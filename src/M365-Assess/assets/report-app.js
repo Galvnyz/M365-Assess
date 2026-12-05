@@ -15,6 +15,10 @@ const USERS = D.users[0] || {};
 const SCORE = D.score[0] || {};
 const MFA_STATS = D.mfaStats;
 const FINDINGS = D.findings;
+// Compromise indicators (IOC-*) are hunt results from the opt-in Compromise
+// section. They are deliberately NOT part of FINDINGS, so no score, rollup,
+// filter or roadmap counts them. Older report data has no such key.
+const INDICATORS = D.indicators || [];
 const DOMAIN_STATS = D.domainStats;
 const LS = key => `${key}-${TENANT.TenantId || 'anon'}`;
 const RO = window.REPORT_OVERRIDES || null;
@@ -472,6 +476,9 @@ function Sidebar({
   }, ...(FINDINGS.some(f => f.criticalExposure) ? [{
     id: 'critical-exposure',
     label: 'Critical exposure'
+  }] : []), ...(INDICATORS.length ? [{
+    id: 'compromise-indicators',
+    label: 'Compromise indicators'
   }] : []), {
     id: 'posture',
     label: 'Posture score'
@@ -1133,6 +1140,19 @@ function BriefingVerdictCard({
   // "Applicable" excludes the not-assessed bucket; the donut % keeps the
   // standard fwCoveragePct formula so Briefing and FrameworkQuilt always agree.
   const applicable = data.counts.pass + data.counts.fail + data.counts.warn;
+  // Nothing scored (for example a Compromise-only run): a 0% "needs attention"
+  // verdict would be false. Say plainly that the run has no posture score.
+  if (applicable === 0) {
+    return /*#__PURE__*/React.createElement("div", {
+      className: "brief-verdict brief-verdict-empty"
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "brief-verdict-info"
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "brief-verdict-line"
+    }, "No configuration score for this run"), /*#__PURE__*/React.createElement("div", {
+      className: "brief-verdict-sub"
+    }, FINDINGS.length === 0 ? 'This run did not include any configuration checks, so there is no pass rate to report. Run the standard sections to score the tenant against a framework.' : 'None of the configuration checks in this run could be scored for the selected framework.')));
+  }
   const qwInFw = getQuickWins(FINDINGS).filter(f => (f.frameworks || []).includes(fwId));
   const projected = qwInFw.length > 0 ? fwCoveragePct({
     ...data.counts,
@@ -1179,6 +1199,8 @@ function BriefingStatRow({
   const quickWins = getQuickWins(FINDINGS).length;
   const score = parseFloat(SCORE.Percentage);
   const avg = parseFloat(SCORE.AverageComparativeScore);
+  // No configuration checks ran: these tiles would only show zeros.
+  if (FINDINGS.length === 0 && !Number.isFinite(score)) return null;
   return /*#__PURE__*/React.createElement("div", {
     className: "brief-stat-row"
   }, /*#__PURE__*/React.createElement("button", {
@@ -1190,7 +1212,7 @@ function BriefingStatRow({
     className: "brief-stat-value"
   }, critical), /*#__PURE__*/React.createElement("div", {
     className: "brief-stat-hint"
-  }, critical > 0 ? critical === 1 ? 'issue to fix this week' : 'issues to fix this week' : 'no critical issues open')), /*#__PURE__*/React.createElement("button", {
+  }, critical > 0 ? critical === 1 ? 'configuration issue to fix this week' : 'configuration issues to fix this week' : 'no critical configuration issues open')), /*#__PURE__*/React.createElement("button", {
     className: "brief-stat",
     onClick: onShowQuickWins
   }, /*#__PURE__*/React.createElement("div", {
@@ -1208,6 +1230,75 @@ function BriefingStatRow({
   }, score.toFixed(1), "%"), /*#__PURE__*/React.createElement("div", {
     className: "brief-stat-hint"
   }, Number.isFinite(avg) && avg > 0 ? score >= avg ? `above the peer average of ${avg.toFixed(1)}%` : `below the peer average of ${avg.toFixed(1)}%` : 'as last published by Microsoft')));
+}
+
+// Compromise hunt result on the first screen. Indicators stay out of every
+// score, but a found indicator must never be hidden behind a "nothing open"
+// tile, so the briefing leads with it. Same language policy as the rest of
+// the briefing: no CheckIds, no status vocabulary.
+function BriefingIndicatorAlert() {
+  if (!INDICATORS.length) return null;
+  const hits = INDICATORS.filter(f => f.status === 'Fail' || f.status === 'Warning');
+  const strong = hits.filter(f => f.status === 'Fail');
+  const unchecked = INDICATORS.filter(f => f.status !== 'Pass' && f.status !== 'Fail' && f.status !== 'Warning');
+  const goTo = e => {
+    e.preventDefault();
+    document.getElementById('compromise-indicators')?.scrollIntoView({
+      behavior: 'smooth',
+      block: 'start'
+    });
+  };
+  const eventCount = f => {
+    const ev = parseIndicatorEvidence(f);
+    return ev && Number.isFinite(ev.total) ? ev.total : null;
+  };
+  if (hits.length > 0) {
+    return /*#__PURE__*/React.createElement("div", {
+      className: "brief-ioc bad",
+      role: "alert"
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "brief-ioc-title"
+    }, "Signs of compromise found"), /*#__PURE__*/React.createElement("div", {
+      className: "brief-ioc-sub"
+    }, strong.length > 0 ? 'At least one finding is strongly associated with an account takeover. Treat it as a possible incident until the owner explains it.' : 'Some activity needs a person to confirm it was expected.', ' ', "These results are not part of the configuration score below.", unchecked.length > 0 && ` ${unchecked.length} other compromise check${unchecked.length === 1 ? '' : 's'} could not be completed.`), /*#__PURE__*/React.createElement("ul", {
+      className: "brief-ioc-list"
+    }, hits.map(f => {
+      const n = eventCount(f);
+      return /*#__PURE__*/React.createElement("li", {
+        key: f.checkId
+      }, /*#__PURE__*/React.createElement("span", {
+        className: 'brief-action-dot ' + (f.status === 'Fail' ? 'critical' : 'high')
+      }), /*#__PURE__*/React.createElement("span", {
+        className: "brief-ioc-name"
+      }, f.setting), n !== null && /*#__PURE__*/React.createElement("span", {
+        className: "brief-ioc-count"
+      }, n, " found"));
+    })), /*#__PURE__*/React.createElement("a", {
+      className: "brief-actions-more",
+      href: "#compromise-indicators",
+      onClick: goTo
+    }, "Review the evidence"));
+  }
+  if (unchecked.length > 0) {
+    return /*#__PURE__*/React.createElement("div", {
+      className: "brief-ioc warn"
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "brief-ioc-title"
+    }, "Compromise check incomplete"), /*#__PURE__*/React.createElement("div", {
+      className: "brief-ioc-sub"
+    }, "Nothing suspicious was found, but ", unchecked.length, " of ", INDICATORS.length, " compromise checks could not be completed, so no conclusion can be drawn from them."), /*#__PURE__*/React.createElement("a", {
+      className: "brief-actions-more",
+      href: "#compromise-indicators",
+      onClick: goTo
+    }, "See what was not checked"));
+  }
+  return /*#__PURE__*/React.createElement("div", {
+    className: "brief-ioc good"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "brief-ioc-title"
+  }, "No signs of compromise found"), /*#__PURE__*/React.createElement("div", {
+    className: "brief-ioc-sub"
+  }, "All ", INDICATORS.length, " compromise checks completed with nothing found. This covers only what those checks look at; it is not proof that the tenant is uncompromised."));
 }
 function BriefingActions({
   onViewFinding
@@ -1262,7 +1353,10 @@ function Briefing({
     year: 'numeric',
     month: 'long',
     day: 'numeric'
-  })} · ` : '', FINDINGS.length, " settings checked")), /*#__PURE__*/React.createElement(HideableBlock, {
+  })} · ` : '', FINDINGS.length > 0 || INDICATORS.length === 0 ? `${FINDINGS.length} settings checked` : '', FINDINGS.length > 0 && INDICATORS.length > 0 ? ' · ' : '', INDICATORS.length > 0 ? `${INDICATORS.length} compromise checks` : '')), /*#__PURE__*/React.createElement(HideableBlock, {
+    hideKey: "briefing-indicators",
+    label: "Compromise check summary"
+  }, /*#__PURE__*/React.createElement(BriefingIndicatorAlert, null)), /*#__PURE__*/React.createElement(HideableBlock, {
     hideKey: "briefing-verdict",
     label: "Briefing verdict card"
   }, /*#__PURE__*/React.createElement(BriefingVerdictCard, {
@@ -1285,7 +1379,9 @@ function Briefing({
 }
 
 // ======================== Posture hero ========================
-function Posture() {
+function Posture({
+  onAreaSelect
+}) {
   const score = parseFloat(SCORE.Percentage);
   const avg = parseFloat(SCORE.AverageComparativeScore);
   const scoreAvailable = Number.isFinite(score);
@@ -1297,6 +1393,10 @@ function Posture() {
   const pass = FINDINGS.filter(f => f.status === 'Pass').length;
   const critical = FINDINGS.filter(f => f.severity === 'critical').length;
   const notAssessed = FINDINGS.filter(f => NOT_ASSESSED_STATUSES.has(f.status)).length;
+
+  // A run with no configuration checks and no Secure Score (for example a
+  // Compromise-only run) would show only zeros and a misleading permissions note.
+  if (FINDINGS.length === 0 && !scoreAvailable) return null;
   return /*#__PURE__*/React.createElement("section", {
     className: "block",
     id: "posture"
@@ -1456,83 +1556,12 @@ function Posture() {
       width: pct(notAssessed, FINDINGS.length) + '%',
       background: 'var(--muted)'
     }
-  }))))), /*#__PURE__*/React.createElement(MFABreakdown, null))), /*#__PURE__*/React.createElement(ExecSummaryRow, null));
-}
-
-// ======================== Exec summary row (posture indicators) ========================
-function ExecSummaryRow() {
-  const allRoles = D['admin-roles'] || [];
-  const adminCount = allRoles.length;
-  const adminsWithoutMfa = MFA_STATS.adminsWithoutMfa || 0;
-  const ds = D.deviceStats;
-  const dns = D.dns || [];
-  const dnsTotal = dns.length;
-  const dmarcEnf = dns.filter(r => r.DMARCPolicy === 'reject' || r.DMARCPolicy === 'quarantine').length;
-  const guests = USERS.GuestUsers || 0;
-  const sharingLevel = D.sharepointConfig?.SharingLevel;
-
-  // Severity: a tile is "alert" when the underlying indicator is concerning.
-  const tiles = [];
-  if (adminCount > 0) {
-    tiles.push({
-      label: 'Privileged roles',
-      primary: adminCount,
-      suffix: 'assignments',
-      hint: adminsWithoutMfa > 0 ? `${adminsWithoutMfa} admin${adminsWithoutMfa === 1 ? '' : 's'} without MFA` : 'All admins MFA-enrolled',
-      state: adminsWithoutMfa > 0 ? 'bad' : 'good'
-    });
-  }
-  if (ds && ds.total > 0) {
-    const compliantPct = Math.round(ds.compliant / ds.total * 100);
-    tiles.push({
-      label: 'Device compliance',
-      primary: compliantPct,
-      suffix: '%',
-      hint: `${fmt(ds.compliant)} of ${fmt(ds.total)} devices compliant`,
-      state: compliantPct >= 90 ? 'good' : compliantPct >= 70 ? 'warn' : 'bad'
-    });
-  }
-  if (dnsTotal > 0) {
-    const state = dmarcEnf === dnsTotal ? 'good' : dmarcEnf > 0 ? 'warn' : 'bad';
-    tiles.push({
-      label: 'Email authentication',
-      primary: pct(dmarcEnf, dnsTotal),
-      suffix: '%',
-      hint: `${dmarcEnf} of ${dnsTotal} domain${dnsTotal === 1 ? '' : 's'} enforce DMARC (reject or quarantine)`,
-      state
-    });
-  }
-  const guestState = guests > 0 ? 'warn' : 'good';
-  const sharingStateMap = {
-    Anyone: 'bad',
-    ExternalUserAndGuestSharing: 'warn',
-    ExternalUserSharingOnly: 'warn',
-    ExistingExternalUserSharingOnly: 'good',
-    Disabled: 'good'
-  };
-  const sharingState = sharingLevel ? sharingStateMap[sharingLevel] || 'warn' : 'good';
-  tiles.push({
-    label: 'External exposure',
-    primary: fmt(guests),
-    suffix: guests === 1 ? 'guest' : 'guests',
-    hint: sharingLevel ? `SPO sharing · ${sharingLevel}` : 'SPO sharing level unknown',
-    state: sharingState === 'bad' || guestState === 'bad' ? 'bad' : sharingState === 'warn' || guestState === 'warn' ? 'warn' : 'good'
-  });
-  if (!tiles.length) return null;
-  return /*#__PURE__*/React.createElement("div", {
-    className: "exec-summary-row"
-  }, tiles.map(t => /*#__PURE__*/React.createElement("div", {
-    key: t.label,
-    className: 'exec-tile ' + t.state
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "exec-tile-label"
-  }, t.label), /*#__PURE__*/React.createElement("div", {
-    className: "exec-tile-value"
-  }, t.primary, /*#__PURE__*/React.createElement("span", {
-    className: "exec-tile-suffix"
-  }, t.suffix)), /*#__PURE__*/React.createElement("div", {
-    className: "exec-tile-hint"
-  }, t.hint))));
+  }))))), /*#__PURE__*/React.createElement(MFABreakdown, null))), /*#__PURE__*/React.createElement(HideableBlock, {
+    hideKey: "posture-tiles",
+    label: "Posture by area tiles"
+  }, /*#__PURE__*/React.createElement(PostureTiles, {
+    onAreaSelect: onAreaSelect
+  })));
 }
 function Sparkline({
   scores,
@@ -3818,7 +3847,30 @@ function FilterBar({
       };
     });
   };
-  const active = filters.status.length + (filters.sequence || []).length + filters.severity.length + filters.framework.length + filters.domain.length + (filters.profile || []).length;
+  const active = filters.status.length + (filters.sequence || []).length + filters.severity.length + filters.framework.length + filters.domain.length + (filters.profile || []).length + (filters.area || []).length;
+  // #1060: area filter set by a posture tile. Shown only while active, as a
+  // removable chip, because it has no picker of its own.
+  const areaGroup = (filters.area || []).length === 0 ? null : /*#__PURE__*/React.createElement("div", {
+    className: "filter-group"
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "filter-group-label"
+  }, "Area"), filters.area.map(id => {
+    const def = PT_TILE_DEFS.find(d => d.id === id);
+    const n = FINDINGS.filter(f => ptTileHasCheck(id, f.checkId)).length;
+    return /*#__PURE__*/React.createElement("button", {
+      key: id,
+      className: "chip selected",
+      onClick: () => update('area', id),
+      title: "Remove this area filter"
+    }, def ? def.label : id, /*#__PURE__*/React.createElement("span", {
+      className: "ct"
+    }, n), /*#__PURE__*/React.createElement("span", {
+      "aria-hidden": "true",
+      style: {
+        marginLeft: 4
+      }
+    }, "×"));
+  }));
   const hasActiveFilters = search.length > 0 || active > 0;
   const isActive = hasActiveFilters && inFindings;
 
@@ -3915,7 +3967,9 @@ function FilterBar({
     "aria-label": "Clear"
   }, "×"))), /*#__PURE__*/React.createElement("div", {
     className: "fb-row fb-row-flow"
-  }, /*#__PURE__*/React.createElement("div", {
+  }, areaGroup, areaGroup && /*#__PURE__*/React.createElement("div", {
+    className: "filter-divider"
+  }), /*#__PURE__*/React.createElement("div", {
     className: "filter-group"
   }, /*#__PURE__*/React.createElement("span", {
     className: "filter-group-label"
@@ -4037,7 +4091,8 @@ function FilterBar({
       severity: [],
       framework: [],
       domain: [],
-      profile: []
+      profile: [],
+      area: []
     })
   }, "Clear ", active, " filter", active === 1 ? '' : 's')));
 }
@@ -4389,6 +4444,7 @@ function FindingsTable({
       if (filters.severity.length && !filters.severity.includes(f.severity)) return false;
       if (filters.framework.length && !f.frameworks.some(fw => filters.framework.includes(fw))) return false;
       if (filters.domain.length && !filters.domain.includes(f.domain)) return false;
+      if ((filters.area || []).length && !filters.area.some(id => ptTileHasCheck(id, f.checkId))) return false;
       if ((filters.profile || []).length) {
         const activeFw = filters.framework.length === 1 ? filters.framework[0] : null;
         const fProfiles = activeFw ? [].concat(f.fwMeta?.[activeFw]?.profiles || []) : [];
@@ -4452,7 +4508,7 @@ function FindingsTable({
     if (!onMatchesChange) return;
     onMatchesChange(search ? sortedFiltered.map(f => f.checkId) : []);
   }, [sortedFiltered, search, onMatchesChange]);
-  const isFiltered = search.length > 0 || filters.status.length > 0 || filters.severity.length > 0 || filters.framework.length > 0 || filters.domain.length > 0 || (filters.profile || []).length > 0;
+  const isFiltered = search.length > 0 || filters.status.length > 0 || filters.severity.length > 0 || filters.framework.length > 0 || filters.domain.length > 0 || (filters.profile || []).length > 0 || (filters.area || []).length > 0;
   const toggle = i => setOpen(o => {
     const n = new Set(o);
     if (n.has(i)) n.delete(i);else n.add(i);
@@ -5328,7 +5384,13 @@ function Roadmap({
   const FW_PREF_RM = ['cis-m365-v6', 'nist-800-53', 'cmmc', 'nist-csf', 'iso-27001'];
   const buildRoadmapCsv = (n, s, l) => {
     const cols = ['Lane', 'Setting', 'CheckID', 'Severity', 'Effort', 'Domain', 'Section', 'CurrentValue', 'RecommendedValue', 'Remediation', 'LearnMore', 'ControlRef'];
-    const esc = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    // Tenant-controlled text reaches this CSV; prefix an apostrophe to any
+    // value a spreadsheet would evaluate as a formula (=, +, -, @, tab, CR).
+    const esc = v => {
+      const s = String(v ?? '');
+      const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+      return `"${safe.replace(/"/g, '""')}"`;
+    };
     const rows = [cols.join(',')];
     [['Do Now', n], ['Do Next', s], ['Later', l]].forEach(([label, items]) => {
       items.forEach(t => {
@@ -5777,7 +5839,10 @@ function CriticalExposureBlock() {
 
 // ======================== Overview (tenant + summary) ========================
 function Overview() {
-  const totalChecks = D.summary.reduce((a, r) => a + parseInt(r.Items || 0), 0);
+  // D.summary is built from posture findings only; add the compromise
+  // indicator sections so a hunt-only run does not report "0 collectors".
+  const indicatorSections = new Set(INDICATORS.map(i => i.section)).size;
+  const totalChecks = D.summary.reduce((a, r) => a + parseInt(r.Items || 0), 0) + INDICATORS.length;
   return /*#__PURE__*/React.createElement("section", {
     className: "block",
     id: "overview"
@@ -5793,7 +5858,189 @@ function Overview() {
     className: "sep"
   }, "│"), /*#__PURE__*/React.createElement("span", null, "Run ", /*#__PURE__*/React.createElement("b", null, new Date(SCORE.CreatedDateTime || Date.now()).toLocaleString()))), /*#__PURE__*/React.createElement("div", {
     className: "overview-meta"
-  }, /*#__PURE__*/React.createElement("span", null, "› ", D.summary.length, " collectors executed"), /*#__PURE__*/React.createElement("span", null, "› ", fmt(totalChecks), " data points inventoried"), /*#__PURE__*/React.createElement("span", null, "› ", FINDINGS.length, " controls evaluated"), /*#__PURE__*/React.createElement("span", null, "› ", FRAMEWORKS.length, " frameworks mapped")));
+  }, /*#__PURE__*/React.createElement("span", null, "› ", D.summary.length + indicatorSections, " collectors executed"), /*#__PURE__*/React.createElement("span", null, "› ", fmt(totalChecks), " data points inventoried"), /*#__PURE__*/React.createElement("span", null, "› ", FINDINGS.length, " controls evaluated"), INDICATORS.length > 0 && /*#__PURE__*/React.createElement("span", null, "› ", INDICATORS.length, " compromise checks"), /*#__PURE__*/React.createElement("span", null, "› ", FRAMEWORKS.length, " frameworks mapped")));
+}
+
+// ======================== Compromise indicators section ========================
+// Results of the opt-in Compromise section (IOC-* checks). These answer "are
+// there signs this tenant is already compromised?", which is a different
+// question from posture, so they live in D.indicators and never feed a score.
+// The collector stores its event list as a JSON string in Evidence; after the
+// CSV round trip and Build-ReportData it arrives JSON-encoded once or twice.
+function parseIndicatorEvidence(f) {
+  let value = f && f.evidence ? f.evidence.raw : null;
+  for (let i = 0; i < 2 && typeof value === 'string'; i++) {
+    try {
+      value = JSON.parse(value);
+    } catch (e) {
+      return null;
+    }
+  }
+  return value && typeof value === 'object' ? value : null;
+}
+const INDICATOR_EVENT_COLUMNS = [['Time', 'Time (UTC)'], ['Actor', 'Account / actor'], ['Target', 'Target'], ['Detail', 'What was found'], ['IpAddress', 'IP address']];
+function IndicatorEvents({
+  evidence
+}) {
+  const events = evidence && Array.isArray(evidence.events) ? evidence.events : [];
+  if (!events.length) return null;
+  const columns = INDICATOR_EVENT_COLUMNS.filter(([key]) => events.some(e => e && e[key]));
+  return /*#__PURE__*/React.createElement("div", {
+    className: "indicator-events"
+  }, /*#__PURE__*/React.createElement("table", {
+    className: "evidence-table indicator-events-table"
+  }, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, columns.map(([key, label]) => /*#__PURE__*/React.createElement("th", {
+    key: key
+  }, label)))), /*#__PURE__*/React.createElement("tbody", null, events.map((e, i) => /*#__PURE__*/React.createElement("tr", {
+    key: i
+  }, columns.map(([key]) => /*#__PURE__*/React.createElement("td", {
+    key: key
+  }, e && e[key] ? String(e[key]) : '')))))), evidence.total > events.length && /*#__PURE__*/React.createElement("div", {
+    className: "indicator-note"
+  }, "Showing ", events.length, " of ", evidence.total, ". The full list is in the collector CSV in the assessment folder."));
+}
+function IndicatorBlock() {
+  const {
+    open,
+    headProps
+  } = useCollapsibleSection();
+  const [expanded, setExpanded] = useState(() => {
+    // Open anything that needs attention; leave clean results collapsed.
+    const initial = {};
+    INDICATORS.forEach((f, i) => {
+      if (f.status !== 'Pass') initial[i] = true;
+    });
+    return initial;
+  });
+  if (!INDICATORS.length) return null;
+  const found = INDICATORS.filter(f => f.status === 'Fail' || f.status === 'Warning').length;
+  const clean = INDICATORS.filter(f => f.status === 'Pass').length;
+  const notEvaluated = INDICATORS.length - found - clean;
+  const toggle = i => setExpanded(prev => ({
+    ...prev,
+    [i]: !prev[i]
+  }));
+  return /*#__PURE__*/React.createElement("section", {
+    className: "block",
+    id: "compromise-indicators"
+  }, /*#__PURE__*/React.createElement("div", headProps, /*#__PURE__*/React.createElement("span", {
+    className: "eyebrow"
+  }, "Hunt · Compromise indicators"), /*#__PURE__*/React.createElement("h2", null, "Signs of compromise"), /*#__PURE__*/React.createElement("span", {
+    className: "section-chevron",
+    "aria-hidden": "true"
+  }, open ? '▾' : '▸'), /*#__PURE__*/React.createElement("div", {
+    className: "hr"
+  })), open && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+    className: "card",
+    style: {
+      marginBottom: 12,
+      display: 'flex',
+      gap: 24,
+      alignItems: 'center',
+      flexWrap: 'wrap'
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      flex: 1,
+      minWidth: 240,
+      fontSize: 13,
+      color: 'var(--text-soft)',
+      lineHeight: 1.55
+    }
+  }, "These checks look for artefacts an intruder leaves behind: mail rules that forward or hide messages, new application credentials, permission grants and privileged role changes. They are not part of the posture score. ", /*#__PURE__*/React.createElement("b", null, "A clean result covers only what each check examined; it is not proof that the tenant is uncompromised."), " Anything marked not evaluated could not be examined completely and supports no conclusion."), /*#__PURE__*/React.createElement("div", {
+    style: {
+      display: 'flex',
+      gap: 18,
+      fontVariantNumeric: 'tabular-nums'
+    }
+  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontSize: 12,
+      color: 'var(--muted)'
+    }
+  }, "Indicators found"), /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontWeight: 700,
+      color: found ? 'var(--danger-text)' : 'var(--text)'
+    }
+  }, found)), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontSize: 12,
+      color: 'var(--muted)'
+    }
+  }, "Clean"), /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontWeight: 700,
+      color: 'var(--success-text)'
+    }
+  }, clean)), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontSize: 12,
+      color: 'var(--muted)'
+    }
+  }, "Not evaluated"), /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontWeight: 700,
+      color: notEvaluated ? 'var(--warn-text)' : 'var(--text)'
+    }
+  }, notEvaluated)))), /*#__PURE__*/React.createElement("div", {
+    className: "findings ce-findings"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "findings-head"
+  }, /*#__PURE__*/React.createElement("div", null, "Status"), /*#__PURE__*/React.createElement("div", null, "Indicator"), /*#__PURE__*/React.createElement("div", null, "Check ID"), /*#__PURE__*/React.createElement("div", null, "Severity"), /*#__PURE__*/React.createElement("div", null)), INDICATORS.map((f, i) => {
+    const evidence = parseIndicatorEvidence(f);
+    const isOpen = !!expanded[i];
+    const limitations = f.evidence && f.evidence.limitations;
+    return /*#__PURE__*/React.createElement(React.Fragment, {
+      key: i
+    }, /*#__PURE__*/React.createElement("div", {
+      className: 'finding-row' + (isOpen ? ' open' : ''),
+      role: "button",
+      tabIndex: 0,
+      "aria-expanded": isOpen,
+      onClick: () => toggle(i),
+      onKeyDown: e => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          toggle(i);
+        }
+      }
+    }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("span", {
+      className: 'status-badge ' + STATUS_COLORS[f.status],
+      title: STATUS_TIP[f.status]
+    }, /*#__PURE__*/React.createElement("span", {
+      className: "dot"
+    }), statusLabel(f.status))), /*#__PURE__*/React.createElement("div", {
+      className: "finding-title"
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "t"
+    }, f.setting), /*#__PURE__*/React.createElement("div", {
+      className: "sub"
+    }, f.current)), /*#__PURE__*/React.createElement("div", {
+      className: "check-id"
+    }, f.checkId), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("span", {
+      className: 'sev-badge ' + f.severity
+    }, /*#__PURE__*/React.createElement("span", {
+      className: "bar"
+    }, /*#__PURE__*/React.createElement("i", null), /*#__PURE__*/React.createElement("i", null), /*#__PURE__*/React.createElement("i", null), /*#__PURE__*/React.createElement("i", null)), /*#__PURE__*/React.createElement("span", null, SEV_LABEL[f.severity]))), /*#__PURE__*/React.createElement("div", {
+      className: "caret",
+      "aria-hidden": "true"
+    }, "›")), isOpen && /*#__PURE__*/React.createElement("div", {
+      className: "finding-detail indicator-detail"
+    }, /*#__PURE__*/React.createElement(IndicatorEvents, {
+      evidence: evidence
+    }), f.status !== 'Pass' && f.remediation && /*#__PURE__*/React.createElement("div", {
+      className: "indicator-field"
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "indicator-label"
+    }, "What to do"), /*#__PURE__*/React.createElement("div", null, f.remediation)), limitations && /*#__PURE__*/React.createElement("div", {
+      className: "indicator-field"
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "indicator-label"
+    }, "Limits of this check"), /*#__PURE__*/React.createElement("div", null, limitations)), f.evidence && f.evidence.evidenceSource && /*#__PURE__*/React.createElement("div", {
+      className: "indicator-note"
+    }, "Source: ", f.evidence.evidenceSource, f.evidence.evidenceTimestamp ? ' · collected ' + f.evidence.evidenceTimestamp : '')));
+  }))));
 }
 
 // Assessor claims are intentionally separate from collected status and scores.
@@ -5832,18 +6079,46 @@ function downloadDecisions() {
   a.click();
   URL.revokeObjectURL(url);
 }
+// #1065: one collapsed line at the top of the report. Expanding it shows the
+// explanation and every collector, incomplete ones first.
 function CollectionStatus() {
   const c = D.collection;
-  return /*#__PURE__*/React.createElement("section", {
-    className: "card",
-    "aria-label": "Collection completeness",
-    style: {
-      margin: 20,
-      padding: 20
-    }
-  }, /*#__PURE__*/React.createElement("strong", null, "Collection: ", c?.state || 'Unspecified'), /*#__PURE__*/React.createElement("p", null, "Scores describe observed findings only. Missing data and unverified reviews do not establish compliance."), c && /*#__PURE__*/React.createElement("p", null, c.incompleteCollectors, " incomplete collectors · ", c.unavailableFindings, " unavailable findings. ", c.scope), !!c?.collectors?.length && /*#__PURE__*/React.createElement("details", null, /*#__PURE__*/React.createElement("summary", null, "Collector results"), /*#__PURE__*/React.createElement("ul", null, c.collectors.map((x, i) => /*#__PURE__*/React.createElement("li", {
+  const state = c?.state || 'Unspecified';
+  const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+  const parts = [];
+  if (c?.incompleteCollectors) parts.push(plural(c.incompleteCollectors, 'collector incomplete', 'collectors incomplete'));
+  if (c?.unavailableFindings) parts.push(plural(c.unavailableFindings, 'finding unavailable', 'findings unavailable'));
+  const clean = x => x.Status === 'Complete' && !x.Error;
+  const partial = (c?.collectors || []).filter(x => !clean(x));
+  const complete = (c?.collectors || []).filter(clean);
+  return /*#__PURE__*/React.createElement("details", {
+    className: 'collection-status cs-' + state.toLowerCase(),
+    "aria-label": "Collection completeness"
+  }, /*#__PURE__*/React.createElement("summary", null, /*#__PURE__*/React.createElement("span", {
+    className: "cs-dot",
+    "aria-hidden": "true"
+  }), /*#__PURE__*/React.createElement("strong", null, "Collection: ", state), parts.length > 0 && /*#__PURE__*/React.createElement("span", {
+    className: "cs-detail"
+  }, ' · ' + parts.join(' · '))), /*#__PURE__*/React.createElement("div", {
+    className: "cs-body"
+  }, /*#__PURE__*/React.createElement("p", null, "Scores describe observed findings only. Missing data and unverified reviews do not establish compliance.", c?.scope ? ' ' + c.scope : ''), partial.length > 0 && /*#__PURE__*/React.createElement("ul", {
+    className: "cs-list"
+  }, partial.map((x, i) => /*#__PURE__*/React.createElement("li", {
+    key: i,
+    className: "cs-row-partial"
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "cs-collector"
+  }, x.Section ? x.Section + ' · ' : '', x.Collector), /*#__PURE__*/React.createElement("span", {
+    className: "cs-state"
+  }, x.Status), x.Error && /*#__PURE__*/React.createElement("span", {
+    className: "cs-error"
+  }, x.Error)))), complete.length > 0 && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+    className: "cs-complete-label"
+  }, complete.length, " complete"), /*#__PURE__*/React.createElement("ul", {
+    className: "cs-complete-list"
+  }, complete.map((x, i) => /*#__PURE__*/React.createElement("li", {
     key: i
-  }, x.Collector, ": ", x.Status, x.Error ? ` — ${x.Error}` : '')))));
+  }, x.Collector))))));
 }
 function AssessorWorkflow({
   editMode
@@ -5891,11 +6166,15 @@ function AssessorWorkflow({
   };
   const active = document.decisions.filter(d => FINDINGS.some(f => decisionKey(f) === `${d.checkId}\n${d.setting}` && decisionState(d, f) === 'Active'));
   const actionable = candidates.filter(f => !active.some(d => decisionKey(f) === `${d.checkId}\n${d.setting}`));
+  // #1066: an assessor tool, not reader content. Shown while editing, or when
+  // the report carries decisions (they are not badged on findings yet, so this
+  // is the only place a reader sees them). A default run shows nothing.
+  if (!editMode && document.decisions.length === 0) return null;
   return /*#__PURE__*/React.createElement("section", {
     className: "card",
     "aria-label": "Assessor decisions",
     style: {
-      margin: 20,
+      margin: '20px 0',
       padding: 20
     }
   }, /*#__PURE__*/React.createElement("h2", null, "Assessor decisions"), /*#__PURE__*/React.createElement("p", null, actionable.length, " actionable findings · ", active.filter(d => d.type === 'AcceptedRisk').length, " accepted risks · ", active.filter(d => d.type === 'ManualAttestation').length, " manual attestations."), /*#__PURE__*/React.createElement("p", null, "Observations and scores remain unchanged. Export decisions and pass the file with ", /*#__PURE__*/React.createElement("code", null, "-AssessmentDecisionsPath"), " on the next run or report regeneration to update HTML, XLSX and JSON together."), /*#__PURE__*/React.createElement("ul", null, document.decisions.map((d, i) => {
@@ -5952,6 +6231,324 @@ function AssessorWorkflow({
   }, error)), /*#__PURE__*/React.createElement("button", {
     onClick: downloadDecisions
   }, "Export decisions JSON"));
+}
+
+// ======================== Posture tiles (#1060) ========================
+// Spec: docs/specs/2026-11-19-posture-tiles-design.md
+//
+// Every tile is derived from the findings behind it and from the collectors
+// that ran (REPORT_DATA.collection.collectors). A tile never reads a loose
+// data field and treats "missing" as zero, which is how the old External
+// exposure tile showed a green "0 guests" on a run that collected no users.
+// Only 'good' is green, and 'good' requires every check in the tile to be
+// measured and passing, every dependent section to have run, and every
+// collector in those sections to be complete.
+//
+// Compromise indicators never appear here; the briefing's indicator summary
+// is the one place the hunt result is shown.
+
+const PT_NEEDS_PERSON = new Set(['Review', 'Info']);
+const PT_SEV_RANK = {
+  critical: 0,
+  high: 1,
+  medium: 2,
+  low: 3,
+  info: 4,
+  none: 5
+};
+
+// Fixed set, ordered by blast radius. Membership is by check prefix so new
+// checks in an existing family join their tile without a code change.
+const PT_TILE_DEFS = [{
+  id: 'admin',
+  label: 'Admin protection',
+  sections: ['Identity', 'Security'],
+  prefixes: ['CA-MFA-ADMIN-', 'CA-PHISHRES-', 'ENTRA-ADMIN-', 'ENTRA-PIM-', 'ENTRA-BREAKGLASS-', 'ENTRA-STALEADMIN-', 'ENTRA-CLOUDADMIN-', 'ENTRA-SYNCADMIN-', 'ENTRA-ROLEGROUP-', 'CA-EXCLUSION-'],
+  metric: d => d.mfaStats && d.mfaStats.total > 0 ? {
+    value: d.mfaStats.adminsWithoutMfa,
+    unit: d.mfaStats.adminsWithoutMfa === 1 ? 'admin without MFA' : 'admins without MFA',
+    bad: d.mfaStats.adminsWithoutMfa > 0
+  } : null
+}, {
+  id: 'signin',
+  label: 'Sign-in protection',
+  sections: ['Identity'],
+  prefixes: ['CA-MFA-ALL-', 'CA-LEGACYAUTH-', 'CA-SIGNINRISK-', 'CA-USERRISK-', 'ENTRA-SECDEFAULT-', 'ENTRA-MFA-'],
+  metric: d => d.mfaStats && d.mfaStats.total > 0 ? {
+    value: d.mfaStats.none,
+    unit: d.mfaStats.none === 1 ? 'user with no MFA method' : 'users with no MFA method',
+    bad: d.mfaStats.none > 0
+  } : null
+}, {
+  id: 'apps',
+  label: 'Apps and consent',
+  sections: ['Identity', 'Security'],
+  prefixes: ['ENTRA-CONSENT-', 'ENTRA-ENTAPP-', 'ENTRA-APPS-'],
+  metric: null
+}, {
+  id: 'email',
+  label: 'Email security',
+  sections: ['Email', 'Security'],
+  prefixes: ['DNS-SPF-', 'DNS-DKIM-', 'DNS-DMARC-', 'EXO-FORWARD-', 'DEFENDER-ANTIPHISH-', 'DEFENDER-SAFELINKS-', 'DEFENDER-SAFEATTACH-'],
+  metric: d => {
+    if (!Array.isArray(d.dns) || d.dns.length === 0) return null;
+    const enforced = d.dns.filter(r => r.DMARCPolicy === 'reject' || r.DMARCPolicy === 'quarantine').length;
+    return {
+      value: `${enforced}/${d.dns.length}`,
+      unit: 'domains enforce DMARC',
+      bad: enforced < d.dns.length
+    };
+  }
+}, {
+  id: 'external',
+  label: 'External access',
+  sections: ['Identity', 'Collaboration'],
+  prefixes: ['ENTRA-GUEST-', 'SPO-SHARING-', 'TEAMS-EXTACCESS-'],
+  metric: d => {
+    const g = d.users && d.users[0] ? d.users[0].GuestUsers : undefined;
+    if (g === undefined || g === null || g === '') return null;
+    return {
+      value: g,
+      unit: Number(g) === 1 ? 'guest account' : 'guest accounts',
+      bad: false
+    };
+  }
+}, {
+  id: 'devices',
+  label: 'Devices',
+  sections: ['Intune', 'Identity'],
+  prefixes: ['INTUNE-COMPLIANCE-', 'INTUNE-ENROLL', 'ENTRA-DEVICE-'],
+  metric: d => d.deviceStats && d.deviceStats.total > 0 ? {
+    value: `${d.deviceStats.compliant}/${d.deviceStats.total}`,
+    unit: 'devices compliant',
+    bad: d.deviceStats.compliant < d.deviceStats.total
+  } : null
+}, {
+  id: 'audit',
+  label: 'Audit and investigation',
+  sections: ['Email', 'Security'],
+  prefixes: ['EXO-AUDIT-', 'COMPLIANCE-AUDIT-', 'PURVIEW-AUDIT-'],
+  metric: null
+}];
+
+// Stored check IDs are sub-numbered (CA-MFA-ALL-001.1); membership uses the base.
+const ptBaseId = id => String(id || '').replace(/\.\d+$/, '');
+
+// True when the finding's check belongs to the tile. Used by the findings
+// filter, so a saved area filter stays correct for any later report.
+function ptTileHasCheck(tileId, checkId) {
+  const def = PT_TILE_DEFS.find(d => d.id === tileId);
+  if (!def) return false;
+  const base = ptBaseId(checkId);
+  return def.prefixes.some(p => base.startsWith(p));
+}
+
+// Which of a tile's sections ran, which did not, and which collectors in them
+// did not finish cleanly. A tile can only be green when every one of its
+// sections ran: one guest check from Identity must not make "External access"
+// green when Collaboration (SharePoint and Teams sharing) never ran.
+function ptSectionCoverage(collection, sections) {
+  const rows = collection && Array.isArray(collection.collectors) ? collection.collectors : [];
+  const ranSection = s => rows.some(r => r && r.Section === s && (r.Status === 'Complete' || r.Status === 'Partial'));
+  const mine = rows.filter(r => r && sections.includes(r.Section));
+  return {
+    ran: sections.some(ranSection),
+    missing: sections.filter(s => !ranSection(s)),
+    incomplete: mine.filter(r => r.Status !== 'Complete').map(r => `${r.Collector}: ${r.Status}`)
+  };
+}
+
+// Pure. Returns everything a tile needs; the component decides only layout.
+//   state: 'bad' | 'warn' | 'good' | 'partial' | 'missing' | 'na'
+function ptDeriveTile(def, data) {
+  const checks = (data.findings || []).filter(f => def.prefixes.some(p => ptBaseId(f.checkId).startsWith(p)));
+  const cov = ptSectionCoverage(data.collection, def.sections);
+  const counts = {
+    pass: 0,
+    warn: 0,
+    fail: 0,
+    person: 0,
+    unmeasured: 0,
+    unlicensed: 0
+  };
+  for (const f of checks) {
+    if (f.status === 'Pass') counts.pass++;else if (f.status === 'Warning') counts.warn++;else if (f.status === 'Fail') counts.fail++;else if (PT_NEEDS_PERSON.has(f.status)) counts.person++;else if (f.status === 'NotLicensed') {
+      counts.unlicensed++;
+      counts.unmeasured++;
+    } else counts.unmeasured++;
+  }
+  const scored = counts.pass + counts.warn + counts.fail;
+  const metric = def.metric ? def.metric(data) : null;
+  const gaps = checks.filter(f => f.status === 'Fail' || f.status === 'Warning').sort((a, b) => (a.status === b.status ? 0 : a.status === 'Fail' ? -1 : 1) || (PT_SEV_RANK[a.severity] ?? 9) - (PT_SEV_RANK[b.severity] ?? 9));
+  const base = {
+    id: def.id,
+    label: def.label,
+    counts,
+    scored,
+    total: checks.length,
+    metric,
+    hasMetric: !!def.metric,
+    gaps,
+    incomplete: cov.incomplete,
+    missingSections: cov.missing,
+    sections: def.sections
+  };
+  if (checks.length === 0) {
+    // "Nothing to check" is a claim about every dependent section, so it needs
+    // all of them to have run. Otherwise name the ones that did not.
+    if (!cov.ran) return {
+      ...base,
+      state: 'missing',
+      verdict: 'Not collected',
+      reason: `${def.sections.join(' or ')} section not run.`
+    };
+    if (cov.missing.length) return {
+      ...base,
+      state: 'missing',
+      verdict: 'Not collected',
+      reason: `${cov.missing.join(' and ')} section not run.`
+    };
+    return {
+      ...base,
+      state: 'na',
+      verdict: 'Nothing to check',
+      reason: 'The sections for this area ran but produced no checks for it.'
+    };
+  }
+  if (scored === 0) {
+    if (counts.unlicensed === checks.length) {
+      return {
+        ...base,
+        state: 'na',
+        verdict: 'Not licensed',
+        reason: 'The tenant has no licence for the features these checks look at.'
+      };
+    }
+    return {
+      ...base,
+      state: 'missing',
+      verdict: 'Not measured',
+      reason: counts.person > 0 ? `${counts.person} check${counts.person === 1 ? '' : 's'} need a person to decide.` : 'Every check in this area was skipped or could not collect data.'
+    };
+  }
+  const worstFail = gaps.find(f => f.status === 'Fail');
+  if (worstFail && (worstFail.severity === 'critical' || worstFail.severity === 'high')) {
+    return {
+      ...base,
+      state: 'bad',
+      verdict: 'At risk'
+    };
+  }
+  if (gaps.length > 0) return {
+    ...base,
+    state: 'warn',
+    verdict: 'Needs work'
+  };
+  if (counts.unmeasured > 0 || counts.person > 0 || cov.incomplete.length > 0 || cov.missing.length > 0) {
+    // No gaps among what was measured, but not everything was. The footer
+    // names what is missing; the verdict never claims "no gaps".
+    return {
+      ...base,
+      state: 'partial',
+      verdict: 'Partly measured'
+    };
+  }
+  return {
+    ...base,
+    state: 'good',
+    verdict: 'No gaps found'
+  };
+}
+
+// When no configuration section ran at all, the row collapses to one line
+// instead of seven grey tiles. `huntRan` only words that line.
+function ptDeriveRow(data) {
+  const tiles = PT_TILE_DEFS.map(def => ptDeriveTile(def, data));
+  const anyMeasured = tiles.some(t => t.state !== 'missing');
+  const huntRan = Array.isArray(data.indicators) && data.indicators.length > 0;
+  return {
+    tiles: anyMeasured ? tiles : [],
+    collapsed: !anyMeasured,
+    huntRan
+  };
+}
+function PostureTileBar({
+  t
+}) {
+  const seg = (n, cls) => n > 0 ? /*#__PURE__*/React.createElement("span", {
+    key: cls,
+    className: cls,
+    style: {
+      flex: n
+    }
+  }) : null;
+  return /*#__PURE__*/React.createElement("div", {
+    className: "pt-bar",
+    "aria-hidden": "true"
+  }, seg(t.counts.pass, 'pass'), seg(t.counts.warn, 'warn'), seg(t.counts.fail, 'fail'), seg(t.counts.person, 'person'), seg(t.counts.unmeasured, 'unmeasured'));
+}
+function PostureTile({
+  t,
+  onSelect
+}) {
+  const measured = t.state !== 'missing' && t.state !== 'na';
+  const notes = [];
+  if (measured && t.counts.unmeasured > 0) notes.push(`${t.counts.unmeasured} not measured`);
+  if (measured && t.counts.person > 0) notes.push(`${t.counts.person} need${t.counts.person === 1 ? 's' : ''} a person`);
+  if (measured && t.missingSections.length) notes.push(`${t.missingSections.join(' and ')} not run`);
+  if (t.incomplete.length) notes.push(`partial collection: ${t.incomplete.join('; ')}`);
+  const clickable = t.total > 0 && typeof onSelect === 'function';
+  const body = /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+    className: "pt-head"
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "pt-name"
+  }, t.label), /*#__PURE__*/React.createElement("span", {
+    className: "pt-verdict"
+  }, t.verdict)), measured ? /*#__PURE__*/React.createElement("div", {
+    className: "pt-count"
+  }, /*#__PURE__*/React.createElement("b", null, t.counts.pass), " of ", t.scored, " scored check", t.scored === 1 ? '' : 's', " pass") : /*#__PURE__*/React.createElement("div", {
+    className: "pt-count pt-muted"
+  }, t.reason), measured && /*#__PURE__*/React.createElement(PostureTileBar, {
+    t: t
+  }), t.metric ? /*#__PURE__*/React.createElement("div", {
+    className: 'pt-metric' + (t.metric.bad ? ' bad' : '')
+  }, /*#__PURE__*/React.createElement("b", null, t.metric.value), " ", t.metric.unit) : measured && t.hasMetric && /*#__PURE__*/React.createElement("div", {
+    className: "pt-metric pt-muted"
+  }, "Supporting data not collected"), t.gaps.length > 0 && /*#__PURE__*/React.createElement("div", {
+    className: "pt-weakest"
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "pt-label"
+  }, "Weakest"), t.gaps[0].setting, t.gaps.length > 1 && /*#__PURE__*/React.createElement("span", {
+    className: "pt-muted"
+  }, " +", t.gaps.length - 1, " more")), /*#__PURE__*/React.createElement("div", {
+    className: "pt-foot"
+  }, t.total ? `From ${t.total} check${t.total === 1 ? '' : 's'}` : 'No checks', notes.length > 0 && ' · ' + notes.join(' · ')));
+  if (!clickable) return /*#__PURE__*/React.createElement("div", {
+    className: 'pt-tile ' + t.state
+  }, body);
+  return /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: 'pt-tile ' + t.state,
+    onClick: () => onSelect(t.id),
+    title: `Show the ${t.total} finding${t.total === 1 ? '' : 's'} behind ${t.label}`
+  }, body);
+}
+function PostureTiles({
+  onAreaSelect
+}) {
+  const row = ptDeriveRow(D);
+  if (row.collapsed) {
+    return /*#__PURE__*/React.createElement("div", {
+      className: "pt-collapsed"
+    }, "No configuration areas were collected in this run, so there is nothing to summarise here.", row.huntRan && ' The compromise hunt result is in the briefing summary above.', ' ', "Run the standard sections to see posture by area.");
+  }
+  return /*#__PURE__*/React.createElement("div", {
+    className: "pt-grid"
+  }, row.tiles.map(t => /*#__PURE__*/React.createElement(PostureTile, {
+    key: t.id,
+    t: t,
+    onSelect: onAreaSelect
+  })));
 }
 
 // ======================== Appendix ========================
@@ -6476,7 +7073,9 @@ function App() {
           severity: Array.isArray(saved.severity) ? saved.severity : [],
           framework: Array.isArray(saved.framework) ? saved.framework : [],
           domain: Array.isArray(saved.domain) ? saved.domain : [],
-          profile: Array.isArray(saved.profile) ? saved.profile : []
+          profile: Array.isArray(saved.profile) ? saved.profile : [],
+          // #1060: posture-tile area, stored as tile ids; unknown ids are dropped.
+          area: Array.isArray(saved.area) ? saved.area.filter(id => PT_TILE_DEFS.some(d => d.id === id)) : []
         };
       }
     } catch {}
@@ -6486,7 +7085,8 @@ function App() {
       severity: [],
       framework: [],
       domain: [],
-      profile: []
+      profile: [],
+      area: []
     };
   });
   const [active, setActive] = useState('briefing');
@@ -6689,7 +7289,8 @@ function App() {
       severity: [],
       framework: [],
       domain: [],
-      profile: []
+      profile: [],
+      area: []
     });
     setSearch('');
     setFocusFinding(checkId);
@@ -6706,7 +7307,26 @@ function App() {
       severity: ['critical'],
       framework: [],
       domain: [],
-      profile: []
+      profile: [],
+      area: []
+    });
+    setSearch('');
+    document.getElementById('findings-anchor')?.scrollIntoView({
+      behavior: 'smooth',
+      block: 'start'
+    });
+  }, []);
+  // #1060: a posture tile opens All findings narrowed to exactly its checks.
+  // Other filters are cleared so the table count matches the tile's count.
+  const onAreaSelect = useCallback(id => {
+    setFilters({
+      status: [],
+      sequence: [],
+      severity: [],
+      framework: [],
+      domain: [],
+      profile: [],
+      area: id ? [id] : []
     });
     setSearch('');
     document.getElementById('findings-anchor')?.scrollIntoView({
@@ -6758,13 +7378,13 @@ function App() {
     onFinalize: handleFinalize,
     onReset: handleResetAll,
     hiddenCount: hiddenFindings.size + hiddenElements.size
-  }), /*#__PURE__*/React.createElement(CollectionStatus, null), /*#__PURE__*/React.createElement(AssessorWorkflow, {
-    editMode: editMode
-  }), /*#__PURE__*/React.createElement(Briefing, {
+  }), /*#__PURE__*/React.createElement(CollectionStatus, null), /*#__PURE__*/React.createElement(Briefing, {
     onViewFinding: onViewFinding,
     onShowCritical: onShowCritical,
     onShowQuickWins: onShowQuickWins
-  }), /*#__PURE__*/React.createElement(Overview, null), /*#__PURE__*/React.createElement(Posture, null), /*#__PURE__*/React.createElement(CriticalExposureBlock, null), /*#__PURE__*/React.createElement(ScoringViews, {
+  }), /*#__PURE__*/React.createElement(Overview, null), /*#__PURE__*/React.createElement(Posture, {
+    onAreaSelect: onAreaSelect
+  }), /*#__PURE__*/React.createElement(CriticalExposureBlock, null), /*#__PURE__*/React.createElement(IndicatorBlock, null), /*#__PURE__*/React.createElement(ScoringViews, {
     view: scoringView,
     setView: setScoringView
   }), /*#__PURE__*/React.createElement(TrendChart, null), /*#__PURE__*/React.createElement(FrameworkQuilt, {
@@ -6774,6 +7394,8 @@ function App() {
     activeProfiles: filters.profile || []
   }), /*#__PURE__*/React.createElement(DomainRollup, {
     onJump: onDomainJump
+  }), /*#__PURE__*/React.createElement(AssessorWorkflow, {
+    editMode: editMode
   }), /*#__PURE__*/React.createElement("div", {
     id: "findings-anchor"
   }), /*#__PURE__*/React.createElement("div", {

@@ -9,9 +9,77 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 - Repeatable offline release validation using sample CSVs, two AutoBaseline runs,
   generated HTML/React and XLSX checks, folder/log checks, and artifact hashes.
   CI retains validation artifacts; human live-tenant release checks remain separate.
+- **Compromise indicators (opt-in `-Section Compromise`)**: a first hunt for signs
+  that a tenant is already compromised. Six checks: inbox rules forwarding to
+  external domains (`IOC-INBOXRULE-001`), inbox rules that hide mail
+  (`IOC-INBOXRULE-002`), external mailbox forwarding (`IOC-FORWARD-001`),
+  high-impact consent grants (`IOC-CONSENT-001`), credentials added to
+  applications (`IOC-SPCRED-001`) and privileged role additions
+  (`IOC-ROLEADD-001`). Uses only permissions other sections already request.
+  Never included by `-Section All`; `-CompromiseLookbackDays` sets the directory
+  audit window. Results are not part of the posture score and appear in their
+  own report section and XLSX sheet. See `docs/user/COMPROMISE-HUNT.md`.
+- Coverage guard for hunt-style checks (`Common/Get-CollectionCoverage.ps1`): a
+  clean result is only reported when everything in scope was examined; a failed
+  or partial query yields Unknown with the reason stated, never Pass.
+
+### Changed
+
+- **Posture tiles rebuilt from findings** (#1060): the four fixed tiles under
+  the Posture block (Privileged roles, Device compliance, Email authentication,
+  External exposure) are replaced by seven risk-ordered areas: Admin
+  protection, Sign-in protection, Apps and consent, Email security, External
+  access, Devices, and Audit and investigation. Each tile is derived from the
+  checks in that area and the collectors that ran, shows "X of Y scored checks
+  pass" with its weakest item, and opens All findings filtered to exactly those
+  checks (a removable "Area" filter). A tile is green only when every check was
+  measured and passed, every section it depends on ran, and every collector
+  completed; otherwise it says "Partly measured", "Not measured" or "Not
+  collected" and names what is missing. Compromise indicators stay out of this
+  row. Design: `docs/specs/2026-11-19-posture-tiles-design.md`.
+- **Collection status is one line at the top of the report** (#1065), for
+  example "Collection: Incomplete · 4 collectors incomplete · 2 findings
+  unavailable", collapsed by default. Expanding it lists incomplete collectors
+  with their errors first, then the complete ones in a compact grid.
+- **Assessor decisions no longer appear in default reports** (#1066). The card
+  shows only in edit mode or when the report carries decisions, and it now sits
+  just above All findings instead of at the top.
+
+### Security
+
+- **Spreadsheet formula injection**: tenant-controlled text (group, application,
+  policy and rule names) starting with `=` was written to the XLSX as a live
+  formula. Every sheet now writes such values as text, and the Jira CSV and the
+  in-report roadmap CSV neutralise leading `=`, `+`, `-`, `@`, tab and carriage
+  return. Per-collector CSV files in the assessment folder are unchanged and
+  should still be treated as untrusted when opened in a spreadsheet.
+- **`-EvidencePackage -Redact` included unredacted files**: the HTML report and
+  XLSX matrix were copied into "redacted" packages as they were. The data
+  embedded in the HTML report is now redacted, the XLSX is left out, and a report
+  that cannot be redacted is omitted instead of shipped. Redaction tokens are now
+  keyed per package (HMAC-SHA-256, 16 hex characters) so a recipient cannot
+  confirm a guessed address by hashing it. Packages created with `-Redact` by
+  earlier versions should be treated as unredacted.
 
 ### Fixed
 
+- **Teams checks vanished under certificate (app-only) auth** (#1049): the Teams
+  security collector skipped itself and returned nothing, which the run recorded
+  as "Complete, 0 items", so all 19 Teams checks disappeared and the External
+  access tile could look fully measured. Every Teams check now appears as
+  Skipped with the reason (Teams settings need delegated sign-in) and the
+  collector is recorded as Partial. A tenant with no Teams licence now gets the
+  same checks as Not Licensed instead of nothing.
+- **Executive briefing could hide a compromise hit**: a run that found a
+  forwarding inbox rule opened with "0% · Findings need attention" and "no
+  critical issues open". The briefing now leads with a compromise summary
+  (found, incomplete, or clean), says "configuration" on the attention tile,
+  shows "no configuration score" instead of a red 0% when nothing was scored,
+  and no longer colours the External exposure tile green from data that was
+  not collected.
+- The report no longer scrolls sideways at about 1024px wide: the Status filter
+  group now wraps its chips, and long permission names in the permissions table
+  break instead of widening the card.
 - Keep guest invitation domain restrictions (`ENTRA-GUEST-004`) in manual Review
   until the domain allow/block list is verified. Inviter permissions and cross-tenant
   application access no longer produce unsupported Pass or Fail results; findings

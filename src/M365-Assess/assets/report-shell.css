@@ -478,51 +478,108 @@ section.block { margin-bottom: 52px; scroll-margin-top: 20px; }
 .kpi.warn .kpi-value { color: var(--warn-text); }
 .kpi.good .kpi-value { color: var(--success-text); }
 
-/* ---------- Exec summary row (posture indicators) ---------- */
-.exec-summary-row {
-  display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  gap: 12px;
+/* ---------- Collection status (#1065) ----------
+   One collapsed line at the top of the report; details on demand. Incomplete
+   uses the warning tone, never the fail or pass tone. */
+.collection-status {
+  margin: 0 0 14px;
+  border: 1px solid var(--border); border-radius: var(--radius);
+  background: var(--surface);
+  font-size: 12.5px; color: var(--text-soft);
+}
+.collection-status > summary {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  padding: 7px 12px; cursor: pointer; list-style: none;
+}
+.collection-status > summary::-webkit-details-marker { display: none; }
+.collection-status > summary::after {
+  content: 'Details'; margin-left: auto; font-size: 11.5px; color: var(--muted);
+}
+.collection-status[open] > summary::after { content: 'Hide'; }
+.collection-status > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.collection-status strong { color: var(--text); font-weight: 600; }
+.cs-detail { color: var(--text-soft); }
+.cs-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex: 0 0 auto; }
+.cs-complete .cs-dot   { background: var(--success); }
+.cs-incomplete .cs-dot { background: var(--warn); }
+.cs-body { padding: 0 12px 10px; border-top: 1px solid var(--border); }
+.cs-body p { margin: 10px 0 8px; line-height: 1.5; }
+.cs-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.cs-list li {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px;
+  padding: 3px 0; border-bottom: 1px solid var(--border);
+}
+.cs-list li:last-child { border-bottom: none; }
+.cs-collector { min-width: 0; overflow-wrap: anywhere; }
+.cs-state { color: var(--muted); font-variant-numeric: tabular-nums; }
+.cs-list li.cs-row-partial .cs-state { color: var(--warn-text); }
+.cs-error { grid-column: 1 / -1; font-size: 11.5px; color: var(--muted); overflow-wrap: anywhere; }
+.cs-complete-label { margin: 10px 0 4px; font-size: 10.5px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.cs-complete-list {
+  list-style: none; margin: 0; padding: 0;
+  display: grid; gap: 2px 16px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 190px), 1fr));
+  font-size: 12px; color: var(--muted);
+}
+.cs-complete-list li { min-width: 0; overflow-wrap: anywhere; }
+
+/* ---------- Posture tiles (#1060) ----------
+   Derived from findings plus collector coverage; see
+   docs/specs/2026-11-19-posture-tiles-design.md. Only fully measured, fully
+   passing areas are green. */
+.pt-grid {
+  display: grid; gap: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr));
   margin-top: 14px;
-  /* #742: separate the tile row from the critical-findings banner below */
   margin-bottom: 12px;
 }
-.exec-tile {
-  padding: 14px 16px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-left: 3px solid var(--border-strong);
-  border-radius: var(--radius);
+.pt-tile {
+  display: flex; flex-direction: column; gap: 6px; min-width: 0;
+  text-align: left; font: inherit; color: var(--text);
+  background: var(--surface); border: 1px solid var(--border);
+  border-left: 4px solid var(--muted); border-radius: var(--radius);
+  padding: 12px 14px;
 }
-.exec-tile-label {
-  font-size: 11px; font-weight: 600;
-  text-transform: uppercase; letter-spacing: .08em;
-  color: var(--muted);
-  margin-bottom: 8px;
+button.pt-tile { cursor: pointer; }
+button.pt-tile:hover { border-color: var(--accent); }
+button.pt-tile:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.pt-tile.bad     { border-left-color: var(--danger); }
+.pt-tile.warn    { border-left-color: var(--warn); }
+.pt-tile.good    { border-left-color: var(--success); }
+.pt-tile.partial { border-left-color: var(--muted); }
+.pt-tile.missing,
+.pt-tile.na      { border-left-color: var(--border); border-style: dashed; border-left-style: solid; opacity: .85; }
+.pt-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 8px; }
+.pt-name { font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.pt-verdict { font-family: var(--font-display); font-size: 15px; font-weight: 700; text-align: right; white-space: nowrap; }
+.pt-tile.bad .pt-verdict  { color: var(--danger-text); }
+.pt-tile.warn .pt-verdict { color: var(--warn-text); }
+.pt-tile.good .pt-verdict { color: var(--success-text); }
+.pt-tile.partial .pt-verdict,
+.pt-tile.missing .pt-verdict,
+.pt-tile.na .pt-verdict   { color: var(--text-soft); font-size: 13px; }
+.pt-count { font-size: 13px; color: var(--text-soft); }
+.pt-count b { font-size: 18px; color: var(--text); font-variant-numeric: tabular-nums; }
+.pt-bar { display: flex; height: 6px; border-radius: 3px; overflow: hidden; background: var(--chip); }
+.pt-bar span { display: block; min-width: 3px; }
+.pt-bar .pass { background: var(--success); }
+.pt-bar .warn { background: var(--warn); }
+.pt-bar .fail { background: var(--danger); }
+.pt-bar .person { background: var(--accent); opacity: .7; }
+.pt-bar .unmeasured { background: var(--muted); opacity: .35; }
+/* A partly measured area must not look all-green at a glance. */
+.pt-tile.partial .pt-bar .pass { opacity: .4; }
+.pt-metric { font-size: 12.5px; color: var(--text-soft); }
+.pt-metric b { color: var(--text); font-variant-numeric: tabular-nums; }
+.pt-metric.bad b { color: var(--danger-text); }
+.pt-weakest { font-size: 12.5px; color: var(--text); line-height: 1.4; overflow-wrap: anywhere; }
+.pt-label { font-size: 10.5px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-right: 4px; }
+.pt-foot { margin-top: auto; padding-top: 4px; font-size: 11.5px; color: var(--muted); line-height: 1.4; }
+.pt-muted { color: var(--muted); }
+.pt-collapsed {
+  margin-top: 14px; margin-bottom: 12px;
+  font-size: 13px; color: var(--text-soft); padding: 12px 14px;
+  border: 1px dashed var(--border); border-radius: var(--radius);
 }
-.exec-tile-value {
-  font-family: var(--font-display);
-  font-size: 22px; font-weight: 700;
-  letter-spacing: -0.01em;
-  font-variant-numeric: tabular-nums;
-  margin-bottom: 4px;
-  line-height: 1.1;
-}
-.exec-tile-suffix {
-  font-size: 12px; font-weight: 500;
-  color: var(--muted);
-  margin-left: 6px;
-  letter-spacing: 0;
-}
-.exec-tile-hint {
-  font-size: 11.5px; color: var(--muted);
-  line-height: 1.4;
-}
-.exec-tile.good { border-left-color: var(--success); }
-.exec-tile.good .exec-tile-value { color: var(--success-text); }
-.exec-tile.warn { border-left-color: var(--warn); }
-.exec-tile.warn .exec-tile-value { color: var(--warn-text); }
-.exec-tile.bad  { border-left-color: var(--danger); }
-.exec-tile.bad  .exec-tile-value { color: var(--danger-text); }
 
 /* ---------- TrendChart (#642) ---------- */
 .trend-subtitle {
@@ -616,7 +673,10 @@ section.block { margin-bottom: 52px; scroll-margin-top: 20px; }
   column-gap: 12px;
   row-gap: 6px;
 }
-.fb-row-flow .filter-group { flex: 0 0 auto; min-width: 0; }
+/* Groups break as units, but a single group wider than the row (Status with
+   every chip present) may shrink so its chips wrap instead of overflowing the
+   page at ~1024px. */
+.fb-row-flow .filter-group { flex: 0 1 auto; min-width: 0; max-width: 100%; }
 /* Hide leading dividers on a wrapped row so a group that breaks to a new
    line doesn't start with an orphan divider. */
 .fb-row-flow .filter-divider:first-child { display: none; }
@@ -1019,6 +1079,53 @@ mark.search-hl {
   }
 }
 
+/* Briefing: compromise hunt summary, shown above the configuration verdict. */
+.brief-ioc {
+  margin-bottom: 12px; background: var(--surface); border: 1px solid var(--border);
+  border-left: 4px solid var(--muted); border-radius: var(--radius); padding: 14px 18px;
+}
+.brief-ioc.bad  { border-left-color: var(--danger);  background: var(--danger-soft); }
+.brief-ioc.warn { border-left-color: var(--warn);    background: var(--warn-soft); }
+.brief-ioc.good { border-left-color: var(--success); }
+.brief-ioc-title { font-family: var(--font-display); font-size: 20px; font-weight: 700; margin-bottom: 4px; }
+.brief-ioc.bad .brief-ioc-title  { color: var(--danger-text); }
+.brief-ioc.warn .brief-ioc-title { color: var(--warn-text); }
+.brief-ioc.good .brief-ioc-title { color: var(--success-text); }
+.brief-ioc-sub { font-size: 13.5px; color: var(--text-soft); line-height: 1.55; max-width: 72ch; }
+.brief-ioc-list { list-style: none; margin: 10px 0 4px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.brief-ioc-list li { display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--text); }
+.brief-ioc-name { flex: 1; min-width: 0; }
+.brief-ioc-count { font-size: 12px; color: var(--text-soft); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.brief-verdict-empty { display: block; }
+
+/* Compromise indicators: expanded detail with a time-stamped event table. The
+   table scrolls inside its own box so a long address never widens the page. */
+.finding-detail.indicator-detail { padding-top: 12px; display: flex; flex-direction: column; gap: 12px; }
+/* The row's second line carries the result ("2 indicator(s) found (examined
+   412 of 412 mailboxes ...)"); let it wrap instead of truncating the coverage. */
+/* "Unknown" and "Warning" badges are wider than the 80px status column the
+   Critical exposure table uses. */
+@media (min-width: 721px) {
+  #compromise-indicators .ce-findings .findings-head,
+  #compromise-indicators .ce-findings .finding-row {
+    grid-template-columns: 112px minmax(0, 1fr) 200px 130px 28px;
+  }
+}
+#compromise-indicators .finding-title .t,
+#compromise-indicators .finding-title .sub { white-space: normal; overflow: visible; text-overflow: clip; }
+.indicator-events { overflow-x: auto; max-width: 100%; }
+.indicator-events-table { margin: 0; min-width: 560px; }
+.indicator-events-table th {
+  width: auto; font-size: 11px; text-transform: uppercase; letter-spacing: .06em;
+}
+.indicator-events-table td { font-variant-numeric: tabular-nums; }
+.indicator-field { font-size: 13px; line-height: 1.55; color: var(--text); }
+.indicator-label {
+  font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .08em;
+  color: var(--muted); margin-bottom: 3px;
+}
+.indicator-note { font-size: 12px; color: var(--muted); margin-top: 6px; }
+
 .caret {
   color: var(--muted); transition: transform .15s;
 }
@@ -1393,6 +1500,8 @@ mark.search-hl {
 .permissions-table td {
   padding: 8px 10px; text-align: left; vertical-align: top;
   border-bottom: 1px solid var(--border);
+  /* Scope names such as Exchange.ManageAsApp have no break points. */
+  overflow-wrap: anywhere;
 }
 .permissions-table th {
   font-weight: 600; color: var(--text-soft); background: var(--surface2);
