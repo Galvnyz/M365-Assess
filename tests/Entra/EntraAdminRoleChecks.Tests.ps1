@@ -349,3 +349,153 @@ Describe 'EntraAdminRoleChecks - PIM approval via roleManagementPolicyAssignment
         Remove-Item Function:\Add-Setting -ErrorAction SilentlyContinue
     }
 }
+
+Describe 'EntraAdminRoleChecks - single role member and role-assignable groups (#1072, #1073)' {
+    BeforeAll {
+        function global:Update-CheckProgress {
+            param($CheckId, $Setting, $Status)
+        }
+
+        function global:Get-MgContext {
+            return @{ TenantId = 'test-tenant-id' }
+        }
+
+        Mock Import-Module { }
+
+        . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
+        . "$PSScriptRoot/../../src/M365-Assess/Common/SecurityConfigHelper.ps1"
+        . "$PSScriptRoot/../../src/M365-Assess/Entra/EntraHelpers.ps1"
+
+        # Runs the collector against one Global Administrator role member and returns
+        # the settings it recorded. Graph returns hashtables, and a single member is the
+        # case that PowerShell unrolls (#1072), so the fixtures keep exactly one.
+        function Invoke-AdminRoleChecks {
+            param([hashtable]$RoleMember, [hashtable[]]$GroupUsers = @(), [hashtable]$Registration = @{})
+            $script:fxMember = $RoleMember
+            $script:fxGroupUsers = $GroupUsers
+            $script:fxRegistration = $Registration
+
+            Mock Invoke-MgGraphRequest {
+                param($Method, $Uri, $Headers, $ErrorAction)
+                switch -Wildcard ($Uri) {
+                    '*/directoryRoles?*Global Administrator*' {
+                        return @{ value = @(@{ id = 'ga-role-id'; displayName = 'Global Administrator' }) }
+                    }
+                    '*/directoryRoles/ga-role-id/members' { return @{ value = @($script:fxMember) } }
+                    '*/directoryRoles/roleTemplateId=62e90394*/members*' { return @{ value = @($script:fxMember) } }
+                    '*/groups/*/transitiveMembers/microsoft.graph.user*' { return @{ value = @($script:fxGroupUsers) } }
+                    '*/beta/reports/authenticationMethods/userRegistrationDetails*' {
+                        foreach ($id in $script:fxRegistration.Keys) {
+                            if ($Uri -like "*id eq '$id'*") { return @{ value = @($script:fxRegistration[$id]) } }
+                        }
+                        return @{ value = @() }
+                    }
+                    default { return @{ value = @() } }
+                }
+            }
+
+            $ctx            = Initialize-SecurityConfig
+            $settings       = $ctx.Settings
+            $checkIdCounter = $ctx.CheckIdCounter
+            function Add-Setting {
+                param([string]$Category, [string]$Setting, [string]$CurrentValue,
+                      [string]$RecommendedValue, [string]$Status,
+                      [string]$CheckId = '', [string]$Remediation = '')
+                Add-SecuritySetting -Settings $settings -CheckIdCounter $checkIdCounter `
+                    -Category $Category -Setting $Setting -CurrentValue $CurrentValue `
+                    -RecommendedValue $RecommendedValue -Status $Status `
+                    -CheckId $CheckId -Remediation $Remediation
+            }
+            $authPolicy = @{ restrictNonAdminUsers = $true }
+            . "$PSScriptRoot/../../src/M365-Assess/Entra/EntraAdminRoleChecks.ps1"
+            , $settings
+        }
+
+        $phishResistant = @{ isMfaRegistered = $true; methodsRegistered = @('fido2') }
+    }
+
+    Context 'one user holds the role directly' {
+        BeforeAll {
+            $user = @{ id = 'u1'; displayName = 'Admin One'; userPrincipalName = 'admin1@contoso.com'; onPremisesSyncEnabled = $false; '@odata.type' = '#microsoft.graph.user' }
+            $reg = $phishResistant.Clone(); $reg['id'] = 'u1'; $reg['userDisplayName'] = 'Admin One'
+            $settings = Invoke-AdminRoleChecks -RoleMember $user -Registration @{ u1 = $reg }
+        }
+
+        It 'counts one Global Administrator, not the number of keys on the member' {
+            ($settings | Where-Object Setting -EQ 'Global Administrator Count').CurrentValue | Should -Be '1'
+        }
+
+        It 'reports one cloud-only Global Administrator' {
+            ($settings | Where-Object Setting -EQ 'Cloud-Only Global Admins').CurrentValue | Should -Be 'All 1 GA accounts are cloud-only'
+        }
+
+        It 'passes ENTRA-ADMIN-004 when the one admin has phishing-resistant MFA' {
+            $check = $settings | Where-Object Setting -EQ 'Admin MFA Method Strength'
+            $check.Status | Should -Be 'Pass'
+            $check.CurrentValue | Should -Be 'All 1 admin(s) have phishing-resistant MFA'
+        }
+    }
+
+    Context 'the role is held through one role-assignable group' {
+        BeforeAll {
+            $group = @{ id = 'g1'; displayName = 'GA Group'; '@odata.type' = '#microsoft.graph.group'; onPremisesSyncEnabled = $null }
+            $groupUsers = @(
+                @{ id = 'u1'; displayName = 'Admin One'; userPrincipalName = 'admin1@contoso.com'; onPremisesSyncEnabled = $false }
+                @{ id = 'u2'; displayName = 'Admin Two'; userPrincipalName = 'admin2@contoso.com'; onPremisesSyncEnabled = $true }
+            )
+            $reg1 = $phishResistant.Clone(); $reg1['id'] = 'u1'; $reg1['userDisplayName'] = 'Admin One'
+            $script:groupSettings = Invoke-AdminRoleChecks -RoleMember $group -GroupUsers $groupUsers -Registration @{ u1 = $reg1 }
+
+            $reg2 = @{ id = 'u2'; userDisplayName = 'Admin Two'; isMfaRegistered = $false; methodsRegistered = @() }
+            $script:noMfaSettings = Invoke-AdminRoleChecks -RoleMember $group -GroupUsers $groupUsers -Registration @{ u1 = $reg1; u2 = $reg2 }
+        }
+
+        It 'counts the group members as Global Administrators' {
+            ($script:groupSettings | Where-Object Setting -EQ 'Global Administrator Count').CurrentValue | Should -Be '2'
+        }
+
+        It 'checks the group members for on-premises sync' {
+            ($script:groupSettings | Where-Object Setting -EQ 'Cloud-Only Global Admins').CurrentValue | Should -Be '1 synced: Admin Two'
+        }
+
+        It 'does not pass ENTRA-ADMIN-004 when a member is missing from the registration report' {
+            $check = $script:groupSettings | Where-Object Setting -EQ 'Admin MFA Method Strength'
+            $check.Status | Should -Be 'Review'
+            $check.CurrentValue | Should -Match '1 of 2 admin\(s\) evaluated'
+            $check.CurrentValue | Should -Match 'Admin Two'
+        }
+
+        It 'fails ENTRA-ADMIN-004 when a group member has no MFA' {
+            $check = $script:noMfaSettings | Where-Object Setting -EQ 'Admin MFA Method Strength'
+            $check.Status | Should -Be 'Fail'
+            $check.CurrentValue | Should -Match 'Admin Two'
+        }
+    }
+}
+
+Describe 'Expand-RoleMemberUsers (#1073)' {
+    BeforeAll {
+        . "$PSScriptRoot/../../src/M365-Assess/Common/Invoke-SafeGraphRequest.ps1"
+        . "$PSScriptRoot/../../src/M365-Assess/Entra/EntraHelpers.ps1"
+        Mock Invoke-MgGraphRequest {
+            param($Method, $Uri)
+            if ($Uri -like '*/groups/g1/*') { return @{ value = @(@{ id = 'u1'; displayName = 'Direct and via group' }, @{ id = 'u3'; displayName = 'Via group' }) } }
+            return @{ value = @() }
+        }
+    }
+
+    It 'replaces groups with their users, keeps other principals and returns each user once' {
+        $members = @(
+            @{ id = 'u1'; displayName = 'Direct and via group'; '@odata.type' = '#microsoft.graph.user' }
+            @{ id = 'g1'; displayName = 'GA Group'; '@odata.type' = '#microsoft.graph.group' }
+            @{ id = 'sp1'; displayName = 'Automation'; '@odata.type' = '#microsoft.graph.servicePrincipal' }
+        )
+        $result = @(Expand-RoleMemberUsers -Members $members)
+        @($result | ForEach-Object { $_['id'] }) | Should -Be @('u1', 'u3', 'sp1')
+        $result[1]['@odata.type'] | Should -Be '#microsoft.graph.user'
+    }
+
+    It 'returns an empty array for no members' {
+        @(Expand-RoleMemberUsers -Members @()).Count | Should -Be 0
+    }
+}

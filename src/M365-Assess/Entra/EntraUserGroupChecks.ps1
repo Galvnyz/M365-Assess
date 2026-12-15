@@ -234,7 +234,7 @@ try {
         ErrorAction = 'Stop'
     }
     $allPrincipalGrants = Invoke-SafeGraphRequest -ExpectCollection @graphParams
-    $tenantWideGrants = if ($allPrincipalGrants -and $allPrincipalGrants['value']) { @($allPrincipalGrants['value']) } else { @() }
+    $tenantWideGrants = @(if ($allPrincipalGrants -and $allPrincipalGrants['value']) { @($allPrincipalGrants['value']) } else { @() })
 
     $settingParams = @{
         Category         = 'Application Consent'
@@ -529,7 +529,7 @@ try {
         ErrorAction = 'Stop'
     }
     $dynamicGroups = Invoke-SafeGraphRequest -ExpectCollection @graphParams
-    $dynamicGroupList = if ($dynamicGroups -and $dynamicGroups['value']) { @($dynamicGroups['value']) } else { @() }
+    $dynamicGroupList = @(if ($dynamicGroups -and $dynamicGroups['value']) { @($dynamicGroups['value']) } else { @() })
     $guestGroups = @($dynamicGroupList | Where-Object {
         $_['membershipRule'] -and $_['membershipRule'] -match 'user\.userType\s+(-eq|-contains)\s+.?Guest'
     })

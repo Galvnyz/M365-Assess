@@ -96,7 +96,7 @@ if ($script:runDnsAuthentication) {
             $spfDuplicates = 'No'
 
             try {
-                $txtRecords = if ($cached -and $cached.PSObject.Properties['Spf']) { @($cached.Spf) } else { @(Resolve-DnsRecord -Name $domainName -Type TXT -ErrorAction SilentlyContinue) }
+                $txtRecords = @(if ($cached -and $cached.PSObject.Properties['Spf']) { @($cached.Spf) } else { @(Resolve-DnsRecord -Name $domainName -Type TXT -ErrorAction SilentlyContinue) })
                 $spfRecords = @($txtRecords | Where-Object { $_.Strings -and ($_.Strings -join '' -match '^v=spf1') })
 
                 if ($spfRecords.Count -gt 1) {
@@ -135,7 +135,7 @@ if ($script:runDnsAuthentication) {
             $dmarcDuplicates = 'No'
 
             try {
-                $dmarcTxtRecords = if ($cached -and $cached.PSObject.Properties['Dmarc']) { @($cached.Dmarc) } else { @(Resolve-DnsRecord -Name "_dmarc.$domainName" -Type TXT -ErrorAction SilentlyContinue) }
+                $dmarcTxtRecords = @(if ($cached -and $cached.PSObject.Properties['Dmarc']) { @($cached.Dmarc) } else { @(Resolve-DnsRecord -Name "_dmarc.$domainName" -Type TXT -ErrorAction SilentlyContinue) })
                 $dmarcRecords = @($dmarcTxtRecords | Where-Object { $_.Strings -and ($_.Strings -join '' -match '^v=DMARC1') })
 
                 if ($dmarcRecords.Count -gt 1) {
@@ -209,7 +209,7 @@ if ($script:runDnsAuthentication) {
             # ------- MTA-STS (RFC 8461) -------
             $mtaSts = 'Not configured'
             try {
-                $mtaStsRecords = if ($cached -and $cached.PSObject.Properties['MtaSts']) { @($cached.MtaSts) } else { @(Resolve-DnsRecord -Name "_mta-sts.$domainName" -Type TXT -ErrorAction SilentlyContinue) }
+                $mtaStsRecords = @(if ($cached -and $cached.PSObject.Properties['MtaSts']) { @($cached.MtaSts) } else { @(Resolve-DnsRecord -Name "_mta-sts.$domainName" -Type TXT -ErrorAction SilentlyContinue) })
                 $mtaStsRecord = $mtaStsRecords | Where-Object { $_.Strings -and ($_.Strings -join '' -match 'v=STSv1') } | Select-Object -First 1
                 if ($mtaStsRecord) {
                     $mtaSts = $mtaStsRecord.Strings -join ''
@@ -220,7 +220,7 @@ if ($script:runDnsAuthentication) {
             # ------- TLS-RPT (RFC 8460) -------
             $tlsRpt = 'Not configured'
             try {
-                $tlsRptRecords = if ($cached -and $cached.PSObject.Properties['TlsRpt']) { @($cached.TlsRpt) } else { @(Resolve-DnsRecord -Name "_smtp._tls.$domainName" -Type TXT -ErrorAction SilentlyContinue) }
+                $tlsRptRecords = @(if ($cached -and $cached.PSObject.Properties['TlsRpt']) { @($cached.TlsRpt) } else { @(Resolve-DnsRecord -Name "_smtp._tls.$domainName" -Type TXT -ErrorAction SilentlyContinue) })
                 $tlsRptRecord = $tlsRptRecords | Where-Object { $_.Strings -and ($_.Strings -join '' -match '^v=TLSRPTv1') } | Select-Object -First 1
                 if ($tlsRptRecord) {
                     $tlsRpt = $tlsRptRecord.Strings -join ''

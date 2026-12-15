@@ -342,7 +342,7 @@ catch {
 try {
     Write-Verbose "Checking password expiration..."
     $domains = Invoke-SafeGraphRequest -ExpectCollection -Method GET -Uri '/v1.0/domains' -ErrorAction Stop
-    $domainList = if ($domains -and $domains['value']) { @($domains['value']) } else { @() }
+    $domainList = @(if ($domains -and $domains['value']) { @($domains['value']) } else { @() })
     foreach ($domain in $domainList) {
         if (-not $domain['isVerified']) { continue }
         $validityDays = $domain['passwordValidityPeriodInDays']
@@ -531,7 +531,7 @@ try {
     }
     $orgInfo = Invoke-SafeGraphRequest -ExpectCollection @graphParams
 
-    $orgValue = if ($orgInfo -and $orgInfo['value']) { @($orgInfo['value']) } else { @() }
+    $orgValue = @(if ($orgInfo -and $orgInfo['value']) { @($orgInfo['value']) } else { @() })
     $org = if ($orgValue.Count -gt 0) { $orgValue[0] } else { $null }
 
     if ($null -eq $org) {
