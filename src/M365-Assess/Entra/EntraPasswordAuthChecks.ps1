@@ -348,12 +348,29 @@ try {
         $validityDays = $domain['passwordValidityPeriodInDays']
         $neverExpires = ($validityDays -eq 2147483647)
 
+        # Graph returns no value for some verified domains (for example federated
+        # domains, where the identity provider owns password policy). No value is
+        # not an expiry period, so it needs review rather than a Fail (#1076).
+        if ($null -eq $validityDays -or "$validityDays" -eq '') {
+            $authType = $domain['authenticationType']
+            $currentValue = if ($authType) { "Not returned by Graph ($authType domain)" } else { 'Not returned by Graph' }
+            $status = 'Review'
+        }
+        elseif ($neverExpires) {
+            $currentValue = 'Never expires'
+            $status = 'Pass'
+        }
+        else {
+            $currentValue = "$validityDays days"
+            $status = 'Fail'
+        }
+
         $settingParams = @{
             Category         = 'Password Management'
             Setting          = "Password Expiration: $($domain['id'])"
-            CurrentValue     = $(if ($neverExpires) { 'Never expires' } else { "$validityDays days" })
+            CurrentValue     = $currentValue
             RecommendedValue = 'Never expires (with MFA)'
-            Status           = $(if ($neverExpires) { 'Pass' } else { 'Fail' })
+            Status           = $status
             CheckId          = 'ENTRA-PASSWORD-001'
             Remediation      = 'Run: Update-MgDomain -DomainId {domain} -PasswordValidityPeriodInDays 2147483647. M365 admin center > Settings > Password expiration policy.'
         }

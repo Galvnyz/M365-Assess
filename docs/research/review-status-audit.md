@@ -63,7 +63,7 @@ For each emission site, the question is one of three things:
 
 ### Triage pending (representative — not exhaustive)
 
-- `EntraPasswordAuthChecks.ps1` — 8 Review emissions (was 7; ENTRA-SSPR-001 added per #878 fix above).
+- `EntraPasswordAuthChecks.ps1` — 9 Review emissions (was 8; ENTRA-PASSWORD-001 now emits Review instead of Fail when Graph returns no `passwordValidityPeriodInDays` for a verified domain, typically a federated one whose identity provider owns password policy, #1076. Fits the existing ceiling of 70).
 - `Exchange-Online/Get-DnsSecurityConfig.ps1` — 4 Review emissions; verify whether they're genuinely manual-validation or if a Graph endpoint would resolve them.
 - `Get-CASecurityConfig.ps1` — 3 Review emissions; 1 is by-design (CA-MFA-ADMIN-001 All-Users-exclusion, classified under genuine limitations above), 2 are triage-pending; given the CA admin-center reorg + #879 path rot, worth confirming the collector's data path.
 

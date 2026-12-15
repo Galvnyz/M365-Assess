@@ -224,3 +224,103 @@ else { $DisableWAM | Should -BeTrue }
         }
     }
 }
+
+Describe 'Connect-RequiredService - output folder rename when -TenantId has no domain (#1070)' {
+    BeforeAll {
+        function Get-MgContext { }
+        function Get-MgOrganization { }
+        function Disconnect-ExchangeOnline { }
+        function Update-ProgressStatus { }
+        function Test-GraphPermissions { }
+
+        . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
+        . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/Connect-RequiredService.ps1"
+
+        Mock Write-Host { }
+        Mock Write-AssessmentLog { }
+        Mock Test-GraphPermissions { }
+        Mock Get-MgOrganization {
+            [PSCustomObject]@{
+                Id              = 'test-id'
+                DisplayName     = 'Contoso'
+                VerifiedDomains = @([PSCustomObject]@{ Name = 'contoso.onmicrosoft.com'; IsInitial = $true })
+            }
+        }
+    }
+
+    BeforeEach {
+        $connectedServices = [System.Collections.Generic.List[string]]::new()
+        $failedServices = [System.Collections.Generic.List[string]]::new()
+        $issues = [System.Collections.Generic.List[object]]::new()
+        $connectServicePath = Join-Path $TestDrive 'noop-connect.ps1'
+        Set-Content -Path $connectServicePath -Value '# no-op'
+        $M365Environment = 'commercial'
+        $graphScopes = @('User.Read.All')
+        $Section = @('Identity')
+        $sectionScopeMap = @{ 'Identity' = @('User.Read.All') }
+        $projectRoot = Join-Path $TestDrive 'no-project-root'
+        $script:graphPermissionsChecked = $true
+        $script:tenantLicensesResolved = $true
+        $script:resolvedTenantDomain = $null
+        $script:domainPrefix = ''
+
+        $OutputFolder = Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))
+        $timestamp = '20261214_120000'
+        $assessmentFolder = Join-Path $OutputFolder "Assessment_$timestamp"
+        $null = New-Item -Path $assessmentFolder -ItemType Directory -Force
+        $script:assessmentFolder = $assessmentFolder
+        $script:logFileName = '_Assessment-Log.txt'
+        $script:logFilePath = Join-Path $assessmentFolder $script:logFileName
+        Set-Content -Path $script:logFilePath -Value "  Domain:   `n"
+    }
+
+    It 'renames the folder and records the new path in script scope' {
+        Connect-RequiredService -Services @('Graph') -SectionName 'Identity'
+        $expected = Join-Path $OutputFolder "Assessment_${timestamp}_contoso"
+        Test-Path -LiteralPath $expected | Should -BeTrue
+        $script:assessmentFolder | Should -Be $expected
+        $script:logFilePath | Should -Be (Join-Path $expected '_Assessment-Log_contoso.txt')
+    }
+
+    It 'leaves the caller-scope path stale, so the caller must re-read script scope' {
+        # Documents the contract Invoke-M365Assessment relies on: the caller's local
+        # $assessmentFolder is not updated by the function.
+        $before = $assessmentFolder
+        Connect-RequiredService -Services @('Graph') -SectionName 'Identity'
+        $assessmentFolder | Should -Be $before
+        Test-Path -LiteralPath $before | Should -BeFalse
+    }
+}
+
+Describe 'Invoke-M365Assessment - re-reads the output folder after connecting (#1070)' {
+    BeforeAll {
+        $scriptPath = "$PSScriptRoot/../../src/M365-Assess/Invoke-M365Assessment.ps1"
+        $ast = [System.Management.Automation.Language.Parser]::ParseFile($scriptPath, [ref]$null, [ref]$null)
+        $connectCalls = @($ast.FindAll({
+            param($node)
+            $node -is [System.Management.Automation.Language.CommandAst] -and
+            $node.GetCommandName() -eq 'Connect-RequiredService'
+        }, $true))
+    }
+
+    It 'calls Connect-RequiredService at least once' {
+        $connectCalls.Count | Should -BeGreaterThan 0
+    }
+
+    It 'seeds $script:assessmentFolder when the folder is created' {
+        (Get-Content -Raw -Path $scriptPath) | Should -Match '(?m)^\s*\$script:assessmentFolder\s*=\s*\$assessmentFolder\s*$'
+    }
+
+    It 'follows every Connect-RequiredService call with $assessmentFolder = $script:assessmentFolder' {
+        foreach ($call in $connectCalls) {
+            $statement = $call.Parent
+            $block = $statement.Parent
+            $statements = @($block.Statements)
+            $index = [array]::IndexOf($statements, $statement)
+            $index | Should -BeGreaterOrEqual 0
+            $next = $statements[$index + 1]
+            "$next" | Should -Match '^\$assessmentFolder\s*=\s*\$script:assessmentFolder$' `
+                -Because "line $($call.Extent.StartLineNumber) must re-read the folder path after a possible rename"
+        }
+    }
+}

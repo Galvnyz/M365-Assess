@@ -680,6 +680,11 @@ elseif ($TenantId -match '^([^.]+)\.' -and $TenantId -notmatch '^[0-9a-f]{8}-') 
 
 $folderSuffix = if ($script:domainPrefix) { "_$($script:domainPrefix)" } else { '' }
 $assessmentFolder = Join-Path -Path $OutputFolder -ChildPath "Assessment_${timestamp}${folderSuffix}"
+# Connect-RequiredService (Phase B) may rename this folder once the tenant domain is
+# known and records the new path in $script:assessmentFolder. Seed it here so a value
+# from an earlier run in the same session is never picked up, and re-read it after
+# every Connect-RequiredService call below (#1070).
+$script:assessmentFolder = $assessmentFolder
 
 try {
     $null = New-Item -Path $assessmentFolder -ItemType Directory -Force
@@ -940,6 +945,7 @@ foreach ($sectionName in $Section) {
     if (-not $SkipConnection -and (-not $hasPerCollectorRequirements -or $hasMixedRequirements)) {
         $sectionServices = $sectionServiceMap[$sectionName]
         Connect-RequiredService -Services $sectionServices -SectionName $sectionName
+        $assessmentFolder = $script:assessmentFolder
     }
 
     # Check if ALL section services failed — skip entire section if so
@@ -991,6 +997,7 @@ foreach ($sectionName in $Section) {
         # Per-collector service requirement: connect just-in-time, then check
         if ($collector.ContainsKey('RequiredServices') -and -not $SkipConnection) {
             Connect-RequiredService -Services $collector.RequiredServices -SectionName $sectionName
+            $assessmentFolder = $script:assessmentFolder
 
             $collectorUnavailable = @($collector.RequiredServices | Where-Object { $failedServices.Contains($_) })
             if ($collectorUnavailable.Count -gt 0) {
