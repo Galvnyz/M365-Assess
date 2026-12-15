@@ -63,6 +63,12 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ### Fixed
 
+- **App sign-in checks read data that does not exist** (#1084). ENTRA-ENTAPP-002
+  asked v1.0 `servicePrincipals/{id}?$select=signInActivity`, which returns no
+  sign-in data, and ENTRA-ENTAPP-019 read a `lastSignInActivity` property the
+  service principal query never fetched, so 019 flagged every Tier 0 app as unused.
+  Both now read `/beta/reports/servicePrincipalSignInActivities` once per run
+  (AuditLog.Read.All) and report Unknown when that report cannot be read.
 - **Failed data requests no longer score as Pass or Fail (#1048).** When the
   Conditional Access or enterprise application collector could not read a data
   source, it carried on with an empty list and the checks scored it: with all

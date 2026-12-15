@@ -169,7 +169,7 @@ $entAppChecksBy = @{
     DelegatedGrants    = @('ENTRA-ENTAPP-004')
     AppRegistrations   = @('ENTRA-APPREG-002', 'ENTRA-APPREG-003', 'ENTRA-APPREG-004', 'ENTRA-ENTAPP-021')
     AppManagementPolicy = @('ENTRA-ENTAPP-007')
-    SignInActivity     = @('ENTRA-ENTAPP-002')
+    SignInActivity     = @('ENTRA-ENTAPP-002', 'ENTRA-ENTAPP-019')
     OwnersTier0        = @('ENTRA-ENTAPP-016')
     OwnersRoleHolding  = @('ENTRA-ENTAPP-017')
     OwnersOrphaned     = @('ENTRA-ENTAPP-018')
@@ -229,6 +229,38 @@ catch {
 # Separate regular apps from managed identities
 $regularApps = @($allServicePrincipals | Where-Object { $_['servicePrincipalType'] -ne 'ManagedIdentity' })
 $managedIdentities = @($allServicePrincipals | Where-Object { $_['servicePrincipalType'] -eq 'ManagedIdentity' })
+
+# ------------------------------------------------------------------
+# Fetch service principal sign-in activity (#1084)
+# ------------------------------------------------------------------
+# v1.0 servicePrincipal has no signInActivity property, so per-app
+# $select=signInActivity lookups return nothing and every app looked either
+# active (002) or unused (019). The beta usage report is the only source:
+# one row per appId that has recorded activity. An app absent from a report
+# that was read successfully has no recorded sign-in.
+$spSignInByAppId = $null
+try {
+    Write-Verbose "Fetching service principal sign-in activity..."
+    $signInResponse = Invoke-SafeGraphRequest -ExpectCollection -Uri '/beta/reports/servicePrincipalSignInActivities' -ErrorAction Stop
+    $spSignInByAppId = @{}
+    foreach ($row in @($signInResponse['value'])) {
+        if ($row -and $row['appId']) {
+            $spSignInByAppId[[string]$row['appId']] = $row['lastSignInActivity']['lastSignInDateTime']
+        }
+    }
+    Write-Verbose "Sign-in activity available for $($spSignInByAppId.Count) apps"
+}
+catch {
+    Write-Warning "Could not fetch service principal sign-in activity: $_"
+    $gapParams = @{
+        Source             = 'service principal sign-in activity'
+        Reason             = "$_"
+        CheckId            = $entAppChecksBy['SignInActivity']
+        EvidenceSource     = '/beta/reports/servicePrincipalSignInActivities'
+        PermissionRequired = 'AuditLog.Read.All'
+    }
+    Register-EvidenceGap @gapParams
+}
 
 # ------------------------------------------------------------------
 # Fetch role assignments for all SPs (directory roles)
@@ -437,38 +469,18 @@ catch {
 # ------------------------------------------------------------------
 try {
     Write-Verbose "Checking inactive apps with credentials..."
-    $cutoffDate = (Get-Date).AddDays(-90).ToString('yyyy-MM-ddTHH:mm:ssZ')
+    $cutoffDate = (Get-Date).AddDays(-90)
     $inactiveWithCreds = @()
-    $signInLookupErrors = [System.Collections.Generic.List[string]]::new()
 
-    # Fetch signInActivity only for the small subset with credentials (avoids
-    # the 60-120s penalty of including signInActivity in the bulk SP query)
-    foreach ($sp in $appsWithCreds) {
-        try {
-            $signInUri = "/v1.0/servicePrincipals/$($sp['id'])?`$select=signInActivity"
-            $signInData = Invoke-SafeGraphRequest -Method GET -Uri $signInUri -ErrorAction Stop
-            $lastSignIn = $signInData['signInActivity']['lastSignInDateTime']
-            if (-not $lastSignIn -or $lastSignIn -lt $cutoffDate) {
+    # Without the sign-in report the evidence gap registered at fetch time
+    # turns this result into Unknown; the loop then finds nothing to judge.
+    if ($null -ne $spSignInByAppId) {
+        foreach ($sp in $appsWithCreds) {
+            $lastSignIn = $spSignInByAppId[[string]$sp['appId']]
+            if (-not $lastSignIn -or [datetime]$lastSignIn -lt $cutoffDate) {
                 $inactiveWithCreds += $sp['displayName']
             }
         }
-        catch {
-            Write-Verbose "signInActivity not available for $($sp['displayName'])"
-            $signInLookupErrors.Add("$_")
-        }
-    }
-    if ($signInLookupErrors.Count -gt 0) {
-        # An app whose activity could not be read is unverified, not active. A found
-        # inactive app is still a valid Fail; only a clean result is unsupported.
-        $gapParams = @{
-            Source             = "sign-in activity for $($signInLookupErrors.Count) of $($appsWithCreds.Count) apps"
-            Reason             = $signInLookupErrors[0]
-            CheckId            = $entAppChecksBy['SignInActivity']
-            Status             = @('Pass')
-            EvidenceSource     = '/v1.0/servicePrincipals/{id}?$select=signInActivity'
-            PermissionRequired = 'AuditLog.Read.All'
-        }
-        Register-EvidenceGap @gapParams
     }
 
     $settingParams = @{
@@ -1130,8 +1142,10 @@ try {
         }
         if (-not $hasTier0) { continue }
 
-        # Check sign-in activity
-        $lastSignIn = $sp['lastSignInActivity']
+        # Check sign-in activity (#1084: from the beta usage report; without it
+        # the registered evidence gap reports this check Unknown)
+        if ($null -eq $spSignInByAppId) { continue }
+        $lastSignIn = $spSignInByAppId[[string]$sp['appId']]
         if (-not $lastSignIn) {
             # SP with Tier 0 perms and no sign-in activity at all
             $unusedPrivileged += $sp['displayName']

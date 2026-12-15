@@ -296,7 +296,7 @@ Describe 'Denied access: enterprise application collector' {
             Mock Import-Module { }
             Mock Invoke-MgGraphRequest {
                 param($Method, $Uri)
-                if ($Uri -like '*/owners*' -or $Uri -like '*signInActivity*') { throw $script:denied }
+                if ($Uri -like '*/owners*' -or $Uri -like '*SignInActivit*') { throw $script:denied }
                 if ($Uri -like '*/organization') { return @{ value = @(@{ id = 'tenant-id-001' }) } }
                 if ($Uri -like "*appId eq '00000003-0000-0000-c000-000000000000'*") {
                     return @{ value = @(@{ id = 'graph-sp'; appRoles = @(); oauth2PermissionScopes = @() }) }
@@ -319,6 +319,10 @@ Describe 'Denied access: enterprise application collector' {
 
         It 'does not pass the inactive-credentials check when sign-in activity is unreadable' {
             ($settings | Where-Object { $_.CheckId -like 'ENTRA-ENTAPP-002*' }).Status | Should -Be 'Unknown'
+        }
+
+        It 'does not judge Tier 0 app usage when sign-in activity is unreadable (#1084)' {
+            ($settings | Where-Object { $_.CheckId -like 'ENTRA-ENTAPP-019*' }).Status | Should -Be 'Unknown'
         }
 
         It 'does not pass the orphaned-apps check when owners are unreadable' {
