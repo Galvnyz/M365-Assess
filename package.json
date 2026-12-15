@@ -8,8 +8,8 @@
     "test": "node --test tests/JavaScript/*.test.mjs"
   },
   "devDependencies": {
-    "@babel/core": "^8.1.2",
-    "@babel/preset-react": "^8.0.1",
+    "@babel/core": "^8.1.5",
+    "@babel/preset-react": "^8.1.5",
     "ajv": "^8.20.0",
     "ajv-formats": "^3.0.1",
     "jsdom": "^31.0.1"
