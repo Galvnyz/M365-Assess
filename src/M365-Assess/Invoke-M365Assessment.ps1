@@ -1405,10 +1405,10 @@ if ($CompareBaseline) {
         -TenantId $TenantId
     if (Test-Path -Path $baselineFolder -PathType Container) {
         Write-AssessmentLog -Level INFO -Message "Comparing against baseline '$CompareBaseline'..."
-        $driftReport = Compare-AssessmentBaseline `
+        $driftReport = @(Compare-AssessmentBaseline `
             -AssessmentFolder $assessmentFolder `
             -BaselineFolder $baselineFolder `
-            -RegistryVersion (Get-RegistryVersion -ProjectRoot $projectRoot)
+            -RegistryVersion (Get-RegistryVersion -ProjectRoot $projectRoot))
         $driftBaselineLabel = $CompareBaseline
         $metaPath = Join-Path -Path $baselineFolder -ChildPath 'manifest.json'
         if (Test-Path -Path $metaPath) {
@@ -1458,10 +1458,10 @@ if ($AutoBaseline) {
         Select-Object -Skip 1 -First 1
     if ($prevAuto) {
         Write-AssessmentLog -Level INFO -Message "AutoBaseline: comparing to $($prevAuto.Name)..."
-        $driftReport = Compare-AssessmentBaseline `
+        $driftReport = @(Compare-AssessmentBaseline `
             -AssessmentFolder $assessmentFolder `
             -BaselineFolder $prevAuto.FullName `
-            -RegistryVersion (Get-RegistryVersion -ProjectRoot $projectRoot)
+            -RegistryVersion (Get-RegistryVersion -ProjectRoot $projectRoot))
         # Strip either suffix off the label for display
         $driftBaselineLabel = $prevAuto.Name -replace "_(?:${folderSuffix}|${legacySuffix})$", ''
         try {

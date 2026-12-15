@@ -536,7 +536,7 @@ try {
     $excessivePerms = @()
 
     foreach ($sp in $regularApps | Where-Object { $_['accountEnabled'] -eq $true }) {
-        $appRoles = Get-SpAppRoleAssignments -SpId $sp['id']
+        $appRoles = @(Get-SpAppRoleAssignments -SpId $sp['id'])
         if ($appRoles.Count -gt 10) {
             $excessivePerms += "$($sp['displayName']) ($($appRoles.Count) permissions)"
         }
@@ -597,7 +597,7 @@ try {
     $miDangerousPerms = @()
 
     foreach ($mi in $managedIdentities) {
-        $appRoles = Get-SpAppRoleAssignments -SpId $mi['id']
+        $appRoles = @(Get-SpAppRoleAssignments -SpId $mi['id'])
         foreach ($role in $appRoles) {
             $permId = $role['appRoleId']
             if ($permId -and $graphPermissionMap.ContainsKey($permId)) {
@@ -666,7 +666,7 @@ try {
     })
 
     foreach ($sp in $internalApps) {
-        $appRoles = Get-SpAppRoleAssignments -SpId $sp['id']
+        $appRoles = @(Get-SpAppRoleAssignments -SpId $sp['id'])
         foreach ($role in $appRoles) {
             $permId = $role['appRoleId']
             if ($permId -and $graphPermissionMap.ContainsKey($permId)) {
@@ -819,7 +819,7 @@ try {
     $privilegedWithOwners = @()
 
     foreach ($sp in $regularApps) {
-        $appRoles = Get-SpAppRoleAssignments -SpId $sp['id']
+        $appRoles = @(Get-SpAppRoleAssignments -SpId $sp['id'])
         $hasTier0 = $false
         foreach ($role in $appRoles) {
             $permId = $role['appRoleId']
@@ -948,7 +948,7 @@ try {
     $unusedPrivileged = @()
 
     foreach ($sp in $regularApps) {
-        $appRoles = Get-SpAppRoleAssignments -SpId $sp['id']
+        $appRoles = @(Get-SpAppRoleAssignments -SpId $sp['id'])
         $hasTier0 = $false
         foreach ($role in $appRoles) {
             $permId = $role['appRoleId']

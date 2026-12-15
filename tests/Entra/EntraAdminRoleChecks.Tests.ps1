@@ -438,6 +438,21 @@ Describe 'EntraAdminRoleChecks - single role member and role-assignable groups (
         }
     }
 
+    Context 'one of the admins is a single break-glass account' {
+        BeforeAll {
+            $group = @{ id = 'g1'; displayName = 'GA Group'; '@odata.type' = '#microsoft.graph.group' }
+            $groupUsers = @(
+                @{ id = 'u1'; displayName = 'Admin One'; userPrincipalName = 'admin1@contoso.com'; onPremisesSyncEnabled = $false }
+                @{ id = 'bg1'; displayName = 'BreakGlass1'; userPrincipalName = 'breakglass1@contoso.com'; onPremisesSyncEnabled = $false }
+            )
+            $script:bgSettings = Invoke-AdminRoleChecks -RoleMember $group -GroupUsers $groupUsers
+        }
+
+        It 'excludes one break-glass account, not the number of keys on it' {
+            ($script:bgSettings | Where-Object Setting -EQ 'Global Administrator Count').CurrentValue | Should -Be '1 (excluding 1 break-glass)'
+        }
+    }
+
     Context 'the role is held through one role-assignable group' {
         BeforeAll {
             $group = @{ id = 'g1'; displayName = 'GA Group'; '@odata.type' = '#microsoft.graph.group'; onPremisesSyncEnabled = $null }

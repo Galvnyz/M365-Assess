@@ -47,7 +47,7 @@ try {
         $allAdmins = @(Expand-RoleMemberUsers -Members $roleMembers)
 
         # Exclude break-glass accounts from the operational admin count
-        $breakGlassAdmins = Get-BreakGlassAccounts -Users $allAdmins
+        $breakGlassAdmins = @(Get-BreakGlassAccounts -Users $allAdmins)
         $operationalAdmins = @($allAdmins | Where-Object { $_ -notin $breakGlassAdmins })
         $gaCount = $operationalAdmins.Count
         $bgExcluded = $breakGlassAdmins.Count

@@ -113,8 +113,12 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
   Graph result became a bare hashtable and `.Count` returned its number of keys
   (a Global Administrator role with one member showed `TotalCount = 36` in
   `ENTRA-ADMIN-001` and "All 3 GA accounts" in `ENTRA-CLOUDADMIN-001`). All 52
-  such assignments across 16 files now wrap the whole `if` in `@( )`, and a
-  consistency test blocks the pattern. Reported by @rp-cloud.
+  such assignments across 16 files now wrap the whole `if` in `@( )`. The same
+  happens when a function's array result is assigned without `@( )`: one
+  break-glass account showed as "excluding 12 break-glass", a service principal
+  with one app role could be counted as having excessive permissions, and a
+  single drift change was not an array. Those 8 call sites are wrapped too, and
+  consistency tests block both patterns. Reported by @rp-cloud.
 - **Global Administrator checks ignored role-assignable groups** (#1073):
   `ENTRA-ADMIN-001`, `ENTRA-CLOUDADMIN-001`, `ENTRA-CLOUDADMIN-002` and
   `ENTRA-ADMIN-004` now evaluate the users inside a group that holds the role.
