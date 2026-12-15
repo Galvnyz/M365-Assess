@@ -41,6 +41,19 @@ function Expand-RoleMemberUsers {
     $result.ToArray()
 }
 
+# Helper to tell a Graph "not found" (HTTP 404) apart from other request errors.
+function Test-GraphNotFoundError {
+    [CmdletBinding()]
+    param([System.Management.Automation.ErrorRecord]$ErrorRecord)
+    $statusCode = 0
+    try { $statusCode = [int]$ErrorRecord.Exception.Response.StatusCode } catch { Write-Debug 'No response status property.' }
+    if (-not $statusCode) {
+        try { $statusCode = [int]$ErrorRecord.Exception.ResponseStatusCode } catch { Write-Debug 'No SDK status property.' }
+    }
+    if ($statusCode) { return $statusCode -eq 404 }
+    return ("$ErrorRecord" -match '\b404\b|Request_ResourceNotFound|ResourceNotFound|\bNot ?Found\b')
+}
+
 # Helper to detect emergency access (break-glass) accounts by naming convention
 function Get-BreakGlassAccounts {
     [CmdletBinding()]

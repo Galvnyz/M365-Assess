@@ -370,7 +370,8 @@ Describe 'EntraAdminRoleChecks - single role member and role-assignable groups (
         # the settings it recorded. Graph returns hashtables, and a single member is the
         # case that PowerShell unrolls (#1072), so the fixtures keep exactly one.
         function Invoke-AdminRoleChecks {
-            param([hashtable]$RoleMember, [hashtable[]]$GroupUsers = @(), [hashtable]$Registration = @{})
+            param([hashtable]$RoleMember, [hashtable[]]$GroupUsers = @(), [hashtable]$Registration = @{}, [string]$RegistrationError)
+            $script:fxRegistrationError = $RegistrationError
             $script:fxMember = $RoleMember
             $script:fxGroupUsers = $GroupUsers
             $script:fxRegistration = $Registration
@@ -385,10 +386,11 @@ Describe 'EntraAdminRoleChecks - single role member and role-assignable groups (
                     '*/directoryRoles/roleTemplateId=62e90394*/members*' { return @{ value = @($script:fxMember) } }
                     '*/groups/*/transitiveMembers/microsoft.graph.user*' { return @{ value = @($script:fxGroupUsers) } }
                     '*/beta/reports/authenticationMethods/userRegistrationDetails*' {
-                        foreach ($id in $script:fxRegistration.Keys) {
-                            if ($Uri -like "*id eq '$id'*") { return @{ value = @($script:fxRegistration[$id]) } }
-                        }
-                        return @{ value = @() }
+                        if ($Uri -match '\?') { throw 'Response status code does not indicate success: BadRequest (Bad Request).' }
+                        if ($script:fxRegistrationError) { throw $script:fxRegistrationError }
+                        $id = ($Uri -split '/')[-1]
+                        if ($script:fxRegistration.ContainsKey($id)) { return $script:fxRegistration[$id] }
+                        throw 'Response status code does not indicate success: NotFound (Not Found).'
                     }
                     default { return @{ value = @() } }
                 }
@@ -465,11 +467,33 @@ Describe 'EntraAdminRoleChecks - single role member and role-assignable groups (
             $check.CurrentValue | Should -Match 'Admin Two'
         }
 
+        It 'leaves ENTRA-ADMIN-004 out, rather than passing, when the registration lookup fails' {
+            $settings = Invoke-AdminRoleChecks -RoleMember $group -GroupUsers $groupUsers -Registration @{} `
+                -RegistrationError 'Response status code does not indicate success: Forbidden (Forbidden).' 3>$null
+            $settings | Where-Object Setting -EQ 'Admin MFA Method Strength' | Should -BeNullOrEmpty
+        }
+
         It 'fails ENTRA-ADMIN-004 when a group member has no MFA' {
             $check = $script:noMfaSettings | Where-Object Setting -EQ 'Admin MFA Method Strength'
             $check.Status | Should -Be 'Fail'
             $check.CurrentValue | Should -Match 'Admin Two'
         }
+    }
+}
+
+Describe 'Test-GraphNotFoundError' {
+    BeforeAll {
+        . "$PSScriptRoot/../../src/M365-Assess/Entra/EntraHelpers.ps1"
+        function Get-ErrorRecord([string]$Message) { try { throw $Message } catch { $_ } }
+    }
+
+    It 'recognises <Message> as not found: <Expected>' -ForEach @(
+        @{ Message = 'Response status code does not indicate success: NotFound (Not Found).'; Expected = $true }
+        @{ Message = '[Request_ResourceNotFound] : Resource does not exist'; Expected = $true }
+        @{ Message = 'Response status code does not indicate success: BadRequest (Bad Request).'; Expected = $false }
+        @{ Message = 'Response status code does not indicate success: Forbidden (Forbidden).'; Expected = $false }
+    ) {
+        Test-GraphNotFoundError -ErrorRecord (Get-ErrorRecord $Message) | Should -Be $Expected
     }
 }
 

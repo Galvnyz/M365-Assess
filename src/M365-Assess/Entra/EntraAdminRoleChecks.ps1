@@ -558,15 +558,28 @@ try {
         $adminMfa = [System.Collections.Generic.List[object]]::new()
         $notInReport = [System.Collections.Generic.List[object]]::new()
         foreach ($admin in $adminList) {
-            $graphParams = @{
-                Method      = 'GET'
-                Uri         = "/beta/reports/authenticationMethods/userRegistrationDetails?`$filter=id eq '$($admin['id'])'"
-                ErrorAction = 'Stop'
+            # The report rejects $filter=id eq '...' with HTTP 400, so read the record by
+            # id in the path. A 404 means the admin has no record; any other error stops
+            # the check as before, with its collection warning kept.
+            $lookupWarnings = $null
+            $record = $null
+            try {
+                $graphParams = @{
+                    Method          = 'GET'
+                    Uri             = "/beta/reports/authenticationMethods/userRegistrationDetails/$($admin['id'])"
+                    ErrorAction     = 'Stop'
+                    WarningAction   = 'SilentlyContinue'
+                    WarningVariable = 'lookupWarnings'
+                }
+                $record = Invoke-SafeGraphRequest @graphParams
             }
-            $mfaDetails = Invoke-SafeGraphRequest -ExpectCollection -FirstPageOnly @graphParams
-            $record = @(if ($mfaDetails -and $mfaDetails['value']) { $mfaDetails['value'] }) |
-                Where-Object { $_['id'] -eq $admin['id'] } | Select-Object -First 1
-            if ($record) { $adminMfa.Add($record) } else { $notInReport.Add($admin) }
+            catch {
+                if (-not (Test-GraphNotFoundError -ErrorRecord $_)) {
+                    foreach ($warning in @($lookupWarnings)) { Write-Warning "$warning" }
+                    throw
+                }
+            }
+            if ($record -and $record['id']) { $adminMfa.Add($record) } else { $notInReport.Add($admin) }
         }
 
         $phishingResistantMethods = @(
