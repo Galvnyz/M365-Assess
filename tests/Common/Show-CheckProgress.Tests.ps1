@@ -159,3 +159,43 @@ Describe 'Completion messages describe returned results without claiming collect
         $global:CheckProgressState | Should -BeNullOrEmpty
     }
 }
+
+Describe 'Update-CheckProgress status symbols (#1075)' {
+    BeforeAll {
+        . "$PSScriptRoot/../../src/M365-Assess/Common/Show-CheckProgress.ps1"
+        Mock Write-Progress { }
+        $passMark = [string][char]0x2713
+    }
+
+    BeforeEach {
+        Mock Write-Host { }
+        $registry = @{
+            'ENTRA-STATUS-001' = @{ checkId = 'ENTRA-STATUS-001'; hasAutomatedCheck = $true; collector = 'Entra' }
+        }
+        Initialize-CheckProgress -ControlRegistry $registry -ActiveSections @('Identity')
+    }
+
+    It 'does not print the Pass mark for <Status>' -ForEach @(
+        @{ Status = 'Unknown';       Symbol = '~' }
+        @{ Status = 'Skipped';       Symbol = '-' }
+        @{ Status = 'NotApplicable'; Symbol = '/' }
+        @{ Status = 'NotLicensed';   Symbol = '$' }
+        @{ Status = 'SomethingNew';  Symbol = '*' }
+    ) {
+        Update-CheckProgress -CheckId 'ENTRA-STATUS-001' -Setting 'Status symbol' -Status $Status
+        Should -Invoke Write-Host -ParameterFilter { "$Object" -eq "$Symbol " } -Times 1 -Exactly
+        Should -Invoke Write-Host -ParameterFilter { "$Object" -eq "$passMark " } -Times 0 -Exactly
+    }
+
+    It 'still prints the Pass mark for Pass' {
+        Update-CheckProgress -CheckId 'ENTRA-STATUS-001' -Setting 'Status symbol' -Status 'Pass'
+        Should -Invoke Write-Host -ParameterFilter { "$Object" -eq "$passMark " } -Times 1 -Exactly
+    }
+
+    It 'lists every status in the legend' {
+        # The legend is printed by Initialize-CheckProgress in BeforeEach
+        foreach ($label in 'Pass', 'Fail', 'Warning', 'Review', 'Info', 'Unknown', 'Skipped', 'Not applicable', 'Not licensed') {
+            Should -Invoke Write-Host -ParameterFilter { "$Object" -match [regex]::Escape($label) } -Scope It -Times 1
+        }
+    }
+}
