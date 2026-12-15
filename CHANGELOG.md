@@ -63,6 +63,16 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ### Fixed
 
+- **Failed data requests no longer score as Pass or Fail (#1048).** When the
+  Conditional Access or enterprise application collector could not read a data
+  source, it carried on with an empty list and the checks scored it: with all
+  access denied, enterprise apps reported 23 Pass (including "no third-party apps
+  with Tier 0 permissions") and Conditional Access reported a mix of Pass and
+  Critical Fail. Those checks now report Unknown with the unreadable source and
+  reason under Limitations, checks that would have vanished get an Unknown row,
+  and results from sources that were read are kept. Per-item lookup failures
+  (group, owner and sign-in activity lookups) no longer count as clean. Collectors
+  opt in through the new shared `Register-EvidenceGap` helper.
 - **Teams checks vanished under certificate (app-only) auth** (#1049): the Teams
   security collector skipped itself and returned nothing, which the run recorded
   as "Complete, 0 items", so all 19 Teams checks disappeared and the External

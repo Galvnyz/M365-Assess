@@ -134,3 +134,24 @@ with complete coverage gives Pass, and no indicators with incomplete coverage
 Unknown with the reason in `Limitations`. Collectors never pick the status
 themselves, so all six checks share this one emission site and a Pass cannot be
 produced from partial data.
+
+### Evidence-gap guard for failed fetches (December 2026, #1048)
+
+No new literal Unknown site and no ceiling change. `Register-EvidenceGap` in
+`Common/SecurityConfigHelper.ps1` lets a collector record, in the catch block of
+a fetch, which CheckIds depend on the data that could not be read. The shared
+`Add-Setting` then rewrites Pass, Fail, Warning and Review results for those
+checks to Unknown, with the source and reason in `Limitations`, and
+`Export-SecurityConfigReport` adds an Unknown row for any of them that emitted
+nothing. A per-item lookup failure registers the gap for Pass only, so a
+violation that was found stays a Fail.
+
+Classification: genuine limitation, by design. The status is chosen in one
+shared place from structured input, the same idea as `Add-IndicatorSetting`
+above, so the ceiling keeps its purpose (stopping ad hoc "could not measure"
+literals in collectors) without discouraging accurate Unknown results.
+
+Adopted so far by `Entra/Get-CASecurityConfig.ps1` and
+`Entra/Get-EntAppSecurityConfig.ps1`. `tests/Behavior/Denied-Access-Contract.Tests.ps1`
+runs both with access denied and requires zero conclusive results, with positive
+and independence controls so answering Unknown to everything also fails.

@@ -20,7 +20,9 @@ Describe 'Get-EntAppSecurityConfig' {
                         @{ id = 'tenant-id-001' }
                     )}
                 }
-                '*/servicePrincipals?*' {
+                # '?' is escaped: unescaped it is a wildcard, and the pattern then also
+                # swallows per-app URIs (/servicePrincipals/{id}/...), returning this list.
+                '*/servicePrincipals`?*' {
                     return @{ value = @(
                         @{
                             id                       = 'sp-001'
@@ -162,7 +164,9 @@ Describe 'Get-EntAppSecurityConfig - ENTRA-ENTAPP-020 Microsoft tenant exclusion
                 '*/organization' {
                     return @{ value = @(@{ id = 'tenant-id-001' }) }
                 }
-                '*/servicePrincipals?*' {
+                # '?' is escaped: unescaped it is a wildcard, and the pattern then also
+                # swallows per-app URIs (/servicePrincipals/{id}/...), returning this list.
+                '*/servicePrincipals`?*' {
                     return @{ value = @(
                         # Legitimate Microsoft first-party SP — should NOT be flagged
                         @{
@@ -249,7 +253,9 @@ Describe 'Get-EntAppSecurityConfig - ENTRA-ENTAPP-003 first-party classification
                         @{ principalId = 'sp-third'; appRoleId = 'role-tier0-dmc'; resourceId = 'graph-sp-id' }
                     )}
                 }
-                '*/servicePrincipals?*' {
+                # '?' is escaped: unescaped it is a wildcard, and the pattern then also
+                # swallows per-app URIs (/servicePrincipals/{id}/...), returning this list.
+                '*/servicePrincipals`?*' {
                     return @{ value = @(
                         # Microsoft first-party app (Modern Workplace Management / Autopatch).
                         # Owner tenant is deliberately NOT one of the well-known Microsoft

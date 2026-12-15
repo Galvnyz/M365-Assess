@@ -149,6 +149,33 @@ function Get-SpTierPermissionFindings {
 }
 
 # ------------------------------------------------------------------
+# Evidence dependencies (#1048): which checks rest on which fetch. When a
+# fetch fails its checks are registered as evidence gaps, and the shared
+# Add-Setting reports them Unknown instead of scoring the empty stand-in.
+# ------------------------------------------------------------------
+$entAppChecksBy = @{
+    # Foreign-app partition needs the tenant ID
+    Organization       = @('ENTRA-ENTAPP-003', 'ENTRA-ENTAPP-011', 'ENTRA-ENTAPP-004', 'ENTRA-ENTAPP-005', 'ENTRA-ENTAPP-010', 'ENTRA-ENTAPP-020')
+    ServicePrincipals  = @(
+        'ENTRA-ENTAPP-001', 'ENTRA-ENTAPP-002', 'ENTRA-ENTAPP-003', 'ENTRA-ENTAPP-004', 'ENTRA-ENTAPP-005',
+        'ENTRA-ENTAPP-006', 'ENTRA-ENTAPP-008', 'ENTRA-ENTAPP-009', 'ENTRA-ENTAPP-010', 'ENTRA-ENTAPP-011',
+        'ENTRA-ENTAPP-012', 'ENTRA-ENTAPP-013', 'ENTRA-ENTAPP-014', 'ENTRA-ENTAPP-015', 'ENTRA-ENTAPP-016',
+        'ENTRA-ENTAPP-017', 'ENTRA-ENTAPP-018', 'ENTRA-ENTAPP-019', 'ENTRA-ENTAPP-020'
+    )
+    RoleAssignments    = @('ENTRA-ENTAPP-005', 'ENTRA-ENTAPP-009', 'ENTRA-ENTAPP-015', 'ENTRA-ENTAPP-017')
+    # Application-permission checks need both the Graph permission definitions
+    # and the app role assignments that reference them
+    AppPermissions     = @('ENTRA-ENTAPP-003', 'ENTRA-ENTAPP-011', 'ENTRA-ENTAPP-006', 'ENTRA-ENTAPP-008', 'ENTRA-ENTAPP-010', 'ENTRA-ENTAPP-016', 'ENTRA-ENTAPP-019')
+    DelegatedGrants    = @('ENTRA-ENTAPP-004')
+    AppRegistrations   = @('ENTRA-APPREG-002', 'ENTRA-APPREG-003', 'ENTRA-APPREG-004', 'ENTRA-ENTAPP-021')
+    AppManagementPolicy = @('ENTRA-ENTAPP-007')
+    SignInActivity     = @('ENTRA-ENTAPP-002')
+    OwnersTier0        = @('ENTRA-ENTAPP-016')
+    OwnersRoleHolding  = @('ENTRA-ENTAPP-017')
+    OwnersOrphaned     = @('ENTRA-ENTAPP-018')
+}
+
+# ------------------------------------------------------------------
 # Fetch tenant organization ID for foreign app detection
 # ------------------------------------------------------------------
 $tenantId = $null
@@ -160,6 +187,18 @@ try {
 }
 catch {
     Write-Warning "Could not fetch organization ID: $_"
+}
+if (-not $tenantId) {
+    # No tenant ID means no app can be classified as foreign, which would make
+    # every foreign-app check look clean.
+    $gapParams = @{
+        Source             = 'tenant organization ID'
+        Reason             = 'the organization request failed or returned no tenant ID'
+        CheckId            = $entAppChecksBy['Organization']
+        EvidenceSource     = '/v1.0/organization'
+        PermissionRequired = 'Organization.Read.All'
+    }
+    Register-EvidenceGap @gapParams
 }
 
 # ------------------------------------------------------------------
@@ -177,6 +216,14 @@ try {
 }
 catch {
     Write-Warning "Could not fetch service principals: $_"
+    $gapParams = @{
+        Source             = 'service principals'
+        Reason             = "$_"
+        CheckId            = $entAppChecksBy['ServicePrincipals']
+        EvidenceSource     = '/v1.0/servicePrincipals'
+        PermissionRequired = 'Application.Read.All'
+    }
+    Register-EvidenceGap @gapParams
 }
 
 # Separate regular apps from managed identities
@@ -204,6 +251,14 @@ try {
 }
 catch {
     Write-Warning "Could not fetch role assignments: $_"
+    $gapParams = @{
+        Source             = 'directory role assignments'
+        Reason             = "$_"
+        CheckId            = $entAppChecksBy['RoleAssignments']
+        EvidenceSource     = '/v1.0/roleManagement/directory/roleAssignments'
+        PermissionRequired = 'RoleManagement.Read.Directory'
+    }
+    Register-EvidenceGap @gapParams
 }
 
 # ------------------------------------------------------------------
@@ -226,6 +281,14 @@ try {
 }
 catch {
     Write-Warning "Could not fetch Graph permission definitions: $_"
+    $gapParams = @{
+        Source             = 'Microsoft Graph permission definitions'
+        Reason             = "$_"
+        CheckId            = $entAppChecksBy['AppPermissions']
+        EvidenceSource     = '/v1.0/servicePrincipals (Microsoft Graph)'
+        PermissionRequired = 'Application.Read.All'
+    }
+    Register-EvidenceGap @gapParams
 }
 
 # ------------------------------------------------------------------
@@ -247,6 +310,14 @@ try {
 }
 catch {
     Write-Warning "Could not bulk-fetch oauth2 grants: $_"
+    $gapParams = @{
+        Source             = 'delegated permission grants'
+        Reason             = "$_"
+        CheckId            = $entAppChecksBy['DelegatedGrants']
+        EvidenceSource     = '/v1.0/oauth2PermissionGrants'
+        PermissionRequired = 'Directory.Read.All'
+    }
+    Register-EvidenceGap @gapParams
 }
 
 # ------------------------------------------------------------------
@@ -258,7 +329,20 @@ catch {
 $spAppRoleMap = @{}
 try {
     Write-Verbose "Bulk-fetching app role assignments from Graph resource SP..."
-    $graphSpIdValue = $graphSpValue['id']
+    $graphSpIdValue = if ($graphSpValue) { $graphSpValue['id'] } else { $null }
+    if (-not $graphSpIdValue -and $graphPermissionMap.Count -eq 0 -and
+        -not $ctx.EvidenceGaps.ContainsKey('ENTRA-ENTAPP-006')) {
+        # The lookup succeeded but returned no Microsoft Graph service principal,
+        # so application permissions cannot be resolved at all.
+        $gapParams = @{
+            Source             = 'Microsoft Graph permission definitions'
+            Reason             = 'the Microsoft Graph service principal was not returned'
+            CheckId            = $entAppChecksBy['AppPermissions']
+            EvidenceSource     = '/v1.0/servicePrincipals (Microsoft Graph)'
+            PermissionRequired = 'Application.Read.All'
+        }
+        Register-EvidenceGap @gapParams
+    }
     if ($graphSpIdValue) {
         $araUri = "/v1.0/servicePrincipals/$graphSpIdValue/appRoleAssignedTo?`$top=999"
         $araResponse = Invoke-SafeGraphRequest -ExpectCollection -Uri $araUri
@@ -274,6 +358,14 @@ try {
 }
 catch {
     Write-Warning "Could not bulk-fetch app role assignments: $_"
+    $gapParams = @{
+        Source             = 'application permission assignments'
+        Reason             = "$_"
+        CheckId            = $entAppChecksBy['AppPermissions']
+        EvidenceSource     = '/v1.0/servicePrincipals/{id}/appRoleAssignedTo'
+        PermissionRequired = 'Application.Read.All'
+    }
+    Register-EvidenceGap @gapParams
 }
 
 # ------------------------------------------------------------------
@@ -289,6 +381,14 @@ try {
 }
 catch {
     Write-Warning "Could not fetch app registrations: $_"
+    $gapParams = @{
+        Source             = 'app registrations'
+        Reason             = "$_"
+        CheckId            = $entAppChecksBy['AppRegistrations']
+        EvidenceSource     = '/v1.0/applications'
+        PermissionRequired = 'Application.Read.All'
+    }
+    Register-EvidenceGap @gapParams
 }
 
 # ------------------------------------------------------------------
@@ -339,6 +439,7 @@ try {
     Write-Verbose "Checking inactive apps with credentials..."
     $cutoffDate = (Get-Date).AddDays(-90).ToString('yyyy-MM-ddTHH:mm:ssZ')
     $inactiveWithCreds = @()
+    $signInLookupErrors = [System.Collections.Generic.List[string]]::new()
 
     # Fetch signInActivity only for the small subset with credentials (avoids
     # the 60-120s penalty of including signInActivity in the bulk SP query)
@@ -353,7 +454,21 @@ try {
         }
         catch {
             Write-Verbose "signInActivity not available for $($sp['displayName'])"
+            $signInLookupErrors.Add("$_")
         }
+    }
+    if ($signInLookupErrors.Count -gt 0) {
+        # An app whose activity could not be read is unverified, not active. A found
+        # inactive app is still a valid Fail; only a clean result is unsupported.
+        $gapParams = @{
+            Source             = "sign-in activity for $($signInLookupErrors.Count) of $($appsWithCreds.Count) apps"
+            Reason             = $signInLookupErrors[0]
+            CheckId            = $entAppChecksBy['SignInActivity']
+            Status             = @('Pass')
+            EvidenceSource     = '/v1.0/servicePrincipals/{id}?$select=signInActivity'
+            PermissionRequired = 'AuditLog.Read.All'
+        }
+        Register-EvidenceGap @gapParams
     }
 
     $settingParams = @{
@@ -567,7 +682,19 @@ try {
     try {
         $defaultPolicy = Invoke-SafeGraphRequest -Method GET -Uri '/v1.0/policies/defaultAppManagementPolicy' -ErrorAction Stop
     }
-    catch { Write-Verbose "Default app management policy not available" }
+    catch {
+        Write-Verbose "Default app management policy not available"
+        # An unreadable policy is not the same as a disabled one.
+        $gapParams = @{
+            Source             = 'default app management policy'
+            Reason             = "$_"
+            CheckId            = $entAppChecksBy['AppManagementPolicy']
+            Status             = @('Pass', 'Info')
+            EvidenceSource     = '/v1.0/policies/defaultAppManagementPolicy'
+            PermissionRequired = 'Policy.Read.All'
+        }
+        Register-EvidenceGap @gapParams
+    }
 
     $lockEnabled = $false
     if ($defaultPolicy -and $defaultPolicy['isEnabled'] -eq $true) {
@@ -817,6 +944,7 @@ catch {
 try {
     Write-Verbose "Checking privileged apps with owners..."
     $privilegedWithOwners = @()
+    $ownerLookupErrors = [System.Collections.Generic.List[string]]::new()
 
     foreach ($sp in $regularApps) {
         $appRoles = Get-SpAppRoleAssignments -SpId $sp['id']
@@ -843,7 +971,20 @@ try {
         }
         catch {
             Write-Verbose "Could not fetch owners for $($sp['displayName']): $_"
+            $ownerLookupErrors.Add("$_")
         }
+    }
+    if ($ownerLookupErrors.Count -gt 0) {
+        # Owners that could not be read are unverified; a clean result is unsupported.
+        $gapParams = @{
+            Source             = "owners for $($ownerLookupErrors.Count) app(s)"
+            Reason             = $ownerLookupErrors[0]
+            CheckId            = $entAppChecksBy['OwnersTier0']
+            Status             = @('Pass')
+            EvidenceSource     = '/v1.0/servicePrincipals/{id}/owners'
+            PermissionRequired = 'Application.Read.All'
+        }
+        Register-EvidenceGap @gapParams
     }
 
     $settingParams = @{
@@ -867,6 +1008,7 @@ catch {
 try {
     Write-Verbose "Checking role-holding apps with owners..."
     $roleAppsWithOwners = @()
+    $ownerLookupErrors = [System.Collections.Generic.List[string]]::new()
 
     foreach ($sp in $regularApps) {
         if (-not $spRoleAssignments.ContainsKey($sp['id'])) { continue }
@@ -882,7 +1024,20 @@ try {
         }
         catch {
             Write-Verbose "Could not fetch owners for $($sp['displayName']): $_"
+            $ownerLookupErrors.Add("$_")
         }
+    }
+    if ($ownerLookupErrors.Count -gt 0) {
+        # Owners that could not be read are unverified; a clean result is unsupported.
+        $gapParams = @{
+            Source             = "owners for $($ownerLookupErrors.Count) app(s)"
+            Reason             = $ownerLookupErrors[0]
+            CheckId            = $entAppChecksBy['OwnersRoleHolding']
+            Status             = @('Pass')
+            EvidenceSource     = '/v1.0/servicePrincipals/{id}/owners'
+            PermissionRequired = 'Application.Read.All'
+        }
+        Register-EvidenceGap @gapParams
     }
 
     $settingParams = @{
@@ -906,6 +1061,7 @@ catch {
 try {
     Write-Verbose "Checking for orphaned apps with no owners..."
     $orphanedApps = @()
+    $ownerLookupErrors = [System.Collections.Generic.List[string]]::new()
     $appsWithCreds = @($regularApps | Where-Object {
         ($_['passwordCredentials'] -and @($_['passwordCredentials']).Count -gt 0) -or
         ($_['keyCredentials'] -and @($_['keyCredentials']).Count -gt 0)
@@ -922,7 +1078,20 @@ try {
         }
         catch {
             Write-Verbose "Could not fetch owners for $($sp['displayName']): $_"
+            $ownerLookupErrors.Add("$_")
         }
+    }
+    if ($ownerLookupErrors.Count -gt 0) {
+        # Owners that could not be read are unverified; a clean result is unsupported.
+        $gapParams = @{
+            Source             = "owners for $($ownerLookupErrors.Count) app(s)"
+            Reason             = $ownerLookupErrors[0]
+            CheckId            = $entAppChecksBy['OwnersOrphaned']
+            Status             = @('Pass')
+            EvidenceSource     = '/v1.0/servicePrincipals/{id}/owners'
+            PermissionRequired = 'Application.Read.All'
+        }
+        Register-EvidenceGap @gapParams
     }
 
     $settingParams = @{
