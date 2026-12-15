@@ -940,7 +940,7 @@ const SCORING_VIEWS = [{
   label: 'Security Risk',
   kind: 'score',
   compute: computeSecurityRiskScore,
-  blurb: 'The strict rule: passes divided by everything that could pass or fail. Matches the headline score.'
+  blurb: 'The strict rule: passes divided by everything that could pass or fail, across every finding in this report. The headline applies the same rule to one framework, so the two can differ.'
 }, {
   id: 'compliance',
   label: 'Compliance Readiness',
@@ -1391,7 +1391,9 @@ function Posture({
   const fail = FINDINGS.filter(f => f.status === 'Fail').length;
   const warn = FINDINGS.filter(f => f.status === 'Warning').length;
   const pass = FINDINGS.filter(f => f.status === 'Pass').length;
-  const critical = FINDINGS.filter(f => f.severity === 'critical').length;
+  // #1081: only critical findings that still need action. Passed checks and
+  // findings with an active assessor decision are not "open".
+  const critical = FINDINGS.filter(f => f.severity === 'critical' && isActionableFinding(f)).length;
   const notAssessed = FINDINGS.filter(f => NOT_ASSESSED_STATUSES.has(f.status)).length;
 
   // A run with no configuration checks and no Secure Score (for example a
@@ -1476,7 +1478,7 @@ function Posture({
     className: "kpi-suffix"
   }, "open")), /*#__PURE__*/React.createElement("div", {
     className: "kpi-hint"
-  }, "Admins, privileged roles (PIM) & emergency accounts"), /*#__PURE__*/React.createElement("div", {
+  }, "Critical-severity checks that failed or need review"), /*#__PURE__*/React.createElement("div", {
     className: "tiny-bar"
   }, /*#__PURE__*/React.createElement("span", {
     style: {
@@ -2073,6 +2075,16 @@ function IntuneCategoryGrid() {
 }
 
 // ======================== Mailbox summary panel ========================
+// #1085: every mailbox type that is present, so the parts add up to the total.
+// "other" covers types the collector does not break out (for example discovery
+// search mailboxes).
+function mailboxBreakdown(mb) {
+  const n = k => parseInt(mb[k] || 0, 10) || 0;
+  const parts = [[n('UserMailboxes'), 'user'], [n('SharedMailboxes'), 'shared'], [n('RoomMailboxes'), 'room'], [n('EquipmentMailboxes'), 'equipment']];
+  const other = n('TotalMailboxes') - parts.reduce((a, [v]) => a + v, 0);
+  if (other > 0) parts.push([other, 'other']);
+  return parts.filter(([v], i) => i < 2 || v > 0).map(([v, label]) => `${fmt(v)} ${label}`).join(' · ');
+}
 function MailboxSummaryPanel() {
   const mb = D.mailboxSummary || {};
   const mf = D.mailflowStats || {};
@@ -2095,7 +2107,7 @@ function MailboxSummaryPanel() {
     className: "kpi-value"
   }, fmt(total)), /*#__PURE__*/React.createElement("div", {
     className: "kpi-hint"
-  }, fmt(mb.UserMailboxes || 0), " user · ", fmt(mb.SharedMailboxes || 0), " shared"), /*#__PURE__*/React.createElement("div", {
+  }, mailboxBreakdown(mb)), /*#__PURE__*/React.createElement("div", {
     className: "tiny-bar"
   }, /*#__PURE__*/React.createElement("span", {
     style: {
@@ -2845,7 +2857,7 @@ function ScoreDonut({
     className: 'fw-donut-pct ' + tone
   }, Math.round(animatedPct), /*#__PURE__*/React.createElement("span", null, "%")), /*#__PURE__*/React.createElement("div", {
     className: "fw-donut-sub"
-  }, counts.pass, " of ", counts.total)));
+  }, counts.pass, " of ", counts.pass + counts.fail + counts.warn)));
 }
 function FwManageButton({
   allFw,
@@ -3616,7 +3628,7 @@ function FrameworkQuilt({
       color: 'var(--muted)',
       fontFamily: 'var(--font-mono)'
     }
-  }, focused.counts.pass, " of ", focused.counts.total, " findings passing")), /*#__PURE__*/React.createElement("div", {
+  }, focused.counts.pass, " of ", focused.counts.pass + focused.counts.fail + focused.counts.warn, " scored findings pass · ", focused.counts.total, " in total")), /*#__PURE__*/React.createElement("div", {
     className: "fw-bar fw-tb-score-bar"
   }, focused.counts.pass > 0 && /*#__PURE__*/React.createElement("div", {
     className: "fw-seg pass",
@@ -5843,6 +5855,12 @@ function Overview() {
   // indicator sections so a hunt-only run does not report "0 collectors".
   const indicatorSections = new Set(INDICATORS.map(i => i.section)).size;
   const totalChecks = D.summary.reduce((a, r) => a + parseInt(r.Items || 0), 0) + INDICATORS.length;
+  // #1083: D.summary has one row per report section, not per collector. Count
+  // collectors that actually ran; older data without collection status falls
+  // back to sections, labelled as such.
+  const ranCollectors = (D.collection?.collectors || []).filter(c => c.Status === 'Complete' || c.Status === 'Partial').length;
+  const ranLabel = ranCollectors > 0 ? `${ranCollectors} collectors executed` : `${D.summary.length + indicatorSections} sections assessed`;
+  const runAt = D.assessedAt ? new Date(String(D.assessedAt).replace(' ', 'T')) : null;
   return /*#__PURE__*/React.createElement("section", {
     className: "block",
     id: "overview"
@@ -5856,9 +5874,9 @@ function Overview() {
     className: "sep"
   }, "│"), /*#__PURE__*/React.createElement("span", null, "Users ", /*#__PURE__*/React.createElement("b", null, USERS.TotalUsers), " · licensed ", /*#__PURE__*/React.createElement("b", null, USERS.Licensed)), /*#__PURE__*/React.createElement("span", {
     className: "sep"
-  }, "│"), /*#__PURE__*/React.createElement("span", null, "Run ", /*#__PURE__*/React.createElement("b", null, new Date(SCORE.CreatedDateTime || Date.now()).toLocaleString()))), /*#__PURE__*/React.createElement("div", {
+  }, "│"), /*#__PURE__*/React.createElement("span", null, "Run ", /*#__PURE__*/React.createElement("b", null, runAt && !isNaN(runAt) ? runAt.toLocaleString() : 'Unknown'))), /*#__PURE__*/React.createElement("div", {
     className: "overview-meta"
-  }, /*#__PURE__*/React.createElement("span", null, "› ", D.summary.length + indicatorSections, " collectors executed"), /*#__PURE__*/React.createElement("span", null, "› ", fmt(totalChecks), " data points inventoried"), /*#__PURE__*/React.createElement("span", null, "› ", FINDINGS.length, " controls evaluated"), INDICATORS.length > 0 && /*#__PURE__*/React.createElement("span", null, "› ", INDICATORS.length, " compromise checks"), /*#__PURE__*/React.createElement("span", null, "› ", FRAMEWORKS.length, " frameworks mapped")));
+  }, /*#__PURE__*/React.createElement("span", null, "› ", ranLabel), /*#__PURE__*/React.createElement("span", null, "› ", fmt(totalChecks), " data points inventoried"), /*#__PURE__*/React.createElement("span", null, "› ", FINDINGS.length, " controls evaluated"), INDICATORS.length > 0 && /*#__PURE__*/React.createElement("span", null, "› ", INDICATORS.length, " compromise checks"), /*#__PURE__*/React.createElement("span", null, "› ", FRAMEWORKS.length, " frameworks mapped")));
 }
 
 // ======================== Compromise indicators section ========================

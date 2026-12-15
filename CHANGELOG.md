@@ -63,6 +63,16 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ### Fixed
 
+- **Report numbers that contradicted each other** (#1081, #1082, #1083, #1085).
+  The "Critical findings: N open" tile counted passed checks (now only critical
+  findings that still need action). The framework donut showed the pass rate over
+  pass, fail and warn but captioned it with the total including review and
+  not-assessed findings, so "56%" sat above "70 of 168"; the caption now uses the
+  same denominator, and the Security Risk view no longer claims to match the
+  headline. The overview line counted report sections as "collectors executed"
+  and showed the Secure Score snapshot date as the run time. The mailbox tile now
+  lists every mailbox type so the parts add up to the total, and the DMARC
+  remediation says what to do per domain instead of repeating the issue labels.
 - **Every collector failed when `-TenantId` was a GUID** (#1070): the output
   folder is renamed to include the tenant domain after Graph connects, but the
   run kept writing to the old path, so collectors ended with

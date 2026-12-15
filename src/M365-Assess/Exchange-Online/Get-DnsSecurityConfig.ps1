@@ -336,9 +336,19 @@ else {
         }
         else {
             $issues = @()
-            if ($dmarcMissing.Count -gt 0) { $issues += "missing: $($dmarcMissing -join ', ')" }
-            if ($dmarcNone.Count -gt 0) { $issues += "p=none: $($dmarcNone -join ', ')" }
-            if ($dmarcQuarantine.Count -gt 0) { $issues += "p=quarantine (staged): $($dmarcQuarantine -join ', ')" }
+            $fixes = @()
+            if ($dmarcMissing.Count -gt 0) {
+                $issues += "missing: $($dmarcMissing -join ', ')"
+                $fixes += "Add a DMARC record for: $($dmarcMissing -join ', ')."
+            }
+            if ($dmarcNone.Count -gt 0) {
+                $issues += "p=none: $($dmarcNone -join ', ')"
+                $fixes += "Move from p=none to p=quarantine, then p=reject, for: $($dmarcNone -join ', ')."
+            }
+            if ($dmarcQuarantine.Count -gt 0) {
+                $issues += "p=quarantine (staged): $($dmarcQuarantine -join ', ')"
+                $fixes += "Advance to p=reject for: $($dmarcQuarantine -join ', ')."
+            }
             $settingParams = @{
                 Category         = 'DNS Authentication'
                 Setting          = 'DMARC Records'
@@ -346,7 +356,7 @@ else {
                 RecommendedValue = 'DMARC p=reject for all domains'
                 Status           = 'Fail'
                 CheckId          = 'DNS-DMARC-001'
-                Remediation      = "Add/update DMARC for: $($issues -join '; '). Start with p=none + rua= to gather reports, then advance to p=quarantine, then p=reject. Example: v=DMARC1; p=reject; rua=mailto:dmarc@yourdomain.com"
+                Remediation      = "$($fixes -join ' ') Start new records at p=none with rua= to gather reports, then advance to p=quarantine, then p=reject. Example: v=DMARC1; p=reject; rua=mailto:dmarc@yourdomain.com"
             }
             Add-Setting @settingParams
         }

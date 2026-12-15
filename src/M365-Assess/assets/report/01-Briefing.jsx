@@ -43,7 +43,9 @@ function Posture({ onAreaSelect }) {
   const fail = FINDINGS.filter(f=>f.status==='Fail').length;
   const warn = FINDINGS.filter(f=>f.status==='Warning').length;
   const pass = FINDINGS.filter(f=>f.status==='Pass').length;
-  const critical = FINDINGS.filter(f=>f.severity==='critical').length;
+  // #1081: only critical findings that still need action. Passed checks and
+  // findings with an active assessor decision are not "open".
+  const critical = FINDINGS.filter(f=>f.severity==='critical' && isActionableFinding(f)).length;
   const notAssessed = FINDINGS.filter(f=>NOT_ASSESSED_STATUSES.has(f.status)).length;
 
   // A run with no configuration checks and no Secure Score (for example a
@@ -110,7 +112,7 @@ function Posture({ onAreaSelect }) {
             <div className={'kpi ' + (critical?'bad':'good')}>
               <div className="kpi-label">Critical findings</div>
               <div className="kpi-value">{critical}<span className="kpi-suffix">open</span></div>
-              <div className="kpi-hint">Admins, privileged roles (PIM) & emergency accounts</div>
+              <div className="kpi-hint">Critical-severity checks that failed or need review</div>
               <div className="tiny-bar"><span style={{width: Math.min(100, critical*15)+'%', background:'var(--danger)'}}/></div>
             </div>
             </HideableBlock>
@@ -463,6 +465,18 @@ function IntuneCategoryGrid() {
 }
 
 // ======================== Mailbox summary panel ========================
+// #1085: every mailbox type that is present, so the parts add up to the total.
+// "other" covers types the collector does not break out (for example discovery
+// search mailboxes).
+function mailboxBreakdown(mb) {
+  const n = k => parseInt(mb[k] || 0, 10) || 0;
+  const parts = [[n('UserMailboxes'), 'user'], [n('SharedMailboxes'), 'shared'],
+                 [n('RoomMailboxes'), 'room'], [n('EquipmentMailboxes'), 'equipment']];
+  const other = n('TotalMailboxes') - parts.reduce((a, [v]) => a + v, 0);
+  if (other > 0) parts.push([other, 'other']);
+  return parts.filter(([v], i) => i < 2 || v > 0).map(([v, label]) => `${fmt(v)} ${label}`).join(' · ');
+}
+
 function MailboxSummaryPanel() {
   const mb = D.mailboxSummary || {};
   const mf = D.mailflowStats  || {};
@@ -475,7 +489,7 @@ function MailboxSummaryPanel() {
         <div className="kpi">
           <div className="kpi-label">Total mailboxes</div>
           <div className="kpi-value">{fmt(total)}</div>
-          <div className="kpi-hint">{fmt(mb.UserMailboxes||0)} user · {fmt(mb.SharedMailboxes||0)} shared</div>
+          <div className="kpi-hint">{mailboxBreakdown(mb)}</div>
           <div className="tiny-bar"><span style={{width:'100%', background:'var(--accent-muted,var(--accent))'}}/></div>
         </div>
         {mb.SharedMailboxes > 0 && (

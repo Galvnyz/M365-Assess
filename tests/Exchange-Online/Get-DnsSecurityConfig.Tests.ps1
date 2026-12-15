@@ -200,6 +200,12 @@ Describe 'Get-DnsSecurityConfig - Missing Records' {
         $check.Status | Should -Be 'Fail'
     }
 
+    It 'DMARC remediation says what to do, not the issue label (#1085)' {
+        $check = $settings | Where-Object { $_.Setting -eq 'DMARC Records' }
+        $check.Remediation | Should -Match '^Add a DMARC record for: '
+        $check.Remediation | Should -Not -Match 'missing:'
+    }
+
     It 'MX check fails when no MX record exists' {
         $check = $settings | Where-Object { $_.Setting -eq 'MX Records' }
         $check | Should -Not -BeNullOrEmpty
