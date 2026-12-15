@@ -430,7 +430,9 @@ try {
         Uri         = '/beta/reports/authenticationMethods/userRegistrationDetails?$select=userPrincipalName,isMfaRegistered,isMfaCapable&$top=1'
         ErrorAction = 'Stop'
     }
-    Invoke-SafeGraphRequest @graphParams | Out-Null
+    # Access probe only: read one page. Following nextLink walks the whole report and
+    # hits the page cap on large tenants, which marks the collector Partial (#1074).
+    Invoke-SafeGraphRequest -FirstPageOnly @graphParams | Out-Null
     # Graph doesn't directly expose legacy per-user MFA state (MSOnline concept).
     # We confirm API access works, then emit Review since we can't verify enforcement mode.
     $settingParams = @{

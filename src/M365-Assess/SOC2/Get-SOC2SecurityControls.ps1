@@ -366,7 +366,8 @@ catch {
 # ------------------------------------------------------------------
 try {
     Write-Verbose "S-07: Checking Defender alert policies..."
-    $alerts = Invoke-SafeGraphRequest -ExpectCollection -Method GET -Uri '/v1.0/security/alerts_v2?$top=10' -ErrorAction Stop
+    # Existence check: one page is enough; following nextLink pages through every alert (#1074)
+    $alerts = Invoke-SafeGraphRequest -FirstPageOnly -ExpectCollection -Method GET -Uri '/v1.0/security/alerts_v2?$top=10' -ErrorAction Stop
     $alertList = @(if ($alerts -and $alerts['value']) { @($alerts['value']) } else { @() })
 
     $currentValue = if ($alertList.Count -gt 0) {
@@ -402,7 +403,7 @@ catch {
 # ------------------------------------------------------------------
 try {
     Write-Verbose "S-08: Checking alert triage activity..."
-    $resolvedAlerts = Invoke-SafeGraphRequest -Method GET -Uri "/v1.0/security/alerts_v2?`$filter=status ne 'new'&`$top=10" -ErrorAction Stop
+    $resolvedAlerts = Invoke-SafeGraphRequest -FirstPageOnly -Method GET -Uri "/v1.0/security/alerts_v2?`$filter=status ne 'new'&`$top=10" -ErrorAction Stop
     $null = $resolvedAlerts  # Response used only to confirm API access; counts derived from allAlerts below
 
     $allAlerts = Invoke-SafeGraphRequest -ExpectCollection -Method GET -Uri '/v1.0/security/alerts_v2?$top=50' -ErrorAction Stop

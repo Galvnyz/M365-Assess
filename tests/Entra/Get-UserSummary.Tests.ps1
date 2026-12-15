@@ -73,6 +73,12 @@ Describe 'Get-UserSummary' {
         $result.SyncedFromOnPrem | Should -Be 1
         $result.CloudOnly | Should -Be 2
     }
+
+    It 'Reports signed-in users as SignedIn, not as WithMFA (#1071)' {
+        $result.PSObject.Properties.Name | Should -Not -Contain 'WithMFA'
+        $result.SignedIn | Should -Be 2
+        $result.NeverSignedIn | Should -Be 1
+    }
 }
 
 Describe 'Get-UserSummary - Edge Cases' {

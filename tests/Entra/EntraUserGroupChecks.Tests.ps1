@@ -513,3 +513,63 @@ Describe 'EntraUserGroupChecks - Skipped fallback on API error' {
         Remove-Item Function:\Add-Setting -ErrorAction SilentlyContinue
     }
 }
+
+Describe 'EntraUserGroupChecks - per-user MFA probe reads one page (#1074)' {
+    BeforeAll {
+        function global:Update-CheckProgress {
+            param($CheckId, $Setting, $Status)
+        }
+
+        function global:Get-MgContext {
+            return @{ TenantId = 'test-tenant-id' }
+        }
+
+        Mock Import-Module { }
+
+        # The registration report always offers another page, like a very large tenant.
+        Mock Invoke-MgGraphRequest {
+            param($Method, $Uri, $Headers, $ErrorAction)
+            if ($Uri -like '*reports/authenticationMethods/userRegistrationDetails*') {
+                return @{
+                    value             = @(@{ userPrincipalName = 'user@contoso.com'; isMfaRegistered = $true; isMfaCapable = $true })
+                    '@odata.nextLink' = 'https://graph.microsoft.com/beta/reports/authenticationMethods/userRegistrationDetails?$skiptoken=next'
+                }
+            }
+            return @{ value = @() }
+        }
+
+        . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
+        . "$PSScriptRoot/../../src/M365-Assess/Common/SecurityConfigHelper.ps1"
+
+        $ctx            = Initialize-SecurityConfig
+        $settings       = $ctx.Settings
+        $checkIdCounter = $ctx.CheckIdCounter
+
+        function Add-Setting {
+            param([string]$Category, [string]$Setting, [string]$CurrentValue,
+                  [string]$RecommendedValue, [string]$Status,
+                  [string]$CheckId = '', [string]$Remediation = '')
+            Add-SecuritySetting -Settings $settings -CheckIdCounter $checkIdCounter `
+                -Category $Category -Setting $Setting -CurrentValue $CurrentValue `
+                -RecommendedValue $RecommendedValue -Status $Status `
+                -CheckId $CheckId -Remediation $Remediation
+        }
+
+        $authPolicy = $null
+        $context    = @{ TenantId = 'test-tenant-id' }
+
+        . "$PSScriptRoot/../../src/M365-Assess/Entra/EntraUserGroupChecks.ps1"
+    }
+
+    It 'requests the registration report exactly once' {
+        Should -Invoke Invoke-MgGraphRequest -Times 1 -Exactly -Scope Describe -ParameterFilter {
+            $Uri -like '*reports/authenticationMethods/userRegistrationDetails*'
+        }
+    }
+
+    It 'emits the Review result instead of failing on the page cap' {
+        $check = $settings | Where-Object { $_.Setting -eq 'Per-user MFA (Legacy)' }
+        $check | Should -Not -BeNullOrEmpty
+        $check.Status | Should -Be 'Review'
+    }
+}

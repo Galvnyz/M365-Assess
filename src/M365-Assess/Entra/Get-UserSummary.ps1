@@ -97,7 +97,7 @@ $guestCount = 0
 $disabledCount = 0
 $syncedCount = 0
 $cloudOnlyCount = 0
-$activeSignInCount = 0
+$signedInCount = if ($fallback) { $null } else { 0 }
 $neverSignedInCount = $null
 $staleMemberCount = $null
 
@@ -127,7 +127,7 @@ foreach ($user in $allUsers) {
     if (-not $fallback) {
         $lastSignIn = $user.signInActivity?.lastSignInDateTime
         if ($lastSignIn) {
-            $activeSignInCount++
+            $signedInCount++
         }
         else {
             if ($null -eq $neverSignedInCount) { $neverSignedInCount = 0 }
@@ -151,7 +151,10 @@ $report = @([PSCustomObject]@{
     DisabledUsers    = $disabledCount
     SyncedFromOnPrem = $syncedCount
     CloudOnly        = $cloudOnlyCount
-    WithMFA          = $activeSignInCount
+    # Users with a recorded sign-in. Previously exported as "WithMFA", which this
+    # count never measured; MFA registration is in 03-MFA-Report.csv (#1071).
+    # Empty when sign-in activity is unavailable, like NeverSignedIn.
+    SignedIn         = $signedInCount
     NeverSignedIn    = $neverSignedInCount
     StaleMember      = $staleMemberCount
 })

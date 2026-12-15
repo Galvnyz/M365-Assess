@@ -63,6 +63,28 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ### Fixed
 
+- **Every collector failed when `-TenantId` was a GUID** (#1070): the output
+  folder is renamed to include the tenant domain after Graph connects, but the
+  run kept writing to the old path, so collectors ended with
+  `DirectoryNotFoundException` and no results were saved. The run now picks up
+  the renamed folder after each connection. Reported by @rp-cloud.
+- **User summary `WithMFA` column counted sign-ins, not MFA** (#1071): the
+  value was the number of users with a recorded sign-in. The column is now
+  named `SignedIn` (empty when sign-in activity is unavailable); MFA
+  registration stays in `03-MFA-Report.csv`. Reported by @rp-cloud.
+- **Entra collector marked Partial on larger tenants** (#1074): the per-user MFA
+  access probe (`ENTRA-PERUSER-001`) asks for one record per page but followed
+  every next-page link, so any tenant with more than about 100 users hit the
+  page cap. It now reads one page. The SOC 2 alert probes (S-07, S-08) had the
+  same problem and now read one page as well. Reported by @rp-cloud.
+- **Console showed Unknown, Skipped, Not applicable and Not licensed results with
+  the Pass check mark** (#1075). Each status now has its own symbol, an
+  unrecognised status never falls back to the Pass mark, and the legend lists
+  all nine statuses. Reported by @rp-cloud.
+- **`ENTRA-PASSWORD-001` failed domains with no expiry value** (#1076): verified
+  domains where Graph returns no `passwordValidityPeriodInDays` (for example
+  federated domains) showed Fail with `" days"`. They now show Review with the
+  domain's authentication type. Reported by @rp-cloud.
 - **Teams checks vanished under certificate (app-only) auth** (#1049): the Teams
   security collector skipped itself and returned nothing, which the run recorded
   as "Complete, 0 items", so all 19 Teams checks disappeared and the External
