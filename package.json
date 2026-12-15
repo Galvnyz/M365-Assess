@@ -12,6 +12,6 @@
     "@babel/preset-react": "^8.1.5",
     "ajv": "^8.20.0",
     "ajv-formats": "^3.0.1",
-    "jsdom": "^31.0.1"
+    "jsdom": "^31.2.0"
   }
 }
