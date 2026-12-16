@@ -89,6 +89,11 @@ Describe 'Framework group maps cover all registry-mapped groups (#948)' {
             'hipaa-section'            = { param($cid) if ($cid -match '^164\.(\d+)')   { $Matches[1] } }
             'essential-eight-practice' = { param($cid) if ($cid -match '-P(\d+)')       { $Matches[1] } }
             'scuba-service'            = { param($cid) if ($cid -match '^(MS\.[A-Z]+)') { $Matches[1] } }
+            'article-prefix'           = { param($cid) if ($cid -match '^Article\s+(\d+)') { $Matches[1] } }
+            'nist-800-171-family'      = { param($cid)
+                if ($cid.ToUpper().StartsWith('NFO')) { 'NFO' }
+                elseif ($cid -match '^(\d+\.\d+)\.') { $Matches[1] }
+            }
             'soc2-tsc-prefix'          = { param($cid)
                 if ($cid.StartsWith('CC')) { 'CC' }
                 elseif ($cid.StartsWith('PI')) { 'PI' }
