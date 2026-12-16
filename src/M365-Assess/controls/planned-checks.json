@@ -14,36 +14,6 @@
       "reason": "Not built yet."
     },
     {
-      "checkId": "ENTRA-AUTHMETHOD-005",
-      "collector": "Entra",
-      "issue": 1121,
-      "reason": "Not built yet."
-    },
-    {
-      "checkId": "ENTRA-AUTHMETHOD-006",
-      "collector": "Entra",
-      "issue": 1121,
-      "reason": "Not built yet."
-    },
-    {
-      "checkId": "ENTRA-AUTHMETHOD-007",
-      "collector": "Entra",
-      "issue": 1121,
-      "reason": "Not built yet."
-    },
-    {
-      "checkId": "ENTRA-AUTHMETHOD-008",
-      "collector": "Entra",
-      "issue": 1121,
-      "reason": "Not built yet."
-    },
-    {
-      "checkId": "ENTRA-SSPR-002",
-      "collector": "Entra",
-      "issue": 1121,
-      "reason": "Not built yet."
-    },
-    {
       "checkId": "INTUNE-ENCRYPTION-001",
       "collector": "Intune",
       "issue": 1125,

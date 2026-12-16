@@ -42,6 +42,13 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
   accepted domains, resolving mail contacts to their external address. Runs in the
   Compromise mailbox scope with no new permission.
 
+- **Five Entra authentication checks that were mapped but never ran** (#1121):
+  `ENTRA-AUTHMETHOD-005` (authentication methods policy migration complete),
+  `ENTRA-AUTHMETHOD-006` (users can report suspicious MFA prompts),
+  `ENTRA-AUTHMETHOD-007` and `-008` (Temporary Access Pass enabled, and single-use),
+  read from the authentication methods policy the collector already fetches, and
+  `ENTRA-SSPR-002` (self-service password reset turned off for administrators), read
+  from `authorizationPolicy.allowedToUseSSPR`. No new permission.
 - **Four Entra checks that were mapped but never ran** (#1122):
   `ENTRA-CONSENT-005` and `-006` (admin consent requests have reviewers, and reviewers
   are notified), `ENTRA-APPS-003` (legacy MSOnline / Azure AD PowerShell blocked,
