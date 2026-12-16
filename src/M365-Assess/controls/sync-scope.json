@@ -19,36 +19,123 @@
     "CompromiseHunt",
     "Teams"
   ],
-  "excludedCheckIdsComment": "Upstream CheckID checks that duplicate or are superseded by a check a collector here already emits (#1091). sync-checkid.yml drops them after the collector-scope filter, and Import-ControlRegistry drops them at load time. Remove an entry only when CheckID drops or merges the duplicate upstream. Real checks that are not built yet go in planned-checks.json instead.",
+  "excludedCheckIdsComment": "Upstream CheckID checks that duplicate or are superseded by a check a collector here already emits (#1091). sync-checkid.yml drops them after the collector-scope filter, and Import-ControlRegistry drops them at load time. Remove an entry only when CheckID drops or merges the duplicate upstream. Real checks that are not built yet go in planned-checks.json instead. sku-feature-map.json detectionChecks that name an excluded check are rewritten to its duplicateOf check at sync.",
   "excludedCheckIds": {
-    "DEFENDER-SECURESCORE-001": "Duplicate of DEFENDER-SECUREMON-001, which the collector emits.",
-    "ENTRA-ADMIN-003": "Duplicate of ENTRA-BREAKGLASS-001; its collector was removed in #888.",
-    "ENTRA-CA-001": "Duplicate of CA-LEGACYAUTH-001, which the collector emits.",
-    "ENTRA-CA-SESSIONFREQ-001": "Duplicate of CA-SIGNIN-FREQ-001, which the collector emits.",
-    "ENTRA-GROUP-006": "Duplicate of ENTRA-GROUP-003, which the collector emits.",
-    "ENTRA-MFA-002": "Duplicate of ENTRA-MFA-001, which the collector emits.",
-    "ENTRA-SESSIONAUTH-001": "Duplicate of CA-LEGACYAUTH-001, which the collector emits.",
-    "EXO-ANTIPHISH-001": "Pre-v2 Exchange check superseded by DEFENDER-ANTIPHISH-001.",
-    "EXO-ANTISPAM-001": "Pre-v2 Exchange check superseded by DEFENDER-ANTISPAM-001.",
-    "EXO-DKIM-001": "Pre-v2 Exchange check superseded by DNS-DKIM-001.",
-    "EXO-MALWARE-001": "Pre-v2 Exchange check superseded by DEFENDER-ANTIMALWARE-001.",
-    "EXO-TRANSPORT-002": "Pre-v2 Exchange check superseded by EXO-FORWARD-001.",
-    "INTUNE-ENROLLMENT-001": "Duplicate of INTUNE-ENROLL-001, which the collector emits.",
-    "INTUNE-SECURITY-001": "Duplicate of INTUNE-COMPLIANCE-001, which the collector emits.",
-    "PBI-API-001": "Upstream duplicate of POWERBI-AUTH-002 (the PBI-* family was removed in #585 and returned on sync).",
-    "PBI-AUTH-001": "Upstream duplicate of POWERBI-AUTH-001 (the PBI-* family was removed in #585 and returned on sync).",
-    "PBI-CONTENT-001": "Upstream duplicate of POWERBI-GUEST-003 (the PBI-* family was removed in #585 and returned on sync).",
-    "PBI-GUEST-001": "Upstream duplicate of POWERBI-GUEST-001 (the PBI-* family was removed in #585 and returned on sync).",
-    "PBI-INVITE-001": "Upstream duplicate of POWERBI-GUEST-002 (the PBI-* family was removed in #585 and returned on sync).",
-    "PBI-LABELS-001": "Upstream duplicate of POWERBI-INFOPROT-001 (the PBI-* family was removed in #585 and returned on sync).",
-    "PBI-LINK-001": "Upstream duplicate of POWERBI-SHARING-003 (the PBI-* family was removed in #585 and returned on sync).",
-    "PBI-PROFILE-001": "Upstream duplicate of POWERBI-AUTH-003 (the PBI-* family was removed in #585 and returned on sync).",
-    "PBI-PUBLISH-001": "Upstream duplicate of POWERBI-SHARING-001 (the PBI-* family was removed in #585 and returned on sync).",
-    "PBI-SCRIPT-001": "Upstream duplicate of POWERBI-SHARING-002 (the PBI-* family was removed in #585 and returned on sync).",
-    "PBI-SHARING-001": "Upstream duplicate of POWERBI-SHARING-004 (the PBI-* family was removed in #585 and returned on sync).",
-    "PBI-TENANT-001": "Upstream duplicate of POWERBI-SHARING-004 (the PBI-* family was removed in #585 and returned on sync).",
-    "PBI-TENANT-002": "Upstream duplicate of POWERBI-SHARING-001 (the PBI-* family was removed in #585 and returned on sync).",
-    "PBI-TENANT-003": "Upstream duplicate of POWERBI-GUEST-001 (the PBI-* family was removed in #585 and returned on sync).",
-    "PURVIEW-AUDIT-001": "Duplicate of COMPLIANCE-AUDIT-001, which the collector emits."
+    "DEFENDER-SECURESCORE-001": {
+      "duplicateOf": "DEFENDER-SECUREMON-001",
+      "reason": "Duplicate of DEFENDER-SECUREMON-001, which the collector emits."
+    },
+    "ENTRA-ADMIN-003": {
+      "duplicateOf": "ENTRA-BREAKGLASS-001",
+      "reason": "Duplicate of ENTRA-BREAKGLASS-001; its collector was removed in #888."
+    },
+    "ENTRA-CA-001": {
+      "duplicateOf": "CA-LEGACYAUTH-001",
+      "reason": "Duplicate of CA-LEGACYAUTH-001, which the collector emits."
+    },
+    "ENTRA-CA-SESSIONFREQ-001": {
+      "duplicateOf": "CA-SIGNIN-FREQ-001",
+      "reason": "Duplicate of CA-SIGNIN-FREQ-001, which the collector emits."
+    },
+    "ENTRA-GROUP-006": {
+      "duplicateOf": "ENTRA-GROUP-003",
+      "reason": "Duplicate of ENTRA-GROUP-003, which the collector emits."
+    },
+    "ENTRA-MFA-002": {
+      "duplicateOf": "ENTRA-MFA-001",
+      "reason": "Duplicate of ENTRA-MFA-001, which the collector emits."
+    },
+    "ENTRA-SESSIONAUTH-001": {
+      "duplicateOf": "CA-LEGACYAUTH-001",
+      "reason": "Duplicate of CA-LEGACYAUTH-001, which the collector emits."
+    },
+    "EXO-ANTIPHISH-001": {
+      "duplicateOf": "DEFENDER-ANTIPHISH-001",
+      "reason": "Pre-v2 Exchange check superseded by DEFENDER-ANTIPHISH-001."
+    },
+    "EXO-ANTISPAM-001": {
+      "duplicateOf": "DEFENDER-ANTISPAM-001",
+      "reason": "Pre-v2 Exchange check superseded by DEFENDER-ANTISPAM-001."
+    },
+    "EXO-DKIM-001": {
+      "duplicateOf": "DNS-DKIM-001",
+      "reason": "Pre-v2 Exchange check superseded by DNS-DKIM-001."
+    },
+    "EXO-MALWARE-001": {
+      "duplicateOf": "DEFENDER-ANTIMALWARE-001",
+      "reason": "Pre-v2 Exchange check superseded by DEFENDER-ANTIMALWARE-001."
+    },
+    "EXO-TRANSPORT-002": {
+      "duplicateOf": "EXO-FORWARD-001",
+      "reason": "Pre-v2 Exchange check superseded by EXO-FORWARD-001."
+    },
+    "INTUNE-ENROLLMENT-001": {
+      "duplicateOf": "INTUNE-ENROLL-001",
+      "reason": "Duplicate of INTUNE-ENROLL-001, which the collector emits."
+    },
+    "INTUNE-SECURITY-001": {
+      "duplicateOf": "INTUNE-COMPLIANCE-001",
+      "reason": "Duplicate of INTUNE-COMPLIANCE-001, which the collector emits."
+    },
+    "PBI-API-001": {
+      "duplicateOf": "POWERBI-AUTH-002",
+      "reason": "Upstream duplicate of POWERBI-AUTH-002 (the PBI-* family was removed in #585 and returned on sync)."
+    },
+    "PBI-AUTH-001": {
+      "duplicateOf": "POWERBI-AUTH-001",
+      "reason": "Upstream duplicate of POWERBI-AUTH-001 (the PBI-* family was removed in #585 and returned on sync)."
+    },
+    "PBI-CONTENT-001": {
+      "duplicateOf": "POWERBI-GUEST-003",
+      "reason": "Upstream duplicate of POWERBI-GUEST-003 (the PBI-* family was removed in #585 and returned on sync)."
+    },
+    "PBI-GUEST-001": {
+      "duplicateOf": "POWERBI-GUEST-001",
+      "reason": "Upstream duplicate of POWERBI-GUEST-001 (the PBI-* family was removed in #585 and returned on sync)."
+    },
+    "PBI-INVITE-001": {
+      "duplicateOf": "POWERBI-GUEST-002",
+      "reason": "Upstream duplicate of POWERBI-GUEST-002 (the PBI-* family was removed in #585 and returned on sync)."
+    },
+    "PBI-LABELS-001": {
+      "duplicateOf": "POWERBI-INFOPROT-001",
+      "reason": "Upstream duplicate of POWERBI-INFOPROT-001 (the PBI-* family was removed in #585 and returned on sync)."
+    },
+    "PBI-LINK-001": {
+      "duplicateOf": "POWERBI-SHARING-003",
+      "reason": "Upstream duplicate of POWERBI-SHARING-003 (the PBI-* family was removed in #585 and returned on sync)."
+    },
+    "PBI-PROFILE-001": {
+      "duplicateOf": "POWERBI-AUTH-003",
+      "reason": "Upstream duplicate of POWERBI-AUTH-003 (the PBI-* family was removed in #585 and returned on sync)."
+    },
+    "PBI-PUBLISH-001": {
+      "duplicateOf": "POWERBI-SHARING-001",
+      "reason": "Upstream duplicate of POWERBI-SHARING-001 (the PBI-* family was removed in #585 and returned on sync)."
+    },
+    "PBI-SCRIPT-001": {
+      "duplicateOf": "POWERBI-SHARING-002",
+      "reason": "Upstream duplicate of POWERBI-SHARING-002 (the PBI-* family was removed in #585 and returned on sync)."
+    },
+    "PBI-SHARING-001": {
+      "duplicateOf": "POWERBI-SHARING-004",
+      "reason": "Upstream duplicate of POWERBI-SHARING-004 (the PBI-* family was removed in #585 and returned on sync)."
+    },
+    "PBI-TENANT-001": {
+      "duplicateOf": "POWERBI-SHARING-004",
+      "reason": "Upstream duplicate of POWERBI-SHARING-004 (the PBI-* family was removed in #585 and returned on sync)."
+    },
+    "PBI-TENANT-002": {
+      "duplicateOf": "POWERBI-SHARING-001",
+      "reason": "Upstream duplicate of POWERBI-SHARING-001 (the PBI-* family was removed in #585 and returned on sync)."
+    },
+    "PBI-TENANT-003": {
+      "duplicateOf": "POWERBI-GUEST-001",
+      "reason": "Upstream duplicate of POWERBI-GUEST-001 (the PBI-* family was removed in #585 and returned on sync)."
+    },
+    "PURVIEW-AUDIT-001": {
+      "duplicateOf": "COMPLIANCE-AUDIT-001",
+      "reason": "Duplicate of COMPLIANCE-AUDIT-001, which the collector emits."
+    }
   }
 }
