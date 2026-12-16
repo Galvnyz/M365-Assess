@@ -6,6 +6,13 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ### Added
 
+- **Windows encryption, update ring and script execution checks (#1125)**:
+  `INTUNE-ENCRYPTION-001` passes when an assigned compliance, endpoint protection or
+  disk encryption policy requires BitLocker; `INTUNE-UPDATE-001` passes when an
+  assigned update ring defers quality updates by 7 days or less (warns on longer or
+  paused rings); `INTUNE-MOBILECODE-001` reads "Turn on Script Execution" from assigned
+  settings catalog policies and passes AllSigned, RemoteSigned or disabled scripts.
+  Policies that cannot be read report these checks as Unknown.
 - **Five workload checks (#1124)**: `TEAMS-GUEST-001` reads org-wide Teams guest
   access (off passes; on asks you to confirm guest calling, meeting and messaging are
   limited); `SPO-CUIACCESS-001` fails SharePoint external sharing wider than existing

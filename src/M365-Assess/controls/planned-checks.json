@@ -60,24 +60,6 @@
       "collector": "Entra",
       "issue": 1121,
       "reason": "Not built yet."
-    },
-    {
-      "checkId": "INTUNE-ENCRYPTION-001",
-      "collector": "Intune",
-      "issue": 1125,
-      "reason": "Not built yet."
-    },
-    {
-      "checkId": "INTUNE-MOBILECODE-001",
-      "collector": "Intune",
-      "issue": 1125,
-      "reason": "Not built yet."
-    },
-    {
-      "checkId": "INTUNE-UPDATE-001",
-      "collector": "Intune",
-      "issue": 1125,
-      "reason": "Not built yet."
     }
   ]
 }
