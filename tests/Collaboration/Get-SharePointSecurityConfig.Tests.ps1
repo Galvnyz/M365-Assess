@@ -192,6 +192,18 @@ Describe 'Get-SharePointSecurityConfig' {
         $loopCheck.Status | Should -Be 'Pass'
     }
 
+    It 'CUI sharing check passes with existing guests only (#1124)' {
+        $check = $settings | Where-Object { $_.Setting -eq 'External Sharing Restricted for CUI' }
+        $check.CheckId | Should -BeLike 'SPO-CUIACCESS-001*'
+        $check.Status | Should -Be 'Pass'
+    }
+
+    It 'Sway external sharing asks for manual verification (#1124)' {
+        $check = $settings | Where-Object { $_.Setting -eq 'Sway External Sharing' }
+        $check.CheckId | Should -BeLike 'SPO-SWAY-001*'
+        $check.Status | Should -Be 'Review'
+    }
+
     It 'Produces settings across multiple categories' {
         $categories = $settings | Select-Object -ExpandProperty Category -Unique
         $categories.Count | Should -BeGreaterOrEqual 3
@@ -204,6 +216,7 @@ Describe 'Get-SharePointSecurityConfig' {
             'SPO-ACCESS-002'
             'SPO-AUTH-001'
             'SPO-B2B-001'
+            'SPO-CUIACCESS-001'
             'SPO-LOOP-001'
             'SPO-LOOP-002'
             'SPO-MALWARE-002'
@@ -222,6 +235,7 @@ Describe 'Get-SharePointSecurityConfig' {
             'SPO-SITE-001'
             'SPO-SITE-002'
             'SPO-SITE-003'
+            'SPO-SWAY-001'
             'SPO-SYNC-001'
             'SPO-SYNC-002'
             'SPO-VERSIONING-001'
@@ -432,10 +446,19 @@ Describe 'Get-SharePointSecurityConfig' {
                 'externalUserAndGuestSharing'     { 'Fail' }
                 default { 'Review' }
             }
+
+            . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
+            . "$PSScriptRoot/../../src/M365-Assess/Collaboration/Get-SharePointSecurityConfig.ps1"
         }
 
         It 'SPO-SHARING-001 returns Fail for externalUserAndGuestSharing' {
             $script:sharingStatusGuest | Should -Be 'Fail'
+        }
+
+        It 'SPO-CUIACCESS-001 fails when anyone links are allowed (#1124)' {
+            $check = $settings | Where-Object { $_.CheckId -like 'SPO-CUIACCESS-001*' }
+            $check.Status | Should -Be 'Fail'
+            $check.CurrentValue | Should -Match 'anyone with link'
         }
     }
 

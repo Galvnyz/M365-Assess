@@ -5,7 +5,7 @@
 ## Registry summary
 
 - **Checks:** 274 (272 automated)
-- **Emitted by a collector:** 265 of 274; the other 9 are registered but not built yet, each tracked by an issue in `controls/planned-checks.json` (9 entries)
+- **Emitted by a collector:** 270 of 274; the other 4 are registered but not built yet, each tracked by an issue in `controls/planned-checks.json` (4 entries)
 - **Upstream duplicates excluded at sync:** 29 (`excludedCheckIds` in `controls/sync-scope.json`)
 - **Collector families:** 17 (see `controls/sync-scope.json`)
 - **Local extension checks:** 16 (pending upstream CheckID adoption)
@@ -48,7 +48,7 @@ How much of each framework's catalog the checks that run (emitted by a collector
 | Framework key | Catalog controls covered | Catalog size | % of catalog | Mapped IDs outside catalog | Catalog source |
 |---|---|---|---|---|---|
 | `cis-controls-v8` | 92 | 153 | 60.1% | 15 | `totalControls` |
-| `cis-m365-v6` | 135 | 139 | 97.1% | 0 | `totalControls` |
+| `cis-m365-v6` | 138 | 139 | 99.3% | 0 | `totalControls` |
 | `cisa-scuba` | 47 | 134 | 35.1% | 0 | `totalControls` |
 | `cmmc` | 77 | 110 | 70% | 8 | `totalControls` |
 | `essential-eight` | 21 | 24 | 87.5% | 0 | `totalControls` |
@@ -61,7 +61,7 @@ How much of each framework's catalog the checks that run (emitted by a collector
 | `mitre-attack` | 150 | 201 | 74.6% | 0 | `totalControls` |
 | `nis2` | 16 | 30 | 53.3% | 0 | `totalControls` |
 | `nist-800-171` | 75 | 110 | 68.2% | 9 | `totalControls` |
-| `nist-800-53` | 215 | 1189 | 18.1% | 0 | `totalControls` |
+| `nist-800-53` | 216 | 1189 | 18.2% | 0 | `totalControls` |
 | `nist-csf` | 52 | 106 | 49.1% | 14 | `totalControls` |
 | `pci-dss` | 58 | 63 | 92.1% | 0 | `totalControls` |
 | `soc2` | 11 | 11 | 100% | 117 | enumerated in framework file |
@@ -110,15 +110,15 @@ Distinct SCuBA policy IDs mapped (all registry checks), by product prefix (`MS.<
 | Compliance | 9 | 9 | 9 | 0 |
 | CompromiseHunt | 11 | 11 | 11 | 0 |
 | CriticalExposure | 0 | 0 | 0 | 0 |
-| Defender | 18 | 17 | 18 | 0 |
+| Defender | 18 | 18 | 18 | 0 |
 | DNS | 4 | 4 | 4 | 0 |
 | EntApp | 24 | 24 | 24 | 6 |
 | Entra | 75 | 75 | 75 | 9 |
 | ExchangeOnline | 18 | 18 | 18 | 2 |
 | Forms | 6 | 6 | 6 | 0 |
 | Intune | 15 | 12 | 15 | 0 |
-| PowerBI | 12 | 11 | 12 | 3 |
+| PowerBI | 12 | 12 | 12 | 3 |
 | PurviewRetention | 4 | 4 | 4 | 0 |
-| SharePoint | 27 | 25 | 27 | 1 |
+| SharePoint | 27 | 27 | 27 | 1 |
 | StrykerReadiness | 9 | 9 | 9 | 2 |
-| Teams | 20 | 19 | 20 | 0 |
+| Teams | 20 | 20 | 20 | 0 |

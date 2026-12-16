@@ -6,6 +6,14 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ### Added
 
+- **Five workload checks (#1124)**: `TEAMS-GUEST-001` reads org-wide Teams guest
+  access (off passes; on asks you to confirm guest calling, meeting and messaging are
+  limited); `SPO-CUIACCESS-001` fails SharePoint external sharing wider than existing
+  guests, for CUI handling; `SPO-SWAY-001` asks for a manual check of Sway external
+  sharing, which no API exposes; `POWERBI-SERVICEPRINCIPAL-001` fails the Fabric setting
+  that lets every service principal create workspaces, connections and deployment
+  pipelines (CIS 9.1.12); `DEFENDER-CLOUDAPPS-001` reports whether Defender for Cloud
+  Apps is licensed and asks you to confirm its Microsoft 365 connector and policies.
 - **Privileged group, hybrid admin and emergency access checks (#1123)**:
   `ENTRA-GROUP-004` fails dynamic groups in a Tier-0/1 role or a Conditional Access
   policy whose rule uses an editable profile attribute such as department;
