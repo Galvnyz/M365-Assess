@@ -48,7 +48,7 @@ How much of each framework's catalog the checks that run (emitted by a collector
 | Framework key | Catalog controls covered | Catalog size | % of catalog | Mapped IDs outside catalog | Catalog source |
 |---|---|---|---|---|---|
 | `cis-controls-v8` | 92 | 153 | 60.1% | 15 | `totalControls` |
-| `cis-m365-v6` | 134 | 139 | 96.4% | 0 | `totalControls` |
+| `cis-m365-v6` | 137 | 139 | 98.6% | 0 | `totalControls` |
 | `cisa-scuba` | 47 | 134 | 35.1% | 0 | `totalControls` |
 | `cmmc` | 77 | 110 | 70% | 8 | `totalControls` |
 | `essential-eight` | 21 | 24 | 87.5% | 0 | `totalControls` |
@@ -61,7 +61,7 @@ How much of each framework's catalog the checks that run (emitted by a collector
 | `mitre-attack` | 150 | 201 | 74.6% | 0 | `totalControls` |
 | `nis2` | 16 | 30 | 53.3% | 0 | `totalControls` |
 | `nist-800-171` | 75 | 110 | 68.2% | 9 | `totalControls` |
-| `nist-800-53` | 215 | 1189 | 18.1% | 0 | `totalControls` |
+| `nist-800-53` | 216 | 1189 | 18.2% | 0 | `totalControls` |
 | `nist-csf` | 52 | 106 | 49.1% | 14 | `totalControls` |
 | `pci-dss` | 58 | 63 | 92.1% | 0 | `totalControls` |
 | `soc2` | 11 | 11 | 100% | 117 | enumerated in framework file |
