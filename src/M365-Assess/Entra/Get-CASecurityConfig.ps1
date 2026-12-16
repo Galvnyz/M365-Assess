@@ -99,12 +99,16 @@ catch {
             'CA-PHISHRES-001', 'CA-USERRISK-001', 'CA-SIGNINRISK-001', 'CA-SIGNINRISK-002',
             'CA-DEVICE-001', 'CA-DEVICE-002', 'CA-INTUNE-001', 'CA-DEVICECODE-001',
             'CA-REPORTONLY-001', 'CA-SESSION-001', 'CA-RISKPOLICY-001', 'CA-ROLECOVERAGE-001',
-            'CA-FALLBACK-001', 'CA-NAMEDLOC-002', 'CA-STALEREF-001'
+            'CA-FALLBACK-001', 'CA-NAMEDLOC-002', 'CA-STALEREF-001',
+            'CA-SIGNIN-FREQ-002', 'CA-GEOBLOCK-001', 'CA-AUTHTRANSFER-001'
         )
         Category           = 'Conditional Access'
         SettingName        = @{
             'CA-ROLECOVERAGE-001' = 'Tier-0 Role Coverage in CA Policies'
             'CA-NAMEDLOC-002'     = 'Stale Named Location References in CA Policies'
+            'CA-SIGNIN-FREQ-002'  = 'Sign-in Frequency for All Users'
+            'CA-GEOBLOCK-001'     = 'Geographic Access Restriction Policy'
+            'CA-AUTHTRANSFER-001' = 'Authentication Transfer Blocked'
         }
         EvidenceSource     = '/v1.0/identity/conditionalAccess/policies'
         PermissionRequired = 'Policy.Read.All'
@@ -982,6 +986,151 @@ catch {
             'CA-NAMEDLOC-002' = 'Stale Named Location References in CA Policies'
         }
         EvidenceSource     = '/v1.0/identity/conditionalAccess/namedLocations'
+        PermissionRequired = 'Policy.Read.All'
+    }
+    Register-EvidenceGap @gapParams
+}
+
+# ------------------------------------------------------------------
+# 14b. CIS v7 Conditional Access additions (5.2.2.13-5.2.2.17, #1149)
+#
+#   CA-SIGNIN-FREQ-002   periodic reauthentication for all users (5.2.2.13)
+#   CA-NAMEDLOC-003      trusted named locations defined (5.2.2.14)
+#   CA-GEOBLOCK-001      enabled policy blocks by country location (5.2.2.15)
+#   CA-TOKENPROT-001     Token Protection enforced (5.2.2.16, beta read)
+#   CA-AUTHTRANSFER-001  authentication transfer blocked (5.2.2.17)
+# ------------------------------------------------------------------
+try {
+    Write-Verbose "Checking CA: Sign-in frequency for all users..."
+    $allUserFreqPolicies = @($enabledPolicies | Where-Object {
+        (Test-TargetAllUser -Policy $_) -and
+        $null -ne $_['sessionControls'] -and
+        $null -ne $_['sessionControls']['signInFrequency'] -and
+        $_['sessionControls']['signInFrequency']['isEnabled'] -eq $true
+    })
+    $allUserFreqNames = ($allUserFreqPolicies | ForEach-Object { $_['displayName'] }) -join '; '
+    $settingParams = @{
+        Category         = 'Conditional Access'
+        Setting          = 'Sign-in Frequency for All Users'
+        CurrentValue     = $(if ($allUserFreqPolicies.Count -gt 0) { "Yes ($($allUserFreqPolicies.Count) policy: $allUserFreqNames)" } else { 'No enabled All-users policy sets a sign-in frequency' })
+        RecommendedValue = 'At least 1 enabled policy for All users with a sign-in frequency'
+        Status           = $(if ($allUserFreqPolicies.Count -gt 0) { 'Pass' } else { 'Fail' })
+        CheckId          = 'CA-SIGNIN-FREQ-002'
+        Remediation      = 'Create a CA policy: Target All users > All resources > Session > Sign-in frequency (periodic reauthentication). Entra admin center > Protection > Conditional Access.'
+    }
+    Add-Setting @settingParams
+}
+catch {
+    Write-Warning "Could not check CA sign-in frequency for all users: $_"
+}
+
+if ($null -ne $namedLocations) {
+    $trustedLocations = @($namedLocations | Where-Object { $_['isTrusted'] -eq $true })
+    $trustedNames = ($trustedLocations | ForEach-Object { $_['displayName'] }) -join '; '
+    $settingParams = @{
+        Category         = 'Conditional Access'
+        Setting          = 'Trusted Named Locations Defined'
+        CurrentValue     = $(if ($trustedLocations.Count -gt 0) { "$($trustedLocations.Count) trusted location(s): $trustedNames" } else { 'No named location is marked as trusted' })
+        RecommendedValue = 'At least 1 named location marked as trusted'
+        Status           = $(if ($trustedLocations.Count -gt 0) { 'Pass' } else { 'Fail' })
+        CheckId          = 'CA-NAMEDLOC-003'
+        Remediation      = 'Define the networks the organisation signs in from as named locations and mark them as trusted. Entra admin center > Protection > Conditional Access > Named locations. Prefer compliant network or country locations over IP ranges (see CA-NAMEDLOC-001).'
+    }
+    Add-Setting @settingParams
+}
+else {
+    $gapParams = @{
+        Source             = 'named locations'
+        Reason             = 'Named locations could not be read (see CA-NAMEDLOC-001)'
+        CheckId            = @('CA-NAMEDLOC-003', 'CA-GEOBLOCK-001')
+        Category           = 'Conditional Access'
+        SettingName        = @{
+            'CA-NAMEDLOC-003' = 'Trusted Named Locations Defined'
+            'CA-GEOBLOCK-001' = 'Geographic Access Restriction Policy'
+        }
+        EvidenceSource     = '/v1.0/identity/conditionalAccess/namedLocations'
+        PermissionRequired = 'Policy.Read.All'
+    }
+    Register-EvidenceGap @gapParams
+}
+
+if ($null -ne $namedLocations) {
+    $countryLocationIds = @($namedLocations | Where-Object { $_['@odata.type'] -eq '#microsoft.graph.countryNamedLocation' } | ForEach-Object { [string]$_['id'] })
+    $geoBlockPolicies = @($enabledPolicies | Where-Object {
+        $locCondition = $_['conditions']['locations']
+        $referenced = @(if ($locCondition) { @($locCondition['includeLocations']) + @($locCondition['excludeLocations']) })
+        $null -ne $_['grantControls'] -and $_['grantControls']['builtInControls'] -contains 'block' -and
+        @($referenced | Where-Object { [string]$_ -in $countryLocationIds }).Count -gt 0
+    })
+    $geoBlockNames = ($geoBlockPolicies | ForEach-Object { $_['displayName'] }) -join '; '
+    $settingParams = @{
+        Category         = 'Conditional Access'
+        Setting          = 'Geographic Access Restriction Policy'
+        CurrentValue     = $(if ($geoBlockPolicies.Count -gt 0) { "Yes ($($geoBlockPolicies.Count) policy: $geoBlockNames)" } else { 'No enabled block policy uses a country location' })
+        RecommendedValue = 'At least 1 enabled policy that blocks sign-in by country location'
+        Status           = $(if ($geoBlockPolicies.Count -gt 0) { 'Pass' } else { 'Fail' })
+        CheckId          = 'CA-GEOBLOCK-001'
+        Remediation      = 'Create a countries named location and a CA policy that blocks access from every location except the allowed countries (or from the listed countries). Entra admin center > Protection > Conditional Access.'
+    }
+    Add-Setting @settingParams
+}
+
+try {
+    Write-Verbose "Checking CA: Authentication transfer blocked..."
+    $authTransferPolicies = @($enabledPolicies | Where-Object {
+        $authFlows = $_['conditions']['authenticationFlows']
+        $transferMethods = if ($authFlows) { [string]$authFlows['transferMethods'] } else { '' }
+        $transferMethods -match 'authenticationTransfer' -and
+        $null -ne $_['grantControls'] -and $_['grantControls']['builtInControls'] -contains 'block'
+    })
+    $authTransferNames = ($authTransferPolicies | ForEach-Object { $_['displayName'] }) -join '; '
+    $settingParams = @{
+        Category         = 'Conditional Access'
+        Setting          = 'Authentication Transfer Blocked'
+        CurrentValue     = $(if ($authTransferPolicies.Count -gt 0) { "Yes ($($authTransferPolicies.Count) policy: $authTransferNames)" } else { 'No matching CA policy found' })
+        RecommendedValue = 'At least 1 enabled policy blocking authentication transfer'
+        Status           = $(if ($authTransferPolicies.Count -gt 0) { 'Pass' } else { 'Fail' })
+        CheckId          = 'CA-AUTHTRANSFER-001'
+        Remediation      = 'Create a CA policy: Target All users > Conditions > Authentication flows > Authentication transfer > Grant > Block access. Entra admin center > Protection > Conditional Access.'
+    }
+    Add-Setting @settingParams
+}
+catch {
+    Write-Warning "Could not check CA authentication transfer block: $_"
+}
+
+# Token Protection (secureSignInSession) is only exposed on the beta CA endpoint.
+try {
+    Write-Verbose "Checking CA: Token Protection..."
+    $betaCaResponse = Invoke-SafeGraphRequest -ExpectCollection -Method GET -Uri '/beta/identity/conditionalAccess/policies' -ErrorAction Stop
+    $betaCaPolicies = @(if ($betaCaResponse -and $betaCaResponse['value']) { @($betaCaResponse['value']) } else { @() })
+    $tokenProtPolicies = @($betaCaPolicies | Where-Object {
+        $_['state'] -eq 'enabled' -and
+        $null -ne $_['sessionControls'] -and
+        $null -ne $_['sessionControls']['secureSignInSession'] -and
+        $_['sessionControls']['secureSignInSession']['isEnabled'] -eq $true
+    })
+    $tokenProtNames = ($tokenProtPolicies | ForEach-Object { $_['displayName'] }) -join '; '
+    $settingParams = @{
+        Category         = 'Conditional Access'
+        Setting          = 'Token Protection for Sign-in Sessions'
+        CurrentValue     = $(if ($tokenProtPolicies.Count -gt 0) { "Yes ($($tokenProtPolicies.Count) policy: $tokenProtNames)" } else { 'No enabled policy requires token protection' })
+        RecommendedValue = 'At least 1 enabled policy with Session > Require token protection for sign-in sessions'
+        Status           = $(if ($tokenProtPolicies.Count -gt 0) { 'Pass' } else { 'Fail' })
+        CheckId          = 'CA-TOKENPROT-001'
+        Remediation      = 'Create a CA policy for supported Windows devices and apps: Session > Require token protection for sign-in sessions. Start in report-only mode. Entra admin center > Protection > Conditional Access.'
+    }
+    Add-Setting @settingParams
+}
+catch {
+    Write-Warning "Could not check CA token protection: $_"
+    $gapParams = @{
+        Source             = 'Conditional Access policies (beta)'
+        Reason             = "$_"
+        CheckId            = @('CA-TOKENPROT-001')
+        Category           = 'Conditional Access'
+        SettingName        = @{ 'CA-TOKENPROT-001' = 'Token Protection for Sign-in Sessions' }
+        EvidenceSource     = '/beta/identity/conditionalAccess/policies'
         PermissionRequired = 'Policy.Read.All'
     }
     Register-EvidenceGap @gapParams

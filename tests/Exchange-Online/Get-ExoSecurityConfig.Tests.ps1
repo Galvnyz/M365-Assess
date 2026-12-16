@@ -48,6 +48,8 @@ Describe 'Get-ExoSecurityConfig' {
             return @([PSCustomObject]@{
                 Name                             = 'OwaMailboxPolicy-Default'
                 AdditionalStorageProvidersAvailable = $false
+                PersonalAccountsEnabled          = $false
+                PersonalAccountCalendarsEnabled  = $true
             })
         }
 
@@ -175,6 +177,13 @@ Describe 'Get-ExoSecurityConfig' {
             $s.CheckId | Should -Match '^[A-Z]+(-[A-Z0-9]+)+-\d{3}(\.\d+)?$' `
                 -Because "CheckId '$($s.CheckId)' should follow convention"
         }
+    }
+
+    It 'fails personal accounts when personal calendars stay allowed (#1152)' {
+        $check = $settings | Where-Object { $_.Setting -eq 'Personal Accounts and Calendars (OwaMailboxPolicy-Default)' }
+        $check | Should -Not -BeNullOrEmpty
+        $check.Status | Should -Be 'Fail'
+        $check.CurrentValue | Should -Match 'PersonalAccountCalendarsEnabled: True'
     }
 
     It 'All CheckIds use the EXO- prefix' {

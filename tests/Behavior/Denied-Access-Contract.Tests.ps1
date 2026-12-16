@@ -26,9 +26,10 @@ BeforeAll {
         'CA-PHISHRES-001', 'CA-USERRISK-001', 'CA-SIGNINRISK-001', 'CA-SIGNINRISK-002',
         'CA-DEVICE-001', 'CA-DEVICE-002', 'CA-INTUNE-001', 'CA-DEVICECODE-001',
         'CA-REPORTONLY-001', 'CA-SESSION-001', 'CA-RISKPOLICY-001', 'CA-ROLECOVERAGE-001',
-        'CA-FALLBACK-001', 'CA-NAMEDLOC-002', 'CA-STALEREF-001'
+        'CA-FALLBACK-001', 'CA-NAMEDLOC-002', 'CA-STALEREF-001',
+        'CA-SIGNIN-FREQ-002', 'CA-GEOBLOCK-001', 'CA-AUTHTRANSFER-001'
     )
-    $script:caAllChecks = @($script:caPolicyChecks + 'CA-NAMEDLOC-001')
+    $script:caAllChecks = @($script:caPolicyChecks + 'CA-NAMEDLOC-001' + 'CA-NAMEDLOC-003' + 'CA-TOKENPROT-001')
 
     $script:entAppAllChecks = @(
         1..21 | ForEach-Object { 'ENTRA-ENTAPP-{0:d3}' -f $_ }

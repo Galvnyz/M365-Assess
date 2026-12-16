@@ -65,6 +65,8 @@ For each emission site, the question is one of three things:
 
 - **ENTRA-BREAKGLASS-002 Review emission** (#1123, ceiling 90 -> 91): "Ensure emergency access account activity is monitored" is met by a Microsoft Sentinel or Azure Monitor alert rule on the sign-in logs, or a Defender XDR custom detection. None of these is readable through Microsoft Graph with the collector's scopes, so the check always emits Review, naming the emergency access accounts and their last sign-in so the reviewer knows which alert to look for. Genuine limitation. The other #1120-#1123 checks report a failed read through `Register-EvidenceGap` (Unknown, not counted here) and a missing Entra ID P2 licence as `NotLicensed`.
 
+- **ENTRA-GROUP-007 and ENTRA-GROUP-008 Review emission** (#1150, ceiling 93 -> 94): CIS v7 5.1.3.2 and 5.1.3.3 (My Groups access and owner membership requests) have no Microsoft Graph read API. One loop emits both as Review with the portal path. Genuine limitation.
+- **ENTRA-SSPR-004 to ENTRA-SSPR-007 Review emission** (#1151, ceiling 92 -> 93): CIS v7 5.2.4.2-5.2.4.5 (two reset methods, registration and re-confirmation, user and admin reset notifications) live in SSPR properties that have no Microsoft Graph read API, like 5.2.4.1. One loop emits all four as Review with the portal path. Genuine limitation.
 - **SPO-SWAY-001 Review emission** (#1124, ceiling 91 -> 92): the Sway "share outside your organization" switch lives in the Microsoft 365 admin center org settings and has no Graph, SharePoint or Exchange API, so the check always emits Review with the admin-center path. Genuine limitation. The other #1124 checks compute their status (TEAMS-GUEST-001 and DEFENDER-CLOUDAPPS-001 emit Review only when the setting is on or licensed and needs a human look; DEFENDER-CLOUDAPPS-001 reports `NotLicensed` without the Cloud Apps plan and an evidence gap when licences can't be read).
 
 ### Triage pending (representative — not exhaustive)
@@ -75,7 +77,7 @@ For each emission site, the question is one of three things:
 
 ## Lock-down regression
 
-`tests/Behavior/Status-Emission-Audit.Tests.ps1` asserts the count of Review / Unknown / Skipped emissions stays at or below the current ceiling (92 / 36 / 27 as of 2026-12-16, #1050, #1123, #1124). The scan matches both `Status = 'X'` and the `-Status 'X'` parameter form, and leaves out the shared helpers that choose Unknown centrally from structured input (`Common/SecurityConfigHelper.ps1`, `Common/Get-CollectionCoverage.ps1`, `Orchestrator/Get-NotEvaluatedResult.ps1`). When a new per-site emission is added the test fails, forcing the contributor to:
+`tests/Behavior/Status-Emission-Audit.Tests.ps1` asserts the count of Review / Unknown / Skipped emissions stays at or below the current ceiling (94 / 36 / 27 as of 2026-12-16, #1050, #1123, #1124, #1150, #1151). The scan matches both `Status = 'X'` and the `-Status 'X'` parameter form, and leaves out the shared helpers that choose Unknown centrally from structured input (`Common/SecurityConfigHelper.ps1`, `Common/Get-CollectionCoverage.ps1`, `Orchestrator/Get-NotEvaluatedResult.ps1`). When a new per-site emission is added the test fails, forcing the contributor to:
 
 1. Justify the new emission (genuine limitation? collector bug?)
 2. Update this doc to add the new site to the audit catalogue

@@ -6,6 +6,27 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ### Added
 
+- **CIS v7 app management policy and SSPR checks (#1148, #1151)**: `ENTRA-APPMGMT-001`
+  to `-004` read the tenant default app management policy and fail when client secret
+  addition is allowed, secrets or certificates can live longer than 180 days, or custom
+  secrets are allowed (CIS v7 5.1.5.3 to 5.1.5.6; enforcement needs Workload ID
+  licensing, so the checks report the configured state). `ENTRA-SSPR-004` to `-007`
+  ask for a manual check of SSPR reset methods, registration and re-confirmation, and
+  reset notifications, which Graph does not expose (CIS v7 5.2.4.2 to 5.2.4.5).
+- **CIS v7 Conditional Access checks (#1149)**: `CA-SIGNIN-FREQ-002` (sign-in
+  frequency for all users, 5.2.2.13), `CA-NAMEDLOC-003` (trusted named locations
+  defined, 5.2.2.14), `CA-GEOBLOCK-001` (an enabled policy blocks by country location,
+  5.2.2.15), `CA-TOKENPROT-001` (Token Protection required, read from the beta CA
+  endpoint, 5.2.2.16) and `CA-AUTHTRANSFER-001` (authentication transfer blocked,
+  5.2.2.17).
+- **CIS v7 groups, lockout, Authenticator, Outlook and AIR checks (#1150, #1152)**:
+  `ENTRA-GROUP-009` fails when everyone can create Microsoft 365 groups (5.1.3.4);
+  `ENTRA-PASSWORD-006` checks the smart lockout duration is at least 60 seconds
+  (5.2.3.9); `ENTRA-AUTHMETHOD-009` fails unless Authenticator on companion apps is
+  disabled (5.2.3.10); `EXO-OWA-002` fails OWA policies that let users add personal
+  accounts or calendars (6.3.2). `ENTRA-GROUP-007`/`-008` (My Groups, 5.1.3.2-3) and
+  `DEFENDER-AIR-001` (AIR remediation, 2.4.5; not licensed without Defender for
+  Office 365 Plan 2) ask for a manual check, since Graph does not expose them.
 - **CIS Microsoft 365 v7.0.0 report view, now the default headline (#1096)**: the
   report and CheckID sync pick up the new `cis-m365-v7` framework (CheckID 3.6.0;
   139 of 160 v7 recommendations mapped). With no `-HeadlineFramework`, reports

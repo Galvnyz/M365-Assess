@@ -883,3 +883,32 @@ catch {
     }
     Add-Setting @settingParams
 }
+
+# ------------------------------------------------------------------
+# My Groups settings (CIS v7 5.1.3.2, 5.1.3.3, #1150)
+#
+# 'Restrict user ability to access groups features in My Groups' and
+# 'Owners can manage group membership requests in My Groups' have no
+# Microsoft Graph read API (the portal uses an internal endpoint), so both
+# are manual checks with the portal path to confirm.
+# ------------------------------------------------------------------
+$myGroupsManualChecks = @(
+    @{ CheckId = 'ENTRA-GROUP-007'; Setting = 'My Groups Access Restricted'
+       Recommended = 'Restrict user ability to access groups features in My Groups = Yes'
+       Path = 'Groups > General > Self Service Group Management > Restrict user ability to access groups features in My Groups: Yes' }
+    @{ CheckId = 'ENTRA-GROUP-008'; Setting = 'Owners Cannot Manage Membership Requests in My Groups'
+       Recommended = 'Owners can manage group membership requests in My Groups = No'
+       Path = 'Groups > General > Self Service Group Management > Owners can manage group membership requests in My Groups: No' }
+)
+foreach ($myGroupsCheck in $myGroupsManualChecks) {
+    $settingParams = @{
+        Category         = 'Groups'
+        Setting          = $myGroupsCheck.Setting
+        CurrentValue     = 'Not auto-measurable via Microsoft Graph'
+        RecommendedValue = $myGroupsCheck.Recommended
+        Status           = 'Review'
+        CheckId          = $myGroupsCheck.CheckId
+        Remediation      = "Microsoft Entra admin center > $($myGroupsCheck.Path)."
+    }
+    Add-Setting @settingParams
+}

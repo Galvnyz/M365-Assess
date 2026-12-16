@@ -129,6 +129,7 @@
         'Entra\EntraConditionalAccessChecks.ps1'
         'Entra\EntraUserGroupChecks.ps1'
         'Entra\EntraPartnerAccessChecks.ps1'
+        'Entra\EntraAppManagementChecks.ps1'
         'Entra\EntraCopilotChecks.ps1'
         'Entra\Get-CASecurityConfig.ps1'
         'Entra\Get-EntAppSecurityConfig.ps1'

@@ -258,8 +258,43 @@ $settingParams = @{
 Add-Setting @settingParams
 
 # ------------------------------------------------------------------
+# 7d. SSPR methods, registration and notifications (CIS v7 5.2.4.2-5, #1151)
+#
+# Like 5.2.4.1, these SSPR properties have no Microsoft Graph read API
+# (the portal uses an internal endpoint), so each is a manual check with
+# the portal path to confirm.
+# ------------------------------------------------------------------
+$ssprManualChecks = @(
+    @{ CheckId = 'ENTRA-SSPR-004'; Setting = 'SSPR Requires Two Methods to Reset'
+       Recommended = 'Number of methods required to reset = 2'
+       Path = 'Password reset > Authentication methods > Number of methods required to reset: 2' }
+    @{ CheckId = 'ENTRA-SSPR-005'; Setting = 'SSPR Registration and Re-confirmation Required'
+       Recommended = 'Users must register at sign-in; re-confirmation every 180 days or less'
+       Path = 'Password reset > Registration > Require users to register when signing in: Yes; Number of days before users are asked to re-confirm: 180 or less' }
+    @{ CheckId = 'ENTRA-SSPR-006'; Setting = 'Users Notified on Password Reset'
+       Recommended = 'Notify users on password resets = Yes'
+       Path = 'Password reset > Notifications > Notify users on password resets: Yes' }
+    @{ CheckId = 'ENTRA-SSPR-007'; Setting = 'All Admins Notified of Admin Password Reset'
+       Recommended = 'Notify all admins when other admins reset their password = Yes'
+       Path = 'Password reset > Notifications > Notify all admins when other admins reset their password: Yes' }
+)
+foreach ($ssprCheck in $ssprManualChecks) {
+    $settingParams = @{
+        Category         = 'SSPR'
+        Setting          = $ssprCheck.Setting
+        CurrentValue     = 'Not auto-measurable via Microsoft Graph'
+        RecommendedValue = $ssprCheck.Recommended
+        Status           = 'Review'
+        CheckId          = $ssprCheck.CheckId
+        Remediation      = "Microsoft Entra admin center > $($ssprCheck.Path)."
+    }
+    Add-Setting @settingParams
+}
+
+# ------------------------------------------------------------------
 # 8. Password Protection (Banned Passwords)
 # ------------------------------------------------------------------
+$directorySettingsList = $null
 try {
     Write-Verbose "Checking password protection..."
     $graphParams = @{
@@ -268,6 +303,7 @@ try {
         ErrorAction = 'Stop'
     }
     $passwordProtection = Invoke-SafeGraphRequest -ExpectCollection @graphParams
+    $directorySettingsList = @(if ($passwordProtection -and $passwordProtection['value']) { @($passwordProtection['value']) })
     $pwSettings = $passwordProtection['value'] | Where-Object {
         $_['displayName'] -eq 'Password Rule Settings'
     }
@@ -318,6 +354,7 @@ try {
 }
 catch {
     if ($_.ToString() -match '400 Bad Request|BadRequest|Resource not found for the segment') {
+        $directorySettingsList = @()
         # Tenant has no configured directory settings — normal for tenants that have never
         # customized Entra password protection. Add a single Info item so the check appears
         # in the report rather than silently disappearing.
@@ -334,7 +371,57 @@ catch {
     }
     else {
         Write-Warning "Could not check password protection: $_"
+        $gapParams = @{
+            Source             = 'Directory settings'
+            Reason             = "$_"
+            CheckId            = @('ENTRA-PASSWORD-006', 'ENTRA-GROUP-009')
+            Category           = 'Password Management'
+            SettingName        = @{
+                'ENTRA-PASSWORD-006' = 'Smart Lockout Duration'
+                'ENTRA-GROUP-009'    = 'Microsoft 365 Group Creation Restricted'
+            }
+            EvidenceSource     = '/v1.0/groupSettings'
+            PermissionRequired = 'Directory.Read.All'
+        }
+        Register-EvidenceGap @gapParams
     }
+}
+
+# ------------------------------------------------------------------
+# 8b. Lockout duration and Microsoft 365 group creation (CIS v7 5.2.3.9,
+# 5.1.3.4, #1150). Both read the directory settings above; a setting that
+# is absent means the Entra default applies (60-second lockout, group
+# creation allowed for everyone).
+# ------------------------------------------------------------------
+if ($null -ne $directorySettingsList) {
+    $lockoutDurationSetting = $directorySettingsList | Where-Object { $_['displayName'] -eq 'Password Rule Settings' } | Select-Object -First 1
+    $lockoutDurationEntry = if ($lockoutDurationSetting -and $lockoutDurationSetting['values']) { $lockoutDurationSetting['values'] | Where-Object { $_['name'] -eq 'LockoutDurationInSeconds' } | Select-Object -First 1 } else { $null }
+    $lockoutDuration = if ($lockoutDurationEntry -and "$($lockoutDurationEntry['value'])" -match '^\d+$') { [int]$lockoutDurationEntry['value'] } else { 60 }
+    $settingParams = @{
+        Category         = 'Password Management'
+        Setting          = 'Smart Lockout Duration'
+        CurrentValue     = $(if ($lockoutDurationEntry) { "$lockoutDuration seconds" } else { '60 seconds (Entra default)' })
+        RecommendedValue = '60 seconds or more'
+        Status           = $(if ($lockoutDuration -ge 60) { 'Pass' } else { 'Fail' })
+        CheckId          = 'ENTRA-PASSWORD-006'
+        Remediation      = 'Entra admin center > Protection > Authentication methods > Password protection > Lockout duration in seconds: 60 or more.'
+    }
+    Add-Setting @settingParams
+
+    $unifiedGroupSetting = $directorySettingsList | Where-Object { $_['displayName'] -eq 'Group.Unified' } | Select-Object -First 1
+    $groupCreationEntry = if ($unifiedGroupSetting -and $unifiedGroupSetting['values']) { $unifiedGroupSetting['values'] | Where-Object { $_['name'] -eq 'EnableGroupCreation' } | Select-Object -First 1 } else { $null }
+    $groupCreationValue = if ($groupCreationEntry) { "$($groupCreationEntry['value'])" } else { 'true' }
+    $groupCreationRestricted = $groupCreationValue -eq 'false'
+    $settingParams = @{
+        Category         = 'Groups'
+        Setting          = 'Microsoft 365 Group Creation Restricted'
+        CurrentValue     = $(if ($groupCreationEntry) { "EnableGroupCreation = $groupCreationValue" } else { 'Group.Unified setting not configured (everyone can create groups)' })
+        RecommendedValue = 'EnableGroupCreation = false (optionally allow a named group)'
+        Status           = $(if ($groupCreationRestricted) { 'Pass' } else { 'Fail' })
+        CheckId          = 'ENTRA-GROUP-009'
+        Remediation      = 'Create or update the Group.Unified directory setting with EnableGroupCreation = false and, if needed, GroupCreationAllowedGroupId set to the group allowed to create Microsoft 365 groups. Entra admin center > Groups > General: Users can create Microsoft 365 groups = No.'
+    }
+    Add-Setting @settingParams
 }
 
 # ------------------------------------------------------------------
@@ -446,6 +533,43 @@ try {
 }
 catch {
     Write-Warning "Could not check authenticator fatigue protection: $_"
+}
+
+# ------------------------------------------------------------------
+# 20b. Authenticator on companion applications (CIS v7 5.2.3.10, #1150)
+# featureSettings.companionAppAllowedState must be explicitly disabled;
+# 'default' leaves the choice to Microsoft and does not count.
+# ------------------------------------------------------------------
+if ($sspr) {
+    $companionAuthenticator = @($sspr['authenticationMethodConfigurations']) | Where-Object { $_ -and $_['id'] -eq 'MicrosoftAuthenticator' } | Select-Object -First 1
+    $companionState = if ($companionAuthenticator -and $companionAuthenticator['featureSettings'] -and $companionAuthenticator['featureSettings']['companionAppAllowedState']) {
+        [string]$companionAuthenticator['featureSettings']['companionAppAllowedState']['state']
+    }
+    else {
+        $null
+    }
+    $settingParams = @{
+        Category         = 'Authentication Methods'
+        Setting          = 'Authenticator on Companion Apps Disabled'
+        CurrentValue     = $(if ($companionState) { "companionAppAllowedState = $companionState" } elseif ($companionAuthenticator) { 'Companion app setting not returned' } else { 'Microsoft Authenticator not configured' })
+        RecommendedValue = 'disabled'
+        Status           = $(if ($companionState -eq 'disabled') { 'Pass' } else { 'Fail' })
+        CheckId          = 'ENTRA-AUTHMETHOD-009'
+        Remediation      = 'Entra admin center > Protection > Authentication methods > Microsoft Authenticator > Configure > Microsoft Authenticator on companion applications: Disabled.'
+    }
+    Add-Setting @settingParams
+}
+else {
+    $gapParams = @{
+        Source             = 'Authentication methods policy'
+        Reason             = 'The authentication methods policy could not be read (see the registration campaign check)'
+        CheckId            = @('ENTRA-AUTHMETHOD-009')
+        Category           = 'Authentication Methods'
+        SettingName        = @{ 'ENTRA-AUTHMETHOD-009' = 'Authenticator on Companion Apps Disabled' }
+        EvidenceSource     = '/v1.0/policies/authenticationMethodsPolicy'
+        PermissionRequired = 'Policy.Read.All'
+    }
+    Register-EvidenceGap @gapParams
 }
 
 # ------------------------------------------------------------------

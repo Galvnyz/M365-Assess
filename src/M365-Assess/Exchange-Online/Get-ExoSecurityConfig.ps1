@@ -266,6 +266,22 @@ try {
             Remediation      = 'Run: Set-OwaMailboxPolicy -Identity OwaMailboxPolicy-Default -AdditionalStorageProvidersAvailable $false'
         }
         Add-Setting @settingParams
+
+        # Personal email accounts and calendars (CIS v7 6.3.2, #1152). Both
+        # default to $true, so an unset ($null) value counts as allowed.
+        $personalAccounts = $policy.PersonalAccountsEnabled
+        $personalCalendars = $policy.PersonalAccountCalendarsEnabled
+        $personalBlocked = ($personalAccounts -eq $false) -and ($personalCalendars -eq $false)
+        $settingParams = @{
+            Category         = 'OWA Policy'
+            Setting          = "Personal Accounts and Calendars ($($policy.Name))"
+            CurrentValue     = "PersonalAccountsEnabled: $(if ($null -eq $personalAccounts) { 'True (default)' } else { $personalAccounts }); PersonalAccountCalendarsEnabled: $(if ($null -eq $personalCalendars) { 'True (default)' } else { $personalCalendars })"
+            RecommendedValue = 'Both False'
+            Status           = $(if ($personalBlocked) { 'Pass' } else { 'Fail' })
+            CheckId          = 'EXO-OWA-002'
+            Remediation      = "Run: Set-OwaMailboxPolicy -Identity '$($policy.Name)'" + ' -PersonalAccountsEnabled $false -PersonalAccountCalendarsEnabled $false'
+        }
+        Add-Setting @settingParams
     }
 }
 catch {
