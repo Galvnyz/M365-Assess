@@ -13,6 +13,12 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
   licensing, so the checks report the configured state). `ENTRA-SSPR-004` to `-007`
   ask for a manual check of SSPR reset methods, registration and re-confirmation, and
   reset notifications, which Graph does not expose (CIS v7 5.2.4.2 to 5.2.4.5).
+- **CIS v7 Conditional Access checks (#1149)**: `CA-SIGNIN-FREQ-002` (sign-in
+  frequency for all users, 5.2.2.13), `CA-NAMEDLOC-003` (trusted named locations
+  defined, 5.2.2.14), `CA-GEOBLOCK-001` (an enabled policy blocks by country location,
+  5.2.2.15), `CA-TOKENPROT-001` (Token Protection required, read from the beta CA
+  endpoint, 5.2.2.16) and `CA-AUTHTRANSFER-001` (authentication transfer blocked,
+  5.2.2.17).
 
 - **CIS Microsoft 365 v7.0.0 report view, now the default headline (#1096)**: the
   report and CheckID sync pick up the new `cis-m365-v7` framework (CheckID 3.6.0;

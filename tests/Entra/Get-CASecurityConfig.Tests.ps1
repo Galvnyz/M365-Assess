@@ -246,25 +246,30 @@ Describe 'Get-CASecurityConfig' {
     # Exact set (#1053): a count floor still passed when checks vanished.
     It 'emits exactly the expected checks' {
         $expected = @(
+            'CA-AUTHTRANSFER-001'
             'CA-DEVICE-001'
             'CA-DEVICE-002'
             'CA-DEVICECODE-001'
             'CA-FALLBACK-001'
+            'CA-GEOBLOCK-001'
             'CA-INTUNE-001'
             'CA-LEGACYAUTH-001'
             'CA-MFA-ADMIN-001'
             'CA-MFA-ALL-001'
             'CA-NAMEDLOC-001'
             'CA-NAMEDLOC-002'
+            'CA-NAMEDLOC-003'
             'CA-PHISHRES-001'
             'CA-REPORTONLY-001'
             'CA-RISKPOLICY-001'
             'CA-ROLECOVERAGE-001'
             'CA-SESSION-001'
             'CA-SIGNIN-FREQ-001'
+            'CA-SIGNIN-FREQ-002'
             'CA-SIGNINRISK-001'
             'CA-SIGNINRISK-002'
             'CA-STALEREF-001'
+            'CA-TOKENPROT-001'
             'CA-USERRISK-001'
         )
         $actual = @($settings | ForEach-Object { $_.CheckId -replace '\.\d+$', '' } | Where-Object { $_ } | Sort-Object -Unique)
@@ -1084,6 +1089,85 @@ Describe 'Get-CASecurityConfig - CA-STALEREF-001 reads every referenced group (#
     It 'finds a deleted group beyond the first 50' {
         $check = $settings | Where-Object { $_.Setting -eq 'Stale Group References in CA Policies' }
         $check.Status | Should -Be 'Fail'
+    }
+
+    AfterAll {
+        Remove-Item Function:\Update-CheckProgress -ErrorAction SilentlyContinue
+    }
+}
+
+Describe 'Get-CASecurityConfig - CIS v7 additions (#1149)' {
+    BeforeAll {
+        function global:Update-CheckProgress {
+            param($CheckId, $Setting, $Status)
+        }
+
+        function Get-MgContext { return @{ TenantId = 'test-tenant-id' } }
+
+        # Policies that satisfy every v7 check; beta endpoint adds token protection.
+        Mock Invoke-MgGraphRequest {
+            param($Method, $Uri)
+            if ($Uri -like '*identitySecurityDefaultsEnforcementPolicy*') {
+                return @{ isEnabled = $false }
+            }
+            if ($Uri -like '*namedLocations*') {
+                return @{ value = @(
+                    @{ '@odata.type' = '#microsoft.graph.countryNamedLocation'; id = 'loc-allowed'; displayName = 'Allowed countries'; isTrusted = $false }
+                    @{ '@odata.type' = '#microsoft.graph.ipNamedLocation'; id = 'loc-office'; displayName = 'Head office'; isTrusted = $true }
+                ) }
+            }
+            $policies = @(
+                @{ id = 'p-freq'; displayName = 'All users reauth'; state = 'enabled'
+                   conditions = @{ users = @{ includeUsers = @('All') }; applications = @{ includeApplications = @('All') } }
+                   grantControls = @{ builtInControls = @('mfa') }
+                   sessionControls = @{ signInFrequency = @{ isEnabled = $true; value = 12; type = 'hours' } } }
+                @{ id = 'p-geo'; displayName = 'Block outside allowed countries'; state = 'enabled'
+                   conditions = @{ users = @{ includeUsers = @('All') }; locations = @{ includeLocations = @('All'); excludeLocations = @('loc-allowed') } }
+                   grantControls = @{ builtInControls = @('block') }; sessionControls = @{} }
+                @{ id = 'p-transfer'; displayName = 'Block authentication transfer'; state = 'enabled'
+                   conditions = @{ users = @{ includeUsers = @('All') }; authenticationFlows = @{ transferMethods = 'authenticationTransfer' } }
+                   grantControls = @{ builtInControls = @('block') }; sessionControls = @{} }
+            )
+            if ($Uri -like '*/beta/*') {
+                $policies += @{ id = 'p-token'; displayName = 'Token protection'; state = 'enabled'
+                                conditions = @{ users = @{ includeUsers = @('All') } }
+                                sessionControls = @{ secureSignInSession = @{ isEnabled = $true } } }
+            }
+            return @{ value = $policies }
+        }
+
+        . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
+        . "$PSScriptRoot/../../src/M365-Assess/Entra/Get-CASecurityConfig.ps1"
+    }
+
+    It 'passes Sign-in Frequency for All Users' {
+        $check = $settings | Where-Object { $_.Setting -eq 'Sign-in Frequency for All Users' }
+        $check | Should -Not -BeNullOrEmpty
+        $check.Status | Should -Be 'Pass' -Because $check.CurrentValue
+    }
+
+    It 'passes Trusted Named Locations Defined' {
+        $check = $settings | Where-Object { $_.Setting -eq 'Trusted Named Locations Defined' }
+        $check | Should -Not -BeNullOrEmpty
+        $check.Status | Should -Be 'Pass' -Because $check.CurrentValue
+    }
+
+    It 'passes Geographic Access Restriction Policy' {
+        $check = $settings | Where-Object { $_.Setting -eq 'Geographic Access Restriction Policy' }
+        $check | Should -Not -BeNullOrEmpty
+        $check.Status | Should -Be 'Pass' -Because $check.CurrentValue
+    }
+
+    It 'passes Authentication Transfer Blocked' {
+        $check = $settings | Where-Object { $_.Setting -eq 'Authentication Transfer Blocked' }
+        $check | Should -Not -BeNullOrEmpty
+        $check.Status | Should -Be 'Pass' -Because $check.CurrentValue
+    }
+
+    It 'passes Token Protection for Sign-in Sessions' {
+        $check = $settings | Where-Object { $_.Setting -eq 'Token Protection for Sign-in Sessions' }
+        $check | Should -Not -BeNullOrEmpty
+        $check.Status | Should -Be 'Pass' -Because $check.CurrentValue
     }
 
     AfterAll {
