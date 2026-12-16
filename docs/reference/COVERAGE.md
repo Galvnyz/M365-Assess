@@ -5,7 +5,7 @@
 ## Registry summary
 
 - **Checks:** 279 (277 automated)
-- **Emitted by a collector:** 269 of 279; the other 10 are registered but not built yet, each tracked by an issue in `controls/planned-checks.json` (10 entries)
+- **Emitted by a collector:** 278 of 279; the other 1 are registered but not built yet, each tracked by an issue in `controls/planned-checks.json` (1 entries)
 - **Upstream duplicates excluded at sync:** 29 (`excludedCheckIds` in `controls/sync-scope.json`)
 - **Collector families:** 17 (see `controls/sync-scope.json`)
 - **Local extension checks:** 21 (pending upstream CheckID adoption)
@@ -48,7 +48,7 @@ How much of each framework's catalog the checks that run (emitted by a collector
 | Framework key | Catalog controls covered | Catalog size | % of catalog | Mapped IDs outside catalog | Catalog source |
 |---|---|---|---|---|---|
 | `cis-controls-v8` | 92 | 153 | 60.1% | 15 | `totalControls` |
-| `cis-m365-v6` | 137 | 139 | 98.6% | 0 | `totalControls` |
+| `cis-m365-v6` | 138 | 139 | 99.3% | 0 | `totalControls` |
 | `cisa-scuba` | 47 | 134 | 35.1% | 0 | `totalControls` |
 | `cmmc` | 80 | 110 | 72.7% | 8 | `totalControls` |
 | `essential-eight` | 21 | 24 | 87.5% | 0 | `totalControls` |
@@ -113,7 +113,7 @@ Distinct SCuBA policy IDs mapped (all registry checks), by product prefix (`MS.<
 | Defender | 18 | 18 | 18 | 0 |
 | DNS | 4 | 4 | 4 | 0 |
 | EntApp | 24 | 24 | 24 | 6 |
-| Entra | 80 | 71 | 80 | 9 |
+| Entra | 80 | 80 | 80 | 9 |
 | ExchangeOnline | 18 | 18 | 18 | 2 |
 | Forms | 6 | 6 | 6 | 0 |
 | Intune | 15 | 15 | 15 | 0 |
