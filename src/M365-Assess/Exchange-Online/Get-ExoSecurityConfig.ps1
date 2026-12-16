@@ -78,6 +78,7 @@ try {
         CurrentValue       = "$(if ($auditEnabled) { 'Disabled' } else { 'Enabled' })"
         RecommendedValue   = 'Enabled'
         Status             = if (-not $auditEnabled) { 'Pass' } else { 'Fail' }
+        RequiredValue      = @{ 'AuditDisabled' = $auditEnabled }
         CheckId            = 'EXO-AUDIT-001'
         Remediation        = 'Run: Set-OrganizationConfig -AuditDisabled $false. Note: this is the Exchange org-level audit flag and is a pre-condition for UAL, but does not guarantee UAL ingestion is active. Verify UAL separately (COMPLIANCE-AUDIT-001).'
         ObservedValue      = if ($auditEnabled) { 'Disabled' } else { 'Enabled' }
@@ -174,6 +175,7 @@ try {
         CurrentValue     = "$largeAudience"
         RecommendedValue = '25 or less'
         Status           = if ($largeAudience -le 25) { 'Pass' } else { 'Review' }
+        RequiredValue    = @{ 'MailTipsLargeAudienceThreshold' = $largeAudience }
         CheckId          = 'EXO-MAILTIPS-001'
         Remediation      = 'Run: Set-OrganizationConfig -MailTipsLargeAudienceThreshold 25'
     }
@@ -235,6 +237,7 @@ try {
         CurrentValue     = "$autoForward"
         RecommendedValue = 'False'
         Status           = if (-not $autoForward) { 'Pass' } else { 'Fail' }
+        RequiredValue    = @{ 'AutoForwardEnabled' = $autoForward }
         CheckId          = 'EXO-FORWARD-001'
         Remediation      = 'Run: Set-RemoteDomain -Identity Default -AutoForwardEnabled $false. Also consider transport rules to block client-side forwarding.'
     }
@@ -258,6 +261,7 @@ try {
             CurrentValue     = "$additionalStorage"
             RecommendedValue = 'False'
             Status           = if (-not $additionalStorage) { 'Pass' } else { 'Warning' }
+            RequiredValue    = @{ 'AdditionalStorageProvidersAvailable' = $additionalStorage }
             CheckId          = 'EXO-OWA-001'
             Remediation      = 'Run: Set-OwaMailboxPolicy -Identity OwaMailboxPolicy-Default -AdditionalStorageProvidersAvailable $false'
         }

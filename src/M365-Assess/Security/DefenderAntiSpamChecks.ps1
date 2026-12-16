@@ -41,6 +41,7 @@ try {
             CurrentValue     = "$bcl"
             RecommendedValue = '6 or lower'
             Status           = if ([int]$bcl -le 6) { 'Pass' } else { 'Warning' }
+            RequiredValue    = @{ 'BulkThreshold' = $bcl }
             CheckId          = 'DEFENDER-ANTISPAM-001'
             Remediation      = 'Run: Set-HostedContentFilterPolicy -Identity <PolicyName> -BulkThreshold 6. Security admin center > Anti-spam > Inbound policy > Bulk email threshold > Set to 6 or lower.'
         }

@@ -74,6 +74,7 @@ try {
             CurrentValue     = "$externalSend"
             RecommendedValue = 'False'
             Status           = if (-not $externalSend) { 'Pass' } else { 'Fail' }
+            RequiredValue    = @{ 'isExternalSendFormEnabled' = $externalSend }
             CheckId          = 'FORMS-CONFIG-001'
             Remediation      = 'Microsoft 365 admin center > Settings > Org settings > Microsoft Forms > Uncheck "People outside your organization can respond".'
         }
@@ -87,6 +88,7 @@ try {
             CurrentValue     = "$externalCollab"
             RecommendedValue = 'False'
             Status           = if (-not $externalCollab) { 'Pass' } else { 'Fail' }
+            RequiredValue    = @{ 'isExternalShareCollaborationEnabled' = $externalCollab }
             CheckId          = 'FORMS-CONFIG-002'
             Remediation      = 'Microsoft 365 admin center > Settings > Org settings > Microsoft Forms > Uncheck "People outside your organization can share and collaborate on forms".'
         }
@@ -100,6 +102,7 @@ try {
             CurrentValue     = "$externalResults"
             RecommendedValue = 'False'
             Status           = if (-not $externalResults) { 'Pass' } else { 'Fail' }
+            RequiredValue    = @{ 'isExternalShareResultEnabled' = $externalResults }
             CheckId          = 'FORMS-CONFIG-003'
             Remediation      = 'Microsoft 365 admin center > Settings > Org settings > Microsoft Forms > Uncheck "People outside your organization can see results summary and individual responses".'
         }
@@ -139,6 +142,7 @@ try {
             CurrentValue     = "$bingSearch"
             RecommendedValue = 'False'
             Status           = if (-not $bingSearch) { 'Pass' } else { 'Review' }
+            RequiredValue    = @{ 'isBingImageVideoSearchEnabled' = $bingSearch }
             CheckId          = 'FORMS-CONFIG-006'
             Remediation      = 'Microsoft 365 admin center > Settings > Org settings > Microsoft Forms > Uncheck "Bing search and YouTube video".'
         }

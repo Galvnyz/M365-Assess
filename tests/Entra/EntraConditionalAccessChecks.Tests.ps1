@@ -38,7 +38,7 @@ Describe 'EntraConditionalAccessChecks' {
                     return @{
                         azureADJoin = @{
                             localAdmins = @{
-                                registeredUsers = @{ additionalLocalAdminsCount = 0 }
+                                registeringUsers = @{ '@odata.type' = '#microsoft.graph.enumeratedDeviceRegistrationMembership'; users = @('u1'); groups = @() }
                             }
                         }
                         localAdminPassword = @{ isEnabled = $true }
@@ -132,6 +132,12 @@ Describe 'EntraConditionalAccessChecks' {
         $check.Status | Should -Be 'Pass'
     }
 
+    It 'Local admin assignment passes when limited to selected users (#1050)' {
+        $check = $settings | Where-Object { $_.Setting -eq 'Local Admin Assignment on Entra Join' }
+        $check.Status | Should -Be 'Pass'
+        $check.CurrentValue | Should -Be 'Selected: 1 user(s), 0 group(s)'
+    }
+
     It 'LAPS passes when enabled' {
         $check = $settings | Where-Object { $_.Setting -like '*LAPS*' -or $_.Setting -like '*Local Administrator Password*' }
         $check | Should -Not -BeNullOrEmpty
@@ -182,7 +188,7 @@ Describe 'EntraConditionalAccessChecks - No CA Policies' {
                 }
                 '*/beta/policies/deviceRegistrationPolicy' {
                     return @{
-                        azureADJoin = @{ localAdmins = @{ registeredUsers = @{ additionalLocalAdminsCount = 0 } } }
+                        azureADJoin = @{ localAdmins = @{ registeringUsers = @{ '@odata.type' = '#microsoft.graph.allDeviceRegistrationMembership' } } }
                         localAdminPassword = @{ isEnabled = $false }
                     }
                 }
@@ -225,6 +231,11 @@ Describe 'EntraConditionalAccessChecks - No CA Policies' {
     It 'Max devices fails when above 15' {
         $check = $settings | Where-Object { $_.Setting -eq 'Maximum Devices Per User' }
         $check | Should -Not -BeNullOrEmpty
+        $check.Status | Should -Be 'Fail'
+    }
+
+    It 'Local admin assignment fails when every registering user becomes admin (#1050)' {
+        $check = $settings | Where-Object { $_.Setting -eq 'Local Admin Assignment on Entra Join' }
         $check.Status | Should -Be 'Fail'
     }
 

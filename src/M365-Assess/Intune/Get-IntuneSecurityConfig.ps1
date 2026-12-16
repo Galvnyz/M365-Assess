@@ -64,6 +64,7 @@ try {
             CurrentValue       = "$markNonCompliant days"
             RecommendedValue   = 'Devices without policy marked non-compliant'
             Status             = if ([int]$markNonCompliant -le 30) { 'Pass' } else { 'Warning' }
+            RequiredValue      = @{ 'deviceComplianceCheckinThresholdDays' = $markNonCompliant }
             CheckId            = 'INTUNE-COMPLIANCE-001'
             Remediation        = 'Intune admin center > Devices > Compliance > Compliance policy settings > Mark devices with no compliance policy assigned as > Not compliant.'
             # D1 #785 -- structured evidence
