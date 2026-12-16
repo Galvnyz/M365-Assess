@@ -14,6 +14,7 @@ $script:RequiredGraphPermissions = @(
     @{ Name = 'AccessReview.Read.All'; Sections = 'Identity'; Reason = 'Access review definitions and schedules' }
     @{ Name = 'DelegatedAdminRelationship.Read.All'; Sections = 'Identity'; Reason = 'Partner GDAP relationships and the roles they grant' }
     @{ Name = 'BackupRestore-Configuration.Read.All'; Sections = 'Identity'; Reason = 'Microsoft 365 Backup service status and protection policies' }
+    @{ Name = 'CopilotPackages.Read.All'; Sections = 'Identity'; Reason = 'Copilot agent catalog (custom, shared and third-party agents)' }
     # -- Identity --------------------------------------------------------------
     @{ Name = 'User.Read.All';                           Sections = 'Tenant, Identity, Licensing, Inventory' ; Reason = 'User profiles, sign-in activity, license assignments' }
     @{ Name = 'AuditLog.Read.All';                       Sections = 'Identity, Compromise'                   ; Reason = 'Sign-in logs and directory audit events' }

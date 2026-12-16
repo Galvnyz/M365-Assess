@@ -98,10 +98,10 @@ Describe 'Get-ComplianceSecurityConfig' {
         }
     }
 
-    It 'All CheckIds use the COMPLIANCE- prefix' {
+    It 'All CheckIds use the COMPLIANCE- prefix (or COPILOT-DLP for the Copilot location)' {
         $withCheckId = $settings | Where-Object { $_.CheckId -and $_.CheckId.Trim() -ne '' }
         foreach ($s in $withCheckId) {
-            $s.CheckId | Should -Match '^COMPLIANCE-' `
+            $s.CheckId | Should -Match '^(COMPLIANCE-|COPILOT-DLP-)' `
                 -Because "CheckId '$($s.CheckId)' should use COMPLIANCE- prefix"
         }
     }
@@ -195,6 +195,76 @@ Describe 'Get-ComplianceSecurityConfig - Cmdlets Not Available' {
             $s.Status | Should -BeIn @('Review','Unknown') `
                 -Because "Setting '$($s.Setting)' should be Review when cmdlet is not available"
         }
+    }
+
+    AfterAll {
+        Remove-Item Function:\Update-CheckProgress -ErrorAction SilentlyContinue
+    }
+}
+
+Describe 'Get-ComplianceSecurityConfig - Copilot DLP (#1140)' {
+    BeforeAll {
+        function global:Update-CheckProgress {
+            param($CheckId, $Setting, $Status)
+        }
+
+        $script:copilotLoc = '[{"Workload":"Applications","Location":"470f2276-e011-4e9d-a6ec-20768be3a4b0","Inclusions":[{"Type":"Tenant","Identity":"All"}]}]'
+        . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
+        $script:collector = "$PSScriptRoot/../../src/M365-Assess/Security/Get-ComplianceSecurityConfig.ps1"
+
+        # Stubs are closures defined inside this helper, so the collector run
+        # from here sees them and the fixture data they captured.
+        function Get-CopilotDlpRow {
+            param([bool]$Licensed = $true, [object[]]$Policies = @(), [hashtable]$Rules = @{})
+            $plan = if ($Licensed) { 'a62f8878-de10-42f3-b68f-6149a25ceb97' } else { '57ff2da0-773e-42df-b2af-ffb7a2317929' }
+            $null = Set-Item -Path Function:\Get-AdminAuditLogConfig -Value { return @{ UnifiedAuditLogIngestionEnabled = $true } }
+            $null = Set-Item -Path Function:\Get-DlpCompliancePolicy -Value { return $Policies }.GetNewClosure()
+            $null = Set-Item -Path Function:\Get-DlpComplianceRule -Value {
+                param([string]$Policy)
+                if ($Rules[$Policy] -eq 'throw') { throw 'Access denied' }
+                return $Rules[$Policy]
+            }.GetNewClosure()
+            $null = Set-Item -Path Function:\Invoke-MgGraphRequest -Value {
+                param($Method, $Uri, $ErrorAction)
+                return @{ value = @(@{ capabilityStatus = 'Enabled'; servicePlans = @(@{ servicePlanId = $plan }) }) }
+            }.GetNewClosure()
+            $rows = & $script:collector -WarningAction SilentlyContinue
+            return ($rows | Where-Object { $_.CheckId -like 'COPILOT-DLP-001*' })
+        }
+    }
+
+    It 'passes with an enforced Copilot policy whose rule blocks content processing' {
+        $policies = @([PSCustomObject]@{ Name = 'Copilot Block'; Enabled = $true; Mode = 'Enable'; Locations = $script:copilotLoc; EnforcementPlanes = @('CopilotExperiences') })
+        $rules = @{ 'Copilot Block' = @([PSCustomObject]@{ Name = 'r1'; Disabled = $false; RestrictAccess = @(@{ setting = 'ExcludeContentProcessing'; value = 'Block' }) }) }
+        (Get-CopilotDlpRow -Policies $policies -Rules $rules).Status | Should -Be 'Pass'
+    }
+
+    It 'warns when the only Copilot policy runs in simulation' {
+        $policies = @([PSCustomObject]@{ Name = 'Default Copilot'; Enabled = $true; Mode = 'TestWithNotifications'; Locations = $script:copilotLoc; EnforcementPlanes = @() })
+        $rules = @{ 'Default Copilot' = @([PSCustomObject]@{ Name = 'r1'; Disabled = $false; RestrictAccess = @(@{ setting = 'ExcludeContentProcessing'; value = 'Block' }) }) }
+        $row = Get-CopilotDlpRow -Policies $policies -Rules $rules
+        $row.Status | Should -Be 'Warning'
+        $row.CurrentValue | Should -Match 'TestWithNotifications'
+    }
+
+    It 'warns when an enforced Copilot policy has no blocking rule' {
+        $policies = @([PSCustomObject]@{ Name = 'Audit only'; Enabled = $true; Mode = 'Enable'; Locations = '[]'; EnforcementPlanes = @('CopilotExperiences') })
+        $rules = @{ 'Audit only' = @([PSCustomObject]@{ Name = 'r1'; Disabled = $false; BlockAccess = $false; RestrictAccess = @() }) }
+        (Get-CopilotDlpRow -Policies $policies -Rules $rules).Status | Should -Be 'Warning'
+    }
+
+    It 'fails when no DLP policy targets the Copilot location' {
+        $policies = @([PSCustomObject]@{ Name = 'Exchange PII'; Enabled = $true; Mode = 'Enable'; Locations = '[]'; EnforcementPlanes = @(); Workload = 'Exchange' })
+        (Get-CopilotDlpRow -Policies $policies).Status | Should -Be 'Fail'
+    }
+
+    It 'reports NotLicensed without Copilot seats' {
+        (Get-CopilotDlpRow -Licensed $false).Status | Should -Be 'NotLicensed'
+    }
+
+    It 'reports Unknown when the Copilot policy rules cannot be read' {
+        $policies = @([PSCustomObject]@{ Name = 'Copilot Block'; Enabled = $true; Mode = 'Enable'; Locations = $script:copilotLoc; EnforcementPlanes = @('CopilotExperiences') })
+        (Get-CopilotDlpRow -Policies $policies -Rules @{ 'Copilot Block' = 'throw' }).Status | Should -Be 'Unknown'
     }
 
     AfterAll {

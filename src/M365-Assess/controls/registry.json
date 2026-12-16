@@ -74837,6 +74837,180 @@
         "rationale": "Copilot grounds answers on everything a user can reach, so licensed seats tell you when oversharing and DLP gaps become exposure. The check is an inventory and the gate for the other Copilot checks.",
         "scfWeighting": 2
       }
+    },
+    {
+      "checkId": "COPILOT-WEBSEARCH-001",
+      "name": "Ensure Copilot web search (web grounding) is off or limited to approved groups",
+      "category": "Copilot",
+      "collector": "Entra",
+      "hasAutomatedCheck": true,
+      "licensing": {
+        "minimum": "E3"
+      },
+      "frameworks": {
+        "nist-800-53": {
+          "controlId": "AC-4;SC-7"
+        },
+        "iso-27001": {
+          "controlId": "8.12"
+        },
+        "nist-csf": {
+          "controlId": "PR.DS-01"
+        },
+        "soc2": {
+          "controlId": "CC6.1"
+        }
+      },
+      "impactRating": {
+        "severity": "Medium",
+        "rationale": "With web grounding on, Copilot sends search queries derived from prompts, which can carry internal context, to Bing outside the Microsoft 365 boundary.",
+        "scfWeighting": 3
+      }
+    },
+    {
+      "checkId": "COPILOT-OPENFILES-001",
+      "name": "Review whether Copilot may read files open in Microsoft 365 apps",
+      "category": "Copilot",
+      "collector": "Entra",
+      "hasAutomatedCheck": true,
+      "licensing": {
+        "minimum": "E3"
+      },
+      "frameworks": {
+        "nist-800-53": {
+          "controlId": "AC-3;AC-4"
+        },
+        "iso-27001": {
+          "controlId": "5.12;8.12"
+        },
+        "nist-csf": {
+          "controlId": "PR.DS-01"
+        },
+        "soc2": {
+          "controlId": "CC6.1"
+        }
+      },
+      "impactRating": {
+        "severity": "Low",
+        "rationale": "Copilot can summarise the document a user has open; where labelled content must not be processed this way the setting should block it.",
+        "scfWeighting": 2
+      }
+    },
+    {
+      "checkId": "COPILOT-HARMFUL-001",
+      "name": "Ensure Copilot harmful content protections are on",
+      "category": "Copilot",
+      "collector": "Entra",
+      "hasAutomatedCheck": true,
+      "licensing": {
+        "minimum": "E3"
+      },
+      "frameworks": {
+        "nist-800-53": {
+          "controlId": "SI-3;SI-4"
+        },
+        "iso-27001": {
+          "controlId": "8.7"
+        },
+        "nist-csf": {
+          "controlId": "DE.CM-09"
+        },
+        "soc2": {
+          "controlId": "CC7.2"
+        }
+      },
+      "impactRating": {
+        "severity": "Medium",
+        "rationale": "Harmful content protections filter jailbreak attempts and harmful output; turning them off removes a guardrail on prompts and responses.",
+        "scfWeighting": 3
+      }
+    },
+    {
+      "checkId": "COPILOT-AGENTS-001",
+      "name": "Review custom, shared and third-party Copilot agents available in the tenant",
+      "category": "Copilot",
+      "collector": "Entra",
+      "hasAutomatedCheck": true,
+      "licensing": {
+        "minimum": "E3"
+      },
+      "frameworks": {
+        "nist-800-53": {
+          "controlId": "CM-8;CM-11"
+        },
+        "iso-27001": {
+          "controlId": "5.9;8.19"
+        },
+        "nist-csf": {
+          "controlId": "ID.AM-02"
+        },
+        "soc2": {
+          "controlId": "CC6.1"
+        }
+      },
+      "impactRating": {
+        "severity": "Medium",
+        "rationale": "Agents act on users' data with their permissions; unreviewed custom or third-party agents can move data to services the organisation has not approved.",
+        "scfWeighting": 3
+      }
+    },
+    {
+      "checkId": "COPILOT-AGENTGOV-001",
+      "name": "Ensure agent publisher types, org-wide sharing and agent use are restricted",
+      "category": "Copilot",
+      "collector": "Entra",
+      "hasAutomatedCheck": false,
+      "licensing": {
+        "minimum": "E3"
+      },
+      "frameworks": {
+        "nist-800-53": {
+          "controlId": "CM-7;CM-11"
+        },
+        "iso-27001": {
+          "controlId": "8.19"
+        },
+        "nist-csf": {
+          "controlId": "PR.PS-02"
+        },
+        "soc2": {
+          "controlId": "CC6.1"
+        }
+      },
+      "impactRating": {
+        "severity": "Medium",
+        "rationale": "Without limits on allowed publishers and org-wide sharing, any user can publish or install agents that reach organisational data. Graph exposes these settings only through Tenant Configuration Management snapshots.",
+        "scfWeighting": 3
+      }
+    },
+    {
+      "checkId": "COPILOT-DLP-001",
+      "name": "Ensure a DLP policy is enforced on the Microsoft 365 Copilot location",
+      "category": "Copilot",
+      "collector": "Compliance",
+      "hasAutomatedCheck": true,
+      "licensing": {
+        "minimum": "E3"
+      },
+      "frameworks": {
+        "nist-800-53": {
+          "controlId": "AC-4;SC-7"
+        },
+        "iso-27001": {
+          "controlId": "8.12"
+        },
+        "nist-csf": {
+          "controlId": "PR.DS-01;PR.DS-02"
+        },
+        "soc2": {
+          "controlId": "CC6.1;CC6.7"
+        }
+      },
+      "impactRating": {
+        "severity": "High",
+        "rationale": "Copilot answers from everything a user can open. Without an enforced DLP rule on the Copilot location, labelled or sensitive content is summarised into prompts and responses; Microsoft's default Copilot policy only simulates.",
+        "scfWeighting": 4
+      }
     }
   ]
 }
