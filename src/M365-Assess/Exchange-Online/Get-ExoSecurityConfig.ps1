@@ -357,13 +357,16 @@ try {
     foreach ($policy in $roleAssignments) {
         if (-not $policy.IsDefault) { continue }
 
-        $assignedRoles = $policy.AssignedRoles -join '; '
-        $hasMyApps = $assignedRoles -match 'MyBaseOptions|My Marketplace Apps|My Custom Apps|My ReadWriteMailbox Apps'
+        # MyBaseOptions is in every default policy and does not grant add-in
+        # installs; matching it made this check Review for every tenant (#1050).
+        $addInRoles = @($policy.AssignedRoles | ForEach-Object { "$_" } |
+            Where-Object { $_ -match '^My ?(Marketplace|Custom|ReadWriteMailbox) ?Apps$' })
+        $hasMyApps = $addInRoles.Count -gt 0
 
         $settingParams = @{
             Category         = 'Applications'
             Setting          = "Outlook Add-ins Allowed ($($policy.Name))"
-            CurrentValue     = $(if ($hasMyApps) { 'User add-ins allowed' } else { 'Restricted' })
+            CurrentValue     = $(if ($hasMyApps) { "User add-ins allowed: $($addInRoles -join ', ')" } else { 'Restricted' })
             RecommendedValue = 'Restricted'
             Status           = if (-not $hasMyApps) { 'Pass' } else { 'Review' }
             CheckId          = 'EXO-ADDINS-001'

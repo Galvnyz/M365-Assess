@@ -212,6 +212,25 @@ Describe 'Get-ExoSecurityConfig' {
         Remove-Item Function:\Update-CheckProgress -ErrorAction SilentlyContinue
     }
 
+    # Issue #1050: MyBaseOptions is in every default policy and is not an add-in role.
+    Context 'Outlook add-in roles' {
+        It 'passes a default policy that has only base roles' {
+            . "$PSScriptRoot/../../src/M365-Assess/Exchange-Online/Get-ExoSecurityConfig.ps1"
+            ($settings | Where-Object { $_.CheckId -like 'EXO-ADDINS-001*' }).Status | Should -Be 'Pass'
+        }
+
+        It 'flags the add-in roles by name' {
+            Mock Get-RoleAssignmentPolicy {
+                return @([PSCustomObject]@{ Name = 'Default Role Assignment Policy'; IsDefault = $true
+                    AssignedRoles = @('MyBaseOptions', 'My Marketplace Apps', 'My Custom Apps') })
+            }
+            . "$PSScriptRoot/../../src/M365-Assess/Exchange-Online/Get-ExoSecurityConfig.ps1"
+            $check = $settings | Where-Object { $_.CheckId -like 'EXO-ADDINS-001*' }
+            $check.Status | Should -Be 'Review'
+            $check.CurrentValue | Should -Be 'User add-ins allowed: My Marketplace Apps, My Custom Apps'
+        }
+    }
+
     # Issue #1050: the mailbox audit check reads 50 mailboxes and must say so.
     Context 'mailbox audit sample' {
         It 'states the 50-mailbox sample in CurrentValue and Limitations' {
