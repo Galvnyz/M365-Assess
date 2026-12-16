@@ -112,6 +112,9 @@ const ROADMAP_COUNTS = {
   later: _RM.filter(t => t.lane === 'later' || !t.lane).length
 };
 const FRAMEWORKS = D.frameworks && D.frameworks.length ? D.frameworks : [{
+  id: 'cis-m365-v7',
+  full: 'CIS Microsoft 365 v7.0.0'
+}, {
   id: 'cis-m365-v6',
   full: 'CIS Microsoft 365 v6.0.1'
 }, {
@@ -156,17 +159,23 @@ const FRAMEWORKS = D.frameworks && D.frameworks.length ? D.frameworks : [{
 }];
 
 // #963: headline framework id(s) for the Executive Briefing. Honors the
-// -HeadlineFramework run-time parameter when present, else CIS M365. Always
-// filtered to frameworks that exist in this report's data so a stale id can
-// never blank the verdict card.
+// -HeadlineFramework run-time parameter when present, else the newest CIS M365
+// benchmark in the data (v7.0.0, then v6.0.1; #1096). Always filtered to
+// frameworks that exist in this report's data so a stale id can never blank
+// the verdict card.
 const HEADLINE_FWS = (() => {
   const ids = [].concat(D.headlineFrameworks || []).filter(id => FRAMEWORKS.some(fw => fw.id === id));
   if (ids.length > 0) return ids;
-  return FRAMEWORKS.some(fw => fw.id === 'cis-m365-v6') ? ['cis-m365-v6'] : [FRAMEWORKS[0].id];
+  const cis = ['cis-m365-v7', 'cis-m365-v6'].find(id => FRAMEWORKS.some(fw => fw.id === id));
+  return cis ? [cis] : [FRAMEWORKS[0].id];
 })();
 const FW_BLURB = {
+  'cis-m365-v7': {
+    desc: 'Prescriptive configuration recommendations for Microsoft 365 services, organized into L1/L2 profiles and E3/E5 licensing tiers. Version 7.0.0, the current release from the Center for Internet Security.',
+    url: 'https://www.cisecurity.org/benchmark/microsoft_365'
+  },
   'cis-m365-v6': {
-    desc: 'Prescriptive configuration recommendations for Microsoft 365 services, organized into L1/L2 profiles and E3/E5 licensing tiers. Maintained by the Center for Internet Security.',
+    desc: 'Prescriptive configuration recommendations for Microsoft 365 services, organized into L1/L2 profiles and E3/E5 licensing tiers. Version 6.0.1, superseded by v7.0.0. Maintained by the Center for Internet Security.',
     url: 'https://www.cisecurity.org/benchmark/microsoft_365'
   },
   'cis-controls-v8': {
@@ -4623,7 +4632,7 @@ function FindingsTable({
         {
           const activeFw = filters.framework.length === 1 ? filters.framework[0] : null;
           const meta = activeFw ? f.fwMeta?.[activeFw] : null;
-          const FW_PREF = ['cis-m365-v6', 'nist-800-53', 'cmmc', 'nist-csf', 'iso-27001'];
+          const FW_PREF = ['cis-m365-v7', 'cis-m365-v6', 'nist-800-53', 'cmmc', 'nist-csf', 'iso-27001'];
           const cid = meta?.controlId || (() => {
             if (!f.fwMeta) return null;
             for (const fw of FW_PREF) {
@@ -5429,7 +5438,7 @@ function Roadmap({
     return sev * eff;
   };
   tasks.sort((a, b) => score(b) - score(a));
-  const FW_PREF_RM = ['cis-m365-v6', 'nist-800-53', 'cmmc', 'nist-csf', 'iso-27001'];
+  const FW_PREF_RM = ['cis-m365-v7', 'cis-m365-v6', 'nist-800-53', 'cmmc', 'nist-csf', 'iso-27001'];
   const buildRoadmapCsv = (n, s, l) => {
     const cols = ['Lane', 'Setting', 'CheckID', 'Severity', 'Effort', 'Domain', 'Section', 'CurrentValue', 'RecommendedValue', 'Remediation', 'LearnMore', 'ControlRef'];
     // Tenant-controlled text reaches this CSV; prefix an apostrophe to any
