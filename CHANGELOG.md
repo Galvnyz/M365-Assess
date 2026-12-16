@@ -4,6 +4,15 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ## [Unreleased]
 
+### Fixed
+
+- **Bridge JSON is written on runs without the Tenant section** (#1061). A
+  `-Section Compromise` run skipped `_Assessment_<domain>.json` because the tenant
+  ID came only from the Tenant section. The report now falls back to the connected
+  tenant ID (passed by the orchestrator, or read from the assessment log when a
+  report is regenerated), writes `tenantId: null` if none is known, and report
+  warnings are logged at WARN in `_Assessment-Log_*.txt` instead of only on screen.
+
 ## [2.15.0] - 2026-12-16
 
 Opens **Compromise Indicators** with an opt-in hunt for signs of an existing

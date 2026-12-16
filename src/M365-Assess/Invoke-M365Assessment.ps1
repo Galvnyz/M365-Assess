@@ -1489,6 +1489,9 @@ if (Test-Path -Path $reportScriptPath) {
         }
         if ($script:domainPrefix) { $reportParams['TenantName'] = $script:domainPrefix }
         elseif ($TenantId)        { $reportParams['TenantName'] = $TenantId }
+        # Connected tenant GUID: lets the bridge JSON identify the tenant when the
+        # Tenant section did not run (#1061).
+        if ($script:resolvedTenantId) { $reportParams['TenantId'] = "$($script:resolvedTenantId)" }
         $reportParams['ReportTheme']   = $ReportTheme
         $reportParams['ReportDensity'] = $ReportDensity
         if ($WhiteLabel)        { $reportParams['WhiteLabel']        = $true }
@@ -1503,9 +1506,17 @@ if (Test-Path -Path $reportScriptPath) {
             $reportParams['DriftBaselineTimestamp'] = $driftBaselineTimestamp
         }
 
-        $reportOutput = & $reportScriptPath @reportParams
+        # Merge the warning stream so a skipped or degraded artifact (for example a
+        # failed bridge JSON export) lands in the log at WARN, not only on screen.
+        $reportOutput = & $reportScriptPath @reportParams 3>&1
         foreach ($line in $reportOutput) {
-            Write-AssessmentLog -Level INFO -Message $line
+            if ($line -is [System.Management.Automation.WarningRecord]) {
+                Write-AssessmentLog -Level WARN -Message "Report: $($line.Message)"
+                Write-Warning $line.Message
+            }
+            else {
+                Write-AssessmentLog -Level INFO -Message $line
+            }
         }
     }
     catch {
