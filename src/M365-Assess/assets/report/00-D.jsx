@@ -549,7 +549,7 @@ const getManualValidation  = arr => (arr || []).filter(f => f.status === 'Review
 
 const SCORING_VIEWS = [
   { id: 'security-risk',     label: 'Security Risk',           kind: 'score', compute: computeSecurityRiskScore,
-    blurb: 'The strict rule: passes divided by everything that could pass or fail. Matches the headline score.' },
+    blurb: 'The strict rule: passes divided by everything that could pass or fail, across every finding in this report. The headline applies the same rule to one framework, so the two can differ.' },
   { id: 'compliance',        label: 'Compliance Readiness',    kind: 'score', compute: computeComplianceReadinessScore,
     blurb: 'Confirmed passes among findings requiring a conclusion. Unverified review items remain outstanding.' },
 { id: 'quick-wins',        label: 'Quick Wins',              kind: 'list',  collect: getQuickWins,
