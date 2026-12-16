@@ -258,6 +258,40 @@ $settingParams = @{
 Add-Setting @settingParams
 
 # ------------------------------------------------------------------
+# 7d. SSPR methods, registration and notifications (CIS v7 5.2.4.2-5, #1151)
+#
+# Like 5.2.4.1, these SSPR properties have no Microsoft Graph read API
+# (the portal uses an internal endpoint), so each is a manual check with
+# the portal path to confirm.
+# ------------------------------------------------------------------
+$ssprManualChecks = @(
+    @{ CheckId = 'ENTRA-SSPR-004'; Setting = 'SSPR Requires Two Methods to Reset'
+       Recommended = 'Number of methods required to reset = 2'
+       Path = 'Password reset > Authentication methods > Number of methods required to reset: 2' }
+    @{ CheckId = 'ENTRA-SSPR-005'; Setting = 'SSPR Registration and Re-confirmation Required'
+       Recommended = 'Users must register at sign-in; re-confirmation every 180 days or less'
+       Path = 'Password reset > Registration > Require users to register when signing in: Yes; Number of days before users are asked to re-confirm: 180 or less' }
+    @{ CheckId = 'ENTRA-SSPR-006'; Setting = 'Users Notified on Password Reset'
+       Recommended = 'Notify users on password resets = Yes'
+       Path = 'Password reset > Notifications > Notify users on password resets: Yes' }
+    @{ CheckId = 'ENTRA-SSPR-007'; Setting = 'All Admins Notified of Admin Password Reset'
+       Recommended = 'Notify all admins when other admins reset their password = Yes'
+       Path = 'Password reset > Notifications > Notify all admins when other admins reset their password: Yes' }
+)
+foreach ($ssprCheck in $ssprManualChecks) {
+    $settingParams = @{
+        Category         = 'SSPR'
+        Setting          = $ssprCheck.Setting
+        CurrentValue     = 'Not auto-measurable via Microsoft Graph'
+        RecommendedValue = $ssprCheck.Recommended
+        Status           = 'Review'
+        CheckId          = $ssprCheck.CheckId
+        Remediation      = "Microsoft Entra admin center > $($ssprCheck.Path)."
+    }
+    Add-Setting @settingParams
+}
+
+# ------------------------------------------------------------------
 # 8. Password Protection (Banned Passwords)
 # ------------------------------------------------------------------
 try {

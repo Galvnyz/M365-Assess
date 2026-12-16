@@ -92,6 +92,7 @@ $pwSettings = $null
 . (Join-Path -Path $_scriptDir -ChildPath 'EntraUserGroupChecks.ps1')
 . (Join-Path -Path $_scriptDir -ChildPath 'EntraPartnerAccessChecks.ps1')
 . (Join-Path -Path $_scriptDir -ChildPath 'EntraCopilotChecks.ps1')
+. (Join-Path -Path $_scriptDir -ChildPath 'EntraAppManagementChecks.ps1')
 
 # ------------------------------------------------------------------
 # Output results

@@ -6,6 +6,14 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ### Added
 
+- **CIS v7 app management policy and SSPR checks (#1148, #1151)**: `ENTRA-APPMGMT-001`
+  to `-004` read the tenant default app management policy and fail when client secret
+  addition is allowed, secrets or certificates can live longer than 180 days, or custom
+  secrets are allowed (CIS v7 5.1.5.3 to 5.1.5.6; enforcement needs Workload ID
+  licensing, so the checks report the configured state). `ENTRA-SSPR-004` to `-007`
+  ask for a manual check of SSPR reset methods, registration and re-confirmation, and
+  reset notifications, which Graph does not expose (CIS v7 5.2.4.2 to 5.2.4.5).
+
 - **CIS Microsoft 365 v7.0.0 report view, now the default headline (#1096)**: the
   report and CheckID sync pick up the new `cis-m365-v7` framework (CheckID 3.6.0;
   139 of 160 v7 recommendations mapped). With no `-HeadlineFramework`, reports
