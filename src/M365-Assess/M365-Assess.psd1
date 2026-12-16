@@ -131,6 +131,7 @@
         'Entra\EntraPartnerAccessChecks.ps1'
         'Entra\EntraAppManagementChecks.ps1'
         'Entra\EntraCopilotChecks.ps1'
+        'Entra\EntraBackupChecks.ps1'
         'Entra\Get-CASecurityConfig.ps1'
         'Entra\Get-EntAppSecurityConfig.ps1'
         'Entra\Get-LicenseReport.ps1'

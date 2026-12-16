@@ -1,0 +1,124 @@
+# -------------------------------------------------------------------
+# Microsoft 365 Backup (#1097)
+# Runs in shared scope: $settings, $checkIdCounter, Add-Setting
+#
+#   BACKUP-ENABLED-001  Microsoft 365 Backup enabled and protecting content
+#
+# /solutions/backupRestore returns 403 AppNotRegistered when Microsoft 365
+# Backup has not been set up for the tenant (pay-as-you-go billing not
+# configured), even with BackupRestore-Configuration.Read.All granted. That is
+# reported as not evaluated with setup guidance, never as Pass.
+# Microsoft 365 Backup is commercial-cloud only.
+# -------------------------------------------------------------------
+
+$backupSetting = 'Microsoft 365 Backup'
+$backupRecommended = 'Enabled, with active protection policies for SharePoint, Exchange and OneDrive'
+$backupRemediation = 'Microsoft 365 admin center > Settings > Microsoft 365 Backup: set up pay-as-you-go billing, turn on the service, and create protection policies for the SharePoint sites, Exchange mailboxes and OneDrive accounts that hold critical or regulated data.'
+
+$backupEnvironment = $null
+try { $backupEnvironment = [string](Get-MgContext -ErrorAction Stop).Environment } catch { Write-Verbose "Could not read the Graph environment: $($_.Exception.Message)" }
+
+if ($backupEnvironment -in @('USGov', 'USGovDoD', 'China')) {
+    $settingParams = @{
+        Category         = 'Backup'
+        Setting          = $backupSetting
+        CurrentValue     = "Microsoft 365 Backup is not offered in the $backupEnvironment cloud"
+        RecommendedValue = $backupRecommended
+        Status           = 'NotApplicable'
+        CheckId          = 'BACKUP-ENABLED-001'
+        Remediation      = 'Use a supported third-party backup service for Microsoft 365 content in this cloud.'
+    }
+    Add-Setting @settingParams
+}
+else {
+    $backupStatus = $null
+    try {
+        Write-Verbose 'Checking Microsoft 365 Backup...'
+        # Single object, not a collection page.
+        $backupResp = Invoke-MgGraphRequest -Method GET -Uri '/v1.0/solutions/backupRestore' -ErrorAction Stop
+        if ($backupResp -and $backupResp['serviceStatus']) { $backupStatus = [string]$backupResp['serviceStatus']['status'] }
+        if (-not $backupStatus) { throw 'serviceStatus.status was not returned' }
+    }
+    catch {
+        $backupError = "$($_.Exception.Message) $($_.ErrorDetails.Message)"
+        $reason = if ($backupError -match 'AppNotRegistered|Service app is not found') {
+            'Microsoft 365 Backup answered AppNotRegistered: Backup is not set up for this tenant (pay-as-you-go billing and the service are configured in the Microsoft 365 admin center).'
+        }
+        else { "$_" }
+        $gapParams = @{
+            Source             = 'Microsoft 365 Backup service status'
+            Reason             = $reason
+            CheckId            = @('BACKUP-ENABLED-001')
+            Category           = 'Backup'
+            SettingName        = @{ 'BACKUP-ENABLED-001' = $backupSetting }
+            EvidenceSource     = '/v1.0/solutions/backupRestore'
+            PermissionRequired = 'BackupRestore-Configuration.Read.All'
+        }
+        Register-EvidenceGap @gapParams
+        $backupStatus = $null
+    }
+
+    if ($backupStatus) {
+        if ($backupStatus -eq 'disabled') {
+            $settingParams = @{
+                Category         = 'Backup'
+                Setting          = $backupSetting
+                CurrentValue     = 'Service status: disabled'
+                RecommendedValue = $backupRecommended
+                Status           = 'Fail'
+                CheckId          = 'BACKUP-ENABLED-001'
+                Remediation      = $backupRemediation
+                EvidenceSource   = '/v1.0/solutions/backupRestore'
+            }
+            Add-Setting @settingParams
+        }
+        else {
+            # Enabled (or locked by an admin): count active protection policies per workload.
+            $policyCounts = [ordered]@{}
+            $policyReadFailed = $false
+            foreach ($workload in @(
+                @{ Name = 'SharePoint'; Uri = '/v1.0/solutions/backupRestore/sharePointProtectionPolicies' }
+                @{ Name = 'Exchange'; Uri = '/v1.0/solutions/backupRestore/exchangeProtectionPolicies' }
+                @{ Name = 'OneDrive'; Uri = '/v1.0/solutions/backupRestore/oneDriveForBusinessProtectionPolicies' }
+            )) {
+                try {
+                    $policyResp = Invoke-SafeGraphRequest -ExpectCollection -Method GET -Uri $workload.Uri -ErrorAction Stop
+                    $policyCounts[$workload.Name] = @(@($policyResp['value']) | Where-Object { $_ -and [string]$_['status'] -match '^active' }).Count
+                }
+                catch {
+                    $policyReadFailed = $true
+                    $gapParams = @{
+                        Source             = "Microsoft 365 Backup $($workload.Name) protection policies"
+                        Reason             = "$_"
+                        CheckId            = @('BACKUP-ENABLED-001')
+                        Status             = @('Pass')
+                        Category           = 'Backup'
+                        SettingName        = @{ 'BACKUP-ENABLED-001' = $backupSetting }
+                        EvidenceSource     = $workload.Uri
+                        PermissionRequired = 'BackupRestore-Configuration.Read.All'
+                    }
+                    Register-EvidenceGap @gapParams
+                }
+            }
+
+            $activeTotal = 0
+            foreach ($count in $policyCounts.Values) { $activeTotal += $count }
+            $countText = ($policyCounts.Keys | ForEach-Object { "$($_): $($policyCounts[$_])" }) -join ', '
+            if (-not $countText) { $countText = 'not readable' }
+            # A failed policy read with nothing active found: the Pass is turned into
+            # Unknown by the evidence gap registered above (Status = Pass).
+            $backupResult = if ($activeTotal -gt 0) { 'Pass' } elseif ($policyReadFailed) { 'Pass' } else { 'Warning' }
+            $settingParams = @{
+                Category         = 'Backup'
+                Setting          = $backupSetting
+                CurrentValue     = "Service status: $backupStatus. Active protection policies: $countText"
+                RecommendedValue = $backupRecommended
+                Status           = $backupResult
+                CheckId          = 'BACKUP-ENABLED-001'
+                Remediation      = $(if ($backupResult -eq 'Warning') { 'Backup is on but protects nothing. ' + $backupRemediation } else { 'No action needed. Review protection policy scope as sites and mailboxes change.' })
+                EvidenceSource   = '/v1.0/solutions/backupRestore'
+            }
+            Add-Setting @settingParams
+        }
+    }
+}

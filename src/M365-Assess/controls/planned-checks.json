@@ -1,11 +1,4 @@
 {
   "$comment": "Registry checks that no collector emits yet, allowlisted against a tracking issue (#1091). tests/Behavior/Registry-Emitter-Coverage.Tests.ps1 fails CI when a registry check has no emitting collector and no entry here, and when an entry here is emitted or no longer in the registry. When you build one of these checks, delete its entry in the same PR. Upstream duplicates of live checks go in sync-scope.json excludedCheckIds instead.",
-  "checks": [
-    {
-      "checkId": "BACKUP-ENABLED-001",
-      "collector": "Backup",
-      "issue": 1097,
-      "reason": "Microsoft 365 Backup has no read API for the Graph PowerShell SDK (403 outside Backup Controller apps); see #1097."
-    }
-  ]
+  "checks": []
 }
