@@ -483,16 +483,17 @@ try {
 }
 catch {
     Write-Warning "Could not check 'Stay signed in?' prompt visibility: $_"
-    $settingParams = @{
-        CheckId          = 'ENTRA-SESSION-001'
-        Category         = 'Session Management'
-        Setting          = "Hide 'Stay Signed In' Prompt"
-        CurrentValue     = "Error: $($_.Exception.Message)"
-        RecommendedValue = 'hideKeepMeSignedIn: True'
-        Status           = 'Skipped'
-        Remediation      = 'Check Graph API permissions (Organization.Read.All) and retry.'
+    # The export backfills an Unknown row naming the source (#1048, #1049).
+    $gapParams = @{
+        Source             = 'Company branding'
+        Reason             = "$_"
+        CheckId            = @('ENTRA-SESSION-001')
+        Category           = 'Session Management'
+        SettingName        = @{ 'ENTRA-SESSION-001' = "Hide 'Stay Signed In' Prompt" }
+        EvidenceSource     = '/v1.0/organization/{id}/branding'
+        PermissionRequired = 'Organization.Read.All'
     }
-    Add-Setting @settingParams
+    Register-EvidenceGap @gapParams
 }
 
 # ------------------------------------------------------------------

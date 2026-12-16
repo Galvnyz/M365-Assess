@@ -517,10 +517,13 @@ Describe 'EntraUserGroupChecks - Skipped fallback on API error' {
         $check.Status | Should -Be 'Review'
     }
 
-    It "should emit a Skipped result for ENTRA-SESSION-001 when the branding API fails (#1122)" {
-        $check = $settings | Where-Object { $_.Setting -eq "Hide 'Stay Signed In' Prompt" }
-        $check | Should -Not -BeNullOrEmpty
-        $check.Status | Should -Be 'Skipped'
+    It "reports ENTRA-SESSION-001 as Unknown when the branding API fails (#1122)" {
+        # No verdict row; the export backfills Unknown from the registered gap.
+        $settings | Where-Object { $_.Setting -eq "Hide 'Stay Signed In' Prompt" } | Should -BeNullOrEmpty
+        $gaps = @($ctx.EvidenceGaps['ENTRA-SESSION-001'])
+        $gaps.Count | Should -Be 1
+        $gaps[0].Source | Should -Be 'Company branding'
+        $gaps[0].Reason | Should -Match 'Simulated Graph API error'
     }
 
     It 'should emit a Skipped result for ENTRA-GROUP-002 when dynamic group query fails' {
