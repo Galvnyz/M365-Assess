@@ -134,7 +134,9 @@ $evidenceFieldNames = @('ObservedValue','ExpectedValue','EvidenceSource','Eviden
 $indicatorRows = [System.Collections.Generic.List[PSCustomObject]]::new()
 
 foreach ($c in $summary) {
-    if ($c.Status -notin @('Complete', 'Partial') -or [int]$c.Items -eq 0) { continue }
+    # Failed and Skipped collectors can carry not-evaluated rows for the
+    # checks they own (#1049); a collector with no rows has nothing to read.
+    if ($c.Status -notin @('Complete', 'Partial', 'Failed', 'Skipped') -or [int]$c.Items -eq 0) { continue }
     $csvFile = Join-Path -Path $AssessmentFolder -ChildPath $c.FileName
     if (-not (Test-Path -Path $csvFile)) { continue }
 

@@ -71,7 +71,7 @@ For each emission site, the question is one of three things:
 
 ## Lock-down regression
 
-`tests/Behavior/Status-Emission-Audit.Tests.ps1` asserts the count of Review / Unknown / Skipped emissions stays at or below the current ceiling (70 / 31 / 1 = 102 total). When a new emission is added the test fails, forcing the contributor to:
+`tests/Behavior/Status-Emission-Audit.Tests.ps1` asserts the count of Review / Unknown / Skipped emissions stays at or below the current ceiling (87 / 36 / 26 as of 2026-12-16, #1049). The scan matches both `Status = 'X'` and the `-Status 'X'` parameter form, and leaves out the shared helpers that choose Unknown centrally from structured input (`Common/SecurityConfigHelper.ps1`, `Common/Get-CollectionCoverage.ps1`, `Orchestrator/Get-NotEvaluatedResult.ps1`). When a new per-site emission is added the test fails, forcing the contributor to:
 
 1. Justify the new emission (genuine limitation? collector bug?)
 2. Update this doc to add the new site to the audit catalogue
@@ -178,3 +178,29 @@ Three more places reported Pass on data that was not read:
 - `Entra/EntraAdminRoleChecks.ps1`, ENTRA-ADMIN-004: an empty Global
   Administrator list or a failed registration lookup left no row. Both now
   register an evidence gap, so export adds an Unknown row.
+
+### Not-evaluated backfill and ceiling rework (December 2026, #1049)
+
+About 180 collector `catch` blocks log a warning and continue, so the check
+that needed the failed call produced no row and vanished from the report and
+every score. After each collector, the orchestrator now compares the registry
+checks the collector can emit (read from its string literals by
+`Get-CollectorCheckId`) with the rows it returned. If the collector wrote a
+warning of its own (`Test-CollectorOwnWarning`, decided by the file that wrote
+it, not its wording) or stopped with an error, or its service was not
+connected, every missing check gets one Unknown row: "Not evaluated: collection
+error", with the first problem in `Limitations`. A collector with Unknown rows
+is Partial. Failed and Skipped collectors keep their status but their
+not-evaluated rows reach the HTML, JSON and XLSX.
+
+Classification: genuine limitation, chosen centrally. The ceiling test was
+reworked in the same change: it had only matched `Status = 'X'`, so collectors
+with their own `Add-Setting` (Critical Exposure, Compliance) were not counted at
+all. The wider scan raised the measured counts to 87 / 36 / 26 without any new
+per-site emission in this change; the central choosers are excluded so they
+never count against the per-site ceilings.
+
+`tests/Behavior/All-Collectors-Denied.Tests.ps1` runs every security-config
+collector in `Orchestrator/AssessmentMaps.ps1` with all service calls denied and
+requires no Pass and a row for every owned check after the backfill. At the time
+of writing all 34 collectors meet it.

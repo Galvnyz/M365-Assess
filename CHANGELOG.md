@@ -26,6 +26,15 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
   signed in. `ENTRA-ADMIN-004` reports Unknown instead of disappearing when the
   Global Administrator list or registration lookup cannot be read.
 
+- **Checks that hit an error disappeared from the report and the score** (#1049):
+  when a collector logged a problem and carried on, the check that needed the
+  failed call produced no row, so a reader could not tell a skipped check from
+  one that does not exist. Each such check now appears as **Unknown** ("Not
+  evaluated: collection error", with the problem under Limitations), also when
+  a collector stops with an error or its service is not connected. The HTML
+  report, the JSON and the XLSX all include these rows, and a collector with any
+  not-evaluated row is shown as Partial.
+
 ## [2.15.0] - 2026-12-16
 
 Opens **Compromise Indicators** with an opt-in hunt for signs of an existing
