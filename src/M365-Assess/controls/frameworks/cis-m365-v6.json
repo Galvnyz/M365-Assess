@@ -2,13 +2,13 @@
   "frameworkId": "cis-m365-v6",
   "label": "CIS Microsoft 365 Foundations Benchmark v6.0.1",
   "version": "6.0.1",
-  "description": "Prescriptive configuration recommendations for Microsoft 365 services, organized into L1/L2 profiles and E3/E5 licensing tiers. Maintained by the Center for Internet Security.",
+  "description": "Prescriptive configuration recommendations for Microsoft 365 services, organized into L1/L2 profiles and E3/E5 licensing tiers. Maintained by the Center for Internet Security. Superseded by v7.0.0 (cis-m365-v7); kept for engagements still benchmarked against v6.0.1.",
   "homepageUrl": "https://www.cisecurity.org/benchmark/microsoft_365",
   "css": "fw-cis",
   "totalControls": 139,
   "registryKey": "cis-m365-v6",
   "csvColumn": "Cis",
-  "displayOrder": 1,
+  "displayOrder": 21,
   "scoring": {
     "method": "profile-compliance",
     "profiles": {
