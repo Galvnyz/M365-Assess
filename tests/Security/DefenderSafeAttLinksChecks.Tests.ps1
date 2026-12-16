@@ -55,6 +55,7 @@ Describe 'DefenderSafeAttLinksChecks - With Defender License' {
 
         . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
         . "$PSScriptRoot/../../src/M365-Assess/Common/SecurityConfigHelper.ps1"
+        . "$PSScriptRoot/../../src/M365-Assess/Security/DefenderPolicyAssignment.ps1"
 
         $ctx            = Initialize-SecurityConfig
         $settings       = $ctx.Settings
@@ -170,6 +171,7 @@ Describe 'DefenderSafeAttLinksChecks - No Defender License' {
 
         . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
         . "$PSScriptRoot/../../src/M365-Assess/Common/SecurityConfigHelper.ps1"
+        . "$PSScriptRoot/../../src/M365-Assess/Security/DefenderPolicyAssignment.ps1"
 
         $ctx            = Initialize-SecurityConfig
         $settings       = $ctx.Settings

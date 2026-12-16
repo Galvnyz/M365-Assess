@@ -162,6 +162,7 @@
         'Security\Get-DefenderPolicyReport.ps1'
         'Security\Get-DefenderSecurityConfig.ps1'
         'Security\DefenderHelpers.ps1'
+        'Security\DefenderPolicyAssignment.ps1'
         'Security\DefenderAntiPhishingChecks.ps1'
         'Security\DefenderAntiSpamChecks.ps1'
         'Security\DefenderAntiMalwareChecks.ps1'

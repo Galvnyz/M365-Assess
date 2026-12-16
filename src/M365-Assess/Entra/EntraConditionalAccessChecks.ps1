@@ -89,6 +89,7 @@ try {
             CurrentValue     = "$maxDevices"
             RecommendedValue = '15 or fewer'
             Status           = $(if ($maxDevices -le 15) { 'Pass' } else { 'Fail' })
+            RequiredValue    = @{ 'userDeviceQuota' = $maxDevices }
             CheckId          = 'ENTRA-DEVICE-002'
             Remediation      = 'Entra admin center > Devices > Device settings > Maximum number of devices per user. Set to 15 or lower.'
         }
@@ -128,19 +129,43 @@ try {
     $devicePolicyBeta = Invoke-SafeGraphRequest @graphParams
 
     if ($devicePolicyBeta) {
-        # CIS 5.1.4.4 -- Local admin assignment limited during Entra join
+        # CIS 5.1.4.4 -- Local admin assignment limited during Entra join.
+        # azureADJoin.localAdmins.registeringUsers is a deviceRegistrationMembership:
+        # all / enumerated users and groups / none (#1050). The previous
+        # additionalLocalAdminsCount property does not exist, so it always passed.
         $localAdminSettings = $devicePolicyBeta['azureADJoin']['localAdmins']
-        $additionalAdmins = if ($localAdminSettings -and $localAdminSettings['registeredUsers']) {
-            $localAdminSettings['registeredUsers']['additionalLocalAdminsCount']
-        } else { 0 }
+        $registeringUsers = if ($localAdminSettings) { $localAdminSettings['registeringUsers'] } else { $null }
+        $membershipType = if ($registeringUsers) { [string]$registeringUsers['@odata.type'] } else { $null }
+        switch -Wildcard ($membershipType) {
+            '*allDeviceRegistrationMembership' {
+                $localAdminValue = 'All registering users become local administrators'
+                $localAdminStatus = 'Fail'
+            }
+            '*enumeratedDeviceRegistrationMembership' {
+                $userCount = @($registeringUsers['users']).Where({ $_ }).Count
+                $groupCount = @($registeringUsers['groups']).Where({ $_ }).Count
+                $localAdminValue = "Selected: $userCount user(s), $groupCount group(s)"
+                $localAdminStatus = 'Pass'
+            }
+            '*noDeviceRegistrationMembership' {
+                $localAdminValue = 'None'
+                $localAdminStatus = 'Pass'
+            }
+            default {
+                $localAdminValue = if ($membershipType) { "Unrecognized membership type $membershipType" } else { '' }
+                $localAdminStatus = 'Review'
+            }
+        }
         $settingParams = @{
             Category         = 'Device Management'
             Setting          = 'Local Admin Assignment on Entra Join'
-            CurrentValue     = "Additional local admins configured: $additionalAdmins"
-            RecommendedValue = 'Minimal local admin assignment'
-            Status           = $(if ($additionalAdmins -le 0) { 'Pass' } else { 'Review' })
+            CurrentValue     = $localAdminValue
+            RecommendedValue = 'Selected or None'
+            Status           = $localAdminStatus
             CheckId          = 'ENTRA-DEVICE-004'
-            Remediation      = 'Entra admin center > Devices > Device settings > Manage Additional local administrators on all Microsoft Entra joined devices. Minimize additional local admins.'
+            Remediation      = 'Entra admin center > Devices > Device settings > Registering user is added as local administrator on the device during Microsoft Entra join > Selected or None.'
+            RequiredValue    = @{ 'azureADJoin.localAdmins.registeringUsers' = $membershipType }
+            EvidenceSource   = '/beta/policies/deviceRegistrationPolicy'
         }
         Add-Setting @settingParams
 

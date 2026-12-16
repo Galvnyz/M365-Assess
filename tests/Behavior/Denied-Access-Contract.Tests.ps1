@@ -198,7 +198,7 @@ Describe 'Denied access: Conditional Access collector' {
             Mock Invoke-MgGraphRequest {
                 param($Method, $Uri)
                 if ($Uri -like '*identitySecurityDefaultsEnforcementPolicy*') { return @{ isEnabled = $false } }
-                if ($Uri -like '*/groups/*') { throw $script:denied }
+                if ($Uri -like '*/groups/*' -or $Uri -like '*getByIds*') { throw $script:denied }
                 if ($Uri -like '*conditionalAccess/policies*') {
                     return @{ value = @(
                         @{

@@ -552,3 +552,70 @@ Describe 'Expand-RoleMemberUsers (#1073)' {
         @(Expand-RoleMemberUsers -Members @()).Count | Should -Be 0
     }
 }
+
+# #1050: the admin license check reads service plans from the tenant SKU catalogue,
+# so Business and other SKUs with mailbox/Teams/Office plans are found.
+Describe 'EntraAdminRoleChecks - admin license footprint by service plan (#1050)' {
+    BeforeAll {
+        function global:Update-CheckProgress { param($CheckId, $Setting, $Status) }
+        function global:Get-MgContext { return @{ TenantId = 'test-tenant-id' } }
+        Mock Import-Module { }
+
+        . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
+        . "$PSScriptRoot/../../src/M365-Assess/Common/SecurityConfigHelper.ps1"
+        . "$PSScriptRoot/../../src/M365-Assess/Entra/EntraHelpers.ps1"
+
+        $script:bizPremium = 'cbdc14ab-d96c-4c30-b9f4-6ada7cdc1d46'
+        $script:entraP2 = '84a661c4-e949-4bd2-a560-ed7766fcaf2b'
+        $script:exoPlan = '9aaf7827-d63c-4b61-89c3-182f06f82e5c'
+        $script:skuCatalogue = @(
+            @{ skuId = $script:bizPremium; skuPartNumber = 'SPB'; capabilityStatus = 'Enabled'; servicePlans = @(
+                @{ servicePlanId = $script:exoPlan; servicePlanName = 'EXCHANGE_S_STANDARD'; provisioningStatus = 'Success' }
+                @{ servicePlanId = '41781fb2-bc02-4b7c-bd55-b576c07bb09d'; servicePlanName = 'AAD_PREMIUM'; provisioningStatus = 'Success' }
+            ) }
+            @{ skuId = $script:entraP2; skuPartNumber = 'AAD_PREMIUM_P2'; capabilityStatus = 'Enabled'; servicePlans = @(
+                @{ servicePlanId = 'eec0eb4f-6444-4f95-aba0-50c24d67f998'; servicePlanName = 'AAD_PREMIUM_P2'; provisioningStatus = 'Success' }
+            ) }
+        )
+
+        function Invoke-LicenseCheck {
+            param([object[]]$Licenses)
+            $script:fxLicenses = $Licenses
+            Mock Invoke-MgGraphRequest {
+                param($Method, $Uri)
+                if ($Uri -like '*/subscribedSkus*') { return @{ value = $script:skuCatalogue } }
+                if ($Uri -like '*/directoryRoles/roleTemplateId=62e90394*/members*') {
+                    return @{ value = @(@{ id = 'u1'; displayName = 'Admin One'; userPrincipalName = 'admin1@contoso.com'; '@odata.type' = '#microsoft.graph.user'; assignedLicenses = $script:fxLicenses }) }
+                }
+                return @{ value = @() }
+            }
+            $ctx = Initialize-SecurityConfig
+            $authPolicy = @{ restrictNonAdminUsers = $true }
+            $null = . "$PSScriptRoot/../../src/M365-Assess/Entra/EntraAdminRoleChecks.ps1" 3>$null
+            @($ctx.Settings) + @(Complete-EvidenceGap) | Where-Object { $_.CheckId -like 'ENTRA-CLOUDADMIN-002*' }
+        }
+    }
+
+    It 'flags a Business Premium license that carries a mailbox' {
+        $row = Invoke-LicenseCheck -Licenses @(@{ skuId = $script:bizPremium; disabledPlans = @() })
+        $row.Status | Should -Be 'Warning'
+    }
+
+    It 'passes when the mailbox plan is disabled on the assignment' {
+        $row = Invoke-LicenseCheck -Licenses @(@{ skuId = $script:bizPremium; disabledPlans = @($script:exoPlan) })
+        $row.Status | Should -Be 'Pass'
+    }
+
+    It 'passes an Entra ID P2-only admin' {
+        (Invoke-LicenseCheck -Licenses @(@{ skuId = $script:entraP2; disabledPlans = @() })).Status | Should -Be 'Pass'
+    }
+
+    It 'reports Unknown when an assigned SKU is not in the catalogue' {
+        $row = Invoke-LicenseCheck -Licenses @(@{ skuId = '00000000-0000-0000-0000-00000000abcd'; disabledPlans = @() })
+        $row.Status | Should -Be 'Unknown'
+    }
+
+    AfterAll {
+        Remove-Item Function:\Update-CheckProgress -ErrorAction SilentlyContinue
+    }
+}

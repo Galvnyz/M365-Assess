@@ -177,9 +177,12 @@ function Test-RequiresMfa {
     param([hashtable]$Policy)
     $grantControls = $Policy['grantControls']
     if (-not $grantControls) { return $false }
-    $controls = @($grantControls['builtInControls'])
-    if ($controls -notcontains 'mfa') { return $false }
-    return ($controls.Count -eq 1) -or ($grantControls['operator'] -eq 'AND')
+    $controls = @($grantControls['builtInControls'] | Where-Object { $_ })
+    # An authentication strength is an MFA requirement too (#1050).
+    $hasStrength = $null -ne $grantControls['authenticationStrength']
+    if ($controls -notcontains 'mfa' -and -not $hasStrength) { return $false }
+    $controlCount = $controls.Count + [int]($hasStrength -and $controls -notcontains 'mfa')
+    return ($controlCount -eq 1) -or ($grantControls['operator'] -eq 'AND')
 }
 
 # Helper: does the policy carve out specific users or groups? Group/user exclusions
@@ -191,6 +194,35 @@ function Test-HasUserOrGroupExclusion {
     $excludeUsers  = @($users['excludeUsers'])
     $excludeGroups = @($users['excludeGroups'])
     return (($excludeUsers.Count -gt 0) -or ($excludeGroups.Count -gt 0))
+}
+
+# Helper: what part of "all users, all cloud apps" a policy leaves out (#1050).
+# Returns plain descriptions; an empty list means the policy covers everyone and
+# every app. Exclusions cannot be resolved to membership here, so a policy with
+# any of them is Review, not Pass.
+function Get-CaScopeGap {
+    param([hashtable]$Policy)
+    $gaps = [System.Collections.Generic.List[string]]::new()
+    $conditions = $Policy['conditions']
+    $users = if ($conditions -and $conditions['users']) { $conditions['users'] } else { @{} }
+    $apps = if ($conditions -and $conditions['applications']) { $conditions['applications'] } else { @{} }
+    $excludeUsers  = @($users['excludeUsers'] | Where-Object { $_ })
+    $excludeGroups = @($users['excludeGroups'] | Where-Object { $_ })
+    $excludeRoles  = @($users['excludeRoles'] | Where-Object { $_ })
+    if ($excludeUsers.Count -gt 0)  { $gaps.Add("excludes $($excludeUsers.Count) user(s)") }
+    if ($excludeGroups.Count -gt 0) { $gaps.Add("excludes $($excludeGroups.Count) group(s)") }
+    if ($excludeRoles.Count -gt 0)  { $gaps.Add("excludes $($excludeRoles.Count) role(s)") }
+    if ($users['excludeGuestsOrExternalUsers']) { $gaps.Add('excludes guests or external users') }
+    $includeApps = @($apps['includeApplications'] | Where-Object { $_ })
+    $excludeApps = @($apps['excludeApplications'] | Where-Object { $_ })
+    if ($includeApps -notcontains 'All') { $gaps.Add('targets selected apps only') }
+    if ($excludeApps.Count -gt 0) { $gaps.Add("excludes $($excludeApps.Count) app(s)") }
+    $gaps.ToArray()
+}
+
+function Format-CaScopeGap {
+    param([object[]]$Policies)
+    ($Policies | ForEach-Object { "$($_['displayName']) ($((Get-CaScopeGap -Policy $_) -join ', '))" }) -join '; '
 }
 
 # ------------------------------------------------------------------
@@ -301,27 +333,47 @@ catch {
 # ------------------------------------------------------------------
 try {
     Write-Verbose "Checking CA: MFA for all users..."
+    # A policy counts only when MFA is actually required (not "MFA OR compliant
+    # device") and it reaches every user and every app; a policy with exclusions
+    # or a narrower app scope is Review (#1050).
     $mfaAllPolicies = @($enabledPolicies | Where-Object {
-        (Test-TargetAllUser -Policy $_) -and
-        ($null -ne $_['grantControls'] -and $_['grantControls']['builtInControls'] -contains 'mfa')
+        (Test-TargetAllUser -Policy $_) -and (Test-RequiresMfa -Policy $_)
     })
+    $mfaAllFull = @($mfaAllPolicies | Where-Object { @(Get-CaScopeGap -Policy $_).Count -eq 0 })
+    $mfaAllScoped = @($mfaAllPolicies | Where-Object { @(Get-CaScopeGap -Policy $_).Count -gt 0 })
 
     $mfaAllEvidence = [PSCustomObject]@{
-        PolicyCount = $mfaAllPolicies.Count
-        PolicyNames = @($mfaAllPolicies | ForEach-Object { $_['displayName'] })
+        PolicyCount       = $mfaAllPolicies.Count
+        PolicyNames       = @($mfaAllPolicies | ForEach-Object { $_['displayName'] })
+        FullScopeCount    = $mfaAllFull.Count
+        ScopedPolicyCount = $mfaAllScoped.Count
     }
 
-    if ($mfaAllPolicies.Count -gt 0) {
-        $names = ($mfaAllPolicies | ForEach-Object { $_['displayName'] }) -join '; '
+    if ($mfaAllFull.Count -gt 0) {
+        $names = ($mfaAllFull | ForEach-Object { $_['displayName'] }) -join '; '
         $settingParams = @{
             Category         = 'Conditional Access'
             Setting          = 'MFA Required for All Users'
-            CurrentValue     = "Yes ($($mfaAllPolicies.Count) policy: $names)"
+            CurrentValue     = "Yes ($($mfaAllFull.Count) policy covering all users and all apps: $names)"
             RecommendedValue = 'At least 1 policy'
             Status           = 'Pass'
             CheckId          = 'CA-MFA-ALL-001'
             Remediation      = 'No action needed.'
             Evidence         = $mfaAllEvidence
+        }
+        Add-Setting @settingParams
+    }
+    elseif ($mfaAllScoped.Count -gt 0) {
+        $settingParams = @{
+            Category         = 'Conditional Access'
+            Setting          = 'MFA Required for All Users'
+            CurrentValue     = "All-Users MFA policy found with a narrower scope: $(Format-CaScopeGap -Policies $mfaAllScoped)"
+            RecommendedValue = 'At least 1 policy covering all users and all cloud apps'
+            Status           = 'Review'
+            CheckId          = 'CA-MFA-ALL-001'
+            Remediation      = 'Confirm the excluded users and groups are only emergency-access accounts and that every cloud app is in scope. Entra admin center > Protection > Conditional Access.'
+            Evidence         = $mfaAllEvidence
+            Limitations      = 'Excluded users and groups are not resolved to membership, so whether the exclusions are limited to emergency-access accounts is not verified.'
         }
         Add-Setting @settingParams
     }
@@ -361,28 +413,59 @@ catch {
 # ------------------------------------------------------------------
 try {
     Write-Verbose "Checking CA: Legacy auth blocked..."
+    # Blocking legacy auth needs both legacy client types, all users and all apps;
+    # a policy aimed at some users or one client type is Review, not Pass (#1050).
     $legacyBlockPolicies = @($enabledPolicies | Where-Object {
         $clientApps = $_['conditions']['clientAppTypes']
         ($clientApps -contains 'exchangeActiveSync' -or $clientApps -contains 'other') -and
         ($null -ne $_['grantControls'] -and $_['grantControls']['builtInControls'] -contains 'block')
     })
+    $legacyFull = @($legacyBlockPolicies | Where-Object {
+        $clientApps = $_['conditions']['clientAppTypes']
+        ($clientApps -contains 'exchangeActiveSync') -and ($clientApps -contains 'other') -and
+        (Test-TargetAllUser -Policy $_) -and (@(Get-CaScopeGap -Policy $_).Count -eq 0)
+    })
+    $legacyPartial = @($legacyBlockPolicies | Where-Object { $_ -notin $legacyFull })
 
     $legacyAuthEvidence = [PSCustomObject]@{
-        PolicyCount = $legacyBlockPolicies.Count
-        PolicyNames = @($legacyBlockPolicies | ForEach-Object { $_['displayName'] })
+        PolicyCount       = $legacyBlockPolicies.Count
+        PolicyNames       = @($legacyBlockPolicies | ForEach-Object { $_['displayName'] })
+        FullScopeCount    = $legacyFull.Count
+        ScopedPolicyCount = $legacyPartial.Count
     }
 
-    if ($legacyBlockPolicies.Count -gt 0) {
-        $names = ($legacyBlockPolicies | ForEach-Object { $_['displayName'] }) -join '; '
+    if ($legacyFull.Count -gt 0) {
+        $names = ($legacyFull | ForEach-Object { $_['displayName'] }) -join '; '
         $settingParams = @{
             Category         = 'Conditional Access'
             Setting          = 'Legacy Authentication Blocked'
-            CurrentValue     = "Yes ($($legacyBlockPolicies.Count) policy: $names)"
+            CurrentValue     = "Yes ($($legacyFull.Count) policy covering all users and all apps: $names)"
             RecommendedValue = 'At least 1 policy'
             Status           = 'Pass'
             CheckId          = 'CA-LEGACYAUTH-001'
             Remediation      = 'No action needed.'
             Evidence         = $legacyAuthEvidence
+        }
+        Add-Setting @settingParams
+    }
+    elseif ($legacyPartial.Count -gt 0) {
+        $details = ($legacyPartial | ForEach-Object {
+            $gap = @(Get-CaScopeGap -Policy $_)
+            if (-not (Test-TargetAllUser -Policy $_)) { $gap = @('targets selected users only') + $gap }
+            $clientApps = @($_['conditions']['clientAppTypes'])
+            foreach ($t in 'exchangeActiveSync', 'other') { if ($clientApps -notcontains $t) { $gap += "does not include $t clients" } }
+            "$($_['displayName']) ($($gap -join ', '))"
+        }) -join '; '
+        $settingParams = @{
+            Category         = 'Conditional Access'
+            Setting          = 'Legacy Authentication Blocked'
+            CurrentValue     = "Legacy-auth block policy found with a narrower scope: $details"
+            RecommendedValue = 'At least 1 policy blocking Exchange ActiveSync and Other clients for all users and all apps'
+            Status           = 'Review'
+            CheckId          = 'CA-LEGACYAUTH-001'
+            Remediation      = 'Extend the policy to All users and All cloud apps with both Exchange ActiveSync clients and Other clients selected, keeping exclusions to emergency-access accounts.'
+            Evidence         = $legacyAuthEvidence
+            Limitations      = 'Excluded users and groups are not resolved to membership.'
         }
         Add-Setting @settingParams
     }
@@ -1191,33 +1274,39 @@ try {
     }
 
     if ($groupIdSet.Count -gt 0) {
-        # Cap lookups to 50 IDs to prevent slow runs on tenants with many group-targeted policies
-        $groupIdsToCheck = @($groupIdSet)[0..([Math]::Min($groupIdSet.Count, 50) - 1)]
+        # Every referenced group is checked, 1000 ids per request (#1050). The
+        # former per-group lookup stopped at 50 and still reported "None".
+        $groupIdsToCheck = @($groupIdSet)
         $staleGroupIds = [System.Collections.Generic.HashSet[string]]::new()
         $groupLookupErrors = [System.Collections.Generic.List[string]]::new()
-        foreach ($gid in $groupIdsToCheck) {
+        for ($i = 0; $i -lt $groupIdsToCheck.Count; $i += 1000) {
+            $chunk = @($groupIdsToCheck[$i..([Math]::Min($i + 999, $groupIdsToCheck.Count - 1))])
             try {
-                $null = Invoke-SafeGraphRequest -Method GET -Uri ('/v1.0/groups/' + $gid + '?$select=id') -ErrorAction Stop
+                $lookupParams = @{
+                    Method      = 'POST'
+                    Uri         = '/v1.0/directoryObjects/getByIds'
+                    Body        = @{ ids = $chunk; types = @('group') }
+                    ErrorAction = 'Stop'
+                }
+                $found = Invoke-SafeGraphRequest @lookupParams
+                $foundIds = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+                foreach ($obj in @($found['value'])) { if ($obj -and $obj['id']) { [void]$foundIds.Add([string]$obj['id']) } }
+                foreach ($gid in $chunk) { if (-not $foundIds.Contains($gid)) { [void]$staleGroupIds.Add($gid) } }
             }
             catch {
-                if ("$_" -match '404|ResourceNotFound|Request_ResourceNotFound') {
-                    [void]$staleGroupIds.Add($gid)
-                }
-                else {
-                    # Any other error means the group was not verified, not that it exists.
-                    $groupLookupErrors.Add("$_")
-                }
+                # The groups in this chunk were not verified, not found missing.
+                $groupLookupErrors.Add("$_")
             }
         }
         if ($groupLookupErrors.Count -gt 0) {
             # A stale reference that was found is still a valid Fail; only a clean
             # result is unsupported when some groups could not be checked (#1048).
             $gapParams = @{
-                Source             = "$($groupLookupErrors.Count) of $($groupIdsToCheck.Count) group lookups"
+                Source             = "group lookups for $($groupIdsToCheck.Count) referenced group(s)"
                 Reason             = $groupLookupErrors[0]
                 CheckId            = @('CA-STALEREF-001')
                 Status             = @('Pass')
-                EvidenceSource     = '/v1.0/groups/{id}'
+                EvidenceSource     = '/v1.0/directoryObjects/getByIds'
                 PermissionRequired = 'Group.Read.All'
             }
             Register-EvidenceGap @gapParams
@@ -1236,7 +1325,7 @@ try {
             $settingParams = @{
                 Category         = 'Conditional Access'
                 Setting          = 'Stale Group References in CA Policies'
-                CurrentValue     = 'None'
+                CurrentValue     = "None ($($groupIdsToCheck.Count) referenced group(s) checked)"
                 RecommendedValue = 'All referenced groups should exist'
                 Status           = 'Pass'
                 CheckId          = 'CA-STALEREF-001'

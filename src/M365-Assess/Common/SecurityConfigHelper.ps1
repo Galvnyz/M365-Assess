@@ -108,7 +108,14 @@ function Add-Setting {
         [Nullable[double]]$Confidence = $null,
 
         [Parameter()]
-        [string]$Limitations = ''
+        [string]$Limitations = '',
+
+        # Values the verdict was computed from, keyed by the property name the
+        # service returns (#1050). When any is missing, "not on" and "not over
+        # the limit" cannot be told apart from "not returned", so the result
+        # becomes Unknown instead of a Pass or Fail reached on $null.
+        [Parameter()]
+        [System.Collections.IDictionary]$RequiredValue = $null
     )
 
     if (-not $script:ActiveSecurityConfig) {
@@ -120,6 +127,24 @@ function Add-Setting {
     # on tenant data. Replace it with Unknown here so no caller can turn "we
     # could not look" into Pass or Fail.
     $forward = @{} + $PSBoundParameters
+    $forward.Remove('RequiredValue')
+    if ($RequiredValue -and $Status -notin @('Unknown', 'Skipped', 'NotApplicable', 'NotLicensed', 'Info')) {
+        $missing = @(foreach ($key in $RequiredValue.Keys) {
+            $value = $RequiredValue[$key]
+            if ($null -eq $value -or ($value -is [string] -and [string]::IsNullOrWhiteSpace($value))) { [string]$key }
+        })
+        if ($missing.Count -gt 0) {
+            $names = ($missing | Sort-Object) -join ', '
+            $where = if ($EvidenceSource) { " by $EvidenceSource" } else { '' }
+            $forward['Status']       = 'Unknown'
+            $forward['CurrentValue'] = "Not evaluated: $names not returned"
+            $forward['Remediation']  = 'The service did not return the setting this check reads. Confirm the value in the admin center and run the check again.'
+            $forward['Limitations']  = (@($Limitations, "Missing value: $names was not returned$where, so the result cannot be read as on or off.") | Where-Object { $_ }) -join ' '
+            foreach ($stale in 'Evidence', 'ObservedValue', 'Confidence') { $forward.Remove($stale) }
+            $Status = 'Unknown'
+            $Limitations = $forward['Limitations']
+        }
+    }
     $gaps = @()
     if ($CheckId -and $script:ActiveSecurityConfig.EvidenceGaps -and
         $script:ActiveSecurityConfig.EvidenceGaps.ContainsKey($CheckId)) {

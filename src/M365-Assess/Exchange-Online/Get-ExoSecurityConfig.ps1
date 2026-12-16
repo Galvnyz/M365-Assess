@@ -78,6 +78,7 @@ try {
         CurrentValue       = "$(if ($auditEnabled) { 'Disabled' } else { 'Enabled' })"
         RecommendedValue   = 'Enabled'
         Status             = if (-not $auditEnabled) { 'Pass' } else { 'Fail' }
+        RequiredValue      = @{ 'AuditDisabled' = $auditEnabled }
         CheckId            = 'EXO-AUDIT-001'
         Remediation        = 'Run: Set-OrganizationConfig -AuditDisabled $false. Note: this is the Exchange org-level audit flag and is a pre-condition for UAL, but does not guarantee UAL ingestion is active. Verify UAL separately (COMPLIANCE-AUDIT-001).'
         ObservedValue      = if ($auditEnabled) { 'Disabled' } else { 'Enabled' }
@@ -174,6 +175,7 @@ try {
         CurrentValue     = "$largeAudience"
         RecommendedValue = '25 or less'
         Status           = if ($largeAudience -le 25) { 'Pass' } else { 'Review' }
+        RequiredValue    = @{ 'MailTipsLargeAudienceThreshold' = $largeAudience }
         CheckId          = 'EXO-MAILTIPS-001'
         Remediation      = 'Run: Set-OrganizationConfig -MailTipsLargeAudienceThreshold 25'
     }
@@ -235,6 +237,7 @@ try {
         CurrentValue     = "$autoForward"
         RecommendedValue = 'False'
         Status           = if (-not $autoForward) { 'Pass' } else { 'Fail' }
+        RequiredValue    = @{ 'AutoForwardEnabled' = $autoForward }
         CheckId          = 'EXO-FORWARD-001'
         Remediation      = 'Run: Set-RemoteDomain -Identity Default -AutoForwardEnabled $false. Also consider transport rules to block client-side forwarding.'
     }
@@ -258,6 +261,7 @@ try {
             CurrentValue     = "$additionalStorage"
             RecommendedValue = 'False'
             Status           = if (-not $additionalStorage) { 'Pass' } else { 'Warning' }
+            RequiredValue    = @{ 'AdditionalStorageProvidersAvailable' = $additionalStorage }
             CheckId          = 'EXO-OWA-001'
             Remediation      = 'Run: Set-OwaMailboxPolicy -Identity OwaMailboxPolicy-Default -AdditionalStorageProvidersAvailable $false'
         }
@@ -353,13 +357,16 @@ try {
     foreach ($policy in $roleAssignments) {
         if (-not $policy.IsDefault) { continue }
 
-        $assignedRoles = $policy.AssignedRoles -join '; '
-        $hasMyApps = $assignedRoles -match 'MyBaseOptions|My Marketplace Apps|My Custom Apps|My ReadWriteMailbox Apps'
+        # MyBaseOptions is in every default policy and does not grant add-in
+        # installs; matching it made this check Review for every tenant (#1050).
+        $addInRoles = @($policy.AssignedRoles | ForEach-Object { "$_" } |
+            Where-Object { $_ -match '^My ?(Marketplace|Custom|ReadWriteMailbox) ?Apps$' })
+        $hasMyApps = $addInRoles.Count -gt 0
 
         $settingParams = @{
             Category         = 'Applications'
             Setting          = "Outlook Add-ins Allowed ($($policy.Name))"
-            CurrentValue     = $(if ($hasMyApps) { 'User add-ins allowed' } else { 'Restricted' })
+            CurrentValue     = $(if ($hasMyApps) { "User add-ins allowed: $($addInRoles -join ', ')" } else { 'Restricted' })
             RecommendedValue = 'Restricted'
             Status           = if (-not $hasMyApps) { 'Pass' } else { 'Review' }
             CheckId          = 'EXO-ADDINS-001'
@@ -477,16 +484,21 @@ try {
     else {
         $sampleSize = @($mailboxes).Count
         $disabledAudit = @($mailboxes | Where-Object { -not $_.AuditEnabled })
+        # The read stops at 50 mailboxes; say so wherever the result is shown (#1050).
+        $sampleNote = if ($sampleSize -ge 50) {
+            'Sample: only the first 50 user mailboxes returned by Exchange Online were checked; other mailboxes were not read. Organization-wide auditing is checked separately (EXO-AUDIT-001).'
+        } else { "All $sampleSize user mailboxes were checked." }
 
         if ($disabledAudit.Count -eq 0) {
             $settingParams = @{
                 Category         = 'Audit'
                 Setting          = "Mailbox Auditing (sample of $sampleSize)"
-                CurrentValue     = "All $sampleSize sampled mailboxes have auditing enabled"
+                CurrentValue     = $(if ($sampleSize -ge 50) { "All $sampleSize sampled mailboxes have auditing enabled (first 50 only)" } else { "All $sampleSize mailboxes have auditing enabled" })
                 RecommendedValue = 'AuditEnabled = True'
                 Status           = 'Pass'
                 CheckId          = 'EXO-AUDIT-003'
                 Remediation      = 'No action needed.'
+                Limitations      = $sampleNote
             }
             Add-Setting @settingParams
         }
@@ -501,6 +513,7 @@ try {
                 Status           = 'Fail'
                 CheckId          = 'EXO-AUDIT-003'
                 Remediation      = 'Run: Set-Mailbox -Identity <UPN> -AuditEnabled $true. Or org-wide: Set-OrganizationConfig -AuditDisabled $false. Exchange admin center > Compliance management > Auditing.'
+                Limitations      = $sampleNote
             }
             Add-Setting @settingParams
         }

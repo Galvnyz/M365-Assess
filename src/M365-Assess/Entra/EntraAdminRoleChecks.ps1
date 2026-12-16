@@ -447,20 +447,44 @@ try {
     }
     $gaUsersLicense = Invoke-SafeGraphRequest @graphParams
 
-    # E3/E5 SKU part IDs (productivity suites that admins shouldn't have)
-    $productivitySkus = @(
-        '05e9a617-0261-4cee-bb36-b42c3d50e6a0',  # SPE_E3 (M365 E3)
-        '06ebc4ee-1bb5-47dd-8120-11324bc54e06',  # SPE_E5 (M365 E5)
-        '6fd2c87f-b296-42f0-b197-1e91e994b900',  # ENTERPRISEPACK (O365 E3)
-        'c7df2760-2c81-4ef7-b578-5b5392b571df'   # ENTERPRISEPREMIUM (O365 E5)
-    )
+    # A license is "productivity" when it carries mailbox, SharePoint, Teams or
+    # Office app plans (#1050). Reading service plans from the tenant's own SKU
+    # catalogue covers Business, F-, A-, G- and regional SKUs, which a fixed list
+    # of four commercial E3/E5 SKU ids missed.
+    $productivityPlanPattern = '^(EXCHANGE_S_(STANDARD|ENTERPRISE|DESKLESS)|SHAREPOINT(STANDARD|ENTERPRISE|DESKLESS)|TEAMS1$|TEAMS_(GOV|AR_)|OFFICESUBSCRIPTION|MCOSTANDARD)'
+    $skuProductivityPlans = @{}
+    foreach ($sku in @($skuList)) {
+        if (-not $sku) { continue }
+        $skuProductivityPlans[[string]$sku['skuId']] = @(@($sku['servicePlans']) | Where-Object { $_ -and $_['servicePlanName'] -match $productivityPlanPattern } |
+            ForEach-Object { [string]$_['servicePlanId'] })
+    }
 
     $gaLicenseList = @(if ($gaUsersLicense -and $gaUsersLicense['value']) { @($gaUsersLicense['value']) } else { @() })
     $gaLicenseList = @(Expand-RoleMemberUsers -Members $gaLicenseList -Select 'id,displayName,assignedLicenses')
+    $unresolvedSkus = [System.Collections.Generic.HashSet[string]]::new()
     $heavyLicensed = @($gaLicenseList | Where-Object {
-        $licenses = $_['assignedLicenses']
-        $licenses | Where-Object { $productivitySkus -contains $_['skuId'] }
+        $isHeavy = $false
+        foreach ($license in @($_['assignedLicenses'])) {
+            if (-not $license) { continue }
+            $skuId = [string]$license['skuId']
+            if (-not $skuProductivityPlans.ContainsKey($skuId)) { [void]$unresolvedSkus.Add($skuId); continue }
+            $disabled = @($license['disabledPlans'] | ForEach-Object { [string]$_ })
+            if (@($skuProductivityPlans[$skuId] | Where-Object { $_ -notin $disabled }).Count -gt 0) { $isHeavy = $true }
+        }
+        $isHeavy
     })
+    if ($unresolvedSkus.Count -gt 0) {
+        # A license whose plans could not be read is unverified, not light.
+        $gapParams = @{
+            Source             = "service plans for $($unresolvedSkus.Count) license SKU(s) assigned to Global Administrators"
+            Reason             = 'the SKU was not in the tenant subscribedSkus list'
+            CheckId            = @('ENTRA-CLOUDADMIN-002')
+            Status             = @('Pass')
+            EvidenceSource     = '/v1.0/subscribedSkus'
+            PermissionRequired = 'Organization.Read.All'
+        }
+        Register-EvidenceGap @gapParams
+    }
 
     if ($heavyLicensed.Count -eq 0) {
         $settingParams = @{

@@ -212,6 +212,47 @@ Describe 'Get-ExoSecurityConfig' {
         Remove-Item Function:\Update-CheckProgress -ErrorAction SilentlyContinue
     }
 
+    # Issue #1050: MyBaseOptions is in every default policy and is not an add-in role.
+    Context 'Outlook add-in roles' {
+        It 'passes a default policy that has only base roles' {
+            . "$PSScriptRoot/../../src/M365-Assess/Exchange-Online/Get-ExoSecurityConfig.ps1"
+            ($settings | Where-Object { $_.CheckId -like 'EXO-ADDINS-001*' }).Status | Should -Be 'Pass'
+        }
+
+        It 'flags the add-in roles by name' {
+            Mock Get-RoleAssignmentPolicy {
+                return @([PSCustomObject]@{ Name = 'Default Role Assignment Policy'; IsDefault = $true
+                    AssignedRoles = @('MyBaseOptions', 'My Marketplace Apps', 'My Custom Apps') })
+            }
+            . "$PSScriptRoot/../../src/M365-Assess/Exchange-Online/Get-ExoSecurityConfig.ps1"
+            $check = $settings | Where-Object { $_.CheckId -like 'EXO-ADDINS-001*' }
+            $check.Status | Should -Be 'Review'
+            $check.CurrentValue | Should -Be 'User add-ins allowed: My Marketplace Apps, My Custom Apps'
+        }
+    }
+
+    # Issue #1050: the mailbox audit check reads 50 mailboxes and must say so.
+    Context 'mailbox audit sample' {
+        It 'states the 50-mailbox sample in CurrentValue and Limitations' {
+            Mock Get-Mailbox -ParameterFilter { $RecipientTypeDetails -eq 'UserMailbox' } {
+                return @(1..50 | ForEach-Object { [PSCustomObject]@{ UserPrincipalName = "user$_@contoso.com"; AuditEnabled = $true } })
+            }
+            . "$PSScriptRoot/../../src/M365-Assess/Exchange-Online/Get-ExoSecurityConfig.ps1"
+            $check = $settings | Where-Object { $_.CheckId -like 'EXO-AUDIT-003*' }
+            $check.CurrentValue | Should -Match 'first 50 only'
+            $check.Limitations | Should -Match 'only the first 50 user mailboxes'
+        }
+
+        It 'does not call a smaller tenant a sample' {
+            Mock Get-Mailbox -ParameterFilter { $RecipientTypeDetails -eq 'UserMailbox' } {
+                return @([PSCustomObject]@{ UserPrincipalName = 'user1@contoso.com'; AuditEnabled = $true })
+            }
+            . "$PSScriptRoot/../../src/M365-Assess/Exchange-Online/Get-ExoSecurityConfig.ps1"
+            $check = $settings | Where-Object { $_.CheckId -like 'EXO-AUDIT-003*' }
+            $check.Limitations | Should -Be 'All 1 user mailboxes were checked.'
+        }
+    }
+
     # Issue #1048 / #1050: shared mailbox sign-in must read every mailbox and
     # never count an unread account as disabled.
     Context 'shared mailbox account lookups' {

@@ -309,6 +309,7 @@ try {
             CurrentValue     = "$lockoutThreshold"
             RecommendedValue = '10'
             Status           = $(if ([int]$lockoutThreshold -le 10) { 'Pass' } else { 'Review' })
+            RequiredValue    = @{ 'LockoutThreshold' = $lockoutThreshold }
             CheckId          = 'ENTRA-PASSWORD-003'
             Remediation      = 'Run: Update-MgBetaDirectorySetting for Password Rule Settings with LockoutThreshold. Entra admin center > Protection > Password protection.'
         }
