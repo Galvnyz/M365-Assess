@@ -53,6 +53,15 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 - `Export-ComplianceOverview`, the pre-React compliance overview renderer. Nothing
   called it, so the licence-gating list it read never reached a report (#1052).
 
+- **Baseline drift compared the wrong rows and hid lost assurance** (#1051):
+  rows were paired on the sub-numbered CheckId, which follows collection order,
+  so adding, removing or reordering one policy compared others against the wrong
+  baseline row. Rows are now paired on the check and its Setting name. A check
+  that passed at baseline and is now Unknown, Skipped, Review or not licensed is
+  reported as **Loss of assurance** instead of Modified, and across registry
+  versions a check the registry still defines that produced no rows is Removed,
+  not SchemaRemoved.
+
 ## [2.15.0] - 2026-12-16
 
 Opens **Compromise Indicators** with an opt-in hunt for signs of an existing

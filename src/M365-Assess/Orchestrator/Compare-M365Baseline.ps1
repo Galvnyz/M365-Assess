@@ -4,8 +4,9 @@ function Compare-M365Baseline {
         Compares two saved baseline snapshots to produce a drift report without re-running an assessment.
     .DESCRIPTION
         Reads the security-config JSON files from two saved baseline folders and produces
-        a drift HTML report showing Improved, Regressed, Modified, New, and Removed checks
-        between the two points in time.
+        a drift HTML report showing Regressed, AssuranceLost, Improved, Modified, New and
+        Removed checks between the two points in time. Rows are paired on base CheckId
+        plus Setting (see Get-AssessmentDrift).
 
         When -BaselineB is omitted the most recent saved baseline for the tenant is used as
         the "current" reference, allowing you to compare any historical baseline against the
@@ -106,132 +107,39 @@ function Compare-M365Baseline {
 
     $crossVersion = $regVersionA -and $regVersionB -and ($regVersionA -ne $regVersionB)
 
-    # Build check maps from baseline JSON files
-    $mapA = @{}
-    $mapB = @{}
+    # Rows are kept as lists and paired on base CheckId + Setting by
+    # Get-AssessmentDrift, not on the order-dependent sub-number (#1051).
+    $rowsA = [System.Collections.Generic.List[object]]::new()
+    $rowsB = [System.Collections.Generic.List[object]]::new()
     foreach ($pair in @(
-        @{ Folder = $folderA; Map = [ref]$mapA }
-        @{ Folder = $folderB; Map = [ref]$mapB }
+        @{ Folder = $folderA; Rows = $rowsA }
+        @{ Folder = $folderB; Rows = $rowsB }
     )) {
         Get-ChildItem -Path $pair.Folder -Filter '*.json' -ErrorAction SilentlyContinue |
-            Where-Object { $_.Name -ne 'manifest.json' } |
+            Where-Object { $_.Name -ne 'manifest.json' -and $_.Name -notlike '_*' } |
             ForEach-Object {
                 try {
                     $rows = Get-Content -Path $_.FullName -Raw -ErrorAction Stop | ConvertFrom-Json
-                    foreach ($row in $rows) {
-                        if ($row.CheckId) { $pair.Map.Value[$row.CheckId] = $row }
+                    foreach ($row in @($rows)) {
+                        if ($row.CheckId) { $pair.Rows.Add($row) }
                     }
                 }
                 catch { Write-Warning "Could not load '$($_.Name)': $_" }
             }
     }
 
-    $sharedIds = if ($crossVersion) {
-        $mapB.Keys | Where-Object { $mapA.ContainsKey($_) }
-    } else {
-        $mapB.Keys
+    if (-not (Get-Command -Name Get-AssessmentDrift -ErrorAction SilentlyContinue)) {
+        . (Join-Path -Path $PSScriptRoot -ChildPath 'Compare-AssessmentBaseline.ps1')
     }
-
-    $passStatuses = @('Pass')
-    $failStatuses = @('Fail', 'Warning')
-    $driftResults = [System.Collections.Generic.List[PSCustomObject]]::new()
-
-    foreach ($checkId in $sharedIds) {
-        $current  = $mapB[$checkId]
-        $baseline = $mapA[$checkId]
-
-        if (-not $baseline) {
-            $driftResults.Add([PSCustomObject]@{
-                CheckId        = $checkId
-                Setting        = $current.Setting
-                Category       = $current.Category
-                Section        = ''
-                ChangeType     = 'New'
-                PreviousStatus = ''
-                CurrentStatus  = $current.Status
-                PreviousValue  = ''
-                CurrentValue   = $current.CurrentValue
-            })
-            continue
-        }
-
-        if ($baseline.Status -eq $current.Status -and $baseline.CurrentValue -eq $current.CurrentValue) {
-            continue
-        }
-
-        $changeType = if ($baseline.Status -in $failStatuses -and $current.Status -in $passStatuses) {
-            'Improved'
-        } elseif ($baseline.Status -in $passStatuses -and $current.Status -in $failStatuses) {
-            'Regressed'
-        } else {
-            'Modified'
-        }
-
-        $driftResults.Add([PSCustomObject]@{
-            CheckId        = $checkId
-            Setting        = $current.Setting
-            Category       = $current.Category
-            Section        = ''
-            ChangeType     = $changeType
-            PreviousStatus = $baseline.Status
-            CurrentStatus  = $current.Status
-            PreviousValue  = $baseline.CurrentValue
-            CurrentValue   = $current.CurrentValue
-        })
+    # Both snapshots are historical, so the current registry cannot tell a
+    # schema removal from a collection gap; a base CheckId that is absent from
+    # B entirely is reported as SchemaRemoved, as before.
+    $driftParams = @{
+        Previous     = $rowsA.ToArray()
+        Current      = $rowsB.ToArray()
+        CrossVersion = [bool]$crossVersion
     }
-
-    if ($crossVersion) {
-        foreach ($checkId in $mapB.Keys) {
-            if (-not $mapA.ContainsKey($checkId)) {
-                $row = $mapB[$checkId]
-                $driftResults.Add([PSCustomObject]@{
-                    CheckId        = $checkId
-                    Setting        = $row.Setting
-                    Category       = $row.Category
-                    Section        = ''
-                    ChangeType     = 'SchemaNew'
-                    PreviousStatus = ''
-                    CurrentStatus  = $row.Status
-                    PreviousValue  = ''
-                    CurrentValue   = $row.CurrentValue
-                })
-            }
-        }
-        foreach ($checkId in $mapA.Keys) {
-            if (-not $mapB.ContainsKey($checkId)) {
-                $row = $mapA[$checkId]
-                $driftResults.Add([PSCustomObject]@{
-                    CheckId        = $checkId
-                    Setting        = $row.Setting
-                    Category       = $row.Category
-                    Section        = ''
-                    ChangeType     = 'SchemaRemoved'
-                    PreviousStatus = $row.Status
-                    CurrentStatus  = ''
-                    PreviousValue  = $row.CurrentValue
-                    CurrentValue   = ''
-                })
-            }
-        }
-    }
-    else {
-        foreach ($checkId in $mapA.Keys) {
-            if (-not $mapB.ContainsKey($checkId)) {
-                $row = $mapA[$checkId]
-                $driftResults.Add([PSCustomObject]@{
-                    CheckId        = $checkId
-                    Setting        = $row.Setting
-                    Category       = $row.Category
-                    Section        = ''
-                    ChangeType     = 'Removed'
-                    PreviousStatus = $row.Status
-                    CurrentStatus  = ''
-                    PreviousValue  = $row.CurrentValue
-                    CurrentValue   = ''
-                })
-            }
-        }
-    }
+    $driftResults = @(Get-AssessmentDrift @driftParams)
 
     # Build and write drift HTML
     $commonDir = Join-Path -Path $PSScriptRoot -ChildPath '..\Common'
