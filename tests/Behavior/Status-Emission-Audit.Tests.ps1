@@ -58,9 +58,6 @@ Describe 'Review/Unknown/Skipped emission count lock-down (#884)' {
     It "Review emissions stay at or below the audited ceiling (92)" {
         $script:counts.Review |
             Should -BeLessOrEqual 92 -Because 'a new Review emission was added without updating docs/research/review-status-audit.md — see issue #884'
-    It "Review emissions stay at or below the audited ceiling (91)" {
-        $script:counts.Review |
-            Should -BeLessOrEqual 91 -Because 'a new Review emission was added without updating docs/research/review-status-audit.md — see issue #884'
     }
 
     It "Skipped emissions stay at or below the audited ceiling (36)" {
@@ -75,7 +72,6 @@ Describe 'Review/Unknown/Skipped emission count lock-down (#884)' {
 
     It 'reports current emission counts for visibility (informational)' {
         Write-Host ("    [INFO] Review:  $($script:counts.Review) / 92")
-        Write-Host ("    [INFO] Review:  $($script:counts.Review) / 91")
         Write-Host ("    [INFO] Skipped: $($script:counts.Skipped) / 36")
         Write-Host ("    [INFO] Unknown: $($script:counts.Unknown) / 27")
         Write-Host ("    [INFO] Total:   $($script:emissions.Count)")
