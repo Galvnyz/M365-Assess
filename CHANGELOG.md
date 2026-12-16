@@ -6,6 +6,10 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ### Added
 
+- **Microsoft 365 Copilot licence inventory (#1139)**: `COPILOT-LICENSE-001` reports
+  how many Copilot seats are purchased and assigned, detected by service plan so
+  enterprise, business and add-on SKUs all count. It is the first Copilot check from
+  the governance spike (#1099) and the licence gate for the ones that follow.
 - **Partner and cross-tenant access checks (#957)**: `ENTRA-GDAP-001` fails a live
   partner GDAP relationship that grants Global, Privileged Role or Privileged
   Authentication Administrator; `ENTRA-GDAP-002` warns when one auto-extends;

@@ -4,13 +4,13 @@
 
 ## Registry summary
 
-- **Checks:** 278 (276 automated)
-- **Emitted by a collector:** 268 of 278; the other 10 are registered but not built yet, each tracked by an issue in `controls/planned-checks.json` (10 entries)
+- **Checks:** 279 (277 automated)
+- **Emitted by a collector:** 269 of 279; the other 10 are registered but not built yet, each tracked by an issue in `controls/planned-checks.json` (10 entries)
 - **Upstream duplicates excluded at sync:** 29 (`excludedCheckIds` in `controls/sync-scope.json`)
 - **Collector families:** 17 (see `controls/sync-scope.json`)
-- **Local extension checks:** 20 (pending upstream CheckID adoption)
-- **Severity-rated:** 278 of 278 (0 unrated checks display the default Medium severity)
-- **Learn-more links:** 30 of 278
+- **Local extension checks:** 21 (pending upstream CheckID adoption)
+- **Severity-rated:** 279 of 279 (0 unrated checks display the default Medium severity)
+- **Learn-more links:** 30 of 279
 
 ## Per-framework mapping coverage
 
@@ -18,16 +18,16 @@
 
 | Framework key | Report view | Checks mapped | Distinct controls mapped | Avg checks / control |
 |---|---|---|---|---|
-| `nist-800-53` | yes | 266 | 228 | 1.2 |
-| `soc2` | yes | 266 | 187 | 1.4 |
+| `nist-800-53` | yes | 267 | 229 | 1.2 |
+| `soc2` | yes | 267 | 187 | 1.4 |
 | `fedramp` | yes | 262 | 148 | 1.8 |
 | `cmmc` | yes | 256 | 148 | 1.7 |
 | `mitre-attack` | yes | 256 | 476 | 0.5 |
 | `nist-800-171` | yes | 256 | 88 | 2.9 |
-| `iso-27001` | yes | 249 | 52 | 4.8 |
+| `iso-27001` | yes | 250 | 52 | 4.8 |
 | `pci-dss` | yes | 248 | 195 | 1.3 |
 | `iso-27002` | yes | 245 | 51 | 4.8 |
-| `nist-csf` | yes | 240 | 68 | 3.5 |
+| `nist-csf` | yes | 241 | 68 | 3.5 |
 | `iso-27017` | yes | 237 | 52 | 4.6 |
 | `cis-controls-v8` | yes | 231 | 108 | 2.1 |
 | `hipaa` | yes | 155 | 183 | 0.8 |
@@ -48,23 +48,23 @@ How much of each framework's catalog the checks that run (emitted by a collector
 | Framework key | Catalog controls covered | Catalog size | % of catalog | Mapped IDs outside catalog | Catalog source |
 |---|---|---|---|---|---|
 | `cis-controls-v8` | 92 | 153 | 60.1% | 15 | `totalControls` |
-| `cis-m365-v6` | 133 | 139 | 95.7% | 0 | `totalControls` |
+| `cis-m365-v6` | 137 | 139 | 98.6% | 0 | `totalControls` |
 | `cisa-scuba` | 47 | 134 | 35.1% | 0 | `totalControls` |
-| `cmmc` | 77 | 110 | 70% | 8 | `totalControls` |
+| `cmmc` | 80 | 110 | 72.7% | 8 | `totalControls` |
 | `essential-eight` | 21 | 24 | 87.5% | 0 | `totalControls` |
-| `fedramp` | 138 | 325 | 42.5% | 0 | `totalControls` |
-| `gdpr` | 3 | 99 | 3% | 0 | `totalControls` |
+| `fedramp` | 145 | 325 | 44.6% | 0 | `totalControls` |
+| `gdpr` | 4 | 99 | 4% | 0 | `totalControls` |
 | `hipaa` | 15 | 16 | 93.8% | 0 | enumerated in framework file |
-| `iso-27001` | 45 | 93 | 48.4% | 1 | `totalControls` |
+| `iso-27001` | 46 | 93 | 49.5% | 1 | `totalControls` |
 | `iso-27002` | 45 | 93 | 48.4% | 1 | `totalControls` |
 | `iso-27017` | 51 | 132 | 38.6% | 0 | `totalControls` |
 | `mitre-attack` | 150 | 201 | 74.6% | 0 | `totalControls` |
 | `nis2` | 16 | 30 | 53.3% | 0 | `totalControls` |
-| `nist-800-171` | 75 | 110 | 68.2% | 9 | `totalControls` |
-| `nist-800-53` | 213 | 1189 | 17.9% | 0 | `totalControls` |
-| `nist-csf` | 52 | 106 | 49.1% | 14 | `totalControls` |
-| `pci-dss` | 58 | 63 | 92.1% | 0 | `totalControls` |
-| `soc2` | 11 | 11 | 100% | 117 | enumerated in framework file |
+| `nist-800-171` | 78 | 110 | 70.9% | 9 | `totalControls` |
+| `nist-800-53` | 226 | 1189 | 19% | 0 | `totalControls` |
+| `nist-csf` | 53 | 106 | 50% | 14 | `totalControls` |
+| `pci-dss` | 59 | 63 | 93.7% | 0 | `totalControls` |
+| `soc2` | 11 | 11 | 100% | 118 | enumerated in framework file |
 | `stig` | 9 | 148 | 6.1% | 0 | `totalControls` |
 
 <details><summary>Mapped IDs outside each catalog</summary>
@@ -75,7 +75,7 @@ How much of each framework's catalog the checks that run (emitted by a collector
 - `iso-27002` (1): `10.1`
 - `nist-800-171` (9): `NFO - AU-1`, `NFO - CM-2(1)`, `NFO - CM-8(5)`, `NFO - MP-1`, `NFO - SA-4`, `NFO - SA-9`, `NFO - SC-1`, `NFO - SI-1`, `NFO - SI-4(5)`
 - `nist-csf` (14): `DE`, `DE.AE`, `DE.CM`, `ID.AM`, `PR.AT`, `PR.DS`, `PR.PS`, `RC`, `RC.RP`, `RS`, `RS.AN`, `RS.CO`, `RS.MA`, `RS.MI`
-- `soc2` (117): `A1.2`, `A1.2-POF1`, `A1.2-POF10`, `A1.2-POF11`, `A1.2-POF2`, `A1.2-POF3`, `A1.2-POF4`, `A1.2-POF5`, `A1.2-POF6`, `A1.2-POF7`, `A1.3`, `A1.3-POF1`, `A1.3-POF2`, `C1.1`, `C1.1-POF2`, `C1.1-POF3`, `C1.2`, `C1.2-POF1`, `C1.2-POF2`, `CC1.1`, `CC1.1-POF3`, `CC1.4-POF7`, `CC1.5`, `CC2.1`, `CC2.1-POF6`, `CC2.1-POF9`, `CC2.2`, `CC2.2-POF10`, `CC2.2-POF12`, `CC2.2-POF13`, `CC2.2-POF3`, `CC2.2-POF4`, `CC2.2-POF6`, `CC2.2-POF8`, `CC2.3`, `CC2.3-POF1`, `CC2.3-POF8`, `CC3.1-POF10`, `CC3.2-POF6`, `CC3.2-POF7`, `CC3.2-POF9`, `CC3.3`, `CC3.3-POF1`, `CC3.3-POF2`, `CC3.3-POF3`, `CC3.3-POF4`, `CC3.3-POF5`, `CC3.4`, `CC3.4-POF4`, `CC3.4-POF6`, `CC4.2-POF1`, `CC4.2-POF2`, `CC4.2-POF3`, `CC7.3`, `CC7.3-POF1`, `CC7.3-POF2`, `CC7.3-POF3`, `CC7.3-POF4`, `CC7.3-POF5`, `CC7.3-POF6`, `CC7.3-POF7`, `CC7.4`, `CC7.4-POF1`, `CC7.4-POF10`, `CC7.4-POF11`, `CC7.4-POF12`, `CC7.4-POF13`, `CC7.4-POF2`, `CC7.4-POF3`, `CC7.4-POF4`, `CC7.4-POF5`, `CC7.4-POF6`, `CC7.4-POF7`, `CC7.4-POF8`, `CC7.4-POF9`, `CC7.5`, `CC7.5-POF1`, `CC7.5-POF2`, `CC7.5-POF3`, `CC7.5-POF4`, `CC7.5-POF5`, `CC7.5-POF6`, `CC9.1`, `CC9.1-POF1`, `CC9.1-POF2`, `CC9.2-POF13`, `P4.0`, `P4.2`, `P4.2-POF1`, `P4.3`, `P4.3-POF2`, `P4.3-POF3`, `P6.0`, `P6.1`, `P6.1-POF1`, `P6.1-POF2`, `P6.1-POF3`, `P6.1-POF4`, `P6.3`, `P6.4-POF1`, `P6.7`, `PI1.1-POF1`, `PI1.1-POF2`, `PI1.1-POF3`, `PI1.2-POF1`, `PI1.2-POF2`, `PI1.2-POF3`, `PI1.4`, `PI1.4-POF1`, `PI1.4-POF2`, `PI1.4-POF3`, `PI1.4-POF4`, `PI1.5`, `PI1.5-POF1`, `PI1.5-POF2`, `PI1.5-POF3`, `PI1.5-POF4`
+- `soc2` (118): `A1.2`, `A1.2-POF1`, `A1.2-POF10`, `A1.2-POF11`, `A1.2-POF2`, `A1.2-POF3`, `A1.2-POF4`, `A1.2-POF5`, `A1.2-POF6`, `A1.2-POF7`, `A1.3`, `A1.3-POF1`, `A1.3-POF2`, `C1.1`, `C1.1-POF2`, `C1.1-POF3`, `C1.2`, `C1.2-POF1`, `C1.2-POF2`, `CC1.1`, `CC1.1-POF3`, `CC1.4-POF7`, `CC1.5`, `CC2.1`, `CC2.1-POF6`, `CC2.1-POF9`, `CC2.2`, `CC2.2-POF10`, `CC2.2-POF12`, `CC2.2-POF13`, `CC2.2-POF3`, `CC2.2-POF4`, `CC2.2-POF6`, `CC2.2-POF8`, `CC2.3`, `CC2.3-POF1`, `CC2.3-POF8`, `CC3.1-POF10`, `CC3.2-POF6`, `CC3.2-POF7`, `CC3.2-POF9`, `CC3.3`, `CC3.3-POF1`, `CC3.3-POF2`, `CC3.3-POF3`, `CC3.3-POF4`, `CC3.3-POF5`, `CC3.4`, `CC3.4-POF4`, `CC3.4-POF6`, `CC4.2-POF1`, `CC4.2-POF2`, `CC4.2-POF3`, `CC7.3`, `CC7.3-POF1`, `CC7.3-POF2`, `CC7.3-POF3`, `CC7.3-POF4`, `CC7.3-POF5`, `CC7.3-POF6`, `CC7.3-POF7`, `CC7.4`, `CC7.4-POF1`, `CC7.4-POF10`, `CC7.4-POF11`, `CC7.4-POF12`, `CC7.4-POF13`, `CC7.4-POF2`, `CC7.4-POF3`, `CC7.4-POF4`, `CC7.4-POF5`, `CC7.4-POF6`, `CC7.4-POF7`, `CC7.4-POF8`, `CC7.4-POF9`, `CC7.5`, `CC7.5-POF1`, `CC7.5-POF2`, `CC7.5-POF3`, `CC7.5-POF4`, `CC7.5-POF5`, `CC7.5-POF6`, `CC9.1`, `CC9.1-POF1`, `CC9.1-POF2`, `CC9.2`, `CC9.2-POF13`, `P4.0`, `P4.2`, `P4.2-POF1`, `P4.3`, `P4.3-POF2`, `P4.3-POF3`, `P6.0`, `P6.1`, `P6.1-POF1`, `P6.1-POF2`, `P6.1-POF3`, `P6.1-POF4`, `P6.3`, `P6.4-POF1`, `P6.7`, `PI1.1-POF1`, `PI1.1-POF2`, `PI1.1-POF3`, `PI1.2-POF1`, `PI1.2-POF2`, `PI1.2-POF3`, `PI1.4`, `PI1.4-POF1`, `PI1.4-POF2`, `PI1.4-POF3`, `PI1.4-POF4`, `PI1.5`, `PI1.5-POF1`, `PI1.5-POF2`, `PI1.5-POF3`, `PI1.5-POF4`
 
 </details>
 
@@ -113,7 +113,7 @@ Distinct SCuBA policy IDs mapped (all registry checks), by product prefix (`MS.<
 | Defender | 18 | 18 | 18 | 0 |
 | DNS | 4 | 4 | 4 | 0 |
 | EntApp | 24 | 24 | 24 | 6 |
-| Entra | 79 | 70 | 79 | 9 |
+| Entra | 80 | 71 | 80 | 9 |
 | ExchangeOnline | 18 | 18 | 18 | 2 |
 | Forms | 6 | 6 | 6 | 0 |
 | Intune | 15 | 15 | 15 | 0 |
