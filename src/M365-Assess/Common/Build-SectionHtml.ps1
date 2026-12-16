@@ -139,12 +139,7 @@ foreach ($c in $summary) {
 # 3. Export Compliance Matrix XLSX (requires ImportExcel module)
 # ------------------------------------------------------------------
 . (Join-Path -Path $PSScriptRoot -ChildPath 'AssessmentDecisions.ps1')
-$decisionTenant = if ($tenantData) { [string]$tenantData[0].TenantId } else { '' }
-if (-not $AssessmentDecisionsPath) {
-    $sidecar = Join-Path -Path $AssessmentFolder -ChildPath '_Assessment-Decisions.json'
-    if (Test-Path -LiteralPath $sidecar) { $AssessmentDecisionsPath = $sidecar }
-}
-$assessmentDecisions = Import-AssessmentDecisions -Path $AssessmentDecisionsPath -TenantId $decisionTenant
+$assessmentDecisions = Import-AssessmentFolderDecisions -AssessmentFolder $AssessmentFolder -Path $AssessmentDecisionsPath
 Add-AssessmentDecisions -Findings $allCisFindings -Document $assessmentDecisions
 $collectionState = Get-AssessmentCollectionState -Summary $summary -Findings $allCisFindings
 try {

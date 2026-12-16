@@ -190,4 +190,48 @@ Describe 'Import-ControlRegistry' {
             @($plans).Count | Should -Be 0
         }
     }
+
+    Context 'Finding narrative and planning fields (#1052)' {
+        It 'copies impact, rationale and references from the registry entry' {
+            $registry = Import-ControlRegistry -ControlsPath $testRoot
+            $entry = $registry['ENTRA-ADMIN-001']
+            $entry.impact | Should -Not -BeNullOrEmpty
+            $entry.rationale | Should -Not -BeNullOrEmpty
+            @($entry.references).Count | Should -BeGreaterThan 0
+            @($entry.references)[0].url | Should -Match '^https://'
+        }
+
+        It 'maps the CheckID effort object to a small, medium or large tier' {
+            $registry = Import-ControlRegistry -ControlsPath $testRoot
+            $tiers = @($registry.Keys | Where-Object { $_ -ne '__cisReverseLookup' } |
+                ForEach-Object { $registry[$_].effort } | Sort-Object -Unique)
+            $tiers | Should -Not -Contain $null
+            foreach ($t in $tiers) { $t | Should -BeIn @('small', 'medium', 'large') }
+            $tiers.Count | Should -BeGreaterThan 1 -Because 'registry effort must not collapse to the medium default'
+        }
+
+        It 'keeps the original effort object for detail' {
+            $registry = Import-ControlRegistry -ControlsPath $testRoot
+            $registry['ENTRA-ADMIN-001'].effortDetail.complexity | Should -BeGreaterThan 0
+        }
+    }
+
+    Context 'ConvertTo-EffortTier' {
+        It 'maps complexity <Complexity> to <Tier>' -ForEach @(
+            @{ Complexity = 1; Tier = 'small' }
+            @{ Complexity = 2; Tier = 'small' }
+            @{ Complexity = 3; Tier = 'medium' }
+            @{ Complexity = 4; Tier = 'large' }
+            @{ Complexity = 5; Tier = 'large' }
+        ) {
+            ConvertTo-EffortTier -Effort ([PSCustomObject]@{ complexity = $Complexity }) | Should -Be $Tier
+        }
+
+        It 'passes a tier string through and defaults anything else to medium' {
+            ConvertTo-EffortTier -Effort 'Small' | Should -Be 'small'
+            ConvertTo-EffortTier -Effort 'huge' | Should -Be 'medium'
+            ConvertTo-EffortTier -Effort $null | Should -Be 'medium'
+            ConvertTo-EffortTier -Effort ([PSCustomObject]@{ isPhased = $true }) | Should -Be 'medium'
+        }
+    }
 }

@@ -180,7 +180,7 @@ function FindingRiskNarrative({ f }) {
   // The "Why it matters" subsection is intentionally empty until per-check
   // narrative authoring lands (Option C from the v2.11.0 plan).
   const risk = whyItMatters(f);
-  const mitre = Array.isArray(f.mitre) ? f.mitre : [];
+  const { shown: mitre, total: mitreTotal } = mitreTechniques(f);
   return (
     <div className="fdd-risk">
       <div className="fdd-risk-icon" aria-hidden="true">!</div>
@@ -190,16 +190,32 @@ function FindingRiskNarrative({ f }) {
           <p>{risk}</p>
         </div>
       </div>
-      {mitre.length > 0 && (
+      {mitreTotal > 0 && (
         <div className="fdd-risk-meta">
           <span className="fdd-risk-meta-label">MITRE ATT&amp;CK</span>
           <div className="fdd-mitre">
-            {mitre.map(m => <code key={m} title={m}>{String(m).split(' — ')[0]}</code>)}
+            {mitre.length > 0
+              ? mitre.map(m => <code key={m} title={m}>{m}</code>)
+              : <span className="fdd-mitre-more" title="Full list under the MITRE ATT&amp;CK framework mapping">{mitreTotal} techniques</span>}
           </div>
         </div>
       )}
     </div>
   );
+}
+
+// #1052: MITRE ATT&CK techniques come from the finding's framework mapping
+// (fwMeta['mitre-attack'].controlId, semicolon-separated). Some checks map
+// hundreds of sub-techniques, so list parent techniques only, and only when
+// there are few enough to be specific; a broad mapping shows its count.
+const MITRE_SHOWN_MAX = 8;
+function mitreTechniques(f) {
+  const raw = f?.fwMeta?.['mitre-attack']?.controlId;
+  if (!raw) return { shown: [], total: 0 };
+  const parents = [...new Set(String(raw).split(/[;,]/)
+    .map(s => s.trim().split('.')[0])
+    .filter(s => /^T\d{4}$/.test(s)))];
+  return { shown: parents.length <= MITRE_SHOWN_MAX ? parents : [], total: parents.length };
 }
 
 // Direction D collapsible provenance footer. Reuses the evidence schema

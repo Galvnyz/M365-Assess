@@ -38,6 +38,10 @@ The two halves run independently. If Exchange Online cannot be reached, the dire
 | `IOC-CONSENT-001` | Consent and permission grants in the window that include mail, file or directory-write permissions | Warning | T1528 |
 | `IOC-SPCRED-001` | Secrets or certificates added to applications and service principals in the window | Warning | T1098.001 |
 | `IOC-ROLEADD-001` | Members added to high-privilege directory roles in the window | Warning | T1098.003 |
+| `IOC-FEDERATION-001` | A domain switched to federated, or its federation settings (issuer, signing certificate, sign-in URLs) changed, in the window | Warning | T1484.002 |
+| `IOC-CATAMPER-001` | Conditional Access policies deleted, turned off, switched to report-only or given new exclusions, and security defaults changes, in the window | Warning | T1556.009 |
+| `IOC-MFAMETHOD-001` | Authentication methods or Temporary Access Passes created by an administrator, methods registered for a user by a different account, and methods a user registered within 24 hours after someone else reset their password | Warning | T1556.006 |
+| `IOC-PARTNER-001` | Delegated admin partners added, and cross-tenant access or cross-tenant sync settings added or changed, in the window | Warning | T1199 |
 
 **Fail** means the artefact is strongly associated with compromise and should be treated as an incident until explained. **Warning** means the event is often legitimate (a planned secret rotation, an approved admin) and needs a person to confirm it.
 
@@ -64,7 +68,10 @@ Compromise results are not part of the posture score, the framework pass rates o
 - **Hidden rules.** Rules hidden through direct MAPI manipulation are not returned by `Get-InboxRule`, even with `-IncludeHidden`.
 - **Legitimate activity matches too.** Real forwarding, real clean-up rules and routine secret rotations look the same as malicious ones. Every hit needs a human decision.
 - **Fixed lists.** High-impact permissions and privileged roles are matched against fixed lists in the collector. Custom roles and role activations through PIM are not listed.
-- **Not covered yet.** Sign-in anomalies, Identity Protection risk signals, federation and Conditional Access tampering, and MFA method changes are planned as further checks.
+- **Conditional Access detail.** Added exclusions are shown as object ids, not names. Changes to who a policy includes or which controls it grants are not flagged.
+- **Federation noise.** Automatic AD FS token-signing certificate renewals change federation settings too, so they appear under `IOC-FEDERATION-001`.
+- **Partner access.** Granular delegated admin (GDAP) relationships are approved in Partner Center and are not confirmed to appear in the directory audit log. Review standing partner access in the Microsoft 365 admin center under Settings > Partner relationships.
+- **Not covered yet.** Sign-in anomalies, Identity Protection risk signals, and audit logging being switched off are planned as further checks.
 
 ## If the hunt finds something
 

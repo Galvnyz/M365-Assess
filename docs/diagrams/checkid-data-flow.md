@@ -56,7 +56,7 @@ sequenceDiagram
 
     RPT->>RPT: Enrich findings:<br/>CheckId → registry entry →<br/>framework mappings + risk severity
 
-    RPT->>RPT: Export-ComplianceOverview<br/>(framework cards, coverage metrics,<br/>status distribution, compliance matrix)
+    RPT->>RPT: Build-ReportData<br/>(findings, framework cards, coverage metrics,<br/>status distribution for the React report)
 
     RPT->>RPT: Export-FrameworkCatalog<br/>(per-framework standalone HTMLs,<br/>9 scoring methods)
 
