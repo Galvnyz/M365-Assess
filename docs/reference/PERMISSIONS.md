@@ -18,7 +18,7 @@
 | Compromise | Graph, ExchangeOnline | 3 | 3 | 1 | 0 |
 | Email | ExchangeOnline | 0 | 1 | 1 | 0 |
 | Hybrid | Graph | 2 | 2 | 0 | 0 |
-| Identity | Graph | 12 | 11 | 0 | 0 |
+| Identity | Graph | 13 | 12 | 0 | 0 |
 | Intune | Graph | 3 | 3 | 0 | 0 |
 | Inventory | Graph, ExchangeOnline | 7 | 7 | 1 | 0 |
 | Licensing | Graph | 2 | 2 | 0 | 0 |
@@ -132,6 +132,7 @@
 - `Application.Read.All`
 - `AuditLog.Read.All`
 - `BackupRestore-Configuration.Read.All`
+- `CopilotPackages.Read.All`
 - `DelegatedAdminRelationship.Read.All`
 - `Directory.Read.All`
 - `Domain.Read.All`
@@ -148,6 +149,7 @@
 | `Application.Read.All` | App registrations, service principals, OAuth permission grants |
 | `AuditLog.Read.All` | Sign-in logs and directory audit events |
 | `BackupRestore-Configuration.Read.All` | Microsoft 365 Backup service status and protection policies |
+| `CopilotPackages.Read.All` | Copilot agent catalog (custom, shared and third-party agents) |
 | `DelegatedAdminRelationship.Read.All` | Partner GDAP relationships and the roles they grant |
 | `Directory.Read.All` | Devices, admin units, role templates |
 | `Domain.Read.All` | All domains registered in the tenant |
