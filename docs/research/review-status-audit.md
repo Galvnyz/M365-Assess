@@ -77,7 +77,7 @@ For each emission site, the question is one of three things:
 
 ## Lock-down regression
 
-`tests/Behavior/Status-Emission-Audit.Tests.ps1` asserts the count of Review / Unknown / Skipped emissions stays at or below the current ceiling (94 / 36 / 27 as of 2026-12-16, #1050, #1123, #1124, #1150, #1151). The scan matches both `Status = 'X'` and the `-Status 'X'` parameter form, and leaves out the shared helpers that choose Unknown centrally from structured input (`Common/SecurityConfigHelper.ps1`, `Common/Get-CollectionCoverage.ps1`, `Orchestrator/Get-NotEvaluatedResult.ps1`). When a new per-site emission is added the test fails, forcing the contributor to:
+`tests/Behavior/Status-Emission-Audit.Tests.ps1` asserts the count of Review / Unknown / Skipped emissions stays at or below the current ceiling (97 / 36 / 27 as of 2026-12-16, #1050, #1123, #1124, #1150, #1151, #1141-#1143). The scan matches both `Status = 'X'` and the `-Status 'X'` parameter form, and leaves out the shared helpers that choose Unknown centrally from structured input (`Common/SecurityConfigHelper.ps1`, `Common/Get-CollectionCoverage.ps1`, `Orchestrator/Get-NotEvaluatedResult.ps1`). When a new per-site emission is added the test fails, forcing the contributor to:
 
 1. Justify the new emission (genuine limitation? collector bug?)
 2. Update this doc to add the new site to the audit catalogue
@@ -236,3 +236,19 @@ Missing values are handled centrally: `Add-Setting -RequiredValue` turns a
 verdict computed from a property the service did not return into Unknown, with
 the property named in `Limitations`. It is not a per-site emission and does not
 count against the ceiling.
+
+### Copilot governance checks (December 2026, #1141, #1142, #1143)
+
+Three new Review emissions (ceiling 94 → 97):
+
+- `Entra/EntraCopilotChecks.ps1`, COPILOT-WEBSEARCH/OPENFILES/HARMFUL-001 (one
+  shared default): a setting held in a group-scoped Copilot policy returns 422
+  and cannot be read, and an unset open-files or harmful-content setting has no
+  documented default. Both are Review. Genuine limitation of the beta API.
+- `Entra/EntraCopilotChecks.ps1`, COPILOT-AGENTS-001: unblocked custom, shared
+  or third-party agents are listed for review; ownership and approval are not
+  visible to Graph. Review by design (an inventory, not a pass/fail control).
+- `Entra/EntraCopilotChecks.ps1`, COPILOT-AGENTGOV-001: allowed agent types,
+  org-wide sharing and agent access are only exposed through Tenant
+  Configuration Management snapshots, which create an object in the tenant.
+  Manual check (`hasAutomatedCheck: false`) until a direct read API exists.

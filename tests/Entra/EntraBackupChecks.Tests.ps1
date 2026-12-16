@@ -1,0 +1,87 @@
+Describe 'EntraBackupChecks (#1097)' {
+    BeforeAll {
+        function global:Update-CheckProgress {
+            param($CheckId, $Setting, $Status)
+        }
+
+        Mock Import-Module { }
+
+        . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
+        . "$PSScriptRoot/../../src/M365-Assess/Common/SecurityConfigHelper.ps1"
+        . "$PSScriptRoot/../../src/M365-Assess/Common/Invoke-SafeGraphRequest.ps1"
+
+        # Service: enabled, disabled, AppNotRegistered, Denied. Policies: active policy
+        # counts per workload, or 'throw' to deny the policy reads.
+        function Invoke-BackupCheck {
+            param(
+                [string]$Service = 'enabled',
+                [object]$Policies = @{ SharePoint = 1; Exchange = 0; OneDrive = 0 },
+                [string]$Environment = 'Global'
+            )
+            $script:fxService = $Service
+            $script:fxPolicies = $Policies
+            $script:fxEnvironment = $Environment
+
+            # Local stub: the check is dot-sourced below, so it resolves this one.
+            function Get-MgContext { [CmdletBinding()] param() [PSCustomObject]@{ AuthType = 'AppOnly'; Environment = $script:fxEnvironment } }
+            Mock Invoke-MgGraphRequest {
+                param($Method, $Uri)
+                if ($Uri -like '*/solutions/backupRestore') {
+                    switch ($script:fxService) {
+                        'AppNotRegistered' { throw 'Response status code does not indicate success: Forbidden (Forbidden). {"error":{"code":"AppNotRegistered","message":"Service app is not found. Please register this service app"}}' }
+                        'Denied'           { throw 'Response status code does not indicate success: Forbidden (Forbidden).' }
+                    }
+                    return @{ serviceStatus = @{ status = $script:fxService } }
+                }
+                if ($script:fxPolicies -eq 'throw') { throw 'Response status code does not indicate success: Forbidden (Forbidden).' }
+                $name = if ($Uri -like '*sharePoint*') { 'SharePoint' } elseif ($Uri -like '*exchange*') { 'Exchange' } else { 'OneDrive' }
+                $items = @(for ($i = 0; $i -lt [int]$script:fxPolicies[$name]; $i++) { @{ displayName = "p$i"; status = 'active' } })
+                $items += @{ displayName = 'old'; status = 'inactive' }
+                return @{ value = $items }
+            }
+
+            $ctx            = Initialize-SecurityConfig
+            $settings       = $ctx.Settings
+            $checkIdCounter = $ctx.CheckIdCounter
+            $null = . "$PSScriptRoot/../../src/M365-Assess/Entra/EntraBackupChecks.ps1" 3>$null
+            $script:lastGaps = $ctx.EvidenceGaps
+            , $settings
+        }
+
+        function Get-BackupRow { param($Rows) $Rows | Where-Object Setting -EQ 'Microsoft 365 Backup' }
+    }
+
+    It 'passes when the service is enabled with an active protection policy' {
+        $row = Get-BackupRow (Invoke-BackupCheck -Service enabled)
+        $row.Status | Should -Be 'Pass'
+        $row.CurrentValue | Should -Match 'SharePoint: 1, Exchange: 0, OneDrive: 0'
+    }
+
+    It 'warns when the service is enabled but protects nothing' {
+        (Get-BackupRow (Invoke-BackupCheck -Service enabled -Policies @{ SharePoint = 0; Exchange = 0; OneDrive = 0 })).Status | Should -Be 'Warning'
+    }
+
+    It 'fails when the service is disabled' {
+        (Get-BackupRow (Invoke-BackupCheck -Service disabled)).Status | Should -Be 'Fail'
+    }
+
+    It 'reports AppNotRegistered as not set up, never Pass' {
+        $rows = Invoke-BackupCheck -Service AppNotRegistered
+        @($rows | Where-Object { $_.Status -eq 'Pass' }).Count | Should -Be 0
+        $script:lastGaps['BACKUP-ENABLED-001'][0].Reason | Should -Match 'not set up'
+    }
+
+    It 'registers an evidence gap with the permission when the read is denied' {
+        $null = Invoke-BackupCheck -Service Denied
+        $script:lastGaps['BACKUP-ENABLED-001'][0].PermissionRequired | Should -Be 'BackupRestore-Configuration.Read.All'
+    }
+
+    It 'does not pass when the protection policies cannot be read' {
+        $row = Get-BackupRow (Invoke-BackupCheck -Service enabled -Policies 'throw')
+        $row.Status | Should -Be 'Unknown'
+    }
+
+    It 'reports NotApplicable in GCC High' {
+        (Get-BackupRow (Invoke-BackupCheck -Environment USGov)).Status | Should -Be 'NotApplicable'
+    }
+}
