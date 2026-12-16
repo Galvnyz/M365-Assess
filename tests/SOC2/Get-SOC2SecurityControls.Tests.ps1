@@ -92,13 +92,11 @@ Describe 'Get-SOC2SecurityControls - Full Pass Scenario' {
                 }
             }
 
-            # Auth registration details — FIDO2 for all users
+            # Auth registration details — FIDO2 for all users. Graph rejects $filter on
+            # id with HTTP 400, so only a by-id read in the path returns a record.
             if ($Uri -match 'userRegistrationDetails') {
-                return @{
-                    value = @(
-                        @{ methodsRegistered = @('fido2SecurityKey', 'microsoftAuthenticatorPush') }
-                    )
-                }
+                if ($Uri -match '\?') { throw 'Response status code does not indicate success: BadRequest (Bad Request).' }
+                return @{ id = ($Uri -split '/')[-1]; methodsRegistered = @('fido2SecurityKey', 'microsoftAuthenticatorPush') }
             }
 
             # Audit logs (S-06 Graph fallback)
@@ -231,9 +229,9 @@ Describe 'Get-SOC2SecurityControls - Full Pass Scenario' {
         $check = $results | Where-Object { $_.ControlId -eq 'S-04' }
         $check | Should -Not -BeNullOrEmpty
         # Verify the check ran and counted admins (status may be Pass/Fail depending on auth method mock)
-        $check.CurrentValue | Should -Match '^\d+ of 3 Global Admins'
+        $check.CurrentValue | Should -Be '3 of 3 Global Admins use phishing-resistant MFA'
         $check.TSCReference | Should -Be 'CC6.2'
-        $check.Status | Should -BeIn @('Pass', 'Fail', 'Review')
+        $check.Status | Should -Be 'Pass'
     }
 
     It 'S-05 least privilege check passes with 3 Global Admins' {
@@ -317,9 +315,8 @@ Describe 'Get-SOC2SecurityControls - Fail Scenario' {
 
             # No phishing-resistant methods — S-04 fails
             if ($Uri -match 'userRegistrationDetails') {
-                return @{
-                    value = @(@{ methodsRegistered = @('microsoftAuthenticatorPush') })
-                }
+                if ($Uri -match '\?') { throw 'Response status code does not indicate success: BadRequest (Bad Request).' }
+                return @{ id = ($Uri -split '/')[-1]; methodsRegistered = @('microsoftAuthenticatorPush') }
             }
 
             if ($Uri -match 'auditLogs/directoryAudits') {
@@ -413,5 +410,49 @@ Describe 'Get-SOC2SecurityControls - No Graph Connection' {
 
     It 'Does not call Graph API when not connected' {
         Should -Invoke Invoke-MgGraphRequest -Times 0 -Scope Describe
+    }
+}
+
+Describe 'Get-SOC2SecurityControls - S-04 admin missing from the registration report' {
+    BeforeAll {
+        function Invoke-MgGraphRequest { param($Method, $Uri, $ErrorAction) }
+        function Get-MgContext { }
+        function Get-AdminAuditLogConfig { }
+        function Get-Command { param($Name, $ErrorAction) }
+
+        Mock Get-MgContext {
+            return [PSCustomObject]@{ TenantId = '00000000-0000-0000-0000-000000000001'; Account = 'admin@contoso.com' }
+        }
+
+        Mock Invoke-MgGraphRequest {
+            if ($Uri -match '/directoryRoles$') {
+                return @{ value = @(@{ id = 'role-ga-001'; displayName = 'Global Administrator' }) }
+            }
+            if ($Uri -match 'directoryRoles/.+/members') {
+                return @{ value = @(
+                    @{ id = 'user-001'; '@odata.type' = '#microsoft.graph.user' }
+                    @{ id = 'user-002'; '@odata.type' = '#microsoft.graph.user' }
+                ) }
+            }
+            if ($Uri -match 'userRegistrationDetails/user-001$') {
+                return @{ id = 'user-001'; methodsRegistered = @('passKeyDeviceBound') }
+            }
+            if ($Uri -match 'userRegistrationDetails') {
+                throw 'Response status code does not indicate success: NotFound (Not Found).'
+            }
+            return @{ value = @() }
+        }
+
+        Mock Get-Command { return $null }
+        Mock Get-AdminAuditLogConfig { throw 'Get-AdminAuditLogConfig : The term is not recognized' }
+
+        . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
+        . "$PSScriptRoot/../../src/M365-Assess/SOC2/Get-SOC2SecurityControls.ps1"
+    }
+
+    It 'reports Review, not Pass or Fail, when an admin cannot be evaluated' {
+        $check = $results | Where-Object { $_.ControlId -eq 'S-04' }
+        $check.Status | Should -Be 'Review'
+        $check.CurrentValue | Should -Be '1 of 2 Global Admins use phishing-resistant MFA (1 could not be read from the registration report)'
     }
 }
