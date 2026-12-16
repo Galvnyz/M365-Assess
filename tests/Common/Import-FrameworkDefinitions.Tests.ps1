@@ -12,9 +12,9 @@ Describe 'Import-FrameworkDefinitions' {
         }
     }
 
-    It 'Loads all 19 framework JSON files without error' {
+    It 'Loads all 20 framework JSON files without error' {
         $result = Import-FrameworkDefinitions -FrameworksPath $frameworksPath
-        $result.Count | Should -Be 19
+        $result.Count | Should -Be 20
     }
 
     It 'Each framework has required frameworkId and label' {
@@ -133,9 +133,9 @@ Describe 'Import-FrameworkDefinitions' {
         $result.Count | Should -Be 0
     }
 
-    It 'CIS M365 is first in display order' {
+    It 'CIS M365 v7 is first in display order' {
         $result = Import-FrameworkDefinitions -FrameworksPath $frameworksPath
-        $result[0].frameworkId | Should -Be 'cis-m365-v6'
+        $result[0].frameworkId | Should -Be 'cis-m365-v7'
     }
 
     It 'Each framework includes scoringData from the scoring object' {
