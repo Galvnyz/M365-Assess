@@ -235,5 +235,85 @@
       "rationale": "Adding an account to a privileged directory role is how an intruder turns one compromised account into control of the tenant.",
       "scfWeighting": 9
     }
+  },
+  {
+    "checkId": "IOC-FEDERATION-001",
+    "name": "Domain federation or authentication changes",
+    "category": "FEDERATION",
+    "collector": "CompromiseHunt",
+    "hasAutomatedCheck": true,
+    "licensing": {
+      "minimum": "E3"
+    },
+    "frameworks": {
+      "mitre-attack": {
+        "controlId": "T1484.002"
+      }
+    },
+    "impactRating": {
+      "severity": "Critical",
+      "rationale": "Federating a domain to an identity provider the attacker controls lets them sign in as any user of that domain without a password or MFA, and survives every credential reset.",
+      "scfWeighting": 10
+    }
+  },
+  {
+    "checkId": "IOC-CATAMPER-001",
+    "name": "Conditional Access policies weakened",
+    "category": "CATAMPER",
+    "collector": "CompromiseHunt",
+    "hasAutomatedCheck": true,
+    "licensing": {
+      "minimum": "E3"
+    },
+    "frameworks": {
+      "mitre-attack": {
+        "controlId": "T1556.009"
+      }
+    },
+    "impactRating": {
+      "severity": "High",
+      "rationale": "Turning off a Conditional Access policy or excluding an account from it removes MFA and device requirements, letting stolen credentials work without challenge.",
+      "scfWeighting": 8
+    }
+  },
+  {
+    "checkId": "IOC-MFAMETHOD-001",
+    "name": "Authentication methods registered by another account or after an admin reset",
+    "category": "MFAMETHOD",
+    "collector": "CompromiseHunt",
+    "hasAutomatedCheck": true,
+    "licensing": {
+      "minimum": "E3"
+    },
+    "frameworks": {
+      "mitre-attack": {
+        "controlId": "T1556.006"
+      }
+    },
+    "impactRating": {
+      "severity": "High",
+      "rationale": "An attacker who registers their own authenticator or Temporary Access Pass on an account passes MFA as that user until the method is found and removed.",
+      "scfWeighting": 8
+    }
+  },
+  {
+    "checkId": "IOC-PARTNER-001",
+    "name": "Partner and cross-tenant access changes",
+    "category": "PARTNER",
+    "collector": "CompromiseHunt",
+    "hasAutomatedCheck": true,
+    "licensing": {
+      "minimum": "E3"
+    },
+    "frameworks": {
+      "mitre-attack": {
+        "controlId": "T1199"
+      }
+    },
+    "impactRating": {
+      "severity": "High",
+      "rationale": "A partner relationship or trusted tenant added by an intruder gives standing access from outside the tenant that password resets and session revocation do not remove.",
+      "scfWeighting": 8
+    }
   }
 ]

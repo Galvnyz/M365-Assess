@@ -306,6 +306,10 @@
     "IOC-FORWARD-001": "High",
     "IOC-CONSENT-001": "High",
     "IOC-SPCRED-001": "High",
-    "IOC-ROLEADD-001": "High"
+    "IOC-ROLEADD-001": "High",
+    "IOC-FEDERATION-001": "Critical",
+    "IOC-CATAMPER-001": "High",
+    "IOC-MFAMETHOD-001": "High",
+    "IOC-PARTNER-001": "High"
   }
 }

@@ -300,17 +300,20 @@ Describe 'Get-CompromiseIndicators directory scope' {
             $script:results = @(& $script:collectorPath -Scope Directory -LookbackDays 30)
         }
 
-        It 'should emit the three directory checks as Pass' {
-            $script:results.CheckId | Should -Be @('IOC-CONSENT-001.1', 'IOC-SPCRED-001.1', 'IOC-ROLEADD-001.1')
-            @($script:results | Where-Object Status -eq 'Pass').Count | Should -Be 3
+        It 'should emit the seven directory checks as Pass' {
+            $script:results.CheckId | Should -Be @(
+                'IOC-CONSENT-001.1', 'IOC-SPCRED-001.1', 'IOC-ROLEADD-001.1',
+                'IOC-FEDERATION-001.1', 'IOC-CATAMPER-001.1', 'IOC-MFAMETHOD-001.1', 'IOC-PARTNER-001.1'
+            )
+            @($script:results | Where-Object Status -eq 'Pass').Count | Should -Be 7
         }
 
         It 'should state the window that was examined' {
             $script:results[0].CurrentValue | Should -Match 'the last 30 days'
         }
 
-        It 'should query each activity name separately with a date filter' {
-            Should -Invoke Invoke-MgGraphRequest -Times 7 -Exactly -Scope Context -ParameterFilter { $Uri -match 'directoryAudits' -and $Uri -match 'activityDateTime' }
+        It 'should query each activity name or category separately with a date filter' {
+            Should -Invoke Invoke-MgGraphRequest -Times 18 -Exactly -Scope Context -ParameterFilter { $Uri -match 'directoryAudits' -and $Uri -match 'activityDateTime' }
         }
     }
 
@@ -410,8 +413,8 @@ Describe 'Get-CompromiseIndicators directory scope' {
         }
 
         It 'should report Unknown for every directory check and never Pass' {
-            $script:results.Count | Should -Be 3
-            @($script:results | Where-Object Status -eq 'Unknown').Count | Should -Be 3
+            $script:results.Count | Should -Be 7
+            @($script:results | Where-Object Status -eq 'Unknown').Count | Should -Be 7
         }
 
         It 'should name the failed query in Limitations' {
@@ -430,6 +433,214 @@ Describe 'Get-CompromiseIndicators directory scope' {
         It 'should report Unknown for the affected check only' {
             (Get-Finding -Results $script:results -Setting 'Members added to privileged roles').Status | Should -Be 'Unknown'
             (Get-Finding -Results $script:results -Setting 'Consent grants for high-impact permissions').Status | Should -Be 'Pass'
+        }
+    }
+}
+
+Describe 'Get-CompromiseIndicators tampering indicators' {
+    BeforeAll {
+        function New-SkuResponse {
+            @{ value = @(@{ capabilityStatus = 'Enabled'; servicePlans = @(@{ servicePlanName = 'AAD_PREMIUM' }) }) }
+        }
+
+        function New-FilterPattern {
+            param([string]$Filter)
+            [regex]::Escape([uri]::EscapeDataString($Filter))
+        }
+
+        function New-AuditRecord {
+            param(
+                [string]$Activity, [string]$Category = 'DirectoryManagement', [string]$Time = '2026-11-10T09:15:00Z',
+                [string]$ActorUpn = 'admin@contoso.com', [string]$ActorId = 'actor-id',
+                [string]$TargetUpn = '', [string]$TargetId = 'target-id', [string]$TargetName = 'Target',
+                [hashtable[]]$Modified = @(), [string]$Result = 'success', [string]$ResultReason = ''
+            )
+            @{
+                activityDateTime    = $Time
+                activityDisplayName = $Activity
+                category            = $Category
+                result              = $Result
+                resultReason        = $ResultReason
+                initiatedBy         = @{ user = @{ userPrincipalName = $ActorUpn; id = $ActorId; ipAddress = '203.0.113.7' } }
+                targetResources     = @(@{ displayName = $TargetName; userPrincipalName = $TargetUpn; id = $TargetId; modifiedProperties = $Modified })
+            }
+        }
+
+        function New-CaPolicyJson {
+            param([string]$State = 'enabled', [string[]]$ExcludeUsers = @(), [string[]]$ExcludeGroups = @())
+            @{
+                id = 'policy-1'; displayName = 'Require MFA'; state = $State
+                conditions = @{
+                    users        = @{ includeUsers = @('All'); excludeUsers = $ExcludeUsers; excludeGroups = $ExcludeGroups }
+                    applications = @{ includeApplications = @('All'); excludeApplications = @() }
+                }
+            } | ConvertTo-Json -Depth 8 -Compress
+        }
+
+        function Get-Evidence {
+            param([object]$Finding)
+            "$($Finding.Evidence)" | ConvertFrom-Json
+        }
+
+        Mock Invoke-MgGraphRequest { New-SkuResponse } -ParameterFilter { $Uri -match 'subscribedSkus' }
+    }
+
+    Context 'federation changes' {
+        BeforeAll {
+            Mock Invoke-MgGraphRequest { @{ value = @() } } -ParameterFilter { $Uri -match 'directoryAudits' }
+            Mock Invoke-MgGraphRequest {
+                @{ value = @(New-AuditRecord -Activity 'Set domain authentication' -TargetName 'contoso.com' -Modified @(
+                            @{ displayName = 'LiveType'; oldValue = '"Managed"'; newValue = '"Federated"' }
+                        )) }
+            } -ParameterFilter { $Uri -match (New-FilterPattern "activityDisplayName eq 'Set domain authentication'") }
+            Mock Invoke-MgGraphRequest {
+                @{ value = @(New-AuditRecord -Activity 'Set federation settings on domain' -TargetName 'contoso.com' -Result 'failure') }
+            } -ParameterFilter { $Uri -match (New-FilterPattern "activityDisplayName eq 'Set federation settings on domain'") }
+            $script:finding = Get-Finding -Results @(& $script:collectorPath -Scope Directory) -Setting 'Domain federation or authentication changes'
+        }
+
+        It 'should warn on a successful domain authentication change and ignore a failed attempt' {
+            $evidence = Get-Evidence -Finding $script:finding
+            $script:finding.Status | Should -Be 'Warning'
+            $evidence.total | Should -Be 1
+            $evidence.events[0].Target | Should -Be 'contoso.com'
+            $evidence.events[0].Detail | Should -Match 'Domain authentication changed \(LiveType\)'
+        }
+    }
+
+    Context 'Conditional Access changes' {
+        BeforeAll {
+            Mock Invoke-MgGraphRequest { @{ value = @() } } -ParameterFilter { $Uri -match 'directoryAudits' }
+            Mock Invoke-MgGraphRequest {
+                @{ value = @(
+                        # Disabled: flagged.
+                        (New-AuditRecord -Activity 'Update conditional access policy' -Category 'Policy' -TargetName 'Require MFA' -Modified @(
+                            @{ displayName = 'ConditionalAccessPolicy'; oldValue = (New-CaPolicyJson); newValue = (New-CaPolicyJson -State 'disabled') }
+                        )),
+                        # Exclusion added, activity in a different letter case: flagged.
+                        (New-AuditRecord -Activity 'Update Conditional Access policy' -Category 'Policy' -TargetName 'Block legacy auth' -Modified @(
+                            @{ displayName = 'ConditionalAccessPolicy'; oldValue = (New-CaPolicyJson -ExcludeUsers @('breakglass-id')); newValue = (New-CaPolicyJson -ExcludeUsers @('breakglass-id', 'attacker-id')) }
+                        )),
+                        # Value wrapped in a JSON string, exclusion removed: not flagged.
+                        (New-AuditRecord -Activity 'Update conditional access policy' -Category 'Policy' -TargetName 'Tightened' -Modified @(
+                            @{ displayName = 'ConditionalAccessPolicy'; oldValue = ((New-CaPolicyJson -ExcludeGroups @('g1')) | ConvertTo-Json); newValue = ((New-CaPolicyJson) | ConvertTo-Json) }
+                        )),
+                        # Unreadable change: surfaced.
+                        (New-AuditRecord -Activity 'Update conditional access policy' -Category 'Policy' -TargetName 'Opaque' -Modified @(
+                            @{ displayName = 'Something'; oldValue = '"a"'; newValue = '"b"' }
+                        )),
+                        (New-AuditRecord -Activity 'Delete conditional access policy' -Category 'Policy' -TargetName 'Require compliant device'),
+                        # Unrelated policy activity: ignored.
+                        (New-AuditRecord -Activity 'Update named location' -Category 'Policy' -TargetName 'Office')
+                    ) }
+            } -ParameterFilter { $Uri -match (New-FilterPattern "category eq 'Policy'") }
+            $script:finding = Get-Finding -Results @(& $script:collectorPath -Scope Directory) -Setting 'Conditional Access policies weakened'
+            $script:evidence = Get-Evidence -Finding $script:finding
+        }
+
+        It 'should warn' {
+            $script:finding.Status | Should -Be 'Warning'
+        }
+
+        It 'should flag disabled, newly excluded, unreadable and deleted policies only' {
+            $script:evidence.total | Should -Be 4
+            $script:evidence.events.Target | Should -Be @('Require MFA', 'Block legacy auth', 'Opaque', 'Require compliant device')
+        }
+
+        It 'should describe what changed' {
+            $script:evidence.events[0].Detail | Should -Match 'policy turned off'
+            $script:evidence.events[1].Detail | Should -Match 'excludeUsers: attacker-id'
+            $script:evidence.events[1].Detail | Should -Not -Match 'breakglass-id'
+            $script:evidence.events[2].Detail | Should -Match 'could not be read'
+            $script:evidence.events[3].Detail | Should -Match 'deleted'
+        }
+    }
+
+    Context 'authentication method changes' {
+        BeforeAll {
+            Mock Invoke-MgGraphRequest { @{ value = @() } } -ParameterFilter { $Uri -match 'directoryAudits' }
+            Mock Invoke-MgGraphRequest {
+                @{ value = @(New-AuditRecord -Activity 'Admin registered security info' -Category 'UserManagement' -TargetUpn 'cfo@contoso.com' -TargetName 'CFO' -ResultReason 'Admin registered phone method for user') }
+            } -ParameterFilter { $Uri -match (New-FilterPattern "activityDisplayName eq 'Admin registered security info'") }
+            Mock Invoke-MgGraphRequest {
+                @{ value = @(
+                        (New-AuditRecord -Activity 'Reset user password' -Category 'UserManagement' -Time '2026-11-10T08:00:00Z' -ActorUpn 'helpdesk@contoso.com' -ActorId 'hd-id' -TargetUpn 'ap.clerk@contoso.com' -TargetId 'ap-id'),
+                        # Self-service reset: not an admin reset.
+                        (New-AuditRecord -Activity 'Reset user password' -Category 'UserManagement' -Time '2026-11-10T08:00:00Z' -ActorUpn 'self@contoso.com' -ActorId 'self-id' -TargetUpn 'self@contoso.com' -TargetId 'self-id')
+                    ) }
+            } -ParameterFilter { $Uri -match (New-FilterPattern "activityDisplayName eq 'Reset user password'") }
+            Mock Invoke-MgGraphRequest {
+                @{ value = @(
+                        # Two hours after a help-desk reset: flagged.
+                        (New-AuditRecord -Activity 'User registered security info' -Category 'UserManagement' -Time '2026-11-10T10:00:00Z' -ActorUpn 'ap.clerk@contoso.com' -ActorId 'ap-id' -TargetUpn 'ap.clerk@contoso.com' -TargetId 'ap-id' -ResultReason 'User registered Authenticator App with Notification and Code'),
+                        # After a self-service reset: not flagged.
+                        (New-AuditRecord -Activity 'User registered security info' -Category 'UserManagement' -Time '2026-11-10T09:00:00Z' -ActorUpn 'self@contoso.com' -ActorId 'self-id' -TargetUpn 'self@contoso.com' -TargetId 'self-id'),
+                        # Registered by a different account: flagged.
+                        (New-AuditRecord -Activity 'User registered security info' -Category 'UserManagement' -ActorUpn 'intruder@contoso.com' -ActorId 'x-id' -TargetUpn 'ceo@contoso.com' -TargetId 'ceo-id'),
+                        # Ordinary self registration: not flagged.
+                        (New-AuditRecord -Activity 'User registered security info' -Category 'UserManagement' -ActorUpn 'new.hire@contoso.com' -ActorId 'nh-id' -TargetUpn 'new.hire@contoso.com' -TargetId 'nh-id'),
+                        # Failed registration: not flagged.
+                        (New-AuditRecord -Activity 'User registered security info' -Category 'UserManagement' -ActorUpn 'mallory@contoso.com' -ActorId 'm-id' -TargetUpn 'bob@contoso.com' -TargetId 'b-id' -Result 'failure')
+                    ) }
+            } -ParameterFilter { $Uri -match (New-FilterPattern "activityDisplayName eq 'User registered security info'") }
+            $script:finding = Get-Finding -Results @(& $script:collectorPath -Scope Directory) -Setting 'Authentication methods registered by another account or after an admin reset'
+            $script:evidence = Get-Evidence -Finding $script:finding
+        }
+
+        It 'should warn on admin registration, registration by another account and registration after an admin reset' {
+            $script:finding.Status | Should -Be 'Warning'
+            $script:evidence.total | Should -Be 3
+            $script:evidence.events.Target | Should -Be @('cfo@contoso.com', 'ap.clerk@contoso.com', 'ceo@contoso.com')
+        }
+
+        It 'should explain each hit' {
+            $script:evidence.events[0].Detail | Should -Match 'by an administrator \(Admin registered phone method for user\)'
+            $script:evidence.events[1].Detail | Should -Match '2 hour\(s\) after helpdesk@contoso.com reset the password'
+            $script:evidence.events[2].Detail | Should -Match 'by another account'
+        }
+    }
+
+    Context 'partner and cross-tenant changes' {
+        BeforeAll {
+            Mock Invoke-MgGraphRequest { @{ value = @() } } -ParameterFilter { $Uri -match 'directoryAudits' }
+            Mock Invoke-MgGraphRequest {
+                @{ value = @(New-AuditRecord -Activity 'Add partner to company' -TargetName 'Fabrikam Services') }
+            } -ParameterFilter { $Uri -match (New-FilterPattern "activityDisplayName eq 'Add partner to company'") }
+            Mock Invoke-MgGraphRequest {
+                @{ value = @(
+                        (New-AuditRecord -Activity 'Add a partner to cross-tenant access setting' -Category 'CrossTenantAccessSettings' -TargetName 'tenant-a'),
+                        (New-AuditRecord -Activity 'Delete partner specific cross-tenant access setting' -Category 'CrossTenantAccessSettings' -TargetName 'tenant-b')
+                    ) }
+            } -ParameterFilter { $Uri -match (New-FilterPattern "category eq 'CrossTenantAccessSettings'") }
+            Mock Invoke-MgGraphRequest {
+                @{ value = @(New-AuditRecord -Activity 'Create a partner cross-tenant identity sync setting' -Category 'CrossTenantIdentitySyncSettings' -TargetName 'tenant-c') }
+            } -ParameterFilter { $Uri -match (New-FilterPattern "category eq 'CrossTenantIdentitySyncSettings'") }
+            $script:finding = Get-Finding -Results @(& $script:collectorPath -Scope Directory) -Setting 'Partner and cross-tenant access changes'
+            $script:evidence = Get-Evidence -Finding $script:finding
+        }
+
+        It 'should flag partner additions and new or changed cross-tenant settings but not deletions' {
+            $script:finding.Status | Should -Be 'Warning'
+            $script:evidence.events.Target | Should -Be @('Fabrikam Services', 'tenant-a', 'tenant-c')
+            $script:evidence.events[2].Detail | Should -Match 'provision users'
+        }
+    }
+
+    Context 'when a category query fails' {
+        BeforeAll {
+            Mock Invoke-MgGraphRequest { @{ value = @() } } -ParameterFilter { $Uri -match 'directoryAudits' }
+            Mock Invoke-MgGraphRequest { throw '403 (Forbidden)' } -ParameterFilter { $Uri -match (New-FilterPattern "category eq 'Policy'") }
+            $script:results = @(& $script:collectorPath -Scope Directory 3>$null)
+        }
+
+        It 'should report Unknown for Conditional Access and name the query' {
+            $finding = Get-Finding -Results $script:results -Setting 'Conditional Access policies weakened'
+            $finding.Status | Should -Be 'Unknown'
+            $finding.Limitations | Should -Match "Audit query for 'category Policy' failed"
+        }
+
+        It 'should leave the other tampering checks unaffected' {
+            (Get-Finding -Results $script:results -Setting 'Partner and cross-tenant access changes').Status | Should -Be 'Pass'
         }
     }
 }
