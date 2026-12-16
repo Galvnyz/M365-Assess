@@ -60,3 +60,4 @@ try {
 catch {
     Write-Verbose "Could not query preset policy rules: $_"
 }
+
