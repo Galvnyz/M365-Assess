@@ -57,7 +57,11 @@ BeforeAll {
             $sibling = Join-Path $dir $m.Groups[1].Value
             if (Test-Path $sibling) { $files += $sibling }
         }
+        # Graph calls go through Invoke-SafeGraphRequest, so the collector may never
+        # name Invoke-MgGraphRequest itself; another test file's global stub of it
+        # must not answer for the tenant.
         $names = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+        [void]$names.Add('Invoke-MgGraphRequest')
         foreach ($file in $files) {
             $ast = [System.Management.Automation.Language.Parser]::ParseFile($file, [ref]$null, [ref]$null)
             foreach ($cmd in $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.CommandAst] }, $true)) {
@@ -70,15 +74,39 @@ BeforeAll {
             }
         }
         foreach ($name in $names) {
+            Save-GlobalFunction -Name $name
             $body = "[CmdletBinding()] param([Parameter(ValueFromRemainingArguments)]`$Rest) throw '$($script:denied)'"
             Set-Item -Path "function:global:$name" -Value ([scriptblock]::Create($body))
         }
         @($names)
     }
+
+    # Global functions that other test files define (for example an
+    # Invoke-MgGraphRequest stub for Mock to bind to) are put back afterwards,
+    # not removed.
+    if (-not $global:AllCollectorsDeniedSaved) { $global:AllCollectorsDeniedSaved = @{} }
+    function Save-GlobalFunction {
+        param([string]$Name)
+        if ($global:AllCollectorsDeniedSaved.ContainsKey($Name)) { return }
+        # Get-Item does not take a scope qualifier; called from the test scope it
+        # sees the global function unless a test-local one shadows it.
+        $existing = Get-Item -Path "Function:\$Name" -ErrorAction SilentlyContinue
+        $global:AllCollectorsDeniedSaved[$Name] = if ($existing) { $existing.ScriptBlock } else { $null }
+    }
+    function Restore-GlobalFunction {
+        foreach ($name in @($global:AllCollectorsDeniedSaved.Keys)) {
+            # Remove-Item ignores a scope qualifier, so the plain path is used;
+            # every stub this file makes is global.
+            Remove-Item -Path "Function:\$name" -ErrorAction SilentlyContinue
+            if ($global:AllCollectorsDeniedSaved[$name]) { Set-Item -Path "function:global:$name" -Value $global:AllCollectorsDeniedSaved[$name] }
+        }
+        $global:AllCollectorsDeniedSaved.Clear()
+    }
 }
 
 Describe 'Collector with every service call denied: <Name>' -ForEach $script:collectorCases {
     BeforeAll {
+        foreach ($name in 'Update-CheckProgress', 'Get-MgContext', 'Import-Module') { Save-GlobalFunction -Name $name }
         function global:Update-CheckProgress { param($CheckId, $Setting, $Status) }
         function global:Get-MgContext { @{ TenantId = 'test-tenant-id'; AuthType = 'Delegated'; Account = 'admin@contoso.com'; Environment = 'Global' } }
         function global:Import-Module { }
@@ -122,9 +150,6 @@ Describe 'Collector with every service call denied: <Name>' -ForEach $script:col
     }
 
     AfterAll {
-        foreach ($name in $script:stubs) { Remove-Item -Path "function:global:$name" -ErrorAction SilentlyContinue }
-        foreach ($name in 'Update-CheckProgress', 'Get-MgContext', 'Import-Module') {
-            Remove-Item -Path "function:global:$name" -ErrorAction SilentlyContinue
-        }
+        Restore-GlobalFunction
     }
 }
