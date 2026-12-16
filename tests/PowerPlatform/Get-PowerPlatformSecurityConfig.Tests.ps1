@@ -46,7 +46,7 @@ Describe 'Get-PowerPlatformSecurityConfig' {
         }
 
         It 'makes no API calls' {
-            Should -Invoke Invoke-RestMethod -Times 0 -Exactly
+            Should -Invoke Invoke-RestMethod -Times 0 -Exactly -Scope Context
         }
     }
 
@@ -98,11 +98,11 @@ Describe 'Get-PowerPlatformSecurityConfig' {
         }
 
         It 'builds the isolation URI from the token tenant ID' {
-            Should -Invoke Invoke-RestMethod -ParameterFilter { $Uri -match 'tenants/00000000-0000-0000-0000-000000000001/tenantIsolationPolicy' } -Times 1 -Exactly
+            Should -Invoke Invoke-RestMethod -ParameterFilter { $Uri -match 'tenants/00000000-0000-0000-0000-000000000001/tenantIsolationPolicy' } -Times 1 -Exactly -Scope Context
         }
 
         It 'requests the token with the client secret' {
-            Should -Invoke Invoke-RestMethod -ParameterFilter { $Uri -match 'login.microsoftonline.com/contoso.onmicrosoft.com/oauth2/v2.0/token' -and $Body.client_secret -eq 'not-a-real-secret' } -Times 1 -Exactly
+            Should -Invoke Invoke-RestMethod -ParameterFilter { $Uri -match 'login.microsoftonline.com/contoso.onmicrosoft.com/oauth2/v2.0/token' -and $Body.client_secret -eq 'not-a-real-secret' } -Times 1 -Exactly -Scope Context
         }
     }
 
