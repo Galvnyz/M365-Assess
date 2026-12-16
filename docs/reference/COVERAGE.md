@@ -52,8 +52,8 @@ How much of each framework's catalog the checks that run (emitted by a collector
 | `cisa-scuba` | 47 | 134 | 35.1% | 0 | `totalControls` |
 | `cmmc` | 77 | 110 | 70% | 8 | `totalControls` |
 | `essential-eight` | 21 | 24 | 87.5% | 0 | `totalControls` |
-| `fedramp` | 138 | 325 | 42.5% | 0 | `totalControls` |
-| `gdpr` | 3 | 99 | 3% | 0 | `totalControls` |
+| `fedramp` | 140 | 325 | 43.1% | 0 | `totalControls` |
+| `gdpr` | 4 | 99 | 4% | 0 | `totalControls` |
 | `hipaa` | 15 | 16 | 93.8% | 0 | enumerated in framework file |
 | `iso-27001` | 45 | 93 | 48.4% | 1 | `totalControls` |
 | `iso-27002` | 45 | 93 | 48.4% | 1 | `totalControls` |
@@ -61,7 +61,7 @@ How much of each framework's catalog the checks that run (emitted by a collector
 | `mitre-attack` | 150 | 201 | 74.6% | 0 | `totalControls` |
 | `nis2` | 16 | 30 | 53.3% | 0 | `totalControls` |
 | `nist-800-171` | 75 | 110 | 68.2% | 9 | `totalControls` |
-| `nist-800-53` | 213 | 1189 | 17.9% | 0 | `totalControls` |
+| `nist-800-53` | 215 | 1189 | 18.1% | 0 | `totalControls` |
 | `nist-csf` | 52 | 106 | 49.1% | 14 | `totalControls` |
 | `pci-dss` | 58 | 63 | 92.1% | 0 | `totalControls` |
 | `soc2` | 11 | 11 | 100% | 117 | enumerated in framework file |
