@@ -12,9 +12,9 @@ Describe 'Import-FrameworkDefinitions' {
         }
     }
 
-    It 'Loads all 15 framework JSON files without error' {
+    It 'Loads all 19 framework JSON files without error' {
         $result = Import-FrameworkDefinitions -FrameworksPath $frameworksPath
-        $result.Count | Should -Be 15
+        $result.Count | Should -Be 19
     }
 
     It 'Each framework has required frameworkId and label' {
@@ -95,6 +95,10 @@ Describe 'Import-FrameworkDefinitions' {
         $lookup['fedramp'] | Should -Be 'FedRAMP'
         $lookup['mitre-attack'] | Should -Be 'MITRE'
         $lookup['cis-controls-v8'] | Should -Be 'CIS'
+        $lookup['nist-800-171'] | Should -Be 'NIST'
+        $lookup['iso-27017'] | Should -Be 'ISO'
+        $lookup['nis2'] | Should -Be 'NIS2'
+        $lookup['gdpr'] | Should -Be 'GDPR'
     }
 
     It 'Profile-based frameworks have profiles populated' {

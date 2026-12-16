@@ -633,6 +633,10 @@ function ConvertTo-CatalogStandaloneHtml {
         .fw-essential8 { background: #ecfdf5; color: #14532d; }
         .fw-mitre { background: #fef2f2; color: #7f1d1d; }
         .fw-cisv8 { background: #e0f2fe; color: #0c4a6e; }
+        .fw-nist-cui { background: #fff7ed; color: #9a3412; }
+        .fw-iso-cloud { background: #e0f2fe; color: #0c4a6e; }
+        .fw-nis2 { background: #ecfeff; color: #155e75; }
+        .fw-gdpr { background: #fef3c7; color: #92400e; }
         .fw-default { background: #e2e8f0; color: #334155; }
         .cis-id { font-family: 'Consolas', 'Courier New', monospace; font-size: 0.9em; white-space: nowrap; }
         .cis-row-pass { border-left: 3px solid var(--m365a-success); background-color: var(--m365a-success-bg); }
@@ -675,6 +679,10 @@ function ConvertTo-CatalogStandaloneHtml {
         body.dark-theme .fw-essential8 { background: #064E3B; color: #6EE7B7; }
         body.dark-theme .fw-mitre  { background: #7F1D1D; color: #FCA5A5; }
         body.dark-theme .fw-cisv8  { background: #164E63; color: #67E8F9; }
+        body.dark-theme .fw-nist-cui { background: #431407; color: #fb923c; }
+        body.dark-theme .fw-iso-cloud { background: #082f49; color: #7dd3fc; }
+        body.dark-theme .fw-nis2 { background: #083344; color: #67e8f9; }
+        body.dark-theme .fw-gdpr { background: #451a03; color: #fcd34d; }
         body.dark-theme .fw-default { background: #334155; color: #94A3B8; }
         @media print { .theme-toggle { display: none; } body { padding: 20px; } }
     </style>
