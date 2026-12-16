@@ -21,21 +21,21 @@
 | `soc2` | yes | 291 | 199 | 1.5 |
 | `mitre-attack` | yes | 285 | 477 | 0.6 |
 | `cmmc` | yes | 284 | 152 | 1.9 |
-| `nist-800-171` | — | 284 | 91 | 3.1 |
+| `nist-800-171` | yes | 284 | 91 | 3.1 |
 | `pci-dss` | yes | 277 | 198 | 1.4 |
 | `iso-27001` | yes | 271 | 70 | 3.9 |
 | `iso-27002` | yes | 271 | 70 | 3.9 |
-| `iso-27017` | — | 263 | 57 | 4.6 |
+| `iso-27017` | yes | 263 | 57 | 4.6 |
 | `nist-csf` | yes | 257 | 71 | 3.6 |
 | `cis-controls-v8` | yes | 256 | 108 | 2.4 |
 | `hipaa` | yes | 167 | 188 | 0.9 |
 | `cis-m365-v6` | yes | 166 | 139 | 1.2 |
 | `essential-eight` | yes | 140 | 24 | 5.8 |
-| `nis2` | — | 80 | 21 | 3.8 |
+| `nis2` | yes | 80 | 21 | 3.8 |
 | `cisa-scuba` | yes | 52 | 47 | 1.1 |
 | `eidsca` | — | 21 | 30 | 0.7 |
 | `stig` | yes | 13 | 10 | 1.3 |
-| `gdpr` | — | 11 | 8 | 1.4 |
+| `gdpr` | yes | 11 | 8 | 1.4 |
 
 ## CISA SCuBA product pillars
 

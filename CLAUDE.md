@@ -3,7 +3,7 @@
 ## What This Is
 PowerShell security assessment tool for Microsoft 365 tenants. Published to PSGallery
 as a proper module (`M365-Assess`). Produces HTML, XLSX, and JSON output mapped to
-15 compliance frameworks (CIS, NIST, CMMC, SCF, etc.).
+19 compliance frameworks (CIS, NIST, CMMC, SCF, etc.).
 
 ## Architecture
 
@@ -30,7 +30,7 @@ src/M365-Assess/
     ├── sync-scope.json          # M365 collector allowlist — sync filters WIN-*/AZ-* out
     ├── licensing-overlay.json   # Maps CheckID E3/E5 minimum → exact service plan IDs
     ├── risk-severity.json       # Risk scores per checkId
-    └── frameworks/              # 15 framework JSON files (auto-discovered)
+    └── frameworks/              # 19 framework JSON files (auto-discovered)
 ```
 
 ### Collector Contract

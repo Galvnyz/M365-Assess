@@ -1010,12 +1010,16 @@ foreach ($sectionName in $Section) {
             $collectorUnavailable = @($collector.RequiredServices | Where-Object { $failedServices.Contains($_) })
             if ($collectorUnavailable.Count -gt 0) {
                 $skipReason = "$($collectorUnavailable -join ', ') not connected"
+                # The checks this collector owns are reported as not evaluated
+                # rather than left out of the report (#1049).
+                $skippedItems = Write-NotEvaluatedCsv -ScriptPath (Join-Path -Path $projectRoot -ChildPath $collector.Script) `
+                    -CsvPath (Join-Path -Path $assessmentFolder -ChildPath "$($collector.Name).csv") -Reason $skipReason -Label $collector.Label
                 $summaryResults.Add([PSCustomObject]@{
                     Section   = $sectionName
                     Collector = $collector.Label
                     FileName  = "$($collector.Name).csv"
                     Status    = 'Skipped'
-                    Items     = 0
+                    Items     = $skippedItems
                     Duration  = '00:00'
                     Error     = $skipReason
                 })
@@ -1226,15 +1230,39 @@ foreach ($sectionName in $Section) {
 
             $collectionWarnings = @($capturedWarnings | Where-Object { $_.Message -match 'GraphCollectionIncomplete|Could not|Unable to|Cannot index|401|403|Forbidden|permission|consent' })
             if ($collectionWarnings.Count) { $errorMessage = ($collectionWarnings.Message -join '; ') }
-            if ($null -ne $results -and @($results).Count -gt 0) {
+
+            # #1049: checks that produced no row after a problem reported by this
+            # tool's own code are recorded as not evaluated instead of vanishing
+            # from the report and every score. Ownership comes from where the
+            # warning was written, not its wording; Microsoft module warnings
+            # never trigger it.
+            $hadRows = ($null -ne $results -and @($results).Count -gt 0)
+            $ownWarnings = @($capturedWarnings | Where-Object { Test-CollectorOwnWarning -Warning $_ -SourceRoot $projectRoot })
+            $notEvaluated = @()
+            if ($ownWarnings.Count) {
+                $notEvaluated = @(Get-NotEvaluatedResult -ScriptPath $scriptPath -Rows @($results) -Reason $ownWarnings[0].Message -Registry $global:M365AssessRegistry)
+                if ($notEvaluated.Count) {
+                    Write-AssessmentLog -Level WARN -Message "$($notEvaluated.Count) check(s) not evaluated after a collection problem: $((@($notEvaluated.CheckId) -replace '\.\d+$', '') -join ', ')" -Section $sectionName -Collector $collector.Label
+                    if (-not $errorMessage) { $errorMessage = ($ownWarnings.Message -join '; ') }
+                    $results = @(@($results | Where-Object { $null -ne $_ }) + $notEvaluated)
+                }
+            }
+            # Structured signal: any not-evaluated (Unknown) row, whether from an
+            # evidence gap or the backfill above, makes the collector Partial.
+            $hasUnknownRows = @($results | Where-Object { $_ -and $_.PSObject.Properties['Status'] -and $_.Status -eq 'Unknown' }).Count -gt 0
+
+            if ($hadRows) {
                 $itemCount = Export-AssessmentCsv -Path $csvPath -Data @($results) -Label $collector.Label
-                $status = if ($collectionWarnings.Count) { 'Partial' } else { 'Complete' }
+                $status = if ($collectionWarnings.Count -or $hasUnknownRows) { 'Partial' } else { 'Complete' }
             }
             else {
                 $itemCount = 0
-                if ($hasPermissionWarning -or $collectionWarnings.Count) {
+                if ($notEvaluated.Count) {
+                    $itemCount = Export-AssessmentCsv -Path $csvPath -Data @($notEvaluated) -Label $collector.Label
+                }
+                if ($hasPermissionWarning -or $collectionWarnings.Count -or $notEvaluated.Count) {
                     $status = 'Failed'
-                    $errorMessage = $collectionWarnings[0].Message
+                    $errorMessage = if ($collectionWarnings.Count) { $collectionWarnings[0].Message } elseif ($ownWarnings.Count) { $ownWarnings[0].Message } else { $errorMessage }
                     Write-AssessmentLog -Level ERROR -Message "Collector returned no data after a collection error" `
                         -Section $sectionName -Collector $collector.Label -Detail $errorMessage
                 }
@@ -1283,6 +1311,12 @@ foreach ($sectionName in $Section) {
                     Action       = Get-RecommendedAction -ErrorMessage $errorMessage
                 })
             }
+        }
+
+        if ($status -in @('Failed', 'Skipped') -and $itemCount -eq 0 -and $errorMessage) {
+            # A collector that stopped with an error still accounts for its
+            # checks, as not evaluated (#1049).
+            $itemCount = Write-NotEvaluatedCsv -ScriptPath $scriptPath -CsvPath $csvPath -Reason $errorMessage -Label $collector.Label
         }
 
         $collectorEnd = Get-Date
