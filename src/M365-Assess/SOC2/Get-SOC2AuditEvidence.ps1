@@ -97,7 +97,7 @@ try {
     $failedSignIns = Invoke-SafeGraphRequest -FirstPageOnly -ExpectCollection -Method GET `
         -Uri "/v1.0/auditLogs/signIns?`$filter=createdDateTime ge $startDate and status/errorCode ne 0&`$top=100&`$orderby=createdDateTime desc" `
         -ErrorAction Stop
-    $events = if ($failedSignIns -and $failedSignIns['value']) { @($failedSignIns['value']) } else { @() }
+    $events = @(if ($failedSignIns -and $failedSignIns['value']) { @($failedSignIns['value']) } else { @() })
     $sampleCapped = $events.Count -ge 100
 
     $summary = if ($events.Count -eq 0) {
@@ -133,7 +133,7 @@ try {
     $riskDetections = Invoke-SafeGraphRequest -FirstPageOnly -ExpectCollection -Method GET `
         -Uri "/v1.0/identityProtection/riskDetections?`$filter=activityDateTime ge $startDate&`$top=100&`$orderby=activityDateTime desc" `
         -ErrorAction Stop
-    $events = if ($riskDetections -and $riskDetections['value']) { @($riskDetections['value']) } else { @() }
+    $events = @(if ($riskDetections -and $riskDetections['value']) { @($riskDetections['value']) } else { @() })
     $sampleCapped = $events.Count -ge 100
 
     $summary = if ($events.Count -eq 0) {
@@ -170,7 +170,7 @@ try {
     $alerts = Invoke-SafeGraphRequest -FirstPageOnly -ExpectCollection -Method GET `
         -Uri "/v1.0/security/alerts_v2?`$top=100&`$orderby=createdDateTime desc" `
         -ErrorAction Stop
-    $events = if ($alerts -and $alerts['value']) { @($alerts['value']) } else { @() }
+    $events = @(if ($alerts -and $alerts['value']) { @($alerts['value']) } else { @() })
     $sampleCapped = $events.Count -ge 100
 
     $newAlerts = @($events | Where-Object { $_['status'] -eq 'new' })
@@ -208,7 +208,7 @@ try {
     $roleAudits = Invoke-SafeGraphRequest -FirstPageOnly -ExpectCollection -Method GET `
         -Uri "/v1.0/auditLogs/directoryAudits?`$filter=activityDateTime ge $startDate and category eq 'RoleManagement'&`$top=100&`$orderby=activityDateTime desc" `
         -ErrorAction Stop
-    $events = if ($roleAudits -and $roleAudits['value']) { @($roleAudits['value']) } else { @() }
+    $events = @(if ($roleAudits -and $roleAudits['value']) { @($roleAudits['value']) } else { @() })
     $sampleCapped = $events.Count -ge 100
 
     $summary = if ($events.Count -eq 0) {

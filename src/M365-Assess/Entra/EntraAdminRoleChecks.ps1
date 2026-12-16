@@ -41,10 +41,13 @@ try {
             ErrorAction = 'Stop'
         }
         $members = Invoke-SafeGraphRequest -ExpectCollection @graphParams
-        $allAdmins = if ($members -and $members['value']) { @($members['value']) } else { @() }
+        $roleMembers = @(if ($members -and $members['value']) { @($members['value']) } else { @() })
+        $roleGroups = @($roleMembers | Where-Object { $_['@odata.type'] -eq '#microsoft.graph.group' })
+        # Count the people who hold the role, including members of role-assignable groups (#1073)
+        $allAdmins = @(Expand-RoleMemberUsers -Members $roleMembers)
 
         # Exclude break-glass accounts from the operational admin count
-        $breakGlassAdmins = Get-BreakGlassAccounts -Users $allAdmins
+        $breakGlassAdmins = @(Get-BreakGlassAccounts -Users $allAdmins)
         $operationalAdmins = @($allAdmins | Where-Object { $_ -notin $breakGlassAdmins })
         $gaCount = $operationalAdmins.Count
         $bgExcluded = $breakGlassAdmins.Count
@@ -67,6 +70,7 @@ try {
                 OperationalAdmins = @($operationalAdmins | ForEach-Object { [PSCustomObject]@{ DisplayName = $_['displayName']; UserPrincipalName = $_['userPrincipalName']; Type = $_['@odata.type'] } })
                 BreakGlassCount   = $bgExcluded
                 TotalCount        = $allAdmins.Count
+                RoleGroups        = @($roleGroups | ForEach-Object { $_['displayName'] })
             }
         }
         Add-Setting @settingParams
@@ -87,7 +91,7 @@ $script:pimMessage = $null
 $hasPimLicense = $false
 try {
     $skus = Invoke-SafeGraphRequest -ExpectCollection -Method GET -Uri '/v1.0/subscribedSkus' -ErrorAction Stop
-    $skuList = if ($skus -and $skus['value']) { @($skus['value']) } else { @() }
+    $skuList = @(if ($skus -and $skus['value']) { @($skus['value']) } else { @() })
     # Detect by service plan, not SKU GUID (#881). Microsoft adds new SKU
     # bundles constantly (developer packs, education, government, partner-
     # resold, regional variants); they all resolve to the same service plans.
@@ -98,7 +102,7 @@ try {
     $aadP2ServicePlanId = 'eec0eb4f-6444-4f95-aba0-50c24d67f998'
     foreach ($sku in $skuList) {
         if ($sku['capabilityStatus'] -ne 'Enabled') { continue }
-        $servicePlans = if ($sku['servicePlans']) { @($sku['servicePlans']) } else { @() }
+        $servicePlans = @(if ($sku['servicePlans']) { @($sku['servicePlans']) } else { @() })
         foreach ($sp in $servicePlans) {
             if ($sp['servicePlanId'] -eq $aadP2ServicePlanId -and $sp['provisioningStatus'] -eq 'Success') {
                 $hasPimLicense = $true
@@ -153,7 +157,7 @@ $gaMembers = @()
 $gaQueryFailed = $false
 try {
     $gaRoleResp = Invoke-SafeGraphRequest -ExpectCollection -Method GET -Uri "/v1.0/directoryRoles(roleTemplateId='$gaRoleTemplateId')/members" -ErrorAction Stop
-    $gaMembers = if ($gaRoleResp -and $gaRoleResp['value']) { @($gaRoleResp['value']) } else { @() }
+    $gaMembers = @(if ($gaRoleResp -and $gaRoleResp['value']) { @($gaRoleResp['value']) } else { @() })
 }
 catch {
     Write-Warning "Could not query Global Admin role members: $($_.Exception.Message)"
@@ -391,12 +395,13 @@ try {
     $gaRoleTemplateId = '62e90394-69f5-4237-9190-012177145e10'
     $graphParams = @{
         Method      = 'GET'
-        Uri         = "/v1.0/directoryRoles/roleTemplateId=$gaRoleTemplateId/members?`$select=displayName,userPrincipalName,onPremisesSyncEnabled"
+        Uri         = "/v1.0/directoryRoles/roleTemplateId=$gaRoleTemplateId/members?`$select=id,displayName,userPrincipalName,onPremisesSyncEnabled"
         ErrorAction = 'Stop'
     }
     $gaMembers = Invoke-SafeGraphRequest -ExpectCollection @graphParams
 
-    $gaList = if ($gaMembers -and $gaMembers['value']) { @($gaMembers['value']) } else { @() }
+    $gaList = @(if ($gaMembers -and $gaMembers['value']) { @($gaMembers['value']) } else { @() })
+    $gaList = @(Expand-RoleMemberUsers -Members $gaList -Select 'id,displayName,userPrincipalName,onPremisesSyncEnabled')
     $syncedAdmins = @($gaList | Where-Object { $_['onPremisesSyncEnabled'] -eq $true })
 
     if ($syncedAdmins.Count -eq 0) {
@@ -437,7 +442,7 @@ try {
     $gaRoleTemplateId = '62e90394-69f5-4237-9190-012177145e10'
     $graphParams = @{
         Method      = 'GET'
-        Uri         = "/v1.0/directoryRoles/roleTemplateId=$gaRoleTemplateId/members?`$select=displayName,assignedLicenses"
+        Uri         = "/v1.0/directoryRoles/roleTemplateId=$gaRoleTemplateId/members?`$select=id,displayName,assignedLicenses"
         ErrorAction = 'Stop'
     }
     $gaUsersLicense = Invoke-SafeGraphRequest @graphParams
@@ -450,7 +455,8 @@ try {
         'c7df2760-2c81-4ef7-b578-5b5392b571df'   # ENTERPRISEPREMIUM (O365 E5)
     )
 
-    $gaLicenseList = if ($gaUsersLicense -and $gaUsersLicense['value']) { @($gaUsersLicense['value']) } else { @() }
+    $gaLicenseList = @(if ($gaUsersLicense -and $gaUsersLicense['value']) { @($gaUsersLicense['value']) } else { @() })
+    $gaLicenseList = @(Expand-RoleMemberUsers -Members $gaLicenseList -Select 'id,displayName,assignedLicenses')
     $heavyLicensed = @($gaLicenseList | Where-Object {
         $licenses = $_['assignedLicenses']
         $licenses | Where-Object { $productivitySkus -contains $_['skuId'] }
@@ -540,16 +546,41 @@ try {
         ErrorAction = 'Stop'
     }
     $adminMembers = Invoke-SafeGraphRequest -ExpectCollection @graphParams
-    $adminList = if ($adminMembers -and $adminMembers['value']) { @($adminMembers['value']) } else { @() }
+    $adminList = @(if ($adminMembers -and $adminMembers['value']) { @($adminMembers['value']) } else { @() })
+    # Evaluate the people who hold the role: expand role-assignable groups and leave
+    # out service principals, which cannot register MFA (#1073).
+    $adminList = @(Expand-RoleMemberUsers -Members $adminList -Select 'id,displayName,userPrincipalName' |
+        Where-Object { $_['@odata.type'] -ne '#microsoft.graph.servicePrincipal' })
 
     if ($adminList.Count -gt 0) {
-        $graphParams = @{
-            Method      = 'GET'
-            Uri         = '/beta/reports/authenticationMethods/userRegistrationDetails'
-            ErrorAction = 'Stop'
+        # Look up each admin rather than reading the whole registration report, which
+        # pages past the request cap on large tenants (#1073, #1074).
+        $adminMfa = [System.Collections.Generic.List[object]]::new()
+        $notInReport = [System.Collections.Generic.List[object]]::new()
+        foreach ($admin in $adminList) {
+            # The report rejects $filter=id eq '...' with HTTP 400, so read the record by
+            # id in the path. A 404 means the admin has no record; any other error stops
+            # the check as before, with its collection warning kept.
+            $lookupWarnings = $null
+            $record = $null
+            try {
+                $graphParams = @{
+                    Method          = 'GET'
+                    Uri             = "/beta/reports/authenticationMethods/userRegistrationDetails/$($admin['id'])"
+                    ErrorAction     = 'Stop'
+                    WarningAction   = 'SilentlyContinue'
+                    WarningVariable = 'lookupWarnings'
+                }
+                $record = Invoke-SafeGraphRequest @graphParams
+            }
+            catch {
+                if (-not (Test-GraphNotFoundError -ErrorRecord $_)) {
+                    foreach ($warning in @($lookupWarnings)) { Write-Warning "$warning" }
+                    throw
+                }
+            }
+            if ($record -and $record['id']) { $adminMfa.Add($record) } else { $notInReport.Add($admin) }
         }
-        $mfaDetails = Invoke-SafeGraphRequest -ExpectCollection @graphParams
-        $mfaList = if ($mfaDetails -and $mfaDetails['value']) { @($mfaDetails['value']) } else { @() }
 
         $phishingResistantMethods = @(
             'fido2'
@@ -559,21 +590,22 @@ try {
             'passKeyDeviceBoundAuthenticator'
         )
 
-        $adminIds = @($adminList | ForEach-Object { $_['id'] })
-        $adminMfa = @($mfaList | Where-Object { $_['id'] -in $adminIds })
-
         $adminsWithoutPhishRes = @($adminMfa | Where-Object {
             $methods = @($_['methodsRegistered'])
             -not ($methods | Where-Object { $_ -in $phishingResistantMethods })
         })
         $adminsNoMfa = @($adminMfa | Where-Object { -not $_['isMfaRegistered'] })
 
+        # A Pass needs every admin to have been evaluated (#1073).
+        $missingNames = ($notInReport | ForEach-Object { if ($_['displayName']) { $_['displayName'] } else { $_['userPrincipalName'] } }) -join ', '
+        $coverageNote = if ($notInReport.Count -gt 0) { "; $($notInReport.Count) admin(s) not in the MFA registration report: $missingNames" } else { '' }
+
         if ($adminsNoMfa.Count -gt 0) {
             $names = ($adminsNoMfa | ForEach-Object { $_['userDisplayName'] }) -join ', '
             $settingParams = @{
                 Category         = 'Admin Accounts'
                 Setting          = 'Admin MFA Method Strength'
-                CurrentValue     = "$($adminsNoMfa.Count) admin(s) without MFA: $names"
+                CurrentValue     = "$($adminsNoMfa.Count) admin(s) without MFA: $names$coverageNote"
                 RecommendedValue = 'All admins use phishing-resistant MFA'
                 Status           = 'Fail'
                 CheckId          = 'ENTRA-ADMIN-004'
@@ -586,11 +618,23 @@ try {
             $settingParams = @{
                 Category         = 'Admin Accounts'
                 Setting          = 'Admin MFA Method Strength'
-                CurrentValue     = "$($adminsWithoutPhishRes.Count) admin(s) without phishing-resistant MFA: $names"
+                CurrentValue     = "$($adminsWithoutPhishRes.Count) admin(s) without phishing-resistant MFA: $names$coverageNote"
                 RecommendedValue = 'All admins use phishing-resistant MFA'
                 Status           = 'Warning'
                 CheckId          = 'ENTRA-ADMIN-004'
                 Remediation      = 'Upgrade admin MFA to phishing-resistant methods (FIDO2, Windows Hello for Business, or certificate-based). Standard MFA (push/TOTP) is vulnerable to adversary-in-the-middle attacks. Entra admin center > Protection > Authentication methods > Policies.'
+            }
+            Add-Setting @settingParams
+        }
+        elseif ($notInReport.Count -gt 0) {
+            $settingParams = @{
+                Category         = 'Admin Accounts'
+                Setting          = 'Admin MFA Method Strength'
+                CurrentValue     = "$($adminMfa.Count) of $($adminList.Count) admin(s) evaluated; $($notInReport.Count) not in the MFA registration report: $missingNames"
+                RecommendedValue = 'All admins use phishing-resistant MFA'
+                Status           = 'Review'
+                CheckId          = 'ENTRA-ADMIN-004'
+                Remediation      = 'Check the listed Global Administrators in Entra admin center > Protection > Authentication methods > User registration details, and confirm each uses phishing-resistant MFA (FIDO2, Windows Hello for Business, or certificate-based).'
             }
             Add-Setting @settingParams
         }

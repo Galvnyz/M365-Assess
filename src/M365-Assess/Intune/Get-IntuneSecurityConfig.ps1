@@ -119,7 +119,7 @@ try {
     }
     $enrollConfigs = Invoke-SafeGraphRequest -ExpectCollection @graphParams
 
-    $enrollConfigList = if ($enrollConfigs -and $enrollConfigs['value']) { @($enrollConfigs['value']) } else { @() }
+    $enrollConfigList = @(if ($enrollConfigs -and $enrollConfigs['value']) { @($enrollConfigs['value']) } else { @() })
     $platformRestrictions = $enrollConfigList | Where-Object {
         $_['@odata.type'] -eq '#microsoft.graph.deviceEnrollmentPlatformRestrictionsConfiguration'
     }

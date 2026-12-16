@@ -171,7 +171,7 @@ try {
     Write-Verbose "Fetching service principals..."
     $spUri = '/v1.0/servicePrincipals?$select=id,appId,displayName,appOwnerOrganizationId,servicePrincipalType,keyCredentials,passwordCredentials,accountEnabled&$top=999'
     $spResponse = Invoke-SafeGraphRequest -ExpectCollection -Uri $spUri
-    $allServicePrincipals = if ($spResponse -and $spResponse['value']) { @($spResponse['value']) } else { @() }
+    $allServicePrincipals = @(if ($spResponse -and $spResponse['value']) { @($spResponse['value']) } else { @() })
     $sw.Stop()
     Write-Verbose "Fetched $($allServicePrincipals.Count) service principals in $($sw.Elapsed.TotalSeconds.ToString('F1'))s"
 }
@@ -192,7 +192,7 @@ try {
     Write-Verbose "Fetching directory role assignments for service principals..."
     $roleAssignUri = '/v1.0/roleManagement/directory/roleAssignments?$top=999'
     $roleResponse = Invoke-SafeGraphRequest -ExpectCollection -Uri $roleAssignUri
-    $allRoleAssignments = if ($roleResponse -and $roleResponse['value']) { @($roleResponse['value']) } else { @() }
+    $allRoleAssignments = @(if ($roleResponse -and $roleResponse['value']) { @($roleResponse['value']) } else { @() })
 
     foreach ($assignment in $allRoleAssignments) {
         $principalId = $assignment['principalId']
@@ -236,7 +236,7 @@ try {
     Write-Verbose "Bulk-fetching oauth2 permission grants..."
     $oauthUri = '/v1.0/oauth2PermissionGrants?$top=999'
     $oauthResponse = Invoke-SafeGraphRequest -ExpectCollection -Uri $oauthUri
-    $allOAuth2 = if ($oauthResponse -and $oauthResponse['value']) { @($oauthResponse['value']) } else { @() }
+    $allOAuth2 = @(if ($oauthResponse -and $oauthResponse['value']) { @($oauthResponse['value']) } else { @() })
 
     foreach ($grant in $allOAuth2) {
         $grantClientId = $grant['clientId']
@@ -262,7 +262,7 @@ try {
     if ($graphSpIdValue) {
         $araUri = "/v1.0/servicePrincipals/$graphSpIdValue/appRoleAssignedTo?`$top=999"
         $araResponse = Invoke-SafeGraphRequest -ExpectCollection -Uri $araUri
-        $allAssigned = if ($araResponse -and $araResponse['value']) { @($araResponse['value']) } else { @() }
+        $allAssigned = @(if ($araResponse -and $araResponse['value']) { @($araResponse['value']) } else { @() })
 
         foreach ($a in $allAssigned) {
             $principalId = $a['principalId']
@@ -284,7 +284,7 @@ try {
     Write-Verbose "Fetching app registrations..."
     $appUri = "/v1.0/applications?`$select=id,appId,displayName,signInAudience,web,spa,publicClient&`$top=999"
     $appResponse = Invoke-SafeGraphRequest -ExpectCollection -Uri $appUri
-    $allAppRegistrations = if ($appResponse -and $appResponse['value']) { @($appResponse['value']) } else { @() }
+    $allAppRegistrations = @(if ($appResponse -and $appResponse['value']) { @($appResponse['value']) } else { @() })
     Write-Verbose "Fetched $($allAppRegistrations.Count) app registrations"
 }
 catch {
@@ -458,7 +458,7 @@ try {
     $msFpDelegated = @()
     foreach ($sp in $thirdPartyForeignApps) {
         foreach ($grant in (Get-SpOAuth2Grants -SpId $sp['id'])) {
-            $scopes = if ($grant['scope']) { $grant['scope'] -split '\s+' } else { @() }
+            $scopes = @(if ($grant['scope']) { $grant['scope'] -split '\s+' } else { @() })
             foreach ($scope in $scopes) {
                 if ($scope -in $dangerousDelegatedPermissions) { $foreignDangerousDelegated += "$($sp['displayName']): $scope" }
             }
@@ -466,7 +466,7 @@ try {
     }
     foreach ($sp in $msFirstPartyForeignApps) {
         foreach ($grant in (Get-SpOAuth2Grants -SpId $sp['id'])) {
-            $scopes = if ($grant['scope']) { $grant['scope'] -split '\s+' } else { @() }
+            $scopes = @(if ($grant['scope']) { $grant['scope'] -split '\s+' } else { @() })
             foreach ($scope in $scopes) {
                 if ($scope -in $dangerousDelegatedPermissions) { $msFpDelegated += "$($sp['displayName']): $scope" }
             }
@@ -536,7 +536,7 @@ try {
     $excessivePerms = @()
 
     foreach ($sp in $regularApps | Where-Object { $_['accountEnabled'] -eq $true }) {
-        $appRoles = Get-SpAppRoleAssignments -SpId $sp['id']
+        $appRoles = @(Get-SpAppRoleAssignments -SpId $sp['id'])
         if ($appRoles.Count -gt 10) {
             $excessivePerms += "$($sp['displayName']) ($($appRoles.Count) permissions)"
         }
@@ -597,7 +597,7 @@ try {
     $miDangerousPerms = @()
 
     foreach ($mi in $managedIdentities) {
-        $appRoles = Get-SpAppRoleAssignments -SpId $mi['id']
+        $appRoles = @(Get-SpAppRoleAssignments -SpId $mi['id'])
         foreach ($role in $appRoles) {
             $permId = $role['appRoleId']
             if ($permId -and $graphPermissionMap.ContainsKey($permId)) {
@@ -666,7 +666,7 @@ try {
     })
 
     foreach ($sp in $internalApps) {
-        $appRoles = Get-SpAppRoleAssignments -SpId $sp['id']
+        $appRoles = @(Get-SpAppRoleAssignments -SpId $sp['id'])
         foreach ($role in $appRoles) {
             $permId = $role['appRoleId']
             if ($permId -and $graphPermissionMap.ContainsKey($permId)) {
@@ -819,7 +819,7 @@ try {
     $privilegedWithOwners = @()
 
     foreach ($sp in $regularApps) {
-        $appRoles = Get-SpAppRoleAssignments -SpId $sp['id']
+        $appRoles = @(Get-SpAppRoleAssignments -SpId $sp['id'])
         $hasTier0 = $false
         foreach ($role in $appRoles) {
             $permId = $role['appRoleId']
@@ -835,7 +835,7 @@ try {
         try {
             $ownersUri = "/v1.0/servicePrincipals/$($sp['id'])/owners?`$select=id,displayName"
             $ownersResp = Invoke-SafeGraphRequest -ExpectCollection -Method GET -Uri $ownersUri -ErrorAction Stop
-            $owners = if ($ownersResp -and $ownersResp['value']) { @($ownersResp['value']) } else { @() }
+            $owners = @(if ($ownersResp -and $ownersResp['value']) { @($ownersResp['value']) } else { @() })
             if ($owners.Count -gt 0) {
                 $ownerNames = ($owners | ForEach-Object { $_['displayName'] }) -join ', '
                 $privilegedWithOwners += "$($sp['displayName']) (owners: $ownerNames)"
@@ -874,7 +874,7 @@ try {
         try {
             $ownersUri = "/v1.0/servicePrincipals/$($sp['id'])/owners?`$select=id,displayName"
             $ownersResp = Invoke-SafeGraphRequest -ExpectCollection -Method GET -Uri $ownersUri -ErrorAction Stop
-            $owners = if ($ownersResp -and $ownersResp['value']) { @($ownersResp['value']) } else { @() }
+            $owners = @(if ($ownersResp -and $ownersResp['value']) { @($ownersResp['value']) } else { @() })
             if ($owners.Count -gt 0) {
                 $ownerNames = ($owners | ForEach-Object { $_['displayName'] }) -join ', '
                 $roleAppsWithOwners += "$($sp['displayName']) (owners: $ownerNames)"
@@ -915,7 +915,7 @@ try {
         try {
             $ownersUri = "/v1.0/servicePrincipals/$($sp['id'])/owners?`$select=id"
             $ownersResp = Invoke-SafeGraphRequest -ExpectCollection -Method GET -Uri $ownersUri -ErrorAction Stop
-            $owners = if ($ownersResp -and $ownersResp['value']) { @($ownersResp['value']) } else { @() }
+            $owners = @(if ($ownersResp -and $ownersResp['value']) { @($ownersResp['value']) } else { @() })
             if ($owners.Count -eq 0) {
                 $orphanedApps += $sp['displayName']
             }
@@ -948,7 +948,7 @@ try {
     $unusedPrivileged = @()
 
     foreach ($sp in $regularApps) {
-        $appRoles = Get-SpAppRoleAssignments -SpId $sp['id']
+        $appRoles = @(Get-SpAppRoleAssignments -SpId $sp['id'])
         $hasTier0 = $false
         foreach ($role in $appRoles) {
             $permId = $role['appRoleId']
