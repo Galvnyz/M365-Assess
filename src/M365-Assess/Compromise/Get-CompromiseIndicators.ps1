@@ -15,6 +15,10 @@
       IOC-CONSENT-001    Consent or permission grants for high-impact scopes
       IOC-SPCRED-001     Credentials added to applications or service principals
       IOC-ROLEADD-001    Members added to privileged directory roles
+      IOC-FEDERATION-001 Domain authentication or federation settings changed
+      IOC-CATAMPER-001   Conditional Access policies disabled, deleted or given new exclusions
+      IOC-MFAMETHOD-001  Authentication methods registered by another principal or soon after an admin password reset
+      IOC-PARTNER-001    Partner relationships or cross-tenant access and sync settings added or changed
 
     Every check reports through Add-IndicatorSetting, which only allows a
     clean result when the whole set was examined. A failed or partial query
@@ -253,27 +257,44 @@ function ConvertTo-AuditIndicator {
 function Get-DirectoryAuditEvent {
     <#
     .SYNOPSIS
-        Reads directory audit events for a list of activity names.
+        Reads directory audit events for a list of activity names or categories.
     .DESCRIPTION
-        One filtered query per activity keeps each result set small enough to
-        page completely. Returns the events together with coverage, so the
-        caller can tell "no events" from "query failed".
+        One filtered query per activity name keeps each result set small enough
+        to page completely. Low-volume categories (Policy, cross-tenant
+        settings) can be read whole with -Category, so activity names whose
+        casing varies between tenants are matched by the caller instead of by
+        an exact server-side filter. Returns the events together with coverage,
+        so the caller can tell "no events" from "query failed".
+    .PARAMETER ActivityName
+        Activity display names, one query each.
+    .PARAMETER Category
+        Audit categories, one query each, returning every event in the category.
+    .PARAMETER Since
+        ISO 8601 UTC start of the window.
     #>
     [CmdletBinding()]
     [OutputType([PSCustomObject])]
     param(
-        [Parameter(Mandatory)]
-        [string[]]$ActivityName,
+        [Parameter()]
+        [string[]]$ActivityName = @(),
+
+        [Parameter()]
+        [string[]]$Category = @(),
 
         [Parameter(Mandatory)]
         [string]$Since
     )
 
+    $queries = @(
+        foreach ($name in $ActivityName) { [PSCustomObject]@{ Label = $name; Filter = "activityDisplayName eq '$name'" } }
+        foreach ($categoryName in $Category) { [PSCustomObject]@{ Label = "category $categoryName"; Filter = "category eq '$categoryName'" } }
+    )
+
     $events = [System.Collections.Generic.List[object]]::new()
     $errors = [System.Collections.Generic.List[string]]::new()
     $succeeded = 0
-    foreach ($name in $ActivityName) {
-        $filter = "activityDateTime ge $Since and activityDisplayName eq '$name'"
+    foreach ($query in $queries) {
+        $filter = "activityDateTime ge $Since and $($query.Filter)"
         $uri = '/v1.0/auditLogs/directoryAudits?$filter=' + [uri]::EscapeDataString($filter) + '&$top=500'
         try {
             # Warnings are left on the stream: the orchestrator uses them to
@@ -285,14 +306,207 @@ function Get-DirectoryAuditEvent {
             $succeeded++
         }
         catch {
-            $errors.Add("Audit query for '$name' failed: $($_.Exception.Message)")
+            $errors.Add("Audit query for '$($query.Label)' failed: $($_.Exception.Message)")
         }
     }
 
     [PSCustomObject]@{
         Events   = $events
-        Coverage = New-CollectionCoverage -Scope 'audit queries' -Total $ActivityName.Count -Examined $succeeded -Errors $errors
+        Coverage = New-CollectionCoverage -Scope 'audit queries' -Total $queries.Count -Examined $succeeded -Errors $errors
     }
+}
+
+function Test-AuditActivity {
+    <#
+    .SYNOPSIS
+        Returns $true when an audit event's activity name is in a list.
+    .DESCRIPTION
+        Case-insensitive, and treats en and em dashes as hyphens, because the
+        same activity is spelled differently across tenants and API versions.
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param(
+        [Parameter(Mandatory)]
+        [object]$AuditEvent,
+
+        [Parameter(Mandatory)]
+        [string[]]$Name
+    )
+
+    $normalise = { param($text) ("$text" -replace '[\u2013\u2014]', '-').Trim().ToLowerInvariant() }
+    $activity = & $normalise (Get-AuditValue -Item $AuditEvent -Name 'activityDisplayName')
+    foreach ($candidate in $Name) {
+        if ($activity -eq (& $normalise $candidate)) { return $true }
+    }
+    return $false
+}
+
+function Test-AuditSucceeded {
+    <#
+    .SYNOPSIS
+        Returns $false only for audit events recorded as failed.
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param(
+        [Parameter(Mandatory)]
+        [object]$AuditEvent
+    )
+
+    $result = "$(Get-AuditValue -Item $AuditEvent -Name 'result')"
+    return (-not $result -or $result -eq 'success')
+}
+
+function Get-AuditTime {
+    <#
+    .SYNOPSIS
+        Returns an audit event's activityDateTime as a UTC DateTime, or $null.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [object]$AuditEvent
+    )
+
+    $value = Get-AuditValue -Item $AuditEvent -Name 'activityDateTime'
+    if ($value -is [datetime]) { return $value.ToUniversalTime() }
+    $parsed = [datetime]::MinValue
+    $styles = [System.Globalization.DateTimeStyles]::AdjustToUniversal -bor [System.Globalization.DateTimeStyles]::AssumeUniversal
+    if ([datetime]::TryParse("$value", [System.Globalization.CultureInfo]::InvariantCulture, $styles, [ref]$parsed)) { return $parsed }
+    return $null
+}
+
+function Get-AuditPrincipal {
+    <#
+    .SYNOPSIS
+        Returns the initiating user and the first target of an audit event.
+    .DESCRIPTION
+        Names are lower-cased user principal names where present, otherwise
+        object ids, so actor and target can be compared.
+    #>
+    [CmdletBinding()]
+    [OutputType([PSCustomObject])]
+    param(
+        [Parameter(Mandatory)]
+        [object]$AuditEvent
+    )
+
+    $user = Get-AuditValue -Item (Get-AuditValue -Item $AuditEvent -Name 'initiatedBy') -Name 'user'
+    $target = @(Get-AuditValue -Item $AuditEvent -Name 'targetResources') | Where-Object { $null -ne $_ } | Select-Object -First 1
+    [PSCustomObject]@{
+        ActorUpn  = "$(Get-AuditValue -Item $user -Name 'userPrincipalName')".ToLowerInvariant()
+        ActorId   = "$(Get-AuditValue -Item $user -Name 'id')".ToLowerInvariant()
+        TargetUpn = "$(Get-AuditValue -Item $target -Name 'userPrincipalName')".ToLowerInvariant()
+        TargetId  = "$(Get-AuditValue -Item $target -Name 'id')".ToLowerInvariant()
+    }
+}
+
+function ConvertFrom-AuditJson {
+    <#
+    .SYNOPSIS
+        Parses a modified-property value that holds JSON, or returns $null.
+    .DESCRIPTION
+        Audit values are sometimes JSON text and sometimes JSON text wrapped in
+        a JSON string, so a string result is parsed a second time.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter()]
+        [AllowNull()]
+        [AllowEmptyString()]
+        [string]$Text
+    )
+
+    if ([string]::IsNullOrWhiteSpace($Text)) { return $null }
+    $value = $Text
+    for ($attempt = 0; $attempt -lt 2; $attempt++) {
+        try { $value = $value | ConvertFrom-Json -AsHashtable -Depth 32 -ErrorAction Stop }
+        catch { return $null }
+        if ($value -isnot [string]) { return $value }
+    }
+    return $null
+}
+
+function Get-ConditionalAccessChange {
+    <#
+    .SYNOPSIS
+        Describes the tampering-relevant parts of a Conditional Access update.
+    .DESCRIPTION
+        Compares the policy before and after the change. Returns one line per
+        finding: the policy was switched off or to report-only, or users,
+        groups, roles, applications, locations or platforms were added to an
+        exclude list. Returns an empty list when neither happened, and $null
+        when the change could not be read from the event.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [object]$AuditEvent
+    )
+
+    $before = $null
+    $after = $null
+    foreach ($target in @(Get-AuditValue -Item $AuditEvent -Name 'targetResources')) {
+        foreach ($modified in @(Get-AuditValue -Item $target -Name 'modifiedProperties')) {
+            if ($null -eq $modified) { continue }
+            $candidate = ConvertFrom-AuditJson -Text "$(Get-AuditValue -Item $modified -Name 'newValue')"
+            if ($candidate -is [System.Collections.IDictionary] -and ($candidate.Keys | Where-Object { $_ -match '^(conditions|state)$' })) {
+                $after = $candidate
+                $before = ConvertFrom-AuditJson -Text "$(Get-AuditValue -Item $modified -Name 'oldValue')"
+                break
+            }
+        }
+        if ($after) { break }
+    }
+    if ($null -eq $after) { return $null }
+
+    $getState = {
+        param($policy)
+        if ($policy -isnot [System.Collections.IDictionary]) { return '' }
+        $key = @($policy.Keys | Where-Object { $_ -match '^state$' }) | Select-Object -First 1
+        if ($key) { "$($policy[$key])" } else { '' }
+    }
+    $getExclusions = {
+        param($node, $path)
+        $found = [System.Collections.Generic.List[string]]::new()
+        if ($node -is [System.Collections.IDictionary]) {
+            foreach ($key in $node.Keys) {
+                $value = $node[$key]
+                if ("$key" -match '^exclude') {
+                    foreach ($item in @($value)) {
+                        if ($null -ne $item -and "$item" -ne '') { $found.Add("${key}: $item") }
+                    }
+                }
+                elseif ($value -is [System.Collections.IDictionary] -or $value -is [System.Collections.IList]) {
+                    foreach ($entry in (& $getExclusions $value "$path/$key")) { $found.Add($entry) }
+                }
+            }
+        }
+        elseif ($node -is [System.Collections.IList]) {
+            foreach ($item in $node) {
+                foreach ($entry in (& $getExclusions $item $path)) { $found.Add($entry) }
+            }
+        }
+        return $found.ToArray()
+    }
+
+    $changes = [System.Collections.Generic.List[string]]::new()
+    $oldState = & $getState $before
+    $newState = & $getState $after
+    if ($oldState -eq 'enabled' -and $newState -eq 'disabled') { $changes.Add('policy turned off') }
+    elseif ($oldState -eq 'enabled' -and $newState -eq 'enabledForReportingButNotEnforced') { $changes.Add('policy switched to report-only') }
+
+    if ($before -is [System.Collections.IDictionary]) {
+        $oldExclusions = @(& $getExclusions $before '')
+        $added = @(& $getExclusions $after '' | Where-Object { $oldExclusions -notcontains $_ } | Select-Object -Unique)
+        if ($added.Count -gt 0) {
+            $shown = @($added | Select-Object -First 5) -join '; '
+            if ($added.Count -gt 5) { $shown += " (+$($added.Count - 5) more)" }
+            $changes.Add("exclusions added: $shown")
+        }
+    }
+    return , $changes
 }
 
 # ==================================================================
@@ -615,6 +829,190 @@ if ($Scope -in @('All', 'Directory')) {
         EvidenceSource     = 'Graph /auditLogs/directoryAudits'
         PermissionRequired = 'AuditLog.Read.All, Directory.Read.All'
         Limitations        = "$retentionNote Covers direct and eligible assignments to a fixed list of high-privilege roles; role activations through PIM and custom roles are not listed. $cleanResultNote"
+    }
+    Add-IndicatorSetting @settingParams
+
+    # ------------------------------------------------------------------
+    # Tampering indicators (#1057). Activity names and categories are kept
+    # in this one table; names come from the Entra audit activity reference.
+    # ------------------------------------------------------------------
+    $tamperActivity = @{
+        Federation        = @('Set domain authentication', 'Set federation settings on domain')
+        ConditionalAccess = @('Update conditional access policy', 'Delete conditional access policy', 'Update security defaults')
+        MethodByOther     = @('Admin registered security info', 'Admin updated security info', 'Create Temporary Access Pass method for user')
+        MethodBySelf      = @('User registered security info')
+        AdminReset        = @('Reset user password')
+        Partner           = @('Add partner to company')
+        PartnerCategory   = @('CrossTenantAccessSettings', 'CrossTenantIdentitySyncSettings')
+    }
+
+    # ---- IOC-FEDERATION-001 ----
+    $federationAudit = Get-DirectoryAuditEvent -Since $since -ActivityName $tamperActivity.Federation
+    $federationHits = foreach ($auditEvent in $federationAudit.Events) {
+        if (-not (Test-AuditSucceeded -AuditEvent $auditEvent)) { continue }
+        $changed = @(@(
+            foreach ($target in @(Get-AuditValue -Item $auditEvent -Name 'targetResources')) {
+                foreach ($modified in @(Get-AuditValue -Item $target -Name 'modifiedProperties')) {
+                    $propertyName = Get-AuditValue -Item $modified -Name 'displayName'
+                    if ($propertyName) { "$propertyName" }
+                }
+            }
+        ) | Select-Object -Unique)
+        $detail = if ((Get-AuditValue -Item $auditEvent -Name 'activityDisplayName') -match 'federation settings') { 'Federation settings changed on domain' } else { 'Domain authentication changed' }
+        if ($changed.Count -gt 0) { $detail += " ($($changed -join ', '))" }
+        ConvertTo-AuditIndicator -AuditEvent $auditEvent -Detail $detail
+    }
+    $settingParams = @{
+        CheckId            = 'IOC-FEDERATION-001'
+        Category           = 'Directory Indicators'
+        Setting            = 'Domain federation or authentication changes'
+        Coverage           = $federationAudit.Coverage
+        Indicators         = @($federationHits)
+        HitStatus          = 'Warning'
+        Window             = $auditWindow
+        RecommendedValue   = 'Every change to how a domain authenticates matches a planned change'
+        Remediation        = 'Confirm each change with the identity team. An attacker who federates a domain to an identity provider they control can sign in as any user of that domain, bypassing passwords and MFA. If unexpected: set the domain back to managed or restore the original federation settings (issuer, signing certificate, sign-in URLs), then review every sign-in for the domain since the change.'
+        EvidenceSource     = 'Graph /auditLogs/directoryAudits'
+        PermissionRequired = 'AuditLog.Read.All, Directory.Read.All'
+        Limitations        = "$retentionNote Automatic AD FS token-signing certificate renewals also appear here. External identity providers for guest users (SAML/WS-Fed B2B federation) are not covered. $cleanResultNote"
+    }
+    Add-IndicatorSetting @settingParams
+
+    # ---- IOC-CATAMPER-001 ----
+    # The Policy category is small, so it is read whole and matched here:
+    # Conditional Access activity names differ in letter case across tenants.
+    $caAudit = Get-DirectoryAuditEvent -Since $since -Category 'Policy'
+    $caHits = foreach ($auditEvent in $caAudit.Events) {
+        if (-not (Test-AuditActivity -AuditEvent $auditEvent -Name $tamperActivity.ConditionalAccess)) { continue }
+        if (-not (Test-AuditSucceeded -AuditEvent $auditEvent)) { continue }
+        $activity = "$(Get-AuditValue -Item $auditEvent -Name 'activityDisplayName')"
+        if ($activity -match '(?i)^delete') {
+            ConvertTo-AuditIndicator -AuditEvent $auditEvent -Detail 'Conditional Access policy deleted'
+            continue
+        }
+        if ($activity -match '(?i)security defaults') {
+            $newValue = @(Get-AuditModifiedValue -AuditEvent $auditEvent) -join ', '
+            $detail = 'Security defaults setting changed'
+            if ($newValue) { $detail += " (new value: $newValue)" }
+            ConvertTo-AuditIndicator -AuditEvent $auditEvent -Detail $detail
+            continue
+        }
+        $changes = Get-ConditionalAccessChange -AuditEvent $auditEvent
+        if ($null -eq $changes) {
+            # Change not readable: surface it instead of assuming it is harmless.
+            ConvertTo-AuditIndicator -AuditEvent $auditEvent -Detail 'Conditional Access policy updated; the change could not be read from the audit event'
+        }
+        elseif ($changes.Count -gt 0) {
+            ConvertTo-AuditIndicator -AuditEvent $auditEvent -Detail "Conditional Access policy weakened: $($changes -join '; ')"
+        }
+    }
+    $settingParams = @{
+        CheckId            = 'IOC-CATAMPER-001'
+        Category           = 'Directory Indicators'
+        Setting            = 'Conditional Access policies weakened'
+        Coverage           = $caAudit.Coverage
+        Indicators         = @($caHits)
+        HitStatus          = 'Warning'
+        Window             = $auditWindow
+        RecommendedValue   = 'Every Conditional Access policy that was turned off, deleted or given new exclusions matches an approved change'
+        Remediation        = 'Confirm each change with the person who made it. Attackers turn off or exclude themselves from MFA and device policies to keep access. If unexpected: restore the policy (Entra admin center > Conditional Access > Policies, or the policy backup), remove the added exclusions, and investigate the actor account and every excluded account as compromised.'
+        EvidenceSource     = 'Graph /auditLogs/directoryAudits (category Policy)'
+        PermissionRequired = 'AuditLog.Read.All, Directory.Read.All'
+        Limitations        = "$retentionNote Flags policies deleted, turned off or set to report-only, new exclude entries (users, groups, roles, applications, locations, platforms) and security defaults changes. Exclusions are shown as object ids. Changes to included users or grant controls are not flagged. $cleanResultNote"
+    }
+    Add-IndicatorSetting @settingParams
+
+    # ---- IOC-MFAMETHOD-001 ----
+    $methodAudit = Get-DirectoryAuditEvent -Since $since -ActivityName (@($tamperActivity.MethodByOther) + @($tamperActivity.MethodBySelf) + @($tamperActivity.AdminReset))
+    $resetsByTarget = @{}
+    foreach ($auditEvent in $methodAudit.Events) {
+        if (-not (Test-AuditActivity -AuditEvent $auditEvent -Name $tamperActivity.AdminReset)) { continue }
+        if (-not (Test-AuditSucceeded -AuditEvent $auditEvent)) { continue }
+        $who = Get-AuditPrincipal -AuditEvent $auditEvent
+        $when = Get-AuditTime -AuditEvent $auditEvent
+        if ($null -eq $when) { continue }
+        foreach ($key in @($who.TargetUpn, $who.TargetId) | Where-Object { $_ }) {
+            # A user resetting their own password is not an admin reset.
+            if ($key -in @($who.ActorUpn, $who.ActorId)) { continue }
+            if (-not $resetsByTarget.ContainsKey($key)) { $resetsByTarget[$key] = [System.Collections.Generic.List[object]]::new() }
+            $resetsByTarget[$key].Add([PSCustomObject]@{ Time = $when; Actor = if ($who.ActorUpn) { $who.ActorUpn } else { $who.ActorId } })
+        }
+    }
+    $resetWindowHours = 24
+    $methodHits = foreach ($auditEvent in $methodAudit.Events) {
+        if (Test-AuditActivity -AuditEvent $auditEvent -Name $tamperActivity.AdminReset) { continue }
+        if (-not (Test-AuditSucceeded -AuditEvent $auditEvent)) { continue }
+        $who = Get-AuditPrincipal -AuditEvent $auditEvent
+        $method = "$(Get-AuditValue -Item $auditEvent -Name 'resultReason')"
+        $methodText = if ($method) { " ($method)" } else { '' }
+        if (Test-AuditActivity -AuditEvent $auditEvent -Name $tamperActivity.MethodByOther) {
+            ConvertTo-AuditIndicator -AuditEvent $auditEvent -Detail "Authentication method registered or changed by an administrator$methodText"
+            continue
+        }
+        $actorKnown = [bool]($who.ActorUpn -or $who.ActorId)
+        $sameUser = ($who.ActorUpn -and $who.ActorUpn -eq $who.TargetUpn) -or ($who.ActorId -and $who.ActorId -eq $who.TargetId)
+        if ($actorKnown -and ($who.TargetUpn -or $who.TargetId) -and -not $sameUser) {
+            ConvertTo-AuditIndicator -AuditEvent $auditEvent -Detail "Authentication method registered for this user by another account$methodText"
+            continue
+        }
+        $when = Get-AuditTime -AuditEvent $auditEvent
+        if ($null -eq $when) { continue }
+        $priorReset = foreach ($key in @($who.TargetUpn, $who.TargetId) | Where-Object { $_ }) {
+            if ($resetsByTarget.ContainsKey($key)) {
+                $resetsByTarget[$key] | Where-Object { $_.Time -le $when -and ($when - $_.Time).TotalHours -le $resetWindowHours }
+            }
+        }
+        $priorReset = @($priorReset) | Sort-Object -Property Time -Descending | Select-Object -First 1
+        if ($priorReset) {
+            $hours = [math]::Round(($when - $priorReset.Time).TotalHours, 1)
+            ConvertTo-AuditIndicator -AuditEvent $auditEvent -Detail "Authentication method registered $hours hour(s) after $($priorReset.Actor) reset the password$methodText"
+        }
+    }
+    $settingParams = @{
+        CheckId            = 'IOC-MFAMETHOD-001'
+        Category           = 'Directory Indicators'
+        Setting            = 'Authentication methods registered by another account or after an admin reset'
+        Coverage           = $methodAudit.Coverage
+        Indicators         = @($methodHits)
+        HitStatus          = 'Warning'
+        Window             = $auditWindow
+        RecommendedValue   = 'Every method registered by an administrator, or soon after an administrator reset the password, was requested by the user'
+        Remediation        = 'Confirm with the user, by a channel other than email or the new method, that they asked for the reset or registration. Help-desk social engineering (a caller asks for a password reset, then registers their own authenticator) is a common takeover route. If unexpected: delete the method, reset the password, revoke sessions (Revoke-MgUserSignInSession) and review the sign-ins that used it.'
+        EvidenceSource     = 'Graph /auditLogs/directoryAudits'
+        PermissionRequired = 'AuditLog.Read.All, Directory.Read.All'
+        Limitations        = "$retentionNote Flags methods and Temporary Access Passes created by an administrator, methods registered for a user by a different account, and methods a user registered within $resetWindowHours hours after another account reset their password. A reset outside the window is not linked. $cleanResultNote"
+    }
+    Add-IndicatorSetting @settingParams
+
+    # ---- IOC-PARTNER-001 ----
+    $partnerAudit = Get-DirectoryAuditEvent -Since $since -ActivityName $tamperActivity.Partner -Category $tamperActivity.PartnerCategory
+    $partnerHits = foreach ($auditEvent in $partnerAudit.Events) {
+        if (-not (Test-AuditSucceeded -AuditEvent $auditEvent)) { continue }
+        $activity = "$(Get-AuditValue -Item $auditEvent -Name 'activityDisplayName')"
+        $category = "$(Get-AuditValue -Item $auditEvent -Name 'category')"
+        if (Test-AuditActivity -AuditEvent $auditEvent -Name $tamperActivity.Partner) {
+            ConvertTo-AuditIndicator -AuditEvent $auditEvent -Detail 'Delegated admin partner added to the tenant'
+        }
+        elseif ($category -eq 'CrossTenantIdentitySyncSettings' -and $activity -match '(?i)^(create|update)') {
+            ConvertTo-AuditIndicator -AuditEvent $auditEvent -Detail "Cross-tenant sync setting changed, which can let another tenant provision users here: $activity"
+        }
+        elseif ($category -eq 'CrossTenantAccessSettings' -and $activity -match '(?i)^(add|update|reset)') {
+            ConvertTo-AuditIndicator -AuditEvent $auditEvent -Detail "Cross-tenant access setting changed: $activity"
+        }
+    }
+    $settingParams = @{
+        CheckId            = 'IOC-PARTNER-001'
+        Category           = 'Directory Indicators'
+        Setting            = 'Partner and cross-tenant access changes'
+        Coverage           = $partnerAudit.Coverage
+        Indicators         = @($partnerHits)
+        HitStatus          = 'Warning'
+        Window             = $auditWindow
+        RecommendedValue   = 'Every new partner relationship and cross-tenant access or sync change matches an approved change'
+        Remediation        = 'Confirm each change with the person who approved it. An attacker with admin rights can add a partner or a trusted tenant to keep access that survives password resets, or enable cross-tenant sync to plant accounts. If unexpected: remove the partner relationship (Microsoft 365 admin center > Settings > Partner relationships) or the cross-tenant setting (Entra admin center > External Identities > Cross-tenant access settings), then review what the partner or tenant accessed.'
+        EvidenceSource     = 'Graph /auditLogs/directoryAudits'
+        PermissionRequired = 'AuditLog.Read.All, Directory.Read.All'
+        Limitations        = "$retentionNote Covers delegated admin (DAP) partner additions and cross-tenant access and identity sync settings. Granular delegated admin (GDAP) relationships are approved through Partner Center and are not confirmed to appear in this log; review standing partner access under Settings > Partner relationships. $cleanResultNote"
     }
     Add-IndicatorSetting @settingParams
 }

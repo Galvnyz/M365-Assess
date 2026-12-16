@@ -4,8 +4,27 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ## [Unreleased]
 
+### Added
+
+- **Four tampering indicators in the Compromise section** (#1057), all read from the
+  directory audit log with the access the section already has:
+  `IOC-FEDERATION-001` (domain federation or authentication changes),
+  `IOC-CATAMPER-001` (Conditional Access policies deleted, turned off, set to
+  report-only or given new exclusions, and security defaults changes),
+  `IOC-MFAMETHOD-001` (authentication methods or Temporary Access Passes created by
+  an administrator or another account, or registered within 24 hours of an admin
+  password reset) and `IOC-PARTNER-001` (delegated admin partners and cross-tenant
+  access or sync changes). Like the first six, they report Unknown rather than Pass
+  when an audit query fails.
+
 ### Fixed
 
+- **Bridge JSON is written on runs without the Tenant section** (#1061). A
+  `-Section Compromise` run skipped `_Assessment_<domain>.json` because the tenant
+  ID came only from the Tenant section. The report now falls back to the connected
+  tenant ID (passed by the orchestrator, or read from the assessment log when a
+  report is regenerated), writes `tenantId: null` if none is known, and report
+  warnings are logged at WARN in `_Assessment-Log_*.txt` instead of only on screen.
 - **SOC 2 `S-04` reported a false Fail for admin phishing-resistant MFA**: it
   looked up each Global Administrator with `$filter=id eq '...'`, which the
   registration report rejects with HTTP 400, and the error was swallowed, so
@@ -14,6 +33,45 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
   FIDO2, passkey, Windows Hello and certificate spellings count, and an admin
   whose record cannot be read gives Review instead of Fail. `ENTRA-ADMIN-004`
   accepts the same method names. Found while fixing #1073.
+- **A bad `-AssessmentDecisionsPath` no longer costs the reports from a completed
+  run.** A missing or malformed decisions file now fails before any connection
+  work. A tenant mismatch, or a run where the tenant GUID was not collected, skips
+  the decisions with a warning and still writes the HTML and XLSX reports. Runs
+  without the Tenant section now check decisions against the Graph tenant GUID,
+  and regenerating such a folder's reports uses its saved decisions.
+
+- **Findings showed default impact, rationale, references and effort** (#1052):
+  the registry loader dropped those fields, so every finding read as medium
+  effort with no narrative or links. They now come from the CheckID entry, with
+  effort mapped from its complexity (1-2 small, 3 medium, 4-5 large), which also
+  moves some findings between the Now, Soon and Later remediation lanes. The
+  finding's MITRE ATT&CK panel now reads the framework mapping: it lists the
+  parent techniques when there are eight or fewer, otherwise their count.
+
+### Removed
+
+- `Export-ComplianceOverview`, the pre-React compliance overview renderer. Nothing
+  called it, so the licence-gating list it read never reached a report (#1052).
+
+- **Baseline drift compared the wrong rows and hid lost assurance** (#1051):
+  rows were paired on the sub-numbered CheckId, which follows collection order,
+  so adding, removing or reordering one policy compared others against the wrong
+  baseline row. Rows are now paired on the check and its Setting name. A check
+  that passed at baseline and is now Unknown, Skipped, Review or not licensed is
+  reported as **Loss of assurance** instead of Modified, and across registry
+  versions a check the registry still defines that produced no rows is Removed,
+  not SchemaRemoved.
+
+- **More checks passed on data that could not be read** (#1048):
+  `EXO-SHAREDMBX-001` counted a shared mailbox whose account lookup failed as
+  disabled, and read only the first 100 shared mailboxes; it now reads all of
+  them and reports Unknown when any account could not be checked. The Critical
+  Exposure admin checks (`ENTRA-STALEADMIN-001`, `ENTRA-SYNCADMIN-001`,
+  `CA-EXCLUSION-001`, `ENTRA-ROLEGROUP-001`) passed on whichever admin roles
+  were readable; they now report Unknown when a role lookup failed, and admins
+  whose sign-in activity could not be read are no longer listed as never
+  signed in. `ENTRA-ADMIN-004` reports Unknown instead of disappearing when the
+  Global Administrator list or registration lookup cannot be read.
 
 - **More checks passed on data that could not be read** (#1048):
   `EXO-SHAREDMBX-001` counted a shared mailbox whose account lookup failed as

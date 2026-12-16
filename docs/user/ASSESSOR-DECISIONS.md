@@ -28,11 +28,15 @@ Invoke-M365Assessment -TenantId '<tenant>' -AssessmentDecisionsPath './decisions
     -AssessmentFolder './assessment' -AssessmentDecisionsPath './decisions.json'
 ```
 
-The CLI validates and copies the sidecar into the assessment folder before saving
-baselines. Report regeneration also discovers `_Assessment-Decisions.json` in
-that folder. Keep the exported file and pass it explicitly on later assessments.
-The tenant GUID must match the collected tenant; tenant display names are not
-identity keys. Invalid or mismatched sidecars stop processing.
+The CLI checks that the file exists and matches the schema before connecting, so
+a wrong path or malformed file stops the run immediately. After collection it
+checks the tenant GUID (from the Tenant section, or the Graph connection when that
+section did not run) and copies the sidecar into the assessment folder before
+saving baselines. If the tenant does not match, the run continues and writes its
+reports without decisions, with a warning in the console and the assessment log;
+fix the file and regenerate the reports. Report regeneration also discovers
+`_Assessment-Decisions.json` in that folder. Keep the exported file and pass it
+explicitly on later assessments. Tenant display names are not identity keys.
 
 Decisions match a base CheckId and exact Setting, not the row's changing numeric
 suffix. Ambiguous matches remain inactive. Accepted risk also requires the same

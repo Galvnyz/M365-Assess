@@ -104,7 +104,6 @@
         'Common\Complete-AssessmentArtifacts.ps1'
         'Common\Export-M365Remediation.ps1'
         'Common\Get-RedactionRules.ps1'
-        'Common\Export-ComplianceOverview.ps1'
         'Common\Export-FrameworkCatalog.ps1'
         'Common\Build-ValueOpportunityHtml.ps1'
         'Common\Build-DriftHtml.ps1'
