@@ -14,30 +14,6 @@
       "reason": "Not built yet."
     },
     {
-      "checkId": "ENTRA-BREAKGLASS-002",
-      "collector": "Entra",
-      "issue": 1123,
-      "reason": "Not built yet."
-    },
-    {
-      "checkId": "ENTRA-GROUP-004",
-      "collector": "Entra",
-      "issue": 1123,
-      "reason": "Not built yet."
-    },
-    {
-      "checkId": "ENTRA-GROUP-005",
-      "collector": "Entra",
-      "issue": 1123,
-      "reason": "Not built yet."
-    },
-    {
-      "checkId": "ENTRA-HYBRID-002",
-      "collector": "Entra",
-      "issue": 1123,
-      "reason": "Not built yet."
-    },
-    {
       "checkId": "INTUNE-ENCRYPTION-001",
       "collector": "Intune",
       "issue": 1125,

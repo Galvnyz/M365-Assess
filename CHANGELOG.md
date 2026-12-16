@@ -6,6 +6,14 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ### Added
 
+- **Privileged group, hybrid admin and emergency access checks (#1123)**:
+  `ENTRA-GROUP-004` fails dynamic groups in a Tier-0/1 role or a Conditional Access
+  policy whose rule uses an editable profile attribute such as department;
+  `ENTRA-GROUP-005` fails Conditional Access exclusion groups and role-holding groups
+  that are not role-assignable; `ENTRA-HYBRID-002` fails on-premises synced accounts
+  that hold a Tier-0/1 role (directly, through a group or PIM-eligible);
+  `ENTRA-BREAKGLASS-002` lists the emergency access accounts and their last sign-in
+  for review, since alert rules are not readable through Graph.
 - **Tier-0 PIM activation checks (#1120)**: `ENTRA-PIM-006` to `ENTRA-PIM-010` read the
   PIM role policies for Global Administrator, Privileged Role Administrator and
   Privileged Authentication Administrator and check activation duration (4 hours or
