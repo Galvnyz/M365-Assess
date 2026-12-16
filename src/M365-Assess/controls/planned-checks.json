@@ -8,12 +8,6 @@
       "reason": "Microsoft 365 Backup has no read API for the Graph PowerShell SDK (403 outside Backup Controller apps); see #1097."
     },
     {
-      "checkId": "DEFENDER-CLOUDAPPS-001",
-      "collector": "Defender",
-      "issue": 1124,
-      "reason": "Not built yet."
-    },
-    {
       "checkId": "ENTRA-APPS-003",
       "collector": "Entra",
       "issue": 1122,
@@ -83,30 +77,6 @@
       "checkId": "INTUNE-UPDATE-001",
       "collector": "Intune",
       "issue": 1125,
-      "reason": "Not built yet."
-    },
-    {
-      "checkId": "POWERBI-SERVICEPRINCIPAL-001",
-      "collector": "PowerBI",
-      "issue": 1124,
-      "reason": "Not built yet."
-    },
-    {
-      "checkId": "SPO-CUIACCESS-001",
-      "collector": "SharePoint",
-      "issue": 1124,
-      "reason": "Not built yet."
-    },
-    {
-      "checkId": "SPO-SWAY-001",
-      "collector": "SharePoint",
-      "issue": 1124,
-      "reason": "Not built yet."
-    },
-    {
-      "checkId": "TEAMS-GUEST-001",
-      "collector": "Teams",
-      "issue": 1124,
       "reason": "Not built yet."
     }
   ]

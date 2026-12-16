@@ -57,6 +57,7 @@ $teamsCheckCatalogue = @(
     @{ CheckId = 'TEAMS-CLIENT-002';    Category = 'Client Configuration'; Setting = 'Email Into Channel' }
     @{ CheckId = 'TEAMS-EXTACCESS-003'; Category = 'External Access';      Setting = 'External Domain Access' }
     @{ CheckId = 'TEAMS-EXTACCESS-004'; Category = 'External Access';      Setting = 'Skype for Business/Consumer Interop' }
+    @{ CheckId = 'TEAMS-GUEST-001';     Category = 'Guest Access';         Setting = 'Guest Access to Teams' }
     @{ CheckId = 'TEAMS-MEETING-001';   Category = 'Meeting Policy';       Setting = 'Anonymous Users Can Join Meeting' }
     @{ CheckId = 'TEAMS-MEETING-002';   Category = 'Meeting Policy';       Setting = 'Anonymous Users Can Start Meeting' }
     @{ CheckId = 'TEAMS-MEETING-003';   Category = 'Meeting Policy';       Setting = 'Auto-Admitted Users (Lobby Bypass)' }
@@ -277,6 +278,22 @@ try {
             Remediation      = 'Run: Set-CsTenantFederationConfiguration -AllowPublicUsers $false. Teams admin center > Users > External access > Skype users > Off.'
         }
         Add-Setting @settingParams
+
+        # TEAMS-GUEST-001 (#1124) -- org-wide guest access. Guests in Teams are a
+        # deliberate collaboration choice, so On is not a failure: it asks the reviewer
+        # to confirm guest calling, meeting and messaging are limited to what is needed.
+        $guestKnown = $teamsClientConfig.ContainsKey('allowGuestUser')
+        $allowGuest = $teamsClientConfig['allowGuestUser']
+        $settingParams = @{
+            Category         = 'Guest Access'
+            Setting          = 'Guest Access to Teams'
+            CurrentValue     = if (-not $guestKnown) { 'Not returned by Graph' } elseif ($allowGuest) { 'On' } else { 'Off' }
+            RecommendedValue = 'Off, or on with guest calling, meeting and messaging limited to what is needed'
+            Status           = if ($guestKnown -and -not $allowGuest) { 'Pass' } else { 'Review' }
+            CheckId          = 'TEAMS-GUEST-001'
+            Remediation      = 'Teams admin center > Users > Guest access > Allow guest access in Teams: Off, or keep it on and restrict guest calling, meeting and messaging. PowerShell: Get-CsTeamsClientConfiguration | Select-Object AllowGuestUser.'
+        }
+        Add-Setting @settingParams
     }
 }
 catch {
@@ -292,6 +309,7 @@ catch {
         @{ CheckId = 'TEAMS-CLIENT-002';    Category = 'Client Configuration'; Setting = 'Email Into Channel' }
         @{ CheckId = 'TEAMS-EXTACCESS-003'; Category = 'External Access';      Setting = 'External Domain Access' }
         @{ CheckId = 'TEAMS-EXTACCESS-004'; Category = 'External Access';      Setting = 'Skype for Business/Consumer Interop' }
+    @{ CheckId = 'TEAMS-GUEST-001';     Category = 'Guest Access';         Setting = 'Guest Access to Teams' }
     )
     foreach ($gap in $clientConfigGapChecks) {
         $skipParams = @{

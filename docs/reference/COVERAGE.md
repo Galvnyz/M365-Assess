@@ -5,7 +5,7 @@
 ## Registry summary
 
 - **Checks:** 274 (272 automated)
-- **Emitted by a collector:** 256 of 274; the other 18 are registered but not built yet, each tracked by an issue in `controls/planned-checks.json` (18 entries)
+- **Emitted by a collector:** 261 of 274; the other 13 are registered but not built yet, each tracked by an issue in `controls/planned-checks.json` (13 entries)
 - **Upstream duplicates excluded at sync:** 29 (`excludedCheckIds` in `controls/sync-scope.json`)
 - **Collector families:** 17 (see `controls/sync-scope.json`)
 - **Local extension checks:** 16 (pending upstream CheckID adoption)
@@ -64,15 +64,15 @@ Distinct SCuBA policy IDs mapped, by product prefix (`MS.<PRODUCT>.*`). Products
 | Compliance | 9 | 9 | 9 | 0 |
 | CompromiseHunt | 11 | 11 | 11 | 0 |
 | CriticalExposure | 0 | 0 | 0 | 0 |
-| Defender | 18 | 17 | 18 | 0 |
+| Defender | 18 | 18 | 18 | 0 |
 | DNS | 4 | 4 | 4 | 0 |
 | EntApp | 24 | 24 | 24 | 6 |
 | Entra | 75 | 66 | 75 | 9 |
 | ExchangeOnline | 18 | 18 | 18 | 2 |
 | Forms | 6 | 6 | 6 | 0 |
 | Intune | 15 | 12 | 15 | 0 |
-| PowerBI | 12 | 11 | 12 | 3 |
+| PowerBI | 12 | 12 | 12 | 3 |
 | PurviewRetention | 4 | 4 | 4 | 0 |
-| SharePoint | 27 | 25 | 27 | 1 |
+| SharePoint | 27 | 27 | 27 | 1 |
 | StrykerReadiness | 9 | 9 | 9 | 2 |
-| Teams | 20 | 19 | 20 | 0 |
+| Teams | 20 | 20 | 20 | 0 |
