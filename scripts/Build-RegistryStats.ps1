@@ -4,7 +4,8 @@
     from controls/registry.json.
 .DESCRIPTION
     Reads the control data files (registry.json, sync-scope.json, risk-severity.json,
-    learn-more.json, local-extensions.json, frameworks/*.json) and regenerates:
+    learn-more.json, local-extensions.json, planned-checks.json, frameworks/*.json),
+    plus the check IDs collectors emit (scripts/Get-EmittedCheckId.ps1), and regenerates:
 
       - Marker-delimited stat blocks in README.md, src/M365-Assess/controls/README.md,
         and docs/user/COMPLIANCE.md (between <!-- registry-stats:NAME:begin/end -->
@@ -48,6 +49,9 @@ $scope = Get-Content -Path (Join-Path -Path $controlsPath -ChildPath 'sync-scope
 $severity = Get-Content -Path (Join-Path -Path $controlsPath -ChildPath 'risk-severity.json') -Raw | ConvertFrom-Json
 $learnMore = Get-Content -Path (Join-Path -Path $controlsPath -ChildPath 'learn-more.json') -Raw | ConvertFrom-Json
 $localExt = Get-Content -Path (Join-Path -Path $controlsPath -ChildPath 'local-extensions.json') -Raw | ConvertFrom-Json
+$planned = Get-Content -Path (Join-Path -Path $controlsPath -ChildPath 'planned-checks.json') -Raw | ConvertFrom-Json
+# Check IDs a collector actually emits (literal scan of module source, #1091)
+$emittedIds = & (Join-Path -Path $RepoRoot -ChildPath 'scripts/Get-EmittedCheckId.ps1') -ModuleRoot (Join-Path -Path $RepoRoot -ChildPath 'src/M365-Assess')
 
 $checks = @($registry.checks)
 $severityIds = @($severity.checks.PSObject.Properties.Name)
@@ -74,6 +78,9 @@ $ratedCount = @($checks | Where-Object { $severityIds -contains $_.checkId }).Co
 $unratedCount = $checkCount - $ratedCount
 $learnMoreCount = @($checks | Where-Object { $learnMoreIds -contains $_.checkId }).Count
 $frameworkFileCount = $frameworkFiles.Count
+$emittedCount = @($checks | Where-Object { $emittedIds -contains $_.checkId }).Count
+$plannedCount = @($planned.checks).Count
+$excludedCount = if ($scope.excludedCheckIds) { @($scope.excludedCheckIds.PSObject.Properties).Count } else { 0 }
 
 # Per-framework: checks mapped + distinct controls mapped (controlId may be comma-separated)
 # NB: loop variable must not be named $check — it would collide with the [switch]$Check
@@ -136,6 +143,7 @@ $collectorStats = foreach ($collector in $collectors) {
     [pscustomobject]@{
         Collector = $collector
         Checks    = $own.Count
+        Emitted   = @($own | Where-Object { $emittedIds -contains $_.checkId }).Count
         Rated     = @($own | Where-Object { $severityIds -contains $_.checkId }).Count
         LearnMore = @($own | Where-Object { $learnMoreIds -contains $_.checkId }).Count
     }
@@ -144,11 +152,11 @@ $collectorStats = foreach ($collector in $collectors) {
 # ------------------------------------------------------------------
 # Render generated content
 # ------------------------------------------------------------------
-$summaryBlock = "**$checkCount automated security checks** mapped across **$frameworkFileCount compliance frameworks** — counts generated from [``controls/registry.json``](src/M365-Assess/controls/registry.json); per-framework coverage in [docs/reference/COVERAGE.md](docs/reference/COVERAGE.md)."
+$summaryBlock = "**$emittedCount automated security checks** mapped across **$frameworkFileCount compliance frameworks** — counts generated from [``controls/registry.json``](src/M365-Assess/controls/registry.json); per-framework coverage in [docs/reference/COVERAGE.md](docs/reference/COVERAGE.md)."
 
 $filesBlock = "``registry.json`` currently contains **$checkCount checks** across **$collectorCount collector families**, including **$localExtCount local extension checks**. Mappings span **$($frameworkStats.Keys.Count) framework keys**, $frameworkFileCount of which have report-view definitions in ``frameworks/``."
 
-$checksBlock = "The assessment suite includes **$checkCount security checks** across **$collectorCount collector families** ($($collectors -join ', ')), each mapped to one or more compliance frameworks."
+$checksBlock = "The assessment suite runs **$emittedCount security checks** across **$collectorCount collector families** ($($collectors -join ', ')), each mapped to one or more compliance frameworks. The registry holds $checkCount; the other $($checkCount - $emittedCount) are mapped but not built yet."
 
 $registryBlock = "Framework mappings are defined in ``controls/registry.json``, which contains **$checkCount control entries** — the M365-scoped subset of the upstream CheckID registry plus **$localExtCount local extension checks**."
 
@@ -160,6 +168,8 @@ $coverage = [System.Text.StringBuilder]::new()
 [void]$coverage.AppendLine('## Registry summary')
 [void]$coverage.AppendLine()
 [void]$coverage.AppendLine("- **Checks:** $checkCount ($automatedCount automated)")
+[void]$coverage.AppendLine("- **Emitted by a collector:** $emittedCount of $checkCount; the other $($checkCount - $emittedCount) are registered but not built yet, each tracked by an issue in ``controls/planned-checks.json`` ($plannedCount entries)")
+[void]$coverage.AppendLine("- **Upstream duplicates excluded at sync:** $excludedCount (``excludedCheckIds`` in ``controls/sync-scope.json``)")
 [void]$coverage.AppendLine("- **Collector families:** $collectorCount (see ``controls/sync-scope.json``)")
 [void]$coverage.AppendLine("- **Local extension checks:** $localExtCount (pending upstream CheckID adoption)")
 [void]$coverage.AppendLine("- **Severity-rated:** $ratedCount of $checkCount ($unratedCount unrated checks display the default Medium severity)")
@@ -191,10 +201,12 @@ foreach ($key in $scubaProducts.Keys) {
 [void]$coverage.AppendLine()
 [void]$coverage.AppendLine('## Per-collector check counts')
 [void]$coverage.AppendLine()
-[void]$coverage.AppendLine('| Collector | Checks | Severity-rated | Learn-more links |')
-[void]$coverage.AppendLine('|---|---|---|---|')
+[void]$coverage.AppendLine('"Registered" counts the collector''s checks in `registry.json`; "Emitted" counts the ones its code actually produces. The difference is checks that are mapped but not built yet (see `controls/planned-checks.json`).')
+[void]$coverage.AppendLine()
+[void]$coverage.AppendLine('| Collector | Registered | Emitted | Severity-rated | Learn-more links |')
+[void]$coverage.AppendLine('|---|---|---|---|---|')
 foreach ($row in $collectorStats) {
-    [void]$coverage.AppendLine("| $($row.Collector) | $($row.Checks) | $($row.Rated) | $($row.LearnMore) |")
+    [void]$coverage.AppendLine("| $($row.Collector) | $($row.Checks) | $($row.Emitted) | $($row.Rated) | $($row.LearnMore) |")
 }
 
 # ------------------------------------------------------------------

@@ -27,7 +27,8 @@
 .NOTES
     When controls/sync-scope.json is present, checks whose collector is not in
     its allowlist are excluded at load time (defense-in-depth behind the sync
-    workflow's M365 partition).
+    workflow's M365 partition). Checks listed in its excludedCheckIds map
+    (upstream duplicates of emitted checks, #1091) are excluded the same way.
 #>
 function Import-ControlRegistry {
     [CmdletBinding()]
@@ -65,6 +66,17 @@ function Import-ControlRegistry {
             if ($outOfScope -gt 0) {
                 Write-Warning "Import-ControlRegistry: excluded $outOfScope registry entries outside the M365 collector scope (see controls/sync-scope.json). Re-run the CheckID sync to repartition registry.json."
                 $checks = $inScope
+            }
+        }
+        # Upstream duplicates of checks a collector already emits (#1091). The sync
+        # drops them too; this keeps a hand-synced registry from counting them.
+        if ($scopeData.PSObject.Properties.Name -contains 'excludedCheckIds' -and $scopeData.excludedCheckIds) {
+            $excludedIds = @($scopeData.excludedCheckIds.PSObject.Properties.Name)
+            $kept = @($checks | Where-Object { $excludedIds -notcontains $_.checkId })
+            $duplicateCount = $checks.Count - $kept.Count
+            if ($duplicateCount -gt 0) {
+                Write-Warning "Import-ControlRegistry: excluded $duplicateCount registry entries listed in sync-scope.json excludedCheckIds. Re-run the CheckID sync to repartition registry.json."
+                $checks = $kept
             }
         }
     }

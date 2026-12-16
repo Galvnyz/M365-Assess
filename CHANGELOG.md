@@ -30,6 +30,20 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ### Fixed
 
+- **Coverage counts only include checks that run** (#1091). The registry carried 56
+  checks that no collector emits, so their framework mappings counted toward coverage
+  without anything being assessed. 29 were upstream duplicates of live checks (the 14
+  `PBI-*` duplicates of `POWERBI-*` had come back on a CheckID sync after #585, plus
+  pre-v2 Exchange checks superseded by Defender and DNS checks); they are removed, and
+  the CheckID sync and `Import-ControlRegistry` now drop them through
+  `excludedCheckIds` in `controls/sync-scope.json`, which also points
+  `sku-feature-map.json` detection checks that named a duplicate at the live check. The other 27 are real checks not
+  built yet, allowlisted in the new `controls/planned-checks.json` against issues
+  #1097 and #1120-#1125. A new Pester guard fails CI when a registry check has
+  neither an emitting collector nor an allowlist entry. README now counts 247 checks
+  that run (was 303 registered), and COVERAGE.md shows registered vs emitted per
+  collector.
+
 - **`-Section All,Compromise` dropped Compromise without a warning**: expanding
   `All` replaced the whole section list, so any section named alongside it was
   lost. Compromise is still never implied by `All`, but naming it next to `All`

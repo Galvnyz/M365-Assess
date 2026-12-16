@@ -78,4 +78,14 @@ Describe 'Control Registry Integrity' {
         $outOfScope | Should -BeNullOrEmpty `
             -Because "registry.json must be partitioned to M365 collectors at sync time; out-of-scope: $(@($outOfScope.checkId) -join ', ')"
     }
+
+    It 'Contains no upstream duplicates listed in sync-scope.json excludedCheckIds (#1091)' {
+        # sync-checkid.yml drops these after the collector-scope filter; this test
+        # fails if a registry with the duplicates back in is committed.
+        $scopePath = "$PSScriptRoot/../../src/M365-Assess/controls/sync-scope.json"
+        $excluded = @((Get-Content -Path $scopePath -Raw | ConvertFrom-Json).excludedCheckIds.PSObject.Properties.Name)
+        $present = @($checks | Where-Object { $excluded -contains $_.checkId })
+        $because = "excluded upstream duplicates must be dropped at sync time; present: $(@($present.checkId) -join ', ')"
+        $present | Should -BeNullOrEmpty -Because $because
+    }
 }

@@ -98,13 +98,16 @@ jobs:
                   print(f'Encoding fixed: {path}')
           EOF
 
-      - name: Filter registry to M365 collector scope
+      - name: Filter registry to M365 collector scope and drop excluded duplicates
         run: |
           python3 - <<'EOF'
           import json
 
           with open('src/M365-Assess/controls/sync-scope.json', encoding='utf-8') as f:
-              scope = set(json.load(f)['collectors'])
+              scope_data = json.load(f)
+          scope = set(scope_data['collectors'])
+          # Upstream duplicates of checks a collector here already emits (#1091).
+          excluded = set(scope_data.get('excludedCheckIds', {}))
 
           path = 'src/M365-Assess/controls/registry.json'
           with open(path, encoding='utf-8') as f:
@@ -116,12 +119,50 @@ jobs:
           reg['checks'] = [c for c in reg['checks']
                            if c.get('collector') is None or c['collector'] in scope]
           dropped = before - len(reg['checks'])
+          in_scope = len(reg['checks'])
+          reg['checks'] = [c for c in reg['checks'] if c['checkId'] not in excluded]
+          duplicates = in_scope - len(reg['checks'])
 
           with open(path, 'w', encoding='utf-8') as f:
               json.dump(reg, f, indent=2, ensure_ascii=False)
               f.write('\n')
 
-          print(f"Registry scoped to M365: kept {len(reg['checks'])}, dropped {dropped} out-of-scope checks")
+          print(f"Registry scoped to M365: kept {len(reg['checks'])}, dropped {dropped} out-of-scope checks and {duplicates} excluded duplicates")
+          EOF
+
+      - name: Point feature-map detection checks at live checks
+        # sku-feature-map.json can name an excluded upstream duplicate as a
+        # detectionCheck (#1091). Rewrite each to the live check it duplicates.
+        run: |
+          python3 - <<'EOF'
+          import json
+
+          with open('src/M365-Assess/controls/sync-scope.json', encoding='utf-8') as f:
+              excluded = json.load(f).get('excludedCheckIds', {})
+
+          path = 'src/M365-Assess/controls/sku-feature-map.json'
+          with open(path, encoding='utf-8') as f:
+              feature_map = json.load(f)
+
+          rewritten = 0
+          for group in feature_map.get('featureGroups', {}).values():
+              checks = group.get('detectionChecks')
+              if not checks:
+                  continue
+              live = []
+              for check_id in checks:
+                  target = excluded.get(check_id, {}).get('duplicateOf', check_id)
+                  if target != check_id:
+                      rewritten += 1
+                  if target not in live:
+                      live.append(target)
+              group['detectionChecks'] = live
+
+          with open(path, 'w', encoding='utf-8') as f:
+              json.dump(feature_map, f, indent=2, ensure_ascii=False)
+              f.write('\n')
+
+          print(f"Rewrote {rewritten} detectionChecks from excluded duplicates to live checks")
           EOF
 
       - name: Merge local extension checks
