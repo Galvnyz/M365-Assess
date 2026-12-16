@@ -120,7 +120,7 @@ Describe 'EntraAdminRoleChecks' {
     }
 
     It 'All Status values are valid' {
-        $validStatuses = @('Pass', 'Fail', 'Warning', 'Review', 'Info', 'N/A')
+        $validStatuses = @('Pass', 'Fail', 'Warning', 'Review', 'Info', 'N/A', 'NotLicensed')
         foreach ($s in $settings) {
             $s.Status | Should -BeIn $validStatuses `
                 -Because "Setting '$($s.Setting)' has status '$($s.Status)'"
@@ -152,6 +152,12 @@ Describe 'EntraAdminRoleChecks' {
         $check = $settings | Where-Object { $_.Setting -eq 'Entra Admin Center Restricted' }
         $check | Should -Not -BeNullOrEmpty
         $check.Status | Should -Be 'Pass'
+    }
+
+    It 'reports the Tier-0 PIM checks as not licensed without Entra ID P2 (#1120)' {
+        $tier0 = @($settings | Where-Object { $_.CheckId -match '^ENTRA-PIM-(00[6-9]|010)' })
+        $tier0.Count | Should -Be 5
+        $tier0 | ForEach-Object { $_.Status | Should -Be 'NotLicensed' }
     }
 
     It 'All checks use ENTRA- prefix' {

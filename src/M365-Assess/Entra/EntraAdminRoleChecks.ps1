@@ -512,19 +512,33 @@ if ($pimAvailable) {
         Add-Setting @settingParams
     }
 }
-else {
+elseif (-not $hasPimLicense) {
     foreach ($check in $tier0Checks) {
         $settingParams = @{
             Category         = 'Privileged Identity Management'
             Setting          = $check.Setting
             CurrentValue     = $script:pimMessage
             RecommendedValue = $check.Recommended
-            Status           = 'Review'
+            Status           = 'NotLicensed'
             CheckId          = $check.CheckId
             Remediation      = "This check requires Entra ID P2 (included in M365 E5). $($check.Remediation)"
         }
         Add-Setting @settingParams
     }
+}
+else {
+    # Licensed, but the PIM read above failed: the export reports these as Unknown.
+    $gapParams = @{
+        Source             = 'PIM role assignments'
+        Reason             = "$($script:pimMessage)"
+        CheckId            = @($tier0Checks | ForEach-Object { $_.CheckId })
+        Category           = 'Privileged Identity Management'
+        SettingName        = @{}
+        EvidenceSource     = '/beta/roleManagement/directory/roleAssignmentScheduleInstances'
+        PermissionRequired = 'RoleManagement.Read.Directory'
+    }
+    foreach ($check in $tier0Checks) { $gapParams.SettingName[$check.CheckId] = $check.Setting }
+    Register-EvidenceGap @gapParams
 }
 
 # ------------------------------------------------------------------
