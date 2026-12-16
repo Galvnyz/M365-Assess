@@ -124,8 +124,18 @@ Describe 'Get-FormsSecurityConfig' {
         $categories.Count | Should -BeGreaterOrEqual 2
     }
 
-    It 'Returns at least 6 checks' {
-        $settings.Count | Should -BeGreaterOrEqual 6
+    # Exact set (#1053): a count floor still passed when checks vanished.
+    It 'emits exactly the expected checks' {
+        $expected = @(
+            'FORMS-CONFIG-001'
+            'FORMS-CONFIG-002'
+            'FORMS-CONFIG-003'
+            'FORMS-CONFIG-004'
+            'FORMS-CONFIG-005'
+            'FORMS-CONFIG-006'
+        )
+        $actual = @($settings | ForEach-Object { $_.CheckId -replace '\.\d+$', '' } | Where-Object { $_ } | Sort-Object -Unique)
+        $actual | Should -Be $expected
     }
 
     AfterAll {

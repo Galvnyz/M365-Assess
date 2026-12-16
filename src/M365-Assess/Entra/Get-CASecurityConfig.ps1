@@ -765,9 +765,11 @@ catch {
 try {
     Write-Verbose "Checking CA: Managed device for security info registration..."
     $secInfoDevicePolicies = @($enabledPolicies | Where-Object {
-        $userActions = $_['conditions']['users']['includeUserActions']
-        if (-not $userActions) {
-            $userActions = $_['conditions']['applications']['includeUserActions']
+        # Indexing a missing conditions block throws, which dropped the check (#1053).
+        $conditions = $_['conditions']
+        $userActions = if ($conditions -and $conditions['users']) { $conditions['users']['includeUserActions'] }
+        if (-not $userActions -and $conditions -and $conditions['applications']) {
+            $userActions = $conditions['applications']['includeUserActions']
         }
         ($userActions -contains 'urn:user:registersecurityinfo') -and
         ($null -ne $_['grantControls'] -and ($_['grantControls']['builtInControls'] -contains 'compliantDevice' -or
@@ -811,7 +813,7 @@ try {
     Write-Verbose "Checking CA: Sign-in frequency for Intune enrollment..."
     $intuneAppId = 'd4ebce55-015a-49b5-a083-c84d1797ae8c'
     $intuneFreqPolicies = @($enabledPolicies | Where-Object {
-        $includeApps = $_['conditions']['applications']['includeApplications']
+        $includeApps = if ($_['conditions'] -and $_['conditions']['applications']) { $_['conditions']['applications']['includeApplications'] }
         ($includeApps -contains $intuneAppId -or $includeApps -contains 'All') -and
         $null -ne $_['sessionControls'] -and
         $null -ne $_['sessionControls']['signInFrequency'] -and

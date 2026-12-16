@@ -197,8 +197,37 @@ Describe 'Get-SharePointSecurityConfig' {
         $categories.Count | Should -BeGreaterOrEqual 3
     }
 
-    It 'Returns at least 22 checks' {
-        $settings.Count | Should -BeGreaterOrEqual 22
+    # Exact set (#1053): a count floor still passed when checks vanished.
+    It 'emits exactly the expected checks' {
+        $expected = @(
+            'SPO-ACCESS-001'
+            'SPO-ACCESS-002'
+            'SPO-AUTH-001'
+            'SPO-B2B-001'
+            'SPO-LOOP-001'
+            'SPO-LOOP-002'
+            'SPO-MALWARE-002'
+            'SPO-OD-001'
+            'SPO-SCRIPT-001'
+            'SPO-SCRIPT-002'
+            'SPO-SESSION-001'
+            'SPO-SHARING-001'
+            'SPO-SHARING-002'
+            'SPO-SHARING-003'
+            'SPO-SHARING-004'
+            'SPO-SHARING-005'
+            'SPO-SHARING-006'
+            'SPO-SHARING-007'
+            'SPO-SHARING-008'
+            'SPO-SITE-001'
+            'SPO-SITE-002'
+            'SPO-SITE-003'
+            'SPO-SYNC-001'
+            'SPO-SYNC-002'
+            'SPO-VERSIONING-001'
+        )
+        $actual = @($settings | ForEach-Object { $_.CheckId -replace '\.\d+$', '' } | Where-Object { $_ } | Sort-Object -Unique)
+        $actual | Should -Be $expected
     }
 
     # --- #383: Review -> Warning fallback tests ---

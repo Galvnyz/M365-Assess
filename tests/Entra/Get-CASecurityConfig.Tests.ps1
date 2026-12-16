@@ -243,11 +243,32 @@ Describe 'Get-CASecurityConfig' {
         $check.Status | Should -Be 'Pass' -Because $check.CurrentValue
     }
 
-    It 'Produces at least 9 settings covering CA checks' {
-        # Some checks may produce warnings depending on mock data depth;
-        # 15 checks exist (inc. FALLBACK-001, NAMEDLOC-002, STALEREF-001) but
-        # NAMEDLOC-002 is skipped when named locations mock returns empty
-        $settings.Count | Should -BeGreaterOrEqual 9
+    # Exact set (#1053): a count floor still passed when checks vanished.
+    It 'emits exactly the expected checks' {
+        $expected = @(
+            'CA-DEVICE-001'
+            'CA-DEVICE-002'
+            'CA-DEVICECODE-001'
+            'CA-FALLBACK-001'
+            'CA-INTUNE-001'
+            'CA-LEGACYAUTH-001'
+            'CA-MFA-ADMIN-001'
+            'CA-MFA-ALL-001'
+            'CA-NAMEDLOC-001'
+            'CA-NAMEDLOC-002'
+            'CA-PHISHRES-001'
+            'CA-REPORTONLY-001'
+            'CA-RISKPOLICY-001'
+            'CA-ROLECOVERAGE-001'
+            'CA-SESSION-001'
+            'CA-SIGNIN-FREQ-001'
+            'CA-SIGNINRISK-001'
+            'CA-SIGNINRISK-002'
+            'CA-STALEREF-001'
+            'CA-USERRISK-001'
+        )
+        $actual = @($settings | ForEach-Object { $_.CheckId -replace '\.\d+$', '' } | Where-Object { $_ } | Sort-Object -Unique)
+        $actual | Should -Be $expected
     }
 
     It 'CA-FALLBACK-001 passes when all enabled policies have include targets' {
