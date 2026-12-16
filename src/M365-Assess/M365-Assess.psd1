@@ -74,6 +74,7 @@
         'Orchestrator\Export-AssessmentBaseline.ps1'
         'Orchestrator\Compare-AssessmentBaseline.ps1'
         'Orchestrator\Compare-M365Baseline.ps1'
+        'Orchestrator\Get-NotEvaluatedResult.ps1'
         'Common\SecurityConfigHelper.ps1'
         'Common\Invoke-SafeGraphRequest.ps1'
         'Common\Invoke-GraphReadBatch.ps1'
