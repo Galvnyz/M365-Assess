@@ -6,7 +6,8 @@
 #     collector owns has a row, so nothing vanishes from the report or score.
 #
 # Collectors are discovered from Orchestrator/AssessmentMaps.ps1, so a new
-# collector is covered without editing this file.
+# collector is covered without editing this file. Inventory and report
+# collectors that write no verdict are left out.
 
 BeforeDiscovery {
     $srcRoot = (Resolve-Path "$PSScriptRoot/../../src/M365-Assess").ProviderPath
@@ -21,7 +22,11 @@ BeforeDiscovery {
         foreach ($collector in $maps.CollectorMap[$section]) {
             $relative = $collector.Script -replace '\\', '/'
             $path = Join-Path $srcRoot $relative
-            if (@(Get-CollectorCheckId -ScriptPath $path -RegistryCheckId $registryIds).Count -gt 0) {
+            # Covered: every collector that owns registry checks, plus any other
+            # collector that writes a Pass verdict (SOC 2). Collectors that only
+            # report inventory write no verdict and are left out.
+            $writesVerdict = (Get-Content -LiteralPath $path -Raw) -match "(?i)Status\s*=\s*'Pass'|-Status\s+'Pass'|'Pass'\s*\}\s*else"
+            if ($writesVerdict -or @(Get-CollectorCheckId -ScriptPath $path -RegistryCheckId $registryIds).Count -gt 0) {
                 @{ Name = $collector.Label; Script = $relative; Section = $section }
             }
         }

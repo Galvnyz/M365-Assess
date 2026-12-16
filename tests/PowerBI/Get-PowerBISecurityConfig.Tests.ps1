@@ -75,9 +75,23 @@ Describe 'Get-PowerBISecurityConfig' {
         }
     }
 
-    It 'Produces exactly 11 CIS 9.x checks' {
-        $cisChecks = $settings | Where-Object { $_.CheckId -match '^POWERBI-' }
-        $cisChecks.Count | Should -BeGreaterOrEqual 11
+    # Exact set (#1053): a count floor still passed when checks vanished.
+    It 'emits exactly the expected checks' {
+        $expected = @(
+            'POWERBI-AUTH-001'
+            'POWERBI-AUTH-002'
+            'POWERBI-AUTH-003'
+            'POWERBI-GUEST-001'
+            'POWERBI-GUEST-002'
+            'POWERBI-GUEST-003'
+            'POWERBI-INFOPROT-001'
+            'POWERBI-SHARING-001'
+            'POWERBI-SHARING-002'
+            'POWERBI-SHARING-003'
+            'POWERBI-SHARING-004'
+        )
+        $actual = @($settings | ForEach-Object { $_.CheckId -replace '\.\d+$', '' } | Where-Object { $_ } | Sort-Object -Unique)
+        $actual | Should -Be $expected
     }
 
     It 'Guest access restriction check produces correct status' {
