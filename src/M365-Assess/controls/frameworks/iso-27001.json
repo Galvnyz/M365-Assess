@@ -1,8 +1,8 @@
 {
   "frameworkId": "iso-27001",
-  "label": "ISO/IEC 27001:2022",
+  "label": "ISO/IEC 27001:2022 Annex A (reference controls)",
   "version": "2022",
-  "description": "International standard for information security management systems (ISMS). Specifies requirements for establishing, implementing, maintaining, and continually improving organizational information security.",
+  "description": "Annex A reference controls of the ISO/IEC 27001:2022 information security management system (ISMS) standard. Results show which Annex A controls the tenant configuration evidences; a Fail is not a certification finding, because certification depends on the ISMS requirements (clauses 4 to 10) and the Statement of Applicability. Annex A shares its control numbering with ISO/IEC 27002:2022, so the two views map the same control IDs.",
   "homepageUrl": "https://www.iso.org/standard/27001",
   "css": "fw-iso",
   "totalControls": 93,

@@ -1,19 +1,18 @@
-# Issue #858: data-quality regression for the ISO 27001 vs ISO 27002 mapping
-# conflation. Today the registry tags every check identically against both
-# frameworks, which misrepresents the standards (27001 = certification target,
-# 27002 = implementation guidance — not 1:1 substitutable).
+# Issue #858 / #871: ISO 27001 and ISO 27002 mappings.
 #
-# Per docs/research/iso-27001-vs-27002-audit.md, the fix needs to land
-# upstream in CheckID + SCF data. This test asserts the corrected state and
-# is therefore -Skip:$true today, with -Pending tracking the actual outcome.
-# When the upstream sync lands a registry where the two mappings diverge,
-# remove the -Skip and the test should pass on its own.
+# Decision (#871, December 2026): the registry keeps identical control IDs for
+# iso-27001 and iso-27002. ISO/IEC 27001:2022 Annex A and ISO/IEC 27002:2022
+# number the same 93 controls the same way, so a check that evidences control
+# 5.17 maps to 5.17 in both. The concern raised in #618 (a Fail reading as an
+# ISO 27001 certification gap) is addressed by labelling the iso-27001 view as
+# Annex A reference controls, not by splitting the data.
+# See docs/research/iso-27001-vs-27002-audit.md.
 
 BeforeAll {
-    $script:registryPath = "$PSScriptRoot/../../src/M365-Assess/controls/registry.json"
-    $script:registry = Get-Content -Raw -Path $script:registryPath | ConvertFrom-Json
+    $script:controlsPath = "$PSScriptRoot/../../src/M365-Assess/controls"
+    $script:registry = Get-Content -Raw -Path "$script:controlsPath/registry.json" | ConvertFrom-Json
+    $script:iso27001 = Get-Content -Raw -Path "$script:controlsPath/frameworks/iso-27001.json" | ConvertFrom-Json
 
-    # Compute current divergence so the It below is data-driven.
     $script:totalBoth   = 0
     $script:totalSameId = 0
     $script:totalDiffId = 0
@@ -28,20 +27,21 @@ BeforeAll {
     }
 }
 
-Describe 'ISO 27001 vs ISO 27002 mappings have diverged from 1:1' {
-    # Issue #858: this test is INTENTIONALLY skipped today. The 1:1 conflation
-    # is a known data-quality gap waiting on upstream CheckID/SCF fix. Once
-    # upstream lands, remove -Skip and this test should immediately pass.
-    It 'at least one check has a different controlId between the two frameworks' -Skip:$true {
-        $script:totalDiffId | Should -BeGreaterThan 0 -Because 'iso-27001 and iso-27002 are different documents and the M365 hardening checks should not all map identically — see docs/research/iso-27001-vs-27002-audit.md'
+Describe 'ISO 27001 vs ISO 27002 mappings (#871)' {
+    It 'labels the ISO 27001 view as Annex A reference controls' {
+        $script:iso27001.label | Should -Match 'Annex A'
+        $script:iso27001.description | Should -Match 'not a certification finding'
     }
 
-    # Always-runs observability: report the current state so a human reading
-    # CI logs can see the gap without the test failing the build.
-    It 'reports current ISO 27001 vs 27002 mapping divergence (informational)' {
+    It 'maps both frameworks to the same Annex A control IDs' {
+        $script:totalBoth | Should -BeGreaterThan 0
+        $script:totalDiffId | Should -Be 0 -Because 'ISO 27001 Annex A and ISO 27002 share control numbering; a divergence means one side drifted'
+    }
+
+    It 'reports current ISO 27001 vs 27002 mapping counts (informational)' {
         Write-Host ("    [INFO] Both-mapped checks: $script:totalBoth")
         Write-Host ("    [INFO] Identical controlId:  $script:totalSameId")
-        Write-Host ("    [INFO] Different controlId:  $script:totalDiffId  (target: > 0 once upstream fix lands)")
+        Write-Host ("    [INFO] Different controlId:  $script:totalDiffId")
         $script:totalBoth | Should -BeGreaterThan 0
     }
 }
