@@ -64,6 +64,16 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
   accepted domains, resolving mail contacts to their external address. Runs in the
   Compromise mailbox scope with no new permission.
 
+- **Catalog coverage in COVERAGE.md** (#1094). A new section shows, for each
+  framework, how many catalog controls the checks that run are mapped to, as a share
+  of the catalog. Mapped IDs are normalized to the catalog's granularity first (SOC 2
+  points of focus, CMMC objectives, PCI DSS sub-requirements, MITRE sub-techniques),
+  so no framework goes past 100%. IDs outside the catalog (CMMC Level 3, NIST 800-171
+  NFO controls, ISO management clauses, stale SCuBA policies) are counted and listed,
+  and the SCuBA pillar table gains "In catalog" and "Stale" columns once the framework
+  file lists its policies (CheckID 3.5.0). A methodology note says what the
+  percentage means and what it does not.
+
 ### Fixed
 
 - **Coverage counts only include checks that run** (#1091). The registry carried 56
@@ -80,6 +90,10 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
   that run (was 303 registered), and COVERAGE.md shows registered vs emitted per
   collector.
 
+- **`-Section All,Compromise` dropped Compromise without a warning**: expanding
+  `All` replaced the whole section list, so any section named alongside it was
+  lost. Compromise is still never implied by `All`, but naming it next to `All`
+  now runs it.
 - **Bridge JSON is written on runs without the Tenant section** (#1061). A
   `-Section Compromise` run skipped `_Assessment_<domain>.json` because the tenant
   ID came only from the Tenant section. The report now falls back to the connected
