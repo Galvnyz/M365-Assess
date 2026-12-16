@@ -478,6 +478,123 @@ catch {
 }
 
 # ------------------------------------------------------------------
+# 21b. Authentication methods policy migration, suspicious activity
+#      reporting and Temporary Access Pass (#1121)
+#      All read from the authenticationMethodsPolicy fetched in section 7.
+# ------------------------------------------------------------------
+try {
+    if ($sspr) {
+        # ENTRA-AUTHMETHOD-005 -- legacy MFA / SSPR policies migrated to the converged policy
+        $migrationState = $sspr['policyMigrationState']
+        $migrationStatus = switch ($migrationState) {
+            'migrationComplete'   { 'Pass' }
+            'preMigration'        { 'Fail' }
+            'migrationInProgress' { 'Fail' }
+            default               { 'Review' }
+        }
+        $settingParams = @{
+            Category         = 'Authentication Methods'
+            Setting          = 'Authentication Methods Policy Migration'
+            CurrentValue     = $(if ($migrationState) { "$migrationState" } else { 'Not returned by Graph' })
+            RecommendedValue = 'migrationComplete'
+            Status           = $migrationStatus
+            CheckId          = 'ENTRA-AUTHMETHOD-005'
+            Remediation      = "Entra admin center > Protection > Authentication methods > Manage migration > Migration complete. Move any methods still enabled in the legacy MFA and SSPR policies into the Authentication methods policy first."
+        }
+        Add-Setting @settingParams
+
+        # ENTRA-AUTHMETHOD-006 -- users can report unexpected MFA prompts
+        $reportSettings = $sspr['reportSuspiciousActivitySettings']
+        $reportState = if ($reportSettings) { $reportSettings['state'] } else { $null }
+        $reportStatus = switch ($reportState) {
+            'enabled'  { 'Pass' }
+            'disabled' { 'Fail' }
+            default    { 'Review' }
+        }
+        $settingParams = @{
+            Category         = 'Authentication Methods'
+            Setting          = 'Report Suspicious Activity'
+            CurrentValue     = $(if ($reportState) { "$reportState" } else { 'Not returned by Graph' })
+            RecommendedValue = 'enabled'
+            Status           = $reportStatus
+            CheckId          = 'ENTRA-AUTHMETHOD-006'
+            Remediation      = "Entra admin center > Protection > Authentication methods > Settings > Report suspicious activity > State: Enabled. 'Microsoft managed' (default) leaves the choice to Microsoft; set it explicitly."
+        }
+        Add-Setting @settingParams
+
+        # ENTRA-AUTHMETHOD-007 / -008 -- Temporary Access Pass enabled and single-use
+        $tap = $sspr['authenticationMethodConfigurations'] | Where-Object { $_['id'] -eq 'TemporaryAccessPass' }
+        $tapState = if ($tap) { $tap['state'] } else { 'not found' }
+        $settingParams = @{
+            Category         = 'Authentication Methods'
+            Setting          = 'Temporary Access Pass Enabled'
+            CurrentValue     = "$tapState"
+            RecommendedValue = 'enabled'
+            Status           = $(if ($tapState -eq 'enabled') { 'Pass' } else { 'Fail' })
+            CheckId          = 'ENTRA-AUTHMETHOD-007'
+            Remediation      = 'Entra admin center > Protection > Authentication methods > Temporary Access Pass > Enable, scoped to the users who need passwordless onboarding or recovery, with a short lifetime (1-8 hours).'
+        }
+        Add-Setting @settingParams
+
+        if ($tapState -eq 'enabled') {
+            $usableOnce = $tap['isUsableOnce']
+            $settingParams = @{
+                Category         = 'Authentication Methods'
+                Setting          = 'Temporary Access Pass Single-Use'
+                CurrentValue     = $(if ($null -eq $usableOnce) { 'Not returned by Graph' } else { "isUsableOnce: $usableOnce" })
+                RecommendedValue = 'isUsableOnce: True'
+                Status           = $(if ($usableOnce -eq $true) { 'Pass' } elseif ($usableOnce -eq $false) { 'Fail' } else { 'Review' })
+                CheckId          = 'ENTRA-AUTHMETHOD-008'
+                Remediation      = 'Entra admin center > Protection > Authentication methods > Temporary Access Pass > Configure > One-time: Yes, so each pass is consumed on first sign-in and cannot be replayed.'
+            }
+        }
+        else {
+            $settingParams = @{
+                Category         = 'Authentication Methods'
+                Setting          = 'Temporary Access Pass Single-Use'
+                CurrentValue     = 'Temporary Access Pass is not enabled'
+                RecommendedValue = 'isUsableOnce: True'
+                Status           = 'Info'
+                CheckId          = 'ENTRA-AUTHMETHOD-008'
+                Remediation      = 'When you enable Temporary Access Pass, set One-time: Yes.'
+            }
+        }
+        Add-Setting @settingParams
+    }
+}
+catch {
+    Write-Warning "Could not check authentication methods policy settings: $_"
+}
+
+# ------------------------------------------------------------------
+# 21c. SSPR for administrators (#1121)
+#      authorizationPolicy.allowedToUseSSPR governs the separate
+#      administrator SSPR policy, which is on by default.
+# ------------------------------------------------------------------
+try {
+    $graphParams = @{
+        Method      = 'GET'
+        Uri         = '/v1.0/policies/authorizationPolicy'
+        ErrorAction = 'Stop'
+    }
+    $authzForSspr = Invoke-SafeGraphRequest @graphParams
+    $adminSspr = $authzForSspr['allowedToUseSSPR']
+    $settingParams = @{
+        Category         = 'SSPR'
+        Setting          = 'SSPR for Administrator Accounts'
+        CurrentValue     = $(if ($null -eq $adminSspr) { 'Not returned by Graph' } else { "allowedToUseSSPR: $adminSspr" })
+        RecommendedValue = 'allowedToUseSSPR: False'
+        Status           = $(if ($adminSspr -eq $false) { 'Pass' } elseif ($adminSspr -eq $true) { 'Fail' } else { 'Review' })
+        CheckId          = 'ENTRA-SSPR-002'
+        Remediation      = 'Turn off self-service password reset for administrators so admin password resets go through a governed process: Update-MgPolicyAuthorizationPolicy -AllowedToUseSspr:$false (Microsoft Graph PowerShell). Confirm break-glass accounts have another recovery path first.'
+    }
+    Add-Setting @settingParams
+}
+catch {
+    Write-Warning "Could not check SSPR for administrators: $_"
+}
+
+# ------------------------------------------------------------------
 # 27. Password Protection On-Premises (CIS 5.2.3.3)
 # ------------------------------------------------------------------
 try {
