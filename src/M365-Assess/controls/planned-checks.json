@@ -44,12 +44,6 @@
       "reason": "Not built yet."
     },
     {
-      "checkId": "ENTRA-BREAKGLASS-002",
-      "collector": "Entra",
-      "issue": 1123,
-      "reason": "Not built yet."
-    },
-    {
       "checkId": "ENTRA-CONSENT-005",
       "collector": "Entra",
       "issue": 1122,
@@ -59,24 +53,6 @@
       "checkId": "ENTRA-CONSENT-006",
       "collector": "Entra",
       "issue": 1122,
-      "reason": "Not built yet."
-    },
-    {
-      "checkId": "ENTRA-GROUP-004",
-      "collector": "Entra",
-      "issue": 1123,
-      "reason": "Not built yet."
-    },
-    {
-      "checkId": "ENTRA-GROUP-005",
-      "collector": "Entra",
-      "issue": 1123,
-      "reason": "Not built yet."
-    },
-    {
-      "checkId": "ENTRA-HYBRID-002",
-      "collector": "Entra",
-      "issue": 1123,
       "reason": "Not built yet."
     },
     {
