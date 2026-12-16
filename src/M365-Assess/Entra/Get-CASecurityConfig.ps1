@@ -1058,7 +1058,7 @@ if ($null -ne $namedLocations) {
     $countryLocationIds = @($namedLocations | Where-Object { $_['@odata.type'] -eq '#microsoft.graph.countryNamedLocation' } | ForEach-Object { [string]$_['id'] })
     $geoBlockPolicies = @($enabledPolicies | Where-Object {
         $locCondition = $_['conditions']['locations']
-        $referenced = if ($locCondition) { @($locCondition['includeLocations']) + @($locCondition['excludeLocations']) } else { @() }
+        $referenced = @(if ($locCondition) { @($locCondition['includeLocations']) + @($locCondition['excludeLocations']) })
         $null -ne $_['grantControls'] -and $_['grantControls']['builtInControls'] -contains 'block' -and
         @($referenced | Where-Object { [string]$_ -in $countryLocationIds }).Count -gt 0
     })
