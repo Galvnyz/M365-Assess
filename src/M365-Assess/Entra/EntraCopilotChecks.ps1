@@ -180,9 +180,11 @@ else {
             }
             else {
                 $readOk = $false
+                # 404 unsupportedSetting: Microsoft's API does not expose this ID (yet).
+                $gapReason = if ($httpStatus -eq 404) { "The Copilot policy settings API does not support $($check.SettingId) yet (404 unsupportedSetting). Confirm the setting in the Microsoft 365 Apps admin center." } else { "$_" }
                 $gapParams = @{
                     Source             = "Copilot policy setting $($check.SettingId)"
-                    Reason             = "$_"
+                    Reason             = $gapReason
                     CheckId            = @($check.CheckId)
                     Category           = 'Copilot'
                     SettingName        = @{ $check.CheckId = $check.Setting }

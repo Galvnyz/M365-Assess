@@ -51,6 +51,7 @@ Describe 'EntraCopilotChecks (#1139, #1141, #1142, #1143)' {
                     $id = ($Uri -split '/')[-1]
                     $v = $script:fxPolicy[$id]
                     if ($v -eq 'e422') { throw 'Response status code does not indicate success: 422 (Unprocessable Content). groupScopedSettingNotSupported' }
+                    if ($v -eq 'e404') { throw 'Response status code does not indicate success: NotFound (Not Found). unsupportedSetting' }
                     if ($v -eq 'e403') { throw 'Response status code does not indicate success: Forbidden (Forbidden).' }
                     return @{ id = $id; value = $v; policyId = $null }
                 }
@@ -90,7 +91,7 @@ Describe 'EntraCopilotChecks (#1139, #1141, #1142, #1143)' {
         }
         $script:appOnly     = Invoke-CopilotCheck -Scenario Licensed -AuthType AppOnly -Catalog MicrosoftOnly
         $script:appOnlyGaps = $script:lastGaps
-        $script:policyDenied = Invoke-CopilotCheck -Scenario Licensed -Policy @{ 'microsoft.copilot.allowwebsearch' = 'e403' }
+        $script:policyDenied = Invoke-CopilotCheck -Scenario Licensed -Policy @{ 'microsoft.copilot.allowwebsearch' = 'e403'; 'microsoft.copilot.harmfulcontentprotections' = 'e404' }
         $script:policyDeniedGaps = $script:lastGaps
     }
 
@@ -156,6 +157,10 @@ Describe 'EntraCopilotChecks (#1139, #1141, #1142, #1143)' {
 
         It 'registers an evidence gap when a setting read is denied' {
             @($script:policyDeniedGaps['COPILOT-WEBSEARCH-001']).Count | Should -Be 1
+        }
+
+        It 'explains a setting ID the API does not support yet' {
+            $script:policyDeniedGaps['COPILOT-HARMFUL-001'][0].Reason | Should -Match 'does not support'
         }
     }
 
