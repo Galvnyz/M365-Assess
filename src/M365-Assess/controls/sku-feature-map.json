@@ -72,7 +72,7 @@
         "ENTRA-PASSWORD-003",
         "ENTRA-PASSWORD-004",
         "ENTRA-PASSWORD-005",
-        "ENTRA-SSPR-003",
+        "ENTRA-MFA-001",
         "ENTRA-SSPR-002"
       ],
       "valueCategory": "Security",
