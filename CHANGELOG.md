@@ -4,6 +4,26 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ## [Unreleased]
 
+## [2.15.0] - 2026-12-16
+
+Opens **Compromise Indicators** with an opt-in hunt for signs of an existing
+compromise, advances **Trust at Scale** by reporting Unknown instead of a score
+when data cannot be read, rebuilds the posture tiles from findings, and fixes the
+community-reported count and status bugs (#1070-#1076).
+
+### Upgrade notes
+
+- **`WithMFA` in the user summary CSV is renamed `SignedIn`** (#1071). It always
+  counted recorded sign-ins; MFA registration remains in `03-MFA-Report.csv`.
+  Update any script that reads the old column.
+- **More checks can report Unknown** (#1048, #1084). Checks whose data source
+  could not be read no longer score as Pass or Fail, so counts may shift from
+  Pass/Fail to Unknown on tenants with missing permissions. App sign-in checks
+  now read the service principal sign-in report (AuditLog.Read.All, already
+  requested by the Entra section).
+- `-EvidencePackage -Redact` packages created by earlier versions should be
+  treated as unredacted (see Security).
+
 ### Added
 
 - Repeatable offline release validation using sample CSVs, two AutoBaseline runs,
