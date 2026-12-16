@@ -6,6 +6,13 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ### Added
 
+- **Partner and cross-tenant access checks (#957)**: `ENTRA-GDAP-001` fails a live
+  partner GDAP relationship that grants Global, Privileged Role or Privileged
+  Authentication Administrator; `ENTRA-GDAP-002` warns when one auto-extends;
+  `ENTRA-XTAP-001` warns when the default cross-tenant policy trusts MFA or device
+  claims from every external tenant; `ENTRA-XTAP-002` lists partner tenants that are
+  trusted or auto-redeem invitations for review. The Identity section now requests
+  `DelegatedAdminRelationship.Read.All`; without it the GDAP checks report Unknown.
 - **Windows encryption, update ring and script execution checks (#1125)**:
   `INTUNE-ENCRYPTION-001` passes when an assigned compliance, endpoint protection or
   disk encryption policy requires BitLocker; `INTUNE-UPDATE-001` passes when an
