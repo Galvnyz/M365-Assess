@@ -90,13 +90,25 @@ $groupCheckRoleTemplateIds = $extendedRoleTemplateIds + @(
 $breakGlassPatterns = @('break.?glass', 'emergency.?access', 'breakglass', 'bg.?admin')
 
 # ── Helper: get unique admin map for a set of role template IDs ──────
+# A role that is not activated returns nothing and is genuinely empty. A role
+# or member lookup that fails is different: the admin set is incomplete, so a
+# clean result built on it cannot be a Pass (#1048). Failures are recorded in
+# $script:AdminMapErrors, reset on every call.
+$script:AdminMapErrors = [System.Collections.Generic.List[string]]::new()
 function Get-AdminMap {
     param([string[]]$RoleTemplateIds)
+    $script:AdminMapErrors = [System.Collections.Generic.List[string]]::new()
     $map = @{}
     foreach ($roleTemplateId in $RoleTemplateIds) {
-        $role = Get-MgDirectoryRole -Filter "roleTemplateId eq '$roleTemplateId'" -ErrorAction SilentlyContinue
-        if (-not $role) { continue }
-        $members = Get-MgDirectoryRoleMemberAsUser -DirectoryRoleId $role.Id -All -ErrorAction SilentlyContinue
+        try {
+            $role = Get-MgDirectoryRole -Filter "roleTemplateId eq '$roleTemplateId'" -ErrorAction Stop
+            if (-not $role) { continue }
+            $members = Get-MgDirectoryRoleMemberAsUser -DirectoryRoleId $role.Id -All -ErrorAction Stop
+        }
+        catch {
+            $script:AdminMapErrors.Add("role $roleTemplateId`: $((("$_" -split "`r?`n")[0]).Trim())")
+            continue
+        }
         if (-not $members) { continue }
         foreach ($member in $members) {
             if (-not $map.ContainsKey($member.Id)) {
@@ -107,6 +119,13 @@ function Get-AdminMap {
     return $map
 }
 
+# Text for a result that could not be verified because some data was unreadable.
+function Get-UnverifiedValue {
+    param([string]$What, [string[]]$Errors)
+    $first = @($Errors)[0]
+    "Not evaluated: could not read $What ($(@($Errors).Count) error(s); first: $first)"
+}
+
 # =====================================================================
 # CHECK 1: ENTRA-STALEADMIN-001 — Stale Admin Accounts (>90 days)
 # =====================================================================
@@ -114,9 +133,17 @@ try {
     $staleThresholdDays = 90
     $cutoffDate = (Get-Date).AddDays(-$staleThresholdDays)
     $adminMap = Get-AdminMap -RoleTemplateIds $extendedRoleTemplateIds
+    $roleErrors = @($script:AdminMapErrors)
     $adminsChecked = $adminMap.Count
 
-    if ($adminsChecked -eq 0) {
+    if ($adminsChecked -eq 0 -and $roleErrors.Count -gt 0) {
+        Add-Setting -Category 'Stale Admin Detection' -Setting 'Admin accounts inactive >90 days' `
+            -CurrentValue (Get-UnverifiedValue -What 'admin role members' -Errors $roleErrors) `
+            -RecommendedValue 'All admins active within 90 days' `
+            -Status 'Unknown' -CheckId 'ENTRA-STALEADMIN-001' `
+            -Remediation 'Ensure Directory.Read.All permission is granted, then run the check again.'
+    }
+    elseif ($adminsChecked -eq 0) {
         Add-Setting -Category 'Stale Admin Detection' -Setting 'Admin accounts inactive >90 days' `
             -CurrentValue 'Unable to enumerate admin accounts' `
             -RecommendedValue 'All admins active within 90 days' `
@@ -128,6 +155,8 @@ try {
         $adminIds = @($adminMap.Keys)
         $chunkSize = 15
         $signInData = @{}
+        $signInFailed = @{}
+        $signInErrors = [System.Collections.Generic.List[string]]::new()
 
         for ($i = 0; $i -lt $adminIds.Count; $i += $chunkSize) {
             $chunk = $adminIds[$i..[math]::Min($i + $chunkSize - 1, $adminIds.Count - 1)]
@@ -140,12 +169,22 @@ try {
                 }
             }
             catch {
-                foreach ($uid in $chunk) { $signInData[$uid] = $null }
+                # Unread is not "never signed in": keep these admins out of the
+                # stale list and out of any Pass (#1048).
+                foreach ($uid in $chunk) { $signInData[$uid] = $null; $signInFailed[$uid] = $true }
+                $signInErrors.Add(((("$_" -split "`r?`n")[0]).Trim()))
             }
         }
 
-        $allNull = ($signInData.Values | Where-Object { $null -ne $_ }).Count -eq 0
-        if ($allNull -and $adminsChecked -gt 0) {
+        $allNull = @($signInData.Values | Where-Object { $null -ne $_ }).Count -eq 0
+        if ($allNull -and $signInErrors.Count -gt 0) {
+            Add-Setting -Category 'Stale Admin Detection' -Setting 'Admin accounts inactive >90 days' `
+                -CurrentValue (Get-UnverifiedValue -What "sign-in activity for $adminsChecked admin(s)" -Errors $signInErrors) `
+                -RecommendedValue 'All admins active within 90 days' `
+                -Status 'Unknown' -CheckId 'ENTRA-STALEADMIN-001' `
+                -Remediation 'Grant AuditLog.Read.All permission and reconnect to Microsoft Graph, then run the check again.'
+        }
+        elseif ($allNull -and $adminsChecked -gt 0) {
             Add-Setting -Category 'Stale Admin Detection' -Setting 'Admin accounts inactive >90 days' `
                 -CurrentValue 'Sign-in activity data unavailable (AuditLog.Read.All may not be consented)' `
                 -RecommendedValue 'All admins active within 90 days' `
@@ -155,6 +194,7 @@ try {
         else {
             $staleAdmins = @()
             foreach ($adminId in $adminIds) {
+                if ($signInFailed.ContainsKey($adminId)) { continue }
                 $admin = $adminMap[$adminId]
                 $activity = $signInData[$adminId]
                 $lastSignIn = if ($activity) { $activity.lastSignInDateTime } else { $null }
@@ -174,7 +214,16 @@ try {
                 }
             }
 
-            if ($staleAdmins.Count -eq 0) {
+            $unverified = @($roleErrors) + @($signInErrors)
+            if ($staleAdmins.Count -eq 0 -and $unverified.Count -gt 0) {
+                $what = if ($signInErrors.Count -gt 0) { "sign-in activity for $($signInFailed.Count) of $adminsChecked admin(s)" } else { "members of $($roleErrors.Count) admin role(s)" }
+                Add-Setting -Category 'Stale Admin Detection' -Setting 'Admin accounts inactive >90 days' `
+                    -CurrentValue (Get-UnverifiedValue -What $what -Errors $unverified) `
+                    -RecommendedValue 'All admins active within 90 days' `
+                    -Status 'Unknown' -CheckId 'ENTRA-STALEADMIN-001' `
+                    -Remediation 'Ensure Directory.Read.All and AuditLog.Read.All permissions are granted, then run the check again.'
+            }
+            elseif ($staleAdmins.Count -eq 0) {
                 Add-Setting -Category 'Stale Admin Detection' -Setting 'Admin accounts inactive >90 days' `
                     -CurrentValue "All $adminsChecked admin(s) active within $staleThresholdDays days" `
                     -RecommendedValue 'All admins active within 90 days' `
@@ -204,9 +253,17 @@ catch {
 # =====================================================================
 try {
     $adminMap = Get-AdminMap -RoleTemplateIds $coreRoleTemplateIds
+    $roleErrors = @($script:AdminMapErrors)
     $adminsChecked = $adminMap.Count
 
-    if ($adminsChecked -eq 0) {
+    if ($adminsChecked -eq 0 -and $roleErrors.Count -gt 0) {
+        Add-Setting -Category 'Cloud Admin Isolation' -Setting 'On-prem synced admin accounts' `
+            -CurrentValue (Get-UnverifiedValue -What 'admin role members' -Errors $roleErrors) `
+            -RecommendedValue 'All admin accounts cloud-only' `
+            -Status 'Unknown' -CheckId 'ENTRA-SYNCADMIN-001' `
+            -Remediation 'Ensure Directory.Read.All permission is granted, then run the check again.'
+    }
+    elseif ($adminsChecked -eq 0) {
         Add-Setting -Category 'Cloud Admin Isolation' -Setting 'On-prem synced admin accounts' `
             -CurrentValue 'Unable to enumerate admin accounts' `
             -RecommendedValue 'All admin accounts cloud-only' `
@@ -221,7 +278,14 @@ try {
             }
         }
 
-        if ($syncedAdmins.Count -eq 0) {
+        if ($syncedAdmins.Count -eq 0 -and $roleErrors.Count -gt 0) {
+            Add-Setting -Category 'Cloud Admin Isolation' -Setting 'On-prem synced admin accounts' `
+                -CurrentValue (Get-UnverifiedValue -What "members of $($roleErrors.Count) admin role(s)" -Errors $roleErrors) `
+                -RecommendedValue 'All admin accounts cloud-only' `
+                -Status 'Unknown' -CheckId 'ENTRA-SYNCADMIN-001' `
+                -Remediation 'Ensure Directory.Read.All permission is granted, then run the check again.'
+        }
+        elseif ($syncedAdmins.Count -eq 0) {
             Add-Setting -Category 'Cloud Admin Isolation' -Setting 'On-prem synced admin accounts' `
                 -CurrentValue "All $adminsChecked admin(s) are cloud-only" `
                 -RecommendedValue 'All admin accounts cloud-only' `
@@ -261,7 +325,15 @@ try {
     }
     else {
         $adminMap = Get-AdminMap -RoleTemplateIds $coreRoleTemplateIds
-        if ($adminMap.Count -eq 0) {
+        $roleErrors = @($script:AdminMapErrors)
+        if ($adminMap.Count -eq 0 -and $roleErrors.Count -gt 0) {
+            Add-Setting -Category 'CA Policy Exclusions' -Setting 'Admins excluded from CA policies' `
+                -CurrentValue (Get-UnverifiedValue -What 'admin role members' -Errors $roleErrors) `
+                -RecommendedValue 'No privileged admins excluded from CA policies' `
+                -Status 'Unknown' -CheckId 'CA-EXCLUSION-001' `
+                -Remediation 'Ensure Directory.Read.All permission is granted, then run the check again.'
+        }
+        elseif ($adminMap.Count -eq 0) {
             Add-Setting -Category 'CA Policy Exclusions' -Setting 'Admins excluded from CA policies' `
                 -CurrentValue 'Unable to enumerate admin accounts' `
                 -RecommendedValue 'No privileged admins excluded from CA policies' `
@@ -291,7 +363,14 @@ try {
 
             $uniqueExclusions = @($riskyExclusions | Select-Object -Unique)
 
-            if ($uniqueExclusions.Count -eq 0) {
+            if ($uniqueExclusions.Count -eq 0 -and $roleErrors.Count -gt 0) {
+                Add-Setting -Category 'CA Policy Exclusions' -Setting 'Admins excluded from CA policies' `
+                    -CurrentValue (Get-UnverifiedValue -What "members of $($roleErrors.Count) admin role(s)" -Errors $roleErrors) `
+                    -RecommendedValue 'No privileged admins excluded from CA policies' `
+                    -Status 'Unknown' -CheckId 'CA-EXCLUSION-001' `
+                    -Remediation 'Ensure Directory.Read.All permission is granted, then run the check again.'
+            }
+            elseif ($uniqueExclusions.Count -eq 0) {
                 Add-Setting -Category 'CA Policy Exclusions' -Setting 'Admins excluded from CA policies' `
                     -CurrentValue 'No privileged admins excluded (break-glass accounts filtered)' `
                     -RecommendedValue 'No privileged admins excluded from CA policies' `
@@ -322,12 +401,20 @@ catch {
 try {
     $unprotectedGroups = @()
     $groupsChecked = 0
+    $roleGroupErrors = [System.Collections.Generic.List[string]]::new()
 
     foreach ($roleTemplateId in $groupCheckRoleTemplateIds) {
-        $role = Get-MgDirectoryRole -Filter "roleTemplateId eq '$roleTemplateId'" -ErrorAction SilentlyContinue
-        if (-not $role) { continue }
-
-        $members = Invoke-SafeGraphRequest -ExpectCollection -Uri "/v1.0/directoryRoles/$($role.Id)/members" -Method GET -ErrorAction SilentlyContinue
+        # A failed lookup is not "no groups": record it so the clean result
+        # below cannot be a Pass (#1048).
+        try {
+            $role = Get-MgDirectoryRole -Filter "roleTemplateId eq '$roleTemplateId'" -ErrorAction Stop
+            if (-not $role) { continue }
+            $members = Invoke-SafeGraphRequest -ExpectCollection -Uri "/v1.0/directoryRoles/$($role.Id)/members" -Method GET -ErrorAction Stop
+        }
+        catch {
+            $roleGroupErrors.Add("role $roleTemplateId`: $((("$_" -split "`r?`n")[0]).Trim())")
+            continue
+        }
         if (-not $members -or -not $members.value) { continue }
 
         foreach ($member in $members.value) {
@@ -347,7 +434,14 @@ try {
         }
     }
 
-    if ($groupsChecked -eq 0) {
+    if ($unprotectedGroups.Count -eq 0 -and $roleGroupErrors.Count -gt 0) {
+        Add-Setting -Category 'Privileged Group Protection' -Setting 'Groups in privileged role assignments' `
+            -CurrentValue (Get-UnverifiedValue -What "members of $($roleGroupErrors.Count) privileged role(s)" -Errors $roleGroupErrors) `
+            -RecommendedValue 'All role-assigned groups have isAssignableToRole enabled' `
+            -Status 'Unknown' -CheckId 'ENTRA-ROLEGROUP-001' `
+            -Remediation 'Ensure Directory.Read.All permission is granted, then run the check again.'
+    }
+    elseif ($groupsChecked -eq 0) {
         Add-Setting -Category 'Privileged Group Protection' -Setting 'Groups in privileged role assignments' `
             -CurrentValue 'No groups assigned to privileged roles (individual users only)' `
             -RecommendedValue 'All role-assigned groups have isAssignableToRole enabled' `

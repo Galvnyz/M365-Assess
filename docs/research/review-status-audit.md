@@ -157,3 +157,24 @@ Adopted so far by `Entra/Get-CASecurityConfig.ps1` and
 `Entra/Get-EntAppSecurityConfig.ps1`. `tests/Behavior/Denied-Access-Contract.Tests.ps1`
 runs both with access denied and requires zero conclusive results, with positive
 and independence controls so answering Unknown to everything also fails.
+
+### Remaining failed-fetch false passes (December 2026, #1048)
+
+Three more places reported Pass on data that was not read:
+
+- `Exchange-Online/Get-ExoSecurityConfig.ps1`, EXO-SHAREDMBX-001: each shared
+  mailbox's account was looked up with `-ErrorAction SilentlyContinue`, so a
+  failed or empty lookup counted as disabled. Unread accounts now register an
+  evidence gap for Pass (a found enabled account stays Fail), and every shared
+  mailbox is read instead of the first 100.
+- `Security/Get-StrykerIncidentReadiness.ps1`, ENTRA-STALEADMIN-001,
+  ENTRA-SYNCADMIN-001, CA-EXCLUSION-001 and ENTRA-ROLEGROUP-001: role and member
+  lookups swallowed errors, so the checks passed on whichever admins were
+  readable. A failed sign-in lookup also listed those admins as "never signed
+  in". This collector keeps its own `Add-Setting`, so it emits `-Status 'Unknown'`
+  directly (six sites, written as `-Status`, which the ceiling regex does not
+  match) when a lookup failed and nothing was found. Classification: genuine
+  limitation.
+- `Entra/EntraAdminRoleChecks.ps1`, ENTRA-ADMIN-004: an empty Global
+  Administrator list or a failed registration lookup left no row. Both now
+  register an evidence gap, so export adds an Unknown row.

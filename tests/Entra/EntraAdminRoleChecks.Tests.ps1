@@ -482,10 +482,24 @@ Describe 'EntraAdminRoleChecks - single role member and role-assignable groups (
             $check.CurrentValue | Should -Match 'Admin Two'
         }
 
-        It 'leaves ENTRA-ADMIN-004 out, rather than passing, when the registration lookup fails' {
+        It 'reports ENTRA-ADMIN-004 as Unknown, rather than passing or vanishing, when the registration lookup fails' {
             $settings = Invoke-AdminRoleChecks -RoleMember $group -GroupUsers $groupUsers -Registration @{} `
                 -RegistrationError 'Response status code does not indicate success: Forbidden (Forbidden).' 3>$null
             $settings | Where-Object Setting -EQ 'Admin MFA Method Strength' | Should -BeNullOrEmpty
+            # Export backfills the gap (#1049): one Unknown row naming the source.
+            $gapRows = @(Complete-EvidenceGap | Where-Object { $_.CheckId -like 'ENTRA-ADMIN-004*' })
+            $gapRows.Count | Should -Be 1
+            $gapRows[0].Status | Should -Be 'Unknown'
+            $gapRows[0].Limitations | Should -Match 'Forbidden'
+        }
+
+        It 'reports ENTRA-ADMIN-004 as Unknown when the Global Administrator role returns no one' {
+            $empty = @{ id = 'g0'; displayName = 'Empty Group'; '@odata.type' = '#microsoft.graph.group' }
+            $settings = Invoke-AdminRoleChecks -RoleMember $empty -GroupUsers @() -Registration @{} 3>$null
+            $settings | Where-Object { $_.Setting -eq 'Admin MFA Method Strength' -and $_.Status -eq 'Pass' } | Should -BeNullOrEmpty
+            $gapRows = @(Complete-EvidenceGap | Where-Object { $_.CheckId -like 'ENTRA-ADMIN-004*' })
+            $gapRows.Count | Should -Be 1
+            $gapRows[0].Status | Should -Be 'Unknown'
         }
 
         It 'fails ENTRA-ADMIN-004 when a group member has no MFA' {
