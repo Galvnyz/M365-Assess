@@ -6,6 +6,12 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ### Added
 
+- **Tier-0 PIM activation checks (#1120)**: `ENTRA-PIM-006` to `ENTRA-PIM-010` read the
+  PIM role policies for Global Administrator, Privileged Role Administrator and
+  Privileged Authentication Administrator and check activation duration (4 hours or
+  less), justification, MFA on activation, expiring eligible assignments and admin
+  notification. A role whose policy cannot be read turns the check to Review;
+  without Entra ID P2 the checks report Not licensed.
 - **Four more framework views (#1093)**: NIST SP 800-171 Rev 2, ISO/IEC 27017,
   EU NIS2 and EU GDPR now appear in the HTML report, the XLSX matrix and the
   framework catalog, and work with `-HeadlineFramework`. The registry already
@@ -34,6 +40,15 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
   `authorizationPolicy.blockMsolPowerShell`) and `ENTRA-SESSION-001` (the "Stay signed
   in?" prompt hidden, CIS 5.1.2.5, read from company branding; a tenant without custom
   branding shows the prompt and fails). No new permission.
+- **Catalog coverage in COVERAGE.md** (#1094). A new section shows, for each
+  framework, how many catalog controls the checks that run are mapped to, as a share
+  of the catalog. Mapped IDs are normalized to the catalog's granularity first (SOC 2
+  points of focus, CMMC objectives, PCI DSS sub-requirements, MITRE sub-techniques),
+  so no framework goes past 100%. IDs outside the catalog (CMMC Level 3, NIST 800-171
+  NFO controls, ISO management clauses, stale SCuBA policies) are counted and listed,
+  and the SCuBA pillar table gains "In catalog" and "Stale" columns once the framework
+  file lists its policies (CheckID 3.5.0). A methodology note says what the
+  percentage means and what it does not.
 
 ### Fixed
 
