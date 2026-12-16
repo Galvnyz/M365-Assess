@@ -235,33 +235,51 @@ try {
         $adminUserIds = @($memberList | Where-Object { $_['@odata.type'] -eq '#microsoft.graph.user' } | ForEach-Object { $_['id'] })
     }
 
-    # Check auth method registration for phishing-resistant methods
+    # Check auth method registration for phishing-resistant methods. Accept every
+    # spelling the registration report uses for FIDO2, passkeys, Windows Hello and
+    # certificate-based MFA.
+    $phishingResistantMethods = @(
+        'fido2', 'fido2SecurityKey', 'windowsHelloForBusiness', 'x509CertificateMultiFactor',
+        'passKeyDeviceBound', 'passKeyDeviceBoundAuthenticator', 'passKeyDeviceBoundWindowsHello'
+    )
     $phishingResistantAdmins = 0
+    $notEvaluated = 0
     $totalAdmins = $adminUserIds.Count
     foreach ($userId in $adminUserIds) {
+        # The report does not support $filter on id (Graph returns HTTP 400), so read
+        # the record by id in the path. A 404 or any other failure leaves the admin
+        # unevaluated rather than counting as missing MFA.
         try {
-            $regDetails = Invoke-SafeGraphRequest -ExpectCollection -Method GET -Uri "/v1.0/reports/authenticationMethods/userRegistrationDetails?`$filter=id eq '$userId'" -ErrorAction Stop
-            $details = @(if ($regDetails -and $regDetails['value']) { @($regDetails['value']) } else { @() })
-            if ($details.Count -gt 0) {
-                $methods = @($details[0]['methodsRegistered'])
-                if ($methods -contains 'fido2SecurityKey' -or $methods -contains 'windowsHelloForBusiness' -or $methods -contains 'passKeyDeviceBound') {
+            $details = Invoke-SafeGraphRequest -Method GET -Uri "/v1.0/reports/authenticationMethods/userRegistrationDetails/$userId" -ErrorAction Stop -WarningAction SilentlyContinue
+            if ($details -and $details['id']) {
+                $methods = @($details['methodsRegistered'])
+                if (@($methods | Where-Object { $_ -in $phishingResistantMethods }).Count -gt 0) {
                     $phishingResistantAdmins++
                 }
             }
+            else {
+                $notEvaluated++
+            }
         }
         catch {
+            $notEvaluated++
             Write-Verbose "Could not check auth methods for user $userId : $_"
         }
     }
 
+    $evaluated = $totalAdmins - $notEvaluated
     $currentValue = "$phishingResistantAdmins of $totalAdmins Global Admins use phishing-resistant MFA"
-    $status = if ($totalAdmins -eq 0) { 'Review' } elseif ($phishingResistantAdmins -eq $totalAdmins) { 'Pass' } else { 'Fail' }
+    if ($notEvaluated -gt 0) { $currentValue += " ($notEvaluated could not be read from the registration report)" }
+    $status = if ($totalAdmins -eq 0) { 'Review' }
+              elseif ($phishingResistantAdmins -lt $evaluated) { 'Fail' }
+              elseif ($notEvaluated -gt 0) { 'Review' }
+              else { 'Pass' }
 
     Add-ControlResult -TrustPrinciple 'Security' -TSCReference 'CC6.2' -ControlId 'S-04' `
         -ControlName 'Admin Accounts Use Phishing-Resistant MFA' `
         -CurrentValue $currentValue -ExpectedValue 'All Global Admins registered for FIDO2 or Windows Hello' `
         -Status $status -Severity 'High' `
-        -Evidence "Global Admins: $totalAdmins; Phishing-resistant: $phishingResistantAdmins" `
+        -Evidence "Global Admins: $totalAdmins; Phishing-resistant: $phishingResistantAdmins; Not evaluated: $notEvaluated" `
         -Remediation 'Register admin accounts for FIDO2 security keys or Windows Hello for Business.'
 }
 catch {
