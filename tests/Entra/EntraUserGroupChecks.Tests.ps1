@@ -28,10 +28,18 @@ Describe 'EntraUserGroupChecks' {
                         allowInvitesFrom     = 'adminsAndGuestInviters'
                         guestUserRoleId      = '2af84b1e-32c8-42b7-82bc-daa82404023b'
                         restrictNonAdminUsers = $true
+                        blockMsolPowerShell  = $true
                     }
                 }
                 '*/policies/adminConsentRequestPolicy' {
-                    return @{ isEnabled = $true }
+                    return @{
+                        isEnabled       = $true
+                        notifyReviewers = $true
+                        reviewers       = @( @{ query = '/v1.0/directory/roleAssignments?$filter=roleDefinitionId eq ''158c047a-c907-4556-b7ef-446551a6b5f7'''; queryType = 'MicrosoftGraph' } )
+                    }
+                }
+                '*/organization/*/branding' {
+                    return @{ loginPageTextVisibilitySettings = @{ hideKeepMeSignedIn = $true } }
                 }
                 '*/policies/crossTenantAccessPolicy/default' {
                     return @{
@@ -160,6 +168,23 @@ Describe 'EntraUserGroupChecks' {
         $check = $settings | Where-Object { $_.Setting -eq 'Admin Consent Workflow Enabled' }
         $check | Should -Not -BeNullOrEmpty
         $check.Status | Should -Be 'Pass'
+    }
+
+    It 'Admin consent reviewers and notifications pass when configured (#1122)' {
+        ($settings | Where-Object { $_.Setting -eq 'Admin Consent Request Reviewers' }).Status | Should -Be 'Pass'
+        ($settings | Where-Object { $_.Setting -eq 'Admin Consent Request Reviewer Notifications' }).Status | Should -Be 'Pass'
+    }
+
+    It 'Legacy MSOnline PowerShell passes when blocked (#1122)' {
+        $check = $settings | Where-Object { $_.Setting -eq 'Legacy MSOnline PowerShell Blocked' }
+        $check.Status | Should -Be 'Pass'
+        $check.CheckId | Should -BeLike 'ENTRA-APPS-003*'
+    }
+
+    It "Stay signed in prompt passes when hidden (#1122)" {
+        $check = $settings | Where-Object { $_.Setting -eq "Hide 'Stay Signed In' Prompt" }
+        $check.Status | Should -Be 'Pass'
+        $check.CheckId | Should -BeLike 'ENTRA-SESSION-001*'
     }
 
     It 'Guest invitation policy passes when restricted to admins and inviters' {
@@ -309,9 +334,11 @@ Describe 'EntraUserGroupChecks - Insecure Settings' {
                         }
                         allowInvitesFrom = 'everyone'
                         guestUserRoleId  = 'a0b1b346-4d3e-4e8b-98f8-753987be4970'
+                        blockMsolPowerShell = $false
                     }
                 }
                 '*/policies/adminConsentRequestPolicy' { return @{ isEnabled = $false } }
+                '*/organization/*/branding' { throw 'Response status code does not indicate success: NotFound (Not Found).' }
                 '*/policies/crossTenantAccessPolicy/default' { return @{ b2bCollaborationInbound = @{} } }
                 '*/groups?*Unified*' { return @{ value = @() } }
                 '*/groups?*DynamicMembership*' { return @{ value = @() } }
@@ -386,6 +413,21 @@ Describe 'EntraUserGroupChecks - Insecure Settings' {
         $check = $settings | Where-Object { $_.Setting -eq 'LinkedIn Account Connections' }
         $check | Should -Not -BeNullOrEmpty
         $check.Status | Should -Be 'Fail'
+    }
+
+    It 'Admin consent reviewer checks are informational while the workflow is off (#1122)' {
+        ($settings | Where-Object { $_.Setting -eq 'Admin Consent Request Reviewers' }).Status | Should -Be 'Info'
+        ($settings | Where-Object { $_.Setting -eq 'Admin Consent Request Reviewer Notifications' }).Status | Should -Be 'Info'
+    }
+
+    It 'Legacy MSOnline PowerShell fails when not blocked (#1122)' {
+        ($settings | Where-Object { $_.Setting -eq 'Legacy MSOnline PowerShell Blocked' }).Status | Should -Be 'Fail'
+    }
+
+    It "Stay signed in prompt fails when the tenant has no custom branding (#1122)" {
+        $check = $settings | Where-Object { $_.Setting -eq "Hide 'Stay Signed In' Prompt" }
+        $check.Status | Should -Be 'Fail'
+        $check.CurrentValue | Should -Match 'no custom company branding'
     }
 
     AfterAll {
@@ -473,6 +515,12 @@ Describe 'EntraUserGroupChecks - Skipped fallback on API error' {
         $check = $settings | Where-Object { $_.Setting -eq 'Guest Invitation Domain Restrictions' }
         $check | Should -Not -BeNullOrEmpty
         $check.Status | Should -Be 'Review'
+    }
+
+    It "should emit a Skipped result for ENTRA-SESSION-001 when the branding API fails (#1122)" {
+        $check = $settings | Where-Object { $_.Setting -eq "Hide 'Stay Signed In' Prompt" }
+        $check | Should -Not -BeNullOrEmpty
+        $check.Status | Should -Be 'Skipped'
     }
 
     It 'should emit a Skipped result for ENTRA-GROUP-002 when dynamic group query fails' {

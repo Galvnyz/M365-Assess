@@ -14,12 +14,6 @@
       "reason": "Not built yet."
     },
     {
-      "checkId": "ENTRA-APPS-003",
-      "collector": "Entra",
-      "issue": 1122,
-      "reason": "Not built yet."
-    },
-    {
       "checkId": "ENTRA-AUTHMETHOD-005",
       "collector": "Entra",
       "issue": 1121,
@@ -47,18 +41,6 @@
       "checkId": "ENTRA-BREAKGLASS-002",
       "collector": "Entra",
       "issue": 1123,
-      "reason": "Not built yet."
-    },
-    {
-      "checkId": "ENTRA-CONSENT-005",
-      "collector": "Entra",
-      "issue": 1122,
-      "reason": "Not built yet."
-    },
-    {
-      "checkId": "ENTRA-CONSENT-006",
-      "collector": "Entra",
-      "issue": 1122,
       "reason": "Not built yet."
     },
     {
@@ -107,12 +89,6 @@
       "checkId": "ENTRA-PIM-010",
       "collector": "Entra",
       "issue": 1120,
-      "reason": "Not built yet."
-    },
-    {
-      "checkId": "ENTRA-SESSION-001",
-      "collector": "Entra",
-      "issue": 1122,
       "reason": "Not built yet."
     },
     {

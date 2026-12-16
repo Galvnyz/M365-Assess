@@ -5,7 +5,7 @@
 ## Registry summary
 
 - **Checks:** 274 (272 automated)
-- **Emitted by a collector:** 247 of 274; the other 27 are registered but not built yet, each tracked by an issue in `controls/planned-checks.json` (27 entries)
+- **Emitted by a collector:** 251 of 274; the other 23 are registered but not built yet, each tracked by an issue in `controls/planned-checks.json` (23 entries)
 - **Upstream duplicates excluded at sync:** 29 (`excludedCheckIds` in `controls/sync-scope.json`)
 - **Collector families:** 17 (see `controls/sync-scope.json`)
 - **Local extension checks:** 16 (pending upstream CheckID adoption)
@@ -67,7 +67,7 @@ Distinct SCuBA policy IDs mapped, by product prefix (`MS.<PRODUCT>.*`). Products
 | Defender | 18 | 17 | 18 | 0 |
 | DNS | 4 | 4 | 4 | 0 |
 | EntApp | 24 | 24 | 24 | 6 |
-| Entra | 75 | 57 | 75 | 9 |
+| Entra | 75 | 61 | 75 | 9 |
 | ExchangeOnline | 18 | 18 | 18 | 2 |
 | Forms | 6 | 6 | 6 | 0 |
 | Intune | 15 | 12 | 15 | 0 |
