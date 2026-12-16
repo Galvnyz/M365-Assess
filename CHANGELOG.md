@@ -15,6 +15,15 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
   whose record cannot be read gives Review instead of Fail. `ENTRA-ADMIN-004`
   accepts the same method names. Found while fixing #1073.
 
+- **Baseline drift compared the wrong rows and hid lost assurance** (#1051):
+  rows were paired on the sub-numbered CheckId, which follows collection order,
+  so adding, removing or reordering one policy compared others against the wrong
+  baseline row. Rows are now paired on the check and its Setting name. A check
+  that passed at baseline and is now Unknown, Skipped, Review or not licensed is
+  reported as **Loss of assurance** instead of Modified, and across registry
+  versions a check the registry still defines that produced no rows is Removed,
+  not SchemaRemoved.
+
 ## [2.15.0] - 2026-12-16
 
 Opens **Compromise Indicators** with an opt-in hunt for signs of an existing

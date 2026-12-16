@@ -5,7 +5,7 @@ function Build-DriftHtml {
     .DESCRIPTION
         Renders a self-contained report page showing all changes detected between
         the current assessment and a named baseline. Changes are classified as
-        Regressed, Improved, Modified, New, or Removed and colour-coded.
+        Regressed, AssuranceLost, Improved, Modified, New, or Removed and colour-coded.
     .PARAMETER DriftReport
         Array of drift result objects from Compare-AssessmentBaseline.
     .PARAMETER BaselineLabel
@@ -33,6 +33,7 @@ function Build-DriftHtml {
     $html = [System.Text.StringBuilder]::new()
 
     $regressed  = @($DriftReport | Where-Object { $_.ChangeType -eq 'Regressed' })
+    $assurance  = @($DriftReport | Where-Object { $_.ChangeType -eq 'AssuranceLost' })
     $improved   = @($DriftReport | Where-Object { $_.ChangeType -eq 'Improved' })
     $modified   = @($DriftReport | Where-Object { $_.ChangeType -eq 'Modified' })
     $newChecks  = @($DriftReport | Where-Object { $_.ChangeType -eq 'New' })
@@ -61,6 +62,9 @@ function Build-DriftHtml {
     if ($regressed.Count -gt 0) {
         $null = $html.AppendLine("<div class='drift-stat drift-stat-regressed'><span class='stat-num'>$($regressed.Count)</span><span class='stat-label'>Regressed</span></div>")
     }
+    if ($assurance.Count -gt 0) {
+        $null = $html.AppendLine("<div class='drift-stat drift-stat-regressed' title='Passed at baseline, not evaluated now'><span class='stat-num'>$($assurance.Count)</span><span class='stat-label'>Loss of assurance</span></div>")
+    }
     if ($improved.Count -gt 0) {
         $null = $html.AppendLine("<div class='drift-stat drift-stat-improved'><span class='stat-num'>$($improved.Count)</span><span class='stat-label'>Improved</span></div>")
     }
@@ -82,8 +86,8 @@ function Build-DriftHtml {
         return $html.ToString()
     }
 
-    # Sort: Regressed first, then Improved, Modified, New, Removed
-    $sortOrder = @{ Regressed = 0; Improved = 1; Modified = 2; New = 3; Removed = 4 }
+    # Sort: Regressed first, then loss of assurance, Improved, Modified, New, Removed
+    $sortOrder = @{ Regressed = 0; AssuranceLost = 1; Improved = 2; Modified = 3; New = 4; Removed = 5; SchemaNew = 6; SchemaRemoved = 7 }
     $sorted = $DriftReport | Sort-Object -Property @{
         Expression = { $sortOrder[$_.ChangeType] }
     }, Section, Setting
@@ -100,6 +104,7 @@ function Build-DriftHtml {
         $changeType = $row.ChangeType
         $rowClass = switch ($changeType) {
             'Regressed' { 'drift-row-regressed' }
+            'AssuranceLost' { 'drift-row-regressed' }
             'Improved'  { 'drift-row-improved' }
             'Modified'  { 'drift-row-modified' }
             'New'       { 'drift-row-new' }
@@ -108,6 +113,7 @@ function Build-DriftHtml {
         }
         $chipClass = switch ($changeType) {
             'Regressed' { 'drift-chip-regressed' }
+            'AssuranceLost' { 'drift-chip-regressed' }
             'Improved'  { 'drift-chip-improved' }
             'Modified'  { 'drift-chip-modified' }
             'New'       { 'drift-chip-new' }
@@ -133,7 +139,8 @@ function Build-DriftHtml {
         }
 
         $null = $html.AppendLine("<tr class='$rowClass'>")
-        $null = $html.AppendLine("<td><span class='drift-chip $chipClass'>$changeType</span></td>")
+        $chipLabel = if ($changeType -eq 'AssuranceLost') { 'Loss of assurance' } else { $changeType }
+        $null = $html.AppendLine("<td><span class='drift-chip $chipClass'>$chipLabel</span></td>")
         $null = $html.AppendLine("<td>$sectionEncoded</td>")
         $null = $html.AppendLine("<td>$settingEncoded</td>")
         $null = $html.AppendLine("<td>$beforeCell</td>")
