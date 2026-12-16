@@ -8,6 +8,7 @@ BeforeAll {
     function Get-EXOMailbox { param($ResultSize, $Properties, $ErrorAction) }
     function Get-InboxRule { param($Mailbox, [switch]$IncludeHidden, $ErrorAction) }
     function Get-Recipient { param($Identity, $ErrorAction) }
+    function Get-TransportRule { param($ResultSize, $ErrorAction) }
     function Invoke-MgGraphRequest { param($Method, $Uri, $Body, $Headers, $OutputFilePath, $ErrorAction) }
 
     function New-TestMailbox {
@@ -74,15 +75,16 @@ Describe 'Get-CompromiseIndicators mailbox scope' {
             $script:results = @(& $script:collectorPath -Scope Mailbox)
         }
 
-        It 'should emit the three mailbox checks' {
-            $script:results.Count | Should -Be 3
-            $script:results.CheckId | Should -Be @('IOC-INBOXRULE-001.1', 'IOC-INBOXRULE-002.1', 'IOC-FORWARD-001.1')
+        It 'should emit the four mailbox checks' {
+            $script:results.Count | Should -Be 4
+            $script:results.CheckId | Should -Be @('IOC-INBOXRULE-001.1', 'IOC-INBOXRULE-002.1', 'IOC-FORWARD-001.1', 'IOC-TRANSPORT-001.1')
         }
 
         It 'should pass <Setting>' -ForEach @(
             @{ Setting = 'Inbox rules forwarding to external domains' }
             @{ Setting = 'Inbox rules that hide mail' }
             @{ Setting = 'Mailbox forwarding to external addresses' }
+            @{ Setting = 'Transport rules sending mail to external addresses' }
         ) {
             (Get-Finding -Results $script:results -Setting $Setting).Status | Should -Be 'Pass'
         }
@@ -189,6 +191,58 @@ Describe 'Get-CompromiseIndicators mailbox scope' {
         }
     }
 
+    Context 'when transport rules send mail outside the organisation' {
+        BeforeAll {
+            Mock Get-AcceptedDomain { @([PSCustomObject]@{ DomainName = 'contoso.com' }) }
+            Mock Get-EXOMailbox { @() }
+            Mock Get-InboxRule { @() }
+            Mock Get-Recipient { [PSCustomObject]@{ ExternalEmailAddress = 'SMTP:drop@evil.example'; PrimarySmtpAddress = '' } } -ParameterFilter { $Identity -eq 'Archive Contact' }
+            Mock Get-Recipient { throw 'not found' } -ParameterFilter { $Identity -eq 'Ghost' }
+            Mock Get-TransportRule {
+                @(
+                    [PSCustomObject]@{ Name = 'Copy finance'; State = 'Disabled'; WhenChanged = [datetime]'2026-11-01T08:00:00Z'; BlindCopyTo = @('collector@evil.example'); RedirectMessageTo = @(); AddToRecipients = @(); CopyTo = @(); ModerateMessageByUser = @() }
+                    [PSCustomObject]@{ Name = 'Contact redirect'; State = 'Enabled'; RedirectMessageTo = @('Archive Contact'); BlindCopyTo = @(); AddToRecipients = @(); CopyTo = @(); ModerateMessageByUser = @() }
+                    [PSCustomObject]@{ Name = 'Unknown target'; State = 'Enabled'; AddToRecipients = @('Ghost'); RedirectMessageTo = @(); BlindCopyTo = @(); CopyTo = @(); ModerateMessageByUser = @() }
+                    [PSCustomObject]@{ Name = 'Internal approval'; State = 'Enabled'; ModerateMessageByUser = @('manager@contoso.com'); RedirectMessageTo = @(); BlindCopyTo = @(); AddToRecipients = @(); CopyTo = @() }
+                    [PSCustomObject]@{ Name = 'Disclaimer'; State = 'Enabled'; RedirectMessageTo = @(); BlindCopyTo = @(); AddToRecipients = @(); CopyTo = @(); ModerateMessageByUser = @() }
+                )
+            }
+            $script:finding = Get-Finding -Results @(& $script:collectorPath -Scope Mailbox) -Setting 'Transport rules sending mail to external addresses'
+            $script:evidence = "$($script:finding.Evidence)" | ConvertFrom-Json
+        }
+
+        It 'should warn and examine every rule' {
+            $script:finding.Status | Should -Be 'Warning'
+            $script:finding.CurrentValue | Should -Match 'examined 5 of 5 transport rules'
+        }
+
+        It 'should flag external, resolved-external and unresolvable targets only' {
+            $script:evidence.events.Target | Should -Be @('Copy finance', 'Contact redirect', 'Unknown target')
+        }
+
+        It 'should describe the action, the target and the rule state' {
+            $script:evidence.events[0].Detail | Should -Be 'Transport rule (disabled) blind-copies to collector@evil.example'
+            $script:evidence.events[1].Detail | Should -Match 'redirects to drop@evil.example'
+            $script:evidence.events[2].Detail | Should -Match 'could not be resolved'
+            "$($script:finding.Evidence)" | Should -Match '"Time":"2026-11-01T08:00:00Z"'
+        }
+    }
+
+    Context 'when transport rules cannot be read' {
+        BeforeAll {
+            Mock Get-AcceptedDomain { @([PSCustomObject]@{ DomainName = 'contoso.com' }) }
+            Mock Get-EXOMailbox { @() }
+            Mock Get-InboxRule { @() }
+            Mock Get-TransportRule { throw 'Access denied' }
+            $script:finding = Get-Finding -Results @(& $script:collectorPath -Scope Mailbox) -Setting 'Transport rules sending mail to external addresses'
+        }
+
+        It 'should report Unknown with the reason' {
+            $script:finding.Status | Should -Be 'Unknown'
+            $script:finding.Limitations | Should -Match 'Could not list transport rules: Access denied'
+        }
+    }
+
     Context 'when the mailbox list cannot be read' {
         BeforeAll {
             Mock Get-AcceptedDomain { @([PSCustomObject]@{ DomainName = 'contoso.com' }) }
@@ -197,10 +251,14 @@ Describe 'Get-CompromiseIndicators mailbox scope' {
             $script:results = @(& $script:collectorPath -Scope Mailbox)
         }
 
-        It 'should report Unknown for all three checks and never Pass' {
-            $script:results.Count | Should -Be 3
-            $script:results.Status | Should -Not -Contain 'Pass'
-            @($script:results | Where-Object Status -eq 'Unknown').Count | Should -Be 3
+        It 'should report Unknown for the three per-mailbox checks and never Pass' {
+            $mailboxChecks = @($script:results | Where-Object { $_.CheckId -notlike 'IOC-TRANSPORT-*' })
+            $mailboxChecks.Count | Should -Be 3
+            @($mailboxChecks | Where-Object Status -eq 'Unknown').Count | Should -Be 3
+        }
+
+        It 'should still evaluate transport rules, which do not need the mailbox list' {
+            (Get-Finding -Results $script:results -Setting 'Transport rules sending mail to external addresses').Status | Should -Be 'Pass'
         }
 
         It 'should explain why in Limitations' {

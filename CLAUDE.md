@@ -26,7 +26,7 @@ src/M365-Assess/
 ├── SharePoint/                 # SPO, Teams checks
 ├── Purview/                    # Compliance checks
 └── controls/
-    ├── registry.json            # 302 M365-scoped checks (CheckID upstream + 15 local extensions)
+    ├── registry.json            # 303 M365-scoped checks (CheckID upstream + 16 local extensions)
     ├── sync-scope.json          # M365 collector allowlist — sync filters WIN-*/AZ-* out
     ├── licensing-overlay.json   # Maps CheckID E3/E5 minimum → exact service plan IDs
     ├── risk-severity.json       # Risk scores per checkId

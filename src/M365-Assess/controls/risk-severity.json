@@ -310,6 +310,7 @@
     "IOC-FEDERATION-001": "Critical",
     "IOC-CATAMPER-001": "High",
     "IOC-MFAMETHOD-001": "High",
-    "IOC-PARTNER-001": "High"
+    "IOC-PARTNER-001": "High",
+    "IOC-TRANSPORT-001": "Critical"
   }
 }

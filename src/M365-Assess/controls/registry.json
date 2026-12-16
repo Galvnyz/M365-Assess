@@ -67983,6 +67983,26 @@
         "rationale": "A partner relationship or trusted tenant added by an intruder gives standing access from outside the tenant that password resets and session revocation do not remove.",
         "scfWeighting": 8
       }
+    },
+    {
+      "checkId": "IOC-TRANSPORT-001",
+      "name": "Transport rules sending mail to external addresses",
+      "category": "TRANSPORT",
+      "collector": "CompromiseHunt",
+      "hasAutomatedCheck": true,
+      "licensing": {
+        "minimum": "E3"
+      },
+      "frameworks": {
+        "mitre-attack": {
+          "controlId": "T1114.003"
+        }
+      },
+      "impactRating": {
+        "severity": "Critical",
+        "rationale": "A transport rule that redirects or blind-copies mail to an outside address can silently copy every mailbox in the organisation, and survives password resets on every user account.",
+        "scfWeighting": 9
+      }
     }
   ]
 }
