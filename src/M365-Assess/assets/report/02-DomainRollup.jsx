@@ -319,7 +319,8 @@ function ScoreDonut({ counts, size = 168, stroke = 18, animKey }) {
       </svg>
       <div className="fw-donut-center">
         <div className={'fw-donut-pct ' + tone}>{Math.round(animatedPct)}<span>%</span></div>
-        <div className="fw-donut-sub">{counts.pass} of {counts.total}</div>
+        {/* #1082: same denominator as the percentage above (pass + fail + warn). */}
+        <div className="fw-donut-sub">{counts.pass} of {counts.pass + counts.fail + counts.warn}</div>
       </div>
     </div>
   );
@@ -710,7 +711,7 @@ function FrameworkQuilt({ onSelect, selected, onProfileSelect, activeProfiles })
                   <div className="fw-merged-score-org" style={{fontFamily:'var(--font-mono)', fontSize:11, color:'var(--muted)'}}>{focused.id}</div>
                   <div style={{display:'flex', gap:8, alignItems:'center', marginTop:8, marginBottom:14}}>
                     <span className={'fw-readiness-pill ' + fwReadinessLabel(fwCoveragePct(focused.counts)).tone}>{fwReadinessLabel(fwCoveragePct(focused.counts)).label}</span>
-                    <span style={{fontSize:12, color:'var(--muted)', fontFamily:'var(--font-mono)'}}>{focused.counts.pass} of {focused.counts.total} findings passing</span>
+                    <span style={{fontSize:12, color:'var(--muted)', fontFamily:'var(--font-mono)'}}>{focused.counts.pass} of {focused.counts.pass + focused.counts.fail + focused.counts.warn} scored findings pass · {focused.counts.total} in total</span>
                   </div>
                   <div className="fw-bar fw-tb-score-bar">
                     {focused.counts.pass>0   && <div className="fw-seg pass"   style={{flex:focused.counts.pass}}/>}

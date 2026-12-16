@@ -739,6 +739,14 @@ function Overview() {
   // indicator sections so a hunt-only run does not report "0 collectors".
   const indicatorSections = new Set(INDICATORS.map(i => i.section)).size;
   const totalChecks = D.summary.reduce((a,r)=>a+parseInt(r.Items||0),0) + INDICATORS.length;
+  // #1083: D.summary has one row per report section, not per collector. Count
+  // collectors that actually ran; older data without collection status falls
+  // back to sections, labelled as such.
+  const ranCollectors = (D.collection?.collectors || []).filter(c => c.Status === 'Complete' || c.Status === 'Partial').length;
+  const ranLabel = ranCollectors > 0
+    ? `${ranCollectors} collectors executed`
+    : `${D.summary.length + indicatorSections} sections assessed`;
+  const runAt = D.assessedAt ? new Date(String(D.assessedAt).replace(' ', 'T')) : null;
   return (
     <section className="block" id="overview">
       <div className="tenant-line">
@@ -750,10 +758,10 @@ function Overview() {
         <span className="sep">│</span>
         <span>Users <b>{USERS.TotalUsers}</b> · licensed <b>{USERS.Licensed}</b></span>
         <span className="sep">│</span>
-        <span>Run <b>{new Date(SCORE.CreatedDateTime || Date.now()).toLocaleString()}</b></span>
+        <span>Run <b>{runAt && !isNaN(runAt) ? runAt.toLocaleString() : 'Unknown'}</b></span>
       </div>
       <div className="overview-meta">
-        <span>› {D.summary.length + indicatorSections} collectors executed</span>
+        <span>› {ranLabel}</span>
         <span>› {fmt(totalChecks)} data points inventoried</span>
         <span>› {FINDINGS.length} controls evaluated</span>
         {INDICATORS.length > 0 && <span>› {INDICATORS.length} compromise checks</span>}
