@@ -185,7 +185,7 @@ function Measure-ValueOpportunity {
                 FeatureName          = if ($adoption) { $adoption.FeatureName } else { '' }
                 Category             = if ($adoption) { $adoption.Category } else { '' }
                 EffortTier           = if ($readiness) { $readiness.EffortTier } else { '' }
-                RequiredServicePlans = if ($mapEntry) { $mapEntry.servicePlans } else { @() }
+                RequiredServicePlans = @(if ($mapEntry) { $mapEntry.servicePlans })
             }
         }
     }

@@ -108,6 +108,24 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
   retain inviter context, collection limitations, and portal verification steps.
 - Install report validation dependencies explicitly in full-suite CI and
   pre-publish jobs so HTML/XLSX fixture checks do not depend on runner caches.
+- **Wrong counts when a role or list had exactly one member** (#1072): PowerShell
+  unrolls a one-element array returned from an `if` statement, so a single
+  Graph result became a bare hashtable and `.Count` returned its number of keys
+  (a Global Administrator role with one member showed `TotalCount = 36` in
+  `ENTRA-ADMIN-001` and "All 3 GA accounts" in `ENTRA-CLOUDADMIN-001`). All 52
+  such assignments across 16 files now wrap the whole `if` in `@( )`. The same
+  happens when a function's array result is assigned without `@( )`: one
+  break-glass account showed as "excluding 12 break-glass", a service principal
+  with one app role could be counted as having excessive permissions, and a
+  single drift change was not an array. Those 8 call sites are wrapped too, and
+  consistency tests block both patterns. Reported by @rp-cloud.
+- **Global Administrator checks ignored role-assignable groups** (#1073):
+  `ENTRA-ADMIN-001`, `ENTRA-CLOUDADMIN-001`, `ENTRA-CLOUDADMIN-002` and
+  `ENTRA-ADMIN-004` now evaluate the users inside a group that holds the role.
+  `ENTRA-ADMIN-004` no longer passes when admins are missing from the MFA
+  registration report: it shows Review and names them. It also looks up each
+  admin instead of reading the whole registration report, which could hit the
+  page cap on large tenants. Reported by @rp-cloud.
 
 ## [2.14.0] - 2026-10-18
 

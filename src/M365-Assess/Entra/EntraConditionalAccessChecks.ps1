@@ -16,7 +16,7 @@ param()
 try {
     Write-Verbose "Counting conditional access policies..."
     $caPolicies = Invoke-SafeGraphRequest -ExpectCollection -Uri '/v1.0/identity/conditionalAccess/policies'
-    $policyList = if ($caPolicies -and $caPolicies['value']) { @($caPolicies['value']) } else { @() }
+    $policyList = @(if ($caPolicies -and $caPolicies['value']) { @($caPolicies['value']) } else { @() })
     $caCount = $policyList.Count
     $enabledCount = @($policyList | Where-Object { $_['state'] -eq 'enabled' }).Count
 
