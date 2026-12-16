@@ -17,6 +17,17 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
   access or sync changes). Like the first six, they report Unknown rather than Pass
   when an audit query fails.
 
+### Fixed
+
+- **SOC 2 `S-04` reported a false Fail for admin phishing-resistant MFA**: it
+  looked up each Global Administrator with `$filter=id eq '...'`, which the
+  registration report rejects with HTTP 400, and the error was swallowed, so
+  every admin counted as lacking phishing-resistant MFA. It also only accepted
+  the `fido2SecurityKey` spelling for FIDO2. Each record is now read by id, all
+  FIDO2, passkey, Windows Hello and certificate spellings count, and an admin
+  whose record cannot be read gives Review instead of Fail. `ENTRA-ADMIN-004`
+  accepts the same method names. Found while fixing #1073.
+
 ## [2.15.0] - 2026-12-16
 
 Opens **Compromise Indicators** with an opt-in hunt for signs of an existing
