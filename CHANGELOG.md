@@ -15,6 +15,17 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
   whose record cannot be read gives Review instead of Fail. `ENTRA-ADMIN-004`
   accepts the same method names. Found while fixing #1073.
 
+- **More checks passed on data that could not be read** (#1048):
+  `EXO-SHAREDMBX-001` counted a shared mailbox whose account lookup failed as
+  disabled, and read only the first 100 shared mailboxes; it now reads all of
+  them and reports Unknown when any account could not be checked. The Critical
+  Exposure admin checks (`ENTRA-STALEADMIN-001`, `ENTRA-SYNCADMIN-001`,
+  `CA-EXCLUSION-001`, `ENTRA-ROLEGROUP-001`) passed on whichever admin roles
+  were readable; they now report Unknown when a role lookup failed, and admins
+  whose sign-in activity could not be read are no longer listed as never
+  signed in. `ENTRA-ADMIN-004` reports Unknown instead of disappearing when the
+  Global Administrator list or registration lookup cannot be read.
+
 ## [2.15.0] - 2026-12-16
 
 Opens **Compromise Indicators** with an opt-in hunt for signs of an existing

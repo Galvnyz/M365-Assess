@@ -515,7 +515,9 @@ catch {
 # ------------------------------------------------------------------
 try {
     Write-Verbose "Checking shared mailbox sign-in status..."
-    $sharedMailboxes = Get-Mailbox -RecipientTypeDetails SharedMailbox -ResultSize 100 -ErrorAction Stop -WarningAction SilentlyContinue
+    # Every shared mailbox is read (#1050): the former 100-item sample was
+    # reported as "All N ... disabled".
+    $sharedMailboxes = @(Get-Mailbox -RecipientTypeDetails SharedMailbox -ResultSize Unlimited -ErrorAction Stop -WarningAction SilentlyContinue)
 
     if ($sharedMailboxes.Count -eq 0) {
         $settingParams = @{
@@ -531,21 +533,67 @@ try {
     }
     else {
         $enabledAccounts = @()
-        foreach ($mbx in $sharedMailboxes) {
+        $lookupErrors = [System.Collections.Generic.List[string]]::new()
+        $unresolved = 0
+
+        # Accounts with a directory object id are read 15 at a time; the rest by UPN.
+        $byId = @($sharedMailboxes | Where-Object { $_.ExternalDirectoryObjectId })
+        $byUpn = @($sharedMailboxes | Where-Object { -not $_.ExternalDirectoryObjectId })
+        for ($i = 0; $i -lt $byId.Count; $i += 15) {
+            $chunk = @($byId[$i..([math]::Min($i + 14, $byId.Count - 1))])
+            $idFilter = ($chunk | ForEach-Object { "'$($_.ExternalDirectoryObjectId)'" }) -join ','
+            try {
+                $graphParams = @{
+                    Method           = 'GET'
+                    Uri              = "/v1.0/users?`$filter=id in ($idFilter)&`$select=id,accountEnabled"
+                    ExpectCollection = $true
+                    ErrorAction      = 'Stop'
+                }
+                $resp = Invoke-SafeGraphRequest @graphParams
+                $found = @{}
+                foreach ($u in @($resp['value'])) { if ($u) { $found[[string]$u['id']] = $u } }
+                foreach ($mbx in $chunk) {
+                    $u = $found[[string]$mbx.ExternalDirectoryObjectId]
+                    if (-not $u) { $unresolved++; continue }
+                    if ($u['accountEnabled'] -eq $true) { $enabledAccounts += $mbx.UserPrincipalName }
+                }
+            }
+            catch {
+                $unresolved += $chunk.Count
+                $lookupErrors.Add("$_")
+            }
+        }
+        foreach ($mbx in $byUpn) {
+            # A failed or empty lookup is unverified, never "disabled" (#1048).
             try {
                 $graphParams = @{
                     Method      = 'GET'
                     Uri         = "/v1.0/users/$($mbx.UserPrincipalName)?`$select=accountEnabled"
-                    ErrorAction = 'SilentlyContinue'
+                    ErrorAction = 'Stop'
                 }
                 $mgUser = Invoke-SafeGraphRequest @graphParams
-                if ($mgUser -and $mgUser['accountEnabled'] -eq $true) {
+                if (-not $mgUser -or $null -eq $mgUser['accountEnabled']) { $unresolved++; continue }
+                if ($mgUser['accountEnabled'] -eq $true) {
                     $enabledAccounts += $mbx.UserPrincipalName
                 }
             }
             catch {
                 Write-Verbose "Could not resolve user $($mbx.UserPrincipalName): $_"
+                $unresolved++
+                $lookupErrors.Add("$_")
             }
+        }
+
+        if ($unresolved -gt 0) {
+            $gapParams = @{
+                Source             = "account status for $unresolved of $($sharedMailboxes.Count) shared mailbox(es)"
+                Reason             = if ($lookupErrors.Count -gt 0) { $lookupErrors[0] } else { 'user not returned by Microsoft Graph' }
+                CheckId            = @('EXO-SHAREDMBX-001')
+                Status             = @('Pass')
+                EvidenceSource     = '/v1.0/users'
+                PermissionRequired = 'User.Read.All'
+            }
+            Register-EvidenceGap @gapParams
         }
 
         if ($enabledAccounts.Count -eq 0) {

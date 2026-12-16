@@ -269,3 +269,102 @@ Describe 'ENTRA-BREAKGLASS-001 threshold (2+ medium-confidence CA-exclusion fall
 
     AfterAll { Remove-Item Function:\Update-CheckProgress -ErrorAction SilentlyContinue }
 }
+
+# Issue #1048: a role or sign-in lookup that fails must not produce a Pass
+# built on the admins that happened to be readable.
+Describe 'Critical exposure admin checks when lookups fail (#1048)' {
+    BeforeAll {
+        . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
+        function Get-MgContext { return @{ TenantId = 'test-tenant-id'; AuthType = 'Delegated' } }
+        function global:Update-CheckProgress { param($CheckId, $Setting, $Status) }
+        function Get-MgDirectoryRole { param($Filter) }
+        function Get-MgDirectoryRoleMemberAsUser { param($DirectoryRoleId, [switch]$All) }
+        function Get-MgIdentityConditionalAccessPolicy { param([switch]$All) }
+        function Get-MgServicePrincipal { param($Filter, [switch]$All) }
+        function Invoke-MgGraphRequest { param($Method, $Uri, $Body, $ErrorAction) }
+        Mock Import-Module { }
+        Mock Get-MgIdentityConditionalAccessPolicy {
+            @([PSCustomObject]@{ DisplayName = 'Require MFA'; State = 'enabled'; Conditions = @{ Users = @{ ExcludeUsers = @(); ExcludeGroups = @() } } })
+        }
+        Mock Get-MgServicePrincipal { @() }
+
+        $script:adminChecks = 'ENTRA-STALEADMIN-001', 'ENTRA-SYNCADMIN-001', 'CA-EXCLUSION-001', 'ENTRA-ROLEGROUP-001'
+        function Get-AdminCheckRow {
+            param([object[]]$Settings, [string]$CheckId)
+            @($Settings | Where-Object { $_.CheckId -like "$CheckId*" }) | Select-Object -First 1
+        }
+    }
+
+    Context 'every role lookup is denied' {
+        BeforeAll {
+            Mock Get-MgDirectoryRole { throw 'Response status code does not indicate success: Forbidden (Forbidden).' }
+            Mock Get-MgDirectoryRoleMemberAsUser { throw 'should not be reached' }
+            Mock Invoke-MgGraphRequest { throw 'Response status code does not indicate success: Forbidden (Forbidden).' }
+            . "$PSScriptRoot/../../src/M365-Assess/Security/Get-StrykerIncidentReadiness.ps1"
+            $script:deniedSettings = $settings
+        }
+
+        It '<_> reports Unknown, not Pass' -ForEach @('ENTRA-STALEADMIN-001', 'ENTRA-SYNCADMIN-001', 'CA-EXCLUSION-001', 'ENTRA-ROLEGROUP-001') {
+            $row = Get-AdminCheckRow -Settings $script:deniedSettings -CheckId $_
+            $row | Should -Not -BeNullOrEmpty
+            $row.Status | Should -Be 'Unknown'
+            $row.CurrentValue | Should -Match 'Not evaluated'
+        }
+    }
+
+    Context 'one admin role cannot be read but the others can' {
+        BeforeAll {
+            Mock Get-MgDirectoryRole {
+                param($Filter)
+                if ($Filter -like '*194ae4cb*') { throw 'Response status code does not indicate success: Forbidden (Forbidden).' }
+                @([PSCustomObject]@{ Id = 'ga-role-id'; DisplayName = 'Global Administrator' })
+            }
+            Mock Get-MgDirectoryRoleMemberAsUser {
+                @([PSCustomObject]@{ Id = 'user-1'; DisplayName = 'Admin One'; UserPrincipalName = 'admin1@contoso.com'; OnPremisesSyncEnabled = $false })
+            }
+            Mock Invoke-MgGraphRequest {
+                param($Method, $Uri)
+                if ($Uri -like '*/users?*signInActivity*') {
+                    return @{ value = @(@{ id = 'user-1'; signInActivity = @{ lastSignInDateTime = (Get-Date).AddDays(-1).ToString('o') } }) }
+                }
+                @{ value = @() }
+            }
+            . "$PSScriptRoot/../../src/M365-Assess/Security/Get-StrykerIncidentReadiness.ps1"
+            $script:partialSettings = $settings
+        }
+
+        It '<_> does not pass on a partial admin set' -ForEach @('ENTRA-STALEADMIN-001', 'ENTRA-SYNCADMIN-001', 'CA-EXCLUSION-001', 'ENTRA-ROLEGROUP-001') {
+            $row = Get-AdminCheckRow -Settings $script:partialSettings -CheckId $_
+            $row | Should -Not -BeNullOrEmpty
+            $row.Status | Should -Not -Be 'Pass'
+        }
+    }
+
+    Context 'sign-in activity cannot be read for the admins' {
+        BeforeAll {
+            Mock Get-MgDirectoryRole { @([PSCustomObject]@{ Id = 'ga-role-id'; DisplayName = 'Global Administrator' }) }
+            Mock Get-MgDirectoryRoleMemberAsUser {
+                @(
+                    [PSCustomObject]@{ Id = 'user-1'; DisplayName = 'Admin One'; UserPrincipalName = 'admin1@contoso.com'; OnPremisesSyncEnabled = $false }
+                    [PSCustomObject]@{ Id = 'user-2'; DisplayName = 'Admin Two'; UserPrincipalName = 'admin2@contoso.com'; OnPremisesSyncEnabled = $false }
+                )
+            }
+            Mock Invoke-MgGraphRequest {
+                param($Method, $Uri)
+                if ($Uri -like '*/users?*signInActivity*') { throw 'Response status code does not indicate success: Forbidden (Forbidden).' }
+                @{ value = @() }
+            }
+            . "$PSScriptRoot/../../src/M365-Assess/Security/Get-StrykerIncidentReadiness.ps1"
+            $script:signInSettings = $settings
+        }
+
+        It 'does not report unread admins as never signed in' {
+            $row = Get-AdminCheckRow -Settings $script:signInSettings -CheckId 'ENTRA-STALEADMIN-001'
+            $row.Status | Should -Not -Be 'Fail'
+            $row.Status | Should -Not -Be 'Pass'
+            $row.CurrentValue | Should -Not -Match 'Never signed in'
+        }
+    }
+
+    AfterAll { Remove-Item Function:\Update-CheckProgress -ErrorAction SilentlyContinue }
+}

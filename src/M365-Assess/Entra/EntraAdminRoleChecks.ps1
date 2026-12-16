@@ -653,7 +653,32 @@ try {
             Add-Setting @settingParams
         }
     }
+    else {
+        # Every tenant has a Global Administrator, so an empty list means the
+        # role could not be read, not that no admin lacks MFA (#1048).
+        $gapParams = @{
+            Source             = 'Global Administrator role members'
+            Reason             = 'the role returned no members'
+            CheckId            = @('ENTRA-ADMIN-004')
+            Category           = 'Admin Accounts'
+            SettingName        = @{ 'ENTRA-ADMIN-004' = 'Admin MFA Method Strength' }
+            EvidenceSource     = "/v1.0/directoryRoles/roleTemplateId=$gaRoleTemplateId/members"
+            PermissionRequired = 'RoleManagement.Read.Directory'
+        }
+        Register-EvidenceGap @gapParams
+    }
 }
 catch {
     Write-Warning "Could not check admin MFA method strength: $_"
+    # Without a row the check would vanish from the report and the score (#1049).
+    $gapParams = @{
+        Source             = 'Global Administrator MFA registration'
+        Reason             = "$_"
+        CheckId            = @('ENTRA-ADMIN-004')
+        Category           = 'Admin Accounts'
+        SettingName        = @{ 'ENTRA-ADMIN-004' = 'Admin MFA Method Strength' }
+        EvidenceSource     = '/beta/reports/authenticationMethods/userRegistrationDetails'
+        PermissionRequired = 'AuditLog.Read.All'
+    }
+    Register-EvidenceGap @gapParams
 }
