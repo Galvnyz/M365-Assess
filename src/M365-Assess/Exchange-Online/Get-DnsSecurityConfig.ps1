@@ -159,7 +159,7 @@ else {
     # A check that looked at no domain has no evidence for a Pass ("0/0"). Every
     # domain was either SERVFAIL (reported by DNS-ZONE-001) or, for DKIM, a
     # non-sending domain (#1050).
-    function Add-DnsNoDomainSetting {
+    function Write-DnsNoDomainSetting {
         param([string]$Setting, [string]$CheckId, [string]$RecommendedValue, [int]$NonSending = 0)
         if ($NonSending -gt 0 -and $servfailDomains.Count -eq 0) {
             $status = 'NotApplicable'
@@ -212,7 +212,7 @@ else {
 
         $spfTotal = $spfPresent.Count + $spfMissing.Count
         if ($spfTotal -eq 0) {
-            Add-DnsNoDomainSetting -Setting 'SPF Records' -CheckId 'DNS-SPF-001' -RecommendedValue 'SPF for all domains'
+            Write-DnsNoDomainSetting -Setting 'SPF Records' -CheckId 'DNS-SPF-001' -RecommendedValue 'SPF for all domains'
         }
         elseif ($spfMissing.Count -eq 0) {
             $settingParams = @{
@@ -267,7 +267,7 @@ else {
 
         $dkimTotal = $dkimEnabled.Count + $dkimMissing.Count
         if ($dkimTotal -eq 0) {
-            Add-DnsNoDomainSetting -Setting 'DKIM Signing' -CheckId 'DNS-DKIM-001' -RecommendedValue 'DKIM for all sending domains' -NonSending $spfNullDomains.Count
+            Write-DnsNoDomainSetting -Setting 'DKIM Signing' -CheckId 'DNS-DKIM-001' -RecommendedValue 'DKIM for all sending domains' -NonSending $spfNullDomains.Count
         }
         elseif ($dkimMissing.Count -eq 0) {
             $settingParams = @{
@@ -345,7 +345,7 @@ else {
 
         $totalDomains = $dmarcReject.Count + $dmarcQuarantine.Count + $dmarcNone.Count + $dmarcMissing.Count
         if ($totalDomains -eq 0) {
-            Add-DnsNoDomainSetting -Setting 'DMARC Records' -CheckId 'DNS-DMARC-001' -RecommendedValue 'DMARC p=reject for all domains'
+            Write-DnsNoDomainSetting -Setting 'DMARC Records' -CheckId 'DNS-DMARC-001' -RecommendedValue 'DMARC p=reject for all domains'
         }
         elseif ($dmarcMissing.Count -eq 0 -and $dmarcNone.Count -eq 0 -and $dmarcQuarantine.Count -eq 0) {
             # All domains at p=reject
@@ -440,7 +440,7 @@ else {
 
         $total = $mxPass.Count + $mxNullMx.Count + $mxWarning.Count + $mxFail.Count
         if ($total -eq 0) {
-            Add-DnsNoDomainSetting -Setting 'MX Records' -CheckId 'DNS-MX-001' -RecommendedValue 'MX pointing to *.mail.protection.outlook.com for all sending domains'
+            Write-DnsNoDomainSetting -Setting 'MX Records' -CheckId 'DNS-MX-001' -RecommendedValue 'MX pointing to *.mail.protection.outlook.com for all sending domains'
         }
         elseif ($mxFail.Count -eq 0 -and $mxWarning.Count -eq 0) {
             $nullNote = if ($mxNullMx.Count -gt 0) { "; $($mxNullMx.Count) null MX (non-sending)" } else { '' }
