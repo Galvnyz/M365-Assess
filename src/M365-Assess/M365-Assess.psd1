@@ -3,7 +3,7 @@
     # Generated: 2026-03-08
 
     RootModule        = 'M365-Assess.psm1'
-    ModuleVersion     = '2.14.0'
+    ModuleVersion     = '2.15.0'
     GUID              = 'f7e3b2a1-4c5d-6e8f-9a0b-1c2d3e4f5a6b'
     Author            = 'Galvnyz'
     CompanyName       = 'Community'
@@ -253,7 +253,7 @@
             IconUri      = 'https://raw.githubusercontent.com/Galvnyz/M365-Assess/main/src/M365-Assess/assets/m365-assess-logo.png'
             LicenseUri   = 'https://github.com/Galvnyz/M365-Assess/blob/main/LICENSE'
             ProjectUri   = 'https://github.com/Galvnyz/M365-Assess'
-            ReleaseNotes = 'v2.14.0 - Graph-first authentication, collection scaling, and report clarity. UPGRADE: PowerShell 7.6+ is required for all assessments; Exchange/Purview require ExchangeOnlineManagement 3.10.1+ and a fresh Graph-first session. Grant DeviceManagementServiceConfig.Read.All admin consent and reconnect delegated sessions for Intune enrollment checks. ADDED: optional -DisableWAM for affected interactive Exchange/Purview hosts; per-status not-assessed domain tooltips with unchanged scoring. CHANGED: batch Graph user lookups and tenant-wide Send As reads, retaining targeted fallbacks; Full Access requests unlimited results. Clarify assessment scope and align remediation exports with Sequence terminology; GitHub/Jira label prefixes change from horizon to sequence. FIXED: Intune permission setup and guidance; PSGallery runner bootstrap; final artifact provenance hashes, accurate progress counts, readable workbook formatting, and context-free baseline counts. REMOVED: legacy EXO downgrade/DLL-copy repairs and PowerShell 7.4 CI. Build/test and CI dependencies refreshed. See CHANGELOG.md for upgrade steps and live compatibility validation limits.'
+            ReleaseNotes = 'v2.15.0 - Compromise indicators, honest Unknown results, and report accuracy. UPGRADE: the user summary CSV column WithMFA is renamed SignedIn; checks whose data could not be read now report Unknown instead of Pass/Fail. ADDED: opt-in -Section Compromise with six compromise indicator checks and a coverage guard. CHANGED: posture tiles derived from findings and collector coverage; one-line collection status; assessor decisions hidden by default. SECURITY: XLSX/CSV formula injection neutralised; -EvidencePackage -Redact now redacts the embedded HTML data and omits the XLSX. FIXED: GUID -TenantId output folder, single-member array counts, group-held Global Administrator roles, Entra paging caps, console status symbols, contradictory report numbers, and Teams checks under app-only auth. See CHANGELOG.md.'
         }
     }
 }
