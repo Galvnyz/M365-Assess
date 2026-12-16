@@ -388,6 +388,160 @@ elseif (-not $pimAvailable) {
 }
 
 # ------------------------------------------------------------------
+# 22b. Tier-0 PIM activation settings (ENTRA-PIM-006..010, #1120)
+#      Tier 0 = controls/role-tiers.json tier "0", minus Directory
+#      Synchronization Accounts (a service role PIM does not manage).
+#      One roleManagementPolicyAssignments read per role, same endpoint
+#      and filter as the approval checks above (#978).
+# ------------------------------------------------------------------
+$tier0PimRoles = [ordered]@{
+    '62e90394-69f5-4237-9190-012177145e10' = 'Global Administrator'
+    'e8611ab8-c189-46e8-94e1-60213ab1f814' = 'Privileged Role Administrator'
+    '7be44c8a-adaf-4e2a-84d6-ab2649e08a13' = 'Privileged Authentication Administrator'
+}
+$tier0Checks = @(
+    @{ CheckId = 'ENTRA-PIM-006'; Setting = 'Tier-0 Activation Duration'; Recommended = 'Maximum activation duration of 4 hours or less'
+       Remediation = 'Entra admin center > Identity Governance > PIM > Microsoft Entra roles > Settings > (role) > Edit > Activation > Activation maximum duration: 4 hours or less.' }
+    @{ CheckId = 'ENTRA-PIM-007'; Setting = 'Tier-0 Activation Requires Justification'; Recommended = 'Justification required on activation'
+       Remediation = "Entra admin center > Identity Governance > PIM > Microsoft Entra roles > Settings > (role) > Edit > Activation > Require justification on activation." }
+    @{ CheckId = 'ENTRA-PIM-008'; Setting = 'Tier-0 Activation Requires MFA'; Recommended = 'Azure MFA or a Conditional Access authentication context required on activation'
+       Remediation = 'Entra admin center > Identity Governance > PIM > Microsoft Entra roles > Settings > (role) > Edit > Activation > On activation, require: Azure MFA (or a Conditional Access authentication context that enforces phishing-resistant MFA).' }
+    @{ CheckId = 'ENTRA-PIM-009'; Setting = 'Tier-0 Eligible Assignments Expire'; Recommended = 'Permanent eligible assignments not allowed'
+       Remediation = 'Entra admin center > Identity Governance > PIM > Microsoft Entra roles > Settings > (role) > Edit > Assignment > clear Allow permanent eligible assignment and set an expiry (for example 12 months), then renew assignments through access reviews.' }
+    @{ CheckId = 'ENTRA-PIM-010'; Setting = 'Tier-0 Activation Notifies Admins'; Recommended = 'Activation alert sent to default recipients or named admins'
+       Remediation = 'Entra admin center > Identity Governance > PIM > Microsoft Entra roles > Settings > (role) > Edit > Notification > Send notifications when eligible members activate this role > Role activation alert: keep default recipients on, or add the security team as additional recipients.' }
+)
+
+if ($pimAvailable) {
+    # Per-role verdicts: $true = meets, $false = does not, $null = unreadable
+    $tier0Results = @{}
+    foreach ($check in $tier0Checks) { $tier0Results[$check.CheckId] = [ordered]@{} }
+
+    foreach ($roleId in $tier0PimRoles.Keys) {
+        $roleName = $tier0PimRoles[$roleId]
+        $rules = $null
+        try {
+            $filter = "scopeId eq '/' and scopeType eq 'DirectoryRole' and roleDefinitionId eq '$roleId'"
+            $uri = "/v1.0/policies/roleManagementPolicyAssignments?`$filter=$filter&`$expand=policy(`$expand=rules)"
+            $assignmentsResp = Invoke-SafeGraphRequest -ExpectCollection -Method GET -Uri $uri -ErrorAction Stop
+            $assignment = if ($assignmentsResp -and $assignmentsResp['value']) { @($assignmentsResp['value'])[0] } else { $null }
+            if ($assignment -and $assignment['policy'] -and $assignment['policy']['rules']) {
+                $rules = @($assignment['policy']['rules'])
+            }
+        }
+        catch {
+            Write-Warning "Could not read PIM policy for $($roleName): $_"
+        }
+
+        if (-not $rules) {
+            foreach ($check in $tier0Checks) { $tier0Results[$check.CheckId][$roleName] = @{ Ok = $null; Detail = 'policy not readable' } }
+            continue
+        }
+        $ruleById = @{}
+        foreach ($rule in $rules) { if ($rule['id']) { $ruleById[$rule['id']] = $rule } }
+
+        # ENTRA-PIM-006: activation maximum duration
+        $activationExpiry = $ruleById['Expiration_EndUser_Assignment']
+        $maxDuration = if ($activationExpiry) { $activationExpiry['maximumDuration'] } else { $null }
+        if ($maxDuration) {
+            try {
+                $span = [System.Xml.XmlConvert]::ToTimeSpan($maxDuration)
+                $tier0Results['ENTRA-PIM-006'][$roleName] = @{ Ok = ($span.TotalHours -le 4); Detail = "$($span.TotalHours)h" }
+            }
+            catch {
+                $tier0Results['ENTRA-PIM-006'][$roleName] = @{ Ok = $null; Detail = "unparsed duration $maxDuration" }
+            }
+        }
+        else {
+            $tier0Results['ENTRA-PIM-006'][$roleName] = @{ Ok = $null; Detail = 'no activation expiry rule' }
+        }
+
+        # ENTRA-PIM-007 / -008: activation requirements
+        $enablement = $ruleById['Enablement_EndUser_Assignment']
+        $enabledRules = @(if ($enablement -and $enablement['enabledRules']) { @($enablement['enabledRules']) } else { @() })
+        $authContext = $ruleById['AuthenticationContext_EndUser_Assignment']
+        $authContextOn = [bool]($authContext -and $authContext['isEnabled'] -eq $true -and $authContext['claimValue'])
+        if ($enablement) {
+            $tier0Results['ENTRA-PIM-007'][$roleName] = @{ Ok = ($enabledRules -contains 'Justification'); Detail = $(if ($enabledRules -contains 'Justification') { 'required' } else { 'not required' }) }
+            $mfaOk = ($enabledRules -contains 'MultiFactorAuthentication') -or $authContextOn
+            $mfaDetail = if ($enabledRules -contains 'MultiFactorAuthentication') { 'Azure MFA' } elseif ($authContextOn) { "authentication context $($authContext['claimValue'])" } else { 'none' }
+            $tier0Results['ENTRA-PIM-008'][$roleName] = @{ Ok = $mfaOk; Detail = $mfaDetail }
+        }
+        else {
+            $tier0Results['ENTRA-PIM-007'][$roleName] = @{ Ok = $null; Detail = 'no enablement rule' }
+            $tier0Results['ENTRA-PIM-008'][$roleName] = @{ Ok = $null; Detail = 'no enablement rule' }
+        }
+
+        # ENTRA-PIM-009: eligible assignments must expire
+        $eligibilityExpiry = $ruleById['Expiration_Admin_Eligibility']
+        if ($eligibilityExpiry -and $null -ne $eligibilityExpiry['isExpirationRequired']) {
+            $expires = [bool]$eligibilityExpiry['isExpirationRequired']
+            $tier0Results['ENTRA-PIM-009'][$roleName] = @{ Ok = $expires; Detail = $(if ($expires) { "expire after $($eligibilityExpiry['maximumDuration'])" } else { 'permanent allowed' }) }
+        }
+        else {
+            $tier0Results['ENTRA-PIM-009'][$roleName] = @{ Ok = $null; Detail = 'no eligibility expiry rule' }
+        }
+
+        # ENTRA-PIM-010: admins alerted when someone activates the role
+        $activationAlert = $ruleById['Notification_Admin_EndUser_Assignment']
+        if ($activationAlert) {
+            $extraRecipients = @($activationAlert['notificationRecipients'] | Where-Object { $_ })
+            $alertOn = ($activationAlert['isDefaultRecipientsEnabled'] -eq $true) -or ($extraRecipients.Count -gt 0)
+            $tier0Results['ENTRA-PIM-010'][$roleName] = @{ Ok = $alertOn; Detail = $(if ($alertOn) { 'alert on' } else { 'no recipients' }) }
+        }
+        else {
+            $tier0Results['ENTRA-PIM-010'][$roleName] = @{ Ok = $null; Detail = 'no activation alert rule' }
+        }
+    }
+
+    foreach ($check in $tier0Checks) {
+        $perRole = $tier0Results[$check.CheckId]
+        $failing = @($perRole.Keys | Where-Object { $perRole[$_].Ok -eq $false })
+        $unknown = @($perRole.Keys | Where-Object { $null -eq $perRole[$_].Ok })
+        $status = if ($failing.Count -gt 0) { 'Fail' } elseif ($unknown.Count -gt 0) { 'Review' } else { 'Pass' }
+        $currentValue = ($perRole.Keys | ForEach-Object { "$($_): $($perRole[$_].Detail)" }) -join '; '
+        $settingParams = @{
+            Category         = 'Privileged Identity Management'
+            Setting          = $check.Setting
+            CurrentValue     = $currentValue
+            RecommendedValue = $check.Recommended
+            Status           = $status
+            CheckId          = $check.CheckId
+            Remediation      = $check.Remediation
+        }
+        Add-Setting @settingParams
+    }
+}
+elseif (-not $hasPimLicense) {
+    foreach ($check in $tier0Checks) {
+        $settingParams = @{
+            Category         = 'Privileged Identity Management'
+            Setting          = $check.Setting
+            CurrentValue     = $script:pimMessage
+            RecommendedValue = $check.Recommended
+            Status           = 'NotLicensed'
+            CheckId          = $check.CheckId
+            Remediation      = "This check requires Entra ID P2 (included in M365 E5). $($check.Remediation)"
+        }
+        Add-Setting @settingParams
+    }
+}
+else {
+    # Licensed, but the PIM read above failed: the export reports these as Unknown.
+    $gapParams = @{
+        Source             = 'PIM role assignments'
+        Reason             = "$($script:pimMessage)"
+        CheckId            = @($tier0Checks | ForEach-Object { $_.CheckId })
+        Category           = 'Privileged Identity Management'
+        SettingName        = @{}
+        EvidenceSource     = '/beta/roleManagement/directory/roleAssignmentScheduleInstances'
+        PermissionRequired = 'RoleManagement.Read.Directory'
+    }
+    foreach ($check in $tier0Checks) { $gapParams.SettingName[$check.CheckId] = $check.Setting }
+    Register-EvidenceGap @gapParams
+}
+
+# ------------------------------------------------------------------
 # 23. Cloud-Only Admin Accounts (CIS 1.1.1)
 # ------------------------------------------------------------------
 try {
@@ -706,3 +860,273 @@ catch {
     }
     Register-EvidenceGap @gapParams
 }
+
+# ------------------------------------------------------------------
+# 34. Privileged groups, hybrid admins and emergency access monitoring
+#     (ENTRA-GROUP-004/005, ENTRA-HYBRID-002, ENTRA-BREAKGLASS-002, #1123)
+#     Privileged contexts are Tier-0/1 directory roles (controls/role-tiers.json,
+#     active members plus PIM-eligible principals) and Conditional Access
+#     policies that are not turned off.
+# ------------------------------------------------------------------
+$privTierRoles = [ordered]@{}
+try {
+    $roleTiersPath = Join-Path -Path $PSScriptRoot -ChildPath '../controls/role-tiers.json'
+    $roleTiers = Get-Content -Path $roleTiersPath -Raw -ErrorAction Stop | ConvertFrom-Json
+    foreach ($tierName in @('0', '1')) {
+        foreach ($roleProp in $roleTiers.tiers.$tierName.roles.PSObject.Properties) { $privTierRoles[$roleProp.Name] = $roleProp.Value }
+    }
+}
+catch {
+    Write-Warning "Could not load role tiers: $_"
+}
+
+# Profile attributes that User or Groups administrators, or an HR sync, can
+# change; a dynamic rule on them lets a lower-tier identity move people
+# in or out of a privileged group.
+$editableRuleAttribute = '(?i)user\.(department|jobTitle|companyName|officeLocation|physicalDeliveryOfficeName|city|state|country|streetAddress|postalCode|usageLocation|displayName|givenName|surname|mobile|telephoneNumber|facsimileTelephoneNumber|employeeType|employeeOrgData|mail|mailNickname|otherMails|proxyAddresses|preferredLanguage|extensionAttribute\d+|extension_\w+)\b'
+
+# --- Tier-0/1 role holders -------------------------------------------------
+$privRoleUsers = @{}           # user id -> @{ User; Roles }
+$privRoleGroupIds = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+$privRoleError = $null
+$userSelect = 'id,displayName,userPrincipalName,onPremisesSyncEnabled'
+$addPrivUser = {
+    param($user, [string]$roleName)
+    $userId = [string]$user['id']
+    if (-not $userId) { return }
+    if (-not $privRoleUsers.ContainsKey($userId)) { $privRoleUsers[$userId] = @{ User = $user; Roles = [System.Collections.Generic.List[string]]::new() } }
+    if (-not $privRoleUsers[$userId].Roles.Contains($roleName)) { $privRoleUsers[$userId].Roles.Add($roleName) }
+}
+try {
+    foreach ($roleId in $privTierRoles.Keys) {
+        $roleName = $privTierRoles[$roleId]
+        $members = @()
+        try {
+            $resp = Invoke-SafeGraphRequest -ExpectCollection -Method GET -Uri "/v1.0/directoryRoles/roleTemplateId=$roleId/members?`$select=$userSelect" -ErrorAction Stop
+            $members = @(if ($resp -and $resp['value']) { @($resp['value']) } else { @() })
+        }
+        catch {
+            # A role nobody has been given is not activated and returns 404.
+            if (-not (Test-GraphNotFoundError -ErrorRecord $_)) { throw }
+        }
+        foreach ($member in $members) {
+            if ($member['@odata.type'] -eq '#microsoft.graph.group') { [void]$privRoleGroupIds.Add([string]$member['id']) }
+        }
+        foreach ($user in @(Expand-RoleMemberUsers -Members $members -Select $userSelect)) {
+            if ($user['@odata.type'] -and $user['@odata.type'] -ne '#microsoft.graph.user') { continue }
+            & $addPrivUser -user $user -roleName $roleName
+        }
+    }
+
+    if ($hasPimLicense) {
+        $eligible = @()
+        try {
+            $resp = Invoke-SafeGraphRequest -ExpectCollection -Method GET -Uri '/v1.0/roleManagement/directory/roleEligibilitySchedules' -ErrorAction Stop
+            $eligible = @(if ($resp -and $resp['value']) { @($resp['value']) } else { @() })
+        }
+        catch {
+            Write-Warning "Could not read PIM eligibility for Tier-0/1 roles: $($_.Exception.Message)"
+        }
+        foreach ($schedule in $eligible) {
+            $roleName = $privTierRoles[[string]$schedule['roleDefinitionId']]
+            $principalId = [string]$schedule['principalId']
+            if (-not $roleName -or -not $principalId) { continue }
+            if ($privRoleUsers.ContainsKey($principalId)) { & $addPrivUser -user $privRoleUsers[$principalId].User -roleName $roleName; continue }
+            if ($privRoleGroupIds.Contains($principalId)) { continue }
+            $principal = $null
+            try {
+                $principal = Invoke-SafeGraphRequest -Method GET -Uri "/v1.0/users/$principalId`?`$select=$userSelect" -ErrorAction Stop
+            }
+            catch {
+                if (-not (Test-GraphNotFoundError -ErrorRecord $_)) { throw }
+            }
+            if ($principal -and $principal['id']) {
+                & $addPrivUser -user $principal -roleName $roleName
+            }
+            else {
+                # Not a user: an eligible role-assignable group (service principals are not
+                # in scope for any of these checks).
+                $groupMember = @{ id = $principalId; '@odata.type' = '#microsoft.graph.group' }
+                $groupUsers = @()
+                try { $groupUsers = @(Expand-RoleMemberUsers -Members @($groupMember) -Select $userSelect) }
+                catch { if (-not (Test-GraphNotFoundError -ErrorRecord $_)) { throw } }
+                [void]$privRoleGroupIds.Add($principalId)
+                foreach ($user in $groupUsers) { & $addPrivUser -user $user -roleName $roleName }
+            }
+        }
+    }
+}
+catch {
+    $privRoleError = $_.Exception.Message
+    Write-Warning "Could not enumerate Tier-0/1 role holders: $privRoleError"
+}
+
+# --- Conditional Access group references ----------------------------------
+$caGroupIds = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+$caExcludedGroupIds = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+$caExcludedUserIds = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+$caError = $null
+try {
+    $caResp = Invoke-SafeGraphRequest -ExpectCollection -Method GET -Uri '/v1.0/identity/conditionalAccess/policies' -ErrorAction Stop
+    foreach ($policy in @(if ($caResp -and $caResp['value']) { @($caResp['value']) } else { @() })) {
+        if ($policy['state'] -eq 'disabled') { continue }
+        $users = if ($policy['conditions']) { $policy['conditions']['users'] } else { $null }
+        if (-not $users) { continue }
+        foreach ($id in @($users['includeGroups'])) { if ($id) { [void]$caGroupIds.Add([string]$id) } }
+        foreach ($id in @($users['excludeGroups'])) { if ($id) { [void]$caGroupIds.Add([string]$id); [void]$caExcludedGroupIds.Add([string]$id) } }
+        if ($policy['state'] -eq 'enabled') {
+            foreach ($id in @($users['excludeUsers'])) { if ($id) { [void]$caExcludedUserIds.Add([string]$id) } }
+        }
+    }
+}
+catch {
+    $caError = $_.Exception.Message
+    Write-Warning "Could not read Conditional Access policies for privileged group checks: $caError"
+}
+
+# --- Group details ---------------------------------------------------------
+$privGroups = @{}
+$groupReadError = $null
+foreach ($groupId in @(@($privRoleGroupIds) + @($caGroupIds) | Select-Object -Unique)) {
+    try {
+        $group = Invoke-SafeGraphRequest -Method GET -Uri "/v1.0/groups/$groupId`?`$select=id,displayName,groupTypes,membershipRule,isAssignableToRole" -ErrorAction Stop
+        if ($group -and $group['id']) { $privGroups[[string]$groupId] = $group }
+    }
+    catch {
+        if (-not (Test-GraphNotFoundError -ErrorRecord $_)) { $groupReadError = $_.Exception.Message }
+    }
+}
+$groupScopeNote = "$($privGroups.Count) group(s) checked ($($privRoleGroupIds.Count) holding Tier-0/1 roles, $($caGroupIds.Count) in Conditional Access)"
+$groupGap = @(
+    if ($privRoleError) { "role holders not readable: $privRoleError" }
+    if ($caError) { "Conditional Access not readable: $caError" }
+    if ($groupReadError) { "group details not readable: $groupReadError" }
+)
+if ($groupGap.Count -gt 0) {
+    # A group found failing is still a finding; a Pass becomes Unknown (#1048).
+    $gapParams = @{
+        Source             = 'Privileged role holders, Conditional Access policies or groups'
+        Reason             = $groupGap -join '; '
+        CheckId            = @('ENTRA-GROUP-004', 'ENTRA-GROUP-005')
+        Status             = @('Pass')
+        Category           = 'Privileged Groups'
+        EvidenceSource     = '/v1.0/directoryRoles, /v1.0/identity/conditionalAccess/policies, /v1.0/groups'
+        PermissionRequired = 'RoleManagement.Read.Directory, Policy.Read.All, Group.Read.All'
+    }
+    Register-EvidenceGap @gapParams
+}
+
+# ENTRA-GROUP-004 -- dynamic privileged groups driven by editable attributes
+$dynamicRisk = @($privGroups.Values | Where-Object {
+    @($_['groupTypes']) -contains 'DynamicMembership' -and [string]$_['membershipRule'] -match $editableRuleAttribute
+} | Sort-Object { $_['displayName'] })
+$g4Status = if ($dynamicRisk.Count -gt 0) { 'Fail' } else { 'Pass' }
+$g4Value = if ($dynamicRisk.Count -gt 0) {
+    "$($dynamicRisk.Count) dynamic group(s) use editable attributes: " + (($dynamicRisk | ForEach-Object {
+        $attrs = @([regex]::Matches([string]$_['membershipRule'], $editableRuleAttribute) | ForEach-Object { $_.Value } | Select-Object -Unique) -join ', '
+        "$($_['displayName']) ($attrs)"
+    }) -join '; ')
+}
+else { "None of $groupScopeNote" }
+if ($groupGap.Count -gt 0) { $g4Value += " [$($groupGap -join '; ')]" }
+$settingParams = @{
+    Category         = 'Privileged Groups'
+    Setting          = 'Dynamic Privileged Groups Use Editable Attributes'
+    CurrentValue     = $g4Value
+    RecommendedValue = 'No dynamic group in a privileged role or Conditional Access policy uses an editable profile attribute'
+    Status           = $g4Status
+    CheckId          = 'ENTRA-GROUP-004'
+    Remediation      = 'Convert the group to assigned membership, or rewrite its rule on attributes only Tier-0 admins or your HR source can set. Entra admin center > Groups > select group > Dynamic membership rules.'
+}
+Add-Setting @settingParams
+
+# ENTRA-GROUP-005 -- sensitive groups without role-assignable protection
+$sensitiveIds = @(@($privRoleGroupIds) + @($caExcludedGroupIds) | Select-Object -Unique)
+$unprotected = @($sensitiveIds | Where-Object { $privGroups.ContainsKey([string]$_) -and $privGroups[[string]$_]['isAssignableToRole'] -ne $true } |
+    ForEach-Object { $privGroups[[string]$_] } | Sort-Object { $_['displayName'] })
+$g5Status = if ($unprotected.Count -gt 0) { 'Fail' } else { 'Pass' }
+$g5Value = if ($unprotected.Count -gt 0) {
+    "$($unprotected.Count) of $($sensitiveIds.Count) sensitive group(s) not role-assignable: " + (($unprotected | ForEach-Object { $_['displayName'] }) -join ', ')
+}
+elseif ($sensitiveIds.Count -eq 0) { 'No groups hold Tier-0/1 roles or are excluded from Conditional Access' }
+else { "All $($sensitiveIds.Count) sensitive group(s) are role-assignable" }
+if ($groupGap.Count -gt 0) { $g5Value += " [$($groupGap -join '; ')]" }
+$settingParams = @{
+    Category         = 'Privileged Groups'
+    Setting          = 'Sensitive Groups Are Role-Assignable'
+    CurrentValue     = $g5Value
+    RecommendedValue = 'Groups excluded from Conditional Access or holding Tier-0/1 roles are role-assignable'
+    Status           = $g5Status
+    CheckId          = 'ENTRA-GROUP-005'
+    Remediation      = 'Role-assignable groups can only be managed by Privileged Role Administrators, so Groups and User administrators cannot add themselves to a Conditional Access exclusion. The flag is set at creation: create a new group with "Microsoft Entra roles can be assigned to the group" on, move the members, and update the policies that reference the old group.'
+}
+Add-Setting @settingParams
+
+# ENTRA-HYBRID-002 -- synced accounts holding Tier-0/1 roles. If some roles could
+# not be read, a synced holder already found still fails; a Pass becomes Unknown.
+if ($privRoleError) {
+    $gapParams = @{
+        Source             = 'Tier-0/1 role holders'
+        Reason             = $privRoleError
+        CheckId            = @('ENTRA-HYBRID-002')
+        Status             = @('Pass')
+        Category           = 'Admin Accounts'
+        SettingName        = @{ 'ENTRA-HYBRID-002' = 'Synced Accounts in Tier-0/1 Roles' }
+        EvidenceSource     = '/v1.0/directoryRoles/roleTemplateId={id}/members'
+        PermissionRequired = 'RoleManagement.Read.Directory'
+    }
+    Register-EvidenceGap @gapParams
+}
+$syncedPriv = @($privRoleUsers.Values | Where-Object { $_.User['onPremisesSyncEnabled'] -eq $true } | Sort-Object { $_.User['displayName'] })
+$settingParams = @{
+    Category         = 'Admin Accounts'
+    Setting          = 'Synced Accounts in Tier-0/1 Roles'
+    CurrentValue     = if ($syncedPriv.Count -gt 0) {
+        "$($syncedPriv.Count) synced: " + (($syncedPriv | ForEach-Object { "$($_.User['displayName']) ($($_.Roles -join ', '))" }) -join '; ')
+    } else { "All $($privRoleUsers.Count) Tier-0/1 role holder(s) are cloud-only" }
+    RecommendedValue = 'No on-premises synced account holds a Tier-0 or Tier-1 role'
+    Status           = if ($syncedPriv.Count -gt 0) { 'Fail' } else { 'Pass' }
+    CheckId          = 'ENTRA-HYBRID-002'
+    Remediation      = if ($syncedPriv.Count -gt 0) {
+        'Give each admin a cloud-only account for the role and remove the role from the synced account, so a compromise of Active Directory cannot reach Entra privilege. Entra admin center > Roles & admins.'
+    } else { 'No action needed.' }
+}
+Add-Setting @settingParams
+
+# ENTRA-BREAKGLASS-002 -- emergency access sign-in monitoring. Sentinel and Azure
+# Monitor alert rules are not visible to Graph, so this is always Review; it names
+# the accounts and their last sign-in so the reviewer knows what to look for.
+$gaHolders = @($privRoleUsers.Values | Where-Object { $_.Roles -contains 'Global Administrator' } | ForEach-Object { $_.User })
+$breakGlass = @(Get-BreakGlassAccounts -Users $gaHolders)
+if ($breakGlass.Count -eq 0) {
+    $breakGlass = @($gaHolders | Where-Object { $caExcludedUserIds.Contains([string]$_['id']) })
+}
+if ($breakGlass.Count -eq 0) {
+    $bgValue = if ($privRoleError) { "Error: $privRoleError" } else { 'No emergency access account identified among Global Administrators' }
+}
+else {
+    $bgDetails = foreach ($account in $breakGlass) {
+        $lastSignIn = 'last sign-in unknown'
+        try {
+            $activity = Invoke-SafeGraphRequest -Method GET -Uri "/v1.0/users/$($account['id'])?`$select=id,signInActivity" -ErrorAction Stop
+            $signIn = if ($activity) { $activity['signInActivity'] } else { $null }
+            $last = if ($signIn) { $signIn['lastSignInDateTime'] } else { $null }
+            $lastSignIn = if ($last) { 'last sign-in ' + ([datetime]$last).ToUniversalTime().ToString('yyyy-MM-dd') } elseif ($signIn) { 'no sign-in recorded' } else { $lastSignIn }
+        }
+        catch {
+            Write-Verbose "Could not read sign-in activity for $($account['displayName']): $_"
+        }
+        "$($account['displayName']) ($lastSignIn)"
+    }
+    $bgValue = "$($breakGlass.Count) emergency access account(s): $($bgDetails -join '; '). Alert rules are not readable through Graph."
+}
+$settingParams = @{
+    Category         = 'Emergency Access'
+    Setting          = 'Emergency Access Sign-In Monitoring'
+    CurrentValue     = $bgValue
+    RecommendedValue = 'An alert fires on every sign-in by each emergency access account'
+    Status           = 'Review'
+    CheckId          = 'ENTRA-BREAKGLASS-002'
+    Remediation      = 'Send Entra sign-in logs to a Log Analytics workspace (Entra admin center > Monitoring > Diagnostic settings) and create a Microsoft Sentinel or Azure Monitor alert, or a Defender XDR custom detection, for any sign-in by the emergency access accounts. Confirm a recent test sign-in raised the alert.'
+}
+Add-Setting @settingParams

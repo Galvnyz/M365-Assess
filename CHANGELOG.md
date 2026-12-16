@@ -12,6 +12,46 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
   open on CIS v7 when it is present and fall back to v6.0.1, which stays
   selectable. The framework sync now skips a framework file a CheckID tag does not
   have instead of saving the 404 page.
+- **Microsoft 365 Copilot licence inventory (#1139)**: `COPILOT-LICENSE-001` reports
+  how many Copilot seats are purchased and assigned, detected by service plan so
+  enterprise, business and add-on SKUs all count. It is the first Copilot check from
+  the governance spike (#1099) and the licence gate for the ones that follow.
+- **Partner and cross-tenant access checks (#957)**: `ENTRA-GDAP-001` fails a live
+  partner GDAP relationship that grants Global, Privileged Role or Privileged
+  Authentication Administrator; `ENTRA-GDAP-002` warns when one auto-extends;
+  `ENTRA-XTAP-001` warns when the default cross-tenant policy trusts MFA or device
+  claims from every external tenant; `ENTRA-XTAP-002` lists partner tenants that are
+  trusted or auto-redeem invitations for review. The Identity section now requests
+  `DelegatedAdminRelationship.Read.All`; without it the GDAP checks report Unknown.
+- **Windows encryption, update ring and script execution checks (#1125)**:
+  `INTUNE-ENCRYPTION-001` passes when an assigned compliance, endpoint protection or
+  disk encryption policy requires BitLocker; `INTUNE-UPDATE-001` passes when an
+  assigned update ring defers quality updates by 7 days or less (warns on longer or
+  paused rings); `INTUNE-MOBILECODE-001` reads "Turn on Script Execution" from assigned
+  settings catalog policies and passes AllSigned, RemoteSigned or disabled scripts.
+  Policies that cannot be read report these checks as Unknown.
+- **Five workload checks (#1124)**: `TEAMS-GUEST-001` reads org-wide Teams guest
+  access (off passes; on asks you to confirm guest calling, meeting and messaging are
+  limited); `SPO-CUIACCESS-001` fails SharePoint external sharing wider than existing
+  guests, for CUI handling; `SPO-SWAY-001` asks for a manual check of Sway external
+  sharing, which no API exposes; `POWERBI-SERVICEPRINCIPAL-001` fails the Fabric setting
+  that lets every service principal create workspaces, connections and deployment
+  pipelines (CIS 9.1.12); `DEFENDER-CLOUDAPPS-001` reports whether Defender for Cloud
+  Apps is licensed and asks you to confirm its Microsoft 365 connector and policies.
+- **Privileged group, hybrid admin and emergency access checks (#1123)**:
+  `ENTRA-GROUP-004` fails dynamic groups in a Tier-0/1 role or a Conditional Access
+  policy whose rule uses an editable profile attribute such as department;
+  `ENTRA-GROUP-005` fails Conditional Access exclusion groups and role-holding groups
+  that are not role-assignable; `ENTRA-HYBRID-002` fails on-premises synced accounts
+  that hold a Tier-0/1 role (directly, through a group or PIM-eligible);
+  `ENTRA-BREAKGLASS-002` lists the emergency access accounts and their last sign-in
+  for review, since alert rules are not readable through Graph.
+- **Tier-0 PIM activation checks (#1120)**: `ENTRA-PIM-006` to `ENTRA-PIM-010` read the
+  PIM role policies for Global Administrator, Privileged Role Administrator and
+  Privileged Authentication Administrator and check activation duration (4 hours or
+  less), justification, MFA on activation, expiring eligible assignments and admin
+  notification. A role whose policy cannot be read turns the check to Review;
+  without Entra ID P2 the checks report Not licensed.
 - **Four more framework views (#1093)**: NIST SP 800-171 Rev 2, ISO/IEC 27017,
   EU NIS2 and EU GDPR now appear in the HTML report, the XLSX matrix and the
   framework catalog, and work with `-HeadlineFramework`. The registry already
@@ -33,6 +73,29 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
   blind-copy, copy, add a recipient or send for approval to an address outside the
   accepted domains, resolving mail contacts to their external address. Runs in the
   Compromise mailbox scope with no new permission.
+
+- **Five Entra authentication checks that were mapped but never ran** (#1121):
+  `ENTRA-AUTHMETHOD-005` (authentication methods policy migration complete),
+  `ENTRA-AUTHMETHOD-006` (users can report suspicious MFA prompts),
+  `ENTRA-AUTHMETHOD-007` and `-008` (Temporary Access Pass enabled, and single-use),
+  read from the authentication methods policy the collector already fetches, and
+  `ENTRA-SSPR-002` (self-service password reset turned off for administrators), read
+  from `authorizationPolicy.allowedToUseSSPR`. No new permission.
+- **Four Entra checks that were mapped but never ran** (#1122):
+  `ENTRA-CONSENT-005` and `-006` (admin consent requests have reviewers, and reviewers
+  are notified), `ENTRA-APPS-003` (legacy MSOnline / Azure AD PowerShell blocked,
+  `authorizationPolicy.blockMsolPowerShell`) and `ENTRA-SESSION-001` (the "Stay signed
+  in?" prompt hidden, CIS 5.1.2.5, read from company branding; a tenant without custom
+  branding shows the prompt and fails). No new permission.
+- **Catalog coverage in COVERAGE.md** (#1094). A new section shows, for each
+  framework, how many catalog controls the checks that run are mapped to, as a share
+  of the catalog. Mapped IDs are normalized to the catalog's granularity first (SOC 2
+  points of focus, CMMC objectives, PCI DSS sub-requirements, MITRE sub-techniques),
+  so no framework goes past 100%. IDs outside the catalog (CMMC Level 3, NIST 800-171
+  NFO controls, ISO management clauses, stale SCuBA policies) are counted and listed,
+  and the SCuBA pillar table gains "In catalog" and "Stale" columns once the framework
+  file lists its policies (CheckID 3.5.0). A methodology note says what the
+  percentage means and what it does not.
 
 ### Fixed
 

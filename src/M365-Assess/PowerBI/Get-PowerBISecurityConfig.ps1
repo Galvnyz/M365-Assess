@@ -249,5 +249,28 @@ $settingParams = @{
 }
 Add-Setting @settingParams
 
+# ─── CIS 9.1.12: Service principals can create workspaces, connections and pipelines ─
+# Fabric tenant setting ServicePrincipalCreateWorkspace (split from the old service
+# principal API setting in 2025). Restricted = off, or on for named security groups.
+$spCreate = $allSettings | Where-Object { $_.settingName -eq 'ServicePrincipalCreateWorkspace' } | Select-Object -First 1
+$spCreateGroups = @(if ($spCreate -and $spCreate.enabledSecurityGroups) { @($spCreate.enabledSecurityGroups) })
+$spCreateStatus = if (-not $spCreate) { 'Review' } elseif ($spCreate.isEnabled -eq $false -or $spCreateGroups.Count -gt 0) { 'Pass' } else { 'Fail' }
+$spCreateValue = if (-not $spCreate) {
+    if ($script:settingsError) { $script:settingsError } else { 'Not found' }
+}
+elseif ($spCreate.isEnabled -eq $false) { 'Disabled' }
+elseif ($spCreateGroups.Count -gt 0) { "Enabled for $($spCreateGroups.Count) security group(s): " + (($spCreateGroups | ForEach-Object { $_.name }) -join ', ') }
+else { 'Enabled for the entire organization' }
+$settingParams = @{
+    Category         = 'Power BI - Authentication'
+    Setting          = 'Service Principals Can Create Workspaces, Connections and Pipelines'
+    CurrentValue     = $spCreateValue
+    RecommendedValue = 'Disabled, or enabled only for specific security groups'
+    Status           = $spCreateStatus
+    CheckId          = 'POWERBI-SERVICEPRINCIPAL-001'
+    Remediation      = 'Fabric admin portal > Tenant settings > Developer settings > Service principals can create workspaces, connections, and deployment pipelines > Disabled, or Specific security groups.'
+}
+Add-Setting @settingParams
+
 # ─── Output ──────────────────────────────────────────────────────
 Export-SecurityConfigReport -Settings $settings -OutputPath $OutputPath -ServiceLabel 'Power BI'

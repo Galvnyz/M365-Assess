@@ -120,7 +120,7 @@ Describe 'EntraAdminRoleChecks' {
     }
 
     It 'All Status values are valid' {
-        $validStatuses = @('Pass', 'Fail', 'Warning', 'Review', 'Info', 'N/A')
+        $validStatuses = @('Pass', 'Fail', 'Warning', 'Review', 'Info', 'N/A', 'NotLicensed')
         foreach ($s in $settings) {
             $s.Status | Should -BeIn $validStatuses `
                 -Because "Setting '$($s.Setting)' has status '$($s.Status)'"
@@ -152,6 +152,12 @@ Describe 'EntraAdminRoleChecks' {
         $check = $settings | Where-Object { $_.Setting -eq 'Entra Admin Center Restricted' }
         $check | Should -Not -BeNullOrEmpty
         $check.Status | Should -Be 'Pass'
+    }
+
+    It 'reports the Tier-0 PIM checks as not licensed without Entra ID P2 (#1120)' {
+        $tier0 = @($settings | Where-Object { $_.CheckId -match '^ENTRA-PIM-(00[6-9]|010)' })
+        $tier0.Count | Should -Be 5
+        $tier0 | ForEach-Object { $_.Status | Should -Be 'NotLicensed' }
     }
 
     It 'All checks use ENTRA- prefix' {
@@ -347,6 +353,283 @@ Describe 'EntraAdminRoleChecks - PIM approval via roleManagementPolicyAssignment
         Remove-Item Function:\Update-CheckProgress -ErrorAction SilentlyContinue
         Remove-Item Function:\Get-MgContext -ErrorAction SilentlyContinue
         Remove-Item Function:\Add-Setting -ErrorAction SilentlyContinue
+    }
+}
+
+Describe 'EntraAdminRoleChecks - Tier-0 PIM activation settings (#1120)' {
+    # GA meets every setting; PRA allows 8-hour activations, no justification and
+    # permanent eligibility; PAA's policy cannot be read. So 006/007/009 Fail on PRA,
+    # and 008/010 (met by GA and PRA) are Review because PAA is unknown.
+    BeforeAll {
+        function global:Update-CheckProgress {
+            param($CheckId, $Setting, $Status)
+        }
+
+        function global:Get-MgContext {
+            return @{ TenantId = 'test-tenant-id' }
+        }
+
+        Mock Import-Module { }
+
+        function script:New-PimRules {
+            param([string]$MaxDuration, [string[]]$EnabledRules, [bool]$EligibilityExpires)
+            return @(
+                @{ id = 'Expiration_EndUser_Assignment'; '@odata.type' = '#microsoft.graph.unifiedRoleManagementPolicyExpirationRule'; maximumDuration = $MaxDuration }
+                @{ id = 'Enablement_EndUser_Assignment'; '@odata.type' = '#microsoft.graph.unifiedRoleManagementPolicyEnablementRule'; enabledRules = $EnabledRules }
+                @{ id = 'Expiration_Admin_Eligibility'; '@odata.type' = '#microsoft.graph.unifiedRoleManagementPolicyExpirationRule'; isExpirationRequired = $EligibilityExpires; maximumDuration = 'P365D' }
+                @{ id = 'Notification_Admin_EndUser_Assignment'; '@odata.type' = '#microsoft.graph.unifiedRoleManagementPolicyNotificationRule'; isDefaultRecipientsEnabled = $true; notificationRecipients = @() }
+                @{ id = 'Approval_EndUser_Assignment'; '@odata.type' = '#microsoft.graph.unifiedRoleManagementPolicyApprovalRule'; setting = @{ isApprovalRequired = $true } }
+            )
+        }
+        $script:gaRules  = New-PimRules -MaxDuration 'PT2H' -EnabledRules @('Justification', 'MultiFactorAuthentication') -EligibilityExpires $true
+        $script:praRules = New-PimRules -MaxDuration 'PT8H' -EnabledRules @('MultiFactorAuthentication') -EligibilityExpires $false
+
+        Mock Invoke-MgGraphRequest {
+            param($Method, $Uri, $Headers, $ErrorAction)
+            switch -Wildcard ($Uri) {
+                '*/subscribedSkus' {
+                    return @{ value = @(
+                        @{ skuPartNumber = 'SPE_E5'; capabilityStatus = 'Enabled'
+                           servicePlans = @( @{ servicePlanId = 'eec0eb4f-6444-4f95-aba0-50c24d67f998'; provisioningStatus = 'Success' } ) }
+                    )}
+                }
+                '*/beta/roleManagement/directory/roleAssignmentScheduleInstances*' { return @{ value = @() } }
+                '*roleManagementPolicyAssignments*62e90394*' { return @{ value = @(@{ policy = @{ rules = $script:gaRules } }) } }
+                '*roleManagementPolicyAssignments*e8611ab8*' { return @{ value = @(@{ policy = @{ rules = $script:praRules } }) } }
+                default { return @{ value = @() } }
+            }
+        }
+
+        . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
+        . "$PSScriptRoot/../../src/M365-Assess/Common/SecurityConfigHelper.ps1"
+
+        $ctx            = Initialize-SecurityConfig
+        $settings       = $ctx.Settings
+        $checkIdCounter = $ctx.CheckIdCounter
+
+        function Add-Setting {
+            param([string]$Category, [string]$Setting, [string]$CurrentValue,
+                  [string]$RecommendedValue, [string]$Status,
+                  [string]$CheckId = '', [string]$Remediation = '')
+            Add-SecuritySetting -Settings $settings -CheckIdCounter $checkIdCounter `
+                -Category $Category -Setting $Setting -CurrentValue $CurrentValue `
+                -RecommendedValue $RecommendedValue -Status $Status `
+                -CheckId $CheckId -Remediation $Remediation
+        }
+
+        $authPolicy = @{ restrictNonAdminUsers = $true }
+
+        . "$PSScriptRoot/../../src/M365-Assess/Entra/EntraHelpers.ps1"
+        . "$PSScriptRoot/../../src/M365-Assess/Entra/EntraAdminRoleChecks.ps1"
+    }
+
+    It 'fails activation duration when a Tier-0 role allows more than 4 hours' {
+        $check = $settings | Where-Object { $_.Setting -eq 'Tier-0 Activation Duration' }
+        $check.Status | Should -Be 'Fail'
+        $check.CheckId | Should -BeLike 'ENTRA-PIM-006*'
+        $check.CurrentValue | Should -Match 'Privileged Role Administrator: 8h'
+    }
+
+    It 'fails justification when a Tier-0 role does not require it' {
+        ($settings | Where-Object { $_.Setting -eq 'Tier-0 Activation Requires Justification' }).Status | Should -Be 'Fail'
+    }
+
+    It 'fails eligibility expiry when a Tier-0 role allows permanent eligible assignments' {
+        $check = $settings | Where-Object { $_.Setting -eq 'Tier-0 Eligible Assignments Expire' }
+        $check.Status | Should -Be 'Fail'
+        $check.CurrentValue | Should -Match 'permanent allowed'
+    }
+
+    It 'needs review for MFA and alerts when one Tier-0 policy cannot be read' {
+        $mfa = $settings | Where-Object { $_.Setting -eq 'Tier-0 Activation Requires MFA' }
+        $mfa.Status | Should -Be 'Review'
+        $mfa.CurrentValue | Should -Match 'Privileged Authentication Administrator: policy not readable'
+        ($settings | Where-Object { $_.Setting -eq 'Tier-0 Activation Notifies Admins' }).Status | Should -Be 'Review'
+    }
+
+    It 'covers the Tier-0 roles in role-tiers.json that PIM manages' {
+        $tiers = Get-Content -Path "$PSScriptRoot/../../src/M365-Assess/controls/role-tiers.json" -Raw | ConvertFrom-Json
+        $tier0 = @($tiers.tiers.'0'.roles.PSObject.Properties.Name | Where-Object { $_ -ne 'd29b2b05-8046-44ba-8758-1e26182fcf32' })
+        @($tier0PimRoles.Keys) | Sort-Object | Should -Be ($tier0 | Sort-Object)
+    }
+
+    AfterAll {
+        Remove-Item Function:\Update-CheckProgress -ErrorAction SilentlyContinue
+        Remove-Item Function:\Get-MgContext -ErrorAction SilentlyContinue
+        Remove-Item Function:\Add-Setting -ErrorAction SilentlyContinue
+    }
+}
+
+Describe 'EntraAdminRoleChecks - privileged groups, hybrid admins and emergency access (#1123)' {
+    BeforeAll {
+        function global:Update-CheckProgress {
+            param($CheckId, $Setting, $Status)
+        }
+
+        function global:Get-MgContext {
+            return @{ TenantId = 'test-tenant-id' }
+        }
+
+        Mock Import-Module { }
+
+        . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
+        . "$PSScriptRoot/../../src/M365-Assess/Common/SecurityConfigHelper.ps1"
+        . "$PSScriptRoot/../../src/M365-Assess/Entra/EntraHelpers.ps1"
+
+        # Risky: GA held by a cloud user, a break-glass account and a role-assignable group
+        # with a synced member; Exchange Administrator held by a synced user; PRA eligible
+        # for a cloud user; an enabled CA policy that includes a dynamic group on
+        # department and excludes a group that is not role-assignable.
+        # Clean: the same, without the synced users, dynamic rule or unprotected group.
+        # Denied: role and Conditional Access reads return 403.
+        function Invoke-PrivilegedGroupChecks {
+            param([ValidateSet('Risky', 'Clean', 'Denied')][string]$Mode)
+            $script:fxMode = $Mode
+
+            Mock Invoke-MgGraphRequest {
+                param($Method, $Uri, $Headers, $ErrorAction)
+                $risky = $script:fxMode -eq 'Risky'
+                if ($script:fxMode -eq 'Denied' -and $Uri -match 'directoryRoles/roleTemplateId=e8611ab8|conditionalAccess') {
+                    throw 'Response status code does not indicate success: Forbidden (Forbidden).'
+                }
+                switch -Wildcard ($Uri) {
+                    '*/subscribedSkus' {
+                        return @{ value = @(@{ capabilityStatus = 'Enabled'
+                            servicePlans = @(@{ servicePlanId = 'eec0eb4f-6444-4f95-aba0-50c24d67f998'; provisioningStatus = 'Success' }) }) }
+                    }
+                    '*/directoryRoles/roleTemplateId=62e90394*/members*' {
+                        return @{ value = @(
+                            @{ id = 'u1'; displayName = 'Admin One'; onPremisesSyncEnabled = $false; '@odata.type' = '#microsoft.graph.user' }
+                            @{ id = 'bg1'; displayName = 'BreakGlass 01'; onPremisesSyncEnabled = $false; '@odata.type' = '#microsoft.graph.user' }
+                            @{ id = 'g-ga'; displayName = 'GA Group'; '@odata.type' = '#microsoft.graph.group' }
+                        ) }
+                    }
+                    '*/directoryRoles/roleTemplateId=29232cdf*/members*' {
+                        return @{ value = @(@{ id = 'u2'; displayName = 'Exchange Admin'; onPremisesSyncEnabled = $risky; '@odata.type' = '#microsoft.graph.user' }) }
+                    }
+                    '*/directoryRoles/roleTemplateId=*' { throw 'Response status code does not indicate success: NotFound (Not Found).' }
+                    '*/groups/g-ga/transitiveMembers*' {
+                        return @{ value = @(@{ id = 'u3'; displayName = 'Group Admin'; onPremisesSyncEnabled = $risky }) }
+                    }
+                    '*/roleManagement/directory/roleEligibilitySchedules*' {
+                        return @{ value = @(@{ roleDefinitionId = 'e8611ab8-c189-46e8-94e1-60213ab1f814'; principalId = 'u4' }) }
+                    }
+                    '*/users/u4`?*' { return @{ id = 'u4'; displayName = 'Eligible PRA'; onPremisesSyncEnabled = $false } }
+                    '*/users/bg1`?*signInActivity*' {
+                        return @{ id = 'bg1'; signInActivity = @{ lastSignInDateTime = '2026-11-02T10:00:00Z' } }
+                    }
+                    '*/identity/conditionalAccess/policies' {
+                        return @{ value = @(
+                            @{ state = 'enabled'; conditions = @{ users = @{ includeGroups = @('g-dyn'); excludeGroups = @('g-excl'); excludeUsers = @('bg1') } } }
+                            @{ state = 'disabled'; conditions = @{ users = @{ excludeGroups = @('g-off') } } }
+                        ) }
+                    }
+                    '*/groups/g-ga`?*' { return @{ id = 'g-ga'; displayName = 'GA Group'; groupTypes = @(); isAssignableToRole = $true } }
+                    '*/groups/g-dyn`?*' {
+                        $rule = if ($risky) { '(user.department -eq "Finance") and (user.accountEnabled -eq true)' } else { '(user.employeeId -ne null)' }
+                        return @{ id = 'g-dyn'; displayName = 'Finance Dynamic'; groupTypes = @('DynamicMembership'); membershipRule = $rule }
+                    }
+                    '*/groups/g-excl`?*' { return @{ id = 'g-excl'; displayName = 'CA Exclusions'; groupTypes = @(); isAssignableToRole = (-not $risky) } }
+                    '*/groups/g-off`?*' { throw 'a disabled policy group should not be read' }
+                    default { return @{ value = @() } }
+                }
+            }
+
+            $ctx            = Initialize-SecurityConfig
+            $settings       = $ctx.Settings
+            $checkIdCounter = $ctx.CheckIdCounter
+            function Add-Setting {
+                param([string]$Category, [string]$Setting, [string]$CurrentValue,
+                      [string]$RecommendedValue, [string]$Status,
+                      [string]$CheckId = '', [string]$Remediation = '')
+                Add-SecuritySetting -Settings $settings -CheckIdCounter $checkIdCounter `
+                    -Category $Category -Setting $Setting -CurrentValue $CurrentValue `
+                    -RecommendedValue $RecommendedValue -Status $Status `
+                    -CheckId $CheckId -Remediation $Remediation
+            }
+            $authPolicy = @{ restrictNonAdminUsers = $true }
+            $null = . "$PSScriptRoot/../../src/M365-Assess/Entra/EntraAdminRoleChecks.ps1" 3>$null
+            $script:lastGaps = $ctx.EvidenceGaps
+            , $settings
+        }
+
+        $script:risky  = Invoke-PrivilegedGroupChecks -Mode Risky
+        $script:clean  = Invoke-PrivilegedGroupChecks -Mode Clean
+        $script:denied = Invoke-PrivilegedGroupChecks -Mode Denied
+        $script:deniedGaps = $script:lastGaps
+    }
+
+    Context 'ENTRA-GROUP-004 dynamic privileged groups' {
+        It 'fails a Conditional Access group whose dynamic rule uses department' {
+            $check = $script:risky | Where-Object Setting -EQ 'Dynamic Privileged Groups Use Editable Attributes'
+            $check.Status | Should -Be 'Fail'
+            $check.CheckId | Should -BeLike 'ENTRA-GROUP-004*'
+            $check.CurrentValue | Should -Match 'Finance Dynamic \(user\.department\)'
+        }
+
+        It 'passes a dynamic rule on an attribute admins cannot casually edit' {
+            ($script:clean | Where-Object Setting -EQ 'Dynamic Privileged Groups Use Editable Attributes').Status | Should -Be 'Pass'
+        }
+
+        It 'registers an evidence gap, so a Pass reports Unknown, when roles or policies cannot be read' {
+            $gaps = @($script:deniedGaps['ENTRA-GROUP-004'])
+            $gaps.Count | Should -Be 1
+            $gaps[0].Reason | Should -Match 'role holders not readable'
+            $gaps[0].Status | Should -Be 'Pass'
+        }
+    }
+
+    Context 'ENTRA-GROUP-005 role-assignable protection' {
+        It 'fails a Conditional Access exclusion group that is not role-assignable' {
+            $check = $script:risky | Where-Object Setting -EQ 'Sensitive Groups Are Role-Assignable'
+            $check.Status | Should -Be 'Fail'
+            $check.CheckId | Should -BeLike 'ENTRA-GROUP-005*'
+            $check.CurrentValue | Should -Match '1 of 2 sensitive group\(s\) not role-assignable: CA Exclusions'
+        }
+
+        It 'passes when every exclusion and role-holding group is role-assignable' {
+            ($script:clean | Where-Object Setting -EQ 'Sensitive Groups Are Role-Assignable').Status | Should -Be 'Pass'
+        }
+
+        It 'registers an evidence gap when roles or policies cannot be read' {
+            @($script:deniedGaps['ENTRA-GROUP-005']).Count | Should -Be 1
+        }
+    }
+
+    Context 'ENTRA-HYBRID-002 synced Tier-0/1 role holders' {
+        It 'fails synced users holding roles directly or through a group' {
+            $check = $script:risky | Where-Object Setting -EQ 'Synced Accounts in Tier-0/1 Roles'
+            $check.Status | Should -Be 'Fail'
+            $check.CheckId | Should -BeLike 'ENTRA-HYBRID-002*'
+            $check.CurrentValue | Should -Match 'Exchange Admin \(Exchange Administrator\)'
+            $check.CurrentValue | Should -Match 'Group Admin \(Global Administrator\)'
+        }
+
+        It 'passes and counts PIM-eligible holders when all are cloud-only' {
+            $check = $script:clean | Where-Object Setting -EQ 'Synced Accounts in Tier-0/1 Roles'
+            $check.Status | Should -Be 'Pass'
+            $check.CurrentValue | Should -Be 'All 5 Tier-0/1 role holder(s) are cloud-only'
+        }
+
+        It 'registers an evidence gap when a role cannot be read' {
+            $gaps = @($script:deniedGaps['ENTRA-HYBRID-002'])
+            $gaps.Count | Should -Be 1
+            $gaps[0].Reason | Should -Match 'Forbidden'
+        }
+    }
+
+    Context 'ENTRA-BREAKGLASS-002 emergency access monitoring' {
+        It 'names the emergency access account and its last sign-in for review' {
+            $check = $script:risky | Where-Object Setting -EQ 'Emergency Access Sign-In Monitoring'
+            $check.Status | Should -Be 'Review'
+            $check.CheckId | Should -BeLike 'ENTRA-BREAKGLASS-002*'
+            $check.CurrentValue | Should -Match 'BreakGlass 01 \(last sign-in 2026-11-02\)'
+        }
+    }
+
+    AfterAll {
+        Remove-Item Function:\Update-CheckProgress -ErrorAction SilentlyContinue
+        Remove-Item Function:\Get-MgContext -ErrorAction SilentlyContinue
     }
 }
 

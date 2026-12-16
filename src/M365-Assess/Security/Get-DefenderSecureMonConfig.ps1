@@ -106,6 +106,45 @@ catch {
 }
 
 # ------------------------------------------------------------------
+# 2. Defender for Cloud Apps (DEFENDER-CLOUDAPPS-001, CIS 2.4.3, #1124)
+#    Graph has no read for the Cloud Apps connectors or policies, so a licensed
+#    tenant gets Review with what to confirm; an unlicensed one is NotLicensed.
+# ------------------------------------------------------------------
+try {
+    Write-Verbose 'Checking Defender for Cloud Apps licensing...'
+    $skuResponse = Invoke-SafeGraphRequest -ExpectCollection -Method GET -Uri '/v1.0/subscribedSkus' -ErrorAction Stop
+    $mdaSkus = @(foreach ($sku in @(if ($skuResponse -and $skuResponse['value']) { @($skuResponse['value']) })) {
+        if ($sku['capabilityStatus'] -ne 'Enabled') { continue }
+        $plan = @($sku['servicePlans']) | Where-Object { $_ -and $_['servicePlanName'] -eq 'ADALLOM_S_STANDALONE' -and $_['provisioningStatus'] -eq 'Success' }
+        if ($plan) { [string]$sku['skuPartNumber'] }
+    })
+    $mdaLicensed = $mdaSkus.Count -gt 0
+    $settingParams = @{
+        Category         = 'Security Monitoring'
+        Setting          = 'Defender for Cloud Apps Enabled and Configured'
+        CurrentValue     = if ($mdaLicensed) { "Licensed ($($mdaSkus -join ', ')); connector and policy state not readable through Graph" } else { 'No Defender for Cloud Apps service plan (ADALLOM_S_STANDALONE) in the tenant' }
+        RecommendedValue = 'Microsoft 365 app connector connected, with activity and session policies in place'
+        Status           = if ($mdaLicensed) { 'Review' } else { 'NotLicensed' }
+        CheckId          = 'DEFENDER-CLOUDAPPS-001'
+        Remediation      = 'Defender portal > Settings > Cloud apps > Connected apps > App connectors: confirm Microsoft 365 is Connected. Add activity policies for risky behaviour and, for sensitive apps, session policies through Conditional Access app control.'
+    }
+    Add-Setting @settingParams
+}
+catch {
+    Write-Warning "Could not check Defender for Cloud Apps licensing: $_"
+    $gapParams = @{
+        Source             = 'Tenant licences'
+        Reason             = "$_"
+        CheckId            = @('DEFENDER-CLOUDAPPS-001')
+        Category           = 'Security Monitoring'
+        SettingName        = @{ 'DEFENDER-CLOUDAPPS-001' = 'Defender for Cloud Apps Enabled and Configured' }
+        EvidenceSource     = '/v1.0/subscribedSkus'
+        PermissionRequired = 'Organization.Read.All'
+    }
+    Register-EvidenceGap @gapParams
+}
+
+# ------------------------------------------------------------------
 # Output results
 # ------------------------------------------------------------------
 Export-SecurityConfigReport -Settings $settings -OutputPath $OutputPath -ServiceLabel 'Defender Secure Mon'

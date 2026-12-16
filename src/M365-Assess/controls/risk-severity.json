@@ -311,6 +311,11 @@
     "IOC-CATAMPER-001": "High",
     "IOC-MFAMETHOD-001": "High",
     "IOC-PARTNER-001": "High",
-    "IOC-TRANSPORT-001": "Critical"
+    "IOC-TRANSPORT-001": "Critical",
+    "ENTRA-GDAP-001": "High",
+    "ENTRA-GDAP-002": "Medium",
+    "ENTRA-XTAP-001": "Medium",
+    "ENTRA-XTAP-002": "Low",
+    "COPILOT-LICENSE-001": "Low"
   }
 }

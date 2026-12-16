@@ -53,6 +53,7 @@ Describe 'Get-TeamsSecurityConfig' {
                         allowFederatedUsers       = $false
                         allowedDomains            = @()
                         allowPublicUsers          = $false
+                        allowGuestUser            = $false
                     }
                 }
                 '*/beta/teamwork/teamsMeetingPolicy' {
@@ -170,6 +171,14 @@ Describe 'Get-TeamsSecurityConfig' {
         $presenterCheck.Status | Should -Be 'Pass'
     }
 
+    It 'Guest access to Teams passes when off (#1124)' {
+        $check = $settings | Where-Object { $_.Setting -eq 'Guest Access to Teams' }
+        $check | Should -Not -BeNullOrEmpty
+        $check.CheckId | Should -BeLike 'TEAMS-GUEST-001*'
+        $check.Status | Should -Be 'Pass'
+        $check.CurrentValue | Should -Be 'Off'
+    }
+
     It 'Produces settings across multiple categories' {
         $categories = $settings | Select-Object -ExpandProperty Category -Unique
         $categories.Count | Should -BeGreaterOrEqual 3
@@ -186,6 +195,7 @@ Describe 'Get-TeamsSecurityConfig' {
             'TEAMS-EXTACCESS-002'
             'TEAMS-EXTACCESS-003'
             'TEAMS-EXTACCESS-004'
+            'TEAMS-GUEST-001'
             'TEAMS-INFO-001'
             'TEAMS-MEETING-001'
             'TEAMS-MEETING-002'
@@ -255,7 +265,7 @@ Describe 'Get-TeamsSecurityConfig - sovereign-cloud endpoint gaps emit Skipped (
 
     It 'emits Skipped for every client-configuration check when the endpoint 400s' {
         $clientChecks = $settings | Where-Object {
-            $_.CheckId -like 'TEAMS-EXTACCESS-*' -or $_.CheckId -like 'TEAMS-CLIENT-*'
+            $_.CheckId -like 'TEAMS-EXTACCESS-*' -or $_.CheckId -like 'TEAMS-CLIENT-*' -or $_.CheckId -like 'TEAMS-GUEST-*'
         }
         $clientChecks | Should -Not -BeNullOrEmpty
         ($clientChecks | Where-Object { $_.Status -ne 'Skipped' }) | Should -BeNullOrEmpty
@@ -284,7 +294,7 @@ Describe 'Get-TeamsSecurityConfig - App-Only Auth' {
         # each one must still appear with a reason instead of silently vanishing (#1049).
         $script:expectedTeamsChecks = @(
             'TEAMS-APPS-001', 'TEAMS-EXTACCESS-001', 'TEAMS-EXTACCESS-002', 'TEAMS-CLIENT-001',
-            'TEAMS-CLIENT-002', 'TEAMS-EXTACCESS-003', 'TEAMS-EXTACCESS-004',
+            'TEAMS-CLIENT-002', 'TEAMS-EXTACCESS-003', 'TEAMS-EXTACCESS-004', 'TEAMS-GUEST-001',
             'TEAMS-MEETING-001', 'TEAMS-MEETING-002', 'TEAMS-MEETING-003', 'TEAMS-MEETING-004',
             'TEAMS-MEETING-005', 'TEAMS-MEETING-006', 'TEAMS-MEETING-007', 'TEAMS-MEETING-008',
             'TEAMS-MEETING-009', 'TEAMS-INFO-001', 'TEAMS-APPS-002', 'TEAMS-REPORTING-001'
@@ -410,7 +420,7 @@ Describe 'Get-TeamsSecurityConfig - No Teams License' {
 
         $script:expectedTeamsChecks = @(
             'TEAMS-APPS-001', 'TEAMS-EXTACCESS-001', 'TEAMS-EXTACCESS-002', 'TEAMS-CLIENT-001',
-            'TEAMS-CLIENT-002', 'TEAMS-EXTACCESS-003', 'TEAMS-EXTACCESS-004',
+            'TEAMS-CLIENT-002', 'TEAMS-EXTACCESS-003', 'TEAMS-EXTACCESS-004', 'TEAMS-GUEST-001',
             'TEAMS-MEETING-001', 'TEAMS-MEETING-002', 'TEAMS-MEETING-003', 'TEAMS-MEETING-004',
             'TEAMS-MEETING-005', 'TEAMS-MEETING-006', 'TEAMS-MEETING-007', 'TEAMS-MEETING-008',
             'TEAMS-MEETING-009', 'TEAMS-INFO-001', 'TEAMS-APPS-002', 'TEAMS-REPORTING-001'

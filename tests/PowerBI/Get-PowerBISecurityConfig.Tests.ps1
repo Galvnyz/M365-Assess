@@ -34,6 +34,8 @@ Describe 'Get-PowerBISecurityConfig' {
                     @{ settingName = 'BlockResourceKeyAuthentication'; isEnabled = $true; title = 'Block ResourceKey Auth' }
                     @{ settingName = 'ServicePrincipalAccess'; isEnabled = $false; title = 'Service Principal API access' }
                     @{ settingName = 'CreateServicePrincipalProfile'; isEnabled = $false; title = 'Service Principal profiles' }
+                    @{ settingName = 'ServicePrincipalCreateWorkspace'; isEnabled = $true; title = 'Service principals can create workspaces, connections, and deployment pipelines'
+                       enabledSecurityGroups = @(@{ graphId = 'g1'; name = 'Fabric Automation' }) }
                 )
             } | ConvertTo-Json -Depth 5)
         }
@@ -85,6 +87,7 @@ Describe 'Get-PowerBISecurityConfig' {
             'POWERBI-GUEST-002'
             'POWERBI-GUEST-003'
             'POWERBI-INFOPROT-001'
+            'POWERBI-SERVICEPRINCIPAL-001'
             'POWERBI-SHARING-001'
             'POWERBI-SHARING-002'
             'POWERBI-SHARING-003'
@@ -116,6 +119,12 @@ Describe 'Get-PowerBISecurityConfig' {
         }
         $spCheck | Should -Not -BeNullOrEmpty
         $spCheck.Status | Should -Be 'Pass'
+    }
+
+    It 'Service principal workspace creation passes when limited to a security group (#1124)' {
+        $check = $settings | Where-Object { $_.CheckId -like 'POWERBI-SERVICEPRINCIPAL-001*' }
+        $check.Status | Should -Be 'Pass'
+        $check.CurrentValue | Should -Be 'Enabled for 1 security group(s): Fabric Automation'
     }
 
     It 'Block ResourceKey authentication check produces correct status' {
@@ -198,6 +207,7 @@ Describe 'Get-PowerBISecurityConfig - Edge Cases' {
                         @{ settingName = 'BlockResourceKeyAuthentication'; isEnabled = $false; title = 'Block ResourceKey Auth' }
                         @{ settingName = 'ServicePrincipalAccess'; isEnabled = $true; title = 'Service Principal API access' }
                         @{ settingName = 'CreateServicePrincipalProfile'; isEnabled = $true; title = 'Service Principal profiles' }
+                        @{ settingName = 'ServicePrincipalCreateWorkspace'; isEnabled = $true; title = 'Service principals can create workspaces' }
                     )
                 } | ConvertTo-Json -Depth 5)
             }
