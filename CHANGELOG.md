@@ -15,6 +15,19 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
   whose record cannot be read gives Review instead of Fail. `ENTRA-ADMIN-004`
   accepts the same method names. Found while fixing #1073.
 
+- **Findings showed default impact, rationale, references and effort** (#1052):
+  the registry loader dropped those fields, so every finding read as medium
+  effort with no narrative or links. They now come from the CheckID entry, with
+  effort mapped from its complexity (1-2 small, 3 medium, 4-5 large), which also
+  moves some findings between the Now, Soon and Later remediation lanes. The
+  finding's MITRE ATT&CK panel now reads the framework mapping: it lists the
+  parent techniques when there are eight or fewer, otherwise their count.
+
+### Removed
+
+- `Export-ComplianceOverview`, the pre-React compliance overview renderer. Nothing
+  called it, so the licence-gating list it read never reached a report (#1052).
+
 ## [2.15.0] - 2026-12-16
 
 Opens **Compromise Indicators** with an opt-in hunt for signs of an existing

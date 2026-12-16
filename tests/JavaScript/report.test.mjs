@@ -149,3 +149,13 @@ test('finalization preserves tenant decisions and escapes embedded script markup
  assert.deepEqual(JSON.parse(JSON.stringify(reopened.window.REPORT_DATA.assessmentDecisions)),data.assessmentDecisions);
  dom.window.close();reopened.window.close();
 });
+
+test('MITRE techniques come from the framework mapping, parents only, count when broad (#1052)',()=>{
+ const run=sandbox();
+ assert.equal(run('mitreTechniques({}).total'),0);
+ assert.equal(run("JSON.stringify(mitreTechniques({fwMeta:{'mitre-attack':{controlId:'T1078;T1078.004;T1110.003;T1566'}}}))"),
+  JSON.stringify({shown:['T1078','T1110','T1566'],total:3}));
+ const many=Array.from({length:12},(_,i)=>'T'+(1000+i)).join(';');
+ const res=JSON.parse(run(`JSON.stringify(mitreTechniques({fwMeta:{'mitre-attack':{controlId:'${many}'}}}))`));
+ assert.equal(res.shown.length,0);assert.equal(res.total,12);
+});
