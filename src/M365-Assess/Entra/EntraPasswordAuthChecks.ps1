@@ -252,7 +252,7 @@ $settingParams = @{
     CurrentValue     = 'Not auto-measurable via Microsoft Graph'
     RecommendedValue = 'Enabled for all users'
     Status           = 'Review'
-    CheckId          = 'ENTRA-SSPR-001'
+    CheckId          = 'ENTRA-SSPR-003'
     Remediation      = 'Microsoft Entra admin center > Password reset > Properties > Self service password reset enabled: All. See https://learn.microsoft.com/en-us/entra/identity/authentication/tutorial-enable-sspr for the full enablement walkthrough.'
 }
 Add-Setting @settingParams

@@ -108,9 +108,9 @@
   "groupLabel": "criteria",
   "groups": {
     "CC": "Common Criteria (Security)",
-    "A":  "Availability",
-    "C":  "Confidentiality",
-    "P":  "Privacy",
+    "A": "Availability",
+    "C": "Confidentiality",
+    "P": "Privacy",
     "PI": "Processing Integrity"
   }
 }

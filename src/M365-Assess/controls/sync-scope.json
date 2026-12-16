@@ -136,6 +136,10 @@
     "PURVIEW-AUDIT-001": {
       "duplicateOf": "COMPLIANCE-AUDIT-001",
       "reason": "Duplicate of COMPLIANCE-AUDIT-001, which the collector emits."
+    },
+    "ENTRA-SSPR-001": {
+      "duplicateOf": "ENTRA-MFA-001",
+      "reason": "Duplicate of ENTRA-MFA-001 (authentication methods registration campaign), which the collector emits. CIS 5.2.4.1 moved to ENTRA-SSPR-003 in CheckID 3.5.0."
     }
   }
 }

@@ -128,7 +128,6 @@
     "ENTRA-ROLEGROUP-001": "Medium",
     "ENTRA-SECDEFAULT-001": "Medium",
     "ENTRA-SECDEFAULT-002": "Medium",
-    "ENTRA-SSPR-001": "High",
     "ENTRA-STALEADMIN-001": "High",
     "ENTRA-SYNCADMIN-001": "High",
     "ENTRA-TENANT-001": "High",
@@ -316,6 +315,7 @@
     "ENTRA-GDAP-002": "Medium",
     "ENTRA-XTAP-001": "Medium",
     "ENTRA-XTAP-002": "Low",
+    "ENTRA-SSPR-003": "High",
     "COPILOT-LICENSE-001": "Low"
   }
 }
