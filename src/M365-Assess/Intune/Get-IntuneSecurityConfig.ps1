@@ -231,20 +231,20 @@ function Write-IntuneSourceGap {
 $encryptionSources = [System.Collections.Generic.List[string]]::new()
 foreach ($policy in @($intunePolicySources['Compliance'])) {
     if (-not $policy -or $policy['@odata.type'] -ne '#microsoft.graph.windows10CompliancePolicy') { continue }
-    if (($policy['bitLockerEnabled'] -eq $true -or $policy['storageRequireEncryption'] -eq $true) -and (Test-IntunePolicyAssigned $policy)) {
+    if (($policy['bitLockerEnabled'] -eq $true -or $policy['storageRequireEncryption'] -eq $true) -and (Test-IntunePolicyAssigned -Policy $policy)) {
         $encryptionSources.Add("compliance: $($policy['displayName'])")
     }
 }
 foreach ($policy in @($intunePolicySources['Configurations'])) {
     if (-not $policy -or $policy['@odata.type'] -ne '#microsoft.graph.windows10EndpointProtectionConfiguration') { continue }
-    if ($policy['bitLockerEncryptDevice'] -eq $true -and (Test-IntunePolicyAssigned $policy)) {
+    if ($policy['bitLockerEncryptDevice'] -eq $true -and (Test-IntunePolicyAssigned -Policy $policy)) {
         $encryptionSources.Add("endpoint protection: $($policy['displayName'])")
     }
 }
 foreach ($policy in @($intunePolicySources['ConfigurationPolicies'])) {
     if (-not $policy) { continue }
     $family = if ($policy['templateReference']) { [string]$policy['templateReference']['templateFamily'] } else { '' }
-    if ($family -eq 'endpointSecurityDiskEncryption' -and [string]$policy['platforms'] -match 'windows' -and (Test-IntunePolicyAssigned $policy)) {
+    if ($family -eq 'endpointSecurityDiskEncryption' -and [string]$policy['platforms'] -match 'windows' -and (Test-IntunePolicyAssigned -Policy $policy)) {
         $encryptionSources.Add("disk encryption: $($policy['name'])")
     }
 }
@@ -262,7 +262,7 @@ Add-Setting @settingParams
 
 # INTUNE-UPDATE-001 -- Windows Update for Business ring assigned, quality updates within 7 days
 $rings = @(@($intunePolicySources['Configurations']) | Where-Object { $_ -and $_['@odata.type'] -eq '#microsoft.graph.windowsUpdateForBusinessConfiguration' })
-$assignedRings = @($rings | Where-Object { Test-IntunePolicyAssigned $_ })
+$assignedRings = @($rings | Where-Object { Test-IntunePolicyAssigned -Policy $_ })
 $timelyRings = @($assignedRings | Where-Object {
     $null -ne $_['qualityUpdatesDeferralPeriodInDays'] -and [int]$_['qualityUpdatesDeferralPeriodInDays'] -le 7 -and $_['qualityUpdatesPaused'] -ne $true
 })
@@ -286,7 +286,7 @@ Add-Setting @settingParams
 $executionPolicies = [System.Collections.Generic.List[object]]::new()
 $catalogReadError = $null
 $windowsCatalog = @(@($intunePolicySources['ConfigurationPolicies']) | Where-Object {
-    $_ -and [string]$_['platforms'] -match 'windows' -and (Test-IntunePolicyAssigned $_) -and
+    $_ -and [string]$_['platforms'] -match 'windows' -and (Test-IntunePolicyAssigned -Policy $_) -and
     (-not $_['templateReference'] -or -not $_['templateReference']['templateFamily'] -or $_['templateReference']['templateFamily'] -eq 'none')
 })
 foreach ($policy in $windowsCatalog) {

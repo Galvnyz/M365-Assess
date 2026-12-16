@@ -914,7 +914,7 @@ try {
         }
         foreach ($user in @(Expand-RoleMemberUsers -Members $members -Select $userSelect)) {
             if ($user['@odata.type'] -and $user['@odata.type'] -ne '#microsoft.graph.user') { continue }
-            & $addPrivUser $user $roleName
+            & $addPrivUser -user $user -roleName $roleName
         }
     }
 
@@ -931,7 +931,7 @@ try {
             $roleName = $privTierRoles[[string]$schedule['roleDefinitionId']]
             $principalId = [string]$schedule['principalId']
             if (-not $roleName -or -not $principalId) { continue }
-            if ($privRoleUsers.ContainsKey($principalId)) { & $addPrivUser $privRoleUsers[$principalId].User $roleName; continue }
+            if ($privRoleUsers.ContainsKey($principalId)) { & $addPrivUser -user $privRoleUsers[$principalId].User -roleName $roleName; continue }
             if ($privRoleGroupIds.Contains($principalId)) { continue }
             $principal = $null
             try {
@@ -941,7 +941,7 @@ try {
                 if (-not (Test-GraphNotFoundError -ErrorRecord $_)) { throw }
             }
             if ($principal -and $principal['id']) {
-                & $addPrivUser $principal $roleName
+                & $addPrivUser -user $principal -roleName $roleName
             }
             else {
                 # Not a user: an eligible role-assignable group (service principals are not
@@ -951,7 +951,7 @@ try {
                 try { $groupUsers = @(Expand-RoleMemberUsers -Members @($groupMember) -Select $userSelect) }
                 catch { if (-not (Test-GraphNotFoundError -ErrorRecord $_)) { throw } }
                 [void]$privRoleGroupIds.Add($principalId)
-                foreach ($user in $groupUsers) { & $addPrivUser $user $roleName }
+                foreach ($user in $groupUsers) { & $addPrivUser -user $user -roleName $roleName }
             }
         }
     }
