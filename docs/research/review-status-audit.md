@@ -71,7 +71,7 @@ For each emission site, the question is one of three things:
 
 ## Lock-down regression
 
-`tests/Behavior/Status-Emission-Audit.Tests.ps1` asserts the count of Review / Unknown / Skipped emissions stays at or below the current ceiling (87 / 36 / 26 as of 2026-12-16, #1049). The scan matches both `Status = 'X'` and the `-Status 'X'` parameter form, and leaves out the shared helpers that choose Unknown centrally from structured input (`Common/SecurityConfigHelper.ps1`, `Common/Get-CollectionCoverage.ps1`, `Orchestrator/Get-NotEvaluatedResult.ps1`). When a new per-site emission is added the test fails, forcing the contributor to:
+`tests/Behavior/Status-Emission-Audit.Tests.ps1` asserts the count of Review / Unknown / Skipped emissions stays at or below the current ceiling (90 / 36 / 27 as of 2026-12-16, #1050). The scan matches both `Status = 'X'` and the `-Status 'X'` parameter form, and leaves out the shared helpers that choose Unknown centrally from structured input (`Common/SecurityConfigHelper.ps1`, `Common/Get-CollectionCoverage.ps1`, `Orchestrator/Get-NotEvaluatedResult.ps1`). When a new per-site emission is added the test fails, forcing the contributor to:
 
 1. Justify the new emission (genuine limitation? collector bug?)
 2. Update this doc to add the new site to the audit catalogue
@@ -204,3 +204,29 @@ never count against the per-site ceilings.
 collector in `Orchestrator/AssessmentMaps.ps1` with all service calls denied and
 requires no Pass and a row for every owned check after the backfill. At the time
 of writing all 34 collectors meet it.
+
+### Verdicts on weaker evidence than the check name implies (December 2026, #1050)
+
+Three new per-site Review emissions (ceiling 87 → 90) and one Unknown (26 → 27):
+
+- `Entra/Get-CASecurityConfig.ps1`, CA-MFA-ALL-001: an All-Users MFA policy
+  that excludes users, groups, roles or guests, or targets selected apps, is
+  Review with the gap named. Excluded users and groups cannot be resolved to
+  membership, so "only emergency-access accounts" is not verified. Genuine
+  limitation.
+- `Entra/Get-CASecurityConfig.ps1`, CA-LEGACYAUTH-001: a legacy-auth block
+  aimed at selected users, carrying exclusions, or missing one of the two
+  legacy client types is Review. Same limitation.
+- `Entra/EntraConditionalAccessChecks.ps1`, ENTRA-DEVICE-004: an unrecognised
+  `registeringUsers` membership type is Review. Triage-pending until Graph adds
+  a type.
+- `Exchange-Online/Get-DnsSecurityConfig.ps1`, DNS-SPF/DKIM/DMARC/MX-001: when
+  every accepted domain returned SERVFAIL, nothing was checked and the result
+  used to be Pass "0/0". It is now Unknown, pointing at DNS-ZONE-001 (one
+  emission in a shared helper). DKIM with only non-sending domains is
+  NotApplicable. Genuine limitation.
+
+Missing values are handled centrally: `Add-Setting -RequiredValue` turns a
+verdict computed from a property the service did not return into Unknown, with
+the property named in `Limitations`. It is not a per-site emission and does not
+count against the ceiling.

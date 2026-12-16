@@ -165,6 +165,7 @@ try {
         CurrentValue     = "$isSideloadingAllowed"
         RecommendedValue = 'False'
         Status           = if (-not $isSideloadingAllowed) { 'Pass' } else { 'Review' }
+        RequiredValue    = @{ 'isChatResourceSpecificConsentEnabled' = $isSideloadingAllowed }
         CheckId          = 'TEAMS-APPS-001'
         Remediation      = 'Run: Set-CsTeamsAppPermissionPolicy -DefaultCatalogAppsType AllowedAppList. Teams admin center > Teams apps > Permission policies.'
     }
@@ -196,6 +197,7 @@ try {
             CurrentValue     = "$allowConsumer"
             RecommendedValue = 'False'
             Status           = if (-not $allowConsumer) { 'Pass' } else { 'Fail' }
+            RequiredValue    = @{ 'allowTeamsConsumer' = $allowConsumer }
             CheckId          = 'TEAMS-EXTACCESS-001'
             Remediation      = 'Run: Set-CsTenantFederationConfiguration -AllowTeamsConsumer $false. Teams admin center > Users > External access > Teams accounts not managed by an organization > Off.'
         }
@@ -207,6 +209,7 @@ try {
             CurrentValue     = "$allowConsumerInbound"
             RecommendedValue = 'False'
             Status           = if (-not $allowConsumerInbound) { 'Pass' } else { 'Fail' }
+            RequiredValue    = @{ 'allowTeamsConsumerInbound' = $allowConsumerInbound }
             CheckId          = 'TEAMS-EXTACCESS-002'
             Remediation      = 'Run: Set-CsTenantFederationConfiguration -AllowTeamsConsumerInbound $false. Teams admin center > Users > External access > External users can initiate conversations > Off.'
         }
@@ -240,6 +243,7 @@ try {
             CurrentValue     = "$allowEmail"
             RecommendedValue = 'False'
             Status           = if (-not $allowEmail) { 'Pass' } else { 'Fail' }
+            RequiredValue    = @{ 'allowEmailIntoChannel' = $allowEmail }
             CheckId          = 'TEAMS-CLIENT-002'
             Remediation      = 'Run: Set-CsTeamsClientConfiguration -AllowEmailIntoChannel $false. Teams admin center > Teams settings > Email integration > Users can send emails to a channel email address > Off.'
         }
@@ -268,6 +272,7 @@ try {
             CurrentValue     = "$allowPublicUsers"
             RecommendedValue = 'False'
             Status           = if (-not $allowPublicUsers) { 'Pass' } else { 'Fail' }
+            RequiredValue    = @{ 'allowPublicUsers' = $allowPublicUsers }
             CheckId          = 'TEAMS-EXTACCESS-004'
             Remediation      = 'Run: Set-CsTenantFederationConfiguration -AllowPublicUsers $false. Teams admin center > Users > External access > Skype users > Off.'
         }
@@ -322,6 +327,7 @@ try {
             CurrentValue     = "$anonymousJoin"
             RecommendedValue = 'False'
             Status           = if (-not $anonymousJoin) { 'Pass' } else { 'Fail' }
+            RequiredValue    = @{ 'allowAnonymousUsersToJoinMeeting' = $anonymousJoin }
             CheckId          = 'TEAMS-MEETING-001'
             Remediation      = 'Run: Set-CsTeamsMeetingPolicy -Identity Global -AllowAnonymousUsersToJoinMeeting $false. Teams admin center > Meetings > Meeting policies > Global > Anonymous users can join a meeting > Off.'
         }
@@ -335,6 +341,7 @@ try {
             CurrentValue     = "$anonStart"
             RecommendedValue = 'False'
             Status           = if (-not $anonStart) { 'Pass' } else { 'Fail' }
+            RequiredValue    = @{ 'allowAnonymousUsersToStartMeeting' = $anonStart }
             CheckId          = 'TEAMS-MEETING-002'
             Remediation      = 'Run: Set-CsTeamsMeetingPolicy -Identity Global -AllowAnonymousUsersToStartMeeting $false. Teams admin center > Meetings > Meeting policies > Global > Anonymous users can start a meeting > Off.'
         }
@@ -349,6 +356,7 @@ try {
             CurrentValue     = "$autoAdmit"
             RecommendedValue = 'EveryoneInCompanyExcludingGuests or stricter'
             Status           = if ($autoAdmitPass) { 'Pass' } else { 'Fail' }
+            RequiredValue    = @{ 'autoAdmittedUsers' = $autoAdmit }
             CheckId          = 'TEAMS-MEETING-003'
             Remediation      = 'Run: Set-CsTeamsMeetingPolicy -Identity Global -AutoAdmittedUsers EveryoneInCompanyExcludingGuests. Teams admin center > Meetings > Meeting policies > Global > Who can bypass the lobby > People in my org.'
         }
@@ -362,6 +370,7 @@ try {
             CurrentValue     = "$pstnBypass"
             RecommendedValue = 'False'
             Status           = if (-not $pstnBypass) { 'Pass' } else { 'Fail' }
+            RequiredValue    = @{ 'allowPSTNUsersToBypassLobby' = $pstnBypass }
             CheckId          = 'TEAMS-MEETING-004'
             Remediation      = 'Run: Set-CsTeamsMeetingPolicy -Identity Global -AllowPSTNUsersToBypassLobby $false. Teams admin center > Meetings > Meeting policies > Global > Dial-in users can bypass the lobby > Off.'
         }
@@ -375,6 +384,7 @@ try {
             CurrentValue     = "$extControl"
             RecommendedValue = 'False'
             Status           = if (-not $extControl) { 'Pass' } else { 'Warning' }
+            RequiredValue    = @{ 'allowExternalParticipantGiveRequestControl' = $extControl }
             CheckId          = 'TEAMS-MEETING-005'
             Remediation      = 'Run: Set-CsTeamsMeetingPolicy -Identity Global -AllowExternalParticipantGiveRequestControl $false. Teams admin center > Meetings > Meeting policies > Global > External participants can give or request control > Off.'
         }
@@ -416,6 +426,7 @@ try {
             CurrentValue     = "$extMeetingChat"
             RecommendedValue = 'False'
             Status           = if (-not $extMeetingChat) { 'Pass' } else { 'Fail' }
+            RequiredValue    = @{ 'allowExternalNonTrustedMeetingChat' = $extMeetingChat }
             CheckId          = 'TEAMS-MEETING-008'
             Remediation      = 'Run: Set-CsTeamsMeetingPolicy -Identity Global -AllowExternalNonTrustedMeetingChat $false. Teams admin center > Meetings > Meeting policies > Global > External meeting chat > Off.'
         }
@@ -429,6 +440,7 @@ try {
             CurrentValue     = "$cloudRecording"
             RecommendedValue = 'False'
             Status           = if (-not $cloudRecording) { 'Pass' } else { 'Fail' }
+            RequiredValue    = @{ 'allowCloudRecording' = $cloudRecording }
             CheckId          = 'TEAMS-MEETING-009'
             Remediation      = 'Run: Set-CsTeamsMeetingPolicy -Identity Global -AllowCloudRecording $false. Teams admin center > Meetings > Meeting policies > Global > Cloud recording > Off.'
         }

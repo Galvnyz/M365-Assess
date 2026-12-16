@@ -156,6 +156,36 @@ else {
         Add-Setting @settingParams
     }
 
+    # A check that looked at no domain has no evidence for a Pass ("0/0"). Every
+    # domain was either SERVFAIL (reported by DNS-ZONE-001) or, for DKIM, a
+    # non-sending domain (#1050).
+    function Write-DnsNoDomainSetting {
+        param([string]$Setting, [string]$CheckId, [string]$RecommendedValue, [int]$NonSending = 0)
+        if ($NonSending -gt 0 -and $servfailDomains.Count -eq 0) {
+            $status = 'NotApplicable'
+            $current = "No sending domains ($NonSending non-sending domain(s) with v=spf1 -all)"
+            $remediation = 'No action needed.'
+            $limitations = ''
+        }
+        else {
+            $status = 'Unknown'
+            $current = "Not evaluated: no domain could be checked ($($servfailDomains.Count) zone(s) did not respond)"
+            $remediation = 'Resolve the DNS zone failures reported by DNS-ZONE-001 and run the check again.'
+            $limitations = "Every accepted domain was skipped: $($servfailDomains -join ', ') returned SERVFAIL."
+        }
+        $noDomainParams = @{
+            Category         = 'DNS Authentication'
+            Setting          = $Setting
+            CurrentValue     = $current
+            RecommendedValue = $RecommendedValue
+            Status           = $status
+            CheckId          = $CheckId
+            Remediation      = $remediation
+            Limitations      = $limitations
+        }
+        Add-Setting @noDomainParams
+    }
+
     # ------------------------------------------------------------------
     # 1. SPF Records (CIS 2.1.8)
     # ------------------------------------------------------------------
@@ -181,7 +211,10 @@ else {
         }
 
         $spfTotal = $spfPresent.Count + $spfMissing.Count
-        if ($spfMissing.Count -eq 0) {
+        if ($spfTotal -eq 0) {
+            Write-DnsNoDomainSetting -Setting 'SPF Records' -CheckId 'DNS-SPF-001' -RecommendedValue 'SPF for all domains'
+        }
+        elseif ($spfMissing.Count -eq 0) {
             $settingParams = @{
                 Category         = 'DNS Authentication'
                 Setting          = 'SPF Records'
@@ -233,7 +266,10 @@ else {
         }
 
         $dkimTotal = $dkimEnabled.Count + $dkimMissing.Count
-        if ($dkimMissing.Count -eq 0) {
+        if ($dkimTotal -eq 0) {
+            Write-DnsNoDomainSetting -Setting 'DKIM Signing' -CheckId 'DNS-DKIM-001' -RecommendedValue 'DKIM for all sending domains' -NonSending $spfNullDomains.Count
+        }
+        elseif ($dkimMissing.Count -eq 0) {
             $settingParams = @{
                 Category         = 'DNS Authentication'
                 Setting          = 'DKIM Signing'
@@ -308,7 +344,10 @@ else {
         }
 
         $totalDomains = $dmarcReject.Count + $dmarcQuarantine.Count + $dmarcNone.Count + $dmarcMissing.Count
-        if ($dmarcMissing.Count -eq 0 -and $dmarcNone.Count -eq 0 -and $dmarcQuarantine.Count -eq 0) {
+        if ($totalDomains -eq 0) {
+            Write-DnsNoDomainSetting -Setting 'DMARC Records' -CheckId 'DNS-DMARC-001' -RecommendedValue 'DMARC p=reject for all domains'
+        }
+        elseif ($dmarcMissing.Count -eq 0 -and $dmarcNone.Count -eq 0 -and $dmarcQuarantine.Count -eq 0) {
             # All domains at p=reject
             $settingParams = @{
                 Category         = 'DNS Authentication'
@@ -400,7 +439,10 @@ else {
         }
 
         $total = $mxPass.Count + $mxNullMx.Count + $mxWarning.Count + $mxFail.Count
-        if ($mxFail.Count -eq 0 -and $mxWarning.Count -eq 0) {
+        if ($total -eq 0) {
+            Write-DnsNoDomainSetting -Setting 'MX Records' -CheckId 'DNS-MX-001' -RecommendedValue 'MX pointing to *.mail.protection.outlook.com for all sending domains'
+        }
+        elseif ($mxFail.Count -eq 0 -and $mxWarning.Count -eq 0) {
             $nullNote = if ($mxNullMx.Count -gt 0) { "; $($mxNullMx.Count) null MX (non-sending)" } else { '' }
             $settingParams = @{
                 Category         = 'DNS Authentication'

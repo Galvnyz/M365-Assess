@@ -35,6 +35,7 @@ Describe 'DefenderAntiPhishingChecks' {
         # Set up shared scope that the checks fragment requires
         . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
         . "$PSScriptRoot/../../src/M365-Assess/Common/SecurityConfigHelper.ps1"
+        . "$PSScriptRoot/../../src/M365-Assess/Security/DefenderPolicyAssignment.ps1"
 
         $ctx            = Initialize-SecurityConfig
         $settings       = $ctx.Settings
@@ -148,6 +149,7 @@ Describe 'DefenderAntiPhishingChecks - Failing Policy' {
 
         . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
         . "$PSScriptRoot/../../src/M365-Assess/Common/SecurityConfigHelper.ps1"
+        . "$PSScriptRoot/../../src/M365-Assess/Security/DefenderPolicyAssignment.ps1"
 
         $ctx            = Initialize-SecurityConfig
         $settings       = $ctx.Settings
@@ -214,6 +216,7 @@ Describe 'DefenderAntiPhishingChecks - Preset Policy' {
 
         . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
         . "$PSScriptRoot/../../src/M365-Assess/Common/SecurityConfigHelper.ps1"
+        . "$PSScriptRoot/../../src/M365-Assess/Security/DefenderPolicyAssignment.ps1"
 
         $ctx            = Initialize-SecurityConfig
         $settings       = $ctx.Settings
@@ -242,5 +245,62 @@ Describe 'DefenderAntiPhishingChecks - Preset Policy' {
         Remove-Item Function:\Update-CheckProgress -ErrorAction SilentlyContinue
         Remove-Item Function:\Get-AntiPhishPolicy -ErrorAction SilentlyContinue
         Remove-Item Function:\Test-PresetPolicy -ErrorAction SilentlyContinue
+    }
+}
+
+# #1050: a custom policy acts only through its rule.
+Describe 'DefenderAntiPhishingChecks - custom policy assignment (#1050)' {
+    BeforeAll {
+        function global:Update-CheckProgress { param($CheckId, $Setting, $Status) }
+        function global:Get-AntiPhishPolicy { }
+        function global:Get-AntiPhishRule { }
+        function global:Test-PresetPolicy { param([string]$PolicyName) return $null }
+
+        Mock Get-AntiPhishPolicy {
+            $base = @{ PhishThresholdLevel = 3; EnableMailboxIntelligenceProtection = $true; EnableTargetedUserProtection = $true
+                       EnableTargetedDomainsProtection = $true; HonorDmarcPolicy = $true; EnableSpoofIntelligence = $true; EnableFirstContactSafetyTips = $true }
+            return @(
+                [PSCustomObject](@{ Name = 'No Rule Policy'; IsDefault = $false } + $base)
+                [PSCustomObject](@{ Name = 'Disabled Rule Policy'; IsDefault = $false } + $base)
+                [PSCustomObject](@{ Name = 'Finance Policy'; IsDefault = $false } + $base)
+            )
+        }
+        Mock Get-AntiPhishRule {
+            return @(
+                [PSCustomObject]@{ AntiPhishPolicy = 'Disabled Rule Policy'; State = 'Disabled'; SentTo = @('a@contoso.com') }
+                [PSCustomObject]@{ AntiPhishPolicy = 'Finance Policy'; State = 'Enabled'; SentToMemberOf = @('finance@contoso.com') }
+            )
+        }
+
+        . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
+        . "$PSScriptRoot/../../src/M365-Assess/Common/SecurityConfigHelper.ps1"
+        . "$PSScriptRoot/../../src/M365-Assess/Security/DefenderPolicyAssignment.ps1"
+        $ctx = Initialize-SecurityConfig
+        $settings = $ctx.Settings
+        . "$PSScriptRoot/../../src/M365-Assess/Security/DefenderAntiPhishingChecks.ps1"
+    }
+
+    It 'does not score a custom policy that no rule applies' {
+        $rows = @($settings | Where-Object { $_.Setting -like '*No Rule Policy*' })
+        $rows.Count | Should -Be 1
+        $rows[0].Status | Should -Be 'Info'
+        $rows[0].CurrentValue | Should -Match 'no rule applies it'
+    }
+
+    It 'does not score a custom policy whose rule is disabled' {
+        $rows = @($settings | Where-Object { $_.Setting -like '*Disabled Rule Policy*' })
+        $rows.Count | Should -Be 1
+        $rows[0].CurrentValue | Should -Match 'rule is disabled'
+    }
+
+    It 'labels an assigned custom policy with its recipient scope' {
+        $rows = @($settings | Where-Object { $_.Setting -like '*Finance Policy*' })
+        $rows.Count | Should -BeGreaterThan 1
+        $rows[0].Setting | Should -Match 'applies to 1 group\(s\)'
+    }
+
+    AfterAll {
+        Remove-Item Function:\Update-CheckProgress -ErrorAction SilentlyContinue
+        Remove-Item Function:\Get-AntiPhishRule -ErrorAction SilentlyContinue
     }
 }

@@ -51,6 +51,7 @@ $settings = $ctx.Settings
 # Helpers & preset policy detection
 # ------------------------------------------------------------------
 . (Join-Path -Path $_scriptDir -ChildPath 'DefenderHelpers.ps1')
+. (Join-Path -Path $_scriptDir -ChildPath 'DefenderPolicyAssignment.ps1')
 
 # ------------------------------------------------------------------
 # Check sections (dot-sourced, run in shared scope)

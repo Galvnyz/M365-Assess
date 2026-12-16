@@ -13,6 +13,7 @@ param()
 try {
     Write-Verbose "Checking anti-phishing policies..."
     $antiPhishPolicies = Get-AntiPhishPolicy -ErrorAction Stop
+    $antiPhishAssignments = Get-DefenderPolicyAssignment -RuleCommand 'Get-AntiPhishRule' -PolicyProperty 'AntiPhishPolicy'
 
     foreach ($policy in @($antiPhishPolicies)) {
         $policyLabel = if ($policy.IsDefault) { 'Default' } else { $policy.Name }
@@ -32,6 +33,8 @@ try {
             Add-Setting @settingParams
             continue
         }
+        if (Test-DefenderPolicyUnassigned -Policy $policy -Assignments $antiPhishAssignments -Category 'Anti-Phishing' -CheckId 'DEFENDER-ANTIPHISH-001') { continue }
+        $policyLabel = Get-DefenderPolicyLabel -Policy $policy -Assignments $antiPhishAssignments
 
         # Phishing threshold
         $threshold = $policy.PhishThresholdLevel

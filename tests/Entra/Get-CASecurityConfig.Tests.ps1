@@ -50,6 +50,7 @@ Describe 'Get-CASecurityConfig' {
                         users = @{
                             includeUsers = @('All')
                         }
+                        applications = @{ includeApplications = @('All') }
                         clientAppTypes = @('browser', 'mobileAppsAndDesktopClients')
                     }
                     grantControls = @{
@@ -64,6 +65,7 @@ Describe 'Get-CASecurityConfig' {
                     state = 'enabled'
                     conditions = @{
                         users = @{ includeUsers = @('All') }
+                        applications = @{ includeApplications = @('All') }
                         clientAppTypes = @('exchangeActiveSync', 'other')
                     }
                     grantControls = @{
@@ -226,19 +228,19 @@ Describe 'Get-CASecurityConfig' {
     It 'MFA for admin roles check passes' {
         $check = $settings | Where-Object { $_.Setting -eq 'MFA Required for Admin Roles' }
         $check | Should -Not -BeNullOrEmpty
-        $check.Status | Should -Be 'Pass'
+        $check.Status | Should -Be 'Pass' -Because $check.CurrentValue
     }
 
     It 'MFA for all users check passes' {
         $check = $settings | Where-Object { $_.Setting -eq 'MFA Required for All Users' }
         $check | Should -Not -BeNullOrEmpty
-        $check.Status | Should -Be 'Pass'
+        $check.Status | Should -Be 'Pass' -Because $check.CurrentValue
     }
 
     It 'Legacy auth blocked check passes' {
         $check = $settings | Where-Object { $_.Setting -eq 'Legacy Authentication Blocked' }
         $check | Should -Not -BeNullOrEmpty
-        $check.Status | Should -Be 'Pass'
+        $check.Status | Should -Be 'Pass' -Because $check.CurrentValue
     }
 
     It 'Produces at least 9 settings covering CA checks' {
@@ -251,13 +253,13 @@ Describe 'Get-CASecurityConfig' {
     It 'CA-FALLBACK-001 passes when all enabled policies have include targets' {
         $check = $settings | Where-Object { $_.Setting -eq 'CA Policies with Empty Include Targets' }
         $check | Should -Not -BeNullOrEmpty
-        $check.Status | Should -Be 'Pass'
+        $check.Status | Should -Be 'Pass' -Because $check.CurrentValue
     }
 
     It 'CA-STALEREF-001 passes when no referenced groups are deleted' {
         $check = $settings | Where-Object { $_.Setting -eq 'Stale Group References in CA Policies' }
         $check | Should -Not -BeNullOrEmpty
-        $check.Status | Should -Be 'Pass'
+        $check.Status | Should -Be 'Pass' -Because $check.CurrentValue
     }
 
     AfterAll {
@@ -669,8 +671,9 @@ Describe 'Get-CASecurityConfig - CA-STALEREF-001 Fail path' {
             if ($Uri -like '*roleAssignments*') {
                 return @{ value = @() }
             }
-            if ($Uri -like "*groups/$staleGroupId*") {
-                throw "Request_ResourceNotFound: Resource '$staleGroupId' does not exist."
+            if ($Uri -like '*directoryObjects/getByIds*') {
+                # Graph returns only the objects that exist; the deleted group is absent.
+                return @{ value = @() }
             }
             return @{
                 value = @(
@@ -934,6 +937,132 @@ Describe 'Get-CASecurityConfig - All-Users MFA with group exclusion (#1000 revie
         $check = $settings | Where-Object { $_.Setting -eq 'MFA Required for Admin Roles' }
         $check | Should -Not -BeNullOrEmpty
         $check.Status | Should -Be 'Review' -Because 'the excluded group might contain administrators'
+    }
+
+    AfterAll {
+        Remove-Item Function:\Update-CheckProgress -ErrorAction SilentlyContinue
+    }
+}
+
+# #1050: All-Users MFA and legacy-auth policies count only when they reach every
+# user and every app; "MFA OR compliant device" does not require MFA.
+Describe 'Get-CASecurityConfig - policy scope (#1050)' {
+    BeforeAll {
+        function global:Update-CheckProgress { param($CheckId, $Setting, $Status) }
+        function Get-MgContext { return @{ TenantId = 'test-tenant-id' } }
+
+        function script:New-ScopePolicy {
+            param([string]$Name, [string[]]$Grant, [string]$Operator = 'OR', [string[]]$ClientApps = @('all'),
+                  [string[]]$IncludeUsers = @('All'), [string[]]$ExcludeUsers = @(), [string[]]$IncludeApps = @('All'),
+                  [string[]]$ExcludeApps = @())
+            @{
+                id = $Name; displayName = $Name; state = 'enabled'
+                conditions = @{
+                    users = @{ includeUsers = $IncludeUsers; includeRoles = @(); excludeRoles = @(); excludeUsers = $ExcludeUsers; excludeGroups = @() }
+                    applications = @{ includeApplications = $IncludeApps; excludeApplications = $ExcludeApps }
+                    clientAppTypes = $ClientApps
+                }
+                grantControls = @{ builtInControls = $Grant; operator = $Operator }
+                sessionControls = @{}
+            }
+        }
+
+        function script:Invoke-CaWithPolicies {
+            param([object[]]$Policies)
+            $script:scopePolicies = $Policies
+            Mock Invoke-MgGraphRequest {
+                param($Method, $Uri)
+                if ($Uri -like '*identitySecurityDefaultsEnforcementPolicy*') { return @{ isEnabled = $false } }
+                if ($Uri -like '*conditionalAccess/policies*') { return @{ value = $script:scopePolicies } }
+                return @{ value = @() }
+            }
+            . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
+            $null = . "$PSScriptRoot/../../src/M365-Assess/Entra/Get-CASecurityConfig.ps1"
+            $settings
+        }
+    }
+
+    It 'does not count "MFA OR compliant device" as requiring MFA' {
+        $result = Invoke-CaWithPolicies -Policies @(New-ScopePolicy -Name 'mfa-or-device' -Grant @('mfa', 'compliantDevice'))
+        ($result | Where-Object { $_.Setting -eq 'MFA Required for All Users' }).Status | Should -Be 'Fail'
+    }
+
+    It 'reports Review for an All-Users MFA policy with excluded users' {
+        $result = Invoke-CaWithPolicies -Policies @(New-ScopePolicy -Name 'mfa-excl' -Grant @('mfa') -ExcludeUsers @('u1', 'u2'))
+        $check = $result | Where-Object { $_.Setting -eq 'MFA Required for All Users' }
+        $check.Status | Should -Be 'Review'
+        $check.CurrentValue | Should -Match 'excludes 2 user'
+    }
+
+    It 'reports Review for an All-Users MFA policy limited to selected apps' {
+        $result = Invoke-CaWithPolicies -Policies @(New-ScopePolicy -Name 'mfa-apps' -Grant @('mfa') -IncludeApps @('00000002-0000-0ff1-ce00-000000000000'))
+        $check = $result | Where-Object { $_.Setting -eq 'MFA Required for All Users' }
+        $check.Status | Should -Be 'Review'
+        $check.CurrentValue | Should -Match 'selected apps only'
+    }
+
+    It 'passes an All-Users MFA policy that covers every user and app' {
+        $result = Invoke-CaWithPolicies -Policies @(New-ScopePolicy -Name 'mfa-full' -Grant @('mfa'))
+        ($result | Where-Object { $_.Setting -eq 'MFA Required for All Users' }).Status | Should -Be 'Pass'
+    }
+
+    It 'reports Review for a legacy-auth block aimed at selected users' {
+        $policy = New-ScopePolicy -Name 'legacy-some' -Grant @('block') -ClientApps @('exchangeActiveSync', 'other') -IncludeUsers @('u1')
+        $check = Invoke-CaWithPolicies -Policies @($policy) | Where-Object { $_.Setting -eq 'Legacy Authentication Blocked' }
+        $check.Status | Should -Be 'Review'
+        $check.CurrentValue | Should -Match 'selected users only'
+    }
+
+    It 'reports Review for a legacy-auth block missing the Other clients type' {
+        $policy = New-ScopePolicy -Name 'legacy-eas' -Grant @('block') -ClientApps @('exchangeActiveSync')
+        $check = Invoke-CaWithPolicies -Policies @($policy) | Where-Object { $_.Setting -eq 'Legacy Authentication Blocked' }
+        $check.Status | Should -Be 'Review'
+        $check.CurrentValue | Should -Match 'other clients'
+    }
+
+    It 'passes a legacy-auth block for all users, all apps and both client types' {
+        $policy = New-ScopePolicy -Name 'legacy-full' -Grant @('block') -ClientApps @('exchangeActiveSync', 'other')
+        (Invoke-CaWithPolicies -Policies @($policy) | Where-Object { $_.Setting -eq 'Legacy Authentication Blocked' }).Status | Should -Be 'Pass'
+    }
+
+    AfterAll {
+        Remove-Item Function:\Update-CheckProgress -ErrorAction SilentlyContinue
+    }
+}
+
+# #1050: every referenced group is checked, not the first 50.
+Describe 'Get-CASecurityConfig - CA-STALEREF-001 reads every referenced group (#1050)' {
+    BeforeAll {
+        function global:Update-CheckProgress { param($CheckId, $Setting, $Status) }
+        function Get-MgContext { return @{ TenantId = 'test-tenant-id' } }
+
+        # 60 referenced groups; only the 60th is deleted. A 50-group sample missed it.
+        $script:refGroups = @(1..60 | ForEach-Object { '00000000-0000-0000-0000-{0:D12}' -f $_ })
+        Mock Invoke-MgGraphRequest {
+            param($Method, $Uri, $Body)
+            if ($Uri -like '*identitySecurityDefaultsEnforcementPolicy*') { return @{ isEnabled = $false } }
+            if ($Uri -like '*directoryObjects/getByIds*') {
+                return @{ value = @($Body.ids | Where-Object { $_ -ne $script:refGroups[59] } | ForEach-Object { @{ id = $_ } }) }
+            }
+            if ($Uri -like '*conditionalAccess/policies*') {
+                return @{ value = @(
+                    @{
+                        id = 'ca-many'; displayName = 'Many groups'; state = 'enabled'
+                        conditions = @{ users = @{ includeGroups = $script:refGroups } }
+                        grantControls = @{ builtInControls = @('mfa') }
+                    }
+                ) }
+            }
+            return @{ value = @() }
+        }
+
+        . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
+        . "$PSScriptRoot/../../src/M365-Assess/Entra/Get-CASecurityConfig.ps1"
+    }
+
+    It 'finds a deleted group beyond the first 50' {
+        $check = $settings | Where-Object { $_.Setting -eq 'Stale Group References in CA Policies' }
+        $check.Status | Should -Be 'Fail'
     }
 
     AfterAll {

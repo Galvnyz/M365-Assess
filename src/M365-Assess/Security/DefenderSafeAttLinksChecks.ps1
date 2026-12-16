@@ -15,6 +15,7 @@ try {
     if ($slAvailable) {
         Write-Verbose "Checking Safe Links policies..."
         $safeLinks = Get-SafeLinksPolicy -ErrorAction Stop
+        $safeLinksAssignments = Get-DefenderPolicyAssignment -RuleCommand 'Get-SafeLinksRule' -PolicyProperty 'SafeLinksPolicy'
 
         if (@($safeLinks).Count -eq 0) {
             $settingParams = @{
@@ -45,6 +46,8 @@ try {
                     Add-Setting @settingParams
                     continue
                 }
+                if (Test-DefenderPolicyUnassigned -Policy $policy -Assignments $safeLinksAssignments -Category 'Safe Links' -CheckId 'DEFENDER-SAFELINKS-001') { continue }
+                $policyLabel = Get-DefenderPolicyLabel -Policy $policy -Assignments $safeLinksAssignments
 
                 # URL scanning
                 $scanUrls = $policy.ScanUrls
@@ -129,6 +132,7 @@ try {
     if ($saAvailable) {
         Write-Verbose "Checking Safe Attachments policies..."
         $safeAttachments = Get-SafeAttachmentPolicy -ErrorAction Stop
+        $safeAttachAssignments = Get-DefenderPolicyAssignment -RuleCommand 'Get-SafeAttachmentRule' -PolicyProperty 'SafeAttachmentPolicy'
 
         if (@($safeAttachments).Count -eq 0) {
             $settingParams = @{
@@ -159,6 +163,8 @@ try {
                     Add-Setting @settingParams
                     continue
                 }
+                if (Test-DefenderPolicyUnassigned -Policy $policy -Assignments $safeAttachAssignments -Category 'Safe Attachments' -CheckId 'DEFENDER-SAFEATTACH-001') { continue }
+                $policyLabel = Get-DefenderPolicyLabel -Policy $policy -Assignments $safeAttachAssignments
 
                 # Enabled
                 $enabled = $policy.Enable

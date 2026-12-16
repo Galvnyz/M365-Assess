@@ -67,6 +67,7 @@ if ($authPolicy) {
             CurrentValue     = "$canRegister"
             RecommendedValue = 'False'
             Status           = $(if (-not $canRegister) { 'Pass' } else { 'Fail' })
+            RequiredValue    = @{ 'allowedToCreateApps' = $canRegister }
             CheckId          = 'ENTRA-APPREG-001'
             Remediation      = 'Run: Update-MgPolicyAuthorizationPolicy -DefaultUserRolePermissions @{AllowedToCreateApps = $false}. Entra admin center > Users > User settings.'
         }
@@ -95,6 +96,7 @@ if ($authPolicy) {
             CurrentValue     = "$canCreateGroups"
             RecommendedValue = 'False'
             Status           = $(if (-not $canCreateGroups) { 'Pass' } else { 'Warning' })
+            RequiredValue    = @{ 'allowedToCreateSecurityGroups' = $canCreateGroups }
             CheckId          = 'ENTRA-GROUP-001'
             Remediation      = 'Run: Update-MgPolicyAuthorizationPolicy -DefaultUserRolePermissions @{AllowedToCreateSecurityGroups = $false}. Entra admin center > Groups > General.'
         }
@@ -123,6 +125,7 @@ if ($authPolicy) {
             CurrentValue     = "$canCreateTenants"
             RecommendedValue = 'False'
             Status           = $(if (-not $canCreateTenants) { 'Pass' } else { 'Warning' })
+            RequiredValue    = @{ 'allowedToCreateTenants' = $canCreateTenants }
             CheckId          = 'ENTRA-TENANT-001'
             Remediation      = 'Run: Update-MgPolicyAuthorizationPolicy -DefaultUserRolePermissions @{AllowedToCreateTenants = $false}. Entra admin center > Users > User settings.'
         }
@@ -401,6 +404,7 @@ try {
         CurrentValue     = $(if ($linkedInEnabled) { 'Enabled' } else { 'Disabled' })
         RecommendedValue = 'Disabled'
         Status           = $(if (-not $linkedInEnabled) { 'Pass' } else { 'Fail' })
+        RequiredValue    = @{ 'linkedInConfiguration.isDisabled' = $(if ($orgSettings -and $orgSettings['linkedInConfiguration']) { $orgSettings['linkedInConfiguration']['isDisabled'] }) }
         CheckId          = 'ENTRA-LINKEDIN-001'
         Remediation      = 'Entra admin center > Users > User settings > LinkedIn account connections > No. Prevents data leakage between LinkedIn and organizational directory.'
     }
@@ -475,6 +479,7 @@ if ($authPolicy) {
             CurrentValue     = $(if (-not $allowedToCreateApps) { 'Restricted' } else { 'Allowed' })
             RecommendedValue = 'Restricted'
             Status           = $(if (-not $allowedToCreateApps) { 'Pass' } else { 'Fail' })
+            RequiredValue    = @{ 'allowedToCreateApps' = $allowedToCreateApps }
             CheckId          = 'ENTRA-APPS-001'
             Remediation      = 'Entra admin center > Users > User settings > Users can register applications > No. Also review Enterprise applications > User settings > Users can consent to apps.'
         }

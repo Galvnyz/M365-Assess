@@ -579,3 +579,74 @@ Describe 'Get-DnsSecurityConfig - Partial lockdown (null MX but no null SPF)' {
         Remove-Item Function:\Update-CheckProgress -ErrorAction SilentlyContinue
     }
 }
+
+# #1050: when every zone fails, nothing was checked, so no "0/0" Pass.
+Describe 'Get-DnsSecurityConfig - every zone SERVFAIL (#1050)' {
+    BeforeAll {
+        function global:Update-CheckProgress { param($CheckId, $Setting, $Status) }
+        function Get-AcceptedDomain { }
+        function Resolve-DnsRecord { }
+        function Get-DkimSigningConfig { }
+        function Test-DnsZoneAvailable { }
+
+        Mock Get-AcceptedDomain {
+            return @([PSCustomObject]@{ DomainName = 'broken.com'; DomainType = 'Authoritative' })
+        }
+        Mock Test-DnsZoneAvailable { return $false }
+        Mock Get-Command {
+            param($Name, $ErrorAction)
+            if ($Name -eq 'Update-CheckProgress')  { return [PSCustomObject]@{ Name = 'Update-CheckProgress' } }
+            if ($Name -eq 'Test-DnsZoneAvailable') { return [PSCustomObject]@{ Name = 'Test-DnsZoneAvailable' } }
+            return $null
+        }
+        Mock Resolve-DnsRecord { return $null }
+        Mock Get-DkimSigningConfig { return @() }
+
+        . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
+        . "$PSScriptRoot/../../src/M365-Assess/Exchange-Online/Get-DnsSecurityConfig.ps1"
+    }
+
+    It 'reports <_> as Unknown, not Pass 0/0' -ForEach @('SPF Records', 'DKIM Signing', 'DMARC Records', 'MX Records') {
+        $name = $_
+        $check = $settings | Where-Object { $_.Setting -eq $name }
+        $check | Should -Not -BeNullOrEmpty
+        $check.Status | Should -Be 'Unknown'
+        $check.CurrentValue | Should -Match 'no domain could be checked'
+    }
+
+    AfterAll {
+        Remove-Item Function:\Update-CheckProgress -ErrorAction SilentlyContinue
+    }
+}
+
+Describe 'Get-DnsSecurityConfig - only non-sending domains (#1050)' {
+    BeforeAll {
+        function global:Update-CheckProgress { param($CheckId, $Setting, $Status) }
+        function Get-AcceptedDomain { }
+        function Resolve-DnsRecord { }
+        function Get-DkimSigningConfig { }
+
+        Mock Get-AcceptedDomain {
+            return @([PSCustomObject]@{ DomainName = 'parked.com'; DomainType = 'Authoritative' })
+        }
+        Mock Resolve-DnsRecord {
+            param($Name, $Type)
+            if ($Name -eq 'parked.com' -and $Type -eq 'TXT') { return @([PSCustomObject]@{ Strings = @('v=spf1 -all') }) }
+            return $null
+        }
+        Mock Get-DkimSigningConfig { return @() }
+
+        . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
+        . "$PSScriptRoot/../../src/M365-Assess/Exchange-Online/Get-DnsSecurityConfig.ps1"
+    }
+
+    It 'reports DKIM as not applicable instead of Pass 0/0' {
+        $check = $settings | Where-Object { $_.Setting -eq 'DKIM Signing' }
+        $check.Status | Should -Be 'NotApplicable'
+        $check.CurrentValue | Should -Match 'No sending domains'
+    }
+
+    AfterAll {
+        Remove-Item Function:\Update-CheckProgress -ErrorAction SilentlyContinue
+    }
+}

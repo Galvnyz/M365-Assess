@@ -278,3 +278,54 @@ Describe 'Register-EvidenceGap (#1048)' {
         }
     }
 }
+
+Describe 'Add-Setting -RequiredValue (#1050)' {
+    BeforeAll {
+        function global:Update-CheckProgress { param($CheckId, $Setting, $Status) }
+        . "$PSScriptRoot/../../src/M365-Assess/Common/SecurityConfigHelper.ps1"
+    }
+
+    BeforeEach {
+        $ctx = Initialize-SecurityConfig
+    }
+
+    It 'turns a Pass reached on a missing value into Unknown' {
+        $p = @{
+            Category = 'Meeting Policy'; Setting = 'Anonymous Users Can Join Meeting'; CurrentValue = ''
+            RecommendedValue = 'False'; Status = 'Pass'; CheckId = 'TEAMS-MEETING-001'
+            RequiredValue = @{ allowAnonymousUsersToJoinMeeting = $null }
+            EvidenceSource = '/beta/teamwork/teamsMeetingPolicy'
+        }
+        Add-Setting @p
+        $row = $ctx.Settings[0]
+        $row.Status | Should -Be 'Unknown'
+        $row.CurrentValue | Should -Be 'Not evaluated: allowAnonymousUsersToJoinMeeting not returned'
+        $row.Limitations | Should -Match 'teamsMeetingPolicy'
+    }
+
+    It 'turns a numeric comparison on a missing value into Unknown' {
+        # $null -le 15 is $true in PowerShell, so a missing quota used to pass.
+        Add-Setting -Category 'Device Management' -Setting 'Maximum Devices Per User' -CurrentValue '' `
+            -RecommendedValue '15 or fewer' -Status 'Pass' -CheckId 'ENTRA-DEVICE-002' -RequiredValue @{ userDeviceQuota = $null }
+        $ctx.Settings[0].Status | Should -Be 'Unknown'
+    }
+
+    It 'keeps the verdict when the value is present, including $false and 0' {
+        Add-Setting -Category 'c' -Setting 'false value' -CurrentValue 'False' -RecommendedValue 'False' `
+            -Status 'Pass' -CheckId 'TEAMS-MEETING-001' -RequiredValue @{ allowAnonymousUsersToJoinMeeting = $false }
+        Add-Setting -Category 'c' -Setting 'zero value' -CurrentValue '0' -RecommendedValue '0' `
+            -Status 'Fail' -CheckId 'ENTRA-DEVICE-002' -RequiredValue @{ userDeviceQuota = 0 }
+        $ctx.Settings[0].Status | Should -Be 'Pass'
+        $ctx.Settings[1].Status | Should -Be 'Fail'
+    }
+
+    It 'leaves Skipped and Info results alone' {
+        Add-Setting -Category 'c' -Setting 's' -CurrentValue 'Not assessed' -RecommendedValue 'n/a' `
+            -Status 'Skipped' -CheckId 'TEAMS-MEETING-001' -RequiredValue @{ x = $null }
+        $ctx.Settings[0].Status | Should -Be 'Skipped'
+    }
+
+    AfterAll {
+        Remove-Item Function:\Update-CheckProgress -ErrorAction SilentlyContinue
+    }
+}

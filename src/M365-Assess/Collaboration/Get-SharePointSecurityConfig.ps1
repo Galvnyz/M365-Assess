@@ -144,6 +144,7 @@ try {
         CurrentValue     = "$resharing"
         RecommendedValue = 'False'
         Status           = if (-not $resharing) { 'Pass' } else { 'Warning' }
+        RequiredValue    = @{ 'isResharingByExternalUsersEnabled' = $resharing }
         CheckId          = 'SPO-SHARING-002'
         Remediation      = 'Run: Set-SPOTenant -PreventExternalUsersFromResharing $true. SharePoint admin center > Policies > Sharing.'
     }
@@ -502,6 +503,7 @@ try {
             CurrentValue     = "$legacyAuth"
             RecommendedValue = 'False'
             Status           = if (-not $legacyAuth) { 'Pass' } else { 'Fail' }
+            RequiredValue    = @{ 'isLegacyAuthProtocolsEnabled' = $legacyAuth }
             CheckId          = 'SPO-AUTH-001'
             Remediation      = 'Run: Set-SPOTenant -LegacyAuthProtocolsEnabled $false. SharePoint admin center > Policies > Access control > Apps that do not use modern authentication > Block access.'
         }

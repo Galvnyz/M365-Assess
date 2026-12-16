@@ -13,6 +13,7 @@ param()
 try {
     Write-Verbose "Checking anti-spam policies..."
     $antiSpamPolicies = Get-HostedContentFilterPolicy -ErrorAction Stop
+    $antiSpamAssignments = Get-DefenderPolicyAssignment -RuleCommand 'Get-HostedContentFilterRule' -PolicyProperty 'HostedContentFilterPolicy'
 
     foreach ($policy in @($antiSpamPolicies)) {
         $policyLabel = if ($policy.IsDefault) { 'Default' } else { $policy.Name }
@@ -32,6 +33,8 @@ try {
             Add-Setting @settingParams
             continue
         }
+        if (Test-DefenderPolicyUnassigned -Policy $policy -Assignments $antiSpamAssignments -Category 'Anti-Spam' -CheckId 'DEFENDER-ANTISPAM-001') { continue }
+        $policyLabel = Get-DefenderPolicyLabel -Policy $policy -Assignments $antiSpamAssignments
 
         # Bulk complaint level threshold
         $bcl = $policy.BulkThreshold
@@ -41,6 +44,7 @@ try {
             CurrentValue     = "$bcl"
             RecommendedValue = '6 or lower'
             Status           = if ([int]$bcl -le 6) { 'Pass' } else { 'Warning' }
+            RequiredValue    = @{ 'BulkThreshold' = $bcl }
             CheckId          = 'DEFENDER-ANTISPAM-001'
             Remediation      = 'Run: Set-HostedContentFilterPolicy -Identity <PolicyName> -BulkThreshold 6. Security admin center > Anti-spam > Inbound policy > Bulk email threshold > Set to 6 or lower.'
         }
@@ -157,9 +161,11 @@ catch {
 try {
     Write-Verbose "Checking outbound spam policies..."
     $outboundPolicies = Get-HostedOutboundSpamFilterPolicy -ErrorAction Stop
+    $outboundAssignments = Get-DefenderPolicyAssignment -RuleCommand 'Get-HostedOutboundSpamFilterRule' -PolicyProperty 'HostedOutboundSpamFilterPolicy'
 
     foreach ($policy in @($outboundPolicies)) {
-        $policyLabel = if ($policy.IsDefault) { 'Default' } else { $policy.Name }
+        if (Test-DefenderPolicyUnassigned -Policy $policy -Assignments $outboundAssignments -Category 'Outbound Spam' -CheckId 'DEFENDER-OUTBOUND-001') { continue }
+        $policyLabel = Get-DefenderPolicyLabel -Policy $policy -Assignments $outboundAssignments
 
         # Auto-forwarding mode
         $autoForward = $policy.AutoForwardingMode
@@ -219,7 +225,10 @@ try {
     # Reuse $antiSpamPolicies from section 2 if available
     if ($antiSpamPolicies) {
         foreach ($policy in @($antiSpamPolicies)) {
-            $policyLabel = if ($policy.IsDefault) { 'Default' } else { $policy.Name }
+            # An unassigned custom policy was reported once in section 2 (#1050).
+            if (-not $policy.IsDefault -and -not (Test-PresetPolicy -PolicyName $policy.Name) -and $null -ne $antiSpamAssignments -and
+                -not ($antiSpamAssignments[[string]$policy.Name] -and $antiSpamAssignments[[string]$policy.Name].Enabled)) { continue }
+            $policyLabel = Get-DefenderPolicyLabel -Policy $policy -Assignments $antiSpamAssignments
             $allowedDomains = @($policy.AllowedSenderDomains)
 
             if ($allowedDomains.Count -eq 0) {
