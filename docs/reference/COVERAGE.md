@@ -55,16 +55,16 @@ How much of each framework's catalog the checks that run (emitted by a collector
 | `fedramp` | 145 | 325 | 44.6% | 0 | `totalControls` |
 | `gdpr` | 4 | 99 | 4% | 0 | `totalControls` |
 | `hipaa` | 15 | 16 | 93.8% | 0 | enumerated in framework file |
-| `iso-27001` | 45 | 93 | 48.4% | 1 | `totalControls` |
+| `iso-27001` | 46 | 93 | 49.5% | 1 | `totalControls` |
 | `iso-27002` | 45 | 93 | 48.4% | 1 | `totalControls` |
 | `iso-27017` | 51 | 132 | 38.6% | 0 | `totalControls` |
 | `mitre-attack` | 150 | 201 | 74.6% | 0 | `totalControls` |
 | `nis2` | 16 | 30 | 53.3% | 0 | `totalControls` |
 | `nist-800-171` | 78 | 110 | 70.9% | 9 | `totalControls` |
-| `nist-800-53` | 221 | 1189 | 18.6% | 0 | `totalControls` |
-| `nist-csf` | 52 | 106 | 49.1% | 14 | `totalControls` |
+| `nist-800-53` | 225 | 1189 | 18.9% | 0 | `totalControls` |
+| `nist-csf` | 53 | 106 | 50% | 14 | `totalControls` |
 | `pci-dss` | 59 | 63 | 93.7% | 0 | `totalControls` |
-| `soc2` | 11 | 11 | 100% | 117 | enumerated in framework file |
+| `soc2` | 11 | 11 | 100% | 118 | enumerated in framework file |
 | `stig` | 9 | 148 | 6.1% | 0 | `totalControls` |
 
 <details><summary>Mapped IDs outside each catalog</summary>
@@ -75,7 +75,7 @@ How much of each framework's catalog the checks that run (emitted by a collector
 - `iso-27002` (1): `10.1`
 - `nist-800-171` (9): `NFO - AU-1`, `NFO - CM-2(1)`, `NFO - CM-8(5)`, `NFO - MP-1`, `NFO - SA-4`, `NFO - SA-9`, `NFO - SC-1`, `NFO - SI-1`, `NFO - SI-4(5)`
 - `nist-csf` (14): `DE`, `DE.AE`, `DE.CM`, `ID.AM`, `PR.AT`, `PR.DS`, `PR.PS`, `RC`, `RC.RP`, `RS`, `RS.AN`, `RS.CO`, `RS.MA`, `RS.MI`
-- `soc2` (117): `A1.2`, `A1.2-POF1`, `A1.2-POF10`, `A1.2-POF11`, `A1.2-POF2`, `A1.2-POF3`, `A1.2-POF4`, `A1.2-POF5`, `A1.2-POF6`, `A1.2-POF7`, `A1.3`, `A1.3-POF1`, `A1.3-POF2`, `C1.1`, `C1.1-POF2`, `C1.1-POF3`, `C1.2`, `C1.2-POF1`, `C1.2-POF2`, `CC1.1`, `CC1.1-POF3`, `CC1.4-POF7`, `CC1.5`, `CC2.1`, `CC2.1-POF6`, `CC2.1-POF9`, `CC2.2`, `CC2.2-POF10`, `CC2.2-POF12`, `CC2.2-POF13`, `CC2.2-POF3`, `CC2.2-POF4`, `CC2.2-POF6`, `CC2.2-POF8`, `CC2.3`, `CC2.3-POF1`, `CC2.3-POF8`, `CC3.1-POF10`, `CC3.2-POF6`, `CC3.2-POF7`, `CC3.2-POF9`, `CC3.3`, `CC3.3-POF1`, `CC3.3-POF2`, `CC3.3-POF3`, `CC3.3-POF4`, `CC3.3-POF5`, `CC3.4`, `CC3.4-POF4`, `CC3.4-POF6`, `CC4.2-POF1`, `CC4.2-POF2`, `CC4.2-POF3`, `CC7.3`, `CC7.3-POF1`, `CC7.3-POF2`, `CC7.3-POF3`, `CC7.3-POF4`, `CC7.3-POF5`, `CC7.3-POF6`, `CC7.3-POF7`, `CC7.4`, `CC7.4-POF1`, `CC7.4-POF10`, `CC7.4-POF11`, `CC7.4-POF12`, `CC7.4-POF13`, `CC7.4-POF2`, `CC7.4-POF3`, `CC7.4-POF4`, `CC7.4-POF5`, `CC7.4-POF6`, `CC7.4-POF7`, `CC7.4-POF8`, `CC7.4-POF9`, `CC7.5`, `CC7.5-POF1`, `CC7.5-POF2`, `CC7.5-POF3`, `CC7.5-POF4`, `CC7.5-POF5`, `CC7.5-POF6`, `CC9.1`, `CC9.1-POF1`, `CC9.1-POF2`, `CC9.2-POF13`, `P4.0`, `P4.2`, `P4.2-POF1`, `P4.3`, `P4.3-POF2`, `P4.3-POF3`, `P6.0`, `P6.1`, `P6.1-POF1`, `P6.1-POF2`, `P6.1-POF3`, `P6.1-POF4`, `P6.3`, `P6.4-POF1`, `P6.7`, `PI1.1-POF1`, `PI1.1-POF2`, `PI1.1-POF3`, `PI1.2-POF1`, `PI1.2-POF2`, `PI1.2-POF3`, `PI1.4`, `PI1.4-POF1`, `PI1.4-POF2`, `PI1.4-POF3`, `PI1.4-POF4`, `PI1.5`, `PI1.5-POF1`, `PI1.5-POF2`, `PI1.5-POF3`, `PI1.5-POF4`
+- `soc2` (118): `A1.2`, `A1.2-POF1`, `A1.2-POF10`, `A1.2-POF11`, `A1.2-POF2`, `A1.2-POF3`, `A1.2-POF4`, `A1.2-POF5`, `A1.2-POF6`, `A1.2-POF7`, `A1.3`, `A1.3-POF1`, `A1.3-POF2`, `C1.1`, `C1.1-POF2`, `C1.1-POF3`, `C1.2`, `C1.2-POF1`, `C1.2-POF2`, `CC1.1`, `CC1.1-POF3`, `CC1.4-POF7`, `CC1.5`, `CC2.1`, `CC2.1-POF6`, `CC2.1-POF9`, `CC2.2`, `CC2.2-POF10`, `CC2.2-POF12`, `CC2.2-POF13`, `CC2.2-POF3`, `CC2.2-POF4`, `CC2.2-POF6`, `CC2.2-POF8`, `CC2.3`, `CC2.3-POF1`, `CC2.3-POF8`, `CC3.1-POF10`, `CC3.2-POF6`, `CC3.2-POF7`, `CC3.2-POF9`, `CC3.3`, `CC3.3-POF1`, `CC3.3-POF2`, `CC3.3-POF3`, `CC3.3-POF4`, `CC3.3-POF5`, `CC3.4`, `CC3.4-POF4`, `CC3.4-POF6`, `CC4.2-POF1`, `CC4.2-POF2`, `CC4.2-POF3`, `CC7.3`, `CC7.3-POF1`, `CC7.3-POF2`, `CC7.3-POF3`, `CC7.3-POF4`, `CC7.3-POF5`, `CC7.3-POF6`, `CC7.3-POF7`, `CC7.4`, `CC7.4-POF1`, `CC7.4-POF10`, `CC7.4-POF11`, `CC7.4-POF12`, `CC7.4-POF13`, `CC7.4-POF2`, `CC7.4-POF3`, `CC7.4-POF4`, `CC7.4-POF5`, `CC7.4-POF6`, `CC7.4-POF7`, `CC7.4-POF8`, `CC7.4-POF9`, `CC7.5`, `CC7.5-POF1`, `CC7.5-POF2`, `CC7.5-POF3`, `CC7.5-POF4`, `CC7.5-POF5`, `CC7.5-POF6`, `CC9.1`, `CC9.1-POF1`, `CC9.1-POF2`, `CC9.2`, `CC9.2-POF13`, `P4.0`, `P4.2`, `P4.2-POF1`, `P4.3`, `P4.3-POF2`, `P4.3-POF3`, `P6.0`, `P6.1`, `P6.1-POF1`, `P6.1-POF2`, `P6.1-POF3`, `P6.1-POF4`, `P6.3`, `P6.4-POF1`, `P6.7`, `PI1.1-POF1`, `PI1.1-POF2`, `PI1.1-POF3`, `PI1.2-POF1`, `PI1.2-POF2`, `PI1.2-POF3`, `PI1.4`, `PI1.4-POF1`, `PI1.4-POF2`, `PI1.4-POF3`, `PI1.4-POF4`, `PI1.5`, `PI1.5-POF1`, `PI1.5-POF2`, `PI1.5-POF3`, `PI1.5-POF4`
 
 </details>
 
