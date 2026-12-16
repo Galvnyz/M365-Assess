@@ -406,6 +406,14 @@ if ($HeadlineFramework) {
     }
 }
 
+# Fail fast on a missing or malformed -AssessmentDecisionsPath, before any
+# connection work. The tenant match is checked after collection, once the
+# tenant GUID is known; a mismatch there skips the decisions, not the reports.
+if ($AssessmentDecisionsPath) {
+    . (Join-Path -Path $projectRoot -ChildPath 'Common/AssessmentDecisions.ps1')
+    $null = Import-AssessmentDecisions -Path $AssessmentDecisionsPath -SkipTenantCheck
+}
+
 
 # When invoked directly (not via module), load internal dependencies
 if (-not (Get-Command -Name Show-InteractiveWizard -ErrorAction SilentlyContinue)) {
@@ -1359,19 +1367,30 @@ Write-AssessmentLog -Level INFO -Message "Assessment complete. Duration: $($over
 # Baseline: save and/or compare
 # ------------------------------------------------------------------
 $driftReport         = @()
-if ($AssessmentDecisionsPath) {
-    . (Join-Path -Path $PSScriptRoot -ChildPath 'Common/AssessmentDecisions.ps1')
-    $decisionTenantPath = Join-Path -Path $assessmentFolder -ChildPath '01-Tenant-Info.csv'
-    $decisionTenant = if (Test-Path -LiteralPath $decisionTenantPath) { @(Import-Csv -LiteralPath $decisionTenantPath)[0].TenantId } else { '' }
-    $decisionDocument = Import-AssessmentDecisions -Path $AssessmentDecisionsPath -TenantId $decisionTenant
-    ConvertTo-Json -InputObject $decisionDocument -Depth 10 | Set-Content -LiteralPath (Join-Path -Path $assessmentFolder -ChildPath '_Assessment-Decisions.json') -Encoding utf8
-}
 $driftBaselineLabel  = ''
 $driftBaselineTimestamp = ''
 
 # C1 #780: resolve canonical tenant identity once for all baseline operations.
 # GUID becomes the folder key; the rest enriches the manifest.
 $tenantIdentity = Resolve-TenantIdentity -TenantIdInput $TenantId -Environment $M365Environment
+
+# Assessor decisions: check the tenant match now that the GUID is known. Use the
+# collected Tenant-Info GUID, or the Graph context when the Tenant section did not
+# run. A failure here must not cost the user the reports from a completed run,
+# so it skips the decisions with a warning instead of stopping.
+if ($AssessmentDecisionsPath) {
+    try {
+        $decisionTenant = Get-AssessmentDecisionTenant -AssessmentFolder $assessmentFolder
+        if (-not $decisionTenant -and $tenantIdentity.Source -eq 'Graph') { $decisionTenant = $tenantIdentity.Guid }
+        $decisionDocument = Import-AssessmentDecisions -Path $AssessmentDecisionsPath -TenantId $decisionTenant
+        ConvertTo-Json -InputObject $decisionDocument -Depth 10 | Set-Content -LiteralPath (Join-Path -Path $assessmentFolder -ChildPath '_Assessment-Decisions.json') -Encoding utf8
+    }
+    catch {
+        $msg = "Assessor decisions were not applied: $($_.Exception.Message) Reports are generated without them. After fixing the file, regenerate with Export-AssessmentReport.ps1 -AssessmentFolder <folder> -AssessmentDecisionsPath <file>."
+        Write-AssessmentLog -Level WARN -Message $msg
+        Write-Warning $msg
+    }
+}
 
 if ($SaveBaseline) {
     # Issue #809: -SaveBaseline is a switch; -BaselineLabel supplies an optional

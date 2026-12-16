@@ -168,3 +168,33 @@ Describe 'Invoke-M365Assessment - parameter validation' {
         }
     }
 }
+
+Describe 'Invoke-M365Assessment - assessor decisions file timing' {
+    BeforeAll {
+        $script:decisionCalls = @($script:ast.FindAll({
+            param($node)
+            $node -is [System.Management.Automation.Language.CommandAst] -and
+            $node.GetCommandName() -eq 'Import-AssessmentDecisions'
+        }, $true))
+        $script:folderCreate = @($script:ast.FindAll({
+            param($node)
+            $node -is [System.Management.Automation.Language.CommandAst] -and
+            $node.GetCommandName() -eq 'New-Item' -and $node.Extent.Text -match 'assessmentFolder'
+        }, $true))[0]
+    }
+
+    It 'checks the decisions file before creating the output folder or connecting' {
+        $early = @($script:decisionCalls | Where-Object { $_.Extent.Text -match '-SkipTenantCheck' })
+        $early.Count | Should -Be 1
+        $script:folderCreate | Should -Not -BeNullOrEmpty
+        $early[0].Extent.StartOffset | Should -BeLessThan $script:folderCreate.Extent.StartOffset
+    }
+
+    It 'never lets the post-collection tenant check stop report generation' {
+        $late = @($script:decisionCalls | Where-Object { $_.Extent.Text -match '-TenantId' })
+        $late.Count | Should -Be 1
+        $parent = $late[0].Parent
+        while ($parent -and $parent -isnot [System.Management.Automation.Language.TryStatementAst]) { $parent = $parent.Parent }
+        $parent | Should -Not -BeNullOrEmpty -Because 'a tenant mismatch after a full run must skip decisions, not the HTML and XLSX'
+    }
+}

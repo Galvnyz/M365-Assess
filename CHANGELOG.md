@@ -4,6 +4,15 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ## [Unreleased]
 
+### Fixed
+
+- **A bad `-AssessmentDecisionsPath` no longer costs the reports from a completed
+  run.** A missing or malformed decisions file now fails before any connection
+  work. A tenant mismatch, or a run where the tenant GUID was not collected, skips
+  the decisions with a warning and still writes the HTML and XLSX reports. Runs
+  without the Tenant section now check decisions against the Graph tenant GUID,
+  and regenerating such a folder's reports uses its saved decisions.
+
 ## [2.15.0] - 2026-12-16
 
 Opens **Compromise Indicators** with an opt-in hunt for signs of an existing

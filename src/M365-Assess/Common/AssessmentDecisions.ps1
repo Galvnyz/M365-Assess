@@ -2,15 +2,23 @@ function Import-AssessmentDecisions {
     <#
     .SYNOPSIS
         Validates a tenant-scoped assessor sidecar without changing observations.
+    .DESCRIPTION
+        -SkipTenantCheck validates the file's shape only. The orchestrator uses
+        it before connecting, when the tenant GUID is not known yet, so a bad
+        path or file fails in seconds instead of after every collector.
     #>
     [CmdletBinding()]
-    param([string]$Path, [string]$TenantId)
+    param([string]$Path, [string]$TenantId, [switch]$SkipTenantCheck)
     if (-not $Path) { return $null }
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { throw "Assessment decisions file not found: $Path" }
     $json = Get-Content -LiteralPath $Path -Raw -ErrorAction Stop
     $schema = Join-Path -Path $PSScriptRoot -ChildPath '../schemas/assessment-decisions.schema.json'
     if (-not (Test-Json -Json $json -SchemaFile $schema -ErrorAction Stop)) { throw 'Invalid assessment decisions.' }
     $document = ConvertFrom-Json -InputObject $json
-    if (-not $TenantId -or $document.tenantId -ne $TenantId) { throw 'Assessment decisions tenantId must match the collected tenant GUID.' }
+    if (-not $SkipTenantCheck) {
+        if (-not $TenantId) { throw 'Assessment decisions could not be checked: the tenant GUID was not collected. Include the Tenant section or connect to Microsoft Graph.' }
+        if ($document.tenantId -ne $TenantId) { throw 'Assessment decisions tenantId must match the collected tenant GUID.' }
+    }
     $keys = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
     foreach ($decision in $document.decisions) {
         if (-not $keys.Add("$($decision.checkId)`n$($decision.setting)")) { throw 'Duplicate assessor decision scope.' }
@@ -20,6 +28,44 @@ function Import-AssessmentDecisions {
         }
     }
     return $document
+}
+
+function Get-AssessmentDecisionTenant {
+    <#
+    .SYNOPSIS
+        Returns the collected tenant GUID for an assessment folder, or ''.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][string]$AssessmentFolder)
+    $path = Join-Path -Path $AssessmentFolder -ChildPath '01-Tenant-Info.csv'
+    if (-not (Test-Path -LiteralPath $path)) { return '' }
+    $row = @(Import-Csv -LiteralPath $path) | Select-Object -First 1
+    if ($row -and $row.TenantId) { return [string]$row.TenantId }
+    return ''
+}
+
+function Import-AssessmentFolderDecisions {
+    <#
+    .SYNOPSIS
+        Loads assessor decisions for report generation from an assessment folder.
+    .DESCRIPTION
+        An explicit -Path is always checked against the folder's collected tenant.
+        Without one, the folder's own _Assessment-Decisions.json is used. The CLI
+        writes that copy only after checking it against the tenant, so a run that
+        skipped the Tenant section (no 01-Tenant-Info.csv) can still use it.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$AssessmentFolder, [string]$Path)
+    $tenantId = Get-AssessmentDecisionTenant -AssessmentFolder $AssessmentFolder
+    $skipTenantCheck = $false
+    if (-not $Path) {
+        $sidecar = Join-Path -Path $AssessmentFolder -ChildPath '_Assessment-Decisions.json'
+        if (-not (Test-Path -LiteralPath $sidecar)) { return $null }
+        $Path = $sidecar
+        $skipTenantCheck = -not $tenantId
+    }
+    return Import-AssessmentDecisions -Path $Path -TenantId $tenantId -SkipTenantCheck:$skipTenantCheck
 }
 
 function Add-AssessmentDecisions {
