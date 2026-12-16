@@ -26,6 +26,28 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
   signed in. `ENTRA-ADMIN-004` reports Unknown instead of disappearing when the
   Global Administrator list or registration lookup cannot be read.
 
+- **Checks reached a verdict on weaker evidence than their name implies** (#1050):
+  - 31 checks in Teams, Forms, SharePoint, Entra, Exchange, Defender and
+    Intune passed when the setting they read was missing from the response
+    (a missing number compared with `-le N` is true in PowerShell). They now
+    report Unknown and name the missing property (`Add-Setting -RequiredValue`).
+  - `ENTRA-DEVICE-004` read a property the device registration policy does not
+    have and always passed; it now reads which registering users become local
+    administrators.
+  - `CA-MFA-ALL-001` counted "MFA or compliant device" as requiring MFA and
+    ignored exclusions and app scope; `CA-LEGACYAUTH-001` ignored targeted users,
+    exclusions and which legacy clients were blocked. A policy now passes only
+    when it covers all users and all cloud apps; a narrower one is Review.
+  - `CA-STALEREF-001` checked only the first 50 referenced groups; it now checks
+    all of them. `EXO-AUDIT-003` states its 50-mailbox sample.
+  - Custom Defender policies with no rule, or a disabled rule, were scored as if
+    they protected someone; they now get one "Not applied" Info row.
+  - DNS SPF, DKIM, DMARC and MX passed "0/0" when every domain failed to
+    resolve; they now report Unknown.
+  - `EXO-ADDINS-001` was Review for every tenant because it matched the
+    `MyBaseOptions` role. `ENTRA-CLOUDADMIN-002` knew only four E3/E5 SKUs; it
+    now reads each license's service plans.
+
 - **Checks that hit an error disappeared from the report and the score** (#1049):
   when a collector logged a problem and carried on, the check that needed the
   failed call produced no row, so a reader could not tell a skipped check from
