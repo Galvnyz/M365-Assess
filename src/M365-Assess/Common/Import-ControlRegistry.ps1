@@ -110,6 +110,13 @@ function Import-ControlRegistry {
             scf               = $check.scf           # PSCustomObject from CheckID v2.0.0; $null for local extensions
             impactRating      = $check.impactRating   # PSCustomObject from CheckID v2.0.0; $null for local extensions
             remediation       = if ($check.remediation) { [string]$check.remediation } else { '' }  # empty string not $null
+            # #1052: narrative and planning fields the report reads per finding.
+            # Missing here meant every finding fell back to defaults.
+            impact            = if ($check.impact) { [string]$check.impact } else { $null }
+            rationale         = if ($check.rationale) { [string]$check.rationale } else { $null }
+            references        = @(if ($check.references) { @($check.references | Where-Object { $_ -and $_.url }) })
+            effort            = ConvertTo-EffortTier -Effort $check.effort
+            effortDetail      = $check.effort     # CheckID v2 object: complexity, isPhased, phaseCount, disruptionRisk
         }
 
         # Convert framework PSCustomObject properties to hashtable
@@ -154,4 +161,48 @@ function Import-ControlRegistry {
     }
 
     return $lookup
+}
+
+function ConvertTo-EffortTier {
+    <#
+    .SYNOPSIS
+        Maps a CheckID effort block to the report's small | medium | large tier (#1052).
+    .DESCRIPTION
+        CheckID v2 registry entries describe effort as an object whose
+        complexity runs from 1 (single config toggle) to 5 (multi-team,
+        multi-phase project). The report, remediation lanes and XLSX work with
+        three tiers: complexity 1-2 is small, 3 is medium, 4-5 is large.
+        A plain tier string passes through. Anything else is medium, the
+        documented default.
+    .PARAMETER Effort
+        The registry entry's effort value: object, string or $null.
+    .OUTPUTS
+        System.String - 'small', 'medium' or 'large'.
+    .EXAMPLE
+        ConvertTo-EffortTier -Effort ([pscustomobject]@{ complexity = 2 })   # small
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param(
+        [Parameter()]
+        [AllowNull()]
+        [object]$Effort
+    )
+
+    if ($null -eq $Effort) { return 'medium' }
+    if ($Effort -is [string]) {
+        $tier = $Effort.Trim().ToLowerInvariant()
+        if ($tier -in @('small', 'medium', 'large')) { return $tier }
+        return 'medium'
+    }
+
+    $complexity = $null
+    if ($Effort -is [System.Collections.IDictionary]) { $complexity = $Effort['complexity'] }
+    elseif ($Effort.PSObject.Properties['complexity']) { $complexity = $Effort.complexity }
+
+    $value = 0
+    if ($null -eq $complexity -or -not [int]::TryParse([string]$complexity, [ref]$value)) { return 'medium' }
+    if ($value -le 2) { return 'small' }
+    if ($value -ge 4) { return 'large' }
+    return 'medium'
 }

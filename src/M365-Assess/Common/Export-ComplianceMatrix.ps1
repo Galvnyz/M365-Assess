@@ -114,13 +114,7 @@ if (-not $summaryFile) {
 }
 $summary = Import-Csv -Path $summaryFile.FullName
 . (Join-Path -Path $PSScriptRoot -ChildPath 'AssessmentDecisions.ps1')
-$decisionTenantPath = Join-Path -Path $AssessmentFolder -ChildPath '01-Tenant-Info.csv'
-$decisionTenant = if (Test-Path -LiteralPath $decisionTenantPath) { @(Import-Csv -LiteralPath $decisionTenantPath)[0].TenantId } else { '' }
-if (-not $AssessmentDecisionsPath) {
-    $sidecar = Join-Path -Path $AssessmentFolder -ChildPath '_Assessment-Decisions.json'
-    if (Test-Path -LiteralPath $sidecar) { $AssessmentDecisionsPath = $sidecar }
-}
-$assessmentDecisions = Import-AssessmentDecisions -Path $AssessmentDecisionsPath -TenantId $decisionTenant
+$assessmentDecisions = Import-AssessmentFolderDecisions -AssessmentFolder $AssessmentFolder -Path $AssessmentDecisionsPath
 
 # ------------------------------------------------------------------
 # Scan CSVs and build findings with dynamic framework columns
@@ -805,6 +799,7 @@ if ($driftSheet -and $driftSheet.Dimension) {
         $fg = $null; $bg = $null
         switch ($ct) {
             'Regressed'    { $fg = [System.Drawing.Color]::FromArgb(185, 28, 28);  $bg = [System.Drawing.Color]::FromArgb(254, 226, 226) }
+            'AssuranceLost'{ $fg = [System.Drawing.Color]::FromArgb(185, 28, 28);  $bg = [System.Drawing.Color]::FromArgb(254, 226, 226) }
             'Improved'     { $fg = [System.Drawing.Color]::FromArgb(21, 128, 61);  $bg = [System.Drawing.Color]::FromArgb(220, 252, 231) }
             'Modified'     { $fg = [System.Drawing.Color]::FromArgb(146, 64, 14);  $bg = [System.Drawing.Color]::FromArgb(254, 243, 199) }
             'New'          { $fg = [System.Drawing.Color]::FromArgb(30, 64, 175);  $bg = [System.Drawing.Color]::FromArgb(219, 234, 254) }

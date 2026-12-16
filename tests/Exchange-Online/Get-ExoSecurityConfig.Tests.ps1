@@ -20,7 +20,7 @@ Describe 'Get-ExoSecurityConfig' {
         function Get-RoleAssignmentPolicy { }
         function Get-HostedConnectionFilterPolicy { }
         function Get-TransportRule { }
-        function Get-Mailbox { }
+        function Get-Mailbox { [CmdletBinding()] param($RecipientTypeDetails, $ResultSize, $Filter, $Identity) }
         function Get-InboundConnector { }
 
         # Mock all Exchange Online cmdlets with realistic data
@@ -210,5 +210,57 @@ Describe 'Get-ExoSecurityConfig' {
 
     AfterAll {
         Remove-Item Function:\Update-CheckProgress -ErrorAction SilentlyContinue
+    }
+
+    # Issue #1048 / #1050: shared mailbox sign-in must read every mailbox and
+    # never count an unread account as disabled.
+    Context 'shared mailbox account lookups' {
+        BeforeAll {
+            Mock Get-Mailbox -ParameterFilter { $RecipientTypeDetails -eq 'SharedMailbox' } {
+                return @(
+                    [PSCustomObject]@{ UserPrincipalName = 'shared1@contoso.com' }
+                    [PSCustomObject]@{ UserPrincipalName = 'shared2@contoso.com' }
+                )
+            }
+        }
+
+        It 'reads every shared mailbox, not a sample' {
+            Mock Invoke-MgGraphRequest {
+                param($Method, $Uri)
+                if ($Uri -like '*/subscribedSkus*') { return @{ value = @() } }
+                return @{ accountEnabled = $false }
+            }
+            . "$PSScriptRoot/../../src/M365-Assess/Exchange-Online/Get-ExoSecurityConfig.ps1"
+            Should -Invoke Get-Mailbox -ParameterFilter { $RecipientTypeDetails -eq 'SharedMailbox' -and $ResultSize -eq 'Unlimited' } -Scope It
+            $check = $settings | Where-Object { $_.Setting -eq 'Shared Mailbox Sign-In Blocked' }
+            $check.Status | Should -Be 'Pass'
+            $check.CurrentValue | Should -Be 'All 2 shared mailbox accounts disabled'
+        }
+
+        It 'reports Unknown, not Pass, when account lookups fail' {
+            Mock Invoke-MgGraphRequest {
+                param($Method, $Uri)
+                if ($Uri -like '*/users/*') { throw 'Response status code does not indicate success: Forbidden (Forbidden).' }
+                return @{ value = @() }
+            }
+            . "$PSScriptRoot/../../src/M365-Assess/Exchange-Online/Get-ExoSecurityConfig.ps1"
+            $check = $settings | Where-Object { $_.CheckId -like 'EXO-SHAREDMBX-001*' }
+            $check | Should -Not -BeNullOrEmpty
+            $check.Status | Should -Be 'Unknown'
+            $check.Limitations | Should -Match 'shared mailbox'
+        }
+
+        It 'keeps a Fail when one account is enabled even if another lookup fails' {
+            Mock Invoke-MgGraphRequest {
+                param($Method, $Uri)
+                if ($Uri -like '*/users/shared1*') { return @{ accountEnabled = $true } }
+                if ($Uri -like '*/users/*') { throw 'Response status code does not indicate success: Forbidden (Forbidden).' }
+                return @{ value = @() }
+            }
+            . "$PSScriptRoot/../../src/M365-Assess/Exchange-Online/Get-ExoSecurityConfig.ps1"
+            $check = $settings | Where-Object { $_.CheckId -like 'EXO-SHAREDMBX-001*' }
+            $check.Status | Should -Be 'Fail'
+            $check.CurrentValue | Should -Match 'shared1@contoso.com'
+        }
     }
 }

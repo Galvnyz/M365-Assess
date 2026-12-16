@@ -12,7 +12,8 @@ function Export-AssessmentBridgeJson {
     .PARAMETER RegistryData
         Control registry hashtable from Import-ControlRegistry. Used to look up effort ratings.
     .PARAMETER TenantId
-        Tenant GUID or domain written to the metadata block.
+        Tenant GUID or domain written to the metadata block. An empty value is written
+        as null, so the file is still produced when the tenant could not be identified.
     .PARAMETER TenantName
         Display name of the tenant.
     .PARAMETER AssessedAt
@@ -44,6 +45,8 @@ function Export-AssessmentBridgeJson {
         [hashtable]$RegistryData = @{},
 
         [Parameter(Mandatory)]
+        [AllowNull()]
+        [AllowEmptyString()]
         [string]$TenantId,
 
         [Parameter()]
@@ -139,7 +142,7 @@ function Export-AssessmentBridgeJson {
         collection        = $Collection
         assessmentDecisions = if ($SensitiveCheckIds.Count -eq 0) { $AssessmentDecisions } else { $null }
         assessedAt        = if ($AssessedAt) { $AssessedAt } else { [datetime]::UtcNow.ToString('o') }
-        tenantId          = $TenantId
+        tenantId          = if ($TenantId) { $TenantId } else { $null }
         tenantName        = $TenantName
         assessmentVersion = $AssessmentVersion
         registryVersion   = $RegistryVersion

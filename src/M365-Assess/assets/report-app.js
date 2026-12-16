@@ -5102,7 +5102,10 @@ function FindingRiskNarrative({
   // The "Why it matters" subsection is intentionally empty until per-check
   // narrative authoring lands (Option C from the v2.11.0 plan).
   const risk = whyItMatters(f);
-  const mitre = Array.isArray(f.mitre) ? f.mitre : [];
+  const {
+    shown: mitre,
+    total: mitreTotal
+  } = mitreTechniques(f);
   return /*#__PURE__*/React.createElement("div", {
     className: "fdd-risk"
   }, /*#__PURE__*/React.createElement("div", {
@@ -5114,16 +5117,37 @@ function FindingRiskNarrative({
     className: "fdd-risk-section"
   }, /*#__PURE__*/React.createElement("div", {
     className: "fdd-risk-head danger"
-  }, "Risk"), /*#__PURE__*/React.createElement("p", null, risk))), mitre.length > 0 && /*#__PURE__*/React.createElement("div", {
+  }, "Risk"), /*#__PURE__*/React.createElement("p", null, risk))), mitreTotal > 0 && /*#__PURE__*/React.createElement("div", {
     className: "fdd-risk-meta"
   }, /*#__PURE__*/React.createElement("span", {
     className: "fdd-risk-meta-label"
   }, "MITRE ATT&CK"), /*#__PURE__*/React.createElement("div", {
     className: "fdd-mitre"
-  }, mitre.map(m => /*#__PURE__*/React.createElement("code", {
+  }, mitre.length > 0 ? mitre.map(m => /*#__PURE__*/React.createElement("code", {
     key: m,
     title: m
-  }, String(m).split(' — ')[0])))));
+  }, m)) : /*#__PURE__*/React.createElement("span", {
+    className: "fdd-mitre-more",
+    title: "Full list under the MITRE ATT&CK framework mapping"
+  }, mitreTotal, " techniques"))));
+}
+
+// #1052: MITRE ATT&CK techniques come from the finding's framework mapping
+// (fwMeta['mitre-attack'].controlId, semicolon-separated). Some checks map
+// hundreds of sub-techniques, so list parent techniques only, and only when
+// there are few enough to be specific; a broad mapping shows its count.
+const MITRE_SHOWN_MAX = 8;
+function mitreTechniques(f) {
+  const raw = f?.fwMeta?.['mitre-attack']?.controlId;
+  if (!raw) return {
+    shown: [],
+    total: 0
+  };
+  const parents = [...new Set(String(raw).split(/[;,]/).map(s => s.trim().split('.')[0]).filter(s => /^T\d{4}$/.test(s)))];
+  return {
+    shown: parents.length <= MITRE_SHOWN_MAX ? parents : [],
+    total: parents.length
+  };
 }
 
 // Direction D collapsible provenance footer. Reuses the evidence schema

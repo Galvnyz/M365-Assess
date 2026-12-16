@@ -4,11 +4,11 @@
 
 ## Registry summary
 
-- **Checks:** 298 (296 automated)
+- **Checks:** 302 (300 automated)
 - **Collector families:** 17 (see `controls/sync-scope.json`)
-- **Local extension checks:** 11 (pending upstream CheckID adoption)
-- **Severity-rated:** 298 of 298 (0 unrated checks display the default Medium severity)
-- **Learn-more links:** 31 of 298
+- **Local extension checks:** 15 (pending upstream CheckID adoption)
+- **Severity-rated:** 302 of 302 (0 unrated checks display the default Medium severity)
+- **Learn-more links:** 31 of 302
 
 ## Per-framework mapping coverage
 
@@ -20,8 +20,8 @@
 | `nist-800-53` | yes | 291 | 228 | 1.3 |
 | `soc2` | yes | 291 | 199 | 1.5 |
 | `cmmc` | yes | 284 | 152 | 1.9 |
+| `mitre-attack` | yes | 284 | 477 | 0.6 |
 | `nist-800-171` | yes | 284 | 91 | 3.1 |
-| `mitre-attack` | yes | 280 | 476 | 0.6 |
 | `pci-dss` | yes | 277 | 198 | 1.4 |
 | `iso-27001` | yes | 271 | 70 | 3.9 |
 | `iso-27002` | yes | 271 | 70 | 3.9 |
@@ -58,7 +58,7 @@ Distinct SCuBA policy IDs mapped, by product prefix (`MS.<PRODUCT>.*`). Products
 | Backup | 1 | 1 | 0 |
 | CAEvaluator | 23 | 23 | 7 |
 | Compliance | 10 | 10 | 0 |
-| CompromiseHunt | 6 | 6 | 0 |
+| CompromiseHunt | 10 | 10 | 0 |
 | CriticalExposure | 0 | 0 | 0 |
 | Defender | 19 | 19 | 0 |
 | DNS | 4 | 4 | 0 |
