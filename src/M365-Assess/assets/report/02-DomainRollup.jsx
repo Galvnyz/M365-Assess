@@ -174,6 +174,12 @@ const GROUP_EXTRACTORS = {
     return m ? m[1] : null;
   },
   // NIST 800-171 Rev 2: '3.1.2' → '3.1' (family); 'NFO …' → 'NFO'
+  // DISA STIG and other frameworks with opaque IDs: the framework JSON maps each
+  // controlId to its group (e.g. 'V-270233' → 'CAT I') in controlGroups.
+  'control-lookup': (cid, meta) => {
+    const map = (meta && meta.controlGroups) || {};
+    return map[String(cid)] || null;
+  },
   'nist-800-171-family': (cid) => {
     const s = String(cid);
     if (s.toUpperCase().startsWith('NFO')) return 'NFO';
@@ -226,7 +232,7 @@ function buildFrameworkData(fwId, activeProfiles) {
       if (!cidRaw) return;
       const cids = String(cidRaw).split(/[;,]/).map(s => s.trim()).filter(Boolean);
       const groups = new Set();
-      cids.forEach(cid => { const code = extract(cid); if (code) groups.add(code); });
+      cids.forEach(cid => { const code = extract(cid, meta); if (code) groups.add(code); });
       if (groups.size === 0) groups.add('OTHER');
       groups.forEach(code => {
         if (!familiesMap[code]) familiesMap[code] = { code, name: groupNames[code] || (code === 'OTHER' ? 'Other' : code), pass:0, warn:0, fail:0, review:0, info:0, na:0, total:0 };

@@ -149,6 +149,12 @@ function Import-FrameworkDefinitions {
         }
         if ($def.PSObject.Properties.Name -contains 'groupBy'    -and $def.groupBy)    { $entryHt['groupBy']    = [string]$def.groupBy }
         if ($def.PSObject.Properties.Name -contains 'groupLabel' -and $def.groupLabel) { $entryHt['groupLabel'] = [string]$def.groupLabel }
+        # groupBy 'control-lookup' (DISA STIG): controlId -> group key map.
+        if ($def.PSObject.Properties.Name -contains 'controlGroups' -and $def.controlGroups) {
+            $lookup = [ordered]@{}
+            foreach ($p in $def.controlGroups.PSObject.Properties) { $lookup[$p.Name] = [string]$p.Value }
+            $entryHt['controlGroups'] = $lookup
+        }
         # 'groups' is the canonical name; legacy field names alias to it. Whichever
         # appears first wins (frameworks should pick one).
         foreach ($alias in 'groups', 'sections', 'controls', 'families', 'requirements', 'clauses', 'functions') {

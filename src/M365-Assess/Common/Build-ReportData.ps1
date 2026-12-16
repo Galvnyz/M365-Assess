@@ -320,6 +320,7 @@ function Build-ReportDataJson {
         if ($_.ContainsKey('groupBy')    -and $_['groupBy'])    { $entry['groupBy']    = $_['groupBy'] }
         if ($_.ContainsKey('groupLabel') -and $_['groupLabel']) { $entry['groupLabel'] = $_['groupLabel'] }
         if ($_.ContainsKey('groups')     -and $_['groups'])     { $entry['groups']     = $_['groups'] }
+        if ($_.ContainsKey('controlGroups') -and $_['controlGroups']) { $entry['controlGroups'] = $_['controlGroups'] }
         $entry
     })
 

@@ -6,6 +6,10 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ### Added
 
+- **Group-by-lookup framework taxonomy (#1098)**: the report's framework breakdown
+  supports `groupBy: control-lookup`, where the framework JSON maps each control ID to
+  its group (`controlGroups`). CheckID uses it to group the DISA STIG view by CAT I, II
+  and III, because STIG V-numbers carry no category.
 - **CIS v7 app management policy and SSPR checks (#1148, #1151)**: `ENTRA-APPMGMT-001`
   to `-004` read the tenant default app management policy and fail when client secret
   addition is allowed, secrets or certificates can live longer than 180 days, or custom
