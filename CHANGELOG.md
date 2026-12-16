@@ -22,6 +22,12 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
   access or sync changes). Like the first six, they report Unknown rather than Pass
   when an audit query fails.
 
+- **`IOC-TRANSPORT-001`: transport rules sending mail outside the organisation**
+  (#1111). One tenant-wide `Get-TransportRule` read flags rules that redirect,
+  blind-copy, copy, add a recipient or send for approval to an address outside the
+  accepted domains, resolving mail contacts to their external address. Runs in the
+  Compromise mailbox scope with no new permission.
+
 ### Fixed
 
 - **Bridge JSON is written on runs without the Tenant section** (#1061). A
