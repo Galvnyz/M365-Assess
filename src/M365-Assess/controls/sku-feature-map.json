@@ -10,14 +10,13 @@
         "AAD_PREMIUM"
       ],
       "detectionChecks": [
-        "ENTRA-CA-001",
+        "CA-LEGACYAUTH-001",
         "ENTRA-CA-002",
         "ENTRA-CA-003",
         "CA-EXCLUSION-001",
         "CA-DEVICE-001",
         "CA-DEVICE-002",
         "CA-DEVICECODE-001",
-        "CA-LEGACYAUTH-001",
         "CA-INTUNE-001",
         "CA-RISKPOLICY-001",
         "CA-ROLECOVERAGE-001",
@@ -43,7 +42,6 @@
       ],
       "detectionChecks": [
         "ENTRA-MFA-001",
-        "ENTRA-MFA-002",
         "CA-MFA-ADMIN-001",
         "CA-MFA-ALL-001",
         "CA-PHISHRES-001",
@@ -141,7 +139,6 @@
       "detectionChecks": [
         "ENTRA-ADMIN-001",
         "ENTRA-ADMIN-002",
-        "ENTRA-ADMIN-003",
         "ENTRA-BREAKGLASS-001",
         "ENTRA-CLOUDADMIN-001",
         "ENTRA-CLOUDADMIN-002",
@@ -173,8 +170,7 @@
         "ENTRA-GROUP-002",
         "ENTRA-GROUP-003",
         "ENTRA-GROUP-004",
-        "ENTRA-GROUP-005",
-        "ENTRA-GROUP-006"
+        "ENTRA-GROUP-005"
       ],
       "valueCategory": "Security",
       "estimatedEffort": "Medium",
@@ -230,10 +226,8 @@
         "INTUNE-COMPLIANCE-001",
         "INTUNE-ENCRYPTION-001",
         "INTUNE-ENROLL-001",
-        "INTUNE-ENROLLMENT-001",
         "INTUNE-MAA-001",
         "INTUNE-RBAC-001",
-        "INTUNE-SECURITY-001",
         "INTUNE-UPDATE-001",
         "INTUNE-WIPEAUDIT-001"
       ],
@@ -311,8 +305,7 @@
       ],
       "detectionChecks": [
         "DEFENDER-ANTIPHISH-001",
-        "EXO-ANTIPHISH-001",
-        "EXO-ANTISPAM-001"
+        "DEFENDER-ANTISPAM-001"
       ],
       "valueCategory": "Security",
       "estimatedEffort": "Medium",
@@ -364,7 +357,7 @@
         "WINDEFATP"
       ],
       "detectionChecks": [
-        "DEFENDER-SECURESCORE-001"
+        "DEFENDER-SECUREMON-001"
       ],
       "valueCategory": "Security",
       "estimatedEffort": "High",
@@ -383,8 +376,7 @@
       "detectionChecks": [
         "DNS-SPF-001",
         "DNS-DKIM-001",
-        "DNS-DMARC-001",
-        "EXO-DKIM-001"
+        "DNS-DMARC-001"
       ],
       "valueCategory": "Security",
       "estimatedEffort": "Medium",
@@ -409,11 +401,10 @@
         "EXO-EXTTAG-001",
         "EXO-FORWARD-001",
         "EXO-MAILTIPS-001",
-        "EXO-MALWARE-001",
+        "DEFENDER-ANTIMALWARE-001",
         "EXO-OWA-001",
         "EXO-SHAREDMBX-001",
         "EXO-TRANSPORT-001",
-        "EXO-TRANSPORT-002",
         "EXO-ADDINS-001"
       ],
       "valueCategory": "Security",
@@ -470,8 +461,7 @@
         "COMPLIANCE-ALERTPOLICY-001",
         "EXO-AUDIT-001",
         "EXO-AUDIT-002",
-        "EXO-AUDIT-003",
-        "PURVIEW-AUDIT-001"
+        "EXO-AUDIT-003"
       ],
       "valueCategory": "Compliance",
       "estimatedEffort": "Low",
@@ -622,30 +612,16 @@
         "EXCHANGE_S_ENTERPRISE"
       ],
       "detectionChecks": [
-        "PBI-AUTH-001",
-        "PBI-API-001",
-        "PBI-CONTENT-001",
-        "PBI-GUEST-001",
-        "PBI-INVITE-001",
-        "PBI-LABELS-001",
-        "PBI-LINK-001",
-        "PBI-PROFILE-001",
-        "PBI-PUBLISH-001",
-        "PBI-SCRIPT-001",
-        "PBI-SHARING-001",
-        "PBI-TENANT-001",
-        "PBI-TENANT-002",
-        "PBI-TENANT-003",
         "POWERBI-AUTH-001",
         "POWERBI-AUTH-002",
-        "POWERBI-AUTH-003",
+        "POWERBI-GUEST-003",
         "POWERBI-GUEST-001",
         "POWERBI-GUEST-002",
-        "POWERBI-GUEST-003",
         "POWERBI-INFOPROT-001",
+        "POWERBI-SHARING-003",
+        "POWERBI-AUTH-003",
         "POWERBI-SHARING-001",
         "POWERBI-SHARING-002",
-        "POWERBI-SHARING-003",
         "POWERBI-SHARING-004"
       ],
       "valueCategory": "Security",
