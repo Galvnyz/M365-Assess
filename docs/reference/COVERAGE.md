@@ -4,13 +4,13 @@
 
 ## Registry summary
 
-- **Checks:** 299 (288 automated)
-- **Emitted by a collector:** 298 of 299; the other 1 are registered but not built yet, each tracked by an issue in `controls/planned-checks.json` (1 entries)
+- **Checks:** 305 (293 automated)
+- **Emitted by a collector:** 304 of 305; the other 1 are registered but not built yet, each tracked by an issue in `controls/planned-checks.json` (1 entries)
 - **Upstream duplicates excluded at sync:** 30 (`excludedCheckIds` in `controls/sync-scope.json`)
 - **Collector families:** 17 (see `controls/sync-scope.json`)
-- **Local extension checks:** 21 (pending upstream CheckID adoption)
-- **Severity-rated:** 279 of 299 (20 unrated checks display the default Medium severity)
-- **Learn-more links:** 30 of 299
+- **Local extension checks:** 27 (pending upstream CheckID adoption)
+- **Severity-rated:** 285 of 305 (20 unrated checks display the default Medium severity)
+- **Learn-more links:** 30 of 305
 
 ## Per-framework mapping coverage
 
@@ -18,16 +18,16 @@
 
 | Framework key | Report view | Checks mapped | Distinct controls mapped | Avg checks / control |
 |---|---|---|---|---|
-| `nist-800-53` | yes | 287 | 230 | 1.2 |
-| `soc2` | yes | 287 | 187 | 1.5 |
+| `nist-800-53` | yes | 293 | 230 | 1.3 |
+| `soc2` | yes | 293 | 187 | 1.6 |
 | `fedramp` | yes | 282 | 148 | 1.9 |
 | `cmmc` | yes | 276 | 148 | 1.9 |
 | `mitre-attack` | yes | 276 | 476 | 0.6 |
 | `nist-800-171` | yes | 276 | 88 | 3.1 |
-| `iso-27001` | yes | 269 | 52 | 5.2 |
+| `iso-27001` | yes | 275 | 52 | 5.3 |
 | `pci-dss` | yes | 268 | 195 | 1.4 |
+| `nist-csf` | yes | 265 | 68 | 3.9 |
 | `iso-27002` | yes | 264 | 51 | 5.2 |
-| `nist-csf` | yes | 259 | 68 | 3.8 |
 | `iso-27017` | yes | 256 | 52 | 4.9 |
 | `cis-controls-v8` | yes | 251 | 108 | 2.3 |
 | `hipaa` | yes | 171 | 183 | 0.9 |
@@ -110,13 +110,13 @@ Distinct SCuBA policy IDs mapped (all registry checks), by product prefix (`MS.<
 |---|---|---|---|---|
 | Backup | 1 | 0 | 1 | 0 |
 | CAEvaluator | 26 | 26 | 21 | 7 |
-| Compliance | 9 | 9 | 9 | 0 |
+| Compliance | 10 | 10 | 10 | 0 |
 | CompromiseHunt | 11 | 11 | 11 | 0 |
 | CriticalExposure | 9 | 9 | 9 | 2 |
 | Defender | 19 | 19 | 18 | 0 |
 | DNS | 4 | 4 | 4 | 0 |
 | EntApp | 24 | 24 | 24 | 6 |
-| Entra | 93 | 93 | 80 | 9 |
+| Entra | 98 | 98 | 85 | 9 |
 | ExchangeOnline | 19 | 19 | 18 | 2 |
 | Forms | 6 | 6 | 6 | 0 |
 | Intune | 15 | 15 | 15 | 0 |

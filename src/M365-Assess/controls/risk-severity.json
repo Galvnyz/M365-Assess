@@ -316,6 +316,12 @@
     "ENTRA-XTAP-001": "Medium",
     "ENTRA-XTAP-002": "Low",
     "ENTRA-SSPR-003": "High",
-    "COPILOT-LICENSE-001": "Low"
+    "COPILOT-LICENSE-001": "Low",
+    "COPILOT-WEBSEARCH-001": "Medium",
+    "COPILOT-OPENFILES-001": "Low",
+    "COPILOT-HARMFUL-001": "Medium",
+    "COPILOT-AGENTS-001": "Medium",
+    "COPILOT-AGENTGOV-001": "Medium",
+    "COPILOT-DLP-001": "High"
   }
 }

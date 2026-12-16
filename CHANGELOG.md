@@ -6,6 +6,17 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ### Added
 
+- **Copilot governance checks (#1140, #1141, #1142, #1143)**: `COPILOT-DLP-001` fails
+  when no DLP policy targets the Microsoft 365 Copilot location and warns when the only
+  Copilot policies run in simulation or have no blocking rule. `COPILOT-WEBSEARCH-001`,
+  `COPILOT-OPENFILES-001` and `COPILOT-HARMFUL-001` read the Copilot tenant policy
+  settings; that API accepts delegated sign-in only, so app-only runs report them as not
+  evaluated. `COPILOT-AGENTS-001` lists unblocked custom, shared and third-party agents
+  from the agent catalog (NotLicensed without Agent 365), and `COPILOT-AGENTGOV-001`
+  asks for a manual check of agent publishing and sharing controls, which Graph exposes
+  only through Tenant Configuration Management snapshots. Copilot checks report
+  NotLicensed without Copilot seats. New application permission:
+  `CopilotPackages.Read.All`.
 - **CIS v7 app management policy and SSPR checks (#1148, #1151)**: `ENTRA-APPMGMT-001`
   to `-004` read the tenant default app management policy and fail when client secret
   addition is allowed, secrets or certificates can live longer than 180 days, or custom
