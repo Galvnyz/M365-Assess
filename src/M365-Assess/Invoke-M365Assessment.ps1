@@ -20,7 +20,8 @@
     'Compromise' hunts for indicators of compromise (suspicious inbox rules,
     external forwarding, risky consent grants, new app credentials, privileged
     role additions). It reads every mailbox, so it is never implied by 'All'
-    and must be named explicitly.
+    and must be named explicitly, either alone or alongside 'All'
+    (e.g. -Section All, Compromise).
 .PARAMETER CompromiseLookbackDays
     How many days of directory audit history the Compromise section reviews
     (1-90, default 30). Entra ID keeps these logs for 7 days without a premium
@@ -613,11 +614,7 @@ $dnsCollector      = $maps.DnsCollector
 # ------------------------------------------------------------------
 # Section 'All' — expand shorthand to full section list
 # ------------------------------------------------------------------
-if ($Section -contains 'All') {
-    $Section = @('Tenant','Identity','Licensing','Email','Intune','Security',
-                 'Collaboration','PowerBI','Hybrid','Inventory',
-                 'ActiveDirectory','SOC2','ValueOpportunity')
-}
+$Section = Resolve-AssessmentSection -Section $Section
 
 # ------------------------------------------------------------------
 # ListBaselines — display saved snapshots and exit (no assessment)

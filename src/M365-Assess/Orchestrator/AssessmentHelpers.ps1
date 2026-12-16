@@ -275,6 +275,36 @@ function New-CollectionIssue {
     }
 }
 
+function Resolve-AssessmentSection {
+    <#
+    .SYNOPSIS
+        Expands the 'All' shorthand in -Section into the full section list.
+    .DESCRIPTION
+        'All' covers every standard and opt-in section except Compromise, which
+        reads every mailbox and must be named explicitly. Any section named
+        alongside 'All' that it does not cover is kept, so 'All','Compromise'
+        runs both (#1128). A list without 'All' is returned unchanged.
+    .PARAMETER Section
+        The -Section values as supplied by the caller.
+    .EXAMPLE
+        Resolve-AssessmentSection -Section 'All', 'Compromise'
+    #>
+    [CmdletBinding()]
+    [OutputType([string[]])]
+    param(
+        [Parameter(Mandatory)]
+        [string[]]$Section
+    )
+
+    if ($Section -notcontains 'All') { return $Section }
+
+    $allSections = @('Tenant', 'Identity', 'Licensing', 'Email', 'Intune', 'Security',
+                     'Collaboration', 'PowerBI', 'Hybrid', 'Inventory',
+                     'ActiveDirectory', 'SOC2', 'ValueOpportunity')
+    $extraSections = @($Section | Where-Object { $_ -ne 'All' -and $allSections -notcontains $_ })
+    return @($allSections + $extraSections)
+}
+
 function Show-CollectorResult {
     [CmdletBinding()]
     param(

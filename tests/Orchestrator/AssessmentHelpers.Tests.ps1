@@ -331,3 +331,39 @@ Describe 'Show-SectionHeader' {
         Should -Invoke Write-Host -Times 1 -Exactly
     }
 }
+
+Describe 'Resolve-AssessmentSection' {
+    BeforeAll {
+        . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
+        $allSections = @('Tenant','Identity','Licensing','Email','Intune','Security',
+                         'Collaboration','PowerBI','Hybrid','Inventory',
+                         'ActiveDirectory','SOC2','ValueOpportunity')
+    }
+
+    It 'expands All to every standard and opt-in section except Compromise' {
+        $result = Resolve-AssessmentSection -Section @('All')
+        $result | Should -Be $allSections
+        $result | Should -Not -Contain 'Compromise'
+    }
+
+    It 'keeps Compromise when it is named alongside All (#1128)' {
+        $result = Resolve-AssessmentSection -Section @('All', 'Compromise')
+        $result | Should -Contain 'Compromise'
+        $result.Count | Should -Be ($allSections.Count + 1)
+    }
+
+    It 'keeps Compromise regardless of where All appears in the list' {
+        $result = Resolve-AssessmentSection -Section @('Compromise', 'All')
+        $result | Should -Contain 'Compromise'
+        $result | Should -Not -Contain 'All'
+    }
+
+    It 'does not duplicate sections that All already covers' {
+        $result = Resolve-AssessmentSection -Section @('All', 'Identity', 'SOC2')
+        $result | Should -Be $allSections
+    }
+
+    It 'returns an explicit list without All unchanged' {
+        Resolve-AssessmentSection -Section @('Tenant', 'Email', 'Compromise') | Should -Be @('Tenant', 'Email', 'Compromise')
+    }
+}
