@@ -35,6 +35,7 @@ The two halves run independently. If Exchange Online cannot be reached, the dire
 | `IOC-INBOXRULE-001` | Inbox rules that forward or redirect mail to an address outside your accepted domains | Fail | T1114.003 |
 | `IOC-INBOXRULE-002` | Inbox rules that delete or bury mail and also match finance or security keywords, use a punctuation-only name, or move mail to RSS or Conversation History folders | Warning | T1564.008 |
 | `IOC-FORWARD-001` | Mailbox-level forwarding to an external address | Warning | T1114.003 |
+| `IOC-TRANSPORT-001` | Transport (mail flow) rules, enabled or disabled, that redirect, blind-copy, copy, add a recipient or send for approval to an address outside your accepted domains | Warning | T1114.003 |
 | `IOC-CONSENT-001` | Consent and permission grants in the window that include mail, file or directory-write permissions | Warning | T1528 |
 | `IOC-SPCRED-001` | Secrets or certificates added to applications and service principals in the window | Warning | T1098.001 |
 | `IOC-ROLEADD-001` | Members added to high-privilege directory roles in the window | Warning | T1098.003 |
@@ -65,6 +66,7 @@ Compromise results are not part of the posture score, the framework pass rates o
 
 - **Audit log retention.** Entra ID keeps directory audit logs for 7 days without a premium licence and 30 days with Entra ID P1 or P2. The directory checks state the window that was really visible. Asking for 30 days on a tenant that keeps 7 gives you 7.
 - **Inbox rules have no creation date.** The hunt shows current rules and cannot say when a rule was added.
+- **Archiving looks like exfiltration.** Third-party archiving and journaling services often use blind-copy transport rules. Confirm each `IOC-TRANSPORT-001` hit against your documented mail flow.
 - **Hidden rules.** Rules hidden through direct MAPI manipulation are not returned by `Get-InboxRule`, even with `-IncludeHidden`.
 - **Legitimate activity matches too.** Real forwarding, real clean-up rules and routine secret rotations look the same as malicious ones. Every hit needs a human decision.
 - **Fixed lists.** High-impact permissions and privileged roles are matched against fixed lists in the collector. Custom roles and role activations through PIM are not listed.

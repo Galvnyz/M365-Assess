@@ -4,13 +4,13 @@
 
 ## Registry summary
 
-- **Checks:** 273 (271 automated)
-- **Emitted by a collector:** 246 of 273; the other 27 are registered but not built yet, each tracked by an issue in `controls/planned-checks.json` (27 entries)
+- **Checks:** 274 (272 automated)
+- **Emitted by a collector:** 247 of 274; the other 27 are registered but not built yet, each tracked by an issue in `controls/planned-checks.json` (27 entries)
 - **Upstream duplicates excluded at sync:** 29 (`excludedCheckIds` in `controls/sync-scope.json`)
 - **Collector families:** 17 (see `controls/sync-scope.json`)
-- **Local extension checks:** 15 (pending upstream CheckID adoption)
-- **Severity-rated:** 273 of 273 (0 unrated checks display the default Medium severity)
-- **Learn-more links:** 30 of 273
+- **Local extension checks:** 16 (pending upstream CheckID adoption)
+- **Severity-rated:** 274 of 274 (0 unrated checks display the default Medium severity)
+- **Learn-more links:** 30 of 274
 
 ## Per-framework mapping coverage
 
@@ -22,8 +22,8 @@
 | `nist-800-53` | yes | 262 | 224 | 1.2 |
 | `soc2` | yes | 262 | 186 | 1.4 |
 | `cmmc` | yes | 256 | 148 | 1.7 |
+| `mitre-attack` | yes | 256 | 476 | 0.5 |
 | `nist-800-171` | yes | 256 | 88 | 2.9 |
-| `mitre-attack` | yes | 255 | 476 | 0.5 |
 | `pci-dss` | yes | 248 | 195 | 1.3 |
 | `iso-27001` | yes | 245 | 51 | 4.8 |
 | `iso-27002` | yes | 245 | 51 | 4.8 |
@@ -108,7 +108,7 @@ Distinct SCuBA policy IDs mapped (all registry checks), by product prefix (`MS.<
 | Backup | 1 | 0 | 1 | 0 |
 | CAEvaluator | 21 | 21 | 21 | 7 |
 | Compliance | 9 | 9 | 9 | 0 |
-| CompromiseHunt | 10 | 10 | 10 | 0 |
+| CompromiseHunt | 11 | 11 | 11 | 0 |
 | CriticalExposure | 0 | 0 | 0 | 0 |
 | Defender | 18 | 17 | 18 | 0 |
 | DNS | 4 | 4 | 4 | 0 |

@@ -22,6 +22,12 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
   access or sync changes). Like the first six, they report Unknown rather than Pass
   when an audit query fails.
 
+- **`IOC-TRANSPORT-001`: transport rules sending mail outside the organisation**
+  (#1111). One tenant-wide `Get-TransportRule` read flags rules that redirect,
+  blind-copy, copy, add a recipient or send for approval to an address outside the
+  accepted domains, resolving mail contacts to their external address. Runs in the
+  Compromise mailbox scope with no new permission.
+
 - **Catalog coverage in COVERAGE.md** (#1094). A new section shows, for each
   framework, how many catalog controls the checks that run are mapped to, as a share
   of the catalog. Mapped IDs are normalized to the catalog's granularity first (SOC 2
@@ -43,8 +49,8 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
   `excludedCheckIds` in `controls/sync-scope.json`. The other 27 are real checks not
   built yet, allowlisted in the new `controls/planned-checks.json` against issues
   #1097 and #1120-#1125. A new Pester guard fails CI when a registry check has
-  neither an emitting collector nor an allowlist entry. README now counts 246 checks
-  that run (was 302 registered), and COVERAGE.md shows registered vs emitted per
+  neither an emitting collector nor an allowlist entry. README now counts 247 checks
+  that run (was 303 registered), and COVERAGE.md shows registered vs emitted per
   collector.
 
 - **Bridge JSON is written on runs without the Tenant section** (#1061). A
