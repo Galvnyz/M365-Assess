@@ -2598,6 +2598,18 @@ const GROUP_EXTRACTORS = {
   'scuba-service': cid => {
     const m = String(cid).match(/^(MS\.[A-Z]+)/);
     return m ? m[1] : null;
+  },
+  // NIS2, GDPR: 'Article 21.2(b)' → '21'
+  'article-prefix': cid => {
+    const m = String(cid).match(/^Article\s+(\d+)/);
+    return m ? m[1] : null;
+  },
+  // NIST 800-171 Rev 2: '3.1.2' → '3.1' (family); 'NFO …' → 'NFO'
+  'nist-800-171-family': cid => {
+    const s = String(cid);
+    if (s.toUpperCase().startsWith('NFO')) return 'NFO';
+    const m = s.match(/^(\d+\.\d+)\./);
+    return m ? m[1] : null;
   }
 };
 

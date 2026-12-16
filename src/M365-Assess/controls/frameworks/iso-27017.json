@@ -1,0 +1,43 @@
+{
+  "frameworkId": "iso-27017",
+  "label": "ISO/IEC 27017:2015",
+  "version": "2015",
+  "description": "International standard providing cloud-specific information security control guidelines, supplementing ISO/IEC 27001 with control objectives and implementation guidance for cloud service providers and customers.",
+  "homepageUrl": "https://www.iso.org/standard/43757.html",
+  "css": "fw-iso-cloud",
+  "totalControls": 132,
+  "registryKey": "iso-27017",
+  "csvColumn": "Iso27017",
+  "displayOrder": 16,
+  "scoring": {
+    "method": "control-coverage"
+  },
+  "colors": {
+    "light": {
+      "background": "#e0f2fe",
+      "color": "#0c4a6e"
+    },
+    "dark": {
+      "background": "#082f49",
+      "color": "#7dd3fc"
+    }
+  },
+  "groupBy": "section-prefix",
+  "groupLabel": "clause",
+  "groups": {
+    "5": "Information Security Policies",
+    "6": "Organization of Information Security",
+    "7": "Human Resource Security",
+    "8": "Asset Management",
+    "9": "Access Control",
+    "10": "Cryptography",
+    "11": "Physical & Environmental Security",
+    "12": "Operations Security",
+    "13": "Communications Security",
+    "14": "System Acquisition, Development & Maintenance",
+    "15": "Supplier Relationships",
+    "16": "Information Security Incident Management",
+    "17": "Information Security Aspects of Business Continuity Management",
+    "18": "Compliance"
+  }
+}

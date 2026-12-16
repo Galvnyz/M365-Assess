@@ -1,6 +1,6 @@
 # Multi-Framework Compliance
 
-The HTML report includes a **Compliance Overview** section that maps all assessed security controls across 15 compliance frameworks simultaneously. No parameters needed; all framework data is always included.
+The HTML report includes a **Compliance Overview** section that maps all assessed security controls across 19 compliance frameworks simultaneously. No parameters needed; all framework data is always included.
 
 **Assessment scope:** M365-Assess provides best-effort checks and framework mappings to support security insights, audit preparation, and alignment. Some requirements allow multiple implementations or require organizational and procedural evidence beyond the settings assessed here. A passing check does not establish that a framework requirement is fully satisfied, and a deviation from this baseline does not by itself establish noncompliance. Determine applicability within your system's scope and validate supporting evidence with the responsible assessor. Recorded attestations document reviewer judgments; they do not constitute certification.
 
@@ -14,7 +14,9 @@ The HTML report includes a **Compliance Overview** section that maps all assesse
 | CIS M365 E5 Level 2 | 43 | CIS Benchmark v6.0.1 compliance score |
 | NIST 800-53 Rev 5 | 1,189 | Coverage mapping |
 | NIST CSF 2.0 | 106 | Coverage mapping |
+| NIST SP 800-171 Rev 2 | 110 | Coverage mapping |
 | ISO 27001:2022 | 93 | Coverage mapping |
+| ISO/IEC 27017:2015 | 132 | Coverage mapping |
 | DISA STIG | 148 | Coverage mapping |
 | PCI DSS v4.0.1 | 64 | Coverage mapping |
 | CMMC 2.0 | 110 | Coverage mapping |
@@ -25,6 +27,8 @@ The HTML report includes a **Compliance Overview** section that maps all assesse
 | Essential Eight | 8 | Coverage mapping |
 | CIS Controls v8 | 153 | Coverage mapping |
 | MITRE ATT&CK | varies | Coverage mapping |
+| EU NIS2 | 30 | Coverage mapping |
+| EU GDPR | 99 | Coverage mapping |
 | Entra ID STIG V1R1 | 10 | DISA security controls for Entra ID |
 
 **CIS profiles** show a compliance score (pass rate against benchmarked controls). Other frameworks show coverage mapping, indicating which of your assessed findings align to that framework's controls.
