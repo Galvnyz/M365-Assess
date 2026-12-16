@@ -11,9 +11,9 @@
 #      almost certainly mislabeled (likely "Email Security" in the published
 #      benchmark) — see docs/research/cis-m365-v6-audit.md.
 #
-# This test reports the current state on every CI run so a human reading the
-# logs can see whether upstream has fixed the gaps. The Skip:$true assertions
-# flip green automatically once SCF lands the dedup + name correction.
+# #1091 resolved both: the PBI-* duplicates and the pre-v2 EXO-* checks in
+# section 4 are listed in sync-scope.json excludedCheckIds and dropped at sync,
+# so both assertions now run. They fail if a sync brings either back.
 
 BeforeAll {
     $script:registryPath  = "$PSScriptRoot/../../src/M365-Assess/controls/registry.json"
@@ -54,15 +54,15 @@ BeforeAll {
 
 Describe 'CIS M365 v6.0.1 mapping anomalies' {
     # Anomaly 1: section 9 POWERBI-/PBI- merge artifact.
-    # Skip until upstream dedups the parallel registries — see #848.
-    It 'section 9 has zero POWERBI-/PBI- duplicate-controlId pairs' -Skip:$true {
+    # PBI-* duplicates are excluded at sync (#1091).
+    It 'section 9 has zero POWERBI-/PBI- duplicate-controlId pairs' {
         $script:section9ParallelPairs |
             Should -Be 0 -Because 'every 9.x dup cluster is a parallel POWERBI-*/PBI-* pair, indicating an upstream merge artifact in SCF — see docs/research/cis-m365-v6-audit.md'
     }
 
     # Anomaly 2: section 4 EXO-* dominance signals mislabel/mismap.
-    # Skip until upstream confirms section 4's true name OR moves the EXO mappings.
-    It 'section 4 contains zero EXO-* checks (or section is renamed)' -Skip:$true {
+    # The pre-v2 EXO-* checks mapped to section 4 are excluded at sync (#1091).
+    It 'section 4 contains zero EXO-* checks (or section is renamed)' {
         $script:section4ExoCount |
             Should -Be 0 -Because 'section 4 in cis-m365-v6.json is named "Microsoft Intune" but 4 of 6 checks are EXO-*; either the name is wrong (likely "Email Security") or the EXO mappings should move to section 6 — see docs/research/cis-m365-v6-audit.md'
     }

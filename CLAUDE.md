@@ -26,7 +26,7 @@ src/M365-Assess/
 ├── SharePoint/                 # SPO, Teams checks
 ├── Purview/                    # Compliance checks
 └── controls/
-    ├── registry.json            # 302 M365-scoped checks (CheckID upstream + 15 local extensions)
+    ├── registry.json            # M365-scoped checks (CheckID upstream + local extensions); counts in docs/reference/COVERAGE.md
     ├── sync-scope.json          # M365 collector allowlist — sync filters WIN-*/AZ-* out
     ├── licensing-overlay.json   # Maps CheckID E3/E5 minimum → exact service plan IDs
     ├── risk-severity.json       # Risk scores per checkId
@@ -78,7 +78,13 @@ CheckId is sub-numbered (e.g., `CA-REPORTONLY-001.1`). See `.claude/rules/pester
 2. Add entry to `controls/registry.json` (v2.0.0 schema — copy adjacent CA-* entry)
 3. Add licensing entry to `licensing-overlay.json` if E5-gated
 4. Write Pester tests
-5. Run PSScriptAnalyzer lint before committing
+5. If the check is listed in `controls/planned-checks.json`, delete its entry (the
+   orphan guard in `tests/Behavior/Registry-Emitter-Coverage.Tests.ps1` fails otherwise)
+6. Run PSScriptAnalyzer lint before committing
+
+Every registry check must be emitted by a collector or allowlisted in
+`planned-checks.json` with a tracking issue. Upstream duplicates of a live check go in
+`sync-scope.json` `excludedCheckIds`, which the sync and `Import-ControlRegistry` drop.
 
 ### Linting
 ```powershell

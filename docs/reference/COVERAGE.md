@@ -4,11 +4,13 @@
 
 ## Registry summary
 
-- **Checks:** 302 (300 automated)
+- **Checks:** 273 (271 automated)
+- **Emitted by a collector:** 246 of 273; the other 27 are registered but not built yet, each tracked by an issue in `controls/planned-checks.json` (27 entries)
+- **Upstream duplicates excluded at sync:** 29 (`excludedCheckIds` in `controls/sync-scope.json`)
 - **Collector families:** 17 (see `controls/sync-scope.json`)
 - **Local extension checks:** 15 (pending upstream CheckID adoption)
-- **Severity-rated:** 302 of 302 (0 unrated checks display the default Medium severity)
-- **Learn-more links:** 31 of 302
+- **Severity-rated:** 273 of 273 (0 unrated checks display the default Medium severity)
+- **Learn-more links:** 30 of 273
 
 ## Per-framework mapping coverage
 
@@ -16,26 +18,26 @@
 
 | Framework key | Report view | Checks mapped | Distinct controls mapped | Avg checks / control |
 |---|---|---|---|---|
-| `fedramp` | yes | 291 | 153 | 1.9 |
-| `nist-800-53` | yes | 291 | 228 | 1.3 |
-| `soc2` | yes | 291 | 199 | 1.5 |
-| `cmmc` | yes | 284 | 152 | 1.9 |
-| `mitre-attack` | yes | 284 | 477 | 0.6 |
-| `nist-800-171` | yes | 284 | 91 | 3.1 |
-| `pci-dss` | yes | 277 | 198 | 1.4 |
-| `iso-27001` | yes | 271 | 70 | 3.9 |
-| `iso-27002` | yes | 271 | 70 | 3.9 |
-| `iso-27017` | yes | 263 | 57 | 4.6 |
-| `nist-csf` | yes | 257 | 71 | 3.6 |
-| `cis-controls-v8` | yes | 256 | 108 | 2.4 |
-| `hipaa` | yes | 167 | 188 | 0.9 |
-| `cis-m365-v6` | yes | 166 | 139 | 1.2 |
-| `essential-eight` | yes | 140 | 24 | 5.8 |
-| `nis2` | yes | 80 | 21 | 3.8 |
-| `cisa-scuba` | yes | 52 | 47 | 1.1 |
+| `fedramp` | yes | 262 | 148 | 1.8 |
+| `nist-800-53` | yes | 262 | 224 | 1.2 |
+| `soc2` | yes | 262 | 186 | 1.4 |
+| `cmmc` | yes | 256 | 148 | 1.7 |
+| `nist-800-171` | yes | 256 | 88 | 2.9 |
+| `mitre-attack` | yes | 255 | 476 | 0.5 |
+| `pci-dss` | yes | 248 | 195 | 1.3 |
+| `iso-27001` | yes | 245 | 51 | 4.8 |
+| `iso-27002` | yes | 245 | 51 | 4.8 |
+| `iso-27017` | yes | 237 | 52 | 4.6 |
+| `nist-csf` | yes | 236 | 67 | 3.5 |
+| `cis-controls-v8` | yes | 230 | 108 | 2.1 |
+| `hipaa` | yes | 155 | 183 | 0.8 |
+| `cis-m365-v6` | yes | 142 | 138 | 1 |
+| `essential-eight` | yes | 127 | 24 | 5.3 |
+| `nis2` | yes | 71 | 20 | 3.6 |
+| `cisa-scuba` | yes | 51 | 47 | 1.1 |
 | `eidsca` | — | 21 | 30 | 0.7 |
-| `stig` | yes | 13 | 10 | 1.3 |
 | `gdpr` | yes | 11 | 8 | 1.4 |
+| `stig` | yes | 11 | 9 | 1.2 |
 
 ## CISA SCuBA product pillars
 
@@ -53,22 +55,24 @@ Distinct SCuBA policy IDs mapped, by product prefix (`MS.<PRODUCT>.*`). Products
 
 ## Per-collector check counts
 
-| Collector | Checks | Severity-rated | Learn-more links |
-|---|---|---|---|
-| Backup | 1 | 1 | 0 |
-| CAEvaluator | 23 | 23 | 7 |
-| Compliance | 10 | 10 | 0 |
-| CompromiseHunt | 10 | 10 | 0 |
-| CriticalExposure | 0 | 0 | 0 |
-| Defender | 19 | 19 | 0 |
-| DNS | 4 | 4 | 0 |
-| EntApp | 24 | 24 | 6 |
-| Entra | 79 | 79 | 10 |
-| ExchangeOnline | 23 | 23 | 2 |
-| Forms | 6 | 6 | 0 |
-| Intune | 17 | 17 | 0 |
-| PowerBI | 26 | 26 | 3 |
-| PurviewRetention | 4 | 4 | 0 |
-| SharePoint | 27 | 27 | 1 |
-| StrykerReadiness | 9 | 9 | 2 |
-| Teams | 20 | 20 | 0 |
+"Registered" counts the collector's checks in `registry.json`; "Emitted" counts the ones its code actually produces. The difference is checks that are mapped but not built yet (see `controls/planned-checks.json`).
+
+| Collector | Registered | Emitted | Severity-rated | Learn-more links |
+|---|---|---|---|---|
+| Backup | 1 | 0 | 1 | 0 |
+| CAEvaluator | 21 | 21 | 21 | 7 |
+| Compliance | 9 | 9 | 9 | 0 |
+| CompromiseHunt | 10 | 10 | 10 | 0 |
+| CriticalExposure | 0 | 0 | 0 | 0 |
+| Defender | 18 | 17 | 18 | 0 |
+| DNS | 4 | 4 | 4 | 0 |
+| EntApp | 24 | 24 | 24 | 6 |
+| Entra | 75 | 57 | 75 | 9 |
+| ExchangeOnline | 18 | 18 | 18 | 2 |
+| Forms | 6 | 6 | 6 | 0 |
+| Intune | 15 | 12 | 15 | 0 |
+| PowerBI | 12 | 11 | 12 | 3 |
+| PurviewRetention | 4 | 4 | 4 | 0 |
+| SharePoint | 27 | 25 | 27 | 1 |
+| StrykerReadiness | 9 | 9 | 9 | 2 |
+| Teams | 20 | 19 | 20 | 0 |
