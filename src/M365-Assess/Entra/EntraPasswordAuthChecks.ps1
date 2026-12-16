@@ -342,18 +342,35 @@ catch {
 try {
     Write-Verbose "Checking password expiration..."
     $domains = Invoke-SafeGraphRequest -ExpectCollection -Method GET -Uri '/v1.0/domains' -ErrorAction Stop
-    $domainList = if ($domains -and $domains['value']) { @($domains['value']) } else { @() }
+    $domainList = @(if ($domains -and $domains['value']) { @($domains['value']) } else { @() })
     foreach ($domain in $domainList) {
         if (-not $domain['isVerified']) { continue }
         $validityDays = $domain['passwordValidityPeriodInDays']
         $neverExpires = ($validityDays -eq 2147483647)
 
+        # Graph returns no value for some verified domains (for example federated
+        # domains, where the identity provider owns password policy). No value is
+        # not an expiry period, so it needs review rather than a Fail (#1076).
+        if ($null -eq $validityDays -or "$validityDays" -eq '') {
+            $authType = $domain['authenticationType']
+            $currentValue = if ($authType) { "Not returned by Graph ($authType domain)" } else { 'Not returned by Graph' }
+            $status = 'Review'
+        }
+        elseif ($neverExpires) {
+            $currentValue = 'Never expires'
+            $status = 'Pass'
+        }
+        else {
+            $currentValue = "$validityDays days"
+            $status = 'Fail'
+        }
+
         $settingParams = @{
             Category         = 'Password Management'
             Setting          = "Password Expiration: $($domain['id'])"
-            CurrentValue     = $(if ($neverExpires) { 'Never expires' } else { "$validityDays days" })
+            CurrentValue     = $currentValue
             RecommendedValue = 'Never expires (with MFA)'
-            Status           = $(if ($neverExpires) { 'Pass' } else { 'Fail' })
+            Status           = $status
             CheckId          = 'ENTRA-PASSWORD-001'
             Remediation      = 'Run: Update-MgDomain -DomainId {domain} -PasswordValidityPeriodInDays 2147483647. M365 admin center > Settings > Password expiration policy.'
         }
@@ -531,7 +548,7 @@ try {
     }
     $orgInfo = Invoke-SafeGraphRequest -ExpectCollection @graphParams
 
-    $orgValue = if ($orgInfo -and $orgInfo['value']) { @($orgInfo['value']) } else { @() }
+    $orgValue = @(if ($orgInfo -and $orgInfo['value']) { @($orgInfo['value']) } else { @() })
     $org = if ($orgValue.Count -gt 0) { $orgValue[0] } else { $null }
 
     if ($null -eq $org) {

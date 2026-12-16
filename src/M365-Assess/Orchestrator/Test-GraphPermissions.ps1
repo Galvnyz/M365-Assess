@@ -45,7 +45,7 @@ function Write-PermissionDeficitsFile {
     # Per-section view: which roles each section needs, and which are missing.
     $sectionDeficits = [ordered]@{}
     foreach ($s in ($ActiveSections | Sort-Object -Unique)) {
-        $required = if ($PerSection.ContainsKey($s)) { @($PerSection[$s]) } else { @() }
+        $required = @(if ($PerSection.ContainsKey($s)) { @($PerSection[$s]) } else { @() })
         $missing  = @($required | Where-Object { $missArr -icontains $_ })
         $sectionDeficits[$s] = [ordered]@{
             required = $required

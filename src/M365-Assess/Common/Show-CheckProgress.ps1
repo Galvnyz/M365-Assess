@@ -189,6 +189,11 @@ function Initialize-CheckProgress {
     Write-Host '! Warning  ' -ForegroundColor Yellow -NoNewline
     Write-Host '? Review  ' -ForegroundColor Cyan -NoNewline
     Write-Host 'i Info' -ForegroundColor DarkGray
+    Write-Host '    ' -NoNewline
+    Write-Host '~ Unknown  ' -ForegroundColor DarkYellow -NoNewline
+    Write-Host '- Skipped  ' -ForegroundColor DarkGray -NoNewline
+    Write-Host '/ Not applicable  ' -ForegroundColor DarkGray -NoNewline
+    Write-Host '$ Not licensed' -ForegroundColor DarkGray
 
     # Print a compact summary of what's queued
     Write-Host ''
@@ -274,7 +279,12 @@ function global:Update-CheckProgress {
         'Warning' { '!' }
         'Review'  { '?' }
         'Info'    { 'i' }
-        default   { [char]0x2713 }
+        'Unknown'       { '~' }
+        'Skipped'       { '-' }
+        'NotApplicable' { '/' }
+        'NotLicensed'   { '$' }
+        # Never fall back to the Pass mark: an unrecognised status is not a pass (#1075)
+        default   { '*' }
     }
     $color = switch ($Status) {
         'Pass'    { 'Green' }
@@ -282,6 +292,10 @@ function global:Update-CheckProgress {
         'Warning' { 'Yellow' }
         'Review'  { 'Cyan' }
         'Info'    { 'DarkGray' }
+        'Unknown'       { 'DarkYellow' }
+        'Skipped'       { 'DarkGray' }
+        'NotApplicable' { 'DarkGray' }
+        'NotLicensed'   { 'DarkGray' }
         default   { 'White' }
     }
 

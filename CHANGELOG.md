@@ -79,6 +79,28 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
   and results from sources that were read are kept. Per-item lookup failures
   (group, owner and sign-in activity lookups) no longer count as clean. Collectors
   opt in through the new shared `Register-EvidenceGap` helper.
+- **Every collector failed when `-TenantId` was a GUID** (#1070): the output
+  folder is renamed to include the tenant domain after Graph connects, but the
+  run kept writing to the old path, so collectors ended with
+  `DirectoryNotFoundException` and no results were saved. The run now picks up
+  the renamed folder after each connection. Reported by @rp-cloud.
+- **User summary `WithMFA` column counted sign-ins, not MFA** (#1071): the
+  value was the number of users with a recorded sign-in. The column is now
+  named `SignedIn` (empty when sign-in activity is unavailable); MFA
+  registration stays in `03-MFA-Report.csv`. Reported by @rp-cloud.
+- **Entra collector marked Partial on larger tenants** (#1074): the per-user MFA
+  access probe (`ENTRA-PERUSER-001`) asks for one record per page but followed
+  every next-page link, so any tenant with more than about 100 users hit the
+  page cap. It now reads one page. The SOC 2 alert probes (S-07, S-08) had the
+  same problem and now read one page as well. Reported by @rp-cloud.
+- **Console showed Unknown, Skipped, Not applicable and Not licensed results with
+  the Pass check mark** (#1075). Each status now has its own symbol, an
+  unrecognised status never falls back to the Pass mark, and the legend lists
+  all nine statuses. Reported by @rp-cloud.
+- **`ENTRA-PASSWORD-001` failed domains with no expiry value** (#1076): verified
+  domains where Graph returns no `passwordValidityPeriodInDays` (for example
+  federated domains) showed Fail with `" days"`. They now show Review with the
+  domain's authentication type. Reported by @rp-cloud.
 - **Teams checks vanished under certificate (app-only) auth** (#1049): the Teams
   security collector skipped itself and returned nothing, which the run recorded
   as "Complete, 0 items", so all 19 Teams checks disappeared and the External
@@ -102,6 +124,24 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
   retain inviter context, collection limitations, and portal verification steps.
 - Install report validation dependencies explicitly in full-suite CI and
   pre-publish jobs so HTML/XLSX fixture checks do not depend on runner caches.
+- **Wrong counts when a role or list had exactly one member** (#1072): PowerShell
+  unrolls a one-element array returned from an `if` statement, so a single
+  Graph result became a bare hashtable and `.Count` returned its number of keys
+  (a Global Administrator role with one member showed `TotalCount = 36` in
+  `ENTRA-ADMIN-001` and "All 3 GA accounts" in `ENTRA-CLOUDADMIN-001`). All 52
+  such assignments across 16 files now wrap the whole `if` in `@( )`. The same
+  happens when a function's array result is assigned without `@( )`: one
+  break-glass account showed as "excluding 12 break-glass", a service principal
+  with one app role could be counted as having excessive permissions, and a
+  single drift change was not an array. Those 8 call sites are wrapped too, and
+  consistency tests block both patterns. Reported by @rp-cloud.
+- **Global Administrator checks ignored role-assignable groups** (#1073):
+  `ENTRA-ADMIN-001`, `ENTRA-CLOUDADMIN-001`, `ENTRA-CLOUDADMIN-002` and
+  `ENTRA-ADMIN-004` now evaluate the users inside a group that holds the role.
+  `ENTRA-ADMIN-004` no longer passes when admins are missing from the MFA
+  registration report: it shows Review and names them. It also looks up each
+  admin instead of reading the whole registration report, which could hit the
+  page cap on large tenants. Reported by @rp-cloud.
 
 ## [2.14.0] - 2026-10-18
 

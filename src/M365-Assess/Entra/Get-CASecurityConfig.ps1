@@ -81,7 +81,7 @@ try {
         ErrorAction = 'Stop'
     }
     $caPolicies = Invoke-SafeGraphRequest -ExpectCollection @graphParams
-    $allPolicies = if ($caPolicies -and $caPolicies['value']) { @($caPolicies['value']) } else { @() }
+    $allPolicies = @(if ($caPolicies -and $caPolicies['value']) { @($caPolicies['value']) } else { @() })
     $enabledPolicies = @($allPolicies | Where-Object { $_['state'] -eq 'enabled' })
 }
 catch {
@@ -854,7 +854,7 @@ catch {
 try {
     Write-Verbose "Checking CA: Named location risk..."
     $namedLocResponse = Invoke-SafeGraphRequest -ExpectCollection -Method GET -Uri '/v1.0/identity/conditionalAccess/namedLocations' -ErrorAction Stop
-    $namedLocations = if ($namedLocResponse -and $namedLocResponse['value']) { @($namedLocResponse['value']) } else { @() }
+    $namedLocations = @(if ($namedLocResponse -and $namedLocResponse['value']) { @($namedLocResponse['value']) } else { @() })
     $ipLocations = @($namedLocations | Where-Object {
         $_['@odata.type'] -eq '#microsoft.graph.ipNamedLocation' -and $_['isTrusted'] -eq $true
     })
@@ -915,7 +915,7 @@ try {
 
     # Check if any of those also require device compliance
     $persistentWithoutDevice = @($persistentBrowserPolicies | Where-Object {
-        $grantControls = if ($null -ne $_['grantControls']) { $_['grantControls']['builtInControls'] } else { @() }
+        $grantControls = @(if ($null -ne $_['grantControls']) { $_['grantControls']['builtInControls'] } else { @() })
         -not ($grantControls -contains 'compliantDevice' -or $grantControls -contains 'domainJoinedDevice')
     })
 

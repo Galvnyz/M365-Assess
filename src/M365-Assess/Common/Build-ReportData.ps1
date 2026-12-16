@@ -163,16 +163,16 @@ function Build-ReportDataJson {
                 $cid = if ($ent -is [hashtable] -and $ent.ContainsKey('controlId')) { [string]$ent['controlId'] }
                        elseif ($ent -and $ent.PSObject.Properties['controlId'])      { [string]$ent.controlId }
                        else                                                            { '' }
-                $prf = if ($ent -is [hashtable] -and $ent.ContainsKey('profiles'))  { @($ent['profiles']) }
+                $prf = @(if ($ent -is [hashtable] -and $ent.ContainsKey('profiles'))  { @($ent['profiles']) }
                        elseif ($ent -and $ent.PSObject.Properties['profiles'])       { @($ent.profiles) }
-                       else                                                            { @() }
+                       else                                                            { @() })
                 $fwMeta[$fwId] = [ordered]@{ controlId = $cid; profiles = @($prf | Where-Object { $null -ne $_ }) }
             }
         } elseif ($fwSource) {
             foreach ($prop in $fwSource.PSObject.Properties) {
                 $ent = $prop.Value
                 $cid = if ($ent -and $ent.PSObject.Properties['controlId']) { [string]$ent.controlId } else { '' }
-                $prf = if ($ent -and $ent.PSObject.Properties['profiles'])  { @($ent.profiles) } else { @() }
+                $prf = @(if ($ent -and $ent.PSObject.Properties['profiles'])  { @($ent.profiles) } else { @() })
                 $fwMeta[$prop.Name] = [ordered]@{ controlId = $cid; profiles = @($prf | Where-Object { $null -ne $_ }) }
             }
         }
@@ -282,7 +282,7 @@ function Build-ReportDataJson {
     # ------------------------------------------------------------------
     # 3. Compute mfaStats
     # ------------------------------------------------------------------
-    $mfaRows = if ($SectionData.ContainsKey('mfa')) { @($SectionData['mfa']) } else { @() }
+    $mfaRows = @(if ($SectionData.ContainsKey('mfa')) { @($SectionData['mfa']) } else { @() })
 
     $mfaStats = [ordered]@{
         phishResistant   = @($mfaRows | Where-Object { $_.MfaStrength -eq 'Phishing-Resistant' }).Count

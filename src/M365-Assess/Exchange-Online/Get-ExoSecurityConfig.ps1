@@ -101,7 +101,7 @@ try {
         $hasLockboxLicense = $false
         try {
             $lockboxSkus = Invoke-SafeGraphRequest -ExpectCollection -Method GET -Uri '/v1.0/subscribedSkus' -ErrorAction Stop
-            $lockboxSkuList = if ($lockboxSkus -and $lockboxSkus['value']) { @($lockboxSkus['value']) } else { @() }
+            $lockboxSkuList = @(if ($lockboxSkus -and $lockboxSkus['value']) { @($lockboxSkus['value']) } else { @() })
             $e5SkuIds = @(
                 '06ebc4ee-1bb5-47dd-8120-11324bc54e06'  # SPE_E5 (M365 E5)
                 'cd2925a3-5076-4233-8931-638a8c94f773'  # SPE_E5_NOPSTNCONF

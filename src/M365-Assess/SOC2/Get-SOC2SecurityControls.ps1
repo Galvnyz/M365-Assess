@@ -81,7 +81,7 @@ function Add-ControlResult {
 try {
     Write-Verbose "S-01: Checking MFA enforcement via Conditional Access..."
     $caPolicies = Invoke-SafeGraphRequest -ExpectCollection -Method GET -Uri '/v1.0/identity/conditionalAccess/policies' -ErrorAction Stop
-    $policies = if ($caPolicies -and $caPolicies['value']) { @($caPolicies['value']) } else { @() }
+    $policies = @(if ($caPolicies -and $caPolicies['value']) { @($caPolicies['value']) } else { @() })
 
     # Check for Security Defaults first
     $secDefaults = Invoke-SafeGraphRequest -Method GET -Uri '/v1.0/policies/identitySecurityDefaultsEnforcementPolicy' -ErrorAction Stop
@@ -141,7 +141,7 @@ try {
     # Reuse $policies from S-01 if available
     if (-not $policies) {
         $caPolicies = Invoke-SafeGraphRequest -ExpectCollection -Method GET -Uri '/v1.0/identity/conditionalAccess/policies' -ErrorAction Stop
-        $policies = if ($caPolicies -and $caPolicies['value']) { @($caPolicies['value']) } else { @() }
+        $policies = @(if ($caPolicies -and $caPolicies['value']) { @($caPolicies['value']) } else { @() })
     }
 
     $signInRiskPolicies = @()
@@ -183,7 +183,7 @@ try {
     Write-Verbose "S-03: Checking for user risk Conditional Access policies..."
     if (-not $policies) {
         $caPolicies = Invoke-SafeGraphRequest -ExpectCollection -Method GET -Uri '/v1.0/identity/conditionalAccess/policies' -ErrorAction Stop
-        $policies = if ($caPolicies -and $caPolicies['value']) { @($caPolicies['value']) } else { @() }
+        $policies = @(if ($caPolicies -and $caPolicies['value']) { @($caPolicies['value']) } else { @() })
     }
 
     $userRiskPolicies = @()
@@ -231,7 +231,7 @@ try {
     $adminUserIds = @()
     if ($gaRole) {
         $members = Invoke-SafeGraphRequest -ExpectCollection -Method GET -Uri "/v1.0/directoryRoles/$($gaRole['id'])/members" -ErrorAction Stop
-        $memberList = if ($members -and $members['value']) { @($members['value']) } else { @() }
+        $memberList = @(if ($members -and $members['value']) { @($members['value']) } else { @() })
         $adminUserIds = @($memberList | Where-Object { $_['@odata.type'] -eq '#microsoft.graph.user' } | ForEach-Object { $_['id'] })
     }
 
@@ -241,7 +241,7 @@ try {
     foreach ($userId in $adminUserIds) {
         try {
             $regDetails = Invoke-SafeGraphRequest -ExpectCollection -Method GET -Uri "/v1.0/reports/authenticationMethods/userRegistrationDetails?`$filter=id eq '$userId'" -ErrorAction Stop
-            $details = if ($regDetails -and $regDetails['value']) { @($regDetails['value']) } else { @() }
+            $details = @(if ($regDetails -and $regDetails['value']) { @($regDetails['value']) } else { @() })
             if ($details.Count -gt 0) {
                 $methods = @($details[0]['methodsRegistered'])
                 if ($methods -contains 'fido2SecurityKey' -or $methods -contains 'windowsHelloForBusiness' -or $methods -contains 'passKeyDeviceBound') {
@@ -286,7 +286,7 @@ try {
     $gaCount = 0
     if ($gaRole) {
         $members = Invoke-SafeGraphRequest -ExpectCollection -Method GET -Uri "/v1.0/directoryRoles/$($gaRole['id'])/members" -ErrorAction Stop
-        $memberList = if ($members -and $members['value']) { @($members['value']) } else { @() }
+        $memberList = @(if ($members -and $members['value']) { @($members['value']) } else { @() })
         $gaCount = @($memberList | Where-Object { $_['@odata.type'] -eq '#microsoft.graph.user' }).Count
     }
 
@@ -366,8 +366,9 @@ catch {
 # ------------------------------------------------------------------
 try {
     Write-Verbose "S-07: Checking Defender alert policies..."
-    $alerts = Invoke-SafeGraphRequest -ExpectCollection -Method GET -Uri '/v1.0/security/alerts_v2?$top=10' -ErrorAction Stop
-    $alertList = if ($alerts -and $alerts['value']) { @($alerts['value']) } else { @() }
+    # Existence check: one page is enough; following nextLink pages through every alert (#1074)
+    $alerts = Invoke-SafeGraphRequest -FirstPageOnly -ExpectCollection -Method GET -Uri '/v1.0/security/alerts_v2?$top=10' -ErrorAction Stop
+    $alertList = @(if ($alerts -and $alerts['value']) { @($alerts['value']) } else { @() })
 
     $currentValue = if ($alertList.Count -gt 0) {
         "$($alertList.Count)+ alerts found (threat detection active)"
@@ -402,11 +403,11 @@ catch {
 # ------------------------------------------------------------------
 try {
     Write-Verbose "S-08: Checking alert triage activity..."
-    $resolvedAlerts = Invoke-SafeGraphRequest -Method GET -Uri "/v1.0/security/alerts_v2?`$filter=status ne 'new'&`$top=10" -ErrorAction Stop
+    $resolvedAlerts = Invoke-SafeGraphRequest -FirstPageOnly -Method GET -Uri "/v1.0/security/alerts_v2?`$filter=status ne 'new'&`$top=10" -ErrorAction Stop
     $null = $resolvedAlerts  # Response used only to confirm API access; counts derived from allAlerts below
 
     $allAlerts = Invoke-SafeGraphRequest -ExpectCollection -Method GET -Uri '/v1.0/security/alerts_v2?$top=50' -ErrorAction Stop
-    $allList = if ($allAlerts -and $allAlerts['value']) { @($allAlerts['value']) } else { @() }
+    $allList = @(if ($allAlerts -and $allAlerts['value']) { @($allAlerts['value']) } else { @() })
     $newCount = @($allList | Where-Object { $_['status'] -eq 'new' }).Count
     $triagedCount = $allList.Count - $newCount
 

@@ -105,7 +105,7 @@ function Export-M365Remediation {
                     Effort       = $eff
                     Sequence     = $sequence
                     Impact       = if ($reg -and $reg.impact) { [string]$reg.impact } else { '' }
-                    References   = if ($reg -and $reg.references) { @($reg.references) } else { @() }
+                    References   = @(if ($reg -and $reg.references) { @($reg.references) } else { @() })
                 })
             }
         }

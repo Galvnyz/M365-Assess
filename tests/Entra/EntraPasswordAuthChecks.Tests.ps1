@@ -112,6 +112,9 @@ Describe 'EntraPasswordAuthChecks' {
                 '*/v1.0/domains' {
                     return @{ value = @(
                         @{ id = 'contoso.com'; isVerified = $true; passwordValidityPeriodInDays = 2147483647 }
+                        @{ id = 'expiring.contoso.com'; isVerified = $true; passwordValidityPeriodInDays = 90 }
+                        @{ id = 'federated.contoso.com'; isVerified = $true; authenticationType = 'Federated'; passwordValidityPeriodInDays = $null }
+                        @{ id = 'unverified.contoso.com'; isVerified = $false; passwordValidityPeriodInDays = $null }
                     )}
                 }
                 '*/v1.0/organization' {
@@ -218,6 +221,24 @@ Describe 'EntraPasswordAuthChecks' {
         $check = $settings | Where-Object { $_.Setting -like 'Password Expiration:*' }
         $check | Should -Not -BeNullOrEmpty
         $check[0].Status | Should -Be 'Pass'
+    }
+
+    It 'Password expiration fails when the domain has an expiry period' {
+        $check = $settings | Where-Object { $_.Setting -eq 'Password Expiration: expiring.contoso.com' }
+        $check.Status | Should -Be 'Fail'
+        $check.CurrentValue | Should -Be '90 days'
+    }
+
+    It 'Password expiration needs review, not Fail, when Graph returns no value (#1076)' {
+        $check = $settings | Where-Object { $_.Setting -eq 'Password Expiration: federated.contoso.com' }
+        $check | Should -Not -BeNullOrEmpty
+        $check.Status | Should -Be 'Review'
+        $check.CurrentValue | Should -Not -Match 'days'
+        $check.CurrentValue | Should -Match 'Federated'
+    }
+
+    It 'Password expiration skips unverified domains' {
+        $settings | Where-Object { $_.Setting -eq 'Password Expiration: unverified.contoso.com' } | Should -BeNullOrEmpty
     }
 
     It 'Custom banned password list passes when enforced' {

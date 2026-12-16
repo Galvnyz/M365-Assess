@@ -234,7 +234,7 @@ try {
         ErrorAction = 'Stop'
     }
     $allPrincipalGrants = Invoke-SafeGraphRequest -ExpectCollection @graphParams
-    $tenantWideGrants = if ($allPrincipalGrants -and $allPrincipalGrants['value']) { @($allPrincipalGrants['value']) } else { @() }
+    $tenantWideGrants = @(if ($allPrincipalGrants -and $allPrincipalGrants['value']) { @($allPrincipalGrants['value']) } else { @() })
 
     $settingParams = @{
         Category         = 'Application Consent'
@@ -430,7 +430,9 @@ try {
         Uri         = '/beta/reports/authenticationMethods/userRegistrationDetails?$select=userPrincipalName,isMfaRegistered,isMfaCapable&$top=1'
         ErrorAction = 'Stop'
     }
-    Invoke-SafeGraphRequest @graphParams | Out-Null
+    # Access probe only: read one page. Following nextLink walks the whole report and
+    # hits the page cap on large tenants, which marks the collector Partial (#1074).
+    Invoke-SafeGraphRequest -FirstPageOnly @graphParams | Out-Null
     # Graph doesn't directly expose legacy per-user MFA state (MSOnline concept).
     # We confirm API access works, then emit Review since we can't verify enforcement mode.
     $settingParams = @{
@@ -529,7 +531,7 @@ try {
         ErrorAction = 'Stop'
     }
     $dynamicGroups = Invoke-SafeGraphRequest -ExpectCollection @graphParams
-    $dynamicGroupList = if ($dynamicGroups -and $dynamicGroups['value']) { @($dynamicGroups['value']) } else { @() }
+    $dynamicGroupList = @(if ($dynamicGroups -and $dynamicGroups['value']) { @($dynamicGroups['value']) } else { @() })
     $guestGroups = @($dynamicGroupList | Where-Object {
         $_['membershipRule'] -and $_['membershipRule'] -match 'user\.userType\s+(-eq|-contains)\s+.?Guest'
     })

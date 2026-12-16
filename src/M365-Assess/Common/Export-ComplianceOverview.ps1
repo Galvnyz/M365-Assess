@@ -99,7 +99,7 @@ function Export-ComplianceOverview {
         $skipListHtml = '<ul style="margin:6px 0 0;padding-left:20px;font-size:9pt;">'
         foreach ($entry in $global:CheckProgressState.LicenseSkipped.GetEnumerator()) {
             $info = $entry.Value
-            $rawPlans = if ($info -is [hashtable] -and $info.RequiredPlans) { $info.RequiredPlans } else { @($info) }
+            $rawPlans = @(if ($info -is [hashtable] -and $info.RequiredPlans) { $info.RequiredPlans } else { @($info) })
             $planList = ($rawPlans | ForEach-Object { if ($planFriendlyNames.ContainsKey($_)) { $planFriendlyNames[$_] } else { $_ } }) -join ' or '
             $checkName = if ($info -is [hashtable] -and $info.Name) { ": $($info.Name)" } else { '' }
             $skipListHtml += "<li><strong>$($entry.Key)</strong>$checkName <span style='color:var(--m365a-medium-gray);'>&mdash; requires $planList</span></li>"
@@ -275,7 +275,7 @@ function Export-ComplianceOverview {
                     $levelProfiles = @($profileKeys | Where-Object { $_ -like "*-$level" })
                     $levelFindings = @($profileFindings | Where-Object {
                         $fwData = $_.Frameworks[$fwId]
-                        $fwProfiles = if ($fwData.profiles) { @($fwData.profiles) } else { @() }
+                        $fwProfiles = @(if ($fwData.profiles) { @($fwData.profiles) } else { @() })
                         $matched = $false
                         foreach ($lp in $levelProfiles) { if ($lp -in $fwProfiles) { $matched = $true; break } }
                         $matched
