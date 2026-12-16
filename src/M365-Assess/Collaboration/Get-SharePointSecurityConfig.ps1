@@ -134,6 +134,29 @@ catch {
 }
 
 # ------------------------------------------------------------------
+# 1b. External sharing limits for CUI (SPO-CUIACCESS-001, CMMC MP.L2-3.8.2, #1124)
+#     Stricter than SPO-SHARING-001: sharing with new guests is a Fail here, since
+#     a CUI site cannot rely on the invitation to keep data inside known parties.
+# ------------------------------------------------------------------
+$cuiStatus = switch ($sharingCapability) {
+    'disabled'                        { 'Pass' }
+    'existingExternalUserSharingOnly' { 'Pass' }
+    'externalUserSharingOnly'         { 'Fail' }
+    'externalUserAndGuestSharing'     { 'Fail' }
+    default                           { 'Review' }
+}
+$settingParams = @{
+    Category         = 'External Sharing'
+    Setting          = 'External Sharing Restricted for CUI'
+    CurrentValue     = if ($sharingCapability) { "$sharingDisplay" } else { 'Not returned by Graph' }
+    RecommendedValue = 'Existing external users only, or only people in your organization'
+    Status           = $cuiStatus
+    CheckId          = 'SPO-CUIACCESS-001'
+    Remediation      = 'SharePoint admin center > Policies > Sharing > External sharing: Existing guests or Only people in your organization. If the tenant must share more widely, keep CUI on sites whose own sharing is set to Only people in your organization, enforced by a sensitivity label. PowerShell: Set-SPOTenant -SharingCapability ExistingExternalUserSharingOnly.'
+}
+Add-Setting @settingParams
+
+# ------------------------------------------------------------------
 # 2. Resharing by External Users
 # ------------------------------------------------------------------
 try {
@@ -892,6 +915,22 @@ try {
 catch {
     Write-Warning "Could not check version history configuration: $_"
 }
+
+# ------------------------------------------------------------------
+# Sway external sharing (SPO-SWAY-001, CIS 1.3.8, #1124)
+#     The Sway org setting lives in the Microsoft 365 admin center and has no
+#     Graph or SharePoint API, so it is always a manual verification.
+# ------------------------------------------------------------------
+$settingParams = @{
+    Category         = 'External Sharing'
+    Setting          = 'Sway External Sharing'
+    CurrentValue     = 'Not readable through Graph; verify in the Microsoft 365 admin center'
+    RecommendedValue = 'Sways cannot be shared with people outside your organization'
+    Status           = 'Review'
+    CheckId          = 'SPO-SWAY-001'
+    Remediation      = 'Microsoft 365 admin center > Settings > Org settings > Services > Sway > Sharing: clear "Let people in your organization share their sways with people outside your organization".'
+}
+Add-Setting @settingParams
 
 # ------------------------------------------------------------------
 # Output

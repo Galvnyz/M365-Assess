@@ -181,6 +181,157 @@ catch {
 }
 
 # ------------------------------------------------------------------
+# 3-5. Windows encryption, update rings and PowerShell execution policy
+#      (INTUNE-ENCRYPTION-001, INTUNE-UPDATE-001, INTUNE-MOBILECODE-001, #1125)
+#      Only assigned policies count. A source that cannot be read registers an
+#      evidence gap for the verdicts it could change: a Fail drawn from finding
+#      nothing, and anything drawn from that source alone, report Unknown.
+# ------------------------------------------------------------------
+$intunePolicySources = @{}
+foreach ($source in @(
+        @{ Key = 'Compliance'; Uri = '/beta/deviceManagement/deviceCompliancePolicies?$expand=assignments' }
+        @{ Key = 'Configurations'; Uri = '/beta/deviceManagement/deviceConfigurations?$expand=assignments' }
+        @{ Key = 'ConfigurationPolicies'; Uri = '/beta/deviceManagement/configurationPolicies?$select=id,name,platforms,technologies,isAssigned,templateReference' }
+    )) {
+    try {
+        $response = Invoke-SafeGraphRequest -ExpectCollection -Method GET -Uri $source.Uri -ErrorAction Stop
+        $intunePolicySources[$source.Key] = @(if ($response -and $response['value']) { @($response['value']) })
+    }
+    catch {
+        Write-Warning "Could not read Intune $($source.Key): $($_.Exception.Message)"
+        $intunePolicySources[$source.Key] = $null
+        $intunePolicySources["$($source.Key)Error"] = $_.Exception.Message
+    }
+}
+
+function Test-IntunePolicyAssigned {
+    param($Policy)
+    if ($Policy.ContainsKey('isAssigned')) { return [bool]$Policy['isAssigned'] }
+    return @($Policy['assignments']).Where({ $_ }).Count -gt 0
+}
+
+function Write-IntuneSourceGap {
+    param([string[]]$Keys, [string]$CheckId, [string]$SettingName, [string]$Category, [string[]]$Status)
+    $failed = @($Keys | Where-Object { $null -eq $intunePolicySources[$_] })
+    if ($failed.Count -eq 0) { return }
+    $gapParams = @{
+        Source             = "Intune $($failed -join ', ')"
+        Reason             = ($failed | ForEach-Object { $intunePolicySources["$($_)Error"] }) -join '; '
+        CheckId            = @($CheckId)
+        Status             = $Status
+        Category           = $Category
+        SettingName        = @{ $CheckId = $SettingName }
+        EvidenceSource     = '/beta/deviceManagement'
+        PermissionRequired = 'DeviceManagementConfiguration.Read.All'
+    }
+    Register-EvidenceGap @gapParams
+}
+
+# INTUNE-ENCRYPTION-001 -- BitLocker required or enforced on Windows
+$encryptionSources = [System.Collections.Generic.List[string]]::new()
+foreach ($policy in @($intunePolicySources['Compliance'])) {
+    if (-not $policy -or $policy['@odata.type'] -ne '#microsoft.graph.windows10CompliancePolicy') { continue }
+    if (($policy['bitLockerEnabled'] -eq $true -or $policy['storageRequireEncryption'] -eq $true) -and (Test-IntunePolicyAssigned -Policy $policy)) {
+        $encryptionSources.Add("compliance: $($policy['displayName'])")
+    }
+}
+foreach ($policy in @($intunePolicySources['Configurations'])) {
+    if (-not $policy -or $policy['@odata.type'] -ne '#microsoft.graph.windows10EndpointProtectionConfiguration') { continue }
+    if ($policy['bitLockerEncryptDevice'] -eq $true -and (Test-IntunePolicyAssigned -Policy $policy)) {
+        $encryptionSources.Add("endpoint protection: $($policy['displayName'])")
+    }
+}
+foreach ($policy in @($intunePolicySources['ConfigurationPolicies'])) {
+    if (-not $policy) { continue }
+    $family = if ($policy['templateReference']) { [string]$policy['templateReference']['templateFamily'] } else { '' }
+    if ($family -eq 'endpointSecurityDiskEncryption' -and [string]$policy['platforms'] -match 'windows' -and (Test-IntunePolicyAssigned -Policy $policy)) {
+        $encryptionSources.Add("disk encryption: $($policy['name'])")
+    }
+}
+Write-IntuneSourceGap -Keys @('Compliance', 'Configurations', 'ConfigurationPolicies') -CheckId 'INTUNE-ENCRYPTION-001' -SettingName 'Windows BitLocker Encryption Required' -Category 'Device Encryption' -Status @('Fail')
+$settingParams = @{
+    Category         = 'Device Encryption'
+    Setting          = 'Windows BitLocker Encryption Required'
+    CurrentValue     = if ($encryptionSources.Count -gt 0) { "$($encryptionSources.Count) assigned: $($encryptionSources -join '; ')" } else { 'No assigned compliance, endpoint protection or disk encryption policy requires BitLocker' }
+    RecommendedValue = 'An assigned policy requires or enforces BitLocker on Windows devices'
+    Status           = if ($encryptionSources.Count -gt 0) { 'Pass' } else { 'Fail' }
+    CheckId          = 'INTUNE-ENCRYPTION-001'
+    Remediation      = 'Intune admin center > Endpoint security > Disk encryption > Create policy (Windows, BitLocker): encrypt devices, require TPM startup and back up recovery keys to Entra ID; assign it to all managed Windows devices. Add "Require BitLocker" to the Windows compliance policy so unencrypted devices are non-compliant.'
+}
+Add-Setting @settingParams
+
+# INTUNE-UPDATE-001 -- Windows Update for Business ring assigned, quality updates within 7 days
+$rings = @(@($intunePolicySources['Configurations']) | Where-Object { $_ -and $_['@odata.type'] -eq '#microsoft.graph.windowsUpdateForBusinessConfiguration' })
+$assignedRings = @($rings | Where-Object { Test-IntunePolicyAssigned -Policy $_ })
+$timelyRings = @($assignedRings | Where-Object {
+    $null -ne $_['qualityUpdatesDeferralPeriodInDays'] -and [int]$_['qualityUpdatesDeferralPeriodInDays'] -le 7 -and $_['qualityUpdatesPaused'] -ne $true
+})
+$ringDetail = ($assignedRings | ForEach-Object {
+    "$($_['displayName']) (quality $($_['qualityUpdatesDeferralPeriodInDays'])d, feature $($_['featureUpdatesDeferralPeriodInDays'])d$(if ($_['qualityUpdatesPaused'] -eq $true) { ', quality paused' }))"
+}) -join '; '
+Write-IntuneSourceGap -Keys @('Configurations') -CheckId 'INTUNE-UPDATE-001' -SettingName 'Windows Update Ring Assigned' -Category 'Windows Updates' -Status @('Pass', 'Fail', 'Warning')
+$settingParams = @{
+    Category         = 'Windows Updates'
+    Setting          = 'Windows Update Ring Assigned'
+    CurrentValue     = if ($rings.Count -eq 0) { 'No Windows update rings' } elseif ($assignedRings.Count -eq 0) { "$($rings.Count) update ring(s), none assigned" } else { "$($assignedRings.Count) assigned: $ringDetail" }
+    RecommendedValue = 'An assigned update ring defers quality updates by 7 days or less and is not paused'
+    Status           = if ($timelyRings.Count -gt 0) { 'Pass' } elseif ($assignedRings.Count -gt 0) { 'Warning' } else { 'Fail' }
+    CheckId          = 'INTUNE-UPDATE-001'
+    Remediation      = 'Intune admin center > Devices > Windows > Update rings for Windows 10 and later > Create profile: quality update deferral 0-7 days, feature update deferral 30-60 days, restart notifications on; assign it to all managed Windows devices.'
+}
+Add-Setting @settingParams
+
+# INTUNE-MOBILECODE-001 -- "Turn on Script Execution" in an assigned settings catalog policy.
+# AllSigned, RemoteSigned or Disabled (no scripts) pass; Unrestricted or unset fails.
+$executionPolicies = [System.Collections.Generic.List[object]]::new()
+$catalogReadError = $null
+$windowsCatalog = @(@($intunePolicySources['ConfigurationPolicies']) | Where-Object {
+    $_ -and [string]$_['platforms'] -match 'windows' -and (Test-IntunePolicyAssigned -Policy $_) -and
+    (-not $_['templateReference'] -or -not $_['templateReference']['templateFamily'] -or $_['templateReference']['templateFamily'] -eq 'none')
+})
+foreach ($policy in $windowsCatalog) {
+    try {
+        $policySettings = Invoke-SafeGraphRequest -ExpectCollection -Method GET -Uri "/beta/deviceManagement/configurationPolicies/$($policy['id'])/settings" -ErrorAction Stop
+    }
+    catch {
+        $catalogReadError = $_.Exception.Message
+        continue
+    }
+    $json = (@(if ($policySettings -and $policySettings['value']) { @($policySettings['value']) }) | ConvertTo-Json -Depth 20 -Compress)
+    if ($json -notmatch 'powershellexecutionpolicy_enablescripts') { continue }
+    $execMode = if ($json -match 'powershellexecutionpolicy_enablescripts_executionpolicy_(allsigned|remotesigned|unrestricted)') { $Matches[1] }
+            elseif ($json -match 'powershellexecutionpolicy_enablescripts_0') { 'disabled' }
+            else { 'unknown' }
+    $executionPolicies.Add([pscustomobject]@{ Name = $policy['name']; Mode = $execMode })
+}
+$restrictive = @($executionPolicies | Where-Object { $_.Mode -in @('allsigned', 'remotesigned', 'disabled') })
+$unrestricted = @($executionPolicies | Where-Object { $_.Mode -eq 'unrestricted' })
+if ($catalogReadError) {
+    $gapParams = @{
+        Source             = 'Intune settings catalog policy settings'
+        Reason             = $catalogReadError
+        CheckId            = @('INTUNE-MOBILECODE-001')
+        Status             = @('Pass', 'Fail', 'Warning')
+        Category           = 'Script Execution'
+        SettingName        = @{ 'INTUNE-MOBILECODE-001' = 'PowerShell Execution Policy Restricted' }
+        EvidenceSource     = '/beta/deviceManagement/configurationPolicies/{id}/settings'
+        PermissionRequired = 'DeviceManagementConfiguration.Read.All'
+    }
+    Register-EvidenceGap @gapParams
+}
+Write-IntuneSourceGap -Keys @('ConfigurationPolicies') -CheckId 'INTUNE-MOBILECODE-001' -SettingName 'PowerShell Execution Policy Restricted' -Category 'Script Execution' -Status @('Pass', 'Fail', 'Warning')
+$settingParams = @{
+    Category         = 'Script Execution'
+    Setting          = 'PowerShell Execution Policy Restricted'
+    CurrentValue     = if ($executionPolicies.Count -gt 0) { ($executionPolicies | ForEach-Object { "$($_.Name): $($_.Mode)" }) -join '; ' } else { "Turn on Script Execution not set in any of $($windowsCatalog.Count) assigned Windows settings catalog policies" }
+    RecommendedValue = 'Turn on Script Execution set to AllSigned or RemoteSigned (or scripts disabled) in an assigned policy'
+    Status           = if ($unrestricted.Count -gt 0) { 'Fail' } elseif ($restrictive.Count -gt 0) { 'Pass' } elseif ($executionPolicies.Count -gt 0) { 'Warning' } else { 'Fail' }
+    CheckId          = 'INTUNE-MOBILECODE-001'
+    Remediation      = 'Intune admin center > Devices > Configuration > Create policy > Windows, Settings catalog > Administrative Templates > Windows Components > Windows PowerShell > Turn on Script Execution: Enabled, Execution Policy: Allow only signed scripts (AllSigned) or Allow local scripts and remote signed scripts (RemoteSigned); assign it to all managed Windows devices.'
+}
+Add-Setting @settingParams
+
+# ------------------------------------------------------------------
 # Output
 # ------------------------------------------------------------------
 Export-SecurityConfigReport -Settings $settings -OutputPath $OutputPath -ServiceLabel 'Intune'

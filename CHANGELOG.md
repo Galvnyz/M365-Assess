@@ -6,6 +6,36 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ### Added
 
+- **Partner and cross-tenant access checks (#957)**: `ENTRA-GDAP-001` fails a live
+  partner GDAP relationship that grants Global, Privileged Role or Privileged
+  Authentication Administrator; `ENTRA-GDAP-002` warns when one auto-extends;
+  `ENTRA-XTAP-001` warns when the default cross-tenant policy trusts MFA or device
+  claims from every external tenant; `ENTRA-XTAP-002` lists partner tenants that are
+  trusted or auto-redeem invitations for review. The Identity section now requests
+  `DelegatedAdminRelationship.Read.All`; without it the GDAP checks report Unknown.
+- **Windows encryption, update ring and script execution checks (#1125)**:
+  `INTUNE-ENCRYPTION-001` passes when an assigned compliance, endpoint protection or
+  disk encryption policy requires BitLocker; `INTUNE-UPDATE-001` passes when an
+  assigned update ring defers quality updates by 7 days or less (warns on longer or
+  paused rings); `INTUNE-MOBILECODE-001` reads "Turn on Script Execution" from assigned
+  settings catalog policies and passes AllSigned, RemoteSigned or disabled scripts.
+  Policies that cannot be read report these checks as Unknown.
+- **Five workload checks (#1124)**: `TEAMS-GUEST-001` reads org-wide Teams guest
+  access (off passes; on asks you to confirm guest calling, meeting and messaging are
+  limited); `SPO-CUIACCESS-001` fails SharePoint external sharing wider than existing
+  guests, for CUI handling; `SPO-SWAY-001` asks for a manual check of Sway external
+  sharing, which no API exposes; `POWERBI-SERVICEPRINCIPAL-001` fails the Fabric setting
+  that lets every service principal create workspaces, connections and deployment
+  pipelines (CIS 9.1.12); `DEFENDER-CLOUDAPPS-001` reports whether Defender for Cloud
+  Apps is licensed and asks you to confirm its Microsoft 365 connector and policies.
+- **Privileged group, hybrid admin and emergency access checks (#1123)**:
+  `ENTRA-GROUP-004` fails dynamic groups in a Tier-0/1 role or a Conditional Access
+  policy whose rule uses an editable profile attribute such as department;
+  `ENTRA-GROUP-005` fails Conditional Access exclusion groups and role-holding groups
+  that are not role-assignable; `ENTRA-HYBRID-002` fails on-premises synced accounts
+  that hold a Tier-0/1 role (directly, through a group or PIM-eligible);
+  `ENTRA-BREAKGLASS-002` lists the emergency access accounts and their last sign-in
+  for review, since alert rules are not readable through Graph.
 - **Tier-0 PIM activation checks (#1120)**: `ENTRA-PIM-006` to `ENTRA-PIM-010` read the
   PIM role policies for Global Administrator, Privileged Role Administrator and
   Privileged Authentication Administrator and check activation duration (4 hours or
@@ -34,6 +64,13 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
   accepted domains, resolving mail contacts to their external address. Runs in the
   Compromise mailbox scope with no new permission.
 
+- **Five Entra authentication checks that were mapped but never ran** (#1121):
+  `ENTRA-AUTHMETHOD-005` (authentication methods policy migration complete),
+  `ENTRA-AUTHMETHOD-006` (users can report suspicious MFA prompts),
+  `ENTRA-AUTHMETHOD-007` and `-008` (Temporary Access Pass enabled, and single-use),
+  read from the authentication methods policy the collector already fetches, and
+  `ENTRA-SSPR-002` (self-service password reset turned off for administrators), read
+  from `authorizationPolicy.allowedToUseSSPR`. No new permission.
 - **Four Entra checks that were mapped but never ran** (#1122):
   `ENTRA-CONSENT-005` and `-006` (admin consent requests have reviewers, and reviewers
   are notified), `ENTRA-APPS-003` (legacy MSOnline / Azure AD PowerShell blocked,
