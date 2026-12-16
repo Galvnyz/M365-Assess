@@ -89,6 +89,12 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ### Fixed
 
+- **CheckID 3.5.0 sync**: the SSPR "enabled for all users" check (CIS 5.2.4.1) now
+  reports as `ENTRA-SSPR-003`, its upstream ID. Upstream `ENTRA-SSPR-001` became the
+  registration campaign check, which `ENTRA-MFA-001` already covers, so it is excluded
+  as a duplicate. HIPAA criteria keys stay bare CFR numbers (`164.308`) after the sync
+  so section coverage keeps matching.
+
 - **Coverage counts only include checks that run** (#1091). The registry carried 56
   checks that no collector emits, so their framework mappings counted toward coverage
   without anything being assessed. 29 were upstream duplicates of live checks (the 14
