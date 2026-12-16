@@ -80,6 +80,7 @@ Describe 'EntraPasswordAuthChecks' {
                                 # under featureSettings. Only the admin-controllable context toggles remain.
                                 featureSettings = @{
                                     displayAppInformationRequiredState = @{ state = 'enabled' }
+                                    companionAppAllowedState           = @{ state = 'disabled' }
                                 }
                             }
                             @{ id = 'Sms'; state = 'disabled'; '@odata.type' = '#microsoft.graph.smsAuthenticationMethodConfiguration' }
@@ -107,7 +108,14 @@ Describe 'EntraPasswordAuthChecks' {
                                 @{ name = 'EnableBannedPasswordCheck'; value = 'True' }
                                 @{ name = 'BannedPasswordList'; value = 'password1,letmein,welcome1' }
                                 @{ name = 'LockoutThreshold'; value = '10' }
+                                @{ name = 'LockoutDurationInSeconds'; value = '120' }
                                 @{ name = 'EnableBannedPasswordCheckOnPremises'; value = 'True' }
+                            )
+                        }
+                        @{
+                            displayName = 'Group.Unified'
+                            values      = @(
+                                @{ name = 'EnableGroupCreation'; value = 'false' }
                             )
                         }
                     )}
@@ -290,6 +298,19 @@ Describe 'EntraPasswordAuthChecks' {
         $check.Status | Should -Be 'Review'
     }
 
+    It 'passes lockout duration, group creation and companion app checks when configured (#1150)' {
+        ($settings | Where-Object { $_.Setting -eq 'Smart Lockout Duration' }).Status | Should -Be 'Pass'
+        ($settings | Where-Object { $_.Setting -eq 'Smart Lockout Duration' }).CurrentValue | Should -Be '120 seconds'
+        ($settings | Where-Object { $_.Setting -eq 'Microsoft 365 Group Creation Restricted' }).Status | Should -Be 'Pass'
+        ($settings | Where-Object { $_.Setting -eq 'Authenticator on Companion Apps Disabled' }).Status | Should -Be 'Pass'
+    }
+
+    It 'emits the four SSPR manual checks as Review (#1151)' {
+        $sspr = @($settings | Where-Object { $_.CheckId -match '^ENTRA-SSPR-00[4-7]' })
+        $sspr.Count | Should -Be 4
+        @($sspr | Where-Object Status -NE 'Review').Count | Should -Be 0
+    }
+
     It 'All checks use ENTRA- prefix' {
         $withCheckId = $settings | Where-Object { $_.CheckId -and $_.CheckId.Trim() -ne '' }
         foreach ($s in $withCheckId) {
@@ -400,6 +421,14 @@ Describe 'EntraPasswordAuthChecks - Modern schema with disabled states' {
         $check = $settings | Where-Object { $_.Setting -eq 'Authenticator Fatigue Protection' }
         $check | Should -Not -BeNullOrEmpty
         $check.Status | Should -Be 'Fail' -Because 'application context display is off even though number matching is enforced'
+    }
+
+    It 'uses Entra defaults when no directory settings exist: lockout passes, group creation fails (#1150)' {
+        $lockout = $settings | Where-Object { $_.Setting -eq 'Smart Lockout Duration' }
+        $lockout.Status | Should -Be 'Pass'
+        $lockout.CurrentValue | Should -Match 'Entra default'
+        ($settings | Where-Object { $_.Setting -eq 'Microsoft 365 Group Creation Restricted' }).Status | Should -Be 'Fail'
+        ($settings | Where-Object { $_.Setting -eq 'Authenticator on Companion Apps Disabled' }).Status | Should -Be 'Fail'
     }
 
     It 'System-preferred MFA fails when explicitly disabled' {

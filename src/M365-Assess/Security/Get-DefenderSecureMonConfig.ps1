@@ -110,6 +110,7 @@ catch {
 #    Graph has no read for the Cloud Apps connectors or policies, so a licensed
 #    tenant gets Review with what to confirm; an unlicensed one is NotLicensed.
 # ------------------------------------------------------------------
+$skuResponse = $null
 try {
     Write-Verbose 'Checking Defender for Cloud Apps licensing...'
     $skuResponse = Invoke-SafeGraphRequest -ExpectCollection -Method GET -Uri '/v1.0/subscribedSkus' -ErrorAction Stop
@@ -138,6 +139,44 @@ catch {
         CheckId            = @('DEFENDER-CLOUDAPPS-001')
         Category           = 'Security Monitoring'
         SettingName        = @{ 'DEFENDER-CLOUDAPPS-001' = 'Defender for Cloud Apps Enabled and Configured' }
+        EvidenceSource     = '/v1.0/subscribedSkus'
+        PermissionRequired = 'Organization.Read.All'
+    }
+    Register-EvidenceGap @gapParams
+}
+
+# ------------------------------------------------------------------
+# 3. Automated investigation and response remediation (DEFENDER-AIR-001,
+#    CIS v7 2.4.5, #1152). The Defender XDR automation level has no Graph
+#    read API, so a tenant with Defender for Office 365 Plan 2 gets Review
+#    with the portal path; one without the plan is NotLicensed. Reuses the
+#    licence read above; when that failed, the evidence gap covers this too.
+# ------------------------------------------------------------------
+if ($null -ne $skuResponse) {
+    $airSkus = @(foreach ($sku in @(if ($skuResponse['value']) { @($skuResponse['value']) })) {
+        if ($sku['capabilityStatus'] -ne 'Enabled') { continue }
+        $plan = @($sku['servicePlans']) | Where-Object { $_ -and $_['servicePlanName'] -eq 'THREAT_INTELLIGENCE' -and $_['provisioningStatus'] -eq 'Success' }
+        if ($plan) { [string]$sku['skuPartNumber'] }
+    })
+    $airLicensed = $airSkus.Count -gt 0
+    $settingParams = @{
+        Category         = 'Security Monitoring'
+        Setting          = 'Automated Investigation and Response Remediation'
+        CurrentValue     = if ($airLicensed) { "Licensed ($($airSkus -join ', ')); automation level not readable through Graph" } else { 'No Defender for Office 365 Plan 2 service plan (THREAT_INTELLIGENCE) in the tenant' }
+        RecommendedValue = 'Device groups use Full - remediate threats automatically; Office 365 AIR actions approved promptly'
+        Status           = if ($airLicensed) { 'Review' } else { 'NotLicensed' }
+        CheckId          = 'DEFENDER-AIR-001'
+        Remediation      = 'Defender portal > Settings > Endpoints > Advanced features: Automated Investigation = On; Settings > Endpoints > Device groups: Automation level = Full - remediate threats automatically. Review pending actions in the Action center.'
+    }
+    Add-Setting @settingParams
+}
+else {
+    $gapParams = @{
+        Source             = 'Tenant licences'
+        Reason             = 'Subscribed SKUs could not be read (see DEFENDER-CLOUDAPPS-001)'
+        CheckId            = @('DEFENDER-AIR-001')
+        Category           = 'Security Monitoring'
+        SettingName        = @{ 'DEFENDER-AIR-001' = 'Automated Investigation and Response Remediation' }
         EvidenceSource     = '/v1.0/subscribedSkus'
         PermissionRequired = 'Organization.Read.All'
     }

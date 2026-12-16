@@ -101,7 +101,10 @@ Describe 'Get-DefenderSecureMonConfig - Defender for Cloud Apps (#1124)' {
                 param($Method, $Uri)
                 if ($Uri -like '*/subscribedSkus*') {
                     $plans = @(@{ servicePlanName = 'EXCHANGE_S_ENTERPRISE'; provisioningStatus = 'Success' })
-                    if ($script:fxLicensed) { $plans += @{ servicePlanName = 'ADALLOM_S_STANDALONE'; provisioningStatus = 'Success' } }
+                    if ($script:fxLicensed) {
+                        $plans += @{ servicePlanName = 'ADALLOM_S_STANDALONE'; provisioningStatus = 'Success' }
+                        $plans += @{ servicePlanName = 'THREAT_INTELLIGENCE'; provisioningStatus = 'Success' }
+                    }
                     return @{ value = @(@{ skuPartNumber = 'SPE_E5'; capabilityStatus = 'Enabled'; servicePlans = $plans }) }
                 }
                 return @{ value = @(@{ createdDateTime = (Get-Date).ToString('o'); currentScore = 300; maxScore = 500 }) }
@@ -123,6 +126,16 @@ Describe 'Get-DefenderSecureMonConfig - Defender for Cloud Apps (#1124)' {
         $rows = Invoke-SecureMon -Licensed $false
         $check = $rows | Where-Object { $_.CheckId -like 'DEFENDER-CLOUDAPPS-001*' }
         $check.Status | Should -Be 'NotLicensed'
+    }
+
+    It 'asks for review of AIR remediation with Defender for Office 365 Plan 2 (#1152)' {
+        $rows = Invoke-SecureMon -Licensed $true
+        ($rows | Where-Object { $_.CheckId -like 'DEFENDER-AIR-001*' }).Status | Should -Be 'Review'
+    }
+
+    It 'reports AIR remediation as not licensed without Plan 2 (#1152)' {
+        $rows = Invoke-SecureMon -Licensed $false
+        ($rows | Where-Object { $_.CheckId -like 'DEFENDER-AIR-001*' }).Status | Should -Be 'NotLicensed'
     }
 
     AfterAll {
