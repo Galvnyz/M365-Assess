@@ -211,6 +211,20 @@ Describe 'Build-ReportData' {
             $d.findings[0].references[0].title | Should -Be 'Docs'
         }
 
+        It 'carries registry narrative fields through to the finding with the real registry (#1052)' {
+            . "$PSScriptRoot/../../src/M365-Assess/Common/Import-ControlRegistry.ps1"
+            $registry = Import-ControlRegistry -ControlsPath "$PSScriptRoot/../../src/M365-Assess/controls"
+            $entry = $registry['ENTRA-ADMIN-001']
+            $f = New-Finding -CheckId 'ENTRA-ADMIN-001.1'
+            $f.PSObject.Properties.Remove('Frameworks')   # fall back to the registry mapping
+            $d = ConvertFrom-ReportDataJson (Build-ReportDataJson -AllFindings @($f) -RegistryData $registry)
+            $d.findings[0].impact | Should -Be $entry.impact
+            $d.findings[0].rationale | Should -Be $entry.rationale
+            @($d.findings[0].references).Count | Should -Be @($entry.references).Count
+            $d.findings[0].effort | Should -Be $entry.effort
+            $d.findings[0].fwMeta.'mitre-attack'.controlId | Should -Not -BeNullOrEmpty -Because 'the report derives MITRE techniques from this mapping'
+        }
+
         It 'should emit empty references when registry has no references' {
             $f = New-Finding -CheckId 'CA-LEGACYAUTH-001.1'
             $registry = @{ 'CA-LEGACYAUTH-001' = @{ riskSeverity = 'Critical'; frameworks = @{} } }

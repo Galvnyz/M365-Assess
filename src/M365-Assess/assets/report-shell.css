@@ -1295,6 +1295,7 @@ mark.search-hl {
   background: var(--surface); color: var(--text-soft);
   border: 1px solid var(--border);
 }
+.fdd-mitre-more { font-size: 10.5px; color: var(--muted); align-self: center; }
 
 .fdd-prov {
   border-top: 1px solid var(--border);
