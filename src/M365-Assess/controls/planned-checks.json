@@ -8,60 +8,6 @@
       "reason": "Microsoft 365 Backup has no read API for the Graph PowerShell SDK (403 outside Backup Controller apps); see #1097."
     },
     {
-      "checkId": "ENTRA-APPS-003",
-      "collector": "Entra",
-      "issue": 1122,
-      "reason": "Not built yet."
-    },
-    {
-      "checkId": "ENTRA-AUTHMETHOD-005",
-      "collector": "Entra",
-      "issue": 1121,
-      "reason": "Not built yet."
-    },
-    {
-      "checkId": "ENTRA-AUTHMETHOD-006",
-      "collector": "Entra",
-      "issue": 1121,
-      "reason": "Not built yet."
-    },
-    {
-      "checkId": "ENTRA-AUTHMETHOD-007",
-      "collector": "Entra",
-      "issue": 1121,
-      "reason": "Not built yet."
-    },
-    {
-      "checkId": "ENTRA-AUTHMETHOD-008",
-      "collector": "Entra",
-      "issue": 1121,
-      "reason": "Not built yet."
-    },
-    {
-      "checkId": "ENTRA-CONSENT-005",
-      "collector": "Entra",
-      "issue": 1122,
-      "reason": "Not built yet."
-    },
-    {
-      "checkId": "ENTRA-CONSENT-006",
-      "collector": "Entra",
-      "issue": 1122,
-      "reason": "Not built yet."
-    },
-    {
-      "checkId": "ENTRA-SESSION-001",
-      "collector": "Entra",
-      "issue": 1122,
-      "reason": "Not built yet."
-    },
-    {
-      "checkId": "ENTRA-SSPR-002",
-      "collector": "Entra",
-      "issue": 1121,
-      "reason": "Not built yet."
-    },
-    {
       "checkId": "INTUNE-ENCRYPTION-001",
       "collector": "Intune",
       "issue": 1125,

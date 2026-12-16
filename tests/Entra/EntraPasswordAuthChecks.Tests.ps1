@@ -85,6 +85,7 @@ Describe 'EntraPasswordAuthChecks' {
                             @{ id = 'Sms'; state = 'disabled'; '@odata.type' = '#microsoft.graph.smsAuthenticationMethodConfiguration' }
                             @{ id = 'Voice'; state = 'disabled'; '@odata.type' = '#microsoft.graph.voiceAuthenticationMethodConfiguration' }
                             @{ id = 'Email'; state = 'disabled'; '@odata.type' = '#microsoft.graph.emailAuthenticationMethodConfiguration' }
+                            @{ id = 'TemporaryAccessPass'; state = 'enabled'; isUsableOnce = $true; '@odata.type' = '#microsoft.graph.temporaryAccessPassAuthenticationMethodConfiguration' }
                         )
                         registrationEnforcement = @{
                             authenticationMethodsRegistrationCampaign = @{
@@ -92,6 +93,8 @@ Describe 'EntraPasswordAuthChecks' {
                                 includeTargets = @( @{ id = 'all_users'; targetType = 'group' } )
                             }
                         }
+                        policyMigrationState             = 'migrationComplete'
+                        reportSuspiciousActivitySettings = @{ state = 'enabled' }
                         # Modern Graph shape: system-preferred MFA is GA and default-on, so Graph
                         # omits systemCredentialPreferences unless it has been explicitly changed.
                     }
@@ -124,6 +127,9 @@ Describe 'EntraPasswordAuthChecks' {
                 }
                 '*/beta/reports/authenticationMethods/userRegistrationDetails*' {
                     return @{ value = @() }
+                }
+                '*/v1.0/policies/authorizationPolicy' {
+                    return @{ allowedToUseSSPR = $false }
                 }
                 default {
                     return @{ value = @() }
@@ -215,6 +221,30 @@ Describe 'EntraPasswordAuthChecks' {
         $check = $settings | Where-Object { $_.Setting -eq 'System-Preferred MFA' }
         $check | Should -Not -BeNullOrEmpty
         $check.Status | Should -Be 'Pass'
+    }
+
+    It 'Authentication methods policy migration passes when complete (#1121)' {
+        $check = $settings | Where-Object { $_.Setting -eq 'Authentication Methods Policy Migration' }
+        $check | Should -Not -BeNullOrEmpty
+        $check.Status | Should -Be 'Pass'
+        $check.CheckId | Should -BeLike 'ENTRA-AUTHMETHOD-005*'
+    }
+
+    It 'Report suspicious activity passes when enabled (#1121)' {
+        $check = $settings | Where-Object { $_.Setting -eq 'Report Suspicious Activity' }
+        $check.Status | Should -Be 'Pass'
+        $check.CheckId | Should -BeLike 'ENTRA-AUTHMETHOD-006*'
+    }
+
+    It 'Temporary Access Pass passes when enabled and single-use (#1121)' {
+        ($settings | Where-Object { $_.Setting -eq 'Temporary Access Pass Enabled' }).Status | Should -Be 'Pass'
+        ($settings | Where-Object { $_.Setting -eq 'Temporary Access Pass Single-Use' }).Status | Should -Be 'Pass'
+    }
+
+    It 'SSPR for administrator accounts passes when turned off (#1121)' {
+        $check = $settings | Where-Object { $_.Setting -eq 'SSPR for Administrator Accounts' }
+        $check.Status | Should -Be 'Pass'
+        $check.CheckId | Should -BeLike 'ENTRA-SSPR-002*'
     }
 
     It 'Password expiration passes when set to never expire' {
@@ -320,7 +350,12 @@ Describe 'EntraPasswordAuthChecks - Modern schema with disabled states' {
                         }
                         # System-preferred MFA explicitly disabled by the admin.
                         systemCredentialPreferences = @{ state = 'disabled' }
+                        policyMigrationState             = 'migrationInProgress'
+                        reportSuspiciousActivitySettings = @{ state = 'disabled' }
                     }
+                }
+                '*/v1.0/policies/authorizationPolicy' {
+                    return @{ allowedToUseSSPR = $true }
                 }
                 '*/v1.0/groupSettings' { return @{ value = @() } }
                 '*/v1.0/domains' {
@@ -371,6 +406,23 @@ Describe 'EntraPasswordAuthChecks - Modern schema with disabled states' {
         $check = $settings | Where-Object { $_.Setting -eq 'System-Preferred MFA' }
         $check | Should -Not -BeNullOrEmpty
         $check.Status | Should -Be 'Fail' -Because 'the admin explicitly turned it off'
+    }
+
+    It 'Authentication methods policy migration fails while still in progress (#1121)' {
+        ($settings | Where-Object { $_.Setting -eq 'Authentication Methods Policy Migration' }).Status | Should -Be 'Fail'
+    }
+
+    It 'Report suspicious activity fails when disabled (#1121)' {
+        ($settings | Where-Object { $_.Setting -eq 'Report Suspicious Activity' }).Status | Should -Be 'Fail'
+    }
+
+    It 'Temporary Access Pass fails when absent and single-use is informational (#1121)' {
+        ($settings | Where-Object { $_.Setting -eq 'Temporary Access Pass Enabled' }).Status | Should -Be 'Fail'
+        ($settings | Where-Object { $_.Setting -eq 'Temporary Access Pass Single-Use' }).Status | Should -Be 'Info'
+    }
+
+    It 'SSPR for administrator accounts fails when admins can use SSPR (#1121)' {
+        ($settings | Where-Object { $_.Setting -eq 'SSPR for Administrator Accounts' }).Status | Should -Be 'Fail'
     }
 
     AfterAll {
@@ -595,7 +647,9 @@ Describe 'EntraPasswordAuthChecks - Modern schema with default states' {
                                     displayAppInformationRequiredState = @{ state = 'enabled' }
                                 }
                             }
+                            @{ id = 'TemporaryAccessPass'; state = 'enabled'; isUsableOnce = $false; '@odata.type' = '#microsoft.graph.temporaryAccessPassAuthenticationMethodConfiguration' }
                         )
+                        reportSuspiciousActivitySettings = @{ state = 'default' }
                         registrationEnforcement = @{
                             authenticationMethodsRegistrationCampaign = @{
                                 state          = 'disabled'
@@ -642,6 +696,18 @@ Describe 'EntraPasswordAuthChecks - Modern schema with default states' {
         $pwSettings  = $null
 
         . "$PSScriptRoot/../../src/M365-Assess/Entra/EntraPasswordAuthChecks.ps1"
+    }
+
+    It 'Report suspicious activity needs review when left Microsoft-managed (#1121)' {
+        ($settings | Where-Object { $_.Setting -eq 'Report Suspicious Activity' }).Status | Should -Be 'Review'
+    }
+
+    It 'Temporary Access Pass single-use fails when passes can be reused (#1121)' {
+        ($settings | Where-Object { $_.Setting -eq 'Temporary Access Pass Single-Use' }).Status | Should -Be 'Fail'
+    }
+
+    It 'Authentication methods policy migration needs review when Graph omits the state (#1121)' {
+        ($settings | Where-Object { $_.Setting -eq 'Authentication Methods Policy Migration' }).Status | Should -Be 'Review'
     }
 
     It 'Authenticator fatigue protection passes when number matching is at default (Microsoft-managed)' {
