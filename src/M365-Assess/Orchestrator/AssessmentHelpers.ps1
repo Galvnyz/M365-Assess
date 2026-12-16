@@ -443,7 +443,7 @@ function Resolve-AssessmentSection {
         [string[]]$Section
     )
 
-    if ($Section -notcontains 'All') { return , @($Section) }
+    if ($Section -notcontains 'All') { return $Section }
 
     $expanded = [System.Collections.Generic.List[string]]::new()
     foreach ($name in @('Tenant','Identity','Licensing','Email','Intune','Security',
@@ -454,5 +454,5 @@ function Resolve-AssessmentSection {
     foreach ($name in $Section) {
         if ($name -ne 'All' -and $expanded -notcontains $name) { $expanded.Add($name) }
     }
-    return , $expanded.ToArray()
+    return $expanded.ToArray()
 }

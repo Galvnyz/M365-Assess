@@ -614,7 +614,7 @@ $dnsCollector      = $maps.DnsCollector
 # Section 'All' — expand shorthand to full section list
 # ------------------------------------------------------------------
 # Sections named alongside 'All' (e.g. Compromise, which 'All' never implies) are kept.
-$Section = Resolve-AssessmentSection -Section $Section
+$Section = @(Resolve-AssessmentSection -Section $Section)
 
 # ------------------------------------------------------------------
 # ListBaselines — display saved snapshots and exit (no assessment)
