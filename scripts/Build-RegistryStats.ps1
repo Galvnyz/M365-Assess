@@ -107,6 +107,27 @@ foreach ($regCheck in $checks) {
     }
 }
 
+# Catalog-relative coverage (#1094): distinct controls mapped by checks a collector
+# actually emits, normalized to each catalog's granularity (scripts/CatalogCoverage.ps1).
+. (Join-Path -Path $RepoRoot -ChildPath 'scripts/CatalogCoverage.ps1')
+$emittedControlIds = @{}
+foreach ($regCheck in $checks) {
+    if (-not $regCheck.frameworks -or $emittedIds -notcontains $regCheck.checkId) { continue }
+    foreach ($prop in $regCheck.frameworks.PSObject.Properties) {
+        if (-not $emittedControlIds.ContainsKey($prop.Name)) {
+            $emittedControlIds[$prop.Name] = [System.Collections.Generic.HashSet[string]]::new()
+        }
+        foreach ($cid in ([string]$prop.Value.controlId) -split '[;,]') {
+            $trimmed = $cid.Trim()
+            if ($trimmed) { [void]$emittedControlIds[$prop.Name].Add($trimmed) }
+        }
+    }
+}
+$catalogStats = foreach ($key in ($frameworkDefs.Keys | Sort-Object)) {
+    $ids = if ($emittedControlIds.ContainsKey($key)) { [string[]]@($emittedControlIds[$key]) } else { [string[]]@() }
+    Get-CatalogCoverage -FrameworkKey $key -ControlIds $ids -Definition $frameworkDefs[$key]
+}
+
 # CISA SCuBA product pillars from controlId prefixes (MS.<PRODUCT>.x.y).
 # Labels come from scoring.products, falling back to the groups map (which the
 # Framework-Taxonomy test guarantees covers every registry-mapped MS.* key).
@@ -115,7 +136,13 @@ $scubaGroups = @{}
 if ($frameworkDefs.ContainsKey('cisa-scuba')) {
     if ($frameworkDefs['cisa-scuba'].scoring.products) {
         foreach ($prop in $frameworkDefs['cisa-scuba'].scoring.products.PSObject.Properties) {
-            $scubaProducts[$prop.Name.ToUpperInvariant()] = @{ Label = $prop.Value.label; Mapped = 0 }
+            $scubaProducts[$prop.Name.ToUpperInvariant()] = @{
+                Label    = $prop.Value.label
+                Mapped   = 0
+                Total    = if ($prop.Value.policies) { @($prop.Value.policies).Count } else { $null }
+                Policies = @($prop.Value.policies | Where-Object { $_ })
+                Stale    = 0
+            }
         }
     }
     if ($frameworkDefs['cisa-scuba'].groups) {
@@ -130,9 +157,16 @@ if ($frameworkStats.ContainsKey('cisa-scuba')) {
             $product = $Matches[1].ToUpperInvariant()
             if (-not $scubaProducts.Contains($product)) {
                 $label = if ($scubaGroups.ContainsKey("MS.$product")) { $scubaGroups["MS.$product"] } else { $product }
-                $scubaProducts[$product] = @{ Label = $label; Mapped = 0 }
+                $scubaProducts[$product] = @{ Label = $label; Mapped = 0; Total = $null; Policies = @(); Stale = 0 }
             }
             $scubaProducts[$product].Mapped++
+            # Stale: the catalog enumerates this product's policies and the ID is not
+            # among them, or the product is missing from the catalog altogether.
+            $productPolicies = $scubaProducts[$product].Policies
+            if (($productPolicies.Count -gt 0 -and $productPolicies -notcontains $cid) -or
+                ($null -eq $scubaProducts[$product].Total -and $scubaGroups.Count -gt 0 -and -not $scubaGroups.ContainsKey("MS.$product"))) {
+                $scubaProducts[$product].Stale++
+            }
         }
     }
 }
@@ -177,7 +211,7 @@ $coverage = [System.Text.StringBuilder]::new()
 [void]$coverage.AppendLine()
 [void]$coverage.AppendLine('## Per-framework mapping coverage')
 [void]$coverage.AppendLine()
-[void]$coverage.AppendLine('"Checks mapped" counts registry checks carrying a mapping for the framework; "distinct controls" counts the unique framework control IDs those mappings reference. Coverage relative to a framework''s full control catalog needs the framework''s own denominator — the registry only knows what is mapped, so an unmapped control is invisible here (see the SCuBA pillar table below for a worked example).')
+[void]$coverage.AppendLine('"Checks mapped" counts registry checks carrying a mapping for the framework; "distinct controls" counts the unique framework control IDs those mappings reference. Raw distinct counts can exceed a catalog''s size because mappings are often finer-grained than the catalog; the next section normalizes them.')
 [void]$coverage.AppendLine()
 [void]$coverage.AppendLine('| Framework key | Report view | Checks mapped | Distinct controls mapped | Avg checks / control |')
 [void]$coverage.AppendLine('|---|---|---|---|---|')
@@ -189,14 +223,51 @@ foreach ($fw in $orderedFw) {
     [void]$coverage.AppendLine("| ``$($fw.Key)`` | $hasView | $($fw.Value.Checks) | $controlCount | $depth |")
 }
 [void]$coverage.AppendLine()
+[void]$coverage.AppendLine('## Catalog coverage')
+[void]$coverage.AppendLine()
+[void]$coverage.AppendLine('How much of each framework''s catalog the checks that run (emitted by a collector) reach. Registry mappings are often finer-grained than the catalog (SOC 2 points of focus, CMMC assessment objectives, PCI DSS sub-requirements, MITRE sub-techniques), so mapped IDs are first normalized to the catalog''s own granularity (`scripts/CatalogCoverage.ps1`): `CC6.1-POF3` counts as `CC6.1`, `AC.L2-3.1.1[a]` as practice `3.1.1`, `8.3.10` as requirement `8.3`, `T1059.001` as `T1059`. Where the framework file enumerates its catalog (SOC 2 and HIPAA criteria, SCuBA policies), that list is the denominator and any mapped ID matching no entry is counted as outside the catalog; otherwise the denominator is `totalControls`.')
+[void]$coverage.AppendLine()
+[void]$coverage.AppendLine('**What this is not:** a percentage here means at least one check that runs is *mapped* to the control. It is not assurance that the control is met, and a single check rarely satisfies a whole control. "Outside catalog" IDs are mappings below or beside the catalog the denominator counts (CMMC Level 3, NIST 800-171 NFO controls, ISO management clauses, criteria the file does not enumerate) or stale IDs that no longer exist in it.')
+[void]$coverage.AppendLine()
+[void]$coverage.AppendLine('| Framework key | Catalog controls covered | Catalog size | % of catalog | Mapped IDs outside catalog | Catalog source |')
+[void]$coverage.AppendLine('|---|---|---|---|---|---|')
+foreach ($row in $catalogStats) {
+    $pct = if ($null -ne $row.Percent) { "$($row.Percent)%" } else { '—' }
+    $source = if ($row.Enumerated) { 'enumerated in framework file' } else { '`totalControls`' }
+    [void]$coverage.AppendLine("| ``$($row.FrameworkKey)`` | $($row.Covered) | $($row.Total) | $pct | $($row.Outside.Count) | $source |")
+}
+[void]$coverage.AppendLine()
+$withOutside = @($catalogStats | Where-Object { $_.Outside.Count -gt 0 })
+if ($withOutside.Count -gt 0) {
+    [void]$coverage.AppendLine('<details><summary>Mapped IDs outside each catalog</summary>')
+    [void]$coverage.AppendLine()
+    foreach ($row in $withOutside) {
+        [void]$coverage.AppendLine("- ``$($row.FrameworkKey)`` ($($row.Outside.Count)): $(($row.Outside | ForEach-Object { '`' + $_ + '`' }) -join ', ')")
+    }
+    [void]$coverage.AppendLine()
+    [void]$coverage.AppendLine('</details>')
+    [void]$coverage.AppendLine()
+}
+$withUnmapped = @($catalogStats | Where-Object { $_.Enumerated -and $_.Unmapped.Count -gt 0 })
+if ($withUnmapped.Count -gt 0) {
+    [void]$coverage.AppendLine('<details><summary>Enumerated catalog entries no check that runs is mapped to</summary>')
+    [void]$coverage.AppendLine()
+    foreach ($row in $withUnmapped) {
+        [void]$coverage.AppendLine("- ``$($row.FrameworkKey)`` ($($row.Unmapped.Count)): $(($row.Unmapped | ForEach-Object { '`' + $_ + '`' }) -join ', ')")
+    }
+    [void]$coverage.AppendLine()
+    [void]$coverage.AppendLine('</details>')
+    [void]$coverage.AppendLine()
+}
 [void]$coverage.AppendLine('## CISA SCuBA product pillars')
 [void]$coverage.AppendLine()
-[void]$coverage.AppendLine('Distinct SCuBA policy IDs mapped, by product prefix (`MS.<PRODUCT>.*`). Products with zero mapped policies are coverage gaps, not absences of the product from SCuBA.')
+[void]$coverage.AppendLine('Distinct SCuBA policy IDs mapped (all registry checks), by product prefix (`MS.<PRODUCT>.*`). Products with zero mapped policies are coverage gaps, not absences of the product from SCuBA. "Stale" counts mapped IDs that the catalog no longer contains; "In catalog" comes from the per-product policy lists when the framework file has them.')
 [void]$coverage.AppendLine()
-[void]$coverage.AppendLine('| Product | Label | Distinct policies mapped |')
-[void]$coverage.AppendLine('|---|---|---|')
+[void]$coverage.AppendLine('| Product | Label | Distinct policies mapped | In catalog | Stale |')
+[void]$coverage.AppendLine('|---|---|---|---|---|')
 foreach ($key in $scubaProducts.Keys) {
-    [void]$coverage.AppendLine("| MS.$key | $($scubaProducts[$key].Label) | $($scubaProducts[$key].Mapped) |")
+    $total = if ($null -ne $scubaProducts[$key].Total) { $scubaProducts[$key].Total } else { '—' }
+    [void]$coverage.AppendLine("| MS.$key | $($scubaProducts[$key].Label) | $($scubaProducts[$key].Mapped) | $total | $($scubaProducts[$key].Stale) |")
 }
 [void]$coverage.AppendLine()
 [void]$coverage.AppendLine('## Per-collector check counts')
