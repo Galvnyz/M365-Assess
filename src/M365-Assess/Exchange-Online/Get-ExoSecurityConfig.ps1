@@ -481,16 +481,21 @@ try {
     else {
         $sampleSize = @($mailboxes).Count
         $disabledAudit = @($mailboxes | Where-Object { -not $_.AuditEnabled })
+        # The read stops at 50 mailboxes; say so wherever the result is shown (#1050).
+        $sampleNote = if ($sampleSize -ge 50) {
+            'Sample: only the first 50 user mailboxes returned by Exchange Online were checked; other mailboxes were not read. Organization-wide auditing is checked separately (EXO-AUDIT-001).'
+        } else { "All $sampleSize user mailboxes were checked." }
 
         if ($disabledAudit.Count -eq 0) {
             $settingParams = @{
                 Category         = 'Audit'
                 Setting          = "Mailbox Auditing (sample of $sampleSize)"
-                CurrentValue     = "All $sampleSize sampled mailboxes have auditing enabled"
+                CurrentValue     = $(if ($sampleSize -ge 50) { "All $sampleSize sampled mailboxes have auditing enabled (first 50 only)" } else { "All $sampleSize mailboxes have auditing enabled" })
                 RecommendedValue = 'AuditEnabled = True'
                 Status           = 'Pass'
                 CheckId          = 'EXO-AUDIT-003'
                 Remediation      = 'No action needed.'
+                Limitations      = $sampleNote
             }
             Add-Setting @settingParams
         }
@@ -505,6 +510,7 @@ try {
                 Status           = 'Fail'
                 CheckId          = 'EXO-AUDIT-003'
                 Remediation      = 'Run: Set-Mailbox -Identity <UPN> -AuditEnabled $true. Or org-wide: Set-OrganizationConfig -AuditDisabled $false. Exchange admin center > Compliance management > Auditing.'
+                Limitations      = $sampleNote
             }
             Add-Setting @settingParams
         }

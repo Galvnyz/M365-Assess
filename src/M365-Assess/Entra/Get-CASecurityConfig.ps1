@@ -1274,33 +1274,39 @@ try {
     }
 
     if ($groupIdSet.Count -gt 0) {
-        # Cap lookups to 50 IDs to prevent slow runs on tenants with many group-targeted policies
-        $groupIdsToCheck = @($groupIdSet)[0..([Math]::Min($groupIdSet.Count, 50) - 1)]
+        # Every referenced group is checked, 1000 ids per request (#1050). The
+        # former per-group lookup stopped at 50 and still reported "None".
+        $groupIdsToCheck = @($groupIdSet)
         $staleGroupIds = [System.Collections.Generic.HashSet[string]]::new()
         $groupLookupErrors = [System.Collections.Generic.List[string]]::new()
-        foreach ($gid in $groupIdsToCheck) {
+        for ($i = 0; $i -lt $groupIdsToCheck.Count; $i += 1000) {
+            $chunk = @($groupIdsToCheck[$i..([Math]::Min($i + 999, $groupIdsToCheck.Count - 1))])
             try {
-                $null = Invoke-SafeGraphRequest -Method GET -Uri ('/v1.0/groups/' + $gid + '?$select=id') -ErrorAction Stop
+                $lookupParams = @{
+                    Method      = 'POST'
+                    Uri         = '/v1.0/directoryObjects/getByIds'
+                    Body        = @{ ids = $chunk; types = @('group') }
+                    ErrorAction = 'Stop'
+                }
+                $found = Invoke-SafeGraphRequest @lookupParams
+                $foundIds = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+                foreach ($obj in @($found['value'])) { if ($obj -and $obj['id']) { [void]$foundIds.Add([string]$obj['id']) } }
+                foreach ($gid in $chunk) { if (-not $foundIds.Contains($gid)) { [void]$staleGroupIds.Add($gid) } }
             }
             catch {
-                if ("$_" -match '404|ResourceNotFound|Request_ResourceNotFound') {
-                    [void]$staleGroupIds.Add($gid)
-                }
-                else {
-                    # Any other error means the group was not verified, not that it exists.
-                    $groupLookupErrors.Add("$_")
-                }
+                # The groups in this chunk were not verified, not found missing.
+                $groupLookupErrors.Add("$_")
             }
         }
         if ($groupLookupErrors.Count -gt 0) {
             # A stale reference that was found is still a valid Fail; only a clean
             # result is unsupported when some groups could not be checked (#1048).
             $gapParams = @{
-                Source             = "$($groupLookupErrors.Count) of $($groupIdsToCheck.Count) group lookups"
+                Source             = "group lookups for $($groupIdsToCheck.Count) referenced group(s)"
                 Reason             = $groupLookupErrors[0]
                 CheckId            = @('CA-STALEREF-001')
                 Status             = @('Pass')
-                EvidenceSource     = '/v1.0/groups/{id}'
+                EvidenceSource     = '/v1.0/directoryObjects/getByIds'
                 PermissionRequired = 'Group.Read.All'
             }
             Register-EvidenceGap @gapParams
@@ -1319,7 +1325,7 @@ try {
             $settingParams = @{
                 Category         = 'Conditional Access'
                 Setting          = 'Stale Group References in CA Policies'
-                CurrentValue     = 'None'
+                CurrentValue     = "None ($($groupIdsToCheck.Count) referenced group(s) checked)"
                 RecommendedValue = 'All referenced groups should exist'
                 Status           = 'Pass'
                 CheckId          = 'CA-STALEREF-001'

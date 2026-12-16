@@ -671,8 +671,9 @@ Describe 'Get-CASecurityConfig - CA-STALEREF-001 Fail path' {
             if ($Uri -like '*roleAssignments*') {
                 return @{ value = @() }
             }
-            if ($Uri -like "*groups/$staleGroupId*") {
-                throw "Request_ResourceNotFound: Resource '$staleGroupId' does not exist."
+            if ($Uri -like '*directoryObjects/getByIds*') {
+                # Graph returns only the objects that exist; the deleted group is absent.
+                return @{ value = @() }
             }
             return @{
                 value = @(
@@ -1022,6 +1023,46 @@ Describe 'Get-CASecurityConfig - policy scope (#1050)' {
     It 'passes a legacy-auth block for all users, all apps and both client types' {
         $policy = New-ScopePolicy -Name 'legacy-full' -Grant @('block') -ClientApps @('exchangeActiveSync', 'other')
         (Invoke-CaWithPolicies -Policies @($policy) | Where-Object { $_.Setting -eq 'Legacy Authentication Blocked' }).Status | Should -Be 'Pass'
+    }
+
+    AfterAll {
+        Remove-Item Function:\Update-CheckProgress -ErrorAction SilentlyContinue
+    }
+}
+
+# #1050: every referenced group is checked, not the first 50.
+Describe 'Get-CASecurityConfig - CA-STALEREF-001 reads every referenced group (#1050)' {
+    BeforeAll {
+        function global:Update-CheckProgress { param($CheckId, $Setting, $Status) }
+        function Get-MgContext { return @{ TenantId = 'test-tenant-id' } }
+
+        # 60 referenced groups; only the 60th is deleted. A 50-group sample missed it.
+        $script:refGroups = @(1..60 | ForEach-Object { '00000000-0000-0000-0000-{0:D12}' -f $_ })
+        Mock Invoke-MgGraphRequest {
+            param($Method, $Uri, $Body)
+            if ($Uri -like '*identitySecurityDefaultsEnforcementPolicy*') { return @{ isEnabled = $false } }
+            if ($Uri -like '*directoryObjects/getByIds*') {
+                return @{ value = @($Body.ids | Where-Object { $_ -ne $script:refGroups[59] } | ForEach-Object { @{ id = $_ } }) }
+            }
+            if ($Uri -like '*conditionalAccess/policies*') {
+                return @{ value = @(
+                    @{
+                        id = 'ca-many'; displayName = 'Many groups'; state = 'enabled'
+                        conditions = @{ users = @{ includeGroups = $script:refGroups } }
+                        grantControls = @{ builtInControls = @('mfa') }
+                    }
+                ) }
+            }
+            return @{ value = @() }
+        }
+
+        . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
+        . "$PSScriptRoot/../../src/M365-Assess/Entra/Get-CASecurityConfig.ps1"
+    }
+
+    It 'finds a deleted group beyond the first 50' {
+        $check = $settings | Where-Object { $_.Setting -eq 'Stale Group References in CA Policies' }
+        $check.Status | Should -Be 'Fail'
     }
 
     AfterAll {

@@ -212,6 +212,28 @@ Describe 'Get-ExoSecurityConfig' {
         Remove-Item Function:\Update-CheckProgress -ErrorAction SilentlyContinue
     }
 
+    # Issue #1050: the mailbox audit check reads 50 mailboxes and must say so.
+    Context 'mailbox audit sample' {
+        It 'states the 50-mailbox sample in CurrentValue and Limitations' {
+            Mock Get-Mailbox -ParameterFilter { $RecipientTypeDetails -eq 'UserMailbox' } {
+                return @(1..50 | ForEach-Object { [PSCustomObject]@{ UserPrincipalName = "user$_@contoso.com"; AuditEnabled = $true } })
+            }
+            . "$PSScriptRoot/../../src/M365-Assess/Exchange-Online/Get-ExoSecurityConfig.ps1"
+            $check = $settings | Where-Object { $_.CheckId -like 'EXO-AUDIT-003*' }
+            $check.CurrentValue | Should -Match 'first 50 only'
+            $check.Limitations | Should -Match 'only the first 50 user mailboxes'
+        }
+
+        It 'does not call a smaller tenant a sample' {
+            Mock Get-Mailbox -ParameterFilter { $RecipientTypeDetails -eq 'UserMailbox' } {
+                return @([PSCustomObject]@{ UserPrincipalName = 'user1@contoso.com'; AuditEnabled = $true })
+            }
+            . "$PSScriptRoot/../../src/M365-Assess/Exchange-Online/Get-ExoSecurityConfig.ps1"
+            $check = $settings | Where-Object { $_.CheckId -like 'EXO-AUDIT-003*' }
+            $check.Limitations | Should -Be 'All 1 user mailboxes were checked.'
+        }
+    }
+
     # Issue #1048 / #1050: shared mailbox sign-in must read every mailbox and
     # never count an unread account as disabled.
     Context 'shared mailbox account lookups' {
