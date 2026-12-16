@@ -204,8 +204,25 @@ Describe 'Get-DefenderSecurityConfig' {
         $categories.Count | Should -BeGreaterOrEqual 5
     }
 
-    It 'Produces at least 25 settings for a fully licensed tenant' {
-        $settings.Count | Should -BeGreaterOrEqual 25
+    # Exact set (#1053): a count floor still passed when checks vanished.
+    It 'emits exactly the expected checks' {
+        $expected = @(
+            'DEFENDER-ANTIMALWARE-001'
+            'DEFENDER-ANTIMALWARE-002'
+            'DEFENDER-ANTIPHISH-001'
+            'DEFENDER-ANTISPAM-001'
+            'DEFENDER-ANTISPAM-002'
+            'DEFENDER-MALWARE-002'
+            'DEFENDER-OUTBOUND-001'
+            'DEFENDER-PRIORITY-001'
+            'DEFENDER-PRIORITY-002'
+            'DEFENDER-SAFEATTACH-001'
+            'DEFENDER-SAFEATTACH-002'
+            'DEFENDER-SAFELINKS-001'
+            'DEFENDER-ZAP-001'
+        )
+        $actual = @($settings | ForEach-Object { $_.CheckId -replace '\.\d+$', '' } | Where-Object { $_ } | Sort-Object -Unique)
+        $actual | Should -Be $expected
     }
 
     AfterAll {

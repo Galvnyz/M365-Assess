@@ -175,8 +175,31 @@ Describe 'Get-TeamsSecurityConfig' {
         $categories.Count | Should -BeGreaterOrEqual 3
     }
 
-    It 'Returns at least 17 checks' {
-        $settings.Count | Should -BeGreaterOrEqual 17
+    # Exact set (#1053): a count floor still passed when checks vanished.
+    It 'emits exactly the expected checks' {
+        $expected = @(
+            'TEAMS-APPS-001'
+            'TEAMS-APPS-002'
+            'TEAMS-CLIENT-001'
+            'TEAMS-CLIENT-002'
+            'TEAMS-EXTACCESS-001'
+            'TEAMS-EXTACCESS-002'
+            'TEAMS-EXTACCESS-003'
+            'TEAMS-EXTACCESS-004'
+            'TEAMS-INFO-001'
+            'TEAMS-MEETING-001'
+            'TEAMS-MEETING-002'
+            'TEAMS-MEETING-003'
+            'TEAMS-MEETING-004'
+            'TEAMS-MEETING-005'
+            'TEAMS-MEETING-006'
+            'TEAMS-MEETING-007'
+            'TEAMS-MEETING-008'
+            'TEAMS-MEETING-009'
+            'TEAMS-REPORTING-001'
+        )
+        $actual = @($settings | ForEach-Object { $_.CheckId -replace '\.\d+$', '' } | Where-Object { $_ } | Sort-Object -Unique)
+        $actual | Should -Be $expected
     }
 
     AfterAll {
