@@ -6,6 +6,12 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ### Added
 
+- **CIS Microsoft 365 v7.0.0 report view, now the default headline (#1096)**: the
+  report and CheckID sync pick up the new `cis-m365-v7` framework (CheckID 3.6.0;
+  139 of 160 v7 recommendations mapped). With no `-HeadlineFramework`, reports
+  open on CIS v7 when it is present and fall back to v6.0.1, which stays
+  selectable. The framework sync now skips a framework file a CheckID tag does not
+  have instead of saving the 404 page.
 - **Microsoft 365 Copilot licence inventory (#1139)**: `COPILOT-LICENSE-001` reports
   how many Copilot seats are purchased and assigned, detected by service plan so
   enterprise, business and add-on SKUs all count. It is the first Copilot check from

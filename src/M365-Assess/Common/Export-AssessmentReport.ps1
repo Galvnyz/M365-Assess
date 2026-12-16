@@ -45,7 +45,7 @@
     Framework id(s) that headline the report's Executive Briefing first screen.
     Unknown ids are dropped with a warning (Invoke-M365Assessment validates with
     a hard throw before calling this script). When empty, the React app defaults
-    to CIS Microsoft 365 (cis-m365-v6).
+    to the newest CIS Microsoft 365 benchmark present (cis-m365-v7, else v6).
 .EXAMPLE
     PS> .\Common\Export-AssessmentReport.ps1 -AssessmentFolder '.\M365-Assessment\Assessment_20260306_195618'
 .NOTES
