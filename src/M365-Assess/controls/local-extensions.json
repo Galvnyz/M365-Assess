@@ -454,5 +454,34 @@
       "rationale": "Per-partner trust and automatic invitation redemption are legitimate, but stale entries keep extending trust to organisations you no longer work with.",
       "scfWeighting": 3
     }
+  },
+  {
+    "checkId": "COPILOT-LICENSE-001",
+    "name": "Inventory Microsoft 365 Copilot licences before enabling Copilot governance checks",
+    "category": "Copilot",
+    "collector": "Entra",
+    "hasAutomatedCheck": true,
+    "licensing": {
+      "minimum": "E3"
+    },
+    "frameworks": {
+      "nist-800-53": {
+        "controlId": "CM-8"
+      },
+      "iso-27001": {
+        "controlId": "5.9"
+      },
+      "nist-csf": {
+        "controlId": "ID.AM-02"
+      },
+      "soc2": {
+        "controlId": "CC6.1"
+      }
+    },
+    "impactRating": {
+      "severity": "Low",
+      "rationale": "Copilot grounds answers on everything a user can reach, so licensed seats tell you when oversharing and DLP gaps become exposure. The check is an inventory and the gate for the other Copilot checks.",
+      "scfWeighting": 2
+    }
   }
 ]

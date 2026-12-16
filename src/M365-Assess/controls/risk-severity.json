@@ -315,6 +315,7 @@
     "ENTRA-GDAP-002": "Medium",
     "ENTRA-XTAP-001": "Medium",
     "ENTRA-XTAP-002": "Low",
-    "ENTRA-SSPR-003": "High"
+    "ENTRA-SSPR-003": "High",
+    "COPILOT-LICENSE-001": "Low"
   }
 }
