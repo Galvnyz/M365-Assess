@@ -35,9 +35,13 @@ M365-Assess repo
 | `frameworks/cmmc.json` | CMMC 2.0 practice/domain definitions |
 | `frameworks/essential-eight.json` | Australian Essential Eight maturity model |
 | `frameworks/fedramp.json` | FedRAMP control baselines |
+| `frameworks/gdpr.json` | EU GDPR articles |
 | `frameworks/hipaa.json` | HIPAA Security Rule safeguards |
 | `frameworks/iso-27001.json` | ISO 27001:2022 Annex A controls |
+| `frameworks/iso-27017.json` | ISO/IEC 27017:2015 cloud controls |
 | `frameworks/mitre-attack.json` | MITRE ATT&CK technique mappings |
+| `frameworks/nis2.json` | EU NIS2 Directive articles |
+| `frameworks/nist-800-171.json` | NIST SP 800-171 Rev 2 requirement families |
 | `frameworks/nist-800-53-r5.json` | NIST 800-53 Rev 5 with Low/Moderate/High/Privacy baselines |
 | `frameworks/nist-csf.json` | NIST CSF 2.0 function/category mappings |
 | `frameworks/pci-dss-v4.json` | PCI DSS v4.0.1 requirement definitions |
@@ -45,7 +49,7 @@ M365-Assess repo
 | `frameworks/stig.json` | DISA STIG M365 rules |
 
 <!-- registry-stats:files:begin -->
-`registry.json` currently contains **298 checks** across **17 collector families**, including **11 local extension checks**. Mappings span **20 framework keys**, 15 of which have report-view definitions in `frameworks/`.
+`registry.json` currently contains **298 checks** across **17 collector families**, including **11 local extension checks**. Mappings span **20 framework keys**, 19 of which have report-view definitions in `frameworks/`.
 <!-- registry-stats:files:end -->
 
 ## Updating Registry Data

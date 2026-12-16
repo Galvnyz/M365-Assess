@@ -4,6 +4,14 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ## [Unreleased]
 
+### Added
+
+- **Four more framework views (#1093)**: NIST SP 800-171 Rev 2, ISO/IEC 27017,
+  EU NIS2 and EU GDPR now appear in the HTML report, the XLSX matrix and the
+  framework catalog, and work with `-HeadlineFramework`. The registry already
+  mapped checks to them (284, 263, 80 and 11 checks); only the framework
+  definitions were missing. The CheckID sync now fetches these files.
+
 ## [2.15.0] - 2026-12-16
 
 Opens **Compromise Indicators** with an opt-in hunt for signs of an existing
