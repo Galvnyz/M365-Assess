@@ -63,6 +63,8 @@ For each emission site, the question is one of three things:
 
 - **ENTRA-ADMIN-004 incomplete-coverage Review emission** (#1073, fits the existing ceiling of 70): the check used to Pass ("All 0 admin(s) ...") when Global Administrators were missing from the MFA registration report, for example when the role is held through a role-assignable group. Group members are now expanded and each admin is looked up; when an admin has no registration record and no verified Fail or Warning applies, the check emits Review naming the admins that could not be evaluated. Genuine limitation: the registration report has no entry for some accounts, so their MFA state cannot be read from Graph.
 
+- **ENTRA-BREAKGLASS-002 Review emission** (#1123, ceiling 90 -> 91): "Ensure emergency access account activity is monitored" is met by a Microsoft Sentinel or Azure Monitor alert rule on the sign-in logs, or a Defender XDR custom detection. None of these is readable through Microsoft Graph with the collector's scopes, so the check always emits Review, naming the emergency access accounts and their last sign-in so the reviewer knows which alert to look for. Genuine limitation. The other #1120-#1123 checks report a failed read through `Register-EvidenceGap` (Unknown, not counted here) and a missing Entra ID P2 licence as `NotLicensed`.
+
 ### Triage pending (representative — not exhaustive)
 
 - `EntraPasswordAuthChecks.ps1` — 9 Review emissions (was 8; ENTRA-PASSWORD-001 now emits Review instead of Fail when Graph returns no `passwordValidityPeriodInDays` for a verified domain, typically a federated one whose identity provider owns password policy, #1076. Fits the existing ceiling of 70).
@@ -71,7 +73,7 @@ For each emission site, the question is one of three things:
 
 ## Lock-down regression
 
-`tests/Behavior/Status-Emission-Audit.Tests.ps1` asserts the count of Review / Unknown / Skipped emissions stays at or below the current ceiling (90 / 36 / 27 as of 2026-12-16, #1050). The scan matches both `Status = 'X'` and the `-Status 'X'` parameter form, and leaves out the shared helpers that choose Unknown centrally from structured input (`Common/SecurityConfigHelper.ps1`, `Common/Get-CollectionCoverage.ps1`, `Orchestrator/Get-NotEvaluatedResult.ps1`). When a new per-site emission is added the test fails, forcing the contributor to:
+`tests/Behavior/Status-Emission-Audit.Tests.ps1` asserts the count of Review / Unknown / Skipped emissions stays at or below the current ceiling (91 / 36 / 27 as of 2026-12-16, #1050, #1123). The scan matches both `Status = 'X'` and the `-Status 'X'` parameter form, and leaves out the shared helpers that choose Unknown centrally from structured input (`Common/SecurityConfigHelper.ps1`, `Common/Get-CollectionCoverage.ps1`, `Orchestrator/Get-NotEvaluatedResult.ps1`). When a new per-site emission is added the test fails, forcing the contributor to:
 
 1. Justify the new emission (genuine limitation? collector bug?)
 2. Update this doc to add the new site to the audit catalogue

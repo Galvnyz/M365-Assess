@@ -1002,12 +1002,25 @@ $groupGap = @(
     if ($caError) { "Conditional Access not readable: $caError" }
     if ($groupReadError) { "group details not readable: $groupReadError" }
 )
+if ($groupGap.Count -gt 0) {
+    # A group found failing is still a finding; a Pass becomes Unknown (#1048).
+    $gapParams = @{
+        Source             = 'Privileged role holders, Conditional Access policies or groups'
+        Reason             = $groupGap -join '; '
+        CheckId            = @('ENTRA-GROUP-004', 'ENTRA-GROUP-005')
+        Status             = @('Pass')
+        Category           = 'Privileged Groups'
+        EvidenceSource     = '/v1.0/directoryRoles, /v1.0/identity/conditionalAccess/policies, /v1.0/groups'
+        PermissionRequired = 'RoleManagement.Read.Directory, Policy.Read.All, Group.Read.All'
+    }
+    Register-EvidenceGap @gapParams
+}
 
 # ENTRA-GROUP-004 -- dynamic privileged groups driven by editable attributes
 $dynamicRisk = @($privGroups.Values | Where-Object {
     @($_['groupTypes']) -contains 'DynamicMembership' -and [string]$_['membershipRule'] -match $editableRuleAttribute
 } | Sort-Object { $_['displayName'] })
-$g4Status = if ($dynamicRisk.Count -gt 0) { 'Fail' } elseif ($groupGap.Count -gt 0) { 'Review' } else { 'Pass' }
+$g4Status = if ($dynamicRisk.Count -gt 0) { 'Fail' } else { 'Pass' }
 $g4Value = if ($dynamicRisk.Count -gt 0) {
     "$($dynamicRisk.Count) dynamic group(s) use editable attributes: " + (($dynamicRisk | ForEach-Object {
         $attrs = @([regex]::Matches([string]$_['membershipRule'], $editableRuleAttribute) | ForEach-Object { $_.Value } | Select-Object -Unique) -join ', '
@@ -1031,7 +1044,7 @@ Add-Setting @settingParams
 $sensitiveIds = @(@($privRoleGroupIds) + @($caExcludedGroupIds) | Select-Object -Unique)
 $unprotected = @($sensitiveIds | Where-Object { $privGroups.ContainsKey([string]$_) -and $privGroups[[string]$_]['isAssignableToRole'] -ne $true } |
     ForEach-Object { $privGroups[[string]$_] } | Sort-Object { $_['displayName'] })
-$g5Status = if ($unprotected.Count -gt 0) { 'Fail' } elseif ($groupGap.Count -gt 0) { 'Review' } else { 'Pass' }
+$g5Status = if ($unprotected.Count -gt 0) { 'Fail' } else { 'Pass' }
 $g5Value = if ($unprotected.Count -gt 0) {
     "$($unprotected.Count) of $($sensitiveIds.Count) sensitive group(s) not role-assignable: " + (($unprotected | ForEach-Object { $_['displayName'] }) -join ', ')
 }
@@ -1049,33 +1062,34 @@ $settingParams = @{
 }
 Add-Setting @settingParams
 
-# ENTRA-HYBRID-002 -- synced accounts holding Tier-0/1 roles
+# ENTRA-HYBRID-002 -- synced accounts holding Tier-0/1 roles. If some roles could
+# not be read, a synced holder already found still fails; a Pass becomes Unknown.
 if ($privRoleError) {
-    $settingParams = @{
-        Category         = 'Admin Accounts'
-        Setting          = 'Synced Accounts in Tier-0/1 Roles'
-        CurrentValue     = "Error: $privRoleError"
-        RecommendedValue = 'No on-premises synced account holds a Tier-0 or Tier-1 role'
-        Status           = 'Review'
-        CheckId          = 'ENTRA-HYBRID-002'
-        Remediation      = 'Grant RoleManagement.Read.Directory and Directory.Read.All, then re-run.'
+    $gapParams = @{
+        Source             = 'Tier-0/1 role holders'
+        Reason             = $privRoleError
+        CheckId            = @('ENTRA-HYBRID-002')
+        Status             = @('Pass')
+        Category           = 'Admin Accounts'
+        SettingName        = @{ 'ENTRA-HYBRID-002' = 'Synced Accounts in Tier-0/1 Roles' }
+        EvidenceSource     = '/v1.0/directoryRoles/roleTemplateId={id}/members'
+        PermissionRequired = 'RoleManagement.Read.Directory'
     }
+    Register-EvidenceGap @gapParams
 }
-else {
-    $syncedPriv = @($privRoleUsers.Values | Where-Object { $_.User['onPremisesSyncEnabled'] -eq $true } | Sort-Object { $_.User['displayName'] })
-    $settingParams = @{
-        Category         = 'Admin Accounts'
-        Setting          = 'Synced Accounts in Tier-0/1 Roles'
-        CurrentValue     = if ($syncedPriv.Count -gt 0) {
-            "$($syncedPriv.Count) synced: " + (($syncedPriv | ForEach-Object { "$($_.User['displayName']) ($($_.Roles -join ', '))" }) -join '; ')
-        } else { "All $($privRoleUsers.Count) Tier-0/1 role holder(s) are cloud-only" }
-        RecommendedValue = 'No on-premises synced account holds a Tier-0 or Tier-1 role'
-        Status           = if ($syncedPriv.Count -gt 0) { 'Fail' } else { 'Pass' }
-        CheckId          = 'ENTRA-HYBRID-002'
-        Remediation      = if ($syncedPriv.Count -gt 0) {
-            'Give each admin a cloud-only account for the role and remove the role from the synced account, so a compromise of Active Directory cannot reach Entra privilege. Entra admin center > Roles & admins.'
-        } else { 'No action needed.' }
-    }
+$syncedPriv = @($privRoleUsers.Values | Where-Object { $_.User['onPremisesSyncEnabled'] -eq $true } | Sort-Object { $_.User['displayName'] })
+$settingParams = @{
+    Category         = 'Admin Accounts'
+    Setting          = 'Synced Accounts in Tier-0/1 Roles'
+    CurrentValue     = if ($syncedPriv.Count -gt 0) {
+        "$($syncedPriv.Count) synced: " + (($syncedPriv | ForEach-Object { "$($_.User['displayName']) ($($_.Roles -join ', '))" }) -join '; ')
+    } else { "All $($privRoleUsers.Count) Tier-0/1 role holder(s) are cloud-only" }
+    RecommendedValue = 'No on-premises synced account holds a Tier-0 or Tier-1 role'
+    Status           = if ($syncedPriv.Count -gt 0) { 'Fail' } else { 'Pass' }
+    CheckId          = 'ENTRA-HYBRID-002'
+    Remediation      = if ($syncedPriv.Count -gt 0) {
+        'Give each admin a cloud-only account for the role and remove the role from the synced account, so a compromise of Active Directory cannot reach Entra privilege. Entra admin center > Roles & admins.'
+    } else { 'No action needed.' }
 }
 Add-Setting @settingParams
 

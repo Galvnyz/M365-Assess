@@ -549,12 +549,14 @@ Describe 'EntraAdminRoleChecks - privileged groups, hybrid admins and emergency 
             }
             $authPolicy = @{ restrictNonAdminUsers = $true }
             $null = . "$PSScriptRoot/../../src/M365-Assess/Entra/EntraAdminRoleChecks.ps1" 3>$null
+            $script:lastGaps = $ctx.EvidenceGaps
             , $settings
         }
 
         $script:risky  = Invoke-PrivilegedGroupChecks -Mode Risky
         $script:clean  = Invoke-PrivilegedGroupChecks -Mode Clean
         $script:denied = Invoke-PrivilegedGroupChecks -Mode Denied
+        $script:deniedGaps = $script:lastGaps
     }
 
     Context 'ENTRA-GROUP-004 dynamic privileged groups' {
@@ -569,10 +571,11 @@ Describe 'EntraAdminRoleChecks - privileged groups, hybrid admins and emergency 
             ($script:clean | Where-Object Setting -EQ 'Dynamic Privileged Groups Use Editable Attributes').Status | Should -Be 'Pass'
         }
 
-        It 'needs review when roles or policies cannot be read' {
-            $check = $script:denied | Where-Object Setting -EQ 'Dynamic Privileged Groups Use Editable Attributes'
-            $check.Status | Should -Be 'Review'
-            $check.CurrentValue | Should -Match 'not readable'
+        It 'registers an evidence gap, so a Pass reports Unknown, when roles or policies cannot be read' {
+            $gaps = @($script:deniedGaps['ENTRA-GROUP-004'])
+            $gaps.Count | Should -Be 1
+            $gaps[0].Reason | Should -Match 'role holders not readable'
+            $gaps[0].Status | Should -Be 'Pass'
         }
     }
 
@@ -588,8 +591,8 @@ Describe 'EntraAdminRoleChecks - privileged groups, hybrid admins and emergency 
             ($script:clean | Where-Object Setting -EQ 'Sensitive Groups Are Role-Assignable').Status | Should -Be 'Pass'
         }
 
-        It 'needs review when roles or policies cannot be read' {
-            ($script:denied | Where-Object Setting -EQ 'Sensitive Groups Are Role-Assignable').Status | Should -Be 'Review'
+        It 'registers an evidence gap when roles or policies cannot be read' {
+            @($script:deniedGaps['ENTRA-GROUP-005']).Count | Should -Be 1
         }
     }
 
@@ -608,10 +611,10 @@ Describe 'EntraAdminRoleChecks - privileged groups, hybrid admins and emergency 
             $check.CurrentValue | Should -Be 'All 5 Tier-0/1 role holder(s) are cloud-only'
         }
 
-        It 'needs review when a role cannot be read' {
-            $check = $script:denied | Where-Object Setting -EQ 'Synced Accounts in Tier-0/1 Roles'
-            $check.Status | Should -Be 'Review'
-            $check.CurrentValue | Should -Match 'Forbidden'
+        It 'registers an evidence gap when a role cannot be read' {
+            $gaps = @($script:deniedGaps['ENTRA-HYBRID-002'])
+            $gaps.Count | Should -Be 1
+            $gaps[0].Reason | Should -Match 'Forbidden'
         }
     }
 
