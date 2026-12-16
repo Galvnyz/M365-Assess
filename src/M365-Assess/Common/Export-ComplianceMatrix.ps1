@@ -114,13 +114,7 @@ if (-not $summaryFile) {
 }
 $summary = Import-Csv -Path $summaryFile.FullName
 . (Join-Path -Path $PSScriptRoot -ChildPath 'AssessmentDecisions.ps1')
-$decisionTenantPath = Join-Path -Path $AssessmentFolder -ChildPath '01-Tenant-Info.csv'
-$decisionTenant = if (Test-Path -LiteralPath $decisionTenantPath) { @(Import-Csv -LiteralPath $decisionTenantPath)[0].TenantId } else { '' }
-if (-not $AssessmentDecisionsPath) {
-    $sidecar = Join-Path -Path $AssessmentFolder -ChildPath '_Assessment-Decisions.json'
-    if (Test-Path -LiteralPath $sidecar) { $AssessmentDecisionsPath = $sidecar }
-}
-$assessmentDecisions = Import-AssessmentDecisions -Path $AssessmentDecisionsPath -TenantId $decisionTenant
+$assessmentDecisions = Import-AssessmentFolderDecisions -AssessmentFolder $AssessmentFolder -Path $AssessmentDecisionsPath
 
 # ------------------------------------------------------------------
 # Scan CSVs and build findings with dynamic framework columns
