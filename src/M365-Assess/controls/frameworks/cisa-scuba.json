@@ -1,11 +1,11 @@
 {
   "frameworkId": "cisa-scuba",
   "label": "CISA Secure Cloud Business Applications (SCuBA)",
-  "version": "Baselines",
-  "description": "CISA Secure Cloud Business Applications (SCuBA) project — configuration baselines and assessment tooling for cloud services used by US federal civilian agencies, including Microsoft 365.",
+  "version": "ScubaGear v2.0.0 baselines (main branch, Dec 2026)",
+  "description": "CISA Secure Cloud Business Applications (SCuBA) project — configuration baselines and assessment tooling for cloud services used by US federal civilian agencies, including Microsoft 365. Catalog tracks the ScubaGear M365 baselines on the main branch after the v2.0.0 release: 112 policies across seven products (the v2.0.0 tag has 109; main adds MS.AAD.2.4v1 and MS.SECURITYSUITE.9.1v1/9.2v1 and moves MS.AAD.2.3 to v2). scoring.products lists each product's policies. v2.0.0 replaced the Defender baseline with Security Suite (MS.SECURITYSUITE) and has no Intune baseline.",
   "homepageUrl": "https://www.cisa.gov/resources-tools/services/secure-cloud-business-applications-scuba-project",
   "css": "fw-scuba",
-  "totalControls": 134,
+  "totalControls": 112,
   "registryKey": "cisa-scuba",
   "csvColumn": "CisaScuba",
   "displayOrder": 9,
@@ -13,22 +13,158 @@
     "method": "policy-compliance",
     "products": {
       "AAD": {
-        "label": "Entra ID (Azure AD)"
+        "label": "Entra ID (Azure AD)",
+        "policyCount": 35,
+        "policies": [
+          "MS.AAD.1.1v1",
+          "MS.AAD.2.1v1",
+          "MS.AAD.2.2v1",
+          "MS.AAD.2.3v2",
+          "MS.AAD.2.4v1",
+          "MS.AAD.3.1v1",
+          "MS.AAD.3.2v2",
+          "MS.AAD.3.3v2",
+          "MS.AAD.3.4v1",
+          "MS.AAD.3.5v2",
+          "MS.AAD.3.6v1",
+          "MS.AAD.3.7v1",
+          "MS.AAD.3.8v1",
+          "MS.AAD.3.9v1",
+          "MS.AAD.4.1v1",
+          "MS.AAD.5.1v1",
+          "MS.AAD.5.2v1",
+          "MS.AAD.5.3v1",
+          "MS.AAD.5.5v1",
+          "MS.AAD.5.6v1",
+          "MS.AAD.5.7v1",
+          "MS.AAD.6.1v1",
+          "MS.AAD.7.1v1",
+          "MS.AAD.7.2v1",
+          "MS.AAD.7.3v1",
+          "MS.AAD.7.4v1",
+          "MS.AAD.7.5v1",
+          "MS.AAD.7.6v1",
+          "MS.AAD.7.7v1",
+          "MS.AAD.7.8v1",
+          "MS.AAD.7.9v1",
+          "MS.AAD.8.1v1",
+          "MS.AAD.8.2v1",
+          "MS.AAD.8.3v1",
+          "MS.AAD.9.1v1"
+        ]
       },
       "EXO": {
-        "label": "Exchange Online"
+        "label": "Exchange Online",
+        "policyCount": 12,
+        "policies": [
+          "MS.EXO.1.1v2",
+          "MS.EXO.2.2v3",
+          "MS.EXO.3.1v1",
+          "MS.EXO.4.1v1",
+          "MS.EXO.4.2v1",
+          "MS.EXO.4.3v1",
+          "MS.EXO.4.4v1",
+          "MS.EXO.5.1v1",
+          "MS.EXO.6.1v1",
+          "MS.EXO.6.2v1",
+          "MS.EXO.7.1v1",
+          "MS.EXO.13.1v1"
+        ]
       },
-      "Defender": {
-        "label": "Microsoft Defender"
+      "SecuritySuite": {
+        "label": "Security Suite (Defender for Office 365, Purview)",
+        "policyCount": 26,
+        "policies": [
+          "MS.SECURITYSUITE.1.1v1",
+          "MS.SECURITYSUITE.1.2v1",
+          "MS.SECURITYSUITE.1.3v1",
+          "MS.SECURITYSUITE.1.4v1",
+          "MS.SECURITYSUITE.2.1v1",
+          "MS.SECURITYSUITE.2.2v1",
+          "MS.SECURITYSUITE.2.3v1",
+          "MS.SECURITYSUITE.2.4v1",
+          "MS.SECURITYSUITE.3.1v1",
+          "MS.SECURITYSUITE.3.2v1",
+          "MS.SECURITYSUITE.3.3v1",
+          "MS.SECURITYSUITE.3.4v1",
+          "MS.SECURITYSUITE.3.5v1",
+          "MS.SECURITYSUITE.4.1v1",
+          "MS.SECURITYSUITE.4.2v1",
+          "MS.SECURITYSUITE.5.1v1",
+          "MS.SECURITYSUITE.5.2v1",
+          "MS.SECURITYSUITE.6.1v1",
+          "MS.SECURITYSUITE.6.2v1",
+          "MS.SECURITYSUITE.7.1v1",
+          "MS.SECURITYSUITE.7.2v1",
+          "MS.SECURITYSUITE.7.3v1",
+          "MS.SECURITYSUITE.8.1v1",
+          "MS.SECURITYSUITE.8.2v1",
+          "MS.SECURITYSUITE.9.1v1",
+          "MS.SECURITYSUITE.9.2v1"
+        ]
       },
       "SharePoint": {
-        "label": "SharePoint & OneDrive"
+        "label": "SharePoint & OneDrive",
+        "policyCount": 8,
+        "policies": [
+          "MS.SHAREPOINT.1.1v1",
+          "MS.SHAREPOINT.1.2v1",
+          "MS.SHAREPOINT.1.3v1",
+          "MS.SHAREPOINT.2.1v1",
+          "MS.SHAREPOINT.2.2v1",
+          "MS.SHAREPOINT.3.1v1",
+          "MS.SHAREPOINT.3.2v1",
+          "MS.SHAREPOINT.3.3v2"
+        ]
       },
       "Teams": {
-        "label": "Microsoft Teams"
+        "label": "Microsoft Teams",
+        "policyCount": 14,
+        "policies": [
+          "MS.TEAMS.1.1v1",
+          "MS.TEAMS.1.2v2",
+          "MS.TEAMS.1.3v1",
+          "MS.TEAMS.1.4v1",
+          "MS.TEAMS.1.5v1",
+          "MS.TEAMS.1.6v1",
+          "MS.TEAMS.1.7v2",
+          "MS.TEAMS.2.1v2",
+          "MS.TEAMS.2.2v2",
+          "MS.TEAMS.2.3v2",
+          "MS.TEAMS.4.1v1",
+          "MS.TEAMS.5.1v2",
+          "MS.TEAMS.5.2v2",
+          "MS.TEAMS.5.3v2"
+        ]
+      },
+      "PowerBI": {
+        "label": "Power BI",
+        "policyCount": 8,
+        "policies": [
+          "MS.POWERBI.1.1v1",
+          "MS.POWERBI.2.1v1",
+          "MS.POWERBI.3.1v1",
+          "MS.POWERBI.4.1v1",
+          "MS.POWERBI.4.2v1",
+          "MS.POWERBI.5.1v1",
+          "MS.POWERBI.6.1v1",
+          "MS.POWERBI.7.1v1"
+        ]
       },
       "PowerPlatform": {
-        "label": "Power Platform"
+        "label": "Power Platform",
+        "policyCount": 9,
+        "policies": [
+          "MS.POWERPLATFORM.1.1v1",
+          "MS.POWERPLATFORM.1.2v1",
+          "MS.POWERPLATFORM.2.1v1",
+          "MS.POWERPLATFORM.2.2v1",
+          "MS.POWERPLATFORM.3.1v1",
+          "MS.POWERPLATFORM.3.2v1",
+          "MS.POWERPLATFORM.4.1v1",
+          "MS.POWERPLATFORM.5.1v1",
+          "MS.POWERPLATFORM.6.1v1"
+        ]
       }
     }
   },
@@ -46,12 +182,12 @@
   "groupBy": "scuba-service",
   "groupLabel": "service",
   "groups": {
-    "MS.AAD":           "Azure AD / Entra ID",
-    "MS.EXO":           "Exchange Online",
-    "MS.DEFENDER":      "Microsoft Defender",
-    "MS.INTUNE":        "Intune",
-    "MS.POWERPLATFORM": "Power Platform",
-    "MS.SHAREPOINT":    "SharePoint",
-    "MS.TEAMS":         "Teams"
+    "MS.AAD": "Azure AD / Entra ID",
+    "MS.EXO": "Exchange Online",
+    "MS.SECURITYSUITE": "Security Suite",
+    "MS.SHAREPOINT": "SharePoint",
+    "MS.TEAMS": "Teams",
+    "MS.POWERBI": "Power BI",
+    "MS.POWERPLATFORM": "Power Platform"
   }
 }
