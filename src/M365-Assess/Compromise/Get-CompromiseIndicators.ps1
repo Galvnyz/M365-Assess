@@ -10,6 +10,7 @@
       IOC-INBOXRULE-001  Inbox rules that forward or redirect mail to external domains
       IOC-INBOXRULE-002  Inbox rules that hide mail (delete or bury matching messages)
       IOC-FORWARD-001    Mailbox-level forwarding to an external address
+      IOC-TRANSPORT-001  Transport rules that redirect or copy mail to external addresses
 
     Directory scope (Microsoft Graph directory audit log):
       IOC-CONSENT-001    Consent or permission grants for high-impact scopes
@@ -38,7 +39,8 @@
 .EXAMPLE
     PS> .\Compromise\Get-CompromiseIndicators.ps1 -Scope Mailbox
 
-    Checks every mailbox for external forwarding and suspicious inbox rules.
+    Checks every mailbox for external forwarding and suspicious inbox rules, and
+    the organisation's transport rules for external redirects and copies.
 .EXAMPLE
     PS> .\Compromise\Get-CompromiseIndicators.ps1 -Scope Directory -LookbackDays 14 -OutputPath '.\compromise.csv'
 
@@ -701,6 +703,89 @@ if ($Scope -in @('All', 'Mailbox')) {
         EvidenceSource     = 'Get-EXOMailbox (ForwardingSmtpAddress, ForwardingAddress)'
         PermissionRequired = 'Exchange Online: View-Only Organization Management'
         Limitations        = "Forwarding set up for a real business reason looks the same as forwarding set by an attacker. $cleanResultNote"
+    }
+    Add-IndicatorSetting @settingParams
+
+    # ---- IOC-TRANSPORT-001: transport rules sending mail outside ----
+    # One organisation-wide rule can copy every mailbox's mail, so this is
+    # read even though it is not per mailbox. It needs the accepted domains.
+    $transportErrors = [System.Collections.Generic.List[string]]::new()
+    foreach ($setupError in $setupErrors) {
+        if ($setupError -match 'accepted domains') { $transportErrors.Add($setupError) }
+    }
+    $transportRules = @()
+    $transportHits = [System.Collections.Generic.List[object]]::new()
+    $transportExamined = 0
+    if ($transportErrors.Count -eq 0) {
+        try {
+            $transportRules = @(Invoke-ExoWithRetry -ScriptBlock { Get-TransportRule -ResultSize Unlimited -ErrorAction Stop } | Where-Object { $null -ne $_ })
+        }
+        catch {
+            $transportErrors.Add("Could not list transport rules: $($_.Exception.Message)")
+        }
+    }
+
+    # Actions that deliver a copy, or the message itself, to another recipient.
+    $transportActions = [ordered]@{
+        RedirectMessageTo     = 'redirects to'
+        BlindCopyTo           = 'blind-copies to'
+        AddToRecipients       = 'adds recipient'
+        CopyTo                = 'copies to'
+        ModerateMessageByUser = 'sends for approval to'
+    }
+    foreach ($rule in $transportRules) {
+        $ruleName = "$($rule.Name)"
+        $state = if ("$($rule.State)" -eq 'Disabled') { 'disabled' } else { 'enabled' }
+        $found = [System.Collections.Generic.List[string]]::new()
+        foreach ($action in $transportActions.Keys) {
+            foreach ($recipientValue in @($rule.$action)) {
+                $recipientText = "$recipientValue".Trim()
+                if (-not $recipientText) { continue }
+                $address = $recipientText -replace '^smtp:', ''
+                if ($address -notmatch '@') {
+                    # A name or alias: resolve it, because a mail contact can
+                    # point outside the organisation.
+                    try {
+                        $resolvedRecipient = Invoke-ExoWithRetry -ScriptBlock { Get-Recipient -Identity $recipientText -ErrorAction Stop }
+                        $address = if ($resolvedRecipient.ExternalEmailAddress) { "$($resolvedRecipient.ExternalEmailAddress)" } else { "$($resolvedRecipient.PrimarySmtpAddress)" }
+                        $address = $address -replace '^smtp:', ''
+                    }
+                    catch {
+                        $found.Add("$($transportActions[$action]) '$recipientText' (recipient could not be resolved)")
+                        continue
+                    }
+                }
+                if (Test-ExternalAddress -Address $address -AcceptedDomains $acceptedDomains) {
+                    $found.Add("$($transportActions[$action]) $address")
+                }
+            }
+        }
+        $transportExamined++
+        if ($found.Count -gt 0) {
+            $changed = if ($rule.WhenChanged -is [datetime]) { $rule.WhenChanged.ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ') } else { "$($rule.WhenChanged)" }
+            $transportHits.Add([PSCustomObject][ordered]@{
+                    Time   = $changed
+                    Actor  = 'organisation'
+                    Target = $ruleName
+                    Detail = "Transport rule ($state) $(@($found | Select-Object -Unique) -join '; ')"
+                })
+        }
+    }
+    $transportCoverage = New-CollectionCoverage -Scope 'transport rules' -Total $transportRules.Count -Examined $transportExamined -Errors $transportErrors
+
+    $settingParams = @{
+        CheckId            = 'IOC-TRANSPORT-001'
+        Category           = 'Mailbox Indicators'
+        Setting            = 'Transport rules sending mail to external addresses'
+        Coverage           = $transportCoverage
+        Indicators         = $transportHits
+        HitStatus          = 'Warning'
+        Window             = 'current transport rules'
+        RecommendedValue   = 'No transport rule redirects or copies mail outside the organisation unless it is a documented archiving or journaling arrangement'
+        Remediation        = 'Confirm each rule with the Exchange team. One transport rule can copy every mailbox to an attacker, so an unexpected rule means an admin account is likely compromised. If unexpected: disable the rule (Exchange admin center > Mail flow > Rules, or Disable-TransportRule), check the rule history in the audit log, and investigate the admin accounts that could have created it.'
+        EvidenceSource     = 'Get-TransportRule'
+        PermissionRequired = 'Exchange Online: View-Only Organization Management'
+        Limitations        = "Third-party archiving and journaling services often use blind-copy rules and look the same as an attacker's rule. Time is when the rule was last changed, not created. Recipients that cannot be resolved are listed for review. $cleanResultNote"
     }
     Add-IndicatorSetting @settingParams
 }
