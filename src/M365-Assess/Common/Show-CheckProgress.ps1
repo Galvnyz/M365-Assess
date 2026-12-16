@@ -157,7 +157,7 @@ function Initialize-CheckProgress {
         CollectorDone     = @{}      # collector -> completed count
         PrintedHeaders    = @{}      # collector -> $true (header printed)
         LabelMap          = $script:CollectorLabelMap  # accessible from any scope via global state
-        LicenseSkipped    = $licenseSkipped  # checkId -> required plans (for compliance overview)
+        LicenseSkipped    = $licenseSkipped  # checkId -> required plans (console summary only)
     }
 
     # Populate check IDs and collector counts

@@ -1,19 +1,167 @@
+function Get-AssessmentDrift {
+    <#
+    .SYNOPSIS
+        Pairs two sets of check rows and classifies what changed between them (#1051).
+    .DESCRIPTION
+        Sub-numbers such as X-001.2 are assigned in collection order, so the same
+        number can name a different policy in two runs. Rows are therefore paired
+        on the base CheckId plus Setting, the stable human-readable key. Rows that
+        repeat the same key are paired in order of appearance. When a base CheckId
+        is left with exactly one unpaired row on each side (a single-row check whose
+        Setting text changed), those two are paired with each other.
+
+        Change types:
+          Regressed      Pass -> Fail or Warning
+          AssuranceLost  Pass -> any status that is not a verdict (Unknown,
+                         Skipped, Review, NotApplicable, NotLicensed, Info, ...).
+                         The control may still hold, but this run no longer shows it.
+          Improved       Fail or Warning -> Pass
+          Modified       any other status or value change
+          New / Removed  row only in the current / previous set
+          SchemaNew / SchemaRemoved
+                         cross-version only: the base CheckId is absent from the
+                         other snapshot and also from (or new to) the registry. A
+                         check the current registry still defines that produced no
+                         rows is Removed, because a collection error, not a schema
+                         change, is the likely cause.
+    .PARAMETER Previous
+        Rows from the earlier snapshot (CheckId, Setting, Status, CurrentValue, Category).
+    .PARAMETER Current
+        Rows from the later snapshot. A _Section note property, when present, is
+        carried to the output.
+    .PARAMETER CrossVersion
+        The two snapshots were taken with different registry versions.
+    .PARAMETER RegistryCheckIds
+        Base CheckIds the current registry defines. Used in cross-version mode
+        to tell a schema removal from a check that produced no rows. When empty,
+        a base CheckId absent from the current rows is treated as a schema removal.
+    .OUTPUTS
+        PSCustomObject[] with CheckId, Setting, Category, Section, ChangeType,
+        PreviousStatus, CurrentStatus, PreviousValue, CurrentValue.
+    #>
+    [CmdletBinding()]
+    [OutputType([PSCustomObject[]])]
+    param(
+        [Parameter()]
+        [AllowEmptyCollection()]
+        [object[]]$Previous = @(),
+
+        [Parameter()]
+        [AllowEmptyCollection()]
+        [object[]]$Current = @(),
+
+        [Parameter()]
+        [switch]$CrossVersion,
+
+        [Parameter()]
+        [AllowEmptyCollection()]
+        [string[]]$RegistryCheckIds = @()
+    )
+
+    $baseOf = { param($id) "$id" -replace '\.\d+$', '' }
+
+    # Key every row by base CheckId + Setting; repeats get an occurrence suffix.
+    $index = {
+        param($rows)
+        $map = [ordered]@{}
+        $seen = @{}
+        foreach ($row in @($rows)) {
+            if (-not $row -or -not $row.CheckId) { continue }
+            $key = "$(& $baseOf $row.CheckId)`n$("$($row.Setting)".Trim())"
+            $n = if ($seen.ContainsKey($key)) { $seen[$key] + 1 } else { 1 }
+            $seen[$key] = $n
+            $map["$key`n$n"] = $row
+        }
+        $map
+    }
+    $prevMap = & $index $Previous
+    $currMap = & $index $Current
+
+    $pairs = [System.Collections.Generic.List[object]]::new()
+    $prevLeft = [System.Collections.Generic.List[object]]::new()
+    $currLeft = [System.Collections.Generic.List[object]]::new()
+    foreach ($key in $currMap.Keys) {
+        if ($prevMap.Contains($key)) { $pairs.Add(@($prevMap[$key], $currMap[$key])) }
+        else { $currLeft.Add($currMap[$key]) }
+    }
+    foreach ($key in $prevMap.Keys) {
+        if (-not $currMap.Contains($key)) { $prevLeft.Add($prevMap[$key]) }
+    }
+
+    # A lone unpaired row on each side of the same base CheckId is one check
+    # whose Setting wording changed, not a removal plus an addition.
+    $prevByBase = @{}; foreach ($r in $prevLeft) { $b = & $baseOf $r.CheckId; if (-not $prevByBase[$b]) { $prevByBase[$b] = [System.Collections.Generic.List[object]]::new() }; $prevByBase[$b].Add($r) }
+    $currByBase = @{}; foreach ($r in $currLeft) { $b = & $baseOf $r.CheckId; if (-not $currByBase[$b]) { $currByBase[$b] = [System.Collections.Generic.List[object]]::new() }; $currByBase[$b].Add($r) }
+    foreach ($b in @($currByBase.Keys)) {
+        if ($prevByBase.ContainsKey($b) -and $prevByBase[$b].Count -eq 1 -and $currByBase[$b].Count -eq 1) {
+            $pairs.Add(@($prevByBase[$b][0], $currByBase[$b][0]))
+            [void]$prevLeft.Remove($prevByBase[$b][0])
+            [void]$currLeft.Remove($currByBase[$b][0])
+        }
+    }
+
+    $prevBases = @{}; foreach ($r in $prevMap.Values) { $prevBases[(& $baseOf $r.CheckId)] = $true }
+    $currBases = @{}; foreach ($r in $currMap.Values) { $currBases[(& $baseOf $r.CheckId)] = $true }
+    $registryBases = @{}; foreach ($id in $RegistryCheckIds) { if ($id) { $registryBases[$id] = $true } }
+
+    $sectionOf = { param($row) if ($row -and $row.PSObject.Properties['_Section']) { $row._Section } else { '' } }
+    $verdicts = @('Pass', 'Fail', 'Warning')
+    $results = [System.Collections.Generic.List[PSCustomObject]]::new()
+
+    foreach ($pair in $pairs) {
+        $p = $pair[0]; $c = $pair[1]
+        if ($p.Status -eq $c.Status -and $p.CurrentValue -eq $c.CurrentValue) { continue }
+        $changeType = if ($p.Status -in @('Fail', 'Warning') -and $c.Status -eq 'Pass') { 'Improved' }
+                      elseif ($p.Status -eq 'Pass' -and $c.Status -in @('Fail', 'Warning')) { 'Regressed' }
+                      elseif ($p.Status -eq 'Pass' -and $c.Status -notin $verdicts) { 'AssuranceLost' }
+                      else { 'Modified' }
+        $results.Add([PSCustomObject]@{
+            CheckId = $c.CheckId; Setting = $c.Setting; Category = $c.Category; Section = (& $sectionOf $c)
+            ChangeType = $changeType
+            PreviousStatus = $p.Status; CurrentStatus = $c.Status
+            PreviousValue = $p.CurrentValue; CurrentValue = $c.CurrentValue
+        })
+    }
+
+    foreach ($c in $currLeft) {
+        $base = & $baseOf $c.CheckId
+        $changeType = if ($CrossVersion -and -not $prevBases.ContainsKey($base)) { 'SchemaNew' } else { 'New' }
+        $results.Add([PSCustomObject]@{
+            CheckId = $c.CheckId; Setting = $c.Setting; Category = $c.Category; Section = (& $sectionOf $c)
+            ChangeType = $changeType
+            PreviousStatus = ''; CurrentStatus = $c.Status
+            PreviousValue = ''; CurrentValue = $c.CurrentValue
+        })
+    }
+
+    foreach ($p in $prevLeft) {
+        $base = & $baseOf $p.CheckId
+        $schemaGone = $CrossVersion -and -not $currBases.ContainsKey($base) -and
+                      ($registryBases.Count -eq 0 -or -not $registryBases.ContainsKey($base))
+        $results.Add([PSCustomObject]@{
+            CheckId = $p.CheckId; Setting = $p.Setting; Category = $p.Category; Section = ''
+            ChangeType = if ($schemaGone) { 'SchemaRemoved' } else { 'Removed' }
+            PreviousStatus = $p.Status; CurrentStatus = ''
+            PreviousValue = $p.CurrentValue; CurrentValue = ''
+        })
+    }
+
+    return @($results)
+}
+
 function Compare-AssessmentBaseline {
     <#
     .SYNOPSIS
         Compares the current assessment results against a saved baseline.
     .DESCRIPTION
         Loads baseline JSON files from the given baseline folder and compares
-        them row-by-row with the security-config CSVs in the current assessment
-        folder. Each check is classified as:
+        them with the security-config CSVs in the current assessment folder.
+        Rows are paired on base CheckId plus Setting, not on the sub-numbered
+        CheckId, and classified by Get-AssessmentDrift: Regressed,
+        AssuranceLost (Pass to a non-verdict status), Improved, Modified, New,
+        Removed, and in cross-version mode SchemaNew / SchemaRemoved.
 
-          Regressed  - Status changed from Pass to Fail or Warning
-          Improved   - Status changed from Fail/Warning to Pass
-          Modified   - CurrentValue changed, Status unchanged
-          New        - Check exists in current run but not in baseline
-          Removed    - Check exists in baseline but not in current run
-
-        Unchanged checks are excluded from the returned list but counted.
+        Unchanged checks are excluded from the returned list.
     .PARAMETER AssessmentFolder
         Path to the current assessment output folder (with live CSVs).
     .PARAMETER BaselineFolder
@@ -22,6 +170,10 @@ function Compare-AssessmentBaseline {
         Registry data version of the current run (from controls/registry.json).
         Compared against the baseline manifest's RegistryVersion to decide
         whether to do a full or intersect-only comparison.
+    .PARAMETER RegistryCheckIds
+        Base CheckIds the current registry defines. Lets a cross-version
+        comparison tell a check the registry dropped from one that produced no
+        rows. Defaults to the checks in controls/registry.json.
     .OUTPUTS
         [PSCustomObject[]] One entry per changed check with fields:
           CheckId, Setting, Category, Section, ChangeType,
@@ -43,7 +195,10 @@ function Compare-AssessmentBaseline {
         [string]$BaselineFolder,
 
         [Parameter()]
-        [string]$RegistryVersion = ''
+        [string]$RegistryVersion = '',
+
+        [Parameter()]
+        [string[]]$RegistryCheckIds
     )
 
     if (-not (Test-Path -Path $BaselineFolder -PathType Container)) {
@@ -64,18 +219,17 @@ function Compare-AssessmentBaseline {
 
     $crossVersionCompare = $RegistryVersion -and $baselineRegistryVersion -and ($RegistryVersion -ne $baselineRegistryVersion)
 
-    # Build a lookup of all baseline checks: CheckId -> row object
-    $baselineMap = @{}
+    # Rows are kept as lists: pairing on the sub-numbered CheckId matched
+    # different policies whenever collection order changed (#1051).
+    $baselineRows = [System.Collections.Generic.List[object]]::new()
     $baselineJsonFiles = Get-ChildItem -Path $BaselineFolder -Filter '*.json' -ErrorAction SilentlyContinue |
         Where-Object { $_.Name -ne 'manifest.json' -and $_.Name -notlike '_*' }
 
     foreach ($jsonFile in $baselineJsonFiles) {
         try {
             $rows = Get-Content -Path $jsonFile.FullName -Raw -ErrorAction Stop | ConvertFrom-Json
-            foreach ($row in $rows) {
-                if ($row.CheckId) {
-                    $baselineMap[$row.CheckId] = $row
-                }
+            foreach ($row in @($rows)) {
+                if ($row.CheckId) { $baselineRows.Add($row) }
             }
         }
         catch {
@@ -83,8 +237,7 @@ function Compare-AssessmentBaseline {
         }
     }
 
-    # Build a lookup of all current checks: CheckId -> row object + Section label
-    $currentMap = @{}
+    $currentRows = [System.Collections.Generic.List[object]]::new()
     $csvFiles = Get-ChildItem -Path $AssessmentFolder -Filter '*.csv' -ErrorAction SilentlyContinue |
         Where-Object { $_.Name -notlike '_*' }
 
@@ -102,7 +255,7 @@ function Compare-AssessmentBaseline {
             foreach ($row in $rows) {
                 if ($row.CheckId) {
                     $row | Add-Member -MemberType NoteProperty -Name '_Section' -Value $sectionLabel -Force
-                    $currentMap[$row.CheckId] = $row
+                    $currentRows.Add($row)
                 }
             }
         }
@@ -111,16 +264,16 @@ function Compare-AssessmentBaseline {
         }
     }
 
-    # In cross-version mode: only compare CheckIDs present in both snapshots.
-    # New/removed CheckIDs are schema changes, not policy drift.
-    $sharedIds = if ($crossVersionCompare) {
-        $currentMap.Keys | Where-Object { $baselineMap.ContainsKey($_) }
-    } else {
-        $currentMap.Keys
+    if ($crossVersionCompare -and -not $PSBoundParameters.ContainsKey('RegistryCheckIds')) {
+        $RegistryCheckIds = @()
+        $registryPath = Join-Path -Path $PSScriptRoot -ChildPath '..\controls\registry.json'
+        if (Test-Path -Path $registryPath) {
+            try {
+                $RegistryCheckIds = @((Get-Content -Path $registryPath -Raw | ConvertFrom-Json).checks | ForEach-Object { $_.checkId })
+            }
+            catch { Write-Verbose "Drift: could not read registry check ids: $_" }
+        }
     }
-
-    $passStatuses = @('Pass')
-    $failStatuses = @('Fail', 'Warning')
 
     $driftResults = [System.Collections.Generic.List[PSCustomObject]]::new()
 
@@ -146,112 +299,13 @@ function Compare-AssessmentBaseline {
             PreviousValue = $previous; CurrentValue = $current
         })
     }
-    # Check shared (or all) current items against baseline
-    foreach ($checkId in $sharedIds) {
-        $current  = $currentMap[$checkId]
-        $baseline = $baselineMap[$checkId]
-
-        if (-not $baseline) {
-            # New check — only reported in same-version mode
-            $driftResults.Add([PSCustomObject]@{
-                CheckId        = $checkId
-                Setting        = $current.Setting
-                Category       = $current.Category
-                Section        = $current._Section
-                ChangeType     = 'New'
-                PreviousStatus = ''
-                CurrentStatus  = $current.Status
-                PreviousValue  = ''
-                CurrentValue   = $current.CurrentValue
-            })
-            continue
-        }
-
-        $prevStatus = $baseline.Status
-        $currStatus = $current.Status
-        $prevValue  = $baseline.CurrentValue
-        $currValue  = $current.CurrentValue
-
-        if ($prevStatus -eq $currStatus -and $prevValue -eq $currValue) {
-            continue  # Unchanged — skip
-        }
-
-        $changeType = if ($prevStatus -in $failStatuses -and $currStatus -in $passStatuses) {
-            'Improved'
-        } elseif ($prevStatus -in $passStatuses -and $currStatus -in $failStatuses) {
-            'Regressed'
-        } else {
-            'Modified'
-        }
-
-        $driftResults.Add([PSCustomObject]@{
-            CheckId        = $checkId
-            Setting        = $current.Setting
-            Category       = $current.Category
-            Section        = $current._Section
-            ChangeType     = $changeType
-            PreviousStatus = $prevStatus
-            CurrentStatus  = $currStatus
-            PreviousValue  = $prevValue
-            CurrentValue   = $currValue
-        })
+    $driftParams = @{
+        Previous         = $baselineRows.ToArray()
+        Current          = $currentRows.ToArray()
+        CrossVersion     = [bool]$crossVersionCompare
+        RegistryCheckIds = @($RegistryCheckIds | Where-Object { $_ })
     }
-
-    if ($crossVersionCompare) {
-        # Schema additions: in current but not in baseline registry
-        foreach ($checkId in $currentMap.Keys) {
-            if (-not $baselineMap.ContainsKey($checkId)) {
-                $current = $currentMap[$checkId]
-                $driftResults.Add([PSCustomObject]@{
-                    CheckId        = $checkId
-                    Setting        = $current.Setting
-                    Category       = $current.Category
-                    Section        = $current._Section
-                    ChangeType     = 'SchemaNew'
-                    PreviousStatus = ''
-                    CurrentStatus  = $current.Status
-                    PreviousValue  = ''
-                    CurrentValue   = $current.CurrentValue
-                })
-            }
-        }
-        # Schema removals: in baseline but not in current registry
-        foreach ($checkId in $baselineMap.Keys) {
-            if (-not $currentMap.ContainsKey($checkId)) {
-                $baseline = $baselineMap[$checkId]
-                $driftResults.Add([PSCustomObject]@{
-                    CheckId        = $checkId
-                    Setting        = $baseline.Setting
-                    Category       = $baseline.Category
-                    Section        = ''
-                    ChangeType     = 'SchemaRemoved'
-                    PreviousStatus = $baseline.Status
-                    CurrentStatus  = ''
-                    PreviousValue  = $baseline.CurrentValue
-                    CurrentValue   = ''
-                })
-            }
-        }
-    }
-    else {
-        # Same-version mode: removed checks are policy drift
-        foreach ($checkId in $baselineMap.Keys) {
-            if (-not $currentMap.ContainsKey($checkId)) {
-                $baseline = $baselineMap[$checkId]
-                $driftResults.Add([PSCustomObject]@{
-                    CheckId        = $checkId
-                    Setting        = $baseline.Setting
-                    Category       = $baseline.Category
-                    Section        = ''
-                    ChangeType     = 'Removed'
-                    PreviousStatus = $baseline.Status
-                    CurrentStatus  = ''
-                    PreviousValue  = $baseline.CurrentValue
-                    CurrentValue   = ''
-                })
-            }
-        }
-    }
+    foreach ($row in @(Get-AssessmentDrift @driftParams)) { $driftResults.Add($row) }
 
     return @($driftResults)
 }
