@@ -30,6 +30,10 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ### Fixed
 
+- **`-Section All,Compromise` dropped Compromise without a warning**: expanding
+  `All` replaced the whole section list, so any section named alongside it was
+  lost. Compromise is still never implied by `All`, but naming it next to `All`
+  now runs it.
 - **Bridge JSON is written on runs without the Tenant section** (#1061). A
   `-Section Compromise` run skipped `_Assessment_<domain>.json` because the tenant
   ID came only from the Tenant section. The report now falls back to the connected

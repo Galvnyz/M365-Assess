@@ -331,3 +331,29 @@ Describe 'Show-SectionHeader' {
         Should -Invoke Write-Host -Times 1 -Exactly
     }
 }
+
+Describe 'Resolve-AssessmentSection' {
+    BeforeAll { . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1" }
+
+    It 'leaves a list without All unchanged' {
+        Resolve-AssessmentSection -Section @('Tenant','Compromise') | Should -Be @('Tenant','Compromise')
+    }
+    It 'expands All to the standard and opt-in sections without Compromise' {
+        $result = Resolve-AssessmentSection -Section 'All'
+        $result | Should -Contain 'Tenant'
+        $result | Should -Contain 'ValueOpportunity'
+        $result | Should -Not -Contain 'Compromise'
+        $result | Should -Not -Contain 'All'
+        $result.Count | Should -Be 13
+    }
+    It 'keeps Compromise when it is named alongside All' {
+        $result = Resolve-AssessmentSection -Section @('All','Compromise')
+        $result | Should -Contain 'Compromise'
+        $result | Should -Not -Contain 'All'
+        $result.Count | Should -Be 14
+    }
+    It 'does not duplicate a section that All already covers' {
+        $result = Resolve-AssessmentSection -Section @('Identity','All')
+        @($result | Where-Object { $_ -eq 'Identity' }).Count | Should -Be 1
+    }
+}
