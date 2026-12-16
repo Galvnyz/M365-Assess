@@ -4,6 +4,19 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ## [Unreleased]
 
+### Added
+
+- **Four tampering indicators in the Compromise section** (#1057), all read from the
+  directory audit log with the access the section already has:
+  `IOC-FEDERATION-001` (domain federation or authentication changes),
+  `IOC-CATAMPER-001` (Conditional Access policies deleted, turned off, set to
+  report-only or given new exclusions, and security defaults changes),
+  `IOC-MFAMETHOD-001` (authentication methods or Temporary Access Passes created by
+  an administrator or another account, or registered within 24 hours of an admin
+  password reset) and `IOC-PARTNER-001` (delegated admin partners and cross-tenant
+  access or sync changes). Like the first six, they report Unknown rather than Pass
+  when an audit query fails.
+
 ### Fixed
 
 - **Bridge JSON is written on runs without the Tenant section** (#1061). A
