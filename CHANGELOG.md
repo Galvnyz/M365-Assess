@@ -6,6 +6,12 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ### Added
 
+- **Microsoft 365 Backup check (#1097)**: `BACKUP-ENABLED-001` now runs. It passes
+  when Microsoft 365 Backup is enabled with at least one active protection policy, warns
+  when it is enabled but protects nothing, and fails when it is disabled. A tenant where
+  Backup was never set up answers `AppNotRegistered`; that is reported as not evaluated
+  with setup guidance, never as Pass. NotApplicable in GCC High, DoD and China. New
+  application permission: `BackupRestore-Configuration.Read.All`.
 - **CIS v7 app management policy and SSPR checks (#1148, #1151)**: `ENTRA-APPMGMT-001`
   to `-004` read the tenant default app management policy and fail when client secret
   addition is allowed, secrets or certificates can live longer than 180 days, or custom
