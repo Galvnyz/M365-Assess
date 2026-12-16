@@ -33,6 +33,7 @@ function Initialize-SecurityConfig {
     $ctx = @{
         Settings       = [System.Collections.Generic.List[PSCustomObject]]::new()
         CheckIdCounter = @{}
+        EvidenceGaps   = @{}
     }
     # #958 -- record the active context so the shared Add-Setting wrapper can find
     # Settings + CheckIdCounter without each collector redefining a local wrapper.
@@ -114,8 +115,175 @@ function Add-Setting {
         throw "Add-Setting was called before Initialize-SecurityConfig. Each collector must call Initialize-SecurityConfig before adding settings."
     }
 
+    # Evidence-gap guard (#1048): when a data source this check depends on could
+    # not be read, the collector's verdict was reached on an empty stand-in, not
+    # on tenant data. Replace it with Unknown here so no caller can turn "we
+    # could not look" into Pass or Fail.
+    $forward = @{} + $PSBoundParameters
+    $gaps = @()
+    if ($CheckId -and $script:ActiveSecurityConfig.EvidenceGaps -and
+        $script:ActiveSecurityConfig.EvidenceGaps.ContainsKey($CheckId)) {
+        $gaps = @($script:ActiveSecurityConfig.EvidenceGaps[$CheckId])
+    }
+    if ($gaps.Count -gt 0) {
+        $gapNote = 'Evidence unavailable: ' + (($gaps | ForEach-Object { "$($_.Source) ($($_.Reason))" }) -join '; ') + '.'
+        $blocking = @($gaps | Where-Object { $_.Status -contains $Status })
+        if ($blocking.Count -gt 0) {
+            $sources = ($blocking | ForEach-Object { $_.Source } | Select-Object -Unique) -join ', '
+            $forward['Status']       = 'Unknown'
+            $forward['CurrentValue'] = "Not evaluated: could not read $sources"
+            $forward['Remediation']  = 'Resolve the collection problem described under Limitations and run the check again. No conclusion can be drawn from this result.'
+            foreach ($stale in 'Evidence', 'ObservedValue', 'Confidence') { $forward.Remove($stale) }
+            $firstGap = $blocking[0]
+            if (-not $forward['EvidenceSource'] -and $firstGap.EvidenceSource) { $forward['EvidenceSource'] = $firstGap.EvidenceSource }
+            if (-not $forward['PermissionRequired'] -and $firstGap.PermissionRequired) { $forward['PermissionRequired'] = $firstGap.PermissionRequired }
+        }
+        $forward['Limitations'] = (@($Limitations, $gapNote) | Where-Object { $_ }) -join ' '
+    }
+
     Add-SecuritySetting -Settings $script:ActiveSecurityConfig.Settings `
-        -CheckIdCounter $script:ActiveSecurityConfig.CheckIdCounter @PSBoundParameters
+        -CheckIdCounter $script:ActiveSecurityConfig.CheckIdCounter @forward
+}
+
+function Register-EvidenceGap {
+    <#
+    .SYNOPSIS
+        Records that a data source could not be read, so dependent checks report Unknown (#1048).
+    .DESCRIPTION
+        Call from the catch block of a fetch (or after a per-item lookup failed).
+        From then on the shared Add-Setting rewrites any result for the listed
+        CheckIds whose status is in -Status to Unknown, with the source and
+        reason in Limitations. Results with other statuses are kept and gain
+        the same Limitations note, so a verified violation stays visible.
+
+        Checks that never emit a row (for example because their block was
+        skipped) get an Unknown row from Complete-EvidenceGap, which
+        Export-SecurityConfigReport runs automatically.
+    .PARAMETER Source
+        Plain name of what could not be read, for example 'Conditional Access policies'.
+    .PARAMETER Reason
+        Why. Usually the caught error. Trimmed to its first line.
+    .PARAMETER CheckId
+        Base CheckIds whose conclusions depend on the source.
+    .PARAMETER Status
+        Statuses that cannot be trusted without the source. Defaults to every
+        status that states a conclusion about the tenant. Pass only 'Pass' when
+        a found violation is still valid (per-item lookup errors).
+    .PARAMETER Category
+        Category for rows created by Complete-EvidenceGap.
+    .PARAMETER SettingName
+        Optional map of CheckId to Setting name for rows created by
+        Complete-EvidenceGap. Falls back to the registry name, then the CheckId.
+    .PARAMETER EvidenceSource
+        Endpoint or cmdlet that failed.
+    .PARAMETER PermissionRequired
+        Permission needed to read the source.
+    .EXAMPLE
+        Register-EvidenceGap -Source 'Conditional Access policies' -Reason "$_" -CheckId 'CA-MFA-ALL-001', 'CA-LEGACYAUTH-001'
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [ValidateNotNullOrEmpty()]
+        [string]$Source,
+
+        [Parameter(Mandatory)]
+        [AllowEmptyString()]
+        [string]$Reason,
+
+        [Parameter(Mandatory)]
+        [ValidateNotNullOrEmpty()]
+        [string[]]$CheckId,
+
+        [Parameter()]
+        [ValidateSet('Pass', 'Fail', 'Warning', 'Review', 'Info')]
+        [string[]]$Status = @('Pass', 'Fail', 'Warning', 'Review'),
+
+        [Parameter()]
+        [string]$Category = '',
+
+        [Parameter()]
+        [hashtable]$SettingName = @{},
+
+        [Parameter()]
+        [string]$EvidenceSource = '',
+
+        [Parameter()]
+        [string]$PermissionRequired = ''
+    )
+
+    if (-not $script:ActiveSecurityConfig) {
+        throw 'Register-EvidenceGap was called before Initialize-SecurityConfig.'
+    }
+    if (-not $script:ActiveSecurityConfig.EvidenceGaps) { $script:ActiveSecurityConfig.EvidenceGaps = @{} }
+
+    $reasonText = (("$Reason" -split "`r?`n")[0]).Trim()
+    if (-not $reasonText) { $reasonText = 'no detail returned' }
+    if ($reasonText.Length -gt 300) { $reasonText = $reasonText.Substring(0, 300) + '...' }
+
+    foreach ($id in $CheckId) {
+        if (-not $script:ActiveSecurityConfig.EvidenceGaps.ContainsKey($id)) {
+            $script:ActiveSecurityConfig.EvidenceGaps[$id] = [System.Collections.Generic.List[PSCustomObject]]::new()
+        }
+        $script:ActiveSecurityConfig.EvidenceGaps[$id].Add([PSCustomObject]@{
+            Source             = $Source
+            Reason             = $reasonText
+            Status             = @($Status)
+            Category           = $Category
+            SettingName        = if ($SettingName.ContainsKey($id)) { [string]$SettingName[$id] } else { '' }
+            EvidenceSource     = $EvidenceSource
+            PermissionRequired = $PermissionRequired
+        })
+    }
+}
+
+function Complete-EvidenceGap {
+    <#
+    .SYNOPSIS
+        Emits an Unknown row for every evidence-gap CheckId that produced no row (#1048).
+    .DESCRIPTION
+        A check whose block was skipped or threw after its source failed would
+        otherwise vanish from the report. Returns the rows it added.
+        Export-SecurityConfigReport calls this; collectors need not.
+    .OUTPUTS
+        PSCustomObject[] of the rows added (empty when nothing was missing).
+    #>
+    [CmdletBinding()]
+    [OutputType([PSCustomObject[]])]
+    param()
+
+    $ctx = $script:ActiveSecurityConfig
+    if (-not $ctx -or -not $ctx.EvidenceGaps -or $ctx.EvidenceGaps.Count -eq 0) { return @() }
+
+    $added = [System.Collections.Generic.List[PSCustomObject]]::new()
+    $reg = Get-Variable -Name 'M365AssessRegistry' -Scope Global -ErrorAction SilentlyContinue
+    foreach ($id in @($ctx.EvidenceGaps.Keys | Sort-Object)) {
+        if ($ctx.CheckIdCounter.ContainsKey($id)) { continue }
+        $gaps = @($ctx.EvidenceGaps[$id])
+        $entry = if ($reg -and $reg.Value -and $reg.Value.ContainsKey($id)) { $reg.Value[$id] } else { $null }
+
+        $name = ($gaps | Where-Object { $_.SettingName } | Select-Object -First 1).SettingName
+        if (-not $name -and $entry -and $entry.name) { $name = [string]$entry.name }
+        if (-not $name) { $name = $id }
+        $category = ($gaps | Where-Object { $_.Category } | Select-Object -First 1).Category
+        if (-not $category -and $entry -and $entry.category) { $category = [string]$entry.category }
+        if (-not $category) { $category = 'Evidence collection' }
+
+        $before = $ctx.Settings.Count
+        $rowParams = @{
+            Category         = $category
+            Setting          = $name
+            CurrentValue     = ''
+            RecommendedValue = ''
+            Status           = $gaps[0].Status[0]
+            CheckId          = $id
+        }
+        # Routed through Add-Setting so the row gets the same Unknown wording
+        # and Limitations as a rewritten verdict.
+        Add-Setting @rowParams
+        for ($i = $before; $i -lt $ctx.Settings.Count; $i++) { $added.Add($ctx.Settings[$i]) }
+    }
+    return $added.ToArray()
 }
 
 function Add-SecuritySetting {
@@ -325,7 +493,10 @@ function Export-SecurityConfigReport {
         [string]$ServiceLabel
     )
 
-    $report = @($Settings)
+    # Rows for checks that vanished because their data source was unreadable.
+    # $Settings was copied on binding, so append what the guard adds.
+    $gapRows = @(Complete-EvidenceGap)
+    $report = @($Settings) + $gapRows
     Write-Verbose "Collected $($report.Count) $ServiceLabel security configuration settings"
 
     if ($OutputPath) {

@@ -56,7 +56,18 @@ try {
     }
 }
 catch {
-    Write-Verbose "Could not check Security Defaults status: $_"
+    # Without this lookup a "no matching policy" Fail cannot be told apart from
+    # "covered by Security Defaults" (Info), so those Fails become Unknown (#1048).
+    Write-Warning "Could not check Security Defaults status: $_"
+    $gapParams = @{
+        Source             = 'Security Defaults status'
+        Reason             = "$_"
+        CheckId            = @('CA-MFA-ADMIN-001', 'CA-MFA-ALL-001', 'CA-LEGACYAUTH-001', 'CA-SIGNINRISK-002')
+        Status             = @('Fail')
+        EvidenceSource     = '/v1.0/policies/identitySecurityDefaultsEnforcementPolicy'
+        PermissionRequired = 'Policy.Read.All'
+    }
+    Register-EvidenceGap @gapParams
 }
 
 # ------------------------------------------------------------------
@@ -75,8 +86,30 @@ try {
 }
 catch {
     Write-Warning "Could not retrieve CA policies: $_"
+    # The empty lists below only keep the check blocks from throwing. They are
+    # not tenant data: every policy-based check is registered as an evidence gap
+    # so the shared Add-Setting reports Unknown instead of a verdict (#1048).
     $allPolicies = @()
     $enabledPolicies = @()
+    $gapParams = @{
+        Source             = 'Conditional Access policies'
+        Reason             = "$_"
+        CheckId            = @(
+            'CA-MFA-ADMIN-001', 'CA-MFA-ALL-001', 'CA-LEGACYAUTH-001', 'CA-SIGNIN-FREQ-001',
+            'CA-PHISHRES-001', 'CA-USERRISK-001', 'CA-SIGNINRISK-001', 'CA-SIGNINRISK-002',
+            'CA-DEVICE-001', 'CA-DEVICE-002', 'CA-INTUNE-001', 'CA-DEVICECODE-001',
+            'CA-REPORTONLY-001', 'CA-SESSION-001', 'CA-RISKPOLICY-001', 'CA-ROLECOVERAGE-001',
+            'CA-FALLBACK-001', 'CA-NAMEDLOC-002', 'CA-STALEREF-001'
+        )
+        Category           = 'Conditional Access'
+        SettingName        = @{
+            'CA-ROLECOVERAGE-001' = 'Tier-0 Role Coverage in CA Policies'
+            'CA-NAMEDLOC-002'     = 'Stale Named Location References in CA Policies'
+        }
+        EvidenceSource     = '/v1.0/identity/conditionalAccess/policies'
+        PermissionRequired = 'Policy.Read.All'
+    }
+    Register-EvidenceGap @gapParams
 }
 
 # Well-known admin role template IDs used by CIS checks
@@ -854,6 +887,19 @@ try {
 }
 catch {
     Write-Warning "Could not check CA named locations: $_"
+    $gapParams = @{
+        Source             = 'named locations'
+        Reason             = "$_"
+        CheckId            = @('CA-NAMEDLOC-001', 'CA-NAMEDLOC-002')
+        Category           = 'Conditional Access'
+        SettingName        = @{
+            'CA-NAMEDLOC-001' = 'Trusted IP Named Locations'
+            'CA-NAMEDLOC-002' = 'Stale Named Location References in CA Policies'
+        }
+        EvidenceSource     = '/v1.0/identity/conditionalAccess/namedLocations'
+        PermissionRequired = 'Policy.Read.All'
+    }
+    Register-EvidenceGap @gapParams
 }
 
 # ------------------------------------------------------------------
@@ -1012,6 +1058,16 @@ try {
 }
 catch {
     Write-Warning "Could not check CA role coverage: $_"
+    $gapParams = @{
+        Source             = 'directory role assignments'
+        Reason             = "$_"
+        CheckId            = @('CA-ROLECOVERAGE-001')
+        Category           = 'Conditional Access'
+        SettingName        = @{ 'CA-ROLECOVERAGE-001' = 'Tier-0 Role Coverage in CA Policies' }
+        EvidenceSource     = '/v1.0/roleManagement/directory/roleAssignments'
+        PermissionRequired = 'RoleManagement.Read.Directory'
+    }
+    Register-EvidenceGap @gapParams
 }
 
 # ------------------------------------------------------------------
@@ -1138,6 +1194,7 @@ try {
         # Cap lookups to 50 IDs to prevent slow runs on tenants with many group-targeted policies
         $groupIdsToCheck = @($groupIdSet)[0..([Math]::Min($groupIdSet.Count, 50) - 1)]
         $staleGroupIds = [System.Collections.Generic.HashSet[string]]::new()
+        $groupLookupErrors = [System.Collections.Generic.List[string]]::new()
         foreach ($gid in $groupIdsToCheck) {
             try {
                 $null = Invoke-SafeGraphRequest -Method GET -Uri ('/v1.0/groups/' + $gid + '?$select=id') -ErrorAction Stop
@@ -1146,7 +1203,24 @@ try {
                 if ("$_" -match '404|ResourceNotFound|Request_ResourceNotFound') {
                     [void]$staleGroupIds.Add($gid)
                 }
+                else {
+                    # Any other error means the group was not verified, not that it exists.
+                    $groupLookupErrors.Add("$_")
+                }
             }
+        }
+        if ($groupLookupErrors.Count -gt 0) {
+            # A stale reference that was found is still a valid Fail; only a clean
+            # result is unsupported when some groups could not be checked (#1048).
+            $gapParams = @{
+                Source             = "$($groupLookupErrors.Count) of $($groupIdsToCheck.Count) group lookups"
+                Reason             = $groupLookupErrors[0]
+                CheckId            = @('CA-STALEREF-001')
+                Status             = @('Pass')
+                EvidenceSource     = '/v1.0/groups/{id}'
+                PermissionRequired = 'Group.Read.All'
+            }
+            Register-EvidenceGap @gapParams
         }
 
         # Map stale group IDs back to affected policy names

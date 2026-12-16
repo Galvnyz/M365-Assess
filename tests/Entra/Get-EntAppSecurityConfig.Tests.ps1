@@ -20,7 +20,9 @@ Describe 'Get-EntAppSecurityConfig' {
                         @{ id = 'tenant-id-001' }
                     )}
                 }
-                '*/servicePrincipals?*' {
+                # '?' is escaped: unescaped it is a wildcard, and the pattern then also
+                # swallows per-app URIs (/servicePrincipals/{id}/...), returning this list.
+                '*/servicePrincipals`?*' {
                     return @{ value = @(
                         @{
                             id                       = 'sp-001'
@@ -69,8 +71,13 @@ Describe 'Get-EntAppSecurityConfig' {
                 '*/servicePrincipals/*/oauth2PermissionGrants' {
                     return @{ value = @() }
                 }
-                '*/servicePrincipals/*?*signInActivity*' {
-                    return @{ signInActivity = @{ lastSignInDateTime = (Get-Date).ToString('yyyy-MM-ddTHH:mm:ssZ') } }
+                '*/reports/servicePrincipalSignInActivities*' {
+                    $recent = @{ lastSignInDateTime = (Get-Date).ToString('yyyy-MM-ddTHH:mm:ssZ') }
+                    return @{ value = @(
+                        @{ appId = 'app-001'; lastSignInActivity = $recent }
+                        @{ appId = 'app-002'; lastSignInActivity = $recent }
+                        @{ appId = 'app-003'; lastSignInActivity = $recent }
+                    ) }
                 }
                 '*/policies/defaultAppManagementPolicy' {
                     return @{ isEnabled = $false }
@@ -162,7 +169,9 @@ Describe 'Get-EntAppSecurityConfig - ENTRA-ENTAPP-020 Microsoft tenant exclusion
                 '*/organization' {
                     return @{ value = @(@{ id = 'tenant-id-001' }) }
                 }
-                '*/servicePrincipals?*' {
+                # '?' is escaped: unescaped it is a wildcard, and the pattern then also
+                # swallows per-app URIs (/servicePrincipals/{id}/...), returning this list.
+                '*/servicePrincipals`?*' {
                     return @{ value = @(
                         # Legitimate Microsoft first-party SP — should NOT be flagged
                         @{
@@ -249,7 +258,9 @@ Describe 'Get-EntAppSecurityConfig - ENTRA-ENTAPP-003 first-party classification
                         @{ principalId = 'sp-third'; appRoleId = 'role-tier0-dmc'; resourceId = 'graph-sp-id' }
                     )}
                 }
-                '*/servicePrincipals?*' {
+                # '?' is escaped: unescaped it is a wildcard, and the pattern then also
+                # swallows per-app URIs (/servicePrincipals/{id}/...), returning this list.
+                '*/servicePrincipals`?*' {
                     return @{ value = @(
                         # Microsoft first-party app (Modern Workplace Management / Autopatch).
                         # Owner tenant is deliberately NOT one of the well-known Microsoft
@@ -303,6 +314,80 @@ Describe 'Get-EntAppSecurityConfig - ENTRA-ENTAPP-003 first-party classification
     It 'still reports the first-party app separately in Evidence' {
         $check = $settings | Where-Object { $_.Setting -eq 'Foreign Apps with Tier 0 Permissions (GA Escalation)' }
         ($check.Evidence.MicrosoftFirstParty -join '; ') | Should -Match 'Modern Workplace Management'
+    }
+
+    AfterAll {
+        Remove-Item Function:\Update-CheckProgress -ErrorAction SilentlyContinue
+    }
+}
+
+Describe 'Get-EntAppSecurityConfig - sign-in activity from the usage report (#1084)' {
+    BeforeAll {
+        function global:Update-CheckProgress { param($CheckId, $Setting, $Status) }
+        function Get-MgContext { return @{ TenantId = 'test-tenant-id' } }
+        Mock Import-Module { }
+
+        # Three apps hold a Tier 0 permission and a client secret:
+        #   active-app  - signed in yesterday
+        #   stale-app   - last signed in 200 days ago
+        #   silent-app  - absent from the report (no recorded sign-in)
+        Mock Invoke-MgGraphRequest {
+            param($Method, $Uri)
+            switch -Wildcard ($Uri) {
+                '*/organization' { return @{ value = @(@{ id = 'tenant-id-001' }) } }
+                '*00000003-0000-0000-c000-000000000000*' {
+                    return @{ value = @(@{
+                        id = 'graph-sp-id'
+                        appRoles = @(@{ id = 'role-tier0'; value = 'RoleManagement.ReadWrite.Directory' })
+                        oauth2PermissionScopes = @()
+                    }) }
+                }
+                '*/servicePrincipals/graph-sp-id/appRoleAssignedTo*' {
+                    return @{ value = @(
+                        @{ principalId = 'sp-active'; appRoleId = 'role-tier0'; resourceId = 'graph-sp-id' }
+                        @{ principalId = 'sp-stale';  appRoleId = 'role-tier0'; resourceId = 'graph-sp-id' }
+                        @{ principalId = 'sp-silent'; appRoleId = 'role-tier0'; resourceId = 'graph-sp-id' }
+                    ) }
+                }
+                '*/reports/servicePrincipalSignInActivities*' {
+                    return @{ value = @(
+                        @{ appId = 'active-app'; lastSignInActivity = @{ lastSignInDateTime = (Get-Date).AddDays(-1).ToString('o') } }
+                        @{ appId = 'stale-app';  lastSignInActivity = @{ lastSignInDateTime = (Get-Date).AddDays(-200).ToString('o') } }
+                    ) }
+                }
+                '*/servicePrincipals`?*' {
+                    $secret = @(@{ keyId = 'pwd'; endDateTime = (Get-Date).AddDays(300).ToString('o') })
+                    return @{ value = @(
+                        @{ id = 'sp-active'; appId = 'active-app'; displayName = 'Active App'; appOwnerOrganizationId = 'tenant-id-001'; servicePrincipalType = 'Application'; accountEnabled = $true; keyCredentials = @(); passwordCredentials = $secret }
+                        @{ id = 'sp-stale';  appId = 'stale-app';  displayName = 'Stale App';  appOwnerOrganizationId = 'tenant-id-001'; servicePrincipalType = 'Application'; accountEnabled = $true; keyCredentials = @(); passwordCredentials = $secret }
+                        @{ id = 'sp-silent'; appId = 'silent-app'; displayName = 'Silent App'; appOwnerOrganizationId = 'tenant-id-001'; servicePrincipalType = 'Application'; accountEnabled = $true; keyCredentials = @(); passwordCredentials = $secret }
+                    ) }
+                }
+                '*/policies/defaultAppManagementPolicy' { return @{ isEnabled = $false } }
+                default { return @{ value = @() } }
+            }
+        }
+
+        . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
+        . "$PSScriptRoot/../../src/M365-Assess/Entra/Get-EntAppSecurityConfig.ps1"
+    }
+
+    It 'should flag only the stale and silent apps as inactive with credentials' {
+        $check = $settings | Where-Object { $_.Setting -eq 'Inactive Apps with Credentials' }
+        $check.Status | Should -Be 'Fail'
+        $check.CurrentValue | Should -Match '^2 app'
+    }
+
+    It 'should warn only about the Tier 0 app with no recorded sign-in' {
+        $check = $settings | Where-Object { $_.Setting -eq 'Tier 0 Apps with No Sign-In Activity' }
+        $check.Status | Should -Be 'Warning'
+        $check.CurrentValue | Should -Match 'Silent App'
+        $check.CurrentValue | Should -Not -Match 'Active App|Stale App'
+    }
+
+    It 'should read sign-in activity once, not per app' {
+        Should -Invoke Invoke-MgGraphRequest -Times 1 -Exactly -Scope Describe -ParameterFilter { $Uri -like '*servicePrincipalSignInActivities*' }
+        Should -Invoke Invoke-MgGraphRequest -Times 0 -Exactly -Scope Describe -ParameterFilter { $Uri -like '*select=signInActivity*' }
     }
 
     AfterAll {

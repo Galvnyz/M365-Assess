@@ -173,3 +173,108 @@ Describe 'Add-SecuritySetting - structured evidence schema (D1 #785)' {
         $ctx.Settings[0].ObservedValue     | Should -Be '7'
     }
 }
+
+Describe 'Register-EvidenceGap (#1048)' {
+    BeforeEach {
+        function global:Update-CheckProgress { param($CheckId, $Setting, $Status) }
+        $ctx = Initialize-SecurityConfig
+        $script:row = @{
+            Category         = 'Cat'
+            Setting          = 'Thing'
+            CurrentValue     = 'None'
+            RecommendedValue = 'None'
+            Remediation      = 'No action needed.'
+        }
+    }
+    AfterEach {
+        Remove-Item Function:\Update-CheckProgress -ErrorAction SilentlyContinue
+    }
+
+    Context 'when a check depends on an unreadable source' {
+        It 'should rewrite <Status> to Unknown' -ForEach @(
+            @{ Status = 'Pass' }, @{ Status = 'Fail' }, @{ Status = 'Warning' }, @{ Status = 'Review' }
+        ) {
+            Register-EvidenceGap -Source 'widgets' -Reason 'Forbidden (403)' -CheckId 'X-TEST-001'
+            Add-Setting @script:row -Status $Status -CheckId 'X-TEST-001'
+            $ctx.Settings[0].Status | Should -Be 'Unknown'
+            $ctx.Settings[0].CurrentValue | Should -Be 'Not evaluated: could not read widgets'
+            $ctx.Settings[0].Limitations | Should -Be 'Evidence unavailable: widgets (Forbidden (403)).'
+            $ctx.Settings[0].Remediation | Should -Match 'No conclusion can be drawn'
+        }
+
+        It 'should drop evidence computed from the empty stand-in' {
+            Register-EvidenceGap -Source 'widgets' -Reason 'denied' -CheckId 'X-TEST-001'
+            Add-Setting @script:row -Status 'Pass' -CheckId 'X-TEST-001' -Evidence ([PSCustomObject]@{ Count = 0 }) -ObservedValue '0'
+            $ctx.Settings[0].Evidence | Should -BeNullOrEmpty
+            $ctx.Settings[0].ObservedValue | Should -Be ''
+        }
+
+        It 'should leave Info alone by default but note the gap' {
+            Register-EvidenceGap -Source 'widgets' -Reason 'denied' -CheckId 'X-TEST-001'
+            Add-Setting @script:row -Status 'Info' -CheckId 'X-TEST-001'
+            $ctx.Settings[0].Status | Should -Be 'Info'
+            $ctx.Settings[0].Limitations | Should -Match 'Evidence unavailable: widgets'
+        }
+
+        It 'should keep only the first line of the reason and cap its length' {
+            Register-EvidenceGap -Source 'widgets' -Reason ("first line`nsecond line") -CheckId 'X-TEST-001'
+            Register-EvidenceGap -Source 'gadgets' -Reason ('x' * 500) -CheckId 'X-TEST-002'
+            $ctx.EvidenceGaps['X-TEST-001'][0].Reason | Should -Be 'first line'
+            $ctx.EvidenceGaps['X-TEST-002'][0].Reason.Length | Should -Be 303
+        }
+    }
+
+    Context 'when only a clean result is unsupported' {
+        BeforeEach {
+            Register-EvidenceGap -Source '2 of 5 lookups' -Reason 'denied' -CheckId 'X-TEST-001' -Status 'Pass'
+        }
+
+        It 'should rewrite Pass to Unknown' {
+            Add-Setting @script:row -Status 'Pass' -CheckId 'X-TEST-001'
+            $ctx.Settings[0].Status | Should -Be 'Unknown'
+        }
+
+        It 'should keep a verified violation and note the gap' {
+            Add-Setting @script:row -Status 'Fail' -CheckId 'X-TEST-001' -CurrentValue '1 bad item'
+            $ctx.Settings[0].Status | Should -Be 'Fail'
+            $ctx.Settings[0].CurrentValue | Should -Be '1 bad item'
+            $ctx.Settings[0].Limitations | Should -Match '2 of 5 lookups'
+        }
+    }
+
+    Context 'when a check has no gap' {
+        It 'should pass the result through untouched' {
+            Register-EvidenceGap -Source 'widgets' -Reason 'denied' -CheckId 'X-OTHER-001'
+            Add-Setting @script:row -Status 'Pass' -CheckId 'X-TEST-001'
+            $ctx.Settings[0].Status | Should -Be 'Pass'
+            $ctx.Settings[0].Limitations | Should -Be ''
+        }
+
+        It 'should not carry gaps into the next collector' {
+            Register-EvidenceGap -Source 'widgets' -Reason 'denied' -CheckId 'X-TEST-001'
+            $next = Initialize-SecurityConfig
+            Add-Setting @script:row -Status 'Pass' -CheckId 'X-TEST-001'
+            $next.Settings[0].Status | Should -Be 'Pass'
+        }
+    }
+
+    Context 'when a gapped check never emits a row' {
+        It 'should add an Unknown row at export, named from the registration' {
+            Register-EvidenceGap -Source 'widgets' -Reason 'denied' -CheckId 'X-TEST-001', 'X-TEST-002' -Category 'Cat' -SettingName @{ 'X-TEST-002' = 'Second thing' }
+            Add-Setting @script:row -Status 'Pass' -CheckId 'X-TEST-001'
+            $report = @(Export-SecurityConfigReport -Settings $ctx.Settings -ServiceLabel 'Test')
+            $report.Count | Should -Be 2
+            $added = $report | Where-Object { $_.CheckId -eq 'X-TEST-002.1' }
+            $added.Status | Should -Be 'Unknown'
+            $added.Setting | Should -Be 'Second thing'
+            $added.Category | Should -Be 'Cat'
+        }
+
+        It 'should not add the row twice when export runs again' {
+            Register-EvidenceGap -Source 'widgets' -Reason 'denied' -CheckId 'X-TEST-001'
+            $null = Export-SecurityConfigReport -Settings $ctx.Settings -ServiceLabel 'Test'
+            $report = @(Export-SecurityConfigReport -Settings $ctx.Settings -ServiceLabel 'Test')
+            $report.Count | Should -Be 1
+        }
+    }
+}

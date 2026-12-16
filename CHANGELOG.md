@@ -63,6 +63,22 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ### Fixed
 
+- **App sign-in checks read data that does not exist** (#1084). ENTRA-ENTAPP-002
+  asked v1.0 `servicePrincipals/{id}?$select=signInActivity`, which returns no
+  sign-in data, and ENTRA-ENTAPP-019 read a `lastSignInActivity` property the
+  service principal query never fetched, so 019 flagged every Tier 0 app as unused.
+  Both now read `/beta/reports/servicePrincipalSignInActivities` once per run
+  (AuditLog.Read.All) and report Unknown when that report cannot be read.
+- **Failed data requests no longer score as Pass or Fail (#1048).** When the
+  Conditional Access or enterprise application collector could not read a data
+  source, it carried on with an empty list and the checks scored it: with all
+  access denied, enterprise apps reported 23 Pass (including "no third-party apps
+  with Tier 0 permissions") and Conditional Access reported a mix of Pass and
+  Critical Fail. Those checks now report Unknown with the unreadable source and
+  reason under Limitations, checks that would have vanished get an Unknown row,
+  and results from sources that were read are kept. Per-item lookup failures
+  (group, owner and sign-in activity lookups) no longer count as clean. Collectors
+  opt in through the new shared `Register-EvidenceGap` helper.
 - **Report numbers that contradicted each other** (#1081, #1082, #1083, #1085).
   The "Critical findings: N open" tile counted passed checks (now only critical
   findings that still need action). The framework donut showed the pass rate over
