@@ -16,6 +16,11 @@
     the assessment folder.
 .PARAMETER TenantName
     Tenant display name for the report title. Read from Tenant Information CSV if omitted.
+.PARAMETER TenantId
+    Tenant GUID written to the bridge JSON. Read from Tenant Information CSV when the
+    Tenant section ran; otherwise this value is used, then the connected tenant ID
+    recorded in the assessment log. Lets runs without the Tenant section (for example
+    -Section Compromise) still identify their tenant.
 .PARAMETER ReportTheme
     Default visual theme baked into the report. Users can change the theme via the report
     UI. Valid values: Neon (default), Console, Saas, HighContrast. Neon and Console default
@@ -58,6 +63,9 @@ param(
 
     [Parameter()]
     [string]$TenantName,
+
+    [Parameter()]
+    [string]$TenantId,
 
     [Parameter()]
     [ValidateSet('Neon', 'Console', 'Light', 'HighContrast')]
@@ -251,9 +259,20 @@ Write-Output "HTML report generated: $OutputPath"
 # ------------------------------------------------------------------
 . (Join-Path -Path $PSScriptRoot -ChildPath 'Export-AssessmentBridgeJson.ps1')
 
+# Tenant ID: the Tenant section's CSV when it ran, then the caller's value (the
+# orchestrator passes the connected tenant), then the ID the orchestrator logged at
+# connect time. A run without the Tenant section must still produce the bridge (#1061).
 $tenantIdValue = if ($tenantData -and @($tenantData).Count -gt 0 -and $tenantData[0].PSObject.Properties.Name -contains 'TenantId') {
-    $tenantData[0].TenantId
+    "$($tenantData[0].TenantId)"
 } else { '' }
+if (-not $tenantIdValue -and $TenantId) { $tenantIdValue = $TenantId }
+if (-not $tenantIdValue -and (Test-Path -Path $logPath)) {
+    $connectedLine = Select-String -Path $logPath -Pattern 'Connected tenant:.*\[ID:\s*([0-9a-fA-F-]{36})\]' -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($connectedLine) { $tenantIdValue = $connectedLine.Matches[0].Groups[1].Value }
+}
+if (-not $tenantIdValue) {
+    Write-Warning 'Bridge JSON has no tenant ID: the Tenant section did not run and no connected tenant ID was recorded. tenantId is written as null.'
+}
 
 $registryVersionValue = ''
 $registryJsonPath = Join-Path -Path $projectRoot -ChildPath 'controls/registry.json'

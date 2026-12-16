@@ -226,4 +226,98 @@ Describe 'Compare-AssessmentBaseline' {
             $result[0].Section | Should -Be 'Exchange Online'
         }
     }
+
+    Context 'pairing on base CheckId plus Setting (#1051)' {
+        BeforeAll {
+            function New-DriftRow {
+                param([string]$CheckId, [string]$Setting, [string]$Status, [string]$Value = 'v')
+                [PSCustomObject]@{ CheckId = $CheckId; Setting = $Setting; Status = $Status; CurrentValue = $Value; Category = 'CA' }
+            }
+            function Invoke-DriftCase {
+                param([string]$Name, [object[]]$Previous, [object[]]$Current, [string]$BaselineVersion = '', [string]$CurrentVersion = '')
+                $baselineDir = Join-Path -Path $TestDrive -ChildPath "B-$Name"
+                $currentDir  = Join-Path -Path $TestDrive -ChildPath "C-$Name"
+                $null = New-Item -Path $baselineDir -ItemType Directory -Force
+                $null = New-Item -Path $currentDir  -ItemType Directory -Force
+                @{ label = $Name; RegistryVersion = $BaselineVersion } | ConvertTo-Json |
+                    Set-Content -Path (Join-Path $baselineDir 'manifest.json') -Encoding UTF8
+                ConvertTo-Json -InputObject @($Previous) -Depth 5 |
+                    Set-Content -Path (Join-Path $baselineDir '08-CA-Security-Config.json') -Encoding UTF8
+                @($Current) | Export-Csv -Path (Join-Path $currentDir '08-CA-Security-Config.csv') -NoTypeInformation -Encoding UTF8
+                @(Compare-AssessmentBaseline -AssessmentFolder $currentDir -BaselineFolder $baselineDir -RegistryVersion $CurrentVersion)
+            }
+            $script:threePolicies = @(
+                New-DriftRow 'CA-X-001.1' 'Policy A' 'Pass'
+                New-DriftRow 'CA-X-001.2' 'Policy B' 'Fail'
+                New-DriftRow 'CA-X-001.3' 'Policy C' 'Pass'
+            )
+        }
+
+        It 'reports no drift when the same findings come back in a different order' {
+            $reordered = @(
+                New-DriftRow 'CA-X-001.1' 'Policy C' 'Pass'
+                New-DriftRow 'CA-X-001.2' 'Policy A' 'Pass'
+                New-DriftRow 'CA-X-001.3' 'Policy B' 'Fail'
+            )
+            $result = Invoke-DriftCase -Name 'reorder' -Previous $script:threePolicies -Current $reordered
+            $result.Count | Should -Be 0
+        }
+
+        It 'reports exactly one removal when a policy is removed from the middle' {
+            $current = @(
+                New-DriftRow 'CA-X-001.1' 'Policy A' 'Pass'
+                New-DriftRow 'CA-X-001.2' 'Policy C' 'Pass'
+            )
+            $result = Invoke-DriftCase -Name 'middle' -Previous $script:threePolicies -Current $current
+            $result.Count | Should -Be 1
+            $result[0].ChangeType | Should -Be 'Removed'
+            $result[0].Setting | Should -Be 'Policy B'
+        }
+
+        It 'surfaces Pass to Unknown as loss of assurance' {
+            $current = @(
+                New-DriftRow 'CA-X-001.1' 'Policy A' 'Unknown'
+                New-DriftRow 'CA-X-001.2' 'Policy B' 'Fail'
+                New-DriftRow 'CA-X-001.3' 'Policy C' 'Pass'
+            )
+            $result = Invoke-DriftCase -Name 'unknown' -Previous $script:threePolicies -Current $current
+            $result.Count | Should -Be 1
+            $result[0].ChangeType | Should -Be 'AssuranceLost'
+            $result[0].PreviousStatus | Should -Be 'Pass'
+            $result[0].CurrentStatus | Should -Be 'Unknown'
+        }
+
+        It 'classifies Pass to <To> as loss of assurance' -ForEach @(
+            @{ To = 'Skipped' }, @{ To = 'Review' }, @{ To = 'NotLicensed' }
+        ) {
+            $result = @(Get-AssessmentDrift -Previous @(New-DriftRow 'A-001.1' 'S' 'Pass') -Current @(New-DriftRow 'A-001.1' 'S' $To))
+            $result[0].ChangeType | Should -Be 'AssuranceLost'
+        }
+
+        It 'pairs a single-row check whose Setting wording changed' {
+            $result = @(Get-AssessmentDrift -Previous @(New-DriftRow 'EXO-A-001.1' 'Audit (sample of 50)' 'Pass') -Current @(New-DriftRow 'EXO-A-001.1' 'Audit (sample of 40)' 'Fail'))
+            $result.Count | Should -Be 1
+            $result[0].ChangeType | Should -Be 'Regressed'
+        }
+
+        It 'reports a check the current registry still defines as Removed, not SchemaRemoved, across versions' {
+            $result = @(Get-AssessmentDrift -Previous @(New-DriftRow 'CA-A-001.1' 'S' 'Pass') -Current @() -CrossVersion -RegistryCheckIds 'CA-A-001')
+            $result[0].ChangeType | Should -Be 'Removed'
+        }
+
+        It 'reports a check the registry dropped as SchemaRemoved across versions' {
+            $result = @(Get-AssessmentDrift -Previous @(New-DriftRow 'CA-OLD-001.1' 'S' 'Pass') -Current @() -CrossVersion -RegistryCheckIds 'CA-A-001')
+            $result[0].ChangeType | Should -Be 'SchemaRemoved'
+        }
+
+        It 'reports a new Setting under a known check as New, not SchemaNew, across versions' {
+            $result = @(Invoke-DriftCase -Name 'crossnew' -Previous @(New-DriftRow 'CA-X-001.1' 'Policy A' 'Pass') -Current @(
+                New-DriftRow 'CA-X-001.1' 'Policy A' 'Pass'
+                New-DriftRow 'CA-X-001.2' 'Policy D' 'Fail'
+            ) -BaselineVersion '1.0' -CurrentVersion '2.0')
+            $result.Count | Should -Be 1
+            $result[0].ChangeType | Should -Be 'New'
+        }
+    }
 }
+

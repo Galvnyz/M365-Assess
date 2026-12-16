@@ -57,7 +57,6 @@ graph LR
         subgraph Reporting["Report Generation"]
             direction TB
             ExportReport["Export-AssessmentReport"]
-            ExportOverview["Export-ComplianceOverview"]
             ExportCatalog["Export-FrameworkCatalog"]
             ExportMatrix["Export-ComplianceMatrix"]
         end
@@ -103,7 +102,6 @@ graph LR
 
     %% Output flow
     ExportReport --> HTML
-    ExportOverview --> HTML
     ExportCatalog --> CatalogHTML
     ExportMatrix --> XLSXOut
     Orchestrator --> CSVs
@@ -127,7 +125,7 @@ graph LR
     class CheckID,GraphAPI,EXOService,PurviewService,DNS,PSGallery,MITRE,AD external
     class CIWorkflow,SyncWorkflow,ReleaseWorkflow cicd
     class Registry,Frameworks,LocalExt,RiskSev,MITREMap,RoleTiers controls
-    class Orchestrator,ConnService,ImportReg,ImportFw,EntraColl,CAColl,EntAppColl,EXOColl,DNSColl,IntuneColl,DefenderColl,ComplianceColl,SPColl,TeamsColl,ExportReport,ExportOverview,ExportCatalog,ExportMatrix core
+    class Orchestrator,ConnService,ImportReg,ImportFw,EntraColl,CAColl,EntAppColl,EXOColl,DNSColl,IntuneColl,DefenderColl,ComplianceColl,SPColl,TeamsColl,ExportReport,ExportCatalog,ExportMatrix core
     class HTML,XLSXOut,CatalogHTML,CSVs,SummaryCSV output
     class AuthNote,CloudNote note
 ```

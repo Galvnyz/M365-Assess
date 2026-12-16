@@ -63,6 +63,44 @@ Describe 'Assessor decisions preserve observations' {
         $document | ConvertTo-Json -Depth 8 | Set-Content $path
         { Import-AssessmentDecisions -Path $path -TenantId $document.tenantId } | Should -Throw '*Duplicate*'
     }
+    It 'reports a missing decisions file by path' {
+        { Import-AssessmentDecisions -Path (Join-Path $TestDrive 'missing.json') -SkipTenantCheck } | Should -Throw '*not found*'
+    }
+    It 'checks only the shape when asked to skip the tenant check' {
+        $path = Join-Path $TestDrive 'shape.json'
+        $document | ConvertTo-Json -Depth 8 | Set-Content $path
+        (Import-AssessmentDecisions -Path $path -SkipTenantCheck).decisions.Count | Should -Be 1
+        { Import-AssessmentDecisions -Path $path -TenantId '' } | Should -Throw '*not collected*'
+    }
+}
+Describe 'Assessor decisions loaded from an assessment folder' {
+    BeforeEach {
+        $folder = Join-Path $TestDrive ([guid]::NewGuid())
+        $null = New-Item -ItemType Directory -Path $folder
+        $document = New-DecisionDocument
+        $sidecar = Join-Path $folder '_Assessment-Decisions.json'
+        $explicit = Join-Path $TestDrive 'explicit.json'
+        $document | ConvertTo-Json -Depth 8 | Set-Content $explicit
+    }
+    It 'returns nothing when the folder has no decisions' {
+        Import-AssessmentFolderDecisions -AssessmentFolder $folder | Should -BeNullOrEmpty
+    }
+    It 'uses the saved sidecar when the Tenant section did not run' {
+        Copy-Item $explicit $sidecar
+        (Import-AssessmentFolderDecisions -AssessmentFolder $folder).decisions.Count | Should -Be 1
+    }
+    It 'still checks an explicit file against the collected tenant' {
+        { Import-AssessmentFolderDecisions -AssessmentFolder $folder -Path $explicit } | Should -Throw '*not collected*'
+        [PSCustomObject]@{ TenantId = '22222222-2222-2222-2222-222222222222' } | Export-Csv (Join-Path $folder '01-Tenant-Info.csv')
+        { Import-AssessmentFolderDecisions -AssessmentFolder $folder -Path $explicit } | Should -Throw '*tenantId*'
+        [PSCustomObject]@{ TenantId = $document.tenantId } | Export-Csv (Join-Path $folder '01-Tenant-Info.csv')
+        (Import-AssessmentFolderDecisions -AssessmentFolder $folder -Path $explicit).decisions.Count | Should -Be 1
+    }
+    It 'checks the saved sidecar against tenant info when it exists' {
+        Copy-Item $explicit $sidecar
+        [PSCustomObject]@{ TenantId = '22222222-2222-2222-2222-222222222222' } | Export-Csv (Join-Path $folder '01-Tenant-Info.csv')
+        { Import-AssessmentFolderDecisions -AssessmentFolder $folder } | Should -Throw '*tenantId*'
+    }
 }
 Describe 'Evidence output contracts' {
     It 'validates zero, one and multiple findings without JSON replacement hacks' -ForEach @(0,1,2) {
