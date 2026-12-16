@@ -75,11 +75,13 @@ try {
 # ------------------------------------------------------------------
 # 2. DLP Policies Exist (CIS 3.2.1)
 # ------------------------------------------------------------------
+$dlpReadOk = $false
 try {
     Write-Verbose "Checking DLP policies..."
     $dlpAvailable = Get-Command -Name Get-DlpCompliancePolicy -ErrorAction SilentlyContinue
     if ($dlpAvailable) {
-        $dlpPolicies = Get-DlpCompliancePolicy -ErrorAction Stop
+        $dlpPolicies = @(Get-DlpCompliancePolicy -ErrorAction Stop)
+        $dlpReadOk = $true
         $enabledPolicies = @($dlpPolicies | Where-Object { $_.Enabled -eq $true })
 
         if ($enabledPolicies.Count -gt 0) {
@@ -172,6 +174,124 @@ catch {
     if (-not @($settings | Where-Object { $_.CheckId -like 'COMPLIANCE-DLP-001.*' }).Count) { Add-Setting -Category 'Collection' -Setting 'DLP Policies' -CurrentValue 'Collection failed' -RecommendedValue 'Verify configuration' -Status 'Unknown' -CheckId 'COMPLIANCE-DLP-001' -Limitations 'The authoritative query failed; no configuration conclusion is available.' }
     if (-not @($settings | Where-Object { $_.CheckId -like 'COMPLIANCE-DLP-002.*' }).Count) { Add-Setting -Category 'Collection' -Setting 'DLP Covers Teams' -CurrentValue 'Collection failed' -RecommendedValue 'Verify configuration' -Status 'Unknown' -CheckId 'COMPLIANCE-DLP-002' -Limitations 'The authoritative query failed; no configuration conclusion is available.' }
     if (-not @($settings | Where-Object { $_.CheckId -like 'COMPLIANCE-DLP-003.*' }).Count) { Add-Setting -Category 'Collection' -Setting 'DLP Workload Coverage' -CurrentValue 'Collection failed' -RecommendedValue 'Verify configuration' -Status 'Unknown' -CheckId 'COMPLIANCE-DLP-003' -Limitations 'The authoritative query failed; no configuration conclusion is available.' }
+}
+
+# ------------------------------------------------------------------
+# 2b. DLP enforced on the Microsoft 365 Copilot location (#1140)
+# ------------------------------------------------------------------
+# The Copilot location is an Applications-workload location with this fixed
+# ID, and Copilot policies carry the CopilotExperiences enforcement plane
+# (New-DlpCompliancePolicy reference). Microsoft's default Copilot policy runs
+# in simulation, so only an enforced policy with a blocking rule passes.
+$copilotDlpLocationId = '470f2276-e011-4e9d-a6ec-20768be3a4b0'
+$copilotDlpPlanIds = @(
+    'a62f8878-de10-42f3-b68f-6149a25ceb97'  # M365_COPILOT_APPS
+    '3f30311c-6b1e-48a4-ab79-725b469da960'  # M365_COPILOT_BUSINESS_CHAT
+)
+
+function Test-DlpCopilotPolicy {
+    param([Parameter(Mandatory)][AllowNull()][object]$Policy)
+    if (-not $Policy) { return $false }
+    if (@($Policy.EnforcementPlanes) -contains 'CopilotExperiences') { return $true }
+    return ("$($Policy.Locations)" -match $copilotDlpLocationId)
+}
+
+function Test-DlpBlockingRule {
+    param([Parameter(Mandatory)][AllowNull()][object]$Rule)
+    if (-not $Rule -or $Rule.Disabled -eq $true) { return $false }
+    if ($Rule.BlockAccess -eq $true) { return $true }
+    foreach ($restriction in @($Rule.RestrictAccess)) {
+        if ($null -eq $restriction) { continue }
+        $restrictionValue = if ($restriction -is [System.Collections.IDictionary]) { $restriction['value'] }
+                            elseif ($restriction -is [string]) { $restriction }
+                            else { $restriction.value }
+        if ("$restrictionValue" -match 'Block') { return $true }
+    }
+    foreach ($grounding in @($Rule.RestrictWebGrounding)) {
+        if ("$grounding" -match 'Block') { return $true }
+    }
+    return $false
+}
+
+$copilotDlpLicensed = $null
+if (Get-Command -Name Invoke-MgGraphRequest -ErrorAction SilentlyContinue) {
+    try {
+        $copilotSkuResp = Invoke-MgGraphRequest -Method GET -Uri '/v1.0/subscribedSkus' -ErrorAction Stop
+        $copilotDlpLicensed = @(@($copilotSkuResp['value']) | Where-Object {
+            $_ -and $_['capabilityStatus'] -ne 'Deleted' -and
+            @(@($_['servicePlans']) | Where-Object { $_ -and [string]$_['servicePlanId'] -in $copilotDlpPlanIds }).Count -gt 0
+        }).Count -gt 0
+    }
+    catch {
+        Write-Verbose "Could not read subscribed SKUs for the Copilot DLP check: $($_.Exception.Message)"
+    }
+}
+
+$copilotDlpSetting = 'DLP Enforced on Microsoft 365 Copilot'
+$copilotDlpRecommended = 'At least one enabled DLP policy on the Microsoft 365 Copilot location, in enforce mode, with a rule that blocks processing of sensitive content'
+if ($copilotDlpLicensed -eq $false) {
+    $settingParams = @{
+        Category         = 'Data Loss Prevention'
+        Setting          = $copilotDlpSetting
+        CurrentValue     = 'No Microsoft 365 Copilot licences'
+        RecommendedValue = $copilotDlpRecommended
+        Status           = 'NotLicensed'
+        CheckId          = 'COPILOT-DLP-001'
+        Remediation      = 'Applies once Microsoft 365 Copilot seats are assigned.'
+    }
+    Add-Setting @settingParams
+}
+elseif ($dlpReadOk) {
+    try {
+        $copilotDlpPolicies = @($dlpPolicies | Where-Object { Test-DlpCopilotPolicy -Policy $_ })
+        $enforcedPolicies = @($copilotDlpPolicies | Where-Object { $_.Enabled -ne $false -and [string]$_.Mode -eq 'Enable' })
+        $blockingPolicies = [System.Collections.Generic.List[string]]::new()
+        foreach ($policy in $enforcedPolicies) {
+            $policyRules = @(Get-DlpComplianceRule -Policy $policy.Name -ErrorAction Stop)
+            if (@($policyRules | Where-Object { Test-DlpBlockingRule -Rule $_ }).Count -gt 0) {
+                $blockingPolicies.Add([string]$policy.Name)
+            }
+        }
+
+        if ($copilotDlpPolicies.Count -eq 0) {
+            $copilotDlpStatus = 'Fail'
+            $currentValue = 'No DLP policy targets the Microsoft 365 Copilot location'
+        }
+        elseif ($blockingPolicies.Count -gt 0) {
+            $copilotDlpStatus = 'Pass'
+            $currentValue = "$($blockingPolicies.Count) enforced Copilot DLP policy(ies) with a blocking rule: $($blockingPolicies -join ', ')"
+        }
+        else {
+            $copilotDlpStatus = 'Warning'
+            $modes = ($copilotDlpPolicies | ForEach-Object { "$($_.Name) ($($_.Mode))" }) -join ', '
+            $currentValue = "Copilot DLP policies are in simulation, disabled, or have no blocking rule: $modes"
+        }
+
+        $settingParams = @{
+            Category         = 'Data Loss Prevention'
+            Setting          = $copilotDlpSetting
+            CurrentValue     = $currentValue
+            RecommendedValue = $copilotDlpRecommended
+            Status           = $copilotDlpStatus
+            CheckId          = 'COPILOT-DLP-001'
+            Remediation      = 'Microsoft Purview > Data loss prevention > Policies: create or edit a policy on the "Microsoft 365 Copilot and Copilot Chat" location, add a rule that blocks Copilot from processing content with your sensitive labels or information types, and turn the policy on (not simulation).'
+            EvidenceSource   = 'Get-DlpCompliancePolicy; Get-DlpComplianceRule'
+        }
+        Add-Setting @settingParams
+    }
+    catch {
+        Write-Warning "Could not evaluate Copilot DLP policies: $_"
+        $gapParams = @{
+            Source             = 'DLP rules for the Microsoft 365 Copilot location'
+            Reason             = "$_"
+            CheckId            = @('COPILOT-DLP-001')
+            Category           = 'Data Loss Prevention'
+            SettingName        = @{ 'COPILOT-DLP-001' = $copilotDlpSetting }
+            EvidenceSource     = 'Get-DlpComplianceRule'
+            PermissionRequired = 'Compliance Administrator or View-Only DLP Compliance Management'
+        }
+        Register-EvidenceGap @gapParams
+    }
 }
 
 # ------------------------------------------------------------------
@@ -380,6 +500,7 @@ $expectedChecks = [ordered]@{
     'COMPLIANCE-DLP-001' = 'DLP Policies'
     'COMPLIANCE-DLP-002' = 'DLP Covers Teams'
     'COMPLIANCE-DLP-003' = 'DLP Workload Coverage'
+    'COPILOT-DLP-001' = 'DLP Enforced on Microsoft 365 Copilot'
     'COMPLIANCE-LABELS-001' = 'Sensitivity Label Policies'
     'COMPLIANCE-LABELS-002' = 'Auto-Labeling Policies'
     'COMPLIANCE-ALERTPOLICY-001' = 'Alert Policies'

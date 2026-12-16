@@ -19,6 +19,7 @@
 # ── Map registry collector names to section names and display labels ──
 $script:CollectorSectionMap = @{
     'Entra'          = 'Identity'
+    'Backup'         = 'Identity'
     'CAEvaluator'    = 'Identity'
     'ExchangeOnline' = 'Email'
     'DNS'            = 'Email'
@@ -35,6 +36,7 @@ $script:CollectorSectionMap = @{
 
 $script:CollectorLabelMap = @{
     'Entra'          = 'Entra Security Config'
+    'Backup'         = 'Microsoft 365 Backup'
     'CAEvaluator'    = 'CA Policy Evaluation'
     'ExchangeOnline' = 'EXO Security Config'
     'DNS'            = 'DNS Security Config'
@@ -50,7 +52,7 @@ $script:CollectorLabelMap = @{
 }
 
 # Ordered list for consistent display
-$script:CollectorOrder = @('Entra', 'CAEvaluator', 'ExchangeOnline', 'DNS', 'Defender', 'Compliance', 'StrykerReadiness', 'CriticalExposure', 'Intune', 'SharePoint', 'Teams', 'PowerBI', 'CompromiseHunt')
+$script:CollectorOrder = @('Entra', 'Backup', 'CAEvaluator', 'ExchangeOnline', 'DNS', 'Defender', 'Compliance', 'StrykerReadiness', 'CriticalExposure', 'Intune', 'SharePoint', 'Teams', 'PowerBI', 'CompromiseHunt')
 
 
 
