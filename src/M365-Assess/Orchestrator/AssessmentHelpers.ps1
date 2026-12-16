@@ -426,3 +426,33 @@ function Get-RegistryVersion {
     }
     catch { return '' }
 }
+
+# ------------------------------------------------------------------
+# Helper: Resolve-AssessmentSection — expand the 'All' shorthand
+# ------------------------------------------------------------------
+function Resolve-AssessmentSection {
+    <#
+    .SYNOPSIS
+        Expands 'All' to every standard and opt-in section, keeping any other
+        section named alongside it (such as Compromise, which 'All' never implies).
+    #>
+    [CmdletBinding()]
+    [OutputType([string[]])]
+    param(
+        [Parameter(Mandatory)]
+        [string[]]$Section
+    )
+
+    if ($Section -notcontains 'All') { return $Section }
+
+    $expanded = [System.Collections.Generic.List[string]]::new()
+    foreach ($name in @('Tenant','Identity','Licensing','Email','Intune','Security',
+                        'Collaboration','PowerBI','Hybrid','Inventory',
+                        'ActiveDirectory','SOC2','ValueOpportunity')) {
+        $expanded.Add($name)
+    }
+    foreach ($name in $Section) {
+        if ($name -ne 'All' -and $expanded -notcontains $name) { $expanded.Add($name) }
+    }
+    return $expanded.ToArray()
+}
