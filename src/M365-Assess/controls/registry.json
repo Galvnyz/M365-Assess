@@ -60989,6 +60989,125 @@
         "rationale": "A transport rule that redirects or blind-copies mail to an outside address can silently copy every mailbox in the organisation, and survives password resets on every user account.",
         "scfWeighting": 9
       }
+    },
+    {
+      "checkId": "ENTRA-GDAP-001",
+      "name": "Ensure partner GDAP relationships do not grant Tier-0 roles",
+      "category": "GDAP",
+      "collector": "Entra",
+      "hasAutomatedCheck": true,
+      "licensing": {
+        "minimum": "E3"
+      },
+      "frameworks": {
+        "nist-800-53": {
+          "controlId": "AC-6;AC-6(05);SA-9"
+        },
+        "cis-controls-v8": {
+          "controlId": "5.4;6.8"
+        },
+        "iso-27001": {
+          "controlId": "5.19;5.20;8.2"
+        },
+        "nist-csf": {
+          "controlId": "GV.SC-05;PR.AA-05"
+        },
+        "soc2": {
+          "controlId": "CC6.3;CC9.2"
+        }
+      },
+      "impactRating": {
+        "severity": "High",
+        "rationale": "A partner holding Global or Privileged Role Administrator through GDAP can take over the tenant; a compromise of the partner becomes a compromise of every customer it manages.",
+        "scfWeighting": 8
+      }
+    },
+    {
+      "checkId": "ENTRA-GDAP-002",
+      "name": "Ensure partner GDAP relationships do not auto-extend",
+      "category": "GDAP",
+      "collector": "Entra",
+      "hasAutomatedCheck": true,
+      "licensing": {
+        "minimum": "E3"
+      },
+      "frameworks": {
+        "nist-800-53": {
+          "controlId": "AC-2(03);SA-9"
+        },
+        "iso-27001": {
+          "controlId": "5.19;5.20"
+        },
+        "nist-csf": {
+          "controlId": "GV.SC-05"
+        },
+        "soc2": {
+          "controlId": "CC9.2"
+        }
+      },
+      "impactRating": {
+        "severity": "Medium",
+        "rationale": "Auto-extending partner access never comes up for review, so access outlives the business relationship it was granted for.",
+        "scfWeighting": 5
+      }
+    },
+    {
+      "checkId": "ENTRA-XTAP-001",
+      "name": "Ensure default cross-tenant inbound trust does not accept external MFA or device claims",
+      "category": "XTAP",
+      "collector": "Entra",
+      "hasAutomatedCheck": true,
+      "licensing": {
+        "minimum": "E3"
+      },
+      "frameworks": {
+        "nist-800-53": {
+          "controlId": "AC-20;IA-8"
+        },
+        "iso-27001": {
+          "controlId": "5.14;5.19"
+        },
+        "nist-csf": {
+          "controlId": "PR.AA-03;PR.AA-05"
+        },
+        "soc2": {
+          "controlId": "CC6.1;CC6.6"
+        }
+      },
+      "impactRating": {
+        "severity": "Medium",
+        "rationale": "Default trust lets any external tenant satisfy your MFA and device Conditional Access requirements with its own, possibly weaker, controls.",
+        "scfWeighting": 5
+      }
+    },
+    {
+      "checkId": "ENTRA-XTAP-002",
+      "name": "Ensure partner-specific cross-tenant trust and automatic redemption are intended",
+      "category": "XTAP",
+      "collector": "Entra",
+      "hasAutomatedCheck": true,
+      "licensing": {
+        "minimum": "E3"
+      },
+      "frameworks": {
+        "nist-800-53": {
+          "controlId": "AC-20;IA-8"
+        },
+        "iso-27001": {
+          "controlId": "5.14;5.19"
+        },
+        "nist-csf": {
+          "controlId": "PR.AA-05"
+        },
+        "soc2": {
+          "controlId": "CC6.6;CC9.2"
+        }
+      },
+      "impactRating": {
+        "severity": "Low",
+        "rationale": "Per-partner trust and automatic invitation redemption are legitimate, but stale entries keep extending trust to organisations you no longer work with.",
+        "scfWeighting": 3
+      }
     }
   ]
 }

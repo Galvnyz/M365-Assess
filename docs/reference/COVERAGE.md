@@ -4,13 +4,13 @@
 
 ## Registry summary
 
-- **Checks:** 274 (272 automated)
-- **Emitted by a collector:** 264 of 274; the other 10 are registered but not built yet, each tracked by an issue in `controls/planned-checks.json` (10 entries)
+- **Checks:** 278 (276 automated)
+- **Emitted by a collector:** 268 of 278; the other 10 are registered but not built yet, each tracked by an issue in `controls/planned-checks.json` (10 entries)
 - **Upstream duplicates excluded at sync:** 29 (`excludedCheckIds` in `controls/sync-scope.json`)
 - **Collector families:** 17 (see `controls/sync-scope.json`)
-- **Local extension checks:** 16 (pending upstream CheckID adoption)
-- **Severity-rated:** 274 of 274 (0 unrated checks display the default Medium severity)
-- **Learn-more links:** 30 of 274
+- **Local extension checks:** 20 (pending upstream CheckID adoption)
+- **Severity-rated:** 278 of 278 (0 unrated checks display the default Medium severity)
+- **Learn-more links:** 30 of 278
 
 ## Per-framework mapping coverage
 
@@ -18,18 +18,18 @@
 
 | Framework key | Report view | Checks mapped | Distinct controls mapped | Avg checks / control |
 |---|---|---|---|---|
+| `nist-800-53` | yes | 266 | 228 | 1.2 |
+| `soc2` | yes | 266 | 187 | 1.4 |
 | `fedramp` | yes | 262 | 148 | 1.8 |
-| `nist-800-53` | yes | 262 | 224 | 1.2 |
-| `soc2` | yes | 262 | 186 | 1.4 |
 | `cmmc` | yes | 256 | 148 | 1.7 |
 | `mitre-attack` | yes | 256 | 476 | 0.5 |
 | `nist-800-171` | yes | 256 | 88 | 2.9 |
+| `iso-27001` | yes | 249 | 52 | 4.8 |
 | `pci-dss` | yes | 248 | 195 | 1.3 |
-| `iso-27001` | yes | 245 | 51 | 4.8 |
 | `iso-27002` | yes | 245 | 51 | 4.8 |
+| `nist-csf` | yes | 240 | 68 | 3.5 |
 | `iso-27017` | yes | 237 | 52 | 4.6 |
-| `nist-csf` | yes | 236 | 67 | 3.5 |
-| `cis-controls-v8` | yes | 230 | 108 | 2.1 |
+| `cis-controls-v8` | yes | 231 | 108 | 2.1 |
 | `hipaa` | yes | 155 | 183 | 0.8 |
 | `cis-m365-v6` | yes | 142 | 138 | 1 |
 | `essential-eight` | yes | 127 | 24 | 5.3 |
@@ -67,7 +67,7 @@ Distinct SCuBA policy IDs mapped, by product prefix (`MS.<PRODUCT>.*`). Products
 | Defender | 18 | 18 | 18 | 0 |
 | DNS | 4 | 4 | 4 | 0 |
 | EntApp | 24 | 24 | 24 | 6 |
-| Entra | 75 | 66 | 75 | 9 |
+| Entra | 79 | 70 | 79 | 9 |
 | ExchangeOnline | 18 | 18 | 18 | 2 |
 | Forms | 6 | 6 | 6 | 0 |
 | Intune | 15 | 15 | 15 | 0 |
