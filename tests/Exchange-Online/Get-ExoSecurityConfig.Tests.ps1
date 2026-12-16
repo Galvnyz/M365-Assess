@@ -20,7 +20,7 @@ Describe 'Get-ExoSecurityConfig' {
         function Get-RoleAssignmentPolicy { }
         function Get-HostedConnectionFilterPolicy { }
         function Get-TransportRule { }
-        function Get-Mailbox { }
+        function Get-Mailbox { [CmdletBinding()] param($RecipientTypeDetails, $ResultSize, $Filter, $Identity) }
         function Get-InboundConnector { }
 
         # Mock all Exchange Online cmdlets with realistic data
