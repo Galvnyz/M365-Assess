@@ -45,7 +45,7 @@ M365-Assess repo
 | `frameworks/stig.json` | DISA STIG M365 rules |
 
 <!-- registry-stats:files:begin -->
-`registry.json` currently contains **274 checks** across **17 collector families**, including **16 local extension checks**. Mappings span **20 framework keys**, 19 of which have report-view definitions in `frameworks/`.
+`registry.json` currently contains **278 checks** across **17 collector families**, including **20 local extension checks**. Mappings span **20 framework keys**, 19 of which have report-view definitions in `frameworks/`.
 <!-- registry-stats:files:end -->
 
 ## Updating Registry Data

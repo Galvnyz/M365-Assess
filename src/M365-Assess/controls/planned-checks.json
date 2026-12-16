@@ -6,24 +6,6 @@
       "collector": "Backup",
       "issue": 1097,
       "reason": "Microsoft 365 Backup has no read API for the Graph PowerShell SDK (403 outside Backup Controller apps); see #1097."
-    },
-    {
-      "checkId": "INTUNE-ENCRYPTION-001",
-      "collector": "Intune",
-      "issue": 1125,
-      "reason": "Not built yet."
-    },
-    {
-      "checkId": "INTUNE-MOBILECODE-001",
-      "collector": "Intune",
-      "issue": 1125,
-      "reason": "Not built yet."
-    },
-    {
-      "checkId": "INTUNE-UPDATE-001",
-      "collector": "Intune",
-      "issue": 1125,
-      "reason": "Not built yet."
     }
   ]
 }
