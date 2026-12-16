@@ -135,6 +135,14 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
   file lists its policies (CheckID 3.5.0). A methodology note says what the
   percentage means and what it does not.
 
+### Changed
+
+- **ISO 27001 view labelled as Annex A reference controls (#871)**: the `iso-27001`
+  framework is now "ISO/IEC 27001:2022 Annex A (reference controls)", and its description
+  says a Fail is not a certification finding. ISO 27001 and ISO 27002 keep the same control
+  IDs on purpose, because both standards number the Annex A controls identically. The
+  mapping audit test now asserts this in place of the skipped divergence check.
+
 ### Fixed
 
 - **CheckID 3.5.0 sync**: the SSPR "enabled for all users" check (CIS 5.2.4.1) now
