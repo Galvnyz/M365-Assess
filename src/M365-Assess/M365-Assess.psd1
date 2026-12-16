@@ -197,6 +197,7 @@
         'Inventory\Get-SharePointInventory.ps1'
         'Inventory\Get-OneDriveInventory.ps1'
         'PowerBI\Get-PowerBISecurityConfig.ps1'
+        'PowerPlatform\Get-PowerPlatformSecurityConfig.ps1'
         'Purview\Get-AuditRetentionReport.ps1'
         'Purview\Get-PurviewRetentionConfig.ps1'
         'Purview\Search-AuditLog.ps1'

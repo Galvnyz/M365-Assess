@@ -447,7 +447,7 @@ function Resolve-AssessmentSection {
 
     $expanded = [System.Collections.Generic.List[string]]::new()
     foreach ($name in @('Tenant','Identity','Licensing','Email','Intune','Security',
-                        'Collaboration','PowerBI','Hybrid','Inventory',
+                        'Collaboration','PowerBI','PowerPlatform','Hybrid','Inventory',
                         'ActiveDirectory','SOC2','ValueOpportunity')) {
         $expanded.Add($name)
     }

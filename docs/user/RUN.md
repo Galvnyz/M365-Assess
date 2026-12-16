@@ -53,7 +53,7 @@ Runs Tenant, Identity, Licensing, Email, Intune, Security, Collaboration, PowerB
 
 ```powershell
 Invoke-M365Assessment -TenantId 'contoso.onmicrosoft.com' `
-    -Section Tenant,Identity,Licensing,Email,Intune,Security,Collaboration,PowerBI,Hybrid,Inventory,ActiveDirectory,SOC2
+    -Section Tenant,Identity,Licensing,Email,Intune,Security,Collaboration,PowerBI,PowerPlatform,Hybrid,Inventory,ActiveDirectory,SOC2
 ```
 
 ### Non-Interactive with Certificate Auth
@@ -278,7 +278,7 @@ Get-ChildItem -Path .\M365-Assess\src -Recurse -Filter *.ps1 | Unblock-File
 
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
-| `-Section` | string[] | Tenant, Identity, Licensing, Email, Intune, Security, Collaboration, PowerBI, Hybrid | Sections to assess. Add `Inventory`, `ActiveDirectory`, `SOC2`, `ValueOpportunity` opt-in sections. Use `All` to run every section except `Compromise`, which must be named explicitly. |
+| `-Section` | string[] | Tenant, Identity, Licensing, Email, Intune, Security, Collaboration, PowerBI, PowerPlatform, Hybrid | Sections to assess. Add `Inventory`, `ActiveDirectory`, `SOC2`, `ValueOpportunity` opt-in sections. Use `All` to run every section except `Compromise`, which must be named explicitly. |
 | `-CompromiseLookbackDays` | int | 30 | Days of directory audit history the `Compromise` section reviews (1-90). The effective window is limited by Entra audit log retention (7 days, or 30 with Entra ID P1/P2). |
 | `-TenantId` | string | *(wizard prompt)* | Tenant ID or `*.onmicrosoft.com` domain |
 | `-OutputFolder` | string | `.\M365-Assessment` | Base output directory |

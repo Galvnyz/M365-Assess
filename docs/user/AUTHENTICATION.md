@@ -122,6 +122,30 @@ Invoke-M365Assessment -TenantId 'contoso.onmicrosoft.com' `
 
 > **Note:** Client secret authentication only covers Graph-based sections (Tenant, Identity, Licensing, Intune, Security, Collaboration, Hybrid, Inventory, SOC2). Email and Purview sections require certificate-based auth. Power BI supports client secret via service principal.
 
+## Power Platform (One-Time Setup)
+
+The **PowerPlatform** section reads the Power Platform admin API to evaluate the nine
+CISA SCuBA Power Platform policies (environment creation, DLP coverage, tenant
+isolation, Power Pages creation, Share with everyone). It needs two things:
+
+1. **App-only credentials.** Run the assessment with `-ClientId` plus
+   `-CertificateThumbprint` or `-ClientSecret`. The collector gets its own token for the
+   Power Platform admin API with those credentials; no extra Graph permission is needed.
+2. **A one-time management app registration.** The Power Platform admin API accepts a
+   service principal only after a Power Platform administrator registers it. This is a
+   tenant change, so the assessment never does it for you:
+
+   ```powershell
+   Install-Module -Name Microsoft.PowerApps.Administration.PowerShell -Scope CurrentUser
+   Add-PowerAppsAccount                                   # sign in as a Power Platform administrator
+   New-PowerAppManagementApp -ApplicationId '<ClientId>'  # the assessment app's client ID
+   ```
+
+Without app-only credentials, or before the registration, the Power Platform checks
+appear as **not evaluated** (Unknown) with this guidance in the finding, never as Pass.
+Content Security Policy (MS.POWERPLATFORM.4.1) has no API and is always a manual review.
+Skip the section with `-Section` if you don't use Power Platform.
+
 ## Managed Identity
 
 For workloads running on Azure (VMs, App Service, Azure Functions, Azure Automation), use managed identity to authenticate without credentials. The Azure resource must have a system- or user-assigned managed identity with appropriate permissions.
@@ -202,6 +226,7 @@ Not all sections work with all authentication methods. This matrix shows what wo
 | Security | Yes | Yes | Yes | Partial | Yes | DLP/Purview: no device code, managed identity, or client secret (falls back to browser) |
 | Collaboration | Yes | Yes | **Partial** | Yes | Yes | **Teams checks are not assessed under app-only**: Graph Teams APIs require delegated auth. All 19 Teams checks appear as Skipped and the collector is marked Partial, so the gap shows in the report |
 | PowerBI | Yes | No | Yes | Yes | No | Opt-in. Requires MicrosoftPowerBIMgmt module |
+| PowerPlatform | Not evaluated | Not evaluated | Yes | Yes | Not evaluated | App-only only, after the one-time management app registration (see above) |
 | Hybrid | Yes | Yes | Yes | Yes | Yes | |
 | Inventory | Yes | Yes | Yes | Yes | Yes | |
 | ActiveDirectory | Yes | Yes | N/A | N/A | N/A | Runs locally via RSAT -- no cloud auth needed |
@@ -235,3 +260,4 @@ Each section connects to one or more M365 services. If a service connection fail
 | Exchange Online | Email, Security, Inventory | Interactive, device code, certificate, managed identity. **Client secret not supported.** |
 | Purview | Security (DLP only), SOC2 | Interactive, certificate. **No device code, managed identity, or client secret.** |
 | Power BI | PowerBI | Interactive, certificate, client secret (SecureString). **No device code or managed identity.** |
+| Power Platform admin API | PowerPlatform | Certificate, client secret (SecureString), with a management app registration. **No interactive, device code or managed identity.** |

@@ -38,7 +38,7 @@ Describe 'Status normalization across collectors (C5 #784)' {
             # 'Configured') -- those are state-tracking, not the assessment Status
             # taxonomy. Narrow the check to files that call Add-Setting / Add-SecuritySetting.
             $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
-            $collectorRoots = @('Entra', 'Security', 'Exchange-Online', 'Purview', 'Intune', 'PowerBI', 'Collaboration') |
+            $collectorRoots = @('Entra', 'Security', 'Exchange-Online', 'Purview', 'Intune', 'PowerBI', 'PowerPlatform', 'Collaboration') |
                 ForEach-Object { Join-Path $repoRoot ('src/M365-Assess/' + $_) }
 
             $bogusFound = [System.Collections.Generic.List[string]]::new()

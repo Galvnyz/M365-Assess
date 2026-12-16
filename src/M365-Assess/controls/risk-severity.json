@@ -316,6 +316,15 @@
     "ENTRA-XTAP-001": "Medium",
     "ENTRA-XTAP-002": "Low",
     "ENTRA-SSPR-003": "High",
-    "COPILOT-LICENSE-001": "Low"
+    "COPILOT-LICENSE-001": "Low",
+    "PP-ENVCREATE-001": "Medium",
+    "PP-ENVCREATE-002": "Medium",
+    "PP-DLP-001": "High",
+    "PP-DLP-002": "Medium",
+    "PP-ISOLATION-001": "High",
+    "PP-ISOLATION-002": "Medium",
+    "PP-CSP-001": "Medium",
+    "PP-PORTALS-001": "Medium",
+    "PP-SHARE-001": "Medium"
   }
 }
