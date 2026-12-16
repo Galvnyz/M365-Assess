@@ -6,6 +6,14 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ### Fixed
 
+- **SOC 2 `S-04` reported a false Fail for admin phishing-resistant MFA**: it
+  looked up each Global Administrator with `$filter=id eq '...'`, which the
+  registration report rejects with HTTP 400, and the error was swallowed, so
+  every admin counted as lacking phishing-resistant MFA. It also only accepted
+  the `fido2SecurityKey` spelling for FIDO2. Each record is now read by id, all
+  FIDO2, passkey, Windows Hello and certificate spellings count, and an admin
+  whose record cannot be read gives Review instead of Fail. `ENTRA-ADMIN-004`
+  accepts the same method names. Found while fixing #1073.
 - **A bad `-AssessmentDecisionsPath` no longer costs the reports from a completed
   run.** A missing or malformed decisions file now fails before any connection
   work. A tenant mismatch, or a run where the tenant GUID was not collected, skips

@@ -584,10 +584,12 @@ try {
 
         $phishingResistantMethods = @(
             'fido2'
+            'fido2SecurityKey'
             'windowsHelloForBusiness'
             'x509CertificateMultiFactor'
             'passKeyDeviceBound'
             'passKeyDeviceBoundAuthenticator'
+            'passKeyDeviceBoundWindowsHello'
         )
 
         $adminsWithoutPhishRes = @($adminMfa | Where-Object {
