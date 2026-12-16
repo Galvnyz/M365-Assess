@@ -76,7 +76,7 @@ ENTRA-ADMIN-001.2    Second setting assessed under ENTRA-ADMIN-001
 ```
 
 <!-- registry-stats:checks:begin -->
-The assessment suite runs **252 security checks** across **17 collector families** (Backup, CAEvaluator, Compliance, CompromiseHunt, CriticalExposure, Defender, DNS, EntApp, Entra, ExchangeOnline, Forms, Intune, PowerBI, PurviewRetention, SharePoint, StrykerReadiness, Teams), each mapped to one or more compliance frameworks. The registry holds 274; the other 22 are mapped but not built yet.
+The assessment suite runs **257 security checks** across **17 collector families** (Backup, CAEvaluator, Compliance, CompromiseHunt, CriticalExposure, Defender, DNS, EntApp, Entra, ExchangeOnline, Forms, Intune, PowerBI, PurviewRetention, SharePoint, StrykerReadiness, Teams), each mapped to one or more compliance frameworks. The registry holds 274; the other 17 are mapped but not built yet.
 <!-- registry-stats:checks:end -->
 
 ## Control Registry
