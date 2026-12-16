@@ -169,6 +169,54 @@ try {
         Remediation      = 'Run: Update-MgPolicyAdminConsentRequestPolicy -IsEnabled $true. Entra admin center > Enterprise applications > Admin consent requests.'
     }
     Add-Setting @settingParams
+
+    # ENTRA-CONSENT-005 / -006 (#1122): a workflow only works if someone reviews
+    # the requests and hears about them. Informational while the workflow is off,
+    # because ENTRA-CONSENT-002 already reports that.
+    $consentReviewers = @($adminConsentSettings['reviewers'] | Where-Object { $_ })
+    $notifyReviewers = $adminConsentSettings['notifyReviewers']
+    if ($isAdminConsentEnabled) {
+        $reviewerParams = @{
+            Category         = 'Application Consent'
+            Setting          = 'Admin Consent Request Reviewers'
+            CurrentValue     = "$($consentReviewers.Count) reviewer scope(s) configured"
+            RecommendedValue = 'At least one designated reviewer'
+            Status           = $(if ($consentReviewers.Count -gt 0) { 'Pass' } else { 'Fail' })
+            CheckId          = 'ENTRA-CONSENT-005'
+            Remediation      = 'Entra admin center > Enterprise applications > Consent and permissions > Admin consent settings > Reviewers: add the users, groups or roles (for example Cloud Application Administrator) who review requests.'
+        }
+        $notifyParams = @{
+            Category         = 'Application Consent'
+            Setting          = 'Admin Consent Request Reviewer Notifications'
+            CurrentValue     = "notifyReviewers: $notifyReviewers"
+            RecommendedValue = 'notifyReviewers: True'
+            Status           = $(if ($notifyReviewers -eq $true) { 'Pass' } else { 'Fail' })
+            CheckId          = 'ENTRA-CONSENT-006'
+            Remediation      = 'Entra admin center > Enterprise applications > Consent and permissions > Admin consent settings > Selected users will receive email notifications for requests: Yes.'
+        }
+    }
+    else {
+        $reviewerParams = @{
+            Category         = 'Application Consent'
+            Setting          = 'Admin Consent Request Reviewers'
+            CurrentValue     = 'Admin consent workflow is not enabled'
+            RecommendedValue = 'At least one designated reviewer'
+            Status           = 'Info'
+            CheckId          = 'ENTRA-CONSENT-005'
+            Remediation      = 'Enable the admin consent workflow (ENTRA-CONSENT-002), then add reviewers.'
+        }
+        $notifyParams = @{
+            Category         = 'Application Consent'
+            Setting          = 'Admin Consent Request Reviewer Notifications'
+            CurrentValue     = 'Admin consent workflow is not enabled'
+            RecommendedValue = 'notifyReviewers: True'
+            Status           = 'Info'
+            CheckId          = 'ENTRA-CONSENT-006'
+            Remediation      = 'Enable the admin consent workflow (ENTRA-CONSENT-002), then turn on reviewer notifications.'
+        }
+    }
+    Add-Setting @reviewerParams
+    Add-Setting @notifyParams
 }
 catch {
     Write-Warning "Could not check admin consent workflow: $_"
@@ -209,6 +257,19 @@ try {
         Status           = $(if ($requiresVerified -or -not $consentAllowed -or $consentAllowed.Count -eq 0) { 'Pass' } else { 'Warning' })
         CheckId          = 'ENTRA-CONSENT-003'
         Remediation      = 'Entra admin center > Enterprise applications > Consent and permissions > User consent settings > Allow consent only from verified publishers or block user consent entirely.'
+    }
+    Add-Setting @settingParams
+
+    # ENTRA-APPS-003 (#1122): legacy MSOnline / Azure AD PowerShell blocked
+    $blockMsol = $authzPolicy['blockMsolPowerShell']
+    $settingParams = @{
+        Category         = 'Application Consent'
+        Setting          = 'Legacy MSOnline PowerShell Blocked'
+        CurrentValue     = $(if ($null -eq $blockMsol) { 'Not returned by Graph' } else { "blockMsolPowerShell: $blockMsol" })
+        RecommendedValue = 'blockMsolPowerShell: True'
+        Status           = $(if ($blockMsol -eq $true) { 'Pass' } elseif ($blockMsol -eq $false) { 'Fail' } else { 'Review' })
+        CheckId          = 'ENTRA-APPS-003'
+        Remediation      = 'Migrate remaining scripts to the Microsoft Graph PowerShell SDK, then run: Update-MgPolicyAuthorizationPolicy -BlockMsolPowerShell:$true.'
     }
     Add-Setting @settingParams
 }
@@ -378,6 +439,61 @@ catch {
         Remediation      = 'Check Graph API permissions and retry.'
     }
     Add-Setting @settingParams
+}
+
+# ------------------------------------------------------------------
+# 13b. ENTRA-SESSION-001: 'Stay signed in?' prompt hidden (CIS 5.1.2.5, #1122)
+#      Company branding: loginPageTextVisibilitySettings.hideKeepMeSignedIn.
+#      A tenant with no custom branding returns 404 and shows the prompt.
+# ------------------------------------------------------------------
+try {
+    Write-Verbose "Checking 'Stay signed in?' prompt visibility..."
+    $brandingTenantId = $context.TenantId
+    $hideKmsi = $null
+    $brandingNote = $null
+    try {
+        $graphParams = @{
+            Method      = 'GET'
+            Uri         = "/v1.0/organization/$brandingTenantId/branding"
+            ErrorAction = 'Stop'
+        }
+        $branding = Invoke-SafeGraphRequest @graphParams
+        $visibility = $branding['loginPageTextVisibilitySettings']
+        $hideKmsi = if ($visibility) { $visibility['hideKeepMeSignedIn'] } else { $null }
+    }
+    catch {
+        if ("$_" -match '404|NotFound|ResourceNotFound') {
+            $hideKmsi = $false
+            $brandingNote = ' (no custom company branding; default sign-in page)'
+        }
+        else {
+            throw
+        }
+    }
+    $settingParams = @{
+        Category         = 'Session Management'
+        Setting          = "Hide 'Stay Signed In' Prompt"
+        CurrentValue     = $(if ($null -eq $hideKmsi) { 'Not returned by Graph' } else { "hideKeepMeSignedIn: $hideKmsi$brandingNote" })
+        RecommendedValue = 'hideKeepMeSignedIn: True'
+        Status           = $(if ($hideKmsi -eq $true) { 'Pass' } elseif ($hideKmsi -eq $false) { 'Fail' } else { 'Review' })
+        CheckId          = 'ENTRA-SESSION-001'
+        Remediation      = "Entra admin center > Company branding > Default sign-in experience > Edit > Sign-in form > Show option to remain signed in: No. Use Conditional Access sign-in frequency to control session length instead."
+    }
+    Add-Setting @settingParams
+}
+catch {
+    Write-Warning "Could not check 'Stay signed in?' prompt visibility: $_"
+    # The export backfills an Unknown row naming the source (#1048, #1049).
+    $gapParams = @{
+        Source             = 'Company branding'
+        Reason             = "$_"
+        CheckId            = @('ENTRA-SESSION-001')
+        Category           = 'Session Management'
+        SettingName        = @{ 'ENTRA-SESSION-001' = "Hide 'Stay Signed In' Prompt" }
+        EvidenceSource     = '/v1.0/organization/{id}/branding'
+        PermissionRequired = 'Organization.Read.All'
+    }
+    Register-EvidenceGap @gapParams
 }
 
 # ------------------------------------------------------------------
