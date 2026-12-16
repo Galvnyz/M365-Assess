@@ -6,6 +6,11 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ### Added
 
+- **Tier-0 PIM activation checks (#1120)**: `ENTRA-PIM-006` to `ENTRA-PIM-010` read the
+  PIM role policies for Global Administrator, Privileged Role Administrator and
+  Privileged Authentication Administrator and check activation duration (4 hours or
+  less), justification, MFA on activation, expiring eligible assignments and admin
+  notification. A role whose policy cannot be read turns the check to Review.
 - **Four more framework views (#1093)**: NIST SP 800-171 Rev 2, ISO/IEC 27017,
   EU NIS2 and EU GDPR now appear in the HTML report, the XLSX matrix and the
   framework catalog, and work with `-HeadlineFramework`. The registry already

@@ -388,6 +388,146 @@ elseif (-not $pimAvailable) {
 }
 
 # ------------------------------------------------------------------
+# 22b. Tier-0 PIM activation settings (ENTRA-PIM-006..010, #1120)
+#      Tier 0 = controls/role-tiers.json tier "0", minus Directory
+#      Synchronization Accounts (a service role PIM does not manage).
+#      One roleManagementPolicyAssignments read per role, same endpoint
+#      and filter as the approval checks above (#978).
+# ------------------------------------------------------------------
+$tier0PimRoles = [ordered]@{
+    '62e90394-69f5-4237-9190-012177145e10' = 'Global Administrator'
+    'e8611ab8-c189-46e8-94e1-60213ab1f814' = 'Privileged Role Administrator'
+    '7be44c8a-adaf-4e2a-84d6-ab2649e08a13' = 'Privileged Authentication Administrator'
+}
+$tier0Checks = @(
+    @{ CheckId = 'ENTRA-PIM-006'; Setting = 'Tier-0 Activation Duration'; Recommended = 'Maximum activation duration of 4 hours or less'
+       Remediation = 'Entra admin center > Identity Governance > PIM > Microsoft Entra roles > Settings > (role) > Edit > Activation > Activation maximum duration: 4 hours or less.' }
+    @{ CheckId = 'ENTRA-PIM-007'; Setting = 'Tier-0 Activation Requires Justification'; Recommended = 'Justification required on activation'
+       Remediation = "Entra admin center > Identity Governance > PIM > Microsoft Entra roles > Settings > (role) > Edit > Activation > Require justification on activation." }
+    @{ CheckId = 'ENTRA-PIM-008'; Setting = 'Tier-0 Activation Requires MFA'; Recommended = 'Azure MFA or a Conditional Access authentication context required on activation'
+       Remediation = 'Entra admin center > Identity Governance > PIM > Microsoft Entra roles > Settings > (role) > Edit > Activation > On activation, require: Azure MFA (or a Conditional Access authentication context that enforces phishing-resistant MFA).' }
+    @{ CheckId = 'ENTRA-PIM-009'; Setting = 'Tier-0 Eligible Assignments Expire'; Recommended = 'Permanent eligible assignments not allowed'
+       Remediation = 'Entra admin center > Identity Governance > PIM > Microsoft Entra roles > Settings > (role) > Edit > Assignment > clear Allow permanent eligible assignment and set an expiry (for example 12 months), then renew assignments through access reviews.' }
+    @{ CheckId = 'ENTRA-PIM-010'; Setting = 'Tier-0 Activation Notifies Admins'; Recommended = 'Activation alert sent to default recipients or named admins'
+       Remediation = 'Entra admin center > Identity Governance > PIM > Microsoft Entra roles > Settings > (role) > Edit > Notification > Send notifications when eligible members activate this role > Role activation alert: keep default recipients on, or add the security team as additional recipients.' }
+)
+
+if ($pimAvailable) {
+    # Per-role verdicts: $true = meets, $false = does not, $null = unreadable
+    $tier0Results = @{}
+    foreach ($check in $tier0Checks) { $tier0Results[$check.CheckId] = [ordered]@{} }
+
+    foreach ($roleId in $tier0PimRoles.Keys) {
+        $roleName = $tier0PimRoles[$roleId]
+        $rules = $null
+        try {
+            $filter = "scopeId eq '/' and scopeType eq 'DirectoryRole' and roleDefinitionId eq '$roleId'"
+            $uri = "/v1.0/policies/roleManagementPolicyAssignments?`$filter=$filter&`$expand=policy(`$expand=rules)"
+            $assignmentsResp = Invoke-SafeGraphRequest -ExpectCollection -Method GET -Uri $uri -ErrorAction Stop
+            $assignment = if ($assignmentsResp -and $assignmentsResp['value']) { @($assignmentsResp['value'])[0] } else { $null }
+            if ($assignment -and $assignment['policy'] -and $assignment['policy']['rules']) {
+                $rules = @($assignment['policy']['rules'])
+            }
+        }
+        catch {
+            Write-Warning "Could not read PIM policy for $($roleName): $_"
+        }
+
+        if (-not $rules) {
+            foreach ($check in $tier0Checks) { $tier0Results[$check.CheckId][$roleName] = @{ Ok = $null; Detail = 'policy not readable' } }
+            continue
+        }
+        $ruleById = @{}
+        foreach ($rule in $rules) { if ($rule['id']) { $ruleById[$rule['id']] = $rule } }
+
+        # ENTRA-PIM-006: activation maximum duration
+        $activationExpiry = $ruleById['Expiration_EndUser_Assignment']
+        $maxDuration = if ($activationExpiry) { $activationExpiry['maximumDuration'] } else { $null }
+        if ($maxDuration) {
+            try {
+                $span = [System.Xml.XmlConvert]::ToTimeSpan($maxDuration)
+                $tier0Results['ENTRA-PIM-006'][$roleName] = @{ Ok = ($span.TotalHours -le 4); Detail = "$($span.TotalHours)h" }
+            }
+            catch {
+                $tier0Results['ENTRA-PIM-006'][$roleName] = @{ Ok = $null; Detail = "unparsed duration $maxDuration" }
+            }
+        }
+        else {
+            $tier0Results['ENTRA-PIM-006'][$roleName] = @{ Ok = $null; Detail = 'no activation expiry rule' }
+        }
+
+        # ENTRA-PIM-007 / -008: activation requirements
+        $enablement = $ruleById['Enablement_EndUser_Assignment']
+        $enabledRules = @(if ($enablement -and $enablement['enabledRules']) { @($enablement['enabledRules']) } else { @() })
+        $authContext = $ruleById['AuthenticationContext_EndUser_Assignment']
+        $authContextOn = [bool]($authContext -and $authContext['isEnabled'] -eq $true -and $authContext['claimValue'])
+        if ($enablement) {
+            $tier0Results['ENTRA-PIM-007'][$roleName] = @{ Ok = ($enabledRules -contains 'Justification'); Detail = $(if ($enabledRules -contains 'Justification') { 'required' } else { 'not required' }) }
+            $mfaOk = ($enabledRules -contains 'MultiFactorAuthentication') -or $authContextOn
+            $mfaDetail = if ($enabledRules -contains 'MultiFactorAuthentication') { 'Azure MFA' } elseif ($authContextOn) { "authentication context $($authContext['claimValue'])" } else { 'none' }
+            $tier0Results['ENTRA-PIM-008'][$roleName] = @{ Ok = $mfaOk; Detail = $mfaDetail }
+        }
+        else {
+            $tier0Results['ENTRA-PIM-007'][$roleName] = @{ Ok = $null; Detail = 'no enablement rule' }
+            $tier0Results['ENTRA-PIM-008'][$roleName] = @{ Ok = $null; Detail = 'no enablement rule' }
+        }
+
+        # ENTRA-PIM-009: eligible assignments must expire
+        $eligibilityExpiry = $ruleById['Expiration_Admin_Eligibility']
+        if ($eligibilityExpiry -and $null -ne $eligibilityExpiry['isExpirationRequired']) {
+            $expires = [bool]$eligibilityExpiry['isExpirationRequired']
+            $tier0Results['ENTRA-PIM-009'][$roleName] = @{ Ok = $expires; Detail = $(if ($expires) { "expire after $($eligibilityExpiry['maximumDuration'])" } else { 'permanent allowed' }) }
+        }
+        else {
+            $tier0Results['ENTRA-PIM-009'][$roleName] = @{ Ok = $null; Detail = 'no eligibility expiry rule' }
+        }
+
+        # ENTRA-PIM-010: admins alerted when someone activates the role
+        $activationAlert = $ruleById['Notification_Admin_EndUser_Assignment']
+        if ($activationAlert) {
+            $extraRecipients = @($activationAlert['notificationRecipients'] | Where-Object { $_ })
+            $alertOn = ($activationAlert['isDefaultRecipientsEnabled'] -eq $true) -or ($extraRecipients.Count -gt 0)
+            $tier0Results['ENTRA-PIM-010'][$roleName] = @{ Ok = $alertOn; Detail = $(if ($alertOn) { 'alert on' } else { 'no recipients' }) }
+        }
+        else {
+            $tier0Results['ENTRA-PIM-010'][$roleName] = @{ Ok = $null; Detail = 'no activation alert rule' }
+        }
+    }
+
+    foreach ($check in $tier0Checks) {
+        $perRole = $tier0Results[$check.CheckId]
+        $failing = @($perRole.Keys | Where-Object { $perRole[$_].Ok -eq $false })
+        $unknown = @($perRole.Keys | Where-Object { $null -eq $perRole[$_].Ok })
+        $status = if ($failing.Count -gt 0) { 'Fail' } elseif ($unknown.Count -gt 0) { 'Review' } else { 'Pass' }
+        $currentValue = ($perRole.Keys | ForEach-Object { "$($_): $($perRole[$_].Detail)" }) -join '; '
+        $settingParams = @{
+            Category         = 'Privileged Identity Management'
+            Setting          = $check.Setting
+            CurrentValue     = $currentValue
+            RecommendedValue = $check.Recommended
+            Status           = $status
+            CheckId          = $check.CheckId
+            Remediation      = $check.Remediation
+        }
+        Add-Setting @settingParams
+    }
+}
+else {
+    foreach ($check in $tier0Checks) {
+        $settingParams = @{
+            Category         = 'Privileged Identity Management'
+            Setting          = $check.Setting
+            CurrentValue     = $script:pimMessage
+            RecommendedValue = $check.Recommended
+            Status           = 'Review'
+            CheckId          = $check.CheckId
+            Remediation      = "This check requires Entra ID P2 (included in M365 E5). $($check.Remediation)"
+        }
+        Add-Setting @settingParams
+    }
+}
+
+# ------------------------------------------------------------------
 # 23. Cloud-Only Admin Accounts (CIS 1.1.1)
 # ------------------------------------------------------------------
 try {

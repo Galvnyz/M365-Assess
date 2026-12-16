@@ -350,6 +350,110 @@ Describe 'EntraAdminRoleChecks - PIM approval via roleManagementPolicyAssignment
     }
 }
 
+Describe 'EntraAdminRoleChecks - Tier-0 PIM activation settings (#1120)' {
+    # GA meets every setting; PRA allows 8-hour activations, no justification and
+    # permanent eligibility; PAA's policy cannot be read. So 006/007/009 Fail on PRA,
+    # and 008/010 (met by GA and PRA) are Review because PAA is unknown.
+    BeforeAll {
+        function global:Update-CheckProgress {
+            param($CheckId, $Setting, $Status)
+        }
+
+        function global:Get-MgContext {
+            return @{ TenantId = 'test-tenant-id' }
+        }
+
+        Mock Import-Module { }
+
+        function script:New-PimRules {
+            param([string]$MaxDuration, [string[]]$EnabledRules, [bool]$EligibilityExpires)
+            return @(
+                @{ id = 'Expiration_EndUser_Assignment'; '@odata.type' = '#microsoft.graph.unifiedRoleManagementPolicyExpirationRule'; maximumDuration = $MaxDuration }
+                @{ id = 'Enablement_EndUser_Assignment'; '@odata.type' = '#microsoft.graph.unifiedRoleManagementPolicyEnablementRule'; enabledRules = $EnabledRules }
+                @{ id = 'Expiration_Admin_Eligibility'; '@odata.type' = '#microsoft.graph.unifiedRoleManagementPolicyExpirationRule'; isExpirationRequired = $EligibilityExpires; maximumDuration = 'P365D' }
+                @{ id = 'Notification_Admin_EndUser_Assignment'; '@odata.type' = '#microsoft.graph.unifiedRoleManagementPolicyNotificationRule'; isDefaultRecipientsEnabled = $true; notificationRecipients = @() }
+                @{ id = 'Approval_EndUser_Assignment'; '@odata.type' = '#microsoft.graph.unifiedRoleManagementPolicyApprovalRule'; setting = @{ isApprovalRequired = $true } }
+            )
+        }
+        $script:gaRules  = New-PimRules -MaxDuration 'PT2H' -EnabledRules @('Justification', 'MultiFactorAuthentication') -EligibilityExpires $true
+        $script:praRules = New-PimRules -MaxDuration 'PT8H' -EnabledRules @('MultiFactorAuthentication') -EligibilityExpires $false
+
+        Mock Invoke-MgGraphRequest {
+            param($Method, $Uri, $Headers, $ErrorAction)
+            switch -Wildcard ($Uri) {
+                '*/subscribedSkus' {
+                    return @{ value = @(
+                        @{ skuPartNumber = 'SPE_E5'; capabilityStatus = 'Enabled'
+                           servicePlans = @( @{ servicePlanId = 'eec0eb4f-6444-4f95-aba0-50c24d67f998'; provisioningStatus = 'Success' } ) }
+                    )}
+                }
+                '*/beta/roleManagement/directory/roleAssignmentScheduleInstances*' { return @{ value = @() } }
+                '*roleManagementPolicyAssignments*62e90394*' { return @{ value = @(@{ policy = @{ rules = $script:gaRules } }) } }
+                '*roleManagementPolicyAssignments*e8611ab8*' { return @{ value = @(@{ policy = @{ rules = $script:praRules } }) } }
+                default { return @{ value = @() } }
+            }
+        }
+
+        . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
+        . "$PSScriptRoot/../../src/M365-Assess/Common/SecurityConfigHelper.ps1"
+
+        $ctx            = Initialize-SecurityConfig
+        $settings       = $ctx.Settings
+        $checkIdCounter = $ctx.CheckIdCounter
+
+        function Add-Setting {
+            param([string]$Category, [string]$Setting, [string]$CurrentValue,
+                  [string]$RecommendedValue, [string]$Status,
+                  [string]$CheckId = '', [string]$Remediation = '')
+            Add-SecuritySetting -Settings $settings -CheckIdCounter $checkIdCounter `
+                -Category $Category -Setting $Setting -CurrentValue $CurrentValue `
+                -RecommendedValue $RecommendedValue -Status $Status `
+                -CheckId $CheckId -Remediation $Remediation
+        }
+
+        $authPolicy = @{ restrictNonAdminUsers = $true }
+
+        . "$PSScriptRoot/../../src/M365-Assess/Entra/EntraHelpers.ps1"
+        . "$PSScriptRoot/../../src/M365-Assess/Entra/EntraAdminRoleChecks.ps1"
+    }
+
+    It 'fails activation duration when a Tier-0 role allows more than 4 hours' {
+        $check = $settings | Where-Object { $_.Setting -eq 'Tier-0 Activation Duration' }
+        $check.Status | Should -Be 'Fail'
+        $check.CheckId | Should -BeLike 'ENTRA-PIM-006*'
+        $check.CurrentValue | Should -Match 'Privileged Role Administrator: 8h'
+    }
+
+    It 'fails justification when a Tier-0 role does not require it' {
+        ($settings | Where-Object { $_.Setting -eq 'Tier-0 Activation Requires Justification' }).Status | Should -Be 'Fail'
+    }
+
+    It 'fails eligibility expiry when a Tier-0 role allows permanent eligible assignments' {
+        $check = $settings | Where-Object { $_.Setting -eq 'Tier-0 Eligible Assignments Expire' }
+        $check.Status | Should -Be 'Fail'
+        $check.CurrentValue | Should -Match 'permanent allowed'
+    }
+
+    It 'needs review for MFA and alerts when one Tier-0 policy cannot be read' {
+        $mfa = $settings | Where-Object { $_.Setting -eq 'Tier-0 Activation Requires MFA' }
+        $mfa.Status | Should -Be 'Review'
+        $mfa.CurrentValue | Should -Match 'Privileged Authentication Administrator: policy not readable'
+        ($settings | Where-Object { $_.Setting -eq 'Tier-0 Activation Notifies Admins' }).Status | Should -Be 'Review'
+    }
+
+    It 'covers the Tier-0 roles in role-tiers.json that PIM manages' {
+        $tiers = Get-Content -Path "$PSScriptRoot/../../src/M365-Assess/controls/role-tiers.json" -Raw | ConvertFrom-Json
+        $tier0 = @($tiers.tiers.'0'.roles.PSObject.Properties.Name | Where-Object { $_ -ne 'd29b2b05-8046-44ba-8758-1e26182fcf32' })
+        @($tier0PimRoles.Keys) | Sort-Object | Should -Be ($tier0 | Sort-Object)
+    }
+
+    AfterAll {
+        Remove-Item Function:\Update-CheckProgress -ErrorAction SilentlyContinue
+        Remove-Item Function:\Get-MgContext -ErrorAction SilentlyContinue
+        Remove-Item Function:\Add-Setting -ErrorAction SilentlyContinue
+    }
+}
+
 Describe 'EntraAdminRoleChecks - single role member and role-assignable groups (#1072, #1073)' {
     BeforeAll {
         function global:Update-CheckProgress {

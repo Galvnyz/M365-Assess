@@ -80,36 +80,6 @@
       "reason": "Not built yet."
     },
     {
-      "checkId": "ENTRA-PIM-006",
-      "collector": "Entra",
-      "issue": 1120,
-      "reason": "Not built yet."
-    },
-    {
-      "checkId": "ENTRA-PIM-007",
-      "collector": "Entra",
-      "issue": 1120,
-      "reason": "Not built yet."
-    },
-    {
-      "checkId": "ENTRA-PIM-008",
-      "collector": "Entra",
-      "issue": 1120,
-      "reason": "Not built yet."
-    },
-    {
-      "checkId": "ENTRA-PIM-009",
-      "collector": "Entra",
-      "issue": 1120,
-      "reason": "Not built yet."
-    },
-    {
-      "checkId": "ENTRA-PIM-010",
-      "collector": "Entra",
-      "issue": 1120,
-      "reason": "Not built yet."
-    },
-    {
       "checkId": "ENTRA-SESSION-001",
       "collector": "Entra",
       "issue": 1122,
