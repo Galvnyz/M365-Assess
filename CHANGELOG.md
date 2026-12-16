@@ -25,6 +25,12 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ### Fixed
 
+- **Bridge JSON is written on runs without the Tenant section** (#1061). A
+  `-Section Compromise` run skipped `_Assessment_<domain>.json` because the tenant
+  ID came only from the Tenant section. The report now falls back to the connected
+  tenant ID (passed by the orchestrator, or read from the assessment log when a
+  report is regenerated), writes `tenantId: null` if none is known, and report
+  warnings are logged at WARN in `_Assessment-Log_*.txt` instead of only on screen.
 - **SOC 2 `S-04` reported a false Fail for admin phishing-resistant MFA**: it
   looked up each Global Administrator with `$filter=id eq '...'`, which the
   registration report rejects with HTTP 400, and the error was swallowed, so
