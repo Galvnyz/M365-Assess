@@ -1,11 +1,11 @@
 {
   "frameworkId": "stig",
-  "label": "DISA STIG",
-  "version": "M365",
-  "description": "Security Technical Implementation Guides — prescriptive DoD hardening configuration requirements for software, hardware, and operating systems used in US defense and federal environments.",
+  "label": "DISA STIG: Microsoft Entra ID",
+  "version": "Entra ID V1R2",
+  "description": "Security Technical Implementation Guide for Microsoft Entra ID (DISA, Version 1 Release 2, benchmark date 30 Sep 2026): DoD configuration requirements for the identity platform behind Microsoft 365. DISA publishes no STIG for Exchange Online, SharePoint Online or Teams; the Office 365 ProPlus STIG (V3R5, 139 rules) covers desktop Office apps, which are configured on endpoints and are not readable from the tenant.",
   "homepageUrl": "https://public.cyber.mil/stigs/",
   "css": "fw-stig",
-  "totalControls": 148,
+  "totalControls": 10,
   "registryKey": "stig",
   "csvColumn": "Stig",
   "displayOrder": 5,
@@ -37,6 +37,23 @@
     }
   },
   "controlIdFormat": "V-{number}",
-  "taxonomyDecision": "domain-fallback",
-  "taxonomyReason": "STIG rule IDs (V-NNNNNN) are opaque — they don't encode product, category, or severity. CAT-I/II/III severity is published in the STIG XCCDF XML but not carried per-check in the registry's framework mapping. Native taxonomy intentionally not provided; report falls back to M365-Assess domain breakdown. To enable: extend the registry to carry per-check STIG severity, or maintain a rule-ID → category lookup. See issue #845 + docs/SCORING.md."
+  "groupBy": "control-lookup",
+  "groupLabel": "category",
+  "groups": {
+    "CAT I": "CAT I (High)",
+    "CAT II": "CAT II (Medium)",
+    "CAT III": "CAT III (Low)"
+  },
+  "controlGroups": {
+    "V-270200": "CAT II",
+    "V-270204": "CAT II",
+    "V-270208": "CAT II",
+    "V-270209": "CAT II",
+    "V-270227": "CAT II",
+    "V-270233": "CAT I",
+    "V-270239": "CAT II",
+    "V-270255": "CAT II",
+    "V-270335": "CAT II",
+    "V-270475": "CAT II"
+  }
 }
