@@ -5,7 +5,6 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 ## [Unreleased]
 
 ### Added
-
 - **Evidence package carries OSCAL and gate results (#1193)**. `-EvidencePackage` now
   includes `oscal-assessment-results-<framework>.json` and `gate-result.json` when the run
   wrote them, listed in `manifest.json` and `run-metadata.json`. With `-Redact`, the OSCAL
@@ -221,6 +220,10 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ### Fixed
 
+- **`-CompactReport` works in the current report again**. The switch, which `-QuickScan` also
+  turns on, only reached the six-view candidate. The current report now leaves out the
+  overview, posture, scoring, trend, framework, domain and appendix sections, says so in a
+  note at the top, and drops them from the navigation.
 - **Exchange Online and Purview no longer fail on a WAM broker crash**. With
   ExchangeOnlineManagement 3.10+/3.11 in pwsh on Windows, interactive sign-in could
   fail at once with "Object reference not set to an instance of an object", skipping

@@ -110,10 +110,10 @@ Removes the M365 Assess GitHub link and Galvnyz attribution from the report foot
 ### Compact Report
 
 ```powershell
-Invoke-M365Assessment -TenantId 'contoso.onmicrosoft.com' -CandidateReport -CompactReport
+Invoke-M365Assessment -TenantId 'contoso.onmicrosoft.com' -CompactReport
 ```
 
-Opens the [six-view report](REPORT-MIGRATION.md) in Explore instead of the Briefing. The current report renderer ignores this switch. `-QuickScan` turns it on unless you pass `-CompactReport:$false`.
+A lean, findings-focused report: the executive briefing, critical exposure, compromise indicators, findings and roadmap, without the overview, posture, scoring, trend, framework, domain and appendix sections. A note at the top says sections were left out. The [six-view report](REPORT-MIGRATION.md) (`-CandidateReport`) opens in Explore instead. `-QuickScan` turns it on unless you pass `-CompactReport:$false`.
 
 ### Skip Purview to Save Time
 
@@ -243,7 +243,7 @@ See [AUTHENTICATION.md](AUTHENTICATION.md) for App Registration setup and detail
 | `-WhiteLabel` | Remove M365 Assess attribution from the report footer |
 | `-CandidateReport` | Try the [six-view report](REPORT-MIGRATION.md). Omit this switch to use the current renderer. |
 | `-IncludeReportSources` | Requires `-CandidateReport`. Embeds approved source tables and available original workbook and bridge files. Keep the HTML and interactive copies private. |
-| `-CompactReport` | Open the six-view report in Explore. No effect on the current renderer. |
+| `-CompactReport` | Leave out the overview, posture, scoring, framework, domain and appendix sections. The six-view report opens in Explore. |
 | `-SkipPurview` | Skip the Purview connection and DLP/retention collectors (~46s saved) |
 | `-OpenReport` | Open the HTML report in the default browser after generation |
 
@@ -309,7 +309,7 @@ Get-ChildItem -Path .\M365-Assess\src -Recurse -Filter *.ps1 | Unblock-File
 | `-NonInteractive` | switch | | Skip all interactive prompts; log errors and exit on required module issues, skip sections for optional ones |
 | `-M365Environment` | string | `commercial` | Cloud environment: `commercial`, `gcc`, `gcchigh`, `dod` |
 | `-QuickScan` | switch | | Run only Critical and High severity checks for faster CI/CD or daily monitoring |
-| `-CompactReport` | switch | | Start the six-view report (`-CandidateReport`) in Explore. Set automatically by `-QuickScan` |
+| `-CompactReport` | switch | | Findings-focused report without the overview, posture, scoring, framework, domain and appendix sections (the six-view report opens in Explore). Set automatically by `-QuickScan` |
 | `-ReportTheme` | string | `Neon` | Default report theme: `Neon`, `Console`, `Light`, `HighContrast`. Viewers can switch in the report |
 | `-ReportDensity` | string | `Compact` | Default table density: `Compact` or `Comfort` |
 | `-HeadlineFramework` | string[] | newest CIS M365 | Framework id(s) for the Executive Briefing headline, such as `cis-m365-v7` or `cmmc` (ids are the file names in `controls/frameworks/`) |

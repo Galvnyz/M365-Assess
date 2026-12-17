@@ -3,6 +3,9 @@ const { useState, useEffect, useMemo, useRef, useCallback } = React;
 
 // --------------------- Data shape from bundle.js ---------------------
 const D = window.REPORT_DATA;
+// -CompactReport (and -QuickScan by default): a lean, findings-focused report.
+const COMPACT = D.compactReport === true;
+const QUICK_SCAN = D.quickScan === true;
 const TENANT = D.tenant[0] || {};
 const FILTER_KEY = 'm365-filters-' + (TENANT.TenantId || 'default');
 const USERS = D.users[0] || {};
@@ -254,17 +257,19 @@ function Sidebar({ active, activeSubsection, counts, domainCounts, activeDomain,
   );
   const exec = [
     { id: 'briefing', label: 'Executive briefing' },
-    { id: 'overview', label: 'Overview' },
+    ...(COMPACT ? [] : [{ id: 'overview', label: 'Overview' }]),
     ...(FINDINGS.some(f => f.criticalExposure) ? [{ id: 'critical-exposure', label: 'Critical exposure' }] : []),
     ...(INDICATORS.length ? [{ id: 'compromise-indicators', label: 'Compromise indicators' }] : []),
-    { id: 'posture',  label: 'Posture score' },
-    { id: 'frameworks', label: 'Frameworks' },
-    { id: 'identity', label: 'Domain posture' },
+    ...(COMPACT ? [] : [
+      { id: 'posture',  label: 'Posture score' },
+      { id: 'frameworks', label: 'Frameworks' },
+      { id: 'identity', label: 'Domain posture' },
+    ]),
   ];
   const details = [
     { id: 'findings', label: 'All findings', count: counts.total },
     { id: 'roadmap',  label: 'Remediation roadmap' },
-    { id: 'appendix', label: 'Appendix · tenant' },
+    ...(COMPACT ? [] : [{ id: 'appendix', label: 'Appendix · tenant' }]),
   ];
   const isMobile = () => window.matchMedia('(max-width: 720px)').matches;
   const closeIfMobile = () => { if (isMobile()) onClose(); };

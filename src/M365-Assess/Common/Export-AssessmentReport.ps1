@@ -32,7 +32,9 @@
 .PARAMETER QuickScan
     Marks the candidate as scoped to a quick scan. Defaults to findings first.
 .PARAMETER CompactReport
-    Start the candidate in Explore. Use -CompactReport:$false to override QuickScan.
+    Lean, findings-focused report: the current renderer leaves out the overview,
+    posture, scoring, trend, framework, domain and appendix sections; the candidate
+    starts in Explore. Use -CompactReport:$false to override QuickScan.
 .PARAMETER CandidateReport
     Generate the experimental report from the same inputs for offline comparison.
     Keep a separate copy of the assessment when comparing both outputs.
@@ -277,10 +279,12 @@ try {
         HeadlineFrameworks = $HeadlineFramework
         AssessedAt         = $assessedAt
     }
+    # Both renderers read these: the current report drops its overview sections
+    # in compact mode, and the candidate starts in Explore.
+    $reportJsonParams['CompactReport'] = [bool]$CompactReport -or ($QuickScan -and -not $PSBoundParameters.ContainsKey('CompactReport'))
+    $reportJsonParams['QuickScan'] = [bool]$QuickScan
     if ($CandidateReport) {
         $reportJsonParams['IncludeReportExtras'] = $true
-        $reportJsonParams['CompactReport'] = [bool]$CompactReport -or ($QuickScan -and -not $PSBoundParameters.ContainsKey('CompactReport'))
-        $reportJsonParams['QuickScan'] = [bool]$QuickScan
         if ($DriftBaselineLabel -or $DriftBaselineTimestamp -or $DriftReport.Count -or $null -ne $DriftContext) {
             # Preserve workbook order, including prior-only rows and decision changes.
             # Pass no local paths, raw baseline manifests or unrelated sidecar properties.

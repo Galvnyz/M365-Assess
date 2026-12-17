@@ -91,8 +91,9 @@
     Generate the experimental HTML report for offline comparison. Defaults to the
     current renderer. Use a separate assessment folder for candidate validation.
 .PARAMETER CompactReport
-    Omit cover page, executive summary, and compliance overview from the HTML
-    report. Produces a lean, findings-focused report. Automatically set by
+    Produce a lean, findings-focused HTML report: the executive briefing,
+    findings and roadmap without the overview, posture, scoring, trend,
+    framework, domain and appendix sections. The candidate report starts in Explore. Automatically set by
     -QuickScan unless overridden with -CompactReport:$false.
 .PARAMETER QuickScan
     Run only Critical and High severity checks. Useful for CI/CD pipelines

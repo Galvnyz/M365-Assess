@@ -257,6 +257,17 @@ function TweaksPanel({ onClose, theme, setTheme, mode, setMode, density, setDens
 }
 
 // ======================== App root ========================
+// Shown at the top of a compact report so a reader knows sections were left out on purpose.
+function CompactNotice() {
+  return (
+    <div className="compact-notice" role="note" style={{margin:'12px 0',padding:'10px 14px',border:'1px solid var(--border)',borderRadius:8,fontSize:13,color:'var(--muted)'}}>
+      <strong style={{color:'var(--text)'}}>{QUICK_SCAN ? 'Quick scan' : 'Compact report'}</strong>
+      {QUICK_SCAN ? ' · Critical and High severity checks only. ' : ' · '}
+      Overview, posture, scoring, framework, domain and appendix sections are left out. Run without -CompactReport for the full report.
+    </div>
+  );
+}
+
 function App() {
   const [, setDecisionRevision] = useState(0);
   useEffect(() => {
@@ -478,6 +489,8 @@ function App() {
     document.getElementById('findings-anchor')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }, []);
   const onShowQuickWins = useCallback(() => {
+    // Compact reports have no scoring views; the roadmap lists the same work.
+    if (COMPACT) { document.getElementById('roadmap')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
     setScoringView('quick-wins');
     document.getElementById('scoring')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }, []);
@@ -504,15 +517,16 @@ function App() {
           hiddenCount={hiddenFindings.size + hiddenElements.size}
         />
         <CollectionStatus/>
+        {COMPACT && <CompactNotice/>}
         <Briefing onViewFinding={onViewFinding} onShowCritical={onShowCritical} onShowQuickWins={onShowQuickWins}/>
-        <Overview/>
-        <Posture onAreaSelect={onAreaSelect}/>
+        {!COMPACT && <Overview/>}
+        {!COMPACT && <Posture onAreaSelect={onAreaSelect}/>}
         <CriticalExposureBlock/>
         <IndicatorBlock/>
-        <ScoringViews view={scoringView} setView={setScoringView}/>
-        <TrendChart/>
-        <FrameworkQuilt onSelect={onFrameworkSelect} selected={filters.framework[0]} onProfileSelect={onProfileSelect} activeProfiles={filters.profile || []}/>
-        <DomainRollup onJump={onDomainJump}/>
+        {!COMPACT && <ScoringViews view={scoringView} setView={setScoringView}/>}
+        {!COMPACT && <TrendChart/>}
+        {!COMPACT && <FrameworkQuilt onSelect={onFrameworkSelect} selected={filters.framework[0]} onProfileSelect={onProfileSelect} activeProfiles={filters.profile || []}/>}
+        {!COMPACT && <DomainRollup onJump={onDomainJump}/>}
         {/* #1066: assessor decisions sit beside the findings they act on, and
             only render while editing or when the report carries decisions. */}
         <AssessorWorkflow editMode={editMode}/>
@@ -523,7 +537,7 @@ function App() {
           onMatchesChange={setSearchMatches}
           editMode={editMode} hiddenFindings={hiddenFindings} onHide={toggleHideFinding} onRestoreAll={restoreAllFindings}/>
         <Roadmap onViewFinding={onViewFinding} editMode={editMode} hiddenFindings={hiddenFindings} roadmapOverrides={roadmapOverrides} onRoadmapChange={setRoadmapOverrides}/>
-        <Appendix/>
+        {!COMPACT && <Appendix/>}
         {!D.whiteLabel && (
           <div style={{textAlign:'center',padding:'30px 0 10px',fontSize:12,color:'var(--muted)',fontFamily:'var(--font-mono)',letterSpacing:'.06em',display:'flex',alignItems:'center',justifyContent:'center',gap:16}}>
             <a href="https://github.com/Galvnyz/M365-Assess" target="_blank" rel="noreferrer" style={{color:'inherit',textDecoration:'underline',textUnderlineOffset:3}}>M365 ASSESS</a>

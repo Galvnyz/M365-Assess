@@ -9,6 +9,9 @@ const {
 
 // --------------------- Data shape from bundle.js ---------------------
 const D = window.REPORT_DATA;
+// -CompactReport (and -QuickScan by default): a lean, findings-focused report.
+const COMPACT = D.compactReport === true;
+const QUICK_SCAN = D.quickScan === true;
 const TENANT = D.tenant[0] || {};
 const FILTER_KEY = 'm365-filters-' + (TENANT.TenantId || 'default');
 const USERS = D.users[0] || {};
@@ -479,16 +482,16 @@ function Sidebar({
   const exec = [{
     id: 'briefing',
     label: 'Executive briefing'
-  }, {
+  }, ...(COMPACT ? [] : [{
     id: 'overview',
     label: 'Overview'
-  }, ...(FINDINGS.some(f => f.criticalExposure) ? [{
+  }]), ...(FINDINGS.some(f => f.criticalExposure) ? [{
     id: 'critical-exposure',
     label: 'Critical exposure'
   }] : []), ...(INDICATORS.length ? [{
     id: 'compromise-indicators',
     label: 'Compromise indicators'
-  }] : []), {
+  }] : []), ...(COMPACT ? [] : [{
     id: 'posture',
     label: 'Posture score'
   }, {
@@ -497,7 +500,7 @@ function Sidebar({
   }, {
     id: 'identity',
     label: 'Domain posture'
-  }];
+  }])];
   const details = [{
     id: 'findings',
     label: 'All findings',
@@ -505,10 +508,10 @@ function Sidebar({
   }, {
     id: 'roadmap',
     label: 'Remediation roadmap'
-  }, {
+  }, ...(COMPACT ? [] : [{
     id: 'appendix',
     label: 'Appendix · tenant'
-  }];
+  }])];
   const isMobile = () => window.matchMedia('(max-width: 720px)').matches;
   const closeIfMobile = () => {
     if (isMobile()) onClose();
@@ -7108,6 +7111,25 @@ function TweaksPanel({
 }
 
 // ======================== App root ========================
+// Shown at the top of a compact report so a reader knows sections were left out on purpose.
+function CompactNotice() {
+  return /*#__PURE__*/React.createElement("div", {
+    className: "compact-notice",
+    role: "note",
+    style: {
+      margin: '12px 0',
+      padding: '10px 14px',
+      border: '1px solid var(--border)',
+      borderRadius: 8,
+      fontSize: 13,
+      color: 'var(--muted)'
+    }
+  }, /*#__PURE__*/React.createElement("strong", {
+    style: {
+      color: 'var(--text)'
+    }
+  }, QUICK_SCAN ? 'Quick scan' : 'Compact report'), QUICK_SCAN ? ' · Critical and High severity checks only. ' : ' · ', "Overview, posture, scoring, framework, domain and appendix sections are left out. Run without -CompactReport for the full report.");
+}
 function App() {
   const [, setDecisionRevision] = useState(0);
   useEffect(() => {
@@ -7408,6 +7430,14 @@ function App() {
     });
   }, []);
   const onShowQuickWins = useCallback(() => {
+    // Compact reports have no scoring views; the roadmap lists the same work.
+    if (COMPACT) {
+      document.getElementById('roadmap')?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'start'
+      });
+      return;
+    }
     setScoringView('quick-wins');
     document.getElementById('scoring')?.scrollIntoView({
       behavior: 'smooth',
@@ -7451,21 +7481,21 @@ function App() {
     onFinalize: handleFinalize,
     onReset: handleResetAll,
     hiddenCount: hiddenFindings.size + hiddenElements.size
-  }), /*#__PURE__*/React.createElement(CollectionStatus, null), /*#__PURE__*/React.createElement(Briefing, {
+  }), /*#__PURE__*/React.createElement(CollectionStatus, null), COMPACT && /*#__PURE__*/React.createElement(CompactNotice, null), /*#__PURE__*/React.createElement(Briefing, {
     onViewFinding: onViewFinding,
     onShowCritical: onShowCritical,
     onShowQuickWins: onShowQuickWins
-  }), /*#__PURE__*/React.createElement(Overview, null), /*#__PURE__*/React.createElement(Posture, {
+  }), !COMPACT && /*#__PURE__*/React.createElement(Overview, null), !COMPACT && /*#__PURE__*/React.createElement(Posture, {
     onAreaSelect: onAreaSelect
-  }), /*#__PURE__*/React.createElement(CriticalExposureBlock, null), /*#__PURE__*/React.createElement(IndicatorBlock, null), /*#__PURE__*/React.createElement(ScoringViews, {
+  }), /*#__PURE__*/React.createElement(CriticalExposureBlock, null), /*#__PURE__*/React.createElement(IndicatorBlock, null), !COMPACT && /*#__PURE__*/React.createElement(ScoringViews, {
     view: scoringView,
     setView: setScoringView
-  }), /*#__PURE__*/React.createElement(TrendChart, null), /*#__PURE__*/React.createElement(FrameworkQuilt, {
+  }), !COMPACT && /*#__PURE__*/React.createElement(TrendChart, null), !COMPACT && /*#__PURE__*/React.createElement(FrameworkQuilt, {
     onSelect: onFrameworkSelect,
     selected: filters.framework[0],
     onProfileSelect: onProfileSelect,
     activeProfiles: filters.profile || []
-  }), /*#__PURE__*/React.createElement(DomainRollup, {
+  }), !COMPACT && /*#__PURE__*/React.createElement(DomainRollup, {
     onJump: onDomainJump
   }), /*#__PURE__*/React.createElement(AssessorWorkflow, {
     editMode: editMode
@@ -7499,7 +7529,7 @@ function App() {
     hiddenFindings: hiddenFindings,
     roadmapOverrides: roadmapOverrides,
     onRoadmapChange: setRoadmapOverrides
-  }), /*#__PURE__*/React.createElement(Appendix, null), !D.whiteLabel && /*#__PURE__*/React.createElement("div", {
+  }), !COMPACT && /*#__PURE__*/React.createElement(Appendix, null), !D.whiteLabel && /*#__PURE__*/React.createElement("div", {
     style: {
       textAlign: 'center',
       padding: '30px 0 10px',
