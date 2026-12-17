@@ -1,0 +1,94 @@
+/* Compliance and the Mappings tab share the shell palette. Use container
+   widths so a drawer or an expanded navigation rail never widens the page. */
+.cmp {
+  container: compliance / inline-size;
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.cmp *, .cmp *::before, .cmp *::after { box-sizing: border-box; min-width: 0; }
+.cmp h1, .cmp h2, .cmp h3 { margin: 0; letter-spacing: -.025em; }
+.cmp h2 { font-size: 1.25em; }
+.cmp h3 { font-size: 1.1em; }
+.cmp p { margin: .45em 0 .75em; line-height: 1.5; }
+.cmp small { display: block; font-size: .875em; }
+.cmp .muted { color: var(--muted); }
+.cmp .card { padding: 1.25em; background: var(--panel); border: 1px solid var(--line); border-radius: .85em; }
+.cmp-row { display: flex; align-items: center; flex-wrap: wrap; gap: .4em 1em; margin: .8em 0; }
+.cmp header.cmp-row { align-items: flex-start; justify-content: space-between; margin: 0 0 1.35em; }
+.cmp header > :first-child { flex: 1 1 26em; max-width: 50em; }
+.cmp .cmp-workbook { max-width: 21em; }
+.cmp-workbook small { margin-top: .5em; }
+.cmp button, .cmp a, .cmp input, .cmp select { max-width: 100%; font: inherit; }
+.cmp button, .cmp a { white-space: normal; text-wrap: pretty; overflow-wrap: anywhere; }
+.cmp a:not(.btn), .cmp .cmp-link {
+  padding: .4em 0; background: none; border: 0; color: var(--accent);
+  text-align: start; cursor: pointer; font-weight: 600;
+}
+.cmp button:disabled { color: var(--muted); opacity: 1; cursor: default; }
+.cmp .cmp-link:not(:disabled):hover, .cmp summary:hover { text-decoration: underline; text-underline-offset: .18em; }
+.cmp .cmp-link, .cmp summary { min-height: 2.25em; }
+.cmp summary { cursor: pointer; font-weight: 600; padding: .5em 0; }
+.cmp select, .cmp input[type="search"] {
+  padding: .6em .75em; border: 1px solid var(--line); border-radius: .55em;
+  background: var(--panel); color: var(--ink); font-size: 1em;
+}
+.cmp input[type="search"] { flex: 1 1 15em; max-width: 32em; }
+.cmp .cmp-pick { display: flex; align-items: center; gap: .75em; flex: 1 1 26em; font-weight: 600; }
+.cmp-pick select { width: 100%; max-width: 34em; }
+.cmp .cmp-picker { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 21em), 1fr)); gap: .3em 1em; padding-bottom: 1em; }
+.cmp-picker label { display: flex; align-items: baseline; gap: .5em; padding: .35em 0; cursor: pointer; }
+.cmp-picker input { flex: none; accent-color: var(--accent); }
+.cmp-manage[open] { flex-basis: 100%; }
+.cmp-about { border-bottom: 1px solid var(--line); }
+.cmp-tabs { gap: 0 1.5em; border-bottom: 1px solid var(--line); }
+.cmp-tabs .cmp-link { padding: .8em 0; border-bottom: 3px solid transparent; color: var(--muted); }
+.cmp-tabs .cmp-link[aria-pressed="true"] { color: var(--accent); border-bottom-color: currentColor; }
+.cmp .btn[aria-pressed="true"] { color: var(--on-accent); background: var(--accent); }
+.cmp .cmp-summary { display: grid; grid-template-columns: minmax(11em, 1fr) minmax(0, 3fr); gap: 1em; align-items: center; margin-top: 1em; }
+.cmp-summary .cmp-rate strong { display: block; font-size: 1.9em; line-height: 1.2; letter-spacing: -.035em; }
+.cmp-breakdown .cmp-row { margin: .18em 0; }
+.cmp-breakdown .cmp-row:first-child { justify-content: space-between; }
+.cmp .cmp-hint { margin-top: .85em; font-size: .92em; }
+.cmp-bar { display: flex; width: 100%; background: var(--soft); overflow: hidden; border-radius: 1em; height: .7em; }
+.cmp [data-tone] { background: var(--muted); }
+.cmp [data-tone="Pass"] { background: var(--good); }
+.cmp [data-tone="Fail"] { background: var(--bad); }
+.cmp [data-tone="Warning"] { background: var(--warn); }
+.cmp [data-tone="Review"] { background: var(--accent); }
+.cmp .cmp-dot { display: inline-block; width: .7em; height: .7em; margin-inline-end: .42em; border-radius: 50%; }
+.cmp .cmp-list { padding: 0; margin: 1.1em 0; }
+.cmp-grid, .cmp-compare {
+  display: grid; grid-template-columns: minmax(0, 2fr) repeat(3, minmax(4em, .55fr)) minmax(11em, 1.45fr);
+  gap: .4em 1em; padding: .8em 1.25em; align-items: center;
+}
+.cmp-compare { grid-template-columns: minmax(0, 1.5fr) minmax(11em, 1fr) repeat(3, minmax(4em, .5fr)); }
+.cmp-grid + .cmp-grid, .cmp-compare + .cmp-compare { border-top: 1px solid var(--line); }
+.cmp-grid:hover:not(.cmp-head), .cmp-compare:hover { background: var(--soft); }
+.cmp .cmp-grid .cmp-name { display: block; }
+.cmp .cmp-head { color: var(--muted); font-weight: 600; }
+.cmp .cmp-chart { display: flex; gap: .7em; align-items: center; }
+.cmp-chart .cmp-bar { flex: 1; }
+.cmp-chart .cmp-rate { flex: 0 1 auto; text-align: end; }
+.cmp-narrow { display: none; }
+.cmp-levels { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15em), 1fr)); gap: 1em; margin-bottom: 1.5em; }
+.cmp .cmp-reference { border-bottom: 1px solid var(--line); padding: .9em 0; }
+.cmp .cmp-reference .cmp-name { font-size: 1.05em; color: var(--ink); }
+.cmp-codes { margin: .4em 0; gap: .4em; }
+.cmp-codes .cmp-link { border: 1px solid var(--line); border-radius: .35em; padding: .4em .6em; }
+.cmp-mappings .cmp-workbook { margin-top: 1em; max-width: 100%; }
+@container compliance (max-width: 48em) {
+  .cmp .cmp-summary { grid-template-columns: minmax(0, 1fr); }
+  .cmp .cmp-grid, .cmp .cmp-compare { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .35em .8em; padding: .8em 1em; }
+  .cmp .cmp-name, .cmp .cmp-chart { grid-column: 1 / -1; }
+  .cmp .cmp-head { display: none; }
+  .cmp-narrow { display: inline; }
+  .cmp .cmp-pick { display: grid; gap: .5em; }
+  .cmp .cmp-manage { flex: 1 1 10em; }
+  .cmp-pick select { max-width: 100%; }
+}
+@media (forced-colors: active) {
+  .cmp .btn[aria-pressed="true"], .cmp .cmp-link[aria-pressed="true"] { outline: 2px solid Highlight; }
+}
