@@ -137,10 +137,12 @@ Describe 'Collector with every service call denied: <Name>' -ForEach $script:col
         $reason = if ($own.Count) { $own[0].Message } elseif ($thrown) { "$thrown" } else { '' }
         $script:backfill = @()
         if ($reason) {
-            $script:backfill = @(Get-NotEvaluatedResult -ScriptPath $script:scriptPath -Rows $script:rows -Reason $reason -Registry $script:registry -CheckId $CheckIds)
+            $script:backfill = @(Get-NotEvaluatedResult -ScriptPath $script:scriptPath -Rows $script:rows -Reason $reason -Registry $script:registry -CheckId @($CheckIds | Where-Object { $_ }))
         }
         $script:owned = @(Get-CollectorCheckId -ScriptPath $script:scriptPath -RegistryCheckId $script:registryIds)
-        if (@($CheckIds).Count -gt 0) { $script:owned = @($script:owned | Where-Object { $_ -in $CheckIds }) }
+        # Pester can hand an empty CheckIds over as $null; only a real list filters.
+        $ownedIds = @($CheckIds | Where-Object { $_ })
+        if ($ownedIds.Count -gt 0) { $script:owned = @($script:owned | Where-Object { $_ -in $ownedIds }) }
     }
 
     It 'reports no Pass for any check' {
