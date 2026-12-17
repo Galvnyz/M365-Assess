@@ -3202,6 +3202,41 @@ const ReportCompliance = (() => {
   const profiles = (row, id) => unique(strings(own(row.fwMeta, id)?.profiles));
   const controls = (row, id) => unique(strings(own(row.fwMeta, id)?.controlId).flatMap(text => text.split(/[;,]/)).map(text => text.trim()).filter(Boolean));
 
+  // Keep the original controls grouped, even if two frameworks use the same ID.
+  // Only the visible page and its open drawer need a preview.
+  function controlPreview(row, filters = {}, query = '') {
+    const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+    let best,
+      total = 0;
+    for (const id of memberships(row)) {
+      const codes = controls(row, id);
+      if (!codes.length) continue;
+      total += codes.length;
+      const selected = filters.framework?.includes(id) && (!filters.profile?.length || profiles(row, id).some(p => filters.profile.includes(p)));
+      // Prefer an exact code, then a partial code, the active filter and a framework name.
+      let code = codes[0],
+        rank = selected ? 2 : 0;
+      if (words.length) {
+        if (words.some(w => id.toLowerCase().includes(w))) rank += 1;
+        const exact = codes.find(c => words.includes(c.toLowerCase()));
+        const found = exact || codes.find(c => words.some(w => c.toLowerCase().includes(w)));
+        if (found) {
+          code = found;
+          rank += exact ? 8 : 4;
+        }
+      }
+      if (!best || rank > best.rank) best = {
+        id,
+        code,
+        rank
+      };
+    }
+    return best && {
+      ...best,
+      more: total - 1
+    };
+  }
+
   // Mirrors the shipping framework taxonomy, including the opaque STIG lookup.
   const prefixes = {
     'section-prefix': /^(\d+)/,
@@ -3440,7 +3475,8 @@ const ReportCompliance = (() => {
     family,
     csv,
     download,
-    explore
+    explore,
+    controlPreview
   };
 })();
 function ComplianceWorkbook({
@@ -3959,12 +3995,16 @@ function FindingMappings({
   model,
   row,
   navigate,
-  onWorkbook
+  onWorkbook,
+  route,
+  preferences
 }) {
   const {
     defs
   } = ReportCompliance.catalog(model);
   const frameworks = ReportCompliance.memberships(row);
+  const preview = route?.view === 'explore' && ReportCompliance.controlPreview(row, route.filters || (route.ids ? {} : preferences?.filters), route.query);
+  if (preview) frameworks.unshift(...frameworks.splice(frameworks.indexOf(preview.id), 1));
   return /*#__PURE__*/React.createElement("section", {
     className: "cmp cmp-mappings",
     "aria-label": "Finding mappings"
@@ -3973,6 +4013,8 @@ function FindingMappings({
   }, frameworks.length ? 'Select a control to see its related checks or a framework to review its scope.' : 'No framework mappings were recorded for this finding.'), frameworks.map(id => {
     const def = defs.get(id);
     const codes = ReportCompliance.controls(row, id);
+    const focused = preview?.id === id;
+    if (focused) codes.unshift(...codes.splice(codes.indexOf(preview.code), 1));
     const profiles = ReportCompliance.profiles(row, id);
     const parents = id === 'mitre-attack' && ReportCompliance.attackParents(codes);
     return /*#__PURE__*/React.createElement("div", {
@@ -3995,7 +4037,8 @@ function FindingMappings({
       codes: parents,
       parents: true
     }) : /*#__PURE__*/React.createElement("p", null, "Broad mapping · ", parents.length, " parent techniques"), /*#__PURE__*/React.createElement("details", {
-      className: "cmp-about"
+      className: "cmp-about",
+      open: focused
     }, /*#__PURE__*/React.createElement("summary", null, "All mapped IDs (", codes.length, ")"), /*#__PURE__*/React.createElement(ComplianceCodes, {
       model,
       id,
@@ -4786,6 +4829,33 @@ function ExploreMatchContext({
   }
   return null;
 }
+function ExploreControl({
+  model,
+  row,
+  filters,
+  query,
+  open
+}) {
+  const preview = ReportCompliance.controlPreview(row, filters, query);
+  if (!preview) return '—';
+  const {
+    id,
+    code,
+    more
+  } = preview;
+  const full = ReportCompliance.catalog(model).defs.get(id)?.full || id;
+  const label = full.length <= 16 ? full : id.toUpperCase().replace('-', ' ');
+  const title = full + ' · ' + code + (more ? ' · +' + more + ' more' : '');
+  return /*#__PURE__*/React.createElement("button", {
+    className: "shell-link ex-control",
+    title: title,
+    "aria-label": (full === label ? '' : label + ' · ') + title + ' · View mappings for ' + row.checkId,
+    onClick: () => open(row, 'mappings')
+  }, /*#__PURE__*/React.createElement("span", null, label), /*#__PURE__*/React.createElement("span", null, /*#__PURE__*/React.createElement(ExploreMatch, {
+    value: code,
+    query: query
+  })), more > 0 && /*#__PURE__*/React.createElement("span", null, "+", more, " more"));
+}
 function ExplorePage(props) {
   const {
     model,
@@ -5023,7 +5093,13 @@ function ExplorePage(props) {
   }), /*#__PURE__*/React.createElement("button", {
     className: "ex-evidence",
     onClick: () => pageLink(row, 'evidence')
-  }, "Evidence →")) : /*#__PURE__*/React.createElement("span", {
+  }, "Evidence →")) : key === 'controlId' ? /*#__PURE__*/React.createElement(ExploreControl, {
+    model,
+    row,
+    filters,
+    query,
+    open: pageLink
+  }) : /*#__PURE__*/React.createElement("span", {
     "data-result": key === 'status' ? row.status : undefined
   }, /*#__PURE__*/React.createElement(ExploreMatch, {
     value: cells[key] || '—',

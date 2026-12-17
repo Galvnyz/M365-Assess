@@ -438,6 +438,11 @@ kbd { background: var(--soft); padding: 2px 5px; border-radius: 4px; font-size: 
 .ex-results small {display:block;margin-top:.3rem;color:var(--muted)}
 .ex-results button,.ex-drawer button {max-width:100%;overflow-wrap:anywhere;white-space:normal;text-align:left}
 .ex-evidence {font-size:.85rem;color:var(--accent);padding:.36rem 0}
+.ex-results .ex-control {display:block;width:100%;padding:0}
+.ex-control > span {display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ex-control > span:first-child {color:var(--muted);font-size:.83rem}
+.ex-control > span:nth-child(2) {margin:.12rem 0;font-variant-numeric:tabular-nums}
+.ex-control > span:nth-child(3) {font-size:.83rem;font-weight:500}
 .ex-page [data-result],.ex-drawer [data-result] {font-weight:650;padding:.2rem .4rem;border-radius:.28rem;background:var(--soft)}
 .ex-page [data-result=Fail],.ex-drawer [data-result=Fail] {color:var(--bad)}
 .ex-page [data-result=Pass],.ex-drawer [data-result=Pass] {color:var(--good)}

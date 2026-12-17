@@ -11,6 +11,30 @@ const ReportCompliance = (() => {
   const controls = (row, id) => unique(strings(own(row.fwMeta, id)?.controlId)
     .flatMap(text => text.split(/[;,]/)).map(text => text.trim()).filter(Boolean));
 
+  // Keep the original controls grouped, even if two frameworks use the same ID.
+  // Only the visible page and its open drawer need a preview.
+  function controlPreview(row, filters = {}, query = '') {
+    const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+    let best, total = 0;
+    for (const id of memberships(row)) {
+      const codes = controls(row, id);
+      if (!codes.length) continue;
+      total += codes.length;
+      const selected = filters.framework?.includes(id) &&
+        (!filters.profile?.length || profiles(row,id).some(p => filters.profile.includes(p)));
+      // Prefer an exact code, then a partial code, the active filter and a framework name.
+      let code = codes[0], rank = selected ? 2 : 0;
+      if (words.length) {
+        if (words.some(w => id.toLowerCase().includes(w))) rank += 1;
+        const exact = codes.find(c => words.includes(c.toLowerCase()));
+        const found = exact || codes.find(c => words.some(w => c.toLowerCase().includes(w)));
+        if (found) { code = found; rank += exact ? 8 : 4; }
+      }
+      if (!best || rank > best.rank) best = {id, code, rank};
+    }
+    return best && {...best, more: total - 1};
+  }
+
   // Mirrors the shipping framework taxonomy, including the opaque STIG lookup.
   const prefixes = {
     'section-prefix': /^(\d+)/, 'family-letter-prefix': /^([A-Z]{2,3})/,
@@ -167,7 +191,7 @@ const ReportCompliance = (() => {
     navigate('explore', {ids: rows.map(row => row.instanceId), title: label, label});
   }
   return {catalog, project, mappingRows, related, attackParents, memberships, controls, profiles,
-    family, csv, download, explore};
+    family, csv, download, explore, controlPreview};
 })();
 
 function ComplianceWorkbook({data, row, onWorkbook}) {
@@ -497,9 +521,12 @@ function ComplianceCodes({model, id, codes, navigate, parents = false}) {
   </div>;
 }
 
-function FindingMappings({model, row, navigate, onWorkbook}) {
+function FindingMappings({model, row, navigate, onWorkbook, route, preferences}) {
   const {defs} = ReportCompliance.catalog(model);
   const frameworks = ReportCompliance.memberships(row);
+  const preview = route?.view === 'explore' && ReportCompliance.controlPreview(row,
+    route.filters || (route.ids ? {} : preferences?.filters), route.query);
+  if (preview) frameworks.unshift(...frameworks.splice(frameworks.indexOf(preview.id), 1));
   return <section className="cmp cmp-mappings" aria-label="Finding mappings">
     <p className="muted">{frameworks.length
       ? 'Select a control to see its related checks or a framework to review its scope.'
@@ -507,6 +534,8 @@ function FindingMappings({model, row, navigate, onWorkbook}) {
     {frameworks.map(id => {
       const def = defs.get(id);
       const codes = ReportCompliance.controls(row, id);
+      const focused = preview?.id === id;
+      if (focused) codes.unshift(...codes.splice(codes.indexOf(preview.code), 1));
       const profiles = ReportCompliance.profiles(row, id);
       const parents = id === 'mitre-attack' && ReportCompliance.attackParents(codes);
       return <div className="cmp-reference" key={id}>
@@ -518,7 +547,7 @@ function FindingMappings({model, row, navigate, onWorkbook}) {
             {parents.length <= 8
               ? <ComplianceCodes {...{model, id, navigate}} codes={parents} parents/>
               : <p>Broad mapping · {parents.length} parent techniques</p>}
-            <details className="cmp-about">
+            <details className="cmp-about" open={focused}>
               <summary>All mapped IDs ({codes.length})</summary>
               <ComplianceCodes {...{model, id, navigate, codes}}/>
             </details>

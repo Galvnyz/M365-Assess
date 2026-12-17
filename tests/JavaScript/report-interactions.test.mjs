@@ -21,6 +21,39 @@ function enterValue(win,input,value) {
   input.dispatchEvent(new win.Event('input',{bubbles:true}));
 }
 
+test('X01 C01 — Explore pairs a bounded control preview with its framework and opens that mapping first', async t => {
+  const data = fixture();
+  const seed = data.findings[0];
+  const ids = Array.from({length:320}, (_,i) => 'T' + (1000+i));
+  const mitre = 'mitre-attack';
+  data.frameworks.push({id:mitre,full:'MITRE ATT&CK'});
+  data.findings = [{...seed,frameworks:['nist-800-53','cis-m365-v6',mitre],fwMeta:{
+    'nist-800-53':{controlId:['AC-2;AC-2', 'AC-20']},
+    'cis-m365-v6':{controlId:'AC-2, 1.2.3'},
+    [mitre]:{controlId:ids.join(';')},
+  }}];
+  const {doc,get,wait,win} = await candidate(t,data,'#explore');
+  const preview = () => get('[data-col=controlId] button');
+  await wait(preview);
+  const lines = () => Array.from(preview().children,s=>s.textContent);
+  assert.deepEqual(lines(),['NIST fixture','AC-2','+323 more']);
+  assert.ok(!preview().textContent.includes('T1319'));
+  const framework = [...doc.querySelectorAll('.ex-filterbar label')].find(el=>el.textContent.includes('CIS fixture'));
+  framework.querySelector('input').click();
+  await wait(()=>lines()[0] === 'CIS fixture');
+  assert.deepEqual(lines(),['CIS fixture','AC-2','+323 more']);
+  enterValue(win,get('input[type=search]'),'T1319');
+  await wait(()=>preview()?.querySelector('mark'));
+  assert.deepEqual(lines(),['MITRE ATT&CK','T1319','+323 more']);
+  assert.match(preview().getAttribute('aria-label'), /View mappings/);
+  preview().click();
+  await wait(()=>get('dialog .cmp-reference'));
+  const first = get('dialog .cmp-reference');
+  assert.equal(first.querySelector('.cmp-name').textContent,'MITRE ATT&CK');
+  assert.equal(first.querySelector('details[open] .cmp-codes button').textContent,'T1319');
+  assert.equal(doc.querySelectorAll('dialog .cmp-reference').length,3);
+});
+
 test('X01 X02 X03 — match context, cycling, pagination, drawer return and scope use the same ordered set', async t => {
   const {doc,get,wait,win,button} = await candidate(t,population(),'#explore');
   const input = get('input[type=search]');

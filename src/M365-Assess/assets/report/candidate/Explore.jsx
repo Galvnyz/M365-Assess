@@ -138,6 +138,22 @@ function ExploreMatchContext({entry, fields, query}) {
   return null;
 }
 
+function ExploreControl({model, row, filters, query, open}) {
+  const preview = ReportCompliance.controlPreview(row, filters, query);
+  if (!preview) return '—';
+  const {id, code, more} = preview;
+  const full = ReportCompliance.catalog(model).defs.get(id)?.full || id;
+  const label = full.length <= 16 ? full : id.toUpperCase().replace('-', ' ');
+  const title = full + ' · ' + code + (more ? ' · +' + more + ' more' : '');
+  return <button className="shell-link ex-control" title={title}
+    aria-label={(full === label ? '' : label + ' · ') + title + ' · View mappings for ' + row.checkId}
+    onClick={() => open(row,'mappings')}>
+    <span>{label}</span>
+    <span><ExploreMatch value={code} query={query}/></span>
+    {more > 0 && <span>+{more} more</span>}
+  </button>;
+}
+
 function ExplorePage(props) {
   const {model, route, preferences:p, setPreferences:update, navigate, openFinding} = props;
   const {groups,name,entries} = ReportExplore.index(model);
@@ -238,6 +254,7 @@ function ExplorePage(props) {
                 <small><ExploreMatch value={row.checkId} query={query}/>{row.decision && ' · ' + row.decision.type + ' (' + row.decision.state + ')'}</small>
                 {searching && <ExploreMatchContext entry={rows[i+offset]} fields={fields} query={query}/>}
                 <button className="ex-evidence" onClick={() => pageLink(row,'evidence')}>Evidence →</button></>
+                : key === 'controlId' ? <ExploreControl {...{model,row,filters,query}} open={pageLink}/>
                 : <span data-result={key === 'status' ? row.status : undefined}><ExploreMatch value={cells[key] || '—'} query={query}/></span>}
             </td>)}</tr>)}</tbody></table></div>
         : <div className="card">No matching results. Check the selected scope or reset filters.</div>}
