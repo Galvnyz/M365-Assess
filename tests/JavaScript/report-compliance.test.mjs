@@ -9,7 +9,7 @@ const fixture = spawnSync('pwsh', ['-NoProfile', '-File', 'tests/JavaScript/pari
 assert.equal(fixture.status, 0, fixture.stderr || String(fixture.error));
 const data = JSON.parse(fixture.stdout);
 const assets = 'src/M365-Assess/assets/';
-const source = ['Model', 'Compliance'].map(name => fs.readFileSync(assets + 'report/candidate/' + name + '.jsx', 'utf8')).join('\n');
+const source = 'const appearance = {defaults:{mode:"dark",density:"comfort"}};\n' + ['Model', 'Delivery', 'Compliance'].map(name => fs.readFileSync(assets + 'report/candidate/' + name + '.jsx', 'utf8')).join('\n');
 const runtime = transformSync(source, {filename: 'Compliance.jsx'}).code;
 const {ReportModel, ReportCompliance: cmp} = new Function(
   'const reportViews = {}; \n' + runtime + '\nreturn {ReportModel, ReportCompliance};'
@@ -202,6 +202,15 @@ test('C04 · preserve ATT&CK parents, broad counts and all control IDs with cros
   assert.match(broad.document.body.textContent, /Broad mapping · 12 parent techniques/);
   broad.click('T1012.001');
   assert.deepEqual(Array.from(broad.calls.at(-1).ids), [ids[1]]);
+});
+
+test('O08 · private and untrusted snapshots never fall back to an adjacent workbook', t => {
+  for (const includeReportSources of [true,false]) {
+    const input = structuredClone(data);
+    input.reportExtras = {schemaVersion:'1.0',run:{includeReportSources},sources:[{rows:[['data']]}]};
+    const {document} = mount(t,{data:input});
+    assert.equal(document.querySelector('.cmp-workbook a'),null);
+  }
 });
 
 test('C05 · CMMC practice handoff, level summaries, available SCF objectives and safe workbook link', t => {

@@ -136,7 +136,7 @@ function RecordedEvidence({row, model, navigate, route, copyText}) {
     if (!admin) return [];
     if (typeof ReportAssessment === 'undefined') return ReportEvidence.related(model.sources);
     const sources = ReportAssessment.sources(model).filter(s => ['04-Admin-Roles.csv','03-MFA-Report.csv'].includes(s.fileName));
-    return ReportEvidence.related(sources.map(s => ({...s, rows:ReportAssessment.tableFor(model,s)?.rows})));
+    return ReportEvidence.related(sources.map(s => ({...s, availability:s.state, rows:ReportAssessment.tableFor(model,s)?.rows})));
   }, [admin, model]);
   const source = row.sourceRef;
   const go = ref => navigate('assessment', {tab:'sources', sourceId:ref.sourceId, ordinal:ref.ordinal});

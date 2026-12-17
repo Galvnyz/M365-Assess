@@ -28,6 +28,27 @@ const url = pathToFileURL(moved).href;
 const viewport = {width: 1280, height: 850};
 const visible = locator => locator.waitFor({state: 'visible'});
 
+async function inspectCandidate(page, result) {
+  const navigation = page.getByRole('navigation', {name:'Report navigation'});
+  for (const name of ['Explore','Changes','Assessment','Compliance','Actions','Briefing']) {
+    const link = navigation.getByRole('link',{name,exact:true});
+    await link.focus();
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(el => el.getAttribute('aria-current') === 'page', await link.elementHandle());
+    for (const width of [320,390,640,1280]) {
+      await page.setViewportSize({...viewport,width});
+      const extra = await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() =>
+        requestAnimationFrame(() => resolve(document.documentElement.scrollWidth-document.documentElement.clientWidth)))));
+      if (extra > 1) result.overflow.push({name,width,extra});
+    }
+    const violations = await page.evaluate(async () => (await window.axe.run(document, {
+      runOnly: {type:'tag',values:['wcag2a','wcag2aa','wcag21a','wcag21aa','wcag22aa']}
+    })).violations.map(v => ({id:v.id,impact:v.impact,count:v.nodes.length})));
+    result.accessibility.push(...violations.map(v => ({name,...v})));
+  }
+  result.routeChecks = 6;
+}
+
 async function inspect(page, result) {
   const overflow = () => page.evaluate(() =>
     document.documentElement.scrollWidth - document.documentElement.clientWidth);
@@ -54,6 +75,7 @@ async function inspect(page, result) {
     await dialog.waitFor({state: 'hidden'});
     assert.equal(await page.evaluate(() =>
       getComputedStyle(document.documentElement).backgroundColor), 'rgb(12, 22, 39)');
+    await inspectCandidate(page, result);
   }
   if (values.strict) {
     assert.deepEqual(result.overflow, [], 'Unscoped horizontal scrolling');
@@ -116,14 +138,69 @@ async function interact(page, sample) {
   sample.nodes = await page.locator('*').count();
 }
 
+async function roundTrip(page, result, allowed) {
+  const button = name => page.getByRole('button',{name,exact:true});
+  const temp = path.join(tmp, result.name);
+  fs.mkdirSync(temp);
+  const download = async name => {
+    await button('Export').click();
+    const event = page.waitForEvent('download');
+    await button(name).click();
+    const file = await event;
+    const output = path.join(temp, name + '.html');
+    await file.saveAs(output);
+    return output;
+  };
+  await page.goto(url + '#evidence/ENTRA-ENTAPP-010.1');
+  await visible(page.locator('.grant-set').first());
+  assert.equal(await page.locator('.grant-set code').count(), 8);
+  await button('Copy ticket').click();
+  const fallback = page.getByRole('textbox',{name:'Text to copy'});
+  await visible(fallback);
+  assert.match(await fallback.inputValue(),/ENTRA-ENTAPP-010.1/);
+  assert.ok(await fallback.evaluate(el => el.readOnly && document.activeElement === el));
+  await page.keyboard.press('Escape');
+  await fallback.waitFor({state:'hidden'});
+  await button('By app').click();
+  assert.equal(await page.locator('.grant-set code').count(), 12);
+  await button('Plan or record decision').click();
+  await page.locator('input[name=owner]').fill('Example reviewer');
+  await page.locator('textarea[name=notes]').fill('</script><script>throw Error("unsafe-note")</script>');
+  await page.locator('select[name=lane]').selectOption('now');
+  await button('Save plan').click();
+  const working = await download('Save working copy');
+  const source = fs.readFileSync(working,'utf8');
+  assert.ok(!source.includes('<script>throw Error("unsafe-note")'));
+  const target = pathToFileURL(working).href;
+  allowed.add(target);
+  await page.goto(target + '#check/ENTRA-ENTAPP-010.1');
+  await visible(page.locator('dialog .ex-pairs'));
+  assert.match(await page.locator('dialog').innerText(),/Example reviewer/);
+  await page.keyboard.press('Escape');
+  await page.locator('dialog').waitFor({state:'hidden'});
+  const finalized = await download('Finalize');
+  assert.doesNotMatch(fs.readFileSync(finalized,'utf8'),/unsafe-note|Example reviewer/);
+  const dest = pathToFileURL(finalized).href;
+  allowed.add(dest);
+  await page.goto(dest);
+  await visible(page.locator('.copy-label'));
+  const state = await page.evaluate(() => window.REPORT_OVERRIDES);
+  assert.equal(state.copyKind,'finalized');
+  assert.ok(Object.values(state.roadmapOverrides).includes('now'));
+  const brief = await download('Executive brief');
+  assert.doesNotMatch(fs.readFileSync(brief,'utf8'),/script|unsafe-note|Example reviewer|example\.test|REPORT_DATA|href/i);
+  result.copyReopen = true;
+}
+
 async function exercise(browser, result, trial) {
   const context = await browser.newContext({
     viewport, offline: true, reducedMotion: 'reduce', colorScheme: 'dark', serviceWorkers: 'block',
   });
   const unexpected = [];
+  const allowed = new Set([url]);
   context.on('request', req => {
     const u = new URL(req.url());
-    if (!['data:', 'blob:', 'about:'].includes(u.protocol) && u.href.split('#')[0] !== url)
+    if (!['data:', 'blob:', 'about:'].includes(u.protocol) && !allowed.has(u.href.split('#')[0]))
       unexpected.push(req.resourceType() + ' ' + u.protocol);
   });
   await context.route(/^https?:/, route => route.abort());
@@ -144,7 +221,10 @@ async function exercise(browser, result, trial) {
       await interact(page, sample);
       result.samples.push(sample);
     }
-    if (trial === 1) await inspect(page, result);
+    if (trial === 1) {
+      await inspect(page, result);
+      if (values.candidate) await roundTrip(page, result, allowed);
+    }
   } finally {
     await context.close();
     assert.deepEqual(unexpected, [], 'Unexpected asset, network or runtime error');

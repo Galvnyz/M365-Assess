@@ -152,6 +152,8 @@ jobs:
           node node_modules/playwright/cli.js install --only-shell chromium
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           npm run test:browser -- --browser chromium
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npm run test:browser -- --browser chromium --candidate --strict
 
       - name: Offline release fixture validation
         shell: pwsh

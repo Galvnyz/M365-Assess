@@ -142,7 +142,11 @@ const ReportModel = (() => {
     const collection = data.collection;
     const collectors = list(collection?.collectors);
     const incomplete = collectors.filter(c => c?.Status !== 'Complete' || c.Error).length;
-    const incompleteCollectors = Math.max(incomplete, Number(collection?.incompleteCollectors) || 0);
+    const unfinished = sources.filter(s => s?.status && s.status !== 'Complete');
+    const incompleteCollectors = Math.max(incomplete, unfinished.length, Number(collection?.incompleteCollectors) || 0);
+    if (unfinished.some(s => s.availability === 'Excluded')) {
+      warnings.push('Some incomplete collectors reported no usable records. Adjacent files were excluded to avoid stale evidence.');
+    }
     const missing = sources.some(s => !['Available', 'Excluded'].includes(s?.availability));
     if (missing) warnings.push('Some source files could not be read or contained no records.');
     if (totals.other) warnings.push('Unrecognized result statuses are preserved outside the scored population.');
@@ -483,6 +487,116 @@ function ptDeriveRow(data) {
   };
 }
 
+// Issue #854: per-prefix narrative content for the finding-detail "Why It Matters"
+// callout. Order matters — more-specific prefixes MUST come before generic
+// catch-alls (e.g., EXO-FORWARD before EXO-). Sources cited in commit message
+// + docs/research/narrative-content-sources.md.
+function whyItMatters(f, fallback = 'This control maps to hardening guidance across CIS, NIST, and CMMC. Closing this gap reduces attack surface and tightens compliance posture.') {
+  const id = f.checkId;
+
+  // ---- Identity (Entra) ----
+  if (id.startsWith('ENTRA-MFA') || id.startsWith('ENTRA-AUTHMETHOD')) return 'Weak authentication methods (SMS, voice, email OTP) are phishable and subject to SIM-swap attacks. Phishing-resistant methods (FIDO2, Windows Hello, certificate) are the modern baseline.';
+  if (id.startsWith('ENTRA-PERUSER')) return 'Per-user MFA is the legacy enforcement model superseded by Conditional Access. Mixed-mode tenants leave gaps where some users are CA-protected and others rely on the legacy switch.';
+  if (id.startsWith('ENTRA-SECDEFAULT')) return 'Security Defaults provide a one-toggle baseline (MFA, blocked legacy auth, admin protection) for tenants without Entra ID P1+. Enabling them OR full Conditional Access is required — never both, and never neither.';
+  if (id.startsWith('ENTRA-SSPR')) return 'Self-Service Password Reset reduces helpdesk load and account-lockout risk, but only when registration is enforced and reset methods exclude SMS for privileged users.';
+  if (id.startsWith('ENTRA-ADMIN') || id.startsWith('ENTRA-CLOUDADMIN') || id.startsWith('ENTRA-SYNCADMIN') || id.startsWith('ENTRA-ADMINROLE') || id.startsWith('ENTRA-ROLEGROUP')) return 'Global Admin accounts are the crown jewels. Synced on-prem accounts, excess admin count, and admins without phishing-resistant MFA multiply blast radius if any one tier is compromised.';
+  if (id.startsWith('ENTRA-PIM')) return 'Without PIM (Entra ID P2), privileged roles are permanently assigned. Just-in-time elevation with approval and access reviews is the industry baseline for zero-trust identity.';
+  if (id.startsWith('ENTRA-STALEADMIN') || id.startsWith('ENTRA-DISABLED')) return 'Stale admins and disabled accounts that never sign in still hold privileges or licenses. Any compromise of their credentials yields access with low telemetry.';
+  if (id.startsWith('ENTRA-BREAKGLASS')) return 'Break-glass accounts are the last-resort recovery mechanism. They must be cloud-only, CA-excluded, phishing-resistant, and quarterly-tested.';
+  if (id.startsWith('ENTRA-PASSWORD')) return 'Password expiration with MFA causes fatigue and weaker passwords. NIST 800-63B recommends no forced rotation when phishing-resistant MFA is present.';
+  if (id.startsWith('ENTRA-CONSENT') || id.startsWith('ENTRA-APPREG')) return 'User-consent and app-registration permissions are the primary vector for OAuth-app phishing and illicit consent grants. Lock both down and route approvals to admins.';
+  if (id.startsWith('ENTRA-ENTAPP')) return 'Enterprise app governance (assignment required, user consent restrictions, certificate rotation) prevents unsanctioned apps from accumulating tenant-wide permissions and surviving employee turnover.';
+  if (id.startsWith('ENTRA-APPS-002') || id.startsWith('APPS-002')) return 'Apps with Directory.ReadWrite.All or DeviceManagement write permissions can modify users, groups, and devices tenant-wide. Grant only read-only equivalents and monitor.';
+  if (id.startsWith('ENTRA-GUEST') || id.startsWith('ENTRA-LINKEDIN')) return 'Guest access defaults are permissive — guests can read directory data, invite other guests, and persist after collaboration ends. Restrict invitation rights and review guest access regularly.';
+  if (id.startsWith('ENTRA-DEVICE') || id.startsWith('ENTRA-HYBRID')) return 'Entra join and device settings define who can enroll devices and who gets local admin rights. Overly permissive defaults bypass Intune-enforced posture.';
+  if (id.startsWith('ENTRA-GROUP')) return 'Group creation, classification, and ownership govern who can create distribution lists and Microsoft 365 Groups. Unrestricted creation accumulates orphaned groups that grant access nobody is reviewing.';
+  if (id.startsWith('ENTRA-ORGSETTING') || id.startsWith('ENTRA-TENANT')) return 'Organisation-wide settings (account-restrictions allow-list, name change permissions, external collaboration) are the cross-cutting policies that override per-user/per-app config. Defaults often skew permissive.';
+  if (id.startsWith('ENTRA-SESSION') || id.startsWith('ENTRA-SESSIONAUTH')) return 'Session and sign-in controls (token lifetime, sign-in frequency, persistent browser) determine how often a user re-authenticates. Long-lived sessions amplify the impact of a single phished token.';
+  if (id.startsWith('ENTRA-SOD')) return 'Separation-of-duties controls prevent a single account from holding incompatible roles (e.g., Global Admin + Security Admin + Compliance Admin). Detection requires explicit role-pair reviews.';
+
+  // ---- Conditional Access ----
+  if (id.startsWith('CA-EXCLUSION')) return 'Admins excluded from Conditional Access bypass MFA and device-compliance enforcement. Only break-glass accounts should be excluded.';
+  if (id.startsWith('CA-LEGACYAUTH')) return 'Legacy authentication (POP, IMAP, SMTP AUTH, basic auth) bypasses MFA entirely. A single tenant-wide policy blocking legacy protocols is the highest-leverage Conditional Access control.';
+  if (id.startsWith('CA-PHISHRES')) return 'Conditional Access policies that require phishing-resistant MFA for admins are the modern equivalent of "no SMS for privileged accounts." FIDO2 / Windows Hello / certificate-based, scoped to admin roles.';
+  if (id.startsWith('CA-DEVICE') || id.startsWith('CA-INTUNE') || id.startsWith('CA-REMOTEDEVICE')) return 'Device-compliance Conditional Access closes the unmanaged-endpoint gap. Without it, a personal laptop with a phished password reaches the same data as a managed corporate device.';
+  if (id.startsWith('CA-SIGNINRISK') || id.startsWith('CA-RISKPOLICY') || id.startsWith('CA-USERRISK')) return 'Risk-based Conditional Access uses Identity Protection signals (impossible travel, leaked credentials, anomalous sign-in) to step up MFA or block access. Requires Entra ID P2.';
+  if (id.startsWith('CA-NAMEDLOC')) return 'Named locations let CA policies trust corporate IPs as a factor (lower MFA friction inside, hard block from anonymous-proxy regions). Misconfig here either over-trusts or over-blocks.';
+  if (id.startsWith('CA-REPORTONLY')) return 'Report-only CA policies stage rule changes safely, but policies left in report-only past their soak period provide no enforcement. Promote to On or delete.';
+  if (id.startsWith('CA-DEVICECODE')) return 'Device code flow is a known phishing vector — attackers send victims a device code prompt that grants tokens to attacker-controlled devices. Block via CA unless specifically required.';
+  if (id.startsWith('CA-')) return 'Conditional Access is the single control plane that enforces MFA, device compliance, and session policy. Coverage gaps and admin exclusions invalidate the model.';
+
+  // ---- Defender for Office 365 ----
+  if (id.startsWith('DEFENDER-ANTIPHISH')) return 'Anti-phishing impersonation, mailbox intelligence, and targeted-user protection stop Business Email Compromise and spoofing attacks that bypass basic filters.';
+  if (id.startsWith('DEFENDER-SAFELINKS') || id.startsWith('DEFENDER-SAFEATTACH')) return 'Safe Links rewrites URLs to detonate at click-time; Safe Attachments detonates files in a sandbox. Without both, zero-day phishing links and malware sail through.';
+  if (id.startsWith('DEFENDER-OUTBOUND')) return 'Auto-forwarding is a hallmark of compromised mailboxes exfiltrating data. Disabling external auto-forward and alerting on outbound spam is a BEC table stake.';
+  if (id.startsWith('DEFENDER-ZAP')) return 'Zero-Hour Auto Purge removes phish/malware messages already delivered to mailboxes once new threat intel arrives. Disabling ZAP means a known-bad message stays in inboxes indefinitely.';
+  if (id.startsWith('DEFENDER-ANTIMALWARE') || id.startsWith('DEFENDER-MALWARE')) return 'The common-attachment filter blocks high-risk file types (dmg, ps1, js, vhd). Missing types are routine initial-access vectors.';
+  if (id.startsWith('DEFENDER-ANTISPAM') || id.startsWith('DEFENDER-PRIORITY')) return 'Allow-listing sender domains overrides every downstream filter for those senders. Phishing that spoofs allowed domains goes straight to the inbox.';
+  if (id.startsWith('DEFENDER-SECURESCORE') || id.startsWith('DEFENDER-SECUREMON')) return 'Microsoft Secure Score is the tenant-level telemetry roll-up of identity, device, and email posture. Without monitoring + a baseline target, posture drift is invisible until an incident.';
+  if (id.startsWith('DEFENDER-CLOUDAPPS') || id.startsWith('DEFENDER-CFGDETECT') || id.startsWith('DEFENDER-VULNSCAN') || id.startsWith('DEFENDER-REALTIMESCAN')) return 'Defender for Cloud Apps and the broader detection surface flag risky OAuth grants, anomalous downloads, and unmanaged SaaS use. Disabled signals = blind spots in the SOC playbook.';
+
+  // ---- Exchange Online (specific before generic) ----
+  if (id.startsWith('EXO-FORWARD')) return 'External auto-forwarding is the #1 BEC exfiltration channel — attackers create inbox rules that silently forward financial mail. Block at the org level via Outbound Spam policy AND mailbox transport rules.';
+  if (id.startsWith('EXO-AUDIT')) return 'Mailbox auditing is the forensic record for compromise investigations. Without it, post-incident questions like "did the attacker read these messages?" cannot be answered.';
+  if (id.startsWith('EXO-DKIM')) return 'DKIM signs outbound mail with a tenant-controlled key so receiving servers can verify the sender domain. Without DKIM, your domain is easier to spoof and downstream DMARC enforcement is incomplete.';
+  if (id.startsWith('EXO-OWA')) return 'Outlook on the Web settings (attachment policy, calendar publishing, default app permissions) are the primary surface for accidental data sharing and add-in pivots.';
+  if (id.startsWith('EXO-DIRECTSEND')) return 'Direct send and SMTP relay let internal devices submit mail without auth. Misconfigured relays are routinely abused by attackers as a tenant-trusted spoofing vector.';
+  if (id.startsWith('EXO-AUTH')) return 'Modern authentication (OAuth) is required for MFA-enforced clients. Tenants with basic-auth still enabled have a parallel auth path that ignores Conditional Access.';
+  if (id.startsWith('EXO-EXTTAG')) return 'External email tagging adds a visible "[External]" prefix that helps users spot impersonation. The org-level toggle is one PowerShell command and reduces phishing click-through measurably.';
+  if (id.startsWith('EXO-MAILTIPS')) return 'MailTips warn senders about external recipients, large distribution lists, and out-of-office. Disabled MailTips = lost cheap phishing-and-mistake guardrail.';
+  if (id.startsWith('EXO-TRANSPORT')) return 'Transport rules implement org-wide mail policy (block exfiltration patterns, encrypt outbound, route quarantine). Misconfigured rules can silently bypass downstream filters or break legitimate flow.';
+  if (id.startsWith('EXO-ANTIPHISH')) return 'Anti-phishing protection at the Exchange tier (impersonation users + domains, mailbox intelligence) catches BEC patterns that pure content filters miss. Targeted-user protection covers high-value mailboxes (CFO, payroll).';
+  if (id.startsWith('EXO-SHAREDMBX') || id.startsWith('EXO-HIDDEN')) return 'Shared mailboxes that allow direct sign-in inherit MFA exemptions (no human owner). Disable AccountEnabled or require Conditional Access; hidden mailboxes still surface in Outlook autocomplete.';
+  if (id.startsWith('EXO-CONNFILTER') || id.startsWith('EXO-LOCKBOX') || id.startsWith('EXO-ADDINS') || id.startsWith('EXO-MALWARE') || id.startsWith('EXO-ANTISPAM') || id.startsWith('EXO-SHARING')) return 'Exchange-tier connectors, add-ins, and content-filter overrides are the surface where a single misconfig opens a parallel path that bypasses every other control. Audit them whenever the broader EXO policy changes.';
+  if (id.startsWith('EXO-')) return 'Exchange Online config controls mail flow, connectors, and transport rules. Misconfig here bypasses every downstream security filter.';
+
+  // ---- DNS (mail authentication) ----
+  if (id.startsWith('DNS-SPF')) return 'SPF lists the IP addresses authorised to send mail for your domain. Missing or misconfigured SPF lets attackers spoof your domain freely; the record must end with -all (hard fail), not ~all.';
+  if (id.startsWith('DNS-DKIM')) return 'DKIM signs outbound mail with a tenant-controlled key so receivers can verify the sender domain cryptographically. Required for downstream DMARC enforcement.';
+  if (id.startsWith('DNS-DMARC')) return 'DMARC tells receiving servers what to do with mail that fails SPF/DKIM (reject, quarantine, or report). p=none provides telemetry only; reject/quarantine is the enforcement target.';
+  if (id.startsWith('DNS-MX') || id.startsWith('DNS-')) return 'DNS misconfiguration is invisible to most M365 admins but shapes the entire inbound mail-security posture. SPF/DKIM/DMARC + MX hygiene is the foundation that Defender for Office sits on top of.';
+
+  // ---- SharePoint / OneDrive (registry uses SPO- prefix, not SHAREPOINT-) ----
+  if (id.startsWith('SPO-SHARING') || id.startsWith('SPO-B2B')) return 'External sharing scope (Anyone, New & Existing Guests, Existing, Only People) controls how SharePoint links can be shared. Anyone-links are public URLs that are forwarded, indexed, and outlive employment.';
+  if (id.startsWith('SPO-SITE') || id.startsWith('SPO-ACCESS') || id.startsWith('SPO-CUIACCESS')) return 'Per-site sharing settings can override tenant defaults — a single team site with permissive sharing leaks data even when the tenant default is strict.';
+  if (id.startsWith('SPO-SCRIPT') || id.startsWith('SPO-SWAY')) return 'Custom scripts on modern sites enable XSS and OAuth-phishing pivots. Disable except where SharePoint Designer or PnP customisation is genuinely required.';
+  if (id.startsWith('SPO-SYNC') || id.startsWith('SPO-OD')) return 'OneDrive sync clients can pull tenant data to unmanaged personal devices. Domain-restricted sync + block sync from non-Entra-joined devices closes the easiest exfiltration path.';
+  if (id.startsWith('SPO-MALWARE') || id.startsWith('SPO-VERSIONING') || id.startsWith('SPO-LOOP') || id.startsWith('SPO-AUTH') || id.startsWith('SPO-SESSION')) return 'SharePoint platform settings (malware quarantine, version retention, Loop component access, idle timeout) are the secondary controls that catch what the primary sharing policy misses.';
+  if (id.startsWith('SPO-') || id.startsWith('SHAREPOINT-') || id.startsWith('20B-')) return 'External sharing, anonymous links, and guest access in SharePoint and OneDrive are common data-leakage paths. Lock down sharing scope and link expiration.';
+
+  // ---- Teams ----
+  if (id.startsWith('TEAMS-EXTACCESS') || id.startsWith('TEAMS-GUEST')) return 'Teams external access and federation control who can chat, call, and share meeting links with your users. Defaults are permissive — restrict to allow-listed domains for high-risk org units.';
+  if (id.startsWith('TEAMS-MEETING')) return 'Meeting policies (lobby, recording, anonymous join) control privacy and recording sprawl. Anonymous join + auto-recording is a compliance landmine in regulated industries.';
+  if (id.startsWith('TEAMS-APPS') || id.startsWith('TEAMS-CLIENT') || id.startsWith('TEAMS-INFO') || id.startsWith('TEAMS-REPORTING')) return 'Teams app permissions and client/reporting policies govern third-party app access and audit data. Default app permissions allow broader access than most orgs realise.';
+  if (id.startsWith('TEAMS-')) return 'Teams external access and federation settings control who can message your users and share meeting links. Defaults often allow broader access than required.';
+
+  // ---- Intune ----
+  if (id.startsWith('INTUNE-COMPLIANCE')) return 'Compliance policies define what "managed and healthy" means (encrypted, patched, AV-active, jailbreak-free). Without a compliance policy, Conditional Access has no signal to block unhealthy devices.';
+  if (id.startsWith('INTUNE-ENCRYPTION') || id.startsWith('INTUNE-MOBILEENCRYPT')) return 'Disk encryption (BitLocker / FileVault / Android Work Profile) is the last line of defence for lost or stolen devices. Required for HIPAA, PCI, and most state breach laws.';
+  if (id.startsWith('INTUNE-ENROLL') || id.startsWith('INTUNE-AUTODISC') || id.startsWith('INTUNE-ENROLLMENT')) return 'Enrollment restrictions and auto-discovery (Apple ADE, Windows Autopilot) determine which devices can join. Permissive enrollment lets personal-device sprawl pull tenant data into MDM.';
+  if (id.startsWith('INTUNE-UPDATE') || id.startsWith('INTUNE-SECURITY')) return 'Update rings and security baselines are the patch + hardening control surface. Stale rings keep known-CVE devices in production, often invisibly.';
+  if (id.startsWith('INTUNE-')) return 'Device management policy controls what can join, stay, and execute. Missing config profiles and encryption leaves endpoints unmanaged.';
+
+  // ---- Compliance / Purview ----
+  if (id.startsWith('COMPLIANCE-AUDIT') || id.startsWith('PURVIEW-AUDIT')) return 'Unified audit log is the single forensic source for tenant-wide actions (sign-ins, sharing, role changes, mailbox reads). Disabled or unconfigured audit means incident investigations rely on best-guess inference.';
+  if (id.startsWith('COMPLIANCE-ALERTPOLICY')) return 'Alert policies are the proactive detection layer — they fire on suspicious activity (impossible travel, mass downloads, elevation of privilege). Default policies cover ~30% of high-value scenarios; tenant-specific tuning is required.';
+  if (id.startsWith('COMPLIANCE-DLP') || id.startsWith('DLP-')) return 'Data Loss Prevention prevents regulated content (PII, PCI, PHI) from leaving the tenant via email, SharePoint, or endpoints. Missing or report-only DLP is undetected exfiltration.';
+  if (id.startsWith('PURVIEW-RETENTION') || id.startsWith('COMPLIANCE-LABELS') || id.startsWith('COMPLIANCE-COMMS')) return 'Retention labels and policies meet legal-hold + records-management obligations. Without explicit retention, deleted mail and chat are gone — including data subject to litigation hold.';
+  if (id.startsWith('COMPLIANCE-')) return 'Data Loss Prevention and retention policies protect regulated content (PII, PCI, PHI). Missing policies = undetected exfiltration and legal-hold gaps.';
+
+  // ---- Forms ----
+  if (id.startsWith('FORMS-PHISHING') || id.startsWith('FORMS-CONFIG')) return 'Microsoft Forms is a recurring phishing surface — attackers create credential-harvest forms branded as Microsoft. The phishing-detection toggle + external-share restrictions are the org-level mitigations.';
+
+  // ---- Power BI / Fabric ----
+  if (id.startsWith('POWERBI-GUEST') || id.startsWith('PBI-GUEST') || id.startsWith('PBI-INVITE')) return 'Guest access in Power BI inherits tenant settings, but Power-BI-specific guest sharing toggles (publish to web, external sharing) override at the workspace level. Routinely permissive by default.';
+  if (id.startsWith('POWERBI-SHARING') || id.startsWith('PBI-SHARING') || id.startsWith('PBI-LINK') || id.startsWith('PBI-PUBLISH') || id.startsWith('PBI-CONTENT')) return 'Power BI external sharing and "publish to web" expose datasets to anonymous URLs. Publish-to-web in particular is a one-click public-internet exposure with no expiration.';
+  if (id.startsWith('POWERBI-AUTH') || id.startsWith('PBI-AUTH') || id.startsWith('PBI-API') || id.startsWith('PBI-PROFILE')) return 'Power BI service principal + API access controls govern automation accounts. Tenant-wide API enablement without per-app scoping grants broad service-account power.';
+  if (id.startsWith('POWERBI-INFOPROT') || id.startsWith('PBI-LABELS') || id.startsWith('PBI-SCRIPT')) return 'Sensitivity labels in Power BI flow with exported reports (PDF, Excel) so DLP applies downstream. Without labels, exported tenant data leaves Microsoft 365 Information Protection coverage.';
+  if (id.startsWith('POWERBI-SERVICEPRINCIPAL') || id.startsWith('PBI-TENANT')) return 'Service principal access to Power BI bypasses interactive sign-in controls. Required for embedded scenarios but should be scoped to specific workspaces, not tenant-wide.';
+  if (id.startsWith('POWERBI-') || id.startsWith('PBI-')) return 'Power BI tenant settings govern data flow between workspaces and external recipients. Defaults skew toward sharing — most orgs need to tighten guest, publish, and export controls.';
+  return fallback;
+}
+
 /* global React, ReactDOM, ReportModel */
 const {
   useState,
@@ -561,6 +675,15 @@ function tableSettings(saved = {}) {
   };
 }
 function getPreferences(tenantId) {
+  const savedCopy = window.REPORT_OVERRIDES?.preferences;
+  if (savedCopy && window.REPORT_OVERRIDES?.copyKind === 'working') {
+    return {
+      ...tableSettings(savedCopy),
+      mode: ['system', 'dark', 'light', 'contrast'].includes(savedCopy.mode) ? savedCopy.mode : appearance.initial.mode,
+      density: savedCopy.density === 'comfort' ? 'comfort' : 'compact',
+      scale: ['normal', 'large', 'xlarge'].includes(savedCopy.scale) ? savedCopy.scale : 'normal'
+    };
+  }
   const parse = key => {
     try {
       return JSON.parse(appearance.read(key));
@@ -697,6 +820,2003 @@ function ReportDialog({
     name: "close"
   })), children));
 }
+function PlanGroup({
+  group,
+  rows,
+  plan,
+  copyText,
+  navigate,
+  selected,
+  select,
+  move,
+  openFinding,
+  drag
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const labels = [...new Set(rows.map(row => plan[row.instanceId]?.owner || 'Suggested · ' + ReportPlan.team(row)))];
+  const fullySelected = group.ids.every(id => selected.has(id));
+  return /*#__PURE__*/React.createElement("article", {
+    className: "plan-group"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "plan-group-head"
+  }, /*#__PURE__*/React.createElement("input", {
+    type: "checkbox",
+    checked: fullySelected,
+    "aria-label": 'Select ' + group.label,
+    onChange: () => select(group.ids, !fullySelected)
+  }), /*#__PURE__*/React.createElement("button", {
+    "aria-expanded": expanded,
+    onClick: () => setExpanded(!expanded)
+  }, /*#__PURE__*/React.createElement("span", null, /*#__PURE__*/React.createElement("strong", null, group.label), /*#__PURE__*/React.createElement("small", null, labels.join(', '))), /*#__PURE__*/React.createElement("span", null, briefCheckCount(rows.length)), /*#__PURE__*/React.createElement(ShellIcon, {
+    name: expanded ? 'back' : 'forward',
+    size: 15
+  }))), expanded && /*#__PURE__*/React.createElement("div", {
+    className: "plan-tasks"
+  }, /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => copyText(ReportPlan.ticket(rows, plan))
+  }, "Copy group"), rows.map(row => {
+    const id = row.instanceId;
+    return /*#__PURE__*/React.createElement("div", {
+      key: id,
+      className: "plan-task",
+      draggable: row.actionable,
+      onDragStart: e => {
+        drag.current = id;
+        e.dataTransfer.setData('text/plain', id);
+      },
+      onDragEnd: () => {
+        drag.current = null;
+      }
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "flex"
+    }, /*#__PURE__*/React.createElement("input", {
+      type: "checkbox",
+      checked: selected.has(id),
+      "aria-label": 'Select instance ' + id,
+      onChange: e => select([id], e.target.checked)
+    }), /*#__PURE__*/React.createElement("strong", null, ReportPlan.action(row), " · ", row.checkId), /*#__PURE__*/React.createElement("span", null, row.status, " · ", row.severity, " · ", row.effort, " effort")), /*#__PURE__*/React.createElement("p", null, row.setting), /*#__PURE__*/React.createElement("p", null, row.remediation || 'Review this check against the recommended configuration.'), /*#__PURE__*/React.createElement("p", null, "Verify · ", row.recommended || 'Reassess and attach new evidence.'), plan[id]?.ticket && /*#__PURE__*/React.createElement("p", null, "Ticket · ", plan[id].ticket), /*#__PURE__*/React.createElement("div", {
+      className: "flex"
+    }, row.actionable && /*#__PURE__*/React.createElement("select", {
+      "aria-label": 'Move ' + row.checkId,
+      value: row.effectiveLane,
+      onChange: e => move([id], {
+        lane: e.target.value
+      })
+    }, Object.entries(ReportPlan.sequence).map(([key, label]) => /*#__PURE__*/React.createElement("option", {
+      value: key,
+      key: key
+    }, label)), /*#__PURE__*/React.createElement("option", {
+      value: "reset"
+    }, "Reset timing")), /*#__PURE__*/React.createElement("button", {
+      className: "shell-link",
+      onClick: () => navigate('actions', {
+        edit: id
+      })
+    }, "Edit plan or decision"), /*#__PURE__*/React.createElement("button", {
+      className: "shell-link",
+      onClick: () => openFinding(id, 'finding', group.ids)
+    }, "View finding"), /*#__PURE__*/React.createElement("button", {
+      className: "shell-link",
+      onClick: () => move([id], {
+        hidden: !row.hidden
+      })
+    }, row.hidden ? 'Restore' : 'Hide')));
+  })));
+}
+
+// Keep the legacy hideKey names in saved copies. Only display settings are
+// migrated here. Coverage and investigation warnings are always shown.
+const planDisplayGroups = {
+  'Briefing': {
+    'briefing-indicators': 'Compromise check summary',
+    'briefing-verdict': 'Opening priority',
+    'briefing-actions': 'First priorities',
+    'briefing-stats': 'Results summary',
+    'posture-score-card': 'Microsoft Secure Score',
+    'posture-tiles': 'Security areas'
+  },
+  'Scope and scores': {
+    'kpi-critical': 'Open critical findings',
+    'kpi-fails': 'Failed checks',
+    'kpi-warnings': 'Warnings',
+    'kpi-passing': 'Passing checks',
+    'kpi-notassessed': 'Not assessed'
+  },
+  'Roadmap': {
+    'roadmap-lane-now': 'Now lane',
+    'roadmap-lane-next': 'Next lane',
+    'roadmap-lane-later': 'Later lane'
+  },
+  'Tenant overview': {
+    'appendix-tenant': 'Directory',
+    'appendix-licenses': 'Licenses',
+    'appendix-mfa-coverage': 'MFA and registration',
+    'appendix-ca-policies': 'Conditional Access policies',
+    'appendix-privileged-roles': 'Privileged role assignments',
+    'appendix-email-auth': 'Email authentication',
+    'appendix-hybrid-sync': 'Hybrid sync'
+  }
+};
+function PlanVisibility({
+  overrides,
+  updateWork
+}) {
+  const hidden = overrides.hiddenElements;
+  const unknown = hidden.filter(key => !Object.values(planDisplayGroups).some(group => Object.hasOwn(group, key)));
+  const count = (n, label) => n + ' ' + label + (n === 1 ? '' : 's');
+  const setHidden = hiddenElements => updateWork({
+    overrides: {
+      ...overrides,
+      hiddenElements
+    }
+  });
+  return /*#__PURE__*/React.createElement("details", {
+    className: "card"
+  }, /*#__PURE__*/React.createElement("summary", null, "Display edits · ", count(hidden.length - unknown.length, 'element'), " and ", count(overrides.hiddenFindings.length, 'finding'), " hidden"), /*#__PURE__*/React.createElement("p", null, "Checked items are visible. Collection and investigation warnings stay visible. Hidden content stays in the file and in the assessment scores. Never use hiding for redaction."), unknown.length > 0 && /*#__PURE__*/React.createElement("p", {
+    role: "status"
+  }, count(unknown.length, 'unrecognized display setting'), " retained without changing this report. Restore all clears these settings."), /*#__PURE__*/React.createElement("div", {
+    className: "plan-display"
+  }, Object.entries(planDisplayGroups).map(([group, cards]) => /*#__PURE__*/React.createElement("fieldset", {
+    key: group
+  }, /*#__PURE__*/React.createElement("legend", null, group), Object.entries(cards).map(([key, label]) => /*#__PURE__*/React.createElement("label", {
+    key: key
+  }, /*#__PURE__*/React.createElement("input", {
+    type: "checkbox",
+    value: key,
+    checked: !hidden.includes(key),
+    onChange: e => setHidden(e.target.checked ? hidden.filter(k => k !== key) : [...hidden, key])
+  }), label))))), /*#__PURE__*/React.createElement("div", {
+    className: "flex"
+  }, /*#__PURE__*/React.createElement("button", {
+    className: "btn",
+    onClick: () => updateWork({
+      overrides: {
+        ...overrides,
+        hiddenElements: [],
+        hiddenFindings: []
+      }
+    })
+  }, "Restore all"), /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => {
+      if (window.confirm('Clear assignments, notes, lane and visibility edits? Assessor decisions will be kept.')) updateWork({
+        overrides: ReportPlan.normalize({}, model)
+      });
+    }
+  }, "Reset plan")));
+}
+function ActionsPage(props) {
+  const {
+    model,
+    plan,
+    route,
+    navigate,
+    overrides,
+    updateWork,
+    notify,
+    copyText
+  } = props;
+  const {
+    query = '',
+    lane = 'all',
+    team = '',
+    mode = 'open',
+    layout = 'list',
+    page = 0
+  } = route;
+  const [selected, setSelected] = useState(new Set());
+  const drag = useRef(null);
+  const editor = model.get(route.edit);
+  if (editor && !editor.isIndicator) return /*#__PURE__*/React.createElement(PlanEditor, {
+    key: editor.instanceId,
+    ...props,
+    row: editor
+  });
+  const filter = patch => {
+    setSelected(new Set());
+    navigate('actions', {
+      ...route,
+      page: 0,
+      ...patch
+    }, true);
+  };
+  const select = (ids, checked) => {
+    const next = new Set(selected);
+    for (const id of ids) checked ? next.add(id) : next.delete(id);
+    setSelected(next);
+  };
+  const scoped = route.ids && new Set(route.ids);
+  const pool = mode === 'open' ? model.open : model.findings;
+  const available = pool.filter(row => (mode === 'hidden' ? row.hidden : !row.hidden) && (!scoped || scoped.has(row.instanceId)) && (!team || ReportPlan.team(row) === team) && [row.checkId, row.setting, row.domain, plan[row.instanceId]?.owner, plan[row.instanceId]?.ticket].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
+  const board = layout === 'board' && mode === 'open';
+  const lanes = Object.entries(ReportPlan.sequence).filter(([id]) => !board || ReportBriefing.laneVisible(overrides, id));
+  // Bulk edits and scoped exports can only target rows in displayed columns.
+  const rows = available.filter(row => board ? lanes.some(([id]) => id === row.effectiveLane) : lane === 'all' || row.effectiveLane === lane);
+  const chosen = rows.filter(row => selected.has(row.instanceId));
+  function move(ids, patch) {
+    const requested = new Set(ids);
+    const current = rows.filter(row => requested.has(row.instanceId) && (!patch.lane || row.actionable));
+    if (!current.length) return;
+    updateWork({
+      overrides: ReportPlan.change(overrides, current.map(r => r.instanceId), patch)
+    });
+    setSelected(new Set());
+    notify('Updated ' + briefCheckCount(current.length));
+  }
+  function groups(list) {
+    const all = ReportBriefing.groups(list);
+    const last = Math.max(0, Math.ceil(all.length / 30) - 1);
+    const start = Math.min(last, page) * 30;
+    return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+      className: "plan-groups"
+    }, all.slice(start, start + 30).map(group => /*#__PURE__*/React.createElement(PlanGroup, {
+      key: group.ids[0],
+      ...props,
+      group: group,
+      rows: group.ids.map(model.get),
+      selected,
+      select,
+      move,
+      drag
+    })), !list.length && /*#__PURE__*/React.createElement("p", null, "No matching checks.")), last > 0 && /*#__PURE__*/React.createElement("div", {
+      className: "flex"
+    }, /*#__PURE__*/React.createElement("button", {
+      className: "btn",
+      disabled: !start,
+      onClick: () => filter({
+        page: start / 30 - 1
+      })
+    }, "Previous groups"), /*#__PURE__*/React.createElement("button", {
+      className: "btn",
+      disabled: page >= last,
+      onClick: () => filter({
+        page: page + 1
+      })
+    }, "Next groups")));
+  }
+  const selectedIds = chosen.map(row => row.instanceId);
+  return /*#__PURE__*/React.createElement("section", {
+    className: "work-plan"
+  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("h1", null, "Remediation plan"), /*#__PURE__*/React.createElement("p", null, "Group related checks, assign owners and record decisions. Changes stay in this report until you export them.")), /*#__PURE__*/React.createElement("div", {
+    className: "tabs"
+  }, /*#__PURE__*/React.createElement("button", {
+    "aria-pressed": !board && mode !== 'decisions',
+    onClick: () => filter({
+      layout: 'list',
+      mode: 'open'
+    })
+  }, "List"), /*#__PURE__*/React.createElement("button", {
+    "aria-pressed": board,
+    onClick: () => filter({
+      layout: 'board',
+      mode: 'open',
+      lane: 'all'
+    })
+  }, "Roadmap"), /*#__PURE__*/React.createElement("button", {
+    "aria-pressed": mode === 'decisions',
+    onClick: () => filter({
+      mode: 'decisions'
+    })
+  }, "Decisions (", model.decisions.length, ")")), mode === 'decisions' ? /*#__PURE__*/React.createElement(PlanDecisions, props) : /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+    className: "flex"
+  }, /*#__PURE__*/React.createElement("button", {
+    className: "btn",
+    disabled: !rows.length,
+    onClick: () => ReportDelivery.save('Assessment-Plan.csv', ReportDelivery.actionCsv(rows, plan), 'text/csv;charset=utf-8')
+  }, "Export plan CSV (", rows.length, ")"), /*#__PURE__*/React.createElement("input", {
+    type: "search",
+    "aria-label": "Find task, owner or check",
+    placeholder: "Find task, owner or check",
+    value: query,
+    onChange: e => filter({
+      query: e.target.value
+    })
+  }), /*#__PURE__*/React.createElement("select", {
+    "aria-label": "Plan scope",
+    value: mode,
+    onChange: e => filter({
+      mode: e.target.value,
+      layout: 'list',
+      lane: 'all'
+    })
+  }, /*#__PURE__*/React.createElement("option", {
+    value: "open"
+  }, "Open work"), /*#__PURE__*/React.createElement("option", {
+    value: "all"
+  }, "All findings"), /*#__PURE__*/React.createElement("option", {
+    value: "hidden"
+  }, "Hidden findings")), /*#__PURE__*/React.createElement("select", {
+    "aria-label": "Suggested team",
+    value: team,
+    onChange: e => filter({
+      team: e.target.value
+    })
+  }, /*#__PURE__*/React.createElement("option", {
+    value: ""
+  }, "All teams"), [...new Set(model.findings.map(ReportPlan.team))].sort().map(name => /*#__PURE__*/React.createElement("option", {
+    key: name
+  }, name))), /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => {
+      setSelected(new Set());
+      navigate('actions', {}, true);
+    }
+  }, "Reset filters")), !board && mode === 'open' && /*#__PURE__*/React.createElement("div", {
+    className: "tabs"
+  }, Object.entries({
+    all: 'All',
+    ...ReportPlan.sequence
+  }).map(([id, label]) => /*#__PURE__*/React.createElement("button", {
+    key: id,
+    "aria-pressed": lane === id,
+    onClick: () => filter({
+      lane: id
+    })
+  }, label, " (", available.filter(row => id === 'all' || row.effectiveLane === id).length, ")"))), /*#__PURE__*/React.createElement("div", {
+    className: "flex"
+  }, /*#__PURE__*/React.createElement("span", null, briefCheckCount(rows.length), " · ", ReportBriefing.groups(rows).length, " work groups"), /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    disabled: !rows.length,
+    onClick: () => select(rows.map(r => r.instanceId), chosen.length !== rows.length)
+  }, rows.length && rows.length === chosen.length ? 'Clear selection' : 'Select all matching'), /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => navigate('explore', {
+      ids: rows.map(r => r.instanceId),
+      title: 'Plan results'
+    })
+  }, "See matching checks")), chosen.length > 0 && /*#__PURE__*/React.createElement("div", {
+    className: "flex card"
+  }, /*#__PURE__*/React.createElement("strong", null, chosen.length, " selected"), chosen.every(row => row.actionable) && Object.entries(ReportPlan.sequence).map(([id, label]) => /*#__PURE__*/React.createElement("button", {
+    key: id,
+    className: "btn",
+    onClick: () => move(selectedIds, {
+      lane: id
+    })
+  }, "Move to ", label)), /*#__PURE__*/React.createElement("button", {
+    className: "btn",
+    onClick: () => move(selectedIds, {
+      hidden: mode !== 'hidden'
+    })
+  }, mode === 'hidden' ? 'Restore selected' : 'Hide selected'), /*#__PURE__*/React.createElement("button", {
+    className: "btn",
+    onClick: () => copyText(ReportPlan.ticket(chosen, plan))
+  }, "Copy selected tasks")), board && lanes.length < Object.keys(ReportPlan.sequence).length && /*#__PURE__*/React.createElement("p", {
+    role: "status"
+  }, briefCheckCount(available.length - rows.length), " in hidden lanes. Use Display edits to restore lanes or open List to review all tasks."), board ? /*#__PURE__*/React.createElement("div", {
+    className: "plan-board"
+  }, lanes.map(([id, label]) => {
+    const list = rows.filter(row => row.effectiveLane === id);
+    return /*#__PURE__*/React.createElement("section", {
+      key: id,
+      onDragOver: e => {
+        if (drag.current) e.preventDefault();
+      },
+      onDrop: e => {
+        e.preventDefault();
+        if (drag.current) move([drag.current], {
+          lane: id
+        });
+        drag.current = null;
+      }
+    }, /*#__PURE__*/React.createElement("h2", null, label, " (", list.length, ")"), groups(list));
+  })) : groups(rows), /*#__PURE__*/React.createElement("details", null, /*#__PURE__*/React.createElement("summary", null, "How prioritization works"), /*#__PURE__*/React.createElement("p", null, "Original timing comes from the assessment’s severity and effort rules. Local timing overrides affect only the plan. Active decisions remove matching work from the open queue. Expand a group to move checks with the timing menu or drag an individual task between roadmap columns."))), /*#__PURE__*/React.createElement(PlanVisibility, props));
+}
+reportViews.actions = ActionsPage;
+
+// Source identities are assigned before filtering and sorting. All table cells
+// stay positional so duplicate headers, leading zeroes and multiline text survive.
+const ReportAssessment = (() => {
+  const list = value => value == null ? [] : [].concat(value);
+  const text = value => value == null ? '' : typeof value === 'object' ? JSON.stringify(value) : String(value);
+  const defined = value => value != null && value !== '';
+  const label = key => key.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, c => c.toUpperCase());
+  const count = (n, name) => n + ' ' + name + (n === 1 ? '' : 's');
+  const csvCell = raw => {
+    let value = text(raw);
+    if (/^[\s\u200B-\u200D]*[=+\-@]|^[\t\r\n]/.test(value)) value = "'" + value;
+    return '"' + value.replaceAll('"', '""') + '"';
+  };
+  function csv(headers, rows) {
+    return '\ufeff' + [headers, ...rows].map(row => row.map(csvCell).join(',')).join('\r\n');
+  }
+  function download(value, name) {
+    const url = URL.createObjectURL(new Blob([value], {
+      type: 'text/csv;charset=utf-8'
+    }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = name;
+    document.body.appendChild(link);
+    try {
+      link.click();
+    } finally {
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 30000);
+    }
+  }
+  function parseCsv(input) {
+    const lines = [];
+    const data = input.replace(/^\uFEFF/, '').replace(/^#TYPE [^\r\n]*(?:\r\n|\n|\r)/i, '');
+    let cells = [],
+      value = '',
+      quoted = false,
+      closed = false,
+      started = false;
+    function nextCell() {
+      cells.push(value);
+      value = '';
+      closed = false;
+    }
+    for (let i = 0; i < data.length; i++) {
+      const char = data[i];
+      if (quoted) {
+        if (char !== '"') value += char;else if (data[i + 1] === '"') {
+          value += '"';
+          i++;
+        } else {
+          quoted = false;
+          closed = true;
+        }
+      } else if (char === '\n' || char === '\r') {
+        if (started) {
+          nextCell();
+          lines.push(cells);
+          cells = [];
+          started = false;
+        }
+        if (char === '\r' && data[i + 1] === '\n') i++;
+      } else {
+        started = true;
+        if (char === ',') nextCell();else if (closed || char === '"' && value) throw Error('Invalid CSV quoting.');else if (char === '"') quoted = true;else value += char;
+      }
+    }
+    if (quoted) throw Error('Unterminated CSV value.');
+    if (started) {
+      nextCell();
+      lines.push(cells);
+    }
+    return {
+      headers: lines.shift() || [],
+      rows: lines
+    };
+  }
+  const indexCache = new WeakMap();
+  function sources(model) {
+    if (indexCache.has(model)) return indexCache.get(model);
+    const files = model.sources.filter(src => src && typeof src === 'object');
+    const catalog = files.map(src => {
+      const {
+        sourceId,
+        fileName,
+        availability,
+        rowCount
+      } = src;
+      const safeName = typeof fileName === 'string' && /^[^\\/:*?"<>|\x00-\x1f]+\.csv$/i.test(fileName);
+      const unique = safeName && files.filter(s => text(s.fileName).toLowerCase() === fileName.toLowerCase()).length === 1 && /^s[1-9]\d*$/.test(sourceId) && files.filter(s => s.sourceId === sourceId).length === 1;
+      const headers = src.headers?.length ? src.headers : src.columns ?? [];
+      const known = ['Available', 'Empty', 'Blocked', 'Excluded', 'Missing', 'Unreadable'].includes(availability);
+      const state = !unique || !known ? 'Blocked' : availability;
+      const readable = state === 'Available' && Number.isSafeInteger(rowCount) && rowCount >= 0 && Array.isArray(headers) && headers.length > 0 && headers.every(h => typeof h === 'string');
+      const canAttach = readable && /^[0-9a-f]{64}$/i.test(src.sha256);
+      return {
+        sourceId,
+        fileName: safeName ? fileName : '',
+        section: src.section,
+        collector: src.collector,
+        state,
+        status: src.status,
+        rowCount,
+        sha256: src.sha256,
+        readable,
+        canAttach,
+        exclusionReason: typeof src.exclusionReason === 'string' ? src.exclusionReason : null,
+        headers: Array.isArray(headers) ? headers : [],
+        embedded: readable && model.data.reportExtras?.schemaVersion === '1.0' && model.data.reportExtras.run?.includeReportSources === true && Array.isArray(src.rows) ? src.rows : null
+      };
+    });
+    indexCache.set(model, catalog);
+    return catalog;
+  }
+  function validate(src, table) {
+    if (!src.readable || table.headers.length !== src.headers.length || table.headers.some((h, i) => h !== src.headers[i])) throw Error('Column headers differ from the recorded source.');
+    if (table.rows.length !== src.rowCount) throw Error('Record count differs from the recorded source.');
+    if (!table.rows.every(cells => Array.isArray(cells) && cells.length === src.headers.length && cells.every(cell => cell === null || typeof cell === 'string'))) throw Error('A record does not match the source columns.');
+    return table.rows;
+  }
+  async function hash(bytes) {
+    if (!globalThis.crypto?.subtle) throw Error('This browser cannot verify files offline.');
+    const bytesHash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+    return [...bytesHash].map(n => n.toString(16).padStart(2, '0')).join('');
+  }
+  async function verify(src, file) {
+    if (!src.canAttach || file.name !== src.fileName) throw Error('Choose the original file named ' + src.fileName + '.');
+    const bytes = await file.arrayBuffer();
+    const digest = await hash(bytes);
+    if (digest !== src.sha256.toLowerCase()) throw Error('File hash differs from the recorded source.');
+    return validate(src, parseCsv(new TextDecoder('utf-8', {
+      fatal: true
+    }).decode(bytes)));
+  }
+  const localFiles = new WeakMap();
+  function attached(model) {
+    if (!localFiles.has(model.data)) localFiles.set(model.data, new Map());
+    return localFiles.get(model.data);
+  }
+  const verifiedTables = new WeakMap();
+  function tableFor(model, src) {
+    if (!src?.readable) return {};
+    if (attached(model).has(src.sourceId)) return {
+      rows: attached(model).get(src.sourceId),
+      local: true
+    };
+    if (!src.embedded) return {};
+    try {
+      if (!verifiedTables.has(src)) verifiedTables.set(src, validate(src, {
+        headers: src.headers,
+        rows: src.embedded
+      }));
+      return {
+        rows: verifiedTables.get(src)
+      };
+    } catch (error) {
+      return {
+        error: error.message
+      };
+    }
+  }
+  const numeric = new Intl.Collator('en', {
+    numeric: true,
+    sensitivity: 'base'
+  });
+  function project(rows, {
+    query = '',
+    column,
+    sort,
+    descending
+  }) {
+    const search = query.toLowerCase();
+    const results = [];
+    for (const [index, cells] of rows.entries()) {
+      if (!search || (Number.isInteger(column) ? [cells[column]] : cells).some(value => text(value).toLowerCase().includes(search))) results.push({
+        ordinal: index + 1,
+        cells
+      });
+    }
+    if (Number.isInteger(sort)) results.sort((a, b) => numeric.compare(a.cells[sort], b.cells[sort]) * (descending ? -1 : 1));
+    return results;
+  }
+  function linked(model, src, ordinal, cells) {
+    const row = model.byRecord(src.sourceId, ordinal);
+    if (!row || !src.readable) return null;
+    if (!cells) return row;
+    for (const [key, expected] of [['CheckId', row.checkId], ['Setting', row.setting]]) {
+      const columns = src.headers.map((h, i) => h.toLowerCase() === key.toLowerCase() ? i : -1).filter(i => i >= 0);
+      if (columns.length > 1 || columns.length && cells[columns[0]] !== text(expected)) return null;
+    }
+    return row;
+  }
+  function collectors(model) {
+    const files = sources(model);
+    const records = new Map();
+    for (const row of [...model.findings, ...model.indicators]) {
+      if (!row.sourceRef) continue;
+      const id = row.sourceRef.sourceId;
+      if (!records.has(id)) records.set(id, []);
+      records.get(id).push(row);
+    }
+    const items = model.collection.collectors;
+    return items.map((item, i) => {
+      const c = item || {};
+      const match = f => c.Collector && f.collector === c.Collector && f.section === c.Section && f.status === c.Status;
+      const candidates = files.filter(match);
+      const file = candidates.length === 1 ? candidates[0] : null;
+      const rows = file ? records.get(file.sourceId) || [] : [];
+      return {
+        c,
+        file,
+        rows,
+        i,
+        incomplete: c.Status !== 'Complete' || !!c.Error || !!(file && !['Available', 'Excluded'].includes(file.state))
+      };
+    }).sort((a, b) => Number(b.incomplete) - Number(a.incomplete));
+  }
+  function explore(navigate, rows, title) {
+    navigate('explore', {
+      ids: rows.map(row => row.instanceId),
+      title,
+      label: title
+    });
+  }
+  return {
+    list,
+    text,
+    defined,
+    label,
+    count,
+    csv,
+    download,
+    parseCsv,
+    sources,
+    verify,
+    hash,
+    attached,
+    tableFor,
+    project,
+    linked,
+    collectors,
+    explore
+  };
+})();
+function AssessmentFields({
+  values,
+  labels = {}
+}) {
+  const pairs = Object.entries(values || {}).filter(([, value]) => ReportAssessment.defined(value));
+  if (!pairs.length) return /*#__PURE__*/React.createElement("p", {
+    className: "muted"
+  }, "No data recorded in this report.");
+  return /*#__PURE__*/React.createElement("dl", {
+    className: "assess-fields"
+  }, pairs.map(([field, value]) => /*#__PURE__*/React.createElement("div", {
+    key: field
+  }, /*#__PURE__*/React.createElement("dt", null, Object.hasOwn(labels, field) ? labels[field] : ReportAssessment.label(field)), /*#__PURE__*/React.createElement("dd", null, ReportAssessment.text(value)))));
+}
+function AssessmentPager({
+  length,
+  page,
+  size,
+  onPage
+}) {
+  const pages = Math.ceil(length / size);
+  return pages > 1 && /*#__PURE__*/React.createElement("div", {
+    className: "flex assess-pages"
+  }, /*#__PURE__*/React.createElement("button", {
+    className: "btn",
+    disabled: !page,
+    onClick: () => onPage(page - 1)
+  }, "Previous"), /*#__PURE__*/React.createElement("span", {
+    "aria-live": "polite"
+  }, "Page ", page + 1, " of ", pages), /*#__PURE__*/React.createElement("button", {
+    className: "btn",
+    disabled: page + 1 >= pages,
+    onClick: () => onPage(page + 1)
+  }, "Next"));
+}
+function AssessmentCollection({
+  model,
+  navigate,
+  route
+}) {
+  const {
+    collection
+  } = model;
+  const list = React.useMemo(() => ReportAssessment.collectors(model), [model]);
+  const {
+    query = '',
+    status = ''
+  } = route;
+  const update = patch => navigate('assessment', {
+    ...route,
+    page: 0,
+    ...patch
+  }, true);
+  const statuses = [...new Set(list.map(({
+    c
+  }) => c.Status || 'Unspecified'))];
+  const rows = list.filter(({
+    c,
+    file
+  }) => (!status || (c.Status || 'Unspecified') === status) && [c.Collector, c.Section, c.Status, c.Error, file?.fileName].join(' ').toLowerCase().includes(query.toLowerCase()));
+  const size = 15;
+  const page = Math.min(route.page || 0, Math.max(0, Math.ceil(rows.length / size) - 1));
+  const unavailable = model.findings.filter(row => ['Unknown', 'Skipped', 'NotLicensed'].includes(row.status));
+  function exportStatus() {
+    const columns = ['Section', 'Collector', 'Status', 'Items', 'Error', 'File', 'Availability', 'Linked observations'];
+    ReportAssessment.download(ReportAssessment.csv(columns, rows.map(({
+      c,
+      file,
+      rows
+    }) => [c.Section, c.Collector, c.Status, c.Items, c.Error, file?.fileName, file?.state, file ? rows.length : ''])), 'Collection-status.csv');
+  }
+  return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+    className: "card"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "eyebrow"
+  }, "Collection status"), /*#__PURE__*/React.createElement("h2", null, collection.state), list.length ? /*#__PURE__*/React.createElement("p", null, list.length, " collectors · ", collection.incompleteCollectors, " incomplete · ", collection.unavailableFindings, " unavailable checks") : /*#__PURE__*/React.createElement("p", null, "Collector status was not supplied for this assessment."), collection.scope && /*#__PURE__*/React.createElement("p", {
+    className: "muted"
+  }, collection.scope), /*#__PURE__*/React.createElement("div", {
+    className: "flex"
+  }, unavailable.length > 0 && /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => ReportAssessment.explore(navigate, unavailable, 'Unavailable checks')
+  }, "View unavailable checks"), model.data.permissions && /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => navigate('assessment', {
+      tab: 'permissions'
+    })
+  }, "Review permissions"))), list.length > 0 && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+    className: "flex assess-tools"
+  }, /*#__PURE__*/React.createElement("input", {
+    type: "search",
+    "aria-label": "Find a collector",
+    value: query,
+    placeholder: "Find a collector or service",
+    onChange: e => update({
+      query: e.target.value
+    })
+  }), /*#__PURE__*/React.createElement("select", {
+    "aria-label": "Collection status",
+    value: status,
+    onChange: e => update({
+      status: e.target.value
+    })
+  }, /*#__PURE__*/React.createElement("option", {
+    value: ""
+  }, "All statuses"), statuses.map(s => /*#__PURE__*/React.createElement("option", {
+    key: s
+  }, s))), /*#__PURE__*/React.createElement("button", {
+    className: "btn",
+    disabled: !rows.length,
+    onClick: exportStatus
+  }, "Export status")), /*#__PURE__*/React.createElement("p", {
+    className: "muted",
+    "aria-live": "polite"
+  }, rows.length, " of ", list.length, " collectors · Incomplete results first"), /*#__PURE__*/React.createElement("div", {
+    className: "card assess-list"
+  }, rows.slice(page * size, (page + 1) * size).map(({
+    c,
+    file,
+    rows,
+    i,
+    incomplete
+  }) => /*#__PURE__*/React.createElement("details", {
+    key: i
+  }, /*#__PURE__*/React.createElement("summary", null, /*#__PURE__*/React.createElement("span", null, c.Collector || 'Unnamed collector', /*#__PURE__*/React.createElement("small", null, c.Section, " · ", c.Items ?? 'Unknown', " records")), /*#__PURE__*/React.createElement("span", {
+    className: "assess-status",
+    "data-gap": incomplete
+  }, c.Status || 'Unspecified')), c.Error && /*#__PURE__*/React.createElement("p", {
+    className: "shell-warning"
+  }, c.Error), incomplete && !c.Error && /*#__PURE__*/React.createElement("p", null, "Review source availability and permissions before drawing conclusions from this collector."), file ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement(AssessmentFields, {
+    values: {
+      source: file.fileName,
+      availability: file.state,
+      reason: file.exclusionReason,
+      records: file.rowCount,
+      linkedObservations: rows.length
+    }
+  }), /*#__PURE__*/React.createElement("div", {
+    className: "flex"
+  }, file.fileName && file.state !== 'Blocked' && /*#__PURE__*/React.createElement("button", {
+    className: "btn",
+    onClick: () => navigate('assessment', {
+      tab: 'sources',
+      sourceId: file.sourceId
+    })
+  }, "View source"), !!rows.length && /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => ReportAssessment.explore(navigate, rows, c.Collector)
+  }, "Linked observations (", rows.length, ")"))) : /*#__PURE__*/React.createElement("p", {
+    className: "muted"
+  }, "No unique source link for this collector."))), !rows.length && /*#__PURE__*/React.createElement("p", {
+    role: "status"
+  }, "No matching collectors.")), /*#__PURE__*/React.createElement(AssessmentPager, {
+    length: rows.length,
+    page,
+    size,
+    onPage: page => update({
+      page
+    })
+  })));
+}
+function AssessmentInspector({
+  model,
+  src,
+  ordinal,
+  rows,
+  openFinding,
+  copyText,
+  dismiss
+}) {
+  const inspector = React.useRef(null);
+  React.useEffect(() => {
+    inspector.current?.focus({
+      preventScroll: true
+    });
+    inspector.current?.scrollIntoView?.({
+      block: 'nearest'
+    });
+  }, [ordinal, src.sourceId]);
+  const cells = rows?.[ordinal - 1];
+  const linked = ReportAssessment.linked(model, src, ordinal, cells);
+  return /*#__PURE__*/React.createElement("div", {
+    className: "card assess-inspector",
+    tabIndex: -1,
+    ref: inspector
+  }, /*#__PURE__*/React.createElement("h3", null, "Record ", ordinal, " · ", src.fileName), /*#__PURE__*/React.createElement("div", {
+    className: "flex assess-tools"
+  }, cells && /*#__PURE__*/React.createElement("button", {
+    className: "btn",
+    onClick: () => copyText(JSON.stringify({
+      file: src.fileName,
+      ordinal,
+      headers: src.headers,
+      cells
+    }, null, 2))
+  }, "Copy record"), linked && /*#__PURE__*/React.createElement("button", {
+    className: "btn",
+    onClick: () => openFinding(linked.instanceId, 'evidence', [linked.instanceId])
+  }, "Open ", linked.isIndicator ? 'indicator' : 'finding'), /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: dismiss
+  }, "Close record")), cells ? /*#__PURE__*/React.createElement("dl", {
+    className: "assess-fields"
+  }, cells.map((value, i) => /*#__PURE__*/React.createElement("div", {
+    key: i
+  }, /*#__PURE__*/React.createElement("dt", null, i + 1, " · ", src.headers[i] || 'Unnamed column'), /*#__PURE__*/React.createElement("dd", null, value == null ? /*#__PURE__*/React.createElement("em", {
+    className: "muted"
+  }, "Null") : value === '' ? /*#__PURE__*/React.createElement("em", {
+    className: "muted"
+  }, "Empty") : value)))) : /*#__PURE__*/React.createElement("p", null, "The source reference is recorded. Open the verified table to review the original fields."));
+}
+function AssessmentTable({
+  model,
+  route,
+  navigate,
+  openFinding,
+  copyText,
+  src
+}) {
+  const [revision, reload] = React.useReducer(n => n + 1, 0);
+  const [message, setMessage] = React.useState('');
+  const {
+    rows,
+    local,
+    error
+  } = React.useMemo(() => ReportAssessment.tableFor(model, src), [model, src, revision]);
+  const {
+    headers,
+    sourceId
+  } = src;
+  const {
+    query = '',
+    column,
+    sort,
+    descending,
+    ordinal
+  } = route;
+  const all = headers.map((_, i) => i);
+  const shown = all.filter(i => !route.hidden?.includes(i));
+  const results = React.useMemo(() => ReportAssessment.project(rows || [], {
+    query,
+    column,
+    sort,
+    descending
+  }), [rows, query, column, sort, descending]);
+  const size = 15;
+  const target = ordinal && results.findIndex(r => r.ordinal === ordinal);
+  const page = ordinal && target >= 0 ? Math.floor(target / size) : Math.min(Math.max(0, Math.ceil(results.length / size) - 1), route.page || 0);
+  function update(patch) {
+    navigate('assessment', {
+      ...route,
+      sourceId,
+      page: 0,
+      ordinal: undefined,
+      ...patch
+    }, true);
+  }
+  async function attach(e) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const checked = await ReportAssessment.verify(src, file);
+      ReportAssessment.attached(model).set(sourceId, checked);
+      setMessage('Verified against this run’s SHA-256 hash.');
+      reload();
+    } catch (err) {
+      setMessage(err.message);
+    }
+  }
+  function exportAll() {
+    ReportAssessment.download(ReportAssessment.csv(headers, results.map(r => r.cells)), 'Source-' + sourceId + '.csv');
+  }
+  return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+    className: "card"
+  }, /*#__PURE__*/React.createElement("h2", null, src.fileName || 'Unavailable source'), /*#__PURE__*/React.createElement("p", null, [src.section, src.collector, src.status].filter(Boolean).join(' · ')), /*#__PURE__*/React.createElement("p", null, src.state, " · ", src.rowCount ?? 'Unknown', " records · ", headers.length, " columns"), rows && /*#__PURE__*/React.createElement("p", {
+    className: "muted"
+  }, local ? 'Verified local file. Reloading discards its contents.' : 'Private source rows are embedded in this report.'), src.state === 'Excluded' && /*#__PURE__*/React.createElement("p", {
+    className: "shell-warning"
+  }, src.exclusionReason || 'This source was excluded from the report.', " Local file contents were not verified."), error && /*#__PURE__*/React.createElement("p", {
+    className: "shell-warning"
+  }, error), !rows && src.state === 'Available' && /*#__PURE__*/React.createElement("p", null, "Original records are unavailable in this copy. ", src.canAttach ? 'Choose the original CSV to verify it locally against this run.' : 'A table manifest with verified headers and a file hash is required.'), src.canAttach && !rows && /*#__PURE__*/React.createElement("label", null, "Choose original CSV", /*#__PURE__*/React.createElement("input", {
+    type: "file",
+    accept: ".csv",
+    onChange: attach
+  })), local && /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => {
+      ReportAssessment.attached(model).delete(sourceId);
+      setMessage('Local file detached.');
+      reload();
+    }
+  }, "Detach file"), message && /*#__PURE__*/React.createElement("p", {
+    role: "status"
+  }, message), src.sha256 && /*#__PURE__*/React.createElement("details", null, /*#__PURE__*/React.createElement("summary", null, "Recorded SHA-256"), /*#__PURE__*/React.createElement("code", null, src.sha256)), !rows && !!headers.length && /*#__PURE__*/React.createElement("details", null, /*#__PURE__*/React.createElement("summary", null, "Recorded columns"), headers.join(' · '))), ordinal != null && (src.readable && Number.isSafeInteger(ordinal) && ordinal > 0 && ordinal <= src.rowCount ? /*#__PURE__*/React.createElement(AssessmentInspector, {
+    model,
+    src,
+    ordinal,
+    rows,
+    openFinding,
+    copyText,
+    dismiss: () => update({
+      page
+    })
+  }) : /*#__PURE__*/React.createElement("p", {
+    role: "alert"
+  }, "This record cannot be resolved against the source catalog.")), rows && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+    className: "flex assess-tools"
+  }, /*#__PURE__*/React.createElement("input", {
+    type: "search",
+    value: query,
+    placeholder: "Search records",
+    "aria-label": "Search records",
+    onChange: e => update({
+      query: e.target.value
+    })
+  }), /*#__PURE__*/React.createElement("select", {
+    "aria-label": "Search column",
+    value: column ?? '',
+    onChange: e => update({
+      column: e.target.value === '' ? undefined : Number(e.target.value)
+    })
+  }, /*#__PURE__*/React.createElement("option", {
+    value: ""
+  }, "All columns"), headers.map((name, i) => /*#__PURE__*/React.createElement("option", {
+    key: i,
+    value: i
+  }, i + 1, " · ", name))), /*#__PURE__*/React.createElement("button", {
+    className: "btn",
+    disabled: !results.length,
+    onClick: exportAll
+  }, "Export matching rows"), /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => navigate('assessment', {
+      tab: 'sources',
+      sourceId
+    }, true)
+  }, "Reset table")), /*#__PURE__*/React.createElement("details", {
+    className: "assess-columns"
+  }, /*#__PURE__*/React.createElement("summary", null, "Columns · ", shown.length, " of ", headers.length, " visible"), /*#__PURE__*/React.createElement("div", {
+    className: "assess-options"
+  }, headers.map((name, i) => /*#__PURE__*/React.createElement("label", {
+    key: i
+  }, /*#__PURE__*/React.createElement("input", {
+    type: "checkbox",
+    checked: shown.includes(i),
+    disabled: shown.length === 1 && shown.includes(i),
+    onChange: () => update({
+      page,
+      hidden: all.filter(k => k === i ? shown.includes(k) : !shown.includes(k))
+    })
+  }), i + 1, " · ", name)))), /*#__PURE__*/React.createElement("p", {
+    className: "muted",
+    "aria-live": "polite"
+  }, results.length, " of ", rows.length, " records · Export includes every column across all matching pages."), /*#__PURE__*/React.createElement("div", {
+    className: "table-wrap assess-table",
+    role: "region",
+    "aria-label": "Source table",
+    tabIndex: 0
+  }, /*#__PURE__*/React.createElement("table", null, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, /*#__PURE__*/React.createElement("th", {
+    scope: "col"
+  }, "Record"), shown.map(i => /*#__PURE__*/React.createElement("th", {
+    key: i,
+    scope: "col",
+    "aria-sort": sort === i ? descending ? 'descending' : 'ascending' : 'none'
+  }, /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => update({
+      sort: i,
+      descending: sort === i && !descending
+    })
+  }, headers[i] || 'Column ' + (i + 1), " ", sort === i ? descending ? '↓' : '↑' : '↕'))))), /*#__PURE__*/React.createElement("tbody", null, results.slice(page * size, (page + 1) * size).map(({
+    cells,
+    ordinal: n
+  }) => /*#__PURE__*/React.createElement("tr", {
+    key: n,
+    "aria-current": ordinal === n || undefined
+  }, /*#__PURE__*/React.createElement("th", {
+    scope: "row"
+  }, /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    "aria-label": 'Inspect record ' + n,
+    onClick: () => update({
+      page,
+      ordinal: n
+    })
+  }, "#", n)), shown.map(i => /*#__PURE__*/React.createElement("td", {
+    key: i
+  }, cells[i]?.length > 120 ? cells[i].slice(0, 120) + '…' : cells[i]))))))), /*#__PURE__*/React.createElement(AssessmentPager, {
+    length: results.length,
+    page,
+    size,
+    onPage: page => update({
+      page
+    })
+  })));
+}
+function AssessmentSources(props) {
+  const {
+    model,
+    route,
+    navigate
+  } = props;
+  const catalog = ReportAssessment.sources(model);
+  if (!catalog.length) return /*#__PURE__*/React.createElement("p", {
+    className: "card"
+  }, "This report contains no source catalog. Existing findings and summaries remain available.");
+  const src = route.sourceId && catalog.find(item => item.sourceId === route.sourceId && item.state !== 'Blocked');
+  return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+    className: "flex assess-tools"
+  }, /*#__PURE__*/React.createElement("label", null, "Source file ", /*#__PURE__*/React.createElement("select", {
+    value: src?.sourceId || '',
+    onChange: e => navigate('assessment', {
+      tab: 'sources',
+      sourceId: e.target.value
+    }, true)
+  }, /*#__PURE__*/React.createElement("option", {
+    value: ""
+  }, "All source tables (", catalog.length, ")"), catalog.map((s, i) => /*#__PURE__*/React.createElement("option", {
+    key: i,
+    value: s.sourceId,
+    disabled: s.state === 'Blocked'
+  }, s.fileName || s.collector || 'Unavailable source', " · ", s.state))))), src ? /*#__PURE__*/React.createElement(AssessmentTable, {
+    key: src.sourceId,
+    ...props,
+    src: src
+  }) : /*#__PURE__*/React.createElement(React.Fragment, null, route.sourceId && /*#__PURE__*/React.createElement("p", {
+    role: "status"
+  }, "The requested source is unavailable or ambiguous."), /*#__PURE__*/React.createElement("div", {
+    className: "card assess-list"
+  }, catalog.map((s, i) => /*#__PURE__*/React.createElement("button", {
+    className: "assess-line",
+    key: i,
+    disabled: s.state === 'Blocked',
+    onClick: () => navigate('assessment', {
+      tab: 'sources',
+      sourceId: s.sourceId
+    })
+  }, /*#__PURE__*/React.createElement("span", null, s.fileName || s.collector || 'Unavailable source', /*#__PURE__*/React.createElement("small", null, s.section, " · ", s.collector)), /*#__PURE__*/React.createElement("span", null, s.state, " · ", s.rowCount ?? 'Unknown', " records"))))));
+}
+function TenantInventory({
+  title,
+  rows,
+  columns,
+  note
+}) {
+  const [query, setQuery] = React.useState('');
+  const [page, setPage] = React.useState(0);
+  const keys = Object.keys(columns);
+  const results = rows.filter(row => keys.some(k => ReportAssessment.text(row[k]).toLowerCase().includes(query.toLowerCase())));
+  const size = 12;
+  return /*#__PURE__*/React.createElement("details", {
+    className: "card assess-inventory"
+  }, /*#__PURE__*/React.createElement("summary", null, title, " · ", rows.length || 'Unavailable'), note && /*#__PURE__*/React.createElement("p", null, note), !rows.length ? /*#__PURE__*/React.createElement("p", {
+    className: "muted"
+  }, "No records provided for this inventory.") : /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("input", {
+    type: "search",
+    value: query,
+    placeholder: 'Search ' + title.toLowerCase(),
+    "aria-label": 'Search ' + title,
+    onChange: e => {
+      setPage(0);
+      setQuery(e.target.value);
+    }
+  }), /*#__PURE__*/React.createElement("p", {
+    "aria-live": "polite"
+  }, results.length, " matching records"), /*#__PURE__*/React.createElement("div", {
+    className: "table-wrap assess-table",
+    tabIndex: 0,
+    role: "region",
+    "aria-label": title
+  }, /*#__PURE__*/React.createElement("table", null, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, Object.entries(columns).map(([key, value]) => /*#__PURE__*/React.createElement("th", {
+    scope: "col",
+    key: key
+  }, value)))), /*#__PURE__*/React.createElement("tbody", null, results.slice(page * size, (page + 1) * size).map((row, i) => /*#__PURE__*/React.createElement("tr", {
+    key: i
+  }, keys.map(key => /*#__PURE__*/React.createElement("td", {
+    key: key
+  }, ReportAssessment.text(row[key]) || '—'))))))), /*#__PURE__*/React.createElement(AssessmentPager, {
+    page: page,
+    size: size,
+    length: results.length,
+    onPage: setPage
+  })));
+}
+function AssessmentTenant({
+  model,
+  navigate,
+  overrides
+}) {
+  const show = key => !overrides?.hiddenElements?.includes('appendix-' + key);
+  const data = model.data;
+  const extras = data.reportExtras?.schemaVersion === '1.0' ? data.reportExtras.inventory : null;
+  const {
+    list,
+    sources,
+    defined
+  } = ReportAssessment;
+  const directory = data.tenant?.[0];
+  const defaults = model.findings.filter(row => /^ENTRA-SECDEFAULT-001(?:\.|$)/.test(row.checkId));
+  const mfa = data.mfaStats;
+  const hybrid = data.adHybrid;
+  const {
+    securityFindings,
+    highRiskFindings,
+    ...sync
+  } = hybrid || {};
+  const dns = list(data.dns);
+  const ca = list(data.ca);
+  const categories = new Map();
+  const intune = [[/^COMPLIANCE/, 'Device compliance'], [/^DEVICE/, 'Device configuration'], [/^CONFIG/, 'Configuration profiles'], [/^APP/, 'App protection'], [/^SECURITY/, 'Security baselines'], [/^(VPN|WIFI|REMOTE)/, 'VPN and network'], [/^REMOVABLEMEDIA/, 'Removable media'], [/^(ENROLLMENT|ENROLL|INVENTORY|AUTODISC)/, 'Enrollment'], [/^(ENCRYPTION|MOBILEENCRYPT|FIPS)/, 'Encryption'], [/^(RBAC|MAA|WIPEAUDIT|UPDATE|MOBILECODE|PORTSTORAGE)/, 'Administration and updates']];
+  for (const row of model.findings.filter(row => row.domain === 'Intune')) {
+    const id = String(row.checkId).replace(/^INTUNE-/, '');
+    const name = intune.find(([pattern]) => pattern.test(id))?.[1] || 'Other';
+    if (!categories.has(name)) categories.set(name, []);
+    categories.get(name).push(row);
+  }
+  function link(fileName) {
+    const src = sources(model).find(s => s.fileName === fileName && s.state !== 'Blocked');
+    return src && /*#__PURE__*/React.createElement("button", {
+      className: "shell-link",
+      onClick: () => navigate('assessment', {
+        tab: 'sources',
+        sourceId: src.sourceId
+      })
+    }, "View source · ", fileName);
+  }
+  const facts = (title, values, file, labels, note) => /*#__PURE__*/React.createElement("div", {
+    className: "card"
+  }, /*#__PURE__*/React.createElement("h2", null, title), /*#__PURE__*/React.createElement(AssessmentFields, {
+    values: values,
+    labels: labels
+  }), note && /*#__PURE__*/React.createElement("p", {
+    className: "muted"
+  }, note), file && link(file));
+  const registrationLabels = {
+    IsMfaRegistered: 'MFA registered',
+    IsMfaCapable: 'MFA capable',
+    IsSsprRegistered: 'SSPR registered',
+    IsSsprCapable: 'SSPR capable',
+    IsPasswordlessCapable: 'Passwordless capable'
+  };
+  const rates = Object.fromEntries(Object.entries(extras?.registration || {}).map(([k, v]) => [k, v.known ? Math.round(v.yes * 100 / v.known) + '% · ' + v.yes + ' of ' + v.known + (v.unknown ? ' · ' + v.unknown + ' unknown' : '') : 'Unavailable']));
+  const strength = mfa?.total > 0 ? {
+    ...mfa
+  } : null;
+  if (strength) {
+    for (const k of ['phishResistant', 'standard', 'weak', 'none']) {
+      if (defined(mfa[k])) strength[k] = mfa[k] + ' · ' + Math.round(100 * mfa[k] / mfa.total) + '%';
+    }
+  }
+  const states = new Map();
+  for (const row of ca) states.set(row.State || 'Unknown', (states.get(row.State || 'Unknown') || 0) + 1);
+  const caNote = [...states].map(([name, n]) => n + ' ' + name).join(' · ');
+  const dnsNote = dns.length ? [dns.filter(r => r.SPF && !r.SPF.includes('Not')).length + ' SPF records', dns.filter(r => r.DKIMStatus === 'OK').length + ' DKIM OK', dns.filter(r => ['reject', 'quarantine'].includes(r.DMARCPolicy)).length + ' enforcing DMARC'].join(' · ') : '';
+  return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+    className: "assess-grid"
+  }, show('tenant') && facts('Directory', {
+    ...directory,
+    SecurityDefaultsEnabled: extras?.securityDefaultsEnabled ?? directory?.SecurityDefaultsEnabled ?? (defaults.length === 1 ? defaults[0].current : null)
+  }, '01-Tenant-Info.csv', {
+    OrgDisplayName: 'Organization',
+    TenantId: 'Tenant ID',
+    CreatedDateTime: 'Created',
+    SecurityDefaultsEnabled: 'Security Defaults'
+  }), facts('Accounts', {
+    ...data.users?.[0],
+    ...extras?.users
+  }, '02-User-Summary.csv', {
+    SyncedFromOnPrem: 'Synced from on-premises',
+    StaleMember: 'Stale members'
+  }, 'Stale members are enabled non-guests with no sign-in in the last 90 days, including those who never signed in.'), show('mfa-coverage') && facts('MFA strength', strength, '03-MFA-Report.csv', {
+    phishResistant: 'Phishing-resistant',
+    none: 'None or unrecorded',
+    admins: 'Administrators',
+    adminsWithoutMfa: 'Administrators without MFA'
+  }, 'Strength uses all returned registration records.'), show('mfa-coverage') && facts('Registration and capability', rates, null, registrationLabels, 'Each rate includes records with a known value for that flag. SSPR means self-service password reset.')), ['licenses', 'privileged-roles', 'ca-policies', 'email-auth'].some(show) && /*#__PURE__*/React.createElement("h2", null, "Directory and policy inventory"), show('licenses') && /*#__PURE__*/React.createElement(TenantInventory, {
+    title: "Licenses",
+    rows: list(data.licenses),
+    columns: {
+      License: 'SKU',
+      Assigned: 'Assigned',
+      Total: 'Total'
+    },
+    note: link('08-License-Summary.csv')
+  }), show('privileged-roles') && /*#__PURE__*/React.createElement(TenantInventory, {
+    title: "Privileged role assignments",
+    rows: list(data['admin-roles']),
+    columns: {
+      RoleName: 'Role',
+      MemberDisplayName: 'Member'
+    },
+    note: link('04-Admin-Roles.csv')
+  }), show('ca-policies') && /*#__PURE__*/React.createElement(TenantInventory, {
+    title: "Conditional Access policies",
+    rows: ca,
+    columns: {
+      DisplayName: 'Policy',
+      State: 'State'
+    },
+    note: /*#__PURE__*/React.createElement(React.Fragment, null, caNote, " ", link('05-Conditional-Access.csv'))
+  }), show('email-auth') && /*#__PURE__*/React.createElement(TenantInventory, {
+    title: "Email authentication",
+    rows: dns,
+    columns: {
+      Domain: 'Domain',
+      SPF: 'SPF',
+      DKIM: 'DKIM',
+      DKIMStatus: 'DKIM status',
+      DMARC: 'DMARC',
+      DMARCPolicy: 'DMARC policy'
+    },
+    note: /*#__PURE__*/React.createElement(React.Fragment, null, dnsNote, " ", link('12-DNS-Email-Authentication.csv'))
+  }), /*#__PURE__*/React.createElement("h2", null, "Workloads and hybrid identity"), /*#__PURE__*/React.createElement("div", {
+    className: "assess-grid"
+  }, facts('Mailbox summary', data.mailboxSummary, '09-Mailbox-Summary.csv'), facts('Mail flow', data.mailflowStats, '10-Mail-Flow.csv', {
+    transportRules: 'Enabled transport rules'
+  }), facts('SharePoint and OneDrive', data.sharepointConfig, '20b-SharePoint-Security-Config.csv', {
+    SharingLevel: 'SharePoint sharing',
+    OneDriveSharingLevel: 'OneDrive sharing'
+  }), facts('Device compliance', data.deviceStats, '13-Device-Summary.csv'), show('hybrid-sync') && facts('Hybrid sync', sync, hybrid?.entraOnly ? '01-Tenant-Info.csv' : '23-Hybrid-Sync.csv', {
+    pwHashSync: 'Password hash sync',
+    entraOnly: 'Entra only'
+  }, hybrid?.entraOnly && 'Only Entra-side synchronization data was supplied.'), facts('Active Directory security', hybrid?.entraOnly ? null : {
+    securityFindings,
+    highRiskFindings
+  }, '26-AD-Security.csv')), /*#__PURE__*/React.createElement("h2", null, "Intune coverage by category"), !categories.size ? /*#__PURE__*/React.createElement("p", {
+    className: "muted"
+  }, "No Intune observations were supplied.") : /*#__PURE__*/React.createElement("div", {
+    className: "card assess-list"
+  }, [...categories].map(([name, rows]) => {
+    const {
+      counts,
+      observed
+    } = ReportModel.summarize(rows);
+    return /*#__PURE__*/React.createElement("button", {
+      key: name,
+      className: "assess-line",
+      onClick: () => ReportAssessment.explore(navigate, rows, 'Intune · ' + name)
+    }, /*#__PURE__*/React.createElement("span", null, name, /*#__PURE__*/React.createElement("small", null, rows.length, " checks · ", counts.Fail, " failed · ", counts.Warning, " warning")), /*#__PURE__*/React.createElement("span", null, observed.denominator ? observed.numerator + ' of ' + observed.denominator + ' passed' : 'No scored checks'));
+  })));
+}
+function AssessmentPermissions({
+  model
+}) {
+  const p = model.data.permissions;
+  if (!p) return /*#__PURE__*/React.createElement("p", {
+    className: "card"
+  }, "No permissions file was supplied. Access could not be verified.");
+  const values = k => ReportAssessment.list(k);
+  const summary = k => k == null ? 'Unknown' : values(k).length;
+  const missing = values(p.missing);
+  const sections = [...new Set([...values(p.activeSections), ...Object.keys(p.sections || {})])];
+  return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+    className: "card"
+  }, /*#__PURE__*/React.createElement("h2", null, "Access at collection time"), /*#__PURE__*/React.createElement(AssessmentFields, {
+    values: {
+      authentication: p.authMode,
+      recorded: p.generatedAtUtc,
+      version: p.assessmentVersion,
+      activeSections: values(p.activeSections).join(', '),
+      required: summary(p.required),
+      granted: summary(p.granted),
+      missing: summary(p.missing)
+    }
+  }), missing.length > 0 && /*#__PURE__*/React.createElement("p", {
+    className: "shell-warning"
+  }, "Missing permissions · ", missing.join(', ')), /*#__PURE__*/React.createElement("p", {
+    className: "muted"
+  }, "Collector failures and permission deficits are recorded separately. A granted permission alone does not prove a collector succeeded.")), /*#__PURE__*/React.createElement("h2", null, "Access by section"), /*#__PURE__*/React.createElement("div", {
+    className: "card assess-list"
+  }, sections.map(section => {
+    const scope = p.sections?.[section];
+    const gap = values(scope?.missing);
+    const required = values(scope?.required);
+    const state = gap.length || scope?.ok === false ? 'Deficit' : scope?.ok === true ? 'No reported deficit' : 'Unknown';
+    const granted = values(p.granted).map(v => v.toLowerCase());
+    return /*#__PURE__*/React.createElement("details", {
+      key: section
+    }, /*#__PURE__*/React.createElement("summary", null, /*#__PURE__*/React.createElement("span", null, section), /*#__PURE__*/React.createElement("span", null, state)), /*#__PURE__*/React.createElement("p", null, summary(scope?.required), " required · ", summary(scope?.missing), " missing"), [...new Set([...required, ...gap])].map(name => /*#__PURE__*/React.createElement("div", {
+      className: "assess-line",
+      key: name
+    }, /*#__PURE__*/React.createElement("code", null, name), /*#__PURE__*/React.createElement("span", null, gap.includes(name) ? 'Missing' : granted.includes(name.toLowerCase()) ? 'Granted' : 'Unconfirmed'))));
+  }), !sections.length && /*#__PURE__*/React.createElement("p", null, "No section details were recorded."), ['required', 'granted', 'missing'].map(k => p[k] != null && /*#__PURE__*/React.createElement("details", {
+    key: k
+  }, /*#__PURE__*/React.createElement("summary", null, "All ", k, " permissions (", summary(p[k]), ")"), values(p[k]).map(name => /*#__PURE__*/React.createElement("p", {
+    key: name
+  }, /*#__PURE__*/React.createElement("code", null, name)))))));
+}
+function AssessmentDecisions({
+  model,
+  navigate,
+  openFinding
+}) {
+  return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+    className: "flex assess-tools"
+  }, /*#__PURE__*/React.createElement("h2", null, "Assessor decisions (", model.decisions.length, ")"), /*#__PURE__*/React.createElement("button", {
+    className: "btn",
+    onClick: () => navigate('actions')
+  }, "Open actions")), /*#__PURE__*/React.createElement("p", {
+    className: "muted"
+  }, "Only active decisions affect the open queue. They leave collected observations and scores unchanged."), /*#__PURE__*/React.createElement("div", {
+    className: "card assess-list"
+  }, model.decisions.map((d, i) => {
+    const linked = model.findings.filter(r => r.decision === d);
+    return /*#__PURE__*/React.createElement("details", {
+      key: i
+    }, /*#__PURE__*/React.createElement("summary", null, /*#__PURE__*/React.createElement("span", null, d.setting, /*#__PURE__*/React.createElement("small", null, d.checkId, " · ", d.type)), /*#__PURE__*/React.createElement("span", null, d.state)), /*#__PURE__*/React.createElement(AssessmentFields, {
+      values: {
+        approvedBy: d.approvedBy,
+        approvedAt: d.approvedAt,
+        expiresAt: d.expiresAt,
+        justification: d.justification,
+        evidence: d.evidence,
+        observedValue: d.observedValue
+      }
+    }), linked.length === 1 && /*#__PURE__*/React.createElement("button", {
+      className: "shell-link",
+      onClick: () => openFinding(linked[0].instanceId, 'finding', [linked[0].instanceId])
+    }, "View original finding"));
+  }), !model.decisions.length && /*#__PURE__*/React.createElement("p", null, "No decisions recorded.")));
+}
+
+// The final external manifest is written after HTML generation. Its entries can
+// be compared with this snapshot and any explicitly selected local artifacts.
+async function checkAssessmentManifest(model, manifest, files = []) {
+  if (manifest?.toolName !== 'M365-Assess' || !Array.isArray(manifest.outputArtifacts) || !Number.isFinite(Date.parse(manifest.generatedAtUtc))) throw Error('Unrecognized provenance format.');
+  const {
+    data
+  } = model;
+  const run = data.reportExtras?.run || {};
+  const tenant = data.tenant?.[0]?.TenantId || data.assessmentDecisions?.tenantId || run.tenantId;
+  if (!tenant || !manifest.tenantId || String(tenant).toLowerCase() !== String(manifest.tenantId).toLowerCase()) {
+    throw Error('The tenant could not be matched to this report.');
+  }
+  if (Date.parse(manifest.generatedAtUtc) < Date.parse(data.assessedAt)) throw Error('The manifest predates this assessment.');
+  for (const key of ['toolVersion', 'registryDataVersion', 'environment']) {
+    if (run[key] && run[key] !== manifest[key]) throw Error('The manifest describes a different run.');
+  }
+  const artifacts = new Map();
+  for (const item of manifest.outputArtifacts) {
+    if (typeof item?.name !== 'string' || !/^[^\\/:*?"<>|\x00-\x1f]+$/.test(item.name) || !/^[a-f0-9]{64}$/i.test(item.sha256) || artifacts.has(item.name.toLowerCase())) {
+      throw Error('Invalid or ambiguous manifest entries.');
+    }
+    artifacts.set(item.name.toLowerCase(), item);
+  }
+  const expected = [...ReportAssessment.sources(model).filter(s => s.readable), ...ReportAssessment.list(data.reportExtras?.artifacts).filter(a => a.availability === 'Available')].filter(s => s.fileName && s.sha256);
+  if (!expected.length) throw Error('No recorded source or attachment hashes to identify this run.');
+  const different = [];
+  for (const src of expected) {
+    const item = artifacts.get(src.fileName.toLowerCase());
+    if (item && item.sha256.toLowerCase() === src.sha256.toLowerCase()) continue;
+    // Regeneration creates new companions. Never count them as verified originals.
+    if (run.regenerated === true && ['workbook', 'bridge'].includes(src.kind) && data.reportExtras.artifacts?.includes(src)) {
+      different.push(src.fileName);
+      continue;
+    }
+    throw Error('Missing or mismatched source · ' + src.fileName);
+  }
+  const checked = new Set();
+  for (const file of files) {
+    const key = file.name.toLowerCase();
+    const item = artifacts.get(key);
+    if (!item || checked.has(key) || item.bytes !== file.size || (await ReportAssessment.hash(await file.arrayBuffer())) !== item.sha256.toLowerCase()) {
+      throw Error('Missing or mismatched local artifact · ' + file.name);
+    }
+    checked.add(key);
+  }
+  if (different.length === expected.length) throw Error('No matching hashes to identify this run.');
+  return {
+    matched: expected.length - different.length,
+    checked,
+    different
+  };
+}
+function AssessmentRun({
+  model,
+  navigate
+}) {
+  const {
+    data
+  } = model;
+  const extras = data.reportExtras?.schemaVersion === '1.0' ? data.reportExtras : {};
+  const run = extras.run || {};
+  const [result, setResult] = React.useState(null);
+  async function verify(e) {
+    const files = Array.from(e.target.files);
+    e.target.value = '';
+    if (!files.length) return;
+    setResult({
+      pending: true
+    });
+    try {
+      const manifests = files.filter(file => file.name === '_Assessment-Provenance.json');
+      if (manifests.length !== 1) throw Error('Select exactly one original _Assessment-Provenance.json.');
+      const manifest = JSON.parse((await manifests[0].text()).replace(/^\uFEFF/, ''));
+      const checked = await checkAssessmentManifest(model, manifest, files.filter(f => f !== manifests[0]));
+      setResult({
+        manifest,
+        ...checked
+      });
+    } catch (e) {
+      setResult({
+        error: e instanceof SyntaxError ? 'Unreadable provenance JSON.' : e.message
+      });
+    }
+  }
+  return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+    className: "card"
+  }, /*#__PURE__*/React.createElement("h2", null, "Assessment run"), /*#__PURE__*/React.createElement(AssessmentFields, {
+    values: {
+      collected: data.assessedAt,
+      generated: run.generatedAtUtc,
+      durationSeconds: run.durationSeconds,
+      toolVersion: run.toolVersion || data.permissions?.assessmentVersion,
+      registryDataVersion: run.registryDataVersion,
+      environment: run.environment,
+      authentication: data.permissions?.authMode,
+      compact: run.compact,
+      quickScan: run.quickScan,
+      privateSources: run.includeReportSources,
+      reportSchema: data.schemaVersion,
+      sourceSchema: extras.schemaVersion
+    }
+  }), model.collection.scope && /*#__PURE__*/React.createElement("p", null, model.collection.scope)), /*#__PURE__*/React.createElement("h2", null, "Recorded files and hashes"), /*#__PURE__*/React.createElement("div", {
+    className: "card assess-list"
+  }, ReportAssessment.list(extras.artifacts).map((a, i) => /*#__PURE__*/React.createElement("details", {
+    key: i
+  }, /*#__PURE__*/React.createElement("summary", null, a.fileName || a.kind, " · ", a.availability), /*#__PURE__*/React.createElement(AssessmentFields, {
+    values: {
+      bytes: a.size,
+      sha256: a.sha256
+    }
+  }))), ReportAssessment.sources(model).map((s, i) => /*#__PURE__*/React.createElement("details", {
+    key: i
+  }, /*#__PURE__*/React.createElement("summary", null, s.fileName || s.collector, " · ", s.state), /*#__PURE__*/React.createElement(AssessmentFields, {
+    values: {
+      records: s.rowCount,
+      sha256: s.sha256
+    }
+  }), s.readable && /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => navigate('assessment', {
+      tab: 'sources',
+      sourceId: s.sourceId
+    })
+  }, "Inspect source"))), !model.sources.length && !extras.artifacts?.length && /*#__PURE__*/React.createElement("p", null, "No file metadata was supplied.")), /*#__PURE__*/React.createElement("div", {
+    className: "card"
+  }, /*#__PURE__*/React.createElement("h2", null, "Verify external provenance"), run.regenerated && /*#__PURE__*/React.createElement("p", {
+    className: "shell-warning"
+  }, "This report was regenerated. The HTML and companion files may differ from the original manifest. Only selected files are checked byte for byte."), /*#__PURE__*/React.createElement("p", null, "Select the final _Assessment-Provenance.json and any original files you want to check. The manifest is written after report generation. Its hashes can detect differences but do not authenticate the author."), /*#__PURE__*/React.createElement("label", null, "Choose manifest and optional artifacts ", /*#__PURE__*/React.createElement("input", {
+    type: "file",
+    multiple: true,
+    disabled: result?.pending,
+    onChange: verify
+  })), result?.pending && /*#__PURE__*/React.createElement("p", {
+    role: "status"
+  }, "Checking files locally…"), result?.error && /*#__PURE__*/React.createElement("p", {
+    role: "alert"
+  }, result.error), result?.manifest && /*#__PURE__*/React.createElement(React.Fragment, null, result.different.length > 0 && /*#__PURE__*/React.createElement("p", {
+    role: "alert",
+    className: "shell-warning"
+  }, "Regenerated files that are missing from or differ from this manifest remain unverified · ", result.different.join(', ')), /*#__PURE__*/React.createElement("p", {
+    role: "status"
+  }, result.matched, " recorded hashes agree with the manifest. ", result.checked.size, " selected ", result.checked.size === 1 ? 'file' : 'files', " verified byte for byte."), /*#__PURE__*/React.createElement(AssessmentFields, {
+    values: {
+      manifestGenerated: result.manifest.generatedAtUtc,
+      durationSeconds: result.manifest.durationSeconds,
+      toolVersion: result.manifest.toolVersion,
+      registryDataVersion: result.manifest.registryDataVersion,
+      environment: result.manifest.environment,
+      sections: result.manifest.sectionsRun,
+      collectors: result.manifest.collectorsRun
+    }
+  }), result.manifest.outputArtifacts.map(item => /*#__PURE__*/React.createElement("details", {
+    key: item.name
+  }, /*#__PURE__*/React.createElement("summary", null, item.name, " · ", result.checked.has(item.name.toLowerCase()) ? 'File verified' : 'File not selected'), /*#__PURE__*/React.createElement("code", null, item.sha256))))));
+}
+function AssessmentPage(props) {
+  const views = {
+    collection: ['Collection', AssessmentCollection],
+    tenant: ['Tenant overview', AssessmentTenant],
+    sources: ['Source tables', AssessmentSources],
+    permissions: ['Permissions', AssessmentPermissions],
+    decisions: ['Decisions', AssessmentDecisions],
+    run: ['Run details', AssessmentRun]
+  };
+  const tab = Object.hasOwn(views, props.route.tab) ? props.route.tab : 'collection';
+  const View = views[tab][1];
+  return /*#__PURE__*/React.createElement("section", {
+    className: "assess",
+    "aria-label": "Assessment"
+  }, /*#__PURE__*/React.createElement("h1", null, "Assessment details"), /*#__PURE__*/React.createElement("div", {
+    className: "flex assess-tabs",
+    role: "group",
+    "aria-label": "Assessment view"
+  }, Object.entries(views).map(([id, [label]]) => /*#__PURE__*/React.createElement("button", {
+    key: id,
+    className: "shell-link",
+    "aria-pressed": id === tab,
+    onClick: () => props.navigate('assessment', {
+      tab: id
+    })
+  }, label))), /*#__PURE__*/React.createElement(View, props));
+}
+reportViews.assessment = AssessmentPage;
+function BriefScores({
+  model,
+  stats,
+  inspect,
+  navigate,
+  route,
+  showCard
+}) {
+  const {
+    totals,
+    data
+  } = model;
+  const id = stats.frameworks.includes(route.framework) ? route.framework : stats.frameworks[0];
+  const rows = id ? model.byFramework(id) : [];
+  const ratio = ReportModel.summarize(rows).observed;
+  const mapped = new Set(rows);
+  const quick = stats.quick.filter(r => mapped.has(r));
+  const measures = [['Security Risk', totals.observed, stats.observed, 'Passes among Pass, Fail and Warning results.'], ['Compliance Readiness', totals.readiness, stats.readiness, 'Also includes Review in the denominator.'], ['Quick Wins', null, stats.quick, 'Open failures with low or small remediation effort.'], ['Requires Licensing', null, stats.licensed, 'Checks marked NotLicensed.'], ['Manual Validation', null, stats.manual, 'Review checks without an active attestation.']];
+  const breakdown = [['kpi-critical', 'Open critical findings', model.open.filter(r => r.severity === 'critical')], ['kpi-fails', 'Failed checks', model.byStatus('Fail')], ['kpi-warnings', 'Warnings', model.byStatus('Warning')], ['kpi-passing', 'Passing checks', model.byStatus('Pass')], ['kpi-notassessed', 'Not assessed', model.findings.filter(r => ['Unknown', 'Skipped', 'NotLicensed', 'NotApplicable'].includes(r.status))]].filter(([key]) => showCard(key));
+  return /*#__PURE__*/React.createElement("section", {
+    className: "brief-detail",
+    id: "scoring"
+  }, /*#__PURE__*/React.createElement("h1", null, "Scope and scores"), /*#__PURE__*/React.createElement("p", null, model.collection.state, " collection · ", totals.total, " configuration results. The scores exclude informational and unassessed results and all compromise indicators. Decisions change open work only."), /*#__PURE__*/React.createElement("div", {
+    className: "brief-stat-grid"
+  }, measures.map(([label, rate, population, text]) => /*#__PURE__*/React.createElement("button", {
+    className: "card",
+    key: label,
+    onClick: () => inspect(label, population)
+  }, /*#__PURE__*/React.createElement("span", null, label), /*#__PURE__*/React.createElement("strong", null, rate ? briefPercent(rate) : population.length), /*#__PURE__*/React.createElement("small", null, rate && rate.denominator > 0 && rate.numerator + ' of ' + rate.denominator + '. ', text)))), breakdown.length > 0 && /*#__PURE__*/React.createElement("details", {
+    className: "card"
+  }, /*#__PURE__*/React.createElement("summary", null, "Result counts"), /*#__PURE__*/React.createElement("p", null, "Open critical findings can overlap the status counts. Decisions affect only open work."), /*#__PURE__*/React.createElement("div", {
+    className: "flex"
+  }, breakdown.map(([key, label, population]) => /*#__PURE__*/React.createElement("button", {
+    key: key,
+    className: "btn",
+    disabled: !population.length,
+    onClick: () => inspect(label, population)
+  }, label, " (", population.length, ")")))), id && /*#__PURE__*/React.createElement("div", {
+    className: "card"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "brief-heading"
+  }, /*#__PURE__*/React.createElement("h2", null, "Framework coverage"), /*#__PURE__*/React.createElement("select", {
+    "aria-label": "Headline framework",
+    value: id,
+    onChange: e => navigate('briefing', {
+      brief: 'scores',
+      framework: e.target.value
+    }, true)
+  }, stats.frameworks.map(key => /*#__PURE__*/React.createElement("option", {
+    key: key,
+    value: key
+  }, data.frameworks.find(fw => fw.id === key)?.full || key)))), /*#__PURE__*/React.createElement("p", null, briefPercent(ratio), " · ", ratio.numerator, " of ", ratio.denominator, " scored checks passed across ", rows.length, " mapped results. Mappings alone cannot establish compliance."), quick.length > 0 && /*#__PURE__*/React.createElement("p", null, quick.length, " quick wins. If all passed, coverage would be ", Math.round(100 * (ratio.numerator + quick.length) / ratio.denominator), "%."), /*#__PURE__*/React.createElement("div", {
+    className: "flex"
+  }, /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => inspect('Framework results', rows)
+  }, "View mapped checks"), /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => navigate('compliance', {
+      scope: {
+        id,
+        visible: [id]
+      }
+    })
+  }, "Open framework"))), showCard('posture-score-card') && /*#__PURE__*/React.createElement(SecureScorePanel, {
+    scores: data.score || []
+  }));
+}
+function SecureScorePanel({
+  scores
+}) {
+  const number = value => value == null || String(value).trim() === '' || !Number.isFinite(Number(value)) ? null : Number(value);
+  const points = value => number(value) ?? 'Unavailable';
+  const percent = value => number(value) === null ? 'Unavailable' : number(value) + '%';
+  const current = scores[0] || {};
+  const samples = scores.filter(s => s.CreatedDateTime && Number.isFinite(Date.parse(s.CreatedDateTime)) && number(s.Percentage) !== null).sort((a, b) => Date.parse(a.CreatedDateTime) - Date.parse(b.CreatedDateTime));
+  const line = samples.map((s, i) => [100 * i / Math.max(samples.length - 1, 1), 32 - .3 * number(s.Percentage)].join(',')).join(' ');
+  return /*#__PURE__*/React.createElement("section", {
+    className: "card"
+  }, /*#__PURE__*/React.createElement("h2", null, "Microsoft Secure Score"), /*#__PURE__*/React.createElement("p", null, /*#__PURE__*/React.createElement("strong", null, percent(current.Percentage)), " · ", points(current.CurrentScore), " of ", points(current.MaxScore), " points · Peer average ", percent(current.AverageComparativeScore)), /*#__PURE__*/React.createElement("p", null, "Microsoft-managed ", points(current.MicrosoftScore), " · Customer-earned ", points(current.CustomerScore)), current.CreatedDateTime && /*#__PURE__*/React.createElement("p", null, "Published ", current.CreatedDateTime), samples.length > 1 ? /*#__PURE__*/React.createElement("details", null, /*#__PURE__*/React.createElement("summary", null, "Microsoft score history (", samples.length, ")"), /*#__PURE__*/React.createElement("svg", {
+    "aria-hidden": "true",
+    viewBox: "-2 -2 104 38",
+    width: "260",
+    style: {
+      maxWidth: '100%'
+    }
+  }, /*#__PURE__*/React.createElement("polyline", {
+    fill: "none",
+    stroke: "var(--accent)",
+    strokeWidth: "1.25",
+    points: line
+  })), samples.map((s, i) => /*#__PURE__*/React.createElement("p", {
+    key: i
+  }, s.CreatedDateTime, " · ", percent(s.Percentage)))) : /*#__PURE__*/React.createElement("p", null, "Insufficient dated Secure Score history for a trend."));
+}
+function BriefAreas({
+  model,
+  inspect,
+  showCard
+}) {
+  const topics = reportViews.areas(model);
+  const domains = [...new Set(model.findings.map(r => r.domain))];
+  const detail = (title, rows, tile) => {
+    const stats = ReportModel.summarize(rows);
+    const unassessed = ['Unknown', 'Skipped', 'NotLicensed', 'NotApplicable'].filter(s => stats.counts[s]);
+    const worst = rows.filter(r => ['Fail', 'Warning'].includes(r.status)).sort((a, b) => (PT_SEV_RANK[a.severity] ?? 9) - (PT_SEV_RANK[b.severity] ?? 9))[0];
+    return /*#__PURE__*/React.createElement("section", {
+      className: "card",
+      key: title
+    }, /*#__PURE__*/React.createElement("h3", null, title), tile && /*#__PURE__*/React.createElement("p", null, /*#__PURE__*/React.createElement("strong", null, tile.verdict), " ", tile.reason), tile?.metric?.value != null && /*#__PURE__*/React.createElement("p", null, tile.metric.value, " ", tile.metric.unit), tile?.missingSections.length > 0 && /*#__PURE__*/React.createElement("p", null, "Missing sections · ", tile.missingSections.join(', ')), tile?.incomplete.length > 0 && /*#__PURE__*/React.createElement("p", null, "Incomplete · ", tile.incomplete.join(', ')), /*#__PURE__*/React.createElement("p", null, stats.counts.Pass, " pass · ", stats.counts.Fail, " fail · ", stats.counts.Warning, " warning · ", stats.counts.Review, " review · ", stats.counts.Info, " info"), worst && /*#__PURE__*/React.createElement("p", null, "Highest gap severity · ", worst.severity || 'Unrated'), unassessed.map(s => /*#__PURE__*/React.createElement("button", {
+      key: s,
+      className: "shell-link",
+      onClick: () => inspect(title + ' · ' + s, rows.filter(r => r.status === s))
+    }, s, " (", stats.counts[s], ")")), rows.length > 0 && /*#__PURE__*/React.createElement("button", {
+      className: "shell-link",
+      onClick: () => inspect(title, rows)
+    }, "Explore ", briefCheckCount(rows.length), " ", /*#__PURE__*/React.createElement(ShellIcon, {
+      name: "forward"
+    })));
+  };
+  return /*#__PURE__*/React.createElement("section", {
+    className: "brief-detail",
+    id: "overview"
+  }, /*#__PURE__*/React.createElement("h1", null, "Areas and domains"), /*#__PURE__*/React.createElement("p", null, model.collection.state, " collection. A result can support several areas. Area totals may overlap."), showCard('posture-tiles') && /*#__PURE__*/React.createElement("div", {
+    className: "brief-stat-grid"
+  }, topics.map(({
+    id,
+    label,
+    ids
+  }) => detail(label, ids.map(model.get), ptDeriveTile(PT_TILE_DEFS.find(def => def.id === id), {
+    ...model.data,
+    findings: model.findings
+  })))), /*#__PURE__*/React.createElement("h2", null, "Domains"), /*#__PURE__*/React.createElement("div", {
+    className: "brief-stat-grid"
+  }, domains.map(domain => detail(domain || 'Unspecified domain', model.byDomain(domain)))));
+}
+function Investigation({
+  hunt,
+  openFinding,
+  navigate
+}) {
+  const ids = hunt.rows.map(r => r.instanceId);
+  return /*#__PURE__*/React.createElement("section", {
+    className: "brief-detail",
+    id: "compromise-indicators"
+  }, /*#__PURE__*/React.createElement("h1", null, "Compromise indicators"), /*#__PURE__*/React.createElement("p", null, hunt.hits.length, " flagged · ", hunt.clean, " clear within scope · ", hunt.unavailable, " not evaluated"), /*#__PURE__*/React.createElement("p", null, "Results cover only the checks and observation windows shown. These checks are excluded from configuration scores and the remediation plan."), hunt.partial && /*#__PURE__*/React.createElement("p", {
+    className: "shell-warning"
+  }, "Some compromise collectors could not complete."), !ids.length && /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => navigate('assessment', {
+      tab: 'collection'
+    })
+  }, "No recorded checks · View collection"), hunt.rows.map(row => {
+    const {
+      samples,
+      total
+    } = ReportBriefing.events(row);
+    const keys = [...new Set(samples.flatMap(s => Object.keys(s || {})))];
+    return /*#__PURE__*/React.createElement("details", {
+      key: row.instanceId,
+      className: "card",
+      open: row.status !== 'Pass'
+    }, /*#__PURE__*/React.createElement("summary", null, row.status, " · ", row.setting), /*#__PURE__*/React.createElement("p", null, row.checkId, " · ", row.severity, " · ", row.current), row.evidence?.limitations && /*#__PURE__*/React.createElement("p", null, row.evidence.limitations), row.remediation && /*#__PURE__*/React.createElement("p", null, row.remediation), total !== null && /*#__PURE__*/React.createElement("p", null, "Showing ", samples.length, " of ", total, " events", total > samples.length && '. See the collector CSV for the full list.'), keys.length > 0 && /*#__PURE__*/React.createElement("div", {
+      className: "table-wrap",
+      tabIndex: "0",
+      role: "region",
+      "aria-label": "Sample events"
+    }, /*#__PURE__*/React.createElement("table", null, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, keys.map(k => /*#__PURE__*/React.createElement("th", {
+      key: k,
+      scope: "col"
+    }, k)))), /*#__PURE__*/React.createElement("tbody", null, samples.map((sample, i) => /*#__PURE__*/React.createElement("tr", {
+      key: i
+    }, keys.map(k => /*#__PURE__*/React.createElement("td", {
+      key: k
+    }, String(sample?.[k] ?? '')))))))), /*#__PURE__*/React.createElement("button", {
+      className: "shell-link",
+      onClick: () => openFinding(row.instanceId, 'evidence', ids)
+    }, "View evidence ", row.sourceRef && '· ' + row.sourceRef.fileName + ' · record ' + row.sourceRef.ordinal));
+  }));
+}
+
+// Counts and destinations use the same instances. Scope and work choices never
+// remove a measured failure from the observed or readiness denominators.
+const ReportBriefing = (() => {
+  const ranked = rows => [...rows].sort((a, b) => (PT_SEV_RANK[a.severity] ?? 9) - (PT_SEV_RANK[b.severity] ?? 9) || ['Fail', 'Warning', 'Review'].indexOf(a.status) - ['Fail', 'Warning', 'Review'].indexOf(b.status));
+  function groups(rows) {
+    const byCheck = new Map();
+    for (const row of ranked(rows)) {
+      const key = JSON.stringify([row.domain, ptBaseId(row.checkId) || row.setting]);
+      if (!byCheck.has(key)) byCheck.set(key, {
+        label: row.setting || row.checkId,
+        ids: []
+      });
+      byCheck.get(key).ids.push(row.instanceId);
+    }
+    return [...byCheck.values()];
+  }
+  function headlines(data) {
+    const defs = data.frameworks || [];
+    const valid = new Set(defs.map(def => def.id));
+    const ids = [...new Set([].concat(data.headlineFrameworks || []).filter(id => valid.has(id)))];
+    if (!ids.length && defs.length) ids.push(['cis-m365-v7', 'cis-m365-v6'].find(id => valid.has(id)) || defs[0].id);
+    return [...ids, ...defs.map(def => def.id).filter(id => !ids.includes(id))];
+  }
+  function hunt(model) {
+    const rows = model.indicators;
+    const hits = rows.filter(r => ['Fail', 'Warning'].includes(r.status));
+    const clean = rows.filter(r => r.status === 'Pass').length;
+    const unavailable = rows.length - hits.length - clean;
+    const collectors = model.collection.collectors.filter(c => c.Section === 'Compromise');
+    const partial = collectors.some(c => c.Status !== 'Complete' || c.Error);
+    const state = hits.length ? 'detected' : !rows.length && !collectors.length ? 'absent' : !rows.length || unavailable || partial ? 'inconclusive' : 'clear';
+    return {
+      state,
+      hits,
+      clean,
+      unavailable,
+      rows,
+      partial
+    };
+  }
+  function project(model) {
+    const rows = model.findings;
+    const visible = model.open.filter(r => !r.hidden);
+    const lane = ['now', 'soon', 'later'].find(l => visible.some(r => r.effectiveLane === l));
+    const selected = visible.filter(r => r.effectiveLane === lane);
+    return {
+      lane,
+      selected,
+      hidden: model.open.length - visible.length,
+      priorities: groups(selected).slice(0, 3),
+      hunt: hunt(model),
+      observed: rows.filter(r => ['Fail', 'Warning', 'Pass'].includes(r.status)),
+      readiness: rows.filter(r => ['Fail', 'Warning', 'Pass', 'Review'].includes(r.status)),
+      quick: ranked(model.open.filter(r => r.status === 'Fail' && ['small', 'low'].includes(r.effort))),
+      licensed: model.byStatus('NotLicensed'),
+      manual: model.open.filter(r => r.status === 'Review'),
+      exposure: rows.filter(r => r.criticalExposure === true),
+      frameworks: headlines(model.data)
+    };
+  }
+  function events(row) {
+    let evidence = row.evidence?.raw;
+    for (let i = 0; i < 2 && typeof evidence === 'string'; i++) {
+      try {
+        evidence = JSON.parse(evidence);
+      } catch {
+        evidence = null;
+      }
+    }
+    const samples = Array.isArray(evidence?.events) ? evidence.events : [];
+    const total = Number.isFinite(evidence?.total) ? evidence.total : null;
+    return {
+      samples,
+      total
+    };
+  }
+  // The original renderer stored the "soon" column under its display label.
+  const laneVisible = (overrides, id) => !overrides?.hiddenElements?.includes('roadmap-lane-' + (id === 'soon' ? 'next' : id));
+  return {
+    project,
+    groups,
+    hunt,
+    events,
+    laneVisible
+  };
+})();
+const briefCheckCount = n => n + (n === 1 ? ' check' : ' checks');
+const briefPercent = ratio => ratio.denominator ? ratio.percent + '%' : 'Unavailable';
+const briefLanes = {
+  now: 'Now',
+  soon: 'Next',
+  later: 'Later'
+};
+function Briefing({
+  model,
+  route,
+  navigate,
+  openFinding,
+  overrides
+}) {
+  const showCard = key => !overrides.hiddenElements.includes(key);
+  const stats = useMemo(() => ReportBriefing.project(model), [model]);
+  const {
+    lane,
+    selected,
+    hidden,
+    priorities,
+    exposure,
+    hunt
+  } = stats;
+  const {
+    collection,
+    totals
+  } = model;
+  const panel = route.brief || {
+    scoring: 'scores',
+    posture: 'scores',
+    overview: 'areas',
+    'critical-exposure': 'critical',
+    'compromise-indicators': 'hunt'
+  }[route.anchor];
+  const show = brief => navigate('briefing', {
+    brief
+  });
+  const inspect = (title, rows) => navigate('explore', {
+    title,
+    ids: rows.map(r => r.instanceId)
+  });
+  if (panel === 'hunt') return /*#__PURE__*/React.createElement(Investigation, {
+    hunt,
+    openFinding,
+    navigate
+  });
+  if (panel === 'scores') return /*#__PURE__*/React.createElement(BriefScores, {
+    model,
+    stats,
+    inspect,
+    navigate,
+    route,
+    showCard
+  });
+  if (panel === 'areas') return /*#__PURE__*/React.createElement(BriefAreas, {
+    model,
+    inspect,
+    showCard
+  });
+  if (panel === 'critical') return /*#__PURE__*/React.createElement("section", {
+    id: "critical-exposure",
+    className: "brief-detail"
+  }, /*#__PURE__*/React.createElement("h1", null, "Critical exposure checks"), /*#__PURE__*/React.createElement("p", null, "This curated set includes passing and unassessed checks at every severity."), /*#__PURE__*/React.createElement(ResultIndex, {
+    rows: exposure,
+    route,
+    navigate,
+    openFinding
+  }));
+  const lead = priorities[0];
+  const first = lead && model.get(lead.ids[0]);
+  const incomplete = collection.state !== 'Complete';
+  const detail = group => group.ids.length === 1 ? openFinding(group.ids[0], 'finding', group.ids) : navigate('explore', {
+    title: group.label,
+    ids: group.ids
+  });
+  const review = () => navigate('assessment', {
+    tab: 'collection'
+  });
+  const huntLabels = {
+    detected: 'Signs of compromise found',
+    inconclusive: 'Compromise checks inconclusive',
+    clear: 'No indicators found within the checks performed'
+  };
+  const verb = {
+    Fail: 'Fix',
+    Warning: 'Evaluate',
+    Review: 'Verify'
+  };
+  const eligible = [['Fail', 'Failed checks'], ['Warning', 'Warnings'], ['Review', 'Manual reviews']];
+  return /*#__PURE__*/React.createElement("section", {
+    className: "brief-home"
+  }, hunt.state !== 'absent' && (hunt.state !== 'clear' || showCard('briefing-indicators')) && /*#__PURE__*/React.createElement("div", {
+    className: 'brief-notice ' + hunt.state
+  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("strong", null, huntLabels[hunt.state]), showCard('briefing-indicators') && hunt.hits.length > 0 && /*#__PURE__*/React.createElement("p", null, briefCheckCount(hunt.hits.length), " flagged activity. Investigate separately from configuration work.")), /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => show('hunt')
+  }, "Review indicators ", /*#__PURE__*/React.createElement(ShellIcon, {
+    name: "forward"
+  }))), incomplete && /*#__PURE__*/React.createElement("div", {
+    className: "brief-notice inconclusive"
+  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("strong", null, collection.state === 'Incomplete' ? 'Collection incomplete' : 'Coverage unavailable'), collection.incompleteCollectors > 0 && /*#__PURE__*/React.createElement(React.Fragment, null, " · ", collection.incompleteCollectors, " of ", collection.collectors.length, " collectors incomplete"), totals.unavailable > 0 && /*#__PURE__*/React.createElement(React.Fragment, null, " · ", totals.unavailable, " unavailable results")), /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: review
+  }, "Review coverage ", /*#__PURE__*/React.createElement(ShellIcon, {
+    name: "forward"
+  }))), !showCard('briefing-verdict') && /*#__PURE__*/React.createElement("h1", null, "Executive briefing"), showCard('briefing-verdict') && /*#__PURE__*/React.createElement("div", {
+    className: "brief-lead"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "brief-story"
+  }, /*#__PURE__*/React.createElement("p", {
+    className: "eyebrow"
+  }, "Executive briefing"), /*#__PURE__*/React.createElement("h1", null, lead ? lead.label : !totals.total ? 'No configuration checks recorded' : hidden ? 'All open work is hidden' : incomplete ? 'Review assessment coverage' : 'No configuration actions open'), first ? /*#__PURE__*/React.createElement("p", null, verb[first.status], " · ", first.severity || 'Unrated', " severity · ", first.domain || first.section, " · ", briefCheckCount(lead.ids.length), " in ", briefLanes[lane], ".", ' ', first.remediation && first.remediation.length <= 170 ? first.remediation : 'Review the observations and recommended settings.') : /*#__PURE__*/React.createElement("p", null, totals.scored ? totals.counts.Pass + ' of ' + totals.scored + ' scored checks passed.' : 'No observed pass rate is available.', ' ', collection.scope), /*#__PURE__*/React.createElement("div", {
+    className: "flex"
+  }, /*#__PURE__*/React.createElement("button", {
+    className: "btn primary",
+    onClick: () => lead ? detail(lead) : review
+  }, lead ? lead.ids.length > 1 ? 'Review checks' : 'Review finding' : 'Review collection', " ", /*#__PURE__*/React.createElement(ShellIcon, {
+    name: "forward"
+  })), totals.total > 0 && /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => navigate('actions')
+  }, "Open action plan"))), /*#__PURE__*/React.createElement("section", {
+    className: "card brief-counts"
+  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("h3", null, lane ? 'Open work · ' + briefLanes[lane] : 'Open work'), /*#__PURE__*/React.createElement("span", null, briefCheckCount(selected.length))), eligible.map(([status, label]) => {
+    const rows = selected.filter(r => r.status === status);
+    return /*#__PURE__*/React.createElement("button", {
+      key: status,
+      disabled: !rows.length,
+      onClick: () => inspect(label, rows)
+    }, /*#__PURE__*/React.createElement("strong", {
+      className: 'brief-' + status
+    }, rows.length), label, /*#__PURE__*/React.createElement(ShellIcon, {
+      name: "forward",
+      size: 15
+    }));
+  }))), hidden > 0 && /*#__PURE__*/React.createElement("p", null, briefCheckCount(hidden), " hidden from priorities. Scores include all observations."), showCard('briefing-actions') && priorities.length > 0 && /*#__PURE__*/React.createElement("section", null, /*#__PURE__*/React.createElement("div", {
+    className: "brief-heading"
+  }, /*#__PURE__*/React.createElement("h2", null, "First priorities"), /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => navigate('actions', {
+      lane
+    })
+  }, "View lane · ", briefLanes[lane], " ", /*#__PURE__*/React.createElement(ShellIcon, {
+    name: "forward"
+  }))), priorities.map((group, i) => {
+    const row = model.get(group.ids[0]);
+    return /*#__PURE__*/React.createElement("button", {
+      key: row.instanceId,
+      className: "brief-priority",
+      onClick: () => detail(group)
+    }, /*#__PURE__*/React.createElement("span", null, String(i + 1).padStart(2, '0')), /*#__PURE__*/React.createElement("span", null, /*#__PURE__*/React.createElement("strong", null, group.label), /*#__PURE__*/React.createElement("small", null, verb[row.status], " · ", row.severity || 'Unrated', " severity · ", row.domain)), /*#__PURE__*/React.createElement("span", null, briefCheckCount(group.ids.length)), /*#__PURE__*/React.createElement(ShellIcon, {
+      name: "forward",
+      size: 15
+    }));
+  })), showCard('briefing-stats') && /*#__PURE__*/React.createElement("div", {
+    className: "card brief-strip"
+  }, /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => inspect('All assessment results', model.findings)
+  }, totals.total, " assessment results ", /*#__PURE__*/React.createElement(ShellIcon, {
+    name: "forward"
+  })), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
+    className: "brief-bar",
+    "aria-hidden": "true"
+  }, Object.entries(totals.counts).map(([status, n]) => n ? /*#__PURE__*/React.createElement("span", {
+    key: status,
+    className: 'brief-' + status,
+    style: {
+      flex: n
+    }
+  }) : null)), /*#__PURE__*/React.createElement("p", null, totals.scored ? totals.counts.Pass + ' of ' + totals.scored + ' scored checks passed' : 'Observed rate unavailable', " · ", totals.unassessed, " unassessed")), /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => show('scores')
+  }, "Scope and scores ", /*#__PURE__*/React.createElement(ShellIcon, {
+    name: "forward"
+  }))), /*#__PURE__*/React.createElement("div", {
+    className: "flex brief-links"
+  }, hunt.state === 'clear' && !showCard('briefing-indicators') && /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => show('hunt')
+  }, "Review indicators"), !showCard('briefing-stats') && /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => show('scores')
+  }, "Scope and scores"), /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => show('areas')
+  }, "Areas and domains"), /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => show('critical')
+  }, "Critical exposure checks (", exposure.length, ")"), /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => navigate('changes')
+  }, "Changes since baseline")));
+}
+reportViews.briefing = Briefing;
 
 // Both the view and CSV use the production comparator rows. The per-record
 // index is optional. Never infer unchanged checks from absence in the change list.
@@ -1306,7 +3426,13 @@ function ComplianceWorkbook({
   onWorkbook
 }) {
   const file = data.xlsxFileName;
-  const valid = typeof file === 'string' && /^[^<>:"/\\|?*\x00-\x1f]+\.xlsx$/i.test(file);
+  const {
+    privateRun,
+    blocked
+  } = ReportDelivery.boundary({
+    data
+  });
+  const valid = !privateRun && !blocked && typeof file === 'string' && /^[^<>:"/\\|?*\x00-\x1f]+\.xlsx$/i.test(file);
   const objectives = row?.scf?.assessmentObjectives;
   const base = row?.checkId?.replace(/\.\d+$/, '');
   return /*#__PURE__*/React.createElement("div", {
@@ -1867,6 +3993,260 @@ function FindingMappings({
 reportViews.compliance = CompliancePage;
 reportViews.mappings = FindingMappings;
 
+// Each delivery format has its own data boundary. In particular, the brief does
+// not clone report HTML, scripts or user-supplied strings.
+const ReportDelivery = (() => {
+  function boundary(model) {
+    const extra = model.data.reportExtras;
+    const declared = extra?.schemaVersion === '1.0' && extra?.run?.includeReportSources === true;
+    const files = Array.isArray(extra?.artifacts) ? extra.artifacts : [];
+    const embedded = Array.isArray(extra?.sources) && extra.sources.some(s => s?.rows != null);
+    const invalid = !declared && (embedded || files.length > 0 || extra?.run?.includeReportSources === true);
+    return {
+      privateRun: declared,
+      blocked: invalid,
+      files: declared ? files : []
+    };
+  }
+  function save(name, content, mime = 'text/html;charset=utf-8') {
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob([content], {
+      type: mime
+    }));
+    link.download = name;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+  }
+  function summary(model) {
+    const {
+      totals,
+      collection
+    } = model;
+    const ratio = rate => rate.denominator ? rate.percent + '% <small>' + rate.numerator + ' of ' + rate.denominator + '</small>' : 'Unavailable';
+    const limited = collection.state !== 'Complete';
+    const urgent = model.open.filter(row => row.severity === 'critical').length;
+    const hunt = ReportBriefing.hunt(model);
+    const indicators = hunt.hits.length;
+    // Only counts, computed rates and fixed copy. Never insert tenant or collector text.
+    return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' + '<title>Security assessment summary</title><style>' + '@page{margin:16mm}body{font:16px/1.5 system-ui;margin:auto;max-width:44rem;padding:2rem;color:#18293b}' + 'h1{line-height:1.15}h2{font-size:1.1rem;margin:1.4rem 0 .4rem}p{margin:.5rem 0}strong{font-size:1.5rem}' + 'small{font-size:.9rem;font-weight:400}section{padding:1rem 0;border-block:1px solid #b6c4cc;display:flex;gap:2rem;flex-wrap:wrap}' + 'aside{padding:1rem;border-left:.25rem solid #a95404;margin:1rem 0;background:#fff5e9}' + '@media print{body{font-size:11pt;padding:0}h1{font-size:20pt}section{break-inside:avoid}}</style></head><body>' + '<small>EXECUTIVE BRIEF</small><h1>Security assessment summary</h1>' + (model.data.reportExtras?.run?.quickScan ? '<p>Quick Scan · Critical and high severity only.</p>' : '') + (limited ? '<aside>Collection was incomplete or could not be confirmed. Verify coverage before relying on these results.</aside>' : '<p>Collection was reported complete for the selected scope.</p>') + '<p>' + totals.total + ' configuration observations · ' + totals.unavailable + ' unavailable · ' + totals.counts.NotApplicable + ' outside applicability</p>' + '<section><div>Observed pass rate<br><strong>' + ratio(totals.observed) + '</strong></div><div>Readiness<br><strong>' + ratio(totals.readiness) + '</strong></div></section>' + '<p>Pass rates cover measured checks. Readiness also includes checks requiring manual review.</p>' + '<h2>Open work</h2><p>' + totals.open + ' items after active decisions, including ' + urgent + ' rated critical.</p>' + '<p>Now ' + totals.lanes.now + ' · Next ' + totals.lanes.soon + ' · Later ' + totals.lanes.later + '</p>' + '<h2>Separate investigation</h2><p>' + (hunt.state === 'inconclusive' ? 'Investigation results were inconclusive. Check collection coverage.' : model.indicators.length ? indicators + ' flagged results in ' + model.indicators.length + ' indicator checks. Review collection limits in the full assessment.' : 'No investigation results were provided.') + '</p><h2>Next review</h2><p>' + (indicators ? 'Review flagged activity with the security team. ' : '') + (limited ? 'Verify missing evidence. ' : '') + (totals.open ? 'Assign the highest-priority open work and verify remediation.' : 'Confirm the scope and review existing decisions.') + '</p><p><small>Point-in-time assessment of the selected scope. This summary does not certify compliance.</small></p></body></html>';
+  }
+  function copyDocument(doc, {
+    overrides = {},
+    decisions,
+    preferences,
+    model
+  }, finalized) {
+    // Capture a fresh document with no live dialog, rendered table or injected form values.
+    if (boundary(model).blocked) throw Error('Unexpected embedded data');
+    const copy = doc.documentElement.cloneNode(true);
+    const root = copy.querySelector('#root');
+    const state = copy.querySelector('script#report-overrides');
+    if (!root || !state || !copy.hasAttribute('data-report-candidate')) throw Error('Missing report template');
+    root.replaceChildren();
+    copy.querySelectorAll('iframe, [data-transient]').forEach(el => el.remove());
+    const payload = finalized ? {
+      hiddenElements: overrides.hiddenElements || [],
+      hiddenFindings: overrides.hiddenFindings || [],
+      roadmapOverrides: overrides.roadmapOverrides || {}
+    } : {
+      ...overrides
+    };
+    delete payload.preferences;
+    if (!finalized && preferences) payload.preferences = preferences;
+    payload.copyKind = finalized ? 'finalized' : 'working';
+    payload.sourceAssessedAt = model.data.assessedAt || null;
+    if (decisions && (decisions.decisions?.length || model.data.assessmentDecisions)) payload.decisions = decisions;
+    state.textContent = 'window.REPORT_OVERRIDES = ' + JSON.stringify(payload).replaceAll('<', '\\u003c').replaceAll('>', '\\u003e').replaceAll('&', '\\u0026') + ';';
+    if (finalized) {
+      for (const name of ['mode', 'density', 'textScale', 'theme']) {
+        const value = ReportDelivery.initial[name];
+        if (value == null) delete copy.dataset[name];else copy.dataset[name] = value;
+      }
+    }
+    const title = copy.querySelector('title');
+    if (title) title.textContent = 'Security assessment';
+    return '<!DOCTYPE html>\n' + copy.outerHTML;
+  }
+  function quote(v) {
+    const val = String(v ?? '');
+    return '"' + (/^\s*[-=+@]|^[\t\r\n]/.test(val) ? "'" : '') + val.replaceAll('"', '""') + '"';
+  }
+  function actionCsv(rows, plan) {
+    const lines = ['Instance,CheckID,Setting,Status,OriginalLane,EffectiveLane,Domain,Owner,Ticket,Notes,Verification,DecisionState'];
+    for (const row of rows) {
+      const task = plan[row.instanceId] || {};
+      lines.push([row.instanceId, row.checkId, row.setting, row.status, row.lane, ReportExplore.sequence(row), row.domain, task.owner, task.ticket, task.notes, row.recommended || 'Reassess this check and attach the new evidence.', row.decision?.state].map(quote).join(','));
+    }
+    return '\uFEFF' + lines.join('\r\n');
+  }
+  function roadmap(model) {
+    const preferred = ['cis-m365-v7', 'cis-m365-v6', 'nist-800-53', 'cmmc', 'nist-csf', 'iso-27001'];
+    const lines = ['Lane,Setting,CheckID,Severity,Effort,Domain,Section,CurrentValue,RecommendedValue,Remediation,LearnMore,ControlRef'];
+    for (const [key, title] of [['now', 'Do Now'], ['soon', 'Do Next'], ['later', 'Later']]) {
+      for (const row of model.open) {
+        if (row.effectiveLane !== key || row.hidden) continue;
+        const fw = preferred.find(k => row.fwMeta?.[k]?.controlId);
+        lines.push([title, row.setting, row.checkId, row.severity, row.effort ?? 'medium', row.category, row.section, row.current, row.recommended, row.remediation, row.references?.[0]?.url, fw ? fw + ': ' + row.fwMeta[fw].controlId : ''].map(quote).join(','));
+      }
+    }
+    return lines.join('\r\n');
+  }
+  async function original(artifact) {
+    const {
+      kind,
+      sha256,
+      base64,
+      fileName,
+      size
+    } = artifact;
+    const book = kind === 'workbook';
+    if (!['workbook', 'bridge'].includes(kind) || !/^[^\\/:*?"<>|\x00-\x1f]+$/.test(fileName) || !(book ? /\.xlsx$/i : /\.json$/i).test(fileName) || artifact.availability !== 'Available') throw Error('Invalid attachment');
+    const bytes = Uint8Array.from(atob(base64), ch => ch.charCodeAt(0));
+    if (bytes.length !== size || !crypto.subtle) throw Error('Cannot verify original');
+    const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+    const hex = Array.from(digest, b => b.toString(16).padStart(2, '0')).join('');
+    if (hex !== String(sha256).toLowerCase()) throw Error('Attachment mismatch');
+    save(fileName, bytes, book ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' : 'application/json');
+  }
+  return {
+    boundary,
+    save,
+    summary,
+    copyDocument,
+    roadmap,
+    actionCsv,
+    original,
+    initial: {
+      theme: {
+        dark: 'neon',
+        light: 'saas',
+        contrast: 'high-contrast'
+      }[appearance.defaults.mode] || 'neon',
+      mode: appearance.defaults.mode,
+      density: appearance.defaults.density
+    }
+  };
+})();
+function DeliveryMenu(props) {
+  const {
+    model,
+    route,
+    preferences,
+    notify,
+    overrides,
+    decisions
+  } = props;
+  const [open, setOpen] = useState(false);
+  const [error, setError] = useState('');
+  const launch = useRef(null);
+  const snapshot = useRef();
+  const signature = JSON.stringify({
+    overrides,
+    decisions
+  });
+  if (snapshot.current === undefined) snapshot.current = signature;
+  const {
+    files,
+    privateRun,
+    blocked
+  } = ReportDelivery.boundary(model);
+  useEffect(() => {
+    function warn(e) {
+      if (signature === snapshot.current) return;
+      e.preventDefault();
+      e.returnValue = '';
+    }
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [signature]);
+  function close() {
+    setOpen(false);
+    launch.current?.focus();
+  }
+  function saveCopy(finalized) {
+    try {
+      const html = ReportDelivery.copyDocument(document, props, finalized);
+      ReportDelivery.save(finalized ? 'Assessment-Finalized.html' : 'Assessment-Working.html', html);
+      if (!finalized) {
+        snapshot.current = signature;
+        props.markSaved?.();
+      }
+      close();
+      notify('Download started');
+    } catch {
+      setError('Unable to assemble a safe copy. The original report is unchanged.');
+    }
+  }
+  const all = () => ReportExplore.select(model, {}, {
+    filters: {}
+  });
+  const scope = () => ReportExplore.select(model, route, preferences);
+  return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("button", {
+    className: "btn primary",
+    ref: launch,
+    onClick: () => {
+      setError('');
+      setOpen(true);
+    }
+  }, /*#__PURE__*/React.createElement(ShellIcon, {
+    name: "forward",
+    size: 16
+  }), " Export"), open && /*#__PURE__*/React.createElement(ReportDialog, {
+    name: "Export report",
+    close: close
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "delivery"
+  }, /*#__PURE__*/React.createElement("h2", null, "Export report"), privateRun && /*#__PURE__*/React.createElement("strong", {
+    className: "shell-warning"
+  }, "Private report · copies include original source files"), /*#__PURE__*/React.createElement("h3", null, "Continue working"), /*#__PURE__*/React.createElement("p", null, "Working copies include your notes, assignments, decisions and preferences. Finalize keeps decisions, visibility and lane changes. Hidden content remains in the file."), blocked && /*#__PURE__*/React.createElement("p", {
+    role: "alert"
+  }, "Cannot save copies with unverified private content."), /*#__PURE__*/React.createElement("div", {
+    className: "flex"
+  }, /*#__PURE__*/React.createElement("button", {
+    className: "btn primary",
+    disabled: blocked,
+    onClick: () => saveCopy(false)
+  }, "Save working copy"), /*#__PURE__*/React.createElement("button", {
+    className: "btn",
+    disabled: blocked,
+    onClick: () => saveCopy(true)
+  }, "Finalize")), /*#__PURE__*/React.createElement("h3", null, "Share a summary"), /*#__PURE__*/React.createElement("p", null, "One page of aggregate results and coverage warnings, without source records or account names."), /*#__PURE__*/React.createElement("button", {
+    className: "btn",
+    onClick: () => ReportDelivery.save('Assessment-Brief.html', ReportDelivery.summary(model))
+  }, "Executive brief"), /*#__PURE__*/React.createElement("h3", null, "Download data"), /*#__PURE__*/React.createElement("div", {
+    className: "flex"
+  }, route.view === 'explore' && /*#__PURE__*/React.createElement("button", {
+    className: "btn",
+    onClick: () => ReportExplore.download(scope())
+  }, "Filtered CSV"), /*#__PURE__*/React.createElement("button", {
+    className: "btn",
+    onClick: () => ReportExplore.download(all())
+  }, "All visible findings CSV"), /*#__PURE__*/React.createElement("button", {
+    className: "btn",
+    onClick: () => ReportDelivery.save('Assessment-Roadmap.csv', ReportDelivery.roadmap(model), 'text/csv;charset=utf-8')
+  }, "Roadmap CSV"), files.map(file => /*#__PURE__*/React.createElement("button", {
+    key: file.kind,
+    className: "btn",
+    disabled: file.availability !== 'Available',
+    onClick: () => ReportDelivery.original(file).catch(() => setError('Could not verify this original file. Use the assessment folder.'))
+  }, "Original ", file.kind, file.availability !== 'Available' && ' unavailable')), !blocked && !privateRun && !files.length && model.data.xlsxFileName && /^[^\\/:*?"<>|\x00-\x1f]+\.xlsx$/i.test(model.data.xlsxFileName) && /*#__PURE__*/React.createElement("a", {
+    className: "btn",
+    download: model.data.xlsxFileName,
+    href: './' + encodeURIComponent(model.data.xlsxFileName)
+  }, "Companion workbook")), /*#__PURE__*/React.createElement("p", null, "Mappings, changes, the action plan and individual tables have additional exports in their respective views."), /*#__PURE__*/React.createElement("h3", null, "Technical print"), model.findings.some(r => r.hidden) && /*#__PURE__*/React.createElement("p", null, model.findings.filter(r => r.hidden).length, " hidden findings omitted. Restore them in Actions to include them."), /*#__PURE__*/React.createElement("div", {
+    className: "flex"
+  }, /*#__PURE__*/React.createElement("button", {
+    className: "btn",
+    onClick: () => printTechnical(props, all(), true)
+  }, "Full visible report"), route.view === 'explore' && /*#__PURE__*/React.createElement("button", {
+    className: "btn",
+    onClick: () => printTechnical(props, scope())
+  }, "Filtered results")), error && /*#__PURE__*/React.createElement("p", {
+    role: "alert"
+  }, error))));
+}
+reportViews.exports = DeliveryMenu;
+
 // Display adapters only. Always retain the recorded values and conservative fallbacks.
 const ReportEvidence = (() => {
   const present = v => v != null && (typeof v !== 'string' || v.trim() !== '');
@@ -2070,6 +4450,7 @@ function RecordedEvidence({
     const sources = ReportAssessment.sources(model).filter(s => ['04-Admin-Roles.csv', '03-MFA-Report.csv'].includes(s.fileName));
     return ReportEvidence.related(sources.map(s => ({
       ...s,
+      availability: s.state,
       rows: ReportAssessment.tableFor(model, s)?.rows
     })));
   }, [admin, model]);
@@ -2157,8 +4538,11 @@ const ReportExplore = (() => {
   const lanes = {
     now: 'Now',
     soon: 'Next',
-    later: 'Later'
+    later: 'Later',
+    done: 'Done',
+    none: '—'
   };
+  const sequence = row => row.isIndicator ? 'none' : row.status === 'Pass' ? 'done' : row.actionable ? row.effectiveLane : 'none';
   const list = v => (Array.isArray(v) ? v : v == null ? [] : [v]).filter(Boolean);
   const facets = new WeakMap();
   function index(model) {
@@ -2169,7 +4553,7 @@ const ReportExplore = (() => {
       if (!areaIds.has(id)) areaIds.set(id, []);
       areaIds.get(id).push(area.id);
     }
-    const names = new Map((model.data.frameworks || []).map(def => [def.frameworkId || def.id, def.label]));
+    const names = new Map((model.data.frameworks || []).map(def => [def.frameworkId || def.id, def.full || def.label]));
     const groups = Object.fromEntries(Object.keys(filterNames).map(k => [k, new Set()]));
     const entries = model.findings.filter(row => !row.hidden).map(row => {
       const meta = Object.entries(row.fwMeta || {});
@@ -2177,7 +4561,7 @@ const ReportExplore = (() => {
       const framework = [...new Set([...list(row.frameworks), ...meta.map(([k]) => k)])];
       const values = {
         status: list(row.status),
-        sequence: list(row.effectiveLane),
+        sequence: list(sequence(row)),
         severity: list(row.severity),
         framework,
         domain: list(row.domain),
@@ -2192,7 +4576,7 @@ const ReportExplore = (() => {
         domain: row.domain,
         controlId: controls.join(', '),
         checkId: row.checkId,
-        sequence: lanes[row.effectiveLane],
+        sequence: lanes[sequence(row)],
         severity: row.severity,
         frameworks: framework.map(id => names.get(id) || id).join(', ')
       };
@@ -2267,6 +4651,7 @@ const ReportExplore = (() => {
     labels,
     filterNames,
     lanes,
+    sequence,
     csv,
     download
   };
@@ -2402,6 +4787,7 @@ function ExplorePage(props) {
   const ids = rows.map(r => r.row.instanceId);
   const pageLink = (row, tab) => openFinding(row.instanceId, tab, ids);
   const selected = scoped ? new Set(route.ids) : null;
+  const hidden = selected ? [...selected].filter(id => model.get(id)?.hidden) : [];
   const areaRows = key => Array.from(groups[key]).map(value => {
     const matches = entries.filter(e => e.values[key].includes(value) && (!selected || selected.has(e.row.instanceId)));
     const measured = ReportModel.summarize(matches.map(r => r.row));
@@ -2432,7 +4818,15 @@ function ExplorePage(props) {
       });
       navigate('explore');
     }
-  }, "Show all findings")), /*#__PURE__*/React.createElement("div", {
+  }, "Show all findings")), hidden.length > 0 && /*#__PURE__*/React.createElement("p", {
+    role: "status"
+  }, hidden.length, " hidden in this selection. Counts and scores include hidden results.", ' ', /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => navigate('actions', {
+      mode: 'hidden',
+      ids: hidden
+    })
+  }, "Review hidden findings")), /*#__PURE__*/React.createElement("div", {
     className: "tabs"
   }, Object.entries({
     findings: 'Findings',
@@ -2562,6 +4956,94 @@ function ExplorePage(props) {
   }, "Next")))));
 }
 reportViews.explore = ExplorePage;
+
+// Keep the drawer, plain-text ticket and Markdown summary on the same evidence
+// and references. A family-level narrative is never a measured impact.
+const ReportFinding = (() => {
+  function references(row) {
+    return (Array.isArray(row.references) ? row.references : []).filter(ref => {
+      if (typeof ref?.url !== 'string' || !/^https:\/\/[^\s\\<>]+$/i.test(ref.url)) return false;
+      try {
+        const url = new URL(ref.url);
+        return url.protocol === 'https:' && !url.username && !url.password;
+      } catch {
+        return false;
+      }
+    });
+  }
+  function risk(row) {
+    if (ReportEvidence.present(row.impact)) return ['Risk', row.impact];
+    const guidance = !row.isIndicator && typeof row.checkId === 'string' && whyItMatters(row, null);
+    return guidance ? ['Risk (general guidance)', guidance] : [];
+  }
+  function ticket(row) {
+    const {
+      observed,
+      expected
+    } = ReportEvidence.details(row);
+    return [row.checkId + ' · ' + row.setting, row.status + ' · ' + row.severity, 'Observed: ' + ReportEvidence.text(observed), 'Expected: ' + ReportEvidence.text(expected), row.remediation, ...references(row).map(ref => ref.url)].filter(Boolean).join('\n');
+  }
+  function summary(row) {
+    const {
+      observed,
+      expected
+    } = ReportEvidence.details(row);
+    const [label, impact] = risk(row);
+    const sequence = ReportExplore.sequence(row);
+    const lane = {
+      now: 'Do Now',
+      soon: 'Do Next'
+    }[sequence] || ReportExplore.lanes[sequence];
+    const severity = row.severity?.replace(/^./, c => c.toUpperCase());
+    // Escape link delimiters and raw HTML from collector text in pasted Markdown.
+    const md = v => v == null ? '—' : v === '' ? 'Empty value' : ReportEvidence.text(v).replace(/[\\[\]<>]/g, '\\$&');
+    const controls = ReportCompliance.memberships(row).map(id => {
+      const codes = ReportCompliance.controls(row, id);
+      return md(id) + (codes.length ? ' ' + codes.map(md).join(', ') : '');
+    });
+    return ['**[' + md(row.status) + ']** ' + md(row.setting) + ' (' + md(row.checkId) + ')', [md(row.domain || row.section), md(severity), lane].join(' · '), controls.length ? 'Frameworks: ' + controls.join(' · ') : null, label ? '\n' + label + ': ' + md(impact) : null, row.rationale ? 'Rationale: ' + md(row.rationale) : null, row.intentDesign ? 'Configured by design' + (row.intentRationale ? ': ' + md(row.intentRationale) : '') : null, '\nCurrent: ' + md(observed), 'Recommended: ' + md(expected), '\nRemediation: ' + md(row.remediation), ...references(row).map(ref => 'Reference: ' + ref.url)].filter(line => line !== null).join('\n');
+  }
+  return {
+    references,
+    risk,
+    ticket,
+    summary
+  };
+})();
+function FindingGuidance({
+  text
+}) {
+  // A period ends a Run instruction only before whitespace or the end of a
+  // line. Keep URLs, version numbers, email addresses and $_.Property intact.
+  const blocks = String(text).split(/(\x60{3}[\s\S]*?\x60{3}|\bRun:[ \t]+[^\r\n]+?(?:\.(?=\s|$)|(?=\r?\n|$)))/);
+  return /*#__PURE__*/React.createElement("div", {
+    className: "ex-guidance"
+  }, blocks.map((part, i) => {
+    const line = part.trim();
+    if (!line) return null;
+    if (line.startsWith('\x60\x60\x60') && line.endsWith('\x60\x60\x60')) {
+      return /*#__PURE__*/React.createElement("pre", {
+        key: i
+      }, /*#__PURE__*/React.createElement("code", null, line.slice(3, -3)));
+    }
+    if (/^Run:[ \t]+\S/.test(line)) {
+      const command = line.replace(/^Run:[ \t]+/, '').replace(/\.$/, '').replace(/^\x60([^\x60]+)\x60$/, '$1');
+      return /*#__PURE__*/React.createElement("div", {
+        key: i
+      }, /*#__PURE__*/React.createElement("strong", {
+        className: "eyebrow"
+      }, "PowerShell"), /*#__PURE__*/React.createElement("pre", null, /*#__PURE__*/React.createElement("code", null, command)));
+    }
+    const portal = /\s[>→]\s/.test(line);
+    return /*#__PURE__*/React.createElement("div", {
+      key: i
+    }, portal && /*#__PURE__*/React.createElement("strong", {
+      className: "eyebrow"
+    }, "Portal"), /*#__PURE__*/React.createElement("p", null, line.split(/(\x60[^\x60\n]+\x60)/).map((token, j) => j % 2 ? /*#__PURE__*/React.createElement("code", {
+      key: j
+    }, token.slice(1, -1)) : token)));
+  }));
+}
 function FindingOverview({
   row,
   selectTab,
@@ -2573,17 +5055,10 @@ function FindingOverview({
     expected,
     list
   } = ReportEvidence.details(row);
-  const refs = (row.references || []).filter(ref => {
-    try {
-      return new URL(ref.url).protocol === 'https:';
-    } catch {
-      return false;
-    }
-  });
-  const lines = String(row.remediation || '').split(/(\x60\x60\x60[\s\S]*?\x60\x60\x60|\x60[^\x60\n]+\x60)/);
+  const refs = ReportFinding.references(row);
   const note = row.decision;
   const planning = plan?.[row.instanceId] || {};
-  const pairs = [['Current', grants ? grants.count + ' grants across ' + grants.apps.length + ' apps' : list?.heading || (observed === '' ? 'Empty value' : observed ?? 'No observation recorded')], ['Recommended', expected], ['Owner', planning.owner || row.owner], ['Ticket', planning.ticket || row.ticket], ['Risk', row.impact], ['Rationale', row.rationale], ['Category', row.category], ['Effort', row.effort], ['Section', row.section]].filter(([, v]) => ReportEvidence.present(v));
+  const pairs = [['Current', grants ? grants.count + ' grants across ' + grants.apps.length + ' apps' : list?.heading || (observed === '' ? 'Empty value' : observed ?? 'No observation recorded')], ['Recommended', expected], ['Owner', planning.owner || row.owner], ['Ticket', planning.ticket || row.ticket], ReportFinding.risk(row), ['Rationale', row.rationale], ['Category', row.category], ['Effort', row.effort], ['Section', row.section]].filter(([, v]) => ReportEvidence.present(v));
   return /*#__PURE__*/React.createElement("div", {
     className: "ex-detail"
   }, row.intentDesign && /*#__PURE__*/React.createElement("section", {
@@ -2595,13 +5070,9 @@ function FindingOverview({
   }), (grants || list) && /*#__PURE__*/React.createElement("button", {
     className: "shell-link",
     onClick: () => selectTab('evidence')
-  }, grants ? 'Compare permissions' : 'Show list', " →"), row.remediation && /*#__PURE__*/React.createElement("section", null, /*#__PURE__*/React.createElement("h3", null, "Recommended steps"), /*#__PURE__*/React.createElement("div", {
-    className: "ex-guidance"
-  }, lines.map((line, i) => line.startsWith('\x60\x60\x60') ? /*#__PURE__*/React.createElement("pre", {
-    key: i
-  }, line.slice(3, -3)) : line.startsWith('\x60') ? /*#__PURE__*/React.createElement("code", {
-    key: i
-  }, line.slice(1, -1)) : line))), !!refs.length && /*#__PURE__*/React.createElement("section", null, /*#__PURE__*/React.createElement("h3", null, "References"), refs.map((ref, i) => /*#__PURE__*/React.createElement("p", {
+  }, grants ? 'Compare permissions' : 'Show list', " →"), row.remediation && /*#__PURE__*/React.createElement("section", null, /*#__PURE__*/React.createElement("h3", null, "Recommended steps"), /*#__PURE__*/React.createElement(FindingGuidance, {
+    text: row.remediation
+  })), !!refs.length && /*#__PURE__*/React.createElement("section", null, /*#__PURE__*/React.createElement("h3", null, "References"), refs.map((ref, i) => /*#__PURE__*/React.createElement("p", {
     key: i
   }, /*#__PURE__*/React.createElement("a", {
     href: ref.url,
@@ -2630,7 +5101,6 @@ function ExploreFinding(props) {
   };
   const Mapping = reportViews.mappings,
     History = reportViews.history;
-  const ticket = [row.checkId + ' · ' + row.setting, row.status + ' · ' + row.severity, 'Observed: ' + ReportEvidence.text(row.current), 'Expected: ' + ReportEvidence.text(row.recommended), row.remediation, ...(row.references || []).map(ref => ref.url).filter(url => /^https:\/\//i.test(url))].filter(Boolean).join('\n');
   const body = useRef(null);
   useLayoutEffect(() => {
     const dialog = body.current?.closest('dialog');
@@ -2645,7 +5115,7 @@ function ExploreFinding(props) {
     className: "flex"
   }, /*#__PURE__*/React.createElement("strong", {
     "data-result": row.status
-  }, row.status), /*#__PURE__*/React.createElement("span", null, row.severity), /*#__PURE__*/React.createElement("span", null, ReportExplore.lanes[row.effectiveLane], " · ", row.effort, " effort")), /*#__PURE__*/React.createElement("div", {
+  }, row.status), /*#__PURE__*/React.createElement("span", null, row.severity), ReportExplore.sequence(row) !== 'none' && /*#__PURE__*/React.createElement("span", null, ReportExplore.lanes[ReportExplore.sequence(row)], row.actionable && row.effort && ' · ' + row.effort + ' effort')), /*#__PURE__*/React.createElement("div", {
     className: "flex"
   }, !row.isIndicator && reportViews.actions && /*#__PURE__*/React.createElement("button", {
     className: "btn primary",
@@ -2655,8 +5125,12 @@ function ExploreFinding(props) {
     })
   }, "Plan or record decision"), /*#__PURE__*/React.createElement("button", {
     className: "btn",
-    onClick: () => copyText(ticket)
+    onClick: () => copyText(ReportFinding.ticket(row))
   }, "Copy ticket"), /*#__PURE__*/React.createElement("button", {
+    className: "btn",
+    "aria-label": "Copy summary as Markdown",
+    onClick: () => copyText(ReportFinding.summary(row))
+  }, "Copy summary"), /*#__PURE__*/React.createElement("button", {
     className: "btn",
     onClick: () => copyLink()
   }, "Copy link"))), /*#__PURE__*/React.createElement("div", {
@@ -3025,6 +5499,555 @@ function useReportNavigation(model) {
     canGoBack: at.current > 0
   };
 }
+
+// All plan edits are local overlays keyed by the original observation instance.
+// Retain older check-keyed overrides on input, then edit each occurrence separately.
+const ReportPlan = (() => {
+  const sequence = {
+    now: 'Now',
+    soon: 'Next',
+    later: 'Later'
+  };
+  const kinds = {
+    Fail: 'Fix',
+    Warning: 'Evaluate',
+    Review: 'Verify'
+  };
+  const key = row => ptBaseId(row.checkId).toUpperCase() + '\n' + row.setting;
+  const team = row => row.section || row.domain || 'Unassigned';
+  const field = value => typeof value === 'string' ? value : '';
+  const date = value => typeof value === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$/i.test(value) && Number.isFinite(Date.parse(value));
+  const guid = id => typeof id === 'string' && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id);
+  const action = row => kinds[row.status] || 'Review';
+  function normalize(input, model) {
+    const keys = id => model.get(id) ? [id] : model.byCheck(id).map(r => r.instanceId);
+    const hiddenFindings = new Set();
+    const roadmapOverrides = {};
+    for (const id of validStrings(input?.hiddenFindings)) for (const ref of keys(id)) hiddenFindings.add(ref);
+    for (const [id, lane] of Object.entries(input?.roadmapOverrides || {})) {
+      if (Object.hasOwn(sequence, lane)) for (const ref of keys(id)) roadmapOverrides[ref] = lane;
+    }
+    const items = {};
+    if (input?.planning?.schemaVersion === '1.0') {
+      for (const [id, entry] of Object.entries(input.planning.items || {})) {
+        if (model.get(id)) items[id] = {
+          owner: field(entry?.owner),
+          ticket: field(entry?.ticket),
+          notes: field(entry?.notes)
+        };
+      }
+    }
+    return {
+      ...input,
+      hiddenFindings: [...hiddenFindings],
+      hiddenElements: validStrings(input?.hiddenElements),
+      roadmapOverrides,
+      planning: {
+        schemaVersion: '1.0',
+        items
+      }
+    };
+  }
+  function change(overrides, ids, patch) {
+    const items = {
+      ...overrides.planning.items
+    };
+    const moves = {
+      ...overrides.roadmapOverrides
+    };
+    const hidden = new Set(overrides.hiddenFindings);
+    for (const id of ids) {
+      if (patch.hidden === true) hidden.add(id);
+      if (patch.hidden === false) hidden.delete(id);
+      if (patch.lane === 'reset') delete moves[id];
+      if (Object.hasOwn(sequence, patch.lane)) moves[id] = patch.lane;
+      if (patch.details) {
+        if (Object.values(patch.details).some(v => v.trim())) items[id] = {
+          ...patch.details
+        };else delete items[id];
+      }
+    }
+    return {
+      ...overrides,
+      roadmapOverrides: moves,
+      hiddenFindings: [...hidden],
+      planning: {
+        ...overrides.planning,
+        items
+      }
+    };
+  }
+  function documentFor(model) {
+    return model.data.assessmentDecisions || {
+      schemaVersion: '1.0',
+      tenantId: model.data.tenant?.[0]?.TenantId || '',
+      decisions: []
+    };
+  }
+  function validate(doc, model) {
+    const tenant = model.data.tenant?.[0]?.TenantId || model.data.assessmentDecisions?.tenantId;
+    if (!guid(tenant) || !guid(doc?.tenantId) || doc.tenantId.toLowerCase() !== tenant.toLowerCase()) throw new Error('A matching tenant ID is required. Regenerate with the Tenant section.');
+    if (doc.schemaVersion !== '1.0' || !Array.isArray(doc.decisions)) throw new Error('Invalid decision document.');
+    const seen = new Set();
+    for (const d of doc.decisions) {
+      if (!/^[A-Z][A-Z0-9-]+$/.test(field(d.checkId)) || !['AcceptedRisk', 'ManualAttestation'].includes(d.type) || typeof d.observedValue !== 'string' || ![d.setting, d.approvedBy, d.justification, d.evidence].every(v => field(v).trim())) throw new Error('Provide the exact scope, observed value, approver, evidence and justification.');
+      if (!date(d.approvedAt) || !date(d.expiresAt) || Date.parse(d.expiresAt) <= Date.parse(d.approvedAt)) throw new Error('Expiry must follow approval.');
+      const scope = key(d).toUpperCase();
+      if (seen.has(scope)) throw new Error('Duplicate decision scope.');
+      seen.add(scope);
+    }
+    return doc;
+  }
+  function decide(model, doc, row, form) {
+    if (!model.data.tenant?.[0]?.TenantId) throw new Error('Collect the Tenant section before editing decisions.');
+    if (row.isIndicator || !Object.hasOwn(kinds, row.status)) throw new Error('This result is ineligible for a decision.');
+    const matches = model.findings.filter(r => key(r) === key(row));
+    if (matches.length !== 1) throw new Error('Ambiguous scope. More than one observation uses this check and setting.');
+    const decision = {
+      checkId: ptBaseId(row.checkId).toUpperCase(),
+      setting: row.setting,
+      observedValue: String(row.current ?? ''),
+      type: row.status === 'Review' ? 'ManualAttestation' : 'AcceptedRisk',
+      approvedBy: form.approvedBy.trim(),
+      evidence: form.evidence.trim(),
+      justification: form.justification.trim(),
+      approvedAt: form.approvedAt,
+      expiresAt: form.expiresAt
+    };
+    return validate({
+      ...doc,
+      decisions: [...doc.decisions.filter(d => key(d) !== key(row)), decision]
+    }, model);
+  }
+  function ticket(rows, plan) {
+    return rows.map(row => {
+      const item = plan[row.instanceId];
+      return [action(row) + ' · ' + (row.setting || row.checkId), [row.checkId, row.instanceId, row.status, row.severity, sequence[row.effectiveLane]].filter(Boolean).join(' · '), item?.owner ? 'Owner · ' + item.owner : 'Suggested team · ' + team(row), item?.ticket && 'Ticket · ' + item.ticket, row.remediation || 'Review the current configuration and recommended value.', 'Verify · ' + (row.recommended || 'Reassess this check and attach the new evidence.'), item?.notes].filter(Boolean).join('\n');
+    }).join('\n\n');
+  }
+  return {
+    sequence,
+    action,
+    team,
+    normalize,
+    change,
+    documentFor,
+    validate,
+    decide,
+    ticket,
+    key
+  };
+})();
+function useReportWork() {
+  const base = useMemo(() => ReportModel.create(window.REPORT_DATA), []);
+  const [work, setWork] = useState(() => {
+    const {
+      decisions,
+      ...display
+    } = window.REPORT_OVERRIDES || {};
+    const overrides = ReportPlan.normalize(display, base);
+    if (!decisions) return {
+      overrides
+    };
+    try {
+      if (JSON.stringify(decisions) === JSON.stringify(base.data.assessmentDecisions)) return {
+        overrides
+      };
+      if (!base.data.tenant?.[0]?.TenantId) throw new Error('No collected tenant ID for a saved decision.');
+      return {
+        overrides,
+        decisions: ReportPlan.validate(decisions, base)
+      };
+    } catch (err) {
+      return {
+        overrides,
+        warning: 'Saved decisions could not be applied. ' + err.message
+      };
+    }
+  });
+  const markSaved = useCallback(() => setWork(prev => ({
+    ...prev,
+    dirty: false
+  })), []);
+  const [asOf, setAsOf] = useState(Date.now);
+  const updateWork = useCallback(patch => {
+    setWork(prev => ({
+      ...prev,
+      ...patch,
+      dirty: true
+    }));
+    setAsOf(Date.now());
+  }, []);
+  const decisions = work.decisions || ReportPlan.documentFor(base);
+  useEffect(() => {
+    // Recheck on the next approval or expiry and when resuming a suspended tab.
+    const now = Date.now();
+    const times = decisions.decisions.flatMap(d => [Date.parse(d.approvedAt), Date.parse(d.expiresAt)]).filter(t => t > now);
+    const refresh = () => setAsOf(Date.now());
+    const next = times.reduce((a, b) => Math.min(a, b), Infinity);
+    const timer = Number.isFinite(next) ? setTimeout(refresh, Math.min(2147483647, next - now + 1)) : null;
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [decisions, asOf]);
+  const model = useMemo(() => ReportModel.create(base.data, {
+    overrides: work.overrides,
+    decisions: work.decisions,
+    asOf
+  }), [base, work, asOf]);
+  return {
+    model,
+    plan: work.overrides.planning.items,
+    overrides: work.overrides,
+    decisions,
+    updateWork,
+    markSaved,
+    dirty: !!work.dirty,
+    warning: work.warning
+  };
+}
+function planDate(value) {
+  const date = new Date(value);
+  return Number.isFinite(date.getTime()) ? date.toISOString().slice(0, 19) : '';
+}
+function PlanEditor({
+  model,
+  row,
+  plan,
+  updateWork,
+  overrides,
+  decisions,
+  navigate,
+  notify,
+  copyText,
+  openFinding,
+  back,
+  canGoBack
+}) {
+  const item = plan[row.instanceId] || {};
+  const d = row.decision;
+  const [error, setError] = useState('');
+  const [decisionOpen, setDecisionOpen] = useState(false);
+  const eligible = ['Fail', 'Warning', 'Review'].includes(row.status) && !row.isIndicator;
+  const type = row.status === 'Review' ? 'Manual attestation' : 'Accept risk';
+  function savePlan(e) {
+    e.preventDefault();
+    const form = new FormData(e.currentTarget);
+    const details = {
+      owner: form.get('owner').trim(),
+      ticket: form.get('ticket').trim(),
+      notes: form.get('notes').trim()
+    };
+    updateWork({
+      overrides: ReportPlan.change(overrides, [row.instanceId], {
+        details,
+        lane: form.get('lane')
+      })
+    });
+    notify('Saved to this plan');
+  }
+  function saveDecision(e) {
+    e.preventDefault();
+    const fields = Object.fromEntries(new FormData(e.currentTarget));
+    try {
+      const doc = ReportPlan.decide(model, decisions, row, {
+        ...fields,
+        approvedAt: new Date(fields.approvedAt + 'Z').toISOString(),
+        expiresAt: new Date(fields.expiresAt + 'Z').toISOString()
+      });
+      updateWork({
+        decisions: doc
+      });
+      setDecisionOpen(false);
+      setError('');
+      notify('Decision recorded');
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+  return /*#__PURE__*/React.createElement("section", {
+    className: "plan-editor"
+  }, /*#__PURE__*/React.createElement("h1", null, row.setting || row.checkId), /*#__PURE__*/React.createElement("p", null, row.checkId, " · ", row.status, " · ", row.severity, " severity · ", row.effort || 'Unspecified', " effort"), /*#__PURE__*/React.createElement("div", {
+    className: "flex"
+  }, /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => openFinding(row.instanceId, 'evidence')
+  }, "Review evidence"), /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => copyText(ReportPlan.ticket([row], plan))
+  }, "Copy ticket")), /*#__PURE__*/React.createElement("div", {
+    className: "plan-columns"
+  }, /*#__PURE__*/React.createElement("form", {
+    className: "card plan-form",
+    onSubmit: savePlan
+  }, /*#__PURE__*/React.createElement("h2", null, "Local plan"), /*#__PURE__*/React.createElement("p", null, row.remediation || 'Review the recorded configuration.'), /*#__PURE__*/React.createElement("p", null, "Verify · ", row.recommended || 'Reassess this check and attach the new evidence.'), /*#__PURE__*/React.createElement("label", null, "Timing", /*#__PURE__*/React.createElement("select", {
+    name: "lane",
+    defaultValue: overrides.roadmapOverrides[row.instanceId] || 'reset'
+  }, /*#__PURE__*/React.createElement("option", {
+    value: "reset"
+  }, "Original · ", ReportPlan.sequence[row.lane] || 'Unscheduled'), Object.entries(ReportPlan.sequence).map(([key, label]) => /*#__PURE__*/React.createElement("option", {
+    key: key,
+    value: key
+  }, label)))), /*#__PURE__*/React.createElement("label", null, "Owner", /*#__PURE__*/React.createElement("input", {
+    name: "owner",
+    defaultValue: item.owner,
+    placeholder: 'Suggested team · ' + ReportPlan.team(row)
+  })), /*#__PURE__*/React.createElement("label", null, "Ticket reference", /*#__PURE__*/React.createElement("input", {
+    name: "ticket",
+    defaultValue: item.ticket
+  })), /*#__PURE__*/React.createElement("label", null, "Notes", /*#__PURE__*/React.createElement("textarea", {
+    name: "notes",
+    defaultValue: item.notes,
+    rows: 3
+  })), /*#__PURE__*/React.createElement("div", {
+    className: "flex"
+  }, /*#__PURE__*/React.createElement("button", {
+    className: "btn primary",
+    type: "submit"
+  }, "Save plan"), /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    type: "button",
+    onClick: () => canGoBack ? back() : navigate('actions')
+  }, "Done"))), /*#__PURE__*/React.createElement("div", {
+    className: "card plan-form"
+  }, /*#__PURE__*/React.createElement("h2", null, "Assessor decision"), /*#__PURE__*/React.createElement("p", null, "Decisions can remove matching work from the open queue. The observation, verdict and scores remain unchanged."), d && /*#__PURE__*/React.createElement("p", null, /*#__PURE__*/React.createElement("strong", null, d.state), " · ", d.type, " · ", d.approvedBy, " · Expires ", d.expiresAt), eligible ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("p", null, "Observed value · ", String(row.current ?? '')), !decisionOpen ? /*#__PURE__*/React.createElement("button", {
+    className: "btn",
+    onClick: () => setDecisionOpen(true)
+  }, d ? 'Replace decision' : type) : /*#__PURE__*/React.createElement("form", {
+    className: "plan-form",
+    onSubmit: saveDecision
+  }, /*#__PURE__*/React.createElement("strong", null, type, " · ", ptBaseId(row.checkId)), /*#__PURE__*/React.createElement("label", null, "Approved by", /*#__PURE__*/React.createElement("input", {
+    required: true,
+    name: "approvedBy",
+    defaultValue: d?.approvedBy
+  })), /*#__PURE__*/React.createElement("label", null, "Justification", /*#__PURE__*/React.createElement("textarea", {
+    required: true,
+    name: "justification",
+    defaultValue: d?.justification
+  })), /*#__PURE__*/React.createElement("label", null, "Evidence reference", /*#__PURE__*/React.createElement("input", {
+    required: true,
+    name: "evidence",
+    defaultValue: d?.evidence
+  })), /*#__PURE__*/React.createElement("label", null, "Approved at (UTC)", /*#__PURE__*/React.createElement("input", {
+    required: true,
+    type: "datetime-local",
+    step: "1",
+    name: "approvedAt",
+    defaultValue: planDate(Date.now())
+  })), /*#__PURE__*/React.createElement("label", null, "Expires at (UTC)", /*#__PURE__*/React.createElement("input", {
+    required: true,
+    type: "datetime-local",
+    step: "1",
+    name: "expiresAt",
+    defaultValue: planDate(d?.expiresAt)
+  })), error && /*#__PURE__*/React.createElement("p", {
+    role: "alert"
+  }, error), /*#__PURE__*/React.createElement("div", {
+    className: "flex"
+  }, /*#__PURE__*/React.createElement("button", {
+    className: "btn primary",
+    type: "submit"
+  }, "Record decision"), /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    type: "button",
+    onClick: () => setDecisionOpen(false)
+  }, "Cancel")))) : /*#__PURE__*/React.createElement("p", null, "Only Fail, Warning and Review observations support a decision."))));
+}
+function PlanDecisions({
+  model,
+  decisions,
+  updateWork,
+  navigate
+}) {
+  const [error, setError] = useState('');
+  function download() {
+    try {
+      const doc = ReportPlan.validate(decisions, model);
+      const href = URL.createObjectURL(new Blob([JSON.stringify(doc, null, 2)], {
+        type: 'application/json'
+      }));
+      const a = document.createElement('a');
+      a.href = href;
+      a.download = '_Assessment-Decisions.json';
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(href), 30000);
+      setError('');
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+  return /*#__PURE__*/React.createElement("section", {
+    className: "plan-form"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "flex"
+  }, /*#__PURE__*/React.createElement("h2", null, "Assessor decisions (", model.decisions.length, ")"), /*#__PURE__*/React.createElement("button", {
+    className: "btn",
+    onClick: download
+  }, "Download decisions")), /*#__PURE__*/React.createElement("p", null, "Use this JSON file with ", /*#__PURE__*/React.createElement("code", null, "-AssessmentDecisionsPath"), " when regenerating the assessment. Only active matches affect open work."), error && /*#__PURE__*/React.createElement("p", {
+    role: "alert"
+  }, error), model.decisions.map((d, index) => {
+    const matches = model.findings.filter(r => ReportPlan.key(r) === ReportPlan.key(d));
+    return /*#__PURE__*/React.createElement("details", {
+      className: "card",
+      key: ReportPlan.key(d) + index
+    }, /*#__PURE__*/React.createElement("summary", null, d.state, " · ", d.setting, " · ", d.type), /*#__PURE__*/React.createElement("p", null, d.checkId, " · Approved by ", d.approvedBy, " on ", d.approvedAt, ". Expires ", d.expiresAt, "."), /*#__PURE__*/React.createElement("p", null, d.justification), /*#__PURE__*/React.createElement("p", null, "Evidence · ", d.evidence), /*#__PURE__*/React.createElement("p", null, "Original observation · ", d.observedValue), /*#__PURE__*/React.createElement("div", {
+      className: "flex"
+    }, matches.length === 1 && /*#__PURE__*/React.createElement("button", {
+      className: "btn",
+      onClick: () => navigate('actions', {
+        edit: matches[0].instanceId
+      })
+    }, "Review decision"), /*#__PURE__*/React.createElement("button", {
+      className: "shell-link",
+      onClick: () => {
+        if (window.confirm('Remove the assessor decision for ' + d.setting + '?')) {
+          updateWork({
+            decisions: {
+              ...decisions,
+              decisions: decisions.decisions.filter((_, i) => i !== index)
+            }
+          });
+        }
+      }
+    }, "Remove decision")));
+  }));
+}
+
+// Render a fresh print document, so page limits, collapsed sections, dialog
+// visibility and the working screen never determine the printed population.
+function technicalReport(doc, {
+  model,
+  plan = {},
+  overrides
+}, items, full) {
+  const el = (parent, tag, value) => {
+    const node = doc.createElement(tag);
+    if (value != null) node.textContent = String(value);
+    parent.append(node);
+    return node;
+  };
+  doc.title = full ? 'Technical assessment' : 'Selected assessment findings';
+  el(doc.head, 'style', ['@page {margin:16mm} body{font:10pt/1.45 system-ui;overflow-wrap:anywhere;color:#162638}', 'article{border-top:1px solid #aab3be;margin:1rem 0} h1,h2,h3{break-after:avoid}', 'h2{font-size:13pt} h3{font-size:11pt} p{margin:.4rem 0;white-space:pre-wrap}', 'table{border-collapse:collapse;width:100%;table-layout:fixed} thead{display:table-header-group}', 'th,td{border:1px solid #bac8d1;text-align:left;vertical-align:top;padding:.3rem;white-space:pre-wrap}', 'tr{break-inside:avoid} small{color:#394b61}'].join(''));
+  const addTable = (parent, titles, rows) => {
+    const table = el(parent, 'table'),
+      head = el(el(table, 'thead'), 'tr'),
+      body = el(table, 'tbody');
+    for (const title of titles) el(head, 'th', title);
+    for (const values of rows) {
+      const tr = el(body, 'tr');
+      for (const value of values) el(tr, 'td', value ?? '—');
+    }
+  };
+  const {
+    body
+  } = doc;
+  el(body, 'h1', doc.title);
+  if (model.data.reportExtras?.run?.quickScan) el(body, 'p', 'Quick Scan · Critical and high severity only.');
+  el(body, 'p', (model.data.tenant?.[0]?.OrgDisplayName || '') + ' · ' + (model.data.assessedAt || 'Date unavailable'));
+  el(body, 'p', items.length + ' selected findings of ' + model.findings.length + ' collected. Coverage ' + model.collection.state + '.');
+  const hidden = model.findings.filter(row => row.hidden).length;
+  if (hidden) el(body, 'p', hidden + ' hidden findings omitted. Counts still reflect collected results.');
+  el(body, 'small', 'Private technical detail. Includes observation values and evidence.');
+  if (full) {
+    el(body, 'h2', 'Collection');
+    addTable(body, ['Section', 'Collector', 'Status', 'Details'], model.collection.collectors.map(c => [c.Section, c.Collector, c.Status, c.Error]));
+  }
+  function detail(row) {
+    const a = el(body, 'article');
+    el(a, 'h2', [row.checkId, row.setting].filter(Boolean).join(' · '));
+    el(a, 'small', [row.status, row.severity, row.section, row.domain, row.decision?.state].filter(Boolean).join(' · '));
+    const {
+      observed,
+      expected,
+      fields,
+      raw,
+      grants
+    } = ReportEvidence.details(row);
+    const pairs = [['Observed', observed], ['Expected', expected], ['Impact', row.impact], ['Rationale', row.rationale], ['Recommendation', row.remediation], ...fields, ['Raw evidence', raw]];
+    for (const [key, value] of pairs) {
+      if (value == null) continue;
+      el(a, 'h3', key);
+      if (key === 'Observed' && grants) {
+        addTable(a, ['Reported application', 'Permission'], grants.apps.flatMap(g => g.entries.map(token => [g.names[0], token])));
+      } else el(a, 'p', ReportEvidence.text(value) || 'Empty value');
+    }
+    if (row.sourceRef) el(a, 'small', row.sourceRef.fileName + ' · record ' + row.sourceRef.ordinal);
+    for (const ref of row.references || []) if (/^https:\/\//i.test(ref.url)) el(a, 'p', ref.url);
+    if (Object.keys(row.fwMeta || {}).length) {
+      el(a, 'h3', 'Mappings');
+      addTable(a, ['Framework', 'Controls', 'Profiles'], Object.entries(row.fwMeta).map(([k, v]) => [k, [v?.controlId].flat().join(', '), [v?.profiles].flat().join(', ')]));
+    }
+  }
+  for (const item of items) detail(item.row);
+  if (full && model.indicators.length) {
+    el(body, 'h2', 'Investigation results');
+    for (const row of model.indicators) if (!row.hidden) detail(row);
+  }
+  const open = items.filter(e => e.row.actionable);
+  const actions = open.filter(e => ReportBriefing.laneVisible(overrides, e.row.effectiveLane));
+  const omitted = open.length - actions.length;
+  if (omitted) el(body, 'p', omitted + (omitted === 1 ? ' open check' : ' open checks') + ' omitted from the roadmap due to hidden lanes.');
+  if (actions.length) {
+    el(body, 'h2', 'Remediation roadmap');
+    addTable(body, ['Sequence', 'Check', 'Finding', 'Owner', 'Ticket'], actions.map(({
+      row: r
+    }) => [ReportExplore.lanes[r.effectiveLane], r.checkId, r.setting, plan[r.instanceId]?.owner, plan[r.instanceId]?.ticket]));
+  }
+  if (full) {
+    const {
+      data
+    } = model;
+    const show = key => !overrides?.hiddenElements?.includes('appendix-' + key);
+    const inventory = data.reportExtras?.schemaVersion === '1.0' ? data.reportExtras.inventory : null;
+    const fields = (label, values) => {
+      const rows = Object.entries(values || {}).filter(([, v]) => v != null && v !== '');
+      if (!rows.length) return;
+      el(body, 'h3', label);
+      addTable(body, ['Field', 'Value'], rows.map(([k, v]) => [k, ReportEvidence.text(v)]));
+    };
+    el(body, 'h2', 'Tenant inventory');
+    if (show('tenant')) fields('Directory', data.tenant?.[0]);
+    fields('Accounts', {
+      ...data.users?.[0],
+      ...inventory?.users
+    });
+    if (show('mfa-coverage')) {
+      fields('MFA strength', data.mfaStats);
+      fields('Registration and capability', inventory?.registration);
+    }
+    for (const [key, title, items, columns] of [['licenses', 'Licenses', data.licenses, ['License', 'Assigned', 'Total']], ['privileged-roles', 'Privileged role assignments', data['admin-roles'], ['RoleName', 'MemberDisplayName']], ['ca-policies', 'Conditional Access policies', data.ca, ['DisplayName', 'State']], ['email-auth', 'Email authentication', data.dns, ['Domain', 'SPF', 'DKIM', 'DKIMStatus', 'DMARC', 'DMARCPolicy']]]) {
+      if (!show(key) || !Array.isArray(items) || !items.length) continue;
+      el(body, 'h3', title + ' · ' + items.length);
+      addTable(body, columns, items.map(record => columns.map(k => record?.[k])));
+    }
+    fields('Mailbox summary', data.mailboxSummary);
+    fields('Mail flow', data.mailflowStats);
+    fields('Device compliance', data.deviceStats);
+    if (show('hybrid-sync')) fields('Hybrid sync', data.adHybrid);
+    el(body, 'h2', 'Source appendix');
+    addTable(body, ['File', 'Status', 'Records'], model.sources.map(s => [s.fileName, s.availability, s.rowCount]));
+  }
+}
+function printTechnical(props, items, full = false) {
+  const frame = document.createElement('iframe');
+  frame.setAttribute('title', 'Technical print preview');
+  frame.dataset.transient = 'true';
+  frame.style.cssText = 'position:fixed;width:1px;height:1px;left:-20px;top:0;border:none';
+  document.body.append(frame);
+  try {
+    const view = frame.contentWindow;
+    technicalReport(view.document, props, items, full);
+    view.addEventListener('afterprint', () => setTimeout(() => frame.remove(), 0), {
+      once: true
+    });
+    view.print();
+  } catch {
+    frame.remove();
+    props.notify('Printing is unavailable in this browser.');
+  }
+}
 function searchIndex(model) {
   const pages = Object.entries(pageLabels).map(([view, label]) => ({
     view,
@@ -3180,9 +6203,10 @@ function ReportHeader(props) {
   }), /*#__PURE__*/React.createElement("span", null, "Print")))));
 }
 function ReportApp() {
-  const model = useMemo(() => ReportModel.create(window.REPORT_DATA, {
-    overrides: window.REPORT_OVERRIDES || {}
-  }), []);
+  const work = useReportWork();
+  const {
+    model
+  } = work;
   const tenant = model.data.tenant?.[0] || {};
   const prefs = usePreferences(tenant.TenantId || model.data.assessmentDecisions?.tenantId);
   const nav = useReportNavigation(model);
@@ -3248,12 +6272,15 @@ function ReportApp() {
     }
   }, [notify, showPanel]);
   const props = {
-    model,
+    ...work,
     ...nav,
     ...prefs,
     copyText,
     notify
   };
+  const boundary = ReportDelivery.boundary(model);
+  const workbook = boundary.files.find(a => a.kind === 'workbook' && a.availability === 'Available');
+  if (workbook) props.onWorkbook = () => ReportDelivery.original(workbook).catch(() => notify('Cannot verify the original workbook.'));
   const selectTab = tab => nav.openFinding(row.instanceId, tab, route.drawerIds);
   const copyLink = (tab = route.drawerTab) => copyText(location.href.split('#')[0] + findingHash(model, row, tab));
   const toast = /*#__PURE__*/React.createElement("div", {
@@ -3288,7 +6315,17 @@ function ReportApp() {
     year: 'numeric',
     month: 'short',
     day: 'numeric'
-  }), " · ", timestamp.toLocaleTimeString())), model.warnings.map(text => /*#__PURE__*/React.createElement("p", {
+  }), " · ", timestamp.toLocaleTimeString())), boundary.blocked && /*#__PURE__*/React.createElement("div", {
+    className: "private-warning",
+    role: "alert"
+  }, "Unverified private content detected. Do not distribute this report. Embedded sources and file copies are disabled."), boundary.privateRun && /*#__PURE__*/React.createElement("div", {
+    className: "private-warning"
+  }, /*#__PURE__*/React.createElement("strong", null, "Private report"), " · Original assessment data is embedded. Share only with authorized readers."), window.REPORT_OVERRIDES?.copyKind && /*#__PURE__*/React.createElement("div", {
+    className: "copy-label"
+  }, window.REPORT_OVERRIDES.copyKind === 'working' ? 'Working copy' : 'Finalized copy', " · Hashes refer to the original assessment."), work.warning && /*#__PURE__*/React.createElement("p", {
+    className: "shell-warning",
+    role: "alert"
+  }, work.warning), model.warnings.map(text => /*#__PURE__*/React.createElement("p", {
     className: "shell-warning",
     key: text
   }, text)), route.choices ? /*#__PURE__*/React.createElement(FindingChoices, props) : /*#__PURE__*/React.createElement(View, {

@@ -49,6 +49,15 @@ function tableSettings(saved = {}) {
 }
 
 function getPreferences(tenantId) {
+  const savedCopy = window.REPORT_OVERRIDES?.preferences;
+  if (savedCopy && window.REPORT_OVERRIDES?.copyKind === 'working') {
+    return {
+      ...tableSettings(savedCopy),
+      mode:['system','dark','light','contrast'].includes(savedCopy.mode) ? savedCopy.mode : appearance.initial.mode,
+      density:savedCopy.density === 'comfort' ? 'comfort' : 'compact',
+      scale:['normal','large','xlarge'].includes(savedCopy.scale) ? savedCopy.scale : 'normal',
+    };
+  }
   const parse = key => {
     try { return JSON.parse(appearance.read(key)); } catch { return null; }
   };

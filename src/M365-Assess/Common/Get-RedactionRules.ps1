@@ -240,6 +240,14 @@ function ConvertTo-RedactedJson {
         }
 
         foreach ($key in $keys) {
+            # These fields can contain arbitrary notes, raw source rows or
+            # local working state. Pattern redaction cannot make them safe.
+            if ($node -is [System.Text.Json.Nodes.JsonObject] -and
+                $key -in @('assessmentDecisions','decisions','decision','actionable','drillthrough','drillThroughData',
+                           'reportExtras','reportOverrides','reportState','sourceRecord','sourceRows','attachments')) {
+                $null = $node.Remove($key)
+                continue
+            }
             $child = $node[$key]
             if ($null -eq $child) { continue }
             if ($child -isnot [System.Text.Json.Nodes.JsonValue]) {
@@ -272,8 +280,8 @@ function ConvertTo-RedactedReportHtml {
     .DESCRIPTION
         The report is a single file: a JSON data island
         ('window.REPORT_DATA = {...};') followed by the inlined React bundle
-        and CSS. Only the data island carries tenant data, and only it is
-        rewritten. Running the text rules over the whole file would corrupt
+        and CSS. Rebuild candidate reports from an allowlist of data fields
+        without raw tables, attachments, decisions, overrides or source markup. Running the text rules over the whole file would corrupt
         the bundle (the IPv6 pattern matches CSS such as 'a::before').
 
         Returns $null when the data island cannot be located or parsed. The
@@ -307,11 +315,37 @@ function ConvertTo-RedactedReportHtml {
     # '<' is always escaped inside the island, so the first ';</script>' after
     # the assignment is the real end of the data.
     $pattern = '(?s)(<script[^>]*>\s*window\.REPORT_DATA\s*=\s*)(.*?)(;\s*</script>)'
-    $match = [regex]::Match($Html, $pattern)
-    if (-not $match.Success) { return $null }
+    $islands = [regex]::Matches($Html, $pattern)
+    if ($islands.Count -ne 1) { return $null }
 
-    $island = $match.Groups[2]
+    $island = $islands[0].Groups[2]
     try {
+        $data = [System.Text.Json.Nodes.JsonNode]::Parse($island.Value)
+        if ($data -isnot [System.Text.Json.Nodes.JsonObject]) { return $null }
+        $candidate = $data.ContainsKey('reportExtras') -or $Html -match '<html[^>]*\bdata-report-candidate\b'
+        if ($candidate) {
+            if ($data['schemaVersion'].ToString() -ne '1.0' -or $data['reportExtras']['schemaVersion'].ToString() -ne '1.0') {
+                return $null
+            }
+            # Never run text redaction over base64 or local planning state.
+            # Recreate the page from recognized properties with a fresh shell.
+            $allowed = @('schemaVersion','assessedAt','summary','collection','users','score','mfaStats','findings',
+                'indicators','domainStats','frameworks','licenses','mailboxSummary','mailflowStats','sharepointConfig',
+                'adHybrid','deviceStats','trendOptIn','trendData','cmmcHandoff','cmmcCoverage','permissions','headlineFrameworks')
+            foreach ($name in @(foreach ($entry in $data) { $entry.Key })) {
+                if ($name -cnotin $allowed) { $null = $data.Remove($name) }
+            }
+            foreach ($name in 'tenant','dns','ca','admin-roles') {
+                $data[$name] = [System.Text.Json.Nodes.JsonArray]::new()
+            }
+            $data['whiteLabel'] = [System.Text.Json.Nodes.JsonValue]::Create($true)
+            $safe = ConvertTo-RedactedJson -Json $data.ToJsonString() -TenantDisplayName $TenantDisplayName -Salt $Salt
+            . (Join-Path $PSScriptRoot 'Get-ReportTemplate.ps1')
+            return Get-ReportTemplate -Candidate -WhiteLabel -ReportTitle 'Redacted assessment' -ReportDataJson "window.REPORT_DATA = $safe;"
+        }
+        if ($Html -match '(?is)<script[^>]*>\s*window\.REPORT_OVERRIDES\s*=\s*(?!\s*null\s*;\s*</script>)') {
+            return $null
+        }
         $redactedJson = ConvertTo-RedactedJson -Json $island.Value -TenantDisplayName $TenantDisplayName -Salt $Salt
     }
     catch {
