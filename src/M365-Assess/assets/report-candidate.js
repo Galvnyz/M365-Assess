@@ -698,6 +698,823 @@ function ReportDialog({
   })), children));
 }
 
+// Display adapters only. Always retain the recorded values and conservative fallbacks.
+const ReportEvidence = (() => {
+  const present = v => v != null && (typeof v !== 'string' || v.trim() !== '');
+  const text = v => typeof v === 'string' ? v : JSON.stringify(v, null, 2) ?? '';
+  function decode(input) {
+    let value = input;
+    if (typeof value === 'string') {
+      try {
+        value = JSON.parse(value);
+      } catch {/* Plain text from an older producer */}
+      if (typeof value === 'string' && /^[\[{]/.test(value.trim())) {
+        try {
+          value = JSON.parse(value);
+        } catch {/* Preserve the string */}
+      }
+    }
+    return present(value) && !(typeof value === 'object' && !Object.keys(value).length) ? value : null;
+  }
+  function grants(row, value) {
+    if (!/^ENTRA-ENTAPP-010(?:\.\d+)?$/.test(row.checkId) || typeof value !== 'string') return;
+    const m = /^(\d+) finding\(s\): (.+)$/.exec(value);
+    if (!m) return;
+    const entries = m[2].split('; ');
+    if (entries.length !== Number(m[1])) return;
+    const apps = new Map(),
+      rights = new Map();
+    for (const entry of entries) {
+      const parts = /^([^;:\r\n]+): ([\w-]+(?:\.[\w-]+)+)$/.exec(entry);
+      if (!parts || !parts[1].trim() || parts[1].trim() !== parts[1]) return;
+      const [, app, right] = parts;
+      if (!apps.has(app)) apps.set(app, new Set());
+      if (apps.get(app).has(right)) return;
+      apps.get(app).add(right);
+      if (!rights.has(right)) rights.set(right, []);
+      rights.get(right).push(app);
+    }
+    const groups = new Map();
+    let shared = 0;
+    for (const [right, names] of rights) {
+      if (names.length > 1) shared++;
+      names.sort();
+      const key = JSON.stringify(names);
+      if (!groups.has(key)) groups.set(key, {
+        names,
+        entries: []
+      });
+      groups.get(key).entries.push(right);
+    }
+    return {
+      apps: [...apps].map(([app, list]) => ({
+        names: [app],
+        entries: [...list]
+      })),
+      groups: [...groups.values()].sort((a, b) => b.names.length - a.names.length),
+      shared,
+      count: entries.length,
+      distinct: rights.size
+    };
+  }
+  const normalize = v => typeof v === 'string' ? v.trim().toLowerCase() : '';
+  function records(sources, name) {
+    const tables = sources.filter(s => s.fileName === name && s.availability === 'Available');
+    if (tables.length !== 1) return [];
+    const [table] = tables,
+      headers = table.columns || table.headers;
+    if (!Array.isArray(headers) || new Set(headers).size !== headers.length || !Array.isArray(table.rows) || table.rows.length !== table.rowCount) return [];
+    return table.rows.flatMap((cells, i) => Array.isArray(cells) && cells.length === headers.length ? [{
+      data: Object.fromEntries(headers.map((key, j) => [key, cells[j]])),
+      sourceId: table.sourceId,
+      ordinal: i + 1
+    }] : []);
+  }
+  function related(sources) {
+    const roles = records(sources, '04-Admin-Roles.csv').filter(r => r.data.RoleName === 'Global Administrator');
+    const mfa = records(sources, '03-MFA-Report.csv');
+    const id = r => normalize(r.data.MemberId || r.data.UserId || r.data.ObjectId || r.data.Id);
+    const upn = r => normalize(r.data.UserPrincipalName || r.data.MemberUPN);
+    function index(rows, key) {
+      const result = new Map();
+      for (const row of rows) {
+        const k = key(row);
+        if (k) result.set(k, result.has(k) ? null : row);
+      }
+      return result;
+    }
+    const identities = index(mfa, id),
+      names = index(mfa, upn);
+    const roleIds = index(roles, id),
+      roleNames = index(roles, upn);
+    return roles.flatMap(role => {
+      const byId = identities.has(id(role));
+      const reg = byId ? identities.get(id(role)) : names.get(upn(role));
+      if (!reg || (byId ? roleIds.get(id(role)) !== role : roleNames.get(upn(role)) !== role)) return [];
+      if (id(role) && id(reg) && id(reg) !== id(role)) return [];
+      return [{
+        role,
+        reg
+      }];
+    });
+  }
+  function details(row) {
+    const e = row.evidence || {};
+    const observed = present(e.observedValue) ? e.observedValue : row.current;
+    const expected = present(e.expectedValue) ? e.expectedValue : row.recommended;
+    const fields = [['Source', e.evidenceSource], ['Method', e.collectionMethod], ['Collected', e.evidenceTimestamp], ['Permission', e.permissionRequired], ['Confidence', e.confidence], ['Limitations', e.limitations]].filter(([, v]) => present(v));
+    const list = /^(CA-REPORTONLY|ENTRA-STALEADMIN)-001(?:\.\d+)?$/.test(row.checkId) && typeof observed === 'string' && /^((\d+) [^:]+): (.+)$/.exec(observed);
+    const items = list ? list[3].split('; ') : [];
+    const verified = items.length > 1 && items.length === Number(list[2]) && items.every(v => v.trim() && !v.includes(';')) && new Set(items).size === items.length;
+    return {
+      observed,
+      expected,
+      fields,
+      raw: decode(e.raw),
+      grants: grants(row, observed),
+      list: verified ? {
+        heading: list[1],
+        items
+      } : null
+    };
+  }
+  return {
+    details,
+    grants,
+    text,
+    present,
+    related
+  };
+})();
+function GrantComparison({
+  grants
+}) {
+  const [byApp, select] = useState(false);
+  const labels = {
+    'Policy.ReadWrite.ConditionalAccess': 'Conditional Access',
+    'Policy.ReadWrite.AuthenticationMethod': 'Authentication methods',
+    'User.ReadWrite.All': 'Users',
+    'Domain.ReadWrite.All': 'Domains',
+    'Application.ReadWrite.All': 'Applications',
+    'Organization.ReadWrite.All': 'Organization',
+    'RoleManagement.ReadWrite.Directory': 'Directory roles',
+    'DeviceManagementConfiguration.ReadWrite.All': 'Device configuration'
+  };
+  const multi = grants.apps.length > 1;
+  return /*#__PURE__*/React.createElement("section", {
+    "aria-label": "Observed permissions",
+    className: "observed-grants"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "ex-between"
+  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("h3", null, grants.count, " ", grants.count === 1 ? 'grant' : 'grants', " across ", grants.apps.length, " ", multi ? 'apps' : 'app'), /*#__PURE__*/React.createElement("span", {
+    className: "muted"
+  }, grants.distinct, " distinct permissions", multi && ' · ' + grants.shared + ' shared')), multi && /*#__PURE__*/React.createElement("div", {
+    className: "flex"
+  }, ['Compare', 'By app'].map((name, i) => /*#__PURE__*/React.createElement("button", {
+    key: name,
+    type: "button",
+    className: "btn",
+    "aria-pressed": byApp === !!i,
+    onClick: () => select(!!i)
+  }, name)))), (byApp ? grants.apps : grants.groups).map(({
+    names,
+    entries
+  }) => /*#__PURE__*/React.createElement("section", {
+    className: "grant-set",
+    key: JSON.stringify(names)
+  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("strong", null, names.length === 1 ? names[0] + (!byApp && multi ? ' only' : '') : names.length === grants.apps.length ? names.length === 2 ? 'Shared by both apps' : 'Shared by all apps' : 'Shared by ' + names.length + ' apps'), /*#__PURE__*/React.createElement("span", null, entries.length), names.length > 1 && /*#__PURE__*/React.createElement("small", null, names.join(' · '))), /*#__PURE__*/React.createElement("ul", null, entries.map(token => /*#__PURE__*/React.createElement("li", {
+    key: token
+  }, labels[token] && /*#__PURE__*/React.createElement("span", null, labels[token]), /*#__PURE__*/React.createElement("code", null, token)))))), /*#__PURE__*/React.createElement("p", {
+    className: "muted"
+  }, "Grouped by recorded display name. Check the original observation if apps share a name."));
+}
+function EvidencePairs({
+  pairs
+}) {
+  return /*#__PURE__*/React.createElement("dl", {
+    className: "ex-pairs"
+  }, pairs.map(([label, v]) => /*#__PURE__*/React.createElement("div", {
+    key: label
+  }, /*#__PURE__*/React.createElement("dt", null, label), /*#__PURE__*/React.createElement("dd", null, Array.isArray(v) && v.length ? /*#__PURE__*/React.createElement("ul", null, v.map((item, i) => /*#__PURE__*/React.createElement("li", {
+    key: i
+  }, ReportEvidence.text(item)))) : ReportEvidence.text(v)))));
+}
+function RecordedEvidence({
+  row,
+  model,
+  navigate,
+  route,
+  copyText
+}) {
+  const {
+    observed,
+    expected,
+    fields,
+    raw,
+    grants,
+    list
+  } = ReportEvidence.details(row);
+  const admin = /^ENTRA-ADMIN-004(?:\.\d+)?$/.test(row.checkId);
+  const related = useMemo(() => {
+    if (!admin) return [];
+    if (typeof ReportAssessment === 'undefined') return ReportEvidence.related(model.sources);
+    const sources = ReportAssessment.sources(model).filter(s => ['04-Admin-Roles.csv', '03-MFA-Report.csv'].includes(s.fileName));
+    return ReportEvidence.related(sources.map(s => ({
+      ...s,
+      rows: ReportAssessment.tableFor(model, s)?.rows
+    })));
+  }, [admin, model]);
+  const source = row.sourceRef;
+  const go = ref => navigate('assessment', {
+    tab: 'sources',
+    sourceId: ref.sourceId,
+    ordinal: ref.ordinal
+  });
+  const hasGuide = (admin || /^ENTRA-ENTAPP-010(?:\.\d+)?$/.test(row.checkId)) && !fields.some(([label]) => ['Source', 'Method'].includes(label));
+  const summary = observed === '' ? 'Empty value' : observed ?? 'No observation recorded';
+  return /*#__PURE__*/React.createElement("div", {
+    className: "ex-detail"
+  }, grants ? /*#__PURE__*/React.createElement(GrantComparison, {
+    grants: grants
+  }) : list ? /*#__PURE__*/React.createElement("section", null, /*#__PURE__*/React.createElement("h3", null, list.heading), /*#__PURE__*/React.createElement("ul", null, list.items.map(item => /*#__PURE__*/React.createElement("li", {
+    key: item
+  }, item)))) : null, /*#__PURE__*/React.createElement(EvidencePairs, {
+    pairs: [...(!grants && !list ? [['Observed value', summary]] : []), ...(ReportEvidence.present(expected) ? [['Expected value', expected]] : [])]
+  }), fields.length > 0 && /*#__PURE__*/React.createElement("section", null, /*#__PURE__*/React.createElement("h3", null, "Recorded details"), /*#__PURE__*/React.createElement(EvidencePairs, {
+    pairs: fields
+  })), hasGuide && /*#__PURE__*/React.createElement("section", {
+    className: "ex-note"
+  }, /*#__PURE__*/React.createElement("h3", null, "How this check works"), /*#__PURE__*/React.createElement("p", null, admin ? 'The collector checks Global Administrators against Microsoft Graph registration records for MFA and phishing-resistant methods.' : 'The collector checks service principals owned by the tenant, excluding managed identities. It resolves app role assignments and compares them with the Tier 0 permission list.'), /*#__PURE__*/React.createElement("small", null, "Check design from ", admin ? 'EntraAdminRoleChecks.ps1' : 'Get-EntAppSecurityConfig.ps1', " at 95c3f19. This run omitted the source and method.")), source && /*#__PURE__*/React.createElement("section", null, /*#__PURE__*/React.createElement("h3", null, "Source record"), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "shell-link",
+    onClick: () => go(source)
+  }, source.fileName, " · record ", source.ordinal, " →")), !!related.length && /*#__PURE__*/React.createElement("details", {
+    open: !!route.showRelated,
+    onToggle: e => {
+      if (!!route.showRelated !== e.currentTarget.open) navigate(route.view, {
+        ...route,
+        showRelated: e.currentTarget.open
+      }, true);
+    }
+  }, /*#__PURE__*/React.createElement("summary", null, "Related administrator records (", related.length, ")"), /*#__PURE__*/React.createElement("p", null, "Unique matches in this assessment by object ID or user principal name. Includes registered administrators."), /*#__PURE__*/React.createElement("div", {
+    className: "table-wrap"
+  }, /*#__PURE__*/React.createElement("table", null, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, /*#__PURE__*/React.createElement("th", null, "Global Administrator"), /*#__PURE__*/React.createElement("th", null, "Registered"), /*#__PURE__*/React.createElement("th", null, "Method strength"))), /*#__PURE__*/React.createElement("tbody", null, related.map(({
+    role,
+    reg
+  }) => /*#__PURE__*/React.createElement("tr", {
+    key: role.ordinal
+  }, /*#__PURE__*/React.createElement("th", {
+    scope: "row"
+  }, /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => go(role)
+  }, role.data.MemberDisplayName || role.data.MemberUPN || 'View role')), /*#__PURE__*/React.createElement("td", null, String(reg.data.IsMfaRegistered ?? 'Unavailable')), /*#__PURE__*/React.createElement("td", null, /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => go(reg)
+  }, reg.data.MfaStrength || 'View registration')))))))), raw !== null && /*#__PURE__*/React.createElement("details", null, /*#__PURE__*/React.createElement("summary", null, "Raw evidence"), /*#__PURE__*/React.createElement("pre", null, ReportEvidence.text(raw))), /*#__PURE__*/React.createElement("details", null, /*#__PURE__*/React.createElement("summary", null, "Original observation"), /*#__PURE__*/React.createElement("pre", null, ReportEvidence.text(observed))), /*#__PURE__*/React.createElement("button", {
+    className: "btn",
+    onClick: () => copyText(JSON.stringify({
+      checkId: row.checkId,
+      source,
+      observed,
+      expected,
+      ...row.evidence
+    }, null, 2))
+  }, "Copy evidence"));
+}
+
+// Shared filtered population for the list, drawer navigation, print and downloads.
+const ReportExplore = (() => {
+  const labels = {
+    status: 'Status',
+    finding: 'Finding',
+    domain: 'Domain',
+    controlId: 'Control #',
+    checkId: 'Check ID',
+    sequence: 'Sequence',
+    severity: 'Severity',
+    frameworks: 'Frameworks'
+  };
+  const filterNames = {
+    status: 'Status',
+    sequence: 'Sequence',
+    severity: 'Severity',
+    framework: 'Framework',
+    domain: 'Domain',
+    profile: 'Profile',
+    area: 'Security area',
+    effort: 'Effort'
+  };
+  const lanes = {
+    now: 'Now',
+    soon: 'Next',
+    later: 'Later'
+  };
+  const list = v => (Array.isArray(v) ? v : v == null ? [] : [v]).filter(Boolean);
+  const facets = new WeakMap();
+  function index(model) {
+    if (facets.has(model)) return facets.get(model);
+    const areas = reportViews.areas?.(model) || [];
+    const areaIds = new Map();
+    for (const area of areas) for (const id of area.ids) {
+      if (!areaIds.has(id)) areaIds.set(id, []);
+      areaIds.get(id).push(area.id);
+    }
+    const names = new Map((model.data.frameworks || []).map(def => [def.frameworkId || def.id, def.label]));
+    const groups = Object.fromEntries(Object.keys(filterNames).map(k => [k, new Set()]));
+    const entries = model.findings.filter(row => !row.hidden).map(row => {
+      const meta = Object.entries(row.fwMeta || {});
+      const controls = [...new Set(meta.flatMap(([, m]) => list(m?.controlId)))];
+      const framework = [...new Set([...list(row.frameworks), ...meta.map(([k]) => k)])];
+      const values = {
+        status: list(row.status),
+        sequence: list(row.effectiveLane),
+        severity: list(row.severity),
+        framework,
+        domain: list(row.domain),
+        profile: [...new Set(meta.flatMap(([, m]) => list(m?.profiles)))],
+        area: areaIds.get(row.instanceId) || [],
+        effort: list(row.effort)
+      };
+      for (const [key, options] of Object.entries(values)) for (const option of options) groups[key].add(option);
+      const cells = {
+        status: row.status,
+        finding: row.setting,
+        domain: row.domain,
+        controlId: controls.join(', '),
+        checkId: row.checkId,
+        sequence: lanes[row.effectiveLane],
+        severity: row.severity,
+        frameworks: framework.map(id => names.get(id) || id).join(', ')
+      };
+      const text = [...Object.values(cells), ...Object.values(values).flat(), row.category, row.section, row.current, row.recommended, row.remediation, row.sourceRef?.fileName, row.evidence?.evidenceSource].join(' ').toLowerCase();
+      return {
+        row,
+        text,
+        values,
+        cells
+      };
+    });
+    const name = (k, v) => k === 'area' ? areas.find(a => a.id === v)?.label || v : k === 'framework' ? names.get(v) || v : k === 'sequence' ? lanes[v] || v : v;
+    const out = {
+      name,
+      entries,
+      groups
+    };
+    facets.set(model, out);
+    return out;
+  }
+  function select(model, route, preferences) {
+    const {
+      entries
+    } = index(model);
+    const scope = Array.isArray(route.ids) ? new Set(route.ids) : null;
+    const filters = route.filters || (scope ? {} : preferences.filters || {});
+    const wanted = Object.entries(filters || {}).filter(([k, v]) => Object.hasOwn(filterNames, k) && v.length);
+    const words = (route.query || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const results = entries.filter(({
+      row,
+      text,
+      values
+    }) => {
+      if (scope && !scope.has(row.instanceId)) return false;
+      if (!words.every(w => text.includes(w))) return false;
+      if (!wanted.every(([key, set]) => values[key].some(id => set.includes(id)))) return false;
+      if (filters.framework?.length && filters.profile?.length) {
+        return filters.framework.some(id => list(row.fwMeta?.[id]?.profiles).some(p => filters.profile.includes(p)));
+      }
+      return true;
+    });
+    const sort = preferences.sort;
+    if (sort?.key) {
+      const collate = new Intl.Collator(undefined, {
+        numeric: true,
+        sensitivity: 'base'
+      });
+      results.sort((a, b) => (sort.dir === 'desc' ? -1 : 1) * collate.compare(a.cells[sort.key] ?? '', b.cells[sort.key] ?? ''));
+    }
+    return results;
+  }
+  function csv(entries) {
+    const cell = value => {
+      const v = String(value ?? '');
+      return '"' + (/^\s*[=+@-]|^[\t\r\n]/.test(v) ? "'" : '') + v.replaceAll('"', '""') + '"';
+    };
+    return '\uFEFF' + [Object.values(labels), ...entries.map(e => Object.keys(labels).map(k => e.cells[k]))].map(cells => cells.map(cell).join(',')).join('\r\n');
+  }
+  function download(entries) {
+    const url = URL.createObjectURL(new Blob([csv(entries)], {
+      type: 'text/csv;charset=utf-8'
+    }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'Assessment-Findings.csv';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+  }
+  return {
+    index,
+    select,
+    labels,
+    filterNames,
+    lanes,
+    csv,
+    download
+  };
+})();
+function ExploreTableSettings({
+  preferences: p,
+  setPreferences: update
+}) {
+  return /*#__PURE__*/React.createElement("details", {
+    className: "ex-config"
+  }, /*#__PURE__*/React.createElement("summary", null, "Columns"), /*#__PURE__*/React.createElement("div", {
+    className: "ex-options"
+  }, p.colOrder.map((key, i) => {
+    const label = ReportExplore.labels[key],
+      visible = !p.colHidden.includes(key);
+    const move = by => {
+      const order = [...p.colOrder];
+      order.splice(i, 1);
+      order.splice(i + by, 0, key);
+      update({
+        colOrder: order
+      });
+    };
+    return /*#__PURE__*/React.createElement("div", {
+      key: key,
+      className: "ex-option"
+    }, /*#__PURE__*/React.createElement("label", null, /*#__PURE__*/React.createElement("input", {
+      type: "checkbox",
+      checked: visible,
+      disabled: key === 'finding',
+      onChange: () => update({
+        colHidden: visible ? [...p.colHidden, key] : p.colHidden.filter(k => k !== key)
+      })
+    }), " ", label), /*#__PURE__*/React.createElement("input", {
+      type: "range",
+      min: "80",
+      max: "600",
+      step: "10",
+      "aria-label": label + ' width',
+      disabled: !visible,
+      value: p.colWidths[key] ?? (key === 'finding' ? 320 : 150),
+      onChange: e => update({
+        colWidths: {
+          ...p.colWidths,
+          [key]: Number(e.target.value)
+        }
+      })
+    }), /*#__PURE__*/React.createElement("button", {
+      className: "btn",
+      "aria-label": 'Move ' + label + ' left',
+      disabled: !i,
+      onClick: () => move(-1)
+    }, "←"), /*#__PURE__*/React.createElement("button", {
+      className: "btn",
+      "aria-label": 'Move ' + label + ' right',
+      disabled: i === p.colOrder.length - 1,
+      onClick: () => move(1)
+    }, "→"));
+  }), /*#__PURE__*/React.createElement("button", {
+    className: "btn",
+    onClick: () => update({
+      colHidden: ['checkId', 'frameworks'],
+      colWidths: {},
+      sort: null,
+      colOrder: Object.keys(ReportExplore.labels)
+    })
+  }, "Reset columns and sorting")));
+}
+function ExploreMatch({
+  value,
+  query
+}) {
+  const str = String(value ?? '—');
+  const parts = query.trim().split(/\s+/).filter(Boolean).map(w => w.replace(/[.*+?^$()|[\]{}\\]/g, '\\$&'));
+  if (!parts.length) return str;
+  return str.split(new RegExp('(' + parts.join('|') + ')', 'gi')).map((s, i) => i % 2 ? /*#__PURE__*/React.createElement("mark", {
+    key: i
+  }, s) : s);
+}
+function ExplorePage(props) {
+  const {
+    model,
+    route,
+    preferences: p,
+    setPreferences: update,
+    navigate,
+    openFinding
+  } = props;
+  const {
+    groups,
+    name,
+    entries
+  } = ReportExplore.index(model);
+  const query = route.query || '';
+  const scoped = Array.isArray(route.ids);
+  const filters = route.filters || (scoped ? {} : p.filters);
+  const rows = useMemo(() => ReportExplore.select(model, route, p), [model, route.ids, query, filters, p]);
+  const size = route.pageSize || 25;
+  const pages = Math.max(1, Math.ceil(rows.length / size));
+  const page = Math.min(route.page || 1, pages);
+  const fields = p.colOrder.filter(k => !p.colHidden.includes(k));
+  const change = opts => navigate('explore', {
+    ...route,
+    page: 1,
+    ...opts
+  }, true);
+  const setFilters = next => {
+    if (scoped || route.filters) change({
+      filters: next
+    });else {
+      update({
+        filters: next
+      });
+      change({
+        filters: undefined
+      });
+    }
+  };
+  const tags = Object.entries(filters).flatMap(([key, values]) => values.map(value => [key, value]));
+  const toggle = (key, value) => {
+    const sel = filters[key] || [];
+    setFilters({
+      ...filters,
+      [key]: sel.includes(value) ? sel.filter(v => v !== value) : [...sel, value]
+    });
+  };
+  const sort = key => update({
+    sort: {
+      key,
+      dir: p.sort?.key === key && p.sort.dir === 'asc' ? 'desc' : 'asc'
+    }
+  });
+  const ids = rows.map(r => r.row.instanceId);
+  const pageLink = (row, tab) => openFinding(row.instanceId, tab, ids);
+  const selected = scoped ? new Set(route.ids) : null;
+  const areaRows = key => Array.from(groups[key]).map(value => {
+    const matches = entries.filter(e => e.values[key].includes(value) && (!selected || selected.has(e.row.instanceId)));
+    const measured = ReportModel.summarize(matches.map(r => r.row));
+    return /*#__PURE__*/React.createElement("button", {
+      key: value,
+      className: "card",
+      onClick: () => change({
+        section: 'findings',
+        filters: {
+          [key]: [value]
+        },
+        query: ''
+      })
+    }, /*#__PURE__*/React.createElement("strong", null, name(key, value)), /*#__PURE__*/React.createElement("span", null, matches.length, " findings · ", measured.open, " open"), /*#__PURE__*/React.createElement("small", null, measured.observed.denominator ? measured.observed.percent + '% passing' : 'No measured checks'));
+  });
+  const section = route.section || 'findings';
+  return /*#__PURE__*/React.createElement("section", {
+    className: "ex-page"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "ex-between"
+  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("span", {
+    className: "eyebrow"
+  }, "Assessment results"), /*#__PURE__*/React.createElement("h1", null, route.title || route.label || 'Explore')), scoped && /*#__PURE__*/React.createElement("button", {
+    className: "btn",
+    onClick: () => {
+      update({
+        filters: {}
+      });
+      navigate('explore');
+    }
+  }, "Show all findings")), /*#__PURE__*/React.createElement("div", {
+    className: "tabs"
+  }, Object.entries({
+    findings: 'Findings',
+    area: 'Security areas',
+    domain: 'Domains'
+  }).map(([key, label]) => /*#__PURE__*/React.createElement("button", {
+    key: key,
+    "aria-pressed": section === key,
+    onClick: () => change({
+      section: key
+    })
+  }, label))), section !== 'findings' ? /*#__PURE__*/React.createElement("div", {
+    className: "ex-summary"
+  }, groups[section]?.size ? areaRows(section) : /*#__PURE__*/React.createElement("p", null, "No ", section, " groups for the collected checks.")) : /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+    className: "ex-toolbar"
+  }, /*#__PURE__*/React.createElement("input", {
+    type: "search",
+    "aria-label": "Filter findings",
+    placeholder: "Search checks, values, controls or sources",
+    value: query,
+    onChange: e => change({
+      query: e.target.value
+    }),
+    onKeyDown: e => {
+      if (e.key === 'Enter' && rows.length) pageLink(rows[e.shiftKey ? rows.length - 1 : 0].row, 'finding');
+    }
+  }), /*#__PURE__*/React.createElement("button", {
+    className: "btn",
+    onClick: () => {
+      setFilters({});
+      change({
+        query: '',
+        filters: scoped || route.filters ? {} : undefined
+      });
+    }
+  }, "Reset filters"), /*#__PURE__*/React.createElement("button", {
+    className: "btn",
+    disabled: !rows.length,
+    onClick: () => ReportExplore.download(rows)
+  }, "Export ", rows.length, " results")), /*#__PURE__*/React.createElement("div", {
+    className: "ex-filterbar"
+  }, Object.entries(groups).map(([key, values]) => values.size ? /*#__PURE__*/React.createElement("details", {
+    key: key
+  }, /*#__PURE__*/React.createElement("summary", null, ReportExplore.filterNames[key], filters[key]?.length ? ' (' + filters[key].length + ')' : ''), /*#__PURE__*/React.createElement("div", null, [...values].sort().map(v => /*#__PURE__*/React.createElement("label", {
+    key: v
+  }, /*#__PURE__*/React.createElement("input", {
+    type: "checkbox",
+    checked: filters[key]?.includes(v) || false,
+    onChange: () => toggle(key, v)
+  }), " ", name(key, v))))) : null)), !!tags.length && /*#__PURE__*/React.createElement("div", {
+    className: "flex"
+  }, tags.map(([key, v]) => /*#__PURE__*/React.createElement("button", {
+    key: key + v,
+    className: "btn",
+    onClick: () => toggle(key, v)
+  }, name(key, v), " ×"))), /*#__PURE__*/React.createElement("div", {
+    className: "ex-between"
+  }, /*#__PURE__*/React.createElement("strong", {
+    role: "status"
+  }, rows.length, " of ", scoped ? route.ids.length : entries.length, " findings"), /*#__PURE__*/React.createElement(ExploreTableSettings, props)), rows.length ? /*#__PURE__*/React.createElement("div", {
+    className: "table-wrap ex-results",
+    tabIndex: "0",
+    "aria-label": "Filtered findings",
+    role: "region"
+  }, /*#__PURE__*/React.createElement("table", null, /*#__PURE__*/React.createElement("colgroup", null, fields.map(key => /*#__PURE__*/React.createElement("col", {
+    key: key,
+    style: {
+      width: p.colWidths[key] || (key === 'finding' ? 330 : 140)
+    }
+  }))), /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, fields.map(key => /*#__PURE__*/React.createElement("th", {
+    scope: "col",
+    key: key,
+    "aria-sort": p.sort?.key === key ? p.sort.dir === 'asc' ? 'ascending' : 'descending' : 'none'
+  }, /*#__PURE__*/React.createElement("button", {
+    onClick: () => sort(key)
+  }, ReportExplore.labels[key], " ", p.sort?.key === key ? p.sort.dir === 'asc' ? '↑' : '↓' : '↕'))))), /*#__PURE__*/React.createElement("tbody", null, rows.slice((page - 1) * size, page * size).map(({
+    row,
+    cells
+  }) => /*#__PURE__*/React.createElement("tr", {
+    key: row.instanceId
+  }, fields.map(key => /*#__PURE__*/React.createElement("td", {
+    key: key,
+    "data-col": key
+  }, key === 'finding' ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => pageLink(row, 'finding')
+  }, /*#__PURE__*/React.createElement(ExploreMatch, {
+    value: row.setting || row.checkId,
+    query: query
+  })), /*#__PURE__*/React.createElement("small", null, /*#__PURE__*/React.createElement(ExploreMatch, {
+    value: row.checkId,
+    query: query
+  }), row.decision && ' · ' + row.decision.type + ' (' + row.decision.state + ')'), /*#__PURE__*/React.createElement("button", {
+    className: "ex-evidence",
+    onClick: () => pageLink(row, 'evidence')
+  }, "Evidence →")) : /*#__PURE__*/React.createElement("span", {
+    "data-result": key === 'status' ? row.status : undefined
+  }, /*#__PURE__*/React.createElement(ExploreMatch, {
+    value: cells[key] || '—',
+    query: query
+  }))))))))) : /*#__PURE__*/React.createElement("div", {
+    className: "card"
+  }, "No matching results. Check the selected scope or reset filters."), /*#__PURE__*/React.createElement("div", {
+    className: "ex-between"
+  }, /*#__PURE__*/React.createElement("label", null, "Rows per page ", /*#__PURE__*/React.createElement("select", {
+    value: size,
+    onChange: e => change({
+      pageSize: Number(e.target.value)
+    })
+  }, [25, 50, 100].map(n => /*#__PURE__*/React.createElement("option", {
+    key: n
+  }, n)))), /*#__PURE__*/React.createElement("div", {
+    className: "flex"
+  }, /*#__PURE__*/React.createElement("button", {
+    className: "btn",
+    disabled: page <= 1,
+    onClick: () => change({
+      page: page - 1
+    })
+  }, "Previous"), /*#__PURE__*/React.createElement("span", null, "Page ", page, " of ", pages), /*#__PURE__*/React.createElement("button", {
+    className: "btn",
+    disabled: page >= pages,
+    onClick: () => change({
+      page: page + 1
+    })
+  }, "Next")))));
+}
+reportViews.explore = ExplorePage;
+function FindingOverview({
+  row,
+  selectTab,
+  plan
+}) {
+  const {
+    grants,
+    observed,
+    expected,
+    list
+  } = ReportEvidence.details(row);
+  const refs = (row.references || []).filter(ref => {
+    try {
+      return new URL(ref.url).protocol === 'https:';
+    } catch {
+      return false;
+    }
+  });
+  const lines = String(row.remediation || '').split(/(\x60\x60\x60[\s\S]*?\x60\x60\x60|\x60[^\x60\n]+\x60)/);
+  const note = row.decision;
+  const planning = plan?.[row.instanceId] || {};
+  const pairs = [['Current', grants ? grants.count + ' grants across ' + grants.apps.length + ' apps' : list?.heading || (observed === '' ? 'Empty value' : observed ?? 'No observation recorded')], ['Recommended', expected], ['Owner', planning.owner || row.owner], ['Ticket', planning.ticket || row.ticket], ['Risk', row.impact], ['Rationale', row.rationale], ['Category', row.category], ['Effort', row.effort], ['Section', row.section]].filter(([, v]) => ReportEvidence.present(v));
+  return /*#__PURE__*/React.createElement("div", {
+    className: "ex-detail"
+  }, row.intentDesign && /*#__PURE__*/React.createElement("section", {
+    className: "ex-note"
+  }, /*#__PURE__*/React.createElement("strong", null, "Configured by design"), /*#__PURE__*/React.createElement("p", null, row.intentRationale)), note && /*#__PURE__*/React.createElement("section", {
+    className: "ex-note"
+  }, /*#__PURE__*/React.createElement("strong", null, note.type, " · ", note.state), /*#__PURE__*/React.createElement("p", null, note.justification), /*#__PURE__*/React.createElement("small", null, note.approvedBy, " ", note.expiresAt && ' · Expires ' + note.expiresAt)), /*#__PURE__*/React.createElement(EvidencePairs, {
+    pairs: pairs
+  }), (grants || list) && /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => selectTab('evidence')
+  }, grants ? 'Compare permissions' : 'Show list', " →"), row.remediation && /*#__PURE__*/React.createElement("section", null, /*#__PURE__*/React.createElement("h3", null, "Recommended steps"), /*#__PURE__*/React.createElement("div", {
+    className: "ex-guidance"
+  }, lines.map((line, i) => line.startsWith('\x60\x60\x60') ? /*#__PURE__*/React.createElement("pre", {
+    key: i
+  }, line.slice(3, -3)) : line.startsWith('\x60') ? /*#__PURE__*/React.createElement("code", {
+    key: i
+  }, line.slice(1, -1)) : line))), !!refs.length && /*#__PURE__*/React.createElement("section", null, /*#__PURE__*/React.createElement("h3", null, "References"), refs.map((ref, i) => /*#__PURE__*/React.createElement("p", {
+    key: i
+  }, /*#__PURE__*/React.createElement("a", {
+    href: ref.url,
+    rel: "noopener noreferrer",
+    target: "_blank"
+  }, ref.title || ref.url, " ↗")))));
+}
+function ExploreFinding(props) {
+  const {
+    row,
+    selectTab,
+    tab,
+    ids,
+    openFinding,
+    copyLink,
+    copyText,
+    model,
+    navigate
+  } = props;
+  const position = ids.indexOf(row.instanceId);
+  const tabs = {
+    finding: 'Finding',
+    evidence: 'Evidence',
+    mappings: 'Mappings',
+    history: 'History'
+  };
+  const Mapping = reportViews.mappings,
+    History = reportViews.history;
+  const ticket = [row.checkId + ' · ' + row.setting, row.status + ' · ' + row.severity, 'Observed: ' + ReportEvidence.text(row.current), 'Expected: ' + ReportEvidence.text(row.recommended), row.remediation, ...(row.references || []).map(ref => ref.url).filter(url => /^https:\/\//i.test(url))].filter(Boolean).join('\n');
+  const body = useRef(null);
+  useLayoutEffect(() => {
+    const dialog = body.current?.closest('dialog');
+    if (dialog) dialog.scrollTop = 0;
+  }, [row.instanceId, tab]);
+  return /*#__PURE__*/React.createElement("article", {
+    className: "ex-drawer",
+    ref: body
+  }, /*#__PURE__*/React.createElement("header", null, /*#__PURE__*/React.createElement("p", {
+    className: "eyebrow"
+  }, row.domain || row.section, " · ", row.checkId), /*#__PURE__*/React.createElement("h2", null, row.setting), /*#__PURE__*/React.createElement("div", {
+    className: "flex"
+  }, /*#__PURE__*/React.createElement("strong", {
+    "data-result": row.status
+  }, row.status), /*#__PURE__*/React.createElement("span", null, row.severity), /*#__PURE__*/React.createElement("span", null, ReportExplore.lanes[row.effectiveLane], " · ", row.effort, " effort")), /*#__PURE__*/React.createElement("div", {
+    className: "flex"
+  }, !row.isIndicator && reportViews.actions && /*#__PURE__*/React.createElement("button", {
+    className: "btn primary",
+    onClick: () => navigate('actions', {
+      ids: [row.instanceId],
+      edit: row.instanceId
+    })
+  }, "Plan or record decision"), /*#__PURE__*/React.createElement("button", {
+    className: "btn",
+    onClick: () => copyText(ticket)
+  }, "Copy ticket"), /*#__PURE__*/React.createElement("button", {
+    className: "btn",
+    onClick: () => copyLink()
+  }, "Copy link"))), /*#__PURE__*/React.createElement("div", {
+    className: "tabs"
+  }, Object.entries(tabs).map(([key, label]) => /*#__PURE__*/React.createElement("button", {
+    key: key,
+    "aria-pressed": key === tab,
+    onClick: () => selectTab(key)
+  }, label))), /*#__PURE__*/React.createElement("div", {
+    key: row.instanceId + ':' + tab
+  }, tab === 'finding' && /*#__PURE__*/React.createElement(FindingOverview, props), tab === 'evidence' && /*#__PURE__*/React.createElement(RecordedEvidence, props), tab === 'mappings' && (Mapping ? /*#__PURE__*/React.createElement(Mapping, props) : /*#__PURE__*/React.createElement(EvidencePairs, {
+    pairs: Object.entries(row.fwMeta || {})
+  })), tab === 'history' && (History ? /*#__PURE__*/React.createElement(History, props) : /*#__PURE__*/React.createElement("p", null, model.data.assessedAt, " · ", row.status, ". No linked baseline for this observation."))), position >= 0 && ids.length > 1 && /*#__PURE__*/React.createElement("footer", {
+    className: "ex-between"
+  }, /*#__PURE__*/React.createElement("button", {
+    className: "btn",
+    disabled: !position,
+    onClick: () => openFinding(ids[position - 1], tab, ids)
+  }, "← Previous"), /*#__PURE__*/React.createElement("span", {
+    role: "status"
+  }, position + 1, " of ", ids.length), /*#__PURE__*/React.createElement("button", {
+    className: "btn",
+    disabled: position === ids.length - 1,
+    onClick: () => openFinding(ids[position + 1], tab, ids)
+  }, "Next →")));
+}
+reportViews.finding = ExploreFinding;
+
 // Read-only index for partial builds. Registering a complete view replaces
 // this route without changing navigation, links or keyboard behavior.
 function ResultIndex({
