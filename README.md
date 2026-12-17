@@ -1,123 +1,97 @@
-# M365 Assess
-
 <div align="center">
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="src/M365-Assess/assets/m365-assess-logo-dark.png" />
-  <source media="(prefers-color-scheme: light)" srcset="src/M365-Assess/assets/m365-assess-logo-light.png" />
-  <img src="src/M365-Assess/assets/m365-assess-logo-light.png" alt="M365 Assess" width="500" />
-</picture>
-
-### Comprehensive M365 Security Assessment Tool
-
-**Read-only Microsoft 365 security assessment for IT consultants and administrators**
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/banner-dark.png">
+    <img src="docs/brand/banner-light.png" width="100%" alt="M365 Assess — Read-only security checks for Microsoft 365">
+  </picture>
+</h1>
 
 [![CI](https://github.com/Galvnyz/M365-Assess/actions/workflows/ci.yml/badge.svg)](https://github.com/Galvnyz/M365-Assess/actions/workflows/ci.yml)
-[![Coverage](https://img.shields.io/badge/coverage-check%20CI-informational)](https://github.com/Galvnyz/M365-Assess/actions/workflows/ci.yml)
-[![PowerShell 7.6+](https://img.shields.io/badge/PowerShell-7.6%2B-blue?logo=powershell&logoColor=white)](https://learn.microsoft.com/en-us/powershell/scripting/install/installing-powershell-on-windows)
-[![Read-Only](https://img.shields.io/badge/Operations-Read--Only-brightgreen)](.)
-[![Version](https://img.shields.io/badge/version-2.15.0-blue)](.)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![PowerShell Gallery](https://img.shields.io/badge/version-2.15.0-blue?labelColor=16243a&color=2864ff)](https://www.powershellgallery.com/packages/M365-Assess)
+[![PowerShell 7.6+](https://img.shields.io/badge/PowerShell-7.6%2B-2864ff?labelColor=16243a)](https://learn.microsoft.com/en-us/powershell/scripting/install/installing-powershell-on-windows)
+[![MIT license](https://img.shields.io/badge/license-MIT-00796e?labelColor=16243a)](LICENSE)
+
+**[Get started](#get-started)** &nbsp; · &nbsp; **[Sample report](docs/sample-report/_Example-Report.html)** &nbsp; · &nbsp; **[Documentation](docs/INDEX.md)** &nbsp; · &nbsp; **[Changelog](CHANGELOG.md)**
 
 </div>
 
----
-
-## What is this?
-
-M365 Assess runs a single read-only command against a Microsoft 365 tenant and produces CSV data, a self-contained branded HTML report, and an XLSX compliance matrix covering identity, email, security, devices, collaboration, and compliance baselines.
+**M365 Assess** checks your Microsoft 365 tenant from PowerShell without changing its settings. Open the offline report to see what needs attention first, inspect the evidence behind a finding, and decide which fixes to tackle next.
 
 <!-- registry-stats:summary:begin -->
-**319 automated security checks** mapped across **20 compliance frameworks** — counts generated from [`controls/registry.json`](src/M365-Assess/controls/registry.json); per-framework coverage in [docs/reference/COVERAGE.md](docs/reference/COVERAGE.md).
+**319 security checks** · **20 compliance frameworks** · [Explore coverage](docs/reference/COVERAGE.md)
 <!-- registry-stats:summary:end -->
 
-It is built for security administrators, compliance officers, IT consultants / vCISOs, auditors, and CI pipelines - anyone who needs a fast, evidence-backed posture snapshot mapped to CIS, NIST, SOC 2, HIPAA, ISO 27001, and more.
+## Get started
 
-## Install
+Run these commands in **PowerShell 7.6 or later**. The wizard lets you choose a tenant, sections, sign-in method and output folder.
 
 ```powershell
 Install-Module M365-Assess -Scope CurrentUser
+Invoke-M365Assessment
 ```
 
-Graph and EXO dependencies are declared in the manifest and installed automatically. For install from source, the ZIP-unblock step, and full prerequisites, see the [Quickstart guide](docs/user/QUICKSTART.md).
+<details>
+<summary>Preview the PowerShell wizard</summary>
 
-## Run it
+<img src="docs/images/console-progress.png" width="620" alt="PowerShell wizard showing the default sections and optional checks">
+
+</details>
+
+The Gallery install includes the required Microsoft Graph modules. Some sections need additional modules, including `ExchangeOnlineManagement` for email checks. Install `ImportExcel` for the Excel compliance matrix. See the [setup guide](docs/user/QUICKSTART.md) for prerequisites and installation from source.
+
+The default run covers the tenant, Entra ID, licensing, Exchange Online, Intune, security, collaboration, Power BI, Power Platform and hybrid identity. To focus on identity and email, replace the example tenant with your own.
 
 ```powershell
-Invoke-M365Assessment -TenantId 'contoso.onmicrosoft.com'
+Invoke-M365Assessment -TenantId 'contoso.onmicrosoft.com' -Section Identity,Email
 ```
 
-Results land in a timestamped folder with CSV data, an HTML report, and an XLSX compliance matrix. Run with no parameters to launch an interactive wizard that walks you through section selection, tenant, authentication, and output folder.
+Use `-DryRun` to preview the selected collectors and permissions without connecting. See [available sections](docs/user/RUN.md#available-sections), [authentication options](docs/user/AUTHENTICATION.md) and [required permissions](docs/reference/PERMISSIONS.md).
 
-<div align="center">
-<img src="docs/images/console-progress.png" alt="M365 Assess console showing real-time security check progress" width="700" />
-</div>
+## Explore the report
 
-For section selection, the full parameter reference, connection profiles, cloud environments, and standalone collector usage, see the [Execution guide](docs/user/RUN.md). Running against GCC High? See the [GCC High setup guide](docs/user/GCC-HIGH-SETUP.md).
+Download the [sample HTML report](docs/sample-report/_Example-Report.html) and open it locally in a browser. It uses example data and works offline.
 
-## Sections
+<a href="docs/sample-report/_Example-Report.html">
+  <img src="docs/images/cover-page.png" width="100%" alt="Contoso security posture report showing Microsoft Secure Score, critical findings and MFA coverage">
+</a>
 
-Thirteen assessment sections cover Tenant, Identity, Licensing, Email, Intune, Security, Collaboration, Hybrid, and PowerBI by default, plus opt-in Inventory, ActiveDirectory, SOC2, and ValueOpportunity. The full collector catalogue and per-section detail live in the [Execution guide](docs/user/RUN.md#available-sections).
+| When you want to… | Start here |
+| --- | --- |
+| Check whether collection finished | Review the collection status and run logs for skipped or failed collectors. |
+| Decide what to fix first | Review **Executive briefing**, then open the **Remediation roadmap** for the order and estimated effort. |
+| Verify a recommendation | Search **All findings** by name or check ID and expand a row to compare observed and recommended settings. |
+| Prepare for an audit | Open **Frameworks** to review gaps against CIS, NIST, SOC 2 and other standards. The [compliance guide](docs/user/COMPLIANCE.md) explains coverage and the Excel matrix. |
 
-```powershell
-# Run specific sections
-Invoke-M365Assessment -Section Identity,Email -TenantId 'contoso.onmicrosoft.com'
-```
+<details>
+<summary>Preview framework coverage and findings</summary>
 
-## Report preview
+![CIS Microsoft 365 coverage and the findings table with status, severity and domain filters](docs/images/compliance-overview.png)
 
-The self-contained HTML report opens in any browser with no dependencies. Click through from the executive overview to individual security domains, drill into findings, and review compliance posture across 15 frameworks - all in a single offline file.
+</details>
 
-<div align="center">
+Each run saves the HTML report, CSV evidence and logs in a timestamped folder. The report includes the assessment data, so you can read it without a server or a connection to the tenant.
 
-<img src="docs/images/cover-page.png" alt="Executive overview - Microsoft Secure Score, critical/fail/warning summary cards, MFA distribution, and domain posture breakdown" width="700" />
-
-<br /><br />
-
-<img src="docs/images/compliance-overview.png" alt="Framework coverage view showing CMMC controls mapped to automated findings with severity and check ID columns" width="700" />
-
-</div>
-
-> See [docs/sample-report/_Example-Report.html](docs/sample-report/_Example-Report.html) for a full PII-scrubbed example report, and the [Report user guide](docs/user/REPORT-USER-GUIDE.md) for the interactive walkthrough.
-
-> **Handling sensitive output:** assessment files contain UPNs, mailbox metadata, admin role assignments, and policy bodies - treat them as confidential. See [`docs/reference/DATA-HANDLING.md`](docs/reference/DATA-HANDLING.md).
-
-## Recent releases
-
-See the [Changelog](CHANGELOG.md) for the full release history and version notes.
+> [!IMPORTANT]
+> Treat your assessment files as confidential. Reports and exports can include user identifiers, mailbox details, role assignments and policy settings. Review [data handling](docs/reference/DATA-HANDLING.md) before sharing.
 
 ## Documentation
 
-| Guide | Description |
-|-------|-------------|
-| [Quickstart](docs/user/QUICKSTART.md) | Step-by-step setup on a fresh Windows machine (PowerShell 7, install paths, prerequisites) |
-| [Execution guide](docs/user/RUN.md) | Sections, full parameter reference, connection profiles, environments, standalone scripts |
-| [Authentication](docs/user/AUTHENTICATION.md) | Interactive, certificate, device code, managed identity, and pre-existing connection methods |
-| [GCC High setup](docs/user/GCC-HIGH-SETUP.md) | Sovereign-cloud setup: app reg, consent, Power BI, known gaps |
-| [Permissions](docs/reference/PERMISSIONS.md) | Generated per-section matrix: delegated Graph scopes, app permissions, EXO RBAC groups, Purview directory roles |
-| [HTML Report](docs/user/REPORT-USER-GUIDE.md) | Report features, interactive walkthrough, standalone generation, white-label |
-| [Compliance](docs/user/COMPLIANCE.md) | 15 frameworks, XLSX export, CheckId system, control registry |
-| [Compatibility](docs/reference/COMPATIBILITY.md) | Module versions, dependency matrix, known incompatibilities |
-| [Troubleshooting](docs/user/TROUBLESHOOTING.md) | Common errors, module conflicts, permission issues |
-| [Changelog](CHANGELOG.md) | Release history and version notes |
-| [Security](SECURITY.md) | Vulnerability reporting and security policy |
+| Task | Guides |
+| --- | --- |
+| Plan a run | [Scope](docs/user/SCOPE.md) · [Quickstart](docs/user/QUICKSTART.md) · [GCC High](docs/user/GCC-HIGH-SETUP.md) |
+| Run or automate an assessment | [Execution guide](docs/user/RUN.md) · [Authentication](docs/user/AUTHENTICATION.md) · [Permissions](docs/reference/PERMISSIONS.md) |
+| Review results | [Report walkthrough](docs/user/REPORT-USER-GUIDE.md) · [Finding statuses](docs/user/UNDERSTANDING-RESULTS.md) · [Scoring](docs/user/SCORING.md) |
+| Follow up | [First remediation](docs/user/FIRST-REMEDIATION.md) · [Assessor decisions](docs/user/ASSESSOR-DECISIONS.md) · [Evidence packages](docs/user/EVIDENCE-PACKAGE.md) |
+| Get help | [Compatibility](docs/reference/COMPATIBILITY.md) · [Troubleshooting](docs/user/TROUBLESHOOTING.md) · [Full documentation](docs/INDEX.md) |
 
-The [docs index](docs/INDEX.md) is the canonical wayfinding entry for all guides.
+For command help, run `Get-Help Invoke-M365Assessment -Full` after installation.
 
-## Getting help
+## Contribute
 
-```powershell
-Import-Module ./src/M365-Assess
-Get-Help Invoke-M365Assessment -Full
-```
+[Report an issue](https://github.com/Galvnyz/M365-Assess/issues) or read the [contribution guide](CONTRIBUTING.md) to add a check, improve the report or update the docs. Please use the [security policy](SECURITY.md) to report vulnerabilities privately.
 
-## Contributing
-
-Contributions are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines.
-
-## License
-
-This project is licensed under the MIT License. See [LICENSE](LICENSE) for details.
+Released under the [MIT License](LICENSE).
 
 ---
 

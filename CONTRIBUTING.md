@@ -34,17 +34,9 @@ Thanks for your interest in contributing! This project often benefits from commu
 2. Follow the existing pattern: accept `-OutputPath`, return objects to the pipeline
 3. Register the collector in `Invoke-M365Assessment.ps1` under the appropriate section
 
-### Custom Branding
+### Branding
 
-To use your own branding in the HTML report, replace the images in `src/M365-Assess/assets/`:
-
-| File | Purpose | Recommended Size |
-|------|---------|-----------------|
-| `m365-assess-logo.png` | Report cover page logo | 400 x 120 px |
-| `m365-assess-logo-white.png` | Light-on-dark variant | 400 x 120 px |
-| `m365-assess-logo-light.png` | README hero (light theme) | 1024 x 1024 px |
-| `m365-assess-logo-dark.png` | README hero (dark theme) | 1024 x 1024 px |
-| `m365-assess-bg.png` | Cover page background | 1200 x 800 px |
+Use the [brand guide](docs/brand/README.md) to update the source artwork, PowerShell Gallery icon and README banners. For client reports, see the [white-label options](docs/user/REPORT-USER-GUIDE.md#white-label).
 
 ## Testing
 

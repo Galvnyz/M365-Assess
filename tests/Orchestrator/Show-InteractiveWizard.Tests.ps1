@@ -2,6 +2,7 @@ BeforeAll {
     # Show-InteractiveWizard uses Read-Host extensively. We stub it as a global function
     # before dot-sourcing so that all internal calls are interceptable via Mock.
 
+    . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
     . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/Show-InteractiveWizard.ps1"
 }
 
