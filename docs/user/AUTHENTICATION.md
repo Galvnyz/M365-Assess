@@ -14,7 +14,7 @@ These cmdlets only call `Get-*` Graph endpoints and read-only EXO/Purview operat
 
 - `Invoke-M365Assessment` — main entry point; runs collectors, generates reports
 - `Compare-M365Baseline` — drift comparison against a saved baseline
-- `Get-M365CASecurityConfig`, `Get-M365EntraSecurityConfig`, `Get-M365ExoSecurityConfig`, …  — individual collector wrappers (deprecated; removed in v3.0.0, use `Invoke-M365Assessment -Section`)
+- `Get-M365CASecurityConfig`, `Get-M365EntraSecurityConfig`, `Get-M365ExoSecurityConfig` and the other individual collector commands are deprecated and remain available in v3.0.0. Use `Invoke-M365Assessment -Section` for new scripts.
 - `Export-M365AssessmentOscal` — writes OSCAL assessment results from a finished assessment folder
 - `Get-M365ConnectionProfile` — read a saved connection profile
 

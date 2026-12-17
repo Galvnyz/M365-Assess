@@ -4,9 +4,10 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ## [Unreleased]
 
-## [2.16.0] - 2026-12-17
+## [3.0.0] - 2026-12-17
 
-The six-view offline report is now the default. This release also completes
+Version 3.0 introduces a redesigned six-view report and changes what the
+default HTML file contains. This release also completes
 **Compromise Indicators**, adds Power Platform and Copilot checks, and brings
 OSCAL exports, assessment gates and drift alerts to automated runs.
 
@@ -17,6 +18,9 @@ OSCAL exports, assessment gates and drift alerts to automated runs.
   retain those files. Choose `-ReportMode Lightweight` to keep sources separate.
   Both modes contain sensitive findings. Use `-ReportMode Legacy` for the previous
   interface during this release. Existing HTML files stay unchanged (#1202, #1210).
+- **Collector commands remain available.** Version 3.0 retains all 13 deprecated
+  commands for compatibility. Migrate to `Invoke-M365Assessment -Section` when
+  updating your scripts (#782).
 - **Review collection access.** Power Platform needs app-only access and one-time
   registration. The optional Compromise section adds Identity Protection and
   audit permissions. See the setup and consent changes below (#1165, #1167).

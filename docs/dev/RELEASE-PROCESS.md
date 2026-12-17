@@ -73,7 +73,7 @@ Follow [Keep a Changelog](https://keepachangelog.com/) conventions:
 - ...
 
 ### Removed
-- 13 deprecated `Get-M365*SecurityConfig` wrappers (warn in v2.9.x, full removal v3.0.0)
+- ...
 ```
 
 Reference each PR by number; group changes under the four headers (Added / Changed / Fixed / Removed). Skip empty headers.
