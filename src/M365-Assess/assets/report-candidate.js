@@ -2558,6 +2558,149 @@ function Investigation({
   }));
 }
 
+// Executive priorities use the same open observations and lane as Actions.
+// Keep work groups (one base check per domain) independent of this roll-up.
+const BriefPriorities = (() => {
+  const areas = {
+    admin: ['Administrator access', 'Protect administrator access', 'A compromised administrator can change tenant settings and grant access to other accounts.'],
+    signin: ['Sign-in protection', 'Strengthen sign-in protection', 'Gaps in sign-in policies can let an attacker use a stolen password to access Microsoft 365.'],
+    apps: ['Application permissions and consent', 'Review application access', 'Apps can retain access to Microsoft 365 data or directory settings independently of a user session.'],
+    email: ['Email security', 'Review email protections', 'Weak mail controls can expose users to impersonation and phishing.'],
+    external: ['External access', 'Review external access', 'Guest and sharing settings determine who outside the organization can reach its data.'],
+    audit: ['Audit and investigation', 'Check audit coverage', 'Gaps in audit records can make suspicious changes harder to investigate.']
+  };
+  // Supplement the shared posture families with specific cross-workload checks.
+  // Avoid classifying unrelated checks from the same workload by keyword.
+  const additional = new Map([['ENTRA-PERUSER-001', 'signin'], ['SPO-AUTH-001', 'signin'], ['POWERBI-AUTH-002', 'apps'], ['POWERBI-AUTH-003', 'apps'], ['ENTRA-ADMINROLE-SEPARATION-001', 'admin'], ['ENTRA-SOD-001', 'admin'], ['ENTRA-SSPR-002', 'admin'], ['CA-SIGNIN-FREQ-001', 'admin'], ['FORMS-CONFIG-001', 'external'], ['FORMS-CONFIG-002', 'external'], ['SPO-CUIACCESS-001', 'external']]);
+  const areaIds = Object.keys(areas);
+  // Foreign and internal apps with permissions that can grant administrator access.
+  const tierZeroApps = new Set(['ENTRA-ENTAPP-003', 'ENTRA-ENTAPP-010']);
+  const severity = row => Object.hasOwn(PT_SEV_RANK, row.severity) ? PT_SEV_RANK[row.severity] : 9;
+  const status = row => ['Fail', 'Warning', 'Review'].indexOf(row.status);
+  const compare = (a = '', b = '') => a === b ? 0 : a < b ? -1 : 1;
+  const base = row => ptBaseId(row.checkId) || row.setting || row.instanceId;
+  const byRisk = (a, b) => severity(a) - severity(b) || status(a) - status(b) || Number(b.criticalExposure === true) - Number(a.criticalExposure === true) || compare(a.checkId, b.checkId) || compare(a.setting, b.setting) || compare(a.instanceId, b.instanceId);
+  function describe(key, rows) {
+    rows.sort(byRisk);
+    const first = rows[0];
+    const peak = rows.filter(row => severity(row) === severity(first));
+    const measured = peak.filter(row => row.status !== 'Review');
+    const distinct = new Set(measured.map(base)).size;
+    const flagged = measured.find(row => row.criticalExposure === true);
+    const tierZero = measured.some(row => tierZeroApps.has(base(row)));
+    const area = areas[key];
+    const grouped = !!area && rows.length > 1;
+    const label = grouped ? area[0] : first.setting || first.checkId;
+    const counts = ['Fail', 'Warning', 'Review'].map(s => rows.filter(r => r.status === s).length);
+    const breakdown = counts.map((n, i) => n && n + ' ' + ['failure', 'warning', 'manual review'][i] + (n === 1 ? '' : 's')).filter(Boolean).join(' · ');
+    const has = code => rows.some(row => base(row) === code && row.status === 'Fail');
+    let guidance = 'Start with “' + (first.setting || first.checkId) + '” and review the related checks.';
+    if (has('ENTRA-ADMIN-004') && has('CA-MFA-ADMIN-001')) {
+      guidance = 'Review which administrators have strong MFA methods and require MFA for every administrator role.';
+      if (has('CA-PHISHRES-001')) guidance += ' Use phishing-resistant methods for privileged sign-ins.';
+    }
+    if (tierZero) guidance = 'Review each app with Tier 0 permissions. Confirm its owner and remove grants it no longer needs.';
+    if (has('CA-LEGACYAUTH-001') && has('CA-MFA-ALL-001')) {
+      guidance = 'Block legacy authentication and check that MFA policies cover all users.';
+    }
+    return {
+      key,
+      label,
+      guidance,
+      rows,
+      ids: rows.map(r => r.instanceId),
+      breakdown,
+      distinct,
+      flagged,
+      grouped,
+      headline: grouped ? area[1] : label,
+      impact: area?.[2],
+      level: first.severity || 'unrated',
+      rank: [severity(first), Number(!distinct), Number(!flagged), -distinct, Number(!tierZero), status(first)]
+    };
+  }
+
+  // A repeated observation never increases breadth. The stable key resolves
+  // identical risk signals independently of collector and CSV ordering.
+  function difference(a, b) {
+    return a.rank.findIndex((value, i) => value !== b.rank[i]);
+  }
+  function rank(rows) {
+    const buckets = new Map();
+    for (const row of rows) {
+      const id = base(row);
+      const key = additional.get(id) || areaIds.find(area => ptTileHasCheck(area, id)) || JSON.stringify([row.domain, id]);
+      if (!buckets.has(key)) buckets.set(key, []);
+      buckets.get(key).push(row);
+    }
+    return [...buckets].map(([key, list]) => describe(key, list)).sort((a, b) => {
+      const index = difference(a, b);
+      return index < 0 ? compare(a.key, b.key) : a.rank[index] - b.rank[index];
+    });
+  }
+  function reason(group, next) {
+    if (!next) return group.distinct ? 'The highest severity comes from ' + briefCheckCount(group.distinct) + ' with a failure or warning.' : 'The highest severity comes from a check awaiting manual review.';
+    const index = difference(group, next);
+    if (index === 0) return 'The highest severity here is ' + group.level + ', compared with ' + next.level + ' for the next priority.';
+    if (index === 1) return 'A failure or warning ranks ahead of a manual review at the same severity.';
+    if (index === 2) return '“' + (group.flagged.setting || group.flagged.checkId) + '” is on the critical exposure list. That gives this group precedence over “' + next.label + '” at the same severity.';
+    if (index === 3) return group.distinct + ' distinct checks at this severity failed or raised warnings, compared with ' + next.distinct + ' for “' + next.label + '”. Each check counts once, and manual reviews are excluded.';
+    if (index === 4) return 'This group ranks above “' + next.label + '” because Tier 0 app permissions can provide a path to Global Administrator.';
+    if (index === 5) return 'A failure takes precedence over a warning when the other risk factors match.';
+    return 'The risk signals are tied. A stable group ID sets the display order.';
+  }
+  return {
+    rank,
+    reason
+  };
+})();
+function BriefPriority({
+  group,
+  next,
+  index,
+  lane,
+  detail,
+  openFinding
+}) {
+  const {
+    rows,
+    ids,
+    label,
+    level
+  } = group;
+  return /*#__PURE__*/React.createElement("article", {
+    className: "brief-risk"
+  }, /*#__PURE__*/React.createElement("button", {
+    className: "brief-priority",
+    onClick: () => detail(group)
+  }, /*#__PURE__*/React.createElement("span", null, String(index + 1).padStart(2, '0')), /*#__PURE__*/React.createElement("span", null, /*#__PURE__*/React.createElement("strong", null, label), /*#__PURE__*/React.createElement("small", null, /*#__PURE__*/React.createElement("b", null, level), " · ", group.breakdown)), /*#__PURE__*/React.createElement("span", null, briefCheckCount(ids.length)), /*#__PURE__*/React.createElement(ShellIcon, {
+    name: "forward",
+    size: 15
+  })), /*#__PURE__*/React.createElement("details", null, /*#__PURE__*/React.createElement("summary", null, "Why this priority?", /*#__PURE__*/React.createElement("span", {
+    className: "sr"
+  }, " ", label)), /*#__PURE__*/React.createElement("div", {
+    className: "brief-reason"
+  }, group.impact && /*#__PURE__*/React.createElement("p", null, group.impact), /*#__PURE__*/React.createElement("p", null, /*#__PURE__*/React.createElement("strong", null, "#", index + 1, " in ", briefLanes[lane], "."), " ", BriefPriorities.reason(group, next), !group.distinct && next && ' The highest severity requires verification.'), group.grouped && /*#__PURE__*/React.createElement("p", null, group.guidance), /*#__PURE__*/React.createElement("div", {
+    className: "brief-evidence"
+  }, rows.slice(0, 6).map(row => /*#__PURE__*/React.createElement("button", {
+    key: row.instanceId,
+    onClick: () => openFinding(row.instanceId, 'evidence', ids)
+  }, /*#__PURE__*/React.createElement("span", {
+    className: 'brief-' + row.status
+  }, row.status), /*#__PURE__*/React.createElement("span", null, /*#__PURE__*/React.createElement("span", {
+    className: "sr"
+  }, "View evidence for "), row.setting || row.checkId, row.criticalExposure === true && /*#__PURE__*/React.createElement("small", null, "Critical exposure")), /*#__PURE__*/React.createElement("span", null, row.severity || 'Unrated'), /*#__PURE__*/React.createElement(ShellIcon, {
+    name: "forward",
+    size: 14
+  })))), rows.length > 6 && /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => detail(group)
+  }, "View all ", briefCheckCount(rows.length), " ", /*#__PURE__*/React.createElement(ShellIcon, {
+    name: "forward",
+    size: 15
+  })))));
+}
+
 // Counts and destinations use the same instances. Scope and work choices never
 // remove a measured failure from the observed or readiness denominators.
 const ReportBriefing = (() => {
@@ -2603,12 +2746,17 @@ const ReportBriefing = (() => {
     const visible = model.open.filter(r => !r.hidden);
     const lane = ['now', 'soon', 'later'].find(l => visible.some(r => r.effectiveLane === l));
     const selected = visible.filter(r => r.effectiveLane === lane);
+    const rankedGroups = BriefPriorities.rank(selected);
+    const priorities = rankedGroups.slice(0, 3);
+    const shown = new Set(priorities.flatMap(group => group.ids));
     return {
       lane,
       selected,
       hidden: model.open.length - visible.length,
-      priorities: groups(selected).slice(0, 3),
+      priorities,
+      nextPriority: rankedGroups[3],
       hunt: hunt(model),
+      otherCritical: selected.filter(row => row.severity === 'critical' && !shown.has(row.instanceId)),
       observed: rows.filter(r => ['Fail', 'Warning', 'Pass'].includes(r.status)),
       readiness: rows.filter(r => ['Fail', 'Warning', 'Pass', 'Review'].includes(r.status)),
       quick: ranked(model.open.filter(r => r.status === 'Fail' && ['small', 'low'].includes(r.effort))),
@@ -2756,12 +2904,12 @@ function Briefing({
     className: "brief-story"
   }, /*#__PURE__*/React.createElement("p", {
     className: "eyebrow"
-  }, "Executive briefing"), /*#__PURE__*/React.createElement("h1", null, lead ? lead.label : !totals.total ? 'No configuration checks recorded' : hidden ? 'All open work is hidden' : incomplete ? 'Review assessment coverage' : 'No configuration actions open'), first ? /*#__PURE__*/React.createElement("p", null, verb[first.status], " · ", first.severity || 'Unrated', " severity · ", first.domain || first.section, " · ", briefCheckCount(lead.ids.length), " in ", briefLanes[lane], ".", ' ', first.remediation && first.remediation.length <= 170 ? first.remediation : 'Review the observations and recommended settings.') : /*#__PURE__*/React.createElement("p", null, totals.scored ? totals.counts.Pass + ' of ' + totals.scored + ' scored checks passed.' : 'No observed pass rate is available.', ' ', collection.scope), /*#__PURE__*/React.createElement("div", {
+  }, "Executive briefing"), /*#__PURE__*/React.createElement("h1", null, lead ? lead.headline : !totals.total ? 'No configuration checks recorded' : hidden ? 'All open work is hidden' : incomplete ? 'Review assessment coverage' : 'No configuration actions open'), lead?.grouped ? /*#__PURE__*/React.createElement("p", null, lead.guidance) : first ? /*#__PURE__*/React.createElement("p", null, verb[first.status], " · ", first.severity || 'Unrated', " severity · ", first.domain || first.section, " · ", briefCheckCount(lead.ids.length), " in ", briefLanes[lane], ".", ' ', first.remediation && first.remediation.length <= 170 ? first.remediation : 'Review the observations and recommended settings.') : /*#__PURE__*/React.createElement("p", null, totals.scored ? totals.counts.Pass + ' of ' + totals.scored + ' scored checks passed.' : 'No observed pass rate is available.', ' ', collection.scope), /*#__PURE__*/React.createElement("div", {
     className: "flex"
   }, /*#__PURE__*/React.createElement("button", {
     className: "btn primary",
     onClick: () => lead ? detail(lead) : review
-  }, lead ? lead.ids.length > 1 ? 'Review checks' : 'Review finding' : 'Review collection', " ", /*#__PURE__*/React.createElement(ShellIcon, {
+  }, lead ? lead.ids.length > 1 ? 'Review ' + briefCheckCount(lead.ids.length) : 'Review finding' : 'Review collection', " ", /*#__PURE__*/React.createElement(ShellIcon, {
     name: "forward"
   })), totals.total > 0 && /*#__PURE__*/React.createElement("button", {
     className: "shell-link",
@@ -2789,17 +2937,21 @@ function Briefing({
     })
   }, "View lane · ", briefLanes[lane], " ", /*#__PURE__*/React.createElement(ShellIcon, {
     name: "forward"
-  }))), priorities.map((group, i) => {
-    const row = model.get(group.ids[0]);
-    return /*#__PURE__*/React.createElement("button", {
-      key: row.instanceId,
-      className: "brief-priority",
-      onClick: () => detail(group)
-    }, /*#__PURE__*/React.createElement("span", null, String(i + 1).padStart(2, '0')), /*#__PURE__*/React.createElement("span", null, /*#__PURE__*/React.createElement("strong", null, group.label), /*#__PURE__*/React.createElement("small", null, verb[row.status], " · ", row.severity || 'Unrated', " severity · ", row.domain)), /*#__PURE__*/React.createElement("span", null, briefCheckCount(group.ids.length)), /*#__PURE__*/React.createElement(ShellIcon, {
-      name: "forward",
-      size: 15
-    }));
-  })), showCard('briefing-stats') && /*#__PURE__*/React.createElement("div", {
+  }))), priorities.map((group, i) => /*#__PURE__*/React.createElement(BriefPriority, {
+    key: group.key,
+    group: group,
+    next: priorities[i + 1] || stats.nextPriority,
+    index: i,
+    lane,
+    detail,
+    openFinding
+  })), stats.otherCritical.length > 0 && /*#__PURE__*/React.createElement("button", {
+    className: "shell-link brief-other",
+    onClick: () => inspect('Other critical checks · ' + briefLanes[lane], stats.otherCritical)
+  }, stats.otherCritical.length, " other critical ", stats.otherCritical.length === 1 ? 'check' : 'checks', " in ", briefLanes[lane], /*#__PURE__*/React.createElement(ShellIcon, {
+    name: "forward",
+    size: 15
+  }))), showCard('briefing-stats') && /*#__PURE__*/React.createElement("div", {
     className: "card brief-strip"
   }, /*#__PURE__*/React.createElement("button", {
     className: "shell-link",
