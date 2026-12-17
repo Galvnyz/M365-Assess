@@ -295,6 +295,10 @@ function Test-GraphPermissions {
         return
     }
 
+    # A certificate or secret token lists its app roles as scopes, so app-only
+    # runs can reach this comparison too; label them by how they signed in.
+    $deficitAuthMode = if ("$($context.AuthType)" -eq 'AppOnly') { 'AppOnly' } else { 'Delegated' }
+
     # Compare required vs granted (case-insensitive)
     $grantedLower = $grantedScopes | ForEach-Object { $_.ToLower() }
     $missingScopes = @($RequiredScopes | Where-Object { $_.ToLower() -notin $grantedLower })
@@ -303,7 +307,7 @@ function Test-GraphPermissions {
         Write-Host "    $([char]0x2714) All $($RequiredScopes.Count) required Graph scopes granted" -ForegroundColor Green
         Write-AssessmentLog -Level INFO -Message "Graph scope validation passed ($($RequiredScopes.Count) scopes)" -Section 'Setup'
         if ($OutputFolder -and (Test-Path -Path $OutputFolder -PathType Container)) {
-            Write-PermissionDeficitsFile -OutputFolder $OutputFolder -AuthMode 'Delegated' `
+            Write-PermissionDeficitsFile -OutputFolder $OutputFolder -AuthMode $deficitAuthMode `
                 -ActiveSections $ActiveSections -RequiredRoles $RequiredScopes -GrantedRoles $grantedScopes `
                 -MissingByRole @() -PerSection $SectionScopeMap
         }
@@ -350,7 +354,7 @@ function Test-GraphPermissions {
     Write-AssessmentLog -Level WARN -Message "Missing Graph scopes: $($missingScopes -join ', ')" -Section 'Setup'
 
     if ($OutputFolder -and (Test-Path -Path $OutputFolder -PathType Container)) {
-        Write-PermissionDeficitsFile -OutputFolder $OutputFolder -AuthMode 'Delegated' `
+        Write-PermissionDeficitsFile -OutputFolder $OutputFolder -AuthMode $deficitAuthMode `
             -ActiveSections $ActiveSections -RequiredRoles $RequiredScopes -GrantedRoles $grantedScopes `
             -MissingByRole $missingScopes -PerSection $SectionScopeMap
     }

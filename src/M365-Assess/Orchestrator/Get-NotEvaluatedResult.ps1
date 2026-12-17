@@ -129,6 +129,11 @@ function Get-NotEvaluatedResult {
         The collection problem, usually the first warning or the error message.
     .PARAMETER Registry
         Hashtable from Import-ControlRegistry.
+    .PARAMETER CheckId
+        Base CheckIds this collector run owns. Needed when several collector
+        entries run the same script in different modes (the Compromise
+        collectors): without it, a problem in one mode would backfill the checks
+        the other modes already scored. Empty means every check the script names.
     .OUTPUTS
         PSCustomObject[] in the collector row shape, Status 'Unknown'.
     #>
@@ -148,12 +153,19 @@ function Get-NotEvaluatedResult {
         [string]$Reason,
 
         [Parameter()]
-        [hashtable]$Registry = @{}
+        [hashtable]$Registry = @{},
+
+        [Parameter()]
+        [AllowNull()]
+        [AllowEmptyCollection()]
+        [string[]]$CheckId = @()
     )
 
     if (-not $Registry -or $Registry.Count -eq 0) { return @() }
     $registryIds = @($Registry.Keys | Where-Object { $_ -ne '__cisReverseLookup' -and $Registry[$_].hasAutomatedCheck -ne $false })
     $possible = @(Get-CollectorCheckId -ScriptPath $ScriptPath -RegistryCheckId $registryIds)
+    $owned = @($CheckId | Where-Object { $_ })
+    if ($owned.Count -gt 0) { $possible = @($possible | Where-Object { $_ -in $owned }) }
     if ($possible.Count -eq 0) { return @() }
 
     $emitted = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
@@ -210,6 +222,8 @@ function Write-NotEvaluatedCsv {
         Why the collector produced nothing.
     .PARAMETER Label
         Collector label, for the CSV export log line.
+    .PARAMETER CheckId
+        Base CheckIds this collector run owns (see Get-NotEvaluatedResult).
     #>
     [CmdletBinding()]
     [OutputType([int])]
@@ -225,12 +239,17 @@ function Write-NotEvaluatedCsv {
         [string]$Reason,
 
         [Parameter()]
-        [string]$Label = ''
+        [string]$Label = '',
+
+        [Parameter()]
+        [AllowNull()]
+        [AllowEmptyCollection()]
+        [string[]]$CheckId = @()
     )
 
     $registry = Get-Variable -Name 'M365AssessRegistry' -Scope Global -ValueOnly -ErrorAction SilentlyContinue
     if (-not $registry) { return 0 }
-    $rows = @(Get-NotEvaluatedResult -ScriptPath $ScriptPath -Rows @() -Reason $Reason -Registry $registry)
+    $rows = @(Get-NotEvaluatedResult -ScriptPath $ScriptPath -Rows @() -Reason $Reason -Registry $registry -CheckId $CheckId)
     if ($rows.Count -eq 0) { return 0 }
     return [int](Export-AssessmentCsv -Path $CsvPath -Data $rows -Label $Label)
 }

@@ -182,6 +182,18 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ### Fixed
 
+- **Compromise collectors no longer backfill each other's checks**: the four Compromise
+  collectors run one script in different modes. When one went Partial (for example
+  Identity Protection without its scopes), the not-evaluated backfill added Unknown rows
+  for the other modes' checks too, so the JSON and HTML showed each of those checks twice.
+  Collectors that share a script now declare `CheckIds` in `AssessmentMaps.ps1`, the
+  backfill and skip paths only cover those, and a test keeps the lists in step with
+  the script.
+- **Permission deficits labelled AppOnly for certificate runs**: an app-only token lists
+  its app roles as scopes, so `_PermissionDeficits.json` recorded such runs as
+  `Delegated`. It now follows the Graph context's auth type.
+- **XLSX warning on Compromise-only runs** now says the workbook has the Compromise
+  Indicators sheet instead of only collector status and assessor records.
 - **CheckID 3.5.0 sync**: the SSPR "enabled for all users" check (CIS 5.2.4.1) now
   reports as `ENTRA-SSPR-003`, its upstream ID. Upstream `ENTRA-SSPR-001` became the
   registration campaign check, which `ENTRA-MFA-001` already covers, so it is excluded
