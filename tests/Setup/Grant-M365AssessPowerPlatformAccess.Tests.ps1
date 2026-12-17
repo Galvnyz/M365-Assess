@@ -84,7 +84,7 @@ Describe 'Grant-M365AssessPowerPlatformAccess' {
 
         It 'signs in to nothing and registers nothing' {
             $result = Grant-M365AssessPowerPlatformAccess -ClientId $script:appId -WhatIf
-            $result.Status | Should -Be 'Skipped'
+            $result.Status | Should -Be 'NotConfirmed'
             Should -Invoke Add-PowerAppsAccount -Times 0 -Exactly
             Should -Invoke New-PowerAppManagementApp -Times 0 -Exactly
         }

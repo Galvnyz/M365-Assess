@@ -45,7 +45,7 @@ function Grant-M365AssessPowerPlatformAccess {
 
         Installs the Power Apps admin module if needed and registers the app in GCC High without prompting.
     .OUTPUTS
-        PSCustomObject with ClientId, Environment, Status (Registered, AlreadyRegistered, Skipped) and Detail.
+        PSCustomObject with ClientId, Environment, Status (Registered, AlreadyRegistered, NotConfirmed) and Detail.
     #>
     [CmdletBinding(SupportsShouldProcess, ConfirmImpact = 'High')]
     [OutputType([PSCustomObject])]
@@ -78,7 +78,7 @@ function Grant-M365AssessPowerPlatformAccess {
     }
     $target = "App $ClientId in the Power Platform tenant ($M365Environment)"
     if (-not $PSCmdlet.ShouldProcess($target, 'Register as a Power Platform management app (New-PowerAppManagementApp)')) {
-        return [PSCustomObject]@{ ClientId = $ClientId; Environment = $M365Environment; Status = 'Skipped'; Detail = 'Not confirmed' }
+        return [PSCustomObject]@{ ClientId = $ClientId; Environment = $M365Environment; Status = 'NotConfirmed'; Detail = 'Declined at the confirmation prompt, or -WhatIf' }
     }
 
     # ─── 1. Module ───────────────────────────────────────────────

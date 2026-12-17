@@ -592,7 +592,7 @@ Grant-M365AssessConsent -TenantId 'contoso.onmicrosoft.com' `
 | `InstallModule` | switch | No | Install the Power Apps admin module if it is missing |
 | `Force` | switch | No | Skip the confirmation prompt |
 
-**Output:** PSCustomObject with ClientId, Environment, Status (`Registered`, `AlreadyRegistered`, `Skipped`) and Detail. Re-running it on a registered app changes nothing.
+**Output:** PSCustomObject with ClientId, Environment, Status (`Registered`, `AlreadyRegistered`, `NotConfirmed`) and Detail. Re-running it on a registered app changes nothing.
 
 ```powershell
 Grant-M365AssessPowerPlatformAccess -ClientId '00000000-0000-0000-0000-000000000000' -InstallModule
