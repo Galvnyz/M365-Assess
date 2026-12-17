@@ -1002,7 +1002,7 @@ foreach ($sectionName in $Section) {
     foreach ($collector in $collectors) {
         # Collectors that share a script declare the checks each run owns, so a
         # backfill never duplicates checks another run of the script scored.
-        $collectorCheckIds = if ($collector.ContainsKey('CheckIds')) { @($collector.CheckIds) } else { @() }
+        $collectorCheckIds = @(if ($collector.ContainsKey('CheckIds')) { $collector.CheckIds })
 
         # Per-collector service requirement: connect just-in-time, then check
         if ($collector.ContainsKey('RequiredServices') -and -not $SkipConnection) {

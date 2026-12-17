@@ -30,7 +30,7 @@ BeforeDiscovery {
                 @{
                     Name     = $collector.Label; Script = $relative; Section = $section
                     Params   = if ($collector.ContainsKey('Params')) { $collector.Params } else { @{} }
-                    CheckIds = if ($collector.ContainsKey('CheckIds')) { @($collector.CheckIds) } else { @() }
+                    CheckIds = @(if ($collector.ContainsKey('CheckIds')) { $collector.CheckIds })
                 }
             }
         }
