@@ -34,6 +34,16 @@ Open the HTML in a browser. The report works offline. A link to external guidanc
 | Provenance and run metadata | **Assessment → Run details** | Inspect run details and verify selected files against the original manifest. |
 | Save, finalize, downloads and print | **Export** | Choose a working copy, finalized report, brief, CSV or technical print. |
 
+## How Briefing chooses priorities
+
+Briefing uses the first lane with visible open work, starting with **Now**, then **Next**, then **Later**. Moving or hiding a check and recording an active decision can change the list. The underlying observations and scores stay intact. Compromise indicators have a separate investigation section.
+
+Related checks across workloads share one priority, such as administrator access, sign-in protection or application permissions and consent. Checks outside a recognized area stay grouped by domain and base check ID. The highest-ranked group supplies the headline. Up to three groups appear, with a link to any remaining critical checks in that lane.
+
+Select **Why this priority?** for the reason and the evidence behind the ranking. The report compares the highest severity in each group. At that severity, a measured failure or warning takes precedence over manual review alone. It then considers, in order, a measured check on the critical exposure list, the number of distinct failed or warning checks, Tier 0 app permissions, and a failure before a warning. Repeated observations of one base check count once. A stable group ID resolves exact ties. The order describes the available evidence and can change with collection coverage.
+
+Select an individual check in the explanation to open its evidence. Select the priority title to see the entire group. The **Executive brief** download remains an aggregate summary.
+
 ## Trace a priority to its evidence
 
 1. Start in **Briefing**. If the run was incomplete, open **Review coverage** first. Check **Assessment → Collection** for affected sections and **Permissions** for missing access. An unavailable check cannot establish a pass.

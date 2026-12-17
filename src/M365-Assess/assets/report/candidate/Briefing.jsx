@@ -36,9 +36,13 @@ const ReportBriefing = (() => {
     const visible = model.open.filter(r => !r.hidden);
     const lane = ['now','soon','later'].find(l => visible.some(r => r.effectiveLane === l));
     const selected = visible.filter(r => r.effectiveLane === lane);
+    const rankedGroups = BriefPriorities.rank(selected);
+    const priorities = rankedGroups.slice(0,3);
+    const shown = new Set(priorities.flatMap(group => group.ids));
     return {
       lane, selected, hidden: model.open.length - visible.length,
-      priorities: groups(selected).slice(0,3), hunt: hunt(model),
+      priorities, nextPriority: rankedGroups[3], hunt: hunt(model),
+      otherCritical: selected.filter(row => row.severity === 'critical' && !shown.has(row.instanceId)),
       observed: rows.filter(r => ['Fail','Warning','Pass'].includes(r.status)),
       readiness: rows.filter(r => ['Fail','Warning','Pass','Review'].includes(r.status)),
       quick: ranked(model.open.filter(r => r.status === 'Fail' && ['small','low'].includes(r.effort))),
@@ -117,15 +121,16 @@ function Briefing({model, route, navigate, openFinding, overrides}) {
     {showCard('briefing-verdict') && <div className="brief-lead">
       <div className="brief-story">
         <p className="eyebrow">Executive briefing</p>
-        <h1>{lead ? lead.label : !totals.total ? 'No configuration checks recorded'
+        <h1>{lead ? lead.headline : !totals.total ? 'No configuration checks recorded'
           : hidden ? 'All open work is hidden' : incomplete ? 'Review assessment coverage' : 'No configuration actions open'}</h1>
-        {first ? <p>{verb[first.status]} · {first.severity || 'Unrated'} severity · {first.domain || first.section} · {briefCheckCount(lead.ids.length)} in {briefLanes[lane]}.
+        {lead?.grouped ? <p>{lead.guidance}</p>
+          : first ? <p>{verb[first.status]} · {first.severity || 'Unrated'} severity · {first.domain || first.section} · {briefCheckCount(lead.ids.length)} in {briefLanes[lane]}.
           {' '}{first.remediation && first.remediation.length <= 170 ? first.remediation : 'Review the observations and recommended settings.'}</p>
           : <p>{totals.scored ? totals.counts.Pass + ' of ' + totals.scored + ' scored checks passed.' : 'No observed pass rate is available.'}
             {' '}{collection.scope}</p>}
         <div className="flex">
           <button className="btn primary" onClick={() => lead ? detail(lead) : review}>
-            {lead ? lead.ids.length > 1 ? 'Review checks' : 'Review finding' : 'Review collection'} <ShellIcon name="forward"/>
+            {lead ? lead.ids.length > 1 ? 'Review ' + briefCheckCount(lead.ids.length) : 'Review finding' : 'Review collection'} <ShellIcon name="forward"/>
           </button>
           {totals.total > 0 && <button className="shell-link" onClick={() => navigate('actions')}>Open action plan</button>}
         </div>
@@ -145,14 +150,13 @@ function Briefing({model, route, navigate, openFinding, overrides}) {
       <div className="brief-heading"><h2>First priorities</h2>
         <button className="shell-link" onClick={() => navigate('actions',{lane})}>View lane · {briefLanes[lane]} <ShellIcon name="forward"/></button>
       </div>
-      {priorities.map((group,i) => {
-        const row = model.get(group.ids[0]);
-        return <button key={row.instanceId} className="brief-priority" onClick={() => detail(group)}>
-          <span>{String(i+1).padStart(2,'0')}</span>
-          <span><strong>{group.label}</strong><small>{verb[row.status]} · {row.severity || 'Unrated'} severity · {row.domain}</small></span>
-          <span>{briefCheckCount(group.ids.length)}</span><ShellIcon name="forward" size={15}/>
-        </button>;
-      })}
+      {priorities.map((group,i) => <BriefPriority key={group.key} group={group}
+        next={priorities[i+1] || stats.nextPriority} index={i} {...{lane,detail,openFinding}}/>)}
+      {stats.otherCritical.length > 0 && <button className="shell-link brief-other" onClick={() =>
+        inspect('Other critical checks · ' + briefLanes[lane],stats.otherCritical)}>
+        {stats.otherCritical.length} other critical {stats.otherCritical.length === 1 ? 'check' : 'checks'} in {briefLanes[lane]}
+        <ShellIcon name="forward" size={15}/>
+      </button>}
     </section>}
     {showCard('briefing-stats') && <div className="card brief-strip">
       <button className="shell-link" onClick={() => inspect('All assessment results', model.findings)}>{totals.total} assessment results <ShellIcon name="forward"/></button>
