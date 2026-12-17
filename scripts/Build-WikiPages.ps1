@@ -59,6 +59,7 @@ $script:WikiPages = @(
     @{ Group = 'Get started';       Source = 'docs/user/GCC-HIGH-SETUP.md';        Page = 'GCC-High-Setup';       Title = 'GCC High setup' }
     @{ Group = 'Run an assessment'; Source = 'docs/user/RUN.md';                   Page = 'Running-an-Assessment'; Title = 'Running an assessment' }
     @{ Group = 'Run an assessment'; Source = 'docs/user/AUTHENTICATION.md';        Page = 'Authentication';       Title = 'Authentication' }
+    @{ Group = 'Run an assessment'; Source = 'docs/user/CICD.md';                  Page = 'CI-CD';                Title = 'CI/CD and continuous compliance' }
     @{ Group = 'Run an assessment'; Source = 'docs/reference/PERMISSIONS.md';      Page = 'Permissions';          Title = 'Permissions' }
     @{ Group = 'Run an assessment'; Source = 'docs/user/COMPROMISE-HUNT.md';       Page = 'Compromise-Hunt';      Title = 'Compromise hunt' }
     @{ Group = 'Review results';    Source = 'docs/user/REPORT-USER-GUIDE.md';     Page = 'Report-Guide';         Title = 'Using the HTML report' }
