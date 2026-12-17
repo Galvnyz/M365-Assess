@@ -582,9 +582,12 @@ if ($launchWizard -and [Environment]::UserInteractive) {
         $UserPrincipalName = $wizardParams['UserPrincipalName']
     }
 
-    # Report options from wizard
-    if ($wizardParams.ContainsKey('CompactReport')) {
+    # Explicit command-line choices, including false switches, take priority.
+    if ($wizardParams['CompactReport'] -and -not $PSBoundParameters.ContainsKey('CompactReport')) {
         $CompactReport = [switch]$true
+    }
+    if ($wizardParams['QuickScan'] -and -not $PSBoundParameters.ContainsKey('QuickScan')) {
+        $QuickScan = [switch]$true
     }
     if ($wizardParams.ContainsKey('ConnectionProfile') -and -not $PSBoundParameters.ContainsKey('ConnectionProfile')) {
         $ConnectionProfile = $wizardParams['ConnectionProfile']
