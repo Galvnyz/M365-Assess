@@ -90,6 +90,9 @@ Describe 'Framework group maps cover all registry-mapped groups (#948)' {
             'essential-eight-practice' = { param($cid) if ($cid -match '-P(\d+)')       { $Matches[1] } }
             'scuba-service'            = { param($cid) if ($cid -match '^(MS\.[A-Z]+)') { $Matches[1] } }
             'article-prefix'           = { param($cid) if ($cid -match '^Article\s+(\d+)') { $Matches[1] } }
+            'control-lookup'           = { param($cid, $fw)
+                if ($fw.controlGroups -and $fw.controlGroups.PSObject.Properties[$cid]) { [string]$fw.controlGroups.$cid }
+            }
             'nist-800-171-family'      = { param($cid)
                 if ($cid.ToUpper().StartsWith('NFO')) { 'NFO' }
                 elseif ($cid -match '^(\d+\.\d+)\.') { $Matches[1] }
@@ -134,7 +137,7 @@ Describe 'Framework group maps cover all registry-mapped groups (#948)' {
                 foreach ($cid in ([string]$mapping.Value.controlId -split '[;,]')) {
                     $cid = $cid.Trim()
                     if (-not $cid) { continue }
-                    $key = & $extract $cid
+                    $key = & $extract $cid $fw
                     if ($key -and $known -notcontains $key) {
                         $null = $missing.Add($key)
                     }
