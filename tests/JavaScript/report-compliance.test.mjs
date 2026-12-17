@@ -15,6 +15,17 @@ const {ReportModel, ReportCompliance: cmp} = new Function(
   'const reportViews = {}; \n' + runtime + '\nreturn {ReportModel, ReportCompliance};'
 )();
 const model = ReportModel.create(data);
+test('C01 X01 · control previews follow framework definitions regardless of input order', () => {
+  const frameworks = ['other','second','first'];
+  const model = ReportModel.create({frameworks:[{id:'first'},{id:'second'}],findings:[]});
+  for (const ids of [frameworks,[...frameworks].reverse()]) {
+    const row = {frameworks:ids,fwMeta:Object.fromEntries(ids.map(id=>[id,{controlId:'AC-2'}]))};
+    const preview = cmp.controlPreview(model,row);
+    assert.deepEqual([preview.id,preview.code,preview.more],['first','AC-2',2]);
+    assert.equal(cmp.controlPreview(model,row,{framework:['second']}).id,'second');
+  }
+});
+
 const cis = 'cis-m365-v7';
 const statuses = (id, selected) => cmp.project(model, {id, selected}).rows.map(row => row.status);
 

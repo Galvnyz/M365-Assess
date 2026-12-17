@@ -3204,11 +3204,17 @@ const ReportCompliance = (() => {
 
   // Keep the original controls grouped, even if two frameworks use the same ID.
   // Only the visible page and its open drawer need a preview.
-  function controlPreview(row, filters = {}, query = '') {
+  function controlPreview(model, row, filters = {}, query = '') {
+    const {
+      order
+    } = catalog(model);
     const words = query.toLowerCase().split(/\s+/).filter(Boolean);
     let best,
       total = 0;
-    for (const id of memberships(row)) {
+    // Framework sets from PowerShell can arrive in a different order on replay.
+    const position = id => order.get(id) ?? order.size;
+    const ids = memberships(row).sort((a, b) => position(a) - position(b) || collator.compare(a, b));
+    for (const id of ids) {
       const codes = controls(row, id);
       if (!codes.length) continue;
       total += codes.length;
@@ -3285,6 +3291,8 @@ const ReportCompliance = (() => {
     const data = model.data;
     const defs = new Map();
     for (const def of data.frameworks || []) if (def?.id) defs.set(def.id, def);
+    const priority = unique([...strings(data.headlineFrameworks), ...defs.keys()]);
+    const order = new Map(priority.map((id, i) => [id, i]));
     const include = id => {
       if (id && !defs.has(id)) defs.set(id, {
         id,
@@ -3327,7 +3335,8 @@ const ReportCompliance = (() => {
       defs,
       initial,
       summary,
-      mappings
+      mappings,
+      order
     };
     cache.set(model, index);
     return index;
@@ -4003,7 +4012,7 @@ function FindingMappings({
     defs
   } = ReportCompliance.catalog(model);
   const frameworks = ReportCompliance.memberships(row);
-  const preview = route?.view === 'explore' && ReportCompliance.controlPreview(row, route.filters || (route.ids ? {} : preferences?.filters), route.query);
+  const preview = route?.view === 'explore' && ReportCompliance.controlPreview(model, row, route.filters || (route.ids ? {} : preferences?.filters), route.query);
   if (preview) frameworks.unshift(...frameworks.splice(frameworks.indexOf(preview.id), 1));
   return /*#__PURE__*/React.createElement("section", {
     className: "cmp cmp-mappings",
@@ -4836,7 +4845,7 @@ function ExploreControl({
   query,
   open
 }) {
-  const preview = ReportCompliance.controlPreview(row, filters, query);
+  const preview = ReportCompliance.controlPreview(model, row, filters, query);
   if (!preview) return '—';
   const {
     id,

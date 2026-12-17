@@ -27,7 +27,8 @@ test('X01 C01 — Explore pairs a bounded control preview with its framework and
   const ids = Array.from({length:320}, (_,i) => 'T' + (1000+i));
   const mitre = 'mitre-attack';
   data.frameworks.push({id:mitre,full:'MITRE ATT&CK'});
-  data.findings = [{...seed,frameworks:['nist-800-53','cis-m365-v6',mitre],fwMeta:{
+  data.headlineFrameworks = ['nist-800-53'];
+  data.findings = [{...seed,frameworks:[mitre,'cis-m365-v6','nist-800-53'],fwMeta:{
     'nist-800-53':{controlId:['AC-2;AC-2', 'AC-20']},
     'cis-m365-v6':{controlId:'AC-2, 1.2.3'},
     [mitre]:{controlId:ids.join(';')},

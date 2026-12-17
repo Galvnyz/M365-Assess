@@ -139,7 +139,7 @@ function ExploreMatchContext({entry, fields, query}) {
 }
 
 function ExploreControl({model, row, filters, query, open}) {
-  const preview = ReportCompliance.controlPreview(row, filters, query);
+  const preview = ReportCompliance.controlPreview(model, row, filters, query);
   if (!preview) return '—';
   const {id, code, more} = preview;
   const full = ReportCompliance.catalog(model).defs.get(id)?.full || id;
