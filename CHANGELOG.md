@@ -6,6 +6,18 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ### Added
 
+- **OSCAL assessment-results export (#960)**. `Export-M365AssessmentOscal` and
+  `Invoke-M365Assessment -OscalFramework nist-800-53|fedramp` write an OSCAL 1.1.3
+  assessment-results document: one observation per check (tenant as subject, observed
+  and expected values as evidence, assessor decisions as properties) and one finding per
+  mapped NIST SP 800-53 Rev. 5 control objective (not-satisfied on any Fail/Warning,
+  satisfied when every determinable check passed). `import-ap` points at a back-matter
+  placeholder unless `-AssessmentPlanHref` is given. Deterministic UUIDv5 identifiers.
+  Validated in tests against the NIST OSCAL 1.1.3 schema; sample in
+  `docs/reference/samples/`. Guide: `docs/user/OSCAL-EXPORT.md`.
+- **Schema change guard (#960)**: `schemas/schema-versions.json` records a content hash
+  per published schema version, and CI fails when a schema changes without a
+  `schemaVersion` bump or a producer writes a different version than its schema.
 - **Compromise Indicators completed (#1054)**: five more hunt checks, so the section
   now covers all 16 planned indicators.
   - `IOC-APPOWNER-001` (#1112): owners added to applications and service principals

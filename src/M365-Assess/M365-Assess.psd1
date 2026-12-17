@@ -51,6 +51,7 @@
         'Get-M365ConnectionProfile'
         'Compare-M365Baseline'
         'Export-M365Remediation'
+        'Export-M365AssessmentOscal'
     )
     CmdletsToExport   = @()
     VariablesToExport = @()
@@ -85,6 +86,7 @@
         'Common\Resolve-TenantLicenses.ps1'
         'Common\Export-AssessmentReport.ps1'
         'Common\Export-AssessmentBridgeJson.ps1'
+        'Common\Export-OscalAssessmentResults.ps1'
         'Common\New-M365BrandingConfig.ps1'
         'Common\ReportHelpers.ps1'
         'Common\Build-SectionHtml.ps1'

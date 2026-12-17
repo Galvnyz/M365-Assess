@@ -132,7 +132,7 @@ The licenses doc updates in lockstep with the React/ReactDOM/Babel pinning above
 
 # Part 2 — Data schema
 
-> **Schema version:** 1.0 (2026-04-26) — when `window.REPORT_DATA.schemaVersion` lands on the runtime, this doc and the code rev together. Until then, this doc tracks the de facto contract.
+> **Schema version:** `window.REPORT_DATA.schemaVersion` is `1.0`, validated against `src/M365-Assess/schemas/report-data.schema.json`. See [Versioning](#versioning) for the change policy.
 
 The HTML report is driven by a single inlined JavaScript blob: `window.REPORT_DATA = {...};`. It's produced by `Common/Build-ReportData.ps1` (function `Build-ReportDataJson`) and consumed by `assets/report-app.jsx`. This document is the contract between them and any downstream tooling that wants to ingest the report data — for example, the M365-Remediate import path, custom dashboards, or external compliance tooling.
 
@@ -344,11 +344,28 @@ Falls back to a hardcoded list inside `report-app.jsx` when this array is empty.
 
 ## Versioning
 
-Schema version is currently 1.0 and not yet exposed at runtime as `window.REPORT_DATA.schemaVersion`. **Future**: when M365-Assess hits a major version bump that changes the report shape, the new build will set `schemaVersion` so consumers can detect the shape they're dealing with.
+Every machine-readable output carries a `schemaVersion` and has a published JSON
+Schema in `src/M365-Assess/schemas/`:
 
-Until then:
-- **Additive changes** (new top-level keys, new finding fields) are safe — older consumers ignore them.
-- **Type changes or removals** require a major-version bump in `M365-Assess.psd1` `ModuleVersion` AND a CHANGELOG entry.
+| Output | Schema | Version |
+|---|---|---|
+| `window.REPORT_DATA` | `report-data.schema.json` | 1.0 |
+| Bridge JSON `_Assessment_<tenant>.json` | `assessment-bridge.schema.json` | 1.1 |
+| Assessor decisions sidecar | `assessment-decisions.schema.json` | 1.0 |
+
+Policy (#960):
+- **Any change to a schema file needs a `schemaVersion` bump.** `schemas/schema-versions.json`
+  records a content hash per schema per version, and
+  `tests/Consistency/Schema-Versioning.Tests.ps1` fails when a schema changes but its
+  `schemaVersion` const does not. Bump the const and the producer, then add the new
+  version's hash (printed by the failing test). Never edit a shipped version's hash.
+- **Additive changes** (new optional keys) bump the minor part (`1.1` to `1.2`); older
+  consumers ignore the new keys.
+- **Breaking changes** (removed or renamed keys, type or meaning changes, new required
+  keys) bump the major part (`1.x` to `2.0`), need a CHANGELOG entry, and ship in a
+  major module release.
+- The same test checks that each producer writes the version its schema declares.
+- `schemaVersion` is independent of the module version.
 
 ## Embedding rules
 

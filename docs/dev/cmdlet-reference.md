@@ -92,6 +92,7 @@ Orchestrates all M365 assessment collector scripts to produce a folder of CSV re
 | `CompareBaseline` | string | No | Compare results against a previously saved baseline and add a Drift sheet to the XLSX output. |
 | `AutoBaseline` | switch | No | Automatically save a baseline named `auto-<timestamp>` after every successful run AND auto-compare to the previous auto baseline. Enables drift tracking without manual `-SaveBaseline` calls. |
 | `ListBaselines` | switch | No | List all saved baselines for the tenant and exit without running an assessment. |
+| `OscalFramework` | string[] | No | Also write OSCAL 1.1.3 assessment-results: `nist-800-53` and/or `fedramp`. Files are `_Assessment-OSCAL-<framework>.json`, written before sealing. See [OSCAL-EXPORT.md](../user/OSCAL-EXPORT.md). |
 
 **Output:** Assessment folder containing CSV reports, an HTML report, optional XLSX compliance matrix, and optional PDF.
 

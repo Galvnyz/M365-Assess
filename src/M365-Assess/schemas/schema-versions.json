@@ -1,0 +1,14 @@
+{
+  "description": "Content hash of each published schema at each schemaVersion. tests/Consistency/Schema-Versioning.Tests.ps1 fails when a schema changes without a schemaVersion bump. Normalised text: UTF-8, BOM removed, CRLF to LF, trailing whitespace trimmed.",
+  "schemas": {
+    "assessment-bridge": {
+      "1.1": "ee416a5d13e23ec312ececc2c8827a6a17f8722fdcf20987c36b9a89e72fb0c6"
+    },
+    "assessment-decisions": {
+      "1.0": "1704232dc5528d79ff360551a89cef79673afdb42a6d1637849b6dce0dae116f"
+    },
+    "report-data": {
+      "1.0": "1fd2ac987a876f409b7103aa5896062361f20f0becbbae85ea61eb1733702736"
+    }
+  }
+}
