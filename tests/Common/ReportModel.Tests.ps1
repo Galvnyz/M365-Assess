@@ -56,12 +56,15 @@ BeforeAll {
 Describe 'Report assembly and source associations' {
     It 'D01 preserves every default field and omits metadata unless enabled' {
         $legacy.PSObject.Properties.Name | Should -Not -Contain 'reportExtras'
-        $withoutMetadata = $candidate | Select-Object -Property * -ExcludeProperty reportExtras
+        # compactReport / quickScan are run flags both renderers read; they are not collected data.
+        $withoutMetadata = $candidate | Select-Object -Property * -ExcludeProperty reportExtras, compactReport, quickScan
         ($withoutMetadata | ConvertTo-Json -Depth 30 -Compress) | Should -BeExactly ($legacy | ConvertTo-Json -Depth 30 -Compress)
         (Get-ChildItem $TestDrive -Filter '*.xlsx') | Should -BeNullOrEmpty
         (Build-ReportDataJson @options) | Should -Not -Match 'NEVER_ATTACH'
         $metadata.run.compact | Should -BeFalse
         $metadata.run.quickScan | Should -BeTrue
+        $candidate.compactReport | Should -BeFalse
+        $candidate.quickScan | Should -BeTrue
     }
 
     It 'D02 retains partial, failed and skipped collectors with the original logical ordinal' {
