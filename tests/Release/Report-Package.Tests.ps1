@@ -1,4 +1,4 @@
-param([switch]$PackageValidation, [string]$RetainFolder)
+param([switch]$PackageValidation, [string]$RetainFolder, [string]$RetainModule)
 
 # Explicit opt-in from scripts/Test-ReportPackage.ps1. A normal Pester run
 # must remain possible without importing all Graph modules.
@@ -59,66 +59,201 @@ Describe 'Local report package rehearsal' -Tag 'ReleaseValidation' -Skip:(-not $
                 [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes)) | Should -Be $hash
             }
         }
+
+        function New-PackageDecisions {
+            $decisions = foreach ($id in 'ENTRA-APPREG-001.1','ENTRA-PERUSER-001.1') {
+                $observation = $script:expected | Where-Object CheckId -EQ $id
+                [ordered]@{
+                    checkId = $id -replace '\.\d+$',''
+                    setting = $observation.Setting
+                    observedValue = $observation.CurrentValue
+                    type = if ($observation.Status -eq 'Review') { 'ManualAttestation' } else { 'AcceptedRisk' }
+                    justification = 'Package test only'
+                    approvedBy = 'Synthetic assessor'
+                    approvedAt = [datetime]::UtcNow.AddDays(-1).ToString('o')
+                    expiresAt = [datetime]::UtcNow.AddDays(30).ToString('o')
+                    evidence = 'PRIVATE_PACKAGE_DECISION'
+                }
+            }
+            [ordered]@{ schemaVersion = '1.0'; tenantId = '11111111-1111-1111-1111-111111111111'; decisions = $decisions }
+        }
+
+        function Assert-PackageDecisions {
+            param([string]$Folder, [object]$Report, [string[]]$States)
+            $bridge = Get-Content -LiteralPath "$Folder/_Assessment_contoso.json" -Raw | ConvertFrom-Json -DateKind String
+            $workbook = Join-Path $Folder '_Compliance-Matrix_contoso.xlsx'
+            $matrix = @(Import-Excel -Path $workbook -WorksheetName 'Compliance Matrix' -StartRow 2)
+            $decisions = @(Import-Excel -Path $workbook -WorksheetName 'Assessor Decisions')
+            $decisions.Count | Should -Be 2
+            $Report.assessmentDecisions.decisions.Count | Should -Be 2
+            $bridge.assessmentDecisions.decisions.Count | Should -Be 2
+            $ids = @('ENTRA-APPREG-001.1','ENTRA-PERUSER-001.1')
+            for ($i = 0; $i -lt $ids.Count; $i++) {
+                $id = $ids[$i]
+                $observation = $script:expected | Where-Object CheckId -EQ $id
+                $htmlRow = $Report.findings | Where-Object checkId -EQ $id
+                $bridgeRow = $bridge.findings | Where-Object checkId -EQ $id
+                $matrixRow = $matrix | Where-Object CheckId -EQ $id
+                foreach ($row in $htmlRow, $bridgeRow, $matrixRow) {
+                    $row.status | Should -BeExactly $observation.Status
+                    $row.actionable | Should -Be ($States[$i] -ne 'Active')
+                }
+                $htmlRow.current | Should -BeExactly $observation.CurrentValue
+                $bridgeRow.currentValue | Should -BeExactly $observation.CurrentValue
+                [string]$matrixRow.CurrentValue | Should -BeExactly $observation.CurrentValue
+                $htmlRow.decision.state | Should -Be $States[$i]
+                $bridgeRow.decision.state | Should -Be $States[$i]
+                $matrixRow.Decision_state | Should -Be $States[$i]
+                $audit = $decisions | Where-Object setting -EQ $observation.Setting
+                $audit.EvaluationState | Should -Be $States[$i]
+                $audit.evidence | Should -BeExactly 'PRIVATE_PACKAGE_DECISION'
+            }
+        }
+
+        function Assert-PackageProvenance {
+            param([string]$Folder)
+            $provenance = Get-Content -LiteralPath "$Folder/_Assessment-Provenance.json" -Raw | ConvertFrom-Json
+            $provenance.outputArtifacts.Count | Should -Be (@(Get-ChildItem -LiteralPath $Folder -File).Count - 1)
+            foreach ($artifact in $provenance.outputArtifacts) {
+                $artifact.sha256 | Should -Be (Get-FileHash -LiteralPath (Join-Path $Folder $artifact.name)).Hash
+            }
+        }
     }
 
     AfterAll {
         if ($script:packageModule) { Remove-Module -ModuleInfo $script:packageModule -Force }
         $global:M365AssessRegistry = $script:oldRegistry
-    }
-
-    It 'runs the packaged entry point on synthetic collectors and seals all private exports' {
-        # The fixture script lives outside the installed module. No service or
-        # cloud discovery is needed, and a missing mock fails before execution.
-        Mock Get-AssessmentMaps -ModuleName M365-Assess {
-            $collectors = @($script:files | ForEach-Object {
-                @{ Name = $_.BaseName; Label = $_.BaseName; Script = '../../tests/Release/Sample-Collector.ps1'
-                    Params = @{ FixturePath = $_.FullName } }
-            })
-            @{ SectionServiceMap = @{ Tenant = @() }; SectionScopeMap = @{}
-               SectionModuleMap = @{}; CollectorMap = [ordered]@{ Tenant = $collectors }; DnsCollector = @{} }
-        }
-        Mock Resolve-TenantIdentity -ModuleName M365-Assess {
-            @{ Guid = '11111111-1111-1111-1111-111111111111'; DisplayName = 'Contoso Corporation'
-               PrimaryDomain = 'contoso.com'; Environment = 'commercial' }
-        }
-        Mock Test-BlockedScripts -ModuleName M365-Assess { $true }
-        Mock Connect-RequiredService -ModuleName M365-Assess { throw 'Fixture attempted a service connection.' }
-        Mock Resolve-M365Environment -ModuleName M365-Assess { throw 'Fixture attempted service discovery.' }
-        Mock Write-Host -ModuleName M365-Assess { }
-        $map = & $script:packageModule { Get-AssessmentMaps }
-        $map.CollectorMap.Tenant.Count | Should -Be $script:files.Count
-        @($map.CollectorMap.Tenant.Script | Select-Object -Unique) | Should -Be @('../../tests/Release/Sample-Collector.ps1')
-
-        $parameters = @{
-            Section = 'Tenant'; TenantId = 'contoso.com'; M365Environment = 'commercial'
-            SkipConnection = $true; NonInteractive = $true; OutputFolder = "$TestDrive/assessments"
-            CandidateReport = $true; IncludeReportSources = $true
-        }
-        M365-Assess\Invoke-M365Assessment @parameters | Out-Null
-        Should -Invoke Connect-RequiredService -ModuleName M365-Assess -Times 0 -Exactly
-        Should -Invoke Resolve-M365Environment -ModuleName M365-Assess -Times 0 -Exactly
-        $folders = @(Get-ChildItem -LiteralPath $parameters.OutputFolder -Directory -Filter 'Assessment_*')
-        $folders.Count | Should -Be 1
-        $folder = $folders[0].FullName
-        $report = Read-PackageReport -Folder $folder -Candidate
-        $report.reportExtras.sources.Count | Should -Be $script:files.Count
-        foreach ($source in $report.reportExtras.sources) {
-            $source.availability | Should -Be 'Available' -Because $source.fileName
-            $source.rows.Count | Should -Be @(Import-Csv -LiteralPath (Join-Path $folder $source.fileName)).Count
-        }
-        Assert-OriginalAttachments -Report $report -Folder $folder
-        $provenance = Get-Content -LiteralPath "$folder/_Assessment-Provenance.json" -Raw | ConvertFrom-Json
-        $provenance.outputArtifacts.Count | Should -Be (@(Get-ChildItem -LiteralPath $folder -File).Count - 1)
-        if ($RetainFolder) {
-            Get-ChildItem -LiteralPath $folder -File | Copy-Item -Destination $RetainFolder -ErrorAction Stop
-            $folder = $RetainFolder
-        }
-        foreach ($artifact in $provenance.outputArtifacts) {
-            $artifact.sha256 | Should -Be (Get-FileHash -LiteralPath (Join-Path $folder $artifact.name)).Hash
+        if ($RetainModule -and $script:packageModule) {
+            $destination = New-Item -Path $RetainModule -ItemType Directory -ErrorAction Stop
+            Get-ChildItem -LiteralPath $script:moduleRoot -Force |
+                Copy-Item -Destination $destination.FullName -Recurse -Force -ErrorAction Stop
+            $manifest = Import-PowerShellDataFile -Path $script:modulePath
+            foreach ($entry in @('M365-Assess.psd1') + $manifest.FileList) {
+                $sourceHash = (Get-FileHash -LiteralPath (Join-Path $script:moduleRoot $entry)).Hash
+                (Get-FileHash -LiteralPath (Join-Path $destination.FullName $entry)).Hash | Should -Be $sourceHash
+            }
         }
     }
 
-    It 'replays the historical sample in both modes and restores every legacy field on rollback' {
+    Context 'Packaged orchestrator' {
+        BeforeEach {
+            # The fixture script lives outside the installed module. No service or
+            # cloud discovery is needed, and a missing mock fails before execution.
+            Mock Get-AssessmentMaps -ModuleName M365-Assess {
+                $collectors = @($script:files | ForEach-Object {
+                    @{ Name = $_.BaseName; Label = $_.BaseName; Script = '../../tests/Release/Sample-Collector.ps1'
+                        Params = @{ FixturePath = $_.FullName } }
+                })
+                @{ SectionServiceMap = @{ Tenant = @() }; SectionScopeMap = @{}
+                   SectionModuleMap = @{}; CollectorMap = [ordered]@{ Tenant = $collectors }; DnsCollector = @{} }
+            }
+            Mock Resolve-TenantIdentity -ModuleName M365-Assess {
+                @{ Guid = '11111111-1111-1111-1111-111111111111'; DisplayName = 'Contoso Corporation'
+                   PrimaryDomain = 'contoso.com'; Environment = 'commercial' }
+            }
+            Mock Test-BlockedScripts -ModuleName M365-Assess { $true }
+            Mock Connect-RequiredService -ModuleName M365-Assess { throw 'Fixture attempted a service connection.' }
+            Mock Resolve-M365Environment -ModuleName M365-Assess { throw 'Fixture attempted service discovery.' }
+            Mock Write-Host -ModuleName M365-Assess { }
+            $map = & $script:packageModule { Get-AssessmentMaps }
+            $map.CollectorMap.Tenant.Count | Should -Be $script:files.Count
+            @($map.CollectorMap.Tenant.Script | Select-Object -Unique) | Should -Be @('../../tests/Release/Sample-Collector.ps1')
+            Mock Clear-Host -ModuleName M365-Assess { }
+            Mock Read-Host -ModuleName M365-Assess {
+                if (-not $script:answers.Count) { throw 'Unexpected wizard input prompt.' }
+                $script:answers.Dequeue()
+            }
+            Mock Test-ModuleCompatibility -ModuleName M365-Assess { throw 'Offline fixture must skip connection.' }
+        }
+
+        AfterEach {
+            Should -Invoke Connect-RequiredService -ModuleName M365-Assess -Times 0 -Exactly
+            Should -Invoke Resolve-M365Environment -ModuleName M365-Assess -Times 0 -Exactly
+        }
+
+        It 'O08 O11 runs the packaged entry point on synthetic collectors and seals all private exports' {
+            $parameters = @{
+                Section = 'Tenant'; TenantId = 'contoso.com'; M365Environment = 'commercial'
+                SkipConnection = $true; NonInteractive = $true; OutputFolder = "$TestDrive/assessments"
+                CandidateReport = $true; IncludeReportSources = $true
+            }
+            M365-Assess\Invoke-M365Assessment @parameters | Out-Null
+            $folders = @(Get-ChildItem -LiteralPath $parameters.OutputFolder -Directory -Filter 'Assessment_*')
+            $folders.Count | Should -Be 1
+            $folder = $folders[0].FullName
+            $report = Read-PackageReport -Folder $folder -Candidate
+            $report.reportExtras.sources.Count | Should -Be $script:files.Count
+            foreach ($source in $report.reportExtras.sources) {
+                $source.availability | Should -Be 'Available' -Because $source.fileName
+                $source.rows.Count | Should -Be @(Import-Csv -LiteralPath (Join-Path $folder $source.fileName)).Count
+            }
+            Assert-OriginalAttachments -Report $report -Folder $folder
+            if ($RetainFolder) {
+                Get-ChildItem -LiteralPath $folder -File | Copy-Item -Destination $RetainFolder -ErrorAction Stop
+                $folder = $RetainFolder
+            }
+            Assert-PackageProvenance -Folder $folder
+        }
+
+        It 'N04 A06 O12 runs the real wizard, keeps a standard package external, and recovers a sealed assessment with decisions' {
+            # Preselect the section and test folder, answer the real wizard,
+            # and keep the explicit compact opt-out even when toggled on.
+            $inputPath = Join-Path $TestDrive 'source-decisions.json'
+            New-PackageDecisions | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $inputPath
+            $output = Join-Path $TestDrive 'wizard'
+            $script:answers = [Collections.Generic.Queue[string]]::new([string[]]@('contoso.com','4','1 2','',''))
+            M365-Assess\Invoke-M365Assessment -Section Tenant -OutputFolder $output -M365Environment commercial -CandidateReport -CompactReport:$false -AssessmentDecisionsPath $inputPath | Out-Null
+            $script:answers.Count | Should -Be 0
+            $folders = @(Get-ChildItem -LiteralPath $output -Directory -Filter 'Assessment_*')
+            $folders.Count | Should -Be 1
+            $sealed = $folders[0].FullName
+            $standard = Read-PackageReport -Folder $sealed -Candidate
+            $standard.reportExtras.run.quickScan | Should -BeTrue
+            $standard.reportExtras.run.compact | Should -BeFalse
+            $standard.reportExtras.run.includeReportSources | Should -BeFalse
+            $standard.reportExtras.artifacts | Should -BeNullOrEmpty
+            @($standard.reportExtras.sources | Where-Object { $_.rows }).Count | Should -Be 0
+            Assert-PackageProvenance -Folder $sealed
+            Assert-PackageDecisions -Folder $sealed -Report $standard -States 'Active','Active'
+
+            # Reapply the supported decision document from the generated
+            # payload. The source assessment and its signed-off files are
+            # never regeneration targets, even for the original renderer.
+            $replay = Join-Path $TestDrive 'replayed-decisions.json'
+            $standard.assessmentDecisions | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $replay
+            foreach ($mode in 'Rollback','Private','Invalidated') {
+                $folder = Join-Path $TestDrive $mode
+                Copy-Item -LiteralPath $sealed -Destination $folder -Recurse
+                $private = $mode -ne 'Rollback'
+                $states = @('Active','Active')
+                if ($mode -eq 'Invalidated') {
+                    $changed = Get-Content -LiteralPath $replay -Raw | ConvertFrom-Json -DateKind String
+                    $changed.decisions[0].observedValue = 'Earlier value'
+                    $changed.decisions[1].approvedAt = '2020-01-01T00:00:00Z'
+                    $changed.decisions[1].expiresAt = '2020-03-01T00:00:00Z'
+                    $changed | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $replay
+                    $states = @('EvidenceChanged','Expired')
+                }
+                $null = & $script:exporter -AssessmentFolder $folder -CandidateReport:$private -IncludeReportSources:$private -AssessmentDecisionsPath $replay
+                $report = Read-PackageReport -Folder $folder -Candidate:$private
+                Assert-PackageDecisions -Folder $folder -Report $report -States $states
+                if ($private) { Assert-OriginalAttachments -Report $report -Folder $folder }
+                ($report.domainStats | ConvertTo-Json -Depth 8 -Compress) | Should -BeExactly ($standard.domainStats | ConvertTo-Json -Depth 8 -Compress)
+            }
+            Assert-PackageProvenance -Folder $sealed
+        }
+
+        It 'stops at wizard cancellation without writing any assessment' {
+            $output = Join-Path $TestDrive 'aborted'
+            $script:answers = [Collections.Generic.Queue[string]]::new([string[]]@('contoso.com','4','','Q'))
+            M365-Assess\Invoke-M365Assessment -Section Tenant -OutputFolder $output -M365Environment commercial -CandidateReport -IncludeReportSources | Out-Null
+            $script:answers.Count | Should -Be 0
+            Test-Path -LiteralPath $output | Should -BeFalse
+            Should -Invoke Resolve-TenantIdentity -ModuleName M365-Assess -Times 0 -Exactly
+        }
+    }
+
+    It 'D01 O12 replays the historical sample in both modes and restores every legacy field on rollback' {
         $fixture = New-Item -Path "$TestDrive/replay" -ItemType Directory
         $folder = $fixture.FullName
         Get-ChildItem -LiteralPath $script:sample -File | Where-Object Extension -In '.csv','.txt' | Copy-Item -Destination $folder

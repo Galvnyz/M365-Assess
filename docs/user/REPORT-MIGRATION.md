@@ -36,6 +36,8 @@ Open the candidate HTML in a browser. The report works offline. A link to extern
 
 **Finding a specific result.** Press **Ctrl+K**, **Command+K** or **/** outside a text field. Use the arrow keys and **Enter** to open a result and **Esc** to dismiss the dialog. Use **Copy link** for a particular occurrence of a repeated check. A local file link depends on the report's location. Share the check ID and record reference with someone opening a different copy.
 
+**Tracing a control.** In **Explore**, the **Control #** column shows one framework and control ID per finding. The additional count includes distinct framework and control pairs. Filter by framework or search for a code to bring it into view. Select the preview to open **Mappings** with that framework and code first. The findings CSV retains the complete control field. Use **Compliance → Export mappings** for individual rows with framework IDs.
+
 ## Read scores and changes
 
 - **Security Risk** shows the percentage of Pass results among Pass, Fail and Warning. **Compliance Readiness** adds Review to that denominator. With two passes, one failure, one warning and one review, the rates are 50% and 40%. Empty denominators have no rate. Informational results, unassessed checks and indicators are excluded.
