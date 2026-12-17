@@ -1,0 +1,156 @@
+# M365 Assess: continuous compliance for GitHub Actions (#954)
+#
+# Copy to .github/workflows/m365-assess.yml in a PRIVATE repository. Reports
+# contain tenant configuration; never run this from a public repository.
+#
+# What it does
+#   - Daily QuickScan (Critical + High checks) and a weekly full assessment
+#   - Fails the run on unwaived findings at or above FAIL_ON_SEVERITY and on
+#     regressions since the previous run of the same mode
+#   - Optional Teams / Slack alert when something regressed or the gate failed
+#   - Uploads the HTML, XLSX, bridge JSON and _Gate-Result.json as an artifact
+#   - Keeps the previous run's baseline in the Actions cache so drift works on
+#     ephemeral runners
+#
+# Repository secrets (Settings > Secrets and variables > Actions)
+#   M365_TENANT_ID        tenant GUID or contoso.onmicrosoft.com
+#   M365_CLIENT_ID        app registration client ID (see docs/user/AUTHENTICATION.md)
+#   M365_CERT_BASE64      base64 of the app's .pfx certificate
+#   M365_CERT_PASSWORD    password of the .pfx (optional)
+#   M365_ALERT_WEBHOOK    Teams Workflows or Slack webhook URL (optional)
+#   M365_DECISIONS_JSON   assessor decisions sidecar contents (optional; accepted risks)
+#
+# Exit codes: 0 pass, 1 run failure, 2 findings over threshold, 3 regression.
+# Walkthrough: docs/user/CICD.md
+
+name: M365 Assess
+
+on:
+  schedule:
+    - cron: '0 6 * * 1-6'   # QuickScan, Monday to Saturday 06:00 UTC
+    - cron: '0 6 * * 0'     # Full assessment, Sunday 06:00 UTC
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'quick or full'
+        type: choice
+        options: [quick, full]
+        default: quick
+
+permissions:
+  contents: read
+
+concurrency:
+  group: m365-assess
+  cancel-in-progress: false
+
+env:
+  FAIL_ON_SEVERITY: High          # Critical | High | Medium | Low, or '' for regression-only
+  FAIL_ON_REGRESSION: 'true'
+  M365_ASSESS_MIN_VERSION: '2.16.0'  # first release with -FailOn; raise as needed
+
+jobs:
+  assess:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Select mode
+        id: mode
+        shell: bash
+        run: |
+          mode='${{ inputs.mode }}'
+          if [ -z "$mode" ]; then
+            if [ "${{ github.event.schedule }}" = '0 6 * * 0' ]; then mode=full; else mode=quick; fi
+          fi
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+
+      - name: Ensure PowerShell 7.6+
+        shell: bash
+        run: |
+          if ! pwsh -NoProfile -Command 'if ($PSVersionTable.PSVersion -lt [version]"7.6") { exit 1 }'; then
+            curl -sSL -o /tmp/pwsh.tgz https://github.com/PowerShell/PowerShell/releases/download/v7.6.0/powershell-7.6.0-linux-x64.tar.gz
+            sudo mkdir -p /opt/microsoft/powershell/7.6 && sudo tar xzf /tmp/pwsh.tgz -C /opt/microsoft/powershell/7.6
+            sudo chmod +x /opt/microsoft/powershell/7.6/pwsh && sudo ln -sf /opt/microsoft/powershell/7.6/pwsh /usr/bin/pwsh
+          fi
+          pwsh -NoProfile -Command '$PSVersionTable.PSVersion.ToString()'
+
+      - name: Install modules
+        shell: pwsh
+        run: |
+          Set-PSRepository -Name PSGallery -InstallationPolicy Trusted
+          Install-Module M365-Assess -MinimumVersion $env:M365_ASSESS_MIN_VERSION -Scope CurrentUser -Force
+          Install-Module ExchangeOnlineManagement -MinimumVersion 3.10.1 -Scope CurrentUser -Force
+          Install-Module ImportExcel -Scope CurrentUser -Force
+
+      - name: Restore previous baseline
+        uses: actions/cache/restore@v4
+        with:
+          path: m365/Baselines
+          key: m365-baselines-${{ steps.mode.outputs.mode }}-${{ github.run_id }}
+          restore-keys: m365-baselines-${{ steps.mode.outputs.mode }}-
+
+      - name: Run assessment
+        shell: pwsh
+        env:
+          M365_TENANT_ID: ${{ secrets.M365_TENANT_ID }}
+          M365_CLIENT_ID: ${{ secrets.M365_CLIENT_ID }}
+          M365_CERT_BASE64: ${{ secrets.M365_CERT_BASE64 }}
+          M365_CERT_PASSWORD: ${{ secrets.M365_CERT_PASSWORD }}
+          M365_ALERT_WEBHOOK: ${{ secrets.M365_ALERT_WEBHOOK }}
+          M365_DECISIONS_JSON: ${{ secrets.M365_DECISIONS_JSON }}
+          MODE: ${{ steps.mode.outputs.mode }}
+        run: |
+          $certPath = Join-Path $env:RUNNER_TEMP 'm365-assess.pfx'
+          [IO.File]::WriteAllBytes($certPath, [Convert]::FromBase64String($env:M365_CERT_BASE64))
+
+          $failOn = @()
+          if ($env:FAIL_ON_SEVERITY) { $failOn += $env:FAIL_ON_SEVERITY }
+          if ($env:FAIL_ON_REGRESSION -eq 'true') { $failOn += 'Regression' }
+
+          $params = @{
+            TenantId        = $env:M365_TENANT_ID
+            ClientId        = $env:M365_CLIENT_ID
+            CertificatePath = $certPath
+            OutputFolder    = './m365'
+            AutoBaseline    = $true
+            NonInteractive  = $true
+          }
+          if ($env:M365_CERT_PASSWORD) { $params.CertificatePassword = ConvertTo-SecureString $env:M365_CERT_PASSWORD -AsPlainText -Force }
+          if ($failOn) { $params.FailOn = $failOn }
+          if ($env:MODE -eq 'quick') { $params.QuickScan = $true }
+          if ($env:M365_ALERT_WEBHOOK) { $params.AlertWebhook = $env:M365_ALERT_WEBHOOK }
+          if ($env:M365_DECISIONS_JSON) {
+            $decisions = Join-Path $env:RUNNER_TEMP 'decisions.json'
+            Set-Content -Path $decisions -Value $env:M365_DECISIONS_JSON -Encoding UTF8
+            $params.AssessmentDecisionsPath = $decisions
+          }
+
+          # With -FailOn and -NonInteractive the run exits with the gate's code.
+          Invoke-M365Assessment @params
+
+      - name: Remove certificate
+        if: always()
+        shell: pwsh
+        run: Remove-Item -Path (Join-Path $env:RUNNER_TEMP 'm365-assess.pfx') -ErrorAction SilentlyContinue
+
+      # Saved even when the gate fails, so the next run compares against this one.
+      - name: Save baseline
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: m365/Baselines
+          key: m365-baselines-${{ steps.mode.outputs.mode }}-${{ github.run_id }}
+
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: m365-assess-${{ steps.mode.outputs.mode }}-${{ github.run_number }}
+          path: |
+            m365/Assessment_*/_Assessment-Report*.html
+            m365/Assessment_*/*.xlsx
+            m365/Assessment_*/_Assessment*.json
+            m365/Assessment_*/_Gate-Result.json
+            m365/Assessment_*/_Assessment-Log*.txt
+          retention-days: 30
+          if-no-files-found: warn
