@@ -91,13 +91,20 @@ function Get-BaselineTrend {
             }
             $manifest = Get-Content -Path $manifestPath -Raw -ErrorAction Stop | ConvertFrom-Json
 
-            $counts = @{ pass = 0; warn = 0; fail = 0; review = 0; info = 0; skipped = 0; total = 0 }
+            # A matching folder suffix cannot override a conflicting manifest.
+            if ($TenantGuid -and $manifest.TenantGuid) {
+                if ($manifest.TenantGuid -ne $TenantGuid) { continue }
+            } elseif ($manifest.TenantId -and $manifest.TenantId -notin @($TenantId, $TenantGuid) -and
+                $manifest.PrimaryDomain -ne $TenantId) { continue }
+
+            $counts = @{ pass = 0; warn = 0; fail = 0; review = 0; info = 0; skipped = 0; unknown = 0; notApplicable = 0; notLicensed = 0; total = 0 }
             $jsonFiles = Get-ChildItem -Path $dir.FullName -Filter '*.json' -ErrorAction SilentlyContinue |
-                Where-Object { $_.Name -ne 'manifest.json' }
+                Where-Object { $_.Name -ne 'manifest.json' -and $_.Name -notlike '_*' }
 
             foreach ($jf in $jsonFiles) {
                 $rows = Get-Content -Path $jf.FullName -Raw -ErrorAction Stop | ConvertFrom-Json
                 foreach ($row in @($rows)) {
+                    if (-not $row.CheckId -or -not $row.Status) { continue }
                     $counts.total++
                     switch ($row.Status) {
                         'Pass'    { $counts.pass++ }
@@ -106,6 +113,9 @@ function Get-BaselineTrend {
                         'Review'  { $counts.review++ }
                         'Info'    { $counts.info++ }
                         'Skipped' { $counts.skipped++ }
+                        'Unknown' { $counts.unknown++ }
+                        'NotApplicable' { $counts.notApplicable++ }
+                        'NotLicensed' { $counts.notLicensed++ }
                     }
                 }
             }
@@ -113,13 +123,16 @@ function Get-BaselineTrend {
             $snapshots.Add([PSCustomObject]@{
                 Label   = $manifest.Label
                 SavedAt = $manifest.SavedAt
-                Version = $manifest.AssessmentVersion
+                Version = if ($manifest.AssessmentVersion) { $manifest.AssessmentVersion } else { $manifest.Version }
                 Pass    = $counts.pass
                 Warn    = $counts.warn
                 Fail    = $counts.fail
                 Review  = $counts.review
                 Info    = $counts.info
                 Skipped = $counts.skipped
+                Unknown = $counts.unknown
+                NotApplicable = $counts.notApplicable
+                NotLicensed = $counts.notLicensed
                 Total   = $counts.total
             })
         }

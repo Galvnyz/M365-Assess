@@ -1,0 +1,137 @@
+// Keep the drawer, plain-text ticket and Markdown summary on the same evidence
+// and references. A family-level narrative is never a measured impact.
+const ReportFinding = (() => {
+  function references(row) {
+    return (Array.isArray(row.references) ? row.references : []).filter(ref => {
+      if (typeof ref?.url !== 'string' || !/^https:\/\/[^\s\\<>]+$/i.test(ref.url)) return false;
+      try {
+        const url = new URL(ref.url);
+        return url.protocol === 'https:' && !url.username && !url.password;
+      } catch { return false; }
+    });
+  }
+  function risk(row) {
+    if (ReportEvidence.present(row.impact)) return ['Risk', row.impact];
+    const guidance = !row.isIndicator && typeof row.checkId === 'string' && whyItMatters(row, null);
+    return guidance ? ['Risk (general guidance)', guidance] : [];
+  }
+  function ticket(row) {
+    const {observed, expected} = ReportEvidence.details(row);
+    return [row.checkId + ' · ' + row.setting, row.status + ' · ' + row.severity,
+      'Observed: ' + ReportEvidence.text(observed), 'Expected: ' + ReportEvidence.text(expected),
+      row.remediation, ...references(row).map(ref => ref.url)].filter(Boolean).join('\n');
+  }
+  function summary(row) {
+    const {observed, expected} = ReportEvidence.details(row);
+    const [label, impact] = risk(row);
+    const sequence = ReportExplore.sequence(row);
+    const lane = ({now:'Do Now',soon:'Do Next'})[sequence] || ReportExplore.lanes[sequence];
+    const severity = row.severity?.replace(/^./, c => c.toUpperCase());
+    // Escape link delimiters and raw HTML from collector text in pasted Markdown.
+    const md = v => v == null ? '—' : v === '' ? 'Empty value' : ReportEvidence.text(v).replace(/[\\[\]<>]/g, '\\$&');
+    const controls = ReportCompliance.memberships(row).map(id => {
+      const codes = ReportCompliance.controls(row, id);
+      return md(id) + (codes.length ? ' ' + codes.map(md).join(', ') : '');
+    });
+    return [
+      '**[' + md(row.status) + ']** ' + md(row.setting) + ' (' + md(row.checkId) + ')',
+      [md(row.domain || row.section), md(severity), lane].join(' · '),
+      controls.length ? 'Frameworks: ' + controls.join(' · ') : null,
+      label ? '\n' + label + ': ' + md(impact) : null,
+      row.rationale ? 'Rationale: ' + md(row.rationale) : null,
+      row.intentDesign ? 'Configured by design' + (row.intentRationale ? ': ' + md(row.intentRationale) : '') : null,
+      '\nCurrent: ' + md(observed), 'Recommended: ' + md(expected),
+      '\nRemediation: ' + md(row.remediation), ...references(row).map(ref => 'Reference: ' + ref.url)
+    ].filter(line => line !== null).join('\n');
+  }
+  return {references, risk, ticket, summary};
+})();
+
+function FindingGuidance({text}) {
+  // A period ends a Run instruction only before whitespace or the end of a
+  // line. Keep URLs, version numbers, email addresses and $_.Property intact.
+  const blocks = String(text).split(/(\x60{3}[\s\S]*?\x60{3}|\bRun:[ \t]+[^\r\n]+?(?:\.(?=\s|$)|(?=\r?\n|$)))/);
+  return <div className="ex-guidance">{blocks.map((part,i) => {
+    const line = part.trim();
+    if (!line) return null;
+    if (line.startsWith('\x60\x60\x60') && line.endsWith('\x60\x60\x60')) {
+      return <pre key={i}><code>{line.slice(3,-3)}</code></pre>;
+    }
+    if (/^Run:[ \t]+\S/.test(line)) {
+      const command = line.replace(/^Run:[ \t]+/,'').replace(/\.$/,'').replace(/^\x60([^\x60]+)\x60$/,'$1');
+      return <div key={i}><strong className="eyebrow">PowerShell</strong><pre><code>{command}</code></pre></div>;
+    }
+    const portal = /\s[>→]\s/.test(line);
+    return <div key={i}>{portal && <strong className="eyebrow">Portal</strong>}
+      <p>{line.split(/(\x60[^\x60\n]+\x60)/).map((token,j) =>
+        j % 2 ? <code key={j}>{token.slice(1,-1)}</code> : token)}</p></div>;
+  })}</div>;
+}
+
+function FindingOverview({row, selectTab, plan}) {
+  const {grants, observed, expected, list} = ReportEvidence.details(row);
+  const refs = ReportFinding.references(row);
+  const note = row.decision;
+  const planning = plan?.[row.instanceId] || {};
+  const pairs = [
+    ['Current', grants ? grants.count+' grants across '+grants.apps.length+' apps' :
+        list?.heading || (observed === '' ? 'Empty value' : observed ?? 'No observation recorded')],
+    ['Recommended', expected], ['Owner',planning.owner || row.owner], ['Ticket',planning.ticket || row.ticket],
+    ReportFinding.risk(row), ['Rationale',row.rationale], ['Category',row.category],
+    ['Effort',row.effort], ['Section',row.section],
+  ].filter(([,v]) => ReportEvidence.present(v));
+  return <div className="ex-detail">
+    {row.intentDesign && <section className="ex-note"><strong>Configured by design</strong><p>{row.intentRationale}</p></section>}
+    {note && <section className="ex-note"><strong>{note.type} · {note.state}</strong>
+      <p>{note.justification}</p><small>{note.approvedBy} {note.expiresAt && ' · Expires ' + note.expiresAt}</small></section>}
+    <EvidencePairs pairs={pairs}/>
+    {(grants || list) && <button className="shell-link" onClick={() => selectTab('evidence')}>{grants ? 'Compare permissions' : 'Show list'} →</button>}
+    {row.remediation && <section><h3>Recommended steps</h3>
+      <FindingGuidance text={row.remediation}/></section>}
+    {!!refs.length && <section><h3>References</h3>
+      {refs.map((ref,i) => <p key={i}><a href={ref.url} rel="noopener noreferrer" target="_blank">{ref.title || ref.url} ↗</a></p>)}</section>}
+  </div>;
+}
+
+function ExploreFinding(props) {
+  const {row, selectTab, tab, ids, openFinding, copyLink, copyText, model, navigate} = props;
+  const position = ids.indexOf(row.instanceId);
+  const tabs = {finding:'Finding',evidence:'Evidence',mappings:'Mappings',history:'History'};
+  const Mapping = reportViews.mappings, History = reportViews.history;
+  const body = useRef(null);
+  useLayoutEffect(() => {
+    const dialog = body.current?.closest('dialog');
+    if (dialog) dialog.scrollTop = 0;
+  },[row.instanceId,tab]);
+  return <article className="ex-drawer" ref={body}>
+    <header><p className="eyebrow">{row.domain || row.section} · {row.checkId}</p>
+      <h2>{row.setting}</h2>
+      <div className="flex"><strong data-result={row.status}>{row.status}</strong><span>{row.severity}</span>
+        {ReportExplore.sequence(row) !== 'none' && <span>{ReportExplore.lanes[ReportExplore.sequence(row)]}
+          {row.actionable && row.effort && ' · ' + row.effort + ' effort'}</span>}</div>
+      <div className="flex">
+        {!row.isIndicator && reportViews.actions && <button className="btn primary"
+          onClick={() => navigate('actions',{ids:[row.instanceId],edit:row.instanceId})}>Plan or record decision</button>}
+        <button className="btn" onClick={() => copyText(ReportFinding.ticket(row))}>Copy ticket</button>
+        <button className="btn" aria-label="Copy summary as Markdown"
+          onClick={() => copyText(ReportFinding.summary(row))}>Copy summary</button>
+        <button className="btn" onClick={() => copyLink()}>Copy link</button>
+      </div>
+    </header>
+    <div className="tabs">{Object.entries(tabs).map(([key,label]) =>
+      <button key={key} aria-pressed={key === tab} onClick={() => selectTab(key)}>{label}</button>)}</div>
+    <div key={row.instanceId + ':' + tab}>
+      {tab === 'finding' && <FindingOverview {...props}/>}
+      {tab === 'evidence' && <RecordedEvidence {...props}/>}
+      {tab === 'mappings' && (Mapping ? <Mapping {...props}/> : <EvidencePairs pairs={Object.entries(row.fwMeta || {})}/>)}
+      {tab === 'history' && (History ? <History {...props}/> :
+        <p>{model.data.assessedAt} · {row.status}. No linked baseline for this observation.</p>)}
+    </div>
+    {position >= 0 && ids.length > 1 && <footer className="ex-between">
+      <button className="btn" disabled={!position} onClick={() => openFinding(ids[position-1],tab,ids)}>← Previous</button>
+      <span role="status">{position+1} of {ids.length}</span>
+      <button className="btn" disabled={position === ids.length-1} onClick={() => openFinding(ids[position+1],tab,ids)}>Next →</button>
+    </footer>}
+  </article>;
+}
+reportViews.finding = ExploreFinding;

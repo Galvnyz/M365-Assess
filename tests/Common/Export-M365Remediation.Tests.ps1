@@ -61,6 +61,25 @@ Describe 'Export-M365Remediation (D3 #787)' {
     }
 
     Context 'GitHub Issues markdown' {
+        It 'O10 retains the issue title and both Learn references for a finding with multiple references' {
+            $folder = New-Item -Path (Join-Path $TestDrive 'O10-references') -ItemType Directory
+            [pscustomobject]@{
+                CheckId = 'ENTRA-ADMIN-004.1'
+                Setting = 'Admin MFA Method Strength'
+                Category = 'Access'
+                Status = 'Fail'
+                CurrentValue = 'Weak'
+                RecommendedValue = 'Phishing-resistant MFA'
+                Remediation = 'Verify the setting.'
+            } | Export-Csv -LiteralPath (Join-Path $folder.FullName 'admin-config.csv')
+            Export-M365Remediation -AssessmentFolder $folder.FullName -Format GitHub | Out-Null
+            $issue = Get-Content -LiteralPath (Join-Path $folder.FullName 'Remediation/github/ENTRA-ADMIN-004.1.md')
+            $issue[0] | Should -BeExactly '# [CRITICAL] Admin MFA Method Strength'
+            $issue | Should -Contain '- [Microsoft Learn — Authentication strengths overview](https://learn.microsoft.com/en-us/entra/identity/authentication/concept-authentication-strengths)'
+            $issue | Should -Contain '- [Microsoft Learn — Enable FIDO2 security key sign-in](https://learn.microsoft.com/en-us/entra/identity/authentication/howto-authentication-passwordless-security-key)'
+        }
+
+
         It 'writes one .md file per Fail/Warning/Review finding (Pass excluded)' {
             Export-M365Remediation -AssessmentFolder $script:assessFolder -Format 'GitHub' | Out-Null
             $ghDir = Join-Path $script:assessFolder 'Remediation/github'

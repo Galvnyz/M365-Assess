@@ -139,12 +139,21 @@ jobs:
           npm run build
           npm test
           node --check src/M365-Assess/assets/report-app.js
-          if git diff --name-only | grep -q "report-app.js"; then
-            echo "::error::report-app.js is out of sync with report-app.jsx — run 'npm run build' and commit the result"
-            git diff src/M365-Assess/assets/report-app.js | head -60
+          if ! git diff --quiet -- src/M365-Assess/assets/report-app.js src/M365-Assess/assets/report-candidate.js src/M365-Assess/assets/report-candidate.css; then
+            echo "::error::Generated report assets are out of sync with sources — run 'npm run build' and commit the result"
+            git diff --stat -- src/M365-Assess/assets/
             exit 1
           fi
           echo "JS build check passed — report-app.js matches Babel output"
+
+      - name: Offline browser smoke
+        shell: pwsh
+        run: |
+          node node_modules/playwright/cli.js install --only-shell chromium
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npm run test:browser -- --browser chromium
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npm run test:browser -- --browser chromium --candidate --strict
 
       - name: Offline release fixture validation
         shell: pwsh

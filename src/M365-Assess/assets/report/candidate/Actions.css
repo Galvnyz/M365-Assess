@@ -1,0 +1,46 @@
+.work-plan, .plan-editor, .plan-form { display:grid; grid-template-columns:minmax(0,1fr); gap:16px; align-content:start }
+.work-plan h1 { margin-bottom:4px }
+.work-plan input[type=search] { flex:1 1 21rem }
+.work-plan :is(input:not([type=checkbox]), select), .plan-editor :is(input, select, textarea) {
+  border:1px solid var(--line); border-radius:8px; padding:8px 12px;
+  background:var(--panel); color:var(--ink); min-height:38px; max-width:100%;
+}
+.work-plan input[type=checkbox] { width:18px; height:18px; margin:4px; accent-color:var(--accent) }
+.work-plan details > .flex { margin-top:10px }
+.work-plan details p { margin:8px 0 }
+.plan-groups { background:var(--panel); border:1px solid var(--line); border-radius:var(--radius); min-width:0 }
+.plan-groups > p { padding:16px }
+.plan-group + .plan-group { border-top:1px solid var(--rule) }
+.plan-group-head { display:grid; grid-template-columns:auto minmax(0,1fr); align-items:center; gap:14px; padding:4px 18px }
+.plan-group-head > button {
+  display:grid; grid-template-columns:minmax(0,1fr) auto auto; gap:16px; justify-items:start;
+  align-items:center; width:100%; padding:calc(var(--row) + 4px) 0;
+}
+.plan-group-head > button:hover strong { color:var(--accent); text-decoration:underline }
+.plan-group-head small { margin-top:4px; font-size:.86rem; color:var(--sub); display:block }
+.plan-tasks { background:var(--soft); padding:8px 18px; border-radius:0 0 var(--radius) var(--radius) }
+.plan-task { padding:12px 0; border-top:1px solid var(--line); display:grid; gap:8px }
+.plan-task[draggable=true] { cursor:grab }
+.plan-columns, .plan-board { display:grid; gap:16px; align-items:start; grid-template-columns:repeat(2,minmax(0,1fr)) }
+.plan-board { grid-template-columns:repeat(auto-fit,minmax(min(18rem,100%),1fr)); align-items:stretch }
+.plan-display { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(14rem,100%),1fr)); gap:16px; margin:16px 0 }
+.plan-display fieldset { border:0; padding:0; margin:0; min-width:0 }
+.plan-display legend { font-weight:600; margin-bottom:6px }
+.plan-display label { display:flex; gap:6px; align-items:center; min-height:32px; font-size:.9rem }
+.plan-display input { flex-shrink:0 }
+.plan-board > section { display:grid; gap:8px; padding:12px; border-radius:var(--radius); align-content:start; background:var(--soft); min-width:0 }
+.plan-board .plan-group-head { padding:6px; gap:8px }
+.plan-board .plan-task { grid-template-columns:minmax(0,1fr) }
+.plan-board .plan-tasks { padding:8px }
+.plan-board .plan-group-head button { grid-template-columns:minmax(0,1fr); gap:4px }
+.plan-board .plan-group-head svg { display:none }
+.plan-form label { display:grid; gap:5px; font-size:.9rem; font-weight:600 }
+.plan-form label > * { width:100%; font-weight:400 }
+.plan-form [role=alert] { color:var(--bad) }
+@media (max-width:60em) { .plan-board { grid-template-columns:minmax(0,1fr) } }
+@media (max-width:44em) {
+  .plan-columns { grid-template-columns:minmax(0,1fr) }
+  .plan-group-head { padding:4px 10px; gap:8px }
+  .plan-group-head > button { gap:6px; grid-template-columns:minmax(0,1fr) auto }
+  .plan-group-head svg { display:none }
+}

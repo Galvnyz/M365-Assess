@@ -1,0 +1,144 @@
+/* global React, ReactDOM, ReportModel */
+const { useState, useMemo, useRef, useEffect, useLayoutEffect, useCallback } = React;
+const reportViews = Object.create(null);
+reportViews.areas = model => PT_TILE_DEFS.map(({id, label}) => ({
+  id, label, ids: model.findings.filter(row => ptTileHasCheck(id, row.checkId)).map(row => row.instanceId),
+}));
+const pageLabels = {
+  briefing: 'Briefing', actions: 'Actions', explore: 'Explore',
+  compliance: 'Compliance', changes: 'Changes', assessment: 'Assessment',
+};
+const reportTabs = ['finding', 'evidence', 'mappings', 'history'];
+const appearance = window.reportAppearance;
+const reportTitle = document.title;
+const iconPaths = {
+  search: 'M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0M15 15l6 6',
+  settings: 'M3 6h4m4 0h10M3 12h10m4 0h4M3 18h4m4 0h10M7 4h4v4H7zM13 10h4v4h-4zM7 16h4v4H7z',
+  close: 'M6 6l12 12M6 18L18 6',
+  print: 'M6 8V3h12v5M6 17H3V8h18v9h-3M6 14h12v7H6zM17 11h1',
+  back: 'M11 5l-7 7 7 7M4 12h16',
+  forward: 'M13 5l7 7-7 7M4 12h16',
+  clock: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 6v6l4 2',
+  lock: 'M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v3',
+};
+
+function ShellIcon({name, size = 18}) {
+  return <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" fill="none"
+    stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+    <path d={iconPaths[name]}/>
+  </svg>;
+}
+
+const columnIds = ['status', 'finding', 'domain', 'controlId', 'checkId', 'sequence', 'severity', 'frameworks'];
+const filterKeys = ['status', 'sequence', 'severity', 'framework', 'domain', 'profile', 'area', 'effort'];
+const validStrings = values => Array.isArray(values)
+  ? [...new Set(values.filter(v => typeof v === 'string' && v && v.length < 512))] : [];
+function tableSettings(saved = {}) {
+  const colOrder = validStrings(saved?.colOrder).filter(id => columnIds.includes(id));
+  const sort = saved?.sort;
+  return {
+    filters: Object.fromEntries(filterKeys.map(key => [key, validStrings(saved?.filters?.[key])])),
+    sort: columnIds.includes(sort?.key) && ['asc', 'desc'].includes(sort?.dir) ? {key: sort.key, dir: sort.dir} : null,
+    colWidths: Object.fromEntries(columnIds.flatMap(id => {
+      const px = saved?.colWidths?.[id];
+      return Number.isFinite(px) && px >= 32 && px <= 2000 ? [[id, px]] : [];
+    })),
+    colHidden: validStrings(saved?.colHidden ?? ['checkId', 'frameworks']).filter(id => columnIds.includes(id) && id !== 'finding'),
+    colOrder: [...colOrder, ...columnIds.filter(id => !colOrder.includes(id))],
+  };
+}
+
+function getPreferences(tenantId) {
+  const savedCopy = window.REPORT_OVERRIDES?.preferences;
+  if (savedCopy && window.REPORT_OVERRIDES?.copyKind === 'working') {
+    return {
+      ...tableSettings(savedCopy),
+      mode:['system','dark','light','contrast'].includes(savedCopy.mode) ? savedCopy.mode : appearance.initial.mode,
+      density:savedCopy.density === 'comfort' ? 'comfort' : 'compact',
+      scale:['normal','large','xlarge'].includes(savedCopy.scale) ? savedCopy.scale : 'normal',
+    };
+  }
+  const parse = key => {
+    try { return JSON.parse(appearance.read(key)); } catch { return null; }
+  };
+  const old = key => tenantId ? parse(key + '-' + tenantId) : null;
+  return {
+    ...appearance.initial,
+    ...tableSettings(old('report-table') || {
+      filters: old('m365-filters'), colOrder: old('m365-col-order'),
+      colWidths: old('m365-col-widths'), sort: old('m365-findings-sort'),
+    }),
+  };
+}
+
+function usePreferences(tenantId) {
+  const [preferences, update] = useState(() => getPreferences(tenantId));
+  const [temporary, setTemporary] = useState(false);
+  const changed = useRef(false);
+  const setPreferences = useCallback(next => {
+    changed.current = true;
+    update(prev => ({...prev, ...(typeof next === 'function' ? next(prev) : next)}));
+  }, []);
+  useLayoutEffect(() => {
+    appearance.apply(preferences);
+    if (!changed.current) return;
+    const {mode, density, scale} = preferences;
+    const saved = [
+      appearance.store('report-appearance', mode),
+      appearance.store('report-density', density),
+      appearance.store('report-scale', scale),
+      !tenantId || appearance.store('report-table-' + tenantId, JSON.stringify(tableSettings(preferences))),
+    ];
+    setTemporary(!saved.every(Boolean));
+  }, [preferences, tenantId]);
+  return {preferences, setPreferences, temporary};
+}
+
+function AppearancePanel({preferences, setPreferences, temporary}) {
+  const field = (label, key, options) => <label className="display-option">{label}
+    <select aria-label={label} value={preferences[key]} onChange={e => setPreferences({[key]: e.target.value})}>
+      {Object.entries(options).map(([id, text]) => <option key={id} value={id}>{text}</option>)}
+    </select>
+  </label>;
+  return <>
+    <h2>Appearance and preferences</h2>
+    {field('Appearance', 'mode', {light:'Light', dark:'Dark', system:'System', contrast:'High contrast'})}
+    {field('Density', 'density', {compact:'Compact', comfort:'Comfortable'})}
+    {field('Text size', 'scale', {normal:'Normal', large:'Large', xlarge:'Extra large'})}
+    <button className="btn" onClick={() => setPreferences(appearance.defaults)}>Reset appearance</button>
+    {temporary && <p role="status">Browser storage is blocked. Changes apply until you close this report.</p>}
+  </>;
+}
+
+// Native modal behavior keeps background content inert. The keyboard loop also
+// covers environments that implement dialog display without native focus trapping.
+function ReportDialog({name, close, children, drawer = false}) {
+  const dialog = useRef(null);
+  useLayoutEffect(() => {
+    const el = dialog.current;
+    if (el.showModal) el.showModal();
+    else el.setAttribute('open', '');
+    (el.querySelector('[data-initial-focus]') || el.querySelector('button')).focus();
+    return () => el.close?.();
+  }, []);
+  function keyboard(e) {
+    if (e.key === 'Escape') { e.preventDefault(); close(); return; }
+    if (e.key !== 'Tab') return;
+    const nodes = [...dialog.current.querySelectorAll('button, a[href], input, select, textarea, summary, [tabindex]')]
+      .filter(el => el.tabIndex >= 0 && !el.disabled && !el.closest('[hidden], [inert]') && el.getClientRects().length);
+    if (!nodes.length) return;
+    const index = nodes.indexOf(document.activeElement);
+    if (index === -1 || (e.shiftKey ? index === 0 : index === nodes.length - 1)) {
+      e.preventDefault();
+      nodes[e.shiftKey ? nodes.length - 1 : 0].focus();
+    }
+  }
+  return <dialog ref={dialog} className={drawer ? 'shell-dialog drawer' : 'shell-dialog'}
+    aria-label={name} aria-modal="true" onKeyDown={keyboard} onCancel={e => { e.preventDefault(); close(); }}
+    onClick={e => { if (e.target === dialog.current) close(); }}>
+    <div className="dialog-inner">
+      <button aria-label="Close" className="icon-button dialog-close" onClick={close}><ShellIcon name="close"/></button>
+      {children}
+    </div>
+  </dialog>;
+}

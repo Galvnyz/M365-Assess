@@ -1,0 +1,143 @@
+function ReportHeader(props) {
+  const {route, navigate, showPanel, model} = props;
+  const logo = !model.data.whiteLabel && document.querySelector('link[data-brand]');
+  const Exports = reportViews.exports;
+  return <header className="masthead">
+    <a className="skip-content" href="#report-content" onClick={e => {
+      e.preventDefault(); document.getElementById('report-content').focus();
+    }}>Skip to report</a>
+    <div className="shell-wrap nav-layout">
+      <div className="brand">
+        {logo && <img width="28" height="28" src={logo.href} alt=""/>}
+        <strong>{logo ? logo.dataset.brand : 'Assessment'}</strong>
+        <span className="preview-label">Preview</span>
+      </div>
+      <nav aria-label="Report navigation">
+        {Object.entries(pageLabels).map(([id, label]) => <a key={id} href={'#' + id}
+          aria-current={route.view === id ? 'page' : undefined} onClick={e => {
+            if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+            e.preventDefault();
+            navigate(id);
+          }}>{label}</a>)}
+      </nav>
+      <div className="shell-tools">
+        <button className="icon-button" onClick={() => showPanel('search')} aria-label="Search the report"
+          title="Search the report (Ctrl K or /)" aria-keyshortcuts="Control+k Meta+k /">
+          <ShellIcon name="search"/><kbd>Search</kbd>
+        </button>
+        <button className="icon-button" onClick={() => showPanel('preferences')}
+          aria-label="Appearance and preferences" title="Appearance and preferences"><ShellIcon name="settings"/></button>
+        {Exports ? <Exports {...props}/> :
+          <button className="btn primary print-view" onClick={() => window.print()} aria-label="Print current view">
+            <ShellIcon name="print"/><span>Print</span>
+          </button>}
+      </div>
+    </div>
+  </header>;
+}
+
+function ReportApp() {
+  const work = useReportWork();
+  const {model} = work;
+  const tenant = model.data.tenant?.[0] || {};
+  const prefs = usePreferences(tenant.TenantId || model.data.assessmentDecisions?.tenantId);
+  const nav = useReportNavigation(model);
+  const {route, navigate, canGoBack, back, close} = nav;
+  const [panel, setPanel] = useState(null);
+  const [message, setMessage] = useState('');
+  const returnFocus = useRef(null);
+  const timer = useRef();
+  const row = route.drawer && model.get(route.drawer);
+  const View = reportViews[route.view] || ReportIndex;
+  const Finding = reportViews.finding || FindingSummary;
+  const scope = model.data.reportExtras?.run;
+  const timestamp = new Date(model.data.assessedAt || NaN);
+  const showPanel = useCallback((kind, value) => {
+    returnFocus.current = rememberFocus();
+    setPanel({kind, value});
+  }, []);
+  function dismiss() {
+    ReactDOM.flushSync(() => setPanel(null));
+    returnFocus.current?.();
+  }
+  useLayoutEffect(() => {
+    function shortcut(e) {
+      if (e.defaultPrevented || e.altKey || e.isComposing || e.repeat || panel || row ||
+          e.target.closest?.('input, textarea, select, [contenteditable], [role=textbox], dialog')) return;
+      if (e.key === '/' || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k')) {
+        e.preventDefault();
+        showPanel('search');
+      }
+    }
+    window.addEventListener('keydown', shortcut);
+    return () => window.removeEventListener('keydown', shortcut);
+  }, [row, panel, showPanel]);
+  useEffect(() => {
+    document.title = pageLabels[route.view] + ' · ' + reportTitle;
+    if (route.anchor) document.getElementById(route.anchor)?.scrollIntoView?.({block:'start'});
+  }, [route]);
+  useLayoutEffect(() => { setPanel(null); }, [route]);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const notify = useCallback(text => {
+    clearTimeout(timer.current);
+    setMessage(String(text));
+    timer.current = setTimeout(() => setMessage(''), 3000);
+  }, []);
+  const copyText = useCallback(async text => {
+    try {
+      await navigator.clipboard.writeText(String(text));
+      notify('Copied to clipboard');
+    } catch { showPanel('copy', String(text)); }
+  }, [notify, showPanel]);
+  const props = {...work, ...nav, ...prefs, copyText, notify};
+  const boundary = ReportDelivery.boundary(model);
+  const workbook = boundary.files.find(a => a.kind === 'workbook' && a.availability === 'Available');
+  if (workbook) props.onWorkbook = () => ReportDelivery.original(workbook).catch(() => notify('Cannot verify the original workbook.'));
+  const selectTab = tab => nav.openFinding(row.instanceId, tab, route.drawerIds);
+  const copyLink = (tab = route.drawerTab) => copyText(location.href.split('#')[0] + findingHash(model, row, tab));
+  const toast = <div role="status" className="shell-toast">{message}</div>;
+  return <>
+    <ReportHeader {...props} showPanel={showPanel}/>
+    <main className="shell-wrap" id="report-content" tabIndex="-1">
+      <div className="report-context">
+        <div className="flex">
+          {canGoBack && !row && <button className="shell-link" onClick={back}><ShellIcon name="back" size={15}/>Back</button>}
+          {tenant.OrgDisplayName && <strong>{tenant.OrgDisplayName}</strong>}
+          <span>Microsoft 365 security assessment</span>
+          {scope?.quickScan && <strong className="quick-scan">Quick Scan · Critical and high severity only</strong>}
+        </div>
+        {!isNaN(timestamp.valueOf()) && <time dateTime={timestamp.toISOString()}>
+          <ShellIcon size={15} name="clock"/> {timestamp.toLocaleDateString(undefined, {year:'numeric', month:'short', day:'numeric'})} · {timestamp.toLocaleTimeString()}
+        </time>}
+      </div>
+      {boundary.blocked && <div className="private-warning" role="alert">Unverified private content detected. Do not distribute this report. Embedded sources and file copies are disabled.</div>}
+      {boundary.privateRun && <div className="private-warning">
+        <strong>Private report</strong> · Original assessment data is embedded. Share only with authorized readers.</div>}
+      {window.REPORT_OVERRIDES?.copyKind && <div className="copy-label">
+        {window.REPORT_OVERRIDES.copyKind === 'working' ? 'Working copy' : 'Finalized copy'} · Hashes refer to the original assessment.</div>}
+      {work.warning && <p className="shell-warning" role="alert">{work.warning}</p>}
+      {model.warnings.map(text => <p className="shell-warning" key={text}>{text}</p>)}
+      {route.choices ? <FindingChoices {...props}/> : <View key={route.view} {...props}/>}
+    </main>
+    <footer className="shell-wrap report-footer">
+      <span><ShellIcon name="lock" size={14}/> Private · Offline preview</span>
+      <button className="shell-link" onClick={() => navigate('assessment')}>Assessment details <ShellIcon name="forward" size={15}/></button>
+    </footer>
+    {row && <ReportDialog drawer name={row.setting || row.checkId || 'Finding'} close={close}>
+      <Finding {...props} row={row} tab={route.drawerTab} ids={route.drawerIds || []} selectTab={selectTab} copyLink={copyLink}/>
+      {toast}
+    </ReportDialog>}
+    {panel && <ReportDialog name={({search:'Search the report', preferences:'Appearance and preferences', copy:'Copy manually'})[panel.kind]} close={dismiss}>
+      {panel.kind === 'search' && <ReportSearch {...props} dismiss={dismiss}/>}
+      {panel.kind === 'preferences' && <AppearancePanel {...prefs}/>}
+      {panel.kind === 'copy' && <>
+        <h2>Copy manually</h2>
+        <p>Your browser blocked clipboard access. Select this text and copy it.</p>
+        <textarea data-initial-focus readOnly rows="6" aria-label="Text to copy" value={panel.value} onFocus={e => e.target.select()}/>
+      </>}
+    </ReportDialog>}
+    {!row && toast}
+  </>;
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<ReportApp/>);

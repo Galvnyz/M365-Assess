@@ -81,7 +81,7 @@ Each run saves the HTML report, CSV evidence and logs in a timestamped folder. T
 | --- | --- |
 | Plan a run | [Scope](https://github.com/Galvnyz/M365-Assess/wiki/Scope) · [Quickstart](https://github.com/Galvnyz/M365-Assess/wiki/Quickstart) · [GCC High](https://github.com/Galvnyz/M365-Assess/wiki/GCC-High-Setup) |
 | Run or automate an assessment | [Execution guide](https://github.com/Galvnyz/M365-Assess/wiki/Running-an-Assessment) · [Authentication](https://github.com/Galvnyz/M365-Assess/wiki/Authentication) · [Permissions](https://github.com/Galvnyz/M365-Assess/wiki/Permissions) |
-| Review results | [Report walkthrough](https://github.com/Galvnyz/M365-Assess/wiki/Report-Guide) · [Finding statuses](https://github.com/Galvnyz/M365-Assess/wiki/Understanding-Results) · [Scoring](https://github.com/Galvnyz/M365-Assess/wiki/Scoring) |
+| Review results | [Report walkthrough](https://github.com/Galvnyz/M365-Assess/wiki/Report-Guide) · [Opt-in report preview](https://github.com/Galvnyz/M365-Assess/wiki/Report-Preview) · [Finding statuses](https://github.com/Galvnyz/M365-Assess/wiki/Understanding-Results) · [Scoring](https://github.com/Galvnyz/M365-Assess/wiki/Scoring) |
 | Follow up | [First remediation](https://github.com/Galvnyz/M365-Assess/wiki/First-Remediation) · [Assessor decisions](https://github.com/Galvnyz/M365-Assess/wiki/Assessor-Decisions) · [Evidence packages](https://github.com/Galvnyz/M365-Assess/wiki/Evidence-Package) |
 | Get help | [Compatibility](https://github.com/Galvnyz/M365-Assess/wiki/Module-Compatibility) · [Troubleshooting](https://github.com/Galvnyz/M365-Assess/wiki/Troubleshooting) · [Full documentation](https://github.com/Galvnyz/M365-Assess/wiki) |
 

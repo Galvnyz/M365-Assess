@@ -232,7 +232,9 @@ See [AUTHENTICATION.md](AUTHENTICATION.md) for App Registration setup and detail
 | Flag | Effect |
 |------|--------|
 | `-WhiteLabel` | Remove M365 Assess attribution from the report footer |
-| `-CompactReport` | Omit the Appendix (raw data tables) for a smaller exec-friendly report |
+| `-CandidateReport` | Try the [six-view report](REPORT-MIGRATION.md). Omit this switch to use the current renderer. |
+| `-IncludeReportSources` | Requires `-CandidateReport`. Embeds approved source tables and available original workbook and bridge files. Keep the HTML and interactive copies private. |
+| `-CompactReport` | Omit the appendix in the current report. The candidate opens in Explore. |
 | `-SkipPurview` | Skip the Purview connection and DLP/retention collectors (~46s saved) |
 | `-OpenReport` | Open the HTML report in the default browser after generation |
 

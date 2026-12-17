@@ -23,16 +23,27 @@
     -Section Compromise) still identify their tenant.
 .PARAMETER ReportTheme
     Default visual theme baked into the report. Users can change the theme via the report
-    UI. Valid values: Neon (default), Console, Saas, HighContrast. Neon and Console default
-    to dark mode; Saas defaults to light mode; HighContrast defaults to dark mode.
+    UI. Valid values: Neon (default), Console, Light, HighContrast. Neon and Console default
+    to dark mode; Light defaults to light mode; HighContrast defaults to dark mode.
 .PARAMETER WhiteLabel
     Hides M365-Assess GitHub link and Galvnyz attribution from the report footer.
 .PARAMETER OpenReport
     Automatically opens the generated HTML report in the default browser.
 .PARAMETER QuickScan
-    Passed through for context; has no effect on the React HTML report.
+    Marks the candidate as scoped to a quick scan. Defaults to findings first.
+.PARAMETER CompactReport
+    Start the candidate in Explore. Use -CompactReport:$false to override QuickScan.
+.PARAMETER CandidateReport
+    Generate the experimental report from the same inputs for offline comparison.
+    Keep a separate copy of the assessment when comparing both outputs.
+.PARAMETER IncludeReportSources
+    With -CandidateReport, include approved raw CSV records and original companion
+    files in the HTML. Treat the resulting file as private assessment evidence.
 .PARAMETER DriftReport
-    Drift comparison rows from Compare-AssessmentBaseline. Passed to the XLSX export.
+    Drift rows from Compare-AssessmentBaseline for the XLSX and candidate report.
+.PARAMETER DriftContext
+    Optional metadata captured by Compare-AssessmentBaseline -ComparisonContext.
+    Without it, the change list is available but per-record matches are unknown.
 .PARAMETER DriftBaselineLabel
     Baseline label string — retained for downstream compatibility.
 .PARAMETER DriftBaselineTimestamp
@@ -103,7 +114,16 @@ param(
     [Parameter()]
     [AllowEmptyCollection()]
     [string[]]$HeadlineFramework = @(),
-    [string]$AssessmentDecisionsPath
+    [string]$AssessmentDecisionsPath,
+
+    [Parameter(DontShow)]
+    [switch]$CandidateReport,
+
+    [Parameter(DontShow)]
+    [hashtable]$DriftContext,
+
+    [Parameter(DontShow)]
+    [switch]$IncludeReportSources
 )
 
 $ErrorActionPreference = 'Stop'
@@ -142,165 +162,278 @@ if (-not (Test-Path -Path $AssessmentFolder -PathType Container)) {
     return
 }
 
-$summaryFile = Get-ChildItem -Path $AssessmentFolder -Filter '_Assessment-Summary*.csv' -ErrorAction SilentlyContinue | Select-Object -First 1
-$summaryPath = if ($summaryFile) { $summaryFile.FullName } else { Join-Path -Path $AssessmentFolder -ChildPath '_Assessment-Summary.csv' }
-if (-not (Test-Path -Path $summaryPath)) {
-    Write-Error "Summary CSV not found: $summaryPath"
-    return
-}
-
-# ------------------------------------------------------------------
-# Load assessment metadata
-# ------------------------------------------------------------------
-$summary = Import-Csv -Path $summaryPath
-
-$tenantCsv  = Join-Path -Path $AssessmentFolder -ChildPath '01-Tenant-Info.csv'
-$tenantData = if (Test-Path -Path $tenantCsv) { Import-Csv -Path $tenantCsv } else { $null }
-
-if (-not $TenantName) {
-    if ($tenantData -and @($tenantData).Count -gt 0 -and $tenantData[0].PSObject.Properties.Name -contains 'OrgDisplayName') {
-        $TenantName = $tenantData[0].OrgDisplayName
-    } elseif ($tenantData -and @($tenantData).Count -gt 0 -and $tenantData[0].PSObject.Properties.Name -contains 'DefaultDomain') {
-        $TenantName = $tenantData[0].DefaultDomain
-    } else {
-        $TenantName = 'M365 Tenant'
-    }
-}
-
-# Read domain prefix and version from the assessment log
-$reportDomainPrefix  = ''
-$assessedAt          = [datetime]::UtcNow.ToString('o')
-$assessmentVersion   = (Import-PowerShellDataFile -Path "$PSScriptRoot/../M365-Assess.psd1").ModuleVersion
-$logFile = Get-ChildItem -Path $AssessmentFolder -Filter '_Assessment-Log*.txt' -ErrorAction SilentlyContinue | Select-Object -First 1
-$logPath = if ($logFile) { $logFile.FullName } else { Join-Path -Path $AssessmentFolder -ChildPath '_Assessment-Log.txt' }
-if (Test-Path -Path $logPath) {
-    $logHead = Get-Content -Path $logPath -TotalCount 10
-    $versionLine = $logHead | Where-Object { $_ -match 'Version:\s+v(.+)' }
-    if ($versionLine) { $assessmentVersion = $Matches[1] }
-    $domainLine = $logHead | Where-Object { $_ -match 'Domain:\s+(\S+)' }
-    if ($domainLine -and $Matches[1]) { $reportDomainPrefix = $Matches[1].Trim() }
-    $startedLine = $logHead | Where-Object { $_ -match 'Started:\s+(.+)' }
-    if ($startedLine -and $Matches[1]) { $assessedAt = $Matches[1].Trim() }
-}
-
-# Determine output path
-if (-not $OutputPath) {
-    $suffix  = if ($reportDomainPrefix) { "_$reportDomainPrefix" } else { '' }
-    $OutputPath = Join-Path -Path $AssessmentFolder -ChildPath "_Assessment-Report$suffix.html"
-}
-
-# ------------------------------------------------------------------
-# Load section data, build findings list, and export XLSX
-# ------------------------------------------------------------------
-. (Join-Path -Path $PSScriptRoot -ChildPath 'Get-RemediationLane.ps1')
-. (Join-Path -Path $PSScriptRoot -ChildPath 'Build-ReportData.ps1')
-. (Join-Path -Path $PSScriptRoot -ChildPath 'Build-SectionHtml.ps1')
-# $allCisFindings and $sectionData are now set in scope
-
-# ------------------------------------------------------------------
-# Build REPORT_DATA JSON
-# ------------------------------------------------------------------
-$xlsxName   = if ($reportDomainPrefix) { "_Compliance-Matrix_$reportDomainPrefix.xlsx" } else { '_Compliance-Matrix_tenant.xlsx' }
-$reportTitle = if ($TenantName -ne 'M365 Tenant') { "$TenantName — M365 Security Assessment" } else { 'M365 Security Assessment' }
-
-# #812: load the deficit map written by Test-GraphPermissions / Test-GraphAppRolePermissions.
-# Hashtable[]/PSCustomObject is fine -- Build-ReportDataJson just passes it through.
-$permissionDeficits = $null
-$deficitPath = Join-Path -Path $AssessmentFolder -ChildPath '_PermissionDeficits.json'
-if (Test-Path -Path $deficitPath) {
-    try {
-        $permissionDeficits = Get-Content -Path $deficitPath -Raw | ConvertFrom-Json
-    } catch {
-        Write-Warning "Could not parse $deficitPath -- skipping Permissions panel data: $($_.Exception.Message)"
-    }
-}
-
-$reportJsonParams = @{
-    Collection         = $collectionState
-    AssessmentDecisions = $assessmentDecisions
-    AllFindings        = $allCisFindings
-    SectionData        = $sectionData
-    RegistryData       = $controlRegistry
-    WhiteLabel         = $WhiteLabel
-    XlsxFileName       = $xlsxName
-    FrameworkDefs      = $allFrameworks
-    CmmcHandoff        = $cmmcHandoff
-    IncludeTrend       = $IncludeTrend
-    PermissionDeficits = $permissionDeficits
-    HeadlineFrameworks = $HeadlineFramework
-    AssessedAt         = $assessedAt
-}
-$reportJson = Build-ReportDataJson @reportJsonParams
-
-# ------------------------------------------------------------------
-# Assemble HTML and write output
-# ------------------------------------------------------------------
-. (Join-Path -Path $PSScriptRoot -ChildPath 'Get-ReportTemplate.ps1')
-
-$themeDefaults = @{
-    'Neon'          = @{ Theme = 'neon';          Mode = 'dark'  }
-    'Console'       = @{ Theme = 'console';       Mode = 'dark'  }
-    'Light'         = @{ Theme = 'saas';          Mode = 'light' }
-    'HighContrast'  = @{ Theme = 'high-contrast'; Mode = 'dark'  }
-}
-$htmlTheme = $themeDefaults[$ReportTheme]
-$html = Get-ReportTemplate `
-    -ReportDataJson  $reportJson `
-    -ReportTitle     $reportTitle `
-    -DefaultTheme    $htmlTheme.Theme `
-    -DefaultMode     $htmlTheme.Mode `
-    -DefaultDensity  ($ReportDensity.ToLower())
-
-Set-Content -Path $OutputPath -Value $html -Encoding UTF8
-Write-Output "HTML report generated: $OutputPath"
-
-# ------------------------------------------------------------------
-# Write bridge JSON for M365-Remediate integration
-# ------------------------------------------------------------------
-. (Join-Path -Path $PSScriptRoot -ChildPath 'Export-AssessmentBridgeJson.ps1')
-
-# Tenant ID: the Tenant section's CSV when it ran, then the caller's value (the
-# orchestrator passes the connected tenant), then the ID the orchestrator logged at
-# connect time. A run without the Tenant section must still produce the bridge (#1061).
-$tenantIdValue = if ($tenantData -and @($tenantData).Count -gt 0 -and $tenantData[0].PSObject.Properties.Name -contains 'TenantId') {
-    "$($tenantData[0].TenantId)"
-} else { '' }
-if (-not $tenantIdValue -and $TenantId) { $tenantIdValue = $TenantId }
-if (-not $tenantIdValue -and (Test-Path -Path $logPath)) {
-    $connectedLine = Select-String -Path $logPath -Pattern 'Connected tenant:.*\[ID:\s*([0-9a-fA-F-]{36})\]' -ErrorAction SilentlyContinue | Select-Object -First 1
-    if ($connectedLine) { $tenantIdValue = $connectedLine.Matches[0].Groups[1].Value }
-}
-if (-not $tenantIdValue) {
-    Write-Warning 'Bridge JSON has no tenant ID: the Tenant section did not run and no connected tenant ID was recorded. tenantId is written as null.'
-}
-
-$registryVersionValue = ''
-$registryJsonPath = Join-Path -Path $projectRoot -ChildPath 'controls/registry.json'
-if (Test-Path -Path $registryJsonPath) {
-    try {
-        $regMeta = Get-Content -Path $registryJsonPath -Raw | ConvertFrom-Json
-        $registryVersionValue = if ($regMeta.dataVersion) { $regMeta.dataVersion } else { $regMeta.schemaVersion }
-    } catch { Write-Verbose "Could not read registry version: $_" }
-}
-
-$bridgeSuffix = if ($reportDomainPrefix) { "_$reportDomainPrefix" } else { '' }
-$bridgePath   = Join-Path -Path $AssessmentFolder -ChildPath "_Assessment$bridgeSuffix.json"
-
+if ($IncludeReportSources -and -not $CandidateReport) { throw 'IncludeReportSources requires CandidateReport.' }
+$reportRoot = $AssessmentFolder
+$stage = $null
+$priorManifest = $null
 try {
-    $written = Export-AssessmentBridgeJson `
-        -Collection        $collectionState `
-        -AssessmentDecisions $assessmentDecisions `
-        -AllFindings       $allCisFindings `
-        -RegistryData      $controlRegistry `
-        -TenantId          $tenantIdValue `
-        -TenantName        $TenantName `
-        -AssessedAt        $assessedAt `
-        -AssessmentVersion $assessmentVersion `
-        -RegistryVersion   $registryVersionValue `
-        -OutputPath        $bridgePath
-    Write-Output "Bridge JSON written: $written"
-} catch {
-    Write-Warning "Bridge JSON export failed: $($_.Exception.Message)"
+    if ($IncludeReportSources) {
+        . (Join-Path $PSScriptRoot 'ReportSources.ps1')
+        $reportRoot = (Resolve-Path -LiteralPath $AssessmentFolder -ErrorAction Stop).ProviderPath
+        if ($OutputPath -and $OutputPath -notmatch '\.html?$') { throw 'Private report output must be an HTML file.' }
+        $summaries = @(Get-ChildItem -LiteralPath $reportRoot -File -Filter '_Assessment-Summary*.csv')
+        if ($summaries.Count -ne 1) { throw 'Private reports require one unambiguous assessment summary.' }
+        $stage = [IO.Directory]::CreateTempSubdirectory('m365-report-')
+        $priorManifest = Initialize-ReportSnapshot -Folder $reportRoot -Stage $stage.FullName -SummaryPath $summaries[0].FullName `
+            -TenantId $TenantId -DecisionPath $AssessmentDecisionsPath
+        $AssessmentFolder = $stage.FullName
+        if ($AssessmentDecisionsPath) { $AssessmentDecisionsPath = Join-Path $AssessmentFolder '_Assessment-Decisions.json' }
+    }
+
+    $summaryFile = Get-ChildItem -Path $AssessmentFolder -Filter '_Assessment-Summary*.csv' -ErrorAction SilentlyContinue | Select-Object -First 1
+    $summaryPath = if ($summaryFile) { $summaryFile.FullName } else { Join-Path -Path $AssessmentFolder -ChildPath '_Assessment-Summary.csv' }
+    if (-not (Test-Path -Path $summaryPath)) {
+        Write-Error "Summary CSV not found: $summaryPath"
+        return
+    }
+
+    # ------------------------------------------------------------------
+    # Load assessment metadata
+    # ------------------------------------------------------------------
+    $summary = Import-Csv -Path $summaryPath
+
+    $tenantCsv  = Join-Path -Path $AssessmentFolder -ChildPath '01-Tenant-Info.csv'
+    $tenantData = if (Test-Path -Path $tenantCsv) { Import-Csv -Path $tenantCsv } else { $null }
+
+    if (-not $TenantName) {
+        if ($tenantData -and @($tenantData).Count -gt 0 -and $tenantData[0].PSObject.Properties.Name -contains 'OrgDisplayName') {
+            $TenantName = $tenantData[0].OrgDisplayName
+        } elseif ($tenantData -and @($tenantData).Count -gt 0 -and $tenantData[0].PSObject.Properties.Name -contains 'DefaultDomain') {
+            $TenantName = $tenantData[0].DefaultDomain
+        } else {
+            $TenantName = 'M365 Tenant'
+        }
+    }
+
+    # Read domain prefix and version from the assessment log
+    $reportDomainPrefix  = ''
+    $assessedAt          = [datetime]::UtcNow.ToString('o')
+    $assessmentVersion   = (Import-PowerShellDataFile -Path "$PSScriptRoot/../M365-Assess.psd1").ModuleVersion
+    $logFile = Get-ChildItem -LiteralPath $AssessmentFolder -Filter '_Assessment-Log*.txt' -ErrorAction SilentlyContinue | Select-Object -First 1
+    $logPath = if ($logFile) { $logFile.FullName } else { Join-Path -Path $AssessmentFolder -ChildPath '_Assessment-Log.txt' }
+    if (Test-Path -LiteralPath $logPath) {
+        $logHead = Get-Content -LiteralPath $logPath -TotalCount 10
+        $versionLine = $logHead | Where-Object { $_ -match 'Version:\s+v(.+)' }
+        if ($versionLine) { $assessmentVersion = $Matches[1] }
+        $domainLine = $logHead | Where-Object { $_ -match 'Domain:\s+(\S+)' }
+        if ($domainLine -and $Matches[1]) { $reportDomainPrefix = $Matches[1].Trim() }
+        $startedLine = $logHead | Where-Object { $_ -match 'Started:\s+(.+)' }
+        if ($startedLine -and $Matches[1]) { $assessedAt = $Matches[1].Trim() }
+    }
+
+    if ($IncludeReportSources -and $reportDomainPrefix -and $reportDomainPrefix -notmatch '^[\w.-]+$') {
+        throw 'Unsafe domain suffix in the assessment log.'
+    }
+
+    # Determine output path
+    if (-not $OutputPath) {
+        $suffix  = if ($reportDomainPrefix) { "_$reportDomainPrefix" } else { '' }
+        $OutputPath = Join-Path -Path $reportRoot -ChildPath "_Assessment-Report$suffix.html"
+    }
+
+    # ------------------------------------------------------------------
+    # Load section data, build findings list, and export XLSX
+    # ------------------------------------------------------------------
+    . (Join-Path -Path $PSScriptRoot -ChildPath 'Get-RemediationLane.ps1')
+    . (Join-Path -Path $PSScriptRoot -ChildPath 'Build-ReportData.ps1')
+    $sectionOptions = @{ IncludeReportExtras = $CandidateReport }
+    if ($IncludeReportSources) {
+        $sectionOptions.SkipWorkbook = $true
+        $sectionOptions.BaselinesRoot = Join-Path (Split-Path $reportRoot -Parent) 'Baselines'
+    }
+    . (Join-Path -Path $PSScriptRoot -ChildPath 'Build-SectionHtml.ps1') @sectionOptions
+    # $allCisFindings and $sectionData are now set in scope
+
+    # ------------------------------------------------------------------
+    # Build REPORT_DATA JSON
+    # ------------------------------------------------------------------
+    $xlsxName   = if ($reportDomainPrefix) { "_Compliance-Matrix_$reportDomainPrefix.xlsx" } else { '_Compliance-Matrix_tenant.xlsx' }
+    $reportTitle = if ($TenantName -ne 'M365 Tenant') { "$TenantName — M365 Security Assessment" } else { 'M365 Security Assessment' }
+
+    # #812: load the deficit map written by Test-GraphPermissions / Test-GraphAppRolePermissions.
+    # Hashtable[]/PSCustomObject is fine -- Build-ReportDataJson just passes it through.
+    $permissionDeficits = $null
+    $deficitPath = Join-Path -Path $AssessmentFolder -ChildPath '_PermissionDeficits.json'
+    if (Test-Path -Path $deficitPath) {
+        try {
+            $permissionDeficits = Get-Content -Path $deficitPath -Raw | ConvertFrom-Json
+        } catch {
+            Write-Warning "Could not parse $deficitPath -- skipping Permissions panel data: $($_.Exception.Message)"
+        }
+    }
+
+    $reportJsonParams = @{
+        Collection         = $collectionState
+        AssessmentDecisions = $assessmentDecisions
+        AllFindings        = $allCisFindings
+        SectionData        = $sectionData
+        RegistryData       = $controlRegistry
+        WhiteLabel         = $WhiteLabel
+        XlsxFileName       = $xlsxName
+        FrameworkDefs      = $allFrameworks
+        CmmcHandoff        = $cmmcHandoff
+        IncludeTrend       = $IncludeTrend
+        PermissionDeficits = $permissionDeficits
+        HeadlineFrameworks = $HeadlineFramework
+        AssessedAt         = $assessedAt
+    }
+    if ($CandidateReport) {
+        $reportJsonParams['IncludeReportExtras'] = $true
+        $reportJsonParams['CompactReport'] = [bool]$CompactReport -or ($QuickScan -and -not $PSBoundParameters.ContainsKey('CompactReport'))
+        $reportJsonParams['QuickScan'] = [bool]$QuickScan
+        if ($DriftBaselineLabel -or $DriftBaselineTimestamp -or $DriftReport.Count -or $null -ne $DriftContext) {
+            # Preserve workbook order, including prior-only rows and decision changes.
+            # Pass no local paths, raw baseline manifests or unrelated sidecar properties.
+            $reportJsonParams['ReportDrift'] = @{
+                label = $DriftBaselineLabel
+                timestamp = $DriftBaselineTimestamp
+                mode = if ($DriftContext.mode) { $DriftContext.mode } else { 'provided' }
+                previousRegistryVersion = $DriftContext.previousRegistryVersion
+                currentRegistryVersion = $DriftContext.currentRegistryVersion
+                incomplete = [bool]($DriftContext.incomplete -or $collectionState.state -eq 'Incomplete')
+                unsupported = $DriftContext.unsupported
+                matches = @($DriftContext.matches | Where-Object { $null -ne $_ })
+                changes = @($DriftReport | Select-Object CheckId, Setting, Section, Category, ChangeType,
+                    PreviousStatus, CurrentStatus, PreviousValue, CurrentValue)
+            }
+        }
+    }
+    # ------------------------------------------------------------------
+    # Write bridge JSON for M365-Remediate integration
+    # ------------------------------------------------------------------
+    . (Join-Path -Path $PSScriptRoot -ChildPath 'Export-AssessmentBridgeJson.ps1')
+
+    # Tenant ID: the Tenant section's CSV when it ran, then the caller's value (the
+    # orchestrator passes the connected tenant), then the ID the orchestrator logged at
+    # connect time. A run without the Tenant section must still produce the bridge (#1061).
+    $tenantIdValue = if ($tenantData -and @($tenantData).Count -gt 0 -and $tenantData[0].PSObject.Properties.Name -contains 'TenantId') {
+        "$($tenantData[0].TenantId)"
+    } else { '' }
+    if (-not $tenantIdValue -and $TenantId) { $tenantIdValue = $TenantId }
+    if (-not $tenantIdValue -and (Test-Path -LiteralPath $logPath)) {
+        $connectedLine = Select-String -LiteralPath $logPath -Pattern 'Connected tenant:.*\[ID:\s*([0-9a-fA-F-]{36})\]' -ErrorAction SilentlyContinue | Select-Object -First 1
+        if ($connectedLine) { $tenantIdValue = $connectedLine.Matches[0].Groups[1].Value }
+    }
+    if (-not $tenantIdValue -and $priorManifest -and ($priorManifest.tenantId -as [guid])) {
+        $tenantIdValue = [string]$priorManifest.tenantId
+    }
+    if ($IncludeReportSources -and $assessmentDecisions -and
+        (-not $tenantIdValue -or $assessmentDecisions.tenantId -ne $tenantIdValue)) {
+        throw 'The private assessment decisions could not be verified against the run tenant.'
+    }
+    if (-not $tenantIdValue) {
+        Write-Warning 'Bridge JSON has no tenant ID: the Tenant section did not run and no connected tenant ID was recorded. tenantId is written as null.'
+    }
+
+    $registryVersionValue = ''
+    $registryJsonPath = Join-Path -Path $projectRoot -ChildPath 'controls/registry.json'
+    if (Test-Path -Path $registryJsonPath) {
+        try {
+            $regMeta = Get-Content -Path $registryJsonPath -Raw | ConvertFrom-Json
+            $registryVersionValue = if ($regMeta.dataVersion) { $regMeta.dataVersion } else { $regMeta.schemaVersion }
+        } catch { Write-Verbose "Could not read registry version: $_" }
+    }
+
+    $bridgeSuffix = if ($reportDomainPrefix) { "_$reportDomainPrefix" } else { '' }
+    $bridgeName = "_Assessment$bridgeSuffix.json"
+    $bridgeOptions = @{
+        Collection = $collectionState
+        AssessmentDecisions = $assessmentDecisions
+        AllFindings = $allCisFindings
+        RegistryData = $controlRegistry
+        TenantId = $tenantIdValue
+        TenantName = $TenantName
+        AssessedAt = $assessedAt
+        AssessmentVersion = $assessmentVersion
+        RegistryVersion = $registryVersionValue
+    }
+
+    if ($CandidateReport) {
+        $reportRun = @{
+            toolVersion = $assessmentVersion
+            registryDataVersion = $registryVersionValue
+            generatedAtUtc = [datetime]::UtcNow.ToString('o')
+            includeReportSources = [bool]$IncludeReportSources
+        }
+        if ($tenantIdValue) { $reportRun.tenantId = $tenantIdValue }
+        $reportJsonParams['ReportRun'] = $reportRun
+    }
+    if ($IncludeReportSources) {
+        $defaultDomain = if ($tenantData) { $tenantData[0].DefaultDomain } else { '' }
+        if ($TenantId -and $tenantIdValue -and $TenantId -ne $tenantIdValue -and $defaultDomain -ne $TenantId) {
+            throw 'Collected identity does not match the requested tenant.'
+        }
+        if ($priorManifest) {
+            if ($tenantIdValue -and $priorManifest.tenantId -ne $tenantIdValue -and
+                $priorManifest.tenantId -ne $defaultDomain) {
+                throw 'Collected identity does not match the provenance tenant.'
+            }
+            $reportRun.environment = $priorManifest.environment
+            $reportRun.durationSeconds = $priorManifest.durationSeconds
+            $reportRun.regenerated = $true
+        }
+        Write-Warning 'Private HTML includes source records and original exports. Restrict access to this file.'
+        $reportTitle = "Private · $reportTitle"
+        Add-PrivateReportRows -Stage $AssessmentFolder -Sources $sectionData['report-sources']
+        $workbookTenant = if ($reportDomainPrefix) { $reportDomainPrefix } else { 'tenant' }
+        $workbook = New-ReportAttachment -Kind workbook -Stage $AssessmentFolder -Folder $reportRoot -FileName $xlsxName -Generate {
+            & (Join-Path $PSScriptRoot 'Export-ComplianceMatrix.ps1') -AssessmentFolder $AssessmentFolder `
+                -TenantName $workbookTenant -AssessmentDecisionsPath $AssessmentDecisionsPath -DriftReport $DriftReport
+        }
+        if ($workbook.availability -ne 'Available') { $reportJsonParams['XlsxFileName'] = '' }
+        $bridge = New-ReportAttachment -Kind bridge -Stage $AssessmentFolder -Folder $reportRoot -FileName $bridgeName `
+            -TenantId $tenantIdValue -FindingCount $allCisFindings.Count -Generate {
+                param($Target)
+                Export-AssessmentBridgeJson @bridgeOptions -OutputPath $Target
+            }
+        $reportJsonParams['ReportArtifacts'] = @($workbook, $bridge)
+    }
+
+    $reportJson = Build-ReportDataJson @reportJsonParams
+
+    # ------------------------------------------------------------------
+    # Assemble HTML and write output
+    # ------------------------------------------------------------------
+    . (Join-Path -Path $PSScriptRoot -ChildPath 'Get-ReportTemplate.ps1')
+
+    $themeDefaults = @{
+        'Neon'          = @{ Theme = 'neon';          Mode = 'dark'  }
+        'Console'       = @{ Theme = 'console';       Mode = 'dark'  }
+        'Light'         = @{ Theme = 'saas';          Mode = 'light' }
+        'HighContrast'  = @{ Theme = 'high-contrast'; Mode = 'dark'  }
+    }
+    $htmlTheme = $themeDefaults[$ReportTheme]
+    $html = Get-ReportTemplate `
+        -ReportDataJson  $reportJson `
+        -ReportTitle     $reportTitle `
+        -DefaultTheme    $htmlTheme.Theme `
+        -DefaultMode     $htmlTheme.Mode `
+        -DefaultDensity  ($ReportDensity.ToLowerInvariant()) `
+        -Candidate:$CandidateReport `
+        -WhiteLabel:$WhiteLabel
+
+    if ($IncludeReportSources) {
+        Write-PrivateReportFile -OutputPath $OutputPath -Html $html
+    } else {
+        Set-Content -Path $OutputPath -Value $html -Encoding UTF8
+    }
+    Write-Output "HTML report generated: $OutputPath"
+
+    if (-not $IncludeReportSources) {
+        $bridgePath = Join-Path -Path $AssessmentFolder -ChildPath $bridgeName
+        try {
+            $written = Export-AssessmentBridgeJson @bridgeOptions -OutputPath $bridgePath
+            Write-Output "Bridge JSON written: $written"
+        } catch {
+            Write-Warning "Bridge JSON export failed: $($_.Exception.Message)"
+        }
+    }
+} finally {
+    $AssessmentFolder = $reportRoot
+    if ($stage -and $stage.Name.StartsWith('m365-report-') -and
+        $stage.Parent.FullName -eq [IO.Path]::TrimEndingDirectorySeparator([IO.Path]::GetTempPath())) {
+        $stage.Delete($true)
+    }
 }
 
 if ($OpenReport) {
