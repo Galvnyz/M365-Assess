@@ -236,6 +236,33 @@ window.REPORT_DATA = {"tenant":{"OrgDisplayName":"Contoso","TenantId":"11111111-
         }
     }
 
+    It 'should redact the organization name and domains recorded in the tenant CSV (#1197)' {
+        @([PSCustomObject]@{
+            OrgDisplayName  = 'Fabrikam Holdings'
+            TenantId        = '11111111-2222-3333-4444-555555555555'
+            VerifiedDomains = 'fabrikam.com; fabrikam.onmicrosoft.com'
+            DefaultDomain   = 'fabrikam.com'
+        }) | Export-Csv -Path (Join-Path $script:assessFolder '01-Tenant-Info.csv') -NoTypeInformation -Encoding UTF8
+        @([PSCustomObject]@{
+            CheckId      = 'DNS-SPF-001.1'
+            Setting      = 'SPF record for fabrikam.com'
+            Status       = 'Fail'
+            CurrentValue = 'Fabrikam Holdings guest jane_example.com#EXT#@fabrikam.onmicrosoft.com'
+        }) | Export-Csv -Path (Join-Path $script:assessFolder 'dns-config.csv') -NoTypeInformation -Encoding UTF8
+
+        $out = Join-Path $TestDrive 'package-tenant-csv.zip'
+        Export-EvidencePackage -AssessmentFolder $script:assessFolder -OutputPath $out -TenantName 'test' -Redact 3>$null | Out-Null
+        $extract = Join-Path $TestDrive 'extract-tenant-csv'
+        if (Test-Path $extract) { Remove-Item -Recurse -Force $extract }
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        [System.IO.Compression.ZipFile]::ExtractToDirectory($out, $extract)
+
+        $findings = Get-Content (Join-Path $extract 'findings.json') -Raw
+        $findings | Should -Not -Match 'fabrikam'
+        $findings | Should -Not -Match 'EXT#'
+        $findings | Should -Match '<domain-[0-9a-f]{16}>'
+    }
+
     Context 'OSCAL and gate results (#1193)' {
         BeforeEach {
             $sample = Get-Content (Join-Path $PSScriptRoot '../../docs/reference/samples/oscal-assessment-results.sample.json') -Raw

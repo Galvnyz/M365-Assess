@@ -105,8 +105,11 @@ function Invoke-RedactionRules {
     .PARAMETER Text
         Input text. Returned unchanged if empty or null.
     .PARAMETER TenantDisplayName
-        Optional. When provided, all case-insensitive occurrences of the
-        tenant display name are replaced with <tenant>.
+        Optional. Tenant display name(s); every case-insensitive occurrence
+        is replaced with <tenant>. Names shorter than 3 characters are ignored.
+    .PARAMETER TenantDomains
+        Optional. Tenant domains (verified, default, initial). Each occurrence
+        outside an address is replaced with a <domain-{hash}> token.
     .PARAMETER Salt
         Optional per-package salt from New-RedactionSalt. See Get-RedactionToken.
     .OUTPUTS
@@ -121,7 +124,10 @@ function Invoke-RedactionRules {
         [string]$Text,
 
         [Parameter()]
-        [string]$TenantDisplayName,
+        [string[]]$TenantDisplayName,
+
+        [Parameter()]
+        [string[]]$TenantDomains,
 
         [Parameter()]
         [byte[]]$Salt
@@ -134,15 +140,39 @@ function Invoke-RedactionRules {
     # admin@<tenant>.com), leaving the address half-redacted and undetectable
     # by later regexes. Replacing the whole address with <user-{hash}> first
     # neutralises that risk.
-    $emailPattern = '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}'
+    # '#' is allowed in the local part so guest UPNs
+    # (user_example.com#EXT#@tenant.onmicrosoft.com) are matched whole.
+    $emailPattern = '[A-Za-z0-9._%+#-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}'
     $result = [regex]::Replace($result, $emailPattern, {
         param($m) Get-RedactionToken -Value $m.Value -Prefix 'user' -Salt $Salt
     })
 
+    # Tenant domain pass -- after email (so addresses become user tokens
+    # whole) and before the display-name pass. Bare domains in setting names,
+    # URLs and free text match no other pattern. The initial
+    # <prefix>.onmicrosoft.com domain also implies the SharePoint host names.
+    $domainNames = [System.Collections.Generic.List[string]]::new()
+    foreach ($d in @($TenantDomains)) {
+        if ([string]::IsNullOrWhiteSpace($d)) { continue }
+        $d = $d.Trim().TrimEnd('.').ToLowerInvariant()
+        if ($d -notmatch '\.') { continue }
+        $domainNames.Add($d)
+        if ($d -match '^([a-z0-9-]+)\.onmicrosoft\.(com|us)$') {
+            foreach ($suffix in '', '-admin', '-my') { $domainNames.Add("$($Matches[1])$suffix.sharepoint.com") }
+        }
+    }
+    foreach ($d in @($domainNames | Sort-Object -Property Length -Descending -Unique)) {
+        $pattern = '(?<![A-Za-z0-9-])' + [regex]::Escape($d) + '(?![A-Za-z0-9-])'
+        $result = [regex]::Replace($result, $pattern, {
+            param($m) Get-RedactionToken -Value $m.Value -Prefix 'domain' -Salt $Salt
+        }, [System.Text.RegularExpressions.RegexOptions]::IgnoreCase)
+    }
+
     # Tenant display name pass -- runs after email so only bare mentions in
     # narrative text are caught. Case-insensitive.
-    if (-not [string]::IsNullOrWhiteSpace($TenantDisplayName)) {
-        $escaped = [regex]::Escape($TenantDisplayName)
+    foreach ($name in @($TenantDisplayName | Where-Object { $_ -and $_.Trim().Length -ge 3 } |
+            ForEach-Object { $_.Trim() } | Sort-Object -Property Length -Descending -Unique)) {
+        $escaped = [regex]::Escape($name)
         $result = [regex]::Replace($result, $escaped, '<tenant>', [System.Text.RegularExpressions.RegexOptions]::IgnoreCase)
     }
 
@@ -193,7 +223,9 @@ function ConvertTo-RedactedJson {
     .PARAMETER Json
         A JSON document (object or array).
     .PARAMETER TenantDisplayName
-        Optional tenant display name to replace with <tenant>.
+        Optional tenant display name(s) to replace with <tenant>.
+    .PARAMETER TenantDomains
+        Optional tenant domains to replace with <domain-{hash}> tokens.
     .PARAMETER Salt
         Optional per-package salt from New-RedactionSalt.
     .PARAMETER ForFile
@@ -212,7 +244,10 @@ function ConvertTo-RedactedJson {
         [string]$Json,
 
         [Parameter()]
-        [string]$TenantDisplayName,
+        [string[]]$TenantDisplayName,
+
+        [Parameter()]
+        [string[]]$TenantDomains,
 
         [Parameter()]
         [byte[]]$Salt,
@@ -257,7 +292,7 @@ function ConvertTo-RedactedJson {
             if ($child.GetValueKind() -ne $stringKind) { continue }
 
             $original = $child.ToString()
-            $redacted = Invoke-RedactionRules -Text $original -TenantDisplayName $TenantDisplayName -Salt $Salt
+            $redacted = Invoke-RedactionRules -Text $original -TenantDisplayName $TenantDisplayName -TenantDomains $TenantDomains -Salt $Salt
             if ($redacted -cne $original) {
                 $node[$key] = [System.Text.Json.Nodes.JsonValue]::Create([string]$redacted)
             }
@@ -290,7 +325,9 @@ function ConvertTo-RedactedReportHtml {
     .PARAMETER Html
         Full text of the HTML report.
     .PARAMETER TenantDisplayName
-        Optional tenant display name to replace with <tenant>.
+        Optional tenant display name(s) to replace with <tenant>.
+    .PARAMETER TenantDomains
+        Optional tenant domains to replace with <domain-{hash}> tokens.
     .PARAMETER Salt
         Optional per-package salt from New-RedactionSalt.
     .OUTPUTS
@@ -306,7 +343,10 @@ function ConvertTo-RedactedReportHtml {
         [string]$Html,
 
         [Parameter()]
-        [string]$TenantDisplayName,
+        [string[]]$TenantDisplayName,
+
+        [Parameter()]
+        [string[]]$TenantDomains,
 
         [Parameter()]
         [byte[]]$Salt
@@ -339,14 +379,14 @@ function ConvertTo-RedactedReportHtml {
                 $data[$name] = [System.Text.Json.Nodes.JsonArray]::new()
             }
             $data['whiteLabel'] = [System.Text.Json.Nodes.JsonValue]::Create($true)
-            $safe = ConvertTo-RedactedJson -Json $data.ToJsonString() -TenantDisplayName $TenantDisplayName -Salt $Salt
+            $safe = ConvertTo-RedactedJson -Json $data.ToJsonString() -TenantDisplayName $TenantDisplayName -TenantDomains $TenantDomains -Salt $Salt
             . (Join-Path $PSScriptRoot 'Get-ReportTemplate.ps1')
             return Get-ReportTemplate -Candidate -WhiteLabel -ReportTitle 'Redacted assessment' -ReportDataJson "window.REPORT_DATA = $safe;"
         }
         if ($Html -match '(?is)<script[^>]*>\s*window\.REPORT_OVERRIDES\s*=\s*(?!\s*null\s*;\s*</script>)') {
             return $null
         }
-        $redactedJson = ConvertTo-RedactedJson -Json $island.Value -TenantDisplayName $TenantDisplayName -Salt $Salt
+        $redactedJson = ConvertTo-RedactedJson -Json $island.Value -TenantDisplayName $TenantDisplayName -TenantDomains $TenantDomains -Salt $Salt
     }
     catch {
         Write-Verbose "Report data island could not be parsed for redaction: $_"
@@ -358,7 +398,7 @@ function ConvertTo-RedactedReportHtml {
     # The page title is the only other place tenant text is written.
     $titleMatch = [regex]::Match($result, '(?s)(?<=<title>)(.*?)(?=</title>)')
     if ($titleMatch.Success -and $titleMatch.Length -gt 0) {
-        $safeTitle = Invoke-RedactionRules -Text $titleMatch.Value -TenantDisplayName $TenantDisplayName -Salt $Salt
+        $safeTitle = Invoke-RedactionRules -Text $titleMatch.Value -TenantDisplayName $TenantDisplayName -TenantDomains $TenantDomains -Salt $Salt
         $result = $result.Substring(0, $titleMatch.Index) + $safeTitle + $result.Substring($titleMatch.Index + $titleMatch.Length)
     }
     return $result
@@ -380,7 +420,9 @@ function ConvertTo-RedactedOscalJson {
     .PARAMETER Json
         An OSCAL assessment-results document from Export-M365AssessmentOscal.
     .PARAMETER TenantDisplayName
-        Optional tenant display name to replace with <tenant>.
+        Optional tenant display name(s) to replace with <tenant>.
+    .PARAMETER TenantDomains
+        Optional tenant domains to replace with <domain-{hash}> tokens.
     .PARAMETER Salt
         Optional per-package salt from New-RedactionSalt.
     .PARAMETER UuidMap
@@ -400,7 +442,10 @@ function ConvertTo-RedactedOscalJson {
         [string]$Json,
 
         [Parameter()]
-        [string]$TenantDisplayName,
+        [string[]]$TenantDisplayName,
+
+        [Parameter()]
+        [string[]]$TenantDomains,
 
         [Parameter()]
         [byte[]]$Salt,
@@ -432,7 +477,7 @@ function ConvertTo-RedactedOscalJson {
     $labels = @($labels | Where-Object { $_.Length -ge 3 -and $_ -notmatch $guidShape } |
         Sort-Object -Property Length -Descending -Unique)
 
-    $redacted = ConvertTo-RedactedJson -Json $Json -TenantDisplayName $TenantDisplayName -Salt $Salt
+    $redacted = ConvertTo-RedactedJson -Json $Json -TenantDisplayName $TenantDisplayName -TenantDomains $TenantDomains -Salt $Salt
     $root = [System.Text.Json.Nodes.JsonNode]::Parse($redacted)
     $stringKind = [System.Text.Json.JsonValueKind]::String
     $tokenShape = '^<guid-[0-9a-f]+>$'

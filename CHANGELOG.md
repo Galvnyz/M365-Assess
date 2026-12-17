@@ -221,6 +221,13 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ### Fixed
 
+- **Redacted evidence packages leaked tenant identifiers (#1197)**. Guest UPNs
+  (`#EXT#`) now match the address rule; the tenant's verified, default and initial
+  domains (and its SharePoint hosts) are replaced with `<domain-…>` tokens; and the real
+  organization name is redacted, not only the onmicrosoft prefix. Names and domains are
+  read from the run's `01-Tenant-Info.csv`. Redaction functions take `-TenantDomains`
+  and several `-TenantDisplayName` values.
+
 - **GitHub Actions template now exits with the gate's code (#1198)**. The assessment step
   ran under `shell: pwsh` (`pwsh -Command`), which turns any non-zero exit into `1`, so
   codes `2` and `3` were indistinguishable. It now writes the script to `$RUNNER_TEMP` and
