@@ -476,6 +476,12 @@ kbd { background: var(--soft); padding: 2px 5px; border-radius: 4px; font-size: 
 .ex-toolbar input::placeholder {color:var(--muted)}
 .ex-page .ex-results tbody tr:hover {background:var(--soft)}
 .ex-page .ex-results small {overflow-wrap:anywhere}
+.ex-matches {font-size:.92rem}
+.ex-matches [role=status] {flex:1 1 15rem;overflow-wrap:anywhere}
+.ex-results tr[aria-current=true] {outline:2px solid var(--accent);outline-offset:-2px}
+@media (forced-colors:active) {
+ .ex-results tr[aria-current=true] {outline-color:Highlight}
+}
 @media(max-width:640px) {
  .ex-results table {width:100%;min-width:0}
  .ex-results colgroup {display:none}

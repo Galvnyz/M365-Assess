@@ -9,6 +9,14 @@ const ReportModel = (() => {
   const eligible = status => ['Fail', 'Warning', 'Review'].includes(status);
   const hunt = row => row.isIndicator === true || /^IOC-/i.test(row.checkId);
   const nonblank = s => typeof s === 'string' && !!s.trim();
+  // Date.parse alone rolls e.g. February 30 into March, extending a decision
+  // PowerShell would reject. Require the wire format and a real calendar date.
+  function decisionTime(value) {
+    if (typeof value !== 'string' || !/^\d{4}-\d\d-\d\dT(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$/i.test(value)) return NaN;
+    const day = value.slice(0, 10);
+    const time = Date.parse(value);
+    return Number.isFinite(time) && new Date(day).toISOString().slice(0, 10) === day ? time : NaN;
+  }
 
   // Preserve unknown JSON, including false, zero, null and empty collections.
   // Never freeze window.REPORT_DATA itself. Reuse the snapshot on subsequent edits.
@@ -90,8 +98,8 @@ const ReportModel = (() => {
       if (!found.length) return 'Unmatched';
       if (found.length !== 1 || byScope(scope(d).toUpperCase()).length !== 1) return 'Ambiguous';
       const row = found[0];
-      const from = Date.parse(d.approvedAt),
-        until = Date.parse(d.expiresAt);
+      const from = decisionTime(d.approvedAt),
+        until = decisionTime(d.expiresAt);
       if (!validTenant || document.schemaVersion !== '1.0' || !Number.isFinite(now) || !(until > from) || !/^[A-Z][A-Z0-9-]+$/.test(d.checkId) || typeof d.observedValue !== 'string' || ![d.setting, d.approvedBy, d.justification, d.evidence].every(nonblank)) return 'Ineligible';
       if (until <= now) return 'Expired';
       if (from > now) return 'Future';
@@ -243,7 +251,8 @@ const ReportModel = (() => {
   }
   return Object.freeze({
     create,
-    summarize
+    summarize,
+    decisionTime
   });
 })();
 
@@ -4745,6 +4754,38 @@ function ExploreMatch({
     key: i
   }, s) : s);
 }
+
+// A match in a hidden column or source field should be explainable on the
+// current page. Keep the full record in the drawer and limit only its preview.
+function ExploreMatchContext({
+  entry,
+  fields,
+  query
+}) {
+  const {
+    row,
+    cells,
+    values
+  } = entry;
+  const visible = [row.checkId, ...fields.map(key => cells[key])].join(' ').toLowerCase();
+  const missing = query.toLowerCase().split(/\s+/).find(word => word && !visible.includes(word));
+  if (!missing) return null;
+  const candidates = [['Category', row.category], ['Section', row.section], ['Observed', row.current], ['Recommended', row.recommended], ['Guidance', row.remediation], ['Source', row.sourceRef?.fileName], ['Source', row.evidence?.evidenceSource], ...Object.entries(cells).map(([k, v]) => [ReportExplore.labels[k], v]), ...Object.entries(values).map(([k, v]) => [ReportExplore.filterNames[k], v.join(' ')])];
+  for (const [label, value] of candidates) {
+    const text = String(value ?? '');
+    const at = text.toLowerCase().indexOf(missing);
+    if (at < 0) continue;
+    const from = Math.max(0, at - 24),
+      to = at + missing.length + 48;
+    return /*#__PURE__*/React.createElement("small", {
+      className: "ex-context"
+    }, label, " · ", from > 0 && '…', /*#__PURE__*/React.createElement(ExploreMatch, {
+      value: text.slice(from, to),
+      query: query
+    }), to < text.length && '…');
+  }
+  return null;
+}
 function ExplorePage(props) {
   const {
     model,
@@ -4770,8 +4811,19 @@ function ExplorePage(props) {
   const change = opts => navigate('explore', {
     ...route,
     page: 1,
+    match: undefined,
     ...opts
   }, true);
+  const offset = (page - 1) * size;
+  const searching = !!query.trim() && rows.length > 0;
+  const match = route.match >= offset && route.match < Math.min(rows.length, offset + size) ? route.match : offset;
+  const step = by => {
+    const next = (match + by + rows.length) % rows.length;
+    change({
+      match: next,
+      page: 1 + Math.floor(next / size)
+    });
+  };
   const setFilters = next => {
     if (scoped || route.filters) change({
       filters: next
@@ -4864,8 +4916,19 @@ function ExplorePage(props) {
     onChange: e => change({
       query: e.target.value
     }),
+    "aria-describedby": searching ? 'ex-current-match' : undefined,
     onKeyDown: e => {
-      if (e.key === 'Enter' && rows.length) pageLink(rows[e.shiftKey ? rows.length - 1 : 0].row, 'finding');
+      if (e.nativeEvent.isComposing || !rows.length) return;
+      if (searching && ['ArrowUp', 'ArrowDown'].includes(e.key)) {
+        e.preventDefault();
+        step(e.key === 'ArrowUp' ? -1 : 1);
+      }
+      if (e.key === 'Enter') {
+        // Focus moves to Close synchronously. Prevent the same key press
+        // from activating that button and instantly dismissing the drawer.
+        e.preventDefault();
+        pageLink(rows[e.shiftKey ? rows.length - 1 : match].row, 'finding');
+      }
     }
   }), /*#__PURE__*/React.createElement("button", {
     className: "btn",
@@ -4880,7 +4943,25 @@ function ExplorePage(props) {
     className: "btn",
     disabled: !rows.length,
     onClick: () => ReportExplore.download(rows)
-  }, "Export ", rows.length, " results")), /*#__PURE__*/React.createElement("div", {
+  }, "Export ", rows.length, " results")), searching && /*#__PURE__*/React.createElement("div", {
+    className: "flex ex-matches"
+  }, /*#__PURE__*/React.createElement("button", {
+    className: "btn",
+    "aria-label": "Previous match",
+    disabled: rows.length < 2,
+    onClick: () => step(-1)
+  }, "↑"), /*#__PURE__*/React.createElement("button", {
+    className: "btn",
+    "aria-label": "Next match",
+    disabled: rows.length < 2,
+    onClick: () => step(1)
+  }, "↓"), /*#__PURE__*/React.createElement("span", {
+    id: "ex-current-match",
+    role: "status"
+  }, match + 1, " of ", rows.length, " · ", rows[match].row.setting || rows[match].row.checkId), /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => pageLink(rows[match].row, 'finding')
+  }, "Open match")), /*#__PURE__*/React.createElement("div", {
     className: "ex-filterbar"
   }, Object.entries(groups).map(([key, values]) => values.size ? /*#__PURE__*/React.createElement("details", {
     key: key
@@ -4916,11 +4997,12 @@ function ExplorePage(props) {
     "aria-sort": p.sort?.key === key ? p.sort.dir === 'asc' ? 'ascending' : 'descending' : 'none'
   }, /*#__PURE__*/React.createElement("button", {
     onClick: () => sort(key)
-  }, ReportExplore.labels[key], " ", p.sort?.key === key ? p.sort.dir === 'asc' ? '↑' : '↓' : '↕'))))), /*#__PURE__*/React.createElement("tbody", null, rows.slice((page - 1) * size, page * size).map(({
+  }, ReportExplore.labels[key], " ", p.sort?.key === key ? p.sort.dir === 'asc' ? '↑' : '↓' : '↕'))))), /*#__PURE__*/React.createElement("tbody", null, rows.slice(offset, offset + size).map(({
     row,
     cells
-  }) => /*#__PURE__*/React.createElement("tr", {
-    key: row.instanceId
+  }, i) => /*#__PURE__*/React.createElement("tr", {
+    key: row.instanceId,
+    "aria-current": searching && i + offset === match ? 'true' : undefined
   }, fields.map(key => /*#__PURE__*/React.createElement("td", {
     key: key,
     "data-col": key,
@@ -4934,7 +5016,11 @@ function ExplorePage(props) {
   })), /*#__PURE__*/React.createElement("small", null, /*#__PURE__*/React.createElement(ExploreMatch, {
     value: row.checkId,
     query: query
-  }), row.decision && ' · ' + row.decision.type + ' (' + row.decision.state + ')'), /*#__PURE__*/React.createElement("button", {
+  }), row.decision && ' · ' + row.decision.type + ' (' + row.decision.state + ')'), searching && /*#__PURE__*/React.createElement(ExploreMatchContext, {
+    entry: rows[i + offset],
+    fields: fields,
+    query: query
+  }), /*#__PURE__*/React.createElement("button", {
     className: "ex-evidence",
     onClick: () => pageLink(row, 'evidence')
   }, "Evidence →")) : /*#__PURE__*/React.createElement("span", {
@@ -5530,7 +5616,9 @@ const ReportPlan = (() => {
   const key = row => ptBaseId(row.checkId).toUpperCase() + '\n' + row.setting;
   const team = row => row.section || row.domain || 'Unassigned';
   const field = value => typeof value === 'string' ? value : '';
-  const date = value => typeof value === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$/i.test(value) && Number.isFinite(Date.parse(value));
+  // Match assessment-decisions.schema.json, including additionalProperties.
+  const decisionFields = ['checkId', 'setting', 'type', 'observedValue', 'approvedBy', 'evidence', 'justification', 'approvedAt', 'expiresAt'];
+  const only = (input, fields) => input && typeof input === 'object' && !Array.isArray(input) && Object.keys(input).every(key => fields.includes(key));
   const guid = id => typeof id === 'string' && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id);
   const action = row => kinds[row.status] || 'Review';
   function normalize(input, model) {
@@ -5601,11 +5689,12 @@ const ReportPlan = (() => {
   function validate(doc, model) {
     const tenant = model.data.tenant?.[0]?.TenantId || model.data.assessmentDecisions?.tenantId;
     if (!guid(tenant) || !guid(doc?.tenantId) || doc.tenantId.toLowerCase() !== tenant.toLowerCase()) throw new Error('A matching tenant ID is required. Regenerate with the Tenant section.');
-    if (doc.schemaVersion !== '1.0' || !Array.isArray(doc.decisions)) throw new Error('Invalid decision document.');
+    if (!only(doc, ['schemaVersion', 'tenantId', 'decisions']) || doc.schemaVersion !== '1.0' || !Array.isArray(doc.decisions)) throw new Error('Invalid decision document.');
     const seen = new Set();
     for (const d of doc.decisions) {
+      if (!only(d, decisionFields)) throw new Error('Invalid decision fields.');
       if (!/^[A-Z][A-Z0-9-]+$/.test(field(d.checkId)) || !['AcceptedRisk', 'ManualAttestation'].includes(d.type) || typeof d.observedValue !== 'string' || ![d.setting, d.approvedBy, d.justification, d.evidence].every(v => field(v).trim())) throw new Error('Provide the exact scope, observed value, approver, evidence and justification.');
-      if (!date(d.approvedAt) || !date(d.expiresAt) || Date.parse(d.expiresAt) <= Date.parse(d.approvedAt)) throw new Error('Expiry must follow approval.');
+      if (!(ReportModel.decisionTime(d.expiresAt) > ReportModel.decisionTime(d.approvedAt))) throw new Error('Provide valid dates. Expiry must follow approval.');
       const scope = key(d).toUpperCase();
       if (seen.has(scope)) throw new Error('Duplicate decision scope.');
       seen.add(scope);

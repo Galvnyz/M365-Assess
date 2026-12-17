@@ -113,6 +113,31 @@ function ExploreMatch({value, query}) {
     i % 2 ? <mark key={i}>{s}</mark> : s);
 }
 
+// A match in a hidden column or source field should be explainable on the
+// current page. Keep the full record in the drawer and limit only its preview.
+function ExploreMatchContext({entry, fields, query}) {
+  const {row,cells,values} = entry;
+  const visible = [row.checkId,...fields.map(key => cells[key])].join(' ').toLowerCase();
+  const missing = query.toLowerCase().split(/\s+/).find(word => word && !visible.includes(word));
+  if (!missing) return null;
+  const candidates = [
+    ['Category',row.category], ['Section',row.section], ['Observed',row.current],
+    ['Recommended',row.recommended], ['Guidance',row.remediation],
+    ['Source',row.sourceRef?.fileName], ['Source',row.evidence?.evidenceSource],
+    ...Object.entries(cells).map(([k,v]) => [ReportExplore.labels[k],v]),
+    ...Object.entries(values).map(([k,v]) => [ReportExplore.filterNames[k],v.join(' ')]),
+  ];
+  for (const [label,value] of candidates) {
+    const text = String(value ?? '');
+    const at = text.toLowerCase().indexOf(missing);
+    if (at < 0) continue;
+    const from = Math.max(0,at-24), to = at + missing.length + 48;
+    return <small className="ex-context">{label} · {from > 0 && '…'}
+      <ExploreMatch value={text.slice(from,to)} query={query}/>{to < text.length && '…'}</small>;
+  }
+  return null;
+}
+
 function ExplorePage(props) {
   const {model, route, preferences:p, setPreferences:update, navigate, openFinding} = props;
   const {groups,name,entries} = ReportExplore.index(model);
@@ -124,7 +149,14 @@ function ExplorePage(props) {
   const pages = Math.max(1,Math.ceil(rows.length/size));
   const page = Math.min(route.page || 1,pages);
   const fields = p.colOrder.filter(k => !p.colHidden.includes(k));
-  const change = opts => navigate('explore',{...route,page:1,...opts},true);
+  const change = opts => navigate('explore',{...route,page:1,match:undefined,...opts},true);
+  const offset = (page-1) * size;
+  const searching = !!query.trim() && rows.length > 0;
+  const match = route.match >= offset && route.match < Math.min(rows.length,offset+size) ? route.match : offset;
+  const step = by => {
+    const next = (match + by + rows.length) % rows.length;
+    change({match:next,page:1 + Math.floor(next / size)});
+  };
   const setFilters = next => {
     if (scoped || route.filters) change({filters:next});
     else { update({filters:next}); change({filters:undefined}); }
@@ -160,12 +192,29 @@ function ExplorePage(props) {
       : <p>No {section} groups for the collected checks.</p>}</div> : <>
       <div className="ex-toolbar">
         <input type="search" aria-label="Filter findings" placeholder="Search checks, values, controls or sources"
-          value={query} onChange={e => change({query:e.target.value})} onKeyDown={e => {
-            if (e.key === 'Enter' && rows.length) pageLink(rows[e.shiftKey ? rows.length-1 : 0].row,'finding');
+          value={query} onChange={e => change({query:e.target.value})} aria-describedby={searching ? 'ex-current-match' : undefined}
+          onKeyDown={e => {
+            if (e.nativeEvent.isComposing || !rows.length) return;
+            if (searching && ['ArrowUp','ArrowDown'].includes(e.key)) {
+              e.preventDefault();
+              step(e.key === 'ArrowUp' ? -1 : 1);
+            }
+            if (e.key === 'Enter') {
+              // Focus moves to Close synchronously. Prevent the same key press
+              // from activating that button and instantly dismissing the drawer.
+              e.preventDefault();
+              pageLink(rows[e.shiftKey ? rows.length-1 : match].row,'finding');
+            }
           }}/>
         <button className="btn" onClick={() => {setFilters({}); change({query:'',filters:(scoped || route.filters) ? {} : undefined});}}>Reset filters</button>
         <button className="btn" disabled={!rows.length} onClick={() => ReportExplore.download(rows)}>Export {rows.length} results</button>
       </div>
+      {searching && <div className="flex ex-matches">
+        <button className="btn" aria-label="Previous match" disabled={rows.length < 2} onClick={() => step(-1)}>↑</button>
+        <button className="btn" aria-label="Next match" disabled={rows.length < 2} onClick={() => step(1)}>↓</button>
+        <span id="ex-current-match" role="status">{match+1} of {rows.length} · {rows[match].row.setting || rows[match].row.checkId}</span>
+        <button className="shell-link" onClick={() => pageLink(rows[match].row,'finding')}>Open match</button>
+      </div>}
       <div className="ex-filterbar">
         {Object.entries(groups).map(([key,values]) => values.size ? <details key={key}><summary>
           {ReportExplore.filterNames[key]}{filters[key]?.length ? ' ('+filters[key].length+')' : ''}</summary>
@@ -181,11 +230,13 @@ function ExplorePage(props) {
         <table><colgroup>{fields.map(key => <col key={key} style={{width:p.colWidths[key] || (key === 'finding' ? 330 : 140)}}/>)}</colgroup>
           <thead><tr>{fields.map(key => <th scope="col" key={key} aria-sort={p.sort?.key === key ? (p.sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
             <button onClick={() => sort(key)}>{ReportExplore.labels[key]} {p.sort?.key === key ? p.sort.dir === 'asc' ? '↑' : '↓' : '↕'}</button></th>)}</tr></thead>
-          <tbody>{rows.slice((page-1)*size,page*size).map(({row,cells}) =>
-            <tr key={row.instanceId}>{fields.map(key => <td key={key} data-col={key} data-label={ReportExplore.labels[key]}>
+          <tbody>{rows.slice(offset,offset+size).map(({row,cells},i) =>
+            <tr key={row.instanceId} aria-current={searching && i+offset === match ? 'true' : undefined}>
+              {fields.map(key => <td key={key} data-col={key} data-label={ReportExplore.labels[key]}>
               {key === 'finding' ? <><button className="shell-link" onClick={() => pageLink(row,'finding')}>
                 <ExploreMatch value={row.setting || row.checkId} query={query}/></button>
                 <small><ExploreMatch value={row.checkId} query={query}/>{row.decision && ' · ' + row.decision.type + ' (' + row.decision.state + ')'}</small>
+                {searching && <ExploreMatchContext entry={rows[i+offset]} fields={fields} query={query}/>}
                 <button className="ex-evidence" onClick={() => pageLink(row,'evidence')}>Evidence →</button></>
                 : <span data-result={key === 'status' ? row.status : undefined}><ExploreMatch value={cells[key] || '—'} query={query}/></span>}
             </td>)}</tr>)}</tbody></table></div>

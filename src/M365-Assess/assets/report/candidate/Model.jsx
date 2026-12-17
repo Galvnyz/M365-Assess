@@ -9,6 +9,15 @@ const ReportModel = (() => {
   const eligible = status => ['Fail', 'Warning', 'Review'].includes(status);
   const hunt = row => row.isIndicator === true || /^IOC-/i.test(row.checkId);
   const nonblank = s => typeof s === 'string' && !!s.trim();
+  // Date.parse alone rolls e.g. February 30 into March, extending a decision
+  // PowerShell would reject. Require the wire format and a real calendar date.
+  function decisionTime(value) {
+    if (typeof value !== 'string' ||
+        !/^\d{4}-\d\d-\d\dT(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$/i.test(value)) return NaN;
+    const day = value.slice(0,10);
+    const time = Date.parse(value);
+    return Number.isFinite(time) && new Date(day).toISOString().slice(0,10) === day ? time : NaN;
+  }
 
   // Preserve unknown JSON, including false, zero, null and empty collections.
   // Never freeze window.REPORT_DATA itself. Reuse the snapshot on subsequent edits.
@@ -84,7 +93,7 @@ const ReportModel = (() => {
       if (!found.length) return 'Unmatched';
       if (found.length !== 1 || byScope(scope(d).toUpperCase()).length !== 1) return 'Ambiguous';
       const row = found[0];
-      const from = Date.parse(d.approvedAt), until = Date.parse(d.expiresAt);
+      const from = decisionTime(d.approvedAt), until = decisionTime(d.expiresAt);
       if (!validTenant || document.schemaVersion !== '1.0' || !Number.isFinite(now) || !(until > from) ||
           !/^[A-Z][A-Z0-9-]+$/.test(d.checkId) || typeof d.observedValue !== 'string' ||
           ![d.setting, d.approvedBy, d.justification, d.evidence].every(nonblank)) return 'Ineligible';
@@ -212,5 +221,5 @@ const ReportModel = (() => {
     });
   }
 
-  return Object.freeze({ create, summarize });
+  return Object.freeze({ create, summarize, decisionTime });
 })();
