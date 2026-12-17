@@ -98,7 +98,7 @@ Get-Module -ListAvailable Microsoft.Graph.Authentication, ExchangeOnlineManageme
 
 ## Automatic Module Repair
 
-The orchestrator's built-in module helper detects missing or incompatible modules at startup and offers to fix them interactively. In headless environments, use `-NonInteractive` to log issues with fix commands and exit cleanly instead of prompting. See the [README](../README.md#module-helper) for details.
+The orchestrator's built-in module helper detects missing or incompatible modules at startup and offers to fix them interactively. In headless environments, use `-NonInteractive` to log issues with fix commands and exit cleanly instead of prompting. See [non-interactive runs](../user/RUN.md#non-interactive--noninteractive) for details.
 
 ## Known Incompatibilities
 

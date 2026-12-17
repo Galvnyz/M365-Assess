@@ -1,0 +1,58 @@
+name: Publish Wiki
+# Publishes the user-facing docs (docs/user, docs/reference) to the GitHub wiki.
+#
+# The repository is the source of truth: docs are reviewed in pull requests and the
+# generated pages (Coverage, Permissions, Compliance) keep their CI drift checks.
+# scripts/Build-WikiPages.ps1 renders them as wiki pages (links rewritten, Home and
+# sidebar generated) and this job pushes the result to <repo>.wiki.git.
+# Edits made directly in the wiki are overwritten on the next run.
+#
+# One-time setup: the wiki repository only exists after its first page is saved,
+# so create any page in the wiki UI before the first run.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'docs/user/**'
+      - 'docs/reference/**'
+      - 'scripts/Build-WikiPages.ps1'
+      - '.github/workflows/wiki-sync.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: wiki-sync
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Publish docs to wiki
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check out wiki
+        uses: actions/checkout@v7
+        with:
+          repository: ${{ github.repository }}.wiki
+          path: .wiki
+
+      - name: Build wiki pages
+        shell: pwsh
+        run: ./scripts/Build-WikiPages.ps1 -OutputPath ./.wiki
+
+      - name: Commit and push
+        working-directory: .wiki
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add --all
+          if git diff --cached --quiet; then
+            echo 'Wiki already up to date.'
+            exit 0
+          fi
+          git commit -m "Publish docs from ${GITHUB_SHA::7}"
+          git push

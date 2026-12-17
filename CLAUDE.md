@@ -86,6 +86,11 @@ Every registry check must be emitted by a collector or allowlisted in
 `planned-checks.json` with a tracking issue. Upstream duplicates of a live check go in
 `sync-scope.json` `excludedCheckIds`, which the sync and `Import-ControlRegistry` drop.
 
+### User docs and the wiki
+`docs/user/` and `docs/reference/` are the source for the GitHub wiki: `wiki-sync.yml` runs
+`scripts/Build-WikiPages.ps1` on every merge to main. Edit docs in the repo, never in the wiki.
+New pages must be added to the page list in `Build-WikiPages.ps1`.
+
 ### Linting
 ```powershell
 pwsh -NoProfile -Command "Invoke-ScriptAnalyzer -Path '.' -Recurse -Severity Warning -ExcludePath '.claude'"

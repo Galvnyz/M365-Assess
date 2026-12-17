@@ -186,7 +186,7 @@ $collectorStats = foreach ($collector in $collectors) {
 # ------------------------------------------------------------------
 # Render generated content
 # ------------------------------------------------------------------
-$summaryBlock = "**$emittedCount security checks** · **$frameworkFileCount compliance frameworks** · [Explore coverage](docs/reference/COVERAGE.md)"
+$summaryBlock = "**$emittedCount security checks** · **$frameworkFileCount compliance frameworks** · [Explore coverage](https://github.com/Galvnyz/M365-Assess/wiki/Coverage)"
 
 $filesBlock = "``registry.json`` currently contains **$checkCount checks** across **$collectorCount collector families**, including **$localExtCount local extension checks**. Mappings span **$($frameworkStats.Keys.Count) framework keys**, $frameworkFileCount of which have report-view definitions in ``frameworks/``."
 
