@@ -146,7 +146,7 @@ function ExploreControl({model, row, filters, query, open}) {
   const label = full.length <= 16 ? full : id.toUpperCase().replace('-', ' ');
   const title = full + ' · ' + code + (more ? ' · +' + more + ' more' : '');
   return <button className="shell-link ex-control" title={title}
-    aria-label={(full === label ? '' : label + ' · ') + title + ' · View mappings for ' + row.checkId}
+    aria-description={'View mappings for ' + row.checkId + ' · ' + full}
     onClick={() => open(row,'mappings')}>
     <span>{label}</span>
     <span><ExploreMatch value={code} query={query}/></span>

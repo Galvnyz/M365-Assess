@@ -45,7 +45,8 @@ test('X01 C01 — Explore pairs a bounded control preview with its framework and
   enterValue(win,get('input[type=search]'),'T1319');
   await wait(()=>preview()?.querySelector('mark'));
   assert.deepEqual(lines(),['MITRE ATT&CK','T1319','+323 more']);
-  assert.match(preview().getAttribute('aria-label'), /View mappings/);
+  assert.equal(preview().hasAttribute('aria-label'),false,'Visible framework and control provide the accessible name');
+  assert.match(preview().getAttribute('aria-description'), /View mappings/);
   preview().click();
   await wait(()=>get('dialog .cmp-reference'));
   const first = get('dialog .cmp-reference');

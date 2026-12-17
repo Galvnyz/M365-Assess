@@ -4849,7 +4849,7 @@ function ExploreControl({
   return /*#__PURE__*/React.createElement("button", {
     className: "shell-link ex-control",
     title: title,
-    "aria-label": (full === label ? '' : label + ' · ') + title + ' · View mappings for ' + row.checkId,
+    "aria-description": 'View mappings for ' + row.checkId + ' · ' + full,
     onClick: () => open(row, 'mappings')
   }, /*#__PURE__*/React.createElement("span", null, label), /*#__PURE__*/React.createElement("span", null, /*#__PURE__*/React.createElement(ExploreMatch, {
     value: code,
