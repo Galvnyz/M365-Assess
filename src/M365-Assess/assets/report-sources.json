@@ -1,10 +1,24 @@
-[
-  "report/00-D.jsx",
-  "report/01-Briefing.jsx",
-  "report/02-DomainRollup.jsx",
-  "report/03-FilterBar.jsx",
-  "report/04-EvidenceBlock.jsx",
-  "assessor-workflow.jsx",
-  "report/06-PostureTiles.jsx",
-  "report/05-Appendix.jsx"
-]
+{
+  "legacy": [
+    "report/00-D.jsx",
+    "report/01-Briefing.jsx",
+    "report/02-DomainRollup.jsx",
+    "report/03-FilterBar.jsx",
+    "report/04-EvidenceBlock.jsx",
+    "assessor-workflow.jsx",
+    "report/06-PostureRules.jsx",
+    "report/06-PostureTiles.jsx",
+    "report/05-Appendix.jsx"
+  ],
+  "candidate": [
+    "report/candidate/Model.jsx",
+    "report/06-PostureRules.jsx",
+    "report/candidate/Shell.jsx",
+    "*.jsx",
+    "report/candidate/Start.jsx"
+  ],
+  "styles": [
+    "report/candidate/Shell.css",
+    "*.css"
+  ]
+}
