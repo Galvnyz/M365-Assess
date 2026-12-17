@@ -98,7 +98,7 @@ function ReportApp() {
   const toast = <div role="status" className="shell-toast">{message}</div>;
   return <>
     <ReportHeader {...props} showPanel={showPanel}/>
-    <main className="shell-wrap" id="report-content" tabIndex="-1">
+    <main className="shell-wrap" id="report-content" tabIndex="-1" aria-label={pageLabels[route.view]}>
       <div className="report-context">
         <div className="flex">
           {canGoBack && !row && <button className="shell-link" onClick={back}><ShellIcon name="back" size={15}/>Back</button>}

@@ -6,7 +6,10 @@ const ReportPlan = (() => {
   const key = row => ptBaseId(row.checkId).toUpperCase() + '\n' + row.setting;
   const team = row => row.section || row.domain || 'Unassigned';
   const field = value => typeof value === 'string' ? value : '';
-  const date = value => typeof value === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$/i.test(value) && Number.isFinite(Date.parse(value));
+  // Match assessment-decisions.schema.json, including additionalProperties.
+  const decisionFields = ['checkId','setting','type','observedValue','approvedBy','evidence','justification','approvedAt','expiresAt'];
+  const only = (input, fields) => input && typeof input === 'object' && !Array.isArray(input) &&
+    Object.keys(input).every(key => fields.includes(key));
   const guid = id => typeof id === 'string' && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id);
   const action = row => kinds[row.status] || 'Review';
   function normalize(input, model) {
@@ -49,14 +52,16 @@ const ReportPlan = (() => {
     const tenant = model.data.tenant?.[0]?.TenantId || model.data.assessmentDecisions?.tenantId;
     if (!guid(tenant) || !guid(doc?.tenantId) || doc.tenantId.toLowerCase() !== tenant.toLowerCase())
       throw new Error('A matching tenant ID is required. Regenerate with the Tenant section.');
-    if (doc.schemaVersion !== '1.0' || !Array.isArray(doc.decisions)) throw new Error('Invalid decision document.');
+    if (!only(doc, ['schemaVersion','tenantId','decisions']) || doc.schemaVersion !== '1.0' ||
+        !Array.isArray(doc.decisions)) throw new Error('Invalid decision document.');
     const seen = new Set();
     for (const d of doc.decisions) {
+      if (!only(d, decisionFields)) throw new Error('Invalid decision fields.');
       if (!/^[A-Z][A-Z0-9-]+$/.test(field(d.checkId)) || !['AcceptedRisk','ManualAttestation'].includes(d.type) ||
           typeof d.observedValue !== 'string' || ![d.setting,d.approvedBy,d.justification,d.evidence].every(v => field(v).trim()))
         throw new Error('Provide the exact scope, observed value, approver, evidence and justification.');
-      if (!date(d.approvedAt) || !date(d.expiresAt) || Date.parse(d.expiresAt) <= Date.parse(d.approvedAt))
-        throw new Error('Expiry must follow approval.');
+      if (!(ReportModel.decisionTime(d.expiresAt) > ReportModel.decisionTime(d.approvedAt)))
+        throw new Error('Provide valid dates. Expiry must follow approval.');
       const scope = key(d).toUpperCase();
       if (seen.has(scope)) throw new Error('Duplicate decision scope.');
       seen.add(scope);
