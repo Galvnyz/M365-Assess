@@ -8,6 +8,7 @@ import {createRequire} from 'node:module';
 import {pathToFileURL} from 'node:url';
 import {parseArgs} from 'node:util';
 import {chromium, firefox, webkit} from 'playwright';
+import {decisionJourney} from './decisions.mjs';
 
 const {values} = parseArgs({options: {
   browser: {type: 'string', default: 'all'},
@@ -192,7 +193,7 @@ async function roundTrip(page, result, allowed) {
   result.copyReopen = true;
 }
 
-async function exercise(browser, result, trial) {
+async function exercise(browser, result, trial, checks) {
   const context = await browser.newContext({
     viewport, offline: true, reducedMotion: 'reduce', colorScheme: 'dark', serviceWorkers: 'block',
   });
@@ -223,7 +224,11 @@ async function exercise(browser, result, trial) {
     }
     if (trial === 1) {
       await inspect(page, result);
-      if (values.candidate) await roundTrip(page, result, allowed);
+      if (values.candidate) {
+        await roundTrip(page, result, allowed);
+        await decisionJourney(page, url, path.join(tmp,result.name), checks);
+        result.decisionRoundTrip = true;
+      }
     }
   } finally {
     await context.close();
@@ -237,6 +242,7 @@ try {
   execFileSync('pwsh', ['-NoProfile', '-File', 'tests/JavaScript/parity/New-ReportFixture.ps1',
     '-OutputDirectory', folder, ...(values.candidate ? ['-Candidate'] : [])], {stdio: 'inherit'});
   const generationMs = Math.round(performance.now() - generation);
+  const checks = values.candidate && fs.readFileSync(path.join(folder, 'checks.csv'));
   fs.renameSync(path.join(folder, 'unreviewed.html'), moved);
   fs.rmSync(folder, {recursive: true});
   for (const name of names) {
@@ -244,7 +250,7 @@ try {
       samples: [], overflow: [], accessibility: []};
     const browser = await engines[name].launch();
     try {
-      for (let i = 1; i <= trials; i++) await exercise(browser, result, i);
+      for (let i = 1; i <= trials; i++) await exercise(browser, result, i, checks);
       for (const mode of ['cold', 'warm']) {
         const rows = result.samples.filter(s => s.mode === mode);
         result[mode + 'P95'] = Object.fromEntries(['openMs', 'searchMs', 'detailMs'].map(metric =>
