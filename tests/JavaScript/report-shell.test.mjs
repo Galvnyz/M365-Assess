@@ -1,0 +1,146 @@
+import {test, before, after} from 'node:test';
+import assert from 'node:assert/strict';
+import {spawnSync} from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {pathToFileURL} from 'node:url';
+import {setTimeout as delay} from 'node:timers/promises';
+import {JSDOM, VirtualConsole} from 'jsdom';
+
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'report-shell-'));
+const file = path.join(dir, 'moved candidate.html');
+let html;
+before(() => {
+  const run = spawnSync('pwsh', ['-NoProfile', '-Command', `
+    $ErrorActionPreference = 'Stop'
+    . ./src/M365-Assess/Common/Get-ReportTemplate.ps1
+    $data = Get-Content tests/Fixtures/Report/legacy-report.json -Raw | ConvertFrom-Json -DateKind String
+    $json = 'window.REPORT_DATA = ' + ($data | ConvertTo-Json -Depth 40 -Compress) + ';'
+    Get-ReportTemplate -Candidate -ReportDataJson $json -DefaultTheme console | Set-Content "$env:TEST_DIR/report.html"
+    $data.whiteLabel = $true
+    $json = 'window.REPORT_DATA = ' + ($data | ConvertTo-Json -Depth 40 -Compress) + ';'
+    Get-ReportTemplate -Candidate -ReportDataJson $json -DefaultTheme saas -DefaultMode light -DefaultDensity comfort | Set-Content "$env:TEST_DIR/white.html"
+  `], {encoding:'utf8', env:{...process.env, TEST_DIR: dir}});
+  assert.equal(run.status, 0, run.stderr);
+  fs.renameSync(path.join(dir, 'report.html'), file);
+  html = fs.readFileSync(file,'utf8');
+});
+after(() => fs.rmSync(dir, {recursive:true, force:true}));
+
+async function render(t, {hash = '', source = html, storage, mutate} = {}) {
+  const console = new VirtualConsole();
+  const errors = [];
+  console.on('error', (...args) => errors.push(...args));
+  console.on('jsdomError', err => errors.push(String(err)));
+  const dom = new JSDOM(source, {
+    runScripts:'outside-only', pretendToBeVisual:true, virtualConsole:console,
+    url:(storage ? 'https://example.test/report.html' : pathToFileURL(file).href) + hash,
+  });
+  const w = dom.window;
+  const d = w.document;
+  t.after(() => { w.close(); assert.deepEqual(errors, []); });
+  w.matchMedia = () => ({matches:false, addEventListener(){}, removeEventListener(){}});
+  w.HTMLElement.prototype.scrollIntoView = () => {};
+  if (storage) for (const [key, value] of Object.entries(storage)) w.localStorage.setItem(key, value);
+  for (const script of d.scripts) {
+    w.eval(script.textContent);
+    if (mutate && script.textContent.trimStart().startsWith('window.REPORT_DATA =')) mutate(w.REPORT_DATA);
+  }
+  const get = selector => d.querySelector(selector);
+  const wait = async probe => {
+    for (let i = 0; i < 200 && !probe() && !errors.length; i++) await delay(10);
+    assert.deepEqual(errors, []);
+    assert.ok(probe(), String(probe));
+  };
+  const active = () => get('nav a[aria-current]')?.textContent;
+  const key = (name, target = d.body) => target.dispatchEvent(new w.KeyboardEvent('keydown', {key:name, bubbles:true, cancelable:true}));
+  await wait(() => active());
+  return {w,d,get,wait,active,key};
+}
+
+test('N01 moves offline, searches by keyboard and restores the launching control on Back and Escape', async t => {
+  const {w,d,get,wait,active,key} = await render(t, {hash:'#roadmap'});
+  assert.equal(active(),'Actions');
+  assert.equal(get('script[src], link[rel=stylesheet]'), null);
+  assert.equal(d.documentElement.lang,'en');
+  assert.deepEqual([...d.querySelectorAll('nav a')].map(a => a.textContent),
+    ['Briefing','Actions','Explore','Compliance','Changes','Assessment']);
+  const launch = get('[aria-label="Search the report"]');
+  launch.focus();
+  key('/');
+  await wait(() => get('dialog input'));
+  const input = get('dialog input');
+  assert.equal(d.activeElement,input);
+  const value = Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype,'value').set;
+  value.call(input, 'ENTRA-');
+  input.dispatchEvent(new w.Event('input', {bubbles:true}));
+  await wait(() => get('.match-list').children.length === 2);
+  key('ArrowDown',input);
+  await wait(() => get('.match[aria-current]').textContent.includes('ENTRA-ENTAPP'));
+  key('Enter',input);
+  await wait(() => get('dialog.drawer'));
+  assert.equal(w.location.hash,'#check/ENTRA-ENTAPP-010.1');
+  key('Escape',d.activeElement);
+  await wait(() => !get('dialog'));
+  assert.equal(active(),'Actions');
+  assert.equal(d.activeElement,launch);
+  w.history.forward();
+  await wait(() => get('dialog.drawer'));
+  w.history.back();
+  await wait(() => !get('dialog'));
+  assert.equal(d.activeElement,launch);
+  const text = d.body.appendChild(d.createElement('textarea'));
+  assert.equal(key('/',text), true);
+  assert.equal(get('dialog'), null);
+});
+
+test('N01 deep links distinguish evidence, ambiguous IDs and specific duplicate instances', async t => {
+  const duplicate = data => data.findings.push({...data.findings[0], setting:'Second instance'});
+  const one = await render(t, {hash:'#evidence/ENTRA-ADMIN-004.1'});
+  assert.equal(one.get('dialog').getAttribute('aria-label'), 'Admin MFA Method Strength');
+  assert.ok(one.get('dialog').textContent.includes('Evidence'));
+  const ambiguous = await render(t, {hash:'#check/ENTRA-ADMIN-004.1', mutate:duplicate});
+  assert.equal(ambiguous.get('dialog'),null);
+  assert.equal(ambiguous.d.querySelectorAll('.result-line').length,2);
+  ambiguous.d.querySelectorAll('.result-line')[1].click();
+  await ambiguous.wait(() => ambiguous.get('dialog'));
+  assert.match(ambiguous.w.location.hash,/^#instance\/[a-z0-9-]+\/finding$/);
+  const exact = await render(t, {hash:ambiguous.w.location.hash, mutate:duplicate});
+  assert.equal(exact.get('dialog').getAttribute('aria-label'),'Second instance');
+});
+
+test('N02 N03 ignores malformed preferences, supports old keys and resets despite storage restrictions', async t => {
+  const {get,wait,d} = await render(t);
+  get('[aria-label="Appearance and preferences"]').click();
+  await wait(() => get('dialog select'));
+  const mode = get('dialog select');
+  const root = d.documentElement.dataset;
+  assert.equal(root.mode,'dark');
+  mode.value = 'system';
+  mode.dispatchEvent(new d.defaultView.Event('change',{bubbles:true}));
+  await wait(() => root.mode === 'system');
+  assert.match(get('dialog').textContent,/storage is blocked/i);
+  get('dialog .btn').click();
+  await wait(() => root.mode === 'dark');
+  const old = await render(t, {storage:{'m365-theme':'high-contrast','m365-density':'invalid','m365-text-scale':'large',
+    'm365-filters-11111111-1111-1111-1111-111111111111':'{broken'}});
+  assert.equal(old.d.documentElement.dataset.mode,'contrast');
+  assert.equal(old.d.documentElement.dataset.density,'compact');
+  assert.equal(old.d.documentElement.dataset.textScale,'large');
+  const explicit = await render(t, {storage:{'m365-theme':'high-contrast','report-appearance':'light'}});
+  assert.equal(explicit.d.documentElement.dataset.mode,'light');
+});
+
+test('N04 white-label excludes the icon, preserves compact opt-out and honors quick-scan scope', async t => {
+  assert.match(html, /data:image\/svg\+xml;base64,/);
+  const white = fs.readFileSync(path.join(dir,'white.html'),'utf8');
+  assert.doesNotMatch(white,/data:image\/svg\+xml;base64,|M365 Assess\b|Galvnyz/i);
+  const compact = await render(t,{source:white, mutate:d => {d.reportExtras = {schemaVersion:'1.0',run:{compact:true,quickScan:true}};}});
+  assert.equal(compact.active(),'Explore');
+  assert.ok(compact.get('.quick-scan'));
+  assert.equal(compact.d.documentElement.dataset.mode,'light');
+  assert.equal(compact.d.documentElement.dataset.density,'comfort');
+  const normal = await render(t,{source:white, mutate:d => {d.reportExtras = {schemaVersion:'1.0',run:{compact:false,quickScan:true}};}});
+  assert.equal(normal.active(),'Briefing');
+});

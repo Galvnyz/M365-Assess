@@ -1,0 +1,195 @@
+// Shared filtered population for the list, drawer navigation, print and downloads.
+const ReportExplore = (() => {
+  const labels = {status:'Status',finding:'Finding',domain:'Domain',controlId:'Control #',checkId:'Check ID',
+    sequence:'Sequence',severity:'Severity',frameworks:'Frameworks'};
+  const filterNames = {status:'Status',sequence:'Sequence',severity:'Severity',framework:'Framework',
+    domain:'Domain',profile:'Profile',area:'Security area',effort:'Effort'};
+  const lanes = {now:'Now',soon:'Next',later:'Later'};
+  const list = v => (Array.isArray(v) ? v : v == null ? [] : [v]).filter(Boolean);
+  const facets = new WeakMap();
+  function index(model) {
+    if (facets.has(model)) return facets.get(model);
+    const areas = reportViews.areas?.(model) || [];
+    const areaIds = new Map();
+    for (const area of areas) for (const id of area.ids) {
+      if (!areaIds.has(id)) areaIds.set(id, []);
+      areaIds.get(id).push(area.id);
+    }
+    const names = new Map((model.data.frameworks || []).map(def => [def.frameworkId || def.id,def.label]));
+    const groups = Object.fromEntries(Object.keys(filterNames).map(k => [k,new Set()]));
+    const entries = model.findings.filter(row => !row.hidden).map(row => {
+      const meta = Object.entries(row.fwMeta || {});
+      const controls = [...new Set(meta.flatMap(([,m]) => list(m?.controlId)))];
+      const framework = [...new Set([...list(row.frameworks), ...meta.map(([k]) => k)])];
+      const values = {status:list(row.status), sequence:list(row.effectiveLane), severity:list(row.severity),
+        framework, domain:list(row.domain), profile:[...new Set(meta.flatMap(([,m]) => list(m?.profiles)))],
+        area:areaIds.get(row.instanceId) || [], effort:list(row.effort)};
+      for (const [key, options] of Object.entries(values)) for (const option of options) groups[key].add(option);
+      const cells = {status:row.status,finding:row.setting,domain:row.domain,controlId:controls.join(', '),
+        checkId:row.checkId,sequence:lanes[row.effectiveLane],severity:row.severity,
+        frameworks:framework.map(id => names.get(id) || id).join(', ')};
+      const text = [...Object.values(cells), ...Object.values(values).flat(), row.category, row.section,
+        row.current, row.recommended, row.remediation, row.sourceRef?.fileName, row.evidence?.evidenceSource].join(' ').toLowerCase();
+      return {row, text, values, cells};
+    });
+    const name = (k,v) => k === 'area' ? areas.find(a => a.id === v)?.label || v :
+      k === 'framework' ? names.get(v) || v : k === 'sequence' ? lanes[v] || v : v;
+    const out = {name, entries, groups};
+    facets.set(model,out);
+    return out;
+  }
+  function select(model, route, preferences) {
+    const {entries} = index(model);
+    const scope = Array.isArray(route.ids) ? new Set(route.ids) : null;
+    const filters = route.filters || (scope ? {} : preferences.filters || {});
+    const wanted = Object.entries(filters || {}).filter(([k,v]) => Object.hasOwn(filterNames,k) && v.length);
+    const words = (route.query || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const results = entries.filter(({row, text, values}) => {
+      if (scope && !scope.has(row.instanceId)) return false;
+      if (!words.every(w => text.includes(w))) return false;
+      if (!wanted.every(([key,set]) => values[key].some(id => set.includes(id)))) return false;
+      if (filters.framework?.length && filters.profile?.length) {
+        return filters.framework.some(id => list(row.fwMeta?.[id]?.profiles).some(p => filters.profile.includes(p)));
+      }
+      return true;
+    });
+    const sort = preferences.sort;
+    if (sort?.key) {
+      const collate = new Intl.Collator(undefined, {numeric:true, sensitivity:'base'});
+      results.sort((a,b) => (sort.dir === 'desc' ? -1 : 1) * collate.compare(a.cells[sort.key] ?? '', b.cells[sort.key] ?? ''));
+    }
+    return results;
+  }
+  function csv(entries) {
+    const cell = value => {
+      const v = String(value ?? '');
+      return '"' + (/^\s*[=+@-]|^[\t\r\n]/.test(v) ? "'" : '') + v.replaceAll('"','""') + '"';
+    };
+    return '\uFEFF' + [Object.values(labels),...entries.map(e => Object.keys(labels).map(k => e.cells[k]))]
+      .map(cells => cells.map(cell).join(',')).join('\r\n');
+  }
+  function download(entries) {
+    const url = URL.createObjectURL(new Blob([csv(entries)], {type:'text/csv;charset=utf-8'}));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'Assessment-Findings.csv';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+  }
+  return {index, select, labels, filterNames, lanes, csv, download};
+})();
+
+function ExploreTableSettings({preferences:p,setPreferences:update}) {
+  return <details className="ex-config"><summary>Columns</summary>
+    <div className="ex-options">
+      {p.colOrder.map((key,i) => {
+        const label = ReportExplore.labels[key], visible = !p.colHidden.includes(key);
+        const move = by => {
+          const order = [...p.colOrder];
+          order.splice(i,1);
+          order.splice(i+by,0,key);
+          update({colOrder:order});
+        };
+        return <div key={key} className="ex-option">
+          <label><input type="checkbox" checked={visible} disabled={key === 'finding'}
+            onChange={() => update({colHidden:visible ? [...p.colHidden,key] : p.colHidden.filter(k => k !== key)})}/> {label}</label>
+          <input type="range" min="80" max="600" step="10" aria-label={label + ' width'} disabled={!visible}
+            value={p.colWidths[key] ?? (key === 'finding' ? 320 : 150)}
+            onChange={e => update({colWidths:{...p.colWidths,[key]:Number(e.target.value)}})}/>
+          <button className="btn" aria-label={'Move ' + label + ' left'} disabled={!i} onClick={() => move(-1)}>←</button>
+          <button className="btn" aria-label={'Move ' + label + ' right'} disabled={i === p.colOrder.length-1} onClick={() => move(1)}>→</button>
+        </div>;
+      })}
+      <button className="btn" onClick={() => update({colHidden:['checkId','frameworks'],colWidths:{},sort:null,colOrder:Object.keys(ReportExplore.labels)})}>Reset columns and sorting</button>
+    </div></details>;
+}
+
+function ExploreMatch({value, query}) {
+  const str = String(value ?? '—');
+  const parts = query.trim().split(/\s+/).filter(Boolean).map(w => w.replace(/[.*+?^$()|[\]{}\\]/g,'\\$&'));
+  if (!parts.length) return str;
+  return str.split(new RegExp('(' + parts.join('|') + ')','gi')).map((s,i) =>
+    i % 2 ? <mark key={i}>{s}</mark> : s);
+}
+
+function ExplorePage(props) {
+  const {model, route, preferences:p, setPreferences:update, navigate, openFinding} = props;
+  const {groups,name,entries} = ReportExplore.index(model);
+  const query = route.query || '';
+  const scoped = Array.isArray(route.ids);
+  const filters = route.filters || (scoped ? {} : p.filters);
+  const rows = useMemo(() => ReportExplore.select(model,route,p),[model,route.ids,query,filters,p]);
+  const size = route.pageSize || 25;
+  const pages = Math.max(1,Math.ceil(rows.length/size));
+  const page = Math.min(route.page || 1,pages);
+  const fields = p.colOrder.filter(k => !p.colHidden.includes(k));
+  const change = opts => navigate('explore',{...route,page:1,...opts},true);
+  const setFilters = next => {
+    if (scoped || route.filters) change({filters:next});
+    else { update({filters:next}); change({filters:undefined}); }
+  };
+  const tags = Object.entries(filters).flatMap(([key,values]) => values.map(value => [key,value]));
+  const toggle = (key,value) => {
+    const sel = filters[key] || [];
+    setFilters({...filters,[key]:sel.includes(value) ? sel.filter(v => v !== value) : [...sel,value]});
+  };
+  const sort = key => update({sort:{key,dir:p.sort?.key === key && p.sort.dir === 'asc' ? 'desc' : 'asc'}});
+  const ids = rows.map(r => r.row.instanceId);
+  const pageLink = (row,tab) => openFinding(row.instanceId,tab,ids);
+  const selected = scoped ? new Set(route.ids) : null;
+  const areaRows = key => Array.from(groups[key]).map(value => {
+    const matches = entries.filter(e => e.values[key].includes(value) && (!selected || selected.has(e.row.instanceId)));
+    const measured = ReportModel.summarize(matches.map(r => r.row));
+    return <button key={value} className="card" onClick={() => change({section:'findings',filters:{[key]:[value]},query:''})}>
+      <strong>{name(key,value)}</strong><span>{matches.length} findings · {measured.open} open</span>
+      <small>{measured.observed.denominator ? measured.observed.percent + '% passing' : 'No measured checks'}</small></button>;
+  });
+  const section = route.section || 'findings';
+  return <section className="ex-page">
+    <div className="ex-between"><div><span className="eyebrow">Assessment results</span>
+      <h1>{route.title || route.label || 'Explore'}</h1></div>
+      {scoped && <button className="btn" onClick={() => {update({filters:{}}); navigate('explore');}}>Show all findings</button>}</div>
+    <div className="tabs">{Object.entries({findings:'Findings',area:'Security areas',domain:'Domains'}).map(([key,label]) =>
+      <button key={key} aria-pressed={section === key} onClick={() => change({section:key})}>{label}</button>)}</div>
+    {section !== 'findings' ? <div className="ex-summary">{groups[section]?.size ? areaRows(section)
+      : <p>No {section} groups for the collected checks.</p>}</div> : <>
+      <div className="ex-toolbar">
+        <input type="search" aria-label="Filter findings" placeholder="Search checks, values, controls or sources"
+          value={query} onChange={e => change({query:e.target.value})} onKeyDown={e => {
+            if (e.key === 'Enter' && rows.length) pageLink(rows[e.shiftKey ? rows.length-1 : 0].row,'finding');
+          }}/>
+        <button className="btn" onClick={() => {setFilters({}); change({query:'',filters:(scoped || route.filters) ? {} : undefined});}}>Reset filters</button>
+        <button className="btn" disabled={!rows.length} onClick={() => ReportExplore.download(rows)}>Export {rows.length} results</button>
+      </div>
+      <div className="ex-filterbar">
+        {Object.entries(groups).map(([key,values]) => values.size ? <details key={key}><summary>
+          {ReportExplore.filterNames[key]}{filters[key]?.length ? ' ('+filters[key].length+')' : ''}</summary>
+          <div>{[...values].sort().map(v => <label key={v}><input type="checkbox" checked={filters[key]?.includes(v) || false}
+            onChange={() => toggle(key,v)}/> {name(key,v)}</label>)}</div>
+        </details> : null)}
+      </div>
+      {!!tags.length && <div className="flex">{tags.map(([key,v]) => <button key={key+v} className="btn"
+        onClick={() => toggle(key,v)}>{name(key,v)} ×</button>)}</div>}
+      <div className="ex-between"><strong role="status">{rows.length} of {scoped ? route.ids.length : entries.length} findings</strong>
+        <ExploreTableSettings {...props}/></div>
+      {rows.length ? <div className="table-wrap ex-results" tabIndex="0" aria-label="Filtered findings" role="region">
+        <table><colgroup>{fields.map(key => <col key={key} style={{width:p.colWidths[key] || (key === 'finding' ? 330 : 140)}}/>)}</colgroup>
+          <thead><tr>{fields.map(key => <th scope="col" key={key} aria-sort={p.sort?.key === key ? (p.sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
+            <button onClick={() => sort(key)}>{ReportExplore.labels[key]} {p.sort?.key === key ? p.sort.dir === 'asc' ? '↑' : '↓' : '↕'}</button></th>)}</tr></thead>
+          <tbody>{rows.slice((page-1)*size,page*size).map(({row,cells}) =>
+            <tr key={row.instanceId}>{fields.map(key => <td key={key} data-col={key} data-label={ReportExplore.labels[key]}>
+              {key === 'finding' ? <><button className="shell-link" onClick={() => pageLink(row,'finding')}>
+                <ExploreMatch value={row.setting || row.checkId} query={query}/></button>
+                <small><ExploreMatch value={row.checkId} query={query}/>{row.decision && ' · ' + row.decision.type + ' (' + row.decision.state + ')'}</small>
+                <button className="ex-evidence" onClick={() => pageLink(row,'evidence')}>Evidence →</button></>
+                : <span data-result={key === 'status' ? row.status : undefined}><ExploreMatch value={cells[key] || '—'} query={query}/></span>}
+            </td>)}</tr>)}</tbody></table></div>
+        : <div className="card">No matching results. Check the selected scope or reset filters.</div>}
+      <div className="ex-between"><label>Rows per page <select value={size} onChange={e => change({pageSize:Number(e.target.value)})}>
+        {[25,50,100].map(n => <option key={n}>{n}</option>)}</select></label>
+        <div className="flex"><button className="btn" disabled={page<=1} onClick={() => change({page:page-1})}>Previous</button>
+          <span>Page {page} of {pages}</span><button className="btn" disabled={page>=pages} onClick={() => change({page:page+1})}>Next</button></div></div>
+    </>}
+  </section>;
+}
+reportViews.explore = ExplorePage;

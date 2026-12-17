@@ -1,0 +1,129 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {spawnSync} from 'node:child_process';
+import fs from 'node:fs';
+import {setTimeout as delay} from 'node:timers/promises';
+import {JSDOM, VirtualConsole} from 'jsdom';
+
+const base = 'src/M365-Assess/assets/report/candidate/';
+const modelSource = fs.readFileSync(base + 'Model.jsx', 'utf8');
+const selectors = fs.readFileSync(base + 'Changes.jsx', 'utf8').split('function ChangeTrend')[0];
+const {ReportModel, ReportChanges} = Function(modelSource + selectors + 'return {ReportModel, ReportChanges}')();
+
+function fixture() {
+  const data = JSON.parse(fs.readFileSync('tests/Fixtures/Report/legacy-report.json', 'utf8'));
+  const row = data.findings[0];
+  const fileName = 'Checks.csv';
+  const change = {
+    CheckId: row.checkId, Setting: row.setting, ChangeType: 'Regressed',
+    PreviousStatus:'Pass', PreviousValue:'Old value', CurrentStatus:row.status, CurrentValue:row.current,
+  };
+  const match = {
+    fileName, ordinal:2, basis:'Occurrence', changeIndex:0, checkId:row.checkId, setting:row.setting,
+    previousCheckId:'ENTRA-ADMIN-004.2', previousSetting:row.setting, previousStatus:'Pass', previousValue:'Old value',
+  };
+  data.trendOptIn = false;
+  data.reportExtras = {
+    schemaVersion:'1.0', sources:[{fileName,sourceId:'s1',availability:'Available',rowCount:3}],
+    references:[{sourceId:'s1',ordinal:2,kind:'findings',index:0,checkId:row.checkId,setting:row.setting}],
+    drift:{label:'December test',timestamp:'2025-12-17T01:23:00Z', mode:'automatic', matches:[match], changes:[
+      change, {CheckId:'CA-OLD',Setting:'Old setting',ChangeType:'Removed',PreviousValue:'=1+1',PreviousStatus:'Pass'},
+      {CheckId:'ENTRA-ADMIN-004', Setting:row.setting, ChangeType:'Modified', Category:'Assessor decision', CurrentValue:'Updated'},
+    ]},
+  };
+  return data;
+}
+
+test('H03 H04 — verified record identity, explicit unchanged, stale matches and filtered CSV across pages', () => {
+  const data = fixture();
+  const drift = data.reportExtras.drift;
+  const model = ReportModel.create(data);
+  const {history, decisions, all} = ReportChanges.index(model);
+  assert.equal(history.get('s1-r2').basis, 'Occurrence');
+  assert.equal(decisions.get('s1-r2').change.CurrentValue, 'Updated');
+  assert.equal(all[1].basis, 'PriorOnly');
+  assert.equal(all[1].row, null);
+  for (let i = 0; i < 31; i++) drift.changes.push({...drift.changes[1], Setting:'Another ' + i});
+  const results = ReportChanges.select(ReportModel.create(data), {changeType:'Removed', changeQuery:'=1+', changePage:1});
+  const csv = ReportChanges.csv(results.rows);
+  assert.equal(results.rows.length, 32);
+  assert.equal(csv.split('\r\n').length, 33);
+  assert.match(csv, /"'=1\+1"/);
+  assert.match(csv, /Another 30/);
+  assert.doesNotMatch(csv, /Regressed/);
+  drift.matches[0].ordinal = 3;
+  assert.equal(ReportChanges.index(ReportModel.create(data)).history.size, 0);
+  drift.matches[0].ordinal = 2;
+  drift.matches[0].changeIndex = null;
+  drift.matches[0].previousStatus = data.findings[0].status;
+  drift.matches[0].previousValue = data.findings[0].current;
+  drift.changes = [];
+  const unchanged = ReportChanges.index(ReportModel.create(data)).history;
+  assert.equal(unchanged.get('s1-r2').unchanged, true);
+  assert.equal(unchanged.has('gf-2'), false);
+});
+
+let template;
+async function render(t, data) {
+  if (!template) {
+    const generated = spawnSync('pwsh', ['-NoProfile', '-Command',
+      ". ./src/M365-Assess/Common/Get-ReportTemplate.ps1; Get-ReportTemplate -Candidate -ReportDataJson 'window.REPORT_DATA = {};'"],
+      {encoding:'utf8', maxBuffer:8 * 1024 * 1024});
+    assert.equal(generated.status, 0, generated.stderr);
+    template = generated.stdout;
+  }
+  const errors = [];
+  const virtualConsole = new VirtualConsole();
+  virtualConsole.on('error', (...args) => errors.push(args));
+  virtualConsole.on('jsdomError', err => errors.push(String(err)));
+  const dom = new JSDOM(template, {
+    url:'file:///assessment.html#changes', pretendToBeVisual:true, runScripts:'outside-only', virtualConsole,
+  });
+  const w = dom.window, doc = w.document;
+  t.after(() => { w.close(); assert.deepEqual(errors, []); });
+  w.matchMedia = () => ({matches:false, addEventListener(){}, removeEventListener(){}});
+  w.HTMLElement.prototype.scrollIntoView = () => {};
+  for (const script of doc.scripts) {
+    w.eval(script.textContent);
+    if (script.textContent.includes('window.REPORT_DATA = {};')) w.REPORT_DATA = data;
+  }
+  const wait = async probe => {
+    for (let i = 0; i < 160 && !probe() && !errors.length; i++) await delay(10);
+    assert.deepEqual(errors, []);
+    assert.ok(probe(), String(probe));
+  };
+  const get = s => doc.querySelector(s);
+  await wait(() => get('.changes-page'));
+  return {doc, get, wait};
+}
+
+test('H01 H02 H04 — offline baseline stays visible with trend disabled, filtering opens the exact History tab', async t => {
+  const {get, doc, wait} = await render(t, fixture());
+  assert.match(get('.changes-page').textContent, /Automatic baseline · December test/);
+  assert.equal(get('.change-snapshot'), null);
+  const filter = [...doc.querySelectorAll('.change-types button')].find(el => el.textContent.includes('Regressed'));
+  filter.click();
+  await wait(() => doc.querySelectorAll('.change-item').length === 1);
+  get('.change-item summary').click();
+  assert.match(get('.change-item').textContent, /Old value/);
+  get('.change-item button').click();
+  await wait(() => get('dialog .change-history'));
+  assert.match(get('dialog .change-history').textContent, /paired by occurrence/);
+  assert.match(get('dialog .change-history').textContent, /Assessor decision changed/);
+});
+
+test('H01 H02 — two aggregate snapshots, one snapshot, missing baseline and explicit zero changes', async t => {
+  const data = fixture();
+  data.trendOptIn = true;
+  data.reportExtras.drift.changes = [];
+  data.reportExtras.drift.matches = [];
+  const first = await render(t, data);
+  assert.match(first.get('.changes-page').textContent, /No changes since this baseline/);
+  assert.equal(first.doc.querySelectorAll('.change-snapshot').length, 2);
+  assert.match(first.get('.change-snapshot').textContent, /fixture-13/);
+  data.trendData.pop();
+  delete data.reportExtras.drift;
+  const second = await render(t, data);
+  assert.match(second.get('.changes-page').textContent, /No comparison baseline/);
+  assert.match(second.get('.changes-page').textContent, /at least two/);
+});
