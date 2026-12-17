@@ -242,7 +242,10 @@ else {
 $agentPackages = $null
 try {
     Write-Verbose 'Reading the Copilot agent catalog...'
-    $agentResp = Invoke-SafeGraphRequest -ExpectCollection -Method GET -Uri '/v1.0/copilot/admin/catalog/packages' -ErrorAction Stop
+    # Hold the helper's collection warning until we know the 403 is not the licence gate,
+    # which is an expected NotLicensed answer rather than a collection problem.
+    $agentWarnings = $null
+    $agentResp = Invoke-SafeGraphRequest -ExpectCollection -Method GET -Uri '/v1.0/copilot/admin/catalog/packages' -ErrorAction Stop -WarningAction SilentlyContinue -WarningVariable agentWarnings
     $agentPackages = @(if ($agentResp -and $agentResp['value']) { @($agentResp['value']) })
 }
 catch {
@@ -262,6 +265,7 @@ catch {
         Add-Setting @settingParams
     }
     else {
+        foreach ($warning in @($agentWarnings)) { Write-Warning "$warning" }
         Write-Warning "Could not read the Copilot agent catalog: $($_.Exception.Message)"
         $gapParams = @{
             Source             = 'Copilot agent catalog'

@@ -423,5 +423,8 @@ try {
     }
 }
 catch {
-    Write-Error "Failed to connect to $Service`: $_"
+    # Keep the original exception as InnerException so the assessment log records
+    # where the failure came from (a bare message hides e.g. a WAM broker crash).
+    $connectError = [System.InvalidOperationException]::new("Failed to connect to $Service`: $_", $_.Exception)
+    Write-Error -Exception $connectError -Category ConnectionError
 }

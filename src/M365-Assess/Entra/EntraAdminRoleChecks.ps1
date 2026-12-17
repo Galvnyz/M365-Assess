@@ -250,7 +250,8 @@ if ($pimAvailable) {
     }
 }
 
-if ($accessReviews -and $accessReviews['value']) {
+# A successful read with no definitions means no reviews exist (Fail), not a missing row.
+if ($accessReviews -is [System.Collections.IDictionary] -and $null -ne $accessReviews['value']) {
     $allReviews = @($accessReviews['value'])
 
     # CIS 5.3.2 -- Guest access reviews
@@ -902,7 +903,7 @@ try {
         $roleName = $privTierRoles[$roleId]
         $members = @()
         try {
-            $resp = Invoke-SafeGraphRequest -ExpectCollection -Method GET -Uri "/v1.0/directoryRoles/roleTemplateId=$roleId/members?`$select=$userSelect" -ErrorAction Stop
+            $resp = Invoke-SafeGraphRequest -ExpectCollection -NotFoundOk -Method GET -Uri "/v1.0/directoryRoles/roleTemplateId=$roleId/members?`$select=$userSelect" -ErrorAction Stop
             $members = @(if ($resp -and $resp['value']) { @($resp['value']) } else { @() })
         }
         catch {
@@ -935,7 +936,7 @@ try {
             if ($privRoleGroupIds.Contains($principalId)) { continue }
             $principal = $null
             try {
-                $principal = Invoke-SafeGraphRequest -Method GET -Uri "/v1.0/users/$principalId`?`$select=$userSelect" -ErrorAction Stop
+                $principal = Invoke-SafeGraphRequest -NotFoundOk -Method GET -Uri "/v1.0/users/$principalId`?`$select=$userSelect" -ErrorAction Stop
             }
             catch {
                 if (-not (Test-GraphNotFoundError -ErrorRecord $_)) { throw }
@@ -989,7 +990,7 @@ $privGroups = @{}
 $groupReadError = $null
 foreach ($groupId in @(@($privRoleGroupIds) + @($caGroupIds) | Select-Object -Unique)) {
     try {
-        $group = Invoke-SafeGraphRequest -Method GET -Uri "/v1.0/groups/$groupId`?`$select=id,displayName,groupTypes,membershipRule,isAssignableToRole" -ErrorAction Stop
+        $group = Invoke-SafeGraphRequest -NotFoundOk -Method GET -Uri "/v1.0/groups/$groupId`?`$select=id,displayName,groupTypes,membershipRule,isAssignableToRole" -ErrorAction Stop
         if ($group -and $group['id']) { $privGroups[[string]$groupId] = $group }
     }
     catch {
