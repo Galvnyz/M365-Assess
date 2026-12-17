@@ -236,6 +236,93 @@ window.REPORT_DATA = {"tenant":{"OrgDisplayName":"Contoso","TenantId":"11111111-
         }
     }
 
+    Context 'OSCAL and gate results (#1193)' {
+        BeforeEach {
+            $sample = Get-Content (Join-Path $PSScriptRoot '../../docs/reference/samples/oscal-assessment-results.sample.json') -Raw
+            $sample = $sample.Replace('M365-Assess assessment results: contoso', 'M365-Assess assessment results: fabrikam-lab.example')
+            $sample = $sample.Replace('Microsoft 365 tenant contoso', 'Microsoft 365 tenant fabrikam-lab.example')
+            Set-Content -Path (Join-Path $script:assessFolder '_Assessment-OSCAL-nist-800-53.json') -Value $sample -Encoding UTF8
+            $gate = '{"outcome":"RunFailure","exitCode":1,"failedCollectors":[{"error":"403 for admin@contoso.com in 11111111-2222-3333-4444-555555555555"}]}'
+            Set-Content -Path (Join-Path $script:assessFolder '_Gate-Result.json') -Value $gate -Encoding UTF8
+            $script:schemaPath = Join-Path $PSScriptRoot '../Fixtures/Oscal/oscal_assessment-results_schema-1.1.3.json'
+
+            function script:Expand-TestPackage {
+                param([string]$Zip)
+                $dir = Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))
+                Add-Type -AssemblyName System.IO.Compression.FileSystem
+                [System.IO.Compression.ZipFile]::ExtractToDirectory($Zip, $dir)
+                return $dir
+            }
+        }
+
+        It 'should add the OSCAL results and gate verdict to the package and manifest' {
+            $out = Join-Path $TestDrive 'package-oscal.zip'
+            Export-EvidencePackage -AssessmentFolder $script:assessFolder -OutputPath $out -TenantName 'test' | Out-Null
+            $dir = Expand-TestPackage -Zip $out
+
+            Test-Path (Join-Path $dir 'oscal-assessment-results-nist-800-53.json') | Should -BeTrue
+            Test-Path (Join-Path $dir 'gate-result.json') | Should -BeTrue
+            $manifest = Get-Content (Join-Path $dir 'manifest.json') -Raw | ConvertFrom-Json
+            $manifest.files.path | Should -Contain 'oscal-assessment-results-nist-800-53.json'
+            $manifest.files.path | Should -Contain 'gate-result.json'
+            $meta = Get-Content (Join-Path $dir 'run-metadata.json') -Raw | ConvertFrom-Json
+            $meta.oscalResults | Should -Be @('oscal-assessment-results-nist-800-53.json')
+            $meta.gateResultIncluded | Should -BeTrue
+        }
+
+        It 'should redact the OSCAL document and keep it valid OSCAL' {
+            $out = Join-Path $TestDrive 'package-oscal-redacted.zip'
+            Export-EvidencePackage -AssessmentFolder $script:assessFolder -OutputPath $out -TenantName 'test' -Redact | Out-Null
+            $dir = Expand-TestPackage -Zip $out
+
+            $oscal = Get-Content (Join-Path $dir 'oscal-assessment-results-nist-800-53.json') -Raw
+            $oscal | Should -Not -Match 'fabrikam-lab'
+            $oscal | Should -Match '<tenant>'
+            Test-Json -Json $oscal -SchemaFile $script:schemaPath | Should -BeTrue
+
+            $doc = $oscal | ConvertFrom-Json -Depth 50
+            $result = $doc.'assessment-results'.results[0]
+            $observationIds = @($result.observations.uuid)
+            foreach ($ref in @($result.findings.'related-observations'.'observation-uuid')) {
+                $observationIds | Should -Contain $ref
+            }
+            $doc.'assessment-results'.'import-ap'.href | Should -Be ('#' + $doc.'assessment-results'.'back-matter'.resources[0].uuid)
+        }
+
+        It 'should give the redacted OSCAL document different identifiers from the source' {
+            $out = Join-Path $TestDrive 'package-oscal-ids.zip'
+            Export-EvidencePackage -AssessmentFolder $script:assessFolder -OutputPath $out -TenantName 'test' -Redact | Out-Null
+            $dir = Expand-TestPackage -Zip $out
+
+            $source = Get-Content (Join-Path $script:assessFolder '_Assessment-OSCAL-nist-800-53.json') -Raw | ConvertFrom-Json -Depth 50
+            $redacted = Get-Content (Join-Path $dir 'oscal-assessment-results-nist-800-53.json') -Raw | ConvertFrom-Json -Depth 50
+            $redacted.'assessment-results'.uuid | Should -Not -Be $source.'assessment-results'.uuid
+        }
+
+        It 'should redact the gate verdict' {
+            $out = Join-Path $TestDrive 'package-gate-redacted.zip'
+            Export-EvidencePackage -AssessmentFolder $script:assessFolder -OutputPath $out -TenantName 'test' -Redact | Out-Null
+            $dir = Expand-TestPackage -Zip $out
+
+            $gate = Get-Content (Join-Path $dir 'gate-result.json') -Raw
+            $gate | Should -Not -Match 'admin@contoso\.com'
+            $gate | Should -Not -Match '11111111-2222'
+            ($gate | ConvertFrom-Json).exitCode | Should -Be 1
+        }
+
+        It 'should leave them out when the report source is ambiguous' {
+            Set-Content -Path (Join-Path $script:assessFolder 'second_Assessment-Report.html') -Value '<html><body>stub</body></html>'
+            $out = Join-Path $TestDrive 'package-oscal-untrusted.zip'
+            Export-EvidencePackage -AssessmentFolder $script:assessFolder -OutputPath $out -TenantName 'test' 3>$null | Out-Null
+            $dir = Expand-TestPackage -Zip $out
+
+            Test-Path (Join-Path $dir 'oscal-assessment-results-nist-800-53.json') | Should -BeFalse
+            Test-Path (Join-Path $dir 'gate-result.json') | Should -BeFalse
+            $meta = Get-Content (Join-Path $dir 'run-metadata.json') -Raw | ConvertFrom-Json
+            $meta.redactionNotes -join ' ' | Should -Match 'OSCAL and gate results were omitted'
+        }
+    }
+
     It 'rejects a non-existent assessment folder with a clear error' {
         { Export-EvidencePackage -AssessmentFolder 'C:\does\not\exist' -OutputPath (Join-Path $TestDrive 'x.zip') } |
             Should -Throw '*not found*'

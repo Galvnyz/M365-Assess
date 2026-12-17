@@ -256,6 +256,46 @@ function Export-EvidencePackage {
         }
         $stagedFiles.Add($permDst)
 
+        # 1d2. Machine-readable outputs: OSCAL assessment results (#960) and
+        # the CI gate verdict (#954). They are built from the assessment
+        # folder, so they ship only with a verified original report.
+        $oscalFiles = @(Get-ChildItem -LiteralPath $AssessmentFolder -File -Filter '_Assessment-OSCAL-*.json' -ErrorAction SilentlyContinue |
+            Where-Object { $_.Name -match '^_Assessment-OSCAL-[a-z0-9-]+\.json$' -and -not ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) } |
+            Sort-Object -Property Name)
+        $gateSrc = Get-Item -LiteralPath (Join-Path -Path $AssessmentFolder -ChildPath '_Gate-Result.json') -ErrorAction SilentlyContinue
+        if ($gateSrc -and ($gateSrc.Attributes -band [IO.FileAttributes]::ReparsePoint)) { $gateSrc = $null }
+        $machineFiles = @($oscalFiles) + @($gateSrc | Where-Object { $_ })
+        if ($machineFiles.Count -and ($untrustedReport -or $candidateReport)) {
+            $redactionNotes.Add('OSCAL and gate results were omitted because they could not be tied to the report in this package.')
+            $machineFiles = @()
+        }
+        $uuidMap = @{}
+        $oscalStaged = [System.Collections.Generic.List[string]]::new()
+        $gateStaged = $false
+        foreach ($src in $machineFiles) {
+            $isOscal = $src.Name -like '_Assessment-OSCAL-*'
+            $dstName = if ($isOscal) { $src.Name -replace '^_Assessment-OSCAL-', 'oscal-assessment-results-' } else { 'gate-result.json' }
+            $content = Get-Content -LiteralPath $src.FullName -Raw
+            if ($Redact) {
+                try {
+                    $content = if ($isOscal) {
+                        ConvertTo-RedactedOscalJson -Json $content -TenantDisplayName $TenantDisplayName -Salt $redactionSalt -UuidMap $uuidMap
+                    }
+                    else {
+                        ConvertTo-RedactedJson -Json $content -TenantDisplayName $TenantDisplayName -Salt $redactionSalt -ForFile
+                    }
+                }
+                catch {
+                    $redactionNotes.Add("$dstName was omitted because it could not be redacted.")
+                    continue
+                }
+            }
+            $dst = Join-Path -Path $tempDir -ChildPath $dstName
+            Set-Content -Path $dst -Value $content -Encoding UTF8 -NoNewline
+            $stagedFiles.Add($dst)
+            if ($isOscal) { $oscalStaged.Add($dstName) } else { $gateStaged = $true }
+        }
+
         # 1e. run-metadata.json
         $manifestPsd = Join-Path -Path $PSScriptRoot -ChildPath '..\M365-Assess.psd1'
         $assessVersion = if (Test-Path $manifestPsd) {
@@ -276,6 +316,8 @@ function Export-EvidencePackage {
             redactionApplied      = [bool]$Redact
             redactionNotes        = @($redactionNotes)
             findingCount          = $allFindings.Count
+            oscalResults          = @($oscalStaged)
+            gateResultIncluded    = $gateStaged
         }
         $runMetaPath = Join-Path -Path $tempDir -ChildPath 'run-metadata.json'
         $runMeta | ConvertTo-Json -Depth 4 | Set-Content -Path $runMetaPath -Encoding UTF8
@@ -333,7 +375,7 @@ Registry data version: $registryDataVersion
 - ``compliance-matrix.xlsx`` -- framework crosswalk + evidence sheets$(if ($Redact) { ' (omitted from redacted packages)' })
 - ``findings.json`` -- structured findings with evidence schema (D1 #785)
 - ``permissions-summary.json`` -- per-section app-role / scope coverage
-- ``run-metadata.json`` -- run identifier, version, redaction state
+$(if ($oscalStaged.Count) { "- ``oscal-assessment-results-<framework>.json`` -- OSCAL 1.1.3 assessment results ($($oscalStaged.Count) file(s))`n" })$(if ($gateStaged) { "- ``gate-result.json`` -- CI gate verdict and exit code`n" })- ``run-metadata.json`` -- run identifier, version, redaction state
 - ``known-limitations.md`` -- generic caveats; finding-specific limitations
   live in the ``Limitations`` field of each finding
 - ``manifest.json`` -- SHA-256 hash per file in this package

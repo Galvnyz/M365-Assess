@@ -6,6 +6,11 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ### Added
 
+- **Evidence package carries OSCAL and gate results (#1193)**. `-EvidencePackage` now
+  includes `oscal-assessment-results-<framework>.json` and `gate-result.json` when the run
+  wrote them, listed in `manifest.json` and `run-metadata.json`. With `-Redact`, the OSCAL
+  document is redacted and its UUIDs are replaced with random ones, so it stays valid
+  OSCAL with intact cross-references (`ConvertTo-RedactedOscalJson`).
 - **CMMC Level 2 and NIST SP 800-171 Rev. 2 in the OSCAL export (#1190)**.
   `-Framework nist-800-171` and `-Framework cmmc` (also on `-OscalFramework`). NIST
   publishes no OSCAL catalog for 800-171 Rev. 2, so `controls/oscal/` ships generated
