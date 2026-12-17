@@ -186,7 +186,7 @@ $collectorStats = foreach ($collector in $collectors) {
 # ------------------------------------------------------------------
 # Render generated content
 # ------------------------------------------------------------------
-$summaryBlock = "**$emittedCount automated security checks** mapped across **$frameworkFileCount compliance frameworks** — counts generated from [``controls/registry.json``](src/M365-Assess/controls/registry.json); per-framework coverage in [docs/reference/COVERAGE.md](docs/reference/COVERAGE.md)."
+$summaryBlock = "**$emittedCount security checks** · **$frameworkFileCount compliance frameworks** · [Explore coverage](docs/reference/COVERAGE.md)"
 
 $filesBlock = "``registry.json`` currently contains **$checkCount checks** across **$collectorCount collector families**, including **$localExtCount local extension checks**. Mappings span **$($frameworkStats.Keys.Count) framework keys**, $frameworkFileCount of which have report-view definitions in ``frameworks/``."
 
@@ -219,7 +219,10 @@ $orderedFw = $frameworkStats.GetEnumerator() | Sort-Object -Property @{ Expressi
 foreach ($fw in $orderedFw) {
     $hasView = if ($frameworkDefs.ContainsKey($fw.Key)) { 'yes' } else { '—' }
     $controlCount = $fw.Value.Controls.Count
-    $depth = if ($controlCount -gt 0) { [math]::Round($fw.Value.Checks / $controlCount, 1) } else { '—' }
+    # Keep midpoint rounding (e.g. 77/20) identical on PowerShell 7.6 and 7.7.
+    $depth = if ($controlCount -gt 0) {
+        [math]::Round([decimal]$fw.Value.Checks / $controlCount, 1).ToString('0.#', [cultureinfo]::InvariantCulture)
+    } else { '—' }
     [void]$coverage.AppendLine("| ``$($fw.Key)`` | $hasView | $($fw.Value.Checks) | $controlCount | $depth |")
 }
 [void]$coverage.AppendLine()
