@@ -47,14 +47,18 @@ Invoke-M365Assessment -Section Identity,Email -TenantId 'contoso.onmicrosoft.com
 Invoke-M365Assessment -TenantId 'contoso.onmicrosoft.com'
 ```
 
-Runs Tenant, Identity, Licensing, Email, Intune, Security, Collaboration, PowerBI, and Hybrid by default.
+Runs Tenant, Identity, Licensing, Email, Intune, Security, Collaboration, PowerBI, PowerPlatform, and Hybrid by default.
 
 ### All Sections Including Opt-In
 
 ```powershell
-Invoke-M365Assessment -TenantId 'contoso.onmicrosoft.com' `
-    -Section Tenant,Identity,Licensing,Email,Intune,Security,Collaboration,PowerBI,PowerPlatform,Hybrid,Inventory,ActiveDirectory,SOC2
+Invoke-M365Assessment -TenantId 'contoso.onmicrosoft.com' -Section All
+
+# All never includes the Compromise hunt; name it to add it
+Invoke-M365Assessment -TenantId 'contoso.onmicrosoft.com' -Section All,Compromise
 ```
+
+`All` expands to every standard section plus Inventory, ActiveDirectory, SOC2 and ValueOpportunity.
 
 ### Non-Interactive with Certificate Auth
 
@@ -103,13 +107,13 @@ Invoke-M365Assessment -TenantId 'contoso.onmicrosoft.com' -WhiteLabel
 
 Removes the M365 Assess GitHub link and Galvnyz attribution from the report footer. Ideal for client delivery.
 
-### Compact Report (no Appendix)
+### Compact Report
 
 ```powershell
-Invoke-M365Assessment -TenantId 'contoso.onmicrosoft.com' -CompactReport
+Invoke-M365Assessment -TenantId 'contoso.onmicrosoft.com' -CandidateReport -CompactReport
 ```
 
-Omits the raw data Appendix tables for a smaller, exec-friendly output.
+Opens the [six-view report](REPORT-MIGRATION.md) in Explore instead of the Briefing. The current report renderer ignores this switch. `-QuickScan` turns it on unless you pass `-CompactReport:$false`.
 
 ### Skip Purview to Save Time
 
@@ -166,10 +170,12 @@ Approximate runtimes for a typical SMB tenant (10--500 users). Actual times vary
 | Security | ~60 seconds |
 | Collaboration | ~20 seconds |
 | PowerBI | ~30 seconds |
+| PowerPlatform | ~10 seconds |
 | Hybrid | ~10 seconds |
 | Inventory | ~30 seconds (opt-in) |
 | ActiveDirectory | ~15 seconds (opt-in) |
 | SOC2 | ~20 seconds (opt-in) |
+| ValueOpportunity | ~20 seconds (opt-in) |
 | Compromise | Depends on mailbox count: one inbox-rule query per mailbox (opt-in, never part of `All`) |
 
 **Total for default sections:** 5--8 minutes for a full scan (including service connections and report generation).
@@ -191,12 +197,12 @@ M365-Assessment/Assessment_YYYYMMDD_HHMMSS_<tenant>/
 |------|-------------|
 | `*.csv` | Per-collector raw data (one CSV per collector, numbered by section) |
 | `_Assessment-Report_<tenant>.html` | Self-contained HTML report -- opens in any browser |
-| `_Assessment-Report_<tenant>.pdf` | PDF version (generated when wkhtmltopdf is installed) |
 | `_Compliance-Matrix_<tenant>.xlsx` | Framework compliance matrix with dynamic columns (requires ImportExcel module) |
 | `_Assessment-Log_<tenant>.txt` | Timestamped execution log with connection details and timing |
 | `_Assessment-Issues_<tenant>.log` | Issue report with recommendations for failed or warning checks |
 | `_Assessment-Summary_<tenant>.csv` | Status of every collector (Success, Warning, Skipped, Failed) |
-| `_<Framework>-Catalog_<tenant>.html` | Per-framework catalog exports (when using `-FrameworkExport`) |
+| `_Gate-Result.json` | CI gate verdict (with `-FailOn`; see [CI/CD](CICD.md)) |
+| `_Assessment-OSCAL-<framework>.json` | OSCAL assessment results (with `-OscalFramework`; see [OSCAL export](OSCAL-EXPORT.md)) |
 
 ## Environment Support
 
@@ -237,7 +243,7 @@ See [AUTHENTICATION.md](AUTHENTICATION.md) for App Registration setup and detail
 | `-WhiteLabel` | Remove M365 Assess attribution from the report footer |
 | `-CandidateReport` | Try the [six-view report](REPORT-MIGRATION.md). Omit this switch to use the current renderer. |
 | `-IncludeReportSources` | Requires `-CandidateReport`. Embeds approved source tables and available original workbook and bridge files. Keep the HTML and interactive copies private. |
-| `-CompactReport` | Omit the appendix in the current report. The candidate opens in Explore. |
+| `-CompactReport` | Open the six-view report in Explore. No effect on the current renderer. |
 | `-SkipPurview` | Skip the Purview connection and DLP/retention collectors (~46s saved) |
 | `-OpenReport` | Open the HTML report in the default browser after generation |
 
@@ -272,7 +278,8 @@ Get-ChildItem -Path .\M365-Assess\src -Recurse -Filter *.ps1 | Unblock-File
 | **Security** | Secure Score, Improvement Actions, Defender Policies, Defender Security Config, DLP Policies, Critical Exposure | Microsoft Secure Score, Defender for Office 365, anti-phishing/spam/malware, Safe Links/Attachments, data loss prevention, critical exposure checks (stale admins, CA exclusions, break-glass, device wipe audit) |
 | **Collaboration** | SharePoint & OneDrive, SharePoint Security Config, Teams Access, Teams Security Config, Forms Security Config | Sharing settings, external sharing controls, sync restrictions, Teams meeting policies, third-party app restrictions, Forms phishing/data sharing settings |
 | **Hybrid** | Hybrid Sync | Microsoft Entra Connect sync status and domain configuration |
-| **PowerBI** | Power BI Security Config | 11 CIS 9.1.x tenant setting checks: guest access, external sharing, publish to web, sensitivity labels, service principal restrictions. Requires MicrosoftPowerBIMgmt module. |
+| **PowerBI** | Power BI Security Config | 12 Power BI tenant setting checks (CIS 9.1.x): guest access, external sharing, publish to web, sensitivity labels, service principal restrictions. Requires MicrosoftPowerBIMgmt module. |
+| **PowerPlatform** | Power Platform Security Config | Nine CISA SCuBA Power Platform policies: environment creation, DLP coverage, tenant isolation, Power Pages. App-only auth plus a one-time management app registration; see [AUTHENTICATION.md](AUTHENTICATION.md#power-platform-one-time-setup). |
 | **Inventory** *(opt-in)* | Mailbox, Group, Teams, SharePoint, OneDrive Inventory | Per-object M&A inventory: mailboxes, distribution lists, M365 groups, Teams, SharePoint sites, OneDrive accounts |
 | **ActiveDirectory** *(opt-in)* | AD Domain & Forest, AD DC Health, AD Replication, AD Security | Domain/forest topology, DC health via dcdiag, replication partners and lag, password policies, privileged group membership. Includes a hybrid sync dashboard panel in the report home view. Requires RSAT or domain controller access. |
 | **SOC2** *(opt-in)* | Security Controls, Confidentiality Controls, Audit Evidence, Readiness Checklist | SOC 2 Trust Services Criteria assessment: security and confidentiality controls, 30-day audit log evidence collection, organizational readiness checklist for non-automatable criteria (CC1-CC5, CC8-CC9) |
@@ -289,16 +296,23 @@ Get-ChildItem -Path .\M365-Assess\src -Recurse -Filter *.ps1 | Unblock-File
 | `-OutputFolder` | string | `.\M365-Assessment` | Base output directory |
 | `-SkipConnection` | switch | | Skip service connections (use pre-existing) |
 | `-ClientId` | string | | App Registration client ID for certificate auth |
-| `-CertificateThumbprint` | string | | Certificate thumbprint for app-only auth |
+| `-CertificateThumbprint` | string | | Certificate thumbprint for app-only auth (Windows certificate store) |
+| `-CertificatePath` | string | | Path to a `.pfx` file for app-only auth; use on Linux and macOS, where there is no certificate store |
+| `-CertificatePassword` | SecureString | | Password for the `-CertificatePath` file |
+| `-Certificate` | X509Certificate2 | | A certificate object for app-only auth |
 | `-ClientSecret` | SecureString | | App Registration client secret for app-only auth |
 | `-UserPrincipalName` | string | | UPN for interactive auth (avoids WAM broker issues) |
 | `-UseDeviceCode` | switch | | Use device code flow for headless environments |
+| `-DisableWAM` | switch | | Turn off the Windows broker for Exchange Online and Purview sign-in (workaround for WAM / RuntimeBroker errors) |
 | `-ManagedIdentity` | switch | | Use Azure managed identity auth (VMs, App Service, Functions) |
 | `-ConnectionProfile` | string | | Name of a saved connection profile (per-user app-data; legacy `.m365assess.json` at module root still readable) |
 | `-NonInteractive` | switch | | Skip all interactive prompts; log errors and exit on required module issues, skip sections for optional ones |
 | `-M365Environment` | string | `commercial` | Cloud environment: `commercial`, `gcc`, `gcchigh`, `dod` |
 | `-QuickScan` | switch | | Run only Critical and High severity checks for faster CI/CD or daily monitoring |
-| `-CompactReport` | switch | | Generate a compact report (omits cover page, executive summary, and compliance overview) |
+| `-CompactReport` | switch | | Start the six-view report (`-CandidateReport`) in Explore. Set automatically by `-QuickScan` |
+| `-ReportTheme` | string | `Neon` | Default report theme: `Neon`, `Console`, `Light`, `HighContrast`. Viewers can switch in the report |
+| `-ReportDensity` | string | `Compact` | Default table density: `Compact` or `Comfort` |
+| `-HeadlineFramework` | string[] | newest CIS M365 | Framework id(s) for the Executive Briefing headline, such as `cis-m365-v7` or `cmmc` (ids are the file names in `controls/frameworks/`) |
 | `-WhiteLabel` | switch | | Hide M365 Assess GitHub link and Galvnyz attribution from the report footer |
 | `-SkipPurview` | switch | | Skip Purview/DLP collector and connection (saves ~46s) |
 | `-DryRun` | switch | | Preview sections, services, scopes, and check counts without connecting |
@@ -308,6 +322,13 @@ Get-ChildItem -Path .\M365-Assess\src -Recurse -Filter *.ps1 | Unblock-File
 | `-CompareBaseline` | string | | Compare the current run against a previously saved baseline and show drift in the XLSX |
 | `-AutoBaseline` | switch | | Automatically save and compare against the most recent baseline for this tenant |
 | `-ListBaselines` | switch | | List all saved baselines for the current tenant and exit |
+| `-IncludeTrend` | switch | | Show the posture trend section when two or more baselines exist |
+| `-FailOn` | string[] | | CI gate: `Critical`, `High`, `Medium`, `Low`, `Regression`. See [CI/CD](CICD.md) |
+| `-AlertWebhook`, `-AlertWebhookType`, `-AlertOn` | | | Post the drift and gate summary to Teams, Slack or any JSON endpoint. See [CI/CD](CICD.md) |
+| `-AssessmentDecisionsPath` | string | | Accepted risks and attestations file. See [Assessor decisions](ASSESSOR-DECISIONS.md) |
+| `-OscalFramework` | string[] | | Also write OSCAL assessment results: `nist-800-53`, `fedramp`. See [OSCAL export](OSCAL-EXPORT.md) |
+| `-EvidencePackage`, `-Redact` | switch | | Build a sealed evidence package, optionally pseudonymised. See [Evidence package](EVIDENCE-PACKAGE.md) |
+| `-CandidateReport`, `-IncludeReportSources` | switch | | Try the six-view report. See [Report customization flags](#report-customization-flags) |
 
 When no connection parameters are provided (`-TenantId`, `-SkipConnection`, `-ClientId`, or `-ManagedIdentity`), an interactive wizard prompts for tenant, auth method, and output folder. If `-Section` or `-OutputFolder` are provided on the command line, those wizard steps are skipped automatically.
 
@@ -367,15 +388,12 @@ In non-interactive mode, required module issues are logged with the exact instal
 
 ## Individual Scripts
 
-Collectors and report generation can run standalone by dot-sourcing the required helpers first:
+Collectors and report generation can run standalone from a source checkout:
 
 ```powershell
-# Load the module (makes helpers and Connect-Service available)
-Import-Module ./src/M365-Assess
-
 # Connect to the required service, then run a single collector
-Connect-Service -Service Graph -Scopes 'User.Read.All','AuditLog.Read.All'
-. ./src/M365-Assess/Entra/Get-InactiveUsers.ps1 -DaysInactive 90
+& ./src/M365-Assess/Common/Connect-Service.ps1 -Service Graph -Scopes 'User.Read.All','AuditLog.Read.All'
+& ./src/M365-Assess/Entra/Get-InactiveUsers.ps1 -DaysInactive 90
 ```
 
 | Script | Purpose |

@@ -37,15 +37,20 @@ The app registration (or delegated session) does not have the required Microsoft
 **Option A -- Use the consent helper (recommended):**
 
 ```powershell
-Grant-M365AssessConsent
+# New app registration with a self-signed certificate
+Grant-M365AssessConsent -TenantId 'contoso.onmicrosoft.com' -AdminUpn 'admin@contoso.onmicrosoft.com' -CreateNew
+
+# Existing app registration: add any missing permissions and roles
+Grant-M365AssessConsent -TenantId 'contoso.onmicrosoft.com' -ClientId '<ClientId>' `
+    -CertificateThumbprint '<thumbprint>' -AdminUpn 'admin@contoso.onmicrosoft.com'
 ```
 
-This opens an interactive consent prompt for all scopes the assessment requires. A Global Administrator must approve the consent.
+This assigns every Graph permission, directory role and Exchange role group the assessment needs and grants admin consent. It changes your tenant, so it asks for confirmation; run it as a Global Administrator (or Application Administrator plus Privileged Role Administrator).
 
 **Option B -- Grant permissions manually in the Entra admin center:**
 
 1. Go to **Entra admin center** > **App registrations** > your app > **API permissions**
-2. Add all Microsoft Graph application permissions listed in [AUTHENTICATION.md](AUTHENTICATION.md)
+2. Add all Microsoft Graph application permissions listed in [PERMISSIONS.md](../reference/PERMISSIONS.md)
 3. Click **Grant admin consent for \<tenant\>**
 4. Wait 1--2 minutes for propagation, then retry the assessment
 
@@ -155,11 +160,13 @@ Get-Module Microsoft.Graph* -ListAvailable |
 **Step 2 -- Remove older versions:**
 
 ```powershell
-# Remove ALL versions, then reinstall the latest
+# Remove ALL versions, then reinstall the eight sub-modules M365-Assess uses
 Get-Module Microsoft.Graph* -ListAvailable |
     ForEach-Object { Uninstall-Module $_.Name -AllVersions -Force -ErrorAction SilentlyContinue }
 
-Install-Module Microsoft.Graph -Force
+'Authentication', 'Applications', 'DeviceManagement', 'Identity.DirectoryManagement',
+'Identity.SignIns', 'Reports', 'Security', 'Users' |
+    ForEach-Object { Install-Module "Microsoft.Graph.$_" -Force -Scope CurrentUser }
 ```
 
 **Step 3 -- Restart PowerShell** and confirm a single version is loaded:
@@ -196,14 +203,16 @@ When `-NonInteractive` is used (or when running in a non-interactive host such a
 # Install required modules (run once during pipeline setup)
 $modules = @(
     @{ Name = 'Microsoft.Graph.Authentication' }
-    @{ Name = 'Microsoft.Graph.Users' }
-    @{ Name = 'Microsoft.Graph.Groups' }
+    @{ Name = 'Microsoft.Graph.Applications' }
+    @{ Name = 'Microsoft.Graph.DeviceManagement' }
     @{ Name = 'Microsoft.Graph.Identity.DirectoryManagement' }
     @{ Name = 'Microsoft.Graph.Identity.SignIns' }
-    @{ Name = 'Microsoft.Graph.Identity.Governance' }
+    @{ Name = 'Microsoft.Graph.Reports' }
     @{ Name = 'Microsoft.Graph.Security' }
-    @{ Name = 'Microsoft.Graph.Applications' }
+    @{ Name = 'Microsoft.Graph.Users' }
     @{ Name = 'ExchangeOnlineManagement'; RequiredVersion = '3.10.1' }
+    @{ Name = 'MicrosoftPowerBIMgmt' }   # PowerBI section
+    @{ Name = 'ImportExcel' }            # XLSX compliance matrix
 )
 
 foreach ($mod in $modules) {
@@ -246,7 +255,7 @@ The `MicrosoftPowerBIMgmt` module supports interactive, certificate, and client 
 **Option A -- Exclude the Power BI section:**
 
 ```powershell
-Invoke-M365Assessment -Section Tenant,Identity,Licensing,Email,Intune,Security,Collaboration,Hybrid
+Invoke-M365Assessment -Section Tenant,Identity,Licensing,Email,Intune,Security,Collaboration,PowerPlatform,Hybrid
 ```
 
 Omit `PowerBI` from the `-Section` list when running in CI/CD or any non-interactive context.

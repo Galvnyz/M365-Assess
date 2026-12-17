@@ -63,7 +63,7 @@ foreach ($m in $gphSubModules) {
 These don't auto-resolve via the manifest — install them separately:
 
 ```powershell
-# Exchange Online — version-pinned (3.8+ has MSAL conflict with Graph SDK)
+# Exchange Online — 3.10.1 is the tested baseline (newer stable versions also work)
 Install-Module ExchangeOnlineManagement -RequiredVersion 3.10.1 -Scope CurrentUser
 
 # Power BI — needed for the PowerBI section
@@ -108,7 +108,7 @@ Invoke-M365Assessment
 Invoke-M365Assessment -TenantId 'contoso.onmicrosoft.com'
 ```
 
-A browser window will open for authentication. Sign in with a **Global Reader** or **Global Administrator** account.
+A browser window will open for authentication. Sign in with a **Global Reader** account (or Global Administrator). Some sections need extra roles; see [PERMISSIONS.md](../reference/PERMISSIONS.md).
 
 ## 4. Review the Output
 
@@ -117,8 +117,8 @@ Results land in a timestamped folder (e.g., `M365-Assessment/Assessment_20260330
 | File | Description |
 |------|-------------|
 | `*.csv` | Raw data per collector (mailbox summary, MFA report, etc.) |
-| `*_Assessment-Report.html` | React-based HTML report with all findings |
-| `*_Compliance-Matrix.xlsx` | Framework compliance matrix (requires ImportExcel) |
+| `_Assessment-Report_<tenant>.html` | Self-contained HTML report with all findings |
+| `_Compliance-Matrix_<tenant>.xlsx` | Framework compliance matrix (requires ImportExcel) |
 
 Open the HTML report in any browser to review findings. The report is interactive — see [`REPORT-USER-GUIDE.md`](REPORT-USER-GUIDE.md) for the walkthrough of edit mode, Finalize, theme toggles, sortable/resizable columns, and other controls.
 

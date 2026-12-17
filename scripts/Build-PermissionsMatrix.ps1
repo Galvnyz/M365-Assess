@@ -202,7 +202,7 @@ foreach ($section in $allSections) {
 
 [void]$sb.AppendLine('## Behavior when a permission is missing')
 [void]$sb.AppendLine()
-[void]$sb.AppendLine('When a Graph / EXO / Purview API call fails due to a missing permission, the responsible collector emits `Status=''Unknown''` per `docs/CHECK-STATUS-MODEL.md`. The `CurrentValue` field surfaces what could not be collected, and `Remediation` calls out the exact missing permission so the user knows what to grant.')
+[void]$sb.AppendLine('When a Graph / EXO / Purview API call fails due to a missing permission, the responsible collector emits `Status=''Unknown''` per [`CHECK-STATUS-MODEL.md`](CHECK-STATUS-MODEL.md). The `CurrentValue` field surfaces what could not be collected, and `Remediation` calls out the exact missing permission so the user knows what to grant.')
 [void]$sb.AppendLine()
 [void]$sb.AppendLine('Concretely:')
 [void]$sb.AppendLine()
@@ -215,7 +215,7 @@ foreach ($section in $allSections) {
 [void]$sb.AppendLine('| Section explicitly skipped via `-Section` filter | Skipped | No |')
 [void]$sb.AppendLine('| Transient API error (timeout, throttle) | Unknown | No |')
 [void]$sb.AppendLine()
-[void]$sb.AppendLine('See `docs/CHECK-STATUS-MODEL.md` for the full status taxonomy and decision tree.')
+[void]$sb.AppendLine('See [`CHECK-STATUS-MODEL.md`](CHECK-STATUS-MODEL.md) for the full status taxonomy and decision tree.')
 [void]$sb.AppendLine()
 [void]$sb.AppendLine('## Regenerating this document')
 [void]$sb.AppendLine()

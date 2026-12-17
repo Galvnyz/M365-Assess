@@ -170,7 +170,7 @@
     HTML assessor panel, then pass the file on subsequent runs or regeneration.
 .PARAMETER OscalFramework
     Also export the results as an OSCAL 1.1.3 assessment-results document
-    (#960): nist-800-53, fedramp, or both. Written to the assessment folder as
+    (#960): nist-800-53, fedramp, nist-800-171 and/or cmmc. Written to the assessment folder as
     _Assessment-OSCAL-<framework>.json before outputs are sealed. Equivalent to
     running Export-M365AssessmentOscal on the folder afterwards. See
     docs/user/OSCAL-EXPORT.md.
@@ -441,7 +441,7 @@ param(
 
     # #960 -- OSCAL assessment-results export
     [Parameter()]
-    [ValidateSet('nist-800-53', 'fedramp')]
+    [ValidateSet('nist-800-53', 'fedramp', 'nist-800-171', 'cmmc')]
     [string[]]$OscalFramework,
 
     [Parameter(ParameterSetName = 'ConnectionProfile', Mandatory)]
@@ -582,9 +582,12 @@ if ($launchWizard -and [Environment]::UserInteractive) {
         $UserPrincipalName = $wizardParams['UserPrincipalName']
     }
 
-    # Report options from wizard
-    if ($wizardParams.ContainsKey('CompactReport')) {
+    # Explicit command-line choices, including false switches, take priority.
+    if ($wizardParams['CompactReport'] -and -not $PSBoundParameters.ContainsKey('CompactReport')) {
         $CompactReport = [switch]$true
+    }
+    if ($wizardParams['QuickScan'] -and -not $PSBoundParameters.ContainsKey('QuickScan')) {
+        $QuickScan = [switch]$true
     }
     if ($wizardParams.ContainsKey('ConnectionProfile') -and -not $PSBoundParameters.ContainsKey('ConnectionProfile')) {
         $ConnectionProfile = $wizardParams['ConnectionProfile']

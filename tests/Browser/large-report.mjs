@@ -87,7 +87,7 @@ function generate(full) {
   }).trim();
   const html = fs.statSync(output).size;
   return {version,fixtureMs:round(generated-start),templateMs:round(performance.now()-generated),
-    sha256:digest(payload),bytes:{html,payload:Buffer.byteLength(payload),findings:bytes(data.findings),
+    sha256:digest(payload),htmlSHA256:digest(fs.readFileSync(output)),bytes:{html,payload:Buffer.byteLength(payload),findings:bytes(data.findings),
       references:bytes(references),sourceRows:full ? bytes(records) : 0}};
 }
 

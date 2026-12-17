@@ -190,7 +190,11 @@ $summaryBlock = "**$emittedCount security checks** · **$frameworkFileCount comp
 
 $filesBlock = "``registry.json`` currently contains **$checkCount checks** across **$collectorCount collector families**, including **$localExtCount local extension checks**. Mappings span **$($frameworkStats.Keys.Count) framework keys**, $frameworkFileCount of which have report-view definitions in ``frameworks/``."
 
-$checksBlock = "The assessment suite runs **$emittedCount security checks** across **$collectorCount collector families** ($($collectors -join ', ')), each mapped to one or more compliance frameworks. The registry holds $checkCount; the other $($checkCount - $emittedCount) are mapped but not built yet."
+$notBuiltCount = $checkCount - $emittedCount
+$checksBlock = "The assessment suite runs **$emittedCount security checks** across **$collectorCount collector families** ($($collectors -join ', ')), each mapped to one or more compliance frameworks."
+if ($notBuiltCount -gt 0) {
+    $checksBlock += " The registry holds $checkCount; the other $notBuiltCount are mapped but not built yet."
+}
 
 $registryBlock = "Framework mappings are defined in ``controls/registry.json``, which contains **$checkCount control entries** — the M365-scoped subset of the upstream CheckID registry plus **$localExtCount local extension checks**."
 
@@ -202,7 +206,12 @@ $coverage = [System.Text.StringBuilder]::new()
 [void]$coverage.AppendLine('## Registry summary')
 [void]$coverage.AppendLine()
 [void]$coverage.AppendLine("- **Checks:** $checkCount ($automatedCount automated)")
-[void]$coverage.AppendLine("- **Emitted by a collector:** $emittedCount of $checkCount; the other $($checkCount - $emittedCount) are registered but not built yet, each tracked by an issue in ``controls/planned-checks.json`` ($plannedCount entries)")
+if ($notBuiltCount -gt 0) {
+    [void]$coverage.AppendLine("- **Emitted by a collector:** $emittedCount of $checkCount; the other $notBuiltCount are registered but not built yet, each tracked by an issue in ``controls/planned-checks.json`` ($plannedCount entries)")
+}
+else {
+    [void]$coverage.AppendLine("- **Emitted by a collector:** all $checkCount")
+}
 [void]$coverage.AppendLine("- **Upstream duplicates excluded at sync:** $excludedCount (``excludedCheckIds`` in ``controls/sync-scope.json``)")
 [void]$coverage.AppendLine("- **Collector families:** $collectorCount (see ``controls/sync-scope.json``)")
 [void]$coverage.AppendLine("- **Local extension checks:** $localExtCount (pending upstream CheckID adoption)")

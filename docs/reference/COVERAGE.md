@@ -5,7 +5,7 @@
 ## Registry summary
 
 - **Checks:** 319 (305 automated)
-- **Emitted by a collector:** 319 of 319; the other 0 are registered but not built yet, each tracked by an issue in `controls/planned-checks.json` (0 entries)
+- **Emitted by a collector:** all 319
 - **Upstream duplicates excluded at sync:** 30 (`excludedCheckIds` in `controls/sync-scope.json`)
 - **Collector families:** 18 (see `controls/sync-scope.json`)
 - **Local extension checks:** 41 (pending upstream CheckID adoption)

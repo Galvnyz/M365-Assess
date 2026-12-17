@@ -40,6 +40,17 @@ Describe 'OSCAL assessment-results export (#960)' {
             ConvertTo-OscalControlId -ControlId $In | Should -Be $Out
         }
 
+        It 'converts <In> for <Framework> to <Out>' -ForEach @(
+            @{ In = '3.1.1'; Framework = 'nist-800-171'; Out = 'sp800-171r2-3.1.1' }
+            @{ In = '3.14.03'; Framework = 'nist-800-171'; Out = 'sp800-171r2-3.14.3' }
+            @{ In = 'NFO - SA-9'; Framework = 'nist-800-171'; Out = $null }
+            @{ In = 'AC.L2-3.1.1'; Framework = 'cmmc'; Out = 'ac.l2-3.1.1' }
+            @{ In = 'AC.L1-B.1.I'; Framework = 'cmmc'; Out = $null }
+            @{ In = 'RA.L3-3.11.1E'; Framework = 'cmmc'; Out = $null }
+        ) {
+            ConvertTo-OscalControlId -ControlId $In -Framework $Framework | Should -Be $Out
+        }
+
         It 'returns nothing for ids that are not 800-53 controls' {
             ConvertTo-OscalControlId -ControlId 'NFO - SA-9' | Should -BeNullOrEmpty
             ConvertTo-OscalControlId -ControlId '3.1.1' | Should -BeNullOrEmpty
@@ -128,6 +139,65 @@ Describe 'OSCAL assessment-results export (#960)' {
             $d = ConvertTo-OscalAssessmentResults -Bridge $script:bridge -Registry $script:registry -Framework fedramp
             $r = $d['assessment-results'].results[0]
             @($r['reviewed-controls']['control-selections'][0]['include-controls'] | ForEach-Object { $_['control-id'] }) | Should -Be @('ia-2.1')
+        }
+    }
+
+    Context 'NIST SP 800-171 Rev. 2 and CMMC Level 2 (#1190)' {
+        BeforeAll {
+            $script:catalogDir = Join-Path -Path $script:src -ChildPath 'controls/oscal'
+            $script:catalogSchema = Join-Path -Path $PSScriptRoot -ChildPath '../Fixtures/Oscal/oscal_catalog_schema-1.1.3.json'
+            $script:reg171 = @{
+                'ENTRA-MFA-001'   = @{ name = 'MFA'; frameworks = @{ 'nist-800-171' = [pscustomobject]@{ controlId = '3.5.3;NFO - IA-2' }; cmmc = [pscustomobject]@{ controlId = 'IA.L2-3.5.3;IA.L1-B.1.V' } } }
+                'EXO-FORWARD-001' = @{ name = 'Forwarding'; frameworks = @{ 'nist-800-171' = [pscustomobject]@{ controlId = '3.1.3;3.13.1' }; cmmc = [pscustomobject]@{ controlId = 'AC.L2-3.1.3;SC.L1-B.1.X;RA.L3-3.11.1E' } } }
+            }
+            $script:bridge171 = [pscustomobject]@{
+                schemaVersion = '1.1'; assessedAt = '2026-12-17T06:00:00Z'; tenantId = '00000000-0000-0000-0000-000000000001'; tenantName = 'contoso'
+                findings = @(
+                    [pscustomobject]@{ checkId = 'ENTRA-MFA-001.1'; status = 'Pass'; severity = 'critical'; evidence = $null; currentValue = 'On'; remediation = '' }
+                    [pscustomobject]@{ checkId = 'EXO-FORWARD-001.1'; status = 'Fail'; severity = 'high'; evidence = $null; currentValue = 'On'; remediation = '' }
+                )
+            }
+        }
+
+        It '<File> validates against the NIST OSCAL 1.1.3 catalog schema and has 110 controls' -ForEach @(
+            @{ File = 'nist-800-171-r2_catalog.json' }
+            @{ File = 'cmmc-l2_catalog.json' }
+        ) {
+            $path = Join-Path -Path $script:catalogDir -ChildPath $File
+            Test-Json -Path $path -SchemaFile $script:catalogSchema | Should -BeTrue
+            $cat = Get-Content -Path $path -Raw | ConvertFrom-Json -Depth 50
+            @($cat.catalog.groups.controls).Count | Should -Be 110
+        }
+
+        It '<Framework> export validates and targets only objectives that exist in its catalog' -ForEach @(
+            @{ Framework = 'nist-800-171'; File = 'nist-800-171-r2_catalog.json'; Expected = @('sp800-171r2-3.1.3', 'sp800-171r2-3.5.3', 'sp800-171r2-3.13.1') }
+            @{ Framework = 'cmmc'; File = 'cmmc-l2_catalog.json'; Expected = @('ac.l2-3.1.3', 'ia.l2-3.5.3') }
+        ) {
+            $doc = ConvertTo-OscalAssessmentResults -Bridge $script:bridge171 -Registry $script:reg171 -Framework $Framework
+            Test-Json -Json (ConvertTo-Json -InputObject $doc -Depth 30) -SchemaFile $script:oscalSchema | Should -BeTrue
+            $r = $doc['assessment-results'].results[0]
+            $ids = @($r['reviewed-controls']['control-selections'][0]['include-controls'] | ForEach-Object { $_['control-id'] })
+            $ids | Should -Be $Expected
+            $cat = Get-Content -Path (Join-Path -Path $script:catalogDir -ChildPath $File) -Raw | ConvertFrom-Json -Depth 50
+            $objectives = @($cat.catalog.groups.controls.parts | Where-Object { $_.name -eq 'assessment-objective' } | ForEach-Object { $_.id })
+            foreach ($f in $r.findings) { $objectives | Should -Contain $f.target['target-id'] }
+        }
+
+        It 'every registry 800-171 and CMMC Level 2 id has a control in the shipped catalogs' {
+            $registry = Get-Content -Path (Join-Path -Path $script:src -ChildPath 'controls/registry.json') -Raw | ConvertFrom-Json
+            $nist = @((Get-Content -Path (Join-Path $script:catalogDir 'nist-800-171-r2_catalog.json') -Raw | ConvertFrom-Json -Depth 50).catalog.groups.controls.id)
+            $cmmc = @((Get-Content -Path (Join-Path $script:catalogDir 'cmmc-l2_catalog.json') -Raw | ConvertFrom-Json -Depth 50).catalog.groups.controls.id)
+            $missing = foreach ($c in $registry.checks) {
+                foreach ($id in @(([string]$c.frameworks.'nist-800-171'.controlId) -split ';')) {
+                    $o = ConvertTo-OscalControlId -ControlId $id -Framework 'nist-800-171'
+                    if ($o -and $o -notin $nist) { "$($c.checkId): $id" }
+                }
+                foreach ($id in @(([string]$c.frameworks.cmmc.controlId) -split ';')) {
+                    $o = ConvertTo-OscalControlId -ControlId $id -Framework 'cmmc'
+                    if ($o -and $o -notin $cmmc) { "$($c.checkId): $id" }
+                }
+            }
+            @($missing) | Should -BeNullOrEmpty
         }
     }
 

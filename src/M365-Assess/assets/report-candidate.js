@@ -9,6 +9,14 @@ const ReportModel = (() => {
   const eligible = status => ['Fail', 'Warning', 'Review'].includes(status);
   const hunt = row => row.isIndicator === true || /^IOC-/i.test(row.checkId);
   const nonblank = s => typeof s === 'string' && !!s.trim();
+  // Date.parse alone rolls e.g. February 30 into March, extending a decision
+  // PowerShell would reject. Require the wire format and a real calendar date.
+  function decisionTime(value) {
+    if (typeof value !== 'string' || !/^\d{4}-\d\d-\d\dT(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$/i.test(value)) return NaN;
+    const day = value.slice(0, 10);
+    const time = Date.parse(value);
+    return Number.isFinite(time) && new Date(day).toISOString().slice(0, 10) === day ? time : NaN;
+  }
 
   // Preserve unknown JSON, including false, zero, null and empty collections.
   // Never freeze window.REPORT_DATA itself. Reuse the snapshot on subsequent edits.
@@ -90,8 +98,8 @@ const ReportModel = (() => {
       if (!found.length) return 'Unmatched';
       if (found.length !== 1 || byScope(scope(d).toUpperCase()).length !== 1) return 'Ambiguous';
       const row = found[0];
-      const from = Date.parse(d.approvedAt),
-        until = Date.parse(d.expiresAt);
+      const from = decisionTime(d.approvedAt),
+        until = decisionTime(d.expiresAt);
       if (!validTenant || document.schemaVersion !== '1.0' || !Number.isFinite(now) || !(until > from) || !/^[A-Z][A-Z0-9-]+$/.test(d.checkId) || typeof d.observedValue !== 'string' || ![d.setting, d.approvedBy, d.justification, d.evidence].every(nonblank)) return 'Ineligible';
       if (until <= now) return 'Expired';
       if (from > now) return 'Future';
@@ -243,7 +251,8 @@ const ReportModel = (() => {
   }
   return Object.freeze({
     create,
-    summarize
+    summarize,
+    decisionTime
   });
 })();
 
@@ -1007,6 +1016,14 @@ function ActionsPage(props) {
   } = route;
   const [selected, setSelected] = useState(new Set());
   const drag = useRef(null);
+  const resultLink = useRef(null);
+  const moveOrigin = useRef(null);
+  // A bulk edit or filtered move can remove the triggering control. Keep
+  // keyboard users near the results, including when the last row disappears.
+  useLayoutEffect(() => {
+    if (moveOrigin.current && !moveOrigin.current.isConnected) resultLink.current?.focus();
+    moveOrigin.current = null;
+  });
   const editor = model.get(route.edit);
   if (editor && !editor.isIndicator) return /*#__PURE__*/React.createElement(PlanEditor, {
     key: editor.instanceId,
@@ -1038,6 +1055,7 @@ function ActionsPage(props) {
     const requested = new Set(ids);
     const current = rows.filter(row => requested.has(row.instanceId) && (!patch.lane || row.actionable));
     if (!current.length) return;
+    moveOrigin.current = document.activeElement;
     updateWork({
       overrides: ReportPlan.change(overrides, current.map(r => r.instanceId), patch)
     });
@@ -1155,11 +1173,16 @@ function ActionsPage(props) {
     })
   }, label, " (", available.filter(row => id === 'all' || row.effectiveLane === id).length, ")"))), /*#__PURE__*/React.createElement("div", {
     className: "flex"
-  }, /*#__PURE__*/React.createElement("span", null, briefCheckCount(rows.length), " · ", ReportBriefing.groups(rows).length, " work groups"), /*#__PURE__*/React.createElement("button", {
+  }, /*#__PURE__*/React.createElement("span", {
+    role: "status",
+    id: "plan-result-count"
+  }, briefCheckCount(rows.length), " · ", ReportBriefing.groups(rows).length, " work groups", chosen.length > 0 && /*#__PURE__*/React.createElement("strong", null, " · ", chosen.length, " selected")), /*#__PURE__*/React.createElement("button", {
     className: "shell-link",
     disabled: !rows.length,
     onClick: () => select(rows.map(r => r.instanceId), chosen.length !== rows.length)
   }, rows.length && rows.length === chosen.length ? 'Clear selection' : 'Select all matching'), /*#__PURE__*/React.createElement("button", {
+    ref: resultLink,
+    "aria-describedby": "plan-result-count",
     className: "shell-link",
     onClick: () => navigate('explore', {
       ids: rows.map(r => r.instanceId),
@@ -1167,7 +1190,7 @@ function ActionsPage(props) {
     })
   }, "See matching checks")), chosen.length > 0 && /*#__PURE__*/React.createElement("div", {
     className: "flex card"
-  }, /*#__PURE__*/React.createElement("strong", null, chosen.length, " selected"), chosen.every(row => row.actionable) && Object.entries(ReportPlan.sequence).map(([id, label]) => /*#__PURE__*/React.createElement("button", {
+  }, chosen.every(row => row.actionable) && Object.entries(ReportPlan.sequence).map(([id, label]) => /*#__PURE__*/React.createElement("button", {
     key: id,
     className: "btn",
     onClick: () => move(selectedIds, {
@@ -3179,6 +3202,47 @@ const ReportCompliance = (() => {
   const profiles = (row, id) => unique(strings(own(row.fwMeta, id)?.profiles));
   const controls = (row, id) => unique(strings(own(row.fwMeta, id)?.controlId).flatMap(text => text.split(/[;,]/)).map(text => text.trim()).filter(Boolean));
 
+  // Keep the original controls grouped, even if two frameworks use the same ID.
+  // Only the visible page and its open drawer need a preview.
+  function controlPreview(model, row, filters = {}, query = '') {
+    const {
+      order
+    } = catalog(model);
+    const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+    let best,
+      total = 0;
+    // Framework sets from PowerShell can arrive in a different order on replay.
+    const position = id => order.get(id) ?? order.size;
+    const ids = memberships(row).sort((a, b) => position(a) - position(b) || collator.compare(a, b));
+    for (const id of ids) {
+      const codes = controls(row, id);
+      if (!codes.length) continue;
+      total += codes.length;
+      const selected = filters.framework?.includes(id) && (!filters.profile?.length || profiles(row, id).some(p => filters.profile.includes(p)));
+      // Prefer an exact code, then a partial code, the active filter and a framework name.
+      let code = codes[0],
+        rank = selected ? 2 : 0;
+      if (words.length) {
+        if (words.some(w => id.toLowerCase().includes(w))) rank += 1;
+        const exact = codes.find(c => words.includes(c.toLowerCase()));
+        const found = exact || codes.find(c => words.some(w => c.toLowerCase().includes(w)));
+        if (found) {
+          code = found;
+          rank += exact ? 8 : 4;
+        }
+      }
+      if (!best || rank > best.rank) best = {
+        id,
+        code,
+        rank
+      };
+    }
+    return best && {
+      ...best,
+      more: total - 1
+    };
+  }
+
   // Mirrors the shipping framework taxonomy, including the opaque STIG lookup.
   const prefixes = {
     'section-prefix': /^(\d+)/,
@@ -3227,6 +3291,8 @@ const ReportCompliance = (() => {
     const data = model.data;
     const defs = new Map();
     for (const def of data.frameworks || []) if (def?.id) defs.set(def.id, def);
+    const priority = unique([...strings(data.headlineFrameworks), ...defs.keys()]);
+    const order = new Map(priority.map((id, i) => [id, i]));
     const include = id => {
       if (id && !defs.has(id)) defs.set(id, {
         id,
@@ -3269,7 +3335,8 @@ const ReportCompliance = (() => {
       defs,
       initial,
       summary,
-      mappings
+      mappings,
+      order
     };
     cache.set(model, index);
     return index;
@@ -3417,7 +3484,8 @@ const ReportCompliance = (() => {
     family,
     csv,
     download,
-    explore
+    explore,
+    controlPreview
   };
 })();
 function ComplianceWorkbook({
@@ -3936,12 +4004,16 @@ function FindingMappings({
   model,
   row,
   navigate,
-  onWorkbook
+  onWorkbook,
+  route,
+  preferences
 }) {
   const {
     defs
   } = ReportCompliance.catalog(model);
   const frameworks = ReportCompliance.memberships(row);
+  const preview = route?.view === 'explore' && ReportCompliance.controlPreview(model, row, route.filters || (route.ids ? {} : preferences?.filters), route.query);
+  if (preview) frameworks.unshift(...frameworks.splice(frameworks.indexOf(preview.id), 1));
   return /*#__PURE__*/React.createElement("section", {
     className: "cmp cmp-mappings",
     "aria-label": "Finding mappings"
@@ -3950,6 +4022,8 @@ function FindingMappings({
   }, frameworks.length ? 'Select a control to see its related checks or a framework to review its scope.' : 'No framework mappings were recorded for this finding.'), frameworks.map(id => {
     const def = defs.get(id);
     const codes = ReportCompliance.controls(row, id);
+    const focused = preview?.id === id;
+    if (focused) codes.unshift(...codes.splice(codes.indexOf(preview.code), 1));
     const profiles = ReportCompliance.profiles(row, id);
     const parents = id === 'mitre-attack' && ReportCompliance.attackParents(codes);
     return /*#__PURE__*/React.createElement("div", {
@@ -3972,7 +4046,8 @@ function FindingMappings({
       codes: parents,
       parents: true
     }) : /*#__PURE__*/React.createElement("p", null, "Broad mapping · ", parents.length, " parent techniques"), /*#__PURE__*/React.createElement("details", {
-      className: "cmp-about"
+      className: "cmp-about",
+      open: focused
     }, /*#__PURE__*/React.createElement("summary", null, "All mapped IDs (", codes.length, ")"), /*#__PURE__*/React.createElement(ComplianceCodes, {
       model,
       id,
@@ -4731,6 +4806,65 @@ function ExploreMatch({
     key: i
   }, s) : s);
 }
+
+// A match in a hidden column or source field should be explainable on the
+// current page. Keep the full record in the drawer and limit only its preview.
+function ExploreMatchContext({
+  entry,
+  fields,
+  query
+}) {
+  const {
+    row,
+    cells,
+    values
+  } = entry;
+  const visible = [row.checkId, ...fields.map(key => cells[key])].join(' ').toLowerCase();
+  const missing = query.toLowerCase().split(/\s+/).find(word => word && !visible.includes(word));
+  if (!missing) return null;
+  const candidates = [['Category', row.category], ['Section', row.section], ['Observed', row.current], ['Recommended', row.recommended], ['Guidance', row.remediation], ['Source', row.sourceRef?.fileName], ['Source', row.evidence?.evidenceSource], ...Object.entries(cells).map(([k, v]) => [ReportExplore.labels[k], v]), ...Object.entries(values).map(([k, v]) => [ReportExplore.filterNames[k], v.join(' ')])];
+  for (const [label, value] of candidates) {
+    const text = String(value ?? '');
+    const at = text.toLowerCase().indexOf(missing);
+    if (at < 0) continue;
+    const from = Math.max(0, at - 24),
+      to = at + missing.length + 48;
+    return /*#__PURE__*/React.createElement("small", {
+      className: "ex-context"
+    }, label, " · ", from > 0 && '…', /*#__PURE__*/React.createElement(ExploreMatch, {
+      value: text.slice(from, to),
+      query: query
+    }), to < text.length && '…');
+  }
+  return null;
+}
+function ExploreControl({
+  model,
+  row,
+  filters,
+  query,
+  open
+}) {
+  const preview = ReportCompliance.controlPreview(model, row, filters, query);
+  if (!preview) return '—';
+  const {
+    id,
+    code,
+    more
+  } = preview;
+  const full = ReportCompliance.catalog(model).defs.get(id)?.full || id;
+  const label = full.length <= 16 ? full : id.toUpperCase().replace('-', ' ');
+  const title = full + ' · ' + code + (more ? ' · +' + more + ' more' : '');
+  return /*#__PURE__*/React.createElement("button", {
+    className: "shell-link ex-control",
+    title: title,
+    "aria-description": 'View mappings for ' + row.checkId + ' · ' + full,
+    onClick: () => open(row, 'mappings')
+  }, /*#__PURE__*/React.createElement("span", null, label), /*#__PURE__*/React.createElement("span", null, /*#__PURE__*/React.createElement(ExploreMatch, {
+    value: code,
+    query: query
+  })), more > 0 && /*#__PURE__*/React.createElement("span", null, "+", more, " more"));
+}
 function ExplorePage(props) {
   const {
     model,
@@ -4756,8 +4890,19 @@ function ExplorePage(props) {
   const change = opts => navigate('explore', {
     ...route,
     page: 1,
+    match: undefined,
     ...opts
   }, true);
+  const offset = (page - 1) * size;
+  const searching = !!query.trim() && rows.length > 0;
+  const match = route.match >= offset && route.match < Math.min(rows.length, offset + size) ? route.match : offset;
+  const step = by => {
+    const next = (match + by + rows.length) % rows.length;
+    change({
+      match: next,
+      page: 1 + Math.floor(next / size)
+    });
+  };
   const setFilters = next => {
     if (scoped || route.filters) change({
       filters: next
@@ -4850,8 +4995,19 @@ function ExplorePage(props) {
     onChange: e => change({
       query: e.target.value
     }),
+    "aria-describedby": searching ? 'ex-current-match' : undefined,
     onKeyDown: e => {
-      if (e.key === 'Enter' && rows.length) pageLink(rows[e.shiftKey ? rows.length - 1 : 0].row, 'finding');
+      if (e.nativeEvent.isComposing || !rows.length) return;
+      if (searching && ['ArrowUp', 'ArrowDown'].includes(e.key)) {
+        e.preventDefault();
+        step(e.key === 'ArrowUp' ? -1 : 1);
+      }
+      if (e.key === 'Enter') {
+        // Focus moves to Close synchronously. Prevent the same key press
+        // from activating that button and instantly dismissing the drawer.
+        e.preventDefault();
+        pageLink(rows[e.shiftKey ? rows.length - 1 : match].row, 'finding');
+      }
     }
   }), /*#__PURE__*/React.createElement("button", {
     className: "btn",
@@ -4866,7 +5022,25 @@ function ExplorePage(props) {
     className: "btn",
     disabled: !rows.length,
     onClick: () => ReportExplore.download(rows)
-  }, "Export ", rows.length, " results")), /*#__PURE__*/React.createElement("div", {
+  }, "Export ", rows.length, " results")), searching && /*#__PURE__*/React.createElement("div", {
+    className: "flex ex-matches"
+  }, /*#__PURE__*/React.createElement("button", {
+    className: "btn",
+    "aria-label": "Previous match",
+    disabled: rows.length < 2,
+    onClick: () => step(-1)
+  }, "↑"), /*#__PURE__*/React.createElement("button", {
+    className: "btn",
+    "aria-label": "Next match",
+    disabled: rows.length < 2,
+    onClick: () => step(1)
+  }, "↓"), /*#__PURE__*/React.createElement("span", {
+    id: "ex-current-match",
+    role: "status"
+  }, match + 1, " of ", rows.length, " · ", rows[match].row.setting || rows[match].row.checkId), /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => pageLink(rows[match].row, 'finding')
+  }, "Open match")), /*#__PURE__*/React.createElement("div", {
     className: "ex-filterbar"
   }, Object.entries(groups).map(([key, values]) => values.size ? /*#__PURE__*/React.createElement("details", {
     key: key
@@ -4902,11 +5076,12 @@ function ExplorePage(props) {
     "aria-sort": p.sort?.key === key ? p.sort.dir === 'asc' ? 'ascending' : 'descending' : 'none'
   }, /*#__PURE__*/React.createElement("button", {
     onClick: () => sort(key)
-  }, ReportExplore.labels[key], " ", p.sort?.key === key ? p.sort.dir === 'asc' ? '↑' : '↓' : '↕'))))), /*#__PURE__*/React.createElement("tbody", null, rows.slice((page - 1) * size, page * size).map(({
+  }, ReportExplore.labels[key], " ", p.sort?.key === key ? p.sort.dir === 'asc' ? '↑' : '↓' : '↕'))))), /*#__PURE__*/React.createElement("tbody", null, rows.slice(offset, offset + size).map(({
     row,
     cells
-  }) => /*#__PURE__*/React.createElement("tr", {
-    key: row.instanceId
+  }, i) => /*#__PURE__*/React.createElement("tr", {
+    key: row.instanceId,
+    "aria-current": searching && i + offset === match ? 'true' : undefined
   }, fields.map(key => /*#__PURE__*/React.createElement("td", {
     key: key,
     "data-col": key,
@@ -4920,10 +5095,20 @@ function ExplorePage(props) {
   })), /*#__PURE__*/React.createElement("small", null, /*#__PURE__*/React.createElement(ExploreMatch, {
     value: row.checkId,
     query: query
-  }), row.decision && ' · ' + row.decision.type + ' (' + row.decision.state + ')'), /*#__PURE__*/React.createElement("button", {
+  }), row.decision && ' · ' + row.decision.type + ' (' + row.decision.state + ')'), searching && /*#__PURE__*/React.createElement(ExploreMatchContext, {
+    entry: rows[i + offset],
+    fields: fields,
+    query: query
+  }), /*#__PURE__*/React.createElement("button", {
     className: "ex-evidence",
     onClick: () => pageLink(row, 'evidence')
-  }, "Evidence →")) : /*#__PURE__*/React.createElement("span", {
+  }, "Evidence →")) : key === 'controlId' ? /*#__PURE__*/React.createElement(ExploreControl, {
+    model,
+    row,
+    filters,
+    query,
+    open: pageLink
+  }) : /*#__PURE__*/React.createElement("span", {
     "data-result": key === 'status' ? row.status : undefined
   }, /*#__PURE__*/React.createElement(ExploreMatch, {
     value: cells[key] || '—',
@@ -5516,7 +5701,9 @@ const ReportPlan = (() => {
   const key = row => ptBaseId(row.checkId).toUpperCase() + '\n' + row.setting;
   const team = row => row.section || row.domain || 'Unassigned';
   const field = value => typeof value === 'string' ? value : '';
-  const date = value => typeof value === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$/i.test(value) && Number.isFinite(Date.parse(value));
+  // Match assessment-decisions.schema.json, including additionalProperties.
+  const decisionFields = ['checkId', 'setting', 'type', 'observedValue', 'approvedBy', 'evidence', 'justification', 'approvedAt', 'expiresAt'];
+  const only = (input, fields) => input && typeof input === 'object' && !Array.isArray(input) && Object.keys(input).every(key => fields.includes(key));
   const guid = id => typeof id === 'string' && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id);
   const action = row => kinds[row.status] || 'Review';
   function normalize(input, model) {
@@ -5587,11 +5774,12 @@ const ReportPlan = (() => {
   function validate(doc, model) {
     const tenant = model.data.tenant?.[0]?.TenantId || model.data.assessmentDecisions?.tenantId;
     if (!guid(tenant) || !guid(doc?.tenantId) || doc.tenantId.toLowerCase() !== tenant.toLowerCase()) throw new Error('A matching tenant ID is required. Regenerate with the Tenant section.');
-    if (doc.schemaVersion !== '1.0' || !Array.isArray(doc.decisions)) throw new Error('Invalid decision document.');
+    if (!only(doc, ['schemaVersion', 'tenantId', 'decisions']) || doc.schemaVersion !== '1.0' || !Array.isArray(doc.decisions)) throw new Error('Invalid decision document.');
     const seen = new Set();
     for (const d of doc.decisions) {
+      if (!only(d, decisionFields)) throw new Error('Invalid decision fields.');
       if (!/^[A-Z][A-Z0-9-]+$/.test(field(d.checkId)) || !['AcceptedRisk', 'ManualAttestation'].includes(d.type) || typeof d.observedValue !== 'string' || ![d.setting, d.approvedBy, d.justification, d.evidence].every(v => field(v).trim())) throw new Error('Provide the exact scope, observed value, approver, evidence and justification.');
-      if (!date(d.approvedAt) || !date(d.expiresAt) || Date.parse(d.expiresAt) <= Date.parse(d.approvedAt)) throw new Error('Expiry must follow approval.');
+      if (!(ReportModel.decisionTime(d.expiresAt) > ReportModel.decisionTime(d.approvedAt))) throw new Error('Provide valid dates. Expiry must follow approval.');
       const scope = key(d).toUpperCase();
       if (seen.has(scope)) throw new Error('Duplicate decision scope.');
       seen.add(scope);
@@ -5730,6 +5918,14 @@ function PlanEditor({
   const d = row.decision;
   const [error, setError] = useState('');
   const [decisionOpen, setDecisionOpen] = useState(false);
+  const decisionButton = useRef(null);
+  const firstField = useRef(null);
+  const wasOpen = useRef(false);
+  // The form replaces its trigger. Move focus only when switching between them.
+  useLayoutEffect(() => {
+    if (decisionOpen) firstField.current?.focus();else if (wasOpen.current) decisionButton.current?.focus();
+    wasOpen.current = decisionOpen;
+  }, [decisionOpen]);
   const eligible = ['Fail', 'Warning', 'Review'].includes(row.status) && !row.isIndicator;
   const type = row.status === 'Review' ? 'Manual attestation' : 'Accept risk';
   function savePlan(e) {
@@ -5813,12 +6009,14 @@ function PlanEditor({
   }, "Done"))), /*#__PURE__*/React.createElement("div", {
     className: "card plan-form"
   }, /*#__PURE__*/React.createElement("h2", null, "Assessor decision"), /*#__PURE__*/React.createElement("p", null, "Decisions can remove matching work from the open queue. The observation, verdict and scores remain unchanged."), d && /*#__PURE__*/React.createElement("p", null, /*#__PURE__*/React.createElement("strong", null, d.state), " · ", d.type, " · ", d.approvedBy, " · Expires ", d.expiresAt), eligible ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("p", null, "Observed value · ", String(row.current ?? '')), !decisionOpen ? /*#__PURE__*/React.createElement("button", {
+    ref: decisionButton,
     className: "btn",
     onClick: () => setDecisionOpen(true)
   }, d ? 'Replace decision' : type) : /*#__PURE__*/React.createElement("form", {
     className: "plan-form",
     onSubmit: saveDecision
   }, /*#__PURE__*/React.createElement("strong", null, type, " · ", ptBaseId(row.checkId)), /*#__PURE__*/React.createElement("label", null, "Approved by", /*#__PURE__*/React.createElement("input", {
+    ref: firstField,
     required: true,
     name: "approvedBy",
     defaultValue: d?.approvedBy
@@ -5852,7 +6050,10 @@ function PlanEditor({
   }, "Record decision"), /*#__PURE__*/React.createElement("button", {
     className: "shell-link",
     type: "button",
-    onClick: () => setDecisionOpen(false)
+    onClick: () => {
+      setError('');
+      setDecisionOpen(false);
+    }
   }, "Cancel")))) : /*#__PURE__*/React.createElement("p", null, "Only Fail, Warning and Review observations support a decision."))));
 }
 function PlanDecisions({
@@ -6293,7 +6494,8 @@ function ReportApp() {
   }), /*#__PURE__*/React.createElement("main", {
     className: "shell-wrap",
     id: "report-content",
-    tabIndex: "-1"
+    tabIndex: "-1",
+    "aria-label": pageLabels[route.view]
   }, /*#__PURE__*/React.createElement("div", {
     className: "report-context"
   }, /*#__PURE__*/React.createElement("div", {

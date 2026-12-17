@@ -11,6 +11,12 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
   wrote them, listed in `manifest.json` and `run-metadata.json`. With `-Redact`, the OSCAL
   document is redacted and its UUIDs are replaced with random ones, so it stays valid
   OSCAL with intact cross-references (`ConvertTo-RedactedOscalJson`).
+- **CMMC Level 2 and NIST SP 800-171 Rev. 2 in the OSCAL export (#1190)**.
+  `-Framework nist-800-171` and `-Framework cmmc` (also on `-OscalFramework`). NIST
+  publishes no OSCAL catalog for 800-171 Rev. 2, so `controls/oscal/` ships generated
+  catalogs for both (110 controls each, verbatim requirement text, validated against
+  the OSCAL 1.1.3 catalog schema), built by `scripts/Build-OscalCatalogs.ps1`. CMMC
+  Level 1 ids are covered by their Level 2 counterparts; Level 3 is not exported yet.
 - **OSCAL assessment-results export (#960)**. `Export-M365AssessmentOscal` and
   `Invoke-M365Assessment -OscalFramework nist-800-53|fedramp` write an OSCAL 1.1.3
   assessment-results document: one observation per check (tenant as subject, observed
@@ -221,6 +227,11 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
   organization name is redacted, not only the onmicrosoft prefix. Names and domains are
   read from the run's `01-Tenant-Info.csv`. Redaction functions take `-TenantDomains`
   and several `-TenantDisplayName` values.
+
+- **GitHub Actions template now exits with the gate's code (#1198)**. The assessment step
+  ran under `shell: pwsh` (`pwsh -Command`), which turns any non-zero exit into `1`, so
+  codes `2` and `3` were indistinguishable. It now writes the script to `$RUNNER_TEMP` and
+  runs `pwsh -File` from bash. CICD.md notes the `-Command` behaviour.
 
 - **Compromise collectors no longer backfill each other's checks**: the four Compromise
   collectors run one script in different modes. When one went Partial (for example
