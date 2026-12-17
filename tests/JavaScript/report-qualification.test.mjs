@@ -27,3 +27,45 @@ test('Every planned parity case has a distinct qualification row, fixture and ev
     assert.doesNotMatch([status,locator,remaining].join(' '),/\b(?:TODO|TBD)\b/i,id);
   }
 });
+
+import {collectEvidence,reconcile} from '../../scripts/report-qualification.mjs';
+
+function example() {
+  const samples=['cold','warm'].map(mode=>({mode,openMs:150,detailMs:12,drawerMs:12,searchMs:10,exportMs:50,
+    maxSampledHeapBytes:1024,exportBytes:12,sourceExportBytes:8}));
+  const large=[false,true].map(full=>({full,sha256:'a'.repeat(64),bytes:{html:10},samples}));
+  return {
+    build:{trials:1,packageTests:['Package replay and rollback']},
+    tap:'ok 1 - D01 X01 check\n# pass 1\n# fail 0\n# skipped 0\n',
+    powershell:[{file:'ReportSources.Tests.ps1',name:'O03 O04 original bytes',result:'Passed'}],
+    browsers:['chromium','firefox','webkit'].map(name=>({name,routeChecks:6,candidate:true,copyReopen:true,
+      accessibility:[],overflow:[],samples})),
+    checkout:large, installed:structuredClone(large)
+  };
+}
+
+test('Qualification links executed checks and rejects missing, skipped or changed evidence',()=>{
+  const {checks,metrics}=collectEvidence(example());
+  assert.equal(checks.get('D01')[0].source,'javascript.tap');
+  assert.equal(checks.get('O04')[0].source,'powershell.json');
+  assert.equal(checks.get('O12')[0].source,'build.json');
+  assert.equal(metrics.length,14);
+  for (const alter of [
+    f=>{ f.tap=f.tap.replace('skipped 0','skipped 1'); },
+    f=>{ f.powershell[0].result='Skipped'; },
+    f=>{ f.build.packageTests=[]; },
+    f=>{ f.browsers.pop(); },
+    f=>{ f.browsers[0].routeChecks=5; },
+    f=>{ f.checkout[1].sha256='b'.repeat(64); },
+    f=>{ f.installed[0].bytes.html++; },
+    f=>{ f.installed[1].samples.pop(); },
+    f=>{ f.installed[1].samples[0].sourceExportBytes=0; }
+  ]) {
+    const data=example();
+    alter(data);
+    assert.throws(()=>collectEvidence(data));
+  }
+  const plan=readFileSync('docs/plans/report-redesign-parity.md','utf8');
+  const report=readFileSync('docs/dev/REPORT-QUALIFICATION.md','utf8');
+  assert.throws(()=>reconcile(plan,report,checks),/No successful check/);
+});
