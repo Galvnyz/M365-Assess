@@ -36,6 +36,7 @@ For contributors writing collectors, modifying the report, or shipping releases.
 | Doc | What's in it |
 |---|---|
 | [`dev/REPORT-INTERNALS.md`](dev/REPORT-INTERNALS.md) | Frontend build (React/Babel pipeline) + data schema (`window.REPORT_DATA` shape). Merged from former REPORT-FRONTEND + REPORT-SCHEMA. |
+| [Report replacement plan](plans/2026-12-16-report-redesign.md) | Proposed six-view report, migration stages, [feature parity checklist](plans/report-redesign-parity.md), [regression tests](dev/REPORT-REGRESSION.md) and release gates |
 | [`dev/EVIDENCE-MODEL.md`](dev/EVIDENCE-MODEL.md) | Per-finding evidence schema; the contract collectors emit |
 | [`dev/TESTING.md`](dev/TESTING.md) | Pester patterns + fixture conventions |
 | [`dev/RELEASE-PROCESS.md`](dev/RELEASE-PROCESS.md) | Cut a release: bump → tag → publish to PSGallery |

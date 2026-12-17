@@ -96,6 +96,38 @@ Describe 'Offline release artifact validation' -Tag 'ReleaseValidation' -Skip:(-
         }
     }
 
+    It 'D02 O04 - reconciles every delivered observation from the collector CSVs through HTML and bridge JSON' {
+        foreach ($folder in $script:folders) {
+            $html = Get-Content -LiteralPath (Join-Path $folder.FullName '_Assessment-Report_contoso.html') -Raw
+            $island = [regex]::Match($html, '(?s)window\.REPORT_DATA\s*=\s*(.*?);\s*</script>')
+            $report = $island.Groups[1].Value | ConvertFrom-Json -DateKind String
+            $bridge = Get-Content -LiteralPath (Join-Path $folder.FullName '_Assessment_contoso.json') -Raw |
+                ConvertFrom-Json -DateKind String
+            $bridge.tenantId | Should -BeExactly $report.tenant[0].TenantId
+
+            # The sample has unique IDs. Make that precondition explicit before joining.
+            $rows = @(Get-ChildItem -LiteralPath $folder.FullName -Filter '*.csv' |
+                Where-Object Name -NotLike '_*' | ForEach-Object { Import-Csv -LiteralPath $_.FullName } |
+                Where-Object { $_.CheckId } | Sort-Object CheckId)
+            $rows.Count | Should -Be $script:expectedFindings
+            @($rows.CheckId | Sort-Object -Unique).Count | Should -Be $rows.Count
+            $observed = @($report.findings + $report.indicators | Sort-Object checkId)
+            $downstream = @($bridge.findings | Sort-Object checkId)
+            $observed.Count | Should -Be $rows.Count
+            $downstream.Count | Should -Be $rows.Count
+            for ($i = 0; $i -lt $rows.Count; $i++) {
+                $source = $rows[$i]
+                $observed[$i].checkId | Should -BeExactly $source.CheckId
+                $observed[$i].setting | Should -BeExactly $source.Setting
+                $observed[$i].current | Should -BeExactly $source.CurrentValue
+                $observed[$i].status | Should -BeExactly $source.Status
+                $downstream[$i].checkId | Should -BeExactly $source.CheckId
+                $downstream[$i].currentValue | Should -BeExactly $source.CurrentValue
+                $downstream[$i].status | Should -BeExactly $source.Status
+            }
+        }
+    }
+
     It 'opens each workbook and reconciles findings, collection rows, and readable column widths' {
         foreach ($folder in $script:folders) {
             $path = Join-Path -Path $folder.FullName -ChildPath '_Compliance-Matrix_contoso.xlsx'
