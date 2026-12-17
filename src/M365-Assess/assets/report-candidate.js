@@ -1748,7 +1748,7 @@ function AssessmentTable({
     className: "card"
   }, /*#__PURE__*/React.createElement("h2", null, src.fileName || 'Unavailable source'), /*#__PURE__*/React.createElement("p", null, [src.section, src.collector, src.status].filter(Boolean).join(' · ')), /*#__PURE__*/React.createElement("p", null, src.state, " · ", src.rowCount ?? 'Unknown', " records · ", headers.length, " columns"), rows && /*#__PURE__*/React.createElement("p", {
     className: "muted"
-  }, local ? 'Verified local file. Reloading discards its contents.' : 'Private source rows are embedded in this report.'), src.state === 'Excluded' && /*#__PURE__*/React.createElement("p", {
+  }, local ? 'Verified local file. Reloading discards its contents.' : 'Full report · source records are embedded in this file.'), src.state === 'Excluded' && /*#__PURE__*/React.createElement("p", {
     className: "shell-warning"
   }, src.exclusionReason || 'This source was excluded from the report.', " Local file contents were not verified."), error && /*#__PURE__*/React.createElement("p", {
     className: "shell-warning"
@@ -4273,7 +4273,7 @@ function DeliveryMenu(props) {
     className: "delivery"
   }, /*#__PURE__*/React.createElement("h2", null, "Export report"), privateRun && /*#__PURE__*/React.createElement("strong", {
     className: "shell-warning"
-  }, "Private report · copies include original source files"), /*#__PURE__*/React.createElement("h3", null, "Continue working"), /*#__PURE__*/React.createElement("p", null, "Working copies include your notes, assignments, decisions and preferences. Finalize keeps decisions, visibility and lane changes. Hidden content remains in the file."), blocked && /*#__PURE__*/React.createElement("p", {
+  }, "Full report · copies retain embedded source records and exports"), /*#__PURE__*/React.createElement("h3", null, "Continue working"), /*#__PURE__*/React.createElement("p", null, "Working copies include your notes, assignments, decisions and preferences. Finalize keeps decisions, visibility and lane changes. Hidden content remains in the file."), blocked && /*#__PURE__*/React.createElement("p", {
     role: "alert"
   }, "Cannot save copies with unverified private content."), /*#__PURE__*/React.createElement("div", {
     className: "flex"
@@ -6520,9 +6520,9 @@ function ReportApp() {
   }), " · ", timestamp.toLocaleTimeString())), boundary.blocked && /*#__PURE__*/React.createElement("div", {
     className: "private-warning",
     role: "alert"
-  }, "Unverified private content detected. Do not distribute this report. Embedded sources and file copies are disabled."), boundary.privateRun && /*#__PURE__*/React.createElement("div", {
+  }, "Unverified private content detected. Do not distribute this report. Embedded sources and file copies are disabled."), !boundary.blocked && /*#__PURE__*/React.createElement("div", {
     className: "private-warning"
-  }, /*#__PURE__*/React.createElement("strong", null, "Private report"), " · Original assessment data is embedded. Share only with authorized readers."), window.REPORT_OVERRIDES?.copyKind && /*#__PURE__*/React.createElement("div", {
+  }, boundary.privateRun ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("strong", null, "Full report"), " · Includes source records and available original exports. Keep this file private.") : /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("strong", null, "Lightweight report"), " · Source files stay separate. Findings still contain sensitive information.")), window.REPORT_OVERRIDES?.copyKind && /*#__PURE__*/React.createElement("div", {
     className: "copy-label"
   }, window.REPORT_OVERRIDES.copyKind === 'working' ? 'Working copy' : 'Finalized copy', " · Hashes refer to the original assessment."), work.warning && /*#__PURE__*/React.createElement("p", {
     className: "shell-warning",
@@ -6538,7 +6538,7 @@ function ReportApp() {
   }, /*#__PURE__*/React.createElement("span", null, /*#__PURE__*/React.createElement(ShellIcon, {
     name: "lock",
     size: 14
-  }), " Private · Offline preview"), /*#__PURE__*/React.createElement("button", {
+  }), " Private · Offline report"), /*#__PURE__*/React.createElement("button", {
     className: "shell-link",
     onClick: () => navigate('assessment')
   }, "Assessment details ", /*#__PURE__*/React.createElement(ShellIcon, {

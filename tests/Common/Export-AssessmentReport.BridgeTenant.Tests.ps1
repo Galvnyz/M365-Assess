@@ -56,11 +56,15 @@ Describe 'Bridge JSON on runs without the Tenant section (#1061)' {
         ($warnings -join ' ') | Should -Match 'no tenant ID'
     }
 
-    It 'prefers the Tenant section CSV when it exists' {
+    It 'keeps unlisted neighboring CSVs out of Full while preserving the historical Lightweight lookup' {
         $folder = New-CompromiseOnlyFolder -Name 'csv'
         [PSCustomObject]@{ TenantId = '33333333-3333-3333-3333-333333333333'; OrgDisplayName = 'Fixture'; DefaultDomain = 'example.test' } |
             Export-Csv "$folder/01-Tenant-Info.csv" -NoTypeInformation
         $null = & "$script:common/Export-AssessmentReport.ps1" -AssessmentFolder $folder -TenantId $script:tenantGuid 3>$null
+        $bridge = Get-Content "$folder/_Assessment.json" -Raw | ConvertFrom-Json
+        $bridge.tenantId | Should -Be $script:tenantGuid
+        Get-Content "$folder/_Assessment-Report.html" -Raw | Should -Not -Match '33333333-3333-3333-3333-333333333333'
+        $null = & "$script:common/Export-AssessmentReport.ps1" -AssessmentFolder $folder -ReportMode Lightweight -TenantId $script:tenantGuid 3>$null
         $bridge = Get-Content "$folder/_Assessment.json" -Raw | ConvertFrom-Json
         $bridge.tenantId | Should -Be '33333333-3333-3333-3333-333333333333'
     }

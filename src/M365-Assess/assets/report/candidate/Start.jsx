@@ -111,8 +111,11 @@ function ReportApp() {
         </time>}
       </div>
       {boundary.blocked && <div className="private-warning" role="alert">Unverified private content detected. Do not distribute this report. Embedded sources and file copies are disabled.</div>}
-      {boundary.privateRun && <div className="private-warning">
-        <strong>Private report</strong> · Original assessment data is embedded. Share only with authorized readers.</div>}
+      {!boundary.blocked && <div className="private-warning">
+        {boundary.privateRun
+          ? <><strong>Full report</strong> · Includes source records and available original exports. Keep this file private.</>
+          : <><strong>Lightweight report</strong> · Source files stay separate. Findings still contain sensitive information.</>}
+      </div>}
       {window.REPORT_OVERRIDES?.copyKind && <div className="copy-label">
         {window.REPORT_OVERRIDES.copyKind === 'working' ? 'Working copy' : 'Finalized copy'} · Hashes refer to the original assessment.</div>}
       {work.warning && <p className="shell-warning" role="alert">{work.warning}</p>}
@@ -120,7 +123,7 @@ function ReportApp() {
       {route.choices ? <FindingChoices {...props}/> : <View key={route.view} {...props}/>}
     </main>
     <footer className="shell-wrap report-footer">
-      <span><ShellIcon name="lock" size={14}/> Private · Offline preview</span>
+      <span><ShellIcon name="lock" size={14}/> Private · Offline report</span>
       <button className="shell-link" onClick={() => navigate('assessment')}>Assessment details <ShellIcon name="forward" size={15}/></button>
     </footer>
     {row && <ReportDialog drawer name={row.setting || row.checkId || 'Finding'} close={close}>
