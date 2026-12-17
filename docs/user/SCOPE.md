@@ -19,14 +19,15 @@ These sections run on every assessment unless explicitly excluded with `-Section
 | **Intune** | Managed devices, compliance policies, configuration profiles, CMMC L2 controls (encryption, port storage, app control, FIPS, removable media) |
 | **Security** | Microsoft Secure Score, Defender for Office 365, DLP policies, incident readiness (stale admins, CA exclusions, break-glass, device wipe audit) |
 | **Collaboration** | SharePoint / OneDrive sharing, Teams meeting policies, Forms data sharing, third-party app restrictions |
-| **PowerBI** | 11 CIS 9.1.x tenant settings: guest access, external sharing, publish-to-web, sensitivity labels |
+| **PowerBI** | 12 Power BI tenant settings (CIS 9.1.x): guest access, external sharing, publish-to-web, sensitivity labels, service principals |
+| **PowerPlatform** | Nine CISA SCuBA Power Platform policies: environment creation, DLP coverage, tenant isolation, Power Pages. Needs app-only credentials and a one-time management app registration ([Authentication](AUTHENTICATION.md#power-platform-one-time-setup)) |
 | **Hybrid** | Azure AD Connect / Cloud Sync configuration, drift between on-prem and cloud directory state |
 
 ---
 
 ## Opt-in (run with `-Section`)
 
-These cost extra time, require additional permissions, or only apply in specific environments:
+These cost extra time, require additional permissions, or only apply in specific environments. `-Section All` adds every one of them except Compromise:
 
 | Section | When to add it | Notes |
 |---|---|---|
@@ -34,8 +35,7 @@ These cost extra time, require additional permissions, or only apply in specific
 | **SOC2** | SOC 2 Trust Services audit prep | Pulls 30 days of audit-log evidence; produces a readiness checklist for non-automatable criteria |
 | **Inventory** | Snapshot of mailboxes / groups / Teams / SPO / OneDrive | Counts only — useful for sizing, not posture |
 | **ValueOpportunity** | License utilization + feature adoption | Identifies SKUs paid for but not used |
-| **Networking** | Port-connectivity tests to M365 endpoints | Useful when troubleshooting connection failures |
-| **Windows** | Local installed-software inventory | Endpoint-side; assumes you're running against a managed device |
+| **Compromise** | Hunting for signs of an active compromise (inbox rules, forwarding, consent grants, role additions, tampering) | Reads every mailbox, so `All` never includes it. Not part of the posture score. See [Compromise hunt](COMPROMISE-HUNT.md) |
 
 ---
 

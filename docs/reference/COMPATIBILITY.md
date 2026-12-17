@@ -13,11 +13,16 @@
 
 | Module | Minimum | Tested | Notes |
 |--------|---------|--------|-------|
-| Microsoft.Graph.Authentication | 2.25.0 | 2.35.0 | Core auth module -- install first |
-| Microsoft.Graph.Identity.DirectoryManagement | 2.25.0 | 2.35.0 | Entra ID roles, policies |
-| Microsoft.Graph.Identity.SignIns | 2.25.0 | 2.35.0 | Auth methods, CA policies |
+| Microsoft.Graph.Authentication | 2.25.0 | 2.40.0 | Core auth module |
+| Microsoft.Graph.Applications | 2.25.0 | | |
+| Microsoft.Graph.DeviceManagement | 2.25.0 | | |
+| Microsoft.Graph.Identity.DirectoryManagement | 2.25.0 | | Entra ID roles, policies |
+| Microsoft.Graph.Identity.SignIns | 2.25.0 | | Auth methods, CA policies |
+| Microsoft.Graph.Reports | 2.25.0 | | |
+| Microsoft.Graph.Security | 2.25.0 | | |
+| Microsoft.Graph.Users | 2.25.0 | | |
 
-Graph submodules (e.g., `Microsoft.Graph.Users`, `Microsoft.Graph.Groups`) are loaded on demand by collectors via `Invoke-MgGraphRequest`. Installing `Microsoft.Graph.Authentication` is sufficient -- submodule cmdlets are not used directly.
+The module manifest requires these eight sub-modules, so `Install-Module M365-Assess` installs them. From source, install them yourself (see [Quickstart](../user/QUICKSTART.md)). The full `Microsoft.Graph` meta-module is not needed.
 
 ### Exchange Online Management
 
@@ -79,14 +84,16 @@ tests in a terminal supporting authentication windows.
 |--------|-------------|-------|
 | ActiveDirectory | AD section | Windows RSAT feature -- unavailable on non-domain machines |
 | MicrosoftPowerBIMgmt | Power BI section | Required for CIS 9.x checks. `Install-Module MicrosoftPowerBIMgmt -Scope CurrentUser` |
+| ImportExcel | XLSX compliance matrix | Without it the run skips the XLSX with a warning |
+| Microsoft.PowerApps.Administration.PowerShell | `Grant-M365AssessPowerPlatformAccess` only | One-time Power Platform setup; `-InstallModule` installs it |
 | PSScriptAnalyzer | Development/CI only | Not needed at runtime |
 | Pester | Testing only | v5.0+ required |
 
 ## Installation
 
 ```powershell
-# Graph SDK (installs all submodules)
-Install-Module Microsoft.Graph -Scope CurrentUser
+# M365-Assess, which installs the eight Graph sub-modules it needs
+Install-Module M365-Assess -Scope CurrentUser
 
 # Exchange Online (primary tested baseline)
 Install-Module ExchangeOnlineManagement -RequiredVersion 3.10.1 -Scope CurrentUser

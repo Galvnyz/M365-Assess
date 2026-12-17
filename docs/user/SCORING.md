@@ -18,7 +18,7 @@ Pass% = Pass / (Pass + Fail + Warning)
 - Denominator: `Pass + Fail + Warning`
 - **Excluded from both**: `Review`, `Info`, `Skipped`, `Unknown`, `NotApplicable`, `NotLicensed`
 
-This is the rule from #802 / `docs/CHECK-STATUS-MODEL.md`. Every consumer of the score (KPI tiles, section bucket scores, framework totals, XLSX `Pass Rate %`) follows it.
+This is the rule from #802 / [`CHECK-STATUS-MODEL.md`](../reference/CHECK-STATUS-MODEL.md). Every consumer of the score (KPI tiles, section bucket scores, framework totals, XLSX `Pass Rate %`) follows it.
 
 The justification: not-collected results can never inflate or deflate the score. If you couldn't assess a control, the score doesn't pretend it was either passed or failed.
 
@@ -121,7 +121,7 @@ Both are flagged in their JSON via `taxonomyDecision: "domain-fallback"` + `taxo
 
 - `src/M365-Assess/assets/report-app.jsx` -- the `SCORING_VIEWS` array near the top defines each view; helpers `computeSecurityRiskScore`, `computeComplianceReadinessScore`, `computeLicenseAdjustedScore`, `getQuickWins`, `getRequiresLicensing`, `getManualValidation` are pure functions of `FINDINGS`.
 - `tests/Behavior/Report-Math.Tests.ps1` -- PowerShell-side regression for the strict-rule denominator (#802); lives at the data-layer boundary so the contract stays asserted across language seams.
-- `docs/CHECK-STATUS-MODEL.md` -- the canonical taxonomy these formulas operate on.
+- [`CHECK-STATUS-MODEL.md`](../reference/CHECK-STATUS-MODEL.md) -- the canonical taxonomy these formulas operate on.
 
 ---
 
