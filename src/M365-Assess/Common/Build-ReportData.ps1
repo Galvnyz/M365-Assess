@@ -84,7 +84,7 @@ function Build-ReportDataJson {
     .PARAMETER ReportDrift
         Optional baseline comparison for the candidate report, independent of aggregate trend display.
     .PARAMETER CompactReport
-        Whether to start in compact view. Omitted when unspecified.
+        Whether to render the compact, findings-focused report. Omitted when unspecified.
     .PARAMETER QuickScan
         Whether the assessment was a quick scan. Omitted when unspecified.
     .EXAMPLE
@@ -536,7 +536,8 @@ function Build-ReportDataJson {
         headlineFrameworks = @($HeadlineFrameworks)
         assessedAt     = $AssessedAt
     }
-
+    if ($PSBoundParameters.ContainsKey('CompactReport')) { $reportData.compactReport = [bool]$CompactReport }
+    if ($PSBoundParameters.ContainsKey('QuickScan')) { $reportData.quickScan = [bool]$QuickScan }
     if ($IncludeReportExtras) {
         $run = [ordered]@{}
         foreach ($key in $ReportRun.Keys) { $run[$key] = $ReportRun[$key] }

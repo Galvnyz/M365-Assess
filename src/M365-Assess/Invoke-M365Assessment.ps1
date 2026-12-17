@@ -93,7 +93,9 @@
 .PARAMETER IncludeReportSources
     Compatibility switch paired with -CandidateReport to select Full.
 .PARAMETER CompactReport
-    Open the report in Explore. This does not change source inclusion. Set by
+    Open the report in Explore. This does not change source inclusion. With
+    -ReportMode Legacy, produce a findings-focused report without the overview,
+    posture, scoring, trend, framework, domain and appendix sections. Set by
     -QuickScan unless overridden with -CompactReport:$false.
 .PARAMETER QuickScan
     Run only Critical and High severity checks. Useful for CI/CD pipelines

@@ -94,6 +94,17 @@ Describe 'Build-ReportData' {
             @($d.headlineFrameworks)[1] | Should -Be 'cis-m365-v6'
         }
 
+        It 'should carry compact and quick-scan flags for the current renderer' {
+            $d = ConvertFrom-ReportDataJson (Build-ReportDataJson -CompactReport -QuickScan)
+            $d.compactReport | Should -BeTrue
+            $d.quickScan | Should -BeTrue
+        }
+
+        It 'should omit the compact flag when it is not given' {
+            $d = ConvertFrom-ReportDataJson (Build-ReportDataJson)
+            $d.PSObject.Properties.Name | Should -Not -Contain 'compactReport'
+        }
+
         It 'should round-trip assessedAt verbatim' {
             # Assert on the raw JSON: ConvertFrom-Json coerces ISO strings to [datetime].
             $result = Build-ReportDataJson -AssessedAt '2026-06-12T00:00:00Z'

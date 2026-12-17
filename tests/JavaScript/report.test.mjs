@@ -159,3 +159,30 @@ test('MITRE techniques come from the framework mapping, parents only, count when
  const res=JSON.parse(run(`JSON.stringify(mitreTechniques({fwMeta:{'mitre-attack':{controlId:'${many}'}}}))`));
  assert.equal(res.shown.length,0);assert.equal(res.total,12);
 });
+
+test('compact report leaves out the overview sections and says so',async()=>{
+ const mount=async data=>{
+  const dom=new JSDOM('<!doctype html><div id="root"></div>',{runScripts:'outside-only',url:'https://example.test',pretendToBeVisual:true});
+  const w=dom.window;const errors=[];w.addEventListener('error',e=>errors.push(e.error));
+  w.REPORT_DATA=data;
+  w.matchMedia=()=>({matches:false,addEventListener(){},removeEventListener(){}});
+  w.IntersectionObserver=class{observe(){} disconnect(){} unobserve(){}};
+  w.ResizeObserver=class{observe(){} disconnect(){}};
+  w.HTMLElement.prototype.scrollIntoView=()=>{};
+  for(const f of ['react.production.min.js','react-dom.production.min.js','report-app.js']) w.eval(fs.readFileSync(assets+f,'utf8'));
+  await new Promise(r=>setTimeout(r,150));
+  assert.equal(errors.length,0,String(errors));
+  return w.document;
+ };
+ const ids=doc=>[...doc.querySelectorAll('section.block')].map(s=>s.id);
+ const full=await mount({...structuredClone(fixture),compactReport:false});
+ assert.ok(ids(full).includes('appendix'));
+ assert.equal(full.querySelector('.compact-notice'),null);
+ const compact=await mount({...structuredClone(fixture),compactReport:true,quickScan:true});
+ for(const id of ['overview','posture','scoring','frameworks','identity','appendix']) assert.equal(ids(compact).includes(id),false,id);
+ for(const id of ['briefing','findings','roadmap']) assert.ok(ids(compact).includes(id),id);
+ assert.match(compact.querySelector('.compact-notice').textContent,/Quick scan/);
+ assert.equal([...compact.querySelectorAll('.nav-item')].some(a=>a.getAttribute('href')==='#appendix'),false);
+ const fixtureData={...structuredClone(fixture),compactReport:true,quickScan:true};
+ assert.ok(validate(fixtureData),JSON.stringify(validate.errors));
+});
