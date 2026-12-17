@@ -91,6 +91,10 @@ function ReportApp() {
   const props = {...work, ...nav, ...prefs, copyText, notify};
   const boundary = ReportDelivery.boundary(model);
   const mode = boundary.privateRun ? 'Full' : boundary.lightweight ? 'Lightweight' : '';
+  const inCollection = route.view === 'assessment' && (!route.tab || route.tab === 'collection');
+  const coverage = model.collection.state === 'Incomplete' ? 'Collection incomplete'
+    : model.collection.state !== 'Complete' ? 'Coverage unavailable'
+    : model.warnings.length ? 'Review source notes' : null;
   const workbook = boundary.files.find(a => a.kind === 'workbook' && a.availability === 'Available');
   if (workbook) props.onWorkbook = () => ReportDelivery.original(workbook).catch(() => notify('Cannot verify the original workbook.'));
   const selectTab = tab => nav.openFinding(row.instanceId, tab, route.drawerIds);
@@ -109,19 +113,23 @@ function ReportApp() {
           </span>}
           {scope?.quickScan && <strong className="quick-scan">Quick Scan · Critical and high severity only</strong>}
         </div>
-        {!isNaN(timestamp.valueOf()) && <time dateTime={timestamp.toISOString()}>
-          <ShellIcon size={15} name="clock"/> {timestamp.toLocaleDateString(undefined, {year:'numeric', month:'short', day:'numeric'})} · {timestamp.toLocaleTimeString()}
-        </time>}
+        <div className="flex report-meta">
+          {coverage && !inCollection && <button className="coverage-link" onClick={() => navigate('assessment',{tab:'collection'})}>
+            {coverage}<span className="sr"> · Review coverage</span><ShellIcon name="forward" size={14}/>
+          </button>}
+          {!isNaN(timestamp.valueOf()) && <time dateTime={timestamp.toISOString()}>
+            <ShellIcon size={15} name="clock"/> {timestamp.toLocaleDateString(undefined, {year:'numeric', month:'short', day:'numeric'})} · {timestamp.toLocaleTimeString()}
+          </time>}
+        </div>
       </div>
       {boundary.blocked && <div className="private-warning" role="alert">Unverified private content detected. Do not distribute this report. Embedded sources and file copies are disabled.</div>}
       {window.REPORT_OVERRIDES?.copyKind && <div className="copy-label">
         {window.REPORT_OVERRIDES.copyKind === 'working' ? 'Working copy' : 'Finalized copy'} · Hashes refer to the original assessment.</div>}
       {work.warning && <p className="shell-warning" role="alert">{work.warning}</p>}
-      {model.warnings.map(text => <p className="shell-warning" key={text}>{text}</p>)}
       {route.choices ? <FindingChoices {...props}/> : <View key={route.view} {...props}/>}
     </main>
     <footer className="shell-wrap report-footer">
-      <span><ShellIcon name="lock" size={14}/> Private · Offline report</span>
+      <span><ShellIcon name="lock" size={14}/> Private · Offline{mode && ' · ' + mode + ' report'}</span>
       <button className="shell-link" onClick={() => navigate('assessment')}>Assessment details <ShellIcon name="forward" size={15}/></button>
     </footer>
     {row && <ReportDialog drawer name={row.setting || row.checkId || 'Finding'} close={close}>

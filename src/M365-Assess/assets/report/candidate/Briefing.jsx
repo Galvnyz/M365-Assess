@@ -35,16 +35,16 @@ const ReportBriefing = (() => {
     const rows = model.findings;
     const visible = model.open.filter(r => !r.hidden);
     const lane = ['now','soon','later'].find(l => visible.some(r => r.effectiveLane === l));
-    const selected = visible.filter(r => r.effectiveLane === lane);
+    const selected = ranked(visible.filter(r => r.effectiveLane === lane));
     const rankedGroups = BriefPriorities.rank(selected);
     const priorities = rankedGroups.slice(0,3);
-    const shown = new Set(priorities.flatMap(group => group.ids));
     return {
       lane, selected, hidden: model.open.length - visible.length,
       priorities, nextPriority: rankedGroups[3], hunt: hunt(model),
-      otherCritical: selected.filter(row => row.severity === 'critical' && !shown.has(row.instanceId)),
+      critical: rankedGroups.flatMap(group => group.rows.filter(row => row.severity === 'critical')),
       observed: rows.filter(r => ['Fail','Warning','Pass'].includes(r.status)),
       readiness: rows.filter(r => ['Fail','Warning','Pass','Review'].includes(r.status)),
+      unassessed: rows.filter(r => ['Unknown','Skipped','NotLicensed','NotApplicable'].includes(r.status)),
       quick: ranked(model.open.filter(r => r.status === 'Fail' && ['small','low'].includes(r.effort))),
       licensed: model.byStatus('NotLicensed'),
       manual: model.open.filter(r => r.status === 'Review'),
@@ -70,6 +70,78 @@ const briefCheckCount = n => n + (n === 1 ? ' check' : ' checks');
 const briefPercent = ratio => ratio.denominator ? ratio.percent + '%' : 'Unavailable';
 const briefLanes = {now:'Now', soon:'Next', later:'Later'};
 
+function focusBriefSection(section, target, block = 'start') {
+  target.focus({preventScroll:true});
+  section.scrollIntoView({
+    block, behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+  });
+}
+
+function BriefWork({selected, lane, openFinding}) {
+  const chart = useRef(null);
+  const list = useRef(null);
+  const [filter, setFilter] = useState(null);
+  const scope = briefLanes[lane] + ' lane';
+  const totalLabel = selected.length === 1 ? 'Open check' : 'Total checks';
+  const parts = [['Fail','Failed checks'], ['Warning','Warnings'], ['Review','Manual reviews']]
+    .map(([status,label]) => ({status, label, rows:selected.filter(row => row.status === status)}));
+  const active = filter === 'all' ? {label:'All open checks', rows:selected}
+    : parts.find(part => part.status === filter && part.rows.length);
+
+  function expand(status) {
+    // Lay out the new rows before scrolling, even when switching to a shorter list.
+    ReactDOM.flushSync(() => setFilter(status));
+    focusBriefSection(list.current, list.current.querySelector('h2'));
+  }
+  function collapse() {
+    const trigger = chart.current.querySelector('[aria-expanded="true"]');
+    ReactDOM.flushSync(() => setFilter(null));
+    focusBriefSection(chart.current, trigger, 'center');
+  }
+  const control = status => ({
+    'aria-controls':'brief-work-list', 'aria-expanded':!!active && filter === status, onClick:() => expand(status),
+  });
+  let offset = 0;
+  return <>
+    <section className="brief-counts" ref={chart} aria-labelledby="brief-work-title">
+      <h2 className="eyebrow" id="brief-work-title">{scope} · All priorities</h2>
+      <div className="brief-chart">
+        <button className="brief-ring" aria-describedby="brief-work-title" {...control('all')}
+          title={'View all open checks in the ' + scope}>
+          <strong>{selected.length}</strong>{' '}
+          <span>{totalLabel}</span>
+        </button>
+        <svg viewBox="0 0 100 100" aria-hidden="true">
+          {parts.map(({status, label, rows}) => {
+            if (!rows.length) return null;
+            const start = offset;
+            const share = 100 * rows.length / selected.length;
+            offset += share;
+            const arc = share === 100 ? share : share - Math.min(.8, share / 4);
+            return <circle key={status} className={'brief-' + status} cx="50" cy="50" r="44" pathLength="100"
+              fill="none" stroke="currentColor" strokeWidth="8" strokeDasharray={arc + ' 100'} strokeDashoffset={-start}
+              onClick={() => expand(status)}><title>{label} ({rows.length})</title></circle>;
+          })}
+        </svg>
+      </div>
+      <div className="brief-legend">
+        {parts.map(({status, label, rows}) => <button key={status} disabled={!rows.length} {...control(status)}>
+          <span className={'brief-dot brief-' + status}/>{label}<strong>{rows.length}</strong><ShellIcon name="down" size={15}/>
+        </button>)}
+      </div>
+    </section>
+    <div className="brief-work-list" id="brief-work-list" ref={list} hidden={!active}>
+      {active && <>
+        <div className="brief-heading">
+          <h2 tabIndex="-1">{active.label} ({active.rows.length}) <span>· {scope}</span></h2>
+          <button className="shell-link" onClick={collapse}>Back to chart <ShellIcon name="down" size={16}/></button>
+        </div>
+        <BriefChecks key={filter} rows={active.rows} openFinding={openFinding}/>
+      </>}
+    </div>
+  </>;
+}
+
 function Briefing({model, route, navigate, openFinding, overrides}) {
   const showCard = key => !overrides.hiddenElements.includes(key);
   const stats = useMemo(() => ReportBriefing.project(model), [model]);
@@ -91,18 +163,23 @@ function Briefing({model, route, navigate, openFinding, overrides}) {
   </section>;
   const lead = priorities[0];
   const first = lead && model.get(lead.ids[0]);
+  const reviewLabel = !lead ? 'Review collection' : lead.ids.length === 1 ? 'Review this finding'
+    : 'Review ' + lead.ids.length + ' ' + (lead.grouped ? lead.label.toLowerCase() : 'related') + ' checks';
   const incomplete = collection.state !== 'Complete';
-  const detail = group => group.ids.length === 1 ? openFinding(group.ids[0], 'finding', group.ids)
-    : navigate('explore', {title:group.label, ids:group.ids});
-  const review = () => navigate('assessment',{tab:'collection'});
+  const priorityId = lead && showCard('briefing-actions') ? 'brief-first-priority' : undefined;
+  function review() {
+    if (!lead) return navigate('assessment',{tab:'collection'});
+    // A customized report can hide First priorities while keeping the recommendation.
+    if (!priorityId) return openFinding(lead.ids[0], 'finding', lead.ids);
+    const priority = document.getElementById(priorityId);
+    priority.open = true;
+    focusBriefSection(priority, priority.querySelector('summary'));
+  }
   const huntLabels = {
     detected:'Signs of compromise found', inconclusive:'Compromise checks inconclusive',
     clear:'No indicators found within the checks performed',
   };
   const verb = {Fail:'Fix', Warning:'Evaluate', Review:'Verify'};
-  const eligible = [
-    ['Fail','Failed checks'], ['Warning','Warnings'], ['Review','Manual reviews'],
-  ];
   return <section className="brief-home">
     {hunt.state !== 'absent' && (hunt.state !== 'clear' || showCard('briefing-indicators')) && <div className={'brief-notice ' + hunt.state}>
       <div><strong>{huntLabels[hunt.state]}</strong>
@@ -110,61 +187,62 @@ function Briefing({model, route, navigate, openFinding, overrides}) {
       </div>
       <button className="shell-link" onClick={() => show('hunt')}>Review indicators <ShellIcon name="forward"/></button>
     </div>}
-    {incomplete && <div className="brief-notice inconclusive">
-      <div><strong>{collection.state === 'Incomplete' ? 'Collection incomplete' : 'Coverage unavailable'}</strong>
-        {collection.incompleteCollectors > 0 && <> · {collection.incompleteCollectors} of {collection.collectors.length} collectors incomplete</>}
-        {totals.unavailable > 0 && <> · {totals.unavailable} unavailable results</>}
-      </div>
-      <button className="shell-link" onClick={review}>Review coverage <ShellIcon name="forward"/></button>
-    </div>}
     {!showCard('briefing-verdict') && <h1>Executive briefing</h1>}
-    {showCard('briefing-verdict') && <div className="brief-lead">
+    {showCard('briefing-verdict') && <div className="card brief-lead">
       <div className="brief-story">
-        <p className="eyebrow">Executive briefing</p>
+        {lead ? <div className="brief-scope">
+          <span className="eyebrow">Top priority</span>
+          <span>{selected.length === 1 ? 'Only open check' : lead.ids.length + ' of ' + selected.length + ' open checks'} in the {briefLanes[lane]} lane</span>
+        </div> : <p className="eyebrow">Executive briefing</p>}
         <h1>{lead ? lead.headline : !totals.total ? 'No configuration checks recorded'
           : hidden ? 'All open work is hidden' : incomplete ? 'Review assessment coverage' : 'No configuration actions open'}</h1>
         {lead?.grouped ? <p>{lead.guidance}</p>
-          : first ? <p>{verb[first.status]} · {first.severity || 'Unrated'} severity · {first.domain || first.section} · {briefCheckCount(lead.ids.length)} in {briefLanes[lane]}.
+          : first ? <p>{verb[first.status]} · {first.severity || 'Unrated'} severity · {first.domain || first.section}.
           {' '}{first.remediation && first.remediation.length <= 170 ? first.remediation : 'Review the observations and recommended settings.'}</p>
           : <p>{totals.scored ? totals.counts.Pass + ' of ' + totals.scored + ' scored checks passed.' : 'No observed pass rate is available.'}
             {' '}{collection.scope}</p>}
         <div className="flex">
-          <button className="btn primary" onClick={() => lead ? detail(lead) : review}>
-            {lead ? lead.ids.length > 1 ? 'Review ' + briefCheckCount(lead.ids.length) : 'Review finding' : 'Review collection'} <ShellIcon name="forward"/>
+          <button className="btn primary" aria-controls={priorityId} onClick={review}>
+            {reviewLabel} <ShellIcon name={priorityId ? 'down' : 'forward'}/>
           </button>
-          {totals.total > 0 && <button className="shell-link" onClick={() => navigate('actions')}>Open action plan</button>}
+          {totals.total > 0 && <button className="shell-link" onClick={() => navigate('actions')}>Open roadmap</button>}
         </div>
       </div>
-      <section className="card brief-counts">
-        <div><h3>{lane ? 'Open work · ' + briefLanes[lane] : 'Open work'}</h3><span>{briefCheckCount(selected.length)}</span></div>
-        {eligible.map(([status,label]) => {
-          const rows = selected.filter(r => r.status === status);
-          return <button key={status} disabled={!rows.length} onClick={() => inspect(label, rows)}>
-            <strong className={'brief-' + status}>{rows.length}</strong>{label}<ShellIcon name="forward" size={15}/>
-          </button>;
-        })}
-      </section>
+      {lane && <BriefWork key={lane} {...{selected, lane, openFinding}}/>}
     </div>}
     {hidden > 0 && <p>{briefCheckCount(hidden)} hidden from priorities. Scores include all observations.</p>}
-    {showCard('briefing-actions') && priorities.length > 0 && <section>
+    {priorityId && <section>
       <div className="brief-heading"><h2>First priorities</h2>
-        <button className="shell-link" onClick={() => navigate('actions',{lane})}>View lane · {briefLanes[lane]} <ShellIcon name="forward"/></button>
+        <button className="shell-link" onClick={() => navigate('actions',{lane})}>View {briefLanes[lane]} list ({selected.length}) <ShellIcon name="forward"/></button>
       </div>
-      {priorities.map((group,i) => <BriefPriority key={group.key} group={group}
-        next={priorities[i+1] || stats.nextPriority} index={i} {...{lane,detail,openFinding}}/>)}
-      {stats.otherCritical.length > 0 && <button className="shell-link brief-other" onClick={() =>
-        inspect('Other critical checks · ' + briefLanes[lane],stats.otherCritical)}>
-        {stats.otherCritical.length} other critical {stats.otherCritical.length === 1 ? 'check' : 'checks'} in {briefLanes[lane]}
-        <ShellIcon name="forward" size={15}/>
-      </button>}
+      <div className="brief-priorities">
+        {priorities.map((group,i) => <BriefPriority key={group.key} group={group} id={i === 0 ? priorityId : undefined}
+          next={priorities[i+1] || stats.nextPriority} index={i} openFinding={openFinding}/>)}
+        {stats.critical.length > 0 && <BriefCritical key={lane} rows={stats.critical} {...{priorities,lane,openFinding}}/>}
+      </div>
     </section>}
-    {showCard('briefing-stats') && <div className="card brief-strip">
-      <button className="shell-link" onClick={() => inspect('All assessment results', model.findings)}>{totals.total} assessment results <ShellIcon name="forward"/></button>
-      <div><div className="brief-bar" aria-hidden="true">
-        {Object.entries(totals.counts).map(([status,n]) => n ? <span key={status} className={'brief-' + status} style={{flex:n}}/> : null)}
-      </div><p>{totals.scored ? totals.counts.Pass + ' of ' + totals.scored + ' scored checks passed' : 'Observed rate unavailable'} · {totals.unassessed} unassessed</p></div>
-      <button className="shell-link" onClick={() => show('scores')}>Scope and scores <ShellIcon name="forward"/></button>
-    </div>}
+    {showCard('briefing-stats') && <section>
+      <div className="brief-heading"><h2>Assessment results</h2>
+        <button className="shell-link" onClick={() => show('scores')}>Scope and scores <ShellIcon name="forward"/></button>
+      </div>
+      <div className="brief-strip">
+        <button onClick={() => inspect('All assessment results',model.findings)}>
+          <span>All results</span><strong>{totals.total}</strong><small>Configuration checks</small>
+        </button>
+        <button onClick={() => inspect('Observed pass rate',stats.observed)}>
+          <span>Observed pass rate</span><strong>{briefPercent(totals.observed)}</strong>
+          <small>{totals.scored ? totals.counts.Pass + ' of ' + totals.scored + ' scored checks passed' : 'No scored checks'}</small>
+        </button>
+        <button onClick={() => inspect('Compliance Readiness',stats.readiness)}>
+          <span>Compliance readiness</span><strong>{briefPercent(totals.readiness)}</strong>
+          <small>{totals.readiness.denominator ? totals.counts.Pass + ' of ' + totals.readiness.denominator + ' including manual reviews' : 'No eligible checks'}</small>
+        </button>
+        <button onClick={() => inspect('Unassessed checks',stats.unassessed)}>
+          <span>Unassessed</span><strong>{totals.unassessed}</strong>
+          <small>Excluded from both rates</small>
+        </button>
+      </div>
+    </section>}
     <div className="flex brief-links">
       {hunt.state === 'clear' && !showCard('briefing-indicators') && <button className="shell-link" onClick={() => show('hunt')}>Review indicators</button>}
       {!showCard('briefing-stats') && <button className="shell-link" onClick={() => show('scores')}>Scope and scores</button>}

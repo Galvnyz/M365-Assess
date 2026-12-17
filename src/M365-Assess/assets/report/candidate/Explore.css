@@ -1,4 +1,4 @@
-.ex-page, .ex-detail, .ex-drawer, .ex-drawer header {display:grid;gap:1.2rem;min-width:0;grid-template-columns:minmax(0,1fr)}
+.ex-page, .ex-detail, .ex-drawer, .ex-drawer header {display:grid;gap:var(--space);min-width:0;grid-template-columns:minmax(0,1fr)}
 .ex-page h1,.ex-drawer h2,.ex-drawer h3,.ex-drawer p,.ex-pairs {margin:0}
 .ex-page .tabs,.ex-drawer .tabs {display:flex;flex-wrap:wrap;gap:1rem;border-bottom:1px solid var(--line)}
 .ex-page .tabs button,.ex-drawer .tabs button,.ex-evidence,.ex-results th button {border:0;background:none;color:var(--muted);cursor:pointer;font:inherit;padding:.6rem 0;font-weight:600}
@@ -20,7 +20,7 @@
 .ex-summary button {font:inherit;color:var(--ink);text-align:left;cursor:pointer;display:grid;gap:.5rem}
 .ex-results {min-width:0;overflow:auto;border:1px solid var(--line);background:var(--panel);border-radius:.75rem}
 .ex-results table {table-layout:fixed;width:100%;border-collapse:collapse}
-.ex-results td,.ex-results th {padding:.75rem;vertical-align:top;text-align:left;overflow-wrap:anywhere;border-bottom:1px solid var(--line)}
+.ex-results td,.ex-results th {padding:var(--row) .75rem;vertical-align:top;text-align:left;overflow-wrap:anywhere;border-bottom:1px solid var(--line)}
 .ex-results th {background:var(--soft)}
 .ex-results small {display:block;margin-top:.3rem;color:var(--muted)}
 .ex-results button,.ex-drawer button {max-width:100%;overflow-wrap:anywhere;white-space:normal;text-align:left}
@@ -43,13 +43,13 @@
 .ex-drawer pre,.ex-note {padding:1rem;border-radius:.6rem;background:var(--soft);font-size:.93rem}
 .ex-note small,.ex-pairs dt,.grant-set small {color:var(--muted)}
 .ex-note p {margin:.4rem 0}
-.ex-pairs>div {display:grid;grid-template-columns:32% minmax(0,1fr);gap:.75rem;padding:.8rem 0;border-bottom:1px solid var(--line)}
+.ex-pairs>div {display:grid;grid-template-columns:32% minmax(0,1fr);gap:.75rem;padding:var(--row) 0;border-bottom:1px solid var(--line)}
 .ex-pairs dd {margin:0}
 .grant-set {border:1px solid var(--line);border-radius:.7rem;overflow:hidden;margin:1rem 0}
 .grant-set>div {display:grid;grid-template-columns:1fr auto;gap:.3rem;background:var(--soft);padding:.8rem}
 .grant-set small {grid-column:1/-1}
 .grant-set ul {margin:0;padding:0;list-style:none}
-.grant-set li {display:grid;gap:.25rem;padding:.65rem .8rem;border-top:1px solid var(--line)}
+.grant-set li {display:grid;gap:.25rem;padding:var(--row) .8rem;border-top:1px solid var(--line)}
 .grant-set code {color:var(--muted);font-size:.88em}
 .observed-grants button[aria-pressed=true] {border-color:var(--accent);color:var(--accent);background:var(--soft)}
 .ex-drawer footer {padding:.75rem 0;border-top:1px solid var(--line);position:sticky;bottom:0;background:var(--panel)}
@@ -57,7 +57,6 @@
  .ex-pairs>div {grid-template-columns:minmax(0,1fr);gap:.25rem}
  .ex-page .tabs,.ex-drawer .tabs {gap:.5rem;font-size:.92rem}
  .ex-drawer header {padding:.75rem}
- .ex-results td,.ex-results th {padding:.6rem}
 }
 @media print {.ex-drawer details>*,.ex-drawer .grant-set {display:block}.ex-drawer button,.ex-drawer .tabs {display:none}.ex-drawer footer {position:static}}
 .ex-drawer {--inset:clamp(1rem,3vw,1.5rem)}
@@ -77,7 +76,7 @@
 @media(max-width:640px) {
  .ex-results table {width:100%;min-width:0}
  .ex-results colgroup {display:none}
- .ex-results tr {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);padding:.8rem;gap:.35rem .7rem;border-bottom:1px solid var(--line)}
+ .ex-results tr {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);padding:var(--inset);gap:calc(var(--row) * .6) .7rem;border-bottom:1px solid var(--line)}
  .ex-results td,.ex-results th {padding:0;min-width:0;border:0}
  .ex-results thead tr {display:flex;flex-wrap:wrap;background:var(--soft)}
  .ex-results th button {font-size:.8rem;padding:.23rem .25rem}

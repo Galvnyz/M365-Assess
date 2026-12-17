@@ -65,6 +65,8 @@ test('O06 fresh aggregate HTML excludes source payloads, links and identifiers',
   assert.match(html,/Quick Scan · Critical and high severity only/);
   assert.match(html,/inconclusive/i);
   assert.match(html,/incomplete/i);
+  assert.doesNotMatch(html,/<aside>/);
+  assert.ok(html.indexOf('Collection coverage') > html.indexOf('Open work'));
   assert.match(html,/2 of 4/);
   assert.match(html,/2 of 5/);
 });
@@ -116,6 +118,7 @@ test('O08 O12 Full is labeled inline and explains embedded files at export', asy
   data.reportExtras = {schemaVersion:'1.0',run:{includeReportSources:true},sources:[]};
   const {get,wait,button} = await candidate(t,data);
   assert.equal(get('.report-title').textContent,'Microsoft 365 security assessment · Full');
+  assert.match(get('.report-footer').textContent,/Full report/);
   assert.match(get('.report-sensitivity').textContent,/Contains sensitive assessment data/);
   assert.equal(get('.private-warning'),null);
   button('Export').click();
@@ -128,6 +131,7 @@ test('O08 O12 Lightweight is labeled inline and explains separate files at expor
   data.reportExtras = {schemaVersion:'1.0',run:{includeReportSources:false},sources:[]};
   const {get,wait,button} = await candidate(t,data);
   assert.equal(get('.report-title').textContent,'Microsoft 365 security assessment · Lightweight');
+  assert.match(get('.report-footer').textContent,/Lightweight report/);
   assert.match(get('.report-sensitivity').textContent,/Contains sensitive assessment data/);
   assert.equal(get('.private-warning'),null);
   button('Export').click();
@@ -143,11 +147,13 @@ test('O08 O09 missing mode and unverified sources show no mode label', async t =
     assert.equal(unknown.get('.report-title').textContent,'Microsoft 365 security assessment');
     assert.match(unknown.get('.report-sensitivity').textContent,/Contains sensitive assessment data/);
     assert.equal(unknown.get('.private-warning'),null);
+    assert.doesNotMatch(unknown.get('.report-footer').textContent,/Full report|Lightweight report/);
   }
   const reportExtras = {schemaVersion:'1.0',run:{includeReportSources:false},sources:[{rows:[['private']]}]};
   const blocked = await candidate(t,{...data,reportExtras});
   assert.equal(blocked.get('.report-title').textContent,'Microsoft 365 security assessment');
   assert.equal(blocked.get('.report-sensitivity'),null);
+  assert.doesNotMatch(blocked.get('.report-footer').textContent,/Full report|Lightweight report/);
   assert.match(blocked.get('.private-warning[role=alert]').textContent,/Unverified private content/);
   blocked.button('Export').click();
   await blocked.wait(() => blocked.get('.delivery'));

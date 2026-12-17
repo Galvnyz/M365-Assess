@@ -55,6 +55,8 @@ const BriefPriorities = (() => {
     if (has('ENTRA-ADMIN-004') && has('CA-MFA-ADMIN-001')) {
       guidance = 'Review which administrators have strong MFA methods and require MFA for every administrator role.';
       if (has('CA-PHISHRES-001')) guidance += ' Use phishing-resistant methods for privileged sign-ins.';
+    } else if (has('CA-PHISHRES-001')) {
+      guidance = 'Start with phishing-resistant MFA for administrator sign-ins. Review the other privileged access checks next.';
     }
     if (tierZero) guidance = 'Review each app with Tier 0 permissions. Confirm its owner and remove grants it no longer needs.';
     if (has('CA-LEGACYAUTH-001') && has('CA-MFA-ALL-001')) {
@@ -104,32 +106,67 @@ const BriefPriorities = (() => {
   return {rank, reason};
 })();
 
-function BriefPriority({group, next, index, lane, detail, openFinding}) {
-  const {rows, ids, label, level} = group;
+function BriefChecks({rows, openFinding, showDomain = false}) {
+  const batch = 25;
+  const [limit, setLimit] = useState(batch);
+  const list = useRef(null);
+  const more = Math.min(batch, rows.length - limit);
+  useLayoutEffect(() => {
+    if (limit > batch) list.current.children[limit - batch]?.focus();
+  }, [limit]);
+  const inspect = row => openFinding(row.instanceId, 'evidence', rows.map(item => item.instanceId));
+  return <>
+    <div className="brief-evidence" ref={list}>
+      {rows.slice(0,limit).map(row => <button key={row.instanceId} onClick={() => inspect(row)}>
+        <span className={'brief-' + row.status}>{row.status}</span>
+        <span><span className="sr">View evidence for </span>{row.setting || row.checkId}{row.criticalExposure === true && <small>Critical exposure</small>}</span>
+        {showDomain ? <span>{row.domain || row.section}</span> : <span className="brief-level">{row.severity || 'Unrated'}</span>}
+        <ShellIcon name="forward" size={14}/>
+      </button>)}
+    </div>
+    {more > 0 && <button className="shell-link" onClick={() => setLimit(limit + batch)}>
+      Show {more} more {more === 1 ? 'check' : 'checks'} <ShellIcon name="down" size={15}/>
+    </button>}
+  </>;
+}
+
+function BriefPriority({id, group, next, index, openFinding}) {
+  const {rows, label, level} = group;
   return <article className="brief-risk">
-    <button className="brief-priority" onClick={() => detail(group)}>
-      <span>{String(index + 1).padStart(2,'0')}</span>
-      <span><strong>{label}</strong><small><b>{level}</b> · {group.breakdown}</small></span>
-      <span>{briefCheckCount(ids.length)}</span><ShellIcon name="forward" size={15}/>
-    </button>
-    <details>
-      <summary>Why this priority?<span className="sr"> {label}</span></summary>
+    <details id={id}>
+      <summary className="brief-priority">
+        <b className="brief-rank">{String(index + 1).padStart(2,'0')}</b>
+        <span className="brief-name">
+          <strong>{label}</strong>
+          <small><b data-severity={level}>{level}</b> · {group.breakdown}</small>
+        </span>
+        {group.impact && <span className="brief-impact">{group.impact}</span>}
+        <span className="brief-expand">{briefCheckCount(rows.length)} <ShellIcon name="down"/></span>
+      </summary>
       <div className="brief-reason">
-        {group.impact && <p>{group.impact}</p>}
-        <p><strong>#{index + 1} in {briefLanes[lane]}.</strong> {BriefPriorities.reason(group,next)}
+        <p><strong>Why this priority?</strong> {BriefPriorities.reason(group,next)}
           {!group.distinct && next && ' The highest severity requires verification.'}</p>
         {group.grouped && <p>{group.guidance}</p>}
-        <div className="brief-evidence">
-          {rows.slice(0,6).map(row => <button key={row.instanceId} onClick={() => openFinding(row.instanceId,'evidence', ids)}>
-            <span className={'brief-' + row.status}>{row.status}</span>
-            <span><span className="sr">View evidence for </span>{row.setting || row.checkId}{row.criticalExposure === true && <small>Critical exposure</small>}</span>
-            <span>{row.severity || 'Unrated'}</span><ShellIcon name="forward" size={14}/>
-          </button>)}
-        </div>
-        {rows.length > 6 && <button className="shell-link" onClick={() => detail(group)}>
-          View all {briefCheckCount(rows.length)} <ShellIcon name="forward" size={15}/>
-        </button>}
+        <BriefChecks {...{rows, openFinding}}/>
       </div>
     </details>
   </article>;
+}
+
+function BriefCritical({rows, priorities, lane, openFinding}) {
+  const [expanded, setExpanded] = useState(false);
+  const included = priorities.flatMap(group => group.rows).filter(row => row.severity === 'critical').length;
+  const count = rows.length === 1 ? '1 critical check' : rows.length + ' critical checks';
+  return <div className="brief-critical">
+    <div className="flex">
+      <button className="shell-link" aria-expanded={expanded} aria-controls="brief-critical-list" onClick={() => setExpanded(!expanded)}>
+        {expanded ? 'Hide' : rows.length === 1 ? 'Show' : 'Show all'} {count} in the {briefLanes[lane]} lane
+        <ShellIcon name="down" size={16}/>
+      </button>
+      {included < rows.length && <span className="muted">{included} in the priorities above · {rows.length - included} more</span>}
+    </div>
+    <div id="brief-critical-list" hidden={!expanded}>
+      {expanded && <BriefChecks {...{rows, openFinding}} showDomain/>}
+    </div>
+  </div>;
 }

@@ -1,4 +1,4 @@
-.changes-page, .change-history, .change-list, .change-trend { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; overflow-wrap: anywhere }
+.changes-page, .change-history, .change-list, .change-trend { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space); overflow-wrap: anywhere }
 .changes-page h1 { margin-top: 6px }
 .change-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 18px }
 .change-heading span, .change-trend-note, .change-snapshot small, .change-name small, .change-detail small { color: var(--muted) }

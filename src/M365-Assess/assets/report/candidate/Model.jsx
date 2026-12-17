@@ -150,7 +150,7 @@ const ReportModel = (() => {
     const unfinished = sources.filter(s => s?.status && s.status !== 'Complete');
     const incompleteCollectors = Math.max(incomplete, unfinished.length, Number(collection?.incompleteCollectors) || 0);
     if (unfinished.some(s => s.availability === 'Excluded')) {
-      warnings.push('Some incomplete collectors reported no usable records. Adjacent files were excluded to avoid stale evidence.');
+      warnings.push('Some collectors returned no usable records. The report excludes their files to avoid using stale evidence.');
     }
     const missing = sources.some(s => !['Available', 'Excluded'].includes(s?.availability));
     if (missing) warnings.push('Some source files could not be read or contained no records.');

@@ -24,7 +24,25 @@ await withFixtureReport(htmlPath, async ({document, data, waitFor}) => {
   assert.ok(data.reportExtras.sources.some(s => s.rows?.length));
   assert.equal(document.querySelector('.report-context .report-title').textContent, 'Microsoft 365 security assessment · Full');
   assert.equal(document.querySelector('.report-context .report-sensitivity')?.textContent.trim(), 'Contains sensitive assessment data');
-  assert.equal(document.querySelector('.private-warning[role="alert"]'), null);
+  assert.equal(document.querySelector('.private-warning'), null);
+  assert.match(document.querySelector('.report-footer').textContent, /Full report/);
+  // Both offline runs use the public default with no report switches.
+  const now = data.findings.filter(r => r.lane === 'now' && ['Fail','Warning','Review'].includes(r.status));
+  const chart = document.querySelector('.brief-ring');
+  assert.ok(chart && now.length, 'Expected an interactive chart on the default Briefing');
+  assert.equal(Number(chart.querySelector('strong').textContent), now.length);
+  chart.click();
+  await waitFor(() => document.querySelector('#brief-work-list .brief-evidence'), 'Chart did not expand');
+  assert.equal(document.querySelector('nav [aria-current]').textContent, 'Briefing');
+  const shown = [...document.querySelectorAll('#brief-work-list .brief-evidence button')];
+  assert.equal(shown.length, Math.min(now.length,25));
+  document.querySelector('#brief-work-list .brief-heading button').click();
+  assert.equal(document.activeElement, chart);
+  document.querySelector('.shell-tools .btn.primary').click();
+  await waitFor(() => document.querySelector('.delivery .shell-warning'), 'Missing Full report warning in Export');
+  assert.match(document.querySelector('.delivery .shell-warning').textContent, /copies retain embedded source records/);
+  document.querySelector('dialog .dialog-close').click();
+  await waitFor(() => !document.querySelector('dialog'), 'Export did not close');
   const explore = document.querySelector('nav a[href="#explore"]');
   assert.ok(explore, 'Missing Explore navigation');
   explore.click();
