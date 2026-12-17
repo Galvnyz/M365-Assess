@@ -127,6 +127,23 @@ Describe 'Get-AssessmentMaps' {
             }
             $allNames.Count | Should -Be ($allNames | Select-Object -Unique).Count
         }
+
+        It 'collectors that share a script split its checks between them with CheckIds' {
+            . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/Get-NotEvaluatedResult.ps1"
+            . "$PSScriptRoot/../../src/M365-Assess/Common/Import-ControlRegistry.ps1"
+            $registry = Import-ControlRegistry -ControlsPath "$PSScriptRoot/../../src/M365-Assess/controls"
+            $registryIds = @($registry.Keys | Where-Object { $_ -ne '__cisReverseLookup' })
+            $all = foreach ($section in $maps.CollectorMap.Keys) { $maps.CollectorMap[$section] }
+            foreach ($group in @($all | Group-Object -Property { $_.Script } | Where-Object Count -gt 1)) {
+                $scriptPath = Join-Path "$PSScriptRoot/../../src/M365-Assess" ($group.Name -replace '\\', '/')
+                $emitted = @(Get-CollectorCheckId -ScriptPath $scriptPath -RegistryCheckId $registryIds)
+                $declared = @($group.Group | ForEach-Object {
+                        $_.ContainsKey('CheckIds') | Should -BeTrue -Because "$($_.Name) shares $($group.Name) with another collector"
+                        @($_.CheckIds)
+                    })
+                @($declared | Sort-Object) | Should -Be @($emitted | Sort-Object) -Because "each check in $($group.Name) belongs to exactly one of its collectors"
+            }
+        }
     }
 
     Context 'DnsCollector' {
