@@ -171,11 +171,28 @@ Describe 'Local report package rehearsal' -Tag 'ReleaseValidation' -Skip:(-not $
             Should -Invoke Resolve-M365Environment -ModuleName M365-Assess -Times 0 -Exactly
         }
 
+        It 'O08 O11 honors explicit <mode> at the packaged entry point' -ForEach @(
+            @{ mode = 'Lightweight' }
+            @{ mode = 'Legacy' }
+        ) {
+            $output = Join-Path $TestDrive $mode
+            M365-Assess\Invoke-M365Assessment -Section Tenant -TenantId 'contoso.com' -SkipConnection -NonInteractive -M365Environment commercial -OutputFolder $output -ReportMode $mode | Out-Null
+            $folder = (Get-ChildItem -LiteralPath $output -Directory -Filter 'Assessment_*').FullName
+            $report = Read-PackageReport -Folder $folder -Candidate:($mode -eq 'Lightweight')
+            if ($mode -eq 'Lightweight') {
+                $report.reportExtras.run.includeReportSources | Should -BeFalse
+                $report.reportExtras.artifacts | Should -BeNullOrEmpty
+                @($report.reportExtras.sources | Where-Object { $_.rows }).Count | Should -Be 0
+            } else {
+                $report.reportExtras | Should -BeNullOrEmpty
+            }
+            Assert-PackageProvenance -Folder $folder
+        }
+
         It 'O08 O11 runs the packaged entry point on synthetic collectors and seals all private exports' {
             $parameters = @{
                 Section = 'Tenant'; TenantId = 'contoso.com'; M365Environment = 'commercial'
                 SkipConnection = $true; NonInteractive = $true; OutputFolder = "$TestDrive/assessments"
-                CandidateReport = $true; IncludeReportSources = $true
             }
             M365-Assess\Invoke-M365Assessment @parameters | Out-Null
             $folders = @(Get-ChildItem -LiteralPath $parameters.OutputFolder -Directory -Filter 'Assessment_*')
@@ -195,14 +212,14 @@ Describe 'Local report package rehearsal' -Tag 'ReleaseValidation' -Skip:(-not $
             Assert-PackageProvenance -Folder $folder
         }
 
-        It 'N04 A06 O12 runs the real wizard, keeps a standard package external, and recovers a sealed assessment with decisions' {
+        It 'N04 A06 O12 runs the real wizard, keeps Lightweight source files external, and recovers a sealed assessment with decisions' {
             # Preselect the section and test folder, answer the real wizard,
             # and keep the explicit compact opt-out even when toggled on.
             $inputPath = Join-Path $TestDrive 'source-decisions.json'
             New-PackageDecisions | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $inputPath
             $output = Join-Path $TestDrive 'wizard'
-            $script:answers = [Collections.Generic.Queue[string]]::new([string[]]@('contoso.com','4','1 2','',''))
-            M365-Assess\Invoke-M365Assessment -Section Tenant -OutputFolder $output -M365Environment commercial -CandidateReport -CompactReport:$false -AssessmentDecisionsPath $inputPath | Out-Null
+            $script:answers = [Collections.Generic.Queue[string]]::new([string[]]@('contoso.com','4','1 2 3','',''))
+            M365-Assess\Invoke-M365Assessment -Section Tenant -OutputFolder $output -M365Environment commercial -CompactReport:$false -AssessmentDecisionsPath $inputPath | Out-Null
             $script:answers.Count | Should -Be 0
             $folders = @(Get-ChildItem -LiteralPath $output -Directory -Filter 'Assessment_*')
             $folders.Count | Should -Be 1
@@ -258,7 +275,7 @@ Describe 'Local report package rehearsal' -Tag 'ReleaseValidation' -Skip:(-not $
         $folder = $fixture.FullName
         Get-ChildItem -LiteralPath $script:sample -File | Where-Object Extension -In '.csv','.txt' | Copy-Item -Destination $folder
         $options = @{ AssessmentFolder = $folder }
-        $null = & $script:exporter @options
+        $null = & $script:exporter @options -ReportMode Legacy
         $legacy = Read-PackageReport -Folder $folder
         $legacy.reportExtras | Should -BeNullOrEmpty
         $baseline = [System.Text.Json.Nodes.JsonNode]::Parse(($legacy | ConvertTo-Json -Depth 40 -Compress))
@@ -267,10 +284,11 @@ Describe 'Local report package rehearsal' -Tag 'ReleaseValidation' -Skip:(-not $
         $matrixPath = Join-Path $folder '_Compliance-Matrix_contoso.xlsx'
         $matrix = @(Import-Excel -Path $matrixPath -WorksheetName 'Compliance Matrix' -StartRow 2)
         $matrix.Count | Should -Be $script:expected.Count
-        foreach ($mode in 'Candidate','Private','Rollback') {
-            $candidate = $mode -ne 'Rollback'
-            $private = $mode -eq 'Private'
-            $null = & $script:exporter @options -CandidateReport:$candidate -IncludeReportSources:$private
+        foreach ($mode in 'Lightweight','Full','Legacy') {
+            $candidate = $mode -ne 'Legacy'
+            $private = $mode -eq 'Full'
+            if ($private) { $null = & $script:exporter @options }
+            else { $null = & $script:exporter @options -ReportMode $mode }
             $report = Read-PackageReport -Folder $folder -Candidate:$candidate
             if ($candidate) {
                 $report.reportExtras.run.includeReportSources | Should -Be $private

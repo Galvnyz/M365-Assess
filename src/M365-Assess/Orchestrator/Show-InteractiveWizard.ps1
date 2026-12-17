@@ -9,7 +9,9 @@ function Show-InteractiveWizard {
     [CmdletBinding()]
     param(
         [string[]]$PreSelectedSections,
-        [string]$PreSelectedOutputFolder
+        [string]$PreSelectedOutputFolder,
+        [ValidateSet('Full','Lightweight','Legacy')]
+        [string]$PreSelectedReportMode
     )
 
     # Colorblind-friendly palette
@@ -296,10 +298,13 @@ function Show-InteractiveWizard {
     # ================================================================
     $currentStep++
     $reportOptions = [ordered]@{
-        '1' = @{ Name = 'CompactReport'; Label = 'Compact Report (no cover page, executive summary, or compliance overview)'; Selected = $false }
+        '1' = @{ Name = 'CompactReport'; Label = 'Compact Report (open in Explore)'; Selected = $false }
         '2' = @{ Name = 'QuickScan';     Label = 'Quick Scan (Critical + High findings only)'; Selected = $false }
     }
 
+    if (!$PreSelectedReportMode) {
+        $reportOptions['3'] = @{ Name = 'Lightweight'; Label = 'Lightweight report (keep source records and exports separate)'; Selected = $false }
+    }
     $reportStepDone = $false
     while (-not $reportStepDone) {
         Show-Header
@@ -308,6 +313,14 @@ function Show-InteractiveWizard {
         Write-Host '  Press ENTER when done.' -ForegroundColor $cMuted
         Write-Host ''
 
+        $reportMode = if ($PreSelectedReportMode) { $PreSelectedReportMode }
+            elseif ($reportOptions['3'].Selected) { 'Lightweight' } else { 'Full' }
+        Write-Host "  Report mode: $reportMode" -ForegroundColor $cNormal
+        if ($reportMode -eq 'Full') {
+            Write-Host '  Full embeds source records and available exports. Keep the HTML private.' -ForegroundColor Yellow
+        } else {
+            Write-Host '  Source files stay separate. Findings still contain sensitive data.' -ForegroundColor $cMuted
+        }
         foreach ($key in $reportOptions.Keys) {
             $opt = $reportOptions[$key]
             $marker = if ($opt.Selected) { [char]0x25CF } else { [char]0x25CB }
@@ -363,10 +376,10 @@ function Show-InteractiveWizard {
     Write-Host "    Output:    $wizOutputFolder\" -ForegroundColor $cNormal
 
     # Report options summary
-    $reportModes = @()
+    $reportModes = @($reportMode)
     if ($reportOptions['1'].Selected) { $reportModes += 'Compact' }
     if ($reportOptions['2'].Selected) { $reportModes += 'Quick Scan' }
-    $reportDisplay = if ($reportModes.Count -gt 0) { $reportModes -join ', ' } else { 'Full report' }
+    $reportDisplay = $reportModes -join ', '
     Write-Host "    Report:    $reportDisplay" -ForegroundColor $cNormal
     Write-Host ''
     Write-Host '  Press ENTER to begin, or Q to quit.' -ForegroundColor $cPrompt
@@ -383,6 +396,7 @@ function Show-InteractiveWizard {
     $wizardResult = @{
         Section      = $selectedSections
         OutputFolder = $wizOutputFolder
+        ReportMode = $reportMode
     }
 
     # Report options

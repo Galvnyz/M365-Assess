@@ -110,7 +110,18 @@ test('E03 X03 switch grant views and navigate within the invoking result set', a
   assert.match(drawer.textContent,/How this check works/);
   assert.ok(!drawer.textContent.includes('Not recorded'));
 });
-test('O08 O09 embedded private data requires both a supported schema and explicit opt-in', () => {
+test('O08 O12 distinguish Full and Lightweight on first open and keep source warnings visible', async t => {
+  for (const full of [true,false]) {
+    const data = fixture();
+    data.reportExtras = {schemaVersion:'1.0',run:{includeReportSources:full},sources:[]};
+    const {get} = await candidate(t,data);
+    const notice = get('.private-warning');
+    assert.equal(notice.querySelector('strong').textContent,full ? 'Full report' : 'Lightweight report');
+    assert.match(notice.textContent, full ? /Keep this file private/ : /Source files stay separate/);
+  }
+});
+
+test('O08 O09 embedded private data requires both a supported schema and a declared source mode', () => {
   const data = fixture();
   data.reportExtras = {schemaVersion:'1.0', run:{includeReportSources:false},
     sources:[{rows:[['private']]}], artifacts:[{kind:'workbook',base64:'example'}]};

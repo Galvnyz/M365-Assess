@@ -100,8 +100,9 @@ For internal team review:
 
 Two redaction surfaces exist or are planned:
 
-- **Today**: collectors do not auto-redact. The HTML report includes `-WhiteLabel` to hide branding/attribution, but tenant identities are present.
-- **Planned (D4 #788)**: `-Redact` companion to `-EvidencePackage` will scrub UPNs, IPs, app IDs, and tenant display names, replacing them with stable per-tenant hashes so cross-references still resolve. Useful for sample-report preparation and incident-handling diff workflows.
+- **Full HTML** includes approved collector records and available source exports by default. This applies to working and finalized copies as well. Restrict file access accordingly.
+- **Lightweight HTML** keeps raw tables and companion files separate. The report still contains findings and evidence that can identify the tenant. White label affects branding only.
+- **Evidence packages** support separate [pattern-based redaction](../user/EVIDENCE-PACKAGE.md). Review the contents before sharing. A dedicated redacted HTML export is tracked in [#1201](https://github.com/Galvnyz/M365-Assess/issues/1201).
 
 For ad-hoc redaction today, the simplest path is:
 
