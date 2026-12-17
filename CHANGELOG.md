@@ -210,6 +210,11 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ### Fixed
 
+- **GitHub Actions template now exits with the gate's code (#1198)**. The assessment step
+  ran under `shell: pwsh` (`pwsh -Command`), which turns any non-zero exit into `1`, so
+  codes `2` and `3` were indistinguishable. It now writes the script to `$RUNNER_TEMP` and
+  runs `pwsh -File` from bash. CICD.md notes the `-Command` behaviour.
+
 - **Compromise collectors no longer backfill each other's checks**: the four Compromise
   collectors run one script in different modes. When one went Partial (for example
   Identity Protection without its scopes), the not-evaluated backfill added Unknown rows

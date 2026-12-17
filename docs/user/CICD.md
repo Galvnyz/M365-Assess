@@ -61,6 +61,11 @@ $gate = Invoke-M365Assessment -TenantId 'contoso.onmicrosoft.com' -FailOn High
 $gate.exitCode; $gate.blockingFindings
 ```
 
+Run the assessment with `pwsh -File <script>.ps1` when the pipeline needs the
+exact code. Under `pwsh -Command` (which is how a GitHub Actions `shell: pwsh`
+step runs) a non-zero exit from a script surfaces as `1`, so `2` and `3` cannot
+be told apart. Both templates use `-File`.
+
 ### `_Gate-Result.json`
 
 Written to the assessment folder before outputs are sealed, so it is part of

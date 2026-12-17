@@ -90,7 +90,10 @@ jobs:
           restore-keys: m365-baselines-${{ steps.mode.outputs.mode }}-
 
       - name: Run assessment
-        shell: pwsh
+        # bash + 'pwsh -File' so the step exits with the gate's code (0/1/2/3).
+        # A 'shell: pwsh' step runs under 'pwsh -Command', which turns every
+        # non-zero exit into 1.
+        shell: bash
         env:
           M365_TENANT_ID: ${{ secrets.M365_TENANT_ID }}
           M365_CLIENT_ID: ${{ secrets.M365_CLIENT_ID }}
@@ -100,33 +103,36 @@ jobs:
           M365_DECISIONS_JSON: ${{ secrets.M365_DECISIONS_JSON }}
           MODE: ${{ steps.mode.outputs.mode }}
         run: |
-          $certPath = Join-Path $env:RUNNER_TEMP 'm365-assess.pfx'
-          [IO.File]::WriteAllBytes($certPath, [Convert]::FromBase64String($env:M365_CERT_BASE64))
+          cat > "$RUNNER_TEMP/run-assessment.ps1" <<'PS1'
+            $certPath = Join-Path $env:RUNNER_TEMP 'm365-assess.pfx'
+            [IO.File]::WriteAllBytes($certPath, [Convert]::FromBase64String($env:M365_CERT_BASE64))
 
-          $failOn = @()
-          if ($env:FAIL_ON_SEVERITY) { $failOn += $env:FAIL_ON_SEVERITY }
-          if ($env:FAIL_ON_REGRESSION -eq 'true') { $failOn += 'Regression' }
+            $failOn = @()
+            if ($env:FAIL_ON_SEVERITY) { $failOn += $env:FAIL_ON_SEVERITY }
+            if ($env:FAIL_ON_REGRESSION -eq 'true') { $failOn += 'Regression' }
 
-          $params = @{
-            TenantId        = $env:M365_TENANT_ID
-            ClientId        = $env:M365_CLIENT_ID
-            CertificatePath = $certPath
-            OutputFolder    = './m365'
-            AutoBaseline    = $true
-            NonInteractive  = $true
-          }
-          if ($env:M365_CERT_PASSWORD) { $params.CertificatePassword = ConvertTo-SecureString $env:M365_CERT_PASSWORD -AsPlainText -Force }
-          if ($failOn) { $params.FailOn = $failOn }
-          if ($env:MODE -eq 'quick') { $params.QuickScan = $true }
-          if ($env:M365_ALERT_WEBHOOK) { $params.AlertWebhook = $env:M365_ALERT_WEBHOOK }
-          if ($env:M365_DECISIONS_JSON) {
-            $decisions = Join-Path $env:RUNNER_TEMP 'decisions.json'
-            Set-Content -Path $decisions -Value $env:M365_DECISIONS_JSON -Encoding UTF8
-            $params.AssessmentDecisionsPath = $decisions
-          }
+            $params = @{
+              TenantId        = $env:M365_TENANT_ID
+              ClientId        = $env:M365_CLIENT_ID
+              CertificatePath = $certPath
+              OutputFolder    = './m365'
+              AutoBaseline    = $true
+              NonInteractive  = $true
+            }
+            if ($env:M365_CERT_PASSWORD) { $params.CertificatePassword = ConvertTo-SecureString $env:M365_CERT_PASSWORD -AsPlainText -Force }
+            if ($failOn) { $params.FailOn = $failOn }
+            if ($env:MODE -eq 'quick') { $params.QuickScan = $true }
+            if ($env:M365_ALERT_WEBHOOK) { $params.AlertWebhook = $env:M365_ALERT_WEBHOOK }
+            if ($env:M365_DECISIONS_JSON) {
+              $decisions = Join-Path $env:RUNNER_TEMP 'decisions.json'
+              Set-Content -Path $decisions -Value $env:M365_DECISIONS_JSON -Encoding UTF8
+              $params.AssessmentDecisionsPath = $decisions
+            }
 
-          # With -FailOn and -NonInteractive the run exits with the gate's code.
-          Invoke-M365Assessment @params
+            # With -FailOn and -NonInteractive the run exits with the gate's code.
+            Invoke-M365Assessment @params
+          PS1
+          pwsh -NoProfile -NonInteractive -File "$RUNNER_TEMP/run-assessment.ps1"
 
       - name: Remove certificate
         if: always()
