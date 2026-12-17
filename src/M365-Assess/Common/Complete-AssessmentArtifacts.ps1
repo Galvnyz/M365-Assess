@@ -51,7 +51,15 @@ function Complete-AssessmentArtifacts {
             if ($Provenance.tenantNameSlug) { $packageParams['TenantName'] = $Provenance.tenantNameSlug }
             if ($Redact) {
                 $packageParams['Redact'] = $true
-                if ($Provenance.tenantNameSlug) { $packageParams['TenantDisplayName'] = $Provenance.tenantNameSlug }
+                # The real display name, not just the slug: the slug alone left
+                # the organization name in the package.
+                $names = @($Provenance.tenantDisplayName, $Provenance.tenantNameSlug) | Where-Object { $_ }
+                if ($names) { $packageParams['TenantDisplayName'] = [string[]]$names }
+                $domains = @($Provenance.tenantPrimaryDomain) | Where-Object { $_ }
+                if ($Provenance.tenantNameSlug -and $Provenance.tenantNameSlug -notmatch '^[0-9a-fA-F-]{36}$') {
+                    $domains += "$($Provenance.tenantNameSlug).onmicrosoft.com"
+                }
+                if ($domains) { $packageParams['TenantDomains'] = [string[]]$domains }
             }
             $packagePath = Export-EvidencePackage @packageParams
             Write-Host "  Evidence package written: $packagePath" -ForegroundColor DarkGray

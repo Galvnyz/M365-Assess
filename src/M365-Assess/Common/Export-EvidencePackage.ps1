@@ -28,9 +28,15 @@
     if its data cannot be redacted. Redaction is pattern based (addresses,
     IPs, GUIDs, tenant display name); it does not remove display names.
 .PARAMETER TenantDisplayName
-    When -Redact is set, all case-insensitive occurrences of this string
+    When -Redact is set, all case-insensitive occurrences of these strings
     are replaced with <tenant>. Pass the actual tenant display name from
-    the run; leave empty to skip that pass.
+    the run; the organization name in the Tenant Information CSV is added
+    automatically.
+.PARAMETER TenantDomains
+    When -Redact is set, every occurrence of these domains outside an address
+    is replaced with a <domain-...> token. The verified domains, default domain
+    and organization name recorded in the run's Tenant Information CSV are
+    added automatically.
 .OUTPUTS
     [string] Full path to the written ZIP.
 #>
@@ -53,7 +59,10 @@ function Export-EvidencePackage {
         [switch]$Redact,
 
         [Parameter()]
-        [string]$TenantDisplayName
+        [string[]]$TenantDisplayName,
+
+        [Parameter()]
+        [string[]]$TenantDomains
     )
 
     if (-not (Test-Path -Path $AssessmentFolder -PathType Container)) {
@@ -73,6 +82,27 @@ function Export-EvidencePackage {
         # cannot be reversed by hashing guessed UPNs, and never match the
         # tokens of another package. The salt is not written anywhere.
         $redactionSalt = New-RedactionSalt
+
+        # The run's own tenant record names the organization and every
+        # verified domain, so redaction does not depend on the caller
+        # passing them all.
+        $names = [System.Collections.Generic.List[string]]::new()
+        $domains = [System.Collections.Generic.List[string]]::new()
+        foreach ($n in @($TenantDisplayName)) { if ($n) { $names.Add($n) } }
+        foreach ($d in @($TenantDomains)) { if ($d) { $domains.Add($d) } }
+        $tenantCsv = @(Get-ChildItem -LiteralPath $AssessmentFolder -File -Filter '*Tenant-Info*.csv' -ErrorAction SilentlyContinue |
+            Where-Object { -not ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) })
+        foreach ($csv in $tenantCsv) {
+            foreach ($row in @(Import-Csv -LiteralPath $csv.FullName -ErrorAction SilentlyContinue)) {
+                if ($row.PSObject.Properties['OrgDisplayName'] -and $row.OrgDisplayName) { $names.Add([string]$row.OrgDisplayName) }
+                if ($row.PSObject.Properties['DefaultDomain'] -and $row.DefaultDomain) { $domains.Add([string]$row.DefaultDomain) }
+                if ($row.PSObject.Properties['VerifiedDomains'] -and $row.VerifiedDomains) {
+                    foreach ($d in ([string]$row.VerifiedDomains -split '[;,\s]+')) { if ($d) { $domains.Add($d) } }
+                }
+            }
+        }
+        $TenantDisplayName = @($names | Select-Object -Unique)
+        $TenantDomains = @($domains | Select-Object -Unique)
     }
 
     # Resolve filename + staging dir
@@ -140,7 +170,7 @@ function Export-EvidencePackage {
                 $redactionNotes.Add('The source inventory could not be verified. The matrix and source CSVs were omitted.')
             }
             if ($Redact) {
-                $redactedHtml = ConvertTo-RedactedReportHtml -Html $htmlText -TenantDisplayName $TenantDisplayName -Salt $redactionSalt
+                $redactedHtml = ConvertTo-RedactedReportHtml -Html $htmlText -TenantDisplayName $TenantDisplayName -TenantDomains $TenantDomains -Salt $redactionSalt
                 if ($null -ne $redactedHtml) {
                     if ($candidateReport) {
                         $redactionNotes.Add('Candidate report rebuilt without source tables, attachments, decisions or local edits.')
@@ -215,7 +245,7 @@ function Export-EvidencePackage {
         $findingsJson = if ($allFindings.Count) { $allFindings | ConvertTo-Json -Depth 6 } else { '[]' }
         if ($Redact) {
             $findingsJson = if ($allFindings.Count -gt 0) {
-                ConvertTo-RedactedJson -Json $findingsJson -TenantDisplayName $TenantDisplayName -Salt $redactionSalt -ForFile
+                ConvertTo-RedactedJson -Json $findingsJson -TenantDisplayName $TenantDisplayName -TenantDomains $TenantDomains -Salt $redactionSalt -ForFile
             }
             else {
                 '[]'
@@ -242,7 +272,7 @@ function Export-EvidencePackage {
         }
         if ($permContent -and $Redact) {
             try {
-                $permContent = ConvertTo-RedactedJson -Json $permContent -TenantDisplayName $TenantDisplayName -Salt $redactionSalt -ForFile
+                $permContent = ConvertTo-RedactedJson -Json $permContent -TenantDisplayName $TenantDisplayName -TenantDomains $TenantDomains -Salt $redactionSalt -ForFile
             } catch {
                 $permContent = $null
                 $redactionNotes.Add('Permissions omitted because the permission data could not be redacted.')
@@ -255,6 +285,46 @@ function Export-EvidencePackage {
             Set-Content -Path $permDst -Value '{ "note": "No permissions deficit data available; run with delegated or app-only auth that includes Application.Read.All to populate." }' -Encoding UTF8
         }
         $stagedFiles.Add($permDst)
+
+        # 1d2. Machine-readable outputs: OSCAL assessment results (#960) and
+        # the CI gate verdict (#954). They are built from the assessment
+        # folder, so they ship only with a verified original report.
+        $oscalFiles = @(Get-ChildItem -LiteralPath $AssessmentFolder -File -Filter '_Assessment-OSCAL-*.json' -ErrorAction SilentlyContinue |
+            Where-Object { $_.Name -match '^_Assessment-OSCAL-[a-z0-9-]+\.json$' -and -not ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) } |
+            Sort-Object -Property Name)
+        $gateSrc = Get-Item -LiteralPath (Join-Path -Path $AssessmentFolder -ChildPath '_Gate-Result.json') -ErrorAction SilentlyContinue
+        if ($gateSrc -and ($gateSrc.Attributes -band [IO.FileAttributes]::ReparsePoint)) { $gateSrc = $null }
+        $machineFiles = @($oscalFiles) + @($gateSrc | Where-Object { $_ })
+        if ($machineFiles.Count -and ($untrustedReport -or $candidateReport)) {
+            $redactionNotes.Add('OSCAL and gate results were omitted because they could not be tied to the report in this package.')
+            $machineFiles = @()
+        }
+        $uuidMap = @{}
+        $oscalStaged = [System.Collections.Generic.List[string]]::new()
+        $gateStaged = $false
+        foreach ($src in $machineFiles) {
+            $isOscal = $src.Name -like '_Assessment-OSCAL-*'
+            $dstName = if ($isOscal) { $src.Name -replace '^_Assessment-OSCAL-', 'oscal-assessment-results-' } else { 'gate-result.json' }
+            $content = Get-Content -LiteralPath $src.FullName -Raw
+            if ($Redact) {
+                try {
+                    $content = if ($isOscal) {
+                        ConvertTo-RedactedOscalJson -Json $content -TenantDisplayName $TenantDisplayName -TenantDomains $TenantDomains -Salt $redactionSalt -UuidMap $uuidMap
+                    }
+                    else {
+                        ConvertTo-RedactedJson -Json $content -TenantDisplayName $TenantDisplayName -TenantDomains $TenantDomains -Salt $redactionSalt -ForFile
+                    }
+                }
+                catch {
+                    $redactionNotes.Add("$dstName was omitted because it could not be redacted.")
+                    continue
+                }
+            }
+            $dst = Join-Path -Path $tempDir -ChildPath $dstName
+            Set-Content -Path $dst -Value $content -Encoding UTF8 -NoNewline
+            $stagedFiles.Add($dst)
+            if ($isOscal) { $oscalStaged.Add($dstName) } else { $gateStaged = $true }
+        }
 
         # 1e. run-metadata.json
         $manifestPsd = Join-Path -Path $PSScriptRoot -ChildPath '..\M365-Assess.psd1'
@@ -276,6 +346,8 @@ function Export-EvidencePackage {
             redactionApplied      = [bool]$Redact
             redactionNotes        = @($redactionNotes)
             findingCount          = $allFindings.Count
+            oscalResults          = @($oscalStaged)
+            gateResultIncluded    = $gateStaged
         }
         $runMetaPath = Join-Path -Path $tempDir -ChildPath 'run-metadata.json'
         $runMeta | ConvertTo-Json -Depth 4 | Set-Content -Path $runMetaPath -Encoding UTF8
@@ -333,7 +405,7 @@ Registry data version: $registryDataVersion
 - ``compliance-matrix.xlsx`` -- framework crosswalk + evidence sheets$(if ($Redact) { ' (omitted from redacted packages)' })
 - ``findings.json`` -- structured findings with evidence schema (D1 #785)
 - ``permissions-summary.json`` -- per-section app-role / scope coverage
-- ``run-metadata.json`` -- run identifier, version, redaction state
+$(if ($oscalStaged.Count) { "- ``oscal-assessment-results-<framework>.json`` -- OSCAL 1.1.3 assessment results ($($oscalStaged.Count) file(s))`n" })$(if ($gateStaged) { "- ``gate-result.json`` -- CI gate verdict and exit code`n" })- ``run-metadata.json`` -- run identifier, version, redaction state
 - ``known-limitations.md`` -- generic caveats; finding-specific limitations
   live in the ``Limitations`` field of each finding
 - ``manifest.json`` -- SHA-256 hash per file in this package

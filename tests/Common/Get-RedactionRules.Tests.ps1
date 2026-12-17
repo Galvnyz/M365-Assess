@@ -85,6 +85,40 @@ Describe 'Invoke-RedactionRules (D4 #788)' {
         }
     }
 
+    Context 'Tenant domains and guest accounts (#1197)' {
+        It 'should redact a guest UPN whole, including the #EXT# marker' {
+            $out = Invoke-RedactionRules -Text 'Guest: jane_example.com#EXT#@fabrikam.onmicrosoft.com' -TenantDomains 'fabrikam.onmicrosoft.com'
+            $out | Should -Match '^Guest: <user-[0-9a-f]{8}>$'
+            $out | Should -Not -Match 'EXT|fabrikam|jane'
+        }
+
+        It 'should redact bare tenant domains outside addresses' {
+            $out = Invoke-RedactionRules -Text 'SPF missing for fabrikam.com and mail.fabrikam.com' -TenantDomains 'fabrikam.com'
+            $out | Should -Not -Match 'fabrikam'
+            $out | Should -Match '<domain-[0-9a-f]{8}>'
+        }
+
+        It 'should redact the SharePoint hosts implied by the initial domain' {
+            $text = 'https://fabrikam-admin.sharepoint.com and https://fabrikam-my.sharepoint.com/personal'
+            $out = Invoke-RedactionRules -Text $text -TenantDomains 'fabrikam.onmicrosoft.com'
+            $out | Should -Not -Match 'fabrikam'
+        }
+
+        It 'should not redact a longer domain that merely ends with a tenant domain label' {
+            $out = Invoke-RedactionRules -Text 'notfabrikam.com is unrelated' -TenantDomains 'fabrikam.com'
+            $out | Should -Be 'notfabrikam.com is unrelated'
+        }
+
+        It 'should redact every tenant display name given' {
+            $out = Invoke-RedactionRules -Text 'Fabrikam Holdings (fabrikam) report' -TenantDisplayName 'Fabrikam Holdings', 'fabrikam'
+            $out | Should -Be '<tenant> (<tenant>) report'
+        }
+
+        It 'should ignore display names shorter than three characters' {
+            Invoke-RedactionRules -Text 'a b c' -TenantDisplayName 'a' | Should -Be 'a b c'
+        }
+    }
+
     Context 'edge cases' {
         It 'returns an empty string unchanged' {
             Invoke-RedactionRules -Text '' | Should -Be ''

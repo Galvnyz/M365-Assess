@@ -32,9 +32,13 @@ The package is written next to the assessment folder as `<TenantName>_EvidencePa
 ├── compliance-matrix.xlsx     # Framework crosswalk + Evidence Details sheet (left out with -Redact)
 ├── findings.json              # Aggregated findings with structured evidence schema
 ├── permissions-summary.json   # Per-section app-role / scope deficits (B2)
+├── oscal-assessment-results-<framework>.json  # OSCAL 1.1.3 results, when the run used -OscalFramework
+├── gate-result.json           # CI gate verdict and exit code, when the run used -FailOn
 ├── run-metadata.json          # Run identifier, version, redaction state
 └── known-limitations.md       # Generic caveats (finding-specific limitations live in findings.json)
 ```
+
+The OSCAL and gate files are copied from the assessment folder (`_Assessment-OSCAL-<framework>.json`, `_Gate-Result.json`) only when they exist and the package has a single, verified original report. `run-metadata.json` lists them under `oscalResults` and `gateResultIncluded`.
 
 `manifest.json` is intentionally **not** a self-entry -- it's the verification source for everything else. An auditor recomputes hashes locally and compares.
 
@@ -60,11 +64,14 @@ If any file has been modified post-extraction, the comparison fails. The manifes
 
 | Category | Pattern | Replaced with |
 |---|---|---|
-| UPNs / email addresses | `[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}` | `<user-{16-hex}>` |
+| UPNs / email addresses (guest `#EXT#` UPNs included) | `[A-Za-z0-9._%+#-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}` | `<user-{16-hex}>` |
+| Tenant domains | Verified, default and initial domains, plus the `<prefix>.sharepoint.com`, `-admin` and `-my` hosts | `<domain-{16-hex}>` |
 | IPv4 addresses | Standard 4-octet form | `<ip-{16-hex}>` |
 | IPv6 addresses | Full and `::`-compact forms | `<ip-{16-hex}>` |
 | GUIDs | `8-4-4-4-12` format | `<guid-{16-hex}>` |
-| Tenant display name | Literal match (case-insensitive) | `<tenant>` |
+| Tenant display name | Literal match (case-insensitive) of the organization name and the tenant prefix | `<tenant>` |
+
+The tenant names and domains come from the run itself: the organization name, verified domains and default domain in `01-Tenant-Info.csv`, plus any `-TenantDisplayName` / `-TenantDomains` passed to `Export-EvidencePackage`.
 
 Tokens are keyed hashes: `HMAC-SHA-256(key, value.ToLowerInvariant())` truncated to 16 hex characters, with a random key generated for each package and never stored. The same plaintext always produces the same token within a package, which preserves join keys for cross-finding correlation:
 
@@ -76,13 +83,15 @@ The auditor can reason about the user's posture without knowing the underlying U
 
 - **findings.json** and **permissions-summary.json** -- every string value is redacted.
 - **executive-report.html** -- the report's embedded data (`window.REPORT_DATA`) is parsed and every string value is redacted with the same rules and the same key. The report application code and styles are not touched. If the data cannot be located or parsed, the report is left out of the package and `run-metadata.json` says so; an unredacted report is never included.
+- **`oscal-assessment-results-<framework>.json`** -- every string value is redacted, the tenant name the exporter wrote into titles is replaced with `<tenant>`, and the OSCAL identifiers (`uuid`, `*-uuid`, `#uuid` links) are swapped for random UUIDs so the document still validates against the OSCAL schema and its cross-references still resolve. The source identifiers are derived from the tenant id, so they are not kept.
+- **gate-result.json** -- every string value is redacted (collector errors can carry addresses and tenant ids).
 - **compliance-matrix.xlsx** -- left out of a redacted package. A workbook cannot be redacted reliably in place. Share it separately only if the recipient may see tenant identifiers.
 
 `run-metadata.json` lists anything that was omitted under `redactionNotes`.
 
 ### What is NOT redacted
 
-- **Display names and free text.** Redaction is pattern based. A person's display name, a group or application name, or a domain written without an address does not match any pattern and is left as it is. Review the package before sharing it outside your organisation.
+- **Display names and free text.** Redaction is pattern based. A person's display name, or a group or application name does not match any pattern and is left as it is. Domains other than the tenant's own are also left as they are. Review the package before sharing it outside your organisation.
 - **CheckId values** -- these are public registry identifiers, not tenant-specific.
 - **Setting names, framework controlIds, remediation guidance** -- all from the public control registry.
 
