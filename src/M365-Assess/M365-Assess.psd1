@@ -3,7 +3,7 @@
     # Generated: 2026-03-08
 
     RootModule        = 'M365-Assess.psm1'
-    ModuleVersion     = '2.15.0'
+    ModuleVersion     = '2.16.0'
     GUID              = 'f7e3b2a1-4c5d-6e8f-9a0b-1c2d3e4f5a6b'
     Author            = 'Galvnyz'
     CompanyName       = 'Community'
@@ -276,7 +276,7 @@
             IconUri      = 'https://raw.githubusercontent.com/Galvnyz/M365-Assess/main/src/M365-Assess/assets/m365-assess-logo.png'
             LicenseUri   = 'https://github.com/Galvnyz/M365-Assess/blob/main/LICENSE'
             ProjectUri   = 'https://galvnyz.com/tools/m365-assess'
-            ReleaseNotes = 'v2.15.0 - Compromise indicators, honest Unknown results, and report accuracy. UPGRADE: the user summary CSV column WithMFA is renamed SignedIn; checks whose data could not be read now report Unknown instead of Pass/Fail. ADDED: opt-in -Section Compromise with six compromise indicator checks and a coverage guard. CHANGED: posture tiles derived from findings and collector coverage; one-line collection status; assessor decisions hidden by default. SECURITY: XLSX/CSV formula injection neutralised; -EvidencePackage -Redact now redacts the embedded HTML data and omits the XLSX. FIXED: GUID -TenantId output folder, single-member array counts, group-held Global Administrator roles, Entra paging caps, console status symbols, contradictory report numbers, and Teams checks under app-only auth. See CHANGELOG.md.'
+            ReleaseNotes = 'v2.16.0 - The six-view offline report now defaults to Full. It embeds source records and available Excel and JSON exports. Keep all copies private. Use -ReportMode Lightweight for separate files or -ReportMode Legacy for the previous interface. Review open checks and evidence in Briefing, plan work in Actions and inspect coverage in Assessment. Adds Power Platform checks, CIS Microsoft 365 v7, more compromise indicators, OSCAL exports, CI gates and drift alerts. See CHANGELOG.md for permission changes, fixes and upgrade guidance.'
         }
     }
 }

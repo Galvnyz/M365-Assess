@@ -4,9 +4,26 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ## [Unreleased]
 
-### Report default
+## [2.16.0] - 2026-12-17
 
-- **Full is now the default (#1182).** The redesigned offline report embeds approved CSV records and available workbook and bridge exports. Protect the HTML and all saved copies. Choose `-ReportMode Lightweight` to leave these files separate or `-ReportMode Legacy` for the previous renderer. Neither mode redacts findings.
+The six-view offline report is now the default. This release also completes
+**Compromise Indicators**, adds Power Platform and Copilot checks, and brings
+OSCAL exports, assessment gates and drift alerts to automated runs.
+
+### Upgrade notes
+
+- **Keep Full reports private.** The default HTML includes approved CSV records
+  and available workbook and bridge JSON exports. Working and finalized copies
+  retain those files. Choose `-ReportMode Lightweight` to keep sources separate.
+  Both modes contain sensitive findings. Use `-ReportMode Legacy` for the previous
+  interface during this release. Existing HTML files stay unchanged (#1202, #1210).
+- **Review collection access.** Power Platform needs app-only access and one-time
+  registration. The optional Compromise section adds Identity Protection and
+  audit permissions. See the setup and consent changes below (#1165, #1167).
+- **Check existing baselines.** Missing evidence can now produce Unknown. The
+  Changes view flags a loss of assurance when a previously passing check can no
+  longer be evaluated. Review incomplete collection before interpreting score
+  changes (#1115, #1118).
 
 ### Added
 - **Evidence package carries OSCAL and gate results (#1193)**. `-EvidencePackage` now
@@ -216,6 +233,12 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ### Changed
 
+- **Briefing and Actions.** Expand the top priority, a chart count or the critical
+  checks list to review evidence in place. The chart counts open checks across
+  all priorities in the featured lane. The collection indicator opens
+  **Assessment → Collection** for errors and excluded sources. Actions opens the
+  **Now**, **Next** and **Later** roadmap, with **List** available for focused
+  review. Compact and Comfortable spacing apply across all six views.
 - **ISO 27001 view labelled as Annex A reference controls (#871)**: the `iso-27001`
   framework is now "ISO/IEC 27001:2022 Annex A (reference controls)", and its description
   says a Fail is not a certification finding. ISO 27001 and ISO 27002 keep the same control
@@ -323,11 +346,6 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
   finding's MITRE ATT&CK panel now reads the framework mapping: it lists the
   parent techniques when there are eight or fewer, otherwise their count.
 
-### Removed
-
-- `Export-ComplianceOverview`, the pre-React compliance overview renderer. Nothing
-  called it, so the licence-gating list it read never reached a report (#1052).
-
 - **Baseline drift compared the wrong rows and hid lost assurance** (#1051):
   rows were paired on the sub-numbered CheckId, which follows collection order,
   so adding, removing or reordering one policy compared others against the wrong
@@ -336,17 +354,6 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
   reported as **Loss of assurance** instead of Modified, and across registry
   versions a check the registry still defines that produced no rows is Removed,
   not SchemaRemoved.
-
-- **More checks passed on data that could not be read** (#1048):
-  `EXO-SHAREDMBX-001` counted a shared mailbox whose account lookup failed as
-  disabled, and read only the first 100 shared mailboxes; it now reads all of
-  them and reports Unknown when any account could not be checked. The Critical
-  Exposure admin checks (`ENTRA-STALEADMIN-001`, `ENTRA-SYNCADMIN-001`,
-  `CA-EXCLUSION-001`, `ENTRA-ROLEGROUP-001`) passed on whichever admin roles
-  were readable; they now report Unknown when a role lookup failed, and admins
-  whose sign-in activity could not be read are no longer listed as never
-  signed in. `ENTRA-ADMIN-004` reports Unknown instead of disappearing when the
-  Global Administrator list or registration lookup cannot be read.
 
 - **More checks passed on data that could not be read** (#1048):
   `EXO-SHAREDMBX-001` counted a shared mailbox whose account lookup failed as
@@ -389,6 +396,11 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
   a collector stops with an error or its service is not connected. The HTML
   report, the JSON and the XLSX all include these rows, and a collector with any
   not-evaluated row is shown as Partial.
+
+### Removed
+
+- `Export-ComplianceOverview`, the pre-React compliance overview renderer. Nothing
+  called it, so the licence-gating list it read never reached a report (#1052).
 
 ## [2.15.0] - 2026-12-16
 
