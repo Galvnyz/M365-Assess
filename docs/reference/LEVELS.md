@@ -63,5 +63,5 @@ If you want to assert that a specific check applies at L2, look at its `profiles
 ## See also
 
 - #844 — the original "L2 ⊇ L3" inverted chip bug. The chip is gone; this doc locks down the per-check semantic to prevent the same misframing from coming back via a "fix it in code" patch.
-- `docs/SCORING.md` — denominator math (separate concern; profile chips affect WHICH checks count toward the denominator, not the math itself)
+- [`SCORING.md`](../user/SCORING.md) — denominator math (separate concern; profile chips affect WHICH checks count toward the denominator, not the math itself)
 - `controls/frameworks/cis-m365-v6.json`, `cmmc.json` — per-framework JSON metadata; `groupBy` taxonomy is unrelated to levels but lives alongside

@@ -6,30 +6,30 @@ The HTML report includes a **Compliance Overview** section that maps all assesse
 
 ## Supported Frameworks
 
-| Framework | Controls | Type |
-|-----------|----------|------|
-| CIS M365 E3 Level 1 | 86 | CIS Benchmark v6.0.1 compliance score |
-| CIS M365 E3 Level 2 | 34 | CIS Benchmark v6.0.1 compliance score |
-| CIS M365 E5 Level 1 | 97 | CIS Benchmark v6.0.1 compliance score |
-| CIS M365 E5 Level 2 | 43 | CIS Benchmark v6.0.1 compliance score |
-| NIST 800-53 Rev 5 | 1,189 | Coverage mapping |
-| NIST CSF 2.0 | 106 | Coverage mapping |
-| NIST SP 800-171 Rev 2 | 110 | Coverage mapping |
-| ISO 27001:2022 | 93 | Coverage mapping |
-| ISO/IEC 27017:2015 | 132 | Coverage mapping |
-| DISA STIG | 148 | Coverage mapping |
-| PCI DSS v4.0.1 | 64 | Coverage mapping |
-| CMMC 2.0 | 110 | Coverage mapping |
-| HIPAA Security Rule | 45 | Coverage mapping |
-| CISA SCuBA | 80 | Coverage mapping |
-| SOC 2 TSC | varies | Coverage mapping |
-| FedRAMP | varies | Coverage mapping |
-| Essential Eight | 8 | Coverage mapping |
-| CIS Controls v8 | 153 | Coverage mapping |
-| MITRE ATT&CK | varies | Coverage mapping |
-| EU NIS2 | 30 | Coverage mapping |
-| EU GDPR | 99 | Coverage mapping |
-| Entra ID STIG V1R1 | 10 | DISA security controls for Entra ID |
+| Framework | Id | Controls | Profiles / levels |
+|-----------|----|----------|-------------------|
+| CIS Microsoft 365 Foundations Benchmark v7.0.0 | `cis-m365-v7` | 160 | E3-L1, E3-L2, E5-L1, E5-L2 |
+| NIST SP 800-53 Rev 5 | `nist-800-53` | 1,189 | Low, Moderate, High, Privacy |
+| NIST Cybersecurity Framework 2.0 | `nist-csf` | 106 | — |
+| ISO/IEC 27001:2022 Annex A (reference controls) | `iso-27001` | 93 | — |
+| DISA STIG: Microsoft Entra ID | `stig` | 10 | — |
+| ISO/IEC 27002:2022 | `iso-27002` | 93 | — |
+| PCI DSS v4.0.1 | `pci-dss` | 63 | — |
+| CMMC 2.0 | `cmmc` | 110 | L1, L2, L3 |
+| HIPAA | `hipaa` | 59 | — |
+| CISA Secure Cloud Business Applications (SCuBA) | `cisa-scuba` | 112 | — |
+| SOC 2 Trust Services Criteria | `soc2` | 11 | — |
+| ASD Essential Eight | `essential-eight` | 24 | ML1, ML2, ML3 |
+| CIS Controls v8.1 | `cis-controls-v8` | 153 | IG1, IG2, IG3 |
+| FedRAMP Rev 5 | `fedramp` | 325 | LI-SaaS, Low, Moderate, High |
+| MITRE ATT&CK | `mitre-attack` | 201 | — |
+| EU GDPR | `gdpr` | 99 | — |
+| ISO/IEC 27017:2015 | `iso-27017` | 132 | — |
+| NIST SP 800-171 Rev. 2 | `nist-800-171` | 110 | — |
+| EU NIS2 | `nis2` | 30 | — |
+| CIS Microsoft 365 Foundations Benchmark v6.0.1 | `cis-m365-v6` | 139 | E3-L1, E3-L2, E5-L1, E5-L2 |
+
+The report and XLSX read these definitions from `controls/frameworks/*.json`, one file per framework. Use the id with `-HeadlineFramework` to choose the framework the Executive Briefing leads with.
 
 **CIS profiles** show a compliance score (pass rate against benchmarked controls). Other frameworks show coverage mapping, indicating which of your assessed findings align to that framework's controls.
 
@@ -44,7 +44,7 @@ The report's Compliance Overview pane provides:
 
 ### License-Aware Check Gating
 
-Added in v1.5.0. When the assessment detects that a tenant lacks a specific service plan (e.g., `AAD_PREMIUM_P2` for Conditional Access authentication strengths), it skips checks that require that plan and marks them as "Not Licensed" in the report. This prevents false negatives for features the tenant cannot use. 25 checks are mapped to specific service plans in `controls/registry.json` via the `requiredServicePlans` field.
+When the assessment detects that a tenant lacks a specific service plan (e.g., `AAD_PREMIUM_P2` for Conditional Access authentication strengths), it skips checks that require that plan and marks them as `NotLicensed` in the report. This prevents false negatives for features the tenant cannot use. 25 checks are mapped to specific service plans in `controls/licensing-overlay.json`.
 
 ### Quick Scan Mode
 
@@ -52,7 +52,7 @@ The `-QuickScan` switch limits the assessment to Critical and High severity chec
 
 ### Application Security Cluster
 
-21 new `ENTRA-ENTAPP-*` checks audit enterprise application security including dangerous permissions, consent grants, credential hygiene, and app ownership.
+24 `ENTRA-ENTAPP-*` checks audit enterprise application security including dangerous permissions, consent grants, credential hygiene, and app ownership.
 
 ### Value Opportunity Analysis
 
@@ -65,7 +65,7 @@ Every security check has a unique identifier following the pattern `{COLLECTOR}-
 ```
 ENTRA-ADMIN-001      Entra ID admin role check #1
 EXO-FORWARD-001      Exchange Online forwarding check #1
-DEFENDER-SAFELINK-001  Defender Safe Links check #1
+DEFENDER-SAFELINKS-001 Defender Safe Links check #1
 ```
 
 Individual settings within a check get sub-numbered for traceability:
@@ -76,7 +76,7 @@ ENTRA-ADMIN-001.2    Second setting assessed under ENTRA-ADMIN-001
 ```
 
 <!-- registry-stats:checks:begin -->
-The assessment suite runs **319 security checks** across **18 collector families** (Backup, CAEvaluator, Compliance, CompromiseHunt, CriticalExposure, Defender, DNS, EntApp, Entra, ExchangeOnline, Forms, Intune, PowerBI, PowerPlatform, PurviewRetention, SharePoint, StrykerReadiness, Teams), each mapped to one or more compliance frameworks. The registry holds 319; the other 0 are mapped but not built yet.
+The assessment suite runs **319 security checks** across **18 collector families** (Backup, CAEvaluator, Compliance, CompromiseHunt, CriticalExposure, Defender, DNS, EntApp, Entra, ExchangeOnline, Forms, Intune, PowerBI, PowerPlatform, PurviewRetention, SharePoint, StrykerReadiness, Teams), each mapped to one or more compliance frameworks.
 <!-- registry-stats:checks:end -->
 
 ## Control Registry
@@ -98,21 +98,28 @@ Framework mappings are stored in two locations:
 
 ```
 controls/
-  registry.json              # Master registry (292 entries) -- contains all framework mappings inline
+  registry.json              # Master registry -- contains all framework mappings inline
   sync-scope.json            # M365 collector allowlist applied by the CheckID sync
-  frameworks/
-    cis-m365-v6.json         # CIS M365 v6.0.1 benchmark profiles
-    soc2-tsc.json            # SOC 2 Trust Services Criteria
+  frameworks/                # One definition per framework (20 files, auto-discovered)
+    cis-m365-v7.json         # Label, control count, scoring method, profiles / levels
+    nist-800-53-r5.json
+    ...
 ```
 
-The master `registry.json` contains all framework mappings embedded in each control entry. The `frameworks/` directory holds supplemental profile definitions for frameworks that need additional metadata (CIS license/level profiles, SOC 2 audit evidence mappings).
+The master `registry.json` contains all framework mappings embedded in each control entry. Each file in `frameworks/` tells the report how to present one framework: its label, total control count, scoring method, and profiles or levels such as CIS E3-L1 or CMMC L2.
 
 ## XLSX Compliance Matrix
 
-In addition to the HTML report, the assessment exports an Excel workbook (`_Compliance-Matrix_<Tenant>.xlsx`) with two sheets:
+In addition to the HTML report, the assessment exports an Excel workbook (`_Compliance-Matrix_<Tenant>.xlsx`). The main sheets:
 
 1. **Compliance Matrix** - One row per finding with all framework mappings, color-coded status cells
 2. **Summary** - Pass/fail counts and pass rate per framework
+3. **Grouped by Profile** - Findings grouped by framework profile or level
+4. **Remediation Roadmap** - Actionable findings in Now / Next / Later order
+5. **Evidence Details** - Source, method and limitations behind each result
+6. **Collection Status** - Which collectors ran, with item counts and errors
+
+Further sheets appear when they apply: **Verification**, **Drift** (with a baseline comparison), **Assessor Decisions** (with `-AssessmentDecisionsPath`) and **Compromise Indicators** (with `-Section Compromise`).
 
 The XLSX export requires the [ImportExcel](https://github.com/dfinke/ImportExcel) module:
 

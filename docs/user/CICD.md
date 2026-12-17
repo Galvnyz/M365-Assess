@@ -74,7 +74,7 @@ the provenance hashes.
   "outcome": "FindingsOverThreshold",
   "exitCode": 2,
   "counts": { "blocking": 4, "waived": 1, "regressed": 0, "regressedWaived": 0, "failedCollectors": 0 },
-  "blockingFindings": [ { "checkId": "ENTRA-ADMIN-MFA-001.1", "severity": "critical", "status": "Fail" } ],
+  "blockingFindings": [ { "checkId": "ENTRA-ADMIN-004.1", "severity": "critical", "status": "Fail" } ],
   "regressions": [],
   "failedCollectors": [],
   "baseline": { "evaluated": true, "label": "auto_2026-12-16T06-00-12" },

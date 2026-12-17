@@ -68,7 +68,7 @@ Power BI to the `USGovHigh` environment.
 Run the consent helper once per tenant:
 
 ```powershell
-.\src\M365-Assess\Setup\Grant-M365AssessConsent.ps1
+Grant-M365AssessConsent -TenantId 'contoso.onmicrosoft.us' -AdminUpn 'admin@contoso.onmicrosoft.us' -CreateNew
 ```
 
 The script reads the active `Get-MgContext` and routes consent calls to

@@ -52,7 +52,7 @@ Most sections are marked **Expected** outside Commercial — the underlying APIs
 
 ### Security (Defender suite)
 
-Defender for Office 365 P2 features (Safe Links advanced hunting, Safe Attachments dynamic delivery, automated investigation and response) historically lag in GCC High and DoD by 1-2 quarters. The collector emits `NotLicensed` (per `docs/CHECK-STATUS-MODEL.md`) when a feature isn't reachable, so check results stay honest in those clouds. Concrete gaps surfaced today:
+Defender for Office 365 P2 features (Safe Links advanced hunting, Safe Attachments dynamic delivery, automated investigation and response) historically lag in GCC High and DoD by 1-2 quarters. The collector emits `NotLicensed` (per [`CHECK-STATUS-MODEL.md`](CHECK-STATUS-MODEL.md)) when a feature isn't reachable, so check results stay honest in those clouds. Concrete gaps surfaced today:
 
 - `DEFENDER-SAFELINKS-001` and `DEFENDER-SAFEATTACH-001` emit `NotLicensed` when the underlying cmdlets / APIs aren't present (handled in `Security/DefenderSafeAttLinksChecks.ps1`)
 - `DEFENDER-ZAP-001` (ZAP for Teams) requires Defender for Office 365 P2; emits `NotLicensed` on shorter-license tenants regardless of cloud
