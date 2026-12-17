@@ -1,0 +1,1919 @@
+{
+  "assessment-results": {
+    "uuid": "05af7e7d-e7f8-58d4-bd70-45aa265e791c",
+    "metadata": {
+      "title": "M365-Assess assessment results: contoso",
+      "last-modified": "2026-12-17T06:05:00Z",
+      "version": "2.15.0",
+      "oscal-version": "1.1.3",
+      "props": [
+        {
+          "name": "bridge-schema-version",
+          "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+          "value": "1.1"
+        }
+      ],
+      "roles": [
+        {
+          "id": "assessor",
+          "title": "Assessor"
+        }
+      ],
+      "parties": [
+        {
+          "uuid": "f397bed9-3f43-52c8-9bde-2d917e81c8fb",
+          "type": "organization",
+          "name": "M365-Assess (automated)"
+        }
+      ]
+    },
+    "import-ap": {
+      "href": "#e94f67ae-e19e-5c0f-9fb1-79e0e2226f5b",
+      "remarks": "Placeholder: replace with the authoritative assessment plan before submission."
+    },
+    "results": [
+      {
+        "uuid": "14cda61d-d563-51c4-b8ae-e2fa565c40ca",
+        "title": "M365-Assess automated assessment (NIST SP 800-53 Rev. 5)",
+        "description": "Automated, read-only configuration assessment of the Microsoft 365 tenant by M365-Assess v2.15.0. Findings are per NIST SP 800-53 Rev. 5 control and reflect only the Microsoft 365 configuration checks mapped to each control (2 satisfied, 25 not satisfied). Controls without a determinable check are listed as reviewed without a finding.",
+        "start": "2026-12-17T06:00:00Z",
+        "props": [
+          {
+            "name": "framework",
+            "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+            "value": "nist-800-53"
+          },
+          {
+            "name": "unmapped-checks",
+            "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+            "value": "0"
+          }
+        ],
+        "local-definitions": {
+          "components": [
+            {
+              "uuid": "00306775-f2dc-548a-b00d-4731c13762da",
+              "type": "service",
+              "title": "Microsoft 365 tenant contoso",
+              "description": "The Microsoft 365 tenant whose configuration was assessed.",
+              "props": [
+                {
+                  "name": "tenant-id",
+                  "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                  "value": "00000000-0000-0000-0000-000000000000"
+                }
+              ],
+              "status": {
+                "state": "operational"
+              }
+            }
+          ],
+          "assessment-assets": {
+            "components": [
+              {
+                "uuid": "463f8bf9-8890-5357-a25c-7e7621714f83",
+                "type": "software",
+                "title": "M365-Assess",
+                "description": "Read-only PowerShell security assessment tool for Microsoft 365.",
+                "props": [
+                  {
+                    "name": "version",
+                    "value": "2.15.0"
+                  }
+                ],
+                "links": [
+                  {
+                    "href": "https://github.com/Galvnyz/M365-Assess",
+                    "rel": "homepage"
+                  }
+                ],
+                "status": {
+                  "state": "operational"
+                }
+              }
+            ],
+            "assessment-platforms": [
+              {
+                "uuid": "97a3ab87-76df-5a51-8be4-cb0cef13aa2f",
+                "title": "M365-Assess",
+                "uses-components": [
+                  {
+                    "component-uuid": "463f8bf9-8890-5357-a25c-7e7621714f83"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "reviewed-controls": {
+          "description": "Controls with at least one mapped M365-Assess check in this run (NIST SP 800-53 Rev. 5).",
+          "control-selections": [
+            {
+              "include-controls": [
+                {
+                  "control-id": "ac-2"
+                },
+                {
+                  "control-id": "ac-3"
+                },
+                {
+                  "control-id": "ac-4"
+                },
+                {
+                  "control-id": "ac-5"
+                },
+                {
+                  "control-id": "ac-6"
+                },
+                {
+                  "control-id": "cm-2"
+                },
+                {
+                  "control-id": "cm-6"
+                },
+                {
+                  "control-id": "cm-7"
+                },
+                {
+                  "control-id": "ia-2"
+                },
+                {
+                  "control-id": "ia-2.1"
+                },
+                {
+                  "control-id": "ia-2.2"
+                },
+                {
+                  "control-id": "ia-2.6"
+                },
+                {
+                  "control-id": "ia-5"
+                },
+                {
+                  "control-id": "ia-5.1"
+                },
+                {
+                  "control-id": "ia-8"
+                },
+                {
+                  "control-id": "ia-12.4"
+                },
+                {
+                  "control-id": "mp-2"
+                },
+                {
+                  "control-id": "pl-10"
+                },
+                {
+                  "control-id": "sa-8"
+                },
+                {
+                  "control-id": "sa-15.5"
+                },
+                {
+                  "control-id": "si-2"
+                },
+                {
+                  "control-id": "si-3"
+                },
+                {
+                  "control-id": "si-4"
+                },
+                {
+                  "control-id": "si-5"
+                },
+                {
+                  "control-id": "si-7"
+                },
+                {
+                  "control-id": "si-8"
+                },
+                {
+                  "control-id": "si-10"
+                }
+              ]
+            }
+          ]
+        },
+        "observations": [
+          {
+            "uuid": "ece23932-6f65-5b8d-84c6-0d362a038aa9",
+            "title": "ENTRA-SECDEFAULT-001.1 Security Defaults Enabled",
+            "description": "Automated Microsoft 365 configuration check ENTRA-SECDEFAULT-001.1 returned Pass.",
+            "props": [
+              {
+                "name": "check-id",
+                "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                "value": "ENTRA-SECDEFAULT-001.1"
+              },
+              {
+                "name": "check-status",
+                "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                "value": "Pass"
+              },
+              {
+                "name": "severity",
+                "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                "value": "medium"
+              },
+              {
+                "name": "mapped-control",
+                "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                "value": "cm-7"
+              },
+              {
+                "name": "mapped-control",
+                "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                "value": "ac-2"
+              },
+              {
+                "name": "mapped-control",
+                "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                "value": "ac-3"
+              },
+              {
+                "name": "mapped-control",
+                "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                "value": "ac-5"
+              },
+              {
+                "name": "mapped-control",
+                "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                "value": "ia-2"
+              },
+              {
+                "name": "mapped-control",
+                "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                "value": "ia-12.4"
+              },
+              {
+                "name": "mapped-control",
+                "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                "value": "si-3"
+              },
+              {
+                "name": "mapped-control",
+                "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                "value": "si-4"
+              },
+              {
+                "name": "mapped-control",
+                "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                "value": "si-5"
+              },
+              {
+                "name": "mapped-control",
+                "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                "value": "si-7"
+              },
+              {
+                "name": "mapped-control",
+                "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                "value": "si-10"
+              }
+            ],
+            "methods": [
+              "TEST"
+            ],
+            "types": [
+              "control-objective"
+            ],
+            "origins": [
+              {
+                "actors": [
+                  {
+                    "type": "tool",
+                    "actor-uuid": "463f8bf9-8890-5357-a25c-7e7621714f83"
+                  }
+                ]
+              }
+            ],
+            "subjects": [
+              {
+                "subject-uuid": "00306775-f2dc-548a-b00d-4731c13762da",
+                "type": "component"
+              }
+            ],
+            "relevant-evidence": [
+              {
+                "description": "Observed: True"
+              }
+            ],
+            "collected": "2026-12-17T06:00:00Z"
+          },
+          {
+            "uuid": "aaa3cb5f-598e-505c-9d97-e5e5dc23431d",
+            "title": "ENTRA-SECDEFAULT-001.2 Security Defaults Enabled",
+            "description": "Automated Microsoft 365 configuration check ENTRA-SECDEFAULT-001.2 returned Review.",
+            "props": [
+              {
+                "name": "check-id",
+                "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                "value": "ENTRA-SECDEFAULT-001.2"
+              },
+              {
+                "name": "check-status",
+                "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                "value": "Review"
+              },
+              {
+                "name": "severity",
+                "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                "value": "medium"
+              },
+              {
+                "name": "mapped-control",
+                "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                "value": "cm-7"
+              },
+              {
+                "name": "mapped-control",
+                "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                "value": "ac-2"
+              },
+              {
+                "name": "mapped-control",
+                "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                "value": "ac-3"
+              },
+              {
+                "name": "mapped-control",
+                "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                "value": "ac-5"
+              },
+              {
+                "name": "mapped-control",
+                "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                "value": "ia-2"
+              },
+              {
+                "name": "mapped-control",
+                "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                "value": "ia-12.4"
+              },
+              {
+                "name": "mapped-control",
+                "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                "value": "si-3"
+              },
+              {
+                "name": "mapped-control",
+                "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                "value": "si-4"
+              },
+              {
+                "name": "mapped-control",
+                "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                "value": "si-5"
+              },
+              {
+                "name": "mapped-control",
+                "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                "value": "si-7"
+              },
+              {
+                "name": "mapped-control",
+                "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                "value": "si-10"
+              }
+            ],
+            "methods": [
+              "TEST"
+            ],
+            "types": [
+              "control-objective"
+            ],
+            "origins": [
+              {
+                "actors": [
+                  {
+                    "type": "tool",
+                    "actor-uuid": "463f8bf9-8890-5357-a25c-7e7621714f83"
+                  }
+                ]
+              }
+            ],
+            "subjects": [
+              {
+                "subject-uuid": "00306775-f2dc-548a-b00d-4731c13762da",
+                "type": "component"
+              }
+            ],
+            "relevant-evidence": [
+              {
+                "description": "Observed: Unable to retrieve"
+              }
+            ],
+            "collected": "2026-12-17T06:00:00Z"
+          },
+          {
+            "uuid": "def64dfd-b51e-5e5f-821e-39833c1ff17f",
+            "title": "CA-MFA-ADMIN-001.1 Ensure multifactor authentication is enabled for all users in administrative roles",
+            "description": "Automated Microsoft 365 configuration check CA-MFA-ADMIN-001.1 returned Fail.",
+            "props": [
+              {
+                "name": "check-id",
+                "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                "value": "CA-MFA-ADMIN-001.1"
+              },
+              {
+                "name": "check-status",
+                "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                "value": "Fail"
+              },
+              {
+                "name": "severity",
+                "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                "value": "critical"
+              },
+              {
+                "name": "mapped-control",
+                "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                "value": "ia-2.1"
+              },
+              {
+                "name": "mapped-control",
+                "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                "value": "ia-2.2"
+              },
+              {
+                "name": "mapped-control",
+                "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                "value": "ia-2.6"
+              },
+              {
+                "name": "mapped-control",
+                "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                "value": "ia-5"
+              },
+              {
+                "name": "mapped-control",
+                "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                "value": "ia-5.1"
+              }
+            ],
+            "methods": [
+              "TEST"
+            ],
+            "types": [
+              "finding"
+            ],
+            "origins": [
+              {
+                "actors": [
+                  {
+                    "type": "tool",
+                    "actor-uuid": "463f8bf9-8890-5357-a25c-7e7621714f83"
+                  }
+                ]
+              }
+            ],
+            "subjects": [
+              {
+                "subject-uuid": "00306775-f2dc-548a-b00d-4731c13762da",
+                "type": "component"
+              }
+            ],
+            "relevant-evidence": [
+              {
+                "description": "Observed: No matching CA policy found"
+              }
+            ],
+            "collected": "2026-12-17T06:00:00Z",
+            "remarks": "Remediation: Create a CA policy: Target admin directory roles > Grant > Require multifactor authentication. Entra admin center > Protection > Conditional Access > New policy."
+          },
+          {
+            "uuid": "45df299b-1180-5c8c-9f95-0d2607f155e1",
+            "title": "EXO-FORWARD-001.1 Ensure all forms of mail forwarding are blocked and/or disabled",
+            "description": "Automated Microsoft 365 configuration check EXO-FORWARD-001.1 returned Fail.",
+            "props": [
+              {
+                "name": "check-id",
+                "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                "value": "EXO-FORWARD-001.1"
+              },
+              {
+                "name": "check-status",
+                "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                "value": "Fail"
+              },
+              {
+                "name": "severity",
+                "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                "value": "high"
+              },
+              {
+                "name": "mapped-control",
+                "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                "value": "ac-4"
+              }
+            ],
+            "methods": [
+              "TEST"
+            ],
+            "types": [
+              "finding"
+            ],
+            "origins": [
+              {
+                "actors": [
+                  {
+                    "type": "tool",
+                    "actor-uuid": "463f8bf9-8890-5357-a25c-7e7621714f83"
+                  }
+                ]
+              }
+            ],
+            "subjects": [
+              {
+                "subject-uuid": "00306775-f2dc-548a-b00d-4731c13762da",
+                "type": "component"
+              }
+            ],
+            "relevant-evidence": [
+              {
+                "description": "Observed: True"
+              }
+            ],
+            "collected": "2026-12-17T06:00:00Z",
+            "remarks": "Remediation: Run: Set-RemoteDomain -Identity Default -AutoForwardEnabled $false. Also consider transport rules to block client-side forwarding."
+          },
+          {
+            "uuid": "dd02a319-e23f-5938-b809-eefb03edf833",
+            "title": "DEFENDER-SAFELINKS-001.1 Ensure Safe Links for Office Applications is Enabled",
+            "description": "Automated Microsoft 365 configuration check DEFENDER-SAFELINKS-001.1 returned Pass.",
+            "props": [
+              {
+                "name": "check-id",
+                "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                "value": "DEFENDER-SAFELINKS-001.1"
+              },
+              {
+                "name": "check-status",
+                "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                "value": "Pass"
+              },
+              {
+                "name": "severity",
+                "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                "value": "high"
+              },
+              {
+                "name": "mapped-control",
+                "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                "value": "si-3"
+              },
+              {
+                "name": "mapped-control",
+                "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                "value": "cm-2"
+              },
+              {
+                "name": "mapped-control",
+                "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                "value": "cm-6"
+              },
+              {
+                "name": "mapped-control",
+                "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                "value": "pl-10"
+              },
+              {
+                "name": "mapped-control",
+                "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                "value": "sa-8"
+              },
+              {
+                "name": "mapped-control",
+                "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                "value": "sa-15.5"
+              },
+              {
+                "name": "mapped-control",
+                "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                "value": "si-2"
+              },
+              {
+                "name": "mapped-control",
+                "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                "value": "si-8"
+              }
+            ],
+            "methods": [
+              "TEST"
+            ],
+            "types": [
+              "control-objective"
+            ],
+            "origins": [
+              {
+                "actors": [
+                  {
+                    "type": "tool",
+                    "actor-uuid": "463f8bf9-8890-5357-a25c-7e7621714f83"
+                  }
+                ]
+              }
+            ],
+            "subjects": [
+              {
+                "subject-uuid": "00306775-f2dc-548a-b00d-4731c13762da",
+                "type": "component"
+              }
+            ],
+            "relevant-evidence": [
+              {
+                "description": "Observed: True"
+              }
+            ],
+            "collected": "2026-12-17T06:00:00Z"
+          },
+          {
+            "uuid": "d3e3bed5-88bc-51d0-ab91-1f03eae7a058",
+            "title": "DEFENDER-SAFELINKS-001.2 Ensure Safe Links for Office Applications is Enabled",
+            "description": "Automated Microsoft 365 configuration check DEFENDER-SAFELINKS-001.2 returned Pass.",
+            "props": [
+              {
+                "name": "check-id",
+                "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                "value": "DEFENDER-SAFELINKS-001.2"
+              },
+              {
+                "name": "check-status",
+                "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                "value": "Pass"
+              },
+              {
+                "name": "severity",
+                "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                "value": "high"
+              },
+              {
+                "name": "mapped-control",
+                "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                "value": "si-3"
+              },
+              {
+                "name": "mapped-control",
+                "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                "value": "cm-2"
+              },
+              {
+                "name": "mapped-control",
+                "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                "value": "cm-6"
+              },
+              {
+                "name": "mapped-control",
+                "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                "value": "pl-10"
+              },
+              {
+                "name": "mapped-control",
+                "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                "value": "sa-8"
+              },
+              {
+                "name": "mapped-control",
+                "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                "value": "sa-15.5"
+              },
+              {
+                "name": "mapped-control",
+                "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                "value": "si-2"
+              },
+              {
+                "name": "mapped-control",
+                "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                "value": "si-8"
+              }
+            ],
+            "methods": [
+              "TEST"
+            ],
+            "types": [
+              "control-objective"
+            ],
+            "origins": [
+              {
+                "actors": [
+                  {
+                    "type": "tool",
+                    "actor-uuid": "463f8bf9-8890-5357-a25c-7e7621714f83"
+                  }
+                ]
+              }
+            ],
+            "subjects": [
+              {
+                "subject-uuid": "00306775-f2dc-548a-b00d-4731c13762da",
+                "type": "component"
+              }
+            ],
+            "relevant-evidence": [
+              {
+                "description": "Observed: True"
+              }
+            ],
+            "collected": "2026-12-17T06:00:00Z"
+          },
+          {
+            "uuid": "ed0af401-b0b0-5317-abda-e5dd0e1b07c0",
+            "title": "DEFENDER-SAFELINKS-001.3 Ensure Safe Links for Office Applications is Enabled",
+            "description": "Automated Microsoft 365 configuration check DEFENDER-SAFELINKS-001.3 returned Warning.",
+            "props": [
+              {
+                "name": "check-id",
+                "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                "value": "DEFENDER-SAFELINKS-001.3"
+              },
+              {
+                "name": "check-status",
+                "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                "value": "Warning"
+              },
+              {
+                "name": "severity",
+                "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                "value": "high"
+              },
+              {
+                "name": "mapped-control",
+                "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                "value": "si-3"
+              },
+              {
+                "name": "mapped-control",
+                "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                "value": "cm-2"
+              },
+              {
+                "name": "mapped-control",
+                "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                "value": "cm-6"
+              },
+              {
+                "name": "mapped-control",
+                "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                "value": "pl-10"
+              },
+              {
+                "name": "mapped-control",
+                "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                "value": "sa-8"
+              },
+              {
+                "name": "mapped-control",
+                "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                "value": "sa-15.5"
+              },
+              {
+                "name": "mapped-control",
+                "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                "value": "si-2"
+              },
+              {
+                "name": "mapped-control",
+                "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                "value": "si-8"
+              }
+            ],
+            "methods": [
+              "TEST"
+            ],
+            "types": [
+              "finding"
+            ],
+            "origins": [
+              {
+                "actors": [
+                  {
+                    "type": "tool",
+                    "actor-uuid": "463f8bf9-8890-5357-a25c-7e7621714f83"
+                  }
+                ]
+              }
+            ],
+            "subjects": [
+              {
+                "subject-uuid": "00306775-f2dc-548a-b00d-4731c13762da",
+                "type": "component"
+              }
+            ],
+            "relevant-evidence": [
+              {
+                "description": "Observed: False"
+              }
+            ],
+            "collected": "2026-12-17T06:00:00Z",
+            "remarks": "Remediation: Run: Set-SafeLinksPolicy -Identity <PolicyName> -EnableForInternalSenders $true. Security admin center > Safe Links policy > Enable for messages sent within the organization."
+          },
+          {
+            "uuid": "bfc1d601-5559-5d6c-afc2-87f017262277",
+            "title": "DEFENDER-SAFELINKS-001.4 Ensure Safe Links for Office Applications is Enabled",
+            "description": "Automated Microsoft 365 configuration check DEFENDER-SAFELINKS-001.4 returned Pass.",
+            "props": [
+              {
+                "name": "check-id",
+                "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                "value": "DEFENDER-SAFELINKS-001.4"
+              },
+              {
+                "name": "check-status",
+                "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                "value": "Pass"
+              },
+              {
+                "name": "severity",
+                "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                "value": "high"
+              },
+              {
+                "name": "mapped-control",
+                "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                "value": "si-3"
+              },
+              {
+                "name": "mapped-control",
+                "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                "value": "cm-2"
+              },
+              {
+                "name": "mapped-control",
+                "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                "value": "cm-6"
+              },
+              {
+                "name": "mapped-control",
+                "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                "value": "pl-10"
+              },
+              {
+                "name": "mapped-control",
+                "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                "value": "sa-8"
+              },
+              {
+                "name": "mapped-control",
+                "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                "value": "sa-15.5"
+              },
+              {
+                "name": "mapped-control",
+                "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                "value": "si-2"
+              },
+              {
+                "name": "mapped-control",
+                "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                "value": "si-8"
+              }
+            ],
+            "methods": [
+              "TEST"
+            ],
+            "types": [
+              "control-objective"
+            ],
+            "origins": [
+              {
+                "actors": [
+                  {
+                    "type": "tool",
+                    "actor-uuid": "463f8bf9-8890-5357-a25c-7e7621714f83"
+                  }
+                ]
+              }
+            ],
+            "subjects": [
+              {
+                "subject-uuid": "00306775-f2dc-548a-b00d-4731c13762da",
+                "type": "component"
+              }
+            ],
+            "relevant-evidence": [
+              {
+                "description": "Observed: True"
+              }
+            ],
+            "collected": "2026-12-17T06:00:00Z"
+          },
+          {
+            "uuid": "4d78b751-ea70-50da-b45a-614cf47c6134",
+            "title": "SPO-SHARING-001.1 Ensure external content sharing is restricted",
+            "description": "Automated Microsoft 365 configuration check SPO-SHARING-001.1 returned Warning.",
+            "props": [
+              {
+                "name": "check-id",
+                "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                "value": "SPO-SHARING-001.1"
+              },
+              {
+                "name": "check-status",
+                "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                "value": "Warning"
+              },
+              {
+                "name": "severity",
+                "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                "value": "high"
+              },
+              {
+                "name": "mapped-control",
+                "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                "value": "ac-2"
+              },
+              {
+                "name": "mapped-control",
+                "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                "value": "ac-3"
+              },
+              {
+                "name": "mapped-control",
+                "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                "value": "ia-8"
+              },
+              {
+                "name": "mapped-control",
+                "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                "value": "ac-5"
+              },
+              {
+                "name": "mapped-control",
+                "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                "value": "ac-6"
+              },
+              {
+                "name": "mapped-control",
+                "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                "value": "mp-2"
+              },
+              {
+                "name": "mapped-control",
+                "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                "value": "ia-12.4"
+              },
+              {
+                "name": "mapped-control",
+                "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                "value": "si-3"
+              },
+              {
+                "name": "mapped-control",
+                "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                "value": "si-4"
+              },
+              {
+                "name": "mapped-control",
+                "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                "value": "si-5"
+              },
+              {
+                "name": "mapped-control",
+                "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                "value": "si-7"
+              },
+              {
+                "name": "mapped-control",
+                "ns": "https://github.com/Galvnyz/M365-Assess/ns/oscal",
+                "value": "si-10"
+              }
+            ],
+            "methods": [
+              "TEST"
+            ],
+            "types": [
+              "finding"
+            ],
+            "origins": [
+              {
+                "actors": [
+                  {
+                    "type": "tool",
+                    "actor-uuid": "463f8bf9-8890-5357-a25c-7e7621714f83"
+                  }
+                ]
+              }
+            ],
+            "subjects": [
+              {
+                "subject-uuid": "00306775-f2dc-548a-b00d-4731c13762da",
+                "type": "component"
+              }
+            ],
+            "relevant-evidence": [
+              {
+                "description": "Observed: External users and guests (anyone with link)"
+              }
+            ],
+            "collected": "2026-12-17T06:00:00Z",
+            "remarks": "Remediation: Run: Set-SPOTenant -SharingCapability ExistingExternalUserSharingOnly. SharePoint admin center > Policies > Sharing."
+          }
+        ],
+        "findings": [
+          {
+            "uuid": "a99a35f5-5953-5b7e-bc51-7be9f8f57774",
+            "title": "AC-2 - Microsoft 365 configuration",
+            "description": "2 mapped Microsoft 365 check(s) were determinable: 1 passed, 1 failed or warned. This covers the tenant configuration mapped to AC-2, not the whole control.",
+            "target": {
+              "type": "objective-id",
+              "target-id": "ac-2_obj",
+              "status": {
+                "state": "not-satisfied",
+                "reason": "fail"
+              }
+            },
+            "origins": [
+              {
+                "actors": [
+                  {
+                    "type": "tool",
+                    "actor-uuid": "463f8bf9-8890-5357-a25c-7e7621714f83"
+                  }
+                ]
+              }
+            ],
+            "related-observations": [
+              {
+                "observation-uuid": "ece23932-6f65-5b8d-84c6-0d362a038aa9"
+              },
+              {
+                "observation-uuid": "aaa3cb5f-598e-505c-9d97-e5e5dc23431d"
+              },
+              {
+                "observation-uuid": "4d78b751-ea70-50da-b45a-614cf47c6134"
+              }
+            ]
+          },
+          {
+            "uuid": "bfa26c7e-c3a6-51d2-be97-51bacc137b9a",
+            "title": "AC-3 - Microsoft 365 configuration",
+            "description": "2 mapped Microsoft 365 check(s) were determinable: 1 passed, 1 failed or warned. This covers the tenant configuration mapped to AC-3, not the whole control.",
+            "target": {
+              "type": "objective-id",
+              "target-id": "ac-3_obj",
+              "status": {
+                "state": "not-satisfied",
+                "reason": "fail"
+              }
+            },
+            "origins": [
+              {
+                "actors": [
+                  {
+                    "type": "tool",
+                    "actor-uuid": "463f8bf9-8890-5357-a25c-7e7621714f83"
+                  }
+                ]
+              }
+            ],
+            "related-observations": [
+              {
+                "observation-uuid": "ece23932-6f65-5b8d-84c6-0d362a038aa9"
+              },
+              {
+                "observation-uuid": "aaa3cb5f-598e-505c-9d97-e5e5dc23431d"
+              },
+              {
+                "observation-uuid": "4d78b751-ea70-50da-b45a-614cf47c6134"
+              }
+            ]
+          },
+          {
+            "uuid": "183eda75-62e9-5a00-a378-6e780f341341",
+            "title": "AC-4 - Microsoft 365 configuration",
+            "description": "1 mapped Microsoft 365 check(s) were determinable: 0 passed, 1 failed or warned. This covers the tenant configuration mapped to AC-4, not the whole control.",
+            "target": {
+              "type": "objective-id",
+              "target-id": "ac-4_obj",
+              "status": {
+                "state": "not-satisfied",
+                "reason": "fail"
+              }
+            },
+            "origins": [
+              {
+                "actors": [
+                  {
+                    "type": "tool",
+                    "actor-uuid": "463f8bf9-8890-5357-a25c-7e7621714f83"
+                  }
+                ]
+              }
+            ],
+            "related-observations": [
+              {
+                "observation-uuid": "45df299b-1180-5c8c-9f95-0d2607f155e1"
+              }
+            ]
+          },
+          {
+            "uuid": "fc9ea555-4418-5c7d-bef0-e9e8942b7c53",
+            "title": "AC-5 - Microsoft 365 configuration",
+            "description": "2 mapped Microsoft 365 check(s) were determinable: 1 passed, 1 failed or warned. This covers the tenant configuration mapped to AC-5, not the whole control.",
+            "target": {
+              "type": "objective-id",
+              "target-id": "ac-5_obj",
+              "status": {
+                "state": "not-satisfied",
+                "reason": "fail"
+              }
+            },
+            "origins": [
+              {
+                "actors": [
+                  {
+                    "type": "tool",
+                    "actor-uuid": "463f8bf9-8890-5357-a25c-7e7621714f83"
+                  }
+                ]
+              }
+            ],
+            "related-observations": [
+              {
+                "observation-uuid": "ece23932-6f65-5b8d-84c6-0d362a038aa9"
+              },
+              {
+                "observation-uuid": "aaa3cb5f-598e-505c-9d97-e5e5dc23431d"
+              },
+              {
+                "observation-uuid": "4d78b751-ea70-50da-b45a-614cf47c6134"
+              }
+            ]
+          },
+          {
+            "uuid": "7b7df1f7-9823-5788-8ae1-a9a7848a7f4c",
+            "title": "AC-6 - Microsoft 365 configuration",
+            "description": "1 mapped Microsoft 365 check(s) were determinable: 0 passed, 1 failed or warned. This covers the tenant configuration mapped to AC-6, not the whole control.",
+            "target": {
+              "type": "objective-id",
+              "target-id": "ac-6_obj",
+              "status": {
+                "state": "not-satisfied",
+                "reason": "fail"
+              }
+            },
+            "origins": [
+              {
+                "actors": [
+                  {
+                    "type": "tool",
+                    "actor-uuid": "463f8bf9-8890-5357-a25c-7e7621714f83"
+                  }
+                ]
+              }
+            ],
+            "related-observations": [
+              {
+                "observation-uuid": "4d78b751-ea70-50da-b45a-614cf47c6134"
+              }
+            ]
+          },
+          {
+            "uuid": "257fe2d2-1fd7-5480-8efb-62f6917dd94d",
+            "title": "CM-2 - Microsoft 365 configuration",
+            "description": "4 mapped Microsoft 365 check(s) were determinable: 3 passed, 1 failed or warned. This covers the tenant configuration mapped to CM-2, not the whole control.",
+            "target": {
+              "type": "objective-id",
+              "target-id": "cm-2_obj",
+              "status": {
+                "state": "not-satisfied",
+                "reason": "fail"
+              }
+            },
+            "origins": [
+              {
+                "actors": [
+                  {
+                    "type": "tool",
+                    "actor-uuid": "463f8bf9-8890-5357-a25c-7e7621714f83"
+                  }
+                ]
+              }
+            ],
+            "related-observations": [
+              {
+                "observation-uuid": "dd02a319-e23f-5938-b809-eefb03edf833"
+              },
+              {
+                "observation-uuid": "d3e3bed5-88bc-51d0-ab91-1f03eae7a058"
+              },
+              {
+                "observation-uuid": "ed0af401-b0b0-5317-abda-e5dd0e1b07c0"
+              },
+              {
+                "observation-uuid": "bfc1d601-5559-5d6c-afc2-87f017262277"
+              }
+            ]
+          },
+          {
+            "uuid": "87bb99a6-9f46-53c0-8c93-844060754aeb",
+            "title": "CM-6 - Microsoft 365 configuration",
+            "description": "4 mapped Microsoft 365 check(s) were determinable: 3 passed, 1 failed or warned. This covers the tenant configuration mapped to CM-6, not the whole control.",
+            "target": {
+              "type": "objective-id",
+              "target-id": "cm-6_obj",
+              "status": {
+                "state": "not-satisfied",
+                "reason": "fail"
+              }
+            },
+            "origins": [
+              {
+                "actors": [
+                  {
+                    "type": "tool",
+                    "actor-uuid": "463f8bf9-8890-5357-a25c-7e7621714f83"
+                  }
+                ]
+              }
+            ],
+            "related-observations": [
+              {
+                "observation-uuid": "dd02a319-e23f-5938-b809-eefb03edf833"
+              },
+              {
+                "observation-uuid": "d3e3bed5-88bc-51d0-ab91-1f03eae7a058"
+              },
+              {
+                "observation-uuid": "ed0af401-b0b0-5317-abda-e5dd0e1b07c0"
+              },
+              {
+                "observation-uuid": "bfc1d601-5559-5d6c-afc2-87f017262277"
+              }
+            ]
+          },
+          {
+            "uuid": "eeb99741-bb8b-59f3-9687-d847065582cd",
+            "title": "CM-7 - Microsoft 365 configuration",
+            "description": "1 mapped Microsoft 365 check(s) were determinable: 1 passed, 0 failed or warned. This covers the tenant configuration mapped to CM-7, not the whole control.",
+            "target": {
+              "type": "objective-id",
+              "target-id": "cm-7_obj",
+              "status": {
+                "state": "satisfied",
+                "reason": "pass"
+              }
+            },
+            "origins": [
+              {
+                "actors": [
+                  {
+                    "type": "tool",
+                    "actor-uuid": "463f8bf9-8890-5357-a25c-7e7621714f83"
+                  }
+                ]
+              }
+            ],
+            "related-observations": [
+              {
+                "observation-uuid": "ece23932-6f65-5b8d-84c6-0d362a038aa9"
+              },
+              {
+                "observation-uuid": "aaa3cb5f-598e-505c-9d97-e5e5dc23431d"
+              }
+            ]
+          },
+          {
+            "uuid": "a4a9306c-2f9e-5dbe-b697-85ef7214c317",
+            "title": "IA-2 - Microsoft 365 configuration",
+            "description": "1 mapped Microsoft 365 check(s) were determinable: 1 passed, 0 failed or warned. This covers the tenant configuration mapped to IA-2, not the whole control.",
+            "target": {
+              "type": "objective-id",
+              "target-id": "ia-2_obj",
+              "status": {
+                "state": "satisfied",
+                "reason": "pass"
+              }
+            },
+            "origins": [
+              {
+                "actors": [
+                  {
+                    "type": "tool",
+                    "actor-uuid": "463f8bf9-8890-5357-a25c-7e7621714f83"
+                  }
+                ]
+              }
+            ],
+            "related-observations": [
+              {
+                "observation-uuid": "ece23932-6f65-5b8d-84c6-0d362a038aa9"
+              },
+              {
+                "observation-uuid": "aaa3cb5f-598e-505c-9d97-e5e5dc23431d"
+              }
+            ]
+          },
+          {
+            "uuid": "e862b7f4-bec9-5a38-a41c-2d89c23ccec6",
+            "title": "IA-2.1 - Microsoft 365 configuration",
+            "description": "1 mapped Microsoft 365 check(s) were determinable: 0 passed, 1 failed or warned. This covers the tenant configuration mapped to IA-2.1, not the whole control.",
+            "target": {
+              "type": "objective-id",
+              "target-id": "ia-2.1_obj",
+              "status": {
+                "state": "not-satisfied",
+                "reason": "fail"
+              }
+            },
+            "origins": [
+              {
+                "actors": [
+                  {
+                    "type": "tool",
+                    "actor-uuid": "463f8bf9-8890-5357-a25c-7e7621714f83"
+                  }
+                ]
+              }
+            ],
+            "related-observations": [
+              {
+                "observation-uuid": "def64dfd-b51e-5e5f-821e-39833c1ff17f"
+              }
+            ]
+          },
+          {
+            "uuid": "0b9f2f83-5b94-5fe2-afc8-5280b219c355",
+            "title": "IA-2.2 - Microsoft 365 configuration",
+            "description": "1 mapped Microsoft 365 check(s) were determinable: 0 passed, 1 failed or warned. This covers the tenant configuration mapped to IA-2.2, not the whole control.",
+            "target": {
+              "type": "objective-id",
+              "target-id": "ia-2.2_obj",
+              "status": {
+                "state": "not-satisfied",
+                "reason": "fail"
+              }
+            },
+            "origins": [
+              {
+                "actors": [
+                  {
+                    "type": "tool",
+                    "actor-uuid": "463f8bf9-8890-5357-a25c-7e7621714f83"
+                  }
+                ]
+              }
+            ],
+            "related-observations": [
+              {
+                "observation-uuid": "def64dfd-b51e-5e5f-821e-39833c1ff17f"
+              }
+            ]
+          },
+          {
+            "uuid": "acc02a03-401f-573b-a6b4-c4a77bb74998",
+            "title": "IA-2.6 - Microsoft 365 configuration",
+            "description": "1 mapped Microsoft 365 check(s) were determinable: 0 passed, 1 failed or warned. This covers the tenant configuration mapped to IA-2.6, not the whole control.",
+            "target": {
+              "type": "objective-id",
+              "target-id": "ia-2.6_obj",
+              "status": {
+                "state": "not-satisfied",
+                "reason": "fail"
+              }
+            },
+            "origins": [
+              {
+                "actors": [
+                  {
+                    "type": "tool",
+                    "actor-uuid": "463f8bf9-8890-5357-a25c-7e7621714f83"
+                  }
+                ]
+              }
+            ],
+            "related-observations": [
+              {
+                "observation-uuid": "def64dfd-b51e-5e5f-821e-39833c1ff17f"
+              }
+            ]
+          },
+          {
+            "uuid": "2883a1c2-63a6-5520-8b33-f6ed84f763a9",
+            "title": "IA-5 - Microsoft 365 configuration",
+            "description": "1 mapped Microsoft 365 check(s) were determinable: 0 passed, 1 failed or warned. This covers the tenant configuration mapped to IA-5, not the whole control.",
+            "target": {
+              "type": "objective-id",
+              "target-id": "ia-5_obj",
+              "status": {
+                "state": "not-satisfied",
+                "reason": "fail"
+              }
+            },
+            "origins": [
+              {
+                "actors": [
+                  {
+                    "type": "tool",
+                    "actor-uuid": "463f8bf9-8890-5357-a25c-7e7621714f83"
+                  }
+                ]
+              }
+            ],
+            "related-observations": [
+              {
+                "observation-uuid": "def64dfd-b51e-5e5f-821e-39833c1ff17f"
+              }
+            ]
+          },
+          {
+            "uuid": "328740f0-5f5f-5032-bb40-1409d545d971",
+            "title": "IA-5.1 - Microsoft 365 configuration",
+            "description": "1 mapped Microsoft 365 check(s) were determinable: 0 passed, 1 failed or warned. This covers the tenant configuration mapped to IA-5.1, not the whole control.",
+            "target": {
+              "type": "objective-id",
+              "target-id": "ia-5.1_obj",
+              "status": {
+                "state": "not-satisfied",
+                "reason": "fail"
+              }
+            },
+            "origins": [
+              {
+                "actors": [
+                  {
+                    "type": "tool",
+                    "actor-uuid": "463f8bf9-8890-5357-a25c-7e7621714f83"
+                  }
+                ]
+              }
+            ],
+            "related-observations": [
+              {
+                "observation-uuid": "def64dfd-b51e-5e5f-821e-39833c1ff17f"
+              }
+            ]
+          },
+          {
+            "uuid": "eb26179b-a03c-5f61-96c6-b7e4691c7c09",
+            "title": "IA-8 - Microsoft 365 configuration",
+            "description": "1 mapped Microsoft 365 check(s) were determinable: 0 passed, 1 failed or warned. This covers the tenant configuration mapped to IA-8, not the whole control.",
+            "target": {
+              "type": "objective-id",
+              "target-id": "ia-8_obj",
+              "status": {
+                "state": "not-satisfied",
+                "reason": "fail"
+              }
+            },
+            "origins": [
+              {
+                "actors": [
+                  {
+                    "type": "tool",
+                    "actor-uuid": "463f8bf9-8890-5357-a25c-7e7621714f83"
+                  }
+                ]
+              }
+            ],
+            "related-observations": [
+              {
+                "observation-uuid": "4d78b751-ea70-50da-b45a-614cf47c6134"
+              }
+            ]
+          },
+          {
+            "uuid": "634d8892-8e36-536c-a76b-7341bbbd1604",
+            "title": "IA-12.4 - Microsoft 365 configuration",
+            "description": "2 mapped Microsoft 365 check(s) were determinable: 1 passed, 1 failed or warned. This covers the tenant configuration mapped to IA-12.4, not the whole control.",
+            "target": {
+              "type": "objective-id",
+              "target-id": "ia-12.4_obj",
+              "status": {
+                "state": "not-satisfied",
+                "reason": "fail"
+              }
+            },
+            "origins": [
+              {
+                "actors": [
+                  {
+                    "type": "tool",
+                    "actor-uuid": "463f8bf9-8890-5357-a25c-7e7621714f83"
+                  }
+                ]
+              }
+            ],
+            "related-observations": [
+              {
+                "observation-uuid": "ece23932-6f65-5b8d-84c6-0d362a038aa9"
+              },
+              {
+                "observation-uuid": "aaa3cb5f-598e-505c-9d97-e5e5dc23431d"
+              },
+              {
+                "observation-uuid": "4d78b751-ea70-50da-b45a-614cf47c6134"
+              }
+            ]
+          },
+          {
+            "uuid": "11f8b221-75d9-5dbd-9ade-7a2b2263ef06",
+            "title": "MP-2 - Microsoft 365 configuration",
+            "description": "1 mapped Microsoft 365 check(s) were determinable: 0 passed, 1 failed or warned. This covers the tenant configuration mapped to MP-2, not the whole control.",
+            "target": {
+              "type": "objective-id",
+              "target-id": "mp-2_obj",
+              "status": {
+                "state": "not-satisfied",
+                "reason": "fail"
+              }
+            },
+            "origins": [
+              {
+                "actors": [
+                  {
+                    "type": "tool",
+                    "actor-uuid": "463f8bf9-8890-5357-a25c-7e7621714f83"
+                  }
+                ]
+              }
+            ],
+            "related-observations": [
+              {
+                "observation-uuid": "4d78b751-ea70-50da-b45a-614cf47c6134"
+              }
+            ]
+          },
+          {
+            "uuid": "86d9bf90-015b-559b-b2ce-37c0b37224cc",
+            "title": "PL-10 - Microsoft 365 configuration",
+            "description": "4 mapped Microsoft 365 check(s) were determinable: 3 passed, 1 failed or warned. This covers the tenant configuration mapped to PL-10, not the whole control.",
+            "target": {
+              "type": "objective-id",
+              "target-id": "pl-10_obj",
+              "status": {
+                "state": "not-satisfied",
+                "reason": "fail"
+              }
+            },
+            "origins": [
+              {
+                "actors": [
+                  {
+                    "type": "tool",
+                    "actor-uuid": "463f8bf9-8890-5357-a25c-7e7621714f83"
+                  }
+                ]
+              }
+            ],
+            "related-observations": [
+              {
+                "observation-uuid": "dd02a319-e23f-5938-b809-eefb03edf833"
+              },
+              {
+                "observation-uuid": "d3e3bed5-88bc-51d0-ab91-1f03eae7a058"
+              },
+              {
+                "observation-uuid": "ed0af401-b0b0-5317-abda-e5dd0e1b07c0"
+              },
+              {
+                "observation-uuid": "bfc1d601-5559-5d6c-afc2-87f017262277"
+              }
+            ]
+          },
+          {
+            "uuid": "806641b6-c147-5df5-81b2-faee37d4f24f",
+            "title": "SA-8 - Microsoft 365 configuration",
+            "description": "4 mapped Microsoft 365 check(s) were determinable: 3 passed, 1 failed or warned. This covers the tenant configuration mapped to SA-8, not the whole control.",
+            "target": {
+              "type": "objective-id",
+              "target-id": "sa-8_obj",
+              "status": {
+                "state": "not-satisfied",
+                "reason": "fail"
+              }
+            },
+            "origins": [
+              {
+                "actors": [
+                  {
+                    "type": "tool",
+                    "actor-uuid": "463f8bf9-8890-5357-a25c-7e7621714f83"
+                  }
+                ]
+              }
+            ],
+            "related-observations": [
+              {
+                "observation-uuid": "dd02a319-e23f-5938-b809-eefb03edf833"
+              },
+              {
+                "observation-uuid": "d3e3bed5-88bc-51d0-ab91-1f03eae7a058"
+              },
+              {
+                "observation-uuid": "ed0af401-b0b0-5317-abda-e5dd0e1b07c0"
+              },
+              {
+                "observation-uuid": "bfc1d601-5559-5d6c-afc2-87f017262277"
+              }
+            ]
+          },
+          {
+            "uuid": "cd43bdbc-cc4f-5876-9678-f7dac16436ef",
+            "title": "SA-15.5 - Microsoft 365 configuration",
+            "description": "4 mapped Microsoft 365 check(s) were determinable: 3 passed, 1 failed or warned. This covers the tenant configuration mapped to SA-15.5, not the whole control.",
+            "target": {
+              "type": "objective-id",
+              "target-id": "sa-15.5_obj",
+              "status": {
+                "state": "not-satisfied",
+                "reason": "fail"
+              }
+            },
+            "origins": [
+              {
+                "actors": [
+                  {
+                    "type": "tool",
+                    "actor-uuid": "463f8bf9-8890-5357-a25c-7e7621714f83"
+                  }
+                ]
+              }
+            ],
+            "related-observations": [
+              {
+                "observation-uuid": "dd02a319-e23f-5938-b809-eefb03edf833"
+              },
+              {
+                "observation-uuid": "d3e3bed5-88bc-51d0-ab91-1f03eae7a058"
+              },
+              {
+                "observation-uuid": "ed0af401-b0b0-5317-abda-e5dd0e1b07c0"
+              },
+              {
+                "observation-uuid": "bfc1d601-5559-5d6c-afc2-87f017262277"
+              }
+            ]
+          },
+          {
+            "uuid": "9c35a2c9-6005-5326-99fd-84e1b793962b",
+            "title": "SI-2 - Microsoft 365 configuration",
+            "description": "4 mapped Microsoft 365 check(s) were determinable: 3 passed, 1 failed or warned. This covers the tenant configuration mapped to SI-2, not the whole control.",
+            "target": {
+              "type": "objective-id",
+              "target-id": "si-2_obj",
+              "status": {
+                "state": "not-satisfied",
+                "reason": "fail"
+              }
+            },
+            "origins": [
+              {
+                "actors": [
+                  {
+                    "type": "tool",
+                    "actor-uuid": "463f8bf9-8890-5357-a25c-7e7621714f83"
+                  }
+                ]
+              }
+            ],
+            "related-observations": [
+              {
+                "observation-uuid": "dd02a319-e23f-5938-b809-eefb03edf833"
+              },
+              {
+                "observation-uuid": "d3e3bed5-88bc-51d0-ab91-1f03eae7a058"
+              },
+              {
+                "observation-uuid": "ed0af401-b0b0-5317-abda-e5dd0e1b07c0"
+              },
+              {
+                "observation-uuid": "bfc1d601-5559-5d6c-afc2-87f017262277"
+              }
+            ]
+          },
+          {
+            "uuid": "84fb1272-ebb7-5edb-9ebd-d263626ee17d",
+            "title": "SI-3 - Microsoft 365 configuration",
+            "description": "6 mapped Microsoft 365 check(s) were determinable: 4 passed, 2 failed or warned. This covers the tenant configuration mapped to SI-3, not the whole control.",
+            "target": {
+              "type": "objective-id",
+              "target-id": "si-3_obj",
+              "status": {
+                "state": "not-satisfied",
+                "reason": "fail"
+              }
+            },
+            "origins": [
+              {
+                "actors": [
+                  {
+                    "type": "tool",
+                    "actor-uuid": "463f8bf9-8890-5357-a25c-7e7621714f83"
+                  }
+                ]
+              }
+            ],
+            "related-observations": [
+              {
+                "observation-uuid": "ece23932-6f65-5b8d-84c6-0d362a038aa9"
+              },
+              {
+                "observation-uuid": "aaa3cb5f-598e-505c-9d97-e5e5dc23431d"
+              },
+              {
+                "observation-uuid": "dd02a319-e23f-5938-b809-eefb03edf833"
+              },
+              {
+                "observation-uuid": "d3e3bed5-88bc-51d0-ab91-1f03eae7a058"
+              },
+              {
+                "observation-uuid": "ed0af401-b0b0-5317-abda-e5dd0e1b07c0"
+              },
+              {
+                "observation-uuid": "bfc1d601-5559-5d6c-afc2-87f017262277"
+              },
+              {
+                "observation-uuid": "4d78b751-ea70-50da-b45a-614cf47c6134"
+              }
+            ]
+          },
+          {
+            "uuid": "d88c9b40-adab-5cd4-be83-ea12b2c30180",
+            "title": "SI-4 - Microsoft 365 configuration",
+            "description": "2 mapped Microsoft 365 check(s) were determinable: 1 passed, 1 failed or warned. This covers the tenant configuration mapped to SI-4, not the whole control.",
+            "target": {
+              "type": "objective-id",
+              "target-id": "si-4_obj",
+              "status": {
+                "state": "not-satisfied",
+                "reason": "fail"
+              }
+            },
+            "origins": [
+              {
+                "actors": [
+                  {
+                    "type": "tool",
+                    "actor-uuid": "463f8bf9-8890-5357-a25c-7e7621714f83"
+                  }
+                ]
+              }
+            ],
+            "related-observations": [
+              {
+                "observation-uuid": "ece23932-6f65-5b8d-84c6-0d362a038aa9"
+              },
+              {
+                "observation-uuid": "aaa3cb5f-598e-505c-9d97-e5e5dc23431d"
+              },
+              {
+                "observation-uuid": "4d78b751-ea70-50da-b45a-614cf47c6134"
+              }
+            ]
+          },
+          {
+            "uuid": "6f308100-deca-52af-92e1-1d22fdc2bd8f",
+            "title": "SI-5 - Microsoft 365 configuration",
+            "description": "2 mapped Microsoft 365 check(s) were determinable: 1 passed, 1 failed or warned. This covers the tenant configuration mapped to SI-5, not the whole control.",
+            "target": {
+              "type": "objective-id",
+              "target-id": "si-5_obj",
+              "status": {
+                "state": "not-satisfied",
+                "reason": "fail"
+              }
+            },
+            "origins": [
+              {
+                "actors": [
+                  {
+                    "type": "tool",
+                    "actor-uuid": "463f8bf9-8890-5357-a25c-7e7621714f83"
+                  }
+                ]
+              }
+            ],
+            "related-observations": [
+              {
+                "observation-uuid": "ece23932-6f65-5b8d-84c6-0d362a038aa9"
+              },
+              {
+                "observation-uuid": "aaa3cb5f-598e-505c-9d97-e5e5dc23431d"
+              },
+              {
+                "observation-uuid": "4d78b751-ea70-50da-b45a-614cf47c6134"
+              }
+            ]
+          },
+          {
+            "uuid": "ea675762-09d6-5735-8951-1f5bcb5b702c",
+            "title": "SI-7 - Microsoft 365 configuration",
+            "description": "2 mapped Microsoft 365 check(s) were determinable: 1 passed, 1 failed or warned. This covers the tenant configuration mapped to SI-7, not the whole control.",
+            "target": {
+              "type": "objective-id",
+              "target-id": "si-7_obj",
+              "status": {
+                "state": "not-satisfied",
+                "reason": "fail"
+              }
+            },
+            "origins": [
+              {
+                "actors": [
+                  {
+                    "type": "tool",
+                    "actor-uuid": "463f8bf9-8890-5357-a25c-7e7621714f83"
+                  }
+                ]
+              }
+            ],
+            "related-observations": [
+              {
+                "observation-uuid": "ece23932-6f65-5b8d-84c6-0d362a038aa9"
+              },
+              {
+                "observation-uuid": "aaa3cb5f-598e-505c-9d97-e5e5dc23431d"
+              },
+              {
+                "observation-uuid": "4d78b751-ea70-50da-b45a-614cf47c6134"
+              }
+            ]
+          },
+          {
+            "uuid": "02e3b3fd-9510-5778-be31-6578d43f0062",
+            "title": "SI-8 - Microsoft 365 configuration",
+            "description": "4 mapped Microsoft 365 check(s) were determinable: 3 passed, 1 failed or warned. This covers the tenant configuration mapped to SI-8, not the whole control.",
+            "target": {
+              "type": "objective-id",
+              "target-id": "si-8_obj",
+              "status": {
+                "state": "not-satisfied",
+                "reason": "fail"
+              }
+            },
+            "origins": [
+              {
+                "actors": [
+                  {
+                    "type": "tool",
+                    "actor-uuid": "463f8bf9-8890-5357-a25c-7e7621714f83"
+                  }
+                ]
+              }
+            ],
+            "related-observations": [
+              {
+                "observation-uuid": "dd02a319-e23f-5938-b809-eefb03edf833"
+              },
+              {
+                "observation-uuid": "d3e3bed5-88bc-51d0-ab91-1f03eae7a058"
+              },
+              {
+                "observation-uuid": "ed0af401-b0b0-5317-abda-e5dd0e1b07c0"
+              },
+              {
+                "observation-uuid": "bfc1d601-5559-5d6c-afc2-87f017262277"
+              }
+            ]
+          },
+          {
+            "uuid": "a51d8ad4-65cf-52ed-aa44-384bb566971a",
+            "title": "SI-10 - Microsoft 365 configuration",
+            "description": "2 mapped Microsoft 365 check(s) were determinable: 1 passed, 1 failed or warned. This covers the tenant configuration mapped to SI-10, not the whole control.",
+            "target": {
+              "type": "objective-id",
+              "target-id": "si-10_obj",
+              "status": {
+                "state": "not-satisfied",
+                "reason": "fail"
+              }
+            },
+            "origins": [
+              {
+                "actors": [
+                  {
+                    "type": "tool",
+                    "actor-uuid": "463f8bf9-8890-5357-a25c-7e7621714f83"
+                  }
+                ]
+              }
+            ],
+            "related-observations": [
+              {
+                "observation-uuid": "ece23932-6f65-5b8d-84c6-0d362a038aa9"
+              },
+              {
+                "observation-uuid": "aaa3cb5f-598e-505c-9d97-e5e5dc23431d"
+              },
+              {
+                "observation-uuid": "4d78b751-ea70-50da-b45a-614cf47c6134"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "back-matter": {
+      "resources": [
+        {
+          "uuid": "e94f67ae-e19e-5c0f-9fb1-79e0e2226f5b",
+          "title": "Assessment plan (placeholder)",
+          "description": "M365-Assess does not produce an assessment plan. This run was an automated configuration test of one Microsoft 365 tenant. Point import-ap at the authoritative OSCAL assessment plan (Export-M365AssessmentOscal -AssessmentPlanHref) before submitting these results."
+        }
+      ]
+    }
+  }
+}

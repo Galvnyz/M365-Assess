@@ -168,6 +168,12 @@
     Validated, tenant-scoped JSON sidecar containing accepted risks and manual
     attestations. Raw observations remain unchanged. Export decisions from the
     HTML assessor panel, then pass the file on subsequent runs or regeneration.
+.PARAMETER OscalFramework
+    Also export the results as an OSCAL 1.1.3 assessment-results document
+    (#960): nist-800-53, fedramp, or both. Written to the assessment folder as
+    _Assessment-OSCAL-<framework>.json before outputs are sealed. Equivalent to
+    running Export-M365AssessmentOscal on the folder afterwards. See
+    docs/user/OSCAL-EXPORT.md.
 .PARAMETER HeadlineFramework
     Framework id(s) that headline the report's Executive Briefing first screen
     (e.g. 'cis-m365-v7', 'cmmc'). Validated against the framework definitions
@@ -252,6 +258,7 @@ if ($MyInvocation.InvocationName -ne '.') {
     . "$PSScriptRoot\Common\Resolve-DnsRecord.ps1"
     . "$PSScriptRoot\Common\Resolve-TenantIdentity.ps1"
     . "$PSScriptRoot\Common\Export-M365Remediation.ps1"
+    . "$PSScriptRoot\Common\Export-OscalAssessmentResults.ps1"
     . "$PSScriptRoot\Orchestrator\Compare-M365Baseline.ps1"
     . "$PSScriptRoot\Setup\Grant-M365AssessConsent.ps1"
     . "$PSScriptRoot\Setup\Save-M365ConnectionProfile.ps1"
@@ -431,6 +438,11 @@ param(
 
     [Parameter()]
     [string]$AssessmentDecisionsPath,
+
+    # #960 -- OSCAL assessment-results export
+    [Parameter()]
+    [ValidateSet('nist-800-53', 'fedramp')]
+    [string[]]$OscalFramework,
 
     [Parameter(ParameterSetName = 'ConnectionProfile', Mandatory)]
     [ArgumentCompleter({
@@ -1707,6 +1719,22 @@ if (Test-Path -Path $reportScriptPath) {
         Write-AssessmentLog -Level WARN -Message $msg
         Write-Warning $msg
         Write-Host "    See $script:logFilePath for the full error context." -ForegroundColor Yellow
+    }
+}
+
+# ------------------------------------------------------------------
+# OSCAL assessment-results (#960): from the bridge JSON, before sealing
+# ------------------------------------------------------------------
+foreach ($oscalFw in @($OscalFramework)) {
+    if (-not $oscalFw) { continue }
+    try {
+        $oscalPath = Export-M365AssessmentOscal -AssessmentFolder $assessmentFolder -Framework $oscalFw
+        Write-AssessmentLog -Level INFO -Message "OSCAL assessment-results ($oscalFw): $oscalPath"
+    }
+    catch {
+        $msg = "OSCAL export ($oscalFw) failed: $($_.Exception.Message)"
+        Write-AssessmentLog -Level WARN -Message $msg
+        Write-Warning $msg
     }
 }
 
