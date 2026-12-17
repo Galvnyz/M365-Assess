@@ -169,13 +169,16 @@ $collectorMap = [ordered]@{
         @{ Name = '41-Feature-Adoption';    Script = 'ValueOpportunity\Get-FeatureAdoption.ps1';    Label = 'Feature Adoption'; PassProjectContext = $true }
         @{ Name = '42-Feature-Readiness';   Script = 'ValueOpportunity\Get-FeatureReadiness.ps1';   Label = 'Feature Readiness'; PassProjectContext = $true }
     )
-    # One script, two entries: each half needs a different service, so a failed
-    # Exchange connection does not stop the directory hunt (and vice versa).
+    # One script, four entries: each part needs its own service or scopes, so a
+    # failed Exchange connection does not stop the Graph hunts (and vice versa).
+    # CheckIds
+    # says which checks each mode owns, so the not-evaluated backfill stays in
+    # its own lane (tests/Orchestrator/AssessmentMaps.Tests.ps1 keeps them in step).
     'Compromise' = @(
-        @{ Name = '50-Compromise-Mailbox-Config';   Script = 'Compromise\Get-CompromiseIndicators.ps1'; Label = 'Compromise Indicators (Mailbox)';   RequiredServices = @('ExchangeOnline'); Params = @{ Scope = 'Mailbox' } }
-        @{ Name = '51-Compromise-Directory-Config'; Script = 'Compromise\Get-CompromiseIndicators.ps1'; Label = 'Compromise Indicators (Directory)'; RequiredServices = @('Graph');          Params = @{ Scope = 'Directory' } }
-        @{ Name = '52-Compromise-IdentityRisk-Config'; Script = 'Compromise\Get-CompromiseIndicators.ps1'; Label = 'Compromise Indicators (Identity Protection)'; RequiredServices = @('Graph');          Params = @{ Scope = 'IdentityRisk' } }
-        @{ Name = '53-Compromise-AuditLog-Config';     Script = 'Compromise\Get-CompromiseIndicators.ps1'; Label = 'Compromise Indicators (Audit Log)';           RequiredServices = @('ExchangeOnline'); Params = @{ Scope = 'AuditLog' } }
+        @{ Name = '50-Compromise-Mailbox-Config';   Script = 'Compromise\Get-CompromiseIndicators.ps1'; Label = 'Compromise Indicators (Mailbox)';   RequiredServices = @('ExchangeOnline'); Params = @{ Scope = 'Mailbox' }; CheckIds = @('IOC-INBOXRULE-001', 'IOC-INBOXRULE-002', 'IOC-FORWARD-001', 'IOC-TRANSPORT-001') }
+        @{ Name = '51-Compromise-Directory-Config'; Script = 'Compromise\Get-CompromiseIndicators.ps1'; Label = 'Compromise Indicators (Directory)'; RequiredServices = @('Graph');          Params = @{ Scope = 'Directory' }; CheckIds = @('IOC-CONSENT-001', 'IOC-SPCRED-001', 'IOC-ROLEADD-001', 'IOC-APPOWNER-001', 'IOC-FEDERATION-001', 'IOC-CATAMPER-001', 'IOC-MFAMETHOD-001', 'IOC-PARTNER-001') }
+        @{ Name = '52-Compromise-IdentityRisk-Config'; Script = 'Compromise\Get-CompromiseIndicators.ps1'; Label = 'Compromise Indicators (Identity Protection)'; RequiredServices = @('Graph');          Params = @{ Scope = 'IdentityRisk' }; CheckIds = @('IOC-RISKYUSER-001', 'IOC-RISKYSP-001', 'IOC-RISKEVENT-001') }
+        @{ Name = '53-Compromise-AuditLog-Config';     Script = 'Compromise\Get-CompromiseIndicators.ps1'; Label = 'Compromise Indicators (Audit Log)';           RequiredServices = @('ExchangeOnline'); Params = @{ Scope = 'AuditLog' }; CheckIds = @('IOC-AUDITOFF-001') }
     )
 }
 

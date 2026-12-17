@@ -27,7 +27,11 @@ BeforeDiscovery {
             # report inventory write no verdict and are left out.
             $writesVerdict = (Get-Content -LiteralPath $path -Raw) -match "(?i)Status\s*=\s*'Pass'|-Status\s+'Pass'|'Pass'\s*\}\s*else"
             if ($writesVerdict -or @(Get-CollectorCheckId -ScriptPath $path -RegistryCheckId $registryIds).Count -gt 0) {
-                @{ Name = $collector.Label; Script = $relative; Section = $section }
+                @{
+                    Name     = $collector.Label; Script = $relative; Section = $section
+                    Params   = if ($collector.ContainsKey('Params')) { $collector.Params } else { @{} }
+                    CheckIds = @(if ($collector.ContainsKey('CheckIds')) { $collector.CheckIds })
+                }
             }
         }
     }
@@ -122,7 +126,8 @@ Describe 'Collector with every service call denied: <Name>' -ForEach $script:col
 
         $thrown = $null
         $raw = @()
-        try { $raw = @(& $script:scriptPath 3>&1 2>$null) } catch { $thrown = $_ }
+        $collectorParams = $Params
+        try { $raw = @(& $script:scriptPath @collectorParams 3>&1 2>$null) } catch { $thrown = $_ }
         $warnings = @($raw | Where-Object { $_ -is [System.Management.Automation.WarningRecord] })
         $script:rows = @($raw | Where-Object { $null -ne $_ -and $_ -isnot [System.Management.Automation.WarningRecord] -and $_.PSObject.Properties['CheckId'] -and $_.CheckId })
         $own = @($warnings | Where-Object { Test-CollectorOwnWarning -Warning $_ -SourceRoot $script:srcRoot })
@@ -132,9 +137,12 @@ Describe 'Collector with every service call denied: <Name>' -ForEach $script:col
         $reason = if ($own.Count) { $own[0].Message } elseif ($thrown) { "$thrown" } else { '' }
         $script:backfill = @()
         if ($reason) {
-            $script:backfill = @(Get-NotEvaluatedResult -ScriptPath $script:scriptPath -Rows $script:rows -Reason $reason -Registry $script:registry)
+            $script:backfill = @(Get-NotEvaluatedResult -ScriptPath $script:scriptPath -Rows $script:rows -Reason $reason -Registry $script:registry -CheckId @($CheckIds | Where-Object { $_ }))
         }
         $script:owned = @(Get-CollectorCheckId -ScriptPath $script:scriptPath -RegistryCheckId $script:registryIds)
+        # Pester can hand an empty CheckIds over as $null; only a real list filters.
+        $ownedIds = @($CheckIds | Where-Object { $_ })
+        if ($ownedIds.Count -gt 0) { $script:owned = @($script:owned | Where-Object { $_ -in $ownedIds }) }
     }
 
     It 'reports no Pass for any check' {
@@ -146,6 +154,11 @@ Describe 'Collector with every service call denied: <Name>' -ForEach $script:col
         $present = @(@($script:rows) + @($script:backfill) | ForEach-Object { $_.CheckId -replace '\.\d+$', '' } | Sort-Object -Unique)
         $missing = @($script:owned | Where-Object { $_ -notin $present })
         $missing | Should -BeNullOrEmpty
+    }
+
+    It 'backfills no check another run of the same script owns' {
+        $foreign = @($script:backfill | Where-Object { ($_.CheckId -replace '\.\d+$', '') -notin $script:owned })
+        $foreign.CheckId | Should -BeNullOrEmpty
     }
 
     It 'marks every backfilled check as not evaluated' {

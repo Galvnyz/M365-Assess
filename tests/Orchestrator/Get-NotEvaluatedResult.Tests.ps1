@@ -90,6 +90,13 @@ Describe 'Get-NotEvaluatedResult' {
         @(Get-NotEvaluatedResult -ScriptPath $script:stryker -Rows $rows -Reason 'x' -Registry $script:registry).Count | Should -Be 0
     }
 
+    It 'backfills only the checks the collector run owns when CheckId is given' {
+        $compromise = Join-Path $script:srcRoot 'Compromise/Get-CompromiseIndicators.ps1'
+        $rows = @([PSCustomObject]@{ CheckId = 'IOC-RISKYSP-001.1'; Status = 'Unknown' })
+        $added = @(Get-NotEvaluatedResult -ScriptPath $compromise -Rows $rows -Reason 'x' -Registry $script:registry -CheckId @('IOC-RISKYUSER-001', 'IOC-RISKYSP-001', 'IOC-RISKEVENT-001'))
+        @($added.CheckId | Sort-Object) | Should -Be @('IOC-RISKEVENT-001.1', 'IOC-RISKYUSER-001.1')
+    }
+
     It 'adds nothing without a registry' {
         @(Get-NotEvaluatedResult -ScriptPath $script:stryker -Rows @() -Reason 'x' -Registry @{}).Count | Should -Be 0
     }
