@@ -34,6 +34,44 @@
             "quickScan": { "type": "boolean" }
           }
         },
+        "drift": {
+          "description": "The exact workbook comparison and optional current-record pairing, independent of trendOptIn.",
+          "type": "object",
+          "required": ["label", "timestamp", "changes", "matches", "incomplete"],
+          "properties": {
+            "label": { "type": "string" },
+            "timestamp": { "type": "string" },
+            "mode": { "type": "string" },
+            "previousRegistryVersion": { "type": ["string", "null"] },
+            "currentRegistryVersion": { "type": ["string", "null"] },
+            "incomplete": { "type": "boolean" },
+            "unsupported": { "type": ["string", "null"] },
+            "changes": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["CheckId", "ChangeType"],
+                "properties": {
+                  "CheckId": { "type": "string" },
+                  "ChangeType": { "type": "string" }
+                }
+              }
+            },
+            "matches": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["basis", "checkId", "setting", "changeIndex"],
+                "properties": {
+                  "basis": { "enum": ["Setting", "Occurrence", "Rename", "Ambiguous", "Unmatched"] },
+                  "fileName": { "type": ["string", "null"] },
+                  "ordinal": { "type": ["integer", "null"], "minimum": 1 },
+                  "changeIndex": { "type": ["integer", "null"], "minimum": 0 }
+                }
+              }
+            }
+          }
+        },
         "sources": {
           "type": "array",
           "items": {

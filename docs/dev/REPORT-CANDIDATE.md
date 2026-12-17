@@ -22,3 +22,13 @@ Add a JSX unit and an optional stylesheet to `src/M365-Assess/assets/report/cand
 Each page receives the immutable `model`, `route`, `navigate(view, state, replace)`, `openFinding(instanceId, tab, ids)`, `preferences`, `setPreferences`, `copyText` and `notify`. Use replace for edits to the current page, and a new entry for drill-downs. Pass a scoped result set as `{ids, title}` to Explore. The drawer receives `row`, `ids`, `tab`, `selectTab`, `copyLink` and `close`. The shell owns its dialog, focus return and Escape behavior.
 
 Keep filters, search terms and arbitrary strings out of the address. Unique safe IDs use `#check/<id>` and `#evidence/<id>`. Repeated checks use opaque run-local instance references. A copied link is specific to the file it targets. Filter, sort and column preferences persist only with a known tenant ID. Blocked storage leaves in-memory settings usable.
+
+## Baselines and trends
+
+Use `-CandidateReport` with the existing `-CompareBaseline` or `-AutoBaseline` switch for a comparison in Changes. `-IncludeTrend` separately controls the aggregate chart. Two saved snapshots for the same tenant are required. Counts alone cannot establish individual history.
+
+The optional `reportExtras.drift` object contains the baseline label, timestamp, mode, registry versions, completeness, workbook-order changes and current-row matches. A missing object means no comparison. An empty change list means zero reported changes. Tenant conflicts mark a comparison unsupported. Incomplete runs carry a warning.
+
+For offline regeneration with the standalone exporter, supply the comparator's output as `-DriftReport` with `-DriftBaselineLabel` and `-DriftBaselineTimestamp`. Capture the pairing details using an empty hashtable passed as `-ComparisonContext` to `Compare-AssessmentBaseline` alongside the tenant identifiers. Pass that same hashtable as `-DriftContext` to the exporter. Without it, prior-only and changed rows remain readable, but the report cannot verify individual matches.
+
+Matching uses the original file and record ordinal within the current run and the production comparator across runs. Its basis identifies exact settings, repeated-key occurrence pairing, the unique rename fallback and unpaired observations. A null change index on a confirmed pair records unchanged evidence. Decision comparisons follow the assessor scope. The Changes CSV contains every filtered result across pages.
