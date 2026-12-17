@@ -319,6 +319,26 @@ Describe 'Show-CollectorResult' {
     }
 }
 
+Describe 'Show-AssessmentHeader' {
+    BeforeAll {
+        . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
+        Mock Write-Host { }
+    }
+
+    It 'shows a compact product name without a version in the wizard' {
+        Show-AssessmentHeader
+        Should -Invoke Write-Host -Times 1 -Exactly -ParameterFilter { $Object -eq 'M365 Assess' }
+    }
+
+    It 'shows the run version and keeps the assessment paths visible' {
+        Show-AssessmentHeader -TenantName 'Contoso' -Version '1.2.3' -OutputPath './report' -LogPath './run.log'
+        Should -Invoke Write-Host -Times 1 -Exactly -ParameterFilter { $Object -match 'M365 Assess\s+v1\.2\.3' }
+        Should -Invoke Write-Host -Times 1 -Exactly -ParameterFilter { $Object -like '*Target*Contoso' }
+        Should -Invoke Write-Host -Times 1 -Exactly -ParameterFilter { $Object -like '*Output*./report' }
+        Should -Invoke Write-Host -Times 1 -Exactly -ParameterFilter { $Object -like '*Log*./run.log' }
+    }
+}
+
 Describe 'Show-SectionHeader' {
     BeforeAll {
         function Get-MgContext { }

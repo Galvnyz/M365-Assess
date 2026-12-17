@@ -8,7 +8,7 @@
     Author            = 'Galvnyz'
     CompanyName       = 'Community'
     Copyright         = '(c) 2026 Galvnyz. All rights reserved.'
-    Description       = 'Comprehensive read-only Microsoft 365 security assessment tool for IT consultants and administrators. Covers Entra ID, Exchange Online, Intune, Defender, SharePoint, Teams, Purview, and Active Directory.'
+    Description       = 'Run a read-only Microsoft 365 security assessment in PowerShell. Review tenant settings, prioritize fixes and map findings to compliance controls in a self-contained HTML report.'
 
     # Minimum PowerShell version
     PowerShellVersion = '7.6'
@@ -239,11 +239,8 @@
         'Setup\Save-M365ConnectionProfile.ps1'
         'Setup\Get-M365ConnectionProfile.ps1'
         'Setup\PermissionDefinitions.ps1'
-        'assets\m365-assess-bg.png'
-        'assets\m365-assess-logo-white.png'
         'assets\m365-assess-logo.png'
-        'assets\m365-assess-logo-dark.png'
-        'assets\m365-assess-logo-light.png'
+        'assets\m365-assess-logo.svg'
         'assets\sku-friendly-names.csv'
         'assets\report-app.js'
         'assets\react.production.min.js'

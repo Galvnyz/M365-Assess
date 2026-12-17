@@ -193,48 +193,26 @@ function Show-AssessmentHeader {
     [CmdletBinding()]
     param([string]$TenantName, [string]$OutputPath, [string]$LogPath, [string]$Version)
 
-    $e     = [char]27
-    $reset = "${e}[0m"
-
-    # M365 (rows 0-8) then ASSESS (rows 9-17) — gradient neon magenta → teal across all 18
-    [string[]]$art = @(
-        ' ____________/\\\\____________/\\\\_____/\\\\\\\\\\_____________/\\\\\___/\\\\\\\\\\\\\\\____________',
-        '  ___________\/\\\\\\________/\\\\\\___/\\\///////\\\________/\\\\////___\/\\\///////////_____________',
-        '   ___________\/\\\//\\\____/\\\//\\\__\///______/\\\______/\\\///________\/\\\________________________',
-        '    ___________\/\\\\///\\\/\\\/_\/\\\_________/\\\//_____/\\\\\\\\\\\_____\/\\\\\\\\\\\\_______________',
-        '     ___________\/\\\__\///\\\/___\/\\\________\////\\\___/\\\\///////\\\___\////////////\\\_____________',
-        '      ___________\/\\\____\///_____\/\\\___________\//\\\_\/\\\______\//\\\_____________\//\\\____________',
-        '       ___________\/\\\_____________\/\\\__/\\\______/\\\__\//\\\______/\\\___/\\\________\/\\\____________',
-        '        ___________\/\\\_____________\/\\\_\///\\\\\\\\\/____\///\\\\\\\\\/___\//\\\\\\\\\\\\\/_____________',
-        '         ___________\///______________\///____\/////////________\/////////______\/////////////_______________',
-        '_____/\\\\\\\\\________/\\\\\\\\\\\_______/\\\\\\\\\\\____/\\\\\\\\\\\\\\\_____/\\\\\\\\\\\_______/\\\\\\\\\\\___',
-        ' ___/\\\\\\\\\\\\\____/\\\/////////\\\___/\\\/////////\\\_\/\\\///////////____/\\\/////////\\\___/\\\/////////\\\_',
-        '  __/\\\/////////\\\__\//\\\______\///___\//\\\______\///__\/\\\______________\//\\\______\///___\//\\\______\///__',
-        '   _\/\\\_______\/\\\___\////\\\___________\////\\\_________\/\\\\\\\\\\\_______\////\\\___________\////\\\_________',
-        '    _\/\\\\\\\\\\\\\\\______\////\\\___________\////\\\______\/\\\///////___________\////\\\___________\////\\\______',
-        '     _\/\\\/////////\\\_________\////\\\___________\////\\\___\/\\\_____________________\////\\\___________\////\\\___',
-        '      _\/\\\_______\/\\\__/\\\______\//\\\___/\\\______\//\\\__\/\\\______________/\\\______\//\\\___/\\\______\//\\\__',
-        '       _\/\\\_______\/\\\_\///\\\\\\\\\\\/___\///\\\\\\\\\\\/___\/\\\\\\\\\\\\\\\_\///\\\\\\\\\\\/___\///\\\\\\\\\\\/___ ',
-        '        _\///________\///____\///////////_______\///////////_____\///////////////____\///////////_______\///////////_____'
-    )
-
+    # Use host colors so redirected output stays free of hard-coded escape sequences.
     Write-Host ''
-    $n = $art.Count
-    for ($i = 0; $i -lt $n; $i++) {
-        $t = if ($n -gt 1) { $i / ($n - 1) } else { 0 }
-        $r = [int]([math]::Round(255 * (1 - $t)))
-        $g = [int]([math]::Round(200 * $t))
-        $b = [int]([math]::Round(220 - 20 * $t))
-        Write-Host "${e}[38;2;${r};${g};${b}m$($art[$i])${reset}"
-    }
+    Write-Host '    ▄█▄    ▄█▄' -ForegroundColor Blue
+    Write-Host '  ▄█████▄▄█████▄    ' -ForegroundColor Blue -NoNewline
+    $title = if ($Version) { "M365 Assess  v$Version" } else { 'M365 Assess' }
+    Write-Host $title -ForegroundColor White
+    Write-Host '  ███▀██████▀ ' -ForegroundColor Blue -NoNewline
+    Write-Host '▄█' -ForegroundColor Cyan
+    Write-Host '  ██▀  ▀██▀ ' -ForegroundColor Blue -NoNewline
+    Write-Host '▄███    ' -ForegroundColor Cyan -NoNewline
+    Write-Host 'Read-only security checks for Microsoft 365'
+    Write-Host '    ▄██▄  ▄████▀' -ForegroundColor Cyan
+    Write-Host '      ▀██████▀      ' -ForegroundColor Cyan -NoNewline
+    Write-Host 'by Galvnyz' -ForegroundColor DarkGray
+    Write-Host '        ▀██▀' -ForegroundColor Cyan
     Write-Host ''
     if ($TenantName) {
         $tenantLine = $TenantName
         if ($tenantLine.Length -gt 52) { $tenantLine = $tenantLine.Substring(0, 49) + '...' }
         Write-Host "  Target   $tenantLine" -ForegroundColor White
-    }
-    if ($Version) {
-        Write-Host "  Version  v$Version" -ForegroundColor DarkGray
     }
     if ($OutputPath) {
         Write-Host "  Output   $OutputPath" -ForegroundColor DarkGray
@@ -242,7 +220,7 @@ function Show-AssessmentHeader {
     if ($LogPath) {
         Write-Host "  Log      $LogPath" -ForegroundColor DarkGray
     }
-    Write-Host ''
+    if ($TenantName -or $OutputPath -or $LogPath) { Write-Host '' }
 }
 
 function Show-SectionHeader {
@@ -250,10 +228,8 @@ function Show-SectionHeader {
     param([string]$Name)
 
     $label = " $Name "
-    $lineLength = 56
-    $remaining = $lineLength - $label.Length - 3
-    if ($remaining -lt 3) { $remaining = 3 }
-    $line = "---${label}" + ('-' * $remaining)
+    $remaining = [Math]::Max(3, 56 - $label.Length - 3)
+    $line = "───${label}" + ('─' * $remaining)
     Write-Host "  $line" -ForegroundColor Cyan
 }
 
@@ -301,10 +277,11 @@ function Show-CollectorResult {
     }
 
     $labelPadded = $Label.PadRight(26)
+    $unit = if ($Items -eq 1) { 'item' } else { 'items' }
 
     $detail = switch ($Status) {
-        'Complete' { '{0,5} items   {1,5:F1}s' -f $Items, $DurationSeconds }
-        'Partial' { '{0,5} items   {1,5:F1}s (incomplete; see log)' -f $Items, $DurationSeconds }
+        'Complete' { '{0,5} {1,-5}   {2,5:F1}s' -f $Items, $unit, $DurationSeconds }
+        'Partial' { '{0,5} {1,-5}   {2,5:F1}s (incomplete, see log)' -f $Items, $unit, $DurationSeconds }
         'Skipped' {
             if ($ErrorMessage) {
                 $shortErr = if ($ErrorMessage.Length -gt 28) { $ErrorMessage.Substring(0, 25) + '...' } else { $ErrorMessage }
@@ -343,10 +320,11 @@ function Show-AssessmentSummary {
     $totalCollectors = $SummaryResults.Count
 
     Write-Host ''
-    Write-Host '  ░▒▓████████████████████████████████████████████████▓▒░' -ForegroundColor Cyan
+    $divider = '  ' + ('─' * 56)
+    Write-Host $divider -ForegroundColor DarkCyan
     $completionLabel = if ($partialCount -gt 0 -or $failedCount -gt 0 -or $skippedCount -gt 0) { 'Assessment Finished (incomplete collection)' } else { 'Assessment Complete' }
     Write-Host "    $completionLabel  $([char]0x00B7)  $($Duration.ToString('mm\:ss')) elapsed" -ForegroundColor Cyan
-    Write-Host '  ░▒▓████████████████████████████████████████████████▓▒░' -ForegroundColor Cyan
+    Write-Host $divider -ForegroundColor DarkCyan
     Write-Host ''
     Write-Host "    Sections: $SectionCount    Collectors: $totalCollectors" -ForegroundColor White
 
@@ -399,9 +377,9 @@ function Show-AssessmentSummary {
     }
 
     if ($Version) {
-        Write-Host "    M365 Assessment v$Version" -ForegroundColor DarkGray
+        Write-Host "    M365 Assess  v$Version" -ForegroundColor DarkGray
     }
-    Write-Host '  ░▒▓████████████████████████████████████████████████▓▒░' -ForegroundColor Cyan
+    Write-Host $divider -ForegroundColor DarkCyan
     Write-Host ''
 }
 

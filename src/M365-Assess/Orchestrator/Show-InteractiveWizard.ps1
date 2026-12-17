@@ -44,24 +44,7 @@ function Show-InteractiveWizard {
     # --- Header ---
     function Show-Header {
         Clear-Host
-        Write-Host ''
-        Write-Host '      ███╗   ███╗ ██████╗  ██████╗ ███████╗' -ForegroundColor Cyan
-        Write-Host '      ████╗ ████║ ╚════██╗ ██╔════╝ ██╔════╝' -ForegroundColor Cyan
-        Write-Host '      ██╔████╔██║  █████╔╝ ██████╗  ███████╗' -ForegroundColor Cyan
-        Write-Host '      ██║╚██╔╝██║  ╚═══██╗ ██╔══██╗ ╚════██║' -ForegroundColor Cyan
-        Write-Host '      ██║ ╚═╝ ██║ ██████╔╝ ╚█████╔╝ ███████║' -ForegroundColor Cyan
-        Write-Host '      ╚═╝     ╚═╝ ╚═════╝   ╚════╝  ╚══════╝' -ForegroundColor Cyan
-        Write-Host '     ─────────────────────────────────────────' -ForegroundColor DarkCyan
-        Write-Host '       █████╗ ███████╗███████╗███████╗███████╗███████╗' -ForegroundColor DarkCyan
-        Write-Host '      ██╔══██╗██╔════╝██╔════╝██╔════╝██╔════╝██╔════╝' -ForegroundColor DarkCyan
-        Write-Host '      ███████║███████╗███████╗█████╗  ███████╗███████╗' -ForegroundColor DarkCyan
-        Write-Host '      ██╔══██║╚════██║╚════██║██╔══╝  ╚════██║╚════██║' -ForegroundColor DarkCyan
-        Write-Host '      ██║  ██║███████║███████║███████╗███████║███████║' -ForegroundColor DarkCyan
-        Write-Host '      ╚═╝  ╚═╝╚══════╝╚══════╝╚══════╝╚══════╝╚══════╝' -ForegroundColor DarkCyan
-        Write-Host ''
-        Write-Host '        ░▒▓█  M365 Environment Assessment  █▓▒░' -ForegroundColor DarkGray
-        Write-Host '        ░▒▓█  by  G A L V N Y Z             █▓▒░' -ForegroundColor DarkCyan
-        Write-Host ''
+        Show-AssessmentHeader
     }
 
     function Show-StepHeader {
@@ -91,15 +74,15 @@ function Show-InteractiveWizard {
             Show-Header
             $currentStep = 1
             Show-StepHeader -Step $currentStep -Total $totalSteps -Title 'Select Assessment Sections'
-            Write-Host '  Toggle sections by number, separated by spaces (e.g. 3 or 1 5 10).' -ForegroundColor $cNormal
-            Write-Host '  Press ENTER when done.' -ForegroundColor $cMuted
+            Write-Host '  Enter section numbers separated by spaces to toggle them.' -ForegroundColor $cNormal
+            Write-Host '  Leave the prompt blank and press Enter to continue.' -ForegroundColor $cMuted
             Write-Host ''
 
             foreach ($key in $sections.Keys) {
                 $s = $sections[$key]
                 $marker = if ($s.Selected) { '●' } else { '○' }
                 $color = if ($s.Selected) { $cNormal } else { $cMuted }
-                Write-Host "  [$key] $marker $($s.Label)" -ForegroundColor $color
+                Write-Host ('  {0,-4} {1} {2}' -f "[$key]", $marker, $s.Label) -ForegroundColor $color
             }
 
             Write-Host ''

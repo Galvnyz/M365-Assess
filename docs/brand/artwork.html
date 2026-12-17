@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>M365 Assess artwork</title>
+<!-- Open this file for the light banner, #dark for the dark banner, #social for the share image. -->
+<style>
+  * { box-sizing: border-box }
+  body { margin: 0; font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; }
+  main {
+    --ink:#0b1a35; --soft:#354f77; --paper:#f3f7ff;
+    --blue:#245cff; --mint:#00a699; --dot:#819bbf;
+    display: grid; place-items:center;
+    width: 1280px; height: 320px; position:relative; isolation:isolate; overflow:hidden;
+    border-radius:24px;
+    color:var(--ink); background:
+      radial-gradient(ellipse 40% 115% at 0 105%, #c6d9ff, transparent),
+      radial-gradient(ellipse 42% 110% at 105% 0, #bbf5ed, transparent), var(--paper);
+  }
+  body:target main, main:target {
+    --ink:#f5f9ff; --soft:#b7cee9; --paper:#080f1d;
+    --blue:#4e8aff; --mint:#14e4ce; --dot:#6488b4;
+    background:
+      radial-gradient(ellipse 40% 115% at 0 105%, #103179, transparent),
+      radial-gradient(ellipse 42% 110% at 105% 0, #064453, transparent), var(--paper);
+  }
+  svg { width:100%; height:100%; position:absolute; inset:0; z-index:-1; }
+  header { display:flex; align-items:center; gap:26px; }
+  img { display:block; width:148px; }
+  h1 { margin:0 0 12px -4px; font-size:100px; font-weight:700; line-height:1.01; letter-spacing:-.021em; }
+  p { margin:0; color:var(--soft); font-size:29px; font-weight:470; letter-spacing:.005em; }
+  main:target { height:640px; border-radius:0; }
+  main:target .left { transform: translateX(-48px); }
+  main:target .right { transform: translateX(48px); }
+  main:target header { flex-direction:column; text-align:center; gap:24px; }
+  main:target img { width:182px; }
+  main:target h1 { font-size:112px; margin:0 0 20px; }
+  main:target p { font-size:32px; }
+</style>
+<body id="dark">
+<main id="social">
+  <svg viewBox="0 -160 1280 640" preserveAspectRatio="xMidYMid slice" fill="none" aria-hidden="true">
+    <defs>
+      <pattern id="dots" width="24" height="24" x="15" y="15" patternUnits="userSpaceOnUse">
+        <circle cx="1" cy="1" r="1" fill="var(--dot)" />
+      </pattern>
+      <linearGradient id="edge">
+        <stop stop-color="white"/>
+        <stop offset=".3" stop-color="white" stop-opacity="0"/>
+        <stop offset=".7" stop-color="white" stop-opacity="0"/>
+        <stop offset="1" stop-color="white"/>
+      </linearGradient>
+      <mask id="field"><path fill="url(#edge)" d="M0 -160h1280v640H0z"/></mask>
+      <path id="fold" d="M-260 -146 82 139Q90 146 90 158v70q0 12 9 20l420 352"/>
+      <g id="bundle" stroke="currentColor" stroke-width="1.5" opacity=".42">
+        <use href="#fold" x="-96"/><use href="#fold" x="-80"/>
+        <use href="#fold" x="-64"/><use href="#fold" x="-48"/>
+        <use href="#fold" x="-32"/><use href="#fold" x="-16"/>
+        <use href="#fold"/><use href="#fold" x="16"/>
+        <use href="#fold" x="32"/><use href="#fold" x="48"/>
+        <use href="#fold" x="64"/><use href="#fold" x="80"/>
+        <use href="#fold" x="96"/><use href="#fold" x="112"/>
+        <use href="#fold" x="128"/><use href="#fold" x="144"/>
+      </g>
+      <g id="traces">
+        <use href="#bundle"/>
+        <use href="#fold" x="32" stroke="currentColor" stroke-width="2.5"/>
+        <circle cx="122" cy="208" r="6" fill="var(--paper)" stroke="currentColor" stroke-width="2.5"/>
+        <circle cx="122" cy="208" r="2.3" fill="currentColor"/>
+      </g>
+      <path id="plus" d="M-6 0H6M0-6V6" stroke="currentColor" stroke-width="1.6"/>
+    </defs>
+    <path d="M0 -160h1280v640H0z" fill="url(#dots)" opacity=".46" mask="url(#field)"/>
+    <g class="left" color="var(--blue)">
+      <use href="#traces" transform="translate(-32 8)"/>
+      <use href="#plus" x="232" y="64"/>
+    </g>
+    <g class="right" color="var(--mint)">
+      <use href="#traces" transform="translate(1312 312) rotate(180)"/>
+      <use href="#plus" x="1048" y="256"/>
+    </g>
+  </svg>
+  <header>
+    <img src="../../src/M365-Assess/assets/m365-assess-logo.svg" alt="">
+    <div>
+      <h1>M365 Assess</h1>
+      <p>Read-only security checks for Microsoft 365</p>
+    </div>
+  </header>
+</main>
+</body>
+</html>
