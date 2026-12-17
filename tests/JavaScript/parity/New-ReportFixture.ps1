@@ -9,7 +9,7 @@ foreach ($file in 'Get-RemediationLane', 'Build-ReportData', 'Get-ReportTemplate
 }
 # Never regenerate the reviewed baseline as a side effect of running a test.
 $folder = (New-Item -ItemType Directory -Path $OutputDirectory).FullName
-$tenantId = '11111111-1111-4111-8111-111111111111'
+$tenantId = '11111111-1111-1111-1111-111111111111'
 $at = '2026-01-15T12:00:00Z'
 
 function New-CheckRow {
