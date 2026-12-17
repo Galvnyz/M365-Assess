@@ -130,7 +130,7 @@ function Get-AssessmentGateResult {
     $bridge = $null
     if ($AssessmentFolder -and (Test-Path -Path $AssessmentFolder)) {
         $bridgeFile = Get-ChildItem -Path $AssessmentFolder -Filter '_Assessment*.json' -File -ErrorAction SilentlyContinue |
-            Where-Object { $_.Name -notlike '_Assessment-Summary*' } |
+            Where-Object { $_.Name -match '^_Assessment(_.*)?\.json$' } |
             Sort-Object LastWriteTime -Descending | Select-Object -First 1
         if ($bridgeFile) {
             try {

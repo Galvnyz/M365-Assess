@@ -9,8 +9,9 @@ Describe 'Get-AssessmentGateResult (#954)' {
             [ordered]@{ schemaVersion = '1.1'; findings = @($Findings) } |
                 ConvertTo-Json -Depth 10 |
                 Set-Content -Path (Join-Path -Path $folder -ChildPath '_Assessment_contoso.json') -Encoding UTF8
-            # A summary CSV with the same prefix must not be mistaken for the bridge.
+            # Other _Assessment-* files (provenance, OSCAL) must not be mistaken for the bridge.
             'Section,Collector,Status' | Set-Content -Path (Join-Path -Path $folder -ChildPath '_Assessment-Summary_contoso.csv')
+            '{"findings":[]}' | Set-Content -Path (Join-Path -Path $folder -ChildPath '_Assessment-Provenance.json')
             return $folder
         }
 
