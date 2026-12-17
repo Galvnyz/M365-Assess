@@ -258,7 +258,7 @@ function Get-PowerPlatformErrorReason {
     $text = "$($ErrorRecord.Exception.Message) $($ErrorRecord.ErrorDetails.Message)"
     if (-not $code -and $text -match '\b(401|403)\b') { $code = [int]$Matches[1] }
     if ($code -in @(401, 403) -or $text -match 'Forbidden|Unauthorized') {
-        return "The Power Platform admin API refused the service principal (HTTP $code). Register the app once as a Power Platform management app: as a Power Platform administrator run Add-PowerAppsAccount, then New-PowerAppManagementApp -ApplicationId <ClientId>."
+        return "The Power Platform admin API refused the service principal (HTTP $code). Register the app once as a Power Platform management app: as a Power Platform administrator run Grant-M365AssessPowerPlatformAccess -ClientId <ClientId> (it runs New-PowerAppManagementApp)."
     }
     return (($text -split "`r?`n")[0]).Trim()
 }
@@ -351,7 +351,7 @@ Add-Setting @settingParams
 $script:ppToken = $null
 $ppSkipReason = $null
 if (-not $ClientId -or -not ($CertificateThumbprint -or $ClientSecret)) {
-    $ppSkipReason = 'Power Platform checks need app-only auth: run with -ClientId plus -CertificateThumbprint or -ClientSecret, after registering the app as a Power Platform management app (New-PowerAppManagementApp).'
+    $ppSkipReason = 'Power Platform checks need app-only auth: run with -ClientId plus -CertificateThumbprint or -ClientSecret, after registering the app as a Power Platform management app once with Grant-M365AssessPowerPlatformAccess (New-PowerAppManagementApp).'
 }
 elseif (-not $TenantId) {
     $ppSkipReason = 'Power Platform checks need -TenantId for the app-only token request.'

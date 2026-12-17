@@ -36,6 +36,7 @@ Remove the 13 collector wrappers. The public API becomes:
 - `Invoke-M365Assessment` — single entry point; `-Section <Identity|Email|Security|...>` selects collector groups
 - `Compare-M365Baseline` — drift comparison
 - `Grant-M365AssessConsent` — setup helper
+- `Grant-M365AssessPowerPlatformAccess` — setup helper (Power Platform management app registration)
 - `Get-M365ConnectionProfile`, `New-M365ConnectionProfile`, `Set-M365ConnectionProfile`, `Remove-M365ConnectionProfile` — connection profile management
 
 7 public cmdlets. Collectors are internal scripts only.

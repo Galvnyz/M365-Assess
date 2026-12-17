@@ -42,6 +42,7 @@
 ### Setup
 
 - [Grant-M365AssessConsent](#grant-m365assessconsent) -- App registration provisioning
+- [Grant-M365AssessPowerPlatformAccess](#grant-m365assesspowerplatformaccess) -- Power Platform management app registration
 
 ### Value Opportunity
 
@@ -574,6 +575,27 @@ Grant-M365AssessConsent -TenantId 'contoso.onmicrosoft.com' `
     -ClientId '00000000-0000-0000-0000-000000000000' `
     -CertificateThumbprint 'ABC123DEF456' `
     -SkipExchangeRbac -SkipComplianceRoles
+```
+
+---
+
+### Grant-M365AssessPowerPlatformAccess
+
+**Setup cmdlet (tenant-mutating).** Registers the assessment app as a Power Platform management app (`New-PowerAppManagementApp`), the one-time step the `PowerPlatform` section needs before the Power Platform admin API accepts the app. Prompts for confirmation (ConfirmImpact High). Signs in interactively with `Add-PowerAppsAccount`, so run it as a Power Platform administrator or Global Administrator, in a new PowerShell session.
+
+**Requires:** `Microsoft.PowerApps.Administration.PowerShell` (installed for the current user with `-InstallModule`).
+
+| Parameter | Type | Required | Description |
+|---|---|---|---|
+| `ClientId` | string | Yes | Application (client) ID of the assessment app |
+| `M365Environment` | string | No | `commercial` (default), `gcc`, `gcchigh` or `dod` |
+| `InstallModule` | switch | No | Install the Power Apps admin module if it is missing |
+| `Force` | switch | No | Skip the confirmation prompt |
+
+**Output:** PSCustomObject with ClientId, Environment, Status (`Registered`, `AlreadyRegistered`, `NotConfirmed`) and Detail. Re-running it on a registered app changes nothing.
+
+```powershell
+Grant-M365AssessPowerPlatformAccess -ClientId '00000000-0000-0000-0000-000000000000' -InstallModule
 ```
 
 ---
