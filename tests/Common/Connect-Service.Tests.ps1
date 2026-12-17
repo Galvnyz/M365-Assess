@@ -195,10 +195,12 @@ Describe 'Connect-Service' {
         }
         It 'keeps the original exception as InnerException when the connection fails' {
             Mock Connect-ExchangeOnline { throw [System.NullReferenceException]::new('Object reference not set to an instance of an object.') }
-            $connectErrors = $null
-            & $script:scriptPath -Service ExchangeOnline -ErrorAction SilentlyContinue -ErrorVariable connectErrors
-            $connectErrors[0].Exception.Message | Should -Match 'Failed to connect to ExchangeOnline'
-            $connectErrors[0].Exception.InnerException | Should -BeOfType ([System.NullReferenceException])
+            # The script runs with ErrorActionPreference Stop, so the error is terminating.
+            $connectError = $null
+            try { & $script:scriptPath -Service ExchangeOnline } catch { $connectError = $_ }
+            $connectError | Should -Not -BeNullOrEmpty
+            $connectError.Exception.Message | Should -Match 'Failed to connect to ExchangeOnline'
+            $connectError.Exception.InnerException | Should -BeOfType ([System.NullReferenceException])
         }
         It 'honors DisableWAM for Purview when device code falls back to interactive login' {
             & $script:scriptPath -Service Purview -UseDeviceCode -DisableWAM -WarningAction SilentlyContinue

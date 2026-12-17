@@ -30,8 +30,9 @@ Describe 'Invoke-SafeGraphRequest' {
                 throw [System.Management.Automation.ErrorRecord]::new($exception, 'GraphFailure', 'ObjectNotFound', $null)
             }
             $warnings = @()
-            { Invoke-SafeGraphRequest -NotFoundOk -Uri '/v1.0/directoryRoles/roleTemplateId=abc/members' -WarningVariable warnings -WarningAction SilentlyContinue } |
-                Should -Throw
+            $threw = $false
+            try { Invoke-SafeGraphRequest -NotFoundOk -Uri '/v1.0/directoryRoles/roleTemplateId=abc/members' -WarningVariable warnings -WarningAction SilentlyContinue } catch { $threw = $true }
+            $threw | Should -BeTrue
             $warnings.Count | Should -Be 0
         }
         It 'keeps the collection warning for non-404 errors under -NotFoundOk' {
@@ -41,8 +42,9 @@ Describe 'Invoke-SafeGraphRequest' {
                 throw [System.Management.Automation.ErrorRecord]::new($exception, 'GraphFailure', 'PermissionDenied', $null)
             }
             $warnings = @()
-            { Invoke-SafeGraphRequest -NotFoundOk -Uri '/v1.0/groups/x' -WarningVariable warnings -WarningAction SilentlyContinue } |
-                Should -Throw
+            $threw = $false
+            try { Invoke-SafeGraphRequest -NotFoundOk -Uri '/v1.0/groups/x' -WarningVariable warnings -WarningAction SilentlyContinue } catch { $threw = $true }
+            $threw | Should -BeTrue
             $warnings.Count | Should -Be 1
             [string]$warnings[0] | Should -Match 'HTTP=403'
         }
