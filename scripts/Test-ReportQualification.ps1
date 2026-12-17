@@ -26,8 +26,18 @@ Write-Host "Report qualification output $run"
 
 function Invoke-ReportProbe {
     param([string]$Log, [string[]]$Arguments)
-    & node @Arguments | Set-Content -LiteralPath (Join-Path $run $Log) -Encoding utf8NoBOM
-    if ($LASTEXITCODE) { throw "Report check failed. Inspect $Log in $run" }
+    & node @Arguments 2> (Join-Path $run "$Log.err.log") | Set-Content -LiteralPath (Join-Path $run $Log) -Encoding utf8NoBOM
+    if ($LASTEXITCODE) { throw "Report check failed. Inspect $Log and $Log.err.log in $run" }
+}
+
+function Test-ReportCheckoutChanged {
+    # Avoid a false change on Windows when Git normalizes regenerated LF assets.
+    git diff --quiet HEAD --
+    if ($LASTEXITCODE -gt 1) { throw 'Cannot compare tracked files.' }
+    if ($LASTEXITCODE -eq 1) { return $true }
+    $others = @(git ls-files --others --exclude-standard)
+    if ($LASTEXITCODE) { throw 'Cannot inspect untracked files.' }
+    return $others.Count -gt 0
 }
 
 Push-Location $repo
@@ -42,7 +52,9 @@ try {
     # Check sync without overwriting uncommitted work in the generated bundles.
     git diff --quiet HEAD -- $assets
     if ($LASTEXITCODE) { throw 'Commit or set aside local bundle changes before qualification.' }
-    $dirty = @(git status --porcelain).Count -gt 0
+    $dirty = Test-ReportCheckoutChanged
+    # Smoke runs record the initial dirty state in build.json.
+    if ($dirty -and $Trials -ge 20) { throw 'Full qualification requires a clean checkout. Use fewer trials for a local smoke run.' }
     Invoke-ReportProbe 'build.log' @('scripts/build-report.mjs')
     git diff --quiet HEAD -- $assets
     if ($LASTEXITCODE) { throw 'Generated report assets differ from the checked-in bundles.' }
@@ -88,6 +100,13 @@ try {
     $scale = @('tests/Browser/large-report.mjs','--trials',"$Trials")
     Invoke-ReportProbe 'checkout.jsonl' $scale
     Invoke-ReportProbe 'installed.jsonl' ($scale + @('--module',$package.InstalledModulePath))
+    $finalRevision = git rev-parse HEAD
+    if ($LASTEXITCODE -or $finalRevision -ne $revision) { throw 'Revision changed during qualification.' }
+    $changed = Test-ReportCheckoutChanged
+    if ($changed -and !$dirty) { throw 'Worktree changed during qualification.' }
+    foreach ($asset in $assets) {
+        if ((Get-FileHash -LiteralPath $asset).Hash -ne $hashes[$asset]) { throw "Bundle changed during qualification: $asset" }
+    }
     & node scripts/report-qualification.mjs $run
     if ($LASTEXITCODE) { throw "Incomplete qualification. Inspect $run" }
     Write-Host "Synthetic verification record $run/Qualification.md"

@@ -25,8 +25,11 @@ export function collectEvidence({tap, powershell, browsers, checkout, installed,
     record(tags(test.name),'powershell.json',test.file+' · '+test.name);
   }
   assert.ok(build.packageTests.length && build.packageTests.every(n=>typeof n==='string' && n.trim()));
-  assert.ok(build.packageTests.some(n=>/rollback/i.test(n)),'Missing package recovery test');
-  for (const name of build.packageTests) record(['O12',...tags(name)],'build.json',name);
+  assert.ok(build.packageTests.some(n=>tags(n).includes('O12') && /rollback/i.test(n)),'Missing package recovery test');
+  for (const id of ['O08','O11','N04','A06']) {
+    assert.ok(build.packageTests.some(n=>tags(n).includes(id)),'Missing package exercise '+id);
+  }
+  for (const name of build.packageTests) record(tags(name),'build.json',name);
   const metrics = [];
   const trials = build.trials;
   assert.ok(Number.isInteger(trials) && trials >= 1 && trials <= 100);
@@ -69,6 +72,8 @@ export function collectEvidence({tap, powershell, browsers, checkout, installed,
     assert.match(original.sha256,/^[a-f0-9]{64}$/i);
     assert.equal(original.sha256,packaged.sha256,'Packaged fixture changed');
     assert.ok(original.bytes.html>0);
+    assert.match(original.htmlSHA256,/^[a-f0-9]{64}$/i);
+    assert.equal(original.htmlSHA256,packaged.htmlSHA256,'Packaged HTML differs from checkout');
     assert.deepEqual(original.bytes,packaged.bytes,'Packaged output sizes changed');
     for (const [file,run] of [['checkout',original],['installed',packaged]]) {
       summarize(run,file+' · '+kind,true);
