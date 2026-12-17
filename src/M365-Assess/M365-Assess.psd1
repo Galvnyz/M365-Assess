@@ -8,7 +8,7 @@
     Author            = 'Galvnyz'
     CompanyName       = 'Community'
     Copyright         = '(c) 2026 Galvnyz. All rights reserved.'
-    Description       = 'Run a read-only Microsoft 365 security assessment in PowerShell. Review tenant settings, prioritize fixes and map findings to compliance controls in a self-contained HTML report.'
+    Description       = 'Read-only security checks for Microsoft 365. Run M365 Assess in PowerShell to generate an offline HTML report with evidence, compliance mappings and prioritized fixes.'
 
     # Minimum PowerShell version
     PowerShellVersion = '7.6'
@@ -270,11 +270,12 @@
     PrivateData       = @{
         PSData = @{
             Tags         = @('Microsoft365', 'M365', 'Security', 'Assessment', 'Compliance', 'Audit',
-                             'EntraID', 'Exchange', 'Intune', 'Defender', 'SharePoint', 'Teams',
-                             'PowerBI', 'CIS', 'NIST', 'SOC2', 'HIPAA', 'ZeroTrust', 'SecurityBaseline')
+                             'SecurityAssessment', 'MicrosoftGraph', 'EntraID', 'ConditionalAccess',
+                             'Exchange', 'ExchangeOnline', 'Intune', 'Defender', 'Purview', 'SharePoint',
+                             'Teams', 'PowerBI', 'CIS', 'NIST', 'SOC2', 'HIPAA', 'ZeroTrust', 'SecurityBaseline')
             IconUri      = 'https://raw.githubusercontent.com/Galvnyz/M365-Assess/main/src/M365-Assess/assets/m365-assess-logo.png'
             LicenseUri   = 'https://github.com/Galvnyz/M365-Assess/blob/main/LICENSE'
-            ProjectUri   = 'https://github.com/Galvnyz/M365-Assess'
+            ProjectUri   = 'https://galvnyz.com/tools/m365-assess'
             ReleaseNotes = 'v2.15.0 - Compromise indicators, honest Unknown results, and report accuracy. UPGRADE: the user summary CSV column WithMFA is renamed SignedIn; checks whose data could not be read now report Unknown instead of Pass/Fail. ADDED: opt-in -Section Compromise with six compromise indicator checks and a coverage guard. CHANGED: posture tiles derived from findings and collector coverage; one-line collection status; assessor decisions hidden by default. SECURITY: XLSX/CSV formula injection neutralised; -EvidencePackage -Redact now redacts the embedded HTML data and omits the XLSX. FIXED: GUID -TenantId output folder, single-member array counts, group-held Global Administrator roles, Entra paging caps, console status symbols, contradictory report numbers, and Teams checks under app-only auth. See CHANGELOG.md.'
         }
     }
