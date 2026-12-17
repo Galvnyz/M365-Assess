@@ -65,8 +65,8 @@ Counts overlap across revisions. The local checks do not cover a private tenant,
 
 | ID | Phase | Fixtures | Evidence | Test or workflow | Remaining verification |
 |---|---|---|---|---|---|
-| X01 | P3 | F1, F4, F7 | Mapped | explore · exact scope and combined filters, delivery · sequence for Pass and Skipped | Try all eight facets, category, values, control and source search. Verify sequence labels on passing and unassessed rows and highlighted match navigation. |
-| X02 | P3 | F1, F11 | Mapped | explore · stable IDs and complete exports, Large · bounded result rows | Exercise all eight columns, resize, reorder, hide, reset and sort. Compare the last page and exported row order. |
+| X01 | P3 | F1, F4, F7 | Local | explore · exact scope and combined filters, delivery · sequence for Pass and Skipped | Try all eight facets, category, values, control and source search. Verify sequence labels on passing and unassessed rows and highlighted match navigation. |
+| X02 | P3 | F1, F11 | Local | explore · stable IDs and complete exports, Large · bounded result rows | Exercise all eight columns, resize, reorder, hide, reset and sort. Compare the last page and exported row order. |
 | X03 | P3 | F1, F4 | Mapped | delivery · invoking set, shell · linked drawer, changes · exact History tab, parity · legacy click | Open from all six views. Check Previous and Next within the initiating set, Back, focus and narrow IDs. |
 | X04 | P3 | F1, F4 | Manual | Finding drawer, actions · owner and ticket data | Check current and expected, owner, ticket, effort, impact, design intent, steps, rationale and affected count. Dates and versions cannot supply inferred counts. |
 | X05 | P3 | F4, F9, F10 | Mapped | parity · legacy reference, embedding · untrusted text, actions · copied task | Verify candidate code blocks, breadcrumbs, link schemes, ticket content, full IDs and clipboard-denied selection. |
@@ -127,8 +127,8 @@ Counts overlap across revisions. The local checks do not cover a private tenant,
 | O07 | P9 | F1, F4, F11 | Mapped | delivery · technical print | Compare complete and scoped counts after page one. Check hidden records, long grants, repeated headers, appendix, roadmap and unchanged screen state. |
 | O08 | P9 | F3, F10, F12 | Mapped | ReportSources · approved inputs, paths and missing exports | Move the full HTML alone. Reconcile every table, original companion byte stream and unavailable file, including empty and partial collectors. |
 | O09 | P9 | F6, F10 | Mapped | ReportSources · redacted candidate, Export-EvidencePackage · package handling | Inspect both ZIP manifests, all names, JSON, encoded data, event samples, notes and ZIP members. Require documented omission of unsafe content. |
-| O10 | P10 | F1, F6 | Mapped | RemediationParity · paired output, Export-M365Remediation · GitHub, Jira, executive and technical backlog | Compare IDs, order, text, references and all four outputs before and after UI planning edits. |
-| O11 | P10 | F9, F11 | Mapped | Browser · offline render, Large · timing, DOM and exports, Release · generated artifacts | Record build limits and full trial distributions for standard and private outputs in both checkout and installed module. |
+| O10 | P10 | F1, F6 | Local | RemediationParity · paired output, Export-M365Remediation · GitHub, Jira, executive and technical backlog | Compare IDs, order, text, references and all four outputs before and after UI planning edits. |
+| O11 | P10 | F9, F11 | Local | Browser · offline render, Large · timing, DOM and exports, Release · generated artifacts | Record build limits and full trial distributions for standard and private outputs in both checkout and installed module. |
 | O12 | P11 | F1, F6, F12 and authorized live run | Manual | Pilot and recovery record below | Complete human verification, record the switch decision and rehearse restoration on preserved inputs. |
 
 ## Packaged sample and rollback
@@ -136,6 +136,22 @@ Counts overlap across revisions. The local checks do not cover a private tenant,
 Run `pwsh -NoProfile -File ./scripts/Test-ReportPackage.ps1` from the repository root for a temporary local package test using the public sample. To retain the sealed private synthetic assessment and its companion files, append `-OutputRoot ./M365-Assessment/report-package`. Each rehearsal creates a separate run folder with `_Assessment-Report_contoso.html`. The separate historical comparisons and temporary module are disposable. Keep retained outputs out of version control. The script requires the module dependencies, Pester 5.7.1, ImportExcel 7.8.10 and Compress-PSResource.
 
 ## Run the integrated qualification
+
+From a clean checkout on a development machine with the package-test prerequisites, Node 24 and all three Playwright browsers, run the following.
+
+```powershell
+npm ci --ignore-scripts
+node node_modules/playwright/cli.js install chromium firefox webkit
+pwsh -NoProfile -File ./scripts/Test-ReportQualification.ps1
+```
+
+The command runs on synthetic data only. A new directory under `M365-Assessment/report-qualification` contains `Qualification.md`, a machine-readable `Qualification.json`, raw results, a sealed synthetic sample, the extracted module and a revision record with bundle hashes. Use `-OutputRoot` to select another parent. Use `-Trials 1` for a short smoke run. The default is 20 cold and 20 warm samples per scenario. The runner checks the browser workflows, verifies both scale fixtures in the checkout and extracted package and compares payload digests and byte counts. Full runs fail on missed timing targets. Compare the raw measurements with the [reference distributions](REPORT-SCALE.md) on the same machine.
+
+Read every row against its full acceptance criteria. The listed fixtures describe the planned scope. Automated evidence can cover only part of a row. Missing case evidence, skipped report tests, stale bundles, rejected exports and other test failures stop the command. The report does not confer approval for manual tests or live results. Keep the working directory local. Do not add tenant files to the output folder.
+
+The browser checks include search cycling and return focus at 390 CSS pixels. They export both kinds of decision, submit the downloaded sidecar to the standalone PowerShell exporter, compare HTML, bridge and workbook values and test expiry and removal. Rehearse the package recovery with the wizard, explicit compact opt-out and Quick Scan. Inspect the cancellation case and unchanged original hashes.
+
+### Additional review
 
 1. Pin the revision, PowerShell and Node versions, browsers, module path, input hashes, registry, collector configuration, clock and decision file. Follow the [regression setup](REPORT-REGRESSION.md). Use separate staging folders for the current renderer, candidate and private candidate. Use trusted synthetic fixtures in automated tests. Keep F12, live runs, their identifiers, paths and screenshots out of Git and hosted CI.
 2. Run the following from the integrated checkout. Retain per-test results, diagnostics and output sizes. A missing suite is a gap to resolve. Include Pester for the relevant Common and Release files and the [trust validation](ASSESSMENT-TRUST-VALIDATION.md) checks.
@@ -162,7 +178,7 @@ node tests/Browser/large-report.mjs --trials 20
 
 ## Pilot and recovery record
 
-**Deferred.** The following checkpoints require a completed integrated build and explicit human review. Keep the existing renderer selected throughout qualification.
+**Default switch deferred.** Automated rehearsals test recovery, including standard and private files, a packaged wizard run, re-evaluation of decisions and historical input folders. The following checkpoints still require maintainer review of the release candidate. Keep the existing renderer selected throughout qualification.
 
 - [ ] Run a private, authorized F12 replay in both modes against preserved inputs. Confirm that private data stays in the intended files. Compare every export and the original and regenerated observations locally.
 - [ ] Have a decision maker read the brief, an operator trace a priority through evidence and source records, an assessor complete the plan and regenerate with decisions, and a reviewer verify a framework gap, baseline comparison and handoff. Record each result, including offline reopening and printed pages. Use clean profiles to inspect the summary and saved copies.

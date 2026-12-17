@@ -38,7 +38,7 @@ function example() {
     build:{trials:1,packageTests:['Package replay and rollback']},
     tap:'ok 1 - D01 X01 check\n# pass 1\n# fail 0\n# skipped 0\n',
     powershell:[{file:'ReportSources.Tests.ps1',name:'O03 O04 original bytes',result:'Passed'}],
-    browsers:['chromium','firefox','webkit'].map(name=>({name,routeChecks:6,candidate:true,copyReopen:true,
+    browsers:['chromium','firefox','webkit'].map(name=>({name,routeChecks:6,candidate:true,copyReopen:true,decisionRoundTrip:true,
       accessibility:[],overflow:[],samples})),
     checkout:large, installed:structuredClone(large)
   };
@@ -56,6 +56,7 @@ test('Qualification links executed checks and rejects missing, skipped or change
     f=>{ f.build.packageTests=[]; },
     f=>{ f.browsers.pop(); },
     f=>{ f.browsers[0].routeChecks=5; },
+    f=>{ f.browsers[1].decisionRoundTrip=false; },
     f=>{ f.checkout[1].sha256='b'.repeat(64); },
     f=>{ f.installed[0].bytes.html++; },
     f=>{ f.installed[1].samples.pop(); },

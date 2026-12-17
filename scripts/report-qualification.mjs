@@ -53,10 +53,11 @@ export function collectEvidence({tap, powershell, browsers, checkout, installed,
   }
   assert.deepEqual(browsers.map(r=>r.name).sort(),['chromium','firefox','webkit']);
   for (const run of browsers) {
-    assert.ok(run.candidate && run.routeChecks===6 && run.copyReopen,'Missing offline workflow');
+    assert.ok(run.candidate && run.routeChecks===6 && run.copyReopen && run.decisionRoundTrip,'Missing offline workflow');
     assert.deepEqual(run.accessibility,[]);
     assert.deepEqual(run.overflow,[]);
     summarize(run,run.name,false);
+    record(['X01','X03','A04','A05','A06'],'browsers.jsonl',run.name+' · scoped search, drawer return, both decisions, regeneration, expiry and removal');
     record(['N05','O05','O11'],'browsers.jsonl',run.name+' · keyboard navigation, manual copy, six views, axe, file reopening');
   }
   assert.equal(checkout.length,2);
