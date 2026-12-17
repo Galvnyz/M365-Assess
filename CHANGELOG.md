@@ -6,6 +6,11 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ### Added
 
+- **`Grant-M365AssessPowerPlatformAccess` setup cmdlet**: registers the assessment app
+  as a Power Platform management app, the one-time step the `PowerPlatform` section
+  needs. Installs the Power Apps admin module on request (`-InstallModule`), signs in
+  interactively, skips an app that is already registered, and verifies the result.
+  Tenant-mutating, so it asks for confirmation unless `-Force` is given.
 - **Power Platform collector (#1095)**: new `PowerPlatform` section evaluates the nine
   CISA SCuBA Power Platform policies through the Power Platform admin API:
   environment and trial environment creation (`PP-ENVCREATE-001`, `-002`), DLP coverage

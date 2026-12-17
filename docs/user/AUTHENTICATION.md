@@ -21,6 +21,7 @@ These cmdlets only call `Get-*` Graph endpoints and read-only EXO/Purview operat
 
 These cmdlets modify your tenant or local configuration. They use `[CmdletBinding(SupportsShouldProcess, ConfirmImpact='High')]` and prompt for confirmation by default. Pass `-Force` to bypass the prompt in scripted scenarios where confirmation is consented out of band.
 
+- `Grant-M365AssessPowerPlatformAccess` — registers the assessment app as a Power Platform management app so the PowerPlatform section can read the admin API. Run once per tenant by a Power Platform administrator.
 - `Grant-M365AssessConsent` — creates app registration, assigns API permissions, grants admin consent, adds directory-role and Exchange-RBAC group memberships. **Run once per tenant by a Global / Application Administrator.** All subsequent assessment runs use the resulting service principal in read-only mode.
 - `New-M365ConnectionProfile`, `Set-M365ConnectionProfile`, `Remove-M365ConnectionProfile` — manage local connection profiles (writes / mutates `.m365assess.json` in user app-data, no tenant changes)
 
@@ -133,12 +134,22 @@ isolation, Power Pages creation, Share with everyone). It needs two things:
    Power Platform admin API with those credentials; no extra Graph permission is needed.
 2. **A one-time management app registration.** The Power Platform admin API accepts a
    service principal only after a Power Platform administrator registers it. This is a
-   tenant change, so the assessment never does it for you:
+   tenant change, so the assessment never does it for you. Run the setup cmdlet once, in
+   a new PowerShell session, signed in as a Power Platform administrator:
+
+   ```powershell
+   Grant-M365AssessPowerPlatformAccess -ClientId '<ClientId>' -InstallModule
+   ```
+
+   It installs `Microsoft.PowerApps.Administration.PowerShell` if needed, signs in with
+   `Add-PowerAppsAccount`, skips the change if the app is already registered, and
+   otherwise runs `New-PowerAppManagementApp` and verifies it. Use `-M365Environment`
+   for GCC, GCC High or DoD. To do it by hand instead:
 
    ```powershell
    Install-Module -Name Microsoft.PowerApps.Administration.PowerShell -Scope CurrentUser
-   Add-PowerAppsAccount                                   # sign in as a Power Platform administrator
-   New-PowerAppManagementApp -ApplicationId '<ClientId>'  # the assessment app's client ID
+   Add-PowerAppsAccount
+   New-PowerAppManagementApp -ApplicationId '<ClientId>'
    ```
 
 Without app-only credentials, or before the registration, the Power Platform checks
