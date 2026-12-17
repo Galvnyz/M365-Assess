@@ -59,8 +59,9 @@
     (e.g., Azure VM, Azure Functions, Azure Automation). Purview and Power BI do
     not support managed identity and will fall back with a warning.
 .PARAMETER DisableWAM
-    Disable the Exchange/Purview WAM broker for interactive login on affected hosts.
-    Graph retains its own authentication settings.
+    Kept for compatibility. Interactive Exchange/Purview sign-in now always skips the
+    WAM broker, because Graph's broker runtime (loaded first) breaks Exchange's in the
+    same process. Graph retains its own authentication settings.
 .PARAMETER UseDeviceCode
     Use device code authentication flow instead of browser-based interactive auth.
     Displays a code and URL that you can open in any browser profile, which is

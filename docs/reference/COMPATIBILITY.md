@@ -46,7 +46,9 @@ who must establish the same supported order and versions.
 Certificate authentication uses the tenant's initial onmicrosoft domain as
 `Organization`, resolved through Graph if necessary. Interactive authentication
 uses `UserPrincipalName` (or the connected Graph account), without `Organization`.
-On hosts with EXO/Purview WAM broker errors, use `Invoke-M365Assessment -DisableWAM`.
+`Invoke-M365Assessment` always passes `-DisableWAM` to interactive EXO/Purview sign-in,
+because Graph's broker runtime, loaded first, breaks EXO's in the same process
+([MSAL.NET #6228](https://github.com/AzureAD/microsoft-authentication-library-for-dotnet/issues/6228)).
 This explicit [Microsoft workaround](https://learn.microsoft.com/en-us/troubleshoot/exchange/administration/wam-integration-issues)
 is not enabled by default and does not change Graph authentication.
 

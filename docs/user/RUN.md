@@ -310,7 +310,7 @@ Get-ChildItem -Path .\M365-Assess\src -Recurse -Filter *.ps1 | Unblock-File
 | `-ClientSecret` | SecureString | | App Registration client secret for app-only auth |
 | `-UserPrincipalName` | string | | UPN for interactive auth (avoids WAM broker issues) |
 | `-UseDeviceCode` | switch | | Use device code flow for headless environments |
-| `-DisableWAM` | switch | | Turn off the Windows broker for Exchange Online and Purview sign-in (workaround for WAM / RuntimeBroker errors) |
+| `-DisableWAM` | switch | | Kept for compatibility. Exchange Online and Purview interactive sign-in now always skips the Windows broker |
 | `-ManagedIdentity` | switch | | Use Azure managed identity auth (VMs, App Service, Functions) |
 | `-ConnectionProfile` | string | | Name of a saved connection profile (per-user app-data; legacy `.m365assess.json` at module root still readable) |
 | `-NonInteractive` | switch | | Skip all interactive prompts; log errors and exit on required module issues, skip sections for optional ones |
@@ -388,8 +388,8 @@ The module helper installs EXO 3.10.1 when needed and preserves other versions.
 It no longer downgrades EXO or copies bundled identity DLLs. The connector selects
 the newest installed stable EXO version at or above 3.10.1 and authenticates Graph
 first. If module repair fails or is declined, unresolved requirements stop the run.
-For interactive EXO/Purview WAM errors, rerun with `-DisableWAM`; the default keeps
-Microsoft's broker enabled. Start a fresh session when changing EXO versions.
+Interactive EXO/Purview sign-in always skips Microsoft's WAM broker, which fails
+after Graph has signed in within the same process. Start a fresh session when changing EXO versions.
 
 In non-interactive mode, required module issues are logged with the exact install command and the script exits; optional module issues drop the dependent section and continue. On Windows, files extracted from a ZIP are tagged with an NTFS Zone.Identifier that blocks execution under `RemoteSigned`; the orchestrator prompts to `Unblock-File` (interactive) or logs the command and exits (non-interactive).
 
