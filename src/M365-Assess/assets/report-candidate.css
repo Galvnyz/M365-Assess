@@ -560,7 +560,9 @@ body:has(.shell-dialog[open]) { overflow: hidden }
   .result-line svg { display: none }
 }
 @media (forced-colors: active) {
-  .nav-layout nav a[aria-current], .tabs button[aria-pressed=true] { text-decoration: underline }
+  .nav-layout nav a[aria-current], button[aria-pressed=true] { text-decoration: underline }
+  /* Forced colors remove the inset shadow on the current search result. */
+  .match[aria-current=true] { border-inline-start: 5px solid Highlight }
   button { border: 1px solid ButtonText }
   :focus-visible { outline: 3px solid Highlight }
 }

@@ -110,6 +110,14 @@ function ActionsPage(props) {
   const {query = '', lane = 'all', team = '', mode = 'open', layout = 'list', page = 0} = route;
   const [selected, setSelected] = useState(new Set());
   const drag = useRef(null);
+  const resultLink = useRef(null);
+  const moveOrigin = useRef(null);
+  // A bulk edit or filtered move can remove the triggering control. Keep
+  // keyboard users near the results, including when the last row disappears.
+  useLayoutEffect(() => {
+    if (moveOrigin.current && !moveOrigin.current.isConnected) resultLink.current?.focus();
+    moveOrigin.current = null;
+  });
   const editor = model.get(route.edit);
   if (editor && !editor.isIndicator) return <PlanEditor key={editor.instanceId} {...props} row={editor}/>;
   const filter = patch => { setSelected(new Set()); navigate('actions',{...route,page:0,...patch},true); };
@@ -133,6 +141,7 @@ function ActionsPage(props) {
     const requested = new Set(ids);
     const current = rows.filter(row => requested.has(row.instanceId) && (!patch.lane || row.actionable));
     if (!current.length) return;
+    moveOrigin.current = document.activeElement;
     updateWork({overrides:ReportPlan.change(overrides,current.map(r => r.instanceId),patch)});
     setSelected(new Set());
     notify('Updated ' + briefCheckCount(current.length));
@@ -184,14 +193,16 @@ function ActionsPage(props) {
           <button key={id} aria-pressed={lane === id} onClick={() => filter({lane:id})}>{label} ({available.filter(row => id === 'all' || row.effectiveLane === id).length})</button>)}
       </div>}
       <div className="flex">
-        <span>{briefCheckCount(rows.length)} · {ReportBriefing.groups(rows).length} work groups</span>
+        <span role="status" id="plan-result-count">
+          {briefCheckCount(rows.length)} · {ReportBriefing.groups(rows).length} work groups
+          {chosen.length > 0 && <strong> · {chosen.length} selected</strong>}
+        </span>
         <button className="shell-link" disabled={!rows.length} onClick={() => select(rows.map(r => r.instanceId),chosen.length !== rows.length)}>
           {rows.length && rows.length === chosen.length ? 'Clear selection' : 'Select all matching'}
         </button>
-        <button className="shell-link" onClick={() => navigate('explore',{ids:rows.map(r => r.instanceId),title:'Plan results'})}>See matching checks</button>
+        <button ref={resultLink} aria-describedby="plan-result-count" className="shell-link" onClick={() => navigate('explore',{ids:rows.map(r => r.instanceId),title:'Plan results'})}>See matching checks</button>
       </div>
       {chosen.length > 0 && <div className="flex card">
-        <strong>{chosen.length} selected</strong>
         {chosen.every(row => row.actionable) && Object.entries(ReportPlan.sequence).map(([id,label]) =>
           <button key={id} className="btn" onClick={() => move(selectedIds,{lane:id})}>Move to {label}</button>)}
         <button className="btn" onClick={() => move(selectedIds,{hidden:mode !== 'hidden'})}>{mode === 'hidden' ? 'Restore selected' : 'Hide selected'}</button>

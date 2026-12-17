@@ -1007,6 +1007,14 @@ function ActionsPage(props) {
   } = route;
   const [selected, setSelected] = useState(new Set());
   const drag = useRef(null);
+  const resultLink = useRef(null);
+  const moveOrigin = useRef(null);
+  // A bulk edit or filtered move can remove the triggering control. Keep
+  // keyboard users near the results, including when the last row disappears.
+  useLayoutEffect(() => {
+    if (moveOrigin.current && !moveOrigin.current.isConnected) resultLink.current?.focus();
+    moveOrigin.current = null;
+  });
   const editor = model.get(route.edit);
   if (editor && !editor.isIndicator) return /*#__PURE__*/React.createElement(PlanEditor, {
     key: editor.instanceId,
@@ -1038,6 +1046,7 @@ function ActionsPage(props) {
     const requested = new Set(ids);
     const current = rows.filter(row => requested.has(row.instanceId) && (!patch.lane || row.actionable));
     if (!current.length) return;
+    moveOrigin.current = document.activeElement;
     updateWork({
       overrides: ReportPlan.change(overrides, current.map(r => r.instanceId), patch)
     });
@@ -1155,11 +1164,16 @@ function ActionsPage(props) {
     })
   }, label, " (", available.filter(row => id === 'all' || row.effectiveLane === id).length, ")"))), /*#__PURE__*/React.createElement("div", {
     className: "flex"
-  }, /*#__PURE__*/React.createElement("span", null, briefCheckCount(rows.length), " · ", ReportBriefing.groups(rows).length, " work groups"), /*#__PURE__*/React.createElement("button", {
+  }, /*#__PURE__*/React.createElement("span", {
+    role: "status",
+    id: "plan-result-count"
+  }, briefCheckCount(rows.length), " · ", ReportBriefing.groups(rows).length, " work groups", chosen.length > 0 && /*#__PURE__*/React.createElement("strong", null, " · ", chosen.length, " selected")), /*#__PURE__*/React.createElement("button", {
     className: "shell-link",
     disabled: !rows.length,
     onClick: () => select(rows.map(r => r.instanceId), chosen.length !== rows.length)
   }, rows.length && rows.length === chosen.length ? 'Clear selection' : 'Select all matching'), /*#__PURE__*/React.createElement("button", {
+    ref: resultLink,
+    "aria-describedby": "plan-result-count",
     className: "shell-link",
     onClick: () => navigate('explore', {
       ids: rows.map(r => r.instanceId),
@@ -1167,7 +1181,7 @@ function ActionsPage(props) {
     })
   }, "See matching checks")), chosen.length > 0 && /*#__PURE__*/React.createElement("div", {
     className: "flex card"
-  }, /*#__PURE__*/React.createElement("strong", null, chosen.length, " selected"), chosen.every(row => row.actionable) && Object.entries(ReportPlan.sequence).map(([id, label]) => /*#__PURE__*/React.createElement("button", {
+  }, chosen.every(row => row.actionable) && Object.entries(ReportPlan.sequence).map(([id, label]) => /*#__PURE__*/React.createElement("button", {
     key: id,
     className: "btn",
     onClick: () => move(selectedIds, {
@@ -5730,6 +5744,14 @@ function PlanEditor({
   const d = row.decision;
   const [error, setError] = useState('');
   const [decisionOpen, setDecisionOpen] = useState(false);
+  const decisionButton = useRef(null);
+  const firstField = useRef(null);
+  const wasOpen = useRef(false);
+  // The form replaces its trigger. Move focus only when switching between them.
+  useLayoutEffect(() => {
+    if (decisionOpen) firstField.current?.focus();else if (wasOpen.current) decisionButton.current?.focus();
+    wasOpen.current = decisionOpen;
+  }, [decisionOpen]);
   const eligible = ['Fail', 'Warning', 'Review'].includes(row.status) && !row.isIndicator;
   const type = row.status === 'Review' ? 'Manual attestation' : 'Accept risk';
   function savePlan(e) {
@@ -5813,12 +5835,14 @@ function PlanEditor({
   }, "Done"))), /*#__PURE__*/React.createElement("div", {
     className: "card plan-form"
   }, /*#__PURE__*/React.createElement("h2", null, "Assessor decision"), /*#__PURE__*/React.createElement("p", null, "Decisions can remove matching work from the open queue. The observation, verdict and scores remain unchanged."), d && /*#__PURE__*/React.createElement("p", null, /*#__PURE__*/React.createElement("strong", null, d.state), " · ", d.type, " · ", d.approvedBy, " · Expires ", d.expiresAt), eligible ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("p", null, "Observed value · ", String(row.current ?? '')), !decisionOpen ? /*#__PURE__*/React.createElement("button", {
+    ref: decisionButton,
     className: "btn",
     onClick: () => setDecisionOpen(true)
   }, d ? 'Replace decision' : type) : /*#__PURE__*/React.createElement("form", {
     className: "plan-form",
     onSubmit: saveDecision
   }, /*#__PURE__*/React.createElement("strong", null, type, " · ", ptBaseId(row.checkId)), /*#__PURE__*/React.createElement("label", null, "Approved by", /*#__PURE__*/React.createElement("input", {
+    ref: firstField,
     required: true,
     name: "approvedBy",
     defaultValue: d?.approvedBy
@@ -5852,7 +5876,10 @@ function PlanEditor({
   }, "Record decision"), /*#__PURE__*/React.createElement("button", {
     className: "shell-link",
     type: "button",
-    onClick: () => setDecisionOpen(false)
+    onClick: () => {
+      setError('');
+      setDecisionOpen(false);
+    }
   }, "Cancel")))) : /*#__PURE__*/React.createElement("p", null, "Only Fail, Warning and Review observations support a decision."))));
 }
 function PlanDecisions({
@@ -6293,7 +6320,8 @@ function ReportApp() {
   }), /*#__PURE__*/React.createElement("main", {
     className: "shell-wrap",
     id: "report-content",
-    tabIndex: "-1"
+    tabIndex: "-1",
+    "aria-label": pageLabels[route.view]
   }, /*#__PURE__*/React.createElement("div", {
     className: "report-context"
   }, /*#__PURE__*/React.createElement("div", {

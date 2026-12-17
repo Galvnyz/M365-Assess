@@ -8,6 +8,15 @@ function PlanEditor({model, row, plan, updateWork, overrides, decisions, navigat
   const d = row.decision;
   const [error, setError] = useState('');
   const [decisionOpen,setDecisionOpen] = useState(false);
+  const decisionButton = useRef(null);
+  const firstField = useRef(null);
+  const wasOpen = useRef(false);
+  // The form replaces its trigger. Move focus only when switching between them.
+  useLayoutEffect(() => {
+    if (decisionOpen) firstField.current?.focus();
+    else if (wasOpen.current) decisionButton.current?.focus();
+    wasOpen.current = decisionOpen;
+  }, [decisionOpen]);
   const eligible = ['Fail','Warning','Review'].includes(row.status) && !row.isIndicator;
   const type = row.status === 'Review' ? 'Manual attestation' : 'Accept risk';
   function savePlan(e) {
@@ -60,10 +69,10 @@ function PlanEditor({model, row, plan, updateWork, overrides, decisions, navigat
         {d && <p><strong>{d.state}</strong> · {d.type} · {d.approvedBy} · Expires {d.expiresAt}</p>}
         {eligible ? <>
           <p>Observed value · {String(row.current ?? '')}</p>
-          {!decisionOpen ? <button className="btn" onClick={() => setDecisionOpen(true)}>{d ? 'Replace decision' : type}</button>
+          {!decisionOpen ? <button ref={decisionButton} className="btn" onClick={() => setDecisionOpen(true)}>{d ? 'Replace decision' : type}</button>
           : <form className="plan-form" onSubmit={saveDecision}>
             <strong>{type} · {ptBaseId(row.checkId)}</strong>
-            <label>Approved by<input required name="approvedBy" defaultValue={d?.approvedBy}/></label>
+            <label>Approved by<input ref={firstField} required name="approvedBy" defaultValue={d?.approvedBy}/></label>
             <label>Justification<textarea required name="justification" defaultValue={d?.justification}/></label>
             <label>Evidence reference<input required name="evidence" defaultValue={d?.evidence}/></label>
             <label>Approved at (UTC)<input required type="datetime-local" step="1" name="approvedAt" defaultValue={planDate(Date.now())}/></label>
@@ -71,7 +80,7 @@ function PlanEditor({model, row, plan, updateWork, overrides, decisions, navigat
             {error && <p role="alert">{error}</p>}
             <div className="flex">
               <button className="btn primary" type="submit">Record decision</button>
-              <button className="shell-link" type="button" onClick={() => setDecisionOpen(false)}>Cancel</button>
+              <button className="shell-link" type="button" onClick={() => { setError(''); setDecisionOpen(false); }}>Cancel</button>
             </div>
           </form>}
         </> : <p>Only Fail, Warning and Review observations support a decision.</p>}
