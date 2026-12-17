@@ -343,6 +343,14 @@ Describe 'EntraAdminRoleChecks - PIM approval via roleManagementPolicyAssignment
         $check.CurrentValue | Should -Be 'Yes'
     }
 
+    It 'access review checks fail instead of vanishing when the tenant has no reviews' {
+        foreach ($name in 'Access Reviews for Guest Users', 'Access Reviews for Privileged Roles') {
+            $check = $settings | Where-Object { $_.Setting -eq $name }
+            $check | Should -Not -BeNullOrEmpty -Because "$name must produce a row when the read succeeds"
+            $check.Status | Should -Be 'Fail'
+        }
+    }
+
     It 'ENTRA-PIM-005 fails when PRA activation does not require approval' {
         $check = $settings | Where-Object { $_.CheckId -like 'ENTRA-PIM-005*' }
         $check | Should -Not -BeNullOrEmpty

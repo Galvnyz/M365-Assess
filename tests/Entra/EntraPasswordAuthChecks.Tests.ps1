@@ -431,6 +431,14 @@ Describe 'EntraPasswordAuthChecks - Modern schema with disabled states' {
         ($settings | Where-Object { $_.Setting -eq 'Authenticator on Companion Apps Disabled' }).Status | Should -Be 'Fail'
     }
 
+    It 'scores the Entra password protection defaults when no Password Rule Settings exist' {
+        ($settings | Where-Object { $_.Setting -eq 'Custom Banned Password List Enforced' }).Status | Should -Be 'Warning'
+        ($settings | Where-Object { $_.Setting -eq 'Custom Banned Password Count' }).Status | Should -Be 'Warning'
+        $threshold = $settings | Where-Object { $_.Setting -eq 'Smart Lockout Threshold' }
+        $threshold.Status | Should -Be 'Pass'
+        $threshold.CurrentValue | Should -Match 'Entra default'
+    }
+
     It 'System-preferred MFA fails when explicitly disabled' {
         $check = $settings | Where-Object { $_.Setting -eq 'System-Preferred MFA' }
         $check | Should -Not -BeNullOrEmpty

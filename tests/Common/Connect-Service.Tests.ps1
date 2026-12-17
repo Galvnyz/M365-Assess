@@ -193,6 +193,13 @@ Describe 'Connect-Service' {
             Should -Invoke Connect-ExchangeOnline -ParameterFilter { $DisableWAM }
             Should -Invoke Connect-IPPSSession -ParameterFilter { $DisableWAM -and -not $Organization }
         }
+        It 'keeps the original exception as InnerException when the connection fails' {
+            Mock Connect-ExchangeOnline { throw [System.NullReferenceException]::new('Object reference not set to an instance of an object.') }
+            $connectErrors = $null
+            & $script:scriptPath -Service ExchangeOnline -ErrorAction SilentlyContinue -ErrorVariable connectErrors
+            $connectErrors[0].Exception.Message | Should -Match 'Failed to connect to ExchangeOnline'
+            $connectErrors[0].Exception.InnerException | Should -BeOfType ([System.NullReferenceException])
+        }
         It 'honors DisableWAM for Purview when device code falls back to interactive login' {
             & $script:scriptPath -Service Purview -UseDeviceCode -DisableWAM -WarningAction SilentlyContinue
             Should -Invoke Connect-IPPSSession -ParameterFilter { $DisableWAM }

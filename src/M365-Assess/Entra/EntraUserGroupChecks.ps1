@@ -456,6 +456,7 @@ try {
             Method      = 'GET'
             Uri         = "/v1.0/organization/$brandingTenantId/branding"
             ErrorAction = 'Stop'
+            NotFoundOk  = $true
         }
         $branding = Invoke-SafeGraphRequest @graphParams
         $visibility = $branding['loginPageTextVisibilitySettings']

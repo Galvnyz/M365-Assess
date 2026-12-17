@@ -23,6 +23,29 @@ Describe 'Invoke-SafeGraphRequest' {
             [string]$warnings[0] | Should -Match 'GET /v1.0/users/\{id\}/licenseDetails; page=1; HTTP=403; code=Authorization_RequestDenied'
             [string]$warnings[0] | Should -Not -Match 'secret|11111111|sensitive|private'
         }
+        It 'still throws but writes no collection warning for a 404 the caller expects (-NotFoundOk)' {
+            Mock Invoke-MgGraphRequest {
+                $exception = [System.Exception]::new('Request_ResourceNotFound')
+                $exception | Add-Member -NotePropertyName ResponseStatusCode -NotePropertyValue 404
+                throw [System.Management.Automation.ErrorRecord]::new($exception, 'GraphFailure', 'ObjectNotFound', $null)
+            }
+            $warnings = @()
+            { Invoke-SafeGraphRequest -NotFoundOk -Uri '/v1.0/directoryRoles/roleTemplateId=abc/members' -WarningVariable warnings -WarningAction SilentlyContinue } |
+                Should -Throw
+            $warnings.Count | Should -Be 0
+        }
+        It 'keeps the collection warning for non-404 errors under -NotFoundOk' {
+            Mock Invoke-MgGraphRequest {
+                $exception = [System.Exception]::new('denied')
+                $exception | Add-Member -NotePropertyName ResponseStatusCode -NotePropertyValue 403
+                throw [System.Management.Automation.ErrorRecord]::new($exception, 'GraphFailure', 'PermissionDenied', $null)
+            }
+            $warnings = @()
+            { Invoke-SafeGraphRequest -NotFoundOk -Uri '/v1.0/groups/x' -WarningVariable warnings -WarningAction SilentlyContinue } |
+                Should -Throw
+            $warnings.Count | Should -Be 1
+            [string]$warnings[0] | Should -Match 'HTTP=403'
+        }
         It 'merges value arrays across all pages and drops the nextLink' {
             Mock Invoke-MgGraphRequest {
                 switch -Wildcard ($Uri) {

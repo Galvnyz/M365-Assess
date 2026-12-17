@@ -29,6 +29,11 @@
 .PARAMETER FirstPageOnly
     Explicitly bounded evidence sampling or access probes only. Does not establish
     complete collection. Assessment configuration lists must not use this switch.
+.PARAMETER NotFoundOk
+    The caller treats HTTP 404 as an expected answer (an unactivated directory role,
+    no custom company branding). The 404 is still thrown for the caller to handle,
+    but no GraphCollectionIncomplete warning is written, so the assessment does not
+    report it as a collection problem. Other errors warn as usual.
 .PARAMETER OutputFilePath
     Download a Graph report file; preserves the SDK file-response behavior.
 .PARAMETER MaxPages
@@ -63,6 +68,9 @@ function Invoke-SafeGraphRequest {
 
         [Parameter()]
         [switch]$FirstPageOnly,
+
+        [Parameter()]
+        [switch]$NotFoundOk,
 
         [Parameter()]
         [string]$OutputFilePath,
@@ -115,7 +123,9 @@ function Invoke-SafeGraphRequest {
                         $errorBody = $_.ErrorDetails.Message | ConvertFrom-Json -ErrorAction Stop
                         if ($errorBody.error.code -match '^[a-zA-Z0-9_.-]{1,100}$') { $graphCode = $errorBody.error.code }
                     } catch { Write-Debug 'No structured Graph error code.' }
-                    Write-Warning "GraphCollectionIncomplete: $Method $endpoint; page=$pageCount; HTTP=$statusCode; code=$graphCode."
+                    if (-not ($NotFoundOk -and $statusCode -eq 404)) {
+                        Write-Warning "GraphCollectionIncomplete: $Method $endpoint; page=$pageCount; HTTP=$statusCode; code=$graphCode."
+                    }
                     throw
                 }
                 Write-Verbose "Invoke-SafeGraphRequest: transient Graph error (attempt $attempt of $MaxRetries), retrying in ${delay}s: $($_.Exception.Message)"
