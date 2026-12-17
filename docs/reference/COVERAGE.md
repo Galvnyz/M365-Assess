@@ -38,7 +38,7 @@
 | `nis2` | yes | 77 | 20 | 3.8 |
 | `eidsca` | — | 21 | 30 | 0.7 |
 | `gdpr` | yes | 14 | 8 | 1.8 |
-| `stig` | yes | 11 | 9 | 1.2 |
+| `stig` | yes | 10 | 6 | 1.7 |
 
 ## Catalog coverage
 
@@ -67,7 +67,7 @@ How much of each framework's catalog the checks that run (emitted by a collector
 | `nist-csf` | 54 | 106 | 50.9% | 14 | `totalControls` |
 | `pci-dss` | 59 | 63 | 93.7% | 0 | `totalControls` |
 | `soc2` | 11 | 11 | 100% | 119 | enumerated in framework file |
-| `stig` | 9 | 148 | 6.1% | 0 | `totalControls` |
+| `stig` | 6 | 10 | 60% | 0 | `totalControls` |
 
 <details><summary>Mapped IDs outside each catalog</summary>
 
