@@ -23,7 +23,7 @@ function ReportHeader(props) {
       <div className="shell-tools">
         <button className="icon-button" onClick={() => showPanel('search')} aria-label="Search the report"
           title="Search the report (Ctrl K or /)" aria-keyshortcuts="Control+k Meta+k /">
-          <ShellIcon name="search"/><kbd>Ctrl K</kbd>
+          <ShellIcon name="search"/><kbd>Search</kbd>
         </button>
         <button className="icon-button" onClick={() => showPanel('preferences')}
           aria-label="Appearance and preferences" title="Appearance and preferences"><ShellIcon name="settings"/></button>

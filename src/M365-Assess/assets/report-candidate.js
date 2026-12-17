@@ -698,6 +698,1175 @@ function ReportDialog({
   })), children));
 }
 
+// Both the view and CSV use the production comparator rows. The per-record
+// index is optional. Never infer unchanged checks from absence in the change list.
+const ReportChanges = (() => {
+  const cache = new WeakMap();
+  const labels = {
+    Regressed: 'Regressed',
+    AssuranceLost: 'Assurance lost',
+    Improved: 'Improved',
+    Modified: 'Modified',
+    New: 'New',
+    Removed: 'Removed',
+    SchemaNew: 'Added to registry',
+    SchemaRemoved: 'Removed from registry'
+  };
+  const basisLabels = {
+    Occurrence: 'Repeated setting · paired by occurrence, identity uncertain',
+    Rename: 'Renamed setting · paired as the only remaining records for this check',
+    Setting: 'Matched by base check and setting',
+    Ambiguous: 'Multiple possible matches · left unpaired',
+    Unmatched: 'No matching record in the baseline',
+    Decision: 'Assessor decision · matched by scope',
+    PriorOnly: 'Previous assessment only',
+    Unverified: 'Record link unavailable'
+  };
+  const text = value => typeof value === 'object' && value !== null ? JSON.stringify(value) : String(value ?? '');
+  const label = type => Object.hasOwn(labels, type) ? labels[type] : 'Other change';
+  const describe = basis => Object.hasOwn(basisLabels, basis) ? basisLabels[basis] : basisLabels.Unverified;
+  const scope = (id, setting) => JSON.stringify([String(id).replace(/\.\d+$/, '').toUpperCase(), setting]);
+  function only(map, key, value) {
+    map.set(key, map.has(key) ? null : value);
+  }
+  function index(model) {
+    if (cache.has(model)) return cache.get(model);
+    const extras = model.data.reportExtras;
+    const drift = extras?.schemaVersion === '1.0' ? extras.drift : null;
+    const changes = Array.isArray(drift?.changes) && !drift.unsupported ? drift.changes : [];
+    const ids = new Map(),
+      byScope = new Map(),
+      pairs = new Map(),
+      byChange = new Map();
+    const history = new Map();
+    for (const source of model.sources) if (source?.fileName) only(ids, source.fileName.toLowerCase(), source.sourceId);
+    for (const row of [...model.findings, ...model.indicators]) only(byScope, scope(row.checkId, row.setting), row);
+    for (const match of Array.isArray(drift?.matches) ? drift.matches : []) {
+      if (typeof match?.fileName !== 'string' || !Number.isSafeInteger(match.ordinal)) continue;
+      const sourceId = ids.get(match.fileName.toLowerCase());
+      const row = sourceId && model.byRecord(sourceId, match.ordinal);
+      if (!row || row.checkId !== match.checkId || row.setting !== match.setting) continue;
+      only(pairs, row.instanceId, {
+        match,
+        row
+      });
+      if (Number.isSafeInteger(match.changeIndex)) only(byChange, match.changeIndex, row);
+    }
+    for (const pair of pairs.values()) {
+      if (!pair) continue;
+      const {
+        match,
+        row
+      } = pair;
+      const i = match.changeIndex;
+      if (i === null && ['Setting', 'Rename', 'Occurrence'].includes(match.basis)) {
+        history.set(row.instanceId, {
+          ...pair,
+          basis: match.basis,
+          unchanged: true
+        });
+      } else if (byChange.get(i) === row) {
+        const change = changes[i];
+        if (!change || change.CheckId !== row.checkId || change.Setting !== row.setting || change.CurrentStatus !== row.status || text(change.CurrentValue) !== text(row.current)) {
+          byChange.delete(i);
+        }
+      }
+    }
+    const decisions = new Map();
+    const all = changes.map((change, i) => {
+      const decision = change.Category === 'Assessor decision';
+      const priorOnly = ['Removed', 'SchemaRemoved'].includes(change.ChangeType);
+      const linked = decision ? byScope.get(scope(change.CheckId, change.Setting)) : byChange.get(i);
+      const pair = linked && pairs.get(linked.instanceId);
+      const row = !priorOnly && (decision || pair) ? linked : null;
+      const match = row && !decision ? pair.match : null;
+      const basis = priorOnly ? 'PriorOnly' : decision && row ? 'Decision' : match?.basis || 'Unverified';
+      const entry = {
+        change,
+        i,
+        row,
+        match,
+        basis
+      };
+      if (row) (decision ? decisions : history).set(row.instanceId, entry);
+      return entry;
+    });
+    const result = {
+      drift,
+      all,
+      history,
+      decisions
+    };
+    cache.set(model, result);
+    return result;
+  }
+  function select(model, route = {}) {
+    const source = index(model);
+    const query = (route.changeQuery || '').trim().toLowerCase();
+    const rows = source.all.filter(({
+      change,
+      match
+    }) => (!route.changeType || change.ChangeType === route.changeType) && (!query || [change.CheckId, change.Setting, change.Section, change.Category, change.PreviousValue, change.CurrentValue, change.PreviousStatus, change.CurrentStatus, match?.previousSetting].some(value => text(value).toLowerCase().includes(query))));
+    return {
+      ...source,
+      rows
+    };
+  }
+  function csv(rows) {
+    const headers = ['CheckId', 'Setting', 'Section', 'Category', 'ChangeType', 'PreviousStatus', 'CurrentStatus', 'PreviousValue', 'CurrentValue'];
+    function quote(cell) {
+      const raw = text(cell);
+      const safe = /^[\t\r\n]|^\s*[=+@-]/.test(raw) ? "'" + raw : raw;
+      return '"' + safe.replace(/"/g, '""') + '"';
+    }
+    return [[...headers, 'Pairing', 'PreviousCheckId', 'PreviousSetting'], ...rows.map(({
+      change,
+      basis,
+      match
+    }) => [...headers.map(key => change[key]), basis, match?.previousCheckId, match?.previousSetting])].map(fields => fields.map(quote).join(',')).join('\r\n');
+  }
+  return {
+    index,
+    select,
+    text,
+    label,
+    describe,
+    csv
+  };
+})();
+function ChangeTrend({
+  data
+}) {
+  const samples = data.trendOptIn === true && Array.isArray(data.trendData) ? data.trendData : [];
+  if (samples.length < 2) return /*#__PURE__*/React.createElement("div", {
+    className: "change-trend-note"
+  }, data.trendOptIn ? 'Trends require at least two saved assessments for this tenant.' : 'Aggregate trends are off. Use -IncludeTrend during generation to show saved snapshots.');
+  const mix = [['pass', 'Pass'], ['warn', 'Warning'], ['fail', 'Fail'], ['review', 'Review'], ['info', 'Info'], ['skipped', 'Skipped'], ['unknown', 'Unknown'], ['notApplicable', 'Not applicable'], ['notLicensed', 'Not licensed']];
+  return /*#__PURE__*/React.createElement("section", {
+    className: "card change-trend"
+  }, /*#__PURE__*/React.createElement("h2", null, "Assessment trend"), /*#__PURE__*/React.createElement("p", null, "Aggregate results across ", samples.length, " saved assessments. The checks in scope may vary."), samples.map((item, i) => {
+    const other = item.total - mix.reduce((n, [key]) => n + (item[key] || 0), 0);
+    return /*#__PURE__*/React.createElement("div", {
+      className: "change-snapshot",
+      key: i
+    }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("strong", null, item.label || 'Snapshot'), /*#__PURE__*/React.createElement("small", null, item.savedAt, " · ", item.version || 'Version unavailable')), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("strong", null, item.total, " observations"), /*#__PURE__*/React.createElement("div", {
+      className: "change-strip",
+      "aria-hidden": "true"
+    }, mix.map(([key]) => item[key] > 0 && /*#__PURE__*/React.createElement("span", {
+      key: key,
+      className: 'change-' + key,
+      style: {
+        flex: item[key]
+      }
+    })), other > 0 && /*#__PURE__*/React.createElement("span", {
+      style: {
+        flex: other
+      }
+    })), /*#__PURE__*/React.createElement("small", null, mix.filter(([key]) => item[key] != null).map(([key, name]) => name + ' ' + item[key]).concat(other > 0 ? ['Other ' + other] : []).join(' · '))));
+  }));
+}
+function ChangeHeading({
+  drift
+}) {
+  if (!drift) return /*#__PURE__*/React.createElement("p", null, "No comparison baseline was recorded for this assessment.");
+  if (drift.unsupported || !Array.isArray(drift.changes)) return /*#__PURE__*/React.createElement("p", {
+    role: "status"
+  }, drift.unsupported === 'TenantMismatch' ? 'The baseline belongs to another tenant. Comparison was skipped.' : 'This baseline cannot be compared. No history is available.');
+  return /*#__PURE__*/React.createElement("div", {
+    className: "change-heading"
+  }, /*#__PURE__*/React.createElement("strong", null, drift.mode === 'automatic' ? 'Automatic baseline' : 'Baseline', " · ", drift.label || 'Label unavailable'), /*#__PURE__*/React.createElement("span", null, drift.timestamp || 'Baseline date unavailable'), (drift.previousRegistryVersion || drift.currentRegistryVersion) && /*#__PURE__*/React.createElement("span", null, "Registry ", drift.previousRegistryVersion || 'unknown', " → ", drift.currentRegistryVersion || 'unknown'), drift.incomplete && /*#__PURE__*/React.createElement("p", {
+    className: "shell-warning"
+  }, "Comparison is incomplete. Missing records may reflect gaps in collection."));
+}
+function ChangeDetail({
+  entry
+}) {
+  const {
+    basis,
+    change,
+    match,
+    row,
+    unchanged
+  } = entry;
+  const value = v => v == null ? 'Unavailable' : v === '' ? 'Empty' : ReportChanges.text(v);
+  const previous = unchanged ? match.previousValue : change.PreviousValue;
+  const current = unchanged ? row.current : change.CurrentValue;
+  const before = unchanged ? match.previousStatus : change.PreviousStatus;
+  const after = unchanged ? row.status : change.CurrentStatus;
+  return /*#__PURE__*/React.createElement("div", {
+    className: "change-detail"
+  }, /*#__PURE__*/React.createElement("small", null, ReportChanges.describe(basis)), change?.ChangeType === 'AssuranceLost' && /*#__PURE__*/React.createElement("p", null, "The previous assessment verified a pass. The current assessment cannot confirm whether the control still holds."), basis === 'Rename' && /*#__PURE__*/React.createElement("p", null, "Previous setting · ", match.previousSetting), /*#__PURE__*/React.createElement("div", {
+    className: "change-values"
+  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("strong", null, "Baseline ", before && '· ' + before), /*#__PURE__*/React.createElement("div", null, ['New', 'SchemaNew'].includes(change?.ChangeType) ? 'No matching record' : value(previous))), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("strong", null, "Current ", after && '· ' + after), /*#__PURE__*/React.createElement("div", null, basis === 'PriorOnly' ? 'No matching record' : value(current)))));
+}
+function FindingHistory({
+  model,
+  row
+}) {
+  const {
+    drift,
+    history,
+    decisions
+  } = ReportChanges.index(model);
+  const entry = history.get(row.instanceId);
+  const decision = decisions.get(row.instanceId);
+  return /*#__PURE__*/React.createElement("section", {
+    className: "change-history"
+  }, /*#__PURE__*/React.createElement(ChangeHeading, {
+    drift: drift
+  }), drift && !drift.unsupported && /*#__PURE__*/React.createElement(React.Fragment, null, entry ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("h3", null, entry.unchanged ? 'Unchanged' : ReportChanges.label(entry.change.ChangeType)), /*#__PURE__*/React.createElement(ChangeDetail, {
+    entry: entry
+  })) : /*#__PURE__*/React.createElement("p", null, "No verified match for this observation. Aggregate trends cannot establish per-check history."), decision && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("h3", null, "Assessor decision changed"), /*#__PURE__*/React.createElement(ChangeDetail, {
+    entry: decision
+  }))));
+}
+function ChangesPage({
+  model,
+  route,
+  navigate,
+  openFinding
+}) {
+  const {
+    drift,
+    all,
+    rows
+  } = ReportChanges.select(model, route);
+  const types = new Map();
+  for (const item of all) types.set(item.change.ChangeType, (types.get(item.change.ChangeType) || 0) + 1);
+  const ids = [...new Set(rows.map(entry => entry.row?.instanceId).filter(Boolean))];
+  const pages = Math.ceil(rows.length / 25);
+  const page = Math.max(0, Math.min(pages - 1, route.changePage || 0));
+  function update(state) {
+    navigate('changes', {
+      ...route,
+      changePage: 0,
+      ...state
+    }, true);
+  }
+  function download() {
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob(['\uFEFF', ReportChanges.csv(rows)], {
+      type: 'text/csv;charset=utf-8'
+    }));
+    link.download = 'Assessment-Changes.csv';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  }
+  return /*#__PURE__*/React.createElement("section", {
+    className: "changes-page"
+  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("p", {
+    className: "eyebrow"
+  }, "Baseline comparison"), /*#__PURE__*/React.createElement("h1", null, "Changes")), /*#__PURE__*/React.createElement(ChangeHeading, {
+    drift: drift
+  }), drift && !drift.unsupported && Array.isArray(drift.changes) && (all.length === 0 ? /*#__PURE__*/React.createElement("p", {
+    className: "card"
+  }, drift.incomplete ? 'No changes reported in the available records.' : 'No changes since this baseline.') : /*#__PURE__*/React.createElement("section", {
+    className: "card change-list"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "flex change-types",
+    role: "group",
+    "aria-label": "Change type"
+  }, /*#__PURE__*/React.createElement("button", {
+    className: "btn",
+    "aria-pressed": !route.changeType,
+    onClick: () => update({
+      changeType: ''
+    })
+  }, "All ", all.length), [...types].map(([type, count]) => /*#__PURE__*/React.createElement("button", {
+    key: type,
+    className: "btn",
+    "aria-pressed": route.changeType === type,
+    onClick: () => update({
+      changeType: type
+    })
+  }, ReportChanges.label(type), " ", count))), /*#__PURE__*/React.createElement("div", {
+    className: "flex"
+  }, /*#__PURE__*/React.createElement("input", {
+    type: "search",
+    "aria-label": "Search changes",
+    placeholder: "Search checks, statuses and values",
+    value: route.changeQuery || '',
+    onChange: e => update({
+      changeQuery: e.target.value
+    })
+  }), /*#__PURE__*/React.createElement("button", {
+    className: "btn",
+    onClick: download,
+    disabled: !rows.length
+  }, "Export changes CSV")), /*#__PURE__*/React.createElement("div", {
+    className: "flex"
+  }, /*#__PURE__*/React.createElement("strong", {
+    role: "status"
+  }, rows.length, " of ", all.length, " changes"), (route.changeQuery || route.changeType) && /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => update({
+      changeQuery: '',
+      changeType: ''
+    })
+  }, "Clear filters")), rows.slice(page * 25, (page + 1) * 25).map(entry => {
+    const {
+      change,
+      row,
+      i
+    } = entry;
+    return /*#__PURE__*/React.createElement("details", {
+      className: "change-item",
+      key: i
+    }, /*#__PURE__*/React.createElement("summary", null, /*#__PURE__*/React.createElement("span", {
+      className: "change-name"
+    }, /*#__PURE__*/React.createElement("strong", null, change.Setting || change.CheckId), /*#__PURE__*/React.createElement("small", null, change.CheckId, change.Section && ' · ' + change.Section)), /*#__PURE__*/React.createElement("span", {
+      className: "change-label",
+      "data-change": change.ChangeType
+    }, ReportChanges.label(change.ChangeType)), /*#__PURE__*/React.createElement("span", null, [change.PreviousStatus, change.CurrentStatus].filter(Boolean).join(' → ') || 'Decision')), /*#__PURE__*/React.createElement(ChangeDetail, {
+      entry: entry
+    }), row && /*#__PURE__*/React.createElement("button", {
+      className: "shell-link",
+      onClick: () => openFinding(row.instanceId, 'history', ids)
+    }, "View finding history →"));
+  }), pages > 1 && /*#__PURE__*/React.createElement("div", {
+    className: "flex"
+  }, /*#__PURE__*/React.createElement("button", {
+    className: "btn",
+    disabled: !page,
+    onClick: () => update({
+      changePage: page - 1
+    })
+  }, "Previous"), page + 1, " of ", pages, /*#__PURE__*/React.createElement("button", {
+    className: "btn",
+    disabled: page + 1 >= pages,
+    onClick: () => update({
+      changePage: page + 1
+    })
+  }, "Next")))), /*#__PURE__*/React.createElement(ChangeTrend, {
+    data: model.data
+  }));
+}
+reportViews.changes = ChangesPage;
+reportViews.history = FindingHistory;
+
+// Definition-driven Compliance and finding mappings. A framework contains unique
+// observations. A mapping is one observation/control pair, with its original
+// profile list. The registry does not assign individual profiles to controls.
+const ReportCompliance = (() => {
+  const unique = items => [...new Set(items)];
+  const strings = value => [].concat(value ?? []).filter(v => typeof v === 'string' && v);
+  const own = (obj, key) => obj && Object.hasOwn(obj, key) ? obj[key] : undefined;
+  const collator = new Intl.Collator('en', {
+    numeric: true,
+    sensitivity: 'base'
+  });
+  const memberships = row => unique([...strings(row.frameworks), ...Object.keys(row.fwMeta || {})]);
+  const profiles = (row, id) => unique(strings(own(row.fwMeta, id)?.profiles));
+  const controls = (row, id) => unique(strings(own(row.fwMeta, id)?.controlId).flatMap(text => text.split(/[;,]/)).map(text => text.trim()).filter(Boolean));
+
+  // Mirrors the shipping framework taxonomy, including the opaque STIG lookup.
+  const prefixes = {
+    'section-prefix': /^(\d+)/,
+    'family-letter-prefix': /^([A-Z]{2,3})/,
+    'dot-prefix': /^([A-Z]+)\./,
+    'iso-clause-prefix': /^(A\.\d+)/,
+    'hipaa-section': /^164\.(\d+)/,
+    'soc2-tsc-prefix': /^(CC|PI|[ACP](?=\d))/,
+    'essential-eight-practice': /-P(\d+)/,
+    'scuba-service': /^(MS\.[A-Z]+)/,
+    'article-prefix': /^Article\s+(\d+)/,
+    'nist-800-171-family': /^(\d+\.\d+)\./
+  };
+  function family(def, code) {
+    if (!code) return '';
+    if (def.groupBy === 'control-lookup') return own(def.controlGroups, code) || '';
+    if (def.groupBy === 'nist-800-171-family' && /^NFO/i.test(code)) return 'NFO';
+    return own(prefixes, def.groupBy)?.exec(code)?.[1] || '';
+  }
+
+  // Honor the explicit tags only. A multi-selection includes any selected tag.
+  // E5 only excludes all E3-compatible findings. See docs/reference/LEVELS.md.
+  function tags(id, list) {
+    const values = new Set(list);
+    if (/^cis-m365-/.test(id)) {
+      if (list.some(x => x.startsWith('E3'))) values.add('E3');else if (list.length) values.add('E5 only');
+      for (const p of list) {
+        if (p.includes('L1')) values.add('L1');
+        if (p.includes('L2')) values.add('L2');
+      }
+    }
+    if ((id === 'fedramp' || id.startsWith('nist-800-53')) && values.delete('Mod')) values.add('Moderate');
+    return values;
+  }
+  function defaultTags(id) {
+    if (id.startsWith('cis-m365-')) return ['E3', 'E5 only', 'L1', 'L2'];
+    if (id.startsWith('cmmc')) return ['L1', 'L2', 'L3'];
+    if (id === 'fedramp' || id.startsWith('nist-800-53')) return ['Low', 'Moderate', 'High'];
+    return [];
+  }
+
+  // Index once per immutable model. Parse long control lists only on demand.
+  const cache = new WeakMap();
+  function catalog(model) {
+    if (cache.has(model)) return cache.get(model);
+    const data = model.data;
+    const defs = new Map();
+    for (const def of data.frameworks || []) if (def?.id) defs.set(def.id, def);
+    const include = id => {
+      if (id && !defs.has(id)) defs.set(id, {
+        id,
+        full: id,
+        unlisted: true
+      });
+    };
+    for (const row of model.findings) memberships(row).forEach(include);
+    if (data.cmmcHandoff) include('cmmc');
+    const initial = [...strings(data.headlineFrameworks), 'cis-m365-v7', 'cis-m365-v6'].find(id => defs.has(id)) || defs.keys().next().value;
+    const stats = new Map();
+    function summary(id) {
+      if (!stats.has(id)) stats.set(id, ReportModel.summarize(model.byFramework(id)));
+      return stats.get(id);
+    }
+    const prepared = new Map();
+    function mappings(id) {
+      if (!prepared.has(id)) {
+        const totals = new Map(defaultTags(id).map(label => [label, 0]));
+        const entries = model.byFramework(id).map(row => {
+          const labels = profiles(row, id);
+          const keys = tags(id, labels);
+          for (const key of keys) totals.set(key, (totals.get(key) || 0) + 1);
+          const codes = controls(row, id);
+          return {
+            row,
+            profiles: labels,
+            tags: keys,
+            codes: codes.length ? codes : ['']
+          };
+        });
+        prepared.set(id, {
+          entries,
+          totals
+        });
+      }
+      return prepared.get(id);
+    }
+    const index = {
+      defs,
+      initial,
+      summary,
+      mappings
+    };
+    cache.set(model, index);
+    return index;
+  }
+
+  // Searches scope the displayed totals, drill-downs and full export together.
+  function project(model, {
+    id,
+    selected = [],
+    mode = 'families',
+    query = ''
+  }) {
+    const index = catalog(model);
+    const def = index.defs.get(id) || {
+      id
+    };
+    const {
+      entries,
+      totals
+    } = index.mappings(id);
+    const search = query.trim().toLowerCase();
+    const controlsMode = mode === 'controls';
+    const groups = new Map();
+    const matches = [];
+    let mappingCount = 0;
+    for (const entry of entries) {
+      if (selected.length && !selected.some(key => entry.tags.has(key))) continue;
+      const seen = new Set();
+      const codes = [];
+      for (const code of entry.codes) {
+        const key = controlsMode ? code : family(def, code);
+        const label = controlsMode ? code || 'Control ID unavailable' : own(def.groups, key) || key || (def.groupBy ? 'Other or ungrouped' : 'Ungrouped checks');
+        if (search && !(key + ' ' + label).toLowerCase().includes(search)) continue;
+        codes.push(code);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        if (!groups.has(key)) groups.set(key, {
+          key,
+          label,
+          rows: []
+        });
+        groups.get(key).rows.push(entry.row);
+      }
+      if (codes.length) {
+        mappingCount += codes.length;
+        matches.push({
+          ...entry,
+          codes
+        });
+      }
+    }
+    const buckets = [...groups.values()].map(group => ({
+      ...group,
+      stats: ReportModel.summarize(group.rows)
+    }));
+    buckets.sort((a, b) => !controlsMode && b.stats.counts.Fail - a.stats.counts.Fail || collator.compare(a.key, b.key));
+    const rows = matches.map(entry => entry.row);
+    return {
+      def,
+      totals,
+      selected,
+      mode,
+      query,
+      matches,
+      rows,
+      mappingCount,
+      buckets,
+      stats: ReportModel.summarize(rows)
+    };
+  }
+  function mappingRows(scope) {
+    const {
+      def,
+      selected,
+      mode,
+      query
+    } = scope;
+    return scope.matches.flatMap(({
+      row,
+      codes,
+      profiles
+    }) => codes.map(code => ({
+      Framework: def.id,
+      ControlId: code,
+      Family: family(def, code),
+      Profiles: profiles.join('; '),
+      CheckId: row.checkId,
+      InstanceId: row.instanceId,
+      Setting: row.setting,
+      Status: row.status,
+      SelectedProfiles: selected.join('; '),
+      View: mode,
+      Search: query
+    })));
+  }
+  function attackParents(codes) {
+    return unique(codes.map(code => code.split('.')[0]).filter(code => /^T\d{4}$/.test(code)));
+  }
+  function related(model, id, code, parent = false) {
+    return catalog(model).mappings(id).entries.filter(entry => entry.codes.some(cid => cid === code || parent && cid.startsWith(code + '.'))).map(entry => entry.row);
+  }
+
+  // P9 consumes mappingRows. The standalone view also works in a moved HTML file.
+  function csv(rows) {
+    const keys = unique(rows.flatMap(row => Object.keys(row)));
+    const cell = v => {
+      let value = typeof v === 'object' && v !== null ? JSON.stringify(v) : String(v ?? '');
+      if (/^[\s\u200B-\u200D]*[=+\-@]|^[\t\r\n]/.test(value)) value = "'" + value;
+      return '"' + value.replaceAll('"', '""') + '"';
+    };
+    return '\uFEFF' + [keys, ...rows.map(row => keys.map(k => own(row, k)))].map(row => row.map(cell).join(',')).join('\r\n');
+  }
+  function download(rows, name) {
+    if (!rows.length) return;
+    const url = URL.createObjectURL(new Blob([csv(rows)], {
+      type: 'text/csv;charset=utf-8'
+    }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = name;
+    document.body.appendChild(a);
+    try {
+      a.click();
+    } finally {
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 30000);
+    }
+  }
+  function explore(navigate, rows, label) {
+    navigate('explore', {
+      ids: rows.map(row => row.instanceId),
+      title: label,
+      label
+    });
+  }
+  return {
+    catalog,
+    project,
+    mappingRows,
+    related,
+    attackParents,
+    memberships,
+    controls,
+    profiles,
+    family,
+    csv,
+    download,
+    explore
+  };
+})();
+function ComplianceWorkbook({
+  data,
+  row,
+  onWorkbook
+}) {
+  const file = data.xlsxFileName;
+  const valid = typeof file === 'string' && /^[^<>:"/\\|?*\x00-\x1f]+\.xlsx$/i.test(file);
+  const objectives = row?.scf?.assessmentObjectives;
+  const base = row?.checkId?.replace(/\.\d+$/, '');
+  return /*#__PURE__*/React.createElement("div", {
+    className: "cmp-workbook"
+  }, onWorkbook ? /*#__PURE__*/React.createElement("button", {
+    className: "btn",
+    onClick: onWorkbook
+  }, "Original workbook") : valid && /*#__PURE__*/React.createElement("a", {
+    className: "btn",
+    download: file,
+    href: './' + encodeURIComponent(file)
+  }, "Original workbook"), /*#__PURE__*/React.createElement("small", {
+    className: "muted"
+  }, valid || onWorkbook ? /*#__PURE__*/React.createElement(React.Fragment, null, "See the ", /*#__PURE__*/React.createElement("strong", null, "Verification"), " worksheet for SCF objectives when available", base && /*#__PURE__*/React.createElement(React.Fragment, null, " · ", base), ".") : 'No companion workbook was linked to this report.'), Array.isArray(objectives) && objectives.length > 0 && /*#__PURE__*/React.createElement("details", null, /*#__PURE__*/React.createElement("summary", null, "SCF objectives (", objectives.length, ")"), objectives.map((obj, i) => /*#__PURE__*/React.createElement("p", {
+    key: i
+  }, /*#__PURE__*/React.createElement("strong", null, obj.aoId), " ", obj.text))));
+}
+function ComplianceSource({
+  def
+}) {
+  return /*#__PURE__*/React.createElement("details", {
+    className: "cmp-about"
+  }, /*#__PURE__*/React.createElement("summary", null, "About this framework"), /*#__PURE__*/React.createElement("p", null, /*#__PURE__*/React.createElement("strong", null, def.full || def.id), " · ", def.id), def.desc && /*#__PURE__*/React.createElement("p", null, def.desc), def.unlisted && /*#__PURE__*/React.createElement("p", null, "The report includes this mapping without a framework definition."), /^https?:\/\/\S+$/i.test(def.url) && /*#__PURE__*/React.createElement("p", null, /*#__PURE__*/React.createElement("a", {
+    href: def.url,
+    target: "_blank",
+    rel: "noopener noreferrer"
+  }, "Open published standard ↗")));
+}
+function ComplianceDistribution({
+  stats
+}) {
+  return /*#__PURE__*/React.createElement("span", {
+    className: "cmp-bar",
+    "aria-hidden": "true"
+  }, Object.entries(stats.counts).map(([status, count]) => count > 0 && /*#__PURE__*/React.createElement("span", {
+    key: status,
+    "data-tone": status,
+    style: {
+      flex: count
+    }
+  })));
+}
+function ComplianceRate({
+  stats
+}) {
+  const {
+    percent,
+    numerator,
+    denominator
+  } = stats.observed;
+  return /*#__PURE__*/React.createElement("span", {
+    className: "cmp-rate"
+  }, /*#__PURE__*/React.createElement("strong", null, denominator ? percent + '%' : 'Unavailable'), /*#__PURE__*/React.createElement("small", {
+    className: "muted"
+  }, numerator, " of ", denominator, " scored"));
+}
+function ComplianceSummary({
+  scope,
+  navigate
+}) {
+  const {
+    def,
+    rows,
+    stats,
+    mappingCount
+  } = scope;
+  const label = def.full || def.id;
+  return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+    className: "card cmp-summary"
+  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
+    className: "eyebrow"
+  }, "Mapped pass rate"), /*#__PURE__*/React.createElement(ComplianceRate, {
+    stats: stats
+  })), /*#__PURE__*/React.createElement("div", {
+    className: "cmp-breakdown"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "cmp-row"
+  }, /*#__PURE__*/React.createElement("button", {
+    className: "cmp-link",
+    disabled: !rows.length,
+    onClick: () => ReportCompliance.explore(navigate, rows, label)
+  }, rows.length, " mapped ", rows.length === 1 ? 'check' : 'checks'), /*#__PURE__*/React.createElement("span", {
+    className: "muted",
+    "aria-live": "polite"
+  }, mappingCount, " mapping ", mappingCount === 1 ? 'row' : 'rows'), /*#__PURE__*/React.createElement("button", {
+    className: "cmp-link",
+    disabled: !rows.length,
+    onClick: () => ReportCompliance.download(ReportCompliance.mappingRows(scope), 'Assessment-Mappings.csv')
+  }, "Export mappings")), /*#__PURE__*/React.createElement(ComplianceDistribution, {
+    stats: stats
+  }), /*#__PURE__*/React.createElement("div", {
+    className: "cmp-row"
+  }, Object.entries(stats.counts).map(([status, count]) => count > 0 && /*#__PURE__*/React.createElement("button", {
+    key: status,
+    className: "cmp-link",
+    onClick: () => ReportCompliance.explore(navigate, rows.filter(row => row.status === status), label + ' · ' + status)
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "cmp-dot",
+    "data-tone": status
+  }), count, " ", status))))), /*#__PURE__*/React.createElement("p", {
+    className: "cmp-hint muted"
+  }, "Pass rate includes Pass, Fail and Warning. Checks count once even when they map to several controls or profiles. Each mapping row represents one check and control, including checks with no recorded control ID."), /*#__PURE__*/React.createElement(ComplianceSource, {
+    def: def
+  }));
+}
+function ComplianceTable({
+  scope,
+  navigate,
+  page,
+  update
+}) {
+  const perPage = 24;
+  const total = Math.ceil(scope.buckets.length / perPage);
+  const index = Math.max(0, Math.min(total - 1, page || 0));
+  const title = scope.mode === 'controls' ? 'Control ID' : 'Family';
+  if (!scope.buckets.length) return /*#__PURE__*/React.createElement("p", {
+    className: "card",
+    role: "status"
+  }, scope.query || scope.selected.length ? 'No mappings match the current filters.' : 'No checks map to this framework in the report.');
+  return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+    className: "card cmp-list"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "cmp-grid cmp-head",
+    "aria-hidden": "true"
+  }, /*#__PURE__*/React.createElement("span", null, title), /*#__PURE__*/React.createElement("span", null, "Checks"), /*#__PURE__*/React.createElement("span", null, "Failed"), /*#__PURE__*/React.createElement("span", null, "Review"), /*#__PURE__*/React.createElement("span", null, "Pass rate")), scope.buckets.slice(index * perPage, (index + 1) * perPage).map(({
+    key,
+    label,
+    rows,
+    stats
+  }) => {
+    const heading = key && key !== label ? label + ' · ' + key : label;
+    const browse = status => ReportCompliance.explore(navigate, status ? rows.filter(row => row.status === status) : rows, [scope.def.full || scope.def.id, heading, status].filter(Boolean).join(' · '));
+    return /*#__PURE__*/React.createElement("div", {
+      className: "cmp-grid",
+      key: key
+    }, /*#__PURE__*/React.createElement("button", {
+      className: "cmp-link cmp-name",
+      onClick: () => browse()
+    }, label, key && key !== label && /*#__PURE__*/React.createElement("small", {
+      className: "muted"
+    }, key)), /*#__PURE__*/React.createElement("button", {
+      className: "cmp-link",
+      "aria-label": heading + ' · ' + rows.length + ' checks',
+      onClick: () => browse()
+    }, rows.length, /*#__PURE__*/React.createElement("span", {
+      className: "cmp-narrow"
+    }, " checks")), ['Fail', 'Review'].map(status => {
+      const count = stats.counts[status];
+      const name = status === 'Fail' ? 'failed' : 'to review';
+      return /*#__PURE__*/React.createElement("button", {
+        key: status,
+        className: "cmp-link",
+        disabled: !count,
+        "aria-label": heading + ' · ' + count + ' ' + name,
+        onClick: () => browse(status)
+      }, count, /*#__PURE__*/React.createElement("span", {
+        className: "cmp-narrow"
+      }, " ", name));
+    }), /*#__PURE__*/React.createElement("div", {
+      className: "cmp-chart"
+    }, /*#__PURE__*/React.createElement(ComplianceDistribution, {
+      stats: stats
+    }), /*#__PURE__*/React.createElement(ComplianceRate, {
+      stats: stats
+    })));
+  })), total > 1 && /*#__PURE__*/React.createElement("div", {
+    className: "cmp-row"
+  }, /*#__PURE__*/React.createElement("button", {
+    className: "btn",
+    disabled: !index,
+    onClick: () => update({
+      page: index - 1
+    })
+  }, "Previous"), /*#__PURE__*/React.createElement("span", {
+    "aria-live": "polite"
+  }, "Page ", index + 1, " of ", total), /*#__PURE__*/React.createElement("button", {
+    className: "btn",
+    disabled: index === total - 1,
+    onClick: () => update({
+      page: index + 1
+    })
+  }, "Next")));
+}
+function ComplianceComparison({
+  index,
+  visible,
+  focus,
+  remove,
+  navigate
+}) {
+  const [sort, setSort] = React.useState('rate');
+  const entries = visible.map(id => ({
+    id,
+    label: index.defs.get(id).full || id,
+    stats: index.summary(id)
+  }));
+  entries.sort((a, b) => {
+    if (sort === 'name') return a.label.localeCompare(b.label);
+    if (sort === 'gaps') return b.stats.counts.Fail - a.stats.counts.Fail;
+    if (sort === 'count') return b.stats.total - a.stats.total;
+    return (b.stats.observed.percent ?? -1) - (a.stats.observed.percent ?? -1);
+  });
+  return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+    className: "cmp-row"
+  }, /*#__PURE__*/React.createElement("h2", null, "Compare frameworks"), /*#__PURE__*/React.createElement("label", null, "Sort by ", /*#__PURE__*/React.createElement("select", {
+    value: sort,
+    onChange: e => setSort(e.target.value)
+  }, /*#__PURE__*/React.createElement("option", {
+    value: "rate"
+  }, "Pass rate"), /*#__PURE__*/React.createElement("option", {
+    value: "gaps"
+  }, "Failed checks"), /*#__PURE__*/React.createElement("option", {
+    value: "count"
+  }, "Mapped checks"), /*#__PURE__*/React.createElement("option", {
+    value: "name"
+  }, "Name")))), /*#__PURE__*/React.createElement("p", {
+    className: "muted"
+  }, "Comparison includes all profiles. Each standard covers a different set of checks. Pass rates do not measure equivalent risk."), /*#__PURE__*/React.createElement("div", {
+    className: "card cmp-list"
+  }, entries.map(({
+    id,
+    label,
+    stats
+  }) => /*#__PURE__*/React.createElement("div", {
+    key: id,
+    className: "cmp-compare"
+  }, /*#__PURE__*/React.createElement("button", {
+    className: "cmp-link cmp-name",
+    onClick: () => focus(id)
+  }, label), /*#__PURE__*/React.createElement("div", {
+    className: "cmp-chart"
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "cmp-bar",
+    "aria-hidden": "true"
+  }, /*#__PURE__*/React.createElement("span", {
+    "data-tone": "Pass",
+    style: {
+      width: (stats.observed.percent ?? 0) + '%'
+    }
+  })), /*#__PURE__*/React.createElement(ComplianceRate, {
+    stats: stats
+  })), /*#__PURE__*/React.createElement("button", {
+    className: "cmp-link",
+    disabled: !stats.total,
+    onClick: () => ReportCompliance.explore(navigate, index.mappings(id).entries.map(entry => entry.row), label)
+  }, stats.total, " checks"), /*#__PURE__*/React.createElement("button", {
+    className: "cmp-link",
+    disabled: !stats.counts.Fail,
+    onClick: () => ReportCompliance.explore(navigate, index.mappings(id).entries.filter(entry => entry.row.status === 'Fail').map(entry => entry.row), label + ' · Fail')
+  }, stats.counts.Fail, " failed"), /*#__PURE__*/React.createElement("button", {
+    className: "cmp-link",
+    "aria-label": 'Remove ' + label,
+    onClick: () => remove(id)
+  }, "Remove")))));
+}
+function ComplianceHandoff({
+  model,
+  navigate
+}) {
+  const h = model.data.cmmcHandoff;
+  const c = h?.Coverage;
+  const practices = h?.Practices || [];
+  const [level, setLevel] = React.useState('');
+  const shown = level ? practices.filter(p => p.level === level) : practices;
+  return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("h2", null, "CMMC practice coverage"), /*#__PURE__*/React.createElement("p", null, "The registry’s practice coverage is independent of this run’s mapped check results. A mapping alone cannot establish certification."), /*#__PURE__*/React.createElement("div", {
+    className: "cmp-levels"
+  }, ['L1', 'L2', 'L3'].map(key => {
+    const counts = model.data.cmmcCoverage?.[key];
+    const summary = h?.Summary?.[key];
+    const rows = model.byFramework('cmmc').filter(row => ReportCompliance.profiles(row, 'cmmc').includes(key));
+    return /*#__PURE__*/React.createElement("div", {
+      className: "card",
+      key: key
+    }, /*#__PURE__*/React.createElement("h3", null, key), c?.['total' + key + 'Practices'] != null && /*#__PURE__*/React.createElement("p", null, /*#__PURE__*/React.createElement("strong", null, c['covered' + key] ?? '—', " of ", c['total' + key + 'Practices'], " practices mapped"), c['gap' + key] != null && /*#__PURE__*/React.createElement("small", null, c['gap' + key], " without a mapping")), /*#__PURE__*/React.createElement("button", {
+      className: "cmp-link",
+      disabled: !rows.length,
+      onClick: () => ReportCompliance.explore(navigate, rows, 'CMMC · ' + key)
+    }, rows.length, " checks in this run"), counts && /*#__PURE__*/React.createElement("p", null, counts.pass, " pass · ", counts.fail, " failed · ", counts.warn, " warning · ", counts.review, " review · ", counts.info, " info"), summary && /*#__PURE__*/React.createElement("small", {
+      className: "muted"
+    }, summary.outOfScope, " out of scope · ", summary.partial, " partial · ", summary.coverable, " coverable · ", summary.inherent, " inherent"));
+  })), !h ? /*#__PURE__*/React.createElement("p", {
+    role: "status"
+  }, "Practice handoff information is unavailable for this run.") : /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+    className: "cmp-row"
+  }, /*#__PURE__*/React.createElement("h2", null, "Practices requiring other evidence"), /*#__PURE__*/React.createElement("button", {
+    className: "btn",
+    disabled: !practices.length,
+    onClick: () => ReportCompliance.download(practices, 'CMMC-handoff.csv')
+  }, "Download all practices")), /*#__PURE__*/React.createElement("p", null, h.Description), /*#__PURE__*/React.createElement("small", {
+    className: "muted"
+  }, [h.Generated, h.SchemaVersion && 'Schema ' + h.SchemaVersion].filter(Boolean).join(' · ')), /*#__PURE__*/React.createElement("div", {
+    className: "cmp-row"
+  }, /*#__PURE__*/React.createElement("label", null, "Practice level ", /*#__PURE__*/React.createElement("select", {
+    value: level,
+    onChange: e => setLevel(e.target.value)
+  }, /*#__PURE__*/React.createElement("option", {
+    value: ""
+  }, "All levels"), ['L1', 'L2', 'L3'].map(k => /*#__PURE__*/React.createElement("option", {
+    key: k
+  }, k)))), /*#__PURE__*/React.createElement("span", {
+    "aria-live": "polite"
+  }, shown.length, " practices")), shown.map((p, i) => /*#__PURE__*/React.createElement("details", {
+    className: "cmp-about",
+    key: p.practiceId + i
+  }, /*#__PURE__*/React.createElement("summary", null, p.practiceId, " · ", p.domain, " · ", p.classification), /*#__PURE__*/React.createElement("p", null, /*#__PURE__*/React.createElement("strong", null, p.controlName)), p.description && /*#__PURE__*/React.createElement("p", null, p.description), /*#__PURE__*/React.createElement("p", null, p.reason), p.ezCmmc && /*#__PURE__*/React.createElement("p", null, "Included in the EZ-CMMC handoff.")))));
+}
+function CompliancePage({
+  model,
+  route,
+  navigate,
+  onWorkbook
+}) {
+  const index = ReportCompliance.catalog(model);
+  const {
+    defs,
+    initial
+  } = index;
+  const scope = route.scope || {};
+  const ids = [...defs.keys()];
+  const visible = Array.isArray(scope.visible) ? ids.filter(id => scope.visible.includes(id)) : [initial].filter(Boolean);
+  const id = visible.includes(scope.id) ? scope.id : visible[0];
+  const mode = scope.mode || 'families';
+  const selected = scope.selected || [];
+  const query = scope.query || '';
+  const update = patch => navigate('compliance', {
+    scope: {
+      ...scope,
+      page: 0,
+      ...patch
+    }
+  }, true);
+  const resetView = {
+    selected: [],
+    query: '',
+    mode: 'families'
+  };
+  const focus = value => update({
+    ...resetView,
+    id: value,
+    visible: visible.includes(value) ? visible : [...visible, value]
+  });
+  const setVisible = next => update({
+    visible: next,
+    ...(next.includes(id) ? {} : {
+      ...resetView,
+      id: next[0]
+    })
+  });
+  const remove = value => setVisible(visible.filter(k => k !== value));
+  const compare = mode === 'compare';
+  const handoff = mode === 'handoff' && id === 'cmmc';
+  const view = React.useMemo(() => id && !compare && !handoff ? ReportCompliance.project(model, {
+    id,
+    selected,
+    mode,
+    query
+  }) : null, [model, id, scope.selected, mode, query, compare, handoff]);
+  const def = defs.get(id);
+  const tabs = [['families', 'By family'], ['controls', 'Control IDs'], ['compare', 'Compare frameworks'], ...(id === 'cmmc' ? [['handoff', 'CMMC handoff']] : [])];
+  return /*#__PURE__*/React.createElement("section", {
+    className: "cmp",
+    "aria-label": "Compliance"
+  }, /*#__PURE__*/React.createElement("header", {
+    className: "cmp-row"
+  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("h1", null, "Compliance"), /*#__PURE__*/React.createElement("p", {
+    className: "muted"
+  }, "Review evidence mapped to each standard. Mappings support audit preparation and do not establish compliance.")), /*#__PURE__*/React.createElement(ComplianceWorkbook, {
+    data: model.data,
+    onWorkbook: onWorkbook
+  })), !ids.length ? /*#__PURE__*/React.createElement("p", {
+    className: "card"
+  }, "This report contains no framework definitions or mappings.") : /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+    className: "cmp-row"
+  }, /*#__PURE__*/React.createElement("label", {
+    className: "cmp-pick"
+  }, "Framework", /*#__PURE__*/React.createElement("select", {
+    onChange: e => focus(e.target.value),
+    value: id || ''
+  }, !id && /*#__PURE__*/React.createElement("option", {
+    value: "",
+    disabled: true
+  }, "Choose a framework"), [...defs].map(([key, item]) => /*#__PURE__*/React.createElement("option", {
+    key: key,
+    value: key
+  }, item.full || key)))), /*#__PURE__*/React.createElement("button", {
+    className: "btn",
+    onClick: () => navigate('compliance', {
+      scope: {}
+    }, true)
+  }, "Reset"), /*#__PURE__*/React.createElement("details", {
+    className: "cmp-manage"
+  }, /*#__PURE__*/React.createElement("summary", null, "Manage comparison · ", visible.length, " of ", ids.length, " selected"), /*#__PURE__*/React.createElement("div", {
+    className: "cmp-row"
+  }, /*#__PURE__*/React.createElement("button", {
+    className: "btn",
+    onClick: () => setVisible(ids)
+  }, "Select all"), /*#__PURE__*/React.createElement("button", {
+    className: "btn",
+    onClick: () => setVisible([])
+  }, "Clear selection"), /*#__PURE__*/React.createElement("button", {
+    className: "btn",
+    disabled: !id,
+    onClick: () => update({
+      mode: 'compare'
+    })
+  }, "Compare selected")), /*#__PURE__*/React.createElement("div", {
+    className: "cmp-picker"
+  }, [...defs].map(([key, item]) => /*#__PURE__*/React.createElement("label", {
+    key: key
+  }, /*#__PURE__*/React.createElement("input", {
+    type: "checkbox",
+    checked: visible.includes(key),
+    onChange: e => e.target.checked ? setVisible([...visible, key]) : remove(key)
+  }), item.full || key))))), !def ? /*#__PURE__*/React.createElement("p", {
+    role: "status"
+  }, "Choose a framework or reset to the default selection.") : /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+    className: "cmp-row cmp-tabs",
+    role: "group",
+    "aria-label": "Compliance view"
+  }, tabs.map(([key, name]) => /*#__PURE__*/React.createElement("button", {
+    key: key,
+    className: "cmp-link",
+    "aria-pressed": mode === key,
+    onClick: () => update({
+      mode: key,
+      query: ''
+    })
+  }, name))), compare ? /*#__PURE__*/React.createElement(ComplianceComparison, {
+    index,
+    visible,
+    focus,
+    remove,
+    navigate
+  }) : handoff ? /*#__PURE__*/React.createElement(ComplianceHandoff, {
+    model,
+    navigate
+  }) : /*#__PURE__*/React.createElement(React.Fragment, null, view.totals.size > 0 && /*#__PURE__*/React.createElement("details", {
+    className: "cmp-about",
+    open: selected.length > 0 || undefined
+  }, /*#__PURE__*/React.createElement("summary", null, "Profiles · ", selected.length ? selected.join(', ') : 'All profiles'), /*#__PURE__*/React.createElement("p", {
+    className: "muted"
+  }, "Includes any selected profile. Counts show all checks with that designation. Profiles may overlap."), /*#__PURE__*/React.createElement("div", {
+    className: "cmp-row"
+  }, [...view.totals].map(([key, count]) => /*#__PURE__*/React.createElement("button", {
+    key: key,
+    className: "btn",
+    disabled: !count,
+    "aria-pressed": selected.includes(key),
+    onClick: () => update({
+      selected: selected.includes(key) ? selected.filter(k => k !== key) : [...selected, key]
+    })
+  }, key, " · ", count)))), /*#__PURE__*/React.createElement("div", {
+    className: "cmp-row"
+  }, /*#__PURE__*/React.createElement("input", {
+    type: "search",
+    value: query,
+    placeholder: mode === 'controls' ? 'Find a control ID' : 'Find a family',
+    "aria-label": "Filter mappings",
+    onChange: e => update({
+      query: e.target.value
+    })
+  }), (selected.length > 0 || query) && /*#__PURE__*/React.createElement("button", {
+    className: "cmp-link",
+    onClick: () => update({
+      selected: [],
+      query: ''
+    })
+  }, "Clear filters"), view.stats.counts.Fail > 0 && /*#__PURE__*/React.createElement("button", {
+    className: "cmp-link",
+    onClick: () => ReportCompliance.explore(navigate, view.rows.filter(row => row.status === 'Fail'), (def.full || id) + ' · Fail')
+  }, "View gaps · ", view.stats.counts.Fail, " failed")), /*#__PURE__*/React.createElement(ComplianceSummary, {
+    scope: view,
+    navigate: navigate
+  }), /*#__PURE__*/React.createElement(ComplianceTable, {
+    scope: view,
+    navigate,
+    page: scope.page,
+    update
+  })))));
+}
+function ComplianceCodes({
+  model,
+  id,
+  codes,
+  navigate,
+  parents = false
+}) {
+  const [limit, setLimit] = React.useState(16);
+  return /*#__PURE__*/React.createElement("div", {
+    className: "cmp-row cmp-codes"
+  }, codes.slice(0, limit).map(code => /*#__PURE__*/React.createElement("button", {
+    key: code,
+    className: "cmp-link",
+    onClick: () => ReportCompliance.explore(navigate, ReportCompliance.related(model, id, code, parents), id + ' · ' + code)
+  }, code)), codes.length > limit && /*#__PURE__*/React.createElement("button", {
+    className: "btn",
+    onClick: () => setLimit(limit + 32)
+  }, "Show more (", codes.length - limit, " remaining)"));
+}
+function FindingMappings({
+  model,
+  row,
+  navigate,
+  onWorkbook
+}) {
+  const {
+    defs
+  } = ReportCompliance.catalog(model);
+  const frameworks = ReportCompliance.memberships(row);
+  return /*#__PURE__*/React.createElement("section", {
+    className: "cmp cmp-mappings",
+    "aria-label": "Finding mappings"
+  }, /*#__PURE__*/React.createElement("p", {
+    className: "muted"
+  }, frameworks.length ? 'Select a control to see its related checks or a framework to review its scope.' : 'No framework mappings were recorded for this finding.'), frameworks.map(id => {
+    const def = defs.get(id);
+    const codes = ReportCompliance.controls(row, id);
+    const profiles = ReportCompliance.profiles(row, id);
+    const parents = id === 'mitre-attack' && ReportCompliance.attackParents(codes);
+    return /*#__PURE__*/React.createElement("div", {
+      className: "cmp-reference",
+      key: id
+    }, /*#__PURE__*/React.createElement("button", {
+      className: "cmp-link cmp-name",
+      onClick: () => navigate('compliance', {
+        scope: {
+          id,
+          visible: [id]
+        }
+      })
+    }, def?.full || id), profiles.length > 0 && /*#__PURE__*/React.createElement("p", null, "Profiles · ", profiles.join(', ')), !codes.length ? /*#__PURE__*/React.createElement("small", {
+      className: "muted"
+    }, "Control ID unavailable") : parents?.length ? /*#__PURE__*/React.createElement(React.Fragment, null, parents.length <= 8 ? /*#__PURE__*/React.createElement(ComplianceCodes, {
+      model,
+      id,
+      navigate,
+      codes: parents,
+      parents: true
+    }) : /*#__PURE__*/React.createElement("p", null, "Broad mapping · ", parents.length, " parent techniques"), /*#__PURE__*/React.createElement("details", {
+      className: "cmp-about"
+    }, /*#__PURE__*/React.createElement("summary", null, "All mapped IDs (", codes.length, ")"), /*#__PURE__*/React.createElement(ComplianceCodes, {
+      model,
+      id,
+      navigate,
+      codes
+    }))) : /*#__PURE__*/React.createElement(ComplianceCodes, {
+      model,
+      id,
+      navigate,
+      codes
+    }));
+  }), /*#__PURE__*/React.createElement(ComplianceWorkbook, {
+    data: model.data,
+    row: row,
+    onWorkbook: onWorkbook
+  }));
+}
+reportViews.compliance = CompliancePage;
+reportViews.mappings = FindingMappings;
+
 // Display adapters only. Always retain the recorded values and conservative fallbacks.
 const ReportEvidence = (() => {
   const present = v => v != null && (typeof v !== 'string' || v.trim() !== '');
@@ -1346,7 +2515,8 @@ function ExplorePage(props) {
     key: row.instanceId
   }, fields.map(key => /*#__PURE__*/React.createElement("td", {
     key: key,
-    "data-col": key
+    "data-col": key,
+    "data-label": ReportExplore.labels[key]
   }, key === 'finding' ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("button", {
     className: "shell-link",
     onClick: () => pageLink(row, 'finding')
@@ -1994,7 +3164,7 @@ function ReportHeader(props) {
     "aria-keyshortcuts": "Control+k Meta+k /"
   }, /*#__PURE__*/React.createElement(ShellIcon, {
     name: "search"
-  }), /*#__PURE__*/React.createElement("kbd", null, "Ctrl K")), /*#__PURE__*/React.createElement("button", {
+  }), /*#__PURE__*/React.createElement("kbd", null, "Search")), /*#__PURE__*/React.createElement("button", {
     className: "icon-button",
     onClick: () => showPanel('preferences'),
     "aria-label": "Appearance and preferences",

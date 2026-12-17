@@ -55,3 +55,22 @@
  .ex-results td,.ex-results th {padding:.6rem}
 }
 @media print {.ex-drawer details>*,.ex-drawer .grant-set {display:block}.ex-drawer button,.ex-drawer .tabs {display:none}.ex-drawer footer {position:static}}
+.ex-drawer {--inset:clamp(1rem,3vw,1.5rem)}
+.ex-drawer>div,.ex-drawer footer {margin-inline:var(--inset)}
+.ex-drawer header {border-radius:0;padding:var(--inset)}
+.ex-drawer header .eyebrow {padding-right:2.6rem}
+.ex-drawer footer {padding-bottom:1rem}
+.ex-toolbar input::placeholder {color:var(--muted)}
+.ex-page .ex-results tbody tr:hover {background:var(--soft)}
+.ex-page .ex-results small {overflow-wrap:anywhere}
+@media(max-width:640px) {
+ .ex-results table {width:100%;min-width:0}
+ .ex-results colgroup {display:none}
+ .ex-results tr {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);padding:.8rem;gap:.35rem .7rem;border-bottom:1px solid var(--line)}
+ .ex-results td,.ex-results th {padding:0;min-width:0;border:0}
+ .ex-results thead tr {display:flex;flex-wrap:wrap;background:var(--soft)}
+ .ex-results th button {font-size:.8rem;padding:.23rem .25rem}
+ .ex-results td[data-col=finding] {order:-1;grid-column:1/-1}
+ .ex-results td[data-col=controlId],.ex-results td[data-col=frameworks],.ex-results td[data-col=checkId] {grid-column:1/-1}
+ .ex-results td:not([data-col=finding])::before {content:attr(data-label);display:block;color:var(--muted);font-size:.8rem;padding-bottom:.18rem}
+}

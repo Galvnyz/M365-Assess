@@ -177,7 +177,7 @@ function ExplorePage(props) {
           <thead><tr>{fields.map(key => <th scope="col" key={key} aria-sort={p.sort?.key === key ? (p.sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
             <button onClick={() => sort(key)}>{ReportExplore.labels[key]} {p.sort?.key === key ? p.sort.dir === 'asc' ? '↑' : '↓' : '↕'}</button></th>)}</tr></thead>
           <tbody>{rows.slice((page-1)*size,page*size).map(({row,cells}) =>
-            <tr key={row.instanceId}>{fields.map(key => <td key={key} data-col={key}>
+            <tr key={row.instanceId}>{fields.map(key => <td key={key} data-col={key} data-label={ReportExplore.labels[key]}>
               {key === 'finding' ? <><button className="shell-link" onClick={() => pageLink(row,'finding')}>
                 <ExploreMatch value={row.setting || row.checkId} query={query}/></button>
                 <small><ExploreMatch value={row.checkId} query={query}/>{row.decision && ' · ' + row.decision.type + ' (' + row.decision.state + ')'}</small>
