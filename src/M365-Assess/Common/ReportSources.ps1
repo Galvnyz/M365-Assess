@@ -1,4 +1,25 @@
-# Private candidate generation. Stage only files owned by the selected run,
+# Preserve the disclosure boundary of scripts written against the opt-in preview.
+function Resolve-AssessmentReportMode {
+    [CmdletBinding()]
+    param([System.Collections.IDictionary]$Arguments)
+
+    if ($Arguments.ContainsKey('ReportMode')) {
+        if ($Arguments.ContainsKey('CandidateReport') -or $Arguments.ContainsKey('IncludeReportSources')) {
+            throw 'Use ReportMode by itself instead of combining it with CandidateReport or IncludeReportSources.'
+        }
+        return $Arguments['ReportMode']
+    }
+    if ($Arguments['IncludeReportSources'] -and -not $Arguments['CandidateReport']) {
+        throw 'IncludeReportSources requires CandidateReport. Use -ReportMode Full instead.'
+    }
+    if ($Arguments.ContainsKey('CandidateReport') -and -not $Arguments['CandidateReport']) { return 'Legacy' }
+    if (!$Arguments['IncludeReportSources'] -and ($Arguments['CandidateReport'] -or $Arguments.ContainsKey('IncludeReportSources'))) {
+        return 'Lightweight'
+    }
+    return 'Full'
+}
+
+# Full report generation. Stage only files owned by the selected run,
 # keeping all original inputs outside the attachment search path.
 function Initialize-ReportSnapshot {
     [CmdletBinding()]

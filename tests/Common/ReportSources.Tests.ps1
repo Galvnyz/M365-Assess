@@ -42,13 +42,12 @@ BeforeAll {
     New-AssessmentFolderFixture $folder
     '{"scope":"SAMPLE_PERMISSION","details":"owner@example.test"}' | Set-Content "$folder/_PermissionDeficits.json"
     $script:exporter = "$common/Export-AssessmentReport.ps1"
-    $script:privateOptions = @{ AssessmentFolder=$folder; CandidateReport=$true; IncludeReportSources=$true }
-    $null = & $exporter @privateOptions
+    $null = & $exporter -AssessmentFolder $folder
     $script:html = Get-Content "$folder/_Assessment-Report.html" -Raw
     $script:payload = Get-FixtureReportData $html
 }
 
-Describe 'Private candidate report' {
+Describe 'Full and Lightweight reports' {
     It 'O08 keeps all original CSV positions and safely embeds only registered sources' {
         $payload.reportExtras.run.includeReportSources | Should -BeTrue
         $payload.reportExtras.run.generatedAtUtc | Should -Not -BeNullOrEmpty
@@ -62,7 +61,7 @@ Describe 'Private candidate report' {
         $table.rows[1][0] | Should -BeExactly 'PRIVATE_SOURCE_Ω'
         $table.rows[1][2] | Should -BeExactly '</script><script>bad()</script>'
         $html | Should -Not -Match 'UNRELATED_DATA|</script><script>bad\(\)</script>|STALE-BRIDGE|STALE-WORKBOOK'
-        $html | Should -Match '<title>Private'
+        $html | Should -Match '<title>Full'
     }
 
     It 'O03 O04 downloads exactly the newly generated companion bytes' {
@@ -96,12 +95,24 @@ Describe 'Private candidate report' {
         $result.Keys | Should -Not -Contain 'base64'
     }
 
-    It 'O08 rejects full embedding on legacy and leaves standard candidate sources external' {
+    It 'O08 rejects conflicting selections before creating a report' {
+        { & $exporter -AssessmentFolder $folder -ReportMode Lightweight -CandidateReport -IncludeReportSources } |
+            Should -Throw '*Use ReportMode by itself*'
+        { & $exporter -AssessmentFolder $folder -ReportMode Legacy -IncludeReportSources } |
+            Should -Throw '*Use ReportMode by itself*'
+    }
+
+    It 'O08 keeps original records out of Lightweight including preview scripts' -ForEach @(
+        @{ Options = @{ ReportMode = 'Lightweight' } }
+        @{ Options = @{ CandidateReport = $true } }
+        @{ Options = @{ IncludeReportSources = $false } }
+    ) {
         { & $exporter -AssessmentFolder $folder -IncludeReportSources } | Should -Throw '*requires CandidateReport*'
-        $standard = Join-Path $TestDrive 'standard'
+        $standard = Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))
         New-AssessmentFolderFixture $standard
-        $null = & $exporter -AssessmentFolder $standard -CandidateReport -OutputPath "$TestDrive/standard.html"
+        $null = & $exporter -AssessmentFolder $standard @Options -OutputPath "$TestDrive/standard.html"
         $regular = Get-Content "$TestDrive/standard.html" -Raw
+        $regular | Should -Match '<title>Lightweight'
         $data = Get-FixtureReportData $regular
         $data.reportExtras.run.includeReportSources | Should -BeFalse
         $data.reportExtras.artifacts | Should -BeNullOrEmpty

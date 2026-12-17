@@ -1,6 +1,6 @@
 # Report redesign qualification
 
-**Status — 61 cases tracked. Final qualification is open.** The candidate is opt-in. The current renderer remains the default. This record authorizes neither a switch nor a release.
+**61 cases tracked. Human acceptance pending.** The P11 implementation defaults to Full and retains Lightweight and Legacy. Historical test notes use “private” for Full and “standard” for Lightweight. This record does not authorize release.
 
 Use the [parity checklist](../plans/report-redesign-parity.md) for the exact acceptance criteria, counterexamples and fixture definitions. Use the [migration guide](../user/REPORT-MIGRATION.md) to locate the user workflows. The [rollout plan](../plans/2026-12-16-report-redesign.md) defines the P10 qualification and P11 pilot gates.
 
@@ -178,12 +178,12 @@ node tests/Browser/large-report.mjs --trials 20
 
 ## Pilot and recovery record
 
-**Default switch deferred.** Automated rehearsals test recovery, including standard and private files, a packaged wizard run, re-evaluation of decisions and historical input folders. The following checkpoints still require maintainer review of the release candidate. Keep the existing renderer selected throughout qualification.
+**Maintainer review pending.** Rehearse both modes, the packaged wizard, decisions and recovery on the proposed default before merging the switch.
 
 - [ ] Run a private, authorized F12 replay in both modes against preserved inputs. Confirm that private data stays in the intended files. Compare every export and the original and regenerated observations locally.
 - [ ] Have a decision maker read the brief, an operator trace a priority through evidence and source records, an assessor complete the plan and regenerate with decisions, and a reviewer verify a framework gap, baseline comparison and handoff. Record each result, including offline reopening and printed pages. Use clean profiles to inspect the summary and saved copies.
 - [ ] Check the packaged sample, migration guide, parameter help, report internals, decision instructions and release validation together. Resolve lost data, verdict or score changes, broken decisions, disclosure, offline failures and inaccessible core tasks before proposing a switch.
-- [ ] Rehearse recovery. Preserve the original assessment folder, CSVs, hashes, registry, companion files, decision sidecar, working HTML and finalized copies. Regenerate in separate copies of the folder. A different `-OutputPath` can still leave regenerated companions in the assessment directory. During opt-in, omit both `-CandidateReport` and `-IncludeReportSources` to exercise the existing renderer. Reapply the same supported decisions and check the log, counts, outputs and new hashes. Keep planning-only state in the working copy.
+- [ ] Rehearse recovery. Preserve the original assessment folder, CSVs, hashes, registry, companion files, decision sidecar, working HTML and finalized copies. Regenerate in separate copies of the folder. A different `-OutputPath` can still leave regenerated companions in the assessment directory. Pass `-ReportMode Legacy` to exercise the fallback. Reapply the same supported decisions and check the log, counts, outputs and new hashes. Keep planning-only state in the working copy.
 - [ ] For a future switch, retain the legacy generation path for one stable release. On a blocker, restore the previously tested default or last known-good module through the maintainer process and repeat the recovery drill. Previously distributed HTML requires replacement separately. Record revision, owner, time to recover and any residual differences.
 - [ ] Follow [ADR 0009](../adr/0009-live-tenant-verification-hard-gate.md) and the [release process](RELEASE-PROCESS.md). After green CI on the version PR, the **user** runs `Invoke-M365Assessment -TenantId <tenant> -AutoBaseline` on an authorized real tenant with the additional options that exercise the release. The user opens the HTML, clicks through changed sections, checks for blank views or failures, reviews WARN entries in `_Assessment-Log_*.txt` and explicitly confirms the result before a version merge, tag or publication. A prototype review or synthetic replay cannot supply that confirmation.
 - [ ] Record the maintainer's switch or defer decision, unresolved blockers, tested fallback and cleanup date. Re-run the complete checklist after any switch and again before retiring the fallback.

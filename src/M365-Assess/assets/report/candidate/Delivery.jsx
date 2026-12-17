@@ -168,7 +168,7 @@ function DeliveryMenu(props) {
       <ShellIcon name="forward" size={16}/> Export</button>
     {open && <ReportDialog name="Export report" close={close}><div className="delivery">
       <h2>Export report</h2>
-      {privateRun && <strong className="shell-warning">Private report · copies include original source files</strong>}
+      {privateRun && <strong className="shell-warning">Full report · copies retain embedded source records and exports</strong>}
       <h3>Continue working</h3>
       <p>Working copies include your notes, assignments, decisions and preferences. Finalize keeps decisions, visibility and lane changes. Hidden content remains in the file.</p>
       {blocked && <p role="alert">Cannot save copies with unverified private content.</p>}

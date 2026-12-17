@@ -19,7 +19,7 @@ For consultants running assessments and consuming the report.
 | [`user/RUN.md`](user/RUN.md) | Orchestration details — section selection, auth methods, output folders |
 | [`user/AUTHENTICATION.md`](user/AUTHENTICATION.md) | Interactive, certificate, device code, managed identity, and pre-existing connection methods |
 | [`user/GCC-HIGH-SETUP.md`](user/GCC-HIGH-SETUP.md) | GCC High setup - app registration (portal.azure.us), consent, Power BI, and known sovereign gaps |
-| [Report migration guide](user/REPORT-MIGRATION.md) | Locate existing workflows in the six candidate views and compare delivery modes |
+| [Report migration guide](user/REPORT-MIGRATION.md) | Locate existing workflows in the six report views and compare delivery modes |
 | [`user/REPORT-USER-GUIDE.md`](user/REPORT-USER-GUIDE.md) | Interactive features in the HTML report — edit mode, finalize, themes, sortable/resizable columns |
 | [`user/UNDERSTANDING-RESULTS.md`](user/UNDERSTANDING-RESULTS.md) | What each status (Pass / Fail / Review / Warning / Skipped / etc.) means and what to do |
 | [`user/FIRST-REMEDIATION.md`](user/FIRST-REMEDIATION.md) | Worked example: take one Fail finding from initial state through remediation through re-verification |
@@ -38,7 +38,7 @@ For contributors writing collectors, modifying the report, or shipping releases.
 
 | Doc | What's in it |
 |---|---|
-| [Offline candidate](dev/REPORT-CANDIDATE.md) | Run the two renderers, opt in to source attachments and understand regeneration |
+| [Offline reports](dev/REPORT-CANDIDATE.md) | Compare Full, Lightweight and Legacy generation and recovery |
 | [Report qualification](dev/REPORT-QUALIFICATION.md) | Verification record, [browser suite](dev/REPORT-BROWSER-TESTS.md), [scale tests](dev/REPORT-SCALE.md) and recovery steps |
 | [`dev/REPORT-INTERNALS.md`](dev/REPORT-INTERNALS.md) | Frontend build (React/Babel pipeline) + data schema (`window.REPORT_DATA` shape). Merged from former REPORT-FRONTEND + REPORT-SCHEMA. |
 | [Report replacement plan](plans/2026-12-16-report-redesign.md) | Proposed six-view report, migration stages, [feature parity checklist](plans/report-redesign-parity.md), [regression tests](dev/REPORT-REGRESSION.md) and release gates |

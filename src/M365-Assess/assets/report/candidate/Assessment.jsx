@@ -311,7 +311,7 @@ function AssessmentTable({model, route, navigate, openFinding, copyText, src}) {
       <h2>{src.fileName || 'Unavailable source'}</h2>
       <p>{[src.section,src.collector,src.status].filter(Boolean).join(' · ')}</p>
       <p>{src.state} · {src.rowCount ?? 'Unknown'} records · {headers.length} columns</p>
-      {rows && <p className="muted">{local ? 'Verified local file. Reloading discards its contents.' : 'Private source rows are embedded in this report.'}</p>}
+      {rows && <p className="muted">{local ? 'Verified local file. Reloading discards its contents.' : 'Full report · source records are embedded in this file.'}</p>}
       {src.state === 'Excluded' && <p className="shell-warning">{src.exclusionReason || 'This source was excluded from the report.'} Local file contents were not verified.</p>}
       {error && <p className="shell-warning">{error}</p>}
       {!rows && src.state === 'Available' && <p>Original records are unavailable in this copy. {src.canAttach

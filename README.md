@@ -50,7 +50,9 @@ Use `-DryRun` to preview the selected collectors and permissions without connect
 
 ## Explore the report
 
-Download the [sample HTML report](docs/sample-report/_Example-Report.html) and open it locally in a browser. It uses example data and works offline.
+The [six-view report](docs/user/REPORT-MIGRATION.md) defaults to **Full**. It embeds approved source records and available Excel and JSON exports. Choose `-ReportMode Lightweight` to keep these files separate. Both reports contain sensitive findings. Use `-ReportMode Legacy` for the previous interface.
+
+Download the [legacy sample HTML report](docs/sample-report/_Example-Report.html) and open it locally in a browser. It uses example data and works offline.
 
 <a href="docs/sample-report/_Example-Report.html">
   <img src="docs/images/cover-page.png" width="100%" alt="Contoso security posture report showing Microsoft Secure Score, critical findings and MFA coverage">
@@ -81,7 +83,7 @@ Each run saves the HTML report, CSV evidence and logs in a timestamped folder. T
 | --- | --- |
 | Plan a run | [Scope](https://github.com/Galvnyz/M365-Assess/wiki/Scope) · [Quickstart](https://github.com/Galvnyz/M365-Assess/wiki/Quickstart) · [GCC High](https://github.com/Galvnyz/M365-Assess/wiki/GCC-High-Setup) |
 | Run or automate an assessment | [Execution guide](https://github.com/Galvnyz/M365-Assess/wiki/Running-an-Assessment) · [Authentication](https://github.com/Galvnyz/M365-Assess/wiki/Authentication) · [Permissions](https://github.com/Galvnyz/M365-Assess/wiki/Permissions) |
-| Review results | [Report walkthrough](https://github.com/Galvnyz/M365-Assess/wiki/Report-Guide) · [Opt-in report preview](https://github.com/Galvnyz/M365-Assess/wiki/Report-Preview) · [Finding statuses](https://github.com/Galvnyz/M365-Assess/wiki/Understanding-Results) · [Scoring](https://github.com/Galvnyz/M365-Assess/wiki/Scoring) |
+| Review results | [Legacy walkthrough](https://github.com/Galvnyz/M365-Assess/wiki/Report-Guide) · [Full and Lightweight reports](https://github.com/Galvnyz/M365-Assess/wiki/Report-Preview) · [Finding statuses](https://github.com/Galvnyz/M365-Assess/wiki/Understanding-Results) · [Scoring](https://github.com/Galvnyz/M365-Assess/wiki/Scoring) |
 | Follow up | [First remediation](https://github.com/Galvnyz/M365-Assess/wiki/First-Remediation) · [Assessor decisions](https://github.com/Galvnyz/M365-Assess/wiki/Assessor-Decisions) · [Evidence packages](https://github.com/Galvnyz/M365-Assess/wiki/Evidence-Package) |
 | Get help | [Compatibility](https://github.com/Galvnyz/M365-Assess/wiki/Module-Compatibility) · [Troubleshooting](https://github.com/Galvnyz/M365-Assess/wiki/Troubleshooting) · [Full documentation](https://github.com/Galvnyz/M365-Assess/wiki) |
 

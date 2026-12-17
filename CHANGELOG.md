@@ -4,6 +4,10 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ## [Unreleased]
 
+### Report default
+
+- **Full is now the default (#1182).** The redesigned offline report embeds approved CSV records and available workbook and bridge exports. Protect the HTML and all saved copies. Choose `-ReportMode Lightweight` to leave these files separate or `-ReportMode Legacy` for the previous renderer. Neither mode redacts findings.
+
 ### Added
 
 - **Evidence package carries OSCAL and gate results (#1193)**. `-EvidencePackage` now

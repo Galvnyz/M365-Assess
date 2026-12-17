@@ -1,6 +1,10 @@
 # Using the M365-Assess HTML report
 
-A walkthrough of the interactive features in the assessment HTML output. If you've just generated your first report and want to know what you can DO with it, this is the doc.
+**For new assessments, use the [six-view report guide](REPORT-MIGRATION.md).** Full embeds source data by default. Use `-ReportMode Lightweight` to leave source records and original exports separate.
+
+## Legacy interface
+
+The following walkthrough covers previously generated reports and `-ReportMode Legacy`.
 
 For setting up + running the assessment itself, see [`QUICKSTART.md`](QUICKSTART.md). For the data shape behind the report and the front-end internals (build, components), see [`REPORT-INTERNALS.md`](../dev/REPORT-INTERNALS.md).
 

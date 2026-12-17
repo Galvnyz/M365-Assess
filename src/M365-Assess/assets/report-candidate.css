@@ -239,9 +239,22 @@ kbd { background: var(--soft); padding: 2px 5px; border-radius: 4px; font-size: 
 .brief-counts button { grid-template-columns: 2.5rem minmax(0,1fr) auto; padding: 9px 0 }
 .brief-counts button:disabled { opacity: 1; color: var(--muted) }
 .brief-counts strong { font-size: 1.34rem }
-.brief-priority { grid-template-columns: 2.65rem minmax(0, 1fr) auto auto; padding: 13px 5px }
-.brief-priority:first-of-type { border-top-color: var(--line) }
-.brief-priority:last-of-type { border-bottom: 1px solid var(--rule) }
+.brief-priority { grid-template-columns: 2.65rem minmax(0, 1fr) auto auto; padding: 12px 5px 3px }
+.brief-risk:first-of-type .brief-priority { border-top-color: var(--line) }
+.brief-risk:last-of-type { border-bottom: 1px solid var(--rule) }
+.brief-priority b { text-transform: capitalize; font-weight: 600 }
+.brief-priority > span:nth-child(3) { color: var(--accent); font-weight: 600; font-size: .9rem }
+.brief-risk details { padding: 0 5px 9px calc(2.65rem + 15px) }
+.brief-risk summary { width: fit-content; color: var(--accent); font-size: .85rem; line-height: 1.9 }
+.brief-reason { background: var(--panel); border: 1px solid var(--rule); border-radius: 10px; padding: 14px 18px; margin: 6px 0 7px; font-size: .9rem }
+.brief-reason p + p { margin-top: 4px }
+.brief-evidence { margin-top: 12px }
+.brief-evidence button { display: grid; grid-template-columns: 5rem minmax(0,1fr) auto auto; width: 100%; padding: 8px 0; border-top: 1px solid var(--rule) }
+.brief-evidence button:hover { background: var(--soft) }
+.brief-evidence button span:first-child { font-weight: 620 }
+.brief-evidence button span:nth-child(3) { text-transform: capitalize; color: var(--sub) }
+.brief-evidence button small { color: var(--sub); display: block }
+.brief-other { margin-top: 6px }
 .brief-priority > span:first-child { color: var(--accent); font-weight: 650 }
 .brief-priority small { display: block; color: var(--sub); font-size: .85rem; margin-top: 3px }
 .brief-priority:hover, .brief-counts button:hover:not(:disabled), .brief-stat-grid button.card:hover { background: var(--soft) }
@@ -267,7 +280,11 @@ kbd { background: var(--soft); padding: 2px 5px; border-radius: 4px; font-size: 
 @media (max-width: 50em) {
   .brief-lead { grid-template-columns: minmax(0,1fr); gap: 16px }
   .brief-priority { grid-template-columns: 1.5rem minmax(0,1fr) auto }
-  .brief-priority svg { display: none }
+  .brief-risk details { padding-left: calc(1.5rem + 15px) }
+  .brief-reason { margin-left: calc(-1.5rem - 15px); padding: 12px }
+  .brief-evidence button { grid-template-columns: minmax(0,1fr) auto }
+  .brief-evidence button span:nth-child(2) { grid-column: 1 / -1; grid-row: 2 }
+  .brief-priority svg, .brief-evidence svg { display: none }
 }
 
 .changes-page, .change-history, .change-list, .change-trend { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; overflow-wrap: anywhere }

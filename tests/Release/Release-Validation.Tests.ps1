@@ -21,7 +21,9 @@ Describe 'Offline release artifact validation' -Tag 'ReleaseValidation' -Skip:(-
 
         # Only replace collection and identity resolution. Baseline, report,
         # workbook, logging, and provenance implementations remain real.
-        Mock Get-AssessmentMaps {
+        # Scope fixture collectors to the orchestrator. The exporter's
+        # independent allowlist must use the real collector definitions.
+        function Get-AssessmentMaps {
             $collectors = @($script:sampleFiles | ForEach-Object {
                 @{ Name = $_.BaseName; Label = $_.BaseName
                    Script = '../../tests/Release/Sample-Collector.ps1'
@@ -170,7 +172,10 @@ Describe 'Offline release artifact validation' -Tag 'ReleaseValidation' -Skip:(-
     It 'retains clean completed assessment logs and valid hashes for every delivered file' {
         foreach ($folder in $script:folders) {
             $log = Get-Content -LiteralPath (Join-Path -Path $folder.FullName -ChildPath '_Assessment-Log_contoso.txt') -Raw
-            $log | Should -Not -Match '\[(WARN|ERROR)\]'
+            # Full must warn about sensitive content. Any other warning or error is a failure.
+            $alerts = @($log -split '\r?\n' | Where-Object { $_ -match '\[(WARN|ERROR)\]' })
+            $alerts.Count | Should -Be 1
+            $alerts[0] | Should -Match '\[WARN\] Report: Full HTML contains sensitive records and exports\. Restrict access or use -ReportMode Lightweight to keep source files separate\.$'
             $log | Should -Match 'Assessment complete'
             $log | Should -Match 'AutoBaseline saved'
             $log | Should -Match 'HTML report generated'
