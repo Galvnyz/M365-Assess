@@ -20,6 +20,55 @@
     "schemaVersion": {
       "const": "1.0"
     },
+    "reportExtras": {
+      "title": "Optional report metadata 1.0",
+      "description": "Independently versioned, opt-in metadata for the candidate report. No raw source rows or attachments.",
+      "type": "object",
+      "required": ["schemaVersion", "sources", "references"],
+      "properties": {
+        "schemaVersion": { "const": "1.0" },
+        "run": {
+          "type": "object",
+          "properties": {
+            "compact": { "type": "boolean" },
+            "quickScan": { "type": "boolean" }
+          }
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["sourceId", "fileName", "availability", "rowCount", "headers"],
+            "properties": {
+              "sourceId": { "type": "string", "pattern": "^s[1-9][0-9]*$" },
+              "fileName": { "type": ["string", "null"], "pattern": "^[^\\\\/:*?\"<>|\\u0000-\\u001f]+\\.[cC][sS][vV]$" },
+              "section": { "type": ["string", "null"] },
+              "collector": { "type": ["string", "null"] },
+              "status": { "type": ["string", "null"] },
+              "availability": { "enum": ["Available", "Empty", "Missing", "Excluded", "Blocked", "Unreadable"] },
+              "headers": { "type": "array", "items": { "type": "string" } },
+              "rowCount": { "type": ["integer", "null"], "minimum": 0 },
+              "sha256": { "type": ["string", "null"], "pattern": "^[0-9a-fA-F]{64}$" }
+            }
+          }
+        },
+        "references": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["kind", "index", "sourceId", "ordinal", "checkId", "setting"],
+            "properties": {
+              "kind": { "enum": ["findings", "indicators"] },
+              "index": { "type": "integer", "minimum": 0 },
+              "sourceId": { "type": "string", "pattern": "^s[1-9][0-9]*$" },
+              "ordinal": { "type": "integer", "minimum": 1 },
+              "checkId": { "type": "string", "minLength": 1 },
+              "setting": { "type": ["string", "null"] }
+            }
+          }
+        }
+      }
+    },
     "tenant": {
       "type": "array"
     },
