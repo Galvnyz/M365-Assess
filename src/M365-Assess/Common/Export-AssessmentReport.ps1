@@ -30,19 +30,22 @@
 .PARAMETER OpenReport
     Automatically opens the generated HTML report in the default browser.
 .PARAMETER QuickScan
-    Marks the candidate as scoped to a quick scan. Defaults to findings first.
+    Marks the report as scoped to a quick scan. Defaults to findings first.
 .PARAMETER CompactReport
-    Lean, findings-focused report: the current renderer leaves out the overview,
-    posture, scoring, trend, framework, domain and appendix sections; the candidate
-    starts in Explore. Use -CompactReport:$false to override QuickScan.
+    Start the report in Explore. With -ReportMode Legacy, produce a lean,
+    findings-focused report without the overview, posture, scoring, trend,
+    framework, domain and appendix sections. Use -CompactReport:$false to
+    override QuickScan.
+.PARAMETER ReportMode
+    Full (default) embeds approved source records and available workbook and JSON
+    exports in the offline HTML. Lightweight keeps those files separate. Both
+    contain sensitive findings. Legacy uses the previous renderer for rollback.
 .PARAMETER CandidateReport
-    Generate the experimental report from the same inputs for offline comparison.
-    Keep a separate copy of the assessment when comparing both outputs.
+    Compatibility switch for preview scripts. Used alone it selects Lightweight.
 .PARAMETER IncludeReportSources
-    With -CandidateReport, include approved raw CSV records and original companion
-    files in the HTML. Treat the resulting file as private assessment evidence.
+    Compatibility switch paired with -CandidateReport to select Full.
 .PARAMETER DriftReport
-    Drift rows from Compare-AssessmentBaseline for the XLSX and candidate report.
+    Drift rows from Compare-AssessmentBaseline for the XLSX and HTML report.
 .PARAMETER DriftContext
     Optional metadata captured by Compare-AssessmentBaseline -ComparisonContext.
     Without it, the change list is available but per-record matches are unknown.
@@ -118,6 +121,9 @@ param(
     [string[]]$HeadlineFramework = @(),
     [string]$AssessmentDecisionsPath,
 
+    [ValidateSet('Full','Lightweight','Legacy')]
+    [string]$ReportMode = 'Full',
+
     [Parameter(DontShow)]
     [switch]$CandidateReport,
 
@@ -164,13 +170,15 @@ if (-not (Test-Path -Path $AssessmentFolder -PathType Container)) {
     return
 }
 
-if ($IncludeReportSources -and -not $CandidateReport) { throw 'IncludeReportSources requires CandidateReport.' }
+. (Join-Path $PSScriptRoot 'ReportSources.ps1')
+$ReportMode = Resolve-AssessmentReportMode -Arguments $PSBoundParameters
+$CandidateReport = $ReportMode -ne 'Legacy'
+$IncludeReportSources = $ReportMode -eq 'Full'
 $reportRoot = $AssessmentFolder
 $stage = $null
 $priorManifest = $null
 try {
     if ($IncludeReportSources) {
-        . (Join-Path $PSScriptRoot 'ReportSources.ps1')
         $reportRoot = (Resolve-Path -LiteralPath $AssessmentFolder -ErrorAction Stop).ProviderPath
         if ($OutputPath -and $OutputPath -notmatch '\.html?$') { throw 'Private report output must be an HTML file.' }
         $summaries = @(Get-ChildItem -LiteralPath $reportRoot -File -Filter '_Assessment-Summary*.csv')
@@ -279,8 +287,8 @@ try {
         HeadlineFrameworks = $HeadlineFramework
         AssessedAt         = $assessedAt
     }
-    # Both renderers read these: the current report drops its overview sections
-    # in compact mode, and the candidate starts in Explore.
+    # Both renderers read these: the legacy report drops its overview sections
+    # in compact mode, and the default report starts in Explore.
     $reportJsonParams['CompactReport'] = [bool]$CompactReport -or ($QuickScan -and -not $PSBoundParameters.ContainsKey('CompactReport'))
     $reportJsonParams['QuickScan'] = [bool]$QuickScan
     if ($CandidateReport) {
@@ -353,6 +361,7 @@ try {
     }
 
     if ($CandidateReport) {
+        if (!$IncludeReportSources) { $reportTitle = "Lightweight · $reportTitle" }
         $reportRun = @{
             toolVersion = $assessmentVersion
             registryDataVersion = $registryVersionValue
@@ -376,8 +385,8 @@ try {
             $reportRun.durationSeconds = $priorManifest.durationSeconds
             $reportRun.regenerated = $true
         }
-        Write-Warning 'Private HTML includes source records and original exports. Restrict access to this file.'
-        $reportTitle = "Private · $reportTitle"
+        Write-Warning 'Full HTML contains sensitive records and exports. Restrict access or use -ReportMode Lightweight to keep source files separate.'
+        $reportTitle = "Full · $reportTitle"
         Add-PrivateReportRows -Stage $AssessmentFolder -Sources $sectionData['report-sources']
         $workbookTenant = if ($reportDomainPrefix) { $reportDomainPrefix } else { 'tenant' }
         $workbook = New-ReportAttachment -Kind workbook -Stage $AssessmentFolder -Folder $reportRoot -FileName $xlsxName -Generate {

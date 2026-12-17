@@ -84,16 +84,18 @@
 .PARAMETER WhiteLabel
     Strips all M365-Assess and GitHub identity from the report (hides the GitHub
     link and open-source attribution in the React app).
-.PARAMETER IncludeReportSources
-    Together with -CandidateReport, embed the approved CSVs, workbook and bridge.
-    Treat the resulting offline HTML as private evidence. Disabled by default.
+.PARAMETER ReportMode
+    Full (default) embeds approved source records and available workbook and JSON
+    exports in the offline HTML. Lightweight keeps those files separate. Both
+    contain sensitive findings. Legacy uses the previous renderer for rollback.
 .PARAMETER CandidateReport
-    Generate the experimental HTML report for offline comparison. Defaults to the
-    current renderer. Use a separate assessment folder for candidate validation.
+    Compatibility switch for preview scripts. Used alone it selects Lightweight.
+.PARAMETER IncludeReportSources
+    Compatibility switch paired with -CandidateReport to select Full.
 .PARAMETER CompactReport
-    Produce a lean, findings-focused HTML report: the executive briefing,
-    findings and roadmap without the overview, posture, scoring, trend,
-    framework, domain and appendix sections. The candidate report starts in Explore. Automatically set by
+    Open the report in Explore. This does not change source inclusion. With
+    -ReportMode Legacy, produce a findings-focused report without the overview,
+    posture, scoring, trend, framework, domain and appendix sections. Set by
     -QuickScan unless overridden with -CompactReport:$false.
 .PARAMETER QuickScan
     Run only Critical and High severity checks. Useful for CI/CD pipelines
@@ -463,6 +465,9 @@ param(
     })]
     [string]$ConnectionProfile,
 
+    [ValidateSet('Full','Lightweight','Legacy')]
+    [string]$ReportMode = 'Full',
+
     [Parameter(DontShow)]
     [switch]$CandidateReport,
 
@@ -470,7 +475,6 @@ param(
     [switch]$IncludeReportSources
 )
 
-if ($IncludeReportSources -and -not $CandidateReport) { throw 'IncludeReportSources requires CandidateReport.' }
 $ErrorActionPreference = 'Stop'
 
 # #954: the whole run sits in try/finally so -FailOn can turn any outcome,
@@ -493,6 +497,9 @@ if (($FailOn -contains 'Regression' -or $AlertWebhook) -and -not $AutoBaseline -
 # ------------------------------------------------------------------
 $projectRoot = if ($PSCommandPath) { Split-Path -Parent $PSCommandPath } else { $PSScriptRoot }
 $script:AssessmentVersion = (Import-PowerShellDataFile -Path "$projectRoot/M365-Assess.psd1").ModuleVersion
+. (Join-Path $projectRoot 'Common/ReportSources.ps1')
+$modeSelected = $PSBoundParameters.ContainsKey('ReportMode') -or $PSBoundParameters.ContainsKey('CandidateReport') -or $PSBoundParameters.ContainsKey('IncludeReportSources')
+$ReportMode = Resolve-AssessmentReportMode -Arguments $PSBoundParameters
 
 # #963: fail fast on unknown -HeadlineFramework ids, before any connection work
 if ($HeadlineFramework) {
@@ -542,6 +549,7 @@ if ($launchWizard -and [Environment]::UserInteractive) {
         if ($PSBoundParameters.ContainsKey('OutputFolder')) {
             $wizSplat['PreSelectedOutputFolder'] = $OutputFolder
         }
+        if ($modeSelected) { $wizSplat['PreSelectedReportMode'] = $ReportMode }
         $wizardParams = Show-InteractiveWizard @wizSplat
     }
     catch {
@@ -557,6 +565,8 @@ if ($launchWizard -and [Environment]::UserInteractive) {
     if ($null -eq $wizardParams) {
         return
     }
+
+    if (!$modeSelected -and $wizardParams['ReportMode']) { $ReportMode = $wizardParams['ReportMode'] }
 
     # Override script parameters with wizard selections, but preserve
     # any values the user already provided on the command line
@@ -1528,9 +1538,9 @@ $driftEvaluated      = $false
 # GUID becomes the folder key; the rest enriches the manifest.
 $tenantIdentity = Resolve-TenantIdentity -TenantIdInput $TenantId -Environment $M365Environment
 
-# Collect the comparator's actual pairings only when building a candidate.
+# The redesigned report uses the comparator's actual pairings.
 $comparisonOptions = @{}
-if ($CandidateReport -and ($CompareBaseline -or $AutoBaseline)) {
+if ($ReportMode -ne 'Legacy' -and ($CompareBaseline -or $AutoBaseline)) {
     $comparisonOptions = @{
         ComparisonContext = @{ mode = 'named' }
         TenantGuid = $tenantIdentity.Guid
@@ -1642,7 +1652,7 @@ if ($AutoBaseline) {
         Sort-Object LastWriteTime -Descending |
         Select-Object -First 1
     if ($prevAuto) {
-        if ($CandidateReport) { $comparisonOptions.ComparisonContext = @{ mode = 'automatic' } }
+        if ($ReportMode -ne 'Legacy') { $comparisonOptions.ComparisonContext = @{ mode = 'automatic' } }
         $driftBaselineTimestamp = ''
         Write-AssessmentLog -Level INFO -Message "AutoBaseline: comparing to $($prevAuto.Name)..."
         $driftReport = @(Compare-AssessmentBaseline @comparisonOptions `
@@ -1683,9 +1693,8 @@ if (Test-Path -Path $reportScriptPath) {
         $reportParams['ReportTheme']   = $ReportTheme
         $reportParams['ReportDensity'] = $ReportDensity
         if ($WhiteLabel)        { $reportParams['WhiteLabel']        = $true }
-        if ($CandidateReport) {
-            $reportParams['CandidateReport'] = $true
-            if ($IncludeReportSources) { $reportParams['IncludeReportSources'] = $true }
+        $reportParams['ReportMode'] = $ReportMode
+        if ($ReportMode -ne 'Legacy') {
             # Forward explicit false so standalone QuickScan defaults cannot erase the opt-out.
             $reportParams['CompactReport'] = [bool]$CompactReport
         }
@@ -1695,7 +1704,7 @@ if (Test-Path -Path $reportScriptPath) {
         if ($IncludeTrend)      { $reportParams['IncludeTrend']      = $true }
         if ($HeadlineFramework) { $reportParams['HeadlineFramework'] = $HeadlineFramework }
         if ($driftReport.Count -gt 0 -or $driftBaselineLabel) {
-            if ($CandidateReport) { $reportParams['DriftContext'] = $comparisonOptions.ComparisonContext }
+            if ($ReportMode -ne 'Legacy') { $reportParams['DriftContext'] = $comparisonOptions.ComparisonContext }
             $reportParams['DriftReport']            = $driftReport
             $reportParams['DriftBaselineLabel']     = $driftBaselineLabel
             $reportParams['DriftBaselineTimestamp'] = $driftBaselineTimestamp

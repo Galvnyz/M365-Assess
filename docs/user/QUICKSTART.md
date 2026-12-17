@@ -120,7 +120,7 @@ Results land in a timestamped folder (e.g., `M365-Assessment/Assessment_20260330
 | `_Assessment-Report_<tenant>.html` | Self-contained HTML report with all findings |
 | `_Compliance-Matrix_<tenant>.xlsx` | Framework compliance matrix (requires ImportExcel) |
 
-Open the HTML report in any browser to review findings. The report is interactive — see [`REPORT-USER-GUIDE.md`](REPORT-USER-GUIDE.md) for the walkthrough of edit mode, Finalize, theme toggles, sortable/resizable columns, and other controls.
+Open the [interactive report](REPORT-MIGRATION.md) in a browser. Full embeds approved source records and available original exports by default. Keep it private. Use `-ReportMode Lightweight` to keep those files separate. Both modes retain sensitive findings.
 
 ## What You Need
 
@@ -152,5 +152,5 @@ Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser
 
 - **You have a Fail finding — what now?** See [FIRST-REMEDIATION.md](FIRST-REMEDIATION.md) — a worked-example walkthrough from initial Fail through remediation through re-verification.
 - See [AUTHENTICATION.md](AUTHENTICATION.md) for certificate-based and service principal auth
-- See [REPORT-USER-GUIDE.md](REPORT-USER-GUIDE.md) for report features, interactive walkthrough, and customization options
+- See the [report guide](REPORT-MIGRATION.md) for interactive workflows and customization.
 - See [COMPATIBILITY.md](../reference/COMPATIBILITY.md) for platform support details

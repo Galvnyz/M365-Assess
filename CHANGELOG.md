@@ -4,6 +4,10 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ## [Unreleased]
 
+### Report default
+
+- **Full is now the default (#1182).** The redesigned offline report embeds approved CSV records and available workbook and bridge exports. Protect the HTML and all saved copies. Choose `-ReportMode Lightweight` to leave these files separate or `-ReportMode Legacy` for the previous renderer. Neither mode redacts findings.
+
 ### Added
 - **Evidence package carries OSCAL and gate results (#1193)**. `-EvidencePackage` now
   includes `oscal-assessment-results-<framework>.json` and `gate-result.json` when the run
@@ -220,8 +224,8 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ### Fixed
 
-- **`-CompactReport` works in the current report again**. The switch, which `-QuickScan` also
-  turns on, only reached the six-view candidate. The current report now leaves out the
+- **`-CompactReport` works with `-ReportMode Legacy` again**. The switch, which `-QuickScan` also
+  turns on, only reached the six-view report. The legacy report now leaves out the
   overview, posture, scoring, trend, framework, domain and appendix sections, says so in a
   note at the top, and drops them from the navigation.
 - **Exchange Online and Purview no longer fail on a WAM broker crash**. With
