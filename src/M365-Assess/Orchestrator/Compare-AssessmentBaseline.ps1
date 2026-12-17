@@ -35,6 +35,9 @@ function Get-AssessmentDrift {
         Base CheckIds the current registry defines. Used in cross-version mode
         to tell a schema removal from a check that produced no rows. When empty,
         a base CheckId absent from the current rows is treated as a schema removal.
+    .PARAMETER ComparisonContext
+        Optional destination for the pairing basis, source identity and unchanged
+        pairs. The returned change rows remain identical for workbook consumers.
     .OUTPUTS
         PSCustomObject[] with CheckId, Setting, Category, Section, ChangeType,
         PreviousStatus, CurrentStatus, PreviousValue, CurrentValue.
@@ -55,7 +58,9 @@ function Get-AssessmentDrift {
 
         [Parameter()]
         [AllowEmptyCollection()]
-        [string[]]$RegistryCheckIds = @()
+        [string[]]$RegistryCheckIds = @(),
+
+        [hashtable]$ComparisonContext
     )
 
     $baseOf = { param($id) "$id" -replace '\.\d+$', '' }
@@ -81,7 +86,15 @@ function Get-AssessmentDrift {
     $prevLeft = [System.Collections.Generic.List[object]]::new()
     $currLeft = [System.Collections.Generic.List[object]]::new()
     foreach ($key in $currMap.Keys) {
-        if ($prevMap.Contains($key)) { $pairs.Add(@($prevMap[$key], $currMap[$key])) }
+        if ($prevMap.Contains($key)) {
+            $basis = 'Setting'
+            if ($null -ne $ComparisonContext) {
+                # Flag the first occurrence too when either side has duplicates.
+                $second = $key -replace "`n\d+$", "`n2"
+                if ($prevMap.Contains($second) -or $currMap.Contains($second)) { $basis = 'Occurrence' }
+            }
+            $pairs.Add(@($prevMap[$key], $currMap[$key], $basis))
+        }
         else { $currLeft.Add($currMap[$key]) }
     }
     foreach ($key in $prevMap.Keys) {
@@ -94,7 +107,7 @@ function Get-AssessmentDrift {
     $currByBase = @{}; foreach ($r in $currLeft) { $b = & $baseOf $r.CheckId; if (-not $currByBase[$b]) { $currByBase[$b] = [System.Collections.Generic.List[object]]::new() }; $currByBase[$b].Add($r) }
     foreach ($b in @($currByBase.Keys)) {
         if ($prevByBase.ContainsKey($b) -and $prevByBase[$b].Count -eq 1 -and $currByBase[$b].Count -eq 1) {
-            $pairs.Add(@($prevByBase[$b][0], $currByBase[$b][0]))
+            $pairs.Add(@($prevByBase[$b][0], $currByBase[$b][0], 'Rename'))
             [void]$prevLeft.Remove($prevByBase[$b][0])
             [void]$currLeft.Remove($currByBase[$b][0])
         }
@@ -108,9 +121,33 @@ function Get-AssessmentDrift {
     $verdicts = @('Pass', 'Fail', 'Warning')
     $results = [System.Collections.Generic.List[PSCustomObject]]::new()
 
+    # Link current records by file and logical CSV ordinal rather than public
+    # check ID alone. A null changeIndex marks an explicitly unchanged pair.
+    $matchesByRecord = [System.Collections.Generic.List[object]]::new()
+    $addMatch = {
+        param($before, $after, $basis, $changeIndex)
+        $matchesByRecord.Add([ordered]@{
+            basis = $basis
+            fileName = $after._FileName
+            ordinal = $after._RecordOrdinal
+            checkId = $after.CheckId
+            setting = $after.Setting
+            previousCheckId = $before.CheckId
+            previousSetting = $before.Setting
+            previousStatus = $before.Status
+            previousValue = $before.CurrentValue
+            changeIndex = $changeIndex
+        })
+    }
+
     foreach ($pair in $pairs) {
         $p = $pair[0]; $c = $pair[1]
-        if ($p.Status -eq $c.Status -and $p.CurrentValue -eq $c.CurrentValue) { continue }
+        $unchanged = $p.Status -eq $c.Status -and $p.CurrentValue -eq $c.CurrentValue
+        if ($null -ne $ComparisonContext) {
+            $changeIndex = if ($unchanged) { $null } else { $results.Count }
+            & $addMatch $p $c $pair[2] $changeIndex
+        }
+        if ($unchanged) { continue }
         $changeType = if ($p.Status -in @('Fail', 'Warning') -and $c.Status -eq 'Pass') { 'Improved' }
                       elseif ($p.Status -eq 'Pass' -and $c.Status -in @('Fail', 'Warning')) { 'Regressed' }
                       elseif ($p.Status -eq 'Pass' -and $c.Status -notin $verdicts) { 'AssuranceLost' }
@@ -125,6 +162,10 @@ function Get-AssessmentDrift {
 
     foreach ($c in $currLeft) {
         $base = & $baseOf $c.CheckId
+        if ($null -ne $ComparisonContext) {
+            $basis = if ($prevByBase.ContainsKey($base)) { 'Ambiguous' } else { 'Unmatched' }
+            & $addMatch $null $c $basis $results.Count
+        }
         $changeType = if ($CrossVersion -and -not $prevBases.ContainsKey($base)) { 'SchemaNew' } else { 'New' }
         $results.Add([PSCustomObject]@{
             CheckId = $c.CheckId; Setting = $c.Setting; Category = $c.Category; Section = (& $sectionOf $c)
@@ -146,6 +187,7 @@ function Get-AssessmentDrift {
         })
     }
 
+    if ($null -ne $ComparisonContext) { $ComparisonContext.matches = $matchesByRecord.ToArray() }
     return @($results)
 }
 
@@ -174,6 +216,12 @@ function Compare-AssessmentBaseline {
         Base CheckIds the current registry defines. Lets a cross-version
         comparison tell a check the registry dropped from one that produced no
         rows. Defaults to the checks in controls/registry.json.
+    .PARAMETER ComparisonContext
+        Optional report metadata. Contains the exact row pairing and gaps in the comparison.
+    .PARAMETER TenantGuid
+        When supplied, reject baselines from a different tenant.
+    .PARAMETER TenantId
+        Tenant identity used for legacy domain-keyed baselines without a GUID.
     .OUTPUTS
         [PSCustomObject[]] One entry per changed check with fields:
           CheckId, Setting, Category, Section, ChangeType,
@@ -198,15 +246,29 @@ function Compare-AssessmentBaseline {
         [string]$RegistryVersion = '',
 
         [Parameter()]
-        [string[]]$RegistryCheckIds
+        [string[]]$RegistryCheckIds,
+
+        [hashtable]$ComparisonContext,
+        [string]$TenantGuid,
+        [string]$TenantId
     )
 
+    $capture = $null -ne $ComparisonContext
+    if ($capture) {
+        $ComparisonContext.matches = @()
+        $ComparisonContext.incomplete = $false
+        $ComparisonContext.unsupported = $null
+        $ComparisonContext.currentRegistryVersion = $RegistryVersion
+    }
+
     if (-not (Test-Path -Path $BaselineFolder -PathType Container)) {
+        if ($capture) { $ComparisonContext.incomplete = $true }
         Write-Error "Baseline folder not found: '$BaselineFolder'"
         return @()
     }
 
     # Read baseline manifest for version metadata
+    $manifestData = $null
     $baselineRegistryVersion = ''
     $manifestPath = Join-Path -Path $BaselineFolder -ChildPath 'manifest.json'
     if (Test-Path -Path $manifestPath) {
@@ -215,6 +277,24 @@ function Compare-AssessmentBaseline {
             $baselineRegistryVersion = $manifestData.RegistryVersion
         }
         catch { Write-Verbose "Drift: could not read manifest: $_" }
+    }
+
+    if ($capture) {
+        $ComparisonContext.previousRegistryVersion = $baselineRegistryVersion
+        if (-not $manifestData) { $ComparisonContext.incomplete = $true }
+    }
+    # Folder names alone cannot override a conflicting manifest. Legacy
+    # snapshots can identify tenants only by the original domain or ID.
+    $guidConflict = $TenantGuid -and $manifestData.TenantGuid -and $manifestData.TenantGuid -ne $TenantGuid
+    $legacyConflict = -not ($TenantGuid -and $manifestData.TenantGuid) -and $TenantId -and $manifestData.TenantId -and
+        $manifestData.TenantId -notin @($TenantId, $TenantGuid) -and $manifestData.PrimaryDomain -ne $TenantId
+    if ($guidConflict -or $legacyConflict) {
+        if ($capture) {
+            $ComparisonContext.incomplete = $true
+            $ComparisonContext.unsupported = 'TenantMismatch'
+        }
+        Write-Warning 'Drift: baseline tenant does not match this assessment. Comparison skipped.'
+        return @()
     }
 
     $crossVersionCompare = $RegistryVersion -and $baselineRegistryVersion -and ($RegistryVersion -ne $baselineRegistryVersion)
@@ -233,6 +313,7 @@ function Compare-AssessmentBaseline {
             }
         }
         catch {
+            if ($capture) { $ComparisonContext.incomplete = $true }
             Write-Warning "Drift: could not load baseline file '$($jsonFile.Name)': $_"
         }
     }
@@ -252,14 +333,21 @@ function Compare-AssessmentBaseline {
             # Derive a section label from the filename (e.g. '18b-Defender-Security-Config' -> 'Defender')
             $sectionLabel = $csvFile.BaseName -replace '^\d+[a-z]*-', '' -replace '-Security-Config$', '' -replace '-', ' '
 
+            $ordinal = 0
             foreach ($row in $rows) {
+                $ordinal++
                 if ($row.CheckId) {
+                    if ($capture) {
+                        $row | Add-Member -NotePropertyName _FileName -NotePropertyValue $csvFile.Name -Force
+                        $row | Add-Member -NotePropertyName _RecordOrdinal -NotePropertyValue $ordinal -Force
+                    }
                     $row | Add-Member -MemberType NoteProperty -Name '_Section' -Value $sectionLabel -Force
                     $currentRows.Add($row)
                 }
             }
         }
         catch {
+            if ($capture) { $ComparisonContext.incomplete = $true }
             Write-Warning "Drift: could not read '$($csvFile.Name)': $_"
         }
     }
@@ -305,7 +393,20 @@ function Compare-AssessmentBaseline {
         CrossVersion     = [bool]$crossVersionCompare
         RegistryCheckIds = @($RegistryCheckIds | Where-Object { $_ })
     }
+    $decisionCount = $driftResults.Count
+    if ($capture) {
+        $driftParams.ComparisonContext = $ComparisonContext
+        if ($null -ne $manifestData.CheckCount -and $manifestData.CheckCount -ne $baselineRows.Count) {
+            $ComparisonContext.incomplete = $true
+        }
+    }
     foreach ($row in @(Get-AssessmentDrift @driftParams)) { $driftResults.Add($row) }
 
+    if ($capture -and $decisionCount) {
+        # Decision changes precede observation changes in the workbook.
+        foreach ($match in $ComparisonContext.matches) {
+            if ($null -ne $match.changeIndex) { $match.changeIndex += $decisionCount }
+        }
+    }
     return @($driftResults)
 }

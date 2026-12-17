@@ -140,6 +140,24 @@ The schema is **best-effort stable**. Additive changes (new keys, new finding fi
 
 ---
 
+## Optional candidate metadata and selectors
+
+The legacy report stays at 1.0. For candidate generation, pass `-IncludeReportExtras` to both `Build-SectionHtml.ps1` and `Build-ReportDataJson`. For tests, `Build-SectionHtml.ps1 -SkipWorkbook` runs the same data assembly without rebuilding the workbook. The bridge and decision documents keep their existing schemas.
+
+Validate `reportExtras` independently with the self-contained `properties.reportExtras` member of [report-data.schema.json](../../src/M365-Assess/schemas/report-data.schema.json). Its version is independent of the report and module versions. Unknown versions still leave the original report readable.
+
+| Key in reportExtras 1.0 | Meaning and defaults |
+|---|---|
+| `run` | `compact` and `quickScan` contain the explicit switch values, including false. Absent flags are unspecified. |
+| `sources[]` | One entry per collector summary row. `sourceId` is local to this run. Includes leaf filename, collector, section, status, headers, row count, SHA-256 when available and availability (Available, Empty, Missing, Excluded, Blocked or Unreadable). Unknown counts are null. Zero-item summaries exclude adjacent files that may be stale. No CSV rows or absolute paths are embedded here. |
+| `references[]` | `kind` selects findings or indicators. `index` is zero-based within that array. `sourceId` and one-based `ordinal` identify the original parsed CSV record, including any non-check records before it. Validate against the original `checkId` and exact `setting`. |
+
+[ReportModel.create(data, options)](../../src/M365-Assess/assets/report/candidate/Model.jsx) returns an immutable snapshot in `data`, distinct `findings` and `indicators`, effective `open` work, `totals`, `collection`, `decisions`, `sources` and `warnings`. Use the same snapshot as input on edits. Pass `overrides` with hiddenFindings and roadmapOverrides keyed by instance ID or legacy check ID. Pass `decisions` as a sidecar document to replace the embedded document or null to clear it. `asOf` defaults to the current time. Recreate on expiry to recompute open work.
+
+Each row retains its original fields in `raw`. The effective fields include `actionable`, `decision`, `effectiveLane` (now, soon or later), `hidden`, `instanceId` and `sourceRef`. Missing, stale or ambiguous links produce a null reference and deterministic fallback ID based on the original array occurrence. Use `get(instanceId)` or `byRecord(sourceId, ordinal)` within one run. Cross-run comparison requires the production comparator.
+
+`byCheck` returns every matching instance including indicators. `byStatus`, `byDomain`, `byFramework` and `ReportModel.summarize(rows)` cover configuration observations only. Observed and readiness results expose numerator, denominator and rounded percent, with null percent when the denominator is zero. Hidden rows and decisions never alter scores. The model includes NotApplicable in unassessed and excludes it from unavailable.
+
 ## Top-level shape
 
 ```jsonc

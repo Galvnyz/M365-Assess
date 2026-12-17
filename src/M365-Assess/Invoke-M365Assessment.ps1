@@ -84,6 +84,9 @@
 .PARAMETER WhiteLabel
     Strips all M365-Assess and GitHub identity from the report (hides the GitHub
     link and open-source attribution in the React app).
+.PARAMETER CandidateReport
+    Generate the experimental HTML report for offline comparison. Defaults to the
+    current renderer. Use a separate assessment folder for candidate validation.
 .PARAMETER CompactReport
     Omit cover page, executive summary, and compliance overview from the HTML
     report. Produces a lean, findings-focused report. Automatically set by
@@ -398,7 +401,10 @@ param(
             catch { Write-Verbose "Profile completer: $_" }
         }
     })]
-    [string]$ConnectionProfile
+    [string]$ConnectionProfile,
+
+    [Parameter(DontShow)]
+    [switch]$CandidateReport
 )
 
 $ErrorActionPreference = 'Stop'
@@ -1427,6 +1433,16 @@ $driftBaselineTimestamp = ''
 # GUID becomes the folder key; the rest enriches the manifest.
 $tenantIdentity = Resolve-TenantIdentity -TenantIdInput $TenantId -Environment $M365Environment
 
+# Collect the comparator's actual pairings only when building a candidate.
+$comparisonOptions = @{}
+if ($CandidateReport -and ($CompareBaseline -or $AutoBaseline)) {
+    $comparisonOptions = @{
+        ComparisonContext = @{ mode = 'named' }
+        TenantGuid = $tenantIdentity.Guid
+        TenantId = $TenantId
+    }
+}
+
 # Assessor decisions: check the tenant match now that the GUID is known. Use the
 # collected Tenant-Info GUID, or the Graph context when the Tenant section did not
 # run. A failure here must not cost the user the reports from a completed run,
@@ -1477,7 +1493,7 @@ if ($CompareBaseline) {
         -TenantId $TenantId
     if (Test-Path -Path $baselineFolder -PathType Container) {
         Write-AssessmentLog -Level INFO -Message "Comparing against baseline '$CompareBaseline'..."
-        $driftReport = @(Compare-AssessmentBaseline `
+        $driftReport = @(Compare-AssessmentBaseline @comparisonOptions `
             -AssessmentFolder $assessmentFolder `
             -BaselineFolder $baselineFolder `
             -RegistryVersion (Get-RegistryVersion -ProjectRoot $projectRoot))
@@ -1523,19 +1539,22 @@ if ($AutoBaseline) {
 
     # Compare to most recent previous auto-snapshot for this tenant. Search
     # the canonical GUID-keyed names first, then legacy TenantId names.
-    $autoPattern = "^auto_.*_(?:${folderSuffix}|${legacySuffix})$"
+    $suffixPattern = "(?:$([regex]::Escape($folderSuffix))|$([regex]::Escape($legacySuffix)))"
+    $autoPattern = "^auto_.*_${suffixPattern}$"
     $prevAuto = Get-ChildItem -Path (Join-Path $OutputFolder 'Baselines') -Directory -ErrorAction SilentlyContinue |
-        Where-Object { $_.Name -match $autoPattern } |
+        Where-Object { $_.Name -match $autoPattern -and $_.Name -ne "${autoLabel}_${folderSuffix}" } |
         Sort-Object LastWriteTime -Descending |
-        Select-Object -Skip 1 -First 1
+        Select-Object -First 1
     if ($prevAuto) {
+        if ($CandidateReport) { $comparisonOptions.ComparisonContext = @{ mode = 'automatic' } }
+        $driftBaselineTimestamp = ''
         Write-AssessmentLog -Level INFO -Message "AutoBaseline: comparing to $($prevAuto.Name)..."
-        $driftReport = @(Compare-AssessmentBaseline `
+        $driftReport = @(Compare-AssessmentBaseline @comparisonOptions `
             -AssessmentFolder $assessmentFolder `
             -BaselineFolder $prevAuto.FullName `
             -RegistryVersion (Get-RegistryVersion -ProjectRoot $projectRoot))
         # Strip either suffix off the label for display
-        $driftBaselineLabel = $prevAuto.Name -replace "_(?:${folderSuffix}|${legacySuffix})$", ''
+        $driftBaselineLabel = $prevAuto.Name -replace "_${suffixPattern}$", ''
         try {
             $meta = Get-Content -Path (Join-Path $prevAuto.FullName 'manifest.json') -Raw | ConvertFrom-Json
             $driftBaselineTimestamp = $meta.SavedAt
@@ -1567,12 +1586,18 @@ if (Test-Path -Path $reportScriptPath) {
         $reportParams['ReportTheme']   = $ReportTheme
         $reportParams['ReportDensity'] = $ReportDensity
         if ($WhiteLabel)        { $reportParams['WhiteLabel']        = $true }
-        if ($CompactReport)     { $reportParams['CompactReport']     = $true }
+        if ($CandidateReport) {
+            $reportParams['CandidateReport'] = $true
+            # Forward explicit false so standalone QuickScan defaults cannot erase the opt-out.
+            $reportParams['CompactReport'] = [bool]$CompactReport
+        }
+        elseif ($CompactReport) { $reportParams['CompactReport'] = $true }
         if ($OpenReport)        { $reportParams['OpenReport']        = $true }
         if ($QuickScan)         { $reportParams['QuickScan']         = $true }
         if ($IncludeTrend)      { $reportParams['IncludeTrend']      = $true }
         if ($HeadlineFramework) { $reportParams['HeadlineFramework'] = $HeadlineFramework }
         if ($driftReport.Count -gt 0 -or $driftBaselineLabel) {
+            if ($CandidateReport) { $reportParams['DriftContext'] = $comparisonOptions.ComparisonContext }
             $reportParams['DriftReport']            = $driftReport
             $reportParams['DriftBaselineLabel']     = $driftBaselineLabel
             $reportParams['DriftBaselineTimestamp'] = $driftBaselineTimestamp

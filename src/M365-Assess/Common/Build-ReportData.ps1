@@ -74,6 +74,15 @@ function Build-ReportDataJson {
     .PARAMETER AssessedAt
         Assessment run timestamp (from the assessment log's Started line), shown on
         the Executive Briefing header as REPORT_DATA.assessedAt.
+    .PARAMETER IncludeReportExtras
+        Emit optional versioned metadata and exact record links for the candidate.
+        The source catalog is collected by Build-SectionHtml -IncludeReportExtras.
+    .PARAMETER ReportDrift
+        Optional baseline comparison for the candidate report, independent of aggregate trend display.
+    .PARAMETER CompactReport
+        Whether to start in compact view. Omitted when unspecified.
+    .PARAMETER QuickScan
+        Whether the assessment was a quick scan. Omitted when unspecified.
     .EXAMPLE
         $json = Build-ReportDataJson -AllFindings $allCisFindings -SectionData $sectionData `
             -RegistryData $controlRegistry -FrameworkDefs $allFrameworks `
@@ -123,7 +132,11 @@ function Build-ReportDataJson {
         [Parameter()]
         [string]$AssessedAt = '',
         [object]$Collection = $null,
-        [object]$AssessmentDecisions = $null
+        [object]$AssessmentDecisions = $null,
+        [switch]$IncludeReportExtras,
+        [switch]$CompactReport,
+        [switch]$QuickScan,
+        [hashtable]$ReportDrift
     )
 
     # ------------------------------------------------------------------
@@ -134,6 +147,8 @@ function Build-ReportDataJson {
     # are emitted as REPORT_DATA.indicators so that nothing built on .findings
     # (scores, domain and framework rollups, roadmap) counts them.
     $indicators = [System.Collections.Generic.List[PSCustomObject]]::new()
+
+    $recordLinks = [System.Collections.Generic.List[object]]::new()
 
     foreach ($f in $AllFindings) {
         $baseCheckId = $f.CheckId -replace '\.\d+$', ''
@@ -223,6 +238,18 @@ function Build-ReportDataJson {
         # pipeline is enumerated to $null.
         $targetList = $findings
         if ($isIndicator) { $targetList = $indicators }
+        if ($IncludeReportExtras -and $f.PSObject.Properties['SourceRecord'] -and $f.SourceRecord) {
+            # Record before the append. Each target array has its own zero-based index.
+            $record = $f.SourceRecord
+            $recordLinks.Add([ordered]@{
+                kind     = if ($isIndicator) { 'indicators' } else { 'findings' }
+                index    = $targetList.Count
+                sourceId = $record.sourceId
+                ordinal  = $record.ordinal
+                checkId  = $record.checkId
+                setting  = $record.setting
+            })
+        }
         $targetList.Add([PSCustomObject]@{
             checkId      = $f.CheckId
             status       = $f.Status
@@ -380,7 +407,7 @@ function Build-ReportDataJson {
     $trendData = $null
     if ($trendSnapshots.Count -ge 2) {
         $trendData = @($trendSnapshots | ForEach-Object {
-            [ordered]@{
+            $snapshot = [ordered]@{
                 label   = $_.Label
                 savedAt = $_.SavedAt
                 version = $_.Version
@@ -392,6 +419,12 @@ function Build-ReportDataJson {
                 skipped = $_.Skipped
                 total   = $_.Total
             }
+            if ($IncludeReportExtras) {
+                $snapshot.unknown = $_.Unknown
+                $snapshot.notApplicable = $_.NotApplicable
+                $snapshot.notLicensed = $_.NotLicensed
+            }
+            $snapshot
         })
     }
 
@@ -496,6 +529,19 @@ function Build-ReportDataJson {
         permissions    = $PermissionDeficits
         headlineFrameworks = @($HeadlineFrameworks)
         assessedAt     = $AssessedAt
+    }
+
+    if ($IncludeReportExtras) {
+        $run = [ordered]@{}
+        if ($PSBoundParameters.ContainsKey('CompactReport')) { $run.compact = [bool]$CompactReport }
+        if ($PSBoundParameters.ContainsKey('QuickScan')) { $run.quickScan = [bool]$QuickScan }
+        $reportData.reportExtras = [ordered]@{
+            schemaVersion = '1.0'
+            run = $run
+            sources = @(& $get 'report-sources')
+            references = $recordLinks.ToArray()
+        }
+        if ($ReportDrift) { $reportData.reportExtras.drift = $ReportDrift }
     }
 
     # ------------------------------------------------------------------

@@ -1,6 +1,6 @@
 # Build synthetic reports with the production PowerShell functions and vendored UI.
 [CmdletBinding()]
-param([Parameter(Mandatory)][string]$OutputDirectory)
+param([Parameter(Mandatory)][string]$OutputDirectory, [switch]$Candidate)
 
 $ErrorActionPreference = 'Stop'
 $common = Join-Path $PSScriptRoot '../../../src/M365-Assess/Common'
@@ -147,7 +147,8 @@ $sharedParams = @{
 function Write-FixtureReport {
     param([string]$Name, [hashtable]$Options)
     $assignment = Build-ReportDataJson @Options
-    Get-ReportTemplate -ReportDataJson $assignment -ReportTitle 'Parity fixture' |
+    $template = if ($Candidate) { @{ Candidate = $true } } else { @{} }
+    Get-ReportTemplate @template -ReportDataJson $assignment -ReportTitle 'Parity fixture' |
         Set-Content -LiteralPath (Join-Path $folder "$Name.html") -Encoding utf8
 }
 $displayParams = @{

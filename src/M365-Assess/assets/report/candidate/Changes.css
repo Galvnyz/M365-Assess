@@ -1,0 +1,33 @@
+.changes-page, .change-history, .change-list, .change-trend { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; overflow-wrap: anywhere }
+.changes-page h1 { margin-top: 6px }
+.change-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 18px }
+.change-heading span, .change-trend-note, .change-snapshot small, .change-name small, .change-detail small { color: var(--muted) }
+.change-snapshot, .change-values { display: grid; grid-template-columns: 1fr 2fr; gap: 16px }
+.change-snapshot, .change-item { border-top: 1px solid var(--rule); padding-top: var(--row) }
+.change-strip { display: flex; height: 8px; overflow: hidden; border-radius: 4px; margin-block: 6px }
+.change-strip span { background: var(--line) }
+.change-strip .change-pass { background: var(--good) }
+.change-strip .change-warn { background: var(--warn) }
+.change-strip .change-fail { background: var(--bad) }
+.change-strip .change-review { background: var(--muted) }
+.change-snapshot small, .change-name small { display: block }
+.change-list input { flex: 1 1 16rem; min-width: 0; max-width: 100%; padding: 9px 12px; border-radius: 8px; border: 1px solid var(--line); color: var(--ink); background: var(--panel) }
+.change-types .btn[aria-pressed=true] { background: var(--highlight); color: var(--accent); border-color: var(--accent) }
+.change-item summary { display: grid; grid-template-columns: 1em 3fr 1fr 1fr; align-items: center; gap: 10px; cursor: pointer }
+.change-item summary::before { content: '+'; color: var(--accent); font-size: 1.25rem }
+.change-item[open] summary::before { content: '−' }
+.change-label { font-weight: 600 }
+.change-label[data-change=Regressed] { color: var(--bad) }
+.change-label[data-change=AssuranceLost] { color: var(--warn) }
+.change-label[data-change=Improved] { color: var(--good) }
+.change-detail { display: grid; gap: 10px; margin-block: 12px }
+.change-values { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px }
+.change-values > div { border-radius: 8px; padding: 14px; background: var(--soft) }
+.change-values strong { display: block; margin-bottom: 6px }
+.change-values div div { white-space: pre-wrap }
+@media (max-width: 46em) {
+  .change-list.card, .change-trend.card { padding: 14px }
+  .change-item summary { grid-template-columns: 1em minmax(0, 1fr); gap: 4px }
+  .change-item summary span { grid-column: 2 }
+  .change-snapshot, .change-values { grid-template-columns: minmax(0, 1fr) }
+}

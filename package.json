@@ -5,13 +5,16 @@
   "description": "Build tooling for the M365-Assess React HTML report",
   "scripts": {
     "build": "node scripts/build-report.mjs",
-    "test": "node --test tests/JavaScript/*.test.mjs"
+    "test": "node --test tests/JavaScript/*.test.mjs",
+    "test:browser": "node tests/Browser/report.mjs"
   },
   "devDependencies": {
     "@babel/core": "^8.1.5",
     "@babel/preset-react": "^8.1.5",
     "ajv": "^8.20.0",
     "ajv-formats": "^3.0.1",
-    "jsdom": "^31.2.0"
+    "axe-core": "4.14.1",
+    "jsdom": "^31.2.0",
+    "playwright": "1.66.0"
   }
 }

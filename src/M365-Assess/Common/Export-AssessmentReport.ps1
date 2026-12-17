@@ -23,16 +23,24 @@
     -Section Compromise) still identify their tenant.
 .PARAMETER ReportTheme
     Default visual theme baked into the report. Users can change the theme via the report
-    UI. Valid values: Neon (default), Console, Saas, HighContrast. Neon and Console default
-    to dark mode; Saas defaults to light mode; HighContrast defaults to dark mode.
+    UI. Valid values: Neon (default), Console, Light, HighContrast. Neon and Console default
+    to dark mode; Light defaults to light mode; HighContrast defaults to dark mode.
 .PARAMETER WhiteLabel
     Hides M365-Assess GitHub link and Galvnyz attribution from the report footer.
 .PARAMETER OpenReport
     Automatically opens the generated HTML report in the default browser.
 .PARAMETER QuickScan
-    Passed through for context; has no effect on the React HTML report.
+    Marks the candidate as scoped to a quick scan. Defaults to findings first.
+.PARAMETER CompactReport
+    Start the candidate in Explore. Use -CompactReport:$false to override QuickScan.
+.PARAMETER CandidateReport
+    Generate the experimental report from the same inputs for offline comparison.
+    Keep a separate copy of the assessment when comparing both outputs.
 .PARAMETER DriftReport
-    Drift comparison rows from Compare-AssessmentBaseline. Passed to the XLSX export.
+    Drift rows from Compare-AssessmentBaseline for the XLSX and candidate report.
+.PARAMETER DriftContext
+    Optional metadata captured by Compare-AssessmentBaseline -ComparisonContext.
+    Without it, the change list is available but per-record matches are unknown.
 .PARAMETER DriftBaselineLabel
     Baseline label string — retained for downstream compatibility.
 .PARAMETER DriftBaselineTimestamp
@@ -103,7 +111,13 @@ param(
     [Parameter()]
     [AllowEmptyCollection()]
     [string[]]$HeadlineFramework = @(),
-    [string]$AssessmentDecisionsPath
+    [string]$AssessmentDecisionsPath,
+
+    [Parameter(DontShow)]
+    [switch]$CandidateReport,
+
+    [Parameter(DontShow)]
+    [hashtable]$DriftContext
 )
 
 $ErrorActionPreference = 'Stop'
@@ -194,7 +208,7 @@ if (-not $OutputPath) {
 # ------------------------------------------------------------------
 . (Join-Path -Path $PSScriptRoot -ChildPath 'Get-RemediationLane.ps1')
 . (Join-Path -Path $PSScriptRoot -ChildPath 'Build-ReportData.ps1')
-. (Join-Path -Path $PSScriptRoot -ChildPath 'Build-SectionHtml.ps1')
+. (Join-Path -Path $PSScriptRoot -ChildPath 'Build-SectionHtml.ps1') -IncludeReportExtras:$CandidateReport
 # $allCisFindings and $sectionData are now set in scope
 
 # ------------------------------------------------------------------
@@ -230,6 +244,27 @@ $reportJsonParams = @{
     HeadlineFrameworks = $HeadlineFramework
     AssessedAt         = $assessedAt
 }
+if ($CandidateReport) {
+    $reportJsonParams['IncludeReportExtras'] = $true
+    $reportJsonParams['CompactReport'] = [bool]$CompactReport -or ($QuickScan -and -not $PSBoundParameters.ContainsKey('CompactReport'))
+    $reportJsonParams['QuickScan'] = [bool]$QuickScan
+    if ($DriftBaselineLabel -or $DriftBaselineTimestamp -or $DriftReport.Count -or $null -ne $DriftContext) {
+        # Preserve workbook order, including prior-only rows and decision changes.
+        # Pass no local paths, raw baseline manifests or unrelated sidecar properties.
+        $reportJsonParams['ReportDrift'] = @{
+            label = $DriftBaselineLabel
+            timestamp = $DriftBaselineTimestamp
+            mode = if ($DriftContext.mode) { $DriftContext.mode } else { 'provided' }
+            previousRegistryVersion = $DriftContext.previousRegistryVersion
+            currentRegistryVersion = $DriftContext.currentRegistryVersion
+            incomplete = [bool]($DriftContext.incomplete -or $collectionState.state -eq 'Incomplete')
+            unsupported = $DriftContext.unsupported
+            matches = @($DriftContext.matches | Where-Object { $null -ne $_ })
+            changes = @($DriftReport | Select-Object CheckId, Setting, Section, Category, ChangeType,
+                PreviousStatus, CurrentStatus, PreviousValue, CurrentValue)
+        }
+    }
+}
 $reportJson = Build-ReportDataJson @reportJsonParams
 
 # ------------------------------------------------------------------
@@ -249,7 +284,9 @@ $html = Get-ReportTemplate `
     -ReportTitle     $reportTitle `
     -DefaultTheme    $htmlTheme.Theme `
     -DefaultMode     $htmlTheme.Mode `
-    -DefaultDensity  ($ReportDensity.ToLower())
+    -DefaultDensity  ($ReportDensity.ToLowerInvariant()) `
+    -Candidate:$CandidateReport `
+    -WhiteLabel:$WhiteLabel
 
 Set-Content -Path $OutputPath -Value $html -Encoding UTF8
 Write-Output "HTML report generated: $OutputPath"
