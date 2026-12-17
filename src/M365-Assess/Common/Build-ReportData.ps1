@@ -77,6 +77,10 @@ function Build-ReportDataJson {
     .PARAMETER IncludeReportExtras
         Emit optional versioned metadata and exact record links for the candidate.
         The source catalog is collected by Build-SectionHtml -IncludeReportExtras.
+    .PARAMETER ReportRun
+        Additional generation metadata for the candidate.
+    .PARAMETER ReportArtifacts
+        Private workbook and bridge attachment results from isolated staging.
     .PARAMETER ReportDrift
         Optional baseline comparison for the candidate report, independent of aggregate trend display.
     .PARAMETER CompactReport
@@ -136,7 +140,9 @@ function Build-ReportDataJson {
         [switch]$IncludeReportExtras,
         [switch]$CompactReport,
         [switch]$QuickScan,
-        [hashtable]$ReportDrift
+        [hashtable]$ReportDrift,
+        [hashtable]$ReportRun,
+        [object[]]$ReportArtifacts
     )
 
     # ------------------------------------------------------------------
@@ -533,6 +539,7 @@ function Build-ReportDataJson {
 
     if ($IncludeReportExtras) {
         $run = [ordered]@{}
+        foreach ($key in $ReportRun.Keys) { $run[$key] = $ReportRun[$key] }
         if ($PSBoundParameters.ContainsKey('CompactReport')) { $run.compact = [bool]$CompactReport }
         if ($PSBoundParameters.ContainsKey('QuickScan')) { $run.quickScan = [bool]$QuickScan }
         $reportData.reportExtras = [ordered]@{
@@ -541,7 +548,36 @@ function Build-ReportDataJson {
             sources = @(& $get 'report-sources')
             references = $recordLinks.ToArray()
         }
+        if ($run.includeReportSources) { $reportData.reportExtras.artifacts = @($ReportArtifacts) }
         if ($ReportDrift) { $reportData.reportExtras.drift = $ReportDrift }
+
+        # Candidate inventory adds aggregates only. Preserve missing flags as
+        # unknown instead of treating every missing registration as a negative.
+        $inventory = [ordered]@{}
+        $directory = @(& $get 'tenant')
+        if ($directory.Count -and $null -ne $directory[0].SecurityDefaultsEnabled) {
+            $inventory.securityDefaultsEnabled = $directory[0].SecurityDefaultsEnabled
+        }
+        if ($usersRows) {
+            $inventory.users = @($usersRows)[0] | Select-Object CloudOnly, SignedIn
+        }
+        $registration = [ordered]@{}
+        foreach ($field in 'IsMfaRegistered', 'IsMfaCapable', 'IsSsprRegistered', 'IsSsprCapable', 'IsPasswordlessCapable') {
+            $known = 0
+            $enabled = 0
+            foreach ($row in $mfaRows) {
+                $flag = [string]$row.$field
+                if ($flag -notin 'True', 'False') { continue }
+                $known++
+                if ($flag -eq 'True') { $enabled++ }
+            }
+            if ($known) {
+                $registration[$field] = [ordered]@{ yes = $enabled; known = $known; unknown = $mfaRows.Count - $known }
+            }
+        }
+        if ($registration.Count) { $inventory.registration = $registration }
+        if ($inventory.Count) { $reportData.reportExtras.inventory = $inventory }
+
     }
 
     # ------------------------------------------------------------------

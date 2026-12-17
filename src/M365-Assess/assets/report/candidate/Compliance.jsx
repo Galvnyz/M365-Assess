@@ -172,7 +172,8 @@ const ReportCompliance = (() => {
 
 function ComplianceWorkbook({data, row, onWorkbook}) {
   const file = data.xlsxFileName;
-  const valid = typeof file === 'string' && /^[^<>:"/\\|?*\x00-\x1f]+\.xlsx$/i.test(file);
+  const {privateRun,blocked} = ReportDelivery.boundary({data});
+  const valid = !privateRun && !blocked && typeof file === 'string' && /^[^<>:"/\\|?*\x00-\x1f]+\.xlsx$/i.test(file);
   const objectives = row?.scf?.assessmentObjectives;
   const base = row?.checkId?.replace(/\.\d+$/, '');
   return <div className="cmp-workbook">

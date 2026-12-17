@@ -1,0 +1,11 @@
+.delivery {display:grid;gap:1rem;min-width:0}
+.delivery h2,.delivery h3,.delivery p {margin:0}
+.delivery p {color:var(--sub)}
+.delivery h3 {font-size:1.02rem;border-top:1px solid var(--line);padding-top:.8rem}
+.delivery>button {justify-self:start}
+.delivery .flex {display:flex;gap:.6rem;flex-wrap:wrap}
+.delivery [role=alert] {color:var(--bad)}
+.delivery h2 {padding-right:2.4rem}
+.masthead:has(.delivery) {z-index:30}
+.private-warning {padding:.8rem;border-left:.25rem solid var(--warn);background:var(--soft);margin-bottom:1rem}
+.copy-label {color:var(--muted);font-size:.9rem;margin-bottom:1rem}

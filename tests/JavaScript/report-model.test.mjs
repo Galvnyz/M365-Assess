@@ -174,3 +174,16 @@ test('D04 — old, empty, unknown and indicator-only inputs preserve scope witho
   assert.equal(hunt.totals.open, 0);
   assert.equal(hunt.totals.observed.percent, null);
 });
+
+test('D04 — even a stale Complete summary cannot overrule zero-row failed, partial or skipped sources', () => {
+  for (const status of ['Partial', 'Failed', 'Skipped']) {
+    const result = model({
+      collection: {state: 'Complete', collectors: [{Status: 'Complete'}]},
+      reportExtras: {schemaVersion: '1.0', sources: [{sourceId: 's1', status, availability: 'Excluded'}], references: []},
+    });
+    assert.equal(result.collection.state, 'Incomplete');
+    assert.equal(result.collection.incompleteCollectors, 1);
+    assert.match(result.warnings.join(' '), /stale evidence/);
+    assert.equal(result.totals.observed.percent, null);
+  }
+});

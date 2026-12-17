@@ -41,6 +41,20 @@ Describe 'Metadata Consistency' {
             }
         }
 
+        It 'Includes every framework definition and runtime report asset in a manifest-only package' {
+            $required = @(
+                'controls\cmmc-ez-handoff.json', 'controls\microsoft-first-party-appids.json', 'controls\tier0-permissions.json',
+                'assets\report-appearance.js', 'assets\report-candidate.css', 'assets\report-candidate.js',
+                'assets\report-app.js', 'assets\report-shell.css', 'assets\report-themes.css',
+                'assets\react.production.min.js', 'assets\react-dom.production.min.js'
+            )
+            $required += @(Get-ChildItem -LiteralPath "$moduleRoot/controls/frameworks" -File -Filter '*.json' |
+                ForEach-Object { "controls\frameworks\$($_.Name)" })
+            foreach ($entry in $required) {
+                $manifest.FileList | Should -Contain $entry -Because 'packages must be self-contained'
+            }
+        }
+
         It 'Should not list files in FileList that do not exist on disk' {
             foreach ($entry in $manifest.FileList) {
                 $fullPath = Join-Path $moduleRoot $entry

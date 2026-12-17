@@ -37,7 +37,8 @@ function ReportHeader(props) {
 }
 
 function ReportApp() {
-  const model = useMemo(() => ReportModel.create(window.REPORT_DATA, {overrides: window.REPORT_OVERRIDES || {}}), []);
+  const work = useReportWork();
+  const {model} = work;
   const tenant = model.data.tenant?.[0] || {};
   const prefs = usePreferences(tenant.TenantId || model.data.assessmentDecisions?.tenantId);
   const nav = useReportNavigation(model);
@@ -88,7 +89,10 @@ function ReportApp() {
       notify('Copied to clipboard');
     } catch { showPanel('copy', String(text)); }
   }, [notify, showPanel]);
-  const props = {model, ...nav, ...prefs, copyText, notify};
+  const props = {...work, ...nav, ...prefs, copyText, notify};
+  const boundary = ReportDelivery.boundary(model);
+  const workbook = boundary.files.find(a => a.kind === 'workbook' && a.availability === 'Available');
+  if (workbook) props.onWorkbook = () => ReportDelivery.original(workbook).catch(() => notify('Cannot verify the original workbook.'));
   const selectTab = tab => nav.openFinding(row.instanceId, tab, route.drawerIds);
   const copyLink = (tab = route.drawerTab) => copyText(location.href.split('#')[0] + findingHash(model, row, tab));
   const toast = <div role="status" className="shell-toast">{message}</div>;
@@ -106,6 +110,12 @@ function ReportApp() {
           <ShellIcon size={15} name="clock"/> {timestamp.toLocaleDateString(undefined, {year:'numeric', month:'short', day:'numeric'})} · {timestamp.toLocaleTimeString()}
         </time>}
       </div>
+      {boundary.blocked && <div className="private-warning" role="alert">Unverified private content detected. Do not distribute this report. Embedded sources and file copies are disabled.</div>}
+      {boundary.privateRun && <div className="private-warning">
+        <strong>Private report</strong> · Original assessment data is embedded. Share only with authorized readers.</div>}
+      {window.REPORT_OVERRIDES?.copyKind && <div className="copy-label">
+        {window.REPORT_OVERRIDES.copyKind === 'working' ? 'Working copy' : 'Finalized copy'} · Hashes refer to the original assessment.</div>}
+      {work.warning && <p className="shell-warning" role="alert">{work.warning}</p>}
       {model.warnings.map(text => <p className="shell-warning" key={text}>{text}</p>)}
       {route.choices ? <FindingChoices {...props}/> : <View key={route.view} {...props}/>}
     </main>

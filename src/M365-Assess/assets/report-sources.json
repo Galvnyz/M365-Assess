@@ -4,6 +4,7 @@
     "report/01-Briefing.jsx",
     "report/02-DomainRollup.jsx",
     "report/03-FilterBar.jsx",
+    "report/04-Risk.jsx",
     "report/04-EvidenceBlock.jsx",
     "assessor-workflow.jsx",
     "report/06-PostureRules.jsx",
@@ -13,6 +14,7 @@
   "candidate": [
     "report/candidate/Model.jsx",
     "report/06-PostureRules.jsx",
+    "report/04-Risk.jsx",
     "report/candidate/Shell.jsx",
     "*.jsx",
     "report/candidate/Start.jsx"

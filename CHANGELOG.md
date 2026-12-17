@@ -18,6 +18,22 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 - **Schema change guard (#960)**: `schemas/schema-versions.json` records a content hash
   per published schema version, and CI fails when a schema changes without a
   `schemaVersion` bump or a producer writes a different version than its schema.
+- **Continuous compliance: CI gate mode and drift alerts (#954)**.
+  - `-FailOn Critical|High|Medium|Low|Regression` turns a run into a pipeline gate.
+    A severity fails on unwaived Fail/Warning findings at that severity or worse;
+    `Regression` fails on Pass to Fail/Warning drift since the previous baseline and
+    turns on `-AutoBaseline`. Active assessor decisions (accepted risks, attestations)
+    never block. Documented exit codes under `-NonInteractive`: 0 pass, 1 run failure
+    (including a collector that failed or was skipped with an error), 2 findings over
+    threshold, 3 regression. Interactive sessions get the gate result object instead
+    of an exit. The verdict is written to `_Gate-Result.json` before outputs are sealed.
+  - `-AlertWebhook` (with `-AlertWebhookType Auto|Teams|Slack|Generic` and
+    `-AlertOn Change|Always`) posts the drift and gate summary as a Teams Adaptive Card
+    (Workflows webhooks), Slack Block Kit, or plain JSON, linking the GitHub Actions or
+    Azure DevOps run. A failed post is a warning and never changes the exit code.
+  - Pipeline templates in `templates/ci/` (GitHub Actions and Azure DevOps: daily
+    QuickScan, weekly full run, certificate auth, baselines kept between ephemeral
+    runs, reports as artifacts) and a walkthrough in `docs/user/CICD.md`.
 - **Compromise Indicators completed (#1054)**: five more hunt checks, so the section
   now covers all 16 planned indicators.
   - `IOC-APPOWNER-001` (#1112): owners added to applications and service principals
@@ -194,6 +210,18 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ### Fixed
 
+- **Compromise collectors no longer backfill each other's checks**: the four Compromise
+  collectors run one script in different modes. When one went Partial (for example
+  Identity Protection without its scopes), the not-evaluated backfill added Unknown rows
+  for the other modes' checks too, so the JSON and HTML showed each of those checks twice.
+  Collectors that share a script now declare `CheckIds` in `AssessmentMaps.ps1`, the
+  backfill and skip paths only cover those, and a test keeps the lists in step with
+  the script.
+- **Permission deficits labelled AppOnly for certificate runs**: an app-only token lists
+  its app roles as scopes, so `_PermissionDeficits.json` recorded such runs as
+  `Delegated`. It now follows the Graph context's auth type.
+- **XLSX warning on Compromise-only runs** now says the workbook has the Compromise
+  Indicators sheet instead of only collector status and assessor records.
 - **CheckID 3.5.0 sync**: the SSPR "enabled for all users" check (CIS 5.2.4.1) now
   reports as `ENTRA-SSPR-003`, its upstream ID. Upstream `ENTRA-SSPR-001` became the
   registration campaign check, which `ENTRA-MFA-001` already covers, so it is excluded

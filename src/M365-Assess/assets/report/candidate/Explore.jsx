@@ -4,7 +4,8 @@ const ReportExplore = (() => {
     sequence:'Sequence',severity:'Severity',frameworks:'Frameworks'};
   const filterNames = {status:'Status',sequence:'Sequence',severity:'Severity',framework:'Framework',
     domain:'Domain',profile:'Profile',area:'Security area',effort:'Effort'};
-  const lanes = {now:'Now',soon:'Next',later:'Later'};
+  const lanes = {now:'Now',soon:'Next',later:'Later',done:'Done',none:'—'};
+  const sequence = row => row.isIndicator ? 'none' : row.status === 'Pass' ? 'done' : row.actionable ? row.effectiveLane : 'none';
   const list = v => (Array.isArray(v) ? v : v == null ? [] : [v]).filter(Boolean);
   const facets = new WeakMap();
   function index(model) {
@@ -15,18 +16,18 @@ const ReportExplore = (() => {
       if (!areaIds.has(id)) areaIds.set(id, []);
       areaIds.get(id).push(area.id);
     }
-    const names = new Map((model.data.frameworks || []).map(def => [def.frameworkId || def.id,def.label]));
+    const names = new Map((model.data.frameworks || []).map(def => [def.frameworkId || def.id,def.full || def.label]));
     const groups = Object.fromEntries(Object.keys(filterNames).map(k => [k,new Set()]));
     const entries = model.findings.filter(row => !row.hidden).map(row => {
       const meta = Object.entries(row.fwMeta || {});
       const controls = [...new Set(meta.flatMap(([,m]) => list(m?.controlId)))];
       const framework = [...new Set([...list(row.frameworks), ...meta.map(([k]) => k)])];
-      const values = {status:list(row.status), sequence:list(row.effectiveLane), severity:list(row.severity),
+      const values = {status:list(row.status), sequence:list(sequence(row)), severity:list(row.severity),
         framework, domain:list(row.domain), profile:[...new Set(meta.flatMap(([,m]) => list(m?.profiles)))],
         area:areaIds.get(row.instanceId) || [], effort:list(row.effort)};
       for (const [key, options] of Object.entries(values)) for (const option of options) groups[key].add(option);
       const cells = {status:row.status,finding:row.setting,domain:row.domain,controlId:controls.join(', '),
-        checkId:row.checkId,sequence:lanes[row.effectiveLane],severity:row.severity,
+        checkId:row.checkId,sequence:lanes[sequence(row)],severity:row.severity,
         frameworks:framework.map(id => names.get(id) || id).join(', ')};
       const text = [...Object.values(cells), ...Object.values(values).flat(), row.category, row.section,
         row.current, row.recommended, row.remediation, row.sourceRef?.fileName, row.evidence?.evidenceSource].join(' ').toLowerCase();
@@ -76,7 +77,7 @@ const ReportExplore = (() => {
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 30000);
   }
-  return {index, select, labels, filterNames, lanes, csv, download};
+  return {index, select, labels, filterNames, lanes, sequence, csv, download};
 })();
 
 function ExploreTableSettings({preferences:p,setPreferences:update}) {
@@ -137,6 +138,7 @@ function ExplorePage(props) {
   const ids = rows.map(r => r.row.instanceId);
   const pageLink = (row,tab) => openFinding(row.instanceId,tab,ids);
   const selected = scoped ? new Set(route.ids) : null;
+  const hidden = selected ? [...selected].filter(id => model.get(id)?.hidden) : [];
   const areaRows = key => Array.from(groups[key]).map(value => {
     const matches = entries.filter(e => e.values[key].includes(value) && (!selected || selected.has(e.row.instanceId)));
     const measured = ReportModel.summarize(matches.map(r => r.row));
@@ -149,6 +151,9 @@ function ExplorePage(props) {
     <div className="ex-between"><div><span className="eyebrow">Assessment results</span>
       <h1>{route.title || route.label || 'Explore'}</h1></div>
       {scoped && <button className="btn" onClick={() => {update({filters:{}}); navigate('explore');}}>Show all findings</button>}</div>
+    {hidden.length > 0 && <p role="status">{hidden.length} hidden in this selection. Counts and scores include hidden results.{' '}
+      <button className="shell-link" onClick={() => navigate('actions',{mode:'hidden',ids:hidden})}>Review hidden findings</button>
+    </p>}
     <div className="tabs">{Object.entries({findings:'Findings',area:'Security areas',domain:'Domains'}).map(([key,label]) =>
       <button key={key} aria-pressed={section === key} onClick={() => change({section:key})}>{label}</button>)}</div>
     {section !== 'findings' ? <div className="ex-summary">{groups[section]?.size ? areaRows(section)

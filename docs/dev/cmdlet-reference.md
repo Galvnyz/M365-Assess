@@ -93,6 +93,10 @@ Orchestrates all M365 assessment collector scripts to produce a folder of CSV re
 | `AutoBaseline` | switch | No | Automatically save a baseline named `auto-<timestamp>` after every successful run AND auto-compare to the previous auto baseline. Enables drift tracking without manual `-SaveBaseline` calls. |
 | `ListBaselines` | switch | No | List all saved baselines for the tenant and exit without running an assessment. |
 | `OscalFramework` | string[] | No | Also write OSCAL 1.1.3 assessment-results: `nist-800-53` and/or `fedramp`. Files are `_Assessment-OSCAL-<framework>.json`, written before sealing. See [OSCAL-EXPORT.md](../user/OSCAL-EXPORT.md). |
+| `FailOn` | string[] | No | CI gate: `Critical`, `High`, `Medium`, `Low` and/or `Regression`. Fails on unwaived Fail/Warning findings at that severity or worse, or on Pass to Fail/Warning drift since the previous baseline. Writes `_Gate-Result.json`. Under `-NonInteractive` exits 0 pass, 1 run failure, 2 findings, 3 regression; interactively returns the gate result. See [CICD.md](../user/CICD.md). |
+| `AlertWebhook` | uri | No | HTTPS webhook (Teams Workflows, Slack, or generic JSON) that receives the drift and gate summary. Turns on `-AutoBaseline` when no baseline option is given. |
+| `AlertWebhookType` | string | No | `Auto` (default, from the URL host), `Teams`, `Slack` or `Generic`. |
+| `AlertOn` | string | No | `Change` (default: only when something regressed or the gate failed) or `Always`. |
 
 **Output:** Assessment folder containing CSV reports, an HTML report, optional XLSX compliance matrix, and optional PDF.
 

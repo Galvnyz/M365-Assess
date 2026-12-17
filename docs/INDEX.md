@@ -17,12 +17,14 @@ For consultants running assessments and consuming the report.
 | [`user/RUN.md`](user/RUN.md) | Orchestration details — section selection, auth methods, output folders |
 | [`user/AUTHENTICATION.md`](user/AUTHENTICATION.md) | Interactive, certificate, device code, managed identity, and pre-existing connection methods |
 | [`user/GCC-HIGH-SETUP.md`](user/GCC-HIGH-SETUP.md) | GCC High setup - app registration (portal.azure.us), consent, Power BI, and known sovereign gaps |
+| [Report migration guide](user/REPORT-MIGRATION.md) | Locate existing workflows in the six candidate views and compare delivery modes |
 | [`user/REPORT-USER-GUIDE.md`](user/REPORT-USER-GUIDE.md) | Interactive features in the HTML report — edit mode, finalize, themes, sortable/resizable columns |
 | [`user/UNDERSTANDING-RESULTS.md`](user/UNDERSTANDING-RESULTS.md) | What each status (Pass / Fail / Review / Warning / Skipped / etc.) means and what to do |
 | [`user/FIRST-REMEDIATION.md`](user/FIRST-REMEDIATION.md) | Worked example: take one Fail finding from initial state through remediation through re-verification |
 | [`user/SCORING.md`](user/SCORING.md) | How the headline score is computed; the 6 scoring views; per-audience rationale |
 | [`user/COMPLIANCE.md`](user/COMPLIANCE.md) | 20 frameworks, XLSX export, CheckId system, control registry |
 | [`user/OSCAL-EXPORT.md`](user/OSCAL-EXPORT.md) | OSCAL assessment-results export (NIST 800-53 / FedRAMP control ids): mapping, assessment-plan placeholder, validation |
+| [`user/CICD.md`](user/CICD.md) | Continuous compliance: `-FailOn` exit codes, GitHub Actions / Azure DevOps templates, Teams and Slack drift alerts |
 | [`user/EVIDENCE-PACKAGE.md`](user/EVIDENCE-PACKAGE.md) | Sanitized evidence bundle for auditor handoff (`-EvidencePackage` switch) |
 | [`user/COMPROMISE-HUNT.md`](user/COMPROMISE-HUNT.md) | Opt-in hunt for signs of compromise (`-Section Compromise`): what it checks, how to read results, limits |
 | [`user/TROUBLESHOOTING.md`](user/TROUBLESHOOTING.md) | Common errors and resolutions |
@@ -34,6 +36,8 @@ For contributors writing collectors, modifying the report, or shipping releases.
 
 | Doc | What's in it |
 |---|---|
+| [Offline candidate](dev/REPORT-CANDIDATE.md) | Run the two renderers, opt in to source attachments and understand regeneration |
+| [Report qualification](dev/REPORT-QUALIFICATION.md) | Verification record, [browser suite](dev/REPORT-BROWSER-TESTS.md), [scale tests](dev/REPORT-SCALE.md) and recovery steps |
 | [`dev/REPORT-INTERNALS.md`](dev/REPORT-INTERNALS.md) | Frontend build (React/Babel pipeline) + data schema (`window.REPORT_DATA` shape). Merged from former REPORT-FRONTEND + REPORT-SCHEMA. |
 | [Report replacement plan](plans/2026-12-16-report-redesign.md) | Proposed six-view report, migration stages, [feature parity checklist](plans/report-redesign-parity.md), [regression tests](dev/REPORT-REGRESSION.md) and release gates |
 | [`dev/EVIDENCE-MODEL.md`](dev/EVIDENCE-MODEL.md) | Per-finding evidence schema; the contract collectors emit |
