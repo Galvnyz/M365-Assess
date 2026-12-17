@@ -15,6 +15,7 @@ Describe 'Assessment trust across generated artifacts' {
         $null = & "$common/Export-AssessmentReport.ps1" -AssessmentFolder $folder
         $bridge = Get-Content "$folder/_Assessment.json" -Raw | ConvertFrom-Json
         $html = Get-Content "$folder/_Assessment-Report.html" -Raw
+        if (!$bridge -or !$html) { throw 'The Full report or bridge is empty.' }
     }
     It 'preserves raw failure, decision, limitation and missing collector in bridge JSON' {
         $bridge.findings[0].status | Should -Be 'Fail'

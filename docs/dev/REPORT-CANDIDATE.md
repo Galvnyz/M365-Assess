@@ -1,6 +1,6 @@
-# Offline report candidate
+# Offline report modes
 
-The current renderer remains the default during the [redesign](../plans/2026-12-16-report-redesign.md). The candidate is a development build. The [migration guide](../user/REPORT-MIGRATION.md) maps existing workflows to Briefing, Explore, Changes, Assessment, Compliance and Actions. The [verification record](REPORT-QUALIFICATION.md) tracks open checks. Use the current renderer for normal delivery until the [parity checklist](../plans/report-redesign-parity.md) is complete.
+Full is the default for both generators. Lightweight uses the same six views and leaves source records and original exports separate. Legacy is a temporary rollback path. See the [migration guide](../user/REPORT-MIGRATION.md) and [qualification record](REPORT-QUALIFICATION.md).
 
 ## Run a local comparison
 
@@ -10,10 +10,10 @@ Use PowerShell 7.6 and Node 24. Generate from a **copy** of a synthetic assessme
 npm ci --ignore-scripts
 npm run build
 node --test tests/JavaScript/report-shell.test.mjs
-./src/M365-Assess/Common/Export-AssessmentReport.ps1 -CandidateReport -AssessmentFolder ./sample-copy -OutputPath ./review.html
+./src/M365-Assess/Common/Export-AssessmentReport.ps1 -ReportMode Lightweight -AssessmentFolder ./sample-copy -OutputPath ./review.html
 ```
 
-The orchestrator accepts the same opt-in switch. Quick Scan starts in Explore unless explicitly overridden with `-CompactReport:$false`. Both generators keep the existing report flags. Neon and Console select blue dark mode, Light selects light mode, and HighContrast selects high contrast. Saved display choices take precedence. System follows the browser. Reset appearance restores the baked-in selection. White-label output omits the embedded icon and product label. The standalone HTML needs neither Node nor a server to open.
+The orchestrator accepts the same mode. Quick Scan starts in Explore unless explicitly overridden with `-CompactReport:$false`. Both generators keep the existing report flags. Neon and Console select blue dark mode, Light selects light mode, and HighContrast selects high contrast. Saved display choices take precedence. System follows the browser. Reset appearance restores the baked-in selection. White-label output omits the embedded icon and product label. The standalone HTML needs neither Node nor a server to open.
 
 ## Extend the shell
 
@@ -25,7 +25,7 @@ Keep filters, search terms and arbitrary strings out of the address. Unique safe
 
 ## Baselines and trends
 
-Use `-CandidateReport` with the existing `-CompareBaseline` or `-AutoBaseline` switch for a comparison in Changes. `-IncludeTrend` separately controls the aggregate chart. Two saved snapshots for the same tenant are required. Counts alone cannot establish individual history.
+Use the `-CompareBaseline` or `-AutoBaseline` switch for a comparison in Changes. `-IncludeTrend` separately controls the aggregate chart. Two saved snapshots for the same tenant are required. Counts alone cannot establish individual history.
 
 The optional `reportExtras.drift` object contains the baseline label, timestamp, mode, registry versions, completeness, workbook-order changes and current-row matches. A missing object means no comparison. An empty change list means zero reported changes. Tenant conflicts mark a comparison unsupported. Incomplete runs carry a warning.
 
@@ -35,14 +35,14 @@ Matching uses the original file and record ordinal within the current run and th
 
 ## Full private report
 
-The standard candidate includes source references and file hashes. To embed the registered source tables and original workbook and bridge in one HTML file, add **both** `-CandidateReport` and `-IncludeReportSources` to the orchestrator or standalone generator. The same switches work when running the interactive wizard. Only enable this for recipients authorized to see the entire assessment.
+The Full path embeds registered source tables and available original exports. Use `-ReportMode Lightweight` for references and file hashes only. The wizard offers a Lightweight toggle. Restrict both modes to authorized recipients.
 
 ```powershell
-./src/M365-Assess/Common/Export-AssessmentReport.ps1 -AssessmentFolder ./sample-copy -CandidateReport -IncludeReportSources -OutputPath ./private-review.html
+./src/M365-Assess/Common/Export-AssessmentReport.ps1 -AssessmentFolder ./sample-copy -ReportMode Full -OutputPath ./private-review.html
 ```
 
 Use a separate copy for regeneration. This rewrites companion files in the selected assessment directory. Existing provenance describes the original completed run. In Assessment → Run details, select the original manifest and any original files to verify. Regenerated workbook or bridge hashes that differ are called out separately. A selected file that differs from its manifest entry fails verification. Regenerating files does not update the original manifest. The orchestrator records the new run’s final hashes after all exports and logging finish.
 
-The private path stages a single summary, only the registered CSVs in scope, identity information, permission deficits and the selected decisions. Source fingerprints and tenant identity are checked against existing provenance where available. A mismatch or unsafe input stops generation. CSV data is represented by positional `headers` and `rows` under `reportExtras.sources`. Inconsistent or unreadable tables have no raw records. The `reportExtras.run.includeReportSources` flag marks a private build. The `artifacts` array contains availability, filename, media type and, for successful exports, size, SHA-256 and original bytes encoded as base64. A missing optional exporter cannot cause a stale attachment to be embedded.
+The Full path stages a single summary, only the registered CSVs in scope, identity information, permission deficits and the selected decisions. Source fingerprints and tenant identity are checked against existing provenance where available. A mismatch or unsafe input stops generation. CSV data is represented by positional `headers` and `rows` under `reportExtras.sources`. Inconsistent or unreadable tables have no raw records. The `reportExtras.run.includeReportSources` flag marks a private build. The `artifacts` array contains availability, filename, media type and, for successful exports, size, SHA-256 and original bytes encoded as base64. A missing optional exporter cannot cause a stale attachment to be embedded.
 
 Hiding findings does not remove their source data. Redacted evidence packages rebuild candidate HTML without original attachments, raw source tables, assessor decisions or working state. A report that cannot be rebuilt safely is omitted. Redaction of other fields remains pattern-based. Review free text before sharing.

@@ -1,12 +1,21 @@
 # Finding your way around the redesigned report
 
-This guide covers the **opt-in candidate** during testing. The [current report](REPORT-USER-GUIDE.md) remains the default. Your existing HTML files keep their original interface.
+**Full is the default.** It bundles approved CSV records and available workbook and bridge JSON exports into the HTML. Use it for offline investigation. Keep the file and all working and finalized copies private.
 
-Open the candidate HTML in a browser. The report works offline. A link to external guidance, a separate workbook or a source CSV can require another file or network access. Treat all assessment files and copied evidence as sensitive.
+**Lightweight** shows the same findings, scores and controls. Source records and companion files stay separate. Under **Assessment → Source tables**, choose the original CSV to inspect its records locally. Findings and evidence can still identify people or the tenant. Neither mode redacts or encrypts your data.
+
+```powershell
+Invoke-M365Assessment -TenantId 'contoso.onmicrosoft.com'
+Invoke-M365Assessment -TenantId 'contoso.onmicrosoft.com' -ReportMode Lightweight
+```
+
+In the interactive wizard, toggle **Lightweight report** under Report Options. Compact Report controls the starting view independently. Existing HTML files keep their original interface. See the [legacy walkthrough](REPORT-USER-GUIDE.md) for earlier reports.
+
+Open the HTML in a browser. The report works offline. A link to external guidance, a separate workbook or a source CSV can require another file or network access. Treat all assessment files and copied evidence as sensitive.
 
 ## Where did it go?
 
-| In the current report | In the candidate | What to do there |
+| In the legacy report | In the redesigned report | What to do there |
 |---|---|---|
 | Posture, executive summary and What to do first | **Briefing** | Check collection warnings and open the first priority or an action group. |
 | Security Risk, Compliance Readiness and Microsoft Secure Score | **Briefing → Scope and scores** | Inspect the checks behind a rate and the available Secure Score history. |
@@ -75,15 +84,15 @@ In **Assessment → Run details**, select the original `_Assessment-Provenance.j
 
 **Appearance and preferences** offers Light, blue-tinted Dark, System and High contrast. Choose Compact or Comfortable density and adjust text size independently. Older Neon and Console selections resolve to Dark. Blocked browser storage can limit preferences to the current session. White label controls branding only.
 
-To preview the candidate from an existing assessment, first make a separate copy of the assessment folder. Standalone generation can also regenerate companion files, even with a custom HTML path. From a checkout that includes the candidate, run the following against the copy.
+To regenerate a report, work from a copy of the assessment folder. The standalone generator also writes companion files into that folder even with a custom HTML path. Keep the original assessment, manifest, decision sidecar and working copies intact.
 
 ```powershell
 ./src/M365-Assess/Common/Export-AssessmentReport.ps1 `
     -AssessmentFolder './assessment-copy' `
-    -CandidateReport `
+    -ReportMode Lightweight `
     -OutputPath './assessment-copy/review.html'
 ```
 
-- For a new assessment, the opt-in switch is `-CandidateReport` on `Invoke-M365Assessment`. See the [run guide](RUN.md) for standard assessment options. **QuickScan** starts the candidate in Explore by default. Use `-CompactReport:$false` to start in Briefing while retaining the quick scan's collection scope.
-- The standard candidate includes recorded findings and source references. Where supported, `-IncludeReportSources` with `-CandidateReport` produces a **private** copy with approved source tables and available original companions. The file can contain identifying information and substantially more data. Keep it and any derived interactive copies in authorized storage.
-- To return to the current renderer during testing, start from a fresh copy and omit both candidate switches. Keep the original assessment, working HTML and decisions file intact.
+Omit `-ReportMode` for Full. To roll back on a fresh copy, pass `-ReportMode Legacy` to either command. The previous renderer remains available for one stable release. Check the HTML, workbook and bridge against the original findings and scores. A regenerated file has a new hash.
+
+**Compatibility.** Existing preview scripts using `-CandidateReport` alone continue to produce Lightweight reports. Using it with `-IncludeReportSources` selects Full. Replace those flags when adopting `-ReportMode`. Quick Scan still starts in Explore unless overridden with `-CompactReport:$false`.

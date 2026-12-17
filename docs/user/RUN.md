@@ -107,13 +107,21 @@ Invoke-M365Assessment -TenantId 'contoso.onmicrosoft.com' -WhiteLabel
 
 Removes the M365 Assess GitHub link and Galvnyz attribution from the report footer. Ideal for client delivery.
 
+### Report content
+
+Full is the default. It embeds approved CSV records and available workbook and bridge exports. Keep the HTML and saved copies private. To leave these files separate, choose **Lightweight report** in the wizard or run the following command. Lightweight still includes sensitive findings.
+
+```powershell
+Invoke-M365Assessment -TenantId 'contoso.onmicrosoft.com' -ReportMode Lightweight
+```
+
 ### Compact Report
 
 ```powershell
-Invoke-M365Assessment -TenantId 'contoso.onmicrosoft.com' -CandidateReport -CompactReport
+Invoke-M365Assessment -TenantId 'contoso.onmicrosoft.com' -CompactReport
 ```
 
-Opens the [six-view report](REPORT-MIGRATION.md) in Explore instead of the Briefing. The current report renderer ignores this switch. `-QuickScan` turns it on unless you pass `-CompactReport:$false`.
+Opens the [six-view report](REPORT-MIGRATION.md) in Explore instead of the Briefing. The legacy renderer ignores this switch. `-QuickScan` turns it on unless you pass `-CompactReport:$false`.
 
 ### Skip Purview to Save Time
 
@@ -241,9 +249,8 @@ See [AUTHENTICATION.md](AUTHENTICATION.md) for App Registration setup and detail
 | Flag | Effect |
 |------|--------|
 | `-WhiteLabel` | Remove M365 Assess attribution from the report footer |
-| `-CandidateReport` | Try the [six-view report](REPORT-MIGRATION.md). Omit this switch to use the current renderer. |
-| `-IncludeReportSources` | Requires `-CandidateReport`. Embeds approved source tables and available original workbook and bridge files. Keep the HTML and interactive copies private. |
-| `-CompactReport` | Open the six-view report in Explore. No effect on the current renderer. |
+| `-ReportMode` | `Full` (default) embeds available source records and companions. `Lightweight` keeps sources separate. `Legacy` restores the previous renderer. [Compare modes](REPORT-MIGRATION.md) |
+| `-CompactReport` | Open the six-view report in Explore. No effect on the legacy renderer. |
 | `-SkipPurview` | Skip the Purview connection and DLP/retention collectors (~46s saved) |
 | `-OpenReport` | Open the HTML report in the default browser after generation |
 
@@ -309,7 +316,7 @@ Get-ChildItem -Path .\M365-Assess\src -Recurse -Filter *.ps1 | Unblock-File
 | `-NonInteractive` | switch | | Skip all interactive prompts; log errors and exit on required module issues, skip sections for optional ones |
 | `-M365Environment` | string | `commercial` | Cloud environment: `commercial`, `gcc`, `gcchigh`, `dod` |
 | `-QuickScan` | switch | | Run only Critical and High severity checks for faster CI/CD or daily monitoring |
-| `-CompactReport` | switch | | Start the six-view report (`-CandidateReport`) in Explore. Set automatically by `-QuickScan` |
+| `-CompactReport` | switch | | Start the six-view report in Explore. Set automatically by `-QuickScan` |
 | `-ReportTheme` | string | `Neon` | Default report theme: `Neon`, `Console`, `Light`, `HighContrast`. Viewers can switch in the report |
 | `-ReportDensity` | string | `Compact` | Default table density: `Compact` or `Comfort` |
 | `-HeadlineFramework` | string[] | newest CIS M365 | Framework id(s) for the Executive Briefing headline, such as `cis-m365-v7` or `cmmc` (ids are the file names in `controls/frameworks/`) |
@@ -328,7 +335,7 @@ Get-ChildItem -Path .\M365-Assess\src -Recurse -Filter *.ps1 | Unblock-File
 | `-AssessmentDecisionsPath` | string | | Accepted risks and attestations file. See [Assessor decisions](ASSESSOR-DECISIONS.md) |
 | `-OscalFramework` | string[] | | Also write OSCAL assessment results: `nist-800-53`, `fedramp`. See [OSCAL export](OSCAL-EXPORT.md) |
 | `-EvidencePackage`, `-Redact` | switch | | Build a sealed evidence package, optionally pseudonymised. See [Evidence package](EVIDENCE-PACKAGE.md) |
-| `-CandidateReport`, `-IncludeReportSources` | switch | | Try the six-view report. See [Report customization flags](#report-customization-flags) |
+| `-ReportMode` | string | `Full` | `Full`, `Lightweight` or `Legacy`. See [Report customization flags](#report-customization-flags) |
 
 When no connection parameters are provided (`-TenantId`, `-SkipConnection`, `-ClientId`, or `-ManagedIdentity`), an interactive wizard prompts for tenant, auth method, and output folder. If `-Section` or `-OutputFolder` are provided on the command line, those wizard steps are skipped automatically.
 
