@@ -1,0 +1,666 @@
+{
+  "schemaVersion": "1.0",
+  "collection": {
+    "state": "Incomplete",
+    "scope": "Requested collectors only; completeness does not establish compliance.",
+    "unavailableFindings": 3,
+    "incompleteCollectors": 1,
+    "collectors": [
+      {
+        "Section": "Identity",
+        "Collector": "Policy checks",
+        "Status": "Partial",
+        "Items": 10,
+        "Error": "One source unavailable"
+      },
+      {
+        "Section": "Compromise",
+        "Collector": "Activity",
+        "Status": "Complete",
+        "Items": 2,
+        "Error": ""
+      }
+    ]
+  },
+  "assessmentDecisions": {
+    "schemaVersion": "1.0",
+    "tenantId": "11111111-1111-1111-1111-111111111111",
+    "decisions": [
+      {
+        "checkId": "ENTRA-ADMIN-004",
+        "setting": "Admin MFA Method Strength",
+        "type": "AcceptedRisk",
+        "observedValue": "3 admin(s) without MFA: Account A, Account B, Account C",
+        "justification": "Fixture only",
+        "approvedBy": "Reviewer",
+        "evidence": "Ticket 42",
+        "approvedAt": "2026-01-01T00:00:00Z",
+        "expiresAt": "2099-01-01T00:00:00Z"
+      },
+      {
+        "checkId": "CA-FIXTURE-001",
+        "setting": "Review access",
+        "type": "ManualAttestation",
+        "observedValue": "Needs verification",
+        "justification": "Fixture only",
+        "approvedBy": "Reviewer",
+        "evidence": "Ticket 42",
+        "approvedAt": "2026-01-01T00:00:00Z",
+        "expiresAt": "2099-01-01T00:00:00Z"
+      }
+    ]
+  },
+  "tenant": [
+    {
+      "OrgDisplayName": "Parity fixture",
+      "TenantId": "11111111-1111-1111-1111-111111111111",
+      "DefaultDomain": "example.test",
+      "CreatedDateTime": null,
+      "tenantAgeYears": null
+    }
+  ],
+  "users": [
+    {
+      "TotalUsers": 7,
+      "Licensed": 6,
+      "GuestUsers": 1,
+      "SyncedFromOnPrem": null,
+      "DisabledUsers": null,
+      "NeverSignedIn": null,
+      "StaleMember": null
+    }
+  ],
+  "score": [
+    {
+      "Percentage": "60",
+      "AverageComparativeScore": "45",
+      "CurrentScore": "6",
+      "MaxScore": "10",
+      "CreatedDateTime": null,
+      "MicrosoftScore": null,
+      "CustomerScore": null
+    }
+  ],
+  "mfaStats": {
+    "phishResistant": 1,
+    "standard": 1,
+    "weak": 0,
+    "none": 3,
+    "total": 5,
+    "admins": 5,
+    "adminsWithoutMfa": 3
+  },
+  "findings": [
+    {
+      "checkId": "ENTRA-ADMIN-004.1",
+      "status": "Fail",
+      "decision": {
+        "checkId": "ENTRA-ADMIN-004",
+        "setting": "Admin MFA Method Strength",
+        "type": "AcceptedRisk",
+        "observedValue": "3 admin(s) without MFA: Account A, Account B, Account C",
+        "justification": "Fixture only",
+        "approvedBy": "Reviewer",
+        "evidence": "Ticket 42",
+        "approvedAt": "2026-01-01T00:00:00Z",
+        "expiresAt": "2099-01-01T00:00:00Z",
+        "state": "Active"
+      },
+      "actionable": false,
+      "severity": "critical",
+      "domain": "Entra ID",
+      "criticalExposure": true,
+      "section": "Identity",
+      "category": "Access",
+      "setting": "Admin MFA Method Strength",
+      "current": "3 admin(s) without MFA: Account A, Account B, Account C",
+      "recommended": "Phishing-resistant MFA",
+      "remediation": "Verify the setting.",
+      "effort": "small",
+      "lane": "now",
+      "frameworks": [
+        "cis-m365-v6",
+        "nist-800-53"
+      ],
+      "fwMeta": {
+        "cis-m365-v6": {
+          "controlId": "1.2.3",
+          "profiles": [
+            "E3",
+            "E5"
+          ]
+        },
+        "nist-800-53": {
+          "controlId": "AC-2",
+          "profiles": [
+            "Moderate"
+          ]
+        }
+      },
+      "intentDesign": false,
+      "intentRationale": null,
+      "references": [],
+      "impact": null,
+      "rationale": null,
+      "evidence": {
+        "raw": "\"\""
+      }
+    },
+    {
+      "checkId": "ENTRA-ENTAPP-010.1",
+      "status": "Warning",
+      "decision": null,
+      "actionable": true,
+      "severity": "medium",
+      "domain": "Enterprise Apps",
+      "criticalExposure": false,
+      "section": "Identity",
+      "category": "Access",
+      "setting": "Internal app grants",
+      "current": "12 finding(s): Fixture writer: Policy.ReadWrite.ConditionalAccess; Fixture writer: Policy.ReadWrite.AuthenticationMethod; Fixture writer: Domain.ReadWrite.All; Fixture writer: Application.ReadWrite.All; Fixture writer: User.ReadWrite.All; Fixture writer: Organization.ReadWrite.All; Fixture writer: RoleManagement.ReadWrite.Directory; Fixture writer: DeviceManagementConfiguration.ReadWrite.All; Fixture helper: Policy.ReadWrite.ConditionalAccess; Fixture helper: Policy.ReadWrite.AuthenticationMethod; Fixture helper: Domain.ReadWrite.All; Fixture helper: Application.ReadWrite.All",
+      "recommended": "Review each grant",
+      "remediation": "Verify the setting.",
+      "effort": "medium",
+      "lane": "later",
+      "frameworks": [],
+      "fwMeta": {},
+      "intentDesign": false,
+      "intentRationale": null,
+      "references": [],
+      "impact": null,
+      "rationale": null,
+      "evidence": {
+        "raw": "\"\""
+      }
+    },
+    {
+      "checkId": "CA-FIXTURE-001.1",
+      "status": "Review",
+      "decision": {
+        "checkId": "CA-FIXTURE-001",
+        "setting": "Review access",
+        "type": "ManualAttestation",
+        "observedValue": "Needs verification",
+        "justification": "Fixture only",
+        "approvedBy": "Reviewer",
+        "evidence": "Ticket 42",
+        "approvedAt": "2026-01-01T00:00:00Z",
+        "expiresAt": "2099-01-01T00:00:00Z",
+        "state": "Active"
+      },
+      "actionable": false,
+      "severity": "medium",
+      "domain": "Conditional Access",
+      "criticalExposure": false,
+      "section": "Identity",
+      "category": "Access",
+      "setting": "Review access",
+      "current": "Needs verification",
+      "recommended": "Enabled",
+      "remediation": "Verify the setting.",
+      "effort": "large",
+      "lane": "later",
+      "frameworks": [],
+      "fwMeta": {},
+      "intentDesign": false,
+      "intentRationale": null,
+      "references": [
+        {
+          "url": "https://example.test/policies",
+          "title": "Fixture guidance"
+        }
+      ],
+      "impact": "Limited assurance",
+      "rationale": "Review the supporting record.",
+      "evidence": {
+        "observedValue": "0",
+        "expectedValue": "1",
+        "evidenceSource": "/fixture/policies",
+        "evidenceTimestamp": "2026-01-15T12:00:00Z",
+        "collectionMethod": "Manual review",
+        "permissionRequired": "Policy.Read.All",
+        "confidence": "0",
+        "limitations": "Sample only, \"quoted\"\nsecond line — café",
+        "raw": "\"{\\\"observations\\\":[{\\\"enabled\\\":false,\\\"count\\\":0,\\\"note\\\":\\\"<example>\\\"}]}\""
+      }
+    },
+    {
+      "checkId": "CA-FIXTURE-002.1",
+      "status": "Pass",
+      "decision": null,
+      "actionable": false,
+      "severity": "medium",
+      "domain": "Conditional Access",
+      "criticalExposure": false,
+      "section": "Identity",
+      "category": "Access",
+      "setting": "Policy A",
+      "current": "Enabled",
+      "recommended": "Enabled",
+      "remediation": "Verify the setting.",
+      "effort": "medium",
+      "lane": "",
+      "frameworks": [],
+      "fwMeta": {},
+      "intentDesign": false,
+      "intentRationale": null,
+      "references": [],
+      "impact": null,
+      "rationale": null,
+      "evidence": {
+        "raw": "\"\""
+      }
+    },
+    {
+      "checkId": "CA-FIXTURE-002.2",
+      "status": "Pass",
+      "decision": null,
+      "actionable": false,
+      "severity": "medium",
+      "domain": "Conditional Access",
+      "criticalExposure": false,
+      "section": "Identity",
+      "category": "Access",
+      "setting": "Policy B",
+      "current": "Enabled",
+      "recommended": "Enabled",
+      "remediation": "Verify the setting.",
+      "effort": "medium",
+      "lane": "",
+      "frameworks": [],
+      "fwMeta": {},
+      "intentDesign": false,
+      "intentRationale": null,
+      "references": [],
+      "impact": null,
+      "rationale": null,
+      "evidence": {
+        "raw": "\"\""
+      }
+    },
+    {
+      "checkId": "EXO-FIXTURE-003.1",
+      "status": "Info",
+      "decision": null,
+      "actionable": false,
+      "severity": "medium",
+      "domain": "Exchange Online",
+      "criticalExposure": false,
+      "section": "Identity",
+      "category": "Access",
+      "setting": "Inventory",
+      "current": "0012",
+      "recommended": "Enabled",
+      "remediation": "Verify the setting.",
+      "effort": "medium",
+      "lane": "later",
+      "frameworks": [],
+      "fwMeta": {},
+      "intentDesign": false,
+      "intentRationale": null,
+      "references": [],
+      "impact": null,
+      "rationale": null,
+      "evidence": {
+        "raw": "\"\""
+      }
+    },
+    {
+      "checkId": "EXO-FIXTURE-004.1",
+      "status": "Skipped",
+      "decision": null,
+      "actionable": false,
+      "severity": "medium",
+      "domain": "Exchange Online",
+      "criticalExposure": false,
+      "section": "Identity",
+      "category": "Access",
+      "setting": "Skipped check",
+      "current": "",
+      "recommended": "Enabled",
+      "remediation": "Verify the setting.",
+      "effort": "medium",
+      "lane": "later",
+      "frameworks": [],
+      "fwMeta": {},
+      "intentDesign": false,
+      "intentRationale": null,
+      "references": [],
+      "impact": null,
+      "rationale": null,
+      "evidence": {
+        "raw": "\"\""
+      }
+    },
+    {
+      "checkId": "EXO-FIXTURE-005.1",
+      "status": "Unknown",
+      "decision": null,
+      "actionable": false,
+      "severity": "medium",
+      "domain": "Exchange Online",
+      "criticalExposure": false,
+      "section": "Identity",
+      "category": "Access",
+      "setting": "Unavailable check",
+      "current": "Unavailable",
+      "recommended": "Enabled",
+      "remediation": "Verify the setting.",
+      "effort": "medium",
+      "lane": "later",
+      "frameworks": [],
+      "fwMeta": {},
+      "intentDesign": false,
+      "intentRationale": null,
+      "references": [],
+      "impact": null,
+      "rationale": null,
+      "evidence": {
+        "raw": "\"\""
+      }
+    },
+    {
+      "checkId": "EXO-FIXTURE-006.1",
+      "status": "NotApplicable",
+      "decision": null,
+      "actionable": false,
+      "severity": "medium",
+      "domain": "Exchange Online",
+      "criticalExposure": false,
+      "section": "Identity",
+      "category": "Access",
+      "setting": "Out of scope",
+      "current": "",
+      "recommended": "Enabled",
+      "remediation": "Verify the setting.",
+      "effort": "medium",
+      "lane": "later",
+      "frameworks": [],
+      "fwMeta": {},
+      "intentDesign": false,
+      "intentRationale": null,
+      "references": [],
+      "impact": null,
+      "rationale": null,
+      "evidence": {
+        "raw": "\"\""
+      }
+    },
+    {
+      "checkId": "EXO-FIXTURE-007.1",
+      "status": "NotLicensed",
+      "decision": null,
+      "actionable": false,
+      "severity": "medium",
+      "domain": "Exchange Online",
+      "criticalExposure": false,
+      "section": "Identity",
+      "category": "Access",
+      "setting": "License needed",
+      "current": "",
+      "recommended": "Enabled",
+      "remediation": "Verify the setting.",
+      "effort": "medium",
+      "lane": "later",
+      "frameworks": [],
+      "fwMeta": {},
+      "intentDesign": false,
+      "intentRationale": null,
+      "references": [],
+      "impact": null,
+      "rationale": null,
+      "evidence": {
+        "raw": "\"\""
+      }
+    }
+  ],
+  "indicators": [
+    {
+      "checkId": "IOC-FIXTURE-001.1",
+      "status": "Fail",
+      "decision": null,
+      "actionable": true,
+      "severity": "critical",
+      "domain": "Compromise Indicators",
+      "criticalExposure": false,
+      "section": "Compromise",
+      "category": "Access",
+      "setting": "Sampled activity",
+      "current": "2 events",
+      "recommended": "Enabled",
+      "remediation": "Verify the setting.",
+      "effort": "medium",
+      "lane": "now",
+      "frameworks": [],
+      "fwMeta": {},
+      "intentDesign": false,
+      "intentRationale": null,
+      "references": [],
+      "impact": null,
+      "rationale": null,
+      "evidence": {
+        "raw": "\"{\\\"total\\\":2,\\\"events\\\":[{\\\"Actor\\\":\\\"sample@example.test\\\",\\\"Detail\\\":\\\"Sample event\\\"}]}\""
+      }
+    },
+    {
+      "checkId": "IOC-FIXTURE-002.1",
+      "status": "Pass",
+      "decision": null,
+      "actionable": false,
+      "severity": "medium",
+      "domain": "Compromise Indicators",
+      "criticalExposure": false,
+      "section": "Compromise",
+      "category": "Access",
+      "setting": "Other activity",
+      "current": "No events",
+      "recommended": "Enabled",
+      "remediation": "Verify the setting.",
+      "effort": "medium",
+      "lane": "",
+      "frameworks": [],
+      "fwMeta": {},
+      "intentDesign": false,
+      "intentRationale": null,
+      "references": [],
+      "impact": null,
+      "rationale": null,
+      "evidence": {
+        "raw": "\"\""
+      }
+    }
+  ],
+  "domainStats": {
+    "Entra ID": {
+      "pass": 0,
+      "warn": 0,
+      "fail": 1,
+      "review": 0,
+      "info": 0,
+      "skipped": 0,
+      "unknown": 0,
+      "notApplicable": 0,
+      "notLicensed": 0,
+      "total": 1
+    },
+    "Enterprise Apps": {
+      "pass": 0,
+      "warn": 1,
+      "fail": 0,
+      "review": 0,
+      "info": 0,
+      "skipped": 0,
+      "unknown": 0,
+      "notApplicable": 0,
+      "notLicensed": 0,
+      "total": 1
+    },
+    "Conditional Access": {
+      "pass": 2,
+      "warn": 0,
+      "fail": 0,
+      "review": 1,
+      "info": 0,
+      "skipped": 0,
+      "unknown": 0,
+      "notApplicable": 0,
+      "notLicensed": 0,
+      "total": 3
+    },
+    "Exchange Online": {
+      "pass": 0,
+      "warn": 0,
+      "fail": 0,
+      "review": 0,
+      "info": 1,
+      "skipped": 1,
+      "unknown": 1,
+      "notApplicable": 1,
+      "notLicensed": 1,
+      "total": 5
+    }
+  },
+  "frameworks": [
+    {
+      "full": "CIS fixture",
+      "desc": null,
+      "id": "cis-m365-v6",
+      "url": null,
+      "groupBy": "section-prefix",
+      "groups": {
+        "1": "Identity"
+      }
+    },
+    {
+      "id": "nist-800-53",
+      "url": null,
+      "full": "NIST fixture",
+      "desc": null,
+      "groupBy": "family-letter-prefix"
+    }
+  ],
+  "licenses": [
+    {
+      "License": "Fixture Plan",
+      "Assigned": 6,
+      "Total": 8
+    }
+  ],
+  "dns": [
+    {
+      "Domain": "example.test",
+      "SPF": "Pass",
+      "DMARC": null,
+      "DMARCPolicy": "reject",
+      "DKIM": "Enabled",
+      "DKIMStatus": null
+    }
+  ],
+  "ca": [
+    {
+      "DisplayName": "Policy A",
+      "State": "enabled"
+    }
+  ],
+  "admin-roles": [
+    {
+      "RoleName": "Global Administrator",
+      "MemberDisplayName": "Account A"
+    }
+  ],
+  "summary": [
+    {
+      "Section": "Identity",
+      "Items": 10
+    }
+  ],
+  "whiteLabel": false,
+  "xlsxFileName": "fixture.xlsx",
+  "mailboxSummary": {
+    "TotalMailboxes": 7
+  },
+  "mailflowStats": {
+    "transportRules": 1,
+    "inboundConnectors": 0,
+    "outboundConnectors": 0
+  },
+  "sharepointConfig": null,
+  "adHybrid": null,
+  "deviceStats": {
+    "total": 1,
+    "compliant": 1,
+    "nonCompliant": 0
+  },
+  "trendData": [
+    {
+      "label": "fixture-13",
+      "savedAt": "2026-01-13T00:00:00Z",
+      "version": "1.0",
+      "pass": 2,
+      "warn": 1,
+      "fail": 1,
+      "review": 1,
+      "info": 1,
+      "skipped": 1,
+      "total": 7
+    },
+    {
+      "label": "fixture-14",
+      "savedAt": "2026-01-14T00:00:00Z",
+      "version": "1.0",
+      "pass": 2,
+      "warn": 1,
+      "fail": 1,
+      "review": 1,
+      "info": 1,
+      "skipped": 1,
+      "total": 7
+    }
+  ],
+  "trendOptIn": false,
+  "cmmcHandoff": null,
+  "cmmcCoverage": {
+    "L1": {
+      "pass": 0,
+      "warn": 0,
+      "fail": 0,
+      "review": 0,
+      "info": 0,
+      "total": 0
+    },
+    "L2": {
+      "pass": 0,
+      "warn": 0,
+      "fail": 0,
+      "review": 0,
+      "info": 0,
+      "total": 0
+    },
+    "L3": {
+      "pass": 0,
+      "warn": 0,
+      "fail": 0,
+      "review": 0,
+      "info": 0,
+      "total": 0
+    }
+  },
+  "permissions": {
+    "sections": {
+      "Identity": {
+        "missing": [
+          "Policy.Read.All"
+        ],
+        "ok": false
+      }
+    },
+    "authMode": "Delegated",
+    "missing": [
+      "Policy.Read.All"
+    ]
+  },
+  "headlineFrameworks": [
+    "cis-m365-v6"
+  ],
+  "assessedAt": "2026-01-15T12:00:00Z"
+}
