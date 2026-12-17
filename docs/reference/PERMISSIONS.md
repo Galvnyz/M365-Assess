@@ -15,7 +15,7 @@
 | ActiveDirectory | — | 0 | 0 | 0 | 0 |
 | Collaboration | Graph | 4 | 4 | 0 | 0 |
 | Compliance | — | 0 | 0 | 0 | 1 |
-| Compromise | Graph, ExchangeOnline | 3 | 3 | 1 | 0 |
+| Compromise | Graph, ExchangeOnline | 6 | 6 | 2 | 0 |
 | Email | ExchangeOnline | 0 | 1 | 1 | 0 |
 | Hybrid | Graph | 2 | 2 | 0 | 0 |
 | Identity | Graph | 13 | 12 | 0 | 0 |
@@ -73,6 +73,9 @@
 
 - `AuditLog.Read.All`
 - `Directory.Read.All`
+- `IdentityRiskEvent.Read.All`
+- `IdentityRiskyServicePrincipal.Read.All`
+- `IdentityRiskyUser.Read.All`
 - `Organization.Read.All`
 
 **Microsoft Graph application permissions** (app-only auth)
@@ -81,12 +84,16 @@
 |---|---|
 | `AuditLog.Read.All` | Sign-in logs and directory audit events |
 | `Directory.Read.All` | Devices, admin units, role templates |
+| `IdentityRiskEvent.Read.All` | Identity Protection risk detections (token theft, high-risk sign-ins) |
+| `IdentityRiskyServicePrincipal.Read.All` | Service principals Entra ID Protection rates at risk |
+| `IdentityRiskyUser.Read.All` | Users Entra ID Protection rates at risk or confirmed compromised |
 | `Organization.Read.All` | Tenant org details, verified domains, hybrid config |
 
 **Exchange Online RBAC role groups**
 
 | Role group | Reason |
 |---|---|
+| `Compliance Management` | Read access to compliance-related EXO configuration (journal rules, message tracking, transport compliance rules), and View-Only Audit Logs for the unified audit log search in the Compromise section. |
 | `View-Only Organization Management` | Read-only access to mailboxes, recipients, transport rules, connectors, and EOP/Defender policies. Replaces the on-prem-only "View-Only Recipients" and "View-Only Configuration" groups in cloud EXO. |
 
 ### Email
@@ -256,7 +263,7 @@
 
 | Role group | Reason |
 |---|---|
-| `Compliance Management` | Read access to compliance-related EXO configuration (journal rules, message tracking, transport compliance rules). |
+| `Compliance Management` | Read access to compliance-related EXO configuration (journal rules, message tracking, transport compliance rules), and View-Only Audit Logs for the unified audit log search in the Compromise section. |
 | `View-Only Organization Management` | Read-only access to mailboxes, recipients, transport rules, connectors, and EOP/Defender policies. Replaces the on-prem-only "View-Only Recipients" and "View-Only Configuration" groups in cloud EXO. |
 
 **Entra directory roles** (for Purview / Compliance access)

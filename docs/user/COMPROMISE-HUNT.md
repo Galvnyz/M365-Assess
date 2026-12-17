@@ -19,14 +19,16 @@ The section is never included by `-Section All`. It reads the inbox rules of eve
 
 ### Permissions
 
-No new consent is needed. The section uses only access that other sections already request:
+The mailbox and directory checks use only access that other sections already request. The Identity Protection checks need three Graph read scopes that only this section asks for, and the audit log check needs the View-Only Audit Logs role. On an app registration, re-run `Grant-M365AssessConsent` once to add them; until then those checks report "not evaluated" and name the missing permission.
 
 | Scope | Needs |
 |---|---|
 | Mailbox checks | Exchange Online, `View-Only Organization Management` |
 | Directory checks | Microsoft Graph `AuditLog.Read.All`, `Directory.Read.All`, `Organization.Read.All` |
+| Identity Protection checks | Microsoft Graph `IdentityRiskyUser.Read.All`, `IdentityRiskyServicePrincipal.Read.All`, `IdentityRiskEvent.Read.All`; Entra ID P2 for risky users and risk detections |
+| Audit log check | Exchange Online, View-Only Audit Logs (in the `Compliance Management` role group) |
 
-The two halves run independently. If Exchange Online cannot be reached, the directory checks still run, and the other way round.
+The four parts run independently. If Exchange Online cannot be reached, the Graph checks still run, and the other way round.
 
 ## What it checks
 
@@ -39,10 +41,15 @@ The two halves run independently. If Exchange Online cannot be reached, the dire
 | `IOC-CONSENT-001` | Consent and permission grants in the window that include mail, file or directory-write permissions | Warning | T1528 |
 | `IOC-SPCRED-001` | Secrets or certificates added to applications and service principals in the window | Warning | T1098.001 |
 | `IOC-ROLEADD-001` | Members added to high-privilege directory roles in the window | Warning | T1098.003 |
+| `IOC-APPOWNER-001` | Owners added to applications or service principals in the window, leaving out the owner entry written when an account registers its own application | Warning | T1098.001 |
 | `IOC-FEDERATION-001` | A domain switched to federated, or its federation settings (issuer, signing certificate, sign-in URLs) changed, in the window | Warning | T1484.002 |
 | `IOC-CATAMPER-001` | Conditional Access policies deleted, turned off, switched to report-only or given new exclusions, and security defaults changes, in the window | Warning | T1556.009 |
 | `IOC-MFAMETHOD-001` | Authentication methods or Temporary Access Passes created by an administrator, methods registered for a user by a different account, and methods a user registered within 24 hours after someone else reset their password | Warning | T1556.006 |
 | `IOC-PARTNER-001` | Delegated admin partners added, and cross-tenant access or cross-tenant sync settings added or changed, in the window | Warning | T1199 |
+| `IOC-RISKYUSER-001` | Users Entra ID Protection rates at medium or high risk, or confirmed compromised (needs Entra ID P2) | Fail if confirmed compromised, otherwise Warning | T1078.004 |
+| `IOC-RISKYSP-001` | Service principals at risk or confirmed compromised | Fail if confirmed compromised, otherwise Warning | T1078.004 |
+| `IOC-RISKEVENT-001` | High-risk detections, and token theft or adversary-in-the-middle detections at any level, in the window (needs Entra ID P2) | Warning | T1550.001 |
+| `IOC-AUDITOFF-001` | Unified audit ingestion switched off, organisation mailbox auditing switched off, mailbox auditing switched off for a mailbox, or a mailbox audit bypass enabled, in the window | Fail | T1562.008 |
 
 **Fail** means the artefact is strongly associated with compromise and should be treated as an incident until explained. **Warning** means the event is often legitimate (a planned secret rotation, an approved admin) and needs a person to confirm it.
 
@@ -60,7 +67,7 @@ A check never reports Pass on incomplete data. If the rules of 3 mailboxes out o
 
 **A clean result is not proof that the tenant is uncompromised.** It covers only what these checks examine, over the window they could see.
 
-Compromise results are not part of the posture score, the framework pass rates or the remediation roadmap. They appear in their own "Signs of compromise" section of the HTML report, on a "Compromise Indicators" sheet in the XLSX, and in the two `*-Compromise-*.csv` files in the assessment folder. The CSV files hold the full event lists; the report shows the first 50 events per check.
+Compromise results are not part of the posture score, the framework pass rates or the remediation roadmap. They appear in their own "Signs of compromise" section of the HTML report, on a "Compromise Indicators" sheet in the XLSX, and in the `*-Compromise-*.csv` files in the assessment folder. The CSV files hold the full event lists; the report shows the first 50 events per check.
 
 ## Limits you should know about
 
@@ -73,7 +80,10 @@ Compromise results are not part of the posture score, the framework pass rates o
 - **Conditional Access detail.** Added exclusions are shown as object ids, not names. Changes to who a policy includes or which controls it grants are not flagged.
 - **Federation noise.** Automatic AD FS token-signing certificate renewals change federation settings too, so they appear under `IOC-FEDERATION-001`.
 - **Partner access.** Granular delegated admin (GDAP) relationships are approved in Partner Center and are not confirmed to appear in the directory audit log. Review standing partner access in the Microsoft 365 admin center under Settings > Partner relationships.
-- **Not covered yet.** Sign-in anomalies, Identity Protection risk signals, and audit logging being switched off are planned as further checks.
+- **Identity Protection is Microsoft's signal.** The risk checks repeat what Entra ID Protection already shows, so the findings sit next to the other indicators. Low-risk users and detections, and risk that was dismissed, are left out. Without Workload Identities Premium, risky service principals can arrive with limited detail.
+- **Audit logging off hides what follows.** Once unified audit ingestion is switched off, later events are not recorded, so the record of switching it off may be the last one. The current audit settings are checked by `EXO-AUDIT-001` and `EXO-AUDIT-002` in the Email section. One search returns at most 50,000 matching records; a busier window reports "not evaluated", so run it again with a shorter `-CompromiseLookbackDays`.
+- **New app registrations.** Registering an application makes the creator its owner. Owner additions by the same account within five minutes of creating the application are left out of `IOC-APPOWNER-001`.
+- **Not covered yet.** Sign-in anomalies outside Identity Protection are not examined.
 
 ## If the hunt finds something
 

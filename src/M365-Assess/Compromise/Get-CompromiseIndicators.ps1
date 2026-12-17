@@ -16,10 +16,19 @@
       IOC-CONSENT-001    Consent or permission grants for high-impact scopes
       IOC-SPCRED-001     Credentials added to applications or service principals
       IOC-ROLEADD-001    Members added to privileged directory roles
+      IOC-APPOWNER-001   Owners added to applications or service principals
       IOC-FEDERATION-001 Domain authentication or federation settings changed
       IOC-CATAMPER-001   Conditional Access policies disabled, deleted or given new exclusions
       IOC-MFAMETHOD-001  Authentication methods registered by another principal or soon after an admin password reset
       IOC-PARTNER-001    Partner relationships or cross-tenant access and sync settings added or changed
+
+    Identity Protection scope (Microsoft Graph, Entra ID P2):
+      IOC-RISKYUSER-001  Users at risk or confirmed compromised
+      IOC-RISKYSP-001    Service principals at risk or confirmed compromised
+      IOC-RISKEVENT-001  High-risk and token-theft risk detections
+
+    Audit log scope (Exchange Online unified audit log):
+      IOC-AUDITOFF-001   Audit logging switched off or bypassed
 
     Every check reports through Add-IndicatorSetting, which only allows a
     clean result when the whole set was examined. A failed or partial query
@@ -27,15 +36,19 @@
     examines; it is not proof that the tenant is uncompromised.
 
     Requires: Exchange Online (View-Only Organization Management) for the mailbox scope;
-    Graph AuditLog.Read.All and Directory.Read.All for the directory scope.
+    Graph AuditLog.Read.All and Directory.Read.All for the directory scope;
+    Graph IdentityRiskyUser.Read.All, IdentityRiskyServicePrincipal.Read.All and
+    IdentityRiskEvent.Read.All for the Identity Protection scope; Exchange Online
+    View-Only Audit Logs (in the Compliance Management role group) for the audit log scope.
 .PARAMETER OutputPath
     Optional path to export results as CSV. If not specified, results are returned to the pipeline.
 .PARAMETER Scope
-    Which half to run: Mailbox, Directory or All (default).
+    Which part to run: Mailbox, Directory, IdentityRisk, AuditLog or All (default).
 .PARAMETER LookbackDays
-    How far back to read the directory audit log. Entra ID keeps these logs for
-    7 days without a premium licence and 30 days with Entra ID P1 or P2, so the
-    effective window is the smaller of this value and the retention period.
+    How far back to read the directory audit log, risk detections and the
+    unified audit log. Entra ID keeps directory audit logs for 7 days without a
+    premium licence and 30 days with Entra ID P1 or P2, so the effective window
+    for the directory scope is the smaller of this value and the retention period.
 .EXAMPLE
     PS> .\Compromise\Get-CompromiseIndicators.ps1 -Scope Mailbox
 
@@ -55,7 +68,7 @@ param(
     [string]$OutputPath,
 
     [Parameter()]
-    [ValidateSet('All', 'Mailbox', 'Directory')]
+    [ValidateSet('All', 'Mailbox', 'Directory', 'IdentityRisk', 'AuditLog')]
     [string]$Scope = 'All',
 
     [Parameter()]
@@ -917,6 +930,78 @@ if ($Scope -in @('All', 'Directory')) {
     }
     Add-IndicatorSetting @settingParams
 
+    # ---- IOC-APPOWNER-001 (#1112) ----
+    # An application owner can add credentials at any time, so a new owner is a
+    # quieter route to the persistence IOC-SPCRED-001 looks for. Creating an app
+    # registration makes the creator its owner; those events are expected and
+    # are left out when the same account created the application just before.
+    $ownerAudit = Get-DirectoryAuditEvent -Since $since -ActivityName @(
+        'Add owner to application'
+        'Add owner to service principal'
+        'Add application'
+    )
+    $appCreated = @{}
+    foreach ($auditEvent in $ownerAudit.Events) {
+        if (-not (Test-AuditActivity -AuditEvent $auditEvent -Name 'Add application')) { continue }
+        $principal = Get-AuditPrincipal -AuditEvent $auditEvent
+        $createdAt = Get-AuditTime -AuditEvent $auditEvent
+        if ($principal.TargetId -and $createdAt) {
+            $appCreated["$($principal.TargetId)|$($principal.ActorId)|$($principal.ActorUpn)"] = $createdAt
+        }
+    }
+    $ownerHits = foreach ($auditEvent in $ownerAudit.Events) {
+        if (Test-AuditActivity -AuditEvent $auditEvent -Name 'Add application') { continue }
+        if (-not (Test-AuditSucceeded -AuditEvent $auditEvent)) { continue }
+
+        $targets = @(Get-AuditValue -Item $auditEvent -Name 'targetResources') | Where-Object { $null -ne $_ }
+        $ownerNames = [System.Collections.Generic.List[string]]::new()
+        $objectNames = [System.Collections.Generic.List[string]]::new()
+        $objectIds = [System.Collections.Generic.List[string]]::new()
+        foreach ($target in $targets) {
+            $type = "$(Get-AuditValue -Item $target -Name 'type')"
+            $upn = "$(Get-AuditValue -Item $target -Name 'userPrincipalName')"
+            $name = "$(Get-AuditValue -Item $target -Name 'displayName')"
+            $id = "$(Get-AuditValue -Item $target -Name 'id')".ToLowerInvariant()
+            if ($upn -or $type -eq 'User') {
+                $ownerNames.Add($(if ($upn) { $upn } elseif ($name) { $name } else { $id }))
+            }
+            else {
+                if ($name) { $objectNames.Add($name) } elseif ($id) { $objectNames.Add($id) }
+                if ($id) { $objectIds.Add($id) }
+            }
+        }
+
+        # Skip the owner entry written when an account registers its own app.
+        $principal = Get-AuditPrincipal -AuditEvent $auditEvent
+        $ownerTime = Get-AuditTime -AuditEvent $auditEvent
+        $isCreatorOwner = $false
+        foreach ($objectId in $objectIds) {
+            $createdAt = $appCreated["$objectId|$($principal.ActorId)|$($principal.ActorUpn)"]
+            if ($createdAt -and $ownerTime -and [math]::Abs(($ownerTime - $createdAt).TotalMinutes) -le 5) { $isCreatorOwner = $true }
+        }
+        if ($isCreatorOwner) { continue }
+
+        $kind = if (Test-AuditActivity -AuditEvent $auditEvent -Name 'Add owner to service principal') { 'service principal' } else { 'application' }
+        $ownerText = if ($ownerNames.Count -gt 0) { $ownerNames -join ', ' } else { 'an owner that could not be identified' }
+        $objectText = if ($objectNames.Count -gt 0) { " '$($objectNames -join ', ')'" } else { '' }
+        ConvertTo-AuditIndicator -AuditEvent $auditEvent -Detail "Owner $ownerText added to $kind$objectText"
+    }
+    $settingParams = @{
+        CheckId            = 'IOC-APPOWNER-001'
+        Category           = 'Directory Indicators'
+        Setting            = 'Owners added to applications and service principals'
+        Coverage           = $ownerAudit.Coverage
+        Indicators         = @($ownerHits)
+        HitStatus          = 'Warning'
+        Window             = $auditWindow
+        RecommendedValue   = 'Every new application or service principal owner matches an approved change'
+        Remediation        = 'Confirm each new owner with the application team. An owner can add a secret or certificate to the application at any time and sign in as it, which keeps access after the user password is reset. If unexpected: remove the owner (Entra admin center > App registrations or Enterprise applications > Owners), check the application for credentials added since (IOC-SPCRED-001), and investigate the actor account.'
+        EvidenceSource     = 'Graph /auditLogs/directoryAudits'
+        PermissionRequired = 'AuditLog.Read.All, Directory.Read.All'
+        Limitations        = "$retentionNote Owners added by an account within five minutes of that same account creating the application are treated as the normal creator entry and not listed. Standing owners added before the window are not shown. $cleanResultNote"
+    }
+    Add-IndicatorSetting @settingParams
+
     # ------------------------------------------------------------------
     # Tampering indicators (#1057). Activity names and categories are kept
     # in this one table; names come from the Entra audit activity reference.
@@ -1098,6 +1183,333 @@ if ($Scope -in @('All', 'Directory')) {
         EvidenceSource     = 'Graph /auditLogs/directoryAudits'
         PermissionRequired = 'AuditLog.Read.All, Directory.Read.All'
         Limitations        = "$retentionNote Covers delegated admin (DAP) partner additions and cross-tenant access and identity sync settings. Granular delegated admin (GDAP) relationships are approved through Partner Center and are not confirmed to appear in this log; review standing partner access under Settings > Partner relationships. $cleanResultNote"
+    }
+    Add-IndicatorSetting @settingParams
+}
+
+# ==================================================================
+# IDENTITY PROTECTION SCOPE (#1056)
+# ==================================================================
+if ($Scope -in @('All', 'IdentityRisk')) {
+    function Get-IdentityRiskItem {
+        <#
+        .SYNOPSIS
+            Reads one Identity Protection collection completely, with coverage.
+        .DESCRIPTION
+            A hunt must read every page or say it could not: a failed or capped
+            read yields incomplete coverage, so the check reports Unknown.
+        #>
+        [CmdletBinding()]
+        [OutputType([PSCustomObject])]
+        param(
+            [Parameter(Mandatory)]
+            [string]$Path,
+
+            [Parameter(Mandatory)]
+            [string]$Filter,
+
+            [Parameter(Mandatory)]
+            [string]$Label
+        )
+
+        $items = [System.Collections.Generic.List[object]]::new()
+        $errors = [System.Collections.Generic.List[string]]::new()
+        $examined = 0
+        $uri = $Path + '?$filter=' + [uri]::EscapeDataString($Filter)
+        try {
+            $response = Invoke-SafeGraphRequest -ExpectCollection -Method GET -Uri $uri -MaxPages 200 -ErrorAction Stop
+            foreach ($item in @($response['value'])) {
+                if ($null -ne $item) { $items.Add($item) }
+            }
+            $examined = 1
+        }
+        catch {
+            $errors.Add("Query for $Label failed: $($_.Exception.Message)")
+        }
+        [PSCustomObject]@{
+            Items    = $items
+            Coverage = New-CollectionCoverage -Scope 'Identity Protection queries' -Total 1 -Examined $examined -Errors $errors
+        }
+    }
+
+    $riskSince = (Get-Date).ToUniversalTime().AddDays(-$LookbackDays).ToString('yyyy-MM-ddTHH:mm:ssZ')
+    $riskCategory = 'Identity Protection Indicators'
+    $riskPortal = 'Entra admin center > Protection > Identity Protection'
+
+    # Entra ID P2 is needed for full risky user and risk detection data. When
+    # the licence cannot be read, the checks still run; a refusal then shows as
+    # Unknown rather than being guessed as NotLicensed.
+    $hasP2 = $null
+    try {
+        $skus = Invoke-SafeGraphRequest -ExpectCollection -Method GET -Uri '/v1.0/subscribedSkus?$select=capabilityStatus,servicePlans' -ErrorAction Stop 3>$null
+        $hasP2 = $false
+        foreach ($sku in @($skus['value'])) {
+            if ((Get-AuditValue -Item $sku -Name 'capabilityStatus') -ne 'Enabled') { continue }
+            foreach ($plan in @(Get-AuditValue -Item $sku -Name 'servicePlans')) {
+                if ((Get-AuditValue -Item $plan -Name 'servicePlanName') -eq 'AAD_PREMIUM_P2') { $hasP2 = $true }
+            }
+        }
+    }
+    catch {
+        Write-Verbose "Could not read licences for Identity Protection: $($_.Exception.Message)"
+    }
+
+    $riskyStateFilter = "riskState eq 'atRisk' or riskState eq 'confirmedCompromised'"
+
+    # ---- IOC-RISKYUSER-001 ----
+    $riskyUserParams = @{
+        CheckId            = 'IOC-RISKYUSER-001'
+        Category           = $riskCategory
+        Setting            = 'Users at risk or confirmed compromised'
+        RecommendedValue   = 'No user is confirmed compromised or at medium or high risk'
+        PermissionRequired = 'IdentityRiskyUser.Read.All'
+    }
+    if ($hasP2 -eq $false) {
+        $settingParams = $riskyUserParams + @{
+            CurrentValue = 'Not evaluated: the tenant has no Entra ID P2 licence'
+            Status       = 'NotLicensed'
+            Remediation  = 'Risky user data needs Entra ID P2 (included in Microsoft 365 E5). Without it, review risky sign-ins in the Entra admin center reports that your licence includes.'
+        }
+        Add-Setting @settingParams
+    }
+    else {
+        $riskyUsers = Get-IdentityRiskItem -Path '/v1.0/identityProtection/riskyUsers' -Filter $riskyStateFilter -Label 'risky users'
+        $confirmed = $false
+        $riskyUserHits = foreach ($user in $riskyUsers.Items) {
+            $state = "$(Get-AuditValue -Item $user -Name 'riskState')"
+            $level = "$(Get-AuditValue -Item $user -Name 'riskLevel')"
+            if ($state -ne 'confirmedCompromised' -and $level -notin @('high', 'medium')) { continue }
+            if ($state -eq 'confirmedCompromised') { $confirmed = $true }
+            $name = "$(Get-AuditValue -Item $user -Name 'userPrincipalName')"
+            if (-not $name) { $name = "$(Get-AuditValue -Item $user -Name 'id')" }
+            $detail = "Risk state $state, level $level"
+            $riskDetail = "$(Get-AuditValue -Item $user -Name 'riskDetail')"
+            if ($riskDetail -and $riskDetail -ne 'none') { $detail += " ($riskDetail)" }
+            [PSCustomObject][ordered]@{
+                Time   = "$(Get-AuditValue -Item $user -Name 'riskLastUpdatedDateTime')"
+                Actor  = 'Entra ID Protection'
+                Target = $name
+                Detail = $detail
+            }
+        }
+        $settingParams = $riskyUserParams + @{
+            Coverage       = $riskyUsers.Coverage
+            Indicators     = @($riskyUserHits)
+            HitStatus      = if ($confirmed) { 'Fail' } else { 'Warning' }
+            Window         = 'current risk state'
+            Remediation    = "Investigate each user in $riskPortal > Risky users. For a real compromise: reset the password, revoke sessions, review MFA methods and inbox rules, then confirm compromise so Microsoft learns from it. Dismiss the risk only after the investigation shows it was benign."
+            EvidenceSource = 'Graph /identityProtection/riskyUsers'
+            Limitations    = "Lists users currently at medium or high risk and users confirmed compromised; low-risk users and users whose risk was already remediated or dismissed are not listed. $cleanResultNote"
+        }
+        Add-IndicatorSetting @settingParams
+    }
+
+    # ---- IOC-RISKYSP-001 ----
+    # Workload Identities Premium gives full detail; tenants without it still get
+    # the detections with less detail, so this check is never NotLicensed.
+    $riskySps = Get-IdentityRiskItem -Path '/v1.0/identityProtection/riskyServicePrincipals' -Filter $riskyStateFilter -Label 'risky service principals'
+    $spConfirmed = $false
+    $riskySpHits = foreach ($servicePrincipal in $riskySps.Items) {
+        $state = "$(Get-AuditValue -Item $servicePrincipal -Name 'riskState')"
+        $level = "$(Get-AuditValue -Item $servicePrincipal -Name 'riskLevel')"
+        if ($state -eq 'confirmedCompromised') { $spConfirmed = $true }
+        $name = "$(Get-AuditValue -Item $servicePrincipal -Name 'displayName')"
+        $appId = "$(Get-AuditValue -Item $servicePrincipal -Name 'appId')"
+        if (-not $name) { $name = $appId }
+        $detail = "Risk state $state, level $level"
+        if ($appId) { $detail += ", app ID $appId" }
+        [PSCustomObject][ordered]@{
+            Time   = "$(Get-AuditValue -Item $servicePrincipal -Name 'riskLastUpdatedDateTime')"
+            Actor  = 'Entra ID Protection'
+            Target = $name
+            Detail = $detail
+        }
+    }
+    $settingParams = @{
+        CheckId            = 'IOC-RISKYSP-001'
+        Category           = $riskCategory
+        Setting            = 'Service principals at risk or confirmed compromised'
+        Coverage           = $riskySps.Coverage
+        Indicators         = @($riskySpHits)
+        HitStatus          = if ($spConfirmed) { 'Fail' } else { 'Warning' }
+        Window             = 'current risk state'
+        RecommendedValue   = 'No service principal is at risk or confirmed compromised'
+        Remediation        = "Investigate each service principal in $riskPortal > Risky workload identities. For a real compromise: remove credentials you did not add, rotate the rest, review the permissions and sign-in logs of the application, and disable it if it is not needed."
+        EvidenceSource     = 'Graph /identityProtection/riskyServicePrincipals'
+        PermissionRequired = 'IdentityRiskyServicePrincipal.Read.All'
+        Limitations        = "Full detail on risky service principals needs Workload Identities Premium; without it detections can arrive with limited detail. Risk that was remediated or dismissed is not listed. $cleanResultNote"
+    }
+    Add-IndicatorSetting @settingParams
+
+    # ---- IOC-RISKEVENT-001 ----
+    $riskEventParams = @{
+        CheckId            = 'IOC-RISKEVENT-001'
+        Category           = $riskCategory
+        Setting            = 'High-risk and token-theft risk detections'
+        RecommendedValue   = 'Every high-risk or token-theft detection has been investigated'
+        PermissionRequired = 'IdentityRiskEvent.Read.All'
+    }
+    if ($hasP2 -eq $false) {
+        $settingParams = $riskEventParams + @{
+            CurrentValue = 'Not evaluated: the tenant has no Entra ID P2 licence'
+            Status       = 'NotLicensed'
+            Remediation  = 'Risk detections need Entra ID P2 (included in Microsoft 365 E5). Without it, review risky sign-ins in the Entra admin center reports that your licence includes.'
+        }
+        Add-Setting @settingParams
+    }
+    else {
+        # Token theft and adversary-in-the-middle are reported at any risk level.
+        $tokenTheftTypes = @('anomalousToken', 'tokenIssuerAnomaly', 'attackerinTheMiddle')
+        $detections = Get-IdentityRiskItem -Path '/v1.0/identityProtection/riskDetections' -Filter "detectedDateTime ge $riskSince" -Label 'risk detections'
+        $detectionHits = foreach ($detection in $detections.Items) {
+            $type = "$(Get-AuditValue -Item $detection -Name 'riskEventType')"
+            $level = "$(Get-AuditValue -Item $detection -Name 'riskLevel')"
+            $state = "$(Get-AuditValue -Item $detection -Name 'riskState')"
+            if ($state -eq 'dismissed') { continue }
+            if ($level -ne 'high' -and $type -notin $tokenTheftTypes) { continue }
+            $location = Get-AuditValue -Item $detection -Name 'location'
+            $place = @("$(Get-AuditValue -Item $location -Name 'city')", "$(Get-AuditValue -Item $location -Name 'countryOrRegion')") | Where-Object { $_ }
+            $detail = "$type, level $level, state $state"
+            if ($place) { $detail += ", from $($place -join ', ')" }
+            $name = "$(Get-AuditValue -Item $detection -Name 'userPrincipalName')"
+            if (-not $name) { $name = "$(Get-AuditValue -Item $detection -Name 'userId')" }
+            [PSCustomObject][ordered]@{
+                Time      = "$(Get-AuditValue -Item $detection -Name 'detectedDateTime')"
+                Actor     = 'Entra ID Protection'
+                Target    = $name
+                Detail    = $detail
+                IpAddress = "$(Get-AuditValue -Item $detection -Name 'ipAddress')"
+            }
+        }
+        $settingParams = $riskEventParams + @{
+            Coverage       = $detections.Coverage
+            Indicators     = @($detectionHits)
+            HitStatus      = 'Warning'
+            Window         = "the last $LookbackDays days"
+            Remediation    = "Investigate each detection in $riskPortal > Risk detections. A token-theft or adversary-in-the-middle detection means a session token may be in an attacker's hands: revoke the user's sessions, reset the password, and review what the account did from the flagged IP address."
+            EvidenceSource = 'Graph /identityProtection/riskDetections'
+            Limitations    = "Lists high-risk detections and token-theft or adversary-in-the-middle detections at any level; dismissed detections are left out. Entra keeps risk detections for 90 days. $cleanResultNote"
+        }
+        Add-IndicatorSetting @settingParams
+    }
+}
+
+# ==================================================================
+# AUDIT LOG SCOPE (#1110)
+# ==================================================================
+if ($Scope -in @('All', 'AuditLog')) {
+    $auditEnd = (Get-Date).ToUniversalTime()
+    $auditStart = $auditEnd.AddDays(-$LookbackDays)
+    $maxAuditRecords = 50000
+    $ualRecords = [System.Collections.Generic.List[object]]::new()
+    $ualErrors = [System.Collections.Generic.List[string]]::new()
+    $ualTotal = 0
+
+    $searchAvailable = $true
+    try { $null = Get-Command -Name Search-UnifiedAuditLog -ErrorAction Stop }
+    catch {
+        $searchAvailable = $false
+        $ualErrors.Add('Search-UnifiedAuditLog is not available in this Exchange Online session.')
+    }
+
+    if ($searchAvailable) {
+        $searchParams = @{
+            StartDate      = $auditStart
+            EndDate        = $auditEnd
+            RecordType     = 'ExchangeAdmin'
+            Operations     = @('Set-AdminAuditLogConfig', 'Set-OrganizationConfig', 'Set-Mailbox', 'Set-MailboxAuditBypassAssociation')
+            ResultSize     = 5000
+            SessionId      = [guid]::NewGuid().ToString()
+            SessionCommand = 'ReturnLargeSet'
+            ErrorAction    = 'Stop'
+        }
+        try {
+            $expected = $null
+            # ReturnLargeSet serves up to 50,000 records in pages of 5,000.
+            for ($page = 1; $page -le 10; $page++) {
+                $batch = @(Invoke-ExoWithRetry -ScriptBlock { Search-UnifiedAuditLog @searchParams } | Where-Object { $null -ne $_ })
+                if ($batch.Count -eq 0) { break }
+                if ($null -eq $expected) { $expected = [int]$batch[0].ResultCount }
+                foreach ($record in $batch) { $ualRecords.Add($record) }
+                if ($ualRecords.Count -ge $expected) { break }
+            }
+            $ualTotal = if ($null -eq $expected) { 0 } else { $expected }
+            if ($ualTotal -gt $maxAuditRecords) {
+                $ualErrors.Add("The search matched $ualTotal records, more than the $maxAuditRecords the audit log returns in one search. Run again with a shorter -CompromiseLookbackDays.")
+            }
+            elseif ($ualRecords.Count -lt $ualTotal) {
+                $ualErrors.Add("The search returned $($ualRecords.Count) of $ualTotal matching records.")
+            }
+        }
+        catch {
+            $ualErrors.Add("Unified audit log search failed: $($_.Exception.Message)")
+        }
+    }
+
+    $getParameter = {
+        param($data, $name)
+        foreach ($parameter in @($data.Parameters)) {
+            if ($null -ne $parameter -and "$($parameter.Name)" -eq $name) { return "$($parameter.Value)" }
+        }
+        return $null
+    }
+    $isFalse = { param($value) "$value" -match '^\$?(false|0)$' }
+    $isTrue = { param($value) "$value" -match '^\$?(true|1)$' }
+
+    $auditOffHits = [System.Collections.Generic.List[object]]::new()
+    $parsed = 0
+    $parseErrors = 0
+    foreach ($record in $ualRecords) {
+        try { $data = "$($record.AuditData)" | ConvertFrom-Json -ErrorAction Stop }
+        catch { $parseErrors++; continue }
+        $parsed++
+        if ("$($data.ResultStatus)" -eq 'False') { continue }
+
+        $operation = "$($data.Operation)"
+        $identity = & $getParameter $data 'Identity'
+        if (-not $identity) { $identity = "$($data.ObjectId)" }
+        $detail = $null
+        switch ($operation) {
+            'Set-AdminAuditLogConfig' {
+                if (& $isFalse (& $getParameter $data 'UnifiedAuditLogIngestionEnabled')) { $detail = 'Unified audit log ingestion switched off'; $identity = 'organisation' }
+            }
+            'Set-OrganizationConfig' {
+                if (& $isTrue (& $getParameter $data 'AuditDisabled')) { $detail = 'Mailbox auditing switched off for the organisation'; $identity = 'organisation' }
+            }
+            'Set-Mailbox' {
+                if (& $isFalse (& $getParameter $data 'AuditEnabled')) { $detail = 'Mailbox auditing switched off for this mailbox' }
+            }
+            'Set-MailboxAuditBypassAssociation' {
+                if (& $isTrue (& $getParameter $data 'AuditBypassEnabled')) { $detail = 'Mailbox audit bypass enabled, so this account''s mailbox actions are not logged' }
+            }
+        }
+        if ($detail) {
+            $auditOffHits.Add([PSCustomObject][ordered]@{
+                    Time      = "$($data.CreationTime)"
+                    Actor     = "$($data.UserId)"
+                    Target    = "$identity"
+                    Detail    = $detail
+                    IpAddress = "$($data.ClientIP)"
+                })
+        }
+    }
+    if ($parseErrors -gt 0) { $ualErrors.Add("$parseErrors audit record(s) could not be read.") }
+    $examinedRecords = [math]::Min($parsed, $ualTotal)
+    $ualCoverage = New-CollectionCoverage -Scope 'audit records' -Total $ualTotal -Examined $examinedRecords -Errors $ualErrors
+
+    $settingParams = @{
+        CheckId            = 'IOC-AUDITOFF-001'
+        Category           = 'Audit Log Indicators'
+        Setting            = 'Audit logging switched off or bypassed'
+        Coverage           = $ualCoverage
+        Indicators         = $auditOffHits
+        HitStatus          = 'Fail'
+        Window             = "the last $LookbackDays days"
+        RecommendedValue   = 'Audit logging stays on for the organisation and every mailbox'
+        Remediation        = 'Turning audit logging off is a common way to hide what happens next. Confirm each change with the person who made it. If unexpected: turn auditing back on (Set-AdminAuditLogConfig -UnifiedAuditLogIngestionEnabled $true, Set-OrganizationConfig -AuditDisabled $false, Set-Mailbox -AuditEnabled $true, Set-MailboxAuditBypassAssociation -AuditBypassEnabled $false), reset the actor account, and treat the time since the change as unaudited.'
+        EvidenceSource     = 'Search-UnifiedAuditLog (ExchangeAdmin)'
+        PermissionRequired = 'Exchange Online: View-Only Audit Logs (Compliance Management role group)'
+        Limitations        = "Once unified audit ingestion is switched off, later events are not recorded, so this search cannot see them; the record of switching it off may be the last one. The current settings are checked by EXO-AUDIT-001 and EXO-AUDIT-002. $cleanResultNote"
     }
     Add-IndicatorSetting @settingParams
 }

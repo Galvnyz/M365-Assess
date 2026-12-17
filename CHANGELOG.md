@@ -6,6 +6,24 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ### Added
 
+- **Compromise Indicators completed (#1054)**: five more hunt checks, so the section
+  now covers all 16 planned indicators.
+  - `IOC-APPOWNER-001` (#1112): owners added to applications and service principals
+    in the window, leaving out the owner entry written when an account registers its
+    own app. Directory audit log, no new permission.
+  - `IOC-RISKYUSER-001`, `IOC-RISKYSP-001`, `IOC-RISKEVENT-001` (#1056): Entra ID
+    Protection users at risk or confirmed compromised, risky service principals, and
+    high-risk or token-theft detections. Read in full (no first-page sampling); users
+    and detections report NotLicensed without Entra ID P2. Adds
+    `IdentityRiskyUser.Read.All`, `IdentityRiskyServicePrincipal.Read.All` and
+    `IdentityRiskEvent.Read.All` to the opt-in Compromise section only.
+  - `IOC-AUDITOFF-001` (#1110): unified audit ingestion, organisation mailbox auditing
+    or a mailbox's auditing switched off, or a mailbox audit bypass enabled, in the
+    window. Searches the unified audit log (`ExchangeAdmin` records); more than 50,000
+    matches or a failed search reports Unknown. Adds `Compliance Management` (View-Only
+    Audit Logs) to the Compromise section's Exchange role groups.
+  - Two new Compromise collectors run these: Identity Protection (Graph) and Audit Log
+    (Exchange Online). App registrations need `Grant-M365AssessConsent` re-run once.
 - **`Grant-M365AssessPowerPlatformAccess` setup cmdlet**: registers the assessment app
   as a Power Platform management app, the one-time step the `PowerPlatform` section
   needs. Installs the Power Apps admin module on request (`-InstallModule`), signs in
