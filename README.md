@@ -12,14 +12,14 @@
 [![PowerShell 7.6+](https://img.shields.io/badge/PowerShell-7.6%2B-2864ff?labelColor=16243a)](https://learn.microsoft.com/en-us/powershell/scripting/install/installing-powershell-on-windows)
 [![MIT license](https://img.shields.io/badge/license-MIT-00796e?labelColor=16243a)](LICENSE)
 
-**[Get started](#get-started)** &nbsp; · &nbsp; **[Sample report](docs/sample-report/_Example-Report.html)** &nbsp; · &nbsp; **[Documentation](docs/INDEX.md)** &nbsp; · &nbsp; **[Changelog](CHANGELOG.md)**
+**[Get started](#get-started)** &nbsp; · &nbsp; **[Sample report](docs/sample-report/_Example-Report.html)** &nbsp; · &nbsp; **[Documentation](https://github.com/Galvnyz/M365-Assess/wiki)** &nbsp; · &nbsp; **[Changelog](CHANGELOG.md)**
 
 </div>
 
 **M365 Assess** checks your Microsoft 365 tenant from PowerShell without changing its settings. Open the offline report to see what needs attention first, inspect the evidence behind a finding, and decide which fixes to tackle next.
 
 <!-- registry-stats:summary:begin -->
-**319 security checks** · **20 compliance frameworks** · [Explore coverage](docs/reference/COVERAGE.md)
+**319 security checks** · **20 compliance frameworks** · [Explore coverage](https://github.com/Galvnyz/M365-Assess/wiki/Coverage)
 <!-- registry-stats:summary:end -->
 
 ## Get started
@@ -38,7 +38,7 @@ Invoke-M365Assessment
 
 </details>
 
-The Gallery install includes the required Microsoft Graph modules. Some sections need additional modules, including `ExchangeOnlineManagement` for email checks. Install `ImportExcel` for the Excel compliance matrix. See the [setup guide](docs/user/QUICKSTART.md) for prerequisites and installation from source.
+The Gallery install includes the required Microsoft Graph modules. Some sections need additional modules, including `ExchangeOnlineManagement` for email checks. Install `ImportExcel` for the Excel compliance matrix. See the [setup guide](https://github.com/Galvnyz/M365-Assess/wiki/Quickstart) for prerequisites and installation from source.
 
 The default run covers the tenant, Entra ID, licensing, Exchange Online, Intune, security, collaboration, Power BI, Power Platform and hybrid identity. To focus on identity and email, replace the example tenant with your own.
 
@@ -46,7 +46,7 @@ The default run covers the tenant, Entra ID, licensing, Exchange Online, Intune,
 Invoke-M365Assessment -TenantId 'contoso.onmicrosoft.com' -Section Identity,Email
 ```
 
-Use `-DryRun` to preview the selected collectors and permissions without connecting. See [available sections](docs/user/RUN.md#available-sections), [authentication options](docs/user/AUTHENTICATION.md) and [required permissions](docs/reference/PERMISSIONS.md).
+Use `-DryRun` to preview the selected collectors and permissions without connecting. See [available sections](https://github.com/Galvnyz/M365-Assess/wiki/Running-an-Assessment#available-sections), [authentication options](https://github.com/Galvnyz/M365-Assess/wiki/Authentication) and [required permissions](https://github.com/Galvnyz/M365-Assess/wiki/Permissions).
 
 ## Explore the report
 
@@ -61,7 +61,7 @@ Download the [sample HTML report](docs/sample-report/_Example-Report.html) and o
 | Check whether collection finished | Review the collection status and run logs for skipped or failed collectors. |
 | Decide what to fix first | Review **Executive briefing**, then open the **Remediation roadmap** for the order and estimated effort. |
 | Verify a recommendation | Search **All findings** by name or check ID and expand a row to compare observed and recommended settings. |
-| Prepare for an audit | Open **Frameworks** to review gaps against CIS, NIST, SOC 2 and other standards. The [compliance guide](docs/user/COMPLIANCE.md) explains coverage and the Excel matrix. |
+| Prepare for an audit | Open **Frameworks** to review gaps against CIS, NIST, SOC 2 and other standards. The [compliance guide](https://github.com/Galvnyz/M365-Assess/wiki/Compliance-Frameworks) explains coverage and the Excel matrix. |
 
 <details>
 <summary>Preview framework coverage and findings</summary>
@@ -73,17 +73,17 @@ Download the [sample HTML report](docs/sample-report/_Example-Report.html) and o
 Each run saves the HTML report, CSV evidence and logs in a timestamped folder. The report includes the assessment data, so you can read it without a server or a connection to the tenant.
 
 > [!IMPORTANT]
-> Treat your assessment files as confidential. Reports and exports can include user identifiers, mailbox details, role assignments and policy settings. Review [data handling](docs/reference/DATA-HANDLING.md) before sharing.
+> Treat your assessment files as confidential. Reports and exports can include user identifiers, mailbox details, role assignments and policy settings. Review [data handling](https://github.com/Galvnyz/M365-Assess/wiki/Data-Handling) before sharing.
 
 ## Documentation
 
 | Task | Guides |
 | --- | --- |
-| Plan a run | [Scope](docs/user/SCOPE.md) · [Quickstart](docs/user/QUICKSTART.md) · [GCC High](docs/user/GCC-HIGH-SETUP.md) |
-| Run or automate an assessment | [Execution guide](docs/user/RUN.md) · [Authentication](docs/user/AUTHENTICATION.md) · [Permissions](docs/reference/PERMISSIONS.md) |
-| Review results | [Report walkthrough](docs/user/REPORT-USER-GUIDE.md) · [Opt-in report preview](docs/user/REPORT-MIGRATION.md) · [Finding statuses](docs/user/UNDERSTANDING-RESULTS.md) · [Scoring](docs/user/SCORING.md) |
-| Follow up | [First remediation](docs/user/FIRST-REMEDIATION.md) · [Assessor decisions](docs/user/ASSESSOR-DECISIONS.md) · [Evidence packages](docs/user/EVIDENCE-PACKAGE.md) |
-| Get help | [Compatibility](docs/reference/COMPATIBILITY.md) · [Troubleshooting](docs/user/TROUBLESHOOTING.md) · [Full documentation](docs/INDEX.md) |
+| Plan a run | [Scope](https://github.com/Galvnyz/M365-Assess/wiki/Scope) · [Quickstart](https://github.com/Galvnyz/M365-Assess/wiki/Quickstart) · [GCC High](https://github.com/Galvnyz/M365-Assess/wiki/GCC-High-Setup) |
+| Run or automate an assessment | [Execution guide](https://github.com/Galvnyz/M365-Assess/wiki/Running-an-Assessment) · [Authentication](https://github.com/Galvnyz/M365-Assess/wiki/Authentication) · [Permissions](https://github.com/Galvnyz/M365-Assess/wiki/Permissions) |
+| Review results | [Report walkthrough](https://github.com/Galvnyz/M365-Assess/wiki/Report-Guide) · [Opt-in report preview](https://github.com/Galvnyz/M365-Assess/wiki/Report-Preview) · [Finding statuses](https://github.com/Galvnyz/M365-Assess/wiki/Understanding-Results) · [Scoring](https://github.com/Galvnyz/M365-Assess/wiki/Scoring) |
+| Follow up | [First remediation](https://github.com/Galvnyz/M365-Assess/wiki/First-Remediation) · [Assessor decisions](https://github.com/Galvnyz/M365-Assess/wiki/Assessor-Decisions) · [Evidence packages](https://github.com/Galvnyz/M365-Assess/wiki/Evidence-Package) |
+| Get help | [Compatibility](https://github.com/Galvnyz/M365-Assess/wiki/Module-Compatibility) · [Troubleshooting](https://github.com/Galvnyz/M365-Assess/wiki/Troubleshooting) · [Full documentation](https://github.com/Galvnyz/M365-Assess/wiki) |
 
 For command help, run `Get-Help Invoke-M365Assessment -Full` after installation.
 
