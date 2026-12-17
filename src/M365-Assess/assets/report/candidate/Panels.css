@@ -1,0 +1,88 @@
+.shell-dialog {
+  color: var(--ink); background: var(--panel); padding: 0; border: 1px solid var(--line);
+  border-radius: var(--radius); width: min(600px, 94vw); max-height: 92vh; max-height: 92dvh;
+  overscroll-behavior: contain;
+}
+.shell-dialog::backdrop { background: rgb(0 12 26 / .58) }
+body:has(.shell-dialog[open]) { overflow: hidden }
+.dialog-inner { padding: 24px; min-height: 100%; position: relative }
+.dialog-inner > h2 { margin: 6px 42px 20px 0 }
+.dialog-close { position: absolute; inset: 15px 14px auto auto; z-index: 2 }
+.shell-dialog.drawer {
+  margin: 0 0 0 auto; width: min(650px, 100%); max-width: 100%;
+  height: 100%; max-height: 100%; border: none; border-radius: 0;
+}
+.drawer .dialog-inner { padding: 0 }
+.drawer .index-page { padding: 24px }
+.drawer .index-page .eyebrow { padding-right: 44px; align-self: stretch }
+.display-option {
+  display: flex; justify-content: space-between; gap: 12px; align-items: center; flex-wrap: wrap;
+  padding: 15px 0; border-top: 1px solid var(--rule);
+}
+.display-option select { min-width: min(12rem, 100%) }
+.search-line { display: flex; align-items: center; gap: 4px; margin-bottom: 12px }
+.search-line input { flex: 1 }
+.shell-dialog textarea { display: block; width: 100%; margin-top: 1em }
+.match-list { margin-block: 12px }
+.match { display: grid; grid-template-columns: 100%; justify-items: start; gap: 4px; width: 100%; padding: 9px; border-radius: 8px }
+.match span, .result-line small { display: block; color: var(--muted); font-size: .85rem }
+.match[aria-current=true] { background: var(--highlight); box-shadow: inset 3px 0 var(--accent) }
+.result-line:hover, .match:hover { background: var(--soft) }
+.shell-toast:not(:empty) {
+  position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
+  padding: 10px 16px; background: var(--ink); color: var(--bg); border-radius: 8px; z-index: 5;
+}
+.index-page { display: flex; flex-direction: column; align-items: flex-start; gap: 18px }
+.index-page :is(section, .card, .tabs) { width: 100% }
+.result-index { width: 100%; margin-block: 10px }
+.result-line {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 12px;
+  justify-items: start; align-items: center; padding: var(--row) 6px; width: 100%;
+  border-top: 1px solid var(--line);
+}
+.result-line strong { display: block; margin-bottom: 3px }
+@media (max-width: 76em) {
+  .nav-layout { flex-wrap: wrap; padding-top: 10px }
+  .nav-layout nav { order: 3; flex-basis: 100%; justify-content: center; gap: 0 5vw; min-height: 45px }
+  .nav-layout nav a { min-height: 42px }
+}
+@media (max-width: 52em) {
+  .nav-layout nav { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 8px }
+  .nav-layout nav a { justify-content: center }
+  .nav-layout { gap: 6px }
+  .brand { font-size: .9rem; gap: 5px }
+  .nav-layout kbd, .print-view span, .preview-label { display: none }
+  .brand img { width: 23px; height: 23px }
+  .shell-tools { gap: 2px }
+  .print-view { padding: 8px }
+  .card, .dialog-inner, .drawer .index-page { padding: 16px }
+  .dialog-close { inset: 8px 7px auto auto }
+  .report-context { margin: 18px 0 }
+  h1 { font-size: 1.8rem }
+}
+@media (max-width: 26em) {
+  .nav-layout nav a { font-size: .78rem }
+  :root[data-text-scale]:not([data-text-scale=normal]) .nav-layout nav { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  .report-context time { white-space: normal }
+  .search-line { flex-wrap: wrap }
+  .search-line input { flex-basis: 100% }
+  .result-line { grid-template-columns: 1fr auto }
+  .result-line svg { display: none }
+}
+@media (forced-colors: active) {
+  .nav-layout nav a[aria-current], .tabs button[aria-pressed=true] { text-decoration: underline }
+  button { border: 1px solid ButtonText }
+  :focus-visible { outline: 3px solid Highlight }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important }
+}
+@media print {
+  :root[data-mode] { color-scheme: light; --bg: white; --ink: black; font-size: 10pt }
+  body:has(.shell-dialog[open]) { overflow: visible }
+  .masthead nav, .shell-tools, .shell-link, .shell-dialog, .shell-toast, .skip-content { display: none }
+  .nav-layout { min-height: auto; padding-bottom: 12pt }
+  .shell-wrap { width: 100% }
+  .table-wrap { overflow: visible }
+  .card, .result-line, tr { break-inside: avoid }
+}

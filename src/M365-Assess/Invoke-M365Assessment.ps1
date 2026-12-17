@@ -84,6 +84,9 @@
 .PARAMETER WhiteLabel
     Strips all M365-Assess and GitHub identity from the report (hides the GitHub
     link and open-source attribution in the React app).
+.PARAMETER CandidateReport
+    Generate the experimental HTML report for offline comparison. Defaults to the
+    current renderer. Use a separate assessment folder for candidate validation.
 .PARAMETER CompactReport
     Omit cover page, executive summary, and compliance overview from the HTML
     report. Produces a lean, findings-focused report. Automatically set by
@@ -386,7 +389,10 @@ param(
             catch { Write-Verbose "Profile completer: $_" }
         }
     })]
-    [string]$ConnectionProfile
+    [string]$ConnectionProfile,
+
+    [Parameter(DontShow)]
+    [switch]$CandidateReport
 )
 
 $ErrorActionPreference = 'Stop'
@@ -1555,7 +1561,12 @@ if (Test-Path -Path $reportScriptPath) {
         $reportParams['ReportTheme']   = $ReportTheme
         $reportParams['ReportDensity'] = $ReportDensity
         if ($WhiteLabel)        { $reportParams['WhiteLabel']        = $true }
-        if ($CompactReport)     { $reportParams['CompactReport']     = $true }
+        if ($CandidateReport) {
+            $reportParams['CandidateReport'] = $true
+            # Forward explicit false so standalone QuickScan defaults cannot erase the opt-out.
+            $reportParams['CompactReport'] = [bool]$CompactReport
+        }
+        elseif ($CompactReport) { $reportParams['CompactReport'] = $true }
         if ($OpenReport)        { $reportParams['OpenReport']        = $true }
         if ($QuickScan)         { $reportParams['QuickScan']         = $true }
         if ($IncludeTrend)      { $reportParams['IncludeTrend']      = $true }
