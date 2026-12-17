@@ -160,7 +160,7 @@ function ConvertTo-OscalAssessmentResults {
         if ($baseId -like 'IOC-*') { continue }   # compromise hunt results are not control evidence
         $reg = $Registry[$baseId]
         $fwEntry = if ($reg -and $reg.frameworks) { $reg.frameworks[$Framework] } else { $null }
-        $rawIds = if ($fwEntry -and $fwEntry.controlId) { @(([string]$fwEntry.controlId) -split ';') } else { @() }
+        $rawIds = @(if ($fwEntry -and $fwEntry.controlId) { ([string]$fwEntry.controlId) -split ';' })
         $controlIds = @($rawIds | ForEach-Object { ConvertTo-OscalControlId -ControlId $_ } | Where-Object { $_ } | Select-Object -Unique)
         if ($controlIds.Count -eq 0) { $unmapped++; continue }
 
