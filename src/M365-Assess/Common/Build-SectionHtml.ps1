@@ -146,10 +146,9 @@ function Get-ReportSectionData {
             #
             # Identifier convention (see #733): Invoke-M365Assessment passes the tenant DOMAIN
             # as -TenantId to Export-AssessmentBaseline, so baselines are named with the full
-            # domain suffix (e.g. 'auto-20260424-164223_dz9m.com'). The trend filter must use
-            # the same convention. DefaultDomain from the tenant CSV is authoritative; the log's
-            # Domain: line is a short-form variant (e.g. 'dz9m' without TLD) so is used only as
-            # a last resort fallback. TenantId (GUID) only matches hand-labelled GUID fixtures.
+            # domain suffix (e.g. 'auto-20260424-164223_contoso.com'). Match on DefaultDomain
+            # from the tenant CSV first. The log may contain only 'contoso', so use it as a
+            # last resort. TenantId (GUID) only matches hand-labelled GUID fixtures.
             if (-not $BaselinesRoot) { $baselinesRoot = Join-Path -Path (Split-Path -Parent $AssessmentFolder) -ChildPath 'Baselines' }
             $tenantIdForTrend = if ($tenantData -and @($tenantData).Count -gt 0 -and $tenantData[0].DefaultDomain) { $tenantData[0].DefaultDomain }
                                 elseif ($reportDomainPrefix)                                                        { $reportDomainPrefix }

@@ -633,7 +633,7 @@ Describe 'Build-ReportData' {
         }
 
         It 'should normalize US-locale CreatedDateTime to ISO yyyy-MM-dd (#692)' {
-            # Reproduces the dz9m.com bug: US-locale "M/D/YYYY H:MM:SS" was sliced to 10 chars
+            # The US-locale timestamp "M/D/YYYY H:MM:SS" was sliced to 10 chars
             # in the report, yielding "2/3/2024 8" (mid-hour truncation). After normalization,
             # the data bridge always emits ISO so slice(0,10) is safe.
             $tenant = [PSCustomObject]@{ OrgDisplayName='Contoso'; TenantId='abc'; DefaultDomain='contoso.com'; CreatedDateTime='2/3/2024 8:30:00 AM' }
