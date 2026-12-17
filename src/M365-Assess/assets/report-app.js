@@ -7223,10 +7223,14 @@ function App() {
     document.documentElement.dataset.mode = mode;
     document.documentElement.dataset.density = density;
     document.documentElement.dataset.textScale = textScale;
-    localStorage.setItem('m365-theme', theme);
-    localStorage.setItem('m365-mode', mode);
-    localStorage.setItem('m365-density', density);
-    localStorage.setItem('m365-text-scale', textScale);
+    try {
+      localStorage.setItem('m365-theme', theme);
+      localStorage.setItem('m365-mode', mode);
+      localStorage.setItem('m365-density', density);
+      localStorage.setItem('m365-text-scale', textScale);
+    } catch {
+      // file:// or browser policy can deny access. Keep the current in-memory preferences.
+    }
   }, [theme, mode, density, textScale]);
   useEffect(() => {
     try {
