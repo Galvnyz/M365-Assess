@@ -64,11 +64,14 @@ If any file has been modified post-extraction, the comparison fails. The manifes
 
 | Category | Pattern | Replaced with |
 |---|---|---|
-| UPNs / email addresses | `[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}` | `<user-{16-hex}>` |
+| UPNs / email addresses (guest `#EXT#` UPNs included) | `[A-Za-z0-9._%+#-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}` | `<user-{16-hex}>` |
+| Tenant domains | Verified, default and initial domains, plus the `<prefix>.sharepoint.com`, `-admin` and `-my` hosts | `<domain-{16-hex}>` |
 | IPv4 addresses | Standard 4-octet form | `<ip-{16-hex}>` |
 | IPv6 addresses | Full and `::`-compact forms | `<ip-{16-hex}>` |
 | GUIDs | `8-4-4-4-12` format | `<guid-{16-hex}>` |
-| Tenant display name | Literal match (case-insensitive) | `<tenant>` |
+| Tenant display name | Literal match (case-insensitive) of the organization name and the tenant prefix | `<tenant>` |
+
+The tenant names and domains come from the run itself: the organization name, verified domains and default domain in `01-Tenant-Info.csv`, plus any `-TenantDisplayName` / `-TenantDomains` passed to `Export-EvidencePackage`.
 
 Tokens are keyed hashes: `HMAC-SHA-256(key, value.ToLowerInvariant())` truncated to 16 hex characters, with a random key generated for each package and never stored. The same plaintext always produces the same token within a package, which preserves join keys for cross-finding correlation:
 
@@ -88,7 +91,7 @@ The auditor can reason about the user's posture without knowing the underlying U
 
 ### What is NOT redacted
 
-- **Display names and free text.** Redaction is pattern based. A person's display name, a group or application name, or a domain written without an address does not match any pattern and is left as it is. Review the package before sharing it outside your organisation.
+- **Display names and free text.** Redaction is pattern based. A person's display name, or a group or application name does not match any pattern and is left as it is. Domains other than the tenant's own are also left as they are. Review the package before sharing it outside your organisation.
 - **CheckId values** -- these are public registry identifiers, not tenant-specific.
 - **Setting names, framework controlIds, remediation guidance** -- all from the public control registry.
 

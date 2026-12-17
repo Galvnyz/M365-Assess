@@ -215,6 +215,13 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ### Fixed
 
+- **Redacted evidence packages leaked tenant identifiers (#1197)**. Guest UPNs
+  (`#EXT#`) now match the address rule; the tenant's verified, default and initial
+  domains (and its SharePoint hosts) are replaced with `<domain-…>` tokens; and the real
+  organization name is redacted, not only the onmicrosoft prefix. Names and domains are
+  read from the run's `01-Tenant-Info.csv`. Redaction functions take `-TenantDomains`
+  and several `-TenantDisplayName` values.
+
 - **Compromise collectors no longer backfill each other's checks**: the four Compromise
   collectors run one script in different modes. When one went Partial (for example
   Identity Protection without its scopes), the not-evaluated backfill added Unknown rows

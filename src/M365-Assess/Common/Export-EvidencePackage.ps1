@@ -28,9 +28,15 @@
     if its data cannot be redacted. Redaction is pattern based (addresses,
     IPs, GUIDs, tenant display name); it does not remove display names.
 .PARAMETER TenantDisplayName
-    When -Redact is set, all case-insensitive occurrences of this string
+    When -Redact is set, all case-insensitive occurrences of these strings
     are replaced with <tenant>. Pass the actual tenant display name from
-    the run; leave empty to skip that pass.
+    the run; the organization name in the Tenant Information CSV is added
+    automatically.
+.PARAMETER TenantDomains
+    When -Redact is set, every occurrence of these domains outside an address
+    is replaced with a <domain-...> token. The verified domains, default domain
+    and organization name recorded in the run's Tenant Information CSV are
+    added automatically.
 .OUTPUTS
     [string] Full path to the written ZIP.
 #>
@@ -53,7 +59,10 @@ function Export-EvidencePackage {
         [switch]$Redact,
 
         [Parameter()]
-        [string]$TenantDisplayName
+        [string[]]$TenantDisplayName,
+
+        [Parameter()]
+        [string[]]$TenantDomains
     )
 
     if (-not (Test-Path -Path $AssessmentFolder -PathType Container)) {
@@ -73,6 +82,27 @@ function Export-EvidencePackage {
         # cannot be reversed by hashing guessed UPNs, and never match the
         # tokens of another package. The salt is not written anywhere.
         $redactionSalt = New-RedactionSalt
+
+        # The run's own tenant record names the organization and every
+        # verified domain, so redaction does not depend on the caller
+        # passing them all.
+        $names = [System.Collections.Generic.List[string]]::new()
+        $domains = [System.Collections.Generic.List[string]]::new()
+        foreach ($n in @($TenantDisplayName)) { if ($n) { $names.Add($n) } }
+        foreach ($d in @($TenantDomains)) { if ($d) { $domains.Add($d) } }
+        $tenantCsv = @(Get-ChildItem -LiteralPath $AssessmentFolder -File -Filter '*Tenant-Info*.csv' -ErrorAction SilentlyContinue |
+            Where-Object { -not ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) })
+        foreach ($csv in $tenantCsv) {
+            foreach ($row in @(Import-Csv -LiteralPath $csv.FullName -ErrorAction SilentlyContinue)) {
+                if ($row.PSObject.Properties['OrgDisplayName'] -and $row.OrgDisplayName) { $names.Add([string]$row.OrgDisplayName) }
+                if ($row.PSObject.Properties['DefaultDomain'] -and $row.DefaultDomain) { $domains.Add([string]$row.DefaultDomain) }
+                if ($row.PSObject.Properties['VerifiedDomains'] -and $row.VerifiedDomains) {
+                    foreach ($d in ([string]$row.VerifiedDomains -split '[;,\s]+')) { if ($d) { $domains.Add($d) } }
+                }
+            }
+        }
+        $TenantDisplayName = @($names | Select-Object -Unique)
+        $TenantDomains = @($domains | Select-Object -Unique)
     }
 
     # Resolve filename + staging dir
@@ -140,7 +170,7 @@ function Export-EvidencePackage {
                 $redactionNotes.Add('The source inventory could not be verified. The matrix and source CSVs were omitted.')
             }
             if ($Redact) {
-                $redactedHtml = ConvertTo-RedactedReportHtml -Html $htmlText -TenantDisplayName $TenantDisplayName -Salt $redactionSalt
+                $redactedHtml = ConvertTo-RedactedReportHtml -Html $htmlText -TenantDisplayName $TenantDisplayName -TenantDomains $TenantDomains -Salt $redactionSalt
                 if ($null -ne $redactedHtml) {
                     if ($candidateReport) {
                         $redactionNotes.Add('Candidate report rebuilt without source tables, attachments, decisions or local edits.')
@@ -215,7 +245,7 @@ function Export-EvidencePackage {
         $findingsJson = if ($allFindings.Count) { $allFindings | ConvertTo-Json -Depth 6 } else { '[]' }
         if ($Redact) {
             $findingsJson = if ($allFindings.Count -gt 0) {
-                ConvertTo-RedactedJson -Json $findingsJson -TenantDisplayName $TenantDisplayName -Salt $redactionSalt -ForFile
+                ConvertTo-RedactedJson -Json $findingsJson -TenantDisplayName $TenantDisplayName -TenantDomains $TenantDomains -Salt $redactionSalt -ForFile
             }
             else {
                 '[]'
@@ -242,7 +272,7 @@ function Export-EvidencePackage {
         }
         if ($permContent -and $Redact) {
             try {
-                $permContent = ConvertTo-RedactedJson -Json $permContent -TenantDisplayName $TenantDisplayName -Salt $redactionSalt -ForFile
+                $permContent = ConvertTo-RedactedJson -Json $permContent -TenantDisplayName $TenantDisplayName -TenantDomains $TenantDomains -Salt $redactionSalt -ForFile
             } catch {
                 $permContent = $null
                 $redactionNotes.Add('Permissions omitted because the permission data could not be redacted.')
@@ -279,10 +309,10 @@ function Export-EvidencePackage {
             if ($Redact) {
                 try {
                     $content = if ($isOscal) {
-                        ConvertTo-RedactedOscalJson -Json $content -TenantDisplayName $TenantDisplayName -Salt $redactionSalt -UuidMap $uuidMap
+                        ConvertTo-RedactedOscalJson -Json $content -TenantDisplayName $TenantDisplayName -TenantDomains $TenantDomains -Salt $redactionSalt -UuidMap $uuidMap
                     }
                     else {
-                        ConvertTo-RedactedJson -Json $content -TenantDisplayName $TenantDisplayName -Salt $redactionSalt -ForFile
+                        ConvertTo-RedactedJson -Json $content -TenantDisplayName $TenantDisplayName -TenantDomains $TenantDomains -Salt $redactionSalt -ForFile
                     }
                 }
                 catch {
