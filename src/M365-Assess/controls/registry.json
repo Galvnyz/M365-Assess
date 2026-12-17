@@ -74698,6 +74698,106 @@
       }
     },
     {
+      "checkId": "IOC-APPOWNER-001",
+      "name": "Owners added to applications and service principals",
+      "category": "APPOWNER",
+      "collector": "CompromiseHunt",
+      "hasAutomatedCheck": true,
+      "licensing": {
+        "minimum": "E3"
+      },
+      "frameworks": {
+        "mitre-attack": {
+          "controlId": "T1098.001"
+        }
+      },
+      "impactRating": {
+        "severity": "High",
+        "rationale": "A new owner can add credentials to the application at any time and sign in as it, giving persistence that survives password resets and is easy to miss.",
+        "scfWeighting": 8
+      }
+    },
+    {
+      "checkId": "IOC-RISKYUSER-001",
+      "name": "Users at risk or confirmed compromised",
+      "category": "RISKYUSER",
+      "collector": "CompromiseHunt",
+      "hasAutomatedCheck": true,
+      "licensing": {
+        "minimum": "E5"
+      },
+      "frameworks": {
+        "mitre-attack": {
+          "controlId": "T1078.004"
+        }
+      },
+      "impactRating": {
+        "severity": "Critical",
+        "rationale": "Entra ID Protection has confirmed or rated the account as likely compromised; an attacker may be signing in as the user now.",
+        "scfWeighting": 9
+      }
+    },
+    {
+      "checkId": "IOC-RISKYSP-001",
+      "name": "Service principals at risk or confirmed compromised",
+      "category": "RISKYSP",
+      "collector": "CompromiseHunt",
+      "hasAutomatedCheck": true,
+      "licensing": {
+        "minimum": "E3"
+      },
+      "frameworks": {
+        "mitre-attack": {
+          "controlId": "T1078.004"
+        }
+      },
+      "impactRating": {
+        "severity": "High",
+        "rationale": "A compromised service principal usually holds standing application permissions and is not protected by MFA or user sign-in controls.",
+        "scfWeighting": 8
+      }
+    },
+    {
+      "checkId": "IOC-RISKEVENT-001",
+      "name": "High-risk and token-theft risk detections",
+      "category": "RISKEVENT",
+      "collector": "CompromiseHunt",
+      "hasAutomatedCheck": true,
+      "licensing": {
+        "minimum": "E5"
+      },
+      "frameworks": {
+        "mitre-attack": {
+          "controlId": "T1550.001"
+        }
+      },
+      "impactRating": {
+        "severity": "High",
+        "rationale": "High-risk and token-theft detections point to stolen credentials or session tokens, which bypass MFA until the sessions are revoked.",
+        "scfWeighting": 8
+      }
+    },
+    {
+      "checkId": "IOC-AUDITOFF-001",
+      "name": "Audit logging switched off or bypassed",
+      "category": "AUDITOFF",
+      "collector": "CompromiseHunt",
+      "hasAutomatedCheck": true,
+      "licensing": {
+        "minimum": "E3"
+      },
+      "frameworks": {
+        "mitre-attack": {
+          "controlId": "T1562.008"
+        }
+      },
+      "impactRating": {
+        "severity": "Critical",
+        "rationale": "Switching audit logging off hides everything that follows from investigators, and is a typical step after an attacker takes over an admin account.",
+        "scfWeighting": 9
+      }
+    },
+    {
       "checkId": "ENTRA-GDAP-001",
       "name": "Ensure partner GDAP relationships do not grant Tier-0 roles",
       "category": "GDAP",

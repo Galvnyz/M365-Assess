@@ -37,9 +37,9 @@ $sectionScopeMap = @{
     'ActiveDirectory'  = @()
     'SOC2'             = @('Policy.Read.All', 'RoleManagement.Read.Directory', 'SecurityEvents.Read.All', 'SecurityAlert.Read.All', 'AuditLog.Read.All', 'User.Read.All', 'Reports.Read.All', 'Directory.Read.All')
     'ValueOpportunity' = @('Organization.Read.All')
-    # Compromise deliberately uses only scopes other sections already request,
-    # so opting in needs no new consent.
-    'Compromise'       = @('AuditLog.Read.All', 'Directory.Read.All', 'Organization.Read.All')
+    # Compromise reuses scopes other sections already request, plus the three
+    # Identity Protection read scopes (#1056), which only this opt-in section asks for.
+    'Compromise'       = @('AuditLog.Read.All', 'Directory.Read.All', 'Organization.Read.All', 'IdentityRiskyUser.Read.All', 'IdentityRiskyServicePrincipal.Read.All', 'IdentityRiskEvent.Read.All')
 }
 
 # ------------------------------------------------------------------
@@ -174,6 +174,8 @@ $collectorMap = [ordered]@{
     'Compromise' = @(
         @{ Name = '50-Compromise-Mailbox-Config';   Script = 'Compromise\Get-CompromiseIndicators.ps1'; Label = 'Compromise Indicators (Mailbox)';   RequiredServices = @('ExchangeOnline'); Params = @{ Scope = 'Mailbox' } }
         @{ Name = '51-Compromise-Directory-Config'; Script = 'Compromise\Get-CompromiseIndicators.ps1'; Label = 'Compromise Indicators (Directory)'; RequiredServices = @('Graph');          Params = @{ Scope = 'Directory' } }
+        @{ Name = '52-Compromise-IdentityRisk-Config'; Script = 'Compromise\Get-CompromiseIndicators.ps1'; Label = 'Compromise Indicators (Identity Protection)'; RequiredServices = @('Graph');          Params = @{ Scope = 'IdentityRisk' } }
+        @{ Name = '53-Compromise-AuditLog-Config';     Script = 'Compromise\Get-CompromiseIndicators.ps1'; Label = 'Compromise Indicators (Audit Log)';           RequiredServices = @('ExchangeOnline'); Params = @{ Scope = 'AuditLog' } }
     )
 }
 

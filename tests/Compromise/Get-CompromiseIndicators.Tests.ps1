@@ -9,6 +9,7 @@ BeforeAll {
     function Get-InboxRule { param($Mailbox, [switch]$IncludeHidden, $ErrorAction) }
     function Get-Recipient { param($Identity, $ErrorAction) }
     function Get-TransportRule { param($ResultSize, $ErrorAction) }
+    function Search-UnifiedAuditLog { param($StartDate, $EndDate, $RecordType, $Operations, $ResultSize, $SessionId, $SessionCommand, $ErrorAction) }
     function Invoke-MgGraphRequest { param($Method, $Uri, $Body, $Headers, $OutputFilePath, $ErrorAction) }
 
     function New-TestMailbox {
@@ -358,12 +359,12 @@ Describe 'Get-CompromiseIndicators directory scope' {
             $script:results = @(& $script:collectorPath -Scope Directory -LookbackDays 30)
         }
 
-        It 'should emit the seven directory checks as Pass' {
+        It 'should emit the eight directory checks as Pass' {
             $script:results.CheckId | Should -Be @(
-                'IOC-CONSENT-001.1', 'IOC-SPCRED-001.1', 'IOC-ROLEADD-001.1',
+                'IOC-CONSENT-001.1', 'IOC-SPCRED-001.1', 'IOC-ROLEADD-001.1', 'IOC-APPOWNER-001.1',
                 'IOC-FEDERATION-001.1', 'IOC-CATAMPER-001.1', 'IOC-MFAMETHOD-001.1', 'IOC-PARTNER-001.1'
             )
-            @($script:results | Where-Object Status -eq 'Pass').Count | Should -Be 7
+            @($script:results | Where-Object Status -eq 'Pass').Count | Should -Be 8
         }
 
         It 'should state the window that was examined' {
@@ -371,7 +372,7 @@ Describe 'Get-CompromiseIndicators directory scope' {
         }
 
         It 'should query each activity name or category separately with a date filter' {
-            Should -Invoke Invoke-MgGraphRequest -Times 18 -Exactly -Scope Context -ParameterFilter { $Uri -match 'directoryAudits' -and $Uri -match 'activityDateTime' }
+            Should -Invoke Invoke-MgGraphRequest -Times 21 -Exactly -Scope Context -ParameterFilter { $Uri -match 'directoryAudits' -and $Uri -match 'activityDateTime' }
         }
     }
 
@@ -471,8 +472,8 @@ Describe 'Get-CompromiseIndicators directory scope' {
         }
 
         It 'should report Unknown for every directory check and never Pass' {
-            $script:results.Count | Should -Be 7
-            @($script:results | Where-Object Status -eq 'Unknown').Count | Should -Be 7
+            $script:results.Count | Should -Be 8
+            @($script:results | Where-Object Status -eq 'Unknown').Count | Should -Be 8
         }
 
         It 'should name the failed query in Limitations' {
@@ -699,6 +700,256 @@ Describe 'Get-CompromiseIndicators tampering indicators' {
 
         It 'should leave the other tampering checks unaffected' {
             (Get-Finding -Results $script:results -Setting 'Partner and cross-tenant access changes').Status | Should -Be 'Pass'
+        }
+    }
+}
+
+Describe 'Get-CompromiseIndicators application owner indicator' {
+    BeforeAll {
+        function New-OwnerRecord {
+            param([string]$Activity, [string]$Time, [string]$ActorUpn, [string]$ActorId, [hashtable[]]$Targets, [string]$Result = 'success')
+            @{
+                activityDateTime    = $Time
+                activityDisplayName = $Activity
+                result              = $Result
+                initiatedBy         = @{ user = @{ userPrincipalName = $ActorUpn; id = $ActorId; ipAddress = '203.0.113.7' } }
+                targetResources     = $Targets
+            }
+        }
+
+        Mock Invoke-MgGraphRequest { @{ value = @(@{ capabilityStatus = 'Enabled'; servicePlans = @(@{ servicePlanName = 'AAD_PREMIUM' }) }) } } -ParameterFilter { $Uri -match 'subscribedSkus' }
+        Mock Invoke-MgGraphRequest { @{ value = @() } } -ParameterFilter { $Uri -match 'directoryAudits' }
+        Mock Invoke-MgGraphRequest {
+            @{ value = @(
+                    # Creator entry written when dev registers MyApp: expected, not listed.
+                    (New-OwnerRecord -Activity 'Add owner to application' -Time '2026-11-10T10:01:00Z' -ActorUpn 'dev@contoso.com' -ActorId 'dev-id' -Targets @(
+                        @{ type = 'User'; userPrincipalName = 'dev@contoso.com'; id = 'dev-id' }, @{ type = 'Application'; displayName = 'MyApp'; id = 'app-1' })),
+                    # Another account added as owner of an existing app: listed.
+                    (New-OwnerRecord -Activity 'Add owner to application' -Time '2026-11-11T10:00:00Z' -ActorUpn 'admin@contoso.com' -ActorId 'admin-id' -Targets @(
+                        @{ type = 'User'; userPrincipalName = 'intruder@contoso.com'; id = 'intruder-id' }, @{ type = 'Application'; displayName = 'Payroll Sync'; id = 'app-2' })),
+                    # Failed attempt: ignored.
+                    (New-OwnerRecord -Activity 'Add owner to application' -Time '2026-11-12T10:00:00Z' -ActorUpn 'admin@contoso.com' -ActorId 'admin-id' -Result 'failure' -Targets @(
+                        @{ type = 'User'; userPrincipalName = 'x@contoso.com'; id = 'x-id' }, @{ type = 'Application'; displayName = 'Other'; id = 'app-3' }))
+                )
+            }
+        } -ParameterFilter { $Uri -match [regex]::Escape([uri]::EscapeDataString("activityDisplayName eq 'Add owner to application'")) }
+        Mock Invoke-MgGraphRequest {
+            @{ value = @(New-OwnerRecord -Activity 'Add owner to service principal' -Time '2026-11-13T10:00:00Z' -ActorUpn 'admin@contoso.com' -ActorId 'admin-id' -Targets @(
+                        @{ type = 'User'; userPrincipalName = 'helper@contoso.com'; id = 'helper-id' }, @{ type = 'ServicePrincipal'; displayName = 'Graph Mailer'; id = 'sp-1' })) }
+        } -ParameterFilter { $Uri -match [regex]::Escape([uri]::EscapeDataString("activityDisplayName eq 'Add owner to service principal'")) }
+        Mock Invoke-MgGraphRequest {
+            @{ value = @(New-OwnerRecord -Activity 'Add application' -Time '2026-11-10T10:00:30Z' -ActorUpn 'dev@contoso.com' -ActorId 'dev-id' -Targets @(
+                        @{ type = 'Application'; displayName = 'MyApp'; id = 'app-1' })) }
+        } -ParameterFilter { $Uri -match [regex]::Escape([uri]::EscapeDataString("activityDisplayName eq 'Add application'")) }
+
+        $script:finding = Get-Finding -Results @(& $script:collectorPath -Scope Directory) -Setting 'Owners added to applications and service principals'
+        $script:evidence = "$($script:finding.Evidence)" | ConvertFrom-Json
+    }
+
+    It 'should warn on owners added by another account' {
+        $script:finding.Status | Should -Be 'Warning'
+        $script:evidence.total | Should -Be 2
+    }
+
+    It 'should leave out the creator entry and failed attempts' {
+        $script:evidence.events.Detail | Should -Be @(
+            "Owner intruder@contoso.com added to application 'Payroll Sync'"
+            "Owner helper@contoso.com added to service principal 'Graph Mailer'"
+        )
+    }
+
+    It 'should report the actor' {
+        $script:evidence.events[0].Actor | Should -Be 'admin@contoso.com'
+    }
+}
+
+Describe 'Get-CompromiseIndicators Identity Protection indicators' {
+    BeforeAll {
+        function New-P2SkuResponse {
+            param([bool]$P2)
+            $plan = if ($P2) { 'AAD_PREMIUM_P2' } else { 'AAD_PREMIUM' }
+            @{ value = @(@{ capabilityStatus = 'Enabled'; servicePlans = @(@{ servicePlanName = $plan }) }) }
+        }
+    }
+
+    Context 'when risky users, service principals and detections are present' {
+        BeforeAll {
+            Mock Invoke-MgGraphRequest { New-P2SkuResponse -P2 $true } -ParameterFilter { $Uri -match 'subscribedSkus' }
+            Mock Invoke-MgGraphRequest {
+                @{ value = @(
+                        @{ userPrincipalName = 'ceo@contoso.com'; riskState = 'confirmedCompromised'; riskLevel = 'high'; riskDetail = 'adminConfirmedUserCompromised'; riskLastUpdatedDateTime = '2026-11-20T08:00:00Z' }
+                        @{ userPrincipalName = 'mid@contoso.com'; riskState = 'atRisk'; riskLevel = 'medium'; riskDetail = 'none' }
+                        @{ userPrincipalName = 'low@contoso.com'; riskState = 'atRisk'; riskLevel = 'low' }
+                    )
+                }
+            } -ParameterFilter { $Uri -match 'riskyUsers' }
+            Mock Invoke-MgGraphRequest {
+                @{ value = @(@{ displayName = 'Legacy Sync'; appId = 'app-id-1'; riskState = 'atRisk'; riskLevel = 'medium' }) }
+            } -ParameterFilter { $Uri -match 'riskyServicePrincipals' }
+            Mock Invoke-MgGraphRequest {
+                @{ value = @(
+                        @{ riskEventType = 'anomalousToken'; riskLevel = 'medium'; riskState = 'atRisk'; userPrincipalName = 'cfo@contoso.com'; ipAddress = '198.51.100.4'; location = @{ city = 'Lagos'; countryOrRegion = 'NG' }; detectedDateTime = '2026-11-21T08:00:00Z' }
+                        @{ riskEventType = 'unfamiliarFeatures'; riskLevel = 'low'; riskState = 'atRisk'; userPrincipalName = 'a@contoso.com' }
+                        @{ riskEventType = 'impossibleTravel'; riskLevel = 'high'; riskState = 'dismissed'; userPrincipalName = 'b@contoso.com' }
+                        @{ riskEventType = 'maliciousIPAddress'; riskLevel = 'high'; riskState = 'atRisk'; userPrincipalName = 'c@contoso.com' }
+                    )
+                }
+            } -ParameterFilter { $Uri -match 'riskDetections' }
+            $script:results = @(& $script:collectorPath -Scope IdentityRisk -LookbackDays 30)
+        }
+
+        It 'should emit the three Identity Protection checks' {
+            $script:results.CheckId | Should -Be @('IOC-RISKYUSER-001.1', 'IOC-RISKYSP-001.1', 'IOC-RISKEVENT-001.1')
+        }
+
+        It 'should fail when a user is confirmed compromised and skip low-risk users' {
+            $finding = Get-Finding -Results $script:results -Setting 'Users at risk or confirmed compromised'
+            $finding.Status | Should -Be 'Fail'
+            ("$($finding.Evidence)" | ConvertFrom-Json).events.Target | Should -Be @('ceo@contoso.com', 'mid@contoso.com')
+        }
+
+        It 'should warn on a service principal at risk' {
+            $finding = Get-Finding -Results $script:results -Setting 'Service principals at risk or confirmed compromised'
+            $finding.Status | Should -Be 'Warning'
+            ("$($finding.Evidence)" | ConvertFrom-Json).events[0].Detail | Should -Match 'app ID app-id-1'
+        }
+
+        It 'should list token theft at any level and high risk, but not dismissed or low detections' {
+            $finding = Get-Finding -Results $script:results -Setting 'High-risk and token-theft risk detections'
+            $evidence = "$($finding.Evidence)" | ConvertFrom-Json
+            $finding.Status | Should -Be 'Warning'
+            $evidence.events.Target | Should -Be @('cfo@contoso.com', 'c@contoso.com')
+            $evidence.events[0].Detail | Should -Match 'anomalousToken.*Lagos, NG'
+            $evidence.events[0].IpAddress | Should -Be '198.51.100.4'
+        }
+
+        It 'should filter detections by date and risky users by state on the server' {
+            Should -Invoke Invoke-MgGraphRequest -Times 1 -Exactly -Scope Context -ParameterFilter { $Uri -match 'riskDetections' -and $Uri -match 'detectedDateTime' }
+            Should -Invoke Invoke-MgGraphRequest -Times 1 -Exactly -Scope Context -ParameterFilter { $Uri -match 'riskyUsers' -and $Uri -match 'confirmedCompromised' }
+        }
+    }
+
+    Context 'when the tenant has no Entra ID P2 licence' {
+        BeforeAll {
+            Mock Invoke-MgGraphRequest { New-P2SkuResponse -P2 $false } -ParameterFilter { $Uri -match 'subscribedSkus' }
+            Mock Invoke-MgGraphRequest { @{ value = @() } } -ParameterFilter { $Uri -match 'identityProtection' }
+            $script:results = @(& $script:collectorPath -Scope IdentityRisk)
+        }
+
+        It 'should report risky users and detections as NotLicensed without querying them' {
+            (Get-Finding -Results $script:results -Setting 'Users at risk or confirmed compromised').Status | Should -Be 'NotLicensed'
+            (Get-Finding -Results $script:results -Setting 'High-risk and token-theft risk detections').Status | Should -Be 'NotLicensed'
+            Should -Invoke Invoke-MgGraphRequest -Times 0 -Exactly -Scope Context -ParameterFilter { $Uri -match 'riskyUsers|riskDetections' }
+        }
+
+        It 'should still check service principals, which do not need P2' {
+            (Get-Finding -Results $script:results -Setting 'Service principals at risk or confirmed compromised').Status | Should -Be 'Pass'
+        }
+    }
+
+    Context 'when the Identity Protection scopes were not granted' {
+        BeforeAll {
+            Mock Invoke-MgGraphRequest { New-P2SkuResponse -P2 $true } -ParameterFilter { $Uri -match 'subscribedSkus' }
+            Mock Invoke-MgGraphRequest { throw 'Response status code does not indicate success: 403 (Forbidden).' } -ParameterFilter { $Uri -match 'identityProtection' }
+            $script:results = @(& $script:collectorPath -Scope IdentityRisk 3>$null)
+        }
+
+        It 'should report Unknown for every check, never Pass, and name the permission' {
+            $script:results.Count | Should -Be 3
+            @($script:results | Where-Object Status -eq 'Unknown').Count | Should -Be 3
+            (Get-Finding -Results $script:results -Setting 'Users at risk or confirmed compromised').PermissionRequired | Should -Be 'IdentityRiskyUser.Read.All'
+            (Get-Finding -Results $script:results -Setting 'Users at risk or confirmed compromised').Limitations | Should -Match 'Query for risky users failed'
+        }
+    }
+}
+
+Describe 'Get-CompromiseIndicators audit logging indicator' {
+    BeforeAll {
+        function New-UalRecord {
+            param([string]$Operation, [hashtable[]]$Parameters, [int]$ResultCount, [string]$ResultStatus = 'True')
+            [PSCustomObject]@{
+                ResultCount = $ResultCount
+                AuditData   = (@{
+                        Operation    = $Operation
+                        UserId       = 'admin@contoso.com'
+                        ClientIP     = '203.0.113.9'
+                        CreationTime = '2026-11-15T02:00:00'
+                        ResultStatus = $ResultStatus
+                        ObjectId     = 'object'
+                        Parameters   = $Parameters
+                    } | ConvertTo-Json -Depth 5 -Compress)
+            }
+        }
+    }
+
+    Context 'when audit logging was switched off in the window' {
+        BeforeAll {
+            Mock Search-UnifiedAuditLog {
+                @(
+                    (New-UalRecord -ResultCount 6 -Operation 'Set-AdminAuditLogConfig' -Parameters @(@{ Name = 'UnifiedAuditLogIngestionEnabled'; Value = 'False' }))
+                    (New-UalRecord -ResultCount 6 -Operation 'Set-OrganizationConfig' -Parameters @(@{ Name = 'AuditDisabled'; Value = 'True' }))
+                    (New-UalRecord -ResultCount 6 -Operation 'Set-Mailbox' -Parameters @(@{ Name = 'Identity'; Value = 'cfo' }, @{ Name = 'AuditEnabled'; Value = 'False' }))
+                    (New-UalRecord -ResultCount 6 -Operation 'Set-Mailbox' -Parameters @(@{ Name = 'Identity'; Value = 'clerk' }, @{ Name = 'AuditEnabled'; Value = 'True' }))
+                    (New-UalRecord -ResultCount 6 -Operation 'Set-MailboxAuditBypassAssociation' -Parameters @(@{ Name = 'Identity'; Value = 'svc-backup' }, @{ Name = 'AuditBypassEnabled'; Value = 'True' }))
+                    (New-UalRecord -ResultCount 6 -ResultStatus 'False' -Operation 'Set-Mailbox' -Parameters @(@{ Name = 'Identity'; Value = 'ceo' }, @{ Name = 'AuditEnabled'; Value = 'False' }))
+                )
+            }
+            $script:finding = Get-Finding -Results @(& $script:collectorPath -Scope AuditLog) -Setting 'Audit logging switched off or bypassed'
+            $script:evidence = "$($script:finding.Evidence)" | ConvertFrom-Json
+        }
+
+        It 'should fail and examine every record' {
+            $script:finding.Status | Should -Be 'Fail'
+            $script:finding.CurrentValue | Should -Match 'examined 6 of 6 audit records'
+        }
+
+        It 'should list each switch-off, and not audit being turned on or failed attempts' {
+            $script:evidence.events.Target | Should -Be @('organisation', 'organisation', 'cfo', 'svc-backup')
+            $script:evidence.events[0].Detail | Should -Be 'Unified audit log ingestion switched off'
+            $script:evidence.events[3].Detail | Should -Match 'bypass'
+            $script:evidence.events[0].Actor | Should -Be 'admin@contoso.com'
+        }
+
+        It 'should search Exchange admin records for the audit cmdlets only' {
+            Should -Invoke Search-UnifiedAuditLog -Times 1 -Exactly -Scope Context -ParameterFilter {
+                $RecordType -eq 'ExchangeAdmin' -and $SessionCommand -eq 'ReturnLargeSet' -and ($Operations -contains 'Set-AdminAuditLogConfig')
+            }
+        }
+    }
+
+    Context 'when nothing matches' {
+        BeforeAll {
+            Mock Search-UnifiedAuditLog { @() }
+            $script:finding = Get-Finding -Results @(& $script:collectorPath -Scope AuditLog) -Setting 'Audit logging switched off or bypassed'
+        }
+
+        It 'should pass and state that later events may be missing' {
+            $script:finding.Status | Should -Be 'Pass'
+            $script:finding.Limitations | Should -Match 'later events are not recorded'
+        }
+    }
+
+    Context 'when the search fails' {
+        BeforeAll {
+            Mock Search-UnifiedAuditLog { throw 'The term is not recognised' }
+            $script:finding = Get-Finding -Results @(& $script:collectorPath -Scope AuditLog) -Setting 'Audit logging switched off or bypassed'
+        }
+
+        It 'should report Unknown with the reason' {
+            $script:finding.Status | Should -Be 'Unknown'
+            $script:finding.Limitations | Should -Match 'Unified audit log search failed'
+        }
+    }
+
+    Context 'when the search matches more records than one search can return' {
+        BeforeAll {
+            Mock Search-UnifiedAuditLog { @(New-UalRecord -ResultCount 60000 -Operation 'Set-Mailbox' -Parameters @(@{ Name = 'AuditEnabled'; Value = 'True' })) }
+            $script:finding = Get-Finding -Results @(& $script:collectorPath -Scope AuditLog) -Setting 'Audit logging switched off or bypassed'
+        }
+
+        It 'should report Unknown rather than Pass' {
+            $script:finding.Status | Should -Be 'Unknown'
+            $script:finding.Limitations | Should -Match 'shorter -CompromiseLookbackDays'
         }
     }
 }
