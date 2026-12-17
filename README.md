@@ -12,7 +12,7 @@
 [![PowerShell 7.6+](https://img.shields.io/badge/PowerShell-7.6%2B-2864ff?labelColor=16243a)](https://learn.microsoft.com/en-us/powershell/scripting/install/installing-powershell-on-windows)
 [![MIT license](https://img.shields.io/badge/license-MIT-00796e?labelColor=16243a)](LICENSE)
 
-**[Get started](#get-started)** &nbsp; · &nbsp; **[Sample report](docs/sample-report/_Example-Report.html)** &nbsp; · &nbsp; **[Documentation](https://github.com/Galvnyz/M365-Assess/wiki)** &nbsp; · &nbsp; **[Changelog](CHANGELOG.md)**
+**[Get started](#get-started)** &nbsp; · &nbsp; **[Interactive sample report](https://galvnyz.com/tools/m365-assess/sample)** &nbsp; · &nbsp; **[Documentation](https://github.com/Galvnyz/M365-Assess/wiki)** &nbsp; · &nbsp; **[Changelog](CHANGELOG.md)**
 
 </div>
 
