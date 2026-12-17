@@ -146,6 +146,13 @@ jobs:
           fi
           echo "JS build check passed — report-app.js matches Babel output"
 
+      - name: Offline browser smoke
+        shell: pwsh
+        run: |
+          node node_modules/playwright/cli.js install --only-shell chromium
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npm run test:browser -- --browser chromium
+
       - name: Offline release fixture validation
         shell: pwsh
         run: ./scripts/Test-ReleaseValidation.ps1
