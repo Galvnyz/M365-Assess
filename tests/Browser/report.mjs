@@ -53,7 +53,7 @@ async function inspect(page, result) {
     await page.keyboard.press('Escape');
     await dialog.waitFor({state: 'hidden'});
     assert.equal(await page.evaluate(() =>
-      getComputedStyle(document.documentElement).getPropertyValue('--bg').trim().toLowerCase()), '#0c1627');
+      getComputedStyle(document.documentElement).backgroundColor), 'rgb(12, 22, 39)');
   }
   if (values.strict) {
     assert.deepEqual(result.overflow, [], 'Unscoped horizontal scrolling');
