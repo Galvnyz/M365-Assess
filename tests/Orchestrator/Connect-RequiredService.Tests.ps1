@@ -103,6 +103,50 @@ else { $DisableWAM | Should -BeTrue }
         }
     }
 
+    Context 'when the Exchange WAM broker fails before sign-in' {
+        BeforeEach {
+            $connectedServices = [System.Collections.Generic.List[string]]::new()
+            $connectedServices.Add('Graph')
+            $failedServices = [System.Collections.Generic.List[string]]::new()
+            $issues = [System.Collections.Generic.List[object]]::new()
+            $connectServicePath = Join-Path $TestDrive 'wam-connect.ps1'
+            $M365Environment = 'commercial'
+            $DisableWAM = $false
+            $ClientId = $null
+            $ManagedIdentity = $false
+            $UseDeviceCode = $false
+            $script:exoWamFallback = $false
+            $wamCalls = [System.Collections.Generic.List[string]]::new()
+            Set-Content $connectServicePath @'
+param($Service, [switch]$DisableWAM)
+$wamCalls.Add("$Service|$([bool]$DisableWAM)")
+if (-not $DisableWAM) { throw [System.NullReferenceException]::new('Object reference not set to an instance of an object.') }
+'@
+        }
+        AfterEach { $script:exoWamFallback = $false }
+
+        It 'retries once with DisableWAM and keeps it for Purview' {
+            Connect-RequiredService -Services ExchangeOnline -SectionName Email
+            Connect-RequiredService -Services Purview -SectionName Security
+            ($wamCalls -join ',') | Should -Be 'ExchangeOnline|False,ExchangeOnline|True,Purview|True'
+            $failedServices.Count | Should -Be 0
+            $issues.Count | Should -Be 0
+            Should -Invoke Write-AssessmentLog -ParameterFilter { $Level -eq 'WARN' -and $Message -match 'DisableWAM' }
+        }
+        It 'does not retry app-only sign-in' {
+            $ClientId = '00000000-0000-0000-0000-000000000001'
+            Connect-RequiredService -Services ExchangeOnline -SectionName Email
+            ($wamCalls -join ',') | Should -Be 'ExchangeOnline|False'
+            $failedServices | Should -Contain 'ExchangeOnline'
+        }
+        It 'does not retry errors that are not broker failures' {
+            Set-Content $connectServicePath 'param($Service, [switch]$DisableWAM) $wamCalls.Add("$Service|$([bool]$DisableWAM)"); throw "User canceled authentication"'
+            Connect-RequiredService -Services ExchangeOnline -SectionName Email
+            ($wamCalls -join ',') | Should -Be 'ExchangeOnline|False'
+            $failedServices | Should -Contain 'ExchangeOnline'
+        }
+    }
+
     Context 'when a service previously failed' {
         BeforeAll {
             $connectedServices = [System.Collections.Generic.List[string]]::new()

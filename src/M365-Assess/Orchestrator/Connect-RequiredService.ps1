@@ -1,3 +1,15 @@
+function Test-WamBrokerFailure {
+    <#
+    .SYNOPSIS
+        True when an Exchange/Purview sign-in error looks like a WAM broker failure.
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param([System.Management.Automation.ErrorRecord]$ErrorRecord)
+    $text = "$ErrorRecord`n$($ErrorRecord.Exception)"
+    return ($text -match 'NullReferenceException|Object reference not set to an instance of an object|\bWAM\b|RuntimeBroker|window handle|broker')
+}
+
 function Connect-RequiredService {
     [CmdletBinding()]
     param(
@@ -82,30 +94,50 @@ function Connect-RequiredService {
                 $connectParams['UseDeviceCode'] = $true
             }
 
-            if ($DisableWAM -and $svc -in @('ExchangeOnline', 'Purview')) { $connectParams['DisableWAM'] = $true }
+            # An earlier WAM broker failure in this run applies to every later EXO/Purview sign-in.
+            if (($DisableWAM -or $script:exoWamFallback) -and $svc -in @('ExchangeOnline', 'Purview')) { $connectParams['DisableWAM'] = $true }
 
             # Suppress noisy output during connection (skip when device code
             # is active — the user needs to see the code and URL).
             $suppressOutput = -not $UseDeviceCode
-            $prevConsoleOut = [Console]::Out
-            $prevConsoleError = [Console]::Error
-            if ($suppressOutput) {
-                [Console]::SetOut([System.IO.TextWriter]::Null)
-                [Console]::SetError([System.IO.TextWriter]::Null)
+            $invokeConnect = {
+                $prevConsoleOut = [Console]::Out
+                $prevConsoleError = [Console]::Error
+                if ($suppressOutput) {
+                    [Console]::SetOut([System.IO.TextWriter]::Null)
+                    [Console]::SetError([System.IO.TextWriter]::Null)
+                }
+                try {
+                    if ($suppressOutput) {
+                        & $connectServicePath @connectParams 2>$null 6>$null
+                    }
+                    else {
+                        & $connectServicePath @connectParams
+                    }
+                }
+                finally {
+                    if ($suppressOutput) {
+                        [Console]::SetOut($prevConsoleOut)
+                        [Console]::SetError($prevConsoleError)
+                    }
+                }
             }
             try {
-                if ($suppressOutput) {
-                    & $connectServicePath @connectParams 2>$null 6>$null
-                }
-                else {
-                    & $connectServicePath @connectParams
-                }
+                . $invokeConnect
             }
-            finally {
-                if ($suppressOutput) {
-                    [Console]::SetOut($prevConsoleOut)
-                    [Console]::SetError($prevConsoleError)
-                }
+            catch {
+                # The EXO module's WAM broker can fail before any sign-in prompt appears
+                # (seen as a NullReferenceException with EXO 3.10+/3.11 in pwsh on Windows).
+                # Interactive sign-in without the broker works on those hosts, so retry once
+                # with -DisableWAM and keep it for the rest of the run.
+                $interactiveExo = $svc -in @('ExchangeOnline', 'Purview') -and -not $connectParams.ContainsKey('DisableWAM') -and
+                    -not $ClientId -and -not $ManagedIdentity -and -not ($UseDeviceCode -and $svc -eq 'ExchangeOnline')
+                if (-not $interactiveExo -or -not (Test-WamBrokerFailure -ErrorRecord $_)) { throw }
+                $wamMessage = ($_.Exception.Message -split '\r?\n', 2)[0]
+                Write-AssessmentLog -Level WARN -Message "$svc sign-in failed in the WAM broker ($wamMessage). Retrying without WAM (-DisableWAM)." -Section $SectionName -Detail $_.Exception.ToString()
+                $script:exoWamFallback = $true
+                $connectParams['DisableWAM'] = $true
+                . $invokeConnect
             }
 
             $connectedServices.Add($svc) | Out-Null

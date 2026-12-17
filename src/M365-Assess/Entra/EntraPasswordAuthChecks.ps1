@@ -354,20 +354,9 @@ try {
 }
 catch {
     if ($_.ToString() -match '400 Bad Request|BadRequest|Resource not found for the segment') {
-        $directorySettingsList = @()
         # Tenant has no configured directory settings — normal for tenants that have never
-        # customized Entra password protection. Add a single Info item so the check appears
-        # in the report rather than silently disappearing.
-        $settingParams = @{
-            Category         = 'Password Management'
-            Setting          = 'Custom Banned Password Protection'
-            CurrentValue     = 'Directory settings not configured (using Entra defaults)'
-            RecommendedValue = 'Configured'
-            Status           = 'Info'
-            CheckId          = 'ENTRA-PASSWORD-002'
-            Remediation      = 'Entra admin center > Protection > Authentication methods > Password protection. Configure a custom banned password list and smart lockout threshold.'
-        }
-        Add-Setting @settingParams
+        # customized Entra password protection. The Entra defaults are scored below.
+        $directorySettingsList = @()
     }
     else {
         Write-Warning "Could not check password protection: $_"
@@ -385,6 +374,45 @@ catch {
         }
         Register-EvidenceGap @gapParams
     }
+}
+
+# No "Password Rule Settings" object means password protection was never customized
+# and the Entra defaults apply: no custom banned password list, lockout after 10
+# failed attempts. Score those defaults instead of leaving the checks without a row.
+if ($null -ne $directorySettingsList -and -not ($directorySettingsList | Where-Object { $_['displayName'] -eq 'Password Rule Settings' })) {
+    $passwordRemediation = 'Entra admin center > Protection > Authentication methods > Password protection. Set Enforce custom list = Yes and add organization-specific terms.'
+    $settingParams = @{
+        Category         = 'Password Management'
+        Setting          = 'Custom Banned Password List Enforced'
+        CurrentValue     = 'Not configured (Entra default: custom list not enforced)'
+        RecommendedValue = 'True'
+        Status           = 'Warning'
+        CheckId          = 'ENTRA-PASSWORD-002'
+        Remediation      = $passwordRemediation
+    }
+    Add-Setting @settingParams
+
+    $settingParams = @{
+        Category         = 'Password Management'
+        Setting          = 'Custom Banned Password Count'
+        CurrentValue     = '0 (Entra default)'
+        RecommendedValue = '1+'
+        Status           = 'Warning'
+        CheckId          = 'ENTRA-PASSWORD-004'
+        Remediation      = $passwordRemediation
+    }
+    Add-Setting @settingParams
+
+    $settingParams = @{
+        Category         = 'Password Management'
+        Setting          = 'Smart Lockout Threshold'
+        CurrentValue     = '10 (Entra default)'
+        RecommendedValue = '10'
+        Status           = 'Pass'
+        CheckId          = 'ENTRA-PASSWORD-003'
+        Remediation      = 'Entra admin center > Protection > Authentication methods > Password protection > Lockout threshold.'
+    }
+    Add-Setting @settingParams
 }
 
 # ------------------------------------------------------------------
