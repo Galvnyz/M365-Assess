@@ -3,11 +3,13 @@
 const ReportDelivery = (() => {
   function boundary(model) {
     const extra = model.data.reportExtras;
-    const declared = extra?.schemaVersion === '1.0' && extra?.run?.includeReportSources === true;
+    const sourceMode = extra?.schemaVersion === '1.0' ? extra.run?.includeReportSources : undefined;
+    const declared = sourceMode === true;
     const files = Array.isArray(extra?.artifacts) ? extra.artifacts : [];
     const embedded = Array.isArray(extra?.sources) && extra.sources.some(s => s?.rows != null);
     const invalid = !declared && (embedded || files.length > 0 || extra?.run?.includeReportSources === true);
-    return {privateRun:declared, blocked:invalid, files:declared ? files : []};
+    return {privateRun:declared, lightweight:!invalid && sourceMode === false,
+      blocked:invalid, files:declared ? files : []};
   }
 
   function save(name, content, mime = 'text/html;charset=utf-8') {
@@ -138,7 +140,7 @@ function DeliveryMenu(props) {
   const snapshot = useRef();
   const signature = JSON.stringify({overrides,decisions});
   if (snapshot.current === undefined) snapshot.current = signature;
-  const {files, privateRun, blocked} = ReportDelivery.boundary(model);
+  const {files, privateRun, lightweight, blocked} = ReportDelivery.boundary(model);
   useEffect(() => {
     function warn(e) {
       if (signature === snapshot.current) return;
@@ -168,7 +170,8 @@ function DeliveryMenu(props) {
       <ShellIcon name="forward" size={16}/> Export</button>
     {open && <ReportDialog name="Export report" close={close}><div className="delivery">
       <h2>Export report</h2>
-      {privateRun && <strong className="shell-warning">Full report · copies retain embedded source records and exports</strong>}
+      {privateRun && <strong className="shell-warning">Full copies retain embedded source records and exports. Keep these files private.</strong>}
+      {lightweight && <p>Lightweight copies include all findings. Source files and exports stay separate. Keep these files private.</p>}
       <h3>Continue working</h3>
       <p>Working copies include your notes, assignments, decisions and preferences. Finalize keeps decisions, visibility and lane changes. Hidden content remains in the file.</p>
       {blocked && <p role="alert">Cannot save copies with unverified private content.</p>}

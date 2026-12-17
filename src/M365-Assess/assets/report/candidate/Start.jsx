@@ -10,7 +10,6 @@ function ReportHeader(props) {
       <div className="brand">
         {logo && <img width="28" height="28" src={logo.href} alt=""/>}
         <strong>{logo ? logo.dataset.brand : 'Assessment'}</strong>
-        <span className="preview-label">Preview</span>
       </div>
       <nav aria-label="Report navigation">
         {Object.entries(pageLabels).map(([id, label]) => <a key={id} href={'#' + id}
@@ -91,6 +90,7 @@ function ReportApp() {
   }, [notify, showPanel]);
   const props = {...work, ...nav, ...prefs, copyText, notify};
   const boundary = ReportDelivery.boundary(model);
+  const mode = boundary.privateRun ? 'Full' : boundary.lightweight ? 'Lightweight' : '';
   const workbook = boundary.files.find(a => a.kind === 'workbook' && a.availability === 'Available');
   if (workbook) props.onWorkbook = () => ReportDelivery.original(workbook).catch(() => notify('Cannot verify the original workbook.'));
   const selectTab = tab => nav.openFinding(row.instanceId, tab, route.drawerIds);
@@ -103,7 +103,10 @@ function ReportApp() {
         <div className="flex">
           {canGoBack && !row && <button className="shell-link" onClick={back}><ShellIcon name="back" size={15}/>Back</button>}
           {tenant.OrgDisplayName && <strong>{tenant.OrgDisplayName}</strong>}
-          <span>Microsoft 365 security assessment</span>
+          <span className="report-title">Microsoft 365 security assessment{mode && ` · ${mode}`}</span>
+          {!boundary.blocked && <span className="report-sensitivity">
+            <ShellIcon name="lock" size={14}/>Contains sensitive assessment data
+          </span>}
           {scope?.quickScan && <strong className="quick-scan">Quick Scan · Critical and high severity only</strong>}
         </div>
         {!isNaN(timestamp.valueOf()) && <time dateTime={timestamp.toISOString()}>
@@ -111,11 +114,6 @@ function ReportApp() {
         </time>}
       </div>
       {boundary.blocked && <div className="private-warning" role="alert">Unverified private content detected. Do not distribute this report. Embedded sources and file copies are disabled.</div>}
-      {!boundary.blocked && <div className="private-warning">
-        {boundary.privateRun
-          ? <><strong>Full report</strong> · Includes source records and available original exports. Keep this file private.</>
-          : <><strong>Lightweight report</strong> · Source files stay separate. Findings still contain sensitive information.</>}
-      </div>}
       {window.REPORT_OVERRIDES?.copyKind && <div className="copy-label">
         {window.REPORT_OVERRIDES.copyKind === 'working' ? 'Working copy' : 'Finalized copy'} · Hashes refer to the original assessment.</div>}
       {work.warning && <p className="shell-warning" role="alert">{work.warning}</p>}

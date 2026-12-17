@@ -82,7 +82,6 @@ summary { cursor: pointer; min-height: 26px; font-weight: 610 }
 .nav-layout, .brand, .shell-tools, .nav-layout nav { display: flex; align-items: center }
 .nav-layout { justify-content: space-between; gap: 0 20px; min-height: 72px }
 .brand { gap: 9px; letter-spacing: -.02em; white-space: nowrap; font-size: 1rem }
-.preview-label { color: var(--sub); font-size: .7rem; padding: 2px 6px; border: 1px solid var(--rule); background: var(--bg); border-radius: 5px }
 .shell-tools { gap: 7px }
 kbd { background: var(--soft); padding: 2px 5px; border-radius: 4px; font-size: .73rem }
 .nav-layout nav { gap: clamp(12px, 1.9vw, 28px); align-self: stretch }
@@ -102,6 +101,10 @@ kbd { background: var(--soft); padding: 2px 5px; border-radius: 4px; font-size: 
 .report-context { margin: 24px 0 22px }
 .report-context strong { font-size: .96rem }
 .report-context time { white-space: nowrap }
+.report-sensitivity {
+  display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px;
+  border: 1px solid var(--rule); border-radius: 6px; background: var(--soft); font-size: .8125rem;
+}
 .quick-scan, .shell-warning { color: var(--warn) }
 .shell-warning { margin-bottom: 12px }
 .report-footer { margin-block: 48px 22px; border-top: 1px solid var(--rule); padding-top: 15px; font-size: .8rem }
@@ -569,7 +572,7 @@ body:has(.shell-dialog[open]) { overflow: hidden }
   .nav-layout nav a { justify-content: center }
   .nav-layout { gap: 6px }
   .brand { font-size: .9rem; gap: 5px }
-  .nav-layout kbd, .print-view span, .preview-label { display: none }
+  .nav-layout kbd, .print-view span { display: none }
   .brand img { width: 23px; height: 23px }
   .shell-tools { gap: 2px }
   .print-view { padding: 8px }

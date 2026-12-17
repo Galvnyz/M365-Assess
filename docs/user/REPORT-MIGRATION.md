@@ -1,5 +1,7 @@
 # Finding your way around the redesigned report
 
+The report title shows **Full** or **Lightweight** when the report can verify its mode. Both contain sensitive assessment data. Open **Export** to see what a saved copy includes.
+
 **Full is the default.** It bundles approved CSV records and available workbook and bridge JSON exports into the HTML. Use it for offline investigation. Keep the file and all working and finalized copies private.
 
 **Lightweight** shows the same findings, scores and controls. Source records and companion files stay separate. Under **Assessment → Source tables**, choose the original CSV to inspect its records locally. Findings and evidence can still identify people or the tenant. Neither mode redacts or encrypts your data.

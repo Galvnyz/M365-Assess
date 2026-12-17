@@ -36,6 +36,27 @@ Describe 'Show-InteractiveWizard - non-interactive paths' {
         Remove-Variable -Name ProjectRoot -Scope Global -ErrorAction SilentlyContinue
     }
 
+    It 'describes the preselected <Mode> mode mode with the appropriate guidance' -ForEach @(
+        @{ Mode = 'Full' }
+        @{ Mode = 'Lightweight' }
+        @{ Mode = 'Legacy' }
+    ) {
+        $script:modeAnswers = [Collections.Generic.Queue[string]]::new([string[]]@('contoso.onmicrosoft.com','4','',''))
+        Mock Read-Host { $script:modeAnswers.Dequeue() }
+        $settings = @{
+            PreSelectedSections = @('Identity')
+            PreSelectedOutputFolder = '.\Output'
+            PreSelectedReportMode = $Mode
+        }
+        $output = @(Show-InteractiveWizard @settings 6>&1)
+        $output[-1].ReportMode | Should -Be $Mode
+        $display = $output -join "`n"
+        $display | Should -Match "Report mode: $Mode"
+        ($display -match 'Full embeds source records') | Should -Be ($Mode -eq 'Full')
+        ($display -match 'Lightweight includes the same sensitive findings') | Should -Be ($Mode -eq 'Lightweight')
+        if ($Mode -eq 'Legacy') { $display | Should -Not -Match 'Source files stay separate' }
+    }
+
     Context 'when user quits at confirmation step' {
         BeforeAll {
             # With PreSelectedSections and PreSelectedOutputFolder, we skip sections and output steps.

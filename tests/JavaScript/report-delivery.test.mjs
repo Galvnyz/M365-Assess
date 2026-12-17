@@ -110,15 +110,49 @@ test('E03 X03 switch grant views and navigate within the invoking result set', a
   assert.match(drawer.textContent,/How this check works/);
   assert.ok(!drawer.textContent.includes('Not recorded'));
 });
-test('O08 O12 distinguish Full and Lightweight on first open and keep source warnings visible', async t => {
-  for (const full of [true,false]) {
-    const data = fixture();
-    data.reportExtras = {schemaVersion:'1.0',run:{includeReportSources:full},sources:[]};
-    const {get} = await candidate(t,data);
-    const notice = get('.private-warning');
-    assert.equal(notice.querySelector('strong').textContent,full ? 'Full report' : 'Lightweight report');
-    assert.match(notice.textContent, full ? /Keep this file private/ : /Source files stay separate/);
+
+test('O08 O12 Full is labeled inline and explains embedded files at export', async t => {
+  const data = fixture();
+  data.reportExtras = {schemaVersion:'1.0',run:{includeReportSources:true},sources:[]};
+  const {get,wait,button} = await candidate(t,data);
+  assert.equal(get('.report-title').textContent,'Microsoft 365 security assessment · Full');
+  assert.match(get('.report-sensitivity').textContent,/Contains sensitive assessment data/);
+  assert.equal(get('.private-warning'),null);
+  button('Export').click();
+  await wait(() => get('.delivery'));
+  assert.match(get('.delivery').textContent,/copies retain embedded source records and exports\. Keep these files private/);
+});
+
+test('O08 O12 Lightweight is labeled inline and explains separate files at export', async t => {
+  const data = fixture();
+  data.reportExtras = {schemaVersion:'1.0',run:{includeReportSources:false},sources:[]};
+  const {get,wait,button} = await candidate(t,data);
+  assert.equal(get('.report-title').textContent,'Microsoft 365 security assessment · Lightweight');
+  assert.match(get('.report-sensitivity').textContent,/Contains sensitive assessment data/);
+  assert.equal(get('.private-warning'),null);
+  button('Export').click();
+  await wait(() => get('.delivery'));
+  assert.match(get('.delivery').textContent,/include all findings\. Source files and exports stay separate\. Keep these files private/);
+});
+
+test('O08 O09 missing mode and unverified sources show no mode label', async t => {
+  const data = fixture();
+  for (const extra of [undefined, {schemaVersion:'1.0',run:{}},
+    {schemaVersion:'2.0',run:{includeReportSources:false}}, {schemaVersion:'1.0',run:{includeReportSources:'false'}}]) {
+    const unknown = await candidate(t,{...data,reportExtras:extra});
+    assert.equal(unknown.get('.report-title').textContent,'Microsoft 365 security assessment');
+    assert.match(unknown.get('.report-sensitivity').textContent,/Contains sensitive assessment data/);
+    assert.equal(unknown.get('.private-warning'),null);
   }
+  const reportExtras = {schemaVersion:'1.0',run:{includeReportSources:false},sources:[{rows:[['private']]}]};
+  const blocked = await candidate(t,{...data,reportExtras});
+  assert.equal(blocked.get('.report-title').textContent,'Microsoft 365 security assessment');
+  assert.equal(blocked.get('.report-sensitivity'),null);
+  assert.match(blocked.get('.private-warning[role=alert]').textContent,/Unverified private content/);
+  blocked.button('Export').click();
+  await blocked.wait(() => blocked.get('.delivery'));
+  assert.equal(blocked.button('Save working copy').disabled,true);
+  assert.equal(blocked.button('Finalize').disabled,true);
 });
 
 test('O08 O09 embedded private data requires both a supported schema and a declared source mode', () => {
