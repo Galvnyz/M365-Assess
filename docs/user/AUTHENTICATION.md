@@ -14,7 +14,8 @@ These cmdlets only call `Get-*` Graph endpoints and read-only EXO/Purview operat
 
 - `Invoke-M365Assessment` — main entry point; runs collectors, generates reports
 - `Compare-M365Baseline` — drift comparison against a saved baseline
-- `Get-M365CASecurityConfig`, `Get-M365EntraSecurityConfig`, `Get-M365ExoSecurityConfig`, …  — individual collector wrappers
+- `Get-M365CASecurityConfig`, `Get-M365EntraSecurityConfig`, `Get-M365ExoSecurityConfig`, …  — individual collector wrappers (deprecated; removed in v3.0.0, use `Invoke-M365Assessment -Section`)
+- `Export-M365AssessmentOscal` — writes OSCAL assessment results from a finished assessment folder
 - `Get-M365ConnectionProfile` — read a saved connection profile
 
 ### Setup cmdlets — tenant-mutating
@@ -61,13 +62,12 @@ For unattended or scheduled runs using an Entra ID App Registration with certifi
 If you don't have an App Registration yet, the setup script creates everything from scratch -- app registration, self-signed certificate, and all permissions in one command:
 
 ```powershell
-.\Setup\Add-M365AssessmentPermissions.txt `
-    -TenantId 'contoso.onmicrosoft.com' `
+Grant-M365AssessConsent -TenantId 'contoso.onmicrosoft.com' `
     -AdminUpn 'admin@contoso.onmicrosoft.com' `
     -CreateNew
 ```
 
-This creates an app named "M365-Assess-Reader" with a 2-year certificate and assigns all required Graph permissions, compliance directory roles, and Exchange RBAC role groups. The script prints the `ClientId` and `CertificateThumbprint` to use with the assessment.
+This creates an app named "M365-Assess-Reader" (change it with `-AppDisplayName`) with a 2-year certificate (`-CertificateExpiryYears`) and assigns all required Graph permissions, compliance directory roles, and Exchange RBAC role groups. The script prints the `ClientId` and `CertificateThumbprint` to use with the assessment.
 
 ### Running the Assessment
 
@@ -82,23 +82,7 @@ Invoke-M365Assessment -TenantId 'contoso.onmicrosoft.com' `
 > The full per-section permissions matrix lives at [`PERMISSIONS.md`](../reference/PERMISSIONS.md). It is generated from `AssessmentMaps.ps1` + `PermissionDefinitions.ps1` and CI fails any PR that modifies those sources without regenerating the doc.
 
 
-The App Registration needs these Microsoft Graph **application** permissions:
-
-| Permission | Used By |
-|-----------|---------|
-| `User.Read.All` | User summary, MFA report |
-| `UserAuthenticationMethod.Read.All` | MFA method details |
-| `Directory.Read.All` | Admin roles, groups, org settings |
-| `Policy.Read.All` | Conditional Access, auth methods |
-| `Application.Read.All` | App registrations |
-| `SecurityEvents.Read.All` | Secure Score |
-| `DeviceManagementConfiguration.Read.All` | Intune policies |
-| `DeviceManagementServiceConfig.Read.All` | Intune enrollment restrictions, automatic enrollment, and Autopilot profiles |
-| `DeviceManagementManagedDevices.Read.All` | Device inventory |
-| `Sites.Read.All` | SharePoint/OneDrive |
-| `TeamSettings.Read.All` | Teams configuration |
-
-Existing app registrations need admin consent for this permission. Reconnect delegated sessions to request the updated scopes.
+The App Registration needs about 30 Microsoft Graph **application** permissions, plus Exchange and Purview roles. `Grant-M365AssessConsent` assigns all of them; to grant them by hand, use the list in [`PERMISSIONS.md`](../reference/PERMISSIONS.md). When a new version adds a permission, existing app registrations need admin consent again: re-run `Grant-M365AssessConsent -TenantId <tenant> -ClientId <ClientId> -CertificateThumbprint <thumbprint> -AdminUpn <admin UPN>`, and reconnect delegated sessions to request the updated scopes.
 
 For Exchange Online, add the **Exchange.ManageAsApp** application role and assign the **Exchange Administrator** or **Global Reader** directory role to the service principal.
 
@@ -236,7 +220,7 @@ Not all sections work with all authentication methods. This matrix shows what wo
 | Intune | Yes | Yes | Yes | Yes | Yes | Falls back to Review on 403 |
 | Security | Yes | Yes | Yes | Partial | Yes | DLP/Purview: no device code, managed identity, or client secret (falls back to browser) |
 | Collaboration | Yes | Yes | **Partial** | Yes | Yes | **Teams checks are not assessed under app-only**: Graph Teams APIs require delegated auth. All 19 Teams checks appear as Skipped and the collector is marked Partial, so the gap shows in the report |
-| PowerBI | Yes | No | Yes | Yes | No | Opt-in. Requires MicrosoftPowerBIMgmt module |
+| PowerBI | Yes | No | Yes | Yes | No | Requires MicrosoftPowerBIMgmt module |
 | PowerPlatform | Not evaluated | Not evaluated | Yes | Yes | Not evaluated | App-only only, after the one-time management app registration (see above) |
 | Hybrid | Yes | Yes | Yes | Yes | Yes | |
 | Inventory | Yes | Yes | Yes | Yes | Yes | |
@@ -252,7 +236,7 @@ Not all sections work with all authentication methods. This matrix shows what wo
 | Defender Security Config | E3 + Defender P1 | Gracefully skips checks when Defender cmdlets unavailable |
 | PIM checks (Entra) | E5 or Entra P2 | Falls back to Review status with manual verification steps |
 | Intune Security Config | E3 + Intune | Falls back to Review on permission errors |
-| DLP Policies | E3 + Purview | Skippable with `-SkipDLP` to avoid Purview connection |
+| DLP Policies | E3 + Purview | Skippable with `-SkipPurview` to avoid the Purview connection |
 
 ### Platform Requirements
 

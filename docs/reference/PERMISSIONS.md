@@ -321,7 +321,7 @@
 
 ## Behavior when a permission is missing
 
-When a Graph / EXO / Purview API call fails due to a missing permission, the responsible collector emits `Status='Unknown'` per `docs/CHECK-STATUS-MODEL.md`. The `CurrentValue` field surfaces what could not be collected, and `Remediation` calls out the exact missing permission so the user knows what to grant.
+When a Graph / EXO / Purview API call fails due to a missing permission, the responsible collector emits `Status='Unknown'` per [`CHECK-STATUS-MODEL.md`](CHECK-STATUS-MODEL.md). The `CurrentValue` field surfaces what could not be collected, and `Remediation` calls out the exact missing permission so the user knows what to grant.
 
 Concretely:
 
@@ -334,7 +334,7 @@ Concretely:
 | Section explicitly skipped via `-Section` filter | Skipped | No |
 | Transient API error (timeout, throttle) | Unknown | No |
 
-See `docs/CHECK-STATUS-MODEL.md` for the full status taxonomy and decision tree.
+See [`CHECK-STATUS-MODEL.md`](CHECK-STATUS-MODEL.md) for the full status taxonomy and decision tree.
 
 ## Regenerating this document
 

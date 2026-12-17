@@ -191,5 +191,5 @@ Removing a status is a breaking change; reserve for a major M365-Assess version 
 - Issue B3 #774 — adds `NotApplicable` + `NotLicensed` to the helper (this doc's foundation PR)
 - Issue B8 #779 — first-class rendering of all non-`Pass`/`Fail` states across report surfaces
 - Issue D2 #786 — license-adjusted scoring views
-- Issue F5 #794 — `docs/REPORT-SCHEMA.md` (will reference this doc for the status enum)
+- Issue F5 #794 — `docs/dev/REPORT-INTERNALS.md` (will reference this doc for the status enum)
 - Source of truth: `src/M365-Assess/Common/SecurityConfigHelper.ps1`

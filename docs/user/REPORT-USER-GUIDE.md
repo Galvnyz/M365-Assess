@@ -2,15 +2,15 @@
 
 A walkthrough of the interactive features in the assessment HTML output. If you've just generated your first report and want to know what you can DO with it, this is the doc.
 
-For setting up + running the assessment itself, see [`QUICKSTART.md`](QUICKSTART.md). For the data shape behind the report, see [`REPORT-SCHEMA.md`](../dev/REPORT-INTERNALS.md). For front-end internals (build, components), see [`REPORT-FRONTEND.md`](../dev/REPORT-INTERNALS.md).
+For setting up + running the assessment itself, see [`QUICKSTART.md`](QUICKSTART.md). For the data shape behind the report and the front-end internals (build, components), see [`REPORT-INTERNALS.md`](../dev/REPORT-INTERNALS.md).
 
 ---
 
 ## What's in the report
 
-The report (`_Assessment-Report.html`) is a self-contained React 18 single-file HTML application — no server, no assets folder, no external dependencies. All styles, scripts, logos, and data are embedded inline, so the file can be emailed directly to clients and opens offline.
+The report (`_Assessment-Report_<tenant>.html`) is a self-contained React 18 single-file HTML application — no server, no assets folder, no external dependencies. All styles, scripts, logos, and data are embedded inline, so the file can be emailed directly to clients and opens offline.
 
-- **Multiple themes** — Default, Neon, Blueprint, Slate, and High Contrast, each with light and dark variants. Auto-detection via `prefers-color-scheme`, `localStorage` persistence, and WCAG AAA support in high-contrast mode.
+- **Four themes** — Neon, Console, Vibe (light) and High Contrast. Pick the default with `-ReportTheme`; viewers can switch, and the choice persists in `localStorage`.
 - **Posture hero** with tenant name, organization profile card (org name, primary domain, creation date, security defaults status), and live security posture KPIs.
 - **Identity KPIs** — total users, licensed users, MFA adoption %, SSPR enrollment %, guest count (MFA/SSPR denominators exclude non-capable accounts).
 - **Microsoft Secure Score** — stat card, progress bar with peer-average comparison, and a real Secure Score history sparkline (up to 180 days from Graph, dynamically labeled).
@@ -129,13 +129,13 @@ You can hand-edit this if you want to programmatically share an override set acr
 
 ### Theme toggle
 
-Topbar shows the current theme; click to cycle through:
+Pick a theme in the topbar. `-ReportTheme` sets the one the report opens with:
 
 | Theme | Use case |
 |---|---|
 | **Neon** (dark, default) | Default — high contrast, accent-heavy |
 | **Console** (dark) | Quieter dark theme; closer to standard terminal palette |
-| **Saas** (light) | Light theme for printing / projecting |
+| **Vibe** (light; `-ReportTheme Light`) | Light theme for printing / projecting |
 | **High-Contrast** | WCAG AAA-leaning; for accessibility or low-bandwidth visual conditions |
 
 Theme persists per-tenant in localStorage.
@@ -255,7 +255,7 @@ Long `controlId` values (CIS / CMMC / NIST framework references) ellipsis-trunca
 Re-generate the HTML report from existing CSV data without re-running the full assessment:
 
 ```powershell
-.\Common\Export-AssessmentReport.ps1 -AssessmentFolder '.\M365-Assessment\Assessment_YYYYMMDD_HHMMSS'
+& ./src/M365-Assess/Common/Export-AssessmentReport.ps1 -AssessmentFolder './M365-Assessment/Assessment_YYYYMMDD_HHMMSS_<tenant>'
 ```
 
 Useful for:
@@ -298,7 +298,6 @@ Produces a clean report with your tenant name and data but no open-source attrib
 - [`RUN.md`](RUN.md) — orchestration details
 - [`FIRST-REMEDIATION.md`](FIRST-REMEDIATION.md) — worked example: take one Fail finding from initial state through fix through re-verification
 - [`UNDERSTANDING-RESULTS.md`](UNDERSTANDING-RESULTS.md) — what each status means and what to do
-- [`REPORT-SCHEMA.md`](../dev/REPORT-INTERNALS.md) — the data shape behind the report
-- [`REPORT-FRONTEND.md`](../dev/REPORT-INTERNALS.md) — front-end internals (React, build, components)
+- [`REPORT-INTERNALS.md`](../dev/REPORT-INTERNALS.md) — the data shape behind the report and front-end internals (React, build, components)
 - [`SCORING.md`](SCORING.md) — how the headline score is computed and why
 - [`CHECK-STATUS-MODEL.md`](../reference/CHECK-STATUS-MODEL.md) — the status taxonomy

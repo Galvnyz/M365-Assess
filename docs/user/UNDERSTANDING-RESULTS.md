@@ -52,13 +52,14 @@ A signal worth showing in the report but not a posture verdict — e.g., "this t
 
 **The check didn't run.**
 
-Three reasons this happens, and the right response depends on which:
+Two reasons this happens:
 
 | Sub-reason | What it means | Should you worry? |
 |---|---|---|
-| **License-gated** | The control requires a license tier you don't have (e.g., a P2-only feature on a P1 tenant) | No — it's correctly skipped |
-| **Permission-gated** | The assessment didn't have the Graph scope or RBAC role needed | Maybe — re-run with the right permissions if the check matters to you. See [`AUTHENTICATION.md`](AUTHENTICATION.md) |
-| **Environment-not-applicable** | The control doesn't apply to this tenant (e.g., a Hybrid check on a cloud-only tenant) | No |
+| **Not selected** | You left the section out with `-Section` | No — re-run with the section if you need it |
+| **Not reachable in this setup** | The data can't be read with this sign-in method or cloud, for example Teams settings under app-only auth, or beta-only endpoints in GCC High | Maybe — run that part interactively, or verify it by hand in the admin center |
+
+Other reasons a check has no verdict have their own statuses: a missing license is **NotLicensed**, a missing permission or an API error is **Unknown**, and a service the tenant doesn't use is **NotApplicable**.
 
 **Doesn't count** toward your Pass% score.
 
@@ -110,11 +111,11 @@ Only if the **Current value** in the finding detail tells you something needs at
 
 **My tenant has lots of Skipped checks — is the assessment broken?**
 
-Probably not. Most Skipped checks are license-gated — your tenant doesn't pay for the feature being checked. Open the assessment log (`_Assessment-Log_*.txt`) and look for "Skipping" entries to see why each section was skipped. If you see permission errors instead of license messages, re-run with the right permissions per [`AUTHENTICATION.md`](AUTHENTICATION.md).
+Probably not. Skipped usually means a section wasn't selected, or the data isn't reachable with your sign-in method or cloud (for example Teams under app-only auth). Open the assessment log (`_Assessment-Log_*.txt`) and look for "Skipping" entries to see why. Checks blocked by licensing show as **NotLicensed** and checks blocked by permissions as **Unknown**; for those, see [`PERMISSIONS.md`](../reference/PERMISSIONS.md).
 
 **Why is my score lower than my client's despite our tenants looking similar?**
 
-Pass% denominators differ. Two tenants with identical configurations can score differently if they have different licenses (more licensed features = more checks counted), different sections selected, or different permission scopes (fewer permissions = more Skipped, smaller denominator).
+Pass% denominators differ. Two tenants with identical configurations can score differently if they have different licenses (more licensed features = more checks counted), different sections selected, or different permission scopes (fewer permissions = more Unknown, smaller denominator).
 
 ---
 
