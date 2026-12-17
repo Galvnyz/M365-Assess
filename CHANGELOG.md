@@ -6,6 +6,10 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ### Added
 
+- **Group-by-lookup framework taxonomy (#1098)**: the report's framework breakdown
+  supports `groupBy: control-lookup`, where the framework JSON maps each control ID to
+  its group (`controlGroups`). CheckID uses it to group the DISA STIG view by CAT I, II
+  and III, because STIG V-numbers carry no category.
 - **Copilot governance checks (#1140, #1141, #1142, #1143)**: `COPILOT-DLP-001` fails
   when no DLP policy targets the Microsoft 365 Copilot location and warns when the only
   Copilot policies run in simulation or have no blocking rule. `COPILOT-WEBSEARCH-001`,
