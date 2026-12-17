@@ -1,10 +1,10 @@
 # Data Handling
 
-> **Schema version:** 1.0 (2026-04-26) — sources of authority: this doc, [`SECURITY.md`](../SECURITY.md), [`docs/PERMISSIONS.md`](PERMISSIONS.md).
+> **Schema version:** 1.0 (2026-04-26) — sources of authority: this doc, [`SECURITY.md`](../../SECURITY.md), [`PERMISSIONS.md`](PERMISSIONS.md).
 
 M365 Assess is a **read-only** assessment tool, but the data it *collects* is sensitive: tenant configuration, user identities, mailbox metadata, admin role assignments, app registrations, audit evidence, and policy contents. This document covers what's collected, where it lands, and how to handle it through the consultant lifecycle.
 
-If you're looking for the short version, see the README's [Output Structure](../README.md#output-structure) and [Security Design Principles](../SECURITY.md#security-design-principles). This document is the deep-dive.
+If you're looking for the short version, see [Output files](../user/RUN.md#output-files) and [Security Design Principles](../../SECURITY.md#security-design-principles). This document is the deep-dive.
 
 ---
 
@@ -28,7 +28,7 @@ The collectors that ship today produce these data classes. Each row lists the **
 | **SOC2** | Controls evidence pulled from Graph + Purview | Already-collected data restructured for auditors |
 | **ValueOpportunity** | License utilization deltas, feature adoption metrics | Aggregated; per-user not exposed |
 
-**Per-section permissions are documented in [`docs/PERMISSIONS.md`](PERMISSIONS.md)** (generated from the runtime maps; CI fails on drift).
+**Per-section permissions are documented in [`PERMISSIONS.md`](PERMISSIONS.md)** (generated from the runtime maps; CI fails on drift).
 
 ---
 
@@ -220,8 +220,8 @@ No data leaves the consultant workstation except through the consultant's explic
 
 ## Related
 
-- [`SECURITY.md`](../SECURITY.md) — read-only design principles, vulnerability reporting
-- [`docs/PERMISSIONS.md`](PERMISSIONS.md) — per-section permissions matrix (generated)
+- [`SECURITY.md`](../../SECURITY.md) — read-only design principles, vulnerability reporting
+- [`PERMISSIONS.md`](PERMISSIONS.md) — per-section permissions matrix (generated)
 - [`docs/CHECK-STATUS-MODEL.md`](CHECK-STATUS-MODEL.md) — status semantics
 - [Issue #788](https://github.com/Galvnyz/M365-Assess/issues/788) — `-EvidencePackage` mode (D4)
 - [Issue #786](https://github.com/Galvnyz/M365-Assess/issues/786) — License-adjusted scoring (D2)

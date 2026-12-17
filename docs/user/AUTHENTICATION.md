@@ -102,7 +102,7 @@ Existing app registrations need admin consent for this permission. Reconnect del
 
 For Exchange Online, add the **Exchange.ManageAsApp** application role and assign the **Exchange Administrator** or **Global Reader** directory role to the service principal.
 
-See [`Setup/`](Setup/) for App Registration provisioning scripts.
+See [`src/M365-Assess/Setup/`](../../src/M365-Assess/Setup/) for App Registration provisioning scripts.
 
 ## Client Secret Authentication
 

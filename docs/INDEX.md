@@ -2,6 +2,8 @@
 
 Canonical wayfinding entry. Docs are grouped by audience.
 
+> **Readers:** the user and reference docs below are published to the [project wiki](https://github.com/Galvnyz/M365-Assess/wiki) on every merge to `main` (`scripts/Build-WikiPages.ps1`, `.github/workflows/wiki-sync.yml`). Edit them here, in a pull request; edits made in the wiki are overwritten. When you add a page under `user/` or `reference/`, add it to the page list in `Build-WikiPages.ps1` (a smoke test fails otherwise).
+
 > Looking for a specific doc that used to live at `docs/<NAME>.md`? It moved into one of the subdirs below. Stub redirects at the old paths point at the new location and will be deleted in a future cleanup (~6 months from 2026-04-30).
 
 ---
