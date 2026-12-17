@@ -22,7 +22,7 @@
     },
     "reportExtras": {
       "title": "Optional report metadata 1.0",
-      "description": "Independently versioned, opt-in metadata for the candidate report. No raw source rows or attachments.",
+      "description": "Independently versioned, opt-in metadata for the candidate report. Source rows and original attachments are restricted to full private builds.",
       "type": "object",
       "required": ["schemaVersion", "sources", "references"],
       "properties": {
@@ -31,7 +31,30 @@
           "type": "object",
           "properties": {
             "compact": { "type": "boolean" },
-            "quickScan": { "type": "boolean" }
+            "quickScan": { "type": "boolean" },
+            "includeReportSources": { "type": "boolean" },
+            "tenantId": { "type": "string" },
+            "generatedAtUtc": { "type": "string" }
+          }
+        },
+        "artifacts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["kind", "fileName", "mediaType", "availability"],
+            "properties": {
+              "kind": { "enum": ["workbook", "bridge"] },
+              "fileName": { "type": "string" },
+              "mediaType": { "type": "string" },
+              "availability": { "enum": ["Available", "Unavailable"] },
+              "size": { "type": "integer", "minimum": 1 },
+              "sha256": { "type": "string", "pattern": "^[0-9a-fA-F]{64}$" },
+              "base64": { "type": "string", "minLength": 1 }
+            },
+            "if": { "properties": { "availability": { "const": "Available" } } },
+            "then": { "required": ["size", "sha256", "base64"] },
+            "else": { "not": { "required": ["base64"] } }
+
           }
         },
         "drift": {
@@ -84,7 +107,9 @@
               "collector": { "type": ["string", "null"] },
               "status": { "type": ["string", "null"] },
               "availability": { "enum": ["Available", "Empty", "Missing", "Excluded", "Blocked", "Unreadable"] },
+              "exclusionReason": { "type": "string" },
               "headers": { "type": "array", "items": { "type": "string" } },
+              "rows": { "type": "array", "items": { "type": "array", "items": { "type": ["string", "null"] } } },
               "rowCount": { "type": ["integer", "null"], "minimum": 0 },
               "sha256": { "type": ["string", "null"], "pattern": "^[0-9a-fA-F]{64}$" }
             }

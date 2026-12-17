@@ -1,0 +1,125 @@
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {transformFileSync} from '@babel/core';
+import {JSDOM} from 'jsdom';
+import {fixture, candidate} from './parity/candidate.mjs';
+
+const modules = ['Model','Evidence','Explore','Briefing','Delivery','Print'].map(file =>
+  transformFileSync('src/M365-Assess/assets/report/candidate/'+file+'.jsx').code);
+const {ReportModel,ReportDelivery,ReportExplore,technicalReport} = new Function('reportViews','appearance',
+  [...modules,'return { ReportModel,ReportDelivery,ReportExplore,technicalReport };'].join('\n'))({},{defaults:{mode:'dark',density:'comfort'}});
+
+test('O02 O01 active plan and original roadmap use the same effective lanes and distinct columns', () => {
+  const data = fixture();
+  data.assessmentDecisions = null;
+  const model = ReportModel.create(data,{overrides:{roadmapOverrides:{'ENTRA-ADMIN-004.1':'later'}}});
+  const row = model.findings[0];
+  const csv = ReportDelivery.roadmap(model);
+  assert.match(csv,/^Lane,Setting,CheckID,Severity,Effort,Domain,Section,CurrentValue,RecommendedValue,Remediation,LearnMore,ControlRef\r\n/);
+  assert.match(csv,/"Later","Admin MFA Method Strength"/);
+  assert.match(csv,/"cis-m365-v6: 1.2.3"/);
+  const text = ReportDelivery.actionCsv([row],{[row.instanceId]:{owner:'=2+3',ticket:'123',notes:'line 1\n"quoted"'}});
+  assert.match(text,/"'=2\+3"/);
+  assert.match(text,/"line 1\n""quoted"""/);
+  assert.ok(!csv.includes('quoted'));
+  assert.ok(!text.includes('Internal app grants'));
+  const entries = ReportExplore.select(model, {}, {});
+  assert.equal(entries.find(e=>e.row.status === 'Pass').cells.sequence,'Done');
+  assert.equal(entries.find(e=>e.row.status === 'Skipped').cells.sequence,'—');
+});
+
+test('O05 save, reopen and finalize twice with hostile notes and a clean root', () => {
+  const doc = new JSDOM('<html data-report-candidate lang="en"><head><title>Report</title></head><body><div id="root"><dialog>draft UI</dialog></div><script id="report-overrides">window.REPORT_OVERRIDES=null;</script></body></html>').window.document;
+  const model = ReportModel.create(fixture());
+  const note = '</script><script>draft-note()</script>';
+  const props = {model, preferences:{scale:'large'},decisions:model.data.assessmentDecisions,
+    overrides:{hiddenFindings:['gf-1'],roadmapOverrides:{'gf-2':'now'},planning:{schemaVersion:'1.0',items:{'gf-2':{notes:note}}}}};
+  const reopen = html => {
+    const d = new JSDOM(html).window.document;
+    assert.equal(d.querySelector('#root').childNodes.length,0);
+    assert.equal(d.scripts.length,1);
+    return {doc:d,state:JSON.parse(d.scripts[0].textContent.replace(/^window.REPORT_OVERRIDES = /,'').slice(0,-1))};
+  };
+  const working = reopen(ReportDelivery.copyDocument(doc,props,false));
+  assert.equal(working.state.planning.items['gf-2'].notes,note);
+  assert.equal(working.state.preferences.scale,'large');
+  const first = ReportDelivery.copyDocument(working.doc,props,true);
+  assert.doesNotMatch(first,/draft-note|draft UI/);
+  const finalized = reopen(first);
+  assert.equal(finalized.state.preferences,undefined);
+  assert.deepEqual(finalized.state.hiddenFindings,['gf-1']);
+  assert.equal(finalized.state.roadmapOverrides['gf-2'],'now');
+  assert.deepEqual(finalized.state.decisions,props.decisions);
+  assert.deepEqual(reopen(ReportDelivery.copyDocument(finalized.doc,props,true)).state,finalized.state);
+  assert.equal(doc.querySelector('#root').textContent,'draft UI');
+});
+
+test('O06 fresh aggregate HTML excludes source payloads, links and identifiers', () => {
+  const data = fixture();
+  data.tenant[0].OrgDisplayName = 'PRIVATE-SENTINEL';
+  data.findings[0].current = '<script>unsafe()</script>';
+  data.reportExtras = {schemaVersion:'1.0',run:{quickScan:true},artifacts:[{base64:'PRIVATE-BASE64'}]};
+  data.indicators = [{status:'Unknown',checkId:'IOC-FIXTURE'}];
+  const html = ReportDelivery.summary(ReportModel.create(data));
+  assert.doesNotMatch(html,/script|PRIVATE-|example\.test|href|https?:|11111111-|unsafe|fixture|Admin MFA|REPORT_DATA/i);
+  assert.match(html,/Quick Scan · Critical and high severity only/);
+  assert.match(html,/inconclusive/i);
+  assert.match(html,/incomplete/i);
+  assert.match(html,/2 of 4/);
+  assert.match(html,/2 of 5/);
+});
+
+test('O07 print beyond the first page, with full original grants, and print a filtered subset', () => {
+  const data = fixture();
+  data.reportExtras = {schemaVersion:'1.0',run:{quickScan:true}};
+  data.ca = Array.from({length:30},(_,i)=>({DisplayName:'Policy-'+i,State:'enabled'}));
+  data.findings.push(...Array.from({length:28},(_,i)=>({...data.findings[4],checkId:'CASE-'+i})));
+  const model = ReportModel.create(data);
+  const items = ReportExplore.select(model,{}, {});
+  const full = new JSDOM().window.document;
+  technicalReport(full,{model},items,true);
+  assert.equal(full.querySelectorAll('article').length,40);
+  assert.match(full.body.textContent,/CASE-27/);
+  assert.match(full.body.textContent,/Policy-29/);
+  assert.match(full.body.textContent,/Quick Scan/);
+  assert.equal(full.body.textContent.match(/Policy.ReadWrite.ConditionalAccess/g).length,2);
+  const part = new JSDOM().window.document;
+  technicalReport(part,{model},items.slice(-1),false);
+  assert.equal(part.querySelectorAll('article').length,1);
+  assert.doesNotMatch(part.body.textContent,/Internal app grants|Source appendix|Policy-29/);
+  const edited = new JSDOM().window.document;
+  technicalReport(edited,{model,overrides:{hiddenElements:['roadmap-lane-later','appendix-ca-policies']}},items,true);
+  assert.equal(edited.querySelectorAll('article').length,40);
+  assert.doesNotMatch(edited.body.textContent,/Remediation roadmap|Policy-29/);
+  assert.match(edited.body.textContent,/1 open check omitted from the roadmap/);
+});
+
+test('E03 X03 switch grant views and navigate within the invoking result set', async t => {
+  const {get,wait} = await candidate(t,fixture(),'#explore');
+  await wait(()=>get('.ex-evidence'));
+  const buttons = selector => [...get('.ex-page').querySelectorAll(selector)];
+  buttons('.ex-evidence')[1].click();
+  await wait(()=>get('.observed-grants'));
+  const drawer = get('dialog');
+  assert.equal(drawer.querySelectorAll('.grant-set code').length,8);
+  assert.ok(!drawer.textContent.includes('Raw evidence'));
+  [...drawer.querySelectorAll('button')].find(b=>b.textContent==='By app').click();
+  await wait(()=>drawer.querySelectorAll('.grant-set code').length===12);
+  drawer.querySelector('footer button').click();
+  await wait(()=>drawer.textContent.includes('Admin MFA Method Strength'));
+  assert.match(drawer.textContent,/How this check works/);
+  assert.ok(!drawer.textContent.includes('Not recorded'));
+});
+test('O08 O09 embedded private data requires both a supported schema and explicit opt-in', () => {
+  const data = fixture();
+  data.reportExtras = {schemaVersion:'1.0', run:{includeReportSources:false},
+    sources:[{rows:[['private']]}], artifacts:[{kind:'workbook',base64:'example'}]};
+  const model = ReportModel.create(data);
+  assert.equal(ReportDelivery.boundary(model).blocked,true);
+  assert.deepEqual(ReportDelivery.boundary(model).files,[]);
+  assert.throws(() => ReportDelivery.copyDocument(null,{model},true), /Unexpected embedded/);
+  data.reportExtras.run.includeReportSources = true;
+  assert.equal(ReportDelivery.boundary(ReportModel.create(data)).files.length,1);
+  data.reportExtras.schemaVersion = '2.0';
+  assert.equal(ReportDelivery.boundary(ReportModel.create(data)).blocked,true);
+});

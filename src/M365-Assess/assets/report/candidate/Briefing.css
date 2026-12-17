@@ -1,0 +1,52 @@
+.brief-home, .brief-detail { display: grid; grid-template-columns: minmax(0,1fr); gap: 22px }
+.brief-home .shell-link, .brief-detail .shell-link { font-size: .875rem }
+.brief-notice, .brief-heading, .brief-counts > div, .brief-strip {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 14px;
+}
+.brief-notice { padding: 9px 16px; background: var(--soft); border: 1px solid var(--line); border-radius: 9px }
+.brief-notice.detected { color: var(--bad); border-color: var(--bad) }
+.brief-notice.inconclusive { color: var(--warn); background: light-dark(#fffaed, #332a1d); border-color: light-dark(#efdfbd, #674d32) }
+.brief-lead { display: grid; grid-template-columns: 1fr minmax(20rem, 30%); gap: 28px; align-items: start }
+.brief-story { display: grid; gap: 14px; justify-items: start }
+.brief-story > p:not(.eyebrow) { font-size: 1.06rem; max-width: 62ch }
+.brief-story h1 { font-size: clamp(1.9rem, 3vw, 2.55rem) }
+.brief-story .btn { min-height: 44px; padding-inline: 18px }
+.brief-counts { padding-block: 20px 9px; font-size: .91rem }
+.brief-counts > div { margin-bottom: 10px }
+.brief-counts button, .brief-priority {
+  display: grid; text-align: left; align-items: center; justify-items: start;
+  width: 100%; border-top: 1px solid var(--rule); gap: 10px;
+}
+.brief-counts button { grid-template-columns: 2.5rem minmax(0,1fr) auto; padding: 9px 0 }
+.brief-counts button:disabled { opacity: 1; color: var(--muted) }
+.brief-counts strong { font-size: 1.34rem }
+.brief-priority { grid-template-columns: 2.65rem minmax(0, 1fr) auto auto; padding: 13px 5px }
+.brief-priority:first-of-type { border-top-color: var(--line) }
+.brief-priority:last-of-type { border-bottom: 1px solid var(--rule) }
+.brief-priority > span:first-child { color: var(--accent); font-weight: 650 }
+.brief-priority small { display: block; color: var(--sub); font-size: .85rem; margin-top: 3px }
+.brief-priority:hover, .brief-counts button:hover:not(:disabled), .brief-stat-grid button.card:hover { background: var(--soft) }
+.brief-strip { font-size: .86rem }
+.brief-strip > div { flex: 1 1 18rem }
+.brief-bar { display: flex; height: 8px; overflow: hidden; border-radius: 3px; color: var(--muted); margin-bottom: 5px }
+.brief-bar span { background: currentColor }
+.brief-Fail { color: var(--bad) }
+.brief-Warning { color: var(--warn) }
+.brief-Pass { color: var(--good) }
+.brief-Review { color: var(--focus) }
+.brief-links { margin-top: -14px; gap: 6px 24px }
+.brief-detail .card { display: grid; gap: 7px; align-content: start; min-width: 0; justify-items: start }
+.brief-stat-grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(min(15rem,100%), 1fr)) }
+.brief-stat-grid button.card { justify-content: start }
+.brief-stat-grid button.card strong { font-size: 1.55rem; color: var(--accent) }
+.brief-stat-grid small { color: var(--muted); font-size: .875rem }
+.brief-heading { width: 100%; margin-bottom: 7px }
+.brief-heading select { color: var(--ink); background: var(--panel); padding: 8px; border: 1px solid var(--line); border-radius: 8px; max-width: 100% }
+.brief-detail .table-wrap { width: 100% }
+.brief-detail table { width: 100%; border-collapse: collapse; text-align: left }
+.brief-detail :is(th,td) { padding: var(--row); border-bottom: 1px solid var(--rule); min-width: 8rem }
+@media (max-width: 50em) {
+  .brief-lead { grid-template-columns: minmax(0,1fr); gap: 16px }
+  .brief-priority { grid-template-columns: 1.5rem minmax(0,1fr) auto }
+  .brief-priority svg { display: none }
+}

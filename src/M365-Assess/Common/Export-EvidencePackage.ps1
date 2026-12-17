@@ -82,7 +82,8 @@ function Export-EvidencePackage {
     $stamp = (Get-Date).ToUniversalTime().ToString('yyyyMMddTHHmmssZ')
     if (-not $OutputPath) {
         $parent = Split-Path -Parent $AssessmentFolder
-        $OutputPath = Join-Path -Path $parent -ChildPath "${TenantName}_EvidencePackage_${stamp}.zip"
+        $archiveName = if ($Redact) { 'Redacted-' + [guid]::NewGuid().ToString('N').Substring(0, 8) } else { $TenantName }
+        $OutputPath = Join-Path -Path $parent -ChildPath "${archiveName}_EvidencePackage_${stamp}.zip"
     }
 
     $tempDir = Join-Path -Path ([System.IO.Path]::GetTempPath()) -ChildPath "m365-evpkg-$([Guid]::NewGuid().ToString('N'))"
@@ -96,13 +97,54 @@ function Export-EvidencePackage {
         # island, so with -Redact that island is parsed and redacted. If it
         # cannot be redacted the report is left out: a redacted package must
         # never carry an unredacted artifact.
-        $htmlSrc = Get-ChildItem -Path $AssessmentFolder -Filter '*Assessment-Report*.html' -ErrorAction SilentlyContinue | Select-Object -First 1
+        $reports = @(Get-ChildItem -LiteralPath $AssessmentFolder -File -Filter '*Assessment-Report*.html' -ErrorAction SilentlyContinue)
+        $htmlSrc = $null
+        $candidateReport = $false
+        $untrustedReport = $false
+        $verifiedSources = @{}
+        $extras = $null
+        if ($reports.Count -eq 1 -and -not ($reports[0].Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            $htmlSrc = $reports[0]
+        } elseif ($reports.Count) {
+            $untrustedReport = $true
+            $redactionNotes.Add('The HTML report, matrix and source CSVs were omitted because the report source was ambiguous or linked.')
+            Write-Warning 'Evidence package: no unique local HTML report was found.'
+        }
         if ($htmlSrc) {
             $htmlDst = Join-Path -Path $tempDir -ChildPath 'executive-report.html'
+            $htmlText = Get-Content -LiteralPath $htmlSrc.FullName -Raw
+            $candidateReport = $htmlText -match '<html[^>]*\bdata-report-candidate\b'
+            try {
+                $islands = [regex]::Matches($htmlText, '(?s)<script[^>]*>\s*window\.REPORT_DATA\s*=\s*(.*?);\s*</script>')
+                if ($islands.Count -gt 1 -or ($candidateReport -and $islands.Count -ne 1)) {
+                    throw 'Missing or ambiguous report data'
+                }
+                if ($islands.Count) {
+                    $root = [System.Text.Json.Nodes.JsonNode]::Parse($islands[0].Groups[1].Value)
+                    $candidateReport = $candidateReport -or $root.ContainsKey('reportExtras')
+                }
+                if ($candidateReport) {
+                    $extras = $root['reportExtras']
+                    if ($extras['schemaVersion'].ToString() -ne '1.0') { throw 'Unknown candidate metadata' }
+                    foreach ($source in $extras['sources']) {
+                        if ($source['availability'].ToString() -ne 'Available') { continue }
+                        $name = $source['fileName'].ToString()
+                        if ($verifiedSources.ContainsKey($name)) { throw 'Ambiguous source' }
+                        if ($source['sha256']) { $verifiedSources[$name] = $source['sha256'].ToString() }
+                    }
+                }
+            } catch {
+                $untrustedReport = $true
+                $extras = $null
+                $verifiedSources = @{}
+                $redactionNotes.Add('The source inventory could not be verified. The matrix and source CSVs were omitted.')
+            }
             if ($Redact) {
-                $htmlText = Get-Content -Path $htmlSrc.FullName -Raw
                 $redactedHtml = ConvertTo-RedactedReportHtml -Html $htmlText -TenantDisplayName $TenantDisplayName -Salt $redactionSalt
                 if ($null -ne $redactedHtml) {
+                    if ($candidateReport) {
+                        $redactionNotes.Add('Candidate report rebuilt without source tables, attachments, decisions or local edits.')
+                    }
                     Set-Content -Path $htmlDst -Value $redactedHtml -Encoding UTF8 -NoNewline
                     $stagedFiles.Add($htmlDst)
                 }
@@ -112,21 +154,44 @@ function Export-EvidencePackage {
                 }
             }
             else {
-                Copy-Item -Path $htmlSrc.FullName -Destination $htmlDst -Force
+                Copy-Item -LiteralPath $htmlSrc.FullName -Destination $htmlDst -Force
                 $stagedFiles.Add($htmlDst)
             }
         }
 
         # 1b. XLSX matrix. A workbook cannot be redacted in place without
         # rewriting every sheet, so with -Redact it is left out.
-        $xlsxSrc = Get-ChildItem -Path $AssessmentFolder -Filter '*Compliance-Matrix*.xlsx' -ErrorAction SilentlyContinue | Select-Object -First 1
+        $workbooks = @(Get-ChildItem -LiteralPath $AssessmentFolder -File -Filter '*Compliance-Matrix*.xlsx' -ErrorAction SilentlyContinue)
+        $xlsxSrc = $null
+        if (-not $untrustedReport -and $workbooks.Count -eq 1 -and -not ($workbooks[0].Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            $xlsxSrc = $workbooks[0]
+        } elseif ($workbooks.Count -and -not $untrustedReport) {
+            $redactionNotes.Add('compliance-matrix.xlsx was omitted because the workbook source was ambiguous or linked.')
+        }
+        if ($xlsxSrc -and -not $Redact -and $candidateReport) {
+            # A failed optional export can leave an older workbook beside a new
+            # private report. Include only the workbook this report attests to.
+            try {
+                if ($extras['run']['includeReportSources'].GetValue[bool]()) {
+                    $attached = @($extras['artifacts'] | Where-Object { $_['kind'].ToString() -eq 'workbook' })
+                    if ($attached.Count -ne 1 -or $attached[0]['availability'].ToString() -ne 'Available' -or
+                        $attached[0]['fileName'].ToString() -ne $xlsxSrc.Name -or
+                        $attached[0]['sha256'].ToString() -ne (Get-FileHash -LiteralPath $xlsxSrc.FullName -Algorithm SHA256).Hash) {
+                        throw 'No matching workbook'
+                    }
+                }
+            } catch {
+                $redactionNotes.Add('compliance-matrix.xlsx was omitted because it could not be verified against the report.')
+                $xlsxSrc = $null
+            }
+        }
         if ($xlsxSrc) {
             if ($Redact) {
                 $redactionNotes.Add('compliance-matrix.xlsx was omitted: the workbook is not redacted. Share it separately only if the recipient may see tenant identifiers.')
             }
             else {
                 $xlsxDst = Join-Path -Path $tempDir -ChildPath 'compliance-matrix.xlsx'
-                Copy-Item -Path $xlsxSrc.FullName -Destination $xlsxDst -Force
+                Copy-Item -LiteralPath $xlsxSrc.FullName -Destination $xlsxDst -Force
                 $stagedFiles.Add($xlsxDst)
             }
         }
@@ -134,12 +199,20 @@ function Export-EvidencePackage {
         # 1c. findings.json -- aggregate all per-collector CSVs into one JSON
         # using the structured evidence fields. Redacted on demand.
         $allFindings = [System.Collections.Generic.List[PSCustomObject]]::new()
-        $csvFiles = Get-ChildItem -Path $AssessmentFolder -Filter '*-config*.csv' -ErrorAction SilentlyContinue
+        $csvFiles = if (-not $untrustedReport) {
+            Get-ChildItem -LiteralPath $AssessmentFolder -File -Filter '*-config*.csv' -ErrorAction SilentlyContinue
+        }
         foreach ($csv in $csvFiles) {
-            $rows = Import-Csv -Path $csv.FullName
+            if ($csv.Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }
+            if ($candidateReport -and (-not $verifiedSources.ContainsKey($csv.Name) -or
+                (Get-FileHash -LiteralPath $csv.FullName -Algorithm SHA256).Hash -ne $verifiedSources[$csv.Name])) {
+                $redactionNotes.Add('A collector CSV was omitted because its fingerprint did not match a source in this report.')
+                continue
+            }
+            $rows = Import-Csv -LiteralPath $csv.FullName
             foreach ($r in $rows) { $allFindings.Add($r) }
         }
-        $findingsJson = $allFindings | ConvertTo-Json -Depth 6
+        $findingsJson = if ($allFindings.Count) { $allFindings | ConvertTo-Json -Depth 6 } else { '[]' }
         if ($Redact) {
             $findingsJson = if ($allFindings.Count -gt 0) {
                 ConvertTo-RedactedJson -Json $findingsJson -TenantDisplayName $TenantDisplayName -Salt $redactionSalt -ForFile
@@ -156,11 +229,26 @@ function Export-EvidencePackage {
         # written by Test-GraphAppRolePermissions, include it.
         $permSrc = Join-Path -Path $AssessmentFolder -ChildPath '_PermissionDeficits.json'
         $permDst = Join-Path -Path $tempDir -ChildPath 'permissions-summary.json'
-        if (Test-Path -Path $permSrc) {
-            $permContent = Get-Content -Path $permSrc -Raw
-            if ($Redact) {
-                $permContent = Invoke-RedactionRules -Text $permContent -TenantDisplayName $TenantDisplayName -Salt $redactionSalt
+        $permContent = $null
+        if ($untrustedReport) {
+            $redactionNotes.Add('Permissions omitted because a unique report could not be verified.')
+        } elseif ($candidateReport) {
+            # Use the permission snapshot already recorded by this report.
+            # The adjacent sidecar may have changed after the assessment.
+            if ($null -ne $root['permissions']) { $permContent = $root['permissions'].ToJsonString() }
+        } elseif ((Test-Path -LiteralPath $permSrc -PathType Leaf) -and
+            -not ((Get-Item -LiteralPath $permSrc).Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            $permContent = Get-Content -LiteralPath $permSrc -Raw
+        }
+        if ($permContent -and $Redact) {
+            try {
+                $permContent = ConvertTo-RedactedJson -Json $permContent -TenantDisplayName $TenantDisplayName -Salt $redactionSalt -ForFile
+            } catch {
+                $permContent = $null
+                $redactionNotes.Add('Permissions omitted because the permission data could not be redacted.')
             }
+        }
+        if ($permContent) {
             Set-Content -Path $permDst -Value $permContent -Encoding UTF8
         } else {
             # Stub so the schema is consistent even without B2 deficit data.

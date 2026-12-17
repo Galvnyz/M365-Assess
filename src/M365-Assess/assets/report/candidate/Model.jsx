@@ -138,7 +138,11 @@ const ReportModel = (() => {
     const collection = data.collection;
     const collectors = list(collection?.collectors);
     const incomplete = collectors.filter(c => c?.Status !== 'Complete' || c.Error).length;
-    const incompleteCollectors = Math.max(incomplete, Number(collection?.incompleteCollectors) || 0);
+    const unfinished = sources.filter(s => s?.status && s.status !== 'Complete');
+    const incompleteCollectors = Math.max(incomplete, unfinished.length, Number(collection?.incompleteCollectors) || 0);
+    if (unfinished.some(s => s.availability === 'Excluded')) {
+      warnings.push('Some incomplete collectors reported no usable records. Adjacent files were excluded to avoid stale evidence.');
+    }
     const missing = sources.some(s => !['Available', 'Excluded'].includes(s?.availability));
     if (missing) warnings.push('Some source files could not be read or contained no records.');
     if (totals.other) warnings.push('Unrecognized result statuses are preserved outside the scored population.');

@@ -127,9 +127,7 @@ function Export-M365Remediation {
             $labels = @($f.Status.ToLower(), "sequence:$($f.Sequence)", "severity:$($f.Severity)") -join ', '
             $refsBlock = if ($f.References.Count -gt 0) {
                 "## References`n" + (($f.References | ForEach-Object {
-                    $url = if ($_ -is [hashtable]) { $_.url } else { $_.url }
-                    $title = if ($_ -is [hashtable]) { $_.title } else { $_.title }
-                    "- [$title]($url)"
+                    "- [$($_.title)]($($_.url))"
                 }) -join "`n")
             } else { '' }
             $body = @"

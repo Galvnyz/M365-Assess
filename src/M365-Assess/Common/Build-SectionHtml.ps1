@@ -16,6 +16,8 @@
     Also invokes Export-ComplianceMatrix.ps1 to produce the companion XLSX file.
 .PARAMETER IncludeReportExtras
     Track the source catalog and logical CSV record ordinals for the candidate report.
+.PARAMETER BaselinesRoot
+    Optional original baseline location when the current run is staged.
 .PARAMETER SkipWorkbook
     Load the run without creating a workbook. Used when comparing renderers.
 
@@ -26,7 +28,7 @@
 #>
 # Variables set here are consumed by Export-AssessmentReport.ps1 via shared scope.
 [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '')]
-param([switch]$IncludeReportExtras, [switch]$SkipWorkbook)
+param([switch]$IncludeReportExtras, [switch]$SkipWorkbook, [string]$BaselinesRoot)
 
 . (Join-Path -Path $PSScriptRoot -ChildPath 'AssessmentDecisions.ps1')
 
@@ -54,9 +56,14 @@ function Read-ReportSource {
     $name = [string]$Entry.FileName
     if ($name -notmatch '^[^\\/:*?"<>|\x00-\x1F]+\.csv\z') { return }
     $source.fileName = $name
-    if ($Entry.Status -notin @('Complete', 'Partial', 'Failed', 'Skipped') -or [int]$Entry.Items -eq 0) {
+    if ($Entry.Status -notin @('Complete', 'Partial', 'Failed', 'Skipped') -or [int]$Entry.Items -le 0) {
         # Files from older runs may still be adjacent to this summary.
         $source.availability = 'Excluded'
+        $source.exclusionReason = if ([int]$Entry.Items -le 0) {
+            'The summary reported no records. Any adjacent file could belong to a different run.'
+        } else {
+            'The collector status does not allow this file to be used.'
+        }
         return
     }
     $path = Join-Path -Path $Folder -ChildPath $name
@@ -89,14 +96,23 @@ function Get-ReportSectionData {
     param(
         [string]$AssessmentFolder, [object[]]$Summary, [hashtable]$ControlRegistry,
         [object[]]$AllFrameworks, [string]$CisFrameworkId, [string]$ReportDomainPrefix,
-        [object[]]$TenantData, [string]$AssessmentDecisionsPath, [switch]$IncludeReportExtras
+        [object[]]$TenantData, [string]$AssessmentDecisionsPath, [switch]$IncludeReportExtras, [string]$BaselinesRoot
     )
 
     # ------------------------------------------------------------------
     # 1. Load named section CSVs for REPORT_DATA sidebar tables
     # ------------------------------------------------------------------
+    $excludedFiles = @{}
+    if ($IncludeReportExtras) {
+        foreach ($entry in $Summary) {
+            if ([int]$entry.Items -le 0 -or $entry.Status -notin @('Complete','Partial','Failed','Skipped')) {
+                $excludedFiles[[string]$entry.FileName] = $true
+            }
+        }
+    }
     $loadCsv = {
         param([string]$FileName)
+        if ($excludedFiles.ContainsKey($FileName)) { return }
         $csvPath = Join-Path -Path $AssessmentFolder -ChildPath $FileName
         if (-not (Test-Path -LiteralPath $csvPath -PathType Leaf)) { return }
         if (-not $IncludeReportExtras) { return Import-Csv -LiteralPath $csvPath }
@@ -134,7 +150,7 @@ function Get-ReportSectionData {
             # the same convention. DefaultDomain from the tenant CSV is authoritative; the log's
             # Domain: line is a short-form variant (e.g. 'dz9m' without TLD) so is used only as
             # a last resort fallback. TenantId (GUID) only matches hand-labelled GUID fixtures.
-            $baselinesRoot = Join-Path -Path (Split-Path -Parent $AssessmentFolder) -ChildPath 'Baselines'
+            if (-not $BaselinesRoot) { $baselinesRoot = Join-Path -Path (Split-Path -Parent $AssessmentFolder) -ChildPath 'Baselines' }
             $tenantIdForTrend = if ($tenantData -and @($tenantData).Count -gt 0 -and $tenantData[0].DefaultDomain) { $tenantData[0].DefaultDomain }
                                 elseif ($reportDomainPrefix)                                                        { $reportDomainPrefix }
                                 elseif ($tenantData -and @($tenantData).Count -gt 0 -and $tenantData[0].TenantId)   { $tenantData[0].TenantId }
@@ -268,7 +284,7 @@ $reportInputs = @{
 }
 $assembled = Get-ReportSectionData @reportInputs -Summary $summary -ControlRegistry $controlRegistry `
     -AllFrameworks $allFrameworks -CisFrameworkId $cisFrameworkId -TenantData $tenantData `
-    -IncludeReportExtras:$IncludeReportExtras
+    -IncludeReportExtras:$IncludeReportExtras -BaselinesRoot $BaselinesRoot
 $allCisFindings = $assembled.Findings
 $sectionData = $assembled.SectionData
 $assessmentDecisions = $assembled.Decisions

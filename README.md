@@ -81,7 +81,7 @@ Each run saves the HTML report, CSV evidence and logs in a timestamped folder. T
 | --- | --- |
 | Plan a run | [Scope](docs/user/SCOPE.md) · [Quickstart](docs/user/QUICKSTART.md) · [GCC High](docs/user/GCC-HIGH-SETUP.md) |
 | Run or automate an assessment | [Execution guide](docs/user/RUN.md) · [Authentication](docs/user/AUTHENTICATION.md) · [Permissions](docs/reference/PERMISSIONS.md) |
-| Review results | [Report walkthrough](docs/user/REPORT-USER-GUIDE.md) · [Finding statuses](docs/user/UNDERSTANDING-RESULTS.md) · [Scoring](docs/user/SCORING.md) |
+| Review results | [Report walkthrough](docs/user/REPORT-USER-GUIDE.md) · [Opt-in report preview](docs/user/REPORT-MIGRATION.md) · [Finding statuses](docs/user/UNDERSTANDING-RESULTS.md) · [Scoring](docs/user/SCORING.md) |
 | Follow up | [First remediation](docs/user/FIRST-REMEDIATION.md) · [Assessor decisions](docs/user/ASSESSOR-DECISIONS.md) · [Evidence packages](docs/user/EVIDENCE-PACKAGE.md) |
 | Get help | [Compatibility](docs/reference/COMPATIBILITY.md) · [Troubleshooting](docs/user/TROUBLESHOOTING.md) · [Full documentation](docs/INDEX.md) |
 
