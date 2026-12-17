@@ -51,7 +51,7 @@ body:has(.shell-dialog[open]) { overflow: hidden }
   .nav-layout nav a { justify-content: center }
   .nav-layout { gap: 6px }
   .brand { font-size: .9rem; gap: 5px }
-  .nav-layout kbd, .print-view span, .preview-label { display: none }
+  .nav-layout kbd, .print-view span { display: none }
   .brand img { width: 23px; height: 23px }
   .shell-tools { gap: 2px }
   .print-view { padding: 8px }

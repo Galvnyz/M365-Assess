@@ -4225,12 +4225,14 @@ reportViews.mappings = FindingMappings;
 const ReportDelivery = (() => {
   function boundary(model) {
     const extra = model.data.reportExtras;
-    const declared = extra?.schemaVersion === '1.0' && extra?.run?.includeReportSources === true;
+    const sourceMode = extra?.schemaVersion === '1.0' ? extra.run?.includeReportSources : undefined;
+    const declared = sourceMode === true;
     const files = Array.isArray(extra?.artifacts) ? extra.artifacts : [];
     const embedded = Array.isArray(extra?.sources) && extra.sources.some(s => s?.rows != null);
     const invalid = !declared && (embedded || files.length > 0 || extra?.run?.includeReportSources === true);
     return {
       privateRun: declared,
+      lightweight: !invalid && sourceMode === false,
       blocked: invalid,
       files: declared ? files : []
     };
@@ -4375,6 +4377,7 @@ function DeliveryMenu(props) {
   const {
     files,
     privateRun,
+    lightweight,
     blocked
   } = ReportDelivery.boundary(model);
   useEffect(() => {
@@ -4425,7 +4428,7 @@ function DeliveryMenu(props) {
     className: "delivery"
   }, /*#__PURE__*/React.createElement("h2", null, "Export report"), privateRun && /*#__PURE__*/React.createElement("strong", {
     className: "shell-warning"
-  }, "Full report · copies retain embedded source records and exports"), /*#__PURE__*/React.createElement("h3", null, "Continue working"), /*#__PURE__*/React.createElement("p", null, "Working copies include your notes, assignments, decisions and preferences. Finalize keeps decisions, visibility and lane changes. Hidden content remains in the file."), blocked && /*#__PURE__*/React.createElement("p", {
+  }, "Full copies retain embedded source records and exports. Keep these files private."), lightweight && /*#__PURE__*/React.createElement("p", null, "Lightweight copies include all findings. Source files and exports stay separate. Keep these files private."), /*#__PURE__*/React.createElement("h3", null, "Continue working"), /*#__PURE__*/React.createElement("p", null, "Working copies include your notes, assignments, decisions and preferences. Finalize keeps decisions, visibility and lane changes. Hidden content remains in the file."), blocked && /*#__PURE__*/React.createElement("p", {
     role: "alert"
   }, "Cannot save copies with unverified private content."), /*#__PURE__*/React.createElement("div", {
     className: "flex"
@@ -6517,9 +6520,7 @@ function ReportHeader(props) {
     height: "28",
     src: logo.href,
     alt: ""
-  }), /*#__PURE__*/React.createElement("strong", null, logo ? logo.dataset.brand : 'Assessment'), /*#__PURE__*/React.createElement("span", {
-    className: "preview-label"
-  }, "Preview")), /*#__PURE__*/React.createElement("nav", {
+  }), /*#__PURE__*/React.createElement("strong", null, logo ? logo.dataset.brand : 'Assessment')), /*#__PURE__*/React.createElement("nav", {
     "aria-label": "Report navigation"
   }, Object.entries(pageLabels).map(([id, label]) => /*#__PURE__*/React.createElement("a", {
     key: id,
@@ -6632,6 +6633,7 @@ function ReportApp() {
     notify
   };
   const boundary = ReportDelivery.boundary(model);
+  const mode = boundary.privateRun ? 'Full' : boundary.lightweight ? 'Lightweight' : '';
   const workbook = boundary.files.find(a => a.kind === 'workbook' && a.availability === 'Available');
   if (workbook) props.onWorkbook = () => ReportDelivery.original(workbook).catch(() => notify('Cannot verify the original workbook.'));
   const selectTab = tab => nav.openFinding(row.instanceId, tab, route.drawerIds);
@@ -6658,7 +6660,14 @@ function ReportApp() {
   }, /*#__PURE__*/React.createElement(ShellIcon, {
     name: "back",
     size: 15
-  }), "Back"), tenant.OrgDisplayName && /*#__PURE__*/React.createElement("strong", null, tenant.OrgDisplayName), /*#__PURE__*/React.createElement("span", null, "Microsoft 365 security assessment"), scope?.quickScan && /*#__PURE__*/React.createElement("strong", {
+  }), "Back"), tenant.OrgDisplayName && /*#__PURE__*/React.createElement("strong", null, tenant.OrgDisplayName), /*#__PURE__*/React.createElement("span", {
+    className: "report-title"
+  }, "Microsoft 365 security assessment", mode && ` · ${mode}`), !boundary.blocked && /*#__PURE__*/React.createElement("span", {
+    className: "report-sensitivity"
+  }, /*#__PURE__*/React.createElement(ShellIcon, {
+    name: "lock",
+    size: 14
+  }), "Contains sensitive assessment data"), scope?.quickScan && /*#__PURE__*/React.createElement("strong", {
     className: "quick-scan"
   }, "Quick Scan · Critical and high severity only")), !isNaN(timestamp.valueOf()) && /*#__PURE__*/React.createElement("time", {
     dateTime: timestamp.toISOString()
@@ -6672,9 +6681,7 @@ function ReportApp() {
   }), " · ", timestamp.toLocaleTimeString())), boundary.blocked && /*#__PURE__*/React.createElement("div", {
     className: "private-warning",
     role: "alert"
-  }, "Unverified private content detected. Do not distribute this report. Embedded sources and file copies are disabled."), !boundary.blocked && /*#__PURE__*/React.createElement("div", {
-    className: "private-warning"
-  }, boundary.privateRun ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("strong", null, "Full report"), " · Includes source records and available original exports. Keep this file private.") : /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("strong", null, "Lightweight report"), " · Source files stay separate. Findings still contain sensitive information.")), window.REPORT_OVERRIDES?.copyKind && /*#__PURE__*/React.createElement("div", {
+  }, "Unverified private content detected. Do not distribute this report. Embedded sources and file copies are disabled."), window.REPORT_OVERRIDES?.copyKind && /*#__PURE__*/React.createElement("div", {
     className: "copy-label"
   }, window.REPORT_OVERRIDES.copyKind === 'working' ? 'Working copy' : 'Finalized copy', " · Hashes refer to the original assessment."), work.warning && /*#__PURE__*/React.createElement("p", {
     className: "shell-warning",

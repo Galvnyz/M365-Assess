@@ -318,8 +318,8 @@ function Show-InteractiveWizard {
         Write-Host "  Report mode: $reportMode" -ForegroundColor $cNormal
         if ($reportMode -eq 'Full') {
             Write-Host '  Full embeds source records and available exports. Keep the HTML private.' -ForegroundColor Yellow
-        } else {
-            Write-Host '  Source files stay separate. Findings still contain sensitive data.' -ForegroundColor $cMuted
+        } elseif ($reportMode -eq 'Lightweight') {
+            Write-Host '  Lightweight includes the same sensitive findings as Full. Source files and exports stay separate.' -ForegroundColor $cMuted
         }
         foreach ($key in $reportOptions.Keys) {
             $opt = $reportOptions[$key]

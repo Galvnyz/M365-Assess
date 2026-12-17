@@ -22,7 +22,9 @@ await withFixtureReport(htmlPath, async ({document, data, waitFor}) => {
   assert.match(document.body.textContent, /Contoso/);
   assert.equal(data.reportExtras.run.includeReportSources, true);
   assert.ok(data.reportExtras.sources.some(s => s.rows?.length));
-  assert.equal(document.querySelector('.private-warning strong')?.textContent, 'Full report');
+  assert.equal(document.querySelector('.report-context .report-title').textContent, 'Microsoft 365 security assessment · Full');
+  assert.equal(document.querySelector('.report-context .report-sensitivity')?.textContent.trim(), 'Contains sensitive assessment data');
+  assert.equal(document.querySelector('.private-warning[role="alert"]'), null);
   const explore = document.querySelector('nav a[href="#explore"]');
   assert.ok(explore, 'Missing Explore navigation');
   explore.click();

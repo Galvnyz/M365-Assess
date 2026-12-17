@@ -62,6 +62,7 @@ async function render(t, {hash = '', source = html, storage, mutate} = {}) {
 test('N01 moves offline, searches by keyboard and restores the launching control on Back and Escape', async t => {
   const {w,d,get,wait,active,key} = await render(t, {hash:'#roadmap'});
   assert.equal(active(),'Actions');
+  assert.equal(get('.masthead .brand').textContent,'M365 Assess');
   assert.equal(get('script[src], link[rel=stylesheet]'), null);
   assert.equal(d.documentElement.lang,'en');
   assert.deepEqual([...d.querySelectorAll('nav a')].map(a => a.textContent),
@@ -138,6 +139,7 @@ test('N04 white-label excludes the icon, preserves compact opt-out and honors qu
   assert.doesNotMatch(white,/data:image\/svg\+xml;base64,|M365 Assess\b|Galvnyz/i);
   const compact = await render(t,{source:white, mutate:d => {d.reportExtras = {schemaVersion:'1.0',run:{compact:true,quickScan:true}};}});
   assert.equal(compact.active(),'Explore');
+  assert.equal(compact.get('.masthead .brand').textContent,'Assessment');
   assert.ok(compact.get('.quick-scan'));
   assert.equal(compact.d.documentElement.dataset.mode,'light');
   assert.equal(compact.d.documentElement.dataset.density,'comfort');
