@@ -6,6 +6,22 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ### Added
 
+- **Continuous compliance: CI gate mode and drift alerts (#954)**.
+  - `-FailOn Critical|High|Medium|Low|Regression` turns a run into a pipeline gate.
+    A severity fails on unwaived Fail/Warning findings at that severity or worse;
+    `Regression` fails on Pass to Fail/Warning drift since the previous baseline and
+    turns on `-AutoBaseline`. Active assessor decisions (accepted risks, attestations)
+    never block. Documented exit codes under `-NonInteractive`: 0 pass, 1 run failure
+    (including a collector that failed or was skipped with an error), 2 findings over
+    threshold, 3 regression. Interactive sessions get the gate result object instead
+    of an exit. The verdict is written to `_Gate-Result.json` before outputs are sealed.
+  - `-AlertWebhook` (with `-AlertWebhookType Auto|Teams|Slack|Generic` and
+    `-AlertOn Change|Always`) posts the drift and gate summary as a Teams Adaptive Card
+    (Workflows webhooks), Slack Block Kit, or plain JSON, linking the GitHub Actions or
+    Azure DevOps run. A failed post is a warning and never changes the exit code.
+  - Pipeline templates in `templates/ci/` (GitHub Actions and Azure DevOps: daily
+    QuickScan, weekly full run, certificate auth, baselines kept between ephemeral
+    runs, reports as artifacts) and a walkthrough in `docs/user/CICD.md`.
 - **Compromise Indicators completed (#1054)**: five more hunt checks, so the section
   now covers all 16 planned indicators.
   - `IOC-APPOWNER-001` (#1112): owners added to applications and service principals

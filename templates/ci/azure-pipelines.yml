@@ -1,0 +1,158 @@
+# M365 Assess: continuous compliance for Azure DevOps Pipelines (#954)
+#
+# Add as a pipeline in a PRIVATE project. Reports contain tenant configuration.
+#
+# Setup (Pipelines > Library)
+#   Secure file   m365-assess.pfx          the app registration's certificate
+#   Variable group m365-assess with:
+#     M365_TENANT_ID, M365_CLIENT_ID        plain
+#     M365_CERT_PASSWORD                    secret (optional)
+#     M365_ALERT_WEBHOOK                    secret (optional; Teams Workflows or Slack)
+#
+# Exit codes: 0 pass, 1 run failure, 2 findings over threshold, 3 regression.
+# Walkthrough: docs/user/CICD.md
+
+trigger: none
+pr: none
+
+schedules:
+  - cron: '0 6 * * 1-6'
+    displayName: Daily QuickScan
+    branches: { include: [ main ] }
+    always: true
+  - cron: '0 6 * * 0'
+    displayName: Weekly full assessment
+    branches: { include: [ main ] }
+    always: true
+
+parameters:
+  - name: mode
+    displayName: Mode for manual runs (scheduled runs pick by day)
+    type: string
+    default: auto
+    values: [ auto, quick, full ]
+
+variables:
+  - group: m365-assess
+  - name: FAIL_ON_SEVERITY
+    value: High          # Critical | High | Medium | Low, or '' for regression-only
+  - name: FAIL_ON_REGRESSION
+    value: 'true'
+  - name: M365_ASSESS_MIN_VERSION
+    value: '2.16.0'      # first release with -FailOn; raise as needed
+
+pool:
+  vmImage: ubuntu-latest
+
+jobs:
+  - job: assess
+    timeoutInMinutes: 60
+    steps:
+      - pwsh: |
+          $mode = '${{ parameters.mode }}'
+          if ($mode -eq 'auto') { $mode = if ((Get-Date).ToUniversalTime().DayOfWeek -eq 'Sunday') { 'full' } else { 'quick' } }
+          Write-Host "##vso[task.setvariable variable=MODE]$mode"
+        displayName: Select mode
+
+      - bash: |
+          if ! pwsh -NoProfile -Command 'if ($PSVersionTable.PSVersion -lt [version]"7.6") { exit 1 }'; then
+            curl -sSL -o /tmp/pwsh.tgz https://github.com/PowerShell/PowerShell/releases/download/v7.6.0/powershell-7.6.0-linux-x64.tar.gz
+            sudo mkdir -p /opt/microsoft/powershell/7.6 && sudo tar xzf /tmp/pwsh.tgz -C /opt/microsoft/powershell/7.6
+            sudo chmod +x /opt/microsoft/powershell/7.6/pwsh && sudo ln -sf /opt/microsoft/powershell/7.6/pwsh /usr/bin/pwsh
+          fi
+        displayName: Ensure PowerShell 7.6+
+
+      - pwsh: |
+          Set-PSRepository -Name PSGallery -InstallationPolicy Trusted
+          Install-Module M365-Assess -MinimumVersion $env:M365_ASSESS_MIN_VERSION -Scope CurrentUser -Force
+          Install-Module ExchangeOnlineManagement -MinimumVersion 3.10.1 -Scope CurrentUser -Force
+          Install-Module ImportExcel -Scope CurrentUser -Force
+        displayName: Install modules
+
+      # Cache@2 never overwrites an existing key, so each run saves under its own
+      # build id and restores the newest one for the same mode.
+      - task: Cache@2
+        displayName: Restore and save baseline
+        inputs:
+          key: 'm365-baselines | "$(MODE)" | "$(Build.BuildId)"'
+          restoreKeys: |
+            m365-baselines | "$(MODE)"
+          path: $(System.DefaultWorkingDirectory)/m365/Baselines
+
+      - task: DownloadSecureFile@1
+        name: cert
+        displayName: Download certificate
+        inputs:
+          secureFile: m365-assess.pfx
+
+      # The run happens in a child pwsh so its exit code can be recorded while this
+      # job still succeeds: Cache@2 only saves the baseline from a successful job,
+      # and the next run must compare against this one. The gate job below fails
+      # the pipeline with the recorded code.
+      - pwsh: |
+          $script = @'
+          $failOn = @()
+          if ($env:FAIL_ON_SEVERITY) { $failOn += $env:FAIL_ON_SEVERITY }
+          if ($env:FAIL_ON_REGRESSION -eq 'true') { $failOn += 'Regression' }
+          $params = @{
+            TenantId        = $env:M365_TENANT_ID
+            ClientId        = $env:M365_CLIENT_ID
+            CertificatePath = $env:CERT_PATH
+            OutputFolder    = './m365'
+            AutoBaseline    = $true
+            NonInteractive  = $true
+          }
+          if ($env:CERT_PASSWORD -and $env:CERT_PASSWORD -notmatch '^\$\(') { $params.CertificatePassword = ConvertTo-SecureString $env:CERT_PASSWORD -AsPlainText -Force }
+          if ($failOn) { $params.FailOn = $failOn }
+          if ($env:MODE -eq 'quick') { $params.QuickScan = $true }
+          if ($env:ALERT_WEBHOOK -and $env:ALERT_WEBHOOK -notmatch '^\$\(') { $params.AlertWebhook = $env:ALERT_WEBHOOK }
+          Invoke-M365Assessment @params
+          '@
+          $runFile = Join-Path $env:AGENT_TEMPDIRECTORY 'm365-assess-run.ps1'
+          Set-Content -Path $runFile -Value $script
+          pwsh -NoProfile -NonInteractive -File $runFile
+          $code = $LASTEXITCODE
+          Write-Host "Assessment exit code: $code"
+          Write-Host "##vso[task.setvariable variable=GATE_EXIT;isOutput=true]$code"
+          exit 0
+        name: run
+        displayName: Run assessment
+        env:
+          CERT_PATH: $(cert.secureFilePath)
+          CERT_PASSWORD: $(M365_CERT_PASSWORD)
+          ALERT_WEBHOOK: $(M365_ALERT_WEBHOOK)
+
+      - pwsh: |
+          $dest = '$(Build.ArtifactStagingDirectory)/m365-assess'
+          New-Item -ItemType Directory -Path $dest -Force | Out-Null
+          Get-ChildItem -Path ./m365 -Directory -Filter 'Assessment_*' | ForEach-Object {
+            Get-ChildItem -Path $_.FullName -File |
+              Where-Object { $_.Name -like '_Assessment-Report*.html' -or $_.Extension -eq '.xlsx' -or $_.Name -like '_Assessment*.json' -or $_.Name -eq '_Gate-Result.json' -or $_.Name -like '_Assessment-Log*' } |
+              Copy-Item -Destination $dest
+          }
+        displayName: Collect reports
+        condition: always()
+
+      - task: PublishPipelineArtifact@1
+        displayName: Publish reports
+        condition: always()
+        inputs:
+          targetPath: $(Build.ArtifactStagingDirectory)/m365-assess
+          artifact: m365-assess-$(MODE)-$(Build.BuildId)
+
+  - job: gate
+    displayName: Enforce gate
+    dependsOn: assess
+    condition: always()
+    pool:
+      vmImage: ubuntu-latest
+    variables:
+      GATE_EXIT: $[ dependencies.assess.outputs['run.GATE_EXIT'] ]
+    steps:
+      - checkout: none
+      - pwsh: |
+          $code = if ($env:GATE_EXIT) { [int]$env:GATE_EXIT } else { 1 }
+          $meaning = @{ 0 = 'gate passed'; 1 = 'run failure'; 2 = 'findings over threshold'; 3 = 'regression since previous run' }
+          Write-Host "M365 Assess exit code $code ($($meaning[$code]))"
+          exit $code
+        displayName: Fail on gate result

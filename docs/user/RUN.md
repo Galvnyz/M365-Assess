@@ -138,6 +138,9 @@ Invoke-M365Assessment -TenantId 'contoso.onmicrosoft.com' -AutoBaseline
 Invoke-M365Assessment -TenantId 'contoso.onmicrosoft.com' -ListBaselines
 ```
 
+To run on a schedule and fail a pipeline on findings or regressions, see
+[CI/CD and continuous compliance](CICD.md) (`-FailOn`, `-AlertWebhook`, pipeline templates).
+
 ### Pre-Existing Connections
 
 ```powershell
