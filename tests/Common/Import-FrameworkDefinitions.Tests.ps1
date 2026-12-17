@@ -160,10 +160,17 @@ Describe 'Import-FrameworkDefinitions' {
         $soc2.extraData.Keys | Should -Contain 'nonAutomatableCriteria'
     }
 
-    It 'Frameworks without extra top-level keys have empty extraData' {
+    It 'STIG carries its CAT control-lookup grouping' {
         $result = Import-FrameworkDefinitions -FrameworksPath $frameworksPath
         $stig = $result | Where-Object { $_.frameworkId -eq 'stig' }
-        $stig.Keys | Should -Contain 'extraData'
-        $stig.extraData.Count | Should -Be 0
+        $stig.extraData.Keys | Should -Contain 'groupBy'
+        $stig.controlGroups['V-270233'] | Should -Be 'CAT I'
+    }
+
+    It 'Frameworks without extra top-level keys have empty extraData' {
+        $result = Import-FrameworkDefinitions -FrameworksPath $frameworksPath
+        $mitre = $result | Where-Object { $_.frameworkId -eq 'mitre-attack' }
+        $mitre.Keys | Should -Contain 'extraData'
+        $mitre.extraData.Count | Should -Be 0
     }
 }
