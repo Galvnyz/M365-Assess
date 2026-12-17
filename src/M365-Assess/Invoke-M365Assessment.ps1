@@ -126,6 +126,35 @@
     Automatically saves a dated snapshot after every run and compares against
     the most recent previous auto-snapshot for this tenant. No label management
     required. Ideal for scheduled assessments and continuous drift tracking.
+.PARAMETER FailOn
+    CI gate mode (#954). One or more of Critical, High, Medium, Low,
+    Regression. A severity fails the run on any unwaived Fail or Warning finding
+    at that severity or worse. Regression fails the run when a check went from
+    Pass to Fail or Warning since the previous baseline, and turns on
+    -AutoBaseline when neither -AutoBaseline nor -CompareBaseline is given.
+    Findings covered by an active assessor decision (-AssessmentDecisionsPath)
+    never block. The verdict is written to _Gate-Result.json.
+
+    Exit codes under -NonInteractive (or any non-interactive host):
+      0  gate passed
+      1  run failure: the run threw or stopped early, no bridge JSON was
+         produced, or a collector failed or was skipped with an error
+      2  unwaived findings at or above the severity threshold
+      3  regressions against the previous baseline
+    In an interactive session the run does not exit; the gate result object is
+    returned instead, so `$r = Invoke-M365Assessment ... -FailOn High` works.
+.PARAMETER AlertWebhook
+    Incoming webhook URL that receives a drift and gate summary after the run:
+    a Teams Workflows webhook (Power Automate "Post to a channel when a webhook
+    request is received"), a Slack incoming webhook, or any endpoint that
+    accepts JSON. Turns on -AutoBaseline when no baseline option is given, so
+    there is a previous run to compare against. See docs/user/CICD.md.
+.PARAMETER AlertWebhookType
+    Payload format for -AlertWebhook: Auto (default; detected from the URL),
+    Teams (Adaptive Card), Slack (Block Kit), or Generic (plain JSON summary).
+.PARAMETER AlertOn
+    When to post to -AlertWebhook. Change (default) posts only when there are
+    regressions or the gate failed; Always posts after every run.
 .PARAMETER ListBaselines
     Lists all saved baselines for the tenant (label, date, registry version,
     check count) and exits without running an assessment. Use -TenantId to
@@ -193,6 +222,16 @@
 
     Runs assessment and auto-saves a dated snapshot. On subsequent runs,
     generates a drift report showing what changed since the last snapshot.
+.EXAMPLE
+    PS> Invoke-M365Assessment -TenantId 'contoso.onmicrosoft.com' -ClientId $appId -CertificateThumbprint $thumb -QuickScan -FailOn High,Regression -NonInteractive
+
+    CI gate: exits 2 on any unwaived High or Critical finding, 3 on a
+    regression since the previous run, 1 if the run itself failed, 0 otherwise.
+.EXAMPLE
+    PS> Invoke-M365Assessment -TenantId 'contoso.onmicrosoft.com' -AutoBaseline -AlertWebhook $teamsWorkflowUrl
+
+    Scheduled monitoring: posts a drift summary to a Teams channel when a
+    check regressed since the previous run.
 .EXAMPLE
     PS> Invoke-M365Assessment -TenantId 'contoso.onmicrosoft.com' -ListBaselines
 
@@ -339,6 +378,23 @@ param(
     [Parameter()]
     [switch]$ListBaselines,
 
+    # #954 -- CI gate mode and drift alerts
+    [Parameter()]
+    [ValidateSet('Critical', 'High', 'Medium', 'Low', 'Regression')]
+    [string[]]$FailOn,
+
+    [Parameter()]
+    [ValidateScript({ $_.Scheme -eq 'https' })]
+    [uri]$AlertWebhook,
+
+    [Parameter()]
+    [ValidateSet('Auto', 'Teams', 'Slack', 'Generic')]
+    [string]$AlertWebhookType = 'Auto',
+
+    [Parameter()]
+    [ValidateSet('Change', 'Always')]
+    [string]$AlertOn = 'Change',
+
     [Parameter()]
     [switch]$IncludeTrend,
 
@@ -403,6 +459,21 @@ param(
 
 if ($IncludeReportSources -and -not $CandidateReport) { throw 'IncludeReportSources requires CandidateReport.' }
 $ErrorActionPreference = 'Stop'
+
+# #954: the whole run sits in try/finally so -FailOn can turn any outcome,
+# including an early return or a thrown error, into a documented exit code.
+$gateRunError = ''
+$gateResult = $null
+$gateRunRecord = $null
+$gateNotApplicable = $false
+$assessmentFolder = $null
+try {
+
+# A regression gate or a drift alert needs a previous run to compare against.
+if (($FailOn -contains 'Regression' -or $AlertWebhook) -and -not $AutoBaseline -and -not $CompareBaseline) {
+    $AutoBaseline = [switch]$true
+    Write-Verbose 'Enabling -AutoBaseline for -FailOn Regression / -AlertWebhook.'
+}
 
 # ------------------------------------------------------------------
 # Version — read from module manifest (single source of truth)
@@ -637,6 +708,7 @@ $Section = @(Resolve-AssessmentSection -Section $Section)
 # ListBaselines — display saved snapshots and exit (no assessment)
 # ------------------------------------------------------------------
 if ($ListBaselines) {
+    $gateNotApplicable = $true
     $baselineRoot = Join-Path -Path $OutputFolder -ChildPath 'Baselines'
     if (-not (Test-Path -Path $baselineRoot)) {
         Write-Host "No baselines found at '$baselineRoot'." -ForegroundColor Yellow
@@ -853,6 +925,7 @@ $Section = $sectionOrder | Where-Object { $_ -in $Section }
 # DryRun — preview, then exit
 # ------------------------------------------------------------------
 if ($DryRun) {
+    $gateNotApplicable = $true
     Write-Host ''
     Write-Host '  ── Dry Run Preview ──' -ForegroundColor Cyan
     Write-Host ''
@@ -1016,6 +1089,10 @@ foreach ($sectionName in $Section) {
     }
 
     foreach ($collector in $collectors) {
+        # Collectors that share a script declare the checks each run owns, so a
+        # backfill never duplicates checks another run of the script scored.
+        $collectorCheckIds = @(if ($collector.ContainsKey('CheckIds')) { $collector.CheckIds })
+
         # Per-collector service requirement: connect just-in-time, then check
         if ($collector.ContainsKey('RequiredServices') -and -not $SkipConnection) {
             Connect-RequiredService -Services $collector.RequiredServices -SectionName $sectionName
@@ -1026,8 +1103,14 @@ foreach ($sectionName in $Section) {
                 $skipReason = "$($collectorUnavailable -join ', ') not connected"
                 # The checks this collector owns are reported as not evaluated
                 # rather than left out of the report (#1049).
-                $skippedItems = Write-NotEvaluatedCsv -ScriptPath (Join-Path -Path $projectRoot -ChildPath $collector.Script) `
-                    -CsvPath (Join-Path -Path $assessmentFolder -ChildPath "$($collector.Name).csv") -Reason $skipReason -Label $collector.Label
+                $notEvaluatedParams = @{
+                    ScriptPath = (Join-Path -Path $projectRoot -ChildPath $collector.Script)
+                    CsvPath    = (Join-Path -Path $assessmentFolder -ChildPath "$($collector.Name).csv")
+                    Reason     = $skipReason
+                    Label      = $collector.Label
+                    CheckId    = $collectorCheckIds
+                }
+                $skippedItems = Write-NotEvaluatedCsv @notEvaluatedParams
                 $summaryResults.Add([PSCustomObject]@{
                     Section   = $sectionName
                     Collector = $collector.Label
@@ -1263,7 +1346,7 @@ foreach ($sectionName in $Section) {
             $ownWarnings = @($capturedWarnings | Where-Object { Test-CollectorOwnWarning -Warning $_ -SourceRoot $projectRoot })
             $notEvaluated = @()
             if ($ownWarnings.Count) {
-                $notEvaluated = @(Get-NotEvaluatedResult -ScriptPath $scriptPath -Rows @($results) -Reason $ownWarnings[0].Message -Registry $global:M365AssessRegistry)
+                $notEvaluated = @(Get-NotEvaluatedResult -ScriptPath $scriptPath -Rows @($results) -Reason $ownWarnings[0].Message -Registry $global:M365AssessRegistry -CheckId $collectorCheckIds)
                 if ($notEvaluated.Count) {
                     Write-AssessmentLog -Level WARN -Message "$($notEvaluated.Count) check(s) not evaluated after a collection problem: $((@($notEvaluated.CheckId) -replace '\.\d+$', '') -join ', ')" -Section $sectionName -Collector $collector.Label
                     if (-not $errorMessage) { $errorMessage = ($ownWarnings.Message -join '; ') }
@@ -1339,7 +1422,7 @@ foreach ($sectionName in $Section) {
         if ($status -in @('Failed', 'Skipped') -and $itemCount -eq 0 -and $errorMessage) {
             # A collector that stopped with an error still accounts for its
             # checks, as not evaluated (#1049).
-            $itemCount = Write-NotEvaluatedCsv -ScriptPath $scriptPath -CsvPath $csvPath -Reason $errorMessage -Label $collector.Label
+            $itemCount = Write-NotEvaluatedCsv -ScriptPath $scriptPath -CsvPath $csvPath -Reason $errorMessage -Label $collector.Label -CheckId $collectorCheckIds
         }
 
         $collectorEnd = Get-Date
@@ -1426,6 +1509,7 @@ Write-AssessmentLog -Level INFO -Message "Assessment complete. Duration: $($over
 $driftReport         = @()
 $driftBaselineLabel  = ''
 $driftBaselineTimestamp = ''
+$driftEvaluated      = $false
 
 # C1 #780: resolve canonical tenant identity once for all baseline operations.
 # GUID becomes the folder key; the rest enriches the manifest.
@@ -1504,6 +1588,7 @@ if ($CompareBaseline) {
             }
             catch { Write-Verbose "Drift: could not read baseline manifest: $_" }
         }
+        $driftEvaluated = $true
         Write-AssessmentLog -Level INFO -Message "Drift analysis: $($driftReport.Count) changes detected vs baseline '$CompareBaseline'"
     }
     else {
@@ -1558,6 +1643,7 @@ if ($AutoBaseline) {
             $driftBaselineTimestamp = $meta.SavedAt
         }
         catch { Write-Verbose "AutoBaseline: could not read previous manifest: $_" }
+        $driftEvaluated = $true
         Write-AssessmentLog -Level INFO -Message "AutoBaseline drift: $($driftReport.Count) changes vs $($prevAuto.Name)"
     }
 }
@@ -1655,6 +1741,24 @@ if (-not $SkipConnection) {
 }
 
 # ------------------------------------------------------------------
+# CI gate (#954): evaluate before sealing so _Gate-Result.json is part of
+# the sealed artifact set.
+# ------------------------------------------------------------------
+if ($FailOn) {
+    $gateParams = @{
+        AssessmentFolder = $assessmentFolder
+        FailOn           = $FailOn
+        DriftReport      = @($driftReport)
+        DriftEvaluated   = $driftEvaluated
+        BaselineLabel    = $driftBaselineLabel
+        SummaryResults   = @($summaryResults)
+    }
+    $gateResult = Get-AssessmentGateResult @gateParams
+    Write-AssessmentLog -Level INFO -Message "Gate (-FailOn $($FailOn -join ',')): $($gateResult.outcome), exit code $($gateResult.exitCode)"
+    $null = Write-AssessmentGateResult -GateResult $gateResult -AssessmentFolder $assessmentFolder 6>$null
+}
+
+# ------------------------------------------------------------------
 # Seal outputs only after service cleanup has finished writing the log.
 # Evidence packaging and the console summary must not mutate sealed files.
 # ------------------------------------------------------------------
@@ -1703,6 +1807,51 @@ catch {
 Show-AssessmentSummary -SummaryResults @($summaryResults) -Issues @($issues) -Duration $overallDuration -AssessmentFolder $assessmentFolder -SectionCount $Section.Count -Version $script:AssessmentVersion
 
 # Summary is exported to _Assessment-Summary.csv for programmatic access
+
+# ------------------------------------------------------------------
+# Drift / gate alert (#954 phase 3). Posting never changes the outcome.
+# ------------------------------------------------------------------
+if ($AlertWebhook) {
+    $alertParams = @{
+        Uri               = $AlertWebhook
+        WebhookType       = $AlertWebhookType
+        AlertOn           = $AlertOn
+        TenantLabel       = if ($tenantIdentity -and $tenantIdentity.DisplayName) { $tenantIdentity.DisplayName } else { $TenantId }
+        DriftReport       = @($driftReport)
+        DriftEvaluated    = $driftEvaluated
+        BaselineLabel     = $driftBaselineLabel
+        GateResult        = $gateResult
+        AssessmentFolder  = $assessmentFolder
+        AssessmentVersion = $script:AssessmentVersion
+    }
+    $alertOutcome = Send-AssessmentAlert @alertParams
+    if ($alertOutcome) { Write-AssessmentLog -Level INFO -Message "Alert webhook: $alertOutcome" }
+}
+
+}
+catch {
+    $gateRunError = $_.Exception.Message
+    $gateRunRecord = $_
+    throw
+}
+finally {
+    if ($FailOn -and -not $gateNotApplicable) {
+        if ($gateRunError -or -not $gateResult) {
+            $reason = if ($gateRunError) { $gateRunError } else { 'the run stopped before the gate was evaluated' }
+            $gateResult = Get-AssessmentGateResult -FailOn $FailOn -RunError $reason
+            Write-AssessmentGateResult -GateResult $gateResult -AssessmentFolder $assessmentFolder
+        }
+        else {
+            Write-AssessmentGateResult -GateResult $gateResult
+        }
+        if ($NonInteractive -or -not [Environment]::UserInteractive) {
+            # An exit inside finally replaces the in-flight exception, so print it first.
+            if ($gateRunRecord) { Write-Error -ErrorRecord $gateRunRecord -ErrorAction Continue }
+            exit $gateResult.exitCode
+        }
+        if (-not $gateRunError) { $gateResult }
+    }
+}
 
 } # end function Invoke-M365Assessment
 

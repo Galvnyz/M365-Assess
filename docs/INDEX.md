@@ -23,6 +23,7 @@ For consultants running assessments and consuming the report.
 | [`user/FIRST-REMEDIATION.md`](user/FIRST-REMEDIATION.md) | Worked example: take one Fail finding from initial state through remediation through re-verification |
 | [`user/SCORING.md`](user/SCORING.md) | How the headline score is computed; the 6 scoring views; per-audience rationale |
 | [`user/COMPLIANCE.md`](user/COMPLIANCE.md) | 20 frameworks, XLSX export, CheckId system, control registry |
+| [`user/CICD.md`](user/CICD.md) | Continuous compliance: `-FailOn` exit codes, GitHub Actions / Azure DevOps templates, Teams and Slack drift alerts |
 | [`user/EVIDENCE-PACKAGE.md`](user/EVIDENCE-PACKAGE.md) | Sanitized evidence bundle for auditor handoff (`-EvidencePackage` switch) |
 | [`user/COMPROMISE-HUNT.md`](user/COMPROMISE-HUNT.md) | Opt-in hunt for signs of compromise (`-Section Compromise`): what it checks, how to read results, limits |
 | [`user/TROUBLESHOOTING.md`](user/TROUBLESHOOTING.md) | Common errors and resolutions |
