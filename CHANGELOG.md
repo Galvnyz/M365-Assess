@@ -6,6 +6,11 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ### Added
 
+- **Evidence package carries OSCAL and gate results (#1193)**. `-EvidencePackage` now
+  includes `oscal-assessment-results-<framework>.json` and `gate-result.json` when the run
+  wrote them, listed in `manifest.json` and `run-metadata.json`. With `-Redact`, the OSCAL
+  document is redacted and its UUIDs are replaced with random ones, so it stays valid
+  OSCAL with intact cross-references (`ConvertTo-RedactedOscalJson`).
 - **OSCAL assessment-results export (#960)**. `Export-M365AssessmentOscal` and
   `Invoke-M365Assessment -OscalFramework nist-800-53|fedramp` write an OSCAL 1.1.3
   assessment-results document: one observation per check (tenant as subject, observed

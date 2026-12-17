@@ -363,3 +363,128 @@ function ConvertTo-RedactedReportHtml {
     }
     return $result
 }
+
+function ConvertTo-RedactedOscalJson {
+    <#
+    .SYNOPSIS
+        Redacts an OSCAL assessment-results document and keeps it schema-valid.
+    .DESCRIPTION
+        Runs ConvertTo-RedactedJson over the document, then puts the OSCAL
+        identifiers back into UUID shape. The exporter derives its UUIDs from
+        the tenant id, so each redaction token in a 'uuid' or '*-uuid' field
+        (and in a '#uuid' href) is swapped for a random UUID. One map is
+        shared across the documents of a package, so a token always maps to
+        the same UUID and every cross-reference still resolves. The tenant
+        name the exporter wrote into the titles is replaced with <tenant>
+        wherever it appears.
+    .PARAMETER Json
+        An OSCAL assessment-results document from Export-M365AssessmentOscal.
+    .PARAMETER TenantDisplayName
+        Optional tenant display name to replace with <tenant>.
+    .PARAMETER Salt
+        Optional per-package salt from New-RedactionSalt.
+    .PARAMETER UuidMap
+        Redaction token to replacement UUID. Pass the same hashtable for
+        every document in a package.
+    .OUTPUTS
+        Indented, redacted JSON string.
+    .EXAMPLE
+        $map = @{}
+        ConvertTo-RedactedOscalJson -Json $json -Salt $salt -UuidMap $map
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param(
+        [Parameter(Mandatory)]
+        [ValidateNotNullOrEmpty()]
+        [string]$Json,
+
+        [Parameter()]
+        [string]$TenantDisplayName,
+
+        [Parameter()]
+        [byte[]]$Salt,
+
+        [Parameter()]
+        [hashtable]$UuidMap = @{}
+    )
+
+    # Tenant labels the exporter embedded. Read them before redaction so a
+    # name that matches no pattern (a domain, a display name) is still removed.
+    $source = [System.Text.Json.Nodes.JsonNode]::Parse($Json)
+    $labels = [System.Collections.Generic.List[string]]::new()
+    $ar = $source['assessment-results']
+    if ($null -ne $ar) {
+        $title = [string]$ar['metadata']['title']
+        if ($title -match '^M365-Assess assessment results: (.+)$') { $labels.Add($Matches[1]) }
+        foreach ($result in @($ar['results'])) {
+            if ($null -eq $result -or $null -eq $result['local-definitions']) { continue }
+            foreach ($component in @($result['local-definitions']['components'])) {
+                if ($null -eq $component) { continue }
+                if ([string]$component['title'] -match '^Microsoft 365 tenant (.+)$') { $labels.Add($Matches[1]) }
+                foreach ($prop in @($component['props'])) {
+                    if ($null -ne $prop -and [string]$prop['name'] -eq 'tenant-id') { $labels.Add([string]$prop['value']) }
+                }
+            }
+        }
+    }
+    $guidShape = '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+    $labels = @($labels | Where-Object { $_.Length -ge 3 -and $_ -notmatch $guidShape } |
+        Sort-Object -Property Length -Descending -Unique)
+
+    $redacted = ConvertTo-RedactedJson -Json $Json -TenantDisplayName $TenantDisplayName -Salt $Salt
+    $root = [System.Text.Json.Nodes.JsonNode]::Parse($redacted)
+    $stringKind = [System.Text.Json.JsonValueKind]::String
+    $tokenShape = '^<guid-[0-9a-f]+>$'
+
+    $stack = [System.Collections.Generic.Stack[object]]::new()
+    $stack.Push($root)
+    while ($stack.Count -gt 0) {
+        $node = $stack.Pop()
+        $isObject = $node -is [System.Text.Json.Nodes.JsonObject]
+        $keys = if ($isObject) {
+            @(foreach ($pair in $node) { $pair.Key })
+        }
+        elseif ($node -is [System.Text.Json.Nodes.JsonArray]) {
+            @(0..($node.Count - 1) | Where-Object { $node.Count -gt 0 })
+        }
+        else {
+            @()
+        }
+        foreach ($key in $keys) {
+            $child = $node[$key]
+            if ($null -eq $child) { continue }
+            if ($child -isnot [System.Text.Json.Nodes.JsonValue]) {
+                $stack.Push($child)
+                continue
+            }
+            if ($child.GetValueKind() -ne $stringKind) { continue }
+
+            $value = $child.ToString()
+            $new = $value
+            $isUuidKey = $isObject -and ($key -eq 'uuid' -or $key -like '*-uuid')
+            if ($isUuidKey -and $value -match $tokenShape) {
+                if (-not $UuidMap.ContainsKey($value)) { $UuidMap[$value] = [guid]::NewGuid().ToString() }
+                $new = $UuidMap[$value]
+            }
+            elseif ($isObject -and $key -eq 'href' -and $value -match '^#(<guid-[0-9a-f]+>)$') {
+                $token = $Matches[1]
+                if (-not $UuidMap.ContainsKey($token)) { $UuidMap[$token] = [guid]::NewGuid().ToString() }
+                $new = '#' + $UuidMap[$token]
+            }
+            else {
+                foreach ($label in $labels) {
+                    $new = [regex]::Replace($new, [regex]::Escape($label), '<tenant>', 'IgnoreCase')
+                }
+            }
+            if ($new -cne $value) {
+                $node[$key] = [System.Text.Json.Nodes.JsonValue]::Create([string]$new)
+            }
+        }
+    }
+
+    $options = [System.Text.Json.JsonSerializerOptions]::new()
+    $options.WriteIndented = $true
+    $options.Encoder = [System.Text.Encodings.Web.JavaScriptEncoder]::UnsafeRelaxedJsonEscaping
+    return $root.ToJsonString($options)
+}

@@ -32,9 +32,13 @@ The package is written next to the assessment folder as `<TenantName>_EvidencePa
 ├── compliance-matrix.xlsx     # Framework crosswalk + Evidence Details sheet (left out with -Redact)
 ├── findings.json              # Aggregated findings with structured evidence schema
 ├── permissions-summary.json   # Per-section app-role / scope deficits (B2)
+├── oscal-assessment-results-<framework>.json  # OSCAL 1.1.3 results, when the run used -OscalFramework
+├── gate-result.json           # CI gate verdict and exit code, when the run used -FailOn
 ├── run-metadata.json          # Run identifier, version, redaction state
 └── known-limitations.md       # Generic caveats (finding-specific limitations live in findings.json)
 ```
+
+The OSCAL and gate files are copied from the assessment folder (`_Assessment-OSCAL-<framework>.json`, `_Gate-Result.json`) only when they exist and the package has a single, verified original report. `run-metadata.json` lists them under `oscalResults` and `gateResultIncluded`.
 
 `manifest.json` is intentionally **not** a self-entry -- it's the verification source for everything else. An auditor recomputes hashes locally and compares.
 
@@ -76,6 +80,8 @@ The auditor can reason about the user's posture without knowing the underlying U
 
 - **findings.json** and **permissions-summary.json** -- every string value is redacted.
 - **executive-report.html** -- the report's embedded data (`window.REPORT_DATA`) is parsed and every string value is redacted with the same rules and the same key. The report application code and styles are not touched. If the data cannot be located or parsed, the report is left out of the package and `run-metadata.json` says so; an unredacted report is never included.
+- **`oscal-assessment-results-<framework>.json`** -- every string value is redacted, the tenant name the exporter wrote into titles is replaced with `<tenant>`, and the OSCAL identifiers (`uuid`, `*-uuid`, `#uuid` links) are swapped for random UUIDs so the document still validates against the OSCAL schema and its cross-references still resolve. The source identifiers are derived from the tenant id, so they are not kept.
+- **gate-result.json** -- every string value is redacted (collector errors can carry addresses and tenant ids).
 - **compliance-matrix.xlsx** -- left out of a redacted package. A workbook cannot be redacted reliably in place. Share it separately only if the recipient may see tenant identifiers.
 
 `run-metadata.json` lists anything that was omitted under `redactionNotes`.
