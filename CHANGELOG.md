@@ -231,9 +231,11 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 - **Exchange Online and Purview no longer fail on a WAM broker crash**. With
   ExchangeOnlineManagement 3.10+/3.11 in pwsh on Windows, interactive sign-in could
   fail at once with "Object reference not set to an instance of an object", skipping
-  every Email, Defender and Purview collector. The assessment now retries that sign-in
-  once with `-DisableWAM` and keeps it for the rest of the run. Connection errors in the
-  log now include the original exception.
+  every Email, Defender and Purview collector. Graph's broker runtime, loaded first,
+  breaks the EXO broker in the same process (MSAL.NET #6228), and retrying with
+  `-DisableWAM` after that failure still reached the broker. Interactive Exchange and
+  Purview sign-in now always uses `-DisableWAM` from the first connect. Connection
+  errors in the log now include the original exception.
 - **Entra Security Config no longer reports expected Graph answers as collection
   problems**. A 404 for an unactivated directory role, a missing user or group, or a
   tenant without custom branding, and the Agent 365 licence 403 on the Copilot catalog,

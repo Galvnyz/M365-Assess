@@ -88,9 +88,11 @@ Install-Module ExchangeOnlineManagement -RequiredVersion 3.10.1 -Scope CurrentUs
 
 Close and reopen PowerShell, then let the assessment manage service connections.
 Do not preload EXO or manually copy its identity DLLs. Other EXO versions can stay
-installed. For interactive EXO/Purview `WAM` or `RuntimeBroker` errors, use the
-explicit `-DisableWAM` workaround. This option does not affect Graph login; for
-Graph window-handle errors use a supported terminal or `-UseDeviceCode`.
+installed. Interactive EXO/Purview sign-in always skips the WAM broker: with Graph
+signed in first, the EXO broker otherwise fails with a `RuntimeBroker` null reference
+before any prompt. If you connect EXO yourself (`-SkipConnection`), pass `-DisableWAM`
+to `Connect-ExchangeOnline`. Graph login is unaffected; for Graph window-handle errors
+use a supported terminal or `-UseDeviceCode`.
 
 ---
 
