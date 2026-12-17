@@ -89,6 +89,31 @@ Describe 'Test-GraphPermissions' {
         }
     }
 
+    Context 'when an app-only token lists its app roles as scopes' {
+        BeforeEach {
+            Mock Get-MgContext {
+                return [PSCustomObject]@{
+                    AuthType = 'AppOnly'
+                    Scopes   = @('User.Read.All', 'MailboxSettings.Read')
+                }
+            }
+            $script:folder = Join-Path $TestDrive 'Assessment_apponly'
+            New-Item -Path $script:folder -ItemType Directory -Force | Out-Null
+        }
+
+        It 'labels the permission deficits file AppOnly, not Delegated' {
+            $params = @{
+                RequiredScopes  = @('User.Read.All', 'AuditLog.Read.All', 'MailboxSettings.Read')
+                SectionScopeMap = @{ Identity = @('User.Read.All', 'AuditLog.Read.All'); Email = @('MailboxSettings.Read') }
+                ActiveSections  = @('Identity', 'Email')
+                OutputFolder    = $script:folder
+            }
+            Test-GraphPermissions @params
+            $payload = Get-Content -Path (Join-Path $script:folder '_PermissionDeficits.json') -Raw | ConvertFrom-Json
+            $payload.authMode | Should -Be 'AppOnly'
+        }
+    }
+
     Context 'when Graph context is not available' {
         BeforeEach {
             Mock Get-MgContext { return $null }

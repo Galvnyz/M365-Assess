@@ -1086,6 +1086,10 @@ foreach ($sectionName in $Section) {
     }
 
     foreach ($collector in $collectors) {
+        # Collectors that share a script declare the checks each run owns, so a
+        # backfill never duplicates checks another run of the script scored.
+        $collectorCheckIds = @(if ($collector.ContainsKey('CheckIds')) { $collector.CheckIds })
+
         # Per-collector service requirement: connect just-in-time, then check
         if ($collector.ContainsKey('RequiredServices') -and -not $SkipConnection) {
             Connect-RequiredService -Services $collector.RequiredServices -SectionName $sectionName
@@ -1096,8 +1100,14 @@ foreach ($sectionName in $Section) {
                 $skipReason = "$($collectorUnavailable -join ', ') not connected"
                 # The checks this collector owns are reported as not evaluated
                 # rather than left out of the report (#1049).
-                $skippedItems = Write-NotEvaluatedCsv -ScriptPath (Join-Path -Path $projectRoot -ChildPath $collector.Script) `
-                    -CsvPath (Join-Path -Path $assessmentFolder -ChildPath "$($collector.Name).csv") -Reason $skipReason -Label $collector.Label
+                $notEvaluatedParams = @{
+                    ScriptPath = (Join-Path -Path $projectRoot -ChildPath $collector.Script)
+                    CsvPath    = (Join-Path -Path $assessmentFolder -ChildPath "$($collector.Name).csv")
+                    Reason     = $skipReason
+                    Label      = $collector.Label
+                    CheckId    = $collectorCheckIds
+                }
+                $skippedItems = Write-NotEvaluatedCsv @notEvaluatedParams
                 $summaryResults.Add([PSCustomObject]@{
                     Section   = $sectionName
                     Collector = $collector.Label
@@ -1333,7 +1343,7 @@ foreach ($sectionName in $Section) {
             $ownWarnings = @($capturedWarnings | Where-Object { Test-CollectorOwnWarning -Warning $_ -SourceRoot $projectRoot })
             $notEvaluated = @()
             if ($ownWarnings.Count) {
-                $notEvaluated = @(Get-NotEvaluatedResult -ScriptPath $scriptPath -Rows @($results) -Reason $ownWarnings[0].Message -Registry $global:M365AssessRegistry)
+                $notEvaluated = @(Get-NotEvaluatedResult -ScriptPath $scriptPath -Rows @($results) -Reason $ownWarnings[0].Message -Registry $global:M365AssessRegistry -CheckId $collectorCheckIds)
                 if ($notEvaluated.Count) {
                     Write-AssessmentLog -Level WARN -Message "$($notEvaluated.Count) check(s) not evaluated after a collection problem: $((@($notEvaluated.CheckId) -replace '\.\d+$', '') -join ', ')" -Section $sectionName -Collector $collector.Label
                     if (-not $errorMessage) { $errorMessage = ($ownWarnings.Message -join '; ') }
@@ -1409,7 +1419,7 @@ foreach ($sectionName in $Section) {
         if ($status -in @('Failed', 'Skipped') -and $itemCount -eq 0 -and $errorMessage) {
             # A collector that stopped with an error still accounts for its
             # checks, as not evaluated (#1049).
-            $itemCount = Write-NotEvaluatedCsv -ScriptPath $scriptPath -CsvPath $csvPath -Reason $errorMessage -Label $collector.Label
+            $itemCount = Write-NotEvaluatedCsv -ScriptPath $scriptPath -CsvPath $csvPath -Reason $errorMessage -Label $collector.Label -CheckId $collectorCheckIds
         }
 
         $collectorEnd = Get-Date
