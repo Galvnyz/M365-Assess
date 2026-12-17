@@ -4,14 +4,16 @@
     OSCAL assessment-results export (#960 phase 2).
 .DESCRIPTION
     Converts a finished assessment (bridge JSON + control registry) into an
-    OSCAL 1.1.3 assessment-results document for NIST SP 800-53 Rev. 5 control
-    ids, either from the registry's nist-800-53 mapping or its fedramp mapping.
+    OSCAL 1.1.3 assessment-results document. Control ids come from the
+    registry's nist-800-53 or fedramp mapping (NIST SP 800-53 Rev. 5), or its
+    nist-800-171 or cmmc mapping (the NIST SP 800-171 Rev. 2 and CMMC Level 2
+    catalogs in controls/oscal, built by scripts/Build-OscalCatalogs.ps1).
 
     Mapping
       - Each check result becomes an observation (method TEST, type finding for
         Fail/Warning, control-objective otherwise) with the observed and
         expected values as relevant evidence and the M365 tenant as subject.
-      - Each mapped 800-53 control with at least one Pass, Fail or Warning
+      - Each mapped control with at least one Pass, Fail or Warning
         observation becomes a finding targeting the control's assessment
         objective (<control>_obj): not-satisfied when any related check is
         Fail or Warning, satisfied when all determinable checks passed.
@@ -65,19 +67,38 @@ function New-OscalUuid {
 function ConvertTo-OscalControlId {
     <#
     .SYNOPSIS
-        Converts an 800-53 id as written in the registry ('AC-06(05)', 'IA-2(1)')
-        to the OSCAL catalog control-id ('ac-6.5', 'ia-2.1'). Returns $null for
-        anything that is not an 800-53 control id.
+        Converts a registry framework id to the OSCAL catalog control-id, or
+        $null when it has no control in that catalog.
+          nist-800-53 / fedramp  'AC-06(05)' -> 'ac-6.5' (NIST SP 800-53 Rev. 5)
+          nist-800-171           '3.1.1' -> 'sp800-171r2-3.1.1' (controls/oscal)
+          cmmc                   'AC.L2-3.1.1' -> 'ac.l2-3.1.1' (controls/oscal);
+                                 Level 1 (FAR) and Level 3 (800-172) ids -> $null
     .EXAMPLE
         ConvertTo-OscalControlId -ControlId 'AC-06(05)'
+    .EXAMPLE
+        ConvertTo-OscalControlId -ControlId 'AC.L2-3.1.1' -Framework cmmc
     #>
     [CmdletBinding()]
     [OutputType([string])]
     param(
         [Parameter(Mandatory)]
         [AllowEmptyString()]
-        [string]$ControlId
+        [string]$ControlId,
+
+        [Parameter()]
+        [ValidateSet('nist-800-53', 'fedramp', 'nist-800-171', 'cmmc')]
+        [string]$Framework = 'nist-800-53'
     )
+    if ($Framework -eq 'nist-800-171') {
+        $n = [regex]::Match($ControlId.Trim(), '^3\.(\d+)\.(\d+)$')
+        if (-not $n.Success) { return $null }
+        return 'sp800-171r2-3.{0}.{1}' -f [int]$n.Groups[1].Value, [int]$n.Groups[2].Value
+    }
+    if ($Framework -eq 'cmmc') {
+        $c = [regex]::Match($ControlId.Trim(), '^([A-Za-z]{2})\.L2-3\.(\d+)\.(\d+)$')
+        if (-not $c.Success) { return $null }
+        return '{0}.l2-3.{1}.{2}' -f $c.Groups[1].Value.ToLowerInvariant(), [int]$c.Groups[2].Value, [int]$c.Groups[3].Value
+    }
     $m = [regex]::Match($ControlId.Trim(), '^([A-Za-z]{2})-0*(\d+)(?:\s*\(0*(\d+)\))?$')
     if (-not $m.Success) { return $null }
     $id = '{0}-{1}' -f $m.Groups[1].Value.ToLowerInvariant(), $m.Groups[2].Value
@@ -90,7 +111,12 @@ function Get-OscalControlSortKey {
     [OutputType([string])]
     param([Parameter(Mandatory)][string]$ControlId)
     $m = [regex]::Match($ControlId, '^([a-z]{2})-(\d+)(?:\.(\d+))?$')
-    if (-not $m.Success) { return $ControlId }
+    if (-not $m.Success) {
+        # 800-171 / CMMC ids end in 3.<family>.<requirement>; order numerically.
+        $r = [regex]::Match($ControlId, '3\.(\d+)\.(\d+)$')
+        if ($r.Success) { return '3.{0:D3}.{1:D3}' -f [int]$r.Groups[1].Value, [int]$r.Groups[2].Value }
+        return $ControlId
+    }
     $enh = if ($m.Groups[3].Success) { [int]$m.Groups[3].Value } else { 0 }
     return '{0}-{1:D3}.{2:D3}' -f $m.Groups[1].Value, [int]$m.Groups[2].Value, $enh
 }
@@ -106,8 +132,8 @@ function ConvertTo-OscalAssessmentResults {
         Hashtable keyed by base checkId (Import-ControlRegistry output); each
         entry needs name and frameworks.
     .PARAMETER Framework
-        nist-800-53 (default) or fedramp: which registry mapping supplies the
-        800-53 control ids.
+        nist-800-53 (default) or fedramp (NIST SP 800-53 Rev. 5 ids), or
+        nist-800-171 / cmmc (ids from the catalogs in controls/oscal).
     .PARAMETER AssessmentPlanHref
         URI of the authoritative OSCAL assessment plan. Defaults to a
         back-matter placeholder resource.
@@ -124,7 +150,7 @@ function ConvertTo-OscalAssessmentResults {
         [hashtable]$Registry,
 
         [Parameter()]
-        [ValidateSet('nist-800-53', 'fedramp')]
+        [ValidateSet('nist-800-53', 'fedramp', 'nist-800-171', 'cmmc')]
         [string]$Framework = 'nist-800-53',
 
         [Parameter()]
@@ -161,7 +187,7 @@ function ConvertTo-OscalAssessmentResults {
         $reg = $Registry[$baseId]
         $fwEntry = if ($reg -and $reg.frameworks) { $reg.frameworks[$Framework] } else { $null }
         $rawIds = @(if ($fwEntry -and $fwEntry.controlId) { ([string]$fwEntry.controlId) -split ';' })
-        $controlIds = @($rawIds | ForEach-Object { ConvertTo-OscalControlId -ControlId $_ } | Where-Object { $_ } | Select-Object -Unique)
+        $controlIds = @($rawIds | ForEach-Object { ConvertTo-OscalControlId -ControlId $_ -Framework $Framework } | Where-Object { $_ } | Select-Object -Unique)
         if ($controlIds.Count -eq 0) { $unmapped++; continue }
 
         $status = [string]$f.status
@@ -233,7 +259,17 @@ function ConvertTo-OscalAssessmentResults {
         })
     }
 
-    $catalogLabel = if ($Framework -eq 'fedramp') { 'FedRAMP (NIST SP 800-53 Rev. 5 control ids)' } else { 'NIST SP 800-53 Rev. 5' }
+    $catalogLabel = switch ($Framework) {
+        'fedramp'      { 'FedRAMP (NIST SP 800-53 Rev. 5 control ids)' }
+        'nist-800-171' { 'NIST SP 800-171 Rev. 2' }
+        'cmmc'         { 'CMMC Level 2' }
+        default        { 'NIST SP 800-53 Rev. 5' }
+    }
+    $catalogHref = switch ($Framework) {
+        'nist-800-171' { 'https://github.com/Galvnyz/M365-Assess/blob/main/src/M365-Assess/controls/oscal/nist-800-171-r2_catalog.json' }
+        'cmmc'         { 'https://github.com/Galvnyz/M365-Assess/blob/main/src/M365-Assess/controls/oscal/cmmc-l2_catalog.json' }
+        default        { 'https://github.com/usnistgov/oscal-content/blob/main/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json' }
+    }
     $resultDescription = "Automated, read-only configuration assessment of the Microsoft 365 tenant by M365-Assess v$version. " +
         "Findings are per $catalogLabel control and reflect only the Microsoft 365 configuration checks mapped to each control " +
         "($satisfied satisfied, $notSatisfied not satisfied). Controls without a determinable check are listed as reviewed without a finding."
@@ -282,6 +318,7 @@ function ConvertTo-OscalAssessmentResults {
                 )
             }
         }
+        links       = @([ordered]@{ href = $catalogHref; rel = 'reference'; text = "$catalogLabel OSCAL catalog" })
         'reviewed-controls' = $reviewed
     }
     if ($observations.Count -gt 0) { $result['observations'] = @($observations) }
@@ -328,7 +365,7 @@ function Export-M365AssessmentOscal {
     .PARAMETER AssessmentFolder
         Path to the completed assessment output folder.
     .PARAMETER Framework
-        nist-800-53 (default) or fedramp.
+        nist-800-53 (default), fedramp, nist-800-171 or cmmc.
     .PARAMETER OutputPath
         Output file path. Defaults to the assessment folder.
     .PARAMETER AssessmentPlanHref
@@ -348,7 +385,7 @@ function Export-M365AssessmentOscal {
         [string]$AssessmentFolder,
 
         [Parameter()]
-        [ValidateSet('nist-800-53', 'fedramp')]
+        [ValidateSet('nist-800-53', 'fedramp', 'nist-800-171', 'cmmc')]
         [string]$Framework = 'nist-800-53',
 
         [Parameter()]
