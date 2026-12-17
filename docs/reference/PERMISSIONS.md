@@ -23,6 +23,7 @@
 | Inventory | Graph, ExchangeOnline | 7 | 7 | 1 | 0 |
 | Licensing | Graph | 2 | 2 | 0 | 0 |
 | PowerBI | — | 0 | 0 | 0 | 0 |
+| PowerPlatform | — | 0 | 0 | 0 | 0 |
 | Security | Graph, ExchangeOnline, Purview | 4 | 4 | 2 | 3 |
 | SOC2 | Graph, Purview | 8 | 0 | 0 | 0 |
 | Tenant | Graph | 5 | 5 | 0 | 0 |
@@ -224,6 +225,10 @@
 | `User.Read.All` | User profiles, sign-in activity, license assignments |
 
 ### PowerBI
+
+**Services touched:** None — local-only collector
+
+### PowerPlatform
 
 **Services touched:** None — local-only collector
 

@@ -6,6 +6,16 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ### Added
 
+- **Power Platform collector (#1095)**: new `PowerPlatform` section evaluates the nine
+  CISA SCuBA Power Platform policies through the Power Platform admin API:
+  environment and trial environment creation (`PP-ENVCREATE-001`, `-002`), DLP coverage
+  of the default and non-default environments (`PP-DLP-001`, `-002`), tenant isolation
+  and its allowlist (`PP-ISOLATION-001`, `-002`), Content Security Policy (`PP-CSP-001`,
+  manual), Power Pages creation (`PP-PORTALS-001`) and Share with everyone
+  (`PP-SHARE-001`). It runs with app-only credentials after a one-time
+  `New-PowerAppManagementApp` registration; without them the checks are reported as not
+  evaluated with setup guidance. MS.POWERPLATFORM coverage goes from 0 to 9 of 9. New
+  report domain: Power Platform.
 - **Group-by-lookup framework taxonomy (#1098)**: the report's framework breakdown
   supports `groupBy: control-lookup`, where the framework JSON maps each control ID to
   its group (`controlGroups`). CheckID uses it to group the DISA STIG view by CAT I, II

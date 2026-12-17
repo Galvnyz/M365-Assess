@@ -345,6 +345,11 @@ Describe 'Build-ReportData' {
             $d.findings[0].domain | Should -Be 'Power BI'
         }
 
+        It 'maps PP-* to Power Platform' {
+            $d = ConvertFrom-ReportDataJson (Build-ReportDataJson -AllFindings @(New-Finding -CheckId 'PP-DLP-001.1'))
+            $d.findings[0].domain | Should -Be 'Power Platform'
+        }
+
         It 'maps FORMS-* to Forms' {
             $d = ConvertFrom-ReportDataJson (Build-ReportDataJson -AllFindings @(New-Finding -CheckId 'FORMS-SHARE-001.1'))
             $d.findings[0].domain | Should -Be 'Forms'

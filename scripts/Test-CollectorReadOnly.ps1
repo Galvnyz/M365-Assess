@@ -96,6 +96,7 @@ function Test-CollectorReadOnly {
         'src/M365-Assess/Purview'
         'src/M365-Assess/Intune'
         'src/M365-Assess/PowerBI'
+        'src/M365-Assess/PowerPlatform'
         'src/M365-Assess/Collaboration'
         'src/M365-Assess/ActiveDirectory'
         'src/M365-Assess/Inventory'

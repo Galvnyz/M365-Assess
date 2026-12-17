@@ -322,6 +322,15 @@
     "COPILOT-HARMFUL-001": "Medium",
     "COPILOT-AGENTS-001": "Medium",
     "COPILOT-AGENTGOV-001": "Medium",
-    "COPILOT-DLP-001": "High"
+    "COPILOT-DLP-001": "High",
+    "PP-ENVCREATE-001": "Medium",
+    "PP-ENVCREATE-002": "Medium",
+    "PP-DLP-001": "High",
+    "PP-DLP-002": "Medium",
+    "PP-ISOLATION-001": "High",
+    "PP-ISOLATION-002": "Medium",
+    "PP-CSP-001": "Medium",
+    "PP-PORTALS-001": "Medium",
+    "PP-SHARE-001": "Medium"
   }
 }

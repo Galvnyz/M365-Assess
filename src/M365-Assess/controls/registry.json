@@ -75011,6 +75011,240 @@
         "rationale": "Copilot answers from everything a user can open. Without an enforced DLP rule on the Copilot location, labelled or sensitive content is summarised into prompts and responses; Microsoft's default Copilot policy only simulates.",
         "scfWeighting": 4
       }
+    },
+    {
+      "checkId": "PP-ENVCREATE-001",
+      "name": "Ensure production and sandbox Power Platform environment creation is restricted to administrators",
+      "category": "Power Platform",
+      "collector": "PowerPlatform",
+      "hasAutomatedCheck": true,
+      "licensing": {
+        "minimum": "E3"
+      },
+      "frameworks": {
+        "cisa-scuba": {
+          "controlId": "MS.POWERPLATFORM.1.1v1"
+        },
+        "nist-800-53": {
+          "controlId": "CM-5;AC-6"
+        },
+        "soc2": {
+          "controlId": "CC8.1"
+        }
+      },
+      "impactRating": {
+        "severity": "Medium",
+        "rationale": "Users who create their own environments can sidestep the DLP policies and security settings that admins apply to governed environments.",
+        "scfWeighting": 5
+      }
+    },
+    {
+      "checkId": "PP-ENVCREATE-002",
+      "name": "Ensure Power Platform trial environment creation is restricted to administrators",
+      "category": "Power Platform",
+      "collector": "PowerPlatform",
+      "hasAutomatedCheck": true,
+      "licensing": {
+        "minimum": "E3"
+      },
+      "frameworks": {
+        "cisa-scuba": {
+          "controlId": "MS.POWERPLATFORM.1.2v1"
+        },
+        "nist-800-53": {
+          "controlId": "CM-5;AC-6"
+        },
+        "soc2": {
+          "controlId": "CC8.1"
+        }
+      },
+      "impactRating": {
+        "severity": "Medium",
+        "rationale": "Trial environments created by users fall outside environment governance and can bypass DLP policies.",
+        "scfWeighting": 5
+      }
+    },
+    {
+      "checkId": "PP-DLP-001",
+      "name": "Ensure a DLP policy restricts connector access in the default Power Platform environment",
+      "category": "Power Platform",
+      "collector": "PowerPlatform",
+      "hasAutomatedCheck": true,
+      "licensing": {
+        "minimum": "E3"
+      },
+      "frameworks": {
+        "cisa-scuba": {
+          "controlId": "MS.POWERPLATFORM.2.1v1"
+        },
+        "nist-800-53": {
+          "controlId": "SC-7(10);AC-4"
+        },
+        "soc2": {
+          "controlId": "CC6.7"
+        }
+      },
+      "impactRating": {
+        "severity": "High",
+        "rationale": "Every user can build in the default environment; without a DLP policy any connector can move business data to consumer services.",
+        "scfWeighting": 8
+      }
+    },
+    {
+      "checkId": "PP-DLP-002",
+      "name": "Ensure every non-default Power Platform environment has at least one DLP policy",
+      "category": "Power Platform",
+      "collector": "PowerPlatform",
+      "hasAutomatedCheck": true,
+      "licensing": {
+        "minimum": "E3"
+      },
+      "frameworks": {
+        "cisa-scuba": {
+          "controlId": "MS.POWERPLATFORM.2.2v1"
+        },
+        "nist-800-53": {
+          "controlId": "SC-7(10);AC-4"
+        },
+        "soc2": {
+          "controlId": "CC6.7"
+        }
+      },
+      "impactRating": {
+        "severity": "Medium",
+        "rationale": "Environments without a DLP policy let apps and flows combine business and non-business connectors freely, enabling data exfiltration.",
+        "scfWeighting": 6
+      }
+    },
+    {
+      "checkId": "PP-ISOLATION-001",
+      "name": "Ensure Power Platform tenant isolation is enabled",
+      "category": "Power Platform",
+      "collector": "PowerPlatform",
+      "hasAutomatedCheck": true,
+      "licensing": {
+        "minimum": "E3"
+      },
+      "frameworks": {
+        "cisa-scuba": {
+          "controlId": "MS.POWERPLATFORM.3.1v1"
+        },
+        "nist-800-53": {
+          "controlId": "AC-3;SC-7(5)"
+        },
+        "soc2": {
+          "controlId": "CC6.6"
+        }
+      },
+      "impactRating": {
+        "severity": "High",
+        "rationale": "Without tenant isolation, connectors can authenticate to other tenants, allowing accidental or malicious cross-tenant data movement.",
+        "scfWeighting": 7
+      }
+    },
+    {
+      "checkId": "PP-ISOLATION-002",
+      "name": "Ensure the Power Platform cross-tenant connection allowlist contains only trusted tenants",
+      "category": "Power Platform",
+      "collector": "PowerPlatform",
+      "hasAutomatedCheck": false,
+      "licensing": {
+        "minimum": "E3"
+      },
+      "frameworks": {
+        "cisa-scuba": {
+          "controlId": "MS.POWERPLATFORM.3.2v1"
+        },
+        "nist-800-53": {
+          "controlId": "AC-3;SC-7(5)"
+        },
+        "soc2": {
+          "controlId": "CC6.6"
+        }
+      },
+      "impactRating": {
+        "severity": "Medium",
+        "rationale": "Each allowlisted tenant is an approved path for data to leave or enter through connectors, so the list needs periodic review.",
+        "scfWeighting": 5
+      }
+    },
+    {
+      "checkId": "PP-CSP-001",
+      "name": "Ensure Content Security Policy is enforced for model-driven and canvas Power Apps",
+      "category": "Power Platform",
+      "collector": "PowerPlatform",
+      "hasAutomatedCheck": false,
+      "licensing": {
+        "minimum": "E3"
+      },
+      "frameworks": {
+        "cisa-scuba": {
+          "controlId": "MS.POWERPLATFORM.4.1v1"
+        },
+        "nist-800-53": {
+          "controlId": "SI-10;SC-18"
+        },
+        "soc2": {
+          "controlId": "CC6.8"
+        }
+      },
+      "impactRating": {
+        "severity": "Medium",
+        "rationale": "Content Security Policy limits the scripts and frames an app can load, reducing exposure to cross-site scripting and clickjacking.",
+        "scfWeighting": 4
+      }
+    },
+    {
+      "checkId": "PP-PORTALS-001",
+      "name": "Ensure Power Pages site creation is restricted to administrators",
+      "category": "Power Platform",
+      "collector": "PowerPlatform",
+      "hasAutomatedCheck": true,
+      "licensing": {
+        "minimum": "E3"
+      },
+      "frameworks": {
+        "cisa-scuba": {
+          "controlId": "MS.POWERPLATFORM.5.1v1"
+        },
+        "nist-800-53": {
+          "controlId": "CM-5;AC-22"
+        },
+        "soc2": {
+          "controlId": "CC6.1"
+        }
+      },
+      "impactRating": {
+        "severity": "Medium",
+        "rationale": "Power Pages sites can be exposed to anonymous internet users; letting any user create one risks publishing internal data.",
+        "scfWeighting": 5
+      }
+    },
+    {
+      "checkId": "PP-SHARE-001",
+      "name": "Ensure 'Share with everyone' is disabled for Power Apps",
+      "category": "Power Platform",
+      "collector": "PowerPlatform",
+      "hasAutomatedCheck": true,
+      "licensing": {
+        "minimum": "E3"
+      },
+      "frameworks": {
+        "cisa-scuba": {
+          "controlId": "MS.POWERPLATFORM.6.1v1"
+        },
+        "nist-800-53": {
+          "controlId": "AC-3;AC-6"
+        },
+        "soc2": {
+          "controlId": "CC6.1"
+        }
+      },
+      "impactRating": {
+        "severity": "Medium",
+        "rationale": "Sharing an app with everyone exposes it, and any data its connections reach, to every user in the tenant.",
+        "scfWeighting": 5
+      }
     }
   ]
 }

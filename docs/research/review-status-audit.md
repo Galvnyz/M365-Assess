@@ -252,3 +252,20 @@ Three new Review emissions (ceiling 94 → 97):
   org-wide sharing and agent access are only exposed through Tenant
   Configuration Management snapshots, which create an object in the tenant.
   Manual check (`hasAutomatedCheck: false`) until a direct read API exists.
+### Power Platform collector (December 2026, #1095)
+
+Two new per-site Review emissions (ceiling 97 → 99), both in
+`PowerPlatform/Get-PowerPlatformSecurityConfig.ps1`:
+
+- PP-CSP-001 (SCuBA MS.POWERPLATFORM.4.1): Content Security Policy is a
+  per-environment Dataverse setting that the Power Platform admin API does not
+  expose. Always Review with the admin center path. Genuine limitation;
+  ScubaGear also leaves this policy manual.
+- PP-ISOLATION-002 (SCuBA MS.POWERPLATFORM.3.2): the collector reads and lists
+  the tenant isolation allowlist, but whether each allowed tenant is trusted is
+  a judgement call. Review with the tenants and directions shown. Genuine
+  limitation.
+
+When app-only credentials are missing, or the app is not registered as a Power
+Platform management app, the other checks are reported as Unknown through
+`Register-EvidenceGap`, which does not count against the ceiling.

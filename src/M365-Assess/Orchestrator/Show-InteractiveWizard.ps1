@@ -33,11 +33,12 @@ function Show-InteractiveWizard {
         '7'  = @{ Name = 'Collaboration';   Label = 'Collaboration';                Selected = $true }
         '8'  = @{ Name = 'Hybrid';          Label = 'Hybrid Sync';                  Selected = $true }
         '9'  = @{ Name = 'PowerBI';         Label = 'Power BI';                     Selected = $true }
-        '10' = @{ Name = 'Inventory';       Label = 'M&A Inventory (opt-in)';       Selected = $false }
-        '11' = @{ Name = 'ActiveDirectory'; Label = 'Active Directory (RSAT)';      Selected = $false }
-        '12' = @{ Name = 'SOC2';            Label = 'SOC 2 Readiness (opt-in)';     Selected = $false }
-        '13' = @{ Name = 'ValueOpportunity'; Label = 'Value Opportunity (opt-in)';  Selected = $false }
-        '14' = @{ Name = 'Compromise';      Label = 'Compromise Indicators (opt-in, reads every mailbox)'; Selected = $false }
+        '10' = @{ Name = 'PowerPlatform';   Label = 'Power Platform (app-only)';    Selected = $true }
+        '11' = @{ Name = 'Inventory';       Label = 'M&A Inventory (opt-in)';       Selected = $false }
+        '12' = @{ Name = 'ActiveDirectory'; Label = 'Active Directory (RSAT)';      Selected = $false }
+        '13' = @{ Name = 'SOC2';            Label = 'SOC 2 Readiness (opt-in)';     Selected = $false }
+        '14' = @{ Name = 'ValueOpportunity'; Label = 'Value Opportunity (opt-in)';  Selected = $false }
+        '15' = @{ Name = 'Compromise';      Label = 'Compromise Indicators (opt-in, reads every mailbox)'; Selected = $false }
     }
 
     # --- Header ---

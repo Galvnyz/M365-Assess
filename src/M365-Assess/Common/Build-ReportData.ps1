@@ -24,6 +24,7 @@ function Get-CheckDomain {
         'COMPLIANCE-*'   { return 'Purview / Compliance' }
         'POWERBI-*'      { return 'Power BI' }
         'PBI-*'          { return 'Power BI' }
+        'PP-*'           { return 'Power Platform' }
         'FORMS-*'        { return 'Forms' }
         'AD-*'           { return 'Active Directory' }
         'AZ-*'           { return 'Azure' }

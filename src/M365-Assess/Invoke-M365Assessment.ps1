@@ -14,7 +14,7 @@
 .PARAMETER Section
     One or more assessment sections to run. Valid values: Tenant, Identity,
     Licensing, Email, Intune, Security, Collaboration, Hybrid, PowerBI,
-    Inventory, ActiveDirectory, SOC2, ValueOpportunity, Compromise, All.
+    PowerPlatform, Inventory, ActiveDirectory, SOC2, ValueOpportunity, Compromise, All.
     Defaults to all standard sections. Use 'All' to include opt-in sections
     (Inventory, ActiveDirectory, SOC2, ValueOpportunity) in a single value.
     'Compromise' hunts for indicators of compromise (suspicious inbox rules,
@@ -220,8 +220,8 @@ function Invoke-M365Assessment {
 param(
     [Parameter()]
     [ValidateSet('Tenant', 'Identity', 'Licensing', 'Email', 'Intune', 'Security', 'Collaboration',
-                 'PowerBI', 'Hybrid', 'Inventory', 'ActiveDirectory', 'SOC2', 'ValueOpportunity', 'Compromise', 'All')]
-    [string[]]$Section = @('Tenant', 'Identity', 'Licensing', 'Email', 'Intune', 'Security', 'Collaboration', 'PowerBI', 'Hybrid'),
+                 'PowerBI', 'PowerPlatform', 'Hybrid', 'Inventory', 'ActiveDirectory', 'SOC2', 'ValueOpportunity', 'Compromise', 'All')]
+    [string[]]$Section = @('Tenant', 'Identity', 'Licensing', 'Email', 'Intune', 'Security', 'Collaboration', 'PowerBI', 'PowerPlatform', 'Hybrid'),
 
     # TenantId: optional in interactive sets; mandatory in app-only sets where the
     # tenant cannot be inferred interactively. Must be listed explicitly in every
@@ -827,7 +827,7 @@ $sectionOrder = @(
     'Inventory',        # EXO-dependent — run before Security's Purview collectors
     'Compromise',       # Opt-in hunt: EXO (mailbox rules) + Graph (directory audit)
     'Security',         # Graph → EXO (Defender) → Purview (DLP/Compliance)
-    'Collaboration', 'PowerBI', 'Hybrid',
+    'Collaboration', 'PowerBI', 'PowerPlatform', 'Hybrid',
     'ActiveDirectory', 'SOC2',
     'ValueOpportunity'  # Must run last — reads adoption signals from all other sections
 )
@@ -1064,6 +1064,15 @@ foreach ($sectionName in $Section) {
             if ($collector.ContainsKey('PassProjectContext') -and $collector.PassProjectContext) {
                 $collectorParams['ProjectRoot'] = $projectRoot
                 $collectorParams['AssessmentFolder'] = $assessmentFolder
+            }
+
+            # Collectors that get their own token for a non-Graph API (#1095)
+            if ($collector.ContainsKey('PassAuthContext') -and $collector.PassAuthContext) {
+                if ($TenantId)              { $collectorParams['TenantId'] = $TenantId }
+                if ($ClientId)              { $collectorParams['ClientId'] = $ClientId }
+                if ($CertificateThumbprint) { $collectorParams['CertificateThumbprint'] = $CertificateThumbprint }
+                if ($ClientSecret)          { $collectorParams['ClientSecret'] = $ClientSecret }
+                if ($M365Environment)       { $collectorParams['M365Environment'] = $M365Environment }
             }
 
             # Special handling for Secure Score (two outputs)

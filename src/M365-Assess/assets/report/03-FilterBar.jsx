@@ -74,7 +74,7 @@ function FilterBar({ filters, setFilters, counts, total, search, setSearch, inFi
     ['done','done','Done'],
   ];
 
-  const DOM_ORDER = ['Entra ID','Conditional Access','Enterprise Apps','Exchange Online','Intune','Defender','Purview / Compliance','SharePoint & OneDrive','Teams','Forms','Power BI','Active Directory','SOC 2','Value Opportunity'];
+  const DOM_ORDER = ['Entra ID','Conditional Access','Enterprise Apps','Exchange Online','Intune','Defender','Purview / Compliance','SharePoint & OneDrive','Teams','Forms','Power BI','Power Platform','Active Directory','SOC 2','Value Opportunity'];
   const domainList = DOM_ORDER.filter(d => counts.domain[d]).concat(
     Object.keys(counts.domain).filter(d => !DOM_ORDER.includes(d)).sort()
   );

@@ -147,6 +147,7 @@ const DOMAIN_ORDER = [
   'Teams',
   'Forms',
   'Power BI',
+  'Power Platform',
   'Active Directory',
   'SOC 2',
   'Value Opportunity',
@@ -247,7 +248,7 @@ function Sidebar({ active, activeSubsection, counts, domainCounts, activeDomain,
     e.preventDefault(); e.stopPropagation();
     setDomainNavOpen(o => !o);
   }
-  const DOM_ORDER = ['Entra ID','Conditional Access','Enterprise Apps','Exchange Online','Intune','Defender','Purview / Compliance','SharePoint & OneDrive','Teams','Forms','Power BI','Active Directory','SOC 2','Value Opportunity'];
+  const DOM_ORDER = ['Entra ID','Conditional Access','Enterprise Apps','Exchange Online','Intune','Defender','Purview / Compliance','SharePoint & OneDrive','Teams','Forms','Power BI','Power Platform','Active Directory','SOC 2','Value Opportunity'];
   const domains = DOM_ORDER.filter(d => domainCounts.total[d]).concat(
     Object.keys(domainCounts.total).filter(d => !DOM_ORDER.includes(d)).sort()
   );

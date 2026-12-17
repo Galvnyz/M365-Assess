@@ -347,13 +347,13 @@ Describe 'Resolve-AssessmentSection' {
         $result | Should -Contain 'ValueOpportunity'
         $result | Should -Not -Contain 'Compromise'
         $result | Should -Not -Contain 'All'
-        $result.Count | Should -Be 13
+        $result.Count | Should -Be 14
     }
     It 'keeps Compromise when it is named alongside All' {
         $result = @(Resolve-AssessmentSection -Section @('All','Compromise'))
         $result | Should -Contain 'Compromise'
         $result | Should -Not -Contain 'All'
-        $result.Count | Should -Be 14
+        $result.Count | Should -Be 15
     }
     It 'does not duplicate a section that All already covers' {
         $result = @(Resolve-AssessmentSection -Section @('Identity','All'))

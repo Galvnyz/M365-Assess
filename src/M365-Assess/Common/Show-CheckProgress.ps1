@@ -32,6 +32,7 @@ $script:CollectorSectionMap = @{
     'SharePoint'     = 'Collaboration'
     'Teams'          = 'Collaboration'
     'PowerBI'        = 'PowerBI'
+    'PowerPlatform'  = 'PowerPlatform'
 }
 
 $script:CollectorLabelMap = @{
@@ -49,10 +50,11 @@ $script:CollectorLabelMap = @{
     'SharePoint'     = 'SharePoint Security Config'
     'Teams'          = 'Teams Security Config'
     'PowerBI'        = 'Power BI Security Config'
+    'PowerPlatform'  = 'Power Platform Security Config'
 }
 
 # Ordered list for consistent display
-$script:CollectorOrder = @('Entra', 'Backup', 'CAEvaluator', 'ExchangeOnline', 'DNS', 'Defender', 'Compliance', 'StrykerReadiness', 'CriticalExposure', 'Intune', 'SharePoint', 'Teams', 'PowerBI', 'CompromiseHunt')
+$script:CollectorOrder = @('Entra', 'Backup', 'CAEvaluator', 'ExchangeOnline', 'DNS', 'Defender', 'Compliance', 'StrykerReadiness', 'CriticalExposure', 'Intune', 'SharePoint', 'Teams', 'PowerBI', 'PowerPlatform', 'CompromiseHunt')
 
 
 

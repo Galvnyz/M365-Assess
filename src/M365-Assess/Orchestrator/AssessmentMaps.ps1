@@ -11,6 +11,7 @@ $sectionServiceMap = @{
     'Security'      = @('Graph', 'ExchangeOnline', 'Purview')
     'Collaboration' = @('Graph')
     'PowerBI'       = @()
+    'PowerPlatform' = @()
     'Hybrid'           = @('Graph')
     'Inventory'        = @('Graph', 'ExchangeOnline')
     'ActiveDirectory'  = @()
@@ -30,6 +31,7 @@ $sectionScopeMap = @{
     'Security'      = @('SecurityEvents.Read.All', 'DeviceManagementApps.Read.All', 'DeviceManagementConfiguration.Read.All', 'DeviceManagementRBAC.Read.All')
     'Collaboration' = @('SharePointTenantSettings.Read.All', 'TeamSettings.Read.All', 'TeamworkAppSettings.Read.All', 'OrgSettings-Forms.Read.All')
     'PowerBI'       = @()
+    'PowerPlatform' = @()
     'Hybrid'           = @('Organization.Read.All', 'Domain.Read.All')
     'Inventory'        = @('Group.Read.All', 'Team.ReadBasic.All', 'TeamMember.Read.All', 'Channel.ReadBasic.All', 'Reports.Read.All', 'Sites.Read.All', 'User.Read.All')
     'ActiveDirectory'  = @()
@@ -53,6 +55,7 @@ $sectionModuleMap = @{
     'Security'      = @('Microsoft.Graph.Security')
     'Collaboration' = @()
     'PowerBI'       = @()
+    'PowerPlatform' = @()
     'Hybrid'           = @('Microsoft.Graph.Identity.DirectoryManagement')
     'Inventory'        = @()
     'ActiveDirectory'  = @()
@@ -132,6 +135,11 @@ $collectorMap = [ordered]@{
     )
     'PowerBI' = @(
         @{ Name = '22-PowerBI-Security-Config'; Script = 'PowerBI\Get-PowerBISecurityConfig.ps1'; Label = 'Power BI Security Config'; IsChildProcess = $true }
+    )
+    # Reads the Power Platform admin (BAP) API with its own app-only token, so it
+    # needs no service connection; PassAuthContext hands it the credentials (#1095).
+    'PowerPlatform' = @(
+        @{ Name = '22b-PowerPlatform-Security-Config'; Script = 'PowerPlatform\Get-PowerPlatformSecurityConfig.ps1'; Label = 'Power Platform Security Config'; PassAuthContext = $true }
     )
     'Hybrid' = @(
         @{ Name = '23-Hybrid-Sync'; Script = 'ActiveDirectory\Get-HybridSyncReport.ps1'; Label = 'Hybrid Sync' }
