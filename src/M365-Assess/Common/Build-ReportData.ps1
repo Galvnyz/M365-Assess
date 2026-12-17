@@ -77,6 +77,8 @@ function Build-ReportDataJson {
     .PARAMETER IncludeReportExtras
         Emit optional versioned metadata and exact record links for the candidate.
         The source catalog is collected by Build-SectionHtml -IncludeReportExtras.
+    .PARAMETER ReportDrift
+        Optional baseline comparison for the candidate report, independent of aggregate trend display.
     .PARAMETER CompactReport
         Whether to start in compact view. Omitted when unspecified.
     .PARAMETER QuickScan
@@ -133,7 +135,8 @@ function Build-ReportDataJson {
         [object]$AssessmentDecisions = $null,
         [switch]$IncludeReportExtras,
         [switch]$CompactReport,
-        [switch]$QuickScan
+        [switch]$QuickScan,
+        [hashtable]$ReportDrift
     )
 
     # ------------------------------------------------------------------
@@ -404,7 +407,7 @@ function Build-ReportDataJson {
     $trendData = $null
     if ($trendSnapshots.Count -ge 2) {
         $trendData = @($trendSnapshots | ForEach-Object {
-            [ordered]@{
+            $snapshot = [ordered]@{
                 label   = $_.Label
                 savedAt = $_.SavedAt
                 version = $_.Version
@@ -416,6 +419,12 @@ function Build-ReportDataJson {
                 skipped = $_.Skipped
                 total   = $_.Total
             }
+            if ($IncludeReportExtras) {
+                $snapshot.unknown = $_.Unknown
+                $snapshot.notApplicable = $_.NotApplicable
+                $snapshot.notLicensed = $_.NotLicensed
+            }
+            $snapshot
         })
     }
 
@@ -532,6 +541,7 @@ function Build-ReportDataJson {
             sources = @(& $get 'report-sources')
             references = $recordLinks.ToArray()
         }
+        if ($ReportDrift) { $reportData.reportExtras.drift = $ReportDrift }
     }
 
     # ------------------------------------------------------------------
