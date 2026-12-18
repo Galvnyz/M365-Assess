@@ -153,3 +153,19 @@
 .hunt-scope { color: var(--sub); font-size: .875rem; width: 100% }
 .hunt-scope summary { cursor: pointer; color: var(--ink) }
 .hunt-scope p { margin: 6px 0 0; max-width: 75ch }
+.hunt-hero.detected { border-color: var(--bad) }
+.hunt-hero.detected h1 { color: var(--bad) }
+.hunt-hero.inconclusive { border-color: var(--warn) }
+.hunt-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px }
+.hunt-list button {
+  display: grid; grid-template-columns: auto minmax(0,1fr) auto; align-items: center; gap: 12px; width: 100%;
+  text-align: left; background: var(--panel); border: 1px solid var(--line); border-radius: 9px; padding: 12px 16px; color: var(--ink);
+}
+.hunt-list small { color: var(--sub); font-size: .875rem; white-space: nowrap }
+.hunt-badge { font-size: .75rem; font-weight: 700; padding: 2px 9px; border-radius: 20px; border: 1px solid currentColor; white-space: nowrap }
+.hunt-badge.fail { color: var(--bad) }
+.hunt-badge.warning { color: var(--warn) }
+.hunt-note { color: var(--sub) }
+@media (max-width: 32em) {
+  .hunt-list button { grid-template-columns: minmax(0,1fr) }
+}
