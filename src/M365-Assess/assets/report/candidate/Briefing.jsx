@@ -154,6 +154,7 @@ function Briefing({model, route, navigate, openFinding, overrides}) {
   const show = brief => navigate('briefing', {brief});
   const inspect = (title, rows) => navigate('explore', {title, ids:rows.map(r => r.instanceId)});
   if (panel === 'hunt') return <Investigation {...{hunt, openFinding, navigate}}/>;
+  if (!model.totals.total && hunt.state !== 'absent' && !panel) return <HuntBriefing {...{hunt, show, navigate}}/>;
   if (panel === 'scores') return <BriefScores {...{model, stats, inspect, navigate, route, showCard}}/>;
   if (panel === 'areas') return <BriefAreas {...{model, inspect, showCard}}/>;
   if (panel === 'critical') return <section id="critical-exposure" className="brief-detail">

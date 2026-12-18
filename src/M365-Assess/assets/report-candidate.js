@@ -2769,6 +2769,89 @@ function Investigation({
   }));
 }
 
+// The Briefing for a run that collected compromise indicators and no
+// configuration checks. Configuration scores would all read zero or
+// Unavailable, so the page leads with what the hunt found instead.
+function huntLookback(rows) {
+  const days = rows.map(row => String(huntParse(row)?.window || '').match(/last (\d+) days?/i)).filter(Boolean).map(m => Number(m[1]));
+  return days.length ? Math.max(...days) : null;
+}
+function HuntBriefing({
+  hunt,
+  show,
+  navigate
+}) {
+  const rank = row => (row.status === 'Fail' ? 0 : 10) + (PT_SEV_RANK[row.severity] ?? 9);
+  const flagged = [...hunt.hits].sort((a, b) => rank(a) - rank(b));
+  const days = huntLookback(hunt.rows);
+  const examined = hunt.rows.length;
+  const title = {
+    detected: briefCheckCount(hunt.hits.length).replace(/ checks?$/, '') + ' of ' + briefCheckCount(examined) + ' found signs of compromise',
+    inconclusive: 'Compromise checks were inconclusive',
+    clear: 'No signs of compromise found in the checks performed'
+  }[hunt.state];
+  const summary = {
+    detected: 'Each flagged check lists the events behind it. Confirm whether each change was expected before treating it as an incident.',
+    inconclusive: 'Some checks could not examine everything, so a missing result here is not a clean result.',
+    clear: 'A clean result covers only what each check examined. It is not proof that the tenant is uncompromised.'
+  }[hunt.state];
+  const tiles = [['Flagged', hunt.hits.length, hunt.hits.length ? hunt.hits.filter(r => r.status === 'Fail').length + ' strong · ' + hunt.hits.filter(r => r.status === 'Warning').length + ' to review' : 'No activity flagged'], ['Clear', hunt.clean, 'Nothing found within scope'], ['Not evaluated', hunt.unavailable, hunt.unavailable ? 'Could not be examined fully' : 'Every check ran'], ['Lookback', days ? days + ' days' : 'Current state', days ? 'Audit log window; mailbox and risk checks read current state' : 'Checks read current settings']];
+  return /*#__PURE__*/React.createElement("section", {
+    className: "brief-home hunt-home"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: 'card brief-lead hunt-hero ' + hunt.state
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "brief-story"
+  }, /*#__PURE__*/React.createElement("p", {
+    className: "eyebrow"
+  }, "Compromise assessment"), /*#__PURE__*/React.createElement("h1", null, title), /*#__PURE__*/React.createElement("p", null, summary), hunt.partial && /*#__PURE__*/React.createElement("p", {
+    className: "shell-warning"
+  }, "Some compromise collectors could not complete."), /*#__PURE__*/React.createElement("div", {
+    className: "flex"
+  }, /*#__PURE__*/React.createElement("button", {
+    className: "btn primary",
+    onClick: () => show('hunt')
+  }, "Review all indicators ", /*#__PURE__*/React.createElement(ShellIcon, {
+    name: "forward"
+  }))))), /*#__PURE__*/React.createElement("section", null, /*#__PURE__*/React.createElement("div", {
+    className: "brief-heading"
+  }, /*#__PURE__*/React.createElement("h2", null, "Results")), /*#__PURE__*/React.createElement("div", {
+    className: "brief-strip"
+  }, tiles.map(([label, value, note]) => /*#__PURE__*/React.createElement("button", {
+    key: label,
+    onClick: () => show('hunt')
+  }, /*#__PURE__*/React.createElement("span", null, label), /*#__PURE__*/React.createElement("strong", null, value), /*#__PURE__*/React.createElement("small", null, note))))), flagged.length > 0 && /*#__PURE__*/React.createElement("section", null, /*#__PURE__*/React.createElement("div", {
+    className: "brief-heading"
+  }, /*#__PURE__*/React.createElement("h2", null, "Most serious first")), /*#__PURE__*/React.createElement("ol", {
+    className: "hunt-list"
+  }, flagged.slice(0, 5).map(row => {
+    const {
+      total
+    } = ReportBriefing.events(row);
+    return /*#__PURE__*/React.createElement("li", {
+      key: row.instanceId
+    }, /*#__PURE__*/React.createElement("button", {
+      onClick: () => show('hunt')
+    }, /*#__PURE__*/React.createElement("span", {
+      className: 'hunt-badge ' + row.status.toLowerCase()
+    }, row.status === 'Fail' ? 'Strong signal' : 'Review'), /*#__PURE__*/React.createElement("strong", null, row.setting), /*#__PURE__*/React.createElement("small", null, [row.severity && row.severity[0].toUpperCase() + row.severity.slice(1) + ' severity', total !== null && total + (total === 1 ? ' event' : ' events')].filter(Boolean).join(' · '))));
+  })), flagged.length > 5 && /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => show('hunt')
+  }, flagged.length - 5, " more flagged ", /*#__PURE__*/React.createElement(ShellIcon, {
+    name: "forward"
+  }))), /*#__PURE__*/React.createElement("p", {
+    className: "hunt-note"
+  }, "This run collected compromise indicators only, so there are no configuration scores. Run the full assessment for posture and compliance results."), /*#__PURE__*/React.createElement("div", {
+    className: "flex brief-links"
+  }, /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => navigate('assessment', {
+      tab: 'collection'
+    })
+  }, "What was collected")));
+}
+
 // Executive priorities use the same open observations and lane as Actions.
 // Keep work groups (one base check per domain) independent of this roll-up.
 const BriefPriorities = (() => {
@@ -3230,6 +3313,11 @@ function Briefing({
   if (panel === 'hunt') return /*#__PURE__*/React.createElement(Investigation, {
     hunt,
     openFinding,
+    navigate
+  });
+  if (!model.totals.total && hunt.state !== 'absent' && !panel) return /*#__PURE__*/React.createElement(HuntBriefing, {
+    hunt,
+    show,
     navigate
   });
   if (panel === 'scores') return /*#__PURE__*/React.createElement(BriefScores, {
