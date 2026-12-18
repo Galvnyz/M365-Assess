@@ -28,6 +28,7 @@ Open the HTML in a browser. The report works offline. A link to external guidanc
 | Assessor decisions | **Actions → Decisions** and **Assessment → Decisions** | Review decisions, edit eligible ones in Actions and download them for regeneration. |
 | Findings table | **Explore** | Search, filter, sort, choose columns and export matching results. |
 | Finding detail and evidence | Open a result in **Explore** | Switch among **Finding**, **Evidence**, **Mappings** and **History**. |
+| Conditional Access policy inventory | **Conditional Access** | Compare coverage, review assignments by user, trace exceptions and preview report-only policies. |
 | Compliance Overview and cross-reference matrix | **Compliance** | Choose a framework, inspect its profiles and controls or compare standards. |
 | Baseline drift and assessment trend | **Changes** | Review old and new observations, changed decisions and available snapshots. |
 | Coverage, errors and missing permissions | **Assessment → Collection** and **Permissions** | Investigate skipped, failed or partial collection and missing permissions. |
@@ -35,6 +36,86 @@ Open the HTML in a browser. The report works offline. A link to external guidanc
 | Appendix and collector tables | **Assessment → Source tables** | Locate original records and export a filtered table. |
 | Provenance and run metadata | **Assessment → Run details** | Inspect run details and verify selected files against the original manifest. |
 | Save, finalize, downloads and print | **Export** | Choose a working copy, finalized report, brief, CSV or technical print. |
+
+## Review Conditional Access
+
+**Policy status** shows the recorded inventory. The enabled total includes policies with exclusions. Previewing report-only policies leaves these counts unchanged. **Accounts matching filters** shows the selected accounts in two ways. Members and guests describe account type. Admins and non-admins describe role assignments. A guest admin counts once in each breakdown. The summary lists any unknown types or unverified admin statuses separately. Identity assignments and sign-in conditions can narrow the coverage results further.
+
+Open **Conditional Access** after a new Entra assessment. A Full report includes the policy details. A Lightweight report verifies the original `05-Conditional-Access.csv` locally before using it. Older files that lack the `PolicyDetails` column can show names and states only. Treat these records as sensitive. Names may include user principal names, groups, roles, apps and locations. When a name lookup is unavailable, the ID remains visible.
+
+1. In **Coverage**, select a modern sign-in control or a legacy client to open its explanation. Choose an identity assignment, app, platform, sign-in risk, user risk or location to narrow the comparison.
+2. In **Exclusions**, look for another policy requiring the same control for each excluded assignment. For example, an account excluded from a legacy block may have a separate block for ActiveSync alone. Select **Trace this exception** and check **Other legacy** as well.
+3. In **Potential overlaps**, focus on one policy to compare it with others. A matching block takes precedence. Otherwise each applicable policy must be satisfied. An OR choice applies within its own policy. Expand both policies to compare conditions and sessions. [Microsoft's policy evaluation guide](https://learn.microsoft.com/en-us/entra/identity/conditional-access/concept-conditional-access-policies) explains the order.
+4. Use **Preview report-only as enabled** to compare a proposed rollout. The preview is local and leaves tenant settings, recorded findings and scores unchanged. **Policies** includes disabled policies for reference.
+
+**Modern client coverage** counts each account once per control for Browser and Mobile & desktop. An account is covered when at least one applicable policy requires that control across the selected scope. For example, someone excluded from staff MFA can still be covered by an administrator MFA policy. The session row counts any recorded session control. The authentication strength row counts any required strength.
+
+Select a count to inspect the accounts, starting with **Not covered** when there are gaps. Search by name, sign-in address or ID. Expand **Why this result?** to see which policies include or exclude the account and why. Choose the account name to see its groups, roles and assignments.
+
+- **Not covered** includes exclusions without an alternative requirement, users outside the assignment, optional grants and policies that do not enforce the control.
+- **Conditional** means a narrower condition such as an app or risk level limits the requirement. Narrow the scope above the grid to check a particular scenario.
+- **Needs verification** identifies unresolved assignments or incomplete evidence. The report keeps these accounts separate from known gaps.
+- **Access blocked** identifies accounts with a block across the selected scope. Check the **Block access** row for that count. Allowing modern clients can be intentional.
+
+Without a directory snapshot the modern grid shows the broadest policy scope for each control. A dash means no matching requirement was found. Under **Policies**, expand a row for the complete assignments and conditions or choose **View users** to inspect the audience.
+
+**Is basic authentication blocked?** shows Exchange ActiveSync and other legacy clients separately. Select one to see account names and reasons. The report counts an account once per client. It first looks for a direct block, then checks whether a mandatory requirement would prevent basic authentication. [Microsoft’s client-app guidance](https://learn.microsoft.com/en-us/entra/identity/conditional-access/concept-conditional-access-conditions#client-apps) explains why basic authentication cannot complete MFA or pass device state. Conditional or unresolved results are outside the confirmed block count. **No block found** does not mean sign-in will succeed. Disabled accounts are marked and included in the snapshot. Without a user snapshot, the report shows policy scope only.
+
+**Coverage**, **By user**, **By policy** and **Simulate** share the account filters below the tabs. Changing any filter updates counts, searches, user lists and simulation results. Your choices follow you between Conditional Access tabs and reset when you reload the report.
+
+- Choose **Members only**, **Guests only** or **Both**. The report uses the directory’s recorded `UserType`. **Both** is the default and includes accounts with an unknown type. They are marked **Type unknown**. Selecting guests filters the directory view. Policies targeting specific external tenants or guest subtypes can still require verification.
+- Under **Admin status**, choose **Admins only**, **Non-admins only** or **Both** (default). An admin holds at least one active tenant-wide Entra directory role, directly or through a group. This includes read-only and custom roles, even when no policy targets the role. Each user counts once. Eligible roles awaiting activation and assignments scoped to an app or administrative unit do not count.
+- **Include disabled accounts** is off by default. Accounts with an unknown enabled state stay in scope. To check guest admins, select **Guests only** and **Admins only**. Turn on **Include disabled accounts** to include disabled guests with active roles.
+
+Open **By user** to see each active role and how the user received it. If the snapshot lacks a complete role inventory, the report keeps confirmed admins and marks unverified accounts **Admin status unknown**. Only **Both** includes these unverified accounts. Run a new **Identity** assessment to refresh the inventory, especially for older snapshots.
+
+The report flags partially collected directories. Counts describe configured policy requirements. Actual sign-ins depend on runtime conditions. App suites, network ranges and service dependencies are not expanded. Validate important scenarios with [Entra What If](https://learn.microsoft.com/en-us/entra/identity/conditional-access/what-if-tool) before changing policies, especially emergency access.
+
+**Review exclusions** in a finding means the policy exists and requires verification. **Review scope and exclusions** also indicates other limits. The original control severity and verification priority remain visible. Open **Evidence** for the specific exclusions. An independent check for confirmed privileged-account exclusions can still flag a risk.
+
+### Check a specific user
+
+Run the **Identity** section with this version. A Full report embeds the directory snapshot. For a Lightweight report, choose the original `05-Conditional-Access.csv` and then `05b-CA-User-Assignments.csv` under **By user**. The report checks both files against this run’s hashes. The new CSV and Full HTML contain names, sign-in addresses, account state, IDs, directory role assignments and group memberships. Protect them as directory data. Searches and selections stay in the open report.
+
+1. Choose **By user** and search by name, sign-in address or object ID. You can also select **Review this user** on an individual exclusion. Confirm the address and object ID if names are similar.
+2. Check the included and excluded paths on each enabled policy. **In scope** means the identity matches. **Excluded** takes precedence within that policy only. **Not targeted** means there is no matching inclusion. **Needs verification** flags an unresolved assignment that could change the result. Expand a policy to see the resource, client, risk and other conditions. Disabled and report-only policies appear separately by default.
+3. Select **View control coverage** to compare requirements across clients for this user. For example, if a group excludes the user from the staff MFA policy, check whether a role-based MFA policy covers the same apps and clients.
+
+The snapshot uses [transitive group membership](https://learn.microsoft.com/en-us/graph/api/group-list-transitivemembers?view=graph-rest-1.0) for groups referenced by policies and groups granting an active tenant-wide role. It shows the matching group without the chain of nested groups. The **Admin status** filter uses [active directory role assignments](https://learn.microsoft.com/en-us/graph/api/rbacapplication-list-roleassignments?view=graph-rest-1.0) at collection time. A policy that targets a specific role still requires that role. [Microsoft’s assignment guidance](https://learn.microsoft.com/en-us/entra/identity/conditional-access/concept-conditional-access-users-groups) describes which built-in roles a policy can target. Restricted membership reads and guest or external-user criteria may need verification. Changes after collection, including role activation, require a fresh assessment.
+
+### Check a specific policy
+
+Open **By policy** and choose a policy, or expand a policy under **By user** and select **View users for this policy**. Both directions use the same directory snapshot. **Policy enabled** describes the policy state. **User excluded** describes that user’s assignment. A report-only or disabled policy shows who it would include or exclude if enabled.
+
+Use **In scope**, **Excluded**, **Needs verification** or **Not targeted** to filter the directory, then search by name, sign-in address or ID. The same account setting applies to the assignment counts and the other coverage breakdown. Select a name to review that user’s other policies. **Back to users** restores the list and its filters. App, platform and location exclusions limit sign-in scenarios and do not remove a person from the directory.
+
+For excluded users, compare the other policies that require the same controls. The comparison always uses enabled policies, even if report-only preview is on elsewhere.
+
+| Other coverage | What to check |
+| --- | --- |
+| **Covered** | Each modeled control and client has a matching requirement across the selected policy’s scope. Different policies can cover different controls or clients. |
+| **Partial** | A narrower scope or a missing requirement leaves a difference. For example, a second legacy block may cover ActiveSync alone. |
+| **No equivalent** | No matching requirement was found. Other protections can still apply. Expand the comparison to check optional grants, inactive policies and exclusions. |
+| **Needs verification** | An assignment, policy condition, session setting or evidence gap prevents a conclusion. |
+
+The comparison follows [Microsoft’s grant control rules](https://learn.microsoft.com/en-us/entra/identity/conditional-access/concept-conditional-access-grant). For example, allowing MFA or a compliant device does not guarantee MFA. The comparison uses recorded app IDs and does not combine narrower app scopes or infer network overlap. Validate a specific sign-in with [Entra What If](https://learn.microsoft.com/en-us/entra/identity/conditional-access/what-if-tool).
+
+### Simulate a policy change
+
+Open **Conditional Access → Simulate** or start from **By policy** or **Exclusions**. Select an enabled policy and choose **Disable policy** or **Remove an exclusion**. Each preview starts from the recorded snapshot and changes one setting in memory. It sends no Graph requests and leaves the original findings, scores and tenant configuration intact.
+
+Choose an impact count to filter the list. Search for an account, then open **Compare before and after** to see requirements by client and the other policies evaluated. Selecting the user’s name opens their recorded assignments. When you turn on **Include disabled accounts**, the simulation marks those accounts and evaluates them as if reactivated. Changing the setting keeps the selected policy and simulated change.
+
+| Result | Interpretation |
+| --- | --- |
+| **Gains coverage** or **Loses coverage** | At least one requirement has no matching alternative in the modeled scope. A gained block can prevent access. A lost control does not guarantee access. |
+| **Already covered** or **Still covered** | The policy assignment changes, but other enabled policies supply the modeled requirements. |
+| **No change** | The user remains outside the change, for example because another exclusion still matches. |
+| **Needs verification** | Evidence or scope is inconclusive. Verify group or role membership, guest criteria, narrower policies and overlapping locations as appropriate. |
+
+For app, platform or location exclusions, results refer to sign-ins within the removed exclusion. For legacy clients the preview models basic authentication and names the policy causing a block. An explicit block may disappear while a mandatory MFA or device requirement still prevents basic authentication. **By policy** compares the configured controls themselves.
+
+Use a current snapshot and check representative sign-ins with [Entra What If](https://learn.microsoft.com/en-us/entra/identity/conditional-access/what-if-tool), especially for emergency access. The preview cannot predict live risk, device state, network membership, service dependencies or changes after collection.
 
 ## How Briefing chooses priorities
 

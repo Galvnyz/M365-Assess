@@ -517,7 +517,7 @@ function AssessmentTenant({model, navigate, overrides}) {
     {show('privileged-roles') && <TenantInventory title="Privileged role assignments" rows={list(data['admin-roles'])} columns={{RoleName:'Role',MemberDisplayName:'Member'}}
       note={link('04-Admin-Roles.csv')}/>}
     {show('ca-policies') && <TenantInventory title="Conditional Access policies" rows={ca} columns={{DisplayName:'Policy',State:'State'}}
-      note={<>{caNote} {link('05-Conditional-Access.csv')}</>}/>}
+      note={<>{caNote} <button className="shell-link" onClick={() => navigate('conditional-access')}>Review coverage and overlaps →</button> {link('05-Conditional-Access.csv')}</>}/>}
     {show('email-auth') && <TenantInventory title="Email authentication" rows={dns}
       columns={{Domain:'Domain',SPF:'SPF',DKIM:'DKIM',DKIMStatus:'DKIM status',DMARC:'DMARC',DMARCPolicy:'DMARC policy'}}
       note={<>{dnsNote} {link('12-DNS-Email-Authentication.csv')}</>}/>}

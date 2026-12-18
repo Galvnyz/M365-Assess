@@ -77,6 +77,15 @@ const ReportEvidence = (() => {
       return [{role, reg}];
     });
   }
+  function caReview(row) {
+    if (row.status !== 'Review' || !/^CA-(MFA-ADMIN|MFA-ALL|LEGACYAUTH)-001(?:\.\d+)?$/.test(row.checkId)) return;
+    const raw = decode(row.evidence?.raw);
+    if (!Array.isArray(raw?.PolicyScopes)) return;
+    const scopes = raw.PolicyScopes.filter(s => typeof s?.PolicyName === 'string' &&
+      s.Exclusions && Object.values(s.Exclusions).some(ids => Array.isArray(ids) && ids.length));
+    if (!scopes.length) return;
+    return {scopes,label:raw.ReviewReason === 'Exclusions' ? 'Review exclusions' : 'Review scope and exclusions'};
+  }
   function details(row) {
     const e = row.evidence || {};
     const observed = present(e.observedValue) ? e.observedValue : row.current;
@@ -92,8 +101,24 @@ const ReportEvidence = (() => {
     return {observed, expected, fields, raw: decode(e.raw), grants: grants(row, observed),
       list: verified ? {heading: list[1], items} : null};
   }
-  return {details, grants, text, present, related};
+  return {details, grants, text, present, related, caReview};
 })();
+
+function CaExclusionEvidence({review,model,navigate}) {
+  const {label,policies} = useMemo(() => CaAnalysis.inventory(model),[model]);
+  return <section className="ex-note"><h3>Policy exclusions</h3>
+    {review.scopes.map((s,i) => {
+      const match = policies.find(p => p.id === s.PolicyId);
+      const pairs = Object.entries(s.Exclusions).filter(([,ids]) => Array.isArray(ids) && ids.length)
+        .map(([kind,ids]) => [kind,ids.map(id => typeof id === 'string' && label(id) !== id ? label(id)+' · '+id : id)]);
+      if (s.OtherGaps?.length) pairs.push(['Other scope limits',s.OtherGaps]);
+      return <div key={i}><strong>{s.PolicyName}</strong><EvidencePairs pairs={pairs}/>
+        {match && <button className="shell-link" onClick={() => navigate('conditional-access',{caView:'exclusions',policyId:match.id})}>
+          Check other policies for coverage →</button>}
+      </div>;
+    })}
+  </section>;
+}
 
 function GrantComparison({grants}) {
   const [byApp, select] = useState(false);
@@ -131,6 +156,7 @@ function EvidencePairs({pairs}) {
 
 function RecordedEvidence({row, model, navigate, route, copyText}) {
   const {observed, expected, fields, raw, grants, list} = ReportEvidence.details(row);
+  const review = ReportEvidence.caReview(row);
   const admin = /^ENTRA-ADMIN-004(?:\.\d+)?$/.test(row.checkId);
   const related = useMemo(() => {
     if (!admin) return [];
@@ -148,6 +174,7 @@ function RecordedEvidence({row, model, navigate, route, copyText}) {
       <ul>{list.items.map(item => <li key={item}>{item}</li>)}</ul></section> : null}
     <EvidencePairs pairs={[...(!grants && !list ? [['Observed value',summary]] : []),
       ...(ReportEvidence.present(expected) ? [['Expected value', expected]] : [])]}/>
+    {review && <CaExclusionEvidence {...{review,model,navigate}}/>}
     {fields.length > 0 && <section><h3>Recorded details</h3><EvidencePairs pairs={fields}/></section>}
     {hasGuide && <section className="ex-note"><h3>How this check works</h3>
       <p>{admin ? 'The collector checks Global Administrators against Microsoft Graph registration records for MFA and phishing-resistant methods.'

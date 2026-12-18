@@ -628,6 +628,7 @@ const pageLabels = {
   briefing: 'Briefing',
   actions: 'Actions',
   explore: 'Explore',
+  'conditional-access': 'Conditional Access',
   compliance: 'Compliance',
   changes: 'Changes',
   assessment: 'Assessment'
@@ -647,7 +648,20 @@ const iconPaths = {
   bolt: 'M13 2L4 14h7l-1 8 9-12h-7z',
   calendar: 'M4 6h16v15H4zM4 10h16M8 3v5M16 3v5',
   clock: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 6v6l4 2',
-  lock: 'M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v3'
+  lock: 'M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v3',
+  checkCircle: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M7 12l3.5 3.5L17 9',
+  ban: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M5 5l14 14',
+  warning: 'M11 4q1-2 2 0l9 15q1 2-1 2H3q-2 0-1-2zM12 10v4m0 3v.2',
+  verify: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M9 9a3 3 0 1 1 4 3q-1 .4-1 2m0 3v.2',
+  preview: 'M2 12Q12-3 22 12Q12 27 2 12M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
+  choice: 'M12 21v-5q0-4-4-6L4 6m0 5V6h5m3 10q0-4 4-6l4-4m-5 0h5v5',
+  partial: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 2v20M12 7h8m-8 5h10m-10 5h8',
+  groups: 'M13 8a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0M2 20v-1q0-5 7.5-5t7.5 5v1M16 5a3 3 0 0 1 0 6m2 3q4 1 4 5v1',
+  shield: 'M12 2 3.5 5v6q0 7 8.5 11 8.5-4 8.5-11V5zM8 12l3 3 5-6',
+  browser: 'M3 4h18v16H3zM3 9h18M6 6.5h.1m3 0h.1',
+  devices: 'M12 17H3V4h17v4M9 17v3m-3 0h6m3-9h7v10h-7z',
+  sync: 'M3 10a9 9 0 0 1 16-4l2 3m0-6v6h-6m6 5a9 9 0 0 1-16 4l-2-3m0 6v-6h6',
+  minus: 'M5 12h14'
 };
 function ShellIcon({
   name,
@@ -2224,7 +2238,10 @@ function AssessmentTenant({
       DisplayName: 'Policy',
       State: 'State'
     },
-    note: /*#__PURE__*/React.createElement(React.Fragment, null, caNote, " ", link('05-Conditional-Access.csv'))
+    note: /*#__PURE__*/React.createElement(React.Fragment, null, caNote, " ", /*#__PURE__*/React.createElement("button", {
+      className: "shell-link",
+      onClick: () => navigate('conditional-access')
+    }, "Review coverage and overlaps →"), " ", link('05-Conditional-Access.csv'))
   }), show('email-auth') && /*#__PURE__*/React.createElement(TenantInventory, {
     title: "Email authentication",
     rows: dns,
@@ -3568,6 +3585,2497 @@ function Briefing({
 }
 reportViews.briefing = Briefing;
 
+// Configuration analysis only. Never mutate findings, infer group membership,
+// combine partial policies into universal coverage or use policy names as keys.
+const CaAnalysis = (() => {
+  const clients = {
+    browser: 'Browser',
+    mobileAppsAndDesktopClients: 'Mobile & desktop',
+    exchangeActiveSync: 'ActiveSync',
+    other: 'Other legacy'
+  };
+  const extraControls = {
+    approvedApplication: 'Approved client app',
+    compliantApplication: 'App protection',
+    passwordChange: 'Password change',
+    terms: 'Terms of use',
+    custom: 'Custom control'
+  };
+  const protections = {
+    mfa: 'MFA',
+    strength: 'Authentication strength',
+    compliantDevice: 'Compliant device',
+    domainJoinedDevice: 'Hybrid joined device',
+    ...extraControls,
+    session: 'Session controls',
+    block: 'Block access'
+  };
+  const states = {
+    enabled: 'Enabled',
+    enabledForReportingButNotEnforced: 'Report-only',
+    disabled: 'Disabled'
+  };
+  const audiences = ['Users', 'Groups', 'Roles'];
+  const text = x => typeof x === 'string' && !!x.trim();
+  const array = x => Array.isArray(x) && x.every(text);
+  const same = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
+  const has = (xs, x) => xs.some(v => same(v, x));
+  const all = xs => has(xs, 'all');
+  const ids = ['includeApps', 'excludeApps', 'clients', 'platforms', 'excludePlatforms', 'locations', 'excludeLocations', 'signInRisk', 'userRisk', 'controls', 'terms', 'custom', 'contexts', 'userActions'];
+  const fields = audiences.flatMap(k => ['include' + k, 'exclude' + k]);
+  const clientKeys = Object.keys(clients);
+  const legacy = client => client === 'exchangeActiveSync' || client === 'other';
+  // Basic authentication cannot satisfy these checks. This is separate
+  // from a policy whose actual grant is "block".
+  const unsupported = (client, key) => legacy(client) && ['mfa', 'strength', 'compliantDevice', 'domainJoinedDevice'].includes(key);
+  const isObject = x => !!x && typeof x === 'object' && !Array.isArray(x);
+  function decode(row, index) {
+    let d;
+    try {
+      d = JSON.parse(row.PolicyDetails);
+    } catch {
+      return null;
+    }
+    if (d?.version !== 1 || !text(d.id) || !text(row.DisplayName) || !Object.hasOwn(states, row.State) || !fields.every(k => array(d.assignments?.[k])) || !ids.every(k => array(d[k])) || !isObject(d.restrictions) || !Array.isArray(d.labels) || !d.labels.every(r => text(r?.id) && text(r?.name)) || d.strength != null && !text(d.strength)) return null;
+    const a = d.assignments;
+    const included = audiences.flatMap(kind => a['include' + kind].filter(v => !same(v, 'None')).map(id => ({
+      kind,
+      id
+    })));
+    const excluded = audiences.flatMap(kind => a['exclude' + kind].map(id => ({
+      kind,
+      id
+    })));
+    if (d.includeGuests) included.push({
+      kind: 'Guests',
+      id: 'Guest or external users'
+    });
+    if (d.excludeGuests) excluded.push({
+      kind: 'Guests',
+      id: 'Guest or external users'
+    });
+    for (const ref of [...included, ...excluded]) {
+      if (ref.kind === 'Users' && same(ref.id, 'GuestsOrExternalUsers')) ref.kind = 'Guests';
+    }
+    for (const kind of ['Apps', 'Locations', 'Platforms']) {
+      for (const id of d['exclude' + kind]) excluded.push({
+        kind,
+        id
+      });
+    }
+    const controls = [...d.controls];
+    if (d.strength) controls.push('strength');
+    const choices = controls.length + d.terms.length + d.custom.length;
+    const any = choices > 1 && !same(d.operator, 'AND');
+    const block = has(controls, 'block');
+    const knownMfa = /^00000000-0000-0000-0000-00000000000[234]$/.test(d.strengthId) || same(d.strengthRequirement, 'mfa');
+    const offers = key => key === 'session' ? !!row.SessionControls : key === 'terms' ? !!d.terms.length : key === 'custom' ? !!d.custom.length : has(controls, key) || key === 'mfa' && knownMfa && !!d.strength;
+    const optional = key => key !== 'session' && any && !(key === 'mfa' && knownMfa && choices === 2 && has(controls, 'mfa') && !!d.strength);
+    const grant = [...controls.map(k => k === 'strength' ? d.strength : Object.hasOwn(protections, k) ? protections[k] : k), ...d.terms.map(() => 'Terms of use'), ...d.custom.map(() => 'Custom control')].join(same(d.operator, 'AND') ? ' AND ' : same(d.operator, 'OR') ? ' OR ' : ' / ');
+    const clientList = all(d.clients) || !d.clients.length ? clientKeys : clientKeys.filter(c => has(d.clients, c));
+    return {
+      d,
+      a,
+      included,
+      excluded,
+      block,
+      grant,
+      offers,
+      optional,
+      knownMfa,
+      clientList,
+      index,
+      id: d.id,
+      name: row.DisplayName,
+      state: row.State,
+      session: row.SessionControls || '',
+      enabled: row.State === 'enabled',
+      preview: row.State === 'enabledForReportingButNotEnforced',
+      // User actions, authentication contexts and service principal policies
+      // stay in the inventory. They cannot prove user-to-cloud-app coverage.
+      appPolicy: !!included.length && !!d.includeApps.length && !d.contexts.length && !d.userActions.length,
+      search: Object.values(row).join(' ').toLowerCase()
+    };
+  }
+  function inventory(model) {
+    const src = ReportAssessment.sources(model).find(s => s.fileName === '05-Conditional-Access.csv');
+    const table = ReportAssessment.tableFor(model, src);
+    const rows = table.rows;
+    const names = new Map(),
+      policies = [],
+      seen = new Set();
+    const label = id => names.get(id.toLowerCase()) || id;
+    const result = {
+      src,
+      table,
+      names,
+      label,
+      policies,
+      complete: false
+    };
+    if (!rows?.length || !src.headers.includes('PolicyDetails') || new Set(src.headers).size !== src.headers.length) return result;
+    rows.forEach((cells, i) => {
+      const p = decode(Object.fromEntries(src.headers.map((h, j) => [h, cells[j]])), i);
+      if (!p || seen.has(p.id.toLowerCase())) return;
+      seen.add(p.id.toLowerCase());
+      policies.push(p);
+      for (const {
+        id,
+        name
+      } of p.d.labels) names.set(id.toLowerCase(), name);
+    });
+    result.complete = src.status === 'Complete' && policies.length === rows.length;
+    return result;
+  }
+
+  // A selected group or role represents the whole assignment, not a proven
+  // list of members. Other memberships may still intersect that assignment.
+  function scope(p, {
+    kind,
+    subject,
+    app,
+    platform,
+    risk,
+    userRisk,
+    location,
+    matches,
+    assignment,
+    label = id => id,
+    describeMismatch = false
+  } = {}) {
+    const {
+      a,
+      d
+    } = p;
+    const reasons = [],
+      exceptions = [];
+    const names = ids => ids.slice(0, 3).map(label).join(', ') + (ids.length > 3 ? ' and ' + (ids.length - 3) + ' more' : '');
+    if (!p.appPolicy) return null;
+    const identity = assignment || matches?.get(p.id);
+    if (identity?.status === 'Not targeted') return null;
+    let out = subject && has(a['exclude' + kind], subject) ? 'Explicitly excluded from this policy' : '';
+    if (identity?.status === 'Excluded') out = identity.note;
+    if (!identity && !all(a.includeUsers) && !(subject && has(a['include' + kind], subject))) {
+      if (kind === 'Users' && p.included.every(i => i.kind === 'Users' && !same(i.id, 'GuestsOrExternalUsers'))) return null;
+      reasons.push(subject ? 'Membership needs verification' : 'Selected identities');
+    }
+    for (const [name, include, exclude, value] of [['apps', d.includeApps, d.excludeApps, app], ['platforms', d.platforms, d.excludePlatforms, platform]]) {
+      if (value && has(exclude, value)) out = 'Excluded ' + name + ' · ' + label(value);
+      if (include.length && !all(include)) {
+        if (value && !has(include, value)) return describeMismatch ? {
+          outside: 'Selected ' + name.slice(0, -1) + ' · ' + label(value) + '. This policy targets ' + names(include) + '.'
+        } : null;
+        if (!value) reasons.push('Selected ' + name + ' · ' + names(include));
+      }
+    }
+    for (const [levels, choice, name] of [[d.signInRisk, risk, 'Sign-in risk'], [d.userRisk, userRisk, 'User risk']]) {
+      if (levels.length && !all(levels)) {
+        if (choice && !has(levels, choice)) return describeMismatch ? {
+          outside: name + ' is set to ' + choice + '. This policy targets ' + levels.join(', ') + '.'
+        } : null;
+        if (!choice) reasons.push(name + ' · ' + levels.join(', '));
+      }
+    }
+    // Different named locations may cover the same network.
+    if (location && has(d.excludeLocations, location)) out = 'Excluded location · ' + label(location);
+    if (d.locations.length && !all(d.locations) && !has(d.locations, location)) reasons.push((location ? 'Verify network overlap' : 'Selected locations') + ' · ' + names(d.locations));
+    if (!d.clients.length) reasons.push('Client scope unavailable');
+    reasons.push(...Object.keys(d.restrictions).map(ReportAssessment.label));
+    for (const ex of p.excluded) {
+      if (identity && (audiences.includes(ex.kind) || ex.kind === 'Guests')) continue;
+      if (ex.kind === 'Apps' && app || ex.kind === 'Platforms' && platform || ex.kind === 'Users' && kind === 'Users' && !same(ex.id, 'GuestsOrExternalUsers')) continue;
+      exceptions.push(ex);
+    }
+    return {
+      reasons,
+      exceptions,
+      out,
+      identity
+    };
+  }
+  function cell(policies, key, client, filters, preview = false) {
+    const results = [];
+    for (const p of policies) {
+      if (!p.enabled && !p.preview || !p.offers(key) || !p.clientList.includes(client)) continue;
+      const match = scope(p, filters);
+      if (!match) continue;
+      const status = match.out ? 'Excluded' : p.preview && !preview ? 'Report-only' : match.identity?.status === 'Needs verification' ? 'Needs verification' : p.optional(key) ? 'Optional' : match.reasons.length ? 'Limited' : match.exceptions.length ? 'Exceptions' : 'Broad';
+      results.push({
+        p,
+        ...match,
+        status
+      });
+    }
+    const order = ['Broad', 'Exceptions', 'Limited', 'Optional', 'Needs verification', 'Report-only', 'Excluded'];
+    results.sort((a, b) => order.indexOf(a.status) - order.indexOf(b.status));
+    return {
+      key,
+      client,
+      results,
+      status: results[0]?.status || 'No match'
+    };
+  }
+  function intersect(a, b, x = [], y = []) {
+    const left = !a.length || all(a),
+      right = !b.length || all(b);
+    if (left && right) return true;
+    return (left ? b : a).some(v => (left || right || has(b, v)) && !has(x, v) && !has(y, v));
+  }
+  function overlap(p, q) {
+    if (!p.appPolicy || !q.appPolicy) return null;
+    const a = p.d,
+      b = q.d;
+    const shared = p.clientList.filter(c => q.clientList.includes(c));
+    if (!shared.length || !intersect(a.includeApps, b.includeApps, a.excludeApps, b.excludeApps) || !intersect(a.platforms, b.platforms, a.excludePlatforms, b.excludePlatforms) || !intersect(a.signInRisk, b.signInRisk) || !intersect(a.userRisk, b.userRisk)) return null;
+    for (const [one, two] of [[p, q], [q, p]]) {
+      if (one.included.every(({
+        kind,
+        id
+      }) => !same(id, 'all') && kind !== 'Guests' && (has(two.a['exclude' + kind], id) || has(one.a['exclude' + kind], id)))) return null;
+    }
+    const usersOnly = r => r.included.every(i => i.kind === 'Users' && !same(i.id, 'GuestsOrExternalUsers'));
+    if (usersOnly(p) && usersOnly(q) && !intersect(p.a.includeUsers, q.a.includeUsers, p.a.excludeUsers, q.a.excludeUsers)) return null;
+    return shared;
+  }
+  // Compare the *excluded* slice. Testing the original policy intersection
+  // would discard a second policy targeting exactly the excluded account.
+  function alternatives({
+    p,
+    kind,
+    id
+  }, active) {
+    const identity = audiences.includes(kind);
+    if (!p.appPolicy || !identity && !['Apps', 'Platforms', 'Locations'].includes(kind)) return [];
+    const filters = identity ? {
+      kind,
+      subject: id
+    } : kind === 'Apps' ? {
+      app: id
+    } : kind === 'Locations' ? {
+      location: id
+    } : {
+      platform: id
+    };
+    const field = 'exclude' + kind;
+    const target = identity ? p.a : p.d;
+    const revised = {
+      ...target,
+      [field]: target[field].filter(value => !same(value, id))
+    };
+    const slice = identity ? {
+      ...p,
+      a: revised
+    } : {
+      ...p,
+      d: revised
+    };
+    const matches = [];
+    for (const q of active) {
+      if (q === p) continue;
+      const match = scope(q, filters);
+      if (!match || match.out) continue;
+      const shared = overlap(slice, q);
+      if (shared) matches.push({
+        q,
+        shared
+      });
+    }
+    return Object.keys(protections).filter(p.offers).flatMap(key => p.clientList.map(client => ({
+      key,
+      client,
+      filters,
+      candidates: matches.filter(({
+        q,
+        shared
+      }) => shared.includes(client) && q.offers(key) && !q.optional(key)).map(({
+        q
+      }) => q)
+    })));
+  }
+  function pairs(policies, preview) {
+    const active = policies.filter(p => p.appPolicy && (p.enabled || preview && p.preview));
+    const pairs = [];
+    for (const [i, p] of active.entries()) for (const q of active.slice(i + 1)) {
+      const shared = overlap(p, q);
+      if (!shared) continue;
+      const type = p.block !== q.block ? 'Block takes precedence' : p.grant === q.grant && p.session === q.session ? 'Similar controls' : p.session && q.session && p.session !== q.session ? 'Different sessions' : 'Combined controls';
+      pairs.push({
+        p,
+        q,
+        shared,
+        type
+      });
+    }
+    return pairs.sort((a, b) => Number(b.p.block !== b.q.block) - Number(a.p.block !== a.q.block));
+  }
+  return {
+    states,
+    clients,
+    protections,
+    extraControls,
+    inventory,
+    scope,
+    cell,
+    alternatives,
+    pairs,
+    all,
+    has,
+    intersect,
+    legacy,
+    unsupported
+  };
+})();
+
+// Basic authentication has one outcome per account and client. A direct
+// denial and an impossible grant can both explain it, but count the user once.
+const CaLegacy = (() => {
+  const clients = {
+    exchangeActiveSync: 'Exchange ActiveSync',
+    other: 'Other legacy clients'
+  };
+  const labels = {
+    direct: 'Blocked directly',
+    indirect: 'Blocked by a requirement',
+    conditional: 'Depends on conditions',
+    unknown: 'Needs verification',
+    gap: 'No block found'
+  };
+  const priority = ['direct', 'indirect', 'unknown', 'conditional', 'gap'];
+  const reviewOrder = ['gap', 'unknown', 'conditional', 'indirect', 'direct'];
+  const confirmed = key => key === 'direct' || key === 'indirect';
+  function prepare(inventory, filters, preview, individual) {
+    const rules = [];
+    for (const p of inventory.policies) {
+      if (!p.appPolicy || !p.enabled && !p.preview) continue;
+      const types = p.clientList.filter(CaAnalysis.legacy);
+      if (!types.length) continue;
+      const grant = CaPolicyAudience.legacyGrant(p, types[0]);
+      if (!grant) continue;
+      // The directory resolves identity assignments separately for every
+      // person. Resource, network and risk scope are shared across the scan.
+      const scope = CaAnalysis.scope(p, individual ? {
+        ...filters,
+        label: inventory.label,
+        subject: null,
+        assignment: {
+          status: 'In scope'
+        }
+      } : filters);
+      if (!scope) continue;
+      const restrictions = [...scope.reasons];
+      if (scope.exceptions.length) restrictions.push('Excludes ' + scope.exceptions.map(e => inventory.label(e.id)).join(', '));
+      rules.push({
+        p,
+        types,
+        grant,
+        out: scope.out,
+        restrictions,
+        reportOnly: p.preview && !preview
+      });
+    }
+    function evaluate(person, matches, details = false) {
+      const uncertain = !!person?.uncertain;
+      const results = {
+        exchangeActiveSync: 'gap',
+        other: 'gap'
+      };
+      const evidence = details ? [] : null;
+      for (const {
+        p,
+        types,
+        grant,
+        out,
+        restrictions,
+        reportOnly
+      } of rules) {
+        const assignment = person ? person.match(p) : matches?.get(p.id);
+        if (assignment?.status === 'Not targeted') continue;
+        const excluded = out || assignment?.status === 'Excluded';
+        const kind = excluded || reportOnly ? 'gap' : assignment?.status === 'Needs verification' || grant.kind === 'unknown' ? 'unknown' : restrictions.length ? 'conditional' : grant.kind;
+        for (const client of types) {
+          if (priority.indexOf(kind) < priority.indexOf(results[client])) results[client] = kind;
+        }
+        if (details) {
+          const why = excluded ? out || '' : reportOnly ? 'Report-only. This policy does not block access.' : kind === 'conditional' ? 'Limited to these conditions · ' + restrictions.join(', ') : assignment?.status === 'Needs verification' ? '' : grant.why;
+          evidence.push({
+            p,
+            types,
+            kind,
+            why,
+            note: [why, assignment?.note].filter(Boolean).join(' ')
+          });
+        }
+      }
+      for (const client of Object.keys(clients)) {
+        if (uncertain || !inventory.complete && !confirmed(results[client])) results[client] = 'unknown';
+      }
+      return {
+        results,
+        evidence,
+        uncertain
+      };
+    }
+    return evaluate;
+  }
+  function reason(record, client) {
+    if (record.uncertain) return 'Membership in the selected assignment could not be verified.';
+    const kind = record.results[client];
+    const relevant = record.evidence.filter(r => r.types.includes(client) && r.kind === kind);
+    const rule = relevant[0];
+    if (kind === 'unknown' && !rule) return 'Policy data is incomplete.';
+    if (!rule) return 'No matching block in the recorded policies.';
+    if (confirmed(kind)) return rule.p.name + (kind === 'indirect' ? ' · ' + rule.why : '');
+    return rule.p.name + ' · ' + rule.note;
+  }
+  return {
+    clients,
+    labels,
+    confirmed,
+    prepare,
+    reason,
+    reviewOrder
+  };
+})();
+
+// Many users share the same matching policies. Mount their full policy details
+// only when requested, so large assignment lists are not copied into every row.
+function CaAccountEvidence({
+  evidence,
+  inventory,
+  navigate,
+  showAudience
+}) {
+  const [open, expand] = useState(false);
+  return /*#__PURE__*/React.createElement("details", {
+    className: "ca-help ca-impact-detail",
+    onToggle: e => expand(e.currentTarget.open)
+  }, /*#__PURE__*/React.createElement("summary", null, "Why this result?"), open && evidence.map(({
+    p,
+    note
+  }) => /*#__PURE__*/React.createElement(CaPolicy, {
+    key: p.id,
+    p,
+    note,
+    inventory,
+    navigate,
+    showAudience
+  })));
+}
+function CaCoverageRoster({
+  rows,
+  groups,
+  labels,
+  initial = '',
+  describe,
+  filterLabel,
+  inventory,
+  navigate,
+  showAudience,
+  showUser
+}) {
+  const [query, search] = useState('');
+  const [selection, filter] = useState(initial);
+  const [page, go] = useState(0);
+  const list = useMemo(() => {
+    const all = selection ? groups.get(selection) : [...groups.values()].flat();
+    const q = query.trim().toLowerCase();
+    return q ? all.filter(r => CaUsers.search(r.user, q)) : all;
+  }, [groups, selection, query]);
+  const start = page * 20;
+  return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+    className: "tabs",
+    role: "group",
+    "aria-label": filterLabel
+  }, [['', rows], ...groups].map(([key, items]) => items.length > 0 && /*#__PURE__*/React.createElement("button", {
+    key: key,
+    "aria-pressed": key === selection,
+    onClick: () => {
+      filter(key);
+      go(0);
+    }
+  }, labels[key] || 'All accounts', " · ", items.length.toLocaleString()))), /*#__PURE__*/React.createElement("div", {
+    className: "ca-filters"
+  }, /*#__PURE__*/React.createElement("label", null, "Find an account", /*#__PURE__*/React.createElement("input", {
+    type: "search",
+    autoComplete: "off",
+    value: query,
+    placeholder: "Name, sign-in address or object ID",
+    onChange: e => {
+      search(e.target.value);
+      go(0);
+    }
+  })), list.length > 20 && /*#__PURE__*/React.createElement("div", {
+    className: "flex"
+  }, /*#__PURE__*/React.createElement("span", null, start + 1, "–", Math.min(start + 20, list.length), " of ", list.length.toLocaleString()), /*#__PURE__*/React.createElement("button", {
+    className: "btn",
+    disabled: !page,
+    onClick: () => go(page - 1)
+  }, "Previous"), /*#__PURE__*/React.createElement("button", {
+    className: "btn",
+    disabled: start + 20 >= list.length,
+    onClick: () => go(page + 1)
+  }, "Next"))), list.slice(start, start + 20).map(row => {
+    const {
+      user
+    } = row;
+    const {
+      kind,
+      title,
+      reason,
+      evidence
+    } = describe(row);
+    return /*#__PURE__*/React.createElement("article", {
+      className: "ca-impact-row",
+      key: user.id
+    }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("button", {
+      className: "shell-link",
+      onClick: () => showUser(user.id)
+    }, user.name || user.upn || user.id, " →"), /*#__PURE__*/React.createElement("small", null, user.upn || user.id), /*#__PURE__*/React.createElement(CaAccountTags, {
+      user: user
+    })), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("b", {
+      "data-result": kind
+    }, title), /*#__PURE__*/React.createElement("p", null, reason), !!evidence.length && /*#__PURE__*/React.createElement(CaAccountEvidence, {
+      evidence,
+      inventory,
+      navigate,
+      showAudience
+    })));
+  }), !rows.length && /*#__PURE__*/React.createElement("p", null, "No accounts match this assignment in the directory snapshot."), !!rows.length && !list.length && /*#__PURE__*/React.createElement("p", null, "No matching accounts in this selection."));
+}
+function CaLegacyBreakdown({
+  client,
+  rows,
+  explain,
+  ...props
+}) {
+  const {
+    labels,
+    reviewOrder
+  } = CaLegacy;
+  const groups = useMemo(() => {
+    const buckets = new Map(reviewOrder.map(k => [k, []]));
+    for (const row of rows) buckets.get(row.results[client]).push(row);
+    return buckets;
+  }, [rows, client]);
+  function describe({
+    user,
+    results
+  }) {
+    const record = explain(user),
+      kind = results[client];
+    return {
+      kind,
+      title: labels[kind],
+      reason: CaLegacy.reason(record, client),
+      evidence: record.evidence.filter(r => r.types.includes(client))
+    };
+  }
+  return /*#__PURE__*/React.createElement(CaCoverageRoster, {
+    ...props,
+    rows,
+    groups,
+    labels,
+    describe,
+    filterLabel: "Filter legacy sign-ins"
+  });
+}
+function CaLegacySummary({
+  client,
+  rows,
+  record,
+  selected,
+  choose,
+  preview
+}) {
+  const {
+    labels,
+    clients
+  } = CaLegacy;
+  const counts = {
+    direct: 0,
+    indirect: 0,
+    conditional: 0,
+    unknown: 0,
+    gap: 0
+  };
+  for (const row of rows || []) counts[row.results[client]]++;
+  const single = counts.gap === 1 && rows.find(r => r.results[client] === 'gap').user;
+  const legend = {
+    direct: 'Direct block',
+    indirect: 'Unmet requirement',
+    conditional: 'Conditional',
+    unknown: 'To verify',
+    gap: 'No block found'
+  };
+  const n = rows?.length,
+    total = counts.direct + counts.indirect;
+  const kind = record ? record.results[client] : counts.gap ? 'gap' : counts.unknown || !n ? 'unknown' : counts.conditional ? 'conditional' : 'direct';
+  const summary = record ? labels[kind] : !n ? 'No matching accounts' : total.toLocaleString() + ' of ' + n.toLocaleString() + (preview ? ' would be blocked' : ' blocked');
+  return /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "ca-legacy-summary",
+    "data-client": client,
+    "data-result": kind,
+    "aria-pressed": selected,
+    onClick: () => choose(client)
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "ca-legacy-title"
+  }, clients[client], " ", /*#__PURE__*/React.createElement(ShellIcon, {
+    name: "forward",
+    size: 17
+  })), /*#__PURE__*/React.createElement("strong", null, summary), record ? /*#__PURE__*/React.createElement("span", null, CaLegacy.reason(record, client)) : !!n && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("span", {
+    className: "ca-legacy-bar",
+    "aria-hidden": "true"
+  }, Object.entries(counts).map(([key, count]) => count > 0 && /*#__PURE__*/React.createElement("i", {
+    key: key,
+    style: {
+      flex: count
+    },
+    "data-result": key
+  }))), /*#__PURE__*/React.createElement("span", {
+    className: "ca-legacy-counts"
+  }, Object.entries(counts).map(([key, count]) => count > 0 && /*#__PURE__*/React.createElement("span", {
+    key: key,
+    "data-result": key
+  }, legend[key], " · ", count.toLocaleString()))), single && /*#__PURE__*/React.createElement("span", {
+    className: "ca-legacy-gap"
+  }, "No block found for ", /*#__PURE__*/React.createElement("b", null, single.name || single.upn || single.id), single.enabled === 'False' && ' (disabled)')));
+}
+function CaLegacyCoverage({
+  directory,
+  coverage,
+  inventory,
+  matches,
+  preview,
+  selected,
+  choose,
+  focus,
+  navigate,
+  showAudience,
+  showUser
+}) {
+  const {
+    dir,
+    src
+  } = directory;
+  const {
+    hasDirectory,
+    progress,
+    rows: scoped,
+    accountNote,
+    record,
+    explain
+  } = coverage;
+  const client = CaAnalysis.legacy(selected) ? selected : null;
+  const evidence = record && record.evidence.filter(r => r.types.includes(client));
+  return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("section", {
+    className: "card ca-legacy"
+  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("h2", null, "Is basic authentication blocked?"), /*#__PURE__*/React.createElement("p", null, "Legacy clients can’t complete MFA or prove device compliance. Either requirement can stop a sign-in.")), hasDirectory && !scoped ? /*#__PURE__*/React.createElement("p", {
+    role: "status"
+  }, "Checking accounts · ", progress.toLocaleString(), " of ", dir.users.length.toLocaleString()) : /*#__PURE__*/React.createElement("div", {
+    className: "ca-legacy-options"
+  }, Object.keys(CaLegacy.clients).map(key => /*#__PURE__*/React.createElement(CaLegacySummary, {
+    key: key,
+    client: key,
+    rows: scoped,
+    selected: key === client,
+    record,
+    choose,
+    preview
+  }))), /*#__PURE__*/React.createElement("small", null, hasDirectory ? /*#__PURE__*/React.createElement(React.Fragment, null, src.status !== 'Complete' && 'Partial directory. ', accountNote, "Select a client to see accounts and reasons.") : matches ? 'Select a client to see which policies apply to this account.' : /*#__PURE__*/React.createElement(React.Fragment, null, "Policy scope only. ", /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => showUser('')
+  }, "Load user assignments →")))), client && /*#__PURE__*/React.createElement("section", {
+    className: "card ca-results ca-legacy-detail",
+    key: client
+  }, /*#__PURE__*/React.createElement("div", {
+    ref: focus,
+    tabIndex: "-1"
+  }, /*#__PURE__*/React.createElement("h2", null, CaLegacy.clients[client], " · Basic authentication"), /*#__PURE__*/React.createElement("p", null, "Each account counts once. A block policy takes precedence. Otherwise, a mandatory check the client cannot satisfy can prevent access. “No block found” does not guarantee access.")), hasDirectory ? scoped && /*#__PURE__*/React.createElement(CaLegacyBreakdown, {
+    key: coverage.scopeKey,
+    client,
+    explain,
+    inventory,
+    navigate,
+    showAudience,
+    showUser,
+    rows: scoped
+  }) : /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("b", {
+    "data-result": record.results[client]
+  }, CaLegacy.labels[record.results[client]]), evidence.map(({
+    p,
+    note
+  }) => /*#__PURE__*/React.createElement(CaPolicy, {
+    key: p.id,
+    p,
+    note,
+    inventory,
+    navigate,
+    showAudience
+  })))));
+}
+
+// Resolve each policy against the selected sign-in once, then check its
+// assignment once per account, even when it supplies several controls.
+const CaModern = (() => {
+  const priority = ['covered', 'unknown', 'conditional', 'excluded', 'optional', 'report', 'untargeted', 'outside', 'disabled', 'gap'];
+  const labels = {
+    gap: 'Not covered',
+    conditional: 'Conditional',
+    unknown: 'Needs verification',
+    blocked: 'Access blocked',
+    covered: 'Covered'
+  };
+  const causes = {
+    excluded: 'Excluded',
+    optional: 'Optional grant',
+    report: 'Report-only',
+    untargeted: 'Not targeted',
+    outside: 'Outside sign-in scope',
+    disabled: 'Policy disabled',
+    gap: 'No matching policy'
+  };
+  const bucket = result => Object.hasOwn(labels, result) ? result : 'gap';
+  function prepare(inventory, filters, preview, cells) {
+    const rules = [];
+    const blocks = cells.map(c => cells.findIndex(b => b.client === c.client && b.key === 'block'));
+    for (const p of inventory.policies) {
+      if (!p.appPolicy) continue;
+      const slots = cells.filter(c => p.clientList.includes(c.client) && p.offers(c.key));
+      if (!slots.length) continue;
+      const scope = CaAnalysis.scope(p, {
+        ...filters,
+        subject: null,
+        assignment: {
+          status: 'In scope'
+        },
+        label: inventory.label,
+        describeMismatch: true
+      });
+      const restrictions = [...(scope.reasons || [])];
+      if (scope.exceptions?.length) restrictions.push('Excludes ' + scope.exceptions.map(e => inventory.label(e.id)).join(', '));
+      const {
+        unknown
+      } = CaPolicyAudience.grants(p);
+      const limits = restrictions.join(', ');
+      const state = !p.enabled && !p.preview ? 'disabled' : scope.outside ? 'outside' : scope.out ? 'excluded' : p.preview && !preview ? 'report' : '';
+      const skip = state === 'disabled' || state === 'outside';
+      rules.push({
+        p,
+        slots,
+        state,
+        skip,
+        limits,
+        out: scope.out || scope.outside,
+        unknown
+      });
+    }
+    function evaluate(person, focus) {
+      const results = Array(cells.length).fill('gap');
+      const evidence = [];
+      for (const {
+        p,
+        slots,
+        state,
+        skip,
+        limits,
+        out,
+        unknown
+      } of rules) {
+        const assignment = skip ? null : person.match(p);
+        const status = assignment?.status;
+        for (const c of slots) {
+          const i = c.slot;
+          if (focus && i !== focus.slot && i !== blocks[focus.slot]) continue;
+          const kind = skip ? state : status === 'Not targeted' ? 'untargeted' : state || (status === 'Excluded' ? 'excluded' : status === 'Needs verification' || !p.d.clients.length || unknown && c.key !== 'session' ? 'unknown' : p.optional(c.key) ? 'optional' : limits ? 'conditional' : 'covered');
+          if (priority.indexOf(kind) < priority.indexOf(results[i])) results[i] = kind;
+          if (!focus || i !== focus.slot && kind !== 'covered') continue;
+          const why = {
+            disabled: 'Disabled policies do not enforce controls.',
+            outside: out,
+            report: 'Report-only policies do not enforce controls.',
+            excluded: out,
+            optional: 'This policy allows another grant instead.',
+            conditional: 'Limited to these conditions · ' + limits,
+            unknown: !p.d.clients.length ? 'Client types are missing.' : unknown ? 'Verify the grant operator.' : '',
+            covered: c.key === 'block' ? 'This policy blocks access.' : 'Required across the selection.'
+          }[kind];
+          evidence.push({
+            p,
+            kind: i === focus.slot ? kind : 'blocked',
+            note: [why, assignment?.note].filter(Boolean).join(' ')
+          });
+        }
+      }
+      for (const {
+        slot,
+        key
+      } of cells) {
+        if (person.uncertain) results[slot] = 'unknown';else if (key !== 'block' && results[blocks[slot]] === 'covered') results[slot] = 'blocked';else if (!inventory.complete && results[slot] !== 'covered') results[slot] = 'unknown';
+      }
+      if (!focus) return results;
+      const kind = results[focus.slot];
+      evidence.sort((a, b) => priority.indexOf(a.kind) - priority.indexOf(b.kind));
+      const first = evidence.find(e => e.kind === kind);
+      const reason = person.uncertain ? 'Membership in the selected assignment could not be verified.' : first ? first.p.name + ' · ' + first.note : kind === 'unknown' ? 'The policy inventory is incomplete.' : 'No matching policy for ' + CaAnalysis.protections[focus.key] + ' on ' + CaAnalysis.clients[focus.client] + '.';
+      return {
+        kind,
+        title: causes[kind] || labels[kind],
+        reason,
+        evidence
+      };
+    }
+    return evaluate;
+  }
+  function counts(rows, cells) {
+    const totals = cells.map(() => ({}));
+    for (const {
+      modern
+    } of rows) {
+      for (let i = 0; i < modern.length; i++) {
+        const result = modern[i];
+        totals[i][result] = (totals[i][result] || 0) + 1;
+      }
+    }
+    return totals;
+  }
+  function summary(c, counts, total, preview) {
+    if (!total) return {
+      headline: 'No accounts',
+      hint: 'Check assignment',
+      tone: 'none'
+    };
+    const n = counts.covered || 0,
+      block = c.key === 'block';
+    const headline = n.toLocaleString() + ' of ' + total.toLocaleString() + (preview ? ' would be ' : ' ') + (block ? 'blocked' : 'covered');
+    const remaining = ['blocked', ...priority.slice(1)].filter(k => counts[k]);
+    const descriptions = {
+      excluded: 'excluded',
+      optional: 'optional',
+      unknown: 'to verify',
+      conditional: 'conditional',
+      report: 'report-only',
+      untargeted: 'not targeted',
+      blocked: 'blocked instead',
+      outside: 'outside scope'
+    };
+    const hint = remaining.slice(0, 2).map(k => descriptions[k] ? counts[k].toLocaleString() + ' ' + descriptions[k] : causes[k]).join(' · ') + (remaining.length > 2 ? ' · more' : '');
+    const tone = block ? 'neutral' : n === total ? 'full' : counts.unknown || n || counts.excluded ? 'partial' : counts.conditional || counts.report || counts.optional ? 'limited' : 'none';
+    return {
+      headline,
+      hint,
+      tone
+    };
+  }
+  return {
+    prepare,
+    counts,
+    summary,
+    labels,
+    bucket
+  };
+})();
+
+// The two client panels share the same population, including uncertain
+// membership in a selected group/role. Only page-sized details retain evidence.
+function useCaCoverageScan({
+  directory,
+  inventory,
+  filters,
+  matches,
+  preview,
+  matrix,
+  accountScope
+}) {
+  const {
+    dir
+  } = directory;
+  const hasDirectory = !!dir?.users.length && !matches;
+  const cells = useMemo(() => matrix.flat(), [matrix]);
+  const legacy = useMemo(() => CaLegacy.prepare(inventory, filters, preview, hasDirectory || !!matches), [inventory, filters, preview, hasDirectory, matches]);
+  const modern = useMemo(() => hasDirectory && CaModern.prepare(inventory, filters, preview, cells), [hasDirectory, inventory, filters, preview, cells]);
+  const identify = useMemo(() => {
+    const audience = filters.subject ? [{
+      kind: filters.kind,
+      id: filters.subject
+    }] : null;
+    return user => {
+      const person = CaUsers.identity(user, dir, inventory.label);
+      const selection = audience && person.evaluate(audience);
+      if (selection && !selection.yes.length && !selection.pending.length) return null;
+      const assignments = new Map();
+      return {
+        uncertain: !!selection?.pending.length,
+        match(p) {
+          if (!assignments.has(p)) assignments.set(p, person.match(p));
+          return assignments.get(p);
+        }
+      };
+    };
+  }, [filters, dir, inventory]);
+  const scan = useCallback(user => {
+    const person = identify(user);
+    return person ? {
+      results: legacy(person).results,
+      modern: modern(person)
+    } : {
+      outside: true
+    };
+  }, [identify, legacy, modern]);
+  const empty = useMemo(() => ({
+    users: []
+  }), []);
+  const {
+    rows: all,
+    progress
+  } = useCaDirectoryScan(hasDirectory ? dir : empty, scan);
+  // Keep the scan independent of the toggle. Both panels and their drilldowns
+  // use the same subset, without re-evaluating policies when it changes.
+  const scoped = useMemo(() => all?.filter(r => !r.outside), [all]);
+  const {
+    rows,
+    disabled,
+    otherType,
+    otherAdmin,
+    unverified,
+    accountNote
+  } = useCaAccountScope(scoped, accountScope);
+  const totals = useMemo(() => hasDirectory && rows && CaModern.counts(rows, cells), [hasDirectory, rows, cells]);
+  const record = !hasDirectory && legacy(null, matches, true);
+  const explain = user => legacy(identify(user), null, true);
+  const describe = (user, cell) => modern(identify(user), cell);
+  const scopeKey = [accountScope.type, accountScope.admin, accountScope.includeDisabled].join('-');
+  return {
+    hasDirectory,
+    progress,
+    rows,
+    disabled,
+    otherType,
+    otherAdmin,
+    unverified,
+    scopeKey,
+    accountNote,
+    record,
+    explain,
+    describe,
+    totals
+  };
+}
+function CaModernBreakdown({
+  coverage,
+  cell,
+  preview,
+  ...props
+}) {
+  const {
+    rows
+  } = coverage;
+  const block = cell.key === 'block';
+  const labels = block ? {
+    ...CaModern.labels,
+    gap: 'No block found',
+    covered: 'Blocked'
+  } : CaModern.labels;
+  const groups = useMemo(() => {
+    const buckets = new Map(Object.keys(CaModern.labels).map(key => [key, []]));
+    for (const row of rows) buckets.get(CaModern.bucket(row.modern[cell.slot])).push(row);
+    return buckets;
+  }, [rows, cell]);
+  const initial = [...groups].find(([, items]) => items.length)?.[0] || '';
+  function describe({
+    user
+  }) {
+    const detail = coverage.describe(user, cell);
+    if (detail.kind === 'covered') detail.title = preview ? block ? 'Would be blocked' : 'Would be covered' : labels.covered;
+    return detail;
+  }
+  return /*#__PURE__*/React.createElement(CaCoverageRoster, {
+    ...props,
+    rows,
+    groups,
+    labels,
+    initial,
+    describe,
+    filterLabel: "Filter modern coverage"
+  });
+}
+
+// Compare the requirement the excluded account would have faced, independently
+// of the original identity scope. A second policy must actually target that user.
+const CaPolicyAudience = (() => {
+  function scope(p, q) {
+    const {
+      has,
+      all,
+      intersect
+    } = CaAnalysis;
+    const a = p.d,
+      b = q.d;
+    const narrow = [],
+      verify = [];
+    for (const [name, left, right, x = [], y = []] of [['resources', a.includeApps, b.includeApps, a.excludeApps, b.excludeApps], ['platforms', a.platforms, b.platforms, a.excludePlatforms, b.excludePlatforms], ['sign-in risk', a.signInRisk, b.signInRisk], ['user risk', a.userRisk, b.userRisk]]) {
+      if (all(x) || all(y) || !intersect(left, right, x, y)) return null;
+      // The other policy must include every selected value that survives
+      // the original exclusions, including when the selection is open-ended.
+      if (!left.length || all(left)) {
+        if (right.length && !all(right) || y.some(id => !has(x, id))) narrow.push(name);
+      } else if (left.some(id => !has(x, id) && (has(y, id) || right.length && !all(right) && !has(right, id)))) {
+        narrow.push(name);
+      }
+    }
+    // Two named locations can describe overlapping networks. An extra
+    // device filter, authentication flow, etc. needs separate verification.
+    if (b.locations.length && !all(b.locations) && (!a.locations.length || all(a.locations) || a.locations.some(id => !has(b.locations, id))) || b.excludeLocations.some(id => !has(a.excludeLocations, id))) verify.push('locations');
+    for (const [key, value] of Object.entries(b.restrictions)) {
+      if (JSON.stringify(a.restrictions[key]) !== JSON.stringify(value)) verify.push(ReportAssessment.label(key));
+    }
+    if (!b.clients.length) verify.push('client types');
+    return {
+      narrow,
+      verify
+    };
+  }
+  function grants(p) {
+    const d = p.d;
+    const tokens = [...d.controls, ...d.terms.map(id => 'terms:' + id.toLowerCase()), ...d.custom.map(id => 'custom:' + id.toLowerCase())];
+    if (d.strength) tokens.push('strength:' + (d.strengthId || '').toLowerCase());
+    const operator = String(d.operator).toUpperCase();
+    const unknown = tokens.length > 1 && !['AND', 'OR'].includes(operator);
+    const groups = tokens.length && operator === 'OR' ? [tokens] : tokens.map(t => [t]);
+    if (p.session) groups.push(['session']);
+    return {
+      groups,
+      unknown
+    };
+  }
+
+  // Each group is an OR choice. All groups are required. A candidate choice
+  // only guarantees the original requirement if every way to satisfy it does.
+  function satisfies(q, token, choices) {
+    return choices.includes(token) || token.startsWith('strength:') && choices.includes('mfa') && q.knownMfa;
+  }
+  function names(choices, p) {
+    return choices.map(t => {
+      const key = t.split(':')[0];
+      if (key === 'strength') return p.d.strength;
+      return Object.hasOwn(CaAnalysis.protections, key) ? CaAnalysis.protections[key] : key;
+    }).join(' OR ');
+  }
+  function denial(client, token) {
+    return token === 'block' || CaAnalysis.unsupported(client, token.split(':')[0]);
+  }
+  function mechanism(choices, p) {
+    return choices.includes('block') ? 'explicit block' : names(choices, p) + ' required';
+  }
+  function basicBlock(groups, client) {
+    return groups.find(g => g.every(token => denial(client, token)));
+  }
+  function legacyGrant(p, client) {
+    const {
+      groups,
+      unknown
+    } = grants(p);
+    const blocking = basicBlock(groups, client);
+    if (unknown || !p.d.clients.length) return {
+      kind: 'unknown',
+      why: 'Check the client types and grant settings.'
+    };
+    if (blocking) return blocking.includes('block') ? {
+      kind: 'direct',
+      why: 'This policy blocks access directly.'
+    } : {
+      kind: 'indirect',
+      why: 'Basic authentication cannot satisfy the requirement for ' + names(blocking, p) + '.'
+    };
+    if (groups.some(g => g.some(token => denial(client, token)))) {
+      return {
+        kind: 'unknown',
+        why: 'The grant offers another option. Verify whether this client can use it.'
+      };
+    }
+    // A session setting alone is not a block. Do not infer client support for
+    // unmodeled grants such as custom controls.
+    if (groups.some(g => !g.includes('session'))) return {
+      kind: 'unknown',
+      why: 'Verify client support for this grant.'
+    };
+    return null;
+  }
+  function plan(p, inventory, {
+    legacyEffects = false
+  } = {}) {
+    const {
+      groups,
+      unknown
+    } = grants(p);
+    if (!p.appPolicy || !p.d.clients.length || !p.clientList.length || p.d.clients.some(id => id.toLowerCase() !== 'all' && !Object.hasOwn(CaAnalysis.clients, id)) || !groups.length || unknown || groups.flat().some(t => t === 'strength:' || !Object.hasOwn(CaAnalysis.protections, t.split(':')[0]))) {
+      return {
+        error: 'Verify the resource, clients and controls in Entra. This policy cannot be compared automatically.'
+      };
+    }
+    const slots = [];
+    for (const client of p.clientList) {
+      // For a simulation model the basic-auth outcome once, even if more
+      // than one mandatory control would prevent the sign-in. By policy
+      // still compares the configured controls themselves.
+      const blocking = legacyEffects && CaAnalysis.legacy(client) && basicBlock(groups, client);
+      if (blocking) {
+        slots.push({
+          client,
+          choices: blocking,
+          basic: true,
+          mechanism: mechanism(blocking, p),
+          label: 'Basic auth block · ' + CaAnalysis.clients[client]
+        });
+      } else for (const choices of groups) {
+        slots.push({
+          choices,
+          client,
+          label: names(choices, p) + ' · ' + CaAnalysis.clients[client]
+        });
+      }
+    }
+    const candidates = [];
+    for (const q of inventory.policies) {
+      if (p.id === q.id || !q.appPolicy || !q.clientList.some(c => p.clientList.includes(c))) continue;
+      const conditions = scope(p, q);
+      if (!conditions) continue;
+      const other = grants(q);
+      const hits = [];
+      for (const [i, {
+        choices,
+        client,
+        basic
+      }] of slots.entries()) {
+        if (!q.clientList.includes(client)) continue;
+        const matches = token => basic ? denial(client, token) : satisfies(q, token, choices);
+        const guarantee = other.groups.find(g => g.every(matches));
+        const required = !!guarantee;
+        if (!required && !other.groups.some(g => g.some(matches))) continue;
+        const verify = [...conditions.verify];
+        if (other.unknown) verify.push('grant operator');
+        // The flattened session description omits configuration details.
+        if (choices.includes('session')) verify.push('session settings');
+        const name = basic && guarantee ? q.name + ' (' + mechanism(guarantee, q) + ')' : q.name;
+        hits.push({
+          i,
+          required,
+          verify,
+          name
+        });
+      }
+      if (hits.length) candidates.push({
+        q,
+        hits,
+        narrow: conditions.narrow
+      });
+    }
+    return {
+      slots,
+      candidates,
+      complete: inventory.complete
+    };
+  }
+  function compare(plan, person, details) {
+    if (plan.error) return {
+      status: 'Needs verification',
+      summary: plan.error,
+      policies: []
+    };
+    const results = plan.slots.map(() => ({
+      covered: [],
+      partial: [],
+      verify: []
+    }));
+    const policies = [];
+    for (const {
+      q,
+      hits,
+      narrow
+    } of plan.candidates) {
+      const assignment = person.match(q);
+      if (assignment.status === 'Not targeted') continue;
+      const notes = [];
+      if (!q.enabled) notes.push('Does not enforce');
+      if (assignment.status === 'Excluded') notes.push('Also excluded');
+      const eligible = !notes.length;
+      if (hits.some(h => !h.required)) notes.push('Optional grant');
+      if (narrow.length) notes.push('Narrower ' + narrow.join(', '));
+      const checks = [...new Set(hits.flatMap(h => h.verify))];
+      if (checks.length) notes.push('Verify ' + checks.join(', '));
+      for (const {
+        i,
+        required,
+        verify,
+        name
+      } of hits) {
+        if (!eligible || !required) continue;
+        const result = results[i];
+        if (assignment.status === 'Needs verification' || verify.length) result.verify.push(name);else if (narrow.length) result.partial.push(name);else result.covered.push(name);
+      }
+      if (details) policies.push({
+        p: q,
+        note: [...notes, assignment.note].join(' · '),
+        status: assignment.status
+      });
+    }
+    const missing = results.filter(r => !r.covered.length);
+    const status = !missing.length ? 'Covered' : !plan.complete || missing.some(r => r.verify.length) ? 'Needs verification' : missing.length !== results.length || missing.some(r => r.partial.length) ? 'Partial' : 'No equivalent';
+    const gap = plan.complete && missing.some(r => !r.partial.length && !r.verify.length);
+    if (!details) return {
+      status,
+      gap
+    };
+    const lines = results.map((r, i) => ({
+      label: plan.slots[i].label,
+      mechanism: plan.slots[i].mechanism,
+      match: r.covered.length ? 'Covered' : r.verify.length || !plan.complete ? 'Needs verification' : r.partial.length ? 'Narrower scope' : 'No equivalent',
+      text: r.covered.length ? r.covered.join(', ') : [r.partial.length ? 'Narrower scope · ' + r.partial.join(', ') : '', r.verify.length ? 'Verify · ' + r.verify.join(', ') : '', !plan.complete ? 'Incomplete policy inventory' : ''].filter(Boolean).join(' / ') || 'No matching requirement found'
+    }));
+    return {
+      status,
+      lines,
+      policies,
+      gap
+    };
+  }
+  function review(user, dir, inventory, p, plan, details = false) {
+    const person = CaUsers.identity(user, dir, inventory.label);
+    const {
+      status,
+      note
+    } = person.match(p);
+    const other = status === 'Excluded' ? compare(plan, person, details) : null;
+    return {
+      user,
+      status,
+      note,
+      other
+    };
+  }
+  return {
+    plan,
+    compare,
+    review,
+    grants,
+    legacyGrant
+  };
+})();
+function CaOtherPolicies({
+  other,
+  inventory,
+  navigate
+}) {
+  return /*#__PURE__*/React.createElement("div", {
+    className: "ca-other"
+  }, /*#__PURE__*/React.createElement(CaTag, null, other.status), other.summary && /*#__PURE__*/React.createElement("p", null, other.summary), other.lines?.map(({
+    label,
+    text
+  }, i) => /*#__PURE__*/React.createElement("div", {
+    key: i
+  }, /*#__PURE__*/React.createElement("b", null, label), " · ", text)), !!other.policies.length && /*#__PURE__*/React.createElement("details", {
+    className: "ca-help"
+  }, /*#__PURE__*/React.createElement("summary", null, "Compare ", other.policies.length, " ", other.policies.length === 1 ? 'policy' : 'policies'), other.policies.map(({
+    p,
+    note,
+    status
+  }) => /*#__PURE__*/React.createElement(CaPolicy, {
+    key: p.id,
+    p,
+    note,
+    status,
+    inventory,
+    navigate,
+    assignment: true
+  }))));
+}
+function useCaDirectoryScan(dir, review) {
+  const [rows, setRows] = useState(null);
+  const [progress, setProgress] = useState(0);
+  useEffect(() => {
+    // Yield between chunks on large directories. Store only the verdict per
+    // account and expand the evidence for the current page on demand.
+    const list = [];
+    let timer;
+    function scan() {
+      const end = Math.min(list.length + 500, dir.users.length);
+      for (let i = list.length; i < end; i++) {
+        const user = dir.users[i];
+        list.push({
+          user,
+          ...review(user)
+        });
+      }
+      if (end === dir.users.length) setRows(list);else {
+        setProgress(end);
+        timer = setTimeout(scan, 0);
+      }
+    }
+    scan();
+    return () => clearTimeout(timer);
+  }, [dir, review]);
+  return {
+    rows,
+    progress
+  };
+}
+
+// Keep the chosen policy, scenario, search and result filters when the
+// account scope changes. The previous page or person can fall out of scope.
+function useCaReviewList(dir, review, accountScope) {
+  const {
+    rows: all,
+    progress
+  } = useCaDirectoryScan(dir, review);
+  const {
+    rows
+  } = useCaAccountScope(all, accountScope);
+  const [page, setPage] = useState(0);
+  const [user, inspect] = useState(null);
+  useLayoutEffect(() => {
+    setPage(0);
+    inspect(current => current && caInScope(current, accountScope) ? current : null);
+  }, [accountScope]);
+  return {
+    rows,
+    progress,
+    page,
+    setPage,
+    user,
+    inspect
+  };
+}
+function CaAudienceResults({
+  p,
+  dir,
+  inventory,
+  navigate,
+  excluded,
+  accountScope
+}) {
+  const [filter, setFilter] = useState(excluded ? 'Excluded' : '');
+  const [coverage, setCoverage] = useState('');
+  const [query, search] = useState('');
+  const plan = useMemo(() => CaPolicyAudience.plan(p, inventory), [p, inventory]);
+  const review = useCallback(user => {
+    const {
+      status,
+      other
+    } = CaPolicyAudience.review(user, dir, inventory, p, plan);
+    return {
+      status,
+      coverage: other?.status
+    };
+  }, [dir, inventory, p, plan]);
+  const {
+    rows,
+    progress,
+    page,
+    setPage,
+    user,
+    inspect
+  } = useCaReviewList(dir, review, accountScope);
+  const statuses = ['In scope', 'Excluded', 'Needs verification', 'Not targeted'];
+  const outcomes = ['Covered', 'Partial', 'No equivalent', 'Needs verification'];
+  const counts = useMemo(() => {
+    const byStatus = new Map(),
+      alternatives = new Map();
+    for (const row of rows || []) {
+      byStatus.set(row.status, (byStatus.get(row.status) || 0) + 1);
+      if (row.coverage) alternatives.set(row.coverage, (alternatives.get(row.coverage) || 0) + 1);
+    }
+    return {
+      byStatus,
+      alternatives
+    };
+  }, [rows]);
+  const filtered = useMemo(() => {
+    if (!rows) return [];
+    const q = query.trim().toLowerCase();
+    const list = rows.filter(row => (!filter || row.status === filter) && (!coverage || row.coverage === coverage) && (!q || CaUsers.search(row.user, q)));
+    if (!filter) {
+      const order = ['Excluded', 'Needs verification', 'In scope', 'Not targeted'];
+      list.sort((a, b) => order.indexOf(a.status) - order.indexOf(b.status));
+    }
+    return list;
+  }, [rows, filter, coverage, query]);
+  const size = 20,
+    first = page * size;
+  const visible = useMemo(() => filtered.slice(first, first + size).map(row => CaPolicyAudience.review(row.user, dir, inventory, p, plan, true)), [filtered, first, dir, inventory, p, plan]);
+  if (!rows) return /*#__PURE__*/React.createElement("p", {
+    role: "status"
+  }, "Checking assignments · ", progress.toLocaleString(), " of ", dir.users.length.toLocaleString(), " users");
+  if (user) return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => inspect(null)
+  }, "← Back to users for ", p.name), /*#__PURE__*/React.createElement(CaUserReview, {
+    user,
+    dir,
+    inventory,
+    navigate,
+    preview: false
+  }));
+  function change(status, other = '') {
+    setFilter(status);
+    setCoverage(other);
+    setPage(0);
+  }
+  return /*#__PURE__*/React.createElement("section", {
+    className: "card ca-results ca-audience"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "tabs",
+    role: "group",
+    "aria-label": "Filter policy users"
+  }, ['', ...statuses].map(status => /*#__PURE__*/React.createElement("button", {
+    key: status,
+    "aria-pressed": filter === status,
+    onClick: () => change(status)
+  }, status || 'All users', " · ", (status ? counts.byStatus.get(status) || 0 : rows.length).toLocaleString()))), (!!counts.byStatus.get('Excluded') || !!coverage) && /*#__PURE__*/React.createElement("div", {
+    className: "ca-breakdown"
+  }, /*#__PURE__*/React.createElement("b", null, "Other coverage for excluded users"), /*#__PURE__*/React.createElement("div", {
+    className: "flex",
+    role: "group",
+    "aria-label": "Filter other coverage"
+  }, outcomes.map(status => /*#__PURE__*/React.createElement("button", {
+    className: "btn",
+    key: status,
+    "aria-pressed": coverage === status,
+    onClick: () => change('Excluded', coverage === status ? '' : status)
+  }, status, " · ", (counts.alternatives.get(status) || 0).toLocaleString())))), /*#__PURE__*/React.createElement("div", {
+    className: "ca-filters"
+  }, /*#__PURE__*/React.createElement("label", null, "Search users", /*#__PURE__*/React.createElement("input", {
+    type: "search",
+    placeholder: "Name, sign-in address or object ID",
+    value: query,
+    autoComplete: "off",
+    spellCheck: "false",
+    onChange: e => {
+      search(e.target.value);
+      setPage(0);
+    }
+  })), /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => {
+      search('');
+      change('');
+    }
+  }, "Reset filters")), /*#__PURE__*/React.createElement("div", {
+    className: "ex-between"
+  }, /*#__PURE__*/React.createElement("strong", {
+    role: "status"
+  }, filtered.length > size && (first + 1).toLocaleString() + '–' + (first + visible.length).toLocaleString() + ' of ', filtered.length.toLocaleString(), " ", filtered.length === 1 ? 'user' : 'users'), filtered.length > size && /*#__PURE__*/React.createElement("div", {
+    className: "flex"
+  }, /*#__PURE__*/React.createElement("button", {
+    className: "btn",
+    disabled: !page,
+    onClick: () => setPage(page - 1)
+  }, "Previous"), /*#__PURE__*/React.createElement("button", {
+    className: "btn",
+    disabled: first + size >= filtered.length,
+    onClick: () => setPage(page + 1)
+  }, "Next"))), visible.length ? /*#__PURE__*/React.createElement("div", {
+    className: "ca-roster"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "ca-roster-head"
+  }, /*#__PURE__*/React.createElement("b", null, "User"), /*#__PURE__*/React.createElement("b", null, "Assignment and reason"), /*#__PURE__*/React.createElement("b", null, "Other coverage for exclusions")), visible.map(({
+    user: u,
+    status,
+    note,
+    other
+  }) => /*#__PURE__*/React.createElement("article", {
+    key: u.id
+  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => inspect(u)
+  }, u.name || u.upn || u.id, " →"), /*#__PURE__*/React.createElement("small", null, u.upn || u.id), /*#__PURE__*/React.createElement(CaAccountTags, {
+    user: u
+  })), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement(CaTag, {
+    kind: p.enabled ? 'assignment' : 'projected'
+  }, status), /*#__PURE__*/React.createElement("p", null, note)), other ? /*#__PURE__*/React.createElement(CaOtherPolicies, {
+    other,
+    inventory,
+    navigate
+  }) : /*#__PURE__*/React.createElement("span", {
+    className: "muted"
+  }, status === 'Needs verification' ? 'Verify assignment first' : '—')))) : /*#__PURE__*/React.createElement("p", null, "No users match these filters."));
+}
+function CaByPolicy({
+  dir,
+  inventory,
+  navigate,
+  initial,
+  simulateChange,
+  accountScope
+}) {
+  const {
+    policies
+  } = inventory;
+  const [id, select] = useState(() => initial?.policyId || policies.find(p => p.enabled && p.excluded.some(e => ['Users', 'Groups', 'Roles', 'Guests'].includes(e.kind)))?.id || policies.find(p => p.enabled)?.id || policies[0].id);
+  const p = policies.find(item => item.id === id) || policies[0];
+  return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("section", {
+    className: "ca-results card ca-policy-select"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "ca-filters"
+  }, /*#__PURE__*/React.createElement(CaSelect, {
+    title: "Choose a policy",
+    value: p.id,
+    change: select,
+    options: policies.map(q => [q.id, q.name + ' · ' + CaAnalysis.states[q.state] + ' · #' + (q.index + 1)])
+  })), /*#__PURE__*/React.createElement(CaPolicy, {
+    p,
+    inventory,
+    navigate,
+    note: [CaAnalysis.all(p.d.includeApps) ? 'All apps' : p.d.includeApps.map(inventory.label).join(', '), p.clientList.map(c => CaAnalysis.clients[c]).join(', ')].filter(Boolean).join(' · ')
+  }), !p.enabled && /*#__PURE__*/React.createElement("p", {
+    className: "shell-warning"
+  }, "Assignment preview only. This policy is ", p.preview ? 'report-only' : 'disabled', " and does not enforce access."), /*#__PURE__*/React.createElement("div", {
+    className: "ex-between"
+  }, /*#__PURE__*/React.createElement("p", null, "In scope means the user matches the identity assignment. Sign-in conditions still apply."), p.enabled && /*#__PURE__*/React.createElement("button", {
+    className: "btn",
+    onClick: () => simulateChange(p.id)
+  }, "Simulate a change →")), /*#__PURE__*/React.createElement("details", {
+    className: "ca-help"
+  }, /*#__PURE__*/React.createElement("summary", null, "How other coverage is checked"), /*#__PURE__*/React.createElement("p", null, "For each excluded user, the report checks whether other enabled policies require the same controls for the same clients and scope. Each control and client needs a match across the full scope. Separate policies can cover different clients or controls."), /*#__PURE__*/React.createElement("p", null, "Partial means a control, client or part of the scope is missing. No equivalent means no matching requirement was found. Report-only, disabled, optional and separately excluded grants do not count. Needs verification flags unresolved assignments, settings or missing evidence."), /*#__PURE__*/React.createElement("p", null, "Comparisons use recorded app IDs. They do not combine narrower app or network scopes, expand app suites or predict a specific sign-in. Turn on ", /*#__PURE__*/React.createElement("b", null, "Include disabled accounts"), " to review their assignments before reactivation."))), /*#__PURE__*/React.createElement(CaAudienceResults, {
+    key: p.id,
+    dir,
+    inventory,
+    navigate,
+    p,
+    accountScope,
+    excluded: initial?.excluded && initial.policyId === p.id
+  }));
+}
+
+// A simulation changes one policy in memory. The only possible difference is
+// the scope that loses or gains that policy. Compare each requirement there
+// against the unchanged policies using the same rules as the policy audience.
+const CaSimulationModel = (() => {
+  const identityKinds = ['Users', 'Groups', 'Roles', 'Guests'];
+  function describe(ex, label) {
+    return ex.kind.replace(/s$/, '') + ' · ' + label(ex.id);
+  }
+  function prepare(p, ex, inventory) {
+    const removing = !!ex;
+    const identity = removing && identityKinds.includes(ex.kind);
+    const changed = removing ? {
+      ...p,
+      excluded: p.excluded.filter(item => item !== ex)
+    } : null;
+    let target = changed || p,
+      check = '',
+      outside = false;
+    const scope = removing ? describe(ex, inventory.label) : 'Entire policy';
+    // For a resource or condition change, compare only the newly added
+    // slice. Never credit a policy covering unrelated apps or platforms.
+    if (removing && !identity) {
+      const d = p.d,
+        {
+          all,
+          has
+        } = CaAnalysis;
+      const field = ex.kind === 'Apps' ? 'includeApps' : ex.kind.toLowerCase();
+      const include = d[field],
+        exclude = 'exclude' + ex.kind;
+      const other = d[exclude].filter(id => id.toLowerCase() !== ex.id.toLowerCase());
+      const scoped = include.length && !all(include) && !has(include, ex.id);
+      if (ex.kind === 'Platforms' && scoped) outside = true;
+      if (ex.kind === 'Apps' && (scoped || other.length && !other.every(id => /^[a-f0-9-]{36}$/i.test(id)))) check = 'Verify resource and app suite membership in Entra.';
+      if (ex.kind === 'Locations' && (scoped || other.length)) check = 'Named locations may overlap. Verify which networks remain excluded.';
+      target = {
+        ...changed,
+        d: {
+          ...d,
+          [field]: [ex.id],
+          [exclude]: []
+        }
+      };
+    }
+    const plan = CaPolicyAudience.plan(target, inventory, {
+      legacyEffects: true
+    });
+    const action = removing ? 'Gains coverage' : 'Loses coverage';
+    const retained = removing ? 'Already covered' : 'Still covered';
+    const review = 'Needs verification',
+      same = 'No change';
+    function evaluate(person, details) {
+      const before = person.match(p);
+      const after = identity ? person.match(changed) : before;
+      const unchanged = note => ({
+        status: same,
+        note,
+        changed: false
+      });
+      const uncertain = note => ({
+        status: review,
+        note,
+        changed: false
+      });
+      if (before.status === 'Not targeted') return unchanged(before.note);
+      if (outside) return unchanged('This platform is outside the policy’s included platforms.');
+      if (identity) {
+        const removed = person.evaluate([ex]);
+        if (!removed.yes.length && !removed.pending.length) return unchanged('This exclusion does not match the user. ' + before.note);
+        if (after.status === 'Excluded') return unchanged('Still excluded. ' + after.note);
+        if (after.status === 'Not targeted') return unchanged(after.note);
+        if (before.status === 'Needs verification' || after.status === 'Needs verification') return uncertain(before.status === 'Needs verification' ? before.note : after.note);
+        if (before.status !== 'Excluded' || after.status !== 'In scope') return unchanged(before.note);
+      } else if (before.status === 'Excluded') return unchanged(before.note);else if (before.status === 'Needs verification') return uncertain(before.note);
+      if (check) return uncertain(check);
+      const other = CaPolicyAudience.compare(plan, person, details);
+      // Several individually narrower policies might together cover the
+      // entire slice. Count a gain/loss only when a requirement has no match.
+      const status = other.status === 'Covered' ? retained : other.gap ? action : review;
+      const note = identity ? before.note + '. After removal · ' + after.note : before.note + (removing ? '. Newly included for ' + scope : '. This policy would stop enforcing its controls.');
+      return {
+        status,
+        note,
+        changed: true,
+        other
+      };
+    }
+    return {
+      removing,
+      action,
+      retained,
+      review,
+      same,
+      plan,
+      evaluate
+    };
+  }
+  return {
+    prepare,
+    describe
+  };
+})();
+function CaImpactEvidence({
+  row,
+  scenario,
+  p,
+  inventory,
+  navigate
+}) {
+  const {
+    other
+  } = row;
+  if (!other) return null;
+  if (other.summary) return /*#__PURE__*/React.createElement("p", null, other.summary);
+  const lostOrGained = other.lines.filter(line => line.match === 'No equivalent');
+  const original = scenario.removing ? 'After' : 'Before';
+  function cell(line, side) {
+    if (side === original) return /*#__PURE__*/React.createElement("span", null, p.name, line.mechanism && ' (' + line.mechanism + ')', line.match === 'Covered' && /*#__PURE__*/React.createElement("small", null, "Also covered by ", line.text));
+    return /*#__PURE__*/React.createElement("span", {
+      className: line.match === 'No equivalent' ? 'ca-missing' : ''
+    }, line.text);
+  }
+  return /*#__PURE__*/React.createElement(React.Fragment, null, lostOrGained.length > 0 && /*#__PURE__*/React.createElement("p", {
+    className: "ca-impact-controls"
+  }, lostOrGained.map(({
+    label
+  }, i) => /*#__PURE__*/React.createElement("span", {
+    key: i
+  }, scenario.removing ? 'Added' : 'Removed', " · ", label))), row.status === scenario.retained && /*#__PURE__*/React.createElement("p", null, "Coverage retained through ", [...new Set(other.lines.map(line => line.text))].join(' · ')), row.status === scenario.review && /*#__PURE__*/React.createElement("p", null, "Check the assignment or narrower scope before assuming coverage changes."), /*#__PURE__*/React.createElement("details", {
+    className: "ca-help ca-impact-detail"
+  }, /*#__PURE__*/React.createElement("summary", null, "Compare before and after"), /*#__PURE__*/React.createElement("div", {
+    className: "ca-diff"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "ca-diff-head"
+  }, /*#__PURE__*/React.createElement("b", null, "Requirement and client"), /*#__PURE__*/React.createElement("b", null, "Before"), /*#__PURE__*/React.createElement("b", null, "After")), other.lines.map((line, i) => /*#__PURE__*/React.createElement("div", {
+    key: i
+  }, /*#__PURE__*/React.createElement("b", null, line.label), cell(line, 'Before'), cell(line, 'After')))), !!other.policies.length && /*#__PURE__*/React.createElement("div", {
+    className: "ca-results"
+  }, /*#__PURE__*/React.createElement("h3", null, "Other policies considered"), other.policies.map(({
+    p: q,
+    note,
+    status
+  }) => /*#__PURE__*/React.createElement(CaPolicy, {
+    key: q.id,
+    p: q,
+    note,
+    status,
+    inventory,
+    navigate,
+    assignment: true
+  })))));
+}
+function CaImpactResults({
+  p,
+  ex,
+  dir,
+  inventory,
+  navigate,
+  accountScope
+}) {
+  const scenario = useMemo(() => CaSimulationModel.prepare(p, ex, inventory), [p, ex, inventory]);
+  const {
+    action,
+    retained,
+    review,
+    same
+  } = scenario;
+  const evaluate = useCallback((user, details) => scenario.evaluate(CaUsers.identity(user, dir, inventory.label), details), [scenario, dir, inventory]);
+  const scan = useCallback(user => {
+    const {
+      status,
+      changed
+    } = evaluate(user, false);
+    return {
+      status,
+      changed
+    };
+  }, [evaluate]);
+  const {
+    rows,
+    progress,
+    page,
+    setPage: go,
+    user,
+    inspect
+  } = useCaReviewList(dir, scan, accountScope);
+  const [filter, select] = useState('');
+  const [query, search] = useState('');
+  const groups = useMemo(() => {
+    if (!rows) return null;
+    const grouped = new Map([action, review, retained, same].map(key => [key, []]));
+    for (const row of rows) grouped.get(row.status).push(row);
+    return grouped;
+  }, [rows, action, review, retained, same]);
+  const filtered = useMemo(() => {
+    if (!groups) return [];
+    const list = filter ? groups.get(filter) : [...groups.values()].flat();
+    const q = query.trim().toLowerCase();
+    return q ? list.filter(r => CaUsers.search(r.user, q)) : list;
+  }, [groups, filter, query]);
+  const first = page * 20;
+  const visible = useMemo(() => filtered.slice(first, first + 20).map(({
+    user
+  }) => ({
+    user,
+    ...evaluate(user, true)
+  })), [filtered, first, evaluate]);
+  if (!rows) return /*#__PURE__*/React.createElement("p", {
+    role: "status"
+  }, "Comparing coverage · ", progress.toLocaleString(), " of ", dir.users.length.toLocaleString(), " users");
+  if (user) return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => inspect(null)
+  }, "← Back to simulated changes"), /*#__PURE__*/React.createElement("p", null, "Recorded assignments before the simulated change"), /*#__PURE__*/React.createElement(CaUserReview, {
+    user,
+    dir,
+    inventory,
+    navigate,
+    preview: false
+  }));
+  const affected = rows.filter(r => r.changed);
+  const disabled = affected.filter(r => r.user.enabled === 'False').length;
+  const targetUser = ex?.kind === 'Users' && dir.users.find(u => u.id === ex.id.toLowerCase());
+  const count = n => n.toLocaleString() + (n === 1 ? ' user' : ' users');
+  return /*#__PURE__*/React.createElement("section", {
+    className: "card ca-results ca-impact"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "ex-between"
+  }, /*#__PURE__*/React.createElement("h2", null, "Coverage impact"), /*#__PURE__*/React.createElement("span", {
+    className: "muted"
+  }, count(rows.length), " checked")), /*#__PURE__*/React.createElement(CaHiddenAccount, {
+    user: targetUser,
+    accountScope: accountScope,
+    exclusion: true
+  }), /*#__PURE__*/React.createElement("p", null, /*#__PURE__*/React.createElement("b", null, count(affected.length)), " would", scenario.removing ? ' enter this policy’s scope' : ' leave this policy’s scope', " for the modeled sign-ins.", disabled > 0 && ' Includes ' + ReportAssessment.count(disabled, 'disabled account') + ' shown as if reactivated.', ' ', "Select a result below to see the users and compare their requirements."), scenario.plan.slots?.some(slot => slot.basic) && /*#__PURE__*/React.createElement("p", {
+    className: "ca-legacy-note"
+  }, /*#__PURE__*/React.createElement(ShellIcon, {
+    name: "ban",
+    size: 17
+  }), /*#__PURE__*/React.createElement("span", null, "For legacy clients, the preview models basic authentication. An explicit block or a mandatory MFA or device check can keep it blocked.")), /*#__PURE__*/React.createElement("div", {
+    className: "ca-impact-stats",
+    role: "group",
+    "aria-label": "Filter by coverage impact"
+  }, [...groups].map(([key, list]) => /*#__PURE__*/React.createElement("button", {
+    key: key,
+    "data-impact": key,
+    "aria-pressed": filter === key,
+    onClick: () => {
+      select(filter === key ? '' : key);
+      go(0);
+    }
+  }, /*#__PURE__*/React.createElement("strong", null, list.length.toLocaleString()), /*#__PURE__*/React.createElement("span", null, key)))), /*#__PURE__*/React.createElement("div", {
+    className: "ca-filters"
+  }, /*#__PURE__*/React.createElement("label", null, "Search users", /*#__PURE__*/React.createElement("input", {
+    type: "search",
+    placeholder: "Name, sign-in address or object ID",
+    value: query,
+    autoComplete: "off",
+    spellCheck: "false",
+    onChange: e => {
+      search(e.target.value);
+      go(0);
+    }
+  })), /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => {
+      select('');
+      search('');
+      go(0);
+    }
+  }, "Show all users")), /*#__PURE__*/React.createElement("div", {
+    className: "ex-between"
+  }, /*#__PURE__*/React.createElement("strong", {
+    role: "status"
+  }, filtered.length > 20 && (first + 1).toLocaleString() + '–' + (first + visible.length).toLocaleString() + ' of ', count(filtered.length)), filtered.length > 20 && /*#__PURE__*/React.createElement("div", {
+    className: "flex"
+  }, /*#__PURE__*/React.createElement("button", {
+    className: "btn",
+    disabled: !page,
+    onClick: () => go(page - 1)
+  }, "Previous"), /*#__PURE__*/React.createElement("button", {
+    className: "btn",
+    disabled: first + 20 >= filtered.length,
+    onClick: () => go(page + 1)
+  }, "Next"))), !visible.length && /*#__PURE__*/React.createElement("p", null, "No users match the current filters."), visible.map(row => /*#__PURE__*/React.createElement("article", {
+    className: "ca-impact-row",
+    key: row.user.id
+  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => inspect(row.user)
+  }, row.user.name || row.user.upn || row.user.id, " →"), /*#__PURE__*/React.createElement("small", null, row.user.upn || row.user.id), /*#__PURE__*/React.createElement(CaAccountTags, {
+    user: row.user
+  })), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement(CaTag, null, row.status), /*#__PURE__*/React.createElement("p", null, row.note), /*#__PURE__*/React.createElement(CaImpactEvidence, {
+    row,
+    scenario,
+    p,
+    inventory,
+    navigate
+  })))));
+}
+function CaSimulation({
+  dir,
+  inventory,
+  initial,
+  navigate,
+  showAudience,
+  accountScope
+}) {
+  const enabled = inventory.policies.filter(p => p.enabled);
+  const [id, select] = useState(initial?.policyId || enabled.find(p => p.excluded.length)?.id || enabled[0]?.id);
+  const [index, remove] = useState(initial?.index ?? -1);
+  const p = enabled.find(q => q.id === id);
+  if (!p) return /*#__PURE__*/React.createElement("p", {
+    className: "card"
+  }, "There are no enabled policies available for this simulation.");
+  const ex = p.excluded[index];
+  const name = entry => CaSimulationModel.describe(entry, inventory.label);
+  return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("section", {
+    className: "card ca-results ca-simulation"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "ex-between"
+  }, /*#__PURE__*/React.createElement("h2", null, "Simulate a change"), /*#__PURE__*/React.createElement("span", {
+    className: "ca-local"
+  }, /*#__PURE__*/React.createElement(ShellIcon, {
+    name: "lock",
+    size: 16
+  }), " Local preview only")), /*#__PURE__*/React.createElement("div", {
+    className: "ca-filters"
+  }, /*#__PURE__*/React.createElement(CaSelect, {
+    title: "Enabled policy",
+    value: p.id,
+    options: enabled.map(q => [q.id, q.name + ' · #' + (q.index + 1)]),
+    change: value => {
+      select(value);
+      remove(-1);
+    }
+  }), /*#__PURE__*/React.createElement(CaSelect, {
+    title: "Change",
+    value: ex ? 'remove' : 'disable',
+    change: value => remove(value === 'remove' ? 0 : -1),
+    options: [['disable', 'Disable policy'], ...(p.excluded.length ? [['remove', 'Remove an exclusion']] : [])]
+  }), ex && /*#__PURE__*/React.createElement(CaSelect, {
+    title: "Exclusion to remove",
+    value: String(index),
+    change: value => remove(Number(value)),
+    options: p.excluded.map((entry, i) => [String(i), name(entry) + ' · #' + (i + 1)])
+  })), /*#__PURE__*/React.createElement(CaPolicy, {
+    key: p.id,
+    p,
+    inventory,
+    navigate,
+    note: ex ? 'Preview without ' + name(ex) + (inventory.label(ex.id) === ex.id ? '' : ' · ' + ex.id) : 'Preview with this policy disabled'
+  }), /*#__PURE__*/React.createElement("div", {
+    className: "ex-between"
+  }, /*#__PURE__*/React.createElement("p", null, "Only this preview changes. Tenant settings, recorded policies and scores stay intact."), /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => showAudience(p.id)
+  }, "View recorded assignments →")), /*#__PURE__*/React.createElement("details", {
+    className: "ca-help"
+  }, /*#__PURE__*/React.createElement("summary", null, "What counts as a coverage change?"), /*#__PURE__*/React.createElement("p", null, "Each user is checked against the recorded policy and a copy with one change. Other enabled policies must require the same control for the same client and scope. A gain or loss means at least one requirement has no equivalent. A narrower policy, unreadable membership or unknown condition may need verification."), /*#__PURE__*/React.createElement("p", null, "Changes describe requirements for matching sign-ins. A new block can prevent access. Removing a requirement does not guarantee access. For basic authentication, compare the blocking outcome and inspect which grant causes it. Other client types are compared by requirement."), /*#__PURE__*/React.createElement("p", null, "Verify critical scenarios, including emergency accounts, with ", /*#__PURE__*/React.createElement("a", {
+    href: "https://learn.microsoft.com/en-us/entra/identity/conditional-access/what-if-tool",
+    target: "_blank",
+    rel: "noopener noreferrer"
+  }, "Entra What If"), " and check current memberships before changing policies."))), /*#__PURE__*/React.createElement(CaImpactResults, {
+    key: JSON.stringify([p.id, index]),
+    p,
+    ex,
+    dir,
+    inventory,
+    navigate,
+    accountScope
+  }));
+}
+
+// Both directions of the review use the same snapshot and assignment rules.
+const CaUsers = (() => {
+  const guid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+  const fields = ['RecordType', 'ObjectId', 'DisplayName', 'UserPrincipalName', 'UserType', 'AccountEnabled', 'GroupIds', 'RoleIds', 'LookupStatus'];
+  const ids = s => s ? [...new Set(s.toLowerCase().split(';'))] : [];
+  function directory(src, rows) {
+    if (!rows || !fields.every(h => src.headers.includes(h)) || new Set(src.headers).size !== src.headers.length) return null;
+    const columns = fields.map(h => src.headers.indexOf(h));
+    const inventoryColumn = src.headers.indexOf('RoleInventory');
+    const users = [],
+      groups = new Map(),
+      roles = new Map(),
+      seen = new Set();
+    for (const row of rows) {
+      const [kind, key, name, upn, rawType, enabled, groupIds, roleIds, state] = columns.map(i => row[i] ?? '');
+      const id = key.toLowerCase();
+      if (!guid.test(id) || seen.has(id) || !['User', 'Group', 'Role'].includes(kind)) return null;
+      seen.add(id);
+      const complete = state === 'Complete';
+      // An empty account state is unknown. Only an explicit false marks a disabled account.
+      if (kind === 'User') {
+        const value = String(rawType).trim().toLowerCase();
+        const type = value === 'member' ? 'Member' : value === 'guest' ? 'Guest' : 'Unknown';
+        users.push({
+          id,
+          name,
+          upn,
+          type,
+          enabled: /^false$/i.test(enabled) ? 'False' : enabled,
+          groupIds,
+          roleIds,
+          complete,
+          rolesComplete: row[inventoryColumn] === 'Complete'
+        });
+      }
+      if (kind === 'Group') groups.set(id, {
+        name,
+        complete
+      });
+      if (kind === 'Role') roles.set(id, {
+        name,
+        groups: ids(groupIds),
+        complete
+      });
+    }
+    // Index the groups granting a role once. A confirmed grant survives a
+    // partial lookup elsewhere. An absent grant needs a complete inventory.
+    const roleGroups = new Set();
+    let complete = true;
+    for (const role of roles.values()) {
+      if (!role.complete) complete = false;
+      for (const group of role.groups) {
+        roleGroups.add(group);
+        if (!groups.get(group)?.complete) complete = false;
+      }
+    }
+    for (const user of users) {
+      const direct = ids(user.roleIds),
+        memberships = ids(user.groupIds);
+      const valid = user.complete && [...direct, ...memberships].every(id => guid.test(id));
+      const viaGroup = memberships.some(id => roleGroups.has(id));
+      user.admin = !valid ? 'Unknown' : direct.length || viaGroup ? 'Admin' : complete && user.rolesComplete ? 'Non-admin' : 'Unknown';
+      user.path = viaGroup ? direct.length ? 'direct and group' : 'via group' : 'direct';
+    }
+    users.sort((a, b) => (a.name || a.upn || a.id).localeCompare(b.name || b.upn || b.id));
+    return {
+      users,
+      groups,
+      roles
+    };
+  }
+
+  // A policy can list thousands of direct IDs. Index them once so reversing
+  // the review does not scan every direct assignment for every account.
+  const targetIndex = new WeakMap();
+  function index(targets) {
+    if (!targetIndex.has(targets)) {
+      const users = new Set(),
+        others = [];
+      for (const ref of targets) {
+        if (ref.kind === 'Users' && guid.test(ref.id)) users.add(ref.id.toLowerCase());else if (['Users', 'Groups', 'Roles', 'Guests'].includes(ref.kind)) others.push(ref);
+      }
+      targetIndex.set(targets, {
+        users,
+        others
+      });
+    }
+    return targetIndex.get(targets);
+  }
+  function identity(user, dir, label) {
+    const groupIds = ids(user.groupIds),
+      roleIds = ids(user.roleIds);
+    const valid = user.complete && [...groupIds, ...roleIds].every(id => guid.test(id));
+    const groupName = id => dir.groups.get(id)?.name || label(id);
+    const roles = new Map();
+    function resolveRole(id) {
+      if (roles.has(id)) return roles.get(id);
+      const role = dir.roles.get(id);
+      const paths = roleIds.includes(id) ? ['direct assignment'] : [];
+      const pendingGroups = [];
+      for (const group of role?.groups || []) {
+        if (groupIds.includes(group)) paths.push('via ' + groupName(group));else if (!dir.groups.get(group)?.complete) pendingGroups.push(groupName(group));
+      }
+      roles.set(id, {
+        unknown: !role?.complete || pendingGroups.length > 0,
+        pendingGroups,
+        reason: paths.length ? (role?.name || label(id)) + ' (' + paths.join(', ') + ')' : ''
+      });
+      return roles.get(id);
+    }
+    function evaluate(targets) {
+      const yes = [],
+        pending = [],
+        no = [];
+      const {
+        users,
+        others
+      } = index(targets);
+      if (users.has(user.id)) yes.push('Direct user assignment');else if (users.size) no.push('the listed users');
+      for (const ref of others) {
+        const id = ref.id.toLowerCase();
+        if (ref.kind === 'Users') {
+          if (id === 'all') yes.push('All users');else if (id !== 'none') pending.push('unrecognized user target ' + ref.id);
+        } else if (ref.kind === 'Groups') {
+          const reason = 'Group · ' + groupName(id);
+          if (valid && groupIds.includes(id)) yes.push(reason);else if (!valid || !dir.groups.get(id)?.complete) pending.push(reason);else no.push(reason);
+        } else if (ref.kind === 'Roles') {
+          const role = resolveRole(id);
+          if (valid && role?.reason) yes.push('Role · ' + role.reason);else if (!valid || !role || role.unknown) pending.push('Role · ' + label(id) + (role?.pendingGroups.length ? ' (check membership in ' + role.pendingGroups.join(', ') + ')' : ''));else no.push('Role · ' + label(id));
+        } else if (ref.kind === 'Guests') {
+          // UserType alone cannot resolve B2B member, home tenant or external subtype.
+          pending.push('guest or external user criteria');
+        }
+      }
+      return {
+        yes,
+        pending,
+        no: [...new Set(no)]
+      };
+    }
+    function match(p) {
+      const inc = evaluate(p.included),
+        ex = evaluate(p.excluded);
+      const notes = [];
+      if (inc.yes.length) notes.push('Included by ' + inc.yes.join(' + '));else if (inc.pending.length) notes.push('Verify inclusion by ' + inc.pending.join(', '));else notes.push(inc.no.length ? 'Outside the assigned audience · ' + inc.no.join(', ') : 'No user assignment');
+      if (ex.yes.length) notes.push('Excluded by ' + ex.yes.join(' + '));else if (ex.pending.length && (inc.yes.length || inc.pending.length)) notes.push('Verify exclusion by ' + ex.pending.join(', '));
+      const status = ex.yes.length ? 'Excluded' : !inc.yes.length && !inc.pending.length ? 'Not targeted' : !inc.yes.length || ex.pending.length ? 'Needs verification' : 'In scope';
+      return {
+        status,
+        note: notes.join('. ')
+      };
+    }
+    return {
+      match,
+      evaluate,
+      valid,
+      groups: () => valid ? groupIds.map(groupName) : [],
+      roles: () => valid ? [...new Set([...dir.roles.keys(), ...roleIds])].map(id => resolveRole(id).reason).filter(Boolean) : []
+    };
+  }
+  function analyze(user, dir, {
+    policies,
+    label
+  }) {
+    const person = identity(user, dir, label);
+    return {
+      matches: new Map(policies.map(p => [p.id, person.match(p)])),
+      groups: person.groups(),
+      roles: person.roles(),
+      valid: person.valid
+    };
+  }
+  const search = (u, q) => u.id.includes(q) || u.upn.toLowerCase().includes(q) || u.name.toLowerCase().includes(q);
+  return {
+    directory,
+    identity,
+    analyze,
+    search
+  };
+})();
+
+// Directory type is a report filter. It cannot resolve a policy's external
+// tenant or guest subtype criteria, which still require verification.
+const caDefaultScope = {
+  type: 'Both',
+  admin: 'Both',
+  includeDisabled: false
+};
+const caMatchesType = (user, scope) => scope.type === 'Both' || user.type === scope.type;
+const caMatchesAdmin = (user, scope) => scope.admin === 'Both' || user.admin === scope.admin;
+const caInScope = (user, scope) => caMatchesType(user, scope) && caMatchesAdmin(user, scope) && (scope.includeDisabled || user.enabled !== 'False');
+function useCaAccountScope(items, scope) {
+  return useMemo(() => {
+    let disabled = 0,
+      unknown = 0,
+      otherType = 0,
+      otherAdmin = 0,
+      unverified = 0;
+    const rows = items?.filter(item => {
+      const user = item.user ?? item;
+      const counted = scope.includeDisabled || user.enabled !== 'False';
+      if (user.type === 'Unknown' && counted && caMatchesAdmin(user, scope)) unknown++;
+      if (!caMatchesType(user, scope)) {
+        otherType++;
+        return false;
+      }
+      if (user.admin === 'Unknown' && counted) unverified++;
+      if (!caMatchesAdmin(user, scope)) {
+        otherAdmin++;
+        return false;
+      }
+      if (user.enabled === 'False') disabled++;
+      return counted;
+    });
+    const accountNote = (disabled ? ReportAssessment.count(disabled, 'disabled account') + (scope.includeDisabled ? ' included. ' : ' omitted. ') : '') + (unknown ? ReportAssessment.count(unknown, 'account') + ' with unknown type ' + (scope.type === 'Both' ? 'included. ' : 'omitted. ') : '') + (unverified ? ReportAssessment.count(unverified, 'account') + ' with unverified admin status ' + (scope.admin === 'Both' ? 'included. ' : 'omitted. ') : '');
+    return {
+      rows,
+      disabled,
+      otherType,
+      otherAdmin,
+      unverified,
+      accountNote
+    };
+  }, [items, scope]);
+}
+function CaSwitch({
+  className,
+  checked,
+  change,
+  children
+}) {
+  return /*#__PURE__*/React.createElement("label", {
+    className: 'ca-switch ' + className
+  }, /*#__PURE__*/React.createElement("input", {
+    type: "checkbox",
+    checked: checked,
+    onChange: e => change(e.target.checked)
+  }), children);
+}
+function CaAccountFilters({
+  accountScope,
+  setAccountScope,
+  previewSwitch,
+  count,
+  total,
+  children
+}) {
+  function options(key, title, icon, choices) {
+    return /*#__PURE__*/React.createElement("div", {
+      className: "ca-filter-group"
+    }, /*#__PURE__*/React.createElement("b", null, /*#__PURE__*/React.createElement(ShellIcon, {
+      name: icon,
+      size: 16
+    }), title), /*#__PURE__*/React.createElement("div", {
+      className: 'ca-segments ' + (key === 'type' ? 'ca-account-types' : 'ca-admin-types'),
+      role: "group",
+      "aria-label": title
+    }, [...choices, ['Both', 'Both']].map(([value, text]) => /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      key: value,
+      "aria-pressed": accountScope[key] === value,
+      onClick: () => {
+        if (value !== accountScope[key]) setAccountScope({
+          ...accountScope,
+          [key]: value
+        });
+      }
+    }, text))));
+  }
+  return /*#__PURE__*/React.createElement("div", {
+    className: "card ca-coverage-context"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "ca-filter-bar"
+  }, options('type', 'Account type', 'groups', [['Member', 'Members only'], ['Guest', 'Guests only']]), options('admin', 'Admin status', 'shield', [['Admin', 'Admins only'], ['Non-admin', 'Non-admins only']]), /*#__PURE__*/React.createElement("div", {
+    className: "ca-switches"
+  }, previewSwitch, /*#__PURE__*/React.createElement(CaSwitch, {
+    className: "ca-include-disabled",
+    checked: accountScope.includeDisabled,
+    change: includeDisabled => setAccountScope({
+      ...accountScope,
+      includeDisabled
+    })
+  }, "Include disabled accounts"))), /*#__PURE__*/React.createElement("div", {
+    className: "ca-filter-note"
+  }, /*#__PURE__*/React.createElement("p", {
+    className: "ca-context",
+    role: "status"
+  }, /*#__PURE__*/React.createElement("b", null, count.toLocaleString(), " of ", total.toLocaleString(), " directory accounts"), children && /*#__PURE__*/React.createElement(React.Fragment, null, " · ", children)), /*#__PURE__*/React.createElement("p", null, "Admins hold an active tenant-wide role directly or through a group.")));
+}
+function CaAccountTags({
+  user
+}) {
+  return /*#__PURE__*/React.createElement(React.Fragment, null, user.admin === 'Admin' && /*#__PURE__*/React.createElement(CaTag, null, 'Admin · ' + user.path), user.admin === 'Unknown' && /*#__PURE__*/React.createElement(CaTag, null, "Admin status unknown"), user.type !== 'Member' && /*#__PURE__*/React.createElement(CaTag, null, user.type === 'Guest' ? 'Guest' : 'Type unknown'), user.enabled === 'False' && /*#__PURE__*/React.createElement(CaTag, null, "Account disabled"));
+}
+function CaHiddenAccount({
+  user,
+  accountScope,
+  exclusion = false
+}) {
+  if (!user || caInScope(user, accountScope)) return null;
+  const wrongType = !caMatchesType(user, accountScope);
+  const wrongAdmin = !caMatchesAdmin(user, accountScope);
+  const disabled = user.enabled === 'False' && !accountScope.includeDisabled;
+  const type = user.type === 'Unknown' ? 'has an unknown account type' : 'is a ' + user.type.toLowerCase();
+  if (wrongAdmin) return /*#__PURE__*/React.createElement("p", {
+    role: "status",
+    className: "shell-warning"
+  }, "The ", exclusion ? 'excluded' : 'selected', " account ", user.admin === 'Unknown' ? 'has unverified admin status' : user.admin === 'Admin' ? 'holds an active directory role' : 'has no active tenant-wide directory role', ". Choose ", /*#__PURE__*/React.createElement("b", null, "Both"), " under Admin status", wrongType && ' and Account type', disabled && /*#__PURE__*/React.createElement(React.Fragment, null, " and turn on ", /*#__PURE__*/React.createElement("b", null, "Include disabled accounts")), " to review it.");
+  return /*#__PURE__*/React.createElement("p", {
+    role: "status",
+    className: "shell-warning"
+  }, "The ", exclusion ? 'excluded' : 'selected', " account ", wrongType ? type + (disabled ? ' and is disabled' : '') : 'is disabled', ".", wrongType ? /*#__PURE__*/React.createElement(React.Fragment, null, " Choose ", /*#__PURE__*/React.createElement("b", null, "Both"), " under Account type", disabled && /*#__PURE__*/React.createElement(React.Fragment, null, " and turn on ", /*#__PURE__*/React.createElement("b", null, "Include disabled accounts")), " to review it.") : /*#__PURE__*/React.createElement(React.Fragment, null, " Turn on ", /*#__PURE__*/React.createElement("b", null, "Include disabled accounts"), " to review it."));
+}
+function CaUserPicker({
+  users,
+  choose,
+  missing,
+  selected,
+  accountScope
+}) {
+  const [query, search] = useState('');
+  const [limit, more] = useState(8);
+  const results = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return q ? users.filter(u => CaUsers.search(u, q)) : users;
+  }, [users, query]);
+  return /*#__PURE__*/React.createElement("section", {
+    className: "ca-results card"
+  }, /*#__PURE__*/React.createElement("h2", null, "Choose a user"), missing && /*#__PURE__*/React.createElement("p", {
+    role: "status"
+  }, "The excluded account was not found in this directory snapshot."), /*#__PURE__*/React.createElement(CaHiddenAccount, {
+    user: selected,
+    accountScope: accountScope
+  }), /*#__PURE__*/React.createElement("div", {
+    className: "ca-filters"
+  }, /*#__PURE__*/React.createElement("label", null, "Search by name, sign-in address or object ID", /*#__PURE__*/React.createElement("input", {
+    type: "search",
+    autoComplete: "off",
+    spellCheck: "false",
+    value: query,
+    onChange: e => {
+      search(e.target.value);
+      more(8);
+    }
+  })), /*#__PURE__*/React.createElement("p", {
+    role: "status"
+  }, results.length.toLocaleString(), " of ", users.length.toLocaleString(), " ", users.length === 1 ? 'user' : 'users')), /*#__PURE__*/React.createElement("div", {
+    className: "ca-people"
+  }, results.slice(0, limit).map(u => /*#__PURE__*/React.createElement("button", {
+    className: "btn",
+    key: u.id,
+    onClick: () => choose(u.id)
+  }, /*#__PURE__*/React.createElement("span", null, /*#__PURE__*/React.createElement("b", null, u.name || u.upn || u.id), /*#__PURE__*/React.createElement("small", null, u.upn || u.id)), /*#__PURE__*/React.createElement(CaAccountTags, {
+    user: u
+  }), /*#__PURE__*/React.createElement("span", {
+    "aria-hidden": "true"
+  }, "→")))), !results.length && /*#__PURE__*/React.createElement("p", null, "No users match the current filters."), results.length > limit && /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => more(limit + 20)
+  }, "Show 20 more"));
+}
+function CaUserReview({
+  user,
+  dir,
+  inventory,
+  navigate,
+  preview,
+  choose,
+  showAudience
+}) {
+  const heading = useRef(null);
+  useEffect(() => {
+    heading.current?.focus();
+  }, []);
+  const [filter, setFilter] = useState('');
+  const [matrix, showMatrix] = useState(false);
+  const {
+    matches,
+    groups,
+    roles,
+    valid
+  } = useMemo(() => CaUsers.analyze(user, dir, inventory), [user, dir, inventory]);
+  const enabled = inventory.policies.filter(p => p.enabled || preview && p.preview);
+  const statuses = ['In scope', 'Excluded', 'Needs verification', 'Not targeted'];
+  const byStatus = statuses.map(status => [status, enabled.filter(p => matches.get(p.id).status === status)]);
+  const visible = byStatus.filter(([status]) => !filter || filter === status).flatMap(([, items]) => items);
+  const other = inventory.policies.filter(p => !p.enabled && !(preview && p.preview));
+  const render = p => /*#__PURE__*/React.createElement(CaPolicy, {
+    inventory,
+    navigate,
+    p,
+    showAudience,
+    ...matches.get(p.id),
+    key: p.id,
+    assignment: true
+  });
+  return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("section", {
+    className: "card ca-person ca-results"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "ex-between"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "ca-profile"
+  }, /*#__PURE__*/React.createElement("span", null, /*#__PURE__*/React.createElement(ShellIcon, {
+    name: "person",
+    size: 24
+  })), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("h2", {
+    tabIndex: "-1",
+    ref: heading
+  }, user.name || user.upn || user.id, " ", user.enabled === 'False' && /*#__PURE__*/React.createElement(CaTag, null, "Account disabled")), /*#__PURE__*/React.createElement("p", null, [user.upn, user.type === 'Unknown' ? 'Type unknown' : user.type].filter(Boolean).join(' · ')))), /*#__PURE__*/React.createElement("div", {
+    className: "flex"
+  }, /*#__PURE__*/React.createElement("button", {
+    className: "btn",
+    onClick: () => showMatrix(!matrix)
+  }, matrix ? 'Policy assignments' : 'View control coverage'), choose && /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => choose('')
+  }, "Change user"))), /*#__PURE__*/React.createElement("div", {
+    className: "ca-compare"
+  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("b", null, /*#__PURE__*/React.createElement(ShellIcon, {
+    name: "groups"
+  }), " Policy and role groups"), /*#__PURE__*/React.createElement("p", null, groups.join(', ') || 'None confirmed')), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("b", null, /*#__PURE__*/React.createElement(ShellIcon, {
+    name: "shield"
+  }), " Active tenant-wide roles"), /*#__PURE__*/React.createElement("p", null, roles.join(', ') || (user.admin === 'Unknown' ? 'Admin status needs verification' : 'None assigned')))), /*#__PURE__*/React.createElement("small", {
+    className: "muted"
+  }, "Object ID · ", user.id), user.enabled === 'False' && /*#__PURE__*/React.createElement("p", null, "This account is disabled. Assignments show which policies would target the account if enabled."), !valid && /*#__PURE__*/React.createElement("p", {
+    className: "shell-warning"
+  }, "Membership data is incomplete for this account.")), matrix ? /*#__PURE__*/React.createElement(CaCoverage, {
+    inventory,
+    preview,
+    navigate,
+    matches,
+    showAudience
+  }) : /*#__PURE__*/React.createElement("section", {
+    className: "card ca-results ca-user-policies"
+  }, /*#__PURE__*/React.createElement("h2", null, preview ? 'Enabled and report-only policies' : 'Enabled policies'), /*#__PURE__*/React.createElement("div", {
+    className: "tabs",
+    role: "group",
+    "aria-label": "Filter user assignments"
+  }, [['', enabled], ...byStatus].map(([status, items]) => /*#__PURE__*/React.createElement("button", {
+    key: status,
+    "aria-pressed": filter === status,
+    onClick: () => setFilter(status)
+  }, status || 'All', " · ", items.length))), visible.map(render), !visible.length && /*#__PURE__*/React.createElement("p", null, "No policies in this selection."), !!other.length && /*#__PURE__*/React.createElement("details", {
+    className: "ca-help ca-inactive"
+  }, /*#__PURE__*/React.createElement("summary", null, "Not enforcing access · ", other.length, " ", preview ? 'disabled' : 'report-only or disabled'), other.map(render))));
+}
+function useCaDirectory(model) {
+  const src = model && ReportAssessment.sources(model).find(s => s.fileName === '05b-CA-User-Assignments.csv');
+  const table = ReportAssessment.tableFor(model, src);
+  const dir = useMemo(() => CaUsers.directory(src, table.rows), [src, table.rows]);
+  return {
+    src,
+    table,
+    dir
+  };
+}
+function CaDirectoryView({
+  model,
+  directory,
+  accounts,
+  refresh,
+  inventory,
+  navigate,
+  preview,
+  previewSwitch,
+  initial,
+  view,
+  showAudience,
+  simulateChange,
+  accountScope,
+  setAccountScope
+}) {
+  const {
+    src,
+    table,
+    dir
+  } = directory;
+  const [id, choose] = useState(initial?.userId?.toLowerCase() || '');
+  const [message, tell] = useState('');
+  const {
+    rows: users,
+    accountNote
+  } = accounts;
+  const selected = id && dir?.users.find(u => u.id === id);
+  const user = selected && caInScope(selected, accountScope) && selected;
+  async function attach(e) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const rows = await ReportAssessment.verify(src, file);
+      ReportAssessment.attached(model).set(src.sourceId, rows);
+      tell('Verified the directory snapshot.');
+      refresh();
+    } catch (err) {
+      tell(err.message);
+    }
+  }
+  return /*#__PURE__*/React.createElement(React.Fragment, null, message && /*#__PURE__*/React.createElement("p", {
+    role: "status"
+  }, message), table.local && /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => {
+      ReportAssessment.attached(model).delete(src.sourceId);
+      choose('');
+      tell('');
+      refresh();
+    }
+  }, "Detach user CSV"), !dir?.users.length ? /*#__PURE__*/React.createElement("div", {
+    className: "card ca-results"
+  }, /*#__PURE__*/React.createElement("h2", null, "User assignments unavailable"), src?.canAttach && !table.rows ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("p", null, "Choose this assessment’s 05b-CA-User-Assignments.csv. The report verifies the original file locally and forgets it on reload."), /*#__PURE__*/React.createElement("label", null, "Choose user CSV ", /*#__PURE__*/React.createElement("input", {
+    type: "file",
+    accept: ".csv",
+    onChange: attach
+  }))) : /*#__PURE__*/React.createElement("p", null, "Run a new Identity assessment to collect the user directory and policy-related memberships."), table.error && /*#__PURE__*/React.createElement("p", null, table.error)) : /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement(CaAccountFilters, {
+    accountScope,
+    setAccountScope,
+    previewSwitch,
+    count: users.length,
+    total: dir.users.length
+  }, accountNote), src.status !== 'Complete' && /*#__PURE__*/React.createElement("p", {
+    className: "shell-warning"
+  }, "Partial directory snapshot. Unresolved assignments need verification."), view === 'users' && /*#__PURE__*/React.createElement("p", {
+    className: "ca-context"
+  }, user ? 'In scope means the user matches the assignment. Apps, devices and other sign-in conditions still apply.' : 'Check direct assignments, nested groups and active tenant-wide roles. An exclusion overrides inclusion within the same policy.'), view === 'simulate' ? /*#__PURE__*/React.createElement(CaSimulation, {
+    dir,
+    inventory,
+    navigate,
+    initial,
+    showAudience,
+    accountScope
+  }) : view === 'audience' ? /*#__PURE__*/React.createElement(CaByPolicy, {
+    dir,
+    inventory,
+    navigate,
+    initial,
+    simulateChange,
+    accountScope
+  }) : user ? /*#__PURE__*/React.createElement(CaUserReview, {
+    user,
+    dir,
+    inventory,
+    navigate,
+    preview,
+    choose,
+    showAudience,
+    key: user.id
+  }) : /*#__PURE__*/React.createElement(CaUserPicker, {
+    users,
+    choose,
+    selected,
+    accountScope,
+    missing: !!id && !selected
+  })));
+}
+
 // Both the view and CSV use the production comparator rows. The per-record
 // index is optional. Never infer unchanged checks from absence in the change list.
 const ReportChanges = (() => {
@@ -4842,6 +7350,901 @@ function FindingMappings({
 }
 reportViews.compliance = CompliancePage;
 reportViews.mappings = FindingMappings;
+const caSymbols = {
+  Broad: 'checkCircle',
+  Covered: 'checkCircle',
+  'In scope': 'checkCircle',
+  Excluded: 'ban',
+  Exceptions: 'warning',
+  Limited: 'settings',
+  Optional: 'choice',
+  Partial: 'partial',
+  'No equivalent': 'warning',
+  'Report-only': 'preview',
+  'Needs verification': 'verify',
+  Unknown: 'verify',
+  'Not targeted': 'minus',
+  'No match': 'minus',
+  'Account disabled': 'ban',
+  'Loses coverage': 'warning',
+  'Gains coverage': 'shield',
+  'Still covered': 'checkCircle',
+  'Already covered': 'checkCircle',
+  'No change': 'minus'
+};
+const caLabels = {
+  coverage: {
+    Broad: 'Required',
+    Exceptions: 'Has exclusions',
+    Limited: 'Conditional',
+    Optional: 'One option',
+    'Needs verification': 'Verify scope'
+  },
+  assignment: {
+    'In scope': 'User in scope',
+    Excluded: 'User excluded',
+    'Needs verification': 'Verify user assignment',
+    'Not targeted': 'User not targeted'
+  },
+  projected: {
+    'In scope': 'Would include user',
+    Excluded: 'Would exclude user',
+    'Needs verification': 'Verify user assignment',
+    'Not targeted': 'User not targeted'
+  },
+  state: {
+    Enabled: 'Policy enabled',
+    Disabled: 'Policy disabled',
+    'Report-only': 'Report-only policy'
+  }
+};
+function caText(value, kind) {
+  return Object.hasOwn(caLabels[kind] || {}, value) ? caLabels[kind][value] : value;
+}
+function CaTag({
+  children,
+  kind
+}) {
+  return /*#__PURE__*/React.createElement("strong", {
+    className: "ca-tag",
+    "data-ca": children,
+    "data-kind": kind
+  }, kind === 'state' ? /*#__PURE__*/React.createElement("i", {
+    "aria-hidden": "true"
+  }) : Object.hasOwn(caSymbols, children) && /*#__PURE__*/React.createElement(ShellIcon, {
+    name: caSymbols[children],
+    size: 16
+  }), caText(children, kind));
+}
+function CaPolicy({
+  p,
+  inventory,
+  navigate,
+  note,
+  status,
+  assignment = false,
+  showAudience,
+  inventoryRow = false
+}) {
+  const {
+    d,
+    included,
+    excluded
+  } = p;
+  const {
+    src,
+    label
+  } = inventory;
+  const targets = list => list.map(({
+    kind,
+    id
+  }) => kind === 'Users' && CaAnalysis.all([id]) ? 'All users' : kind.replace(/s$/, '') + ' · ' + label(id)).join(', ');
+  const names = list => list.map(label).join(', ');
+  const pairs = [['Assigned to', targets(included)], ['Resources', names(d.includeApps)], ['User actions', names(d.userActions)], ['Authentication contexts', names(d.contexts)], ['Exclusions', targets(excluded)], ['Clients', d.clients.length ? d.clients.map(c => Object.hasOwn(CaAnalysis.clients, c) ? CaAnalysis.clients[c] : c).join(', ') : 'Unavailable'], ['Platforms', names(d.platforms)], ['Locations', names(d.locations)], ['Sign-in risk', names(d.signInRisk)], ['User risk', names(d.userRisk)], ...Object.entries(d.restrictions).map(([k, v]) => [ReportAssessment.label(k), v]), ['Guest inclusion', d.includeGuests], ['Guest exclusion', d.excludeGuests], ['Grant', p.grant], ['Session', p.session], ['Policy ID', p.id]].filter(([, v]) => v);
+  const showStatus = status && status !== CaAnalysis.states[p.state];
+  const state = /*#__PURE__*/React.createElement(CaTag, {
+    kind: "state"
+  }, CaAnalysis.states[p.state]);
+  return /*#__PURE__*/React.createElement("details", {
+    className: "ca-policy"
+  }, /*#__PURE__*/React.createElement("summary", null, /*#__PURE__*/React.createElement("span", {
+    className: "ca-policy-title"
+  }, /*#__PURE__*/React.createElement(ShellIcon, {
+    name: "down",
+    size: 17
+  }), /*#__PURE__*/React.createElement("b", null, p.name), !inventoryRow && state), /*#__PURE__*/React.createElement("span", {
+    className: "ca-controls"
+  }, p.grant && /*#__PURE__*/React.createElement("span", null, /*#__PURE__*/React.createElement("em", null, p.block ? 'Action' : 'Requires'), " ", p.grant), p.session && /*#__PURE__*/React.createElement("span", null, /*#__PURE__*/React.createElement("em", null, "Session"), " ", p.session.replaceAll('SignInFrequency:', 'Sign-in frequency ·').replaceAll('PersistentBrowser:', 'Persistent browser ·')), !p.grant && !p.session && 'No controls recorded'), (showStatus || note) && /*#__PURE__*/React.createElement("span", {
+    className: 'ca-reason' + (showStatus ? ' ca-decision' : '')
+  }, showStatus && /*#__PURE__*/React.createElement(CaTag, {
+    kind: !assignment ? 'coverage' : p.enabled ? 'assignment' : 'projected'
+  }, status), note && /*#__PURE__*/React.createElement("span", null, note)), inventoryRow && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("span", {
+    className: "ca-exclusion-count",
+    "data-any": !!excluded.length
+  }, ReportAssessment.count(excluded.length, 'exclusion')), state)), /*#__PURE__*/React.createElement(EvidencePairs, {
+    pairs: pairs
+  }), /*#__PURE__*/React.createElement("div", {
+    className: "flex"
+  }, showAudience && /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => showAudience(p.id)
+  }, "View users for this policy →"), /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => navigate('assessment', {
+      tab: 'sources',
+      sourceId: src.sourceId,
+      ordinal: p.index + 1
+    })
+  }, "Source record ", p.index + 1, " →")));
+}
+function CaSelect({
+  title,
+  value,
+  options,
+  change
+}) {
+  return /*#__PURE__*/React.createElement("label", null, title, /*#__PURE__*/React.createElement("select", {
+    value: value || '',
+    onChange: e => change(e.target.value)
+  }, options.map(([id, label]) => /*#__PURE__*/React.createElement("option", {
+    key: id,
+    value: id
+  }, label))));
+}
+function CaCoverage({
+  directory = {},
+  accounts,
+  inventory,
+  preview,
+  previewSwitch,
+  navigate,
+  initial,
+  matches,
+  showAudience,
+  showUser,
+  active,
+  accountScope = caDefaultScope,
+  setAccountScope
+}) {
+  const {
+    protections,
+    cell
+  } = CaAnalysis;
+  const [filters, set] = useState(initial?.filters || {});
+  const [selected, select] = useState(initial?.selected || []);
+  const explanation = useRef(null);
+  const requested = useRef(false);
+  function inspect(c) {
+    requested.current = true;
+    select([c.key, c.client]);
+  }
+  useLayoutEffect(() => {
+    if (!requested.current) return;
+    requested.current = false;
+    explanation.current?.focus({
+      preventScroll: true
+    });
+    explanation.current?.scrollIntoView({
+      block: 'start'
+    });
+  }, [selected]);
+  const {
+    policies,
+    label
+  } = inventory;
+  const assignments = new Map(),
+    apps = new Set(),
+    platforms = new Set(),
+    locations = new Set();
+  for (const p of policies) {
+    for (const {
+      kind,
+      id
+    } of [...p.included, ...p.excluded]) {
+      if (['Users', 'Groups', 'Roles'].includes(kind) && !CaAnalysis.all([id]) && id !== 'GuestsOrExternalUsers') assignments.set(kind + '|' + id, kind.slice(0, -1) + ' · ' + label(id));
+    }
+    for (const id of [...p.d.includeApps, ...p.d.excludeApps]) if (!CaAnalysis.all([id])) apps.add(id);
+    for (const id of [...p.d.platforms, ...p.d.excludePlatforms]) if (!CaAnalysis.all([id])) platforms.add(id);
+    for (const id of [...p.d.locations, ...p.d.excludeLocations]) if (!CaAnalysis.all([id])) locations.add(id);
+  }
+  const options = list => [...list].map(x => [x, label(x)]).sort((a, b) => a[1].localeCompare(b[1]));
+  const levels = [['', 'Any risk'], ['high', 'High'], ['medium', 'Medium'], ['low', 'Low'], ['none', 'None']];
+  const matrix = useMemo(() => Object.keys(protections).filter(key => !Object.hasOwn(CaAnalysis.extraControls, key) || policies.some(p => p.offers(key))).map((key, i) => ['browser', 'mobileAppsAndDesktopClients'].map((c, j) => ({
+    ...cell(policies, key, c, {
+      ...filters,
+      matches,
+      label
+    }, preview),
+    slot: i * 2 + j
+  }))), [policies, filters, matches, label, preview]);
+  const context = !matches && /*#__PURE__*/React.createElement(React.Fragment, null, active.filter(p => p.appPolicy).length, " of ", active.length, " ", preview ? 'selected' : 'enabled', " policies target user sign-ins to apps.");
+  const audience = accountScope.admin !== 'Both' ? 'All selected accounts' : !directory.dir?.users.length || accountScope.type === 'Both' ? 'All users' : accountScope.type === 'Guest' ? 'All guests' : 'All members';
+  return /*#__PURE__*/React.createElement(React.Fragment, null, context && (directory.dir?.users.length ? /*#__PURE__*/React.createElement(CaAccountFilters, {
+    accountScope,
+    setAccountScope,
+    previewSwitch,
+    count: accounts.rows.length,
+    total: directory.dir.users.length
+  }, context) : /*#__PURE__*/React.createElement("div", {
+    className: "ex-between"
+  }, /*#__PURE__*/React.createElement("p", {
+    className: "ca-context"
+  }, context), previewSwitch)), /*#__PURE__*/React.createElement("div", {
+    className: 'ca-filters ca-scope' + (matches ? ' ca-person-scope' : '')
+  }, !matches && /*#__PURE__*/React.createElement(CaSelect, {
+    title: "Identity assignment",
+    options: [['', audience], ...assignments],
+    value: filters.subject && filters.kind + '|' + filters.subject,
+    change: v => {
+      const [kind, subject] = v.split('|');
+      set({
+        ...filters,
+        kind,
+        subject
+      });
+    }
+  }), /*#__PURE__*/React.createElement(CaSelect, {
+    title: "Resource",
+    options: [['', 'All cloud apps'], ...options(apps)],
+    value: filters.app,
+    change: app => set({
+      ...filters,
+      app
+    })
+  }), /*#__PURE__*/React.createElement(CaSelect, {
+    title: "Platform",
+    options: [['', 'All platforms'], ...options(platforms)],
+    value: filters.platform,
+    change: platform => set({
+      ...filters,
+      platform
+    })
+  }), /*#__PURE__*/React.createElement(CaSelect, {
+    title: "Sign-in risk",
+    options: levels,
+    value: filters.risk,
+    change: risk => set({
+      ...filters,
+      risk
+    })
+  }), /*#__PURE__*/React.createElement(CaSelect, {
+    title: "User risk",
+    options: levels,
+    value: filters.userRisk,
+    change: userRisk => set({
+      ...filters,
+      userRisk
+    })
+  }), /*#__PURE__*/React.createElement(CaSelect, {
+    title: "Location",
+    options: [['', 'All locations'], ...options(locations)],
+    value: filters.location,
+    change: location => set({
+      ...filters,
+      location
+    })
+  }), /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => set({})
+  }, "Reset scope")), /*#__PURE__*/React.createElement(CaCoverageResults, {
+    key: JSON.stringify([filters, preview]),
+    directory,
+    inventory,
+    filters,
+    matches,
+    preview,
+    matrix,
+    selected,
+    inspect,
+    explanation,
+    navigate,
+    showAudience,
+    showUser,
+    accountScope
+  }));
+}
+function CaCoverageResults({
+  directory,
+  inventory,
+  filters,
+  matches,
+  preview,
+  matrix,
+  selected,
+  inspect,
+  explanation,
+  navigate,
+  showAudience,
+  showUser,
+  accountScope
+}) {
+  const {
+    clients,
+    protections
+  } = CaAnalysis;
+  const {
+    label
+  } = inventory;
+  const coverage = useCaCoverageScan({
+    directory,
+    inventory,
+    filters,
+    matches,
+    preview,
+    matrix,
+    accountScope
+  });
+  const {
+    hasDirectory,
+    rows,
+    totals,
+    disabled
+  } = coverage;
+  if (disabled && !rows.length) return /*#__PURE__*/React.createElement("section", {
+    className: "card ca-results",
+    role: "status"
+  }, /*#__PURE__*/React.createElement("h2", null, disabled === 1 ? 'The only matching account is disabled' : 'All matching accounts are disabled'), /*#__PURE__*/React.createElement("p", null, "Turn on ", /*#__PURE__*/React.createElement("b", null, "Include disabled accounts"), " to see modern and legacy coverage for ", ReportAssessment.count(disabled, 'account'), " in this scope."));
+  if (coverage.otherAdmin && !rows.length) return /*#__PURE__*/React.createElement("section", {
+    className: "card ca-results",
+    role: "status"
+  }, /*#__PURE__*/React.createElement("h2", null, "No confirmed ", accountScope.admin === 'Admin' ? 'admins' : 'non-admins', " match this selection"), /*#__PURE__*/React.createElement("p", null, "Choose ", /*#__PURE__*/React.createElement("b", null, "Both"), " under Admin status to review all matching accounts. ", coverage.accountNote), !!coverage.unverified && /*#__PURE__*/React.createElement("p", null, "Run a new Identity assessment with access to role assignments and group memberships to verify admin status."));
+  if (coverage.otherType && !rows.length) return /*#__PURE__*/React.createElement("section", {
+    className: "card ca-results",
+    role: "status"
+  }, /*#__PURE__*/React.createElement("h2", null, "No ", accountScope.type === 'Guest' ? 'guests' : 'members', " match this assignment"), /*#__PURE__*/React.createElement("p", null, "Choose ", /*#__PURE__*/React.createElement("b", null, "Both"), " under Account type or change the identity assignment. ", coverage.accountNote));
+  const current = matrix.flat().find(x => x.key === selected[0] && x.client === selected[1]);
+  const blocks = matrix.at(-1).find(c => c.client === selected[1]);
+  const outcome = c => c.status === 'No match' && !inventory.complete ? 'Unknown' : c.status;
+  const explanations = {
+    Broad: 'At least one policy requires this control across the selected scope.',
+    Exceptions: 'A policy targets the selected scope with explicit exceptions. Check who or what remains outside it.',
+    Limited: 'Matches depend on narrower assignments or conditions. Compare the restrictions below.',
+    Optional: 'This control is one possible way to satisfy a grant. Another choice may satisfy it.',
+    'Report-only': 'Only report-only policies match. They do not enforce this control.',
+    Excluded: 'Matching policies explicitly exclude this selection.',
+    'Needs verification': 'The user’s assignment cannot be confirmed from this snapshot.',
+    'No match': 'No matching policy was found for this control. Other controls may still apply.',
+    Unknown: 'Policy details are incomplete for this assessment.'
+  };
+  const summary = c => CaModern.summary(c, totals[c.slot], rows.length, preview);
+  const policies = current?.results.map(({
+    p,
+    status,
+    reasons,
+    exceptions,
+    out,
+    identity
+  }) => /*#__PURE__*/React.createElement(CaPolicy, {
+    inventory,
+    navigate,
+    p,
+    showAudience,
+    status,
+    key: p.id,
+    note: out || [identity?.note, ...reasons, exceptions.length ? 'Excludes ' + exceptions.map(x => label(x.id)).join(', ') : ''].filter(Boolean).join(' · ')
+  }));
+  return /*#__PURE__*/React.createElement("div", {
+    className: "ca-overview"
+  }, /*#__PURE__*/React.createElement("section", {
+    className: "ca-matrix card"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "ca-matrix-title"
+  }, /*#__PURE__*/React.createElement("h2", null, hasDirectory ? 'Modern client coverage' : 'What do modern sign-ins require?'), /*#__PURE__*/React.createElement("p", null, hasDirectory ? 'Select a count to see who’s missing a requirement and why.' : 'Choose a control to see the policies behind it.')), /*#__PURE__*/React.createElement("div", {
+    className: "table-wrap"
+  }, /*#__PURE__*/React.createElement("table", {
+    "aria-label": "Modern client requirements"
+  }, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, /*#__PURE__*/React.createElement("th", {
+    scope: "col"
+  }, "Control"), matrix[0].map(({
+    client
+  }, i) => /*#__PURE__*/React.createElement("th", {
+    key: client,
+    scope: "col",
+    "data-current": current?.client === client
+  }, /*#__PURE__*/React.createElement("span", null, /*#__PURE__*/React.createElement(ShellIcon, {
+    name: ['browser', 'devices'][i],
+    size: 17
+  }), clients[client]))))), /*#__PURE__*/React.createElement("tbody", null, matrix.map(row => /*#__PURE__*/React.createElement("tr", {
+    key: row[0].key,
+    "data-current": current?.key === row[0].key
+  }, /*#__PURE__*/React.createElement("th", {
+    scope: "row"
+  }, protections[row[0].key]), row.map(c => {
+    const status = outcome(c),
+      title = caText(status, 'coverage');
+    const count = totals && summary(c);
+    const text = count ? [count.headline, count.hint].filter(Boolean).join(' ') : hasDirectory ? 'Checking accounts' : title;
+    const name = [protections[c.key], clients[c.client], text].join(' · ');
+    return /*#__PURE__*/React.createElement("td", {
+      key: c.client,
+      "data-client": clients[c.client]
+    }, /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      "data-ca": status,
+      "data-tone": count?.tone,
+      "aria-pressed": c === current,
+      "aria-label": name,
+      title: hasDirectory ? name : name + ' — ' + explanations[status],
+      onClick: () => inspect(c)
+    }, count ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("span", null, count.tone === 'full' && /*#__PURE__*/React.createElement(ShellIcon, {
+      name: "checkCircle",
+      size: 16
+    }), count.headline), count.hint && /*#__PURE__*/React.createElement("small", null, " ", count.hint)) : hasDirectory ? '…' : /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement(ShellIcon, {
+      name: caSymbols[status],
+      size: 17
+    }), status !== 'No match' && /*#__PURE__*/React.createElement("span", null, title))));
+  })))))), hasDirectory ? /*#__PURE__*/React.createElement("small", null, directory.src.status !== 'Complete' && 'Partial directory. ', coverage.accountNote, "Coverage requires a mandatory control across the selected scope.") : /*#__PURE__*/React.createElement("small", null, !matches && 'Policy scope only. ', /*#__PURE__*/React.createElement(ShellIcon, {
+    name: "minus",
+    size: 17
+  }), " No matching policy for this control")), /*#__PURE__*/React.createElement(CaLegacyCoverage, {
+    directory,
+    coverage,
+    inventory,
+    matches,
+    preview,
+    navigate,
+    showAudience,
+    showUser,
+    selected: selected[1],
+    choose: client => inspect({
+      key: 'block',
+      client
+    }),
+    focus: explanation
+  }), current && /*#__PURE__*/React.createElement("section", {
+    className: "card ca-results ca-modern-detail",
+    key: current.slot
+  }, /*#__PURE__*/React.createElement("div", {
+    "aria-live": "polite",
+    ref: explanation,
+    tabIndex: "-1"
+  }, /*#__PURE__*/React.createElement("h2", null, protections[current.key], " · ", clients[current.client], " ", hasDirectory ? /*#__PURE__*/React.createElement("span", {
+    className: "ca-modern-total"
+  }, totals ? summary(current).headline : 'Checking accounts') : /*#__PURE__*/React.createElement(CaTag, {
+    kind: "coverage"
+  }, outcome(current))), /*#__PURE__*/React.createElement("p", null, !hasDirectory ? explanations[outcome(current)] : current.key === 'block' ? 'A block must apply across the selected scope to count. Allowing modern sign-ins can be intentional.' : 'Each account counts once. A second policy can cover an exclusion. Conditional or optional grants alone do not establish coverage.'), current.key !== 'block' && blocks.results.some(r => (r.p.enabled || preview) && !r.out) && /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => inspect(blocks)
+  }, "A block may take precedence. Inspect blocks →")), hasDirectory && totals && /*#__PURE__*/React.createElement(CaModernBreakdown, {
+    key: coverage.scopeKey,
+    cell: current,
+    coverage,
+    preview,
+    inventory,
+    navigate,
+    showAudience,
+    showUser
+  }), hasDirectory ? !!policies.length && /*#__PURE__*/React.createElement("details", {
+    className: "ca-help ca-inactive"
+  }, /*#__PURE__*/React.createElement("summary", null, "Review matching policies · ", policies.length), policies) : policies));
+}
+function CaPolicyInventory({
+  items,
+  inventory,
+  navigate,
+  showAudience
+}) {
+  return /*#__PURE__*/React.createElement("div", {
+    className: "card ca-inventory"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "ca-inventory-head",
+    "aria-hidden": "true"
+  }, /*#__PURE__*/React.createElement("span", null, "Policy"), /*#__PURE__*/React.createElement("span", null, "Controls"), /*#__PURE__*/React.createElement("span", null, "Scope"), /*#__PURE__*/React.createElement("span", null, "Exclusions"), /*#__PURE__*/React.createElement("span", null, "State"), /*#__PURE__*/React.createElement("span", null, "Audience")), items.map(({
+    p
+  }) => /*#__PURE__*/React.createElement("article", {
+    key: p.id
+  }, /*#__PURE__*/React.createElement(CaPolicy, {
+    inventoryRow: true,
+    p,
+    navigate,
+    inventory,
+    note: p.appPolicy ? (CaAnalysis.all(p.a.includeUsers) ? 'All users' : 'Selected identities') + ' · ' + (CaAnalysis.all(p.d.includeApps) ? 'All apps' : 'Selected apps') : 'Outside the user and app matrix'
+  }), /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    "aria-label": 'View users for ' + p.name,
+    onClick: () => showAudience(p.id)
+  }, "View users →"))));
+}
+function CaReviewList({
+  inventory,
+  active,
+  preview,
+  navigate,
+  view,
+  showScope,
+  showUser,
+  showAudience,
+  simulateChange,
+  focus
+}) {
+  const {
+    policies,
+    label
+  } = inventory;
+  const [query, search] = useState('');
+  const [filter, choose] = useState('');
+  const [limit, more] = useState(20);
+  const [target, setTarget] = useState(focus || '');
+  const {
+    states,
+    clients
+  } = CaAnalysis;
+  const pairView = view === 'overlap',
+    exceptions = view === 'exclusions';
+  const items = useMemo(() => {
+    if (pairView) return CaAnalysis.pairs(policies, preview);
+    if (exceptions) return active.flatMap(p => p.excluded.map((ex, index) => ({
+      p,
+      ...ex,
+      index,
+      type: ex.kind
+    })));
+    return policies.map(p => ({
+      p,
+      type: states[p.state]
+    }));
+  }, [view, active, preview, policies]);
+  const filtered = items.filter(({
+    p,
+    q,
+    type
+  }) => (!target || p.id === target || q?.id === target) && (!filter || filter === type) && (p.search.includes(query.toLowerCase()) || q?.search.includes(query.toLowerCase())));
+  const descriptions = {
+    overlap: 'A block wins wherever both policies apply. Otherwise all applicable policies must be satisfied. Similar controls may serve different purposes.',
+    exclusions: 'An exclusion affects only its own policy. Compare other policies with a similar requirement before deciding whether an exception leaves a gap.',
+    policies: 'Expand a policy to review assignments, exclusions, grants and session conditions. Open its source record to inspect the collected values.'
+  };
+  function exception(item) {
+    const {
+      kind,
+      id,
+      p
+    } = item;
+    const alternatives = CaAnalysis.alternatives(item, active);
+    return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("h3", null, label(id), " ", /*#__PURE__*/React.createElement(CaTag, null, kind)), label(id) !== id && /*#__PURE__*/React.createElement("small", {
+      className: "muted"
+    }, id), kind === 'Users' && !CaAnalysis.all([id]) && /*#__PURE__*/React.createElement("button", {
+      className: "shell-link",
+      onClick: () => showUser(id)
+    }, "Review this user →"), ['Users', 'Groups', 'Roles', 'Guests'].includes(kind) && /*#__PURE__*/React.createElement("button", {
+      className: "shell-link",
+      onClick: () => showAudience(p.id, true)
+    }, "Review all excluded users →"), /*#__PURE__*/React.createElement(CaPolicy, {
+      p,
+      navigate,
+      inventory,
+      note: "Excluded here"
+    }), p.enabled && /*#__PURE__*/React.createElement("button", {
+      className: "shell-link",
+      onClick: () => simulateChange(p.id, item.index)
+    }, "Simulate removing this exclusion →"), alternatives.length ? alternatives.map(({
+      key,
+      client,
+      candidates,
+      filters
+    }) => /*#__PURE__*/React.createElement("div", {
+      className: "ex-between ca-alternative",
+      key: key + client
+    }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("b", null, CaAnalysis.protections[key], " · ", clients[client]), /*#__PURE__*/React.createElement("p", null, candidates.length ? 'Possible coverage · ' + candidates.map(q => q.name).join(', ') : 'No alternative requirement found in the analyzed policies.')), /*#__PURE__*/React.createElement("button", {
+      className: "shell-link",
+      onClick: () => showScope({
+        filters,
+        selected: [key, client]
+      })
+    }, "Trace this exception →"))) : /*#__PURE__*/React.createElement("p", null, "Check the full assignment and sign-in conditions in Entra."));
+  }
+  return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("p", null, descriptions[view]), /*#__PURE__*/React.createElement("div", {
+    className: "ca-filters"
+  }, /*#__PURE__*/React.createElement("label", null, "Search policies", /*#__PURE__*/React.createElement("input", {
+    type: "search",
+    placeholder: "Policy, name or ID",
+    value: query,
+    onChange: e => {
+      search(e.target.value);
+      more(20);
+    }
+  })), /*#__PURE__*/React.createElement(CaSelect, {
+    title: pairView ? 'Interaction' : exceptions ? 'Exclusion type' : 'State',
+    value: filter,
+    options: [['', 'All'], ...[...new Set(items.map(i => i.type))].map(t => [t, t])],
+    change: v => {
+      choose(v);
+      more(20);
+    }
+  }), /*#__PURE__*/React.createElement(CaSelect, {
+    title: "Focus policy",
+    value: target,
+    options: [['', 'All policies'], ...policies.map(p => [p.id, p.name + ' · #' + (p.index + 1)])],
+    change: v => {
+      setTarget(v);
+      more(20);
+    }
+  }), /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => {
+      search('');
+      choose('');
+      setTarget('');
+      more(20);
+    }
+  }, "Reset filters")), /*#__PURE__*/React.createElement("strong", {
+    role: "status"
+  }, filtered.length, " of ", items.length, " ", pairView ? 'potential overlaps' : exceptions ? 'exclusion entries' : 'policies'), view === 'policies' ? !!filtered.length && /*#__PURE__*/React.createElement(CaPolicyInventory, {
+    items: filtered.slice(0, limit),
+    inventory,
+    navigate,
+    showAudience
+  }) : filtered.slice(0, limit).map((item, i) => {
+    const {
+      p,
+      q,
+      shared,
+      type
+    } = item;
+    return /*#__PURE__*/React.createElement("article", {
+      className: "card ca-results",
+      key: JSON.stringify([p.id, q?.id, item.kind, item.id, i])
+    }, pairView ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+      className: "flex"
+    }, /*#__PURE__*/React.createElement(CaTag, null, type), /*#__PURE__*/React.createElement("span", null, shared.map(k => clients[k]).join(' · '))), /*#__PURE__*/React.createElement("div", {
+      className: "ca-compare"
+    }, [p, q].map(policy => /*#__PURE__*/React.createElement(CaPolicy, {
+      key: policy.id,
+      p: policy,
+      inventory,
+      navigate
+    }))), /*#__PURE__*/React.createElement("p", null, type === 'Block takes precedence' ? 'If both apply, ' + (p.block ? p.name : q.name) + ' blocks access even if the other requirements are met.' : type === 'Similar controls' ? 'Compare assignments and exclusions before treating these as duplicates.' : type === 'Different sessions' ? 'Compare reauthentication intervals and persistent browser settings for inconsistent session behavior.' : 'If both apply, meet the requirements of both policies. OR choices apply within each policy.')) : exception(item));
+  }), filtered.length > limit && /*#__PURE__*/React.createElement("button", {
+    className: "btn",
+    onClick: () => more(limit + 20)
+  }, "Show 20 more"), !filtered.length && /*#__PURE__*/React.createElement("p", {
+    className: "card"
+  }, "No matching entries in the available policy details."));
+}
+function CaSummary({
+  inventory,
+  directory,
+  users
+}) {
+  const {
+    policies,
+    complete
+  } = inventory;
+  // Each user belongs to two independent breakdowns. Never infer a negative
+  // role result from a missing inventory or collapse an unknown type into Member.
+  const counts = useMemo(() => {
+    const totals = {
+      Member: 0,
+      Guest: 0,
+      Admin: 0,
+      'Non-admin': 0
+    };
+    for (const user of users || []) {
+      if (user.type !== 'Unknown') totals[user.type]++;
+      if (user.admin !== 'Unknown') totals[user.admin]++;
+    }
+    return totals;
+  }, [users]);
+  const selected = users?.length ?? 0;
+  const unknownType = selected - counts.Member - counts.Guest;
+  const unknownAdmin = selected - counts.Admin - counts['Non-admin'];
+  function metrics(items) {
+    return /*#__PURE__*/React.createElement("dl", null, items.map(([label, value]) => /*#__PURE__*/React.createElement("div", {
+      key: label
+    }, /*#__PURE__*/React.createElement("dt", null, label), /*#__PURE__*/React.createElement("dd", null, value.toLocaleString()))));
+  }
+  return /*#__PURE__*/React.createElement("div", {
+    className: "ca-stats card"
+  }, /*#__PURE__*/React.createElement("section", {
+    className: "ca-policy-stats"
+  }, /*#__PURE__*/React.createElement("header", null, /*#__PURE__*/React.createElement("h2", null, /*#__PURE__*/React.createElement(ShellIcon, {
+    name: "shield"
+  }), "Policy status"), /*#__PURE__*/React.createElement("span", null, policies.length.toLocaleString(), " ", !complete && 'readable ', policies.length === 1 ? 'policy' : 'policies')), metrics([['Enabled', policies.filter(p => p.enabled).length], ['Report-only', policies.filter(p => p.preview).length], ['Disabled', policies.filter(p => p.state === 'disabled').length], ['Enabled with exclusions', policies.filter(p => p.enabled && p.excluded.length).length]])), /*#__PURE__*/React.createElement("section", {
+    className: "ca-account-stats",
+    "aria-live": "polite",
+    "aria-atomic": "true"
+  }, /*#__PURE__*/React.createElement("header", null, /*#__PURE__*/React.createElement("h2", null, /*#__PURE__*/React.createElement(ShellIcon, {
+    name: "groups"
+  }), "Accounts matching filters"), users && /*#__PURE__*/React.createElement("span", null, selected.toLocaleString(), " of ", directory.dir.users.length.toLocaleString(), " selected")), users ? /*#__PURE__*/React.createElement(React.Fragment, null, metrics([['Members', counts.Member], ['Guests', counts.Guest], ['Admins', counts.Admin], ['Non-admins', counts['Non-admin']]]), (directory.src.status !== 'Complete' || unknownType > 0 || unknownAdmin > 0) && /*#__PURE__*/React.createElement("p", null, [directory.src.status !== 'Complete' && 'Partial directory', unknownType > 0 && unknownType.toLocaleString() + ' with unknown account type', unknownAdmin > 0 && unknownAdmin.toLocaleString() + ' with unverified admin status'].filter(Boolean).join(' · '))) : /*#__PURE__*/React.createElement("p", null, "Account counts unavailable. ", directory.src?.canAttach && !directory.table.rows ? 'Open By user to load the directory CSV.' : 'Run an Identity assessment to collect user assignments.')));
+}
+function ConditionalAccessPage({
+  model,
+  navigate,
+  route
+}) {
+  const [revision, refresh] = React.useReducer(n => n + 1, 0);
+  const [message, tell] = useState('');
+  const [preview, simulate] = useState(false);
+  const [accountScope, setAccountScope] = useState(caDefaultScope);
+  const [view, tab] = useState(route.caView || 'coverage');
+  const [initial, selectScope] = useState(null);
+  const inventory = useMemo(() => CaAnalysis.inventory(model), [model, revision]);
+  const directory = useCaDirectory(model);
+  const accounts = useCaAccountScope(directory.dir?.users.length ? directory.dir.users : undefined, accountScope);
+  const {
+    policies,
+    src,
+    table,
+    complete
+  } = inventory;
+  const active = useMemo(() => policies.filter(p => p.enabled || preview && p.preview), [policies, preview]);
+  const checks = model.findings.filter(r => /^CA-/.test(r.checkId) && !r.hidden);
+  const states = Array.isArray(model.data.ca) ? model.data.ca : [];
+  const empty = !states.length && !src?.rowCount && model.findings.some(r => /^ENTRA-CA-002(?:\.\d+)?$/.test(r.checkId) && r.status === 'Info' && String(r.current) === '0');
+  const tabs = {
+    coverage: 'Coverage',
+    users: 'By user',
+    audience: 'By policy',
+    simulate: 'Simulate',
+    exclusions: 'Exclusions',
+    overlap: 'Potential overlaps',
+    policies: 'Policies'
+  };
+  const canPreview = !['policies', 'audience', 'simulate'].includes(view);
+  const previewSwitch = canPreview && /*#__PURE__*/React.createElement(CaSwitch, {
+    className: "ca-preview",
+    checked: preview,
+    change: simulate
+  }, "Preview report-only as enabled");
+  const directoryView = ['users', 'audience', 'simulate'].includes(view);
+  const showAudience = (policyId, excluded = false) => {
+    selectScope({
+      policyId,
+      excluded
+    });
+    tab('audience');
+  };
+  const simulateChange = (policyId, index) => {
+    selectScope({
+      policyId,
+      index
+    });
+    tab('simulate');
+  };
+  const go = key => {
+    tab(key);
+    selectScope(null);
+  };
+  async function attach(e) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const rows = await ReportAssessment.verify(src, file);
+      ReportAssessment.attached(model).set(src.sourceId, rows);
+      tell('Verified the original policy inventory.');
+      refresh();
+    } catch (err) {
+      tell(err.message);
+    }
+  }
+  return /*#__PURE__*/React.createElement("section", {
+    className: "ca-page"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "ex-between"
+  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("p", {
+    className: "eyebrow"
+  }, "Policy review"), /*#__PURE__*/React.createElement("h1", null, "Conditional Access")), /*#__PURE__*/React.createElement("div", {
+    className: "flex"
+  }, !!checks.length && /*#__PURE__*/React.createElement("button", {
+    className: "btn",
+    onClick: () => ReportAssessment.explore(navigate, checks, 'Conditional Access')
+  }, "Review ", ReportAssessment.count(checks.length, 'finding'), " →"), src?.readable && /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => navigate('assessment', {
+      tab: 'sources',
+      sourceId: src.sourceId
+    })
+  }, "View policy source data →"))), table.local && /*#__PURE__*/React.createElement("div", {
+    className: "flex"
+  }, "Verified local file · Reloading removes this data.", /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => {
+      ReportAssessment.attached(model).delete(src.sourceId);
+      refresh();
+      tell('');
+    }
+  }, "Detach file")), message && /*#__PURE__*/React.createElement("p", {
+    role: "status"
+  }, message), empty ? /*#__PURE__*/React.createElement("p", {
+    className: "card"
+  }, "The Entra assessment recorded zero Conditional Access policies. Check Security Defaults and the related findings.") : !policies.length ? /*#__PURE__*/React.createElement("div", {
+    className: "card ca-results"
+  }, /*#__PURE__*/React.createElement("h2", null, "Policy details unavailable"), src?.canAttach && !table.rows && src.headers.includes('PolicyDetails') ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("p", null, "Choose this run’s 05-Conditional-Access.csv to analyze coverage locally. The report checks its hash before use."), /*#__PURE__*/React.createElement("label", null, "Choose policy CSV ", /*#__PURE__*/React.createElement("input", {
+    type: "file",
+    accept: ".csv",
+    onChange: attach
+  }))) : /*#__PURE__*/React.createElement("p", null, "Run the Entra assessment with this version to collect policy assignments and controls. Names and states alone cannot establish coverage."), table.error && /*#__PURE__*/React.createElement("p", null, table.error), !!states.length && /*#__PURE__*/React.createElement("details", null, /*#__PURE__*/React.createElement("summary", null, "Recorded inventory · ", states.length), states.map((p, i) => /*#__PURE__*/React.createElement("p", {
+    key: i
+  }, p.DisplayName, " · ", p.State)))) : /*#__PURE__*/React.createElement(React.Fragment, null, !complete && /*#__PURE__*/React.createElement("p", {
+    className: "shell-warning",
+    role: "alert"
+  }, "Incomplete policy inventory. Showing ", policies.length, " readable records of ", src.rowCount, ". Missing matches are inconclusive."), /*#__PURE__*/React.createElement(CaSummary, {
+    inventory,
+    directory,
+    users: accounts.rows
+  }), /*#__PURE__*/React.createElement("div", {
+    className: "tabs",
+    role: "group",
+    "aria-label": "Policy analysis"
+  }, Object.entries(tabs).map(([id, title]) => /*#__PURE__*/React.createElement("button", {
+    key: id,
+    "aria-pressed": view === id,
+    onClick: () => go(id)
+  }, title))), view !== 'coverage' && !directoryView && previewSwitch, preview && canPreview && /*#__PURE__*/React.createElement("p", {
+    role: "status",
+    className: "shell-warning"
+  }, "Preview includes report-only policies. Recorded states and assessment scores are unchanged."), view === 'coverage' ? /*#__PURE__*/React.createElement(CaCoverage, {
+    directory,
+    accounts,
+    inventory,
+    preview,
+    previewSwitch,
+    navigate,
+    initial,
+    showAudience,
+    active,
+    accountScope,
+    setAccountScope,
+    showUser: userId => {
+      selectScope({
+        userId
+      });
+      tab('users');
+    }
+  }) : directoryView ? /*#__PURE__*/React.createElement(CaDirectoryView, {
+    key: view,
+    model,
+    directory,
+    accounts,
+    refresh,
+    inventory,
+    navigate,
+    preview,
+    previewSwitch,
+    initial,
+    view,
+    showAudience,
+    simulateChange,
+    accountScope,
+    setAccountScope
+  }) : /*#__PURE__*/React.createElement(CaReviewList, {
+    key: view,
+    view,
+    inventory,
+    active,
+    preview,
+    navigate,
+    showAudience,
+    simulateChange,
+    focus: route.caView === view ? route.policyId : '',
+    showUser: userId => {
+      selectScope({
+        userId
+      });
+      tab('users');
+    },
+    showScope: s => {
+      selectScope(s);
+      tab('coverage');
+    }
+  }), /*#__PURE__*/React.createElement("details", {
+    className: "card ca-help"
+  }, /*#__PURE__*/React.createElement("summary", null, "How to interpret coverage and overlaps"), /*#__PURE__*/React.createElement("p", null, "Policy counts use recorded states. Enabled policies with exclusions are part of the enabled total. The account summary groups the same filtered accounts twice, by account type and by admin status. Identity assignments and sign-in conditions can narrow coverage further."), /*#__PURE__*/React.createElement("p", null, "Modern coverage counts accounts with at least one policy requiring that control across the selected scope. An exclusion from one policy can be covered by another. Select a count to see the accounts and reasons. Accounts blocked across the scope appear separately. A missing block for modern clients can be intentional. Without user assignments the grid shows the broadest policy scope for each control."), /*#__PURE__*/React.createElement("p", null, "These counts describe the recorded configuration. Conditional policies apply only in some circumstances. Optional grants allow another choice. Unresolved assignments need verification. Coverage, By user, By policy and Simulate share account type, admin status and disabled account filters. Account type comes from the directory. ", /*#__PURE__*/React.createElement("b", null, "Both"), " includes accounts whose type is unknown. Guest and external user policy conditions may still need verification. The report cannot confirm what happened during a sign-in."), /*#__PURE__*/React.createElement("p", null, "Admin status uses all recorded active tenant-wide Entra directory roles, including read-only roles and roles granted through groups. Eligible roles awaiting activation and assignments scoped to an app or administrative unit do not count. If the snapshot cannot verify admin status, the account appears only under ", /*#__PURE__*/React.createElement("b", null, "Both"), ". A new Identity assessment can refresh role data."), /*#__PURE__*/React.createElement("p", null, "For legacy clients, each account counts once per client. The report checks for an explicit block first, then for a mandatory requirement that basic authentication cannot satisfy. A limited or unresolved rule does not establish a block across the selection. ", /*#__PURE__*/React.createElement("a", {
+    href: "https://learn.microsoft.com/en-us/entra/identity/conditional-access/concept-conditional-access-conditions#client-apps",
+    target: "_blank",
+    rel: "noopener noreferrer"
+  }, "Microsoft’s client app guidance"), " explains basic authentication."), /*#__PURE__*/React.createElement("p", null, "Each exclusion applies within one policy. The analysis checks common client types, app IDs, platform and risk selections, and direct assignments. It treats unresolved group, role, guest, location and device conditions as possible intersections. App suites are compared by recorded identifier. Authentication strengths count toward MFA only for recognized built-in MFA strengths or an explicit MFA requirement."), /*#__PURE__*/React.createElement("p", null, "Use ", /*#__PURE__*/React.createElement("a", {
+    href: "https://learn.microsoft.com/en-us/entra/identity/conditional-access/what-if-tool",
+    target: "_blank",
+    rel: "noopener noreferrer"
+  }, "Entra What If"), " for a specific sign-in. Review ", /*#__PURE__*/React.createElement("a", {
+    href: "https://learn.microsoft.com/en-us/entra/identity/conditional-access/concept-conditional-access-policies",
+    target: "_blank",
+    rel: "noopener noreferrer"
+  }, "policy evaluation"), " before changing access."))));
+}
+reportViews['conditional-access'] = ConditionalAccessPage;
 
 // Each delivery format has its own data boundary. In particular, the brief does
 // not clone report HTML, scripts or user-supplied strings.
@@ -5200,6 +8603,17 @@ const ReportEvidence = (() => {
       }];
     });
   }
+  function caReview(row) {
+    if (row.status !== 'Review' || !/^CA-(MFA-ADMIN|MFA-ALL|LEGACYAUTH)-001(?:\.\d+)?$/.test(row.checkId)) return;
+    const raw = decode(row.evidence?.raw);
+    if (!Array.isArray(raw?.PolicyScopes)) return;
+    const scopes = raw.PolicyScopes.filter(s => typeof s?.PolicyName === 'string' && s.Exclusions && Object.values(s.Exclusions).some(ids => Array.isArray(ids) && ids.length));
+    if (!scopes.length) return;
+    return {
+      scopes,
+      label: raw.ReviewReason === 'Exclusions' ? 'Review exclusions' : 'Review scope and exclusions'
+    };
+  }
   function details(row) {
     const e = row.evidence || {};
     const observed = present(e.observedValue) ? e.observedValue : row.current;
@@ -5225,9 +8639,38 @@ const ReportEvidence = (() => {
     grants,
     text,
     present,
-    related
+    related,
+    caReview
   };
 })();
+function CaExclusionEvidence({
+  review,
+  model,
+  navigate
+}) {
+  const {
+    label,
+    policies
+  } = useMemo(() => CaAnalysis.inventory(model), [model]);
+  return /*#__PURE__*/React.createElement("section", {
+    className: "ex-note"
+  }, /*#__PURE__*/React.createElement("h3", null, "Policy exclusions"), review.scopes.map((s, i) => {
+    const match = policies.find(p => p.id === s.PolicyId);
+    const pairs = Object.entries(s.Exclusions).filter(([, ids]) => Array.isArray(ids) && ids.length).map(([kind, ids]) => [kind, ids.map(id => typeof id === 'string' && label(id) !== id ? label(id) + ' · ' + id : id)]);
+    if (s.OtherGaps?.length) pairs.push(['Other scope limits', s.OtherGaps]);
+    return /*#__PURE__*/React.createElement("div", {
+      key: i
+    }, /*#__PURE__*/React.createElement("strong", null, s.PolicyName), /*#__PURE__*/React.createElement(EvidencePairs, {
+      pairs: pairs
+    }), match && /*#__PURE__*/React.createElement("button", {
+      className: "shell-link",
+      onClick: () => navigate('conditional-access', {
+        caView: 'exclusions',
+        policyId: match.id
+      })
+    }, "Check other policies for coverage →"));
+  }));
+}
 function GrantComparison({
   grants
 }) {
@@ -5296,6 +8739,7 @@ function RecordedEvidence({
     grants,
     list
   } = ReportEvidence.details(row);
+  const review = ReportEvidence.caReview(row);
   const admin = /^ENTRA-ADMIN-004(?:\.\d+)?$/.test(row.checkId);
   const related = useMemo(() => {
     if (!admin) return [];
@@ -5323,6 +8767,10 @@ function RecordedEvidence({
     key: item
   }, item)))) : null, /*#__PURE__*/React.createElement(EvidencePairs, {
     pairs: [...(!grants && !list ? [['Observed value', summary]] : []), ...(ReportEvidence.present(expected) ? [['Expected value', expected]] : [])]
+  }), review && /*#__PURE__*/React.createElement(CaExclusionEvidence, {
+    review,
+    model,
+    navigate
   }), fields.length > 0 && /*#__PURE__*/React.createElement("section", null, /*#__PURE__*/React.createElement("h3", null, "Recorded details"), /*#__PURE__*/React.createElement(EvidencePairs, {
     pairs: fields
   })), hasGuide && /*#__PURE__*/React.createElement("section", {
@@ -5884,7 +9332,7 @@ function ExplorePage(props) {
   }), /*#__PURE__*/React.createElement("button", {
     className: "ex-evidence",
     onClick: () => pageLink(row, 'evidence')
-  }, "Evidence →")) : key === 'controlId' ? /*#__PURE__*/React.createElement(ExploreControl, {
+  }, ReportEvidence.caReview(row)?.label || 'Evidence', " →")) : key === 'controlId' ? /*#__PURE__*/React.createElement(ExploreControl, {
     model,
     row,
     filters,
@@ -6015,7 +9463,8 @@ function FindingGuidance({
 function FindingOverview({
   row,
   selectTab,
-  plan
+  plan,
+  navigate
 }) {
   const {
     grants,
@@ -6025,6 +9474,7 @@ function FindingOverview({
   } = ReportEvidence.details(row);
   const refs = ReportFinding.references(row);
   const note = row.decision;
+  const review = ReportEvidence.caReview(row);
   const planning = plan?.[row.instanceId] || {};
   const pairs = [['Current', grants ? grants.count + ' grants across ' + grants.apps.length + ' apps' : list?.heading || (observed === '' ? 'Empty value' : observed ?? 'No observation recorded')], ['Recommended', expected], ['Owner', planning.owner || row.owner], ['Ticket', planning.ticket || row.ticket], ReportFinding.risk(row), ['Rationale', row.rationale], ['Category', row.category], ['Effort', row.effort], ['Section', row.section]].filter(([, v]) => ReportEvidence.present(v));
   return /*#__PURE__*/React.createElement("div", {
@@ -6033,8 +9483,16 @@ function FindingOverview({
     className: "ex-note"
   }, /*#__PURE__*/React.createElement("strong", null, "Configured by design"), /*#__PURE__*/React.createElement("p", null, row.intentRationale)), note && /*#__PURE__*/React.createElement("section", {
     className: "ex-note"
-  }, /*#__PURE__*/React.createElement("strong", null, note.type, " · ", note.state), /*#__PURE__*/React.createElement("p", null, note.justification), /*#__PURE__*/React.createElement("small", null, note.approvedBy, " ", note.expiresAt && ' · Expires ' + note.expiresAt)), /*#__PURE__*/React.createElement(EvidencePairs, {
-    pairs: pairs
+  }, /*#__PURE__*/React.createElement("strong", null, note.type, " · ", note.state), /*#__PURE__*/React.createElement("p", null, note.justification), /*#__PURE__*/React.createElement("small", null, note.approvedBy, " ", note.expiresAt && ' · Expires ' + note.expiresAt)), review && /*#__PURE__*/React.createElement("section", {
+    className: "ex-note"
+  }, /*#__PURE__*/React.createElement("h3", null, "Policy enabled"), /*#__PURE__*/React.createElement("p", null, observed), /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => selectTab('evidence')
+  }, "See exclusions by policy →")), /^CA-/.test(row.checkId) && /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => navigate('conditional-access')
+  }, "Review Conditional Access coverage and overlaps →"), /*#__PURE__*/React.createElement(EvidencePairs, {
+    pairs: review ? pairs.slice(1) : pairs
   }), (grants || list) && /*#__PURE__*/React.createElement("button", {
     className: "shell-link",
     onClick: () => selectTab('evidence')
@@ -6061,6 +9519,7 @@ function ExploreFinding(props) {
     navigate
   } = props;
   const position = ids.indexOf(row.instanceId);
+  const review = ReportEvidence.caReview(row);
   const tabs = {
     finding: 'Finding',
     evidence: 'Evidence',
@@ -6082,8 +9541,9 @@ function ExploreFinding(props) {
   }, row.domain || row.section, " · ", row.checkId), /*#__PURE__*/React.createElement("h2", null, row.setting), /*#__PURE__*/React.createElement("div", {
     className: "flex"
   }, /*#__PURE__*/React.createElement("strong", {
+    className: review && 'ca-review',
     "data-result": row.status
-  }, row.status), /*#__PURE__*/React.createElement("span", null, row.severity), ReportExplore.sequence(row) !== 'none' && /*#__PURE__*/React.createElement("span", null, ReportExplore.lanes[ReportExplore.sequence(row)], row.actionable && row.effort && ' · ' + row.effort + ' effort')), /*#__PURE__*/React.createElement("div", {
+  }, review?.label || row.status), /*#__PURE__*/React.createElement("span", null, row.severity, review && ' control'), ReportExplore.sequence(row) !== 'none' && /*#__PURE__*/React.createElement("span", null, review ? 'Verify ' + ReportExplore.lanes[ReportExplore.sequence(row)].toLowerCase() : ReportExplore.lanes[ReportExplore.sequence(row)], !review && row.actionable && row.effort && ' · ' + row.effort + ' effort')), /*#__PURE__*/React.createElement("div", {
     className: "flex"
   }, !row.isIndicator && reportViews.actions && /*#__PURE__*/React.createElement("button", {
     className: "btn primary",
@@ -6488,7 +9948,7 @@ const ReportPlan = (() => {
   const decisionFields = ['checkId', 'setting', 'type', 'observedValue', 'approvedBy', 'evidence', 'justification', 'approvedAt', 'expiresAt'];
   const only = (input, fields) => input && typeof input === 'object' && !Array.isArray(input) && Object.keys(input).every(key => fields.includes(key));
   const guid = id => typeof id === 'string' && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id);
-  const action = row => kinds[row.status] || 'Review';
+  const action = row => ReportEvidence.caReview(row)?.label || kinds[row.status] || 'Review';
   function normalize(input, model) {
     const keys = id => model.get(id) ? [id] : model.byCheck(id).map(r => r.instanceId);
     const hiddenFindings = new Set();

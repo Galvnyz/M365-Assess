@@ -256,7 +256,7 @@ function ExplorePage(props) {
                 <ExploreMatch value={row.setting || row.checkId} query={query}/></button>
                 <small><ExploreMatch value={row.checkId} query={query}/>{row.decision && ' · ' + row.decision.type + ' (' + row.decision.state + ')'}</small>
                 {searching && <ExploreMatchContext entry={rows[i+offset]} fields={fields} query={query}/>}
-                <button className="ex-evidence" onClick={() => pageLink(row,'evidence')}>Evidence →</button></>
+                <button className="ex-evidence" onClick={() => pageLink(row,'evidence')}>{ReportEvidence.caReview(row)?.label || 'Evidence'} →</button></>
                 : key === 'controlId' ? <ExploreControl {...{model,row,filters,query}} focus={route.focus} open={pageLink}/>
                 : <span data-result={key === 'status' ? row.status : undefined}><ExploreMatch value={cells[key] || '—'} query={query}/></span>}
             </td>)}</tr>)}</tbody></table></div>

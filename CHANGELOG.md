@@ -32,6 +32,37 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ### Changed
 
+- **Conditional Access policy review.** The HTML report now compares coverage
+  by client, assignment, resource, platform, location and risk. Inspect
+  exclusions, compare potential overlaps and preview report-only policies.
+  **By user** explains each policy assignment and exclusion using direct
+  targeting, nested group membership and active tenant-wide roles. Open the
+  selected user's control coverage to check for other applicable policies.
+  **By policy** lists users, explains exclusions and checks whether other
+  enabled policies cover the same controls and clients. Modern client
+  coverage counts users per control and opens a searchable list of gaps,
+  conditional requirements, unresolved assignments and covering policies.
+  **Coverage**, **By user**, **By policy** and **Simulate** share account
+  filters for counts, searches, drilldowns and impact estimates. The summary
+  shows recorded policy states alongside selected accounts grouped by
+  member or guest and admin or non-admin status. Choose
+  **Members only**, **Guests only** or **Both** and combine with **Admins only**,
+  **Non-admins only** or **Both**. The shared filter panel defaults to **Both**
+  for each and leaves **Include disabled accounts** off. Admin status uses
+  active tenant-wide Entra directory roles, including group assignments and
+  roles outside CA policies. Only **Both** includes unverified admin status.
+  **Policies** uses compact, expandable rows with direct links to users.
+  Policy state and user assignment have separate labels.
+  **Simulate** previews disabling a policy or removing one exclusion and
+  shows the before-and-after requirements for each user. Legacy client
+  counts distinguish explicit blocks from MFA or device requirements
+  that basic authentication cannot satisfy.
+  The Identity section now produces a sensitive directory snapshot in
+  `05b-CA-User-Assignments.csv` using existing Graph read permissions.
+  New Entra assessments collect the policy details needed for this view.
+  Admin MFA, all-user MFA and legacy authentication findings identify
+  exclusions by policy. An enabled MFA policy that excludes an admin role
+  now prompts review instead of reporting a missing policy.
 - **Per-user MFA is now checked automatically.** `ENTRA-PERUSER-001` (CIS
   5.1.2.1) read no per-user MFA data and always reported Review. It now reads
   every enabled account's legacy per-user MFA state from Microsoft Graph
