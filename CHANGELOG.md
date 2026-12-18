@@ -251,6 +251,16 @@ OSCAL exports, assessment gates and drift alerts to automated runs.
 
 ### Fixed
 
+- **Collection gaps found in live runs are closed**. Microsoft Forms phishing protection
+  and Bing search are read from their real Graph property names, so FORMS-CONFIG-004 is no
+  longer a false Fail and FORMS-CONFIG-006 is evaluated. Teams chat resource-specific consent
+  is read from the beta app settings resource that carries it. Communication compliance is
+  read with `Get-SupervisoryReviewPolicyV2`; when the account cannot see that cmdlet, the
+  check names the Communication Compliance role group it needs. LinkedIn account connections
+  has no Graph read API and is now a manual check with the portal path. The Copilot policy
+  checks get the delegated `CopilotPolicySettings.Read` scope they need. An empty sign-in
+  lookup for an emergency access account no longer marks the Entra collector incomplete, and
+  the `Get-LabelPolicy` "Force Validate not set" warning is no longer logged.
 - **`-CompactReport` works with `-ReportMode Legacy` again**. The switch, which `-QuickScan` also
   turns on, only reached the six-view report. The legacy report now leaves out the
   overview, posture, scoring, trend, framework, domain and appendix sections, says so in a
