@@ -663,12 +663,43 @@ try {
             -Remediation 'Create break-glass emergency access accounts with the Global Administrator role.'
     }
     else {
-        $members = Get-MgDirectoryRoleMemberAsUser -DirectoryRoleId $role.Id -All -ErrorAction Stop
+        $members = @(Get-MgDirectoryRoleMemberAsUser -DirectoryRoleId $role.Id -All -ErrorAction Stop)
         $detectedAccounts = @()
         $confidenceLevel = 'None'
 
+        # #1243: break-glass accounts are often Global Admin through a
+        # role-assignable group or a PIM eligibility rather than a direct
+        # active assignment, and were then invisible here, so the CA-exclusion
+        # fallback picked a named personal admin instead. Name matching also
+        # covers users who get the role through a group or are eligible for it.
+        $nameCandidates = [System.Collections.Generic.List[object]]::new()
+        foreach ($m in $members) { $nameCandidates.Add($m) }
+        try {
+            $roleGroups = Invoke-MgGraphRequest -Method GET -Uri "/v1.0/directoryRoles/$($role.Id)/members/microsoft.graph.group?`$select=id" -ErrorAction Stop
+            foreach ($g in @($roleGroups['value'])) {
+                if (-not $g -or -not $g['id']) { continue }
+                $groupUsers = Invoke-MgGraphRequest -Method GET -Uri "/v1.0/groups/$($g['id'])/transitiveMembers/microsoft.graph.user?`$select=id,displayName,userPrincipalName" -ErrorAction Stop
+                foreach ($u in @($groupUsers['value'])) {
+                    if ($u) { $nameCandidates.Add([PSCustomObject]@{ Id = $u['id']; DisplayName = $u['displayName']; UserPrincipalName = $u['userPrincipalName'] }) }
+                }
+            }
+        }
+        catch { Write-Verbose "Could not expand group members of Global Administrator: $_" }
+        try {
+            $eligible = Invoke-MgGraphRequest -Method GET -Uri "/v1.0/roleManagement/directory/roleEligibilitySchedules?`$filter=roleDefinitionId eq '$globalAdminRoleId'&`$expand=principal" -ErrorAction Stop
+            foreach ($e in @($eligible['value'])) {
+                $principal = $e['principal']
+                if ($principal -and "$($principal['@odata.type'])" -eq '#microsoft.graph.user') {
+                    $nameCandidates.Add([PSCustomObject]@{ Id = $principal['id']; DisplayName = $principal['displayName']; UserPrincipalName = $principal['userPrincipalName'] })
+                }
+            }
+        }
+        catch { Write-Verbose "Could not read Global Administrator eligibilities: $_" }
+        $seenCandidateIds = [System.Collections.Generic.HashSet[string]]::new()
+        $nameCandidates = @($nameCandidates | Where-Object { $_ -and $seenCandidateIds.Add("$($_.Id)") })
+
         # Method 1: Name pattern matching (high confidence)
-        foreach ($member in $members) {
+        foreach ($member in $nameCandidates) {
             foreach ($pattern in $breakGlassPatterns) {
                 if ($member.DisplayName -match $pattern -or $member.UserPrincipalName -match $pattern) {
                     $detectedAccounts += "$($member.DisplayName) ($($member.UserPrincipalName)) [name match]"

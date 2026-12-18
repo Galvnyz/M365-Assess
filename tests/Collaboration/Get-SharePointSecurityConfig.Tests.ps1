@@ -842,3 +842,93 @@ Describe 'Get-SharePointSecurityConfig' {
         Remove-Item Function:\Update-CheckProgress -ErrorAction SilentlyContinue
     }
 }
+
+
+Describe 'Get-SharePointSecurityConfig - settings not returned (#1245)' {
+    BeforeAll {
+        # Stub the progress function so Add-Setting's guard passes
+        function global:Update-CheckProgress {
+            param($CheckId, $Setting, $Status)
+        }
+
+        # Stub Get-MgContext so the connection check passes
+        function Get-MgContext { return @{ TenantId = 'test-tenant-id' } }
+
+        # Mock Invoke-MgGraphRequest with realistic SharePoint settings
+        Mock Invoke-MgGraphRequest {
+            param($Method, $Uri)
+            switch -Wildcard ($Uri) {
+                '*/v1.0/admin/sharepoint/settings' {
+                    return @{
+                        sharingCapability              = 'existingExternalUserSharingOnly'
+                        isResharingByExternalUsersEnabled = $false
+                        sharingDomainRestrictionMode    = 'allowList'
+                        isUnmanagedSyncClientRestricted = $true
+                        isMacSyncAppEnabled             = $false
+                        isLoopEnabled                   = $false
+                        oneDriveLoopSharingCapability   = 'disabled'
+                        defaultSharingLinkType          = 'specificPeople'
+                        defaultLinkPermission           = 'view'
+                        isLegacyAuthProtocolsEnabled      = $false
+                    }
+                }
+                '*/v1.0/policies/activityBasedTimeoutPolicies' {
+                    return @{ value = @(
+                        @{ id = 'policy-1'; displayName = 'Idle Timeout Policy' }
+                    )}
+                }
+                '*/beta/admin/sharepoint/settings' {
+                    return @{
+                        isB2BIntegrationEnabled        = $true
+                        oneDriveSharingCapability      = 'existingExternalUserSharingOnly'
+                        disallowInfectedFileDownload   = $true
+                        sharingCapability              = 'existingExternalUserSharingOnly'
+                    }
+                }
+                '*/v1.0/sites*' {
+                    return @{ value = @(
+                        [PSCustomObject]@{ id = '1'; displayName = 'Team Site'; sharingCapability = 'existingExternalUserSharingOnly'; webUrl = 'https://tenant.sharepoint.com/sites/team' }
+                        [PSCustomObject]@{ id = '2'; displayName = 'Finance'; sharingCapability = 'disabled'; webUrl = 'https://tenant.sharepoint.com/sites/finance' }
+                    )}
+                }
+                '*/v1.0/identity/conditionalAccess/policies' {
+                    return @{ value = @(
+                        @{
+                            id          = 'ca-policy-1'
+                            displayName = 'Require MFA for All Apps'
+                            state       = 'enabled'
+                            conditions  = @{
+                                applications = @{ includeApplications = @('All') }
+                            }
+                        }
+                    )}
+                }
+                default {
+                    return @{ value = @() }
+                }
+            }
+        }
+
+        # Run the collector by dot-sourcing it
+        . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
+        . "$PSScriptRoot/../../src/M365-Assess/Collaboration/Get-SharePointSecurityConfig.ps1"
+    }
+
+    It 'reports unread settings as Unknown, not Warning' {
+        foreach ($id in 'SPO-SHARING-005', 'SPO-SHARING-006') {
+            ($settings | Where-Object { $_.CheckId -like "$id*" }).Status | Should -Be 'Unknown' -Because "$id was not returned"
+        }
+    }
+
+    It 'reports the Graph-unreadable security group restriction as Review' {
+        ($settings | Where-Object { $_.CheckId -like 'SPO-SHARING-008*' }).Status | Should -Be 'Review'
+    }
+
+    It 'leaves no Could not verify Warning rows' {
+        @($settings | Where-Object { $_.Status -eq 'Warning' -and $_.CurrentValue -like 'Could not verify*' }) | Should -BeNullOrEmpty
+    }
+
+    AfterAll {
+        Remove-Item Function:\Update-CheckProgress -ErrorAction SilentlyContinue
+    }
+}

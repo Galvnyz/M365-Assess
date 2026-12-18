@@ -18,15 +18,17 @@ Describe 'EntraCopilotChecks (#1139, #1141, #1142, #1143)' {
                 [ValidateSet('Licensed', 'Unlicensed', 'Denied')][string]$Scenario = 'Licensed',
                 [string]$AuthType = 'Delegated',
                 [hashtable]$Policy = @{},
-                [ValidateSet('Mixed', 'MicrosoftOnly', 'Agent365', 'Denied')][string]$Catalog = 'MicrosoftOnly'
+                [ValidateSet('Mixed', 'MicrosoftOnly', 'Agent365', 'Denied', 'BadRequest')][string]$Catalog = 'MicrosoftOnly',
+                [string]$Environment = 'Global'
             )
             $script:fxScenario = $Scenario
             $script:fxPolicy = $Policy
             $script:fxCatalog = $Catalog
             $script:fxAuthType = $AuthType
+            $script:fxEnvironment = $Environment
 
             # Local stub: the collector is dot-sourced below, so it resolves this one.
-            function Get-MgContext { [CmdletBinding()] param() [PSCustomObject]@{ AuthType = $script:fxAuthType } }
+            function Get-MgContext { [CmdletBinding()] param() [PSCustomObject]@{ AuthType = $script:fxAuthType; Environment = $script:fxEnvironment } }
             Mock Invoke-MgGraphRequest {
                 param($Method, $Uri)
                 if ($Uri -like '*/subscribedSkus*') {
@@ -59,6 +61,7 @@ Describe 'EntraCopilotChecks (#1139, #1141, #1142, #1143)' {
                     switch ($script:fxCatalog) {
                         'Agent365' { throw 'Forbidden: Customer must be a licensed for Agent 365 in order to use Agent 365 Graph APIs' }
                         'Denied'   { throw 'Response status code does not indicate success: Forbidden (Forbidden).' }
+                        'BadRequest' { throw 'Response status code does not indicate success: BadRequest (Bad Request).' }
                     }
                     $pkgs = @(@{ displayName = 'Researcher'; type = 'microsoft'; publisher = 'Microsoft'; isBlocked = $false; availableTo = 'allowedForAll' })
                     if ($script:fxCatalog -eq 'Mixed') {
@@ -93,6 +96,9 @@ Describe 'EntraCopilotChecks (#1139, #1141, #1142, #1143)' {
         $script:appOnlyGaps = $script:lastGaps
         $script:policyDenied = Invoke-CopilotCheck -Scenario Licensed -Policy @{ 'microsoft.copilot.allowwebsearch' = 'e403'; 'microsoft.copilot.harmfulcontentprotections' = 'e404' }
         $script:policyDeniedGaps = $script:lastGaps
+        $script:gccHigh     = Invoke-CopilotCheck -Scenario Unlicensed -Catalog BadRequest -Environment USGov
+        $script:gccHighGaps = $script:lastGaps
+        $script:commercialBad = Invoke-CopilotCheck -Scenario Unlicensed -Catalog BadRequest -Environment Global
     }
 
     Context 'Licence inventory' {
@@ -180,6 +186,17 @@ Describe 'EntraCopilotChecks (#1139, #1141, #1142, #1143)' {
 
         It 'reports NotLicensed when the catalog needs an Agent 365 licence' {
             ($script:mixedPolicy | Where-Object Setting -EQ 'Copilot Agent Inventory').Status | Should -Be 'NotLicensed'
+        }
+
+        It 'reports NotApplicable when GCC High / DoD answer 400 for the catalog (#1244)' {
+            $row = $script:gccHigh | Where-Object Setting -EQ 'Copilot Agent Inventory'
+            $row.Status | Should -Be 'NotApplicable'
+            $row.CurrentValue | Should -Match 'not available in the USGov cloud'
+            $script:gccHighGaps.ContainsKey('COPILOT-AGENTS-001') | Should -BeFalse
+        }
+
+        It 'keeps an evidence gap for a 400 in the commercial cloud' {
+            ($script:commercialBad | Where-Object Setting -EQ 'Copilot Agent Inventory').Status | Should -Not -Be 'NotApplicable'
         }
 
         It 'registers an evidence gap when the catalog read is denied' {

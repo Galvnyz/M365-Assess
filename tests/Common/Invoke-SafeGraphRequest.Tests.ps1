@@ -175,6 +175,12 @@ Describe 'Invoke-SafeGraphRequest' {
             Get-GraphRetryDelay -ErrorRecord $errorRecord -Attempt 3 | Should -Be 8
         }
 
+        It 'treats 502 Bad Gateway as transient (#1244)' {
+            $errorRecord = $null
+            try { throw 'Response status code does not indicate success: BadGateway (Bad Gateway).' } catch { $errorRecord = $_ }
+            Get-GraphRetryDelay -ErrorRecord $errorRecord -Attempt 1 | Should -Be 2
+        }
+
         It 'caps the backoff at 60 seconds' {
             $errorRecord = $null
             try { throw 'ServiceUnavailable (503)' } catch { $errorRecord = $_ }

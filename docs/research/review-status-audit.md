@@ -309,3 +309,17 @@ Review ceiling 100 → 99, Skipped ceiling 36 → 33.
   registers an evidence gap naming the module instead.
 - TEAMS-REPORTING-001 was a static Review. It now grades
   `AllowSecurityEndUserReporting` from `Get-CsTeamsMessagingPolicy`.
+
+### SharePoint "Could not verify" rows (December 2026, #1245)
+
+Review ceiling 37 → 38.
+
+- `Collaboration/Get-SharePointSecurityConfig.ps1`: SPO-SESSION-001,
+  SPO-SHARING-005, SPO-SHARING-006, SPO-B2B-001 and SPO-MALWARE-002 reported
+  **Warning** with "Could not verify" when the setting wasn't returned or the
+  call failed. A setting that wasn't read says nothing about the tenant, so each
+  now registers an evidence gap (Unknown) first. No literal Unknown is added.
+- SPO-SHARING-008 ("Allow only users in specific security groups to share
+  externally") is not exposed by Microsoft Graph, so it can never be read here.
+  It was a permanent Warning, which counted against the score on every tenant.
+  It is now **Review** (a manual check), which is the one new literal Review.

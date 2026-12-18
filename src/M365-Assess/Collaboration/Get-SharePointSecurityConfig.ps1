@@ -348,6 +348,8 @@ try {
 }
 catch {
     Write-Warning "Could not check idle session timeout: $_"
+    # Unread setting: no conclusion, so Unknown instead of Warning (#1245)
+    Register-EvidenceGap -Source 'idle session sign-out policy' -Reason "$_" -CheckId 'SPO-SESSION-001' -Category 'Sync & Access' -SettingName @{ 'SPO-SESSION-001' = 'Idle Session Timeout Policy' }
     $settingParams = @{
         Category         = 'Sync & Access'
         Setting          = 'Idle Session Timeout Policy'
@@ -403,6 +405,8 @@ try {
     $guestExpDays = $spoSettings['externalUserExpireInDays']
 
     if ($null -eq $guestExpRequired) {
+        # Unread setting: no conclusion, so Unknown instead of Warning (#1245)
+        Register-EvidenceGap -Source 'SharePoint tenant settings' -Reason 'externalUserExpirationRequired was not returned' -CheckId 'SPO-SHARING-005' -Category 'External Sharing' -SettingName @{ 'SPO-SHARING-005' = 'Guest Access Expiration' }
         $settingParams = @{
             Category         = 'External Sharing'
             Setting          = 'Guest Access Expiration'
@@ -444,6 +448,8 @@ try {
     $emailAttestDays = $spoSettings['emailAttestationReAuthDays']
 
     if ($null -eq $emailAttestation) {
+        # Unread setting: no conclusion, so Unknown instead of Warning (#1245)
+        Register-EvidenceGap -Source 'SharePoint tenant settings' -Reason 'emailAttestationRequired was not returned' -CheckId 'SPO-SHARING-006' -Category 'External Sharing' -SettingName @{ 'SPO-SHARING-006' = 'Reauthentication with Verification Code' }
         $settingParams = @{
             Category         = 'External Sharing'
             Setting          = 'Reauthentication with Verification Code'
@@ -582,6 +588,8 @@ try {
         Add-Setting @settingParams
     }
     else {
+        # Unread setting: no conclusion, so Unknown instead of Warning (#1245)
+        Register-EvidenceGap -Source 'SharePoint tenant settings (beta)' -Reason 'isB2BIntegrationEnabled was not returned' -CheckId 'SPO-B2B-001' -Category 'Authentication' -SettingName @{ 'SPO-B2B-001' = 'SharePoint B2B Integration' }
         $settingParams = @{
             Category         = 'Authentication'
             Setting          = 'SharePoint B2B Integration'
@@ -669,6 +677,8 @@ try {
         Add-Setting @settingParams
     }
     else {
+        # Unread setting: no conclusion, so Unknown instead of Warning (#1245)
+        Register-EvidenceGap -Source 'SharePoint tenant settings (beta)' -Reason 'disallowInfectedFileDownload was not returned' -CheckId 'SPO-MALWARE-002' -Category 'Malware Protection' -SettingName @{ 'SPO-MALWARE-002' = 'Infected File Download Blocked' }
         $settingParams = @{
             Category         = 'Malware Protection'
             Setting          = 'Infected File Download Blocked'
@@ -690,13 +700,14 @@ catch {
 # ------------------------------------------------------------------
 try {
     Write-Verbose "Checking external sharing security group restriction..."
-    # Security group sharing restriction is not exposed via Graph API — always warn
+    # Security group sharing restriction is not exposed via Graph API — manual review
     $settingParams = @{
         Category         = 'Sharing'
         Setting          = 'External Sharing Restricted by Security Group'
-        CurrentValue     = 'Could not verify — Graph API does not expose this setting'
+        CurrentValue     = 'Not readable through Microsoft Graph; verify in the SharePoint admin center'
         RecommendedValue = 'Enabled (specific security groups only)'
-        Status           = 'Warning'
+        # Never readable by API: a manual check (Review), not a finding (#1245)
+        Status           = 'Review'
         CheckId          = 'SPO-SHARING-008'
         Remediation      = 'Verify in SharePoint Admin Center or use Get-SPOTenant. SharePoint admin center > Policies > Sharing > More external sharing settings > "Allow only users in specific security groups to share externally".'
     }

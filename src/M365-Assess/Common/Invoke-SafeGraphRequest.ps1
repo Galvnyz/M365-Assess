@@ -202,9 +202,12 @@ function Get-GraphRetryDelay {
         $statusCode = 503
     } elseif ($statusCode -eq 0 -and $exception.Message -match 'GatewayTimeout|\b504\b') {
         $statusCode = 504
+    } elseif ($statusCode -eq 0 -and $exception.Message -match 'BadGateway|\b502\b') {
+        $statusCode = 502
     }
 
-    if ($statusCode -notin @(429, 503, 504)) { return $null }
+    # 502 Bad Gateway is a transient front-end failure too (#1244).
+    if ($statusCode -notin @(429, 502, 503, 504)) { return $null }
 
     # Honor Retry-After when the response surfaces it.
     try {
