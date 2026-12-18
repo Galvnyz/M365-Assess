@@ -219,7 +219,7 @@ if ($results.Count -eq 0) {
 Write-Verbose "Total items found: $($results.Count)"
 
 if ($OutputPath) {
-    $results | Export-Csv -Path $OutputPath -NoTypeInformation -Encoding UTF8
+    $results | Export-Csv -Path $OutputPath -Encoding UTF8
     Write-Output "Exported $($results.Count) DLP/label items to $OutputPath"
 }
 else {

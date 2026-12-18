@@ -8,21 +8,21 @@ Describe 'Not-evaluated checks across generated artifacts' {
         $folder = Join-Path $TestDrive 'not-evaluated'
         $null = New-Item -ItemType Directory -Path $folder
         [PSCustomObject]@{TenantId='11111111-1111-1111-1111-111111111111';OrgDisplayName='Fixture';DefaultDomain='example.test'} |
-            Export-Csv "$folder/01-Tenant-Info.csv" -NoTypeInformation
+            Export-Csv "$folder/01-Tenant-Info.csv"
         @(
             [PSCustomObject]@{Section='Identity';Collector='Entra Security Config';FileName='07b-Entra-Security-Config.csv';Status='Partial';Items=2;Error='Could not read groups'},
             [PSCustomObject]@{Section='Email';Collector='EXO Security Config';FileName='11b-EXO-Security-Config.csv';Status='Failed';Items=2;Error='Exchange Online not connected'}
-        ) | Export-Csv "$folder/_Assessment-Summary.csv" -NoTypeInformation
+        ) | Export-Csv "$folder/_Assessment-Summary.csv"
 
         $notEvaluated = @{ CurrentValue = 'Not evaluated: collection error'; RecommendedValue = ''; Status = 'Unknown'; Remediation = 'Resolve the collection problem.'; Limitations = 'Not evaluated: fixture problem' }
         @(
             [PSCustomObject]@{CheckId='ENTRA-SECDEFAULT-001.1';Setting='Security Defaults Enabled';Category='Identity';Status='Fail';CurrentValue='False';RecommendedValue='True';Remediation='Enable';Limitations=''}
             [PSCustomObject](@{CheckId='ENTRA-GROUP-001.1';Setting='Group creation';Category='Groups'} + $notEvaluated)
-        ) | Export-Csv "$folder/07b-Entra-Security-Config.csv" -NoTypeInformation
+        ) | Export-Csv "$folder/07b-Entra-Security-Config.csv"
         @(
             [PSCustomObject](@{CheckId='EXO-AUTH-001.1';Setting='Modern authentication';Category='Authentication'} + $notEvaluated)
             [PSCustomObject](@{CheckId='EXO-AUDIT-001.1';Setting='Organization auditing';Category='Audit'} + $notEvaluated)
-        ) | Export-Csv "$folder/11b-EXO-Security-Config.csv" -NoTypeInformation
+        ) | Export-Csv "$folder/11b-EXO-Security-Config.csv"
 
         $null = & "$common/Export-AssessmentReport.ps1" -AssessmentFolder $folder
         $script:bridge = Get-Content "$folder/_Assessment.json" -Raw | ConvertFrom-Json

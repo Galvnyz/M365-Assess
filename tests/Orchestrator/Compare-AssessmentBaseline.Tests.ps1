@@ -41,7 +41,7 @@ Describe 'Compare-AssessmentBaseline' {
             # Current CSV
             @(
                 [PSCustomObject]@{ CheckId = 'ENTRA-MFA-001'; Setting = 'MFA required'; Status = 'Fail'; CurrentValue = 'Disabled'; Category = 'Identity' }
-            ) | Export-Csv -Path (Join-Path -Path $script:currentFolder -ChildPath '10a-Entra-Security-Config.csv') -NoTypeInformation -Encoding UTF8
+            ) | Export-Csv -Path (Join-Path -Path $script:currentFolder -ChildPath '10a-Entra-Security-Config.csv') -Encoding UTF8
         }
 
         It 'should detect a Regressed change' {
@@ -70,7 +70,7 @@ Describe 'Compare-AssessmentBaseline' {
 
             @(
                 [PSCustomObject]@{ CheckId = 'ENTRA-CA-001'; Setting = 'CA policy'; Status = 'Pass'; CurrentValue = 'Enabled'; Category = 'Access' }
-            ) | Export-Csv -Path (Join-Path -Path $currentDir -ChildPath '11a-CA-Security-Config.csv') -NoTypeInformation -Encoding UTF8
+            ) | Export-Csv -Path (Join-Path -Path $currentDir -ChildPath '11a-CA-Security-Config.csv') -Encoding UTF8
 
             $script:improvedResult = @(Compare-AssessmentBaseline -AssessmentFolder $currentDir -BaselineFolder $baselineDir)
         }
@@ -102,7 +102,7 @@ Describe 'Compare-AssessmentBaseline' {
             @(
                 [PSCustomObject]@{ CheckId = 'ENTRA-OLD-001'; Setting = 'Old check'; Status = 'Pass'; CurrentValue = 'Yes'; Category = 'Identity' }
                 [PSCustomObject]@{ CheckId = 'ENTRA-NEW-001'; Setting = 'New check'; Status = 'Pass'; CurrentValue = 'Yes'; Category = 'Identity' }
-            ) | Export-Csv -Path (Join-Path -Path $currentDir -ChildPath '10a-Entra-Security-Config.csv') -NoTypeInformation -Encoding UTF8
+            ) | Export-Csv -Path (Join-Path -Path $currentDir -ChildPath '10a-Entra-Security-Config.csv') -Encoding UTF8
 
             $script:newResult = @(Compare-AssessmentBaseline -AssessmentFolder $currentDir -BaselineFolder $baselineDir)
         }
@@ -133,7 +133,7 @@ Describe 'Compare-AssessmentBaseline' {
             # Current CSV has no checks (empty-ish — just headers — but no rows that would match)
             @(
                 [PSCustomObject]@{ CheckId = 'ENTRA-MFA-001'; Setting = 'MFA'; Status = 'Pass'; CurrentValue = 'Yes'; Category = 'Identity' }
-            ) | Export-Csv -Path (Join-Path -Path $currentDir -ChildPath '10a-Entra-Security-Config.csv') -NoTypeInformation -Encoding UTF8
+            ) | Export-Csv -Path (Join-Path -Path $currentDir -ChildPath '10a-Entra-Security-Config.csv') -Encoding UTF8
 
             $script:removedResult = @(Compare-AssessmentBaseline -AssessmentFolder $currentDir -BaselineFolder $baselineDir)
         }
@@ -162,7 +162,7 @@ Describe 'Compare-AssessmentBaseline' {
 
             @(
                 [PSCustomObject]@{ CheckId = 'EXO-SPF-001'; Setting = 'SPF record'; Status = 'Pass'; CurrentValue = 'v=spf1 include:new.com ~all'; Category = 'Email' }
-            ) | Export-Csv -Path (Join-Path -Path $currentDir -ChildPath '15a-EXO-Security-Config.csv') -NoTypeInformation -Encoding UTF8
+            ) | Export-Csv -Path (Join-Path -Path $currentDir -ChildPath '15a-EXO-Security-Config.csv') -Encoding UTF8
 
             $script:modifiedResult = @(Compare-AssessmentBaseline -AssessmentFolder $currentDir -BaselineFolder $baselineDir)
         }
@@ -192,7 +192,7 @@ Describe 'Compare-AssessmentBaseline' {
 
             @(
                 [PSCustomObject]@{ CheckId = 'ENTRA-PIM-001'; Setting = 'PIM'; Status = 'Pass'; CurrentValue = 'Enabled'; Category = 'Identity' }
-            ) | Export-Csv -Path (Join-Path -Path $currentDir -ChildPath '10a-Entra-Security-Config.csv') -NoTypeInformation -Encoding UTF8
+            ) | Export-Csv -Path (Join-Path -Path $currentDir -ChildPath '10a-Entra-Security-Config.csv') -Encoding UTF8
         }
 
         It 'should return an empty result for identical checks' {
@@ -218,7 +218,7 @@ Describe 'Compare-AssessmentBaseline' {
 
             @(
                 [PSCustomObject]@{ CheckId = 'EXO-DKIM-001'; Setting = 'DKIM'; Status = 'Fail'; CurrentValue = 'Disabled'; Category = 'Email' }
-            ) | Export-Csv -Path (Join-Path -Path $currentDir -ChildPath '15b-Exchange-Online-Security-Config.csv') -NoTypeInformation -Encoding UTF8
+            ) | Export-Csv -Path (Join-Path -Path $currentDir -ChildPath '15b-Exchange-Online-Security-Config.csv') -Encoding UTF8
         }
 
         It 'should strip numeric prefix and Security-Config suffix from filename' {
@@ -243,7 +243,7 @@ Describe 'Compare-AssessmentBaseline' {
                     Set-Content -Path (Join-Path $baselineDir 'manifest.json') -Encoding UTF8
                 ConvertTo-Json -InputObject @($Previous) -Depth 5 |
                     Set-Content -Path (Join-Path $baselineDir '08-CA-Security-Config.json') -Encoding UTF8
-                @($Current) | Export-Csv -Path (Join-Path $currentDir '08-CA-Security-Config.csv') -NoTypeInformation -Encoding UTF8
+                @($Current) | Export-Csv -Path (Join-Path $currentDir '08-CA-Security-Config.csv') -Encoding UTF8
                 @(Compare-AssessmentBaseline -AssessmentFolder $currentDir -BaselineFolder $baselineDir -RegistryVersion $CurrentVersion)
             }
             $script:threePolicies = @(

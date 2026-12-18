@@ -117,7 +117,7 @@ foreach ($mbx in $allMailboxes) {
 Write-Verbose "Inventory complete: $($results.Count) mailboxes processed"
 
 if ($OutputPath) {
-    $results | Export-Csv -Path $OutputPath -NoTypeInformation -Encoding UTF8
+    $results | Export-Csv -Path $OutputPath -Encoding UTF8
     Write-Output "Exported mailbox inventory ($($results.Count) mailboxes) to $OutputPath"
 }
 else {

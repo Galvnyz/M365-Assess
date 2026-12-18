@@ -1529,7 +1529,7 @@ $summaryCsvPath = Join-Path -Path $assessmentFolder -ChildPath "_Assessment-Summ
 # CSV parsers (pandas read_csv comment='#', PowerShell Import-Csv trips on
 # them but 99% of actual consumers use Excel/Python/Power BI which handle it).
 $summaryHeader = "# M365-Assess v$($script:AssessmentVersion) -- generated $((Get-Date).ToUniversalTime().ToString('o'))"
-$summaryCsvBody = $summaryResults | ConvertTo-Csv -NoTypeInformation
+$summaryCsvBody = $summaryResults | ConvertTo-Csv
 Set-Content -Path $summaryCsvPath -Value (@($summaryHeader) + @($summaryCsvBody)) -Encoding UTF8
 
 # ------------------------------------------------------------------

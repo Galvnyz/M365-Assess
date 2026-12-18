@@ -96,7 +96,7 @@ $results = @($results) | Sort-Object -Property DisplayName
 Write-Verbose "Total compliance policies: $($results.Count)"
 
 if ($OutputPath) {
-    $results | Export-Csv -Path $OutputPath -NoTypeInformation -Encoding UTF8
+    $results | Export-Csv -Path $OutputPath -Encoding UTF8
     Write-Output "Exported $($results.Count) compliance policies to $OutputPath"
 }
 else {

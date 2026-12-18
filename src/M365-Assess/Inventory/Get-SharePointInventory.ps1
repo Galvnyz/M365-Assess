@@ -220,7 +220,7 @@ if (-not $usedDirectApi) {
 # Output
 # ------------------------------------------------------------------
 if ($OutputPath) {
-    $results | Export-Csv -Path $OutputPath -NoTypeInformation -Encoding UTF8
+    $results | Export-Csv -Path $OutputPath -Encoding UTF8
     Write-Output "Exported SharePoint inventory ($($results.Count) sites) to $OutputPath"
 }
 else {

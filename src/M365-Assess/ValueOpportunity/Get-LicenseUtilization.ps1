@@ -60,7 +60,7 @@ function Get-LicenseUtilization {
     }
 
     if ($OutputPath) {
-        $results | Export-Csv -Path $OutputPath -NoTypeInformation -Encoding UTF8
+        $results | Export-Csv -Path $OutputPath -Encoding UTF8
         Write-Output "Exported license utilization ($($results.Count) features) to $OutputPath"
     }
     else {

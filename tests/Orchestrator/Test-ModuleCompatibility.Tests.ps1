@@ -65,7 +65,7 @@ Describe 'Test-ModuleCompatibility' {
         }
     }
 
-    Context 'when Graph module is missing (NonInteractive)' {
+    Context 'when Graph module is missing' {
         BeforeAll {
             Mock Get-Module { $null } -ParameterFilter { $Name -eq 'Microsoft.Graph.Authentication' }
             Mock Get-Module {
@@ -85,6 +85,22 @@ Describe 'Test-ModuleCompatibility' {
         It 'should write an error' {
             Test-ModuleCompatibility -Section @('Identity') -SectionServiceMap $sectionServiceMap -NonInteractive
             Should -Invoke Write-Error -Times 1
+        }
+
+        It 'renders an aligned issue banner and distinguishes required and recommended modules' {
+            Test-ModuleCompatibility -Section Identity -SectionServiceMap $sectionServiceMap -NonInteractive
+            Should -Invoke Write-Host -ParameterFilter { $Object -match '^  ╔═{58}╗$' }
+            Should -Invoke Write-Host -ParameterFilter { $Object -eq ('  ║  {0,-56}║' -f 'Module Issues Detected') }
+            Should -Invoke Write-Host -ParameterFilter { $Object -match '^  ╚═{58}╝$' }
+            Should -Invoke Write-Host -ParameterFilter { $Object -eq '    ✗ Microsoft.Graph.Authentication -- not installed' }
+            Should -Invoke Write-Host -ParameterFilter { $Object -like '    ⚠ ImportExcel *' }
+        }
+
+        It 'renders manual steps when required modules remain missing' -Skip:(-not [Environment]::UserInteractive) {
+            Mock Read-Host { 'n' }
+            Test-ModuleCompatibility -Section Identity -SectionServiceMap $sectionServiceMap
+            Should -Invoke Write-Host -ParameterFilter { $Object -eq ('  ║  {0,-56}║' -f 'Unable to resolve all module issues') }
+            Should -Invoke Write-Host -ParameterFilter { $Object -like '    • Install-Module -Name Microsoft.Graph.Authentication *' }
         }
     }
 
@@ -235,7 +251,7 @@ Describe 'Test-ModuleCompatibility' {
         }
     }
 
-    Context 'when recommended modules are missing (NonInteractive auto-install)' {
+    Context 'when recommended modules are missing' {
         BeforeAll {
             Mock Get-Module {
                 [PSCustomObject]@{ Version = [version]'2.35.0'; ModuleBase = 'C:\fake\graph' }
@@ -249,6 +265,13 @@ Describe 'Test-ModuleCompatibility' {
         It 'should auto-install recommended modules' {
             Test-ModuleCompatibility -Section @('Identity', 'PowerBI') -SectionServiceMap $sectionServiceMap -NonInteractive
             Should -Invoke Install-Module -Times 2
+        }
+
+        It 'shows checkmarks after an interactive install' -Skip:(-not [Environment]::UserInteractive) {
+            Mock Read-Host { 'y' }
+            Test-ModuleCompatibility -Section PowerBI -SectionServiceMap $sectionServiceMap
+            Should -Invoke Write-Host -ParameterFilter { $Object -eq '    ✓ MicrosoftPowerBIMgmt installed' }
+            Should -Invoke Write-Host -ParameterFilter { $Object -eq '  ✓ All module issues resolved' }
         }
     }
 

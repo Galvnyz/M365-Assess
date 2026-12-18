@@ -90,7 +90,7 @@ $report = @([PSCustomObject]@{
 Write-Verbose "Successfully retrieved SharePoint and OneDrive tenant settings"
 
 if ($OutputPath) {
-    $report | Export-Csv -Path $OutputPath -NoTypeInformation -Encoding UTF8
+    $report | Export-Csv -Path $OutputPath -Encoding UTF8
     Write-Output "Exported SharePoint/OneDrive settings to $OutputPath"
 }
 else {

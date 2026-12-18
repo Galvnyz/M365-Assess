@@ -821,7 +821,7 @@ $report = @($settings)
 Write-Verbose "Collected $($report.Count) Stryker Incident Readiness settings"
 
 if ($OutputPath) {
-    $report | Export-Csv -Path $OutputPath -NoTypeInformation -Encoding UTF8
+    $report | Export-Csv -Path $OutputPath -Encoding UTF8
     Write-Output "Exported Stryker Incident Readiness ($($report.Count) settings) to $OutputPath"
 }
 else {

@@ -106,7 +106,7 @@ $inactiveUsers = @($inactiveUsers) | Sort-Object -Property DaysSinceActivity -De
 Write-Verbose "Found $($inactiveUsers.Count) inactive users"
 
 if ($OutputPath) {
-    $inactiveUsers | Export-Csv -Path $OutputPath -NoTypeInformation -Encoding UTF8
+    $inactiveUsers | Export-Csv -Path $OutputPath -Encoding UTF8
     Write-Output "Exported $($inactiveUsers.Count) inactive users to $OutputPath"
 }
 else {

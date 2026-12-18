@@ -124,7 +124,7 @@ Describe 'Add-IndicatorSetting' {
             $coverage = New-CollectionCoverage -Scope 'mailboxes' -Total 60 -Examined 60
             Add-IndicatorSetting @script:baseParams -Coverage $coverage -Indicators $script:hits
             $csvPath = Join-Path $TestDrive 'roundtrip.csv'
-            $script:ctx.Settings | Export-Csv -Path $csvPath -NoTypeInformation -Encoding UTF8
+            $script:ctx.Settings | Export-Csv -Path $csvPath -Encoding UTF8
             $evidence = (Import-Csv -Path $csvPath)[0].Evidence | ConvertFrom-Json
             $evidence.events[0].Actor | Should -Be 'user1@contoso.com'
         }

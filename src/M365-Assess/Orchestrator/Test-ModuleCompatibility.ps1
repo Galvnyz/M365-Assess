@@ -25,6 +25,17 @@ function Get-CompatibleExoModule {
         Select-Object -First 1
 }
 
+function Write-ModuleIssueBanner {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Title)
+
+    $border = [string]::new([char]0x2550, 58)
+    $side = [char]0x2551
+    Write-Host "  $([char]0x2554)$border$([char]0x2557)" -ForegroundColor Magenta
+    Write-Host "  $side  $($Title.PadRight($border.Length - 2))$side" -ForegroundColor Magenta
+    Write-Host "  $([char]0x255A)$border$([char]0x255D)" -ForegroundColor Magenta
+}
+
 function Test-ModuleCompatibility {
     [CmdletBinding()]
     param(
@@ -71,7 +82,7 @@ function Test-ModuleCompatibility {
         }
     }
 
-    # Required modules ΓÇö fatal if missing
+    # Required modules -- fatal if missing
     if ($needsGraph -and -not $graphModule) {
         $repairActions.Add([PSCustomObject]@{
             Module          = 'Microsoft.Graph.Authentication'
@@ -80,7 +91,7 @@ function Test-ModuleCompatibility {
             Tier            = 'Install'
             RequiredVersion = $null
             InstallCmd      = 'Install-Module -Name Microsoft.Graph.Authentication -Scope CurrentUser -Force'
-            Description     = 'Microsoft.Graph.Authentication ΓÇö not installed'
+            Description     = 'Microsoft.Graph.Authentication -- not installed'
         })
     }
     if ($needsExo -and -not $exoCompatible) {
@@ -142,15 +153,13 @@ function Test-ModuleCompatibility {
     else {
         # --- Present summary ---
         Write-Host ''
-        Write-Host '  ΓòöΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòù' -ForegroundColor Magenta
-        Write-Host '  Γòæ  Module Issues Detected                                 Γòæ' -ForegroundColor Magenta
-        Write-Host '  ΓòÜΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓò¥' -ForegroundColor Magenta
+        Write-ModuleIssueBanner -Title 'Module Issues Detected'
         foreach ($action in $repairActions) {
             if ($action.Severity -eq 'Required') {
-                Write-Host "    Γ£ù $($action.Description)" -ForegroundColor Red
+                Write-Host "    $([char]0x2717) $($action.Description)" -ForegroundColor Red
             }
             else {
-                Write-Host "    ΓÜá $($action.Description)" -ForegroundColor Yellow
+                Write-Host "    $([char]0x26A0) $($action.Description)" -ForegroundColor Yellow
             }
         }
         Write-Host ''
@@ -184,7 +193,7 @@ function Test-ModuleCompatibility {
                     }
                     Install-Module @installParams
                     Write-AssessmentLog -Level INFO -Message "Auto-installed recommended module: $($action.Module)"
-                    Write-Host "    $([char]0x2714) $($action.Module) installed" -ForegroundColor Green
+                    Write-Host "    $([char]0x2713) $($action.Module) installed" -ForegroundColor Green
                 }
                 catch {
                     Write-AssessmentLog -Level WARN -Message "Failed to auto-install $($action.Module): $_"
@@ -198,7 +207,7 @@ function Test-ModuleCompatibility {
             # --- Interactive: offer repairs ---
             $failedRepairs = [System.Collections.Generic.List[PSCustomObject]]::new()
 
-            # Step 1: ΓÇö Install missing modules
+            # Step 1: Install missing modules
             $installActions = @($repairActions | Where-Object { $_.Tier -eq 'Install' -and $_.Severity -eq 'Required' })
             if ($installActions.Count -gt 0) {
                 $response = Read-Host '  Install missing modules to CurrentUser scope? [Y/n]'
@@ -216,10 +225,10 @@ function Test-ModuleCompatibility {
                                 $installParams['RequiredVersion'] = $action.RequiredVersion
                             }
                             Install-Module @installParams
-                            Write-Host "    Γ£ô $($action.Module) installed" -ForegroundColor Green
+                            Write-Host "    $([char]0x2713) $($action.Module) installed" -ForegroundColor Green
                         }
                         catch {
-                            Write-Host "    Γ£ù $($action.Module) failed: $_" -ForegroundColor Red
+                            Write-Host "    $([char]0x2717) $($action.Module) failed: $_" -ForegroundColor Red
                             $failedRepairs.Add($action)
                         }
                     }
@@ -245,10 +254,10 @@ function Test-ModuleCompatibility {
                                 $installParams['RequiredVersion'] = $action.RequiredVersion
                             }
                             Install-Module @installParams
-                            Write-Host "    Γ£ô $($action.Module) installed" -ForegroundColor Green
+                            Write-Host "    $([char]0x2713) $($action.Module) installed" -ForegroundColor Green
                         }
                         catch {
-                            Write-Host "    Γ£ù $($action.Module) install failed: $_" -ForegroundColor Red
+                            Write-Host "    $([char]0x2717) $($action.Module) install failed: $_" -ForegroundColor Red
                         }
                     }
                 }
@@ -287,12 +296,10 @@ function Test-ModuleCompatibility {
             }
             if ($stillBroken.Count -gt 0) {
                 Write-Host ''
-                Write-Host '  ΓòöΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòù' -ForegroundColor Magenta
-                Write-Host '  Γòæ  Unable to resolve all module issues                    Γòæ' -ForegroundColor Magenta
-                Write-Host '  ΓòÜΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓò¥' -ForegroundColor Magenta
+                Write-ModuleIssueBanner -Title 'Unable to resolve all module issues'
                 Write-Host '    Manual steps needed:' -ForegroundColor Red
                 foreach ($cmd in $stillBroken) {
-                    Write-Host "    ΓÇó $cmd" -ForegroundColor Red
+                    Write-Host "    $([char]0x2022) $cmd" -ForegroundColor Red
                 }
                 Write-Host ''
                 Write-Host '  Run these commands and try again.' -ForegroundColor DarkGray
@@ -303,7 +310,7 @@ function Test-ModuleCompatibility {
                 return
             }
 
-            Write-Host '  Γ£ô All module issues resolved' -ForegroundColor Green
+            Write-Host "  $([char]0x2713) All module issues resolved" -ForegroundColor Green
 
             # Show installed module versions
             $versionTable = @()

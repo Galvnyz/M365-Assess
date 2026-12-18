@@ -163,7 +163,7 @@ $report = @([PSCustomObject]@{
 Write-Verbose "Successfully compiled Teams access settings"
 
 if ($OutputPath) {
-    $report | Export-Csv -Path $OutputPath -NoTypeInformation -Encoding UTF8
+    $report | Export-Csv -Path $OutputPath -Encoding UTF8
     Write-Output "Exported Teams access settings to $OutputPath"
 }
 else {

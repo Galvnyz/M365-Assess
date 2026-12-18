@@ -74,7 +74,7 @@ catch {
 if (-not $spoSettings) {
     Write-Warning "No SharePoint settings retrieved. Cannot perform security assessment."
     if ($OutputPath) {
-        @() | Export-Csv -Path $OutputPath -NoTypeInformation -Encoding UTF8
+        @() | Export-Csv -Path $OutputPath -Encoding UTF8
         Write-Output "Exported empty SPO security config to $OutputPath"
     }
     return

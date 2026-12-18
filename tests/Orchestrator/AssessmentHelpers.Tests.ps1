@@ -117,8 +117,9 @@ Describe 'Export-AssessmentCsv' {
             Test-Path $testPath | Should -BeTrue
         }
 
-        It 'should write correct CSV content' {
-            Export-AssessmentCsv -Path $testPath -Data $testData -Label 'Test'
+        It 'writes a header and rows without type metadata or warnings' {
+            Export-AssessmentCsv -Path $testPath -Data $testData -Label 'Test' -WarningAction Stop
+            Get-Content -LiteralPath $testPath -TotalCount 1 | Should -Be '"Name","Value"'
             $csv = Import-Csv -Path $testPath
             $csv.Count | Should -Be 2
             $csv[0].Name | Should -Be 'Item1'

@@ -64,11 +64,11 @@ Describe 'Workbook readability and header-based formatting' -Skip:(-not (Get-Mod
             [PSCustomObject]@{CheckId='EXO-AUTH-001.1';Setting='Pass fixture';Category='Authentication';Status='Pass';CurrentValue='Done';RecommendedValue='Done';Remediation='None'},
             [PSCustomObject]@{CheckId='ENTRA-GUEST-001.1';Setting='=HYPERLINK("https://example.test","Click")';Category='Identity';Status='Fail';CurrentValue='=1+1';RecommendedValue='True';Remediation='None'},
             [PSCustomObject]@{CheckId='IOC-INBOXRULE-001.1';Setting='Inbox rules forwarding to external domains';Category='Mailbox Indicators';Status='Fail';CurrentValue='1 indicator(s) found (examined 3 of 3 mailboxes, current inbox rules)';RecommendedValue='None';Remediation='Investigate.'}
-        ) | Export-Csv -Path (Join-Path $folder 'fixture-config.csv') -NoTypeInformation
+        ) | Export-Csv -Path (Join-Path $folder 'fixture-config.csv')
         @(
             [PSCustomObject]@{Section='Identity';Collector='Fixture';FileName='fixture-config.csv';Status='Complete';Items=2;Error=''},
             [PSCustomObject]@{Section='Security';Collector='Failed fixture';FileName='missing.csv';Status='Failed';Items=0;Error=('Collection error. ' * 100)}
-        ) | Export-Csv -Path (Join-Path $folder '_Assessment-Summary.csv') -NoTypeInformation
+        ) | Export-Csv -Path (Join-Path $folder '_Assessment-Summary.csv')
         $null = & "$PSScriptRoot/../../src/M365-Assess/Common/Export-ComplianceMatrix.ps1" -AssessmentFolder $folder -TenantName fixture
         $script:workbookPath = Join-Path $folder '_Compliance-Matrix_fixture.xlsx'
         $script:package = Open-ExcelPackage -Path $script:workbookPath

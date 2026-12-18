@@ -9,11 +9,11 @@ Describe 'Bridge JSON on runs without the Tenant section (#1061)' {
             $null = New-Item -ItemType Directory -Path $folder
             @(
                 [PSCustomObject]@{ Section = 'Compromise'; Collector = 'Compromise Indicators (Mailbox)'; FileName = '50-Compromise-Mailbox-Config.csv'; Status = 'Complete'; Items = 2; Error = '' }
-            ) | Export-Csv "$folder/_Assessment-Summary.csv" -NoTypeInformation
+            ) | Export-Csv "$folder/_Assessment-Summary.csv"
             @(
                 [PSCustomObject]@{ CheckId = 'IOC-INBOXRULE-001.1'; Setting = 'Inbox rules forwarding to external domains'; Category = 'Mailbox Indicators'; Status = 'Fail'; CurrentValue = '1 indicator(s) found'; RecommendedValue = 'None'; Remediation = 'Investigate' }
                 [PSCustomObject]@{ CheckId = 'IOC-FORWARD-001.1'; Setting = 'Mailbox forwarding to external addresses'; Category = 'Mailbox Indicators'; Status = 'Pass'; CurrentValue = 'No indicators found'; RecommendedValue = 'None'; Remediation = 'None' }
-            ) | Export-Csv "$folder/50-Compromise-Mailbox-Config.csv" -NoTypeInformation
+            ) | Export-Csv "$folder/50-Compromise-Mailbox-Config.csv"
             if ($WithConnectedLog) {
                 @(
                     '  Version:    v2.15.0'
@@ -59,7 +59,7 @@ Describe 'Bridge JSON on runs without the Tenant section (#1061)' {
     It 'keeps unlisted neighboring CSVs out of Full while preserving the historical Lightweight lookup' {
         $folder = New-CompromiseOnlyFolder -Name 'csv'
         [PSCustomObject]@{ TenantId = '33333333-3333-3333-3333-333333333333'; OrgDisplayName = 'Fixture'; DefaultDomain = 'example.test' } |
-            Export-Csv "$folder/01-Tenant-Info.csv" -NoTypeInformation
+            Export-Csv "$folder/01-Tenant-Info.csv"
         $null = & "$script:common/Export-AssessmentReport.ps1" -AssessmentFolder $folder -TenantId $script:tenantGuid 3>$null
         $bridge = Get-Content "$folder/_Assessment.json" -Raw | ConvertFrom-Json
         $bridge.tenantId | Should -Be $script:tenantGuid
