@@ -89,8 +89,9 @@ try {
     $praCount = $praPrincipals.Count
     $overlapCount = $overlap.Count
 
-    # Pass criteria: each critical role has >= 2 separate assignees AND no overlap
-    $separated = ($gaCount -ge 2) -and ($praCount -ge 1) -and ($overlapCount -eq 0)
+    # Pass criteria: at least 2 Global Admins and no user holding both roles.
+    # Having no Privileged Role Administrator does not break separation (#1240).
+    $separated = ($gaCount -ge 2) -and ($overlapCount -eq 0)
 
     $currentValue = "Global Admins: $gaCount, Priv Role Admins: $praCount, Overlap: $overlapCount"
 

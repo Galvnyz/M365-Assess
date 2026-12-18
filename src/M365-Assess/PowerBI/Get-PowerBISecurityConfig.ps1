@@ -8,7 +8,8 @@
     values and CIS benchmark recommendations.
 
     Requires the MicrosoftPowerBIMgmt PowerShell module.
-    Uses Invoke-PowerBIRestMethod to query the admin API.
+    Reads tenant settings from the Fabric admin API (GET /v1/admin/tenantsettings)
+    with the Power BI access token.
 .PARAMETER OutputPath
     Optional path to export results as CSV. If not specified, results are returned to the pipeline.
 .EXAMPLE
@@ -29,7 +30,11 @@
 param(
     [Parameter()]
     [ValidateNotNullOrEmpty()]
-    [string]$OutputPath
+    [string]$OutputPath,
+
+    [Parameter()]
+    [ValidateSet('commercial', 'gcc', 'gcchigh', 'dod')]
+    [string]$M365Environment = 'commercial'
 )
 
 # Stop on errors: API failures should halt this collector rather than produce partial results.
@@ -53,44 +58,80 @@ $settings = $ctx.Settings
 
 
 # ─── Retrieve all tenant settings ────────────────────────────────
+# Tenant settings are served by the Fabric admin API, not the Power BI REST API:
+# 'admin/tenantSettings' under api.powerbi.com returned 404 on every tenant (#1238).
+# GET {fabric}/v1/admin/tenantsettings returns { value: [ { settingName, enabled,
+# enabledSecurityGroups, ... } ], continuationToken }. The Power BI access token is
+# accepted (same Entra resource). Caller must be a Fabric/Power BI administrator.
+$pbiCheckIds = @(
+    'POWERBI-GUEST-001', 'POWERBI-GUEST-002', 'POWERBI-GUEST-003',
+    'POWERBI-SHARING-001', 'POWERBI-SHARING-002', 'POWERBI-SHARING-003', 'POWERBI-SHARING-004',
+    'POWERBI-INFOPROT-001', 'POWERBI-AUTH-001', 'POWERBI-AUTH-002', 'POWERBI-AUTH-003',
+    'POWERBI-SERVICEPRINCIPAL-001'
+)
+# Fabric admin API hosts by cloud. Only the commercial host is documented; GCC,
+# GCC High and DoD are left out until confirmed, so they report Unknown with a
+# reason instead of calling a guessed host.
+$fabricHosts = @{
+    'commercial' = 'https://api.fabric.microsoft.com'
+}
+$cloud = if ($M365Environment) { $M365Environment.ToLowerInvariant() } else { 'commercial' }
+$fabricHost = $fabricHosts[$cloud]
+$tenantSettingsUri = if ($fabricHost) { "$fabricHost/v1/admin/tenantsettings" } else { '' }
+
 $script:settingsError = $null
+$allSettings = @()
 try {
-    $tenantSettings = Invoke-PowerBIRestMethod -Url 'admin/tenantSettings' -Method Get -WarningAction SilentlyContinue | ConvertFrom-Json
-    $allSettings = $tenantSettings.tenantSettings
+    if (-not $fabricHost) {
+        throw "The Fabric admin API host for the '$cloud' cloud is not confirmed yet"
+    }
+    $authHeader = Get-PowerBIAccessToken -ErrorAction Stop -WarningAction SilentlyContinue
+    $headers = @{}
+    foreach ($key in @($authHeader.Keys)) { $headers[$key] = $authHeader[$key] }
+    $nextUri = $tenantSettingsUri
+    $pageCount = 0
+    $collected = [System.Collections.Generic.List[object]]::new()
+    while ($nextUri) {
+        $pageCount++
+        if ($pageCount -gt 20) { throw 'Fabric tenant settings paging did not finish after 20 pages' }
+        $page = Invoke-RestMethod -Uri $nextUri -Headers $headers -Method Get -ErrorAction Stop
+        if ($null -eq $page -or -not $page.PSObject.Properties['value']) {
+            throw 'Fabric tenant settings response has no value collection'
+        }
+        foreach ($item in @($page.value)) { if ($item) { $collected.Add($item) } }
+        $nextUri = if ($page.PSObject.Properties['continuationToken'] -and $page.continuationToken) {
+            "$tenantSettingsUri`?continuationToken=$([uri]::EscapeDataString([string]$page.continuationToken))"
+        }
+        else { $null }
+    }
+    $allSettings = @($collected)
 }
 catch {
     $errMsg = $_.Exception.Message
-    if ($errMsg -match '404|Not Found') {
-        $script:settingsError = 'Power BI admin API not available -- ensure the calling account has Power BI Service Administrator role'
-    }
-    elseif ($errMsg -match '403|Forbidden|Unauthorized') {
-        $script:settingsError = 'Access denied -- insufficient permissions for Power BI tenant settings'
+    $script:settingsError = if ($errMsg -match '401|403|Forbidden|Unauthorized') {
+        "Access denied reading Fabric tenant settings (needs the Fabric/Power BI administrator role): $errMsg"
     }
     else {
-        $script:settingsError = "Could not retrieve Power BI tenant settings: $errMsg"
+        "Could not read Fabric tenant settings: $errMsg"
     }
     Write-Warning $script:settingsError
     $allSettings = @()
-
-    # Add a sentinel Warning entry so the report shows a visible failure
-    # instead of silently producing Review status for all CIS 9.x checks.
-    $sentinelParams = @{
-        Category         = 'Power BI'
-        Setting          = 'Power BI Tenant Settings'
-        CurrentValue     = "Could not verify -- API unavailable: $errMsg"
-        RecommendedValue = 'Verify settings in Power BI Admin Portal'
-        Status           = 'Warning'
-        CheckId          = ''
-        Remediation      = 'Navigate to app.powerbi.com > Admin Portal > Tenant Settings'
+    $gapParams = @{
+        Source             = 'Fabric tenant settings'
+        Reason             = $script:settingsError
+        CheckId            = $pbiCheckIds
+        Category           = 'Power BI'
+        EvidenceSource     = $(if ($tenantSettingsUri) { "GET $tenantSettingsUri" } else { 'GET /v1/admin/tenantsettings' })
+        PermissionRequired = 'Fabric administrator (Tenant.Read.All)'
     }
-    Add-Setting @sentinelParams
+    Register-EvidenceGap @gapParams
 }
 
-# Helper: look up a setting by settingName and return its isEnabled value
+# Helper: look up a setting by settingName and return its enabled value
 function Get-TenantSetting {
     param([string]$SettingName)
-    $match = $allSettings | Where-Object { $_.settingName -eq $SettingName }
-    if ($match) { return $match.isEnabled }
+    $match = $allSettings | Where-Object { $_.settingName -eq $SettingName } | Select-Object -First 1
+    if ($match) { return [bool]$match.enabled }
     return $null
 }
 
@@ -138,12 +179,13 @@ $settingParams = @{
 Add-Setting @settingParams
 
 # ─── CIS 9.1.4: Publish to web restricted ───────────────────────
-$publishToWeb = Get-TenantSetting -SettingName 'WebDashboardsPublishToWebDisabled'
-$publishStatus = if ($publishToWeb -eq $true) { 'Pass' } elseif ($null -eq $publishToWeb) { 'Review' } else { 'Fail' }
+$publishToWeb = Get-TenantSetting -SettingName 'PublishToWeb'
+# PublishToWeb on = anyone can publish reports to the public web; restricted = off.
+$publishStatus = if ($publishToWeb -eq $false) { 'Pass' } elseif ($null -eq $publishToWeb) { 'Review' } else { 'Fail' }
 $settingParams = @{
     Category         = 'Power BI - Sharing'
     Setting          = 'Publish to Web Restricted'
-    CurrentValue     = if ($null -eq $publishToWeb) { if ($script:settingsError) { $script:settingsError } else { 'Not found' } } else { "$publishToWeb" }
+    CurrentValue     = if ($null -eq $publishToWeb) { if ($script:settingsError) { $script:settingsError } else { 'Not found' } } else { "$(-not $publishToWeb)" }
     RecommendedValue = 'True'
     Status           = $publishStatus
     CheckId          = 'POWERBI-SHARING-001'
@@ -152,7 +194,7 @@ $settingParams = @{
 Add-Setting @settingParams
 
 # ─── CIS 9.1.5: R and Python visuals disabled ───────────────────
-$rPython = Get-TenantSetting -SettingName 'RScriptVisuals'
+$rPython = Get-TenantSetting -SettingName 'RScriptVisual'
 $rPythonStatus = if ($rPython -eq $false) { 'Pass' } elseif ($null -eq $rPython) { 'Review' } else { 'Fail' }
 $settingParams = @{
     Category         = 'Power BI - Sharing'
@@ -166,7 +208,7 @@ $settingParams = @{
 Add-Setting @settingParams
 
 # ─── CIS 9.1.6: Sensitivity labels enabled ──────────────────────
-$sensitivityLabels = Get-TenantSetting -SettingName 'UseSensitivityLabels'
+$sensitivityLabels = Get-TenantSetting -SettingName 'EimInformationProtectionEdit'
 $labelsStatus = if ($sensitivityLabels -eq $true) { 'Pass' } elseif ($null -eq $sensitivityLabels) { 'Review' } else { 'Fail' }
 $settingParams = @{
     Category         = 'Power BI - Information Protection'
@@ -194,7 +236,7 @@ $settingParams = @{
 Add-Setting @settingParams
 
 # ─── CIS 9.1.8: External data sharing restricted ────────────────
-$extDataSharing = Get-TenantSetting -SettingName 'AllowExternalDataSharingReceiverWorksWithShare'
+$extDataSharing = Get-TenantSetting -SettingName 'AllowExternalDataSharingSwitch'
 $extStatus = if ($extDataSharing -eq $false) { 'Pass' } elseif ($null -eq $extDataSharing) { 'Review' } else { 'Fail' }
 $settingParams = @{
     Category         = 'Power BI - Sharing'
@@ -236,7 +278,7 @@ $settingParams = @{
 Add-Setting @settingParams
 
 # ─── CIS 9.1.11: Service Principal profiles restricted ──────────
-$spProfiles = Get-TenantSetting -SettingName 'CreateServicePrincipalProfile'
+$spProfiles = Get-TenantSetting -SettingName 'AllowServicePrincipalsCreateAndUseProfiles'
 $spProfileStatus = if ($spProfiles -eq $false) { 'Pass' } elseif ($null -eq $spProfiles) { 'Review' } else { 'Fail' }
 $settingParams = @{
     Category         = 'Power BI - Authentication'
@@ -254,11 +296,11 @@ Add-Setting @settingParams
 # principal API setting in 2025). Restricted = off, or on for named security groups.
 $spCreate = $allSettings | Where-Object { $_.settingName -eq 'ServicePrincipalCreateWorkspace' } | Select-Object -First 1
 $spCreateGroups = @(if ($spCreate -and $spCreate.enabledSecurityGroups) { @($spCreate.enabledSecurityGroups) })
-$spCreateStatus = if (-not $spCreate) { 'Review' } elseif ($spCreate.isEnabled -eq $false -or $spCreateGroups.Count -gt 0) { 'Pass' } else { 'Fail' }
+$spCreateStatus = if (-not $spCreate) { 'Review' } elseif ($spCreate.enabled -eq $false -or $spCreateGroups.Count -gt 0) { 'Pass' } else { 'Fail' }
 $spCreateValue = if (-not $spCreate) {
     if ($script:settingsError) { $script:settingsError } else { 'Not found' }
 }
-elseif ($spCreate.isEnabled -eq $false) { 'Disabled' }
+elseif ($spCreate.enabled -eq $false) { 'Disabled' }
 elseif ($spCreateGroups.Count -gt 0) { "Enabled for $($spCreateGroups.Count) security group(s): " + (($spCreateGroups | ForEach-Object { $_.name }) -join ', ') }
 else { 'Enabled for the entire organization' }
 $settingParams = @{

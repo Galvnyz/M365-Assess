@@ -375,6 +375,10 @@ Describe 'EntraPasswordAuthChecks - Modern schema with disabled states' {
                         reportSuspiciousActivitySettings = @{ state = 'disabled' }
                     }
                 }
+                '*/beta/policies/authenticationMethodsPolicy/authenticationMethodConfigurations/MicrosoftAuthenticator' {
+                    # companionAppAllowedState is beta-only (#1241); 'default' does not count as disabled
+                    return @{ featureSettings = @{ companionAppAllowedState = @{ state = 'default' } } }
+                }
                 '*/v1.0/policies/authorizationPolicy' {
                     return @{ allowedToUseSSPR = $true }
                 }
@@ -763,5 +767,50 @@ Describe 'EntraPasswordAuthChecks - Modern schema with default states' {
         Remove-Item Function:\Update-CheckProgress -ErrorAction SilentlyContinue
         Remove-Item Function:\Get-MgContext -ErrorAction SilentlyContinue
         Remove-Item Function:\Add-Setting -ErrorAction SilentlyContinue
+    }
+}
+
+Describe 'EntraPasswordAuthChecks - companion app setting unreadable (#1241)' {
+    BeforeAll {
+        function global:Update-CheckProgress { param($CheckId, $Setting, $Status) }
+        function global:Get-MgContext { return @{ TenantId = 'test-tenant-id' } }
+        Mock Import-Module { }
+        Mock Invoke-MgGraphRequest {
+            param($Method, $Uri, $Headers, $ErrorAction)
+            switch -Wildcard ($Uri) {
+                '*/beta/policies/authenticationMethodsPolicy/authenticationMethodConfigurations/MicrosoftAuthenticator' {
+                    throw 'Response status code does not indicate success: 400 (Bad Request).'
+                }
+                '*/policies/authenticationMethodsPolicy' {
+                    return @{
+                        authenticationMethodConfigurations = @(
+                            @{ id = 'MicrosoftAuthenticator'; state = 'enabled'
+                               featureSettings = @{ displayAppInformationRequiredState = @{ state = 'enabled' } } }
+                        )
+                        registrationEnforcement = @{ authenticationMethodsRegistrationCampaign = @{ state = 'enabled'; includeTargets = @() } }
+                    }
+                }
+                default { return @{ value = @() } }
+            }
+        }
+
+        . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
+        . "$PSScriptRoot/../../src/M365-Assess/Common/SecurityConfigHelper.ps1"
+        $ctx      = Initialize-SecurityConfig
+        $settings = $ctx.Settings
+        $sspr = $null; $orgSettings = $null; $pwSettings = $null
+        . "$PSScriptRoot/../../src/M365-Assess/Entra/EntraPasswordAuthChecks.ps1"
+    }
+
+    It 'reports Unknown, not Fail, when the setting cannot be read' {
+        $check = $settings | Where-Object { $_.Setting -eq 'Authenticator on Companion Apps Disabled' }
+        $check | Should -Not -BeNullOrEmpty
+        $check.Status | Should -Be 'Unknown'
+        $check.Limitations | Should -Match 'companion app setting'
+    }
+
+    AfterAll {
+        Remove-Item Function:\Update-CheckProgress -ErrorAction SilentlyContinue
+        Remove-Item Function:\Get-MgContext -ErrorAction SilentlyContinue
     }
 }

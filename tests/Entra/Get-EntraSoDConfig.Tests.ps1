@@ -82,3 +82,56 @@ Describe 'Get-EntraSoDConfig - Overlapping Roles' {
         Remove-Item Function:\Update-CheckProgress -ErrorAction SilentlyContinue
     }
 }
+
+Describe 'Get-EntraSoDConfig - No Privileged Role Administrator (#1240)' {
+    BeforeAll {
+        function global:Update-CheckProgress { param($CheckId, $Setting, $Status) }
+
+        Mock Invoke-MgGraphRequest {
+            param($Method, $Uri)
+            if ($Uri -match 'roleDefinitionId eq .62e90394') {
+                return @{ value = @(
+                    @{ principalId = 'user-aa' }
+                    @{ principalId = 'user-bb' }
+                    @{ principalId = 'user-cc' }
+                    @{ principalId = 'user-dd' }
+                ) }
+            }
+            return @{ value = @() }
+        }
+
+        . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
+        . "$PSScriptRoot/../../src/M365-Assess/Entra/Get-EntraSoDConfig.ps1"
+    }
+
+    It 'passes with 4 Global Admins, 0 Privileged Role Admins and no overlap' {
+        $check = $settings | Where-Object { $_.CheckId -like 'ENTRA-SOD-001*' }
+        $check.CurrentValue | Should -Be 'Global Admins: 4, Priv Role Admins: 0, Overlap: 0'
+        $check.Status | Should -Be 'Pass'
+    }
+
+    AfterAll {
+        Remove-Item Function:\Update-CheckProgress -ErrorAction SilentlyContinue
+    }
+}
+
+Describe 'Get-EntraSoDConfig - Single Global Admin' {
+    BeforeAll {
+        function global:Update-CheckProgress { param($CheckId, $Setting, $Status) }
+        Mock Invoke-MgGraphRequest {
+            param($Method, $Uri)
+            if ($Uri -match 'roleDefinitionId eq .62e90394') { return @{ value = @(@{ principalId = 'user-aa' }) } }
+            return @{ value = @() }
+        }
+        . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
+        . "$PSScriptRoot/../../src/M365-Assess/Entra/Get-EntraSoDConfig.ps1"
+    }
+
+    It 'still fails with fewer than 2 Global Admins' {
+        ($settings | Where-Object { $_.CheckId -like 'ENTRA-SOD-001*' }).Status | Should -Be 'Fail'
+    }
+
+    AfterAll {
+        Remove-Item Function:\Update-CheckProgress -ErrorAction SilentlyContinue
+    }
+}

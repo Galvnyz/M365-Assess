@@ -380,3 +380,51 @@ Describe 'Resolve-AssessmentSection' {
         @($result | Where-Object { $_ -eq 'Identity' }).Count | Should -Be 1
     }
 }
+
+Describe 'Partial collector issues (#1239)' {
+    BeforeAll { . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1" }
+
+    It 'folds a GraphCollectionIncomplete issue into the collector warning that follows it' {
+        $issues = @(
+            New-CollectionIssue -Message 'GraphCollectionIncomplete: GET /v1.0/fixture; page=1; HTTP=502; code=unavailable.' -Section Identity -Collector Fixture
+            New-CollectionIssue -Message 'Could not read the fixture catalog: Bad Gateway' -Section Identity -Collector Fixture
+        )
+        $merged = @(Merge-CollectionIssue -Issue $issues)
+        $merged.Count | Should -Be 1
+        $merged[0].Description | Should -Be 'Could not read the fixture catalog: Bad Gateway'
+        $merged[0].ErrorMessage | Should -Match 'HTTP=502'
+    }
+
+    It 'keeps two separate collector warnings as two issues' {
+        $issues = @(
+            New-CollectionIssue -Message 'Could not read source A' -Section Identity -Collector Fixture
+            New-CollectionIssue -Message 'Could not read source B' -Section Identity -Collector Fixture
+        )
+        @(Merge-CollectionIssue -Issue $issues).Count | Should -Be 2
+    }
+
+    It 'keeps a lone GraphCollectionIncomplete issue' {
+        $issues = @(New-CollectionIssue -Message 'GraphCollectionIncomplete: GET /x; HTTP=500' -Section Identity -Collector Fixture)
+        @(Merge-CollectionIssue -Issue $issues).Count | Should -Be 1
+    }
+
+    It 'adds an issue for a Partial collector whose warning was not recognised' {
+        $rows = @([PSCustomObject]@{ CheckId = 'PP-DLP-001.1'; Status = 'Unknown'; Limitations = 'Evidence unavailable: admin API' })
+        $issue = Get-PartialCollectorIssue -Status Partial -Results $rows -Message 'Power Platform checks need app-only auth' -Section PowerPlatform -Collector 'Power Platform Security Config'
+        $issue.Collector | Should -Be 'Power Platform Security Config'
+        $issue.Description | Should -Be 'Power Platform checks need app-only auth'
+        $issue.ErrorMessage | Should -Be 'Not evaluated: PP-DLP-001'
+    }
+
+    It 'falls back to the Unknown row Limitations when there is no warning (child process)' {
+        $rows = @([PSCustomObject]@{ CheckId = 'POWERBI-GUEST-001.1'; Status = 'Unknown'; Limitations = 'Evidence unavailable: Fabric tenant settings' })
+        (Get-PartialCollectorIssue -Status Partial -Results $rows -Section PowerBI -Collector 'Power BI Security Config').Description |
+            Should -Be 'Evidence unavailable: Fabric tenant settings'
+    }
+
+    It 'adds nothing when the collector already has an issue or is Complete' {
+        $rows = @([PSCustomObject]@{ CheckId = 'X-001.1'; Status = 'Unknown' })
+        Get-PartialCollectorIssue -Status Partial -Results $rows -HasIssue -Section S -Collector C | Should -BeNullOrEmpty
+        Get-PartialCollectorIssue -Status Complete -Results $rows -Section S -Collector C | Should -BeNullOrEmpty
+    }
+}

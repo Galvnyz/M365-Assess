@@ -65,7 +65,11 @@ $settings = $ctx.Settings
 # Fetch authoritative domains
 # ------------------------------------------------------------------
 $authDomains = @()
+# True once the accepted-domain list was actually read (cached or live), so an
+# empty custom-domain list can be told apart from a failed read (#1242).
+$domainsRead = $false
 if ($AcceptedDomains -and $AcceptedDomains.Count -gt 0) {
+    $domainsRead = $true
     # Use pre-cached domains passed by the orchestrator
     Write-Verbose "Using $($AcceptedDomains.Count) pre-cached accepted domain(s)"
     $authDomains = @($AcceptedDomains | Where-Object {
@@ -76,6 +80,7 @@ else {
     try {
         Write-Verbose "Fetching accepted domains..."
         $allDomains = Get-AcceptedDomain -ErrorAction Stop
+        $domainsRead = $true
         $authDomains = @($allDomains | Where-Object {
             $_.DomainType -eq 'Authoritative' -and $_.DomainName -notlike '*.onmicrosoft.com'
         })
@@ -88,7 +93,27 @@ if ($authDomains.Count -gt 0) {
     Write-Verbose "Found $($authDomains.Count) authoritative domain(s)"
 }
 
-if ($authDomains.Count -eq 0) {
+if ($authDomains.Count -eq 0 -and $domainsRead) {
+    # Only *.onmicrosoft.com domains: Microsoft manages SPF/DKIM/DMARC for them and
+    # the tenant cannot publish records, so the checks do not apply (#1242).
+    foreach ($dnsCheck in @(
+            @{ CheckId = 'DNS-SPF-001'; Setting = 'SPF Records'; Recommended = 'SPF for all domains' }
+            @{ CheckId = 'DNS-DKIM-001'; Setting = 'DKIM Signing'; Recommended = 'DKIM for all domains' }
+            @{ CheckId = 'DNS-DMARC-001'; Setting = 'DMARC Records'; Recommended = 'DMARC for all domains' }
+        )) {
+        $settingParams = @{
+            Category         = 'DNS Authentication'
+            Setting          = $dnsCheck.Setting
+            CurrentValue     = 'No custom domains (only onmicrosoft.com); its DNS records are managed by Microsoft'
+            RecommendedValue = $dnsCheck.Recommended
+            Status           = 'NotApplicable'
+            CheckId          = $dnsCheck.CheckId
+            Remediation      = 'No action needed. Applies once a custom domain is added to the tenant.'
+        }
+        Add-Setting @settingParams
+    }
+}
+elseif ($authDomains.Count -eq 0) {
     # No accepted domains reached this collector (Exchange not connected and none
     # passed with -AcceptedDomains), so there is nothing to resolve.
     $gapParams = @{
