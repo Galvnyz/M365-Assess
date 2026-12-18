@@ -68,6 +68,25 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 - DNS SPF, DKIM and DMARC are NotApplicable on tenants whose only domains are
   `onmicrosoft.com` / `onmicrosoft.us`. GCC High and DoD `onmicrosoft.us` domains
   are no longer checked, which caused a false DMARC Fail (#1242).
+- SharePoint settings that weren't returned (SPO-SESSION-001, SPO-SHARING-005,
+  SPO-SHARING-006, SPO-B2B-001, SPO-MALWARE-002) are Unknown instead of a
+  "Could not verify" Warning. SPO-SHARING-008, which Microsoft Graph doesn't
+  expose, is a manual Review instead of a permanent Warning (#1245).
+- `ENTRA-BREAKGLASS-001` also looks at users who hold Global Administrator
+  through a role-assignable group or a PIM eligibility, so "Emergency Access" /
+  "Break Glass" accounts assigned that way are found by name. Before, the
+  CA-exclusion fallback could pick a named personal admin (#1243).
+- Graph 502 Bad Gateway is retried like 503/504. The Copilot agent catalog
+  returns 400 in GCC High and DoD, and that now reports `COPILOT-AGENTS-001` as
+  NotApplicable instead of making Entra Security Config Partial (#1244).
+- Microsoft Forms admin settings are not offered in GCC High or DoD. There the
+  six FORMS-* checks are NotApplicable with no API call; a 400 elsewhere reports
+  them Unknown with the reason instead of a Skipped row (#1248).
+- The service principal sign-in activity report is only offered in the global
+  cloud. In GCC High, DoD and China, `ENTRA-ENTAPP-002` and `ENTRA-ENTAPP-019`
+  are NotApplicable instead of a collection warning (#1247).
+- A Secure Score 403 now names what is missing: `SecurityEvents.Read.All`, and
+  for delegated runs a role that can read Secure Score (#1247).
 
 ## [3.0.0] - 2026-12-18
 

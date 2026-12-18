@@ -54,7 +54,17 @@ try {
     $secureScores = Get-MgSecuritySecureScore -Top 180 -Sort 'createdDateTime desc'
 }
 catch {
-    Write-Error "Failed to retrieve Secure Score. Ensure SecurityEvents.Read.All permission is granted: $_"
+    # Secure Score is offered in GCC High and DoD as well as commercial
+    # (https://learn.microsoft.com/graph/api/security-list-securescores), so a
+    # 403 there ("Microsoft/SecureScore/403/0") is an access gap, not a missing
+    # endpoint. Delegated runs also need a Secure Score reader role (#1247).
+    $scoreError = "$_"
+    if ($scoreError -match '403|Forbidden') {
+        Write-Error "Secure Score access was denied (HTTP 403). Grant SecurityEvents.Read.All, and for a delegated sign-in use an account with a role that can read Secure Score (Security Reader, Global Reader or Security Administrator): $scoreError"
+    }
+    else {
+        Write-Error "Failed to retrieve Secure Score. Ensure SecurityEvents.Read.All permission is granted: $scoreError"
+    }
     return
 }
 

@@ -250,7 +250,23 @@ try {
 }
 catch {
     $agentError = "$($_.Exception.Message) $($_.ErrorDetails.Message)"
-    if ($agentError -match 'licensed for Agent 365|Agent 365 Graph APIs') {
+    $agentCloud = $null
+    try { $agentCloud = [string](Get-MgContext -ErrorAction Stop).Environment } catch { Write-Verbose "Could not read the Graph environment: $($_.Exception.Message)" }
+    if ($agentCloud -in @('USGov', 'USGovDoD', 'China') -and $agentError -match '\b400\b|BadRequest') {
+        # #1244: GCC High / DoD answer 400 for the catalog; the API is not served there.
+        $settingParams = @{
+            Category         = 'Copilot'
+            Setting          = 'Copilot Agent Inventory'
+            CurrentValue     = "The Copilot agent catalog API is not available in the $agentCloud cloud"
+            RecommendedValue = 'Every custom, shared and third-party agent is known, owned and approved; unapproved agents are blocked'
+            Status           = 'NotApplicable'
+            CheckId          = 'COPILOT-AGENTS-001'
+            Remediation      = 'Review agents in the Microsoft 365 admin center > Agents, where available in this cloud.'
+            EvidenceSource   = '/v1.0/copilot/admin/catalog/packages'
+        }
+        Add-Setting @settingParams
+    }
+    elseif ($agentError -match 'licensed for Agent 365|Agent 365 Graph APIs') {
         # 403 licence gate: the catalog API needs an Agent 365 licence.
         $settingParams = @{
             Category         = 'Copilot'

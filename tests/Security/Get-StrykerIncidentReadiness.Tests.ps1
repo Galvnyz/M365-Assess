@@ -368,3 +368,50 @@ Describe 'Critical exposure admin checks when lookups fail (#1048)' {
 
     AfterAll { Remove-Item Function:\Update-CheckProgress -ErrorAction SilentlyContinue }
 }
+
+Describe 'ENTRA-BREAKGLASS-001 finds Emergency Access accounts outside direct assignments (#1243)' {
+    BeforeAll {
+        . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
+        function Get-MgContext { return @{ TenantId = 'test-tenant-id'; AuthType = 'Delegated' } }
+        function global:Update-CheckProgress { param($CheckId, $Setting, $Status) }
+        function Get-MgDirectoryRole { param($Filter) }
+        function Get-MgDirectoryRoleMemberAsUser { param($DirectoryRoleId, [switch]$All) }
+        function Get-MgIdentityConditionalAccessPolicy { param([switch]$All) }
+        function Get-MgServicePrincipal { param($Filter, [switch]$All) }
+        function Invoke-MgGraphRequest { param($Method, $Uri, $Body, $ErrorAction) }
+        Mock Import-Module { }
+        Mock Get-MgDirectoryRole {
+            @([PSCustomObject]@{ Id = 'ga-role-id'; DisplayName = 'Global Administrator'; RoleTemplateId = '62e90394-69f5-4237-9190-012177145e10' })
+        }
+        # Only a named personal admin holds GA directly, and is excluded from CA
+        Mock Get-MgDirectoryRoleMemberAsUser {
+            @([PSCustomObject]@{ Id = 'user-personal'; DisplayName = 'Pat Admin'; UserPrincipalName = 'pat@contoso.onmicrosoft.com'; OnPremisesSyncEnabled = $false })
+        }
+        Mock Get-MgIdentityConditionalAccessPolicy {
+            @([PSCustomObject]@{ State = 'enabled'; Conditions = [PSCustomObject]@{ Users = [PSCustomObject]@{ ExcludeUsers = @('user-personal') } } })
+        }
+        Mock Invoke-MgGraphRequest {
+            param($Method, $Uri)
+            if ($Uri -like '*/directoryRoles/ga-role-id/members/microsoft.graph.group*') { return @{ value = @(@{ id = 'grp-ea' }) } }
+            if ($Uri -like '*/groups/grp-ea/transitiveMembers/microsoft.graph.user*') {
+                return @{ value = @(@{ id = 'user-ea1'; displayName = 'Emergency Access 01'; userPrincipalName = 'ea01@contoso.onmicrosoft.com' }) }
+            }
+            if ($Uri -like '*roleEligibilitySchedules*') {
+                return @{ value = @(@{ principal = @{ '@odata.type' = '#microsoft.graph.user'; id = 'user-ea2'; displayName = 'Emergency Access 02'; userPrincipalName = 'ea02@contoso.onmicrosoft.com' } }) }
+            }
+            return @{ value = @() }
+        }
+        Mock Get-MgServicePrincipal { @() }
+        . "$PSScriptRoot/../../src/M365-Assess/Security/Get-StrykerIncidentReadiness.ps1"
+    }
+
+    It 'detects the Emergency Access accounts by name, not the CA-excluded personal admin' {
+        $bg = $settings | Where-Object { $_.CheckId -like 'ENTRA-BREAKGLASS-001*' -and $_.Setting -eq 'Break-glass emergency access account' } | Select-Object -First 1
+        $bg.CurrentValue | Should -Match 'confidence: High'
+        $bg.CurrentValue | Should -Match 'ea01@contoso.onmicrosoft.com'
+        $bg.CurrentValue | Should -Match 'ea02@contoso.onmicrosoft.com'
+        $bg.CurrentValue | Should -Not -Match 'pat@contoso.onmicrosoft.com'
+    }
+
+    AfterAll { Remove-Item Function:\Update-CheckProgress -ErrorAction SilentlyContinue }
+}
