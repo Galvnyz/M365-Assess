@@ -37,6 +37,74 @@
 .assess-status[data-gap=true] { color: var(--warn); }
 .assess-grid, .assess-options { display: grid; gap: 1em; grid-template-columns: repeat(auto-fit, minmax(min(100%,25em),1fr)); }
 .assess-grid .card { margin: 0; }
+/* Keep the directory and account totals together, then compare the two MFA views. */
+.tenant-pair { display: flex; gap: 1em; flex-wrap: wrap; }
+.tenant-pair + .tenant-pair { margin-top: 1em; }
+.assess .tenant-card {
+  container: tenant / inline-size; flex: 1 1 26em; margin: 0;
+  display: flex; flex-direction: column; gap: var(--row);
+}
+.tenant-heading { justify-content: space-between; gap: 0 1em; min-height: 32px; }
+.assess .tenant-heading h2 { display: flex; align-items: center; gap: .5em; margin: 0; }
+.tenant-heading svg { color: var(--accent); }
+.tenant-heading .shell-link { font-size: .85rem; gap: .35em; }
+.assess .tenant-note { margin: auto 0 0; font-size: .84rem; line-height: 1.45; color: var(--muted); text-wrap: pretty; }
+/* A missing summary should never stretch to match its populated neighbour. */
+.tenant-pair:has(dl) .tenant-card:not(:has(dl)) {
+  flex-basis: 100%; flex-direction: row; flex-wrap: wrap; align-items: center; padding-block: var(--row);
+}
+.tenant-card:not(:has(dl)) .tenant-heading { display: contents; }
+.tenant-card:not(:has(dl)) .shell-link { order: 1; margin-inline-start: auto; }
+.tenant-card:not(:has(dl)) .muted { margin: 0; }
+.tenant-card .assess-fields { margin: 0; display: grid; flex: 1; }
+.tenant-card .assess-fields > div {
+  grid-template-columns: minmax(9em, 1fr) minmax(0, 2.2fr); align-items: center;
+  padding: calc(var(--row) * .5) 0; border-color: var(--rule);
+}
+.tenant-card .assess-fields dd { font-weight: 550; }
+.tenant-counts { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); column-gap: .6em; flex: 1; }
+.tenant-counts > div { display: flex; flex-direction: column-reverse; justify-content: center; gap: 2px; padding: calc(var(--row) * .55) 0; }
+.tenant-counts > div:nth-child(n+4) { border-top: 1px solid var(--rule); }
+.tenant-counts dt, .tenant-admins dt { font-size: .87rem; color: var(--muted); }
+.tenant-counts dd { font-size: 1.48rem; font-weight: 640; line-height: 1.15; letter-spacing: -.03em; }
+.tenant-rates { display: grid; flex: 1; grid-template-columns: 10.5em 1fr 3em fit-content(10em); column-gap: .8em; }
+.tenant-rates > div { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; padding: calc(var(--row) * .65) 0; }
+.tenant-rates > div + div { border-top: 1px solid var(--rule); }
+.tenant-rates dt { color: var(--sub); }
+.tenant-rates dd { display: grid; grid-column: 2 / -1; grid-template-columns: subgrid; align-items: center; text-align: end; }
+.tenant-track { border-radius: 1em; height: .5em; background: var(--rule); overflow: hidden; }
+.tenant-track > span { display: block; height: 100%; background: var(--accent); border-radius: inherit; }
+.tenant-rates small, .tenant-unavailable { grid-column: 1 / -1; color: var(--muted); }
+.tenant-rates .tenant-base { min-width: 6em; color: var(--muted); font-size: .87rem; }
+.tenant-admins {
+  display: flex; flex-wrap: wrap; justify-content: space-between; gap: .4em 1em;
+  border-top: 1px solid var(--rule); padding-block: calc(var(--row) * .65); margin-top: calc(-1 * var(--row));
+}
+.tenant-admins > div { display: flex; gap: .55em; align-items: baseline; }
+.tenant-admins dd { font-weight: 640; }
+@container tenant (max-width: 28em) {
+  .tenant-card .assess-fields > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px .8em; }
+  .tenant-rates { display: block; }
+  .tenant-rates > div { grid-template-columns: 1fr auto; gap: .6em; position: relative; padding-bottom: calc(var(--row) + .5em); }
+  .tenant-rates dd { grid-column: auto; grid-template-columns: auto auto; justify-content: end; column-gap: .6em; }
+  .tenant-rates .tenant-base { min-width: 0; }
+  .tenant-track { position: absolute; inset: auto 0 calc(var(--row) * .5); }
+  .tenant-admins { display: grid; justify-content: stretch; }
+  .tenant-admins > div { justify-content: space-between; }
+}
+@container tenant (max-width: 24em) {
+  .tenant-heading { gap: 0 .5em; }
+  .assess .tenant-heading h2 { font-size: 1.1rem; }
+  .tenant-heading .shell-link svg { display: none; }
+  .tenant-counts { grid-template-columns: minmax(0,1fr); }
+  .tenant-counts > div { flex-direction: row; justify-content: space-between; align-items: baseline; gap: .7em; }
+  .tenant-counts > div + div { border-top: 1px solid var(--rule); }
+  .tenant-counts dd { font-size: 1.02rem; }
+}
+@container tenant (max-width: 18em) {
+  .tenant-rates > div { grid-template-columns: minmax(0,1fr); gap: .15em; }
+  .tenant-rates dd { justify-content: space-between; }
+}
 .assess-options { grid-template-columns: repeat(auto-fit, minmax(min(100%,17em),1fr)); margin-top: 1em; }
 .assess-options input { accent-color: var(--accent); }
 .assess .assess-inspector { border-color: var(--accent); scroll-margin-block: 6em; }

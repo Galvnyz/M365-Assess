@@ -170,12 +170,12 @@ const ReportAssessment = (() => {
   return {list, text, defined, label, count, csv, download, parseCsv, sources, verify, hash, attached, tableFor, project, linked, collectors, explore};
 })();
 
-function AssessmentFields({values, labels = {}}) {
+function AssessmentFields({values, labels = {}, className = 'assess-fields', format = ReportAssessment.text}) {
   const pairs = Object.entries(values || {}).filter(([, value]) => ReportAssessment.defined(value));
   if (!pairs.length) return <p className="muted">No data recorded in this report.</p>;
-  return <dl className="assess-fields">{pairs.map(([field, value]) => <div key={field}>
+  return <dl className={className}>{pairs.map(([field, value]) => <div key={field}>
     <dt>{Object.hasOwn(labels, field) ? labels[field] : ReportAssessment.label(field)}</dt>
-    <dd>{ReportAssessment.text(value)}</dd>
+    <dd>{format(value)}</dd>
   </div>)}</dl>;
 }
 
@@ -444,6 +444,41 @@ function TenantInventory({title, rows, columns, note}) {
   </details>;
 }
 
+function TenantCard({title, icon, source, children, note}) {
+  return <div className="card tenant-card">
+    <div className="flex tenant-heading">
+      <h2><ShellIcon name={icon} size={21}/>{title}</h2>
+      {source}
+    </div>
+    {children}
+    {note && <p className="tenant-note">{note}</p>}
+  </div>;
+}
+
+function tenantCount(value) {
+  return /^\d+$/.test(value) && Number.isSafeInteger(Number(value)) ? Number(value).toLocaleString() : ReportAssessment.text(value);
+}
+
+function TenantRates({rates, labels}) {
+  const rows = Object.entries(rates || {});
+  if (!rows.length) return <p className="muted">No data recorded in this report.</p>;
+  return <dl className="tenant-rates">{rows.map(([key, rate]) => {
+    const {yes, known, unknown} = rate || {};
+    const percent = known > 0 && ReportAssessment.defined(yes) ? 100 * yes / known : null;
+    return <div key={key}>
+      <dt>{Object.hasOwn(labels,key) ? labels[key] : ReportAssessment.label(key)}</dt>
+      <dd>
+        {Number.isFinite(percent) ? <>
+          <span className="tenant-track" aria-hidden="true"><span style={{width: percent + '%'}}/></span>
+          <strong>{percent > 0 && percent < 1 ? '<1' : percent > 99 && percent < 100 ? '>99' : Math.round(percent)}%</strong>
+          <span className="tenant-base">{tenantCount(yes)} of {tenantCount(known)}</span>
+        </> : <span className="tenant-unavailable">Unavailable</span>}
+        {unknown > 0 && <small>{tenantCount(unknown)} unknown</small>}
+      </dd>
+    </div>;
+  })}</dl>;
+}
+
 function AssessmentTenant({model, navigate, overrides}) {
   const show = key => !overrides?.hiddenElements?.includes('appendix-' + key);
   const data = model.data;
@@ -469,10 +504,14 @@ function AssessmentTenant({model, navigate, overrides}) {
     if (!categories.has(name)) categories.set(name, []);
     categories.get(name).push(row);
   }
-  function link(fileName) {
+  function link(fileName, compact = false) {
     const src = sources(model).find(s => s.fileName === fileName && s.state !== 'Blocked');
-    return src && <button className="shell-link" onClick={() =>
-      navigate('assessment', {tab:'sources',sourceId:src.sourceId})}>View source · {fileName}</button>;
+    const label = 'View source · ' + fileName;
+    return src && <button className="shell-link" title={compact ? fileName : undefined} aria-label={label} onClick={() =>
+      navigate('assessment', {tab:'sources',sourceId:src.sourceId})}>
+      {compact ? 'View source' : label}
+      {compact && <ShellIcon name="forward" size={15}/>}
+    </button>;
   }
   const facts = (title, values, file, labels, note) => <div className="card">
     <h2>{title}</h2>
@@ -480,14 +519,15 @@ function AssessmentTenant({model, navigate, overrides}) {
     {note && <p className="muted">{note}</p>}
     {file && link(file)}
   </div>;
-  const registrationLabels = {IsMfaRegistered:'MFA registered',IsMfaCapable:'MFA capable',IsSsprRegistered:'SSPR registered',
-    IsSsprCapable:'SSPR capable',IsPasswordlessCapable:'Passwordless capable'};
-  const rates = Object.fromEntries(Object.entries(extras?.registration || {}).map(([k,v]) =>
-    [k,v.known ? Math.round(v.yes * 100 / v.known) + '% · ' + v.yes + ' of ' + v.known + (v.unknown ? ' · ' + v.unknown + ' unknown' : '') : 'Unavailable']));
-  const strength = mfa?.total > 0 ? {...mfa} : null;
-  if (strength) {
-    for (const k of ['phishResistant','standard','weak','none']) {
-      if (defined(mfa[k])) strength[k] = mfa[k] + ' · ' + Math.round(100 * mfa[k] / mfa.total) + '%';
+  const securityDefaults = extras?.securityDefaultsEnabled ?? directory?.SecurityDefaultsEnabled ??
+    (defaults.length === 1 ? defaults[0].current : null);
+  const defaultsLabel = /^true$/i.test(securityDefaults) ? 'Enabled' : /^false$/i.test(securityDefaults) ? 'Disabled' : securityDefaults;
+  const users = {...data.users?.[0],...extras?.users};
+  const strengthLabels = {phishResistant:'Phishing-resistant',standard:'Standard',weak:'Weak',none:'None or unrecorded'};
+  const strength = {};
+  if (mfa?.total > 0) {
+    for (const key of Object.keys(strengthLabels)) {
+      if (defined(mfa[key])) strength[key] = {yes:mfa[key], known:mfa.total};
     }
   }
   const states = new Map();
@@ -499,18 +539,34 @@ function AssessmentTenant({model, navigate, overrides}) {
     dns.filter(r => ['reject','quarantine'].includes(r.DMARCPolicy)).length + ' enforcing DMARC',
   ].join(' · ') : '';
   return <>
-    <div className="assess-grid">
-      {show('tenant') && facts('Directory',{...directory, SecurityDefaultsEnabled:extras?.securityDefaultsEnabled ?? directory?.SecurityDefaultsEnabled ??
-        (defaults.length === 1 ? defaults[0].current : null)},'01-Tenant-Info.csv',
-        {OrgDisplayName:'Organization',TenantId:'Tenant ID',CreatedDateTime:'Created', SecurityDefaultsEnabled:'Security Defaults'})}
-      {facts('Accounts',{...data.users?.[0],...extras?.users},'02-User-Summary.csv',
-        {SyncedFromOnPrem:'Synced from on-premises',StaleMember:'Stale members'},
-        'Stale members are enabled non-guests with no sign-in in the last 90 days, including those who never signed in.')}
-      {show('mfa-coverage') && facts('MFA strength',strength,'03-MFA-Report.csv',{phishResistant:'Phishing-resistant',none:'None or unrecorded',
-        admins:'Administrators',adminsWithoutMfa:'Administrators without MFA'},'Strength uses all returned registration records.')}
-      {show('mfa-coverage') && facts('Registration and capability',rates,null,registrationLabels,
-        'Each rate includes records with a known value for that flag. SSPR means self-service password reset.')}
+    <div className="tenant-pair">
+      {show('tenant') && <TenantCard title="Directory" icon="building" source={link('01-Tenant-Info.csv',true)}>
+        <AssessmentFields values={{...directory, SecurityDefaultsEnabled:defaultsLabel}}
+          labels={{OrgDisplayName:'Organization',TenantId:'Tenant ID',DefaultDomain:'Default domain',
+            CreatedDateTime:'Created',tenantAgeYears:'Tenant age (years)',SecurityDefaultsEnabled:'Security Defaults'}}/>
+      </TenantCard>}
+      <TenantCard title="Accounts" icon="groups" source={link('02-User-Summary.csv',true)}
+        note={defined(users.StaleMember) && 'Stale members are enabled non-guests who haven’t signed in for 90 days or have never signed in.'}>
+        <AssessmentFields className="tenant-counts" format={tenantCount} values={{
+          'Total users':users.TotalUsers, Licensed:users.Licensed, 'Guest users':users.GuestUsers,
+          'Cloud only':users.CloudOnly, 'On-premises sync':users.SyncedFromOnPrem, 'Disabled users':users.DisabledUsers,
+          'Signed in':users.SignedIn, 'Never signed in':users.NeverSignedIn, 'Stale members':users.StaleMember,
+        }}/>
+      </TenantCard>
     </div>
+    {show('mfa-coverage') && <div className="tenant-pair">
+      <TenantCard title="MFA strength" icon="shield" source={link('03-MFA-Report.csv',true)}
+        note={mfa?.total > 0 && 'Strength includes all returned registration records.'}>
+        <TenantRates rates={strength} labels={strengthLabels}/>
+        {mfa?.total > 0 && <AssessmentFields className="tenant-admins" format={tenantCount}
+          values={{'Total records':mfa.total,Administrators:mfa.admins,'Admins without MFA':mfa.adminsWithoutMfa}}/>}
+      </TenantCard>
+      <TenantCard title="Registration and capability" icon="lock" source={link('03-MFA-Report.csv',true)}
+        note={extras?.registration && 'Each rate excludes unknown values. SSPR means self-service password reset.'}>
+        <TenantRates rates={extras?.registration} labels={{IsMfaRegistered:'MFA registered',IsMfaCapable:'MFA capable',
+          IsSsprRegistered:'SSPR registered',IsSsprCapable:'SSPR capable',IsPasswordlessCapable:'Passwordless capable'}}/>
+      </TenantCard>
+    </div>}
     {['licenses','privileged-roles','ca-policies','email-auth'].some(show) && <h2>Directory and policy inventory</h2>}
     {show('licenses') && <TenantInventory title="Licenses" rows={list(data.licenses)} columns={{License:'SKU',Assigned:'Assigned',Total:'Total'}}
       note={link('08-License-Summary.csv')}/>}
@@ -725,11 +781,11 @@ function AssessmentRun({model,navigate}) {
 
 function AssessmentPage(props) {
   const views = {
-    collection:['Collection',AssessmentCollection], tenant:['Tenant overview',AssessmentTenant],
+    tenant:['Tenant overview',AssessmentTenant], collection:['Collection',AssessmentCollection],
     sources:['Source tables',AssessmentSources], permissions:['Permissions',AssessmentPermissions],
     decisions:['Decisions',AssessmentDecisions], run:['Run details',AssessmentRun],
   };
-  const tab = Object.hasOwn(views,props.route.tab) ? props.route.tab : 'collection';
+  const tab = Object.hasOwn(views,props.route.tab) ? props.route.tab : 'tenant';
   const View = views[tab][1];
   return <section className="assess" aria-label="Assessment">
     <h1>Assessment details</h1>

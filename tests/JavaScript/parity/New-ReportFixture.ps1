@@ -114,7 +114,15 @@ $sections = @{
     users = @([pscustomobject]@{ TotalUsers = 7; Licensed = 6; GuestUsers = 1 })
     mfa = @(
         foreach ($strength in 'None', 'None', 'None', 'Standard', 'Phishing-Resistant') {
-            [pscustomobject]@{ IsAdmin = 'True'; MfaStrength = $strength }
+            [pscustomobject]@{
+                IsAdmin = 'True'
+                MfaStrength = $strength
+                IsMfaRegistered = $strength -ne 'None'
+                IsMfaCapable = $strength -ne 'None'
+                IsSsprRegistered = $true
+                IsSsprCapable = $true
+                IsPasswordlessCapable = $strength -eq 'Phishing-Resistant'
+            }
         }
     )
     score = @([pscustomobject]@{ Percentage = '60'; CurrentScore = '6'; MaxScore = '10'; AverageComparativeScore = '45' })
@@ -153,6 +161,7 @@ function Write-FixtureReport {
 }
 $displayParams = @{
     SectionData = $sections
+    IncludeReportExtras = $Candidate
     FrameworkDefs = $defs
     PermissionDeficits = @{
         authMode = 'Delegated'
