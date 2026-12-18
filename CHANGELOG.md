@@ -277,7 +277,9 @@ OSCAL exports, assessment gates and drift alerts to automated runs.
   are now counted as failed, and a run without `-AdminUpn` explains that the app cannot grant
   itself permissions. The Graph-only help example now includes `-AdminUpn`. It also now grants
   `Agreement.Read.All` and `SecurityAlert.Read.All`, which the assessment's startup scope
-  check required but setup never added; a test keeps the two lists in step.
+  check required but setup never added; a test keeps the two lists in step. The
+  `Purview.ApplicationAccess` grant now looks on the Azure Purview service principal, so
+  setup no longer reports that role as not found.
 - **Microsoft 365 Backup is not graded until it is turned on**. Backup is a separately billed
   add-on, so a tenant that never set it up, or has the service disabled, now shows
   BACKUP-ENABLED-001 as Not applicable instead of Unknown or Fail. Once it is on, the check

@@ -610,7 +610,7 @@ function Grant-M365AssessConsent {
         # Required for app-only certificate auth to Security & Compliance (Connect-IPPSSession).
         Write-Step 'Adding Purview.ApplicationAccess permission for app-only Purview auth...'
         try {
-            $purviewResourceAppId = '00000007-0000-0ff1-ce00-000000000000'
+            $purviewResourceAppId = '73c2949e-da2d-457a-9607-fcc665198967'  # Azure Purview (Purview.ApplicationAccess)
             $purviewSp = Get-MgServicePrincipal -Filter "appId eq '$purviewResourceAppId'" -ErrorAction Stop
             $purviewAppRole = $purviewSp.AppRoles | Where-Object { $_.Value -eq 'Purview.ApplicationAccess' }
             if ($purviewAppRole) {
