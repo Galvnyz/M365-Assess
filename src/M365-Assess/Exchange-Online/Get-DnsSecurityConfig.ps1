@@ -73,7 +73,7 @@ if ($AcceptedDomains -and $AcceptedDomains.Count -gt 0) {
     # Use pre-cached domains passed by the orchestrator
     Write-Verbose "Using $($AcceptedDomains.Count) pre-cached accepted domain(s)"
     $authDomains = @($AcceptedDomains | Where-Object {
-        $_.DomainType -eq 'Authoritative' -and $_.DomainName -notlike '*.onmicrosoft.com'
+        $_.DomainType -eq 'Authoritative' -and $_.DomainName -notlike '*.onmicrosoft.com' -and $_.DomainName -notlike '*.onmicrosoft.us'
     })
 }
 else {
@@ -82,7 +82,7 @@ else {
         $allDomains = Get-AcceptedDomain -ErrorAction Stop
         $domainsRead = $true
         $authDomains = @($allDomains | Where-Object {
-            $_.DomainType -eq 'Authoritative' -and $_.DomainName -notlike '*.onmicrosoft.com'
+            $_.DomainType -eq 'Authoritative' -and $_.DomainName -notlike '*.onmicrosoft.com' -and $_.DomainName -notlike '*.onmicrosoft.us'
         })
     }
     catch {
@@ -104,7 +104,7 @@ if ($authDomains.Count -eq 0 -and $domainsRead) {
         $settingParams = @{
             Category         = 'DNS Authentication'
             Setting          = $dnsCheck.Setting
-            CurrentValue     = 'No custom domains (only onmicrosoft.com); its DNS records are managed by Microsoft'
+            CurrentValue     = 'No custom domains (only onmicrosoft.com / onmicrosoft.us); their DNS records are managed by Microsoft'
             RecommendedValue = $dnsCheck.Recommended
             Status           = 'NotApplicable'
             CheckId          = $dnsCheck.CheckId

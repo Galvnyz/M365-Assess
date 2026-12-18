@@ -909,7 +909,7 @@ Describe 'Get-DnsSecurityConfig - MTA-STS enforced everywhere' {
     }
 }
 
-Describe 'Get-DnsSecurityConfig - onmicrosoft.com is the only domain (#1242)' {
+Describe 'Get-DnsSecurityConfig - onmicrosoft.com / onmicrosoft.us are the only domains (#1242)' {
     BeforeAll {
         function global:Update-CheckProgress { param($CheckId, $Setting, $Status) }
         function Get-AcceptedDomain { }
@@ -919,7 +919,11 @@ Describe 'Get-DnsSecurityConfig - onmicrosoft.com is the only domain (#1242)' {
         Mock Get-Command { return $null }
 
         . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
-        $onlyOnMicrosoft = @([PSCustomObject]@{ DomainName = 'fixture.onmicrosoft.com'; DomainType = 'Authoritative' })
+        $onlyOnMicrosoft = @(
+            [PSCustomObject]@{ DomainName = 'fixture.onmicrosoft.com'; DomainType = 'Authoritative' }
+            # GCC High / DoD initial domain
+            [PSCustomObject]@{ DomainName = 'fixture.onmicrosoft.us'; DomainType = 'Authoritative' }
+        )
         . "$PSScriptRoot/../../src/M365-Assess/Exchange-Online/Get-DnsSecurityConfig.ps1" -AcceptedDomains $onlyOnMicrosoft -DkimConfigs @()
     }
 
@@ -928,7 +932,7 @@ Describe 'Get-DnsSecurityConfig - onmicrosoft.com is the only domain (#1242)' {
             $check = $settings | Where-Object { $_.Setting -eq $name }
             $check | Should -Not -BeNullOrEmpty -Because "$name should be emitted"
             $check.Status | Should -Be 'NotApplicable'
-            $check.CurrentValue | Should -Match 'only onmicrosoft.com'
+            $check.CurrentValue | Should -Match 'only onmicrosoft'
         }
     }
 
