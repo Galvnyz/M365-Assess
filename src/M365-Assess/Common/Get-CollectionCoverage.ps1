@@ -223,5 +223,14 @@ function Add-IndicatorSetting {
         PermissionRequired = $PermissionRequired
         Limitations        = ($limitationParts -join ' ')
     }
+    # Confidence follows coverage: a full read is certain about what it
+    # examined; a partial read only covers its share; a check that could not
+    # look draws no conclusion, so it carries none.
+    if ($status -ne 'Unknown' -and $Coverage.Total -gt 0) {
+        $settingParams['Confidence'] = if ($Coverage.Complete) { 1.0 } else { [math]::Round($Coverage.Examined / $Coverage.Total, 2) }
+    }
+    elseif ($status -ne 'Unknown' -and $Coverage.Complete) {
+        $settingParams['Confidence'] = 1.0
+    }
     Add-Setting @settingParams
 }
