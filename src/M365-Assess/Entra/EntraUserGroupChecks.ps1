@@ -95,7 +95,7 @@ if ($authPolicy) {
             Setting          = 'Users Can Create Security Groups'
             CurrentValue     = "$canCreateGroups"
             RecommendedValue = 'False'
-            Status           = $(if (-not $canCreateGroups) { 'Pass' } else { 'Warning' })
+            Status           = $(if (-not $canCreateGroups) { 'Pass' } else { 'Fail' })
             RequiredValue    = @{ 'allowedToCreateSecurityGroups' = $canCreateGroups }
             CheckId          = 'ENTRA-GROUP-001'
             Remediation      = 'Run: Update-MgPolicyAuthorizationPolicy -DefaultUserRolePermissions @{AllowedToCreateSecurityGroups = $false}. Entra admin center > Groups > General.'
