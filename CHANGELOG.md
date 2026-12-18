@@ -2,30 +2,7 @@
 
 All notable changes to M365 Assess are documented here. This project uses [Conventional Commits](https://www.conventionalcommits.org/).
 
-## [Unreleased]
-
-### Added
-
-- **SPF enforcement check `DNS-SPF-002`** (Medium). `DNS-SPF-001` still checks only that a record exists (CIS 2.1.8). The new check fails `+all`, `?all`, records with no `all`, two `v=spf1` records, and records needing more than 10 DNS lookups (counted through `include:` and `redirect=`). It warns on `~all` unless DMARC is at `p=quarantine` or `p=reject`, matching CISA SCuBA MS.EXO.2.2v3.
-- **MTA-STS check `DNS-MTASTS-001`** (Low). For each domain with a real MX it reads the `_mta-sts` record and fetches the HTTPS policy. It fails on a missing record, an unreachable or invalid policy, `mode: none`, or an `enforce` policy whose `mx:` lines miss a live MX host. It warns on `mode: testing`. TLS-RPT gaps are listed in the result but not scored.
-- Both checks are registered upstream in CheckID (Galvnyz/CheckID#430) and carried as local extensions until the next CheckID sync.
-
-### Changed
-
-- **Framework findings lead with that framework's controls.** Findings opened from
-  a framework (for example HIPAA · Fail, a family or a control) show that
-  framework's control number first in the Control # column, and sort by it, with
-  other frameworks' controls behind "+N more". A framework filter or a search
-  still takes precedence.
-
-### Fixed
-
-- **Compare frameworks stays put.** The Compare frameworks tab now has an Add
-  framework button below the list. Removing a framework, clearing the selection or choosing
-  another framework in the Framework picker keeps the current tab instead of
-  returning to By family.
-
-## [3.0.0] - 2026-12-17
+## [3.0.0] - 2026-12-18
 
 Version 3.0 introduces a redesigned six-view report and changes what the
 default HTML file contains. This release also completes
@@ -265,6 +242,18 @@ OSCAL exports, assessment gates and drift alerts to automated runs.
   and the SCuBA pillar table gains "In catalog" and "Stale" columns once the framework
   file lists its policies (CheckID 3.5.0). A methodology note says what the
   percentage means and what it does not.
+- **SPF enforcement check `DNS-SPF-002`** (Medium). `DNS-SPF-001` still checks only that a record exists (CIS 2.1.8). The new check fails `+all`, `?all`, records with no `all`, two `v=spf1` records, and records needing more than 10 DNS lookups (counted through `include:` and `redirect=`). It warns on `~all` unless DMARC is at `p=quarantine` or `p=reject`, matching CISA SCuBA MS.EXO.2.2v3.
+- **MTA-STS check `DNS-MTASTS-001`** (Low). For each domain with a real MX it reads the `_mta-sts` record and fetches the HTTPS policy. It fails on a missing record, an unreachable or invalid policy, `mode: none`, or an `enforce` policy whose `mx:` lines miss a live MX host. It warns on `mode: testing`. TLS-RPT gaps are listed in the result but not scored.
+- Both checks are registered upstream in CheckID (Galvnyz/CheckID#430) and carried as local extensions until the next CheckID sync.
+- **Email DNS gaps reach the Briefing**. Open SPF, DKIM, DMARC, MX and zone checks
+  from every roadmap lane are grouped into one Briefing priority. The group ranks
+  second when a domain can be spoofed (SPF missing, or DMARC missing or at `p=none`)
+  or two or more DNS checks are open, third otherwise, and never above the most
+  severe group.
+- **Compromise-only Briefing**. A run that collected only Compromise Indicators
+  leads the Briefing with how many checks found signs of compromise, Flagged, Clear,
+  Not evaluated and Lookback tiles, and the most serious flagged checks first,
+  instead of empty configuration tiles.
 
 ### Changed
 
@@ -279,6 +268,18 @@ OSCAL exports, assessment gates and drift alerts to automated runs.
   says a Fail is not a certification finding. ISO 27001 and ISO 27002 keep the same control
   IDs on purpose, because both standards number the Annex A controls identically. The
   mapping audit test now asserts this in place of the skipped divergence check.
+- **Framework findings lead with that framework's controls.** Findings opened from
+  a framework (for example HIPAA · Fail, a family or a control) show that
+  framework's control number first in the Control # column, and sort by it, with
+  other frameworks' controls behind "+N more". A framework filter or a search
+  still takes precedence.
+- **Inventory tables page faster**. The directory and policy inventory tables add
+  First and Last buttons, a Rows per page choice (12, 25, 50, 100 or All) and a
+  "Showing x-y of n" line. Larger pages scroll inside the table with a fixed header.
+- **Compromise indicator findings read top to bottom**. Each card leads with what
+  was found and how much of the audit data was examined, then Why it matters and
+  What to do, with retention and blind spots in a collapsed Scope and limits block.
+  The events table shows UTC times newest first and drops empty columns.
 
 ### Fixed
 
@@ -474,6 +475,10 @@ OSCAL exports, assessment gates and drift alerts to automated runs.
   a collector stops with an error or its service is not connected. The HTML
   report, the JSON and the XLSX all include these rows, and a collector with any
   not-evaluated row is shown as Partial.
+- **Compare frameworks stays put.** The Compare frameworks tab now has an Add
+  framework button below the list. Removing a framework, clearing the selection or choosing
+  another framework in the Framework picker keeps the current tab instead of
+  returning to By family.
 
 ### Removed
 
