@@ -6,6 +6,7 @@ import {transformSync} from '@babel/core';
 import {JSDOM} from 'jsdom';
 
 const assets = 'src/M365-Assess/assets/';
+const shell = transformSync(fs.readFileSync(assets + 'report/candidate/Shell.jsx', 'utf8'), {filename:'Shell.jsx'}).code;
 const source = ['Model','Assessment'].map(name => fs.readFileSync(assets + 'report/candidate/' + name + '.jsx', 'utf8')).join('\n');
 const code = transformSync(source, {filename:'Assessment.jsx'}).code;
 const {ReportModel, ReportAssessment: a, checkAssessmentManifest} =
@@ -96,7 +97,7 @@ function mount(t, data, start = {}) {
   const dom = new JSDOM('<div id="root"></div>',{runScripts:'outside-only'});
   const w=dom.window;
   for(const name of ['react.production.min.js','react-dom.production.min.js']) w.eval(fs.readFileSync(assets+name,'utf8'));
-  w.eval('const reportViews={};\n'+code+'\nwindow.api={ReportModel,reportViews};');
+  w.eval(shell+'\n'+code+'\nwindow.api={ReportModel,reportViews};');
   const document = w.document;
   const root = w.ReactDOM.createRoot(document.getElementById('root'));
   t.after(()=>{root.unmount();w.close();});
@@ -118,7 +119,7 @@ function mount(t, data, start = {}) {
 }
 
 test('S01 S06 · incomplete collector first, retained rows, sorted record to exact finding and copy',t=>{
-  const ui=mount(t,fixture());
+  const ui=mount(t,fixture(),{tab:'collection'});
   assert.match(ui.document.querySelector('summary').textContent,/Policy/);
   assert.match(ui.text(),/Unavailable endpoint/);
   ui.click('Linked observations (2)');
@@ -151,6 +152,42 @@ test('S06 · deep link to non-first page of a table, private copy, and missing s
   assert.match(mount(t,data,anchor).text(),/cannot be resolved/);
 });
 
+test('S02 · tenant overview pairs identity and MFA cards and links both MFA views to their source',t=>{
+  const data=fixture();
+  data.reportExtras.sources[0].fileName='03-MFA-Report.csv';
+  const ui=mount(t,data);
+  const pairs=[...ui.document.querySelectorAll('.tenant-pair')];
+  assert.deepEqual(pairs.map(pair=>[...pair.querySelectorAll('h2')].map(h=>h.textContent)),
+    [['Directory','Accounts'],['MFA strength','Registration and capability']]);
+  const links=[...pairs[1].querySelectorAll('button')];
+  assert.deepEqual(links.map(b=>b.title),['03-MFA-Report.csv','03-MFA-Report.csv']);
+  ui.click('View source · 03-MFA-Report.csv');
+  assert.equal(ui.document.querySelector('.assess-tools select').value,'s1');
+});
+
+test('S02 · MFA percentages distinguish known zeroes, unknown flags and unavailable rates',t=>{
+  const data=fixture();
+  const registration=data.reportExtras.inventory.registration;
+  registration.IsMfaRegistered={yes:0,known:3,unknown:2};
+  registration.IsMfaCapable={yes:0,known:0,unknown:5};
+  registration.IsSsprCapable={yes:999,known:1000};
+  registration.IsPasswordlessCapable={yes:1,known:1000};
+  const {document}=mount(t,data);
+  const rows=[...document.querySelectorAll('.tenant-rates > div')];
+  const row=label=>rows.find(el=>el.querySelector('dt').textContent===label);
+  assert.equal(row('Phishing-resistant').querySelector('strong').textContent,'20%');
+  assert.equal(row('SSPR registered').querySelector('strong').textContent,'50%');
+  assert.equal(row('SSPR registered').querySelector('.tenant-base').textContent,'1 of 2');
+  assert.equal(row('SSPR registered').querySelector('small').textContent,'3 unknown');
+  assert.equal(row('MFA registered').querySelector('strong').textContent,'0%');
+  assert.equal(row('MFA registered').querySelector('.tenant-track span').style.width,'0%');
+  assert.equal(row('MFA capable').querySelector('.tenant-track'),null);
+  assert.match(row('MFA capable').textContent,/Unavailable/);
+  assert.equal(row('SSPR capable').querySelector('strong').textContent,'>99%');
+  assert.equal(row('Passwordless capable').querySelector('strong').textContent,'<1%');
+  assert.equal(mount(t,{}).document.querySelector('.tenant-track'),null);
+});
+
 test('S02 S03 S04 · preserve zeroes, registration, directory and workload detail without claiming AD coverage',t=>{
   const data=fixture();
   Object.assign(data,{adHybrid:{entraOnly:true,syncEnabled:true,securityFindings:0,highRiskFindings:0},
@@ -159,7 +196,7 @@ test('S02 S03 S04 · preserve zeroes, registration, directory and workload detai
     ca:[{DisplayName:'Require registration',State:'enabled'}],
     'admin-roles':[{RoleName:'Administrator',MemberDisplayName:'Example'}]});
   const ui=mount(t,data,{tab:'tenant'});
-  for (const expected of ['Security Defaultsfalse','SSPR registered50% · 1 of 2 · 3 unknown',
+  for (const expected of ['Security DefaultsDisabled','SSPR registered',
     '1 enforcing DMARC','Existing users','Total Mailboxes0','Require registration','Device configuration','Administrator',
     'Only Entra-side']) assert.ok(ui.text().includes(expected),expected);
   assert.doesNotMatch(ui.text(),/Security Findings0/);
@@ -178,7 +215,7 @@ test('S05 · single-item permission lists, denied section, unknown collection an
   assert.match(ui.text(),/Duration Seconds0/);
   ui.click('Decisions');
   assert.match(ui.text(),/Unmatched/);
-  const empty=mount(t,{});
+  const empty=mount(t,{}, {tab:'collection'});
   assert.match(empty.text(),/Unspecified/);
   empty.click('Permissions');
   assert.match(empty.text(),/Access could not be verified/);
@@ -188,7 +225,7 @@ test('S01 S06 · excluded files retain the reason and failed collector status',t
   const data=fixture();
   Object.assign(data.reportExtras.sources[0],{availability:'Excluded',exclusionReason:'Summary reported zero rows.',rowCount:null});
   data.collection.collectors[1].Items=0;
-  const ui=mount(t,data);
+  const ui=mount(t,data,{tab:'collection'});
   assert.match(ui.text(),/Summary reported zero rows/);
   assert.equal(ui.document.querySelector('.assess-status').textContent,'Failed');
   ui.click('View source');

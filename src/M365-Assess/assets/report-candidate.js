@@ -649,6 +649,7 @@ const iconPaths = {
   calendar: 'M4 6h16v15H4zM4 10h16M8 3v5M16 3v5',
   clock: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 6v6l4 2',
   lock: 'M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v3',
+  building: 'M3 21h18M5 21V3h10v18M15 9h5v12M8.5 7h3M8.5 11h3M8.5 21v-6h3v6',
   checkCircle: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M7 12l3.5 3.5L17 9',
   ban: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M5 5l14 14',
   warning: 'M11 4q1-2 2 0l9 15q1 2-1 2H3q-2 0-1-2zM12 10v4m0 3v.2',
@@ -1596,17 +1597,19 @@ const ReportAssessment = (() => {
 })();
 function AssessmentFields({
   values,
-  labels = {}
+  labels = {},
+  className = 'assess-fields',
+  format = ReportAssessment.text
 }) {
   const pairs = Object.entries(values || {}).filter(([, value]) => ReportAssessment.defined(value));
   if (!pairs.length) return /*#__PURE__*/React.createElement("p", {
     className: "muted"
   }, "No data recorded in this report.");
   return /*#__PURE__*/React.createElement("dl", {
-    className: "assess-fields"
+    className: className
   }, pairs.map(([field, value]) => /*#__PURE__*/React.createElement("div", {
     key: field
-  }, /*#__PURE__*/React.createElement("dt", null, Object.hasOwn(labels, field) ? labels[field] : ReportAssessment.label(field)), /*#__PURE__*/React.createElement("dd", null, ReportAssessment.text(value)))));
+  }, /*#__PURE__*/React.createElement("dt", null, Object.hasOwn(labels, field) ? labels[field] : ReportAssessment.label(field)), /*#__PURE__*/React.createElement("dd", null, format(value)))));
 }
 function AssessmentPager({
   length,
@@ -2123,6 +2126,60 @@ function TenantInventory({
     }
   })));
 }
+function TenantCard({
+  title,
+  icon,
+  source,
+  children,
+  note
+}) {
+  return /*#__PURE__*/React.createElement("div", {
+    className: "card tenant-card"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "flex tenant-heading"
+  }, /*#__PURE__*/React.createElement("h2", null, /*#__PURE__*/React.createElement(ShellIcon, {
+    name: icon,
+    size: 21
+  }), title), source), children, note && /*#__PURE__*/React.createElement("p", {
+    className: "tenant-note"
+  }, note));
+}
+function tenantCount(value) {
+  return /^\d+$/.test(value) && Number.isSafeInteger(Number(value)) ? Number(value).toLocaleString() : ReportAssessment.text(value);
+}
+function TenantRates({
+  rates,
+  labels
+}) {
+  const rows = Object.entries(rates || {});
+  if (!rows.length) return /*#__PURE__*/React.createElement("p", {
+    className: "muted"
+  }, "No data recorded in this report.");
+  return /*#__PURE__*/React.createElement("dl", {
+    className: "tenant-rates"
+  }, rows.map(([key, rate]) => {
+    const {
+      yes,
+      known,
+      unknown
+    } = rate || {};
+    const percent = known > 0 && ReportAssessment.defined(yes) ? 100 * yes / known : null;
+    return /*#__PURE__*/React.createElement("div", {
+      key: key
+    }, /*#__PURE__*/React.createElement("dt", null, Object.hasOwn(labels, key) ? labels[key] : ReportAssessment.label(key)), /*#__PURE__*/React.createElement("dd", null, Number.isFinite(percent) ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("span", {
+      className: "tenant-track",
+      "aria-hidden": "true"
+    }, /*#__PURE__*/React.createElement("span", {
+      style: {
+        width: percent + '%'
+      }
+    })), /*#__PURE__*/React.createElement("strong", null, percent > 0 && percent < 1 ? '<1' : percent > 99 && percent < 100 ? '>99' : Math.round(percent), "%"), /*#__PURE__*/React.createElement("span", {
+      className: "tenant-base"
+    }, tenantCount(yes), " of ", tenantCount(known))) : /*#__PURE__*/React.createElement("span", {
+      className: "tenant-unavailable"
+    }, "Unavailable"), unknown > 0 && /*#__PURE__*/React.createElement("small", null, tenantCount(unknown), " unknown")));
+  }));
+}
 function AssessmentTenant({
   model,
   navigate,
@@ -2155,15 +2212,21 @@ function AssessmentTenant({
     if (!categories.has(name)) categories.set(name, []);
     categories.get(name).push(row);
   }
-  function link(fileName) {
+  function link(fileName, compact = false) {
     const src = sources(model).find(s => s.fileName === fileName && s.state !== 'Blocked');
+    const label = 'View source · ' + fileName;
     return src && /*#__PURE__*/React.createElement("button", {
       className: "shell-link",
+      title: compact ? fileName : undefined,
+      "aria-label": label,
       onClick: () => navigate('assessment', {
         tab: 'sources',
         sourceId: src.sourceId
       })
-    }, "View source · ", fileName);
+    }, compact ? 'View source' : label, compact && /*#__PURE__*/React.createElement(ShellIcon, {
+      name: "forward",
+      size: 15
+    }));
   }
   const facts = (title, values, file, labels, note) => /*#__PURE__*/React.createElement("div", {
     className: "card"
@@ -2173,20 +2236,25 @@ function AssessmentTenant({
   }), note && /*#__PURE__*/React.createElement("p", {
     className: "muted"
   }, note), file && link(file));
-  const registrationLabels = {
-    IsMfaRegistered: 'MFA registered',
-    IsMfaCapable: 'MFA capable',
-    IsSsprRegistered: 'SSPR registered',
-    IsSsprCapable: 'SSPR capable',
-    IsPasswordlessCapable: 'Passwordless capable'
+  const securityDefaults = extras?.securityDefaultsEnabled ?? directory?.SecurityDefaultsEnabled ?? (defaults.length === 1 ? defaults[0].current : null);
+  const defaultsLabel = /^true$/i.test(securityDefaults) ? 'Enabled' : /^false$/i.test(securityDefaults) ? 'Disabled' : securityDefaults;
+  const users = {
+    ...data.users?.[0],
+    ...extras?.users
   };
-  const rates = Object.fromEntries(Object.entries(extras?.registration || {}).map(([k, v]) => [k, v.known ? Math.round(v.yes * 100 / v.known) + '% · ' + v.yes + ' of ' + v.known + (v.unknown ? ' · ' + v.unknown + ' unknown' : '') : 'Unavailable']));
-  const strength = mfa?.total > 0 ? {
-    ...mfa
-  } : null;
-  if (strength) {
-    for (const k of ['phishResistant', 'standard', 'weak', 'none']) {
-      if (defined(mfa[k])) strength[k] = mfa[k] + ' · ' + Math.round(100 * mfa[k] / mfa.total) + '%';
+  const strengthLabels = {
+    phishResistant: 'Phishing-resistant',
+    standard: 'Standard',
+    weak: 'Weak',
+    none: 'None or unrecorded'
+  };
+  const strength = {};
+  if (mfa?.total > 0) {
+    for (const key of Object.keys(strengthLabels)) {
+      if (defined(mfa[key])) strength[key] = {
+        yes: mfa[key],
+        known: mfa.total
+      };
     }
   }
   const states = new Map();
@@ -2194,27 +2262,76 @@ function AssessmentTenant({
   const caNote = [...states].map(([name, n]) => n + ' ' + name).join(' · ');
   const dnsNote = dns.length ? [dns.filter(r => r.SPF && !r.SPF.includes('Not')).length + ' SPF records', dns.filter(r => r.DKIMStatus === 'OK').length + ' DKIM OK', dns.filter(r => ['reject', 'quarantine'].includes(r.DMARCPolicy)).length + ' enforcing DMARC'].join(' · ') : '';
   return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
-    className: "assess-grid"
-  }, show('tenant') && facts('Directory', {
-    ...directory,
-    SecurityDefaultsEnabled: extras?.securityDefaultsEnabled ?? directory?.SecurityDefaultsEnabled ?? (defaults.length === 1 ? defaults[0].current : null)
-  }, '01-Tenant-Info.csv', {
-    OrgDisplayName: 'Organization',
-    TenantId: 'Tenant ID',
-    CreatedDateTime: 'Created',
-    SecurityDefaultsEnabled: 'Security Defaults'
-  }), facts('Accounts', {
-    ...data.users?.[0],
-    ...extras?.users
-  }, '02-User-Summary.csv', {
-    SyncedFromOnPrem: 'Synced from on-premises',
-    StaleMember: 'Stale members'
-  }, 'Stale members are enabled non-guests with no sign-in in the last 90 days, including those who never signed in.'), show('mfa-coverage') && facts('MFA strength', strength, '03-MFA-Report.csv', {
-    phishResistant: 'Phishing-resistant',
-    none: 'None or unrecorded',
-    admins: 'Administrators',
-    adminsWithoutMfa: 'Administrators without MFA'
-  }, 'Strength uses all returned registration records.'), show('mfa-coverage') && facts('Registration and capability', rates, null, registrationLabels, 'Each rate includes records with a known value for that flag. SSPR means self-service password reset.')), ['licenses', 'privileged-roles', 'ca-policies', 'email-auth'].some(show) && /*#__PURE__*/React.createElement("h2", null, "Directory and policy inventory"), show('licenses') && /*#__PURE__*/React.createElement(TenantInventory, {
+    className: "tenant-pair"
+  }, show('tenant') && /*#__PURE__*/React.createElement(TenantCard, {
+    title: "Directory",
+    icon: "building",
+    source: link('01-Tenant-Info.csv', true)
+  }, /*#__PURE__*/React.createElement(AssessmentFields, {
+    values: {
+      ...directory,
+      SecurityDefaultsEnabled: defaultsLabel
+    },
+    labels: {
+      OrgDisplayName: 'Organization',
+      TenantId: 'Tenant ID',
+      DefaultDomain: 'Default domain',
+      CreatedDateTime: 'Created',
+      tenantAgeYears: 'Tenant age (years)',
+      SecurityDefaultsEnabled: 'Security Defaults'
+    }
+  })), /*#__PURE__*/React.createElement(TenantCard, {
+    title: "Accounts",
+    icon: "groups",
+    source: link('02-User-Summary.csv', true),
+    note: defined(users.StaleMember) && 'Stale members are enabled non-guests who haven’t signed in for 90 days or have never signed in.'
+  }, /*#__PURE__*/React.createElement(AssessmentFields, {
+    className: "tenant-counts",
+    format: tenantCount,
+    values: {
+      'Total users': users.TotalUsers,
+      Licensed: users.Licensed,
+      'Guest users': users.GuestUsers,
+      'Cloud only': users.CloudOnly,
+      'On-premises sync': users.SyncedFromOnPrem,
+      'Disabled users': users.DisabledUsers,
+      'Signed in': users.SignedIn,
+      'Never signed in': users.NeverSignedIn,
+      'Stale members': users.StaleMember
+    }
+  }))), show('mfa-coverage') && /*#__PURE__*/React.createElement("div", {
+    className: "tenant-pair"
+  }, /*#__PURE__*/React.createElement(TenantCard, {
+    title: "MFA strength",
+    icon: "shield",
+    source: link('03-MFA-Report.csv', true),
+    note: mfa?.total > 0 && 'Strength includes all returned registration records.'
+  }, /*#__PURE__*/React.createElement(TenantRates, {
+    rates: strength,
+    labels: strengthLabels
+  }), mfa?.total > 0 && /*#__PURE__*/React.createElement(AssessmentFields, {
+    className: "tenant-admins",
+    format: tenantCount,
+    values: {
+      'Total records': mfa.total,
+      Administrators: mfa.admins,
+      'Admins without MFA': mfa.adminsWithoutMfa
+    }
+  })), /*#__PURE__*/React.createElement(TenantCard, {
+    title: "Registration and capability",
+    icon: "lock",
+    source: link('03-MFA-Report.csv', true),
+    note: extras?.registration && 'Each rate excludes unknown values. SSPR means self-service password reset.'
+  }, /*#__PURE__*/React.createElement(TenantRates, {
+    rates: extras?.registration,
+    labels: {
+      IsMfaRegistered: 'MFA registered',
+      IsMfaCapable: 'MFA capable',
+      IsSsprRegistered: 'SSPR registered',
+      IsSsprCapable: 'SSPR capable',
+      IsPasswordlessCapable: 'Passwordless capable'
+    }
+  }))), ['licenses', 'privileged-roles', 'ca-policies', 'email-auth'].some(show) && /*#__PURE__*/React.createElement("h2", null, "Directory and policy inventory"), show('licenses') && /*#__PURE__*/React.createElement(TenantInventory, {
     title: "Licenses",
     rows: list(data.licenses),
     columns: {
@@ -2521,14 +2638,14 @@ function AssessmentRun({
 }
 function AssessmentPage(props) {
   const views = {
-    collection: ['Collection', AssessmentCollection],
     tenant: ['Tenant overview', AssessmentTenant],
+    collection: ['Collection', AssessmentCollection],
     sources: ['Source tables', AssessmentSources],
     permissions: ['Permissions', AssessmentPermissions],
     decisions: ['Decisions', AssessmentDecisions],
     run: ['Run details', AssessmentRun]
   };
-  const tab = Object.hasOwn(views, props.route.tab) ? props.route.tab : 'collection';
+  const tab = Object.hasOwn(views, props.route.tab) ? props.route.tab : 'tenant';
   const View = views[tab][1];
   return /*#__PURE__*/React.createElement("section", {
     className: "assess",
@@ -9667,7 +9784,9 @@ function ReportIndex(props) {
     className: "card"
   }, /*#__PURE__*/React.createElement("h2", null, "Collection · ", collection.state), /*#__PURE__*/React.createElement("p", null, data.collection?.scope), /*#__PURE__*/React.createElement("button", {
     className: "shell-link",
-    onClick: () => navigate('assessment')
+    onClick: () => navigate('assessment', {
+      tab: 'collection'
+    })
   }, "Review coverage")), names.length > 0 && /*#__PURE__*/React.createElement("button", {
     className: "shell-link",
     onClick: () => navigate('compliance')
@@ -10722,7 +10841,7 @@ function ReportApp() {
   };
   const boundary = ReportDelivery.boundary(model);
   const mode = boundary.privateRun ? 'Full' : boundary.lightweight ? 'Lightweight' : '';
-  const inCollection = route.view === 'assessment' && (!route.tab || route.tab === 'collection');
+  const inCollection = route.view === 'assessment' && route.tab === 'collection';
   const coverage = model.collection.state === 'Incomplete' ? 'Collection incomplete' : model.collection.state !== 'Complete' ? 'Coverage unavailable' : model.warnings.length ? 'Review source notes' : null;
   const workbook = boundary.files.find(a => a.kind === 'workbook' && a.availability === 'Available');
   if (workbook) props.onWorkbook = () => ReportDelivery.original(workbook).catch(() => notify('Cannot verify the original workbook.'));

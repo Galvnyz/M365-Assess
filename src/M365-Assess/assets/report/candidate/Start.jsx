@@ -91,7 +91,7 @@ function ReportApp() {
   const props = {...work, ...nav, ...prefs, copyText, notify};
   const boundary = ReportDelivery.boundary(model);
   const mode = boundary.privateRun ? 'Full' : boundary.lightweight ? 'Lightweight' : '';
-  const inCollection = route.view === 'assessment' && (!route.tab || route.tab === 'collection');
+  const inCollection = route.view === 'assessment' && route.tab === 'collection';
   const coverage = model.collection.state === 'Incomplete' ? 'Collection incomplete'
     : model.collection.state !== 'Complete' ? 'Coverage unavailable'
     : model.warnings.length ? 'Review source notes' : null;

@@ -181,10 +181,9 @@ test('A07 — every legacy display key maps to a control, including finalized co
   assert.equal(doc.querySelectorAll('.brief-stat-grid').length,1);
   assert.match(get('main').textContent,/Domains/);
   await visit('assessment','.assess');
-  button('Tenant overview').click();
-  await wait(() => get('.assess-grid'));
+  await wait(() => get('.tenant-counts'));
   assert.equal(get('.assess-inventory'),null);
-  const headings = [...doc.querySelectorAll('.assess-grid h2')].map(h => h.textContent);
+  const headings = [...doc.querySelectorAll('.assess h2')].map(h => h.textContent);
   assert.ok(headings.includes('Active Directory security'));
   for (const title of ['Directory','Hybrid sync','MFA strength','Registration and capability']) assert.ok(!headings.includes(title));
   await visit('actions','.work-plan');
@@ -202,7 +201,6 @@ test('A07 — every legacy display key maps to a control, including finalized co
   assert.doesNotMatch(get('main').textContent,/unrecognized display setting/);
   assert.ok(button('Decisions (2)'));
   await visit('assessment','.assess');
-  button('Tenant overview').click();
   await wait(() => get('.assess-inventory'));
   assert.equal(doc.querySelectorAll('.assess-inventory').length,4);
   assert.match(get('main').textContent,/MFA strength/);
