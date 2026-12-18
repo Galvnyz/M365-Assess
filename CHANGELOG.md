@@ -39,6 +39,7 @@ OSCAL exports, assessment gates and drift alerts to automated runs.
   `MicrosoftTeams` (the module check lists it); app-only runs use the same certificate and
   need the Global Reader or Teams Administrator role, which `Grant-M365AssessConsent`
   already assigns. Without the module, the checks show as not collected with the reason.
+  Tenants with no active Teams service plan skip the Teams sign-in entirely.
 - **Evidence package carries OSCAL and gate results (#1193)**. `-EvidencePackage` now
   includes `oscal-assessment-results-<framework>.json` and `gate-result.json` when the run
   wrote them, listed in `manifest.json` and `run-metadata.json`. With `-Redact`, the OSCAL
