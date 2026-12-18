@@ -161,6 +161,40 @@ test('C01 · manage, compare, remove, clear and restore frameworks in the candid
   assert.equal(document.querySelector('.cmp-pick select').value, cis);
 });
 
+test('C01 · add, remove and switch frameworks without leaving the comparison', t => {
+  const {document, click, find, route, w} = mount(t);
+  const choose = (selector, value) => w.ReactDOM.flushSync(() => {
+    const select = document.querySelector(selector);
+    select.value = value;
+    select.dispatchEvent(new w.Event('change', {bubbles: true}));
+  });
+  click('Compare frameworks');
+  assert.equal(document.querySelectorAll('.cmp-compare').length, 1);
+  assert.equal(document.querySelectorAll('.cmp-picker select, .cmp-list select').length, 0);
+  click('+ Add framework');
+  click('Add Example standard');
+  assert.equal(route.scope.mode, 'compare');
+  assert.equal(document.querySelectorAll('.cmp-compare').length, 2);
+  assert.ok(!find('Done').disabled);
+  assert.ok(![...document.querySelectorAll('.cmp-add button')].some(b => b.ariaLabel === 'Add Example standard'));
+  click('Remove ' + document.querySelector('.cmp-compare .cmp-name').textContent);
+  assert.equal(route.scope.mode, 'compare');
+  assert.equal(document.querySelectorAll('.cmp-compare').length, 1);
+  const other = [...document.querySelectorAll('.cmp-pick option')].map(o => o.value)
+    .find(v => v && !route.scope.visible.includes(v));
+  choose('.cmp-pick select', other);
+  assert.equal(route.scope.mode, 'compare');
+  assert.equal(route.scope.id, other);
+  assert.equal(document.querySelectorAll('.cmp-compare').length, 2);
+  click('Clear selection');
+  assert.equal(route.scope.mode, 'compare');
+  assert.match(document.body.textContent, /No frameworks in the comparison/);
+  assert.ok(document.querySelector('.cmp-add'), 'An empty comparison opens the add list');
+  click('Control IDs');
+  choose('.cmp-pick select', 'example');
+  assert.equal(route.scope.mode, 'controls');
+});
+
 test('C03 · exact family, control, gap and status destinations preserve the original scope', t => {
   const {document, click, route, calls} = mount(t);
   const ids = model.findings.map(row => row.instanceId);

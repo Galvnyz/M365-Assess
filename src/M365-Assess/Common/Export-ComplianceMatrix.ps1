@@ -270,8 +270,14 @@ if ($findings.Count -eq 0) {
     $summary | Select-Object Section, Collector, Status, Items, Error | ConvertTo-SafeCellObject -FormulaLeadOnly | Export-Excel -Path $outputFile -WorksheetName 'Collection Status' -ClearSheet -AutoSize -FreezeTopRow
     Export-IndicatorSheet -Path $outputFile
     Export-AssessorDecisionSheet -Path $outputFile
-    $sheets = if ($indicatorRows.Count -gt 0) { 'the Compromise Indicators sheet, collector status and assessor records' } else { 'collector status and assessor records' }
-    Write-Warning "No CheckId-mapped findings found; XLSX contains $sheets."
+    if ($indicatorRows.Count -gt 0) {
+        # Expected for a Compromise-only run: hunt results are not CheckId
+        # mapped, so there is nothing to warn about.
+        Write-Verbose 'No CheckId-mapped findings; XLSX contains the Compromise Indicators sheet, collector status and assessor records.'
+    }
+    else {
+        Write-Warning 'No CheckId-mapped findings found; XLSX contains collector status and assessor records.'
+    }
     return
 }
 
