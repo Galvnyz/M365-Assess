@@ -54,6 +54,22 @@ the v3.0.0 live runs that were tracked for v3.0.1.
 
 ### Changed
 
+- **User-created apps and groups are now High-severity findings.** "Users
+  can register applications" (`ENTRA-APPREG-001`), "Third-party integrated
+  apps restricted" (`ENTRA-APPS-001`) and "Users can create Microsoft 365
+  groups" (`ENTRA-GROUP-009`) move from Medium to High. A user-owned app can
+  be granted tenant-wide permissions, and user-created groups can be used to
+  gain access or share data outside governance. "Users can create security
+  groups" (`ENTRA-GROUP-001`) was already High but reported a Warning; it now
+  reports a Fail.
+- **Admin portal restriction is now evaluated from Conditional Access.**
+  "Entra admin center restricted" (`ENTRA-ADMIN-002`) used to come back not
+  evaluated, because Graph doesn't return the user-settings toggle. It now
+  passes when an enabled Conditional Access policy blocks Microsoft Admin
+  Portals for all users except admin roles. It fails when no such policy
+  exists, or when the only one is report-only. The toggle on its own hides
+  the portal but doesn't block access, though it still counts as a Pass
+  when Graph returns it.
 - **Conditional Access policy review.** The HTML report now compares coverage
   by client, assignment, resource, platform, location and risk. Inspect
   exclusions, compare potential overlaps and preview report-only policies.

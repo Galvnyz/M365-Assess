@@ -430,6 +430,12 @@ Describe 'EntraUserGroupChecks - Insecure Settings' {
         $check.Status | Should -Be 'Fail'
     }
 
+    It 'Security group creation by users fails, not warns, when allowed' {
+        $check = $settings | Where-Object { $_.Setting -eq 'Users Can Create Security Groups' }
+        $check | Should -Not -BeNullOrEmpty
+        $check.Status | Should -Be 'Fail'
+    }
+
     It 'LinkedIn connections fails when enabled' {
         $check = $settings | Where-Object { $_.Setting -eq 'LinkedIn Account Connections' }
         $check | Should -Not -BeNullOrEmpty

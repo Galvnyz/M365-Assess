@@ -9,7 +9,7 @@
 - **Upstream duplicates excluded at sync:** 31 (`excludedCheckIds` in `controls/sync-scope.json`)
 - **Collector families:** 18 (see `controls/sync-scope.json`)
 - **Local extension checks:** 43 (pending upstream CheckID adoption)
-- **Severity-rated:** 300 of 320 (20 unrated checks display the default Medium severity)
+- **Severity-rated:** 301 of 320 (19 unrated checks display the default Medium severity)
 - **Learn-more links:** 30 of 320
 
 ## Per-framework mapping coverage
@@ -116,7 +116,7 @@ Distinct SCuBA policy IDs mapped (all registry checks), by product prefix (`MS.<
 | Defender | 19 | 19 | 18 | 0 |
 | DNS | 6 | 6 | 6 | 0 |
 | EntApp | 24 | 24 | 24 | 6 |
-| Entra | 96 | 96 | 83 | 9 |
+| Entra | 96 | 96 | 84 | 9 |
 | ExchangeOnline | 20 | 20 | 19 | 2 |
 | Forms | 6 | 6 | 6 | 0 |
 | Intune | 15 | 15 | 15 | 0 |
