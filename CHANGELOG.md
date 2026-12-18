@@ -126,6 +126,11 @@ the v3.0.0 live runs that were tracked for v3.0.1.
 
 ### Fixed
 
+- **ENTRA-ORGSETTING-003 reported Unknown on most tenants.** When the "Microsoft 365
+  third party storage" service principal has never been created, third-party storage
+  is allowed by default and the check fails. That absent principal was read as a
+  missing value, so the result was downgraded to Unknown. It now reports Fail.
+
 - **DNS checks run when Exchange Online cannot connect.** SPF, DMARC, DKIM CNAME
   and MTA-STS lookups need only public DNS, but a failed Exchange connection skipped
   them all. They now run against the verified domains read from Graph, and only
