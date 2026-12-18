@@ -4132,6 +4132,7 @@ function ComplianceComparison({
   navigate
 }) {
   const [sort, setSort] = React.useState('rate');
+  const [adding, setAdding] = React.useState(false);
   const entries = visible.map(id => ({
     id,
     label: index.defs.get(id).full || id,
@@ -4157,23 +4158,11 @@ function ComplianceComparison({
     value: "count"
   }, "Mapped checks"), /*#__PURE__*/React.createElement("option", {
     value: "name"
-  }, "Name"))), /*#__PURE__*/React.createElement("label", {
-    className: "cmp-add"
-  }, "Add framework ", /*#__PURE__*/React.createElement("select", {
-    value: "",
-    disabled: !available.length,
-    onChange: e => e.target.value && add(e.target.value)
-  }, /*#__PURE__*/React.createElement("option", {
-    value: ""
-  }, available.length ? 'Choose a framework to add' : 'All frameworks added'), available.map(([key, item]) => /*#__PURE__*/React.createElement("option", {
-    key: key,
-    value: key
-  }, item.full || key))))), /*#__PURE__*/React.createElement("p", {
+  }, "Name")))), /*#__PURE__*/React.createElement("p", {
     className: "muted"
-  }, "Comparison includes all profiles. Each standard covers a different set of checks. Pass rates do not measure equivalent risk."), !entries.length ? /*#__PURE__*/React.createElement("p", {
-    className: "card",
+  }, "Comparison includes all profiles. Each standard covers a different set of checks. Pass rates do not measure equivalent risk."), !entries.length && /*#__PURE__*/React.createElement("p", {
     role: "status"
-  }, "No frameworks in the comparison. Add one to start comparing.") : /*#__PURE__*/React.createElement("div", {
+  }, "No frameworks in the comparison. Add one to start comparing."), entries.length > 0 && /*#__PURE__*/React.createElement("div", {
     className: "card cmp-list"
   }, entries.map(({
     id,
@@ -4209,7 +4198,26 @@ function ComplianceComparison({
     className: "cmp-link",
     "aria-label": 'Remove ' + label,
     onClick: () => remove(id)
-  }, "Remove")))));
+  }, "Remove")))), available.length > 0 && (adding || !entries.length ? /*#__PURE__*/React.createElement("div", {
+    className: "card cmp-add",
+    role: "group",
+    "aria-label": "Add frameworks to the comparison"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "cmp-row"
+  }, /*#__PURE__*/React.createElement("strong", null, "Add frameworks"), entries.length > 0 && /*#__PURE__*/React.createElement("button", {
+    className: "cmp-link",
+    onClick: () => setAdding(false)
+  }, "Done")), /*#__PURE__*/React.createElement("div", {
+    className: "cmp-picker"
+  }, available.map(([key, item]) => /*#__PURE__*/React.createElement("button", {
+    key: key,
+    className: "cmp-link",
+    "aria-label": 'Add ' + (item.full || key),
+    onClick: () => add(key)
+  }, "+ ", item.full || key)))) : /*#__PURE__*/React.createElement("button", {
+    className: "btn cmp-add-open",
+    onClick: () => setAdding(true)
+  }, "+ Add framework")));
 }
 function ComplianceHandoff({
   model,

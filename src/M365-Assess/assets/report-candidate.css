@@ -506,7 +506,10 @@ kbd { background: var(--soft); padding: 2px 5px; border-radius: 4px; font-size: 
 .cmp-picker label { display: flex; align-items: baseline; gap: .5em; padding: .35em 0; cursor: pointer; }
 .cmp-picker input { flex: none; accent-color: var(--accent); }
 .cmp-manage[open] { flex-basis: 100%; }
-.cmp .cmp-add { display: flex; align-items: center; gap: .6em; margin-left: auto; }
+.cmp .cmp-add { margin-top: var(--row); padding: .4em 1.2em .2em; }
+.cmp-add .cmp-row:first-child { justify-content: space-between; }
+.cmp-add .cmp-picker button { justify-self: start; text-align: left; padding: .35em 0; }
+.cmp .cmp-add-open { margin-top: var(--row); }
 .cmp-about { border-bottom: 1px solid var(--line); }
 .cmp-tabs { gap: 0 1.5em; border-bottom: 1px solid var(--line); }
 .cmp-tabs .cmp-link { padding: .8em 0; border-bottom: 3px solid transparent; color: var(--muted); }

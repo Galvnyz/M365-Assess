@@ -7,7 +7,7 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 ### Fixed
 
 - **Compare frameworks stays put.** The Compare frameworks tab now has an Add
-  framework picker. Removing a framework, clearing the selection or choosing
+  framework button below the list. Removing a framework, clearing the selection or choosing
   another framework in the Framework picker keeps the current tab instead of
   returning to By family.
 

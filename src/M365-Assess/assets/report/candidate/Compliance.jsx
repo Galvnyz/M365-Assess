@@ -328,6 +328,7 @@ function ComplianceTable({scope, navigate, page, update}) {
 
 function ComplianceComparison({index, visible, focus, add, remove, navigate}) {
   const [sort, setSort] = React.useState('rate');
+  const [adding, setAdding] = React.useState(false);
   const entries = visible.map(id => ({id, label: index.defs.get(id).full || id, stats: index.summary(id)}));
   entries.sort((a, b) => {
     if (sort === 'name') return a.label.localeCompare(b.label);
@@ -343,15 +344,10 @@ function ComplianceComparison({index, visible, focus, add, remove, navigate}) {
         <option value="rate">Pass rate</option><option value="gaps">Failed checks</option>
         <option value="count">Mapped checks</option><option value="name">Name</option>
       </select></label>
-      <label className="cmp-add">Add framework <select value="" disabled={!available.length}
-        onChange={e => e.target.value && add(e.target.value)}>
-        <option value="">{available.length ? 'Choose a framework to add' : 'All frameworks added'}</option>
-        {available.map(([key, item]) => <option key={key} value={key}>{item.full || key}</option>)}
-      </select></label>
     </div>
     <p className="muted">Comparison includes all profiles. Each standard covers a different set of checks. Pass rates do not measure equivalent risk.</p>
-    {!entries.length ? <p className="card" role="status">No frameworks in the comparison. Add one to start comparing.</p> :
-    <div className="card cmp-list">
+    {!entries.length && <p role="status">No frameworks in the comparison. Add one to start comparing.</p>}
+    {entries.length > 0 && <div className="card cmp-list">
       {entries.map(({id, label, stats}) => <div key={id} className="cmp-compare">
         <button className="cmp-link cmp-name" onClick={() => focus(id)}>{label}</button>
         <div className="cmp-chart">
@@ -372,6 +368,18 @@ function ComplianceComparison({index, visible, focus, add, remove, navigate}) {
         <button className="cmp-link" aria-label={'Remove ' + label} onClick={() => remove(id)}>Remove</button>
       </div>)}
     </div>}
+    {available.length > 0 && (adding || !entries.length
+      ? <div className="card cmp-add" role="group" aria-label="Add frameworks to the comparison">
+        <div className="cmp-row">
+          <strong>Add frameworks</strong>
+          {entries.length > 0 && <button className="cmp-link" onClick={() => setAdding(false)}>Done</button>}
+        </div>
+        <div className="cmp-picker">
+          {available.map(([key, item]) => <button key={key} className="cmp-link"
+            aria-label={'Add ' + (item.full || key)} onClick={() => add(key)}>+ {item.full || key}</button>)}
+        </div>
+      </div>
+      : <button className="btn cmp-add-open" onClick={() => setAdding(true)}>+ Add framework</button>)}
   </>;
 }
 
