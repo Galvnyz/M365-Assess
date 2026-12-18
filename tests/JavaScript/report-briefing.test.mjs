@@ -200,6 +200,23 @@ test('B07 — a compromise indicator reads as found, why, what to do, then a tab
   assert.match(get('.hunt-scope').textContent,/Standing owners/);
 });
 
+test('B07 — a compromise-only run leads the Briefing with the hunt, not empty configuration scores', async t => {
+  const base = fixture().indicators[0];
+  const ind = (checkId, status, severity, total) => ({...base, checkId, setting:checkId, status, severity,
+    evidence:{raw:JSON.stringify({total, window:'the last 30 days', coverage:{scope:'audit queries', total:1, examined:1, complete:true}, events:[]})}});
+  const data = {findings:[], frameworks:[], indicators:[
+    ind('IOC-A-001.1','Warning','medium',4), ind('IOC-B-001.1','Fail','high',2), ind('IOC-C-001.1','Pass','high',0)]};
+  const {get,doc,button,wait} = await candidate(t,data);
+  assert.equal(get('h1').textContent,'2 of 3 checks found signs of compromise');
+  assert.equal(doc.querySelector('.brief-notice'),null);
+  assert.doesNotMatch(get('main').textContent,/Observed pass rate|Critical exposure/);
+  assert.deepEqual([...doc.querySelectorAll('.brief-strip strong')].map(s => s.textContent),['2','1','0','30 days']);
+  assert.deepEqual([...doc.querySelectorAll('.hunt-list strong')].map(s => s.textContent),['IOC-B-001.1','IOC-A-001.1']);
+  assert.match(get('.hunt-list small').textContent,/High severity · 2 events/);
+  button('Review all indicators').click();
+  await wait(() => get('#compromise-indicators'));
+});
+
 test('B02 B03 B04 — custom framework order, zero peer average and secure score history survive', async t => {
   const data = fixture();
   data.headlineFrameworks = ['missing','nist-800-53','cis-m365-v6'];

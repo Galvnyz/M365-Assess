@@ -91,7 +91,8 @@ Run the [offline release fixture validation](TESTING.md#testing-the-html-report-
 ```powershell
 npm ci --ignore-scripts
 npm run build
-pwsh -NoProfile -File ./scripts/Test-ReleaseValidation.ps1
+node node_modules/playwright/cli.js install --only-shell chromium
+pwsh -NoProfile -File ./scripts/Test-ReleaseValidation.ps1 -BuildPublicSample
 ```
 
 This validates synthetic artifacts only. Before merging release prep or tagging,
@@ -138,14 +139,23 @@ Squash-merge. The PR title becomes the commit message; the version-bump commit o
 git checkout main && git pull --ff-only
 git tag -a vX.Y.Z -m "vX.Y.Z"
 git push origin vX.Y.Z
-
-# Create the GitHub release pulling notes from CHANGELOG
-gh release create vX.Y.Z --title "vX.Y.Z" --notes-file - <<EOF
-$(awk '/^## \[X.Y.Z\]/,/^## \[/' CHANGELOG.md | sed '$d')
-EOF
 ```
 
-Or manually paste the CHANGELOG section into `gh release create`'s editor.
+The [Release workflow](../../.github/workflows/release.yml) creates the GitHub
+release with notes from CHANGELOG. For stable tags it also builds, attests and
+attaches `M365-Assess-Contoso.html`. The website checks hourly for the latest
+stable asset, verifies its digest and release workflow provenance, and serves
+the same file at the [interactive demo](https://galvnyz.com/tools/m365-assess/sample).
+Release candidates skip the sample. Use a manual dry run on a branch to preview
+the `contoso-report` Actions artifact without publishing anything.
+
+The pre-flight command writes the sample under `M365-Assessment/release-validation/`.
+Only the second offline run qualifies. Never substitute a tenant assessment.
+When changing the sample CSVs or the simulated regression, review all changed
+records, including both embedded exports, before updating the source digest in
+[`scripts/sample/build.mjs`](../../scripts/sample/build.mjs). The digest covers
+the filenames, headers and rows sorted by filename. The browser check exercises
+the final HTML with network access disabled.
 
 ### 5. Close the milestone
 
@@ -172,9 +182,10 @@ npm install
 
 These are separate small PRs that follow the version-bump merge.
 
-### 7. PSGallery publish (separate workflow)
+### 7. PSGallery publish
 
-Publishing to PSGallery is currently manual; the maintainer pushes via `Publish-Module` after tag creation. Future improvement: GH Actions workflow on tag push.
+The existing Release workflow has a separate publish job for stable tags through
+the `psgallery` environment. Check that job before announcing Gallery availability.
 
 ---
 

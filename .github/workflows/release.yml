@@ -5,12 +5,12 @@ on:
   workflow_dispatch:
     inputs:
       dry_run:
-        description: 'Dry run (skip PSGallery publish)'
+        description: 'Validate and upload the sample only, without publishing'
         type: boolean
         default: true
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   validate:
@@ -48,7 +48,7 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         shell: pwsh
         run: |
-          $tag = "${{ github.ref_name }}".TrimStart('v')
+          $tag = $env:GITHUB_REF_NAME -creplace '^v', ''
           $manifest = (Import-PowerShellDataFile ./src/M365-Assess/M365-Assess.psd1).ModuleVersion
           if ($tag -ne $manifest) {
             Write-Error "Tag version ($tag) does not match manifest version ($manifest)"
@@ -66,12 +66,53 @@ jobs:
           $config.Output.Verbosity = 'Detailed'
           Invoke-Pester -Configuration $config
 
+      - name: Build and validate the fictional Contoso report
+        id: sample
+        if: github.ref_type != 'tag' || !contains(github.ref_name, '-')
+        shell: pwsh
+        run: |
+          npm run build
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          git diff --exit-code -- src/M365-Assess/assets
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node node_modules/playwright/cli.js install --only-shell chromium
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          ./scripts/Test-ReleaseValidation.ps1 -BuildPublicSample
+
+      - name: Retain only the public HTML for release
+        if: steps.sample.outcome == 'success'
+        uses: actions/upload-artifact@v7
+        with:
+          name: contoso-report
+          path: M365-Assessment/release-validation/M365-Assess-Contoso.html
+          if-no-files-found: error
+
   create-release:
     needs: validate
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') && inputs.dry_run != true
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Download the validated sample
+        if: ${{ !contains(github.ref_name, '-') }}
+        uses: actions/download-artifact@v8
+        with:
+          name: contoso-report
+          path: sample
+
+      - name: Attest the exact bytes served by the public demo
+        if: ${{ !contains(github.ref_name, '-') }}
+        uses: actions/attest@v4
+        with:
+          subject-path: sample/M365-Assess-Contoso.html
+          create-storage-record: false
 
       - name: Extract version from tag
         id: version
@@ -100,6 +141,8 @@ jobs:
           body: ${{ steps.changelog.outputs.notes }}
           draft: false
           prerelease: ${{ contains(steps.version.outputs.version, '-') }}
+          files: ${{ !contains(github.ref_name, '-') && 'sample/M365-Assess-Contoso.html' || '' }}
+          fail_on_unmatched_files: true
 
   publish:
     needs: [validate, create-release]

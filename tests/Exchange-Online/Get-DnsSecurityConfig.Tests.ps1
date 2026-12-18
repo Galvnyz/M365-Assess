@@ -131,8 +131,24 @@ Describe 'Get-DnsSecurityConfig' {
         $check.CurrentValue | Should -Match 'Exchange Online'
     }
 
-    It 'Produces exactly 4 settings (SPF, DKIM, DMARC, MX)' {
-        $settings.Count | Should -Be 4
+    It 'SPF enforcement passes for -all' {
+        $check = $settings | Where-Object { $_.Setting -eq 'SPF Enforcement' }
+        $check | Should -Not -BeNullOrEmpty
+        $check.Status | Should -Be 'Pass'
+        $check.CheckId | Should -Match '^DNS-SPF-002'
+    }
+
+    It 'MTA-STS fails when no _mta-sts record is published' {
+        $check = $settings | Where-Object { $_.Setting -eq 'MTA-STS Policy' }
+        $check | Should -Not -BeNullOrEmpty
+        $check.Status | Should -Be 'Fail'
+        $check.CheckId | Should -Match '^DNS-MTASTS-001'
+        $check.CurrentValue | Should -Match 'no _mta-sts record'
+        $check.CurrentValue | Should -Match 'TLS-RPT not published: contoso.com'
+    }
+
+    It 'Produces exactly 6 settings (SPF, SPF enforcement, DKIM, DMARC, MX, MTA-STS)' {
+        $settings.Count | Should -Be 6
     }
 
     AfterAll {
@@ -606,7 +622,7 @@ Describe 'Get-DnsSecurityConfig - every zone SERVFAIL (#1050)' {
         . "$PSScriptRoot/../../src/M365-Assess/Exchange-Online/Get-DnsSecurityConfig.ps1"
     }
 
-    It 'reports <_> as Unknown, not Pass 0/0' -ForEach @('SPF Records', 'DKIM Signing', 'DMARC Records', 'MX Records') {
+    It 'reports <_> as Unknown, not Pass 0/0' -ForEach @('SPF Records', 'SPF Enforcement', 'DKIM Signing', 'DMARC Records', 'MX Records', 'MTA-STS Policy') {
         $name = $_
         $check = $settings | Where-Object { $_.Setting -eq $name }
         $check | Should -Not -BeNullOrEmpty
@@ -644,6 +660,248 @@ Describe 'Get-DnsSecurityConfig - only non-sending domains (#1050)' {
         $check = $settings | Where-Object { $_.Setting -eq 'DKIM Signing' }
         $check.Status | Should -Be 'NotApplicable'
         $check.CurrentValue | Should -Match 'No sending domains'
+    }
+
+    AfterAll {
+        Remove-Item Function:\Update-CheckProgress -ErrorAction SilentlyContinue
+    }
+}
+
+Describe 'Get-DnsSecurityConfig - SPF enforcement (DNS-SPF-002)' {
+    BeforeAll {
+        function global:Update-CheckProgress { param($CheckId, $Setting, $Status) }
+        function Get-AcceptedDomain { }
+        function Resolve-DnsRecord { }
+        function Get-DkimSigningConfig { }
+
+        $script:spfDomains = @('soft-dmarc.com', 'soft-nodmarc.com', 'plusall.com', 'noall.com', 'twice.com', 'toomany.com', 'redirect.com', 'question.com')
+        Mock Get-AcceptedDomain {
+            return @($script:spfDomains | ForEach-Object { [PSCustomObject]@{ DomainName = $_; DomainType = 'Authoritative' } })
+        }
+        Mock Resolve-DnsRecord {
+            param($Name, $Type)
+            $txt = {
+                param([string[]]$Values)
+                return @($Values | ForEach-Object { [PSCustomObject]@{ Strings = @($_) } })
+            }
+            if ($Type -eq 'MX' -and $script:spfDomains -contains $Name) {
+                return @([PSCustomObject]@{ NameExchange = "$($Name -replace '\.', '-').mail.protection.outlook.com"; Preference = 0 })
+            }
+            if ($Type -ne 'TXT') { return $null }
+            switch ($Name) {
+                'soft-dmarc.com'         { return & $txt 'v=spf1 include:spf.protection.outlook.com ~all' }
+                'soft-nodmarc.com'       { return & $txt 'v=spf1 include:spf.protection.outlook.com ~all' }
+                'plusall.com'            { return & $txt 'v=spf1 include:spf.protection.outlook.com +all' }
+                'question.com'           { return & $txt 'v=spf1 ip4:192.0.2.1 ?all' }
+                'noall.com'              { return & $txt 'v=spf1 ip4:192.0.2.1' }
+                'twice.com'              { return & $txt @('v=spf1 -all', 'v=spf1 include:spf.protection.outlook.com -all') }
+                'toomany.com'            { return & $txt 'v=spf1 include:big.toomany.com mx -all' }
+                'big.toomany.com'        { return & $txt 'v=spf1 a:h1.x a:h2.x a:h3.x a:h4.x a:h5.x a:h6.x a:h7.x a:h8.x a:h9.x -all' }
+                'redirect.com'           { return & $txt 'v=spf1 redirect=_spf.redirect.com' }
+                '_spf.redirect.com'      { return & $txt 'v=spf1 ip4:192.0.2.10 -all' }
+                'spf.protection.outlook.com' { return & $txt 'v=spf1 ip4:40.92.0.0/15 ip4:40.107.0.0/16 -all' }
+                '_dmarc.soft-dmarc.com'  { return & $txt 'v=DMARC1; p=reject;' }
+                '_dmarc.soft-nodmarc.com' { return & $txt 'v=DMARC1; p=none;' }
+            }
+            return $null
+        }
+        Mock Get-DkimSigningConfig { return @() }
+
+        . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
+        . "$PSScriptRoot/../../src/M365-Assess/Exchange-Online/Get-DnsSecurityConfig.ps1"
+        $script:spfCheck = $settings | Where-Object { $_.Setting -eq 'SPF Enforcement' }
+    }
+
+    It 'fails overall when any domain has an ineffective SPF record' {
+        $script:spfCheck.Status | Should -Be 'Fail'
+        $script:spfCheck.CurrentValue | Should -Match '^2/8 domains enforce SPF'
+    }
+
+    It 'flags <Domain> as <Reason>' -ForEach @(
+        @{ Domain = 'plusall.com';      Reason = '\+all authorizes any server' }
+        @{ Domain = 'question.com';     Reason = '\?all is neutral' }
+        @{ Domain = 'noall.com';        Reason = 'no all mechanism' }
+        @{ Domain = 'twice.com';        Reason = '2 SPF records, PermError' }
+        @{ Domain = 'toomany.com';      Reason = '11 DNS lookups, limit 10, PermError' }
+        @{ Domain = 'soft-nodmarc.com'; Reason = '~all without enforcing DMARC' }
+    ) {
+        $script:spfCheck.CurrentValue | Should -Match ([regex]::Escape($Domain) + ' \(' + $Reason)
+    }
+
+    It 'accepts ~all behind DMARC p=reject and follows redirect= to its -all' {
+        $script:spfCheck.CurrentValue | Should -Not -Match 'soft-dmarc\.com \('
+        $script:spfCheck.CurrentValue | Should -Not -Match 'redirect\.com \('
+    }
+
+    It 'does not change DNS-SPF-001, which only checks that a record exists' {
+        ($settings | Where-Object { $_.Setting -eq 'SPF Records' }).Status | Should -Be 'Pass'
+    }
+
+    AfterAll {
+        Remove-Item Function:\Update-CheckProgress -ErrorAction SilentlyContinue
+    }
+}
+
+Describe 'Get-DnsSecurityConfig - SPF soft fail without DMARC enforcement' {
+    BeforeAll {
+        function global:Update-CheckProgress { param($CheckId, $Setting, $Status) }
+        function Get-AcceptedDomain { }
+        function Resolve-DnsRecord { }
+        function Get-DkimSigningConfig { }
+
+        Mock Get-AcceptedDomain { return @([PSCustomObject]@{ DomainName = 'soft.com'; DomainType = 'Authoritative' }) }
+        Mock Resolve-DnsRecord {
+            param($Name, $Type)
+            if ($Name -eq 'soft.com' -and $Type -eq 'TXT') { return @([PSCustomObject]@{ Strings = @('v=spf1 include:spf.protection.outlook.com ~all') }) }
+            if ($Name -eq '_dmarc.soft.com' -and $Type -eq 'TXT') { return @([PSCustomObject]@{ Strings = @('v=DMARC1; p=quarantine;') }) }
+            return $null
+        }
+        Mock Get-DkimSigningConfig { return @() }
+
+        . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
+        . "$PSScriptRoot/../../src/M365-Assess/Exchange-Online/Get-DnsSecurityConfig.ps1"
+    }
+
+    It 'passes ~all when DMARC is at p=quarantine' {
+        ($settings | Where-Object { $_.Setting -eq 'SPF Enforcement' }).Status | Should -Be 'Pass'
+    }
+
+    It 'skips MTA-STS as not applicable when no domain has an MX record' {
+        $check = $settings | Where-Object { $_.Setting -eq 'MTA-STS Policy' }
+        $check.Status | Should -Be 'NotApplicable'
+    }
+
+    AfterAll {
+        Remove-Item Function:\Update-CheckProgress -ErrorAction SilentlyContinue
+    }
+}
+
+Describe 'Get-DnsSecurityConfig - SPF enforcement with no SPF records' {
+    BeforeAll {
+        function global:Update-CheckProgress { param($CheckId, $Setting, $Status) }
+        function Get-AcceptedDomain { }
+        function Resolve-DnsRecord { }
+        function Get-DkimSigningConfig { }
+
+        Mock Get-AcceptedDomain { return @([PSCustomObject]@{ DomainName = 'bare.com'; DomainType = 'Authoritative' }) }
+        Mock Resolve-DnsRecord { return $null }
+        Mock Get-DkimSigningConfig { return @() }
+
+        . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
+        . "$PSScriptRoot/../../src/M365-Assess/Exchange-Online/Get-DnsSecurityConfig.ps1"
+    }
+
+    It 'leaves the missing record to DNS-SPF-001 and reports not applicable' {
+        $check = $settings | Where-Object { $_.Setting -eq 'SPF Enforcement' }
+        $check.Status | Should -Be 'NotApplicable'
+        $check.Remediation | Should -Match 'DNS-SPF-001'
+    }
+
+    AfterAll {
+        Remove-Item Function:\Update-CheckProgress -ErrorAction SilentlyContinue
+    }
+}
+
+Describe 'Get-DnsSecurityConfig - MTA-STS (DNS-MTASTS-001)' {
+    BeforeAll {
+        function global:Update-CheckProgress { param($CheckId, $Setting, $Status) }
+        function Get-AcceptedDomain { }
+        function Resolve-DnsRecord { }
+        function Get-DkimSigningConfig { }
+
+        $script:stsDomains = @('enforced.com', 'testing.com', 'wrongmx.com', 'unreachable.com', 'nonemode.com', 'parked.com')
+        Mock Get-AcceptedDomain {
+            return @($script:stsDomains | ForEach-Object { [PSCustomObject]@{ DomainName = $_; DomainType = 'Authoritative' } })
+        }
+        Mock Resolve-DnsRecord {
+            param($Name, $Type)
+            if ($Type -eq 'MX') {
+                if ($Name -eq 'parked.com') { return @([PSCustomObject]@{ NameExchange = '.'; Preference = 0 }) }
+                if ($script:stsDomains -contains $Name) {
+                    return @([PSCustomObject]@{ NameExchange = "$($Name -replace '\.', '-').mail.protection.outlook.com."; Preference = 0 })
+                }
+                return $null
+            }
+            if ($Type -ne 'TXT') { return $null }
+            if ($script:stsDomains -contains $Name) { return @([PSCustomObject]@{ Strings = @('v=spf1 -all') }) }
+            if ($Name -like '_dmarc.*') { return @([PSCustomObject]@{ Strings = @('v=DMARC1; p=reject;') }) }
+            if ($Name -like '_mta-sts.*' -and $Name -ne '_mta-sts.parked.com') {
+                return @([PSCustomObject]@{ Strings = @('v=STSv1; id=20261218T000000;') })
+            }
+            if ($Name -eq '_smtp._tls.enforced.com') { return @([PSCustomObject]@{ Strings = @('v=TLSRPTv1; rua=mailto:tls@enforced.com') }) }
+            return $null
+        }
+        Mock Invoke-WebRequest {
+            $policy = switch -Wildcard ($Uri) {
+                '*mta-sts.enforced.com/*'    { "version: STSv1`r`nmode: enforce`r`nmx: *.mail.protection.outlook.com`r`nmax_age: 604800" }
+                '*mta-sts.testing.com/*'     { "version: STSv1`nmode: testing`nmx: *.mail.protection.outlook.com`nmax_age: 86400" }
+                '*mta-sts.wrongmx.com/*'     { "version: STSv1`nmode: enforce`nmx: mail.example.net`nmax_age: 86400" }
+                '*mta-sts.nonemode.com/*'    { "version: STSv1`nmode: none`nmax_age: 86400" }
+                default { throw 'connection refused' }
+            }
+            return [PSCustomObject]@{ Content = $policy; StatusCode = 200 }
+        }
+        Mock Get-DkimSigningConfig { return @() }
+
+        . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
+        . "$PSScriptRoot/../../src/M365-Assess/Exchange-Online/Get-DnsSecurityConfig.ps1"
+        $script:stsCheck = $settings | Where-Object { $_.Setting -eq 'MTA-STS Policy' }
+    }
+
+    It 'fails overall and counts only mail-receiving domains (null MX excluded)' {
+        $script:stsCheck.Status | Should -Be 'Fail'
+        $script:stsCheck.CurrentValue | Should -Match '^1/5 domains enforce MTA-STS'
+        $script:stsCheck.CurrentValue | Should -Not -Match 'parked\.com \('
+    }
+
+    It 'reports <Domain> as <Reason>' -ForEach @(
+        @{ Domain = 'testing.com';     Reason = 'mode: testing' }
+        @{ Domain = 'wrongmx.com';     Reason = 'enforce policy does not list MX wrongmx-com\.mail\.protection\.outlook\.com' }
+        @{ Domain = 'unreachable.com'; Reason = 'policy not reachable' }
+        @{ Domain = 'nonemode.com';    Reason = 'mode: none' }
+    ) {
+        $script:stsCheck.CurrentValue | Should -Match ([regex]::Escape($Domain) + ' \(' + $Reason)
+    }
+
+    It 'notes domains without TLS-RPT but does not score them' {
+        $script:stsCheck.CurrentValue | Should -Match 'TLS-RPT not published: testing\.com'
+        $script:stsCheck.CurrentValue | Should -Not -Match 'TLS-RPT not published:[^)]*enforced\.com'
+    }
+
+    AfterAll {
+        Remove-Item Function:\Update-CheckProgress -ErrorAction SilentlyContinue
+    }
+}
+
+Describe 'Get-DnsSecurityConfig - MTA-STS enforced everywhere' {
+    BeforeAll {
+        function global:Update-CheckProgress { param($CheckId, $Setting, $Status) }
+        function Get-AcceptedDomain { }
+        function Resolve-DnsRecord { }
+        function Get-DkimSigningConfig { }
+
+        Mock Get-AcceptedDomain { return @([PSCustomObject]@{ DomainName = 'secure.com'; DomainType = 'Authoritative' }) }
+        Mock Resolve-DnsRecord {
+            param($Name, $Type)
+            if ($Name -eq 'secure.com' -and $Type -eq 'MX') { return @([PSCustomObject]@{ NameExchange = 'secure-com.mail.protection.outlook.com'; Preference = 0 }) }
+            if ($Name -eq '_mta-sts.secure.com') { return @([PSCustomObject]@{ Strings = @('v=STSv1; id=1;') }) }
+            if ($Name -eq '_smtp._tls.secure.com') { return @([PSCustomObject]@{ Strings = @('v=TLSRPTv1; rua=mailto:tls@secure.com') }) }
+            return $null
+        }
+        Mock Invoke-WebRequest {
+            return [PSCustomObject]@{ Content = "version: STSv1`nmode: enforce`nmx: *.mail.protection.outlook.com`nmax_age: 604800"; StatusCode = 200 }
+        }
+        Mock Get-DkimSigningConfig { return @() }
+
+        . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
+        . "$PSScriptRoot/../../src/M365-Assess/Exchange-Online/Get-DnsSecurityConfig.ps1"
+    }
+
+    It 'passes when every receiving domain enforces a policy that covers its MX' {
+        $check = $settings | Where-Object { $_.Setting -eq 'MTA-STS Policy' }
+        $check.Status | Should -Be 'Pass'
+        $check.CurrentValue | Should -Be '1/1 domains enforce MTA-STS'
+        Should -Invoke Invoke-WebRequest -Times 1 -Exactly -Scope Describe -ParameterFilter { $Uri -eq 'https://mta-sts.secure.com/.well-known/mta-sts.txt' }
     }
 
     AfterAll {
