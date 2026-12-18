@@ -116,19 +116,16 @@ try {
     Add-Setting @settingParams
 }
 catch {
-    if ($_.Exception.Message -match '403|Forbidden|Authorization') {
-        $settingParams = @{
-            Category         = 'Real-time Scanning'
-            Setting          = 'Defender Antivirus Real-time Protection Enabled'
-            CurrentValue     = 'Insufficient permissions'
-            RecommendedValue = 'Real-time protection enabled via Intune antivirus policy'
-            Status           = 'Review'
-            CheckId          = 'DEFENDER-REALTIMESCAN-001'
-            Remediation      = 'Requires DeviceManagementConfiguration.Read.All permission.'
-        }
-        Add-Setting @settingParams
+    $gapParams = @{
+        Source             = 'Intune antivirus policies'
+        Reason             = "$_"
+        CheckId            = 'DEFENDER-REALTIMESCAN-001'
+        Category           = 'Real-time Scanning'
+        SettingName        = @{ 'DEFENDER-REALTIMESCAN-001' = 'Defender Antivirus Real-time Protection Enabled' }
+        PermissionRequired = 'DeviceManagementConfiguration.Read.All'
     }
-    else {
+    Register-EvidenceGap @gapParams
+    if ($_.Exception.Message -notmatch '403|Forbidden|Authorization') {
         Write-Warning "Could not check Defender real-time scanning: $_"
     }
 }

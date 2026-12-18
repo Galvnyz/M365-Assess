@@ -89,36 +89,18 @@ if ($authDomains.Count -gt 0) {
 }
 
 if ($authDomains.Count -eq 0) {
-    $settingParams = @{
-        Category         = 'DNS Authentication'
-        Setting          = 'SPF Records'
-        CurrentValue     = 'No authoritative domains found'
-        RecommendedValue = 'SPF for all domains'
-        Status           = 'Review'
-        CheckId          = 'DNS-SPF-001'
-        Remediation      = 'Connect to Exchange Online and verify accepted domains.'
+    # No accepted domains reached this collector (Exchange not connected and none
+    # passed with -AcceptedDomains), so there is nothing to resolve.
+    $gapParams = @{
+        Source             = 'Accepted domains'
+        Reason             = 'No authoritative domains were available to check; connect Exchange Online or pass -AcceptedDomains'
+        CheckId            = 'DNS-SPF-001', 'DNS-DKIM-001', 'DNS-DMARC-001'
+        Category           = 'DNS Authentication'
+        SettingName        = @{ 'DNS-SPF-001' = 'SPF Records'; 'DNS-DKIM-001' = 'DKIM Signing'; 'DNS-DMARC-001' = 'DMARC Records' }
+        EvidenceSource     = 'Get-AcceptedDomain'
+        PermissionRequired = 'Exchange View-Only Configuration'
     }
-    Add-Setting @settingParams
-    $settingParams = @{
-        Category         = 'DNS Authentication'
-        Setting          = 'DKIM Signing'
-        CurrentValue     = 'No authoritative domains found'
-        RecommendedValue = 'DKIM for all domains'
-        Status           = 'Review'
-        CheckId          = 'DNS-DKIM-001'
-        Remediation      = 'Connect to Exchange Online and verify accepted domains.'
-    }
-    Add-Setting @settingParams
-    $settingParams = @{
-        Category         = 'DNS Authentication'
-        Setting          = 'DMARC Records'
-        CurrentValue     = 'No authoritative domains found'
-        RecommendedValue = 'DMARC for all domains'
-        Status           = 'Review'
-        CheckId          = 'DNS-DMARC-001'
-        Remediation      = 'Connect to Exchange Online and verify accepted domains.'
-    }
-    Add-Setting @settingParams
+    Register-EvidenceGap @gapParams
 }
 else {
     # DNS checks use Continue to prevent non-terminating errors (e.g., from
@@ -419,16 +401,16 @@ else {
         }
     }
     catch [System.Management.Automation.CommandNotFoundException] {
-        $settingParams = @{
-            Category         = 'DNS Authentication'
-            Setting          = 'DKIM Signing'
-            CurrentValue     = 'Get-DkimSigningConfig cmdlet not available'
-            RecommendedValue = 'DKIM for all sending domains'
-            Status           = 'Review'
-            CheckId          = 'DNS-DKIM-001'
-            Remediation      = 'Connect to Exchange Online PowerShell to check DKIM configuration.'
+        $gapParams = @{
+            Source             = 'DKIM signing configuration'
+            Reason             = 'Get-DkimSigningConfig is not available; connect Exchange Online PowerShell'
+            CheckId            = 'DNS-DKIM-001'
+            Category           = 'DNS Authentication'
+            SettingName        = @{ 'DNS-DKIM-001' = 'DKIM Signing' }
+            EvidenceSource     = 'Get-DkimSigningConfig'
+            PermissionRequired = 'Exchange View-Only Configuration'
         }
-        Add-Setting @settingParams
+        Register-EvidenceGap @gapParams
     }
     catch {
         Write-Warning "Could not check DKIM configuration: $_"

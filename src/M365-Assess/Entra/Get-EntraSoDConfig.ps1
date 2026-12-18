@@ -106,19 +106,16 @@ try {
     Add-Setting @settingParams
 }
 catch {
-    if ($_.Exception.Message -match '403|Forbidden|Authorization') {
-        $settingParams = @{
-            Category         = 'Separation of Duties'
-            Setting          = 'Critical Role Separation (Global Admin vs Privileged Role Admin)'
-            CurrentValue     = 'Insufficient permissions'
-            RecommendedValue = 'At least 2 Global Admins, no user holding both roles'
-            Status           = 'Review'
-            CheckId          = 'ENTRA-SOD-001'
-            Remediation      = 'Requires RoleManagement.Read.Directory and Directory.Read.All permissions.'
-        }
-        Add-Setting @settingParams
+    $gapParams = @{
+        Source             = 'Global Administrator and Privileged Role Administrator assignments'
+        Reason             = "$_"
+        CheckId            = 'ENTRA-SOD-001'
+        Category           = 'Separation of Duties'
+        SettingName        = @{ 'ENTRA-SOD-001' = 'Critical Role Separation (Global Admin vs Privileged Role Admin)' }
+        PermissionRequired = 'RoleManagement.Read.Directory and Directory.Read.All'
     }
-    else {
+    Register-EvidenceGap @gapParams
+    if ($_.Exception.Message -notmatch '403|Forbidden|Authorization') {
         Write-Warning "Could not check separation of duties: $_"
     }
 }

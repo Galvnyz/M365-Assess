@@ -109,19 +109,16 @@ try {
     Add-Setting @settingParams
 }
 catch {
-    if ($_.Exception.Message -match '403|Forbidden|Authorization') {
-        $settingParams = @{
-            Category         = 'Wi-Fi Authentication'
-            Setting          = 'Wi-Fi WPA2-Enterprise with EAP-TLS (Assigned)'
-            CurrentValue     = 'Insufficient permissions or license (Intune required)'
-            RecommendedValue = 'windowsWifiEnterpriseEAPConfiguration with wifiSecurityType: wpa2Enterprise and eapType: eapTls assigned to at least one group'
-            Status           = 'Review'
-            CheckId          = 'INTUNE-WIFI-001'
-            Remediation      = 'Requires DeviceManagementConfiguration.Read.All permission and Intune license.'
-        }
-        Add-Setting @settingParams
+    $gapParams = @{
+        Source             = 'Intune device configuration profiles'
+        Reason             = "$_"
+        CheckId            = 'INTUNE-WIFI-001'
+        Category           = 'Wi-Fi Authentication'
+        SettingName        = @{ 'INTUNE-WIFI-001' = 'Wi-Fi WPA2-Enterprise with EAP-TLS (Assigned)' }
+        PermissionRequired = 'DeviceManagementConfiguration.Read.All'
     }
-    else {
+    Register-EvidenceGap @gapParams
+    if ($_.Exception.Message -notmatch '403|Forbidden|Authorization') {
         Write-Warning "Could not check Wi-Fi EAP configuration: $_"
     }
 }

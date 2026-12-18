@@ -125,19 +125,16 @@ try {
     }
 }
 catch {
-    if ($_.Exception.Message -match '403|Forbidden|Authorization') {
-        $settingParams = @{
-            Category         = 'FIPS Cryptography'
-            Setting          = 'FIPS Algorithm Policy Enforced on Windows Devices'
-            CurrentValue     = 'Insufficient permissions or license (Intune required)'
-            RecommendedValue = 'FIPS algorithm policy enabled via Intune OMA-URI'
-            Status           = 'Review'
-            CheckId          = 'INTUNE-FIPS-001'
-            Remediation      = 'Requires DeviceManagementConfiguration.Read.All permission and Intune license.'
-        }
-        Add-Setting @settingParams
+    $gapParams = @{
+        Source             = 'Intune device configuration profiles'
+        Reason             = "$_"
+        CheckId            = 'INTUNE-FIPS-001'
+        Category           = 'FIPS Cryptography'
+        SettingName        = @{ 'INTUNE-FIPS-001' = 'FIPS Algorithm Policy Enforced on Windows Devices' }
+        PermissionRequired = 'DeviceManagementConfiguration.Read.All'
     }
-    else {
+    Register-EvidenceGap @gapParams
+    if ($_.Exception.Message -notmatch '403|Forbidden|Authorization') {
         Write-Warning "Could not check FIPS cryptography configuration: $_"
     }
 }

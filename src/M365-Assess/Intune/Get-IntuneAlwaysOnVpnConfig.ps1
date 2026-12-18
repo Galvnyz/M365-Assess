@@ -109,19 +109,16 @@ try {
     Add-Setting @settingParams
 }
 catch {
-    if ($_.Exception.Message -match '403|Forbidden|Authorization') {
-        $settingParams = @{
-            Category         = 'Always-On VPN'
-            Setting          = 'Always-On VPN with Full Tunnel (Assigned)'
-            CurrentValue     = 'Insufficient permissions or license (Intune required)'
-            RecommendedValue = 'windows10VpnConfiguration with alwaysOn: true and enableSplitTunneling: false assigned to at least one group'
-            Status           = 'Review'
-            CheckId          = 'INTUNE-REMOTEVPN-001'
-            Remediation      = 'Requires DeviceManagementConfiguration.Read.All permission and Intune license.'
-        }
-        Add-Setting @settingParams
+    $gapParams = @{
+        Source             = 'Intune device configuration profiles'
+        Reason             = "$_"
+        CheckId            = 'INTUNE-REMOTEVPN-001'
+        Category           = 'Always-On VPN'
+        SettingName        = @{ 'INTUNE-REMOTEVPN-001' = 'Always-On VPN with Full Tunnel (Assigned)' }
+        PermissionRequired = 'DeviceManagementConfiguration.Read.All'
     }
-    else {
+    Register-EvidenceGap @gapParams
+    if ($_.Exception.Message -notmatch '403|Forbidden|Authorization') {
         Write-Warning "Could not check always-on VPN configuration: $_"
     }
 }

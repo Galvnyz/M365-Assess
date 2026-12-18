@@ -156,8 +156,8 @@ Describe 'Get-IntuneRemovableMediaConfig - Forbidden' {
         . "$PSScriptRoot/../../src/M365-Assess/Intune/Get-IntuneRemovableMediaConfig.ps1"
     }
 
-    It 'Status is Review when Graph returns 403' {
-        $settings[0].Status | Should -Be 'Review'
+    It 'Status is Unknown when Graph returns 403' {
+        $settings[0].Status | Should -Be 'Unknown'
     }
 
     AfterAll {

@@ -105,19 +105,16 @@ try {
     }
 }
 catch {
-    if ($_.Exception.Message -match '403|Forbidden|Authorization') {
-        $settingParams = @{
-            Category         = 'Removable Media'
-            Setting          = 'Removable Storage Block (Assigned)'
-            CurrentValue     = 'Insufficient permissions or license (Intune required)'
-            RecommendedValue = 'windows10GeneralConfiguration profile with storageBlockRemovableStorage assigned to at least one group'
-            Status           = 'Review'
-            CheckId          = 'INTUNE-REMOVABLEMEDIA-001'
-            Remediation      = 'Requires DeviceManagementConfiguration.Read.All permission and Intune license.'
-        }
-        Add-Setting @settingParams
+    $gapParams = @{
+        Source             = 'Intune device configuration profiles'
+        Reason             = "$_"
+        CheckId            = 'INTUNE-REMOVABLEMEDIA-001'
+        Category           = 'Removable Media'
+        SettingName        = @{ 'INTUNE-REMOVABLEMEDIA-001' = 'Removable Storage Block (Assigned)' }
+        PermissionRequired = 'DeviceManagementConfiguration.Read.All'
     }
-    else {
+    Register-EvidenceGap @gapParams
+    if ($_.Exception.Message -notmatch '403|Forbidden|Authorization') {
         Write-Warning "Could not check removable media restrictions: $_"
     }
 }

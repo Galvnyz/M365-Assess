@@ -227,16 +227,16 @@ if ($null -ne $policies) {
 }
 else {
     # Cmdlet not available -- Purview connection required
-    $settingParams = @{
-        Category         = 'Retention Policies'
-        Setting          = 'Retention Policies Configured'
-        CurrentValue     = 'Cmdlet not available'
-        RecommendedValue = 'At least 1 enabled'
-        Status           = 'Review'
-        CheckId          = 'PURVIEW-RETENTION-001'
-        Remediation      = 'Connect to Security & Compliance PowerShell to check retention policies: Connect-Service -Service Purview.'
+    $gapParams = @{
+        Source             = 'Retention policies'
+        Reason             = 'Get-RetentionCompliancePolicy is not available; connect Security & Compliance PowerShell'
+        CheckId            = 'PURVIEW-RETENTION-001'
+        Category           = 'Retention Policies'
+        SettingName        = @{ 'PURVIEW-RETENTION-001' = 'Retention Policies Configured' }
+        EvidenceSource     = 'Get-RetentionCompliancePolicy'
+        PermissionRequired = 'Compliance Administrator or Global Reader'
     }
-    Add-Setting @settingParams
+    Register-EvidenceGap @gapParams
 }
 
 # ------------------------------------------------------------------

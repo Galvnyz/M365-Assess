@@ -120,19 +120,16 @@ try {
     }
 }
 catch {
-    if ($_.Exception.Message -match '403|Forbidden|Authorization') {
-        $settingParams = @{
-            Category         = 'Remote Access'
-            Setting          = 'CA Policy: Compliant Device Required for Remote Access'
-            CurrentValue     = 'Insufficient permissions (Policy.Read.All required)'
-            RecommendedValue = 'Enabled CA policy requiring compliantDevice grant with at least one named location excluded'
-            Status           = 'Review'
-            CheckId          = 'CA-REMOTEDEVICE-001'
-            Remediation      = 'Requires Policy.Read.All permission and Entra ID P1 or P2 license.'
-        }
-        Add-Setting @settingParams
+    $gapParams = @{
+        Source             = 'Conditional Access policies'
+        Reason             = "$_"
+        CheckId            = 'CA-REMOTEDEVICE-001'
+        Category           = 'Remote Access'
+        SettingName        = @{ 'CA-REMOTEDEVICE-001' = 'CA Policy: Compliant Device Required for Remote Access' }
+        PermissionRequired = 'Policy.Read.All'
     }
-    else {
+    Register-EvidenceGap @gapParams
+    if ($_.Exception.Message -notmatch '403|Forbidden|Authorization') {
         Write-Warning "Could not check CA remote device policy: $_"
     }
 }

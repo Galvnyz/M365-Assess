@@ -84,8 +84,8 @@ Describe 'Get-EntraCaRemoteDevicePolicy - Forbidden' {
         . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
         . "$PSScriptRoot/../../src/M365-Assess/Entra/Get-EntraCaRemoteDevicePolicy.ps1"
     }
-    It 'Status is Review when Graph returns 403' {
-        ($settings | Where-Object { $_.CheckId -like 'CA-REMOTEDEVICE-001*' }).Status | Should -Be 'Review'
+    It 'Status is Unknown when Graph returns 403' {
+        ($settings | Where-Object { $_.CheckId -like 'CA-REMOTEDEVICE-001*' }).Status | Should -Be 'Unknown'
     }
     AfterAll { Remove-Item Function:\Update-CheckProgress -ErrorAction SilentlyContinue }
 }

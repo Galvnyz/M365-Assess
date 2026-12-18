@@ -88,8 +88,8 @@ Describe 'Get-IntuneWifiEapConfig - Forbidden' {
         . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
         . "$PSScriptRoot/../../src/M365-Assess/Intune/Get-IntuneWifiEapConfig.ps1"
     }
-    It 'Status is Review when Graph returns 403' {
-        ($settings | Where-Object { $_.CheckId -like 'INTUNE-WIFI-001*' }).Status | Should -Be 'Review'
+    It 'Status is Unknown when Graph returns 403' {
+        ($settings | Where-Object { $_.CheckId -like 'INTUNE-WIFI-001*' }).Status | Should -Be 'Unknown'
     }
     AfterAll { Remove-Item Function:\Update-CheckProgress -ErrorAction SilentlyContinue }
 }

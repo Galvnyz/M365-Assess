@@ -158,8 +158,9 @@ Describe 'DefenderPresetZapChecks - No Preset Policies' {
                 -CheckId $CheckId -Remediation $Remediation
         }
 
-        # No EOP rules -- simulates tenant without preset policies loaded
+        # Get-EOPProtectionPolicyRule answered with no rules: no preset policy is on
         $script:eopRules = @()
+        $script:eopRulesRead = $true
 
         . "$PSScriptRoot/../../src/M365-Assess/Security/DefenderPresetZapChecks.ps1"
     }
@@ -168,16 +169,24 @@ Describe 'DefenderPresetZapChecks - No Preset Policies' {
         $settings.Count | Should -BeGreaterThan 0
     }
 
-    It 'Preset security policies check shows Review when no rules found' {
+    It 'Preset security policies check fails when the rule read returned none' {
         $check = $settings | Where-Object { $_.Setting -eq 'Preset Security Policies Configured' }
         $check | Should -Not -BeNullOrEmpty
-        $check.Status | Should -Be 'Review'
+        $check.Status | Should -Be 'Fail'
     }
 
-    It 'Strict preset covers priority users shows Review when no rules found' {
+    It 'Strict preset covers priority users fails when the rule read returned none' {
         $check = $settings | Where-Object { $_.Setting -eq 'Strict Preset Covers Priority Users' }
         $check | Should -Not -BeNullOrEmpty
-        $check.Status | Should -Be 'Review'
+        $check.Status | Should -Be 'Fail'
+    }
+
+    It 'records an evidence gap instead of a verdict when the rules were never read' {
+        $script:eopRulesRead = $false
+        $gapCtx = Initialize-SecurityConfig
+        . "$PSScriptRoot/../../src/M365-Assess/Security/DefenderPresetZapChecks.ps1"
+        $gapCtx.EvidenceGaps.Keys | Should -Contain 'DEFENDER-PRIORITY-001'
+        $gapCtx.EvidenceGaps.Keys | Should -Contain 'DEFENDER-PRIORITY-002'
     }
 
     AfterAll {

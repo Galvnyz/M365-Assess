@@ -169,18 +169,18 @@ Describe 'Get-IntuneSecurityConfig - Enrollment permission denied' {
         . "$PSScriptRoot/../../src/M365-Assess/Intune/Get-IntuneSecurityConfig.ps1"
     }
 
-    It 'Reports Review and the service configuration permission for enrollment' {
+    It 'Reports Unknown and the service configuration permission for enrollment' {
         $enrollment = @($settings | Where-Object { $_.CheckId -like 'INTUNE-ENROLL-001*' })
         $enrollment.Count | Should -Be 1
-        $enrollment[0].Status | Should -Be 'Review'
-        $enrollment[0].Remediation | Should -Match 'DeviceManagementServiceConfig\.Read\.All'
-        $enrollment[0].Remediation | Should -Not -Match 'DeviceManagementConfiguration\.Read\.All'
+        $enrollment[0].Status | Should -Be 'Unknown'
+        $enrollment[0].PermissionRequired | Should -Match 'DeviceManagementServiceConfig\.Read\.All'
+        $enrollment[0].PermissionRequired | Should -Not -Match 'DeviceManagementConfiguration\.Read\.All'
     }
 
     It 'Preserves the configuration permission guidance for compliance' {
         $compliance = $settings | Where-Object { $_.CheckId -like 'INTUNE-COMPLIANCE-001*' }
-        $compliance.Status | Should -Be 'Review'
-        $compliance.Remediation | Should -Match 'DeviceManagementConfiguration\.Read\.All'
+        $compliance.Status | Should -Be 'Unknown'
+        $compliance.PermissionRequired | Should -Match 'DeviceManagementConfiguration\.Read\.All'
     }
 
     AfterAll { Remove-Item Function:\Update-CheckProgress -ErrorAction SilentlyContinue }

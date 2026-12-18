@@ -90,19 +90,16 @@ try {
     Add-Setting @settingParams
 }
 catch {
-    if ($_.Exception.Message -match '403|Forbidden|Authorization') {
-        $settingParams = @{
-            Category         = 'Device Inventory'
-            Setting          = 'Authoritative Device Inventory with Categories'
-            CurrentValue     = 'Insufficient permissions or license (Intune required)'
-            RecommendedValue = 'Devices enrolled in Intune with at least one device category configured'
-            Status           = 'Review'
-            CheckId          = 'INTUNE-INVENTORY-001'
-            Remediation      = 'Requires DeviceManagementManagedDevices.Read.All permission and Intune license.'
-        }
-        Add-Setting @settingParams
+    $gapParams = @{
+        Source             = 'Intune managed devices and device categories'
+        Reason             = "$_"
+        CheckId            = 'INTUNE-INVENTORY-001'
+        Category           = 'Device Inventory'
+        SettingName        = @{ 'INTUNE-INVENTORY-001' = 'Authoritative Device Inventory with Categories' }
+        PermissionRequired = 'DeviceManagementManagedDevices.Read.All'
     }
-    else {
+    Register-EvidenceGap @gapParams
+    if ($_.Exception.Message -notmatch '403|Forbidden|Authorization') {
         Write-Warning "Could not check device inventory configuration: $_"
     }
 }

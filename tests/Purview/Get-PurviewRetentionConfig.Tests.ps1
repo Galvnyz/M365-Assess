@@ -202,10 +202,10 @@ Describe 'Get-PurviewRetentionConfig - Cmdlet Unavailable' {
         . "$PSScriptRoot/../../src/M365-Assess/Purview/Get-PurviewRetentionConfig.ps1"
     }
 
-    It 'Returns a Review status when cmdlet is unavailable' {
+    It 'Returns Unknown when the cmdlet is unavailable' {
         $check = $settings | Where-Object { $_.CheckId -like 'PURVIEW-RETENTION-001*' }
         $check | Should -Not -BeNullOrEmpty
-        $check.Status | Should -Be 'Review'
+        $check.Status | Should -Be 'Unknown'
     }
 
     AfterAll {

@@ -101,19 +101,16 @@ try {
     }
 }
 catch {
-    if ($_.Exception.Message -match '403|Forbidden|Authorization') {
-        $settingParams = @{
-            Category         = 'Portable Storage'
-            Setting          = 'USB/Removable Storage Restriction'
-            CurrentValue     = 'Insufficient permissions or license (Intune required)'
-            RecommendedValue = 'windows10GeneralConfiguration profile with usbBlocked or storageBlockRemovableStorage: true'
-            Status           = 'Review'
-            CheckId          = 'INTUNE-PORTSTORAGE-001'
-            Remediation      = 'Requires DeviceManagementConfiguration.Read.All permission and Intune license.'
-        }
-        Add-Setting @settingParams
+    $gapParams = @{
+        Source             = 'Intune device configuration profiles'
+        Reason             = "$_"
+        CheckId            = 'INTUNE-PORTSTORAGE-001'
+        Category           = 'Portable Storage'
+        SettingName        = @{ 'INTUNE-PORTSTORAGE-001' = 'USB/Removable Storage Restriction' }
+        PermissionRequired = 'DeviceManagementConfiguration.Read.All'
     }
-    else {
+    Register-EvidenceGap @gapParams
+    if ($_.Exception.Message -notmatch '403|Forbidden|Authorization') {
         Write-Warning "Could not check portable storage restrictions: $_"
     }
 }
