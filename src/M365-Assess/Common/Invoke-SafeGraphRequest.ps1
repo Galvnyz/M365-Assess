@@ -123,8 +123,15 @@ function Invoke-SafeGraphRequest {
                         $errorBody = $_.ErrorDetails.Message | ConvertFrom-Json -ErrorAction Stop
                         if ($errorBody.error.code -match '^[a-zA-Z0-9_.-]{1,100}$') { $graphCode = $errorBody.error.code }
                     } catch { Write-Debug 'No structured Graph error code.' }
+                    # A workload the tenant has no plan for answers with a fixed
+                    # message; name it (never the free text) so the orchestrator
+                    # reports the checks as not licensed (#1246).
+                    $provisioning = ''
+                    $errorText = "$($_.Exception.Message) $(if ($_.ErrorDetails) { $_.ErrorDetails.Message })"
+                    if ($errorText -match 'Request not applicable to target tenant') { $provisioning = ' reason=Request not applicable to target tenant.' }
+                    elseif ($errorText -match 'does not have an? (SPO|SharePoint( Online)?) licen[cs]e') { $provisioning = ' reason=Tenant does not have a SPO license.' }
                     if (-not ($NotFoundOk -and $statusCode -eq 404)) {
-                        Write-Warning "GraphCollectionIncomplete: $Method $endpoint; page=$pageCount; HTTP=$statusCode; code=$graphCode."
+                        Write-Warning "GraphCollectionIncomplete: $Method $endpoint; page=$pageCount; HTTP=$statusCode; code=$graphCode.$provisioning"
                     }
                     throw
                 }

@@ -890,6 +890,9 @@ if (-not $SkipConnection) {
 # ------------------------------------------------------------------
 $summaryResults = [System.Collections.Generic.List[PSCustomObject]]::new()
 $issues = [System.Collections.Generic.List[PSCustomObject]]::new()
+# Collectors whose workload the tenant is not licensed for (#1246). Kept out of
+# the summary's Error column, which marks a collector as incomplete.
+$notLicensedCollectors = [System.Collections.Generic.List[string]]::new()
 $overallStart = Get-Date
 
 
@@ -1157,6 +1160,34 @@ foreach ($sectionName in $Section) {
         $itemCount = 0
         $errorMessage = ''
 
+        # A workload with no active service plan is not run: its checks are
+        # NotLicensed and the collector is Complete, with no issue entry (#1246).
+        $unlicensedWorkload = Get-UnlicensedWorkload -Collector $collector -TenantLicenses $script:tenantLicenses
+        if ($unlicensedWorkload) {
+            $notLicensedReason = "Not licensed: no active $unlicensedWorkload service plan in this tenant"
+            $notLicensedParams = @{
+                ScriptPath = $scriptPath
+                CsvPath    = $csvPath
+                Reason     = "Request not applicable to target tenant ($notLicensedReason)"
+                Label      = $collector.Label
+                CheckId    = $collectorCheckIds
+            }
+            $notLicensedItems = Write-NotEvaluatedCsv @notLicensedParams
+            $summaryResults.Add([PSCustomObject]@{
+                Section   = $sectionName
+                Collector = $collector.Label
+                FileName  = "$($collector.Name).csv"
+                Status    = 'Complete'
+                Items     = $notLicensedItems
+                Duration  = '00:00'
+                Error     = ''
+            })
+            $notLicensedCollectors.Add($collector.Label)
+            Show-CollectorResult -Label $collector.Label -Status 'Complete' -Items $notLicensedItems -DurationSeconds 0 -ErrorMessage $notLicensedReason
+            Write-AssessmentLog -Level INFO -Message "$($collector.Label): $notLicensedReason; checks reported as not licensed" -Section $sectionName -Collector $collector.Label
+            continue
+        }
+
         Write-AssessmentLog -Level INFO -Message "Running: $($collector.Label)" -Section $sectionName -Collector $collector.Label
         if (Get-Command -Name Update-ProgressStatus -ErrorAction SilentlyContinue) {
             Update-ProgressStatus -Message "Running $($collector.Label)..."
@@ -1362,7 +1393,14 @@ foreach ($sectionName in $Section) {
             # Log collection failures consistently, including non-permission HTTP errors.
             $hasPermissionWarning = $false
             $collectorIssues = [System.Collections.Generic.List[object]]::new()
+            $notProvisionedSeen = $false
             foreach ($w in $capturedWarnings) {
+                # The service is not provisioned: a licensing result, not a failure (#1246)
+                if (Test-NotProvisionedMessage -Message $w.Message) {
+                    $notProvisionedSeen = $true
+                    Write-AssessmentLog -Level INFO -Message "Not licensed: $($w.Message)" -Section $sectionName -Collector $collector.Label
+                    continue
+                }
                 Write-AssessmentLog -Level WARN -Message $w.Message -Section $sectionName -Collector $collector.Label
                 if ($w.Message -match '401|403|Unauthorized|Forbidden|permission|consent') { $hasPermissionWarning = $true }
                 $collectionIssue = New-CollectionIssue -Message $w.Message -Section $sectionName -Collector $collector.Label
@@ -1371,7 +1409,7 @@ foreach ($sectionName in $Section) {
             # One failure, one issue (#1239)
             foreach ($mergedIssue in @(Merge-CollectionIssue -Issue @($collectorIssues))) { $issues.Add($mergedIssue) }
 
-            $collectionWarnings = @($capturedWarnings | Where-Object { $_.Message -match 'GraphCollectionIncomplete|Could not|Unable to|Cannot index|401|403|Forbidden|permission|consent' })
+            $collectionWarnings = @($capturedWarnings | Where-Object { $_.Message -match 'GraphCollectionIncomplete|Could not|Unable to|Cannot index|401|403|Forbidden|permission|consent' -and -not (Test-NotProvisionedMessage -Message $_.Message) })
             if ($collectionWarnings.Count) { $errorMessage = ($collectionWarnings.Message -join '; ') }
 
             # #1049: checks that produced no row after a problem reported by this
@@ -1381,15 +1419,22 @@ foreach ($sectionName in $Section) {
             # never trigger it.
             $hadRows = ($null -ne $results -and @($results).Count -gt 0)
             $ownWarnings = @($capturedWarnings | Where-Object { Test-CollectorOwnWarning -Warning $_ -SourceRoot $projectRoot })
+            # A real collection problem names the backfilled checks' reason ahead of
+            # a not-provisioned one, so only a purely unlicensed run backfills NotLicensed.
+            $ownProblems = @($ownWarnings | Where-Object { -not (Test-NotProvisionedMessage -Message $_.Message) })
+            $backfillWarning = @($ownProblems + $ownWarnings) | Select-Object -First 1
             $notEvaluated = @()
-            if ($ownWarnings.Count) {
-                $notEvaluated = @(Get-NotEvaluatedResult -ScriptPath $scriptPath -Rows @($results) -Reason $ownWarnings[0].Message -Registry $global:M365AssessRegistry -CheckId $collectorCheckIds)
+            if ($backfillWarning) {
+                $notEvaluated = @(Get-NotEvaluatedResult -ScriptPath $scriptPath -Rows @($results) -Reason $backfillWarning.Message -Registry $global:M365AssessRegistry -CheckId $collectorCheckIds)
                 if ($notEvaluated.Count) {
                     Write-AssessmentLog -Level WARN -Message "$($notEvaluated.Count) check(s) not evaluated after a collection problem: $((@($notEvaluated.CheckId) -replace '\.\d+$', '') -join ', ')" -Section $sectionName -Collector $collector.Label
-                    if (-not $errorMessage) { $errorMessage = ($ownWarnings.Message -join '; ') }
+                    if (-not $errorMessage -and $ownProblems.Count) { $errorMessage = ($ownProblems.Message -join '; ') }
                     $results = @(@($results | Where-Object { $null -ne $_ }) + $notEvaluated)
                 }
             }
+            # Unknown rows caused by an unprovisioned workload are NotLicensed (#1246)
+            $results = @(ConvertTo-NotLicensedResult -Rows @($results))
+            if (@($results | Where-Object { $_ -and $_.PSObject.Properties['Status'] -and $_.Status -eq 'NotLicensed' }).Count) { $notProvisionedSeen = $true }
             # Structured signal: any not-evaluated (Unknown) row, whether from an
             # evidence gap or the backfill above, makes the collector Partial.
             $hasUnknownRows = @($results | Where-Object { $_ -and $_.PSObject.Properties['Status'] -and $_.Status -eq 'Unknown' }).Count -gt 0
@@ -1408,7 +1453,7 @@ foreach ($sectionName in $Section) {
                 if ($notEvaluated.Count) {
                     $itemCount = Export-AssessmentCsv -Path $csvPath -Data @($notEvaluated) -Label $collector.Label
                 }
-                if ($hasPermissionWarning -or $collectionWarnings.Count -or $notEvaluated.Count) {
+                if ($hasPermissionWarning -or $collectionWarnings.Count -or @($notEvaluated | Where-Object { $_.Status -ne 'NotLicensed' }).Count) {
                     $status = 'Failed'
                     $errorMessage = if ($collectionWarnings.Count) { $collectionWarnings[0].Message } elseif ($ownWarnings.Count) { $ownWarnings[0].Message } else { $errorMessage }
                     Write-AssessmentLog -Level ERROR -Message "Collector returned no data after a collection error" `
@@ -1419,11 +1464,25 @@ foreach ($sectionName in $Section) {
                     Write-AssessmentLog -Level INFO -Message "No data returned" -Section $sectionName -Collector $collector.Label
                 }
             }
+            if ($status -eq 'Complete' -and $notProvisionedSeen -and -not $errorMessage) {
+                $notLicensedCollectors.Add($collector.Label)
+            }
         }
         catch {
             $errorMessage = $_.Exception.Message
             if (-not $errorMessage) { $errorMessage = $_.Exception.ToString() }
-            if ($errorMessage -match '403|Forbidden|Insufficient privileges') {
+            if (Test-NotProvisionedMessage -Message $errorMessage) {
+                # Stopped because the workload is not provisioned: its checks are
+                # NotLicensed (written below) and the collector is Complete (#1246).
+                $status = 'Complete'
+                Write-AssessmentLog -Level INFO -Message "Not licensed: $errorMessage" -Section $sectionName -Collector $collector.Label
+                if ($itemCount -eq 0) {
+                    $itemCount = Write-NotEvaluatedCsv -ScriptPath $scriptPath -CsvPath $csvPath -Reason $errorMessage -Label $collector.Label -CheckId $collectorCheckIds
+                }
+                $notLicensedCollectors.Add($collector.Label)
+                $errorMessage = ''
+            }
+            elseif ($errorMessage -match '403|Forbidden|Insufficient privileges') {
                 $status = 'Skipped'
                 Write-AssessmentLog -Level WARN -Message "Insufficient permissions" -Section $sectionName -Collector $collector.Label -Detail $errorMessage
                 $issues.Add([PSCustomObject]@{
@@ -1480,7 +1539,8 @@ foreach ($sectionName in $Section) {
             Error     = $errorMessage
         })
 
-        Show-CollectorResult -Label $collector.Label -Status $status -Items $itemCount -DurationSeconds $duration.TotalSeconds -ErrorMessage $errorMessage
+        $resultMessage = if ($status -eq 'Complete' -and $notLicensedCollectors.Contains($collector.Label)) { 'Not licensed' } else { $errorMessage }
+        Show-CollectorResult -Label $collector.Label -Status $status -Items $itemCount -DurationSeconds $duration.TotalSeconds -ErrorMessage $resultMessage
         Write-AssessmentLog -Level INFO -Message "Completed: $($collector.Label) — $status, $itemCount items, $($duration.TotalSeconds.ToString('F1'))s" -Section $sectionName -Collector $collector.Label
     }
 
@@ -1865,7 +1925,7 @@ catch {
 # ------------------------------------------------------------------
 # Console summary
 # ------------------------------------------------------------------
-Show-AssessmentSummary -SummaryResults @($summaryResults) -Issues @($issues) -Duration $overallDuration -AssessmentFolder $assessmentFolder -SectionCount $Section.Count -Version $script:AssessmentVersion
+Show-AssessmentSummary -SummaryResults @($summaryResults) -Issues @($issues) -Duration $overallDuration -AssessmentFolder $assessmentFolder -SectionCount $Section.Count -Version $script:AssessmentVersion -NotLicensed @($notLicensedCollectors)
 
 # Summary is exported to _Assessment-Summary.csv for programmatic access
 

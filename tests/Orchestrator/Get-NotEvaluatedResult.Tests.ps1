@@ -101,3 +101,71 @@ Describe 'Get-NotEvaluatedResult' {
         @(Get-NotEvaluatedResult -ScriptPath $script:stryker -Rows @() -Reason 'x' -Registry @{}).Count | Should -Be 0
     }
 }
+
+# Issue #1246: an unprovisioned workload is a licensing result, not a collection failure.
+Describe 'Test-NotProvisionedMessage' {
+    It 'recognises the Intune and SharePoint not-provisioned answers' {
+        Test-NotProvisionedMessage -Message '[BadRequest] : Request not applicable to target tenant' | Should -BeTrue
+        Test-NotProvisionedMessage -Message 'Could not read SharePoint settings: Tenant does not have a SPO license.' | Should -BeTrue
+    }
+
+    It 'does not match other errors' {
+        Test-NotProvisionedMessage -Message 'Response status code does not indicate success: Forbidden (403)' | Should -BeFalse
+        Test-NotProvisionedMessage -Message '' | Should -BeFalse
+    }
+}
+
+Describe 'Get-UnlicensedWorkload' {
+    BeforeAll {
+        function New-Licenses([string[]]$Plan) {
+            $set = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+            foreach ($p in $Plan) { [void]$set.Add($p) }
+            @{ ActiveServicePlans = $set }
+        }
+        $script:entraOnly = New-Licenses @('AAD_PREMIUM', 'AAD_PREMIUM_P2')
+    }
+
+    It 'names the workload when no active plan belongs to it' {
+        Get-UnlicensedWorkload -Collector @{ LicensedBy = 'Intune' } -TenantLicenses $script:entraOnly | Should -Be 'Intune'
+        Get-UnlicensedWorkload -Collector @{ LicensedBy = 'SharePoint' } -TenantLicenses $script:entraOnly | Should -Be 'SharePoint'
+        Get-UnlicensedWorkload -Collector @{ LicensedBy = 'Teams' } -TenantLicenses $script:entraOnly | Should -Be 'Teams'
+    }
+
+    It 'counts government plan variants by prefix' {
+        $gov = New-Licenses @('SHAREPOINTENTERPRISE_GOV', 'INTUNE_A', 'TEAMS_AR_GCCHIGH')
+        Get-UnlicensedWorkload -Collector @{ LicensedBy = 'SharePoint' } -TenantLicenses $gov | Should -BeNullOrEmpty
+        Get-UnlicensedWorkload -Collector @{ LicensedBy = 'Intune' } -TenantLicenses $gov | Should -BeNullOrEmpty
+        Get-UnlicensedWorkload -Collector @{ LicensedBy = 'Teams' } -TenantLicenses $gov | Should -BeNullOrEmpty
+    }
+
+    It 'lets the collector run when the plans are unknown or it declares no workload' {
+        Get-UnlicensedWorkload -Collector @{ LicensedBy = 'Intune' } -TenantLicenses $null | Should -BeNullOrEmpty
+        Get-UnlicensedWorkload -Collector @{ LicensedBy = 'Intune' } -TenantLicenses (New-Licenses @()) | Should -BeNullOrEmpty
+        Get-UnlicensedWorkload -Collector @{ Name = 'x' } -TenantLicenses $script:entraOnly | Should -BeNullOrEmpty
+    }
+}
+
+Describe 'Not-provisioned results' {
+    It 'backfills NotLicensed rows when the reason is an unprovisioned workload' {
+        $rows = @(Get-NotEvaluatedResult -ScriptPath $script:stryker -Rows @() -Reason 'Request not applicable to target tenant' -Registry $script:registry)
+        $rows.Count | Should -BeGreaterThan 0
+        @($rows | Where-Object Status -ne 'NotLicensed').Count | Should -Be 0
+        $rows[0].CurrentValue | Should -Be 'Not licensed'
+    }
+
+    It 'keeps Unknown for other collection errors' {
+        $rows = @(Get-NotEvaluatedResult -ScriptPath $script:stryker -Rows @() -Reason 'HTTP 500' -Registry $script:registry)
+        @($rows | Where-Object Status -ne 'Unknown').Count | Should -Be 0
+    }
+
+    It 'turns Unknown rows caused by an unprovisioned workload into NotLicensed' {
+        $rows = @(
+            [PSCustomObject]@{ Status = 'Unknown'; CurrentValue = ''; Remediation = 'x'; Limitations = 'Evidence gap: device configurations could not be read ([BadRequest] : Request not applicable to target tenant)' }
+            [PSCustomObject]@{ Status = 'Unknown'; CurrentValue = ''; Remediation = 'x'; Limitations = 'Evidence gap: HTTP 403 Forbidden' }
+            [PSCustomObject]@{ Status = 'Pass'; CurrentValue = 'ok'; Remediation = 'x'; Limitations = '' }
+        )
+        $out = @(ConvertTo-NotLicensedResult -Rows $rows)
+        $out.Status | Should -Be @('NotLicensed', 'Unknown', 'Pass')
+        $out[0].CurrentValue | Should -Be 'Not licensed'
+    }
+}

@@ -24,6 +24,17 @@ Describe 'Collection completion summary' {
         Should -Invoke Write-Host -Times 1 -ParameterFilter { $Object -like '*Complete: 1*Partial: 2*' }
         Should -Invoke Write-Host -Times 1 -ParameterFilter { $Object -like '*incomplete collection*' }
     }
+    It 'counts not-licensed collectors as complete and lists them on one line (#1246)' {
+        Mock Write-Host { }
+        $summary = @(
+            [PSCustomObject]@{Status='Complete';Error=''},
+            [PSCustomObject]@{Status='Complete';Error=''}
+        )
+        Show-AssessmentSummary -SummaryResults $summary -Duration ([timespan]::FromSeconds(3)) -SectionCount 1 -Version 'test' -NotLicensed @('Device Summary', 'Wi-Fi EAP')
+        Should -Invoke Write-Host -Times 1 -ParameterFilter { $Object -like '*Complete: 2' }
+        Should -Invoke Write-Host -Times 1 -ParameterFilter { $Object -like '*Not licensed (2): Device Summary, Wi-Fi EAP*' }
+        Should -Invoke Write-Host -Times 1 -ParameterFilter { $Object -like '*Assessment Complete*' }
+    }
 }
 
 Describe 'Assert-GraphConnection' {
@@ -317,6 +328,10 @@ Describe 'Show-CollectorResult' {
     It 'should call Write-Host for Failed status' {
         Show-CollectorResult -Label 'Secure Score' -Status 'Failed' -Items 0 -DurationSeconds 0 -ErrorMessage '403 Forbidden'
         Should -Invoke Write-Host -Times 1 -Exactly
+    }
+    It 'marks a Complete collector whose workload is not licensed (#1246)' {
+        Show-CollectorResult -Label 'Device Summary' -Status 'Complete' -Items 3 -DurationSeconds 0 -ErrorMessage 'Not licensed: no active Intune service plan in this tenant'
+        Should -Invoke Write-Host -Times 1 -Exactly -ParameterFilter { "$Object" -match '\(not licensed\)' }
     }
 }
 

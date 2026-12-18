@@ -52,6 +52,7 @@ $settings = $ctx.Settings
 # Retrieve SharePoint tenant settings
 # ------------------------------------------------------------------
 $spoSettings = $null
+$spoNotProvisioned = $false
 try {
     Write-Verbose "Retrieving SharePoint tenant settings..."
     $graphParams = @{
@@ -63,7 +64,12 @@ try {
 }
 catch {
     $errMsg = $_.Exception.Message
-    if ($errMsg -match '401|403|Unauthorized|Forbidden') {
+    if ($errMsg -match 'does not have an? (SPO|SharePoint( Online)?) licen[cs]e|Request not applicable to target tenant') {
+        # Not provisioned: the orchestrator reports the checks as not licensed (#1246)
+        $spoNotProvisioned = $true
+        Write-Warning "SharePoint is not provisioned for this tenant: $errMsg"
+    }
+    elseif ($errMsg -match '401|403|Unauthorized|Forbidden') {
         Write-Warning "SharePoint settings access denied. Ensure 'SharePointTenantSettings.Read.All' is consented. Add this scope when connecting to Graph."
     }
     else {
@@ -72,7 +78,7 @@ catch {
 }
 
 if (-not $spoSettings) {
-    Write-Warning "No SharePoint settings retrieved. Cannot perform security assessment."
+    if (-not $spoNotProvisioned) { Write-Warning "No SharePoint settings retrieved. Cannot perform security assessment." }
     if ($OutputPath) {
         @() | Export-Csv -Path $OutputPath -Encoding UTF8
         Write-Output "Exported empty SPO security config to $OutputPath"

@@ -970,3 +970,28 @@ Describe 'Get-DnsSecurityConfig - accepted domains unreadable (#1242)' {
         Remove-Item Function:\Update-CheckProgress -ErrorAction SilentlyContinue
     }
 }
+
+Describe 'Get-DnsSecurityConfig - no Exchange Online plan (#1246)' {
+    BeforeAll {
+        function global:Update-CheckProgress { param($CheckId, $Setting, $Status) }
+        function Get-AcceptedDomain { }
+        function Resolve-DnsRecord { }
+        function Get-DkimSigningConfig { }
+        Mock Resolve-DnsRecord { return $null }
+        Mock Get-DkimSigningConfig { throw 'should not be called' }
+
+        . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
+        $domains = @([PSCustomObject]@{ DomainName = 'fixture.example'; DomainType = 'Authoritative' })
+        . "$PSScriptRoot/../../src/M365-Assess/Exchange-Online/Get-DnsSecurityConfig.ps1" -AcceptedDomains $domains -ExchangeNotLicensed
+    }
+
+    It 'reports DKIM as NotLicensed without reading DKIM configuration' {
+        $check = $settings | Where-Object { $_.Setting -eq 'DKIM Signing' }
+        $check.Status | Should -Be 'NotLicensed'
+        Should -Invoke Get-DkimSigningConfig -Times 0 -Exactly -Scope Describe
+    }
+
+    AfterAll {
+        Remove-Item Function:\Update-CheckProgress -ErrorAction SilentlyContinue
+    }
+}

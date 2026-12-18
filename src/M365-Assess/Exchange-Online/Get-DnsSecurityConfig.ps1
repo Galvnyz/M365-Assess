@@ -43,7 +43,11 @@ param(
     [object[]]$AcceptedDomains,
 
     [Parameter()]
-    [object[]]$DkimConfigs
+    [object[]]$DkimConfigs,
+
+    # The tenant has no Exchange Online plan, so DKIM signing does not apply (#1246)
+    [Parameter()]
+    [switch]$ExchangeNotLicensed
 )
 
 # Stop on errors: API failures should halt this collector rather than produce partial results.
@@ -379,50 +383,64 @@ else {
     # ------------------------------------------------------------------
     try {
         Write-Verbose "Checking DKIM configuration..."
-        # Use pre-cached DKIM data when available (orchestrator caches before EXO disconnect).
-        # Fall back to direct cmdlet call with try/catch for standalone execution.
-        if (-not $DkimConfigs) {
-            $DkimConfigs = @(Get-DkimSigningConfig -ErrorAction Stop)
-        }
-        $dkimMissing = @()
-        $dkimEnabled = @()
-        foreach ($domain in $authDomains) {
-            $domainName = $domain.DomainName
-            if ($servfailDomains.Contains($domainName)) { continue }
-            # Non-sending domains (v=spf1 -all) do not send email: DKIM is not applicable.
-            if ($spfNullDomains.Contains($domainName)) { continue }
-            $config = $DkimConfigs | Where-Object { $_.Domain -eq $domainName }
-            if ($config -and $config.Enabled) { $dkimEnabled += $domainName }
-            else { $dkimMissing += $domainName }
-        }
-
-        $dkimTotal = $dkimEnabled.Count + $dkimMissing.Count
-        if ($dkimTotal -eq 0) {
-            Write-DnsNoDomainSetting -Setting 'DKIM Signing' -CheckId 'DNS-DKIM-001' -RecommendedValue 'DKIM for all sending domains' -NonSending $spfNullDomains.Count
-        }
-        elseif ($dkimMissing.Count -eq 0) {
+        if ($ExchangeNotLicensed) {
             $settingParams = @{
                 Category         = 'DNS Authentication'
                 Setting          = 'DKIM Signing'
-                CurrentValue     = "$($dkimEnabled.Count)/$dkimTotal domains have DKIM enabled"
+                CurrentValue     = 'Not licensed: no Exchange Online plan in this tenant'
                 RecommendedValue = 'DKIM for all sending domains'
-                Status           = 'Pass'
+                Status           = 'NotLicensed'
                 CheckId          = 'DNS-DKIM-001'
-                Remediation      = 'No action needed.'
+                Remediation      = 'Not assessed: Microsoft 365 does not send mail for this tenant, so it signs nothing with DKIM. If another service sends mail for these domains, enable DKIM there.'
             }
             Add-Setting @settingParams
         }
         else {
-            $settingParams = @{
-                Category         = 'DNS Authentication'
-                Setting          = 'DKIM Signing'
-                CurrentValue     = "$($dkimEnabled.Count)/$dkimTotal domains -- missing: $($dkimMissing -join ', ')"
-                RecommendedValue = 'DKIM for all sending domains'
-                Status           = 'Fail'
-                CheckId          = 'DNS-DKIM-001'
-                Remediation      = "Enable DKIM for: $($dkimMissing -join ', '). Run: New-DkimSigningConfig -DomainName <domain> -Enabled `$true. Microsoft 365 Defender > Email & collaboration > Policies > DKIM."
+            # Use pre-cached DKIM data when available (orchestrator caches before EXO disconnect).
+            # Fall back to direct cmdlet call with try/catch for standalone execution.
+            if (-not $DkimConfigs) {
+                $DkimConfigs = @(Get-DkimSigningConfig -ErrorAction Stop)
             }
-            Add-Setting @settingParams
+            $dkimMissing = @()
+            $dkimEnabled = @()
+            foreach ($domain in $authDomains) {
+                $domainName = $domain.DomainName
+                if ($servfailDomains.Contains($domainName)) { continue }
+                # Non-sending domains (v=spf1 -all) do not send email: DKIM is not applicable.
+                if ($spfNullDomains.Contains($domainName)) { continue }
+                $config = $DkimConfigs | Where-Object { $_.Domain -eq $domainName }
+                if ($config -and $config.Enabled) { $dkimEnabled += $domainName }
+                else { $dkimMissing += $domainName }
+            }
+
+            $dkimTotal = $dkimEnabled.Count + $dkimMissing.Count
+            if ($dkimTotal -eq 0) {
+                Write-DnsNoDomainSetting -Setting 'DKIM Signing' -CheckId 'DNS-DKIM-001' -RecommendedValue 'DKIM for all sending domains' -NonSending $spfNullDomains.Count
+            }
+            elseif ($dkimMissing.Count -eq 0) {
+                $settingParams = @{
+                    Category         = 'DNS Authentication'
+                    Setting          = 'DKIM Signing'
+                    CurrentValue     = "$($dkimEnabled.Count)/$dkimTotal domains have DKIM enabled"
+                    RecommendedValue = 'DKIM for all sending domains'
+                    Status           = 'Pass'
+                    CheckId          = 'DNS-DKIM-001'
+                    Remediation      = 'No action needed.'
+                }
+                Add-Setting @settingParams
+            }
+            else {
+                $settingParams = @{
+                    Category         = 'DNS Authentication'
+                    Setting          = 'DKIM Signing'
+                    CurrentValue     = "$($dkimEnabled.Count)/$dkimTotal domains -- missing: $($dkimMissing -join ', ')"
+                    RecommendedValue = 'DKIM for all sending domains'
+                    Status           = 'Fail'
+                    CheckId          = 'DNS-DKIM-001'
+                    Remediation      = "Enable DKIM for: $($dkimMissing -join ', '). Run: New-DkimSigningConfig -DomainName <domain> -Enabled `$true. Microsoft 365 Defender > Email & collaboration > Policies > DKIM."
+                }
+                Add-Setting @settingParams
+            }
         }
     }
     catch [System.Management.Automation.CommandNotFoundException] {
