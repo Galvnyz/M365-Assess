@@ -265,6 +265,10 @@ OSCAL exports, assessment gates and drift alerts to automated runs.
   add-on, so a tenant that never set it up, or has the service disabled, now shows
   BACKUP-ENABLED-001 as Not applicable instead of Unknown or Fail. Once it is on, the check
   still warns when no protection policy is active.
+- **Evidence package dropped OSCAL and gate results with a Full report**. The #1193
+  check treated every Full (candidate) report as unverifiable, so the default report mode
+  left both out. They are now kept when the run's provenance records them and the report
+  with matching hashes.
 - **`-CompactReport` works with `-ReportMode Legacy` again**. The switch, which `-QuickScan` also
   turns on, only reached the six-view report. The legacy report now leaves out the
   overview, posture, scoring, trend, framework, domain and appendix sections, says so in a

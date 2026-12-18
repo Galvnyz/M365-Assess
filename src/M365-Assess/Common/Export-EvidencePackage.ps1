@@ -295,7 +295,36 @@ function Export-EvidencePackage {
         $gateSrc = Get-Item -LiteralPath (Join-Path -Path $AssessmentFolder -ChildPath '_Gate-Result.json') -ErrorAction SilentlyContinue
         if ($gateSrc -and ($gateSrc.Attributes -band [IO.FileAttributes]::ReparsePoint)) { $gateSrc = $null }
         $machineFiles = @($oscalFiles) + @($gateSrc | Where-Object { $_ })
-        if ($machineFiles.Count -and ($untrustedReport -or $candidateReport)) {
+        if ($machineFiles.Count -and $candidateReport -and -not $untrustedReport) {
+            # A Full (default) report is written before these files, so its
+            # source inventory cannot list them. Tie them to the report through
+            # the run's sealed provenance instead: keep a file only when the
+            # provenance records it, and this report, with the same hashes.
+            $sealed = @{}
+            $provPath = Join-Path -Path $AssessmentFolder -ChildPath '_Assessment-Provenance.json'
+            $provItem = Get-Item -LiteralPath $provPath -ErrorAction SilentlyContinue
+            if ($provItem -and -not ($provItem.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+                try {
+                    $prov = Get-Content -LiteralPath $provPath -Raw | ConvertFrom-Json -ErrorAction Stop
+                    foreach ($artifact in @($prov.outputArtifacts)) {
+                        if ($artifact.name -and $artifact.sha256) { $sealed[[string]$artifact.name] = ([string]$artifact.sha256).ToUpperInvariant() }
+                    }
+                }
+                catch { $sealed = @{} }
+            }
+            $reportHash = (Get-FileHash -LiteralPath $htmlSrc.FullName -Algorithm SHA256).Hash
+            $kept = @()
+            if ($sealed[$htmlSrc.Name] -eq $reportHash) {
+                $kept = @($machineFiles | Where-Object {
+                    $sealed[$_.Name] -eq (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash
+                })
+            }
+            if ($kept.Count -lt $machineFiles.Count) {
+                $redactionNotes.Add('OSCAL or gate results were omitted because the run provenance does not record them with this report.')
+            }
+            $machineFiles = $kept
+        }
+        elseif ($machineFiles.Count -and $untrustedReport) {
             $redactionNotes.Add('OSCAL and gate results were omitted because they could not be tied to the report in this package.')
             $machineFiles = @()
         }

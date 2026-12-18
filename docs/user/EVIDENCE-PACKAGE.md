@@ -38,7 +38,7 @@ The package is written next to the assessment folder as `<TenantName>_EvidencePa
 └── known-limitations.md       # Generic caveats (finding-specific limitations live in findings.json)
 ```
 
-The OSCAL and gate files are copied from the assessment folder (`_Assessment-OSCAL-<framework>.json`, `_Gate-Result.json`) only when they exist and the package has a single, verified original report. `run-metadata.json` lists them under `oscalResults` and `gateResultIncluded`.
+The OSCAL and gate files are copied from the assessment folder (`_Assessment-OSCAL-<framework>.json`, `_Gate-Result.json`) only when they exist and can be tied to the report in the package. With a Full report (the default), a file is kept only when the run's `_Assessment-Provenance.json` records both it and the report with matching SHA-256 hashes; a file added or changed after the run is left out with a note. `run-metadata.json` lists them under `oscalResults` and `gateResultIncluded`.
 
 `manifest.json` is intentionally **not** a self-entry -- it's the verification source for everything else. An auditor recomputes hashes locally and compares.
 
