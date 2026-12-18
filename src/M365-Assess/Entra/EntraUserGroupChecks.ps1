@@ -942,9 +942,16 @@ try {
     Add-Setting @settingParams
 }
 catch {
-    Register-EvidenceGap -Source 'Third-party storage service principal' -Reason "$_" -CheckId 'ENTRA-ORGSETTING-003' `
-        -Category 'Organization Settings' -SettingName @{ 'ENTRA-ORGSETTING-003' = 'Third-Party Storage in M365 Web Apps' } `
-        -EvidenceSource '/v1.0/servicePrincipals' -PermissionRequired 'Application.Read.All'
+    $gapParams = @{
+        Source             = 'Third-party storage service principal'
+        Reason             = "$_"
+        CheckId            = 'ENTRA-ORGSETTING-003'
+        Category           = 'Organization Settings'
+        SettingName        = @{ 'ENTRA-ORGSETTING-003' = 'Third-Party Storage in M365 Web Apps' }
+        EvidenceSource     = '/v1.0/servicePrincipals'
+        PermissionRequired = 'Application.Read.All'
+    }
+    Register-EvidenceGap @gapParams
 }
 
 # ------------------------------------------------------------------

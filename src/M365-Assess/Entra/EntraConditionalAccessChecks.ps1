@@ -200,9 +200,16 @@ $bitlockerPerms = if ($authPolicy) { $authPolicy['defaultUserRolePermissions'] }
 $bitlockerRead = if ($bitlockerPerms) { $bitlockerPerms['allowedToReadBitlockerKeysForOwnedDevice'] } else { $null }
 if ($null -eq $bitlockerRead) {
     $reason = if ($authPolicy) { 'allowedToReadBitlockerKeysForOwnedDevice was not returned' } else { 'authorization policy could not be read' }
-    Register-EvidenceGap -Source 'Authorization policy (BitLocker key read permission)' -Reason $reason -CheckId 'ENTRA-DEVICE-006' `
-        -Category 'Device Management' -SettingName @{ 'ENTRA-DEVICE-006' = 'BitLocker Recovery Key Restriction' } `
-        -EvidenceSource '/v1.0/policies/authorizationPolicy' -PermissionRequired 'Policy.Read.All'
+    $gapParams = @{
+        Source             = 'Authorization policy (BitLocker key read permission)'
+        Reason             = $reason
+        CheckId            = 'ENTRA-DEVICE-006'
+        Category           = 'Device Management'
+        SettingName        = @{ 'ENTRA-DEVICE-006' = 'BitLocker Recovery Key Restriction' }
+        EvidenceSource     = '/v1.0/policies/authorizationPolicy'
+        PermissionRequired = 'Policy.Read.All'
+    }
+    Register-EvidenceGap @gapParams
 }
 else {
     $settingParams = @{

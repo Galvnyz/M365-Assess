@@ -320,9 +320,15 @@ if ($bookingsOrg -eq $false -or $null -ne $bookingsCreation) {
     Add-Setting @settingParams
 }
 else {
-    Register-EvidenceGap -Source 'Exchange Bookings settings' -Reason 'Neither Get-OrganizationConfig nor the default OWA mailbox policy returned a Bookings value' `
-        -CheckId 'ENTRA-ORGSETTING-004' -Category 'Organization Settings' -SettingName @{ 'ENTRA-ORGSETTING-004' = 'Shared Bookings Pages Restricted' } `
-        -EvidenceSource 'Get-OrganizationConfig; Get-OwaMailboxPolicy'
+    $gapParams = @{
+        Source         = 'Exchange Bookings settings'
+        Reason         = 'Neither Get-OrganizationConfig nor the default OWA mailbox policy returned a Bookings value'
+        CheckId        = 'ENTRA-ORGSETTING-004'
+        Category       = 'Organization Settings'
+        SettingName    = @{ 'ENTRA-ORGSETTING-004' = 'Shared Bookings Pages Restricted' }
+        EvidenceSource = 'Get-OrganizationConfig; Get-OwaMailboxPolicy'
+    }
+    Register-EvidenceGap @gapParams
 }
 
 # ------------------------------------------------------------------
