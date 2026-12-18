@@ -114,12 +114,12 @@ function BriefChecks({rows, openFinding, showDomain = false}) {
   useLayoutEffect(() => {
     if (limit > batch) list.current.children[limit - batch]?.focus();
   }, [limit]);
-  const inspect = row => openFinding(row.instanceId, 'evidence', rows.map(item => item.instanceId));
+  const inspect = row => openFinding(row.instanceId, 'finding', rows.map(item => item.instanceId));
   return <>
     <div className="brief-evidence" ref={list}>
       {rows.slice(0,limit).map(row => <button key={row.instanceId} onClick={() => inspect(row)}>
         <span className={'brief-' + row.status}>{row.status}</span>
-        <span><span className="sr">View evidence for </span>{row.setting || row.checkId}{row.criticalExposure === true && <small>Critical exposure</small>}</span>
+        <span><span className="sr">View finding for </span>{row.setting || row.checkId}{row.criticalExposure === true && <small>Critical exposure</small>}</span>
         {showDomain ? <span>{row.domain || row.section}</span> : <span className="brief-level">{row.severity || 'Unrated'}</span>}
         <ShellIcon name="forward" size={14}/>
       </button>)}

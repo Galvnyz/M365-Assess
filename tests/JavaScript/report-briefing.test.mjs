@@ -241,7 +241,7 @@ test('B01 — group risk across workloads and explain each tie without counting 
   why[2].querySelector('.brief-evidence button').click();
   await wait(() => get('dialog'));
   assert.match(get('dialog').textContent,/ENTRA-ENTAPP-010/);
-  assert.ok(get('dialog').textContent.includes('Evidence'));
+  assert.equal(get('dialog [aria-pressed=true]').textContent,'Finding');
 });
 
 test('B01 — a manual review cannot inflate a tie and hidden findings cannot influence priority explanations', async t => {

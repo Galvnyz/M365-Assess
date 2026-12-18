@@ -76,7 +76,7 @@ async function inspectCandidate(page, result) {
       await page.locator('[aria-controls=brief-critical-list]').press('Enter');
       const check = page.locator('#brief-critical-list button').first();
       await check.press('Enter');
-      await visible(page.getByRole('dialog').getByRole('button',{name:'Evidence',pressed:true}));
+      await visible(page.getByRole('dialog').getByRole('button',{name:'Finding',pressed:true}));
       await page.keyboard.press('Escape');
       await page.getByRole('dialog').waitFor({state:'hidden'});
       assert.equal(await link.getAttribute('aria-current'),'page');

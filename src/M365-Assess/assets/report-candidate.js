@@ -2758,7 +2758,7 @@ function BriefChecks({
   useLayoutEffect(() => {
     if (limit > batch) list.current.children[limit - batch]?.focus();
   }, [limit]);
-  const inspect = row => openFinding(row.instanceId, 'evidence', rows.map(item => item.instanceId));
+  const inspect = row => openFinding(row.instanceId, 'finding', rows.map(item => item.instanceId));
   return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
     className: "brief-evidence",
     ref: list
@@ -2769,7 +2769,7 @@ function BriefChecks({
     className: 'brief-' + row.status
   }, row.status), /*#__PURE__*/React.createElement("span", null, /*#__PURE__*/React.createElement("span", {
     className: "sr"
-  }, "View evidence for "), row.setting || row.checkId, row.criticalExposure === true && /*#__PURE__*/React.createElement("small", null, "Critical exposure")), showDomain ? /*#__PURE__*/React.createElement("span", null, row.domain || row.section) : /*#__PURE__*/React.createElement("span", {
+  }, "View finding for "), row.setting || row.checkId, row.criticalExposure === true && /*#__PURE__*/React.createElement("small", null, "Critical exposure")), showDomain ? /*#__PURE__*/React.createElement("span", null, row.domain || row.section) : /*#__PURE__*/React.createElement("span", {
     className: "brief-level"
   }, row.severity || 'Unrated'), /*#__PURE__*/React.createElement(ShellIcon, {
     name: "forward",
