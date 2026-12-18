@@ -26,6 +26,20 @@ test('C01 X01 · control previews follow framework definitions regardless of inp
   }
 });
 
+test('C01 X02 · a list opened from one framework leads with that framework\'s control', () => {
+  const model = ReportModel.create({frameworks:[{id:'first'},{id:'hipaa'}],findings:[]});
+  const row = {frameworks:['first','hipaa'],fwMeta:{first:{controlId:'5.2.3.1'},hipaa:{controlId:'164.308(a)(1); 164.312(d)'}}};
+  assert.equal(cmp.controlPreview(model,row).id,'first');
+  assert.deepEqual(Object.values(cmp.controlPreview(model,row,{},'',{framework:'hipaa'})),['hipaa','164.308(a)(1)',2,2]);
+  assert.equal(cmp.controlPreview(model,row,{},'',{framework:'hipaa',control:'164.312(d)'}).code,'164.312(d)');
+  // An explicit framework filter or a matching search still wins over the list's origin.
+  assert.equal(cmp.controlPreview(model,row,{framework:['first']},'',{framework:'hipaa'}).id,'first');
+  assert.equal(cmp.controlPreview(model,row,{},'5.2.3.1',{framework:'hipaa'}).id,'first');
+  let route;
+  cmp.explore((view, next) => { route = next; }, [{instanceId:'a'}], 'HIPAA · Fail', 'hipaa');
+  assert.deepEqual(route.focus, {framework:'hipaa'});
+});
+
 const cis = 'cis-m365-v7';
 const statuses = (id, selected) => cmp.project(model, {id, selected}).rows.map(row => row.status);
 
@@ -159,6 +173,40 @@ test('C01 · manage, compare, remove, clear and restore frameworks in the candid
   click('Reset');
   assert.ok(document.body.textContent.includes('1 of 3 scored'));
   assert.equal(document.querySelector('.cmp-pick select').value, cis);
+});
+
+test('C01 · add, remove and switch frameworks without leaving the comparison', t => {
+  const {document, click, find, route, w} = mount(t);
+  const choose = (selector, value) => w.ReactDOM.flushSync(() => {
+    const select = document.querySelector(selector);
+    select.value = value;
+    select.dispatchEvent(new w.Event('change', {bubbles: true}));
+  });
+  click('Compare frameworks');
+  assert.equal(document.querySelectorAll('.cmp-compare').length, 1);
+  assert.equal(document.querySelectorAll('.cmp-picker select, .cmp-list select').length, 0);
+  click('+ Add framework');
+  click('Add Example standard');
+  assert.equal(route.scope.mode, 'compare');
+  assert.equal(document.querySelectorAll('.cmp-compare').length, 2);
+  assert.ok(!find('Done').disabled);
+  assert.ok(![...document.querySelectorAll('.cmp-add button')].some(b => b.ariaLabel === 'Add Example standard'));
+  click('Remove ' + document.querySelector('.cmp-compare .cmp-name').textContent);
+  assert.equal(route.scope.mode, 'compare');
+  assert.equal(document.querySelectorAll('.cmp-compare').length, 1);
+  const other = [...document.querySelectorAll('.cmp-pick option')].map(o => o.value)
+    .find(v => v && !route.scope.visible.includes(v));
+  choose('.cmp-pick select', other);
+  assert.equal(route.scope.mode, 'compare');
+  assert.equal(route.scope.id, other);
+  assert.equal(document.querySelectorAll('.cmp-compare').length, 2);
+  click('Clear selection');
+  assert.equal(route.scope.mode, 'compare');
+  assert.match(document.body.textContent, /No frameworks in the comparison/);
+  assert.ok(document.querySelector('.cmp-add'), 'An empty comparison opens the add list');
+  click('Control IDs');
+  choose('.cmp-pick select', 'example');
+  assert.equal(route.scope.mode, 'controls');
 });
 
 test('C03 · exact family, control, gap and status destinations preserve the original scope', t => {

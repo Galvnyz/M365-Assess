@@ -372,7 +372,7 @@ Describe 'Get-CompromiseIndicators directory scope' {
         }
 
         It 'should query each activity name or category separately with a date filter' {
-            Should -Invoke Invoke-MgGraphRequest -Times 21 -Exactly -Scope Context -ParameterFilter { $Uri -match 'directoryAudits' -and $Uri -match 'activityDateTime' }
+            Should -Invoke Invoke-MgGraphRequest -Times 22 -Exactly -Scope Context -ParameterFilter { $Uri -match 'directoryAudits' -and $Uri -match 'activityDateTime' }
         }
     }
 
@@ -478,6 +478,10 @@ Describe 'Get-CompromiseIndicators directory scope' {
 
         It 'should name the failed query in Limitations' {
             $script:results[0].Limitations | Should -Match "Audit query for 'Consent to application' failed"
+        }
+
+        It 'should carry no confidence when nothing could be examined' {
+            @($script:results | Where-Object { $null -ne $_.Confidence }).Count | Should -Be 0
         }
     }
 
@@ -753,13 +757,89 @@ Describe 'Get-CompromiseIndicators application owner indicator' {
 
     It 'should leave out the creator entry and failed attempts' {
         $script:evidence.events.Detail | Should -Be @(
-            "Owner intruder@contoso.com added to application 'Payroll Sync'"
-            "Owner helper@contoso.com added to service principal 'Graph Mailer'"
+            "Added intruder@contoso.com as owner of application 'Payroll Sync'"
+            "Added helper@contoso.com as owner of service principal 'Graph Mailer'"
         )
     }
 
     It 'should report the actor' {
         $script:evidence.events[0].Actor | Should -Be 'admin@contoso.com'
+    }
+}
+
+Describe 'Get-CompromiseIndicators application owner wording' {
+    BeforeAll {
+        function New-Modified {
+            param([string]$Name, [string]$Value)
+            @{ displayName = $Name; oldValue = $null; newValue = '"' + $Value + '"' }
+        }
+
+        Mock Invoke-MgGraphRequest { @{ value = @(@{ capabilityStatus = 'Enabled'; servicePlans = @(@{ servicePlanName = 'AAD_PREMIUM' }) }) } } -ParameterFilter { $Uri -match 'subscribedSkus' }
+        Mock Invoke-MgGraphRequest { @{ value = @() } } -ParameterFilter { $Uri -match 'directoryAudits' }
+        Mock Invoke-MgGraphRequest {
+            @{ value = @(
+                    # The application target carries only its id; the name is in modifiedProperties.
+                    @{
+                        activityDateTime    = [datetime]::new(2026, 11, 11, 10, 0, 0, [System.DateTimeKind]::Utc)
+                        activityDisplayName = 'Add owner to application'
+                        result              = 'success'
+                        initiatedBy         = @{ user = @{ userPrincipalName = 'admin@contoso.com'; id = 'admin-id'; ipAddress = '203.0.113.7' } }
+                        targetResources     = @(
+                            @{ type = 'User'; userPrincipalName = 'intruder@contoso.com'; id = 'intruder-id'; modifiedProperties = @(
+                                    (New-Modified -Name 'Application.ObjectID' -Value 'app-2'),
+                                    (New-Modified -Name 'Application.DisplayName' -Value 'Payroll Sync')) },
+                            @{ type = 'Application'; id = 'app-2' })
+                    },
+                    # A user who adds themselves.
+                    @{
+                        activityDateTime    = '2026-11-12T10:00:00Z'
+                        activityDisplayName = 'Add owner to application'
+                        result              = 'success'
+                        initiatedBy         = @{ user = @{ userPrincipalName = 'dev@contoso.com'; id = 'dev-id'; ipAddress = '203.0.113.8' } }
+                        targetResources     = @(
+                            @{ type = 'User'; userPrincipalName = 'dev@contoso.com'; id = 'dev-id' },
+                            @{ type = 'Application'; displayName = 'Expense Bot'; id = 'app-9' })
+                    }
+                ) }
+        } -ParameterFilter { $Uri -match [regex]::Escape([uri]::EscapeDataString("activityDisplayName eq 'Add owner to application'")) }
+        Mock Invoke-MgGraphRequest {
+            @{ value = @(
+                    # An app makes its own service principal an owner; the owner name is its SPN list.
+                    @{
+                        activityDateTime    = '2026-11-13T10:00:00Z'
+                        activityDisplayName = 'Add owner to service principal'
+                        result              = 'success'
+                        initiatedBy         = @{ app = @{ displayName = 'Provisioning Sync'; servicePrincipalId = 'sp-owner' } }
+                        targetResources     = @(
+                            @{ type = 'ServicePrincipal'; displayName = '11111111-2222-3333-4444-555555555555,api://contoso/sync'; id = 'sp-owner' },
+                            @{ type = 'ServicePrincipal'; displayName = 'Provisioning Sync'; id = 'sp-target'; modifiedProperties = @(
+                                    (New-Modified -Name 'ServicePrincipal.ObjectID' -Value 'sp-target'),
+                                    (New-Modified -Name 'ServicePrincipal.DisplayName' -Value 'Provisioning Sync')) })
+                    }
+                ) }
+        } -ParameterFilter { $Uri -match [regex]::Escape([uri]::EscapeDataString("activityDisplayName eq 'Add owner to service principal'")) }
+
+        $script:finding = Get-Finding -Results @(& $script:collectorPath -Scope Directory) -Setting 'Owners added to applications and service principals'
+        $script:raw = "$($script:finding.Evidence)"
+        $script:evidence = $script:raw | ConvertFrom-Json -DateKind String
+    }
+
+    It 'should name the application from the modified properties' {
+        $script:evidence.events[0].Detail | Should -Be "Added intruder@contoso.com as owner of application 'Payroll Sync'"
+        $script:evidence.events[0].Target | Should -Be "application 'Payroll Sync'"
+    }
+
+    It 'should say when an account added itself' {
+        $script:evidence.events[1].Detail | Should -Be "Added themselves as owner of application 'Expense Bot'"
+    }
+
+    It 'should name a service principal owner instead of calling it unidentified' {
+        $script:evidence.events[2].Detail | Should -Be "Added themselves as owner of service principal 'Provisioning Sync'"
+        $script:raw | Should -Not -Match 'could not be identified'
+    }
+
+    It 'should write times as ISO 8601 UTC' {
+        $script:raw | Should -Match '"Time":"2026-11-11T10:00:00Z"'
     }
 }
 
@@ -784,7 +864,11 @@ Describe 'Get-CompromiseIndicators Identity Protection indicators' {
                 }
             } -ParameterFilter { $Uri -match 'riskyUsers' }
             Mock Invoke-MgGraphRequest {
-                @{ value = @(@{ displayName = 'Legacy Sync'; appId = 'app-id-1'; riskState = 'atRisk'; riskLevel = 'medium' }) }
+                @{ value = @(
+                        @{ displayName = 'Legacy Sync'; appId = 'app-id-1'; riskState = 'atRisk'; riskLevel = 'medium' }
+                        @{ displayName = 'Quiet Dev App'; appId = 'app-id-2'; riskState = 'atRisk'; riskLevel = 'low' }
+                    )
+                }
             } -ParameterFilter { $Uri -match 'riskyServicePrincipals' }
             Mock Invoke-MgGraphRequest {
                 @{ value = @(
@@ -811,7 +895,17 @@ Describe 'Get-CompromiseIndicators Identity Protection indicators' {
         It 'should warn on a service principal at risk' {
             $finding = Get-Finding -Results $script:results -Setting 'Service principals at risk or confirmed compromised'
             $finding.Status | Should -Be 'Warning'
-            ("$($finding.Evidence)" | ConvertFrom-Json).events[0].Detail | Should -Match 'app ID app-id-1'
+            $evidence = "$($finding.Evidence)" | ConvertFrom-Json
+            $evidence.events[0].Detail | Should -Match 'app ID app-id-1'
+        }
+
+        It 'should leave out low-risk service principals, as for users' {
+            $finding = Get-Finding -Results $script:results -Setting 'Service principals at risk or confirmed compromised'
+            ("$($finding.Evidence)" | ConvertFrom-Json).events.Target | Should -Be @('Legacy Sync')
+        }
+
+        It 'should report full confidence when every query succeeded' {
+            @($script:results | ForEach-Object { $_.Confidence }) | Should -Be @(1.0, 1.0, 1.0)
         }
 
         It 'should list token theft at any level and high risk, but not dismissed or low detections' {
@@ -951,5 +1045,117 @@ Describe 'Get-CompromiseIndicators audit logging indicator' {
             $script:finding.Status | Should -Be 'Unknown'
             $script:finding.Limitations | Should -Match 'shorter -CompromiseLookbackDays'
         }
+    }
+}
+
+Describe 'Get-CompromiseIndicators directory event accuracy' {
+    BeforeAll {
+        Mock Invoke-MgGraphRequest { @{ value = @(@{ capabilityStatus = 'Enabled'; servicePlans = @(@{ servicePlanName = 'AAD_PREMIUM' }) }) } } -ParameterFilter { $Uri -match 'subscribedSkus' }
+        Mock Invoke-MgGraphRequest { @{ value = @() } } -ParameterFilter { $Uri -match 'directoryAudits' }
+
+        function New-UserEvent {
+            param([string]$Activity, [object]$Time, [string]$ActorUpn, [string]$ActorId, [string]$TargetName = 'Target', [string]$TargetUpn = '', [string]$TargetId = 'target-id',
+                [hashtable[]]$Modified = @(), [string]$ResultReason = '', [string]$IpAddress = '203.0.113.7')
+            @{
+                activityDateTime    = $Time
+                activityDisplayName = $Activity
+                result              = 'success'
+                resultReason        = $ResultReason
+                initiatedBy         = @{ user = @{ userPrincipalName = $ActorUpn; id = $ActorId; ipAddress = $IpAddress } }
+                targetResources     = @(@{ displayName = $TargetName; userPrincipalName = $TargetUpn; id = $TargetId; modifiedProperties = $Modified })
+            }
+        }
+        function New-AppEvent {
+            param([string]$Activity, [object]$Time, [string]$AppName, [string]$AppId, [hashtable[]]$Targets)
+            @{
+                activityDateTime    = $Time
+                activityDisplayName = $Activity
+                result              = 'success'
+                initiatedBy         = @{ app = @{ displayName = $AppName; servicePrincipalId = $AppId } }
+                targetResources     = $Targets
+            }
+        }
+        function New-FilterMatch { param([string]$Filter) [regex]::Escape([uri]::EscapeDataString($Filter)) }
+
+        # Consent: a re-consent that adds one scope, the grant it writes a
+        # minute later, a separate grant by another account, and a re-consent
+        # that adds nothing high-impact.
+        Mock Invoke-MgGraphRequest {
+            @{ value = @(
+                    (New-UserEvent -Activity 'Consent to application' -Time '2026-11-10T09:00:00Z' -ActorUpn 'admin@contoso.com' -ActorId 'admin-id' -TargetName 'Report Tool' -Modified @(
+                        @{ displayName = 'ConsentAction.Permissions'; newValue = '"[[Scope: Mail.Read User.Read]] => [[Scope: Mail.Read User.Read Files.Read.All]]"' })),
+                    (New-UserEvent -Activity 'Consent to application' -Time '2026-11-11T09:00:00Z' -ActorUpn 'admin@contoso.com' -ActorId 'admin-id' -TargetName 'Report Tool' -Modified @(
+                        @{ displayName = 'ConsentAction.Permissions'; newValue = '"[[Scope: Mail.Read Files.Read.All]] => [[Scope: Mail.Read Files.Read.All User.Read]]"' }))
+                ) }
+        } -ParameterFilter { $Uri -match (New-FilterMatch "activityDisplayName eq 'Consent to application'") }
+        Mock Invoke-MgGraphRequest {
+            @{ value = @(
+                    (New-UserEvent -Activity 'Add delegated permission grant' -Time '2026-11-10T09:00:40Z' -ActorUpn 'admin@contoso.com' -ActorId 'admin-id' -TargetName 'Microsoft Graph' -Modified @(
+                        @{ displayName = 'DelegatedPermissionGrant.Scope'; oldValue = '"Mail.Read User.Read"'; newValue = '"Mail.Read User.Read Files.Read.All"' })),
+                    (New-UserEvent -Activity 'Add delegated permission grant' -Time '2026-11-12T09:00:00Z' -ActorUpn 'other@contoso.com' -ActorId 'other-id' -TargetName 'Microsoft Graph' -Modified @(
+                        @{ displayName = 'DelegatedPermissionGrant.Scope'; oldValue = ''; newValue = '"Sites.Read.All"' }))
+                ) }
+        } -ParameterFilter { $Uri -match (New-FilterMatch "activityDisplayName eq 'Add delegated permission grant'") }
+
+        # Authentication methods: an application resets a password, then the
+        # user signs up with several events. The registration time arrives as
+        # a DateTime with no kind, as ConvertFrom-Json returns it.
+        Mock Invoke-MgGraphRequest {
+            @{ value = @(New-AppEvent -Activity 'Reset user password' -Time '2026-11-10T08:00:00Z' -AppName 'Onboarding Tool' -AppId 'tool-sp' -Targets @(
+                        @{ type = 'User'; userPrincipalName = 'new.hire@contoso.com'; id = 'nh-id' })) }
+        } -ParameterFilter { $Uri -match (New-FilterMatch "activityDisplayName eq 'Reset user password'") }
+        Mock Invoke-MgGraphRequest {
+            @{ value = @(
+                    (New-UserEvent -Activity 'User registered security info' -Time ([datetime]::new(2026, 11, 10, 8, 30, 0)) -ActorUpn 'new.hire@contoso.com' -ActorId 'nh-id' -TargetUpn 'new.hire@contoso.com' -TargetId 'nh-id' -ResultReason 'User registered security info' -IpAddress '198.51.100.1'),
+                    (New-UserEvent -Activity 'User registered security info' -Time '2026-11-10T08:30:05Z' -ActorUpn 'new.hire@contoso.com' -ActorId 'nh-id' -TargetUpn 'new.hire@contoso.com' -TargetId 'nh-id' -ResultReason 'User registered Fido2 Authentication Method' -IpAddress '198.51.100.2'),
+                    (New-UserEvent -Activity 'User registered security info' -Time '2026-11-10T08:30:05Z' -ActorUpn 'new.hire@contoso.com' -ActorId 'nh-id' -TargetUpn 'new.hire@contoso.com' -TargetId 'nh-id' -ResultReason 'User registered Passkey' -IpAddress '198.51.100.1')
+                ) }
+        } -ParameterFilter { $Uri -match (New-FilterMatch "activityDisplayName eq 'User registered security info'") }
+
+        # Owners: an application creates a service principal and makes itself
+        # its owner (expected), and later adds itself to one it did not create.
+        Mock Invoke-MgGraphRequest {
+            @{ value = @(New-AppEvent -Activity 'Add service principal' -Time '2026-11-10T10:00:00Z' -AppName 'Provisioning Sync' -AppId 'sync-sp' -Targets @(
+                        @{ type = 'ServicePrincipal'; displayName = 'Tenant Widget'; id = 'sp-new' })) }
+        } -ParameterFilter { $Uri -match (New-FilterMatch "activityDisplayName eq 'Add service principal'") }
+        Mock Invoke-MgGraphRequest {
+            @{ value = @(
+                    (New-AppEvent -Activity 'Add owner to service principal' -Time '2026-11-10T10:00:20Z' -AppName 'Provisioning Sync' -AppId 'sync-sp' -Targets @(
+                        @{ type = 'ServicePrincipal'; displayName = 'Provisioning Sync'; id = 'sync-sp' }, @{ type = 'ServicePrincipal'; displayName = 'Tenant Widget'; id = 'sp-new' })),
+                    (New-AppEvent -Activity 'Add owner to service principal' -Time '2026-11-14T10:00:00Z' -AppName 'Provisioning Sync' -AppId 'sync-sp' -Targets @(
+                        @{ type = 'ServicePrincipal'; displayName = 'Provisioning Sync'; id = 'sync-sp' }, @{ type = 'ServicePrincipal'; displayName = 'Billing Connector'; id = 'sp-old' }))
+                ) }
+        } -ParameterFilter { $Uri -match (New-FilterMatch "activityDisplayName eq 'Add owner to service principal'") }
+
+        $script:results = @(& $script:collectorPath -Scope Directory)
+        $script:readEvidence = { param($Setting) "$((Get-Finding -Results $script:results -Setting $Setting).Evidence)" }
+    }
+
+    It 'should list only the high-impact scopes each consent added, once per consent' {
+        $evidence = (& $script:readEvidence 'Consent grants for high-impact permissions') | ConvertFrom-Json -DateKind String
+        $evidence.total | Should -Be 2
+        $evidence.events[0].Detail | Should -Be 'High-impact permission(s) granted: Files.Read.All'
+        $evidence.events[0].Activity | Should -Be 'Consent to application'
+        $evidence.events[1].Actor | Should -Be 'other@contoso.com'
+        $evidence.events[1].Detail | Should -Be 'High-impact permission(s) granted: Sites.Read.All'
+    }
+
+    It 'should show one row per sign-up after a reset and name the application that reset it' {
+        $evidence = (& $script:readEvidence 'Authentication methods registered by another account or after an admin reset') | ConvertFrom-Json -DateKind String
+        $evidence.total | Should -Be 1
+        $evidence.events[0].Detail | Should -Be "3 security info events 0.5 hour(s) after the application 'Onboarding Tool' reset the password (User registered Fido2 Authentication Method; User registered Passkey)"
+        $evidence.events[0].IpAddress | Should -Be '198.51.100.1, 198.51.100.2'
+    }
+
+    It 'should treat a DateTime without a kind as UTC and write ISO 8601 UTC' {
+        $evidence = (& $script:readEvidence 'Authentication methods registered by another account or after an admin reset') | ConvertFrom-Json -DateKind String
+        $evidence.events[0].Time | Should -Be '2026-11-10T08:30:00Z'
+    }
+
+    It 'should leave out a service principal owner set by the application that created it' {
+        $evidence = (& $script:readEvidence 'Owners added to applications and service principals') | ConvertFrom-Json -DateKind String
+        $evidence.total | Should -Be 1
+        $evidence.events[0].Detail | Should -Be "Added themselves as owner of service principal 'Billing Connector'"
+        $evidence.events[0].Actor | Should -Be 'Provisioning Sync'
     }
 }

@@ -57,7 +57,10 @@ const ReportExplore = (() => {
     const sort = preferences.sort;
     if (sort?.key) {
       const collate = new Intl.Collator(undefined, {numeric:true, sensitivity:'base'});
-      results.sort((a,b) => (sort.dir === 'desc' ? -1 : 1) * collate.compare(a.cells[sort.key] ?? '', b.cells[sort.key] ?? ''));
+      // A list opened from one framework sorts Control # by that framework's codes.
+      const focus = sort.key === 'controlId' && route.focus?.framework;
+      const value = e => focus ? ReportCompliance.controls(e.row, focus).join(', ') : e.cells[sort.key] ?? '';
+      results.sort((a,b) => (sort.dir === 'desc' ? -1 : 1) * collate.compare(value(a), value(b)));
     }
     return results;
   }
@@ -138,8 +141,8 @@ function ExploreMatchContext({entry, fields, query}) {
   return null;
 }
 
-function ExploreControl({model, row, filters, query, open}) {
-  const preview = ReportCompliance.controlPreview(model, row, filters, query);
+function ExploreControl({model, row, filters, query, focus, open}) {
+  const preview = ReportCompliance.controlPreview(model, row, filters, query, focus);
   if (!preview) return '—';
   const {id, code, more} = preview;
   const full = ReportCompliance.catalog(model).defs.get(id)?.full || id;
@@ -160,7 +163,7 @@ function ExplorePage(props) {
   const query = route.query || '';
   const scoped = Array.isArray(route.ids);
   const filters = route.filters || (scoped ? {} : p.filters);
-  const rows = useMemo(() => ReportExplore.select(model,route,p),[model,route.ids,query,filters,p]);
+  const rows = useMemo(() => ReportExplore.select(model,route,p),[model,route.ids,route.focus,query,filters,p]);
   const size = route.pageSize || 25;
   const pages = Math.max(1,Math.ceil(rows.length/size));
   const page = Math.min(route.page || 1,pages);
@@ -254,7 +257,7 @@ function ExplorePage(props) {
                 <small><ExploreMatch value={row.checkId} query={query}/>{row.decision && ' · ' + row.decision.type + ' (' + row.decision.state + ')'}</small>
                 {searching && <ExploreMatchContext entry={rows[i+offset]} fields={fields} query={query}/>}
                 <button className="ex-evidence" onClick={() => pageLink(row,'evidence')}>Evidence →</button></>
-                : key === 'controlId' ? <ExploreControl {...{model,row,filters,query}} open={pageLink}/>
+                : key === 'controlId' ? <ExploreControl {...{model,row,filters,query}} focus={route.focus} open={pageLink}/>
                 : <span data-result={key === 'status' ? row.status : undefined}><ExploreMatch value={cells[key] || '—'} query={query}/></span>}
             </td>)}</tr>)}</tbody></table></div>
         : <div className="card">No matching results. Check the selected scope or reset filters.</div>}

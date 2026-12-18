@@ -106,6 +106,84 @@ function BriefAreas({model, inspect, showCard}) {
   </section>;
 }
 
+// Compromise indicator events arrive as generic rows (Time, Actor, Target,
+// Detail, ...). These helpers turn them into a table a person can scan:
+// UTC times in one format, newest first, and no column that is empty,
+// identical on every row, or only repeats what the Detail sentence says.
+const HUNT_LABELS = {Time:'Time (UTC)', Detail:'What happened', Actor:'Done by', Target:'Target', IpAddress:'IP address'};
+const HUNT_ORDER = ['Time','Detail','Actor','Target','IpAddress'];
+
+function huntTime(value) {
+  const text = String(value ?? '').trim();
+  if (!text) return null;
+  let ms = NaN;
+  const iso = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(text);
+  // Older collectors wrote US-format UTC with no zone marker.
+  const us = text.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})\s+(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM)?$/i);
+  if (iso) ms = Date.parse(/(Z|[+-]\d{2}:?\d{2})$/i.test(text) ? text : text.replace(' ','T') + 'Z');
+  else if (us) {
+    let hour = Number(us[4]) % (us[7] ? 12 : 24);
+    if (us[7]?.toUpperCase() === 'PM') hour += 12;
+    ms = Date.UTC(Number(us[3]), Number(us[1]) - 1, Number(us[2]), hour, Number(us[5]), Number(us[6] || 0));
+  }
+  return Number.isFinite(ms) ? ms : null;
+}
+
+const huntStamp = ms => new Date(ms).toISOString().slice(0,16).replace('T',' ');
+
+function huntTable(samples) {
+  const rows = samples.filter(s => s && typeof s === 'object');
+  const text = (row,key) => String(row?.[key] ?? '').trim();
+  const keys = [...new Set(rows.flatMap(Object.keys))]
+    .sort((a,b) => (HUNT_ORDER.indexOf(a) + 1 || 99) - (HUNT_ORDER.indexOf(b) + 1 || 99));
+  const same = [];
+  const columns = keys.filter(key => {
+    const values = rows.map(row => text(row,key));
+    if (values.every(v => !v)) return false;
+    if (key !== 'Time' && key !== 'Detail' && rows.length > 1 && values.every(v => v === values[0])) {
+      same.push([HUNT_LABELS[key] || key, values[0]]);
+      return false;
+    }
+    if (key === 'Target' && keys.includes('Detail')) {
+      const covered = rows.every(row => text(row,'Target').split(/,\s*/).filter(Boolean)
+        .every(part => text(row,'Detail').includes(part.replace(/^(application|service principal) /,'').replace(/^'|'$/g,''))));
+      if (covered) return false;
+    }
+    return true;
+  });
+  const times = rows.map(row => huntTime(row.Time));
+  const order = rows.map((row,i) => i);
+  if (times.every(t => t !== null)) order.sort((a,b) => times[b] - times[a]);
+  return {
+    columns, same,
+    rows: order.map(i => columns.map(key => key === 'Time' && times[i] !== null ? huntStamp(times[i]) : text(rows[i],key))),
+  };
+}
+
+function huntParse(row) {
+  let evidence = row.evidence?.raw;
+  for (let i = 0; i < 2 && typeof evidence === 'string'; i++) {
+    try { evidence = JSON.parse(evidence); } catch { evidence = null; }
+  }
+  return evidence && typeof evidence === 'object' ? evidence : null;
+}
+
+// One plain sentence for what the check found and how much it examined.
+function huntHeadline(row, evidence, total) {
+  const coverage = evidence?.coverage;
+  const span = evidence?.window ? String(evidence.window) : '';
+  const scope = !span ? '' : /^(the|in) /.test(span) ? ' in ' + span.replace(/^in /,'') : ' in the ' + span;
+  let found;
+  if (row.status === 'Pass') found = 'Nothing found' + scope + '.';
+  else if (total !== null && total > 0) found = total + (total === 1 ? ' event' : ' events') + ' found' + scope + '.';
+  else return row.current;
+  if (!coverage || !Number.isFinite(coverage.total) || !coverage.scope) return found;
+  const examined = coverage.complete
+    ? (coverage.total === 1 ? 'Coverage was complete.' : 'Examined all ' + coverage.total + ' ' + coverage.scope + '.')
+    : 'Examined only ' + coverage.examined + ' of ' + coverage.total + ' ' + coverage.scope + ', so more may exist.';
+  return found + ' ' + examined;
+}
+
 function Investigation({hunt, openFinding, navigate}) {
   const ids = hunt.rows.map(r => r.instanceId);
   return <section className="brief-detail" id="compromise-indicators">
@@ -116,18 +194,29 @@ function Investigation({hunt, openFinding, navigate}) {
     {!ids.length && <button className="shell-link" onClick={() => navigate('assessment',{tab:'collection'})}>No recorded checks · View collection</button>}
     {hunt.rows.map(row => {
       const {samples, total} = ReportBriefing.events(row);
-      const keys = [...new Set(samples.flatMap(s => Object.keys(s || {})))];
-      return <details key={row.instanceId} className="card" open={row.status !== 'Pass'}>
+      const evidence = huntParse(row);
+      const table = huntTable(samples);
+      const flagged = row.status === 'Fail' || row.status === 'Warning';
+      return <details key={row.instanceId} className="card hunt-card" open={row.status !== 'Pass'}>
         <summary>{row.status} · {row.setting}</summary>
-        <p>{row.checkId} · {row.severity} · {row.current}</p>
-        {row.evidence?.limitations && <p>{row.evidence.limitations}</p>}
-        {row.remediation && <p>{row.remediation}</p>}
-        {total !== null && <p>Showing {samples.length} of {total} events{total > samples.length && '. See the collector CSV for the full list.'}</p>}
-        {keys.length > 0 && <div className="table-wrap" tabIndex="0" role="region" aria-label="Sample events">
-          <table><thead><tr>{keys.map(k => <th key={k} scope="col">{k}</th>)}</tr></thead>
-            <tbody>{samples.map((sample,i) => <tr key={i}>{keys.map(k => <td key={k}>{String(sample?.[k] ?? '')}</td>)}</tr>)}</tbody>
-          </table>
+        <p className="hunt-lead">{huntHeadline(row, evidence, total)}</p>
+        {flagged && row.rationale && <div className="hunt-part"><h3>Why it matters</h3><p>{row.rationale}</p></div>}
+        {row.remediation && <div className="hunt-part"><h3>{flagged ? 'What to do' : 'Next step'}</h3><p>{row.remediation}</p></div>}
+        {table.columns.length > 0 && <div className="hunt-part">
+          <h3>Events</h3>
+          {total !== null && total > samples.length && <p>Showing {samples.length} of {total}. The full list is in the collector CSV in the assessment folder.</p>}
+          {table.same.length > 0 && <p className="hunt-same">Every event · {table.same.map(([k,v]) => k + ': ' + v).join(' · ')}</p>}
+          <div className="table-wrap" tabIndex="0" role="region" aria-label={row.setting + ' events'}>
+            <table className="hunt-table"><thead><tr>{table.columns.map(k => <th key={k} scope="col" className={'hunt-' + k.toLowerCase()}>{HUNT_LABELS[k] || k}</th>)}</tr></thead>
+              <tbody>{table.rows.map((cells,i) => <tr key={i}>{cells.map((v,j) => <td key={j} className={'hunt-' + table.columns[j].toLowerCase()}>{v || '—'}</td>)}</tr>)}</tbody>
+            </table>
+          </div>
         </div>}
+        {(row.evidence?.limitations || row.checkId) && <details className="hunt-scope">
+          <summary>Scope and limits</summary>
+          {row.evidence?.limitations && <p>{row.evidence.limitations}</p>}
+          <p>{row.checkId} · {row.severity || 'Unrated'} severity</p>
+        </details>}
         <button className="shell-link" onClick={() => openFinding(row.instanceId,'evidence',ids)}>
           View evidence {row.sourceRef && '· ' + row.sourceRef.fileName + ' · record ' + row.sourceRef.ordinal}
         </button>
