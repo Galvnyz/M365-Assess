@@ -43,6 +43,7 @@ $settings = $ctx.Settings
 # ------------------------------------------------------------------
 # 1. Organization Config (modern auth, audit, customer lockbox)
 # ------------------------------------------------------------------
+$orgConfig = $null
 try {
     Write-Verbose "Checking organization config..."
     $orgConfig = Get-OrganizationConfig -ErrorAction Stop
@@ -250,6 +251,7 @@ catch {
 # ------------------------------------------------------------------
 # 4. OWA Policies (additional storage providers)
 # ------------------------------------------------------------------
+$owaPolicies = @()
 try {
     Write-Verbose "Checking OWA mailbox policies..."
     $owaPolicies = Get-OwaMailboxPolicy -ErrorAction Stop -WarningAction SilentlyContinue
@@ -286,6 +288,41 @@ try {
 }
 catch {
     Write-Warning "Could not check OWA policies: $_"
+}
+
+# ------------------------------------------------------------------
+# 4b. Shared Bookings pages restricted (CIS 1.3.9, ENTRA-ORGSETTING-004)
+#     Pass when Bookings is off for the organization, or when the default
+#     OWA mailbox policy stops users creating shared Bookings mailboxes.
+#     Bookings stays available to users assigned a policy that allows it.
+# ------------------------------------------------------------------
+$bookingsOrg = if ($orgConfig) { $orgConfig.BookingsEnabled } else { $null }
+$defaultOwa = @($owaPolicies | Where-Object { $_.IsDefault -eq $true -or $_.Name -eq 'OwaMailboxPolicy-Default' }) | Select-Object -First 1
+$bookingsCreation = if ($defaultOwa) { $defaultOwa.BookingsMailboxCreationEnabled } else { $null }
+if ($bookingsOrg -eq $false -or $null -ne $bookingsCreation) {
+    $bookingsRestricted = ($bookingsOrg -eq $false) -or ($bookingsCreation -eq $false)
+    $bookingsValue = if ($bookingsOrg -eq $false) { 'Bookings disabled for the organization' }
+        else { "Bookings enabled; default OWA policy ($($defaultOwa.Name)) BookingsMailboxCreationEnabled: $bookingsCreation" }
+    $settingParams = @{
+        Category           = 'Organization Settings'
+        Setting            = 'Shared Bookings Pages Restricted'
+        CurrentValue       = $bookingsValue
+        RecommendedValue   = 'Restricted to selected users'
+        Status             = $(if ($bookingsRestricted) { 'Pass' } else { 'Fail' })
+        CheckId            = 'ENTRA-ORGSETTING-004'
+        Remediation        = 'Run: Set-OwaMailboxPolicy -Identity OwaMailboxPolicy-Default -BookingsMailboxCreationEnabled $false, then assign a separate OWA policy that allows it to approved staff (or Set-OrganizationConfig -BookingsEnabled $false). M365 admin center > Settings > Org settings > Bookings.'
+        # Only the value the verdict rests on is required: an org-level off
+        # switch decides on its own, whatever the OWA policy returned.
+        RequiredValue      = $(if ($bookingsOrg -eq $false) { @{ 'BookingsEnabled' = $bookingsOrg } } else { @{ 'BookingsMailboxCreationEnabled' = $bookingsCreation } })
+        EvidenceSource     = 'Get-OrganizationConfig; Get-OwaMailboxPolicy'
+        PermissionRequired = 'Exchange View-Only Configuration'
+    }
+    Add-Setting @settingParams
+}
+else {
+    Register-EvidenceGap -Source 'Exchange Bookings settings' -Reason 'Neither Get-OrganizationConfig nor the default OWA mailbox policy returned a Bookings value' `
+        -CheckId 'ENTRA-ORGSETTING-004' -Category 'Organization Settings' -SettingName @{ 'ENTRA-ORGSETTING-004' = 'Shared Bookings Pages Restricted' } `
+        -EvidenceSource 'Get-OrganizationConfig; Get-OwaMailboxPolicy'
 }
 
 # ------------------------------------------------------------------

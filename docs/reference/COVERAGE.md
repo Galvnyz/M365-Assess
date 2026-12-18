@@ -4,13 +4,13 @@
 
 ## Registry summary
 
-- **Checks:** 321 (307 automated)
-- **Emitted by a collector:** all 321
-- **Upstream duplicates excluded at sync:** 30 (`excludedCheckIds` in `controls/sync-scope.json`)
+- **Checks:** 320 (308 automated)
+- **Emitted by a collector:** all 320
+- **Upstream duplicates excluded at sync:** 31 (`excludedCheckIds` in `controls/sync-scope.json`)
 - **Collector families:** 18 (see `controls/sync-scope.json`)
 - **Local extension checks:** 43 (pending upstream CheckID adoption)
-- **Severity-rated:** 301 of 321 (20 unrated checks display the default Medium severity)
-- **Learn-more links:** 30 of 321
+- **Severity-rated:** 300 of 320 (20 unrated checks display the default Medium severity)
+- **Learn-more links:** 30 of 320
 
 ## Per-framework mapping coverage
 
@@ -18,21 +18,21 @@
 
 | Framework key | Report view | Checks mapped | Distinct controls mapped | Avg checks / control |
 |---|---|---|---|---|
-| `nist-800-53` | yes | 304 | 233 | 1.3 |
-| `soc2` | yes | 304 | 187 | 1.6 |
-| `fedramp` | yes | 284 | 149 | 1.9 |
-| `mitre-attack` | yes | 283 | 476 | 0.6 |
+| `nist-800-53` | yes | 303 | 233 | 1.3 |
+| `soc2` | yes | 303 | 187 | 1.6 |
+| `fedramp` | yes | 283 | 149 | 1.9 |
+| `mitre-attack` | yes | 282 | 476 | 0.6 |
 | `nist-800-171` | yes | 278 | 89 | 3.1 |
 | `cmmc` | yes | 277 | 148 | 1.9 |
 | `iso-27001` | yes | 276 | 52 | 5.3 |
-| `pci-dss` | yes | 270 | 195 | 1.4 |
-| `nist-csf` | yes | 267 | 68 | 3.9 |
+| `pci-dss` | yes | 269 | 195 | 1.4 |
+| `nist-csf` | yes | 266 | 68 | 3.9 |
 | `iso-27002` | yes | 265 | 51 | 5.2 |
 | `iso-27017` | yes | 257 | 52 | 4.9 |
-| `cis-controls-v8` | yes | 253 | 109 | 2.3 |
+| `cis-controls-v8` | yes | 252 | 109 | 2.3 |
 | `hipaa` | yes | 172 | 183 | 0.9 |
-| `cis-m365-v7` | yes | 163 | 158 | 1 |
-| `cis-m365-v6` | yes | 143 | 139 | 1 |
+| `cis-m365-v7` | yes | 162 | 158 | 1 |
+| `cis-m365-v6` | yes | 142 | 139 | 1 |
 | `essential-eight` | yes | 138 | 24 | 5.8 |
 | `cisa-scuba` | yes | 91 | 85 | 1.1 |
 | `nis2` | yes | 77 | 20 | 3.8 |
@@ -116,8 +116,8 @@ Distinct SCuBA policy IDs mapped (all registry checks), by product prefix (`MS.<
 | Defender | 19 | 19 | 18 | 0 |
 | DNS | 6 | 6 | 6 | 0 |
 | EntApp | 24 | 24 | 24 | 6 |
-| Entra | 98 | 98 | 85 | 9 |
-| ExchangeOnline | 19 | 19 | 18 | 2 |
+| Entra | 96 | 96 | 83 | 9 |
+| ExchangeOnline | 20 | 20 | 19 | 2 |
 | Forms | 6 | 6 | 6 | 0 |
 | Intune | 15 | 15 | 15 | 0 |
 | PowerBI | 12 | 12 | 12 | 3 |

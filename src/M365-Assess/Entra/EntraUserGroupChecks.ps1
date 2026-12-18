@@ -890,40 +890,62 @@ catch {
 }
 
 # ------------------------------------------------------------------
-# 28-30. Organization Settings (Review-only CIS 1.3.5, 1.3.7, 1.3.9)
+# 28. Third-party storage in Microsoft 365 on the web (CIS 1.3.7)
+#     The admin center toggle disables the first-party service principal
+#     "Microsoft 365 third party storage" (appId below). Turning third-party
+#     storage off sets accountEnabled = false; with no service principal the
+#     setting has never been changed, so the default (allowed) applies.
+#     Forms phishing protection (CIS 1.3.5) is FORMS-CONFIG-004 in the Forms
+#     collector, and shared Bookings (CIS 1.3.9, ENTRA-ORGSETTING-004) is read
+#     from Exchange Online by the Exchange collector.
 # ------------------------------------------------------------------
-$settingParams = @{
-    Category         = 'Organization Settings'
-    Setting          = 'Forms Internal Phishing Protection'
-    CurrentValue     = 'Cannot be checked via API'
-    RecommendedValue = 'Enabled'
-    Status           = 'Review'
-    CheckId          = 'ENTRA-ORGSETTING-002'
-    Remediation      = 'M365 admin center > Settings > Org settings > Microsoft Forms > ensure internal phishing protection is enabled.'
-}
-Add-Setting @settingParams
+$thirdPartyStorageAppId = 'c1f33bc0-bdb4-4248-ba9b-096807ddb43e'
+try {
+    Write-Verbose "Checking third-party storage service principal..."
+    $graphParams = @{
+        Method        = 'GET'
+        Uri           = "/v1.0/servicePrincipals?`$filter=appId eq '$thirdPartyStorageAppId'&`$select=id,appId,displayName,accountEnabled"
+        FirstPageOnly = $true
+        ErrorAction   = 'Stop'
+    }
+    $storageResponse = Invoke-SafeGraphRequest @graphParams
+    $storageSp = @(if ($storageResponse -and $storageResponse['value']) { @($storageResponse['value']) }) | Select-Object -First 1
 
-$settingParams = @{
-    Category         = 'Organization Settings'
-    Setting          = 'Third-Party Storage in M365 Web Apps'
-    CurrentValue     = 'Cannot be checked via API'
-    RecommendedValue = 'Restricted (all third-party storage disabled)'
-    Status           = 'Review'
-    CheckId          = 'ENTRA-ORGSETTING-003'
-    Remediation      = 'M365 admin center > Settings > Org settings > Microsoft 365 on the web > uncheck all third-party storage services.'
-}
-Add-Setting @settingParams
+    if ($null -eq $storageSp) {
+        $storageValue = 'Allowed (service principal not present, so the default applies)'
+        $storageStatus = 'Fail'
+        $storageEnabled = $null
+    }
+    elseif ($storageSp['accountEnabled'] -eq $false) {
+        $storageValue = 'Restricted (service principal disabled)'
+        $storageStatus = 'Pass'
+        $storageEnabled = $false
+    }
+    else {
+        $storageValue = 'Allowed (service principal enabled)'
+        $storageStatus = 'Fail'
+        $storageEnabled = $storageSp['accountEnabled']
+    }
 
-$settingParams = @{
-    Category         = 'Organization Settings'
-    Setting          = 'Shared Bookings Pages Restricted'
-    CurrentValue     = 'Cannot be checked via API'
-    RecommendedValue = 'Restricted to selected users'
-    Status           = 'Review'
-    CheckId          = 'ENTRA-ORGSETTING-004'
-    Remediation      = 'M365 admin center > Settings > Org settings > Bookings > restrict shared booking pages to selected staff members.'
+    $settingParams = @{
+        Category           = 'Organization Settings'
+        Setting            = 'Third-Party Storage in M365 Web Apps'
+        CurrentValue       = $storageValue
+        RecommendedValue   = 'Restricted (all third-party storage disabled)'
+        Status             = $storageStatus
+        CheckId            = 'ENTRA-ORGSETTING-003'
+        Remediation        = 'M365 admin center > Settings > Org settings > Microsoft 365 on the web > uncheck "Let users open files stored in third-party storage services in Microsoft 365 on the web".'
+        RequiredValue      = @{ 'servicePrincipal.accountEnabled' = $storageEnabled }
+        EvidenceSource     = "/v1.0/servicePrincipals (appId $thirdPartyStorageAppId)"
+        PermissionRequired = 'Application.Read.All'
+    }
+    Add-Setting @settingParams
 }
-Add-Setting @settingParams
+catch {
+    Register-EvidenceGap -Source 'Third-party storage service principal' -Reason "$_" -CheckId 'ENTRA-ORGSETTING-003' `
+        -Category 'Organization Settings' -SettingName @{ 'ENTRA-ORGSETTING-003' = 'Third-Party Storage in M365 Web Apps' } `
+        -EvidenceSource '/v1.0/servicePrincipals' -PermissionRequired 'Application.Read.All'
+}
 
 # ------------------------------------------------------------------
 # Disabled Member Account Count

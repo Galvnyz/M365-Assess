@@ -85,6 +85,9 @@ Describe 'EntraUserGroupChecks' {
                         @{ userPrincipalName = 'user@contoso.com'; isMfaRegistered = $true; isMfaCapable = $true }
                     )}
                 }
+                "*/servicePrincipals?*c1f33bc0-bdb4-4248-ba9b-096807ddb43e*" {
+                    return @{ value = @( @{ id = 'sp-storage'; appId = 'c1f33bc0-bdb4-4248-ba9b-096807ddb43e'; accountEnabled = $false } ) }
+                }
                 default {
                     return @{ value = @() }
                 }
@@ -128,6 +131,16 @@ Describe 'EntraUserGroupChecks' {
 
     It 'Returns a non-empty settings list' {
         $settings.Count | Should -BeGreaterThan 0
+    }
+
+    It 'Third-party storage passes when its service principal is disabled' {
+        $check = $settings | Where-Object { $_.Setting -eq 'Third-Party Storage in M365 Web Apps' }
+        $check.Status | Should -Be 'Pass'
+        $check.CurrentValue | Should -Match 'service principal disabled'
+    }
+
+    It 'no longer emits the Forms phishing duplicate (FORMS-CONFIG-004 owns it)' {
+        @($settings | Where-Object { $_.CheckId -like 'ENTRA-ORGSETTING-002*' }).Count | Should -Be 0
     }
 
     It 'All settings have required properties' {
@@ -426,6 +439,12 @@ Describe 'EntraUserGroupChecks - Insecure Settings' {
     It 'Admin consent reviewer checks are informational while the workflow is off (#1122)' {
         ($settings | Where-Object { $_.Setting -eq 'Admin Consent Request Reviewers' }).Status | Should -Be 'Info'
         ($settings | Where-Object { $_.Setting -eq 'Admin Consent Request Reviewer Notifications' }).Status | Should -Be 'Info'
+    }
+
+    It 'Third-party storage fails when the service principal was never created (default allowed)' {
+        $check = $settings | Where-Object { $_.Setting -eq 'Third-Party Storage in M365 Web Apps' }
+        $check.Status | Should -Be 'Fail'
+        $check.CurrentValue | Should -Match 'not present'
     }
 
     It 'Legacy MSOnline PowerShell fails when not blocked (#1122)' {

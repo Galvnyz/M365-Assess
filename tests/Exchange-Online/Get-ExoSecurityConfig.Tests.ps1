@@ -33,6 +33,7 @@ Describe 'Get-ExoSecurityConfig' {
                 MailTipsExternalRecipientsTipsEnabled = $true
                 MailTipsGroupMetricsEnabled          = $true
                 MailTipsLargeAudienceThreshold       = 25
+                BookingsEnabled                      = $false
             }
         }
 
@@ -187,7 +188,9 @@ Describe 'Get-ExoSecurityConfig' {
     }
 
     It 'All CheckIds use the EXO- prefix' {
-        $withCheckId = $settings | Where-Object { $_.CheckId -and $_.CheckId.Trim() -ne '' }
+        # ENTRA-ORGSETTING-004 (CIS 1.3.9 shared Bookings) is an org setting whose
+        # only read path is Exchange, so this collector emits it.
+        $withCheckId = $settings | Where-Object { $_.CheckId -and $_.CheckId.Trim() -ne '' -and $_.CheckId -notlike 'ENTRA-ORGSETTING-004*' }
         foreach ($s in $withCheckId) {
             $s.CheckId | Should -Match '^EXO-' `
                 -Because "CheckId '$($s.CheckId)' should start with EXO-"
@@ -259,6 +262,42 @@ Describe 'Get-ExoSecurityConfig' {
             . "$PSScriptRoot/../../src/M365-Assess/Exchange-Online/Get-ExoSecurityConfig.ps1"
             $check = $settings | Where-Object { $_.CheckId -like 'EXO-AUDIT-003*' }
             $check.Limitations | Should -Be 'All 1 user mailboxes were checked.'
+        }
+    }
+
+    # CIS 1.3.9: shared Bookings pages are read from Exchange instead of a
+    # manual review.
+    Context 'shared Bookings pages (ENTRA-ORGSETTING-004)' {
+        It 'passes when the default OWA policy blocks Bookings mailbox creation' {
+            Mock Get-OrganizationConfig { [PSCustomObject]@{ BookingsEnabled = $true } }
+            Mock Get-OwaMailboxPolicy { @([PSCustomObject]@{ Name = 'OwaMailboxPolicy-Default'; IsDefault = $true; BookingsMailboxCreationEnabled = $false }) }
+            . "$PSScriptRoot/../../src/M365-Assess/Exchange-Online/Get-ExoSecurityConfig.ps1"
+            $check = $settings | Where-Object { $_.Setting -eq 'Shared Bookings Pages Restricted' }
+            $check.Status | Should -Be 'Pass'
+        }
+
+        It 'passes when Bookings is off for the organization' {
+            Mock Get-OrganizationConfig { [PSCustomObject]@{ BookingsEnabled = $false } }
+            Mock Get-OwaMailboxPolicy { @([PSCustomObject]@{ Name = 'OwaMailboxPolicy-Default'; IsDefault = $true; BookingsMailboxCreationEnabled = $true }) }
+            . "$PSScriptRoot/../../src/M365-Assess/Exchange-Online/Get-ExoSecurityConfig.ps1"
+            $check = $settings | Where-Object { $_.Setting -eq 'Shared Bookings Pages Restricted' }
+            $check.Status | Should -Be 'Pass'
+            $check.CurrentValue | Should -Be 'Bookings disabled for the organization'
+        }
+
+        It 'fails when Bookings is on and the default policy allows shared Bookings mailboxes' {
+            Mock Get-OrganizationConfig { [PSCustomObject]@{ BookingsEnabled = $true } }
+            Mock Get-OwaMailboxPolicy { @([PSCustomObject]@{ Name = 'OwaMailboxPolicy-Default'; IsDefault = $true; BookingsMailboxCreationEnabled = $true }) }
+            . "$PSScriptRoot/../../src/M365-Assess/Exchange-Online/Get-ExoSecurityConfig.ps1"
+            $check = $settings | Where-Object { $_.Setting -eq 'Shared Bookings Pages Restricted' }
+            $check.Status | Should -Be 'Fail'
+        }
+
+        It 'emits no verdict row when neither Bookings value can be read' {
+            Mock Get-OrganizationConfig { throw 'connection lost' }
+            Mock Get-OwaMailboxPolicy { throw 'connection lost' }
+            . "$PSScriptRoot/../../src/M365-Assess/Exchange-Online/Get-ExoSecurityConfig.ps1"
+            @($settings | Where-Object { $_.CheckId -like 'ENTRA-ORGSETTING-004*' -and $_.Status -in 'Pass', 'Fail' }).Count | Should -Be 0
         }
     }
 

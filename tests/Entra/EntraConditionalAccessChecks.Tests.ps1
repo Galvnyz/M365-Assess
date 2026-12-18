@@ -67,6 +67,8 @@ Describe 'EntraConditionalAccessChecks' {
                 -CheckId $CheckId -Remediation $Remediation
         }
 
+        # ENTRA-DEVICE-006 reads the shared authorization policy from scope
+        $authPolicy = @{ defaultUserRolePermissions = @{ allowedToReadBitlockerKeysForOwnedDevice = $false } }
         . "$PSScriptRoot/../../src/M365-Assess/Entra/EntraConditionalAccessChecks.ps1"
     }
 
@@ -144,6 +146,12 @@ Describe 'EntraConditionalAccessChecks' {
         $check.Status | Should -Be 'Pass'
     }
 
+    It 'BitLocker key restriction passes when users cannot read their own keys' {
+        $check = $settings | Where-Object { $_.Setting -eq 'BitLocker Recovery Key Restriction' }
+        $check.Status | Should -Be 'Pass'
+        $check.CurrentValue | Should -Be 'Users restricted from recovering BitLocker keys'
+    }
+
     It 'All checks use ENTRA- prefix' {
         $withCheckId = $settings | Where-Object { $_.CheckId -and $_.CheckId.Trim() -ne '' }
         foreach ($s in $withCheckId) {
@@ -213,6 +221,7 @@ Describe 'EntraConditionalAccessChecks - No CA Policies' {
                 -CheckId $CheckId -Remediation $Remediation
         }
 
+        $authPolicy = @{ defaultUserRolePermissions = @{ allowedToReadBitlockerKeysForOwnedDevice = $true } }
         . "$PSScriptRoot/../../src/M365-Assess/Entra/EntraConditionalAccessChecks.ps1"
     }
 
@@ -236,6 +245,11 @@ Describe 'EntraConditionalAccessChecks - No CA Policies' {
 
     It 'Local admin assignment fails when every registering user becomes admin (#1050)' {
         $check = $settings | Where-Object { $_.Setting -eq 'Local Admin Assignment on Entra Join' }
+        $check.Status | Should -Be 'Fail'
+    }
+
+    It 'BitLocker key restriction fails when users can read their own keys' {
+        $check = $settings | Where-Object { $_.Setting -eq 'BitLocker Recovery Key Restriction' }
         $check.Status | Should -Be 'Fail'
     }
 
