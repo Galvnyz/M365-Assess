@@ -186,7 +186,7 @@ $report = @($results) | Sort-Object -Property DisplayName
 Write-Verbose "Inventory complete: $($report.Count) teams"
 
 if ($OutputPath) {
-    $report | Export-Csv -Path $OutputPath -NoTypeInformation -Encoding UTF8
+    $report | Export-Csv -Path $OutputPath -Encoding UTF8
     Write-Output "Exported Teams inventory ($($report.Count) teams) to $OutputPath"
 }
 else {

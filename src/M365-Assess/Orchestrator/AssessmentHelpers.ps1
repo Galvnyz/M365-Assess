@@ -53,7 +53,7 @@ function Export-AssessmentCsv {
         return 0
     }
 
-    $Data | Export-Csv -Path $Path -NoTypeInformation -Encoding UTF8
+    $Data | Export-Csv -Path $Path -Encoding UTF8
     Write-Verbose "$Label`: Exported $($Data.Count) items to $Path"
     return $Data.Count
 }

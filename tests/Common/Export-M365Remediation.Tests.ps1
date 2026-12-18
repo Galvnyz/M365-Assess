@@ -34,7 +34,7 @@ Describe 'Export-M365Remediation (D3 #787)' {
                 CurrentValue = 'True'; RecommendedValue = 'True'
                 Remediation = ''
             }
-        ) | Export-Csv -Path (Join-Path $script:assessFolder 'mixed-config.csv') -NoTypeInformation -Encoding UTF8
+        ) | Export-Csv -Path (Join-Path $script:assessFolder 'mixed-config.csv') -Encoding UTF8
     }
 
     Context 'output folder + format selection' {
@@ -165,7 +165,7 @@ Describe 'Export-M365Remediation (D3 #787)' {
             New-Item $emptyFolder -ItemType Directory -Force | Out-Null
             @(
                 [PSCustomObject]@{ CheckId = 'TEST-001.1'; Setting = 'OK'; Status = 'Pass'; Category = 'Test'; CurrentValue = 'a'; RecommendedValue = 'a'; Remediation = '' }
-            ) | Export-Csv -Path (Join-Path $emptyFolder 'pass-config.csv') -NoTypeInformation -Encoding UTF8
+            ) | Export-Csv -Path (Join-Path $emptyFolder 'pass-config.csv') -Encoding UTF8
 
             $result = Export-M365Remediation -AssessmentFolder $emptyFolder -WarningAction SilentlyContinue
             $result | Should -BeNullOrEmpty

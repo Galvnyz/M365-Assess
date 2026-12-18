@@ -123,7 +123,7 @@ $report = @($report) | Sort-Object -Property UserPrincipalName
 Write-Verbose "Found $($report.Count) user MFA registration records"
 
 if ($OutputPath) {
-    $report | Export-Csv -Path $OutputPath -NoTypeInformation -Encoding UTF8
+    $report | Export-Csv -Path $OutputPath -Encoding UTF8
     Write-Output "Exported MFA report ($($report.Count) users) to $OutputPath"
 }
 else {

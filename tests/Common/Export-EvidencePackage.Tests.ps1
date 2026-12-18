@@ -13,7 +13,7 @@ Describe 'Export-EvidencePackage (D4 #788)' {
         # Summary CSV (the only file Export-EvidencePackage requires; everything else is best-effort)
         @(
             [PSCustomObject]@{ Collector = 'EXO'; FileName = 'exo-config.csv'; Items = 1; Status = 'Complete' }
-        ) | Export-Csv -Path (Join-Path $script:assessFolder '_Assessment-Summary.csv') -NoTypeInformation -Encoding UTF8
+        ) | Export-Csv -Path (Join-Path $script:assessFolder '_Assessment-Summary.csv') -Encoding UTF8
 
         # Per-collector CSV with structured evidence
         @(
@@ -34,7 +34,7 @@ Describe 'Export-EvidencePackage (D4 #788)' {
                 Confidence         = '1.0'
                 Limitations        = ''
             }
-        ) | Export-Csv -Path (Join-Path $script:assessFolder 'exo-config.csv') -NoTypeInformation -Encoding UTF8
+        ) | Export-Csv -Path (Join-Path $script:assessFolder 'exo-config.csv') -Encoding UTF8
 
         # Stub HTML + XLSX so the package picks them up
         Set-Content -Path (Join-Path $script:assessFolder 'fake_Assessment-Report.html') -Value '<html><body>stub</body></html>'
@@ -105,7 +105,7 @@ Describe 'Export-EvidencePackage (D4 #788)' {
                 Confidence         = ''
                 Limitations        = ''
             }
-        ) | Export-Csv -Path (Join-Path $script:assessFolder 'admin-config.csv') -NoTypeInformation -Encoding UTF8
+        ) | Export-Csv -Path (Join-Path $script:assessFolder 'admin-config.csv') -Encoding UTF8
 
         $out = Join-Path $TestDrive 'package-redacted.zip'
         Export-EvidencePackage -AssessmentFolder $script:assessFolder -OutputPath $out -TenantName 'test' -Redact -TenantDisplayName 'Contoso' | Out-Null
@@ -220,7 +220,7 @@ window.REPORT_DATA = {"tenant":{"OrgDisplayName":"Contoso","TenantId":"11111111-
         It 'should produce different tokens for the same address' {
             @(
                 [PSCustomObject]@{ CheckId = 'T-1.1'; Setting = 's'; Status = 'Fail'; CurrentValue = 'admin@contoso.com' }
-            ) | Export-Csv -Path (Join-Path $script:assessFolder 'salt-config.csv') -NoTypeInformation -Encoding UTF8
+            ) | Export-Csv -Path (Join-Path $script:assessFolder 'salt-config.csv') -Encoding UTF8
 
             $tokens = foreach ($n in 1, 2) {
                 $out = Join-Path $TestDrive "package-salt$n.zip"
@@ -242,13 +242,13 @@ window.REPORT_DATA = {"tenant":{"OrgDisplayName":"Contoso","TenantId":"11111111-
             TenantId        = '11111111-2222-3333-4444-555555555555'
             VerifiedDomains = 'fabrikam.com; fabrikam.onmicrosoft.com'
             DefaultDomain   = 'fabrikam.com'
-        }) | Export-Csv -Path (Join-Path $script:assessFolder '01-Tenant-Info.csv') -NoTypeInformation -Encoding UTF8
+        }) | Export-Csv -Path (Join-Path $script:assessFolder '01-Tenant-Info.csv') -Encoding UTF8
         @([PSCustomObject]@{
             CheckId      = 'DNS-SPF-001.1'
             Setting      = 'SPF record for fabrikam.com'
             Status       = 'Fail'
             CurrentValue = 'Fabrikam Holdings guest jane_example.com#EXT#@fabrikam.onmicrosoft.com'
-        }) | Export-Csv -Path (Join-Path $script:assessFolder 'dns-config.csv') -NoTypeInformation -Encoding UTF8
+        }) | Export-Csv -Path (Join-Path $script:assessFolder 'dns-config.csv') -Encoding UTF8
 
         $out = Join-Path $TestDrive 'package-tenant-csv.zip'
         Export-EvidencePackage -AssessmentFolder $script:assessFolder -OutputPath $out -TenantName 'test' -Redact 3>$null | Out-Null

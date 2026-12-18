@@ -82,7 +82,7 @@ $results = @($results) | Sort-Object -Property DeviceName
 Write-Verbose "Total devices: $($results.Count)"
 
 if ($OutputPath) {
-    $results | Export-Csv -Path $OutputPath -NoTypeInformation -Encoding UTF8
+    $results | Export-Csv -Path $OutputPath -Encoding UTF8
     Write-Output "Exported $($results.Count) devices to $OutputPath"
 }
 else {

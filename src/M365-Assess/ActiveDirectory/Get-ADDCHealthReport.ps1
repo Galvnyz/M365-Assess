@@ -254,7 +254,7 @@ $results = @($report)
 Write-Verbose "Collected $($results.Count) DC health records"
 
 if ($OutputPath) {
-    $results | Export-Csv -Path $OutputPath -NoTypeInformation -Encoding UTF8
+    $results | Export-Csv -Path $OutputPath -Encoding UTF8
     Write-Output "Exported $($results.Count) DC health records to $OutputPath"
 }
 else {

@@ -221,7 +221,7 @@ $results = @($report)
 Write-Verbose "Collected $($results.Count) AD domain topology records"
 
 if ($OutputPath) {
-    $results | Export-Csv -Path $OutputPath -NoTypeInformation -Encoding UTF8
+    $results | Export-Csv -Path $OutputPath -Encoding UTF8
     Write-Output "Exported $($results.Count) AD domain topology records to $OutputPath"
 }
 else {

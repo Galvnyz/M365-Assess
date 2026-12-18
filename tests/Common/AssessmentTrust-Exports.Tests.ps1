@@ -3,13 +3,13 @@ Describe 'Assessment trust across generated artifacts' {
         $common = "$PSScriptRoot/../../src/M365-Assess/Common"
         $folder = Join-Path $TestDrive 'assessment'
         $null = New-Item -ItemType Directory -Path $folder
-        [PSCustomObject]@{TenantId='11111111-1111-1111-1111-111111111111';OrgDisplayName='Fixture';DefaultDomain='example.test'} | Export-Csv "$folder/01-Tenant-Info.csv" -NoTypeInformation
+        [PSCustomObject]@{TenantId='11111111-1111-1111-1111-111111111111';OrgDisplayName='Fixture';DefaultDomain='example.test'} | Export-Csv "$folder/01-Tenant-Info.csv"
         @(
             [PSCustomObject]@{Section='Tenant';Collector='Tenant Information';FileName='01-Tenant-Info.csv';Status='Complete';Items=1;Error=''},
             [PSCustomObject]@{Section='Entra';Collector='Fixture checks';FileName='07b-Entra-Security-Config.csv';Status='Partial';Items=1;Error='GraphCollectionIncomplete'},
             [PSCustomObject]@{Section='Purview';Collector='Unavailable collector';FileName='19b-Compliance-Security-Config.csv';Status='Failed';Items=0;Error='403 Forbidden'}
-        ) | Export-Csv "$folder/_Assessment-Summary.csv" -NoTypeInformation
-        [PSCustomObject]@{CheckId='ENTRA-SECDEFAULT-001.1';Setting='Security Defaults Enabled';Category='Identity';Status='Fail';CurrentValue='False';RecommendedValue='True';Remediation='Verify protection';ObservedValue='False';EvidenceSource='Graph';Limitations='Fixture limitation'} | Export-Csv "$folder/07b-Entra-Security-Config.csv" -NoTypeInformation
+        ) | Export-Csv "$folder/_Assessment-Summary.csv"
+        [PSCustomObject]@{CheckId='ENTRA-SECDEFAULT-001.1';Setting='Security Defaults Enabled';Category='Identity';Status='Fail';CurrentValue='False';RecommendedValue='True';Remediation='Verify protection';ObservedValue='False';EvidenceSource='Graph';Limitations='Fixture limitation'} | Export-Csv "$folder/07b-Entra-Security-Config.csv"
         $document = @{schemaVersion='1.0';tenantId='11111111-1111-1111-1111-111111111111';decisions=@(@{checkId='ENTRA-SECDEFAULT-001';setting='Security Defaults Enabled';type='AcceptedRisk';observedValue='False';approvedBy='Assessor';approvedAt='2026-01-01T00:00:00Z';expiresAt='2099-01-01T00:00:00Z';justification='Migration review';evidence='Evidence reference'})}
         $document | ConvertTo-Json -Depth 8 | Set-Content "$folder/_Assessment-Decisions.json"
         $null = & "$common/Export-AssessmentReport.ps1" -AssessmentFolder $folder

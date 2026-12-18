@@ -114,7 +114,7 @@ $nonCompliant = ($results | Where-Object { $_.ComplianceState -eq 'noncompliant'
 Write-Verbose "Total: $total | Compliant: $compliant | NonCompliant: $nonCompliant | Other: $($total - $compliant - $nonCompliant)"
 
 if ($OutputPath) {
-    $results | Export-Csv -Path $OutputPath -NoTypeInformation -Encoding UTF8
+    $results | Export-Csv -Path $OutputPath -Encoding UTF8
     Write-Output "Exported $($results.Count) devices to $OutputPath"
 }
 else {

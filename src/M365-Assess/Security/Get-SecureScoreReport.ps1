@@ -234,13 +234,13 @@ else {
 
 # Export improvement actions if path is specified
 if ($ImprovementActionsPath -and $improvementActions.Count -gt 0) {
-    $improvementActions | Export-Csv -Path $ImprovementActionsPath -NoTypeInformation -Encoding UTF8
+    $improvementActions | Export-Csv -Path $ImprovementActionsPath -Encoding UTF8
     Write-Verbose "Exported $($improvementActions.Count) improvement actions to $ImprovementActionsPath"
 }
 
 # Output the score summary
 if ($OutputPath) {
-    $allScoreRows | Export-Csv -Path $OutputPath -NoTypeInformation -Encoding UTF8
+    $allScoreRows | Export-Csv -Path $OutputPath -Encoding UTF8
     Write-Output "Exported Secure Score summary to $OutputPath"
     if ($ImprovementActionsPath -and $improvementActions.Count -gt 0) {
         Write-Output "Exported $($improvementActions.Count) improvement actions to $ImprovementActionsPath"

@@ -144,7 +144,7 @@ end {
     $allResults = @($allResults) | Sort-Object -Property ComputerName, DisplayName
 
     if ($OutputPath) {
-        $allResults | Export-Csv -Path $OutputPath -NoTypeInformation -Encoding UTF8
+        $allResults | Export-Csv -Path $OutputPath -Encoding UTF8
         Write-Output "Exported $($allResults.Count) software entries to $OutputPath"
     }
     else {

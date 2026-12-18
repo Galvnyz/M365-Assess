@@ -210,7 +210,7 @@ catch {
 Write-Verbose "Mail flow report complete: $($results.Count) total items"
 
 if ($OutputPath) {
-    $results | Export-Csv -Path $OutputPath -NoTypeInformation -Encoding UTF8
+    $results | Export-Csv -Path $OutputPath -Encoding UTF8
     Write-Output "Exported mail flow report ($($results.Count) items) to $OutputPath"
 }
 else {

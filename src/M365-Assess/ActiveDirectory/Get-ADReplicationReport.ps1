@@ -259,7 +259,7 @@ $results = @($report)
 Write-Verbose "Collected $($results.Count) replication records"
 
 if ($OutputPath) {
-    $results | Export-Csv -Path $OutputPath -NoTypeInformation -Encoding UTF8
+    $results | Export-Csv -Path $OutputPath -Encoding UTF8
     Write-Output "Exported $($results.Count) replication records to $OutputPath"
 }
 else {

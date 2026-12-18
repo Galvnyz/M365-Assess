@@ -148,7 +148,7 @@ catch {
 Write-Verbose "Total records found: $($allRecords.Count)"
 
 if ($OutputPath) {
-    $allRecords | Export-Csv -Path $OutputPath -NoTypeInformation -Encoding UTF8
+    $allRecords | Export-Csv -Path $OutputPath -Encoding UTF8
     Write-Output "Exported $($allRecords.Count) audit records to $OutputPath"
 }
 else {

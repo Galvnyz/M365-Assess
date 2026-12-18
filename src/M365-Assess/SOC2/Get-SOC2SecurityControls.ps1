@@ -465,7 +465,7 @@ if ($results.Count -eq 0) {
 Write-Verbose "SOC 2 Security controls assessed: $($results.Count)"
 
 if ($OutputPath) {
-    $results | Export-Csv -Path $OutputPath -NoTypeInformation -Encoding UTF8
+    $results | Export-Csv -Path $OutputPath -Encoding UTF8
     Write-Output "Exported $($results.Count) SOC 2 Security controls to $OutputPath"
 }
 else {

@@ -15,13 +15,13 @@ Describe 'Export-AssessmentBaseline' {
         @(
             [PSCustomObject]@{ CheckId = 'ENTRA-MFA-001'; Setting = 'MFA required'; Status = 'Pass'; CurrentValue = 'Enabled' }
             [PSCustomObject]@{ CheckId = 'ENTRA-MFA-002'; Setting = 'MFA legacy'; Status = 'Fail'; CurrentValue = 'Disabled' }
-        ) | Export-Csv -Path $securityCsvPath -NoTypeInformation -Encoding UTF8
+        ) | Export-Csv -Path $securityCsvPath -Encoding UTF8
 
         # Non-security-config CSV (no CheckId column) — should be skipped
         $nonSecCsvPath = Join-Path -Path $script:tempAssessment -ChildPath '02-User-Summary.csv'
         @(
             [PSCustomObject]@{ DisplayName = 'User One'; UPN = 'user@test.com' }
-        ) | Export-Csv -Path $nonSecCsvPath -NoTypeInformation -Encoding UTF8
+        ) | Export-Csv -Path $nonSecCsvPath -Encoding UTF8
 
         $script:tempOutput = Join-Path -Path $TestDrive -ChildPath 'Output'
         $null = New-Item -Path $script:tempOutput -ItemType Directory -Force
@@ -153,8 +153,8 @@ Describe 'Baseline finding counts exclude context-only rows' {
             [PSCustomObject]@{CheckId='TEST-001.1';Status='Fail';Setting='Valid finding'},
             [PSCustomObject]@{CheckId='';Status='Warning';Setting='Context only'},
             [PSCustomObject]@{CheckId='   ';Status='Warning';Setting='Whitespace identifier'}
-        ) | Export-Csv -Path (Join-Path $folder 'checks-config.csv') -NoTypeInformation
-        [PSCustomObject]@{CheckId='';Status='Warning';Setting='Context only'} | Export-Csv -Path (Join-Path $folder 'empty-config.csv') -NoTypeInformation
+        ) | Export-Csv -Path (Join-Path $folder 'checks-config.csv')
+        [PSCustomObject]@{CheckId='';Status='Warning';Setting='Context only'} | Export-Csv -Path (Join-Path $folder 'empty-config.csv')
         $baseline = Export-AssessmentBaseline -AssessmentFolder $folder -OutputFolder $TestDrive -Label 'filtered' -TenantId 'example.test'
         $manifest = Get-Content -LiteralPath (Join-Path $baseline 'manifest.json') -Raw | ConvertFrom-Json
         $manifest.CheckCount | Should -Be 1
