@@ -119,6 +119,101 @@ Describe 'Grant-M365AssessConsent' {
     }
 }
 
+Describe 'Grant-M365AssessConsent - assessor onboarding' {
+    BeforeAll {
+        # Public-key-only .cer, the way an outside assessor would send it.
+        $rsa = [System.Security.Cryptography.RSA]::Create(2048)
+        $req = [System.Security.Cryptography.X509Certificates.CertificateRequest]::new(
+            'CN=Assessor Test',
+            $rsa,
+            [System.Security.Cryptography.HashAlgorithmName]::SHA256,
+            [System.Security.Cryptography.RSASignaturePadding]::Pkcs1)
+        $selfSigned = $req.CreateSelfSigned([DateTimeOffset]::Now.AddDays(-1), [DateTimeOffset]::Now.AddYears(1))
+        $script:cerPath = Join-Path -Path $TestDrive -ChildPath 'assessor.cer'
+        [System.IO.File]::WriteAllBytes($script:cerPath, $selfSigned.Export([System.Security.Cryptography.X509Certificates.X509ContentType]::Cert))
+        $script:expectedThumbprint = $selfSigned.Thumbprint
+
+        $expiredReq = [System.Security.Cryptography.X509Certificates.CertificateRequest]::new(
+            'CN=Expired Test',
+            $rsa,
+            [System.Security.Cryptography.HashAlgorithmName]::SHA256,
+            [System.Security.Cryptography.RSASignaturePadding]::Pkcs1)
+        $expired = $expiredReq.CreateSelfSigned([DateTimeOffset]::Now.AddYears(-2), [DateTimeOffset]::Now.AddDays(-1))
+        $script:expiredCerPath = Join-Path -Path $TestDrive -ChildPath 'expired.cer'
+        [System.IO.File]::WriteAllBytes($script:expiredCerPath, $expired.Export([System.Security.Cryptography.X509Certificates.X509ContentType]::Cert))
+    }
+
+    It 'offers -CertificatePath only when creating a new app' {
+        $cmd = Get-Command -Name 'Grant-M365AssessConsent'
+        $param = $cmd.Parameters['CertificatePath']
+        $param | Should -Not -BeNullOrEmpty
+        $param.ParameterSets.Keys | Should -Be @('CreateNew')
+    }
+
+    It 'offers -AssessorName and a -LeastPrivilege switch' {
+        $cmd = Get-Command -Name 'Grant-M365AssessConsent'
+        $cmd.Parameters['AssessorName'] | Should -Not -BeNullOrEmpty
+        $cmd.Parameters['LeastPrivilege'].SwitchParameter | Should -BeTrue
+    }
+
+    It 'stops before any tenant connection when the certificate file is missing' {
+        Mock Connect-MgGraph { }
+        { Grant-M365AssessConsent -TenantId 'contoso.onmicrosoft.com' -CreateNew -AdminUpn 'admin@contoso.onmicrosoft.com' -CertificatePath (Join-Path -Path $TestDrive -ChildPath 'missing.cer') -Force -ErrorAction Stop } |
+            Should -Throw -ExpectedMessage '*not found*'
+        Should -Invoke Connect-MgGraph -Times 0 -Exactly
+    }
+
+    It 'rejects an expired assessor certificate before any tenant connection' {
+        Mock Connect-MgGraph { }
+        { Grant-M365AssessConsent -TenantId 'contoso.onmicrosoft.com' -CreateNew -AdminUpn 'admin@contoso.onmicrosoft.com' -CertificatePath $script:expiredCerPath -Force -ErrorAction Stop } |
+            Should -Throw -ExpectedMessage '*expired*'
+        Should -Invoke Connect-MgGraph -Times 0 -Exactly
+    }
+
+    It 'requires -AdminUpn with an assessor certificate' {
+        Mock Read-Host { '' }
+        Mock Connect-MgGraph { }
+        { Grant-M365AssessConsent -TenantId 'contoso.onmicrosoft.com' -CreateNew -CertificatePath $script:cerPath -SkipExchangeRbac -SkipComplianceRoles -Force -ErrorAction Stop } |
+            Should -Throw -ExpectedMessage '*requires -AdminUpn*'
+        Should -Invoke Connect-MgGraph -Times 0 -Exactly
+    }
+
+    It 'uses the assessor public key and brands the app instead of generating a certificate' {
+        Mock Connect-MgGraph { }
+        Mock Get-MgContext { [PSCustomObject]@{ Account = 'admin@contoso.onmicrosoft.com'; TenantId = '11111111-2222-3333-4444-555555555555' } }
+        Mock New-SelfSignedCertificate { [PSCustomObject]@{ Thumbprint = 'GENERATED-THUMB' } }
+        Mock New-MgApplication { [PSCustomObject]@{ AppId = 'test-app-id'; Id = 'test-obj-id' } }
+        Mock New-MgServicePrincipal { [PSCustomObject]@{ Id = 'test-sp-id' } }
+        Mock Start-Sleep { }
+        Mock Get-Module { [PSCustomObject]@{ Name = 'stub' } }
+
+        Grant-M365AssessConsent -TenantId 'contoso.onmicrosoft.com' -CreateNew -AdminUpn 'admin@contoso.onmicrosoft.com' -CertificatePath $script:cerPath -AssessorName 'Example Security' -WhatIf -Force | Out-Null
+
+        Should -Invoke New-SelfSignedCertificate -Times 0 -Exactly
+    }
+
+    It 'names the app after the assessor and records removal guidance in its Notes' {
+        $content = Get-Content "$PSScriptRoot/../../src/M365-Assess/Setup/Grant-M365AssessConsent.ps1" -Raw
+        $content | Should -Match '\$AppDisplayName = "\$AssessorName - M365 Security Assessment"'
+        $content | Should -Match 'New-MgApplication [^\r\n]*-Notes \$appNotes'
+        $content | Should -Match 'To remove all access, delete this app registration'
+    }
+
+    It 'does not save a connection profile on the customer machine when the key is the assessor''s' {
+        $content = Get-Content "$PSScriptRoot/../../src/M365-Assess/Setup/Grant-M365AssessConsent.ps1" -Raw
+        $content | Should -Match 'if \(\$ClientId -and \$CertificateThumbprint -and -not \$assessorCert'
+    }
+
+    It 'drops only the write-capable grants with -LeastPrivilege' {
+        $content = Get-Content "$PSScriptRoot/../../src/M365-Assess/Setup/Grant-M365AssessConsent.ps1" -Raw
+        $content | Should -Match "writeCapableComplianceRoles = @\('Compliance Administrator'\)"
+        $content | Should -Match "writeCapableExoRoleGroups   = @\('Compliance Management'\)"
+        $content | Should -Match 'foreach \(\$roleDef in \$complianceRolesToAssign\)'
+        $content | Should -Match 'foreach \(\$entry in \$exoRoleGroupsToAssign\)'
+        $content | Should -Not -Match 'foreach \(\$\w+ in \$script:Required(ComplianceRoles|ExoRoleGroups)\)'
+    }
+}
+
 Describe 'PermissionDefinitions.ps1 - Data Tables' {
     # PermissionDefinitions.ps1 is dot-sourced by Grant-M365AssessConsent.ps1
     # The script variables are in function scope, so verify the definitions via reflection

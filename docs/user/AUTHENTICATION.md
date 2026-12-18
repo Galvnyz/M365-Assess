@@ -77,6 +77,38 @@ Invoke-M365Assessment -TenantId 'contoso.onmicrosoft.com' `
     -CertificateThumbprint 'ABC123DEF456'
 ```
 
+### Customer-Run Setup for an Outside Assessor
+
+When a consultant or MSP assesses someone else's tenant, the customer's administrator runs setup once and the assessor keeps the private key. Only the public key goes to the customer. Because the app's permissions don't depend on anyone staying signed in or elevated, scheduled runs keep working until the customer removes the app.
+
+**1. Assessor: create a certificate and send the public key.** On the machine that will run the assessments:
+
+```powershell
+$cert = New-SelfSignedCertificate -Subject 'CN=M365-Assess-Customer' -CertStoreLocation 'Cert:\CurrentUser\My' -KeySpec Signature -KeyLength 2048 -KeyExportPolicy NonExportable -NotAfter (Get-Date).AddYears(1)
+Export-Certificate -Cert $cert -FilePath '.\assessor.cer' -Type CERT
+$cert.Thumbprint
+```
+
+Send `assessor.cer` to the customer. It holds only the public key, so it is safe to send by email.
+
+**2. Customer: run setup as a Global Administrator.**
+
+```powershell
+Install-Module M365-Assess, Microsoft.Graph.Authentication, Microsoft.Graph.Applications, Microsoft.Graph.Identity.Governance, ExchangeOnlineManagement -Scope CurrentUser
+Grant-M365AssessConsent -TenantId 'contoso.onmicrosoft.com' -AdminUpn 'admin@contoso.onmicrosoft.com' -CreateNew -CertificatePath '.\assessor.cer' -AssessorName 'Example Security'
+```
+
+This creates the app **Example Security - M365 Security Assessment**, with the assessor's name and the removal steps in its Notes field, and assigns the read permissions. At the end it prints the **Tenant ID** and **Client ID** for the customer to send back, plus the removal steps. No connection profile is saved on the customer's machine. Add `-LeastPrivilege` to skip the two write-capable grants (the Compliance Administrator role and the Exchange Compliance Management role group). Some Purview and audit-log checks may then show as not evaluated. If the Power Platform section is in scope, the customer also runs `Grant-M365AssessPowerPlatformAccess -ClientId '<Client ID>'` (see [Power Platform](#power-platform-one-time-setup)).
+
+**3. Assessor: save a profile and run.**
+
+```powershell
+New-M365ConnectionProfile -ProfileName 'Customer-AppReg' -TenantId '<Tenant ID>' -AuthMethod Certificate -ClientId '<Client ID>' -CertificateThumbprint '<thumbprint>'
+Invoke-M365Assessment -ConnectionProfile 'Customer-AppReg' -AutoBaseline
+```
+
+**Removing access.** The customer deletes the app at any time, under Entra admin center > App registrations > the app > Delete. That ends access at once, because its permissions, roles and certificate go with it. Permanently deleting it from **Deleted applications** skips the 30-day recycle bin. Before deleting, the customer can see every sign-in the app made under Entra admin center > Sign-in logs > Service principal sign-ins.
+
 ### Required API Permissions
 
 > The full per-section permissions matrix lives at [`PERMISSIONS.md`](../reference/PERMISSIONS.md). It is generated from `AssessmentMaps.ps1` + `PermissionDefinitions.ps1` and CI fails any PR that modifies those sources without regenerating the doc.

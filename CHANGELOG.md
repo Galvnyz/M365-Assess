@@ -4,6 +4,19 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ## [Unreleased]
 
+### Added
+
+- **Customer-run setup for an outside assessor.** `Grant-M365AssessConsent
+  -CreateNew -CertificatePath <file.cer>` creates the app registration with a
+  public key that the assessor sends, so the private key never enters the
+  customer's environment. At the end it prints the Tenant ID and Client ID to
+  send back, and it saves no connection profile on the customer's machine.
+  `-AssessorName` names the app `<name> - M365 Security Assessment` and writes
+  who owns it and how to remove it to the app's Notes. Every new app now ends
+  setup with the steps to remove all access. `-LeastPrivilege` skips the two
+  write-capable grants (Compliance Administrator and the Exchange Compliance
+  Management role group). See the new section in `docs/user/AUTHENTICATION.md`.
+
 ### Changed
 
 - **Per-user MFA is now checked automatically.** `ENTRA-PERUSER-001` (CIS
