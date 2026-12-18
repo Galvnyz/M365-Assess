@@ -54,6 +54,9 @@ Describe 'Array assignments from if statements stay arrays (#1072)' {
         $unwrapped = foreach ($entry in $asts) {
             $assignments = $entry.Ast.FindAll({ $args[0] -is [System.Management.Automation.Language.AssignmentStatementAst] }, $true)
             foreach ($assignment in $assignments) {
+                # Discarding output ($null = Foo) keeps nothing, so it cannot unroll.
+                if ($assignment.Left -is [System.Management.Automation.Language.VariableExpressionAst] -and
+                    $assignment.Left.VariablePath.UserPath -eq 'null') { continue }
                 $right = $assignment.Right
                 if ($right -isnot [System.Management.Automation.Language.PipelineAst]) { continue }
                 $first = $right.PipelineElements[0]

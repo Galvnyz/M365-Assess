@@ -307,6 +307,14 @@ Describe 'EntraUserGroupChecks - Invitation domain evidence' {
         $check[0].Evidence | Should -Not -Match 'allowInvitesFrom='
         $check[0].Limitations | Should -Match 'domain allow/block list'
     }
+    It 'asks for a manual LinkedIn check when Graph does not return the setting' {
+        . "$PSScriptRoot/../../src/M365-Assess/Entra/EntraUserGroupChecks.ps1"
+        $check = @($settings | Where-Object Setting -EQ 'LinkedIn Account Connections')
+        $check.Count | Should -Be 1
+        $check[0].Status | Should -Be 'Review'
+        $check[0].CurrentValue | Should -Match 'Not readable through Microsoft Graph'
+        $check[0].Remediation | Should -Match 'LinkedIn account connections'
+    }
 }
 
 Describe 'EntraUserGroupChecks - Insecure Settings' {

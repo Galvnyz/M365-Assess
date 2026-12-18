@@ -17,8 +17,7 @@ function BriefScores({model, stats, inspect, navigate, route, showCard}) {
     ['kpi-fails', 'Failed checks', model.byStatus('Fail')],
     ['kpi-warnings', 'Warnings', model.byStatus('Warning')],
     ['kpi-passing', 'Passing checks', model.byStatus('Pass')],
-    ['kpi-notassessed', 'Not assessed', model.findings.filter(r =>
-      ['Unknown','Skipped','NotLicensed','NotApplicable'].includes(r.status))],
+    ['kpi-notassessed', 'Not assessed', stats.unassessed],
   ].filter(([key]) => showCard(key));
   return <section className="brief-detail" id="scoring">
     <h1>Scope and scores</h1>

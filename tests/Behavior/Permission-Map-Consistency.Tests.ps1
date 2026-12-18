@@ -60,3 +60,9 @@ Describe 'Intune enrollment delegated scopes (#1031)' {
         }
     }
 }
+
+Describe 'Copilot policy settings delegated scope' {
+    It 'Requests CopilotPolicySettings.Read for the Identity section, which the Copilot policy checks read' {
+        $script:maps.SectionScopeMap.Identity | Should -Contain 'CopilotPolicySettings.Read'
+    }
+}

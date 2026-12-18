@@ -11,6 +11,48 @@ function input(win, el, value) {
   el.dispatchEvent(new win.Event('input',{bubbles:true}));
 }
 
+test('A01 A02 — roadmap opens first and expands lanes independently without narrowing bulk scope', async t => {
+  const data = fixture();
+  data.assessmentDecisions = null;
+  data.findings = Array.from({length:16},(_,i)=>({...data.findings[0],setting:'Task '+i,
+    checkId:'CA-TASK-'+i+'.1',lane:i<8?'now':'soon'}));
+  const {get,doc,wait,button} = await candidate(t,data,'#actions');
+  const laneSize = id => doc.querySelectorAll('[data-lane='+id+'] .plan-group').length;
+  assert.equal(laneSize('now'),6);
+  assert.equal(laneSize('soon'),6);
+  assert.equal(get('.plan-group').draggable,true);
+  assert.match(get('.plan-meta').textContent,/Fix.*critical severity/);
+  assert.doesNotMatch(get('.plan-group').textContent,/1 check/);
+  assert.ok(button('Export plan CSV (16)'));
+  button('Show 2 more in Next').click();
+  await wait(()=>laneSize('soon') === 8);
+  assert.equal(doc.activeElement,doc.querySelectorAll('[data-lane=soon] .plan-group-head button')[6]);
+  assert.equal(laneSize('now'),6);
+  button('Select all matching').click();
+  await wait(()=>get('#plan-result-count').textContent.includes('16 selected'));
+  get('[data-lane=now] h2 button').click();
+  await wait(()=>!get('.plan-board'));
+  assert.ok(button('Export plan CSV (8)'));
+  assert.equal(doc.querySelectorAll('.plan-group').length,8);
+  assert.equal(button('Hide selected'),undefined);
+});
+
+test('A01 A07 — a lane link opens the right list and reset restores the original plan', async t => {
+  const data = fixture();
+  data.assessmentDecisions = null;
+  const {win,get,wait,button} = await candidate(t,data,'#roadmap-next',{
+    roadmapOverrides:{[data.findings[0].checkId]:'soon'},
+  });
+  assert.equal(get('.plan-board'),null);
+  assert.equal(button('Next (1)').getAttribute('aria-pressed'),'true');
+  assert.equal(get('.plan-group-head strong').textContent,data.findings[0].setting);
+  win.confirm = () => true;
+  button('Reset plan').click();
+  await wait(()=>button('Next (0)'));
+  assert.equal(get('.plan-group'),null);
+  assert.ok(button('Now (1)'));
+});
+
 test('A01 A02 A07 — bulk changes stay inside the visible filter and the lane updates in Briefing', async t => {
   const data = fixture();
   data.assessmentDecisions = null;
@@ -29,7 +71,7 @@ test('A01 A02 A07 — bulk changes stay inside the visible filter and the lane u
   button('Reset filters').click();
   await wait(() => doc.querySelectorAll('.plan-group').length === 3);
   const count = 1 + model.open.filter(r => r.effectiveLane === 'now').length;
-  assert.ok(button('Now (' + count + ')'));
+  assert.match(get('[data-lane=now] h2 .lane-count').textContent,new RegExp('^' + count + ' tasks? in List$'));
   get('.plan-group input').click();
   await wait(() => button('Hide selected'));
   button('Hide selected').click();
@@ -125,7 +167,7 @@ test('A07 — every legacy display key maps to a control, including finalized co
   assert.ok(button('Decisions (2)'));
   await visit('briefing','.brief-home');
   assert.equal(get('.brief-lead, .brief-priority, .brief-strip'),null);
-  assert.match(get('.inconclusive').textContent,/Collection incomplete/);
+  assert.match(get('.coverage-link').textContent,/Collection incomplete/);
   assert.match(get('.detected').textContent,/Signs of compromise found/);
   assert.doesNotMatch(get('.detected').textContent,/flagged activity/);
   button('Scope and scores').click();
@@ -152,7 +194,7 @@ test('A07 — every legacy display key maps to a control, including finalized co
   assert.ok(button('Select all matching').disabled);
   get('input[value="roadmap-lane-later"]').click();
   await wait(() => get('.plan-board section'));
-  assert.match(get('.plan-board').textContent,/Later \(1\)/);
+  assert.equal(get('[data-lane=later] h2 .lane-count').textContent,'1 task in List');
   assert.equal(doc.querySelectorAll('.plan-board section').length,1);
   button('Restore all').click();
   await wait(() => checks().every(input => input.checked));

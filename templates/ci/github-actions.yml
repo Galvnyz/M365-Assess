@@ -47,7 +47,7 @@ concurrency:
 env:
   FAIL_ON_SEVERITY: High          # Critical | High | Medium | Low, or '' for regression-only
   FAIL_ON_REGRESSION: 'true'
-  M365_ASSESS_MIN_VERSION: '2.16.0'  # first release with -FailOn; raise as needed
+  M365_ASSESS_MIN_VERSION: '3.0.0'  # first release with -FailOn; raise as needed
 
 jobs:
   assess:

@@ -301,7 +301,9 @@ try {
     Write-Verbose "Checking sensitivity label policies..."
     $labelAvailable = Get-Command -Name Get-LabelPolicy -ErrorAction SilentlyContinue
     if ($labelAvailable) {
-        $labelPolicies = Get-LabelPolicy -ErrorAction Stop
+        # -WarningAction: Get-LabelPolicy writes a 'Force Validate not set' warning per
+        # policy. It is module noise, not a collection problem, and only cluttered the log.
+        $labelPolicies = Get-LabelPolicy -ErrorAction Stop -WarningAction SilentlyContinue
 
         if (@($labelPolicies).Count -gt 0) {
             $settingParams = @{
@@ -443,9 +445,13 @@ catch {
 # ------------------------------------------------------------------
 try {
     Write-Verbose "Checking communication compliance policies..."
-    $commAvailable = Get-Command -Name Get-CommunicationCompliancePolicy -ErrorAction SilentlyContinue
+    # Communication compliance policies are read with Get-SupervisoryReviewPolicyV2;
+    # there is no Get-CommunicationCompliancePolicy cmdlet, so the old lookup always
+    # reported this check as not evaluated. Security & Compliance PowerShell only
+    # exposes the cmdlet to members of a Communication Compliance role group.
+    $commAvailable = Get-Command -Name Get-SupervisoryReviewPolicyV2 -ErrorAction SilentlyContinue
     if ($commAvailable) {
-        $commPolicies  = @(Get-CommunicationCompliancePolicy -ErrorAction Stop)
+        $commPolicies  = @(Get-SupervisoryReviewPolicyV2 -ErrorAction Stop)
         $enabledComm   = @($commPolicies | Where-Object { $_.Enabled -eq $true })
         if ($enabledComm.Count -gt 0) {
             $enabledCommCount = $enabledComm.Count
@@ -474,16 +480,16 @@ try {
         }
     }
     else {
-        $settingParams = @{
-            Category         = 'Communication Compliance'
-            Setting          = 'Communication Compliance Policies'
-            CurrentValue     = 'Cmdlet not available'
-            RecommendedValue = 'At least 1 enabled'
-            Status           = 'Unknown'
-            CheckId          = 'COMPLIANCE-COMMS-001'
-            Remediation      = 'Communication compliance requires E5 Compliance licensing. Connect to Security & Compliance PowerShell to verify policy status.'
+        $gapParams = @{
+            Source             = 'Communication compliance policies (Get-SupervisoryReviewPolicyV2)'
+            Reason             = 'Security & Compliance PowerShell did not expose Get-SupervisoryReviewPolicyV2 to this account. The cmdlet is available only to members of the Communication Compliance or Communication Compliance Admins role group (Microsoft Purview portal > Settings > Roles and scopes > Role groups).'
+            CheckId            = @('COMPLIANCE-COMMS-001')
+            Category           = 'Communication Compliance'
+            SettingName        = @{ 'COMPLIANCE-COMMS-001' = 'Communication Compliance Policies' }
+            EvidenceSource     = 'Get-SupervisoryReviewPolicyV2'
+            PermissionRequired = 'Communication Compliance Admins role group'
         }
-        Add-Setting @settingParams
+        Register-EvidenceGap @gapParams
     }
 }
 catch {
@@ -506,6 +512,9 @@ $expectedChecks = [ordered]@{
     'COMPLIANCE-ALERTPOLICY-001' = 'Alert Policies'
     'COMPLIANCE-COMMS-001' = 'Communication Compliance Policies'
 }
+# Rows for registered evidence gaps first, so their reason is kept instead of the
+# generic 'Not collected' row below.
+Complete-EvidenceGap | Out-Null
 foreach ($expectedId in $expectedChecks.Keys) {
     if (-not @($settings | Where-Object { $_.CheckId -like "$expectedId.*" }).Count) {
         Add-Setting -CheckId $expectedId -Category 'Collection' -Setting $expectedChecks[$expectedId] -CurrentValue 'Not collected' -RecommendedValue 'Verify configuration' -Status 'Unknown' -Limitations 'Required command or evidence unavailable.'

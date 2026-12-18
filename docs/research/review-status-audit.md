@@ -269,3 +269,37 @@ Two new per-site Review emissions (ceiling 97 → 99), both in
 When app-only credentials are missing, or the app is not registered as a Power
 Platform management app, the other checks are reported as Unknown through
 `Register-EvidenceGap`, which does not count against the ceiling.
+
+### Collection gaps from the v3.0.0 live runs (December 2026)
+
+One new Review emission (ceiling 99 → 100) and one Unknown emission removed
+(ceiling 27 → 26):
+
+- `Entra/EntraUserGroupChecks.ps1`, ENTRA-LINKEDIN-001: Microsoft Graph has no
+  read API for "LinkedIn account connections". The organization resource does
+  not carry `linkedInConfiguration` and the Entra portal reads the toggle from
+  an internal endpoint, so every live run reported Unknown ("not returned").
+  The check is now Review with the portal path, and still reads the value if
+  Graph ever returns it. Genuine limitation; CIS also audits it in the portal.
+- `Security/Get-ComplianceSecurityConfig.ps1`, COMPLIANCE-COMMS-001: the
+  collector looked for a `Get-CommunicationCompliancePolicy` cmdlet that does not
+  exist, so the check was always Unknown ("Cmdlet not available"). It now reads
+  `Get-SupervisoryReviewPolicyV2`; when Security & Compliance PowerShell does not
+  expose that cmdlet (the account is not in a Communication Compliance role
+  group), it registers an evidence gap naming the role group instead of the
+  literal Unknown row. Collector bug, fixed.
+
+### Teams settings read through Teams PowerShell (December 2026)
+
+Review ceiling 100 → 99, Skipped ceiling 36 → 33.
+
+- `Collaboration/Get-TeamsSecurityConfig.ps1`: 16 TEAMS-EXTACCESS, CLIENT, GUEST
+  and MEETING checks called `/beta/teamwork/teamsClientConfiguration` and
+  `/beta/teamwork/teamsMeetingPolicy`, which are not in the Graph API. Every
+  tenant got a 400 and the checks were Skipped. They now read
+  `Get-CsTenantFederationConfiguration`, `Get-CsTeamsClientConfiguration` and
+  `Get-CsTeamsMeetingPolicy` from the MicrosoftTeams module, so the three Skipped
+  fallbacks are gone. When the module or the connection is missing, each check
+  registers an evidence gap naming the module instead.
+- TEAMS-REPORTING-001 was a static Review. It now grades
+  `AllowSecurityEndUserReporting` from `Get-CsTeamsMessagingPolicy`.

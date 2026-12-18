@@ -15,8 +15,8 @@
 .cmp p { margin: .45em 0 .75em; line-height: 1.5; }
 .cmp small { display: block; font-size: .875em; }
 .cmp .muted { color: var(--muted); }
-.cmp .card { padding: 1.25em; background: var(--panel); border: 1px solid var(--line); border-radius: .85em; }
-.cmp-row { display: flex; align-items: center; flex-wrap: wrap; gap: .4em 1em; margin: .8em 0; }
+.cmp .card { border-color: var(--line); }
+.cmp-row { display: flex; align-items: center; flex-wrap: wrap; gap: .4em 1em; margin: var(--row) 0; }
 .cmp header.cmp-row { align-items: flex-start; justify-content: space-between; margin: 0 0 1.35em; }
 .cmp header > :first-child { flex: 1 1 26em; max-width: 50em; }
 .cmp .cmp-workbook { max-width: 21em; }
@@ -62,7 +62,7 @@
 .cmp .cmp-list { padding: 0; margin: 1.1em 0; }
 .cmp-grid, .cmp-compare {
   display: grid; grid-template-columns: minmax(0, 2fr) repeat(3, minmax(4em, .55fr)) minmax(11em, 1.45fr);
-  gap: .4em 1em; padding: .8em 1.25em; align-items: center;
+  gap: .4em 1em; padding: var(--row) var(--inset); align-items: center;
 }
 .cmp-compare { grid-template-columns: minmax(0, 1.5fr) minmax(11em, 1fr) repeat(3, minmax(4em, .5fr)); }
 .cmp-grid + .cmp-grid, .cmp-compare + .cmp-compare { border-top: 1px solid var(--line); }
@@ -74,14 +74,14 @@
 .cmp-chart .cmp-rate { flex: 0 1 auto; text-align: end; }
 .cmp-narrow { display: none; }
 .cmp-levels { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15em), 1fr)); gap: 1em; margin-bottom: 1.5em; }
-.cmp .cmp-reference { border-bottom: 1px solid var(--line); padding: .9em 0; }
+.cmp .cmp-reference { border-bottom: 1px solid var(--line); padding: var(--row) 0; }
 .cmp .cmp-reference .cmp-name { font-size: 1.05em; color: var(--ink); }
 .cmp-codes { margin: .4em 0; gap: .4em; }
 .cmp-codes .cmp-link { border: 1px solid var(--line); border-radius: .35em; padding: .4em .6em; }
 .cmp-mappings .cmp-workbook { margin-top: 1em; max-width: 100%; }
 @container compliance (max-width: 48em) {
   .cmp .cmp-summary { grid-template-columns: minmax(0, 1fr); }
-  .cmp .cmp-grid, .cmp .cmp-compare { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .35em .8em; padding: .8em 1em; }
+  .cmp .cmp-grid, .cmp .cmp-compare { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .35em .8em; padding: var(--row) 1em; }
   .cmp .cmp-name, .cmp .cmp-chart { grid-column: 1 / -1; }
   .cmp .cmp-head { display: none; }
   .cmp-narrow { display: inline; }

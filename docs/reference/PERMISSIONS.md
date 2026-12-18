@@ -13,12 +13,12 @@
 | Section | Services | Delegated scopes | App permissions | EXO RBAC groups | Purview/Compliance roles |
 |---|---|---|---|---|---|
 | ActiveDirectory | — | 0 | 0 | 0 | 0 |
-| Collaboration | Graph | 4 | 4 | 0 | 0 |
+| Collaboration | Graph, Teams | 4 | 4 | 0 | 0 |
 | Compliance | — | 0 | 0 | 0 | 1 |
 | Compromise | Graph, ExchangeOnline | 6 | 6 | 2 | 0 |
 | Email | ExchangeOnline | 0 | 1 | 1 | 0 |
 | Hybrid | Graph | 2 | 2 | 0 | 0 |
-| Identity | Graph | 13 | 12 | 0 | 0 |
+| Identity | Graph | 14 | 12 | 0 | 0 |
 | Intune | Graph | 3 | 3 | 0 | 0 |
 | Inventory | Graph, ExchangeOnline | 7 | 7 | 1 | 0 |
 | Licensing | Graph | 2 | 2 | 0 | 0 |
@@ -37,7 +37,7 @@
 
 ### Collaboration
 
-**Services touched:** Graph
+**Services touched:** Graph, Teams
 
 **Delegated Microsoft Graph scopes**
 
@@ -140,6 +140,7 @@
 - `AuditLog.Read.All`
 - `BackupRestore-Configuration.Read.All`
 - `CopilotPackages.Read.All`
+- `CopilotPolicySettings.Read`
 - `DelegatedAdminRelationship.Read.All`
 - `Directory.Read.All`
 - `Domain.Read.All`

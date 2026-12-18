@@ -9,10 +9,15 @@ test('B01 B02 B03 — work and scores reconcile even after accepting a risk and 
   const view = ReportBriefing.project(model);
   assert.equal(get('.brief-home h1').textContent,'Internal app grants');
   assert.equal(get('.brief-priority').textContent.includes('Admin MFA Method Strength'),false);
-  assert.match(get('.inconclusive').textContent,/incomplete/);
+  assert.match(get('.coverage-link').textContent,/incomplete/);
   assert.equal(view.selected.length,1);
   assert.equal(view.observed.length,4);
   assert.equal(view.readiness.length,5);
+  assert.equal(view.unassessed.length,4);
+  assert.match(get('.brief-scope').textContent,/Only open check in the Later lane/);
+  assert.match(get('.brief-story .primary').textContent,/Review this finding/);
+  assert.equal(get('.brief-ring strong').textContent,'1');
+  assert.match(get('.brief-strip').textContent,/50%.*40%/);
   assert.equal(view.quick.length,0);
   assert.equal(view.manual.length,0);
   assert.equal(view.licensed.length,1);
@@ -23,6 +28,130 @@ test('B01 B02 B03 — work and scores reconcile even after accepting a risk and 
   assert.equal(win.REPORT_DATA.findings[0].status,'Fail');
   assert.equal(model.totals.observed.percent,50);
   assert.equal(model.totals.readiness.percent,40);
+});
+
+test('B01 — priority and chart expand the exact checks counted in the featured lane without leaving Briefing', async t => {
+  const data = fixture();
+  data.assessmentDecisions = null;
+  const row = (checkId,status, lane = 'now') => ({checkId, setting:checkId, status, severity:'critical',lane,domain:'Identity'});
+  data.findings = [
+    row('CA-MFA-ADMIN-001.1','Fail'),row('ENTRA-BREAKGLASS-001.1','Warning'),
+    row('CA-MFA-ALL-001.1','Review'),row('ENTRA-ENTAPP-010.1','Warning'),
+    row('ENTRA-ADMIN-004.1','Fail','soon'),row('CA-PHISHRES-001.1','Fail'),row('CA-MFA-ADMIN-002.1','Pass'),
+  ];
+  const {get,doc,wait} = await candidate(t,data,'#briefing',{hiddenFindings:['CA-PHISHRES-001.1']});
+  assert.match(get('.brief-scope').textContent,/2 of 4 open checks in the Now lane/);
+  assert.match(get('.brief-story .primary').textContent,/Review 2 administrator access checks/);
+  assert.match(get('#brief-work-title').textContent,/Now lane · All priorities/);
+  assert.equal(get('.brief-ring strong').textContent,'4');
+  assert.equal(get('.brief-ring span').textContent,'Total checks');
+  assert.deepEqual([...doc.querySelectorAll('.brief-legend strong')].map(el=>el.textContent),['1','2','1']);
+  const review = get('.brief-story .primary');
+  const first = get('.brief-risk details');
+  assert.equal(review.getAttribute('aria-controls'),first.id);
+  const scrolls = [];
+  first.scrollIntoView = options => scrolls.push([first.open,options.block]);
+  review.click();
+  review.click();
+  assert.deepEqual(scrolls,[[true,'start'],[true,'start']]);
+  assert.equal(doc.activeElement,first.querySelector('summary'));
+  assert.equal(get('nav [aria-current]').textContent,'Briefing');
+  assert.equal(doc.querySelectorAll('.brief-risk details[open]').length,1);
+  const checks = [...first.querySelectorAll('.brief-evidence button')];
+  assert.equal(checks.length,2);
+  assert.ok(checks.every((check,i) => check.textContent.includes(data.findings[i].setting)));
+  const list = get('#brief-work-list');
+  const total = get('.brief-ring');
+  const [fail,warn,manual] = doc.querySelectorAll('.brief-legend button');
+  const scrollTargets = [];
+  list.scrollIntoView = () => scrollTargets.push(list.querySelector('h2').textContent);
+  assert.ok(list.hidden);
+  for (const [control,label,expected] of [
+    [total,'All open checks',[0,1,2,3]], [fail,'Failed checks',[0]],
+    [manual,'Manual reviews',[2]], [warn,'Warnings',[1,3]], [warn,'Warnings',[1,3]],
+  ]) {
+    control.click();
+    assert.equal(list.hidden,false);
+    assert.equal(scrollTargets.pop(),label + ' (' + expected.length + ') · Now lane');
+    assert.equal(doc.activeElement,list.querySelector('h2'));
+    assert.equal(control.getAttribute('aria-controls'),list.id);
+    assert.deepEqual([...doc.querySelectorAll('.brief-counts [aria-expanded=true]')],[control]);
+    const settings = [...list.querySelectorAll('.brief-evidence button')].map(el=>el.children[1].lastChild.textContent);
+    assert.deepEqual(settings.sort(),expected.map(index=>data.findings[index].setting).sort());
+    assert.ok(first.open);
+    assert.equal(get('nav [aria-current]').textContent,'Briefing');
+    assert.equal(get('.ex-results, dialog'),null);
+  }
+  list.querySelector('.brief-evidence button').click();
+  await wait(()=>get('dialog'));
+  assert.equal(get('dialog footer [role=status]').textContent,'1 of 2');
+  get('dialog .dialog-close').click();
+  await wait(()=>!get('dialog'));
+  assert.equal(list.hidden,false);
+  assert.equal(list.querySelectorAll('.brief-evidence button').length,2);
+  list.querySelector('.brief-heading button').click();
+  assert.equal(doc.activeElement,warn);
+  assert.ok(list.hidden);
+  assert.equal(get('.brief-counts [aria-expanded=true]'),null);
+  assert.ok(first.open);
+});
+
+test('B01 — review remains useful with a hidden priority list or no open work', async t => {
+  const data = fixture();
+  data.assessmentDecisions = null;
+  data.findings = [data.findings[0],{...data.findings[0],checkId:'CA-MFA-ADMIN-001.1',setting:'Administrator MFA'}];
+  const hidden = await candidate(t,data,'#briefing',{hiddenElements:['briefing-actions']});
+  assert.equal(hidden.get('.brief-risk'),null);
+  assert.equal(hidden.get('.brief-story .primary').hasAttribute('aria-controls'),false);
+  const disabled = hidden.get('.brief-legend button:nth-child(2)');
+  assert.ok(disabled.disabled);
+  disabled.click();
+  assert.ok(hidden.get('#brief-work-list').hidden);
+  hidden.get('.brief-ring').click();
+  assert.equal(hidden.doc.querySelectorAll('#brief-work-list .brief-evidence button').length,2);
+  hidden.get('.brief-story .primary').click();
+  await hidden.wait(() => hidden.get('dialog'));
+  assert.equal(hidden.get('dialog footer [role=status]').textContent,'1 of 2');
+  assert.equal(hidden.get('nav [aria-current]').textContent,'Briefing');
+  const empty = await candidate(t,{findings:[]});
+  empty.button('Review collection').click();
+  await empty.wait(() => empty.get('.assess-tabs'));
+  assert.equal(empty.get('.assess-tabs [aria-pressed=true]').textContent,'Collection');
+});
+
+test('B01 S01 — coverage is one link to the counts, exclusions and unavailable checks', async t => {
+  const data = fixture();
+  data.reportExtras = {schemaVersion:'1.0',sources:[{sourceId:'s1',status:'Partial',availability:'Excluded'}]};
+  const {get,doc,wait,button} = await candidate(t,data);
+  assert.equal(doc.querySelectorAll('.report-context .coverage-link').length,1);
+  assert.match(get('.coverage-link').textContent,/Collection incomplete/);
+  assert.doesNotMatch(get('main').textContent,/stale evidence|collectors incomplete|unavailable checks/);
+  assert.match(get('.brief-notice').textContent,/Signs of compromise found/);
+  get('a[href="#actions"]').click();
+  await wait(()=>get('.work-plan'));
+  assert.doesNotMatch(get('main').textContent,/stale evidence/);
+  get('.coverage-link').click();
+  await wait(()=>get('.assess-note'));
+  assert.equal(get('.coverage-link'),null);
+  assert.match(get('.assess').textContent,/1 of 2 collectors incomplete/);
+  assert.match(get('.assess').textContent,/3 unavailable checks.*1 unknown.*1 skipped.*1 not licensed/);
+  assert.match(get('.assess-note').textContent,/stale evidence/);
+  button('View unavailable checks').click();
+  await wait(()=>get('.ex-results'));
+  assert.equal(doc.querySelectorAll('.ex-results tbody tr').length,3);
+});
+
+test('B01 S01 — coverage distinguishes complete, missing and source-only notes', async t => {
+  const data = {findings:[], collection:{state:'Complete', collectors:[{Status:'Complete'}]}};
+  const complete = await candidate(t,data);
+  assert.equal(complete.get('.coverage-link'),null);
+  const missing = await candidate(t,{findings:[]});
+  assert.match(missing.get('.coverage-link').textContent,/Coverage unavailable/);
+  const source = await candidate(t,{...data,reportExtras:{schemaVersion:'unsupported'}});
+  assert.match(source.get('.coverage-link').textContent,/Review source notes/);
+  source.get('.coverage-link').click();
+  await source.wait(()=>source.get('.assess-note'));
+  assert.match(source.get('.assess-note').textContent,/unsupported/);
 });
 
 test('B01 B07 — an empty assessment and a hunt without configuration rows never imply a pass', async t => {
@@ -96,10 +225,10 @@ test('B01 — group risk across workloads and explain each tie without counting 
     assert.deepEqual(Array.from(view.priorities,g => g.key),['admin','signin','apps']);
     assert.deepEqual(Array.from(view.priorities,g => g.distinct),[2,2,1]);
     assert.equal(view.selected.length,9);
-    assert.equal(view.otherCritical.length,1);
-    assert.equal(view.otherCritical[0].checkId,'DEFENDER-REALTIMESCAN-001.1');
-    const all = [...view.priorities.flatMap(g => g.ids),...view.otherCritical.map(r => r.instanceId)];
-    assert.equal(new Set(all).size,9);
+    assert.equal(view.critical.length,9);
+    assert.equal(view.critical.at(-1).checkId,'DEFENDER-REALTIMESCAN-001.1');
+    assert.deepEqual(Array.from(view.critical.slice(0,8),r => r.instanceId),Array.from(view.priorities.flatMap(g => g.ids)));
+    assert.equal(new Set(view.critical.map(r => r.instanceId)).size,9);
   }
   assert.equal(get('main h1').textContent,'Protect administrator access');
   const why = doc.querySelectorAll('.brief-risk details');
@@ -112,7 +241,7 @@ test('B01 — group risk across workloads and explain each tie without counting 
   why[2].querySelector('.brief-evidence button').click();
   await wait(() => get('dialog'));
   assert.match(get('dialog').textContent,/ENTRA-ENTAPP-010/);
-  assert.ok(get('dialog').textContent.includes('Evidence'));
+  assert.equal(get('dialog [aria-pressed=true]').textContent,'Finding');
 });
 
 test('B01 — a manual review cannot inflate a tie and hidden findings cannot influence priority explanations', async t => {
@@ -134,14 +263,58 @@ test('B01 — a manual review cannot inflate a tie and hidden findings cannot in
   assert.deepEqual(before.totals.observed,after.totals.observed);
 });
 
-test('B01 — bound the disclosure and drill into every observation for a large group', async t => {
+test('B01 — show every open critical check in this lane in place and return from evidence', async t => {
   const data = fixture();
   data.assessmentDecisions = null;
-  data.findings = Array.from({length:35},(_,i)=>({...data.findings[0],checkId:'ENTRA-ADMIN-004.'+(i+1)}));
+  const row = (checkId,status = 'Fail',extras = {}) =>
+    ({checkId,setting:checkId,status,severity:'critical',lane:'now',domain:'Identity',...extras});
+  data.findings = [
+    row('CA-MFA-ADMIN-001.1'),row('CA-MFA-ALL-001.1','Warning'),row('ENTRA-ENTAPP-010.1','Review'),
+    row('DEFENDER-REALTIMESCAN-001.1'),row('ENTRA-ADMIN-004.1','Warning',{severity:'high'}),
+    row('CA-PHISHRES-001.1'),row('CA-SIGNINRISK-001.1','Fail',{lane:'soon'}),
+    row('SPO-AUTH-001.1','Unknown'),row('POWERBI-AUTH-002.1','Pass'),
+  ];
+  const {doc,get,wait} = await candidate(t,data,'#briefing',{hiddenFindings:['CA-PHISHRES-001.1']});
+  assert.equal(doc.querySelectorAll('summary.brief-priority').length,3);
+  const toggle = get('[aria-controls=brief-critical-list]');
+  assert.match(toggle.textContent,/Show all 4 critical checks in the Now lane/);
+  assert.match(get('.brief-critical .muted').textContent,/3 in the priorities above · 1 more/);
+  assert.equal(toggle.getAttribute('aria-expanded'),'false');
+  toggle.click();
+  await wait(() => get('#brief-critical-list button'));
+  assert.equal(toggle.getAttribute('aria-expanded'),'true');
+  const checks = [...doc.querySelectorAll('#brief-critical-list button')];
+  assert.deepEqual(checks.map(b => b.children[1].lastChild.textContent).sort(),data.findings.slice(0,4).map(r=>r.setting).sort());
+  checks.at(-1).click();
+  await wait(() => get('dialog'));
+  assert.match(get('dialog').textContent,/ENTRA-ENTAPP-010/);
+  get('dialog .dialog-close').click();
+  await wait(() => !get('dialog'));
+  assert.equal(get('nav [aria-current]').textContent,'Briefing');
+  assert.equal(get('#brief-critical-list').hidden,false);
+  toggle.click();
+  await wait(() => get('#brief-critical-list').hidden);
+  assert.equal(get('#brief-critical-list button'),null);
+});
+
+test('B01 — keep large priorities bounded and reveal the next checks inline', async t => {
+  const data = fixture();
+  data.assessmentDecisions = null;
+  data.findings = Array.from({length:35},(_,i)=>({...data.findings[0],severity:'high',checkId:'ENTRA-ADMIN-004.'+(i+1)}));
   const {doc,get,wait,button} = await candidate(t,data);
-  assert.equal(doc.querySelectorAll('.brief-evidence button').length,6);
+  assert.equal(get('.brief-critical'),null);
+  assert.equal(doc.querySelectorAll('.brief-evidence button').length,25);
   get('.brief-risk summary').click();
-  button('View all 35 checks').click();
-  await wait(() => get('.ex-results'));
-  assert.match(get('main').textContent,/35 findings/);
+  button('Show 10 more checks').click();
+  await wait(() => doc.querySelectorAll('.brief-evidence button').length === 35);
+  assert.equal(doc.activeElement,doc.querySelectorAll('.brief-evidence button')[25]);
+  assert.equal(get('nav [aria-current]').textContent,'Briefing');
+  assert.ok(get('.brief-risk details').open);
+  get('.brief-ring').click();
+  const list = get('#brief-work-list');
+  assert.equal(list.querySelectorAll('.brief-evidence button').length,25);
+  list.querySelector('.brief-evidence + button').click();
+  await wait(() => list.querySelectorAll('.brief-evidence button').length === 35);
+  get('.brief-legend button').click();
+  assert.equal(list.querySelectorAll('.brief-evidence button').length,25);
 });

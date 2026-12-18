@@ -146,3 +146,19 @@ test('N04 white-label excludes the icon, preserves compact opt-out and honors qu
   const normal = await render(t,{source:white, mutate:d => {d.reportExtras = {schemaVersion:'1.0',run:{compact:false,quickScan:true}};}});
   assert.equal(normal.active(),'Briefing');
 });
+
+test('N02 N03 density is saved independently of font size and restored on open', async t => {
+  const {w,get,wait,d} = await render(t,{storage:{'report-scale':'large'}});
+  get('[aria-label="Appearance and preferences"]').click();
+  await wait(()=>get('select[aria-label="Density"]'));
+  const density = get('select[aria-label="Density"]');
+  density.value = 'comfort';
+  density.dispatchEvent(new w.Event('change',{bubbles:true}));
+  await wait(()=>w.localStorage.getItem('report-density') === 'comfort');
+  assert.equal(d.documentElement.dataset.density,'comfort');
+  const reopened = await render(t,{storage:{...w.localStorage}});
+  assert.equal(reopened.d.documentElement.dataset.density,'comfort');
+  assert.equal(reopened.d.documentElement.dataset.textScale,'large');
+  get('dialog .btn').click();
+  await wait(()=>w.localStorage.getItem('report-density') === 'compact');
+});

@@ -214,6 +214,7 @@ $modules = @(
     @{ Name = 'Microsoft.Graph.Users' }
     @{ Name = 'ExchangeOnlineManagement'; RequiredVersion = '3.10.1' }
     @{ Name = 'MicrosoftPowerBIMgmt' }   # PowerBI section
+    @{ Name = 'MicrosoftTeams' }         # Teams admin settings (Collaboration)
     @{ Name = 'ImportExcel' }            # XLSX compliance matrix
 )
 

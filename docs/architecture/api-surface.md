@@ -1,5 +1,9 @@
 # Public API surface decision (C3)
 
+**v3.0.0 update** — All 13 deprecated wrappers remain available for compatibility.
+They warn once per session and recommend `Invoke-M365Assessment -Section`.
+The proposed removal below has been deferred.
+
 **Status:** Recommendation pending user ratification. 2026-04-25 (Issue #782, milestone v2.9.0 — Trust Hardening).
 
 **Recommendation:** Adopt model (a) **Invoke-only collectors** — remove the 13 `Get-M365*SecurityConfig` / `Get-M365*RetentionConfig` wrappers and route all collector access through `Invoke-M365Assessment -Section`. Operational cmdlets (Invoke, Compare-Baseline, Grant-Consent, the four profile cmdlets) stay public.
@@ -54,7 +58,7 @@ Remove the 13 collector wrappers. The public API becomes:
 **Migration path**
 1. Publish a deprecation notice in v2.9.0 release notes
 2. Keep the wrappers in v2.9.x with a `Write-Warning` directing users to `Invoke-M365Assessment -Section`
-3. Remove wrappers in v3.0.0 (next major)
+3. Defer removal until a separate decision on compatibility
 
 ### (b) Full collector coverage
 
@@ -84,7 +88,7 @@ Generate a `Get-M365*` wrapper for every collector — ~56 new wrappers added to
 
 1. **Are there known external consumers of the 13 wrappers?** If so, the v2.9.x deprecation window may need to be longer than one release.
 
-2. **Should the wrappers be deprecated immediately or carry the warning for a full minor cycle?** Recommendation: warn in v2.9.0, remove in v3.0.0.
+2. **How long should the warnings remain?** Deprecation began in v2.9.0 and continues in v3.0.0.
 
 3. **Should `Compare-M365Baseline` stay public, or fold into `Invoke-M365Assessment -Compare`?** Out of scope for this issue, but worth noting — the same uneven-surface argument applies.
 
@@ -97,7 +101,7 @@ Generate a `Get-M365*` wrapper for every collector — ~56 new wrappers added to
 5. Update `tests/` — remove wrapper-specific tests; keep collector-script tests intact
 6. Update `cmdlet-reference.md` to reflect the trimmed public surface
 7. Update README "Public Cmdlets" section
-8. Note the deprecation in `CHANGELOG.md` v3.0.0 entry
+8. Note the removal in `CHANGELOG.md` when it ships
 
 ## Related
 

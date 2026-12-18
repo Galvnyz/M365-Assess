@@ -11,7 +11,7 @@ BeforeAll {
     $script:psm1Path = (Resolve-Path (Join-Path $PSScriptRoot '../../src/M365-Assess/M365-Assess.psm1')).Path
     $script:content  = Get-Content $script:psm1Path -Raw
 
-    # Authoritative list of wrappers slated for removal in v3.0.0.
+    # Deprecated wrappers retained for existing callers.
     $script:wrappers = @(
         'Get-M365ExoSecurityConfig'
         'Get-M365DnsSecurityConfig'
@@ -40,9 +40,17 @@ Describe 'Wrapper deprecation (C3 #782)' {
         $script:content | Should -Match '\$script:WrapperDeprecationWarned'
     }
 
-    It 'emits a v3.0.0 removal notice in the warning text' {
-        $script:content | Should -Match 'will be removed in v3\.0\.0'
-        $script:content | Should -Match 'Invoke-M365Assessment -Section'
+    It 'keeps the deprecated wrappers in the public manifest' {
+        $manifest = Import-PowerShellDataFile -Path ([IO.Path]::ChangeExtension($script:psm1Path, '.psd1'))
+        foreach ($name in $script:wrappers) {
+            $manifest.FunctionsToExport | Should -Contain $name
+        }
+    }
+
+    It 'warns with a replacement section and no obsolete removal date' {
+        $script:content | Should -Match 'Write-Warning \("\$WrapperName is deprecated'
+        $script:content | Should -Match 'Invoke-M365Assessment -Section \$ReplacementSection'
+        $script:content | Should -Not -Match 'removed in v3\.0\.0'
     }
 
     It 'every legacy wrapper invokes Show-WrapperDeprecation' {

@@ -16,6 +16,8 @@
   --warn: light-dark(#8c500b, #ffca8c);
   --focus: light-dark(#2152b1, #b4c7ff);
   --row: 15px;
+  --space: 24px;
+  --inset: 24px;
   --radius: 13px;
   --gutter: clamp(16px, 4vw, 56px);
   font: 16px/1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
@@ -30,7 +32,7 @@
   --bg: white; --panel: white; --ink: black; --muted: #222; --sub: #111;
   --line: #222; --rule: #444; --accent: #013664; --on-accent: white;
 }
-:root[data-density=compact] { --row: 8px }
+:root[data-density=compact] { --row: 8px; --space: 14px; --inset: 16px }
 :root[data-text-scale=large] { font-size: 18px }
 :root[data-text-scale=xlarge] { font-size: 20px }
 * { box-sizing: border-box }
@@ -71,8 +73,10 @@ summary { cursor: pointer; min-height: 26px; font-weight: 610 }
 .shell-link:hover { text-decoration: underline }
 .flex { display: flex; gap: 12px; flex-wrap: wrap; align-items: center }
 .muted { color: var(--muted) }
+[data-severity=critical] { color: var(--bad) }
+[data-severity=high] { color: var(--warn) }
 .eyebrow { font-size: .765rem; font-weight: 700; color: var(--accent); text-transform: uppercase; letter-spacing: .1em }
-.card { padding: 20px 24px; border-radius: var(--radius); background: var(--panel); border: 1px solid var(--rule) }
+.card { padding: var(--inset); border-radius: var(--radius); background: var(--panel); border: 1px solid var(--rule) }
 .table-wrap { max-width: 100%; overflow: auto }
 .tabs { display: flex; flex-wrap: wrap; gap: 0 18px; border-bottom: 1px solid var(--line) }
 .tabs button { min-height: 42px; color: var(--sub); border-bottom: 2px solid transparent; font-weight: 600 }
@@ -98,15 +102,19 @@ kbd { background: var(--soft); padding: 2px 5px; border-radius: 4px; font-size: 
   display: flex; gap: 8px; flex-wrap: wrap; justify-content: space-between;
   align-items: center; color: var(--sub); font-size: .875rem;
 }
-.report-context { margin: 24px 0 22px }
+.report-context { margin-block: var(--space) }
 .report-context strong { font-size: .96rem }
 .report-context time { white-space: nowrap }
 .report-sensitivity {
   display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px;
   border: 1px solid var(--rule); border-radius: 6px; background: var(--soft); font-size: .8125rem;
 }
+.report-meta { gap: 4px 22px; font-size: .83rem }
+.coverage-link { color: var(--warn); min-height: 30px; font-weight: 600 }
+.coverage-link::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor }
+.coverage-link:hover { text-decoration: underline; text-underline-offset: 3px }
 .quick-scan, .shell-warning { color: var(--warn) }
 .shell-warning { margin-bottom: 12px }
-.report-footer { margin-block: 48px 22px; border-top: 1px solid var(--rule); padding-top: 15px; font-size: .8rem }
+.report-footer { margin-block: calc(2 * var(--space)) 22px; border-top: 1px solid var(--rule); padding-top: var(--row); font-size: .8rem }
 .report-footer .shell-link { font-size: inherit }
 #report-content:focus { outline: none }

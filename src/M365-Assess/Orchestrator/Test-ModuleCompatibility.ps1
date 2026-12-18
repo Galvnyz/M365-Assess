@@ -40,11 +40,13 @@ function Test-ModuleCompatibility {
     $needsGraph   = $false
     $needsExo     = $false
     $needsPowerBI = $false
+    $needsTeams   = $false
     foreach ($s in $Section) {
         $svcList = $sectionServiceMap[$s]
         if ($svcList -contains 'Graph')                                    { $needsGraph = $true }
         if ($svcList -contains 'ExchangeOnline' -or (-not $SkipDLP -and $svcList -contains 'Purview')) { $needsExo = $true }
         if ($s -eq 'PowerBI')                                               { $needsPowerBI = $true }
+        if ($svcList -contains 'Teams')                                     { $needsTeams = $true }
     }
 
     # Detect installed module versions
@@ -103,6 +105,20 @@ function Test-ModuleCompatibility {
             RequiredVersion = $null
             InstallCmd      = 'Install-Module -Name MicrosoftPowerBIMgmt -Scope CurrentUser -Force'
             Description     = 'MicrosoftPowerBIMgmt -- enables Power BI security checks'
+        })
+    }
+
+    # MicrosoftTeams -- Teams external access, meeting and messaging policies have no
+    # Graph API. Declining keeps the section; those checks report not evaluated.
+    if ($needsTeams -and -not (Get-Module -Name MicrosoftTeams -ListAvailable -ErrorAction SilentlyContinue)) {
+        $repairActions.Add([PSCustomObject]@{
+            Module          = 'MicrosoftTeams'
+            Issue           = 'Not installed'
+            Severity        = 'Recommended'
+            Tier            = 'Install'
+            RequiredVersion = $null
+            InstallCmd      = 'Install-Module -Name MicrosoftTeams -Scope CurrentUser -Force'
+            Description     = 'MicrosoftTeams -- enables Teams external access, meeting and messaging policy checks'
         })
     }
 
@@ -291,7 +307,7 @@ function Test-ModuleCompatibility {
 
             # Show installed module versions
             $versionTable = @()
-            $modChecks = @('Microsoft.Graph.Authentication', 'ExchangeOnlineManagement', 'MicrosoftPowerBIMgmt', 'ImportExcel')
+            $modChecks = @('Microsoft.Graph.Authentication', 'ExchangeOnlineManagement', 'MicrosoftPowerBIMgmt', 'MicrosoftTeams', 'ImportExcel')
             foreach ($modName in $modChecks) {
                 # Report the supported release selected for this session.
                 $mod = if ($modName -eq 'ExchangeOnlineManagement') {

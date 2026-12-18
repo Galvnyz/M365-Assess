@@ -34,12 +34,9 @@ const ReportDelivery = (() => {
       '@page{margin:16mm}body{font:16px/1.5 system-ui;margin:auto;max-width:44rem;padding:2rem;color:#18293b}' +
       'h1{line-height:1.15}h2{font-size:1.1rem;margin:1.4rem 0 .4rem}p{margin:.5rem 0}strong{font-size:1.5rem}' +
       'small{font-size:.9rem;font-weight:400}section{padding:1rem 0;border-block:1px solid #b6c4cc;display:flex;gap:2rem;flex-wrap:wrap}' +
-      'aside{padding:1rem;border-left:.25rem solid #a95404;margin:1rem 0;background:#fff5e9}' +
       '@media print{body{font-size:11pt;padding:0}h1{font-size:20pt}section{break-inside:avoid}}</style></head><body>' +
       '<small>EXECUTIVE BRIEF</small><h1>Security assessment summary</h1>' +
       (model.data.reportExtras?.run?.quickScan ? '<p>Quick Scan · Critical and high severity only.</p>' : '') +
-      (limited ? '<aside>Collection was incomplete or could not be confirmed. Verify coverage before relying on these results.</aside>' :
-        '<p>Collection was reported complete for the selected scope.</p>') +
       '<p>' + totals.total + ' configuration observations · ' + totals.unavailable + ' unavailable · ' +
       totals.counts.NotApplicable + ' outside applicability</p>' +
       '<section><div>Observed pass rate<br><strong>' + ratio(totals.observed) +
@@ -49,7 +46,9 @@ const ReportDelivery = (() => {
       '<p>Now ' + totals.lanes.now + ' · Next ' + totals.lanes.soon + ' · Later ' + totals.lanes.later + '</p>' +
       '<h2>Separate investigation</h2><p>' + (hunt.state === 'inconclusive' ? 'Investigation results were inconclusive. Check collection coverage.' : model.indicators.length ?
         indicators + ' flagged results in ' + model.indicators.length + ' indicator checks. Review collection limits in the full assessment.' :
-        'No investigation results were provided.') + '</p><h2>Next review</h2><p>' +
+        'No investigation results were provided.') + '</p><h2>Collection coverage</h2><p>' +
+      (limited ? 'Collection was incomplete or could not be confirmed. Review the collection details in the full assessment.' :
+        'Collection was reported complete for the selected scope.') + '</p><h2>Next review</h2><p>' +
       (indicators ? 'Review flagged activity with the security team. ' : '') +
       (limited ? 'Verify missing evidence. ' : '') + (totals.open ? 'Assign the highest-priority open work and verify remediation.' :
         'Confirm the scope and review existing decisions.') + '</p><p><small>Point-in-time assessment of the selected scope. This summary does not certify compliance.</small></p></body></html>';

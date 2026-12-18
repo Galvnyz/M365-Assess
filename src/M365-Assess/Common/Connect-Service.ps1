@@ -74,7 +74,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)]
-    [ValidateSet('Graph', 'ExchangeOnline', 'Purview', 'PowerBI')]
+    [ValidateSet('Graph', 'ExchangeOnline', 'Purview', 'PowerBI', 'Teams')]
     [string]$Service,
 
     [Parameter()]
@@ -218,6 +218,7 @@ $moduleMap = @{
     'ExchangeOnline'  = 'ExchangeOnlineManagement'
     'Purview'         = 'ExchangeOnlineManagement'
     'PowerBI'         = 'MicrosoftPowerBIMgmt'
+    'Teams'           = 'MicrosoftTeams'
 }
 
 $requiredModule = $moduleMap[$Service]
@@ -379,6 +380,51 @@ try {
 
             Connect-IPPSSession @connectParams
             Write-Verbose "Connected to Purview (Security & Compliance) ($M365Environment)"
+        }
+
+        'Teams' {
+            # MicrosoftTeams reads the Teams admin settings that have no Graph API
+            # (external access, client configuration, meeting and messaging policies).
+            # Graph signs in first, as for Exchange, so its identity assemblies load first.
+            $connectParams = @{}
+            if ($TenantId) { $connectParams['TenantId'] = $TenantId }
+            $teamsEnvironmentMap = @{ 'gcchigh' = 'TeamsGCCH'; 'dod' = 'TeamsDOD' }
+            if ($teamsEnvironmentMap.ContainsKey($M365Environment)) {
+                $connectParams['TeamsEnvironmentName'] = $teamsEnvironmentMap[$M365Environment]
+            }
+
+            if ($ManagedIdentity) {
+                $connectParams['Identity'] = $true
+            }
+            elseif ($ClientId -and ($appOnlyCertificate -or $CertificateThumbprint)) {
+                if (-not $TenantId) {
+                    $connectParams['TenantId'] = (Get-MgContext).TenantId
+                }
+                $connectParams['ApplicationId'] = $ClientId
+                if ($appOnlyCertificate) { $connectParams['Certificate'] = $appOnlyCertificate }
+                else { $connectParams['CertificateThumbprint'] = $CertificateThumbprint }
+            }
+            elseif ($ClientId -and $ClientSecret) {
+                throw 'Microsoft Teams PowerShell does not support client secret authentication. Use a certificate (-CertificateThumbprint, -Certificate or -CertificatePath) for app-only auth.'
+            }
+            else {
+                if ($UseDeviceCode -or $IsWindows -eq $false) {
+                    # MicrosoftTeams 7.9+ interactive sign-in calls a Windows-only API on
+                    # macOS/Linux; device code sign-in avoids it.
+                    $connectParams['UseDeviceAuthentication'] = $true
+                }
+                else {
+                    $account = if ($UserPrincipalName) { $UserPrincipalName } else { (Get-MgContext).Account }
+                    if ($account) { $connectParams['AccountId'] = $account }
+                    # Same broker clash as Exchange: Graph has already loaded its msalruntime.
+                    if ($DisableWAM -and (Get-Command -Name Connect-MicrosoftTeams).Parameters.ContainsKey('DisableWAM')) {
+                        $connectParams['DisableWAM'] = $true
+                    }
+                }
+            }
+
+            Connect-MicrosoftTeams @connectParams | Out-Null
+            Write-Verbose "Connected to Microsoft Teams ($M365Environment)"
         }
 
         'PowerBI' {

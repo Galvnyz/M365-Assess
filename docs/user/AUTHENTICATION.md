@@ -14,7 +14,7 @@ These cmdlets only call `Get-*` Graph endpoints and read-only EXO/Purview operat
 
 - `Invoke-M365Assessment` — main entry point; runs collectors, generates reports
 - `Compare-M365Baseline` — drift comparison against a saved baseline
-- `Get-M365CASecurityConfig`, `Get-M365EntraSecurityConfig`, `Get-M365ExoSecurityConfig`, …  — individual collector wrappers (deprecated; removed in v3.0.0, use `Invoke-M365Assessment -Section`)
+- `Get-M365CASecurityConfig`, `Get-M365EntraSecurityConfig`, `Get-M365ExoSecurityConfig` and the other individual collector commands are deprecated and remain available in v3.0.0. Use `Invoke-M365Assessment -Section` for new scripts.
 - `Export-M365AssessmentOscal` — writes OSCAL assessment results from a finished assessment folder
 - `Get-M365ConnectionProfile` — read a saved connection profile
 
@@ -219,7 +219,7 @@ Not all sections work with all authentication methods. This matrix shows what wo
 | Email | Yes | Yes | Yes | No | Yes | EXO requires Exchange Admin or Global Reader role for app-only. Client secret not supported for EXO. |
 | Intune | Yes | Yes | Yes | Yes | Yes | Falls back to Review on 403 |
 | Security | Yes | Yes | Yes | Partial | Yes | DLP/Purview: no device code, managed identity, or client secret (falls back to browser) |
-| Collaboration | Yes | Yes | **Partial** | Yes | Yes | **Teams checks are not assessed under app-only**: Graph Teams APIs require delegated auth. All 19 Teams checks appear as Skipped and the collector is marked Partial, so the gap shows in the report |
+| Collaboration | Yes | Yes | **Partial** | No | Yes | Teams admin settings are read with the MicrosoftTeams module (a second sign-in on interactive runs; app-only needs Global Reader or Teams Administrator). Under app-only, the two checks that use Graph `/teamwork` (TEAMS-APPS-001, TEAMS-INFO-001) show as not collected. Teams PowerShell does not accept a client secret |
 | PowerBI | Yes | No | Yes | Yes | No | Requires MicrosoftPowerBIMgmt module |
 | PowerPlatform | Not evaluated | Not evaluated | Yes | Yes | Not evaluated | App-only only, after the one-time management app registration (see above) |
 | Hybrid | Yes | Yes | Yes | Yes | Yes | |

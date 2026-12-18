@@ -9,7 +9,10 @@ $sectionServiceMap = @{
     'Email'         = @('ExchangeOnline')
     'Intune'        = @('Graph')
     'Security'      = @('Graph', 'ExchangeOnline', 'Purview')
-    'Collaboration' = @('Graph')
+    # Teams: external access, client, meeting and messaging policies have no Graph
+    # API and are read with the MicrosoftTeams module. The section still runs on
+    # Graph alone when that connection is unavailable.
+    'Collaboration' = @('Graph', 'Teams')
     'PowerBI'       = @()
     'PowerPlatform' = @()
     'Hybrid'           = @('Graph')
@@ -25,7 +28,7 @@ $sectionServiceMap = @{
 # ------------------------------------------------------------------
 $sectionScopeMap = @{
     'Tenant'        = @('Organization.Read.All', 'Domain.Read.All', 'Policy.Read.All', 'User.Read.All', 'Group.Read.All')
-    'Identity'      = @('User.Read.All', 'AuditLog.Read.All', 'UserAuthenticationMethod.Read.All', 'RoleManagement.Read.Directory', 'Policy.Read.All', 'Application.Read.All', 'Domain.Read.All', 'Directory.Read.All', 'Agreement.Read.All', 'AccessReview.Read.All', 'DelegatedAdminRelationship.Read.All', 'BackupRestore-Configuration.Read.All', 'CopilotPackages.Read.All')
+    'Identity'      = @('User.Read.All', 'AuditLog.Read.All', 'UserAuthenticationMethod.Read.All', 'RoleManagement.Read.Directory', 'Policy.Read.All', 'Application.Read.All', 'Domain.Read.All', 'Directory.Read.All', 'Agreement.Read.All', 'AccessReview.Read.All', 'DelegatedAdminRelationship.Read.All', 'BackupRestore-Configuration.Read.All', 'CopilotPackages.Read.All', 'CopilotPolicySettings.Read')
     'Licensing'     = @('Organization.Read.All', 'User.Read.All')
     'Intune'        = @('DeviceManagementManagedDevices.Read.All', 'DeviceManagementConfiguration.Read.All', 'DeviceManagementServiceConfig.Read.All')
     'Security'      = @('SecurityEvents.Read.All', 'DeviceManagementApps.Read.All', 'DeviceManagementConfiguration.Read.All', 'DeviceManagementRBAC.Read.All')

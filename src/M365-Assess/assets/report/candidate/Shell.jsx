@@ -18,6 +18,10 @@ const iconPaths = {
   print: 'M6 8V3h12v5M6 17H3V8h18v9h-3M6 14h12v7H6zM17 11h1',
   back: 'M11 5l-7 7 7 7M4 12h16',
   forward: 'M13 5l7 7-7 7M4 12h16',
+  down: 'M5 9l7 7 7-7',
+  person: 'M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0M4 21v-2a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v2',
+  bolt: 'M13 2L4 14h7l-1 8 9-12h-7z',
+  calendar: 'M4 6h16v15H4zM4 10h16M8 3v5M16 3v5',
   clock: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 6v6l4 2',
   lock: 'M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v3',
 };

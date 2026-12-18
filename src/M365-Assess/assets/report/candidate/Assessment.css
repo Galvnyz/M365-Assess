@@ -2,10 +2,11 @@
 .assess { container: assessment / inline-size; overflow-wrap: anywhere; max-width: 100%; }
 .assess *, .assess *::before, .assess *::after { box-sizing: border-box; min-width: 0; }
 .assess h2 { margin: 1.4em 0 .7em; font-size: 1.3em; }
-.assess .card { padding: 1.25em; margin-bottom: 1em; background: var(--panel); border: 1px solid var(--line); border-radius: .8em; }
+.assess .card { margin-bottom: var(--space); border-color: var(--line); }
 .assess .card h2, .assess .card h3 { margin: 0 0 .65em; }
-.assess p { margin: .65em 0; }
-.assess .assess-tabs { gap: .3em 1.5em; flex-wrap: wrap; margin-bottom: 1.4em; border-bottom: 1px solid var(--line); }
+.assess p { margin: var(--row) 0; }
+.assess .assess-note { color: var(--sub); font-size: .92rem; }
+.assess .assess-tabs { gap: .3em 1.5em; flex-wrap: wrap; margin-bottom: var(--space); border-bottom: 1px solid var(--line); }
 .assess button, .assess input, .assess select, .assess label { max-width: 100%; }
 .assess button { white-space: normal; overflow-wrap: anywhere; }
 .assess-tabs .shell-link { padding: .8em 0; border-bottom: 3px solid transparent; color: var(--muted); }
@@ -17,12 +18,12 @@
 .assess input[type=search] { flex: 1 1 15em; max-width: min(26em,100%); }
 .assess input[type=file] { display: block; margin: .75em 0; }
 .assess-fields { margin: .8em 0; }
-.assess-fields > div { display: grid; grid-template-columns: minmax(7em,1fr) minmax(0,1.6fr); gap: .4em 1em; padding: .45em 0; align-items: baseline; }
+.assess-fields > div { display: grid; grid-template-columns: minmax(7em,1fr) minmax(0,1.6fr); gap: .4em 1em; padding: calc(var(--row) * .75) 0; align-items: baseline; }
 .assess-fields > div + div { border-top: 1px solid var(--line); }
 .assess-fields dt { color: var(--muted); }
 .assess-fields dd { margin: 0; white-space: pre-wrap; font-variant-numeric: tabular-nums; }
 .assess .assess-list { padding: 0 1.1em; }
-.assess-line, .assess-list summary { display: flex; justify-content: space-between; align-items: center; gap: .75em; width: 100%; padding: .9em 0; }
+.assess-line, .assess-list summary { display: flex; justify-content: space-between; align-items: center; gap: .75em; width: 100%; padding: var(--row) 0; }
 .assess-line { text-align: left; background: none; border: none; color: inherit; font: inherit; }
 .assess button.assess-line:not(:disabled), .assess summary { color: var(--accent); font-weight: 600; cursor: pointer; }
 .assess button.assess-line:hover:not(:disabled), .assess summary:hover { text-decoration: underline; text-underline-offset: .2em; }
@@ -42,7 +43,7 @@
 .assess .assess-table { overflow: auto; max-width: 100%; margin: .6em 0; background: var(--panel); }
 .assess-table table { border-collapse: collapse; width: 100%; }
 .assess-table th, .assess-table td {
-  text-align: start; min-width: 8em; max-width: 25em; padding: .7em; vertical-align: top; white-space: pre-wrap;
+  text-align: start; min-width: 8em; max-width: 25em; padding: var(--row) .7em; vertical-align: top; white-space: pre-wrap;
   border-bottom: 1px solid var(--line); color: var(--ink);
 }
 .assess-table th { background: var(--soft); }

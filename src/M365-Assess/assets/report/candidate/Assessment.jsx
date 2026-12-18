@@ -199,6 +199,12 @@ function AssessmentCollection({model, navigate, route}) {
   const size = 15;
   const page = Math.min(route.page || 0, Math.max(0, Math.ceil(rows.length / size) - 1));
   const unavailable = model.findings.filter(row => ['Unknown','Skipped','NotLicensed'].includes(row.status));
+  const reasons = [['Unknown','unknown'], ['Skipped','skipped'], ['NotLicensed','not licensed']]
+    .filter(([key]) => model.totals.counts[key])
+    .map(([key,label]) => model.totals.counts[key] + ' ' + label);
+  const gaps = collection.incompleteCollectors;
+  const summary = gaps && gaps <= list.length ? gaps + ' of ' + ReportAssessment.count(list.length,'collector') + ' incomplete'
+    : gaps ? ReportAssessment.count(gaps,'incomplete collector') : collection.state;
   function exportStatus() {
     const columns = ['Section','Collector','Status','Items','Error','File','Availability','Linked observations'];
     ReportAssessment.download(ReportAssessment.csv(columns, rows.map(({c,file,rows}) =>
@@ -207,10 +213,12 @@ function AssessmentCollection({model, navigate, route}) {
   return <>
     <div className="card">
       <div className="eyebrow">Collection status</div>
-      <h2>{collection.state}</h2>
-      {list.length ? <p>{list.length} collectors · {collection.incompleteCollectors} incomplete · {collection.unavailableFindings} unavailable checks</p>
-        : <p>Collector status was not supplied for this assessment.</p>}
+      <h2>{summary}</h2>
+      {!list.length && <p>Collector status was not supplied for this assessment.</p>}
+      {list.length > 0 && !collection.incompleteCollectors && <p>{ReportAssessment.count(list.length,'collector')}</p>}
+      {unavailable.length > 0 && <p><strong>{ReportAssessment.count(unavailable.length,'unavailable check')}</strong> · {reasons.join(' · ')}</p>}
       {collection.scope && <p className="muted">{collection.scope}</p>}
+      {[...new Set(model.warnings)].map(text => <p className="assess-note" key={text}>{text}</p>)}
       <div className="flex">
         {unavailable.length > 0 && <button className="shell-link" onClick={() =>
           ReportAssessment.explore(navigate, unavailable, 'Unavailable checks')}>View unavailable checks</button>}

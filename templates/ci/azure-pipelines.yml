@@ -39,7 +39,7 @@ variables:
   - name: FAIL_ON_REGRESSION
     value: 'true'
   - name: M365_ASSESS_MIN_VERSION
-    value: '2.16.0'      # first release with -FailOn; raise as needed
+    value: '3.0.0'      # first release with -FailOn; raise as needed
 
 pool:
   vmImage: ubuntu-latest

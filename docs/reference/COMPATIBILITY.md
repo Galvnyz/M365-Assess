@@ -86,6 +86,7 @@ tests in a terminal supporting authentication windows.
 |--------|-------------|-------|
 | ActiveDirectory | AD section | Windows RSAT feature -- unavailable on non-domain machines |
 | MicrosoftPowerBIMgmt | Power BI section | Required for CIS 9.x checks. `Install-Module MicrosoftPowerBIMgmt -Scope CurrentUser` |
+| MicrosoftTeams | Collaboration section (Teams admin settings) | Reads external access, meeting, client and messaging policies. `Install-Module MicrosoftTeams -Scope CurrentUser`. Interactive sign-in on macOS and Linux uses device code |
 | ImportExcel | XLSX compliance matrix | Without it the run skips the XLSX with a warning |
 | Microsoft.PowerApps.Administration.PowerShell | `Grant-M365AssessPowerPlatformAccess` only | One-time Power Platform setup; `-InstallModule` installs it |
 | PSScriptAnalyzer | Development/CI only | Not needed at runtime |

@@ -87,10 +87,11 @@ Describe 'PSGallery Readiness' {
             { Import-Module $manifestPath -Force -ErrorAction Stop } | Should -Not -Throw
         }
 
-        It 'Get-Command returns Invoke-M365Assessment' {
-            Import-Module $manifestPath -Force
-            $commands = Get-Command -Module M365-Assess
-            $commands.Name | Should -Contain 'Invoke-M365Assessment'
+        It 'exports every function advertised in the manifest after import' {
+            $module = Import-Module $manifestPath -Force -PassThru -ErrorAction Stop
+            foreach ($name in $manifest.FunctionsToExport) {
+                $module.ExportedFunctions.Keys | Should -Contain $name
+            }
         }
     }
 

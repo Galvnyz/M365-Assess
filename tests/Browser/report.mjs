@@ -29,6 +29,22 @@ const url = pathToFileURL(moved).href;
 const viewport = {width: 1280, height: 850};
 const visible = locator => locator.waitFor({state: 'visible'});
 
+async function checkDensity(page, name) {
+  const selector = {
+    Briefing:'.brief-lead', Actions:'.plan-group', Explore:'.ex-results tbody tr',
+    Changes:'.changes-page', Compliance:'.cmp', Assessment:'.assess-list summary',
+  }[name];
+  const heights = {};
+  for (const density of ['comfort','compact']) {
+    await page.getByRole('button',{name:'Appearance and preferences'}).click();
+    await page.getByRole('combobox',{name:'Density'}).selectOption(density);
+    await page.keyboard.press('Escape');
+    await page.locator('dialog').waitFor({state:'hidden'});
+    heights[density] = (await page.locator(selector).first().boundingBox()).height;
+  }
+  assert.ok(heights.comfort > heights.compact, name + ' needs a visible change in density');
+}
+
 async function inspectCandidate(page, result) {
   const navigation = page.getByRole('navigation', {name:'Report navigation'});
   for (const name of ['Explore','Changes','Assessment','Compliance','Actions','Briefing']) {
@@ -36,6 +52,41 @@ async function inspectCandidate(page, result) {
     await link.focus();
     await page.keyboard.press('Enter');
     await page.waitForFunction(el => el.getAttribute('aria-current') === 'page', await link.elementHandle());
+    await checkDensity(page, name);
+    if (name === 'Briefing') {
+      await page.setViewportSize({width:390,height:640});
+      const briefing = page.url();
+      const total = page.locator('.brief-ring');
+      const list = page.locator('#brief-work-list');
+      await total.press('Enter');
+      await visible(list.locator('.brief-evidence button').first());
+      await page.waitForFunction(el => el.getBoundingClientRect().top < 70,await list.elementHandle());
+      assert.equal(page.url(),briefing);
+      assert.ok(await list.locator('h2').evaluate(el => el === document.activeElement));
+      assert.equal(await list.locator('.brief-evidence button').count(),Number(await total.locator('strong').innerText()));
+      await list.getByRole('button',{name:'Back to chart'}).press('Enter');
+      await list.waitFor({state:'hidden'});
+      assert.ok(await total.evaluate(el => el === document.activeElement));
+      await page.locator('.brief-story .primary').press('Enter');
+      const priority = page.locator('.brief-risk').first();
+      await visible(priority.locator('details[open] .brief-evidence button').first());
+      await page.waitForFunction(el => el.getBoundingClientRect().top < 100,await priority.elementHandle());
+      assert.equal(page.url(),briefing);
+      assert.ok(await priority.locator('summary').evaluate(el => el === document.activeElement));
+      await page.locator('[aria-controls=brief-critical-list]').press('Enter');
+      const check = page.locator('#brief-critical-list button').first();
+      await check.press('Enter');
+      await visible(page.getByRole('dialog').getByRole('button',{name:'Finding',pressed:true}));
+      await page.keyboard.press('Escape');
+      await page.getByRole('dialog').waitFor({state:'hidden'});
+      assert.equal(await link.getAttribute('aria-current'),'page');
+      assert.ok(await check.evaluate(el => el === document.activeElement),'Return focus to the open critical list');
+      const status = page.locator('.brief-legend button:enabled').first();
+      await status.press('Enter');
+      await visible(list.locator('.brief-evidence button').first());
+      assert.equal(await list.locator('.brief-evidence button').count(),Number(await status.locator('strong').innerText()));
+      assert.equal(page.url(),briefing);
+    }
     for (const width of [320,390,640,1280]) {
       await page.setViewportSize({...viewport,width});
       const extra = await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() =>

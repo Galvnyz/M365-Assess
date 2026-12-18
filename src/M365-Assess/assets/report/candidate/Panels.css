@@ -5,7 +5,7 @@
 }
 .shell-dialog::backdrop { background: rgb(0 12 26 / .58) }
 body:has(.shell-dialog[open]) { overflow: hidden }
-.dialog-inner { padding: 24px; min-height: 100%; position: relative }
+.dialog-inner { padding: var(--inset); min-height: 100%; position: relative }
 .dialog-inner > h2 { margin: 6px 42px 20px 0 }
 .dialog-close { position: absolute; inset: 15px 14px auto auto; z-index: 2 }
 .shell-dialog.drawer {
@@ -17,14 +17,14 @@ body:has(.shell-dialog[open]) { overflow: hidden }
 .drawer .index-page .eyebrow { padding-right: 44px; align-self: stretch }
 .display-option {
   display: flex; justify-content: space-between; gap: 12px; align-items: center; flex-wrap: wrap;
-  padding: 15px 0; border-top: 1px solid var(--rule);
+  padding: var(--row) 0; border-top: 1px solid var(--rule);
 }
 .display-option select { min-width: min(12rem, 100%) }
 .search-line { display: flex; align-items: center; gap: 4px; margin-bottom: 12px }
 .search-line input { flex: 1 }
 .shell-dialog textarea { display: block; width: 100%; margin-top: 1em }
 .match-list { margin-block: 12px }
-.match { display: grid; grid-template-columns: 100%; justify-items: start; gap: 4px; width: 100%; padding: 9px; border-radius: 8px }
+.match { display: grid; grid-template-columns: 100%; justify-items: start; gap: 4px; width: 100%; padding: var(--row) 9px; border-radius: 8px }
 .match span, .result-line small { display: block; color: var(--muted); font-size: .85rem }
 .match[aria-current=true] { background: var(--highlight); box-shadow: inset 3px 0 var(--accent) }
 .result-line:hover, .match:hover { background: var(--soft) }
