@@ -109,7 +109,9 @@ try {
 catch {
     $errMsg = $_.Exception.Message
     $script:settingsError = if ($errMsg -match '401|403|Forbidden|Unauthorized') {
-        "Access denied reading Fabric tenant settings (needs the Fabric/Power BI administrator role): $errMsg"
+        # A user needs the Fabric administrator role; an app registration can't hold it and
+        # instead needs the read-only admin API tenant setting for its service principal.
+        "Access denied reading Fabric tenant settings. Delegated: the account needs the Fabric administrator role. App-only: a Fabric admin must turn on 'Service principals can use read-only admin APIs' and include the app's service principal in the allowed security group. ($errMsg)"
     }
     else {
         "Could not read Fabric tenant settings: $errMsg"
@@ -122,7 +124,7 @@ catch {
         CheckId            = $pbiCheckIds
         Category           = 'Power BI'
         EvidenceSource     = $(if ($tenantSettingsUri) { "GET $tenantSettingsUri" } else { 'GET /v1/admin/tenantsettings' })
-        PermissionRequired = 'Fabric administrator (Tenant.Read.All)'
+        PermissionRequired = 'Fabric administrator role (delegated) or read-only admin API access for the service principal (app-only)'
     }
     Register-EvidenceGap @gapParams
 }

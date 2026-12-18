@@ -287,7 +287,8 @@ Describe 'Get-PowerBISecurityConfig - Edge Cases' {
         }
 
         It 'names the access problem in Limitations' {
-            $settings[0].Limitations | Should -Match 'Access denied|administrator'
+            $settings[0].Limitations | Should -Match 'Access denied'
+            $settings[0].Limitations | Should -Match 'read-only admin APIs' -Because 'an app registration cannot hold the admin role'
         }
 
         AfterAll {
