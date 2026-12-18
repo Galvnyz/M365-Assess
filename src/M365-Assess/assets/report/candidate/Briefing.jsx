@@ -37,10 +37,16 @@ const ReportBriefing = (() => {
     const lane = ['now','soon','later'].find(l => visible.some(r => r.effectiveLane === l));
     const selected = ranked(visible.filter(r => r.effectiveLane === lane));
     const rankedGroups = BriefPriorities.rank(selected);
-    const priorities = rankedGroups.slice(0,3);
+    // Email DNS gaps form one group drawn from every lane (see BriefPriorities).
+    const isEmail = r => BriefPriorities.isEmail(r.checkId);
+    const order = BriefPriorities.place(BriefPriorities.rank(selected.filter(r => !isEmail(r))),
+      BriefPriorities.email(ranked(visible.filter(isEmail))));
+    const priorities = order.slice(0,3);
+    // Explain each place against the next ranked group, skipping a placed email group.
+    const after = order.map((group,i) => order.slice(i+1).find(next => !next.pinned));
     return {
       lane, selected, hidden: model.open.length - visible.length,
-      priorities, nextPriority: rankedGroups[3], hunt: hunt(model),
+      priorities, after, hunt: hunt(model),
       critical: rankedGroups.flatMap(group => group.rows.filter(row => row.severity === 'critical')),
       observed: rows.filter(r => ['Fail','Warning','Pass'].includes(r.status)),
       readiness: rows.filter(r => ['Fail','Warning','Pass','Review'].includes(r.status)),
@@ -192,7 +198,9 @@ function Briefing({model, route, navigate, openFinding, overrides}) {
       <div className="brief-story">
         {lead ? <div className="brief-scope">
           <span className="eyebrow">Top priority</span>
-          <span>{selected.length === 1 ? 'Only open check' : lead.ids.length + ' of ' + selected.length + ' open checks'} in the {briefLanes[lane]} lane</span>
+          <span>{lead.key === 'email-dns' ? briefCheckCount(lead.ids.length) + ' across all lanes'
+            : (selected.length === 1 ? 'Only open check' : lead.ids.length + ' of ' + selected.length + ' open checks') +
+            ' in the ' + briefLanes[lane] + ' lane'}</span>
         </div> : <p className="eyebrow">Executive briefing</p>}
         <h1>{lead ? lead.headline : !totals.total ? 'No configuration checks recorded'
           : hidden ? 'All open work is hidden' : incomplete ? 'Review assessment coverage' : 'No configuration actions open'}</h1>
@@ -217,7 +225,7 @@ function Briefing({model, route, navigate, openFinding, overrides}) {
       </div>
       <div className="brief-priorities">
         {priorities.map((group,i) => <BriefPriority key={group.key} group={group} id={i === 0 ? priorityId : undefined}
-          next={priorities[i+1] || stats.nextPriority} index={i} openFinding={openFinding}/>)}
+          next={stats.after[i]} index={i} openFinding={openFinding}/>)}
         {stats.critical.length > 0 && <BriefCritical key={lane} rows={stats.critical} {...{priorities,lane,openFinding}}/>}
       </div>
     </section>}

@@ -318,3 +318,41 @@ test('B01 — keep large priorities bounded and reveal the next checks inline', 
   get('.brief-legend button').click();
   assert.equal(list.querySelectorAll('.brief-evidence button').length,25);
 });
+
+test('B01 — email DNS gaps rank as one priority from every lane: second for spoofing gaps, third when minor', async t => {
+  const data = fixture();
+  data.assessmentDecisions = null;
+  const row = (checkId,status,extras = {}) =>
+    ({checkId,setting:checkId,status,severity:'critical',lane:'now',domain:'Identity',...extras});
+  const dns = (checkId,status,setting,extras = {}) =>
+    row(checkId,status,{setting,severity:'high',lane:'later',domain:'Exchange Online',...extras});
+  const others = [row('CA-MFA-ADMIN-001.1','Fail'),row('ENTRA-ENTAPP-010.1','Fail'),row('FORMS-CONFIG-001.1','Fail')];
+  const names = doc => [...doc.querySelectorAll('.brief-name strong')].map(el => el.textContent);
+  data.findings = [...others,
+    dns('DNS-SPF-001.1','Fail','SPF Records',{current:'1/2 domains -- missing: contoso.com'}),
+    dns('DNS-DKIM-001.1','Fail','DKIM Signing',{lane:'soon'}),
+    dns('DNS-DMARC-001.1','Fail','DMARC Records'),dns('DNS-MX-001.1','Pass','MX Records')];
+  const major = await candidate(t,data,'#briefing',{hiddenFindings:['DNS-DMARC-001.1']});
+  assert.deepEqual(names(major.doc),['ENTRA-ENTAPP-010.1','Email authentication','CA-MFA-ADMIN-001.1']);
+  const group = major.doc.querySelectorAll('.brief-risk')[1];
+  assert.match(group.querySelector('.brief-expand').textContent,/2 checks/);
+  assert.match(group.querySelector('.brief-reason').textContent,/lets others send mail as your domain.*placed second/);
+  assert.match(group.querySelector('.brief-reason').textContent,/DMARC to enforcement in stages/);
+  const checks = [...group.querySelectorAll('.brief-evidence button')];
+  assert.deepEqual(checks.map(b => b.children[1].childNodes[1].textContent),['DKIM Signing','SPF Records']);
+  assert.match(checks[1].textContent,/missing: contoso\.com/);
+  const lead = major.doc.querySelectorAll('.brief-reason')[0].textContent;
+  assert.match(lead,/CA-MFA-ADMIN-001\.1/);
+  assert.doesNotMatch(lead,/Email authentication/);
+
+  data.findings = [...others,dns('DNS-DMARC-001.1','Warning','DMARC Records'),dns('DNS-SPF-001.1','Pass','SPF Records')];
+  const minor = await candidate(t,data,'#briefing');
+  assert.equal(names(minor.doc)[2],'Email authentication');
+  assert.match(minor.doc.querySelectorAll('.brief-reason')[2].textContent,/do not allow direct spoofing.*placed third/);
+
+  data.findings = [dns('DNS-DKIM-001.1','Fail','DKIM Signing'),dns('DNS-MX-001.1','Warning','MX Records',{lane:'soon'})];
+  const alone = await candidate(t,data,'#briefing');
+  assert.equal(alone.get('.brief-story h1').textContent,'Fix email authentication records');
+  assert.match(alone.get('.brief-scope').textContent,/2 checks across all lanes/);
+  assert.match(alone.get('.brief-story .primary').textContent,/Review 2 email authentication checks/);
+});
