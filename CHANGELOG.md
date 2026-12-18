@@ -273,7 +273,9 @@ OSCAL exports, assessment gates and drift alerts to automated runs.
 - **Microsoft 365 Backup is not graded until it is turned on**. Backup is a separately billed
   add-on, so a tenant that never set it up, or has the service disabled, now shows
   BACKUP-ENABLED-001 as Not applicable instead of Unknown or Fail. Once it is on, the check
-  still warns when no protection policy is active.
+  still warns when no protection policy is active. Interactive sign-ins can't read Backup
+  status at all (Microsoft refuses them whether or not it is set up), so an interactive run
+  shows it as not collected and says to use a certificate profile.
 - **Evidence package dropped OSCAL and gate results with a Full report**. The #1193
   check treated every Full (candidate) report as unverifiable, so the default report mode
   left both out. They are now kept when the run's provenance records them and the report
