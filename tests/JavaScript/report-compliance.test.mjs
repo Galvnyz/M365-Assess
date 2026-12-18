@@ -26,6 +26,20 @@ test('C01 X01 · control previews follow framework definitions regardless of inp
   }
 });
 
+test('C01 X02 · a list opened from one framework leads with that framework\'s control', () => {
+  const model = ReportModel.create({frameworks:[{id:'first'},{id:'hipaa'}],findings:[]});
+  const row = {frameworks:['first','hipaa'],fwMeta:{first:{controlId:'5.2.3.1'},hipaa:{controlId:'164.308(a)(1); 164.312(d)'}}};
+  assert.equal(cmp.controlPreview(model,row).id,'first');
+  assert.deepEqual(Object.values(cmp.controlPreview(model,row,{},'',{framework:'hipaa'})),['hipaa','164.308(a)(1)',2,2]);
+  assert.equal(cmp.controlPreview(model,row,{},'',{framework:'hipaa',control:'164.312(d)'}).code,'164.312(d)');
+  // An explicit framework filter or a matching search still wins over the list's origin.
+  assert.equal(cmp.controlPreview(model,row,{framework:['first']},'',{framework:'hipaa'}).id,'first');
+  assert.equal(cmp.controlPreview(model,row,{},'5.2.3.1',{framework:'hipaa'}).id,'first');
+  let route;
+  cmp.explore((view, next) => { route = next; }, [{instanceId:'a'}], 'HIPAA · Fail', 'hipaa');
+  assert.deepEqual(route.focus, {framework:'hipaa'});
+});
+
 const cis = 'cis-m365-v7';
 const statuses = (id, selected) => cmp.project(model, {id, selected}).rows.map(row => row.status);
 
