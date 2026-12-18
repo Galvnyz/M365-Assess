@@ -11,7 +11,7 @@ const ReportPlan = (() => {
   const only = (input, fields) => input && typeof input === 'object' && !Array.isArray(input) &&
     Object.keys(input).every(key => fields.includes(key));
   const guid = id => typeof id === 'string' && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id);
-  const action = row => kinds[row.status] || 'Review';
+  const action = row => ReportEvidence.caReview(row)?.label || kinds[row.status] || 'Review';
   function normalize(input, model) {
     const keys = id => model.get(id) ? [id] : model.byCheck(id).map(r => r.instanceId);
     const hiddenFindings = new Set();

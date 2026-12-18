@@ -158,21 +158,6 @@ function Test-TargetAllUser {
     return ($includeUsers -and ($includeUsers -contains 'All'))
 }
 
-# Helper: check if a policy carves any tracked admin role out via excludeRoles.
-# An All-Users (or admin-role) policy that excludes an admin role leaves that
-# privileged tier unprotected, so it must not count as admin MFA coverage.
-# Note: excludeUsers/excludeGroups are not resolved to membership (that would need
-# a per-group directory lookup), so a group-based admin carve-out is not detected here.
-function Test-ExcludesAdminRole {
-    param([hashtable]$Policy)
-    $excludeRoles = $Policy['conditions']['users']['excludeRoles']
-    if (-not $excludeRoles) { return $false }
-    foreach ($role in $excludeRoles) {
-        if ($role -in $adminRoleIds) { return $true }
-    }
-    return $false
-}
-
 # Helper: does the policy actually REQUIRE MFA? builtInControls listed under
 # grantControls.operator 'OR' alongside other controls (e.g. "mfa OR compliantDevice")
 # do NOT require MFA, since an alternative control satisfies the grant. MFA is required
@@ -185,48 +170,101 @@ function Test-RequiresMfa {
     # An authentication strength is an MFA requirement too (#1050).
     $hasStrength = $null -ne $grantControls['authenticationStrength']
     if ($controls -notcontains 'mfa' -and -not $hasStrength) { return $false }
-    $controlCount = $controls.Count + [int]($hasStrength -and $controls -notcontains 'mfa')
+    $controlCount = $controls.Count + [int]($hasStrength -and $controls -notcontains 'mfa') +
+        @($grantControls['termsOfUse'] | Where-Object { $_ }).Count +
+        @($grantControls['customAuthenticationFactors'] | Where-Object { $_ }).Count
     return ($controlCount -eq 1) -or ($grantControls['operator'] -eq 'AND')
 }
 
-# Helper: does the policy carve out specific users or groups? Group/user exclusions
-# cannot be resolved to membership here, so an All-Users policy carrying them may or
-# may not exclude administrators. Used to downgrade All-Users-only coverage to Review.
-function Test-HasUserOrGroupExclusion {
-    param([hashtable]$Policy)
-    $users = $Policy['conditions']['users']
-    $excludeUsers  = @($users['excludeUsers'])
-    $excludeGroups = @($users['excludeGroups'])
-    return (($excludeUsers.Count -gt 0) -or ($excludeGroups.Count -gt 0))
-}
-
-# Helper: what part of "all users, all cloud apps" a policy leaves out (#1050).
-# Returns plain descriptions; an empty list means the policy covers everyone and
-# every app. Exclusions cannot be resolved to membership here, so a policy with
-# any of them is Review, not Pass.
-function Get-CaScopeGap {
-    param([hashtable]$Policy)
+# Keep explicit exceptions separate from other reasons for limited coverage.
+# Match policies by ID. Display names need not be unique.
+function Get-CaPolicyScope {
+    param([hashtable]$Policy, [switch]$Admin, [switch]$Legacy)
     $gaps = [System.Collections.Generic.List[string]]::new()
     $conditions = $Policy['conditions']
-    $users = if ($conditions -and $conditions['users']) { $conditions['users'] } else { @{} }
-    $apps = if ($conditions -and $conditions['applications']) { $conditions['applications'] } else { @{} }
-    $excludeUsers  = @($users['excludeUsers'] | Where-Object { $_ })
-    $excludeGroups = @($users['excludeGroups'] | Where-Object { $_ })
-    $excludeRoles  = @($users['excludeRoles'] | Where-Object { $_ })
-    if ($excludeUsers.Count -gt 0)  { $gaps.Add("excludes $($excludeUsers.Count) user(s)") }
-    if ($excludeGroups.Count -gt 0) { $gaps.Add("excludes $($excludeGroups.Count) group(s)") }
-    if ($excludeRoles.Count -gt 0)  { $gaps.Add("excludes $($excludeRoles.Count) role(s)") }
-    if ($users['excludeGuestsOrExternalUsers']) { $gaps.Add('excludes guests or external users') }
-    $includeApps = @($apps['includeApplications'] | Where-Object { $_ })
-    $excludeApps = @($apps['excludeApplications'] | Where-Object { $_ })
-    if ($includeApps -notcontains 'All') { $gaps.Add('targets selected apps only') }
-    if ($excludeApps.Count -gt 0) { $gaps.Add("excludes $($excludeApps.Count) app(s)") }
-    $gaps.ToArray()
+    $users = $conditions.users
+    $apps = $conditions.applications
+    $exclusions = [ordered]@{}
+    foreach ($kind in 'Users','Groups','Roles','Apps','Locations','Platforms') {
+        $values = switch ($kind) {
+            'Users'     { $users.excludeUsers | Where-Object { $_ -ne 'GuestsOrExternalUsers' } }
+            'Apps'      { $apps.excludeApplications }
+            'Locations' { $conditions.locations.excludeLocations }
+            'Platforms' { $conditions.platforms.excludePlatforms }
+            'Roles'     { $users.excludeRoles | Where-Object { -not $Admin -or $_ -in $adminRoleIds } }
+            default     { $users."exclude$kind" }
+        }
+        $ids = @($values | Where-Object { $_ })
+        if ($ids.Count) { $exclusions[$kind] = $ids }
+    }
+    if ($users.excludeGuestsOrExternalUsers -or $users.excludeUsers -contains 'GuestsOrExternalUsers') {
+        $exclusions.Guests = @($users.excludeGuestsOrExternalUsers.guestOrExternalUserTypes ?? 'Guests or external users')
+    }
+    if (-not $Admin -and $users.includeUsers -notcontains 'All') { $gaps.Add('targets selected users only') }
+    if ((-not $Admin -or $apps.includeApplications) -and $apps.includeApplications -notcontains 'All') {
+        $gaps.Add('targets selected apps only')
+    }
+    if ($Legacy -and $conditions.clientAppTypes -notcontains 'all') {
+        foreach ($t in 'exchangeActiveSync', 'other') {
+            if ($conditions.clientAppTypes -notcontains $t) { $gaps.Add("does not include $t clients") }
+        }
+    }
+    elseif (-not $Legacy -and $conditions.clientAppTypes -and $conditions.clientAppTypes -notcontains 'all') {
+        if ($conditions.clientAppTypes -notcontains 'browser') { $gaps.Add('does not include browsers') }
+        if ($conditions.clientAppTypes -notcontains 'mobileAppsAndDesktopClients') { $gaps.Add('does not include mobile and desktop clients') }
+    }
+    if ($conditions.locations.includeLocations -and $conditions.locations.includeLocations -notcontains 'All') {
+        $gaps.Add('targets selected locations only')
+    }
+    if ($conditions.platforms.includePlatforms -and $conditions.platforms.includePlatforms -notcontains 'all') {
+        $gaps.Add('targets selected platforms only')
+    }
+    if ($apps.applicationFilter) { $gaps.Add('filters apps') }
+    if ($conditions.devices.deviceFilter) { $gaps.Add('filters devices') }
+    if ($conditions.userRiskLevels -or $conditions.signInRiskLevels) { $gaps.Add('requires specific risk levels') }
+    if ($conditions.authenticationFlows.transferMethods -and $conditions.authenticationFlows.transferMethods -ne 'none') {
+        $gaps.Add('targets selected authentication flows')
+    }
+    [PSCustomObject]@{
+        PolicyId = $Policy.id
+        PolicyName = $Policy.displayName
+        Exclusions = $exclusions
+        OtherGaps = $gaps.ToArray()
+        FullScope = -not ($exclusions.Count -or $gaps.Count)
+    }
 }
 
-function Format-CaScopeGap {
-    param([object[]]$Policies)
-    ($Policies | ForEach-Object { "$($_['displayName']) ($((Get-CaScopeGap -Policy $_) -join ', '))" }) -join '; '
+function Get-CaScopeReview {
+    param([object[]]$Scopes, [PSCustomObject]$Evidence, [string]$ScopeGuidance)
+    $hasExclusions = $false
+    $hasGaps = $false
+    $details = foreach ($scope in $Scopes) {
+        $parts = @($scope.OtherGaps)
+        if ($parts.Count) { $hasGaps = $true }
+        foreach ($kind in $scope.Exclusions.Keys) {
+            $hasExclusions = $true
+            $count = $scope.Exclusions[$kind].Count
+            $label = $kind.ToLowerInvariant()
+            if ($count -eq 1) { $label = $label.TrimEnd('s') }
+            $parts += if ($kind -eq 'Guests') { 'excludes guests or external users' } else { "excludes $count $label" }
+        }
+        "$($scope.PolicyName) ($($parts -join ', '))"
+    }
+    $reason = if (-not $hasExclusions) { 'Scope' } elseif ($hasGaps) { 'ScopeAndExclusions' } else { 'Exclusions' }
+    $headline = if ($reason -eq 'Exclusions') { 'Enabled with exclusions' } else { 'Enabled with limited scope' }
+    $guidance = @(
+        if ($hasGaps) { $ScopeGuidance }
+        if ($hasExclusions) { 'Verify each exclusion and check for coverage by other enabled policies. Document intentional exceptions and review emergency access before changing scope.' }
+    )
+    $Evidence | Add-Member -NotePropertyName ReviewReason -NotePropertyValue $reason
+    $Evidence | Add-Member -NotePropertyName PolicyScopes -NotePropertyValue $Scopes
+    @{
+        CurrentValue = "$headline · $($details -join ' | ')"
+        Remediation = $guidance -join ' '
+        Limitations = if ($hasExclusions) { 'Group membership, effective sign-in coverage and the purpose of each exclusion have not been verified.' } else { '' }
+        # Both standalone and orchestrated CSV exports must retain nested IDs.
+        Evidence = ($Evidence | ConvertTo-Json -Depth 6 -Compress)
+    }
 }
 
 # ------------------------------------------------------------------
@@ -234,33 +272,29 @@ function Format-CaScopeGap {
 # ------------------------------------------------------------------
 try {
     Write-Verbose "Checking CA: MFA for admin roles..."
-    # Admins are covered when an enabled MFA policy targets admin directory roles OR
-    # targets All Users (admins are part of that scope). Either way, a policy that
-    # excludes an admin role via excludeRoles carves that tier out and does not count
-    # (#1000). authenticationStrength-based admin MFA is evaluated separately (check 5).
+    # Keep a matching policy with an excluded admin role visible for review.
     $mfaAdminPolicies = @($enabledPolicies | Where-Object {
         ((Test-TargetAdminRole -Policy $_) -or (Test-TargetAllUser -Policy $_)) -and
-        (-not (Test-ExcludesAdminRole -Policy $_)) -and
         (Test-RequiresMfa -Policy $_)
     })
 
-    # Explicit admin-role coverage is definitive. All-Users coverage also protects admins,
-    # but only confidently when the policy has no user/group exclusions we cannot resolve;
-    # otherwise the admins may be carved out and the result is Review, not Pass (#1000 review).
-    $adminRolePolicies = @($mfaAdminPolicies | Where-Object { Test-TargetAdminRole -Policy $_ })
-    $allUserOnly       = @($mfaAdminPolicies | Where-Object { -not (Test-TargetAdminRole -Policy $_) })
-    $allUserClean      = @($allUserOnly | Where-Object { -not (Test-HasUserOrGroupExclusion -Policy $_) })
-    $allUserExcluded   = @($allUserOnly | Where-Object { Test-HasUserOrGroupExclusion -Policy $_ })
+    $adminScopes = @($mfaAdminPolicies | ForEach-Object {
+        $scope = Get-CaPolicyScope -Policy $_ -Admin
+        $scope | Add-Member -NotePropertyName TargetsAdminRole -NotePropertyValue (Test-TargetAdminRole -Policy $_) -PassThru
+    })
+    $adminRolePolicies = @($adminScopes | Where-Object { $_.FullScope -and $_.TargetsAdminRole })
+    $allUserClean = @($adminScopes | Where-Object { $_.FullScope -and -not $_.TargetsAdminRole })
+    $adminScoped = @($adminScopes | Where-Object { -not $_.FullScope })
 
     $mfaAdminEvidence = [PSCustomObject]@{
         PolicyCount            = $mfaAdminPolicies.Count
         PolicyNames            = @($mfaAdminPolicies | ForEach-Object { $_['displayName'] })
-        AdminRoleTargetedCount = $adminRolePolicies.Count
+        AdminRoleTargetedCount = @($adminScopes | Where-Object { $_.TargetsAdminRole }).Count
         AllUsersCleanCount     = $allUserClean.Count
-        AllUsersExcludedCount  = $allUserExcluded.Count
+        AllUsersExcludedCount  = @($adminScoped | Where-Object { -not $_.TargetsAdminRole -and $_.Exclusions.Count }).Count
     }
     if ($adminRolePolicies.Count -gt 0) {
-        $names = ($adminRolePolicies | ForEach-Object { $_['displayName'] }) -join '; '
+        $names = $adminRolePolicies.PolicyName -join '; '
         $settingParams = @{
             Category         = 'Conditional Access'
             Setting          = 'MFA Required for Admin Roles'
@@ -274,7 +308,7 @@ try {
         Add-Setting @settingParams
     }
     elseif ($allUserClean.Count -gt 0) {
-        $names = ($allUserClean | ForEach-Object { $_['displayName'] }) -join '; '
+        $names = $allUserClean.PolicyName -join '; '
         $settingParams = @{
             Category         = 'Conditional Access'
             Setting          = 'MFA Required for Admin Roles'
@@ -287,17 +321,14 @@ try {
         }
         Add-Setting @settingParams
     }
-    elseif ($allUserExcluded.Count -gt 0) {
-        $names = ($allUserExcluded | ForEach-Object { $_['displayName'] }) -join '; '
-        $settingParams = @{
+    elseif ($adminScoped.Count -gt 0) {
+        $review = Get-CaScopeReview -Scopes $adminScoped -Evidence $mfaAdminEvidence -ScopeGuidance 'Check which administrator sign-ins require MFA under these conditions.'
+        $settingParams = $review + @{
             Category         = 'Conditional Access'
             Setting          = 'MFA Required for Admin Roles'
-            CurrentValue     = "All-Users MFA policy found but it excludes users/groups; verify admins are not carved out: $names"
-            RecommendedValue = 'At least 1 policy'
+            RecommendedValue = 'Require MFA for all administrator roles'
             Status           = 'Review'
             CheckId          = 'CA-MFA-ADMIN-001'
-            Remediation      = 'Confirm the excluded users/groups do not contain administrators, or add a dedicated Conditional Access policy targeting admin directory roles with Require multifactor authentication.'
-            Evidence         = $mfaAdminEvidence
         }
         Add-Setting @settingParams
     }
@@ -343,8 +374,9 @@ try {
     $mfaAllPolicies = @($enabledPolicies | Where-Object {
         (Test-TargetAllUser -Policy $_) -and (Test-RequiresMfa -Policy $_)
     })
-    $mfaAllFull = @($mfaAllPolicies | Where-Object { @(Get-CaScopeGap -Policy $_).Count -eq 0 })
-    $mfaAllScoped = @($mfaAllPolicies | Where-Object { @(Get-CaScopeGap -Policy $_).Count -gt 0 })
+    $mfaScopes = @($mfaAllPolicies | ForEach-Object { Get-CaPolicyScope -Policy $_ })
+    $mfaAllFull = @($mfaScopes | Where-Object { $_.FullScope })
+    $mfaAllScoped = @($mfaScopes | Where-Object { -not $_.FullScope })
 
     $mfaAllEvidence = [PSCustomObject]@{
         PolicyCount       = $mfaAllPolicies.Count
@@ -354,7 +386,7 @@ try {
     }
 
     if ($mfaAllFull.Count -gt 0) {
-        $names = ($mfaAllFull | ForEach-Object { $_['displayName'] }) -join '; '
+        $names = $mfaAllFull.PolicyName -join '; '
         $settingParams = @{
             Category         = 'Conditional Access'
             Setting          = 'MFA Required for All Users'
@@ -368,16 +400,13 @@ try {
         Add-Setting @settingParams
     }
     elseif ($mfaAllScoped.Count -gt 0) {
-        $settingParams = @{
+        $review = Get-CaScopeReview -Scopes $mfaAllScoped -Evidence $mfaAllEvidence -ScopeGuidance 'Check which users, apps and sign-ins fall outside the MFA requirement.'
+        $settingParams = $review + @{
             Category         = 'Conditional Access'
             Setting          = 'MFA Required for All Users'
-            CurrentValue     = "All-Users MFA policy found with a narrower scope: $(Format-CaScopeGap -Policies $mfaAllScoped)"
             RecommendedValue = 'At least 1 policy covering all users and all cloud apps'
             Status           = 'Review'
             CheckId          = 'CA-MFA-ALL-001'
-            Remediation      = 'Confirm the excluded users and groups are only emergency-access accounts and that every cloud app is in scope. Entra admin center > Protection > Conditional Access.'
-            Evidence         = $mfaAllEvidence
-            Limitations      = 'Excluded users and groups are not resolved to membership, so whether the exclusions are limited to emergency-access accounts is not verified.'
         }
         Add-Setting @settingParams
     }
@@ -421,15 +450,12 @@ try {
     # a policy aimed at some users or one client type is Review, not Pass (#1050).
     $legacyBlockPolicies = @($enabledPolicies | Where-Object {
         $clientApps = $_['conditions']['clientAppTypes']
-        ($clientApps -contains 'exchangeActiveSync' -or $clientApps -contains 'other') -and
+        ($clientApps -contains 'exchangeActiveSync' -or $clientApps -contains 'other' -or $clientApps -contains 'all') -and
         ($null -ne $_['grantControls'] -and $_['grantControls']['builtInControls'] -contains 'block')
     })
-    $legacyFull = @($legacyBlockPolicies | Where-Object {
-        $clientApps = $_['conditions']['clientAppTypes']
-        ($clientApps -contains 'exchangeActiveSync') -and ($clientApps -contains 'other') -and
-        (Test-TargetAllUser -Policy $_) -and (@(Get-CaScopeGap -Policy $_).Count -eq 0)
-    })
-    $legacyPartial = @($legacyBlockPolicies | Where-Object { $_ -notin $legacyFull })
+    $legacyScopes = @($legacyBlockPolicies | ForEach-Object { Get-CaPolicyScope -Policy $_ -Legacy })
+    $legacyFull = @($legacyScopes | Where-Object { $_.FullScope })
+    $legacyPartial = @($legacyScopes | Where-Object { -not $_.FullScope })
 
     $legacyAuthEvidence = [PSCustomObject]@{
         PolicyCount       = $legacyBlockPolicies.Count
@@ -439,7 +465,7 @@ try {
     }
 
     if ($legacyFull.Count -gt 0) {
-        $names = ($legacyFull | ForEach-Object { $_['displayName'] }) -join '; '
+        $names = $legacyFull.PolicyName -join '; '
         $settingParams = @{
             Category         = 'Conditional Access'
             Setting          = 'Legacy Authentication Blocked'
@@ -453,23 +479,13 @@ try {
         Add-Setting @settingParams
     }
     elseif ($legacyPartial.Count -gt 0) {
-        $details = ($legacyPartial | ForEach-Object {
-            $gap = @(Get-CaScopeGap -Policy $_)
-            if (-not (Test-TargetAllUser -Policy $_)) { $gap = @('targets selected users only') + $gap }
-            $clientApps = @($_['conditions']['clientAppTypes'])
-            foreach ($t in 'exchangeActiveSync', 'other') { if ($clientApps -notcontains $t) { $gap += "does not include $t clients" } }
-            "$($_['displayName']) ($($gap -join ', '))"
-        }) -join '; '
-        $settingParams = @{
+        $review = Get-CaScopeReview -Scopes $legacyPartial -Evidence $legacyAuthEvidence -ScopeGuidance 'Check coverage of all users, all cloud apps and both Exchange ActiveSync and Other clients.'
+        $settingParams = $review + @{
             Category         = 'Conditional Access'
             Setting          = 'Legacy Authentication Blocked'
-            CurrentValue     = "Legacy-auth block policy found with a narrower scope: $details"
             RecommendedValue = 'At least 1 policy blocking Exchange ActiveSync and Other clients for all users and all apps'
             Status           = 'Review'
             CheckId          = 'CA-LEGACYAUTH-001'
-            Remediation      = 'Extend the policy to All users and All cloud apps with both Exchange ActiveSync clients and Other clients selected, keeping exclusions to emergency-access accounts.'
-            Evidence         = $legacyAuthEvidence
-            Limitations      = 'Excluded users and groups are not resolved to membership.'
         }
         Add-Setting @settingParams
     }

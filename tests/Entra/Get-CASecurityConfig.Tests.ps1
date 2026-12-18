@@ -805,8 +805,7 @@ Describe 'Get-CASecurityConfig - Admin MFA All-Users policy excludes admins (#10
         function Get-MgContext { return @{ TenantId = 'test-tenant-id' } }
 
         # Security Defaults off, one enabled All-Users MFA policy that EXCLUDES the Global
-        # Administrator role. Admins are carved out, so the control must still Fail rather
-        # than be marked covered.
+        # Administrator role. Surface the exception without claiming full coverage.
         Mock Invoke-MgGraphRequest {
             param($Method, $Uri)
             if ($Uri -like '*identitySecurityDefaultsEnforcementPolicy*') {
@@ -840,10 +839,12 @@ Describe 'Get-CASecurityConfig - Admin MFA All-Users policy excludes admins (#10
         . "$PSScriptRoot/../../src/M365-Assess/Entra/Get-CASecurityConfig.ps1"
     }
 
-    It 'MFA for admin roles fails when the All-Users policy excludes an admin role' {
+    It 'identifies the excluded role on an enabled policy instead of claiming the policy is absent' {
         $check = $settings | Where-Object { $_.Setting -eq 'MFA Required for Admin Roles' }
         $check | Should -Not -BeNullOrEmpty
-        $check.Status | Should -Be 'Fail' -Because 'the Global Administrator role is excluded from the policy'
+        $check.Status | Should -Be 'Review'
+        $check.CurrentValue | Should -Match 'MFA for all users except admins \(excludes 1 role\)'
+        ($check.Evidence | ConvertFrom-Json).PolicyScopes[0].Exclusions.Roles | Should -Be @('62e90394-69f5-4237-9190-012177145e10')
     }
 
     AfterAll {
@@ -1018,6 +1019,70 @@ Describe 'Get-CASecurityConfig - policy scope (#1050)' {
         $check = $result | Where-Object { $_.Setting -eq 'MFA Required for All Users' }
         $check.Status | Should -Be 'Review'
         $check.CurrentValue | Should -Match 'excludes 2 user'
+        $scope = ($check.Evidence | ConvertFrom-Json).PolicyScopes[0]
+        $scope.PolicyId | Should -Be 'mfa-excl'
+        $scope.Exclusions.Users | Should -Be @('u1','u2')
+    }
+
+    It 'distinguishes exclusions from other limits and preserves the evidence through CSV' {
+        $policy = New-ScopePolicy -Name 'legacy' -Grant @('block') -ClientApps @('exchangeActiveSync','other') -ExcludeUsers @('u1') -ExcludeApps @('app1')
+        $policy.conditions.users.excludeGroups = @('g1','g2')
+        $policy.conditions.users.excludeGuestsOrExternalUsers = @{ guestOrExternalUserTypes = 'b2bCollaborationGuest' }
+        $policy.conditions.locations = @{ includeLocations = @('All'); excludeLocations = @('trusted') }
+        $result = Invoke-CaWithPolicies -Policies @($policy)
+        $check = $result | Where-Object { $_.Setting -eq 'Legacy Authentication Blocked' }
+        $check.Status | Should -Be 'Review'
+        $check.CurrentValue | Should -Match 'Enabled with exclusions.*excludes 1 user.*excludes 2 groups'
+        $check.Remediation | Should -Match 'Verify each exclusion'
+        $evidence = ($check | ConvertTo-Csv | ConvertFrom-Csv).Evidence | ConvertFrom-Json
+        $evidence.ReviewReason | Should -Be 'Exclusions'
+        $evidence.PolicyScopes[0].Exclusions.Groups | Should -Be @('g1','g2')
+        $evidence.PolicyScopes[0].Exclusions.Apps | Should -Be @('app1')
+        $evidence.PolicyScopes[0].Exclusions.Guests | Should -Be @('b2bCollaborationGuest')
+        $evidence.PolicyScopes[0].Exclusions.Locations | Should -Be @('trusted')
+    }
+
+    It 'retains other gaps alongside exclusions without merging same-name policies' {
+        $one = New-ScopePolicy -Name 'one' -Grant @('block') -ClientApps @('exchangeActiveSync') -ExcludeUsers @('u1')
+        $two = New-ScopePolicy -Name 'two' -Grant @('block') -ClientApps @('other') -ExcludeUsers @('u2')
+        $two.displayName = $one.displayName
+        $check = Invoke-CaWithPolicies -Policies @($one,$two) | Where-Object { $_.Setting -eq 'Legacy Authentication Blocked' }
+        $evidence = $check.Evidence | ConvertFrom-Json
+        $evidence.ReviewReason | Should -Be 'ScopeAndExclusions'
+        $evidence.PolicyScopes.PolicyId | Should -Be @('one','two')
+        $evidence.PolicyScopes[0].OtherGaps | Should -Match 'other clients'
+        $evidence.PolicyScopes[1].Exclusions.Users | Should -Be @('u2')
+    }
+
+    It 'does not count the guest selector as one user' {
+        $p = New-ScopePolicy -Name 'guests' -Grant @('mfa') -ExcludeUsers @('GuestsOrExternalUsers')
+        $check = Invoke-CaWithPolicies -Policies @($p) | Where-Object { $_.Setting -eq 'MFA Required for All Users' }
+        $check.Status | Should -Be 'Review'
+        $check.CurrentValue | Should -Match 'excludes guests or external users'
+        $check.CurrentValue | Should -Not -Match '1 user'
+    }
+
+    It 'prefers full enabled coverage and ignores a report-only policy' {
+        $partial = New-ScopePolicy -Name 'partial' -Grant @('mfa') -ExcludeUsers @('u1')
+        $full = New-ScopePolicy -Name 'full' -Grant @('mfa')
+        $result = Invoke-CaWithPolicies -Policies @($partial,$full)
+        ($result | Where-Object { $_.Setting -eq 'MFA Required for All Users' }).Status | Should -Be 'Pass'
+        ($result | Where-Object { $_.Setting -eq 'MFA Required for Admin Roles' }).Status | Should -Be 'Pass'
+        $full.state = 'enabledForReportingButNotEnforced'
+        $result = Invoke-CaWithPolicies -Policies @($partial,$full)
+        ($result | Where-Object { $_.Setting -eq 'MFA Required for All Users' }).Status | Should -Be 'Review'
+        ($result | Where-Object { $_.Setting -eq 'MFA Required for Admin Roles' }).Status | Should -Be 'Review'
+    }
+
+    It 'keeps group exclusions visible on role-targeted policies' {
+        $policy = New-ScopePolicy -Name 'admin' -Grant @('mfa') -IncludeUsers @()
+        $policy.conditions.users.includeRoles = @('62e90394-69f5-4237-9190-012177145e10')
+        $policy.conditions.users.excludeGroups = @('group1')
+        $result = Invoke-CaWithPolicies -Policies @($policy)
+        $check = $result | Where-Object { $_.Setting -eq 'MFA Required for Admin Roles' }
+        $check.Status | Should -Be 'Review'
+        $check.CurrentValue | Should -Match 'admin \(excludes 1 group\)'
+        ($result | Where-Object { $_.Setting -eq 'MFA Required for All Users' }).Status | Should -Be 'Fail'
     }
 
     It 'reports Review for an All-Users MFA policy limited to selected apps' {
@@ -1030,6 +1095,23 @@ Describe 'Get-CASecurityConfig - policy scope (#1050)' {
     It 'passes an All-Users MFA policy that covers every user and app' {
         $result = Invoke-CaWithPolicies -Policies @(New-ScopePolicy -Name 'mfa-full' -Grant @('mfa'))
         ($result | Where-Object { $_.Setting -eq 'MFA Required for All Users' }).Status | Should -Be 'Pass'
+    }
+
+    It 'keeps a narrower client policy from hiding an exclusion on the broader MFA policy' {
+        $browser = New-ScopePolicy -Name 'browser' -Grant @('mfa') -ClientApps @('browser')
+        $except = New-ScopePolicy -Name 'except' -Grant @('mfa') -ExcludeUsers @('u1')
+        $check = Invoke-CaWithPolicies -Policies @($browser,$except) | Where-Object { $_.Setting -eq 'MFA Required for All Users' }
+        $check.Status | Should -Be 'Review'
+        $check.CurrentValue | Should -Match 'mobile and desktop clients.*excludes 1 user'
+    }
+
+    It 'does not treat risk-limited blocks as blanket legacy coverage' {
+        $policy = New-ScopePolicy -Name 'high risk only' -Grant @('block')
+        $policy.conditions.signInRiskLevels = @('high')
+        $check = Invoke-CaWithPolicies -Policies @($policy) | Where-Object { $_.Setting -eq 'Legacy Authentication Blocked' }
+        $check.Status | Should -Be 'Review'
+        ($check.Evidence | ConvertFrom-Json).ReviewReason | Should -Be 'Scope'
+        $check.CurrentValue | Should -Match 'specific risk levels'
     }
 
     It 'reports Review for a legacy-auth block aimed at selected users' {

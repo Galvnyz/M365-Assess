@@ -6,7 +6,7 @@ reportViews.areas = model => PT_TILE_DEFS.map(({id, label}) => ({
 }));
 const pageLabels = {
   briefing: 'Briefing', actions: 'Actions', explore: 'Explore',
-  compliance: 'Compliance', changes: 'Changes', assessment: 'Assessment',
+  'conditional-access': 'Conditional Access', compliance: 'Compliance', changes: 'Changes', assessment: 'Assessment',
 };
 const reportTabs = ['finding', 'evidence', 'mappings', 'history'];
 const appearance = window.reportAppearance;
@@ -24,6 +24,19 @@ const iconPaths = {
   calendar: 'M4 6h16v15H4zM4 10h16M8 3v5M16 3v5',
   clock: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 6v6l4 2',
   lock: 'M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v3',
+  checkCircle: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M7 12l3.5 3.5L17 9',
+  ban: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M5 5l14 14',
+  warning: 'M11 4q1-2 2 0l9 15q1 2-1 2H3q-2 0-1-2zM12 10v4m0 3v.2',
+  verify: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M9 9a3 3 0 1 1 4 3q-1 .4-1 2m0 3v.2',
+  preview: 'M2 12Q12-3 22 12Q12 27 2 12M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
+  choice: 'M12 21v-5q0-4-4-6L4 6m0 5V6h5m3 10q0-4 4-6l4-4m-5 0h5v5',
+  partial: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 2v20M12 7h8m-8 5h10m-10 5h8',
+  groups: 'M13 8a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0M2 20v-1q0-5 7.5-5t7.5 5v1M16 5a3 3 0 0 1 0 6m2 3q4 1 4 5v1',
+  shield: 'M12 2 3.5 5v6q0 7 8.5 11 8.5-4 8.5-11V5zM8 12l3 3 5-6',
+  browser: 'M3 4h18v16H3zM3 9h18M6 6.5h.1m3 0h.1',
+  devices: 'M12 17H3V4h17v4M9 17v3m-3 0h6m3-9h7v10h-7z',
+  sync: 'M3 10a9 9 0 0 1 16-4l2 3m0-6v6h-6m6 5a9 9 0 0 1-16 4l-2-3m0 6v-6h6',
+  minus: 'M5 12h14',
 };
 
 function ShellIcon({name, size = 18}) {

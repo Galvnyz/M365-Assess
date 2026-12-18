@@ -69,15 +69,15 @@ Describe 'Get-ConditionalAccessReport' {
 
         # Run the collector
         . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
-        $result = & "$PSScriptRoot/../../src/M365-Assess/Entra/Get-ConditionalAccessReport.ps1"
+        $script:policyRows = & "$PSScriptRoot/../../src/M365-Assess/Entra/Get-ConditionalAccessReport.ps1"
     }
 
     It 'Returns a non-empty policy report' {
-        $result | Should -Not -BeNullOrEmpty
+        $script:policyRows | Should -Not -BeNullOrEmpty
     }
 
     It 'Output has expected properties' {
-        $first = $result | Select-Object -First 1
+        $first = $script:policyRows | Select-Object -First 1
         $first.PSObject.Properties.Name | Should -Contain 'DisplayName'
         $first.PSObject.Properties.Name | Should -Contain 'State'
         $first.PSObject.Properties.Name | Should -Contain 'IncludeUsers'
@@ -86,11 +86,11 @@ Describe 'Get-ConditionalAccessReport' {
     }
 
     It 'Returns one row per policy' {
-        @($result).Count | Should -Be 2
+        @($script:policyRows).Count | Should -Be 2
     }
 
     It 'Flattens session controls correctly' {
-        $mfaPolicy = $result | Where-Object { $_.DisplayName -eq 'Require MFA for Admins' }
+        $mfaPolicy = $script:policyRows | Where-Object { $_.DisplayName -eq 'Require MFA for Admins' }
         $mfaPolicy.SessionControls | Should -Match 'SignInFrequency'
     }
 }
@@ -106,12 +106,28 @@ Describe 'Get-ConditionalAccessReport - Edge Cases' {
         BeforeAll {
             Mock Get-MgIdentityConditionalAccessPolicy { return @() }
             . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
-            $result = & "$PSScriptRoot/../../src/M365-Assess/Entra/Get-ConditionalAccessReport.ps1"
         }
 
         It 'Returns empty result without error' {
+            $result = & "$PSScriptRoot/../../src/M365-Assess/Entra/Get-ConditionalAccessReport.ps1"
             $result | Should -BeNullOrEmpty
         }
+    }
+
+    It 'uses SDK wire data so default guest and device objects do not create restrictions' {
+        Mock Get-MgIdentityConditionalAccessPolicy {
+            $sdkPolicy = [PSCustomObject]@{ Conditions = @{ Devices = @{}; Users = @{ ExcludeGuestsOrExternalUsers = @{} } } }
+            $sdkPolicy | Add-Member -MemberType ScriptMethod -Name ToJsonString -Value {
+                '{"id":"one","displayName":"Baseline","state":"enabled","conditions":{"users":{"includeUsers":["All"]},"applications":{"includeApplications":["All"]},"clientAppTypes":["all"]},"grantControls":{"builtInControls":["mfa"]}}'
+            } -PassThru
+        }
+        . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
+        $row = & "$PSScriptRoot/../../src/M365-Assess/Entra/Get-ConditionalAccessReport.ps1"
+        $detail = $row.PolicyDetails | ConvertFrom-Json -AsHashtable
+        $detail.excludeGuests | Should -BeNullOrEmpty
+        $detail.restrictions.Count | Should -Be 0
+        $detail.controls | Should -Be @('mfa')
+        $detail.assignments.includeUsers | Should -Be @('All')
     }
 
     Context 'when policies reuse user IDs and a lookup is forbidden' {
@@ -133,9 +149,9 @@ Describe 'Get-ConditionalAccessReport - Edge Cases' {
                 }
             }
             . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
-            $result = & "$PSScriptRoot/../../src/M365-Assess/Entra/Get-ConditionalAccessReport.ps1"
         }
         It 'batches unique references while preserving unresolved IDs and All' {
+            $result = & "$PSScriptRoot/../../src/M365-Assess/Entra/Get-ConditionalAccessReport.ps1"
             @($result).Count | Should -Be 2
             $result[0].IncludeUsers | Should -Match 'All'
             $result[0].IncludeUsers | Should -Match 'admin@contoso.com'
