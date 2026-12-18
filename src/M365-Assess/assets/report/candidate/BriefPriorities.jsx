@@ -88,6 +88,11 @@ const BriefPriorities = (() => {
     });
   }
   function reason(group, next) {
+    if (group.pinned) return (group.email === 'major'
+      ? 'A missing or permissive SPF record, or a DMARC record that is missing or at p=none, lets others send mail as your domain.'
+      : 'These gaps do not allow direct spoofing, and each fix is usually a quick DNS change.') +
+      ' Email DNS gaps are placed ' + ['first','second','third'][group.slot] +
+      ' for their return on little effort, never above the most severe group. They include checks from every roadmap lane.';
     if (!next) return group.distinct
       ? 'The highest severity comes from ' + briefCheckCount(group.distinct) + ' with a failure or warning.'
       : 'The highest severity comes from a check awaiting manual review.';
@@ -103,10 +108,48 @@ const BriefPriorities = (() => {
     if (index === 5) return 'A failure takes precedence over a warning when the other risk factors match.';
     return 'The risk signals are tied. A stable group ID sets the display order.';
   }
-  return {rank, reason};
+  // Email DNS gaps are one grouped priority from every lane: they are usually
+  // quick DNS changes with a good return. Placement rule (agreed Dec 2026):
+  // never above the most severe group; second when a sending domain can be
+  // spoofed (SPF or DMARC open) or several checks are open; otherwise third.
+  const emailDns = {
+    key: 'email-dns', match: id => /^DNS-/i.test(id),
+    // SPF-001 fails only when a record is missing; SPF-002 fails on +all, ?all,
+    // no all, duplicate records or too many lookups. DMARC fails when missing or
+    // at p=none; its Warning means some domains are at quarantine, which enforces.
+    spoofing: row => row.status === 'Fail' && ['DNS-SPF-001','DNS-SPF-002','DNS-DMARC-001'].includes(base(row)),
+    // Few tenants publish MTA-STS, so it never counts toward several open checks.
+    counted: row => base(row) !== 'DNS-MTASTS-001',
+    several: 2, slots: {major: 1, minor: 2},
+    label: 'Email authentication', headline: 'Fix email authentication records',
+    impact: 'Missing or weak SPF, DKIM and DMARC records let others send mail as your domains and hurt delivery.',
+    guidance: 'Most fixes are DNS records for your mail domains. Move DMARC to enforcement in stages: p=none with reporting, then quarantine, then reject.',
+  };
+  function email(rows) {
+    if (!rows.length) return null;
+    const group = describe(emailDns.key, [...rows]);
+    const major = rows.some(emailDns.spoofing) ||
+      new Set(rows.filter(emailDns.counted).map(base)).size >= emailDns.several;
+    return {...group, label: emailDns.label, headline: emailDns.headline, impact: emailDns.impact,
+      guidance: emailDns.guidance, grouped: true, email: major ? 'major' : 'minor', showCurrent: true};
+  }
+  // Insert the email group into ranked groups. It keeps its natural place
+  // when that is at or above the rule's slot, and is first only on merit.
+  function place(groups, group) {
+    if (!group) return groups;
+    const natural = groups.findIndex(other => {
+      const index = difference(group,other);
+      return index < 0 ? compare(group.key,other.key) < 0 : group.rank[index] < other.rank[index];
+    });
+    const rule = Math.min(groups.length, emailDns.slots[group.email]);
+    const slot = natural >= 0 && natural <= rule ? natural : rule;
+    const placed = {...group, pinned: slot !== natural && slot > 0, slot};
+    return [...groups.slice(0,slot), placed, ...groups.slice(slot)];
+  }
+  return {rank, reason, email, place, isEmail: emailDns.match};
 })();
 
-function BriefChecks({rows, openFinding, showDomain = false}) {
+function BriefChecks({rows, openFinding, showDomain = false, showCurrent = false}) {
   const batch = 25;
   const [limit, setLimit] = useState(batch);
   const list = useRef(null);
@@ -119,7 +162,8 @@ function BriefChecks({rows, openFinding, showDomain = false}) {
     <div className="brief-evidence" ref={list}>
       {rows.slice(0,limit).map(row => <button key={row.instanceId} onClick={() => inspect(row)}>
         <span className={'brief-' + row.status}>{row.status}</span>
-        <span><span className="sr">View finding for </span>{row.setting || row.checkId}{row.criticalExposure === true && <small>Critical exposure</small>}</span>
+        <span><span className="sr">View finding for </span>{row.setting || row.checkId}{row.criticalExposure === true && <small>Critical exposure</small>}
+          {showCurrent && row.current && <small>{row.current}</small>}</span>
         {showDomain ? <span>{row.domain || row.section}</span> : <span className="brief-level">{row.severity || 'Unrated'}</span>}
         <ShellIcon name="forward" size={14}/>
       </button>)}
@@ -147,7 +191,7 @@ function BriefPriority({id, group, next, index, openFinding}) {
         <p><strong>Why this priority?</strong> {BriefPriorities.reason(group,next)}
           {!group.distinct && next && ' The highest severity requires verification.'}</p>
         {group.grouped && <p>{group.guidance}</p>}
-        <BriefChecks {...{rows, openFinding}}/>
+        <BriefChecks {...{rows, openFinding}} showCurrent={!!group.showCurrent}/>
       </div>
     </details>
   </article>;

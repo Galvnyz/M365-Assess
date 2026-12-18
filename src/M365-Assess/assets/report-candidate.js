@@ -2973,6 +2973,7 @@ const BriefPriorities = (() => {
     });
   }
   function reason(group, next) {
+    if (group.pinned) return (group.email === 'major' ? 'A missing or permissive SPF record, or a DMARC record that is missing or at p=none, lets others send mail as your domain.' : 'These gaps do not allow direct spoofing, and each fix is usually a quick DNS change.') + ' Email DNS gaps are placed ' + ['first', 'second', 'third'][group.slot] + ' for their return on little effort, never above the most severe group. They include checks from every roadmap lane.';
     if (!next) return group.distinct ? 'The highest severity comes from ' + briefCheckCount(group.distinct) + ' with a failure or warning.' : 'The highest severity comes from a check awaiting manual review.';
     const index = difference(group, next);
     if (index === 0) return 'The highest severity here is ' + group.level + ', compared with ' + next.level + ' for the next priority.';
@@ -2983,15 +2984,74 @@ const BriefPriorities = (() => {
     if (index === 5) return 'A failure takes precedence over a warning when the other risk factors match.';
     return 'The risk signals are tied. A stable group ID sets the display order.';
   }
+  // Email DNS gaps are one grouped priority from every lane: they are usually
+  // quick DNS changes with a good return. Placement rule (agreed Dec 2026):
+  // never above the most severe group; second when a sending domain can be
+  // spoofed (SPF or DMARC open) or several checks are open; otherwise third.
+  const emailDns = {
+    key: 'email-dns',
+    match: id => /^DNS-/i.test(id),
+    // SPF-001 fails only when a record is missing; SPF-002 fails on +all, ?all,
+    // no all, duplicate records or too many lookups. DMARC fails when missing or
+    // at p=none; its Warning means some domains are at quarantine, which enforces.
+    spoofing: row => row.status === 'Fail' && ['DNS-SPF-001', 'DNS-SPF-002', 'DNS-DMARC-001'].includes(base(row)),
+    // Few tenants publish MTA-STS, so it never counts toward several open checks.
+    counted: row => base(row) !== 'DNS-MTASTS-001',
+    several: 2,
+    slots: {
+      major: 1,
+      minor: 2
+    },
+    label: 'Email authentication',
+    headline: 'Fix email authentication records',
+    impact: 'Missing or weak SPF, DKIM and DMARC records let others send mail as your domains and hurt delivery.',
+    guidance: 'Most fixes are DNS records for your mail domains. Move DMARC to enforcement in stages: p=none with reporting, then quarantine, then reject.'
+  };
+  function email(rows) {
+    if (!rows.length) return null;
+    const group = describe(emailDns.key, [...rows]);
+    const major = rows.some(emailDns.spoofing) || new Set(rows.filter(emailDns.counted).map(base)).size >= emailDns.several;
+    return {
+      ...group,
+      label: emailDns.label,
+      headline: emailDns.headline,
+      impact: emailDns.impact,
+      guidance: emailDns.guidance,
+      grouped: true,
+      email: major ? 'major' : 'minor',
+      showCurrent: true
+    };
+  }
+  // Insert the email group into ranked groups. It keeps its natural place
+  // when that is at or above the rule's slot, and is first only on merit.
+  function place(groups, group) {
+    if (!group) return groups;
+    const natural = groups.findIndex(other => {
+      const index = difference(group, other);
+      return index < 0 ? compare(group.key, other.key) < 0 : group.rank[index] < other.rank[index];
+    });
+    const rule = Math.min(groups.length, emailDns.slots[group.email]);
+    const slot = natural >= 0 && natural <= rule ? natural : rule;
+    const placed = {
+      ...group,
+      pinned: slot !== natural && slot > 0,
+      slot
+    };
+    return [...groups.slice(0, slot), placed, ...groups.slice(slot)];
+  }
   return {
     rank,
-    reason
+    reason,
+    email,
+    place,
+    isEmail: emailDns.match
   };
 })();
 function BriefChecks({
   rows,
   openFinding,
-  showDomain = false
+  showDomain = false,
+  showCurrent = false
 }) {
   const batch = 25;
   const [limit, setLimit] = useState(batch);
@@ -3011,7 +3071,7 @@ function BriefChecks({
     className: 'brief-' + row.status
   }, row.status), /*#__PURE__*/React.createElement("span", null, /*#__PURE__*/React.createElement("span", {
     className: "sr"
-  }, "View finding for "), row.setting || row.checkId, row.criticalExposure === true && /*#__PURE__*/React.createElement("small", null, "Critical exposure")), showDomain ? /*#__PURE__*/React.createElement("span", null, row.domain || row.section) : /*#__PURE__*/React.createElement("span", {
+  }, "View finding for "), row.setting || row.checkId, row.criticalExposure === true && /*#__PURE__*/React.createElement("small", null, "Critical exposure"), showCurrent && row.current && /*#__PURE__*/React.createElement("small", null, row.current)), showDomain ? /*#__PURE__*/React.createElement("span", null, row.domain || row.section) : /*#__PURE__*/React.createElement("span", {
     className: "brief-level"
   }, row.severity || 'Unrated'), /*#__PURE__*/React.createElement(ShellIcon, {
     name: "forward",
@@ -3058,7 +3118,8 @@ function BriefPriority({
     className: "brief-reason"
   }, /*#__PURE__*/React.createElement("p", null, /*#__PURE__*/React.createElement("strong", null, "Why this priority?"), " ", BriefPriorities.reason(group, next), !group.distinct && next && ' The highest severity requires verification.'), group.grouped && /*#__PURE__*/React.createElement("p", null, group.guidance), /*#__PURE__*/React.createElement(BriefChecks, {
     rows,
-    openFinding
+    openFinding,
+    showCurrent: !!group.showCurrent
   }))));
 }
 function BriefCritical({
@@ -3140,13 +3201,18 @@ const ReportBriefing = (() => {
     const lane = ['now', 'soon', 'later'].find(l => visible.some(r => r.effectiveLane === l));
     const selected = ranked(visible.filter(r => r.effectiveLane === lane));
     const rankedGroups = BriefPriorities.rank(selected);
-    const priorities = rankedGroups.slice(0, 3);
+    // Email DNS gaps form one group drawn from every lane (see BriefPriorities).
+    const isEmail = r => BriefPriorities.isEmail(r.checkId);
+    const order = BriefPriorities.place(BriefPriorities.rank(selected.filter(r => !isEmail(r))), BriefPriorities.email(ranked(visible.filter(isEmail))));
+    const priorities = order.slice(0, 3);
+    // Explain each place against the next ranked group, skipping a placed email group.
+    const after = order.map((group, i) => order.slice(i + 1).find(next => !next.pinned));
     return {
       lane,
       selected,
       hidden: model.open.length - visible.length,
       priorities,
-      nextPriority: rankedGroups[3],
+      after,
       hunt: hunt(model),
       critical: rankedGroups.flatMap(group => group.rows.filter(row => row.severity === 'critical')),
       observed: rows.filter(r => ['Fail', 'Warning', 'Pass'].includes(r.status)),
@@ -3422,7 +3488,7 @@ function Briefing({
     className: "brief-scope"
   }, /*#__PURE__*/React.createElement("span", {
     className: "eyebrow"
-  }, "Top priority"), /*#__PURE__*/React.createElement("span", null, selected.length === 1 ? 'Only open check' : lead.ids.length + ' of ' + selected.length + ' open checks', " in the ", briefLanes[lane], " lane")) : /*#__PURE__*/React.createElement("p", {
+  }, "Top priority"), /*#__PURE__*/React.createElement("span", null, lead.key === 'email-dns' ? briefCheckCount(lead.ids.length) + ' across all lanes' : (selected.length === 1 ? 'Only open check' : lead.ids.length + ' of ' + selected.length + ' open checks') + ' in the ' + briefLanes[lane] + ' lane')) : /*#__PURE__*/React.createElement("p", {
     className: "eyebrow"
   }, "Executive briefing"), /*#__PURE__*/React.createElement("h1", null, lead ? lead.headline : !totals.total ? 'No configuration checks recorded' : hidden ? 'All open work is hidden' : incomplete ? 'Review assessment coverage' : 'No configuration actions open'), lead?.grouped ? /*#__PURE__*/React.createElement("p", null, lead.guidance) : first ? /*#__PURE__*/React.createElement("p", null, verb[first.status], " · ", first.severity || 'Unrated', " severity · ", first.domain || first.section, ".", ' ', first.remediation && first.remediation.length <= 170 ? first.remediation : 'Review the observations and recommended settings.') : /*#__PURE__*/React.createElement("p", null, totals.scored ? totals.counts.Pass + ' of ' + totals.scored + ' scored checks passed.' : 'No observed pass rate is available.', ' ', collection.scope), /*#__PURE__*/React.createElement("div", {
     className: "flex"
@@ -3455,7 +3521,7 @@ function Briefing({
     key: group.key,
     group: group,
     id: i === 0 ? priorityId : undefined,
-    next: priorities[i + 1] || stats.nextPriority,
+    next: stats.after[i],
     index: i,
     openFinding: openFinding
   })), stats.critical.length > 0 && /*#__PURE__*/React.createElement(BriefCritical, {
