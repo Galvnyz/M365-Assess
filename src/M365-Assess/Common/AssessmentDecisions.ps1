@@ -110,9 +110,12 @@ function Get-AssessmentCollectionState {
     param([AllowEmptyCollection()][object[]]$Summary, [AllowEmptyCollection()][object[]]$Findings)
     $collectors = @($Summary | Select-Object Section, Collector, Status, Items, Error)
     $unavailable = @($Findings | Where-Object { $_.Status -in @('Unknown','Skipped','NotLicensed') }).Count
+    # Not licensed checks count as unavailable but don't make the run Incomplete:
+    # a missing licence is a tenant condition, not missing collection (#1231).
+    $notCollected = @($Findings | Where-Object { $_.Status -in @('Unknown','Skipped') }).Count
     $incomplete = @($collectors | Where-Object { $_.Status -ne 'Complete' -or $_.Error }).Count
     return [ordered]@{
-        state = if ($collectors.Count -eq 0) { 'Unspecified' } elseif ($incomplete -or $unavailable) { 'Incomplete' } else { 'Complete' }
+        state = if ($collectors.Count -eq 0) { 'Unspecified' } elseif ($incomplete -or $notCollected) { 'Incomplete' } else { 'Complete' }
         scope = 'Requested collectors only; completeness does not establish compliance.'
         unavailableFindings = $unavailable
         incompleteCollectors = $incomplete

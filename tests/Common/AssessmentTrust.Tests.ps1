@@ -132,6 +132,14 @@ Describe 'Evidence output contracts' {
         $summary=@([PSCustomObject]@{Collector='Fixture';Status='Complete';Items=1;Error='GraphCollectionIncomplete'})
         (Get-AssessmentCollectionState -Summary $summary -Findings @()).state | Should -Be 'Incomplete'
     }
+    It 'keeps a run Complete when checks are only not licensed (#1231)' {
+        $summary=@([PSCustomObject]@{Collector='Fixture';Status='Complete';Items=2;Error=''})
+        $findings=@([PSCustomObject]@{Status='NotLicensed'},[PSCustomObject]@{Status='Pass'})
+        $state=Get-AssessmentCollectionState -Summary $summary -Findings $findings
+        $state.state | Should -Be 'Complete'
+        $state.unavailableFindings | Should -Be 1
+        (Get-AssessmentCollectionState -Summary $summary -Findings @([PSCustomObject]@{Status='Unknown'})).state | Should -Be 'Incomplete'
+    }
 }
 Describe 'Conservative Conditional Access evidence' {
     BeforeEach {
