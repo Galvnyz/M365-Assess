@@ -208,6 +208,12 @@ function Build-ReportDataJson {
                      } else { @() }
         $impact     = if ($regEntry) { $regEntry.impact }    else { $null }
         $rationale  = if ($regEntry) { $regEntry.rationale } else { $null }
+        # Checks without a narrative rationale (the compromise indicators among
+        # them) still carry a one-line reason in impactRating; use it so the
+        # report can say why a result matters.
+        if (-not $rationale -and $regEntry -and $regEntry.impactRating -and $regEntry.impactRating.rationale) {
+            $rationale = [string]$regEntry.impactRating.rationale
+        }
         # D1 #785 -- structured evidence schema. Emit a typed object so the React
         # appendix can render a per-field table; preserve legacy free-form Evidence
         # blob under .raw for backwards compat with collectors that haven't migrated.

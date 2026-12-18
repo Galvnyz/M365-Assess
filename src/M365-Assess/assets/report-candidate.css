@@ -434,6 +434,21 @@ kbd { background: var(--soft); padding: 2px 5px; border-radius: 4px; font-size: 
   .brief-legend button { grid-template-columns: minmax(0,1fr) auto }
   .brief-strip { grid-template-columns: minmax(0,1fr) }
 }
+.hunt-card > summary { font-weight: 600 }
+.hunt-card .hunt-lead { font-size: 1.05rem; font-weight: 600; color: var(--ink) }
+.hunt-part { display: grid; gap: 4px; width: 100%; max-width: 75ch }
+.hunt-part:has(table) { max-width: none }
+.hunt-part h3 { margin: 6px 0 0; font-size: .78rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted) }
+.hunt-part p { margin: 0 }
+.hunt-same { color: var(--sub); font-size: .875rem }
+.brief-detail .hunt-table :is(th,td) { min-width: 0; vertical-align: top }
+.hunt-table .hunt-time { white-space: nowrap; font-variant-numeric: tabular-nums }
+.hunt-table .hunt-detail { min-width: 18rem }
+.hunt-table :is(.hunt-actor,.hunt-target) { overflow-wrap: anywhere; min-width: 10rem }
+.hunt-table .hunt-ipaddress { overflow-wrap: anywhere; font-variant-numeric: tabular-nums }
+.hunt-scope { color: var(--sub); font-size: .875rem; width: 100% }
+.hunt-scope summary { cursor: pointer; color: var(--ink) }
+.hunt-scope p { margin: 6px 0 0; max-width: 75ch }
 
 .changes-page, .change-history, .change-list, .change-trend { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space); overflow-wrap: anywhere }
 .changes-page h1 { margin-top: 6px }

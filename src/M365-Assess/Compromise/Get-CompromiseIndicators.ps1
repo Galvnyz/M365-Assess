@@ -228,6 +228,46 @@ function Get-AuditModifiedValue {
     return @($values)
 }
 
+function Get-AuditAddedScope {
+    <#
+    .SYNOPSIS
+        Returns the permissions an audit event added, matched against a pattern.
+    .DESCRIPTION
+        A grant's newValue holds every scope on the grant after the change, not
+        only the new ones, and "Consent to application" writes the before and
+        after state into one value ("[old] => [new]"). Scopes present before
+        the change are subtracted, so a re-consent does not report scopes that
+        were already granted.
+    #>
+    [CmdletBinding()]
+    [OutputType([string[]])]
+    param(
+        [Parameter(Mandatory)]
+        [object]$AuditEvent,
+
+        [Parameter(Mandatory)]
+        [string]$Pattern
+    )
+
+    $before = [System.Collections.Generic.List[string]]::new()
+    $after = [System.Collections.Generic.List[string]]::new()
+    foreach ($target in @(Get-AuditValue -Item $AuditEvent -Name 'targetResources')) {
+        foreach ($modified in @(Get-AuditValue -Item $target -Name 'modifiedProperties')) {
+            if ($null -eq $modified) { continue }
+            $newText = "$(Get-AuditValue -Item $modified -Name 'newValue')"
+            $oldText = "$(Get-AuditValue -Item $modified -Name 'oldValue')"
+            $arrow = $newText.IndexOf('=>')
+            if ($arrow -ge 0) {
+                $oldText = "$oldText $($newText.Substring(0, $arrow))"
+                $newText = $newText.Substring($arrow + 2)
+            }
+            foreach ($match in [regex]::Matches($oldText, $Pattern)) { $before.Add($match.Value) }
+            foreach ($match in [regex]::Matches($newText, $Pattern)) { $after.Add($match.Value) }
+        }
+    }
+    return @($after | Select-Object -Unique | Where-Object { $_ -notin $before })
+}
+
 function ConvertTo-AuditIndicator {
     <#
     .SYNOPSIS
@@ -240,7 +280,10 @@ function ConvertTo-AuditIndicator {
         [object]$AuditEvent,
 
         [Parameter(Mandatory)]
-        [string]$Detail
+        [string]$Detail,
+
+        [Parameter()]
+        [string]$TargetText
     )
 
     $initiatedBy = Get-AuditValue -Item $AuditEvent -Name 'initiatedBy'
@@ -259,13 +302,103 @@ function ConvertTo-AuditIndicator {
     }
 
     [PSCustomObject][ordered]@{
-        Time      = "$(Get-AuditValue -Item $AuditEvent -Name 'activityDateTime')"
+        Time      = ConvertTo-IndicatorTime -Value (Get-AuditValue -Item $AuditEvent -Name 'activityDateTime')
         Actor     = "$actor"
-        Target    = (@($targetNames | Select-Object -Unique) -join ', ')
+        Target    = if ($TargetText) { $TargetText } else { (@($targetNames | Select-Object -Unique) -join ', ') }
         Detail    = $Detail
         IpAddress = "$(Get-AuditValue -Item $user -Name 'ipAddress')"
         Activity  = "$(Get-AuditValue -Item $AuditEvent -Name 'activityDisplayName')"
         Result    = "$(Get-AuditValue -Item $AuditEvent -Name 'result')"
+    }
+}
+
+function Get-AuditOwnerChange {
+    <#
+    .SYNOPSIS
+        Names the new owner and the owned object of an "Add owner to ..." event.
+    .DESCRIPTION
+        The owned application or service principal often has no display name
+        on its target entry; Entra records it in the modified properties
+        (Application.DisplayName / ServicePrincipal.DisplayName) instead, so
+        those are read first. An owner can be a user or a service principal.
+        SelfAdded is true when the initiating account is the new owner.
+    .PARAMETER Kind
+        'application' or 'service principal'.
+    #>
+    [CmdletBinding()]
+    [OutputType([PSCustomObject])]
+    param(
+        [Parameter(Mandatory)]
+        [object]$AuditEvent,
+
+        [Parameter(Mandatory)]
+        [string]$Kind
+    )
+
+    # A service principal display name is sometimes recorded as its list of
+    # service principal names ("<appId>,api://..."); show the app ID instead.
+    $readable = {
+        param($text)
+        $text = "$text".Trim()
+        if ($text -match '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})\s*(,|$)') { return "app ID $($Matches[1])" }
+        return $text
+    }
+
+    $prefix = if ($Kind -eq 'service principal') { 'ServicePrincipal' } else { 'Application' }
+    $objectName = @(Get-AuditModifiedValue -AuditEvent $AuditEvent -PropertyName "$prefix.DisplayName") | Where-Object { $_ } | Select-Object -First 1
+    $objectId = "$(@(Get-AuditModifiedValue -AuditEvent $AuditEvent -PropertyName "$prefix.ObjectID") | Where-Object { $_ } | Select-Object -First 1)".ToLowerInvariant()
+
+    $owner = $null
+    $others = [System.Collections.Generic.List[object]]::new()
+    foreach ($target in @(Get-AuditValue -Item $AuditEvent -Name 'targetResources') | Where-Object { $null -ne $_ }) {
+        $entry = [PSCustomObject]@{
+            Type = "$(Get-AuditValue -Item $target -Name 'type')"
+            Upn  = "$(Get-AuditValue -Item $target -Name 'userPrincipalName')"
+            Name = "$(Get-AuditValue -Item $target -Name 'displayName')"
+            Id   = "$(Get-AuditValue -Item $target -Name 'id')".ToLowerInvariant()
+        }
+        if (-not $owner -and ($entry.Upn -or $entry.Type -eq 'User')) { $owner = $entry } else { $others.Add($entry) }
+    }
+    if (-not $owner) {
+        # Entra lists the new owner before the object it now owns.
+        $owner = if ($objectId) { $others | Where-Object { $_.Id -and $_.Id -ne $objectId } | Select-Object -First 1 }
+                 elseif ($others.Count -gt 1) { $others[0] }
+        if ($owner) { [void]$others.Remove($owner) }
+    }
+    if (-not $objectName) {
+        $object = if ($objectId) { $others | Where-Object { $_.Id -eq $objectId } | Select-Object -First 1 } else { $others | Select-Object -First 1 }
+        if (-not $object) { $object = $others | Select-Object -First 1 }
+        if ($object) { $objectName = if ($object.Name) { & $readable $object.Name } elseif ($objectId) { $objectId } else { $object.Id } }
+        elseif ($objectId) { $objectName = $objectId }
+    }
+
+    $ownerName = ''
+    if ($owner) {
+        $ownerName = if ($owner.Upn) { $owner.Upn }
+                     elseif ($owner.Name) { & $readable $owner.Name }
+                     else { $owner.Id }
+        if ($owner.Type -eq 'ServicePrincipal' -and $ownerName -notmatch '^app ID ') { $ownerName = "service principal '$ownerName'" }
+        elseif ($owner.Type -eq 'ServicePrincipal') { $ownerName = "the service principal for $ownerName" }
+    }
+
+    $initiatedBy = Get-AuditValue -Item $AuditEvent -Name 'initiatedBy'
+    $actorUser = Get-AuditValue -Item $initiatedBy -Name 'user'
+    $actorApp = Get-AuditValue -Item $initiatedBy -Name 'app'
+    $actorIds = @(
+        "$(Get-AuditValue -Item $actorUser -Name 'id')"
+        "$(Get-AuditValue -Item $actorApp -Name 'servicePrincipalId')"
+    ) | Where-Object { $_ } | ForEach-Object { $_.ToLowerInvariant() }
+    $actorUpn = "$(Get-AuditValue -Item $actorUser -Name 'userPrincipalName')"
+    $actorAppName = "$(Get-AuditValue -Item $actorApp -Name 'displayName')"
+    $selfAdded = [bool]($owner -and (
+            ($owner.Id -and $owner.Id -in $actorIds) -or
+            ($owner.Upn -and $actorUpn -and $owner.Upn -eq $actorUpn) -or
+            ($owner.Type -eq 'ServicePrincipal' -and $owner.Name -and $actorAppName -and $owner.Name -eq $actorAppName)))
+
+    [PSCustomObject]@{
+        OwnerName  = $ownerName
+        ObjectName = "$objectName"
+        SelfAdded  = $selfAdded
     }
 }
 
@@ -384,12 +517,60 @@ function Get-AuditTime {
         [object]$AuditEvent
     )
 
-    $value = Get-AuditValue -Item $AuditEvent -Name 'activityDateTime'
-    if ($value -is [datetime]) { return $value.ToUniversalTime() }
+    return ConvertTo-UtcDateTime -Value (Get-AuditValue -Item $AuditEvent -Name 'activityDateTime')
+}
+
+function ConvertTo-UtcDateTime {
+    <#
+    .SYNOPSIS
+        Converts a service timestamp to a UTC DateTime, or $null.
+    .DESCRIPTION
+        Graph, Identity Protection and unified audit log timestamps are UTC.
+        A DateTime without a kind (what ConvertFrom-Json gives for an ISO
+        string with no zone) is treated as UTC rather than shifted as if it
+        were local time.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter()]
+        [AllowNull()]
+        [object]$Value
+    )
+
+    if ($null -eq $Value) { return $null }
+    if ($Value -is [datetimeoffset]) { return $Value.UtcDateTime }
+    if ($Value -is [datetime]) {
+        if ($Value.Kind -eq [System.DateTimeKind]::Unspecified) { return [datetime]::SpecifyKind($Value, [System.DateTimeKind]::Utc) }
+        return $Value.ToUniversalTime()
+    }
+    $text = "$Value".Trim()
+    if (-not $text) { return $null }
     $parsed = [datetime]::MinValue
     $styles = [System.Globalization.DateTimeStyles]::AdjustToUniversal -bor [System.Globalization.DateTimeStyles]::AssumeUniversal
-    if ([datetime]::TryParse("$value", [System.Globalization.CultureInfo]::InvariantCulture, $styles, [ref]$parsed)) { return $parsed }
+    if ([datetime]::TryParse($text, [System.Globalization.CultureInfo]::InvariantCulture, $styles, [ref]$parsed)) { return $parsed }
     return $null
+}
+
+function ConvertTo-IndicatorTime {
+    <#
+    .SYNOPSIS
+        Formats a service timestamp as ISO 8601 UTC (yyyy-MM-ddTHH:mm:ssZ).
+    .DESCRIPTION
+        Indicator times are shown to people in other time zones and read by
+        the report, so they carry an explicit zone instead of the culture's
+        date format. Returns '' when the value is empty or unreadable.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param(
+        [Parameter()]
+        [AllowNull()]
+        [object]$Value
+    )
+
+    $utc = ConvertTo-UtcDateTime -Value $Value
+    if ($null -eq $utc) { return '' }
+    return $utc.ToString('yyyy-MM-ddTHH:mm:ssZ', [System.Globalization.CultureInfo]::InvariantCulture)
 }
 
 function Get-AuditPrincipal {
@@ -407,14 +588,31 @@ function Get-AuditPrincipal {
         [object]$AuditEvent
     )
 
-    $user = Get-AuditValue -Item (Get-AuditValue -Item $AuditEvent -Name 'initiatedBy') -Name 'user'
+    $initiatedBy = Get-AuditValue -Item $AuditEvent -Name 'initiatedBy'
+    $user = Get-AuditValue -Item $initiatedBy -Name 'user'
+    $app = Get-AuditValue -Item $initiatedBy -Name 'app'
     $target = @(Get-AuditValue -Item $AuditEvent -Name 'targetResources') | Where-Object { $null -ne $_ } | Select-Object -First 1
-    [PSCustomObject]@{
-        ActorUpn  = "$(Get-AuditValue -Item $user -Name 'userPrincipalName')".ToLowerInvariant()
-        ActorId   = "$(Get-AuditValue -Item $user -Name 'id')".ToLowerInvariant()
-        TargetUpn = "$(Get-AuditValue -Item $target -Name 'userPrincipalName')".ToLowerInvariant()
-        TargetId  = "$(Get-AuditValue -Item $target -Name 'id')".ToLowerInvariant()
+    $principal = [PSCustomObject]@{
+        ActorUpn   = "$(Get-AuditValue -Item $user -Name 'userPrincipalName')".ToLowerInvariant()
+        ActorId    = "$(Get-AuditValue -Item $user -Name 'id')".ToLowerInvariant()
+        ActorApp   = "$(Get-AuditValue -Item $app -Name 'displayName')"
+        ActorAppId = "$(Get-AuditValue -Item $app -Name 'servicePrincipalId')".ToLowerInvariant()
+        ActorKey   = ''
+        ActorLabel = ''
+        TargetUpn  = "$(Get-AuditValue -Item $target -Name 'userPrincipalName')".ToLowerInvariant()
+        TargetId   = "$(Get-AuditValue -Item $target -Name 'id')".ToLowerInvariant()
     }
+    # One comparable key and one readable name for whoever started the event:
+    # a user, or an application when no user was involved.
+    $principal.ActorKey = @($principal.ActorUpn, $principal.ActorId, $principal.ActorAppId, $principal.ActorApp.ToLowerInvariant()) |
+        Where-Object { $_ } | Select-Object -First 1
+    $principal.ActorLabel = if ($principal.ActorUpn) { $principal.ActorUpn }
+    elseif ($principal.ActorId) { $principal.ActorId }
+    elseif ($principal.ActorApp) { "the application '$($principal.ActorApp)'" }
+    elseif ($principal.ActorAppId) { "the application $($principal.ActorAppId)" }
+    else { 'an account the audit log does not name' }
+    if ($null -eq $principal.ActorKey) { $principal.ActorKey = '' }
+    return $principal
 }
 
 function ConvertFrom-AuditJson {
@@ -569,15 +767,25 @@ if ($Scope -in @('All', 'Mailbox')) {
     $hideFolderPattern = 'RSS|Conversation History|Junk|Deleted Items|Archive'
 
     $index = 0
+    $mailboxTimer = [System.Diagnostics.Stopwatch]::StartNew()
+    Write-Verbose "Reading inbox rules for $($mailboxes.Count) mailbox(es); Get-InboxRule runs once per mailbox."
     foreach ($mailbox in $mailboxes) {
         $index++
         $mailboxName = "$($mailbox.UserPrincipalName)"
         if (-not $mailboxName) { $mailboxName = "$($mailbox.PrimarySmtpAddress)" }
         if (-not $mailboxName) { $mailboxName = "$($mailbox.Identity)" }
 
-        if ($index % 25 -eq 0 -or $index -eq $mailboxes.Count) {
-            Write-Progress -Activity 'Compromise indicators: mailbox rules' -Status "$index of $($mailboxes.Count) mailboxes" -PercentComplete ([math]::Floor(($index / $mailboxes.Count) * 100))
+        # Get-InboxRule has no bulk form, so this loop takes about two seconds
+        # per mailbox. Report every mailbox with an estimate of the time left.
+        $elapsed = $mailboxTimer.Elapsed.TotalSeconds
+        $progress = @{
+            Id              = 51
+            Activity        = 'Compromise indicators: reading inbox rules (one mailbox at a time)'
+            Status          = "$index of $($mailboxes.Count) mailboxes"
+            PercentComplete = [math]::Floor((($index - 1) / [math]::Max(1, $mailboxes.Count)) * 100)
         }
+        if ($index -gt 1) { $progress['SecondsRemaining'] = [int](($elapsed / ($index - 1)) * ($mailboxes.Count - $index + 1)) }
+        Write-Progress @progress
 
         # ---- IOC-FORWARD-001: mailbox-level forwarding ----
         try {
@@ -664,7 +872,7 @@ if ($Scope -in @('All', 'Mailbox')) {
         }
     }
     if ($mailboxes.Count -gt 0) {
-        Write-Progress -Activity 'Compromise indicators: mailbox rules' -Completed
+        Write-Progress -Id 51 -Activity 'Compromise indicators: reading inbox rules (one mailbox at a time)' -Completed
     }
 
     $ruleCoverage = New-CollectionCoverage -Scope 'mailboxes' -Total $mailboxes.Count -Examined $rulesExamined -Errors (@($setupErrors) + @($ruleErrors))
@@ -849,12 +1057,43 @@ if ($Scope -in @('All', 'Directory')) {
         'Add delegated permission grant'
         'Add app role assignment to service principal'
     )
-    $consentHits = foreach ($auditEvent in $consentAudit.Events) {
-        $granted = (Get-AuditModifiedValue -AuditEvent $auditEvent) -join ' '
-        $matched = @([regex]::Matches($granted, $highImpactScope) | ForEach-Object { $_.Value } | Select-Object -Unique)
-        if ($matched.Count -gt 0) {
-            ConvertTo-AuditIndicator -AuditEvent $auditEvent -Detail "High-impact permission(s) granted: $($matched -join ', ')"
+    # One consent writes two or three events (the consent and the grant or
+    # app role assignment behind it). Each is reduced to the high-impact scopes
+    # it added, then folded into the consent by the same account within two
+    # minutes, so one approval is one row.
+    $consentWindowMinutes = 2
+    $consentRecords = [System.Collections.Generic.List[object]]::new()
+    $orderedConsentEvents = @($consentAudit.Events | Sort-Object -Property @{ Expression = { if (Test-AuditActivity -AuditEvent $_ -Name 'Consent to application') { 0 } else { 1 } } })
+    foreach ($auditEvent in $orderedConsentEvents) {
+        if (-not (Test-AuditSucceeded -AuditEvent $auditEvent)) { continue }
+        $added = @(Get-AuditAddedScope -AuditEvent $auditEvent -Pattern $highImpactScope)
+        $principal = Get-AuditPrincipal -AuditEvent $auditEvent
+        $when = Get-AuditTime -AuditEvent $auditEvent
+        $isConsent = Test-AuditActivity -AuditEvent $auditEvent -Name 'Consent to application'
+        $parent = $null
+        if (-not $isConsent -and $when) {
+            $parent = $consentRecords | Where-Object {
+                $_.IsConsent -and $_.ActorKey -eq $principal.ActorKey -and $_.Time -and
+                [math]::Abs(($_.Time - $when).TotalMinutes) -le $consentWindowMinutes
+            } | Select-Object -First 1
         }
+        if ($parent) {
+            foreach ($grantedScope in $added) { if ($grantedScope -notin $parent.Scopes) { $parent.Scopes.Add($grantedScope) } }
+            continue
+        }
+        $record = [PSCustomObject]@{
+            Event     = $auditEvent
+            IsConsent = $isConsent
+            ActorKey  = $principal.ActorKey
+            Time      = $when
+            Scopes    = [System.Collections.Generic.List[string]]::new()
+        }
+        foreach ($grantedScope in $added) { if ($grantedScope -notin $record.Scopes) { $record.Scopes.Add($grantedScope) } }
+        $consentRecords.Add($record)
+    }
+    $consentHits = foreach ($record in $consentRecords) {
+        if ($record.Scopes.Count -eq 0) { continue }
+        ConvertTo-AuditIndicator -AuditEvent $record.Event -Detail "High-impact permission(s) granted: $($record.Scopes -join ', ')"
     }
     $settingParams = @{
         CheckId            = 'IOC-CONSENT-001'
@@ -868,7 +1107,7 @@ if ($Scope -in @('All', 'Directory')) {
         Remediation        = 'For each grant, confirm who approved the application and why. If unexpected: remove the grant and the service principal in Entra admin center > Enterprise applications, revoke the sessions of the consenting user, and review what the application accessed.'
         EvidenceSource     = 'Graph /auditLogs/directoryAudits'
         PermissionRequired = 'AuditLog.Read.All, Directory.Read.All'
-        Limitations        = "$retentionNote Grants made before the window are not shown; the Enterprise App checks in the Identity section review standing permissions. $cleanResultNote"
+        Limitations        = "$retentionNote Only permissions added by each event are listed: a re-consent that adds nothing high-impact is not flagged, and the consent and the grant it writes are shown as one row. Grants made before the window are not shown; the Enterprise App checks in the Identity section review standing permissions. $cleanResultNote"
     }
     Add-IndicatorSetting @settingParams
 
@@ -934,41 +1173,33 @@ if ($Scope -in @('All', 'Directory')) {
     # An application owner can add credentials at any time, so a new owner is a
     # quieter route to the persistence IOC-SPCRED-001 looks for. Creating an app
     # registration makes the creator its owner; those events are expected and
-    # are left out when the same account created the application just before.
-    $ownerAudit = Get-DirectoryAuditEvent -Since $since -ActivityName @(
-        'Add owner to application'
-        'Add owner to service principal'
-        'Add application'
-    )
+    # are left out when the same account (user or application) created the
+    # application or service principal just before.
+    $creationActivity = @('Add application', 'Add service principal')
+    $ownerAudit = Get-DirectoryAuditEvent -Since $since -ActivityName (@(
+            'Add owner to application'
+            'Add owner to service principal'
+        ) + $creationActivity)
     $appCreated = @{}
     foreach ($auditEvent in $ownerAudit.Events) {
-        if (-not (Test-AuditActivity -AuditEvent $auditEvent -Name 'Add application')) { continue }
+        if (-not (Test-AuditActivity -AuditEvent $auditEvent -Name $creationActivity)) { continue }
         $principal = Get-AuditPrincipal -AuditEvent $auditEvent
         $createdAt = Get-AuditTime -AuditEvent $auditEvent
-        if ($principal.TargetId -and $createdAt) {
-            $appCreated["$($principal.TargetId)|$($principal.ActorId)|$($principal.ActorUpn)"] = $createdAt
+        if ($principal.TargetId -and $principal.ActorKey -and $createdAt) {
+            $appCreated["$($principal.TargetId)|$($principal.ActorKey)"] = $createdAt
         }
     }
     $ownerHits = foreach ($auditEvent in $ownerAudit.Events) {
-        if (Test-AuditActivity -AuditEvent $auditEvent -Name 'Add application') { continue }
+        if (Test-AuditActivity -AuditEvent $auditEvent -Name $creationActivity) { continue }
         if (-not (Test-AuditSucceeded -AuditEvent $auditEvent)) { continue }
 
         $targets = @(Get-AuditValue -Item $auditEvent -Name 'targetResources') | Where-Object { $null -ne $_ }
-        $ownerNames = [System.Collections.Generic.List[string]]::new()
-        $objectNames = [System.Collections.Generic.List[string]]::new()
         $objectIds = [System.Collections.Generic.List[string]]::new()
         foreach ($target in $targets) {
             $type = "$(Get-AuditValue -Item $target -Name 'type')"
             $upn = "$(Get-AuditValue -Item $target -Name 'userPrincipalName')"
-            $name = "$(Get-AuditValue -Item $target -Name 'displayName')"
             $id = "$(Get-AuditValue -Item $target -Name 'id')".ToLowerInvariant()
-            if ($upn -or $type -eq 'User') {
-                $ownerNames.Add($(if ($upn) { $upn } elseif ($name) { $name } else { $id }))
-            }
-            else {
-                if ($name) { $objectNames.Add($name) } elseif ($id) { $objectNames.Add($id) }
-                if ($id) { $objectIds.Add($id) }
-            }
+            if (-not ($upn -or $type -eq 'User') -and $id) { $objectIds.Add($id) }
         }
 
         # Skip the owner entry written when an account registers its own app.
@@ -976,15 +1207,19 @@ if ($Scope -in @('All', 'Directory')) {
         $ownerTime = Get-AuditTime -AuditEvent $auditEvent
         $isCreatorOwner = $false
         foreach ($objectId in $objectIds) {
-            $createdAt = $appCreated["$objectId|$($principal.ActorId)|$($principal.ActorUpn)"]
+            $createdAt = $appCreated["$objectId|$($principal.ActorKey)"]
             if ($createdAt -and $ownerTime -and [math]::Abs(($ownerTime - $createdAt).TotalMinutes) -le 5) { $isCreatorOwner = $true }
         }
         if ($isCreatorOwner) { continue }
 
         $kind = if (Test-AuditActivity -AuditEvent $auditEvent -Name 'Add owner to service principal') { 'service principal' } else { 'application' }
-        $ownerText = if ($ownerNames.Count -gt 0) { $ownerNames -join ', ' } else { 'an owner that could not be identified' }
-        $objectText = if ($objectNames.Count -gt 0) { " '$($objectNames -join ', ')'" } else { '' }
-        ConvertTo-AuditIndicator -AuditEvent $auditEvent -Detail "Owner $ownerText added to $kind$objectText"
+        $owner = Get-AuditOwnerChange -AuditEvent $auditEvent -Kind $kind
+        $objectText = if ($owner.ObjectName) { " '$($owner.ObjectName)'" } else { '' }
+        $detail = if ($owner.SelfAdded) { "Added themselves as owner of $kind$objectText" }
+                  elseif ($owner.OwnerName) { "Added $($owner.OwnerName) as owner of $kind$objectText" }
+                  else { "Added an owner that the audit record does not name to $kind$objectText" }
+        $targetText = if ($owner.ObjectName) { "$kind '$($owner.ObjectName)'" } else { $kind }
+        ConvertTo-AuditIndicator -AuditEvent $auditEvent -Detail $detail -TargetText $targetText
     }
     $settingParams = @{
         CheckId            = 'IOC-APPOWNER-001'
@@ -998,7 +1233,7 @@ if ($Scope -in @('All', 'Directory')) {
         Remediation        = 'Confirm each new owner with the application team. An owner can add a secret or certificate to the application at any time and sign in as it, which keeps access after the user password is reset. If unexpected: remove the owner (Entra admin center > App registrations or Enterprise applications > Owners), check the application for credentials added since (IOC-SPCRED-001), and investigate the actor account.'
         EvidenceSource     = 'Graph /auditLogs/directoryAudits'
         PermissionRequired = 'AuditLog.Read.All, Directory.Read.All'
-        Limitations        = "$retentionNote Owners added by an account within five minutes of that same account creating the application are treated as the normal creator entry and not listed. Standing owners added before the window are not shown. $cleanResultNote"
+        Limitations        = "$retentionNote Owners added by an account or application within five minutes of that same account creating the application or service principal are treated as the normal creator entry and not listed. Standing owners added before the window are not shown. $cleanResultNote"
     }
     Add-IndicatorSetting @settingParams
 
@@ -1105,10 +1340,11 @@ if ($Scope -in @('All', 'Directory')) {
             # A user resetting their own password is not an admin reset.
             if ($key -in @($who.ActorUpn, $who.ActorId)) { continue }
             if (-not $resetsByTarget.ContainsKey($key)) { $resetsByTarget[$key] = [System.Collections.Generic.List[object]]::new() }
-            $resetsByTarget[$key].Add([PSCustomObject]@{ Time = $when; Actor = if ($who.ActorUpn) { $who.ActorUpn } else { $who.ActorId } })
+            $resetsByTarget[$key].Add([PSCustomObject]@{ Time = $when; Actor = $who.ActorLabel })
         }
     }
     $resetWindowHours = 24
+    $afterResetGroups = [ordered]@{}
     $methodHits = foreach ($auditEvent in $methodAudit.Events) {
         if (Test-AuditActivity -AuditEvent $auditEvent -Name $tamperActivity.AdminReset) { continue }
         if (-not (Test-AuditSucceeded -AuditEvent $auditEvent)) { continue }
@@ -1134,10 +1370,33 @@ if ($Scope -in @('All', 'Directory')) {
         }
         $priorReset = @($priorReset) | Sort-Object -Property Time -Descending | Select-Object -First 1
         if ($priorReset) {
-            $hours = [math]::Round(($when - $priorReset.Time).TotalHours, 1)
-            ConvertTo-AuditIndicator -AuditEvent $auditEvent -Detail "Authentication method registered $hours hour(s) after $($priorReset.Actor) reset the password$methodText"
+            # One sign-up writes a generic event plus one per method, so the
+            # events after one reset are grouped into a single row below.
+            $groupKey = "$(@($who.TargetUpn, $who.TargetId) | Where-Object { $_ } | Select-Object -First 1)|$($priorReset.Time.Ticks)"
+            if (-not $afterResetGroups.Contains($groupKey)) {
+                $afterResetGroups[$groupKey] = [PSCustomObject]@{ IsResetGroup = $true; Reset = $priorReset; Events = [System.Collections.Generic.List[object]]::new() }
+                # Placeholder that keeps the row where the sign-up started.
+                $afterResetGroups[$groupKey]
+            }
+            $afterResetGroups[$groupKey].Events.Add([PSCustomObject]@{ Event = $auditEvent; Time = $when; Method = $method })
         }
     }
+    $methodHits = @(foreach ($group in @($methodHits)) {
+            if (-not $group.PSObject.Properties['IsResetGroup']) { $group; continue }
+            $events = @($group.Events | Sort-Object -Property Time)
+            $first = $events[0]
+            $hours = [math]::Round(($first.Time - $group.Reset.Time).TotalHours, 1)
+            $generic = 'User registered security info'
+            $methods = @($events | ForEach-Object { $_.Method } | Where-Object { $_ } | Select-Object -Unique)
+            $specific = @($methods | Where-Object { $_ -ne $generic })
+            if ($specific.Count -gt 0) { $methods = $specific }
+            $methodText = if ($methods.Count -gt 0) { " ($($methods -join '; '))" } else { '' }
+            $countText = if ($events.Count -gt 1) { "$($events.Count) security info events" } else { 'Security info registered' }
+            $indicator = ConvertTo-AuditIndicator -AuditEvent $first.Event -Detail "$countText $hours hour(s) after $($group.Reset.Actor) reset the password$methodText"
+            $addresses = @($events | ForEach-Object { "$(Get-AuditValue -Item (Get-AuditValue -Item (Get-AuditValue -Item $_.Event -Name 'initiatedBy') -Name 'user') -Name 'ipAddress')" } | Where-Object { $_ } | Select-Object -Unique)
+            if ($addresses.Count -gt 0) { $indicator.IpAddress = $addresses -join ', ' }
+            $indicator
+        })
     $settingParams = @{
         CheckId            = 'IOC-MFAMETHOD-001'
         Category           = 'Directory Indicators'
@@ -1150,7 +1409,7 @@ if ($Scope -in @('All', 'Directory')) {
         Remediation        = 'Confirm with the user, by a channel other than email or the new method, that they asked for the reset or registration. Help-desk social engineering (a caller asks for a password reset, then registers their own authenticator) is a common takeover route. If unexpected: delete the method, reset the password, revoke sessions (Revoke-MgUserSignInSession) and review the sign-ins that used it.'
         EvidenceSource     = 'Graph /auditLogs/directoryAudits'
         PermissionRequired = 'AuditLog.Read.All, Directory.Read.All'
-        Limitations        = "$retentionNote Flags methods and Temporary Access Passes created by an administrator, methods registered for a user by a different account, and methods a user registered within $resetWindowHours hours after another account reset their password. A reset outside the window is not linked. $cleanResultNote"
+        Limitations        = "$retentionNote Flags methods and Temporary Access Passes created by an administrator, methods registered for a user by a different account, and methods a user registered within $resetWindowHours hours after another account or an application reset their password; the events of one sign-up are shown as one row. A reset outside the window is not linked. $cleanResultNote"
     }
     Add-IndicatorSetting @settingParams
 
@@ -1286,7 +1545,7 @@ if ($Scope -in @('All', 'IdentityRisk')) {
             $riskDetail = "$(Get-AuditValue -Item $user -Name 'riskDetail')"
             if ($riskDetail -and $riskDetail -ne 'none') { $detail += " ($riskDetail)" }
             [PSCustomObject][ordered]@{
-                Time   = "$(Get-AuditValue -Item $user -Name 'riskLastUpdatedDateTime')"
+                Time   = ConvertTo-IndicatorTime -Value (Get-AuditValue -Item $user -Name 'riskLastUpdatedDateTime')
                 Actor  = 'Entra ID Protection'
                 Target = $name
                 Detail = $detail
@@ -1312,6 +1571,8 @@ if ($Scope -in @('All', 'IdentityRisk')) {
     $riskySpHits = foreach ($servicePrincipal in $riskySps.Items) {
         $state = "$(Get-AuditValue -Item $servicePrincipal -Name 'riskState')"
         $level = "$(Get-AuditValue -Item $servicePrincipal -Name 'riskLevel')"
+        # Same threshold as IOC-RISKYUSER-001: low risk is left to the portal.
+        if ($state -ne 'confirmedCompromised' -and $level -notin @('high', 'medium')) { continue }
         if ($state -eq 'confirmedCompromised') { $spConfirmed = $true }
         $name = "$(Get-AuditValue -Item $servicePrincipal -Name 'displayName')"
         $appId = "$(Get-AuditValue -Item $servicePrincipal -Name 'appId')"
@@ -1319,7 +1580,7 @@ if ($Scope -in @('All', 'IdentityRisk')) {
         $detail = "Risk state $state, level $level"
         if ($appId) { $detail += ", app ID $appId" }
         [PSCustomObject][ordered]@{
-            Time   = "$(Get-AuditValue -Item $servicePrincipal -Name 'riskLastUpdatedDateTime')"
+            Time   = ConvertTo-IndicatorTime -Value (Get-AuditValue -Item $servicePrincipal -Name 'riskLastUpdatedDateTime')
             Actor  = 'Entra ID Protection'
             Target = $name
             Detail = $detail
@@ -1333,11 +1594,11 @@ if ($Scope -in @('All', 'IdentityRisk')) {
         Indicators         = @($riskySpHits)
         HitStatus          = if ($spConfirmed) { 'Fail' } else { 'Warning' }
         Window             = 'current risk state'
-        RecommendedValue   = 'No service principal is at risk or confirmed compromised'
+        RecommendedValue   = 'No service principal is confirmed compromised or at medium or high risk'
         Remediation        = "Investigate each service principal in $riskPortal > Risky workload identities. For a real compromise: remove credentials you did not add, rotate the rest, review the permissions and sign-in logs of the application, and disable it if it is not needed."
         EvidenceSource     = 'Graph /identityProtection/riskyServicePrincipals'
         PermissionRequired = 'IdentityRiskyServicePrincipal.Read.All'
-        Limitations        = "Full detail on risky service principals needs Workload Identities Premium; without it detections can arrive with limited detail. Risk that was remediated or dismissed is not listed. $cleanResultNote"
+        Limitations        = "Lists service principals currently at medium or high risk and those confirmed compromised; low-risk service principals are not listed. Full detail on risky service principals needs Workload Identities Premium; without it detections can arrive with limited detail. Risk that was remediated or dismissed is not listed. $cleanResultNote"
     }
     Add-IndicatorSetting @settingParams
 
@@ -1374,7 +1635,7 @@ if ($Scope -in @('All', 'IdentityRisk')) {
             $name = "$(Get-AuditValue -Item $detection -Name 'userPrincipalName')"
             if (-not $name) { $name = "$(Get-AuditValue -Item $detection -Name 'userId')" }
             [PSCustomObject][ordered]@{
-                Time      = "$(Get-AuditValue -Item $detection -Name 'detectedDateTime')"
+                Time      = ConvertTo-IndicatorTime -Value (Get-AuditValue -Item $detection -Name 'detectedDateTime')
                 Actor     = 'Entra ID Protection'
                 Target    = $name
                 Detail    = $detail
@@ -1485,7 +1746,7 @@ if ($Scope -in @('All', 'AuditLog')) {
         }
         if ($detail) {
             $auditOffHits.Add([PSCustomObject][ordered]@{
-                    Time      = "$($data.CreationTime)"
+                    Time      = ConvertTo-IndicatorTime -Value $data.CreationTime
                     Actor     = "$($data.UserId)"
                     Target    = "$identity"
                     Detail    = $detail
