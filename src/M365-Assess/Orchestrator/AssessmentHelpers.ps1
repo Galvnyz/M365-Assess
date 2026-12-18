@@ -352,7 +352,11 @@ function Show-CollectorResult {
     $unit = if ($Items -eq 1) { 'item' } else { 'items' }
 
     $detail = switch ($Status) {
-        'Complete' { '{0,5} {1,-5}   {2,5:F1}s' -f $Items, $unit, $DurationSeconds }
+        'Complete' {
+            $line = '{0,5} {1,-5}   {2,5:F1}s' -f $Items, $unit, $DurationSeconds
+            # An unprovisioned workload completes with its checks NotLicensed (#1246)
+            if ($ErrorMessage -like 'Not licensed*') { "$line (not licensed)" } else { $line }
+        }
         'Partial' { '{0,5} {1,-5}   {2,5:F1}s (incomplete, see log)' -f $Items, $unit, $DurationSeconds }
         'Skipped' {
             if ($ErrorMessage) {
@@ -382,7 +386,9 @@ function Show-AssessmentSummary {
         [TimeSpan]$Duration,
         [string]$AssessmentFolder,
         [int]$SectionCount,
-        [string]$Version
+        [string]$Version,
+        # Collectors that completed with their checks NotLicensed (#1246)
+        [string[]]$NotLicensed = @()
     )
 
     $completeCount = @($SummaryResults | Where-Object { $_.Status -eq 'Complete' -and -not $_.Error }).Count
@@ -405,6 +411,10 @@ function Show-AssessmentSummary {
     if ($skippedCount -gt 0) { $statsLine += "   $([char]0x25CB) Skipped: $skippedCount" }
     if ($failedCount -gt 0) { $statsLine += "   $([char]0x2717) Failed: $failedCount" }
     Write-Host $statsLine -ForegroundColor White
+    $notLicensedNames = @($NotLicensed | Where-Object { $_ } | Sort-Object -Unique)
+    if ($notLicensedNames.Count -gt 0) {
+        Write-Host "    Not licensed ($($notLicensedNames.Count)): $($notLicensedNames -join ', ')" -ForegroundColor DarkGray
+    }
 
     # Issues summary
     if ($Issues -and $Issues.Count -gt 0) {

@@ -107,6 +107,8 @@ Use when the check requires a specific license SKU (or service plan) and the ten
 
 Source the license requirement from `controls/licensing-overlay.json` (`E3` / `E5` minimum) and resolve to specific service plans at runtime. Always include a `RecommendedValue` like `"Requires Microsoft 365 E5"` so the user knows the upgrade path.
 
+Workload gating happens in the orchestrator, not in each collector. A collector map entry in `Orchestrator/AssessmentMaps.ps1` can declare `LicensedBy = 'Intune' | 'SharePoint' | 'Teams'`. When the tenant's active plans were read and none belongs to that workload (matched by name prefix, so government plans count), the collector isn't run and its checks are written as NotLicensed. When the plans couldn't be read, the collector runs, and a not-provisioned answer from the service (`Test-NotProvisionedMessage`) turns its Unknown rows into NotLicensed (`ConvertTo-NotLicensedResult`) and leaves the collector Complete.
+
 ---
 
 ## Decision tree

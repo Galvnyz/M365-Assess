@@ -54,7 +54,13 @@ if ($script:runDnsAuthentication) {
     try {
         $dnsSecScriptPath = Join-Path -Path $projectRoot -ChildPath 'Exchange-Online\Get-DnsSecurityConfig.ps1'
         $dnsSecDkimData = if ($script:cachedDkimConfigs) { $script:cachedDkimConfigs } else { $null }
-        $dnsSecResults = & $dnsSecScriptPath -AcceptedDomains $allAcceptedDomains -DkimConfigs $dnsSecDkimData
+        $dnsSecParams = @{ AcceptedDomains = $allAcceptedDomains; DkimConfigs = $dnsSecDkimData }
+        # No Exchange Online plan: Microsoft 365 signs no mail, so DKIM is not licensed (#1246)
+        $dnsPlans = if ($script:tenantLicenses) { $script:tenantLicenses.ActiveServicePlans } else { $null }
+        if ($dnsPlans -and $dnsPlans.Count -gt 0 -and -not @($dnsPlans | Where-Object { "$_" -match '^EXCHANGE' }).Count) {
+            $dnsSecParams['ExchangeNotLicensed'] = $true
+        }
+        $dnsSecResults = & $dnsSecScriptPath @dnsSecParams
         if ($dnsSecResults) {
             $dnsSecItemCount = Export-AssessmentCsv -Path $dnsSecCsvPath -Data @($dnsSecResults) -Label $dnsSecConfigCollector.Label
             $dnsSecStatus = 'Complete'

@@ -24,6 +24,108 @@
 
 $script:CollectorCheckIdCache = @{}
 
+function Test-NotProvisionedMessage {
+    <#
+    .SYNOPSIS
+        True when an error says the workload is not provisioned for the tenant (#1246).
+    .DESCRIPTION
+        Intune answers every /deviceManagement call with "Request not applicable
+        to target tenant" when the tenant has no Intune plan, and SharePoint
+        answers "Tenant does not have a SPO license". Those are licensing facts,
+        not collection failures, so the checks that depend on them are
+        NotLicensed and the collector is not Partial or Failed.
+    .PARAMETER Message
+        Error or warning text.
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param(
+        [Parameter(Mandatory)]
+        [AllowEmptyString()]
+        [AllowNull()]
+        [string]$Message
+    )
+
+    if (-not $Message) { return $false }
+    return [bool]($Message -match 'Request not applicable to target tenant|Tenant does not have an? (SPO|SharePoint( Online)?) licen[cs]e')
+}
+
+function Get-UnlicensedWorkload {
+    <#
+    .SYNOPSIS
+        Names the workload a collector needs when the tenant has no active plan for it (#1246).
+    .DESCRIPTION
+        A collector map entry may declare LicensedBy = 'Intune', 'SharePoint' or
+        'Teams'. When the tenant's active service plans were read and none of
+        them belongs to that workload, the workload name is returned and the
+        orchestrator reports the collector's checks as NotLicensed without
+        running it. Plans are matched by name prefix so government variants
+        (for example SHAREPOINTENTERPRISE_GOV) count. When the plans could not
+        be read nothing is returned and the collector runs as usual.
+    .PARAMETER Collector
+        The collector map entry.
+    .PARAMETER TenantLicenses
+        Hashtable from Resolve-TenantLicenses (ActiveServicePlans HashSet).
+    .OUTPUTS
+        System.String - the workload name, or nothing when the collector should run.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param(
+        [Parameter(Mandatory)]
+        [hashtable]$Collector,
+
+        [Parameter()]
+        [AllowNull()]
+        [object]$TenantLicenses
+    )
+
+    if (-not $Collector.ContainsKey('LicensedBy') -or -not $Collector.LicensedBy) { return }
+    if (-not $TenantLicenses -or -not $TenantLicenses.ActiveServicePlans -or $TenantLicenses.ActiveServicePlans.Count -eq 0) { return }
+
+    $planPattern = switch ([string]$Collector.LicensedBy) {
+        'Intune'     { '^INTUNE' }
+        'SharePoint' { '^SHAREPOINT' }
+        'Teams'      { '^TEAMS(1|_GOV|_AR_GCCHIGH|_AR_DOD)$' }
+        default      { $null }
+    }
+    if (-not $planPattern) { return }
+    if (@($TenantLicenses.ActiveServicePlans | Where-Object { "$_" -match $planPattern }).Count -gt 0) { return }
+    return [string]$Collector.LicensedBy
+}
+
+function ConvertTo-NotLicensedResult {
+    <#
+    .SYNOPSIS
+        Turns Unknown rows whose cause is an unprovisioned workload into NotLicensed (#1246).
+    .PARAMETER Rows
+        Collector rows. Rows are changed in place and returned.
+    #>
+    [CmdletBinding()]
+    [OutputType([object[]])]
+    param(
+        [Parameter()]
+        [AllowNull()]
+        [AllowEmptyCollection()]
+        [object[]]$Rows = @()
+    )
+
+    foreach ($row in @($Rows)) {
+        if ($null -eq $row) { continue }
+        if ($row.PSObject.Properties['Status'] -and $row.Status -eq 'Unknown') {
+            $why = "$(if ($row.PSObject.Properties['Limitations']) { $row.Limitations }) $(if ($row.PSObject.Properties['CurrentValue']) { $row.CurrentValue })"
+            if (Test-NotProvisionedMessage -Message $why) {
+                $row.Status = 'NotLicensed'
+                $row.CurrentValue = 'Not licensed'
+                if ($row.PSObject.Properties['Remediation']) {
+                    $row.Remediation = 'Not assessed: this service is not provisioned for the tenant, so the setting does not apply. Re-run after licensing the service to assess it.'
+                }
+            }
+        }
+        $row
+    }
+}
+
 function Get-CollectorCheckId {
     <#
     .SYNOPSIS
@@ -180,17 +282,19 @@ function Get-NotEvaluatedResult {
     if ($reasonText.Length -gt 300) { $reasonText = $reasonText.Substring(0, 300) + '...' }
     $collector = [System.IO.Path]::GetFileNameWithoutExtension($ScriptPath)
 
+    # A workload the tenant is not licensed for is a result, not a gap (#1246)
+    $notLicensed = Test-NotProvisionedMessage -Message $reasonText
     $missing = @($possible | Where-Object { -not $emitted.Contains($_) })
     foreach ($id in $missing) {
         $entry = $Registry[$id]
         [PSCustomObject]@{
             Category           = if ($entry.category) { [string]$entry.category } else { 'Evidence collection' }
             Setting            = if ($entry.name) { [string]$entry.name } else { $id }
-            CurrentValue       = 'Not evaluated: collection error'
+            CurrentValue       = if ($notLicensed) { 'Not licensed' } else { 'Not evaluated: collection error' }
             RecommendedValue   = ''
-            Status             = 'Unknown'
+            Status             = if ($notLicensed) { 'NotLicensed' } else { 'Unknown' }
             CheckId            = "$id.1"
-            Remediation        = 'Resolve the collection problem described under Limitations and run the assessment again. No conclusion can be drawn from this result.'
+            Remediation        = if ($notLicensed) { 'Not assessed: this service is not provisioned for the tenant, so the setting does not apply. Re-run after licensing the service to assess it.' } else { 'Resolve the collection problem described under Limitations and run the assessment again. No conclusion can be drawn from this result.' }
             IntentDesign       = $false
             Evidence           = $null
             ObservedValue      = $null
@@ -200,7 +304,7 @@ function Get-NotEvaluatedResult {
             CollectionMethod   = 'Not collected'
             PermissionRequired = $null
             Confidence         = $null
-            Limitations        = "Not evaluated: $collector reported a problem and this check produced no result. First problem: $reasonText"
+            Limitations        = if ($notLicensed) { "Not assessed: $reasonText" } else { "Not evaluated: $collector reported a problem and this check produced no result. First problem: $reasonText" }
         }
     }
 }

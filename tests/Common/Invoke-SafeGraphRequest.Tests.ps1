@@ -83,6 +83,15 @@ Describe 'Invoke-SafeGraphRequest' {
             Mock Invoke-MgGraphRequest { return @{ value = $Value } }
             { Invoke-SafeGraphRequest -Uri '/v1.0/start' -WarningAction SilentlyContinue } | Should -Throw '*GraphCollectionIncomplete*'
         }
+        It 'names a not-provisioned workload in the warning, and nothing else from the error (#1246)' {
+            Mock Invoke-MgGraphRequest { throw '[BadRequest] : Request not applicable to target tenant. Tenant secret-detail' }
+            $warn = $null
+            $threw = $false
+            try { Invoke-SafeGraphRequest -Uri '/beta/deviceManagement/deviceConfigurations' -WarningVariable warn -WarningAction SilentlyContinue } catch { $threw = $true }
+            $threw | Should -BeTrue
+            "$warn" | Should -Match 'reason=Request not applicable to target tenant\.'
+            "$warn" | Should -Not -Match 'secret-detail'
+        }
         It 'does not return page one after a later permission failure' {
             Mock Invoke-MgGraphRequest { if ($Uri -eq '/v1.0/start') { return @{value=@(1); '@odata.nextLink'='/v1.0/next'} }; throw '403 Forbidden' }
             { Invoke-SafeGraphRequest -Uri '/v1.0/start' -WarningAction SilentlyContinue } | Should -Throw '*403*'

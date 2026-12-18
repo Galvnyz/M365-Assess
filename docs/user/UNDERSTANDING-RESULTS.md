@@ -85,6 +85,8 @@ E.g., an Azure AD B2B check on a tenant that doesn't use B2B. The check is corre
 
 E.g., a Defender for Identity check on a tenant without Defender for Identity. The right response is usually no action — this is just M365-Assess being honest that it can't verify a control you don't pay for. If the control matters to your security posture, the action is "buy the license"; otherwise ignore.
 
+A whole workload can be NotLicensed too. When the tenant has no active Intune, SharePoint or Teams service plan, or the service answers that it isn't provisioned (Intune's "Request not applicable to target tenant", SharePoint's "Tenant does not have a SPO license"), every check that workload owns is NotLicensed. Those collectors show **(not licensed)** in the console, count as complete, and add nothing to the issues log. DKIM is NotLicensed when the tenant has no Exchange Online plan.
+
 **Doesn't count** toward your Pass% score.
 
 ---

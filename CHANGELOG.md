@@ -87,6 +87,16 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
   are NotApplicable instead of a collection warning (#1247).
 - A Secure Score 403 now names what is missing: `SecurityEvents.Read.All`, and
   for delegated runs a role that can read Secure Score (#1247).
+- A tenant without a workload's licence no longer shows dozens of failed
+  collectors. Collectors that declare `LicensedBy` (the Intune collectors and
+  Real-time Scanning, SharePoint and OneDrive, Teams Access and Teams Inventory)
+  aren't run when the tenant has no active plan for that workload; their checks
+  are NotLicensed and the collector is Complete. When the plans can't be read,
+  Intune's "Request not applicable to target tenant" and SharePoint's "Tenant does
+  not have a SPO license" answers have the same effect, also for Unknown rows in
+  other collectors such as Critical Exposure. The console marks those collectors
+  "(not licensed)" and the summary lists them on one line. DKIM is NotLicensed
+  when there is no Exchange Online plan (#1246).
 
 ## [3.0.0] - 2026-12-18
 
