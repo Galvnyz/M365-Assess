@@ -275,7 +275,9 @@ OSCAL exports, assessment gates and drift alerts to automated runs.
   permission grant was a non-terminating error, so it skipped the failure handling and the
   summary said "All permissions configured successfully" with `TotalFailed 0`. Denied grants
   are now counted as failed, and a run without `-AdminUpn` explains that the app cannot grant
-  itself permissions. The Graph-only help example now includes `-AdminUpn`.
+  itself permissions. The Graph-only help example now includes `-AdminUpn`. It also now grants
+  `Agreement.Read.All` and `SecurityAlert.Read.All`, which the assessment's startup scope
+  check required but setup never added; a test keeps the two lists in step.
 - **Microsoft 365 Backup is not graded until it is turned on**. Backup is a separately billed
   add-on, so a tenant that never set it up, or has the service disabled, now shows
   BACKUP-ENABLED-001 as Not applicable instead of Unknown or Fail. Once it is on, the check

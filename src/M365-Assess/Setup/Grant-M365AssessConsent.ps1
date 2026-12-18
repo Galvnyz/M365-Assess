@@ -17,7 +17,8 @@ function Grant-M365AssessConsent {
         band.
 
         Provisions a read-only service principal for Invoke-M365Assessment with:
-        - 24 Microsoft Graph API application permissions (all .Read.All)
+        - Microsoft Graph API application permissions (all read-only; the list in
+          PermissionDefinitions.ps1 matches the scopes Invoke-M365Assessment checks)
         - 3 Office 365 Exchange Online API permissions (ManageAsApp, Organization.Read.All, MailboxSettings.Read)
         - 1 Microsoft Purview API permission (Purview.ApplicationAccess)
         - 3 Entra ID directory roles (Security Reader, Compliance Admin, Global Reader)
