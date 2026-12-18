@@ -35,7 +35,7 @@ Describe 'Get-TeamsSecurityConfig' {
         Mock Invoke-MgGraphRequest {
             param($Method, $Uri)
             switch -Wildcard ($Uri) {
-                '*/v1.0/teamwork/teamsAppSettings' {
+                '*/beta/teamwork/teamsAppSettings' {
                     return @{
                         isChatResourceSpecificConsentEnabled = $false
                     }
@@ -247,7 +247,7 @@ Describe 'Get-TeamsSecurityConfig - sovereign-cloud endpoint gaps emit Skipped (
             switch -Wildcard ($Uri) {
                 '*teamsClientConfiguration*' { throw 'Response status code does not indicate success: BadRequest (Bad Request).' }
                 '*teamsMeetingPolicy*'       { throw 'Response status code does not indicate success: BadRequest (Bad Request).' }
-                '*/v1.0/teamwork/teamsAppSettings' { return @{ isChatResourceSpecificConsentEnabled = $false } }
+                '*/beta/teamwork/teamsAppSettings' { return @{ isChatResourceSpecificConsentEnabled = $false } }
                 '*/v1.0/teamwork'                  { return @{ id = 'teamwork' } }
                 default                            { return @{ value = @() } }
             }

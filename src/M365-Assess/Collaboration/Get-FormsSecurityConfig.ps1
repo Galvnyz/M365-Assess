@@ -109,13 +109,16 @@ try {
         Add-Setting @settingParams
 
         # CIS 3.6.2 - Phishing protection enabled
-        $phishingProtection = $formsSettings['isPhishingScanEnabled']
+        # Graph formsSettings property is isInOrgFormsPhishingScanEnabled; an unset
+        # value is unknown, not a Fail.
+        $phishingProtection = $formsSettings['isInOrgFormsPhishingScanEnabled']
         $settingParams = @{
             Category         = 'Security'
             Setting          = 'Phishing Protection'
             CurrentValue     = "$phishingProtection"
             RecommendedValue = 'True'
             Status           = if ($phishingProtection) { 'Pass' } else { 'Fail' }
+            RequiredValue    = @{ 'isInOrgFormsPhishingScanEnabled' = $phishingProtection }
             CheckId          = 'FORMS-CONFIG-004'
             Remediation      = 'Microsoft 365 admin center > Settings > Org settings > Microsoft Forms > Enable "Internal phishing protection".'
         }
@@ -135,14 +138,14 @@ try {
         Add-Setting @settingParams
 
         # Bing image/video search (external content exposure)
-        $bingSearch = $formsSettings['isBingImageVideoSearchEnabled']
+        $bingSearch = $formsSettings['isBingImageSearchEnabled']
         $settingParams = @{
             Category         = 'Security'
             Setting          = 'Bing Image and Video Search'
             CurrentValue     = "$bingSearch"
             RecommendedValue = 'False'
             Status           = if (-not $bingSearch) { 'Pass' } else { 'Review' }
-            RequiredValue    = @{ 'isBingImageVideoSearchEnabled' = $bingSearch }
+            RequiredValue    = @{ 'isBingImageSearchEnabled' = $bingSearch }
             CheckId          = 'FORMS-CONFIG-006'
             Remediation      = 'Microsoft 365 admin center > Settings > Org settings > Microsoft Forms > Uncheck "Bing search and YouTube video".'
         }

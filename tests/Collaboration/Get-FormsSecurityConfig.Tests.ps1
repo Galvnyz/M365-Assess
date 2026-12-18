@@ -27,9 +27,9 @@ Describe 'Get-FormsSecurityConfig' {
                         isExternalSendFormEnabled            = $false
                         isExternalShareCollaborationEnabled  = $false
                         isExternalShareResultEnabled         = $false
-                        isPhishingScanEnabled                = $true
+                        isInOrgFormsPhishingScanEnabled      = $true
                         isRecordIdentityByDefaultEnabled     = $true
-                        isBingImageVideoSearchEnabled        = $false
+                        isBingImageSearchEnabled             = $false
                     }
                 }
                 default {
@@ -166,9 +166,9 @@ Describe 'Get-FormsSecurityConfig - Insecure Settings Fail' {
                         isExternalSendFormEnabled            = $true
                         isExternalShareCollaborationEnabled  = $true
                         isExternalShareResultEnabled         = $true
-                        isPhishingScanEnabled                = $false
+                        isInOrgFormsPhishingScanEnabled      = $false
                         isRecordIdentityByDefaultEnabled     = $false
-                        isBingImageVideoSearchEnabled        = $true
+                        isBingImageSearchEnabled             = $true
                     }
                 }
                 default { return @{ value = @() } }

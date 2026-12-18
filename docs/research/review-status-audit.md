@@ -269,3 +269,22 @@ Two new per-site Review emissions (ceiling 97 → 99), both in
 When app-only credentials are missing, or the app is not registered as a Power
 Platform management app, the other checks are reported as Unknown through
 `Register-EvidenceGap`, which does not count against the ceiling.
+
+### Collection gaps from the v3.0.0 live runs (December 2026)
+
+One new Review emission (ceiling 99 → 100) and one Unknown emission removed
+(ceiling 27 → 26):
+
+- `Entra/EntraUserGroupChecks.ps1`, ENTRA-LINKEDIN-001: Microsoft Graph has no
+  read API for "LinkedIn account connections". The organization resource does
+  not carry `linkedInConfiguration` and the Entra portal reads the toggle from
+  an internal endpoint, so every live run reported Unknown ("not returned").
+  The check is now Review with the portal path, and still reads the value if
+  Graph ever returns it. Genuine limitation; CIS also audits it in the portal.
+- `Security/Get-ComplianceSecurityConfig.ps1`, COMPLIANCE-COMMS-001: the
+  collector looked for a `Get-CommunicationCompliancePolicy` cmdlet that does not
+  exist, so the check was always Unknown ("Cmdlet not available"). It now reads
+  `Get-SupervisoryReviewPolicyV2`; when Security & Compliance PowerShell does not
+  expose that cmdlet (the account is not in a Communication Compliance role
+  group), it registers an evidence gap naming the role group instead of the
+  literal Unknown row. Collector bug, fixed.

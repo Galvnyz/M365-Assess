@@ -18,7 +18,7 @@
 | Compromise | Graph, ExchangeOnline | 6 | 6 | 2 | 0 |
 | Email | ExchangeOnline | 0 | 1 | 1 | 0 |
 | Hybrid | Graph | 2 | 2 | 0 | 0 |
-| Identity | Graph | 13 | 12 | 0 | 0 |
+| Identity | Graph | 14 | 12 | 0 | 0 |
 | Intune | Graph | 3 | 3 | 0 | 0 |
 | Inventory | Graph, ExchangeOnline | 7 | 7 | 1 | 0 |
 | Licensing | Graph | 2 | 2 | 0 | 0 |
@@ -140,6 +140,7 @@
 - `AuditLog.Read.All`
 - `BackupRestore-Configuration.Read.All`
 - `CopilotPackages.Read.All`
+- `CopilotPolicySettings.Read`
 - `DelegatedAdminRelationship.Read.All`
 - `Directory.Read.All`
 - `Domain.Read.All`

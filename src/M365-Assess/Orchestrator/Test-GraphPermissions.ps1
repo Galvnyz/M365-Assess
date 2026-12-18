@@ -299,6 +299,13 @@ function Test-GraphPermissions {
     # runs can reach this comparison too; label them by how they signed in.
     $deficitAuthMode = if ("$($context.AuthType)" -eq 'AppOnly') { 'AppOnly' } else { 'Delegated' }
 
+    # Delegated-only scopes have no application permission, so an app-only token
+    # can never hold them; the collectors record those checks as not evaluated.
+    if ($deficitAuthMode -eq 'AppOnly') {
+        $delegatedOnlyScopes = @('CopilotPolicySettings.Read')
+        $RequiredScopes = @($RequiredScopes | Where-Object { $_ -notin $delegatedOnlyScopes })
+    }
+
     # Compare required vs granted (case-insensitive)
     $grantedLower = $grantedScopes | ForEach-Object { $_.ToLower() }
     $missingScopes = @($RequiredScopes | Where-Object { $_.ToLower() -notin $grantedLower })

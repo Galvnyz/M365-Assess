@@ -491,7 +491,7 @@ Describe 'EntraAdminRoleChecks - privileged groups, hybrid admins and emergency 
         # Clean: the same, without the synced users, dynamic rule or unprotected group.
         # Denied: role and Conditional Access reads return 403.
         function Invoke-PrivilegedGroupChecks {
-            param([ValidateSet('Risky', 'Clean', 'Denied')][string]$Mode)
+            param([ValidateSet('Risky', 'Clean', 'Denied', 'NoSignInBody')][string]$Mode)
             $script:fxMode = $Mode
 
             Mock Invoke-MgGraphRequest {
@@ -524,6 +524,8 @@ Describe 'EntraAdminRoleChecks - privileged groups, hybrid admins and emergency 
                     }
                     '*/users/u4`?*' { return @{ id = 'u4'; displayName = 'Eligible PRA'; onPremisesSyncEnabled = $false } }
                     '*/users/bg1`?*signInActivity*' {
+                        # Lab tenant: this read came back with no body on every run.
+                        if ($script:fxMode -eq 'NoSignInBody') { return $null }
                         return @{ id = 'bg1'; signInActivity = @{ lastSignInDateTime = '2026-11-02T10:00:00Z' } }
                     }
                     '*/identity/conditionalAccess/policies' {
@@ -556,7 +558,8 @@ Describe 'EntraAdminRoleChecks - privileged groups, hybrid admins and emergency 
                     -CheckId $CheckId -Remediation $Remediation
             }
             $authPolicy = @{ restrictNonAdminUsers = $true }
-            $null = . "$PSScriptRoot/../../src/M365-Assess/Entra/EntraAdminRoleChecks.ps1" 3>$null
+            $script:lastWarnings = @(. "$PSScriptRoot/../../src/M365-Assess/Entra/EntraAdminRoleChecks.ps1" 3>&1 |
+                Where-Object { $_ -is [System.Management.Automation.WarningRecord] })
             $script:lastGaps = $ctx.EvidenceGaps
             , $settings
         }
@@ -565,6 +568,8 @@ Describe 'EntraAdminRoleChecks - privileged groups, hybrid admins and emergency 
         $script:clean  = Invoke-PrivilegedGroupChecks -Mode Clean
         $script:denied = Invoke-PrivilegedGroupChecks -Mode Denied
         $script:deniedGaps = $script:lastGaps
+        $script:noSignIn = Invoke-PrivilegedGroupChecks -Mode NoSignInBody
+        $script:noSignInWarnings = $script:lastWarnings
     }
 
     Context 'ENTRA-GROUP-004 dynamic privileged groups' {
@@ -632,6 +637,13 @@ Describe 'EntraAdminRoleChecks - privileged groups, hybrid admins and emergency 
             $check.Status | Should -Be 'Review'
             $check.CheckId | Should -BeLike 'ENTRA-BREAKGLASS-002*'
             $check.CurrentValue | Should -Match 'BreakGlass 01 \(last sign-in 2026-11-02\)'
+        }
+
+        It 'keeps an empty sign-in read quiet so the Entra collector is not marked incomplete' {
+            $check = $script:noSignIn | Where-Object Setting -EQ 'Emergency Access Sign-In Monitoring'
+            $check.Status | Should -Be 'Review'
+            $check.CurrentValue | Should -Match 'BreakGlass 01 \(last sign-in unknown\)'
+            @($script:noSignInWarnings | Where-Object { $_.Message -match 'null response' }).Count | Should -Be 0
         }
     }
 
