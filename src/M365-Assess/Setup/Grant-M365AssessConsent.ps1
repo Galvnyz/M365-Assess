@@ -89,6 +89,14 @@ function Grant-M365AssessConsent {
         '<AssessorName> - M365 Security Assessment' unless -AppDisplayName is
         also given, and is written to the app's Notes field so the customer can
         see who the app belongs to and how to remove it.
+    .PARAMETER MultiTenantApp
+        Used with -ClientId. The app registration lives in the assessor's own
+        tenant (a multi-tenant app), so it has no app registration in this
+        tenant, only an enterprise application (service principal). Setup
+        creates that service principal if it doesn't exist yet, then grants the
+        same API permissions, directory roles and Exchange role groups to it. No
+        certificate or secret is involved on this side. Requires -AdminUpn.
+        Remove access later by deleting the enterprise application.
     .PARAMETER LeastPrivilege
         Skips the two write-capable grants: the Compliance Administrator
         directory role and the Exchange "Compliance Management" role group.
@@ -120,6 +128,12 @@ function Grant-M365AssessConsent {
         Grant-M365AssessConsent -TenantId 'contoso.onmicrosoft.com' -ClientId '00000000-0000-0000-0000-000000000000' -CertificateThumbprint 'ABC123DEF456' -AdminUpn 'admin@contoso.onmicrosoft.com'
 
         Configures an existing app registration with all required permissions.
+    .EXAMPLE
+        Grant-M365AssessConsent -TenantId 'contoso.onmicrosoft.com' -ClientId '00000000-0000-0000-0000-000000000000' -MultiTenantApp -AdminUpn 'admin@contoso.onmicrosoft.com' -AssessorName 'Point Solutions Security'
+
+        Customer-run setup for an assessor's multi-tenant app. Adds the app to
+        this tenant as an enterprise application and grants the read
+        permissions. Nothing is exchanged except the Client ID.
     .EXAMPLE
         Grant-M365AssessConsent -TenantId 'contoso.onmicrosoft.com' -AdminUpn 'admin@contoso.onmicrosoft.com' -CreateNew -CertificatePath '.\assessor.cer' -AssessorName 'Point Solutions Security'
 
@@ -171,6 +185,9 @@ function Grant-M365AssessConsent {
         [Parameter()]
         [ValidateNotNullOrEmpty()]
         [string]$AssessorName,
+
+        [Parameter(ParameterSetName = 'Existing')]
+        [switch]$MultiTenantApp,
 
         [Parameter()]
         [switch]$LeastPrivilege,
@@ -227,6 +244,8 @@ function Grant-M365AssessConsent {
         $shouldProcessTarget = "tenant '$TenantId'"
         $shouldProcessAction = if ($PSCmdlet.ParameterSetName -eq 'CreateNew') {
             "Create app registration '$AppDisplayName' and grant M365-Assess permissions"
+        } elseif ($MultiTenantApp) {
+            "Add the assessor's multi-tenant app (ClientId '$ClientId') to this tenant and grant M365-Assess permissions"
         } else {
             "Configure existing app registration (ClientId '$ClientId') with M365-Assess permissions"
         }
@@ -350,6 +369,9 @@ function Grant-M365AssessConsent {
     }
     # With an assessor-supplied public key this machine cannot sign in as the app,
     # so every grant has to run in the administrator's delegated session.
+    if ($MultiTenantApp -and -not $AdminUpn) {
+        throw '-MultiTenantApp requires -AdminUpn (a Global Administrator UPN). The app lives in another tenant, so setup must run as this tenant''s administrator.'
+    }
     if ($assessorCert -and -not $AdminUpn) {
         throw '-CertificatePath requires -AdminUpn (a Global Administrator UPN). This machine does not hold the private key, so setup must run as the administrator.'
     }
@@ -532,19 +554,24 @@ function Grant-M365AssessConsent {
     # inherits the ability to grant any permission.
     # ==================================================================
 
-    Write-Step 'Validating certificate...'
-
-    if ($assessorCert) {
-        $cert = $assessorCert
-        Write-Info 'Public key supplied by the assessor; the private key is not on this machine.'
+    if ($MultiTenantApp) {
+        Write-Step 'Multi-tenant app: no certificate is needed in this tenant (the assessor holds the credential).'
     }
     else {
-        $cert = Get-Item "Cert:\CurrentUser\My\$CertificateThumbprint" -ErrorAction SilentlyContinue
-        if (-not $cert) {
-            throw "Certificate '$CertificateThumbprint' not found in Cert:\CurrentUser\My."
+        Write-Step 'Validating certificate...'
+
+        if ($assessorCert) {
+            $cert = $assessorCert
+            Write-Info 'Public key supplied by the assessor; the private key is not on this machine.'
         }
+        else {
+            $cert = Get-Item "Cert:\CurrentUser\My\$CertificateThumbprint" -ErrorAction SilentlyContinue
+            if (-not $cert) {
+                throw "Certificate '$CertificateThumbprint' not found in Cert:\CurrentUser\My."
+            }
+        }
+        Write-OK "Certificate: $($cert.Subject)  [Expires: $($cert.NotAfter.ToString('yyyy-MM-dd'))]"
     }
-    Write-OK "Certificate: $($cert.Subject)  [Expires: $($cert.NotAfter.ToString('yyyy-MM-dd'))]"
 
     # Connect delegated for all Graph operations (Steps 2-4)
     if ($AdminUpn) {
@@ -586,14 +613,49 @@ function Grant-M365AssessConsent {
     # Resolve app and SP (works with either auth type)
     Write-Step 'Resolving App Registration and Service Principal...'
 
-    $app = Get-MgApplication -Filter "appId eq '$ClientId'" -ErrorAction Stop
-    if (-not $app) { throw "No application found with ClientId '$ClientId'." }
-    $sp = Get-MgServicePrincipal -Filter "appId eq '$ClientId'" -ErrorAction Stop
-    if (-not $sp)  { throw "Service principal not found for appId '$ClientId'." }
+    $spCreated = $false
+    if ($MultiTenantApp) {
+        # The app registration lives in the assessor's tenant; only its service
+        # principal (enterprise application) exists here.
+        $sp = Get-MgServicePrincipal -Filter "appId eq '$ClientId'" -ErrorAction Stop | Select-Object -First 1
+        if (-not $sp) {
+            if ($PSCmdlet.ShouldProcess($ClientId, 'Add the multi-tenant app to this tenant (create its enterprise application)')) {
+                try {
+                    $sp = New-MgServicePrincipal -AppId $ClientId -Notes $appNotes -ErrorAction Stop
+                }
+                catch {
+                    throw "Could not add app '$ClientId' to this tenant: $($_.Exception.Message). Check the Client ID with your assessor; the app must be multi-tenant."
+                }
+                $spCreated = $true
+                Write-OK "Enterprise application created (ObjectId: $($sp.Id))"
+                Write-Info 'Waiting 10 seconds for directory replication...'
+                Start-Sleep -Seconds 10
+            }
+            else {
+                Write-Host "  [WhatIf] Would add app '$ClientId' to this tenant, then grant permissions (Graph, Compliance, EXO)." -ForegroundColor DarkYellow
+                return
+            }
+        }
+        $app = [PSCustomObject]@{ DisplayName = $sp.DisplayName; AppId = $sp.AppId; Id = $null }
+        Write-OK "App       : $($sp.DisplayName)"
+        Write-OK "AppId     : $($sp.AppId)"
+        Write-OK "SP Object : $($sp.Id)"
+        if ($sp.PSObject.Properties['AppOwnerOrganizationId'] -and $sp.AppOwnerOrganizationId) {
+            Write-OK "Publisher : tenant $($sp.AppOwnerOrganizationId)"
+        }
+    }
+    else {
+        $app = Get-MgApplication -Filter "appId eq '$ClientId'" -ErrorAction Stop
+        if (-not $app) {
+            throw "No application found with ClientId '$ClientId'. If the app belongs to your assessor's tenant, add -MultiTenantApp."
+        }
+        $sp = Get-MgServicePrincipal -Filter "appId eq '$ClientId'" -ErrorAction Stop
+        if (-not $sp)  { throw "Service principal not found for appId '$ClientId'." }
 
-    Write-OK "App       : $($app.DisplayName)"
-    Write-OK "AppId     : $($app.AppId)"
-    Write-OK "SP Object : $($sp.Id)"
+        Write-OK "App       : $($app.DisplayName)"
+        Write-OK "AppId     : $($app.AppId)"
+        Write-OK "SP Object : $($sp.Id)"
+    }
 
     $spDisplayName = $app.DisplayName
 
@@ -1007,6 +1069,24 @@ function Grant-M365AssessConsent {
         Write-Host ''
     }
 
+    if ($MultiTenantApp -and -not $WhatIfPreference) {
+        Write-Host ''
+        Write-Banner -Title 'Send These Details to Your Assessor' -Color 'Green'
+        Write-Host "  Enterprise Application   : $spDisplayName"    -ForegroundColor Green
+        Write-Host "  Tenant ID                : $resolvedTenantId" -ForegroundColor Green
+        Write-Host ''
+        Write-Banner -Title 'How to Remove This Access' -Color 'Cyan'
+        Write-Host '  Deleting the enterprise application ends all access at once: its API permissions' -ForegroundColor White
+        Write-Host '  and directory roles go with it, and it can no longer sign in to this tenant.' -ForegroundColor White
+        Write-Host ''
+        Write-Host "  Entra admin center > Enterprise applications > '$spDisplayName' > Properties > Delete" -ForegroundColor Yellow
+        Write-Host ''
+        Write-Host '  Or in PowerShell:' -ForegroundColor White
+        Write-Host "    Connect-MgGraph -TenantId '$resolvedTenantId' -Scopes 'Application.ReadWrite.All'" -ForegroundColor Yellow
+        Write-Host "    Remove-MgServicePrincipal -ServicePrincipalId '$($sp.Id)'" -ForegroundColor Yellow
+        Write-Host ''
+    }
+
     if ($bootstrapCreated -and -not $WhatIfPreference) {
         $appObjectId = if ($app) { $app.Id } else { '<object ID>' }
         Write-Banner -Title 'How to Remove This Access' -Color 'Cyan'
@@ -1089,6 +1169,8 @@ function Grant-M365AssessConsent {
         ResolvedTenantId      = $resolvedTenantId
         LeastPrivilege        = [bool]$LeastPrivilege
         BootstrapCreated      = $bootstrapCreated
+        MultiTenantApp        = [bool]$MultiTenantApp
+        ServicePrincipalCreated = $spCreated
         GraphPermissions      = $graphResults
         ComplianceRoles       = $complianceResults
         ExoRoleGroups         = $exoResults

@@ -16,6 +16,12 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
   setup with the steps to remove all access. `-LeastPrivilege` skips the two
   write-capable grants (Compliance Administrator and the Exchange Compliance
   Management role group). See the new section in `docs/user/AUTHENTICATION.md`.
+- **Customer-run setup for an assessor's multi-tenant app.** `Grant-M365AssessConsent
+  -ClientId <assessor app> -MultiTenantApp` adds an app registered in the
+  assessor's own tenant to the customer tenant as an enterprise application,
+  then grants it the same read permissions and roles. No certificate is sent
+  to the customer. Setup prints the Tenant ID and how to remove the enterprise
+  application.
 
 ### Changed
 

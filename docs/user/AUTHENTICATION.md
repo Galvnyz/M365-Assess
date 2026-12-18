@@ -109,6 +109,20 @@ Invoke-M365Assessment -ConnectionProfile 'Customer-AppReg' -AutoBaseline
 
 **Removing access.** The customer deletes the app at any time, under Entra admin center > App registrations > the app > Delete. That ends access at once, because its permissions, roles and certificate go with it. Permanently deleting it from **Deleted applications** skips the 30-day recycle bin. Before deleting, the customer can see every sign-in the app made under Entra admin center > Sign-in logs > Service principal sign-ins.
 
+### Customer-Run Setup for an Assessor's Multi-Tenant App
+
+An assessor can also publish one multi-tenant app registration in their own tenant and keep its certificate there. Then nothing at all is sent to the customer except the app's Client ID. The customer's Global Administrator adds the app to their tenant and grants the read permissions:
+
+```powershell
+Grant-M365AssessConsent -TenantId 'contoso.onmicrosoft.com' -ClientId '<assessor Client ID>' -MultiTenantApp -AdminUpn 'admin@contoso.onmicrosoft.com' -AssessorName 'Example Security'
+```
+
+`-MultiTenantApp` creates the app's enterprise application (service principal) in the customer tenant if it isn't there yet, then assigns the same API permissions, directory roles and Exchange role groups as the in-tenant setup. `-LeastPrivilege` works the same way. Setup prints the customer's Tenant ID and the removal steps. The assessor runs `Invoke-M365Assessment -TenantId '<customer Tenant ID>' -ClientId '<assessor Client ID>' -CertificateThumbprint '<thumbprint>'` with the certificate that is registered on their own app.
+
+**Assessor's app registration.** In the assessor's tenant, create the app with **Supported account types** set to *Accounts in any organizational directory (multitenant)*, and upload the certificate's public key under **Certificates & secrets**. Branding (logo, homepage, terms of service and privacy URLs) and [publisher verification](https://learn.microsoft.com/entra/identity-platform/publisher-verification-overview) are what the customer sees on the enterprise application. The app's own API permission list is not used by this setup, because the grants are made directly in the customer tenant.
+
+**Removing access.** The customer deletes the enterprise application, under Entra admin center > Enterprise applications > the app > Properties > Delete. That removes its permissions and roles in their tenant and ends its access. The assessor's app registration is not affected.
+
 ### Required API Permissions
 
 > The full per-section permissions matrix lives at [`PERMISSIONS.md`](../reference/PERMISSIONS.md). It is generated from `AssessmentMaps.ps1` + `PermissionDefinitions.ps1` and CI fails any PR that modifies those sources without regenerating the doc.

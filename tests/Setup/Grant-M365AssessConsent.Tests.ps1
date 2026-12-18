@@ -214,6 +214,65 @@ Describe 'Grant-M365AssessConsent - assessor onboarding' {
     }
 }
 
+Describe 'Grant-M365AssessConsent - assessor multi-tenant app' {
+    It 'offers -MultiTenantApp with an existing -ClientId only' {
+        $cmd = Get-Command -Name 'Grant-M365AssessConsent'
+        $param = $cmd.Parameters['MultiTenantApp']
+        $param | Should -Not -BeNullOrEmpty
+        $param.SwitchParameter | Should -BeTrue
+        $param.ParameterSets.Keys | Should -Be @('Existing')
+    }
+
+    It 'requires -AdminUpn' {
+        Mock Read-Host { '' }
+        Mock Connect-MgGraph { }
+        { Grant-M365AssessConsent -TenantId 'contoso.onmicrosoft.com' -ClientId 'assessor-app-id' -MultiTenantApp -SkipExchangeRbac -SkipComplianceRoles -Force -ErrorAction Stop } |
+            Should -Throw -ExpectedMessage '*requires -AdminUpn*'
+        Should -Invoke Connect-MgGraph -Times 0 -Exactly
+    }
+
+    It 'adds the app as an enterprise application without looking for a local app registration or certificate' {
+        Mock Get-Module { [PSCustomObject]@{ Name = 'stub' } }
+        Mock Connect-MgGraph { }
+        Mock Get-MgContext { [PSCustomObject]@{ Account = 'admin@contoso.onmicrosoft.com'; TenantId = '11111111-2222-3333-4444-555555555555' } }
+        Mock Get-MgServicePrincipal { @() }
+        Mock New-MgServicePrincipal { [PSCustomObject]@{ Id = 'sp-object-id'; AppId = 'assessor-app-id'; DisplayName = 'Example Security - M365 Security Assessment' } }
+        Mock Get-MgApplication { @() }
+        Mock Get-Item { $null }
+        Mock Start-Sleep { }
+
+        $result = Grant-M365AssessConsent -TenantId 'contoso.onmicrosoft.com' -ClientId 'assessor-app-id' -MultiTenantApp -AdminUpn 'admin@contoso.onmicrosoft.com' -AssessorName 'Example Security' -SkipGraph -SkipExchangeRbac -SkipComplianceRoles -Force -Confirm:$false
+
+        Should -Invoke New-MgServicePrincipal -Times 1 -Exactly -ParameterFilter { $AppId -eq 'assessor-app-id' }
+        Should -Invoke Get-MgApplication -Times 0 -Exactly
+        Should -Invoke Get-Item -Times 0 -Exactly
+        $result.MultiTenantApp | Should -BeTrue
+        $result.ServicePrincipalCreated | Should -BeTrue
+        $result.AppDisplayName | Should -Be 'Example Security - M365 Security Assessment'
+        $result.ResolvedTenantId | Should -Be '11111111-2222-3333-4444-555555555555'
+    }
+
+    It 'reuses an enterprise application that already exists' {
+        Mock Get-Module { [PSCustomObject]@{ Name = 'stub' } }
+        Mock Connect-MgGraph { }
+        Mock Get-MgContext { [PSCustomObject]@{ Account = 'admin@contoso.onmicrosoft.com'; TenantId = '11111111-2222-3333-4444-555555555555' } }
+        Mock Get-MgServicePrincipal { [PSCustomObject]@{ Id = 'sp-object-id'; AppId = 'assessor-app-id'; DisplayName = 'Example Security - M365 Security Assessment' } }
+        Mock New-MgServicePrincipal { }
+        Mock Start-Sleep { }
+
+        $result = Grant-M365AssessConsent -TenantId 'contoso.onmicrosoft.com' -ClientId 'assessor-app-id' -MultiTenantApp -AdminUpn 'admin@contoso.onmicrosoft.com' -SkipGraph -SkipExchangeRbac -SkipComplianceRoles -Force -Confirm:$false
+
+        Should -Invoke New-MgServicePrincipal -Times 0 -Exactly
+        $result.ServicePrincipalCreated | Should -BeFalse
+    }
+
+    It 'points a missing local app registration at -MultiTenantApp' {
+        $content = Get-Content "$PSScriptRoot/../../src/M365-Assess/Setup/Grant-M365AssessConsent.ps1" -Raw
+        $content | Should -Match 'add -MultiTenantApp'
+        $content | Should -Match 'Remove-MgServicePrincipal -ServicePrincipalId'
+    }
+}
+
 Describe 'PermissionDefinitions.ps1 - Data Tables' {
     # PermissionDefinitions.ps1 is dot-sourced by Grant-M365AssessConsent.ps1
     # The script variables are in function scope, so verify the definitions via reflection
