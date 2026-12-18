@@ -179,12 +179,23 @@ function AssessmentFields({values, labels = {}}) {
   </div>)}</dl>;
 }
 
-function AssessmentPager({length, page, size, onPage}) {
-  const pages = Math.ceil(length / size);
-  return pages > 1 && <div className="flex assess-pages">
+function AssessmentPager({length, page, size, onPage, sizes, onSize}) {
+  const pages = size ? Math.ceil(length / size) : 1;
+  const first = page * size + 1, last = Math.min(length, (page + 1) * size);
+  const sizer = onSize && length > sizes[0] && <label className="assess-size">Rows per page{' '}
+    <select value={size || 0} onChange={e => onSize(Number(e.target.value))}>
+      {sizes.map(n => <option key={n} value={n}>{n}</option>)}
+      <option value={0}>All ({length})</option>
+    </select></label>;
+  if (pages < 2) return sizer ? <div className="flex assess-pages">{sizer}</div> : null;
+  return <div className="flex assess-pages">
+    <button className="btn" disabled={!page} aria-label="First page" onClick={() => onPage(0)}>«</button>
     <button className="btn" disabled={!page} onClick={() => onPage(page - 1)}>Previous</button>
     <span aria-live="polite">Page {page + 1} of {pages}</span>
     <button className="btn" disabled={page + 1 >= pages} onClick={() => onPage(page + 1)}>Next</button>
+    <button className="btn" disabled={page + 1 >= pages} aria-label="Last page" onClick={() => onPage(pages - 1)}>»</button>
+    {onSize && <span className="muted">Showing {first}–{last} of {length}</span>}
+    {sizer}
   </div>;
 }
 
@@ -402,12 +413,15 @@ function AssessmentSources(props) {
   </>;
 }
 
+const inventorySizes = [12, 25, 50, 100];
+
 function TenantInventory({title, rows, columns, note}) {
   const [query, setQuery] = React.useState('');
   const [page, setPage] = React.useState(0);
+  const [size, setSize] = React.useState(inventorySizes[0]);
   const keys = Object.keys(columns);
   const results = rows.filter(row => keys.some(k => ReportAssessment.text(row[k]).toLowerCase().includes(query.toLowerCase())));
-  const size = 12;
+  const shown = size ? results.slice(page * size, (page + 1) * size) : results;
   return <details className="card assess-inventory">
     <summary>{title} · {rows.length || 'Unavailable'}</summary>
     {note && <p>{note}</p>}
@@ -415,15 +429,17 @@ function TenantInventory({title, rows, columns, note}) {
       <input type="search" value={query} placeholder={'Search ' + title.toLowerCase()} aria-label={'Search ' + title}
         onChange={e => {setPage(0); setQuery(e.target.value);}}/>
       <p aria-live="polite">{results.length} matching records</p>
-      <div className="table-wrap assess-table" tabIndex={0} role="region" aria-label={title}>
+      <div className="table-wrap assess-table" tabIndex={0} role="region" aria-label={title}
+        data-expanded={shown.length > inventorySizes[0]}>
         <table>
           <thead><tr>{Object.entries(columns).map(([key,value]) => <th scope="col" key={key}>{value}</th>)}</tr></thead>
-          <tbody>{results.slice(page * size,(page + 1) * size).map((row,i) => <tr key={i}>
+          <tbody>{shown.map((row,i) => <tr key={i}>
             {keys.map(key => <td key={key}>{ReportAssessment.text(row[key]) || '—'}</td>)}
           </tr>)}</tbody>
         </table>
       </div>
-      <AssessmentPager page={page} size={size} length={results.length} onPage={setPage}/>
+      <AssessmentPager page={page} size={size} length={results.length} onPage={setPage}
+        sizes={inventorySizes} onSize={n => {setPage(0); setSize(n);}}/>
     </>}
   </details>;
 }
