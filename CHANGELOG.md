@@ -2,6 +2,20 @@
 
 All notable changes to M365 Assess are documented here. This project uses [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [Unreleased]
+
+### Changed
+
+- **Per-user MFA is now checked automatically.** `ENTRA-PERUSER-001` (CIS
+  5.1.2.1) read no per-user MFA data and always reported Review. It now reads
+  every enabled account's legacy per-user MFA state from Microsoft Graph
+  (`/beta/users/{id}/authentication/requirements`, 20 accounts per batch). The
+  check fails when any account is `enabled` or `enforced` and names those
+  accounts. It reports Unknown when it can't read every account. The check uses
+  the existing `Policy.Read.All` permission. Delegated runs need Global Reader or
+  Authentication Policy Administrator. Tenants with more than 10,000 enabled
+  accounts get a verified Fail or an Unknown, never an unverified Pass.
+
 ## [3.0.0] - 2026-12-18
 
 Version 3.0 introduces a redesigned six-view report and changes what the

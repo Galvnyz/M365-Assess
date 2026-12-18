@@ -20,6 +20,15 @@ Describe 'Invoke-GraphReadBatch' {
             $Uri -eq '/v1.0/$batch' -and $Method -eq 'POST'
         }
     }
+    It 'posts to the beta batch endpoint when asked' {
+        Mock Invoke-SafeGraphRequest {
+            $requests = @((ConvertFrom-Json -InputObject $Body).requests)
+            @{ responses = @($requests | ForEach-Object { @{id=$_.id;status=200;body=@{perUserMfaState='disabled'}} }) }
+        }
+        $result = Invoke-GraphReadBatch -Requests @(@{id='a';url='/users/a/authentication/requirements'}) -ApiVersion beta
+        $result['a'].body.perUserMfaState | Should -Be 'disabled'
+        Should -Invoke Invoke-SafeGraphRequest -Times 1 -Exactly -ParameterFilter { $Uri -eq '/beta/$batch' }
+    }
     It 'retries only transient subrequests and honors Retry-After' {
         Mock Invoke-SafeGraphRequest {
             $requests = @((ConvertFrom-Json -InputObject $Body).requests)

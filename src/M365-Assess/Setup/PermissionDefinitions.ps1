@@ -21,7 +21,7 @@ $script:RequiredGraphPermissions = @(
     @{ Name = 'AuditLog.Read.All';                       Sections = 'Identity, Compromise'                   ; Reason = 'Sign-in logs and directory audit events' }
     @{ Name = 'UserAuthenticationMethod.Read.All';       Sections = 'Identity'                               ; Reason = 'MFA and passwordless authentication methods per user' }
     @{ Name = 'RoleManagement.Read.Directory';           Sections = 'Identity'                               ; Reason = 'Entra directory role assignments and PIM eligibility' }
-    @{ Name = 'Policy.Read.All';                         Sections = 'Tenant, Identity'                       ; Reason = 'Conditional Access, auth methods, token lifetime, password policies' }
+    @{ Name = 'Policy.Read.All';                         Sections = 'Tenant, Identity'                       ; Reason = 'Conditional Access, auth methods, per-user MFA state, token lifetime, password policies' }
     @{ Name = 'Application.Read.All';                    Sections = 'Identity'                               ; Reason = 'App registrations, service principals, OAuth permission grants' }
     @{ Name = 'Directory.Read.All';                      Sections = 'Identity, Compromise'                   ; Reason = 'Devices, admin units, role templates' }
     @{ Name = 'IdentityRiskyUser.Read.All';              Sections = 'Compromise'                             ; Reason = 'Users Entra ID Protection rates at risk or confirmed compromised' }

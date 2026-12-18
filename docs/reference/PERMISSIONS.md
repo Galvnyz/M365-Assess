@@ -162,7 +162,7 @@
 | `DelegatedAdminRelationship.Read.All` | Partner GDAP relationships and the roles they grant |
 | `Directory.Read.All` | Devices, admin units, role templates |
 | `Domain.Read.All` | All domains registered in the tenant |
-| `Policy.Read.All` | Conditional Access, auth methods, token lifetime, password policies |
+| `Policy.Read.All` | Conditional Access, auth methods, per-user MFA state, token lifetime, password policies |
 | `RoleManagement.Read.Directory` | Entra directory role assignments and PIM eligibility |
 | `User.Read.All` | User profiles, sign-in activity, license assignments |
 | `UserAuthenticationMethod.Read.All` | MFA and passwordless authentication methods per user |
@@ -316,7 +316,7 @@
 | `Domain.Read.All` | All domains registered in the tenant |
 | `Group.Read.All` | All groups including Microsoft 365 and security groups |
 | `Organization.Read.All` | Tenant org details, verified domains, hybrid config |
-| `Policy.Read.All` | Conditional Access, auth methods, token lifetime, password policies |
+| `Policy.Read.All` | Conditional Access, auth methods, per-user MFA state, token lifetime, password policies |
 | `User.Read.All` | User profiles, sign-in activity, license assignments |
 
 ### ValueOpportunity
