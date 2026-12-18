@@ -271,6 +271,11 @@ OSCAL exports, assessment gates and drift alerts to automated runs.
   checks get the delegated `CopilotPolicySettings.Read` scope they need. An empty sign-in
   lookup for an emergency access account no longer marks the Entra collector incomplete, and
   the `Get-LabelPolicy` "Force Validate not set" warning is no longer logged.
+- **`Grant-M365AssessConsent` reported denied permissions as added**. A 403 from the Graph
+  permission grant was a non-terminating error, so it skipped the failure handling and the
+  summary said "All permissions configured successfully" with `TotalFailed 0`. Denied grants
+  are now counted as failed, and a run without `-AdminUpn` explains that the app cannot grant
+  itself permissions. The Graph-only help example now includes `-AdminUpn`.
 - **Microsoft 365 Backup is not graded until it is turned on**. Backup is a separately billed
   add-on, so a tenant that never set it up, or has the service disabled, now shows
   BACKUP-ENABLED-001 as Not applicable instead of Unknown or Fail. Once it is on, the check
