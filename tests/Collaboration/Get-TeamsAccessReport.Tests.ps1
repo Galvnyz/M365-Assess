@@ -117,3 +117,39 @@ Describe 'Get-TeamsAccessReport - beta endpoint unavailable' {
         Remove-Item Function:\Write-AssessmentLog -ErrorAction SilentlyContinue
     }
 }
+
+Describe 'Get-TeamsAccessReport - app-only auth' {
+    BeforeAll {
+        function global:Assert-GraphConnection { return $true }
+        function global:Write-AssessmentLog { param($Message, $Level) }
+        $script:priorContext = Get-Command -Name Get-MgContext -CommandType Function -ErrorAction SilentlyContinue
+        function global:Get-MgContext { [PSCustomObject]@{ AuthType = 'AppOnly'; AppName = 'TestApp' } }
+
+        Mock Invoke-MgGraphRequest {
+            param($Method, $Uri)
+            if ($Uri -like '*/teamwork*') { throw [System.Exception]::new('412 PreconditionFailed') }
+            return @{ value = @() }
+        }
+
+        $script:appOnlyWarnings = @()
+        $script:resultAppOnly = & "$PSScriptRoot/../../src/M365-Assess/Collaboration/Get-TeamsAccessReport.ps1" -WarningVariable appOnlyWarnings -WarningAction SilentlyContinue
+        $script:appOnlyWarnings = $appOnlyWarnings
+    }
+
+    AfterAll {
+        Remove-Item -Path Function:\Get-MgContext -ErrorAction SilentlyContinue
+        if ($script:priorContext) { Set-Item -Path Function:\global:Get-MgContext -Value $script:priorContext.ScriptBlock }
+    }
+
+    It 'does not call the delegated-only /teamwork endpoints' {
+        Should -Invoke Invoke-MgGraphRequest -Times 0 -ParameterFilter { $Uri -like '*/teamwork*' }
+    }
+
+    It 'raises no collection warning, so the collector is not marked Partial' {
+        @($script:appOnlyWarnings).Count | Should -Be 0
+    }
+
+    It 'reports the delegated-only settings as N/A' {
+        $script:resultAppOnly[0].AllowSideLoading | Should -Be 'N/A'
+    }
+}

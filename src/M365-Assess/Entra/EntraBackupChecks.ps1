@@ -10,6 +10,9 @@
 # Microsoft 365 Backup is a separately billed add-on, so a tenant that has not
 # activated it (AppNotRegistered or service status disabled) is NotApplicable,
 # not a finding. Once it is turned on, the check grades its protection policies.
+# Delegated (interactive) sign-ins get a bare 403 UnknownError whether or not
+# Backup is set up, so only app-only runs can tell; a delegated 403 is reported
+# as a gap that says to use app-only auth.
 # Microsoft 365 Backup is commercial-cloud only.
 # -------------------------------------------------------------------
 
@@ -18,7 +21,13 @@ $backupRecommended = 'Enabled, with active protection policies for SharePoint, E
 $backupRemediation = 'Microsoft 365 admin center > Settings > Microsoft 365 Backup: set up pay-as-you-go billing, turn on the service, and create protection policies for the SharePoint sites, Exchange mailboxes and OneDrive accounts that hold critical or regulated data.'
 
 $backupEnvironment = $null
-try { $backupEnvironment = [string](Get-MgContext -ErrorAction Stop).Environment } catch { Write-Verbose "Could not read the Graph environment: $($_.Exception.Message)" }
+$backupAuthType = $null
+try {
+    $backupContext = Get-MgContext -ErrorAction Stop
+    $backupEnvironment = [string]$backupContext.Environment
+    $backupAuthType = [string]$backupContext.AuthType
+}
+catch { Write-Verbose "Could not read the Graph environment: $($_.Exception.Message)" }
 
 if ($backupEnvironment -in @('USGov', 'USGovDoD', 'China')) {
     $settingParams = @{
@@ -48,14 +57,20 @@ else {
             $backupNeverSetUp = $true
         }
         else {
+            $backupReason = "$_"
+            $backupPermission = 'BackupRestore-Configuration.Read.All'
+            if ($backupAuthType -eq 'Delegated' -and $backupError -match 'Forbidden|403') {
+                $backupReason = 'Microsoft 365 Backup status can only be read with app-only (certificate) authentication; interactive sign-ins are refused whether or not Backup is set up. Run with a certificate profile to check it'
+                $backupPermission = 'BackupRestore-Configuration.Read.All (application permission, app-only run)'
+            }
             $gapParams = @{
                 Source             = 'Microsoft 365 Backup service status'
-                Reason             = "$_"
+                Reason             = $backupReason
                 CheckId            = @('BACKUP-ENABLED-001')
                 Category           = 'Backup'
                 SettingName        = @{ 'BACKUP-ENABLED-001' = $backupSetting }
                 EvidenceSource     = '/v1.0/solutions/backupRestore'
-                PermissionRequired = 'BackupRestore-Configuration.Read.All'
+                PermissionRequired = $backupPermission
             }
             Register-EvidenceGap @gapParams
             $backupStatus = $null

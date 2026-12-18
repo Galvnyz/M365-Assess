@@ -39,6 +39,7 @@ OSCAL exports, assessment gates and drift alerts to automated runs.
   `MicrosoftTeams` (the module check lists it); app-only runs use the same certificate and
   need the Global Reader or Teams Administrator role, which `Grant-M365AssessConsent`
   already assigns. Without the module, the checks show as not collected with the reason.
+  Tenants with no active Teams service plan skip the Teams sign-in entirely.
 - **Evidence package carries OSCAL and gate results (#1193)**. `-EvidencePackage` now
   includes `oscal-assessment-results-<framework>.json` and `gate-result.json` when the run
   wrote them, listed in `manifest.json` and `run-metadata.json`. With `-Redact`, the OSCAL
@@ -270,10 +271,21 @@ OSCAL exports, assessment gates and drift alerts to automated runs.
   checks get the delegated `CopilotPolicySettings.Read` scope they need. An empty sign-in
   lookup for an emergency access account no longer marks the Entra collector incomplete, and
   the `Get-LabelPolicy` "Force Validate not set" warning is no longer logged.
+- **`Grant-M365AssessConsent` reported denied permissions as added**. A 403 from the Graph
+  permission grant was a non-terminating error, so it skipped the failure handling and the
+  summary said "All permissions configured successfully" with `TotalFailed 0`. Denied grants
+  are now counted as failed, and a run without `-AdminUpn` explains that the app cannot grant
+  itself permissions. The Graph-only help example now includes `-AdminUpn`. It also now grants
+  `Agreement.Read.All` and `SecurityAlert.Read.All`, which the assessment's startup scope
+  check required but setup never added; a test keeps the two lists in step. The
+  `Purview.ApplicationAccess` grant now looks on the Azure Purview service principal, so
+  setup no longer reports that role as not found.
 - **Microsoft 365 Backup is not graded until it is turned on**. Backup is a separately billed
   add-on, so a tenant that never set it up, or has the service disabled, now shows
   BACKUP-ENABLED-001 as Not applicable instead of Unknown or Fail. Once it is on, the check
-  still warns when no protection policy is active.
+  still warns when no protection policy is active. Interactive sign-ins can't read Backup
+  status at all (Microsoft refuses them whether or not it is set up), so an interactive run
+  shows it as not collected and says to use a certificate profile.
 - **Evidence package dropped OSCAL and gate results with a Full report**. The #1193
   check treated every Full (candidate) report as unverifiable, so the default report mode
   left both out. They are now kept when the run's provenance records them and the report
