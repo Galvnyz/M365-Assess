@@ -224,6 +224,11 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ### Fixed
 
+- **Evidence package dropped OSCAL and gate results with a Full report**. The #1193
+  check treated every Full (candidate) report as unverifiable, so the default report mode
+  left both out. They are now kept when the run's provenance records them and the report
+  with matching hashes.
+
 - **`-CompactReport` works with `-ReportMode Legacy` again**. The switch, which `-QuickScan` also
   turns on, only reached the six-view report. The legacy report now leaves out the
   overview, posture, scoring, trend, framework, domain and appendix sections, says so in a

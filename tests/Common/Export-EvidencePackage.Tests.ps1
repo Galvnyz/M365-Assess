@@ -350,6 +350,62 @@ window.REPORT_DATA = {"tenant":{"OrgDisplayName":"Contoso","TenantId":"11111111-
         }
     }
 
+    Context 'OSCAL and gate results with a Full report' {
+        BeforeEach {
+            $island = '{"schemaVersion":"1.0","reportExtras":{"schemaVersion":"1.0","sources":[]}}'
+            $html = "<html lang=`"en`" data-report-candidate><body><script>window.REPORT_DATA = $island;</script></body></html>"
+            Remove-Item -Path (Join-Path $script:assessFolder 'fake_Assessment-Report.html') -Force
+            Set-Content -Path (Join-Path $script:assessFolder 'fake_Assessment-Report.html') -Value $html -Encoding UTF8
+            $sample = Get-Content (Join-Path $PSScriptRoot '../../docs/reference/samples/oscal-assessment-results.sample.json') -Raw
+            Set-Content -Path (Join-Path $script:assessFolder '_Assessment-OSCAL-nist-800-53.json') -Value $sample -Encoding UTF8
+            Set-Content -Path (Join-Path $script:assessFolder '_Gate-Result.json') -Value '{"outcome":"Passed","exitCode":0}' -Encoding UTF8
+
+            function script:Write-TestProvenance {
+                $artifacts = @(Get-ChildItem -LiteralPath $script:assessFolder -File | ForEach-Object {
+                    [ordered]@{ name = $_.Name; bytes = $_.Length; sha256 = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash }
+                })
+                [ordered]@{ toolName = 'M365-Assess'; outputArtifacts = $artifacts } | ConvertTo-Json -Depth 4 |
+                    Set-Content -Path (Join-Path $script:assessFolder '_Assessment-Provenance.json') -Encoding UTF8
+            }
+            function script:Get-TestPackageNames {
+                param([string]$Zip)
+                Add-Type -AssemblyName System.IO.Compression.FileSystem
+                $archive = [System.IO.Compression.ZipFile]::OpenRead($Zip)
+                try { return @($archive.Entries | ForEach-Object { $_.FullName }) } finally { $archive.Dispose() }
+            }
+        }
+
+        It 'should include them when the run provenance records them with the report' {
+            Write-TestProvenance
+            $out = Join-Path $TestDrive 'package-full.zip'
+            Export-EvidencePackage -AssessmentFolder $script:assessFolder -OutputPath $out -TenantName 'test' 3>$null | Out-Null
+
+            $names = Get-TestPackageNames -Zip $out
+            $names | Should -Contain 'oscal-assessment-results-nist-800-53.json'
+            $names | Should -Contain 'gate-result.json'
+        }
+
+        It 'should leave out a file changed after the run' {
+            Write-TestProvenance
+            Add-Content -Path (Join-Path $script:assessFolder '_Assessment-OSCAL-nist-800-53.json') -Value ' '
+            $out = Join-Path $TestDrive 'package-full-changed.zip'
+            Export-EvidencePackage -AssessmentFolder $script:assessFolder -OutputPath $out -TenantName 'test' 3>$null | Out-Null
+
+            $names = Get-TestPackageNames -Zip $out
+            $names | Should -Not -Contain 'oscal-assessment-results-nist-800-53.json'
+            $names | Should -Contain 'gate-result.json'
+        }
+
+        It 'should leave them out when there is no provenance' {
+            $out = Join-Path $TestDrive 'package-full-noprov.zip'
+            Export-EvidencePackage -AssessmentFolder $script:assessFolder -OutputPath $out -TenantName 'test' 3>$null | Out-Null
+
+            $names = Get-TestPackageNames -Zip $out
+            $names | Should -Not -Contain 'oscal-assessment-results-nist-800-53.json'
+            $names | Should -Not -Contain 'gate-result.json'
+        }
+    }
+
     It 'rejects a non-existent assessment folder with a clear error' {
         { Export-EvidencePackage -AssessmentFolder 'C:\does\not\exist' -OutputPath (Join-Path $TestDrive 'x.zip') } |
             Should -Throw '*not found*'
