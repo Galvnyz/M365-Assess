@@ -1598,12 +1598,35 @@ function AssessmentPager({
   length,
   page,
   size,
-  onPage
+  onPage,
+  sizes,
+  onSize
 }) {
-  const pages = Math.ceil(length / size);
-  return pages > 1 && /*#__PURE__*/React.createElement("div", {
+  const pages = size ? Math.ceil(length / size) : 1;
+  const first = page * size + 1,
+    last = Math.min(length, (page + 1) * size);
+  const sizer = onSize && length > sizes[0] && /*#__PURE__*/React.createElement("label", {
+    className: "assess-size"
+  }, "Rows per page", ' ', /*#__PURE__*/React.createElement("select", {
+    value: size || 0,
+    onChange: e => onSize(Number(e.target.value))
+  }, sizes.map(n => /*#__PURE__*/React.createElement("option", {
+    key: n,
+    value: n
+  }, n)), /*#__PURE__*/React.createElement("option", {
+    value: 0
+  }, "All (", length, ")")));
+  if (pages < 2) return sizer ? /*#__PURE__*/React.createElement("div", {
+    className: "flex assess-pages"
+  }, sizer) : null;
+  return /*#__PURE__*/React.createElement("div", {
     className: "flex assess-pages"
   }, /*#__PURE__*/React.createElement("button", {
+    className: "btn",
+    disabled: !page,
+    "aria-label": "First page",
+    onClick: () => onPage(0)
+  }, "«"), /*#__PURE__*/React.createElement("button", {
     className: "btn",
     disabled: !page,
     onClick: () => onPage(page - 1)
@@ -1613,7 +1636,14 @@ function AssessmentPager({
     className: "btn",
     disabled: page + 1 >= pages,
     onClick: () => onPage(page + 1)
-  }, "Next"));
+  }, "Next"), /*#__PURE__*/React.createElement("button", {
+    className: "btn",
+    disabled: page + 1 >= pages,
+    "aria-label": "Last page",
+    onClick: () => onPage(pages - 1)
+  }, "»"), onSize && /*#__PURE__*/React.createElement("span", {
+    className: "muted"
+  }, "Showing ", first, "–", last, " of ", length), sizer);
 }
 function AssessmentCollection({
   model,
@@ -2026,6 +2056,7 @@ function AssessmentSources(props) {
     })
   }, /*#__PURE__*/React.createElement("span", null, s.fileName || s.collector || 'Unavailable source', /*#__PURE__*/React.createElement("small", null, s.section, " · ", s.collector)), /*#__PURE__*/React.createElement("span", null, s.state, " · ", s.rowCount ?? 'Unknown', " records"))))));
 }
+const inventorySizes = [12, 25, 50, 100];
 function TenantInventory({
   title,
   rows,
@@ -2034,9 +2065,10 @@ function TenantInventory({
 }) {
   const [query, setQuery] = React.useState('');
   const [page, setPage] = React.useState(0);
+  const [size, setSize] = React.useState(inventorySizes[0]);
   const keys = Object.keys(columns);
   const results = rows.filter(row => keys.some(k => ReportAssessment.text(row[k]).toLowerCase().includes(query.toLowerCase())));
-  const size = 12;
+  const shown = size ? results.slice(page * size, (page + 1) * size) : results;
   return /*#__PURE__*/React.createElement("details", {
     className: "card assess-inventory"
   }, /*#__PURE__*/React.createElement("summary", null, title, " · ", rows.length || 'Unavailable'), note && /*#__PURE__*/React.createElement("p", null, note), !rows.length ? /*#__PURE__*/React.createElement("p", {
@@ -2056,11 +2088,12 @@ function TenantInventory({
     className: "table-wrap assess-table",
     tabIndex: 0,
     role: "region",
-    "aria-label": title
+    "aria-label": title,
+    "data-expanded": shown.length > inventorySizes[0]
   }, /*#__PURE__*/React.createElement("table", null, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, Object.entries(columns).map(([key, value]) => /*#__PURE__*/React.createElement("th", {
     scope: "col",
     key: key
-  }, value)))), /*#__PURE__*/React.createElement("tbody", null, results.slice(page * size, (page + 1) * size).map((row, i) => /*#__PURE__*/React.createElement("tr", {
+  }, value)))), /*#__PURE__*/React.createElement("tbody", null, shown.map((row, i) => /*#__PURE__*/React.createElement("tr", {
     key: i
   }, keys.map(key => /*#__PURE__*/React.createElement("td", {
     key: key
@@ -2068,7 +2101,12 @@ function TenantInventory({
     page: page,
     size: size,
     length: results.length,
-    onPage: setPage
+    onPage: setPage,
+    sizes: inventorySizes,
+    onSize: n => {
+      setPage(0);
+      setSize(n);
+    }
   })));
 }
 function AssessmentTenant({
@@ -4137,10 +4175,12 @@ function ComplianceComparison({
   index,
   visible,
   focus,
+  add,
   remove,
   navigate
 }) {
   const [sort, setSort] = React.useState('rate');
+  const [adding, setAdding] = React.useState(false);
   const entries = visible.map(id => ({
     id,
     label: index.defs.get(id).full || id,
@@ -4152,6 +4192,7 @@ function ComplianceComparison({
     if (sort === 'count') return b.stats.total - a.stats.total;
     return (b.stats.observed.percent ?? -1) - (a.stats.observed.percent ?? -1);
   });
+  const available = [...index.defs].filter(([key]) => !visible.includes(key));
   return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
     className: "cmp-row"
   }, /*#__PURE__*/React.createElement("h2", null, "Compare frameworks"), /*#__PURE__*/React.createElement("label", null, "Sort by ", /*#__PURE__*/React.createElement("select", {
@@ -4167,7 +4208,9 @@ function ComplianceComparison({
     value: "name"
   }, "Name")))), /*#__PURE__*/React.createElement("p", {
     className: "muted"
-  }, "Comparison includes all profiles. Each standard covers a different set of checks. Pass rates do not measure equivalent risk."), /*#__PURE__*/React.createElement("div", {
+  }, "Comparison includes all profiles. Each standard covers a different set of checks. Pass rates do not measure equivalent risk."), !entries.length && /*#__PURE__*/React.createElement("p", {
+    role: "status"
+  }, "No frameworks in the comparison. Add one to start comparing."), entries.length > 0 && /*#__PURE__*/React.createElement("div", {
     className: "card cmp-list"
   }, entries.map(({
     id,
@@ -4203,7 +4246,26 @@ function ComplianceComparison({
     className: "cmp-link",
     "aria-label": 'Remove ' + label,
     onClick: () => remove(id)
-  }, "Remove")))));
+  }, "Remove")))), available.length > 0 && (adding || !entries.length ? /*#__PURE__*/React.createElement("div", {
+    className: "card cmp-add",
+    role: "group",
+    "aria-label": "Add frameworks to the comparison"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "cmp-row"
+  }, /*#__PURE__*/React.createElement("strong", null, "Add frameworks"), entries.length > 0 && /*#__PURE__*/React.createElement("button", {
+    className: "cmp-link",
+    onClick: () => setAdding(false)
+  }, "Done")), /*#__PURE__*/React.createElement("div", {
+    className: "cmp-picker"
+  }, available.map(([key, item]) => /*#__PURE__*/React.createElement("button", {
+    key: key,
+    className: "cmp-link",
+    "aria-label": 'Add ' + (item.full || key),
+    onClick: () => add(key)
+  }, "+ ", item.full || key)))) : /*#__PURE__*/React.createElement("button", {
+    className: "btn cmp-add-open",
+    onClick: () => setAdding(true)
+  }, "+ Add framework")));
 }
 function ComplianceHandoff({
   model,
@@ -4286,20 +4348,33 @@ function CompliancePage({
     query: '',
     mode: 'families'
   };
+  const compare = mode === 'compare';
+  const include = value => visible.includes(value) ? visible : [...visible, value];
+  // Opening a framework from the comparison drills into its families.
   const focus = value => update({
     ...resetView,
     id: value,
-    visible: visible.includes(value) ? visible : [...visible, value]
+    visible: include(value)
   });
+  // The Framework picker keeps the current tab; only the CMMC handoff is framework-specific.
+  const pick = value => update({
+    selected: [],
+    query: '',
+    id: value,
+    visible: include(value),
+    mode: mode === 'handoff' && value !== 'cmmc' ? 'families' : mode
+  });
+  // Changing the comparison set never leaves the Compare frameworks tab.
   const setVisible = next => update({
     visible: next,
     ...(next.includes(id) ? {} : {
       ...resetView,
-      id: next[0]
+      id: next[0],
+      mode: compare ? 'compare' : 'families'
     })
   });
+  const add = value => setVisible(include(value));
   const remove = value => setVisible(visible.filter(k => k !== value));
-  const compare = mode === 'compare';
   const handoff = mode === 'handoff' && id === 'cmmc';
   const view = React.useMemo(() => id && !compare && !handoff ? ReportCompliance.project(model, {
     id,
@@ -4326,7 +4401,7 @@ function CompliancePage({
   }, /*#__PURE__*/React.createElement("label", {
     className: "cmp-pick"
   }, "Framework", /*#__PURE__*/React.createElement("select", {
-    onChange: e => focus(e.target.value),
+    onChange: e => pick(e.target.value),
     value: id || ''
   }, !id && /*#__PURE__*/React.createElement("option", {
     value: "",
@@ -4363,7 +4438,7 @@ function CompliancePage({
     type: "checkbox",
     checked: visible.includes(key),
     onChange: e => e.target.checked ? setVisible([...visible, key]) : remove(key)
-  }), item.full || key))))), !def ? /*#__PURE__*/React.createElement("p", {
+  }), item.full || key))))), !def && !compare ? /*#__PURE__*/React.createElement("p", {
     role: "status"
   }, "Choose a framework or reset to the default selection.") : /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
     className: "cmp-row cmp-tabs",
@@ -4381,6 +4456,7 @@ function CompliancePage({
     index,
     visible,
     focus,
+    add,
     remove,
     navigate
   }) : handoff ? /*#__PURE__*/React.createElement(ComplianceHandoff, {

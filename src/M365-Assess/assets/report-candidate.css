@@ -276,6 +276,13 @@ kbd { background: var(--soft); padding: 2px 5px; border-radius: 4px; font-size: 
 .assess-table .shell-link { text-align: start; }
 .assess-table tr[aria-current=true] td { background: var(--highlight); }
 .assess-table tbody th, .assess-table thead th:first-child { position: sticky; left: 0; min-width: 5em; }
+.assess-table thead th { position: sticky; top: 0; z-index: 1; }
+.assess-table thead th:first-child { z-index: 2; }
+/* Long inventory pages scroll inside the card so the report stays short. */
+.assess-inventory .assess-table[data-expanded=true] { max-height: min(70vh, 40em); overscroll-behavior: contain; }
+.assess .assess-pages { gap: .5em .75em; align-items: center; }
+.assess-size { margin-inline-start: auto; color: var(--muted); }
+.assess-size select { margin-inline-start: .4em; padding: .35em .5em; }
 @container assessment (max-width: 36em) {
   .assess-fields > div { grid-template-columns: minmax(0,1fr); gap: .1em; }
   .assess .assess-tabs { gap: 0 1.1em; }
@@ -506,6 +513,10 @@ kbd { background: var(--soft); padding: 2px 5px; border-radius: 4px; font-size: 
 .cmp-picker label { display: flex; align-items: baseline; gap: .5em; padding: .35em 0; cursor: pointer; }
 .cmp-picker input { flex: none; accent-color: var(--accent); }
 .cmp-manage[open] { flex-basis: 100%; }
+.cmp .cmp-add { margin-top: var(--row); padding: .4em 1.2em .2em; }
+.cmp-add .cmp-row:first-child { justify-content: space-between; }
+.cmp-add .cmp-picker button { justify-self: start; text-align: left; padding: .35em 0; }
+.cmp .cmp-add-open { margin-top: var(--row); }
 .cmp-about { border-bottom: 1px solid var(--line); }
 .cmp-tabs { gap: 0 1.5em; border-bottom: 1px solid var(--line); }
 .cmp-tabs .cmp-link { padding: .8em 0; border-bottom: 3px solid transparent; color: var(--muted); }
