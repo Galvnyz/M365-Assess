@@ -17,27 +17,26 @@ Describe 'Get-PowerBISecurityConfig' {
         function Get-PowerBIAccessToken { return @{ 'Authorization' = 'Bearer test-token' } }
         function Invoke-PowerBIRestMethod { param($Url, $Method) }
 
-        # Mock Invoke-PowerBIRestMethod for tenant settings — returns JSON string
-        # matching the real API behaviour of MicrosoftPowerBIMgmt
-        Mock Invoke-PowerBIRestMethod {
-            param($Url, $Method)
+        # Mock Invoke-RestMethod for the Fabric tenant settings call (#1238):
+        # { value: [ { settingName, enabled, ... } ] }
+        Mock Invoke-RestMethod {
             return (@{
-                tenantSettings = @(
-                    @{ settingName = 'AllowExternalDataSharingReceiverWorksWithShare'; isEnabled = $false; title = 'External sharing' }
-                    @{ settingName = 'AllowGuestUserToAccessSharedContent'; isEnabled = $false; title = 'Guest access to content' }
-                    @{ settingName = 'AllowGuestLookup'; isEnabled = $false; title = 'Guest user access' }
-                    @{ settingName = 'ElevatedGuestsTenant'; isEnabled = $false; title = 'External invitations' }
-                    @{ settingName = 'WebDashboardsPublishToWebDisabled'; isEnabled = $true; title = 'Publish to web disabled' }
-                    @{ settingName = 'RScriptVisuals'; isEnabled = $false; title = 'R and Python visuals' }
-                    @{ settingName = 'UseSensitivityLabels'; isEnabled = $true; title = 'Sensitivity labels' }
-                    @{ settingName = 'ShareLinkToEntireOrg'; isEnabled = $false; title = 'Shareable links' }
-                    @{ settingName = 'BlockResourceKeyAuthentication'; isEnabled = $true; title = 'Block ResourceKey Auth' }
-                    @{ settingName = 'ServicePrincipalAccess'; isEnabled = $false; title = 'Service Principal API access' }
-                    @{ settingName = 'CreateServicePrincipalProfile'; isEnabled = $false; title = 'Service Principal profiles' }
-                    @{ settingName = 'ServicePrincipalCreateWorkspace'; isEnabled = $true; title = 'Service principals can create workspaces, connections, and deployment pipelines'
+                value = @(
+                    @{ settingName = 'AllowExternalDataSharingSwitch'; enabled = $false; title = 'External sharing' }
+                    @{ settingName = 'AllowGuestUserToAccessSharedContent'; enabled = $false; title = 'Guest access to content' }
+                    @{ settingName = 'AllowGuestLookup'; enabled = $false; title = 'Guest user access' }
+                    @{ settingName = 'ElevatedGuestsTenant'; enabled = $false; title = 'External invitations' }
+                    @{ settingName = 'PublishToWeb'; enabled = $false; title = 'Publish to web' }
+                    @{ settingName = 'RScriptVisual'; enabled = $false; title = 'R and Python visuals' }
+                    @{ settingName = 'EimInformationProtectionEdit'; enabled = $true; title = 'Sensitivity labels' }
+                    @{ settingName = 'ShareLinkToEntireOrg'; enabled = $false; title = 'Shareable links' }
+                    @{ settingName = 'BlockResourceKeyAuthentication'; enabled = $true; title = 'Block ResourceKey Auth' }
+                    @{ settingName = 'ServicePrincipalAccess'; enabled = $false; title = 'Service Principal API access' }
+                    @{ settingName = 'AllowServicePrincipalsCreateAndUseProfiles'; enabled = $false; title = 'Service Principal profiles' }
+                    @{ settingName = 'ServicePrincipalCreateWorkspace'; enabled = $true; title = 'Service principals can create workspaces, connections, and deployment pipelines'
                        enabledSecurityGroups = @(@{ graphId = 'g1'; name = 'Fabric Automation' }) }
                 )
-            } | ConvertTo-Json -Depth 5)
+            } | ConvertTo-Json -Depth 5 | ConvertFrom-Json)
         }
 
         # Run the collector by dot-sourcing it
@@ -61,7 +60,7 @@ Describe 'Get-PowerBISecurityConfig' {
     }
 
     It 'All Status values are valid' {
-        $validStatuses = @('Pass', 'Fail', 'Warning', 'Review', 'Info', 'N/A')
+        $validStatuses = @('Pass', 'Fail', 'Warning', 'Review', 'Info', 'N/A', 'Unknown')
         foreach ($s in $settings) {
             $s.Status | Should -BeIn $validStatuses `
                 -Because "Setting '$($s.Setting)' has status '$($s.Status)'"
@@ -143,6 +142,16 @@ Describe 'Get-PowerBISecurityConfig' {
         $labelsCheck.Status | Should -Be 'Pass'
     }
 
+    It 'calls the Fabric admin tenantsettings endpoint (#1238)' {
+        Should -Invoke Invoke-RestMethod -Scope Describe -ParameterFilter { $Uri -eq 'https://api.fabric.microsoft.com/v1/admin/tenantsettings' }
+    }
+
+    It 'uses the Fabric settingName for each check (#1238)' {
+        foreach ($id in 'POWERBI-SHARING-001', 'POWERBI-SHARING-002', 'POWERBI-INFOPROT-001', 'POWERBI-SHARING-004', 'POWERBI-AUTH-003') {
+            ($settings | Where-Object { $_.CheckId -like "$id*" }).Status | Should -Be 'Pass' -Because "$id should read its Fabric setting"
+        }
+    }
+
     It 'R and Python visuals disabled check produces correct status' {
         $rCheck = $settings | Where-Object {
             $_.CheckId -like 'POWERBI-SHARING-002*' -and $_.Setting -eq 'R and Python Visuals Disabled'
@@ -171,8 +180,8 @@ Describe 'Get-PowerBISecurityConfig - Edge Cases' {
 
     Context 'when tenant settings API returns empty response' {
         BeforeAll {
-            Mock Invoke-PowerBIRestMethod {
-                return (@{ tenantSettings = @() } | ConvertTo-Json -Depth 5)
+            Mock Invoke-RestMethod {
+                return (@{ value = @() } | ConvertTo-Json -Depth 5 | ConvertFrom-Json)
             }
 
             . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
@@ -193,23 +202,23 @@ Describe 'Get-PowerBISecurityConfig - Edge Cases' {
 
     Context 'when all settings are insecure' {
         BeforeAll {
-            Mock Invoke-PowerBIRestMethod {
+            Mock Invoke-RestMethod {
                 return (@{
-                    tenantSettings = @(
-                        @{ settingName = 'AllowExternalDataSharingReceiverWorksWithShare'; isEnabled = $true; title = 'External sharing' }
-                        @{ settingName = 'AllowGuestUserToAccessSharedContent'; isEnabled = $true; title = 'Guest access to content' }
-                        @{ settingName = 'AllowGuestLookup'; isEnabled = $true; title = 'Guest user access' }
-                        @{ settingName = 'ElevatedGuestsTenant'; isEnabled = $true; title = 'External invitations' }
-                        @{ settingName = 'WebDashboardsPublishToWebDisabled'; isEnabled = $false; title = 'Publish to web disabled' }
-                        @{ settingName = 'RScriptVisuals'; isEnabled = $true; title = 'R and Python visuals' }
-                        @{ settingName = 'UseSensitivityLabels'; isEnabled = $false; title = 'Sensitivity labels' }
-                        @{ settingName = 'ShareLinkToEntireOrg'; isEnabled = $true; title = 'Shareable links' }
-                        @{ settingName = 'BlockResourceKeyAuthentication'; isEnabled = $false; title = 'Block ResourceKey Auth' }
-                        @{ settingName = 'ServicePrincipalAccess'; isEnabled = $true; title = 'Service Principal API access' }
-                        @{ settingName = 'CreateServicePrincipalProfile'; isEnabled = $true; title = 'Service Principal profiles' }
-                        @{ settingName = 'ServicePrincipalCreateWorkspace'; isEnabled = $true; title = 'Service principals can create workspaces' }
+                    value = @(
+                        @{ settingName = 'AllowExternalDataSharingSwitch'; enabled = $true; title = 'External sharing' }
+                        @{ settingName = 'AllowGuestUserToAccessSharedContent'; enabled = $true; title = 'Guest access to content' }
+                        @{ settingName = 'AllowGuestLookup'; enabled = $true; title = 'Guest user access' }
+                        @{ settingName = 'ElevatedGuestsTenant'; enabled = $true; title = 'External invitations' }
+                        @{ settingName = 'PublishToWeb'; enabled = $true; title = 'Publish to web' }
+                        @{ settingName = 'RScriptVisual'; enabled = $true; title = 'R and Python visuals' }
+                        @{ settingName = 'EimInformationProtectionEdit'; enabled = $false; title = 'Sensitivity labels' }
+                        @{ settingName = 'ShareLinkToEntireOrg'; enabled = $true; title = 'Shareable links' }
+                        @{ settingName = 'BlockResourceKeyAuthentication'; enabled = $false; title = 'Block ResourceKey Auth' }
+                        @{ settingName = 'ServicePrincipalAccess'; enabled = $true; title = 'Service Principal API access' }
+                        @{ settingName = 'AllowServicePrincipalsCreateAndUseProfiles'; enabled = $true; title = 'Service Principal profiles' }
+                        @{ settingName = 'ServicePrincipalCreateWorkspace'; enabled = $true; title = 'Service principals can create workspaces' }
                     )
-                } | ConvertTo-Json -Depth 5)
+                } | ConvertTo-Json -Depth 5 | ConvertFrom-Json)
             }
 
             . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
@@ -228,7 +237,7 @@ Describe 'Get-PowerBISecurityConfig - Edge Cases' {
         BeforeAll {
             # Remove locally-scoped functions from outer BeforeAll so global overrides take effect
             Remove-Item -Path Function:\Get-PowerBIAccessToken -ErrorAction SilentlyContinue
-            Remove-Item -Path Function:\Invoke-PowerBIRestMethod -ErrorAction SilentlyContinue
+            Remove-Item -Path Function:\Invoke-RestMethod -ErrorAction SilentlyContinue
             function global:Update-CheckProgress { param($CheckId, $Status) }
             function global:Import-Module { }
             function global:Get-PowerBIAccessToken { throw 'Not connected to Power BI service. Run Connect-PowerBIServiceAccount first.' }
@@ -253,7 +262,7 @@ Describe 'Get-PowerBISecurityConfig - Edge Cases' {
             Remove-Item -Path Function:\Update-CheckProgress -ErrorAction SilentlyContinue
             Remove-Item -Path Function:\Import-Module -ErrorAction SilentlyContinue
             Remove-Item -Path Function:\Get-PowerBIAccessToken -ErrorAction SilentlyContinue
-            Remove-Item -Path Function:\Invoke-PowerBIRestMethod -ErrorAction SilentlyContinue
+            Remove-Item -Path Function:\Invoke-RestMethod -ErrorAction SilentlyContinue
         }
     }
 
@@ -261,31 +270,32 @@ Describe 'Get-PowerBISecurityConfig - Edge Cases' {
         BeforeAll {
             # Remove locally-scoped functions from outer BeforeAll so global overrides take effect
             Remove-Item -Path Function:\Get-PowerBIAccessToken -ErrorAction SilentlyContinue
-            Remove-Item -Path Function:\Invoke-PowerBIRestMethod -ErrorAction SilentlyContinue
+            Remove-Item -Path Function:\Invoke-RestMethod -ErrorAction SilentlyContinue
             function global:Update-CheckProgress { param($CheckId, $Status) }
             function global:Import-Module { }
             function global:Get-PowerBIAccessToken { return @{ 'Authorization' = 'Bearer test' } }
-            function global:Invoke-PowerBIRestMethod { throw '403 Forbidden' }
+            function global:Invoke-RestMethod { throw '403 Forbidden' }
 
             . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
             . $PSScriptRoot/../../src/M365-Assess/PowerBI/Get-PowerBISecurityConfig.ps1
         }
 
-        It 'should produce settings (at least one Warning from API failure)' {
+        It 'reports every check as Unknown (evidence gap), not Review or Warning (#1238)' {
             $settings | Should -Not -BeNullOrEmpty
-            ($settings | Where-Object { $_.Status -eq 'Warning' }) | Should -Not -BeNullOrEmpty
+            @($settings | Where-Object { $_.Status -ne 'Unknown' }) | Should -BeNullOrEmpty
+            @($settings | Where-Object { -not $_.CheckId }) | Should -BeNullOrEmpty
         }
 
-        It 'should include permission error in Warning sentinel CurrentValue' {
-            $warnSetting = $settings | Where-Object { $_.Status -eq 'Warning' } | Select-Object -First 1
-            $warnSetting.CurrentValue | Should -Match 'denied|permission|403|unavailable'
+        It 'names the access problem in Limitations' {
+            $settings[0].Limitations | Should -Match 'Access denied'
+            $settings[0].Limitations | Should -Match 'read-only admin APIs' -Because 'an app registration cannot hold the admin role'
         }
 
         AfterAll {
             Remove-Item -Path Function:\Update-CheckProgress -ErrorAction SilentlyContinue
             Remove-Item -Path Function:\Import-Module -ErrorAction SilentlyContinue
             Remove-Item -Path Function:\Get-PowerBIAccessToken -ErrorAction SilentlyContinue
-            Remove-Item -Path Function:\Invoke-PowerBIRestMethod -ErrorAction SilentlyContinue
+            Remove-Item -Path Function:\Invoke-RestMethod -ErrorAction SilentlyContinue
         }
     }
 
@@ -293,42 +303,41 @@ Describe 'Get-PowerBISecurityConfig - Edge Cases' {
         BeforeAll {
             # Remove locally-scoped functions from outer BeforeAll so global overrides take effect
             Remove-Item -Path Function:\Get-PowerBIAccessToken -ErrorAction SilentlyContinue
-            Remove-Item -Path Function:\Invoke-PowerBIRestMethod -ErrorAction SilentlyContinue
+            Remove-Item -Path Function:\Invoke-RestMethod -ErrorAction SilentlyContinue
             function global:Update-CheckProgress { param($CheckId, $Status) }
             function global:Import-Module { }
             function global:Get-PowerBIAccessToken { return @{ 'Authorization' = 'Bearer test' } }
-            function global:Invoke-PowerBIRestMethod { throw '404 Not Found' }
+            function global:Invoke-RestMethod { throw '404 Not Found' }
 
             . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
             . $PSScriptRoot/../../src/M365-Assess/PowerBI/Get-PowerBISecurityConfig.ps1
         }
 
-        It 'should produce settings (at least one Warning from API failure)' {
+        It 'reports every check as Unknown (evidence gap) on 404 (#1238)' {
             $settings | Should -Not -BeNullOrEmpty
-            ($settings | Where-Object { $_.Status -eq 'Warning' }) | Should -Not -BeNullOrEmpty
+            @($settings | Where-Object { $_.Status -ne 'Unknown' }) | Should -BeNullOrEmpty
         }
 
-        It 'should include admin API message in Warning sentinel CurrentValue' {
-            $warnSetting = $settings | Where-Object { $_.Status -eq 'Warning' } | Select-Object -First 1
-            $warnSetting.CurrentValue | Should -Match 'admin API|not available|Administrator|unavailable'
+        It 'does not blame the admin role for a 404' {
+            $settings[0].Limitations | Should -Match 'Could not read Fabric tenant settings'
         }
 
         AfterAll {
             Remove-Item -Path Function:\Update-CheckProgress -ErrorAction SilentlyContinue
             Remove-Item -Path Function:\Import-Module -ErrorAction SilentlyContinue
             Remove-Item -Path Function:\Get-PowerBIAccessToken -ErrorAction SilentlyContinue
-            Remove-Item -Path Function:\Invoke-PowerBIRestMethod -ErrorAction SilentlyContinue
+            Remove-Item -Path Function:\Invoke-RestMethod -ErrorAction SilentlyContinue
         }
     }
 
     Context 'when Power BI API is unavailable (generic error)' {
         BeforeAll {
             Remove-Item -Path Function:\Get-PowerBIAccessToken -ErrorAction SilentlyContinue
-            Remove-Item -Path Function:\Invoke-PowerBIRestMethod -ErrorAction SilentlyContinue
+            Remove-Item -Path Function:\Invoke-RestMethod -ErrorAction SilentlyContinue
             function global:Update-CheckProgress { param($CheckId, $Status) }
             function global:Import-Module { }
             function global:Get-PowerBIAccessToken { return @{ 'Authorization' = 'Bearer test' } }
-            function global:Invoke-PowerBIRestMethod { throw 'API unavailable' }
+            function global:Invoke-RestMethod { throw 'API unavailable' }
 
             . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
             . $PSScriptRoot/../../src/M365-Assess/PowerBI/Get-PowerBISecurityConfig.ps1
@@ -338,19 +347,62 @@ Describe 'Get-PowerBISecurityConfig - Edge Cases' {
         It 'returns at least one setting instead of empty result' {
             $script:failResult.Count | Should -BeGreaterThan 0
         }
-        It 'returns Warning status when API unavailable' {
-            $script:failResult | Where-Object { $_.Status -eq 'Warning' } | Should -Not -BeNullOrEmpty
-        }
-        It 'does not return only non-Warning/non-Review checks' {
-            $unexpected = $script:failResult | Where-Object { $_.Status -ne 'Review' -and $_.Status -ne 'Warning' }
-            $unexpected | Should -BeNullOrEmpty
+        It 'returns only Unknown rows when the API is unavailable' {
+            @($script:failResult | Where-Object { $_.Status -ne 'Unknown' }) | Should -BeNullOrEmpty
         }
 
         AfterAll {
             Remove-Item -Path Function:\Update-CheckProgress -ErrorAction SilentlyContinue
             Remove-Item -Path Function:\Import-Module -ErrorAction SilentlyContinue
             Remove-Item -Path Function:\Get-PowerBIAccessToken -ErrorAction SilentlyContinue
-            Remove-Item -Path Function:\Invoke-PowerBIRestMethod -ErrorAction SilentlyContinue
+            Remove-Item -Path Function:\Invoke-RestMethod -ErrorAction SilentlyContinue
+        }
+    }
+
+    AfterAll {
+        Remove-Item Function:\Update-CheckProgress -ErrorAction SilentlyContinue
+    }
+}
+
+Describe 'Get-PowerBISecurityConfig - Fabric paging and clouds (#1238)' {
+    BeforeAll {
+        function global:Update-CheckProgress { param($CheckId, $Setting, $Status) }
+        Mock Import-Module { }
+        function Get-PowerBIAccessToken { return @{ 'Authorization' = 'Bearer test-token' } }
+    }
+
+    Context 'when the settings come back on two pages' {
+        BeforeAll {
+            Mock Invoke-RestMethod -ParameterFilter { $Uri -notlike '*continuationToken*' } {
+                [PSCustomObject]@{ value = @([PSCustomObject]@{ settingName = 'AllowGuestLookup'; enabled = $false }); continuationToken = 'tok/2' }
+            }
+            Mock Invoke-RestMethod -ParameterFilter { $Uri -like '*continuationToken=tok%2F2' } {
+                [PSCustomObject]@{ value = @([PSCustomObject]@{ settingName = 'PublishToWeb'; enabled = $true }) }
+            }
+            . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
+            . "$PSScriptRoot/../../src/M365-Assess/PowerBI/Get-PowerBISecurityConfig.ps1"
+        }
+
+        It 'reads settings from both pages' {
+            ($settings | Where-Object { $_.CheckId -like 'POWERBI-GUEST-001*' }).Status | Should -Be 'Pass'
+            ($settings | Where-Object { $_.CheckId -like 'POWERBI-SHARING-001*' }).Status | Should -Be 'Fail'
+        }
+    }
+
+    Context 'on a government cloud without a confirmed Fabric host' {
+        BeforeAll {
+            Mock Invoke-RestMethod { throw 'should not be called' }
+            . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
+            . "$PSScriptRoot/../../src/M365-Assess/PowerBI/Get-PowerBISecurityConfig.ps1" -M365Environment gcc
+        }
+
+        It 'does not call a guessed host' {
+            Should -Invoke Invoke-RestMethod -Times 0 -Exactly -Scope Context
+        }
+
+        It 'reports Unknown with the reason' {
+            @($settings | Where-Object { $_.Status -ne 'Unknown' }) | Should -BeNullOrEmpty
+            $settings[0].Limitations | Should -Match "'gcc' cloud is not confirmed"
         }
     }
 

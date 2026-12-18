@@ -908,3 +908,65 @@ Describe 'Get-DnsSecurityConfig - MTA-STS enforced everywhere' {
         Remove-Item Function:\Update-CheckProgress -ErrorAction SilentlyContinue
     }
 }
+
+Describe 'Get-DnsSecurityConfig - onmicrosoft.com / onmicrosoft.us are the only domains (#1242)' {
+    BeforeAll {
+        function global:Update-CheckProgress { param($CheckId, $Setting, $Status) }
+        function Get-AcceptedDomain { }
+        function Resolve-DnsRecord { }
+        function Get-DkimSigningConfig { }
+        Mock Resolve-DnsRecord { return $null }
+        Mock Get-Command { return $null }
+
+        . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
+        $onlyOnMicrosoft = @(
+            [PSCustomObject]@{ DomainName = 'fixture.onmicrosoft.com'; DomainType = 'Authoritative' }
+            # GCC High / DoD initial domain
+            [PSCustomObject]@{ DomainName = 'fixture.onmicrosoft.us'; DomainType = 'Authoritative' }
+        )
+        . "$PSScriptRoot/../../src/M365-Assess/Exchange-Online/Get-DnsSecurityConfig.ps1" -AcceptedDomains $onlyOnMicrosoft -DkimConfigs @()
+    }
+
+    It 'reports SPF, DKIM and DMARC as NotApplicable, not Unknown or Review' {
+        foreach ($name in 'SPF Records', 'DKIM Signing', 'DMARC Records') {
+            $check = $settings | Where-Object { $_.Setting -eq $name }
+            $check | Should -Not -BeNullOrEmpty -Because "$name should be emitted"
+            $check.Status | Should -Be 'NotApplicable'
+            $check.CurrentValue | Should -Match 'only onmicrosoft'
+        }
+    }
+
+    It 'does not tell the reader to connect Exchange Online' {
+        @($settings | Where-Object { "$($_.Remediation)$($_.Limitations)" -match 'connect Exchange Online' }) | Should -BeNullOrEmpty
+    }
+
+    It 'does not resolve DNS for onmicrosoft.com' {
+        Should -Invoke Resolve-DnsRecord -Times 0 -Exactly -Scope Describe
+    }
+
+    AfterAll {
+        Remove-Item Function:\Update-CheckProgress -ErrorAction SilentlyContinue
+    }
+}
+
+Describe 'Get-DnsSecurityConfig - accepted domains unreadable (#1242)' {
+    BeforeAll {
+        function global:Update-CheckProgress { param($CheckId, $Setting, $Status) }
+        function Get-AcceptedDomain { }
+        function Resolve-DnsRecord { }
+        Mock Get-AcceptedDomain { throw 'Exchange Online is not connected' }
+        Mock Get-Command { return $null }
+
+        . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
+        . "$PSScriptRoot/../../src/M365-Assess/Exchange-Online/Get-DnsSecurityConfig.ps1" 3>$null
+    }
+
+    It 'keeps Unknown when the domain list could not be read' {
+        $check = $settings | Where-Object { $_.Setting -eq 'SPF Records' }
+        $check.Status | Should -Be 'Unknown'
+    }
+
+    AfterAll {
+        Remove-Item Function:\Update-CheckProgress -ErrorAction SilentlyContinue
+    }
+}

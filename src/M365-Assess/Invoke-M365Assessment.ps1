@@ -1266,7 +1266,8 @@ foreach ($sectionName in $Section) {
                     Write-Host "    Using device code auth (interactive browser not supported on this platform)" -ForegroundColor Yellow
                 }
                 $scriptLines.Add("try { & '$connectServicePath' @connectParams } catch { Write-Error `$_; exit 1 }")
-                $scriptLines.Add("& '$scriptPath' -OutputPath '$childCsvPath'")
+                $childCloud = if ($M365Environment) { $M365Environment } else { 'commercial' }
+                $scriptLines.Add("& '$scriptPath' -OutputPath '$childCsvPath' -M365Environment '$childCloud'")
 
                 $childScriptFile = Join-Path -Path ([System.IO.Path]::GetTempPath()) -ChildPath "m365assess_pbi_$([System.IO.Path]::GetRandomFileName()).ps1"
                 $childOutputFile = [System.IO.Path]::ChangeExtension($childScriptFile, '.log')
@@ -1313,7 +1314,16 @@ foreach ($sectionName in $Section) {
                     if (Test-Path -Path $childCsvPath) {
                         $results = @(Import-Csv -Path $childCsvPath)
                         $itemCount = $results.Count
-                        $status = 'Complete'
+                        # Unknown rows (evidence gaps) make a child-process collector
+                        # Partial too, with an issue entry (#1238, #1239)
+                        $childUnknown = @($results | Where-Object { $_.PSObject.Properties['Status'] -and $_.Status -eq 'Unknown' })
+                        $status = if ($childUnknown.Count) { 'Partial' } else { 'Complete' }
+                        $partialIssue = Get-PartialCollectorIssue -Status $status -Results $results -Section $sectionName -Collector $collector.Label
+                        if ($partialIssue) {
+                            $issues.Add($partialIssue)
+                            $errorMessage = $partialIssue.Description
+                            Write-AssessmentLog -Level WARN -Message $partialIssue.Description -Section $sectionName -Collector $collector.Label
+                        }
                     }
                     else {
                         throw "Child process completed but CSV output not found at $childCsvPath"
@@ -1351,12 +1361,15 @@ foreach ($sectionName in $Section) {
 
             # Log collection failures consistently, including non-permission HTTP errors.
             $hasPermissionWarning = $false
+            $collectorIssues = [System.Collections.Generic.List[object]]::new()
             foreach ($w in $capturedWarnings) {
                 Write-AssessmentLog -Level WARN -Message $w.Message -Section $sectionName -Collector $collector.Label
                 if ($w.Message -match '401|403|Unauthorized|Forbidden|permission|consent') { $hasPermissionWarning = $true }
                 $collectionIssue = New-CollectionIssue -Message $w.Message -Section $sectionName -Collector $collector.Label
-                if ($collectionIssue) { $issues.Add($collectionIssue) }
+                if ($collectionIssue) { $collectorIssues.Add($collectionIssue) }
             }
+            # One failure, one issue (#1239)
+            foreach ($mergedIssue in @(Merge-CollectionIssue -Issue @($collectorIssues))) { $issues.Add($mergedIssue) }
 
             $collectionWarnings = @($capturedWarnings | Where-Object { $_.Message -match 'GraphCollectionIncomplete|Could not|Unable to|Cannot index|401|403|Forbidden|permission|consent' })
             if ($collectionWarnings.Count) { $errorMessage = ($collectionWarnings.Message -join '; ') }
@@ -1384,6 +1397,11 @@ foreach ($sectionName in $Section) {
             if ($hadRows) {
                 $itemCount = Export-AssessmentCsv -Path $csvPath -Data @($results) -Label $collector.Label
                 $status = if ($collectionWarnings.Count -or $hasUnknownRows) { 'Partial' } else { 'Complete' }
+                # Every Partial collector gets an entry in the issues log (#1239)
+                $firstOwnWarning = if ($ownWarnings.Count) { $ownWarnings[0].Message } else { '' }
+                $partialIssue = Get-PartialCollectorIssue -Status $status -Results @($results) -Message $firstOwnWarning `
+                    -Section $sectionName -Collector $collector.Label -HasIssue:($collectorIssues.Count -gt 0)
+                if ($partialIssue) { $issues.Add($partialIssue) }
             }
             else {
                 $itemCount = 0

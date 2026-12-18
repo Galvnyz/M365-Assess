@@ -251,6 +251,78 @@ function New-CollectionIssue {
     }
 }
 
+function Merge-CollectionIssue {
+    <#
+    .SYNOPSIS
+        Folds a GraphCollectionIncomplete issue into the collector warning that follows it.
+    .DESCRIPTION
+        Invoke-SafeGraphRequest warns "GraphCollectionIncomplete: ..." and throws; the
+        collector's catch block then writes its own warning for the same failure. Both
+        became issues, so one failure was listed twice (#1239). This keeps the
+        collector's wording as the description and the Graph detail in ErrorMessage.
+    .EXAMPLE
+        Merge-CollectionIssue -Issue $collectorIssues
+    #>
+    [CmdletBinding()]
+    [OutputType([PSCustomObject])]
+    param([AllowEmptyCollection()][object[]]$Issue)
+    $list = @($Issue | Where-Object { $_ })
+    for ($i = 0; $i -lt $list.Count; $i++) {
+        $current = $list[$i]
+        $next = if ($i + 1 -lt $list.Count) { $list[$i + 1] } else { $null }
+        if ($next -and "$($current.Description)" -like 'GraphCollectionIncomplete*' -and "$($next.Description)" -notlike 'GraphCollectionIncomplete*') {
+            [PSCustomObject]@{
+                Severity = $next.Severity; Section = $next.Section; Collector = $next.Collector
+                Description = $next.Description
+                ErrorMessage = "$($next.ErrorMessage) ($($current.Description))"
+                Action = $next.Action
+            }
+            $i++
+            continue
+        }
+        $current
+    }
+}
+
+function Get-PartialCollectorIssue {
+    <#
+    .SYNOPSIS
+        Returns an issue for a Partial collector that has none, so every Partial is explained.
+    .DESCRIPTION
+        A collector is Partial when it wrote a collection warning or returned Unknown rows.
+        Warnings that New-CollectionIssue does not recognise (for example "Power Platform
+        checks need app-only auth") and child-process collectors left a Partial with no
+        entry in the issues log (#1239). Message is the collector's first own warning;
+        without one, the first Unknown row's Limitations note is used.
+    .EXAMPLE
+        Get-PartialCollectorIssue -Status Partial -Results $rows -Section PowerPlatform -Collector 'Power Platform Security Config'
+    #>
+    [CmdletBinding()]
+    [OutputType([PSCustomObject])]
+    param(
+        [string]$Status,
+        [AllowEmptyCollection()][object[]]$Results,
+        [string]$Message,
+        [string]$Section,
+        [string]$Collector,
+        [switch]$HasIssue
+    )
+    if ($Status -ne 'Partial' -or $HasIssue) { return }
+    $unknown = @($Results | Where-Object { $_ -and $_.PSObject.Properties['Status'] -and $_.Status -eq 'Unknown' })
+    $ids = @($unknown | ForEach-Object { "$($_.CheckId)" -replace '\.\d+$', '' } | Where-Object { $_ } | Sort-Object -Unique)
+    $description = $Message
+    if (-not $description) {
+        $note = $unknown | Where-Object { $_.PSObject.Properties['Limitations'] -and $_.Limitations } | Select-Object -First 1
+        $description = if ($note) { "$($note.Limitations)" } else { "$($unknown.Count) check(s) could not be evaluated" }
+    }
+    $detail = if ($ids.Count) { "Not evaluated: $($ids -join ', ')" } else { $description }
+    [PSCustomObject]@{
+        Severity = 'WARNING'; Section = $Section; Collector = $Collector
+        Description = $description; ErrorMessage = $detail
+        Action = Get-RecommendedAction -ErrorMessage $description
+    }
+}
+
 function Show-CollectorResult {
     [CmdletBinding()]
     param(

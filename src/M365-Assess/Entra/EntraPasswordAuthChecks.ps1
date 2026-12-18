@@ -576,6 +576,36 @@ if ($sspr) {
     else {
         $null
     }
+    # companionAppAllowedState is only in the beta schema; v1.0 featureSettings has just
+    # the app/location display toggles, so read the beta configuration (#1241).
+    $companionError = $null
+    if ($companionAuthenticator -and -not $companionState) {
+        try {
+            $betaAuthenticator = Invoke-MgGraphRequest -Method GET -Uri '/beta/policies/authenticationMethodsPolicy/authenticationMethodConfigurations/MicrosoftAuthenticator' -ErrorAction Stop
+            if ($betaAuthenticator -and $betaAuthenticator['featureSettings'] -and $betaAuthenticator['featureSettings']['companionAppAllowedState']) {
+                $companionState = [string]$betaAuthenticator['featureSettings']['companionAppAllowedState']['state']
+            }
+            else {
+                $companionError = 'featureSettings.companionAppAllowedState was not returned'
+            }
+        }
+        catch {
+            $companionError = "$($_.Exception.Message)"
+        }
+    }
+    if ($companionError) {
+        # Unread setting: no conclusion, so Unknown rather than Fail (#1241)
+        $gapParams = @{
+            Source             = 'Microsoft Authenticator companion app setting'
+            Reason             = $companionError
+            CheckId            = @('ENTRA-AUTHMETHOD-009')
+            Category           = 'Authentication Methods'
+            SettingName        = @{ 'ENTRA-AUTHMETHOD-009' = 'Authenticator on Companion Apps Disabled' }
+            EvidenceSource     = '/beta/policies/authenticationMethodsPolicy/authenticationMethodConfigurations/MicrosoftAuthenticator'
+            PermissionRequired = 'Policy.Read.All'
+        }
+        Register-EvidenceGap @gapParams
+    }
     $settingParams = @{
         Category         = 'Authentication Methods'
         Setting          = 'Authenticator on Companion Apps Disabled'

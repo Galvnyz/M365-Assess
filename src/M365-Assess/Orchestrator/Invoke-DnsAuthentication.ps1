@@ -21,11 +21,15 @@ if ($script:runDnsAuthentication) {
 
     if ($acceptedDomains -and $acceptedDomains.Count -gt 0) {
 
-    # Exclude Microsoft-managed .onmicrosoft.com domains -- no DNS records can be published for them
-    $msftCount = @($acceptedDomains | Where-Object { $_.DomainName -like '*.onmicrosoft.com' }).Count
-    $acceptedDomains = @($acceptedDomains | Where-Object { $_.DomainName -notlike '*.onmicrosoft.com' })
+    # Exclude Microsoft-managed onmicrosoft domains (.com commercial/GCC, .us GCC High/DoD)
+    # -- no DNS records can be published for them. Get-DnsSecurityConfig gets the full
+    # list and filters itself, so an onmicrosoft-only tenant reads as "no custom
+    # domains" (NotApplicable) rather than "domains unreadable" (#1242).
+    $allAcceptedDomains = @($acceptedDomains)
+    $msftCount = @($acceptedDomains | Where-Object { $_.DomainName -like '*.onmicrosoft.com' -or $_.DomainName -like '*.onmicrosoft.us' }).Count
+    $acceptedDomains = @($acceptedDomains | Where-Object { $_.DomainName -notlike '*.onmicrosoft.com' -and $_.DomainName -notlike '*.onmicrosoft.us' })
     if ($msftCount -gt 0) {
-        Write-Verbose "Skipped $msftCount .onmicrosoft.com domain(s) from DNS enumeration -- Microsoft-managed, no public DNS records"
+        Write-Verbose "Skipped $msftCount onmicrosoft domain(s) from DNS enumeration -- Microsoft-managed, no public DNS records"
     }
 
     # Collect prefetched DNS cache (started during Graph connect)
@@ -50,7 +54,7 @@ if ($script:runDnsAuthentication) {
     try {
         $dnsSecScriptPath = Join-Path -Path $projectRoot -ChildPath 'Exchange-Online\Get-DnsSecurityConfig.ps1'
         $dnsSecDkimData = if ($script:cachedDkimConfigs) { $script:cachedDkimConfigs } else { $null }
-        $dnsSecResults = & $dnsSecScriptPath -AcceptedDomains $acceptedDomains -DkimConfigs $dnsSecDkimData
+        $dnsSecResults = & $dnsSecScriptPath -AcceptedDomains $allAcceptedDomains -DkimConfigs $dnsSecDkimData
         if ($dnsSecResults) {
             $dnsSecItemCount = Export-AssessmentCsv -Path $dnsSecCsvPath -Data @($dnsSecResults) -Label $dnsSecConfigCollector.Label
             $dnsSecStatus = 'Complete'
