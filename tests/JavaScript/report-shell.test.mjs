@@ -96,6 +96,22 @@ test('N01 moves offline, searches by keyboard and restores the launching control
   assert.equal(get('dialog'), null);
 });
 
+test('Assessment opens on Tenant overview and the coverage shortcut still opens Collection', async t => {
+  const {get,wait} = await render(t, {hash:'#assessment'});
+  const selected = () => get('.assess-tabs [aria-pressed=true]').textContent;
+  assert.equal(get('.assess-tabs button:first-child').textContent,'Tenant overview');
+  assert.equal(get('.assess-tabs button:nth-child(2)').textContent,'Collection');
+  assert.equal(selected(),'Tenant overview');
+  assert.ok(get('.tenant-pair'));
+  get('.coverage-link').click();
+  await wait(() => selected() === 'Collection');
+  assert.equal(get('.coverage-link'),null);
+  assert.ok(get('.assess-list summary'));
+  get('.assess-tabs button:first-child').click();
+  await wait(() => selected() === 'Tenant overview');
+  assert.ok(get('.coverage-link'));
+});
+
 test('N01 deep links distinguish evidence, ambiguous IDs and specific duplicate instances', async t => {
   const duplicate = data => data.findings.push({...data.findings[0], setting:'Second instance'});
   const one = await render(t, {hash:'#evidence/ENTRA-ADMIN-004.1'});
