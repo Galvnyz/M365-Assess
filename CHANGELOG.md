@@ -12,6 +12,13 @@ the v3.0.0 live runs that were tracked for v3.0.1.
 
 ### Added
 
+- **Pre-run check for the app's Entra roles.** Admin consent grants API
+  permissions but cannot assign directory roles, so a freshly consented app passed
+  the Graph permission check and then quietly lost the Exchange, Purview and
+  Defender sections. App-only runs now read the app's active role assignments and
+  warn, per section, when Global Reader or Security Reader is missing. The scan
+  still runs and collects what it can.
+
 - **Customer-run setup for an outside assessor.** `Grant-M365AssessConsent
   -CreateNew -CertificatePath <file.cer>` creates the app registration with a
   public key that the assessor sends, so the private key never enters the
