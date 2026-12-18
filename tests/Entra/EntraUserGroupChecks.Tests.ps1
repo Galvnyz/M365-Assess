@@ -560,10 +560,13 @@ Describe 'EntraUserGroupChecks - Skipped fallback on API error' {
         }
     }
 
-    It 'should still emit Review result for ENTRA-PERUSER-001 even when API call fails' {
-        $check = $settings | Where-Object { $_.Setting -eq 'Per-user MFA (Legacy)' }
-        $check | Should -Not -BeNullOrEmpty
-        $check.Status | Should -Be 'Review'
+    It 'reports ENTRA-PERUSER-001 as Unknown when the user list cannot be read' {
+        # No verdict row; the export backfills Unknown from the registered gap.
+        $settings | Where-Object { $_.Setting -eq 'Per-user MFA (Legacy)' } | Should -BeNullOrEmpty
+        $gaps = @($ctx.EvidenceGaps['ENTRA-PERUSER-001'])
+        $gaps.Count | Should -Be 1
+        $gaps[0].Source | Should -Be 'per-user MFA states'
+        $gaps[0].Reason | Should -Match 'Simulated Graph API error'
     }
 
     AfterAll {
@@ -573,7 +576,8 @@ Describe 'EntraUserGroupChecks - Skipped fallback on API error' {
     }
 }
 
-Describe 'EntraUserGroupChecks - per-user MFA probe reads one page (#1074)' {
+
+Describe 'EntraUserGroupChecks - per-user MFA state (ENTRA-PERUSER-001)' {
     BeforeAll {
         function global:Update-CheckProgress {
             param($CheckId, $Setting, $Status)
@@ -584,51 +588,141 @@ Describe 'EntraUserGroupChecks - per-user MFA probe reads one page (#1074)' {
         }
 
         Mock Import-Module { }
+        Mock Start-Sleep { }
 
-        # The registration report always offers another page, like a very large tenant.
+        # $script:perUserUsers: enabled accounts returned by the user list.
+        # $script:perUserStates: id -> perUserMfaState, or an int HTTP status for a failed read.
+        # $script:perUserProbeError: when set, the single-account probe throws it.
         Mock Invoke-MgGraphRequest {
-            param($Method, $Uri, $Headers, $ErrorAction)
-            if ($Uri -like '*reports/authenticationMethods/userRegistrationDetails*') {
-                return @{
-                    value             = @(@{ userPrincipalName = 'user@contoso.com'; isMfaRegistered = $true; isMfaCapable = $true })
-                    '@odata.nextLink' = 'https://graph.microsoft.com/beta/reports/authenticationMethods/userRegistrationDetails?$skiptoken=next'
-                }
+            param($Method, $Uri, $Body, $Headers, $ErrorAction)
+            if ($Uri -like '/v1.0/users?*accountEnabled*') {
+                return @{ value = @($script:perUserUsers) }
+            }
+            if ($Method -eq 'GET' -and $Uri -like '/beta/users/*/authentication/requirements') {
+                if ($script:perUserProbeError) { throw $script:perUserProbeError }
+                return @{ perUserMfaState = 'disabled' }
+            }
+            if ($Method -eq 'POST' -and $Uri -eq '/beta/$batch') {
+                $requests = @((ConvertFrom-Json -InputObject $Body).requests)
+                return @{ responses = @($requests | ForEach-Object {
+                    $state = $script:perUserStates[$_.id]
+                    if ($state -is [int]) { @{ id = $_.id; status = $state; body = @{ error = @{ code = 'Forbidden' } } } }
+                    else { @{ id = $_.id; status = 200; body = @{ perUserMfaState = $state } } }
+                }) }
             }
             return @{ value = @() }
         }
 
-        . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
-        . "$PSScriptRoot/../../src/M365-Assess/Common/SecurityConfigHelper.ps1"
-
-        $ctx            = Initialize-SecurityConfig
-        $settings       = $ctx.Settings
-        $checkIdCounter = $ctx.CheckIdCounter
-
-        function Add-Setting {
-            param([string]$Category, [string]$Setting, [string]$CurrentValue,
-                  [string]$RecommendedValue, [string]$Status,
-                  [string]$CheckId = '', [string]$Remediation = '')
-            Add-SecuritySetting -Settings $settings -CheckIdCounter $checkIdCounter `
-                -Category $Category -Setting $Setting -CurrentValue $CurrentValue `
-                -RecommendedValue $RecommendedValue -Status $Status `
-                -CheckId $CheckId -Remediation $Remediation
+        $script:runPerUserCollector = {
+            . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
+            . "$PSScriptRoot/../../src/M365-Assess/Common/SecurityConfigHelper.ps1"
+            . "$PSScriptRoot/../../src/M365-Assess/Common/Invoke-SafeGraphRequest.ps1"
+            . "$PSScriptRoot/../../src/M365-Assess/Common/Invoke-GraphReadBatch.ps1"
+            # The shared Add-Setting applies evidence gaps, as in a real run.
+            $ctx        = Initialize-SecurityConfig
+            $settings   = $ctx.Settings
+            $authPolicy = $null
+            $context    = @{ TenantId = 'test-tenant-id' }
+            . "$PSScriptRoot/../../src/M365-Assess/Entra/EntraUserGroupChecks.ps1"
+            $script:perUserRows = @($settings | Where-Object { $_.Setting -eq 'Per-user MFA (Legacy)' })
+            $script:perUserGaps = @($ctx.EvidenceGaps['ENTRA-PERUSER-001'] | Where-Object { $_ })
         }
 
-        $authPolicy = $null
-        $context    = @{ TenantId = 'test-tenant-id' }
-
-        . "$PSScriptRoot/../../src/M365-Assess/Entra/EntraUserGroupChecks.ps1"
+        $script:perUserUsers = @(
+            @{ id = 'u1'; userPrincipalName = 'alice@contoso.com' },
+            @{ id = 'u2'; userPrincipalName = 'bob@contoso.com' },
+            @{ id = 'u3'; userPrincipalName = 'carol@contoso.com' }
+        )
     }
 
-    It 'requests the registration report exactly once' {
-        Should -Invoke Invoke-MgGraphRequest -Times 1 -Exactly -Scope Describe -ParameterFilter {
-            $Uri -like '*reports/authenticationMethods/userRegistrationDetails*'
+    Context 'every account disabled' {
+        BeforeAll {
+            $script:perUserProbeError = $null
+            $script:perUserStates = @{ u1 = 'disabled'; u2 = 'disabled'; u3 = 'disabled' }
+            . $script:runPerUserCollector
+        }
+
+        It 'passes' {
+            $script:perUserRows.Count | Should -Be 1
+            $script:perUserRows[0].Status | Should -Be 'Pass'
+            $script:perUserRows[0].CurrentValue | Should -Match 'all 3 enabled account'
+            $script:perUserGaps.Count | Should -Be 0
+        }
+
+        It 'reads the states through a beta batch' {
+            Should -Invoke Invoke-MgGraphRequest -Times 1 -Exactly -Scope Context -ParameterFilter {
+                $Method -eq 'POST' -and $Uri -eq '/beta/$batch'
+            }
         }
     }
 
-    It 'emits the Review result instead of failing on the page cap' {
-        $check = $settings | Where-Object { $_.Setting -eq 'Per-user MFA (Legacy)' }
-        $check | Should -Not -BeNullOrEmpty
-        $check.Status | Should -Be 'Review'
+    Context 'accounts with per-user MFA enabled or enforced' {
+        BeforeAll {
+            $script:perUserProbeError = $null
+            $script:perUserStates = @{ u1 = 'enforced'; u2 = 'disabled'; u3 = 'enabled' }
+            . $script:runPerUserCollector
+        }
+
+        It 'fails and names each account with its state' {
+            $script:perUserRows.Count | Should -Be 1
+            $script:perUserRows[0].Status | Should -Be 'Fail'
+            $script:perUserRows[0].CurrentValue | Should -Match '^2 account'
+            $script:perUserRows[0].CurrentValue | Should -Match 'alice@contoso\.com \(enforced\)'
+            $script:perUserRows[0].CurrentValue | Should -Match 'carol@contoso\.com \(enabled\)'
+            $script:perUserRows[0].CurrentValue | Should -Not -Match 'bob@'
+        }
+    }
+
+    Context 'some accounts cannot be read' {
+        BeforeAll {
+            $script:perUserProbeError = $null
+            $script:perUserStates = @{ u1 = 'disabled'; u2 = 403; u3 = 'disabled' }
+            . $script:runPerUserCollector
+        }
+
+        It 'does not claim a pass' {
+            $script:perUserRows.Count | Should -Be 1
+            $script:perUserRows[0].Status | Should -Be 'Unknown'
+            $script:perUserGaps.Count | Should -Be 1
+            $script:perUserGaps[0].Reason | Should -Match '1 of 3 accounts could not be read \(HTTP 403 x1\)'
+        }
+    }
+
+    Context 'a violation alongside unreadable accounts' {
+        BeforeAll {
+            $script:perUserProbeError = $null
+            $script:perUserStates = @{ u1 = 'enforced'; u2 = 403; u3 = 'disabled' }
+            . $script:runPerUserCollector
+        }
+
+        It 'keeps the verified failure' {
+            $script:perUserRows[0].Status | Should -Be 'Fail'
+            $script:perUserRows[0].Limitations | Should -Match 'could not be read'
+        }
+    }
+
+    Context 'the permission or role is missing' {
+        BeforeAll {
+            $script:perUserProbeError = 'Response status code does not indicate success: Forbidden (Forbidden).'
+            $script:perUserStates = @{}
+            . $script:runPerUserCollector
+        }
+
+        It 'emits no verdict and registers the gap for the Unknown backfill' {
+            $script:perUserRows.Count | Should -Be 0
+            $script:perUserGaps.Count | Should -Be 1
+            $script:perUserGaps[0].Reason | Should -Match 'Forbidden'
+        }
+
+        It 'stops after the probe instead of batching every account' {
+            Should -Invoke Invoke-MgGraphRequest -Times 0 -Exactly -Scope Context -ParameterFilter {
+                $Method -eq 'POST' -and $Uri -eq '/beta/$batch'
+            }
+        }
+    }
+
+    AfterAll {
+        Remove-Item Function:\Update-CheckProgress -ErrorAction SilentlyContinue
+        Remove-Item Function:\Get-MgContext -ErrorAction SilentlyContinue
     }
 }

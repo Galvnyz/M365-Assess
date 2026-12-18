@@ -559,41 +559,104 @@ catch {
 # ------------------------------------------------------------------
 # 15. Per-user MFA Disabled (CIS 5.1.2.1)
 # ------------------------------------------------------------------
+# Reads each enabled account's legacy per-user MFA state from
+# /beta/users/{id}/authentication/requirements (perUserMfaState: disabled |
+# enabled | enforced). Beta only, Policy.Read.All, app-only or delegated
+# (Global Reader / Authentication Policy Administrator); available in every
+# national cloud. There is no list endpoint, so the reads go 20 to a $batch.
+if (-not (Get-Command -Name Invoke-GraphReadBatch -ErrorAction SilentlyContinue)) {
+    . (Join-Path -Path $PSScriptRoot -ChildPath '../Common/Invoke-GraphReadBatch.ps1')
+}
+$perUserMfaMaxUsers = 10000
+$perUserMfaParams = @{
+    Category           = 'Authentication Methods'
+    Setting            = 'Per-user MFA (Legacy)'
+    RecommendedValue   = 'All per-user MFA disabled (use CA policies)'
+    CheckId            = 'ENTRA-PERUSER-001'
+    Remediation        = 'Entra admin center > Users > Per-user MFA > set every listed user to Disabled, after confirming Conditional Access requires MFA for them. Use Conditional Access policies for MFA enforcement instead of per-user MFA.'
+    EvidenceSource     = 'GET /beta/users/{id}/authentication/requirements'
+    PermissionRequired = 'Policy.Read.All'
+}
+$perUserMfaGap = @{
+    Source             = 'per-user MFA states'
+    CheckId            = 'ENTRA-PERUSER-001'
+    Category           = 'Authentication Methods'
+    EvidenceSource     = 'GET /beta/users/{id}/authentication/requirements'
+    PermissionRequired = 'Policy.Read.All (delegated: Global Reader or Authentication Policy Administrator)'
+    SettingName        = @{ 'ENTRA-PERUSER-001' = 'Per-user MFA (Legacy)' }
+}
 try {
     Write-Verbose "Checking per-user MFA state..."
     $graphParams = @{
-        Method      = 'GET'
-        Uri         = '/beta/reports/authenticationMethods/userRegistrationDetails?$select=userPrincipalName,isMfaRegistered,isMfaCapable&$top=1'
-        ErrorAction = 'Stop'
+        Method           = 'GET'
+        Uri              = '/v1.0/users?$filter=accountEnabled eq true&$select=id,userPrincipalName&$top=999'
+        ExpectCollection = $true
+        ErrorAction      = 'Stop'
     }
-    # Access probe only: read one page. Following nextLink walks the whole report and
-    # hits the page cap on large tenants, which marks the collector Partial (#1074).
-    Invoke-SafeGraphRequest -FirstPageOnly @graphParams | Out-Null
-    # Graph doesn't directly expose legacy per-user MFA state (MSOnline concept).
-    # We confirm API access works, then emit Review since we can't verify enforcement mode.
-    $settingParams = @{
-        Category         = 'Authentication Methods'
-        Setting          = 'Per-user MFA (Legacy)'
-        CurrentValue     = 'Review -- verify no per-user MFA states are set to Enforced or Enabled'
-        RecommendedValue = 'All per-user MFA disabled (use CA policies)'
-        Status           = 'Review'
-        CheckId          = 'ENTRA-PERUSER-001'
-        Remediation      = 'Entra admin center > Users > Per-user MFA > Ensure all users show Disabled. Use Conditional Access policies for MFA enforcement instead of per-user MFA.'
+    $perUserMfaUsers = @((Invoke-SafeGraphRequest @graphParams)['value'] | Where-Object { $_ -and $_['id'] })
+    $perUserMfaChecked = @($perUserMfaUsers | Select-Object -First $perUserMfaMaxUsers)
+    $perUserMfaRequests = @($perUserMfaChecked | ForEach-Object {
+        @{ id = [string]$_['id']; url = "/users/$($_['id'])/authentication/requirements" }
+    })
+    if ($perUserMfaRequests.Count -gt 0) {
+        # Probe one account first so a missing permission or role fails once,
+        # not once per account across hundreds of batches.
+        $perUserMfaProbe = @{ Method = 'GET'; Uri = "/beta$($perUserMfaRequests[0].url)"; ErrorAction = 'Stop' }
+        Invoke-SafeGraphRequest @perUserMfaProbe | Out-Null
     }
-    Add-Setting @settingParams
+    $perUserMfaResponses = if ($perUserMfaRequests.Count -gt 0) {
+        Invoke-GraphReadBatch -Requests $perUserMfaRequests -ApiVersion beta
+    } else { @{} }
+
+    $perUserMfaOn = [System.Collections.Generic.List[string]]::new()
+    $perUserMfaUnread = 0
+    $perUserMfaErrors = @{}
+    foreach ($perUserMfaUser in $perUserMfaChecked) {
+        $perUserMfaResponse = $perUserMfaResponses[[string]$perUserMfaUser['id']]
+        $perUserMfaCode = if ($perUserMfaResponse) { [int]$perUserMfaResponse.status } else { 0 }
+        if ($perUserMfaCode -eq 404) { continue }   # removed since the list was read
+        $perUserMfaState = if ($perUserMfaCode -ge 200 -and $perUserMfaCode -lt 300 -and $perUserMfaResponse.body) { [string]$perUserMfaResponse.body.perUserMfaState } else { '' }
+        switch ($perUserMfaState) {
+            'disabled' { }
+            { $_ -in 'enabled', 'enforced' } { $perUserMfaOn.Add("$($perUserMfaUser['userPrincipalName']) ($perUserMfaState)") }
+            default {
+                $perUserMfaUnread++
+                $perUserMfaKey = if ($perUserMfaCode -ge 200 -and $perUserMfaCode -lt 300) { 'unrecognized state' } else { "HTTP $perUserMfaCode" }
+                $perUserMfaErrors[$perUserMfaKey] = 1 + [int]$perUserMfaErrors[$perUserMfaKey]
+            }
+        }
+    }
+
+    $perUserMfaNotChecked = $perUserMfaUsers.Count - $perUserMfaChecked.Count
+    if ($perUserMfaUnread -gt 0 -or $perUserMfaNotChecked -gt 0) {
+        # A found violation stands; only a clean result needs every account read.
+        $perUserMfaReasons = @()
+        if ($perUserMfaUnread -gt 0) {
+            $perUserMfaDetail = ($perUserMfaErrors.Keys | Sort-Object | ForEach-Object { "$_ x$($perUserMfaErrors[$_])" }) -join ', '
+            $perUserMfaReasons += "$perUserMfaUnread of $($perUserMfaChecked.Count) accounts could not be read ($perUserMfaDetail)"
+        }
+        if ($perUserMfaNotChecked -gt 0) {
+            $perUserMfaReasons += "only the first $perUserMfaMaxUsers of $($perUserMfaUsers.Count) enabled accounts were checked"
+        }
+        Register-EvidenceGap @perUserMfaGap -Reason ($perUserMfaReasons -join '; ') -Status 'Pass'
+    }
+
+    if ($perUserMfaOn.Count -gt 0) {
+        $perUserMfaShown = @($perUserMfaOn | Select-Object -First 10) -join ', '
+        $perUserMfaMore = if ($perUserMfaOn.Count -gt 10) { " and $($perUserMfaOn.Count - 10) more" } else { '' }
+        $perUserMfaValue = "$($perUserMfaOn.Count) account(s) with per-user MFA enabled or enforced: $perUserMfaShown$perUserMfaMore"
+        $perUserMfaStatus = 'Fail'
+    }
+    else {
+        $perUserMfaValue = "Per-user MFA disabled for all $($perUserMfaChecked.Count - $perUserMfaUnread) enabled account(s) read"
+        $perUserMfaStatus = 'Pass'
+    }
+    Add-Setting @perUserMfaParams -CurrentValue $perUserMfaValue -Status $perUserMfaStatus
 }
 catch {
     Write-Warning "Could not check per-user MFA: $_"
-    $settingParams = @{
-        Category         = 'Authentication Methods'
-        Setting          = 'Per-user MFA (Legacy)'
-        CurrentValue     = 'Could not query -- verify manually'
-        RecommendedValue = 'All per-user MFA disabled (use CA policies)'
-        Status           = 'Review'
-        CheckId          = 'ENTRA-PERUSER-001'
-        Remediation      = 'Entra admin center > Users > Per-user MFA > Ensure all users show Disabled. Use Conditional Access policies for MFA enforcement instead.'
-    }
-    Add-Setting @settingParams
+    # No row here: the export backfills Unknown from the registered gap.
+    Register-EvidenceGap @perUserMfaGap -Reason "$_"
 }
 
 # ------------------------------------------------------------------
