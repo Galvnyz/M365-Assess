@@ -3777,7 +3777,9 @@ const ReportCompliance = (() => {
 
   // Keep the original controls grouped, even if two frameworks use the same ID.
   // Only the visible page and its open drawer need a preview.
-  function controlPreview(model, row, filters = {}, query = '') {
+  // focus is the framework (and control) a scoped list came from, such as
+  // "HIPAA · Fail": its codes lead unless a filter or search says otherwise.
+  function controlPreview(model, row, filters = {}, query = '', focus = null) {
     const {
       order
     } = catalog(model);
@@ -3793,15 +3795,16 @@ const ReportCompliance = (() => {
       total += codes.length;
       const selected = filters.framework?.includes(id) && (!filters.profile?.length || profiles(row, id).some(p => filters.profile.includes(p)));
       // Prefer an exact code, then a partial code, the active filter and a framework name.
-      let code = codes[0],
-        rank = selected ? 2 : 0;
+      const focused = focus?.framework === id;
+      let code = focused && codes.includes(focus.control) ? focus.control : codes[0];
+      let rank = selected ? 4 : focused ? 2 : 0;
       if (words.length) {
         if (words.some(w => id.toLowerCase().includes(w))) rank += 1;
         const exact = codes.find(c => words.includes(c.toLowerCase()));
         const found = exact || codes.find(c => words.some(w => c.toLowerCase().includes(w)));
         if (found) {
           code = found;
-          rank += exact ? 8 : 4;
+          rank += exact ? 16 : 8;
         }
       }
       if (!best || rank > best.rank) best = {
@@ -4038,11 +4041,18 @@ const ReportCompliance = (() => {
       setTimeout(() => URL.revokeObjectURL(url), 30000);
     }
   }
-  function explore(navigate, rows, label) {
+  function explore(navigate, rows, label, framework, control) {
+    const focus = framework ? {
+      framework,
+      ...(control ? {
+        control
+      } : {})
+    } : undefined;
     navigate('explore', {
       ids: rows.map(row => row.instanceId),
       title: label,
-      label
+      label,
+      focus
     });
   }
   return {
@@ -4154,7 +4164,7 @@ function ComplianceSummary({
   }, /*#__PURE__*/React.createElement("button", {
     className: "cmp-link",
     disabled: !rows.length,
-    onClick: () => ReportCompliance.explore(navigate, rows, label)
+    onClick: () => ReportCompliance.explore(navigate, rows, label, def.id)
   }, rows.length, " mapped ", rows.length === 1 ? 'check' : 'checks'), /*#__PURE__*/React.createElement("span", {
     className: "muted",
     "aria-live": "polite"
@@ -4169,7 +4179,7 @@ function ComplianceSummary({
   }, Object.entries(stats.counts).map(([status, count]) => count > 0 && /*#__PURE__*/React.createElement("button", {
     key: status,
     className: "cmp-link",
-    onClick: () => ReportCompliance.explore(navigate, rows.filter(row => row.status === status), label + ' · ' + status)
+    onClick: () => ReportCompliance.explore(navigate, rows.filter(row => row.status === status), label + ' · ' + status, def.id)
   }, /*#__PURE__*/React.createElement("span", {
     className: "cmp-dot",
     "data-tone": status
@@ -4205,7 +4215,7 @@ function ComplianceTable({
     stats
   }) => {
     const heading = key && key !== label ? label + ' · ' + key : label;
-    const browse = status => ReportCompliance.explore(navigate, status ? rows.filter(row => row.status === status) : rows, [scope.def.full || scope.def.id, heading, status].filter(Boolean).join(' · '));
+    const browse = status => ReportCompliance.explore(navigate, status ? rows.filter(row => row.status === status) : rows, [scope.def.full || scope.def.id, heading, status].filter(Boolean).join(' · '), scope.def.id, scope.mode === 'controls' ? key : undefined);
     return /*#__PURE__*/React.createElement("div", {
       className: "cmp-grid",
       key: key
@@ -4323,11 +4333,11 @@ function ComplianceComparison({
   })), /*#__PURE__*/React.createElement("button", {
     className: "cmp-link",
     disabled: !stats.total,
-    onClick: () => ReportCompliance.explore(navigate, index.mappings(id).entries.map(entry => entry.row), label)
+    onClick: () => ReportCompliance.explore(navigate, index.mappings(id).entries.map(entry => entry.row), label, id)
   }, stats.total, " checks"), /*#__PURE__*/React.createElement("button", {
     className: "cmp-link",
     disabled: !stats.counts.Fail,
-    onClick: () => ReportCompliance.explore(navigate, index.mappings(id).entries.filter(entry => entry.row.status === 'Fail').map(entry => entry.row), label + ' · Fail')
+    onClick: () => ReportCompliance.explore(navigate, index.mappings(id).entries.filter(entry => entry.row.status === 'Fail').map(entry => entry.row), label + ' · Fail', id)
   }, stats.counts.Fail, " failed"), /*#__PURE__*/React.createElement("button", {
     className: "cmp-link",
     "aria-label": 'Remove ' + label,
@@ -4374,7 +4384,7 @@ function ComplianceHandoff({
     }, /*#__PURE__*/React.createElement("h3", null, key), c?.['total' + key + 'Practices'] != null && /*#__PURE__*/React.createElement("p", null, /*#__PURE__*/React.createElement("strong", null, c['covered' + key] ?? '—', " of ", c['total' + key + 'Practices'], " practices mapped"), c['gap' + key] != null && /*#__PURE__*/React.createElement("small", null, c['gap' + key], " without a mapping")), /*#__PURE__*/React.createElement("button", {
       className: "cmp-link",
       disabled: !rows.length,
-      onClick: () => ReportCompliance.explore(navigate, rows, 'CMMC · ' + key)
+      onClick: () => ReportCompliance.explore(navigate, rows, 'CMMC · ' + key, 'cmmc')
     }, rows.length, " checks in this run"), counts && /*#__PURE__*/React.createElement("p", null, counts.pass, " pass · ", counts.fail, " failed · ", counts.warn, " warning · ", counts.review, " review · ", counts.info, " info"), summary && /*#__PURE__*/React.createElement("small", {
       className: "muted"
     }, summary.outOfScope, " out of scope · ", summary.partial, " partial · ", summary.coverable, " coverable · ", summary.inherent, " inherent"));
@@ -4581,7 +4591,7 @@ function CompliancePage({
     })
   }, "Clear filters"), view.stats.counts.Fail > 0 && /*#__PURE__*/React.createElement("button", {
     className: "cmp-link",
-    onClick: () => ReportCompliance.explore(navigate, view.rows.filter(row => row.status === 'Fail'), (def.full || id) + ' · Fail')
+    onClick: () => ReportCompliance.explore(navigate, view.rows.filter(row => row.status === 'Fail'), (def.full || id) + ' · Fail', id)
   }, "View gaps · ", view.stats.counts.Fail, " failed")), /*#__PURE__*/React.createElement(ComplianceSummary, {
     scope: view,
     navigate: navigate
@@ -4605,7 +4615,7 @@ function ComplianceCodes({
   }, codes.slice(0, limit).map(code => /*#__PURE__*/React.createElement("button", {
     key: code,
     className: "cmp-link",
-    onClick: () => ReportCompliance.explore(navigate, ReportCompliance.related(model, id, code, parents), id + ' · ' + code)
+    onClick: () => ReportCompliance.explore(navigate, ReportCompliance.related(model, id, code, parents), id + ' · ' + code, id, code)
   }, code)), codes.length > limit && /*#__PURE__*/React.createElement("button", {
     className: "btn",
     onClick: () => setLimit(limit + 32)
@@ -4623,7 +4633,7 @@ function FindingMappings({
     defs
   } = ReportCompliance.catalog(model);
   const frameworks = ReportCompliance.memberships(row);
-  const preview = route?.view === 'explore' && ReportCompliance.controlPreview(model, row, route.filters || (route.ids ? {} : preferences?.filters), route.query);
+  const preview = route?.view === 'explore' && ReportCompliance.controlPreview(model, row, route.filters || (route.ids ? {} : preferences?.filters), route.query, route.focus);
   if (preview) frameworks.unshift(...frameworks.splice(frameworks.indexOf(preview.id), 1));
   return /*#__PURE__*/React.createElement("section", {
     className: "cmp cmp-mappings",
@@ -5313,7 +5323,10 @@ const ReportExplore = (() => {
         numeric: true,
         sensitivity: 'base'
       });
-      results.sort((a, b) => (sort.dir === 'desc' ? -1 : 1) * collate.compare(a.cells[sort.key] ?? '', b.cells[sort.key] ?? ''));
+      // A list opened from one framework sorts Control # by that framework's codes.
+      const focus = sort.key === 'controlId' && route.focus?.framework;
+      const value = e => focus ? ReportCompliance.controls(e.row, focus).join(', ') : e.cells[sort.key] ?? '';
+      results.sort((a, b) => (sort.dir === 'desc' ? -1 : 1) * collate.compare(value(a), value(b)));
     }
     return results;
   }
@@ -5457,9 +5470,10 @@ function ExploreControl({
   row,
   filters,
   query,
+  focus,
   open
 }) {
-  const preview = ReportCompliance.controlPreview(model, row, filters, query);
+  const preview = ReportCompliance.controlPreview(model, row, filters, query, focus);
   if (!preview) return '—';
   const {
     id,
@@ -5496,7 +5510,7 @@ function ExplorePage(props) {
   const query = route.query || '';
   const scoped = Array.isArray(route.ids);
   const filters = route.filters || (scoped ? {} : p.filters);
-  const rows = useMemo(() => ReportExplore.select(model, route, p), [model, route.ids, query, filters, p]);
+  const rows = useMemo(() => ReportExplore.select(model, route, p), [model, route.ids, route.focus, query, filters, p]);
   const size = route.pageSize || 25;
   const pages = Math.max(1, Math.ceil(rows.length / size));
   const page = Math.min(route.page || 1, pages);
@@ -5721,6 +5735,7 @@ function ExplorePage(props) {
     row,
     filters,
     query,
+    focus: route.focus,
     open: pageLink
   }) : /*#__PURE__*/React.createElement("span", {
     "data-result": key === 'status' ? row.status : undefined

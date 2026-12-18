@@ -13,7 +13,9 @@ const ReportCompliance = (() => {
 
   // Keep the original controls grouped, even if two frameworks use the same ID.
   // Only the visible page and its open drawer need a preview.
-  function controlPreview(model, row, filters = {}, query = '') {
+  // focus is the framework (and control) a scoped list came from, such as
+  // "HIPAA · Fail": its codes lead unless a filter or search says otherwise.
+  function controlPreview(model, row, filters = {}, query = '', focus = null) {
     const {order} = catalog(model);
     const words = query.toLowerCase().split(/\s+/).filter(Boolean);
     let best, total = 0;
@@ -27,12 +29,14 @@ const ReportCompliance = (() => {
       const selected = filters.framework?.includes(id) &&
         (!filters.profile?.length || profiles(row,id).some(p => filters.profile.includes(p)));
       // Prefer an exact code, then a partial code, the active filter and a framework name.
-      let code = codes[0], rank = selected ? 2 : 0;
+      const focused = focus?.framework === id;
+      let code = focused && codes.includes(focus.control) ? focus.control : codes[0];
+      let rank = selected ? 4 : focused ? 2 : 0;
       if (words.length) {
         if (words.some(w => id.toLowerCase().includes(w))) rank += 1;
         const exact = codes.find(c => words.includes(c.toLowerCase()));
         const found = exact || codes.find(c => words.some(w => c.toLowerCase().includes(w)));
-        if (found) { code = found; rank += exact ? 8 : 4; }
+        if (found) { code = found; rank += exact ? 16 : 8; }
       }
       if (!best || rank > best.rank) best = {id, code, rank};
     }
@@ -193,8 +197,9 @@ const ReportCompliance = (() => {
       setTimeout(() => URL.revokeObjectURL(url), 30000);
     }
   }
-  function explore(navigate, rows, label) {
-    navigate('explore', {ids: rows.map(row => row.instanceId), title: label, label});
+  function explore(navigate, rows, label, framework, control) {
+    const focus = framework ? {framework, ...(control ? {control} : {})} : undefined;
+    navigate('explore', {ids: rows.map(row => row.instanceId), title: label, label, focus});
   }
   return {catalog, project, mappingRows, related, attackParents, memberships, controls, profiles,
     family, csv, download, explore, controlPreview};
@@ -258,7 +263,7 @@ function ComplianceSummary({scope, navigate}) {
       <div className="cmp-breakdown">
         <div className="cmp-row">
           <button className="cmp-link" disabled={!rows.length}
-            onClick={() => ReportCompliance.explore(navigate, rows, label)}>
+            onClick={() => ReportCompliance.explore(navigate, rows, label, def.id)}>
             {rows.length} mapped {rows.length === 1 ? 'check' : 'checks'}
           </button>
           <span className="muted" aria-live="polite">{mappingCount} mapping {mappingCount === 1 ? 'row' : 'rows'}</span>
@@ -271,7 +276,7 @@ function ComplianceSummary({scope, navigate}) {
         <div className="cmp-row">
           {Object.entries(stats.counts).map(([status, count]) => count > 0 &&
             <button key={status} className="cmp-link" onClick={() => ReportCompliance.explore(navigate,
-              rows.filter(row => row.status === status), label + ' · ' + status)}>
+              rows.filter(row => row.status === status), label + ' · ' + status, def.id)}>
               <span className="cmp-dot" data-tone={status}/>{count} {status}
             </button>)}
         </div>
@@ -299,7 +304,8 @@ function ComplianceTable({scope, navigate, page, update}) {
         const heading = key && key !== label ? label + ' · ' + key : label;
         const browse = status => ReportCompliance.explore(navigate,
           status ? rows.filter(row => row.status === status) : rows,
-          [scope.def.full || scope.def.id, heading, status].filter(Boolean).join(' · '));
+          [scope.def.full || scope.def.id, heading, status].filter(Boolean).join(' · '), scope.def.id,
+          scope.mode === 'controls' ? key : undefined);
         return <div className="cmp-grid" key={key}>
           <button className="cmp-link cmp-name" onClick={() => browse()}>
             {label}{key && key !== label && <small className="muted">{key}</small>}
@@ -357,12 +363,12 @@ function ComplianceComparison({index, visible, focus, add, remove, navigate}) {
           <ComplianceRate stats={stats}/>
         </div>
         <button className="cmp-link" disabled={!stats.total} onClick={() =>
-          ReportCompliance.explore(navigate, index.mappings(id).entries.map(entry => entry.row), label)}>
+          ReportCompliance.explore(navigate, index.mappings(id).entries.map(entry => entry.row), label, id)}>
           {stats.total} checks
         </button>
         <button className="cmp-link" disabled={!stats.counts.Fail} onClick={() =>
           ReportCompliance.explore(navigate, index.mappings(id).entries.filter(entry => entry.row.status === 'Fail')
-            .map(entry => entry.row), label + ' · Fail')}>
+            .map(entry => entry.row), label + ' · Fail', id)}>
           {stats.counts.Fail} failed
         </button>
         <button className="cmp-link" aria-label={'Remove ' + label} onClick={() => remove(id)}>Remove</button>
@@ -404,7 +410,7 @@ function ComplianceHandoff({model, navigate}) {
             {c['gap' + key] != null && <small>{c['gap' + key]} without a mapping</small>}
           </p>}
           <button className="cmp-link" disabled={!rows.length}
-            onClick={() => ReportCompliance.explore(navigate, rows, 'CMMC · ' + key)}>{rows.length} checks in this run</button>
+            onClick={() => ReportCompliance.explore(navigate, rows, 'CMMC · ' + key, 'cmmc')}>{rows.length} checks in this run</button>
           {counts && <p>{counts.pass} pass · {counts.fail} failed · {counts.warn} warning · {counts.review} review · {counts.info} info</p>}
           {summary && <small className="muted">{summary.outOfScope} out of scope · {summary.partial} partial · {summary.coverable} coverable · {summary.inherent} inherent</small>}
         </div>;
@@ -524,7 +530,7 @@ function CompliancePage({model, route, navigate, onWorkbook}) {
               {(selected.length > 0 || query) && <button className="cmp-link" onClick={() =>
                 update({selected: [], query: ''})}>Clear filters</button>}
               {view.stats.counts.Fail > 0 && <button className="cmp-link" onClick={() =>
-                ReportCompliance.explore(navigate, view.rows.filter(row => row.status === 'Fail'), (def.full || id) + ' · Fail')}>
+                ReportCompliance.explore(navigate, view.rows.filter(row => row.status === 'Fail'), (def.full || id) + ' · Fail', id)}>
                 View gaps · {view.stats.counts.Fail} failed
               </button>}
             </div>
@@ -540,7 +546,7 @@ function ComplianceCodes({model, id, codes, navigate, parents = false}) {
   const [limit, setLimit] = React.useState(16);
   return <div className="cmp-row cmp-codes">
     {codes.slice(0, limit).map(code => <button key={code} className="cmp-link"
-      onClick={() => ReportCompliance.explore(navigate, ReportCompliance.related(model, id, code, parents), id + ' · ' + code)}>
+      onClick={() => ReportCompliance.explore(navigate, ReportCompliance.related(model, id, code, parents), id + ' · ' + code, id, code)}>
       {code}
     </button>)}
     {codes.length > limit && <button className="btn" onClick={() => setLimit(limit + 32)}>
@@ -553,7 +559,7 @@ function FindingMappings({model, row, navigate, onWorkbook, route, preferences})
   const {defs} = ReportCompliance.catalog(model);
   const frameworks = ReportCompliance.memberships(row);
   const preview = route?.view === 'explore' && ReportCompliance.controlPreview(model, row,
-    route.filters || (route.ids ? {} : preferences?.filters), route.query);
+    route.filters || (route.ids ? {} : preferences?.filters), route.query, route.focus);
   if (preview) frameworks.unshift(...frameworks.splice(frameworks.indexOf(preview.id), 1));
   return <section className="cmp cmp-mappings" aria-label="Finding mappings">
     <p className="muted">{frameworks.length

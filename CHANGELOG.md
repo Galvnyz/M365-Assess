@@ -4,6 +4,14 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ## [Unreleased]
 
+### Changed
+
+- **Framework findings lead with that framework's controls.** Findings opened from
+  a framework (for example HIPAA · Fail, a family or a control) show that
+  framework's control number first in the Control # column, and sort by it, with
+  other frameworks' controls behind "+N more". A framework filter or a search
+  still takes precedence.
+
 ### Fixed
 
 - **Compare frameworks stays put.** The Compare frameworks tab now has an Add
