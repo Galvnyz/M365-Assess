@@ -196,6 +196,12 @@ function Connect-RequiredService {
                         $script:resolvedTenantDisplayName = $orgInfo.DisplayName
                         Write-AssessmentLog -Level INFO -Message "Connected tenant: $($script:resolvedTenantDisplayName) ($($script:resolvedTenantDomain)) [ID: $($script:resolvedTenantId)]" -Section $SectionName
 
+                        # Keep the verified domains so DNS checks can still run when
+                        # Exchange Online cannot connect (best-effort scan).
+                        $script:graphVerifiedDomains = @($orgInfo.VerifiedDomains | Where-Object { $_.Name } | ForEach-Object {
+                            [PSCustomObject]@{ DomainName = [string]$_.Name; DomainType = 'Authoritative' }
+                        })
+
                         # Prefetch DNS records for all verified domains in background
                         # (runs while auth and other collectors proceed)
                         if ('Email' -in $Section) {

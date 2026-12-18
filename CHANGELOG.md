@@ -126,6 +126,12 @@ the v3.0.0 live runs that were tracked for v3.0.1.
 
 ### Fixed
 
+- **DNS checks run when Exchange Online cannot connect.** SPF, DMARC, DKIM CNAME
+  and MTA-STS lookups need only public DNS, but a failed Exchange connection skipped
+  them all. They now run against the verified domains read from Graph, and only
+  the checks that need Exchange data are reported as not evaluated. The DLP
+  collector also no longer says "no DLP policies found" when it could not read them.
+
 - **ENTRA-ENTAPP-005 no longer fails because of the scan itself.** An outside
   assessor's multi-tenant app needs read roles such as Global Reader, so it is a
   foreign app with directory roles and failed the check on every engagement. The

@@ -279,7 +279,7 @@ function Test-AssessmentAppDirectoryRoles {
     $securityAdmin  = '194ae4cb-b126-40b2-bd5b-6091b380977d'
     $securityReader = '5d6b6bb7-de71-4623-b4af-96380a352509'
     $roleNeeds = [ordered]@{
-        'Global Reader'   = @{ SatisfiedBy = @($globalReader, $globalAdmin);                  Sections = @('Email', 'Security', 'Inventory', 'SOC2', 'Compromise') }
+        'Global Reader'   = @{ SatisfiedBy = @($globalReader, $globalAdmin);                  Sections = @('Email', 'Security', 'Collaboration', 'Inventory', 'SOC2', 'Compromise') }
         'Security Reader' = @{ SatisfiedBy = @($securityReader, $securityAdmin, $globalAdmin); Sections = @('Security', 'SOC2', 'Compromise') }
     }
 
