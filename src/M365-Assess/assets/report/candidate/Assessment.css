@@ -50,6 +50,13 @@
 .assess-table .shell-link { text-align: start; }
 .assess-table tr[aria-current=true] td { background: var(--highlight); }
 .assess-table tbody th, .assess-table thead th:first-child { position: sticky; left: 0; min-width: 5em; }
+.assess-table thead th { position: sticky; top: 0; z-index: 1; }
+.assess-table thead th:first-child { z-index: 2; }
+/* Long inventory pages scroll inside the card so the report stays short. */
+.assess-inventory .assess-table[data-expanded=true] { max-height: min(70vh, 40em); overscroll-behavior: contain; }
+.assess .assess-pages { gap: .5em .75em; align-items: center; }
+.assess-size { margin-inline-start: auto; color: var(--muted); }
+.assess-size select { margin-inline-start: .4em; padding: .35em .5em; }
 @container assessment (max-width: 36em) {
   .assess-fields > div { grid-template-columns: minmax(0,1fr); gap: .1em; }
   .assess .assess-tabs { gap: 0 1.1em; }
