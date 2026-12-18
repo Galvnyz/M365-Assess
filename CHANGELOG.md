@@ -29,6 +29,10 @@ the v3.0.0 live runs that were tracked for v3.0.1.
   the app is registered as an Exchange service principal; before, adding it
   by display name failed with "Couldn't find object". The Tenant ID printed at
   the end is now the GUID, not the domain that was typed.
+- **One-click consent for an assessor's app.** `scripts/Export-AssessorAppManifest.ps1`
+  builds the `requiredResourceAccess` block (Graph, Exchange and Purview
+  application permissions) to paste into a multi-tenant app's manifest, so
+  customers can grant every API permission through one admin consent link.
 - **Setup needs two installs, not five.** `Grant-M365AssessConsent` checked for
   `Microsoft.Graph.Identity.Governance`, which it never uses: its directory role
   cmdlets come from `Microsoft.Graph.Identity.DirectoryManagement`, which

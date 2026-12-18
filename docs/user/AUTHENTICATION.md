@@ -119,7 +119,15 @@ Grant-M365AssessConsent -TenantId 'contoso.onmicrosoft.com' -ClientId '<assessor
 
 `-MultiTenantApp` creates the app's enterprise application (service principal) in the customer tenant if it isn't there yet, then assigns the same API permissions, directory roles and Exchange role groups as the in-tenant setup. `-LeastPrivilege` works the same way. Setup prints the customer's Tenant ID and the removal steps. The assessor runs `Invoke-M365Assessment -TenantId '<customer Tenant ID>' -ClientId '<assessor Client ID>' -CertificateThumbprint '<thumbprint>'` with the certificate that is registered on their own app.
 
-**Assessor's app registration.** In the assessor's tenant, create the app with **Supported account types** set to *Accounts in any organizational directory (multitenant)*, and upload the certificate's public key under **Certificates & secrets**. Branding (logo, homepage, terms of service and privacy URLs) and [publisher verification](https://learn.microsoft.com/entra/identity-platform/publisher-verification-overview) are what the customer sees on the enterprise application. The app's own API permission list is not used by this setup, because the grants are made directly in the customer tenant.
+**Assessor's app registration.** In the assessor's tenant, create the app with **Supported account types** set to *Accounts in any organizational directory (multitenant)*, and upload the certificate's public key under **Certificates & secrets**. Branding (logo, homepage, terms of service and privacy URLs) and [publisher verification](https://learn.microsoft.com/entra/identity-platform/publisher-verification-overview) are what the customer sees on the enterprise application.
+
+**Optional: one-click consent for the API permissions.** Declare the permissions on the app once, and a customer's Global Administrator can review and grant all of them on one Microsoft consent screen before running anything. Connected to Graph in any tenant with `Application.Read.All`, run `./scripts/Export-AssessorAppManifest.ps1` and paste its output into the app's **Manifest** as the value of `requiredResourceAccess`. Add a **Web** redirect URI (for example your company website) under **Authentication**, so the consent screen has somewhere to return to. The customer then opens:
+
+```text
+https://login.microsoftonline.com/organizations/adminconsent?client_id=<assessor Client ID>&redirect_uri=<that redirect URI>
+```
+
+Consent creates the enterprise application and grants every API permission. It can't assign directory roles or Exchange role groups, so the customer still runs the `-MultiTenantApp` command above. That command finds the permissions already granted and only adds the roles.
 
 **Removing access.** The customer deletes the enterprise application, under Entra admin center > Enterprise applications > the app > Properties > Delete. That removes its permissions and roles in their tenant and ends its access. The assessor's app registration is not affected.
 
