@@ -36,6 +36,8 @@ jobs:
               - 'src/**'
               - 'tests/**'
               - '.github/workflows/ci.yml'
+              - '.github/workflows/release.yml'
+              - 'docs/sample-report/**'
               - 'PSScriptAnalyzerSettings.psd1'
               - 'scripts/**'
               - 'package.json'
@@ -157,7 +159,7 @@ jobs:
 
       - name: Offline release fixture validation
         shell: pwsh
-        run: ./scripts/Test-ReleaseValidation.ps1
+        run: ./scripts/Test-ReleaseValidation.ps1 -BuildPublicSample
 
       - name: Upload offline release validation artifacts
         if: always()

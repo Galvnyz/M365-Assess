@@ -9,12 +9,16 @@
     This does not satisfy the separate human live-tenant release gate.
 .PARAMETER OutputRoot
     Parent for new validation runs. Existing runs are never reused or deleted.
+.PARAMETER BuildPublicSample
+    Package the validated comparison as M365-Assess-Contoso.html under OutputRoot.
+    Requires Git and the Playwright Chromium headless shell.
 .EXAMPLE
     pwsh -NoProfile -File ./scripts/Test-ReleaseValidation.ps1
 #>
 [CmdletBinding()]
 param(
-    [string]$OutputRoot = (Join-Path -Path $PSScriptRoot -ChildPath '../M365-Assessment/release-validation')
+    [string]$OutputRoot = (Join-Path -Path $PSScriptRoot -ChildPath '../M365-Assessment/release-validation'),
+    [switch]$BuildPublicSample
 )
 $ErrorActionPreference = 'Stop'
 Import-Module Pester -RequiredVersion 5.7.1 -ErrorAction Stop
@@ -41,6 +45,17 @@ try {
     $result = Invoke-Pester -Configuration $config
     if ($result.Result -ne 'Passed' -or $result.PassedCount -eq 0 -or $result.SkippedCount -gt 0) {
         throw "Offline release validation failed. Inspect $runRoot"
+    }
+    if ($BuildPublicSample) {
+        # Only take the comparison from this test run. Never search existing assessments.
+        $reports = @(Get-ChildItem -Path "$runRoot/assessments/Assessment_*/_Assessment-Report_contoso.html" -File | Sort-Object FullName)
+        if ($reports.Count -ne 2) { throw 'Expected a baseline and a comparison.' }
+        $version = (Import-PowerShellDataFile -Path "$repoRoot/src/M365-Assess/M365-Assess.psd1").ModuleVersion
+        $commit = git -C $repoRoot rev-parse HEAD
+        if ($LASTEXITCODE) { throw 'Cannot determine the sample source revision.' }
+        $output = Join-Path -Path (Split-Path -Parent $runRoot) -ChildPath 'M365-Assess-Contoso.html'
+        node "$PSScriptRoot/sample/build.mjs" $reports[1].FullName $version $commit $output
+        if ($LASTEXITCODE) { throw 'Public sample validation failed.' }
     }
     Write-Host 'Offline fixture validation passed. Human live-tenant validation remains separate (docs/adr/0009).'
 }
