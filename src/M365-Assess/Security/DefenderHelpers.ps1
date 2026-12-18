@@ -24,10 +24,14 @@ function Test-PresetPolicy {
 # ------------------------------------------------------------------
 $script:presetPolicyNames = @{}
 $script:eopRules = @()
+# True once Get-EOPProtectionPolicyRule answered, so an empty rule list means
+# no preset policy is configured rather than an unread source.
+$script:eopRulesRead = $false
 try {
     $eopRuleAvailable = Get-Command -Name Get-EOPProtectionPolicyRule -ErrorAction SilentlyContinue
     if ($eopRuleAvailable) {
         $script:eopRules = @(Get-EOPProtectionPolicyRule -ErrorAction Stop)
+        $script:eopRulesRead = $true
         foreach ($rule in $script:eopRules) {
             $tier = if ($rule.Identity -match 'Strict') { 'Strict' } elseif ($rule.Identity -match 'Standard') { 'Standard' } else { $null }
             if ($tier -and $rule.State -eq 'Enabled') {

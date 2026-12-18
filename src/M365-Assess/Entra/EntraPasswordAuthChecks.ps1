@@ -533,16 +533,16 @@ try {
                 Add-Setting @settingParams
             }
             else {
-                $settingParams = @{
-                    Category         = 'Authentication Methods'
-                    Setting          = 'Authenticator Fatigue Protection'
-                    CurrentValue     = 'Feature settings not available for Microsoft Authenticator'
-                    RecommendedValue = 'Both enabled'
-                    Status           = 'Review'
-                    CheckId          = 'ENTRA-AUTHMETHOD-003'
-                    Remediation      = 'Verify Microsoft Authenticator feature settings in Entra admin center > Protection > Authentication methods > Microsoft Authenticator > Configure.'
+                $gapParams = @{
+                    Source             = 'Microsoft Authenticator method configuration'
+                    Reason             = 'featureSettings was not returned'
+                    CheckId            = 'ENTRA-AUTHMETHOD-003'
+                    Category           = 'Authentication Methods'
+                    SettingName        = @{ 'ENTRA-AUTHMETHOD-003' = 'Authenticator Fatigue Protection' }
+                    EvidenceSource     = '/v1.0/policies/authenticationMethodsPolicy'
+                    PermissionRequired = 'Policy.Read.All'
                 }
-                Add-Setting @settingParams
+                Register-EvidenceGap @gapParams
             }
         }
         else {
@@ -790,16 +790,15 @@ try {
         Add-Setting @settingParams
     }
     else {
-        $settingParams = @{
-            Category         = 'Password Management'
-            Setting          = 'Password Protection On-Premises'
-            CurrentValue     = 'Password Rule Settings not available'
-            RecommendedValue = 'True'
-            Status           = 'Review'
-            CheckId          = 'ENTRA-PASSWORD-005'
-            Remediation      = 'Entra admin center > Protection > Authentication methods > Password protection. Verify on-premises password protection is enabled.'
+        $gapParams = @{
+            Source             = 'Password protection settings'
+            Reason             = 'the Password Rule Settings directory setting was not returned'
+            CheckId            = 'ENTRA-PASSWORD-005'
+            Category           = 'Password Management'
+            SettingName        = @{ 'ENTRA-PASSWORD-005' = 'Password Protection On-Premises' }
+            PermissionRequired = 'Directory.Read.All'
         }
-        Add-Setting @settingParams
+        Register-EvidenceGap @gapParams
     }
 }
 catch {
@@ -822,16 +821,16 @@ try {
     $org = if ($orgValue.Count -gt 0) { $orgValue[0] } else { $null }
 
     if ($null -eq $org) {
-        $settingParams = @{
-            Category         = 'Hybrid Identity'
-            Setting          = 'Password Hash Sync'
-            CurrentValue     = 'Organization data not available'
-            RecommendedValue = 'Enabled (if hybrid)'
-            Status           = 'Review'
-            CheckId          = 'ENTRA-HYBRID-001'
-            Remediation      = 'Verify Password Hash Sync status in Microsoft Entra Connect. Entra admin center > Identity > Hybrid management > Microsoft Entra Connect.'
+        $gapParams = @{
+            Source             = 'Organization details'
+            Reason             = 'organization data could not be read'
+            CheckId            = 'ENTRA-HYBRID-001'
+            Category           = 'Hybrid Identity'
+            SettingName        = @{ 'ENTRA-HYBRID-001' = 'Password Hash Sync' }
+            EvidenceSource     = '/v1.0/organization'
+            PermissionRequired = 'Organization.Read.All'
         }
-        Add-Setting @settingParams
+        Register-EvidenceGap @gapParams
     }
     else {
         $onPremSync = $org['onPremisesSyncEnabled']

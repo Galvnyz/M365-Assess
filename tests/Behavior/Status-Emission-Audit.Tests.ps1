@@ -55,9 +55,9 @@ Describe 'Review/Unknown/Skipped emission count lock-down (#884)' {
     # audit.md classifying the new emission as genuine-limitation vs.
     # collector-bug.
 
-    It "Review emissions stay at or below the audited ceiling (92)" {
+    It "Review emissions stay at or below the audited ceiling (37)" {
         $script:counts.Review |
-            Should -BeLessOrEqual 92 -Because 'a new Review emission was added without updating docs/research/review-status-audit.md — see issue #884'
+            Should -BeLessOrEqual 37 -Because 'a new Review emission was added without updating docs/research/review-status-audit.md — see issue #884'
     }
 
     It "Skipped emissions stay at or below the audited ceiling (36)" {
@@ -65,15 +65,15 @@ Describe 'Review/Unknown/Skipped emission count lock-down (#884)' {
             Should -BeLessOrEqual 33 -Because 'a new Skipped emission was added without updating docs/research/review-status-audit.md — see issue #884'
     }
 
-    It "Unknown emissions stay at or below the audited ceiling (26)" {
+    It "Unknown emissions stay at or below the audited ceiling (39)" {
         $script:counts.Unknown |
-            Should -BeLessOrEqual 26 -Because 'a new Unknown emission was added without updating docs/research/review-status-audit.md — see issue #884'
+            Should -BeLessOrEqual 39 -Because 'a new Unknown emission was added without updating docs/research/review-status-audit.md — see issue #884'
     }
 
     It 'reports current emission counts for visibility (informational)' {
-        Write-Host ("    [INFO] Review:  $($script:counts.Review) / 92")
+        Write-Host ("    [INFO] Review:  $($script:counts.Review) / 37")
         Write-Host ("    [INFO] Skipped: $($script:counts.Skipped) / 36")
-        Write-Host ("    [INFO] Unknown: $($script:counts.Unknown) / 26")
+        Write-Host ("    [INFO] Unknown: $($script:counts.Unknown) / 39")
         Write-Host ("    [INFO] Total:   $($script:emissions.Count)")
         $script:emissions.Count | Should -BeGreaterThan 0
     }

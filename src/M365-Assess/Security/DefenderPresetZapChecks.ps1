@@ -60,27 +60,41 @@ try {
             Add-Setting @settingParams
         }
     }
-    else {
+    elseif ($script:eopRulesRead) {
+        # Get-EOPProtectionPolicyRule answered with no rules: neither preset
+        # policy has ever been turned on.
         $settingParams = @{
             Category         = 'Priority Accounts'
             Setting          = 'Preset Security Policies Configured'
-            CurrentValue     = 'No preset policy rules found'
-            RecommendedValue = 'Strict or Standard preset policy'
-            Status           = 'Review'
+            CurrentValue     = 'No preset policies'
+            RecommendedValue = 'Strict or Standard preset policy configured'
+            Status           = 'Fail'
             CheckId          = 'DEFENDER-PRIORITY-001'
-            Remediation      = 'Connect to Exchange Online PowerShell to check preset security policy rules.'
+            Remediation      = 'Configure preset security policies in Security admin center > Preset security policies > Strict or Standard protection > Assign users/groups.'
         }
         Add-Setting @settingParams
         $settingParams = @{
             Category         = 'Priority Accounts'
             Setting          = 'Strict Preset Covers Priority Users'
-            CurrentValue     = 'No preset policy rules found'
+            CurrentValue     = 'No strict preset policy found'
             RecommendedValue = 'Strict preset targets priority accounts'
-            Status           = 'Review'
+            Status           = 'Fail'
             CheckId          = 'DEFENDER-PRIORITY-002'
-            Remediation      = 'Connect to Exchange Online PowerShell to check preset security policy rules.'
+            Remediation      = 'Enable the Strict preset security policy and assign priority accounts. Security admin center > Preset security policies > Strict protection.'
         }
         Add-Setting @settingParams
+    }
+    else {
+        $gapParams = @{
+            Source             = 'Preset security policy rules'
+            Reason             = 'Get-EOPProtectionPolicyRule was not available or failed; connect Exchange Online PowerShell'
+            CheckId            = 'DEFENDER-PRIORITY-001', 'DEFENDER-PRIORITY-002'
+            Category           = 'Priority Accounts'
+            SettingName        = @{ 'DEFENDER-PRIORITY-001' = 'Preset Security Policies Configured'; 'DEFENDER-PRIORITY-002' = 'Strict Preset Covers Priority Users' }
+            EvidenceSource     = 'Get-EOPProtectionPolicyRule'
+            PermissionRequired = 'Exchange View-Only Configuration'
+        }
+        Register-EvidenceGap @gapParams
     }
 }
 catch {

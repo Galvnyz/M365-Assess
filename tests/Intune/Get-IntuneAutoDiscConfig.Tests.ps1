@@ -92,12 +92,12 @@ Describe 'Get-IntuneAutoDiscConfig - Enrollment permission denied' {
         . "$PSScriptRoot/../../src/M365-Assess/Intune/Get-IntuneAutoDiscConfig.ps1"
     }
 
-    It 'Reports Review and the service configuration permission for enrollment' {
+    It 'Reports Unknown and the service configuration permission for enrollment' {
         $enrollment = @($settings | Where-Object { $_.CheckId -like 'INTUNE-AUTODISC-001*' })
         $enrollment.Count | Should -Be 1
-        $enrollment[0].Status | Should -Be 'Review'
-        $enrollment[0].Remediation | Should -Match 'DeviceManagementServiceConfig\.Read\.All'
-        $enrollment[0].Remediation | Should -Not -Match 'DeviceManagementConfiguration\.Read\.All'
+        $enrollment[0].Status | Should -Be 'Unknown'
+        $enrollment[0].PermissionRequired | Should -Match 'DeviceManagementServiceConfig\.Read\.All'
+        $enrollment[0].PermissionRequired | Should -Not -Match 'DeviceManagementConfiguration\.Read\.All'
     }
 
     AfterAll { Remove-Item Function:\Update-CheckProgress -ErrorAction SilentlyContinue }

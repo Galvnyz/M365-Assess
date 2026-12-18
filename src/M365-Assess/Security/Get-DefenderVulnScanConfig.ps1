@@ -98,19 +98,16 @@ try {
     Add-Setting @settingParams
 }
 catch {
-    if ($_.Exception.Message -match '403|Forbidden|Authorization') {
-        $settingParams = @{
-            Category         = 'Vulnerability Scanning'
-            Setting          = 'Defender for Endpoint Vulnerability Management Active'
-            CurrentValue     = 'Insufficient permissions'
-            RecommendedValue = 'Defender for Endpoint with Vulnerability Management enabled'
-            Status           = 'Review'
-            CheckId          = 'DEFENDER-VULNSCAN-001'
-            Remediation      = 'Requires SecurityEvents.Read.All permission and Defender for Endpoint P2 (E5) license.'
-        }
-        Add-Setting @settingParams
+    $gapParams = @{
+        Source             = 'Microsoft Secure Score'
+        Reason             = "$_"
+        CheckId            = 'DEFENDER-VULNSCAN-001'
+        Category           = 'Vulnerability Scanning'
+        SettingName        = @{ 'DEFENDER-VULNSCAN-001' = 'Defender for Endpoint Vulnerability Management Active' }
+        PermissionRequired = 'SecurityEvents.Read.All'
     }
-    else {
+    Register-EvidenceGap @gapParams
+    if ($_.Exception.Message -notmatch '403|Forbidden|Authorization') {
         Write-Warning "Could not check vulnerability scanning: $_"
     }
 }

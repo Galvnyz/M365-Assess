@@ -126,19 +126,16 @@ try {
     }
 }
 catch {
-    if ($_.Exception.Message -match '403|Forbidden|Authorization') {
-        $settingParams = @{
-            Category         = 'Mobile Encryption'
-            Setting          = 'Storage Encryption Required on iOS and Android'
-            CurrentValue     = 'Insufficient permissions or license (Intune required)'
-            RecommendedValue = 'iOS and Android compliance policies with storageRequireEncryption: true'
-            Status           = 'Review'
-            CheckId          = 'INTUNE-MOBILEENCRYPT-001'
-            Remediation      = 'Requires DeviceManagementConfiguration.Read.All permission and Intune license.'
-        }
-        Add-Setting @settingParams
+    $gapParams = @{
+        Source             = 'Intune compliance policies'
+        Reason             = "$_"
+        CheckId            = 'INTUNE-MOBILEENCRYPT-001'
+        Category           = 'Mobile Encryption'
+        SettingName        = @{ 'INTUNE-MOBILEENCRYPT-001' = 'Storage Encryption Required on iOS and Android' }
+        PermissionRequired = 'DeviceManagementConfiguration.Read.All'
     }
-    else {
+    Register-EvidenceGap @gapParams
+    if ($_.Exception.Message -notmatch '403|Forbidden|Authorization') {
         Write-Warning "Could not check mobile encryption compliance: $_"
     }
 }

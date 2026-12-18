@@ -33,6 +33,15 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 - **`ENTRA-ORGSETTING-002` is retired as a duplicate.** CIS 1.3.5 (Forms
   internal phishing protection) is already checked by `FORMS-CONFIG-004`, so the
   Review-only copy is now in `sync-scope.json` `excludedCheckIds`.
+- **A failed read no longer looks like a manual review.** About 55 checks
+  reported Review when a permission, licence, cmdlet or property was missing.
+  They now report Unknown, and Limitations says what couldn't be read and which
+  permission it needs. This covers the Intune, Defender, Entra, DNS, Exchange,
+  SharePoint, Forms, Purview and incident-readiness collectors. Checks that need
+  Entra ID P2 or Intune Plan 2 report NotLicensed when the tenant doesn't have
+  the licence. `DEFENDER-PRIORITY-001` and `DEFENDER-PRIORITY-002` now fail when
+  Exchange returns no preset policy rules, because that means neither preset
+  policy is on. Review now means a person has to look at collected data.
 - **Registry fix.** `ENTRA-CLOUDADMIN-001` and `ENTRA-SSPR-002` are now marked
   as automated (`hasAutomatedCheck: true`), which matches what the collector does.
 

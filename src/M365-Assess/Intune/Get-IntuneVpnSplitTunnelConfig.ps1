@@ -107,19 +107,16 @@ try {
     Add-Setting @settingParams
 }
 catch {
-    if ($_.Exception.Message -match '403|Forbidden|Authorization') {
-        $settingParams = @{
-            Category         = 'VPN Configuration'
-            Setting          = 'VPN Split Tunnel Disabled (Assigned)'
-            CurrentValue     = 'Insufficient permissions or license (Intune required)'
-            RecommendedValue = 'windows10VpnConfiguration with enableSplitTunneling: false assigned to at least one group'
-            Status           = 'Review'
-            CheckId          = 'INTUNE-VPNCONFIG-001'
-            Remediation      = 'Requires DeviceManagementConfiguration.Read.All permission and Intune license.'
-        }
-        Add-Setting @settingParams
+    $gapParams = @{
+        Source             = 'Intune device configuration profiles'
+        Reason             = "$_"
+        CheckId            = 'INTUNE-VPNCONFIG-001'
+        Category           = 'VPN Configuration'
+        SettingName        = @{ 'INTUNE-VPNCONFIG-001' = 'VPN Split Tunnel Disabled (Assigned)' }
+        PermissionRequired = 'DeviceManagementConfiguration.Read.All'
     }
-    else {
+    Register-EvidenceGap @gapParams
+    if ($_.Exception.Message -notmatch '403|Forbidden|Authorization') {
         Write-Warning "Could not check VPN split tunnel configuration: $_"
     }
 }

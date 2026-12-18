@@ -155,16 +155,15 @@ try {
 catch {
     if ($_.Exception.Message -match '403|Forbidden|Authorization_RequestDenied|Insufficient') {
         Write-Warning "Insufficient permissions to read Forms settings. Requires OrgSettings-Forms.Read.All scope. Skipping Forms security checks."
-        $settingParams = @{
-            Category         = 'External Sharing'
-            Setting          = 'External Users Can Respond to Forms'
-            CurrentValue     = 'Permission denied -- OrgSettings-Forms.Read.All required'
-            RecommendedValue = 'False'
-            Status           = 'Review'
-            CheckId          = 'FORMS-CONFIG-001'
-            Remediation      = 'Reconnect with the OrgSettings-Forms.Read.All permission scope to check Microsoft Forms settings.'
+        $formsIds = 'FORMS-CONFIG-001', 'FORMS-CONFIG-002', 'FORMS-CONFIG-003', 'FORMS-CONFIG-004', 'FORMS-CONFIG-005', 'FORMS-CONFIG-006'
+        $gapParams = @{
+            Source             = 'Microsoft Forms admin settings'
+            Reason             = "$_"
+            CheckId            = $formsIds
+            EvidenceSource     = '/beta/admin/forms/settings'
+            PermissionRequired = 'OrgSettings-Forms.Read.All'
         }
-        Add-Setting @settingParams
+        Register-EvidenceGap @gapParams
     }
     elseif ($_.Exception.Message -match '400|BadRequest|MissingProvider') {
         # The /beta/admin/forms/settings endpoint returns BadRequest in sovereign

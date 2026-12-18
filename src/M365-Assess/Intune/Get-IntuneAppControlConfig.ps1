@@ -124,19 +124,16 @@ try {
     }
 }
 catch {
-    if ($_.Exception.Message -match '403|Forbidden|Authorization') {
-        $settingParams = @{
-            Category         = 'Application Control'
-            Setting          = 'WDAC or AppLocker Policy Deployed'
-            CurrentValue     = 'Insufficient permissions or license (Intune required)'
-            RecommendedValue = 'WDAC or AppLocker policy deployed via Intune'
-            Status           = 'Review'
-            CheckId          = 'INTUNE-APPCONTROL-001'
-            Remediation      = 'Requires DeviceManagementConfiguration.Read.All permission and Intune license.'
-        }
-        Add-Setting @settingParams
+    $gapParams = @{
+        Source             = 'Intune device configuration profiles'
+        Reason             = "$_"
+        CheckId            = 'INTUNE-APPCONTROL-001'
+        Category           = 'Application Control'
+        SettingName        = @{ 'INTUNE-APPCONTROL-001' = 'WDAC or AppLocker Policy Deployed' }
+        PermissionRequired = 'DeviceManagementConfiguration.Read.All'
     }
-    else {
+    Register-EvidenceGap @gapParams
+    if ($_.Exception.Message -notmatch '403|Forbidden|Authorization') {
         Write-Warning "Could not check application control policies: $_"
     }
 }

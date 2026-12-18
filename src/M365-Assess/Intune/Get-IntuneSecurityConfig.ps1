@@ -78,32 +78,29 @@ try {
         Add-Setting @settingParams
     }
     else {
-        $settingParams = @{
-            Category         = 'Device Compliance'
-            Setting          = 'Non-Compliant Default Threshold'
-            CurrentValue     = 'Setting not available'
-            RecommendedValue = 'Devices without policy marked non-compliant'
-            Status           = 'Review'
-            CheckId          = 'INTUNE-COMPLIANCE-001'
-            Remediation      = 'Intune admin center > Devices > Compliance > Compliance policy settings > verify non-compliant default.'
+        $gapParams = @{
+            Source             = 'Intune device management settings'
+            Reason             = 'deviceComplianceCheckinThresholdDays was not returned'
+            CheckId            = 'INTUNE-COMPLIANCE-001'
+            Category           = 'Device Compliance'
+            SettingName        = @{ 'INTUNE-COMPLIANCE-001' = 'Non-Compliant Default Threshold' }
+            EvidenceSource     = '/beta/deviceManagement/settings'
+            PermissionRequired = 'DeviceManagementConfiguration.Read.All'
         }
-        Add-Setting @settingParams
+        Register-EvidenceGap @gapParams
     }
 }
 catch {
-    if ($_.Exception.Message -match '403|Forbidden|Authorization') {
-        $settingParams = @{
-            Category         = 'Device Compliance'
-            Setting          = 'Non-Compliant Default Threshold'
-            CurrentValue     = 'Insufficient permissions or license (Intune required)'
-            RecommendedValue = 'Devices without policy marked non-compliant'
-            Status           = 'Review'
-            CheckId          = 'INTUNE-COMPLIANCE-001'
-            Remediation      = 'This check requires Intune license and DeviceManagementConfiguration.Read.All permission.'
-        }
-        Add-Setting @settingParams
+    $gapParams = @{
+        Source             = 'Intune device management settings'
+        Reason             = "$_"
+        CheckId            = 'INTUNE-COMPLIANCE-001'
+        Category           = 'Device Compliance'
+        SettingName        = @{ 'INTUNE-COMPLIANCE-001' = 'Non-Compliant Default Threshold' }
+        PermissionRequired = 'DeviceManagementConfiguration.Read.All'
     }
-    else {
+    Register-EvidenceGap @gapParams
+    if ($_.Exception.Message -notmatch '403|Forbidden|Authorization') {
         Write-Warning "Could not check device compliance settings: $_"
     }
 }
@@ -163,19 +160,16 @@ try {
     }
 }
 catch {
-    if ($_.Exception.Message -match '403|Forbidden|Authorization') {
-        $settingParams = @{
-            Category         = 'Device Enrollment'
-            Setting          = 'Personal Device Enrollment Blocked'
-            CurrentValue     = 'Insufficient permissions or license (Intune required)'
-            RecommendedValue = 'Block personal device enrollment'
-            Status           = 'Review'
-            CheckId          = 'INTUNE-ENROLL-001'
-            Remediation      = 'This check requires Intune license and DeviceManagementServiceConfig.Read.All permission.'
-        }
-        Add-Setting @settingParams
+    $gapParams = @{
+        Source             = 'Intune enrollment configurations'
+        Reason             = "$_"
+        CheckId            = 'INTUNE-ENROLL-001'
+        Category           = 'Device Enrollment'
+        SettingName        = @{ 'INTUNE-ENROLL-001' = 'Personal Device Enrollment Blocked' }
+        PermissionRequired = 'DeviceManagementServiceConfig.Read.All'
     }
-    else {
+    Register-EvidenceGap @gapParams
+    if ($_.Exception.Message -notmatch '403|Forbidden|Authorization') {
         Write-Warning "Could not check device enrollment restrictions: $_"
     }
 }

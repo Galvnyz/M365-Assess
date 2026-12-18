@@ -89,8 +89,12 @@ $script:pimMessage = $null
 
 # Check if tenant has P2/E5 capability for PIM
 $hasPimLicense = $false
+# True once the licence read answered, so a missing P2 plan is a fact
+# (NotLicensed) rather than an unread source.
+$pimLicenseKnown = $false
 try {
     $skus = Invoke-SafeGraphRequest -ExpectCollection -Method GET -Uri '/v1.0/subscribedSkus' -ErrorAction Stop
+    $pimLicenseKnown = $true
     $skuList = @(if ($skus -and $skus['value']) { @($skus['value']) } else { @() })
     # Detect by service plan, not SKU GUID (#881). Microsoft adds new SKU
     # bundles constantly (developer packs, education, government, partner-
@@ -285,27 +289,35 @@ if ($accessReviews -is [System.Collections.IDictionary] -and $null -ne $accessRe
     Add-Setting @settingParams
 }
 elseif (-not $pimAvailable) {
-    $settingParams = @{
-        Category         = 'Privileged Identity Management'
-        Setting          = 'Access Reviews for Guest Users'
-        CurrentValue     = $script:pimMessage
-        RecommendedValue = 'At least 1 access review for guests'
-        Status           = 'Review'
-        CheckId          = 'ENTRA-PIM-002'
-        Remediation      = 'This check requires Entra ID P2 (included in M365 E5). Entra admin center > Identity Governance > Access reviews.'
+    $reviewChecks = @(
+        @{ CheckId = 'ENTRA-PIM-002'; Setting = 'Access Reviews for Guest Users'; Recommended = 'At least 1 access review for guests' }
+        @{ CheckId = 'ENTRA-PIM-003'; Setting = 'Access Reviews for Privileged Roles'; Recommended = 'At least 1 access review for admin roles' }
+    )
+    if ($pimLicenseKnown -and -not $hasPimLicense) {
+        foreach ($reviewCheck in $reviewChecks) {
+            $settingParams = @{
+                Category         = 'Privileged Identity Management'
+                Setting          = $reviewCheck.Setting
+                CurrentValue     = $script:pimMessage
+                RecommendedValue = $reviewCheck.Recommended
+                Status           = 'NotLicensed'
+                CheckId          = $reviewCheck.CheckId
+                Remediation      = 'This check requires Entra ID P2 (included in M365 E5). Entra admin center > Identity Governance > Access reviews.'
+            }
+            Add-Setting @settingParams
+        }
     }
-    Add-Setting @settingParams
-
-    $settingParams = @{
-        Category         = 'Privileged Identity Management'
-        Setting          = 'Access Reviews for Privileged Roles'
-        CurrentValue     = $script:pimMessage
-        RecommendedValue = 'At least 1 access review for admin roles'
-        Status           = 'Review'
-        CheckId          = 'ENTRA-PIM-003'
-        Remediation      = 'This check requires Entra ID P2 (included in M365 E5). Entra admin center > Identity Governance > Access reviews.'
+    else {
+        $gapParams = @{
+            Source             = 'Privileged Identity Management'
+            Reason             = "$($script:pimMessage)"
+            CheckId            = @($reviewChecks | ForEach-Object { $_.CheckId })
+            Category           = 'Privileged Identity Management'
+            SettingName        = @{ 'ENTRA-PIM-002' = 'Access Reviews for Guest Users'; 'ENTRA-PIM-003' = 'Access Reviews for Privileged Roles' }
+            PermissionRequired = 'AccessReview.Read.All'
+        }
+        Register-EvidenceGap @gapParams
     }
-    Add-Setting @settingParams
 }
 
 # CIS 5.3.4/5.3.5 -- GA/PRA activation approval. Per Microsoft Graph docs the
@@ -349,15 +361,15 @@ if ($pimAvailable) {
         }
 
         if ($null -eq $approvalRequired) {
-            $settingParams = @{
-                Category         = 'Privileged Identity Management'
-                Setting          = $role.Setting
-                CurrentValue     = 'Unable to read PIM activation policy'
-                RecommendedValue = 'Yes'
-                Status           = 'Review'
-                CheckId          = $role.CheckId
-                Remediation      = "Entra admin center > Identity Governance > PIM > Microsoft Entra roles > Settings > $($role.RoleName) > Require approval to activate > Yes."
+            $gapParams = @{
+                Source             = 'PIM activation policy'
+                Reason             = 'the role management policy could not be read'
+                CheckId            = $role.CheckId
+                Category           = 'Privileged Identity Management'
+                SettingName        = @{ $role.CheckId = $role.Setting }
+                PermissionRequired = 'RoleManagementPolicy.Read.Directory'
             }
+            Register-EvidenceGap @gapParams
         }
         else {
             $settingParams = @{
@@ -369,22 +381,35 @@ if ($pimAvailable) {
                 CheckId          = $role.CheckId
                 Remediation      = "Entra admin center > Identity Governance > PIM > Microsoft Entra roles > Settings > $($role.RoleName) > Require approval to activate > Yes."
             }
+            Add-Setting @settingParams
         }
-        Add-Setting @settingParams
     }
 }
 elseif (-not $pimAvailable) {
     foreach ($role in $pimApprovalRoles) {
-        $settingParams = @{
-            Category         = 'Privileged Identity Management'
-            Setting          = $role.Setting
-            CurrentValue     = $script:pimMessage
-            RecommendedValue = 'Yes'
-            Status           = 'Review'
-            CheckId          = $role.CheckId
-            Remediation      = 'This check requires Entra ID P2 (included in M365 E5). Entra admin center > Identity Governance > PIM > Microsoft Entra roles > Settings.'
+        if ($pimLicenseKnown -and -not $hasPimLicense) {
+            $settingParams = @{
+                Category         = 'Privileged Identity Management'
+                Setting          = $role.Setting
+                CurrentValue     = $script:pimMessage
+                RecommendedValue = 'Yes'
+                Status           = 'NotLicensed'
+                CheckId          = $role.CheckId
+                Remediation      = 'This check requires Entra ID P2 (included in M365 E5). Entra admin center > Identity Governance > PIM > Microsoft Entra roles > Settings.'
+            }
+            Add-Setting @settingParams
         }
-        Add-Setting @settingParams
+        else {
+            $gapParams = @{
+                Source             = 'Privileged Identity Management'
+                Reason             = "$($script:pimMessage)"
+                CheckId            = $role.CheckId
+                Category           = 'Privileged Identity Management'
+                SettingName        = @{ $role.CheckId = $role.Setting }
+                PermissionRequired = 'RoleManagementPolicy.Read.Directory'
+            }
+            Register-EvidenceGap @gapParams
+        }
     }
 }
 
@@ -690,16 +715,16 @@ try {
         Add-Setting @settingParams
     }
     else {
-        $settingParams = @{
-            Category         = 'Access Control'
-            Setting          = 'Entra Admin Center Restricted'
-            CurrentValue     = 'Property not available'
-            RecommendedValue = 'True'
-            Status           = 'Review'
-            CheckId          = 'ENTRA-ADMIN-002'
-            Remediation      = 'Entra admin center > Identity > Users > User settings > Administration center > verify "Restrict access to Microsoft Entra admin center" is set to Yes.'
+        $gapParams = @{
+            Source             = 'Authorization policy'
+            Reason             = 'restrictNonAdminUsers was not returned'
+            CheckId            = 'ENTRA-ADMIN-002'
+            Category           = 'Access Control'
+            SettingName        = @{ 'ENTRA-ADMIN-002' = 'Entra Admin Center Restricted' }
+            EvidenceSource     = '/v1.0/policies/authorizationPolicy'
+            PermissionRequired = 'Policy.Read.All'
         }
-        Add-Setting @settingParams
+        Register-EvidenceGap @gapParams
     }
 }
 catch {

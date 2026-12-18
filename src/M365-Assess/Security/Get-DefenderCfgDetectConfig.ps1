@@ -101,19 +101,16 @@ try {
     Add-Setting @settingParams
 }
 catch {
-    if ($_.Exception.Message -match '403|Forbidden|Authorization') {
-        $settingParams = @{
-            Category         = 'Configuration Detection'
-            Setting          = 'Automated Misconfiguration/Unauthorized Device Detection'
-            CurrentValue     = 'Insufficient permissions'
-            RecommendedValue = 'Defender for Endpoint device discovery and config monitoring active'
-            Status           = 'Review'
-            CheckId          = 'DEFENDER-CFGDETECT-001'
-            Remediation      = 'Requires SecurityEvents.Read.All permission and Defender for Endpoint P2 (E5) license.'
-        }
-        Add-Setting @settingParams
+    $gapParams = @{
+        Source             = 'Secure Score control profiles'
+        Reason             = "$_"
+        CheckId            = 'DEFENDER-CFGDETECT-001'
+        Category           = 'Configuration Detection'
+        SettingName        = @{ 'DEFENDER-CFGDETECT-001' = 'Automated Misconfiguration/Unauthorized Device Detection' }
+        PermissionRequired = 'SecurityEvents.Read.All'
     }
-    else {
+    Register-EvidenceGap @gapParams
+    if ($_.Exception.Message -notmatch '403|Forbidden|Authorization') {
         Write-Warning "Could not check configuration detection: $_"
     }
 }

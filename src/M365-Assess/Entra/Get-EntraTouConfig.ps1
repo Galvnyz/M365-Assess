@@ -80,19 +80,16 @@ try {
     Add-Setting @settingParams
 }
 catch {
-    if ($_.Exception.Message -match '403|Forbidden|Authorization') {
-        $settingParams = @{
-            Category         = 'Terms of Use'
-            Setting          = 'Terms of Use Agreement Policy'
-            CurrentValue     = 'Insufficient permissions'
-            RecommendedValue = 'At least one Terms of Use agreement configured and assigned'
-            Status           = 'Review'
-            CheckId          = 'ENTRA-TOU-001'
-            Remediation      = 'Requires Agreement.Read.All permission.'
-        }
-        Add-Setting @settingParams
+    $gapParams = @{
+        Source             = 'Terms of use agreements'
+        Reason             = "$_"
+        CheckId            = 'ENTRA-TOU-001'
+        Category           = 'Terms of Use'
+        SettingName        = @{ 'ENTRA-TOU-001' = 'Terms of Use Agreement Policy' }
+        PermissionRequired = 'Agreement.Read.All'
     }
-    else {
+    Register-EvidenceGap @gapParams
+    if ($_.Exception.Message -notmatch '403|Forbidden|Authorization') {
         Write-Warning "Could not check Terms of Use configuration: $_"
     }
 }

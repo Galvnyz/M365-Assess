@@ -533,16 +533,16 @@ try {
         Add-Setting @settingParams
     }
     else {
-        $settingParams = @{
-            Category         = 'Authentication'
-            Setting          = 'Legacy Authentication Protocols'
-            CurrentValue     = 'Not available via API'
-            RecommendedValue = 'False'
-            Status           = 'Review'
-            CheckId          = 'SPO-AUTH-001'
-            Remediation      = 'Check via SharePoint admin center > Policies > Access control > Apps that do not use modern authentication.'
+        $gapParams = @{
+            Source             = 'SharePoint tenant settings'
+            Reason             = 'isLegacyAuthProtocolsEnabled was not returned'
+            CheckId            = 'SPO-AUTH-001'
+            Category           = 'Authentication'
+            SettingName        = @{ 'SPO-AUTH-001' = 'Legacy Authentication Protocols' }
+            EvidenceSource     = '/v1.0/admin/sharepoint/settings'
+            PermissionRequired = 'SharePointTenantSettings.Read.All'
         }
-        Add-Setting @settingParams
+        Register-EvidenceGap @gapParams
     }
 }
 catch {
@@ -634,16 +634,16 @@ try {
         Add-Setting @settingParams
     }
     else {
-        $settingParams = @{
-            Category         = 'Sharing'
-            Setting          = 'OneDrive External Sharing'
-            CurrentValue     = 'Not available via Graph API'
-            RecommendedValue = 'Restricted'
-            Status           = 'Review'
-            CheckId          = 'SPO-OD-001'
-            Remediation      = 'SharePoint admin center > Policies > Sharing > OneDrive > verify sharing level.'
+        $gapParams = @{
+            Source             = 'SharePoint tenant settings (beta)'
+            Reason             = 'oneDriveSharingCapability was not returned'
+            CheckId            = 'SPO-OD-001'
+            Category           = 'Sharing'
+            SettingName        = @{ 'SPO-OD-001' = 'OneDrive External Sharing' }
+            EvidenceSource     = '/beta/admin/sharepoint/settings'
+            PermissionRequired = 'SharePointTenantSettings.Read.All'
         }
-        Add-Setting @settingParams
+        Register-EvidenceGap @gapParams
     }
 }
 catch {

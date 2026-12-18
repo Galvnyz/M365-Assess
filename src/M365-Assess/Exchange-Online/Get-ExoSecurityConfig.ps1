@@ -208,16 +208,16 @@ try {
 catch {
     if ($_.ToString() -match 'server side error|try again after some time') {
         # Transient EXO REST API error — emit Review so the check appears in the report
-        $settingParams = @{
-            Category         = 'Email Security'
-            Setting          = 'External Sender Tagging'
-            CurrentValue     = 'Could not verify — transient API error'
-            RecommendedValue = 'True'
-            Status           = 'Review'
-            CheckId          = 'EXO-EXTTAG-001'
-            Remediation      = 'Verify manually: Get-ExternalInOutlook. Enable with: Set-ExternalInOutlook -Enabled $true.'
+        $gapParams = @{
+            Source             = 'External sender tagging'
+            Reason             = "$_"
+            CheckId            = 'EXO-EXTTAG-001'
+            Category           = 'Email Security'
+            SettingName        = @{ 'EXO-EXTTAG-001' = 'External Sender Tagging' }
+            EvidenceSource     = 'Get-ExternalInOutlook'
+            PermissionRequired = 'Exchange View-Only Configuration'
         }
-        Add-Setting @settingParams
+        Register-EvidenceGap @gapParams
     }
     else {
         Write-Warning "Could not check external sender tagging: $_"
@@ -735,16 +735,16 @@ try {
         }
     }
     else {
-        $settingParams = @{
-            Category         = 'Mail Flow'
-            Setting          = 'Inbound Connectors - Unauthenticated Relay'
-            CurrentValue     = 'Get-InboundConnector not available'
-            RecommendedValue = 'No open relay connectors'
-            Status           = 'Review'
-            CheckId          = 'EXO-DIRECTSEND-001'
-            Remediation      = 'Connect to Exchange Online PowerShell to check inbound connector configuration.'
+        $gapParams = @{
+            Source             = 'Inbound connectors'
+            Reason             = 'Get-InboundConnector is not available; connect Exchange Online PowerShell'
+            CheckId            = 'EXO-DIRECTSEND-001'
+            Category           = 'Mail Flow'
+            SettingName        = @{ 'EXO-DIRECTSEND-001' = 'Inbound Connectors - Unauthenticated Relay' }
+            EvidenceSource     = 'Get-InboundConnector'
+            PermissionRequired = 'Exchange View-Only Configuration'
         }
-        Add-Setting @settingParams
+        Register-EvidenceGap @gapParams
     }
 }
 catch {

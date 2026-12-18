@@ -147,7 +147,7 @@ try {
         Add-Setting -Category 'Stale Admin Detection' -Setting 'Admin accounts inactive >90 days' `
             -CurrentValue 'Unable to enumerate admin accounts' `
             -RecommendedValue 'All admins active within 90 days' `
-            -Status 'Review' -CheckId 'ENTRA-STALEADMIN-001' `
+            -Status 'Unknown' -CheckId 'ENTRA-STALEADMIN-001' `
             -Remediation 'Ensure Directory.Read.All permission is granted.'
     }
     else {
@@ -188,7 +188,7 @@ try {
             Add-Setting -Category 'Stale Admin Detection' -Setting 'Admin accounts inactive >90 days' `
                 -CurrentValue 'Sign-in activity data unavailable (AuditLog.Read.All may not be consented)' `
                 -RecommendedValue 'All admins active within 90 days' `
-                -Status 'Review' -CheckId 'ENTRA-STALEADMIN-001' `
+                -Status 'Unknown' -CheckId 'ENTRA-STALEADMIN-001' `
                 -Remediation 'Grant AuditLog.Read.All permission and reconnect to Microsoft Graph.'
         }
         else {
@@ -244,7 +244,7 @@ catch {
     Add-Setting -Category 'Stale Admin Detection' -Setting 'Admin accounts inactive >90 days' `
         -CurrentValue "Error: $($_.Exception.Message)" `
         -RecommendedValue 'All admins active within 90 days' `
-        -Status 'Review' -CheckId 'ENTRA-STALEADMIN-001' `
+        -Status 'Unknown' -CheckId 'ENTRA-STALEADMIN-001' `
         -Remediation 'Ensure Directory.Read.All and AuditLog.Read.All permissions are granted.'
 }
 
@@ -267,7 +267,7 @@ try {
         Add-Setting -Category 'Cloud Admin Isolation' -Setting 'On-prem synced admin accounts' `
             -CurrentValue 'Unable to enumerate admin accounts' `
             -RecommendedValue 'All admin accounts cloud-only' `
-            -Status 'Review' -CheckId 'ENTRA-SYNCADMIN-001' `
+            -Status 'Unknown' -CheckId 'ENTRA-SYNCADMIN-001' `
             -Remediation 'Ensure Directory.Read.All permission is granted.'
     }
     else {
@@ -305,7 +305,7 @@ catch {
     Add-Setting -Category 'Cloud Admin Isolation' -Setting 'On-prem synced admin accounts' `
         -CurrentValue "Error: $($_.Exception.Message)" `
         -RecommendedValue 'All admin accounts cloud-only' `
-        -Status 'Review' -CheckId 'ENTRA-SYNCADMIN-001' `
+        -Status 'Unknown' -CheckId 'ENTRA-SYNCADMIN-001' `
         -Remediation 'Ensure Directory.Read.All permission is granted.'
 }
 
@@ -337,7 +337,7 @@ try {
             Add-Setting -Category 'CA Policy Exclusions' -Setting 'Admins excluded from CA policies' `
                 -CurrentValue 'Unable to enumerate admin accounts' `
                 -RecommendedValue 'No privileged admins excluded from CA policies' `
-                -Status 'Review' -CheckId 'CA-EXCLUSION-001' `
+                -Status 'Unknown' -CheckId 'CA-EXCLUSION-001' `
                 -Remediation 'Ensure Directory.Read.All permission is granted.'
         }
         else {
@@ -391,7 +391,7 @@ catch {
     Add-Setting -Category 'CA Policy Exclusions' -Setting 'Admins excluded from CA policies' `
         -CurrentValue "Error: $($_.Exception.Message)" `
         -RecommendedValue 'No privileged admins excluded from CA policies' `
-        -Status 'Review' -CheckId 'CA-EXCLUSION-001' `
+        -Status 'Unknown' -CheckId 'CA-EXCLUSION-001' `
         -Remediation 'Ensure Policy.Read.All and Directory.Read.All permissions are granted.'
 }
 
@@ -467,7 +467,7 @@ catch {
     Add-Setting -Category 'Privileged Group Protection' -Setting 'Groups in privileged role assignments' `
         -CurrentValue "Error: $($_.Exception.Message)" `
         -RecommendedValue 'All role-assigned groups have isAssignableToRole enabled' `
-        -Status 'Review' -CheckId 'ENTRA-ROLEGROUP-001' `
+        -Status 'Unknown' -CheckId 'ENTRA-ROLEGROUP-001' `
         -Remediation 'Ensure Directory.Read.All permission is granted.'
 }
 
@@ -536,7 +536,7 @@ catch {
     Add-Setting -Category 'Application Permissions' -Setting 'Apps with dangerous Intune write permissions' `
         -CurrentValue "Error: $($_.Exception.Message)" `
         -RecommendedValue 'No apps with dangerous device management write permissions' `
-        -Status 'Review' -CheckId 'ENTRA-APPS-002' `
+        -Status 'Unknown' -CheckId 'ENTRA-APPS-002' `
         -Remediation 'Ensure Directory.Read.All permission is granted.'
 }
 
@@ -573,14 +573,14 @@ catch {
         Add-Setting -Category 'Multi-Admin Approval' -Setting 'Intune Multi-Admin Approval enabled' `
             -CurrentValue 'Feature not available (requires Intune Plan 2 or Intune Suite)' `
             -RecommendedValue 'Multi-Admin Approval enabled for destructive operations' `
-            -Status 'Review' -CheckId 'INTUNE-MAA-001' `
+            -Status 'NotLicensed' -CheckId 'INTUNE-MAA-001' `
             -Remediation 'Verify your Intune license includes Multi-Admin Approval (Intune Plan 2 or Intune Suite).'
     }
     else {
         Add-Setting -Category 'Multi-Admin Approval' -Setting 'Intune Multi-Admin Approval enabled' `
             -CurrentValue "Error (Beta API): $errorMessage" `
             -RecommendedValue 'Multi-Admin Approval enabled for destructive operations' `
-            -Status 'Review' -CheckId 'INTUNE-MAA-001' `
+            -Status 'Unknown' -CheckId 'INTUNE-MAA-001' `
             -Remediation 'Ensure DeviceManagementConfiguration.Read.All permission is granted. This check uses the Microsoft Graph Beta API.'
     }
 }
@@ -644,7 +644,7 @@ catch {
     Add-Setting -Category 'RBAC Scope Tags' -Setting 'RBAC role assignments without scope tags' `
         -CurrentValue "Error: $($_.Exception.Message)" `
         -RecommendedValue 'All role assignments use scope tags' `
-        -Status 'Review' -CheckId 'INTUNE-RBAC-001' `
+        -Status 'Unknown' -CheckId 'INTUNE-RBAC-001' `
         -Remediation 'Ensure DeviceManagementRBAC.Read.All permission is granted.'
 }
 
@@ -740,7 +740,7 @@ catch {
     Add-Setting -Category 'Emergency Access' -Setting 'Break-glass emergency access account' `
         -CurrentValue "Error: $($_.Exception.Message)" `
         -RecommendedValue 'At least 1 break-glass account with Global Admin role' `
-        -Status 'Review' -CheckId 'ENTRA-BREAKGLASS-001' `
+        -Status 'Unknown' -CheckId 'ENTRA-BREAKGLASS-001' `
         -Remediation 'Ensure Directory.Read.All and Policy.Read.All permissions are granted.'
 }
 
@@ -812,7 +812,7 @@ catch {
     Add-Setting -Category 'Device Wipe Audit' -Setting 'Mass device wipe activity (30 days)' `
         -CurrentValue "Error: $($_.Exception.Message)" `
         -RecommendedValue 'No suspicious burst wipe patterns' `
-        -Status 'Review' -CheckId 'INTUNE-WIPEAUDIT-001' `
+        -Status 'Unknown' -CheckId 'INTUNE-WIPEAUDIT-001' `
         -Remediation 'Ensure DeviceManagementApps.Read.All permission is granted for the Intune audit events endpoint.'
 }
 

@@ -125,19 +125,16 @@ try {
     Add-Setting @settingParams
 }
 catch {
-    if ($_.Exception.Message -match '403|Forbidden|Authorization') {
-        $settingParams = @{
-            Category         = 'Privileged Remote Access'
-            Setting          = 'PIM Required for Global Admin Activation'
-            CurrentValue     = 'Insufficient permissions'
-            RecommendedValue = 'PIM enabled with eligible assignments; max 2 permanent (break-glass)'
-            Status           = 'Review'
-            CheckId          = 'ENTRA-PRIVREMOTE-001'
-            Remediation      = 'Requires RoleManagement.Read.Directory permission. Entra ID P2 license required for PIM.'
-        }
-        Add-Setting @settingParams
+    $gapParams = @{
+        Source             = 'Global Administrator role assignments'
+        Reason             = "$_"
+        CheckId            = 'ENTRA-PRIVREMOTE-001'
+        Category           = 'Privileged Remote Access'
+        SettingName        = @{ 'ENTRA-PRIVREMOTE-001' = 'PIM Required for Global Admin Activation' }
+        PermissionRequired = 'RoleManagement.Read.Directory'
     }
-    else {
+    Register-EvidenceGap @gapParams
+    if ($_.Exception.Message -notmatch '403|Forbidden|Authorization') {
         Write-Warning "Could not check PIM configuration: $_"
     }
 }

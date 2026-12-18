@@ -88,19 +88,16 @@ try {
     Add-Setting @settingParams
 }
 catch {
-    if ($_.Exception.Message -match '403|Forbidden|Authorization') {
-        $settingParams = @{
-            Category         = 'Security Monitoring'
-            Setting          = 'Microsoft Secure Score Active Monitoring'
-            CurrentValue     = 'Insufficient permissions'
-            RecommendedValue = 'Secure Score updated within the last 7 days'
-            Status           = 'Review'
-            CheckId          = 'DEFENDER-SECUREMON-001'
-            Remediation      = 'Requires SecurityEvents.Read.All permission.'
-        }
-        Add-Setting @settingParams
+    $gapParams = @{
+        Source             = 'Microsoft Secure Score history'
+        Reason             = "$_"
+        CheckId            = 'DEFENDER-SECUREMON-001'
+        Category           = 'Security Monitoring'
+        SettingName        = @{ 'DEFENDER-SECUREMON-001' = 'Microsoft Secure Score Active Monitoring' }
+        PermissionRequired = 'SecurityEvents.Read.All'
     }
-    else {
+    Register-EvidenceGap @gapParams
+    if ($_.Exception.Message -notmatch '403|Forbidden|Authorization') {
         Write-Warning "Could not check Secure Score monitoring: $_"
     }
 }

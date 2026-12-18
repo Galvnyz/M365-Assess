@@ -141,19 +141,16 @@ try {
     }
 }
 catch {
-    if ($_.Exception.Message -match '403|Forbidden|Authorization') {
-        $settingParams = @{
-            Category         = 'Automated Discovery'
-            Setting          = 'Automatic Device Enrollment and Discovery'
-            CurrentValue     = 'Insufficient permissions or license (Intune required)'
-            RecommendedValue = 'MDM auto-enrollment configured (scope: All or Some users)'
-            Status           = 'Review'
-            CheckId          = 'INTUNE-AUTODISC-001'
-            Remediation      = 'Requires DeviceManagementServiceConfig.Read.All permission and Intune license.'
-        }
-        Add-Setting @settingParams
+    $gapParams = @{
+        Source             = 'Intune enrollment configurations'
+        Reason             = "$_"
+        CheckId            = 'INTUNE-AUTODISC-001'
+        Category           = 'Automated Discovery'
+        SettingName        = @{ 'INTUNE-AUTODISC-001' = 'Automatic Device Enrollment and Discovery' }
+        PermissionRequired = 'DeviceManagementServiceConfig.Read.All'
     }
-    else {
+    Register-EvidenceGap @gapParams
+    if ($_.Exception.Message -notmatch '403|Forbidden|Authorization') {
         Write-Warning "Could not check auto-enrollment configuration: $_"
     }
 }
