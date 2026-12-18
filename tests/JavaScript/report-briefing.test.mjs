@@ -350,6 +350,14 @@ test('B01 — email DNS gaps rank as one priority from every lane: second for sp
   assert.equal(names(minor.doc)[2],'Email authentication');
   assert.match(minor.doc.querySelectorAll('.brief-reason')[2].textContent,/do not allow direct spoofing.*placed third/);
 
+  data.findings = [...others,dns('DNS-DKIM-001.1','Fail','DKIM Signing'),dns('DNS-MTASTS-001.1','Fail','MTA-STS')];
+  const mtaSts = await candidate(t,data,'#briefing');
+  assert.equal(names(mtaSts.doc)[2],'Email authentication');
+
+  data.findings = [...others,dns('DNS-SPF-002.1','Fail','SPF Enforcement')];
+  const spf = await candidate(t,data,'#briefing');
+  assert.equal(names(spf.doc)[1],'Email authentication');
+
   data.findings = [dns('DNS-DKIM-001.1','Fail','DKIM Signing'),dns('DNS-MX-001.1','Warning','MX Records',{lane:'soon'})];
   const alone = await candidate(t,data,'#briefing');
   assert.equal(alone.get('.brief-story h1').textContent,'Fix email authentication records');

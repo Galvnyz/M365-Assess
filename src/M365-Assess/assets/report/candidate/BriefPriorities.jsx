@@ -62,8 +62,7 @@ const BriefPriorities = (() => {
     if (has('CA-LEGACYAUTH-001') && has('CA-MFA-ALL-001')) {
       guidance = 'Block legacy authentication and check that MFA policies cover all users.';
     }
-    const distinctOpen = new Set(rows.map(base)).size;
-    return {key, label, guidance, rows, ids:rows.map(r => r.instanceId), breakdown, distinct, distinctOpen, flagged,
+    return {key, label, guidance, rows, ids:rows.map(r => r.instanceId), breakdown, distinct, flagged,
       grouped, headline: grouped ? area[1] : label, impact:area?.[2],
       level: first.severity || 'unrated',
       rank:[severity(first), Number(!distinct), Number(!flagged), -distinct, Number(!tierZero), status(first)]};
@@ -90,7 +89,7 @@ const BriefPriorities = (() => {
   }
   function reason(group, next) {
     if (group.pinned) return (group.email === 'major'
-      ? 'A missing SPF record, or a DMARC record that is missing or at p=none, lets others send mail as your domain.'
+      ? 'A missing or permissive SPF record, or a DMARC record that is missing or at p=none, lets others send mail as your domain.'
       : 'These gaps do not allow direct spoofing, and each fix is usually a quick DNS change.') +
       ' Email DNS gaps are placed ' + ['first','second','third'][group.slot] +
       ' for their return on little effort, never above the most severe group. They include checks from every roadmap lane.';
@@ -115,9 +114,12 @@ const BriefPriorities = (() => {
   // spoofed (SPF or DMARC open) or several checks are open; otherwise third.
   const emailDns = {
     key: 'email-dns', match: id => /^DNS-/i.test(id),
-    // SPF fails only when a record is missing. DMARC fails when missing or at
-    // p=none; its Warning means some domains are at quarantine, which enforces.
-    spoofing: row => base(row) === 'DNS-SPF-001' || (base(row) === 'DNS-DMARC-001' && row.status === 'Fail'),
+    // SPF-001 fails only when a record is missing; SPF-002 fails on +all, ?all,
+    // no all, duplicate records or too many lookups. DMARC fails when missing or
+    // at p=none; its Warning means some domains are at quarantine, which enforces.
+    spoofing: row => row.status === 'Fail' && ['DNS-SPF-001','DNS-SPF-002','DNS-DMARC-001'].includes(base(row)),
+    // Few tenants publish MTA-STS, so it never counts toward several open checks.
+    counted: row => base(row) !== 'DNS-MTASTS-001',
     several: 2, slots: {major: 1, minor: 2},
     label: 'Email authentication', headline: 'Fix email authentication records',
     impact: 'Missing or weak SPF, DKIM and DMARC records let others send mail as your domains and hurt delivery.',
@@ -126,7 +128,8 @@ const BriefPriorities = (() => {
   function email(rows) {
     if (!rows.length) return null;
     const group = describe(emailDns.key, [...rows]);
-    const major = rows.some(emailDns.spoofing) || group.distinctOpen >= emailDns.several;
+    const major = rows.some(emailDns.spoofing) ||
+      new Set(rows.filter(emailDns.counted).map(base)).size >= emailDns.several;
     return {...group, label: emailDns.label, headline: emailDns.headline, impact: emailDns.impact,
       guidance: emailDns.guidance, grouped: true, email: major ? 'major' : 'minor', showCurrent: true};
   }

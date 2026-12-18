@@ -2758,7 +2758,6 @@ const BriefPriorities = (() => {
     if (has('CA-LEGACYAUTH-001') && has('CA-MFA-ALL-001')) {
       guidance = 'Block legacy authentication and check that MFA policies cover all users.';
     }
-    const distinctOpen = new Set(rows.map(base)).size;
     return {
       key,
       label,
@@ -2767,7 +2766,6 @@ const BriefPriorities = (() => {
       ids: rows.map(r => r.instanceId),
       breakdown,
       distinct,
-      distinctOpen,
       flagged,
       grouped,
       headline: grouped ? area[1] : label,
@@ -2796,7 +2794,7 @@ const BriefPriorities = (() => {
     });
   }
   function reason(group, next) {
-    if (group.pinned) return (group.email === 'major' ? 'A missing SPF record, or a DMARC record that is missing or at p=none, lets others send mail as your domain.' : 'These gaps do not allow direct spoofing, and each fix is usually a quick DNS change.') + ' Email DNS gaps are placed ' + ['first', 'second', 'third'][group.slot] + ' for their return on little effort, never above the most severe group. They include checks from every roadmap lane.';
+    if (group.pinned) return (group.email === 'major' ? 'A missing or permissive SPF record, or a DMARC record that is missing or at p=none, lets others send mail as your domain.' : 'These gaps do not allow direct spoofing, and each fix is usually a quick DNS change.') + ' Email DNS gaps are placed ' + ['first', 'second', 'third'][group.slot] + ' for their return on little effort, never above the most severe group. They include checks from every roadmap lane.';
     if (!next) return group.distinct ? 'The highest severity comes from ' + briefCheckCount(group.distinct) + ' with a failure or warning.' : 'The highest severity comes from a check awaiting manual review.';
     const index = difference(group, next);
     if (index === 0) return 'The highest severity here is ' + group.level + ', compared with ' + next.level + ' for the next priority.';
@@ -2814,9 +2812,12 @@ const BriefPriorities = (() => {
   const emailDns = {
     key: 'email-dns',
     match: id => /^DNS-/i.test(id),
-    // SPF fails only when a record is missing. DMARC fails when missing or at
-    // p=none; its Warning means some domains are at quarantine, which enforces.
-    spoofing: row => base(row) === 'DNS-SPF-001' || base(row) === 'DNS-DMARC-001' && row.status === 'Fail',
+    // SPF-001 fails only when a record is missing; SPF-002 fails on +all, ?all,
+    // no all, duplicate records or too many lookups. DMARC fails when missing or
+    // at p=none; its Warning means some domains are at quarantine, which enforces.
+    spoofing: row => row.status === 'Fail' && ['DNS-SPF-001', 'DNS-SPF-002', 'DNS-DMARC-001'].includes(base(row)),
+    // Few tenants publish MTA-STS, so it never counts toward several open checks.
+    counted: row => base(row) !== 'DNS-MTASTS-001',
     several: 2,
     slots: {
       major: 1,
@@ -2830,7 +2831,7 @@ const BriefPriorities = (() => {
   function email(rows) {
     if (!rows.length) return null;
     const group = describe(emailDns.key, [...rows]);
-    const major = rows.some(emailDns.spoofing) || group.distinctOpen >= emailDns.several;
+    const major = rows.some(emailDns.spoofing) || new Set(rows.filter(emailDns.counted).map(base)).size >= emailDns.several;
     return {
       ...group,
       label: emailDns.label,
