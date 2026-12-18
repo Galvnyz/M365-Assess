@@ -126,6 +126,7 @@
         'Entra\Get-MfaReport.ps1'
         'Entra\Get-AdminRoleReport.ps1'
         'Entra\Get-ConditionalAccessReport.ps1'
+        'Entra\Get-CaUserAssignments.ps1'
         'Entra\Get-AppRegistrationReport.ps1'
         'Entra\Get-PasswordPolicyReport.ps1'
         'Entra\Get-EntraSecurityConfig.ps1'

@@ -68,10 +68,11 @@ function FindingGuidance({text}) {
   })}</div>;
 }
 
-function FindingOverview({row, selectTab, plan}) {
+function FindingOverview({row, selectTab, plan, navigate}) {
   const {grants, observed, expected, list} = ReportEvidence.details(row);
   const refs = ReportFinding.references(row);
   const note = row.decision;
+  const review = ReportEvidence.caReview(row);
   const planning = plan?.[row.instanceId] || {};
   const pairs = [
     ['Current', grants ? grants.count+' grants across '+grants.apps.length+' apps' :
@@ -84,7 +85,13 @@ function FindingOverview({row, selectTab, plan}) {
     {row.intentDesign && <section className="ex-note"><strong>Configured by design</strong><p>{row.intentRationale}</p></section>}
     {note && <section className="ex-note"><strong>{note.type} · {note.state}</strong>
       <p>{note.justification}</p><small>{note.approvedBy} {note.expiresAt && ' · Expires ' + note.expiresAt}</small></section>}
-    <EvidencePairs pairs={pairs}/>
+    {review && <section className="ex-note"><h3>Policy enabled</h3>
+      <p>{observed}</p>
+      <button className="shell-link" onClick={() => selectTab('evidence')}>See exclusions by policy →</button>
+    </section>}
+    {/^CA-/.test(row.checkId) && <button className="shell-link" onClick={() => navigate('conditional-access')}>
+      Review Conditional Access coverage and overlaps →</button>}
+    <EvidencePairs pairs={review ? pairs.slice(1) : pairs}/>
     {(grants || list) && <button className="shell-link" onClick={() => selectTab('evidence')}>{grants ? 'Compare permissions' : 'Show list'} →</button>}
     {row.remediation && <section><h3>Recommended steps</h3>
       <FindingGuidance text={row.remediation}/></section>}
@@ -96,6 +103,7 @@ function FindingOverview({row, selectTab, plan}) {
 function ExploreFinding(props) {
   const {row, selectTab, tab, ids, openFinding, copyLink, copyText, model, navigate} = props;
   const position = ids.indexOf(row.instanceId);
+  const review = ReportEvidence.caReview(row);
   const tabs = {finding:'Finding',evidence:'Evidence',mappings:'Mappings',history:'History'};
   const Mapping = reportViews.mappings, History = reportViews.history;
   const body = useRef(null);
@@ -106,9 +114,11 @@ function ExploreFinding(props) {
   return <article className="ex-drawer" ref={body}>
     <header><p className="eyebrow">{row.domain || row.section} · {row.checkId}</p>
       <h2>{row.setting}</h2>
-      <div className="flex"><strong data-result={row.status}>{row.status}</strong><span>{row.severity}</span>
-        {ReportExplore.sequence(row) !== 'none' && <span>{ReportExplore.lanes[ReportExplore.sequence(row)]}
-          {row.actionable && row.effort && ' · ' + row.effort + ' effort'}</span>}</div>
+      <div className="flex"><strong className={review && 'ca-review'} data-result={row.status}>{review?.label || row.status}</strong>
+        <span>{row.severity}{review && ' control'}</span>
+        {ReportExplore.sequence(row) !== 'none' && <span>{review ? 'Verify ' + ReportExplore.lanes[ReportExplore.sequence(row)].toLowerCase() :
+          ReportExplore.lanes[ReportExplore.sequence(row)]}
+          {!review && row.actionable && row.effort && ' · ' + row.effort + ' effort'}</span>}</div>
       <div className="flex">
         {!row.isIndicator && reportViews.actions && <button className="btn primary"
           onClick={() => navigate('actions',{ids:[row.instanceId],edit:row.instanceId})}>Plan or record decision</button>}
