@@ -414,8 +414,9 @@ try {
                     $connectParams['UseDeviceAuthentication'] = $true
                 }
                 else {
-                    $account = if ($UserPrincipalName) { $UserPrincipalName } else { (Get-MgContext).Account }
-                    if ($account) { $connectParams['AccountId'] = $account }
+                    # No -AccountId: with it, MicrosoftTeams on Windows tries a silent
+                    # sign-in as the current OS account, which fails without WAM
+                    # ("Only some brokers (WAM) can log in the current OS account").
                     # Same broker clash as Exchange: Graph has already loaded its msalruntime.
                     if ($DisableWAM -and (Get-Command -Name Connect-MicrosoftTeams).Parameters.ContainsKey('DisableWAM')) {
                         $connectParams['DisableWAM'] = $true

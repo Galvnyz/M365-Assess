@@ -187,6 +187,11 @@ Describe 'Connect-Service' {
             Should -Invoke Connect-MicrosoftTeams -ParameterFilter { -not $PSBoundParameters.ContainsKey('TeamsEnvironmentName') }
         }
 
+        It 'does not pass an account hint on interactive sign-in' {
+            & $script:scriptPath -Service 'Teams' -TenantId 'tenant.example' -UserPrincipalName 'admin@tenant.example'
+            Should -Invoke Connect-MicrosoftTeams -ParameterFilter { -not $PSBoundParameters.ContainsKey('AccountId') }
+        }
+
         It 'uses device code sign-in when asked' {
             & $script:scriptPath -Service 'Teams' -TenantId 'tenant.example' -UseDeviceCode
             Should -Invoke Connect-MicrosoftTeams -ParameterFilter { $UseDeviceAuthentication }
