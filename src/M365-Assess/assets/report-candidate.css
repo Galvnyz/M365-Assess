@@ -19,7 +19,7 @@
   --space: 24px;
   --inset: 24px;
   --radius: 13px;
-  --gutter: clamp(16px, 4vw, 56px);
+  --gutter: clamp(16px, 3vw, 80px);
   font: 16px/1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
   font-variant-numeric: tabular-nums;
   background: var(--bg);
@@ -81,7 +81,9 @@ summary { cursor: pointer; min-height: 26px; font-weight: 610 }
 .tabs { display: flex; flex-wrap: wrap; gap: 0 18px; border-bottom: 1px solid var(--line) }
 .tabs button { min-height: 42px; color: var(--sub); border-bottom: 2px solid transparent; font-weight: 600 }
 .tabs button[aria-pressed=true], .tabs button[aria-selected=true] { color: var(--accent); border-bottom-color: currentColor }
-.shell-wrap { margin-inline: auto; width: min(100% - 2 * var(--gutter), 1400px) }
+/* Fluid on purpose: wide and ultrawide monitors get the room. Prose keeps its own
+   ch caps, and grids add columns, so only tables and boards stretch. */
+.shell-wrap { margin-inline: auto; width: calc(100% - 2 * var(--gutter)) }
 .masthead { background: var(--panel); border-bottom: 1px solid var(--rule) }
 .nav-layout, .brand, .shell-tools, .nav-layout nav { display: flex; align-items: center }
 .nav-layout { justify-content: space-between; gap: 0 20px; min-height: 72px }
