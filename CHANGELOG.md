@@ -29,6 +29,11 @@ the v3.0.0 live runs that were tracked for v3.0.1.
   the app is registered as an Exchange service principal; before, adding it
   by display name failed with "Couldn't find object". The Tenant ID printed at
   the end is now the GUID, not the domain that was typed.
+- **Setup needs two installs, not five.** `Grant-M365AssessConsent` checked for
+  `Microsoft.Graph.Identity.Governance`, which it never uses: its directory role
+  cmdlets come from `Microsoft.Graph.Identity.DirectoryManagement`, which
+  M365-Assess already installs. A customer now runs
+  `Install-Module M365-Assess, ExchangeOnlineManagement -Scope CurrentUser`.
 - **Customer-run setup for an assessor's multi-tenant app.** `Grant-M365AssessConsent
   -ClientId <assessor app> -MultiTenantApp` adds an app registered in the
   assessor's own tenant to the customer tenant as an enterprise application,

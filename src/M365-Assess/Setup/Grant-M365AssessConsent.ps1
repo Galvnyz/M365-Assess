@@ -149,11 +149,10 @@ function Grant-M365AssessConsent {
         the cmdlet connects as the app itself, and an app that can only read cannot grant
         itself new Graph permissions (403 Authorization_RequestDenied).
     .NOTES
-        Required modules:
-            Install-Module Microsoft.Graph.Authentication    -Scope CurrentUser
-            Install-Module Microsoft.Graph.Applications      -Scope CurrentUser
-            Install-Module Microsoft.Graph.Identity.Governance -Scope CurrentUser
-            Install-Module ExchangeOnlineManagement          -Scope CurrentUser
+        Required modules: Install-Module M365-Assess brings the Microsoft Graph
+        modules this cmdlet uses (Authentication, Applications and
+        Identity.DirectoryManagement). The Exchange role group step also needs:
+            Install-Module ExchangeOnlineManagement -Scope CurrentUser
     #>
     [CmdletBinding(SupportsShouldProcess, ConfirmImpact = 'High', DefaultParameterSetName = 'CreateNew')]
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', 'CreateNew',
@@ -412,7 +411,8 @@ function Grant-M365AssessConsent {
     $moduleChecks = @(
         @{ Name = 'Microsoft.Graph.Authentication';       Required = $true }
         @{ Name = 'Microsoft.Graph.Applications';         Required = $true }
-        @{ Name = 'Microsoft.Graph.Identity.Governance';  Required = (-not $SkipComplianceRoles) }
+        # Directory role cmdlets (Get/New-MgDirectoryRole*) live in DirectoryManagement.
+        @{ Name = 'Microsoft.Graph.Identity.DirectoryManagement'; Required = (-not $SkipComplianceRoles) }
         @{ Name = 'ExchangeOnlineManagement';             Required = (-not $SkipExchangeRbac) }
     )
 

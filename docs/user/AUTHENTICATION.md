@@ -94,7 +94,7 @@ Send `assessor.cer` to the customer. It holds only the public key, so it is safe
 **2. Customer: run setup as a Global Administrator.**
 
 ```powershell
-Install-Module M365-Assess, Microsoft.Graph.Authentication, Microsoft.Graph.Applications, Microsoft.Graph.Identity.Governance, ExchangeOnlineManagement -Scope CurrentUser
+Install-Module M365-Assess, ExchangeOnlineManagement -Scope CurrentUser
 Grant-M365AssessConsent -TenantId 'contoso.onmicrosoft.com' -AdminUpn 'admin@contoso.onmicrosoft.com' -CreateNew -CertificatePath '.\assessor.cer' -AssessorName 'Example Security'
 ```
 
