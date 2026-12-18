@@ -514,7 +514,7 @@ $expectedChecks = [ordered]@{
 }
 # Rows for registered evidence gaps first, so their reason is kept instead of the
 # generic 'Not collected' row below.
-$null = Complete-EvidenceGap
+Complete-EvidenceGap | Out-Null
 foreach ($expectedId in $expectedChecks.Keys) {
     if (-not @($settings | Where-Object { $_.CheckId -like "$expectedId.*" }).Count) {
         Add-Setting -CheckId $expectedId -Category 'Collection' -Setting $expectedChecks[$expectedId] -CurrentValue 'Not collected' -RecommendedValue 'Verify configuration' -Status 'Unknown' -Limitations 'Required command or evidence unavailable.'
