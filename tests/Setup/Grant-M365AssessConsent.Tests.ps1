@@ -266,6 +266,15 @@ Describe 'Grant-M365AssessConsent - assessor multi-tenant app' {
         $result.ServicePrincipalCreated | Should -BeFalse
     }
 
+    It 'turns WAM off for setup sign-ins and restores the setting afterwards' {
+        # Graph SDK 2.x ignores MSAL_ALLOW_WAM; WAM sign-in failed with "A window handle
+        # must be configured" in a terminal without a console window (lab run, Dec 2026).
+        $content = Get-Content "$PSScriptRoot/../../src/M365-Assess/Setup/Grant-M365AssessConsent.ps1" -Raw
+        $content | Should -Match 'Set-MgGraphOption -DisableLoginByWAM \$true'
+        ([regex]::Matches($content, 'Restore-GraphWamLogin -State \$wamState')).Count | Should -Be 2
+        $content | Should -Match 'exoParams\[''DisableWAM''\] = \$true'
+    }
+
     It 'points a missing local app registration at -MultiTenantApp' {
         $content = Get-Content "$PSScriptRoot/../../src/M365-Assess/Setup/Grant-M365AssessConsent.ps1" -Raw
         $content | Should -Match 'add -MultiTenantApp'

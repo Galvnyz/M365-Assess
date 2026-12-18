@@ -269,6 +269,32 @@ function Grant-M365AssessConsent {
         Write-Host ''
     }
 
+    # Graph SDK 2.x signs in through the WAM broker on Windows and ignores
+    # MSAL_ALLOW_WAM. WAM needs a console window handle, so sign-in fails in
+    # embedded or windowless terminals ("A window handle must be configured")
+    # and its pop-up can open behind other windows. Turn WAM off for the
+    # sign-in (browser instead) and put the user's setting back afterwards.
+    function Disable-GraphWamLogin {
+        if (-not (Get-Command -Name 'Set-MgGraphOption' -ErrorAction SilentlyContinue)) { return $null }
+        $previous = $false
+        try {
+            $current = Get-MgGraphOption -ErrorAction Stop
+            if ($current -and $current.PSObject.Properties['EnableWAMForMSGraph']) {
+                $previous = -not [bool]$current.EnableWAMForMSGraph
+            }
+        }
+        catch { Write-Verbose "Could not read Graph options: $($_.Exception.Message)" }
+        try { Set-MgGraphOption -DisableLoginByWAM $true -ErrorAction Stop }
+        catch { Write-Verbose "Could not turn off WAM sign-in: $($_.Exception.Message)" }
+        return [PSCustomObject]@{ PreviouslyDisabled = $previous }
+    }
+    function Restore-GraphWamLogin {
+        param([object]$State)
+        if (-not $State -or $State.PreviouslyDisabled) { return }
+        try { Set-MgGraphOption -DisableLoginByWAM $false -ErrorAction Stop }
+        catch { Write-Verbose "Could not restore WAM sign-in: $($_.Exception.Message)" }
+    }
+
     function Write-Step { param([string]$M) Write-Host "`n  > $M" -ForegroundColor Cyan }
     function Write-OK   { param([string]$M) Write-Host "    + $M" -ForegroundColor Green }
     function Write-Skip { param([string]$M) Write-Host "    o $M" -ForegroundColor DarkGray }
@@ -436,8 +462,17 @@ function Grant-M365AssessConsent {
         # broker intercepts the auth flow and causes silent failures.
         $prevWam = $env:MSAL_ALLOW_WAM
         $env:MSAL_ALLOW_WAM = '0'
+        $wamState = Disable-GraphWamLogin
         try {
-            Connect-MgGraph -TenantId $TenantId -Scopes 'Application.ReadWrite.All' -NoWelcome -ErrorAction Stop
+            # Request every scope the later steps need now, so the second
+            # Graph connection reuses this sign-in instead of prompting again.
+            $bootstrapScopes = @(
+                'Application.ReadWrite.All'
+                'AppRoleAssignment.ReadWrite.All'
+                'RoleManagement.ReadWrite.Directory'
+                'Directory.Read.All'
+            )
+            Connect-MgGraph -TenantId $TenantId -Scopes $bootstrapScopes -NoWelcome -ErrorAction Stop
             $bootstrapCtx = Get-MgContext
             Write-OK "Connected (delegated) as: $($bootstrapCtx.Account)"
         }
@@ -447,6 +482,7 @@ function Grant-M365AssessConsent {
         }
         finally {
             $env:MSAL_ALLOW_WAM = $prevWam
+            Restore-GraphWamLogin -State $wamState
         }
 
         # --- Check for duplicate app name ---
@@ -521,9 +557,8 @@ function Grant-M365AssessConsent {
             Write-OK "Service principal created (ObjectId: $($newSp.Id))"
         }
 
-        # --- Disconnect bootstrap session ---
-        Disconnect-MgGraph -ErrorAction SilentlyContinue | Out-Null
-        Write-Info 'Disconnected bootstrap delegated session'
+        # The bootstrap session already holds every scope the grant steps need,
+        # so it stays connected: the administrator signs in to Graph only once.
 
         # --- Wait for AAD replication ---
         # This delay is necessary for Azure AD to replicate the new app
@@ -574,7 +609,20 @@ function Grant-M365AssessConsent {
     }
 
     # Connect delegated for all Graph operations (Steps 2-4)
-    if ($AdminUpn) {
+    $reuseBootstrap = $false
+    if ($bootstrapCreated) {
+        $existingCtx = Get-MgContext
+        $neededScopes = @('Application.ReadWrite.All', 'AppRoleAssignment.ReadWrite.All', 'RoleManagement.ReadWrite.Directory')
+        if ($existingCtx -and $existingCtx.Scopes -and @($neededScopes | Where-Object { $_ -notin $existingCtx.Scopes }).Count -eq 0) {
+            $reuseBootstrap = $true
+        }
+    }
+    if ($reuseBootstrap) {
+        Write-Step 'Using the same Graph sign-in for permission grants and directory roles...'
+        $ctx = Get-MgContext
+        Write-OK "Connected (delegated) as: $($ctx.Account)"
+    }
+    elseif ($AdminUpn) {
         Write-Step "Connecting to Microsoft Graph (delegated as $AdminUpn)..."
         Write-Info 'Delegated session used for all Graph steps (permission grants + directory roles).'
 
@@ -583,6 +631,7 @@ function Grant-M365AssessConsent {
         # broker intercepts the auth flow and causes silent failures.
         $prevWam = $env:MSAL_ALLOW_WAM
         $env:MSAL_ALLOW_WAM = '0'
+        $wamState = Disable-GraphWamLogin
         try {
             $graphScopes = @(
                 'Application.ReadWrite.All'
@@ -599,6 +648,7 @@ function Grant-M365AssessConsent {
         }
         finally {
             $env:MSAL_ALLOW_WAM = $prevWam
+            Restore-GraphWamLogin -State $wamState
         }
     }
     else {
@@ -934,7 +984,12 @@ function Grant-M365AssessConsent {
 
         $exoConnected = $false
         try {
-            Connect-ExchangeOnline -UserPrincipalName $AdminUpn -ShowBanner:$false -ErrorAction Stop
+            # -DisableWAM: the WAM broker fails in some terminals (MSAL.NET #6228,
+            # same fix as the assessment's EXO connect); use the browser instead.
+            $exoParams = @{ UserPrincipalName = $AdminUpn; ShowBanner = $false; ErrorAction = 'Stop' }
+            $exoCmd = Get-Command -Name 'Connect-ExchangeOnline' -ErrorAction SilentlyContinue
+            if ($exoCmd -and $exoCmd.Parameters -and $exoCmd.Parameters.ContainsKey('DisableWAM')) { $exoParams['DisableWAM'] = $true }
+            Connect-ExchangeOnline @exoParams
             Write-OK 'Connected to Exchange Online'
             $exoConnected = $true
         }
