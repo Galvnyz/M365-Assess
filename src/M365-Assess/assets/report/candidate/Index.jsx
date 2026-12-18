@@ -47,7 +47,7 @@ function ReportIndex(props) {
       <div className="card">
         <h2>Collection · {collection.state}</h2>
         <p>{data.collection?.scope}</p>
-        <button className="shell-link" onClick={() => navigate('assessment')}>Review coverage</button>
+        <button className="shell-link" onClick={() => navigate('assessment',{tab:'collection'})}>Review coverage</button>
       </div>
       {names.length > 0 && <button className="shell-link" onClick={() => navigate('compliance')}>{names.join(' · ')}</button>}
       {model.indicators.length > 0 && <section id="compromise-indicators">

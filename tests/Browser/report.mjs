@@ -32,7 +32,7 @@ const visible = locator => locator.waitFor({state: 'visible'});
 async function checkDensity(page, name) {
   const selector = {
     Briefing:'.brief-lead', Actions:'.plan-group', Explore:'.ex-results tbody tr',
-    Changes:'.changes-page', Compliance:'.cmp', Assessment:'.assess-list summary',
+    Changes:'.changes-page', Compliance:'.cmp', Assessment:'.tenant-card .assess-fields > div',
   }[name];
   const heights = {};
   for (const density of ['comfort','compact']) {
@@ -92,6 +92,17 @@ async function inspectCandidate(page, result) {
       const extra = await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() =>
         requestAnimationFrame(() => resolve(document.documentElement.scrollWidth-document.documentElement.clientWidth)))));
       if (extra > 1) result.overflow.push({name,width,extra});
+      if (name === 'Assessment') {
+        const cards = await page.locator('.tenant-card').evaluateAll(items => items.map(item => item.getBoundingClientRect()));
+        assert.equal(cards.length,4);
+        if (width === 1280) {
+          assert.equal(cards[0].top,cards[1].top);
+          assert.equal(cards[2].top,cards[3].top);
+          assert.ok(cards[2].top >= cards[0].bottom && cards[3].left >= cards[2].right);
+        } else {
+          assert.ok(cards.slice(1).every((card,i) => card.top >= cards[i].bottom));
+        }
+      }
     }
     const violations = await page.evaluate(async () => (await window.axe.run(document, {
       runOnly: {type:'tag',values:['wcag2a','wcag2aa','wcag21a','wcag21aa','wcag22aa']}
