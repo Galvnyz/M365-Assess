@@ -354,6 +354,8 @@ window.REPORT_DATA = {"tenant":{"OrgDisplayName":"Contoso","TenantId":"11111111-
         BeforeEach {
             $island = '{"schemaVersion":"1.0","reportExtras":{"schemaVersion":"1.0","sources":[]}}'
             $html = "<html lang=`"en`" data-report-candidate><body><script>window.REPORT_DATA = $island;</script></body></html>"
+            # TestDrive persists across tests in this block; start each one clean.
+            Remove-Item -Path (Join-Path $script:assessFolder '_Assessment-Provenance.json') -Force -ErrorAction SilentlyContinue
             Remove-Item -Path (Join-Path $script:assessFolder 'fake_Assessment-Report.html') -Force
             Set-Content -Path (Join-Path $script:assessFolder 'fake_Assessment-Report.html') -Value $html -Encoding UTF8
             $sample = Get-Content (Join-Path $PSScriptRoot '../../docs/reference/samples/oscal-assessment-results.sample.json') -Raw
