@@ -224,3 +224,74 @@ function Investigation({hunt, openFinding, navigate}) {
     })}
   </section>;
 }
+
+// The Briefing for a run that collected compromise indicators and no
+// configuration checks. Configuration scores would all read zero or
+// Unavailable, so the page leads with what the hunt found instead.
+function huntLookback(rows) {
+  const days = rows.map(row => String(huntParse(row)?.window || '').match(/last (\d+) days?/i))
+    .filter(Boolean).map(m => Number(m[1]));
+  return days.length ? Math.max(...days) : null;
+}
+
+function HuntBriefing({hunt, show, navigate}) {
+  const rank = row => (row.status === 'Fail' ? 0 : 10) + (PT_SEV_RANK[row.severity] ?? 9);
+  const flagged = [...hunt.hits].sort((a,b) => rank(a) - rank(b));
+  const days = huntLookback(hunt.rows);
+  const examined = hunt.rows.length;
+  const title = {
+    detected: briefCheckCount(hunt.hits.length).replace(/ checks?$/, '') + ' of ' + briefCheckCount(examined) + ' found signs of compromise',
+    inconclusive: 'Compromise checks were inconclusive',
+    clear: 'No signs of compromise found in the checks performed',
+  }[hunt.state];
+  const summary = {
+    detected: 'Each flagged check lists the events behind it. Confirm whether each change was expected before treating it as an incident.',
+    inconclusive: 'Some checks could not examine everything, so a missing result here is not a clean result.',
+    clear: 'A clean result covers only what each check examined. It is not proof that the tenant is uncompromised.',
+  }[hunt.state];
+  const tiles = [
+    ['Flagged', hunt.hits.length, hunt.hits.length ? hunt.hits.filter(r => r.status === 'Fail').length + ' strong · ' + hunt.hits.filter(r => r.status === 'Warning').length + ' to review' : 'No activity flagged'],
+    ['Clear', hunt.clean, 'Nothing found within scope'],
+    ['Not evaluated', hunt.unavailable, hunt.unavailable ? 'Could not be examined fully' : 'Every check ran'],
+    ['Lookback', days ? days + ' days' : 'Current state', days ? 'Audit log window; mailbox and risk checks read current state' : 'Checks read current settings'],
+  ];
+  return <section className="brief-home hunt-home">
+    <div className={'card brief-lead hunt-hero ' + hunt.state}>
+      <div className="brief-story">
+        <p className="eyebrow">Compromise assessment</p>
+        <h1>{title}</h1>
+        <p>{summary}</p>
+        {hunt.partial && <p className="shell-warning">Some compromise collectors could not complete.</p>}
+        <div className="flex">
+          <button className="btn primary" onClick={() => show('hunt')}>Review all indicators <ShellIcon name="forward"/></button>
+        </div>
+      </div>
+    </div>
+    <section>
+      <div className="brief-heading"><h2>Results</h2></div>
+      <div className="brief-strip">
+        {tiles.map(([label, value, note]) => <button key={label} onClick={() => show('hunt')}>
+          <span>{label}</span><strong>{value}</strong><small>{note}</small>
+        </button>)}
+      </div>
+    </section>
+    {flagged.length > 0 && <section>
+      <div className="brief-heading"><h2>Most serious first</h2></div>
+      <ol className="hunt-list">
+        {flagged.slice(0,5).map(row => {
+          const {total} = ReportBriefing.events(row);
+          return <li key={row.instanceId}><button onClick={() => show('hunt')}>
+            <span className={'hunt-badge ' + row.status.toLowerCase()}>{row.status === 'Fail' ? 'Strong signal' : 'Review'}</span>
+            <strong>{row.setting}</strong>
+            <small>{[row.severity && row.severity[0].toUpperCase() + row.severity.slice(1) + ' severity', total !== null && total + (total === 1 ? ' event' : ' events')].filter(Boolean).join(' · ')}</small>
+          </button></li>;
+        })}
+      </ol>
+      {flagged.length > 5 && <button className="shell-link" onClick={() => show('hunt')}>{flagged.length - 5} more flagged <ShellIcon name="forward"/></button>}
+    </section>}
+    <p className="hunt-note">This run collected compromise indicators only, so there are no configuration scores. Run the full assessment for posture and compliance results.</p>
+    <div className="flex brief-links">
+      <button className="shell-link" onClick={() => navigate('assessment',{tab:'collection'})}>What was collected</button>
+    </div>
+  </section>;
+}
