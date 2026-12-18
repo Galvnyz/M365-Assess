@@ -88,6 +88,12 @@ the v3.0.0 live runs that were tracked for v3.0.1.
 
 ### Fixed
 
+- **ENTRA-ENTAPP-005 no longer fails because of the scan itself.** An outside
+  assessor's multi-tenant app needs read roles such as Global Reader, so it is a
+  foreign app with directory roles and failed the check on every engagement. The
+  app the assessment signs in as (app-only) is now listed separately as expected
+  and does not count toward the result.
+
 - **Power BI checks read their settings again.** The collector asked the Power
   BI REST API for `admin/tenantSettings`, which returns 404 on every tenant, so
   all 12 POWERBI checks showed Review. It now reads the Fabric admin API
