@@ -127,6 +127,36 @@ $wamCalls.Add("$Service|$([bool]$DisableWAM)")
         }
     }
 
+    Context 'when the tenant has no Teams service plan' {
+        BeforeEach {
+            $connectedServices = [System.Collections.Generic.List[string]]::new()
+            $connectedServices.Add('Graph')
+            $failedServices = [System.Collections.Generic.List[string]]::new()
+            $issues = [System.Collections.Generic.List[object]]::new()
+            $connectServicePath = Join-Path $TestDrive 'teams-connect.ps1'
+            Set-Content -Path $connectServicePath -Value 'throw "connect attempted"'
+            $M365Environment = 'commercial'
+            Mock Get-Module { [PSCustomObject]@{ Name = 'MicrosoftTeams' } } -ParameterFilter { $Name -eq 'MicrosoftTeams' }
+        }
+
+        AfterEach { $script:tenantLicenses = $null }
+
+        It 'skips the Teams sign-in when no Teams plan is active' {
+            $plans = [System.Collections.Generic.HashSet[string]]::new([string[]]@('EXCHANGE_S_STANDARD', 'AAD_PREMIUM'))
+            $script:tenantLicenses = @{ ActiveServicePlans = $plans }
+            Connect-RequiredService -Services @('Teams') -SectionName 'Collaboration'
+            Should -Invoke Write-Host -Times 0 -ParameterFilter { $Object -like '*Microsoft Teams*' }
+            $failedServices | Should -Contain 'Teams'
+        }
+
+        It 'still signs in to Teams when a Teams plan is active' {
+            $plans = [System.Collections.Generic.HashSet[string]]::new([string[]]@('EXCHANGE_S_STANDARD', 'TEAMS1'))
+            $script:tenantLicenses = @{ ActiveServicePlans = $plans }
+            Connect-RequiredService -Services @('Teams') -SectionName 'Collaboration'
+            Should -Invoke Write-Host -ParameterFilter { $Object -like '*Microsoft Teams*' }
+        }
+    }
+
     Context 'when a service previously failed' {
         BeforeAll {
             $connectedServices = [System.Collections.Generic.List[string]]::new()

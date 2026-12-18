@@ -43,7 +43,12 @@ param(
     [Parameter()]
     [AllowEmptyCollection()]
     [PSCustomObject[]]$DriftReport = @(),
-    [string]$AssessmentDecisionsPath
+    [string]$AssessmentDecisionsPath,
+
+    # The caller reports the final location itself (the Full report builds the
+    # workbook in a temporary staging folder and copies it to the run folder).
+    [Parameter()]
+    [switch]$Quiet
 )
 
 $ErrorActionPreference = 'Stop'
@@ -854,4 +859,4 @@ foreach ($worksheet in $pkg.Workbook.Worksheets) {
 
 Close-ExcelPackage $pkg
 
-Write-Host "  Compliance matrix exported: $outputFile" -ForegroundColor Green
+if (-not $Quiet) { Write-Host "  Compliance matrix exported: $outputFile" -ForegroundColor Green }

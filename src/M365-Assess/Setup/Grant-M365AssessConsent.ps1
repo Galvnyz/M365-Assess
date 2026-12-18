@@ -17,7 +17,8 @@ function Grant-M365AssessConsent {
         band.
 
         Provisions a read-only service principal for Invoke-M365Assessment with:
-        - 24 Microsoft Graph API application permissions (all .Read.All)
+        - Microsoft Graph API application permissions (all read-only; the list in
+          PermissionDefinitions.ps1 matches the scopes Invoke-M365Assessment checks)
         - 3 Office 365 Exchange Online API permissions (ManageAsApp, Organization.Read.All, MailboxSettings.Read)
         - 1 Microsoft Purview API permission (Purview.ApplicationAccess)
         - 3 Entra ID directory roles (Security Reader, Compliance Admin, Global Reader)
@@ -99,9 +100,11 @@ function Grant-M365AssessConsent {
 
         Configures an existing app registration with all required permissions.
     .EXAMPLE
-        Grant-M365AssessConsent -TenantId 'contoso.onmicrosoft.com' -ClientId '00000000-0000-0000-0000-000000000000' -CertificateThumbprint 'ABC123DEF456' -SkipExchangeRbac -SkipComplianceRoles
+        Grant-M365AssessConsent -TenantId 'contoso.onmicrosoft.com' -ClientId '00000000-0000-0000-0000-000000000000' -CertificateThumbprint 'ABC123DEF456' -AdminUpn 'admin@contoso.onmicrosoft.com' -SkipExchangeRbac -SkipComplianceRoles
 
-        Graph permissions only -- no AdminUpn required.
+        Graph permissions only. -AdminUpn is still needed to add permissions: without it
+        the cmdlet connects as the app itself, and an app that can only read cannot grant
+        itself new Graph permissions (403 Authorization_RequestDenied).
     .NOTES
         Required modules:
             Install-Module Microsoft.Graph.Authentication    -Scope CurrentUser
@@ -532,7 +535,7 @@ function Grant-M365AssessConsent {
                         ResourceId  = $graphSp.Id
                         AppRoleId   = $roleId
                     }
-                    New-MgServicePrincipalAppRoleAssignment -ServicePrincipalId $sp.Id -BodyParameter $roleBody | Out-Null
+                    New-MgServicePrincipalAppRoleAssignment -ServicePrincipalId $sp.Id -BodyParameter $roleBody -ErrorAction Stop | Out-Null
                     Write-OK "$name  [$($perm.Sections)]"
                     $graphResults.Add([PSCustomObject]@{ Permission = $name; Status = 'Added'; Sections = $perm.Sections })
                 }
@@ -570,7 +573,7 @@ function Grant-M365AssessConsent {
                         ResourceId  = $exoSp.Id
                         AppRoleId   = $manageAsAppRole.Id
                     }
-                    New-MgServicePrincipalAppRoleAssignment -ServicePrincipalId $sp.Id -BodyParameter $roleBody | Out-Null
+                    New-MgServicePrincipalAppRoleAssignment -ServicePrincipalId $sp.Id -BodyParameter $roleBody -ErrorAction Stop | Out-Null
                     Write-OK 'Exchange.ManageAsApp  [Email, Security]'
                 }
             }
@@ -597,7 +600,7 @@ function Grant-M365AssessConsent {
                         ResourceId  = $exoSp.Id
                         AppRoleId   = $role.Id
                     }
-                    New-MgServicePrincipalAppRoleAssignment -ServicePrincipalId $sp.Id -BodyParameter $roleBody | Out-Null
+                    New-MgServicePrincipalAppRoleAssignment -ServicePrincipalId $sp.Id -BodyParameter $roleBody -ErrorAction Stop | Out-Null
                     Write-OK "$roleName  [Email]"
                 }
             }
@@ -607,7 +610,7 @@ function Grant-M365AssessConsent {
         # Required for app-only certificate auth to Security & Compliance (Connect-IPPSSession).
         Write-Step 'Adding Purview.ApplicationAccess permission for app-only Purview auth...'
         try {
-            $purviewResourceAppId = '00000007-0000-0ff1-ce00-000000000000'
+            $purviewResourceAppId = '73c2949e-da2d-457a-9607-fcc665198967'  # Azure Purview (Purview.ApplicationAccess)
             $purviewSp = Get-MgServicePrincipal -Filter "appId eq '$purviewResourceAppId'" -ErrorAction Stop
             $purviewAppRole = $purviewSp.AppRoles | Where-Object { $_.Value -eq 'Purview.ApplicationAccess' }
             if ($purviewAppRole) {
@@ -623,7 +626,7 @@ function Grant-M365AssessConsent {
                         ResourceId  = $purviewSp.Id
                         AppRoleId   = $purviewAppRole.Id
                     }
-                    New-MgServicePrincipalAppRoleAssignment -ServicePrincipalId $sp.Id -BodyParameter $roleBody | Out-Null
+                    New-MgServicePrincipalAppRoleAssignment -ServicePrincipalId $sp.Id -BodyParameter $roleBody -ErrorAction Stop | Out-Null
                     Write-OK 'Purview.ApplicationAccess  [Security]'
                 }
             }
@@ -844,6 +847,10 @@ function Grant-M365AssessConsent {
     }
     elseif ($totalFailed -gt 0) {
         Write-Host '  Configuration completed with errors.' -ForegroundColor Yellow
+        if (-not $AdminUpn) {
+            Write-Host '  Without -AdminUpn the app signs in as itself and usually cannot grant itself permissions.' -ForegroundColor Yellow
+            Write-Host '  Re-run with -AdminUpn <Global Administrator UPN>.' -ForegroundColor Yellow
+        }
         Write-Host '  Review failures above and re-run -- already-present items are skipped automatically.' -ForegroundColor DarkGray
     }
     else {
