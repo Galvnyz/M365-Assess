@@ -326,7 +326,7 @@ function ComplianceTable({scope, navigate, page, update}) {
   </>;
 }
 
-function ComplianceComparison({index, visible, focus, remove, navigate}) {
+function ComplianceComparison({index, visible, focus, add, remove, navigate}) {
   const [sort, setSort] = React.useState('rate');
   const entries = visible.map(id => ({id, label: index.defs.get(id).full || id, stats: index.summary(id)}));
   entries.sort((a, b) => {
@@ -335,6 +335,7 @@ function ComplianceComparison({index, visible, focus, remove, navigate}) {
     if (sort === 'count') return b.stats.total - a.stats.total;
     return (b.stats.observed.percent ?? -1) - (a.stats.observed.percent ?? -1);
   });
+  const available = [...index.defs].filter(([key]) => !visible.includes(key));
   return <>
     <div className="cmp-row">
       <h2>Compare frameworks</h2>
@@ -342,8 +343,14 @@ function ComplianceComparison({index, visible, focus, remove, navigate}) {
         <option value="rate">Pass rate</option><option value="gaps">Failed checks</option>
         <option value="count">Mapped checks</option><option value="name">Name</option>
       </select></label>
+      <label className="cmp-add">Add framework <select value="" disabled={!available.length}
+        onChange={e => e.target.value && add(e.target.value)}>
+        <option value="">{available.length ? 'Choose a framework to add' : 'All frameworks added'}</option>
+        {available.map(([key, item]) => <option key={key} value={key}>{item.full || key}</option>)}
+      </select></label>
     </div>
     <p className="muted">Comparison includes all profiles. Each standard covers a different set of checks. Pass rates do not measure equivalent risk.</p>
+    {!entries.length ? <p className="card" role="status">No frameworks in the comparison. Add one to start comparing.</p> :
     <div className="card cmp-list">
       {entries.map(({id, label, stats}) => <div key={id} className="cmp-compare">
         <button className="cmp-link cmp-name" onClick={() => focus(id)}>{label}</button>
@@ -364,7 +371,7 @@ function ComplianceComparison({index, visible, focus, remove, navigate}) {
         </button>
         <button className="cmp-link" aria-label={'Remove ' + label} onClick={() => remove(id)}>Remove</button>
       </div>)}
-    </div>
+    </div>}
   </>;
 }
 
@@ -433,11 +440,18 @@ function CompliancePage({model, route, navigate, onWorkbook}) {
   const query = scope.query || '';
   const update = patch => navigate('compliance', {scope: {...scope, page: 0, ...patch}}, true);
   const resetView = {selected: [], query: '', mode: 'families'};
-  const focus = value => update({...resetView, id: value,
-    visible: visible.includes(value) ? visible : [...visible, value]});
-  const setVisible = next => update({visible: next, ...(next.includes(id) ? {} : {...resetView, id: next[0]})});
-  const remove = value => setVisible(visible.filter(k => k !== value));
   const compare = mode === 'compare';
+  const include = value => visible.includes(value) ? visible : [...visible, value];
+  // Opening a framework from the comparison drills into its families.
+  const focus = value => update({...resetView, id: value, visible: include(value)});
+  // The Framework picker keeps the current tab; only the CMMC handoff is framework-specific.
+  const pick = value => update({selected: [], query: '', id: value, visible: include(value),
+    mode: mode === 'handoff' && value !== 'cmmc' ? 'families' : mode});
+  // Changing the comparison set never leaves the Compare frameworks tab.
+  const setVisible = next => update({visible: next, ...(next.includes(id) ? {}
+    : {...resetView, id: next[0], mode: compare ? 'compare' : 'families'})});
+  const add = value => setVisible(include(value));
+  const remove = value => setVisible(visible.filter(k => k !== value));
   const handoff = mode === 'handoff' && id === 'cmmc';
   const view = React.useMemo(() => id && !compare && !handoff
     ? ReportCompliance.project(model, {id, selected, mode, query}) : null,
@@ -456,7 +470,7 @@ function CompliancePage({model, route, navigate, onWorkbook}) {
     {!ids.length ? <p className="card">This report contains no framework definitions or mappings.</p> : <>
       <div className="cmp-row">
         <label className="cmp-pick">Framework
-          <select onChange={e => focus(e.target.value)} value={id || ''}>
+          <select onChange={e => pick(e.target.value)} value={id || ''}>
             {!id && <option value="" disabled>Choose a framework</option>}
             {[...defs].map(([key, item]) => <option key={key} value={key}>{item.full || key}</option>)}
           </select>
@@ -478,12 +492,12 @@ function CompliancePage({model, route, navigate, onWorkbook}) {
           </div>
         </details>
       </div>
-      {!def ? <p role="status">Choose a framework or reset to the default selection.</p> : <>
+      {!def && !compare ? <p role="status">Choose a framework or reset to the default selection.</p> : <>
         <div className="cmp-row cmp-tabs" role="group" aria-label="Compliance view">
           {tabs.map(([key, name]) => <button key={key} className="cmp-link" aria-pressed={mode === key}
             onClick={() => update({mode: key, query: ''})}>{name}</button>)}
         </div>
-        {compare ? <ComplianceComparison {...{index, visible, focus, remove, navigate}}/>
+        {compare ? <ComplianceComparison {...{index, visible, focus, add, remove, navigate}}/>
           : handoff ? <ComplianceHandoff {...{model, navigate}}/> : <>
             {view.totals.size > 0 && <details className="cmp-about" open={selected.length > 0 || undefined}>
               <summary>Profiles · {selected.length ? selected.join(', ') : 'All profiles'}</summary>
