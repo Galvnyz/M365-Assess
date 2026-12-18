@@ -24,7 +24,7 @@ test('A01 A02 — roadmap opens first and expands lanes independently without na
   assert.match(get('.plan-meta').textContent,/Fix.*critical severity/);
   assert.doesNotMatch(get('.plan-group').textContent,/1 check/);
   assert.ok(button('Export plan CSV (16)'));
-  button('Show more in Next').click();
+  button('Show 2 more in Next').click();
   await wait(()=>laneSize('soon') === 8);
   assert.equal(doc.activeElement,doc.querySelectorAll('[data-lane=soon] .plan-group-head button')[6]);
   assert.equal(laneSize('now'),6);
@@ -71,7 +71,7 @@ test('A01 A02 A07 — bulk changes stay inside the visible filter and the lane u
   button('Reset filters').click();
   await wait(() => doc.querySelectorAll('.plan-group').length === 3);
   const count = 1 + model.open.filter(r => r.effectiveLane === 'now').length;
-  assert.ok(button('Now (' + count + ')'));
+  assert.match(get('[data-lane=now] h2 .lane-count').textContent,new RegExp('^' + count + ' tasks? in List$'));
   get('.plan-group input').click();
   await wait(() => button('Hide selected'));
   button('Hide selected').click();
@@ -194,7 +194,7 @@ test('A07 — every legacy display key maps to a control, including finalized co
   assert.ok(button('Select all matching').disabled);
   get('input[value="roadmap-lane-later"]').click();
   await wait(() => get('.plan-board section'));
-  assert.match(get('.plan-board').textContent,/Later \(1\)/);
+  assert.equal(get('[data-lane=later] h2 .lane-count').textContent,'1 task in List');
   assert.equal(doc.querySelectorAll('.plan-board section').length,1);
   button('Restore all').click();
   await wait(() => checks().every(input => input.checked));

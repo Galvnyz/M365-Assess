@@ -75,7 +75,7 @@ Related checks across workloads share one priority, such as administrator access
 
 **Actions** opens the **Roadmap**. Choose a task title to see the recommended change, verification steps and timing menu. Drag an individual task between **Now**, **Next** and **Later**, or use the menu with the keyboard. Choose **Edit plan** to assign an owner, add a ticket or record a decision. You can also open **Plan or record decision** from a finding.
 
-Each lane shows six groups at a time. **Show more** expands just that lane. Select a lane heading to open its **List**. **Select all matching** and **Export plan CSV** include every matching check in the visible lanes, including groups beyond the first six. Check the selected count before applying bulk changes. Use **All findings** to include results outside the open queue.
+Each lane starts with six groups. **Show more** adds up to 25 groups to just that lane. Select a lane heading to open its **List**. **Select all matching** and **Export plan CSV** include every matching check in the visible lanes, including groups beyond the first six. Check the selected count before applying bulk changes. Use **All findings** to include results outside the open queue.
 
 **Planning is local.** Add an owner, ticket or notes, then save a working copy before leaving. The report makes no tenant changes. Use **Hidden findings** to restore individual results or **Display edits → Restore all** to undo visibility changes. Hiding is unsuitable for redaction.
 

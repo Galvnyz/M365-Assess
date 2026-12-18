@@ -156,6 +156,11 @@ function ActionsPage(props) {
     (!scoped || scoped.has(row.instanceId)) && (!team || ReportPlan.team(row) === team) &&
     [row.checkId, row.setting, row.domain, plan[row.instanceId]?.owner, plan[row.instanceId]?.ticket].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
   const board = layout === 'board' && mode === 'open';
+  const laneHeads = {
+    now:{icon:'bolt', hint:'Start immediately'},
+    soon:{icon:'clock', hint:'Plan for the next cycle'},
+    later:{icon:'calendar', hint:'Schedule when capacity allows'},
+  };
   const lanes = Object.entries(ReportPlan.sequence).filter(([id]) => !board || ReportBriefing.laneVisible(overrides,id));
   // Bulk edits and scoped exports can only target rows in displayed columns.
   const rows = available.filter(row => board ? lanes.some(([id]) => id === row.effectiveLane)
@@ -183,9 +188,9 @@ function ActionsPage(props) {
       </div>
       {column && all.length > limit && <button className="shell-link plan-more" onClick={() => {
         revealed.current = all[limit].ids[0];
-        navigate('actions',{...route,limits:{...route.limits,[column]:limit+6}},true);
+        navigate('actions',{...route,limits:{...route.limits,[column]:limit+25}},true);
       }}>
-        Show more in {ReportPlan.sequence[column]} ({all.length-limit} remaining) <ShellIcon name="down" size={15}/>
+        Show {Math.min(25,all.length-limit)} more in {ReportPlan.sequence[column]} ({all.length-limit} remaining) <ShellIcon name="down" size={15}/>
       </button>}
       {!column && last > 0 && <div className="flex">
         <button className="btn" disabled={!start} onClick={() => filter({page:start/30-1})}>Previous groups</button>
@@ -259,7 +264,10 @@ function ActionsPage(props) {
             setSelected(new Set());
             navigate('actions',{...route,layout:'list',lane:id,page:0});
           }}>
-            <span>{label} ({list.length})</span><span className="sr"> in List</span><ShellIcon name="forward" size={16}/>
+            <span className="lane-icon"><ShellIcon name={laneHeads[id].icon} size={20}/></span>
+            <span className="lane-name"><strong>{label}</strong><small>{laneHeads[id].hint}</small></span>
+            <span className="lane-count">{list.length}<span className="sr"> {list.length === 1 ? 'task' : 'tasks'} in List</span></span>
+            <ShellIcon name="forward" size={16}/>
           </button></h2>
           {groups(list,id)}
         </section>;

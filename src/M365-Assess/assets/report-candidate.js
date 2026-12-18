@@ -644,6 +644,8 @@ const iconPaths = {
   forward: 'M13 5l7 7-7 7M4 12h16',
   down: 'M5 9l7 7 7-7',
   person: 'M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0M4 21v-2a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v2',
+  bolt: 'M13 2L4 14h7l-1 8 9-12h-7z',
+  calendar: 'M4 6h16v15H4zM4 10h16M8 3v5M16 3v5',
   clock: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 6v6l4 2',
   lock: 'M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v3'
 };
@@ -1084,6 +1086,20 @@ function ActionsPage(props) {
   const pool = mode === 'open' ? model.open : model.findings;
   const available = pool.filter(row => (mode === 'hidden' ? row.hidden : !row.hidden) && (!scoped || scoped.has(row.instanceId)) && (!team || ReportPlan.team(row) === team) && [row.checkId, row.setting, row.domain, plan[row.instanceId]?.owner, plan[row.instanceId]?.ticket].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
   const board = layout === 'board' && mode === 'open';
+  const laneHeads = {
+    now: {
+      icon: 'bolt',
+      hint: 'Start immediately'
+    },
+    soon: {
+      icon: 'clock',
+      hint: 'Plan for the next cycle'
+    },
+    later: {
+      icon: 'calendar',
+      hint: 'Schedule when capacity allows'
+    }
+  };
   const lanes = Object.entries(ReportPlan.sequence).filter(([id]) => !board || ReportBriefing.laneVisible(overrides, id));
   // Bulk edits and scoped exports can only target rows in displayed columns.
   const rows = available.filter(row => board ? lanes.some(([id]) => id === row.effectiveLane) : lane === 'all' || row.effectiveLane === lane);
@@ -1124,11 +1140,11 @@ function ActionsPage(props) {
           ...route,
           limits: {
             ...route.limits,
-            [column]: limit + 6
+            [column]: limit + 25
           }
         }, true);
       }
-    }, "Show more in ", ReportPlan.sequence[column], " (", all.length - limit, " remaining) ", /*#__PURE__*/React.createElement(ShellIcon, {
+    }, "Show ", Math.min(25, all.length - limit), " more in ", ReportPlan.sequence[column], " (", all.length - limit, " remaining) ", /*#__PURE__*/React.createElement(ShellIcon, {
       name: "down",
       size: 15
     })), !column && last > 0 && /*#__PURE__*/React.createElement("div", {
@@ -1301,9 +1317,18 @@ function ActionsPage(props) {
           page: 0
         });
       }
-    }, /*#__PURE__*/React.createElement("span", null, label, " (", list.length, ")"), /*#__PURE__*/React.createElement("span", {
+    }, /*#__PURE__*/React.createElement("span", {
+      className: "lane-icon"
+    }, /*#__PURE__*/React.createElement(ShellIcon, {
+      name: laneHeads[id].icon,
+      size: 20
+    })), /*#__PURE__*/React.createElement("span", {
+      className: "lane-name"
+    }, /*#__PURE__*/React.createElement("strong", null, label), /*#__PURE__*/React.createElement("small", null, laneHeads[id].hint)), /*#__PURE__*/React.createElement("span", {
+      className: "lane-count"
+    }, list.length, /*#__PURE__*/React.createElement("span", {
       className: "sr"
-    }, " in List"), /*#__PURE__*/React.createElement(ShellIcon, {
+    }, " ", list.length === 1 ? 'task' : 'tasks', " in List")), /*#__PURE__*/React.createElement(ShellIcon, {
       name: "forward",
       size: 16
     }))), groups(list, id));
