@@ -261,6 +261,10 @@ OSCAL exports, assessment gates and drift alerts to automated runs.
   checks get the delegated `CopilotPolicySettings.Read` scope they need. An empty sign-in
   lookup for an emergency access account no longer marks the Entra collector incomplete, and
   the `Get-LabelPolicy` "Force Validate not set" warning is no longer logged.
+- **Microsoft 365 Backup is not graded until it is turned on**. Backup is a separately billed
+  add-on, so a tenant that never set it up, or has the service disabled, now shows
+  BACKUP-ENABLED-001 as Not applicable instead of Unknown or Fail. Once it is on, the check
+  still warns when no protection policy is active.
 - **`-CompactReport` works with `-ReportMode Legacy` again**. The switch, which `-QuickScan` also
   turns on, only reached the six-view report. The legacy report now leaves out the
   overview, posture, scoring, trend, framework, domain and appendix sections, says so in a

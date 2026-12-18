@@ -6,8 +6,10 @@
 #
 # /solutions/backupRestore returns 403 AppNotRegistered when Microsoft 365
 # Backup has not been set up for the tenant (pay-as-you-go billing not
-# configured), even with BackupRestore-Configuration.Read.All granted. That is
-# reported as not evaluated with setup guidance, never as Pass.
+# configured), even with BackupRestore-Configuration.Read.All granted.
+# Microsoft 365 Backup is a separately billed add-on, so a tenant that has not
+# activated it (AppNotRegistered or service status disabled) is NotApplicable,
+# not a finding. Once it is turned on, the check grades its protection policies.
 # Microsoft 365 Backup is commercial-cloud only.
 # -------------------------------------------------------------------
 
@@ -32,6 +34,7 @@ if ($backupEnvironment -in @('USGov', 'USGovDoD', 'China')) {
 }
 else {
     $backupStatus = $null
+    $backupNeverSetUp = $false
     try {
         Write-Verbose 'Checking Microsoft 365 Backup...'
         # Single object, not a collection page.
@@ -41,33 +44,35 @@ else {
     }
     catch {
         $backupError = "$($_.Exception.Message) $($_.ErrorDetails.Message)"
-        $reason = if ($backupError -match 'AppNotRegistered|Service app is not found') {
-            'Microsoft 365 Backup answered AppNotRegistered: Backup is not set up for this tenant (pay-as-you-go billing and the service are configured in the Microsoft 365 admin center).'
+        if ($backupError -match 'AppNotRegistered|Service app is not found') {
+            $backupNeverSetUp = $true
         }
-        else { "$_" }
-        $gapParams = @{
-            Source             = 'Microsoft 365 Backup service status'
-            Reason             = $reason
-            CheckId            = @('BACKUP-ENABLED-001')
-            Category           = 'Backup'
-            SettingName        = @{ 'BACKUP-ENABLED-001' = $backupSetting }
-            EvidenceSource     = '/v1.0/solutions/backupRestore'
-            PermissionRequired = 'BackupRestore-Configuration.Read.All'
+        else {
+            $gapParams = @{
+                Source             = 'Microsoft 365 Backup service status'
+                Reason             = "$_"
+                CheckId            = @('BACKUP-ENABLED-001')
+                Category           = 'Backup'
+                SettingName        = @{ 'BACKUP-ENABLED-001' = $backupSetting }
+                EvidenceSource     = '/v1.0/solutions/backupRestore'
+                PermissionRequired = 'BackupRestore-Configuration.Read.All'
+            }
+            Register-EvidenceGap @gapParams
+            $backupStatus = $null
         }
-        Register-EvidenceGap @gapParams
-        $backupStatus = $null
     }
 
-    if ($backupStatus) {
-        if ($backupStatus -eq 'disabled') {
+    if ($backupStatus -or $backupNeverSetUp) {
+        if ($backupNeverSetUp -or $backupStatus -eq 'disabled') {
+            $notActiveValue = if ($backupNeverSetUp) { 'Not set up (Microsoft 365 Backup is a separately billed add-on)' } else { 'Service status: disabled' }
             $settingParams = @{
                 Category         = 'Backup'
                 Setting          = $backupSetting
-                CurrentValue     = 'Service status: disabled'
+                CurrentValue     = $notActiveValue
                 RecommendedValue = $backupRecommended
-                Status           = 'Fail'
+                Status           = 'NotApplicable'
                 CheckId          = 'BACKUP-ENABLED-001'
-                Remediation      = $backupRemediation
+                Remediation      = 'Microsoft 365 Backup is an optional pay-as-you-go service and is not active in this tenant, so it is not graded. If the organization adopts it: ' + $backupRemediation
                 EvidenceSource   = '/v1.0/solutions/backupRestore'
             }
             Add-Setting @settingParams
