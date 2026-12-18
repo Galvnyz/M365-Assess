@@ -154,7 +154,8 @@ try {
     Write-Verbose "Checking Teams external access settings..."
     $graphParams = @{
         Method      = 'GET'
-        Uri         = '/v1.0/teamwork/teamsAppSettings'
+        # isChatResourceSpecificConsentEnabled is only on the beta resource; v1.0 omits it.
+        Uri         = '/beta/teamwork/teamsAppSettings'
         ErrorAction = 'Stop'
     }
     $teamsSettings = Invoke-SafeGraphRequest @graphParams

@@ -510,20 +510,35 @@ try {
     }
     $orgSettings = Invoke-SafeGraphRequest @graphParams
 
-    $linkedInEnabled = $true  # Default assumption
-    if ($orgSettings -and $orgSettings['linkedInConfiguration']) {
-        $linkedInEnabled = -not $orgSettings['linkedInConfiguration']['isDisabled']
-    }
+    # Microsoft Graph has no public read API for this toggle: the organization
+    # resource does not carry linkedInConfiguration, and the Entra portal reads it
+    # from an internal endpoint. Read it if Graph ever returns it; otherwise this is
+    # a manual check with the portal path, not a collection failure.
+    $linkedInConfig = if ($orgSettings) { $orgSettings['linkedInConfiguration'] } else { $null }
+    $linkedInDisabled = if ($linkedInConfig) { $linkedInConfig['isDisabled'] } else { $null }
+    $linkedInRemediation = 'Entra admin center > Users > User settings > LinkedIn account connections > No. Prevents data leakage between LinkedIn and organizational directory.'
 
-    $settingParams = @{
-        Category         = 'Directory Settings'
-        Setting          = 'LinkedIn Account Connections'
-        CurrentValue     = $(if ($linkedInEnabled) { 'Enabled' } else { 'Disabled' })
-        RecommendedValue = 'Disabled'
-        Status           = $(if (-not $linkedInEnabled) { 'Pass' } else { 'Fail' })
-        RequiredValue    = @{ 'linkedInConfiguration.isDisabled' = $(if ($orgSettings -and $orgSettings['linkedInConfiguration']) { $orgSettings['linkedInConfiguration']['isDisabled'] }) }
-        CheckId          = 'ENTRA-LINKEDIN-001'
-        Remediation      = 'Entra admin center > Users > User settings > LinkedIn account connections > No. Prevents data leakage between LinkedIn and organizational directory.'
+    $settingParams = if ($null -ne $linkedInDisabled) {
+        @{
+            Category         = 'Directory Settings'
+            Setting          = 'LinkedIn Account Connections'
+            CurrentValue     = $(if ($linkedInDisabled) { 'Disabled' } else { 'Enabled' })
+            RecommendedValue = 'Disabled'
+            Status           = $(if ($linkedInDisabled) { 'Pass' } else { 'Fail' })
+            CheckId          = 'ENTRA-LINKEDIN-001'
+            Remediation      = $linkedInRemediation
+        }
+    }
+    else {
+        @{
+            Category         = 'Directory Settings'
+            Setting          = 'LinkedIn Account Connections'
+            CurrentValue     = 'Not readable through Microsoft Graph; confirm in the Entra admin center'
+            RecommendedValue = 'Disabled'
+            Status           = 'Review'
+            CheckId          = 'ENTRA-LINKEDIN-001'
+            Remediation      = "Confirm the setting manually: $linkedInRemediation"
+        }
     }
     Add-Setting @settingParams
 }

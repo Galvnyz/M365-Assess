@@ -42,7 +42,7 @@ Describe 'Get-ComplianceSecurityConfig' {
             )
         }
 
-        function Get-CommunicationCompliancePolicy {
+        function Get-SupervisoryReviewPolicyV2 {
             return @(
                 @{ Name = 'Comm Compliance Policy'; Enabled = $true }
             )
@@ -195,6 +195,14 @@ Describe 'Get-ComplianceSecurityConfig - Cmdlets Not Available' {
             $s.Status | Should -BeIn @('Review','Unknown') `
                 -Because "Setting '$($s.Setting)' should be Review when cmdlet is not available"
         }
+    }
+
+    It 'names the Communication Compliance role group when the cmdlet is not exposed' {
+        $comms = @($settings | Where-Object { $_.Setting -eq 'Communication Compliance Policies' })
+        $comms.Count | Should -Be 1
+        $comms[0].Status | Should -Be 'Unknown'
+        $comms[0].Limitations | Should -Match 'Communication Compliance'
+        $comms[0].Limitations | Should -Match 'role group'
     }
 
     AfterAll {

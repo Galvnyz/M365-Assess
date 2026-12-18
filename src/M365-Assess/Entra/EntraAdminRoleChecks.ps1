@@ -1109,7 +1109,17 @@ else {
     $bgDetails = foreach ($account in $breakGlass) {
         $lastSignIn = 'last sign-in unknown'
         try {
-            $activity = Invoke-SafeGraphRequest -Method GET -Uri "/v1.0/users/$($account['id'])?`$select=id,signInActivity" -ErrorAction Stop
+            # Best-effort detail for a row that is always Review: a failed or empty
+            # read leaves 'last sign-in unknown' and must not mark the whole Entra
+            # collector incomplete. On the lab tenant this read returned no body on
+            # every run, which logged 'GraphCollectionIncomplete: null response.'
+            $graphParams = @{
+                Method        = 'GET'
+                Uri           = "/v1.0/users/$($account['id'])?`$select=id,signInActivity"
+                ErrorAction   = 'Stop'
+                WarningAction = 'SilentlyContinue'
+            }
+            $activity = Invoke-SafeGraphRequest @graphParams
             $signIn = if ($activity) { $activity['signInActivity'] } else { $null }
             $last = if ($signIn) { $signIn['lastSignInDateTime'] } else { $null }
             $lastSignIn = if ($last) { 'last sign-in ' + ([datetime]$last).ToUniversalTime().ToString('yyyy-MM-dd') } elseif ($signIn) { 'no sign-in recorded' } else { $lastSignIn }

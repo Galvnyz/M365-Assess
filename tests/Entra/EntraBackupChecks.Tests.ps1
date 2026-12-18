@@ -61,14 +61,15 @@ Describe 'EntraBackupChecks (#1097)' {
         (Get-BackupRow (Invoke-BackupCheck -Service enabled -Policies @{ SharePoint = 0; Exchange = 0; OneDrive = 0 })).Status | Should -Be 'Warning'
     }
 
-    It 'fails when the service is disabled' {
-        (Get-BackupRow (Invoke-BackupCheck -Service disabled)).Status | Should -Be 'Fail'
+    It 'does not grade a paid add-on that is turned off' {
+        (Get-BackupRow (Invoke-BackupCheck -Service disabled)).Status | Should -Be 'NotApplicable'
     }
 
-    It 'reports AppNotRegistered as not set up, never Pass' {
-        $rows = Invoke-BackupCheck -Service AppNotRegistered
-        @($rows | Where-Object { $_.Status -eq 'Pass' }).Count | Should -Be 0
-        $script:lastGaps['BACKUP-ENABLED-001'][0].Reason | Should -Match 'not set up'
+    It 'reports AppNotRegistered (never set up) as NotApplicable, not a finding or a gap' {
+        $row = Get-BackupRow (Invoke-BackupCheck -Service AppNotRegistered)
+        $row.Status | Should -Be 'NotApplicable'
+        $row.CurrentValue | Should -Match 'Not set up'
+        @($script:lastGaps.Keys).Count | Should -Be 0
     }
 
     It 'registers an evidence gap with the permission when the read is denied' {
