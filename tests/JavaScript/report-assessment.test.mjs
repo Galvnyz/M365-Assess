@@ -196,3 +196,32 @@ test('S01 S06 · excluded files retain the reason and failed collector status',t
   assert.equal(ui.document.querySelector('.assess-table'),null);
   assert.equal(ui.document.querySelector('input[type=file]'),null);
 });
+
+test('S02 · inventory tables jump to first or last page and show more rows in a capped scroll area',t=>{
+  const data=fixture();
+  data['admin-roles']=Array.from({length:74},(_,i)=>({RoleName:'Role '+(i+1),MemberDisplayName:'Member '+(i+1)}));
+  const ui=mount(t,data,{tab:'tenant'});
+  const region=()=>ui.document.querySelector('[aria-label="Privileged role assignments"]');
+  const rows=()=>region().querySelectorAll('tbody tr');
+  assert.equal(rows().length,12);
+  assert.match(ui.text(),/Page 1 of 7/);
+  ui.click('Last page');
+  assert.match(ui.text(),/Page 7 of 7/);
+  assert.match(ui.text(),/Showing 73–74 of 74/);
+  ui.click('First page');
+  assert.match(ui.text(),/Page 1 of 7/);
+  assert.equal(region().dataset.expanded,'false');
+  const select=region().closest('details').querySelector('.assess-size select');
+  const w=ui.document.defaultView;
+  const choose=value=>w.ReactDOM.flushSync(()=>{
+    w.Object.getOwnPropertyDescriptor(w.HTMLSelectElement.prototype,'value').set.call(select,value);
+    select.dispatchEvent(new w.Event('change',{bubbles:true}));
+  });
+  choose('50');
+  assert.equal(rows().length,50);
+  assert.match(ui.text(),/Page 1 of 2/);
+  assert.equal(region().dataset.expanded,'true');
+  choose('0');
+  assert.equal(rows().length,74);
+  assert.doesNotMatch(ui.text(),/Page \d+ of/);
+});
