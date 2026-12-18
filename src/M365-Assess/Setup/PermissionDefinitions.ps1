@@ -12,6 +12,7 @@ $script:RequiredGraphPermissions = @(
     @{ Name = 'Domain.Read.All';                         Sections = 'Tenant, Identity, Hybrid'               ; Reason = 'All domains registered in the tenant' }
     @{ Name = 'Group.Read.All';                          Sections = 'Tenant, Inventory'                      ; Reason = 'All groups including Microsoft 365 and security groups' }
     @{ Name = 'AccessReview.Read.All'; Sections = 'Identity'; Reason = 'Access review definitions and schedules' }
+    @{ Name = 'Agreement.Read.All'; Sections = 'Identity'; Reason = 'Terms of use agreements (Conditional Access terms of use)' }
     @{ Name = 'DelegatedAdminRelationship.Read.All'; Sections = 'Identity'; Reason = 'Partner GDAP relationships and the roles they grant' }
     @{ Name = 'BackupRestore-Configuration.Read.All'; Sections = 'Identity'; Reason = 'Microsoft 365 Backup service status and protection policies' }
     @{ Name = 'CopilotPackages.Read.All'; Sections = 'Identity'; Reason = 'Copilot agent catalog (custom, shared and third-party agents)' }
@@ -34,6 +35,7 @@ $script:RequiredGraphPermissions = @(
     @{ Name = 'DeviceManagementApps.Read.All';           Sections = 'Security'                               ; Reason = 'Intune audit events including device wipe/retire/delete actions' }
     # -- Security --------------------------------------------------------------
     @{ Name = 'SecurityEvents.Read.All';                 Sections = 'Security'                               ; Reason = 'Secure Score, improvement actions, security alerts' }
+    @{ Name = 'SecurityAlert.Read.All';                  Sections = 'SOC2'                                   ; Reason = 'Defender alerts for SOC 2 security monitoring evidence' }
     # -- Collaboration ---------------------------------------------------------
     @{ Name = 'SharePointTenantSettings.Read.All';       Sections = 'Collaboration'                          ; Reason = 'SharePoint and OneDrive tenant-level settings' }
     @{ Name = 'TeamSettings.Read.All';                   Sections = 'Collaboration'                          ; Reason = 'Teams tenant-level settings and policies' }

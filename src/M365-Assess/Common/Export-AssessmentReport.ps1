@@ -391,9 +391,10 @@ try {
         $workbookTenant = if ($reportDomainPrefix) { $reportDomainPrefix } else { 'tenant' }
         $workbook = New-ReportAttachment -Kind workbook -Stage $AssessmentFolder -Folder $reportRoot -FileName $xlsxName -Generate {
             & (Join-Path $PSScriptRoot 'Export-ComplianceMatrix.ps1') -AssessmentFolder $AssessmentFolder `
-                -TenantName $workbookTenant -AssessmentDecisionsPath $AssessmentDecisionsPath -DriftReport $DriftReport
+                -TenantName $workbookTenant -AssessmentDecisionsPath $AssessmentDecisionsPath -DriftReport $DriftReport -Quiet
         }
         if ($workbook.availability -ne 'Available') { $reportJsonParams['XlsxFileName'] = '' }
+        else { Write-Host "  Compliance matrix exported: $(Join-Path -Path $reportRoot -ChildPath $xlsxName)" -ForegroundColor Green }
         $bridge = New-ReportAttachment -Kind bridge -Stage $AssessmentFolder -Folder $reportRoot -FileName $bridgeName `
             -TenantId $tenantIdValue -FindingCount $allCisFindings.Count -Generate {
                 param($Target)

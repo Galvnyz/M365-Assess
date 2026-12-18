@@ -311,15 +311,30 @@ if ($federationConfig) {
     Add-Setting @settingParams
 
     $allowPublicUsers = Get-TeamsProperty $federationConfig 'AllowPublicUsers'
-    $settingParams = @{
-        Category         = 'External Access'
-        Setting          = 'Skype for Business/Consumer Interop'
-        CurrentValue     = "$allowPublicUsers"
-        RecommendedValue = 'False'
-        Status           = if (-not $allowPublicUsers) { 'Pass' } else { 'Fail' }
-        RequiredValue    = @{ 'AllowPublicUsers' = $allowPublicUsers }
-        CheckId          = 'TEAMS-EXTACCESS-004'
-        Remediation      = 'Run: Set-CsTenantFederationConfiguration -AllowPublicUsers $false. Teams admin center > Users > External access > Skype users > Off.'
+    if ($null -eq $allowPublicUsers) {
+        # Skype (consumer) was retired in May 2025 and current MicrosoftTeams
+        # builds no longer return AllowPublicUsers (seen live, Dec 2026), so
+        # there is no Skype interop left to restrict.
+        $settingParams = @{
+            Category         = 'External Access'
+            Setting          = 'Skype for Business/Consumer Interop'
+            CurrentValue     = 'Not reported by Teams (Skype consumer service retired in May 2025)'
+            RecommendedValue = 'False'
+            Status           = 'NotApplicable'
+            CheckId          = 'TEAMS-EXTACCESS-004'
+            Remediation      = 'No action needed: Skype (consumer) has been retired, so Teams no longer offers this setting.'
+        }
+    }
+    else {
+        $settingParams = @{
+            Category         = 'External Access'
+            Setting          = 'Skype for Business/Consumer Interop'
+            CurrentValue     = "$allowPublicUsers"
+            RecommendedValue = 'False'
+            Status           = if (-not $allowPublicUsers) { 'Pass' } else { 'Fail' }
+            CheckId          = 'TEAMS-EXTACCESS-004'
+            Remediation      = 'Run: Set-CsTenantFederationConfiguration -AllowPublicUsers $false. Teams admin center > Users > External access > Skype users > Off.'
+        }
     }
     Add-Setting @settingParams
 }

@@ -18,14 +18,14 @@
 | Compromise | Graph, ExchangeOnline | 6 | 6 | 2 | 0 |
 | Email | ExchangeOnline | 0 | 1 | 1 | 0 |
 | Hybrid | Graph | 2 | 2 | 0 | 0 |
-| Identity | Graph | 14 | 12 | 0 | 0 |
+| Identity | Graph | 14 | 13 | 0 | 0 |
 | Intune | Graph | 3 | 3 | 0 | 0 |
 | Inventory | Graph, ExchangeOnline | 7 | 7 | 1 | 0 |
 | Licensing | Graph | 2 | 2 | 0 | 0 |
 | PowerBI | — | 0 | 0 | 0 | 0 |
 | PowerPlatform | — | 0 | 0 | 0 | 0 |
 | Security | Graph, ExchangeOnline, Purview | 4 | 4 | 2 | 3 |
-| SOC2 | Graph, Purview | 8 | 0 | 0 | 0 |
+| SOC2 | Graph, Purview | 8 | 1 | 0 | 0 |
 | Tenant | Graph | 5 | 5 | 0 | 0 |
 | ValueOpportunity | Graph | 1 | 0 | 0 | 0 |
 
@@ -154,6 +154,7 @@
 | Permission | Reason |
 |---|---|
 | `AccessReview.Read.All` | Access review definitions and schedules |
+| `Agreement.Read.All` | Terms of use agreements (Conditional Access terms of use) |
 | `Application.Read.All` | App registrations, service principals, OAuth permission grants |
 | `AuditLog.Read.All` | Sign-in logs and directory audit events |
 | `BackupRestore-Configuration.Read.All` | Microsoft 365 Backup service status and protection policies |
@@ -289,6 +290,12 @@
 - `SecurityAlert.Read.All`
 - `SecurityEvents.Read.All`
 - `User.Read.All`
+
+**Microsoft Graph application permissions** (app-only auth)
+
+| Permission | Reason |
+|---|---|
+| `SecurityAlert.Read.All` | Defender alerts for SOC 2 security monitoring evidence |
 
 ### Tenant
 
