@@ -45,6 +45,30 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 - **Registry fix.** `ENTRA-CLOUDADMIN-001` and `ENTRA-SSPR-002` are now marked
   as automated (`hasAutomatedCheck: true`), which matches what the collector does.
 
+### Fixed
+
+- **Power BI checks read their settings again.** The collector asked the Power
+  BI REST API for `admin/tenantSettings`, which returns 404 on every tenant, so
+  all 12 POWERBI checks showed Review. It now reads the Fabric admin API
+  (`GET https://api.fabric.microsoft.com/v1/admin/tenantsettings`), follows
+  `continuationToken`, reads `enabled`, and uses the correct setting names for
+  publish to web, R and Python visuals, sensitivity labels, external data sharing
+  and service principal profiles. When the settings can't be read, the checks
+  are Unknown and the collector is Partial, with an issues-log entry. Government
+  clouds report Unknown until their Fabric API host is confirmed (#1238).
+- **Every Partial collector is explained in the issues log.** A Partial
+  collector whose warning wasn't recognised (for example, Power Platform needing
+  app-only auth) or one run in a child process (Power BI) now gets an entry. A
+  Graph failure and the collector's own warning about it are listed once (#1239).
+- `ENTRA-SOD-001` no longer fails when no Privileged Role Administrator is
+  assigned. It passes with at least two Global Admins and no overlap (#1240).
+- `ENTRA-AUTHMETHOD-009` reads `companionAppAllowedState` from the beta
+  Microsoft Authenticator configuration (v1.0 doesn't return it). When the setting
+  can't be read, the check is Unknown, not Fail (#1241).
+- DNS SPF, DKIM and DMARC are NotApplicable on tenants whose only domains are
+  `onmicrosoft.com` / `onmicrosoft.us`. GCC High and DoD `onmicrosoft.us` domains
+  are no longer checked, which caused a false DMARC Fail (#1242).
+
 ## [3.0.0] - 2026-12-18
 
 Version 3.0 introduces a redesigned six-view report and changes what the
