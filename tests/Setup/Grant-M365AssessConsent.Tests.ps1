@@ -128,6 +128,22 @@ Describe 'PermissionDefinitions.ps1 - Data Tables' {
         $content | Should -Match 'RequiredGraphPermissions'
     }
 
+    It 'looks up Purview.ApplicationAccess on the Azure Purview service principal' {
+        # 00000007-0000-0ff1-ce00-000000000000 has no such role, so setup always said
+        # "role not found" (seen live, Dec 2026).
+        $content = Get-Content "$PSScriptRoot/../../src/M365-Assess/Setup/Grant-M365AssessConsent.ps1" -Raw
+        $content | Should -Match "purviewResourceAppId = '73c2949e-da2d-457a-9607-fcc665198967'"
+    }
+
+    It 'makes every permission grant a terminating error so a denied grant is counted as failed' {
+        # Graph SDK cmdlets write non-terminating errors by default: without -ErrorAction Stop
+        # a 403 slipped past the catch and was reported as Added (seen live, Dec 2026).
+        $content = Get-Content "$PSScriptRoot/../../src/M365-Assess/Setup/Grant-M365AssessConsent.ps1" -Raw
+        $calls = [regex]::Matches($content, '(?m)^\s*New-MgServicePrincipalAppRoleAssignment\s[^\r\n]*')
+        $calls.Count | Should -BeGreaterThan 0
+        foreach ($call in $calls) { $call.Value | Should -Match '-ErrorAction Stop' }
+    }
+
     It 'should define required EXO role groups constant in script' {
         $content = Get-Content "$PSScriptRoot/../../src/M365-Assess/Setup/PermissionDefinitions.ps1" -Raw
         $content | Should -Match 'RequiredExoRoleGroups'

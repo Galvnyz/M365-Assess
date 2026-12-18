@@ -396,7 +396,8 @@ Describe 'Get-TeamsSecurityConfig - external domain allow list' {
         function Get-CsTenantFederationConfiguration {
             [PSCustomObject]@{
                 AllowTeamsConsumer = $false; AllowTeamsConsumerInbound = $true
-                AllowFederatedUsers = $true; AllowPublicUsers = $false
+                # No AllowPublicUsers: current MicrosoftTeams builds stopped returning it.
+                AllowFederatedUsers = $true
                 AllowedDomains = [PSCustomObject]@{ AllowedDomain = @([PSCustomObject]@{ Domain = 'partner.example' }, [PSCustomObject]@{ Domain = 'vendor.example' }) }
             }
         }
@@ -408,6 +409,12 @@ Describe 'Get-TeamsSecurityConfig - external domain allow list' {
         $row = $settings | Where-Object Setting -EQ 'External Domain Access'
         $row.Status | Should -Be 'Pass'
         $row.CurrentValue | Should -Be 'Restricted to 2 domains'
+    }
+
+    It 'reports Skype interop as not applicable when Teams no longer returns it' {
+        $row = $settings | Where-Object Setting -EQ 'Skype for Business/Consumer Interop'
+        $row.Status | Should -Be 'NotApplicable'
+        $row.CurrentValue | Should -Match 'retired'
     }
 
     It 'passes inbound unmanaged chat when unmanaged accounts are off altogether' {

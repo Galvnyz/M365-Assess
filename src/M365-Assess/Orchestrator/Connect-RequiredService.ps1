@@ -30,6 +30,16 @@ function Connect-RequiredService {
             Write-AssessmentLog -Level WARN -Message 'MicrosoftTeams module not installed: Teams external access, meeting and messaging checks will be reported as not evaluated. Install-Module MicrosoftTeams -Scope CurrentUser' -Section $SectionName
             continue
         }
+        # No sign-in prompt for a workload the tenant isn't licensed for: the Teams
+        # collector already reports its checks as NotLicensed from the same plans.
+        if ($svc -eq 'Teams' -and $script:tenantLicenses -and $script:tenantLicenses.ActiveServicePlans.Count -gt 0) {
+            $teamsPlans = @('TEAMS1', 'TEAMS_GOV', 'TEAMS_AR_GCCHIGH', 'TEAMS_AR_DOD')
+            if (-not @($teamsPlans | Where-Object { $script:tenantLicenses.ActiveServicePlans.Contains($_) }).Count) {
+                $failedServices.Add($svc) | Out-Null
+                Write-AssessmentLog -Level INFO -Message 'No Teams service plan is active in this tenant: skipping the Microsoft Teams sign-in (Teams checks are reported as not licensed).' -Section $SectionName
+                continue
+            }
+        }
         Write-Host "    Connecting to $serviceDisplayName..." -ForegroundColor Yellow
         if (Get-Command -Name Update-ProgressStatus -ErrorAction SilentlyContinue) {
             Update-ProgressStatus -Message "Connecting to $serviceDisplayName..."
@@ -154,6 +164,7 @@ function Connect-RequiredService {
                     if (Test-Path -Path $licenseHelper) {
                         . $licenseHelper
                         $tenantLicenses = Resolve-TenantLicenses
+                        $script:tenantLicenses = $tenantLicenses
                         if ($tenantLicenses -and $tenantLicenses.ActiveServicePlans.Count -gt 0) {
                             # Re-initialize progress with license data for accurate check gating
                             if (Get-Command -Name Initialize-CheckProgress -ErrorAction SilentlyContinue) {

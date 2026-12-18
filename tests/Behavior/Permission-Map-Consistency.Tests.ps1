@@ -65,4 +65,16 @@ Describe 'Copilot policy settings delegated scope' {
     It 'Requests CopilotPolicySettings.Read for the Identity section, which the Copilot policy checks read' {
         $script:maps.SectionScopeMap.Identity | Should -Contain 'CopilotPolicySettings.Read'
     }
+
+    It 'Grant-M365AssessConsent grants every app-only scope the assessment checks for' {
+        # The startup scope check warned about Agreement.Read.All on a freshly configured
+        # app because the setup list had drifted from SectionScopeMap (Dec 2026).
+        . "$PSScriptRoot/../../src/M365-Assess/Setup/PermissionDefinitions.ps1"
+        $granted = @($script:RequiredGraphPermissions | ForEach-Object { $_.Name })
+        # Delegated-only scopes: they have no application permission to grant.
+        $delegatedOnly = @('CopilotPolicySettings.Read')
+        $checked = @($script:maps.SectionScopeMap.Values | ForEach-Object { $_ }) | Sort-Object -Unique
+        $missing = @($checked | Where-Object { $_ -notin $granted -and $_ -notin $delegatedOnly })
+        $missing | Should -BeNullOrEmpty -Because 'Grant-M365AssessConsent must add every scope the assessment requires'
+    }
 }

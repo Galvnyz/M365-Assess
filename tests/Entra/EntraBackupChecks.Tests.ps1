@@ -16,19 +16,22 @@ Describe 'EntraBackupChecks (#1097)' {
             param(
                 [string]$Service = 'enabled',
                 [object]$Policies = @{ SharePoint = 1; Exchange = 0; OneDrive = 0 },
-                [string]$Environment = 'Global'
+                [string]$Environment = 'Global',
+                [string]$AuthType = 'AppOnly'
             )
             $script:fxService = $Service
             $script:fxPolicies = $Policies
             $script:fxEnvironment = $Environment
+            $script:fxAuthType = $AuthType
 
             # Local stub: the check is dot-sourced below, so it resolves this one.
-            function Get-MgContext { [CmdletBinding()] param() [PSCustomObject]@{ AuthType = 'AppOnly'; Environment = $script:fxEnvironment } }
+            function Get-MgContext { [CmdletBinding()] param() [PSCustomObject]@{ AuthType = $script:fxAuthType; Environment = $script:fxEnvironment } }
             Mock Invoke-MgGraphRequest {
                 param($Method, $Uri)
                 if ($Uri -like '*/solutions/backupRestore') {
                     switch ($script:fxService) {
                         'AppNotRegistered' { throw 'Response status code does not indicate success: Forbidden (Forbidden). {"error":{"code":"AppNotRegistered","message":"Service app is not found. Please register this service app"}}' }
+                        'DelegatedDenied'  { throw 'Response status code does not indicate success: Forbidden (Forbidden). {"error":{"code":"UnknownError","message":""}}' }
                         'Denied'           { throw 'Response status code does not indicate success: Forbidden (Forbidden).' }
                     }
                     return @{ serviceStatus = @{ status = $script:fxService } }
@@ -75,6 +78,13 @@ Describe 'EntraBackupChecks (#1097)' {
     It 'registers an evidence gap with the permission when the read is denied' {
         $null = Invoke-BackupCheck -Service Denied
         $script:lastGaps['BACKUP-ENABLED-001'][0].PermissionRequired | Should -Be 'BackupRestore-Configuration.Read.All'
+    }
+
+    It 'tells an interactive run to use app-only auth when Backup refuses a delegated read' {
+        $null = Invoke-BackupCheck -Service DelegatedDenied -AuthType Delegated
+        $gap = $script:lastGaps['BACKUP-ENABLED-001'][0]
+        $gap.Reason | Should -Match 'app-only'
+        $gap.Reason | Should -Match 'certificate profile'
     }
 
     It 'does not pass when the protection policies cannot be read' {
