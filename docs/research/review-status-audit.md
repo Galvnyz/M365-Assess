@@ -69,6 +69,10 @@ For each emission site, the question is one of three things:
 - **ENTRA-SSPR-004 to ENTRA-SSPR-007 Review emission** (#1151, ceiling 92 -> 93): CIS v7 5.2.4.2-5.2.4.5 (two reset methods, registration and re-confirmation, user and admin reset notifications) live in SSPR properties that have no Microsoft Graph read API, like 5.2.4.1. One loop emits all four as Review with the portal path. Genuine limitation.
 - **SPO-SWAY-001 Review emission** (#1124, ceiling 91 -> 92): the Sway "share outside your organization" switch lives in the Microsoft 365 admin center org settings and has no Graph, SharePoint or Exchange API, so the check always emits Review with the admin-center path. Genuine limitation. The other #1124 checks compute their status (TEAMS-GUEST-001 and DEFENDER-CLOUDAPPS-001 emit Review only when the setting is on or licensed and needs a human look; DEFENDER-CLOUDAPPS-001 reports `NotLicensed` without the Cloud Apps plan and an evidence gap when licences can't be read).
 
+### Converted from Review (December 2026)
+
+- **ENTRA-DEVICE-006, ENTRA-ORGSETTING-003, ENTRA-ORGSETTING-004, TEAMS-APPS-002**: these used to always emit Review, but each had a read path. `ENTRA-DEVICE-006` reads `authorizationPolicy.defaultUserRolePermissions.allowedToReadBitlockerKeysForOwnedDevice`. `ENTRA-ORGSETTING-003` reads the `accountEnabled` value of service principal `c1f33bc0-bdb4-4248-ba9b-096807ddb43e`. `ENTRA-ORGSETTING-004` reads Exchange `BookingsEnabled` and `BookingsMailboxCreationEnabled`. `TEAMS-APPS-002` reads `Get-M365UnifiedTenantSettings` GlobalApp/PrivateApp, or the Global app permission policy on older modules. A failed read registers an evidence gap (Unknown). `ENTRA-ORGSETTING-002` duplicated `FORMS-CONFIG-004` and is excluded at sync. Review ceiling lowered from 97 to 92.
+
 ### Triage pending (representative — not exhaustive)
 
 - `EntraPasswordAuthChecks.ps1` — 9 Review emissions (was 8; ENTRA-PASSWORD-001 now emits Review instead of Fail when Graph returns no `passwordValidityPeriodInDays` for a verified domain, typically a federated one whose identity provider owns password policy, #1076. Fits the existing ceiling of 70).
@@ -77,7 +81,7 @@ For each emission site, the question is one of three things:
 
 ## Lock-down regression
 
-`tests/Behavior/Status-Emission-Audit.Tests.ps1` asserts the count of Review / Unknown / Skipped emissions stays at or below the current ceiling (97 / 36 / 27 as of 2026-12-16, #1050, #1123, #1124, #1150, #1151, #1141-#1143). The scan matches both `Status = 'X'` and the `-Status 'X'` parameter form, and leaves out the shared helpers that choose Unknown centrally from structured input (`Common/SecurityConfigHelper.ps1`, `Common/Get-CollectionCoverage.ps1`, `Orchestrator/Get-NotEvaluatedResult.ps1`). When a new per-site emission is added the test fails, forcing the contributor to:
+`tests/Behavior/Status-Emission-Audit.Tests.ps1` asserts the count of Review / Unknown / Skipped emissions stays at or below the current ceiling (92 / 36 / 27 as of 2026-12-18, #1050, #1123, #1124, #1150, #1151, #1141-#1143). The scan matches both `Status = 'X'` and the `-Status 'X'` parameter form, and leaves out the shared helpers that choose Unknown centrally from structured input (`Common/SecurityConfigHelper.ps1`, `Common/Get-CollectionCoverage.ps1`, `Orchestrator/Get-NotEvaluatedResult.ps1`). When a new per-site emission is added the test fails, forcing the contributor to:
 
 1. Justify the new emission (genuine limitation? collector bug?)
 2. Update this doc to add the new site to the audit catalogue

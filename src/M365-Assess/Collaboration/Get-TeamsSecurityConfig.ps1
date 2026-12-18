@@ -543,18 +543,80 @@ catch {
 } }
 
 # ------------------------------------------------------------------
-# Teams App Permission Policies (CIS 8.4.1 - Review)
+# Teams app availability for third-party and custom apps (CIS 8.4.1)
+#   Tenants on unified app management keep the org-wide "Let users install
+#   and use available apps by default" toggles in Get-M365UnifiedTenantSettings
+#   (GlobalApp = third-party, PrivateApp = custom; SettingValue All or None).
+#   Older MicrosoftTeams modules lack that cmdlet, so fall back to the Global
+#   app permission policy (GlobalCatalogAppsType / PrivateCatalogAppsType).
 # ------------------------------------------------------------------
-$settingParams = @{
-    Category         = 'Teams Apps'
-    Setting          = 'Third-Party App Permission Policies'
-    CurrentValue     = 'Cannot be fully checked via API'
-    RecommendedValue = 'Block third-party apps or restrict to approved list'
-    Status           = 'Review'
-    CheckId          = 'TEAMS-APPS-002'
-    Remediation      = 'Teams admin center > Teams apps > Permission policies > Org-wide app settings > Third-party apps > Off (or restrict to approved apps).'
+$appSettingName = @{ 'TEAMS-APPS-002' = 'Third-Party App Permission Policies' }
+$appRemediation = 'Teams admin center > Teams apps > Manage apps > Actions > Org-wide app settings: turn "Let users install and use available apps by default" Off for Third-party apps and Custom apps, then allow approved apps one by one.'
+$appVerdict = $null
+$appGapReason = $null
+if (Get-Command -Name 'Get-M365UnifiedTenantSettings' -ErrorAction SilentlyContinue) {
+    try {
+        $unified = @(Get-M365UnifiedTenantSettings -SettingNames 'GlobalApp', 'PrivateApp' -ErrorAction Stop)
+        $thirdParty = ($unified | Where-Object { $_.SettingName -eq 'GlobalApp' } | Select-Object -First 1).SettingValue
+        $custom = ($unified | Where-Object { $_.SettingName -eq 'PrivateApp' } | Select-Object -First 1).SettingValue
+        if ($thirdParty -and $custom) {
+            $appVerdict = @{
+                Value    = "Third-party apps available by default: $thirdParty; custom apps available by default: $custom"
+                Blocked  = ($thirdParty -eq 'None') -and ($custom -eq 'None')
+                Source   = 'Get-M365UnifiedTenantSettings'
+                Required = @{ 'GlobalApp' = $thirdParty; 'PrivateApp' = $custom }
+            }
+        }
+        else { $appGapReason = 'Get-M365UnifiedTenantSettings returned no GlobalApp/PrivateApp setting' }
+    }
+    catch { $appGapReason = "Get-M365UnifiedTenantSettings failed: $($_.Exception.Message)" }
 }
-Add-Setting @settingParams
+if (-not $appVerdict -and (Get-Command -Name 'Get-CsTeamsAppPermissionPolicy' -ErrorAction SilentlyContinue)) {
+    try {
+        $permPolicy = @(Get-CsTeamsAppPermissionPolicy -Identity 'Global' -ErrorAction Stop)[0]
+        $globalType = Get-TeamsProperty $permPolicy 'GlobalCatalogAppsType'
+        $privateType = Get-TeamsProperty $permPolicy 'PrivateCatalogAppsType'
+        if ($globalType -and $privateType) {
+            $appVerdict = @{
+                Value    = "Global app permission policy: third-party $globalType; custom $privateType"
+                Blocked  = ($globalType -eq 'AllowedAppList') -and ($privateType -eq 'AllowedAppList')
+                Source   = 'Get-CsTeamsAppPermissionPolicy -Identity Global'
+                Required = @{ 'GlobalCatalogAppsType' = $globalType; 'PrivateCatalogAppsType' = $privateType }
+            }
+            $appGapReason = $null
+        }
+        elseif (-not $appGapReason) { $appGapReason = 'The Global app permission policy returned no catalog settings' }
+    }
+    catch { if (-not $appGapReason) { $appGapReason = "Get-CsTeamsAppPermissionPolicy failed: $($_.Exception.Message)" } }
+}
+if ($appVerdict) {
+    $settingParams = @{
+        Category           = 'Teams Apps'
+        Setting            = 'Third-Party App Permission Policies'
+        CurrentValue       = $appVerdict.Value
+        RecommendedValue   = 'Third-party and custom apps off by default; approved apps allowed individually'
+        Status             = $(if ($appVerdict.Blocked) { 'Pass' } else { 'Fail' })
+        CheckId            = 'TEAMS-APPS-002'
+        Remediation        = $appRemediation
+        RequiredValue      = $appVerdict.Required
+        EvidenceSource     = $appVerdict.Source
+        PermissionRequired = 'Teams Administrator or Global Reader (MicrosoftTeams PowerShell)'
+    }
+    Add-Setting @settingParams
+}
+else {
+    if (-not $appGapReason) { $appGapReason = 'Neither Get-M365UnifiedTenantSettings nor Get-CsTeamsAppPermissionPolicy is available: the MicrosoftTeams PowerShell module is not installed or was not connected for this run.' }
+    $appGapParams = @{
+        Source             = 'Teams org-wide app settings'
+        Reason             = $appGapReason
+        CheckId            = 'TEAMS-APPS-002'
+        Category           = 'Teams Apps'
+        SettingName        = $appSettingName
+        EvidenceSource     = 'Get-M365UnifiedTenantSettings; Get-CsTeamsAppPermissionPolicy'
+        PermissionRequired = 'Teams Administrator or Global Reader (MicrosoftTeams PowerShell)'
+    }
+    Register-EvidenceGap @appGapParams
+}
 
 # ------------------------------------------------------------------
 # Teams Report a Security Concern (CIS 8.6.1)

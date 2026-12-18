@@ -77,6 +77,14 @@ Describe 'Get-TeamsSecurityConfig' {
             param($Identity)
             [PSCustomObject]@{ AllowSecurityEndUserReporting = $true }
         }
+        # Unified app management org-wide settings: third-party and custom apps off
+        function Get-M365UnifiedTenantSettings {
+            param([string[]]$SettingNames)
+            @(
+                [PSCustomObject]@{ SettingName = 'GlobalApp'; SettingValue = 'None' }
+                [PSCustomObject]@{ SettingName = 'PrivateApp'; SettingValue = 'None' }
+            )
+        }
 
         # Run the collector by dot-sourcing it
         . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
@@ -184,6 +192,12 @@ Describe 'Get-TeamsSecurityConfig' {
         $categories.Count | Should -BeGreaterOrEqual 3
     }
 
+    It 'Third-party and custom apps pass when both are off by default (CIS 8.4.1)' {
+        $row = $settings | Where-Object Setting -EQ 'Third-Party App Permission Policies'
+        $row.Status | Should -Be 'Pass'
+        $row.CurrentValue | Should -Be 'Third-party apps available by default: None; custom apps available by default: None'
+    }
+
     It 'Report a security concern passes when the Global messaging policy allows it' {
         ($settings | Where-Object Setting -EQ 'Report a Security Concern Enabled').Status | Should -Be 'Pass'
     }
@@ -283,6 +297,12 @@ Describe 'Get-TeamsSecurityConfig - Teams PowerShell not available' {
         Should -Invoke Invoke-MgGraphRequest -Times 0 -Exactly -ParameterFilter { $Uri -match 'teamsClientConfiguration|teamsMeetingPolicy' }
     }
 
+    It 'reports the app availability check as not evaluated without the module' {
+        $row = $settings | Where-Object { $_.CheckId -like 'TEAMS-APPS-002*' }
+        $row.Status | Should -Be 'Unknown'
+        $row.Limitations | Should -Match 'MicrosoftTeams'
+    }
+
     It 'still runs checks from Graph endpoints that work (teamsAppSettings -> Pass)' {
         $apps = $settings | Where-Object { $_.CheckId -like 'TEAMS-APPS-001*' }
         $apps | Should -Not -BeNullOrEmpty
@@ -343,6 +363,12 @@ Describe 'Get-TeamsSecurityConfig - insecure Teams PowerShell settings' {
             param($Identity)
             [PSCustomObject]@{ AllowSecurityEndUserReporting = $false }
         }
+        # Older module without Get-M365UnifiedTenantSettings: the Global app
+        # permission policy is read instead.
+        function Get-CsTeamsAppPermissionPolicy {
+            param($Identity)
+            [PSCustomObject]@{ GlobalCatalogAppsType = 'BlockedAppList'; PrivateCatalogAppsType = 'AllowedAppList' }
+        }
 
         . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
         . "$PSScriptRoot/../../src/M365-Assess/Collaboration/Get-TeamsSecurityConfig.ps1"
@@ -367,6 +393,7 @@ Describe 'Get-TeamsSecurityConfig - insecure Teams PowerShell settings' {
         @{ Setting = 'Cloud Recording'; Expected = 'Fail' }
         @{ Setting = 'Report a Security Concern Enabled'; Expected = 'Fail' }
         @{ Setting = 'Chat Resource-Specific Consent'; Expected = 'Review' }
+        @{ Setting = 'Third-Party App Permission Policies'; Expected = 'Fail' }
     ) {
         $row = @($settings | Where-Object { $_.Setting -eq $Setting })
         $row.Count | Should -Be 1

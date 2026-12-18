@@ -15,6 +15,26 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
   the existing `Policy.Read.All` permission. Delegated runs need Global Reader or
   Authentication Policy Administrator. Tenants with more than 10,000 enabled
   accounts get a verified Fail or an Unknown, never an unverified Pass.
+- **Four more manual checks now read their setting.** Each used to report
+  Review with a portal path.
+  - `ENTRA-DEVICE-006` (CIS 5.1.4.6) reads
+    `authorizationPolicy.defaultUserRolePermissions.allowedToReadBitlockerKeysForOwnedDevice`.
+  - `ENTRA-ORGSETTING-003` (CIS 1.3.7) checks whether the "Microsoft 365 third
+    party storage" service principal is disabled. When the service principal
+    doesn't exist, the default applies and third-party storage is allowed.
+  - `ENTRA-ORGSETTING-004` (CIS 1.3.9) is now read by the Exchange collector from
+    `Get-OrganizationConfig` (`BookingsEnabled`) and the default OWA mailbox
+    policy (`BookingsMailboxCreationEnabled`).
+  - `TEAMS-APPS-002` (CIS 8.4.1) reads the org-wide third-party and custom app
+    settings from `Get-M365UnifiedTenantSettings`. Older MicrosoftTeams modules
+    fall back to the Global app permission policy.
+
+  A read that fails reports Unknown, not Review. No new permissions are needed.
+- **`ENTRA-ORGSETTING-002` is retired as a duplicate.** CIS 1.3.5 (Forms
+  internal phishing protection) is already checked by `FORMS-CONFIG-004`, so the
+  Review-only copy is now in `sync-scope.json` `excludedCheckIds`.
+- **Registry fix.** `ENTRA-CLOUDADMIN-001` and `ENTRA-SSPR-002` are now marked
+  as automated (`hasAutomatedCheck: true`), which matches what the collector does.
 
 ## [3.0.0] - 2026-12-18
 

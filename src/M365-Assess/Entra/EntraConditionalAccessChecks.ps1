@@ -184,21 +184,45 @@ try {
             Remediation      = 'Entra admin center > Devices > Device settings > Enable Microsoft Entra Local Administrator Password Solution (LAPS) > Yes.'
         }
         Add-Setting @settingParams
-
-        # CIS 5.1.4.6 -- BitLocker recovery key restricted
-        # Beta API may expose this via deviceRegistrationPolicy or directorySettings
-        $settingParams = @{
-            Category         = 'Device Management'
-            Setting          = 'BitLocker Recovery Key Restriction'
-            CurrentValue     = 'Review -- verify users cannot read own BitLocker keys'
-            RecommendedValue = 'Users restricted from recovering BitLocker keys'
-            Status           = 'Review'
-            CheckId          = 'ENTRA-DEVICE-006'
-            Remediation      = 'Entra admin center > Devices > Device settings > Restrict users from recovering the BitLocker key(s) for their owned devices > Yes.'
-        }
-        Add-Setting @settingParams
     }
 }
 catch {
     Write-Warning "Could not check extended device registration settings: $_"
+}
+
+# ------------------------------------------------------------------
+# CIS 5.1.4.6 -- Users restricted from recovering their own BitLocker keys.
+# Read from authorizationPolicy.defaultUserRolePermissions
+# .allowedToReadBitlockerKeysForOwnedDevice ($authPolicy, fetched once by
+# Get-EntraSecurityConfig.ps1). Pass only when it is explicitly false.
+# ------------------------------------------------------------------
+$bitlockerPerms = if ($authPolicy) { $authPolicy['defaultUserRolePermissions'] } else { $null }
+$bitlockerRead = if ($bitlockerPerms) { $bitlockerPerms['allowedToReadBitlockerKeysForOwnedDevice'] } else { $null }
+if ($null -eq $bitlockerRead) {
+    $reason = if ($authPolicy) { 'allowedToReadBitlockerKeysForOwnedDevice was not returned' } else { 'authorization policy could not be read' }
+    $gapParams = @{
+        Source             = 'Authorization policy (BitLocker key read permission)'
+        Reason             = $reason
+        CheckId            = 'ENTRA-DEVICE-006'
+        Category           = 'Device Management'
+        SettingName        = @{ 'ENTRA-DEVICE-006' = 'BitLocker Recovery Key Restriction' }
+        EvidenceSource     = '/v1.0/policies/authorizationPolicy'
+        PermissionRequired = 'Policy.Read.All'
+    }
+    Register-EvidenceGap @gapParams
+}
+else {
+    $settingParams = @{
+        Category           = 'Device Management'
+        Setting            = 'BitLocker Recovery Key Restriction'
+        CurrentValue       = $(if ($bitlockerRead) { 'Users can read BitLocker keys for their own devices' } else { 'Users restricted from recovering BitLocker keys' })
+        RecommendedValue   = 'Users restricted from recovering BitLocker keys'
+        Status             = $(if ($bitlockerRead) { 'Fail' } else { 'Pass' })
+        CheckId            = 'ENTRA-DEVICE-006'
+        Remediation        = 'Entra admin center > Devices > Device settings > Restrict users from recovering the BitLocker key(s) for their owned devices > Yes.'
+        RequiredValue      = @{ 'defaultUserRolePermissions.allowedToReadBitlockerKeysForOwnedDevice' = $bitlockerRead }
+        EvidenceSource     = '/v1.0/policies/authorizationPolicy'
+        PermissionRequired = 'Policy.Read.All'
+    }
+    Add-Setting @settingParams
 }

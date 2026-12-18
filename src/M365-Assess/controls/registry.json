@@ -16846,7 +16846,7 @@
       "checkId": "ENTRA-ORGSETTING-004",
       "name": "Ensure shared bookings pages are restricted to select users",
       "category": "ORGSETTING",
-      "collector": "Entra",
+      "collector": "ExchangeOnline",
       "hasAutomatedCheck": true,
       "licensing": {
         "minimum": "E3"
@@ -21380,7 +21380,7 @@
       "name": "Ensure Administrative accounts are cloud-only",
       "category": "CLOUDADMIN",
       "collector": "Entra",
-      "hasAutomatedCheck": false,
+      "hasAutomatedCheck": true,
       "licensing": {
         "minimum": "E3"
       },
@@ -23875,7 +23875,7 @@
       "name": "SSPR enabled for admin accounts",
       "category": "SSPR",
       "collector": "Entra",
-      "hasAutomatedCheck": false,
+      "hasAutomatedCheck": true,
       "licensing": {
         "minimum": "E3"
       },
@@ -70369,243 +70369,6 @@
         "defender",
         "email",
         "endpoint-security",
-        "identity"
-      ]
-    },
-    {
-      "checkId": "ENTRA-ORGSETTING-002",
-      "name": "Ensure internal phishing protection for Forms is enabled",
-      "category": "ORGSETTING",
-      "collector": "Entra",
-      "hasAutomatedCheck": true,
-      "licensing": {
-        "minimum": "E3"
-      },
-      "scf": {
-        "primaryControlId": "END-08",
-        "domain": "Endpoint Security",
-        "controlName": "Does the organization utilize anti-phishing and spam protection technologies to detect and take action on unsolicited messages transported by electronic mail?",
-        "controlDescription": "Does the organization utilize anti-phishing and spam protection technologies to detect and take action on unsolicited messages transported by electronic mail?",
-        "relativeWeighting": 10,
-        "csfFunction": "Protect",
-        "maturityLevels": {
-          "cmm0_notPerformed": false,
-          "cmm1_informal": false,
-          "cmm2_planned": false,
-          "cmm3_defined": false,
-          "cmm4_controlled": false,
-          "cmm5_improving": false
-        },
-        "assessmentObjectives": [
-          {
-            "aoId": "END-08_A01",
-            "text": "spam protection mechanisms are employed at system entry points to detect unsolicited messages."
-          },
-          {
-            "aoId": "END-08_A02",
-            "text": "spam protection mechanisms are employed at system entry points to act on unsolicited messages."
-          },
-          {
-            "aoId": "END-08_A03",
-            "text": "spam protection mechanisms are employed at system exit points to detect unsolicited messages."
-          },
-          {
-            "aoId": "END-08_A04",
-            "text": "spam protection mechanisms are employed at system exit points to act on unsolicited messages."
-          }
-        ],
-        "risks": [
-          "R-AC-1",
-          "R-AC-2",
-          "R-AC-3",
-          "R-AC-4",
-          "R-AM-1",
-          "R-AM-2",
-          "R-AM-3",
-          "R-BC-1",
-          "R-BC-2",
-          "R-BC-3",
-          "R-BC-4",
-          "R-BC-5",
-          "R-EX-1",
-          "R-EX-2",
-          "R-EX-3",
-          "R-EX-4",
-          "R-EX-5",
-          "R-EX-6",
-          "R-EX-7",
-          "R-GV-1",
-          "R-GV-2",
-          "R-GV-3",
-          "R-GV-4",
-          "R-GV-5",
-          "R-GV-6",
-          "R-GV-7",
-          "R-GV-8",
-          "R-IR-1",
-          "R-IR-2",
-          "R-IR-3",
-          "R-IR-4",
-          "R-SA-1",
-          "R-SC-1",
-          "R-SC-2",
-          "R-SC-3",
-          "R-SC-4",
-          "R-SC-5",
-          "R-SC-6"
-        ],
-        "threats": [
-          "MT-1",
-          "MT-10",
-          "MT-11",
-          "MT-12",
-          "MT-13",
-          "MT-14",
-          "MT-15",
-          "MT-2",
-          "MT-24",
-          "MT-25",
-          "MT-27",
-          "MT-7",
-          "MT-8",
-          "MT-9",
-          "NT-7"
-        ]
-      },
-      "frameworks": {
-        "cis-controls-v8": {
-          "controlId": "9.0;9.6;9.7"
-        },
-        "fedramp": {
-          "controlId": "SI-08"
-        },
-        "mitre-attack": {
-          "controlId": "T1137;T1137.001;T1137.002;T1137.003;T1137.004;T1137.005;T1137.006;T1204;T1204.001;T1204.002;T1204.003;T1221;T1566;T1566.001;T1566.002;T1566.003;T1598;T1598.001;T1598.002;T1598.003"
-        },
-        "nist-800-53": {
-          "controlId": "SI-3;AT-2(3);SI-08",
-          "profiles": [
-            "Moderate",
-            "High"
-          ],
-          "title": "Malicious Code Protection; Social Engineering and Mining"
-        },
-        "pci-dss": {
-          "controlId": "5.4;5.4.1"
-        },
-        "cis-m365-v6": {
-          "controlId": "1.3.5",
-          "title": "Ensure internal phishing protection for Forms is enabled",
-          "profiles": [
-            "E3-L1",
-            "E5-L1"
-          ],
-          "sectionNumber": 1,
-          "assessmentStatus": "Automated",
-          "defaultValue": "Internal Phishing Protection is enabled.",
-          "cisSafeguardsByVersion": {
-            "v8": {
-              "ig1": [
-                "10.1"
-              ],
-              "ig2": [
-                "14.2"
-              ],
-              "applicableIGs": [
-                "IG1",
-                "IG2",
-                "IG3"
-              ]
-            }
-          },
-          "references": [
-            {
-              "url": "https://learn.microsoft.com/en-US/microsoft-forms/administrator-settings-microsoft-forms"
-            },
-            {
-              "url": "https://learn.microsoft.com/en-US/microsoft-forms/review-unblock-forms-users-detected-blocked-potential-phishing"
-            }
-          ]
-        },
-        "cis-m365-v7": {
-          "controlId": "1.3.5",
-          "title": "Ensure internal phishing protection for Forms is enabled",
-          "profiles": [
-            "E3-L1",
-            "E5-L1"
-          ],
-          "sectionNumber": 1,
-          "assessmentStatus": "Automated",
-          "defaultValue": "Internal Phishing Protection is enabled.",
-          "cisSafeguardsByVersion": {
-            "v8": {
-              "ig1": [
-                "10.1"
-              ],
-              "ig2": [
-                "14.2"
-              ],
-              "applicableIGs": [
-                "IG1",
-                "IG2",
-                "IG3"
-              ]
-            }
-          },
-          "references": [
-            {
-              "url": "https://learn.microsoft.com/en-US/microsoft-forms/administrator-settings-microsoft-forms"
-            },
-            {
-              "url": "https://learn.microsoft.com/en-US/microsoft-forms/review-unblock-forms-users-detected-blocked-potential-phishing"
-            }
-          ]
-        },
-        "nist-csf": {
-          "controlId": "DE.CM-09",
-          "title": "Computing hardware and software, runtime environments, and their data are monitored to find potentially adverse events",
-          "source": "manual-override"
-        },
-        "soc2": {
-          "controlId": "CC6.8;CC7.1",
-          "title": "Prevention and Detection of Unauthorized Software; Detection and Monitoring of New Vulnerabilities",
-          "source": "manual-override"
-        }
-      },
-      "impactRating": {
-        "severity": "Low",
-        "rationale": "Failure to utilize anti-phishing and spam protection technologies to detect and take action on unsolicited messages transported by electronic mail exposes the tenant to: Inability to maintain individual accountability, Improper assignment of privileged functions, Privilege.",
-        "scfWeighting": 10
-      },
-      "effort": {
-        "complexity": 2,
-        "isPhased": false,
-        "phaseCount": 1,
-        "disruptionRisk": false
-      },
-      "remediation": {
-        "portal": {
-          "path": "M365 admin center > Settings > Org settings > Microsoft Forms > ensure internal phishing protection is enabled",
-          "steps": [
-            "M365 admin center",
-            "Settings",
-            "Org settings",
-            "Microsoft Forms",
-            "ensure internal phishing protection is enabled"
-          ]
-        }
-      },
-      "impact": "Without Forms phishing protection, internal phishing forms can successfully collect credentials or sensitive data from employees without automatic detection. Incidents typically surface only after post-incident investigation.",
-      "rationale": "Microsoft Forms can be used to collect credentials and sensitive information via phishing. Enabling internal phishing protection causes Forms to detect suspicious patterns and warn users before submitting data, reducing the risk of internal phishing campaigns.",
-      "references": [
-        {
-          "url": "https://learn.microsoft.com/en-us/entra/identity/users/users-restrict-guest-permissions",
-          "title": "Microsoft Learn — Restrict guest access permissions in Microsoft Entra ID"
-        }
-      ],
-      "tags": [
-        "endpoint-security",
-        "entra-id",
         "identity"
       ]
     },

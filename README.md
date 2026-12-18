@@ -19,7 +19,7 @@
 **M365 Assess** checks your Microsoft 365 tenant from PowerShell without changing its settings. Open the offline report to see what needs attention first, inspect the evidence behind a finding, and decide which fixes to tackle next.
 
 <!-- registry-stats:summary:begin -->
-**321 security checks** · **20 compliance frameworks** · [Explore coverage](https://github.com/Galvnyz/M365-Assess/wiki/Coverage)
+**320 security checks** · **20 compliance frameworks** · [Explore coverage](https://github.com/Galvnyz/M365-Assess/wiki/Coverage)
 <!-- registry-stats:summary:end -->
 
 ## Get started
