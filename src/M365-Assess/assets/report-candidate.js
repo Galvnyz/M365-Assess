@@ -2666,6 +2666,84 @@ function BriefAreas({
     className: "brief-stat-grid"
   }, domains.map(domain => detail(domain || 'Unspecified domain', model.byDomain(domain)))));
 }
+
+// Compromise indicator events arrive as generic rows (Time, Actor, Target,
+// Detail, ...). These helpers turn them into a table a person can scan:
+// UTC times in one format, newest first, and no column that is empty,
+// identical on every row, or only repeats what the Detail sentence says.
+const HUNT_LABELS = {
+  Time: 'Time (UTC)',
+  Detail: 'What happened',
+  Actor: 'Done by',
+  Target: 'Target',
+  IpAddress: 'IP address'
+};
+const HUNT_ORDER = ['Time', 'Detail', 'Actor', 'Target', 'IpAddress'];
+function huntTime(value) {
+  const text = String(value ?? '').trim();
+  if (!text) return null;
+  let ms = NaN;
+  const iso = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(text);
+  // Older collectors wrote US-format UTC with no zone marker.
+  const us = text.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})\s+(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM)?$/i);
+  if (iso) ms = Date.parse(/(Z|[+-]\d{2}:?\d{2})$/i.test(text) ? text : text.replace(' ', 'T') + 'Z');else if (us) {
+    let hour = Number(us[4]) % (us[7] ? 12 : 24);
+    if (us[7]?.toUpperCase() === 'PM') hour += 12;
+    ms = Date.UTC(Number(us[3]), Number(us[1]) - 1, Number(us[2]), hour, Number(us[5]), Number(us[6] || 0));
+  }
+  return Number.isFinite(ms) ? ms : null;
+}
+const huntStamp = ms => new Date(ms).toISOString().slice(0, 16).replace('T', ' ');
+function huntTable(samples) {
+  const rows = samples.filter(s => s && typeof s === 'object');
+  const text = (row, key) => String(row?.[key] ?? '').trim();
+  const keys = [...new Set(rows.flatMap(Object.keys))].sort((a, b) => (HUNT_ORDER.indexOf(a) + 1 || 99) - (HUNT_ORDER.indexOf(b) + 1 || 99));
+  const same = [];
+  const columns = keys.filter(key => {
+    const values = rows.map(row => text(row, key));
+    if (values.every(v => !v)) return false;
+    if (key !== 'Time' && key !== 'Detail' && rows.length > 1 && values.every(v => v === values[0])) {
+      same.push([HUNT_LABELS[key] || key, values[0]]);
+      return false;
+    }
+    if (key === 'Target' && keys.includes('Detail')) {
+      const covered = rows.every(row => text(row, 'Target').split(/,\s*/).filter(Boolean).every(part => text(row, 'Detail').includes(part.replace(/^(application|service principal) /, '').replace(/^'|'$/g, ''))));
+      if (covered) return false;
+    }
+    return true;
+  });
+  const times = rows.map(row => huntTime(row.Time));
+  const order = rows.map((row, i) => i);
+  if (times.every(t => t !== null)) order.sort((a, b) => times[b] - times[a]);
+  return {
+    columns,
+    same,
+    rows: order.map(i => columns.map(key => key === 'Time' && times[i] !== null ? huntStamp(times[i]) : text(rows[i], key)))
+  };
+}
+function huntParse(row) {
+  let evidence = row.evidence?.raw;
+  for (let i = 0; i < 2 && typeof evidence === 'string'; i++) {
+    try {
+      evidence = JSON.parse(evidence);
+    } catch {
+      evidence = null;
+    }
+  }
+  return evidence && typeof evidence === 'object' ? evidence : null;
+}
+
+// One plain sentence for what the check found and how much it examined.
+function huntHeadline(row, evidence, total) {
+  const coverage = evidence?.coverage;
+  const span = evidence?.window ? String(evidence.window) : '';
+  const scope = !span ? '' : /^(the|in) /.test(span) ? ' in ' + span.replace(/^in /, '') : ' in the ' + span;
+  let found;
+  if (row.status === 'Pass') found = 'Nothing found' + scope + '.';else if (total !== null && total > 0) found = total + (total === 1 ? ' event' : ' events') + ' found' + scope + '.';else return row.current;
+  if (!coverage || !Number.isFinite(coverage.total) || !coverage.scope) return found;
+  const examined = coverage.complete ? coverage.total === 1 ? 'Coverage was complete.' : 'Examined all ' + coverage.total + ' ' + coverage.scope + '.' : 'Examined only ' + coverage.examined + ' of ' + coverage.total + ' ' + coverage.scope + ', so more may exist.';
+  return found + ' ' + examined;
+}
 function Investigation({
   hunt,
   openFinding,
@@ -2687,24 +2765,42 @@ function Investigation({
       samples,
       total
     } = ReportBriefing.events(row);
-    const keys = [...new Set(samples.flatMap(s => Object.keys(s || {})))];
+    const evidence = huntParse(row);
+    const table = huntTable(samples);
+    const flagged = row.status === 'Fail' || row.status === 'Warning';
     return /*#__PURE__*/React.createElement("details", {
       key: row.instanceId,
-      className: "card",
+      className: "card hunt-card",
       open: row.status !== 'Pass'
-    }, /*#__PURE__*/React.createElement("summary", null, row.status, " · ", row.setting), /*#__PURE__*/React.createElement("p", null, row.checkId, " · ", row.severity, " · ", row.current), row.evidence?.limitations && /*#__PURE__*/React.createElement("p", null, row.evidence.limitations), row.remediation && /*#__PURE__*/React.createElement("p", null, row.remediation), total !== null && /*#__PURE__*/React.createElement("p", null, "Showing ", samples.length, " of ", total, " events", total > samples.length && '. See the collector CSV for the full list.'), keys.length > 0 && /*#__PURE__*/React.createElement("div", {
+    }, /*#__PURE__*/React.createElement("summary", null, row.status, " · ", row.setting), /*#__PURE__*/React.createElement("p", {
+      className: "hunt-lead"
+    }, huntHeadline(row, evidence, total)), flagged && row.rationale && /*#__PURE__*/React.createElement("div", {
+      className: "hunt-part"
+    }, /*#__PURE__*/React.createElement("h3", null, "Why it matters"), /*#__PURE__*/React.createElement("p", null, row.rationale)), row.remediation && /*#__PURE__*/React.createElement("div", {
+      className: "hunt-part"
+    }, /*#__PURE__*/React.createElement("h3", null, flagged ? 'What to do' : 'Next step'), /*#__PURE__*/React.createElement("p", null, row.remediation)), table.columns.length > 0 && /*#__PURE__*/React.createElement("div", {
+      className: "hunt-part"
+    }, /*#__PURE__*/React.createElement("h3", null, "Events"), total !== null && total > samples.length && /*#__PURE__*/React.createElement("p", null, "Showing ", samples.length, " of ", total, ". The full list is in the collector CSV in the assessment folder."), table.same.length > 0 && /*#__PURE__*/React.createElement("p", {
+      className: "hunt-same"
+    }, "Every event · ", table.same.map(([k, v]) => k + ': ' + v).join(' · ')), /*#__PURE__*/React.createElement("div", {
       className: "table-wrap",
       tabIndex: "0",
       role: "region",
-      "aria-label": "Sample events"
-    }, /*#__PURE__*/React.createElement("table", null, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, keys.map(k => /*#__PURE__*/React.createElement("th", {
+      "aria-label": row.setting + ' events'
+    }, /*#__PURE__*/React.createElement("table", {
+      className: "hunt-table"
+    }, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, table.columns.map(k => /*#__PURE__*/React.createElement("th", {
       key: k,
-      scope: "col"
-    }, k)))), /*#__PURE__*/React.createElement("tbody", null, samples.map((sample, i) => /*#__PURE__*/React.createElement("tr", {
+      scope: "col",
+      className: 'hunt-' + k.toLowerCase()
+    }, HUNT_LABELS[k] || k)))), /*#__PURE__*/React.createElement("tbody", null, table.rows.map((cells, i) => /*#__PURE__*/React.createElement("tr", {
       key: i
-    }, keys.map(k => /*#__PURE__*/React.createElement("td", {
-      key: k
-    }, String(sample?.[k] ?? '')))))))), /*#__PURE__*/React.createElement("button", {
+    }, cells.map((v, j) => /*#__PURE__*/React.createElement("td", {
+      key: j,
+      className: 'hunt-' + table.columns[j].toLowerCase()
+    }, v || '—')))))))), (row.evidence?.limitations || row.checkId) && /*#__PURE__*/React.createElement("details", {
+      className: "hunt-scope"
+    }, /*#__PURE__*/React.createElement("summary", null, "Scope and limits"), row.evidence?.limitations && /*#__PURE__*/React.createElement("p", null, row.evidence.limitations), /*#__PURE__*/React.createElement("p", null, row.checkId, " · ", row.severity || 'Unrated', " severity")), /*#__PURE__*/React.createElement("button", {
       className: "shell-link",
       onClick: () => openFinding(row.instanceId, 'evidence', ids)
     }, "View evidence ", row.sourceRef && '· ' + row.sourceRef.fileName + ' · record ' + row.sourceRef.ordinal));
@@ -4165,10 +4261,12 @@ function ComplianceComparison({
   index,
   visible,
   focus,
+  add,
   remove,
   navigate
 }) {
   const [sort, setSort] = React.useState('rate');
+  const [adding, setAdding] = React.useState(false);
   const entries = visible.map(id => ({
     id,
     label: index.defs.get(id).full || id,
@@ -4180,6 +4278,7 @@ function ComplianceComparison({
     if (sort === 'count') return b.stats.total - a.stats.total;
     return (b.stats.observed.percent ?? -1) - (a.stats.observed.percent ?? -1);
   });
+  const available = [...index.defs].filter(([key]) => !visible.includes(key));
   return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
     className: "cmp-row"
   }, /*#__PURE__*/React.createElement("h2", null, "Compare frameworks"), /*#__PURE__*/React.createElement("label", null, "Sort by ", /*#__PURE__*/React.createElement("select", {
@@ -4195,7 +4294,9 @@ function ComplianceComparison({
     value: "name"
   }, "Name")))), /*#__PURE__*/React.createElement("p", {
     className: "muted"
-  }, "Comparison includes all profiles. Each standard covers a different set of checks. Pass rates do not measure equivalent risk."), /*#__PURE__*/React.createElement("div", {
+  }, "Comparison includes all profiles. Each standard covers a different set of checks. Pass rates do not measure equivalent risk."), !entries.length && /*#__PURE__*/React.createElement("p", {
+    role: "status"
+  }, "No frameworks in the comparison. Add one to start comparing."), entries.length > 0 && /*#__PURE__*/React.createElement("div", {
     className: "card cmp-list"
   }, entries.map(({
     id,
@@ -4231,7 +4332,26 @@ function ComplianceComparison({
     className: "cmp-link",
     "aria-label": 'Remove ' + label,
     onClick: () => remove(id)
-  }, "Remove")))));
+  }, "Remove")))), available.length > 0 && (adding || !entries.length ? /*#__PURE__*/React.createElement("div", {
+    className: "card cmp-add",
+    role: "group",
+    "aria-label": "Add frameworks to the comparison"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "cmp-row"
+  }, /*#__PURE__*/React.createElement("strong", null, "Add frameworks"), entries.length > 0 && /*#__PURE__*/React.createElement("button", {
+    className: "cmp-link",
+    onClick: () => setAdding(false)
+  }, "Done")), /*#__PURE__*/React.createElement("div", {
+    className: "cmp-picker"
+  }, available.map(([key, item]) => /*#__PURE__*/React.createElement("button", {
+    key: key,
+    className: "cmp-link",
+    "aria-label": 'Add ' + (item.full || key),
+    onClick: () => add(key)
+  }, "+ ", item.full || key)))) : /*#__PURE__*/React.createElement("button", {
+    className: "btn cmp-add-open",
+    onClick: () => setAdding(true)
+  }, "+ Add framework")));
 }
 function ComplianceHandoff({
   model,
@@ -4314,20 +4434,33 @@ function CompliancePage({
     query: '',
     mode: 'families'
   };
+  const compare = mode === 'compare';
+  const include = value => visible.includes(value) ? visible : [...visible, value];
+  // Opening a framework from the comparison drills into its families.
   const focus = value => update({
     ...resetView,
     id: value,
-    visible: visible.includes(value) ? visible : [...visible, value]
+    visible: include(value)
   });
+  // The Framework picker keeps the current tab; only the CMMC handoff is framework-specific.
+  const pick = value => update({
+    selected: [],
+    query: '',
+    id: value,
+    visible: include(value),
+    mode: mode === 'handoff' && value !== 'cmmc' ? 'families' : mode
+  });
+  // Changing the comparison set never leaves the Compare frameworks tab.
   const setVisible = next => update({
     visible: next,
     ...(next.includes(id) ? {} : {
       ...resetView,
-      id: next[0]
+      id: next[0],
+      mode: compare ? 'compare' : 'families'
     })
   });
+  const add = value => setVisible(include(value));
   const remove = value => setVisible(visible.filter(k => k !== value));
-  const compare = mode === 'compare';
   const handoff = mode === 'handoff' && id === 'cmmc';
   const view = React.useMemo(() => id && !compare && !handoff ? ReportCompliance.project(model, {
     id,
@@ -4354,7 +4487,7 @@ function CompliancePage({
   }, /*#__PURE__*/React.createElement("label", {
     className: "cmp-pick"
   }, "Framework", /*#__PURE__*/React.createElement("select", {
-    onChange: e => focus(e.target.value),
+    onChange: e => pick(e.target.value),
     value: id || ''
   }, !id && /*#__PURE__*/React.createElement("option", {
     value: "",
@@ -4391,7 +4524,7 @@ function CompliancePage({
     type: "checkbox",
     checked: visible.includes(key),
     onChange: e => e.target.checked ? setVisible([...visible, key]) : remove(key)
-  }), item.full || key))))), !def ? /*#__PURE__*/React.createElement("p", {
+  }), item.full || key))))), !def && !compare ? /*#__PURE__*/React.createElement("p", {
     role: "status"
   }, "Choose a framework or reset to the default selection.") : /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
     className: "cmp-row cmp-tabs",
@@ -4409,6 +4542,7 @@ function CompliancePage({
     index,
     visible,
     focus,
+    add,
     remove,
     navigate
   }) : handoff ? /*#__PURE__*/React.createElement(ComplianceHandoff, {

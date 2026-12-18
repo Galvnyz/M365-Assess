@@ -171,8 +171,33 @@ test('B01 B07 — an empty assessment and a hunt without configuration rows neve
   assert.equal(model.totals.total,0);
   assert.equal(ReportBriefing.events(hunt.indicators[0]).samples.length,1);
   const panel = await candidate(t,hunt,'#compromise-indicators');
-  assert.match(panel.get('main').textContent,/Showing 1 of 2 events/);
+  assert.match(panel.get('main').textContent,/Showing 1 of 2\./);
   assert.match(panel.get('table').textContent,/Sample event/);
+});
+
+test('B07 — a compromise indicator reads as found, why, what to do, then a table to scan', async t => {
+  const events = [
+    {Time:'11/20/2026 20:47:36', Actor:'admin@example.test', Target:"application 'Payroll Sync'",
+      Detail:"Added helper@example.test as owner of application 'Payroll Sync'", IpAddress:'', Activity:'Add owner to application', Result:'success'},
+    {Time:'2026-12-02T08:05:00Z', Actor:'dev@example.test', Target:"application 'Expense Bot'",
+      Detail:"Added themselves as owner of application 'Expense Bot'", IpAddress:'203.0.113.8', Activity:'Add owner to application', Result:'success'},
+  ];
+  const raw = JSON.stringify({total:2, shown:2, window:'the last 30 days',
+    coverage:{scope:'audit queries', total:3, examined:3, complete:true}, events});
+  const indicator = {...fixture().indicators[0], checkId:'IOC-APPOWNER-001.1', status:'Warning', setting:'Owners added to applications',
+    rationale:'A new owner can add credentials to the application.', remediation:'Confirm each new owner.',
+    evidence:{raw, limitations:'Standing owners added before the window are not shown.'}};
+  const {get,doc} = await candidate(t,{findings:[], indicators:[indicator], frameworks:[]},'#compromise-indicators');
+  const card = get('.hunt-card');
+  assert.equal(get('.hunt-lead').textContent,'2 events found in the last 30 days. Examined all 3 audit queries.');
+  assert.deepEqual([...card.querySelectorAll('.hunt-part h3')].map(h => h.textContent),['Why it matters','What to do','Events']);
+  assert.deepEqual([...card.querySelectorAll('thead th')].map(th => th.textContent),['Time (UTC)','What happened','Done by','IP address']);
+  assert.match(get('.hunt-same').textContent,/Activity: Add owner to application · Result: success/);
+  const cells = [...doc.querySelectorAll('.hunt-table tbody tr')].map(tr => [...tr.cells].map(td => td.textContent));
+  assert.deepEqual(cells.map(c => c[0]),['2026-12-02 08:05','2026-11-20 20:47']);
+  assert.equal(cells[1][3],'—');
+  assert.equal(card.querySelector('.hunt-scope').open,false);
+  assert.match(get('.hunt-scope').textContent,/Standing owners/);
 });
 
 test('B02 B03 B04 — custom framework order, zero peer average and secure score history survive', async t => {

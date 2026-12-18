@@ -10,6 +10,13 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 - **MTA-STS check `DNS-MTASTS-001`** (Low). For each domain with a real MX it reads the `_mta-sts` record and fetches the HTTPS policy. It fails on a missing record, an unreachable or invalid policy, `mode: none`, or an `enforce` policy whose `mx:` lines miss a live MX host. It warns on `mode: testing`. TLS-RPT gaps are listed in the result but not scored.
 - Both checks are registered upstream in CheckID (Galvnyz/CheckID#430) and carried as local extensions until the next CheckID sync.
 
+### Fixed
+
+- **Compare frameworks stays put.** The Compare frameworks tab now has an Add
+  framework button below the list. Removing a framework, clearing the selection or choosing
+  another framework in the Framework picker keeps the current tab instead of
+  returning to By family.
+
 ## [3.0.0] - 2026-12-17
 
 Version 3.0 introduces a redesigned six-view report and changes what the
@@ -330,6 +337,20 @@ OSCAL exports, assessment gates and drift alerts to automated runs.
   codes `2` and `3` were indistinguishable. It now writes the script to `$RUNNER_TEMP` and
   runs `pwsh -File` from bash. CICD.md notes the `-Command` behaviour.
 
+- **Compromise indicator results are more accurate (live dev-tenant run)**.
+  IOC-CONSENT-001 lists only the high-impact scopes each consent added. It no longer
+  lists every scope already on the grant, and a consent and the grant it writes now
+  appear as one row. IOC-MFAMETHOD-001 names the application when an app reset the
+  password; it showed a blank name before. It also shows one row per sign-up, with
+  the methods registered, instead of one row per audit event. IOC-APPOWNER-001 names
+  service principal owners, reads the app name from the audit record, and leaves out
+  an owner that an application set on a service principal it had just created.
+  IOC-RISKYSP-001 now uses the same medium-or-high threshold as IOC-RISKYUSER-001.
+  Every indicator time is ISO 8601 UTC (`2026-12-18T05:02:35Z`); some showed a US
+  date with no zone before. Indicator rows carry a Confidence value based on what
+  the check could examine. The "No CheckId-mapped findings" message is no longer a
+  warning on Compromise-only runs. Mailbox rule collection reports progress for each
+  mailbox, with the time left.
 - **Compromise collectors no longer backfill each other's checks**: the four Compromise
   collectors run one script in different modes. When one went Partial (for example
   Identity Protection without its scopes), the not-evaluated backfill added Unknown rows
