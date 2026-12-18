@@ -40,35 +40,6 @@ Describe 'Get-TeamsSecurityConfig' {
                         isChatResourceSpecificConsentEnabled = $false
                     }
                 }
-                '*/beta/teamwork/teamsClientConfiguration' {
-                    return @{
-                        allowTeamsConsumer        = $false
-                        allowTeamsConsumerInbound = $false
-                        allowDropBox              = $false
-                        allowBox                  = $false
-                        allowGoogleDrive          = $false
-                        allowShareFile            = $false
-                        allowEgnyte               = $false
-                        allowEmailIntoChannel     = $false
-                        allowFederatedUsers       = $false
-                        allowedDomains            = @()
-                        allowPublicUsers          = $false
-                        allowGuestUser            = $false
-                    }
-                }
-                '*/beta/teamwork/teamsMeetingPolicy' {
-                    return @{
-                        allowAnonymousUsersToJoinMeeting            = $false
-                        allowAnonymousUsersToStartMeeting           = $false
-                        autoAdmittedUsers                           = 'EveryoneInCompanyExcludingGuests'
-                        allowPSTNUsersToBypassLobby                 = $false
-                        allowExternalParticipantGiveRequestControl  = $false
-                        meetingChatEnabledType                      = 'EnabledExceptAnonymous'
-                        designatedPresenterRoleMode                 = 'OrganizerOnlyUserOverride'
-                        allowExternalNonTrustedMeetingChat          = $false
-                        allowCloudRecording                         = $false
-                    }
-                }
                 '*/v1.0/teamwork' {
                     return @{ id = 'teamwork' }
                 }
@@ -76,6 +47,35 @@ Describe 'Get-TeamsSecurityConfig' {
                     return @{ value = @() }
                 }
             }
+        }
+
+        # Teams PowerShell (MicrosoftTeams) reads with secure Global settings
+        function Get-CsTenantFederationConfiguration {
+            [PSCustomObject]@{
+                AllowTeamsConsumer = $false; AllowTeamsConsumerInbound = $false
+                AllowFederatedUsers = $false; AllowedDomains = $null; AllowPublicUsers = $false
+            }
+        }
+        function Get-CsTeamsClientConfiguration {
+            param($Identity)
+            [PSCustomObject]@{
+                AllowDropBox = $false; AllowBox = $false; AllowGoogleDrive = $false; AllowShareFile = $false
+                AllowEgnyte = $false; AllowEmailIntoChannel = $false; AllowGuestUser = $false
+            }
+        }
+        function Get-CsTeamsMeetingPolicy {
+            param($Identity)
+            [PSCustomObject]@{
+                AllowAnonymousUsersToJoinMeeting = $false; AllowAnonymousUsersToStartMeeting = $false
+                AutoAdmittedUsers = 'EveryoneInCompanyExcludingGuests'; AllowPSTNUsersToBypassLobby = $false
+                AllowExternalParticipantGiveRequestControl = $false; MeetingChatEnabledType = 'EnabledExceptAnonymous'
+                DesignatedPresenterRoleMode = 'OrganizerOnlyUserOverride'; AllowExternalNonTrustedMeetingChat = $false
+                AllowCloudRecording = $false
+            }
+        }
+        function Get-CsTeamsMessagingPolicy {
+            param($Identity)
+            [PSCustomObject]@{ AllowSecurityEndUserReporting = $true }
         }
 
         # Run the collector by dot-sourcing it
@@ -184,6 +184,16 @@ Describe 'Get-TeamsSecurityConfig' {
         $categories.Count | Should -BeGreaterOrEqual 3
     }
 
+    It 'Report a security concern passes when the Global messaging policy allows it' {
+        ($settings | Where-Object Setting -EQ 'Report a Security Concern Enabled').Status | Should -Be 'Pass'
+    }
+
+    It 'Every meeting-policy check is evaluated from Teams PowerShell' {
+        $meeting = @($settings | Where-Object { $_.CheckId -like 'TEAMS-MEETING-*' })
+        $meeting.Count | Should -Be 9
+        ($meeting | Where-Object Status -NE 'Pass') | Should -BeNullOrEmpty
+    }
+
     # Exact set (#1053): a count floor still passed when checks vanished.
     It 'emits exactly the expected checks' {
         $expected = @(
@@ -217,13 +227,11 @@ Describe 'Get-TeamsSecurityConfig' {
     }
 }
 
-Describe 'Get-TeamsSecurityConfig - sovereign-cloud endpoint gaps emit Skipped (#940)' {
-    # In GCC High the beta /teamwork/teamsClientConfiguration and
-    # /teamwork/teamsMeetingPolicy endpoints return 400 (no v1.0 equivalent exists,
-    # confirmed against Microsoft's Graph v1.0 Teams API reference). Rather than
-    # WARN-and-omit, the dependent checks must emit Skipped so they appear in the
-    # report's not-assessed group. The v1.0 endpoints (teamsAppSettings, teamwork)
-    # still return data and their checks must still run.
+Describe 'Get-TeamsSecurityConfig - Teams PowerShell not available' {
+    # External access, client configuration, meeting and messaging settings have no
+    # Graph API; they come from the MicrosoftTeams module. Without it (not installed,
+    # declined, or the connection failed) those checks are not evaluated, with the
+    # reason, while the Graph-based checks still run.
     BeforeAll {
         function global:Update-CheckProgress {
             param($CheckId, $Setting, $Status)
@@ -234,10 +242,10 @@ Describe 'Get-TeamsSecurityConfig - sovereign-cloud endpoint gaps emit Skipped (
         function global:Get-MgSubscribedSku {
             return @(
                 @{
-                    SkuPartNumber = 'SPE_E5_USGOV_GCCHIGH'
+                    SkuPartNumber = 'SPE_E5'
                     ConsumedUnits = 5
                     ServicePlans  = @(
-                        @{ ServicePlanId = '9953b155-8aef-4c56-92f3-72b0487fce41'; ProvisioningStatus = 'Success' }
+                        @{ ServicePlanId = '57ff2da0-773e-42df-b2af-ffb7a2317929'; ProvisioningStatus = 'Success' }
                     )
                 }
             )
@@ -245,36 +253,165 @@ Describe 'Get-TeamsSecurityConfig - sovereign-cloud endpoint gaps emit Skipped (
         Mock Invoke-MgGraphRequest {
             param($Method, $Uri)
             switch -Wildcard ($Uri) {
-                '*teamsClientConfiguration*' { throw 'Response status code does not indicate success: BadRequest (Bad Request).' }
-                '*teamsMeetingPolicy*'       { throw 'Response status code does not indicate success: BadRequest (Bad Request).' }
                 '*/beta/teamwork/teamsAppSettings' { return @{ isChatResourceSpecificConsentEnabled = $false } }
                 '*/v1.0/teamwork'                  { return @{ id = 'teamwork' } }
                 default                            { return @{ value = @() } }
             }
+        }
+        # Make sure no Teams PowerShell cmdlet is visible, as on a machine without the module.
+        Mock Get-Command { $null } -ParameterFilter { $Name -like 'Get-Cs*' }
+
+        . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
+        . "$PSScriptRoot/../../src/M365-Assess/Collaboration/Get-TeamsSecurityConfig.ps1"
+        $script:psChecks = @($settings | Where-Object {
+            $_.CheckId -match '^TEAMS-(EXTACCESS|CLIENT|GUEST|MEETING|REPORTING)-'
+        })
+    }
+
+    It 'reports all 17 Teams PowerShell checks as not evaluated' {
+        $script:psChecks.Count | Should -Be 17
+        ($script:psChecks | Where-Object Status -NE 'Unknown') | Should -BeNullOrEmpty
+    }
+
+    It 'names the MicrosoftTeams module in the limitation' {
+        foreach ($row in $script:psChecks) {
+            $row.Limitations | Should -Match 'MicrosoftTeams'
+        }
+    }
+
+    It 'never calls the retired /beta/teamwork client configuration or meeting policy paths' {
+        Should -Invoke Invoke-MgGraphRequest -Times 0 -Exactly -ParameterFilter { $Uri -match 'teamsClientConfiguration|teamsMeetingPolicy' }
+    }
+
+    It 'still runs checks from Graph endpoints that work (teamsAppSettings -> Pass)' {
+        $apps = $settings | Where-Object { $_.CheckId -like 'TEAMS-APPS-001*' }
+        $apps | Should -Not -BeNullOrEmpty
+        $apps.Status | Should -Be 'Pass'
+    }
+
+    AfterAll {
+        Remove-Item Function:\Update-CheckProgress -ErrorAction SilentlyContinue
+        Remove-Item Function:\Get-MgContext -ErrorAction SilentlyContinue
+        Remove-Item Function:\Get-MgSubscribedSku -ErrorAction SilentlyContinue
+    }
+}
+
+Describe 'Get-TeamsSecurityConfig - insecure Teams PowerShell settings' {
+    BeforeAll {
+        function global:Update-CheckProgress {
+            param($CheckId, $Setting, $Status)
+        }
+        function global:Get-MgContext {
+            return @{ TenantId = 'test-tenant-id'; AuthType = 'Delegated'; Account = 'admin@contoso.com' }
+        }
+        function global:Get-MgSubscribedSku {
+            return @(@{ SkuPartNumber = 'SPE_E5'; ConsumedUnits = 5
+                ServicePlans = @(@{ ServicePlanId = '57ff2da0-773e-42df-b2af-ffb7a2317929'; ProvisioningStatus = 'Success' }) })
+        }
+        Mock Invoke-MgGraphRequest {
+            param($Method, $Uri)
+            switch -Wildcard ($Uri) {
+                '*/beta/teamwork/teamsAppSettings' { return @{ isChatResourceSpecificConsentEnabled = $true } }
+                '*/v1.0/teamwork'                  { return @{ id = 'teamwork' } }
+                default                            { return @{ value = @() } }
+            }
+        }
+        function Get-CsTenantFederationConfiguration {
+            [PSCustomObject]@{
+                AllowTeamsConsumer = $true; AllowTeamsConsumerInbound = $true
+                AllowFederatedUsers = $true; AllowedDomains = [PSCustomObject]@{ AllowedDomain = @() }; AllowPublicUsers = $true
+            }
+        }
+        function Get-CsTeamsClientConfiguration {
+            param($Identity)
+            [PSCustomObject]@{
+                AllowDropBox = $true; AllowBox = $false; AllowGoogleDrive = $true; AllowShareFile = $false
+                AllowEgnyte = $false; AllowEmailIntoChannel = $true; AllowGuestUser = $true
+            }
+        }
+        function Get-CsTeamsMeetingPolicy {
+            param($Identity)
+            [PSCustomObject]@{
+                AllowAnonymousUsersToJoinMeeting = $true; AllowAnonymousUsersToStartMeeting = $true
+                AutoAdmittedUsers = 'Everyone'; AllowPSTNUsersToBypassLobby = $true
+                AllowExternalParticipantGiveRequestControl = $true; MeetingChatEnabledType = 'Enabled'
+                DesignatedPresenterRoleMode = 'EveryoneUserOverride'; AllowExternalNonTrustedMeetingChat = $true
+                AllowCloudRecording = $true
+            }
+        }
+        function Get-CsTeamsMessagingPolicy {
+            param($Identity)
+            [PSCustomObject]@{ AllowSecurityEndUserReporting = $false }
         }
 
         . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
         . "$PSScriptRoot/../../src/M365-Assess/Collaboration/Get-TeamsSecurityConfig.ps1"
     }
 
-    It 'emits Skipped for every meeting-policy check when the endpoint 400s' {
-        $meeting = $settings | Where-Object { $_.CheckId -like 'TEAMS-MEETING-*' }
-        $meeting | Should -Not -BeNullOrEmpty
-        ($meeting | Where-Object { $_.Status -ne 'Skipped' }) | Should -BeNullOrEmpty
+    It '<Setting> is <Expected>' -ForEach @(
+        @{ Setting = 'Communication with Unmanaged Teams Users'; Expected = 'Fail' }
+        @{ Setting = 'External Unmanaged Users Can Initiate Conversations'; Expected = 'Fail' }
+        @{ Setting = 'External Domain Access'; Expected = 'Fail' }
+        @{ Setting = 'Skype for Business/Consumer Interop'; Expected = 'Fail' }
+        @{ Setting = 'Third-Party Cloud Storage'; Expected = 'Fail' }
+        @{ Setting = 'Email Into Channel'; Expected = 'Fail' }
+        @{ Setting = 'Guest Access to Teams'; Expected = 'Review' }
+        @{ Setting = 'Anonymous Users Can Join Meeting'; Expected = 'Fail' }
+        @{ Setting = 'Anonymous Users Can Start Meeting'; Expected = 'Fail' }
+        @{ Setting = 'Auto-Admitted Users (Lobby Bypass)'; Expected = 'Fail' }
+        @{ Setting = 'Dial-in Users Bypass Lobby'; Expected = 'Fail' }
+        @{ Setting = 'External Participants Can Give/Request Control'; Expected = 'Warning' }
+        @{ Setting = 'Meeting Chat for Anonymous Users'; Expected = 'Fail' }
+        @{ Setting = 'Default Presenter Role'; Expected = 'Fail' }
+        @{ Setting = 'External Meeting Chat (Non-Trusted)'; Expected = 'Fail' }
+        @{ Setting = 'Cloud Recording'; Expected = 'Fail' }
+        @{ Setting = 'Report a Security Concern Enabled'; Expected = 'Fail' }
+        @{ Setting = 'Chat Resource-Specific Consent'; Expected = 'Review' }
+    ) {
+        $row = @($settings | Where-Object { $_.Setting -eq $Setting })
+        $row.Count | Should -Be 1
+        $row[0].Status | Should -Be $Expected
     }
 
-    It 'emits Skipped for every client-configuration check when the endpoint 400s' {
-        $clientChecks = $settings | Where-Object {
-            $_.CheckId -like 'TEAMS-EXTACCESS-*' -or $_.CheckId -like 'TEAMS-CLIENT-*' -or $_.CheckId -like 'TEAMS-GUEST-*'
+    It 'names the enabled storage providers' {
+        ($settings | Where-Object Setting -EQ 'Third-Party Cloud Storage').CurrentValue | Should -Be 'Enabled: DropBox, GoogleDrive'
+    }
+
+    AfterAll {
+        Remove-Item Function:\Update-CheckProgress -ErrorAction SilentlyContinue
+        Remove-Item Function:\Get-MgContext -ErrorAction SilentlyContinue
+        Remove-Item Function:\Get-MgSubscribedSku -ErrorAction SilentlyContinue
+    }
+}
+
+Describe 'Get-TeamsSecurityConfig - external domain allow list' {
+    BeforeAll {
+        function global:Update-CheckProgress { param($CheckId, $Setting, $Status) }
+        function global:Get-MgContext { return @{ TenantId = 't'; AuthType = 'Delegated'; Account = 'admin@contoso.com' } }
+        function global:Get-MgSubscribedSku {
+            return @(@{ SkuPartNumber = 'SPE_E5'; ConsumedUnits = 5
+                ServicePlans = @(@{ ServicePlanId = '57ff2da0-773e-42df-b2af-ffb7a2317929'; ProvisioningStatus = 'Success' }) })
         }
-        $clientChecks | Should -Not -BeNullOrEmpty
-        ($clientChecks | Where-Object { $_.Status -ne 'Skipped' }) | Should -BeNullOrEmpty
+        Mock Invoke-MgGraphRequest { return @{ value = @() } }
+        function Get-CsTenantFederationConfiguration {
+            [PSCustomObject]@{
+                AllowTeamsConsumer = $false; AllowTeamsConsumerInbound = $true
+                AllowFederatedUsers = $true; AllowPublicUsers = $false
+                AllowedDomains = [PSCustomObject]@{ AllowedDomain = @([PSCustomObject]@{ Domain = 'partner.example' }, [PSCustomObject]@{ Domain = 'vendor.example' }) }
+            }
+        }
+        . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
+        . "$PSScriptRoot/../../src/M365-Assess/Collaboration/Get-TeamsSecurityConfig.ps1" 3>$null
     }
 
-    It 'still runs checks from v1.0 endpoints that work (teamsAppSettings -> Pass)' {
-        $apps = $settings | Where-Object { $_.CheckId -like 'TEAMS-APPS-001*' }
-        $apps | Should -Not -BeNullOrEmpty
-        $apps.Status | Should -Be 'Pass'
+    It 'passes federation restricted to named domains' {
+        $row = $settings | Where-Object Setting -EQ 'External Domain Access'
+        $row.Status | Should -Be 'Pass'
+        $row.CurrentValue | Should -Be 'Restricted to 2 domains'
+    }
+
+    It 'passes inbound unmanaged chat when unmanaged accounts are off altogether' {
+        ($settings | Where-Object Setting -EQ 'External Unmanaged Users Can Initiate Conversations').Status | Should -Be 'Pass'
     }
 
     AfterAll {
@@ -290,16 +427,6 @@ Describe 'Get-TeamsSecurityConfig - App-Only Auth' {
             param($CheckId, $Setting, $Status)
         }
 
-        # Every check the collector reports. When Teams cannot be assessed at all,
-        # each one must still appear with a reason instead of silently vanishing (#1049).
-        $script:expectedTeamsChecks = @(
-            'TEAMS-APPS-001', 'TEAMS-EXTACCESS-001', 'TEAMS-EXTACCESS-002', 'TEAMS-CLIENT-001',
-            'TEAMS-CLIENT-002', 'TEAMS-EXTACCESS-003', 'TEAMS-EXTACCESS-004', 'TEAMS-GUEST-001',
-            'TEAMS-MEETING-001', 'TEAMS-MEETING-002', 'TEAMS-MEETING-003', 'TEAMS-MEETING-004',
-            'TEAMS-MEETING-005', 'TEAMS-MEETING-006', 'TEAMS-MEETING-007', 'TEAMS-MEETING-008',
-            'TEAMS-MEETING-009', 'TEAMS-INFO-001', 'TEAMS-APPS-002', 'TEAMS-REPORTING-001'
-        )
-
         # Stub Get-MgContext as app-only auth (no Account, has AppName)
         function Get-MgContext {
             return @{
@@ -308,38 +435,50 @@ Describe 'Get-TeamsSecurityConfig - App-Only Auth' {
                 AppName  = 'TestApp'
             }
         }
-        Mock Invoke-MgGraphRequest { throw 'Graph must not be called under app-only auth' }
+        function Get-MgSubscribedSku {
+            return @(@{ SkuPartNumber = 'SPE_E5'; ConsumedUnits = 5
+                ServicePlans = @(@{ ServicePlanId = '57ff2da0-773e-42df-b2af-ffb7a2317929'; ProvisioningStatus = 'Success' }) })
+        }
+        Mock Invoke-MgGraphRequest { throw 'Graph Teams APIs must not be called under app-only auth' }
+        # Teams PowerShell accepts certificate auth, so these still read.
+        function Get-CsTenantFederationConfiguration {
+            [PSCustomObject]@{ AllowTeamsConsumer = $false; AllowTeamsConsumerInbound = $false; AllowFederatedUsers = $false; AllowPublicUsers = $false }
+        }
+        function Get-CsTeamsClientConfiguration { param($Identity) [PSCustomObject]@{ AllowEmailIntoChannel = $false; AllowGuestUser = $false } }
+        function Get-CsTeamsMeetingPolicy {
+            param($Identity)
+            [PSCustomObject]@{
+                AllowAnonymousUsersToJoinMeeting = $false; AllowAnonymousUsersToStartMeeting = $false
+                AutoAdmittedUsers = 'OrganizerOnly'; AllowPSTNUsersToBypassLobby = $false
+                AllowExternalParticipantGiveRequestControl = $false; MeetingChatEnabledType = 'Disabled'
+                DesignatedPresenterRoleMode = 'OrganizerOnlyUserOverride'; AllowExternalNonTrustedMeetingChat = $false
+                AllowCloudRecording = $false
+            }
+        }
+        function Get-CsTeamsMessagingPolicy { param($Identity) [PSCustomObject]@{ AllowSecurityEndUserReporting = $true } }
 
         . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
         $raw = . "$PSScriptRoot/../../src/M365-Assess/Collaboration/Get-TeamsSecurityConfig.ps1" 3>&1
-        $script:warnings = @($raw | Where-Object { $_ -is [System.Management.Automation.WarningRecord] })
         $script:collectorOutput = @($raw | Where-Object { $_ -isnot [System.Management.Automation.WarningRecord] })
     }
 
-    Context 'when Teams settings cannot be read with an app-only token' {
-        It 'should report every Teams check instead of returning nothing' {
-            $ids = @($script:collectorOutput | ForEach-Object { $_.CheckId -replace '\.\d+$', '' })
-            $ids | Sort-Object | Should -Be ($script:expectedTeamsChecks | Sort-Object)
+    It 'reports the two Graph-only checks as not evaluated with the reason' {
+        foreach ($id in @('TEAMS-APPS-001', 'TEAMS-INFO-001')) {
+            $row = @($script:collectorOutput | Where-Object { $_.CheckId -like "$id*" })
+            $row.Count | Should -Be 1
+            $row[0].Status | Should -Be 'Unknown'
+            $row[0].Limitations | Should -Match 'app-only'
         }
+    }
 
-        It 'should mark every check Skipped with the reason and next step' {
-            $script:collectorOutput | ForEach-Object {
-                $_.Status | Should -Be 'Skipped'
-                $_.CurrentValue | Should -Be 'Not assessed'
-                $_.Remediation | Should -Match 'delegated \(interactive\)'
-            }
-        }
+    It 'still evaluates the Teams PowerShell checks with certificate auth' {
+        $psRows = @($script:collectorOutput | Where-Object { $_.CheckId -match '^TEAMS-(EXTACCESS|CLIENT|GUEST|MEETING|REPORTING)-' })
+        $psRows.Count | Should -Be 17
+        ($psRows | Where-Object Status -EQ 'Unknown') | Should -BeNullOrEmpty
+    }
 
-        It 'should warn with the GraphCollectionIncomplete marker so the run records the collector as Partial' {
-            $marked = @($script:warnings | Where-Object { $_.Message -like 'GraphCollectionIncomplete:*' })
-            $marked.Count | Should -Be 1
-            New-CollectionIssue -Message $marked[0].Message -Section Collaboration -Collector 'Teams Security Config' |
-                Should -Not -BeNullOrEmpty
-        }
-
-        It 'should not call Graph' {
-            Should -Invoke Invoke-MgGraphRequest -Times 0 -Exactly
-        }
+    It 'should not call Graph Teams APIs' {
+        Should -Invoke Invoke-MgGraphRequest -Times 0 -Exactly
     }
 
     AfterAll {

@@ -13,7 +13,7 @@
 | Section | Services | Delegated scopes | App permissions | EXO RBAC groups | Purview/Compliance roles |
 |---|---|---|---|---|---|
 | ActiveDirectory | — | 0 | 0 | 0 | 0 |
-| Collaboration | Graph | 4 | 4 | 0 | 0 |
+| Collaboration | Graph, Teams | 4 | 4 | 0 | 0 |
 | Compliance | — | 0 | 0 | 0 | 1 |
 | Compromise | Graph, ExchangeOnline | 6 | 6 | 2 | 0 |
 | Email | ExchangeOnline | 0 | 1 | 1 | 0 |
@@ -37,7 +37,7 @@
 
 ### Collaboration
 
-**Services touched:** Graph
+**Services touched:** Graph, Teams
 
 **Delegated Microsoft Graph scopes**
 

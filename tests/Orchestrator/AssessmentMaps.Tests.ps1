@@ -35,7 +35,7 @@ Describe 'Get-AssessmentMaps' {
         }
 
         It 'should use valid service names' {
-            $validServices = @('Graph', 'ExchangeOnline', 'Purview', 'PowerBI')
+            $validServices = @('Graph', 'ExchangeOnline', 'Purview', 'PowerBI', 'Teams')
             foreach ($section in $maps.SectionServiceMap.Keys) {
                 foreach ($svc in $maps.SectionServiceMap[$section]) {
                     $svc | Should -BeIn $validServices -Because "$section references service '$svc'"

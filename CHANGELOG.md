@@ -30,6 +30,15 @@ OSCAL exports, assessment gates and drift alerts to automated runs.
   changes (#1115, #1118).
 
 ### Added
+- **Teams settings are read through Teams PowerShell**. Sixteen Teams external access,
+  cloud storage, guest and meeting checks called Graph endpoints that do not exist, so they
+  were Skipped on every tenant. The Collaboration section now also connects to the
+  `MicrosoftTeams` module and reads `Get-CsTenantFederationConfiguration`,
+  `Get-CsTeamsClientConfiguration` and `Get-CsTeamsMeetingPolicy`, and TEAMS-REPORTING-001
+  grades `AllowSecurityEndUserReporting` instead of asking for a manual review. Install
+  `MicrosoftTeams` (the module check lists it); app-only runs use the same certificate and
+  need the Global Reader or Teams Administrator role, which `Grant-M365AssessConsent`
+  already assigns. Without the module, the checks show as not collected with the reason.
 - **Evidence package carries OSCAL and gate results (#1193)**. `-EvidencePackage` now
   includes `oscal-assessment-results-<framework>.json` and `gate-result.json` when the run
   wrote them, listed in `manifest.json` and `run-metadata.json`. With `-Redact`, the OSCAL

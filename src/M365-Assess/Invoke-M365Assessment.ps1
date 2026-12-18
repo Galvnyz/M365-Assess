@@ -1771,6 +1771,10 @@ if (-not $SkipConnection) {
                     Disconnect-ExchangeOnline -Confirm:$false -ErrorAction SilentlyContinue
                     Write-AssessmentLog -Level INFO -Message "Disconnected from Purview."
                 }
+                'Teams' {
+                    Disconnect-MicrosoftTeams -Confirm:$false -ErrorAction SilentlyContinue
+                    Write-AssessmentLog -Level INFO -Message "Disconnected from Microsoft Teams."
+                }
             }
         }
         catch {
