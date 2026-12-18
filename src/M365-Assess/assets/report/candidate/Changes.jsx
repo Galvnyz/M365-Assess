@@ -136,6 +136,11 @@ function ChangeHeading({drift}) {
     <span>{drift.timestamp || 'Baseline date unavailable'}</span>
     {(drift.previousRegistryVersion || drift.currentRegistryVersion) &&
       <span>Registry {drift.previousRegistryVersion || 'unknown'} → {drift.currentRegistryVersion || 'unknown'}</span>}
+    {(Array.isArray(drift.sectionsNotCompared) ? drift.sectionsNotCompared : []).map((note, i) => <p key={i} role="note">
+      {note?.ranIn === 'baseline' ? (note.section || 'A section') + ' was not run this time; '
+        : (note?.section || 'A section') + ' was not in the baseline; '}
+      {Number(note?.checks) || 0} {Number(note?.checks) === 1 ? 'check' : 'checks'} not compared.
+    </p>)}
     {drift.incomplete && <p className="shell-warning">Comparison is incomplete. Missing records may reflect gaps in collection.</p>}
   </div>;
 }

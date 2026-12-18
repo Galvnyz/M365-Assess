@@ -1618,6 +1618,8 @@ if ($ReportMode -ne 'Legacy' -and ($CompareBaseline -or $AutoBaseline)) {
         TenantId = $TenantId
     }
 }
+# Sections that ran only in the baseline or only now are left out of drift (#1232).
+$comparisonOptions['Sections'] = @($Section | ForEach-Object { $_ })
 
 # Assessor decisions: check the tenant match now that the GUID is known. Use the
 # collected Tenant-Info GUID, or the Graph context when the Tenant section did not

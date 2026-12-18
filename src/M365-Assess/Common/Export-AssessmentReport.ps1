@@ -304,6 +304,7 @@ try {
                 currentRegistryVersion = $DriftContext.currentRegistryVersion
                 incomplete = [bool]($DriftContext.incomplete -or $collectionState.state -eq 'Incomplete')
                 unsupported = $DriftContext.unsupported
+                sectionsNotCompared = @($DriftContext.sectionsNotCompared | Where-Object { $null -ne $_ })
                 matches = @($DriftContext.matches | Where-Object { $null -ne $_ })
                 changes = @($DriftReport | Select-Object CheckId, Setting, Section, Category, ChangeType,
                     PreviousStatus, CurrentStatus, PreviousValue, CurrentValue)
