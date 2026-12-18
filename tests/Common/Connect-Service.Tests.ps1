@@ -139,6 +139,60 @@ Describe 'Connect-Service' {
         }
     }
 
+    Context 'Microsoft Teams connection' {
+        BeforeAll {
+            function global:Connect-MicrosoftTeams {
+                [CmdletBinding()]
+                param(
+                    $TenantId, $AccountId, $ApplicationId, $Certificate, $CertificateThumbprint,
+                    [switch]$Identity, [switch]$UseDeviceAuthentication, $TeamsEnvironmentName
+                )
+            }
+            Mock Get-Module { @{ Name = 'MicrosoftTeams' } }
+            Mock Connect-MicrosoftTeams { }
+        }
+
+        AfterAll {
+            Remove-Item -Path 'Function:\Connect-MicrosoftTeams' -ErrorAction SilentlyContinue
+        }
+
+        It 'reports the MicrosoftTeams module when it is missing' {
+            Mock Get-Module { $null }
+            { & $script:scriptPath -Service 'Teams' -ErrorAction Stop 2>$null } | Should -Throw -ExpectedMessage '*MicrosoftTeams*'
+        }
+
+        It 'passes the app and certificate thumbprint for app-only auth' {
+            & $script:scriptPath -Service 'Teams' -TenantId 'tenant.example' -ClientId 'app-id' -CertificateThumbprint 'ABC123'
+            Should -Invoke Connect-MicrosoftTeams -ParameterFilter {
+                $ApplicationId -eq 'app-id' -and $CertificateThumbprint -eq 'ABC123' -and $TenantId -eq 'tenant.example'
+            }
+        }
+
+        It 'refuses client secret auth, which Teams PowerShell does not support' {
+            $secret = ConvertTo-SecureString 'not-a-real-secret' -AsPlainText -Force
+            { & $script:scriptPath -Service 'Teams' -TenantId 'tenant.example' -ClientId 'app-id' -ClientSecret $secret } |
+                Should -Throw -ExpectedMessage '*client secret*'
+        }
+
+        It 'routes <Cloud> to <TeamsEnv>' -ForEach @(
+            @{ Cloud = 'gcchigh'; TeamsEnv = 'TeamsGCCH' }
+            @{ Cloud = 'dod';     TeamsEnv = 'TeamsDOD' }
+        ) {
+            & $script:scriptPath -Service 'Teams' -TenantId 'tenant.example' -ClientId 'app-id' -CertificateThumbprint 'ABC123' -M365Environment $Cloud
+            Should -Invoke Connect-MicrosoftTeams -ParameterFilter { $TeamsEnvironmentName -eq $TeamsEnv }
+        }
+
+        It 'does not pass an environment for commercial' {
+            & $script:scriptPath -Service 'Teams' -TenantId 'tenant.example' -ClientId 'app-id' -CertificateThumbprint 'ABC123'
+            Should -Invoke Connect-MicrosoftTeams -ParameterFilter { -not $PSBoundParameters.ContainsKey('TeamsEnvironmentName') }
+        }
+
+        It 'uses device code sign-in when asked' {
+            & $script:scriptPath -Service 'Teams' -TenantId 'tenant.example' -UseDeviceCode
+            Should -Invoke Connect-MicrosoftTeams -ParameterFilter { $UseDeviceAuthentication }
+        }
+    }
+
     Context 'Exchange/Purview authentication (PowerShell 7.6+, #1009, #231)' -Skip:($PSVersionTable.PSVersion -lt [version]'7.6') {
         BeforeAll {
             # Stub the Exchange/Purview cmdlets + Graph request so nothing reaches a tenant.

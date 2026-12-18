@@ -9,7 +9,10 @@ $sectionServiceMap = @{
     'Email'         = @('ExchangeOnline')
     'Intune'        = @('Graph')
     'Security'      = @('Graph', 'ExchangeOnline', 'Purview')
-    'Collaboration' = @('Graph')
+    # Teams: external access, client, meeting and messaging policies have no Graph
+    # API and are read with the MicrosoftTeams module. The section still runs on
+    # Graph alone when that connection is unavailable.
+    'Collaboration' = @('Graph', 'Teams')
     'PowerBI'       = @()
     'PowerPlatform' = @()
     'Hybrid'           = @('Graph')

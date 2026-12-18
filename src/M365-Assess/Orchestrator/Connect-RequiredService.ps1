@@ -6,7 +6,7 @@ function Connect-RequiredService {
     )
 
     # EXO-first can bind incompatible identity assemblies before Graph authenticates.
-    if (@($Services | Where-Object { $_ -in @('ExchangeOnline', 'Purview') -and -not $failedServices.Contains($_) }).Count -gt 0) {
+    if (@($Services | Where-Object { $_ -in @('ExchangeOnline', 'Purview', 'Teams') -and -not $failedServices.Contains($_) }).Count -gt 0) {
         $Services = @('Graph') + @($Services | Where-Object { $_ -ne 'Graph' })
     }
     foreach ($svc in $Services) {
@@ -19,7 +19,16 @@ function Connect-RequiredService {
             'ExchangeOnline' { 'Exchange Online' }
             'Purview'        { 'Purview (Security & Compliance)' }
             'PowerBI'        { 'Power BI' }
+            'Teams'          { 'Microsoft Teams' }
             default          { $svc }
+        }
+
+        # MicrosoftTeams is optional: without it the Teams collector reports the
+        # checks it reads as not evaluated, so a missing module is not an error.
+        if ($svc -eq 'Teams' -and -not (Get-Module -Name MicrosoftTeams -ListAvailable -ErrorAction SilentlyContinue)) {
+            $failedServices.Add($svc) | Out-Null
+            Write-AssessmentLog -Level WARN -Message 'MicrosoftTeams module not installed: Teams external access, meeting and messaging checks will be reported as not evaluated. Install-Module MicrosoftTeams -Scope CurrentUser' -Section $SectionName
+            continue
         }
         Write-Host "    Connecting to $serviceDisplayName..." -ForegroundColor Yellow
         if (Get-Command -Name Update-ProgressStatus -ErrorAction SilentlyContinue) {
@@ -28,8 +37,8 @@ function Connect-RequiredService {
 
         Write-AssessmentLog -Level INFO -Message "Connecting to $svc..." -Section $SectionName
         try {
-            if ($svc -in @('ExchangeOnline', 'Purview') -and -not $connectedServices.Contains('Graph')) {
-                throw 'Graph authentication failed; Exchange/Purview cannot safely load. Start a fresh session and resolve Graph authentication.'
+            if ($svc -in @('ExchangeOnline', 'Purview', 'Teams') -and -not $connectedServices.Contains('Graph')) {
+                throw "Graph authentication failed; $svc cannot safely load. Start a fresh session and resolve Graph authentication."
             }
             # EXO and Purview share the EXO module and conflict if connected simultaneously.
             # Disconnect the other before connecting.
@@ -89,11 +98,14 @@ function Connect-RequiredService {
             # retry with -DisableWAM after that failure still reaching the broker in the same
             # process, so it is set on the first connect. Connect-Service ignores the switch
             # for app-only, managed identity and Exchange device code sign-in.
-            if ($svc -in @('ExchangeOnline', 'Purview')) { $connectParams['DisableWAM'] = $true }
+            if ($svc -in @('ExchangeOnline', 'Purview', 'Teams')) { $connectParams['DisableWAM'] = $true }
 
             # Suppress noisy output during connection (skip when device code
             # is active — the user needs to see the code and URL).
-            $suppressOutput = -not $UseDeviceCode
+            # Teams on macOS/Linux signs in with a device code (see Connect-Service), which
+            # the user must see.
+            $teamsDeviceCode = $svc -eq 'Teams' -and $IsWindows -eq $false -and -not $ClientId -and -not $ManagedIdentity
+            $suppressOutput = -not $UseDeviceCode -and -not $teamsDeviceCode
             $prevConsoleOut = [Console]::Out
             $prevConsoleError = [Console]::Error
             if ($suppressOutput) {

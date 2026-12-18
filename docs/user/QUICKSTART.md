@@ -69,6 +69,9 @@ Install-Module ExchangeOnlineManagement -RequiredVersion 3.10.1 -Scope CurrentUs
 # Power BI — needed for the PowerBI section
 Install-Module MicrosoftPowerBIMgmt -Scope CurrentUser
 
+# Microsoft Teams — needed for the Teams settings in the Collaboration section
+Install-Module MicrosoftTeams -Scope CurrentUser
+
 # SharePoint Online — needed for SPO-specific checks (SOC2 confidentiality, etc.)
 Install-Module Microsoft.Online.SharePoint.PowerShell -Scope CurrentUser
 ```
@@ -91,7 +94,7 @@ Add-WindowsCapability -Online -Name 'Rsat.ActiveDirectory.DS-LDS.Tools~~~~0.0.1.
 Get-Module M365-Assess -ListAvailable | Format-Table Name, Version
 # Expected: Name = M365-Assess, Version = 2.10.1+ (or current)
 
-Get-Module Microsoft.Graph.Authentication, ExchangeOnlineManagement, MicrosoftPowerBIMgmt -ListAvailable |
+Get-Module Microsoft.Graph.Authentication, ExchangeOnlineManagement, MicrosoftPowerBIMgmt, MicrosoftTeams -ListAvailable |
     Format-Table Name, Version
 # Each should show a version row
 ```

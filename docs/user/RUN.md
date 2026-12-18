@@ -383,6 +383,7 @@ The orchestrator detects missing or incompatible PowerShell modules **before** c
 | ExchangeOnlineManagement | Missing or below 3.10.1 | Required | Install tested baseline 3.10.1 side-by-side |
 | PowerShell | Below 7.6 with Exchange/Purview selected | Required | Start PowerShell 7.6+ |
 | MicrosoftPowerBIMgmt | Not installed | Recommended | Install or skip PowerBI section |
+| MicrosoftTeams | Not installed, Collaboration selected | Recommended | Install, or the Teams admin settings show as not collected |
 
 The module helper installs EXO 3.10.1 when needed and preserves other versions.
 It no longer downgrades EXO or copies bundled identity DLLs. The connector selects

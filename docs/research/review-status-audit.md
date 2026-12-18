@@ -288,3 +288,18 @@ One new Review emission (ceiling 99 → 100) and one Unknown emission removed
   expose that cmdlet (the account is not in a Communication Compliance role
   group), it registers an evidence gap naming the role group instead of the
   literal Unknown row. Collector bug, fixed.
+
+### Teams settings read through Teams PowerShell (December 2026)
+
+Review ceiling 100 → 99, Skipped ceiling 36 → 33.
+
+- `Collaboration/Get-TeamsSecurityConfig.ps1`: 16 TEAMS-EXTACCESS, CLIENT, GUEST
+  and MEETING checks called `/beta/teamwork/teamsClientConfiguration` and
+  `/beta/teamwork/teamsMeetingPolicy`, which are not in the Graph API. Every
+  tenant got a 400 and the checks were Skipped. They now read
+  `Get-CsTenantFederationConfiguration`, `Get-CsTeamsClientConfiguration` and
+  `Get-CsTeamsMeetingPolicy` from the MicrosoftTeams module, so the three Skipped
+  fallbacks are gone. When the module or the connection is missing, each check
+  registers an evidence gap naming the module instead.
+- TEAMS-REPORTING-001 was a static Review. It now grades
+  `AllowSecurityEndUserReporting` from `Get-CsTeamsMessagingPolicy`.
