@@ -16,6 +16,13 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
   setup with the steps to remove all access. `-LeastPrivilege` skips the two
   write-capable grants (Compliance Administrator and the Exchange Compliance
   Management role group). See the new section in `docs/user/AUTHENTICATION.md`.
+- **Setup fixes found in a lab run.** Setup sign-in no longer goes through
+  the WAM broker, which the Graph SDK used even with `MSAL_ALLOW_WAM=0` and
+  which failed in terminals without a console window. Setup now signs in to
+  Graph once instead of twice. Exchange role groups are now assigned after
+  the app is registered as an Exchange service principal; before, adding it
+  by display name failed with "Couldn't find object". The Tenant ID printed at
+  the end is now the GUID, not the domain that was typed.
 - **Customer-run setup for an assessor's multi-tenant app.** `Grant-M365AssessConsent
   -ClientId <assessor app> -MultiTenantApp` adds an app registered in the
   assessor's own tenant to the customer tenant as an enterprise application,

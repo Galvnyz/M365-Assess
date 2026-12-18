@@ -101,8 +101,9 @@ function Grant-M365AssessConsent {
         Skips the two write-capable grants: the Compliance Administrator
         directory role and the Exchange "Compliance Management" role group.
         Global Reader, Security Reader and View-Only Organization Management are
-        still assigned. Some Purview and audit-log checks may then report as
-        not evaluated (Unknown) instead of a result.
+        still assigned. In a lab run this cost one check: COMPLIANCE-COMMS-001
+        (Communication Compliance) reports Unknown, because reading those policies
+        needs a role that comes with Compliance Administrator.
     .PARAMETER AdminUpn
         UPN of an Exchange Administrator or Global Administrator account, used for
         delegated sessions (app creation, compliance roles, Exchange RBAC).
@@ -660,6 +661,10 @@ function Grant-M365AssessConsent {
         Write-OK "Connected (app-only) | AuthType: $($ctx.AuthType)"
     }
 
+    # Tenant ID as a GUID for the handoff (the caller may have passed a domain).
+    # Read now: the Graph session is disconnected before the summary prints.
+    $resolvedTenantId = if ($ctx -and $ctx.PSObject.Properties['TenantId'] -and $ctx.TenantId) { [string]$ctx.TenantId } else { $TenantId }
+
     # Resolve app and SP (works with either auth type)
     Write-Step 'Resolving App Registration and Service Principal...'
 
@@ -998,6 +1003,34 @@ function Grant-M365AssessConsent {
             Write-Warn 'Exchange Online RBAC step skipped. Resolve connectivity and re-run.'
         }
 
+        # Exchange RBAC only knows an Entra app after it is registered as an
+        # Exchange service principal; adding it to a role group by display name
+        # fails with "Couldn't find object" (lab run, Dec 2026).
+        $exoMember = $spDisplayName
+        if ($exoConnected) {
+            Write-Step 'Registering the app as an Exchange Online service principal...'
+            $exoSpObj = $null
+            try { $exoSpObj = Get-ServicePrincipal -Identity $sp.Id -ErrorAction Stop }
+            catch { $exoSpObj = $null }
+            if ($exoSpObj) {
+                Write-Skip 'Exchange service principal - already registered'
+                $exoMember = $sp.Id
+            }
+            elseif ($PSCmdlet.ShouldProcess($spDisplayName, 'Register Exchange Online service principal')) {
+                try {
+                    New-ServicePrincipal -AppId $ClientId -ObjectId $sp.Id -DisplayName $spDisplayName -ErrorAction Stop | Out-Null
+                    Write-OK "Exchange service principal registered (ObjectId: $($sp.Id))"
+                    $exoMember = $sp.Id
+                }
+                catch {
+                    Write-Warn "Could not register the Exchange service principal: $($_.Exception.Message)"
+                }
+            }
+            else {
+                Write-Host "    [WhatIf] Would register '$spDisplayName' as an Exchange Online service principal" -ForegroundColor DarkYellow
+            }
+        }
+
         if ($exoConnected) {
             Write-Step "Adding '$spDisplayName' to Exchange Online role groups ($($exoRoleGroupsToAssign.Count) groups)..."
 
@@ -1006,8 +1039,12 @@ function Grant-M365AssessConsent {
 
                 $alreadyMember = $false
                 try {
-                    $members = @(Get-RoleGroupMember -Identity $rg -ErrorAction Stop | Select-Object -ExpandProperty Name)
-                    if ($members -contains $spDisplayName) { $alreadyMember = $true }
+                    $memberKeys = foreach ($m in @(Get-RoleGroupMember -Identity $rg -ErrorAction Stop)) {
+                        foreach ($prop in 'Name', 'DisplayName', 'Identity', 'ExternalDirectoryObjectId', 'ObjectId') {
+                            if ($m.PSObject.Properties[$prop] -and $m.$prop) { [string]$m.$prop }
+                        }
+                    }
+                    if (@($memberKeys) -contains $spDisplayName -or @($memberKeys) -contains [string]$sp.Id) { $alreadyMember = $true }
                 }
                 catch {
                     Write-Warn "$rg - could not query members: $($_.Exception.Message)"
@@ -1021,7 +1058,7 @@ function Grant-M365AssessConsent {
 
                 if ($PSCmdlet.ShouldProcess($rg, "Add '$spDisplayName'")) {
                     try {
-                        Add-RoleGroupMember -Identity $rg -Member $spDisplayName -ErrorAction Stop
+                        Add-RoleGroupMember -Identity $rg -Member $exoMember -ErrorAction Stop
                         Write-OK "$rg  [$($entry.Sections)]"
                         $exoResults.Add([PSCustomObject]@{ RoleGroup = $rg; Status = 'Added'; Sections = $entry.Sections })
                     }
@@ -1086,13 +1123,7 @@ function Grant-M365AssessConsent {
         Write-Host '  The app registration is ready for use with Invoke-M365Assessment.' -ForegroundColor Green
     }
 
-    # Tenant ID as a GUID for the handoff (the caller may have passed a domain).
-    $resolvedTenantId = $TenantId
-    try {
-        $mgCtx = Get-MgContext
-        if ($mgCtx -and $mgCtx.TenantId) { $resolvedTenantId = $mgCtx.TenantId }
-    }
-    catch { Write-Verbose "Could not read the tenant ID from the Graph context: $($_.Exception.Message)" }
+    if (-not $resolvedTenantId) { $resolvedTenantId = $TenantId }
 
     if ($bootstrapCreated -and $assessorCert) {
         Write-Host ''

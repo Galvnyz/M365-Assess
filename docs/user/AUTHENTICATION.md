@@ -98,7 +98,7 @@ Install-Module M365-Assess, Microsoft.Graph.Authentication, Microsoft.Graph.Appl
 Grant-M365AssessConsent -TenantId 'contoso.onmicrosoft.com' -AdminUpn 'admin@contoso.onmicrosoft.com' -CreateNew -CertificatePath '.\assessor.cer' -AssessorName 'Example Security'
 ```
 
-This creates the app **Example Security - M365 Security Assessment**, with the assessor's name and the removal steps in its Notes field, and assigns the read permissions. At the end it prints the **Tenant ID** and **Client ID** for the customer to send back, plus the removal steps. No connection profile is saved on the customer's machine. Add `-LeastPrivilege` to skip the two write-capable grants (the Compliance Administrator role and the Exchange Compliance Management role group). Some Purview and audit-log checks may then show as not evaluated. If the Power Platform section is in scope, the customer also runs `Grant-M365AssessPowerPlatformAccess -ClientId '<Client ID>'` (see [Power Platform](#power-platform-one-time-setup)).
+This creates the app **Example Security - M365 Security Assessment**, with the assessor's name and the removal steps in its Notes field, and assigns the read permissions. At the end it prints the **Tenant ID** and **Client ID** for the customer to send back, plus the removal steps. No connection profile is saved on the customer's machine. Add `-LeastPrivilege` to skip the two write-capable grants (the Compliance Administrator role and the Exchange Compliance Management role group). In a lab run that cost one check: the Communication Compliance check (`COMPLIANCE-COMMS-001`) shows as not evaluated, and every other Purview, audit-log and Exchange check returned the same result. If the Power Platform section is in scope, the customer also runs `Grant-M365AssessPowerPlatformAccess -ClientId '<Client ID>'` (see [Power Platform](#power-platform-one-time-setup)).
 
 **3. Assessor: save a profile and run.**
 
@@ -107,7 +107,7 @@ New-M365ConnectionProfile -ProfileName 'Customer-AppReg' -TenantId '<Tenant ID>'
 Invoke-M365Assessment -ConnectionProfile 'Customer-AppReg' -AutoBaseline
 ```
 
-**Removing access.** The customer deletes the app at any time, under Entra admin center > App registrations > the app > Delete. That ends access at once, because its permissions, roles and certificate go with it. Permanently deleting it from **Deleted applications** skips the 30-day recycle bin. Before deleting, the customer can see every sign-in the app made under Entra admin center > Sign-in logs > Service principal sign-ins.
+**Removing access.** The customer deletes the app at any time, under Entra admin center > App registrations > the app > Delete. That ends access at once, because its permissions, roles and certificate go with it. Permanently deleting it from **Deleted applications** skips the 30-day recycle bin. Setup also registers the app as an Exchange Online service principal so it can join Exchange role groups. That entry can't sign in on its own once the app is gone, and `Remove-ServicePrincipal -Identity <object ID>` in Exchange Online PowerShell clears it. Before deleting, the customer can see every sign-in the app made under Entra admin center > Sign-in logs > Service principal sign-ins.
 
 ### Customer-Run Setup for an Assessor's Multi-Tenant App
 

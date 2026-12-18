@@ -21,6 +21,8 @@ BeforeAll {
     function global:Get-RoleGroup { param($Identity) return $null }
     function global:Add-RoleGroupMember { param($Identity, $Member) }
     function global:Get-RoleGroupMember { param($Identity) return @() }
+    function global:Get-ServicePrincipal { param($Identity) return $null }
+    function global:New-ServicePrincipal { param($AppId, $ObjectId, $DisplayName) }
     function global:Start-Process { param($FilePath, $ArgumentList) }
     function global:Read-Host { param($Prompt) return '' }
     function global:Get-Item { param($Path) return $null }
@@ -37,7 +39,7 @@ AfterAll {
         'New-MgServicePrincipalAppRoleAssignment', 'New-MgApplicationPassword',
         'New-MgDirectoryRoleMemberByRef', 'Get-MgDirectoryRole', 'Get-MgDirectoryRoleMember',
         'New-SelfSignedCertificate', 'Connect-ExchangeOnline', 'Disconnect-ExchangeOnline',
-        'Get-RoleGroup', 'Add-RoleGroupMember', 'Get-RoleGroupMember',
+        'Get-RoleGroup', 'Add-RoleGroupMember', 'Get-RoleGroupMember', 'Get-ServicePrincipal', 'New-ServicePrincipal',
         'Start-Process', 'Read-Host', 'Get-Item', 'Export-Certificate'
     ) | ForEach-Object {
         Remove-Item "Function:\$_" -ErrorAction SilentlyContinue
@@ -273,6 +275,44 @@ Describe 'Grant-M365AssessConsent - assessor multi-tenant app' {
         $content | Should -Match 'Set-MgGraphOption -DisableLoginByWAM \$true'
         ([regex]::Matches($content, 'Restore-GraphWamLogin -State \$wamState')).Count | Should -Be 2
         $content | Should -Match 'exoParams\[''DisableWAM''\] = \$true'
+    }
+
+    It 'registers an Exchange service principal and adds role groups by its object ID' {
+        Mock Get-Module { [PSCustomObject]@{ Name = 'stub' } }
+        Mock Connect-MgGraph { }
+        Mock Get-MgContext { [PSCustomObject]@{ Account = 'admin@contoso.onmicrosoft.com'; TenantId = '11111111-2222-3333-4444-555555555555' } }
+        Mock Get-MgServicePrincipal { [PSCustomObject]@{ Id = 'sp-object-id'; AppId = 'assessor-app-id'; DisplayName = 'Example Security - M365 Security Assessment' } }
+        Mock Connect-ExchangeOnline { }
+        Mock Disconnect-ExchangeOnline { }
+        Mock Get-ServicePrincipal { throw "Couldn't find object" }
+        Mock New-ServicePrincipal { [PSCustomObject]@{ Identity = 'sp-object-id' } }
+        Mock Get-RoleGroupMember { @() }
+        Mock Add-RoleGroupMember { }
+        Mock Start-Sleep { }
+
+        $result = Grant-M365AssessConsent -TenantId 'contoso.onmicrosoft.com' -ClientId 'assessor-app-id' -MultiTenantApp -AdminUpn 'admin@contoso.onmicrosoft.com' -SkipGraph -SkipComplianceRoles -LeastPrivilege -Force -Confirm:$false
+
+        Should -Invoke New-ServicePrincipal -Times 1 -Exactly -ParameterFilter { $AppId -eq 'assessor-app-id' -and $ObjectId -eq 'sp-object-id' }
+        Should -Invoke Add-RoleGroupMember -Times 1 -Exactly -ParameterFilter { $Identity -eq 'View-Only Organization Management' -and $Member -eq 'sp-object-id' }
+        $result.TotalFailed | Should -Be 0
+    }
+
+    It 'reports the tenant GUID from the sign-in, not the domain that was typed' {
+        Mock Get-Module { [PSCustomObject]@{ Name = 'stub' } }
+        Mock Connect-MgGraph { }
+        Mock Disconnect-MgGraph { }
+        Mock Get-MgContext { [PSCustomObject]@{ Account = 'admin@contoso.onmicrosoft.com'; TenantId = '11111111-2222-3333-4444-555555555555' } }
+        Mock Get-MgServicePrincipal { [PSCustomObject]@{ Id = 'sp-object-id'; AppId = 'assessor-app-id'; DisplayName = 'App' } }
+        Mock Start-Sleep { }
+
+        $result = Grant-M365AssessConsent -TenantId 'contoso.onmicrosoft.com' -ClientId 'assessor-app-id' -MultiTenantApp -AdminUpn 'admin@contoso.onmicrosoft.com' -SkipGraph -SkipExchangeRbac -SkipComplianceRoles -Force -Confirm:$false
+
+        $result.ResolvedTenantId | Should -Be '11111111-2222-3333-4444-555555555555'
+        $content = Get-Content "$PSScriptRoot/../../src/M365-Assess/Setup/Grant-M365AssessConsent.ps1" -Raw
+        $resolveAt = $content.IndexOf('$resolvedTenantId = if ($ctx')
+        $disconnectAt = $content.LastIndexOf('Disconnect-MgGraph -ErrorAction SilentlyContinue')
+        $resolveAt | Should -BeGreaterThan 0
+        $resolveAt | Should -BeLessThan $disconnectAt
     }
 
     It 'points a missing local app registration at -MultiTenantApp' {
