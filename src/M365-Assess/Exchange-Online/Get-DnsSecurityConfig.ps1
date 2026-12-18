@@ -1,9 +1,13 @@
 <#
 .SYNOPSIS
-    Evaluates DNS authentication records (SPF, DKIM, DMARC) against CIS requirements.
+    Evaluates DNS authentication records (SPF, DKIM, DMARC, MX, MTA-STS) against CIS requirements.
 .DESCRIPTION
     Checks all authoritative accepted domains for proper SPF, DKIM, and DMARC
-    configuration. Produces pass/fail verdicts via Add-Setting for each protocol.
+    configuration, SPF enforcement strength (DNS-SPF-002) and MTA-STS (DNS-MTASTS-001).
+    Produces pass/fail verdicts via Add-Setting for each protocol.
+
+    The MTA-STS check fetches each receiving domain's policy file over HTTPS
+    (https://mta-sts.<domain>/.well-known/mta-sts.txt); it reads public data only.
 
     Requires an active Exchange Online connection for Get-AcceptedDomain and
     Get-DkimSigningConfig cmdlets, unless pre-cached data is provided via parameters.
@@ -130,6 +134,10 @@ else {
     $nullMxDomains = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
     # Domains with enforcing DMARC (p=reject or p=quarantine): used for lockdown detection.
     $dmarcEnforcingDomains = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    # Full SPF record text per domain (one entry per v=spf1 record), used by DNS-SPF-002.
+    $spfRecordMap = [ordered]@{}
+    # MX hostnames per domain that receives mail (not null MX, not missing), used by DNS-MTASTS-001.
+    $mxHostMap = [ordered]@{}
 
     # -- SERVFAIL pre-pass: probe each zone before evaluating records ---------------
     # Guarded by Get-Command so test environments that mock Get-Command to return $null
@@ -186,6 +194,121 @@ else {
         Add-Setting @noDomainParams
     }
 
+    # Walks an SPF record and its include:/redirect= targets (RFC 7208 4.6.4) and
+    # returns the number of DNS-querying terms and the effective "all" qualifier.
+    # An include or redirect target that cannot be resolved is noted, not failed:
+    # a transient lookup error must not turn into a false PermError.
+    function Get-SpfRecordSummary {
+        param(
+            [Parameter(Mandatory)][string]$Record,
+            [System.Collections.Generic.HashSet[string]]$Visited,
+            [int]$Depth = 0
+        )
+        if (-not $Visited) {
+            $Visited = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+        }
+        $lookups = 0
+        $allQualifier = $null
+        $redirectTarget = $null
+        $unresolved = [System.Collections.Generic.List[string]]::new()
+        $terms = @($Record -split '\s+' | Where-Object { $_ } | Select-Object -Skip 1)
+        foreach ($term in $terms) {
+            if ($term -match '^([+\-~?]?)all$') {
+                $allQualifier = if ($Matches[1]) { $Matches[1] } else { '+' }
+                break   # terms after "all" are never evaluated
+            }
+            if ($term -match '^redirect=(.+)$') {
+                $lookups++
+                $redirectTarget = $Matches[1]
+                continue
+            }
+            if ($term -match '^[+\-~?]?include:(.+)$') {
+                $lookups++
+                $target = $Matches[1]
+                if ($Depth -ge 10 -or $target -match '%\{' -or -not $Visited.Add($target)) { continue }
+                $child = Get-SpfIncludeRecord -Name $target
+                if ($child) {
+                    $sub = Get-SpfRecordSummary -Record $child -Visited $Visited -Depth ($Depth + 1)
+                    $lookups += $sub.Lookups
+                    foreach ($u in $sub.Unresolved) { $unresolved.Add($u) }
+                }
+                else { $unresolved.Add($target) }
+                continue
+            }
+            if ($term -match '^[+\-~?]?(a|mx|ptr|exists)([:/]|$)') { $lookups++ }
+        }
+        # redirect= applies only when the record has no "all" (RFC 7208 6.1).
+        if ($redirectTarget -and -not $allQualifier) {
+            if ($Depth -lt 10 -and $redirectTarget -notmatch '%\{' -and $Visited.Add($redirectTarget)) {
+                $child = Get-SpfIncludeRecord -Name $redirectTarget
+                if ($child) {
+                    $sub = Get-SpfRecordSummary -Record $child -Visited $Visited -Depth ($Depth + 1)
+                    $lookups += $sub.Lookups
+                    $allQualifier = $sub.AllQualifier
+                    foreach ($u in $sub.Unresolved) { $unresolved.Add($u) }
+                }
+                else { $unresolved.Add($redirectTarget) }
+            }
+        }
+        [PSCustomObject]@{
+            Lookups      = $lookups
+            AllQualifier = $allQualifier
+            Redirected   = [bool]$redirectTarget
+            Unresolved   = @($unresolved)
+        }
+    }
+
+    function Get-SpfIncludeRecord {
+        param([Parameter(Mandatory)][string]$Name)
+        $records = @(Resolve-DnsRecord -Name $Name -Type TXT -ErrorAction SilentlyContinue)
+        $spf = @($records | Where-Object { $_.Strings -and (($_.Strings -join '') -match '^v=spf1') })
+        if ($spf.Count -ge 1) { return ($spf[0].Strings -join '') }
+        return $null
+    }
+
+    # Fetches and parses an MTA-STS policy file (RFC 8461 3.2). Returns Mode, Mx
+    # patterns and an Error string when the policy cannot be read or is invalid.
+    function Get-MtaStsPolicy {
+        param([Parameter(Mandatory)][string]$Domain)
+        $uri = "https://mta-sts.$Domain/.well-known/mta-sts.txt"
+        try {
+            $response = Invoke-WebRequest -Uri $uri -Method Get -TimeoutSec 10 -MaximumRedirection 0 -UseBasicParsing -ErrorAction Stop
+            $body = if ($response.Content -is [byte[]]) { [System.Text.Encoding]::UTF8.GetString($response.Content) } else { "$($response.Content)" }
+        }
+        catch {
+            return [PSCustomObject]@{ Mode = $null; Mx = @(); Error = "policy not reachable at $uri" }
+        }
+        $fields = @{}
+        $mx = [System.Collections.Generic.List[string]]::new()
+        foreach ($line in ($body -split "`r?`n")) {
+            if ($line -match '^\s*([A-Za-z_]+)\s*:\s*(.*?)\s*$') {
+                $key = $Matches[1].ToLowerInvariant()
+                if ($key -eq 'mx') { $mx.Add($Matches[2].TrimEnd('.')) }
+                else { $fields[$key] = $Matches[2] }
+            }
+        }
+        if ($fields['version'] -ne 'STSv1' -or -not $fields['mode']) {
+            return [PSCustomObject]@{ Mode = $null; Mx = @($mx); Error = 'policy file is not a valid STSv1 policy' }
+        }
+        [PSCustomObject]@{ Mode = $fields['mode'].ToLowerInvariant(); Mx = @($mx); Error = $null }
+    }
+
+    # RFC 8461 4.1: "*.example.com" matches exactly one extra leftmost label.
+    function Test-MtaStsMxMatch {
+        param([string]$HostName, [string[]]$Patterns)
+        foreach ($pattern in $Patterns) {
+            if ($pattern.StartsWith('*.')) {
+                $suffix = $pattern.Substring(1)
+                if ($HostName.EndsWith($suffix, [System.StringComparison]::OrdinalIgnoreCase)) {
+                    $label = $HostName.Substring(0, $HostName.Length - $suffix.Length)
+                    if ($label -and $label -notmatch '\.') { return $true }
+                }
+            }
+            elseif ($HostName -ieq $pattern) { return $true }
+        }
+        return $false
+    }
+
     # ------------------------------------------------------------------
     # 1. SPF Records (CIS 2.1.8)
     # ------------------------------------------------------------------
@@ -200,6 +323,7 @@ else {
             $spfRecord = $txtRecords | Where-Object { $_.Strings -and $_.Strings -match '^v=spf1' }
             if ($spfRecord) {
                 $spfPresent += $domainName
+                $spfRecordMap[$domainName] = @($spfRecord | ForEach-Object { $_.Strings -join '' })
                 # Detect null/defensive SPF (v=spf1 -all with no mechanisms): domain is a
                 # non-sending domain and should be excluded from the DKIM check.
                 $spfFull = ($spfRecord.Strings -join '')
@@ -405,6 +529,90 @@ else {
     }
 
     # ------------------------------------------------------------------
+    # 3b. SPF Enforcement (DNS-SPF-002)
+    # ------------------------------------------------------------------
+    # DNS-SPF-001 only checks that a record exists (CIS 2.1.8). This scores what
+    # the record does with mail from servers it does not list.
+    try {
+        Write-Verbose "Checking SPF enforcement..."
+        $spfFail = @()
+        $spfWarn = @()
+        $spfOk   = @()
+        $spfNotes = @()
+        foreach ($domainName in @($spfRecordMap.Keys)) {
+            $records = @($spfRecordMap[$domainName])
+            if ($records.Count -gt 1) {
+                $spfFail += "$domainName ($($records.Count) SPF records, PermError)"
+                continue
+            }
+            $summary = Get-SpfRecordSummary -Record $records[0]
+            if ($summary.Unresolved.Count -gt 0) {
+                $spfNotes += "$domainName could not resolve $($summary.Unresolved -join ', ')"
+            }
+            if ($summary.Lookups -gt 10) {
+                $spfFail += "$domainName ($($summary.Lookups) DNS lookups, limit 10, PermError)"
+                continue
+            }
+            switch ($summary.AllQualifier) {
+                '-' { $spfOk += $domainName }
+                '~' {
+                    if ($dmarcEnforcingDomains.Contains($domainName)) { $spfOk += $domainName }
+                    else { $spfWarn += "$domainName (~all without enforcing DMARC)" }
+                }
+                '+' { $spfFail += "$domainName (+all authorizes any server)" }
+                '?' { $spfFail += "$domainName (?all is neutral)" }
+                default { $spfFail += "$domainName (no all mechanism, defaults to neutral)" }
+            }
+        }
+
+        $spfEvalTotal = $spfOk.Count + $spfWarn.Count + $spfFail.Count
+        $spfRecommended = 'SPF ends in -all (or ~all with DMARC p=quarantine/reject), one record, 10 DNS lookups or fewer'
+        $noteText = if ($spfNotes.Count -gt 0) { " (not counted: $($spfNotes -join '; '))" } else { '' }
+        if ($spfEvalTotal -eq 0) {
+            if ($spfMissing.Count -gt 0) {
+                $settingParams = @{
+                    Category         = 'DNS Authentication'
+                    Setting          = 'SPF Enforcement'
+                    CurrentValue     = 'No SPF records to evaluate'
+                    RecommendedValue = $spfRecommended
+                    Status           = 'NotApplicable'
+                    CheckId          = 'DNS-SPF-002'
+                    Remediation      = 'Publish SPF records first; DNS-SPF-001 lists the domains without one.'
+                }
+                Add-Setting @settingParams
+            }
+            else {
+                Write-DnsNoDomainSetting -Setting 'SPF Enforcement' -CheckId 'DNS-SPF-002' -RecommendedValue $spfRecommended
+            }
+        }
+        else {
+            $parts = @()
+            if ($spfFail.Count -gt 0) { $parts += "fail: $($spfFail -join '; ')" }
+            if ($spfWarn.Count -gt 0) { $parts += "warning: $($spfWarn -join '; ')" }
+            $status = if ($spfFail.Count -gt 0) { 'Fail' } elseif ($spfWarn.Count -gt 0) { 'Warning' } else { 'Pass' }
+            $current = "$($spfOk.Count)/$spfEvalTotal domains enforce SPF"
+            if ($parts.Count -gt 0) { $current += " -- $($parts -join ' | ')" }
+            $current += $noteText
+            $remediation = if ($status -eq 'Pass') { 'No action needed.' } else {
+                'End each sending domain''s SPF record in -all once every legitimate sender is listed (~all is acceptable only behind DMARC p=quarantine or p=reject). Publish exactly one v=spf1 record per domain, and flatten or remove include: chains that exceed 10 DNS lookups. Example: v=spf1 include:spf.protection.outlook.com -all'
+            }
+            $settingParams = @{
+                Category         = 'DNS Authentication'
+                Setting          = 'SPF Enforcement'
+                CurrentValue     = $current
+                RecommendedValue = $spfRecommended
+                Status           = $status
+                CheckId          = 'DNS-SPF-002'
+                Remediation      = $remediation
+            }
+            Add-Setting @settingParams
+        }
+    }
+    catch {
+        Write-Warning "Could not check SPF enforcement: $_"
+    }
+
+    # ------------------------------------------------------------------
     # 4. MX Records (DNS-MX-001)
     # ------------------------------------------------------------------
     try {
@@ -433,6 +641,7 @@ else {
                 continue
             }
 
+            $mxHostMap[$domainName] = @($mxRecords | ForEach-Object { "$($_.NameExchange)".TrimEnd('.') } | Where-Object { $_ })
             $pointsToExo = $mxRecords | Where-Object { $_.NameExchange -like '*.mail.protection.outlook.com' }
             if ($pointsToExo) { $mxPass += $domainName }
             else { $mxWarning += "$domainName ($($mxRecords[0].NameExchange))" }
@@ -488,6 +697,92 @@ else {
     }
     catch {
         Write-Warning "Could not check MX records: $_"
+    }
+
+    # ------------------------------------------------------------------
+    # 5. MTA-STS (DNS-MTASTS-001)
+    # ------------------------------------------------------------------
+    # Inbound transport security, so only domains that receive mail (real MX,
+    # not null MX) are in scope. TLS-RPT is reported alongside but not scored.
+    try {
+        Write-Verbose "Checking MTA-STS policies..."
+        $stsPass = @()
+        $stsWarn = @()
+        $stsFail = @()
+        $tlsRptMissing = @()
+        foreach ($domainName in @($mxHostMap.Keys)) {
+            $tlsRpt = @(Resolve-DnsRecord -Name "_smtp._tls.$domainName" -Type TXT -ErrorAction SilentlyContinue) |
+                Where-Object { $_.Strings -and (($_.Strings -join '') -match '^v=TLSRPTv1') }
+            if (-not $tlsRpt) { $tlsRptMissing += $domainName }
+
+            $stsTxt = @(Resolve-DnsRecord -Name "_mta-sts.$domainName" -Type TXT -ErrorAction SilentlyContinue) |
+                Where-Object { $_.Strings -and (($_.Strings -join '') -match '^v=STSv1') }
+            if (-not $stsTxt) {
+                $stsFail += "$domainName (no _mta-sts record)"
+                continue
+            }
+            $policy = Get-MtaStsPolicy -Domain $domainName
+            if ($policy.Error) {
+                $stsFail += "$domainName ($($policy.Error))"
+                continue
+            }
+            switch ($policy.Mode) {
+                'enforce' {
+                    $uncovered = @($mxHostMap[$domainName] | Where-Object { -not (Test-MtaStsMxMatch -HostName $_ -Patterns $policy.Mx) })
+                    if ($uncovered.Count -gt 0) {
+                        $stsFail += "$domainName (enforce policy does not list MX $($uncovered -join ', '); compliant senders will refuse delivery)"
+                    }
+                    else { $stsPass += $domainName }
+                }
+                'testing' { $stsWarn += "$domainName (mode: testing)" }
+                default   { $stsFail += "$domainName (mode: $($policy.Mode))" }
+            }
+        }
+
+        $stsTotal = $stsPass.Count + $stsWarn.Count + $stsFail.Count
+        $stsRecommended = 'MTA-STS policy in mode: enforce covering every MX host, for all mail-receiving domains'
+        if ($stsTotal -eq 0) {
+            if ($servfailDomains.Count -gt 0) {
+                Write-DnsNoDomainSetting -Setting 'MTA-STS Policy' -CheckId 'DNS-MTASTS-001' -RecommendedValue $stsRecommended
+            }
+            else {
+                $settingParams = @{
+                    Category         = 'DNS Authentication'
+                    Setting          = 'MTA-STS Policy'
+                    CurrentValue     = 'No mail-receiving domains (no MX or null MX on every domain)'
+                    RecommendedValue = $stsRecommended
+                    Status           = 'NotApplicable'
+                    CheckId          = 'DNS-MTASTS-001'
+                    Remediation      = 'No action needed.'
+                }
+                Add-Setting @settingParams
+            }
+        }
+        else {
+            $parts = @()
+            if ($stsFail.Count -gt 0) { $parts += "fail: $($stsFail -join '; ')" }
+            if ($stsWarn.Count -gt 0) { $parts += "warning: $($stsWarn -join '; ')" }
+            $status = if ($stsFail.Count -gt 0) { 'Fail' } elseif ($stsWarn.Count -gt 0) { 'Warning' } else { 'Pass' }
+            $current = "$($stsPass.Count)/$stsTotal domains enforce MTA-STS"
+            if ($parts.Count -gt 0) { $current += " -- $($parts -join ' | ')" }
+            if ($tlsRptMissing.Count -gt 0) { $current += " (TLS-RPT not published: $($tlsRptMissing -join ', '))" }
+            $remediation = if ($status -eq 'Pass') { 'No action needed.' } else {
+                'Publish a _mta-sts TXT record (v=STSv1; id=<date>) and host a policy at https://mta-sts.<domain>/.well-known/mta-sts.txt with mx: lines covering every MX host (for Exchange Online: mx: *.mail.protection.outlook.com). Publish TLS-RPT (_smtp._tls TXT, v=TLSRPTv1; rua=mailto:...) and run mode: testing until reports are clean, then switch to mode: enforce.'
+            }
+            $settingParams = @{
+                Category         = 'DNS Authentication'
+                Setting          = 'MTA-STS Policy'
+                CurrentValue     = $current
+                RecommendedValue = $stsRecommended
+                Status           = $status
+                CheckId          = 'DNS-MTASTS-001'
+                Remediation      = $remediation
+            }
+            Add-Setting @settingParams
+        }
+    }
+    catch {
+        Write-Warning "Could not check MTA-STS policies: $_"
     }
 
     # -- Defensive lockdown Info: domains with full non-sending lockdown pattern ----

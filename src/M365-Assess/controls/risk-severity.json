@@ -49,6 +49,8 @@
     "DNS-DKIM-001": "High",
     "DNS-DMARC-001": "High",
     "DNS-SPF-001": "High",
+    "DNS-SPF-002": "Medium",
+    "DNS-MTASTS-001": "Low",
     "ENTRA-ADMIN-001": "High",
     "ENTRA-ADMIN-002": "High",
     "ENTRA-ADMIN-003": "High",
