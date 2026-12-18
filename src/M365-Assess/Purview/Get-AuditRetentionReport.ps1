@@ -173,7 +173,7 @@ $report = @($results)
 Write-Verbose "Compiled $($report.Count) audit configuration and retention policy record(s)"
 
 if ($OutputPath) {
-    $report | Export-Csv -Path $OutputPath -NoTypeInformation -Encoding UTF8
+    $report | Export-Csv -Path $OutputPath -Encoding UTF8
     Write-Output "Exported audit retention report ($($report.Count) record(s)) to $OutputPath"
 }
 else {

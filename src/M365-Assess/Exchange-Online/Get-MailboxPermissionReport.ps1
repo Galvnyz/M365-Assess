@@ -195,7 +195,7 @@ foreach ($mbx in $mailboxes) {
 Write-Verbose "Found $($results.Count) permission entries across $($mailboxes.Count) mailboxes"
 
 if ($OutputPath) {
-    $results | Export-Csv -Path $OutputPath -NoTypeInformation -Encoding UTF8
+    $results | Export-Csv -Path $OutputPath -Encoding UTF8
     Write-Output "Exported $($results.Count) permission entries to $OutputPath"
 }
 else {

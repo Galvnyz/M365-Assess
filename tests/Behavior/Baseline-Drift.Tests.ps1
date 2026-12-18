@@ -20,7 +20,7 @@ Describe 'Baseline drift comparison (C5 #784)' {
             # Current has X-002 (renamed) -- Compare expects two CSV files for currents
             @(
                 [PSCustomObject]@{ CheckId = 'X-002'; Setting = 'a'; CurrentValue = 'old'; Status = 'Fail'; Category = 'Test' }
-            ) | Export-Csv -Path (Join-Path $tempCurrent 'fixture-Security-Config.csv') -NoTypeInformation
+            ) | Export-Csv -Path (Join-Path $tempCurrent 'fixture-Security-Config.csv')
 
             $drift = Compare-AssessmentBaseline -AssessmentFolder $tempCurrent -BaselineFolder $tempBaseline
 
@@ -45,7 +45,7 @@ Describe 'Baseline drift comparison (C5 #784)' {
 
             @(
                 [PSCustomObject]@{ CheckId = 'X-001'; Setting = 'mfa'; CurrentValue = 'disabled'; Status = 'Fail'; Category = 'Identity' }
-            ) | Export-Csv -Path (Join-Path $tempCurrent 'fixture-Security-Config.csv') -NoTypeInformation
+            ) | Export-Csv -Path (Join-Path $tempCurrent 'fixture-Security-Config.csv')
 
             $drift = Compare-AssessmentBaseline -AssessmentFolder $tempCurrent -BaselineFolder $tempBaseline
 
@@ -69,7 +69,7 @@ Describe 'Baseline drift comparison (C5 #784)' {
 
             @(
                 [PSCustomObject]@{ CheckId = 'X-001'; Setting = 'mfa'; CurrentValue = 'enabled'; Status = 'Pass'; Category = 'Identity' }
-            ) | Export-Csv -Path (Join-Path $tempCurrent 'fixture-Security-Config.csv') -NoTypeInformation
+            ) | Export-Csv -Path (Join-Path $tempCurrent 'fixture-Security-Config.csv')
 
             $drift = Compare-AssessmentBaseline -AssessmentFolder $tempCurrent -BaselineFolder $tempBaseline
 

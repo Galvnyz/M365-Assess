@@ -117,7 +117,7 @@ if (-not $IncludeUserDetail) {
     $report = @($report) | Sort-Object -Property License
 
     if ($OutputPath) {
-        $report | Export-Csv -Path $OutputPath -NoTypeInformation -Encoding UTF8
+        $report | Export-Csv -Path $OutputPath -Encoding UTF8
         Write-Output "Exported license summary ($($report.Count) SKUs) to $OutputPath"
     }
     else {
@@ -163,7 +163,7 @@ else {
     $report = @($report) | Sort-Object -Property DisplayName
 
     if ($OutputPath) {
-        $report | Export-Csv -Path $OutputPath -NoTypeInformation -Encoding UTF8
+        $report | Export-Csv -Path $OutputPath -Encoding UTF8
         Write-Output "Exported per-user license detail ($($report.Count) users) to $OutputPath"
     }
     else {

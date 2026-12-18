@@ -104,7 +104,7 @@ $report = @($report)
 Write-Verbose "Retrieved tenant info for $($report.Count) organization(s)"
 
 if ($OutputPath) {
-    $report | Export-Csv -Path $OutputPath -NoTypeInformation -Encoding UTF8
+    $report | Export-Csv -Path $OutputPath -Encoding UTF8
     Write-Output "Exported tenant info ($($report.Count) record(s)) to $OutputPath"
 }
 else {

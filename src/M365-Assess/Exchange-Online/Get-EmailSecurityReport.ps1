@@ -338,7 +338,7 @@ if ($IncludeDnsChecks) {
 Write-Verbose "Email security report complete: $($results.Count) total entries"
 
 if ($OutputPath) {
-    $results | Export-Csv -Path $OutputPath -NoTypeInformation -Encoding UTF8
+    $results | Export-Csv -Path $OutputPath -Encoding UTF8
     Write-Output "Exported email security report ($($results.Count) entries) to $OutputPath"
 }
 else {

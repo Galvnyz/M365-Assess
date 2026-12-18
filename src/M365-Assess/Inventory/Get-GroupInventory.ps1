@@ -166,7 +166,7 @@ $report = @($results) | Sort-Object -Property GroupType, DisplayName
 Write-Verbose "Inventory complete: $($report.Count) groups ($($distributionGroups.Count) DLs, $($m365Groups.Count) M365 groups)"
 
 if ($OutputPath) {
-    $report | Export-Csv -Path $OutputPath -NoTypeInformation -Encoding UTF8
+    $report | Export-Csv -Path $OutputPath -Encoding UTF8
     Write-Output "Exported group inventory ($($report.Count) groups) to $OutputPath"
 }
 else {

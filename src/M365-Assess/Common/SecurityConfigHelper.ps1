@@ -525,7 +525,7 @@ function Export-SecurityConfigReport {
     Write-Verbose "Collected $($report.Count) $ServiceLabel security configuration settings"
 
     if ($OutputPath) {
-        $report | Export-Csv -Path $OutputPath -NoTypeInformation -Encoding UTF8
+        $report | Export-Csv -Path $OutputPath -Encoding UTF8
         Write-Output "Exported $ServiceLabel security config ($($report.Count) settings) to $OutputPath"
     }
     else {

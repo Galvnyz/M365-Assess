@@ -88,7 +88,7 @@ $report = @($report) | Sort-Object -Property Domain
 Write-Verbose "Found password policy settings for $($report.Count) domain(s)"
 
 if ($OutputPath) {
-    $report | Export-Csv -Path $OutputPath -NoTypeInformation -Encoding UTF8
+    $report | Export-Csv -Path $OutputPath -Encoding UTF8
     Write-Output "Exported password policy report ($($report.Count) domain(s)) to $OutputPath"
 }
 else {

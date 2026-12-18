@@ -129,7 +129,7 @@ $report = @($report) | Sort-Object -Property RoleName, MemberDisplayName
 Write-Verbose "Found $($report.Count) total role assignments"
 
 if ($OutputPath) {
-    $report | Export-Csv -Path $OutputPath -NoTypeInformation -Encoding UTF8
+    $report | Export-Csv -Path $OutputPath -Encoding UTF8
     Write-Output "Exported admin role report ($($report.Count) assignments) to $OutputPath"
 }
 else {

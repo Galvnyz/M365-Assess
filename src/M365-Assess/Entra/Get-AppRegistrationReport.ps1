@@ -115,7 +115,7 @@ $report = @($report) | Sort-Object -Property DisplayName
 Write-Verbose "Found $($report.Count) app registrations"
 
 if ($OutputPath) {
-    $report | Export-Csv -Path $OutputPath -NoTypeInformation -Encoding UTF8
+    $report | Export-Csv -Path $OutputPath -Encoding UTF8
     Write-Output "Exported app registration report ($($report.Count) apps) to $OutputPath"
 }
 else {

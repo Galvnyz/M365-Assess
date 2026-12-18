@@ -145,7 +145,7 @@ $results = @(
 Write-Verbose "Summary complete: $($allMailboxes.Count) mailboxes, $($distributionGroups.Count) DLs, $($m365Groups.Count) M365 groups"
 
 if ($OutputPath) {
-    $results | Export-Csv -Path $OutputPath -NoTypeInformation -Encoding UTF8
+    $results | Export-Csv -Path $OutputPath -Encoding UTF8
     Write-Output "Exported mailbox summary to $OutputPath"
 }
 else {

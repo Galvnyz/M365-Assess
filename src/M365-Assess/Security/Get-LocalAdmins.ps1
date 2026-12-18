@@ -116,7 +116,7 @@ process {
 
 end {
     if ($OutputPath) {
-        $allResults | Export-Csv -Path $OutputPath -NoTypeInformation -Encoding UTF8
+        $allResults | Export-Csv -Path $OutputPath -Encoding UTF8
         Write-Output "Exported $($allResults.Count) entries from $($ComputerName.Count) computer(s) to $OutputPath"
     }
     else {

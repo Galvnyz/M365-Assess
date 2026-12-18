@@ -252,7 +252,7 @@ $(if ($quickWins.Count -eq 0) { '_No quick wins available -- failures require no
             }
         }
         $jiraPath = Join-Path -Path $OutputFolder -ChildPath 'jira-import.csv'
-        $jiraRows | ConvertTo-SafeCellObject | Export-Csv -Path $jiraPath -NoTypeInformation -Encoding UTF8
+        $jiraRows | ConvertTo-SafeCellObject | Export-Csv -Path $jiraPath -Encoding UTF8
         $written.Add($jiraPath)
     }
 

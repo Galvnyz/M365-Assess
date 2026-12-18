@@ -117,7 +117,7 @@ $results = @($results) | Sort-Object -Property DaysSinceLogon -Descending
 Write-Verbose "Found $($results.Count) stale computer accounts"
 
 if ($OutputPath) {
-    $results | Export-Csv -Path $OutputPath -NoTypeInformation -Encoding UTF8
+    $results | Export-Csv -Path $OutputPath -Encoding UTF8
     Write-Output "Exported $($results.Count) stale computers to $OutputPath"
 }
 else {
