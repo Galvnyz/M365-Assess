@@ -2,7 +2,13 @@
 
 All notable changes to M365 Assess are documented here. This project uses [Conventional Commits](https://www.conventionalcommits.org/).
 
-## [Unreleased]
+## [3.1.0] - 2026-12-18
+
+Version 3.1 lets a customer's administrator set up read-only access for an
+outside assessor in one command, either with the assessor's multi-tenant app
+or with an app created from the assessor's public key. It also automates
+several checks that used to need manual review, and includes the fixes found in
+the v3.0.0 live runs that were tracked for v3.0.1.
 
 ### Added
 
