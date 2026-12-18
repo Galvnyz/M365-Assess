@@ -4,6 +4,12 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ## [Unreleased]
 
+### Added
+
+- **SPF enforcement check `DNS-SPF-002`** (Medium). `DNS-SPF-001` still checks only that a record exists (CIS 2.1.8). The new check fails `+all`, `?all`, records with no `all`, two `v=spf1` records, and records needing more than 10 DNS lookups (counted through `include:` and `redirect=`). It warns on `~all` unless DMARC is at `p=quarantine` or `p=reject`, matching CISA SCuBA MS.EXO.2.2v3.
+- **MTA-STS check `DNS-MTASTS-001`** (Low). For each domain with a real MX it reads the `_mta-sts` record and fetches the HTTPS policy. It fails on a missing record, an unreachable or invalid policy, `mode: none`, or an `enforce` policy whose `mx:` lines miss a live MX host. It warns on `mode: testing`. TLS-RPT gaps are listed in the result but not scored.
+- Both checks are registered upstream in CheckID (Galvnyz/CheckID#430) and carried as local extensions until the next CheckID sync.
+
 ### Changed
 
 - **Framework findings lead with that framework's controls.** Findings opened from

@@ -52360,6 +52360,391 @@
       ]
     },
     {
+      "checkId": "DNS-SPF-002",
+      "name": "Ensure SPF records fail unauthorized senders and stay within the DNS lookup limit",
+      "category": "SPF",
+      "collector": "DNS",
+      "hasAutomatedCheck": true,
+      "licensing": {
+        "minimum": "E3"
+      },
+      "scf": {
+        "primaryControlId": "END-08",
+        "additionalControlIds": [
+          "NET-10"
+        ],
+        "domain": "Endpoint Security",
+        "controlName": "Does the organization utilize anti-phishing and spam protection technologies to detect and take action on unsolicited messages transported by electronic mail?",
+        "controlDescription": "Does the organization utilize anti-phishing and spam protection technologies to detect and take action on unsolicited messages transported by electronic mail?",
+        "relativeWeighting": 10,
+        "csfFunction": "Protect",
+        "maturityLevels": {
+          "cmm0_notPerformed": false,
+          "cmm1_informal": false,
+          "cmm2_planned": false,
+          "cmm3_defined": false,
+          "cmm4_controlled": false,
+          "cmm5_improving": false
+        },
+        "assessmentObjectives": [
+          {
+            "aoId": "END-08_A01",
+            "text": "spam protection mechanisms are employed at system entry points to detect unsolicited messages."
+          },
+          {
+            "aoId": "END-08_A02",
+            "text": "spam protection mechanisms are employed at system entry points to act on unsolicited messages."
+          },
+          {
+            "aoId": "END-08_A03",
+            "text": "spam protection mechanisms are employed at system exit points to detect unsolicited messages."
+          },
+          {
+            "aoId": "END-08_A04",
+            "text": "spam protection mechanisms are employed at system exit points to act on unsolicited messages."
+          }
+        ],
+        "risks": [
+          "R-AC-1",
+          "R-AC-2",
+          "R-AC-3",
+          "R-AC-4",
+          "R-AM-1",
+          "R-AM-2",
+          "R-AM-3",
+          "R-BC-1",
+          "R-BC-2",
+          "R-BC-3",
+          "R-BC-4",
+          "R-BC-5",
+          "R-EX-1",
+          "R-EX-2",
+          "R-EX-3",
+          "R-EX-4",
+          "R-EX-5",
+          "R-EX-6",
+          "R-EX-7",
+          "R-GV-1",
+          "R-GV-2",
+          "R-GV-3",
+          "R-GV-4",
+          "R-GV-5",
+          "R-GV-6",
+          "R-GV-7",
+          "R-GV-8",
+          "R-IR-1",
+          "R-IR-2",
+          "R-IR-3",
+          "R-IR-4",
+          "R-SA-1",
+          "R-SC-1",
+          "R-SC-2",
+          "R-SC-3",
+          "R-SC-4",
+          "R-SC-5",
+          "R-SC-6"
+        ],
+        "threats": [
+          "MT-1",
+          "MT-10",
+          "MT-11",
+          "MT-12",
+          "MT-13",
+          "MT-14",
+          "MT-15",
+          "MT-2",
+          "MT-24",
+          "MT-25",
+          "MT-27",
+          "MT-3",
+          "MT-4",
+          "MT-5",
+          "MT-6",
+          "MT-7",
+          "MT-8",
+          "MT-9",
+          "NT-10",
+          "NT-11",
+          "NT-12",
+          "NT-13",
+          "NT-14",
+          "NT-2",
+          "NT-3",
+          "NT-4",
+          "NT-5",
+          "NT-6",
+          "NT-7",
+          "NT-8",
+          "NT-9"
+        ]
+      },
+      "frameworks": {
+        "cis-controls-v8": {
+          "controlId": "4.9;9.0;9.6;9.7"
+        },
+        "fedramp": {
+          "controlId": "SC-20;SI-08"
+        },
+        "mitre-attack": {
+          "controlId": "T1071;T1071.001;T1071.002;T1071.003;T1071.004;T1137;T1137.001;T1137.002;T1137.003;T1137.004;T1137.005;T1137.006;T1204;T1204.001;T1204.002;T1204.003;T1221;T1553.004;T1566;T1566.001;T1566.002;T1566.003;T1568;T1568.002;T1598;T1598.001;T1598.002;T1598.003"
+        },
+        "nist-800-171": {
+          "controlId": "NFO - SC-20"
+        },
+        "nist-800-53": {
+          "controlId": "AC-2;SC-20;SC-20(02);SI-08",
+          "title": "Account Management; Secure Name/Address Resolution Service (Authoritative Source)",
+          "profiles": [
+            "Low",
+            "Moderate",
+            "High"
+          ]
+        },
+        "pci-dss": {
+          "controlId": "5.4;5.4.1"
+        },
+        "cisa-scuba": {
+          "controlId": "MS.EXO.2.2v3"
+        },
+        "nist-csf": {
+          "controlId": "PR.DS-02",
+          "title": "The confidentiality, integrity, and availability of data-in-transit are protected",
+          "source": "manual-override"
+        },
+        "soc2": {
+          "controlId": "CC6.6",
+          "title": "Restriction of Access to System Boundaries",
+          "source": "manual-override"
+        }
+      },
+      "impactRating": {
+        "severity": "Medium",
+        "rationale": "Failure to make SPF fail unauthorized senders (+all, ?all, no all, PermError from too many lookups or duplicate records) exposes the tenant to: spoofed mail that SPF does not fail. Medium, not High: enforcing DMARC with DKIM still blocks exact-domain spoofing.",
+        "scfWeighting": 10
+      },
+      "effort": {
+        "complexity": 2,
+        "isPhased": false,
+        "phaseCount": 1,
+        "disruptionRisk": true,
+        "disruptionScope": "service",
+        "overrideReason": "Changing the all qualifier or flattening includes is a single DNS edit, but moving to -all before every legitimate sender is listed can cause third-party mail to be rejected."
+      },
+      "remediation": {
+        "notes": "End each sending domain's SPF record in -all (or ~all when DMARC is at p=quarantine or p=reject), publish exactly one v=spf1 record per domain, and flatten or remove include: chains that push the record past 10 DNS lookups."
+      },
+      "impact": "Receivers cannot fail spoofed mail on SPF for the affected domains. Where DMARC is also missing or at p=none, phishing mail that impersonates the domain is delivered with no authentication failure.",
+      "rationale": "Publishing an SPF record is not enough on its own: the record's final all mechanism decides what happens to mail from servers it does not list. +all authorizes every server on the internet, ?all and a missing all mechanism return neutral, and a record that needs more than 10 DNS lookups or is published twice returns PermError, which most receivers treat as no SPF at all.",
+      "references": [
+        {
+          "url": "https://www.rfc-editor.org/rfc/rfc7208#section-4.6.4",
+          "title": "RFC 7208 §4.6.4 — DNS lookup limits"
+        },
+        {
+          "url": "https://learn.microsoft.com/en-us/defender-office-365/email-authentication-spf-configure",
+          "title": "Microsoft Learn — Set up SPF to help prevent spoofing"
+        },
+        {
+          "url": "https://github.com/cisagov/ScubaGear/blob/main/PowerShell/ScubaGear/baselines/exo.md#msexo22v3",
+          "title": "CISA SCuBA MS.EXO.2.2v3 — SPF policy fails all non-approved senders"
+        }
+      ],
+      "tags": [
+        "dns",
+        "email",
+        "endpoint-security"
+      ]
+    },
+    {
+      "checkId": "DNS-MTASTS-001",
+      "name": "Ensure MTA-STS is published in enforce mode for all mail-receiving domains",
+      "category": "MTA-STS",
+      "collector": "DNS",
+      "hasAutomatedCheck": true,
+      "licensing": {
+        "minimum": "E3"
+      },
+      "scf": {
+        "primaryControlId": "NET-12",
+        "additionalControlIds": [
+          "CRY-03"
+        ],
+        "domain": "Network Security",
+        "controlName": "Are cryptographic mechanisms utilized to implement strong cryptography and security protocols to safeguard sensitive/regulated data during transmission over open, public networks?",
+        "controlDescription": "Are cryptographic mechanisms utilized to implement strong cryptography and security protocols to safeguard sensitive/regulated data during transmission over open, public networks?",
+        "relativeWeighting": 8,
+        "csfFunction": "Protect",
+        "maturityLevels": {
+          "cmm0_notPerformed": false,
+          "cmm1_informal": false,
+          "cmm2_planned": false,
+          "cmm3_defined": false,
+          "cmm4_controlled": false,
+          "cmm5_improving": false
+        },
+        "assessmentObjectives": [
+          {
+            "aoId": "NET-12_A01",
+            "text": "approved authorizations for logical access to information and system resources are enforced in accordance with applicable access control policies."
+          }
+        ],
+        "risks": [
+          "R-AC-1",
+          "R-AC-2",
+          "R-AC-3",
+          "R-AC-4",
+          "R-AM-1",
+          "R-AM-2",
+          "R-AM-3",
+          "R-BC-1",
+          "R-BC-2",
+          "R-BC-3",
+          "R-BC-4",
+          "R-BC-5",
+          "R-EX-1",
+          "R-EX-2",
+          "R-EX-3",
+          "R-EX-4",
+          "R-EX-5",
+          "R-EX-6",
+          "R-EX-7",
+          "R-GV-1",
+          "R-GV-2",
+          "R-GV-3",
+          "R-GV-4",
+          "R-GV-5",
+          "R-IR-1",
+          "R-IR-3",
+          "R-IR-4",
+          "R-SA-1"
+        ],
+        "threats": [
+          "MT-1",
+          "MT-10",
+          "MT-11",
+          "MT-12",
+          "MT-13",
+          "MT-14",
+          "MT-15",
+          "MT-2",
+          "MT-24",
+          "MT-25",
+          "MT-27",
+          "MT-3",
+          "MT-4",
+          "MT-5",
+          "MT-6",
+          "MT-7",
+          "MT-8",
+          "MT-9",
+          "NT-10",
+          "NT-11",
+          "NT-12",
+          "NT-13",
+          "NT-14",
+          "NT-2",
+          "NT-3",
+          "NT-4",
+          "NT-5",
+          "NT-6",
+          "NT-7",
+          "NT-8",
+          "NT-9"
+        ]
+      },
+      "frameworks": {
+        "cis-controls-v8": {
+          "controlId": "3.1"
+        },
+        "cmmc": {
+          "controlId": "SC.L2-3.13.8",
+          "profiles": [
+            "L2"
+          ]
+        },
+        "fedramp": {
+          "controlId": "AC-02;AC-03;AC-05;SC-08;SC-08(01);SI-03;SI-04;SI-05;SI-07;SI-10"
+        },
+        "hipaa": {
+          "controlId": "164.312(e)(1)"
+        },
+        "iso-27001": {
+          "controlId": "5.14;8.24;8.26"
+        },
+        "iso-27017": {
+          "controlId": "10.1.1;13.2.1;13.2.3;14.1.2;14.1.3"
+        },
+        "mitre-attack": {
+          "controlId": "T1020.001;T1040;T1090;T1090.004;T1550.001;T1550.004;T1552.007;T1557;T1557.001;T1557.002;T1557.003;T1557.004;T1562;T1562.006;T1562.009;T1562.010;T1602;T1602.001;T1602.002;T1622"
+        },
+        "nist-800-171": {
+          "controlId": "3.13.8"
+        },
+        "nist-800-53": {
+          "controlId": "AC-02;AC-03;AC-05;SC-08;SC-08(01);SI-03;SI-04;SI-05;SI-07;SI-10",
+          "title": "Information Input Validation",
+          "profiles": [
+            "Low",
+            "Moderate",
+            "High",
+            "Privacy"
+          ]
+        },
+        "nist-csf": {
+          "controlId": "PR.DS-02",
+          "title": "The confidentiality, integrity, and availability of data-in-transit are protected",
+          "source": "manual-override"
+        },
+        "pci-dss": {
+          "controlId": "11.2;4.1;4.2;4.2.1;4.2.1.2;8.3.2;A2.1;A2.1.1;A2.1.2"
+        },
+        "soc2": {
+          "controlId": "CC6.1;CC6.1-POF10;CC6.6;CC6.6-POF2;CC6.7;CC6.7-POF2",
+          "title": "Logical Access Security Software, Infrastructure, and Architectures; Restriction of Access to System Boundaries; Data Transmission and Movement Restriction"
+        },
+        "iso-27002": {
+          "controlId": "5.14;8.24;8.26"
+        }
+      },
+      "impactRating": {
+        "severity": "Low",
+        "rationale": "Failure to enforce MTA-STS exposes the tenant to: TLS downgrade or MX redirection of inbound mail by an attacker on the SMTP path. Low, not Medium: it needs an active man-in-the-middle position, and Exchange Online already offers TLS on every connection.",
+        "scfWeighting": 8
+      },
+      "effort": {
+        "complexity": 3,
+        "isPhased": true,
+        "phaseCount": 2,
+        "disruptionRisk": true,
+        "disruptionScope": "service",
+        "overrideReason": "Needs a DNS record plus an HTTPS-hosted policy file with a valid certificate. Run testing mode with TLS-RPT first: an enforce policy whose mx: lines miss a real MX host makes compliant senders refuse delivery."
+      },
+      "remediation": {
+        "notes": "Publish a _mta-sts TXT record (v=STSv1; id=...) and a policy file at https://mta-sts.<domain>/.well-known/mta-sts.txt whose mx: lines cover the domain's MX hosts, run it in mode: testing with TLS-RPT reporting, then move to mode: enforce."
+      },
+      "impact": "Inbound mail can be downgraded to plaintext or redirected to an attacker-controlled server by anyone able to tamper with SMTP traffic or DNS responses between the sender and the domain, exposing message contents in transit.",
+      "rationale": "MTA-STS (RFC 8461) lets a domain tell sending servers to require TLS with a valid certificate when delivering to its MX hosts, and to refuse delivery rather than fall back to plaintext. Exchange Online honours MTA-STS for outbound mail and supports it for inbound domains whose MX points to Exchange Online.",
+      "references": [
+        {
+          "url": "https://www.rfc-editor.org/rfc/rfc8461",
+          "title": "RFC 8461 — SMTP MTA Strict Transport Security (MTA-STS)"
+        },
+        {
+          "url": "https://learn.microsoft.com/en-us/purview/enhancing-mail-flow-with-mta-sts",
+          "title": "Microsoft Learn — Enhancing mail flow with MTA-STS"
+        },
+        {
+          "url": "https://www.rfc-editor.org/rfc/rfc8460",
+          "title": "RFC 8460 — SMTP TLS Reporting (TLS-RPT)"
+        }
+      ],
+      "tags": [
+        "dns",
+        "email",
+        "network-security"
+      ]
+    },
+    {
       "checkId": "DEFENDER-CLOUDAPPS-001",
       "name": "Ensure Microsoft Defender for Cloud Apps is enabled and configured",
       "category": "CLOUDAPPS",
