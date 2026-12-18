@@ -239,6 +239,7 @@ $managedIdentities = @($allServicePrincipals | Where-Object { $_['servicePrincip
 # one row per appId that has recorded activity. An app absent from a report
 # that was read successfully has no recorded sign-in.
 $spSignInByAppId = $null
+$spSignInUnavailableCloud = $null
 try {
     Write-Verbose "Fetching service principal sign-in activity..."
     $signInResponse = Invoke-SafeGraphRequest -ExpectCollection -Uri '/beta/reports/servicePrincipalSignInActivities' -ErrorAction Stop
@@ -251,15 +252,27 @@ try {
     Write-Verbose "Sign-in activity available for $($spSignInByAppId.Count) apps"
 }
 catch {
-    Write-Warning "Could not fetch service principal sign-in activity: $_"
-    $gapParams = @{
-        Source             = 'service principal sign-in activity'
-        Reason             = "$_"
-        CheckId            = $entAppChecksBy['SignInActivity']
-        EvidenceSource     = '/beta/reports/servicePrincipalSignInActivities'
-        PermissionRequired = 'AuditLog.Read.All'
+    # The beta usage report is offered only in the global service, not in
+    # US Government L4/L5 or China (see the national cloud availability table:
+    # https://learn.microsoft.com/graph/api/reportroot-list-serviceprincipalsigninactivities).
+    # There, ENTAPP-002 and -019 are NotApplicable rather than a collection gap (#1247).
+    $spSignInCloud = $null
+    try { $spSignInCloud = [string](Get-MgContext -ErrorAction Stop).Environment } catch { Write-Verbose "Could not read the Graph environment: $($_.Exception.Message)" }
+    if ($spSignInCloud -in @('USGov', 'USGovDoD', 'China')) {
+        $spSignInUnavailableCloud = $spSignInCloud
+        Write-Verbose "Service principal sign-in activity report is not offered in the $spSignInCloud cloud"
     }
-    Register-EvidenceGap @gapParams
+    else {
+        Write-Warning "Could not fetch service principal sign-in activity: $_"
+        $gapParams = @{
+            Source             = 'service principal sign-in activity'
+            Reason             = "$_"
+            CheckId            = $entAppChecksBy['SignInActivity']
+            EvidenceSource     = '/beta/reports/servicePrincipalSignInActivities'
+            PermissionRequired = 'AuditLog.Read.All'
+        }
+        Register-EvidenceGap @gapParams
+    }
 }
 
 # ------------------------------------------------------------------
@@ -491,6 +504,10 @@ try {
         Status           = $(if ($inactiveWithCreds.Count -eq 0) { 'Pass' } else { 'Fail' })
         CheckId          = 'ENTRA-ENTAPP-002'
         Remediation      = 'Review the following inactive apps and remove their credentials or disable them: Entra admin center > Enterprise applications > filter by last sign-in > remove secrets/certificates.'
+    }
+    if ($spSignInUnavailableCloud) {
+        $settingParams['Status'] = 'NotApplicable'
+        $settingParams['CurrentValue'] = "The service principal sign-in activity report is not available in the $spSignInUnavailableCloud cloud"
     }
     Add-Setting @settingParams
 }
@@ -1160,6 +1177,10 @@ try {
         Status           = $(if ($unusedPrivileged.Count -eq 0) { 'Pass' } else { 'Warning' })
         CheckId          = 'ENTRA-ENTAPP-019'
         Remediation      = 'Review apps with Tier 0 permissions that show no sign-in activity. These permissions may have been granted but never used -- remove them to reduce attack surface. Entra admin center > Enterprise applications > Sign-in logs.'
+    }
+    if ($spSignInUnavailableCloud) {
+        $settingParams['Status'] = 'NotApplicable'
+        $settingParams['CurrentValue'] = "The service principal sign-in activity report is not available in the $spSignInUnavailableCloud cloud"
     }
     Add-Setting @settingParams
 }

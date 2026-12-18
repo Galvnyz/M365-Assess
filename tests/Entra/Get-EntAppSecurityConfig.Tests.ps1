@@ -394,3 +394,49 @@ Describe 'Get-EntAppSecurityConfig - sign-in activity from the usage report (#10
         Remove-Item Function:\Update-CheckProgress -ErrorAction SilentlyContinue
     }
 }
+
+Describe 'Get-EntAppSecurityConfig - sign-in activity report in sovereign clouds (#1247)' {
+    BeforeAll {
+        function global:Update-CheckProgress { param($CheckId, $Setting, $Status) }
+        function Get-MgContext { return @{ TenantId = 'test-tenant-id'; Environment = 'USGov' } }
+        Mock Import-Module { }
+        Mock Write-Warning { }
+
+        Mock Invoke-MgGraphRequest {
+            param($Method, $Uri)
+            switch -Wildcard ($Uri) {
+                '*/organization' { return @{ value = @(@{ id = 'tenant-id-001' }) } }
+                '*/reports/servicePrincipalSignInActivities*' {
+                    throw "Response status code does not indicate success: BadRequest (Bad Request). Resource not found for the segment 'servicePrincipalSignInActivities'."
+                }
+                '*/servicePrincipals`?*' {
+                    $secret = @(@{ keyId = 'pwd'; endDateTime = (Get-Date).AddDays(300).ToString('o') })
+                    return @{ value = @(
+                        @{ id = 'sp-one'; appId = 'app-one'; displayName = 'App One'; appOwnerOrganizationId = 'tenant-id-001'; servicePrincipalType = 'Application'; accountEnabled = $true; keyCredentials = @(); passwordCredentials = $secret }
+                    ) }
+                }
+                '*/policies/defaultAppManagementPolicy' { return @{ isEnabled = $false } }
+                default { return @{ value = @() } }
+            }
+        }
+
+        . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
+        . "$PSScriptRoot/../../src/M365-Assess/Entra/Get-EntAppSecurityConfig.ps1"
+    }
+
+    It 'reports inactive-app and unused-Tier-0 checks as NotApplicable' {
+        foreach ($name in 'Inactive Apps with Credentials', 'Tier 0 Apps with No Sign-In Activity') {
+            $check = $settings | Where-Object { $_.Setting -eq $name }
+            $check.Status | Should -Be 'NotApplicable'
+            $check.CurrentValue | Should -Match 'not available in the USGov cloud'
+        }
+    }
+
+    It 'does not warn about the sign-in activity report' {
+        Should -Invoke Write-Warning -Times 0 -Exactly -Scope Describe -ParameterFilter { $Message -like '*sign-in activity*' }
+    }
+
+    AfterAll {
+        Remove-Item Function:\Update-CheckProgress -ErrorAction SilentlyContinue
+    }
+}

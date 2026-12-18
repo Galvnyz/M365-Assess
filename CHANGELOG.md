@@ -79,6 +79,14 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 - Graph 502 Bad Gateway is retried like 503/504. The Copilot agent catalog
   returns 400 in GCC High and DoD, and that now reports `COPILOT-AGENTS-001` as
   NotApplicable instead of making Entra Security Config Partial (#1244).
+- Microsoft Forms admin settings are not offered in GCC High or DoD. There the
+  six FORMS-* checks are NotApplicable with no API call; a 400 elsewhere reports
+  them Unknown with the reason instead of a Skipped row (#1248).
+- The service principal sign-in activity report is only offered in the global
+  cloud. In GCC High, DoD and China, `ENTRA-ENTAPP-002` and `ENTRA-ENTAPP-019`
+  are NotApplicable instead of a collection warning (#1247).
+- A Secure Score 403 now names what is missing: `SecurityEvents.Read.All`, and
+  for delegated runs a role that can read Secure Score (#1247).
 
 ## [3.0.0] - 2026-12-18
 

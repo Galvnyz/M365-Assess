@@ -200,8 +200,8 @@ Describe 'Get-FormsSecurityConfig - Sovereign Cloud API Gap (#941)' {
     # The /beta/admin/forms/settings endpoint returns BadRequest in GCC High
     # (live run 2026-06-12). Before the fix the collector emitted only a bare
     # Write-Warning and recorded no result, so the check vanished from the report.
-    # It should instead emit a Skipped row so the gap is visible in the
-    # not-assessed group.
+    # #1248: it is a known cloud limitation, so all six checks are NotApplicable
+    # and the API is not called.
     BeforeAll {
         function global:Update-CheckProgress {
             param($CheckId, $Setting, $Status)
@@ -224,15 +224,19 @@ Describe 'Get-FormsSecurityConfig - Sovereign Cloud API Gap (#941)' {
         . "$PSScriptRoot/../../src/M365-Assess/Collaboration/Get-FormsSecurityConfig.ps1"
     }
 
-    It 'emits a Skipped Forms check instead of silently warning' {
-        $formsCheck = $settings | Where-Object { $_.CheckId -like 'FORMS-CONFIG-001*' }
-        $formsCheck | Should -Not -BeNullOrEmpty
-        $formsCheck.Status | Should -Be 'Skipped'
+    It 'reports all six Forms checks as NotApplicable (#1248)' {
+        $forms = @($settings | Where-Object { $_.CheckId -like 'FORMS-CONFIG-*' })
+        $forms.Count | Should -Be 6
+        @($forms | Where-Object Status -NE 'NotApplicable') | Should -BeNullOrEmpty
     }
 
-    It 'names the sovereign cloud in the skipped message' {
+    It 'names the sovereign cloud in the message' {
         $formsCheck = $settings | Where-Object { $_.CheckId -like 'FORMS-CONFIG-001*' }
-        $formsCheck.CurrentValue | Should -Match 'USGov|sovereign|not available'
+        $formsCheck.CurrentValue | Should -Match 'not available in the USGov cloud'
+    }
+
+    It 'does not call the API it knows is not served' {
+        Should -Invoke Invoke-MgGraphRequest -Times 0 -Exactly -Scope Describe
     }
 
     AfterAll {

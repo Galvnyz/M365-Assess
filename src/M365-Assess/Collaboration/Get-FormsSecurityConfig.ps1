@@ -53,143 +53,163 @@ $_scriptDir = if ($MyInvocation.MyCommand.Path) { Split-Path -Parent $MyInvocati
 $ctx = Initialize-SecurityConfig
 $settings = $ctx.Settings
 
+# Every Forms check, with its setting name and recommendation, for the rows
+# written when the settings cannot be read.
+$formsChecks = [ordered]@{
+    'FORMS-CONFIG-001' = @{ Setting = 'External Users Can Respond to Forms'; Recommended = 'False'; Category = 'External Sharing' }
+    'FORMS-CONFIG-002' = @{ Setting = 'External Users Can Collaborate on Forms'; Recommended = 'False'; Category = 'External Sharing' }
+    'FORMS-CONFIG-003' = @{ Setting = 'External Users Can View Form Results'; Recommended = 'False'; Category = 'External Sharing' }
+    'FORMS-CONFIG-004' = @{ Setting = 'Phishing Protection'; Recommended = 'True'; Category = 'Security' }
+    'FORMS-CONFIG-005' = @{ Setting = 'Record Respondent Identity by Default'; Recommended = 'True'; Category = 'Security' }
+    'FORMS-CONFIG-006' = @{ Setting = 'Bing Image and Video Search'; Recommended = 'False'; Category = 'Security' }
+}
+
 # ------------------------------------------------------------------
 # 1. Microsoft Forms Admin Settings (CIS 3.6.x)
 # ------------------------------------------------------------------
-try {
-    Write-Verbose "Checking Microsoft Forms admin settings..."
-    $graphParams = @{
-        Method      = 'GET'
-        Uri         = '/beta/admin/forms/settings'
-        ErrorAction = 'Stop'
-    }
-    $formsSettings = Invoke-SafeGraphRequest @graphParams
-
-    if ($formsSettings) {
-        # CIS 3.6.1 - Ensure only people in your organization can respond to forms
-        $externalSend = $formsSettings['isExternalSendFormEnabled']
+# GCC High and DoD do not serve /beta/admin/forms/settings (400 on every
+# tenant, #941). That is a known cloud limitation, not a collection problem:
+# report all six checks NotApplicable without calling the API, so the
+# collector is not Partial and nothing lands in the issues log (#1248).
+if ($graphEnvironment -in @('USGov', 'USGovDoD')) {
+    $cloudNote = "Microsoft Forms admin settings are not available in the $graphEnvironment cloud"
+    foreach ($formsId in $formsChecks.Keys) {
         $settingParams = @{
-            Category         = 'External Sharing'
-            Setting          = 'External Users Can Respond to Forms'
-            CurrentValue     = "$externalSend"
-            RecommendedValue = 'False'
-            Status           = if (-not $externalSend) { 'Pass' } else { 'Fail' }
-            RequiredValue    = @{ 'isExternalSendFormEnabled' = $externalSend }
-            CheckId          = 'FORMS-CONFIG-001'
-            Remediation      = 'Microsoft 365 admin center > Settings > Org settings > Microsoft Forms > Uncheck "People outside your organization can respond".'
-        }
-        Add-Setting @settingParams
-
-        # CIS 3.6.1 - Ensure external collaboration on forms is restricted
-        $externalCollab = $formsSettings['isExternalShareCollaborationEnabled']
-        $settingParams = @{
-            Category         = 'External Sharing'
-            Setting          = 'External Users Can Collaborate on Forms'
-            CurrentValue     = "$externalCollab"
-            RecommendedValue = 'False'
-            Status           = if (-not $externalCollab) { 'Pass' } else { 'Fail' }
-            RequiredValue    = @{ 'isExternalShareCollaborationEnabled' = $externalCollab }
-            CheckId          = 'FORMS-CONFIG-002'
-            Remediation      = 'Microsoft 365 admin center > Settings > Org settings > Microsoft Forms > Uncheck "People outside your organization can share and collaborate on forms".'
-        }
-        Add-Setting @settingParams
-
-        # External result sharing
-        $externalResults = $formsSettings['isExternalShareResultEnabled']
-        $settingParams = @{
-            Category         = 'External Sharing'
-            Setting          = 'External Users Can View Form Results'
-            CurrentValue     = "$externalResults"
-            RecommendedValue = 'False'
-            Status           = if (-not $externalResults) { 'Pass' } else { 'Fail' }
-            RequiredValue    = @{ 'isExternalShareResultEnabled' = $externalResults }
-            CheckId          = 'FORMS-CONFIG-003'
-            Remediation      = 'Microsoft 365 admin center > Settings > Org settings > Microsoft Forms > Uncheck "People outside your organization can see results summary and individual responses".'
-        }
-        Add-Setting @settingParams
-
-        # CIS 3.6.2 - Phishing protection enabled
-        # Graph formsSettings property is isInOrgFormsPhishingScanEnabled; an unset
-        # value is unknown, not a Fail.
-        $phishingProtection = $formsSettings['isInOrgFormsPhishingScanEnabled']
-        $settingParams = @{
-            Category         = 'Security'
-            Setting          = 'Phishing Protection'
-            CurrentValue     = "$phishingProtection"
-            RecommendedValue = 'True'
-            Status           = if ($phishingProtection) { 'Pass' } else { 'Fail' }
-            RequiredValue    = @{ 'isInOrgFormsPhishingScanEnabled' = $phishingProtection }
-            CheckId          = 'FORMS-CONFIG-004'
-            Remediation      = 'Microsoft 365 admin center > Settings > Org settings > Microsoft Forms > Enable "Internal phishing protection".'
-        }
-        Add-Setting @settingParams
-
-        # Identity recording by default (accountability/non-repudiation)
-        $recordIdentity = $formsSettings['isRecordIdentityByDefaultEnabled']
-        $settingParams = @{
-            Category         = 'Security'
-            Setting          = 'Record Respondent Identity by Default'
-            CurrentValue     = "$recordIdentity"
-            RecommendedValue = 'True'
-            Status           = if ($recordIdentity) { 'Pass' } else { 'Review' }
-            CheckId          = 'FORMS-CONFIG-005'
-            Remediation      = 'Microsoft 365 admin center > Settings > Org settings > Microsoft Forms > Enable "Record name by default when new forms are created".'
-        }
-        Add-Setting @settingParams
-
-        # Bing image/video search (external content exposure)
-        $bingSearch = $formsSettings['isBingImageSearchEnabled']
-        $settingParams = @{
-            Category         = 'Security'
-            Setting          = 'Bing Image and Video Search'
-            CurrentValue     = "$bingSearch"
-            RecommendedValue = 'False'
-            Status           = if (-not $bingSearch) { 'Pass' } else { 'Review' }
-            RequiredValue    = @{ 'isBingImageSearchEnabled' = $bingSearch }
-            CheckId          = 'FORMS-CONFIG-006'
-            Remediation      = 'Microsoft 365 admin center > Settings > Org settings > Microsoft Forms > Uncheck "Bing search and YouTube video".'
+            Category         = $formsChecks[$formsId].Category
+            Setting          = $formsChecks[$formsId].Setting
+            CurrentValue     = $cloudNote
+            RecommendedValue = $formsChecks[$formsId].Recommended
+            Status           = 'NotApplicable'
+            CheckId          = $formsId
+            Remediation      = 'The Microsoft Forms admin settings API is not served in this cloud. Verify Forms sharing settings manually in the Microsoft 365 admin center.'
         }
         Add-Setting @settingParams
     }
 }
-catch {
-    if ($_.Exception.Message -match '403|Forbidden|Authorization_RequestDenied|Insufficient') {
-        Write-Warning "Insufficient permissions to read Forms settings. Requires OrgSettings-Forms.Read.All scope. Skipping Forms security checks."
-        $formsIds = 'FORMS-CONFIG-001', 'FORMS-CONFIG-002', 'FORMS-CONFIG-003', 'FORMS-CONFIG-004', 'FORMS-CONFIG-005', 'FORMS-CONFIG-006'
-        $gapParams = @{
-            Source             = 'Microsoft Forms admin settings'
-            Reason             = "$_"
-            CheckId            = $formsIds
-            EvidenceSource     = '/beta/admin/forms/settings'
-            PermissionRequired = 'OrgSettings-Forms.Read.All'
+else {
+    try {
+        Write-Verbose "Checking Microsoft Forms admin settings..."
+        $graphParams = @{
+            Method      = 'GET'
+            Uri         = '/beta/admin/forms/settings'
+            ErrorAction = 'Stop'
         }
-        Register-EvidenceGap @gapParams
+        $formsSettings = Invoke-SafeGraphRequest @graphParams
+
+        if ($formsSettings) {
+            # CIS 3.6.1 - Ensure only people in your organization can respond to forms
+            $externalSend = $formsSettings['isExternalSendFormEnabled']
+            $settingParams = @{
+                Category         = 'External Sharing'
+                Setting          = 'External Users Can Respond to Forms'
+                CurrentValue     = "$externalSend"
+                RecommendedValue = 'False'
+                Status           = if (-not $externalSend) { 'Pass' } else { 'Fail' }
+                RequiredValue    = @{ 'isExternalSendFormEnabled' = $externalSend }
+                CheckId          = 'FORMS-CONFIG-001'
+                Remediation      = 'Microsoft 365 admin center > Settings > Org settings > Microsoft Forms > Uncheck "People outside your organization can respond".'
+            }
+            Add-Setting @settingParams
+
+            # CIS 3.6.1 - Ensure external collaboration on forms is restricted
+            $externalCollab = $formsSettings['isExternalShareCollaborationEnabled']
+            $settingParams = @{
+                Category         = 'External Sharing'
+                Setting          = 'External Users Can Collaborate on Forms'
+                CurrentValue     = "$externalCollab"
+                RecommendedValue = 'False'
+                Status           = if (-not $externalCollab) { 'Pass' } else { 'Fail' }
+                RequiredValue    = @{ 'isExternalShareCollaborationEnabled' = $externalCollab }
+                CheckId          = 'FORMS-CONFIG-002'
+                Remediation      = 'Microsoft 365 admin center > Settings > Org settings > Microsoft Forms > Uncheck "People outside your organization can share and collaborate on forms".'
+            }
+            Add-Setting @settingParams
+
+            # External result sharing
+            $externalResults = $formsSettings['isExternalShareResultEnabled']
+            $settingParams = @{
+                Category         = 'External Sharing'
+                Setting          = 'External Users Can View Form Results'
+                CurrentValue     = "$externalResults"
+                RecommendedValue = 'False'
+                Status           = if (-not $externalResults) { 'Pass' } else { 'Fail' }
+                RequiredValue    = @{ 'isExternalShareResultEnabled' = $externalResults }
+                CheckId          = 'FORMS-CONFIG-003'
+                Remediation      = 'Microsoft 365 admin center > Settings > Org settings > Microsoft Forms > Uncheck "People outside your organization can see results summary and individual responses".'
+            }
+            Add-Setting @settingParams
+
+            # CIS 3.6.2 - Phishing protection enabled
+            # Graph formsSettings property is isInOrgFormsPhishingScanEnabled; an unset
+            # value is unknown, not a Fail.
+            $phishingProtection = $formsSettings['isInOrgFormsPhishingScanEnabled']
+            $settingParams = @{
+                Category         = 'Security'
+                Setting          = 'Phishing Protection'
+                CurrentValue     = "$phishingProtection"
+                RecommendedValue = 'True'
+                Status           = if ($phishingProtection) { 'Pass' } else { 'Fail' }
+                RequiredValue    = @{ 'isInOrgFormsPhishingScanEnabled' = $phishingProtection }
+                CheckId          = 'FORMS-CONFIG-004'
+                Remediation      = 'Microsoft 365 admin center > Settings > Org settings > Microsoft Forms > Enable "Internal phishing protection".'
+            }
+            Add-Setting @settingParams
+
+            # Identity recording by default (accountability/non-repudiation)
+            $recordIdentity = $formsSettings['isRecordIdentityByDefaultEnabled']
+            $settingParams = @{
+                Category         = 'Security'
+                Setting          = 'Record Respondent Identity by Default'
+                CurrentValue     = "$recordIdentity"
+                RecommendedValue = 'True'
+                Status           = if ($recordIdentity) { 'Pass' } else { 'Review' }
+                CheckId          = 'FORMS-CONFIG-005'
+                Remediation      = 'Microsoft 365 admin center > Settings > Org settings > Microsoft Forms > Enable "Record name by default when new forms are created".'
+            }
+            Add-Setting @settingParams
+
+            # Bing image/video search (external content exposure)
+            $bingSearch = $formsSettings['isBingImageSearchEnabled']
+            $settingParams = @{
+                Category         = 'Security'
+                Setting          = 'Bing Image and Video Search'
+                CurrentValue     = "$bingSearch"
+                RecommendedValue = 'False'
+                Status           = if (-not $bingSearch) { 'Pass' } else { 'Review' }
+                RequiredValue    = @{ 'isBingImageSearchEnabled' = $bingSearch }
+                CheckId          = 'FORMS-CONFIG-006'
+                Remediation      = 'Microsoft 365 admin center > Settings > Org settings > Microsoft Forms > Uncheck "Bing search and YouTube video".'
+            }
+            Add-Setting @settingParams
+        }
     }
-    elseif ($_.Exception.Message -match '400|BadRequest|MissingProvider') {
-        # The /beta/admin/forms/settings endpoint returns BadRequest in sovereign
-        # clouds where Forms admin APIs are not served (#941). Record a Skipped
-        # result so the gap surfaces in the report's not-assessed group instead of
-        # silently vanishing.
-        $cloudNote = if ($graphEnvironment -in @('USGov', 'USGovDoD')) {
-            "Microsoft Forms admin settings are not available in the $graphEnvironment sovereign cloud."
+    catch {
+        if ($_.Exception.Message -match '403|Forbidden|Authorization_RequestDenied|Insufficient') {
+            Write-Warning "Insufficient permissions to read Forms settings. Requires OrgSettings-Forms.Read.All scope. Skipping Forms security checks."
+            $formsIds = 'FORMS-CONFIG-001', 'FORMS-CONFIG-002', 'FORMS-CONFIG-003', 'FORMS-CONFIG-004', 'FORMS-CONFIG-005', 'FORMS-CONFIG-006'
+            $gapParams = @{
+                Source             = 'Microsoft Forms admin settings'
+                Reason             = "$_"
+                CheckId            = $formsIds
+                EvidenceSource     = '/beta/admin/forms/settings'
+                PermissionRequired = 'OrgSettings-Forms.Read.All'
+            }
+            Register-EvidenceGap @gapParams
+        }
+        elseif ($_.Exception.Message -match '400|BadRequest|MissingProvider') {
+            # Outside GCC High/DoD a 400 is an unexpected answer: no conclusion (#1248).
+            Write-Warning "Microsoft Forms admin settings endpoint returned BadRequest: $($_.Exception.Message)"
+            $gapParams = @{
+                Source         = 'Microsoft Forms admin settings'
+                Reason         = "$_"
+                CheckId        = @($formsChecks.Keys)
+                EvidenceSource = '/beta/admin/forms/settings'
+            }
+            Register-EvidenceGap @gapParams
         }
         else {
-            'Microsoft Forms admin settings endpoint returned BadRequest; the API may be unavailable in this environment.'
+            Write-Warning "Could not retrieve Microsoft Forms settings: $($_.Exception.Message)"
         }
-        Write-Warning $cloudNote
-        $settingParams = @{
-            Category         = 'External Sharing'
-            Setting          = 'External Users Can Respond to Forms'
-            CurrentValue     = $cloudNote
-            RecommendedValue = 'False'
-            Status           = 'Skipped'
-            CheckId          = 'FORMS-CONFIG-001'
-            Remediation      = 'No action available -- the Microsoft Forms admin settings API is not served in this cloud. Verify Forms sharing settings manually in the Microsoft 365 admin center.'
-        }
-        Add-Setting @settingParams
-    }
-    else {
-        Write-Warning "Could not retrieve Microsoft Forms settings: $($_.Exception.Message)"
     }
 }
 

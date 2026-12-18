@@ -200,3 +200,23 @@ Describe 'Get-SecureScoreReport - No Data' {
         $result | Should -BeNullOrEmpty
     }
 }
+
+Describe 'Get-SecureScoreReport - access denied (#1247)' {
+    BeforeAll {
+        . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
+
+        function Get-MgContext { return @{ TenantId = 'test-tenant-id'; Environment = 'USGov' } }
+        function Get-MgSecuritySecureScore { }
+        Mock Import-Module { }
+        Mock Get-MgSecuritySecureScore { throw '199 - "Microsoft/SecureScore/403/0" Status: 403 (Forbidden)' }
+    }
+
+    It 'names the permission and the reader roles in the error' {
+        # The script runs with ErrorActionPreference Stop, so Write-Error throws
+        $err = $null
+        try { & "$PSScriptRoot/../../src/M365-Assess/Security/Get-SecureScoreReport.ps1" } catch { $err = $_ }
+        "$err" | Should -Match 'HTTP 403'
+        "$err" | Should -Match 'SecurityEvents\.Read\.All'
+        "$err" | Should -Match 'Security Reader'
+    }
+}
