@@ -532,6 +532,19 @@ if ($tenantId) {
 # The foreign-app risk checks below evaluate only genuine third-party apps for
 # Pass/Fail, while still reporting first-party matches in each check's Evidence.
 $msFirstPartyForeignApps = @($foreignApps | Where-Object { Test-MicrosoftFirstPartyApp -ServicePrincipal $_ })
+
+# The app this assessment signs in as (app-only auth) needs read roles such as
+# Global Reader to run at all. When it is an outside assessor's multi-tenant app
+# it is itself a foreign app with directory roles, so ENTRA-ENTAPP-005 would fail
+# on every engagement because of the scan. It is reported separately instead.
+$assessmentAppId = $null
+try {
+    $mgCtx = Get-MgContext -ErrorAction Stop
+    if ($mgCtx -and [string]$mgCtx.AuthType -eq 'AppOnly' -and $mgCtx.ClientId) {
+        $assessmentAppId = [string]$mgCtx.ClientId
+    }
+}
+catch { Write-Verbose "Could not read the Graph context for the assessment app: $($_.Exception.Message)" }
 $thirdPartyForeignApps   = @($foreignApps | Where-Object { -not (Test-MicrosoftFirstPartyApp -ServicePrincipal $_) })
 
 # ------------------------------------------------------------------
@@ -643,9 +656,16 @@ try {
     # Third-party apps drive Pass/Fail; Microsoft first-party apps are reported separately (#1001)
     $foreignWithRoles = @()
     $msFpWithRoles = @()
+    $assessmentAppWithRoles = @()
     foreach ($sp in $thirdPartyForeignApps) {
         if ($spRoleAssignments.ContainsKey($sp['id'])) {
-            $foreignWithRoles += "$($sp['displayName']) ($($spRoleAssignments[$sp['id']].Count) role(s))"
+            $entry = "$($sp['displayName']) ($($spRoleAssignments[$sp['id']].Count) role(s))"
+            if ($assessmentAppId -and [string]$sp['appId'] -eq $assessmentAppId) {
+                $assessmentAppWithRoles += $entry
+            }
+            else {
+                $foreignWithRoles += $entry
+            }
         }
     }
     foreach ($sp in $msFirstPartyForeignApps) {
@@ -656,6 +676,7 @@ try {
 
     $rolesCurrent = if ($foreignWithRoles.Count -eq 0) { 'No third-party apps hold directory roles' } else { "$($foreignWithRoles.Count) third-party app(s) with roles: $($foreignWithRoles -join '; ')" }
     if ($msFpWithRoles.Count -gt 0) { $rolesCurrent += " | $($msFpWithRoles.Count) Microsoft first-party app(s) with roles (expected, not counted)" }
+    if ($assessmentAppWithRoles.Count -gt 0) { $rolesCurrent += " | Assessment app running this scan: $($assessmentAppWithRoles -join '; ') (expected, not counted)" }
     $settingParams = @{
         Category         = 'Enterprise Applications'
         Setting          = 'Foreign Apps with Directory Roles'
@@ -664,7 +685,7 @@ try {
         Status           = $(if ($foreignWithRoles.Count -eq 0) { 'Pass' } else { 'Fail' })
         CheckId          = 'ENTRA-ENTAPP-005'
         Remediation      = 'Entra admin center > Roles and administrators > review roles assigned to third-party service principals. Remove role assignments from untrusted external apps. Microsoft first-party apps are listed separately in the evidence.'
-        Evidence         = [PSCustomObject]@{ Findings = @($foreignWithRoles); Count = $foreignWithRoles.Count; MicrosoftFirstParty = @($msFpWithRoles); MicrosoftFirstPartyCount = $msFpWithRoles.Count }
+        Evidence         = [PSCustomObject]@{ Findings = @($foreignWithRoles); Count = $foreignWithRoles.Count; MicrosoftFirstParty = @($msFpWithRoles); MicrosoftFirstPartyCount = $msFpWithRoles.Count; AssessmentApp = @($assessmentAppWithRoles) }
     }
     Add-Setting @settingParams
 }

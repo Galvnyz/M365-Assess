@@ -2,9 +2,22 @@
 
 All notable changes to M365 Assess are documented here. This project uses [Conventional Commits](https://www.conventionalcommits.org/).
 
-## [Unreleased]
+## [3.1.0] - 2026-12-18
+
+Version 3.1 lets a customer's administrator set up read-only access for an
+outside assessor in one command, either with the assessor's multi-tenant app
+or with an app created from the assessor's public key. It also automates
+several checks that used to need manual review, and includes the fixes found in
+the v3.0.0 live runs that were tracked for v3.0.1.
 
 ### Added
+
+- **Pre-run check for the app's Entra roles.** Admin consent grants API
+  permissions but cannot assign directory roles, so a freshly consented app passed
+  the Graph permission check and then quietly lost the Exchange, Purview and
+  Defender sections. App-only runs now read the app's active role assignments and
+  warn, per section, when Global Reader or Security Reader is missing. The scan
+  still runs and collects what it can.
 
 - **Customer-run setup for an outside assessor.** `Grant-M365AssessConsent
   -CreateNew -CertificatePath <file.cer>` creates the app registration with a
@@ -23,6 +36,15 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
   the app is registered as an Exchange service principal; before, adding it
   by display name failed with "Couldn't find object". The Tenant ID printed at
   the end is now the GUID, not the domain that was typed.
+- **One-click consent for an assessor's app.** `scripts/Export-AssessorAppManifest.ps1`
+  builds the `requiredResourceAccess` block (Graph, Exchange and Purview
+  application permissions) to paste into a multi-tenant app's manifest, so
+  customers can grant every API permission through one admin consent link.
+- **Setup needs two installs, not five.** `Grant-M365AssessConsent` checked for
+  `Microsoft.Graph.Identity.Governance`, which it never uses: its directory role
+  cmdlets come from `Microsoft.Graph.Identity.DirectoryManagement`, which
+  M365-Assess already installs. A customer now runs
+  `Install-Module M365-Assess, ExchangeOnlineManagement -Scope CurrentUser`.
 - **Customer-run setup for an assessor's multi-tenant app.** `Grant-M365AssessConsent
   -ClientId <assessor app> -MultiTenantApp` adds an app registered in the
   assessor's own tenant to the customer tenant as an enterprise application,
@@ -32,6 +54,22 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ### Changed
 
+- **User-created apps and groups are now High-severity findings.** "Users
+  can register applications" (`ENTRA-APPREG-001`), "Third-party integrated
+  apps restricted" (`ENTRA-APPS-001`) and "Users can create Microsoft 365
+  groups" (`ENTRA-GROUP-009`) move from Medium to High. A user-owned app can
+  be granted tenant-wide permissions, and user-created groups can be used to
+  gain access or share data outside governance. "Users can create security
+  groups" (`ENTRA-GROUP-001`) was already High but reported a Warning; it now
+  reports a Fail.
+- **Admin portal restriction is now evaluated from Conditional Access.**
+  "Entra admin center restricted" (`ENTRA-ADMIN-002`) used to come back not
+  evaluated, because Graph doesn't return the user-settings toggle. It now
+  passes when an enabled Conditional Access policy blocks Microsoft Admin
+  Portals for all users except admin roles. It fails when no such policy
+  exists, or when the only one is report-only. The toggle on its own hides
+  the portal but doesn't block access, though it still counts as a Pass
+  when Graph returns it.
 - **Conditional Access policy review.** The HTML report now compares coverage
   by client, assignment, resource, platform, location and risk. Inspect
   exclusions, compare potential overlaps and preview report-only policies.
@@ -103,6 +141,23 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
   as automated (`hasAutomatedCheck: true`), which matches what the collector does.
 
 ### Fixed
+
+- **ENTRA-ORGSETTING-003 reported Unknown on most tenants.** When the "Microsoft 365
+  third party storage" service principal has never been created, third-party storage
+  is allowed by default and the check fails. That absent principal was read as a
+  missing value, so the result was downgraded to Unknown. It now reports Fail.
+
+- **DNS checks run when Exchange Online cannot connect.** SPF, DMARC, DKIM CNAME
+  and MTA-STS lookups need only public DNS, but a failed Exchange connection skipped
+  them all. They now run against the verified domains read from Graph, and only
+  the checks that need Exchange data are reported as not evaluated. The DLP
+  collector also no longer says "no DLP policies found" when it could not read them.
+
+- **ENTRA-ENTAPP-005 no longer fails because of the scan itself.** An outside
+  assessor's multi-tenant app needs read roles such as Global Reader, so it is a
+  foreign app with directory roles and failed the check on every engagement. The
+  app the assessment signs in as (app-only) is now listed separately as expected
+  and does not count toward the result.
 
 - **Power BI checks read their settings again.** The collector asked the Power
   BI REST API for `admin/tenantSettings`, which returns 404 on every tenant, so

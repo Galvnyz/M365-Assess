@@ -285,3 +285,83 @@ Describe 'Test-GraphPermissions' {
         }
     }
 }
+
+Describe 'Test-AssessmentAppDirectoryRoles' {
+    BeforeAll {
+        if (-not (Get-Command -Name Invoke-MgGraphRequest -ErrorAction SilentlyContinue)) {
+            function global:Invoke-MgGraphRequest { param($Method, $Uri, $Body, $OutputType) }
+            $script:definedInvokeStub = $true
+        }
+        $script:appOnlyContext = [PSCustomObject]@{ AuthType = 'AppOnly'; ClientId = 'assessor-app-id'; Scopes = @('User.Read.All') }
+        $script:globalReader   = 'f2ef992c-3afb-46b9-b7cf-a126ee74c451'
+        $script:securityReader = '5d6b6bb7-de71-4623-b4af-96380a352509'
+        $script:globalAdmin    = '62e90394-69f5-4237-9190-012177145e10'
+    }
+
+    AfterAll {
+        if ($script:definedInvokeStub) { Remove-Item Function:\Invoke-MgGraphRequest -ErrorAction SilentlyContinue }
+    }
+
+    BeforeEach {
+        $global:AssessmentLogCalls = @()
+        $script:assignedRoles = @()
+        Mock Invoke-MgGraphRequest {
+            param($Method, $Uri)
+            if ($Uri -like '*servicePrincipals(appId=*') { return @{ id = 'assessor-sp-id' } }
+            if ($Uri -like '*roleAssignments*') {
+                return @{ value = @($script:assignedRoles | ForEach-Object { @{ roleDefinitionId = $_; directoryScopeId = '/' } }) }
+            }
+            return @{}
+        }
+    }
+
+    It 'warns per section when consent was granted but no roles are assigned' {
+        $result = Test-AssessmentAppDirectoryRoles -Context $script:appOnlyContext -ActiveSections @('Identity', 'Email', 'Security')
+        $result.MissingRoles | Should -Be @('Global Reader', 'Security Reader')
+        $result.AffectedSections | Should -Contain 'Email'
+        $result.AffectedSections | Should -Not -Contain 'Identity'
+        $warn = $global:AssessmentLogCalls | Where-Object { $_.Level -eq 'WARN' -and $_.Message -match 'missing Entra role' }
+        $warn | Should -Not -BeNullOrEmpty
+    }
+
+    It 'passes when Global Reader and Security Reader are assigned' {
+        $script:assignedRoles = @($script:globalReader, $script:securityReader)
+        $result = Test-AssessmentAppDirectoryRoles -Context $script:appOnlyContext -ActiveSections @('Email', 'Security')
+        $result.MissingRoles.Count | Should -Be 0
+        $global:AssessmentLogCalls | Where-Object { $_.Level -eq 'INFO' -and $_.Message -match 'required Entra read roles' } | Should -Not -BeNullOrEmpty
+    }
+
+    It 'treats Global Administrator as covering both read roles' {
+        $script:assignedRoles = @($script:globalAdmin)
+        $result = Test-AssessmentAppDirectoryRoles -Context $script:appOnlyContext -ActiveSections @('Email', 'Security')
+        $result.MissingRoles.Count | Should -Be 0
+    }
+
+    It 'ignores a role scoped to an administrative unit' {
+        Mock Invoke-MgGraphRequest {
+            param($Method, $Uri)
+            if ($Uri -like '*servicePrincipals(appId=*') { return @{ id = 'assessor-sp-id' } }
+            return @{ value = @(@{ roleDefinitionId = $script:globalReader; directoryScopeId = '/administrativeUnits/au-1' }) }
+        }
+        $result = Test-AssessmentAppDirectoryRoles -Context $script:appOnlyContext -ActiveSections @('Email')
+        $result.MissingRoles | Should -Contain 'Global Reader'
+    }
+
+    It 'does not warn when no selected section needs the roles' {
+        $result = Test-AssessmentAppDirectoryRoles -Context $script:appOnlyContext -ActiveSections @('Identity', 'Tenant')
+        $result.MissingRoles.Count | Should -Be 0
+    }
+
+    It 'warns and continues when the role assignments cannot be read' {
+        Mock Invoke-MgGraphRequest { throw 'Forbidden' }
+        { Test-AssessmentAppDirectoryRoles -Context $script:appOnlyContext -ActiveSections @('Email') } | Should -Not -Throw
+        $global:AssessmentLogCalls | Where-Object { $_.Level -eq 'WARN' -and $_.Message -match 'could not be performed' } | Should -Not -BeNullOrEmpty
+    }
+
+    It 'runs from Test-GraphPermissions for app-only tokens and still completes the scope check' {
+        Mock Get-MgContext { return $script:appOnlyContext }
+        Test-GraphPermissions -RequiredScopes @('User.Read.All') -SectionScopeMap @{ Email = @(); Identity = @('User.Read.All') } -ActiveSections @('Identity', 'Email')
+        $global:AssessmentLogCalls | Where-Object { $_.Message -match 'missing Entra role' } | Should -Not -BeNullOrEmpty
+        $global:AssessmentLogCalls | Where-Object { $_.Message -match 'Graph scope validation passed' } | Should -Not -BeNullOrEmpty
+    }
+}

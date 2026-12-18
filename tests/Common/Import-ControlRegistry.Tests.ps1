@@ -37,6 +37,13 @@ Describe 'Import-ControlRegistry' {
         $severities.Count | Should -BeGreaterThan 1 -Because 'risk-severity.json should override some defaults'
     }
 
+    It 'Rates user-created groups and app registrations High' -ForEach @(
+        'ENTRA-APPREG-001', 'ENTRA-APPS-001', 'ENTRA-GROUP-001', 'ENTRA-GROUP-009'
+    ) {
+        $registry = Import-ControlRegistry -ControlsPath $testRoot
+        $registry[$_].riskSeverity | Should -Be 'High' -Because 'standing user rights to create apps or groups are an escalation and data-exposure path'
+    }
+
     It 'Applies learnMore overlay from learn-more.json' {
         $registry = Import-ControlRegistry -ControlsPath $testRoot
         $withUrl = @($registry.Keys | Where-Object { $_ -ne '__cisReverseLookup' } |

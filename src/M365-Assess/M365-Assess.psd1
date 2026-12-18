@@ -3,7 +3,7 @@
     # Generated: 2026-03-08
 
     RootModule        = 'M365-Assess.psm1'
-    ModuleVersion     = '3.0.0'
+    ModuleVersion     = '3.1.0'
     GUID              = 'f7e3b2a1-4c5d-6e8f-9a0b-1c2d3e4f5a6b'
     Author            = 'Galvnyz'
     CompanyName       = 'Community'
@@ -277,7 +277,7 @@
             IconUri      = 'https://raw.githubusercontent.com/Galvnyz/M365-Assess/main/src/M365-Assess/assets/m365-assess-logo.png'
             LicenseUri   = 'https://github.com/Galvnyz/M365-Assess/blob/main/LICENSE'
             ProjectUri   = 'https://galvnyz.com/tools/m365-assess'
-            ReleaseNotes = 'v3.0.0 - The six-view offline report now defaults to Full. It embeds source records and available Excel and JSON exports. Keep all copies private. Use -ReportMode Lightweight for separate files or -ReportMode Legacy for the previous interface. Review open checks and evidence in Briefing, plan work in Actions and inspect coverage in Assessment. Adds Power Platform checks, CIS Microsoft 365 v7, more compromise indicators, OSCAL exports, CI gates and drift alerts. See CHANGELOG.md for permission changes, fixes and upgrade guidance.'
+            ReleaseNotes = 'v3.1.0 - Customer-run setup for outside assessors: Grant-M365AssessConsent -MultiTenantApp adds a multi-tenant app owned by the assessor to the customer tenant, and -CreateNew -CertificatePath creates the app from a public key the assessor sends, so no private key is shared. Setup signs in through the browser instead of WAM, prints the Tenant ID and removal steps, and offers -LeastPrivilege. Also automates more manual checks and fixes issues found in v3.0.0 live runs. See CHANGELOG.md.'
         }
     }
 }

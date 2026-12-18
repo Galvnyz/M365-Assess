@@ -95,7 +95,7 @@ if ($authPolicy) {
             Setting          = 'Users Can Create Security Groups'
             CurrentValue     = "$canCreateGroups"
             RecommendedValue = 'False'
-            Status           = $(if (-not $canCreateGroups) { 'Pass' } else { 'Warning' })
+            Status           = $(if (-not $canCreateGroups) { 'Pass' } else { 'Fail' })
             RequiredValue    = @{ 'allowedToCreateSecurityGroups' = $canCreateGroups }
             CheckId          = 'ENTRA-GROUP-001'
             Remediation      = 'Run: Update-MgPolicyAuthorizationPolicy -DefaultUserRolePermissions @{AllowedToCreateSecurityGroups = $false}. Entra admin center > Groups > General.'
@@ -935,7 +935,9 @@ try {
         Status             = $storageStatus
         CheckId            = 'ENTRA-ORGSETTING-003'
         Remediation        = 'M365 admin center > Settings > Org settings > Microsoft 365 on the web > uncheck "Let users open files stored in third-party storage services in Microsoft 365 on the web".'
-        RequiredValue      = @{ 'servicePrincipal.accountEnabled' = $storageEnabled }
+        # An absent service principal is a real answer (never changed, so allowed),
+        # not a missing value; only a returned principal is read for accountEnabled.
+        RequiredValue      = $(if ($null -eq $storageSp) { @{ 'servicePrincipal.present' = $false } } else { @{ 'servicePrincipal.accountEnabled' = $storageEnabled } })
         EvidenceSource     = "/v1.0/servicePrincipals (appId $thirdPartyStorageAppId)"
         PermissionRequired = 'Application.Read.All'
     }

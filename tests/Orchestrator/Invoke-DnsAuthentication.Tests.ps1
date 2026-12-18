@@ -152,6 +152,7 @@ Describe 'Invoke-DnsAuthentication' {
         BeforeAll {
             $script:runDnsAuthentication = $true
             $script:cachedAcceptedDomains = $null
+            $script:graphVerifiedDomains = $null
             $summaryResults = [System.Collections.Generic.List[PSCustomObject]]::new()
             $issues = [System.Collections.Generic.List[PSCustomObject]]::new()
             $dnsCollector = @{ Name = '12-DNS-Email-Authentication'; Label = 'DNS Email Authentication' }
@@ -162,6 +163,43 @@ Describe 'Invoke-DnsAuthentication' {
         It 'should log a warning and skip without error' {
             { Invoke-DnsAuthentication -AssessmentFolder $TestDrive -ProjectRoot $TestDrive -SummaryResults $summaryResults -Issues $issues -DnsCollector $dnsCollector } | Should -Not -Throw
             Should -Invoke Write-AssessmentLog -ParameterFilter { $Level -eq 'WARN' }
+        }
+    }
+
+    Context 'when Exchange Online is unavailable but Graph verified domains are known' {
+        BeforeAll {
+            $script:runDnsAuthentication = $true
+            $script:cachedAcceptedDomains = $null
+            $script:cachedDkimConfigs = $null
+            $script:dnsPrefetchJobs = $null
+            $script:graphVerifiedDomains = @(
+                [PSCustomObject]@{ DomainName = 'contoso.com'; DomainType = 'Authoritative' }
+                [PSCustomObject]@{ DomainName = 'contoso.onmicrosoft.com'; DomainType = 'Authoritative' }
+            )
+            $summaryResults = [System.Collections.Generic.List[PSCustomObject]]::new()
+            $issues = [System.Collections.Generic.List[PSCustomObject]]::new()
+            $dnsCollector = @{ Name = '12-DNS-Email-Authentication'; Label = 'DNS Email Authentication' }
+            $projectRoot = Join-Path $PSScriptRoot '../../src/M365-Assess'
+
+            Mock Get-AcceptedDomain { throw 'EXO not connected' }
+            Mock Export-AssessmentCsv { return 1 }
+            Mock Resolve-DnsRecord { $null }
+
+            Invoke-DnsAuthentication -AssessmentFolder $TestDrive -ProjectRoot $projectRoot -SummaryResults $summaryResults -Issues $issues -DnsCollector $dnsCollector
+        }
+
+        AfterAll {
+            $script:graphVerifiedDomains = $null
+        }
+
+        It 'still checks the custom domain, not the onmicrosoft one' {
+            Should -Invoke Export-AssessmentCsv -Scope Context -ParameterFilter {
+                $Label -eq 'DNS Email Authentication' -and @($Data).Count -eq 1 -and @($Data)[0].Domain -eq 'contoso.com'
+            }
+        }
+
+        It 'records the DNS collectors in the summary' {
+            @($summaryResults | Where-Object { $_.Collector -eq 'DNS Email Authentication' }).Count | Should -Be 1
         }
     }
 }

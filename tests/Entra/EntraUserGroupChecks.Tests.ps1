@@ -430,6 +430,12 @@ Describe 'EntraUserGroupChecks - Insecure Settings' {
         $check.Status | Should -Be 'Fail'
     }
 
+    It 'Security group creation by users fails, not warns, when allowed' {
+        $check = $settings | Where-Object { $_.Setting -eq 'Users Can Create Security Groups' }
+        $check | Should -Not -BeNullOrEmpty
+        $check.Status | Should -Be 'Fail'
+    }
+
     It 'LinkedIn connections fails when enabled' {
         $check = $settings | Where-Object { $_.Setting -eq 'LinkedIn Account Connections' }
         $check | Should -Not -BeNullOrEmpty
@@ -743,5 +749,33 @@ Describe 'EntraUserGroupChecks - per-user MFA state (ENTRA-PERUSER-001)' {
     AfterAll {
         Remove-Item Function:\Update-CheckProgress -ErrorAction SilentlyContinue
         Remove-Item Function:\Get-MgContext -ErrorAction SilentlyContinue
+    }
+}
+
+Describe 'EntraUserGroupChecks - third-party storage through the real Add-Setting' {
+    BeforeAll {
+        function global:Update-CheckProgress { param($CheckId, $Setting, $Status) }
+        Mock Write-Warning { }
+        # Every Graph read returns nothing: the storage service principal does not exist.
+        Mock Invoke-MgGraphRequest { return @{ value = @() } }
+
+        . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
+        . "$PSScriptRoot/../../src/M365-Assess/Common/SecurityConfigHelper.ps1"
+        $ctx      = Initialize-SecurityConfig
+        $settings = $ctx.Settings
+        $context  = @{ TenantId = 'test-tenant-id' }
+
+        . "$PSScriptRoot/../../src/M365-Assess/Entra/EntraUserGroupChecks.ps1"
+    }
+
+    AfterAll {
+        Remove-Item Function:\Update-CheckProgress -ErrorAction SilentlyContinue
+    }
+
+    It 'fails, not Unknown, when the service principal was never created (default allowed)' {
+        $check = $settings | Where-Object { $_.Setting -eq 'Third-Party Storage in M365 Web Apps' }
+        $check | Should -Not -BeNullOrEmpty
+        $check.Status | Should -Be 'Fail'
+        $check.CurrentValue | Should -Match 'not present'
     }
 }

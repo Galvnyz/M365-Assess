@@ -15,7 +15,13 @@ if ($script:runDnsAuthentication) {
             $acceptedDomains = @(Get-AcceptedDomain -ErrorAction Stop)
         }
         catch {
-            Write-AssessmentLog -Level WARN -Message "Skipping deferred DNS checks -- no cached domains and EXO unavailable" -Section 'Email'
+            if ($script:graphVerifiedDomains -and @($script:graphVerifiedDomains).Count -gt 0) {
+                $acceptedDomains = @($script:graphVerifiedDomains)
+                Write-AssessmentLog -Level INFO -Message "Exchange Online unavailable; running DNS checks for $($acceptedDomains.Count) Graph verified domain(s)" -Section 'Email'
+            }
+            else {
+                Write-AssessmentLog -Level WARN -Message "Skipping deferred DNS checks -- no cached domains and EXO unavailable" -Section 'Email'
+            }
         }
     }
 

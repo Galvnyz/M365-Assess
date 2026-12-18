@@ -1091,19 +1091,11 @@ foreach ($sectionName in $Section) {
             Write-AssessmentLog -Level WARN -Message "Skipped: $($collector.Label) — $skipReason" -Section $sectionName -Collector $collector.Label
         }
 
-        # Also skip DNS collector if Email section services are unavailable
+        # DNS lookups need no Exchange connection: still run them from the Graph
+        # verified domains so a scan without Exchange keeps SPF, DMARC and MTA-STS.
         if ($sectionName -eq 'Email') {
-            $summaryResults.Add([PSCustomObject]@{
-                Section   = 'Email'
-                Collector = $dnsCollector.Label
-                FileName  = "$($dnsCollector.Name).csv"
-                Status    = 'Skipped'
-                Items     = 0
-                Duration  = '00:00'
-                Error     = $skipReason
-            })
-            Show-CollectorResult -Label $dnsCollector.Label -Status 'Skipped' -Items 0 -DurationSeconds 0 -ErrorMessage $skipReason
-            Write-AssessmentLog -Level WARN -Message "Skipped: $($dnsCollector.Label) — $skipReason" -Section 'Email' -Collector $dnsCollector.Label
+            $script:runDnsAuthentication = $true
+            Write-AssessmentLog -Level INFO -Message "Exchange Online unavailable; DNS checks will use the Graph verified domains" -Section 'Email' -Collector $dnsCollector.Label
         }
         continue
     }

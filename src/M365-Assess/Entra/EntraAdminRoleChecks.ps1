@@ -701,27 +701,69 @@ catch {
 # ------------------------------------------------------------------
 try {
     Write-Verbose "Checking Entra admin center access restriction..."
-    if ($authPolicy -and $null -ne $authPolicy['restrictNonAdminUsers']) {
-        $restricted = $authPolicy['restrictNonAdminUsers']
+    # The user-settings toggle (restrictNonAdminUsers) only hides the portal UI and
+    # is usually not returned by Graph. The enforceable control is a Conditional
+    # Access policy that blocks the "Microsoft Admin Portals" app for everyone
+    # except admin roles, so that policy is read too and counts as a Pass.
+    $toggleValue = if ($authPolicy) { $authPolicy['restrictNonAdminUsers'] } else { $null }
+    $portalPolicies = $null
+    $portalCaError = $null
+    try {
+        $portalResp = Invoke-SafeGraphRequest -ExpectCollection -Method GET -Uri '/v1.0/identity/conditionalAccess/policies' -ErrorAction Stop
+        $portalPolicies = @(if ($portalResp -and $portalResp['value']) { @($portalResp['value']) } else { @() })
+    }
+    catch {
+        $portalCaError = $_.Exception.Message
+    }
+
+    $portalBlocks = @(foreach ($policy in @($portalPolicies)) {
+        if (-not $policy) { continue }
+        $cond = $policy['conditions']
+        if (-not $cond -or -not $cond['applications'] -or -not $cond['users']) { continue }
+        $apps = @($cond['applications']['includeApplications'])
+        $grant = @(if ($policy['grantControls']) { $policy['grantControls']['builtInControls'] })
+        $incUsers = @($cond['users']['includeUsers'])
+        $excRoles = @($cond['users']['excludeRoles'] | Where-Object { $_ })
+        if (($apps -contains 'MicrosoftAdminPortals') -and ($grant -contains 'block') -and
+            ($incUsers -contains 'All') -and $excRoles.Count -gt 0) { $policy }
+    })
+    $enforced = @($portalBlocks | Where-Object { $_['state'] -eq 'enabled' })
+    $reportOnly = @($portalBlocks | Where-Object { $_['state'] -eq 'enabledForReportingButNotEnforced' })
+
+    if ($enforced.Count -gt 0 -or $toggleValue -eq $true) {
+        $current = if ($enforced.Count -gt 0) {
+            "Conditional Access blocks Microsoft Admin Portals for non-admins: $(@($enforced | ForEach-Object { $_['displayName'] }) -join ', ')"
+        } else { 'Restrict access to Microsoft Entra admin center = Yes (UI only; no Conditional Access block)' }
+        $status = 'Pass'
+    }
+    elseif ($null -ne $portalPolicies) {
+        $current = if ($reportOnly.Count -gt 0) {
+            "Admin portal block is report-only: $(@($reportOnly | ForEach-Object { $_['displayName'] }) -join ', ')"
+        } else { 'No Conditional Access policy blocks Microsoft Admin Portals for non-admin users' }
+        $status = 'Fail'
+    }
+    else { $status = $null }
+
+    if ($status) {
         $settingParams = @{
             Category         = 'Access Control'
             Setting          = 'Entra Admin Center Restricted'
-            CurrentValue     = "$restricted"
-            RecommendedValue = 'True'
-            Status           = $(if ($restricted) { 'Pass' } else { 'Fail' })
+            CurrentValue     = $current
+            RecommendedValue = 'Enabled Conditional Access policy: All users, excluding admin roles; app Microsoft Admin Portals; Block access'
+            Status           = $status
             CheckId          = 'ENTRA-ADMIN-002'
-            Remediation      = 'Entra admin center > Identity > Users > User settings > Administration center > set "Restrict access to Microsoft Entra admin center" to Yes.'
+            Remediation      = 'Entra admin center > Protection > Conditional Access > New policy: Users = All users, exclude directory roles that need admin access; Target resources = Microsoft Admin Portals; Grant = Block access; set to On. Also set Users > User settings > "Restrict access to Microsoft Entra admin center" to Yes.'
         }
         Add-Setting @settingParams
     }
     else {
         $gapParams = @{
-            Source             = 'Authorization policy'
-            Reason             = 'restrictNonAdminUsers was not returned'
+            Source             = 'Authorization policy and Conditional Access policies'
+            Reason             = "restrictNonAdminUsers was not returned and Conditional Access was not readable: $portalCaError"
             CheckId            = 'ENTRA-ADMIN-002'
             Category           = 'Access Control'
             SettingName        = @{ 'ENTRA-ADMIN-002' = 'Entra Admin Center Restricted' }
-            EvidenceSource     = '/v1.0/policies/authorizationPolicy'
+            EvidenceSource     = '/v1.0/policies/authorizationPolicy, /v1.0/identity/conditionalAccess/policies'
             PermissionRequired = 'Policy.Read.All'
         }
         Register-EvidenceGap @gapParams

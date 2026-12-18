@@ -440,3 +440,73 @@ Describe 'Get-EntAppSecurityConfig - sign-in activity report in sovereign clouds
         Remove-Item Function:\Update-CheckProgress -ErrorAction SilentlyContinue
     }
 }
+
+Describe 'Get-EntAppSecurityConfig - ENTRA-ENTAPP-005 excludes the assessment app' {
+    BeforeAll {
+        function global:Update-CheckProgress { param($CheckId, $Setting, $Status) }
+        # App-only sign-in as an outside assessor's multi-tenant app
+        function Get-MgContext { return [PSCustomObject]@{ TenantId = 'tenant-id-001'; AuthType = 'AppOnly'; ClientId = 'assessor-app-001' } }
+        Mock Import-Module { }
+
+        Mock Invoke-MgGraphRequest {
+            param($Method, $Uri)
+            switch -Wildcard ($Uri) {
+                '*/organization' {
+                    return @{ value = @(@{ id = 'tenant-id-001' }) }
+                }
+                '*/servicePrincipals`?*' {
+                    return @{ value = @(
+                        @{
+                            id                     = 'sp-assessor'
+                            appId                  = 'assessor-app-001'
+                            displayName            = 'Assessor - M365 Security Assessment'
+                            appOwnerOrganizationId = 'assessor-tenant-777'
+                            servicePrincipalType   = 'Application'
+                            accountEnabled         = $true
+                            keyCredentials         = @()
+                            passwordCredentials    = @()
+                        }
+                        @{
+                            id                     = 'sp-other'
+                            appId                  = 'other-app-001'
+                            displayName            = 'Other Vendor App'
+                            appOwnerOrganizationId = 'other-tenant-888'
+                            servicePrincipalType   = 'Application'
+                            accountEnabled         = $true
+                            keyCredentials         = @()
+                            passwordCredentials    = @()
+                        }
+                    )}
+                }
+                '*/roleManagement/directory/roleAssignments*' {
+                    return @{ value = @(
+                        @{ principalId = 'sp-assessor'; roleDefinitionId = 'f2ef992c-3afb-46b9-b7cf-a126ee74c451' }
+                        @{ principalId = 'sp-assessor'; roleDefinitionId = '5d6b6bb7-de71-4623-b4af-96380a352509' }
+                    )}
+                }
+                '*/policies/defaultAppManagementPolicy' { return @{ isEnabled = $false } }
+                default                                 { return @{ value = @() } }
+            }
+        }
+
+        . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
+        . "$PSScriptRoot/../../src/M365-Assess/Entra/Get-EntAppSecurityConfig.ps1"
+    }
+
+    It 'passes when only the app running the assessment holds directory roles' {
+        $check = $settings | Where-Object { $_.Setting -eq 'Foreign Apps with Directory Roles' }
+        $check | Should -Not -BeNullOrEmpty
+        $check.Status | Should -Be 'Pass'
+    }
+
+    It 'reports the assessment app separately in the current value and evidence' {
+        $check = $settings | Where-Object { $_.Setting -eq 'Foreign Apps with Directory Roles' }
+        $check.CurrentValue | Should -Match 'Assessment app running this scan: Assessor - M365 Security Assessment \(2 role\(s\)\)'
+        @($check.Evidence.AssessmentApp).Count | Should -Be 1
+        $check.Evidence.Count | Should -Be 0
+    }
+
+    AfterAll {
+        Remove-Item Function:\Update-CheckProgress -ErrorAction SilentlyContinue
+    }
+}

@@ -239,6 +239,111 @@ function Test-GraphAppRolePermissions {
     }
 }
 
+function Test-AssessmentAppDirectoryRoles {
+    <#
+    .SYNOPSIS
+        Warns when the app-only identity lacks the Entra read roles the assessment needs.
+    .DESCRIPTION
+        API permissions (consent) cover Microsoft Graph, but Exchange Online and
+        Purview app-only sign-ins, and several Defender and admin reads, need an
+        Entra directory role on the service principal. Consent cannot assign
+        roles, so a freshly consented app passes the Graph permission check and
+        then fails those sections. This reads the service principal's active
+        role assignments and warns, per section, when Global Reader or Security
+        Reader (or a role that includes them) is missing. It never stops the run:
+        the assessment collects what it can (best effort).
+    .PARAMETER Context
+        The Get-MgContext output for the current app-only Graph connection.
+    .PARAMETER ActiveSections
+        Section names the user selected for this run.
+    .OUTPUTS
+        PSCustomObject with Checked, MissingRoles and AffectedSections, or $null
+        when the check could not run.
+    #>
+    [CmdletBinding()]
+    [OutputType([PSCustomObject])]
+    param(
+        [Parameter(Mandatory)]
+        [object]$Context,
+
+        [Parameter(Mandatory)]
+        [string[]]$ActiveSections
+    )
+
+    $clientId = [string]$Context.ClientId
+    if (-not $clientId) { return $null }
+
+    # Built-in role template IDs. A higher role satisfies the read role it contains.
+    $globalAdmin    = '62e90394-69f5-4237-9190-012177145e10'
+    $globalReader   = 'f2ef992c-3afb-46b9-b7cf-a126ee74c451'
+    $securityAdmin  = '194ae4cb-b126-40b2-bd5b-6091b380977d'
+    $securityReader = '5d6b6bb7-de71-4623-b4af-96380a352509'
+    $roleNeeds = [ordered]@{
+        'Global Reader'   = @{ SatisfiedBy = @($globalReader, $globalAdmin);                  Sections = @('Email', 'Security', 'Collaboration', 'Inventory', 'SOC2', 'Compromise') }
+        'Security Reader' = @{ SatisfiedBy = @($securityReader, $securityAdmin, $globalAdmin); Sections = @('Security', 'SOC2', 'Compromise') }
+    }
+
+    try {
+        $sp = Invoke-MgGraphRequest -Method GET -Uri "/v1.0/servicePrincipals(appId='$clientId')?`$select=id" -ErrorAction Stop
+        $spId = [string]$sp['id']
+        if (-not $spId) { throw "no service principal returned for the app" }
+
+        $uri = "/v1.0/roleManagement/directory/roleAssignments?`$filter=principalId eq '$spId'&`$select=roleDefinitionId,directoryScopeId"
+        $assigned = [System.Collections.Generic.List[string]]::new()
+        while ($uri) {
+            $page = Invoke-MgGraphRequest -Method GET -Uri $uri -ErrorAction Stop
+            foreach ($a in @($page['value'])) {
+                # Only tenant-wide assignments count; a role scoped to an admin unit does not cover the reads.
+                if ($a -and ([string]$a['directoryScopeId'] -in @('/', ''))) { $assigned.Add(([string]$a['roleDefinitionId']).ToLower()) }
+            }
+            $uri = $page['@odata.nextLink']
+        }
+    }
+    catch {
+        Write-Host "    ! App-only auth: could not read this app's Entra role assignments -- $($_.Exception.Message)" -ForegroundColor Yellow
+        Write-Host '    If Exchange, Purview or Defender sections fail, check the app has Global Reader and Security Reader.' -ForegroundColor DarkGray
+        Write-AssessmentLog -Level WARN -Message "Entra role check for the assessment app could not be performed: $($_.Exception.Message)" -Section 'Setup'
+        return $null
+    }
+
+    $missingRoles = [System.Collections.Generic.List[string]]::new()
+    $affected = [ordered]@{}
+    foreach ($roleName in $roleNeeds.Keys) {
+        $need = $roleNeeds[$roleName]
+        if (@($need.SatisfiedBy | Where-Object { $assigned -contains $_ }).Count -gt 0) { continue }
+        $hit = @($ActiveSections | Where-Object { $need.Sections -contains $_ })
+        if ($hit.Count -eq 0) { continue }
+        $missingRoles.Add($roleName)
+        foreach ($s in $hit) {
+            if (-not $affected.Contains($s)) { $affected[$s] = [System.Collections.Generic.List[string]]::new() }
+            $affected[$s].Add($roleName)
+        }
+    }
+
+    if ($missingRoles.Count -eq 0) {
+        Write-Host "    $([char]0x2714) Entra read roles assigned to the app (Global Reader, Security Reader)" -ForegroundColor Green
+        Write-AssessmentLog -Level INFO -Message 'Assessment app holds the required Entra read roles' -Section 'Setup'
+    }
+    else {
+        Write-Host ''
+        Write-Host "    $([char]0x26A0) The app is missing Entra role(s): $($missingRoles -join ', ')" -ForegroundColor Yellow
+        Write-Host '    The scan continues, but these sections will be partly or wholly not evaluated:' -ForegroundColor Yellow
+        foreach ($s in $affected.Keys) {
+            Write-Host "      ${s}: needs $(($affected[$s]) -join ', ')" -ForegroundColor Yellow
+        }
+        Write-Host '    To fix: Entra admin center > Roles & admins > [role] > Add assignments >' -ForegroundColor DarkGray
+        Write-Host '      select the app, then re-run. Roles can take a few minutes to apply.' -ForegroundColor DarkGray
+        Write-Host ''
+        Write-AssessmentLog -Level WARN -Message "Assessment app is missing Entra role(s): $($missingRoles -join ', ') (affects $(@($affected.Keys) -join ', '))" -Section 'Setup'
+    }
+
+    [PSCustomObject]@{
+        Checked          = $true
+        MissingRoles     = @($missingRoles)
+        AffectedSections = @($affected.Keys)
+    }
+}
+
 function Test-GraphPermissions {
     <#
     .SYNOPSIS
@@ -286,6 +391,12 @@ function Test-GraphPermissions {
     }
 
     $grantedScopes = @($context.Scopes)
+
+    # App-only identities also need Entra read roles, which consent cannot grant.
+    # Warn only; the run always continues as a best-effort scan.
+    if ("$($context.AuthType)" -eq 'AppOnly') {
+        $null = Test-AssessmentAppDirectoryRoles -Context $context -ActiveSections $ActiveSections
+    }
 
     # App-only auth: delegated scopes are empty / '.default' (B2 #773).
     # Hand off to the app-role validator instead of skipping silently.

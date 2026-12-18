@@ -542,7 +542,7 @@ Supports creating a new app registration from scratch (`-CreateNew`) or configur
 
 - `Microsoft.Graph.Authentication`
 - `Microsoft.Graph.Applications`
-- `Microsoft.Graph.Identity.Governance`
+- `Microsoft.Graph.Identity.DirectoryManagement`
 - `ExchangeOnlineManagement`
 
 **Parameters:**

@@ -42,6 +42,7 @@ param(
 $ErrorActionPreference = 'Stop'
 
 $results = [System.Collections.Generic.List[PSCustomObject]]::new()
+$dlpReadFailed = $false
 
 # --- DLP Compliance Policies ---
 Write-Verbose "Retrieving DLP compliance policies..."
@@ -96,6 +97,7 @@ try {
     }
 }
 catch {
+    $dlpReadFailed = $true
     if ($_.Exception.Message -match 'is not recognized') {
         Write-Warning "Get-DlpCompliancePolicy not available. Skipping DLP policies."
     }
@@ -164,6 +166,7 @@ try {
     }
 }
 catch {
+    $dlpReadFailed = $true
     if ($_.Exception.Message -match 'is not recognized') {
         Write-Warning "Get-DlpComplianceRule not available. Skipping DLP rules."
     }
@@ -202,6 +205,7 @@ try {
     }
 }
 catch {
+    $dlpReadFailed = $true
     if ($_.Exception.Message -match 'is not recognized') {
         Write-Warning "Get-Label not available. Skipping sensitivity labels."
     }
@@ -212,7 +216,13 @@ catch {
 
 # Output results
 if ($results.Count -eq 0) {
-    Write-Warning "No DLP policies, rules, or sensitivity labels found. Verify that the tenant has Purview features configured."
+    if ($dlpReadFailed) {
+        # Nothing could be read, so an empty result says nothing about the tenant.
+        Write-Warning "DLP policies, rules and sensitivity labels could not be read; their checks are not evaluated."
+    }
+    else {
+        Write-Warning "No DLP policies, rules, or sensitivity labels found. Verify that the tenant has Purview features configured."
+    }
     return
 }
 
