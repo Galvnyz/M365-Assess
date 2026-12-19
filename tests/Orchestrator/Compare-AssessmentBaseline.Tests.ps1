@@ -368,4 +368,51 @@ Describe 'Compare-AssessmentBaseline' {
             @($script:unscopedResult | Where-Object { $_.CheckId -like 'IOC-*' -and $_.ChangeType -eq 'Removed' }).Count | Should -Be 2
         }
     }
+
+    Context 'when an assessor decision changes state with the same sidecar (#1102)' {
+        BeforeAll {
+            function New-DecisionCase {
+                param([string]$Name, [string]$ExpiresAt, [string]$PreviousValue, [string]$CurrentValue, [string]$SavedAt = '2026-06-01T00:00:00Z')
+                $baselineDir = Join-Path -Path $TestDrive -ChildPath "BaselineDecision-$Name"
+                $currentDir  = Join-Path -Path $TestDrive -ChildPath "CurrentDecision-$Name"
+                $null = New-Item -Path $baselineDir -ItemType Directory -Force
+                $null = New-Item -Path $currentDir  -ItemType Directory -Force
+                @{ label = 'before'; SavedAt = $SavedAt } | ConvertTo-Json |
+                    Set-Content -Path (Join-Path -Path $baselineDir -ChildPath 'manifest.json') -Encoding UTF8
+                @([PSCustomObject]@{ CheckId = 'ENTRA-SECDEFAULT-001.1'; Setting = 'Security Defaults Enabled'; Status = 'Fail'; CurrentValue = $PreviousValue; Category = 'Identity' }) |
+                    ConvertTo-Json -Depth 5 | Set-Content -Path (Join-Path -Path $baselineDir -ChildPath '07b-Entra-Security-Config.json') -Encoding UTF8
+                @([PSCustomObject]@{ CheckId = 'ENTRA-SECDEFAULT-001.1'; Setting = 'Security Defaults Enabled'; Status = 'Fail'; CurrentValue = $CurrentValue; Category = 'Identity' }) |
+                    Export-Csv -Path (Join-Path -Path $currentDir -ChildPath '07b-Entra-Security-Config.csv') -Encoding UTF8
+                $document = @{ schemaVersion = '1.0'; tenantId = '11111111-1111-1111-1111-111111111111'; decisions = @(@{
+                            checkId = 'ENTRA-SECDEFAULT-001'; setting = 'Security Defaults Enabled'; type = 'AcceptedRisk'; observedValue = 'False'
+                            approvedBy = 'Assessor'; approvedAt = '2026-01-01T00:00:00Z'; expiresAt = $ExpiresAt; justification = 'Migration'; evidence = 'Ref'
+                        }) }
+                foreach ($dir in $baselineDir, $currentDir) {
+                    $document | ConvertTo-Json -Depth 8 | Set-Content -Path (Join-Path -Path $dir -ChildPath '_Assessment-Decisions.json') -Encoding UTF8
+                }
+                @(Compare-AssessmentBaseline -AssessmentFolder $currentDir -BaselineFolder $baselineDir)
+            }
+        }
+
+        It 'reports a decision that expired since the baseline as Modified (Active to Expired)' {
+            $changes = @(New-DecisionCase -Name 'expired' -ExpiresAt '2026-07-01T00:00:00Z' -PreviousValue 'False' -CurrentValue 'False')
+            $changes.Count | Should -Be 1
+            $changes[0].Category | Should -Be 'Assessor decision'
+            $changes[0].ChangeType | Should -Be 'Modified'
+            $changes[0].PreviousValue | Should -Be 'Decision state: Active'
+            $changes[0].CurrentValue | Should -Be 'Decision state: Expired'
+        }
+
+        It 'reports an accepted risk the new observation no longer matches, next to the status drift' {
+            $changes = @(New-DecisionCase -Name 'evidence' -ExpiresAt '2099-01-01T00:00:00Z' -PreviousValue 'False' -CurrentValue 'Partly')
+            $decision = @($changes | Where-Object Category -EQ 'Assessor decision')
+            $decision.Count | Should -Be 1
+            $decision[0].CurrentValue | Should -Be 'Decision state: EvidenceChanged'
+            @($changes | Where-Object { $_.Category -ne 'Assessor decision' -and $_.ChangeType -eq 'Modified' }).Count | Should -Be 1
+        }
+
+        It 'reports nothing when the decision stays active' {
+            @(New-DecisionCase -Name 'steady' -ExpiresAt '2099-01-01T00:00:00Z' -PreviousValue 'False' -CurrentValue 'False').Count | Should -Be 0
+        }
+    }
 }

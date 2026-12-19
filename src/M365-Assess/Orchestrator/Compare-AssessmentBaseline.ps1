@@ -420,24 +420,73 @@ function Compare-AssessmentBaseline {
 
     $previousDecisions = @{}
     $currentDecisions = @{}
-    foreach ($pair in @(@{ Folder = $BaselineFolder; Map = $previousDecisions }, @{ Folder = $AssessmentFolder; Map = $currentDecisions })) {
-        $sidecar = Join-Path -Path $pair.Folder -ChildPath '_Assessment-Decisions.json'
+    $previousDocument = $null
+    $currentDocument = $null
+    foreach ($side in 'previous', 'current') {
+        $folder = if ($side -eq 'previous') { $BaselineFolder } else { $AssessmentFolder }
+        $map = if ($side -eq 'previous') { $previousDecisions } else { $currentDecisions }
+        $sidecar = Join-Path -Path $folder -ChildPath '_Assessment-Decisions.json'
         if (Test-Path -LiteralPath $sidecar) {
             $document = Get-Content -LiteralPath $sidecar -Raw | ConvertFrom-Json
+            if ($side -eq 'previous') { $previousDocument = $document } else { $currentDocument = $document }
             foreach ($decision in $document.decisions) {
-                $pair.Map["$($decision.checkId)`n$($decision.setting)"] = $decision
+                $map["$($decision.checkId)`n$($decision.setting)"] = $decision
             }
         }
     }
+
+    # #1102: the sidecar text can stay the same while a decision stops (or starts)
+    # applying: it expired, its approval date arrived, or the observation changed
+    # so an accepted risk no longer matches. Evaluate each run's decisions against
+    # that run's own findings and time, and compare the resulting state.
+    $previousStates = @{}
+    $currentStates = @{}
+    $previousAsOf = $null
+    if ($manifestData.SavedAt) {
+        try { $previousAsOf = [datetimeoffset]$manifestData.SavedAt } catch { Write-Verbose "Drift: baseline SavedAt is not a date: $_" }
+    }
+    if (($previousDecisions.Count -or $currentDecisions.Count) -and $null -ne $previousAsOf) {
+        if (-not (Get-Command -Name Add-AssessmentDecisions -ErrorAction SilentlyContinue)) {
+            . (Join-Path -Path $PSScriptRoot -ChildPath '../Common/AssessmentDecisions.ps1')
+        }
+        $evaluations = @(
+            @{ Rows = $baselineRows; Document = $previousDocument; AsOf = $previousAsOf; States = $previousStates }
+            @{ Rows = $currentRows; Document = $currentDocument; AsOf = [datetimeoffset]::UtcNow; States = $currentStates }
+        )
+        foreach ($evaluation in $evaluations) {
+            if (-not $evaluation.Document) { continue }
+            # Copies: Add-AssessmentDecisions adds properties to what it is given.
+            $copies = @($evaluation.Rows | ForEach-Object {
+                    [PSCustomObject]@{ CheckId = [string]$_.CheckId; Setting = [string]$_.Setting; Status = [string]$_.Status; CurrentValue = [string]$_.CurrentValue }
+                })
+            try { Add-AssessmentDecisions -Findings $copies -Document $evaluation.Document -AsOf $evaluation.AsOf }
+            catch { Write-Verbose "Drift: could not evaluate assessor decisions: $_"; continue }
+            foreach ($copy in $copies) {
+                if ($copy.Decision) { $evaluation.States["$($copy.Decision.checkId)`n$($copy.Decision.setting)"] = [string]$copy.Decision.state }
+            }
+        }
+    }
+
     foreach ($key in @(@($previousDecisions.Keys) + @($currentDecisions.Keys) | Sort-Object -Unique)) {
         $previous = ConvertTo-Json -InputObject $previousDecisions[$key] -Depth 8 -Compress
         $current = ConvertTo-Json -InputObject $currentDecisions[$key] -Depth 8 -Compress
-        if ($previous -ceq $current) { continue }
         $scope = $key -split "`n", 2
+        if ($previous -cne $current) {
+            $driftResults.Add([PSCustomObject]@{
+                CheckId = $scope[0]; Setting = $scope[1]; Category = 'Assessor decision'; Section = 'Assessor decisions'
+                ChangeType = 'Modified'; PreviousStatus = ''; CurrentStatus = ''
+                PreviousValue = $previous; CurrentValue = $current
+            })
+            continue
+        }
+        if ($null -eq $previousAsOf) { continue }
+        $previousState = if ($previousStates.ContainsKey($key)) { $previousStates[$key] } else { 'NotMatched' }
+        $currentState = if ($currentStates.ContainsKey($key)) { $currentStates[$key] } else { 'NotMatched' }
+        if ($previousState -ceq $currentState) { continue }
         $driftResults.Add([PSCustomObject]@{
             CheckId = $scope[0]; Setting = $scope[1]; Category = 'Assessor decision'; Section = 'Assessor decisions'
             ChangeType = 'Modified'; PreviousStatus = ''; CurrentStatus = ''
-            PreviousValue = $previous; CurrentValue = $current
+            PreviousValue = "Decision state: $previousState"; CurrentValue = "Decision state: $currentState"
         })
     }
     $driftParams = @{
