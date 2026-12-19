@@ -175,6 +175,26 @@ test('D04 — old, empty, unknown and indicator-only inputs preserve scope witho
   assert.equal(hunt.totals.observed.percent, null);
 });
 
+test('#1231 — not licensed checks alone do not make collection Incomplete; Unknown or a Partial collector still do', () => {
+  const collectors = [{Status: 'Complete'}, {Status: 'Complete'}];
+  const licensed = model({
+    findings: [{checkId: 'TEAMS-A-001', status: 'NotLicensed'}, {checkId: 'CA-B-001', status: 'Pass'}],
+    collection: {state: 'Complete', collectors, unavailableFindings: 1, incompleteCollectors: 0},
+  });
+  assert.equal(licensed.collection.state, 'Complete');
+  assert.equal(licensed.collection.unavailableFindings, 1);
+  const unknown = model({
+    findings: [{checkId: 'TEAMS-A-001', status: 'NotLicensed'}, {checkId: 'CA-B-001', status: 'Unknown'}],
+    collection: {state: 'Complete', collectors},
+  });
+  assert.equal(unknown.collection.state, 'Incomplete');
+  const partial = model({
+    findings: [{checkId: 'TEAMS-A-001', status: 'NotLicensed'}],
+    collection: {state: 'Complete', collectors: [{Status: 'Complete'}, {Status: 'Partial'}]},
+  });
+  assert.equal(partial.collection.state, 'Incomplete');
+});
+
 test('D04 — even a stale Complete summary cannot overrule zero-row failed, partial or skipped sources', () => {
   for (const status of ['Partial', 'Failed', 'Skipped']) {
     const result = model({

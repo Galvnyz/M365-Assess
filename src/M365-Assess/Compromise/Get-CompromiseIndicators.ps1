@@ -1336,6 +1336,11 @@ if ($Scope -in @('All', 'Directory')) {
         $who = Get-AuditPrincipal -AuditEvent $auditEvent
         $when = Get-AuditTime -AuditEvent $auditEvent
         if ($null -eq $when) { continue }
+        # Self-service password reset (#1230): Entra logs the user's own SSPR as a
+        # 'Reset user password' started by the 'Microsoft password reset service'
+        # application, with no user as initiator. That is the user, not another
+        # account, so it does not count as an admin reset.
+        if (-not $who.ActorUpn -and -not $who.ActorId -and $who.ActorApp -eq 'Microsoft password reset service') { continue }
         foreach ($key in @($who.TargetUpn, $who.TargetId) | Where-Object { $_ }) {
             # A user resetting their own password is not an admin reset.
             if ($key -in @($who.ActorUpn, $who.ActorId)) { continue }
@@ -1409,7 +1414,7 @@ if ($Scope -in @('All', 'Directory')) {
         Remediation        = 'Confirm with the user, by a channel other than email or the new method, that they asked for the reset or registration. Help-desk social engineering (a caller asks for a password reset, then registers their own authenticator) is a common takeover route. If unexpected: delete the method, reset the password, revoke sessions (Revoke-MgUserSignInSession) and review the sign-ins that used it.'
         EvidenceSource     = 'Graph /auditLogs/directoryAudits'
         PermissionRequired = 'AuditLog.Read.All, Directory.Read.All'
-        Limitations        = "$retentionNote Flags methods and Temporary Access Passes created by an administrator, methods registered for a user by a different account, and methods a user registered within $resetWindowHours hours after another account or an application reset their password; the events of one sign-up are shown as one row. A reset outside the window is not linked. $cleanResultNote"
+        Limitations        = "$retentionNote Flags methods and Temporary Access Passes created by an administrator, methods registered for a user by a different account, and methods a user registered within $resetWindowHours hours after another account or an application reset their password (the user's own self-service reset does not count); the events of one sign-up are shown as one row. A reset outside the window is not linked. $cleanResultNote"
     }
     Add-IndicatorSetting @settingParams
 

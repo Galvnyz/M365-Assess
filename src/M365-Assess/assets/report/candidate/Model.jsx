@@ -155,9 +155,13 @@ const ReportModel = (() => {
     const missing = sources.some(s => !['Available', 'Excluded'].includes(s?.availability));
     if (missing) warnings.push('Some source files could not be read or contained no records.');
     if (totals.other) warnings.push('Unrecognized result statuses are preserved outside the scored population.');
+    // Not licensed (and not applicable) checks are a tenant condition, not missing
+    // collection (#1231). Only collector gaps and Unknown/Skipped checks make the
+    // run Incomplete; the Collection tab still lists the not-licensed checks.
+    const notCollected = totals.counts.Unknown + totals.counts.Skipped;
     let state = collection?.state === 'Complete' && collectors.length ? 'Complete' : 'Unspecified';
     if (collection?.state === 'Incomplete' || incompleteCollectors || missing ||
-        totals.other || totals.unavailable || collection?.unavailableFindings > 0) state = 'Incomplete';
+        totals.other || notCollected) state = 'Incomplete';
     return Object.freeze({ ...collection, collectors, state, incompleteCollectors, unavailableFindings: totals.unavailable });
   }
 
