@@ -320,6 +320,55 @@ Describe 'Compare-AssessmentBaseline' {
         }
     }
 
+    Context 'when a section ran on only one side (#1232)' {
+        BeforeAll {
+            $baselineDir = Join-Path -Path $TestDrive -ChildPath 'BaselineSections'
+            $currentDir  = Join-Path -Path $TestDrive -ChildPath 'CurrentSections'
+            $null = New-Item -Path $baselineDir -ItemType Directory -Force
+            $null = New-Item -Path $currentDir  -ItemType Directory -Force
+
+            @{ label = 'auto'; Sections = @('Identity', 'Compromise'); CheckCount = 3 } | ConvertTo-Json |
+                Set-Content -Path (Join-Path -Path $baselineDir -ChildPath 'manifest.json') -Encoding UTF8
+            @([PSCustomObject]@{ CheckId = 'ENTRA-MFA-001.1'; Setting = 'MFA'; Status = 'Pass'; CurrentValue = 'Yes'; Category = 'Identity' }) |
+                ConvertTo-Json -Depth 5 | Set-Content -Path (Join-Path -Path $baselineDir -ChildPath '07b-Entra-Security-Config.json') -Encoding UTF8
+            @(
+                [PSCustomObject]@{ CheckId = 'IOC-INBOXRULE-001.1'; Setting = 'Inbox rules'; Status = 'Pass'; CurrentValue = 'None'; Category = 'Mailbox Indicators' }
+                [PSCustomObject]@{ CheckId = 'IOC-INBOXRULE-002.1'; Setting = 'Hidden rules'; Status = 'Pass'; CurrentValue = 'None'; Category = 'Mailbox Indicators' }
+            ) | ConvertTo-Json -Depth 5 | Set-Content -Path (Join-Path -Path $baselineDir -ChildPath '50-Compromise-Mailbox-Config.json') -Encoding UTF8
+
+            @([PSCustomObject]@{ CheckId = 'ENTRA-MFA-001.1'; Setting = 'MFA'; Status = 'Pass'; CurrentValue = 'Yes'; Category = 'Identity' }) |
+                Export-Csv -Path (Join-Path -Path $currentDir -ChildPath '07b-Entra-Security-Config.csv') -Encoding UTF8
+            @([PSCustomObject]@{ CheckId = 'SPO-NEW-001.1'; Setting = 'Sharing'; Status = 'Fail'; CurrentValue = 'Anyone'; Category = 'SharePoint' }) |
+                Export-Csv -Path (Join-Path -Path $currentDir -ChildPath '20b-SharePoint-Security-Config.csv') -Encoding UTF8
+
+            $script:sectionContext = @{}
+            $script:sectionResult = @(Compare-AssessmentBaseline -AssessmentFolder $currentDir -BaselineFolder $baselineDir `
+                -Sections @('Identity', 'Collaboration') -ComparisonContext $script:sectionContext)
+            $script:unscopedResult = @(Compare-AssessmentBaseline -AssessmentFolder $currentDir -BaselineFolder $baselineDir)
+        }
+
+        It 'does not list checks of a section missing from this run as Removed' {
+            @($script:sectionResult | Where-Object { $_.CheckId -like 'IOC-*' }).Count | Should -Be 0
+        }
+
+        It 'does not list checks of a section missing from the baseline as New' {
+            @($script:sectionResult | Where-Object { $_.CheckId -like 'SPO-*' }).Count | Should -Be 0
+        }
+
+        It 'notes each one-sided section once with its check count' {
+            $notes = @($script:sectionContext.sectionsNotCompared)
+            $notes.Count | Should -Be 2
+            ($notes | Where-Object section -EQ 'Compromise').checks | Should -Be 2
+            ($notes | Where-Object section -EQ 'Compromise').ranIn | Should -Be 'baseline'
+            ($notes | Where-Object section -EQ 'Collaboration').ranIn | Should -Be 'current'
+            $script:sectionContext.incomplete | Should -BeFalse
+        }
+
+        It 'still compares every file when the current sections are not given' {
+            @($script:unscopedResult | Where-Object { $_.CheckId -like 'IOC-*' -and $_.ChangeType -eq 'Removed' }).Count | Should -Be 2
+        }
+    }
+
     Context 'when an assessor decision changes state with the same sidecar (#1102)' {
         BeforeAll {
             function New-DecisionCase {

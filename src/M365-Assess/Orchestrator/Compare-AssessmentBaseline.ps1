@@ -218,6 +218,13 @@ function Compare-AssessmentBaseline {
         rows. Defaults to the checks in controls/registry.json.
     .PARAMETER ComparisonContext
         Optional report metadata. Contains the exact row pairing and gaps in the comparison.
+    .PARAMETER Sections
+        Sections the current run requested. When both this and the baseline
+        manifest list sections, the files of a section that ran on only one
+        side are left out of the comparison, so an opt-in section such as
+        Compromise is not reported as Removed (or New) because it was not
+        requested this time (#1232). ComparisonContext.sectionsNotCompared
+        lists them.
     .PARAMETER TenantGuid
         When supplied, reject baselines from a different tenant.
     .PARAMETER TenantId
@@ -249,6 +256,7 @@ function Compare-AssessmentBaseline {
         [string[]]$RegistryCheckIds,
 
         [hashtable]$ComparisonContext,
+        [string[]]$Sections,
         [string]$TenantGuid,
         [string]$TenantId
     )
@@ -299,6 +307,34 @@ function Compare-AssessmentBaseline {
 
     $crossVersionCompare = $RegistryVersion -and $baselineRegistryVersion -and ($RegistryVersion -ne $baselineRegistryVersion)
 
+    # #1232: a section requested on only one side (typically the opt-in
+    # Compromise section) is not compared. Map each collector file to its section.
+    $previousSections = @($manifestData.Sections | Where-Object { $_ })
+    $currentSections = @($Sections | Where-Object { $_ })
+    $skipFileSection = @{}
+    if ($previousSections.Count -gt 0 -and $currentSections.Count -gt 0) {
+        $onlyPrevious = @($previousSections | Where-Object { $_ -notin $currentSections })
+        $onlyCurrent = @($currentSections | Where-Object { $_ -notin $previousSections })
+        if ($onlyPrevious.Count -or $onlyCurrent.Count) {
+            if (-not (Get-Command -Name Get-AssessmentMaps -ErrorAction SilentlyContinue)) {
+                . (Join-Path -Path $PSScriptRoot -ChildPath 'AssessmentMaps.ps1')
+            }
+            $assessmentMaps = Get-AssessmentMaps
+            $fileSection = @{}
+            foreach ($sectionName in $assessmentMaps.CollectorMap.Keys) {
+                foreach ($collector in @($assessmentMaps.CollectorMap[$sectionName])) { $fileSection[$collector.Name] = $sectionName }
+            }
+            if ($assessmentMaps.DnsCollector) { $fileSection[$assessmentMaps.DnsCollector.Name] = 'Email' }
+            foreach ($fileName in @($fileSection.Keys)) {
+                $owner = $fileSection[$fileName]
+                if ($owner -in $onlyPrevious) { $skipFileSection["previous`n$fileName"] = $owner }
+                if ($owner -in $onlyCurrent) { $skipFileSection["current`n$fileName"] = $owner }
+            }
+        }
+    }
+    $notCompared = [ordered]@{}
+    $baselineSkippedRows = 0
+
     # Rows are kept as lists: pairing on the sub-numbered CheckId matched
     # different policies whenever collection order changed (#1051).
     $baselineRows = [System.Collections.Generic.List[object]]::new()
@@ -308,8 +344,17 @@ function Compare-AssessmentBaseline {
     foreach ($jsonFile in $baselineJsonFiles) {
         try {
             $rows = Get-Content -Path $jsonFile.FullName -Raw -ErrorAction Stop | ConvertFrom-Json
+            $skipSection = $skipFileSection["previous`n$($jsonFile.BaseName)"]
             foreach ($row in @($rows)) {
-                if ($row.CheckId) { $baselineRows.Add($row) }
+                if (-not $row.CheckId) { continue }
+                if ($skipSection) {
+                    $baselineSkippedRows++
+                    $noteKey = "previous`n$skipSection"
+                    if (-not $notCompared.Contains($noteKey)) { $notCompared[$noteKey] = [ordered]@{ section = $skipSection; ranIn = 'baseline'; checks = 0 } }
+                    $notCompared[$noteKey].checks++
+                    continue
+                }
+                $baselineRows.Add($row)
             }
         }
         catch {
@@ -332,6 +377,14 @@ function Compare-AssessmentBaseline {
 
             # Derive a section label from the filename (e.g. '18b-Defender-Security-Config' -> 'Defender')
             $sectionLabel = $csvFile.BaseName -replace '^\d+[a-z]*-', '' -replace '-Security-Config$', '' -replace '-', ' '
+
+            $skipSection = $skipFileSection["current`n$($csvFile.BaseName)"]
+            if ($skipSection) {
+                $noteKey = "current`n$skipSection"
+                if (-not $notCompared.Contains($noteKey)) { $notCompared[$noteKey] = [ordered]@{ section = $skipSection; ranIn = 'current'; checks = 0 } }
+                $notCompared[$noteKey].checks += @($rows | Where-Object { $_.CheckId }).Count
+                continue
+            }
 
             $ordinal = 0
             foreach ($row in $rows) {
@@ -445,11 +498,16 @@ function Compare-AssessmentBaseline {
     $decisionCount = $driftResults.Count
     if ($capture) {
         $driftParams.ComparisonContext = $ComparisonContext
-        if ($null -ne $manifestData.CheckCount -and $manifestData.CheckCount -ne $baselineRows.Count) {
+        $ComparisonContext.sectionsNotCompared = @($notCompared.Values | ForEach-Object { [PSCustomObject]$_ })
+        if ($null -ne $manifestData.CheckCount -and $manifestData.CheckCount -ne ($baselineRows.Count + $baselineSkippedRows)) {
             $ComparisonContext.incomplete = $true
         }
     }
     foreach ($row in @(Get-AssessmentDrift @driftParams)) { $driftResults.Add($row) }
+    foreach ($note in $notCompared.Values) {
+        $side = if ($note.ranIn -eq 'baseline') { 'only in the baseline' } else { 'only in this run' }
+        Write-Verbose "Drift: $($note.section) ran $side; $($note.checks) check(s) not compared."
+    }
 
     if ($capture -and $decisionCount) {
         # Decision changes precede observation changes in the workbook.

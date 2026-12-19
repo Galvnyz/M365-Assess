@@ -6373,7 +6373,10 @@ function ChangeHeading({
   }, drift.unsupported === 'TenantMismatch' ? 'The baseline belongs to another tenant. Comparison was skipped.' : 'This baseline cannot be compared. No history is available.');
   return /*#__PURE__*/React.createElement("div", {
     className: "change-heading"
-  }, /*#__PURE__*/React.createElement("strong", null, drift.mode === 'automatic' ? 'Automatic baseline' : 'Baseline', " · ", drift.label || 'Label unavailable'), /*#__PURE__*/React.createElement("span", null, drift.timestamp || 'Baseline date unavailable'), (drift.previousRegistryVersion || drift.currentRegistryVersion) && /*#__PURE__*/React.createElement("span", null, "Registry ", drift.previousRegistryVersion || 'unknown', " → ", drift.currentRegistryVersion || 'unknown'), drift.incomplete && /*#__PURE__*/React.createElement("p", {
+  }, /*#__PURE__*/React.createElement("strong", null, drift.mode === 'automatic' ? 'Automatic baseline' : 'Baseline', " · ", drift.label || 'Label unavailable'), /*#__PURE__*/React.createElement("span", null, drift.timestamp || 'Baseline date unavailable'), (drift.previousRegistryVersion || drift.currentRegistryVersion) && /*#__PURE__*/React.createElement("span", null, "Registry ", drift.previousRegistryVersion || 'unknown', " → ", drift.currentRegistryVersion || 'unknown'), (Array.isArray(drift.sectionsNotCompared) ? drift.sectionsNotCompared : []).map((note, i) => /*#__PURE__*/React.createElement("p", {
+    key: i,
+    role: "note"
+  }, note?.ranIn === 'baseline' ? (note.section || 'A section') + ' was not run this time; ' : (note?.section || 'A section') + ' was not in the baseline; ', Number(note?.checks) || 0, " ", Number(note?.checks) === 1 ? 'check' : 'checks', " not compared.")), drift.incomplete && /*#__PURE__*/React.createElement("p", {
     className: "shell-warning"
   }, "Comparison is incomplete. Missing records may reflect gaps in collection."));
 }

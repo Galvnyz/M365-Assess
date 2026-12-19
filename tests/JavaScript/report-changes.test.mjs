@@ -127,3 +127,10 @@ test('H01 H02 — two aggregate snapshots, one snapshot, missing baseline and ex
   assert.match(second.get('.changes-page').textContent, /No comparison baseline/);
   assert.match(second.get('.changes-page').textContent, /at least two/);
 });
+
+test('#1232 — a section run on only one side is noted once, not listed as changes', async t => {
+  const data = fixture();
+  data.reportExtras.drift.sectionsNotCompared = [{section:'Compromise', ranIn:'baseline', checks:16}];
+  const {get} = await render(t, data);
+  assert.match(get('.change-heading').textContent, /Compromise was not run this time; 16 checks not compared\./);
+});
