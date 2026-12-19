@@ -1101,14 +1101,20 @@ Describe 'Get-CompromiseIndicators directory event accuracy' {
         # user signs up with several events. The registration time arrives as
         # a DateTime with no kind, as ConvertFrom-Json returns it.
         Mock Invoke-MgGraphRequest {
-            @{ value = @(New-AppEvent -Activity 'Reset user password' -Time '2026-11-10T08:00:00Z' -AppName 'Onboarding Tool' -AppId 'tool-sp' -Targets @(
-                        @{ type = 'User'; userPrincipalName = 'new.hire@contoso.com'; id = 'nh-id' })) }
+            @{ value = @(
+                    (New-AppEvent -Activity 'Reset user password' -Time '2026-11-10T08:00:00Z' -AppName 'Onboarding Tool' -AppId 'tool-sp' -Targets @(
+                        @{ type = 'User'; userPrincipalName = 'new.hire@contoso.com'; id = 'nh-id' })),
+                    # The user's own self-service reset (#1230): not an admin reset.
+                    (New-AppEvent -Activity 'Reset user password' -Time '2026-11-11T08:00:00Z' -AppName 'Microsoft password reset service' -AppId 'sspr-sp' -Targets @(
+                        @{ type = 'User'; userPrincipalName = 'sspr.user@contoso.com'; id = 'sspr-id' }))
+                ) }
         } -ParameterFilter { $Uri -match (New-FilterMatch "activityDisplayName eq 'Reset user password'") }
         Mock Invoke-MgGraphRequest {
             @{ value = @(
                     (New-UserEvent -Activity 'User registered security info' -Time ([datetime]::new(2026, 11, 10, 8, 30, 0)) -ActorUpn 'new.hire@contoso.com' -ActorId 'nh-id' -TargetUpn 'new.hire@contoso.com' -TargetId 'nh-id' -ResultReason 'User registered security info' -IpAddress '198.51.100.1'),
                     (New-UserEvent -Activity 'User registered security info' -Time '2026-11-10T08:30:05Z' -ActorUpn 'new.hire@contoso.com' -ActorId 'nh-id' -TargetUpn 'new.hire@contoso.com' -TargetId 'nh-id' -ResultReason 'User registered Fido2 Authentication Method' -IpAddress '198.51.100.2'),
-                    (New-UserEvent -Activity 'User registered security info' -Time '2026-11-10T08:30:05Z' -ActorUpn 'new.hire@contoso.com' -ActorId 'nh-id' -TargetUpn 'new.hire@contoso.com' -TargetId 'nh-id' -ResultReason 'User registered Passkey' -IpAddress '198.51.100.1')
+                    (New-UserEvent -Activity 'User registered security info' -Time '2026-11-10T08:30:05Z' -ActorUpn 'new.hire@contoso.com' -ActorId 'nh-id' -TargetUpn 'new.hire@contoso.com' -TargetId 'nh-id' -ResultReason 'User registered Passkey' -IpAddress '198.51.100.1'),
+                    (New-UserEvent -Activity 'User registered security info' -Time '2026-11-11T08:10:00Z' -ActorUpn 'sspr.user@contoso.com' -ActorId 'sspr-id' -TargetUpn 'sspr.user@contoso.com' -TargetId 'sspr-id' -ResultReason 'User registered Fido2 Authentication Method' -IpAddress '198.51.100.3')
                 ) }
         } -ParameterFilter { $Uri -match (New-FilterMatch "activityDisplayName eq 'User registered security info'") }
 
@@ -1145,6 +1151,12 @@ Describe 'Get-CompromiseIndicators directory event accuracy' {
         $evidence.total | Should -Be 1
         $evidence.events[0].Detail | Should -Be "3 security info events 0.5 hour(s) after the application 'Onboarding Tool' reset the password (User registered Fido2 Authentication Method; User registered Passkey)"
         $evidence.events[0].IpAddress | Should -Be '198.51.100.1, 198.51.100.2'
+    }
+
+    It 'should not count a self-service password reset as an admin reset (#1230)' {
+        $evidence = (& $script:readEvidence 'Authentication methods registered by another account or after an admin reset') | ConvertFrom-Json -DateKind String
+        @($evidence.events | Where-Object { $_.Detail -match 'Microsoft password reset service' }).Count | Should -Be 0
+        @($evidence.events | Where-Object { "$($_.IpAddress)" -match '198\.51\.100\.3' }).Count | Should -Be 0
     }
 
     It 'should treat a DateTime without a kind as UTC and write ISO 8601 UTC' {
