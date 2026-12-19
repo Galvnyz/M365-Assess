@@ -108,7 +108,53 @@ test('an oversized local review table is refused before reading or hashing it',a
 test('no inventory gives the next collection step instead of a clean result',async t=>{
   const {get}=await candidate(t,fixture(),'#sharepoint');
   assert.match(get('main').textContent,/-SharePointReview/);
+  assert.match(get('main').textContent,/-SharePointInspectAll.*all eligible sites in batches/);
+  assert.match(get('main').textContent,/-SharePointInspectSites 5.*strongest signs of oversharing/);
   assert.doesNotMatch(get('main').textContent,/0 exposed|safe to deploy/i);
+});
+
+test('shows the site scan priority separately from findings and links to the site coverage record',async t=>{
+  const library={Kind:'Coverage',SiteId:graph(1),ScopeType:'Library',Source:'GraphDrivePermissions',Status:'CallerLimited'};
+  const scan={...library,ScopeType:'Site',BatchNumber:2,ScanOrder:26,ReviewPriority:'High',ReviewReason:'An Anyone link was reported.'};
+  const data=review([...Array(6).fill(library),scan]);
+  const {get,wait,button,win}=await candidate(t,data,'#sharepoint');
+  const detail=get('.spo-detail').textContent;
+  assert.match(detail,/Scan priority · High · Batch 2 · Scan order 26/);
+  assert.match(detail,/An Anyone link was reported.*does not confirm oversharing/);
+  assert.doesNotMatch(win.location.href,/Anyone|HR operations|example.sharepoint/);
+  button('Legal workspace').click();
+  await wait(()=>get('.spo-detail h2').textContent==='Legal workspace');
+  assert.doesNotMatch(get('.spo-detail').textContent,/Scan priority|Batch 2/);
+  button('HR operations').click();
+  await wait(()=>button('Record 15'));
+  button('Record 15').click();
+  await wait(()=>get('main').textContent.includes('Record 15 · 31b-SharePoint-Review.csv'));
+});
+
+test('keeps the site scan summary above the notice limit without repeating it',async t=>{
+  const notices=Array.from({length:22},(_,i)=>({Kind:'Coverage',Status:'Failed',Reason:'Import failure '+(i+1)}));
+  const scan={Kind:'Coverage',Source:'Site scan',Status:'Partial',Reason:'Inspected 29 eligible sites.',NextStep:'Check the remaining site.'};
+  const {get,wait,button}=await candidate(t,review([...notices,scan]),'#sharepoint');
+  button('Check coverage').click();
+  await wait(()=>get('.spo-sources'));
+  const text=get('.spo-sources').textContent;
+  assert.match(text,/Site scan · Partial.*Inspected 29 eligible sites.*Check the remaining site/);
+  assert.ok(text.indexOf('Inspected 29') < text.indexOf('Import failure 1'));
+  assert.equal(text.split(scan.Reason).length,2);
+  assert.match(text,/2 additional notices/);
+  assert.doesNotMatch(text,/Import failure 21/);
+});
+
+test('a completed scan summary alone does not cause a missing records warning',async t=>{
+  const data=review();
+  data.reportExtras.sources[1]=source('31b-SharePoint-Review.csv',[
+    {Kind:'Coverage',SiteId:'',Source:'Site scan',Status:'Complete',Reason:'Four eligible sites inspected.'}
+  ],2);
+  const {get,wait,button}=await candidate(t,data,'#sharepoint');
+  assert.equal(button('Check coverage'),undefined);
+  button('Coverage').click();
+  await wait(()=>get('.spo-sources')?.textContent.includes('Four eligible sites inspected.'));
+  assert.equal(get('.spo-sources').textContent.split('Four eligible sites inspected.').length,2);
 });
 
 test('a working copy keeps one approved audience, expires it and isolates changes to scope or privilege',async t=>{

@@ -306,7 +306,7 @@ function Show-InteractiveWizard {
         $reportOptions['3'] = @{ Name = 'Lightweight'; Label = 'Lightweight report (keep source records and exports separate)'; Selected = $false }
     }
     if ($selectedSections -match '^(All|Inventory|Collaboration)$' -and $PreSelectedReportMode -ne 'Legacy') {
-        $reportOptions['4'] = @{ Name = 'SharePointReview'; Label = 'SharePoint review (inventory and optional report folder or selected sites)'; Selected = $false }
+        $reportOptions['4'] = @{ Name = 'SharePointReview'; Label = 'SharePoint review (inventory, optional reports and permission checks)'; Selected = $false }
     }
     $reportStepDone = $false
     while (-not $reportStepDone) {
@@ -353,15 +353,18 @@ function Show-InteractiveWizard {
     # Confirmation
     # ================================================================
     if ($reportOptions['4'].Selected) {
-        Write-Host '  SharePoint review reads site metadata. Targeted permission reads are optional.' -ForegroundColor $cNormal
+        Write-Host '  SharePoint review reads site metadata. Permission checks are optional.' -ForegroundColor $cNormal
         $reviewPath = ((Read-Host '  Local SharePoint report folder (Enter to skip)') ?? '').Trim()
+        Write-Host '  [A] Inspect all eligible sites in the inventory (-SharePointInspectAll).' -ForegroundColor $cNormal
+        Write-Host '  [Number] Inspect up to that many eligible sites, for example 100.' -ForegroundColor $cNormal
+        Write-Host '  Both options check sites with the strongest signs of oversharing first.' -ForegroundColor $cMuted
         Write-Host '  [P] Pick up to 25 sites from the inventory after collection.' -ForegroundColor $cNormal
-        Write-Host '  [1-25] Inspect that many eligible sites automatically, in site collection ID order.' -ForegroundColor $cNormal
         Write-Host '  Or paste up to 25 site URLs or Graph site IDs, separated by spaces.' -ForegroundColor $cNormal
         Write-Host '  Use the site address, e.g. https://contoso.sharepoint.com/sites/Finance. Omit page and sharing links.' -ForegroundColor $cMuted
         # Split at a new address or composite ID so spaces in site names survive.
         # Keep the complete selection for validation before collection.
         $pickSites = $false
+        $inspectAll = $false
         $inspectCount = 0
         $siteIdPattern = '[a-z0-9.-]+,[a-f0-9-]{36},[a-f0-9-]{36}(?=\s|$)'
         while ($true) {
@@ -372,21 +375,25 @@ function Show-InteractiveWizard {
                 $pickSites = $true
                 break
             }
-            if ($selection -match '^[0-9]{1,2}$' -and [int]$selection -in 1..25) {
-                $inspectCount = [int]$selection
+            if ($selection -eq 'A') {
+                $inspectAll = $true
+                break
+            }
+            if ($selection -match '^[0-9]+$' -and [int]::TryParse($selection, [ref]$inspectCount) -and $inspectCount -gt 0) {
                 break
             }
             $reviewTargets = $selection -split "\s+(?=https?://|$siteIdPattern)"
             if ($reviewTargets.Count -gt 25) {
-                Write-Host '  Select at most 25 sites. Enter the selection again.' -ForegroundColor $cError
+                Write-Host '  Paste at most 25 site URLs or IDs. Use A or a number for automatic inspection.' -ForegroundColor $cError
             } elseif ($reviewTargets -notmatch "^(https://|$siteIdPattern)") {
-                Write-Host '  Enter P, a number from 1 to 25, HTTPS site URLs or composite Graph site IDs.' -ForegroundColor $cError
+                Write-Host '  Enter A, a positive whole number, P, HTTPS site URLs or composite Graph site IDs.' -ForegroundColor $cError
             } else { break }
         }
         $reviewUrls = @($reviewTargets -match '^https://')
         $reviewIds = @($reviewTargets -notmatch '^https://')
         $targetSummary = if ($pickSites) { 'Pick sites after inventory' }
-            elseif ($inspectCount) { "Automatic inspection (site limit $inspectCount)" }
+            elseif ($inspectAll) { 'Inspect all eligible sites' }
+            elseif ($inspectCount) { "Inspect up to $inspectCount eligible sites" }
             elseif ($reviewTargets.Count) { "Selected sites ($($reviewTargets.Count))" }
         $verifyPeople = (Read-Host '  Check owners and nested groups using Graph directory read access (y/N)') -eq 'y'
         if ($targetSummary) {
@@ -426,8 +433,15 @@ function Show-InteractiveWizard {
     $reportDisplay = $reportModes -join ', '
     Write-Host "    Report:    $reportDisplay" -ForegroundColor $cNormal
     if ($reportOptions['4'].Selected -and $targetSummary) {
-        Write-Host "    SharePoint: $targetSummary. Folders only. Requires Sites.Read.All." -ForegroundColor $cNormal
-        Write-Host '    Up to 500 items, 1000 requests or 120 seconds.' -ForegroundColor $cPrompt
+        Write-Host "    SharePoint: $targetSummary. Requires Sites.Read.All." -ForegroundColor $cNormal
+        Write-Host '    Checks folder permissions without reading file contents.' -ForegroundColor $cMuted
+        if ($inspectAll -or $inspectCount) {
+            Write-Host '    Automatic inspection processes one batch of up to 25 sites at a time.' -ForegroundColor $cPrompt
+            Write-Host '    Each batch has a default limit of 500 items, 1000 requests or 120 seconds.' -ForegroundColor $cPrompt
+            Write-Host '    More batches require more requests and can take considerably longer.' -ForegroundColor $cPrompt
+        } else {
+            Write-Host '    Up to 500 items, 1000 requests or 120 seconds.' -ForegroundColor $cPrompt
+        }
     }
     Write-Host ''
     Write-Host '  Press ENTER to begin, or Q to quit.' -ForegroundColor $cPrompt
@@ -452,6 +466,7 @@ function Show-InteractiveWizard {
         $wizardResult.SharePointReview = $true
         if ($verifyPeople) { $wizardResult.SharePointResolveAccess = $true }
         if ($pickSites) { $wizardResult.SharePointSelectSites = $true }
+        if ($inspectAll) { $wizardResult.SharePointInspectAll = $true }
         if ($inspectCount) { $wizardResult.SharePointInspectSites = $inspectCount }
         if ($targetSummary -and $readSites) { $wizardResult.SharePointReadSitePolicy = $true }
         if ($reviewPath) { $wizardResult.SharePointReportPath = $reviewPath }
