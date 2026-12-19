@@ -37,6 +37,145 @@ Describe 'Invoke-SharePointReview' {
         Mock Invoke-MgGraphRequest { throw '403 denied secret-response' }
     }
 
+    Context 'inspect sites discovered in the current inventory' {
+        BeforeEach {
+            # Reverse order tests stable selection by collection GUID. Usage
+            # inventory supplies only the collection ID for the first match.
+            $script:otherId = "example.sharepoint.com,$secondScope,$web"
+            $script:inventoryPath = Join-Path $output '31-SharePoint-Inventory.csv'
+            $script:inventoryRows = @(
+                [pscustomobject]@{
+                    TenantId=$tenant; IdentityStatus='Verified'; SiteCollectionId=$secondScope; SiteId=$script:otherId
+                    SiteName='Other'; SiteUrl='https://example.sharepoint.com/sites/Other'; IsDeleted=$false
+                    OwnerStatus='Reported'; OwnerPrincipalName='other@example.org'
+                }
+                [pscustomobject]@{
+                    TenantId=$tenant; IdentityStatus='Verified'; SiteCollectionId=$collection; SiteId=$collection
+                    SiteName='Team'; SiteUrl='https://example.sharepoint.com/sites/Team'; IsDeleted=$false
+                    OwnerStatus='Reported'; OwnerPrincipalName='team@example.org'
+                }
+            )
+            $script:inventoryRows | Export-Csv -LiteralPath $script:inventoryPath
+            $summary[0].Items = 2
+            $script:sitePath = '/v1.0/sites/example.sharepoint.com:/sites/Team'
+            $script:discoveryReads = [Collections.Generic.List[string]]::new()
+            $script:lookup = 'verified'
+            Mock Read-Host { '' }
+            Mock Invoke-MgGraphRequest {
+                $path = ($Uri -split '\?')[0]
+                $script:discoveryReads.Add("$Method $path")
+                switch ($path) {
+                    $script:sitePath {
+                        if ($script:lookup -eq 'denied') { throw '403 denied secret-response' }
+                        $id = if ($script:lookup -eq 'recycled') { $firstScope } else { $collection }
+                        return @{
+                            id="example.sharepoint.com,$id,$web"; isPersonalSite=$false
+                            webUrl=$script:inventoryRows[1].SiteUrl
+                            sharepointIds=@{tenantId=$tenant;siteId=$id;webId=$web}
+                        }
+                    }
+                    "/v1.0/sites/$script:otherId" {
+                        return @{
+                            id=$script:otherId; isPersonalSite=$false; webUrl=$script:inventoryRows[0].SiteUrl
+                            sharepointIds=@{tenantId=$tenant;siteId=$secondScope;webId=$web}
+                        }
+                    }
+                    "/v1.0/sites/$script:reviewSiteId/drives" { return @{value=@()} }
+                    "/v1.0/sites/$script:otherId/drives" { return @{value=@()} }
+                    '/v1.0/users/team%40example.org' {
+                        return @{id=$firstScope;userPrincipalName='team@example.org';userType='Member';accountEnabled=$true}
+                    }
+                    '/v1.0/users/other%40example.org' {
+                        return @{id=$firstScope;userPrincipalName='other@example.org';userType='Member';accountEnabled=$true}
+                    }
+                    default { throw 'Unexpected Graph route' }
+                }
+            }
+        }
+
+        It 'uses both URL and composite inventory bindings from a <status> source' -ForEach @(
+            @{status='Complete'}, @{status='Partial'}
+        ) {
+            $summary[0].Status = $status
+            Invoke-SharePointReview @reviewArgs -InspectSites 2
+            $script:discoveryReads.Count | Should -Be 4
+            $script:discoveryReads | Should -Contain "GET $script:sitePath"
+            $script:discoveryReads | Should -Contain "GET /v1.0/sites/$script:reviewSiteId/drives"
+            $script:discoveryReads | Should -Contain "GET /v1.0/sites/$script:otherId"
+            $script:discoveryReads | Should -Contain "GET /v1.0/sites/$script:otherId/drives"
+            $rows = @(Import-Csv -LiteralPath $reviewFile)
+            $rows.SiteId | Should -Contain $script:reviewSiteId
+            $rows.SiteId | Should -Contain $script:otherId
+            Should -Invoke Read-Host -Times 0 -Exactly
+        }
+
+        It 'uses only the numbered site picked by the operator' {
+            Mock Read-Host { '2' }
+            Invoke-SharePointReview @reviewArgs -SelectSites
+            Should -Invoke Read-Host -Times 1 -Exactly
+            $script:discoveryReads.ToArray() | Should -Be @(
+                "GET /v1.0/sites/$script:otherId", "GET /v1.0/sites/$script:otherId/drives"
+            )
+            (Import-Csv -LiteralPath $reviewFile).SiteId | Should -Be $script:otherId
+        }
+
+        It 'keeps successful discovery and limits owner reads when one of two selected sites is denied' {
+            $script:lookup = 'denied'
+            Invoke-SharePointReview @reviewArgs -InspectSites 2 -ResolveAccess -WarningAction SilentlyContinue
+            $summary[-1].Status | Should -Be Partial
+            $rows = @(Import-Csv -LiteralPath $reviewFile)
+            $rows.Kind | Should -Contain Coverage
+            ($rows | Where-Object Kind -EQ Owner).SiteId | Should -Be $secondScope
+            $script:discoveryReads.Count | Should -Be 4
+            $script:discoveryReads | Should -Contain "GET $script:sitePath"
+            $script:discoveryReads | Should -Contain "GET /v1.0/sites/$script:otherId"
+            $script:discoveryReads | Should -Contain "GET /v1.0/sites/$script:otherId/drives"
+            $script:discoveryReads | Should -Contain 'GET /v1.0/users/other%40example.org'
+        }
+
+        It 'limits owner verification to the selected and Graph-confirmed collection' {
+            Invoke-SharePointReview @reviewArgs -InspectSites 1 -ResolveAccess
+            $script:discoveryReads.ToArray() | Should -Be @(
+                "GET $script:sitePath", "GET /v1.0/sites/$script:reviewSiteId/drives", 'GET /v1.0/users/team%40example.org'
+            )
+            (Import-Csv -LiteralPath $reviewFile | Where-Object Kind -EQ Owner).SiteId | Should -Be $collection
+        }
+
+        It 'never substitutes a different site or an inventory-wide owner pass after a <failure> URL' -ForEach @(
+            @{failure='denied'}, @{failure='recycled'}
+        ) {
+            $script:lookup = $failure
+            Invoke-SharePointReview @reviewArgs -InspectSites 1 -ResolveAccess -WarningAction SilentlyContinue
+            $script:discoveryReads.ToArray() | Should -Be @("GET $script:sitePath")
+            $summary[-1].Status | Should -Be Partial
+            $rows = @(Import-Csv -LiteralPath $reviewFile)
+            $rows.Kind | Should -Contain Coverage
+            $rows.Kind | Should -Not -Contain Owner
+            $rows.NextStep | Should -Not -BeNullOrEmpty
+            (Get-Content -LiteralPath $reviewFile -Raw) | Should -Not -Match 'secret-response|https:|/sites/|@example'
+        }
+
+        It 'does not read sites or accounts when selection is <case>' -ForEach @(
+            @{case='cancelled'}, @{case='skipped'}, @{case='concealed'}, @{case='ambiguous'}
+        ) {
+            $pick = @{InspectSites=2}
+            switch ($case) {
+                'cancelled' { $pick = @{SelectSites=$true} }
+                'skipped' { $summary[0].Status = 'Skipped' }
+                'concealed' { foreach ($row in $script:inventoryRows) { $row.IdentityStatus = 'Concealed' } }
+                'ambiguous' { $script:inventoryRows[1].SiteUrl = $script:inventoryRows[0].SiteUrl }
+            }
+            $script:inventoryRows | Export-Csv -LiteralPath $script:inventoryPath
+            Invoke-SharePointReview @reviewArgs @pick -ResolveAccess -WarningAction SilentlyContinue
+            Should -Invoke Invoke-MgGraphRequest -Times 0 -Exactly
+            if ($case -eq 'cancelled') { Should -Invoke Read-Host -Times 1 -Exactly }
+            $summary[-1].Status | Should -Be Partial
+            $row = Import-Csv -LiteralPath $reviewFile
+            $row.Source | Should -Be 'Site selection'
+            $row.NextStep | Should -Not -BeNullOrEmpty
+        }
+    }
+
     Context 'bind the requested tenant before any SharePoint collector runs' {
         BeforeEach {
             Mock Get-MgOrganization {

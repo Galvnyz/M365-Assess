@@ -169,6 +169,42 @@ Describe 'Invoke-M365Assessment - parameter validation' {
     }
 }
 
+Describe 'Invoke-M365Assessment - SharePoint site selection' {
+    BeforeAll {
+        . $script:scriptPath
+        $script:spoPreviewParameters = @{
+            TenantId = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'
+            Section = 'Collaboration'
+            SkipConnection = $true
+            OutputFolder = $TestDrive
+            DryRun = $true
+        }
+    }
+
+    It 'previews automatic discovery and directory checks without a site address or a connection' {
+        $preview = Invoke-M365Assessment @spoPreviewParameters -SharePointInspectSites 5 -SharePointResolveAccess -NonInteractive 6>&1 | Out-String
+        $preview | Should -Match 'up to 5 discovered sites'
+        $preview | Should -Match 'Directory review'
+        $preview | Should -Match 'No connections made'
+    }
+
+    It 'previews a targeted URL without disclosing the supplied path' {
+        $preview = Invoke-M365Assessment @spoPreviewParameters -SharePointSiteUrl 'https://example.sharepoint.com/sites/PrivateProject' 6>&1 | Out-String
+        $preview | Should -Match '1 selected site'
+        $preview | Should -Not -Match 'PrivateProject|example.sharepoint.com'
+    }
+
+    It 'rejects ambiguous and unattended interactive selections before starting a review' {
+        $url = 'https://example.sharepoint.com/sites/Finance'
+        { Invoke-M365Assessment @spoPreviewParameters -SharePointInspectSites 5 -SharePointSiteUrl $url } | Should -Throw '*one site selection*'
+        { Invoke-M365Assessment @spoPreviewParameters -SharePointInspectSites 5 -SharePointSelectSites } | Should -Throw '*one site selection*'
+        { Invoke-M365Assessment @spoPreviewParameters -SharePointSelectSites -NonInteractive } | Should -Throw '*interactive console*'
+        { Invoke-M365Assessment @spoPreviewParameters -SharePointInspectSites 26 } | Should -Throw
+        { Invoke-M365Assessment @spoPreviewParameters -SharePointSiteUrl ($url + '?secret') } | Should -Throw '*HTTPS site URL*'
+        { Invoke-M365Assessment @spoPreviewParameters -SharePointIncludeFiles } | Should -Throw '*Select sites*'
+    }
+}
+
 Describe 'Invoke-M365Assessment - assessor decisions file timing' {
     BeforeAll {
         $script:decisionCalls = @($script:ast.FindAll({

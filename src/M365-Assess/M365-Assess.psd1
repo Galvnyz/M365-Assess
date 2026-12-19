@@ -105,6 +105,7 @@
         'Common\Build-ReportData.ps1'
         'Common\ReportSources.ps1'
         'Orchestrator\Invoke-SharePointReview.ps1'
+        'Orchestrator\Select-SharePointReviewSites.ps1'
         'Orchestrator\SharePointReviewBaseline.ps1'
         'Collaboration\Get-SharePointReviewEvidence.ps1'
         'Collaboration\Import-SharePointReviewEvidence.ps1'

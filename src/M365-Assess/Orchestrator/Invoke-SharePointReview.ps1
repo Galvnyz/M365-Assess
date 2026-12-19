@@ -45,6 +45,9 @@ function Invoke-SharePointReview {
         [string]$TenantId,
         [string]$ReportPath,
         [string[]]$SiteId,
+        [string[]]$SiteUrl,
+        [switch]$SelectSites,
+        [int]$InspectSites,
         [string[]]$LibraryId,
         [switch]$IncludeFiles,
         [switch]$ResolveAccess,
@@ -81,6 +84,8 @@ function Invoke-SharePointReview {
             & $diagnostic 'Tenant' 'Tenant identity unavailable.' 'Verify the tenant GUID and run the review again.'
             return
         }
+        $discovery = $SelectSites -or $InspectSites
+        $targeted = $discovery -or $SiteId -or $SiteUrl
         $sites = @()
         $policies = [Collections.Generic.List[object]]::new()
         $access = if ($ResolveAccess -or $ReadSitePolicy) {
@@ -91,7 +96,7 @@ function Invoke-SharePointReview {
                 ReadSitePolicy = [bool]$ReadSitePolicy
             }
         }
-        if ($ReportPath -or $ResolveAccess) {
+        if ($ReportPath -or $ResolveAccess -or $discovery) {
             try {
                 $inventory = @($SummaryResults | Where-Object {
                     $_.FileName -eq '31-SharePoint-Inventory.csv' -and $_.Items -gt 0 -and $_.Status -in 'Complete','Partial'
@@ -108,11 +113,37 @@ function Invoke-SharePointReview {
                 & $diagnostic 'Import' 'Could not read the selected reports.' 'Check the folder, supported schema and tenant binding.'
             }
         }
-        if ($SiteId) {
+        $selectedIds = $SiteId
+        $selectedUrls = $SiteUrl
+        $expectedCollections = @{}
+        if ($discovery) {
+            . (Join-Path $root 'SharePointReviewGraph.ps1')
+            . (Join-Path $PSScriptRoot 'Select-SharePointReviewSites.ps1')
+            $found = @(Select-SharePointReviewSites -Sites $sites -TenantId $TenantId -InspectSites $InspectSites -SelectSites:$SelectSites)
+            if (!$found.Count) {
+                & $diagnostic 'Site selection' 'No eligible sites were selected for inspection.' 'Check inventory coverage and concealed identities, or select a site with -SharePointSiteUrl.'
+                return
+            }
+            $selectedIds = @()
+            $selectedUrls = @()
+            foreach ($row in $found) {
+                if ($row.SiteId -like '*,*') {
+                    $selectedIds += $row.SiteId
+                } else {
+                    # Usage rows lack a web ID. A recycled URL must never select
+                    # a different collection from the one in this inventory.
+                    $selectedUrls += $row.SiteUrl
+                    $expectedCollections[$row.SiteUrl] = $row.SiteCollectionId
+                }
+            }
+            Write-Host "SharePoint review selected $($found.Count) site(s) from $($sites.Count) inventory rows."
+            # Time spent waiting for operator input is outside the read budget.
+            if ($access) { $access.Clock.Restart() }
+        }
+        if ($targeted) {
             try {
                 . (Join-Path -Path $root -ChildPath 'Get-SharePointReviewEvidence.ps1')
                 $options = @{
-                    SiteId = $SiteId
                     TenantId = $TenantId
                     MaxItems = $MaxItems
                     MaxRequests = $MaxRequests
@@ -120,10 +151,21 @@ function Invoke-SharePointReview {
                     IncludeFiles = [bool]$IncludeFiles
                     AccessContext = $access
                 }
+                if ($selectedIds) { $options.SiteId = $selectedIds }
+                if ($selectedUrls) {
+                    $options.SiteUrl = $selectedUrls
+                    $options.ExpectedCollections = $expectedCollections
+                }
                 if ($LibraryId) { $options.LibraryId = $LibraryId }
                 Get-SharePointReviewEvidence @options -ErrorAction Stop
             } catch {
-                & $diagnostic 'GraphDrivePermissions' 'Targeted read failed.' 'Verify the Graph context, site IDs and permissions.'
+                & $diagnostic 'GraphDrivePermissions' 'Targeted read failed.' 'Verify the Graph context, selected sites and permissions.'
+            }
+            # An empty filter means inventory-wide owner verification. Never
+            # expand a selection when Graph could not confirm any of its sites.
+            if ($access) {
+                if (!$access.Sites.Count) { return }
+                $selectedIds = @($access.Sites.Keys)
             }
         }
         # ItemLimit applies only to library traversal. Keep its coverage rows
@@ -142,7 +184,7 @@ function Invoke-SharePointReview {
         if ($ResolveAccess) {
             try {
                 . (Join-Path $root 'Resolve-SharePointReviewAccess.ps1')
-                Resolve-SharePointReviewAccess @limits -Sites $sites -Policies $policies.ToArray() -SiteId $SiteId -ErrorAction Stop
+                Resolve-SharePointReviewAccess @limits -Sites $sites -Policies $policies.ToArray() -SiteId $selectedIds -ErrorAction Stop
             } catch {
                 & $diagnostic 'GraphDirectory' 'Owner or group lookup incomplete.' 'Check GroupMember.Read.All, User.Read.All and the active Graph context.'
             }

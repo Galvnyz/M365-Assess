@@ -10,6 +10,27 @@ function Get-ReviewGraphHost([string]$Environment) {
     }
 }
 
+# Convert only an HTTPS site address to a Graph site lookup. Validate the raw
+# segments before URI processing can collapse traversal or encoded separators.
+function ConvertTo-ReviewSiteAddress([string]$Value) {
+    $invalid = 'Enter a SharePoint HTTPS site URL without a page, sharing link, query or fragment.'
+    if ($Value.Length -gt 2048 -or
+        $Value -notmatch '^https://(?<server>[a-z0-9][a-z0-9-]{0,62}\.sharepoint(?:-mil)?\.(?:com|us|cn|de))(?::443)?(?<path>/[^\\?#\x00-\x1f]*)?\z') {
+        throw $invalid
+    }
+    $server = $Matches.server.ToLowerInvariant()
+    $path = [string]$Matches.path
+    if ($server -match '-(my|admin)\.' -or $path.Contains('//')) { throw $invalid }
+    if (!$path -or $path -eq '/') { return $server }
+    $segments = foreach ($raw in $path.Trim('/').Split('/')) {
+        $part = [uri]::UnescapeDataString($raw)
+        if ($part -ne $part.Trim() -or $part -in '.','..','personal','_layouts','_api','SitePages','Forms' -or
+            $part -match '[\\/:?#%\x00-\x1f\x7f]|\.(?:aspx?|html?)$') { throw $invalid }
+        [uri]::EscapeDataString($part)
+    }
+    return $server + ':/' + ($segments -join '/')
+}
+
 function Get-ReviewKey([string]$Value) {
     [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Value)))
 }

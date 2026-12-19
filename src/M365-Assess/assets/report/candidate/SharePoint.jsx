@@ -349,12 +349,14 @@ function SharePointPage(props) {
     {(!sites.length || view==='coverage' || tables.some(t=>t.local || !t.rows)) && <div className="card spo-sources">
       <h2>{sites.length?'Review sources':'Site permissions need separate evidence'}</h2>
       <SpoSources {...{model,review,refresh,navigate}}/>
-      <p>Run <code>-Section Collaboration -SharePointReview</code> for site inventory. Use <code>-SharePointReportPath</code> for local exports or <code>-SharePointSiteId</code> for selected libraries. Add <code>-SharePointResolveAccess</code> to verify owner accounts and expand observed groups. Tenant settings alone cannot show who has access.</p>
+      <p>Run <code>-Section Collaboration -SharePointReview</code> for site inventory. Use <code>-SharePointSelectSites</code> to pick sites by number or <code>-SharePointInspectSites 5</code> to inspect up to five automatically. You can also specify <code>-SharePointSiteUrl</code> or import local exports with <code>-SharePointReportPath</code>. Add <code>-SharePointResolveAccess</code> to verify owner accounts and expand observed groups. Tenant settings alone cannot show who has access.</p>
       <p>{SpoSharing.guidance}</p>
     </div>}
     {!!sites.length && <>
       {sites.some(s=>s.inventory?.ActivitySource==='UnsupportedCloud') &&
         <p className="spo-note">Site usage reports are unavailable in this Graph cloud. Verify activity and owners independently.</p>}
+      {sites.some(s=>s.inventory?.InventorySource==='Search') &&
+        <p className="spo-note">Site search returned sites visible to the signed-in account. Other sites may be missing. Concealed usage records were kept separate.</p>}
       {usageOnly && <p className="spo-note">The inventory comes from usage reports. It can omit sites and conceal identities. Counts cover matched sites in this run.</p>}
       {!!partial && <p className="shell-warning">Some records are unavailable or outside this review. <button className="shell-link" onClick={()=>choose('coverage')}>Check coverage →</button></p>}
       <div className="tabs" role="group" aria-label="SharePoint review">

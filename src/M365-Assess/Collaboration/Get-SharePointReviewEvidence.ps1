@@ -10,6 +10,10 @@ function Get-SharePointReviewEvidence {
         The site usage sharing CSV also omits Anyone links and group members.
     .PARAMETER SiteId
         Up to 25 composite Graph IDs (SharePoint hostname, site collection GUID, web GUID).
+    .PARAMETER SiteUrl
+        HTTPS site URLs resolved to composite IDs using the current Graph connection.
+    .PARAMETER ExpectedCollections
+        Collection GUIDs keyed by discovered URL. Protects against site address reuse.
     .PARAMETER TenantId
         Expected tenant GUID, checked against the active Graph context before any request.
     .PARAMETER LibraryId
@@ -32,7 +36,9 @@ function Get-SharePointReviewEvidence {
     [CmdletBinding()]
     [OutputType([pscustomobject])]
     param(
-        [Parameter(Mandatory)][ValidateCount(1, 25)][string[]]$SiteId,
+        [ValidateNotNullOrEmpty()][ValidateCount(1, 25)][string[]]$SiteId,
+        [ValidateNotNullOrEmpty()][ValidateCount(1, 25)][string[]]$SiteUrl,
+        [hashtable]$ExpectedCollections = @{},
         [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$TenantId,
         [ValidateCount(1, 50)][string[]]$LibraryId,
         [switch]$IncludeFiles,
@@ -44,6 +50,13 @@ function Get-SharePointReviewEvidence {
     )
 
     . (Join-Path -Path $PSScriptRoot -ChildPath '../Common/Invoke-SafeGraphRequest.ps1')
+    . (Join-Path $PSScriptRoot 'SharePointReviewGraph.ps1')
+    if (($SiteId.Count + $SiteUrl.Count) -notin 1..25) { throw 'Select one to 25 site URLs or IDs.' }
+    $addresses = [ordered]@{}
+    foreach ($url in $SiteUrl) {
+        $address = ConvertTo-ReviewSiteAddress -Value $url
+        $addresses[$address] = $ExpectedCollections[$url]
+    }
     $clock = [Diagnostics.Stopwatch]::StartNew()
     $budget = @{ Requests = 0; Items = 0; Stop = '' }
     if ($AccessContext) {
@@ -62,13 +75,38 @@ function Get-SharePointReviewEvidence {
     }
     $context = Get-MgContext -ErrorAction Stop
     if ($TenantId -ne $context.TenantId) { throw 'The active Graph tenant does not match this review.' }
-    . (Join-Path $PSScriptRoot 'SharePointReviewGraph.ps1')
-
     $budget.GraphHost = Get-ReviewGraphHost $context.Environment
     $budget.Clock = $clock
+    # Resolve each distinct address once, through Graph in the active cloud.
+    # Reuse its site metadata for policy and drive reads. No supplied URL is
+    # used as a request origin or retained in a grant, checkpoint or error.
+    $resolved = @{}
+    $failures = @()
+    $ordinal = 0
+    foreach ($address in $addresses.Keys) {
+        $ordinal++
+        $expected = $addresses[$address]
+        try {
+            $siteInfo = Read-ReviewGraph -Uri ("/v1.0/sites/$address" + '?$select=id,isPersonalSite,webUrl,sharepointIds')
+            if ($siteInfo.id -isnot [string] -or $siteInfo.id -notmatch $sitePattern -or
+                $siteInfo.isPersonalSite -isnot [bool] -or $siteInfo.isPersonalSite) { throw 'InvalidResponse' }
+            $server, $collection, $web = $siteInfo.id.Split(',')
+            $ids = $siteInfo.sharepointIds
+            if ($server -ne $address.Split(':')[0] -or $collection -eq [guid]::Empty -or $web -eq [guid]::Empty -or
+                ($expected -and $expected -ne $collection) -or
+                ($ids.tenantId -and $ids.tenantId -ne $TenantId) -or
+                ($ids.siteId -and $ids.siteId -ne $collection) -or ($ids.webId -and $ids.webId -ne $web) -or
+                (ConvertTo-ReviewSiteAddress -Value $siteInfo.webUrl) -ne $address) { throw 'InvalidResponse' }
+            $resolved[$siteInfo.id] = $siteInfo
+        } catch {
+            $failures += @{ Ordinal = $ordinal; Expected = $expected; Code = $_.Exception.Message }
+        }
+    }
+    $siteKeys = @(@($SiteId) + @($resolved.Keys) | Where-Object { $_ } |
+        ForEach-Object { $_.ToLowerInvariant() } | Sort-Object -Unique)
     $binding = Get-ReviewKey -Value (@(
         '1', $TenantId, $context.Environment, $context.ClientId, $context.Account, $context.AuthType,
-        ($SiteId -join ';'), ($LibraryId -join ';'), $IncludeFiles.IsPresent
+        ($siteKeys -join ';'), ($LibraryId -join ';'), $IncludeFiles.IsPresent
     ) -join '|')
     if ($ResumeState.Count -eq 0) {
         $ResumeState.Binding = $binding
@@ -247,11 +285,24 @@ function Get-SharePointReviewEvidence {
         }
     }
 
-    foreach ($siteKey in ($SiteId | Sort-Object -Unique)) {
+    foreach ($failure in $failures) {
+        $siteKey = [string]$failure.Expected
+        $summary = Get-ReviewRowTemplate -Kind Coverage -ScopeType Site -Drive ''
+        Register-ReviewFailure -Row $summary -Code $failure.Code
+        Complete-ReviewCoverage -Row $summary
+        $summary.Reason = "Site lookup $($failure.Ordinal) failed ($($summary.Reason))."
+        if (!$summary.Capped) {
+            $summary.NextStep = 'Verify the current site address, collection identity and Sites.Read.All access.'
+        }
+    }
+    foreach ($siteKey in $siteKeys) {
         $summary = Get-ReviewRowTemplate -Kind Coverage -ScopeType Site -Drive ''
         try {
             $siteFields = if ($AccessContext.ReadSitePolicy) { 'id,isPersonalSite,webUrl,sharepointIds' } else { 'id,isPersonalSite' }
-            $siteInfo = Read-ReviewGraph -Uri ("/v1.0/sites/$siteKey" + '?$select=' + $siteFields)
+            $siteInfo = $resolved[$siteKey]
+            if (!$siteInfo) {
+                $siteInfo = Read-ReviewGraph -Uri ("/v1.0/sites/$siteKey" + '?$select=' + $siteFields)
+            }
             if ($siteInfo.id -ne $siteKey -or $siteInfo.isPersonalSite -isnot [bool]) { throw 'InvalidResponse' }
             if ($siteInfo.isPersonalSite) {
                 $summary.Skipped++

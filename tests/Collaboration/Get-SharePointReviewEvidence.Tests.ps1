@@ -233,4 +233,101 @@ Describe 'Get-SharePointReviewEvidence' {
         { Get-SharePointReviewEvidence @argsForReview -ResumeState $state } | Should -Throw
         $script:calls.Count | Should -Be 0
     }
+
+    Context 'URL selection' {
+        BeforeEach {
+            $script:url = 'https://example.sharepoint.com/teams/Project Atlas'
+            $script:lookup = @{
+                id = $script:site
+                webUrl = $script:url
+                isPersonalSite = $false
+                sharepointIds = @{
+                    tenantId = $script:tenant
+                    siteId = $script:site.Split(',')[1]
+                    webId = $script:site.Split(',')[2]
+                }
+            }
+            Mock Invoke-MgGraphRequest {
+                $script:calls.Add("$Method $Uri")
+                if ($Uri -like '*/sites/Denied*') { throw '403 PrivateResponse' }
+                $script:lookup
+            } -ParameterFilter { $Uri -match '^/v1\.0/sites/example\.sharepoint\.com[:?]' }
+        }
+
+        It 'resolves a path once, reuses site metadata, and uses the same checkpoint as its Graph ID' {
+            $state = @{}
+            $urls = @($script:url, 'https://EXAMPLE.sharepoint.com:443/teams/Project%20Atlas/')
+            $params = @{ TenantId = $script:tenant; SiteUrl = $urls; LibraryId = 'b!Other'; ResumeState = $state }
+            $rows = @(Get-SharePointReviewEvidence @params)
+            $script:calls[0] | Should -BeExactly 'GET /v1.0/sites/example.sharepoint.com:/teams/Project%20Atlas?$select=id,isPersonalSite,webUrl,sharepointIds'
+            @($script:calls -like '*/v1.0/sites/*').Count | Should -Be 2
+            @($rows | Where-Object Kind -EQ Grant).Count | Should -Be 3
+            $script:calls.Clear()
+            $again = @(Get-SharePointReviewEvidence @argsForReview -ResumeState $state)
+            $again[0].Filters | Should -Be $rows[0].Filters
+            @($script:calls -like '*/permissions*').Count | Should -Be 0
+            ($state | ConvertTo-Json -Depth 8) | Should -Not -Match 'Project|Atlas|https:'
+        }
+
+        It 'binds root discovery to the supplied host and deduplicates mixed inputs' {
+            $script:lookup.webUrl = 'https://example.sharepoint.com'
+            $rows = @(Get-SharePointReviewEvidence @argsForReview -SiteUrl 'https://example.sharepoint.com/')
+            $script:calls[0] | Should -BeExactly 'GET /v1.0/sites/example.sharepoint.com?$select=id,isPersonalSite,webUrl,sharepointIds'
+            @($script:calls -like '*/v1.0/sites/*').Count | Should -Be 2
+            @($rows | Where-Object ScopeType -EQ Site).Count | Should -Be 1
+        }
+
+        It 'counts URL resolution toward the shared request limit' {
+            $rows = @(Get-SharePointReviewEvidence -TenantId $script:tenant -SiteUrl $script:url -MaxRequests 1)
+            $script:calls.Count | Should -Be 1
+            $rows.Status | Should -Be Capped
+            $rows.Reason | Should -Be RequestLimit
+        }
+
+        It 'retains verified peers when one address is denied and omits supplied paths and response bodies' {
+            $urls = @('https://example.sharepoint.com/sites/Denied', $script:url)
+            $rows = @(Get-SharePointReviewEvidence -TenantId $script:tenant -SiteUrl $urls -LibraryId 'b!Other' -Verbose 4>&1 3>&1)
+            @($rows | Where-Object Status -EQ Failed).Count | Should -Be 1
+            @($rows | Where-Object Kind -EQ Grant).Count | Should -Be 3
+            ($rows | ConvertTo-Json -Depth 6) | Should -Not -Match 'PrivateResponse|/sites/Denied|Project|Atlas|https:'
+        }
+
+        It 'stops before drive reads on an unverified <Case> result' -ForEach @(
+            @{Case='collection'}, @{Case='tenant'}, @{Case='web'}, @{Case='path'},
+            @{Case='host'}, @{Case='personal'}, @{Case='missing flag'}, @{Case='empty GUID'}
+        ) {
+            switch ($Case) {
+                'collection' { $script:lookup.sharepointIds.siteId = $script:tenant }
+                'tenant' { $script:lookup.sharepointIds.tenantId = $script:lookup.sharepointIds.siteId }
+                'web' { $script:lookup.sharepointIds.webId = $script:tenant }
+                'path' { $script:lookup.webUrl += '/Moved' }
+                'host' { $script:lookup.id = $script:site.Replace('example','other') }
+                'personal' { $script:lookup.isPersonalSite = $true }
+                'missing flag' { $script:lookup.Remove('isPersonalSite') }
+                'empty GUID' { $script:lookup.id = $script:site.Replace($script:lookup.sharepointIds.webId,[guid]::Empty.ToString()) }
+            }
+            $rows = @(Get-SharePointReviewEvidence -TenantId $script:tenant -SiteUrl $script:url)
+            $rows.Status | Should -Be Failed
+            $script:calls.Count | Should -Be 1
+        }
+
+        It 'rejects unsafe or out-of-scope addresses and more than 25 combined inputs before any request' {
+            $bad = @(
+                'http://example.sharepoint.com','https://example.sharepoint.com.evil.org',
+                'https://example.sharepoint.com@evil.org','https://example.sharepoint.com:444',
+                'https://example-my.sharepoint.com','https://example-admin.sharepoint.com',
+                'https://example.sharepoint.com/personal/name','https://example.sharepoint.com/sites/a?share=1',
+                'https://example.sharepoint.com/sites/a#id','https://example.sharepoint.com/sites/%2e%2e/a',
+                'https://example.sharepoint.com/sites/../a','https://example.sharepoint.com/sites/a%2fb',
+                'https://example.sharepoint.com/sites/a%5cb','https://example.sharepoint.com/sites/%252e%252e',
+                'https://example.sharepoint.com//sites/a','https://example.sharepoint.com/:w:/r/sites/a',
+                'https://example.sharepoint.com/sites/a/SitePages/Home.aspx'
+            )
+            foreach ($url in $bad) {
+                { Get-SharePointReviewEvidence -TenantId $script:tenant -SiteUrl @($script:url, $url) } | Should -Throw '*site URL*'
+            }
+            { Get-SharePointReviewEvidence @argsForReview -SiteUrl (@($script:url) * 25) } | Should -Throw '*25*'
+            $script:calls.Count | Should -Be 0
+        }
+    }
 }

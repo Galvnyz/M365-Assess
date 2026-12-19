@@ -87,7 +87,7 @@
     link and open-source attribution in the React app).
 .PARAMETER SharePointReview
     Include SharePoint site inventory with Collaboration. This is a metadata baseline.
-    No library enumeration occurs unless SharePointSiteId is explicitly supplied.
+    Add SharePointInspectSites or SharePointSelectSites to inspect discovered sites.
 .PARAMETER SharePointResolveAccess
     Opt into owner account and directory group verification for selected sites or a
     bounded inventory batch. Requires User.Read.All and GroupMember.Read.All or Group.Read.All.
@@ -97,6 +97,15 @@
 .PARAMETER SharePointReportPath
     Local folder of SharePoint permissions, activity or policy CSVs and detailed ZIP reports.
     Only matched, minimized evidence is included. Requires Collaboration or Inventory.
+.PARAMETER SharePointInspectSites
+    Discover sites and inspect up to this many eligible sites in collection ID order
+    (1 to 25). Implies SharePointReview. The sample is not a risk ranking.
+.PARAMETER SharePointSelectSites
+    Discover sites and choose up to 25 by number in the console. Implies SharePointReview.
+    Use SharePointInspectSites instead for unattended runs.
+.PARAMETER SharePointSiteUrl
+    One or more HTTPS SharePoint site URLs for targeted library and folder inspection.
+    You can combine URLs and Graph IDs for up to 25 sites total.
 .PARAMETER SharePointSiteId
     One to 25 Graph composite site IDs for targeted, read-only library and folder inspection.
 .PARAMETER SharePointLibraryId
@@ -497,6 +506,16 @@ param(
     [ValidateNotNullOrEmpty()]
     [string]$SharePointReportPath,
 
+    [ValidateRange(1,25)]
+    [int]$SharePointInspectSites,
+
+    [switch]$SharePointSelectSites,
+
+    [ValidateNotNullOrEmpty()]
+    [ValidateCount(1,25)]
+    [string[]]$SharePointSiteUrl,
+
+    [ValidateNotNullOrEmpty()]
     [ValidateCount(1,25)]
     [string[]]$SharePointSiteId,
 
@@ -619,7 +638,12 @@ if ($launchWizard -and [Environment]::UserInteractive) {
     if (!$PSBoundParameters.ContainsKey('SharePointResolveAccess') -and $wizardParams.SharePointResolveAccess) { $SharePointResolveAccess = $true }
     if (!$PSBoundParameters.ContainsKey('SharePointReadSitePolicy') -and $wizardParams.SharePointReadSitePolicy) { $SharePointReadSitePolicy = $true }
     if (!$SharePointReportPath -and $wizardParams.SharePointReportPath) { $SharePointReportPath = $wizardParams.SharePointReportPath }
-    if (!$SharePointSiteId -and $wizardParams.SharePointSiteId) { $SharePointSiteId = $wizardParams.SharePointSiteId }
+    if (!$SharePointSiteId -and !$SharePointSiteUrl -and !$SharePointSelectSites -and !$SharePointInspectSites) {
+        if ($wizardParams.SharePointSiteId) { $SharePointSiteId = $wizardParams.SharePointSiteId }
+        if ($wizardParams.SharePointSiteUrl) { $SharePointSiteUrl = $wizardParams.SharePointSiteUrl }
+        if ($wizardParams.SharePointSelectSites) { $SharePointSelectSites = $true }
+        if ($wizardParams.SharePointInspectSites) { $SharePointInspectSites = $wizardParams.SharePointInspectSites }
+    }
     if (!$modeSelected -and $wizardParams['ReportMode']) { $ReportMode = $wizardParams['ReportMode'] }
 
     # Override script parameters with wizard selections, but preserve
@@ -780,12 +804,26 @@ $dnsCollector      = $maps.DnsCollector
 # ------------------------------------------------------------------
 # Sections named alongside 'All' (e.g. Compromise, which 'All' never implies) are kept.
 $Section = @(Resolve-AssessmentSection -Section $Section)
-if ($SharePointReadSitePolicy -and !$SharePointSiteId) { throw 'Specify -SharePointSiteId to read site policy.' }
-if ($SharePointReportPath -or ($SharePointResolveAccess -and !$SharePointSiteId)) { $SharePointReview = $true }
-if (($SharePointLibraryId -or $SharePointIncludeFiles) -and !$SharePointSiteId) {
-    throw 'Specify -SharePointSiteId for library or file inspection.'
+$discoverSelection = $SharePointSelectSites -or $SharePointInspectSites
+$explicitCount = $SharePointSiteId.Count + $SharePointSiteUrl.Count
+if (($SharePointSelectSites -and $SharePointInspectSites) -or ($discoverSelection -and $explicitCount)) {
+    throw 'Choose one site selection method. Use -SharePointSelectSites, -SharePointInspectSites or explicit site URLs and IDs.'
 }
-$reviewEnabled = $SharePointReview -or $SharePointSiteId
+if ($SharePointSelectSites -and ($NonInteractive -or ![Environment]::UserInteractive)) {
+    throw 'The SharePoint site picker needs an interactive console. Use -SharePointInspectSites for unattended discovery.'
+}
+if ($explicitCount -gt 25) { throw 'Specify at most 25 SharePoint site URLs and IDs combined.' }
+if ($SharePointSiteUrl) {
+    . (Join-Path -Path $projectRoot -ChildPath 'Collaboration/SharePointReviewGraph.ps1')
+    foreach ($url in $SharePointSiteUrl) { $null = ConvertTo-ReviewSiteAddress -Value $url }
+}
+$targetedReview = $discoverSelection -or $explicitCount
+if (($SharePointReadSitePolicy -or $SharePointLibraryId -or $SharePointIncludeFiles) -and !$targetedReview) {
+    throw 'Select sites with -SharePointInspectSites, -SharePointSelectSites, -SharePointSiteUrl or -SharePointSiteId for policy, library or file inspection.'
+}
+if ($discoverSelection -or $SharePointReportPath -or ($SharePointResolveAccess -and !$targetedReview)) { $SharePointReview = $true }
+$collectReviewEvidence = $targetedReview -or $SharePointReportPath -or $SharePointResolveAccess
+$reviewEnabled = $SharePointReview -or $targetedReview
 $reviewTenant = $null
 if ($reviewEnabled) {
     . (Join-Path -Path $projectRoot -ChildPath 'Orchestrator/Invoke-SharePointReview.ps1')
@@ -802,7 +840,7 @@ if ($reviewEnabled) {
             $sectionScopeMap.Collaboration += 'Sites.Read.All'
         }
     }
-    if ($SharePointSiteId -and 'Inventory' -notin $Section) { $sectionScopeMap.Collaboration += 'Sites.Read.All' }
+    if ($targetedReview -and 'Inventory' -notin $Section) { $sectionScopeMap.Collaboration += 'Sites.Read.All' }
     if ($SharePointResolveAccess) {
         if ('Inventory' -notin $Section) {
             $sectionScopeMap.Collaboration += 'User.Read.All'
@@ -817,8 +855,14 @@ if ($reviewEnabled) {
     if ($SharePointResolveAccess -or $SharePointReadSitePolicy) {
         Write-Host "Shared limit of $SharePointMaxRequests read requests or $SharePointMaxSeconds seconds."
     }
-    if ($SharePointSiteId) {
-        Write-Host "SharePoint review: $($SharePointSiteId.Count) selected site(s), up to $SharePointMaxItems items, $SharePointMaxRequests requests or $SharePointMaxSeconds seconds. File metadata: $([bool]$SharePointIncludeFiles). No file contents."
+    if ($targetedReview) {
+        $selection = if ($SharePointSelectSites) { 'choose up to 25 sites after discovery' }
+            elseif ($SharePointInspectSites) { "up to $SharePointInspectSites discovered sites in collection ID order" }
+            else { "$explicitCount selected site(s)" }
+        if ($discoverSelection) {
+            Write-Host 'If usage reports provide no site identities, delegated discovery will try Graph site search. Search results cover only sites visible to the caller.'
+        }
+        Write-Host "SharePoint review: $selection, up to $SharePointMaxItems items, $SharePointMaxRequests requests or $SharePointMaxSeconds seconds. File metadata: $([bool]$SharePointIncludeFiles). No file contents."
     }
     if ($SharePointReportPath) { Write-Host 'Reading local SharePoint reports. Only normalized evidence enters the assessment.' }
     Write-Host 'Site and permission records are private. Review SharePoint > Coverage for scope and limitations.'
@@ -1305,8 +1349,9 @@ foreach ($sectionName in $Section) {
                 $collectorParams = $collector.Params.Clone()
             }
 
-            if ($SharePointReview -and $collector.Name -eq '31-SharePoint-Inventory' -and 'Inventory' -notin $Section) {
-                $collectorParams.SkipDriveLookup = $true
+            if ($SharePointReview -and $collector.Name -eq '31-SharePoint-Inventory') {
+                if ('Inventory' -notin $Section) { $collectorParams.SkipDriveLookup = $true }
+                if ($discoverSelection) { $collectorParams.DiscoverSites = $true }
             }
 
             # Reuse audit evidence collected before the Exchange-to-Purview transition.
@@ -1684,7 +1729,7 @@ if ($script:runDnsAuthentication) {
 # ------------------------------------------------------------------
 # Collect additional opt-in site evidence before the summary is sealed
 # ------------------------------------------------------------------
-if ($SharePointReportPath -or $SharePointSiteId -or $SharePointResolveAccess) {
+if ($collectReviewEvidence) {
     if ($SkipConnection -or $connectedServices.Contains('Graph')) {
         $expectedTenant = if ($reviewTenant) { $reviewTenant } else { $TenantId }
         $reviewTenant = Resolve-SharePointReviewTenant -TenantId $expectedTenant
@@ -1695,6 +1740,9 @@ if ($SharePointReportPath -or $SharePointSiteId -or $SharePointResolveAccess) {
         TenantId = $reviewTenant
         ReportPath = $SharePointReportPath
         SiteId = $SharePointSiteId
+        SiteUrl = $SharePointSiteUrl
+        SelectSites = $SharePointSelectSites
+        InspectSites = $SharePointInspectSites
         LibraryId = $SharePointLibraryId
         IncludeFiles = $SharePointIncludeFiles
         ResolveAccess = $SharePointResolveAccess
@@ -1806,7 +1854,7 @@ if ($SaveBaseline) {
         -Sections @($sections | ForEach-Object { $_ }) `
         -Version $script:AssessmentVersion `
         -RegistryVersion (Get-RegistryVersion -ProjectRoot $projectRoot)
-    if ($tenantIdentity.Guid -and ($SharePointResolveAccess -or $SharePointSiteId -or $SharePointReportPath -or
+    if ($tenantIdentity.Guid -and ($collectReviewEvidence -or
         (Test-Path -LiteralPath (Join-Path $savedBaselineDir '_SharePoint-Review.json')))) {
         try { Save-SharePointReviewBaseline @reviewBaseline -BaselineFolder $savedBaselineDir }
         catch { Write-Warning 'SharePoint baseline could not be saved. Do not use this label for permission comparison.' }
@@ -1866,7 +1914,7 @@ if ($AutoBaseline) {
         -Sections $sections `
         -Version $script:AssessmentVersion `
         -RegistryVersion (Get-RegistryVersion -ProjectRoot $projectRoot)
-    if ($tenantIdentity.Guid -and ($SharePointResolveAccess -or $SharePointSiteId -or $SharePointReportPath)) {
+    if ($tenantIdentity.Guid -and $collectReviewEvidence) {
         $reviewDestination = Join-Path -Path $OutputFolder -ChildPath "Baselines/${autoLabel}_${folderSuffix}"
         try { Save-SharePointReviewBaseline @reviewBaseline -BaselineFolder $reviewDestination }
         catch { Write-Warning 'The automatic baseline could not save SharePoint permissions. Other results are still available.' }
@@ -1905,7 +1953,7 @@ if ($AutoBaseline) {
 # ------------------------------------------------------------------
 # Preserve comparison records separately from the control score and CheckId drift.
 # Rebuild the summary before provenance is sealed so both report modes see them.
-if ($reviewPrevious -and $tenantIdentity.Guid -and ($SharePointResolveAccess -or $SharePointSiteId -or $SharePointReportPath -or
+if ($reviewPrevious -and $tenantIdentity.Guid -and ($collectReviewEvidence -or
     (Test-Path -LiteralPath (Join-Path $reviewPrevious '_SharePoint-Review.json') -PathType Leaf))) {
     try {
         $changes = @(Compare-SharePointReviewBaseline @reviewBaseline -BaselineFolder $reviewPrevious)

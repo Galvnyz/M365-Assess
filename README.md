@@ -50,7 +50,7 @@ Use `-DryRun` to preview the selected collectors and permissions without connect
 
 ## Explore the report
 
-Open **[SharePoint](docs/user/SHAREPOINT-REVIEW.md)** to investigate broad permissions, review sharing controls and prepare site owner tasks. Add `-SharePointReview` to a Collaboration assessment for site inventory. Use `-SharePointResolveAccess` to check owners and nested groups, `-SharePointReportPath` for authorized exports, or `-SharePointSiteId` to inspect selected libraries. All three are opt-in.
+Open **[SharePoint](docs/user/SHAREPOINT-REVIEW.md)** to investigate broad permissions, review sharing controls and prepare site owner tasks. Add `-SharePointReview` to a Collaboration assessment for inventory only. To inspect library permissions, use `-SharePointSelectSites` to pick sites from the inventory, `-SharePointInspectSites 5` for automatic selection, or `-SharePointSiteUrl 'https://contoso.sharepoint.com/sites/Finance'` for a known site. Add `-SharePointResolveAccess` to check owners and nested groups or `-SharePointReportPath` for authorized exports.
 
 The [interactive report](docs/user/REPORT-MIGRATION.md) defaults to **Full**. It embeds approved source records and available Excel and JSON exports. Choose `-ReportMode Lightweight` to keep these files separate. Both reports contain sensitive findings. Use `-ReportMode Legacy` for the previous interface.
 

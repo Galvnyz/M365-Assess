@@ -6,6 +6,7 @@ Describe 'Get-SharePointInventory' {
         function Invoke-MgGraphRequest {
             param($Method, $Uri, $OutputFilePath)
             $spoMock.Calls.Add($Uri)
+            if ($Uri -match '/sites\?.*\bsearch=') { $spoMock.SearchMethods.Add($Method) }
             if ($Uri -match '/reports/') {
                 if ($spoMock.NoUsage) { throw '403 denied' }
                 $spoMock.Report | Export-Csv -LiteralPath $OutputFilePath
@@ -30,6 +31,7 @@ Describe 'Get-SharePointInventory' {
         $script:spoMock = @{
             Context = @{ AuthType = 'AppOnly'; Environment = 'Global'; TenantId = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' }
             Calls = [System.Collections.Generic.List[string]]::new()
+            SearchMethods = [System.Collections.Generic.List[string]]::new()
             Page = @{ value = @(
                 @{
                     id = "contoso.sharepoint.com,$id,$web"; displayName = 'Project'
@@ -96,6 +98,95 @@ Describe 'Get-SharePointInventory' {
         $row.SiteId | Should -Be $id
         $row.PSObject.Properties.Name | Should -Contain 'GroupId'
         $row.PSObject.Properties.Name | Should -Contain 'SitePrivacy'
+    }
+
+    Context 'opt-in discovery for targeted inspection' {
+        It 'uses delegated site search only when the usage report is <Case>' -ForEach @(
+            @{ Case = 'concealed' }
+            @{ Case = 'missing the URL' }
+            @{ Case = 'missing a usable ID' }
+            @{ Case = 'empty' }
+            @{ Case = 'denied' }
+            @{ Case = 'unsupported in this cloud' }
+        ) {
+            $spoMock.Context.AuthType = 'Delegated'
+            switch ($Case) {
+                'concealed' {
+                    $spoMock.Report[0].'Site Id' = 'A' * 32
+                    $spoMock.Report[0].'Site URL' = 'B' * 32
+                }
+                'missing the URL' { $spoMock.Report[0].'Site URL' = '' }
+                'missing a usable ID' {
+                    $spoMock.Report[0].'Site Id' = 'C' * 32
+                    $spoMock.Report[0].'Site URL' = $spoMock.Page.value[0].webUrl
+                }
+                'empty' { $spoMock.Report = @() }
+                'denied' { $spoMock.NoUsage = $true }
+                'unsupported in this cloud' {
+                    $spoMock.Context.Environment = 'USGov'
+                    $spoMock.Page.value[0].id = "contoso.sharepoint.us,$id,$web"
+                    $spoMock.Page.value[0].webUrl = 'https://contoso.sharepoint.us/sites/project'
+                }
+            }
+
+            $rows = @(& $inventoryPath -DiscoverSites -WarningAction SilentlyContinue)
+            $verified = @($rows | Where-Object IdentityStatus -EQ 'Verified')
+            $verified.Count | Should -Be 1
+            $row = $verified[0]
+            $row.InventorySource | Should -Be 'Search'
+            $row.InventoryStatus | Should -Be 'Partial'
+            $row.SiteId | Should -Be $spoMock.Page.value[0].id
+            $row.SiteUrl | Should -Be $spoMock.Page.value[0].webUrl
+            $row.SiteCollectionId | Should -Be $id
+            $row.WebId | Should -Be $web
+            $row.TenantId | Should -Be $spoMock.Context.TenantId
+            # A masked report must never provide owner, activity or quota evidence.
+            $row.OwnerPrincipalName | Should -BeNullOrEmpty
+            $row.LastActivityDate | Should -BeNullOrEmpty
+            $row.StorageUsedMB | Should -BeNullOrEmpty
+            $spoMock.SearchMethods.ToArray() | Should -Be @('GET')
+            @($spoMock.Calls -match '/v1\.0/sites\?.*\bsearch=(?:\*|%2A)(&|$)').Count | Should -Be 1
+            @($spoMock.Calls -match '/getAllSites|/drives?\b').Count | Should -Be 0
+            if ($Case -eq 'unsupported in this cloud') {
+                @($spoMock.Calls -match '/reports/').Count | Should -Be 0
+            }
+        }
+
+        It 'skips search for <Case>' -ForEach @(
+            @{ Case = 'an ordinary delegated run with concealed usage'; Auth = 'Delegated'; Discover = $false; Masked = $true }
+            @{ Case = 'usable delegated inventory'; Auth = 'Delegated'; Discover = $true; Masked = $false }
+            @{ Case = 'application inventory with concealed usage'; Auth = 'AppOnly'; Discover = $true; Masked = $true }
+        ) {
+            $spoMock.Context.AuthType = $Auth
+            if ($Masked) { $spoMock.Report[0].'Site URL' = '' }
+            $rows = @(& $inventoryPath -DiscoverSites:$Discover -WarningAction SilentlyContinue)
+            $rows.Count | Should -Be 1
+            $spoMock.SearchMethods.Count | Should -Be 0
+            if ($Auth -eq 'AppOnly') {
+                $rows[0].SiteId | Should -Be $spoMock.Page.value[0].id
+                @($spoMock.Calls -match '/getAllSites').Count | Should -Be 1
+            } else {
+                $spoMock.Calls.Count | Should -Be 1
+                $rows[0].InventorySource | Should -Be 'Usage'
+            }
+        }
+
+        It 'excludes personal and cross-tenant results even with well-formed composite IDs' {
+            $spoMock.Context.AuthType = 'Delegated'
+            $spoMock.Report = @()
+            $personal = $spoMock.Page.value[0].Clone()
+            $personal.id = "contoso.sharepoint.com,33333333-3333-3333-3333-333333333333,$web"
+            $personal.webUrl = 'https://contoso.sharepoint.com/sites/private'
+            $personal.isPersonalSite = $true
+            $foreign = $spoMock.Page.value[0].Clone()
+            $foreign.id = "contoso.sharepoint.com,44444444-4444-4444-4444-444444444444,$web"
+            $foreign.webUrl = 'https://contoso.sharepoint.com/sites/foreign'
+            $foreign.sharepointIds = @{ tenantId = 'ffffffff-ffff-ffff-ffff-ffffffffffff' }
+            $spoMock.Page.value += @($personal, $foreign)
+            $rows = @(& $inventoryPath -DiscoverSites -WarningAction SilentlyContinue)
+            $rows.Count | Should -Be 1
+            $rows[0].SiteId | Should -Be $spoMock.Page.value[0].id
+        }
     }
 
     It 'retains valid pages on an error, never calls a foreign origin and logs no private URLs (<Case>)' -ForEach @(

@@ -16,8 +16,11 @@
     service's reported date and never a substitute for site modification time.
 .PARAMETER SkipDriveLookup
     Avoid the per-site default-library quota request when storage is unavailable.
+.PARAMETER DiscoverSites
+    For delegated site selection, try a caller-visible Graph site search when usage
+    supplies no site addresses with collection IDs. Search results are always partial.
 .PARAMETER MaxPages
-    Maximum number of getAllSites pages to read. More pages make the result partial.
+    Maximum number of site enumeration or search pages to read.
 .EXAMPLE
     PS> .\Inventory\Get-SharePointInventory.ps1 -ActivityWindowDays 90 -SkipDriveLookup
 
@@ -39,6 +42,9 @@ param(
 
     [Parameter()]
     [switch]$SkipDriveLookup,
+
+    [Parameter()]
+    [switch]$DiscoverSites,
 
     [Parameter()]
     [ValidateRange(1, 1000)]
@@ -126,7 +132,55 @@ $rows = [System.Collections.Generic.List[object]]::new()
 $byId = @{}
 $excludedPersonal = 0
 $concealedRows = 0
-if ($appOnly) {
+$usageFailed = $false
+# Usage is independent evidence. Never use lastModifiedDateTime for activity
+# or a drive owner for site ownership. Preserve valid sites after a report error.
+$usage = @()
+# The site usage report is a Global-only API. Do not turn an unsupported
+# cloud into a consent failure or discard valid application inventory.
+$usageUnsupported = $graphContext.Environment -in 'USGov','USGovDoD','China'
+if ($usageUnsupported) {
+    if (!$appOnly -and !$DiscoverSites) {
+        throw 'SharePoint usage reports are unavailable in this Graph cloud. Use site discovery, application inventory or a site URL.'
+    }
+    Write-Warning 'SharePoint usage reports are unavailable in this Graph cloud. Activity and reported owners are unknown.'
+}
+else {
+    $tempFile = [System.IO.Path]::GetTempFileName()
+    try {
+        $reportUri = "/v1.0/reports/getSharePointSiteUsageDetail(period='D$ActivityWindowDays')"
+        Invoke-SafeGraphRequest -Uri $reportUri -OutputFilePath $tempFile -Verbose:$false
+        $usage = @(Import-Csv -LiteralPath $tempFile)
+        if ($usage.Count -and $usage[0].PSObject.Properties.Name -notcontains 'Site Id') {
+            throw 'Missing site usage columns.'
+        }
+    }
+    catch {
+        $usageFailed = $true
+        $coverage = 'Partial'
+        $usage = @()
+        Write-Warning 'GraphCollectionIncomplete: SharePoint site usage was unavailable. Activity and owner details are unknown.'
+    }
+    finally {
+        Remove-Item -LiteralPath $tempFile -Force -ErrorAction SilentlyContinue
+    }
+}
+
+# Only the picker and automatic permission review request delegated search.
+# Search independently of masked usage, without attempting to undo concealment.
+$searchSites = $DiscoverSites -and !$appOnly
+if ($searchSites) {
+    foreach ($record in $usage) {
+        if ((!$record.'Tenant Id' -or $record.'Tenant Id' -eq $tenantId) -and
+            $record.'Site URL' -match '^https://[^/?#@]+(?:/[^?#]*)?$' -and
+            (ConvertTo-SpoInventoryGuid -Value $record.'Site Id')) {
+            $searchSites = $false
+            break
+        }
+    }
+}
+
+if ($appOnly -or $searchSites) {
     $graphHost = switch ($graphContext.Environment) {
         'USGov'    { 'graph.microsoft.us' }
         'USGovDoD' { 'dod-graph.microsoft.us' }
@@ -134,11 +188,22 @@ if ($appOnly) {
         'Global'   { 'graph.microsoft.com' }
         default    { $null }
     }
-    $uri = '/v1.0/sites/getAllSites?$select=id,name,displayName,webUrl,createdDateTime,lastModifiedDateTime,isPersonalSite,sharepointIds'
+    $fields = 'id,name,displayName,webUrl,createdDateTime,lastModifiedDateTime,isPersonalSite,sharepointIds'
+    if ($searchSites) {
+        $coverage = 'Partial'
+        $source = 'Search'
+        $uri = '/v1.0/sites?search=*&$select=' + $fields
+        $continuation = '^(?:https://(?<origin>[a-z0-9.-]+))?/v1\.0/sites\?[^#\s]+$'
+    } else {
+        $source = 'Sites'
+        $uri = '/v1.0/sites/getAllSites?$select=' + $fields
+        $continuation = '^(?:https://(?<origin>[a-z0-9.-]+))?/v1\.0/sites/(?:oneDrive\.)?getAllSites\?[^#\s]+$'
+    }
     $seen = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
     try {
         do {
             if ($seen.Count -ge $MaxPages -or -not $seen.Add($uri)) { throw 'Page bound or repeated continuation.' }
+            if ($searchSites -and (Get-MgContext).TenantId -ne $tenantId) { throw 'Tenant changed.' }
             $page = Invoke-SafeGraphRequest -Method GET -Uri $uri -ExpectCollection -FirstPageOnly -IncludeNextLink -Verbose:$false
             foreach ($site in $page.value) {
                 if ($site.isPersonalSite -eq $true -or $site.webUrl -match '^https://[^/]+/personal/') {
@@ -164,7 +229,7 @@ if ($appOnly) {
                     }
                     continue
                 }
-                $row = Get-SpoInventoryRowTemplate -Source 'Sites' -CollectionId $collectionId -Url $site.webUrl
+                $row = Get-SpoInventoryRowTemplate -Source $source -CollectionId $collectionId -Url $site.webUrl
                 $row.SiteId = $site.id
                 $row.WebId = $webId
                 $row.SiteName = if ($site.displayName) { $site.displayName } else { $site.name }
@@ -183,7 +248,7 @@ if ($appOnly) {
             # Never follow another cloud, arbitrary resource or non-HTTPS URL.
             $uri = $page.'@odata.nextLink'
             if ($null -ne $uri) {
-                if ($uri -isnot [string] -or $uri -notmatch '^(?:https://(?<origin>[a-z0-9.-]+))?/v1\.0/sites/(?:oneDrive\.)?getAllSites\?[^#\s]+$' -or
+                if ($uri -isnot [string] -or $uri -notmatch $continuation -or
                     ($Matches.origin -and $Matches.origin -ne $graphHost)) {
                     throw 'Unexpected site continuation.'
                 }
@@ -196,37 +261,8 @@ if ($appOnly) {
     }
 }
 
-# Usage is independent evidence. Never use lastModifiedDateTime for activity
-# or a drive owner for site ownership. Preserve valid sites after a report error.
-$usage = @()
-# The site usage report is a Global-only API. Do not turn an unsupported
-# cloud into a consent failure or discard valid application inventory.
-$usageUnsupported = $graphContext.Environment -in 'USGov','USGovDoD','China'
-if ($usageUnsupported) {
-    if (!$appOnly) {
-        throw 'SharePoint usage reports are unavailable in this Graph cloud. Use application site inventory or select explicit site IDs.'
-    }
-    Write-Warning 'SharePoint usage reports are unavailable in this Graph cloud. Activity and reported owners are unknown.'
-}
-else {
-    $tempFile = [System.IO.Path]::GetTempFileName()
-    try {
-        $reportUri = "/v1.0/reports/getSharePointSiteUsageDetail(period='D$ActivityWindowDays')"
-        Invoke-SafeGraphRequest -Uri $reportUri -OutputFilePath $tempFile -Verbose:$false
-        $usage = @(Import-Csv -LiteralPath $tempFile)
-        if ($usage.Count -and $usage[0].PSObject.Properties.Name -notcontains 'Site Id') {
-            throw 'Missing site usage columns.'
-        }
-    }
-    catch {
-        if (-not $rows.Count) { throw 'SharePoint inventory unavailable. Check Reports.Read.All and the reporting role or application Sites.Read.All.' }
-        $coverage = 'Partial'
-        $usage = @()
-        Write-Warning 'GraphCollectionIncomplete: SharePoint site usage was unavailable. Activity and owner details are unknown.'
-    }
-    finally {
-        Remove-Item -LiteralPath $tempFile -Force -ErrorAction SilentlyContinue
-    }
+if ($usageFailed -and !$rows.Count) {
+    throw 'SharePoint inventory unavailable. Check Reports.Read.All and the reporting role or Sites.Read.All for site discovery.'
 }
 
 $masked = '^[0-9a-f]{16,}$'
@@ -319,7 +355,7 @@ foreach ($row in $rows) {
     }
     $byUrl[$key] = $row
 }
-if (-not $SkipDriveLookup) {
+if (-not $SkipDriveLookup -and !$searchSites) {
     foreach ($row in $rows) {
         if (-not $row.WebId -or $row.IdentityStatus -ne 'Verified' -or $row.IsDeleted -or $row.StorageSource -ne 'Unknown') { continue }
         try {
