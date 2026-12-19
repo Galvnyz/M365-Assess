@@ -231,6 +231,7 @@ function Briefing({model, route, navigate, openFinding, overrides}) {
       </div>
     </section>}
     {showCard('briefing-stats') && <section>
+      <SpoEntry {...{model,navigate}}/>
       <div className="brief-heading"><h2>Assessment results</h2>
         <button className="shell-link" onClick={() => show('scores')}>Scope and scores <ShellIcon name="forward"/></button>
       </div>

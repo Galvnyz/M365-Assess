@@ -57,6 +57,89 @@ Describe 'Show-InteractiveWizard - non-interactive paths' {
         if ($Mode -eq 'Legacy') { $display | Should -Not -Match 'Source files stay separate' }
     }
 
+    Context 'SharePoint site selection' {
+        BeforeAll {
+            $script:siteOne = 'contoso.sharepoint.com,11111111-1111-1111-1111-111111111111,22222222-2222-2222-2222-222222222222'
+            $script:siteTwo = 'contoso.sharepoint.com,33333333-3333-3333-3333-333333333333,44444444-4444-4444-4444-444444444444'
+            function Invoke-TestSiteWizard {
+                param([string[]]$Responses)
+                # Supply tenant, auth, report option and a blank import path, then answers and confirmation.
+                $answers = @('contoso.onmicrosoft.com','4','4','','') + $Responses + @('')
+                $script:siteAnswers = [Collections.Generic.Queue[string]]::new([string[]]$answers)
+                Mock Read-Host { $script:siteAnswers.Dequeue() }
+                $output = @(Show-InteractiveWizard -PreSelectedSections Collaboration -PreSelectedOutputFolder '.\Output' 6>&1)
+                $script:siteAnswers.Count | Should -Be 0
+                $script:siteDisplay = $output[0..($output.Count-2)] -join [Environment]::NewLine
+                $output[-1]
+            }
+        }
+
+        It 'keeps inventory only when the site prompt is blank' {
+            $options = Invoke-TestSiteWizard -Responses '',''
+            $options.SharePointReview | Should -BeTrue
+            $options.Keys | Should -Not -Contain SharePointSelectSites
+            $options.Keys | Should -Not -Contain SharePointInspectSites
+            $options.Keys | Should -Not -Contain SharePointSiteUrl
+            $options.Keys | Should -Not -Contain SharePointSiteId
+            $options.Keys | Should -Not -Contain SharePointReadSitePolicy
+            $script:siteDisplay | Should -Not -Match 'Requires Sites.Read.All'
+        }
+
+        It 'allows picking discovered sites with optional owner and policy reads' {
+            $options = Invoke-TestSiteWizard -Responses 'p','y','y'
+            $options.SharePointSelectSites | Should -BeTrue
+            $options.SharePointResolveAccess | Should -BeTrue
+            $options.SharePointReadSitePolicy | Should -BeTrue
+            $options.Keys | Should -Not -Contain SharePointInspectSites
+            $options.Keys | Should -Not -Contain SharePointSiteUrl
+            $options.Keys | Should -Not -Contain SharePointSiteId
+            $script:siteDisplay | Should -Match 'Pick sites after inventory'
+        }
+
+        It 'accepts an automatic inspection count of <Count> without site identifiers' -ForEach @(
+            @{ Count = 1 }, @{ Count = 5 }, @{ Count = 25 }
+        ) {
+            $options = Invoke-TestSiteWizard -Responses "$Count",'n','n'
+            $options.SharePointInspectSites | Should -BeOfType [int]
+            $options.SharePointInspectSites | Should -Be $Count
+            $options.Keys | Should -Not -Contain SharePointSelectSites
+            $options.Keys | Should -Not -Contain SharePointSiteUrl
+            $options.Keys | Should -Not -Contain SharePointSiteId
+            $script:siteDisplay | Should -Match "Automatic inspection \(site limit $Count\)"
+        }
+
+        It 'preserves literal spaces, escaped spaces and composite IDs in the explicit selection' {
+            $first = 'https://contoso.sharepoint.com/teams/Project Atlas/'
+            $second = 'https://contoso.sharepoint.com/sites/Private%20Research'
+            $options = Invoke-TestSiteWizard -Responses "$first   $script:siteOne  $second",'y','y'
+            $options.SharePointSiteUrl | Should -Be @($first,$second)
+            $options.SharePointSiteId | Should -Be @($script:siteOne)
+            $options.SharePointResolveAccess | Should -BeTrue
+            $options.SharePointReadSitePolicy | Should -BeTrue
+            $options.Keys | Should -Not -Contain SharePointSelectSites
+            $options.Keys | Should -Not -Contain SharePointInspectSites
+            $script:siteDisplay | Should -Match 'Selected sites \(3\)'
+            $script:siteDisplay | Should -Not -Match 'Project Atlas|Private%20Research|11111111-1111'
+        }
+
+        It 'preserves existing space-separated composite IDs' {
+            $options = Invoke-TestSiteWizard -Responses "$script:siteOne $script:siteTwo",'n','n'
+            $options.SharePointSiteId | Should -Be @($script:siteOne,$script:siteTwo)
+            $options.Keys | Should -Not -Contain SharePointSiteUrl
+        }
+
+        It 're-prompts for invalid or excessive input and uses only the corrected selection' {
+            $tooMany = (@('https://contoso.sharepoint.com/sites/Finance') * 25 + $script:siteOne) -join ' '
+            $site = 'https://contoso.sharepoint.com/'
+            $options = Invoke-TestSiteWizard -Responses '0','26','http://contoso.sharepoint.com',$tooMany,$site,'n','y'
+            $options.SharePointSiteUrl | Should -Be @($site)
+            $options.SharePointReadSitePolicy | Should -BeTrue
+            $options.Keys | Should -Not -Contain SharePointSiteId
+            $options.Keys | Should -Not -Contain SharePointInspectSites
+            $script:siteDisplay | Should -Match 'Select at most 25 sites'
+        }
+    }
+
     Context 'when user quits at confirmation step' {
         BeforeAll {
             # With PreSelectedSections and PreSelectedOutputFolder, we skip sections and output steps.

@@ -2,225 +2,387 @@
 .SYNOPSIS
     Generates a per-site SharePoint inventory with storage usage and activity.
 .DESCRIPTION
-    Retrieves SharePoint site data using the direct Graph Sites API (preferred) for
-    real site names and owner information, falling back to the Reports API if the
-    required permissions are not available.
+    Reads getAllSites across geographies with an application identity (Sites.Read.All).
+    Both delegated and application identities can read getSharePointSiteUsageDetail
+    with Reports.Read.All. Usage alone is a dated report, not a tenant-wide census.
 
-    Primary path (Sites.Read.All): Uses /v1.0/sites/getAllSites with per-site drive
-    calls for storage quota. Returns real owner names and site URLs regardless of
-    tenant privacy settings.
-
-    Fallback path (Reports.Read.All): Uses the Reports API usage report. Note that
-    the Reports API anonymizes user-identifiable information by default. To see real
-    owner names and site URLs with this path, a tenant admin must disable the privacy
-    setting at: Microsoft 365 Admin Center > Settings > Org Settings > Reports >
-    "Display concealed user, group, and site names in all reports".
-
-    Requires Microsoft.Graph.Authentication module and an active Graph connection.
-    Preferred permission: Sites.Read.All. Fallback permission: Reports.Read.All.
+    A reported owner is the primary owner listed by the usage report. No active
+    group owner, channel owner or business contact is inferred from a drive, URL
+    or display name. Blank activity and ownership fields are unknown.
 .PARAMETER OutputPath
-    Optional path to export results as CSV. If not specified, results are returned
-    to the pipeline.
+    Optional CSV path. Otherwise returns rows to the pipeline.
+.PARAMETER ActivityWindowDays
+    Usage reporting period, in days. Defaults to 180. LastActivityDate is the
+    service's reported date and never a substitute for site modification time.
+.PARAMETER SkipDriveLookup
+    Avoid the per-site default-library quota request when storage is unavailable.
+.PARAMETER DiscoverSites
+    For delegated site selection, try a caller-visible Graph site search when usage
+    supplies no site addresses with collection IDs. Search results are always partial.
+.PARAMETER MaxPages
+    Maximum number of site enumeration or search pages to read.
 .EXAMPLE
-    PS> . .\Common\Connect-Service.ps1
-    PS> Connect-Service -Service Graph -Scopes 'Sites.Read.All'
-    PS> .\Inventory\Get-SharePointInventory.ps1
+    PS> .\Inventory\Get-SharePointInventory.ps1 -ActivityWindowDays 90 -SkipDriveLookup
 
-    Returns per-site SharePoint inventory using the direct Sites API.
+    Collects site and usage metadata without requesting individual drives.
 .EXAMPLE
     PS> .\Inventory\Get-SharePointInventory.ps1 -OutputPath '.\sharepoint-inventory.csv'
 
-    Exports the SharePoint site inventory to CSV.
-.NOTES
-    M365 Assess — M&A Inventory
+    Exports inventory from the active Graph connection to CSV.
 #>
 [CmdletBinding()]
 param(
     [Parameter()]
     [ValidateNotNullOrEmpty()]
-    [string]$OutputPath
+    [string]$OutputPath,
+
+    [Parameter()]
+    [ValidateSet(7, 30, 90, 180)]
+    [int]$ActivityWindowDays = 180,
+
+    [Parameter()]
+    [switch]$SkipDriveLookup,
+
+    [Parameter()]
+    [switch]$DiscoverSites,
+
+    [Parameter()]
+    [ValidateRange(1, 1000)]
+    [int]$MaxPages = 100
 )
 . (Join-Path -Path $PSScriptRoot -ChildPath '../Common/Invoke-SafeGraphRequest.ps1')
 
-
 $ErrorActionPreference = 'Stop'
-
-# Verify Graph connection
 if (-not (Assert-GraphConnection)) { return }
+$graphContext = Get-MgContext
+$tenantId = [string]$graphContext.TenantId
+$observedAtUtc = [datetime]::UtcNow.ToString('o')
+$appOnly = $graphContext.AuthType -in 'AppOnly','ManagedIdentity'
+$coverage = if ($appOnly) { 'Complete' } else { 'UsageOnly' }
 
-# ------------------------------------------------------------------
-# Phase 1: Try direct Graph Sites API (returns real data)
-# ------------------------------------------------------------------
-$usedDirectApi = $false
-$results = $null
-
-try {
-    Write-Verbose "Attempting direct Sites API (getAllSites)..."
-
-    $allSites = [System.Collections.Generic.List[object]]::new()
-    $uri = "/v1.0/sites/getAllSites?`$select=id,displayName,webUrl,createdDateTime,lastModifiedDateTime,isPersonalSite&`$top=999"
-
-    do {
-        $response = Invoke-SafeGraphRequest -ExpectCollection -Method GET -Uri $uri
-        if ($response.value) {
-            foreach ($site in $response.value) {
-                if (-not $site.isPersonalSite) {
-                    $allSites.Add($site)
-                }
-            }
-        }
-        $uri = $response.'@odata.nextLink'
-    } while ($uri)
-
-    if ($allSites.Count -eq 0) {
-        Write-Verbose "No SharePoint sites found via direct API"
-        return
-    }
-
-    Write-Verbose "Found $($allSites.Count) SharePoint sites. Retrieving storage details..."
-
-    $resultList = [System.Collections.Generic.List[PSCustomObject]]::new()
-    $counter = 0
-
-    foreach ($site in $allSites) {
-        $counter++
-        if ($counter % 10 -eq 0 -or $counter -eq 1) {
-            Write-Verbose "[$counter/$($allSites.Count)] Getting storage for $($site.webUrl)"
-        }
-
-        $storageUsedMB = $null
-        $storageAllocatedMB = $null
-        $ownerDisplayName = $null
-        $ownerPrincipalName = $null
-
-        try {
-            $driveInfo = Invoke-SafeGraphRequest -Method GET -Uri "/v1.0/sites/$($site.id)/drive?`$select=quota,owner"
-            if ($driveInfo.quota) {
-                if ($null -ne $driveInfo.quota.used) {
-                    $storageUsedMB = [math]::Round([long]$driveInfo.quota.used / 1MB, 2)
-                }
-                if ($null -ne $driveInfo.quota.total) {
-                    $storageAllocatedMB = [math]::Round([long]$driveInfo.quota.total / 1MB, 2)
-                }
-            }
-            if ($driveInfo.owner.user) {
-                $ownerDisplayName = $driveInfo.owner.user.displayName
-                $ownerPrincipalName = $driveInfo.owner.user.email
-            }
-        }
-        catch {
-            Write-Verbose "Could not retrieve drive info for $($site.webUrl): $($_.Exception.Message)"
-        }
-
-        $resultList.Add([PSCustomObject]@{
-            SiteUrl            = $site.webUrl
-            SiteId             = $site.id
-            OwnerDisplayName   = $ownerDisplayName
-            OwnerPrincipalName = $ownerPrincipalName
-            IsDeleted          = $false
-            StorageUsedMB      = $storageUsedMB
-            StorageAllocatedMB = $storageAllocatedMB
-            FileCount          = $null
-            ActiveFileCount    = $null
-            PageViewCount      = $null
-            LastActivityDate   = $site.lastModifiedDateTime
-            SiteType           = $null
-        })
-    }
-
-    $results = @($resultList) | Sort-Object -Property SiteUrl
-    $usedDirectApi = $true
-    Write-Verbose "Direct API inventory complete: $($results.Count) SharePoint sites"
-}
-catch {
-    $directApiError = $_
-
-    if ($directApiError.Exception.Message -match '401|403|Unauthorized|Forbidden|insufficient') {
-        Write-Warning ("Direct Sites API unavailable (missing Sites.Read.All permission). " +
-            "Falling back to Reports API. Data may be obfuscated if tenant privacy settings are enabled.")
-    }
-    else {
-        Write-Warning "Direct Sites API failed: $($directApiError.Exception.Message). Falling back to Reports API."
+function ConvertTo-SpoInventoryGuid {
+    param([string]$Value)
+    # Concealed IDs can look like 32 hex digits. Do not coerce them to GUIDs.
+    $parsed = [guid]::Empty
+    if ([guid]::TryParseExact($Value, 'D', [ref]$parsed) -and $parsed -ne [guid]::Empty) {
+        return $parsed.ToString()
     }
 }
 
-# ------------------------------------------------------------------
-# Phase 2: Fallback to Reports API if direct API was not used
-# ------------------------------------------------------------------
-if (-not $usedDirectApi) {
-    $reportUri = "/v1.0/reports/getSharePointSiteUsageDetail(period='D7')"
-    Write-Verbose "Downloading SharePoint site usage report from Graph Reports API..."
+function ConvertTo-SpoInventoryDate {
+    param([string]$Value)
+    $date = [datetime]::MinValue
+    if ([datetime]::TryParseExact($Value, 'yyyy-MM-dd', [cultureinfo]::InvariantCulture, 'None', [ref]$date)) {
+        return $date.ToString('yyyy-MM-dd', [cultureinfo]::InvariantCulture)
+    }
+}
 
+function ConvertTo-SpoInventorySize {
+    param($Bytes)
+    $size = 0L
+    if ([long]::TryParse([string]$Bytes, [ref]$size) -and $size -ge 0) {
+        return [math]::Round($size / 1MB, 2)
+    }
+}
+
+function Get-SpoInventoryRowTemplate {
+    param([string]$Source, [string]$CollectionId, [string]$Url)
+    [PSCustomObject]@{
+        SiteUrl              = $Url
+        SiteId               = $CollectionId
+        OwnerDisplayName     = $null
+        OwnerPrincipalName   = $null
+        IsDeleted            = $null
+        StorageUsedMB        = $null
+        StorageAllocatedMB   = $null
+        FileCount            = $null
+        ActiveFileCount      = $null
+        PageViewCount        = $null
+        LastActivityDate     = $null
+        SiteType             = $null
+        TenantId             = $tenantId
+        SiteCollectionId     = $CollectionId
+        WebId                = $null
+        GroupId              = $null
+        SiteName             = $null
+        SitePrivacy          = $null
+        SiteSensitivity      = $null
+        CreatedDateTime      = $null
+        LastModifiedDateTime = $null
+        ObservedAtUtc        = $observedAtUtc
+        ActivitySource       = 'Unknown'
+        ActivityWindowDays   = $ActivityWindowDays
+        ReportRefreshDate    = $null
+        OwnerSource          = 'Unknown'
+        OwnerStatus          = 'Unknown'
+        IdentityStatus       = if ($CollectionId -and $tenantId) { 'Verified' } else { 'Unknown' }
+        InventoryStatus      = $null
+        InventorySource      = $Source
+        ConcealedUsageRows   = 0
+        ExcludedPersonalRows = 0
+        StorageSource        = 'Unknown'
+        LockState            = $null
+        ArchiveStatus        = $null
+    }
+}
+
+# One tenant per invocation. Keep the original Graph ID for existing consumers
+# and the collection and web GUIDs separately. Never match on name or URL.
+$rows = [System.Collections.Generic.List[object]]::new()
+$byId = @{}
+$excludedPersonal = 0
+$concealedRows = 0
+$usageFailed = $false
+# Usage is independent evidence. Never use lastModifiedDateTime for activity
+# or a drive owner for site ownership. Preserve valid sites after a report error.
+$usage = @()
+# The site usage report is a Global-only API. Do not turn an unsupported
+# cloud into a consent failure or discard valid application inventory.
+$usageUnsupported = $graphContext.Environment -in 'USGov','USGovDoD','China'
+if ($usageUnsupported) {
+    if (!$appOnly -and !$DiscoverSites) {
+        throw 'SharePoint usage reports are unavailable in this Graph cloud. Use site discovery, application inventory or a site URL.'
+    }
+    Write-Warning 'SharePoint usage reports are unavailable in this Graph cloud. Activity and reported owners are unknown.'
+}
+else {
     $tempFile = [System.IO.Path]::GetTempFileName()
     try {
-        Invoke-SafeGraphRequest -Method GET -Uri $reportUri -OutputFilePath $tempFile
-        $reportData = @(Import-Csv -Path $tempFile)
+        $reportUri = "/v1.0/reports/getSharePointSiteUsageDetail(period='D$ActivityWindowDays')"
+        Invoke-SafeGraphRequest -Uri $reportUri -OutputFilePath $tempFile -Verbose:$false
+        $usage = @(Import-Csv -LiteralPath $tempFile)
+        if ($usage.Count -and $usage[0].PSObject.Properties.Name -notcontains 'Site Id') {
+            throw 'Missing site usage columns.'
+        }
     }
     catch {
-        Write-Error "Failed to retrieve SharePoint site usage report: $_"
-        return
+        $usageFailed = $true
+        $coverage = 'Partial'
+        $usage = @()
+        Write-Warning 'GraphCollectionIncomplete: SharePoint site usage was unavailable. Activity and owner details are unknown.'
     }
     finally {
-        Remove-Item -Path $tempFile -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath $tempFile -Force -ErrorAction SilentlyContinue
     }
-
-    if ($reportData.Count -eq 0) {
-        Write-Verbose "No SharePoint sites found in the usage report"
-        return
-    }
-
-    # Phase 3: Detect obfuscated data
-    $sampleOwner = $reportData[0].'Owner Display Name'
-    $sampleUrl = $reportData[0].'Site URL'
-    $hexPattern = '^[0-9A-Fa-f]{16,}$'
-
-    if (([string]::IsNullOrWhiteSpace($sampleUrl)) -or ($sampleOwner -match $hexPattern)) {
-        Write-Warning ("Reports API data appears obfuscated (tenant privacy settings are enabled). " +
-            "Site URLs, owner names, and site IDs are anonymized. To see real data, " +
-            "a tenant admin must disable the privacy setting at: " +
-            "Microsoft 365 Admin Center > Settings > Org Settings > Reports > " +
-            "'Display concealed user, group, and site names in all reports'. " +
-            "Alternatively, grant Sites.Read.All permission for the direct API path.")
-    }
-
-    Write-Verbose "Processing $($reportData.Count) SharePoint sites from Reports API..."
-
-    $results = foreach ($row in $reportData) {
-        $storageUsedMB = $null
-        if ($row.'Storage Used (Byte)') {
-            $storageUsedMB = [math]::Round([long]$row.'Storage Used (Byte)' / 1MB, 2)
-        }
-
-        $storageAllocatedMB = $null
-        if ($row.'Storage Allocated (Byte)') {
-            $storageAllocatedMB = [math]::Round([long]$row.'Storage Allocated (Byte)' / 1MB, 2)
-        }
-
-        [PSCustomObject]@{
-            SiteUrl            = $row.'Site URL'
-            SiteId             = $row.'Site Id'
-            OwnerDisplayName   = $row.'Owner Display Name'
-            OwnerPrincipalName = $row.'Owner Principal Name'
-            IsDeleted          = $row.'Is Deleted'
-            StorageUsedMB      = $storageUsedMB
-            StorageAllocatedMB = $storageAllocatedMB
-            FileCount          = $row.'File Count'
-            ActiveFileCount    = $row.'Active File Count'
-            PageViewCount      = $row.'Page View Count'
-            LastActivityDate   = $row.'Last Activity Date'
-            SiteType           = $row.'Root Web Template'
-        }
-    }
-
-    $results = @($results) | Sort-Object -Property SiteUrl
-    Write-Verbose "Reports API inventory complete: $($results.Count) SharePoint sites"
 }
 
-# ------------------------------------------------------------------
-# Output
-# ------------------------------------------------------------------
+# Only the picker and automatic permission review request delegated search.
+# Search independently of masked usage, without attempting to undo concealment.
+$searchSites = $DiscoverSites -and !$appOnly
+if ($searchSites) {
+    foreach ($record in $usage) {
+        if ((!$record.'Tenant Id' -or $record.'Tenant Id' -eq $tenantId) -and
+            $record.'Site URL' -match '^https://[^/?#@]+(?:/[^?#]*)?$' -and
+            (ConvertTo-SpoInventoryGuid -Value $record.'Site Id')) {
+            $searchSites = $false
+            break
+        }
+    }
+}
+
+if ($appOnly -or $searchSites) {
+    $graphHost = switch ($graphContext.Environment) {
+        'USGov'    { 'graph.microsoft.us' }
+        'USGovDoD' { 'dod-graph.microsoft.us' }
+        'China'    { 'microsoftgraph.chinacloudapi.cn' }
+        'Global'   { 'graph.microsoft.com' }
+        default    { $null }
+    }
+    $fields = 'id,name,displayName,webUrl,createdDateTime,lastModifiedDateTime,isPersonalSite,sharepointIds'
+    if ($searchSites) {
+        $coverage = 'Partial'
+        $source = 'Search'
+        $uri = '/v1.0/sites?search=*&$select=' + $fields
+        $continuation = '^(?:https://(?<origin>[a-z0-9.-]+))?/v1\.0/sites\?[^#\s]+$'
+    } else {
+        $source = 'Sites'
+        $uri = '/v1.0/sites/getAllSites?$select=' + $fields
+        $continuation = '^(?:https://(?<origin>[a-z0-9.-]+))?/v1\.0/sites/(?:oneDrive\.)?getAllSites\?[^#\s]+$'
+    }
+    $seen = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    try {
+        do {
+            if ($seen.Count -ge $MaxPages -or -not $seen.Add($uri)) { throw 'Page bound or repeated continuation.' }
+            if ($searchSites -and (Get-MgContext).TenantId -ne $tenantId) { throw 'Tenant changed.' }
+            $page = Invoke-SafeGraphRequest -Method GET -Uri $uri -ExpectCollection -FirstPageOnly -IncludeNextLink -Verbose:$false
+            foreach ($site in $page.value) {
+                if ($site.isPersonalSite -eq $true -or $site.webUrl -match '^https://[^/]+/personal/') {
+                    $excludedPersonal++
+                    continue
+                }
+                if ($site.sharepointIds.tenantId -and $site.sharepointIds.tenantId -ne $tenantId) {
+                    $coverage = 'Partial'
+                    continue
+                }
+                $parts = [string]$site.id -split ','
+                $collectionId = ConvertTo-SpoInventoryGuid -Value $parts[1]
+                $webId = ConvertTo-SpoInventoryGuid -Value $parts[2]
+                if ($parts.Count -ne 3 -or -not $collectionId -or -not $webId -or
+                    $parts[0] -notmatch '^[a-z0-9.-]+$' -or $site.webUrl -notmatch '^https://[^/?#@]+(?:/[^?#]*)?$') {
+                    $coverage = 'Partial'
+                    continue
+                }
+                if ($byId.ContainsKey($collectionId)) {
+                    if ($byId[$collectionId].WebId -ne $webId) {
+                        $byId[$collectionId].IdentityStatus = 'Conflict'
+                        $coverage = 'Partial'
+                    }
+                    continue
+                }
+                $row = Get-SpoInventoryRowTemplate -Source $source -CollectionId $collectionId -Url $site.webUrl
+                $row.SiteId = $site.id
+                $row.WebId = $webId
+                $row.SiteName = if ($site.displayName) { $site.displayName } else { $site.name }
+                $row.CreatedDateTime = $site.createdDateTime
+                $row.LastModifiedDateTime = $site.lastModifiedDateTime
+                $row.IsDeleted = $false
+                if (($site.sharepointIds.siteId -and $site.sharepointIds.siteId -ne $collectionId) -or
+                    ($site.sharepointIds.webId -and $site.sharepointIds.webId -ne $webId)) {
+                    $row.IdentityStatus = 'Conflict'
+                    $coverage = 'Partial'
+                }
+                $rows.Add($row)
+                $byId[$collectionId] = $row
+            }
+            # Microsoft can return oneDrive.getAllSites in the continuation.
+            # Never follow another cloud, arbitrary resource or non-HTTPS URL.
+            $uri = $page.'@odata.nextLink'
+            if ($null -ne $uri) {
+                if ($uri -isnot [string] -or $uri -notmatch $continuation -or
+                    ($Matches.origin -and $Matches.origin -ne $graphHost)) {
+                    throw 'Unexpected site continuation.'
+                }
+            }
+        } while ($uri)
+    }
+    catch {
+        $coverage = 'Partial'
+        Write-Warning 'GraphCollectionIncomplete: SharePoint site enumeration stopped early. Retaining valid pages. Check Sites.Read.All and rerun.'
+    }
+}
+
+if ($usageFailed -and !$rows.Count) {
+    throw 'SharePoint inventory unavailable. Check Reports.Read.All and the reporting role or Sites.Read.All for site discovery.'
+}
+
+$masked = '^[0-9a-f]{16,}$'
+$siteCount = $rows.Count
+foreach ($record in $usage) {
+    if ($record.'Tenant Id' -and $record.'Tenant Id' -ne $tenantId) {
+        $coverage = 'Partial'
+        continue
+    }
+    $url = [string]$record.'Site URL'
+    if ($record.'Root Web Template' -like 'SPSPERS*' -or $url -match '^https://[^/]+/personal/') {
+        $excludedPersonal++
+        continue
+    }
+    $id = ConvertTo-SpoInventoryGuid -Value $record.'Site Id'
+    $concealed = $record.'Site Id' -match $masked -or $url -match $masked -or [string]::IsNullOrWhiteSpace($url)
+    if ($concealed) {
+        $concealedRows++
+        # A masked usage record could refer to any enumerated site. Counting
+        # both inflates site totals and matching the hash would defeat privacy.
+        if ($siteCount) {
+            $coverage = 'Partial'
+            continue
+        }
+    }
+    if ($concealed -or $url -notmatch '^https://[^/?#@]+(?:/[^?#]*)?$') {
+        $url = $null
+        $id = $null
+    }
+    if ($id -and $byId.ContainsKey($id)) {
+        $row = $byId[$id]
+        if ($row.IdentityStatus -eq 'Conflict' -or $row.InventorySource -ne 'Sites') {
+            $row.IdentityStatus = 'Conflict'
+            $coverage = 'Partial'
+            continue
+        }
+        $row.InventorySource = 'SitesAndUsage'
+    }
+    else {
+        $row = Get-SpoInventoryRowTemplate -Source 'Usage' -CollectionId $id -Url $url
+        if ($concealed) { $row.IdentityStatus = 'Concealed' }
+        if ($id) { $byId[$id] = $row }
+        $rows.Add($row)
+    }
+
+    $deleted = $false
+    if ([bool]::TryParse([string]$record.'Is Deleted', [ref]$deleted)) { $row.IsDeleted = $deleted }
+    if ($appOnly -and $row.InventorySource -eq 'Usage' -and -not $row.IsDeleted) { $coverage = 'Partial' }
+    $row.SiteType = $record.'Root Web Template'
+    $row.GroupId = ConvertTo-SpoInventoryGuid -Value $record.'Group Id'
+    $row.SitePrivacy = $record.'Site Privacy'
+    $row.SiteSensitivity = $record.'Site Sensitivity Label Id'
+    $row.LockState = $record.'Lock State'
+    $row.ArchiveStatus = $record.'Archive Status'
+    $row.ReportRefreshDate = ConvertTo-SpoInventoryDate -Value $record.'Report Refresh Date'
+    $row.LastActivityDate = ConvertTo-SpoInventoryDate -Value $record.'Last Activity Date'
+    if (-not $row.ReportRefreshDate -or $record.'Report Period' -notin "$ActivityWindowDays","D$ActivityWindowDays" -or
+        ($record.'Last Activity Date' -and -not $row.LastActivityDate) -or $row.LastActivityDate -gt $row.ReportRefreshDate) {
+        $row.LastActivityDate = $null
+        $coverage = 'Partial'
+    }
+    else {
+        $row.ActivitySource = 'SharePointSiteUsageDetail'
+        $row.ActiveFileCount = $record.'Active File Count'
+        $row.PageViewCount = $record.'Page View Count'
+    }
+    $row.StorageUsedMB = ConvertTo-SpoInventorySize -Bytes $record.'Storage Used (Byte)'
+    $row.StorageAllocatedMB = ConvertTo-SpoInventorySize -Bytes $record.'Storage Allocated (Byte)'
+    if ($null -ne $row.StorageUsedMB -or $null -ne $row.StorageAllocatedMB) { $row.StorageSource = 'SharePointSiteUsageDetail' }
+    $row.FileCount = $record.'File Count'
+    if ($concealed -or $record.'Owner Display Name' -match $masked -or $record.'Owner Principal Name' -match $masked) {
+        $row.OwnerStatus = 'Concealed'
+    }
+    elseif ($record.'Owner Principal Name' -or $record.'Owner Display Name') {
+        $row.OwnerDisplayName = $record.'Owner Display Name'
+        $row.OwnerPrincipalName = $record.'Owner Principal Name'
+        $row.OwnerSource = 'SharePointSiteUsageDetail'
+        $row.OwnerStatus = 'Reported'
+    }
+}
+
+$byUrl = @{}
+foreach ($row in $rows) {
+    if (-not $row.SiteUrl) { continue }
+    $key = $row.SiteUrl.TrimEnd('/')
+    if ($byUrl.ContainsKey($key)) {
+        $row.IdentityStatus = 'Conflict'
+        $byUrl[$key].IdentityStatus = 'Conflict'
+        $coverage = 'Partial'
+    }
+    $byUrl[$key] = $row
+}
+if (-not $SkipDriveLookup -and !$searchSites) {
+    foreach ($row in $rows) {
+        if (-not $row.WebId -or $row.IdentityStatus -ne 'Verified' -or $row.IsDeleted -or $row.StorageSource -ne 'Unknown') { continue }
+        try {
+            $quota = (Invoke-SafeGraphRequest -Uri ('/v1.0/sites/' + $row.SiteId + '/drive?$select=quota') -Verbose:$false -WarningAction SilentlyContinue).quota
+            $row.StorageUsedMB = ConvertTo-SpoInventorySize -Bytes $quota.used
+            $row.StorageAllocatedMB = ConvertTo-SpoInventorySize -Bytes $quota.total
+            if ($quota) { $row.StorageSource = 'DefaultDriveQuota' }
+        }
+        catch {
+            $coverage = 'Partial'
+        }
+    }
+}
+
+if ($coverage -eq 'Partial') {
+    Write-Warning 'GraphCollectionIncomplete: SharePoint inventory is partial. Do not use it as a tenant-wide denominator.'
+}
+Write-Verbose "SharePoint inventory retained $($rows.Count) records. Excluded $excludedPersonal personal site records."
+foreach ($row in $rows) {
+    if ($usageUnsupported) { $row.ActivitySource = 'UnsupportedCloud' }
+    $row.InventoryStatus = $coverage
+    $row.ConcealedUsageRows = $concealedRows
+    $row.ExcludedPersonalRows = $excludedPersonal
+}
+$results = @($rows | Sort-Object -Property SiteUrl, SiteId)
 if ($OutputPath) {
-    $results | Export-Csv -Path $OutputPath -Encoding UTF8
+    $results | Export-Csv -LiteralPath $OutputPath -Encoding UTF8
     Write-Output "Exported SharePoint inventory ($($results.Count) sites) to $OutputPath"
 }
 else {

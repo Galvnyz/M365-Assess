@@ -83,7 +83,7 @@ For each emission site, the question is one of three things:
 
 ## Lock-down regression
 
-`tests/Behavior/Status-Emission-Audit.Tests.ps1` asserts the count of Review / Unknown / Skipped emissions stays at or below the current ceiling (37 / 39 / 33 as of 2026-12-18, #1050, #1123, #1124, #1150, #1151, #1141-#1143). The scan matches both `Status = 'X'` and the `-Status 'X'` parameter form, and leaves out the shared helpers that choose Unknown centrally from structured input (`Common/SecurityConfigHelper.ps1`, `Common/Get-CollectionCoverage.ps1`, `Orchestrator/Get-NotEvaluatedResult.ps1`). When a new per-site emission is added the test fails, forcing the contributor to:
+`tests/Behavior/Status-Emission-Audit.Tests.ps1` asserts the count of Review / Unknown / Skipped emissions stays at or below the current ceiling (39 / 41 / 33 as of 2026-12-19, including #1245 and milestone 65). The scan matches both `Status = 'X'` and the `-Status 'X'` parameter form, and leaves out the shared helpers that choose Unknown centrally from structured input (`Common/SecurityConfigHelper.ps1`, `Common/Get-CollectionCoverage.ps1`, `Orchestrator/Get-NotEvaluatedResult.ps1`). When a new per-site emission is added the test fails, forcing the contributor to:
 
 1. Justify the new emission (genuine limitation? collector bug?)
 2. Update this doc to add the new site to the audit catalogue
@@ -323,3 +323,21 @@ Review ceiling 37 → 38.
   externally") is not exposed by Microsoft Graph, so it can never be read here.
   It was a permanent Warning, which counted against the score on every tenant.
   It is now **Review** (a manual check), which is the one new literal Review.
+
+### SharePoint targeting, expiry and site inventory (December 2026, milestone 65)
+
+The audited ceilings increase from 38 to 39 for Review and from 39 to 41 for
+Unknown. Skipped stays at 33.
+
+- `Collaboration/Get-SharePointSecurityConfig.ps1` sets **Review** for
+  SPO-ACCESS-001 when an enabled policy has an application filter or resource
+  grouping whose SharePoint scope needs human confirmation. Missing policy
+  data follows the evidence gap path separately.
+- The same collector shares one **Unknown** assignment across SPO-SHARING-005
+  and SPO-SHARING-006. A missing or invalid enable flag, or an enabled setting
+  without a valid day count, leaves expiry unverified. The collector records
+  the specific gap and points to `Get-SPOTenant` for verification.
+- `Inventory/Get-SharePointInventory.ps1` initializes `OwnerStatus` to **Unknown**
+  until usage data supplies a reported contact or indicates concealment. The
+  scanner matches this inventory field by its suffix. It has no control score
+  and provides no evidence that a site lacks an owner.

@@ -18,7 +18,7 @@ Describe 'Invoke-SafeGraphRequest' {
             $warnings = @()
             try {
                 Invoke-SafeGraphRequest -Uri '/v1.0/users/11111111-1111-1111-1111-111111111111/licenseDetails?$filter=secret' -WarningVariable warnings -WarningAction SilentlyContinue
-            } catch { }
+            } catch { $_.Exception.Message | Should -Match 'sensitive raw response' }
             $warnings.Count | Should -Be 1
             [string]$warnings[0] | Should -Match 'GET /v1.0/users/\{id\}/licenseDetails; page=1; HTTP=403; code=Authorization_RequestDenied'
             [string]$warnings[0] | Should -Not -Match 'secret|11111111|sensitive|private'
@@ -114,6 +114,15 @@ Describe 'Invoke-SafeGraphRequest' {
             Mock Invoke-MgGraphRequest { @{value=@(1); '@odata.nextLink'='/v1.0/next'} }
             $result=Invoke-SafeGraphRequest -Uri '/v1.0/auditLogs/signIns' -FirstPageOnly -ExpectCollection
             $result.value.Count | Should -Be 1
+            $result.ContainsKey('@odata.nextLink') | Should -BeFalse
+            Should -Invoke Invoke-MgGraphRequest -Times 1 -Exactly
+        }
+
+        It 'returns an unfollowed continuation only on explicit collection page requests' {
+            Mock Invoke-MgGraphRequest { [PSCustomObject]@{ value = @(1); '@odata.nextLink' = '/v1.0/next' } }
+            $result = Invoke-SafeGraphRequest -Uri '/v1.0/start' -ExpectCollection -FirstPageOnly -IncludeNextLink
+            $result.'@odata.nextLink' | Should -Be '/v1.0/next'
+            { Invoke-SafeGraphRequest -Uri '/v1.0/start' -IncludeNextLink } | Should -Throw '*FirstPageOnly*'
             Should -Invoke Invoke-MgGraphRequest -Times 1 -Exactly
         }
 

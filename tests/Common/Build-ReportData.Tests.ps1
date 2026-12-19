@@ -72,6 +72,56 @@ Describe 'Build-ReportData' {
     }
 
     # ------------------------------------------------------------------
+    Context 'SharePoint sharing summary (#1265)' {
+        It 'reads each setting by exact base ID even with siblings first and numeric instance suffixes' {
+            $data = @{ 'sharepoint-config' = @(
+                New-Finding -CheckId 'SPO-SHARING-002.1' -CurrentValue 'True'
+                New-Finding -CheckId 'SPO-OD-002.1' -CurrentValue 'Sibling'
+                New-Finding -CheckId 'SPO-SHARING-004.2' -CurrentValue 'Specific people'
+                New-Finding -CheckId 'SPO-OD-001' -CurrentValue 'Existing guests only'
+                New-Finding -CheckId 'SPO-SHARING-001.12' -CurrentValue 'Anyone'
+            ) }
+            $cfg = (ConvertFrom-ReportDataJson (Build-ReportDataJson -SectionData $data)).sharepointConfig
+            $cfg.SharingLevel | Should -Be 'Anyone'
+            $cfg.OneDriveSharingLevel | Should -Be 'Existing guests only'
+            $cfg.DefaultLinkType | Should -Be 'Specific people'
+        }
+
+        It 'does not substitute siblings, malformed IDs or prefixed matches for missing sharing controls' {
+            $data = @{ 'sharepoint-config' = @(
+                New-Finding -CheckId 'SPO-SHARING-0010' -CurrentValue 'Wrong suffix'
+                New-Finding -CheckId 'SPO-SHARING-001.2.1' -CurrentValue 'Nested suffix'
+                New-Finding -CheckId 'SPO-ONEDRIVE-001' -CurrentValue 'Wrong family'
+                New-Finding -CheckId 'TEST-SPO-OD-001.1' -CurrentValue 'Wrong prefix'
+                New-Finding -CheckId 'SPO-OD-001.x' -CurrentValue 'Non-numeric suffix'
+            ) }
+            (ConvertFrom-ReportDataJson (Build-ReportDataJson -SectionData $data)).sharepointConfig | Should -BeNullOrEmpty
+        }
+
+        It 'preserves unknown and unsupported values without filling a missing setting' {
+            $data = @{ 'sharepoint-config' = @(
+                New-Finding -CheckId 'SPO-OD-001.1' -Status 'Unknown' -CurrentValue ''
+                New-Finding -CheckId 'SPO-SHARING-004' -Status 'Review' -CurrentValue 'Not available via API'
+            ) }
+            $cfg = (ConvertFrom-ReportDataJson (Build-ReportDataJson -SectionData $data)).sharepointConfig
+            $cfg.PSObject.Properties.Name | Should -Not -Contain 'SharingLevel'
+            $cfg.OneDriveSharingLevel | Should -Be 'Unknown'
+            $cfg.DefaultLinkType | Should -Be 'Not available via API'
+        }
+
+        It 'surfaces disagreement and coalesces equal records without relying on row order' {
+            $data = @{ 'sharepoint-config' = @(
+                New-Finding -CheckId 'SPO-SHARING-001.1' -CurrentValue 'Anyone'
+                New-Finding -CheckId 'SPO-SHARING-001.2' -CurrentValue 'Disabled'
+                New-Finding -CheckId 'SPO-OD-001.1' -CurrentValue 'Disabled'
+                New-Finding -CheckId 'SPO-OD-001.2' -CurrentValue 'Disabled'
+            ) }
+            $cfg = (ConvertFrom-ReportDataJson (Build-ReportDataJson -SectionData $data)).sharepointConfig
+            $cfg.SharingLevel | Should -Match '^Conflicting'
+            $cfg.OneDriveSharingLevel | Should -Be 'Disabled'
+        }
+    }
+
     Context 'headline frameworks (#963)' {
         It 'should emit an empty headlineFrameworks array by default' {
             # Pins the ConvertTo-Json null fixup: [string[]]@() serializes as null without it.

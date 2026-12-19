@@ -74,7 +74,20 @@ function Read-ReportSource {
     try {
         $file = Get-Item -LiteralPath $path -ErrorAction Stop
         if ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) { return }
+        # Keep scoped operational sources bounded in both report modes. Never
+        # embed or attach a truncated subset as if it were the complete table.
+        $reviewTable = $name -in '31b-SharePoint-Review.csv','31c-SharePoint-Changes.csv'
+        if ($reviewTable -and $file.Length -gt 32MB) {
+            $source.availability = 'Excluded'
+            $source.exclusionReason = 'SharePoint table exceeds 32 MiB. Repeat with fewer sites or libraries.'
+            return
+        }
         $rows = @(Import-Csv -LiteralPath $path -ErrorAction Stop)
+        if ($reviewTable -and $rows.Count -ne [int]$Entry.Items) {
+            $source.availability = 'Excluded'
+            $source.exclusionReason = 'SharePoint record count differs from the run summary. Recover the original table or repeat the same scope.'
+            return
+        }
         $source.rowCount = $rows.Count
         if ($rows.Count) { $source.headers = @($rows[0].PSObject.Properties.Name) }
         $source.availability = if ($rows.Count) { 'Available' } else { 'Empty' }

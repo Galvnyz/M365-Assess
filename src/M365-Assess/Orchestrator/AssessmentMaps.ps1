@@ -131,8 +131,8 @@ $collectorMap = [ordered]@{
         @{ Name = '28-Defender-CfgDetect';        Script = 'Security\Get-DefenderCfgDetectConfig.ps1';   Label = 'Config Detection'; RequiredServices = @('Graph') }
     )
     'Collaboration' = @(
-        @{ Name = '20-SharePoint-OneDrive'; Script = 'Collaboration\Get-SharePointOneDriveReport.ps1'; Label = 'SharePoint & OneDrive'; LicensedBy = 'SharePoint' }
-        @{ Name = '20b-SharePoint-Security-Config'; Script = 'Collaboration\Get-SharePointSecurityConfig.ps1'; Label = 'SharePoint Security Config'; LicensedBy = 'SharePoint' }
+        @{ Name = '20-SharePoint-OneDrive'; Script = 'Collaboration\Get-SharePointOneDriveReport.ps1'; Label = 'SharePoint & OneDrive'; RequiredServices = @('Graph'); LicensedBy = 'SharePoint' }
+        @{ Name = '20b-SharePoint-Security-Config'; Script = 'Collaboration\Get-SharePointSecurityConfig.ps1'; Label = 'SharePoint Security Config'; RequiredServices = @('Graph'); LicensedBy = 'SharePoint' }
         @{ Name = '21-Teams-Access';        Script = 'Collaboration\Get-TeamsAccessReport.ps1';         Label = 'Teams Access'; LicensedBy = 'Teams' }
         @{ Name = '21b-Teams-Security-Config'; Script = 'Collaboration\Get-TeamsSecurityConfig.ps1';    Label = 'Teams Security Config' }
         @{ Name = '21c-Forms-Security-Config'; Script = 'Collaboration\Get-FormsSecurityConfig.ps1'; Label = 'Forms Security Config' }
@@ -200,5 +200,6 @@ $dnsCollector = @{
         SectionModuleMap  = $sectionModuleMap
         CollectorMap      = $collectorMap
         DnsCollector      = $dnsCollector
+        ReviewSources     = @('31b-SharePoint-Review.csv','31c-SharePoint-Changes.csv')
     }
 }

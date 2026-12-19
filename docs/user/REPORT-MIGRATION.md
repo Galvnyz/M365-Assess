@@ -29,6 +29,7 @@ Open the HTML in a browser. The report works offline. A link to external guidanc
 | Findings table | **Explore** | Search, filter, sort, choose columns and export matching results. |
 | Finding detail and evidence | Open a result in **Explore** | Switch among **Finding**, **Evidence**, **Mappings** and **History**. |
 | Conditional Access policy inventory | **Conditional Access** | Compare coverage, review assignments by user, trace exceptions and preview report-only policies. |
+| SharePoint sharing and site evidence | [**SharePoint**](SHAREPOINT-REVIEW.md) | Inspect observed access paths, audience, data gaps and owner tasks. |
 | Compliance Overview and cross-reference matrix | **Compliance** | Choose a framework, inspect its profiles and controls or compare standards. |
 | Baseline drift and assessment trend | **Changes** | Review old and new observations, changed decisions and available snapshots. |
 | Coverage, errors and missing permissions | **Assessment → Collection** and **Permissions** | Investigate skipped, failed or partial collection and missing permissions. |

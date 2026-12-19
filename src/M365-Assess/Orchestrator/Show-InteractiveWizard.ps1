@@ -305,6 +305,9 @@ function Show-InteractiveWizard {
     if (!$PreSelectedReportMode) {
         $reportOptions['3'] = @{ Name = 'Lightweight'; Label = 'Lightweight report (keep source records and exports separate)'; Selected = $false }
     }
+    if ($selectedSections -match '^(All|Inventory|Collaboration)$' -and $PreSelectedReportMode -ne 'Legacy') {
+        $reportOptions['4'] = @{ Name = 'SharePointReview'; Label = 'SharePoint review (inventory and optional report folder or selected sites)'; Selected = $false }
+    }
     $reportStepDone = $false
     while (-not $reportStepDone) {
         Show-Header
@@ -349,6 +352,47 @@ function Show-InteractiveWizard {
     # ================================================================
     # Confirmation
     # ================================================================
+    if ($reportOptions['4'].Selected) {
+        Write-Host '  SharePoint review reads site metadata. Targeted permission reads are optional.' -ForegroundColor $cNormal
+        $reviewPath = ((Read-Host '  Local SharePoint report folder (Enter to skip)') ?? '').Trim()
+        Write-Host '  [P] Pick up to 25 sites from the inventory after collection.' -ForegroundColor $cNormal
+        Write-Host '  [1-25] Inspect that many eligible sites automatically, in site collection ID order.' -ForegroundColor $cNormal
+        Write-Host '  Or paste up to 25 site URLs or Graph site IDs, separated by spaces.' -ForegroundColor $cNormal
+        Write-Host '  Use the site address, e.g. https://contoso.sharepoint.com/sites/Finance. Omit page and sharing links.' -ForegroundColor $cMuted
+        # Split at a new address or composite ID so spaces in site names survive.
+        # Keep the complete selection for validation before collection.
+        $pickSites = $false
+        $inspectCount = 0
+        $siteIdPattern = '[a-z0-9.-]+,[a-f0-9-]{36},[a-f0-9-]{36}(?=\s|$)'
+        while ($true) {
+            $selection = ((Read-Host '  SharePoint sites (Enter to skip targeted reads)') ?? '').Trim()
+            $reviewTargets = @()
+            if (!$selection) { break }
+            if ($selection -eq 'P') {
+                $pickSites = $true
+                break
+            }
+            if ($selection -match '^[0-9]{1,2}$' -and [int]$selection -in 1..25) {
+                $inspectCount = [int]$selection
+                break
+            }
+            $reviewTargets = $selection -split "\s+(?=https?://|$siteIdPattern)"
+            if ($reviewTargets.Count -gt 25) {
+                Write-Host '  Select at most 25 sites. Enter the selection again.' -ForegroundColor $cError
+            } elseif ($reviewTargets -notmatch "^(https://|$siteIdPattern)") {
+                Write-Host '  Enter P, a number from 1 to 25, HTTPS site URLs or composite Graph site IDs.' -ForegroundColor $cError
+            } else { break }
+        }
+        $reviewUrls = @($reviewTargets -match '^https://')
+        $reviewIds = @($reviewTargets -notmatch '^https://')
+        $targetSummary = if ($pickSites) { 'Pick sites after inventory' }
+            elseif ($inspectCount) { "Automatic inspection (site limit $inspectCount)" }
+            elseif ($reviewTargets.Count) { "Selected sites ($($reviewTargets.Count))" }
+        $verifyPeople = (Read-Host '  Check owners and nested groups using Graph directory read access (y/N)') -eq 'y'
+        if ($targetSummary) {
+            $readSites = (Read-Host '  Also read site settings through an existing SharePoint Online Management Shell session (y/N)') -eq 'y'
+        }
+    }
     Show-Header
 
     $sectionDisplay = $selectedSections -join ', '
@@ -381,6 +425,10 @@ function Show-InteractiveWizard {
     if ($reportOptions['2'].Selected) { $reportModes += 'Quick Scan' }
     $reportDisplay = $reportModes -join ', '
     Write-Host "    Report:    $reportDisplay" -ForegroundColor $cNormal
+    if ($reportOptions['4'].Selected -and $targetSummary) {
+        Write-Host "    SharePoint: $targetSummary. Folders only. Requires Sites.Read.All." -ForegroundColor $cNormal
+        Write-Host '    Up to 500 items, 1000 requests or 120 seconds.' -ForegroundColor $cPrompt
+    }
     Write-Host ''
     Write-Host '  Press ENTER to begin, or Q to quit.' -ForegroundColor $cPrompt
     Write-Host '  > ' -ForegroundColor $cPrompt -NoNewline
@@ -400,6 +448,16 @@ function Show-InteractiveWizard {
     }
 
     # Report options
+    if ($reportOptions['4'].Selected) {
+        $wizardResult.SharePointReview = $true
+        if ($verifyPeople) { $wizardResult.SharePointResolveAccess = $true }
+        if ($pickSites) { $wizardResult.SharePointSelectSites = $true }
+        if ($inspectCount) { $wizardResult.SharePointInspectSites = $inspectCount }
+        if ($targetSummary -and $readSites) { $wizardResult.SharePointReadSitePolicy = $true }
+        if ($reviewPath) { $wizardResult.SharePointReportPath = $reviewPath }
+        if ($reviewUrls.Count) { $wizardResult.SharePointSiteUrl = $reviewUrls }
+        if ($reviewIds.Count) { $wizardResult.SharePointSiteId = $reviewIds }
+    }
     if ($reportOptions['1'].Selected) { $wizardResult['CompactReport'] = $true }
     if ($reportOptions['2'].Selected) { $wizardResult['QuickScan'] = $true }
 

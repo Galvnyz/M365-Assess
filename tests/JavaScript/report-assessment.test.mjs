@@ -118,6 +118,16 @@ function mount(t, data, start = {}) {
   return {document,calls,click,text:()=>document.body.textContent};
 }
 
+test('SharePoint shows the organization limit and link default separately, even with unavailable OneDrive', t => {
+  const data = fixture();
+  data.sharepointConfig = {SharingLevel:'Existing guests',OneDriveSharingLevel:'Unknown',DefaultLinkType:'Specific people'};
+  const ui = mount(t,data);
+  assert.match(ui.text(),/SharePoint external sharing limitExisting guests/);
+  assert.match(ui.text(),/OneDrive external sharing limitUnknown/);
+  assert.match(ui.text(),/Default link typeSpecific people/);
+  assert.match(ui.text(),/more restrictive/i);
+});
+
 test('S01 S06 · incomplete collector first, retained rows, sorted record to exact finding and copy',t=>{
   const ui=mount(t,fixture(),{tab:'collection'});
   assert.match(ui.document.querySelector('summary').textContent,/Policy/);

@@ -1,0 +1,123 @@
+# These functions share a single serial request budget and stopwatch between
+# permission, membership and ownership reads. Never log continuation URLs.
+function Get-ReviewGraphHost([string]$Environment) {
+    switch ($Environment) {
+        'Global'   { 'graph.microsoft.com' }
+        'USGov'    { 'graph.microsoft.us' }
+        'USGovDoD' { 'dod-graph.microsoft.us' }
+        'China'    { 'microsoftgraph.chinacloudapi.cn' }
+        default    { throw 'Unknown Graph cloud for this review.' }
+    }
+}
+
+# Convert only an HTTPS site address to a Graph site lookup. Validate the raw
+# segments before URI processing can collapse traversal or encoded separators.
+function ConvertTo-ReviewSiteAddress([string]$Value) {
+    $invalid = 'Enter a SharePoint HTTPS site URL without a page, sharing link, query or fragment.'
+    if ($Value.Length -gt 2048 -or
+        $Value -notmatch '^https://(?<server>[a-z0-9][a-z0-9-]{0,62}\.sharepoint(?:-mil)?\.(?:com|us|cn|de))(?::443)?(?<path>/[^\\?#\x00-\x1f]*)?\z') {
+        throw $invalid
+    }
+    $server = $Matches.server.ToLowerInvariant()
+    $path = [string]$Matches.path
+    if ($server -match '-(my|admin)\.' -or $path.Contains('//')) { throw $invalid }
+    if (!$path -or $path -eq '/') { return $server }
+    $segments = foreach ($raw in $path.Trim('/').Split('/')) {
+        $part = [uri]::UnescapeDataString($raw)
+        if ($part -ne $part.Trim() -or $part -in '.','..','personal','_layouts','_api','SitePages','Forms' -or
+            $part -match '[\\/:?#%\x00-\x1f\x7f]|\.(?:aspx?|html?)$') { throw $invalid }
+        [uri]::EscapeDataString($part)
+    }
+    return $server + ':/' + ($segments -join '/')
+}
+
+function Get-ReviewKey([string]$Value) {
+    [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Value)))
+}
+
+# Invoke-SafeGraphRequest discards successful pages on a later failure, and its
+# sampling mode removes nextLink. Reuse its retry policy while owning page boundaries
+# here, so each call counts and sensitive continuation URLs never reach diagnostics.
+function Read-ReviewGraph([string]$Uri) {
+    for ($attempt = 1; ; $attempt++) {
+        if ($budget.Clock.Elapsed.TotalSeconds -ge $MaxSeconds) { $budget.Stop = 'TimeLimit' }
+        if ($budget.Requests -ge $MaxRequests) { $budget.Stop = 'RequestLimit' }
+        if ($budget.Stop) { throw $budget.Stop }
+        if ((Get-MgContext -ErrorAction Stop).TenantId -ne $TenantId) {
+            $budget.Stop = 'TenantChanged'
+            throw 'TenantChanged'
+        }
+        $budget.Requests++
+        try {
+            return Invoke-MgGraphRequest -Method GET -Uri $Uri -ErrorAction Stop -Verbose:$false -Debug:$false -WarningAction SilentlyContinue
+        } catch [OperationCanceledException] {
+            $budget.Stop = 'Cancelled'
+            throw 'Cancelled'
+        } catch {
+            $delay = Get-GraphRetryDelay -ErrorRecord $_ -Attempt $attempt
+            if ($null -eq $delay) {
+                if ($_.Exception.Response.StatusCode -eq 403 -or $_.Exception.ResponseStatusCode -eq 403 -or $_.Exception.Message -match '\b403\b') { throw 'AccessDenied' }
+                throw 'RequestFailed'
+            }
+            if ($attempt -ge 3) {
+                if ($_.Exception.Response.StatusCode -eq 429 -or $_.Exception.Message -match '\b429\b') { $budget.Stop = 'Throttled'; throw 'Throttled' }
+                throw 'ServiceFailure'
+            }
+            if ($budget.Requests -ge $MaxRequests) { $budget.Stop = 'RequestLimit'; throw 'RequestLimit' }
+            if ($budget.Clock.Elapsed.TotalSeconds + $delay -ge $MaxSeconds) { $budget.Stop = 'TimeLimit'; throw 'TimeLimit' }
+            Start-Sleep -Seconds $delay
+        }
+    }
+}
+
+function Read-ReviewCollection([string]$Path, [string]$Fields, [int]$PageSize = 0) {
+    $uri = if ($Fields) { $Path + '?$select=' + $Fields } else { $Path }
+    if ($PageSize) { $uri += '&$top=' + $PageSize }
+    $visitedPages = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    while ($uri) {
+        if (-not $visitedPages.Add((Get-ReviewKey -Value $uri))) { throw 'UnsafeContinuation' }
+        $response = Read-ReviewGraph -Uri $uri
+        if ($response.value -isnot [Collections.IList]) { throw 'InvalidResponse' }
+        foreach ($record in $response.value) { $record }
+        $next = [string]$response.'@odata.nextLink'
+        if (-not $next) { break }
+        if ($next.StartsWith('/v1.0/')) { $next = 'https://' + $budget.GraphHost + $next }
+        $nextUri = $null
+        if (-not [uri]::TryCreate($next, [UriKind]::Absolute, [ref]$nextUri) -or
+            $nextUri.Scheme -ne 'https' -or $nextUri.Host -ne $budget.GraphHost -or -not $nextUri.IsDefaultPort -or
+            $nextUri.UserInfo -or $nextUri.Fragment -or [uri]::UnescapeDataString($nextUri.AbsolutePath) -cne $Path) {
+            throw 'UnsafeContinuation'
+        }
+        foreach ($pair in $nextUri.Query.TrimStart('?') -split '&') {
+            $key, $val = $pair -split '=', 2
+            $key = [uri]::UnescapeDataString($key)
+            if ($key -eq '$select' -and [uri]::UnescapeDataString($val) -ceq $Fields) { continue }
+            if ($key -eq '$top' -and $PageSize -and $val -eq [string]$PageSize) { continue }
+            if ($key -ne '$skiptoken' -or -not $val) { throw 'UnsafeContinuation' }
+        }
+        $uri = $Path + $nextUri.Query
+    }
+}
+
+# Directory keys are stable across sites in one tenant. Numeric SharePoint
+# principal IDs are scoped to a site collection. Neither is a display name.
+function Get-ReviewSubjectKey([string]$Tenant, [string]$Site, [string]$Type, [string]$Id) {
+    $tenantKey = ([guid]$Tenant).ToString()
+    if ($Type -eq 'SharePointGroup') {
+        $collection = if ($Site.Contains(',')) { $Site.Split(',')[1] } else { $Site }
+        if ($Id -match '^[1-9]\d{0,9}$') {
+            return Get-ReviewKey ("$tenantKey|$collection|sp|$Id".ToLowerInvariant())
+        }
+    }
+    $parsed = [guid]::Empty
+    if (![guid]::TryParseExact($Id,'D',[ref]$parsed) -or $parsed -eq [guid]::Empty) { return }
+    $family = if ($Type -eq 'SharePointGroup') { 'sharepoint' } else { 'directory' }
+    Get-ReviewKey "$tenantKey|$family|$parsed"
+}
+
+function Get-ReviewLabel([string]$Value) {
+    # Only approved aliases, owner names and group labels enter the private table.
+    if ($Value -and $Value.Length -le 96 -and $Value -match '^[\p{L}\p{N}][\p{L}\p{M}\p{N} .,\x27()&_-]*$') {
+        $Value
+    }
+}

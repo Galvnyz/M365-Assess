@@ -100,6 +100,8 @@ const ReportAssessment = (() => {
   }
   async function verify(src, file) {
     if (!src.canAttach || file.name !== src.fileName) throw Error('Choose the original file named ' + src.fileName + '.');
+    if (['31b-SharePoint-Review.csv','31c-SharePoint-Changes.csv'].includes(src.fileName) && file.size>32*1024*1024)
+      throw Error('SharePoint table exceeds 32 MiB. Repeat with fewer sites or libraries.');
     const bytes = await file.arrayBuffer();
     const digest = await hash(bytes);
     if (digest !== src.sha256.toLowerCase()) throw Error('File hash differs from the recorded source.');
@@ -582,7 +584,8 @@ function AssessmentTenant({model, navigate, overrides}) {
       {facts('Mailbox summary',data.mailboxSummary,'09-Mailbox-Summary.csv')}
       {facts('Mail flow',data.mailflowStats,'10-Mail-Flow.csv',{transportRules:'Enabled transport rules'})}
       {facts('SharePoint and OneDrive',data.sharepointConfig,'20b-SharePoint-Security-Config.csv',
-        {SharingLevel:'SharePoint sharing', OneDriveSharingLevel:'OneDrive sharing'})}
+        {SharingLevel:'SharePoint external sharing limit', OneDriveSharingLevel:'OneDrive external sharing limit', DefaultLinkType:'Default link type'},
+        data.sharepointConfig && 'The more restrictive organization or site limit applies. A default link type describes a sharing choice. Check actual permissions for access.') }
       {facts('Device compliance',data.deviceStats,'13-Device-Summary.csv')}
       {show('hybrid-sync') && facts('Hybrid sync',sync,hybrid?.entraOnly ? '01-Tenant-Info.csv' : '23-Hybrid-Sync.csv',
         {pwHashSync:'Password hash sync',entraOnly:'Entra only'},hybrid?.entraOnly && 'Only Entra-side synchronization data was supplied.')}

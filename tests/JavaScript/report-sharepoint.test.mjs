@@ -1,0 +1,209 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {createHash,webcrypto} from 'node:crypto';
+import {candidate,fixture} from './parity/candidate.mjs';
+
+const site = n => '12345678-0123-4567-89ab-' + n.toString().padStart(12,'0');
+const graph = n => 'example.sharepoint.com,' + site(n) + ',' + site(n+20);
+function source(name, records, id) {
+  const headers = [...new Set(records.flatMap(r=>Object.keys(r)))];
+  return {sourceId:'s'+id,fileName:name,section:'Collaboration',collector:'SharePoint',availability:'Available',
+    status:'Complete',headers,rowCount:records.length,rows:records.map(r=>headers.map(h=>String(r[h]??'')))};
+}
+function review(extra = []) {
+  const data = fixture();
+  data.assessedAt='2026-12-18T00:00:00Z';
+  const sites = source('31-SharePoint-Inventory.csv',[
+    {SiteId:graph(1),SiteName:'HR operations',SiteType:'Team site',OwnerDisplayName:'Team owner'},
+    {SiteId:graph(2),SiteName:'Legal workspace'},
+    {SiteId:graph(3),SiteName:'Archive',LastActivityDate:'2021-01-01',ActivitySource:'LastModified'},
+    {SiteId:graph(4),SiteName:'Employee handbook'},
+    {SiteId:graph(5),SiteName:'Other',IsDeleted:true},
+  ],1);
+  const grant = {Kind:'Grant',SiteId:site(1),PrincipalType:'EEEU',ScopeType:'Folder',ScopeId:'f1',
+    GrantId:'g1',Role:'Edit',ObservedAtUtc:'2026-12-10',Source:'Everyone snapshot'};
+  const rows = source('31b-SharePoint-Review.csv',[
+    grant,grant,{...grant,GrantId:'g2',PrincipalType:'Guest',Role:'Read'},
+    {Kind:'Policy',ObservedAtUtc:'2026-12-10',SiteId:site(1),SitePrivacy:'Private',RestrictedContentDiscovery:'True'},
+    {Kind:'Snapshot',ObservedAtUtc:'2026-12-10',SiteId:site(2),AnyoneLinks:3,UserCount:50,UniqueItems:77},
+    {Kind:'Label',ObservedAtUtc:'2026-12-10',SiteId:site(2),LabelCount:5},
+    {Kind:'Coverage',SiteId:site(3),Status:'Failed',Reason:'Read denied'},
+    {Kind:'Grant',SiteId:site(4),PrincipalType:'EEEU',Role:'Read',ScopeId:'w1',ScopeType:'Web',ObservedAtUtc:'2026-12-10'},
+    ...extra
+  ],2);
+  data.reportExtras={schemaVersion:'1.0',run:{includeReportSources:true},sources:[sites,rows],references:[]};
+  return data;
+}
+
+test('SharePoint keeps site evidence out of scored checks and traces a grant to its source',async t=>{
+  const data=review();
+  const {get,doc,wait,button,ReportModel}=await candidate(t,data,'#sharepoint');
+  assert.equal(get('main h1').textContent,'SharePoint Online');
+  assert.equal(doc.querySelectorAll('.spo-list button').length,4);
+  assert.equal(get('.spo-detail h2').textContent,'HR operations');
+  assert.match(get('.spo-detail').textContent,/Everyone except external users/);
+  assert.match(get('.spo-detail').textContent,/discovery/i);
+  assert.equal(doc.querySelectorAll('.spo-route').length,2);
+  assert.deepEqual(ReportModel.create(data).totals,ReportModel.create(fixture()).totals);
+  button('Record 1').click();
+  await wait(()=>get('main h3') && get('main').textContent.includes('Record 1 · 31b-SharePoint-Review.csv'));
+});
+
+test('co-occurrence is a review, unknown coverage stays visible, modification is not inactivity',async t=>{
+  const {get,wait,button,doc}=await candidate(t,review(),'#sharepoint');
+  button('Legal workspace').click();
+  await wait(()=>get('.spo-detail h2').textContent==='Legal workspace');
+  assert.match(get('.spo-detail').textContent,/different (items|files)/);
+  assert.match(get('.spo-detail').textContent,/3 Anyone links/);
+  button('without permission data').click();
+  await wait(()=>doc.querySelectorAll('.spo-list button').length===1);
+  assert.match(get('.spo-detail').textContent,/Read denied/);
+  assert.doesNotMatch(get('.spo-detail').textContent,/ownerless|inactive for/i);
+  button('sites in scope').click();
+  await wait(()=>button('Employee handbook'));
+  button('Employee handbook').click();
+  await wait(()=>get('.spo-detail h2').textContent==='Employee handbook');
+  assert.doesNotMatch(get('.spo-detail').textContent,/confirmed leak|broad edit|^Now/i);
+});
+
+test('Lightweight requires the correct local CSV and detaches it without retaining site rows',async t=>{
+  const data=review(), src=data.reportExtras.sources[0];
+  const bytes=Buffer.from([src.headers,...src.rows].map(row=>row.map(value=>'"'+value.replaceAll('"','""')+'"').join(',')).join('\n'));
+  src.sha256=createHash('sha256').update(bytes).digest('hex');
+  delete src.rows;
+  data.reportExtras.sources=[src];data.reportExtras.run.includeReportSources=false;
+  const {get,win,wait,button}=await candidate(t,data,'#sharepoint');
+  Object.defineProperty(win,'crypto',{value:webcrypto});
+  win.TextDecoder=TextDecoder;
+  const attach=buf=>{
+    const input=get('.spo-page input[type=file]');
+    Object.defineProperty(input,'files',{value:[{name:src.fileName,arrayBuffer:()=>buf}],configurable:true});
+    input.dispatchEvent(new win.Event('change',{bubbles:true}));
+  };
+  assert.doesNotMatch(get('main').textContent,/HR operations/);
+  attach(Buffer.from('bad'));
+  await wait(()=>get('main').textContent.includes('hash differs'));
+  attach(bytes);
+  await wait(()=>button('HR operations'));
+  assert.doesNotMatch(win.location.href,/HR operations|example.sharepoint/);
+  button('Detach').click();
+  await wait(()=>!button('HR operations'));
+});
+
+test('an oversized local review table is refused before reading or hashing it',async t=>{
+  const data=review(),src=data.reportExtras.sources[1];
+  src.sha256='b'.repeat(64);
+  delete src.rows;
+  data.reportExtras.sources=[src];data.reportExtras.run.includeReportSources=false;
+  const {get,win,wait}=await candidate(t,data,'#sharepoint');
+  let read=false;
+  const input=get('.spo-page input[type=file]');
+  Object.defineProperty(input,'files',{value:[{name:src.fileName,size:32*1024*1024+1,arrayBuffer:()=>{read=true;}}]});
+  input.dispatchEvent(new win.Event('change',{bubbles:true}));
+  await wait(()=>get('main').textContent.includes('exceeds 32 MiB'));
+  assert.equal(read,false);
+  assert.equal(get('.spo-list'),null);
+});
+
+test('no inventory gives the next collection step instead of a clean result',async t=>{
+  const {get}=await candidate(t,fixture(),'#sharepoint');
+  assert.match(get('main').textContent,/-SharePointReview/);
+  assert.doesNotMatch(get('main').textContent,/0 exposed|safe to deploy/i);
+});
+
+test('a working copy keeps one approved audience, expires it and isolates changes to scope or privilege',async t=>{
+  const data=review();
+  const {win,doc,button,wait,get}=await candidate(t,data,'#sharepoint');
+  const selected=async app=>{
+    app.button('Employee handbook').click();
+    await app.wait(()=>app.get('.spo-detail h2').textContent==='Employee handbook');
+  };
+  await selected({button,wait,get});
+  const fill=(name,value)=>{
+    const input=get('.spo-detail [name="'+name+'"]');
+    const type=input.localName==='select'?'change':'input';
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input),'value').set.call(input,value);
+    input.dispatchEvent(new win.Event(type,{bubbles:true}));
+  };
+  fill('profile','Published resource');
+  await wait(()=>get('input[name=approver]'));
+  fill('approver','Handbook lead');
+  fill('rationale','All staff need the handbook');
+  fill('expires','2099-12-31');
+  fill('owner','@handbook');
+  fill('notes','Only this assignment https://example.invalid/private?secret=token');
+  fill('ticket','H-215');
+  fill('status','Waiting for owner');
+  button('Save task').click();
+  await wait(()=>get('body').textContent.includes('Site task updated'));
+  assert.match(get('.spo-preview').textContent,/2099-12-31/);
+  assert.doesNotMatch(get('.spo-preview').textContent,/secret|private\?|HR operations|Legal workspace/);
+  let copied,blob;
+  Object.defineProperty(win.navigator,'clipboard',{value:{writeText:async text=>{copied=text;}}});
+  button('Copy ticket').click();
+  assert.equal(copied,get('.spo-preview').textContent);
+  assert.match(copied,/2026-12-10/);
+  assert.match(copied,/Owner question/);
+  assert.match(copied,/Impact and recovery/);
+  win.Blob=Blob;
+  win.URL.createObjectURL=b=>{blob=b;return 'blob:test';};
+  win.URL.revokeObjectURL=()=>{};
+  win.HTMLAnchorElement.prototype.click=()=>{};
+  button('Export this task').click();
+  const csv=await blob.text();
+  assert.match(csv,/"'@handbook"/);
+  assert.match(csv,/H-215/);
+  assert.doesNotMatch(csv,/secret|HR operations|Legal workspace/);
+  doc.documentElement.setAttribute('data-report-candidate','');
+  const script=doc.createElement('script');script.id='report-overrides';doc.body.appendChild(script);
+  const download=async name=>{
+    blob=null;
+    [...doc.querySelectorAll('button')].find(b=>b.textContent.trim()==='Export').click();
+    await wait(()=>button(name));
+    button(name).click();
+    await wait(()=>blob);
+    return blob.text();
+  };
+  const working=await download('Save working copy');
+  const saved=new win.DOMParser().parseFromString(working,'text/html').getElementById('report-overrides').textContent;
+  const state=JSON.parse(saved.replace(/^window.REPORT_OVERRIDES = /,'').slice(0,-1));
+  const opened=await candidate(t,data,'#sharepoint',state);
+  await selected(opened);
+  assert.match(opened.get('.spo-preview').textContent,/Intended access.*2099/);
+  assert.equal(opened.get('input[name=ticket]').value,'H-215');
+  assert.equal(opened.get('select[name=status]').value,'Waiting for owner');
+  const actions=await candidate(t,data,'#actions',state);
+  const task=actions.get('.spo-saved button');
+  assert.match(task.textContent,/Employee handbook.*H-215.*Waiting for owner/);
+  task.click();
+  await actions.wait(()=>actions.get('.spo-detail [name=ticket]')?.value==='H-215');
+  assert.equal(actions.get('.spo-detail h2').textContent,'Employee handbook');
+  assert.ok(actions.get('.spo-detail [name=ticket]').closest('details').open);
+  const expired=structuredClone(state);
+  Object.values(expired.siteReviews)[0].expires='2020-01-01';
+  const due=await candidate(t,data,'#sharepoint',expired);
+  await selected(due);
+  assert.match(due.get('.spo-preview').textContent,/expired/);
+  for(const [field,value] of [['Role','Edit'],['ScopeId','another-web'],['PrincipalType','Everyone']]) {
+    const fresh=review(), src=fresh.reportExtras.sources[1];
+    src.rows.at(-1)[src.headers.indexOf(field)]=value;
+    const changed=await candidate(t,fresh,'#sharepoint',state);
+    await selected(changed);
+    assert.equal(changed.get('input[name=ticket]').value,'');
+    assert.doesNotMatch(changed.get('.spo-preview').textContent,/H-215|Handbook lead|Intended access/);
+  }
+  const finalized=await download('Finalize');
+  assert.doesNotMatch(finalized,/H-215|Handbook lead|siteReviews|Only this assignment/);
+});
+
+test('does not merge concealed, personal or foreign-tenant evidence into a matched site',async t=>{
+  const grant={Kind:'Grant',SiteId:site(1),ScopeId:'hidden',PrincipalType:'Everyone',Role:'Edit',ObservedAtUtc:'2026-12-12'};
+  const data=review([{...grant,TenantId:site(123)},{...grant,IdentityStatus:'Concealed'},{...grant,IsPersonalSite:true},{Kind:'Coverage',Reason:'PersonalSite',SiteId:site(7)}]);
+  data.tenant[0].TenantId=site(456);
+  const {get,doc,button,wait}=await candidate(t,data,'#sharepoint');
+  assert.equal(doc.querySelectorAll('.spo-route').length,2);
+  assert.equal(doc.querySelectorAll('.spo-list button').length,4);
+  button('Check coverage').click();
+  await wait(()=>get('.spo-sources')?.textContent.includes('2 unmatched'));
+  assert.match(get('.spo-sources').textContent,/3 deleted or personal/);
+});

@@ -99,7 +99,11 @@ function CaCoverage({directory={},accounts,inventory,preview,previewSwitch,navig
       if (['Users','Groups','Roles'].includes(kind) && !CaAnalysis.all([id]) && id !== 'GuestsOrExternalUsers')
         assignments.set(kind+'|'+id,kind.slice(0,-1)+' · '+label(id));
     }
-    for (const id of [...p.d.includeApps,...p.d.excludeApps]) if (!CaAnalysis.all([id])) apps.add(id);
+    // All and Office 365 can target SharePoint without its ID appearing anywhere in the snapshot.
+    if (p.appPolicy) apps.add(CaAnalysis.sharePointId);
+    for (const id of [...p.d.includeApps,...p.d.excludeApps]) {
+      if (!CaAnalysis.all([id]) && !CaAnalysis.has([CaAnalysis.sharePointId],id)) apps.add(id);
+    }
     for (const id of [...p.d.platforms,...p.d.excludePlatforms]) if (!CaAnalysis.all([id])) platforms.add(id);
     for (const id of [...p.d.locations,...p.d.excludeLocations]) if (!CaAnalysis.all([id])) locations.add(id);
   }
@@ -451,7 +455,9 @@ function ConditionalAccessPage({model,navigate,route}) {
         <p>For legacy clients, each account counts once per client. The report checks for an explicit block first, then for a mandatory requirement that basic authentication cannot satisfy.
           A limited or unresolved rule does not establish a block across the selection. <a href="https://learn.microsoft.com/en-us/entra/identity/conditional-access/concept-conditional-access-conditions#client-apps" target="_blank" rel="noopener noreferrer">Microsoft’s client app guidance</a> explains basic authentication.</p>
         <p>Each exclusion applies within one policy. The analysis checks common client types, app IDs, platform and risk selections, and direct assignments.
-          It treats unresolved group, role, guest, location and device conditions as possible intersections. App suites are compared by recorded identifier.
+          It treats unresolved group, role, guest, location and device conditions as possible intersections.
+          Office 365 includes SharePoint Online. The SharePoint resource filter checks both direct and suite assignments, including exclusions.
+          Other suite members are compared by recorded identifier.
           Authentication strengths count toward MFA only for recognized built-in MFA strengths or an explicit MFA requirement.</p>
         <p>Use <a href="https://learn.microsoft.com/en-us/entra/identity/conditional-access/what-if-tool" target="_blank" rel="noopener noreferrer">Entra What If</a> for a specific sign-in.
           Review <a href="https://learn.microsoft.com/en-us/entra/identity/conditional-access/concept-conditional-access-policies" target="_blank" rel="noopener noreferrer">policy evaluation</a> before changing access.</p>

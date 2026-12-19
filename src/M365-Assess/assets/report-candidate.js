@@ -570,8 +570,8 @@ function whyItMatters(f, fallback = 'This control maps to hardening guidance acr
   if (id.startsWith('DNS-MX') || id.startsWith('DNS-')) return 'DNS misconfiguration is invisible to most M365 admins but shapes the entire inbound mail-security posture. SPF/DKIM/DMARC + MX hygiene is the foundation that Defender for Office sits on top of.';
 
   // ---- SharePoint / OneDrive (registry uses SPO- prefix, not SHAREPOINT-) ----
-  if (id.startsWith('SPO-SHARING') || id.startsWith('SPO-B2B')) return 'External sharing scope (Anyone, New & Existing Guests, Existing, Only People) controls how SharePoint links can be shared. Anyone-links are public URLs that are forwarded, indexed, and outlive employment.';
-  if (id.startsWith('SPO-SITE') || id.startsWith('SPO-ACCESS') || id.startsWith('SPO-CUIACCESS')) return 'Per-site sharing settings can override tenant defaults — a single team site with permissive sharing leaks data even when the tenant default is strict.';
+  if (id.startsWith('SPO-SHARING') || id.startsWith('SPO-B2B') || id.startsWith('SPO-OD-')) return 'Anyone links can be forwarded and opened without signing in. Organization links require a signed-in member. Microsoft 365 can redeem organization links automatically for recipients. Creating either link alone does not make the item searchable for everyone or prove that Copilot returned it. Check direct and group grants separately.';
+  if (id.startsWith('SPO-SITE') || id.startsWith('SPO-CUIACCESS')) return 'The more restrictive of the organization and site settings limits external sharing. Check the default link choice separately. Existing external links suspended by an organization-wide sharing ban can work again when sharing resumes.';
   if (id.startsWith('SPO-SCRIPT') || id.startsWith('SPO-SWAY')) return 'Custom scripts on modern sites enable XSS and OAuth-phishing pivots. Disable except where SharePoint Designer or PnP customisation is genuinely required.';
   if (id.startsWith('SPO-SYNC') || id.startsWith('SPO-OD')) return 'OneDrive sync clients can pull tenant data to unmanaged personal devices. Domain-restricted sync + block sync from non-Entra-joined devices closes the easiest exfiltration path.';
   if (id.startsWith('SPO-MALWARE') || id.startsWith('SPO-VERSIONING') || id.startsWith('SPO-LOOP') || id.startsWith('SPO-AUTH') || id.startsWith('SPO-SESSION')) return 'SharePoint platform settings (malware quarantine, version retention, Loop component access, idle timeout) are the secondary controls that catch what the primary sharing policy misses.';
@@ -633,6 +633,7 @@ const pageLabels = {
   actions: 'Actions',
   explore: 'Explore',
   'conditional-access': 'Conditional Access',
+  sharepoint: 'SharePoint',
   compliance: 'Compliance',
   changes: 'Changes',
   assessment: 'Assessment'
@@ -1187,7 +1188,10 @@ function ActionsPage(props) {
     className: "work-plan"
   }, /*#__PURE__*/React.createElement("div", {
     className: "plan-heading"
-  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("h1", null, "Remediation plan"), /*#__PURE__*/React.createElement("p", null, "Assign owners and adjust timing here. Save a working copy to keep your changes.")), /*#__PURE__*/React.createElement("div", {
+  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("h1", null, "Remediation plan"), /*#__PURE__*/React.createElement(SpoEntry, {
+    model: props.model,
+    navigate: props.navigate
+  }), /*#__PURE__*/React.createElement(SpoSavedWork, props), /*#__PURE__*/React.createElement("p", null, "Assign owners and adjust timing here. Save a working copy to keep your changes.")), /*#__PURE__*/React.createElement("div", {
     className: "plan-views",
     role: "group",
     "aria-label": "Plan view"
@@ -1482,6 +1486,7 @@ const ReportAssessment = (() => {
   }
   async function verify(src, file) {
     if (!src.canAttach || file.name !== src.fileName) throw Error('Choose the original file named ' + src.fileName + '.');
+    if (['31b-SharePoint-Review.csv', '31c-SharePoint-Changes.csv'].includes(src.fileName) && file.size > 32 * 1024 * 1024) throw Error('SharePoint table exceeds 32 MiB. Repeat with fewer sites or libraries.');
     const bytes = await file.arrayBuffer();
     const digest = await hash(bytes);
     if (digest !== src.sha256.toLowerCase()) throw Error('File hash differs from the recorded source.');
@@ -2380,9 +2385,10 @@ function AssessmentTenant({
   }, facts('Mailbox summary', data.mailboxSummary, '09-Mailbox-Summary.csv'), facts('Mail flow', data.mailflowStats, '10-Mail-Flow.csv', {
     transportRules: 'Enabled transport rules'
   }), facts('SharePoint and OneDrive', data.sharepointConfig, '20b-SharePoint-Security-Config.csv', {
-    SharingLevel: 'SharePoint sharing',
-    OneDriveSharingLevel: 'OneDrive sharing'
-  }), facts('Device compliance', data.deviceStats, '13-Device-Summary.csv'), show('hybrid-sync') && facts('Hybrid sync', sync, hybrid?.entraOnly ? '01-Tenant-Info.csv' : '23-Hybrid-Sync.csv', {
+    SharingLevel: 'SharePoint external sharing limit',
+    OneDriveSharingLevel: 'OneDrive external sharing limit',
+    DefaultLinkType: 'Default link type'
+  }, data.sharepointConfig && 'The more restrictive organization or site limit applies. A default link type describes a sharing choice. Check actual permissions for access.'), facts('Device compliance', data.deviceStats, '13-Device-Summary.csv'), show('hybrid-sync') && facts('Hybrid sync', sync, hybrid?.entraOnly ? '01-Tenant-Info.csv' : '23-Hybrid-Sync.csv', {
     pwHashSync: 'Password hash sync',
     entraOnly: 'Entra only'
   }, hybrid?.entraOnly && 'Only Entra-side synchronization data was supplied.'), facts('Active Directory security', hybrid?.entraOnly ? null : {
@@ -3668,7 +3674,10 @@ function Briefing({
     priorities,
     lane,
     openFinding
-  }))), showCard('briefing-stats') && /*#__PURE__*/React.createElement("section", null, /*#__PURE__*/React.createElement("div", {
+  }))), showCard('briefing-stats') && /*#__PURE__*/React.createElement("section", null, /*#__PURE__*/React.createElement(SpoEntry, {
+    model,
+    navigate
+  }), /*#__PURE__*/React.createElement("div", {
     className: "brief-heading"
   }, /*#__PURE__*/React.createElement("h2", null, "Assessment results"), /*#__PURE__*/React.createElement("button", {
     className: "shell-link",
@@ -3742,6 +3751,16 @@ const CaAnalysis = (() => {
   const same = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
   const has = (xs, x) => xs.some(v => same(v, x));
   const all = xs => has(xs, 'all');
+  // Office 365 explicitly contains SharePoint Online. Avoid assuming that
+  // selecting the whole suite is equivalent to selecting this one member.
+  const sharePointId = '00000003-0000-0ff1-ce00-000000000000';
+  const targetsApp = (ids, id) => all(ids) || has(ids, id) || same(id, sharePointId) && has(ids, 'Office365');
+  const unknownGroup = id => !has(['All', 'Office365', 'MicrosoftAdminPortals'], id) && !/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(id);
+  function appsIntersect(a, b) {
+    if (all(a.excludeApps) || all(b.excludeApps)) return false;
+    if (all(a.includeApps) && all(b.includeApps)) return true;
+    return [...a.includeApps, ...b.includeApps].some(id => !same(id, 'All') && targetsApp(a.includeApps, id) && targetsApp(b.includeApps, id) && !targetsApp(a.excludeApps, id) && !targetsApp(b.excludeApps, id));
+  }
   const ids = ['includeApps', 'excludeApps', 'clients', 'platforms', 'excludePlatforms', 'locations', 'excludeLocations', 'signInRisk', 'userRisk', 'controls', 'terms', 'custom', 'contexts', 'userActions'];
   const fields = audiences.flatMap(k => ['include' + k, 'exclude' + k]);
   const clientKeys = Object.keys(clients);
@@ -3825,7 +3844,7 @@ const CaAnalysis = (() => {
     const names = new Map(),
       policies = [],
       seen = new Set();
-    const label = id => names.get(id.toLowerCase()) || id;
+    const label = id => same(id, sharePointId) ? 'SharePoint Online' : same(id, 'Office365') ? 'Office 365' : names.get(id.toLowerCase()) || id;
     const result = {
       src,
       table,
@@ -3881,9 +3900,15 @@ const CaAnalysis = (() => {
       reasons.push(subject ? 'Membership needs verification' : 'Selected identities');
     }
     for (const [name, include, exclude, value] of [['apps', d.includeApps, d.excludeApps, app], ['platforms', d.platforms, d.excludePlatforms, platform]]) {
-      if (value && has(exclude, value)) out = 'Excluded ' + name + ' · ' + label(value);
+      const matches = name === 'apps' ? targetsApp : has;
+      if (value && matches(exclude, value)) out = 'Excluded ' + name + ' · ' + label(value);
+      if (name === 'apps' && same(value, sharePointId) && !out && (exclude.some(unknownGroup) || !matches(include, value) && include.some(unknownGroup))) {
+        reasons.push('Verify whether the resource grouping includes SharePoint Online');
+        continue;
+      }
+      if (name === 'apps' && same(value, 'Office365') && has(exclude, sharePointId)) reasons.push('SharePoint Online excluded from the selected suite');
       if (include.length && !all(include)) {
-        if (value && !has(include, value)) return describeMismatch ? {
+        if (value && !matches(include, value)) return describeMismatch ? {
           outside: 'Selected ' + name.slice(0, -1) + ' · ' + label(value) + '. This policy targets ' + names(include) + '.'
         } : null;
         if (!value) reasons.push('Selected ' + name + ' · ' + names(include));
@@ -3947,7 +3972,7 @@ const CaAnalysis = (() => {
     const a = p.d,
       b = q.d;
     const shared = p.clientList.filter(c => q.clientList.includes(c));
-    if (!shared.length || !intersect(a.includeApps, b.includeApps, a.excludeApps, b.excludeApps) || !intersect(a.platforms, b.platforms, a.excludePlatforms, b.excludePlatforms) || !intersect(a.signInRisk, b.signInRisk) || !intersect(a.userRisk, b.userRisk)) return null;
+    if (!shared.length || !appsIntersect(a, b) || !intersect(a.platforms, b.platforms, a.excludePlatforms, b.excludePlatforms) || !intersect(a.signInRisk, b.signInRisk) || !intersect(a.userRisk, b.userRisk)) return null;
     for (const [one, two] of [[p, q], [q, p]]) {
       if (one.included.every(({
         kind,
@@ -4043,7 +4068,8 @@ const CaAnalysis = (() => {
     has,
     intersect,
     legacy,
-    unsupported
+    unsupported,
+    sharePointId
   };
 })();
 
@@ -6458,7 +6484,11 @@ function ChangesPage({
     className: "changes-page"
   }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("p", {
     className: "eyebrow"
-  }, "Baseline comparison"), /*#__PURE__*/React.createElement("h1", null, "Changes")), /*#__PURE__*/React.createElement(ChangeHeading, {
+  }, "Baseline comparison"), /*#__PURE__*/React.createElement("h1", null, "Changes")), /*#__PURE__*/React.createElement(SpoEntry, {
+    model: model,
+    navigate: navigate,
+    view: "changes"
+  }), /*#__PURE__*/React.createElement(ChangeHeading, {
     drift: drift
   }), drift && !drift.unsupported && Array.isArray(drift.changes) && (all.length === 0 ? /*#__PURE__*/React.createElement("p", {
     className: "card"
@@ -7667,7 +7697,11 @@ function CaCoverage({
     } of [...p.included, ...p.excluded]) {
       if (['Users', 'Groups', 'Roles'].includes(kind) && !CaAnalysis.all([id]) && id !== 'GuestsOrExternalUsers') assignments.set(kind + '|' + id, kind.slice(0, -1) + ' · ' + label(id));
     }
-    for (const id of [...p.d.includeApps, ...p.d.excludeApps]) if (!CaAnalysis.all([id])) apps.add(id);
+    // All and Office 365 can target SharePoint without its ID appearing anywhere in the snapshot.
+    if (p.appPolicy) apps.add(CaAnalysis.sharePointId);
+    for (const id of [...p.d.includeApps, ...p.d.excludeApps]) {
+      if (!CaAnalysis.all([id]) && !CaAnalysis.has([CaAnalysis.sharePointId], id)) apps.add(id);
+    }
     for (const id of [...p.d.platforms, ...p.d.excludePlatforms]) if (!CaAnalysis.all([id])) platforms.add(id);
     for (const id of [...p.d.locations, ...p.d.excludeLocations]) if (!CaAnalysis.all([id])) locations.add(id);
   }
@@ -8358,7 +8392,7 @@ function ConditionalAccessPage({
     href: "https://learn.microsoft.com/en-us/entra/identity/conditional-access/concept-conditional-access-conditions#client-apps",
     target: "_blank",
     rel: "noopener noreferrer"
-  }, "Microsoft’s client app guidance"), " explains basic authentication."), /*#__PURE__*/React.createElement("p", null, "Each exclusion applies within one policy. The analysis checks common client types, app IDs, platform and risk selections, and direct assignments. It treats unresolved group, role, guest, location and device conditions as possible intersections. App suites are compared by recorded identifier. Authentication strengths count toward MFA only for recognized built-in MFA strengths or an explicit MFA requirement."), /*#__PURE__*/React.createElement("p", null, "Use ", /*#__PURE__*/React.createElement("a", {
+  }, "Microsoft’s client app guidance"), " explains basic authentication."), /*#__PURE__*/React.createElement("p", null, "Each exclusion applies within one policy. The analysis checks common client types, app IDs, platform and risk selections, and direct assignments. It treats unresolved group, role, guest, location and device conditions as possible intersections. Office 365 includes SharePoint Online. The SharePoint resource filter checks both direct and suite assignments, including exclusions. Other suite members are compared by recorded identifier. Authentication strengths count toward MFA only for recognized built-in MFA strengths or an explicit MFA requirement."), /*#__PURE__*/React.createElement("p", null, "Use ", /*#__PURE__*/React.createElement("a", {
     href: "https://learn.microsoft.com/en-us/entra/identity/conditional-access/what-if-tool",
     target: "_blank",
     rel: "noopener noreferrer"
@@ -8578,7 +8612,7 @@ function DeliveryMenu(props) {
     className: "delivery"
   }, /*#__PURE__*/React.createElement("h2", null, "Export report"), privateRun && /*#__PURE__*/React.createElement("strong", {
     className: "shell-warning"
-  }, "Full copies retain embedded source records and exports. Keep these files private."), lightweight && /*#__PURE__*/React.createElement("p", null, "Lightweight copies include all findings. Source files and exports stay separate. Keep these files private."), /*#__PURE__*/React.createElement("h3", null, "Continue working"), /*#__PURE__*/React.createElement("p", null, "Working copies include your notes, assignments, decisions and preferences. Finalize keeps decisions, visibility and lane changes. Hidden content remains in the file."), blocked && /*#__PURE__*/React.createElement("p", {
+  }, "Full copies retain embedded source records and exports. Keep these files private."), lightweight && /*#__PURE__*/React.createElement("p", null, "Lightweight copies include all findings. Source files and exports stay separate. Keep these files private."), /*#__PURE__*/React.createElement("h3", null, "Continue working"), /*#__PURE__*/React.createElement("p", null, "Working copies include your notes, assignments, decisions and preferences. Finalize keeps check decisions, visibility and lane changes. It removes private SharePoint tasks and approvals. Hidden content remains in the file."), blocked && /*#__PURE__*/React.createElement("p", {
     role: "alert"
   }, "Cannot save copies with unverified private content."), /*#__PURE__*/React.createElement("div", {
     className: "flex"
@@ -10707,6 +10741,1513 @@ function ReportSearch({
     className: "muted"
   }, "Use ↑ and ↓ to move between results and Enter to open."));
 }
+
+// State stays in the report navigation stack. No filters, IDs or notes in the URL.
+const spoLanes = ['Now', 'Next', 'Verify', 'Review'];
+const spoDate = row => row.ObservedAtUtc?.slice(0, 10) || (row.GeneratedUtc ? 'Generated ' + row.GeneratedUtc.slice(0, 10) : row.ReportRefreshDate?.slice(0, 10) || 'Date unknown');
+function SpoRecord({
+  row,
+  navigate
+}) {
+  return /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => navigate('assessment', {
+      tab: 'sources',
+      ...row.ref
+    })
+  }, "Record ", row.ref.ordinal, /*#__PURE__*/React.createElement("span", {
+    className: "sr"
+  }, " · ", row.Source || row.Kind), " →");
+}
+function SpoSources({
+  model,
+  review,
+  refresh,
+  navigate
+}) {
+  const [message, tell] = useState('');
+  const {
+    tables,
+    notes,
+    unmatched,
+    excluded
+  } = review;
+  const summary = useMemo(() => {
+    const counts = new Map();
+    const table = tables.find(t => t.src.fileName === SharePointReview.names[1]);
+    if (!table?.rows) return [];
+    const index = Object.fromEntries(table.src.headers.map((k, i) => [k, i]));
+    for (const row of table.rows) {
+      const status = row[index.Status] || 'Unspecified';
+      const kind = row[index.ReportType] || row[index.Kind] || 'Review';
+      const key = kind + ' · ' + status;
+      counts.set(key, (counts.get(key) || 0) + 1);
+    }
+    return [...counts].sort(([a], [b]) => a.localeCompare(b));
+  }, [tables]);
+  async function attach(event, src) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    try {
+      const rows = await ReportAssessment.verify(src, file);
+      ReportAssessment.attached(model).set(src.sourceId, rows);
+      tell('Original CSV verified locally. Reloading clears attached records.');
+      refresh();
+    } catch (e) {
+      tell(e.message);
+    }
+  }
+  return /*#__PURE__*/React.createElement(React.Fragment, null, tables.map(({
+    src,
+    local,
+    rows,
+    error
+  }) => /*#__PURE__*/React.createElement("div", {
+    key: src.sourceId,
+    className: "spo-source"
+  }, /*#__PURE__*/React.createElement("strong", null, src.fileName), rows ? /*#__PURE__*/React.createElement(React.Fragment, null, rows.length, " records · ", src.status, /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => navigate('assessment', {
+      tab: 'sources',
+      sourceId: src.sourceId
+    })
+  }, "View original records →")) : error || (src.canAttach ? 'Choose the original CSV for local hash verification.' : src.exclusionReason || src.state), local ? /*#__PURE__*/React.createElement("button", {
+    className: "btn",
+    onClick: () => {
+      ReportAssessment.attached(model).delete(src.sourceId);
+      tell('File detached.');
+      refresh();
+    }
+  }, "Detach file") : !rows && !error && src.canAttach && /*#__PURE__*/React.createElement("input", {
+    type: "file",
+    accept: ".csv",
+    "aria-label": 'Choose ' + src.fileName,
+    onChange: e => attach(e, src)
+  }))), message && /*#__PURE__*/React.createElement("p", {
+    role: "status"
+  }, message), !!summary.length && /*#__PURE__*/React.createElement("details", null, /*#__PURE__*/React.createElement("summary", null, "Review records by source and status"), /*#__PURE__*/React.createElement("p", null, "These are normalized records. Several records may describe one site, person or permission."), summary.map(([key, n]) => /*#__PURE__*/React.createElement("p", {
+    key: key
+  }, /*#__PURE__*/React.createElement("b", null, n.toLocaleString()), " · ", key))), !!(unmatched || excluded) && /*#__PURE__*/React.createElement("p", null, unmatched, " unmatched or concealed records · ", excluded, " deleted or personal records excluded."), notes.slice(0, 20).map((row, i) => /*#__PURE__*/React.createElement("div", {
+    key: i,
+    className: "spo-source"
+  }, /*#__PURE__*/React.createElement("b", null, row.Status), row.Reason, " ", row.NextStep, /*#__PURE__*/React.createElement(SpoRecord, {
+    row,
+    navigate
+  }))), notes.length > 20 && /*#__PURE__*/React.createElement("p", null, notes.length - 20, " additional notices in the original review records."));
+}
+// Scope decisions to a single permission. A new role, audience, grant or
+// granting group gets its own review even when the site and reason match.
+function spoTaskKey(site, reason, row) {
+  return JSON.stringify([site.id, reason.code, ...(row ? [row.ReportType || row.Source, row.WebId, row.LibraryId, row.ScopeId, row.ScopeType, row.GrantId, row.PrincipalType, row.PrincipalId, row.ParentId, row.ParentScopeId, row.Role, row.LinkScope, row.LinkType, row.ExpiresUtc, row.Inheritance] : [])]);
+}
+// Match saved work to current, available evidence before showing a task.
+// Avoid exposing details from stale overrides or a detached Lightweight file.
+function SpoSavedWork({
+  model,
+  overrides,
+  navigate
+}) {
+  const [limit, more] = useState(10);
+  const reviews = overrides.siteReviews;
+  const tasks = useMemo(() => {
+    if (!reviews || !Object.keys(reviews).length) return [];
+    const found = new Map();
+    const sites = SharePointReview.build(model).sites;
+    sites.forEach((site, i) => {
+      for (const reason of site.reason) {
+        const grants = reason.evidence.filter(r => r.Kind === 'Grant');
+        for (const row of grants.length ? grants : [null]) {
+          const id = spoTaskKey(site, reason, row);
+          const item = reviews[id];
+          if (!item || found.has(id)) continue;
+          const target = {
+            spoSite: site.id,
+            spoReason: reason.code,
+            spoIndex: Math.floor(i / 20),
+            spoTask: id
+          };
+          found.set(id, {
+            id,
+            item,
+            target,
+            title: site.title,
+            reason: reason.title,
+            role: row?.Role
+          });
+        }
+      }
+    });
+    return [...found.values()];
+  }, [model, reviews]);
+  if (!tasks.length) return null;
+  return /*#__PURE__*/React.createElement("details", {
+    className: "spo-saved"
+  }, /*#__PURE__*/React.createElement("summary", null, "Saved SharePoint tasks (", tasks.length, ")"), /*#__PURE__*/React.createElement("p", null, "Based on the available site evidence. Task status does not verify a permission change."), tasks.slice(0, limit).map(({
+    id,
+    item,
+    target,
+    title,
+    reason,
+    role
+  }) => /*#__PURE__*/React.createElement("div", {
+    key: id
+  }, /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => navigate('sharepoint', target)
+  }, [title, reason, role, item.owner, item.ticket, item.status || 'Open'].filter(Boolean).join(' · '), " →"))), tasks.length > limit && /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => more(limit + 10)
+  }, "More site tasks"));
+}
+function spoInstructions(site, reason, row) {
+  const admin = site.access.owners.channel ? 'Teams administrator' : 'SharePoint administrator';
+  const group = row && SpoAccess.isGroup(row);
+  const role = ['owner', 'backup', 'ownerGap'].includes(reason.code) ? admin : reason.code === 'overlap' ? 'Site owner and compliance team' : reason.code === 'membership' || group ? 'Group owner and site owner' : site.access.owners.channel ? 'Channel owner' : 'Site owner';
+  const question = {
+    wide: 'Which group needs to edit this scope, and who only needs Read?',
+    broad: 'Is this permission intended for everyone in the recorded audience?',
+    external: 'Who sponsors this partner, and which of the recorded access paths are still required?',
+    anyone: 'Who needs this link, and can named recipients replace anonymous access?',
+    overlap: 'Do the links and sensitivity labels apply to the same items?',
+    owner: 'Who can accept responsibility for this workspace and act as backup?',
+    ownerGap: 'Can you verify the current owners and their account states?',
+    backup: 'Who can act if the current owner is unavailable?',
+    stale: 'Is the workspace still in use, and what retention requirements apply?',
+    membership: 'Can you provide the dated membership list for this group and its nested groups?'
+  }[reason.code] || 'Can you confirm the intended audience and supply recent evidence for this scope?';
+  const location = site.access.owners.channel ? 'Check this channel in Teams and its site in SharePoint.' : group ? 'Check the granting scope in SharePoint, then verify the group in Entra or SharePoint.' : 'Review the granting scope in SharePoint and the group membership in Entra or Teams.';
+  const impact = 'Changing a group can affect other resources. Record the original role, test with an intended user and be ready to restore approved access.';
+  return {
+    role,
+    question,
+    location,
+    impact
+  };
+}
+function SpoPlan({
+  site,
+  reason,
+  ...props
+}) {
+  const paths = reason.evidence.filter(r => r.Kind === 'Grant');
+  const [index, select] = useState(() => Math.max(0, paths.findIndex(r => spoTaskKey(site, reason, r) === props.route.spoTask)));
+  const row = paths[index] || paths[0];
+  const taskKey = spoTaskKey(site, reason, row);
+  const saved = props.overrides.siteReviews?.[taskKey];
+  return /*#__PURE__*/React.createElement("details", {
+    className: "spo-block",
+    open: props.route.spoTask === taskKey || undefined
+  }, /*#__PURE__*/React.createElement("summary", null, "Owner and ticket · ", saved?.owner || site.owner || (site.access.owners.channel ? 'Teams administrator' : 'SharePoint administrator'), saved?.profile && /*#__PURE__*/React.createElement("span", null, " · ", saved.profile, " · ", saved.expires > new Date().toISOString().slice(0, 10) ? 'review due ' : 'review expired ', saved.expires)), paths.length > 1 && /*#__PURE__*/React.createElement("label", null, "Assignment for this task", /*#__PURE__*/React.createElement("select", {
+    value: index,
+    onChange: e => select(+e.target.value)
+  }, paths.map((r, i) => /*#__PURE__*/React.createElement("option", {
+    key: i,
+    value: i
+  }, SharePointReview.audience(r), " · ", r.Role || r.LinkType, " · ", r.ScopeType, " · Record ", r.ref.ordinal)))), /*#__PURE__*/React.createElement(SpoTask, {
+    key: taskKey,
+    ...props,
+    site,
+    reason,
+    taskKey,
+    row
+  }));
+}
+function SpoTask({
+  site,
+  reason,
+  taskKey,
+  row,
+  overrides,
+  updateWork,
+  copyText,
+  notify
+}) {
+  const plans = overrides.siteReviews || {};
+  const [item, set] = useState(() => plans[taskKey] || {});
+  const owner = item.owner || site.owner || (site.access.owners.channel ? 'Teams administrator' : 'SharePoint administrator');
+  const eligible = !!(row?.ScopeId && !row.verification && row.Role && (row.GrantId || row.PrincipalId || /^(EEEU|Everyone)$/i.test(row.PrincipalType)) && (!row.ParentName && !row.ParentType && row.Inheritance !== 'Indirect' || row.ParentId));
+  const today = new Date().toISOString().slice(0, 10);
+  const decision = eligible && item.profile;
+  const valid = decision && item.approver?.trim() && item.rationale?.trim() && item.expires > today;
+  const disposition = !decision ? 'Needs review' : valid ? 'Intended access · review due ' + item.expires + ' (UTC)' : item.expires && item.expires <= today ? 'Review due or expired' : 'Incomplete decision';
+  const path = row && [SharePointReview.audience(row), row.Role || row.LinkType, row.ScopeType, row.ScopeId].filter(Boolean).join(' · ');
+  const how = spoInstructions(site, reason, row);
+  const columns = ['Site', 'Site ID', 'Task', 'Priority', 'Owner', 'Ticket', 'Evidence date', 'Assignment', 'Reason', 'Action', 'Verify', 'Notes', 'Review', 'Intended use', 'Approved by', 'Rationale', 'Review date', 'Task status', 'Required role', 'Owner question', 'Where to check', 'Impact and recovery', 'Assignment reference'];
+  // Free text is private. Strip links even when pasted into notes and apply
+  // the common spreadsheet safeguards on download.
+  const values = [site.title, site.id, reason.title, item.lane || spoLanes[reason.lane], owner, item.ticket, row && reason.evidence.length > 1 ? spoDate(row) : reason.dateLabel, path, reason.why, reason.task, reason.verify, item.notes, disposition, decision, decision && item.approver, decision && item.rationale, decision && item.expires, item.status || 'Open', how.role, how.question, how.location, how.impact, row?.GrantId].map(v => String(v || '').replace(/https?:\/\/\S+/gi, '[link omitted]'));
+  const preview = columns.map((k, i) => values[i] ? k + ' · ' + values[i] : '').filter(Boolean).join('\n');
+  function save(e) {
+    e.preventDefault();
+    if (decision && !valid) {
+      notify('Enter the approver, reason and a future review date, or clear the intended use.');
+      return;
+    }
+    const saved = decision ? item : {
+      owner: item.owner,
+      ticket: item.ticket,
+      lane: item.lane,
+      notes: item.notes,
+      status: item.status
+    };
+    updateWork({
+      overrides: {
+        ...overrides,
+        siteReviews: {
+          ...plans,
+          [taskKey]: saved
+        }
+      }
+    });
+    notify('Site task updated. Save a working copy to keep it.');
+  }
+  function field(name, title = name[0].toUpperCase() + name.slice(1), type = 'text') {
+    return /*#__PURE__*/React.createElement("label", {
+      key: name
+    }, title, /*#__PURE__*/React.createElement("input", {
+      type: type,
+      name: name,
+      maxLength: ['notes', 'rationale'].includes(name) ? 1000 : 120,
+      value: item[name] || '',
+      placeholder: name === 'owner' ? owner : '',
+      onChange: e => set({
+        ...item,
+        [name]: e.target.value
+      })
+    }));
+  }
+  return /*#__PURE__*/React.createElement("form", {
+    onSubmit: save
+  }, path && /*#__PURE__*/React.createElement("p", null, path), !site.owner && /*#__PURE__*/React.createElement("p", null, "Ask the ", site.access.owners.channel ? 'Teams' : 'SharePoint', " administrator to identify the responsible owner before changing access."), /*#__PURE__*/React.createElement("div", {
+    className: "spo-fields"
+  }, ['owner', 'ticket', 'notes'].map(k => field(k)), /*#__PURE__*/React.createElement("label", null, "Task status", /*#__PURE__*/React.createElement("select", {
+    name: "status",
+    value: item.status || 'Open',
+    onChange: e => set({
+      ...item,
+      status: e.target.value
+    })
+  }, ['Open', 'Assigned', 'Waiting for owner', 'Ready to verify', 'Closed by owner'].map(label => /*#__PURE__*/React.createElement("option", {
+    key: label
+  }, label)))), /*#__PURE__*/React.createElement("label", null, "Timing", /*#__PURE__*/React.createElement("select", {
+    value: item.lane || '',
+    onChange: e => set({
+      ...item,
+      lane: e.target.value
+    })
+  }, /*#__PURE__*/React.createElement("option", {
+    value: ""
+  }, "Suggested · ", spoLanes[reason.lane]), ['Now', 'Next', 'Later'].map(label => /*#__PURE__*/React.createElement("option", {
+    key: label
+  }, label))))), eligible && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("label", null, "Intended use for this assignment", /*#__PURE__*/React.createElement("select", {
+    name: "profile",
+    value: item.profile || '',
+    onChange: e => set({
+      ...item,
+      profile: e.target.value
+    })
+  }, /*#__PURE__*/React.createElement("option", {
+    value: ""
+  }, "Needs review"), ['Internal only', 'Approved partner', 'Published resource'].map(label => /*#__PURE__*/React.createElement("option", {
+    key: label
+  }, label)))), decision && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+    className: "spo-fields"
+  }, field('approver', 'Approved by'), field('rationale'), field('expires', 'Review date', 'date')), /*#__PURE__*/React.createElement("p", {
+    role: "status"
+  }, disposition, ". This records intent for this path only. Evidence and priorities stay visible."))), /*#__PURE__*/React.createElement("p", null, how.role, " · ", how.question), /*#__PURE__*/React.createElement("p", null, "Task status does not verify a permission change. Private site task only. Save a working copy to retain edits. Verify the audience before sharing this site name, ID and notes."), /*#__PURE__*/React.createElement("details", null, /*#__PURE__*/React.createElement("summary", null, "Preview ticket"), /*#__PURE__*/React.createElement("p", {
+    className: "spo-preview"
+  }, preview)), /*#__PURE__*/React.createElement("div", {
+    className: "flex"
+  }, /*#__PURE__*/React.createElement("button", {
+    className: "btn primary"
+  }, "Save task"), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "btn",
+    onClick: () => copyText(preview)
+  }, "Copy ticket"), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "shell-link",
+    onClick: () => ReportAssessment.download(ReportAssessment.csv(columns, [values]), 'SharePoint-task.csv')
+  }, "Export this task")));
+}
+function SpoRoute({
+  row,
+  site,
+  navigate
+}) {
+  const expire = Date.parse(row.ExpiresUtc);
+  const expired = Number.isFinite(expire) && expire <= Date.parse(SharePointReview.dates(row));
+  return /*#__PURE__*/React.createElement("div", {
+    className: "spo-route"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "spo-path"
+  }, [SharePointReview.audience(row), row.ParentType, row.Role || row.LinkType || 'Role unknown', row.ScopeType || 'Scope unknown'].filter(Boolean).map((part, i) => /*#__PURE__*/React.createElement(React.Fragment, {
+    key: i
+  }, i > 0 && /*#__PURE__*/React.createElement("span", {
+    "aria-hidden": "true"
+  }, " → "), /*#__PURE__*/React.createElement("strong", null, part)))), /*#__PURE__*/React.createElement("div", null, [row.Inheritance && 'Inheritance · ' + row.Inheritance, row.ExpiresUtc && 'Expires ' + row.ExpiresUtc.slice(0, 10), spoDate(row)].filter(Boolean).join(' · '), " · ", /*#__PURE__*/React.createElement(SpoRecord, {
+    row,
+    navigate
+  })), row.verification && /*#__PURE__*/React.createElement("p", null, row.verification), !!row.children?.length && /*#__PURE__*/React.createElement("details", null, /*#__PURE__*/React.createElement("summary", null, row.children.length, " inherited records"), row.children.slice(0, 20).map((r, i) => /*#__PURE__*/React.createElement(SpoRecord, {
+    key: i,
+    row: r,
+    navigate: navigate
+  })), row.children.length > 20 && /*#__PURE__*/React.createElement("p", null, "First 20 shown. Review all matching parent scope IDs in the source table.")), row.LinkScope && /*#__PURE__*/React.createElement("p", null, SpoSharing.link(row.LinkScope, site.settings, {
+    expired
+  })), (row.SourceRow || row.ScopeId || row.PrincipalId) && /*#__PURE__*/React.createElement("details", null, /*#__PURE__*/React.createElement("summary", null, "Locate this assignment"), row.SourceRow && /*#__PURE__*/React.createElement("p", null, row.Source, " · Original data row ", row.SourceRow), row.ScopeId && /*#__PURE__*/React.createElement("p", null, "Scope reference · ", row.ScopeId), row.PrincipalId && /*#__PURE__*/React.createElement("p", null, "Principal reference · ", row.PrincipalId), row.LibraryId && /*#__PURE__*/React.createElement("p", null, "Library · ", row.LibraryId), row.Source === 'GraphDrivePermissions' && /*#__PURE__*/React.createElement("p", null, "Opaque references identify repeat observations. Use the original library in SharePoint to verify the assignment.")));
+}
+function SpoSite({
+  site,
+  props,
+  view
+}) {
+  const [code, select] = useState(props.route.spoFilter || site.id === props.route.spoSite && props.route.spoReason || '');
+  const [limit, more] = useState(5);
+  const {
+    navigate
+  } = props;
+  const reason = site.reason.find(r => r.code === code) || site.reason[0];
+  const settings = site.settings;
+  const instructions = spoInstructions(site, reason, reason.evidence.find(r => r.Kind === 'Grant'));
+  const onOff = v => /^(true|enabled)$/i.test(v) ? 'On' : /^(false|disabled)$/i.test(v) ? 'Off' : 'Unverified';
+  const metrics = Object.entries(SharePointReview.counts).filter(([k]) => site.flags[k] != null);
+  const show = site.rows.filter(row => row.Kind !== 'Change');
+  return /*#__PURE__*/React.createElement("section", {
+    className: "card spo-detail",
+    "aria-label": "Site review"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "ex-between"
+  }, /*#__PURE__*/React.createElement("h2", null, site.title), /*#__PURE__*/React.createElement("span", {
+    className: "spo-priority",
+    "data-level": reason.lane
+  }, spoLanes[reason.lane])), /*#__PURE__*/React.createElement("p", null, [site.type, site.privacy, site.label, site.owner || site.access.owners.title, reason.dateLabel].filter(Boolean).join(' · ')), /*#__PURE__*/React.createElement(SpoOwnerPanel, {
+    site,
+    navigate
+  }), view === 'changes' && /*#__PURE__*/React.createElement("div", {
+    className: "spo-block"
+  }, /*#__PURE__*/React.createElement("h3", null, "Changes in recorded access"), site.changes.slice(0, limit).map((row, i) => /*#__PURE__*/React.createElement("div", {
+    key: i
+  }, /*#__PURE__*/React.createElement("b", null, {
+    ContextChanged: 'Context changed',
+    CoverageChanged: 'Coverage changed',
+    NotComparable: 'Not comparable'
+  }[row.Status] || row.Status), " · ", row.Dimension || 'Grant', " · ", row.Reason, " ", row.NextStep, /*#__PURE__*/React.createElement("p", null, row.PreviousUtc?.slice(0, 10) || 'Unknown', " ", row.PreviousRole, " ", row.PreviousLinkScope, " → ", spoDate(row), " ", row.Role, " ", row.LinkScope, " · ", /*#__PURE__*/React.createElement(SpoRecord, {
+    row,
+    navigate
+  })), Number(row.OtherRoutes) > 0 && /*#__PURE__*/React.createElement("p", null, ReportAssessment.count(Number(row.OtherRoutes), 'other recorded path'), " for this subject. Verify them before closing."))), site.changes.length > limit && /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => more(limit + 10)
+  }, "More changes")), view === 'coverage' && /*#__PURE__*/React.createElement("div", {
+    className: "spo-block"
+  }, /*#__PURE__*/React.createElement("h3", null, "Evidence in this run"), show.slice(0, limit).map((row, i) => /*#__PURE__*/React.createElement("div", {
+    key: i
+  }, /*#__PURE__*/React.createElement("b", null, row.ReportType || row.Source || row.Kind), " · ", spoDate(row), " · ", /*#__PURE__*/React.createElement(SpoRecord, {
+    row,
+    navigate
+  }), row.Kind === 'Inventory' && /*#__PURE__*/React.createElement("p", null, row.InventorySource, " ", row.InventoryStatus, " · ", row.OwnerSource || 'Owner source unknown', " · Last activity ", row.LastActivityDate || 'unavailable', " · ", row.FileCount || 'Unknown', " files · ", row.StorageUsedMB || 'Unknown', " MB"), row.Kind === 'Label' && /*#__PURE__*/React.createElement("p", null, row.LabelName || 'Label unspecified', " · ", row.LabelCount ?? 'Unknown', " files"), row.Kind === 'Activity' && /*#__PURE__*/React.createElement("p", null, row.ActivityCount, " events · ", row.LinkScope || row.PrincipalType || 'Audience unavailable', " · ", row.WindowDays || 'Unknown', " days"), row.Kind === 'Coverage' && row.Inspected != null && /*#__PURE__*/React.createElement("p", null, row.Inspected, " inspected · ", row.Skipped || 0, " skipped · ", row.Failed || 0, " failed · ", row.Capped || 0, " capped"), row.IngestedUtc && /*#__PURE__*/React.createElement("p", null, "Imported ", row.IngestedUtc.slice(0, 10), row.Filters ? ' · Filtered scope' : '', row.RowLimit ? ' · Source limit ' + row.RowLimit + ' rows' : '', row.RosterStatus ? ' · Roster ' + row.RosterStatus + ' · ' + row.ExpectedCount + ' expected' : ''), row.verification && /*#__PURE__*/React.createElement("p", null, row.verification), row.Reason && /*#__PURE__*/React.createElement("p", null, row.Reason, " ", row.NextStep))), show.length > limit && /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => more(limit + 10)
+  }, "More records")), site.reason.length > 1 && /*#__PURE__*/React.createElement("label", null, "Review reason", /*#__PURE__*/React.createElement("select", {
+    value: reason.code,
+    onChange: e => select(e.target.value)
+  }, site.reason.map(r => /*#__PURE__*/React.createElement("option", {
+    value: r.code,
+    key: r.code
+  }, r.title)))), /*#__PURE__*/React.createElement("div", {
+    className: "spo-block"
+  }, /*#__PURE__*/React.createElement("h3", null, reason.title), /*#__PURE__*/React.createElement("p", null, reason.why), !!reason.evidence.length && /*#__PURE__*/React.createElement("div", {
+    className: "flex"
+  }, /*#__PURE__*/React.createElement("strong", null, "Supporting evidence"), reason.evidence.slice(0, limit).map((row, i) => /*#__PURE__*/React.createElement(SpoRecord, {
+    key: i,
+    row,
+    navigate
+  })), reason.evidence.length > limit && /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => more(limit + 10)
+  }, "More evidence")), !!metrics.length && /*#__PURE__*/React.createElement("div", {
+    className: "spo-metrics"
+  }, metrics.map(([k, label]) => /*#__PURE__*/React.createElement("span", {
+    key: k
+  }, /*#__PURE__*/React.createElement("b", null, site.flags[k]), " ", label))), site.principals.slice(0, limit).map((row, i) => /*#__PURE__*/React.createElement("p", {
+    key: i
+  }, row.ReportType, " · ", row.PrincipalId, " · Whole site ", row.SiteShared || 'unknown', " · ", row.DirectItems ?? 'Unknown', " direct items · ", row.IndirectItems ?? 'Unknown', " indirect · ", /*#__PURE__*/React.createElement(SpoRecord, {
+    row,
+    navigate
+  }))), site.routes.slice(0, limit).map((row, i) => /*#__PURE__*/React.createElement(SpoRoute, {
+    key: i,
+    site,
+    row,
+    navigate
+  })), site.routes.length > limit && /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => more(limit + 10)
+  }, "More access paths (", site.routes.length - limit, ")"), onOff(site.policy.RestrictedContentDiscovery) === 'On' && /*#__PURE__*/React.createElement("p", {
+    className: "spo-note"
+  }, "Restricted Content Discovery is on. Existing permissions still apply."), onOff(site.policy.RestrictedAccessControl) === 'On' && /*#__PURE__*/React.createElement("p", {
+    className: "spo-note"
+  }, "Restricted Access Control is on. Verify group eligibility before concluding that an assigned permission is usable."), !site.known && reason.code !== 'gap' && /*#__PURE__*/React.createElement("p", {
+    className: "spo-note"
+  }, "No permission evidence for this site. Review coverage before drawing an access conclusion."), site.coverage.slice(0, 5).map((row, i) => /*#__PURE__*/React.createElement("div", {
+    key: i,
+    className: "spo-note"
+  }, /*#__PURE__*/React.createElement("b", null, row.Status), " · ", row.Reason, " ", row.NextStep, " ", /*#__PURE__*/React.createElement(SpoRecord, {
+    row,
+    navigate
+  })))), /*#__PURE__*/React.createElement(SpoReach, {
+    site,
+    navigate,
+    query: props.route.search
+  }), /*#__PURE__*/React.createElement("div", {
+    className: "spo-block"
+  }, /*#__PURE__*/React.createElement("h3", null, "Owner action"), /*#__PURE__*/React.createElement("p", null, reason.task), /*#__PURE__*/React.createElement("p", null, /*#__PURE__*/React.createElement("b", null, instructions.role), " · ", instructions.question), /*#__PURE__*/React.createElement("p", null, instructions.location, " ", instructions.impact)), /*#__PURE__*/React.createElement("div", {
+    className: "spo-block"
+  }, /*#__PURE__*/React.createElement("h3", null, "How to verify"), /*#__PURE__*/React.createElement("p", null, reason.verify)), /*#__PURE__*/React.createElement(SpoPlan, {
+    key: reason.code,
+    ...props,
+    site,
+    reason
+  }), /*#__PURE__*/React.createElement("details", {
+    className: "spo-block"
+  }, /*#__PURE__*/React.createElement("summary", null, "Sharing and Copilot discovery"), /*#__PURE__*/React.createElement("dl", null, Object.entries({
+    'Organization limit': settings.organization,
+    'Site setting': settings.configured,
+    'External sharing limit': settings.effective,
+    'Default link': settings.defaultLink,
+    'Restricted Content Discovery': onOff(site.policy.RestrictedContentDiscovery),
+    'Restricted Access Control': onOff(site.policy.RestrictedAccessControl),
+    'Site classification': site.label || 'Unknown',
+    'Site collection ID': site.id
+  }).map(([name, v]) => /*#__PURE__*/React.createElement("div", {
+    key: name
+  }, /*#__PURE__*/React.createElement("dt", null, name), /*#__PURE__*/React.createElement("dd", null, v)))), /*#__PURE__*/React.createElement(SpoProtection, {
+    site,
+    navigate,
+    model: props.model
+  }), /*#__PURE__*/React.createElement("p", null, SpoSharing.limits), /*#__PURE__*/React.createElement("p", null, SpoSharing.guidance), /*#__PURE__*/React.createElement("p", null, "Restricted Content Discovery and Restricted SharePoint Search limit discovery while permissions remain in place. Restricted Access Control also requires eligibility in the allowed groups. Verify memberships, channel sites, DLP scope and exceptions independently.")));
+}
+function SpoEntry({
+  model,
+  navigate,
+  view = 'sites'
+}) {
+  if (ReportDelivery.boundary(model).blocked) return null;
+  const tables = ReportAssessment.sources(model).filter(src => SharePointReview.names.includes(src.fileName));
+  const source = tables.find(src => src.fileName === SharePointReview.names[view === 'changes' ? 2 : 0]);
+  if (!source && (view === 'changes' || !tables.length)) return null;
+  return /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => navigate('sharepoint', {
+      spoView: view
+    })
+  }, view === 'changes' ? 'Review SharePoint permission changes' : 'Review SharePoint sites', source?.rowCount > 0 ? ' · ' + source.rowCount + ' ' + (view === 'changes' ? 'change' : 'inventory') + ' records' : '', " →");
+}
+function SharePointPage(props) {
+  const {
+    model,
+    route,
+    navigate
+  } = props;
+  const [revision, refresh] = React.useReducer(n => n + 1, 0);
+  const {
+    spoView: view = 'sites',
+    spoScope: scope = 'all',
+    search = '',
+    spoAudience = '',
+    spoDay = 180,
+    spoIndex = 0,
+    spoFilter = ''
+  } = route;
+  const review = useMemo(() => SharePointReview.build(model, spoDay), [model, revision, spoDay]);
+  const {
+    sites,
+    tables,
+    notes
+  } = review;
+  const checks = model.findings.filter(r => /^SPO-/.test(r.checkId) && !r.hidden);
+  const config = model.data.sharepointConfig || {};
+  const update = patch => navigate('sharepoint', {
+    ...route,
+    spoIndex: 0,
+    ...patch
+  }, true);
+  const pilot = new Set(route.spoPilot || []);
+  const kinds = [...new Set(sites.map(s => s.type || 'Unknown'))].sort();
+  const labels = [...new Set(sites.map(s => s.label || 'Unverified'))].sort();
+  const matches = sites.filter(site => (!route.spoLabel || (site.label || 'Unverified') === route.spoLabel) && (!route.spoType || (site.type || 'Unknown') === route.spoType) && (!route.spoOwner || site.access.owners.status === route.spoOwner) && (!pilot.size || pilot.has(site.id) || site.access.search.some(s => pilot.has(s.toLowerCase())) || site.principals.some(r => pilot.has(r.PrincipalId?.toLowerCase()) || pilot.has(r.SubjectKey?.toLowerCase()))) && (view !== 'changes' || site.changes.length) && (!spoAudience || site.tags.includes(spoAudience)) && (!spoFilter || site.reason.some(r => r.code === spoFilter)) && (!search || [site.title, site.id, site.owner, site.reportedOwner, site.label, site.type, site.privacy, ...site.tags, ...site.access.search, ...site.reason.map(r => r.title), ...site.routes.map(r => r.PrincipalId), ...site.principals.map(r => r.PrincipalId)].some(v => v?.toLowerCase().includes(search.toLowerCase()))));
+  const changes = view === 'changes';
+  const withChanges = (...states) => matches.filter(s => s.changes.some(r => states.includes(r.Status)));
+  const groups = changes ? {
+    all: matches,
+    more: withChanges('New', 'Expanded'),
+    less: withChanges('Removed', 'Narrowed'),
+    same: withChanges('Persistent'),
+    context: withChanges('ContextChanged'),
+    unclear: withChanges('CoverageChanged', 'NotComparable')
+  } : {
+    all: matches,
+    known: matches.filter(s => s.known),
+    detail: matches.filter(s => s.detail),
+    gap: matches.filter(s => !s.known)
+  };
+  const countLabels = changes ? {
+    all: 'sites compared',
+    more: 'new or expanded',
+    less: 'narrowed or removed',
+    same: 'paths persist',
+    context: 'policy or owner changes',
+    unclear: 'comparison gaps'
+  } : {
+    all: 'sites in scope',
+    known: 'with permission data',
+    detail: 'with recorded paths',
+    gap: 'without permission data'
+  };
+  const visible = groups[scope] || matches;
+  const page = Math.min(spoIndex, Math.max(0, Math.ceil(visible.length / 20) - 1));
+  const shown = visible.slice(page * 20, page * 20 + 20);
+  const selected = shown.find(s => s.id === route.spoSite) || shown[0];
+  const tags = [...new Set(sites.flatMap(s => s.tags))].sort();
+  const reasons = new Map(sites.flatMap(s => s.reason.map(r => [r.code, r.title])));
+  const usageOnly = sites.some(s => s.inventory?.InventoryStatus === 'UsageOnly');
+  const partial = review.unmatched || notes.length || tables.some(t => t.src.status !== 'Complete' || !t.rows) || sites.some(s => s.inventory?.InventoryStatus === 'Partial' || s.coverage.length > 0);
+  const views = {
+    sites: 'Sites',
+    audience: 'By audience',
+    coverage: 'Coverage',
+    changes: 'Changes'
+  };
+  const choose = key => update({
+    spoView: key,
+    spoIndex: page,
+    spoScope: changes !== (key === 'changes') ? 'all' : scope
+  });
+  return /*#__PURE__*/React.createElement("section", {
+    className: "spo-page"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "ex-between"
+  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("p", {
+    className: "eyebrow"
+  }, "Access review"), /*#__PURE__*/React.createElement("h1", null, "SharePoint Online")), /*#__PURE__*/React.createElement("div", {
+    className: "flex"
+  }, !!checks.length && /*#__PURE__*/React.createElement("button", {
+    className: "btn",
+    onClick: () => ReportAssessment.explore(navigate, checks, 'SharePoint')
+  }, "Review ", ReportAssessment.count(checks.length, 'tenant check'), " →"), /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => navigate('assessment', {
+      tab: 'collection'
+    })
+  }, "Collection details →"))), /*#__PURE__*/React.createElement("div", {
+    className: "flex spo-policy"
+  }, /*#__PURE__*/React.createElement("span", null, "External sharing · ", /*#__PURE__*/React.createElement("b", null, config.SharingLevel || 'Unknown')), /*#__PURE__*/React.createElement("span", null, "Default link · ", /*#__PURE__*/React.createElement("b", null, config.DefaultLinkType || 'Unknown'))), (!sites.length || view === 'coverage' || tables.some(t => t.local || !t.rows)) && /*#__PURE__*/React.createElement("div", {
+    className: "card spo-sources"
+  }, /*#__PURE__*/React.createElement("h2", null, sites.length ? 'Review sources' : 'Site permissions need separate evidence'), /*#__PURE__*/React.createElement(SpoSources, {
+    model,
+    review,
+    refresh,
+    navigate
+  }), /*#__PURE__*/React.createElement("p", null, "Run ", /*#__PURE__*/React.createElement("code", null, "-Section Collaboration -SharePointReview"), " for site inventory. Use ", /*#__PURE__*/React.createElement("code", null, "-SharePointSelectSites"), " to pick sites by number or ", /*#__PURE__*/React.createElement("code", null, "-SharePointInspectSites 5"), " to inspect up to five automatically. You can also specify ", /*#__PURE__*/React.createElement("code", null, "-SharePointSiteUrl"), " or import local exports with ", /*#__PURE__*/React.createElement("code", null, "-SharePointReportPath"), ". Add ", /*#__PURE__*/React.createElement("code", null, "-SharePointResolveAccess"), " to verify owner accounts and expand observed groups. Tenant settings alone cannot show who has access."), /*#__PURE__*/React.createElement("p", null, SpoSharing.guidance)), !!sites.length && /*#__PURE__*/React.createElement(React.Fragment, null, sites.some(s => s.inventory?.ActivitySource === 'UnsupportedCloud') && /*#__PURE__*/React.createElement("p", {
+    className: "spo-note"
+  }, "Site usage reports are unavailable in this Graph cloud. Verify activity and owners independently."), sites.some(s => s.inventory?.InventorySource === 'Search') && /*#__PURE__*/React.createElement("p", {
+    className: "spo-note"
+  }, "Site search returned sites visible to the signed-in account. Other sites may be missing. Concealed usage records were kept separate."), usageOnly && /*#__PURE__*/React.createElement("p", {
+    className: "spo-note"
+  }, "The inventory comes from usage reports. It can omit sites and conceal identities. Counts cover matched sites in this run."), !!partial && /*#__PURE__*/React.createElement("p", {
+    className: "shell-warning"
+  }, "Some records are unavailable or outside this review. ", /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => choose('coverage')
+  }, "Check coverage →")), /*#__PURE__*/React.createElement("div", {
+    className: "tabs",
+    role: "group",
+    "aria-label": "SharePoint review"
+  }, Object.entries(views).map(([key, label]) => /*#__PURE__*/React.createElement("button", {
+    key: key,
+    "aria-pressed": view === key,
+    onClick: () => choose(key)
+  }, label))), view === 'changes' && /*#__PURE__*/React.createElement("p", null, "Each count covers distinct sites. A site can appear in several groups. Only comparable, newer evidence can verify a change. A removed path can leave other access in place. Use ", /*#__PURE__*/React.createElement("code", null, "-AutoBaseline"), " on both runs."), /*#__PURE__*/React.createElement("div", {
+    className: "spo-filters"
+  }, /*#__PURE__*/React.createElement("label", null, "Search sites, owners and IDs", /*#__PURE__*/React.createElement("input", {
+    type: "search",
+    value: search,
+    onChange: e => update({
+      search: e.target.value
+    })
+  })), /*#__PURE__*/React.createElement("label", null, "Audience", /*#__PURE__*/React.createElement("select", {
+    value: spoAudience,
+    onChange: e => update({
+      spoAudience: e.target.value
+    })
+  }, /*#__PURE__*/React.createElement("option", {
+    value: ""
+  }, "All audiences"), tags.map(x => /*#__PURE__*/React.createElement("option", {
+    key: x
+  }, x)))), /*#__PURE__*/React.createElement("label", null, "Reason", /*#__PURE__*/React.createElement("select", {
+    value: spoFilter,
+    onChange: e => update({
+      spoFilter: e.target.value
+    })
+  }, /*#__PURE__*/React.createElement("option", {
+    value: ""
+  }, "All reasons"), [...reasons].map(([id, label]) => /*#__PURE__*/React.createElement("option", {
+    key: id,
+    value: id
+  }, label)))), /*#__PURE__*/React.createElement("label", null, "Ownership", /*#__PURE__*/React.createElement("select", {
+    value: route.spoOwner || '',
+    onChange: e => update({
+      spoOwner: e.target.value
+    })
+  }, /*#__PURE__*/React.createElement("option", {
+    value: ""
+  }, "All ownership states"), /*#__PURE__*/React.createElement("option", {
+    value: "NoActiveOwner"
+  }, "No active owner"), /*#__PURE__*/React.createElement("option", {
+    value: "SingleOwner"
+  }, "One enabled owner"), /*#__PURE__*/React.createElement("option", {
+    value: "MultipleOwners"
+  }, "Multiple owners"), /*#__PURE__*/React.createElement("option", {
+    value: "Unverified"
+  }, "Unverified"))), /*#__PURE__*/React.createElement("label", null, "Site type", /*#__PURE__*/React.createElement("select", {
+    value: route.spoType || '',
+    onChange: e => update({
+      spoType: e.target.value
+    })
+  }, /*#__PURE__*/React.createElement("option", {
+    value: ""
+  }, "All site types"), kinds.map(k => /*#__PURE__*/React.createElement("option", {
+    key: k
+  }, k)))), labels.some(label => label !== 'Unverified') && /*#__PURE__*/React.createElement("label", null, "Site label", /*#__PURE__*/React.createElement("select", {
+    value: route.spoLabel || '',
+    onChange: e => update({
+      spoLabel: e.target.value
+    })
+  }, /*#__PURE__*/React.createElement("option", {
+    value: ""
+  }, "All labels"), labels.map(label => /*#__PURE__*/React.createElement("option", {
+    key: label
+  }, label)))), /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => navigate('sharepoint', {
+      spoView: view
+    }, true)
+  }, "Reset filters")), (view === 'audience' || pilot.size > 0) && /*#__PURE__*/React.createElement(SpoPilot, {
+    model,
+    route,
+    update
+  }), view === 'coverage' && /*#__PURE__*/React.createElement("div", {
+    className: "flex"
+  }, /*#__PURE__*/React.createElement("label", null, "Inactivity threshold", /*#__PURE__*/React.createElement("select", {
+    value: spoDay,
+    onChange: e => update({
+      spoDay: +e.target.value,
+      spoFilter: ''
+    })
+  }, [30, 90, 180, 365].map(n => /*#__PURE__*/React.createElement("option", {
+    value: n,
+    key: n
+  }, n, " days")))), /*#__PURE__*/React.createElement("p", null, "Counts cover matched site IDs. An item-level grant does not imply a complete scan.")), /*#__PURE__*/React.createElement("div", {
+    className: "spo-counts",
+    role: "group",
+    "aria-label": changes ? 'Changes by site' : 'Permission evidence'
+  }, Object.entries(countLabels).map(([id, label]) => /*#__PURE__*/React.createElement("button", {
+    key: id,
+    "aria-pressed": scope === id,
+    onClick: () => update({
+      spoScope: id
+    })
+  }, /*#__PURE__*/React.createElement("b", null, groups[id].length), " ", label))), selected ? /*#__PURE__*/React.createElement("div", {
+    className: "spo-layout"
+  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
+    className: "spo-list",
+    role: "group",
+    "aria-label": "Prioritized sites"
+  }, shown.map(s => /*#__PURE__*/React.createElement("button", {
+    key: s.id,
+    "aria-pressed": s === selected,
+    onClick: () => update({
+      spoSite: s.id,
+      spoIndex: page
+    })
+  }, /*#__PURE__*/React.createElement("strong", null, s.title), /*#__PURE__*/React.createElement("span", {
+    className: "spo-priority",
+    "data-level": s.reason[0].lane
+  }, spoLanes[s.reason[0].lane]), /*#__PURE__*/React.createElement("span", null, view === 'coverage' ? s.detail ? 'Recorded paths' : s.known ? 'Site summary' : 'Unverified permissions' : view === 'audience' ? s.tags.join(' · ') || 'Audience unknown' : view === 'changes' ? s.changes[0]?.Status : s.reason[0].title), /*#__PURE__*/React.createElement("small", null, s.owner || (s.reportedOwner && !s.access.owners.observed.length ? 'Reported · ' + s.reportedOwner : s.access.owners.title), s.dateLabel ? ' · ' + s.dateLabel : '')))), visible.length > 20 && /*#__PURE__*/React.createElement("div", {
+    className: "flex"
+  }, /*#__PURE__*/React.createElement("button", {
+    className: "btn",
+    disabled: !page,
+    onClick: () => update({
+      spoIndex: page - 1
+    })
+  }, "Previous"), page + 1, " / ", Math.ceil(visible.length / 20), /*#__PURE__*/React.createElement("button", {
+    className: "btn",
+    disabled: (page + 1) * 20 >= visible.length,
+    onClick: () => update({
+      spoIndex: page + 1
+    })
+  }, "Next"))), /*#__PURE__*/React.createElement(SpoSite, {
+    key: selected.id + '|' + spoFilter,
+    site: selected,
+    view,
+    props
+  })) : /*#__PURE__*/React.createElement("p", {
+    className: "card",
+    role: "status"
+  }, view === 'changes' && !sites.some(s => s.changes.length) ? 'No comparison records are available. Check the earlier baseline and review sources.' : 'No sites match this selection.')));
+}
+reportViews.sharepoint = SharePointPage;
+
+// Reconstruct observed paths within a single site, using only typed keys.
+// Membership does not imply the user can sign in, redeem a link or use Copilot.
+const SpoAccess = (() => {
+  const roles = {
+    GroupOwner: 'Microsoft 365 group owners',
+    ChannelOwner: 'Channel owners',
+    SiteAdmin: 'Site collection administrators',
+    BusinessContact: 'Business contact',
+    PrimaryAdmin: 'Primary administrator',
+    Reported: 'Usage report contact'
+  };
+  const isGroup = r => /^(Group|SharePointGroup|Security group|Microsoft 365 group|SharePoint group)$/i.test(r.PrincipalType);
+  const tag = key => String(key || '').slice(0, 10);
+  const label = row => row.PrincipalLabel || (row.PrincipalType === 'Guest' ? 'Guest ' : 'Account ') + tag(row.SubjectKey);
+  const stamp = row => Date.parse(row.ObservedAtUtc);
+  const latest = rows => {
+    const last = rows.reduce((t, r) => stamp(r) > t ? stamp(r) : t, -Infinity);
+    return rows.filter(r => !Number.isFinite(stamp(r)) || stamp(r) === last);
+  };
+  function index(rows, field) {
+    const map = new Map();
+    for (const row of rows) {
+      const key = row[field];
+      if (!key) continue;
+      if (!map.has(key)) map.set(key, []);
+      map.get(key).push(row);
+    }
+    return map;
+  }
+  // A missing row count, truncated upload, reused old roster, conflicting
+  // account state or hidden source can never establish absence.
+  function roster(records, kind) {
+    const summaries = latest(records.filter(r => r.Kind === (kind === 'Member' ? 'GroupRoster' : 'OwnerRoster')));
+    const head = summaries[0];
+    const all = records.filter(r => r.Kind === kind);
+    const rows = head ? all.filter(r => stamp(r) === stamp(head) && r.Source === head.Source) : latest(all);
+    const people = index(rows, 'SubjectKey');
+    const entries = [];
+    let complete = !!head && summaries.length === 1 && head.RosterStatus === 'Complete' && !head.verification && /^\d+$/.test(head.ExpectedCount) && Number(head.ExpectedCount) === people.size && !all.some(r => !(stamp(r) <= stamp(head)) || r.Source !== head.Source && stamp(r) === stamp(head)) && !rows.some(r => !r.SubjectKey || r.verification);
+    for (const list of people.values()) {
+      const first = list[0];
+      if (list.some(r => r.AccountState !== first.AccountState || r.PrincipalType !== first.PrincipalType)) {
+        complete = false;
+        continue;
+      }
+      if (!isGroup(first) && !['Enabled', 'Disabled', 'Deleted'].includes(first.AccountState)) complete = false;
+      entries.push(first);
+    }
+    return {
+      head,
+      entries,
+      complete,
+      records: [...summaries, ...rows]
+    };
+  }
+  function ownership(rows, inventory, policy) {
+    const rosters = index(rows.filter(r => r.Kind === 'OwnerRoster' || r.Kind === 'Owner'), 'OwnerRole');
+    const lists = new Map([...rosters].map(([role, records]) => [role, roster(records, 'Owner')]));
+    const channel = /channel/i.test(policy.SiteKind || '') || /^TEAMCHANNEL/i.test(inventory?.SiteType || '') || lists.has('ChannelOwner');
+    const primary = channel ? 'ChannelOwner' : policy.SiteKind === 'Group' || inventory?.GroupId || lists.has('GroupOwner') ? 'GroupOwner' : 'SiteAdmin';
+    const main = lists.get(primary);
+    const observed = [...lists.values()].flatMap(list => list.records);
+    const active = main?.entries.filter(r => !r.verification && r.AccountState === 'Enabled') || [];
+    const disabled = main?.entries.filter(r => !r.verification && ['Disabled', 'Deleted'].includes(r.AccountState)) || [];
+    const conflict = primary === 'SiteAdmin' && lists.get('PrimaryAdmin')?.entries.some(r => !r.verification && r.AccountState === 'Enabled' && !active.some(u => u.SubjectKey === r.SubjectKey));
+    const verified = !!main?.complete && !conflict;
+    const status = !verified ? 'Unverified' : !active.length ? 'NoActiveOwner' : active.length === 1 ? 'SingleOwner' : 'MultipleOwners';
+    const title = !verified ? 'Owner verification incomplete' : !active.length ? 'No active ' + (channel ? 'channel owner' : primary === 'GroupOwner' ? 'group owner' : 'site administrator') : active.length === 1 ? 'One enabled owner' : active.length + ' enabled owners';
+    const business = lists.get('BusinessContact')?.entries.find(r => !r.verification && r.AccountState === 'Enabled');
+    const contact = business || active[0];
+    return {
+      channel,
+      primary,
+      main,
+      lists,
+      observed,
+      active,
+      disabled,
+      status,
+      title,
+      verified,
+      contact: contact?.PrincipalLabel || '',
+      ids: new Set(observed.filter(r => r.Kind === 'Owner').map(r => r.SubjectKey))
+    };
+  }
+  function collapse(routes) {
+    const parents = new Map(),
+      result = [];
+    const key = (r, id) => JSON.stringify([r.ReportType || r.Source, r.WebId, r.LibraryId, id, r.PrincipalType, r.SubjectKey || r.PrincipalId, r.Role, r.ObservedAtUtc, r.GeneratedUtc]);
+    for (const r of routes) {
+      if (r.Inheritance === 'Inherited' || !r.ScopeId || !(r.SubjectKey || r.PrincipalId) || r.verification) continue;
+      const k = key(r, r.ScopeId);
+      parents.set(k, parents.has(k) ? null : r);
+    }
+    for (const r of routes) {
+      const parent = r.Inheritance === 'Inherited' && r.ParentScopeId && !r.verification && parents.get(key(r, r.ParentScopeId));
+      if (parent && r.GrantId && r.GrantId === parent.GrantId) (parent.children ||= []).push(r);else result.push(r);
+    }
+    return result;
+  }
+  function resolve(rows, inventory, policy, routes, budget) {
+    const owners = ownership(rows, inventory, policy);
+    const groupRows = index(rows.filter(r => ['GroupRoster', 'Member'].includes(r.Kind)), 'GroupKey');
+    const groups = new Map([...groupRows].map(([id, entries]) => [id, roster(entries, 'Member')]));
+    const accounts = index(rows.filter(r => r.Kind === 'Person'), 'SubjectKey');
+    const eligibility = index(rows.filter(r => r.Kind === 'Eligibility'), 'SubjectKey');
+    const paths = [],
+      people = new Set(),
+      gaps = new Set(),
+      search = new Set(),
+      aliases = new Map(),
+      tags = new Set();
+    const eligible = /^true$/i.test(policy.RestrictedAccessControl);
+    for (const row of owners.observed) if (row.PrincipalLabel) search.add(row.PrincipalLabel);
+    for (const list of groups.values()) {
+      for (const entry of list.entries) if (entry.PrincipalLabel) aliases.set(entry.SubjectKey, entry.PrincipalLabel);
+    }
+    function accountFor(r) {
+      const direct = latest(accounts.get(r.SubjectKey) || []);
+      return direct.length === 1 && !direct[0].verification ? direct[0] : r;
+    }
+    function trace(grant, node, chain, refs) {
+      if (++budget.steps > 100000 || paths.length >= 5000) {
+        gaps.add('Path limit reached. Review a smaller selection.');
+        return false;
+      }
+      const id = node.SubjectKey;
+      if (id) search.add(id);
+      if (node.PrincipalLabel) search.add(node.PrincipalLabel);
+      if (isGroup(node)) {
+        if (!id) {
+          gaps.add('Missing group identifier. Obtain a roster and assignment with matching IDs.');
+          return;
+        }
+        const group = groups.get(id);
+        const name = group?.head?.GroupLabel || node.PrincipalLabel || (node.PrincipalType === 'SharePointGroup' ? 'SharePoint group ' : 'Group ') + tag(id);
+        search.add(name);
+        if (chain.some(g => g.id === id)) {
+          gaps.add('Membership cycle at ' + name + '. The repeated branch was stopped.');
+          return;
+        }
+        if (chain.length >= 8) {
+          gaps.add('Nested groups exceed eight levels. Verify the remaining branch.');
+          return;
+        }
+        if (!group) {
+          gaps.add(name + ' has no matching membership evidence.');
+          return;
+        }
+        const head = group.head;
+        if (!group.complete) gaps.add(name + ' · ' + (head?.RosterStatus === 'Hidden' ? 'hidden membership' : 'incomplete or conflicting membership'));
+        if (head?.verification && head.verification !== 'Source coverage is limited.' || head?.RosterStatus === 'Hidden') return;
+        const next = [...chain, {
+          id,
+          name,
+          kind: head?.GroupKind || node.PrincipalType
+        }];
+        for (const child of group.entries) {
+          if (child.verification) {
+            gaps.add('An outdated or limited member record needs verification.');
+            continue;
+          }
+          if (trace(grant, child, next, [...refs, ...(head ? [head] : []), child]) === false) return false;
+        }
+        return;
+      }
+      if (!id || !['User', 'Guest', 'Unclassified', 'ExternalParticipant'].includes(node.PrincipalType)) return;
+      const user = accountFor(node);
+      const rights = latest(eligibility.get(id) || []);
+      const eligibilityRow = rights.length === 1 && !rights[0].verification ? rights[0] : null;
+      const allowed = eligible ? eligibilityRow?.Eligibility || 'Unknown' : null;
+      const evidence = [...refs, ...(node !== user ? [user] : []), ...(eligible && eligibilityRow ? [eligibilityRow] : [])];
+      const guest = user.PrincipalType === 'Guest',
+        external = user.PrincipalType === 'ExternalParticipant';
+      const name = aliases.get(id) || label(user);
+      if (guest) tags.add('Guest');
+      if (external) tags.add('External participant');
+      if (chain.length > 1) tags.add('Nested group');
+      if (owners.ids.has(id) && chain.length) tags.add('Owner and member');
+      if (!user.AccountState || user.AccountState === 'Unknown' || user.PrincipalType === 'Unclassified') gaps.add('Some account states or user types are unknown.');
+      search.add(name);
+      people.add(id);
+      paths.push({
+        grant,
+        id,
+        user,
+        name,
+        chain,
+        evidence,
+        allowed,
+        guest,
+        external,
+        owner: owners.ids.has(id)
+      });
+    }
+    for (const grant of routes) {
+      if (grant.verification) continue;
+      if (trace(grant, grant, [], [grant]) === false) break;
+    }
+    return {
+      paths,
+      people,
+      owners,
+      groups,
+      gaps: [...gaps],
+      search: [...search],
+      tags: [...tags]
+    };
+  }
+  return {
+    resolve,
+    collapse,
+    roles,
+    label,
+    isGroup,
+    tag
+  };
+})();
+
+// A site review is operational evidence. It never creates scored findings.
+// Use run-local source references for drilldowns, stable IDs for site joins.
+const SharePointReview = (() => {
+  const names = ['31-SharePoint-Inventory.csv', '31b-SharePoint-Review.csv', '31c-SharePoint-Changes.csv'];
+  const guid = value => /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(value) && value !== '00000000-0000-0000-0000-000000000000';
+  const value = (row, key) => String(row[key] ?? '').trim();
+  const count = text => /^\d+$/.test(text) && Number.isSafeInteger(+text) ? Number(text) : null;
+  const yes = text => /^(true|yes|enabled|1)$/i.test(text);
+  function identity(row) {
+    const parts = value(row, 'SiteId').toLowerCase().split(',');
+    const id = value(row, 'SiteCollectionId').toLowerCase();
+    const key = parts.length === 3 && guid(parts[2]) ? parts[1] : parts.length === 1 ? parts[0] : null;
+    if (key === null || id && key && id !== key || !guid(id || key)) return null;
+    return id || key;
+  }
+  function sources(model) {
+    if (ReportDelivery.boundary(model).blocked) return [];
+    return ReportAssessment.sources(model).filter(s => names.includes(s.fileName)).map(src => {
+      const table = ReportAssessment.tableFor(model, src);
+      const keys = src.headers.map(h => h.toLowerCase());
+      if (new Set(keys).size !== keys.length || !keys.includes('siteid') || src.fileName !== names[0] && !keys.includes('kind')) {
+        return {
+          src,
+          error: 'The original columns are unavailable or ambiguous.'
+        };
+      }
+      return {
+        src,
+        ...table
+      };
+    });
+  }
+  const dates = row => row.ObservedAtUtc || row.GeneratedUtc || row.ReportRefreshDate || '';
+  const roleNames = {
+    eeeu: 'Everyone except external users',
+    everyone: 'Everyone',
+    anonymous: 'Anyone with the link',
+    organization: 'People with an organization link',
+    users: 'Specific recipients',
+    existingaccess: 'Existing access',
+    externalparticipant: 'External participant',
+    sharepointgroup: 'SharePoint group',
+    group: 'Directory group',
+    guest: 'Guest',
+    user: 'Individual',
+    application: 'Application'
+  };
+  const audience = r => {
+    const key = (r.LinkScope || r.PrincipalType || '').toLowerCase();
+    return Object.hasOwn(roleNames, key) ? roleNames[key] : r.PrincipalType || 'Unresolved audience';
+  };
+  const strong = role => /^(edit|write|contribute|contributor|owner|full ?control)$/i.test(role);
+  const broad = r => /^(EEEU|Everyone|Everyone except external users)$/i.test(r.PrincipalType);
+  const links = r => /^(anonymous|anyone)$/i.test(r.LinkScope);
+  const issues = {
+    wide: ['Broad edit permission', 'Confirm that the intended group can still edit. Narrow the broad assignment at its granting scope, preserving approved access.', 'Recheck the scope, parent groups and independent links. Confirm an approved editor still works and an unrelated test user cannot edit.'],
+    anyone: ['Anyone links need review', 'Identify the linked items and expiry. Confirm the intended recipients before replacing unnecessary anonymous links with named access.', 'Recheck each link and any independent grants. Confirm intended recipients can still open the items.'],
+    overlap: ['Check for sensitive sharing', 'The label and sharing counts could concern different items. Match individual item IDs and confirm the approved audience before changing access.', 'Reinspect matching items and confirm the remaining grants and link settings.'],
+    broad: ['Confirm the intended internal audience', 'Check whether the owner intended organization-wide access. Keep approved publishing access and narrow unexpected assignments at their source.', 'Compare read and edit audiences separately and record when the owner will review them again.'],
+    external: ['Review external access', 'Confirm current sponsorship and business need. Check guest membership, shared channels and direct assignments separately before removing access.', 'Recheck each path and verify active partners retain only the access they need.'],
+    links: ['Review organization links', 'Check recipients, redemption and expiry on each reported link. Replace unnecessary broad links with named access.', 'Verify remaining links and direct grants using current evidence.'],
+    activity: ['Check recent sharing', 'Use a current permission snapshot or inspect the affected sites. Recent sharing events cannot establish that a link still works.', 'Match the relevant grants and confirm their current audience.'],
+    complex: ['Review unique permissions', 'Inspect unexpected breaks in inheritance with the site owner. Preserve intentional exceptions.', 'Compare each affected scope with its parent before restoring inheritance.'],
+    backup: ['Confirm a backup owner', 'Ask the responsible administrator and business lead to nominate an additional enabled owner before the current owner leaves.', 'Recheck the dated owner list and confirm both owners can administer the workspace.'],
+    ownerGap: ['Verify who is responsible', 'Request the current owner roster and account state. Use Teams for channel owners, the Microsoft 365 group for a connected site, and SharePoint for site admins.', 'Match site and owner IDs, confirm the appropriate owner role and check the complete list.'],
+    membership: ['Trace unresolved membership', 'Ask the group owner for a dated direct membership export for the missing branch. Check nested groups and separate grants.', 'Repeat the same selection and compare the subject, groups, scope and role.'],
+    owner: ['Confirm site ownership', 'Ask the SharePoint administrator to confirm an active business owner and backup. A missing drive owner alone is inconclusive.', 'Record the accountable owner from a current group or site administration view.'],
+    stale: ['Check whether the site is still needed', 'Ask the owner to confirm current use, partner access and retention requirements before considering archive.', 'Verify the business decision and inspect any retained guest or broad grants.'],
+    gap: ['Collect permission evidence', 'Supply a current site permissions report or run a targeted read on this site. Inventory alone cannot establish access.', 'Verify the site ID, observation date and which libraries were included.'],
+    verify: ['Verify the source records', 'Check the original dates, roles and filters. Ask the owner for a fresh export of the same scope.', 'Compare the item, recipient and active permissions before deciding what to change.'],
+    limited: ['Confirm the inspection scope', 'Review additional libraries and membership where access was limited. A targeted read can show only permissions visible to the caller.', 'Check unresolved groups, independent grants and excluded scopes before clearing the site.'],
+    review: ['Confirm access with the owner', 'Compare the recorded permissions with the intended audience and document any approved exceptions.', 'Confirm source coverage, current roles and any additional access paths.']
+  };
+  const counts = {
+    AnyoneLinks: 'Anyone links',
+    OrganizationLinks: 'organization links',
+    GuestPermissions: 'guest permissions',
+    ExternalPermissions: 'external participant permissions',
+    EeeuPermissions: 'EEEU grants',
+    EveryonePermissions: 'Everyone grants',
+    UniqueItems: 'items with unique permissions',
+    UserCount: 'users with access',
+    LabelCount: 'labelled files',
+    ActivityCount: 'reported sharing events'
+  };
+  const stamp = row => Date.parse(dates(row));
+  function verification(row, asOf) {
+    const at = stamp(row);
+    if (!Number.isFinite(at)) return 'Evidence date unknown.';
+    if (!Number.isFinite(asOf) || at > asOf) return 'Evidence date could not be verified against the assessment.';
+    if (asOf - at > 30 * 86400000 || /\bstale\b/i.test(row.Reason)) return 'Evidence was over 30 days old at assessment.';
+    if (yes(row.Capped) || /^(Capped|Partial|Failed|Skipped)$/i.test(row.Status)) return 'Source coverage is limited.';
+    if (row.ExpiresUtc && !(Date.parse(row.ExpiresUtc) > asOf)) return 'The assignment expired or its expiry needs verification.';
+    if (broad(row) && !strong(row.Role) && !/^(read|view|viewer|view only|read only|restricted read)$/i.test(row.Role)) return 'Verify the broad assignment’s permission level.';
+    return '';
+  }
+  function dateLabel(rows) {
+    const labels = new Set(rows.map(row => Number.isFinite(stamp(row)) ? (row.ObservedAtUtc ? 'Observed ' : row.GeneratedUtc ? 'Generated ' : 'Refreshed ') + dates(row).slice(0, 10) : 'Date unknown'));
+    if (!labels.size) return 'Date unknown';
+    return labels.size > 3 ? 'Multiple evidence dates' : [...labels].sort().join(' · ');
+  }
+  // Unknown dates cannot establish order. Keep those rows available for verification.
+  function latest(rows) {
+    const newest = rows.reduce((max, r) => stamp(r) > max ? stamp(r) : max, -Infinity);
+    return rows.filter(r => !Number.isFinite(stamp(r)) || stamp(r) === newest);
+  }
+  function consensus(rows, fields) {
+    const result = {};
+    const conflicts = [];
+    for (const key of fields) {
+      const values = new Set(rows.map(r => r[key]));
+      if (values.size > 1) conflicts.push(key);else if (rows.length) result[key] = rows[0][key];
+    }
+    if (conflicts.length) for (const r of rows) r.verification = 'Conflicting ' + r.Kind.toLowerCase() + ' records. Check ' + conflicts.join(', ') + '.';
+    return result;
+  }
+  function currentGrants(records) {
+    const groups = new Map();
+    for (const r of records) {
+      // Role and link audience can change on one route. Separate simultaneous
+      // roles only after selecting the newest evidence for that route.
+      const comparable = r.ScopeId && (r.GrantId || r.PrincipalId || broad(r)) && (r.Inheritance !== 'Indirect' || r.ParentId);
+      const key = comparable ? JSON.stringify([r.ReportType || r.Source, r.Filters, r.WebId, r.LibraryId, r.ScopeId, r.GrantId, r.PrincipalId, r.PrincipalType, r.ParentId, r.Inheritance]) : r.ref.sourceId + '-' + r.ref.ordinal;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(r);
+    }
+    const routes = [];
+    for (const group of groups.values()) {
+      const seen = new Set();
+      for (const row of latest(group)) {
+        const key = JSON.stringify([dates(row), row.Role, row.LinkScope, row.LinkType, row.ExpiresUtc, row.verification]);
+        if (!seen.has(key)) routes.push(row);
+        seen.add(key);
+      }
+    }
+    return routes;
+  }
+  function analyze(site, config, days, asOf, budget) {
+    const rows = site.rows;
+    const evidence = rows.filter(r => r.Kind !== 'Change' && r.Kind !== 'Coverage');
+    const inventory = rows.find(r => r.Kind === 'Inventory');
+    for (const row of evidence) if (row !== inventory) row.verification = verification(row, asOf);
+    const snapshots = latest(evidence.filter(r => r.Kind === 'Snapshot'));
+    const policies = latest(evidence.filter(r => r.Kind === 'Policy'));
+    const snapshot = consensus(snapshots, [...Object.keys(counts), 'SitePrivacy', 'SiteSensitivity']);
+    const recordedPolicy = consensus(policies, ['SharingCapability', 'DefaultLinkType', 'RestrictedContentDiscovery', 'RestrictedAccessControl', 'SitePrivacy', 'SiteSensitivity', 'SiteKind', 'GroupId', 'DefaultLinkPermission', 'MembersCanShare', 'DomainRestriction', 'GuestExpiryDays', 'OverrideGuestExpiry', 'LinkExpiryDays', 'OverrideLinkExpiry', 'RestrictedSharePointSearch', 'DlpMode', 'DlpScope', 'ArchiveStatus', 'LockState']);
+    const policy = policies.some(r => r.verification) ? {} : recordedPolicy;
+    const routes = SpoAccess.collapse(currentGrants(evidence.filter(r => r.Kind === 'Grant')));
+    const access = SpoAccess.resolve(evidence, inventory, policy, routes, budget);
+    const owners = access.owners;
+    const coverage = rows.filter(r => r.Kind === 'Coverage');
+    const changes = rows.filter(r => r.Kind === 'Change');
+    const principals = evidence.filter(r => r.Kind === 'Principal');
+    const detail = routes.length > 0;
+    const known = !!(snapshots.length || detail || principals.length);
+    const flags = Object.fromEntries(Object.keys(counts).map(k => [k, count(snapshot[k])]));
+    // Label filters and time windows can overlap. Retain each source separately.
+    const labels = evidence.filter(r => r.Kind === 'Label');
+    const activities = evidence.filter(r => r.Kind === 'Activity');
+    flags.LabelCount = labels.length === 1 ? count(labels[0].LabelCount) : null;
+    flags.ActivityCount = activities.length === 1 ? count(activities[0].ActivityCount) : null;
+    const get = key => policy[key] || snapshot[key] || inventory?.[key] || evidence.find(r => !r.verification && r[key])?.[key] || '';
+    const title = get('SiteName') || get('SiteUrl').split(/[?#]/)[0].split('/').filter(Boolean).pop() || site.id;
+    const reportedOwner = inventory?.OwnerStatus === 'Reported' ? inventory.OwnerDisplayName : '';
+    const owner = owners.contact || '';
+    const settings = SpoSharing.site(config, policy.SharingCapability, policy.DefaultLinkType);
+    const reason = [];
+    function add(code, lane, why, records) {
+      const evidence = [...new Set(records)];
+      const datesSeen = new Set(evidence.map(dates));
+      reason.push({
+        code,
+        lane,
+        why,
+        title: issues[code][0],
+        task: issues[code][1],
+        verify: issues[code][2],
+        evidence,
+        dateLabel: dateLabel(evidence),
+        date: datesSeen.size === 1 && Number.isFinite(stamp(evidence[0])) ? dates(evidence[0]) : ''
+      });
+    }
+    const selected = [...snapshots, ...policies, ...routes, ...principals, ...labels, ...activities];
+    const verify = selected.filter(r => r.verification);
+    const current = records => records.filter(r => !r.verification);
+    const reported = (...fields) => fields.some(k => flags[k] > 0) ? snapshots : [];
+    const wide = routes.filter(r => !r.verification && broad(r) && strong(r.Role));
+    const broadRead = [...reported('EeeuPermissions', 'EveryonePermissions'), ...routes.filter(broad)];
+    const anonymous = [...reported('AnyoneLinks'), ...routes.filter(links)];
+    const external = [...reported('GuestPermissions', 'ExternalPermissions'), ...routes.filter(r => /guest|external ?participant/i.test(r.PrincipalType)), ...access.paths.filter(p => p.guest || p.external).flatMap(p => p.evidence)];
+    const organization = [...reported('OrganizationLinks'), ...routes.filter(r => /^organization$/i.test(r.LinkScope))];
+    const sharing = [...external, ...anonymous, ...broadRead, ...organization];
+    const labelled = labels.filter(r => count(r.LabelCount) > 0);
+    const addCurrent = (code, why, records) => {
+      const ready = current(records);
+      if (ready.length) add(code, 1, why, ready);
+    };
+    if (wide.length) add('wide', 0, 'A broad internal write assignment was recorded. Confirm its purpose, even on a private site.', wide);
+    if (labelled.length && sharing.length) {
+      const verified = current(labelled).length && current(sharing).length;
+      const records = [...labelled, ...sharing];
+      add('overlap', verified ? 1 : 2, 'Separate site totals may refer to different files. No specific exposure is established.' + (verified ? '' : ' Verify the source dates and scope first.'), verified ? current(records) : records);
+    }
+    addCurrent('anyone', 'An anonymous link was recorded. Its presence alone does not prove use or current access.', anonymous);
+    addCurrent('external', 'A guest or external participant permission was recorded. Permission counts can overlap.', external);
+    if (!wide.length) addCurrent('broad', 'A broad internal group has a recorded permission. Published resources may intentionally allow broad Read access.', broadRead);
+    addCurrent('links', 'A link audience and the people who redeemed it are different measures.', organization);
+    const events = current(activities).filter(r => count(r.ActivityCount) > 0);
+    if (events.length) add('activity', 1, 'Events observed in the reporting window are historical evidence.', events);
+    if (owners.status === 'NoActiveOwner') add('owner', 1, owners.title + ' in the complete dated roster. Escalate to the ' + (owners.channel ? 'Teams' : 'SharePoint') + ' administrator.', owners.main.records);else if (owners.status === 'SingleOwner') add('backup', 1, 'Only one account in the responsible owner roster was enabled.', owners.main.records);
+    if (access.gaps.length) add('membership', 2, access.gaps.slice(0, 3).join(' '), [...routes.filter(SpoAccess.isGroup), ...evidence.filter(r => r.Kind === 'GroupRoster')]);
+    const lastUse = Date.parse(inventory?.LastActivityDate);
+    const refresh = Date.parse(inventory?.ReportRefreshDate);
+    if (/usage/i.test(inventory?.ActivitySource) && refresh - lastUse >= days * 86400000) {
+      const usage = {
+        ...inventory,
+        ObservedAtUtc: '',
+        GeneratedUtc: ''
+      };
+      const warning = verification(usage, asOf);
+      if (warning) verify.push({
+        ...usage,
+        verification: warning
+      });else add('stale', 1, 'The reported last activity was at least ' + days + ' days before the usage report date.', [usage]);
+    }
+    if (verify.length) add('verify', 2, [...new Set(verify.map(r => r.verification))].join(' '), verify);
+    if (!known) add('gap', 2, 'Permissions are unverified. This is an evidence gap, not a clean result.', coverage);
+    if (flags.UniqueItems) add('complex', 2, 'Unique permissions can reflect deliberate access boundaries.', snapshots);
+    if (coverage.length || !snapshots.length && (detail || principals.length)) add('limited', 2, 'The available paths may be incomplete.', [...coverage, ...routes, ...principals]);
+    if (!owners.verified && (owners.observed.length || owners.channel || inventory)) {
+      add('ownerGap', 2, 'A reported contact alone cannot establish active ownership. Check ' + SpoAccess.roles[owners.primary].toLowerCase() + '.', [...owners.observed, ...coverage, ...(inventory ? [inventory] : [])]);
+    }
+    if (!reason.length) add('review', 3, 'No priority rule was triggered by the supplied records. Other permissions may exist.', selected);
+    reason.sort((a, b) => a.lane - b.lane);
+    const tags = [...access.tags, ...new Set([...routes, ...principals].map(audience))];
+    if (flags.AnyoneLinks) tags.push('Anyone with the link');
+    if (flags.GuestPermissions) tags.push('Guest');
+    if (flags.ExternalPermissions) tags.push('External participant');
+    if (flags.OrganizationLinks) tags.push('People with an organization link');
+    if (flags.EeeuPermissions) tags.push(roleNames.eeeu);
+    if (flags.EveryonePermissions) tags.push('Everyone');
+    return {
+      ...site,
+      title,
+      owner,
+      reportedOwner,
+      access,
+      policies,
+      settings,
+      inventory,
+      flags,
+      policy,
+      coverage,
+      routes,
+      principals,
+      labels,
+      activities,
+      changes,
+      reason,
+      known,
+      detail,
+      type: policy.SiteKind || get('SiteType'),
+      privacy: get('SitePrivacy'),
+      label: get('SiteSensitivity'),
+      tags: [...new Set(tags)],
+      date: reason[0].date,
+      dateLabel: reason[0].dateLabel
+    };
+  }
+  function build(model, days = 180) {
+    const tables = sources(model),
+      sites = new Map(),
+      notes = [];
+    let unmatched = 0,
+      excluded = 0;
+    const tenant = model.data.tenant?.[0]?.TenantId;
+    for (const {
+      src,
+      rows
+    } of tables) {
+      if (!rows) continue;
+      rows.forEach((cells, i) => {
+        const row = Object.fromEntries(src.headers.map((h, j) => [h, cells[j] || '']).filter(pair => pair[1]));
+        row.ref = {
+          sourceId: src.sourceId,
+          ordinal: i + 1
+        };
+        if (src.fileName === names[0]) row.Kind = 'Inventory';
+        if (row.TenantId && guid(tenant) && tenant.toLowerCase() !== row.TenantId.toLowerCase()) {
+          unmatched++;
+          return;
+        }
+        if (yes(row.IsDeleted) || yes(row.IsPersonalSite) || row.Reason === 'PersonalSite' || /onedrive|personal|SPSPERS/i.test([row.Workload, row.SiteType].join(' '))) {
+          excluded++;
+          return;
+        }
+        if (row.EvidenceVersion && !['1', '2'].includes(row.EvidenceVersion)) {
+          unmatched++;
+          return;
+        }
+        const id = identity(row);
+        if ((row.Kind === 'Coverage' || row.Kind === 'Change') && (!id || !row.SiteId)) {
+          notes.push(row);
+          return;
+        }
+        if (!id || /concealed|conflict|unknown/i.test(row.IdentityStatus) || !['Inventory', 'Policy', 'Snapshot', 'Label', 'Activity', 'Grant', 'Coverage', 'Principal', 'Change', 'Member', 'GroupRoster', 'Owner', 'OwnerRoster', 'Person', 'Eligibility'].includes(row.Kind)) {
+          unmatched++;
+          return;
+        }
+        if (!sites.has(id)) sites.set(id, {
+          id,
+          rows: []
+        });
+        sites.get(id).rows.push(row);
+      });
+    }
+    const asOf = Date.parse(model.data.assessedAt);
+    const budget = {
+      steps: 0
+    };
+    const list = [...sites.values()].map(s => analyze(s, model.data.sharepointConfig, days, asOf, budget)).sort((a, b) => a.reason[0].lane - b.reason[0].lane || Number(!!b.flags.AnyoneLinks || !!b.flags.GuestPermissions) - Number(!!a.flags.AnyoneLinks || !!a.flags.GuestPermissions) || a.title.localeCompare(b.title) || a.id.localeCompare(b.id));
+    return {
+      tables,
+      sites: list,
+      unmatched,
+      excluded,
+      notes
+    };
+  }
+  return {
+    build,
+    sources,
+    dates,
+    audience,
+    counts,
+    names
+  };
+})();
+function SpoOwnerPanel({
+  site,
+  navigate
+}) {
+  const {
+    owners
+  } = site.access;
+  const [limit, more] = useState(6);
+  return /*#__PURE__*/React.createElement("details", {
+    className: "spo-block spo-owners"
+  }, /*#__PURE__*/React.createElement("summary", null, "Ownership · ", owners.title), /*#__PURE__*/React.createElement("p", null, "Responsible role · ", SpoAccess.roles[owners.primary], ". ", owners.channel ? 'Verify membership in Teams for this channel independently of its parent Team.' : ''), site.reportedOwner && /*#__PURE__*/React.createElement("p", null, "Reported contact · ", site.reportedOwner, ". The usage report does not establish current ownership."), [...owners.lists].map(([key, list]) => /*#__PURE__*/React.createElement("div", {
+    key: key,
+    className: "spo-route"
+  }, /*#__PURE__*/React.createElement("b", null, SpoAccess.roles[key] || 'Other role'), " · ", list.complete ? 'Complete dated list' : 'Verification needed', list.head && /*#__PURE__*/React.createElement(React.Fragment, null, " · ", spoDate(list.head), " · ", /*#__PURE__*/React.createElement(SpoRecord, {
+    row: list.head,
+    navigate: navigate
+  })), list.entries.slice(0, limit).map((r, i) => /*#__PURE__*/React.createElement("p", {
+    key: i
+  }, SpoAccess.label(r), " · ", r.AccountState || 'State unknown', " · ", spoDate(r), ' ', /*#__PURE__*/React.createElement(SpoRecord, {
+    row: r,
+    navigate: navigate
+  }), r.verification && ' · ' + r.verification)), list.entries.length > limit && /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => more(limit + 10)
+  }, "More owners"))), !owners.verified && /*#__PURE__*/React.createElement("p", null, "Confirm the responsible role and current account states with the administrator. An incomplete lookup leaves ownership unknown."), /*#__PURE__*/React.createElement("p", null, "Enabled describes account state. Confirm business responsibility and an alternate owner before changing access."));
+}
+function SpoReach({
+  site,
+  navigate,
+  query
+}) {
+  const {
+    paths,
+    people,
+    gaps
+  } = site.access;
+  const [limit, more] = useState(3);
+  if (!paths.length && !gaps.length) return null;
+  const text = (query || '').trim().toLowerCase();
+  const subset = text ? paths.filter(p => [p.name, p.id, ...p.chain.flatMap(c => [c.id, c.name])].some(v => v.toLowerCase().includes(text))) : [];
+  const visible = subset.length ? subset : paths;
+  return /*#__PURE__*/React.createElement("div", {
+    className: "spo-block spo-reach"
+  }, /*#__PURE__*/React.createElement("h3", null, "Who has an assignment"), paths.length > 0 && /*#__PURE__*/React.createElement("p", null, ReportAssessment.count(people.size, 'distinct account'), " · ", ReportAssessment.count(paths.length, 'observed path'), subset.length > 0 ? ' · ' + subset.length + ' matching the search' : '', ". Verify effective access separately."), visible.slice(0, limit).map((p, i) => /*#__PURE__*/React.createElement("div", {
+    className: "spo-route",
+    key: i
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "spo-path"
+  }, /*#__PURE__*/React.createElement("strong", null, p.name), [...p.chain].reverse().map(g => /*#__PURE__*/React.createElement("span", {
+    key: g.id
+  }, "→ ", g.name, g.kind === 'DynamicGroup' ? ' (dynamic)' : '')), /*#__PURE__*/React.createElement("b", null, "→ ", p.grant.Role, " · ", p.grant.ScopeType || 'Scope unknown')), /*#__PURE__*/React.createElement("p", null, [SharePointReview.audience(p.user), p.user.AccountState || 'Account state unknown', p.chain.length ? p.chain.length + ' group steps' : p.grant.Inheritance === 'Direct' ? 'Direct assignment' : 'Individual assignment', p.owner ? 'Also on an owner list' : ''].filter(Boolean).join(' · ')), p.allowed && /*#__PURE__*/React.createElement("p", null, p.allowed === 'Ineligible' ? 'The recorded restricted access check blocks this account despite the grant. Confirm policy exceptions.' : p.allowed === 'Eligible' ? 'The account meets the reported group restriction. Verify the grant and other controls.' : 'Restricted access eligibility unknown. Check the allowed groups.'), /*#__PURE__*/React.createElement("details", null, /*#__PURE__*/React.createElement("summary", null, "Trace this path"), /*#__PURE__*/React.createElement("p", null, "Account reference · ", p.id), p.evidence.map((r, j) => /*#__PURE__*/React.createElement("p", {
+    key: j
+  }, r.Kind, " · ", spoDate(r), " · ", /*#__PURE__*/React.createElement(SpoRecord, {
+    row: r,
+    navigate: navigate
+  })))))), visible.length > limit && /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => more(limit + 10)
+  }, "More people and paths (", visible.length - limit, ")"), gaps.slice(0, 4).map(g => /*#__PURE__*/React.createElement("p", {
+    key: g,
+    className: "spo-note"
+  }, g)), !!gaps.length && /*#__PURE__*/React.createElement("p", null, "Reach is incomplete. Check the group owner’s dated membership export and the remaining direct assignments."));
+}
+function SpoProtection({
+  site,
+  model,
+  navigate
+}) {
+  const policy = site.policy;
+  const dlp = model.findings.filter(r => /^COPILOT-DLP-001(?:\.|$)/.test(r.checkId) && !r.hidden);
+  const term = (override, value) => override === 'False' ? 'Organization default' : !value ? 'Unverified' : value + ' days' + (override === 'True' ? ' · site override' : ' · inheritance unverified');
+  return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("dl", null, Object.entries({
+    'Restricted SharePoint Search': policy.RestrictedSharePointSearch,
+    'Default permission': policy.DefaultLinkPermission,
+    'Member sharing': policy.MembersCanShare,
+    'Domain restrictions': policy.DomainRestriction,
+    'Guest expiration': term(policy.OverrideGuestExpiry, policy.GuestExpiryDays),
+    'Anyone link expiry': term(policy.OverrideLinkExpiry, policy.LinkExpiryDays),
+    'Lock state': policy.LockState || site.inventory?.LockState,
+    'Archive state': policy.ArchiveStatus || site.inventory?.ArchiveStatus,
+    'Purview DLP scope': policy.DlpScope,
+    'DLP mode': policy.DlpMode
+  }).map(([k, v]) => /*#__PURE__*/React.createElement("div", {
+    key: k
+  }, /*#__PURE__*/React.createElement("dt", null, k), /*#__PURE__*/React.createElement("dd", null, v || 'Unverified')))), site.policies.map((r, i) => /*#__PURE__*/React.createElement("p", {
+    key: i
+  }, r.Source || 'Site policy', " · ", spoDate(r), " · ", /*#__PURE__*/React.createElement(SpoRecord, {
+    row: r,
+    navigate: navigate
+  }), r.verification && ' · ' + r.verification)), policy.DlpMode === 'Simulation' && /*#__PURE__*/React.createElement("p", null, "Simulation records possible matches. It does not enforce a block."), policy.DlpScope === 'Excluded' && /*#__PURE__*/React.createElement("p", null, "This site is excluded from the reported policy. Check for other applicable policies."), !!dlp.length && /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => ReportAssessment.explore(navigate, dlp, 'Copilot DLP')
+  }, "Inspect the tenant Copilot DLP check →"), /*#__PURE__*/React.createElement("p", null, "Check the site in SharePoint administration, then verify included locations, exceptions, mode and the specific file label in Purview. A site label or tenant policy cannot establish item-level protection."), /*#__PURE__*/React.createElement("p", null, "Verify the search allowlist, prior interactions and access exceptions. Search restrictions are temporary discovery controls and do not revoke permissions."));
+}
+function SpoPilot({
+  model,
+  route,
+  update
+}) {
+  const [input, setInput] = useState('');
+  const [message, tell] = useState('');
+  async function scope() {
+    const ids = [...new Set(input.toLowerCase().trim().split(/[\s,;]+/).filter(Boolean))];
+    const tenant = model.data.tenant?.[0]?.TenantId?.toLowerCase();
+    const guid = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/;
+    if (!ids.length || ids.length > 100 || ids.some(id => !guid.test(id))) {
+      tell('Enter 1–100 site collection or directory object GUIDs.');
+      return;
+    }
+    const keys = new Set(ids);
+    try {
+      if (guid.test(tenant)) for (const id of ids) {
+        const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(tenant + '|directory|' + id));
+        keys.add(Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2, '0')).join(''));
+      }
+      const matches = model.data.tenant?.[0]?.TenantId && guid.test(tenant);
+      tell(matches ? 'Only observed IDs can match. Check gaps for unevaluated sites.' : 'Tenant GUID unavailable. Only exact site and source IDs can match.');
+      update({
+        spoPilot: [...keys],
+        spoSite: ''
+      });
+    } catch {
+      tell('Directory ID matching is unavailable in this browser. Search using the private account reference.');
+    }
+  }
+  return /*#__PURE__*/React.createElement("details", {
+    className: "spo-pilot"
+  }, /*#__PURE__*/React.createElement("summary", null, "Pilot scope", route.spoPilot?.length ? ' · filtered' : ''), /*#__PURE__*/React.createElement("label", null, "Site collection, user or group IDs", /*#__PURE__*/React.createElement("input", {
+    value: input,
+    onChange: e => setInput(e.target.value),
+    placeholder: "Paste up to 100 GUIDs"
+  })), /*#__PURE__*/React.createElement("div", {
+    className: "flex"
+  }, /*#__PURE__*/React.createElement("button", {
+    className: "btn",
+    onClick: scope
+  }, "Apply pilot scope"), /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => {
+      setInput('');
+      tell('');
+      update({
+        spoPilot: [],
+        spoSite: ''
+      });
+    }
+  }, "Clear pilot")), /*#__PURE__*/React.createElement("p", {
+    role: "status"
+  }, message), /*#__PURE__*/React.createElement("p", null, "Only matching observations are shown. A missing match can mean the account, group or site was never evaluated. No tenant requests are made."));
+}
+
+// https://learn.microsoft.com/en-us/sharepoint/external-sharing-overview
+// https://learn.microsoft.com/en-us/sharepoint/shareable-links-anyone-specific-people-organization
+// https://learn.microsoft.com/en-us/sharepoint/change-external-sharing-site
+const SpoSharing = (() => {
+  const limits = 'The more restrictive of the organization and site settings limits external sharing. The default link choice does not establish who has access.';
+  const guidance = 'Anyone links can be forwarded and opened without signing in. Organization links work for signed-in members and Microsoft 365 can redeem them automatically for recipients. Creating either kind of link alone does not make an item searchable for everyone or prove that Copilot returned it. Check separate grants and inherited permissions.';
+  // Ordered by audience, never by the underlying enum number.
+  const levels = [['Only people in your organization', 'disabled', 'disabled (no external sharing)'], ['Existing guests', 'existingExternalUserSharingOnly', 'existing external users only', 'existing guests only'], ['New and existing guests', 'externalUserSharingOnly', 'external users only (require sign-in)'], ['Anyone', 'externalUserAndGuestSharing', 'external users and guests (anyone with link)']];
+  const key = value => String(value ?? '').trim().toLowerCase();
+  const rank = value => levels.findIndex(names => names.some(n => key(n) === key(value)));
+  function site(config, configured, link) {
+    const organization = config?.SharingLevel;
+    const tenantRank = rank(organization),
+      siteRank = rank(configured);
+    const type = key(link);
+    return {
+      organization: levels[tenantRank]?.[0] || organization || 'Unknown',
+      configured: levels[siteRank]?.[0] || configured || 'Unknown',
+      effective: levels[Math.min(tenantRank, siteRank)]?.[0] || 'Unknown',
+      defaultLink: ['none', 'inherit'].includes(type) ? config?.DefaultLinkType ? config.DefaultLinkType + ' (organization default)' : 'Unknown' : link || 'Unknown'
+    };
+  }
+  function link(scope, policy, {
+    expired,
+    revoked,
+    directGrant
+  } = {}) {
+    const audience = key(scope);
+    let detail = 'Verify the link audience and permissions.';
+    if (revoked === true) detail = 'The link was revoked.';else if (expired === true) detail = 'The link has expired.';else if (['anonymous', 'anyone'].includes(audience)) {
+      const limit = rank(policy?.effective);
+      detail = limit >= 0 && limit < 3 ? 'Anyone links are blocked under the current limits. A suspended link may work again if sharing resumes. Check expiry and revocation before relaxing limits.' : 'Anyone receiving an active link can open it without signing in. Check whether the link is still usable.';
+    } else if (audience === 'organization') detail = 'A signed-in member can redeem the link. Microsoft 365 may do this automatically for a recipient. Guests cannot use this link.';else if (audience === 'users') detail = 'Only named recipients can use this link after authentication.';else if (audience === 'existingaccess') detail = 'This link provides no additional access.';
+    return detail + (directGrant === true ? ' Removing the link leaves the separate direct grant in place.' : '');
+  }
+  return {
+    site,
+    link,
+    limits,
+    guidance
+  };
+})();
 function ReportHeader(props) {
   const {
     route,
