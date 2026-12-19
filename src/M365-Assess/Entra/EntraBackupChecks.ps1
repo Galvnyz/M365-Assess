@@ -22,10 +22,12 @@ $backupRemediation = 'Microsoft 365 admin center > Settings > Microsoft 365 Back
 
 $backupEnvironment = $null
 $backupAuthType = $null
+$backupScopes = @()
 try {
     $backupContext = Get-MgContext -ErrorAction Stop
     $backupEnvironment = [string]$backupContext.Environment
     $backupAuthType = [string]$backupContext.AuthType
+    $backupScopes = @($backupContext.Scopes)
 }
 catch { Write-Verbose "Could not read the Graph environment: $($_.Exception.Message)" }
 
@@ -57,7 +59,31 @@ else {
             $backupNeverSetUp = $true
         }
         else {
-            $backupReason = "$_"
+            # Keep the HTTP status and Graph error code (#1233): "$_" alone is often only
+            # the request line ("GET https://..."), which can't tell a permission gap
+            # from a service-side refusal.
+            $backupHttp = 0
+            try { $backupHttp = [int]$_.Exception.Response.StatusCode } catch { Write-Debug 'No response status property.' }
+            if (-not $backupHttp -and $backupError -match 'HTTP/[\d.]+\s+(\d{3})') { $backupHttp = [int]$Matches[1] }
+            if (-not $backupHttp -and $backupError -match '\b(4\d\d|5\d\d)\b') { $backupHttp = [int]$Matches[1] }
+            if (-not $backupHttp) {
+                switch -Regex ($backupError) {
+                    'Forbidden'    { $backupHttp = 403; break }
+                    'Unauthorized' { $backupHttp = 401; break }
+                    'NotFound'     { $backupHttp = 404; break }
+                }
+            }
+            $backupCode = if ($backupError -match '"code"\s*:\s*"([^"]+)"') { $Matches[1] } else { '' }
+            $backupFirstLine = ("$_" -split "`r?`n")[0].Trim()
+            $backupDetail = @(
+                if ($backupHttp) { "HTTP $backupHttp" }
+                if ($backupCode) { "code $backupCode" }
+            ) -join ', '
+            $backupReason = if ($backupDetail) { "$backupDetail; $backupFirstLine" } else { $backupFirstLine }
+            if ($backupAuthType -ne 'Delegated' -and $backupHttp -eq 403 -and $backupCode -eq 'UnknownError' -and
+                $backupScopes -contains 'BackupRestore-Configuration.Read.All') {
+                $backupReason = 'HTTP 403, code UnknownError: Microsoft 365 Backup reported no usable status for this tenant. The token has BackupRestore-Configuration.Read.All, so this is not a permission gap; confirm the service state in the Microsoft 365 admin center > Settings > Microsoft 365 Backup'
+            }
             $backupPermission = 'BackupRestore-Configuration.Read.All'
             if ($backupAuthType -eq 'Delegated' -and $backupError -match 'Forbidden|403') {
                 $backupReason = 'Microsoft 365 Backup status can only be read with app-only (certificate) authentication; interactive sign-ins are refused whether or not Backup is set up. Run with a certificate profile to check it'
