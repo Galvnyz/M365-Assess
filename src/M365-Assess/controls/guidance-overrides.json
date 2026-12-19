@@ -1,0 +1,25 @@
+{
+  "sources": [
+    "https://learn.microsoft.com/en-us/sharepoint/shareable-links-anyone-specific-people-organization",
+    "https://learn.microsoft.com/en-us/sharepoint/external-sharing-overview",
+    "https://learn.microsoft.com/en-us/sharepoint/change-external-sharing-site"
+  ],
+  "checks": {
+    "SPO-SHARING-001": {
+      "impact": "Anyone links can be forwarded and opened without signing in. Organization links require a signed-in member and Microsoft 365 can redeem them automatically for recipients.",
+      "rationale": "The tenant limit controls available sharing options. Creating either link alone does not make content searchable for everyone or prove that Copilot returned it. Check site limits, permissions and link activity separately."
+    },
+    "SPO-SHARING-004": {
+      "impact": "A broad default audience can encourage sharing beyond the intended recipients. A link for specific people requires a named recipient to authenticate.",
+      "rationale": "Review existing links independently of the default. Removing a link leaves any direct grant, inherited permission or separate group access in place."
+    },
+    "SPO-SITE-001": {
+      "impact": "The more restrictive organization or site limit applies to external sharing. A site can retain a broader setting while the organization blocks sharing.",
+      "rationale": "Site defaults vary. Before relaxing the organization limit, check for existing external links that could resume working."
+    },
+    "SPO-OD-001": {
+      "impact": "OneDrive external sharing is limited by the SharePoint organization setting. Where Anyone links are permitted, people who receive an active link can open the item without signing in.",
+      "rationale": "Check which files have external permissions, who needs access and whether links should expire. The tenant setting alone cannot establish that a particular file was shared."
+    }
+  }
+}

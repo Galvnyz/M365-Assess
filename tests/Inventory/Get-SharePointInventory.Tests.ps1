@@ -1,150 +1,275 @@
-BeforeDiscovery {
-    # Nothing needed at discovery time
-}
-
 Describe 'Get-SharePointInventory' {
     BeforeAll {
-        # Stub Graph cmdlets so Mock can find them
-        function Get-MgContext { return @{ TenantId = 'test-tenant-id' } }
-
-        # Mock Import-Module to prevent actual module loading
-        Mock Import-Module { }
-
-        # Mock Invoke-MgGraphRequest with switch for different endpoints
-        Mock Invoke-MgGraphRequest {
-            param($Method, $Uri, $OutputFilePath, $Headers)
-            switch -Wildcard ($Uri) {
-                '*/sites/getAllSites*' {
-                    return @{
-                        value = @(
-                            @{
-                                id                   = 'site-001'
-                                displayName          = 'Marketing'
-                                webUrl               = 'https://contoso.sharepoint.com/sites/Marketing'
-                                createdDateTime      = '2023-06-01T00:00:00Z'
-                                lastModifiedDateTime = '2025-02-10T14:00:00Z'
-                                isPersonalSite       = $false
-                            }
-                            @{
-                                id                   = 'site-002'
-                                displayName          = 'Engineering'
-                                webUrl               = 'https://contoso.sharepoint.com/sites/Engineering'
-                                createdDateTime      = '2024-01-15T00:00:00Z'
-                                lastModifiedDateTime = '2025-03-01T09:00:00Z'
-                                isPersonalSite       = $false
-                            }
-                            @{
-                                id                   = 'personal-001'
-                                displayName          = 'Alice OneDrive'
-                                webUrl               = 'https://contoso-my.sharepoint.com/personal/alice'
-                                createdDateTime      = '2023-01-01T00:00:00Z'
-                                lastModifiedDateTime = '2025-01-01T00:00:00Z'
-                                isPersonalSite       = $true
-                            }
-                        )
-                        '@odata.nextLink' = $null
-                    }
-                }
-                '*/sites/site-001/drive*' {
-                    return @{
-                        quota = @{
-                            used  = 524288000     # 500 MB
-                            total = 27487790694400 # 25 TB
-                        }
-                        owner = @{
-                            user = @{
-                                displayName = 'Marketing Owner'
-                                email       = 'mktg-owner@contoso.com'
-                            }
-                        }
-                    }
-                }
-                '*/sites/site-002/drive*' {
-                    return @{
-                        quota = @{
-                            used  = 1073741824    # 1 GB
-                            total = 27487790694400
-                        }
-                        owner = @{
-                            user = @{
-                                displayName = 'Eng Lead'
-                                email       = 'eng-lead@contoso.com'
-                            }
-                        }
-                    }
-                }
-                default {
-                    return @{ value = @() }
-                }
-            }
-        }
-
-        # Dot-source the collector and capture pipeline output
         . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
-        $script:results = . "$PSScriptRoot/../../src/M365-Assess/Inventory/Get-SharePointInventory.ps1"
-    }
-
-    It 'Returns results for non-personal sites only' {
-        $script:results | Should -Not -BeNullOrEmpty
-        # Personal site should be filtered out
-        $script:results.Count | Should -Be 2
-    }
-
-    It 'Each result has all expected properties' {
-        $expectedProps = @(
-            'SiteUrl', 'SiteId', 'OwnerDisplayName', 'OwnerPrincipalName',
-            'IsDeleted', 'StorageUsedMB', 'StorageAllocatedMB', 'FileCount',
-            'ActiveFileCount', 'PageViewCount', 'LastActivityDate', 'SiteType'
-        )
-        foreach ($result in $script:results) {
-            foreach ($prop in $expectedProps) {
-                $result.PSObject.Properties.Name | Should -Contain $prop `
-                    -Because "result for '$($result.SiteUrl)' should have property '$prop'"
+        $script:inventoryPath = "$PSScriptRoot/../../src/M365-Assess/Inventory/Get-SharePointInventory.ps1"
+        function Get-MgContext { return $spoMock.Context }
+        function Invoke-MgGraphRequest {
+            param($Method, $Uri, $OutputFilePath)
+            $spoMock.Calls.Add($Uri)
+            if ($Uri -match '/reports/') {
+                if ($spoMock.NoUsage) { throw '403 denied' }
+                $spoMock.Report | Export-Csv -LiteralPath $OutputFilePath
+                return
             }
+            if ($Uri -match '/drive\?') {
+                if ($spoMock.NoDrive) { throw '403 denied' }
+                return @{ quota = @{ used = 500MB; total = 25TB }; owner = @{ user = @{ displayName = 'Drive owner' } } }
+            }
+            if ($Uri -match 'skiptoken') {
+                if ($spoMock.NoNext) { throw '403 denied' }
+                return $spoMock.NextPage
+            }
+            if ($spoMock.NoSites) { throw '403 denied' }
+            return $spoMock.Page
         }
     }
 
-    It 'Correctly maps owner information from drive API' {
-        $marketing = $script:results | Where-Object { $_.SiteUrl -like '*Marketing*' }
-        $marketing | Should -Not -BeNullOrEmpty
-        $marketing.OwnerDisplayName | Should -Be 'Marketing Owner'
-        $marketing.OwnerPrincipalName | Should -Be 'mktg-owner@contoso.com'
-    }
-
-    It 'Calculates storage values in MB' {
-        $marketing = $script:results | Where-Object { $_.SiteUrl -like '*Marketing*' }
-        $marketing.StorageUsedMB | Should -BeGreaterThan 0
-        $marketing.StorageAllocatedMB | Should -BeGreaterThan 0
-    }
-
-    Context 'When not connected to Microsoft Graph' {
-        It 'Writes an error' {
-            function Get-MgContext { return $null }
-
-            $caughtError = $null
-            try {
-                . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
-                . "$PSScriptRoot/../../src/M365-Assess/Inventory/Get-SharePointInventory.ps1"
-            }
-            catch {
-                $caughtError = $_
-            }
-            $caughtError | Should -Not -BeNullOrEmpty
-            $caughtError.ToString() | Should -Match 'Not connected to Microsoft Graph'
+    BeforeEach {
+        $id = '11111111-1111-1111-1111-111111111111'
+        $web = '22222222-2222-2222-2222-222222222222'
+        $script:spoMock = @{
+            Context = @{ AuthType = 'AppOnly'; Environment = 'Global'; TenantId = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' }
+            Calls = [System.Collections.Generic.List[string]]::new()
+            Page = @{ value = @(
+                @{
+                    id = "contoso.sharepoint.com,$id,$web"; displayName = 'Project'
+                    webUrl = 'https://contoso.sharepoint.com/sites/project'
+                    createdDateTime = '2026-10-02T00:00:00Z'; lastModifiedDateTime = '2026-10-03T00:00:00Z'
+                    isPersonalSite = $false
+                }
+                @{ id = 'personal'; isPersonalSite = $true; webUrl = 'https://contoso-my.sharepoint.com/personal/test' }
+            ) }
+            Report = @([PSCustomObject]@{
+                'Site Id' = $id; 'Site URL' = 'https://contoso.sharepoint.com/sites/old-name'
+                'Report Refresh Date' = '2026-10-20'; 'Last Activity Date' = '2026-10-10'; 'Report Period' = '180'
+                'Owner Display Name' = 'Reported owner'; 'Owner Principal Name' = 'owner@example.com'
+                'Storage Used (Byte)' = '1048576'; 'Storage Allocated (Byte)' = '5242880'
+                'File Count' = '90'; 'Active File Count' = '3'; 'Page View Count' = '9'
+                'Root Web Template' = 'SITEPAGEPUBLISHING'; 'Is Deleted' = 'False'
+                'Site Sensitivity Label Id' = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb'
+            })
         }
     }
 
-    Context 'When no sites are found' {
-        It 'Returns nothing' {
-            function Get-MgContext { return @{ TenantId = 'test-tenant-id' } }
+    It 'joins current site metadata and dated usage by collection ID after a rename' {
+        $rows = @(& $inventoryPath)
+        $rows.Count | Should -Be 1
+        $row = $rows[0]
+        $row.SiteCollectionId | Should -Be $id
+        $row.WebId | Should -Be $web
+        $row.SiteId | Should -Be "contoso.sharepoint.com,$id,$web"
+        $row.TenantId | Should -Be $spoMock.Context.TenantId
+        $row.SiteName | Should -Be 'Project'
+        $row.SiteUrl | Should -Be 'https://contoso.sharepoint.com/sites/project'
+        $row.SiteType | Should -Be 'SITEPAGEPUBLISHING'
+        $row.SiteSensitivity | Should -Be 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb'
+        $row.LastActivityDate | Should -Be '2026-10-10'
+        $row.LastModifiedDateTime | Should -Be '2026-10-03T00:00:00Z'
+        $row.CreatedDateTime | Should -Be '2026-10-02T00:00:00Z'
+        $row.ReportRefreshDate | Should -Be '2026-10-20'
+        $row.ObservedAtUtc | Should -Match 'Z$'
+        $row.ActivityWindowDays | Should -Be 180
+        $row.OwnerSource | Should -Match 'Usage'
+        $row.OwnerStatus | Should -Be 'Reported'
+        $row.OwnerDisplayName | Should -Be 'Reported owner'
+        $row.OwnerPrincipalName | Should -Be 'owner@example.com'
+        $row.IsDeleted | Should -BeFalse
+        $row.StorageUsedMB | Should -Be 1
+        $row.StorageAllocatedMB | Should -Be 5
+        $row.FileCount | Should -Be 90
+        $row.ActiveFileCount | Should -Be 3
+        $row.PageViewCount | Should -Be 9
+        $row.InventoryStatus | Should -Be 'Complete'
+        $spoMock.Calls.Count | Should -Be 2
+    }
 
-            Mock Invoke-MgGraphRequest {
-                return @{ value = @(); '@odata.nextLink' = $null }
-            }
+    It 'uses only a configurable usage window with delegated auth and exports the same schema' {
+        $spoMock.Context.AuthType = 'Delegated'
+        $spoMock.Report[0].'Report Period' = '90'
+        $outFile = Join-Path -Path $TestDrive -ChildPath 'inventory.csv'
+        & $inventoryPath -ActivityWindowDays 90 -OutputPath $outFile | Out-Null
+        $spoMock.Calls.Count | Should -Be 1
+        $spoMock.Calls[0] | Should -Match "getSharePointSiteUsageDetail\(period='D90'\)"
+        $row = Import-Csv -LiteralPath $outFile
+        $row.InventoryStatus | Should -Be 'UsageOnly'
+        $row.ActivityWindowDays | Should -Be 90
+        $row.SiteId | Should -Be $id
+        $row.PSObject.Properties.Name | Should -Contain 'GroupId'
+        $row.PSObject.Properties.Name | Should -Contain 'SitePrivacy'
+    }
 
-            . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
-            $output = . "$PSScriptRoot/../../src/M365-Assess/Inventory/Get-SharePointInventory.ps1"
-            $output | Should -BeNullOrEmpty
-        }
+    It 'retains valid pages on an error, never calls a foreign origin and logs no private URLs (<Case>)' -ForEach @(
+        @{ Case='denied'; Next='https://graph.microsoft.com/v1.0/sites/oneDrive.getAllSites?$skiptoken=secret'; Requests=3 }
+        @{ Case='other host'; Next='https://example.org/v1.0/sites/getAllSites?$skiptoken=secret'; Requests=2 }
+        @{ Case='wrong resource'; Next='https://graph.microsoft.com/v1.0/users?$skiptoken=secret'; Requests=2 }
+        @{ Case='cycle'; Next='https://graph.microsoft.com/v1.0/sites/getAllSites?$skiptoken=secret'; Requests=3 }
+    ) {
+        $spoMock.Page.'@odata.nextLink' = $Next
+        $spoMock.NoNext = $Case -eq 'denied'
+        $spoMock.NextPage = @{ value = @(); '@odata.nextLink' = $Next }
+        $logs = @(& $inventoryPath -Verbose 3>&1 4>&1)
+        $rows = @($logs | Where-Object { $_.SiteId })
+        $rows.Count | Should -Be 1
+        $rows[0].InventoryStatus | Should -Be 'Partial'
+        $spoMock.Calls.Count | Should -Be $Requests
+        $messages = ($logs | Where-Object { $_ -is [System.Management.Automation.InformationalRecord] }) -join ' '
+        $messages | Should -Not -Match 'contoso|secret|example\.org'
+        $messages | Should -Match 'GraphCollectionIncomplete'
+    }
+
+    It 'preserves different channels with the same name and deduplicates across pages' {
+        $spoMock.Page.'@odata.nextLink' = 'https://graph.microsoft.com/v1.0/sites/oneDrive.getAllSites?$skiptoken=next'
+        $other = $spoMock.Page.value[0].Clone()
+        $other.id = "contoso-apc.sharepoint.com,33333333-3333-3333-3333-333333333333,$web"
+        $other.webUrl = 'https://contoso-apc.sharepoint.com/sites/channel'
+        $spoMock.NextPage = @{ value = @($other, $spoMock.Page.value[0]) }
+        $spoMock.Report[0].'Root Web Template' = 'TEAMCHANNEL#0'
+        $extra = $spoMock.Report[0].PSObject.Copy()
+        $extra.'Site Id' = '33333333-3333-3333-3333-333333333333'
+        $extra.'Site URL' = $other.webUrl
+        $extra.'Root Web Template' = 'TEAMCHANNEL#1'
+        $spoMock.Report += $extra
+        $rows = @(& $inventoryPath)
+        $rows.Count | Should -Be 2
+        $rows.SiteType | Should -Contain 'TEAMCHANNEL#0'
+        $rows.SiteType | Should -Contain 'TEAMCHANNEL#1'
+        $rows.SiteName | Should -Be @('Project','Project')
+        $rows.InventoryStatus | Should -Be @('Complete','Complete')
+    }
+
+    It 'keeps unavailable activity and ownership unknown when <Case>' -ForEach @(
+        @{ Case='drive metadata available'; Block=$false; Skip=$false; Calls=3 }
+        @{ Case='drive unreadable'; Block=$true; Skip=$false; Calls=3 }
+        @{ Case='drive lookup skipped'; Block=$false; Skip=$true; Calls=2 }
+    ) {
+        $spoMock.NoUsage = $true
+        $spoMock.NoDrive = $Block
+        $row = & $inventoryPath -SkipDriveLookup:$Skip -WarningAction SilentlyContinue
+        $row.InventoryStatus | Should -Be 'Partial'
+        $row.OwnerStatus | Should -Be 'Unknown'
+        $row.OwnerDisplayName | Should -BeNullOrEmpty
+        $row.LastActivityDate | Should -BeNullOrEmpty
+        $row.LastModifiedDateTime | Should -Not -BeNullOrEmpty
+        $spoMock.Calls.Count | Should -Be $Calls
+        if ($Skip -or $Block) { $row.StorageUsedMB | Should -BeNullOrEmpty }
+        else { $row.StorageUsedMB | Should -Be 500 }
+    }
+
+    It 'identifies concealed report rows without joining hashed values or suggesting privacy changes' {
+        $spoMock.Context.AuthType = 'Delegated'
+        $spoMock.Report[0].'Site Id' = 'A' * 32
+        $spoMock.Report[0].'Site URL' = ''
+        $spoMock.Report[0].'Owner Display Name' = 'B' * 32
+        $spoMock.Report[0].'Owner Principal Name' = 'C' * 32
+        $row = & $inventoryPath -WarningAction SilentlyContinue -WarningVariable notes
+        $row.IdentityStatus | Should -Be 'Concealed'
+        $row.OwnerStatus | Should -Be 'Concealed'
+        $row.OwnerDisplayName | Should -BeNullOrEmpty
+        $row.SiteCollectionId | Should -BeNullOrEmpty
+        "$notes" | Should -Not -Match 'disable|privacy setting'
+    }
+
+    It 'retains usage with a site enumeration failure and excludes personal reports' {
+        $spoMock.NoSites = $true
+        $personal = $spoMock.Report[0].PSObject.Copy()
+        $personal.'Root Web Template' = 'SPSPERS#10'
+        $personal.'Site Id' = '44444444-4444-4444-4444-444444444444'
+        $spoMock.Report += $personal
+        $spoMock.Report[0].'Is Deleted' = 'True'
+        $rows = @(& $inventoryPath -WarningAction SilentlyContinue)
+        $rows.Count | Should -Be 1
+        $rows[0].IsDeleted | Should -BeTrue
+        $rows[0].InventoryStatus | Should -Be 'Partial'
+    }
+
+    It 'flags conflicting identifiers instead of merging by URL' {
+        $spoMock.Report[0].'Site Id' = '44444444-4444-4444-4444-444444444444'
+        $spoMock.Report[0].'Site URL' = $spoMock.Page.value[0].webUrl
+        $rows = @(& $inventoryPath -WarningAction SilentlyContinue -SkipDriveLookup)
+        $rows.Count | Should -Be 2
+        $rows.IdentityStatus | Should -Be @('Conflict','Conflict')
+        $rows.InventoryStatus | Should -Be @('Partial','Partial')
+    }
+
+    It 'keeps a recent site without reported activity distinct from inactivity' {
+        $spoMock.Report[0].'Last Activity Date' = ''
+        $row = & $inventoryPath
+        $row.LastActivityDate | Should -BeNullOrEmpty
+        $row.ActivitySource | Should -Match 'Usage'
+        $row.CreatedDateTime | Should -Not -BeNullOrEmpty
+    }
+
+    It 'distinguishes an unsupported delegated usage API from missing consent in <cloud>' -ForEach @(
+        @{cloud='USGov'}, @{cloud='USGovDoD'}, @{cloud='China'}
+    ) {
+        $spoMock.Context.Environment = $cloud
+        $spoMock.Context.AuthType = 'Delegated'
+        { & $inventoryPath } | Should -Throw '*unavailable in this Graph cloud*'
+        $spoMock.Calls.Count | Should -Be 0
+    }
+
+    It 'stops at the requested page bound even for a valid sovereign continuation' {
+        $spoMock.Context.Environment = 'USGov'
+        $spoMock.Page.'@odata.nextLink' = 'https://graph.microsoft.us/v1.0/sites/getAllSites?$skiptoken=next'
+        $row = & $inventoryPath -MaxPages 1 -WarningAction SilentlyContinue
+        $row.InventoryStatus | Should -Be 'Partial'
+        $spoMock.Calls.Count | Should -Be 2
+        $spoMock.NextPage = @{ value = @() }
+        $row = & $inventoryPath -MaxPages 2
+        $row.InventoryStatus | Should -Be 'Complete'
+        $spoMock.Calls.Count | Should -Be 5
+        $row.ActivitySource | Should -Be 'UnsupportedCloud'
+        @($spoMock.Calls -match '/reports/').Count | Should -Be 0
+    }
+
+    It 'invalidates activity for <Case> without losing the site' -ForEach @(
+        @{ Case='wrong window'; Period='7'; Refresh='2026-10-20'; Last='2026-10-10' }
+        @{ Case='bad refresh'; Period='180'; Refresh='yesterday'; Last='2026-10-10' }
+        @{ Case='malformed date'; Period='180'; Refresh='2026-10-20'; Last='2026-14-10' }
+        @{ Case='future date'; Period='180'; Refresh='2026-10-20'; Last='2026-10-25' }
+    ) {
+        $spoMock.Report[0].'Report Period' = $Period
+        $spoMock.Report[0].'Report Refresh Date' = $Refresh
+        $spoMock.Report[0].'Last Activity Date' = $Last
+        $row = & $inventoryPath -WarningAction SilentlyContinue
+        $row.InventoryStatus | Should -Be 'Partial'
+        $row.LastActivityDate | Should -BeNullOrEmpty
+        $row.ActivitySource | Should -Be 'Unknown'
+        $row.SiteName | Should -Be 'Project'
+    }
+
+    It 'does not associate usage with a conflicting SharePoint ID or another tenant' {
+        $spoMock.Page.value[0].sharepointIds = @{ siteId = '66666666-6666-6666-6666-666666666666' }
+        $row = & $inventoryPath -WarningAction SilentlyContinue
+        $row.IdentityStatus | Should -Be 'Conflict'
+        $row.OwnerStatus | Should -Be 'Unknown'
+        $row.LastActivityDate | Should -BeNullOrEmpty
+        $spoMock.Page.value[0].sharepointIds = @{ tenantId = 'ffffffff-ffff-ffff-ffff-ffffffffffff' }
+        $row = & $inventoryPath -WarningAction SilentlyContinue
+        $row.InventoryStatus | Should -Be 'Partial'
+        $row.InventorySource | Should -Be 'Usage'
+    }
+
+    It 'retains one record per collection when a usage export is concealed' {
+        $spoMock.Report[0].'Site URL' = ''
+        $spoMock.Report[0].'Site Id' = 'A' * 32
+        $rows = @(& $inventoryPath -SkipDriveLookup -WarningAction SilentlyContinue)
+        $rows.Count | Should -Be 1
+        $rows[0].InventoryStatus | Should -Be 'Partial'
+        $rows[0].OwnerStatus | Should -Be 'Unknown'
+        $rows[0].LastActivityDate | Should -BeNullOrEmpty
+        $rows[0].ConcealedUsageRows | Should -Be 1
+    }
+
+    It 'does not call Graph without a connection' {
+        $spoMock.Context = $null
+        { & $inventoryPath } | Should -Throw '*Not connected to Microsoft Graph*'
+        $spoMock.Calls.Count | Should -Be 0
+    }
+
+    It 'returns no rows when both sources are empty' {
+        $spoMock.Page.value = @()
+        $spoMock.Report = @()
+        @(& $inventoryPath -WarningAction SilentlyContinue).Count | Should -Be 0
     }
 }

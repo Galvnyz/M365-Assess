@@ -305,6 +305,9 @@ function Show-InteractiveWizard {
     if (!$PreSelectedReportMode) {
         $reportOptions['3'] = @{ Name = 'Lightweight'; Label = 'Lightweight report (keep source records and exports separate)'; Selected = $false }
     }
+    if ($selectedSections -match '^(All|Inventory|Collaboration)$' -and $PreSelectedReportMode -ne 'Legacy') {
+        $reportOptions['4'] = @{ Name = 'SharePointReview'; Label = 'SharePoint review (inventory and optional report folder or selected sites)'; Selected = $false }
+    }
     $reportStepDone = $false
     while (-not $reportStepDone) {
         Show-Header
@@ -349,6 +352,16 @@ function Show-InteractiveWizard {
     # ================================================================
     # Confirmation
     # ================================================================
+    if ($reportOptions['4'].Selected) {
+        Write-Host '  SharePoint review reads site metadata. Targeted permission reads are optional.' -ForegroundColor $cNormal
+        $reviewPath = (Read-Host '  Local SharePoint report folder (Enter to skip)')?.Trim()
+        $reviewIds = (Read-Host '  Graph site IDs separated by spaces (Enter for no targeted reads)')?.Trim()
+        $verifyPeople = (Read-Host '  Check owners and nested groups using Graph directory read access (y/N)') -eq 'y'
+        if ($reviewIds) {
+            $readSites = (Read-Host '  Also read site settings through an existing SharePoint Online Management Shell session (y/N)') -eq 'y'
+            Write-Host '  Up to 500 items, 1000 requests or 120 seconds. Folders only. Requires Sites.Read.All.' -ForegroundColor Yellow
+        }
+    }
     Show-Header
 
     $sectionDisplay = $selectedSections -join ', '
@@ -400,6 +413,13 @@ function Show-InteractiveWizard {
     }
 
     # Report options
+    if ($reportOptions['4'].Selected) {
+        $wizardResult.SharePointReview = $true
+        if ($verifyPeople) { $wizardResult.SharePointResolveAccess = $true }
+        if ($reviewIds -and $readSites) { $wizardResult.SharePointReadSitePolicy = $true }
+        if ($reviewPath) { $wizardResult.SharePointReportPath = $reviewPath }
+        if ($reviewIds) { $wizardResult.SharePointSiteId = $reviewIds -split '\s+' }
+    }
     if ($reportOptions['1'].Selected) { $wizardResult['CompactReport'] = $true }
     if ($reportOptions['2'].Selected) { $wizardResult['QuickScan'] = $true }
 

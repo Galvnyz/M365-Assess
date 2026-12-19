@@ -14,6 +14,19 @@ const CaAnalysis = (() => {
   const same = (a,b) => String(a).toLowerCase() === String(b).toLowerCase();
   const has = (xs,x) => xs.some(v => same(v,x));
   const all = xs => has(xs,'all');
+  // Office 365 explicitly contains SharePoint Online. Avoid assuming that
+  // selecting the whole suite is equivalent to selecting this one member.
+  const sharePointId = '00000003-0000-0ff1-ce00-000000000000';
+  const targetsApp = (ids,id) => all(ids) || has(ids,id) || (same(id,sharePointId) && has(ids,'Office365'));
+  const unknownGroup = id => !has(['All','Office365','MicrosoftAdminPortals'],id) &&
+    !/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(id);
+  function appsIntersect(a,b) {
+    if (all(a.excludeApps) || all(b.excludeApps)) return false;
+    if (all(a.includeApps) && all(b.includeApps)) return true;
+    return [...a.includeApps,...b.includeApps].some(id => !same(id,'All') &&
+      targetsApp(a.includeApps,id) && targetsApp(b.includeApps,id) &&
+      !targetsApp(a.excludeApps,id) && !targetsApp(b.excludeApps,id));
+  }
   const ids = ['includeApps','excludeApps','clients','platforms','excludePlatforms','locations','excludeLocations',
     'signInRisk','userRisk','controls','terms','custom','contexts','userActions'];
   const fields = audiences.flatMap(k => ['include'+k,'exclude'+k]);
@@ -71,7 +84,8 @@ const CaAnalysis = (() => {
     const table = ReportAssessment.tableFor(model,src);
     const rows = table.rows;
     const names = new Map(), policies = [], seen = new Set();
-    const label = id => names.get(id.toLowerCase()) || id;
+    const label = id => same(id,sharePointId) ? 'SharePoint Online' :
+      same(id,'Office365') ? 'Office 365' : names.get(id.toLowerCase()) || id;
     const result = {src,table,names,label,policies,complete:false};
     if (!rows?.length || !src.headers.includes('PolicyDetails') || new Set(src.headers).size !== src.headers.length) return result;
     rows.forEach((cells,i) => {
@@ -104,9 +118,17 @@ const CaAnalysis = (() => {
     for (const [name,include,exclude,value] of [
       ['apps',d.includeApps,d.excludeApps,app], ['platforms',d.platforms,d.excludePlatforms,platform],
     ]) {
-      if (value && has(exclude,value)) out = 'Excluded '+name+' · '+label(value);
+      const matches = name === 'apps' ? targetsApp : has;
+      if (value && matches(exclude,value)) out = 'Excluded '+name+' · '+label(value);
+      if (name === 'apps' && same(value,sharePointId) && !out &&
+          (exclude.some(unknownGroup) || (!matches(include,value) && include.some(unknownGroup)))) {
+        reasons.push('Verify whether the resource grouping includes SharePoint Online');
+        continue;
+      }
+      if (name === 'apps' && same(value,'Office365') && has(exclude,sharePointId))
+        reasons.push('SharePoint Online excluded from the selected suite');
       if (include.length && !all(include)) {
-        if (value && !has(include,value)) return describeMismatch ?
+        if (value && !matches(include,value)) return describeMismatch ?
           {outside:'Selected '+name.slice(0,-1)+' · '+label(value)+'. This policy targets '+names(include)+'.'} : null;
         if (!value) reasons.push('Selected '+name+' · '+names(include));
       }
@@ -157,7 +179,7 @@ const CaAnalysis = (() => {
     if (!p.appPolicy || !q.appPolicy) return null;
     const a = p.d, b = q.d;
     const shared = p.clientList.filter(c => q.clientList.includes(c));
-    if (!shared.length || !intersect(a.includeApps,b.includeApps,a.excludeApps,b.excludeApps) ||
+    if (!shared.length || !appsIntersect(a,b) ||
       !intersect(a.platforms,b.platforms,a.excludePlatforms,b.excludePlatforms) ||
       !intersect(a.signInRisk,b.signInRisk) || !intersect(a.userRisk,b.userRisk)) return null;
     for (const [one,two] of [[p,q],[q,p]]) {
@@ -204,5 +226,5 @@ const CaAnalysis = (() => {
     }
     return pairs.sort((a,b) => Number(b.p.block !== b.q.block) - Number(a.p.block !== a.q.block));
   }
-  return {states,clients,protections,extraControls,inventory,scope,cell,alternatives,pairs,all,has,intersect,legacy,unsupported};
+  return {states,clients,protections,extraControls,inventory,scope,cell,alternatives,pairs,all,has,intersect,legacy,unsupported,sharePointId};
 })();

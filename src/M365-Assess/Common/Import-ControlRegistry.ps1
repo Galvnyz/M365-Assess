@@ -172,6 +172,18 @@ function Import-ControlRegistry {
         }
     }
 
+    # Keep corrections to published Microsoft behavior across upstream registry syncs.
+    $guidancePath = Join-Path -Path $ControlsPath -ChildPath 'guidance-overrides.json'
+    if (Test-Path -LiteralPath $guidancePath) {
+        $guidance = Get-Content -LiteralPath $guidancePath -Raw | ConvertFrom-Json -AsHashtable
+        foreach ($id in $guidance.checks.Keys) {
+            if ($lookup.ContainsKey($id)) {
+                $lookup[$id].impact = $guidance.checks[$id].impact
+                $lookup[$id].rationale = $guidance.checks[$id].rationale
+            }
+        }
+    }
+
     return $lookup
 }
 

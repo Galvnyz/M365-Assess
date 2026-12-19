@@ -1,13 +1,21 @@
 Describe 'Import-ControlRegistry' {
     BeforeAll {
         . "$PSScriptRoot/../../src/M365-Assess/Common/Import-ControlRegistry.ps1"
-        $testRoot = "$PSScriptRoot/../../src/M365-Assess/controls"
+        $script:testRoot = "$PSScriptRoot/../../src/M365-Assess/controls"
     }
 
     It 'Returns a hashtable keyed by CheckId' {
         $registry = Import-ControlRegistry -ControlsPath $testRoot
         $registry | Should -BeOfType [hashtable]
         $registry.Keys | Should -Contain 'ENTRA-ADMIN-001'
+    }
+
+    It 'uses current sharing guidance even when the synced registry contains older claims' {
+        $registry = Import-ControlRegistry -ControlsPath $testRoot
+        $registry['SPO-SHARING-001'].impact | Should -Match 'redeem.*automatically'
+        $registry['SPO-SHARING-004'].rationale | Should -Match 'direct grant'
+        $registry['SPO-SITE-001'].impact | Should -Match 'more restrictive'
+        $registry['SPO-OD-001'].impact | Should -Match 'organization'
     }
 
     It 'Each entry contains frameworks object' {

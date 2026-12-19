@@ -95,7 +95,7 @@ try {
     $caPolicies = $caResponse.value
 }
 catch {
-    Write-Verbose "Could not retrieve CA policies: $($_.Exception.Message)"
+    Register-EvidenceGap -Source 'Conditional Access policies' -Reason 'Unable to read all policy pages. Verify Policy.Read.All and retry.' -CheckId 'SPO-ACCESS-001'
 }
 
 # ------------------------------------------------------------------
@@ -243,6 +243,9 @@ catch {
 # ------------------------------------------------------------------
 try {
     $macSync = $spoSettings['isMacSyncAppEnabled']
+    if ($macSync -isnot [bool]) {
+        Register-EvidenceGap -Source 'SharePoint tenant settings' -Reason 'isMacSyncAppEnabled was missing or not a Boolean' -CheckId 'SPO-SYNC-002'
+    }
     $settingParams = @{
         Category         = 'Sync & Access'
         Setting          = 'Mac Sync App Enabled'
@@ -263,6 +266,9 @@ catch {
 # ------------------------------------------------------------------
 try {
     $loopEnabled = $spoSettings['isLoopEnabled']
+    if ($loopEnabled -isnot [bool]) {
+        Register-EvidenceGap -Source 'SharePoint tenant settings' -Reason 'isLoopEnabled was missing or not a Boolean' -CheckId 'SPO-LOOP-001'
+    }
     $settingParams = @{
         Category         = 'Collaboration Features'
         Setting          = 'Loop Components Enabled'
@@ -404,89 +410,62 @@ catch {
 }
 
 # ------------------------------------------------------------------
-# 10. Guest Access Expiration (CIS 7.2.9)
+# 10-11. Guest expiration and email verification (CIS 7.2.9 and 7.2.10)
+# Graph does not document these fields. Check explicit values only, otherwise
+# point to Get-SPOTenant. The supported ranges are those of Set-SPOTenant:
+# https://learn.microsoft.com/powershell/module/microsoft.online.sharepoint.powershell/set-spotenant
 # ------------------------------------------------------------------
-try {
-    $guestExpRequired = $spoSettings['externalUserExpirationRequired']
-    $guestExpDays = $spoSettings['externalUserExpireInDays']
-
-    if ($null -eq $guestExpRequired) {
-        # Unread setting: no conclusion, so Unknown instead of Warning (#1245)
-        Register-EvidenceGap -Source 'SharePoint tenant settings' -Reason 'externalUserExpirationRequired was not returned' -CheckId 'SPO-SHARING-005' -Category 'External Sharing' -SettingName @{ 'SPO-SHARING-005' = 'Guest Access Expiration' }
-        $settingParams = @{
-            Category         = 'External Sharing'
-            Setting          = 'Guest Access Expiration'
-            CurrentValue     = 'Could not verify'
-            RecommendedValue = 'Enabled (30 days or less)'
-            Status           = 'Warning'
-            CheckId          = 'SPO-SHARING-005'
-            Remediation      = 'Run: Set-SPOTenant -ExternalUserExpirationRequired $true -ExternalUserExpireInDays 30. SharePoint admin center > Policies > Sharing > Guest access expiration.'
-        }
-        Add-Setting @settingParams
+foreach ($expiry in @(
+    @{
+        CheckId = 'SPO-SHARING-005'; Setting = 'Guest Access Expiration'
+        Flag = 'externalUserExpirationRequired'; Period = 'externalUserExpireInDays'
+        Min = 30; Max = 730
+        Guidance = 'SharePoint admin center > Policies > Sharing > Guest access expiration. Set the period to 30 days.'
+    },
+    @{
+        CheckId = 'SPO-SHARING-006'; Setting = 'Reauthentication with Verification Code'
+        Flag = 'emailAttestationRequired'; Period = 'emailAttestationReAuthDays'
+        Min = 1; Max = 365
+        Guidance = 'SharePoint admin center > Policies > Sharing > Verification code reauthentication. Require ad hoc recipients to reauthenticate within 30 days.'
+    }
+)) {
+    $enabled = $spoSettings[$expiry.Flag]
+    $rawDays = $spoSettings[$expiry.Period]
+    $days = 0
+    $gap = $null
+    if ($enabled -isnot [bool]) {
+        $gap = "$($expiry.Flag) was missing or not a Boolean"
+    }
+    elseif (-not $enabled) {
+        $expiryDisplay = 'Disabled'
+        $expiryStatus = 'Fail'
+    }
+    elseif ($rawDays -is [System.Collections.IEnumerable] -and $rawDays -isnot [string] -or
+            -not [int]::TryParse([string]$rawDays, [ref]$days) -or $days -lt $expiry.Min -or $days -gt $expiry.Max) {
+        $gap = "$($expiry.Period) was missing or outside the supported range of $($expiry.Min) to $($expiry.Max) whole days"
     }
     else {
-        $expDisplay = if ($guestExpRequired) { "Enabled ($guestExpDays days)" } else { 'Disabled' }
-        $expStatus = if ($guestExpRequired -and $guestExpDays -le 30) { 'Pass' }
-                     elseif ($guestExpRequired) { 'Warning' }
-                     else { 'Fail' }
-
-        $settingParams = @{
-            Category         = 'External Sharing'
-            Setting          = 'Guest Access Expiration'
-            CurrentValue     = $expDisplay
-            RecommendedValue = 'Enabled (30 days or less)'
-            Status           = $expStatus
-            CheckId          = 'SPO-SHARING-005'
-            Remediation      = 'Run: Set-SPOTenant -ExternalUserExpirationRequired $true -ExternalUserExpireInDays 30. SharePoint admin center > Policies > Sharing > Guest access expiration.'
-        }
-        Add-Setting @settingParams
+        $expiryDisplay = "Enabled ($days days)"
+        $expiryStatus = if ($days -le 30) { 'Pass' } else { 'Warning' }
     }
-}
-catch {
-    Write-Warning "Could not check guest access expiration: $_"
-}
-
-# ------------------------------------------------------------------
-# 11. Reauthentication with Verification Code (CIS 7.2.10)
-# ------------------------------------------------------------------
-try {
-    $emailAttestation = $spoSettings['emailAttestationRequired']
-    $emailAttestDays = $spoSettings['emailAttestationReAuthDays']
-
-    if ($null -eq $emailAttestation) {
-        # Unread setting: no conclusion, so Unknown instead of Warning (#1245)
-        Register-EvidenceGap -Source 'SharePoint tenant settings' -Reason 'emailAttestationRequired was not returned' -CheckId 'SPO-SHARING-006' -Category 'External Sharing' -SettingName @{ 'SPO-SHARING-006' = 'Reauthentication with Verification Code' }
-        $settingParams = @{
-            Category         = 'External Sharing'
-            Setting          = 'Reauthentication with Verification Code'
-            CurrentValue     = 'Could not verify'
-            RecommendedValue = 'Enabled (30 days or less)'
-            Status           = 'Warning'
-            CheckId          = 'SPO-SHARING-006'
-            Remediation      = 'Run: Set-SPOTenant -EmailAttestationRequired $true -EmailAttestationReAuthDays 30. SharePoint admin center > Policies > Sharing > Verification code reauthentication.'
-        }
-        Add-Setting @settingParams
+    $verify = "Verify in SharePoint Online PowerShell with Get-SPOTenant | Select-Object $($expiry.Flag), $($expiry.Period)."
+    if ($gap) {
+        Register-EvidenceGap -Source 'SharePoint tenant settings' -Reason $gap -CheckId $expiry.CheckId -Category 'External Sharing' -SettingName @{ ($expiry.CheckId) = $expiry.Setting }
+        $expiryDisplay = "Not evaluated: $gap"
+        $expiryStatus = 'Unknown'
     }
-    else {
-        $attestDisplay = if ($emailAttestation) { "Enabled ($emailAttestDays days)" } else { 'Disabled' }
-        $attestStatus = if ($emailAttestation -and $emailAttestDays -le 30) { 'Pass' }
-                        elseif ($emailAttestation) { 'Warning' }
-                        else { 'Fail' }
-
-        $settingParams = @{
-            Category         = 'External Sharing'
-            Setting          = 'Reauthentication with Verification Code'
-            CurrentValue     = $attestDisplay
-            RecommendedValue = 'Enabled (30 days or less)'
-            Status           = $attestStatus
-            CheckId          = 'SPO-SHARING-006'
-            Remediation      = 'Run: Set-SPOTenant -EmailAttestationRequired $true -EmailAttestationReAuthDays 30. SharePoint admin center > Policies > Sharing > Verification code reauthentication.'
-        }
-        Add-Setting @settingParams
+    $settingParams = @{
+        Category         = 'External Sharing'
+        Setting          = $expiry.Setting
+        CurrentValue     = $expiryDisplay
+        RecommendedValue = 'Enabled (30 days or less)'
+        Status           = $expiryStatus
+        CheckId          = $expiry.CheckId
+        EvidenceSource   = 'Microsoft Graph /v1.0/admin/sharepoint/settings'
+        Limitations      = 'The Graph SharePoint settings schema does not guarantee these properties. Check the tenant values in SharePoint Online PowerShell.'
+        Remediation      = if ($gap) { $verify } else { "$verify $($expiry.Guidance)" }
     }
-}
-catch {
-    Write-Warning "Could not check email attestation: $_"
+    Add-Setting @settingParams
 }
 
 # ------------------------------------------------------------------
@@ -622,7 +601,7 @@ try {
 
         $odDisplay = switch ($odSharing) {
             'disabled'                    { 'Disabled (no sharing)' }
-            'externalUserSharingOnly'     { 'Existing guests only' }
+            'externalUserSharingOnly'     { 'New and existing guests' }
             'externalUserAndGuestSharing' { 'Anyone (most permissive)' }
             'existingExternalUserSharingOnly' { 'Existing guests only' }
             default { $odSharing }
@@ -807,60 +786,87 @@ catch {
 }
 
 # ------------------------------------------------------------------
-# SPO-ACCESS-001: Conditional Access policy targets SharePoint
+# SPO-ACCESS-001 checks resource targeting only. Effective sign-in coverage
+# depends on audience, conditions and controls shown in Conditional Access.
+# Office365 includes SharePoint Online:
+# https://learn.microsoft.com/entra/identity/conditional-access/reference-office-365-application-contents
 # ------------------------------------------------------------------
-try {
-    if ($caPolicies.Count -eq 0) {
-        $settingParams = @{
-            Category         = 'Access Control'
-            Setting          = 'Conditional Access Coverage for SharePoint'
-            CurrentValue     = 'CA policies unavailable'
-            RecommendedValue = 'Enabled CA policy targeting SharePoint or All Cloud Apps'
-            Status           = 'Info'
-            CheckId          = 'SPO-ACCESS-001'
-            Remediation      = 'Ensure Policy.Read.All permission is consented. Create a CA policy targeting SharePoint Online (00000003-0000-0ff1-ce00-000000000000) or All Cloud Apps.'
-        }
-        Add-Setting @settingParams
+$spoTargets = @('All', 'Office365', '00000003-0000-0ff1-ce00-000000000000')
+$targeted = [System.Collections.Generic.List[string]]::new()
+$unresolved = [System.Collections.Generic.List[string]]::new()
+$excluded = 0
+$caMissing = $false
+foreach ($policy in $caPolicies) {
+    if ($policy.state -in 'disabled','enabledForReportingButNotEnforced') { continue }
+    $apps = $policy.conditions.applications
+    if ($policy.state -ne 'enabled' -or $null -eq $apps) {
+        $caMissing = $true
+        continue
     }
-    else {
-        # SharePoint Online app ID and 'All' placeholder
-        $spoAppId = '00000003-0000-0ff1-ce00-000000000000'
-        $coveringPolicy = $caPolicies | Where-Object {
-            $_.state -eq 'enabled' -and (
-                $_.conditions.applications.includeApplications -contains $spoAppId -or
-                $_.conditions.applications.includeApplications -contains 'All'
-            )
-        }
+    $name = if ($policy.displayName) { $policy.displayName } elseif ($policy.id) { $policy.id } else { 'Unnamed policy' }
+    if ($apps.includeUserActions -or $apps.includeAuthenticationContextClassReferences) {
+        # Action and authentication-context assignments are not cloud-app assignments.
+        continue
+    }
+    $includes = $apps.includeApplications
+    $excludes = $apps.excludeApplications
+    if ($includes -isnot [System.Collections.IList] -or ($null -ne $excludes -and $excludes -isnot [System.Collections.IList])) {
+        $caMissing = $true
+        continue
+    }
+    if ($excludes | Where-Object { $_ -in $spoTargets }) {
+        $excluded++
+        continue
+    }
+    $includesSpo = $includes | Where-Object { $_ -in $spoTargets }
+    # Do not assume a new resource grouping is disjoint from SharePoint.
+    $checkGroups = @($excludes)
+    if (-not $includesSpo) { $checkGroups += @($includes) }
+    $unrecognized = $checkGroups | Where-Object {
+        $_ -and $_ -ne 'MicrosoftAdminPortals' -and $null -eq ($_ -as [guid])
+    }
+    if ($unrecognized -or $apps.applicationFilter) {
+        $unresolved.Add($name)
+    }
+    elseif ($includesSpo) {
+        $targeted.Add($name)
+    }
+    elseif (-not $includes.Count) {
+        $caMissing = $true
+    }
+}
 
-        if ($coveringPolicy) {
-            $policyNames = ($coveringPolicy | ForEach-Object { $_.displayName }) -join ', '
-            $settingParams = @{
-                Category         = 'Access Control'
-                Setting          = 'Conditional Access Coverage for SharePoint'
-                CurrentValue     = "Covered by: $policyNames"
-                RecommendedValue = 'Enabled CA policy targeting SharePoint or All Cloud Apps'
-                Status           = 'Pass'
-                CheckId          = 'SPO-ACCESS-001'
-                Remediation      = 'No action required.'
-            }
-        }
-        else {
-            $settingParams = @{
-                Category         = 'Access Control'
-                Setting          = 'Conditional Access Coverage for SharePoint'
-                CurrentValue     = 'No enabled CA policy covers SharePoint Online'
-                RecommendedValue = 'Enabled CA policy targeting SharePoint or All Cloud Apps'
-                Status           = 'Warning'
-                CheckId          = 'SPO-ACCESS-001'
-                Remediation      = 'Create a Conditional Access policy targeting SharePoint Online (app ID: 00000003-0000-0ff1-ce00-000000000000) or All Cloud Apps with MFA or device compliance requirements. Entra admin center > Protection > Conditional Access.'
-            }
-        }
-        Add-Setting @settingParams
-    }
+$caLimits = 'Checks target resources only. User and group assignments, exclusions, sign-in conditions and grant controls can limit enforcement. Inspect the Conditional Access view for individual policies.'
+if ($excluded) { $caLimits += " Explicit SharePoint resource exclusions in $excluded enabled policies." }
+if ($unresolved.Count) { $caLimits += " Verify application filters or resource groupings in $($unresolved -join ', ')." }
+if ($caMissing) {
+    Register-EvidenceGap -Source 'Conditional Access policies' -Reason 'Policy state or resource assignments were incomplete' -CheckId 'SPO-ACCESS-001'
 }
-catch {
-    Write-Warning "Could not check CA policy coverage for SharePoint: $_"
+if ($targeted.Count) {
+    $caStatus = 'Pass'
+    $caDisplay = "SharePoint targeted by: $($targeted -join ', ')"
 }
+elseif ($unresolved.Count) {
+    $caStatus = 'Review'
+    $caDisplay = 'Verify application filters or resource groupings for SharePoint'
+}
+else {
+    $caStatus = 'Warning'
+    $caDisplay = if ($caPolicies.Count) { 'No enabled policy targets SharePoint Online' } else { 'No policies configured' }
+}
+$settingParams = @{
+    Category           = 'Access Control'
+    Setting            = 'Conditional Access Coverage for SharePoint'
+    CurrentValue       = $caDisplay
+    RecommendedValue   = 'An enabled policy targeting SharePoint Online directly, through Office 365 or through all resources'
+    Status             = $caStatus
+    CheckId            = 'SPO-ACCESS-001'
+    EvidenceSource     = 'Microsoft Graph /v1.0/identity/conditionalAccess/policies'
+    PermissionRequired = 'Policy.Read.All'
+    Limitations        = $caLimits
+    Remediation        = 'In Entra > Conditional Access > Policies, check target resources, assignments and exclusions. Use What If for representative users before changing scope.'
+}
+Add-Setting @settingParams
 
 # ------------------------------------------------------------------
 # SPO-ACCESS-002: Unmanaged sync client restriction (enforcement angle)

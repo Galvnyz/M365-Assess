@@ -5,7 +5,7 @@ BeforeDiscovery {
 Describe 'Get-AssessmentMaps' {
     BeforeAll {
         . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentMaps.ps1"
-        $maps = Get-AssessmentMaps
+        $script:maps = Get-AssessmentMaps
         function Get-MgContext { }
         function Write-AssessmentLog { param($Level, $Message, $Section) }
         . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/Test-GraphPermissions.ps1"
@@ -91,6 +91,14 @@ Describe 'Get-AssessmentMaps' {
     }
 
     Context 'CollectorMap' {
+        It 'requires a successful Graph connection for every SharePoint collector' {
+            $collectors = @($maps.CollectorMap.Collaboration + $maps.CollectorMap.Inventory | Where-Object { $_.Name -match 'SharePoint' })
+            $collectors.Name | Should -Contain '31-SharePoint-Inventory'
+            $collectors.Name | Should -Contain '20-SharePoint-OneDrive'
+            $collectors.Name | Should -Contain '20b-SharePoint-Security-Config'
+            foreach ($collector in $collectors) { $collector.RequiredServices | Should -Contain 'Graph' }
+        }
+
         It 'should be an ordered dictionary' {
             $maps.CollectorMap | Should -BeOfType [System.Collections.Specialized.OrderedDictionary]
         }

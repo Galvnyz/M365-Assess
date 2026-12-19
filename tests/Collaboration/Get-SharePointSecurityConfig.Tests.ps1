@@ -290,96 +290,17 @@ Describe 'Get-SharePointSecurityConfig' {
                 }
             }
 
-            $betaCtx = Initialize-SecurityConfig
-            $betaSettings = $betaCtx.Settings
-            $betaCheckIdCounter = $betaCtx.CheckIdCounter
-
-            function local:Add-BetaSetting {
-                param(
-                    [string]$Category, [string]$Setting, [string]$CurrentValue,
-                    [string]$RecommendedValue, [string]$Status,
-                    [string]$CheckId = '', [string]$Remediation = ''
-                )
-                $p = @{
-                    Settings         = $betaSettings
-                    CheckIdCounter   = $betaCheckIdCounter
-                    Category         = $Category
-                    Setting          = $Setting
-                    CurrentValue     = $CurrentValue
-                    RecommendedValue = $RecommendedValue
-                    Status           = $Status
-                    CheckId          = $CheckId
-                    Remediation      = $Remediation
-                }
-                Add-SecuritySetting @p
-            }
-
-            # Re-dot-source with fresh context by running the script logic inline
-            # We use a script block approach to isolate the settings
-            $scriptPath = "$PSScriptRoot/../../src/M365-Assess/Collaboration/Get-SharePointSecurityConfig.ps1"
-            $betaSettingsResult = & {
-                $settings2 = [System.Collections.Generic.List[object]]::new()
-                $checkIdCounter2 = @{ Value = 1 }
-
-                function Add-Setting2 {
-                    param(
-                        [string]$Category, [string]$Setting, [string]$CurrentValue,
-                        [string]$RecommendedValue, [string]$Status,
-                        [string]$CheckId = '', [string]$Remediation = ''
-                    )
-                    $settings2.Add([PSCustomObject]@{
-                        Category         = $Category
-                        Setting          = $Setting
-                        CurrentValue     = $CurrentValue
-                        RecommendedValue = $RecommendedValue
-                        Status           = $Status
-                        CheckId          = $CheckId
-                        Remediation      = $Remediation
-                    })
-                }
-
-                # Simulate the B2B block with beta unavailable
-                $betaSpoSettings2 = $null
-                try {
-                    Invoke-MgGraphRequest -Method GET -Uri '/beta/admin/sharepoint/settings' -ErrorAction Stop | Out-Null
-                }
-                catch {
-                    # beta unavailable
-                }
-
-                if ($betaSpoSettings2 -and $null -ne $betaSpoSettings2['isB2BIntegrationEnabled']) {
-                    # would be pass
-                }
-                else {
-                    Add-Setting2 -Category 'Authentication' -Setting 'SharePoint B2B Integration' `
-                        -CurrentValue 'Could not verify' -RecommendedValue 'True' -Status 'Warning' -CheckId 'SPO-B2B-001'
-                }
-
-                # Simulate MALWARE block with beta unavailable
-                if ($betaSpoSettings2 -and $null -ne $betaSpoSettings2['disallowInfectedFileDownload']) {
-                    # would be pass
-                }
-                else {
-                    Add-Setting2 -Category 'Malware Protection' -Setting 'Infected File Download Blocked' `
-                        -CurrentValue 'Could not verify' -RecommendedValue 'True' -Status 'Warning' -CheckId 'SPO-MALWARE-002'
-                }
-
-                $settings2
-            }
+            $script:betaSettingsResult = & "$PSScriptRoot/../../src/M365-Assess/Collaboration/Get-SharePointSecurityConfig.ps1" -WarningAction SilentlyContinue
         }
 
-        It 'SPO-MALWARE-002 returns Warning not Review when beta endpoint unavailable' {
-            $check = $betaSettingsResult | Where-Object { $_.CheckId -eq 'SPO-MALWARE-002' }
-            $check | Should -Not -BeNullOrEmpty
-            $check.Status | Should -Be 'Warning'
-            $check.CurrentValue | Should -Be 'Could not verify'
-        }
-
-        It 'SPO-B2B-001 returns Warning not Review when beta endpoint unavailable' {
-            $check = $betaSettingsResult | Where-Object { $_.CheckId -eq 'SPO-B2B-001' }
-            $check | Should -Not -BeNullOrEmpty
-            $check.Status | Should -Be 'Warning'
-            $check.CurrentValue | Should -Be 'Could not verify'
+        It 'preserves an evidence gap for <Id> when the beta endpoint is unavailable' -ForEach @(
+            @{ Id = 'SPO-MALWARE-002' }
+            @{ Id = 'SPO-B2B-001' }
+            @{ Id = 'SPO-OD-001' }
+        ) {
+            $check = $betaSettingsResult | Where-Object { $_.CheckId -like "$Id.*" }
+            $check.Status | Should -Be 'Unknown'
+            $check.Limitations | Should -Not -BeNullOrEmpty
         }
     }
 
@@ -495,28 +416,6 @@ Describe 'Get-SharePointSecurityConfig' {
         }
     }
 
-    Context 'when Mac sync app is enabled' {
-        BeforeAll {
-            $macSyncEnabled = $true
-            $script:macSyncStatus = if ($macSyncEnabled) { 'Warning' } else { 'Pass' }
-        }
-
-        It 'SPO-SYNC-002 returns Warning when Mac sync app is enabled' {
-            $script:macSyncStatus | Should -Be 'Warning'
-        }
-    }
-
-    Context 'when Mac sync app is disabled' {
-        BeforeAll {
-            $macSyncDisabled = $false
-            $script:macSyncStatusDisabled = if ($macSyncDisabled) { 'Warning' } else { 'Pass' }
-        }
-
-        It 'SPO-SYNC-002 returns Pass when Mac sync app is disabled' {
-            $script:macSyncStatusDisabled | Should -Be 'Pass'
-        }
-    }
-
     # --- #382: New site-level and access checks ---
 
     Context 'site-level checks with compliant sites' {
@@ -537,108 +436,6 @@ Describe 'Get-SharePointSecurityConfig' {
             $siteAdminCheck = $settings | Where-Object { $_.CheckId -like 'SPO-SITE-003*' }
             $siteAdminCheck | Should -Not -BeNullOrEmpty
             $siteAdminCheck.Status | Should -Be 'Info'
-        }
-    }
-
-    Context 'when no CA policy covers SharePoint' {
-        BeforeAll {
-            Mock Invoke-MgGraphRequest {
-                param($Method, $Uri)
-                switch -Wildcard ($Uri) {
-                    '*/v1.0/admin/sharepoint/settings' {
-                        return @{
-                            sharingCapability              = 'existingExternalUserSharingOnly'
-                            isResharingByExternalUsersEnabled = $false
-                            sharingDomainRestrictionMode    = 'allowList'
-                            isUnmanagedSyncClientRestricted = $true
-                            isMacSyncAppEnabled             = $false
-                            isLoopEnabled                   = $false
-                            oneDriveLoopSharingCapability   = 'disabled'
-                            defaultSharingLinkType          = 'specificPeople'
-                            externalUserExpirationRequired  = $true
-                            externalUserExpireInDays        = 30
-                            emailAttestationRequired        = $true
-                            emailAttestationReAuthDays      = 15
-                            defaultLinkPermission           = 'view'
-                            isLegacyAuthProtocolsEnabled      = $false
-                        }
-                    }
-                    '*/v1.0/policies/activityBasedTimeoutPolicies' { return @{ value = @(@{ id = 'p1'; displayName = 'Idle' }) } }
-                    '*/beta/admin/sharepoint/settings' { return @{ isB2BIntegrationEnabled = $true; oneDriveSharingCapability = 'disabled'; disallowInfectedFileDownload = $true; sharingCapability = 'existingExternalUserSharingOnly' } }
-                    '*/v1.0/sites*' { return @{ value = @() } }
-                    '*/v1.0/identity/conditionalAccess/policies' {
-                        # Return policies that do NOT cover SharePoint
-                        return @{ value = @(
-                            @{
-                                id          = 'ca-policy-2'
-                                displayName = 'Require MFA for Exchange Only'
-                                state       = 'enabled'
-                                conditions  = @{
-                                    applications = @{ includeApplications = @('00000002-0000-0ff1-ce00-000000000000') }
-                                }
-                            }
-                        )}
-                    }
-                    default { return @{ value = @() } }
-                }
-            }
-
-            $noCACtx = Initialize-SecurityConfig
-            $script:noCAsettings = $noCACtx.Settings
-            $script:noCACheckIdCounter = $noCACtx.CheckIdCounter
-
-            # Run logic inline to check CA coverage
-            $caPoliciesNoSPO = @(
-                [PSCustomObject]@{
-                    id          = 'ca-policy-2'
-                    displayName = 'Require MFA for Exchange Only'
-                    state       = 'enabled'
-                    conditions  = @{
-                        applications = @{ includeApplications = @('00000002-0000-0ff1-ce00-000000000000') }
-                    }
-                }
-            )
-            $spoAppId = '00000003-0000-0ff1-ce00-000000000000'
-            $script:caWarningStatus = if (
-                $caPoliciesNoSPO | Where-Object {
-                    $_.state -eq 'enabled' -and (
-                        $_.conditions.applications.includeApplications -contains $spoAppId -or
-                        $_.conditions.applications.includeApplications -contains 'All'
-                    )
-                }
-            ) { 'Pass' } else { 'Warning' }
-        }
-
-        It 'SPO-ACCESS-001 warns when no CA policy covers SharePoint' {
-            $script:caWarningStatus | Should -Be 'Warning'
-        }
-    }
-
-    Context 'when CA policy covers all apps' {
-        BeforeAll {
-            $caPoliciesAll = @(
-                [PSCustomObject]@{
-                    id          = 'ca-policy-all'
-                    displayName = 'Require MFA for All Cloud Apps'
-                    state       = 'enabled'
-                    conditions  = @{
-                        applications = @{ includeApplications = @('All') }
-                    }
-                }
-            )
-            $spoAppId = '00000003-0000-0ff1-ce00-000000000000'
-            $script:caPassStatus = if (
-                $caPoliciesAll | Where-Object {
-                    $_.state -eq 'enabled' -and (
-                        $_.conditions.applications.includeApplications -contains $spoAppId -or
-                        $_.conditions.applications.includeApplications -contains 'All'
-                    )
-                }
-            ) { 'Pass' } else { 'Warning' }
-        }
-
-        It 'SPO-ACCESS-001 passes when CA policy covers All Cloud Apps' {
-            $script:caPassStatus | Should -Be 'Pass'
         }
     }
 
@@ -843,6 +640,186 @@ Describe 'Get-SharePointSecurityConfig' {
     }
 }
 
+
+Describe 'SharePoint evidence and resource scope (#1263, #1264)' {
+    BeforeAll {
+        $script:collector = "$PSScriptRoot/../../src/M365-Assess/Collaboration/Get-SharePointSecurityConfig.ps1"
+        function Update-CheckProgress { param($CheckId, $Setting, $Status) }
+        function Assert-GraphConnection { return $true }
+        function Invoke-MgGraphRequest {
+            param($Method, $Uri)
+            switch ($Uri) {
+                '/v1.0/admin/sharepoint/settings' { return $spoFixture.graphSettings }
+                '/beta/admin/sharepoint/settings' { return @{ oneDriveSharingCapability = 'externalUserSharingOnly' } }
+                '/v1.0/identity/conditionalAccess/policies' {
+                    if ($spoFixture.denyPolicies) { throw '403 Forbidden' }
+                    return $spoFixture.fixturePage
+                }
+                'https://graph.microsoft.com/v1.0/next' {
+                    if ($spoFixture.denyNextPage) { throw '403 Forbidden' }
+                    return $spoFixture.fixtureNext
+                }
+                default { return @{ value = @() } }
+            }
+        }
+    }
+    BeforeEach {
+        $script:spoFixture = @{
+            graphSettings = @{
+                sharingCapability = 'existingExternalUserSharingOnly'
+                externalUserExpirationRequired = $true
+                emailAttestationRequired = $true
+            }
+            fixturePage = @{ value = @() }
+            fixtureNext = @{ value = @() }
+            denyPolicies = $false
+            denyNextPage = $false
+        }
+    }
+
+    It 'returns four unscored Unknown rows with verification steps for the partial response' {
+        $checks = @(& $collector | Where-Object { $_.CheckId -match '^SPO-(SHARING-00[56]|SYNC-002|LOOP-001)\.' })
+        $checks.Count | Should -Be 4
+        foreach ($row in $checks) {
+            $row.Status | Should -Be 'Unknown' -Because $row.CheckId
+            $row.CurrentValue | Should -Not -BeNullOrEmpty
+            $row.CurrentValue | Should -Not -Match '\( days\)'
+            $row.Limitations | Should -Not -BeNullOrEmpty
+            if ($row.CheckId -like 'SPO-SHARING*') {
+                $row.Remediation | Should -Match 'Get-SPOTenant'
+            }
+        }
+        @($checks | Where-Object { $_.Status -in 'Pass','Fail','Warning' }).Count | Should -Be 0
+    }
+
+    It 'evaluates <Case> for both expiration checks' -ForEach @(
+        @{ Case='null';         Days=$null;    Guest='Unknown'; Attestation='Unknown' }
+        @{ Case='blank';        Days=' ';      Guest='Unknown'; Attestation='Unknown' }
+        @{ Case='text';         Days='2 days'; Guest='Unknown'; Attestation='Unknown' }
+        @{ Case='fraction';     Days=1.5;      Guest='Unknown'; Attestation='Unknown' }
+        @{ Case='negative';     Days=-1;       Guest='Unknown'; Attestation='Unknown' }
+        @{ Case='zero';         Days=0;        Guest='Unknown'; Attestation='Unknown' }
+        @{ Case='one';          Days=1;        Guest='Unknown'; Attestation='Pass' }
+        @{ Case='guest floor';  Days=29;       Guest='Unknown'; Attestation='Pass' }
+        @{ Case='threshold';    Days=30;       Guest='Pass';    Attestation='Pass' }
+        @{ Case='above limit';  Days=31;       Guest='Warning'; Attestation='Warning' }
+        @{ Case='numeric text'; Days='100';    Guest='Warning'; Attestation='Warning' }
+        @{ Case='email max';    Days=365;      Guest='Warning'; Attestation='Warning' }
+        @{ Case='above email';  Days=366;      Guest='Warning'; Attestation='Unknown' }
+        @{ Case='guest max';    Days=730;      Guest='Warning'; Attestation='Unknown' }
+        @{ Case='above guest';  Days=731;      Guest='Unknown'; Attestation='Unknown' }
+    ) {
+        $spoFixture.graphSettings.externalUserExpireInDays = $Days
+        $spoFixture.graphSettings.emailAttestationReAuthDays = $Days
+        $rows = @(& $collector | Where-Object { $_.CheckId -match '^SPO-SHARING-00[56]\.' })
+        $rows.Count | Should -Be 2
+        ($rows | Where-Object CheckId -Like 'SPO-SHARING-005*').Status | Should -Be $Guest
+        ($rows | Where-Object CheckId -Like 'SPO-SHARING-006*').Status | Should -Be $Attestation
+        foreach ($row in $rows) {
+            if ($row.Status -eq 'Unknown') {
+                $row.Remediation | Should -Match 'Get-SPOTenant'
+                $row.Limitations | Should -Match 'Days'
+            } else {
+                $row.CurrentValue | Should -Be "Enabled ($Days days)"
+            }
+        }
+    }
+
+    It 'distinguishes <Case> flags and keeps the observed scoring denominator' -ForEach @(
+        @{ Case='explicit false'; Flag=$false; Expiry='Fail';    Mac='Pass';    Loop='Pass';    Scored=4 }
+        @{ Case='explicit true';  Flag=$true;  Expiry='Unknown'; Mac='Warning'; Loop='Review';  Scored=1 }
+        @{ Case='null';           Flag=$null;  Expiry='Unknown'; Mac='Unknown'; Loop='Unknown'; Scored=0 }
+        @{ Case='blank';          Flag=' ';    Expiry='Unknown'; Mac='Unknown'; Loop='Unknown'; Scored=0 }
+        @{ Case='string';         Flag='false';Expiry='Unknown'; Mac='Unknown'; Loop='Unknown'; Scored=0 }
+        @{ Case='number';         Flag=0;      Expiry='Unknown'; Mac='Unknown'; Loop='Unknown'; Scored=0 }
+    ) {
+        foreach ($field in 'externalUserExpirationRequired','emailAttestationRequired','isMacSyncAppEnabled','isLoopEnabled') {
+            $spoFixture.graphSettings[$field] = $Flag
+        }
+        $rows = @(& $collector | Where-Object { $_.CheckId -match '^SPO-(SHARING-00[56]|SYNC-002|LOOP-001)\.' })
+        $rows.Count | Should -Be 4
+        ($rows | Where-Object CheckId -Like 'SPO-SYNC-002*').Status | Should -Be $Mac
+        ($rows | Where-Object CheckId -Like 'SPO-LOOP-001*').Status | Should -Be $Loop
+        foreach ($row in $rows) {
+            $row.CurrentValue | Should -Not -BeNullOrEmpty
+            if ($row.CheckId -like 'SPO-SHARING*') { $row.Status | Should -Be $Expiry }
+        }
+        @($rows | Where-Object { $_.Status -in 'Pass','Fail','Warning' }).Count | Should -Be $Scored
+    }
+
+    It 'reports the more permissive OneDrive guest setting accurately' {
+        $row = & $collector | Where-Object CheckId -Like 'SPO-OD-001*'
+        $row.Status | Should -Be 'Warning'
+        $row.CurrentValue | Should -Be 'New and existing guests'
+    }
+
+    It 'checks the resource assignments for <Case>' -ForEach @(
+        @{ Case='All'; Include='All'; Expected='Pass' }
+        @{ Case='suite'; Include='Office365'; Expected='Pass' }
+        @{ Case='SharePoint'; Include='00000003-0000-0ff1-ce00-000000000000'; Expected='Pass' }
+        @{ Case='Exchange'; Include='00000002-0000-0ff1-ce00-000000000000'; Expected='Warning' }
+        @{ Case='All except SPO'; Include='All'; Exclude='00000003-0000-0ff1-ce00-000000000000'; Expected='Warning' }
+        @{ Case='All except suite'; Include='All'; Exclude='Office365'; Expected='Warning' }
+        @{ Case='suite except SPO'; Include='Office365'; Exclude='00000003-0000-0ff1-ce00-000000000000'; Expected='Warning' }
+        @{ Case='suite excluded'; Include='00000003-0000-0ff1-ce00-000000000000'; Exclude='Office365'; Expected='Warning' }
+        @{ Case='All excluded'; Include='Office365'; Exclude='All'; Expected='Warning' }
+        @{ Case='disabled'; Include='All'; State='disabled'; Expected='Warning' }
+        @{ Case='report only'; Include='All'; State='enabledForReportingButNotEnforced'; Expected='Warning' }
+        @{ Case='app filter'; Include='All'; Filter=$true; Expected='Review' }
+        @{ Case='unknown suite'; Include='FutureSuite'; Expected='Review' }
+        @{ Case='unknown exclusion'; Include='All'; Exclude='FutureSuite'; Expected='Review' }
+    ) {
+        $apps = @{ includeApplications = @($Include); excludeApplications = @() }
+        if ($Exclude) { $apps.excludeApplications = @($Exclude) }
+        if ($Filter) { $apps.applicationFilter = @{ mode = 'exclude'; rule = 'test' } }
+        $spoFixture.fixturePage.value = @(@{
+            id = 'policy-a'
+            displayName = 'First policy'
+            state = $State ?? 'enabled'
+            conditions = @{ applications = $apps; users = @{ includeGroups = @('group-a') }; clientAppTypes = @('browser') }
+        })
+        $row = & $collector | Where-Object CheckId -Like 'SPO-ACCESS-001*'
+        $row.Status | Should -Be $Expected
+        if ($Expected -eq 'Pass') {
+            $row.CurrentValue | Should -Match 'First policy'
+            $row.Limitations | Should -Match 'user'
+            $row.Limitations | Should -Match 'condition'
+        }
+        if ($Expected -eq 'Review') { $row.CurrentValue | Should -Match 'filter|group|suite' }
+    }
+
+    It 'distinguishes <Case> when collecting Conditional Access policies' -ForEach @(
+        @{ Case='empty'; Expected='Warning' }
+        @{ Case='denied'; Expected='Unknown' }
+        @{ Case='incomplete page'; Expected='Unknown' }
+        @{ Case='malformed page'; Expected='Unknown' }
+        @{ Case='malformed policy'; Expected='Unknown' }
+        @{ Case='independent second policy'; Expected='Pass' }
+    ) {
+        if ($Case -eq 'denied') { $spoFixture.denyPolicies = $true }
+        if ($Case -eq 'malformed policy') { $spoFixture.fixturePage.value = @(@{ state = 'enabled' }) }
+        if ($Case -in 'incomplete page','malformed page','independent second policy') {
+            $spoFixture.fixturePage = @{
+                value = @(@{ id = 'policy-a'; displayName = 'First'; state = 'enabled'
+                    conditions = @{ applications = @{ includeApplications = @('All'); excludeApplications = @('Office365') } } })
+                '@odata.nextLink' = 'https://graph.microsoft.com/v1.0/next'
+            }
+            $spoFixture.denyNextPage = $Case -eq 'incomplete page'
+            $spoFixture.fixtureNext = if ($Case -eq 'malformed page') { @{ error = 'no rows' } } else {
+                @{ value = @(@{ id = 'policy-b'; displayName = 'Second'; state = 'enabled'
+                    conditions = @{ applications = @{ includeApplications = @('Office365'); excludeApplications = @() } } }) }
+            }
+        }
+        $row = & $collector -WarningAction SilentlyContinue | Where-Object CheckId -Like 'SPO-ACCESS-001*'
+        $row.Status | Should -Be $Expected
+        if ($Expected -eq 'Unknown') { $row.Limitations | Should -Not -BeNullOrEmpty }
+        if ($Expected -eq 'Pass') {
+            $row.CurrentValue | Should -Match 'Second'
+            $row.CurrentValue | Should -Not -Match 'First'
+        }
+        if ($Case -eq 'empty') { $row.CurrentValue | Should -Match 'no policies|zero policies' }
+    }
+}
 
 Describe 'Get-SharePointSecurityConfig - settings not returned (#1245)' {
     BeforeAll {

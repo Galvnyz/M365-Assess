@@ -48,6 +48,27 @@ BeforeAll {
 }
 
 Describe 'Full and Lightweight reports' {
+    It 'excludes oversized and truncated SharePoint tables without changing the tenant result' {
+        $run = "$TestDrive/ReviewLimits"
+        New-AssessmentFolderFixture $run
+        $summary = @(Import-Csv "$run/_Assessment-Summary.csv")
+        $summary += [pscustomobject]@{Section='Collaboration'; Collector='Site review'; FileName='31b-SharePoint-Review.csv'; Status='Complete'; Items=1}
+        $summary += [pscustomobject]@{Section='Collaboration'; Collector='Changes'; FileName='31c-SharePoint-Changes.csv'; Status='Complete'; Items=2}
+        $summary | Export-Csv "$run/_Assessment-Summary.csv"
+        $stream = [IO.File]::Create("$run/31b-SharePoint-Review.csv")
+        try { $stream.SetLength(32MB + 1) } finally { $stream.Dispose() }
+        'Kind,SiteId','Change,PRIVATE_SHAREPOINT_CANARY' | Set-Content "$run/31c-SharePoint-Changes.csv"
+        $null = & $exporter -AssessmentFolder $run -ReportMode Full
+        $result = Get-FixtureReportData (Get-Content "$run/_Assessment-Report.html" -Raw)
+        $result.findings.Count | Should -Be $payload.findings.Count
+        ($result.domainSummary | ConvertTo-Json -Compress) | Should -Be ($payload.domainSummary | ConvertTo-Json -Compress)
+        $review = @($result.reportExtras.sources | Where-Object fileName -like '31*-SharePoint-*.csv')
+        $review.availability | Should -Be @('Excluded','Excluded')
+        $review[0].exclusionReason | Should -Match '32 MiB'
+        $review[1].exclusionReason | Should -Match 'record count'
+        $review | ConvertTo-Json -Depth 6 | Should -Not -Match 'PRIVATE_SHAREPOINT_CANARY'
+    }
+
     It 'O08 keeps all original CSV positions and safely embeds only registered sources' {
         $payload.reportExtras.run.includeReportSources | Should -BeTrue
         $payload.reportExtras.run.generatedAtUtc | Should -Not -BeNullOrEmpty

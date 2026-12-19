@@ -1,0 +1,236 @@
+Describe 'Get-SharePointReviewEvidence' {
+    BeforeAll {
+        function Get-MgContext { }
+        function Invoke-MgGraphRequest {
+            [CmdletBinding()]
+            param($Method, $Uri, $Body, $Headers)
+        }
+        . "$PSScriptRoot/../../src/M365-Assess/Collaboration/Get-SharePointReviewEvidence.ps1"
+    }
+
+    BeforeEach {
+        $script:tenant = '11111111-1111-1111-1111-111111111111'
+        $script:site = 'example.sharepoint.com,22222222-2222-2222-2222-222222222222,33333333-3333-3333-3333-333333333333'
+        $script:argsForReview = @{ SiteId = @($script:site); TenantId = $script:tenant; LibraryId = @('b!Other') }
+        $script:calls = [System.Collections.Generic.List[string]]::new()
+        $script:scenario = ''
+        $script:page = '/v1.0/drives/b!Other/items/folder1/permissions'
+        Mock Get-MgContext { @{ TenantId = $script:tenant; Environment = 'Global'; Account = 'reviewer@example.com' } }
+        Mock Start-Sleep { }
+        Mock Invoke-MgGraphRequest {
+            $script:calls.Add("$Method $Uri")
+            if ($Method -ne 'GET' -or $Body -or $Headers) { throw 'unexpected request' }
+            $path = ($Uri -split '\?')[0] -replace '^https://graph.microsoft.com', ''
+            switch -CaseSensitive ($path) {
+                "/v1.0/sites/$script:site" {
+                    return @{ id = $script:site; isPersonalSite = $script:scenario -eq 'personal' }
+                }
+                "/v1.0/sites/$script:site/drives" {
+                    return @{value = @(@{id = 'b!Default'}, @{id = 'b!Other'}, @{id = 'b!Other'})}
+                }
+                '/v1.0/users/44444444-4444-4444-4444-444444444444' {
+                    return @{id='44444444-4444-4444-4444-444444444444';userType='Guest';accountEnabled=$true}
+                }
+                '/v1.0/drives/b!Other/root' { return @{id = 'root1'} }
+                '/v1.0/drives/b!Other/items/root1/permissions' {
+                    if ($script:scenario -eq 'empty') { return @{value = @()} }
+                    if ($script:scenario -eq 'user') {
+                        return @{value=@(@{id='grant';roles=@('read');grantedToV2=@{
+                            user=@{id='44444444-4444-4444-4444-444444444444'}
+                        }})}
+                    }
+                    return @{value = @(
+                        @{id = 'private-permission'; roles = @('read')
+                          grantedToV2 = @{siteGroup = @{id = 10; displayName = 'PrivateTitle'}}}
+                    )}
+                }
+                '/v1.0/drives/b!Other/items/root1/children' {
+                    if ($script:scenario -eq 'empty') { return @{value = @()} }
+                    return @{value = @(
+                        @{id = 'folder1'; folder = @{childCount = 900}; name = 'PrivateTitle'}
+                        @{id = 'folder1'; folder = @{}}
+                        @{id = 'doc1'; file = @{}; name = 'PrivateTitle'}
+                        @{id = 'other'; folder = @{}; remoteItem = @{id = 'outside'}}
+                    )}
+                }
+                '/v1.0/drives/b!Other/items/folder1/children' { return @{value = @()} }
+                '/v1.0/drives/b!Other/items/doc1/permissions' {
+                    return @{value = @(
+                        @{id = 'private-link'; roles = @('write'); shareId = 'SecretToken'
+                          link = @{scope = 'anonymous'; type = 'edit'; webUrl = 'https://private.invalid/?SecretToken'}
+                          expirationDateTime = '2027-04-05T00:00:00Z'}
+                    )}
+                }
+                $script:page {
+                    if ($Uri -match 'skiptoken') {
+                        if ($script:scenario -eq '403') { throw '403 SecretBody' }
+                        if ($script:scenario -eq 'cancel') { throw [OperationCanceledException]::new('SecretBody') }
+                        if ($script:scenario -eq '503') { throw '503 SecretBody' }
+                        if ($script:scenario -eq 'retry' -and @($script:calls -match 'skiptoken').Count -eq 1) {
+                            $ex = [Exception]::new('429 SecretBody')
+                            $ex | Add-Member -NotePropertyName Response -NotePropertyValue @{
+                                StatusCode = 429; Headers = @{RetryAfter = @{Delta = [timespan]::FromSeconds(3)}}
+                            }
+                            throw $ex
+                        }
+                        return @{value = @(
+                            @{id = 'other-grant'; roles = @('write'); grantedToV2 = @{user = @{id = 'private-id'; email = 'canary@example.com'}}}
+                        )}
+                    }
+                    $next = "https://graph.microsoft.com$script:page" + '?$skiptoken=SecretPage'
+                    if ($script:scenario -eq 'off-host') { $next = $next.Replace('graph.microsoft.com', 'private.invalid') }
+                    if ($script:scenario -eq 'off-scope') { $next = $next.Replace('folder1', 'other') }
+                    if ($script:scenario -eq 'expand') { $next += '&%24expand=content' }
+                    $grant = @{id = 'folder-grant'; roles = @('read'); inheritedFrom = @{id = 'root1'}
+                               grantedToV2 = @{siteUser = @{loginName = "c:0-.f|rolemanager|spo-grid-all-users/$script:tenant"}}}
+                    return @{value = @($grant, $grant); '@odata.nextLink' = $next}
+                }
+                default { throw 'unexpected request' }
+            }
+        }
+    }
+
+    It 'reads only explicitly selected library metadata, never site grants, content, other drives or remote items' {
+        $rows = @(Get-SharePointReviewEvidence @argsForReview)
+        $script:calls.Count | Should -BeGreaterThan 5
+        @($script:calls -notmatch '^GET /v1.0/').Count | Should -Be 0
+        @($script:calls -match '/(content|shares|getAllSites)|/sites/[^/]+/permissions|b!Default|/doc1/|/other/').Count | Should -Be 0
+        @($rows | Where-Object Kind -EQ Grant).Count | Should -Be 3
+        $root = $rows | Where-Object PrincipalType -EQ SharePointGroup
+        $root.Inheritance | Should -Be 'Unknown'
+        $root.SiteId | Should -Be $script:site
+        $root.WebId | Should -Be ($script:site -split ',')[2]
+        $root.LibraryId | Should -BeExactly 'b!Other'
+        $folder = $rows | Where-Object PrincipalType -EQ EEEU
+        $folder.Inheritance | Should -Be 'Inherited'
+        $folder.ScopeType | Should -Be 'Folder'
+        $folder.Role | Should -Be 'read'
+        $folder.ScopeId | Should -Not -BeNullOrEmpty
+        $lib = $rows | Where-Object { $_.Kind -eq 'Coverage' -and $_.ScopeType -eq 'Library' }
+        $lib.Inspected | Should -Be 2
+        $lib.Skipped | Should -Be 2
+        ($rows | Where-Object ScopeType -EQ Site).Inspected | Should -Be 2
+    }
+
+    It 'classifies opt-in file links, discarding names, arbitrary identifiers, URLs, tokens and HTTP details' {
+        $rows = @(Get-SharePointReviewEvidence @argsForReview -IncludeFiles -Verbose 4>&1 3>&1)
+        $grant = $rows | Where-Object PrincipalType -EQ Link
+        $grant.LinkScope | Should -Be 'anonymous'
+        $grant.LinkType | Should -Be 'edit'
+        $grant.ExpiresUtc | Should -Match '^2027-04-05'
+        $grant.ScopeType | Should -Be 'File'
+        ($rows | ConvertTo-Json -Depth 6) | Should -Not -Match 'private|Secret|canary|@example|https:|doc1|folder1'
+    }
+
+    It 'cannot report absence even for a successful empty permission response' {
+        $script:scenario = 'empty'
+        $rows = @(Get-SharePointReviewEvidence @argsForReview)
+        $rows.Count | Should -Be 2
+        $rows.Status | Should -Be @('CallerLimited', 'CallerLimited')
+        $rows[0].NextStep | Should -Not -BeNullOrEmpty
+    }
+
+    It 'validates tenant, composite IDs and opaque library selectors before contact' {
+        { Get-SharePointReviewEvidence -TenantId $script:tenant -SiteId "$script:site/../other" } | Should -Throw
+        { Get-SharePointReviewEvidence -TenantId $script:tenant -SiteId $script:site -LibraryId '../other' } | Should -Throw
+        { Get-SharePointReviewEvidence -TenantId ([guid]::NewGuid()) -SiteId $script:site } | Should -Throw
+        $script:calls.Count | Should -Be 0
+    }
+
+    It 'skips personal sites and libraries absent from the site' {
+        $script:scenario = 'personal'
+        $personal = @(Get-SharePointReviewEvidence @argsForReview)
+        $personal[0].Status | Should -Be Skipped
+        $script:scenario = ''
+        $script:argsForReview.LibraryId = @('b!OTHER')
+        $rows = @(Get-SharePointReviewEvidence @argsForReview)
+        ($rows | Where-Object ScopeType -EQ Site).Skipped | Should -BeGreaterThan 0
+        @($script:calls -match '/drives/').Count | Should -Be 0
+    }
+
+    It 'retains page one on <scenario>, refuses unsafe continuation and reports a partial review' -ForEach @(
+        @{scenario = 'off-host'}, @{scenario = 'off-scope'}, @{scenario = 'expand'}, @{scenario = '403'}, @{scenario = '503'}, @{scenario = 'cancel'}
+    ) {
+        $script:scenario = $scenario
+        $rows = @(Get-SharePointReviewEvidence @argsForReview -Verbose 4>&1 3>&1)
+        @($rows | Where-Object PrincipalType -EQ EEEU).Count | Should -Be 1
+        ($rows | Where-Object ScopeType -EQ Site).Failed | Should -BeGreaterThan 0
+        @($script:calls -match 'private.invalid|/other/|expand').Count | Should -Be 0
+        ($rows | ConvertTo-Json -Depth 5) | Should -Not -Match 'Secret|private'
+    }
+
+    It 'honors Retry-After while charging retries to the request budget' {
+        $script:scenario = 'retry'
+        $rows = @(Get-SharePointReviewEvidence @argsForReview)
+        Should -Invoke Start-Sleep -Times 1 -Exactly -ParameterFilter { $Seconds -ge 3 }
+        @($rows | Where-Object PrincipalType -EQ User).Count | Should -Be 1
+        $script:calls.Clear()
+        $capped = @(Get-SharePointReviewEvidence @argsForReview -MaxSeconds 1)
+        ($capped | Where-Object ScopeType -EQ Site).Capped | Should -BeGreaterThan 0
+        Should -Invoke Start-Sleep -Times 1 -Exactly
+    }
+
+    It 'allows independent account evidence after the item cap while keeping the total request limit' {
+        . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/Invoke-SharePointReview.ps1"
+        $script:scenario = 'user'
+        $summary = [Collections.Generic.List[pscustomobject]]::new()
+        $settings = @{AssessmentFolder=$TestDrive;SummaryResults=$summary;MaxItems=1;ResolveAccess=$true}
+        Invoke-SharePointReview @argsForReview @settings -WarningAction SilentlyContinue
+        $rows = @(Import-Csv "$TestDrive/31b-SharePoint-Review.csv")
+        $rows.Status | Should -Contain Capped
+        $rows.Kind | Should -Contain Person
+        ($rows | Where-Object Kind -EQ Person).PrincipalType | Should -Be Guest
+        $summary[-1].Status | Should -Be Partial
+        $script:calls.Clear()
+        Invoke-SharePointReview @argsForReview @settings -MaxRequests 4 -WarningAction SilentlyContinue
+        $script:calls.Count | Should -Be 4
+        $script:calls -match '/users/' | Should -BeNullOrEmpty
+    }
+
+    It 'stops at the request limit and item limit' {
+        $rows = @(Get-SharePointReviewEvidence @argsForReview -MaxRequests 3)
+        $script:calls.Count | Should -Be 3
+        ($rows | Where-Object ScopeType -EQ Site).Capped | Should -BeGreaterThan 0
+        $rows = @(Get-SharePointReviewEvidence @argsForReview -MaxItems 1)
+        ($rows | Where-Object ScopeType -EQ Site).Inspected | Should -Be 1
+        ($rows | Where-Object ScopeType -EQ Site).Capped | Should -BeGreaterThan 0
+    }
+
+    It 'resumes an interrupted scope without duplicating reached grants or trusting cross-scope state' {
+        $state = @{}
+        $script:scenario = 'cancel'
+        $first = @(Get-SharePointReviewEvidence @argsForReview -ResumeState $state)
+        ($first | Where-Object ScopeType -EQ Site).Failed | Should -BeGreaterThan 0
+        $script:scenario = ''
+        $script:calls.Clear()
+        $resumed = @(Get-SharePointReviewEvidence @argsForReview -ResumeState $state)
+        @($resumed | Where-Object Kind -EQ Grant).Count | Should -Be 3
+        @($script:calls -match '/root1/permissions').Count | Should -Be 0
+        ($state | ConvertTo-Json -Depth 6) | Should -Not -Match 'Secret|private|@example|https:'
+        { Get-SharePointReviewEvidence @argsForReview -IncludeFiles -ResumeState $state } | Should -Throw
+    }
+
+    It 'makes progress on wide folders when the same small item budget is reused' {
+        $state = @{}
+        for ($pass = 1; $pass -le 4; $pass++) {
+            $rows = @(Get-SharePointReviewEvidence @argsForReview -MaxItems 1 -ResumeState $state)
+        }
+        $summary = $rows | Where-Object ScopeType -EQ Site
+        $summary.Inspected | Should -Be 2
+        $summary.Skipped | Should -Be 2
+        $summary.Capped | Should -Be 0
+        @($rows | Where-Object Kind -EQ Grant).Count | Should -Be 3
+    }
+
+    It 'binds a checkpoint to the Graph caller and rejects a tenant change' {
+        $state = @{}
+        $null = @(Get-SharePointReviewEvidence @argsForReview -ResumeState $state)
+        $script:calls.Clear()
+        Mock Get-MgContext { @{ TenantId = $script:tenant; Environment = 'Global'; Account = 'another@example.com' } }
+        { Get-SharePointReviewEvidence @argsForReview -ResumeState $state } | Should -Throw
+        $script:tenant = [guid]::NewGuid().ToString()
+        $script:argsForReview.TenantId = $script:tenant
+        { Get-SharePointReviewEvidence @argsForReview -ResumeState $state } | Should -Throw
+        $script:calls.Count | Should -Be 0
+    }
+}

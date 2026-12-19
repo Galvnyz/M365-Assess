@@ -1,0 +1,300 @@
+Describe 'SharePoint review baseline' {
+    BeforeAll {
+        . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/SharePointReviewBaseline.ps1"
+        $tenant = '11111111-1111-1111-1111-111111111111'
+        $collection = '22222222-2222-2222-2222-222222222222'
+        $web = '33333333-3333-3333-3333-333333333333'
+        $site = "example.sharepoint.com,$collection,$web"
+        $older = [datetime]::UtcNow.AddDays(-3).ToString('o')
+        $script:freshObservation = [datetime]::UtcNow.AddDays(-1).ToString('o')
+        function New-TestGrant([string]$Id,[string]$Role = 'Read',[string]$When = $older) {
+            [pscustomobject]@{
+                Kind='Grant'; TenantId=$tenant; SiteId=$site; WebId=$web; LibraryId='hidden-library'
+                ScopeId='private-scope'; ScopeType='Folder'; SiteName='Private Title'; Owner='canary@example.test'
+                PrincipalType='EEEU'; PrincipalId='sensitive-identity'; ParentId=''; Inheritance='Direct'
+                GrantId=$Id; Role=$Role; LinkScope=''; Source='CSV 001'; SourceRow=1; ReportType='Everyone detail'
+                ObservedAtUtc=$When; GeneratedUtc=$When; Status='Imported'; Filters=''; Reason='Secret text'
+                Workload='SharePoint'; Inspected=''; Failed=''; Skipped=''; Capped='False'
+            }
+        }
+        function Write-TestReview([object[]]$Rows) {
+            $Rows | Export-Csv -LiteralPath $script:sourceReview
+            $script:compareParams.SummaryResults[0].Items = $Rows.Count
+        }
+    }
+
+    BeforeEach {
+        $work = (New-Item -Path (Join-Path $TestDrive ([guid]::NewGuid())) -ItemType Directory).FullName
+        $baseline = (New-Item -Path (Join-Path $work 'baseline') -ItemType Directory).FullName
+        $script:sourceReview = Join-Path $work '31b-SharePoint-Review.csv'
+        $script:baselineFile = Join-Path $baseline '_SharePoint-Review.json'
+        $script:compareParams = @{
+            AssessmentFolder=$work; BaselineFolder=$baseline; TenantId=$tenant
+            SummaryResults=@([pscustomobject]@{FileName='31b-SharePoint-Review.csv'; Status='Complete'; Items=0})
+        }
+        Write-TestReview -Rows @((New-TestGrant 'grant-a'),(New-TestGrant 'grant-b' 'Edit'))
+    }
+
+    It 'compares a changed policy and owner separately from the same unchanged grant' {
+        $grant = New-TestGrant 'grant-a'
+        $policy = New-TestGrant 'policy'
+        $policy.Kind = 'Policy'
+        $policy | Add-Member RestrictedContentDiscovery 'False'
+        $owner = New-TestGrant 'owner'
+        $owner.Kind = 'Owner'
+        $owner | Add-Member -NotePropertyMembers @{ OwnerRole='GroupOwner'; SubjectKey='A'*64; AccountState='Enabled' }
+        $head = New-TestGrant 'owners'
+        $head.Kind = 'OwnerRoster'
+        $head | Add-Member -NotePropertyMembers @{ OwnerRole='GroupOwner'; RosterStatus='Complete'; ExpectedCount='1' }
+        $all = @($grant,$policy,$owner,$head)
+        $fields = @($all | ForEach-Object { $_.PSObject.Properties.Name } | Sort-Object -Unique)
+        Write-TestReview -Rows ($all | Select-Object -Property $fields)
+        Save-SharePointReviewBaseline @script:compareParams
+        Get-Content $script:baselineFile -Raw | Should -Not -Match ('A'*64 + '|canary|CSV 001|sensitive-identity')
+        foreach ($row in $all) { $row.ObservedAtUtc = $script:freshObservation; $row.Source='CSV 8' }
+        $owner.AccountState = 'Disabled'
+        $policy.RestrictedContentDiscovery = 'True'
+        Write-TestReview -Rows ($all | Select-Object -Property $fields)
+        $changes = @(Compare-SharePointReviewBaseline @script:compareParams)
+        ($changes | Where-Object Dimension -EQ Grant).Status | Should -Be 'Persistent'
+        @($changes | Where-Object Status -EQ ContextChanged).Count | Should -Be 2
+        $changes.Dimension | Should -Contain 'Site policy'
+        $changes.Dimension | Should -Contain 'Group owners'
+        $head.RosterStatus = 'Denied'
+        $policy.RestrictedContentDiscovery = ''
+        Write-TestReview -Rows ($all | Select-Object -Property $fields)
+        $changes = @(Compare-SharePointReviewBaseline @script:compareParams)
+        @($changes | Where-Object Status -EQ CoverageChanged).Count | Should -Be 2
+        $changes.Status | Should -Not -Contain 'Removed'
+    }
+
+    It 'requires a complete consistent new roster to remove a membership after <case>' -ForEach @(
+        @{case='complete'}, @{case='hidden'}, @{case='missing edge'}, @{case='incomplete page'},
+        @{case='stale'}, @{case='changed filter'}, @{case='repeat'}, @{case='cycle'}
+    ) {
+        $grant = New-TestGrant 'grant-a'
+        $grant.PrincipalType = 'Group'
+        $grant.ReportType = 'Scoped assignment'
+        $grant | Add-Member -NotePropertyMembers @{SubjectKey='A'*64;GroupKey='';ExpectedCount='';RosterStatus=''}
+        $roster = $grant.PSObject.Copy()
+        $roster.Kind = 'GroupRoster'
+        $roster.GroupKey = 'A'*64
+        $roster.RosterStatus = 'Complete'
+        $roster.ExpectedCount = 1
+        $member = $roster.PSObject.Copy()
+        $member.Kind = 'Member'
+        $member.SubjectKey = 'B'*64
+        $member.PrincipalType = 'Guest'
+        Write-TestReview -Rows @($grant,$roster,$member)
+        Save-SharePointReviewBaseline @script:compareParams
+        $grant.ObservedAtUtc = $script:freshObservation
+        $roster.ObservedAtUtc = $script:freshObservation
+        $roster.ExpectedCount = 0
+        $set = @($grant,$roster)
+        switch ($case) {
+            'hidden' { $roster.RosterStatus = 'Hidden' }
+            'missing edge' { $roster.ExpectedCount = 1 }
+            'incomplete page' { $roster.Status='Partial' }
+            'stale' { $roster.ObservedAtUtc = [datetime]::UtcNow.AddDays(-50).ToString('o') }
+            'changed filter' { $roster.Filters = 'other' }
+            'repeat' { $roster.ObservedAtUtc = $older }
+            'cycle' {
+                $roster.ExpectedCount = 1
+                $member.ObservedAtUtc = $script:freshObservation
+                $member.SubjectKey = 'A'*64
+                $member.PrincipalType = 'Group'
+                $set += $member
+            }
+        }
+        Write-TestReview -Rows $set
+        $changes = @(Compare-SharePointReviewBaseline @script:compareParams)
+        $delta = @($changes | Where-Object Dimension -EQ 'Membership')
+        $delta.Count | Should -Be 1
+        if ($case -eq 'complete') { $delta[0].Status | Should -Be 'Removed' }
+        else { $delta[0].Status | Should -BeIn 'NotComparable','CoverageChanged' }
+    }
+
+    It 'stores only minimized versioned state and matches stable grants after a rename or reorder' {
+        Save-SharePointReviewBaseline @script:compareParams
+        $raw = Get-Content -LiteralPath $script:baselineFile -Raw
+        $raw | Should -Not -Match 'Private|canary|sensitive|grant-a|hidden|sharepoint.com|Secret|CSV 001'
+        ($raw | ConvertFrom-Json).SchemaVersion | Should -Be 1
+        $rows = @((New-TestGrant 'grant-b' 'Edit' $script:freshObservation),(New-TestGrant 'grant-a' 'Read' $script:freshObservation))
+        foreach ($row in $rows) { $row.SiteName='Renamed'; $row.Source='CSV 007'; $row.SourceRow=5 }
+        Write-TestReview -Rows $rows
+        $changes = @(Compare-SharePointReviewBaseline @script:compareParams)
+        $changes.Count | Should -Be 2
+        $changes.Status | Should -Be @('Persistent', 'Persistent')
+        $changes[0].SiteId | Should -Be $collection
+        ($changes | ConvertTo-Json) | Should -Not -Match 'Private|Secret|canary|hidden|sensitive|grant-a'
+    }
+
+    It 'reports newly seen, expanded and narrowed routes without counting role changes as removals' {
+        Save-SharePointReviewBaseline @script:compareParams
+        Write-TestReview -Rows @(
+            (New-TestGrant 'grant-a' 'Edit' $script:freshObservation)
+            (New-TestGrant 'grant-b' 'Read' $script:freshObservation)
+            (New-TestGrant 'grant-c' 'Read' $script:freshObservation)
+        )
+        $changes = @(Compare-SharePointReviewBaseline @script:compareParams)
+        $changes.Count | Should -Be 3
+        $changes.Status | Should -Contain 'Expanded'
+        $changes.Status | Should -Contain 'Narrowed'
+        $changes.Status | Should -Contain 'New'
+    }
+
+    It 'verifies only a removed route, preserving alternative access' {
+        Save-SharePointReviewBaseline @script:compareParams
+        Write-TestReview -Rows @((New-TestGrant 'grant-a' 'Read' $script:freshObservation))
+        $changes = @(Compare-SharePointReviewBaseline @script:compareParams)
+        $changes.Status | Should -Contain 'Persistent'
+        $removed = $changes | Where-Object Status -EQ Removed
+        $removed.OtherRoutes | Should -Be 1
+        $removed.NextStep | Should -Match 'other|remaining|alternate'
+        ($changes | ConvertTo-Json) | Should -Not -Match 'fixed|resolved'
+    }
+
+    It 'does not infer removal after <problem>' -ForEach @(
+        @{problem='denied'}, @{problem='partial'}, @{problem='missing site'}, @{problem='changed filters'},
+        @{problem='different report'}, @{problem='stale'}, @{problem='repeated import'}, @{problem='cap'},
+        @{problem='changed principal type'}, @{problem='activity only'}, @{problem='duplicate conflict'}
+    ) {
+        Save-SharePointReviewBaseline @script:compareParams
+        $row = New-TestGrant 'grant-a' 'Read' $script:freshObservation
+        $rows = @($row)
+        switch ($problem) {
+            'denied' { $row.Kind='Coverage'; $row.Status='Failed'; $row.Failed=1 }
+            'partial' { $script:compareParams.SummaryResults[0].Status='Partial' }
+            'missing site' { $row.SiteId=[guid]::NewGuid().ToString() }
+            'changed filters' { $row.Filters='Sensitive Filter' }
+            'different report' { $row.ReportType='SiteSharing' }
+            'stale' { $row.Status='Stale' }
+            'repeated import' { $row.GeneratedUtc=$older; $row.ObservedAtUtc=$older }
+            'cap' { $row.Capped='True' }
+            'changed principal type' { $row.PrincipalType='Everyone' }
+            'activity only' { $row.Kind='Activity' }
+            'duplicate conflict' { $rows += New-TestGrant 'grant-a' 'Edit' $script:freshObservation }
+        }
+        Write-TestReview -Rows $rows
+        $changes = @(Compare-SharePointReviewBaseline @script:compareParams)
+        $changes.Count | Should -BeGreaterThan 0
+        $changes.Status | Should -Not -Contain 'Removed'
+        @($changes | Where-Object Status -In 'NotComparable', 'CoverageChanged').Count | Should -BeGreaterThan 0
+    }
+
+    It 'never treats disappearance in a caller-limited Graph response as verified removal' {
+        $a = New-TestGrant 'a'
+        $b = New-TestGrant 'b'
+        $coverage = New-TestGrant ''
+        $coverage.Kind='Coverage'; $coverage.ScopeType='Library'; $coverage.Status='CallerLimited'
+        foreach ($row in $a,$b,$coverage) { $row.Source='GraphDrivePermissions'; $row.ReportType='DrivePermissions' }
+        Write-TestReview -Rows @($a,$b,$coverage)
+        Save-SharePointReviewBaseline @script:compareParams
+        foreach ($row in $a,$coverage) { $row.ObservedAtUtc=$script:freshObservation; $row.GeneratedUtc=$script:freshObservation }
+        Write-TestReview -Rows @($a,$coverage)
+        $changes = @(Compare-SharePointReviewBaseline @script:compareParams)
+        $changes.Status | Should -Contain 'Persistent'
+        $changes.Status | Should -Contain 'NotComparable'
+        $changes.Status | Should -Not -Contain 'Removed'
+    }
+
+    It 'returns an actionable gap for old snapshots and missing current results' {
+        (Compare-SharePointReviewBaseline @script:compareParams).Status | Should -Be 'NotComparable'
+        Save-SharePointReviewBaseline @script:compareParams
+        $script:compareParams.SummaryResults = @()
+        $changes = @(Compare-SharePointReviewBaseline @script:compareParams)
+        $changes[0].Status | Should -Be 'NotComparable'
+        $changes[0].NextStep | Should -Not -BeNullOrEmpty
+    }
+
+    It 'rejects cross-tenant files and mismatched manifests' {
+        Save-SharePointReviewBaseline @script:compareParams
+        $script:compareParams.TenantId = [guid]::NewGuid().ToString()
+        { Compare-SharePointReviewBaseline @script:compareParams } | Should -Throw
+        { Save-SharePointReviewBaseline @script:compareParams } | Should -Throw
+        $script:compareParams.TenantId = $tenant
+        @{TenantGuid=[guid]::NewGuid()} | ConvertTo-Json | Set-Content (Join-Path $baseline 'manifest.json')
+        { Compare-SharePointReviewBaseline @script:compareParams } | Should -Throw
+    }
+
+    It 'allows monthly snapshots only if the prior data was fresh when collected' {
+        Save-SharePointReviewBaseline @script:compareParams
+        $previous = Get-Content $script:baselineFile -Raw | ConvertFrom-Json -AsHashtable -DateKind String
+        $previous.CapturedUtc = [datetime]::UtcNow.AddDays(-33).ToString('o')
+        foreach ($scope in $previous.Scopes.Values) { $scope.When = [datetime]::UtcNow.AddDays(-35).ToString('o') }
+        $previous | ConvertTo-Json -Depth 6 | Set-Content $script:baselineFile
+        Write-TestReview -Rows @((New-TestGrant 'grant-a' 'Edit' $script:freshObservation))
+        $changes = @(Compare-SharePointReviewBaseline @script:compareParams)
+        $changes.Status | Should -Contain Expanded
+        $changes.Status | Should -Contain Removed
+
+        $previous.Remove('CapturedUtc')
+        $previous | ConvertTo-Json -Depth 6 | Set-Content $script:baselineFile
+        $changes = @(Compare-SharePointReviewBaseline @script:compareParams)
+        $changes.Status | Should -Not -Contain Removed
+        $changes.Status | Should -Contain NotComparable
+
+        $previous.CapturedUtc = [datetime]::UtcNow.AddDays(10).ToString('o')
+        $previous | ConvertTo-Json -Depth 6 | Set-Content $script:baselineFile
+        (Compare-SharePointReviewBaseline @script:compareParams).Status | Should -Be NotComparable
+    }
+
+    It 'detects an older-than-30-day export without relying on the free-form reason' {
+        $first = New-TestGrant 'grant-a' 'Read' ([datetime]::UtcNow.AddDays(-90).ToString('o'))
+        Write-TestReview -Rows @($first)
+        Save-SharePointReviewBaseline @script:compareParams
+        Write-TestReview -Rows @((New-TestGrant 'grant-a' 'Edit' $script:freshObservation))
+        (Compare-SharePointReviewBaseline @script:compareParams).Status | Should -Be NotComparable
+    }
+
+    It 'keeps an incomplete baseline from implying new access after coverage recovers' {
+        $script:compareParams.SummaryResults[0].Status = 'Partial'
+        Save-SharePointReviewBaseline @script:compareParams
+        $script:compareParams.SummaryResults[0].Status = 'Complete'
+        Write-TestReview -Rows @((New-TestGrant 'grant-c' 'Read' $script:freshObservation))
+        $changes = @(Compare-SharePointReviewBaseline @script:compareParams)
+        $changes.Status | Should -Not -Contain New
+        $changes.Status | Should -Not -Contain Removed
+        $changes.Status | Should -Contain CoverageChanged
+    }
+
+    It 'does not compare unknown parent assignments as verified direct routes' {
+        Save-SharePointReviewBaseline @script:compareParams
+        $current = New-TestGrant '' 'Read' $script:freshObservation
+        $current.Inheritance = ''
+        Write-TestReview -Rows @($current)
+        $rows = @(Compare-SharePointReviewBaseline @script:compareParams)
+        $rows.Status | Should -Not -Contain 'Removed'
+        $rows.Status | Should -Not -Contain 'New'
+    }
+
+    It 'requires Graph coverage for every library that emitted grant rows' {
+        $grant = New-TestGrant 'a'
+        $grant.Source = 'GraphDrivePermissions'
+        $grant.ReportType = 'DrivePermissions'
+        Write-TestReview -Rows @($grant)
+        Save-SharePointReviewBaseline @script:compareParams
+        $grant.ObservedAtUtc = $script:freshObservation
+        $grant.Role = 'Edit'
+        Write-TestReview -Rows @($grant)
+        $change = Compare-SharePointReviewBaseline @script:compareParams
+        $change.Status | Should -BeIn 'CoverageChanged','NotComparable'
+    }
+
+    It 'reports reach changes only for a stable route and comparable audience' {
+        $grant = New-TestGrant 'a'
+        $grant.LinkScope = 'organization'
+        Write-TestReview -Rows @($grant)
+        Save-SharePointReviewBaseline @script:compareParams
+        $grant.ObservedAtUtc = $script:freshObservation
+        $grant.LinkScope = 'anonymous'
+        Write-TestReview -Rows @($grant)
+        $change = Compare-SharePointReviewBaseline @script:compareParams
+        $change.Status | Should -Be 'Expanded'
+        $change.PreviousLinkScope | Should -Be 'organization'
+        $grant.LinkScope = 'users'
+        $grant.Role = 'Edit'
+        Write-TestReview -Rows @($grant)
+        (Compare-SharePointReviewBaseline @script:compareParams).Status | Should -Be 'NotComparable'
+    }
+}

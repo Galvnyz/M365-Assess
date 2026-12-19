@@ -41,9 +41,9 @@ body:has(.shell-dialog[open]) { overflow: hidden }
   border-top: 1px solid var(--line);
 }
 .result-line strong { display: block; margin-bottom: 3px }
-@media (max-width: 76em) {
+@media (max-width: 84em) {
   .nav-layout { flex-wrap: wrap; padding-top: 10px }
-  .nav-layout nav { order: 3; flex-basis: 100%; justify-content: center; gap: 0 5vw; min-height: 45px }
+  .nav-layout nav { order: 3; flex-basis: 100%; justify-content: center; flex-wrap: wrap; gap: 0 2.5vw; min-height: 45px }
   .nav-layout nav a { min-height: 42px }
 }
 @media (max-width: 52em) {

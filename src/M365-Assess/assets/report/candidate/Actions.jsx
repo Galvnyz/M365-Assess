@@ -203,6 +203,8 @@ function ActionsPage(props) {
     <div className="plan-heading">
       <div>
         <h1>Remediation plan</h1>
+        <SpoEntry model={props.model} navigate={props.navigate}/>
+        <SpoSavedWork {...props}/>
         <p>Assign owners and adjust timing here. Save a working copy to keep your changes.</p>
       </div>
       <div className="plan-views" role="group" aria-label="Plan view">

@@ -481,13 +481,28 @@ function Build-ReportDataJson {
         }
     }
 
-    # SharePoint config — extract sharing level from the security-config collector CSV
+    # A sharing default, a tenant limit and permission to reshare are separate settings.
+    # Strip only the numeric instance suffix emitted by Add-SecuritySetting.
     $spoRows = & $get 'sharepoint-config'
     $spoConfig = [ordered]@{}
-    $spoShareRow = @($spoRows | Where-Object { $_.CheckId -match 'SPO-SHARING' } | Select-Object -First 1)
-    if ($spoShareRow) { $spoConfig['SharingLevel'] = $spoShareRow[0].CurrentValue }
-    $spoODRow    = @($spoRows | Where-Object { $_.CheckId -match 'SPO-ONEDRIVE|SPO-OD' } | Select-Object -First 1)
-    if ($spoODRow) { $spoConfig['OneDriveSharingLevel'] = $spoODRow[0].CurrentValue }
+    $sharingFields = @{
+        'SPO-SHARING-001' = 'SharingLevel'
+        'SPO-OD-001'      = 'OneDriveSharingLevel'
+        'SPO-SHARING-004' = 'DefaultLinkType'
+    }
+    foreach ($row in $spoRows) {
+        $field = $sharingFields[($row.CheckId -replace '\.\d+$', '')]
+        if (-not $field) { continue }
+        $value = ([string]$row.CurrentValue).Trim()
+        if ($row.Status -in @('Unknown','Skipped','NotLicensed','NotApplicable','Unsupported') -and $row.Status -ne $value) {
+            $value = if ($value) { "$($row.Status) ($value)" } else { $row.Status }
+        }
+        if (-not $value) { $value = 'Unknown' }
+        if ($spoConfig.Contains($field) -and $spoConfig[$field] -ne $value) {
+            $value = 'Conflicting records — check the source table'
+        }
+        $spoConfig[$field] = $value
+    }
 
     $tenantRows = @($tenantRows | ForEach-Object {
         $ageYears = $null

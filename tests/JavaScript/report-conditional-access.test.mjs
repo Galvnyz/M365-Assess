@@ -152,6 +152,43 @@ test('CA distinguishes exclusion-only reviews from partial scope, resolves group
   assert.match(get('.ex-note').textContent,/Groups.*22222222-2222-2222-2222-222222222222/);
 });
 
+test('SharePoint Online matches suite, direct and all resources with exclusions taking priority',async t => {
+  const spo = '00000003-0000-0ff1-ce00-000000000000';
+  for (const [include,exclude,status,filter] of [
+    ['Office365','','Broad'], ['All',spo,'Excluded'], ['Office365',spo,'Excluded'],
+    [spo,'Office365','Excluded'], ['All','Office365','Excluded'], [spo,'All','Excluded'],
+    ['Office365','','Limited',true], ['All','FutureSuite','Limited'], ['FutureSuite','','Limited'],
+  ]) await t.test([include,exclude,filter && 'filter'].filter(Boolean).join(' except '),async t => {
+    const input = structuredClone(data);
+    revise(input,'Managed devices',d => {
+      d.includeApps = [include];
+      d.excludeApps = exclude ? [exclude] : [];
+      if (filter) d.restrictions.applicationFilter = {mode:'exclude',rule:'test'};
+    });
+    const {get,win,wait} = await candidate(t,input,view);
+    const resource = get('.ca-scope label:nth-child(2) select');
+    assert.equal([...resource.options].filter(o => o.value === spo && o.textContent === 'SharePoint Online').length,1);
+    resource.value = spo;
+    resource.dispatchEvent(new win.Event('change',{bubbles:true}));
+    await wait(() => value(get,'Compliant device · Mobile & desktop') === status);
+    assert.match(get('.ca-page').textContent,/Office 365 includes SharePoint Online/);
+  });
+});
+
+test('SharePoint and Office 365 only overlap when the suite has not excluded SharePoint', async t => {
+  for (const exclude of [false,true]) await t.test(exclude ? 'excluded' : 'included',async t => {
+    const input = structuredClone(data);
+    const spo = '00000003-0000-0ff1-ce00-000000000000';
+    revise(input,'Managed devices',d => {d.includeApps = ['Office365']; d.excludeApps = exclude ? [spo] : [];});
+    revise(input,'Require MFA for staff',d => {d.includeApps = [spo];});
+    const {get,button,wait,doc} = await candidate(t,input,view);
+    button('Potential overlaps').click();
+    await wait(() => get('.ca-compare'));
+    const pairs = [...doc.querySelectorAll('.ca-compare')];
+    assert.equal(pairs.some(p => /Managed devices.*Require MFA for staff/.test(p.textContent)),!exclude);
+  });
+});
+
 test('CA grants that allow terms instead of MFA stay optional and obey the selected resource',async t => {
   const input = structuredClone(data);
   revise(input,'Partner portal',d => {

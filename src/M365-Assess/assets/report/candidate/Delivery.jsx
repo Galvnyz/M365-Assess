@@ -172,7 +172,7 @@ function DeliveryMenu(props) {
       {privateRun && <strong className="shell-warning">Full copies retain embedded source records and exports. Keep these files private.</strong>}
       {lightweight && <p>Lightweight copies include all findings. Source files and exports stay separate. Keep these files private.</p>}
       <h3>Continue working</h3>
-      <p>Working copies include your notes, assignments, decisions and preferences. Finalize keeps decisions, visibility and lane changes. Hidden content remains in the file.</p>
+      <p>Working copies include your notes, assignments, decisions and preferences. Finalize keeps check decisions, visibility and lane changes. It removes private SharePoint tasks and approvals. Hidden content remains in the file.</p>
       {blocked && <p role="alert">Cannot save copies with unverified private content.</p>}
       <div className="flex"><button className="btn primary" disabled={blocked} onClick={() => saveCopy(false)}>Save working copy</button>
         <button className="btn" disabled={blocked} onClick={() => saveCopy(true)}>Finalize</button></div>

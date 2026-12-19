@@ -63,6 +63,7 @@ $script:WikiPages = @(
     @{ Group = 'Run an assessment'; Source = 'docs/reference/PERMISSIONS.md';      Page = 'Permissions';          Title = 'Permissions' }
     @{ Group = 'Run an assessment'; Source = 'docs/user/COMPROMISE-HUNT.md';       Page = 'Compromise-Hunt';      Title = 'Compromise hunt' }
     @{ Group = 'Review results';    Source = 'docs/user/REPORT-USER-GUIDE.md';     Page = 'Report-Guide';         Title = 'Using the HTML report' }
+    @{ Group = 'Review results';    Source = 'docs/user/SHAREPOINT-REVIEW.md';    Page = 'SharePoint-Review';   Title = 'SharePoint access review' }
     @{ Group = 'Review results';    Source = 'docs/user/REPORT-MIGRATION.md';      Page = 'Report-Preview';       Title = 'Full and Lightweight reports' }
     @{ Group = 'Review results';    Source = 'docs/user/UNDERSTANDING-RESULTS.md'; Page = 'Understanding-Results'; Title = 'Understanding results' }
     @{ Group = 'Review results';    Source = 'docs/user/SCORING.md';               Page = 'Scoring';              Title = 'Scoring' }

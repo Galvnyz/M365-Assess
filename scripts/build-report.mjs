@@ -23,7 +23,8 @@ function build(files, output) {
     if (unit.split('\n').length > 1000) throw new Error(`${file} exceeds 1,000 lines; split at a component boundary.`);
     return unit;
   }).join('\n');
-  const { code } = transformSync(source, { filename: path.join(assets, output + '.jsx') });
+  // Keep the checked-in bundle readable when the combined JSX passes Babel's 500 KB threshold.
+  const { code } = transformSync(source, { filename: path.join(assets, output + '.jsx'), compact: false });
   const filename = output + '.js';
   fs.writeFileSync(path.join(assets, filename), code + '\n');
   const scripts = [filename, 'react.production.min.js', 'react-dom.production.min.js'];

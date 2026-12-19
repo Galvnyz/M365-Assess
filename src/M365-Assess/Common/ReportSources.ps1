@@ -38,6 +38,7 @@ function Initialize-ReportSnapshot {
     }
     $allowed["$($maps.DnsCollector.Name).csv"] = $true
     $allowed['12b-DNS-Security-Config.csv'] = $true
+    foreach ($name in $maps.ReviewSources) { $allowed[$name] = $true }
     # Historical collector names in the public sample. Only a matching entry
     # in the run summary can authorize any of these files.
     foreach ($name in '11-Email-Security.csv','12-DNS-Authentication.csv','22-Hybrid-Sync.csv') {

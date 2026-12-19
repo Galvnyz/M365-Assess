@@ -29,6 +29,9 @@
 .PARAMETER FirstPageOnly
     Explicitly bounded evidence sampling or access probes only. Does not establish
     complete collection. Assessment configuration lists must not use this switch.
+.PARAMETER IncludeNextLink
+    With -FirstPageOnly -ExpectCollection, return the continuation without following
+    it. Inventory callers must validate the origin, limit pages and flag partial results.
 .PARAMETER NotFoundOk
     The caller treats HTTP 404 as an expected answer (an unactivated directory role,
     no custom company branding). The 404 is still thrown for the caller to handle,
@@ -70,6 +73,9 @@ function Invoke-SafeGraphRequest {
         [switch]$FirstPageOnly,
 
         [Parameter()]
+        [switch]$IncludeNextLink,
+
+        [Parameter()]
         [switch]$NotFoundOk,
 
         [Parameter()]
@@ -84,6 +90,9 @@ function Invoke-SafeGraphRequest {
         [int]$MaxRetries = 4
     )
 
+    if ($IncludeNextLink -and (-not $FirstPageOnly -or -not $ExpectCollection -or $Method -ne 'GET' -or $OutputFilePath)) {
+        throw '-IncludeNextLink requires -FirstPageOnly and -ExpectCollection on a collection GET.'
+    }
     $allValues = [System.Collections.Generic.List[object]]::new()
     $firstPage = $null
     $currentUri = $Uri
@@ -165,6 +174,9 @@ function Invoke-SafeGraphRequest {
         foreach ($key in $firstPage.Keys) {
             if ($key -ne 'value' -and $key -ne '@odata.nextLink') { $result[$key] = $firstPage[$key] }
         }
+    }
+    if ($IncludeNextLink -and $null -ne $firstPage.'@odata.nextLink') {
+        $result['@odata.nextLink'] = $firstPage.'@odata.nextLink'
     }
     $result['value'] = $allValues
     return $result

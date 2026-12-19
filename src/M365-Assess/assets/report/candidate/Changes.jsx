@@ -203,6 +203,7 @@ function ChangesPage({model, route, navigate, openFinding}) {
   }
   return <section className="changes-page">
     <div><p className="eyebrow">Baseline comparison</p><h1>Changes</h1></div>
+    <SpoEntry model={model} navigate={navigate} view="changes"/>
     <ChangeHeading drift={drift}/>
     {drift && !drift.unsupported && Array.isArray(drift.changes) && (all.length === 0 ?
       <p className="card">{drift.incomplete ? 'No changes reported in the available records.' : 'No changes since this baseline.'}</p>
