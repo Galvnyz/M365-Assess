@@ -13,7 +13,7 @@ node --test tests/JavaScript/report-shell.test.mjs
 ./src/M365-Assess/Common/Export-AssessmentReport.ps1 -ReportMode Lightweight -AssessmentFolder ./sample-copy -OutputPath ./review.html
 ```
 
-The orchestrator accepts the same mode. Quick Scan starts in Explore unless explicitly overridden with `-CompactReport:$false`. Both generators keep the existing report flags. Neon and Console select blue dark mode, Light selects light mode, and HighContrast selects high contrast. Saved display choices take precedence. System follows the browser. Reset appearance restores the baked-in selection. White-label output omits the embedded icon and product label. The standalone HTML needs neither Node nor a server to open.
+The orchestrator accepts the same mode. Quick Scan starts in Findings unless explicitly overridden with `-CompactReport:$false`. Both generators keep the existing report flags. Neon and Console select blue dark mode, Light selects light mode, and HighContrast selects high contrast. Saved display choices take precedence. System follows the browser. Reset appearance restores the baked-in selection. White-label output omits the embedded icon and product label. The standalone HTML needs neither Node nor a server to open.
 
 ## Extend the shell
 

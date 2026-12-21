@@ -66,7 +66,7 @@ test('N01 moves offline, searches by keyboard and restores the launching control
   assert.equal(get('script[src], link[rel=stylesheet]'), null);
   assert.equal(d.documentElement.lang,'en');
   assert.deepEqual([...d.querySelectorAll('nav a')].map(a => a.textContent),
-    ['Briefing','Actions','Explore','Conditional Access','Compliance','Details']);
+    ['Briefing','Actions','Findings','Conditional Access','Compliance','Details']);
   const launch = get('[aria-label="Search the report"]');
   launch.focus();
   key('/');
@@ -179,7 +179,7 @@ test('N04 white-label excludes the icon, preserves compact opt-out and honors qu
   const white = fs.readFileSync(path.join(dir,'white.html'),'utf8');
   assert.doesNotMatch(white,/data:image\/svg\+xml;base64,|M365 Assess\b|Galvnyz/i);
   const compact = await render(t,{source:white, mutate:d => {d.reportExtras = {schemaVersion:'1.0',run:{compact:true,quickScan:true}};}});
-  assert.equal(compact.active(),'Explore');
+  assert.equal(compact.active(),'Findings');
   assert.equal(compact.get('.masthead .brand').textContent,'Assessment');
   assert.ok(compact.get('.quick-scan'));
   assert.equal(compact.d.documentElement.dataset.mode,'light');
