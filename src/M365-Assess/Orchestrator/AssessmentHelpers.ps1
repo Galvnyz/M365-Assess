@@ -488,6 +488,87 @@ function Get-RegistryVersion {
 }
 
 # ------------------------------------------------------------------
+# Helper: Get-ComprehensiveOption — settings that -Comprehensive turns on
+# ------------------------------------------------------------------
+function Get-ComprehensiveOption {
+    <#
+    .SYNOPSIS
+        Works out which options a -Comprehensive run turns on.
+    .DESCRIPTION
+        Returns the settings to apply and the features left out with the reason.
+        An option the caller supplied, including a switch set to $false, is never
+        overridden, so a comprehensive run can be narrowed one option at a time.
+    .PARAMETER BoundParameters
+        The caller's $PSBoundParameters.
+    .PARAMETER Section
+        The sections the caller asked for. Ignored unless -Section was supplied.
+    .PARAMETER ReportMode
+        The resolved report mode. The Legacy renderer has no SharePoint review.
+    .PARAMETER SitePolicyAvailable
+        Whether a SharePoint Online Management Shell module is loaded for site settings.
+    .EXAMPLE
+        Get-ComprehensiveOption -BoundParameters $PSBoundParameters -Section $Section
+    #>
+    [CmdletBinding()]
+    [OutputType([PSCustomObject])]
+    param(
+        [Parameter(Mandatory)]
+        [System.Collections.IDictionary]$BoundParameters,
+
+        [string[]]$Section,
+
+        [string]$ReportMode = 'Full',
+
+        [switch]$SitePolicyAvailable
+    )
+
+    # $PSBoundParameters is a generic dictionary without a public Contains method.
+    $given = @{}
+    foreach ($name in $BoundParameters.Keys) { $given[$name] = $BoundParameters[$name] }
+
+    $wanted = [ordered]@{
+        Section         = @(Resolve-AssessmentSection -Section 'All', 'Compromise')
+        AutoBaseline    = $true
+        IncludeTrend    = $true
+        EvidencePackage = $true
+        OscalFramework  = @('nist-800-53', 'fedramp', 'nist-800-171', 'cmmc')
+    }
+    $leftOut = [System.Collections.Generic.List[string]]::new()
+    $sections = if ($given.Contains('Section')) { @(Resolve-AssessmentSection -Section $Section) } else { $wanted.Section }
+
+    if ($ReportMode -eq 'Legacy') {
+        $leftOut.Add('SharePoint review (needs the Full or Lightweight report)')
+    }
+    elseif ('Collaboration' -notin $sections -and 'Inventory' -notin $sections) {
+        $leftOut.Add('SharePoint review (needs the Collaboration or Inventory section)')
+    }
+    elseif ($given.Contains('SharePointReview') -and -not $given['SharePointReview']) {
+        $leftOut.Add('SharePoint review (turned off)')
+    }
+    else {
+        $wanted.SharePointReview = $true
+        $wanted.SharePointResolveAccess = $true
+        # A site selection the caller made replaces the scan of every site.
+        $selected = @('SharePointSelectSites', 'SharePointInspectSites', 'SharePointSiteUrl', 'SharePointSiteId' |
+            Where-Object { $given[$_] }).Count -gt 0
+        if (-not $selected) { $wanted.SharePointInspectAll = $true }
+        $inspectAll = -not $given.Contains('SharePointInspectAll') -or $given['SharePointInspectAll']
+        if ($selected -or $inspectAll) {
+            $wanted.SharePointIncludeFiles = $true
+            if ($SitePolicyAvailable) { $wanted.SharePointReadSitePolicy = $true }
+            else { $leftOut.Add('SharePoint site settings (connect with Connect-SPOService first to add them)') }
+        }
+        else { $leftOut.Add('SharePoint permission checks (turned off)') }
+    }
+
+    $settings = [ordered]@{}
+    foreach ($name in $wanted.Keys) {
+        if (-not $given.Contains($name)) { $settings[$name] = $wanted[$name] }
+    }
+    return [PSCustomObject]@{ Settings = $settings; LeftOut = $leftOut.ToArray() }
+}
+
+# ------------------------------------------------------------------
 # Helper: Resolve-AssessmentSection — expand the 'All' shorthand
 # ------------------------------------------------------------------
 function Resolve-AssessmentSection {

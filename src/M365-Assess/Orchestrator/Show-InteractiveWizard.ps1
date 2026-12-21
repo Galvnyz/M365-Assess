@@ -11,7 +11,8 @@ function Show-InteractiveWizard {
         [string[]]$PreSelectedSections,
         [string]$PreSelectedOutputFolder,
         [ValidateSet('Full','Lightweight','Legacy')]
-        [string]$PreSelectedReportMode
+        [string]$PreSelectedReportMode,
+        [switch]$Comprehensive
     )
 
     # Colorblind-friendly palette
@@ -57,9 +58,11 @@ function Show-InteractiveWizard {
     }
 
     # Determine which steps to show and compute dynamic numbering
-    $skipSections = $PreSelectedSections.Count -gt 0
+    # A comprehensive run covers every section and report option, so both steps are skipped.
+    $skipSections = $PreSelectedSections.Count -gt 0 -or $Comprehensive
     $skipOutput   = $PreSelectedOutputFolder -ne ''
-    $totalSteps   = 4  # Tenant + Auth + Report Options + Confirmation are always shown
+    $totalSteps   = 4  # Tenant + Auth + Report Options + Confirmation
+    if ($Comprehensive)     { $totalSteps-- }
     if (-not $skipSections) { $totalSteps++ }
     if (-not $skipOutput)   { $totalSteps++ }
     $currentStep  = 0
@@ -68,7 +71,7 @@ function Show-InteractiveWizard {
     # STEP: Select Assessment Sections (skipped when -Section provided)
     # ================================================================
     if ($skipSections) {
-        $selectedSections = $PreSelectedSections
+        $selectedSections = @(if ($PreSelectedSections.Count) { $PreSelectedSections } else { $sections.Values.Name })
     }
     else {
         $step1Done = $false
@@ -89,6 +92,7 @@ function Show-InteractiveWizard {
 
             Write-Host ''
             Write-Host '  [S] Standard    [A] Select all    [N] Select none' -ForegroundColor $cPrompt
+            Write-Host '  [C] Comprehensive: collect everything and write every output (can take hours)' -ForegroundColor $cPrompt
             Write-Host ''
             Write-Host '  > ' -ForegroundColor $cPrompt -NoNewline
             $userChoice = (Read-Host) ?? ''
@@ -115,6 +119,12 @@ function Show-InteractiveWizard {
                         $rebuilt["$k"] = @{ Name = $sections[$k].Name; Label = $sections[$k].Label; Selected = $false }
                     }
                     $sections = $rebuilt
+                }
+                'C' {
+                    foreach ($k in @($sections.Keys)) { $sections[$k].Selected = $true }
+                    $Comprehensive = $true
+                    $totalSteps--
+                    $step1Done = $true
                 }
                 '' {
                     $selectedNames = @($sections.Values | Where-Object { $_.Selected } | ForEach-Object { $_.Name })
@@ -296,7 +306,7 @@ function Show-InteractiveWizard {
     # ================================================================
     # STEP: Report Options
     # ================================================================
-    $currentStep++
+    if (-not $Comprehensive) { $currentStep++ }
     $reportOptions = [ordered]@{
         '1' = @{ Name = 'CompactReport'; Label = 'Compact Report (open in Explore)'; Selected = $false }
         '2' = @{ Name = 'QuickScan';     Label = 'Quick Scan (Critical + High findings only)'; Selected = $false }
@@ -308,7 +318,10 @@ function Show-InteractiveWizard {
     if ($selectedSections -match '^(All|Inventory|Collaboration)$' -and $PreSelectedReportMode -ne 'Legacy') {
         $reportOptions['4'] = @{ Name = 'SharePointReview'; Label = 'SharePoint review (inventory, optional reports and permission checks)'; Selected = $false }
     }
-    $reportStepDone = $false
+    $reportStepDone = [bool]$Comprehensive
+    if ($Comprehensive) {
+        $reportMode = if ($PreSelectedReportMode) { $PreSelectedReportMode } else { 'Full' }
+    }
     while (-not $reportStepDone) {
         Show-Header
         Show-StepHeader -Step $currentStep -Total $totalSteps -Title 'Report Options'
@@ -427,6 +440,10 @@ function Show-InteractiveWizard {
     Write-Host "    Output:    $wizOutputFolder\" -ForegroundColor $cNormal
 
     # Report options summary
+    if ($Comprehensive) {
+        Write-Host '    Mode:      Comprehensive (every section, SharePoint site and output)' -ForegroundColor $cNormal
+        Write-Host '               Reads every mailbox and site, so a large tenant can take hours.' -ForegroundColor $cPrompt
+    }
     $reportModes = @($reportMode)
     if ($reportOptions['1'].Selected) { $reportModes += 'Compact' }
     if ($reportOptions['2'].Selected) { $reportModes += 'Quick Scan' }
@@ -460,6 +477,8 @@ function Show-InteractiveWizard {
         OutputFolder = $wizOutputFolder
         ReportMode = $reportMode
     }
+
+    if ($Comprehensive) { $wizardResult['Comprehensive'] = $true }
 
     # Report options
     if ($reportOptions['4'].Selected) {

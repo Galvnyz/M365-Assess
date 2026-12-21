@@ -60,6 +60,38 @@ Invoke-M365Assessment -TenantId 'contoso.onmicrosoft.com' -Section All,Compromis
 
 `All` expands to every standard section plus Inventory, ActiveDirectory, SOC2 and ValueOpportunity.
 
+### Comprehensive -- Everything in One Run
+
+```powershell
+# Preview what it covers
+Invoke-M365Assessment -TenantId 'contoso.onmicrosoft.com' -Comprehensive -DryRun
+
+# Collect everything and write every output
+Invoke-M365Assessment -TenantId 'contoso.onmicrosoft.com' -Comprehensive
+```
+
+In the wizard, enter **C** at the section step. One switch turns on:
+
+| Area | What `-Comprehensive` adds |
+|------|----------------------------|
+| Sections | Every section, including `Compromise`, which `-Section All` leaves out |
+| SharePoint | Permissions on every eligible site (`-SharePointInspectAll`), including files (`-SharePointIncludeFiles`), plus owners and nested groups (`-SharePointResolveAccess`). Site settings are added when the SharePoint Online Management Shell is already loaded and connected |
+| Outputs | `-AutoBaseline`, `-IncludeTrend`, `-EvidencePackage` and all four `-OscalFramework` exports |
+
+Anything the run can't reach is recorded as a gap and the rest continues. For example, Active Directory needs RSAT.
+
+Options you pass yourself win, so you can narrow the run:
+
+```powershell
+# Only the 50 highest-priority sites, folders but not files
+Invoke-M365Assessment -TenantId 'contoso.onmicrosoft.com' -Comprehensive `
+    -SharePointInspectSites 50 -SharePointIncludeFiles:$false
+```
+
+It reads every mailbox and site, so a large tenant can take hours. Interactive sign-in also asks for the extra read permissions that the added sections need. The report, evidence package and SharePoint files contain names and permissions: keep them private, or add `-Redact` for a pseudonymised evidence package.
+
+These stay off because they need your input or change where results go: `-FailOn`, `-AlertWebhook`, `-AssessmentDecisionsPath`, `-SharePointReportPath`, `-Redact`, `-WhiteLabel` and `-OpenReport`. `-Comprehensive` cannot be combined with `-QuickScan`.
+
 ### Non-Interactive with Certificate Auth
 
 ```powershell
@@ -316,6 +348,7 @@ Get-ChildItem -Path .\M365-Assess\src -Recurse -Filter *.ps1 | Unblock-File
 | `-NonInteractive` | switch | | Skip all interactive prompts; log errors and exit on required module issues, skip sections for optional ones |
 | `-M365Environment` | string | `commercial` | Cloud environment: `commercial`, `gcc`, `gcchigh`, `dod` |
 | `-QuickScan` | switch | | Run only Critical and High severity checks for faster CI/CD or daily monitoring |
+| `-Comprehensive` | switch | | Turn on every section, the all-site SharePoint review and every output. Options you pass yourself win. See [Comprehensive](#comprehensive----everything-in-one-run) |
 | `-CompactReport` | switch | | Start the report in Explore; with `-ReportMode Legacy`, a findings-focused report without the overview sections. Set automatically by `-QuickScan` |
 | `-ReportTheme` | string | `Neon` | Default report theme: `Neon`, `Console`, `Light`, `HighContrast`. Viewers can switch in the report |
 | `-ReportDensity` | string | `Compact` | Default table density: `Compact` or `Comfort` |

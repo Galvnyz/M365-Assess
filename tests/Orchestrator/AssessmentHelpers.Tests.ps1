@@ -397,6 +397,68 @@ Describe 'Resolve-AssessmentSection' {
     }
 }
 
+Describe 'Get-ComprehensiveOption' {
+    BeforeAll { . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1" }
+
+    It 'turns on every section, the full SharePoint review and every output' {
+        $plan = Get-ComprehensiveOption -BoundParameters @{} -SitePolicyAvailable
+        $plan.Settings.Section.Count | Should -Be 15
+        $plan.Settings.Section | Should -Contain 'Compromise'
+        foreach ($name in 'SharePointReview', 'SharePointInspectAll', 'SharePointResolveAccess', 'SharePointIncludeFiles',
+            'SharePointReadSitePolicy', 'AutoBaseline', 'IncludeTrend', 'EvidencePackage') {
+            $plan.Settings[$name] | Should -BeTrue -Because $name
+        }
+        $plan.Settings.OscalFramework.Count | Should -Be 4
+        $plan.LeftOut.Count | Should -Be 0
+    }
+
+    It 'covers every section and OSCAL framework the command accepts' {
+        $path = "$PSScriptRoot/../../src/M365-Assess/Invoke-M365Assessment.ps1"
+        . $path
+        $parameters = (Get-Command -Name Invoke-M365Assessment).Parameters
+        $plan = Get-ComprehensiveOption -BoundParameters @{}
+        foreach ($name in 'Section', 'OscalFramework') {
+            $valid = ($parameters[$name].Attributes | Where-Object { $_ -is [ValidateSet] }).ValidValues
+            @($valid | Where-Object { $_ -ne 'All' -and $_ -notin $plan.Settings[$name] }) | Should -BeNullOrEmpty -Because $name
+        }
+        foreach ($name in $plan.Settings.Keys) { $parameters.Keys | Should -Contain $name }
+    }
+
+    It 'never overrides an option the caller set, including a switch set to false' {
+        $bound = @{ EvidencePackage = [switch]$false; SharePointIncludeFiles = [switch]$false; OscalFramework = @('cmmc') }
+        $plan = Get-ComprehensiveOption -BoundParameters $bound
+        foreach ($name in $bound.Keys) { $plan.Settings.Keys | Should -Not -Contain $name }
+        $plan.Settings.SharePointInspectAll | Should -BeTrue
+    }
+
+    It 'keeps the site selection made with <Name>' -ForEach @(
+        @{ Name = 'SharePointInspectSites'; Value = 50 }
+        @{ Name = 'SharePointSiteUrl'; Value = @('https://contoso.sharepoint.com/sites/Finance') }
+    ) {
+        $plan = Get-ComprehensiveOption -BoundParameters @{ $Name = $Value }
+        $plan.Settings.Keys | Should -Not -Contain 'SharePointInspectAll'
+        $plan.Settings.SharePointIncludeFiles | Should -BeTrue
+    }
+
+    It 'leaves out the SharePoint review and says why when <Case>' -ForEach @(
+        @{ Case = 'the report is Legacy'; Options = @{ BoundParameters = @{}; ReportMode = 'Legacy' } }
+        @{ Case = 'no section supports it'; Options = @{ BoundParameters = @{ Section = 'Identity' }; Section = 'Identity' } }
+        @{ Case = 'it is turned off'; Options = @{ BoundParameters = @{ SharePointReview = [switch]$false } } }
+    ) {
+        $plan = Get-ComprehensiveOption @Options
+        @($plan.Settings.Keys -like 'SharePoint*').Count | Should -Be 0
+        $plan.LeftOut | Should -Match 'SharePoint review'
+        $plan.Settings.AutoBaseline | Should -BeTrue
+    }
+
+    It 'drops file and policy reads when the site scan is turned off' {
+        $plan = Get-ComprehensiveOption -BoundParameters @{ SharePointInspectAll = [switch]$false } -SitePolicyAvailable
+        $plan.Settings.Keys | Should -Not -Contain 'SharePointIncludeFiles'
+        $plan.Settings.Keys | Should -Not -Contain 'SharePointReadSitePolicy'
+        $plan.Settings.SharePointReview | Should -BeTrue
+    }
+}
+
 Describe 'Partial collector issues (#1239)' {
     BeforeAll { . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1" }
 

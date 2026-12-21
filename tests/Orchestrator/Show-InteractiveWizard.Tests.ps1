@@ -57,6 +57,28 @@ Describe 'Show-InteractiveWizard - non-interactive paths' {
         if ($Mode -eq 'Legacy') { $display | Should -Not -Match 'Source files stay separate' }
     }
 
+    Context 'Comprehensive run' {
+        It 'selects every section and skips the report options with [C]' {
+            $script:answers = [Collections.Generic.Queue[string]]::new([string[]]@('c','contoso.onmicrosoft.com','4',''))
+            Mock Read-Host { $script:answers.Dequeue() }
+            $output = @(Show-InteractiveWizard -PreSelectedOutputFolder '.\Output' 6>&1)
+            $script:answers.Count | Should -Be 0
+            $output[-1].Comprehensive | Should -BeTrue
+            $output[-1].Section.Count | Should -Be 15
+            $output[-1].ReportMode | Should -Be 'Full'
+            $output -join "`n" | Should -Match 'Mode:\s+Comprehensive'
+        }
+
+        It 'skips the section and report steps when -Comprehensive is already set' {
+            $script:answers = [Collections.Generic.Queue[string]]::new([string[]]@('contoso.onmicrosoft.com','4',''))
+            Mock Read-Host { $script:answers.Dequeue() }
+            $output = @(Show-InteractiveWizard -Comprehensive -PreSelectedOutputFolder '.\Output' -PreSelectedReportMode Lightweight 6>&1)
+            $script:answers.Count | Should -Be 0
+            $output[-1].Section.Count | Should -Be 15
+            $output[-1].ReportMode | Should -Be 'Lightweight'
+        }
+    }
+
     Context 'SharePoint site selection' {
         BeforeAll {
             $script:siteOne = 'contoso.sharepoint.com,11111111-1111-1111-1111-111111111111,22222222-2222-2222-2222-222222222222'
