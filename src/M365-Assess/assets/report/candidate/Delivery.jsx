@@ -37,6 +37,7 @@ const ReportDelivery = (() => {
       '@media print{body{font-size:11pt;padding:0}h1{font-size:20pt}section{break-inside:avoid}}</style></head><body>' +
       '<small>EXECUTIVE BRIEF</small><h1>Security assessment summary</h1>' +
       (model.data.reportExtras?.run?.quickScan ? '<p>Quick Scan · Critical and high severity only.</p>' : '') +
+      (collection.sections.label ? '<p>' + collection.sections.label + '.</p>' : '') +
       '<p>' + totals.total + ' configuration observations · ' + totals.unavailable + ' unavailable · ' +
       totals.counts.NotApplicable + ' outside applicability</p>' +
       '<section><div>Observed pass rate<br><strong>' + ratio(totals.observed) +

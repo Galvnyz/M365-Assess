@@ -27,6 +27,7 @@ function technicalReport(doc, {model,plan = {},overrides}, items, full) {
   const {body} = doc;
   el(body,'h1',doc.title);
   if (model.data.reportExtras?.run?.quickScan) el(body,'p','Quick Scan · Critical and high severity only.');
+  if (model.collection.sections.label) el(body,'p',model.collection.sections.label + '.');
   el(body,'p', (model.data.tenant?.[0]?.OrgDisplayName || '') + ' · ' + (model.data.assessedAt || 'Date unavailable'));
   el(body,'p',items.length+' selected findings of '+model.findings.length+' collected. Coverage '+model.collection.state+'.');
   const hidden = model.findings.filter(row => row.hidden).length;

@@ -1,6 +1,6 @@
 # Finding your way around the redesigned report
 
-The report title shows **Full** or **Lightweight** when the report can verify its mode. Both contain sensitive assessment data. Open **Export** to see what a saved copy includes.
+The header shows **Partial assessment** with the sections that ran when a run skipped any standard section. Select it to see what was left out. The report mode is separate: the footer shows **Source records embedded** for Full, and the title shows **Lightweight** for a report whose source files stay separate. Both contain sensitive assessment data. Open **Export** to see what a saved copy includes.
 
 **Full is the default.** It bundles approved CSV records and available workbook and bridge JSON exports into the HTML. Use it for offline investigation. Keep the file and all working and finalized copies private.
 
@@ -150,6 +150,8 @@ Briefing uses the first lane with visible open work, starting with **Now**, then
 The chart counts visible open checks across all priorities in that lane. Select the total to expand the full list on **Briefing**. Select a colored segment or its label to see only **Failed checks**, **Warnings** or **Manual reviews**. The report scrolls to the matching checks. Select a check to open its finding, with **Evidence** one tab away, or select **Back to chart** to collapse the list. **Open roadmap** shows all visible lanes. **Assessment results** covers the whole assessment.
 
 Related checks across workloads share one priority, such as administrator access, sign-in protection or application permissions and consent. Checks outside a recognized area stay grouped by domain and base check ID. The highest-ranked group supplies the headline.
+
+**Phishing-resistant sign-in** gathers the checks that decide whether a phished password and MFA code are enough to sign in: phishing-resistant MFA for administrators, text-message, phone-call and email codes, Microsoft Authenticator protections and system-preferred MFA. Its guidance names only the weak methods that are still on. When a risky sign-in or risky user Conditional Access policy passes, the priority says so and explains what that policy can't stop. Its **Why this priority?** describes the phishing risk instead of the ranking order.
 
 **First priorities** lists up to three groups. Expand a row to see why it ranks there and which checks it covers. The control below the rows expands all visible open critical checks in the lane, including those in the groups above. Select a check to open its finding. Closing the pane returns you to the expanded list. **Critical exposure checks** is a separate curated list that can include passing and unassessed results at any severity.
 

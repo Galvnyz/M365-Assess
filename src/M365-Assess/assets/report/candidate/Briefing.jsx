@@ -36,10 +36,10 @@ const ReportBriefing = (() => {
     const visible = model.open.filter(r => !r.hidden);
     const lane = ['now','soon','later'].find(l => visible.some(r => r.effectiveLane === l));
     const selected = ranked(visible.filter(r => r.effectiveLane === lane));
-    const rankedGroups = BriefPriorities.rank(selected);
+    const rankedGroups = BriefPriorities.rank(selected, rows);
     // Email DNS gaps form one group drawn from every lane (see BriefPriorities).
     const isEmail = r => BriefPriorities.isEmail(r.checkId);
-    const order = BriefPriorities.place(BriefPriorities.rank(selected.filter(r => !isEmail(r))),
+    const order = BriefPriorities.place(BriefPriorities.rank(selected.filter(r => !isEmail(r)), rows),
       BriefPriorities.email(ranked(visible.filter(isEmail))));
     const priorities = order.slice(0,3);
     // Explain each place against the next ranked group, skipping a placed email group.
@@ -205,6 +205,7 @@ function Briefing({model, route, navigate, openFinding, overrides}) {
         </div> : <p className="eyebrow">Executive briefing</p>}
         <h1>{lead ? lead.headline : !totals.total ? 'No configuration checks recorded'
           : hidden ? 'All open work is hidden' : incomplete ? 'Review assessment coverage' : 'No configuration actions open'}</h1>
+        {lead?.credit && <p>{lead.credit}</p>}
         {lead?.grouped ? <p>{lead.guidance}</p>
           : first ? <p>{verb[first.status]} · {first.severity || 'Unrated'} severity · {first.domain || first.section}.
           {' '}{first.remediation && first.remediation.length <= 170 ? first.remediation : 'Review the observations and recommended settings.'}</p>
@@ -226,7 +227,8 @@ function Briefing({model, route, navigate, openFinding, overrides}) {
       </div>
       <div className="brief-priorities">
         {priorities.map((group,i) => <BriefPriority key={group.key} group={group} id={i === 0 ? priorityId : undefined}
-          next={stats.after[i]} index={i} openFinding={openFinding}/>)}
+          next={stats.after[i]} index={i} openFinding={openFinding}
+          credited={i === 0 && showCard('briefing-verdict')}/>)}
         {stats.critical.length > 0 && <BriefCritical key={lane} rows={stats.critical} {...{priorities,lane,openFinding}}/>}
       </div>
     </section>}
