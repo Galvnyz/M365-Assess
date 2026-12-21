@@ -16,8 +16,8 @@ Describe 'Get-ComplianceSecurityConfig' {
 
         function Get-DlpCompliancePolicy {
             return @(
-                @{ Name = 'PII Protection'; Enabled = $true; TeamsLocation = @('All') }
-                @{ Name = 'Financial Data'; Enabled = $true; TeamsLocation = $null; Workload = 'Exchange,SharePoint' }
+                @{ Name = 'PII Protection'; Enabled = $true; Mode = 'Enable'; TeamsLocation = @('All') }
+                @{ Name = 'Financial Data'; Enabled = $true; Mode = 'Enable'; ExchangeLocation = @('All'); SharePointLocation = @('All') }
                 @{ Name = 'Disabled Policy'; Enabled = $false; TeamsLocation = $null; Workload = $null }
             )
         }
@@ -38,7 +38,7 @@ Describe 'Get-ComplianceSecurityConfig' {
 
         function Get-AutoSensitivityLabelPolicy {
             return @(
-                @{ Name = 'Auto-label PII'; Enabled = $true }
+                @{ Name = 'Auto-label PII'; Enabled = $true; Mode = 'Enable' }
             )
         }
 
@@ -259,6 +259,14 @@ Describe 'Get-ComplianceSecurityConfig - Copilot DLP (#1140)' {
         $policies = @([PSCustomObject]@{ Name = 'Audit only'; Enabled = $true; Mode = 'Enable'; Locations = '[]'; EnforcementPlanes = @('CopilotExperiences') })
         $rules = @{ 'Audit only' = @([PSCustomObject]@{ Name = 'r1'; Disabled = $false; BlockAccess = $false; RestrictAccess = @() }) }
         (Get-CopilotDlpRow -Policies $policies -Rules $rules).Status | Should -Be 'Warning'
+    }
+
+    It 'does not pass disabled blocking rules or unverified Copilot policy modes' {
+        $policy = @{ Name = 'Copilot'; Enabled = $true; Mode = 'Enable'; Locations = $script:copilotLoc }
+        $rules = @{ Copilot = @(@{ Disabled = $true; BlockAccess = $true }, @{ Disabled = $false; RestrictAccess = @('DoNotBlock') }) }
+        (Get-CopilotDlpRow -Policies @($policy) -Rules $rules).Status | Should -Be 'Warning'
+        $policy.Mode = $null
+        (Get-CopilotDlpRow -Policies @($policy) -Rules $rules).Status | Should -Be 'Unknown'
     }
 
     It 'fails when no DLP policy targets the Copilot location' {

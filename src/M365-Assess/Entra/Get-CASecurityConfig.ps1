@@ -179,7 +179,7 @@ function Test-RequiresMfa {
 # Keep explicit exceptions separate from other reasons for limited coverage.
 # Match policies by ID. Display names need not be unique.
 function Get-CaPolicyScope {
-    param([hashtable]$Policy, [switch]$Admin, [switch]$Legacy)
+    param([hashtable]$Policy, [switch]$Admin, [switch]$Legacy, [switch]$SignInRisk)
     $gaps = [System.Collections.Generic.List[string]]::new()
     $conditions = $Policy['conditions']
     $users = $conditions.users
@@ -221,7 +221,7 @@ function Get-CaPolicyScope {
     }
     if ($apps.applicationFilter) { $gaps.Add('filters apps') }
     if ($conditions.devices.deviceFilter) { $gaps.Add('filters devices') }
-    if ($conditions.userRiskLevels -or $conditions.signInRiskLevels) { $gaps.Add('requires specific risk levels') }
+    if ($conditions.userRiskLevels -or ($conditions.signInRiskLevels -and -not $SignInRisk)) { $gaps.Add('requires specific risk levels') }
     if ($conditions.authenticationFlows.transferMethods -and $conditions.authenticationFlows.transferMethods -ne 'none') {
         $gaps.Add('targets selected authentication flows')
     }
@@ -689,51 +689,39 @@ catch {
 # ------------------------------------------------------------------
 try {
     Write-Verbose "Checking CA: Sign-in risk blocks medium+high..."
-    $signinRiskBlockPolicies = @($enabledPolicies | Where-Object {
-        $riskLevels = $_['conditions']['signInRiskLevels']
-        $riskLevels -and
-        ($riskLevels -contains 'medium' -or $riskLevels -contains 'high') -and
-        ($null -ne $_['grantControls'] -and ($_['grantControls']['builtInControls'] -contains 'block' -or
-         $_['grantControls']['builtInControls'] -contains 'mfa'))
-    })
-
-    if ($signinRiskBlockPolicies.Count -gt 0) {
-        $names = ($signinRiskBlockPolicies | ForEach-Object { $_['displayName'] }) -join '; '
-        $settingParams = @{
-            Category         = 'Conditional Access'
-            Setting          = 'Sign-in Risk Blocks Medium+High'
-            CurrentValue     = "Yes ($($signinRiskBlockPolicies.Count) policy: $names)"
-            RecommendedValue = 'At least 1 policy'
-            Status           = 'Pass'
-            CheckId          = 'CA-SIGNINRISK-002'
-            Remediation      = 'No action needed.'
-        }
-        Add-Setting @settingParams
+    # The preceding check measures presence. This one measures actual blocks.
+    # Separate policies can cover the two levels, but limited scopes cannot
+    # establish a tenant-wide block, even when several scopes overlap.
+    $covered = @()
+    $limited = @()
+    foreach ($policy in $enabledPolicies) {
+        $levels = @($policy.conditions.signInRiskLevels | Where-Object { $_ -in 'medium', 'high' })
+        if (-not $levels.Count -or $policy.grantControls.builtInControls -notcontains 'block') { continue }
+        $scope = Get-CaPolicyScope -Policy $policy -SignInRisk
+        if ($scope.FullScope) { $covered += $levels }
+        else { $limited += $policy.displayName }
     }
-    elseif ($securityDefaultsEnabled) {
-        $settingParams = @{
-            Category         = 'Conditional Access'
-            Setting          = 'Sign-in Risk Blocks Medium+High'
-            CurrentValue     = 'Partially covered by Security Defaults (blocks high-risk sign-ins)'
-            RecommendedValue = 'At least 1 policy (or Security Defaults for partial coverage)'
-            Status           = 'Info'
-            CheckId          = 'CA-SIGNINRISK-002'
-            Remediation      = 'Security Defaults blocks high-risk sign-ins but does not provide granular medium-risk controls. For full coverage, disable Security Defaults and create Conditional Access policies with Entra ID P2.'
+    $missing = @('medium', 'high' | Where-Object { $_ -notin $covered })
+    $status = if (-not $missing.Count) { 'Pass' }
+        elseif ($covered.Count -or $limited.Count) { 'Warning' }
+        elseif ($securityDefaultsEnabled) { 'Info' }
+        else { 'Fail' }
+    $description = if (-not $missing.Count) { 'Medium and high risk blocked for all users and applications' }
+        elseif ($status -eq 'Info') { 'Security Defaults enabled. Full risk blocking was not verified.' }
+        else { "No full-scope block for $($missing -join ' or ') risk" }
+    if ($limited.Count) { $description += ". Limited policies: $($limited -join '; ')" }
+    $settingParams = @{
+        Category         = 'Conditional Access'
+        Setting          = 'Sign-in Risk Blocks Medium+High'
+        CurrentValue     = $description
+        RecommendedValue = 'Block both medium- and high-risk sign-ins for all users and applications'
+        Status           = $status
+        CheckId          = 'CA-SIGNINRISK-002'
+        Remediation      = if ($status -eq 'Pass') { 'No action needed.' } else {
+            'Review the sign-in risk levels, grant controls and exclusions in Conditional Access. Requiring MFA still allows a successful sign-in. Validate any block policy and emergency access before enforcement.'
         }
-        Add-Setting @settingParams
     }
-    else {
-        $settingParams = @{
-            Category         = 'Conditional Access'
-            Setting          = 'Sign-in Risk Blocks Medium+High'
-            CurrentValue     = 'No matching CA policy found'
-            RecommendedValue = 'At least 1 policy'
-            Status           = 'Fail'
-            CheckId          = 'CA-SIGNINRISK-002'
-            Remediation      = 'Create a CA policy: Target All users > Conditions > Sign-in risk > Medium, High > Grant > Block access (or require MFA). Entra admin center > Protection > Conditional Access.'
-        }
-        Add-Setting @settingParams
-    }
+    Add-Setting @settingParams
 }
 catch {
     Write-Warning "Could not check CA sign-in risk block: $_"

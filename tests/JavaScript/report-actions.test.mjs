@@ -24,7 +24,7 @@ test('A01 A02 — roadmap opens first and expands lanes independently without na
   assert.match(get('.plan-meta').textContent,/Fix.*critical severity/);
   assert.doesNotMatch(get('.plan-group').textContent,/1 check/);
   assert.ok(button('Export plan CSV (16)'));
-  button('Show 2 more in Next').click();
+  button('Show 2 more groups in Next').click();
   await wait(()=>laneSize('soon') === 8);
   assert.equal(doc.activeElement,doc.querySelectorAll('[data-lane=soon] .plan-group-head button')[6]);
   assert.equal(laneSize('now'),6);
@@ -173,8 +173,8 @@ test('A07 — every legacy display key maps to a control, including finalized co
   button('Scope and scores').click();
   await wait(() => get('#scoring'));
   assert.doesNotMatch(get('main').textContent,/Result counts|Microsoft Secure Score/);
-  assert.match(button('Security Risk').textContent,/50%/);
-  assert.match(button('Compliance Readiness').textContent,/40%/);
+  assert.match(button('Observed pass rate').textContent,/50%/);
+  assert.match(button('Pass rate with reviews').textContent,/40%/);
   await visit('briefing','.brief-home');
   button('Areas and domains').click();
   await wait(() => get('#overview'));
@@ -241,7 +241,7 @@ test('A07 B02 — a scored scope identifies hidden observations and provides a w
   const {get,wait,button,doc} = await candidate(t,data,'#scoring',{
     hiddenFindings:[data.findings[0].checkId,data.findings[2].checkId],
   });
-  button('Security Risk').click();
+  button('Observed pass rate').click();
   await wait(() => get('.ex-page'));
   assert.match(get('main').textContent,/1 hidden in this selection/);
   assert.match(get('main').textContent,/3 of 4 findings/);
@@ -257,9 +257,9 @@ test('A07 B02 — a scored scope identifies hidden observations and provides a w
   get('a[href="#briefing"]').click();
   await wait(() => get('.brief-home'));
   button('Scope and scores').click();
-  await wait(() => button('Security Risk'));
-  assert.match(button('Security Risk').textContent,/50%/);
-  button('Security Risk').click();
+  await wait(() => button('Observed pass rate'));
+  assert.match(button('Observed pass rate').textContent,/50%/);
+  button('Observed pass rate').click();
   await wait(() => get('.ex-page'));
   assert.match(get('main').textContent,/4 of 4 findings/);
   assert.equal(button('Review hidden findings'),undefined);

@@ -645,7 +645,7 @@ $result = Get-LicenseUtilization -TenantLicenses $licenses -FeatureMap $featureM
 Scores feature adoption by cross-referencing assessment signals accumulated during the run against each feature's mapped check IDs.
 
 **Description:**
-For each feature in `sku-feature-map.json`, determines adoption state by matching signals stored in `$global:AdoptionSignals` against the feature's `checkIds`. Features without a license from `LicenseUtilization` are marked `NotLicensed` and skipped. Adoption states are `Adopted` (all checks pass), `Partial` (some pass), `NotAdopted` (none pass), or `Unknown` (no signals found). Optionally reads supplemental CSV signals from the assessment folder for depth metrics. Makes zero new API calls.
+For each feature in `sku-feature-map.json`, determines adoption state by matching finalized collector rows from this assessment against the feature’s `detectionChecks`. Features without a license from `LicenseUtilization` are marked `NotLicensed` and skipped. Adoption uses Pass, Fail and Warning results. All required checks must pass for `Adopted`. Incomplete evidence with passing checks yields `Partial`. No scored checks yields `Unknown`. Optionally reads supplemental CSV signals from the assessment folder for depth metrics. Makes zero new API calls.
 
 **Required Permissions:** None -- reads from in-memory signals and assessment output CSVs only.
 
@@ -653,7 +653,7 @@ For each feature in `sku-feature-map.json`, determines adoption state by matchin
 
 | Name | Type | Required | Description |
 |------|------|----------|-------------|
-| `AdoptionSignals` | hashtable | Yes | Signal dictionary keyed by `CheckId.SubId` with `Status` values. Populated by `Add-SecuritySetting` across collectors. |
+| `AdoptionSignals` | hashtable | Yes | Signal dictionary keyed by `CheckId.SubId` with `Status` values. Read from the current run’s collector files after DNS completes. |
 | `LicenseUtilization` | PSCustomObject[] | Yes | Output from `Get-LicenseUtilization`. Used to gate scoring to licensed features only. |
 | `FeatureMap` | object | Yes | Parsed `sku-feature-map.json` object. |
 | `AssessmentFolder` | string | Yes | Path to assessment output folder containing sibling CSVs for depth metric evaluation. |

@@ -37,15 +37,15 @@ test('X01 C01 — Explore pairs a bounded control preview with its framework and
   const preview = () => get('[data-col=controlId] button');
   await wait(preview);
   const lines = () => Array.from(preview().children,s=>s.textContent);
-  assert.deepEqual(lines(),['NIST fixture','AC-2','+323 more']);
+  assert.deepEqual(lines(),['NIST fixture','AC-2','+323 mappings']);
   assert.ok(!preview().textContent.includes('T1319'));
   const framework = [...doc.querySelectorAll('.ex-filterbar label')].find(el=>el.textContent.includes('CIS fixture'));
   framework.querySelector('input').click();
   await wait(()=>lines()[0] === 'CIS fixture');
-  assert.deepEqual(lines(),['CIS fixture','AC-2','+323 more']);
+  assert.deepEqual(lines(),['CIS fixture','AC-2','+323 mappings']);
   enterValue(win,get('input[type=search]'),'T1319');
   await wait(()=>preview()?.querySelector('mark'));
-  assert.deepEqual(lines(),['MITRE ATT&CK','T1319','+323 more']);
+  assert.deepEqual(lines(),['MITRE ATT&CK','T1319','+323 mappings']);
   assert.equal(preview().hasAttribute('aria-label'),false,'Visible framework and control provide the accessible name');
   assert.match(preview().getAttribute('aria-description'), /View mappings/);
   preview().click();
@@ -116,7 +116,7 @@ test('X01 X02 — combine eight facets with two statuses, reorder, resize, sort,
   await filter('Status','Warning');
   await wait(() => get('strong[role=status]').textContent.startsWith('57 of'));
   for (const label of ['Domain','Security area','Severity','Effort']) await filter(label);
-  await filter('Sequence','Now');
+  await filter('Timing','Now');
   await filter('Framework','CIS');
   await filter('Profile','E3');
   await wait(() => [...doc.querySelectorAll('.ex-filterbar details')].every(d=>d.querySelector('summary').textContent.includes('(')));

@@ -16,61 +16,43 @@ function Grant-M365AssessConsent {
         in scripted scenarios where confirmation is provably consented out of
         band.
 
-        Provisions a read-only service principal for Invoke-M365Assessment with:
-        - Microsoft Graph API application permissions (all read-only; the list in
-          PermissionDefinitions.ps1 matches the scopes Invoke-M365Assessment checks)
-        - 3 Office 365 Exchange Online API permissions (ManageAsApp, Organization.Read.All, MailboxSettings.Read)
-        - 1 Microsoft Purview API permission (Purview.ApplicationAccess)
-        - 3 Entra ID directory roles (Security Reader, Compliance Admin, Global Reader)
-        - 2 Exchange Online RBAC role groups (View-Only Org Management, Compliance Management)
+        Grants Microsoft Graph application permissions, Exchange.ManageAsApp on
+        both Office 365 Exchange Online and Microsoft Exchange Online Protection,
+        Entra directory roles and Exchange Online role group membership.
 
-        Supports creating a new app registration from scratch (-CreateNew) or configuring
-        an existing one. Saves credentials to .m365assess.json for automatic detection
-        by the assessment.
+        Use -LeastPrivilege for customer assessments. The default also assigns
+        two write-capable roles, Compliance Administrator and Compliance Management.
+        The assessment itself only reads configuration.
 
-        Requires Global Administrator or Application Administrator rights.
+        Use -AdminUpn for delegated setup. A Global Administrator can complete
+        every step. Application Administrator alone cannot grant Microsoft Graph
+        application permissions or assign Entra directory roles. An admin consent
+        link covers API permissions only. Run this command to finish onboarding.
 
-        Authentication model:
-          Graph step (permissions) -- fully app-only. Connects with ClientId + CertificateThumbprint.
-          Compliance roles step   -- delegated Graph session using -AdminUpn.
-            New-MgDirectoryRoleMemberByRef requires RoleManagement.ReadWrite.Directory.
-            An app cannot grant itself that permission on first run (no bootstrap path),
-            so a delegated admin account is used for this step.
-          EXO RBAC                -- delegated Exchange Online session using -AdminUpn.
-            Add-RoleGroupMember requires a delegated admin session.
-            Microsoft does not expose this operation via app-only EXO sessions.
+        Setup uses one process-scoped Graph sign-in and disconnects it after
+        assignment. Exchange writes use the module from this run's sign-in
+        only after its tenant matches the Graph tenant.
 
-        Role group notes (lessons learned):
-          Exchange Online (cloud-only tenants):
-            "View-Only Recipients" and "View-Only Configuration" only exist in
-            on-premises/hybrid Exchange. In Exchange Online the equivalent access
-            is provided by "View-Only Organization Management".
-
-            "Security Reader" is ambiguous -- it exists in both EXO and Entra ID.
-            The function uses the unambiguous EXO group "Compliance Management" for
-            read-only Defender/EOP policy access instead.
-
-          Purview / Compliance roles:
-            "View-Only DLP Compliance Management", "View-Only Manage Alerts", and
-            "Compliance Administrator" are Entra ID directory roles, not Security &
-            Compliance PowerShell role groups. They are assigned via Graph
-            (New-MgDirectoryRoleMemberByRef) rather than Connect-IPPSSession.
+        Re-run with the same -ClientId to repair an existing registration.
+        Existing assignments are preserved. Review ConfigurationStatus,
+        ServicePermissions, ComplianceRoles and ExoRoleGroups before handoff.
     .PARAMETER TenantId
         Tenant ID or domain (e.g. 'contoso.onmicrosoft.com').
+    .PARAMETER M365Environment
+        Cloud used for Graph and Exchange setup. Use gcchigh or dod for
+        government tenants in those environments. Defaults to commercial.
     .PARAMETER CreateNew
         Creates a new App Registration and self-signed certificate from scratch.
-        Uses delegated auth (browser login) for the bootstrap, then switches to
-        app-only for permission assignment. Requires -AdminUpn.
+        Uses a delegated admin sign-in for creation and permission assignment.
     .PARAMETER ClientId
         Application (Client) ID of the App Registration being configured.
     .PARAMETER AppDisplayName
         Display name of the App Registration. When used with -CreateNew, specifies
-        the name for the new app (default: 'M365-Assess-Reader'). When used alone,
-        looks up an existing app by name.
+        the name for the new app (default: 'M365-Assess-Reader').
     .PARAMETER CertificateThumbprint
         Thumbprint of the certificate in Cert:\CurrentUser\My used for app-only
         Graph authentication. Must also be uploaded to the App Registration.
-        Not required with -CreateNew (the function generates a certificate).
+        Omit for delegated repairs with -AdminUpn or when using -CreateNew.
     .PARAMETER CertificateExpiryYears
         Number of years before the generated certificate expires. Default: 2.
         Only used with -CreateNew.
@@ -105,15 +87,14 @@ function Grant-M365AssessConsent {
         (Communication Compliance) reports Unknown, because reading those policies
         needs a role that comes with Compliance Administrator.
     .PARAMETER AdminUpn
-        UPN of an Exchange Administrator or Global Administrator account, used for
-        delegated sessions (app creation, compliance roles, Exchange RBAC).
+        Administrator UPN for delegated setup. Use a Global Administrator for all steps.
         Required with -CreateNew and for EXO/compliance steps.
     .PARAMETER SkipGraph
-        Skip the Microsoft Graph API permission assignment step.
+        Skip all API grants, including both Exchange.ManageAsApp permissions.
     .PARAMETER SkipExchangeRbac
         Skip the Exchange Online role group assignment step.
     .PARAMETER SkipComplianceRoles
-        Skip the Purview/Compliance Entra directory role assignment step.
+        Skip all Entra roles, including Global Reader and Security Reader.
     .PARAMETER Force
         Bypass the high-impact ShouldProcess confirmation prompt. Without -Force,
         the cmdlet prompts before any tenant-mutating action (ConfirmImpact='High').
@@ -130,13 +111,13 @@ function Grant-M365AssessConsent {
 
         Configures an existing app registration with all required permissions.
     .EXAMPLE
-        Grant-M365AssessConsent -TenantId 'contoso.onmicrosoft.com' -ClientId '00000000-0000-0000-0000-000000000000' -MultiTenantApp -AdminUpn 'admin@contoso.onmicrosoft.com' -AssessorName 'Point Solutions Security'
+        Grant-M365AssessConsent -TenantId 'contoso.onmicrosoft.com' -ClientId '00000000-0000-0000-0000-000000000000' -MultiTenantApp -AdminUpn 'admin@contoso.onmicrosoft.com' -AssessorName 'Point Solutions Security' -LeastPrivilege
 
         Customer-run setup for an assessor's multi-tenant app. Adds the app to
         this tenant as an enterprise application and grants the read
         permissions. Nothing is exchanged except the Client ID.
     .EXAMPLE
-        Grant-M365AssessConsent -TenantId 'contoso.onmicrosoft.com' -AdminUpn 'admin@contoso.onmicrosoft.com' -CreateNew -CertificatePath '.\assessor.cer' -AssessorName 'Point Solutions Security'
+        Grant-M365AssessConsent -TenantId 'contoso.onmicrosoft.com' -AdminUpn 'admin@contoso.onmicrosoft.com' -CreateNew -CertificatePath '.\assessor.cer' -AssessorName 'Point Solutions Security' -LeastPrivilege
 
         Customer-run setup for an outside assessor. Creates the app
         'Point Solutions Security - M365 Security Assessment' with the assessor's
@@ -145,13 +126,12 @@ function Grant-M365AssessConsent {
     .EXAMPLE
         Grant-M365AssessConsent -TenantId 'contoso.onmicrosoft.com' -ClientId '00000000-0000-0000-0000-000000000000' -CertificateThumbprint 'ABC123DEF456' -AdminUpn 'admin@contoso.onmicrosoft.com' -SkipExchangeRbac -SkipComplianceRoles
 
-        Graph permissions only. -AdminUpn is still needed to add permissions: without it
+        API grants only. -AdminUpn is still needed to add permissions: without it
         the cmdlet connects as the app itself, and an app that can only read cannot grant
         itself new Graph permissions (403 Authorization_RequestDenied).
     .NOTES
         Required modules: Install-Module M365-Assess brings the Microsoft Graph
-        modules this cmdlet uses (Authentication, Applications and
-        Identity.DirectoryManagement). The Exchange role group step also needs:
+        modules this cmdlet uses (Authentication and Applications). The Exchange role group step also needs:
             Install-Module ExchangeOnlineManagement -Scope CurrentUser
     #>
     [CmdletBinding(SupportsShouldProcess, ConfirmImpact = 'High', DefaultParameterSetName = 'CreateNew')]
@@ -161,6 +141,10 @@ function Grant-M365AssessConsent {
     param(
         [Parameter(Mandatory)]
         [string]$TenantId,
+
+        [Parameter()]
+        [ValidateSet('commercial', 'gcc', 'gcchigh', 'dod')]
+        [string]$M365Environment = 'commercial',
 
         [Parameter(ParameterSetName = 'CreateNew')]
         [switch]$CreateNew,
@@ -214,16 +198,20 @@ function Grant-M365AssessConsent {
     $ErrorActionPreference = 'Stop'
     Set-StrictMode -Version Latest
 
+    if ($TenantId.Trim() -in @('common', 'organizations', 'consumers', '')) {
+        throw 'Specify a single customer tenant GUID or domain for consent.'
+    }
+
     # Assessor branding: name the app after the assessing organization unless
     # the caller chose a name, and record ownership + removal in the app's Notes.
     if ($AssessorName -and -not $PSBoundParameters.ContainsKey('AppDisplayName')) {
         $AppDisplayName = "$AssessorName - M365 Security Assessment"
     }
     $appNotes = if ($AssessorName) {
-        "Read-only Microsoft 365 security assessment access for $AssessorName, created $((Get-Date).ToString('yyyy-MM-dd')) with M365-Assess. To remove all access, delete this app registration."
+        "Microsoft 365 security assessment access for $AssessorName, created $((Get-Date).ToString('yyyy-MM-dd')) with M365-Assess. To remove all access, delete this app registration."
     }
     else {
-        "Read-only Microsoft 365 security assessment access, created $((Get-Date).ToString('yyyy-MM-dd')) with M365-Assess. To remove all access, delete this app registration."
+        "Microsoft 365 security assessment access, created $((Get-Date).ToString('yyyy-MM-dd')) with M365-Assess. To remove all access, delete this app registration."
     }
 
     # -LeastPrivilege drops the two write-capable grants.
@@ -240,7 +228,11 @@ function Grant-M365AssessConsent {
     # (app registration, API permissions, admin consent, role memberships).
     # ConfirmImpact='High' triggers a confirmation prompt at default
     # $ConfirmPreference; -Force bypasses for scripted use.
-    if (-not $Force) {
+    if (-not $LeastPrivilege -and (-not $SkipComplianceRoles -or -not $SkipExchangeRbac)) {
+        Write-Warning 'Full setup includes write-capable compliance access. Use -LeastPrivilege to omit Compliance Administrator and Exchange Compliance Management.'
+    }
+    if ($Force -and -not $PSBoundParameters.ContainsKey('Confirm')) { $ConfirmPreference = 'None' }
+    if (-not $Force -and -not $WhatIfPreference) {
         $shouldProcessTarget = "tenant '$TenantId'"
         $shouldProcessAction = if ($PSCmdlet.ParameterSetName -eq 'CreateNew') {
             "Create app registration '$AppDisplayName' and grant M365-Assess permissions"
@@ -302,13 +294,23 @@ function Grant-M365AssessConsent {
     function Write-Fail { param([string]$M) Write-Host "    x $M" -ForegroundColor Magenta }
     function Write-Info { param([string]$M) Write-Host "    . $M" -ForegroundColor White }
 
+    function Resolve-ConsentExchangeCommand {
+        param([string]$CommandName, [string]$SessionModule, [string]$Prefix)
+        $verb, $noun = $CommandName -split '-', 2
+        $name = "$verb-$Prefix$noun"
+        $commands = @(Get-Command -Name $name -Module $SessionModule -CommandType Function -ListImported -ErrorAction Stop)
+        if ($commands.Count -ne 1) {
+            throw "Could not resolve $CommandName in the verified Exchange session."
+        }
+        return $commands[0]
+    }
+
     function Write-StepSummary {
         param([string]$Label, [object[]]$Results, [string]$ItemField)
         $added    = @($Results | Where-Object { $_.Status -eq 'Added' }).Count
         $present  = @($Results | Where-Object { $_.Status -eq 'AlreadyPresent' }).Count
         $failed   = @($Results | Where-Object { $_.Status -eq 'Failed' }).Count
         $notfound = @($Results | Where-Object { $_.Status -eq 'NotFound' }).Count
-        $whatif   = @($Results | Where-Object { $_.Status -eq 'WhatIf' }).Count
         $skipped  = @($Results | Where-Object { $_.Status -eq 'Skipped' }).Count
         $pad      = '-' * [Math]::Max(0, 52 - $Label.Length)
 
@@ -324,7 +326,6 @@ function Grant-M365AssessConsent {
             Write-Host "     Not found       : $notfound" -ForegroundColor Yellow
             $Results | Where-Object { $_.Status -eq 'NotFound' } | ForEach-Object { Write-Host "       - $($_.$ItemField)" -ForegroundColor Yellow }
         }
-        if ($whatif -gt 0) { Write-Host "     [WhatIf]        : $whatif" -ForegroundColor DarkYellow }
         Write-Host ''
     }
 
@@ -363,7 +364,16 @@ function Grant-M365AssessConsent {
 
     if ($WhatIfPreference) {
         Write-Host '  *** WHATIF MODE - no changes will be made ***' -ForegroundColor Yellow
-        Write-Host ''
+        Write-Info "Tenant: $TenantId ($M365Environment)"
+        if ($ClientId) { Write-Info "Existing Client ID: $ClientId" }
+        else { Write-Info "Create an app registration and service principal for $AppDisplayName." }
+        if (-not $SkipGraph) {
+            Write-Info "Microsoft Graph application permissions: $($script:RequiredGraphPermissions.Count)"
+            foreach ($grant in $script:RequiredServicePermissions) { Write-Info "$($grant.Resource) - $($grant.Name)" }
+        }
+        if (-not $SkipComplianceRoles) { Write-Info "Entra roles: $($complianceRolesToAssign.DisplayName -join ', ')" }
+        if (-not $SkipExchangeRbac) { Write-Info "Exchange role groups: $($exoRoleGroupsToAssign.RoleGroup -join ', ')" }
+        return
     }
 
     if (-not $SkipExchangeRbac -and -not $AdminUpn) {
@@ -402,6 +412,10 @@ function Grant-M365AssessConsent {
         throw '-CertificatePath requires -AdminUpn (a Global Administrator UPN). This machine does not hold the private key, so setup must run as the administrator.'
     }
 
+    if (-not $AdminUpn -and ($PSCmdlet.ParameterSetName -eq 'CreateNew' -or -not $CertificateThumbprint)) {
+        throw 'Supply -AdminUpn for delegated setup. An existing app can only sign in by itself with -CertificateThumbprint.'
+    }
+
     # ==================================================================
     # STEP 1 - MODULE VALIDATION
     # ==================================================================
@@ -411,8 +425,6 @@ function Grant-M365AssessConsent {
     $moduleChecks = @(
         @{ Name = 'Microsoft.Graph.Authentication';       Required = $true }
         @{ Name = 'Microsoft.Graph.Applications';         Required = $true }
-        # Directory role cmdlets (Get/New-MgDirectoryRole*) live in DirectoryManagement.
-        @{ Name = 'Microsoft.Graph.Identity.DirectoryManagement'; Required = (-not $SkipComplianceRoles) }
         @{ Name = 'ExchangeOnlineManagement';             Required = (-not $SkipExchangeRbac) }
     )
 
@@ -434,533 +446,367 @@ function Grant-M365AssessConsent {
     }
 
     # ==================================================================
-    # STEP 1b - BOOTSTRAP: CREATE APP REGISTRATION + CERTIFICATE
-    #           (CreateNew parameter set only)
-    #
-    # When -CreateNew is specified, the function creates everything:
-    #   1. Connect delegated (browser login) -- no app exists yet
-    #   2. Generate a self-signed certificate in Cert:\CurrentUser\My
-    #   3. Create the App Registration with the certificate uploaded
-    #   4. Create the Service Principal
-    #   5. Set $ClientId and $CertificateThumbprint for downstream steps
-    #   6. Disconnect delegated session
-    #
-    # After this block, the function flows into the normal Steps 2-5
-    # using the newly created app and certificate.
+    # STEP 1b - CONNECT ONCE FOR APP CREATION AND GRANTS
     # ==================================================================
 
+    $graphEnvironment = switch ($M365Environment) {
+        'gcchigh' { 'USGov' }
+        'dod'     { 'USGovDoD' }
+        default   { 'Global' }
+    }
+    # Request elevated delegated scopes only for the selected operations.
+    # None of these setup write scopes is granted to the assessment app.
+    $setupScopes = @(
+        if ($PSCmdlet.ParameterSetName -eq 'CreateNew' -or $MultiTenantApp) { 'Application.ReadWrite.All' }
+        else { 'Application.Read.All' }
+        if (-not $SkipGraph) { 'AppRoleAssignment.ReadWrite.All' }
+        if (-not $SkipComplianceRoles) { 'RoleManagement.ReadWrite.Directory' }
+    )
     $bootstrapCreated = $false
     $cert = $null
     $cerPath = $null
 
-    if ($PSCmdlet.ParameterSetName -eq 'CreateNew') {
-        Write-Step "Bootstrapping new app registration '$AppDisplayName'..."
-        Write-Info 'This requires a one-time delegated login (browser) to create the app.'
-
-        # --- Connect delegated for bootstrap ---
-        # MSAL_ALLOW_WAM = '0' workaround is critical -- without it,
-        # Connect-MgGraph fails on some Windows machines where the WAM
-        # broker intercepts the auth flow and causes silent failures.
-        $prevWam = $env:MSAL_ALLOW_WAM
-        $env:MSAL_ALLOW_WAM = '0'
-        $wamState = Disable-GraphWamLogin
-        try {
-            # Request every scope the later steps need now, so the second
-            # Graph connection reuses this sign-in instead of prompting again.
-            $bootstrapScopes = @(
-                'Application.ReadWrite.All'
-                'AppRoleAssignment.ReadWrite.All'
-                'RoleManagement.ReadWrite.Directory'
-                'Directory.Read.All'
-            )
-            Connect-MgGraph -TenantId $TenantId -Scopes $bootstrapScopes -NoWelcome -ErrorAction Stop
-            $bootstrapCtx = Get-MgContext
-            Write-OK "Connected (delegated) as: $($bootstrapCtx.Account)"
-        }
-        catch {
-            throw "Delegated Graph connection failed: $($_.Exception.Message). " +
-                  'Ensure the account has Application Administrator or Global Administrator rights.'
-        }
-        finally {
-            $env:MSAL_ALLOW_WAM = $prevWam
-            Restore-GraphWamLogin -State $wamState
-        }
-
-        # --- Check for duplicate app name ---
-        $existingApps = @(Get-MgApplication -Filter "displayName eq '$AppDisplayName'" -ErrorAction Stop)
-        if ($existingApps.Count -gt 0) {
-            $existingId = $existingApps[0].AppId
-            Disconnect-MgGraph -ErrorAction SilentlyContinue | Out-Null
-            throw "An app named '$AppDisplayName' already exists (AppId: $existingId). " +
-                  "Use -ClientId '$existingId' -CertificateThumbprint <thumbprint> to configure " +
-                  'the existing app, or choose a different -AppDisplayName.'
-        }
-
-        if ($assessorCert) {
-            # --- Use the assessor's public key; no private key is created here ---
-            $cert = $assessorCert
-            $certSubject = $cert.Subject
-            $CertificateThumbprint = $cert.Thumbprint
-            Write-Step 'Using the assessor-supplied certificate (public key only)...'
-            Write-OK "Certificate: $certSubject"
-            Write-OK "Thumbprint: $CertificateThumbprint"
-            Write-OK "Expires: $($cert.NotAfter.ToString('yyyy-MM-dd'))"
-        }
-        else {
-            # --- Generate self-signed certificate ---
-            Write-Step "Generating self-signed certificate (CN=M365-Assess-$TenantId, $CertificateExpiryYears yr)..."
-            $certSubject = "CN=M365-Assess-$TenantId"
-            $certParams = @{
-                Subject            = $certSubject
-                CertStoreLocation  = 'Cert:\CurrentUser\My'
-                KeyExportPolicy    = 'Exportable'
-                KeySpec            = 'Signature'
-                KeyLength          = 2048
-                KeyAlgorithm       = 'RSA'
-                HashAlgorithm      = 'SHA256'
-                NotAfter           = (Get-Date).AddYears($CertificateExpiryYears)
-            }
-            $cert = New-SelfSignedCertificate @certParams
-            $CertificateThumbprint = $cert.Thumbprint
-            Write-OK "Certificate created: $certSubject"
-            Write-OK "Thumbprint: $CertificateThumbprint"
-            Write-OK "Expires: $($cert.NotAfter.ToString('yyyy-MM-dd'))"
-
-            # --- Export public key (.cer) for portability ---
-            $cerPath = Join-Path (Get-Location) "M365-Assess-$TenantId.cer"
-            Export-Certificate -Cert $cert -FilePath $cerPath -Type CERT | Out-Null
-            Write-OK "Public key exported: $cerPath"
-        }
-
-        # --- Create app registration with certificate ---
-        Write-Step "Creating app registration '$AppDisplayName'..."
-        $keyCredential = @{
-            Type          = 'AsymmetricX509Cert'
-            Usage         = 'Verify'
-            Key           = $cert.RawData
-            DisplayName   = $certSubject
-            StartDateTime = $cert.NotBefore.ToUniversalTime().ToString('o')
-            EndDateTime   = $cert.NotAfter.ToUniversalTime().ToString('o')
-        }
-
-        if ($PSCmdlet.ShouldProcess($AppDisplayName, 'Create new app registration')) {
-            $newApp = New-MgApplication -DisplayName $AppDisplayName -SignInAudience 'AzureADMyOrg' -Notes $appNotes -KeyCredentials @($keyCredential) -ErrorAction Stop
-            $ClientId = $newApp.AppId
-            Write-OK "App created: $AppDisplayName"
-            Write-OK "Application (client) ID: $ClientId"
-            Write-OK "Object ID: $($newApp.Id)"
-        }
-
-        # --- Create service principal ---
-        Write-Step 'Creating service principal...'
-        if ($PSCmdlet.ShouldProcess($AppDisplayName, 'Create service principal')) {
-            $newSp = New-MgServicePrincipal -AppId $ClientId -ErrorAction Stop
-            Write-OK "Service principal created (ObjectId: $($newSp.Id))"
-        }
-
-        # The bootstrap session already holds every scope the grant steps need,
-        # so it stays connected: the administrator signs in to Graph only once.
-
-        # --- Wait for AAD replication ---
-        # This delay is necessary for Azure AD to replicate the new app
-        # registration and service principal across all directory partitions.
-        Write-Info 'Waiting 10 seconds for Azure AD replication...'
-        Start-Sleep -Seconds 10
-
-        $bootstrapCreated = $true
-
-        # WhatIf guard -- downstream steps require the real app + cert to exist
-        if ($WhatIfPreference) {
-            Write-Host ''
-            Write-Host '  [WhatIf] Would create app registration, certificate, and service principal,' -ForegroundColor DarkYellow
-            Write-Host '           then proceed with permission assignment (Graph, Compliance, EXO).'    -ForegroundColor DarkYellow
-            Write-Host '  [WhatIf] Re-run without -WhatIf to execute.' -ForegroundColor DarkYellow
-            return
-        }
-    }
-
-    # ==================================================================
-    # STEP 2 - RESOLVE APP + CONNECT DELEGATED FOR PERMISSION ASSIGNMENT
-    #
-    # All permission assignment steps (Graph API, directory roles) require
-    # elevated privileges that the target app itself may not have. Instead
-    # of using app-only auth (which fails with 403 if the app lacks
-    # AppRoleAssignment.ReadWrite.All), we use a single delegated admin
-    # session for Steps 2-4. The admin's Global Administrator role
-    # inherits the ability to grant any permission.
-    # ==================================================================
-
-    if ($MultiTenantApp) {
-        Write-Step 'Multi-tenant app: no certificate is needed in this tenant (the assessor holds the credential).'
-    }
-    else {
-        Write-Step 'Validating certificate...'
-
-        if ($assessorCert) {
-            $cert = $assessorCert
-            Write-Info 'Public key supplied by the assessor; the private key is not on this machine.'
-        }
-        else {
+    if ($PSCmdlet.ParameterSetName -eq 'Existing' -and -not $MultiTenantApp) {
+        if ($CertificateThumbprint) {
             $cert = Get-Item "Cert:\CurrentUser\My\$CertificateThumbprint" -ErrorAction SilentlyContinue
             if (-not $cert) {
                 throw "Certificate '$CertificateThumbprint' not found in Cert:\CurrentUser\My."
             }
+            Write-OK "Certificate: $($cert.Subject)  [Expires: $($cert.NotAfter.ToString('yyyy-MM-dd'))]"
         }
-        Write-OK "Certificate: $($cert.Subject)  [Expires: $($cert.NotAfter.ToString('yyyy-MM-dd'))]"
-    }
-
-    # Connect delegated for all Graph operations (Steps 2-4)
-    $reuseBootstrap = $false
-    if ($bootstrapCreated) {
-        $existingCtx = Get-MgContext
-        $neededScopes = @('Application.ReadWrite.All', 'AppRoleAssignment.ReadWrite.All', 'RoleManagement.ReadWrite.Directory')
-        if ($existingCtx -and $existingCtx.Scopes -and @($neededScopes | Where-Object { $_ -notin $existingCtx.Scopes }).Count -eq 0) {
-            $reuseBootstrap = $true
+        else {
+            Write-Step 'Delegated repair: the administrator does not need the app certificate.'
         }
     }
-    if ($reuseBootstrap) {
-        Write-Step 'Using the same Graph sign-in for permission grants and directory roles...'
-        $ctx = Get-MgContext
-        Write-OK "Connected (delegated) as: $($ctx.Account)"
-    }
-    elseif ($AdminUpn) {
-        Write-Step "Connecting to Microsoft Graph (delegated as $AdminUpn)..."
-        Write-Info 'Delegated session used for all Graph steps (permission grants + directory roles).'
 
-        # MSAL_ALLOW_WAM = '0' workaround is critical -- without it,
-        # Connect-MgGraph fails on some Windows machines where the WAM
-        # broker intercepts the auth flow and causes silent failures.
-        $prevWam = $env:MSAL_ALLOW_WAM
-        $env:MSAL_ALLOW_WAM = '0'
-        $wamState = Disable-GraphWamLogin
-        try {
-            $graphScopes = @(
-                'Application.ReadWrite.All'
-                'AppRoleAssignment.ReadWrite.All'
-                'RoleManagement.ReadWrite.Directory'
-                'Directory.Read.All'
-            )
-            Connect-MgGraph -TenantId $TenantId -Scopes $graphScopes -NoWelcome -ErrorAction Stop
-            $ctx = Get-MgContext
-            Write-OK "Connected (delegated) as: $($ctx.Account)"
+    # Do not persist the elevated setup sign-in in the current user's cache.
+    # Every exit after a successful connection goes through the same cleanup.
+    $graphConnected = $false
+    try {
+        if ($AdminUpn) {
+            Write-Step "Connecting to Microsoft Graph (delegated as $AdminUpn)..."
+            $prevWam = $env:MSAL_ALLOW_WAM
+            $env:MSAL_ALLOW_WAM = '0'
+            $wamState = Disable-GraphWamLogin
+            try {
+                Connect-MgGraph -TenantId $TenantId -Environment $graphEnvironment -ContextScope Process -Scopes $setupScopes -NoWelcome -ErrorAction Stop
+            }
+            catch {
+                throw "Delegated Graph connection failed: $($_.Exception.Message). Use a Global Administrator for full setup."
+            }
+            finally {
+                $env:MSAL_ALLOW_WAM = $prevWam
+                Restore-GraphWamLogin -State $wamState
+            }
         }
-        catch {
-            throw "Delegated Graph connection failed: $($_.Exception.Message). Ensure the account has Global Administrator or Application Administrator rights."
+        else {
+            Write-Step 'Connecting to Microsoft Graph (app-only, certificate)...'
+            Write-Info 'App-only sessions may lack permission to grant roles. Use -AdminUpn for full setup.'
+            Connect-MgGraph -TenantId $TenantId -Environment $graphEnvironment -ContextScope Process -ClientId $ClientId -CertificateThumbprint $CertificateThumbprint -NoWelcome -ErrorAction Stop
         }
-        finally {
-            $env:MSAL_ALLOW_WAM = $prevWam
-            Restore-GraphWamLogin -State $wamState
+        $graphConnected = $true
+        $ctx = Get-MgContext -ErrorAction Stop
+        $resolvedTenantId = if ($ctx -and $ctx.PSObject.Properties['TenantId']) { [string]$ctx.TenantId }
+        $graphTenant = $resolvedTenantId -as [guid]
+        if (-not $graphTenant -or $graphTenant -eq [guid]::Empty) {
+            throw 'Could not verify the Graph tenant ID. No setup changes were made.'
         }
-    }
-    else {
-        # No AdminUpn -- fall back to app-only (will work only if app already has sufficient perms)
-        Write-Step 'Connecting to Microsoft Graph (app-only, certificate)...'
-        Write-Info 'No -AdminUpn provided. App-only session may lack permission to grant roles. Use -AdminUpn for full setup.'
-        Connect-MgGraph -TenantId $TenantId -ClientId $ClientId -CertificateThumbprint $CertificateThumbprint -NoWelcome
-        $ctx = Get-MgContext
-        Write-OK "Connected (app-only) | AuthType: $($ctx.AuthType)"
-    }
+        $requestedTenant = $TenantId -as [guid]
+        if ($requestedTenant -and $requestedTenant -ne $graphTenant) {
+            throw 'Graph sign-in does not match the requested tenant. No setup changes were made.'
+        }
+        Write-OK "Graph tenant: $resolvedTenantId"
+        if ($AdminUpn) { Write-OK "Connected (delegated) as: $($ctx.Account)" }
 
-    # Tenant ID as a GUID for the handoff (the caller may have passed a domain).
-    # Read now: the Graph session is disconnected before the summary prints.
-    $resolvedTenantId = if ($ctx -and $ctx.PSObject.Properties['TenantId'] -and $ctx.TenantId) { [string]$ctx.TenantId } else { $TenantId }
+        if ($PSCmdlet.ParameterSetName -eq 'CreateNew') {
+            Write-Step "Bootstrapping new app registration '$AppDisplayName'..."
+            # --- Check for duplicate app name ---
+            $escapedName = $AppDisplayName.Replace("'", "''")
+            $existingApps = @(Get-MgApplication -Filter "displayName eq '$escapedName'" -ErrorAction Stop)
+            if ($existingApps.Count -gt 0) {
+                $existingId = $existingApps[0].AppId
+                throw "An app named '$AppDisplayName' already exists (AppId: $existingId). " +
+                      "Use -ClientId '$existingId' -AdminUpn <admin UPN> to configure " +
+                      'the existing app, or choose a different -AppDisplayName.'
+            }
 
-    # Resolve app and SP (works with either auth type)
-    Write-Step 'Resolving App Registration and Service Principal...'
-
-    $spCreated = $false
-    if ($MultiTenantApp) {
-        # The app registration lives in the assessor's tenant; only its service
-        # principal (enterprise application) exists here.
-        $sp = Get-MgServicePrincipal -Filter "appId eq '$ClientId'" -ErrorAction Stop | Select-Object -First 1
-        if (-not $sp) {
-            if ($PSCmdlet.ShouldProcess($ClientId, 'Add the multi-tenant app to this tenant (create its enterprise application)')) {
-                try {
-                    $sp = New-MgServicePrincipal -AppId $ClientId -Notes $appNotes -ErrorAction Stop
-                }
-                catch {
-                    throw "Could not add app '$ClientId' to this tenant: $($_.Exception.Message). Check the Client ID with your assessor; the app must be multi-tenant."
-                }
-                $spCreated = $true
-                Write-OK "Enterprise application created (ObjectId: $($sp.Id))"
-                Write-Info 'Waiting 10 seconds for directory replication...'
-                Start-Sleep -Seconds 10
+            if ($assessorCert) {
+                # --- Use the assessor's public key; no private key is created here ---
+                $cert = $assessorCert
+                $certSubject = $cert.Subject
+                $CertificateThumbprint = $cert.Thumbprint
+                Write-Step 'Using the assessor-supplied certificate (public key only)...'
+                Write-OK "Certificate: $certSubject"
+                Write-OK "Thumbprint: $CertificateThumbprint"
+                Write-OK "Expires: $($cert.NotAfter.ToString('yyyy-MM-dd'))"
             }
             else {
-                Write-Host "  [WhatIf] Would add app '$ClientId' to this tenant, then grant permissions (Graph, Compliance, EXO)." -ForegroundColor DarkYellow
-                return
-            }
-        }
-        $app = [PSCustomObject]@{ DisplayName = $sp.DisplayName; AppId = $sp.AppId; Id = $null }
-        Write-OK "App       : $($sp.DisplayName)"
-        Write-OK "AppId     : $($sp.AppId)"
-        Write-OK "SP Object : $($sp.Id)"
-        if ($sp.PSObject.Properties['AppOwnerOrganizationId'] -and $sp.AppOwnerOrganizationId) {
-            Write-OK "Publisher : tenant $($sp.AppOwnerOrganizationId)"
-        }
-    }
-    else {
-        $app = Get-MgApplication -Filter "appId eq '$ClientId'" -ErrorAction Stop
-        if (-not $app) {
-            throw "No application found with ClientId '$ClientId'. If the app belongs to your assessor's tenant, add -MultiTenantApp."
-        }
-        $sp = Get-MgServicePrincipal -Filter "appId eq '$ClientId'" -ErrorAction Stop
-        if (-not $sp)  { throw "Service principal not found for appId '$ClientId'." }
-
-        Write-OK "App       : $($app.DisplayName)"
-        Write-OK "AppId     : $($app.AppId)"
-        Write-OK "SP Object : $($sp.Id)"
-    }
-
-    $spDisplayName = $app.DisplayName
-
-    # ==================================================================
-    # STEP 3 - MICROSOFT GRAPH API PERMISSIONS
-    # ==================================================================
-
-    $graphResults = [System.Collections.Generic.List[PSCustomObject]]::new()
-
-    if ($SkipGraph) {
-        Write-Step 'Microsoft Graph permissions - SKIPPED (-SkipGraph specified)'
-    }
-    else {
-        Write-Step "Adding Microsoft Graph API permissions ($($script:RequiredGraphPermissions.Count) across all sections)..."
-
-        $graphSp = Get-MgServicePrincipal -Filter "appId eq '00000003-0000-0000-c000-000000000000'" -ErrorAction Stop
-        Write-OK "Graph SP resolved (ObjectId: $($graphSp.Id))"
-
-        $roleLookup = @{}
-        foreach ($r in $graphSp.AppRoles) { $roleLookup[$r.Value] = $r.Id }
-
-        $existingIds = @(
-            Get-MgServicePrincipalAppRoleAssignment -ServicePrincipalId $sp.Id -ErrorAction SilentlyContinue |
-                Where-Object { $_.ResourceId -eq $graphSp.Id } |
-                Select-Object -ExpandProperty AppRoleId
-        )
-        Write-OK "Existing Graph role assignments: $($existingIds.Count)"
-
-        foreach ($perm in $script:RequiredGraphPermissions) {
-            $name = $perm.Name
-
-            if (-not $roleLookup.ContainsKey($name)) {
-                Write-Fail "$name - not found in Microsoft Graph app roles"
-                $graphResults.Add([PSCustomObject]@{ Permission = $name; Status = 'NotFound'; Sections = $perm.Sections })
-                continue
-            }
-
-            $roleId = $roleLookup[$name]
-
-            if ($existingIds -contains $roleId) {
-                Write-Skip "$name - already assigned"
-                $graphResults.Add([PSCustomObject]@{ Permission = $name; Status = 'AlreadyPresent'; Sections = $perm.Sections })
-                continue
-            }
-
-            if ($PSCmdlet.ShouldProcess($app.DisplayName, "Add Graph permission: $name")) {
-                try {
-                    $roleBody = @{
-                        PrincipalId = $sp.Id
-                        ResourceId  = $graphSp.Id
-                        AppRoleId   = $roleId
-                    }
-                    New-MgServicePrincipalAppRoleAssignment -ServicePrincipalId $sp.Id -BodyParameter $roleBody -ErrorAction Stop | Out-Null
-                    Write-OK "$name  [$($perm.Sections)]"
-                    $graphResults.Add([PSCustomObject]@{ Permission = $name; Status = 'Added'; Sections = $perm.Sections })
+                # --- Generate self-signed certificate ---
+                Write-Step "Generating self-signed certificate (CN=M365-Assess-$TenantId, $CertificateExpiryYears yr)..."
+                $certSubject = "CN=M365-Assess-$TenantId"
+                $certParams = @{
+                    Subject            = $certSubject
+                    CertStoreLocation  = 'Cert:\CurrentUser\My'
+                    KeyExportPolicy    = 'Exportable'
+                    KeySpec            = 'Signature'
+                    KeyLength          = 2048
+                    KeyAlgorithm       = 'RSA'
+                    HashAlgorithm      = 'SHA256'
+                    NotAfter           = (Get-Date).AddYears($CertificateExpiryYears)
                 }
-                catch {
-                    Write-Fail "$name - $($_.Exception.Message)"
-                    $graphResults.Add([PSCustomObject]@{ Permission = $name; Status = 'Failed'; Sections = $perm.Sections })
-                }
+                $cert = New-SelfSignedCertificate @certParams
+                $CertificateThumbprint = $cert.Thumbprint
+                Write-OK "Certificate created: $certSubject"
+                Write-OK "Thumbprint: $CertificateThumbprint"
+                Write-OK "Expires: $($cert.NotAfter.ToString('yyyy-MM-dd'))"
+
+                # --- Export public key (.cer) for portability ---
+                $cerPath = Join-Path (Get-Location) "M365-Assess-$TenantId.cer"
+                Export-Certificate -Cert $cert -FilePath $cerPath -Type CERT | Out-Null
+                Write-OK "Public key exported: $cerPath"
             }
-            else {
-                Write-Host "    [WhatIf] Would add: $name  [$($perm.Sections)]" -ForegroundColor DarkYellow
-                $graphResults.Add([PSCustomObject]@{ Permission = $name; Status = 'WhatIf'; Sections = $perm.Sections })
+
+            # --- Create app registration with certificate ---
+            Write-Step "Creating app registration '$AppDisplayName'..."
+            $keyCredential = @{
+                Type          = 'AsymmetricX509Cert'
+                Usage         = 'Verify'
+                Key           = $cert.RawData
+                DisplayName   = $certSubject
+                StartDateTime = $cert.NotBefore.ToUniversalTime().ToString('o')
+                EndDateTime   = $cert.NotAfter.ToUniversalTime().ToString('o')
             }
-        }
 
-        Write-Info 'Admin consent granted automatically via role assignment (application-type permissions).'
-
-        # --- Exchange.ManageAsApp (Office 365 Exchange Online API) ---
-        # Required for app-only certificate auth to Exchange Online.
-        # This is NOT a Graph permission -- it belongs to the EXO resource SP.
-        Write-Step 'Adding Exchange.ManageAsApp permission for app-only EXO auth...'
-        try {
-            $exoResourceAppId = '00000002-0000-0ff1-ce00-000000000000'
-            $exoSp = Get-MgServicePrincipal -Filter "appId eq '$exoResourceAppId'" -ErrorAction Stop
-            $manageAsAppRole = $exoSp.AppRoles | Where-Object { $_.Value -eq 'Exchange.ManageAsApp' }
-            if ($manageAsAppRole) {
-                $sp = Get-MgServicePrincipal -Filter "appId eq '$ClientId'" -ErrorAction Stop
-                $existingExoRoles = Get-MgServicePrincipalAppRoleAssignment -ServicePrincipalId $sp.Id -ErrorAction SilentlyContinue
-                $alreadyAssigned = $existingExoRoles | Where-Object { $_.AppRoleId -eq $manageAsAppRole.Id -and $_.ResourceId -eq $exoSp.Id }
-                if ($alreadyAssigned) {
-                    Write-OK 'Exchange.ManageAsApp  [Email, Security]  (already assigned)'
-                }
-                elseif ($PSCmdlet.ShouldProcess('Exchange.ManageAsApp', 'Grant app role')) {
-                    $roleBody = @{
-                        PrincipalId = $sp.Id
-                        ResourceId  = $exoSp.Id
-                        AppRoleId   = $manageAsAppRole.Id
-                    }
-                    New-MgServicePrincipalAppRoleAssignment -ServicePrincipalId $sp.Id -BodyParameter $roleBody -ErrorAction Stop | Out-Null
-                    Write-OK 'Exchange.ManageAsApp  [Email, Security]'
-                }
+            if ($PSCmdlet.ShouldProcess($AppDisplayName, 'Create new app registration')) {
+                $newApp = New-MgApplication -DisplayName $AppDisplayName -SignInAudience 'AzureADMyOrg' -Notes $appNotes -KeyCredentials @($keyCredential) -ErrorAction Stop
+                $ClientId = $newApp.AppId
+                Write-OK "App created: $AppDisplayName"
+                Write-OK "Application (client) ID: $ClientId"
+                Write-OK "Object ID: $($newApp.Id)"
             }
-            else {
-                Write-Warn 'Exchange.ManageAsApp role not found on EXO service principal'
+            else { return }
+
+            # --- Create service principal ---
+            Write-Step 'Creating service principal...'
+            if ($PSCmdlet.ShouldProcess($AppDisplayName, 'Create service principal')) {
+                $newSp = New-MgServicePrincipal -AppId $ClientId -ErrorAction Stop
+                Write-OK "Service principal created (ObjectId: $($newSp.Id))"
             }
-        }
-        catch {
-            Write-Warn "Could not assign Exchange.ManageAsApp: $_"
-        }
+            else { return }
 
-        # --- Additional EXO API permissions (Organization.Read.All, MailboxSettings.Read) ---
-        $additionalExoRoles = @('Organization.Read.All', 'MailboxSettings.Read')
-        foreach ($roleName in $additionalExoRoles) {
-            $role = $exoSp.AppRoles | Where-Object { $_.Value -eq $roleName }
-            if ($role) {
-                $alreadyAssigned = $existingExoRoles | Where-Object { $_.AppRoleId -eq $role.Id -and $_.ResourceId -eq $exoSp.Id }
-                if ($alreadyAssigned) {
-                    Write-OK "$roleName  [Email]  (already assigned)"
-                }
-                elseif ($PSCmdlet.ShouldProcess($roleName, 'Grant app role')) {
-                    $roleBody = @{
-                        PrincipalId = $sp.Id
-                        ResourceId  = $exoSp.Id
-                        AppRoleId   = $role.Id
-                    }
-                    New-MgServicePrincipalAppRoleAssignment -ServicePrincipalId $sp.Id -BodyParameter $roleBody -ErrorAction Stop | Out-Null
-                    Write-OK "$roleName  [Email]"
-                }
-            }
+            # --- Wait for AAD replication ---
+            # This delay is necessary for Azure AD to replicate the new app
+            # registration and service principal across all directory partitions.
+            Write-Info 'Waiting 10 seconds for Azure AD replication...'
+            Start-Sleep -Seconds 10
+
+            $bootstrapCreated = $true
         }
 
-        # --- Purview.ApplicationAccess (Microsoft Purview API) ---
-        # Required for app-only certificate auth to Security & Compliance (Connect-IPPSSession).
-        Write-Step 'Adding Purview.ApplicationAccess permission for app-only Purview auth...'
-        try {
-            $purviewResourceAppId = '73c2949e-da2d-457a-9607-fcc665198967'  # Azure Purview (Purview.ApplicationAccess)
-            $purviewSp = Get-MgServicePrincipal -Filter "appId eq '$purviewResourceAppId'" -ErrorAction Stop
-            $purviewAppRole = $purviewSp.AppRoles | Where-Object { $_.Value -eq 'Purview.ApplicationAccess' }
-            if ($purviewAppRole) {
-                $sp = Get-MgServicePrincipal -Filter "appId eq '$ClientId'" -ErrorAction Stop
-                $existingPurviewRoles = Get-MgServicePrincipalAppRoleAssignment -ServicePrincipalId $sp.Id -ErrorAction SilentlyContinue
-                $alreadyAssigned = $existingPurviewRoles | Where-Object { $_.AppRoleId -eq $purviewAppRole.Id -and $_.ResourceId -eq $purviewSp.Id }
-                if ($alreadyAssigned) {
-                    Write-OK 'Purview.ApplicationAccess  [Security]  (already assigned)'
-                }
-                elseif ($PSCmdlet.ShouldProcess('Purview.ApplicationAccess', 'Grant app role')) {
-                    $roleBody = @{
-                        PrincipalId = $sp.Id
-                        ResourceId  = $purviewSp.Id
-                        AppRoleId   = $purviewAppRole.Id
-                    }
-                    New-MgServicePrincipalAppRoleAssignment -ServicePrincipalId $sp.Id -BodyParameter $roleBody -ErrorAction Stop | Out-Null
-                    Write-OK 'Purview.ApplicationAccess  [Security]'
-                }
-            }
-            else {
-                Write-Warn 'Purview.ApplicationAccess role not found on Purview service principal'
-            }
-        }
-        catch {
-            Write-Warn "Could not assign Purview.ApplicationAccess: $_"
-        }
-    }
+        # STEP 2 - RESOLVE THE APPLICATION AND SERVICE PRINCIPAL
+        # Resolve app and SP (works with either auth type)
+        Write-Step 'Resolving App Registration and Service Principal...'
 
-    # ==================================================================
-    # STEP 4 - PURVIEW / COMPLIANCE ENTRA DIRECTORY ROLES
-    #
-    # Uses the same delegated Graph session from Step 2 -- no
-    # reconnection needed. If running app-only (no AdminUpn), this
-    # step is skipped.
-    # ==================================================================
-
-    $complianceResults = [System.Collections.Generic.List[PSCustomObject]]::new()
-
-    if ($SkipComplianceRoles) {
-        Write-Step 'Compliance directory roles - SKIPPED (-SkipComplianceRoles specified)'
-    }
-    elseif (-not $AdminUpn) {
-        Write-Warn 'Compliance directory role assignment requires -AdminUpn (delegated Graph connection).'
-        Write-Warn 'Skipping compliance roles step. Re-run with -AdminUpn to complete this step.'
-        foreach ($roleDef in $complianceRolesToAssign) {
-            $complianceResults.Add([PSCustomObject]@{ Role = $roleDef.DisplayName; Status = 'Skipped'; Sections = $roleDef.Sections })
-        }
-    }
-    else {
-        # Reuses the delegated Graph session from Step 2 -- no reconnection needed
-        Write-Step "Assigning Entra ID directory roles for compliance/security access ($($complianceRolesToAssign.Count) roles)..."
-
-        $graphBase = switch ((Get-MgContext).Environment) {
-            'USGov'    { 'https://graph.microsoft.us' }
-            'USGovDoD' { 'https://dod-graph.microsoft.us' }
-            default    { 'https://graph.microsoft.com' }
-        }
-
-        foreach ($roleDef in $complianceRolesToAssign) {
-            $roleName       = $roleDef.DisplayName
-            $roleTemplateId = $roleDef.TemplateId
-
-            $dirRole = Get-MgDirectoryRole -Filter "roleTemplateId eq '$roleTemplateId'" -ErrorAction SilentlyContinue
-            if (-not $dirRole) {
-                if ($PSCmdlet.ShouldProcess($roleName, 'Activate directory role in tenant')) {
+        $spCreated = $false
+        if ($MultiTenantApp) {
+            # The app registration lives in the assessor's tenant; only its service
+            # principal (enterprise application) exists here.
+            $sp = Get-MgServicePrincipal -Filter "appId eq '$ClientId'" -ErrorAction Stop | Select-Object -First 1
+            if (-not $sp) {
+                if ($PSCmdlet.ShouldProcess($ClientId, 'Add the multi-tenant app to this tenant (create its enterprise application)')) {
                     try {
-                        $dirRole = New-MgDirectoryRole -BodyParameter @{ roleTemplateId = $roleTemplateId } -ErrorAction Stop
-                        Write-Info "$roleName - activated in tenant"
+                        $sp = New-MgServicePrincipal -AppId $ClientId -Notes $appNotes -ErrorAction Stop
                     }
                     catch {
-                        Write-Fail "$roleName - could not activate role: $($_.Exception.Message)"
-                        $complianceResults.Add([PSCustomObject]@{ Role = $roleName; Status = 'Failed'; Sections = $roleDef.Sections })
-                        continue
+                        throw "Could not add app '$ClientId' to this tenant: $($_.Exception.Message). Check the Client ID with your assessor; the app must be multi-tenant."
                     }
+                    $spCreated = $true
+                    Write-OK "Enterprise application created (ObjectId: $($sp.Id))"
+                    Write-Info 'Waiting 10 seconds for directory replication...'
+                    Start-Sleep -Seconds 10
                 }
                 else {
-                    Write-Host "    [WhatIf] Would activate directory role: $roleName" -ForegroundColor DarkYellow
-                    $complianceResults.Add([PSCustomObject]@{ Role = $roleName; Status = 'WhatIf'; Sections = $roleDef.Sections })
-                    continue
+                    Write-Warn 'Enterprise application creation declined. No grants applied.'
+                    return
                 }
             }
+            $app = [PSCustomObject]@{ DisplayName = $sp.DisplayName; AppId = $sp.AppId; Id = $null }
+            Write-OK "App       : $($sp.DisplayName)"
+            Write-OK "AppId     : $($sp.AppId)"
+            Write-OK "SP Object : $($sp.Id)"
+            if ($sp.PSObject.Properties['AppOwnerOrganizationId'] -and $sp.AppOwnerOrganizationId) {
+                Write-OK "Publisher : tenant $($sp.AppOwnerOrganizationId)"
+            }
+        }
+        else {
+            $app = Get-MgApplication -Filter "appId eq '$ClientId'" -ErrorAction Stop
+            if (-not $app) {
+                throw "No application found with ClientId '$ClientId'. If the app belongs to your assessor's tenant, add -MultiTenantApp."
+            }
+            $sp = Get-MgServicePrincipal -Filter "appId eq '$ClientId'" -ErrorAction Stop
+            if (-not $sp)  { throw "Service principal not found for appId '$ClientId'." }
 
-            $existingMembers = @(
-                Get-MgDirectoryRoleMemberAsServicePrincipal -DirectoryRoleId $dirRole.Id -All -ErrorAction SilentlyContinue |
-                    Select-Object -ExpandProperty Id
+            Write-OK "App       : $($app.DisplayName)"
+            Write-OK "AppId     : $($app.AppId)"
+            Write-OK "SP Object : $($sp.Id)"
+        }
+
+        if (-not $sp.Id -or [string]$sp.AppId -ne $ClientId) {
+            throw 'The service principal did not match the requested application. No permissions were granted.'
+        }
+        $spDisplayName = $app.DisplayName
+
+        # ==================================================================
+        # STEP 3 - APPLICATION PERMISSIONS AND ADMIN CONSENT
+        # ==================================================================
+
+        $graphResults = [System.Collections.Generic.List[PSCustomObject]]::new()
+        $serviceResults = [System.Collections.Generic.List[PSCustomObject]]::new()
+
+        if ($SkipGraph) {
+            Write-Step 'Microsoft Graph, Exchange and Purview API grants skipped (-SkipGraph)'
+        }
+        else {
+            # A role assignment is identified by BOTH the resource SP's tenant object
+            # ID and the app role ID. The two Exchange APIs use the same role name.
+            $resources = @(
+                @{ Resource = 'Microsoft Graph'; AppId = '00000003-0000-0000-c000-000000000000'; Permissions = $script:RequiredGraphPermissions; Results = $graphResults }
+                foreach ($grant in $script:RequiredServicePermissions) {
+                    @{ Resource = $grant.Resource; AppId = $grant.AppId; Permissions = @($grant); Results = $serviceResults }
+                }
             )
-
-            if ($existingMembers -contains $sp.Id) {
-                Write-Skip "$roleName - already assigned"
-                $complianceResults.Add([PSCustomObject]@{ Role = $roleName; Status = 'AlreadyPresent'; Sections = $roleDef.Sections })
-                continue
+            $assignmentError = $null
+            try {
+                $existing = @(Get-MgServicePrincipalAppRoleAssignment -ServicePrincipalId $sp.Id -All -ErrorAction Stop)
+            }
+            catch {
+                $assignmentError = "Could not read existing grants: $($_.Exception.Message)"
             }
 
-            if ($PSCmdlet.ShouldProcess($roleName, "Assign to $spDisplayName")) {
-                try {
-                    $memberRef = @{
-                        '@odata.id' = "$graphBase/v1.0/directoryObjects/$($sp.Id)"
+            foreach ($resource in $resources) {
+                Write-Step "Checking application permissions on $($resource.Resource)..."
+                $lookupError = $assignmentError
+                if (-not $lookupError) {
+                    try {
+                        $api = Get-MgServicePrincipal -Filter "appId eq '$($resource.AppId)'" -Property Id,AppRoles -ErrorAction Stop
+                        if (-not $api -or -not $api.Id -or -not $api.AppRoles) { throw 'Resource or app role catalog unavailable in this tenant.' }
+                        $existingIds = @($existing | Where-Object { $_.ResourceId -eq $api.Id } | ForEach-Object { [string]$_.AppRoleId })
                     }
-                    New-MgDirectoryRoleMemberByRef -DirectoryRoleId $dirRole.Id -BodyParameter $memberRef -ErrorAction Stop
-                    Write-OK "$roleName  [$($roleDef.Sections)]"
-                    $complianceResults.Add([PSCustomObject]@{ Role = $roleName; Status = 'Added'; Sections = $roleDef.Sections })
+                    catch { $lookupError = $_.Exception.Message }
                 }
-                catch {
-                    if ($_.Exception.Message -match 'already exist') {
-                        Write-Skip "$roleName - already assigned (confirmed via error)"
-                        $complianceResults.Add([PSCustomObject]@{ Role = $roleName; Status = 'AlreadyPresent'; Sections = $roleDef.Sections })
+                foreach ($perm in $resource.Permissions) {
+                    $name = $perm.Name
+                    $label = "$($resource.Resource) / $name"
+                    $result = [PSCustomObject]@{
+                        Permission = $name; Resource = $resource.Resource; Label = $label
+                        Sections = $perm.Sections; Status = 'Skipped'; Error = $null
                     }
-                    else {
-                        Write-Fail "$roleName - $($_.Exception.Message)"
-                        $complianceResults.Add([PSCustomObject]@{ Role = $roleName; Status = 'Failed'; Sections = $roleDef.Sections })
+                    $resource.Results.Add($result)
+                    if ($lookupError) {
+                        $result.Status = 'Failed'
+                        $result.Error = $lookupError
+                        Write-Fail "$label - $lookupError"
+                        continue
+                    }
+                    $roles = @($api.AppRoles | Where-Object {
+                        $_.Value -eq $name -and $_.IsEnabled -and $_.AllowedMemberTypes -contains 'Application' -and
+                        $_.Id -and (-not $perm.ContainsKey('RoleId') -or [string]$_.Id -eq $perm.RoleId)
+                    })
+                    if ($roles.Count -ne 1) {
+                        $result.Status = 'NotFound'
+                        $result.Error = "Expected one enabled application permission. Found $($roles.Count)."
+                        Write-Fail "$label - $($result.Error)"
+                    }
+                    elseif ($existingIds -contains [string]$roles[0].Id) {
+                        $result.Status = 'AlreadyPresent'
+                        Write-Skip "$label - already granted"
+                    }
+                    elseif ($PSCmdlet.ShouldProcess($spDisplayName, "Grant $label")) {
+                        try {
+                            $roleBody = @{ PrincipalId = $sp.Id; ResourceId = $api.Id; AppRoleId = $roles[0].Id }
+                            New-MgServicePrincipalAppRoleAssignment -ServicePrincipalId $sp.Id -BodyParameter $roleBody -ErrorAction Stop | Out-Null
+                            $result.Status = 'Added'
+                            Write-OK "$label  [$($perm.Sections)]"
+                        }
+                        catch {
+                            $result.Status = 'Failed'
+                            $result.Error = $_.Exception.Message
+                            Write-Fail "$label - $($result.Error)"
+                        }
                     }
                 }
             }
-            else {
-                Write-Host "    [WhatIf] Would assign role: $roleName  [$($roleDef.Sections)]" -ForegroundColor DarkYellow
-                $complianceResults.Add([PSCustomObject]@{ Role = $roleName; Status = 'WhatIf'; Sections = $roleDef.Sections })
+        }
+
+        # ==================================================================
+        # STEP 4 - PURVIEW / COMPLIANCE ENTRA DIRECTORY ROLES
+        #
+        # Uses the same delegated Graph session from Step 2 -- no
+        # reconnection needed. If running app-only (no AdminUpn), this
+        # step is skipped.
+        # ==================================================================
+
+        $complianceResults = [System.Collections.Generic.List[PSCustomObject]]::new()
+
+        if ($SkipComplianceRoles) {
+            Write-Step 'Compliance directory roles - SKIPPED (-SkipComplianceRoles specified)'
+        }
+        elseif (-not $AdminUpn) {
+            Write-Warn 'Compliance directory role assignment requires -AdminUpn (delegated Graph connection).'
+            Write-Warn 'Skipping compliance roles step. Re-run with -AdminUpn to complete this step.'
+            foreach ($roleDef in $complianceRolesToAssign) {
+                $complianceResults.Add([PSCustomObject]@{ Role = $roleDef.DisplayName; Status = 'Skipped'; Sections = $roleDef.Sections })
+            }
+        }
+        else {
+            # Reuses the delegated Graph session from Step 2 -- no reconnection needed
+            Write-Step "Assigning Entra ID directory roles for compliance/security access ($($complianceRolesToAssign.Count) roles)..."
+
+            $roleError = $null
+            try { $assigned = @(Get-AssessmentTenantRoleId -PrincipalId $sp.Id) }
+            catch { $roleError = "Could not read Entra assignments: $($_.Exception.Message)" }
+
+            foreach ($roleDef in $complianceRolesToAssign) {
+                $roleName = $roleDef.DisplayName
+                $result = [PSCustomObject]@{ Role = $roleName; Status = 'Skipped'; Sections = $roleDef.Sections; Error = $null }
+                $complianceResults.Add($result)
+                if ($roleError) {
+                    $result.Status = 'Failed'
+                    $result.Error = $roleError
+                    Write-Fail "$roleName - $roleError"
+                }
+                elseif ($assigned -contains $roleDef.TemplateId) {
+                    Write-Skip "$roleName - already assigned"
+                    $result.Status = 'AlreadyPresent'
+                }
+                elseif ($PSCmdlet.ShouldProcess($spDisplayName, "Assign tenant-wide Entra role: $roleName")) {
+                    # Built-in role definition IDs are stable across tenants. Unified
+                    # RBAC does not require a separate directoryRole activation.
+                    $body = @{
+                        principalId = $sp.Id
+                        roleDefinitionId = $roleDef.TemplateId
+                        directoryScopeId = '/'
+                    }
+                    try {
+                        Invoke-MgGraphRequest -Method POST -Uri '/v1.0/roleManagement/directory/roleAssignments' -Body ($body | ConvertTo-Json) -ContentType 'application/json' -ErrorAction Stop | Out-Null
+                        Write-OK "$roleName  [$($roleDef.Sections)]"
+                        $result.Status = 'Added'
+                    }
+                    catch {
+                        $result.Status = 'Failed'
+                        $result.Error = $_.Exception.Message
+                        Write-Fail "$roleName - $($result.Error)"
+                    }
+                }
             }
         }
     }
-
-    # Disconnect Graph (delegated session) before EXO step
-    Disconnect-MgGraph -ErrorAction SilentlyContinue | Out-Null
+    finally {
+        if ($graphConnected) {
+            try { Disconnect-MgGraph -ErrorAction Stop | Out-Null }
+            catch { Write-Warn "Graph sign-out failed. Close this PowerShell session. $($_.Exception.Message)" }
+        }
+    }
 
     # ==================================================================
     # STEP 5 - EXCHANGE ONLINE RBAC ROLE GROUPS (delegated -- platform
@@ -987,101 +833,110 @@ function Grant-M365AssessConsent {
         Write-Step "Connecting to Exchange Online (delegated as $AdminUpn)..."
         Write-Info 'Note: Add-RoleGroupMember requires a delegated session -- this is a platform constraint.'
 
+        # A unique prefix isolates these commands and cleanup from existing
+        # Exchange and Security & Compliance sessions in the same process.
+        $exoPrefix = 'Assess' + [guid]::NewGuid().ToString('N').Substring(0, 12)
         $exoConnected = $false
         try {
-            # -DisableWAM: the WAM broker fails in some terminals (MSAL.NET #6228,
-            # same fix as the assessment's EXO connect); use the browser instead.
-            $exoParams = @{ UserPrincipalName = $AdminUpn; ShowBanner = $false; ErrorAction = 'Stop' }
-            $exoCmd = Get-Command -Name 'Connect-ExchangeOnline' -ErrorAction SilentlyContinue
-            if ($exoCmd -and $exoCmd.Parameters -and $exoCmd.Parameters.ContainsKey('DisableWAM')) { $exoParams['DisableWAM'] = $true }
+            $exoParams = @{ UserPrincipalName = $AdminUpn; Prefix = $exoPrefix; ShowBanner = $false; ErrorAction = 'Stop' }
+            if ($M365Environment -eq 'gcchigh') { $exoParams.ExchangeEnvironmentName = 'O365USGovGCCHigh' }
+            if ($M365Environment -eq 'dod') { $exoParams.ExchangeEnvironmentName = 'O365USGovDoD' }
+            $exoCmd = Get-Command -Name 'Connect-ExchangeOnline' -ErrorAction Stop
+            if ($exoCmd.Parameters.ContainsKey('DisableWAM')) { $exoParams['DisableWAM'] = $true }
+            if (-not (Get-Command -Name 'Disconnect-ExchangeOnline' -ErrorAction Stop).Parameters.ContainsKey('ModulePrefix')) {
+                throw 'Update ExchangeOnlineManagement to a version supporting per-session sign-out (-ModulePrefix).'
+            }
             Connect-ExchangeOnline @exoParams
-            Write-OK 'Connected to Exchange Online'
             $exoConnected = $true
-        }
-        catch {
-            Write-Fail "Connection failed: $($_.Exception.Message)"
-            Write-Warn 'Exchange Online RBAC step skipped. Resolve connectivity and re-run.'
-        }
+            $connections = @(Get-ConnectionInformation -ModulePrefix $exoPrefix -ErrorAction Stop)
+            if ($connections.Count -ne 1) { throw 'Expected exactly one Exchange session for this setup.' }
+            $connection = $connections[0]
+            if ($connection.State -ne 'Connected' -or $connection.IsEopSession -ne $false -or
+                $connection.ModulePrefix -ne $exoPrefix -or -not $connection.ModuleName) {
+                throw 'Could not identify an active Exchange Online module for this setup.'
+            }
+            if (($connection.TenantID -as [guid]) -ne $graphTenant) {
+                throw 'Exchange Online sign-in does not match the verified Graph tenant. Sign in to the same customer tenant.'
+            }
+            $module = (Split-Path -Path $connection.ModuleName -Leaf) -replace '\.(psm1|psd1)$', ''
+            if (-not $module) { throw 'The Exchange Online module name was empty.' }
+            $session = @{ SessionModule = $module; Prefix = $exoPrefix }
+            Write-OK "Verified Exchange Online tenant: $resolvedTenantId"
 
-        # Exchange RBAC only knows an Entra app after it is registered as an
-        # Exchange service principal; adding it to a role group by display name
-        # fails with "Couldn't find object" (lab run, Dec 2026).
-        $exoMember = $spDisplayName
-        if ($exoConnected) {
-            Write-Step 'Registering the app as an Exchange Online service principal...'
-            $exoSpObj = $null
-            try { $exoSpObj = Get-ServicePrincipal -Identity $sp.Id -ErrorAction Stop }
-            catch { $exoSpObj = $null }
-            if ($exoSpObj) {
+            # A nonexistent -Identity can return every service principal.
+            # Only a successful read without a matching registration permits creation.
+            $getPrincipal = Resolve-ConsentExchangeCommand -CommandName 'Get-ServicePrincipal' @session
+            $matchesForApp = @(& $getPrincipal -ErrorAction Stop | Where-Object {
+                $_ -and ([string]$_.ObjectId -eq $sp.Id -or [string]$_.AppId -eq $ClientId)
+            })
+            $registered = $false
+            if ($matchesForApp.Count) {
+                if ($matchesForApp.Count -ne 1 -or [string]$matchesForApp[0].ObjectId -ne $sp.Id -or
+                    [string]$matchesForApp[0].AppId -ne $ClientId) {
+                    throw 'The Exchange service principal does not uniquely match both the application and Entra object IDs.'
+                }
                 Write-Skip 'Exchange service principal - already registered'
-                $exoMember = $sp.Id
+                $registered = $true
             }
             elseif ($PSCmdlet.ShouldProcess($spDisplayName, 'Register Exchange Online service principal')) {
-                try {
-                    New-ServicePrincipal -AppId $ClientId -ObjectId $sp.Id -DisplayName $spDisplayName -ErrorAction Stop | Out-Null
-                    Write-OK "Exchange service principal registered (ObjectId: $($sp.Id))"
-                    $exoMember = $sp.Id
-                }
-                catch {
-                    Write-Warn "Could not register the Exchange service principal: $($_.Exception.Message)"
-                }
+                $newPrincipal = Resolve-ConsentExchangeCommand -CommandName 'New-ServicePrincipal' @session
+                & $newPrincipal -AppId $ClientId -ObjectId $sp.Id -DisplayName $spDisplayName -ErrorAction Stop | Out-Null
+                Write-OK "Exchange service principal registered (ObjectId: $($sp.Id))"
+                $registered = $true
             }
-            else {
-                Write-Host "    [WhatIf] Would register '$spDisplayName' as an Exchange Online service principal" -ForegroundColor DarkYellow
-            }
-        }
-
-        if ($exoConnected) {
-            Write-Step "Adding '$spDisplayName' to Exchange Online role groups ($($exoRoleGroupsToAssign.Count) groups)..."
+            else { Write-Warn 'Exchange registration declined. No role group changes made.' }
 
             foreach ($entry in $exoRoleGroupsToAssign) {
                 $rg = $entry.RoleGroup
+                $result = [PSCustomObject]@{ RoleGroup = $rg; Status = 'Skipped'; Sections = $entry.Sections; Error = $null }
+                $exoResults.Add($result)
+                if (-not $registered) { continue }
 
-                $alreadyMember = $false
                 try {
-                    $memberKeys = foreach ($m in @(Get-RoleGroupMember -Identity $rg -ErrorAction Stop)) {
-                        foreach ($prop in 'Name', 'DisplayName', 'Identity', 'ExternalDirectoryObjectId', 'ObjectId') {
+                    $getMembers = Resolve-ConsentExchangeCommand -CommandName 'Get-RoleGroupMember' @session
+                    $memberKeys = foreach ($m in @(& $getMembers -Identity $rg -ResultSize Unlimited -ErrorAction Stop)) {
+                        foreach ($prop in 'ExternalDirectoryObjectId', 'ObjectId', 'Identity') {
                             if ($m.PSObject.Properties[$prop] -and $m.$prop) { [string]$m.$prop }
                         }
                     }
-                    if (@($memberKeys) -contains $spDisplayName -or @($memberKeys) -contains [string]$sp.Id) { $alreadyMember = $true }
+                    if (@($memberKeys) -contains [string]$sp.Id) {
+                        Write-Skip "$rg - already a member"
+                        $result.Status = 'AlreadyPresent'
+                        continue
+                    }
+                    if ($PSCmdlet.ShouldProcess($rg, "Add '$spDisplayName'")) {
+                        $addMember = Resolve-ConsentExchangeCommand -CommandName 'Add-RoleGroupMember' @session
+                        try {
+                            & $addMember -Identity $rg -Member $sp.Id -ErrorAction Stop | Out-Null
+                            Write-OK "$rg  [$($entry.Sections)]"
+                            $result.Status = 'Added'
+                        }
+                        catch {
+                            if ($_.Exception.Message -notmatch 'already a member') { throw }
+                            Write-Skip "$rg - already a member (confirmed via error)"
+                            $result.Status = 'AlreadyPresent'
+                        }
+                    }
                 }
                 catch {
-                    Write-Warn "$rg - could not query members: $($_.Exception.Message)"
-                }
-
-                if ($alreadyMember) {
-                    Write-Skip "$rg - already a member"
-                    $exoResults.Add([PSCustomObject]@{ RoleGroup = $rg; Status = 'AlreadyPresent'; Sections = $entry.Sections })
-                    continue
-                }
-
-                if ($PSCmdlet.ShouldProcess($rg, "Add '$spDisplayName'")) {
-                    try {
-                        Add-RoleGroupMember -Identity $rg -Member $exoMember -ErrorAction Stop
-                        Write-OK "$rg  [$($entry.Sections)]"
-                        $exoResults.Add([PSCustomObject]@{ RoleGroup = $rg; Status = 'Added'; Sections = $entry.Sections })
-                    }
-                    catch {
-                        # Gracefully handle "already a member" errors from EXO (non-terminating wording varies)
-                        if ($_.Exception.Message -match 'already a member') {
-                            Write-Skip "$rg - already a member (confirmed via error)"
-                            $exoResults.Add([PSCustomObject]@{ RoleGroup = $rg; Status = 'AlreadyPresent'; Sections = $entry.Sections })
-                        }
-                        else {
-                            Write-Fail "$rg - $($_.Exception.Message)"
-                            $exoResults.Add([PSCustomObject]@{ RoleGroup = $rg; Status = 'Failed'; Sections = $entry.Sections })
-                        }
-                    }
-                }
-                else {
-                    Write-Host "    [WhatIf] Would add '$spDisplayName' to EXO role group: $rg  [$($entry.Sections)]" -ForegroundColor DarkYellow
-                    $exoResults.Add([PSCustomObject]@{ RoleGroup = $rg; Status = 'WhatIf'; Sections = $entry.Sections })
+                    $result.Status = 'Failed'
+                    $result.Error = $_.Exception.Message
+                    Write-Fail "$rg - $($result.Error)"
                 }
             }
-
-            Disconnect-ExchangeOnline -Confirm:$false -ErrorAction SilentlyContinue
-            Write-Info 'Disconnected from Exchange Online'
+        }
+        catch {
+            $exoError = $_.Exception.Message
+            Write-Fail "Exchange Online RBAC failed: $exoError"
+            foreach ($entry in $exoRoleGroupsToAssign) {
+                $exoResults.Add([PSCustomObject]@{ RoleGroup = $entry.RoleGroup; Status = 'Failed'; Sections = $entry.Sections; Error = $exoError })
+            }
+        }
+        finally {
+            if ($exoConnected) {
+                try { Disconnect-ExchangeOnline -ModulePrefix $exoPrefix -Confirm:$false -ErrorAction Stop }
+                catch { Write-Warn "Exchange sign-out failed. Close this PowerShell session. $($_.Exception.Message)" }
+            }
         }
     }
 
@@ -1097,37 +952,44 @@ function Grant-M365AssessConsent {
     Write-Host ''
 
     if (-not $SkipGraph)           { Write-StepSummary -Label 'Microsoft Graph API Permissions'      -Results $graphResults      -ItemField 'Permission' }
+    if (-not $SkipGraph)           { Write-StepSummary -Label 'Exchange and Purview API Permissions' -Results $serviceResults    -ItemField 'Label'      }
     if (-not $SkipComplianceRoles) { Write-StepSummary -Label 'Entra ID Compliance / Security Roles' -Results $complianceResults -ItemField 'Role'       }
     if (-not $SkipExchangeRbac)    { Write-StepSummary -Label 'Exchange Online RBAC Role Groups'     -Results $exoResults        -ItemField 'RoleGroup'  }
 
-    $totalFailed = (
-        @($graphResults      | Where-Object { $_.Status -in 'Failed', 'NotFound' }).Count +
-        @($complianceResults | Where-Object { $_.Status -eq 'Failed' }).Count +
-        @($exoResults        | Where-Object { $_.Status -eq 'Failed' }).Count
+    $allResults = @($graphResults) + @($serviceResults) + @($complianceResults) + @($exoResults)
+    $totalFailed = @($allResults | Where-Object { $_.Status -in 'Failed', 'NotFound' }).Count
+    $skippedSteps = @(
+        if ($SkipGraph) { 'API grants' }
+        if ($SkipComplianceRoles) { 'Entra roles' }
+        if ($SkipExchangeRbac) { 'Exchange role groups' }
     )
-
-    if ($WhatIfPreference) {
-        Write-Host '  *** WhatIf run complete. No changes were made. ***' -ForegroundColor Yellow
-        Write-Host '      Re-run without -WhatIf to apply the changes shown above.' -ForegroundColor DarkGray
+    $declined = @($allResults | Where-Object { $_.Status -eq 'Skipped' }).Count
+    if ($skippedSteps.Count) { Write-Warn "Not checked: $($skippedSteps -join ', ')." }
+    if ($declined) { Write-Warn "Skipped $declined individual grant(s)." }
+    if ($totalFailed -gt 0) {
+        $configurationStatus = 'Failed'
+        Write-Fail "Setup incomplete. $totalFailed grant(s) failed or could not be resolved."
     }
-    elseif ($totalFailed -gt 0) {
-        Write-Host '  Configuration completed with errors.' -ForegroundColor Yellow
-        if (-not $AdminUpn) {
-            Write-Host '  Without -AdminUpn the app signs in as itself and usually cannot grant itself permissions.' -ForegroundColor Yellow
-            Write-Host '  Re-run with -AdminUpn <Global Administrator UPN>.' -ForegroundColor Yellow
-        }
-        Write-Host '  Review failures above and re-run -- already-present items are skipped automatically.' -ForegroundColor DarkGray
+    elseif ($skippedSteps.Count -or $declined) {
+        $configurationStatus = 'Partial'
+        Write-Warn 'Partial setup. Verify the skipped permissions before running the assessment.'
     }
     else {
-        Write-Host '  All permissions configured successfully.' -ForegroundColor Green
-        Write-Host '  The app registration is ready for use with Invoke-M365Assessment.' -ForegroundColor Green
+        $configurationStatus = 'Configured'
+        Write-OK 'All selected grants are configured. Reconnect after changes propagate to verify access at preflight.'
     }
-
-    if (-not $resolvedTenantId) { $resolvedTenantId = $TenantId }
+    if ($configurationStatus -ne 'Configured') {
+        $multi = if ($MultiTenantApp) { ' -MultiTenantApp' } else { '' }
+        $cloud = if ($M365Environment -ne 'commercial') { " -M365Environment $M365Environment" } else { '' }
+        $mode = if ($LeastPrivilege) { ' -LeastPrivilege' } else { '' }
+        Write-Info 'To complete setup, review the gaps and rerun for the same app with an administrator. Existing grants are preserved.'
+        Write-Info "Grant-M365AssessConsent -TenantId '$resolvedTenantId' -ClientId '$ClientId'$multi$cloud -AdminUpn '<admin UPN>'$mode"
+    }
 
     if ($bootstrapCreated -and $assessorCert) {
         Write-Host ''
-        Write-Banner -Title 'Send These Details to Your Assessor' -Color 'Green'
+        if ($configurationStatus -eq 'Configured') { Write-Banner -Title 'Send These Details to Your Assessor' -Color 'Green' }
+        else { Write-Banner -Title 'App details for setup review' -Color 'Yellow' }
         Write-Host "  App Display Name         : $AppDisplayName"          -ForegroundColor Green
         Write-Host "  Tenant ID                : $resolvedTenantId"        -ForegroundColor Green
         Write-Host "  Application (Client) ID  : $ClientId"               -ForegroundColor Green
@@ -1157,7 +1019,8 @@ function Grant-M365AssessConsent {
 
     if ($MultiTenantApp -and -not $WhatIfPreference) {
         Write-Host ''
-        Write-Banner -Title 'Send These Details to Your Assessor' -Color 'Green'
+        if ($configurationStatus -eq 'Configured') { Write-Banner -Title 'Send These Details to Your Assessor' -Color 'Green' }
+        else { Write-Banner -Title 'App details for setup review' -Color 'Yellow' }
         Write-Host "  Enterprise Application   : $spDisplayName"    -ForegroundColor Green
         Write-Host "  Tenant ID                : $resolvedTenantId" -ForegroundColor Green
         Write-Host ''
@@ -1168,7 +1031,7 @@ function Grant-M365AssessConsent {
         Write-Host "  Entra admin center > Enterprise applications > '$spDisplayName' > Properties > Delete" -ForegroundColor Yellow
         Write-Host ''
         Write-Host '  Or in PowerShell:' -ForegroundColor White
-        Write-Host "    Connect-MgGraph -TenantId '$resolvedTenantId' -Scopes 'Application.ReadWrite.All'" -ForegroundColor Yellow
+        Write-Host "    Connect-MgGraph -TenantId '$resolvedTenantId' -Environment $graphEnvironment -Scopes 'Application.ReadWrite.All'" -ForegroundColor Yellow
         Write-Host "    Remove-MgServicePrincipal -ServicePrincipalId '$($sp.Id)'" -ForegroundColor Yellow
         Write-Host ''
     }
@@ -1183,7 +1046,7 @@ function Grant-M365AssessConsent {
         Write-Host '  (then Deleted applications > Permanently delete, to skip the 30-day recycle bin)' -ForegroundColor DarkGray
         Write-Host ''
         Write-Host '  Or in PowerShell:' -ForegroundColor White
-        Write-Host "    Connect-MgGraph -TenantId '$resolvedTenantId' -Scopes 'Application.ReadWrite.All'" -ForegroundColor Yellow
+        Write-Host "    Connect-MgGraph -TenantId '$resolvedTenantId' -Environment $graphEnvironment -Scopes 'Application.ReadWrite.All'" -ForegroundColor Yellow
         Write-Host "    Remove-MgApplication -ApplicationId '$appObjectId'" -ForegroundColor Yellow
         Write-Host ''
     }
@@ -1229,6 +1092,7 @@ function Grant-M365AssessConsent {
             $profileParams = @{
                 ProfileName           = $resolvedProfileName
                 TenantId              = $TenantId
+                M365Environment       = $M365Environment
                 AuthMethod            = 'Certificate'
                 ClientId              = $ClientId
                 CertificateThumbprint = $CertificateThumbprint
@@ -1253,10 +1117,14 @@ function Grant-M365AssessConsent {
         AppDisplayName        = $spDisplayName
         TenantId              = $TenantId
         ResolvedTenantId      = $resolvedTenantId
+        M365Environment       = $M365Environment
         LeastPrivilege        = [bool]$LeastPrivilege
         BootstrapCreated      = $bootstrapCreated
         MultiTenantApp        = [bool]$MultiTenantApp
         ServicePrincipalCreated = $spCreated
+        ConfigurationStatus   = $configurationStatus
+        SkippedSteps          = $skippedSteps
+        ServicePermissions    = $serviceResults
         GraphPermissions      = $graphResults
         ComplianceRoles       = $complianceResults
         ExoRoleGroups         = $exoResults

@@ -2,14 +2,16 @@
 .SYNOPSIS
     Scores feature adoption from assessment signals and license data.
 .DESCRIPTION
-    For each feature in sku-feature-map.json, determines adoption state by
-    cross-referencing signals accumulated by Add-SecuritySetting against
-    the feature's detectionChecks. Reads sibling License Utilization CSV for
+    Matches finalized check results from the current assessment against
+    sku-feature-map.json. Reads the sibling License Utilization CSV for
     license gating. Zero new API calls.
 .PARAMETER ProjectRoot
     Path to the module root (contains controls/).
 .PARAMETER AssessmentFolder
     Path to the assessment output folder (contains sibling CSVs).
+.PARAMETER SignalFiles
+    Completed and partial collector files from this run. An explicit empty list
+    means no checks were collected. Standalone replays use the supplied folder.
 #>
 [CmdletBinding()]
 param(
@@ -17,7 +19,11 @@ param(
     [string]$ProjectRoot,
 
     [Parameter()]
-    [string]$AssessmentFolder
+    [string]$AssessmentFolder,
+
+    [Parameter()]
+    [AllowEmptyCollection()]
+    [string[]]$SignalFiles
 )
 
 function Get-FeatureAdoption {
@@ -70,21 +76,34 @@ function Get-FeatureAdoption {
         $passedCount = 0
         $totalCount = 0
 
+        $unverified = $false
         foreach ($baseId in $feature.detectionChecks) {
+            $found = $false
             $prefix = "$baseId."
             foreach ($signalKey in $AdoptionSignals.Keys) {
                 if ($signalKey.StartsWith($prefix, [System.StringComparison]::OrdinalIgnoreCase)) {
+                    $found = $true
+                    if ($AdoptionSignals[$signalKey].Status -notin 'Pass', 'Fail', 'Warning') {
+                        $unverified = $true
+                        continue
+                    }
                     $totalCount++
                     if ($AdoptionSignals[$signalKey].Status -eq 'Pass') {
                         $passedCount++
                     }
                 }
             }
+            if (-not $found) { $unverified = $true }
         }
 
         if ($totalCount -eq 0) {
             $adoptionState = 'Unknown'
-            $adoptionScore = 0
+            $adoptionScore = $null
+        }
+        elseif ($unverified -and $passedCount -eq $totalCount) {
+            # All observed checks passed, but some evidence is missing.
+            $adoptionState = 'Partial'
+            $adoptionScore = $null
         }
         elseif ($passedCount -eq $totalCount) {
             $adoptionState = 'Adopted'
@@ -113,7 +132,8 @@ function Get-FeatureAdoption {
                         $column = $csvDef.column
                         $pattern = $csvDef.pattern
                         $matching = $csvData | Where-Object { $_.$column -match $pattern }
-                        $matchTotal = @($matching).Count
+                        $matching = @($matching | Where-Object { $_.Status -in 'Pass', 'Fail', 'Warning' })
+                        $matchTotal = $matching.Count
                         $matchPass = @($matching | Where-Object { $_.Status -eq 'Pass' }).Count
                         if ($matchTotal -gt 0) {
                             $rate = [math]::Round(($matchPass / $matchTotal) * 100)
@@ -164,12 +184,21 @@ if ($ProjectRoot -and $AssessmentFolder) {
     }
     $featureMap = Get-Content -Path $featureMapPath -Raw | ConvertFrom-Json
 
+    # Use the same final statuses as the report. Collector-local signals can
+    # precede evidence checks, and session globals can belong to another run.
     $signals = @{}
-    if (Get-Command -Name Get-AdoptionSignals -ErrorAction SilentlyContinue) {
-        $signals = Get-AdoptionSignals
+    if (-not $PSBoundParameters.ContainsKey('SignalFiles')) {
+        $SignalFiles = @(Get-ChildItem -LiteralPath $AssessmentFolder -Filter '*.csv' -File | ForEach-Object Name)
     }
-    elseif ($global:AdoptionSignals) {
-        $signals = $global:AdoptionSignals.Clone()
+    foreach ($file in $SignalFiles) {
+        if ($file -notmatch '^[0-9][\w-]*\.csv$') { continue }
+        $path = Join-Path $AssessmentFolder $file
+        if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { continue }
+        $header = Get-Content -LiteralPath $path -TotalCount 1
+        if ($header -notmatch '\bCheckId\b' -or $header -notmatch '\bStatus\b') { continue }
+        foreach ($row in Import-Csv -LiteralPath $path) {
+            if ($row.CheckId) { $signals[$row.CheckId] = @{ Status = $row.Status } }
+        }
     }
 
     $licCsvPath = Join-Path -Path $AssessmentFolder -ChildPath '40-License-Utilization.csv'

@@ -20,6 +20,20 @@ Describe 'Get-FeatureAdoption' {
         }
     }
 
+    It 'leaves only <_> evidence unscored' -ForEach @('Unknown','Review','Skipped','NotApplicable','NotLicensed','Info') {
+        $signals = @{ 'TEST-001.1' = @{ Status = $_ } }
+        $license = @([PSCustomObject]@{ FeatureId = 'test-feature'; IsLicensed = $true })
+        $result = Get-FeatureAdoption -AdoptionSignals $signals -LicenseUtilization $license -FeatureMap $script:mockFeatureMap -AssessmentFolder $TestDrive
+        $result.AdoptionState | Should -Be 'Unknown'
+        $result.TotalChecks | Should -Be 0
+        $result.AdoptionScore | Should -BeNullOrEmpty
+        $signals['TEST-002.1'] = @{ Status = 'Pass' }
+        $result = Get-FeatureAdoption -AdoptionSignals $signals -LicenseUtilization $license -FeatureMap $script:mockFeatureMap -AssessmentFolder $TestDrive
+        $result.AdoptionState | Should -Be 'Partial'
+        $result.TotalChecks | Should -Be 1
+        $result.AdoptionScore | Should -BeNullOrEmpty
+    }
+
     It 'Should score Adopted when all checks pass' {
         $signals = @{
             'TEST-001.1' = @{ Status = 'Pass'; Setting = 'S1'; CurrentValue = 'V1'; Category = 'C1' }
@@ -163,5 +177,21 @@ Describe 'Get-FeatureAdoption' {
         $results = Get-FeatureAdoption -AdoptionSignals $signals -LicenseUtilization $license -FeatureMap $csvMap -AssessmentFolder 'C:\nonexistent'
         $results[0].AdoptionState | Should -Be 'Adopted'
         $results[0].DepthMetric | Should -Be ''
+    }
+}
+
+Describe 'Current assessment adoption inputs' {
+    It 'scores finalized DNS checks only when this run supplied them' {
+        $root = "$PSScriptRoot/../../src/M365-Assess"
+        $collector = "$root/ValueOpportunity/Get-FeatureAdoption.ps1"
+        $csv = '12b-DNS-Security-Config.csv'
+        'FeatureId,IsLicensed','email-authentication,True' | Set-Content "$TestDrive/40-License-Utilization.csv"
+        'CheckId,Status','DNS-SPF-001.1,Fail','DNS-DKIM-001.1,Fail','DNS-DMARC-001.1,Fail' | Set-Content "$TestDrive/$csv"
+        $before = & $collector -ProjectRoot $root -AssessmentFolder $TestDrive -SignalFiles @($csv)
+        $email = $before | Where-Object FeatureId -eq 'email-authentication'
+        $email.AdoptionState | Should -Be 'NotAdopted'
+        $email.TotalChecks | Should -Be 3
+        $after = & $collector -ProjectRoot $root -AssessmentFolder $TestDrive -SignalFiles @()
+        ($after | Where-Object FeatureId -eq 'email-authentication').AdoptionState | Should -Be 'Unknown'
     }
 }

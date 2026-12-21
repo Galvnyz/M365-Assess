@@ -40,6 +40,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot '../Common/PurviewPolicy.ps1')
 
 $results = [System.Collections.Generic.List[PSCustomObject]]::new()
 $dlpReadFailed = $false
@@ -47,7 +48,7 @@ $dlpReadFailed = $false
 # --- DLP Compliance Policies ---
 Write-Verbose "Retrieving DLP compliance policies..."
 try {
-    $dlpPolicies = Get-DlpCompliancePolicy -ErrorAction Stop
+    $dlpPolicies = Get-DlpCompliancePolicy -DistributionDetail -ErrorAction Stop
 
     if (-not $dlpPolicies -or @($dlpPolicies).Count -eq 0) {
         Write-Verbose "No DLP compliance policies found."
@@ -57,31 +58,31 @@ try {
             # Build a locations summary from the workload-specific location properties
             $locations = [System.Collections.Generic.List[string]]::new()
 
-            if ($policy.ExchangeLocation -and @($policy.ExchangeLocation).Count -gt 0) {
-                $locations.Add("Exchange")
+            $fields = [ordered]@{
+                ExchangeLocation = 'Exchange'
+                SharePointLocation = 'SharePoint'
+                OneDriveLocation = 'OneDrive'
+                TeamsLocation = 'Teams'
+                EndpointDlpLocation = 'Endpoints'
             }
-            if ($policy.SharePointLocation -and @($policy.SharePointLocation).Count -gt 0) {
-                $locations.Add("SharePoint")
+            foreach ($field in $fields.Keys) {
+                if (@($policy.$field | Where-Object { ([string]$_).Trim() -notin '', 'None', 'False', 'N/A' }).Count) {
+                    $locations.Add($fields[$field])
+                }
             }
-            if ($policy.OneDriveLocation -and @($policy.OneDriveLocation).Count -gt 0) {
-                $locations.Add("OneDrive")
-            }
-            if ($policy.TeamsLocation -and @($policy.TeamsLocation).Count -gt 0) {
-                $locations.Add("Teams")
-            }
-            if ($policy.EndpointDlpLocation -and @($policy.EndpointDlpLocation).Count -gt 0) {
-                $locations.Add("Endpoints")
-            }
+            if (Test-DlpCopilotPolicy -Policy $policy) { $locations.Add('Microsoft 365 Copilot') }
 
             $locationSummary = if ($locations.Count -gt 0) {
                 $locations -join ', '
             }
             else {
-                'None'
+                'No recognized locations returned'
             }
 
             $mode = if ($policy.Mode) { $policy.Mode } else { 'N/A' }
-            $enabled = if ($null -ne $policy.Enabled) { $policy.Enabled } else { $mode -ne 'Disable' }
+            # Preserve the raw switch independently of Mode. A simulated
+            # policy may be enabled without enforcing any actions.
+            $enabled = $policy.Enabled
 
             $details = "Mode=$mode; Locations=$locationSummary"
 
@@ -152,7 +153,7 @@ try {
                 'No conditions specified'
             }
 
-            $enabled = if ($null -ne $rule.Disabled) { -not $rule.Disabled } else { $true }
+            $enabled = if ([string]$rule.Disabled -in 'True', 'False') { [string]$rule.Disabled -eq 'False' }
 
             $results.Add([PSCustomObject]@{
                 ItemType = 'DlpRule'
@@ -191,7 +192,7 @@ try {
 
             $details = "${parentLabel}${contentType}Tooltip=$tooltip"
 
-            $enabled = if ($null -ne $label.Disabled) { -not $label.Disabled } else { $true }
+            $enabled = if ([string]$label.Disabled -in 'True', 'False') { [string]$label.Disabled -eq 'False' }
 
             $results.Add([PSCustomObject]@{
                 ItemType = 'SensitivityLabel'

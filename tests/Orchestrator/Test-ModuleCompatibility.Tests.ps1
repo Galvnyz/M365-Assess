@@ -26,6 +26,7 @@ Describe 'Test-ModuleCompatibility' {
         }
 
         Mock Test-ExoRuntimeSupported { $true }
+        Mock Get-Module { $null } -ParameterFilter { $Name -eq 'MicrosoftTeams' }
         Mock Write-Host { }
         Mock Write-AssessmentLog { }
         Mock Get-Module { $null } -ParameterFilter { $Name -eq 'ExchangeOnlineManagement' -and -not $ListAvailable }
@@ -75,6 +76,15 @@ Describe 'Test-ModuleCompatibility' {
             Mock Get-Module { $null } -ParameterFilter { $Name -eq 'ImportExcel' }
             Mock Install-Module { }
             Mock Write-Error { }
+        }
+
+        It 'reports missing required modules without prompting or installing during preflight' {
+            Mock Read-Host { throw 'Unexpected prompt' }
+            { Test-ModuleCompatibility -Section Identity -SectionServiceMap $sectionServiceMap -CheckOnly } |
+                Should -Throw '*Microsoft.Graph.Authentication*'
+            Should -Invoke Read-Host -Times 0 -Exactly
+            Should -Invoke Install-Module -Times 0 -Exactly
+            Should -Invoke Write-AssessmentLog -ParameterFilter { $Message -like '*Install-Module*Microsoft.Graph.Authentication*' }
         }
 
         It 'should return nothing (fatal)' {
@@ -216,6 +226,7 @@ Describe 'Test-ModuleCompatibility' {
 
     Context 'when the runtime or preloaded session is incompatible' {
         BeforeEach {
+            Mock Get-Module { $null } -ParameterFilter { $Name -eq 'Microsoft.Graph.Authentication' }
             Mock Write-Error { }
             Mock Install-Module { }
             Mock Get-Module { [PSCustomObject]@{ Version = [version]'3.10.1' } } -ParameterFilter { $Name -eq 'ExchangeOnlineManagement' -and $ListAvailable }

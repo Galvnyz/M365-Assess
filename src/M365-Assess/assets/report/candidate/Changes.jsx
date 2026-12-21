@@ -102,7 +102,7 @@ function ChangeTrend({data}) {
   const samples = data.trendOptIn === true && Array.isArray(data.trendData) ? data.trendData : [];
   if (samples.length < 2) return <div className="change-trend-note">
     {data.trendOptIn ? 'Trends require at least two saved assessments for this tenant.'
-      : 'Aggregate trends are off. Use -IncludeTrend during generation to show saved snapshots.'}
+      : 'Trend history was not included. A future report can show trends from saved assessments.'}
   </div>;
   const mix = [['pass', 'Pass'], ['warn', 'Warning'], ['fail', 'Fail'], ['review', 'Review'], ['info', 'Info'],
     ['skipped', 'Skipped'], ['unknown', 'Unknown'], ['notApplicable', 'Not applicable'], ['notLicensed', 'Not licensed']];

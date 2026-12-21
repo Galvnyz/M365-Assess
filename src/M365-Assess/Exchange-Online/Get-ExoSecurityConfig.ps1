@@ -487,16 +487,31 @@ try {
     Write-Verbose "Checking transport rules for domain whitelisting..."
     $transportRules = Get-TransportRule -ErrorAction Stop
 
-    $whitelistRules = @($transportRules | Where-Object {
-        $_.SetSCL -eq -1 -and $_.SenderDomainIs
+    # A disabled or audit-only rule cannot bypass spam filtering.
+    $candidates = @($transportRules | Where-Object {
+        $_.SetSCL -eq -1 -and $_.SenderDomainIs -and
+        $_.State -ne 'Disabled' -and $_.Mode -notin 'Audit', 'AuditAndNotify'
     })
+    $whitelistRules = @($candidates | Where-Object { $_.State -eq 'Enabled' -and $_.Mode -eq 'Enforce' })
 
-    if ($whitelistRules.Count -eq 0) {
+    if (-not $whitelistRules.Count -and $candidates.Count) {
         $settingParams = @{
             Category         = 'Transport Rules'
             Setting          = 'Domain whitelist transport rules'
-            CurrentValue     = 'None found'
-            RecommendedValue = 'No rules whitelisting domains'
+            CurrentValue     = 'Could not verify the state or mode of a potential spam bypass rule'
+            RecommendedValue = 'No enforcing rules whitelisting domains'
+            Status           = 'Unknown'
+            CheckId          = 'EXO-TRANSPORT-001'
+            Remediation      = 'Check the state and mode of rules that set SCL to -1 for sender domains.'
+        }
+        Add-Setting @settingParams
+    }
+    elseif ($whitelistRules.Count -eq 0) {
+        $settingParams = @{
+            Category         = 'Transport Rules'
+            Setting          = 'Domain whitelist transport rules'
+            CurrentValue     = 'No enforcing domain bypass rules found'
+            RecommendedValue = 'No enforcing rules whitelisting domains'
             Status           = 'Pass'
             CheckId          = 'EXO-TRANSPORT-001'
             Remediation      = 'No action needed.'

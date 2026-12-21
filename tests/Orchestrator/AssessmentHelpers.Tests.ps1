@@ -202,6 +202,17 @@ Describe 'Get-RecommendedAction' {
         . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
     }
 
+    It 'points an unsupported application role at the tenant readers, even when wrapped in a 403' {
+        $action = Get-RecommendedAction -ErrorMessage "403: The role assigned to application test-app isn't supported in this scenario."
+        $action | Should -Match 'Global Reader and Security Reader'
+    }
+
+    It 'distinguishes a missing DLP command from an uninstalled module' {
+        $action = Get-RecommendedAction -ErrorMessage "The term 'Get-DlpCompliancePolicy' is not recognized"
+        $action | Should -Match 'Purview roles'
+        $action | Should -Match 'Microsoft Exchange Online Protection'
+    }
+
     It 'should match WAM broker errors' {
         $result = Get-RecommendedAction -ErrorMessage 'WAM broker failed to authenticate'
         $result | Should -Match 'WAM broker'

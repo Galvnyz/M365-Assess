@@ -29,7 +29,6 @@ function Initialize-SecurityConfig {
     [OutputType([hashtable])]
     param()
 
-    if (-not $global:AdoptionSignals) { $global:AdoptionSignals = @{} }
     $ctx = @{
         Settings       = [System.Collections.Generic.List[PSCustomObject]]::new()
         CheckIdCounter = @{}
@@ -475,16 +474,6 @@ function Add-SecuritySetting {
         Limitations        = $Limitations
     })
 
-    # Accumulate adoption signal for Value Opportunity analysis
-    if ($CheckId) {
-        $global:AdoptionSignals[$subCheckId] = @{
-            Status       = $Status
-            Setting      = $Setting
-            CurrentValue = $CurrentValue
-            Category     = $Category
-        }
-    }
-
     # Invoke real-time progress tracking if available (set up by Show-CheckProgress.ps1)
     if ($CheckId -and (Get-Command -Name Update-CheckProgress -ErrorAction SilentlyContinue)) {
         Update-CheckProgress -CheckId $subCheckId -Setting $Setting -Status $Status
@@ -534,23 +523,22 @@ function Export-SecurityConfigReport {
 }
 
 function Get-AdoptionSignals {
-    <#
-    .SYNOPSIS
-        Returns a clone of the accumulated adoption signals.
-    .DESCRIPTION
-        Returns a thread-safe copy of the adoption signals hashtable that was
-        passively populated by Add-SecuritySetting calls during the assessment.
-        Used by the Value Opportunity collectors to determine feature adoption.
-    .EXAMPLE
-        $signals = Get-AdoptionSignals
-        $signals['ENTRA-PIM-001.1'].Status  # 'Pass' or 'Fail'
-    #>
+    # Snapshot the current collector only. Cross-collector scoring uses the
+    # finalized CSVs for one assessment, including any evidence corrections.
     [CmdletBinding()]
     [OutputType([hashtable])]
     param()
 
-    if ($global:AdoptionSignals) {
-        return $global:AdoptionSignals.Clone()
+    $signals = @{}
+    foreach ($row in $script:ActiveSecurityConfig.Settings) {
+        if ($row.CheckId) {
+            $signals[$row.CheckId] = @{
+                Status = $row.Status
+                Setting = $row.Setting
+                CurrentValue = $row.CurrentValue
+                Category = $row.Category
+            }
+        }
     }
-    return @{}
+    return $signals
 }

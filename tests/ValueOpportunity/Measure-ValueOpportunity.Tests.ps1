@@ -59,6 +59,16 @@ Describe 'Measure-ValueOpportunity' {
         $idCat.Adopted | Should -Be 1
     }
 
+    It 'excludes unverified licensed features from rates, gaps and recommendations' {
+        $adoption = $script:mockAdoption | ForEach-Object { $_.PSObject.Copy() }
+        ($adoption | Where-Object FeatureId -eq f2).AdoptionState = 'Unknown'
+        $result = Measure-ValueOpportunity -LicenseUtilization $script:mockLicense -FeatureAdoption $adoption -FeatureReadiness $script:mockReadiness -FeatureMap $script:mockFeatureMap
+        $result.UnknownFeatureCount | Should -Be 1
+        $result.GapCount | Should -Be 0
+        $result.OverallAdoptionPct | Should -Be 100
+        $result.Roadmap['Medium'].Count | Should -Be 0
+    }
+
     It 'Should produce roadmap with only licensed not-adopted features' {
         $result = Measure-ValueOpportunity -LicenseUtilization $script:mockLicense -FeatureAdoption $script:mockAdoption -FeatureReadiness $script:mockReadiness -FeatureMap $script:mockFeatureMap
         # f2 is licensed + NotAdopted + Medium effort

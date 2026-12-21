@@ -282,7 +282,6 @@
   .ca-matrix button[data-ca] {font-size:.8rem;padding:.4rem;gap:.3rem}
 }
 @media(max-width:52em) {
-  .nav-layout nav a[href="#conditional-access"] {grid-row:3;grid-column:1/-1}
   .ca-compare,.ca-policy .ex-pairs>div {grid-template-columns:minmax(0,1fr)}
   .ca-scope {grid-template-columns:repeat(2,minmax(0,1fr))}
   .ca-matrix table,.ca-matrix tbody {display:block}
@@ -306,7 +305,6 @@
   .ca-page .tabs {gap:0 .9rem}
 }
 @media(max-width:26em) {
-  :root[data-text-scale]:not([data-text-scale=normal]) .nav-layout nav a[href="#conditional-access"] {grid-row:4}
   .ca-inventory .ca-policy>summary {grid-template-columns:minmax(0,1fr)}
   .ca-inventory .ca-exclusion-count {grid-column:1;grid-row:auto;padding-left:calc(17px + .5rem)}
   .ca-matrix td {display:flex;flex-direction:column;justify-content:flex-end}

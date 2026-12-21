@@ -107,6 +107,8 @@ function Get-RecommendedAction {
     param([string]$ErrorMessage)
 
     $actionPatterns = @(
+        @{ Pattern = 'role assigned to application .*?(?:isn.t|is not) supported'; Action = 'Check the enterprise application in this tenant for Global Reader and Security Reader or equivalent workload access. Verify Exchange.ManageAsApp on the correct resource. Reconnect after changes propagate.' }
+        @{ Pattern = 'Get-(?:DlpCompliancePolicy|DlpComplianceRule|Label(?:Policy)?|RetentionCompliancePolicy)\b.*(?:not recognized|not available|not found)'; Action = 'Verify that the Purview session exposes this command. Check Purview roles, licensing and, for app-only access, Exchange.ManageAsApp on Microsoft Exchange Online Protection.' }
         # More specific than the generic WAM pattern below — the GCC High Power BI
         # failure carries both "WAM Error" and the redirect-uri text, so this must
         # be matched first to point the user at the sovereign portal (#943).
@@ -596,4 +598,37 @@ function Resolve-AssessmentSection {
         if ($name -ne 'All' -and $expanded -notcontains $name) { $expanded.Add($name) }
     }
     return $expanded.ToArray()
+}
+
+
+function Disconnect-AssessmentService {
+    [CmdletBinding(SupportsShouldProcess)]
+    param([string[]]$Services)
+
+    if (-not $Services -or -not $PSCmdlet.ShouldProcess(($Services -join ', '), 'Disconnect assessment services')) { return }
+    foreach ($svc in $Services) {
+        try {
+            switch ($svc) {
+                'Graph' {
+                    Disconnect-MgGraph -ErrorAction Stop | Out-Null
+                    Write-AssessmentLog -Level INFO -Message "Disconnected from Microsoft Graph."
+                }
+                'ExchangeOnline' {
+                    Disconnect-ExchangeOnline -Confirm:$false -ErrorAction Stop | Out-Null
+                    Write-AssessmentLog -Level INFO -Message "Disconnected from Exchange Online."
+                }
+                'Purview' {
+                    Disconnect-ExchangeOnline -Confirm:$false -ErrorAction Stop | Out-Null
+                    Write-AssessmentLog -Level INFO -Message "Disconnected from Purview."
+                }
+                'Teams' {
+                    Disconnect-MicrosoftTeams -Confirm:$false -ErrorAction Stop | Out-Null
+                    Write-AssessmentLog -Level INFO -Message "Disconnected from Microsoft Teams."
+                }
+            }
+        }
+        catch {
+            Write-AssessmentLog -Level WARN -Message "Failed to disconnect $svc`: $($_.Exception.Message)"
+        }
+    }
 }

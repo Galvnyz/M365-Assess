@@ -20,39 +20,80 @@ const ReportDelivery = (() => {
     setTimeout(() => URL.revokeObjectURL(link.href), 30000);
   }
 
+  // Assessment logs have a local timestamp, while some reports use ISO.
+  // Keep the recorded calendar day even when the reader is in another zone.
+  function assessmentDay(model) {
+    const raw = model.data.assessedAt;
+    if (typeof raw !== 'string') return '';
+    const match = /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}:\d{2}:\d{2}(?:\.\d+)?)(Z|[+-]\d\d:\d\d)?)?$/.exec(raw);
+    if (!match || match[1].startsWith('0000-')) return '';
+    const [,day,time = '00:00:00',zone = 'Z'] = match;
+    return Number.isFinite(ReportModel.decisionTime(day + 'T' + time + zone)) ? day : '';
+  }
+  function briefName(model) {
+    const day = assessmentDay(model);
+    return day ? 'Assessment-Brief-' + day + '.html' : 'Assessment-Brief.html';
+  }
+
   function summary(model) {
+    const day = assessmentDay(model);
     const {totals, collection} = model;
     const ratio = rate => rate.denominator
-      ? rate.percent + '% <small>' + rate.numerator + ' of ' + rate.denominator + '</small>' : 'Unavailable';
-    const limited = collection.state !== 'Complete';
+      ? rate.percent + '% <small>' + rate.numerator + ' of ' + rate.denominator + ' passed</small>' : 'Unavailable';
+    const coverageNote = collection.state === 'Complete' ? 'Collection was complete for the selected scope.' :
+      collection.state === 'Incomplete' ? 'Collection was incomplete. Scores reflect only the available evidence.' :
+        'Collection coverage could not be confirmed. Verify which services were assessed.';
     const urgent = model.open.filter(row => row.severity === 'critical').length;
-    const hunt = ReportBriefing.hunt(model);
+    const {hunt, priorities, collectorGaps} = ReportBriefing.project(model);
     const indicators = hunt.hits.length;
-    // Only counts, computed rates and fixed copy. Never insert tenant or collector text.
+    const topics = priorities.map(group => {
+      const topic = BriefPriorities.publicTopic(group);
+      if (!topic) return '';
+      const timing = BriefPriorities.timing(group.rows);
+      return '<li><b>' + topic[0] + '</b> · ' + briefCheckCount(group.rows.length) + ' · ' + timing +
+        '<br>' + topic[1] + '</li>';
+    }).join('');
+    const {counts, lanes} = totals;
+    const open = BriefPriorities.breakdown(model.open);
+    const coverage = [
+      counts.Unknown && counts.Unknown + ' unknown', counts.Skipped && counts.Skipped + ' skipped',
+      counts.NotLicensed && counts.NotLicensed + ' not licensed',
+      counts.NotApplicable && counts.NotApplicable + ' not applicable',
+    ].filter(Boolean).join(' · ');
+    // Only a validated day, counts, computed rates and fixed copy. Never insert tenant or collector text.
     return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
       '<title>Security assessment summary</title><style>' +
-      '@page{margin:16mm}body{font:16px/1.5 system-ui;margin:auto;max-width:44rem;padding:2rem;color:#18293b}' +
-      'h1{line-height:1.15}h2{font-size:1.1rem;margin:1.4rem 0 .4rem}p{margin:.5rem 0}strong{font-size:1.5rem}' +
-      'small{font-size:.9rem;font-weight:400}section{padding:1rem 0;border-block:1px solid #b6c4cc;display:flex;gap:2rem;flex-wrap:wrap}' +
-      '@media print{body{font-size:11pt;padding:0}h1{font-size:20pt}section{break-inside:avoid}}</style></head><body>' +
-      '<small>EXECUTIVE BRIEF</small><h1>Security assessment summary</h1>' +
+      '@page{margin:16mm}body{font:16px/1.5 system-ui;margin:auto;max-width:46rem;padding:clamp(1rem,4vw,3rem);color:#243b51}' +
+      'main{border-top:5px solid #106b68;padding-top:1rem}h1,h2,b{color:#142e46}h1{font-size:2rem;line-height:1.15;margin:.5rem 0}' +
+      'h2{font-size:1.15rem;margin:1.3rem 0 .25rem}p{margin:.4rem 0}strong{display:block;font-size:1.65rem;color:#08605d}' +
+      'small{font-size:.88rem;font-weight:400;color:#425b70}main>small{letter-spacing:.1em;font-weight:700;color:#08605d}' +
+      'section{margin-top:1rem;padding:1rem;background:#edf6f5;display:grid;gap:1rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr))}' +
+      'ul{list-style:none;margin:0;padding:0}li{padding:.55rem 0;border-bottom:1px solid #d5e0e4}footer{margin-top:1rem}' +
+      '@media print{html{font-size:13px}body{font-size:10pt;padding:0;max-width:none}h1{font-size:20pt}h2{margin-top:.8rem}section{border-block:1px solid #98aeb7}li{break-inside:avoid}}</style></head><body><main>' +
+      '<small>EXECUTIVE BRIEF · ' + (day ? 'Assessed on <time datetime="' + day + '">' + day + '</time>' : 'Assessment date unavailable') +
+      '</small><h1>Microsoft 365 security assessment</h1>' +
       (model.data.reportExtras?.run?.quickScan ? '<p>Quick Scan · Critical and high severity only.</p>' : '') +
       (collection.sections.label ? '<p>' + collection.sections.label + '.</p>' : '') +
-      '<p>' + totals.total + ' configuration observations · ' + totals.unavailable + ' unavailable · ' +
-      totals.counts.NotApplicable + ' outside applicability</p>' +
+      '<p><b>' + totals.total + ' configuration ' + (totals.total === 1 ? 'check' : 'checks') + '</b><br>' +
+      totals.scored + ' scored · ' + counts.Review + ' for manual review · ' + counts.Info + ' informational · ' +
+      totals.unassessed + ' unassessed' + (totals.other ? ' · ' + totals.other + ' other' : '') + '</p>' +
       '<section><div>Observed pass rate<br><strong>' + ratio(totals.observed) +
-      '</strong></div><div>Readiness<br><strong>' + ratio(totals.readiness) + '</strong></div></section>' +
-      '<p>Pass rates cover measured checks. Readiness also includes checks requiring manual review.</p>' +
-      '<h2>Open work</h2><p>' + totals.open + ' items after active decisions, including ' + urgent + ' rated critical.</p>' +
-      '<p>Now ' + totals.lanes.now + ' · Next ' + totals.lanes.soon + ' · Later ' + totals.lanes.later + '</p>' +
-      '<h2>Separate investigation</h2><p>' + (hunt.state === 'inconclusive' ? 'Investigation results were inconclusive. Check collection coverage.' : model.indicators.length ?
-        indicators + ' flagged results in ' + model.indicators.length + ' indicator checks. Review collection limits in the full assessment.' :
-        'No investigation results were provided.') + '</p><h2>Collection coverage</h2><p>' +
-      (limited ? 'Collection was incomplete or could not be confirmed. Review the collection details in the full assessment.' :
-        'Collection was reported complete for the selected scope.') + '</p><h2>Next review</h2><p>' +
+      '</strong></div><div>Pass rate with reviews<br><strong>' + ratio(totals.readiness) + '</strong></div></section>' +
+      '<p>The first rate counts passes, failures and warnings. The second includes manual reviews without counting them as passes.</p>' +
+      '<h2>Collection coverage</h2><p>' + coverageNote + '</p>' +
+      (collectorGaps ? '<p><b>Collectors</b> · ' + collectorGaps + '</p>' : '') +
+      (coverage ? '<p><b>Unassessed checks</b> · ' + coverage + '</p>' : '') +
+      '<h2>Open work</h2><p><b>' + briefCheckCount(totals.open) + ' open</b> · ' + urgent + ' rated critical' +
+      (open ? '<br>' + open : '') + '</p><p>' +
+      'Now ' + lanes.now + ' · Next ' + lanes.soon + ' · Later ' + lanes.later + '</p>' +
+      (topics ? '<h2>Where to start</h2><ul>' + topics + '</ul>' : '') +
+      (hunt.state !== 'absent' ? '<h2>Separate investigation</h2><p>' + (hunt.state === 'inconclusive' ? 'Investigation results were inconclusive. Check collection coverage.' :
+        indicators + ' flagged results in ' + model.indicators.length + ' indicator checks. Review collection limits in the full assessment.') + '</p>' : '') +
+      (hunt.state === 'absent' ? '<p>No compromise investigation results were included.</p>' : '') +
+      '<h2>Next steps</h2><p>' +
       (indicators ? 'Review flagged activity with the security team. ' : '') +
-      (limited ? 'Verify missing evidence. ' : '') + (totals.open ? 'Assign the highest-priority open work and verify remediation.' :
-        'Confirm the scope and review existing decisions.') + '</p><p><small>Point-in-time assessment of the selected scope. This summary does not certify compliance.</small></p></body></html>';
+      (totals.open ? 'Assign an owner to each priority. Confirm the findings, agree on changes and repeat the affected checks.' :
+        'Confirm the scope and review existing decisions.') + '</p><footer><small>These results reflect the selected scope at the time of assessment. They do not certify compliance.</small></footer></main></body></html>';
   }
 
   function copyDocument(doc, {overrides = {}, decisions, preferences, model}, finalized) {
@@ -128,7 +169,7 @@ const ReportDelivery = (() => {
     if (hex !== String(sha256).toLowerCase()) throw Error('Attachment mismatch');
     save(fileName,bytes,book ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' : 'application/json');
   }
-  return {boundary, save, summary, copyDocument, roadmap, actionCsv, original, initial:{theme:({dark:'neon',light:'saas',contrast:'high-contrast'})[appearance.defaults.mode] || 'neon',
+  return {boundary, save, summary, briefName, copyDocument, roadmap, actionCsv, original, initial:{theme:({dark:'neon',light:'saas',contrast:'high-contrast'})[appearance.defaults.mode] || 'neon',
     mode:appearance.defaults.mode, density:appearance.defaults.density}};
 })();
 
@@ -172,14 +213,14 @@ function DeliveryMenu(props) {
       <h2>Export report</h2>
       {privateRun && <strong className="shell-warning">Full copies retain embedded source records and exports. Keep these files private.</strong>}
       {lightweight && <p>Lightweight copies include all findings. Source files and exports stay separate. Keep these files private.</p>}
+      <h3>Share a summary</h3>
+      <p>One page of aggregate results, priority areas and coverage limits. It excludes source records, account names and notes.</p>
+      <button className="btn" onClick={() => ReportDelivery.save(ReportDelivery.briefName(model), ReportDelivery.summary(model))}>Executive brief</button>
       <h3>Continue working</h3>
       <p>Working copies include your notes, assignments, decisions and preferences. Finalize keeps check decisions, visibility and lane changes. It removes private SharePoint tasks and approvals. Hidden content remains in the file.</p>
       {blocked && <p role="alert">Cannot save copies with unverified private content.</p>}
       <div className="flex"><button className="btn primary" disabled={blocked} onClick={() => saveCopy(false)}>Save working copy</button>
         <button className="btn" disabled={blocked} onClick={() => saveCopy(true)}>Finalize</button></div>
-      <h3>Share a summary</h3>
-      <p>One page of aggregate results and coverage warnings, without source records or account names.</p>
-      <button className="btn" onClick={() => ReportDelivery.save('Assessment-Brief.html', ReportDelivery.summary(model))}>Executive brief</button>
       <h3>Download data</h3>
       <div className="flex">
         {route.view === 'explore' && <button className="btn" onClick={() => ReportExplore.download(scope())}>Filtered CSV</button>}

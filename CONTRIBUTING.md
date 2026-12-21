@@ -34,6 +34,10 @@ Thanks for your interest in contributing! This project often benefits from commu
 2. Follow the existing pattern: accept `-OutputPath`, return objects to the pipeline
 3. Register the collector in `Invoke-M365Assessment.ps1` under the appropriate section
 
+### Updating consent and permissions
+
+Edit the source in `src/M365-Assess/Setup` or the standalone wrapper in `scripts/ConsentHelper.template.ps1.txt`. Run `./scripts/Build-ConsentHelper.ps1` to regenerate `Setup/Add-M365AssessmentPermissions.txt`. Run `./scripts/Build-PermissionsMatrix.ps1` after changing permission definitions or section maps. Commit both generated files with their source changes.
+
 ### Branding
 
 Use the [brand guide](docs/brand/README.md) to update the source artwork, PowerShell Gallery icon and README banners. For client reports, see the [white-label options](docs/user/REPORT-USER-GUIDE.md#white-label).

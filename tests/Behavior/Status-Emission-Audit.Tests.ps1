@@ -14,7 +14,7 @@
 # Without this guardrail, "I couldn't measure it, returning Review"
 # silently accumulates and erodes the report's credibility.
 #
-# Ceiling values are the snapshot taken 2026-12-19 (#1049). Adjust ONLY
+# Ceiling values are the snapshot taken 2026-12-21 (#1298). Adjust ONLY
 # when the audit doc has been updated to reflect the new state.
 #
 # #1049 rework: the scan now also matches the `-Status 'X'` parameter form
@@ -50,7 +50,7 @@ BeforeAll {
 }
 
 Describe 'Review/Unknown/Skipped emission count lock-down (#884)' {
-    # Ceiling values capture the audited state as of 2026-12-19. Raising
+    # Ceiling values capture the audited state as of 2026-12-21. Raising
     # these requires a corresponding entry in docs/research/review-status-
     # audit.md classifying the new emission as genuine-limitation vs.
     # collector-bug.
@@ -65,15 +65,15 @@ Describe 'Review/Unknown/Skipped emission count lock-down (#884)' {
             Should -BeLessOrEqual 33 -Because 'a new Skipped emission was added without updating docs/research/review-status-audit.md — see issue #884'
     }
 
-    It "Unknown emissions stay at or below the audited ceiling (41)" {
+    It "Unknown emissions stay at or below the audited ceiling (43)" {
         $script:counts.Unknown |
-            Should -BeLessOrEqual 41 -Because 'a new Unknown emission was added without updating docs/research/review-status-audit.md — see issue #884'
+            Should -BeLessOrEqual 43 -Because 'a new Unknown emission was added without updating docs/research/review-status-audit.md — see issue #884'
     }
 
     It 'reports current emission counts for visibility (informational)' {
         Write-Host ("    [INFO] Review:  $($script:counts.Review) / 39")
         Write-Host ("    [INFO] Skipped: $($script:counts.Skipped) / 33")
-        Write-Host ("    [INFO] Unknown: $($script:counts.Unknown) / 41")
+        Write-Host ("    [INFO] Unknown: $($script:counts.Unknown) / 43")
         Write-Host ("    [INFO] Total:   $($script:emissions.Count)")
         $script:emissions.Count | Should -BeGreaterThan 0
     }

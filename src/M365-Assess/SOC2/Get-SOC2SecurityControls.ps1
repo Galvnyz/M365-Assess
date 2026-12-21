@@ -4,7 +4,7 @@
 .DESCRIPTION
     Evaluates Microsoft 365 tenant settings against SOC 2 Trust Service Criteria for
     the Security principle. Checks Conditional Access policies, MFA enforcement,
-    admin role assignments, audit logging, and Defender alert configurations.
+    admin role assignments, audit logging, and Defender alert activity.
 
     All operations are strictly read-only (Get-* cmdlets and Graph GET requests only).
     Maps each check to an AICPA SOC 2 Trust Service Criterion reference.
@@ -15,6 +15,8 @@
     Requires Microsoft Graph connection with the following scopes:
     Policy.Read.All, RoleManagement.Read.Directory, SecurityEvents.Read.All,
     AuditLog.Read.All, User.Read.All, Reports.Read.All
+.PARAMETER AuditConfigEvidence
+    Exchange Online audit ingestion evidence captured before connecting to Purview.
 .PARAMETER OutputPath
     Optional path to export results as CSV. If not specified, results are returned
     to the pipeline.
@@ -35,7 +37,9 @@
 param(
     [Parameter()]
     [ValidateNotNullOrEmpty()]
-    [string]$OutputPath
+    [string]$OutputPath,
+    [Parameter()]
+    [PSCustomObject]$AuditConfigEvidence
 )
 . (Join-Path -Path $PSScriptRoot -ChildPath '../Common/Invoke-SafeGraphRequest.ps1')
 
@@ -329,130 +333,66 @@ catch {
 # ------------------------------------------------------------------
 # S-06: Unified Audit Log Enabled (CC7.1)
 # ------------------------------------------------------------------
+. (Join-Path $PSScriptRoot '../Common/Get-ExoAuditConfig.ps1')
 try {
-    Write-Verbose "S-06: Checking Unified Audit Log status..."
-    # This requires EXO connection — attempt via Graph audit log query as fallback
-    $ualEnabled = $null
-
-    # Try EXO cmdlet first
-    try {
-        $null = Get-Command -Name Get-AdminAuditLogConfig -ErrorAction Stop
-        $auditConfig = Get-AdminAuditLogConfig -ErrorAction Stop
-        $ualEnabled = $auditConfig.UnifiedAuditLogIngestionEnabled
-    }
-    catch {
-        Write-Verbose "EXO cmdlet not available, attempting Graph-based audit log check..."
-        # If we can query audit logs via Graph, UAL is likely enabled
-        try {
-            $testAudit = Invoke-SafeGraphRequest -FirstPageOnly -ExpectCollection -Method GET -Uri '/v1.0/auditLogs/directoryAudits?$top=1' -ErrorAction Stop
-            if ($null -ne $testAudit['value']) {
-                $ualEnabled = $true
-            }
-        }
-        catch {
-            Write-Verbose "Could not verify UAL via Graph: $_"
-        }
-    }
-
-    $currentValue = if ($null -eq $ualEnabled) {
-        'Unable to determine (requires EXO connection or AuditLog.Read.All scope)'
-    } elseif ($ualEnabled) {
-        'Enabled'
+    # Directory audit events and the Purview version of the cmdlet cannot
+    # establish Exchange Online unified audit ingestion.
+    $audit = if ($PSBoundParameters.ContainsKey('AuditConfigEvidence')) {
+        $AuditConfigEvidence
     } else {
-        'Disabled'
+        Get-ExoAuditConfig -ExpectedTenantId (Get-MgContext -ErrorAction Stop).TenantId
     }
-
-    $status = if ($null -eq $ualEnabled) { 'Review' } elseif ($ualEnabled) { 'Pass' } else { 'Fail' }
-
-    Add-ControlResult -TrustPrinciple 'Security' -TSCReference 'CC7.1' -ControlId 'S-06' `
-        -ControlName 'Unified Audit Log Enabled' `
-        -CurrentValue $currentValue -ExpectedValue 'Enabled' `
-        -Status $status -Severity 'Critical' `
-        -Evidence "UAL ingestion enabled: $ualEnabled" `
-        -Remediation 'Enable audit logging: Set-AdminAuditLogConfig -UnifiedAuditLogIngestionEnabled $true'
+    if ($audit.Error -or $audit.Enabled -isnot [bool] -or -not $audit.Source -or -not $audit.CollectedAt) {
+        throw 'No authoritative Exchange Online audit evidence.'
+    }
+    $status = if ($audit.Enabled) { 'Pass' } else { 'Fail' }
+    $currentValue = if ($audit.Enabled) { 'Enabled' } else { 'Disabled' }
+    $auditEvidence = "$($audit.Source) at $($audit.CollectedAt)"
 }
 catch {
-    Write-Warning "S-06: Failed to check audit log status: $_"
-    Add-ControlResult -TrustPrinciple 'Security' -TSCReference 'CC7.1' -ControlId 'S-06' `
-        -ControlName 'Unified Audit Log Enabled' `
-        -CurrentValue "Error: $_" -ExpectedValue 'UAL enabled' `
-        -Status 'Error' -Severity 'Critical'
+    $status = 'Review'
+    $currentValue = 'Unable to verify through Exchange Online'
+    $auditEvidence = 'Confirm UnifiedAuditLogIngestionEnabled in Exchange Online PowerShell.'
 }
+$action = switch ($status) {
+    'Review' { $auditEvidence }
+    'Fail'   { 'Verify and enable unified auditing in Exchange Online.' }
+    'Pass'   { 'No action needed.' }
+}
+Add-ControlResult -TrustPrinciple 'Security' -TSCReference 'CC7.1' -ControlId 'S-06' `
+    -ControlName 'Unified Audit Log Enabled' -CurrentValue $currentValue -ExpectedValue 'Enabled' `
+    -Status $status -Severity 'Critical' -Evidence $auditEvidence -Remediation $action
 
 # ------------------------------------------------------------------
-# S-07: Defender Alert Policies Active (CC7.1)
-# ------------------------------------------------------------------
-try {
-    Write-Verbose "S-07: Checking Defender alert policies..."
-    # Existence check: one page is enough; following nextLink pages through every alert (#1074)
-    $alerts = Invoke-SafeGraphRequest -FirstPageOnly -ExpectCollection -Method GET -Uri '/v1.0/security/alerts_v2?$top=10' -ErrorAction Stop
-    $alertList = @(if ($alerts -and $alerts['value']) { @($alerts['value']) } else { @() })
-
-    $currentValue = if ($alertList.Count -gt 0) {
-        "$($alertList.Count)+ alerts found (threat detection active)"
-    } else {
-        'No alerts found (may indicate no threat detection or clean environment)'
-    }
-
-    # Having alerts available means the system is monitoring — even 0 alerts can be fine
-    $status = 'Pass'
-
-    Add-ControlResult -TrustPrinciple 'Security' -TSCReference 'CC7.1' -ControlId 'S-07' `
-        -ControlName 'Defender Alert Policies Active' `
-        -CurrentValue $currentValue -ExpectedValue 'Defender alerts accessible and monitoring active' `
-        -Status $status -Severity 'High' `
-        -Evidence "Alert API accessible; alerts returned: $($alertList.Count)" `
-        -Remediation 'Review alert policies in Microsoft Defender portal > Policies & rules > Alert policy.'
-}
-catch {
-    Write-Warning "S-07: Failed to check Defender alerts: $_"
-    $errorMsg = "$_"
-    # Distinguish between permission issues and actual failures
-    $status = if ($errorMsg -match 'Forbidden|403|Authorization') { 'Review' } else { 'Error' }
-    Add-ControlResult -TrustPrinciple 'Security' -TSCReference 'CC7.1' -ControlId 'S-07' `
-        -ControlName 'Defender Alert Policies Active' `
-        -CurrentValue "Error: $errorMsg" -ExpectedValue 'Defender alerts active' `
-        -Status $status -Severity 'High' `
-        -Remediation 'Ensure SecurityEvents.Read.All or SecurityAlert.Read.All scope is granted.'
-}
-
-# ------------------------------------------------------------------
-# S-08: Alerts Are Triaged and Responded To (CC7.2)
+# S-07 and S-08 use the same alert sample. Historical alerts demonstrate
+# detection activity but cannot establish the current state of alert policies.
 # ------------------------------------------------------------------
 try {
-    Write-Verbose "S-08: Checking alert triage activity..."
-    $resolvedAlerts = Invoke-SafeGraphRequest -FirstPageOnly -Method GET -Uri "/v1.0/security/alerts_v2?`$filter=status ne 'new'&`$top=10" -ErrorAction Stop
-    $null = $resolvedAlerts  # Response used only to confirm API access; counts derived from allAlerts below
-
-    $allAlerts = Invoke-SafeGraphRequest -ExpectCollection -Method GET -Uri '/v1.0/security/alerts_v2?$top=50' -ErrorAction Stop
-    $allList = @(if ($allAlerts -and $allAlerts['value']) { @($allAlerts['value']) } else { @() })
-    $newCount = @($allList | Where-Object { $_['status'] -eq 'new' }).Count
-    $triagedCount = $allList.Count - $newCount
-
-    $currentValue = if ($allList.Count -eq 0) {
-        'No alerts to triage (clean environment)'
-    } elseif ($triagedCount -gt 0) {
-        "$triagedCount of $($allList.Count) alerts triaged (resolved/inProgress)"
-    } else {
-        "0 of $($allList.Count) alerts triaged — all alerts in 'new' status"
-    }
-
-    $status = if ($allList.Count -eq 0) { 'Pass' } elseif ($triagedCount -gt 0) { 'Pass' } else { 'Fail' }
-
-    Add-ControlResult -TrustPrinciple 'Security' -TSCReference 'CC7.2' -ControlId 'S-08' `
-        -ControlName 'Alerts Are Triaged and Responded To' `
-        -CurrentValue $currentValue -ExpectedValue 'Evidence of alert triage activity' `
-        -Status $status -Severity 'Medium' `
-        -Evidence "Total alerts sampled: $($allList.Count); Triaged: $triagedCount; New: $newCount" `
-        -Remediation 'Regularly review and triage security alerts in Microsoft Defender portal.'
+    $alerts = Invoke-SafeGraphRequest -FirstPageOnly -ExpectCollection -Method GET -Uri '/v1.0/security/alerts_v2?$top=50' -ErrorAction Stop
+    $sample = @($alerts['value'] | Where-Object { $_.id })
+    $total = $sample.Count
+    $triaged = @($sample | Where-Object { $_.status -in 'resolved', 'inProgress' }).Count
+    $new = @($sample | Where-Object { $_.status -eq 'new' }).Count
+    $detectionStatus = if ($total) { 'Pass' } else { 'Review' }
+    $detection = if ($total) { "$total alerts observed in the sample" } else { 'No alerts available to confirm detection activity' }
+    $triageStatus = if ($triaged) { 'Pass' } elseif ($total -and $new -eq $total) { 'Fail' } else { 'Review' }
+    $triage = if ($total) { "$triaged of $total alerts resolved or in progress" } else { 'No alerts available to verify triage' }
+    $evidence = "Sampled: $total. Resolved or in progress: $triaged. New: $new. Other or unknown: $($total - $new - $triaged)."
 }
 catch {
-    Write-Warning "S-08: Failed to check alert triage: $_"
-    Add-ControlResult -TrustPrinciple 'Security' -TSCReference 'CC7.2' -ControlId 'S-08' `
-        -ControlName 'Alerts Are Triaged and Responded To' `
-        -CurrentValue "Error: $_" -ExpectedValue 'Alert triage evidence' `
-        -Status 'Error' -Severity 'Medium'
+    Write-Warning "Could not read Defender alerts: $_"
+    $detectionStatus = $triageStatus = if ("$_" -match 'Forbidden|403|Authorization') { 'Review' } else { 'Error' }
+    $detection = $triage = 'Unable to read Defender alerts'
+    $evidence = 'Verify access to Microsoft Graph security/alerts_v2.'
 }
+Add-ControlResult -TrustPrinciple 'Security' -TSCReference 'CC7.1' -ControlId 'S-07' `
+    -ControlName 'Defender Alert Activity Observed' -CurrentValue $detection `
+    -ExpectedValue 'Evidence of threat detection activity' -Status $detectionStatus -Severity 'High' `
+    -Evidence $evidence -Remediation 'Verify current alert policies and monitoring coverage in Microsoft Defender.'
+Add-ControlResult -TrustPrinciple 'Security' -TSCReference 'CC7.2' -ControlId 'S-08' `
+    -ControlName 'Alerts Are Triaged and Responded To' -CurrentValue $triage `
+    -ExpectedValue 'Evidence of alert triage activity' -Status $triageStatus -Severity 'Medium' `
+    -Evidence $evidence -Remediation 'Review alert status and triage records in Microsoft Defender.'
 
 # ------------------------------------------------------------------
 # Output results

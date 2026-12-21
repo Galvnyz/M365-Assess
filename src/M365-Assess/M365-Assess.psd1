@@ -80,6 +80,7 @@
         'Orchestrator\Invoke-AssessmentGate.ps1'
         'Orchestrator\Send-AssessmentAlert.ps1'
         'Common\SecurityConfigHelper.ps1'
+        'Common\PurviewPolicy.ps1'
         'Common\Invoke-SafeGraphRequest.ps1'
         'Common\Invoke-GraphReadBatch.ps1'
         'Common\Connect-Service.ps1'

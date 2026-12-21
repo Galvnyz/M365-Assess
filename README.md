@@ -46,7 +46,7 @@ The default run covers the tenant, Entra ID, licensing, Exchange Online, Intune,
 Invoke-M365Assessment -TenantId 'contoso.onmicrosoft.com' -Section Identity,Email
 ```
 
-Use `-DryRun` to preview the selected collectors and permissions without connecting. See [available sections](https://github.com/Galvnyz/M365-Assess/wiki/Running-an-Assessment#available-sections), [authentication options](https://github.com/Galvnyz/M365-Assess/wiki/Authentication) and [required permissions](https://github.com/Galvnyz/M365-Assess/wiki/Permissions).
+Use `-DryRun` to preview the selected collectors and permissions without connecting. Use `-PreflightOnly` with the same credentials and sections as your planned run to check access before collecting data. See [available sections](https://github.com/Galvnyz/M365-Assess/wiki/Running-an-Assessment#available-sections), [authentication options](https://github.com/Galvnyz/M365-Assess/wiki/Authentication) and [required permissions](https://github.com/Galvnyz/M365-Assess/wiki/Permissions).
 
 ## Explore the report
 

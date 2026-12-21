@@ -6,15 +6,15 @@
     API permission through a single admin consent link, instead of running
     setup first. For that, the app's manifest must list the permissions in
     requiredResourceAccess. This script builds that block from the same
-    permission list Grant-M365AssessConsent uses (PermissionDefinitions.ps1):
-    the Microsoft Graph application permissions, the three Office 365 Exchange
-    Online roles and Purview.ApplicationAccess.
+    permission list Grant-M365AssessConsent uses (PermissionDefinitions.ps1).
+    It includes Microsoft Graph application permissions and a separate
+    Exchange.ManageAsApp grant for each PowerShell connection, Exchange Online
+    and Security & Compliance (Microsoft Purview).
 
-    Permission IDs are looked up on the resource service principals in the
-    tenant you are connected to. They are the same in every tenant, so any
-    Graph session that can read service principals works (for example an
-    existing M365-Assess app-only connection with Application.Read.All).
-    The script only reads; it changes nothing.
+    Use a Graph session with Application.Read.All in a tenant that exposes all
+    three resource service principals. The script reads their enabled application
+    roles and checks the Exchange role IDs before writing the file. It does
+    not change the tenant.
 
     Paste the output into the app registration's Manifest, replacing the
     existing "requiredResourceAccess" value. Directory roles and Exchange role
@@ -44,39 +44,41 @@ if (-not (Get-MgContext)) {
     throw 'Connect to Microsoft Graph first (any tenant), for example: Connect-MgGraph -Scopes Application.Read.All'
 }
 
-# Resource apps and the application roles the assessment needs on each.
+# Exchange and Security & Compliance use the same role name on different resources.
 $resources = @(
     [PSCustomObject]@{
         Name  = 'Microsoft Graph'
         AppId = '00000003-0000-0000-c000-000000000000'
-        Roles = @($script:RequiredGraphPermissions | ForEach-Object { $_.Name })
+        Roles = @($script:RequiredGraphPermissions | Sort-Object -Property { $_.Name } -Unique)
     }
-    [PSCustomObject]@{
-        Name  = 'Office 365 Exchange Online'
-        AppId = '00000002-0000-0ff1-ce00-000000000000'
-        Roles = @('Exchange.ManageAsApp', 'Organization.Read.All', 'MailboxSettings.Read')
-    }
-    [PSCustomObject]@{
-        Name  = 'Microsoft Purview'
-        AppId = '73c2949e-da2d-457a-9607-fcc665198967'
-        Roles = @('Purview.ApplicationAccess')
+    foreach ($permission in $script:RequiredServicePermissions) {
+        [PSCustomObject]@{
+            Name  = $permission.Resource
+            AppId = $permission.AppId
+            Roles = @($permission)
+        }
     }
 )
 
 $missing = [System.Collections.Generic.List[string]]::new()
 $requiredResourceAccess = foreach ($resource in $resources) {
-    $resourceSp = Get-MgServicePrincipal -Filter "appId eq '$($resource.AppId)'" | Select-Object -First 1
+    $resourceSp = Get-MgServicePrincipal -Filter "appId eq '$($resource.AppId)'" -Property AppId,AppRoles | Select-Object -First 1
     if (-not $resourceSp) {
-        $missing.Add("$($resource.Name) (service principal not found in this tenant)")
+        $missing.Add("$($resource.Name) ($($resource.AppId)) service principal not found in this tenant")
         continue
     }
-    $access = foreach ($roleName in ($resource.Roles | Sort-Object -Unique)) {
-        $appRole = $resourceSp.AppRoles | Where-Object { $_.Value -eq $roleName -and $_.AllowedMemberTypes -contains 'Application' } | Select-Object -First 1
-        if (-not $appRole) {
-            $missing.Add("$($resource.Name): $roleName")
+    $access = foreach ($role in $resource.Roles) {
+        $roleId = $role['RoleId']
+        $matchesForRole = @($resourceSp.AppRoles | Where-Object {
+            $_.Value -eq $role.Name -and $_.IsEnabled -and $_.AllowedMemberTypes -contains 'Application' -and
+                $_.Id -and (-not $roleId -or $_.Id -eq $roleId)
+        })
+        if ($matchesForRole.Count -ne 1) {
+            $expected = if ($roleId) { "$($role.Name) ($roleId)" } else { $role.Name }
+            $missing.Add("$($resource.Name) expected one enabled application role for $expected, found $($matchesForRole.Count)")
             continue
         }
-        [ordered]@{ id = [string]$appRole.Id; type = 'Role' }
+        [ordered]@{ id = [string]$matchesForRole[0].Id; type = 'Role' }
     }
     [ordered]@{
         resourceAppId  = $resource.AppId

@@ -217,7 +217,8 @@ try {
 
     # Read domain prefix and version from the assessment log
     $reportDomainPrefix  = ''
-    $assessedAt          = [datetime]::UtcNow.ToString('o')
+    # Regenerating an older report must not give it today's assessment date.
+    $assessedAt          = ''
     $assessmentVersion   = (Import-PowerShellDataFile -Path "$PSScriptRoot/../M365-Assess.psd1").ModuleVersion
     $logFile = Get-ChildItem -LiteralPath $AssessmentFolder -Filter '_Assessment-Log*.txt' -ErrorAction SilentlyContinue | Select-Object -First 1
     $logPath = if ($logFile) { $logFile.FullName } else { Join-Path -Path $AssessmentFolder -ChildPath '_Assessment-Log.txt' }
