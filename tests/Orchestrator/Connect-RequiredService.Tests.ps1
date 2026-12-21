@@ -237,7 +237,7 @@ function Get-RetentionCompliancePolicy { throw 'Not a collection run' }
 
         It 'checks only the Purview commands used by SOC2 when Security is unselected' {
             $Section = @('SOC2')
-            $script:visibleCommands = @('Get-DlpCompliancePolicy', 'Get-Label', 'Get-RetentionCompliancePolicy')
+            $script:visibleCommands = @('Get-DlpCompliancePolicy', 'Get-LabelPolicy', 'Get-RetentionCompliancePolicy')
             Connect-RequiredService -Services Purview -SectionName SOC2
             Should -Invoke Get-Module -Times 1 -Exactly -ParameterFilter { $Name -eq 'tmpEXO_fixture' }
             $workloadAccess.Purview.status | Should -Be 'Available'

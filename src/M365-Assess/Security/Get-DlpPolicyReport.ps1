@@ -47,7 +47,7 @@ $dlpReadFailed = $false
 # --- DLP Compliance Policies ---
 Write-Verbose "Retrieving DLP compliance policies..."
 try {
-    $dlpPolicies = Get-DlpCompliancePolicy -ErrorAction Stop
+    $dlpPolicies = Get-DlpCompliancePolicy -DistributionDetail -ErrorAction Stop
 
     if (-not $dlpPolicies -or @($dlpPolicies).Count -eq 0) {
         Write-Verbose "No DLP compliance policies found."
@@ -81,7 +81,9 @@ try {
             }
 
             $mode = if ($policy.Mode) { $policy.Mode } else { 'N/A' }
-            $enabled = if ($null -ne $policy.Enabled) { $policy.Enabled } else { $mode -ne 'Disable' }
+            # Preserve the raw switch independently of Mode. A simulated
+            # policy may be enabled without enforcing any actions.
+            $enabled = $policy.Enabled
 
             $details = "Mode=$mode; Locations=$locationSummary"
 
@@ -152,7 +154,7 @@ try {
                 'No conditions specified'
             }
 
-            $enabled = if ($null -ne $rule.Disabled) { -not $rule.Disabled } else { $true }
+            $enabled = if ([string]$rule.Disabled -in 'True', 'False') { [string]$rule.Disabled -eq 'False' }
 
             $results.Add([PSCustomObject]@{
                 ItemType = 'DlpRule'
@@ -191,7 +193,7 @@ try {
 
             $details = "${parentLabel}${contentType}Tooltip=$tooltip"
 
-            $enabled = if ($null -ne $label.Disabled) { -not $label.Disabled } else { $true }
+            $enabled = if ([string]$label.Disabled -in 'True', 'False') { [string]$label.Disabled -eq 'False' }
 
             $results.Add([PSCustomObject]@{
                 ItemType = 'SensitivityLabel'

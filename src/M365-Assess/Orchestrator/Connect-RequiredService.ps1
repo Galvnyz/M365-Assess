@@ -24,9 +24,9 @@ function Write-WorkloadCommandWarning {
     }
     else {
         $workload = 'Purview'
-        $shared = @('Get-DlpCompliancePolicy', 'Get-Label', 'Get-RetentionCompliancePolicy')
+        $shared = @('Get-DlpCompliancePolicy', 'Get-LabelPolicy', 'Get-RetentionCompliancePolicy')
         $checks = @(
-            @{ Section = 'Security'; Label = 'Security (DLP, labels and retention)'; Commands = $shared + @('Get-DlpComplianceRule', 'Get-LabelPolicy') }
+            @{ Section = 'Security'; Label = 'Security (DLP, labels and retention)'; Commands = $shared + @('Get-DlpComplianceRule', 'Get-Label') }
             @{ Section = 'SOC2';     Label = 'SOC2 (confidentiality)';                Commands = $shared }
         )
     }
