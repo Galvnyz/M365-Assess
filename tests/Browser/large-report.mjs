@@ -147,7 +147,7 @@ async function sample(page, mode, full) {
   for(let i=1;i<=count;i++) assert.ok(settings.has(String(i).padStart(5,'0')));
   observedHeap.push(await heap());
   if (full) {
-    await page.getByRole('link',{name:'Assessment',exact:true}).click();
+    await page.getByRole('link',{name:'Details',exact:true}).click();
     const source = page.getByRole('button',{name:'Source tables',exact:true});
     await visible(source);
     {
