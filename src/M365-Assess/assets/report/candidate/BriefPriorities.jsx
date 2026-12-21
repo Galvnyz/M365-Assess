@@ -2,6 +2,8 @@
 // Keep work groups (one base check per domain) independent of this roll-up.
 const BriefPriorities = (() => {
   const areas = {
+    methods: ['Phishing-resistant sign-in', 'Make sign-in resistant to phishing',
+      'Phishing sites can relay a password and MFA code in real time, and text or phone-call codes can also be intercepted. Only phishing-resistant methods stop both.'],
     admin: ['Administrator access', 'Protect administrator access',
       'A compromised administrator can change tenant settings and grant access to other accounts.'],
     signin: ['Sign-in protection', 'Strengthen sign-in protection',
@@ -18,6 +20,9 @@ const BriefPriorities = (() => {
   // Supplement the shared posture families with specific cross-workload checks.
   // Avoid classifying unrelated checks from the same workload by keyword.
   const additional = new Map([
+    // One story: which MFA methods an attacker with a phished password can get past.
+    ['CA-PHISHRES-001','methods'], ['ENTRA-AUTHMETHOD-001','methods'], ['ENTRA-AUTHMETHOD-002','methods'],
+    ['ENTRA-AUTHMETHOD-003','methods'], ['ENTRA-AUTHMETHOD-004','methods'],
     ['ENTRA-PERUSER-001','signin'], ['SPO-AUTH-001','signin'],
     ['POWERBI-AUTH-002','apps'], ['POWERBI-AUTH-003','apps'],
     ['ENTRA-ADMINROLE-SEPARATION-001','admin'], ['ENTRA-SOD-001','admin'],
@@ -32,11 +37,30 @@ const BriefPriorities = (() => {
   const status = row => ['Fail','Warning','Review'].indexOf(row.status);
   const compare = (a = '',b = '') => a === b ? 0 : a < b ? -1 : 1;
   const base = row => ptBaseId(row.checkId) || row.setting || row.instanceId;
+  // Risk-based Conditional Access that passed, credited when the method gaps remain open.
+  const riskPolicies = [['CA-SIGNINRISK-001','risky sign-in'], ['CA-SIGNINRISK-002','risky sign-in'],
+    ['CA-USERRISK-001','risky user']];
+  const weakMethods = [[/sms|text/i,'text-message'], [/voice|phone/i,'phone-call'], [/email/i,'email']];
+  const list = items => items.length < 3 ? items.join(' and ') : items.slice(0,-1).join(', ') + ' and ' + items.at(-1);
+  function methods(rows, has, passing) {
+    const on = rows.filter(row => row.status === 'Fail' &&
+      ['ENTRA-AUTHMETHOD-001','ENTRA-AUTHMETHOD-002'].includes(base(row)));
+    const names = weakMethods.filter(([pattern]) => on.some(row => pattern.test(row.setting || '') ||
+      (pattern.source === 'email' && base(row) === 'ENTRA-AUTHMETHOD-002'))).map(([,name]) => name);
+    const weak = on.length ? 'Turn off ' + (names.length ? list(names) + ' codes' : 'weak sign-in methods') + '. ' : '';
+    const guidance = weak + (has('CA-PHISHRES-001') || weak
+      ? 'Require phishing-resistant methods such as passkeys, Windows Hello or security keys, starting with administrators.'
+      : 'Review how users approve sign-ins in the checks below.');
+    const policy = riskPolicies.find(([id]) => passing.has(id));
+    const credit = policy && 'Your ' + policy[1] + ' policy is a good layer: it challenges or blocks sign-ins that Microsoft flags as unusual. ' +
+      'It cannot stop a sign-in that looks normal, such as one made with a phished password and code. These settings close that gap.';
+    return {guidance, credit};
+  }
   const byRisk = (a,b) => severity(a) - severity(b) || status(a) - status(b) ||
     Number(b.criticalExposure === true) - Number(a.criticalExposure === true) ||
     compare(a.checkId,b.checkId) || compare(a.setting,b.setting) || compare(a.instanceId,b.instanceId);
 
-  function describe(key, rows) {
+  function describe(key, rows, passing = new Set()) {
     rows.sort(byRisk);
     const first = rows[0];
     const peak = rows.filter(row => severity(row) === severity(first));
@@ -54,15 +78,14 @@ const BriefPriorities = (() => {
     let guidance = 'Start with “' + (first.setting || first.checkId) + '” and review the related checks.';
     if (has('ENTRA-ADMIN-004') && has('CA-MFA-ADMIN-001')) {
       guidance = 'Review which administrators have strong MFA methods and require MFA for every administrator role.';
-      if (has('CA-PHISHRES-001')) guidance += ' Use phishing-resistant methods for privileged sign-ins.';
-    } else if (has('CA-PHISHRES-001')) {
-      guidance = 'Start with phishing-resistant MFA for administrator sign-ins. Review the other privileged access checks next.';
     }
+    let credit = null;
+    if (key === 'methods') ({guidance, credit} = methods(rows, has, passing));
     if (tierZero) guidance = 'Review each app with Tier 0 permissions. Confirm its owner and remove grants it no longer needs.';
     if (has('CA-LEGACYAUTH-001') && has('CA-MFA-ALL-001')) {
       guidance = 'Block legacy authentication and check that MFA policies cover all users.';
     }
-    return {key, label, guidance, rows, ids:rows.map(r => r.instanceId), breakdown, distinct, flagged,
+    return {key, label, guidance, credit, rows, ids:rows.map(r => r.instanceId), breakdown, distinct, flagged,
       grouped, headline: grouped ? area[1] : label, impact:area?.[2],
       level: first.severity || 'unrated',
       rank:[severity(first), Number(!distinct), Number(!flagged), -distinct, Number(!tierZero), status(first)]};
@@ -73,7 +96,10 @@ const BriefPriorities = (() => {
   function difference(a,b) {
     return a.rank.findIndex((value,i) => value !== b.rank[i]);
   }
-  function rank(rows) {
+  // All findings supply the passing controls that a group can credit.
+  function rank(rows, all = []) {
+    const open = new Set(all.filter(row => row.status !== 'Pass').map(base));
+    const passing = new Set(all.filter(row => row.status === 'Pass').map(base).filter(id => !open.has(id)));
     const buckets = new Map();
     for (const row of rows) {
       const id = base(row);
@@ -82,12 +108,15 @@ const BriefPriorities = (() => {
       if (!buckets.has(key)) buckets.set(key,[]);
       buckets.get(key).push(row);
     }
-    return [...buckets].map(([key,list]) => describe(key,list)).sort((a,b) => {
+    return [...buckets].map(([key,list]) => describe(key,list,passing)).sort((a,b) => {
       const index = difference(a,b);
       return index < 0 ? compare(a.key,b.key) : a.rank[index] - b.rank[index];
     });
   }
   function reason(group, next) {
+    // Explain the risk, not the ranking arithmetic, for this one-story group.
+    if (group.key === 'methods') return 'Phishing kits that relay MFA codes in real time are widely used against Microsoft 365. ' +
+      'These settings decide whether a stolen password and a relayed code are enough to get in.';
     if (group.pinned) return (group.email === 'major'
       ? 'A missing or permissive SPF record, or a DMARC record that is missing or at p=none, lets others send mail as your domain.'
       : 'These gaps do not allow direct spoofing, and each fix is usually a quick DNS change.') +
@@ -174,7 +203,7 @@ function BriefChecks({rows, openFinding, showDomain = false, showCurrent = false
   </>;
 }
 
-function BriefPriority({id, group, next, index, openFinding}) {
+function BriefPriority({id, group, next, index, openFinding, credited}) {
   const {rows, label, level} = group;
   return <article className="brief-risk">
     <details id={id}>
@@ -190,6 +219,7 @@ function BriefPriority({id, group, next, index, openFinding}) {
       <div className="brief-reason">
         <p><strong>Why this priority?</strong> {BriefPriorities.reason(group,next)}
           {!group.distinct && next && ' The highest severity requires verification.'}</p>
+        {group.credit && !credited && <p>{group.credit}</p>}
         {group.grouped && <p>{group.guidance}</p>}
         <BriefChecks {...{rows, openFinding}} showCurrent={!!group.showCurrent}/>
       </div>
