@@ -1,0 +1,103 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import test from 'node:test';
+import {transformFileSync} from '@babel/core';
+
+const src = 'src/M365-Assess/assets/report/candidate/';
+const load = name => transformFileSync(src + name + '.jsx').code;
+const views = {};
+const {ReportModel, ReportInventory: inv, ReportAccounts: acc, inventoryDatasets} = new Function('reportViews', 'React',
+  ['const {useState, useMemo} = React;', load('Model'), load('Assessment'), load('Inventory'), load('InventoryAccounts'),
+    'return {ReportModel, ReportInventory, ReportAccounts, inventoryDatasets};'].join('\n'))(views, {useState() {}, useMemo() {}});
+
+const userHeaders = ['DisplayName','UserPrincipalName','UserType','AccountEnabled','Source','CreatedDateTime','LastSignInDateTime',
+  'LastNonInteractiveSignIn','LastActivityDateTime','SignInDataStatus','LicenseCount','Licenses','ExternalUserState','Department',
+  'JobTitle','LastPasswordChangeDateTime','ObjectId'];
+const user = (name, patch = {}) => {
+  const row = {DisplayName:name, UserPrincipalName:name.toLowerCase() + '@example.test', UserType:'Member', AccountEnabled:'True',
+    Source:'Cloud', CreatedDateTime:'2025-01-01T00:00:00Z', LastActivityDateTime:'2026-01-10T00:00:00Z', SignInDataStatus:'Available',
+    LicenseCount:'1', ObjectId:'id-' + name.toLowerCase(), ...patch};
+  return userHeaders.map(h => row[h] ?? '');
+};
+const users = [
+  user('Active'),
+  user('Idle', {LastActivityDateTime:'2025-08-01T00:00:00Z'}),
+  user('Never', {LastActivityDateTime:''}),
+  user('Fresh', {LastActivityDateTime:'', CreatedDateTime:'2026-01-10T00:00:00Z'}),
+  user('Gone', {AccountEnabled:'False', LicenseCount:'2'}),
+  user('Guest', {UserType:'Guest', ExternalUserState:'PendingAcceptance', LicenseCount:'0'}),
+  user('Admin'),
+];
+function table(sourceId, fileName, headers, rows) {
+  return {sourceId, fileName, headers, rows, rowCount:rows.length, availability:'Available', section:'Inventory', collector:fileName,
+    status:'Complete', sha256:'a'.repeat(64)};
+}
+function fixture(extra = [], people = users) {
+  const data = JSON.parse(fs.readFileSync('tests/Fixtures/Report/legacy-report.json'));
+  data.assessedAt = '2026-01-15T12:00:00Z';
+  data.reportExtras = {schemaVersion:'1.0', run:{includeReportSources:true}, references:[], sources:[
+    table('s1', '27-User-Inventory.csv', userHeaders, people),
+    table('s2', '03-MFA-Report.csv', ['UserPrincipalName','IsMfaRegistered'],
+      [['admin@example.test','False'],['active@example.test','True']]),
+    table('s3', '04-Admin-Roles.csv', ['RoleName','MemberUPN','MemberId'],
+      [['Global Administrator','admin@example.test','id-admin'],['Global Administrator','gone@example.test','']]),
+    ...extra,
+  ]};
+  return ReportModel.create(data);
+}
+const accounts = model => acc.build(model)(inv.records(model, inv.source(model, '27-User-Inventory.csv')).rows);
+const hits = (rows, days, id) => {
+  const test = acc.signals(days).find(s => s[0] === id)[2];
+  return rows.filter(test).map(r => r.DisplayName);
+};
+
+test('I01 · records keep source ordinals and ignore prototype-shaped headers', () => {
+  const model = fixture([table('s4', '29-Group-Inventory.csv', ['DisplayName','__proto__'], [['A','x'],['B','y']])]);
+  const {rows} = inv.records(model, inv.source(model, '29-Group-Inventory.csv'));
+  assert.deepEqual(rows.map(r => r.$ordinal), [1, 2]);
+  assert.equal(rows[0].DisplayName, 'A');
+  assert.equal(Object.getPrototypeOf(rows[0]), null);
+  assert.equal(inv.records(model, null).rows, undefined);
+  assert.ok(inventoryDatasets.every(d => /^\d+[a-z]?-[A-Za-z-]+\.csv$/.test(d.file)));
+});
+
+test('I02 · account signals use the assessment date and never infer from missing sign-in data', () => {
+  const rows = accounts(fixture());
+  assert.deepEqual(hits(rows, 90, 'inactive'), ['Idle']);
+  assert.deepEqual(hits(rows, 30, 'inactive').sort(), ['Idle']);
+  assert.deepEqual(hits(rows, 90, 'never'), ['Never']);
+  assert.deepEqual(hits(rows, 90, 'pending'), ['Guest']);
+  assert.deepEqual(hits(rows, 90, 'disabledLicensed'), ['Gone']);
+  assert.deepEqual(hits(rows, 90, 'disabledAdmin'), ['Gone']);
+  assert.deepEqual(hits(rows, 90, 'adminNoMfa'), ['Admin']);
+  assert.equal(rows.find(r => r.DisplayName === 'Idle').$idle, 167);
+  assert.equal(rows.find(r => r.DisplayName === 'Never').$mfa, 'No record');
+  const blind = accounts(fixture([], users.map(cells => cells.map((v, i) => userHeaders[i] === 'SignInDataStatus' ? 'Unavailable' : v))));
+  assert.deepEqual(hits(blind, 90, 'inactive'), []);
+  assert.deepEqual(hits(blind, 90, 'never'), []);
+});
+
+test('I03 · account decisions are validated and keyed by object ID', () => {
+  const [row] = accounts(fixture());
+  assert.equal(acc.keyOf(row), 'id:id-active');
+  assert.equal(acc.keyOf({UserPrincipalName:' A@Example.test '}), 'upn:a@example.test');
+  const saved = acc.reviews({accountReviews:{
+    'id:a':{decision:'Remove', note:'Leaver', reviewedOn:'2026-01-16T00:00:00Z'},
+    'id:b':{decision:'Delete everything'},
+    'id:c':{decision:'Keep', note:'x'.repeat(2000)},
+    'id:d':'Keep',
+  }});
+  assert.deepEqual(saved['id:a'], {decision:'Remove', note:'Leaver', reviewedOn:'2026-01-16'});
+  assert.equal(saved['id:b'], undefined);
+  assert.equal(saved['id:c'].note.length, 1000);
+  assert.equal(saved['id:d'], undefined);
+});
+
+test('I04 · columns sort dates, numbers and text and format dates for display', () => {
+  assert.ok(inv.compare('date')('2026-01-02', '2025-12-31') > 0);
+  assert.ok(inv.compare('date')('', '2025-12-31') < 0);
+  assert.ok(inv.compare('number')('10', '9') > 0);
+  assert.ok(inv.compare('text')('item 10', 'item 9') > 0);
+  assert.equal(inv.shown({key:'d', type:'date'}, {d:'2026-01-02T23:00:00Z'}), '2026-01-02');
+  assert.equal(inv.shown({key:'r', value:() => ['A', 'B']}, {}), 'A, B');
+});

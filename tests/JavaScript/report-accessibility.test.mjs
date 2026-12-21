@@ -5,7 +5,7 @@ import {candidate, fixture} from './parity/candidate.mjs';
 test('N05 · navigation names each focused landmark and search announces the current result', async t => {
   const {doc,get,wait,win} = await candidate(t);
   const links = [...doc.querySelectorAll('nav a')];
-  assert.equal(links.length,8);
+  assert.equal(links.length,9);
   for (const link of links) {
     link.focus();
     link.click();

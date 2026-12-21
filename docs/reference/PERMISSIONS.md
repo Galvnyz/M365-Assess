@@ -20,7 +20,7 @@
 | Hybrid | Graph | 2 | 2 | 0 | 0 |
 | Identity | Graph | 14 | 13 | 0 | 0 |
 | Intune | Graph | 3 | 3 | 0 | 0 |
-| Inventory | Graph, ExchangeOnline | 7 | 7 | 1 | 0 |
+| Inventory | Graph, ExchangeOnline | 9 | 7 | 1 | 0 |
 | Licensing | Graph | 2 | 2 | 0 | 0 |
 | PowerBI | — | 0 | 0 | 0 | 0 |
 | PowerPlatform | — | 0 | 0 | 0 | 0 |
@@ -191,8 +191,10 @@
 
 **Delegated Microsoft Graph scopes**
 
+- `AuditLog.Read.All`
 - `Channel.ReadBasic.All`
 - `Group.Read.All`
+- `Organization.Read.All`
 - `Reports.Read.All`
 - `Sites.Read.All`
 - `Team.ReadBasic.All`
