@@ -157,7 +157,7 @@ Two adjacent buttons step the base font size one position each direction. Disabl
 | Action | How |
 |---|---|
 | Sort | Click any sortable header (Status / Finding / Domain / CheckID / Sequence / Severity) to cycle: none → ascending → descending → none |
-| Resize | Drag the right edge of any header (8px hot zone). Min width 60px |
+| Resize | Drag the right edge of any header. With the edge focused, ← / → resize by 10px; double-click the edge to reset that column. Min width 80px |
 | Reorder | Drag the ⋮⋮ grip at the left of any header onto another column to reposition |
 | Show / hide columns | Click the **Columns** button above the table; toggle individual columns on / off |
 
