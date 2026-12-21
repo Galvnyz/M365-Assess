@@ -142,6 +142,17 @@
     entirely. The report shows a "Quick Scan Mode" banner and automatically
     sets -CompactReport. Override with -CompactReport:$false to keep the
     full report structure.
+.PARAMETER Comprehensive
+    Collect everything and produce every output in one run. Turns on all sections
+    including Compromise, the SharePoint review of every eligible site (folders,
+    files, owners and nested groups), -AutoBaseline, -IncludeTrend,
+    -EvidencePackage and every -OscalFramework. Data that can't be reached is
+    reported as a gap and the run continues.
+
+    Any option you pass yourself wins, so you can narrow the run, for example
+    -Comprehensive -SharePointInspectSites 50 or -SharePointIncludeFiles:$false.
+    Large tenants can take hours because every mailbox and site is read.
+    Cannot be combined with -QuickScan.
 .PARAMETER SaveBaseline
     Save the current assessment as a baseline snapshot under the output folder's
     Baselines subfolder. Use with -CompareBaseline on a later run to detect
@@ -271,6 +282,11 @@
 
     Critical and High checks only. Produces a compact triage report.
 .EXAMPLE
+    PS> Invoke-M365Assessment -TenantId 'contoso.onmicrosoft.com' -Comprehensive
+
+    Collects everything and writes every output in one run. Add -DryRun to
+    preview what it covers.
+.EXAMPLE
     PS> Invoke-M365Assessment -TenantId 'contoso.onmicrosoft.com' -AutoBaseline
 
     Runs assessment and auto-saves a dated snapshot. On subsequent runs,
@@ -314,8 +330,6 @@ if ($MyInvocation.InvocationName -ne '.') {
 
 function Invoke-M365Assessment {
 [CmdletBinding(DefaultParameterSetName = 'Interactive')]
-[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', 'connectedServices',
-    Justification = 'Used by Connect-RequiredService in Orchestrator/ via parent scope')]
 param(
     [Parameter()]
     [ValidateSet('Tenant', 'Identity', 'Licensing', 'Email', 'Intune', 'Security', 'Collaboration',
@@ -408,6 +422,9 @@ param(
 
     [Parameter()]
     [switch]$QuickScan,
+
+    [Parameter()]
+    [switch]$Comprehensive,
 
     [Parameter()]
     [switch]$DryRun,
@@ -645,6 +662,7 @@ if ($launchWizard -and [Environment]::UserInteractive) {
             $wizSplat['PreSelectedOutputFolder'] = $OutputFolder
         }
         if ($modeSelected) { $wizSplat['PreSelectedReportMode'] = $ReportMode }
+        if ($Comprehensive) { $wizSplat['Comprehensive'] = $true }
         $wizardParams = Show-InteractiveWizard @wizSplat
     }
     catch {
@@ -702,6 +720,9 @@ if ($launchWizard -and [Environment]::UserInteractive) {
     # Explicit command-line choices, including false switches, take priority.
     if ($wizardParams['CompactReport'] -and -not $PSBoundParameters.ContainsKey('CompactReport')) {
         $CompactReport = [switch]$true
+    }
+    if ($wizardParams['Comprehensive'] -and -not $PSBoundParameters.ContainsKey('Comprehensive')) {
+        $Comprehensive = [switch]$true
     }
     if ($wizardParams['QuickScan'] -and -not $PSBoundParameters.ContainsKey('QuickScan')) {
         $QuickScan = [switch]$true
@@ -836,6 +857,24 @@ $collectorMap      = $maps.CollectorMap
 $dnsCollector      = $maps.DnsCollector
 
 # ------------------------------------------------------------------
+# Comprehensive — turn on every section, review and output not set by the caller
+# ------------------------------------------------------------------
+if ($Comprehensive) {
+    if ($QuickScan) { throw 'Choose -Comprehensive or -QuickScan. A quick scan leaves out checks that a comprehensive run collects.' }
+    $sitePolicyModule = Get-Module -Name 'Microsoft.Online.SharePoint.PowerShell'
+    $comprehensiveOptions = @{
+        BoundParameters     = $PSBoundParameters
+        Section             = $Section
+        ReportMode          = $ReportMode
+        SitePolicyAvailable = [bool]$sitePolicyModule
+    }
+    $comprehensivePlan = Get-ComprehensiveOption @comprehensiveOptions
+    foreach ($setting in $comprehensivePlan.Settings.GetEnumerator()) {
+        Set-Variable -Name $setting.Key -Value $setting.Value
+    }
+}
+
+# ------------------------------------------------------------------
 # Section 'All' — expand shorthand to full section list
 # ------------------------------------------------------------------
 # Sections named alongside 'All' (e.g. Compromise, which 'All' never implies) are kept.
@@ -911,6 +950,24 @@ if ($reviewEnabled) {
     }
     if ($SharePointReportPath) { Write-Host 'Reading local SharePoint reports. Only normalized evidence enters the assessment.' }
     Write-Host 'Site and permission records are private. Review SharePoint > Coverage for scope and limitations.'
+}
+# A tenant the review can't verify stops a requested review, but a comprehensive
+# run drops only the review and keeps the rest of the assessment.
+$skipSharePointReview = {
+    param([string]$Reason)
+    if (-not $Comprehensive) { throw $Reason }
+    $message = "SharePoint review skipped: $Reason"
+    Write-Warning $message
+    Write-AssessmentLog -Level WARN -Message $message -Section 'Collaboration'
+    $summaryResults.Add([PSCustomObject]@{
+        Section   = 'Collaboration'
+        Collector = 'SharePoint review'
+        FileName  = '31b-SharePoint-Review.csv'
+        Status    = 'Skipped'
+        Items     = 0
+        Duration  = '00:00'
+        Error     = $Reason
+    })
 }
 
 
@@ -1158,6 +1215,17 @@ if ($DryRun) {
     Write-Host "  Version:      v$script:AssessmentVersion" -ForegroundColor White
     Write-Host "  Output:       $assessmentFolder" -ForegroundColor White
     if ($QuickScan) { Write-Host '  Mode:         QuickScan (Critical + High only)' -ForegroundColor Yellow }
+    if ($Comprehensive) {
+        $outputs = @(
+            if ($AutoBaseline) { 'baseline and drift' }
+            if ($IncludeTrend) { 'trend' }
+            if ($EvidencePackage) { 'evidence package' }
+            if ($OscalFramework) { "OSCAL ($($OscalFramework -join ', '))" }
+        )
+        Write-Host '  Mode:         Comprehensive' -ForegroundColor Yellow
+        Write-Host "  Also writes:  $($outputs -join ', ')" -ForegroundColor White
+        foreach ($item in $comprehensivePlan.LeftOut) { Write-Host "  Left out:     $item" -ForegroundColor DarkGray }
+    }
     Write-Host ''
 
     # Sections and their services
@@ -1255,9 +1323,23 @@ if ($PreflightOnly) {
     }
 }
 
+if ($Comprehensive) {
+    Write-AssessmentLog -Level INFO -Message "Comprehensive run. Turned on: $($comprehensivePlan.Settings.Keys -join ', ')"
+    foreach ($item in $comprehensivePlan.LeftOut) {
+        Write-Host "  Not included: $item" -ForegroundColor DarkGray
+        Write-AssessmentLog -Level INFO -Message "Comprehensive run left out: $item"
+    }
+}
+
 if ($reviewEnabled -and $SkipConnection) {
-    $reviewTenant = Resolve-SharePointReviewTenant -TenantId $TenantId
-    $script:resolvedTenantId = $reviewTenant
+    try {
+        $reviewTenant = Resolve-SharePointReviewTenant -TenantId $TenantId
+        $script:resolvedTenantId = $reviewTenant
+    }
+    catch {
+        & $skipSharePointReview $_.Exception.Message
+        $reviewEnabled = $collectReviewEvidence = $SharePointReview = $false
+    }
 }
 
 foreach ($sectionName in $Section) {
@@ -1402,8 +1484,14 @@ foreach ($sectionName in $Section) {
         if ($reviewEnabled -and $collector.Name -in @('20-SharePoint-OneDrive','20b-SharePoint-Security-Config','31-SharePoint-Inventory') -and
             ($SkipConnection -or $connectedServices.Contains('Graph'))) {
             $expectedTenant = if ($reviewTenant) { $reviewTenant } else { $TenantId }
-            $reviewTenant = Resolve-SharePointReviewTenant -TenantId $expectedTenant
-            $script:resolvedTenantId = $reviewTenant
+            try {
+                $reviewTenant = Resolve-SharePointReviewTenant -TenantId $expectedTenant
+                $script:resolvedTenantId = $reviewTenant
+            }
+            catch {
+                & $skipSharePointReview $_.Exception.Message
+                $reviewEnabled = $collectReviewEvidence = $SharePointReview = $false
+            }
         }
 
         $collectorStart = Get-Date
@@ -1844,11 +1932,15 @@ if ($script:runDnsAuthentication) {
 # ------------------------------------------------------------------
 # Collect additional opt-in site evidence before the summary is sealed
 # ------------------------------------------------------------------
-if ($collectReviewEvidence) {
-    if ($SkipConnection -or $connectedServices.Contains('Graph')) {
-        $expectedTenant = if ($reviewTenant) { $reviewTenant } else { $TenantId }
-        $reviewTenant = Resolve-SharePointReviewTenant -TenantId $expectedTenant
+if ($collectReviewEvidence -and ($SkipConnection -or $connectedServices.Contains('Graph'))) {
+    $expectedTenant = if ($reviewTenant) { $reviewTenant } else { $TenantId }
+    try { $reviewTenant = Resolve-SharePointReviewTenant -TenantId $expectedTenant }
+    catch {
+        & $skipSharePointReview $_.Exception.Message
+        $reviewEnabled = $collectReviewEvidence = $SharePointReview = $false
     }
+}
+if ($collectReviewEvidence) {
     $reviewArgs = @{
         AssessmentFolder = $assessmentFolder
         SummaryResults = $summaryResults

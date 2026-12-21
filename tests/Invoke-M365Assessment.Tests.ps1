@@ -221,6 +221,77 @@ Describe 'Invoke-M365Assessment - SharePoint site selection' {
     }
 }
 
+Describe 'Invoke-M365Assessment - comprehensive run' {
+    BeforeAll {
+        . $script:scriptPath
+        $script:comprehensive = @{
+            TenantId       = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'
+            SkipConnection = $true
+            OutputFolder   = $TestDrive
+            DryRun         = $true
+            NonInteractive = $true
+            Comprehensive  = $true
+        }
+    }
+
+    It 'previews every section, the all-site review and every output without connecting' {
+        $preview = Invoke-M365Assessment @comprehensive 6>&1 | Out-String
+        $preview | Should -Match 'Mode:\s+Comprehensive'
+        foreach ($name in 'Tenant', 'Inventory', 'Compromise', 'ActiveDirectory', 'SOC2', 'ValueOpportunity') {
+            $preview | Should -Match "$name . \d+ collector"
+        }
+        $preview | Should -Match 'all eligible discovered sites'
+        $preview | Should -Match 'File metadata: True'
+        $preview | Should -Match 'baseline and drift, trend, evidence package, OSCAL \(nist-800-53, fedramp, nist-800-171, cmmc\)'
+        $preview | Should -Match 'Left out:\s+SharePoint site settings'
+        $preview | Should -Match 'No connections made'
+    }
+
+    It 'lets the caller narrow the run' {
+        $preview = Invoke-M365Assessment @comprehensive -SharePointInspectSites 50 -SharePointIncludeFiles:$false -EvidencePackage:$false 6>&1 | Out-String
+        $preview | Should -Match 'up to 50 discovered sites'
+        $preview | Should -Match 'File metadata: False'
+        $preview | Should -Not -Match 'evidence package'
+        $preview = Invoke-M365Assessment @comprehensive -Section Identity 6>&1 | Out-String
+        $preview | Should -Not -Match 'SharePoint review: '
+        $preview | Should -Not -Match 'Compromise . \d+ collector'
+    }
+
+    It 'rejects a quick scan' {
+        { Invoke-M365Assessment @comprehensive -QuickScan } | Should -Throw '*-Comprehensive or -QuickScan*'
+    }
+
+    It 'continues without the SharePoint review only in a comprehensive run' {
+        $skip = $script:ast.Find({
+            param($node)
+            $node -is [System.Management.Automation.Language.AssignmentStatementAst] -and
+            $node.Left.Extent.Text -eq '$skipSharePointReview'
+        }, $true)
+        function Write-AssessmentLog { }
+        Mock Write-Warning { }
+        $summaryResults = [System.Collections.Generic.List[PSCustomObject]]::new()
+        . ([scriptblock]::Create($skip.Extent.Text))
+
+        $Comprehensive = $false
+        { & $skipSharePointReview 'wrong tenant' } | Should -Throw 'wrong tenant'
+
+        $Comprehensive = $true
+        & $skipSharePointReview 'wrong tenant'
+        $summaryResults[0].Status | Should -Be 'Skipped'
+        $summaryResults[0].Error | Should -Be 'wrong tenant'
+
+        $guarded = @($script:ast.FindAll({
+            param($node)
+            $node -is [System.Management.Automation.Language.CatchClauseAst] -and
+            $node.Extent.Text -match 'skipSharePointReview'
+        }, $true))
+        $guarded.Count | Should -Be 3
+        foreach ($clause in $guarded) {
+            $clause.Extent.Text | Should -Match '\$reviewEnabled = \$collectReviewEvidence = \$SharePointReview = \$false'
+        }
+    }
+}
+
 Describe 'Invoke-M365Assessment - assessor decisions file timing' {
     BeforeAll {
         $script:decisionCalls = @($script:ast.FindAll({

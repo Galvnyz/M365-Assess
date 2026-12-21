@@ -27,7 +27,7 @@ These sections run on every assessment unless explicitly excluded with `-Section
 
 ## Opt-in (run with `-Section`)
 
-These cost extra time, require additional permissions, or only apply in specific environments. `-Section All` adds every one of them except Compromise:
+These cost extra time, require additional permissions, or only apply in specific environments. `-Section All` adds every one of them except Compromise. [`-Comprehensive`](RUN.md#comprehensive----everything-in-one-run) adds all of them, plus the SharePoint permission review and every output:
 
 | Section | When to add it | Notes |
 |---|---|---|
