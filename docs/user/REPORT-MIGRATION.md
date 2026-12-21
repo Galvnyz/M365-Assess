@@ -30,6 +30,7 @@ Open the HTML in a browser. The report works offline. A link to external guidanc
 | Finding detail and evidence | Open a result in **Explore** | Switch among **Finding**, **Evidence**, **Mappings** and **History**. |
 | Conditional Access policy inventory | **Conditional Access** | Compare coverage, review assignments by user, trace exceptions and preview report-only policies. |
 | SharePoint sharing and site evidence | [**SharePoint**](SHAREPOINT-REVIEW.md) | Inspect observed access paths, audience, data gaps and owner tasks. |
+| Users, groups, devices, mailboxes and other collected objects | **Inventory** | Browse each collected object type, filter by quick signals, review accounts and record a decision per account. |
 | Compliance Overview and cross-reference matrix | **Compliance** | Choose a framework, inspect its profiles and controls or compare standards. |
 | Baseline drift and assessment trend | **Changes** | Review old and new observations, changed decisions and available snapshots. |
 | Coverage, errors and missing permissions | **Assessment → Collection** and **Permissions** | Investigate skipped, failed or partial collection and missing permissions. |
@@ -117,6 +118,26 @@ Choose an impact count to filter the list. Search for an account, then open **Co
 For app, platform or location exclusions, results refer to sign-ins within the removed exclusion. For legacy clients the preview models basic authentication and names the policy causing a block. An explicit block may disappear while a mandatory MFA or device requirement still prevents basic authentication. **By policy** compares the configured controls themselves.
 
 Use a current snapshot and check representative sign-ins with [Entra What If](https://learn.microsoft.com/en-us/entra/identity/conditional-access/what-if-tool), especially for emergency access. The preview cannot predict live risk, device state, network membership, service dependencies or changes after collection.
+
+## Browse the inventory and review accounts
+
+Open **Inventory** to browse what the assessment collected: users, groups, Teams, devices, mailboxes, SharePoint sites, OneDrive accounts, app registrations, admin role assignments and licenses. Each tab reads one source table. Search, filter with the quick-filter chips and the drop-down lists, sort by any column, choose columns and export the matching rows. Select a name to see every recorded field and a link to the original source record.
+
+The tables come from the source CSVs, so they appear in a **Full** report. A **Lightweight** report asks you to choose the original CSV and verifies it locally against the recorded hash. Most tabs need the opt-in Inventory section: run with `-Section Inventory` (or `All`). Devices come from Intune, app registrations and admin roles from Identity and licenses from Licensing.
+
+**Users** is an account review. It joins `27-User-Inventory.csv` with the MFA report, admin roles and Intune devices and flags accounts that need a look:
+
+| Signal | Meaning |
+|---|---|
+| No sign-in in *N* days | Enabled account whose last interactive or non-interactive sign-in is older than the inactivity window (30 to 365 days, default 90) |
+| Never signed in | Enabled account created more than 30 days before collection with no recorded sign-in |
+| Invitation not accepted | Guest invited more than 30 days before collection who has not redeemed the invitation |
+| Disabled with licenses / admin roles | Disabled account that still consumes licenses or holds a directory role |
+| Admin without MFA | Account with a directory role and no registered MFA method |
+
+Dates are measured from the collection time, not from when you open the report. Sign-in activity needs `AuditLog.Read.All` and Microsoft Entra ID P1. Without it the report says so and shows no inactivity signals instead of guessing. Signals are prompts: break-glass, service, shared and resource accounts often look inactive by design.
+
+Set a **Decision** (Keep, Disable, Remove or Investigate) and an optional note for each account. Decisions stay in the open report until you save a working copy from **Export**. A finalized copy leaves them out. **Export matching rows** includes the signals, decision, note and object ID, ready to hand to whoever makes the change. The report never changes the tenant.
 
 ## How Briefing chooses priorities
 

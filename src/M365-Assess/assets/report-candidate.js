@@ -634,6 +634,7 @@ const pageLabels = {
   explore: 'Explore',
   'conditional-access': 'Conditional Access',
   sharepoint: 'SharePoint',
+  inventory: 'Inventory',
   compliance: 'Compliance',
   changes: 'Changes',
   assessment: 'Assessment'
@@ -2324,7 +2325,12 @@ function AssessmentTenant({
     title: "Accounts",
     icon: "groups",
     source: link('02-User-Summary.csv', true),
-    note: defined(users.StaleMember) && 'Stale members are enabled non-guests who haven’t signed in for 90 days or have never signed in.'
+    note: /*#__PURE__*/React.createElement(React.Fragment, null, defined(users.StaleMember) && 'Stale members are enabled non-guests who haven’t signed in for 90 days or have never signed in. ', /*#__PURE__*/React.createElement("button", {
+      className: "shell-link",
+      onClick: () => navigate('inventory', {
+        tab: 'users'
+      })
+    }, "Review accounts in Inventory →"))
   }, /*#__PURE__*/React.createElement(AssessmentFields, {
     className: "tenant-counts",
     format: tenantCount,
@@ -2373,7 +2379,12 @@ function AssessmentTenant({
       IsSsprCapable: 'SSPR capable',
       IsPasswordlessCapable: 'Passwordless capable'
     }
-  }))), ['licenses', 'privileged-roles', 'ca-policies', 'email-auth'].some(show) && /*#__PURE__*/React.createElement("h2", null, "Directory and policy inventory"), show('licenses') && /*#__PURE__*/React.createElement(TenantInventory, {
+  }))), ['licenses', 'privileged-roles', 'ca-policies', 'email-auth'].some(show) && /*#__PURE__*/React.createElement("div", {
+    className: "flex tenant-heading"
+  }, /*#__PURE__*/React.createElement("h2", null, "Directory and policy inventory"), /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => navigate('inventory')
+  }, "Browse the full inventory →")), show('licenses') && /*#__PURE__*/React.createElement(TenantInventory, {
     title: "Licenses",
     rows: list(data.licenses),
     columns: {
@@ -10232,6 +10243,846 @@ function FindingSummary(props) {
     className: "btn",
     onClick: () => copyLink(tab)
   }, "Copy link"));
+}
+
+// Inventory reads the run's source CSVs. A Full report embeds them; a
+// Lightweight report needs the original file, verified against its hash.
+// Filters and sorting live in component state, never in the address.
+const ReportInventory = (() => {
+  const day = 86400000;
+  const collator = new Intl.Collator('en', {
+    numeric: true,
+    sensitivity: 'base'
+  });
+  const time = value => {
+    const t = Date.parse(value);
+    return Number.isFinite(t) ? t : null;
+  };
+  const date = value => {
+    const t = time(value);
+    return t == null ? ReportAssessment.text(value) : new Date(t).toISOString().slice(0, 10);
+  };
+  const yes = value => /^true$/i.test(ReportAssessment.text(value));
+  const num = value => {
+    const n = Number(value);
+    return value === '' || value == null || !Number.isFinite(n) ? null : n;
+  };
+  function asOf(model) {
+    return time(model.data.assessedAt) ?? Date.now();
+  }
+  function source(model, fileName) {
+    return ReportAssessment.sources(model).find(s => s.fileName.toLowerCase() === fileName.toLowerCase() && s.state !== 'Blocked') || null;
+  }
+  // Records keep their source ordinal so each row links back to the original CSV.
+  function records(model, src) {
+    if (!src) return {};
+    const {
+      rows,
+      local,
+      error
+    } = ReportAssessment.tableFor(model, src);
+    if (!rows) return {
+      local,
+      error
+    };
+    return {
+      local,
+      rows: rows.map((cells, i) => {
+        const row = Object.create(null);
+        src.headers.forEach((h, j) => {
+          if (!(h in row)) row[h] = cells[j] ?? '';
+        });
+        row.$ordinal = i + 1;
+        return row;
+      })
+    };
+  }
+  function compare(type) {
+    if (type === 'date') return (a, b) => (time(a) ?? -Infinity) - (time(b) ?? -Infinity);
+    if (type === 'number') return (a, b) => (num(a) ?? -Infinity) - (num(b) ?? -Infinity);
+    return (a, b) => collator.compare(ReportAssessment.text(a), ReportAssessment.text(b));
+  }
+  const value = (column, row) => column.value ? column.value(row) : row[column.key];
+  const shown = (column, row) => {
+    const v = value(column, row);
+    if (Array.isArray(v)) return v.join(', ');
+    return column.type === 'date' ? date(v) : ReportAssessment.text(v);
+  };
+  return {
+    day,
+    time,
+    date,
+    yes,
+    num,
+    asOf,
+    source,
+    records,
+    compare,
+    value,
+    shown,
+    collator
+  };
+})();
+const inventoryDays = (model, days) => row => {
+  const t = ReportInventory.time(row);
+  return t != null && ReportInventory.asOf(model) - t > days * ReportInventory.day;
+};
+
+// Each dataset names its source file, the section that collects it and its
+// quick filters. Columns missing from a source are dropped at render.
+const inventoryDatasets = [{
+  id: 'users',
+  label: 'Users',
+  file: '27-User-Inventory.csv',
+  section: 'Inventory'
+}, {
+  id: 'groups',
+  label: 'Groups',
+  file: '29-Group-Inventory.csv',
+  section: 'Inventory',
+  columns: [['DisplayName', 'Group'], ['GroupType', 'Type'], ['PrimarySmtpAddress', 'Address'], ['MemberCount', 'Members', 'number'], ['ExternalMemberCount', 'External members', 'number'], ['ManagedBy', 'Managed by'], ['WhenCreated', 'Created', 'date']],
+  facets: ['GroupType'],
+  signals: () => [['empty', 'No members', r => ReportInventory.num(r.MemberCount) === 0], ['unmanaged', 'No manager', r => !r.ManagedBy], ['external', 'External members', r => ReportInventory.num(r.ExternalMemberCount) > 0]]
+}, {
+  id: 'teams',
+  label: 'Teams',
+  file: '30-Teams-Inventory.csv',
+  section: 'Inventory',
+  columns: [['DisplayName', 'Team'], ['Visibility', 'Visibility'], ['OwnerCount', 'Owners', 'number'], ['Owners', 'Owner accounts'], ['MemberCount', 'Members', 'number'], ['ChannelCount', 'Channels', 'number'], ['SharedChannels', 'Shared channels', 'number'], ['IsArchived', 'Archived'], ['CreatedDateTime', 'Created', 'date']],
+  facets: ['Visibility', 'IsArchived'],
+  signals: () => [['ownerless', 'No owner', r => ReportInventory.num(r.OwnerCount) === 0], ['single', 'One owner', r => ReportInventory.num(r.OwnerCount) === 1], ['public', 'Public', r => /^public$/i.test(r.Visibility)], ['shared', 'Shared channels', r => ReportInventory.num(r.SharedChannels) > 0]]
+}, {
+  id: 'devices',
+  label: 'Devices',
+  file: '13-Device-Summary.csv',
+  section: 'Intune',
+  columns: [['DeviceName', 'Device'], ['UserDisplayName', 'User'], ['OperatingSystem', 'OS'], ['OsVersion', 'Version'], ['ComplianceState', 'Compliance'], ['ManagementAgent', 'Management'], ['LastSyncDateTime', 'Last sync', 'date'], ['EnrolledDateTime', 'Enrolled', 'date', 'hidden'], ['Manufacturer', 'Manufacturer', 'text', 'hidden'], ['Model', 'Model'], ['SerialNumber', 'Serial', 'text', 'hidden']],
+  facets: ['OperatingSystem', 'ComplianceState', 'ManagementAgent'],
+  signals: model => [['noncompliant', 'Not compliant', r => r.ComplianceState && !/^compliant$/i.test(r.ComplianceState)], ['stale', 'No sync in 30 days', r => inventoryDays(model, 30)(r.LastSyncDateTime)], ['unassigned', 'No user', r => !r.UserPrincipalName && !r.UserDisplayName]]
+}, {
+  id: 'mailboxes',
+  label: 'Mailboxes',
+  file: '28-Mailbox-Inventory.csv',
+  section: 'Inventory',
+  columns: [['DisplayName', 'Mailbox'], ['PrimarySmtpAddress', 'Address'], ['RecipientTypeDetails', 'Type'], ['TotalItemSizeMB', 'Size (MB)', 'number'], ['ItemCount', 'Items', 'number', 'hidden'], ['ArchiveStatus', 'Archive'], ['ForwardingSmtpAddress', 'Forwards to'], ['LitigationHoldEnabled', 'Litigation hold'], ['HiddenFromAddressLists', 'Hidden', 'text', 'hidden'], ['WhenCreated', 'Created', 'date']],
+  facets: ['RecipientTypeDetails', 'ArchiveStatus', 'LitigationHoldEnabled'],
+  signals: () => [['forwarding', 'Forwarding', r => !!(r.ForwardingSmtpAddress || r.ForwardingAddress)], ['shared', 'Shared mailbox', r => /shared/i.test(r.RecipientTypeDetails)], ['hidden', 'Hidden from address lists', r => ReportInventory.yes(r.HiddenFromAddressLists)]]
+}, {
+  id: 'sites',
+  label: 'SharePoint sites',
+  file: '31-SharePoint-Inventory.csv',
+  section: 'Inventory',
+  columns: [['SiteName', 'Site'], ['SiteUrl', 'URL'], ['SiteType', 'Type'], ['SitePrivacy', 'Privacy'], ['OwnerDisplayName', 'Owner'], ['StorageUsedMB', 'Storage (MB)', 'number'], ['FileCount', 'Files', 'number'], ['LastActivityDate', 'Last activity', 'date'], ['SiteSensitivity', 'Sensitivity']],
+  facets: ['SiteType', 'SitePrivacy'],
+  signals: model => [['inactive', 'No activity in 90 days', r => inventoryDays(model, 90)(r.LastActivityDate)], ['ownerless', 'No owner recorded', r => !r.OwnerDisplayName && !r.OwnerPrincipalName]]
+}, {
+  id: 'onedrive',
+  label: 'OneDrive',
+  file: '32-OneDrive-Inventory.csv',
+  section: 'Inventory',
+  columns: [['OwnerDisplayName', 'Owner'], ['OwnerPrincipalName', 'Account'], ['StorageUsedMB', 'Storage (MB)', 'number'], ['FileCount', 'Files', 'number'], ['LastActivityDate', 'Last activity', 'date'], ['IsDeleted', 'Deleted']],
+  facets: ['IsDeleted'],
+  signals: model => [['inactive', 'No activity in 90 days', r => inventoryDays(model, 90)(r.LastActivityDate)]]
+}, {
+  id: 'apps',
+  label: 'App registrations',
+  file: '06-App-Registrations.csv',
+  section: 'Identity',
+  columns: [['DisplayName', 'Application'], ['AppId', 'Application ID'], ['SignInAudience', 'Audience'], ['PasswordCredentialCount', 'Secrets', 'number'], ['KeyCredentialCount', 'Certificates', 'number'], ['EarliestExpiry', 'Earliest expiry', 'date'], ['ExpiredCredentials', 'Expired', 'number'], ['CreatedDateTime', 'Created', 'date']],
+  facets: ['SignInAudience'],
+  signals: () => [['expired', 'Expired credentials', r => ReportInventory.num(r.ExpiredCredentials) > 0], ['secrets', 'Uses client secrets', r => ReportInventory.num(r.PasswordCredentialCount) > 0], ['multitenant', 'Multitenant', r => r.SignInAudience && !/^AzureADMyOrg$/i.test(r.SignInAudience)]]
+}, {
+  id: 'roles',
+  label: 'Admin roles',
+  file: '04-Admin-Roles.csv',
+  section: 'Identity',
+  columns: [['RoleName', 'Role'], ['MemberDisplayName', 'Member'], ['MemberUPN', 'Account'], ['MemberType', 'Member type'], ['OnPremisesSyncEnabled', 'Synced']],
+  facets: ['RoleName', 'MemberType'],
+  signals: () => [['synced', 'Synced from on-premises', r => ReportInventory.yes(r.OnPremisesSyncEnabled)], ['nonuser', 'Group or service principal', r => r.MemberType && !/^user$/i.test(r.MemberType)]]
+}, {
+  id: 'licenses',
+  label: 'Licenses',
+  file: '08-License-Summary.csv',
+  section: 'Licensing',
+  columns: [['License', 'SKU'], ['Assigned', 'Assigned', 'number'], ['Total', 'Total', 'number'], {
+    key: '$free',
+    label: 'Unassigned',
+    type: 'number',
+    value: r => {
+      const a = ReportInventory.num(r.Assigned),
+        t = ReportInventory.num(r.Total);
+      return a == null || t == null ? '' : String(t - a);
+    }
+  }],
+  signals: () => [['unused', 'Unassigned seats', r => ReportInventory.num(r.Total) > ReportInventory.num(r.Assigned)]]
+}];
+const inventoryPageSizes = [25, 50, 100, 250];
+const inventoryColumn = c => Array.isArray(c) ? {
+  key: c[0],
+  label: c[1],
+  type: c[2] || 'text',
+  hidden: c[3] === 'hidden'
+} : {
+  type: 'text',
+  ...c
+};
+
+// One table for every dataset. Quick filters combine with OR, facets with AND.
+function InventoryTable({
+  title,
+  rows,
+  columns,
+  facets = [],
+  signals = [],
+  navigate,
+  src,
+  detail,
+  toolbar,
+  exportExtra,
+  initial
+}) {
+  const [query, setQuery] = useState('');
+  const [picked, setPicked] = useState(() => initial?.signals || []);
+  const [filters, setFilters] = useState({});
+  const [sort, setSort] = useState(null);
+  const [page, setPage] = useState(0);
+  const [size, setSize] = useState(inventoryPageSizes[0]);
+  const [open, setOpen] = useState(null);
+  const [hidden, setHidden] = useState(() => columns.filter(c => c.hidden).map(c => c.key));
+  const visibleColumns = columns.filter((c, i) => i === 0 || !hidden.includes(c.key));
+  const counts = useMemo(() => signals.map(([id, label, test]) => [id, label, rows.filter(test).length]), [rows, signals]);
+  const choices = useMemo(() => Object.fromEntries(facets.map(f => {
+    const values = new Map();
+    for (const row of rows) {
+      const v = ReportInventory.shown(f, row) || '(blank)';
+      values.set(v, (values.get(v) || 0) + 1);
+    }
+    return [f.key, [...values].sort(([a], [b]) => ReportInventory.collator.compare(a, b))];
+  })), [rows, facets]);
+  const results = useMemo(() => {
+    const search = query.trim().toLowerCase();
+    const tests = signals.filter(([id]) => picked.includes(id)).map(s => s[2]);
+    const out = rows.filter(row => (!tests.length || tests.some(t => t(row))) && facets.every(f => !filters[f.key] || (ReportInventory.shown(f, row) || '(blank)') === filters[f.key]) && (!search || columns.some(c => ReportInventory.shown(c, row).toLowerCase().includes(search))));
+    if (sort) {
+      const column = columns.find(c => c.key === sort.key);
+      const cmp = ReportInventory.compare(column?.type);
+      if (column) out.sort((a, b) => cmp(ReportInventory.value(column, a), ReportInventory.value(column, b)) * (sort.desc ? -1 : 1));
+    }
+    return out;
+  }, [rows, query, picked, filters, sort, columns, facets, signals]);
+  const pages = size ? Math.ceil(results.length / size) : 1;
+  const at = Math.min(page, Math.max(0, pages - 1));
+  const visible = size ? results.slice(at * size, (at + 1) * size) : results;
+  const reset = fn => (...args) => {
+    setPage(0);
+    fn(...args);
+  };
+  const toggle = reset(id => setPicked(p => p.includes(id) ? p.filter(x => x !== id) : [...p, id]));
+  function exportRows() {
+    const extra = exportExtra || {
+      headers: [],
+      cells: () => []
+    };
+    ReportAssessment.download(ReportAssessment.csv([...columns.map(c => c.label), ...extra.headers], results.map(row => [...columns.map(c => ReportInventory.shown(c, row)), ...extra.cells(row)])), 'Inventory-' + title.replace(/[^A-Za-z0-9]+/g, '-') + '.csv');
+  }
+  const filtered = query || picked.length || Object.values(filters).some(Boolean);
+  return /*#__PURE__*/React.createElement(React.Fragment, null, !!counts.length && /*#__PURE__*/React.createElement("div", {
+    className: "inv-signals",
+    role: "group",
+    "aria-label": title + ' quick filters'
+  }, counts.map(([id, label, n]) => /*#__PURE__*/React.createElement("button", {
+    key: id,
+    className: "inv-chip",
+    "aria-pressed": picked.includes(id),
+    disabled: !n && !picked.includes(id),
+    onClick: () => toggle(id)
+  }, label, /*#__PURE__*/React.createElement("strong", null, n.toLocaleString())))), /*#__PURE__*/React.createElement("div", {
+    className: "flex assess-tools inv-tools"
+  }, /*#__PURE__*/React.createElement("input", {
+    type: "search",
+    value: query,
+    placeholder: 'Search ' + title.toLowerCase(),
+    "aria-label": 'Search ' + title,
+    onChange: e => reset(setQuery)(e.target.value)
+  }), facets.map(f => /*#__PURE__*/React.createElement("label", {
+    key: f.key
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "sr"
+  }, f.label), /*#__PURE__*/React.createElement("select", {
+    "aria-label": f.label,
+    value: filters[f.key] || '',
+    onChange: e => reset(setFilters)({
+      ...filters,
+      [f.key]: e.target.value
+    })
+  }, /*#__PURE__*/React.createElement("option", {
+    value: ""
+  }, f.label, " · All"), choices[f.key].map(([v, n]) => /*#__PURE__*/React.createElement("option", {
+    key: v,
+    value: v
+  }, v, " (", n, ")"))))), toolbar, /*#__PURE__*/React.createElement("button", {
+    className: "btn",
+    disabled: !results.length,
+    onClick: exportRows
+  }, "Export ", filtered ? 'matching' : 'all', " rows"), filtered && /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => {
+      setQuery('');
+      setPicked([]);
+      setFilters({});
+      setPage(0);
+    }
+  }, "Clear filters")), /*#__PURE__*/React.createElement("div", {
+    className: "flex inv-meta"
+  }, /*#__PURE__*/React.createElement("p", {
+    className: "muted",
+    "aria-live": "polite"
+  }, results.length.toLocaleString(), " of ", rows.length.toLocaleString(), " records"), columns.length > 4 && /*#__PURE__*/React.createElement("details", {
+    className: "inv-columns"
+  }, /*#__PURE__*/React.createElement("summary", null, "Columns · ", visibleColumns.length, " of ", columns.length), /*#__PURE__*/React.createElement("div", {
+    className: "assess-options"
+  }, columns.slice(1).map(c => /*#__PURE__*/React.createElement("label", {
+    key: c.key
+  }, /*#__PURE__*/React.createElement("input", {
+    type: "checkbox",
+    checked: !hidden.includes(c.key),
+    onChange: () => setHidden(h => h.includes(c.key) ? h.filter(k => k !== c.key) : [...h, c.key])
+  }), c.label))), /*#__PURE__*/React.createElement("p", {
+    className: "muted"
+  }, "Exports include every column."))), /*#__PURE__*/React.createElement("div", {
+    className: "table-wrap assess-table inv-table",
+    tabIndex: 0,
+    role: "region",
+    "aria-label": title,
+    "data-expanded": visible.length > 25
+  }, /*#__PURE__*/React.createElement("table", null, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, visibleColumns.map(c => /*#__PURE__*/React.createElement("th", {
+    key: c.key,
+    scope: "col",
+    "aria-sort": sort?.key === c.key ? sort.desc ? 'descending' : 'ascending' : 'none'
+  }, c.sortable === false ? c.label : /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => setSort(sort?.key === c.key && !sort.desc ? {
+      key: c.key,
+      desc: true
+    } : sort?.key === c.key ? null : {
+      key: c.key,
+      desc: false
+    })
+  }, c.label, " ", /*#__PURE__*/React.createElement("span", {
+    "aria-hidden": "true"
+  }, sort?.key === c.key ? sort.desc ? '↓' : '↑' : '↕')))))), /*#__PURE__*/React.createElement("tbody", null, visible.map(row => {
+    const expanded = open === row.$ordinal;
+    return /*#__PURE__*/React.createElement(React.Fragment, {
+      key: row.$ordinal
+    }, /*#__PURE__*/React.createElement("tr", {
+      "aria-current": expanded || undefined
+    }, visibleColumns.map((c, i) => /*#__PURE__*/React.createElement("td", {
+      key: c.key,
+      "data-type": c.type
+    }, i === 0 ? /*#__PURE__*/React.createElement("button", {
+      className: "shell-link",
+      "aria-expanded": expanded,
+      onClick: () => setOpen(expanded ? null : row.$ordinal)
+    }, ReportInventory.shown(c, row) || '(no name)') : c.render ? c.render(row) : ReportInventory.shown(c, row) || /*#__PURE__*/React.createElement("span", {
+      className: "muted"
+    }, "—")))), expanded && /*#__PURE__*/React.createElement("tr", {
+      className: "inv-detail"
+    }, /*#__PURE__*/React.createElement("td", {
+      colSpan: visibleColumns.length
+    }, detail?.(row), /*#__PURE__*/React.createElement(AssessmentFields, {
+      values: Object.fromEntries(Object.entries(row).filter(([k]) => !k.startsWith('$'))),
+      labels: Object.fromEntries(src.headers.map(h => [h, h]))
+    }), /*#__PURE__*/React.createElement("button", {
+      className: "shell-link",
+      onClick: () => navigate('assessment', {
+        tab: 'sources',
+        sourceId: src.sourceId,
+        ordinal: row.$ordinal
+      })
+    }, "View source record ", row.$ordinal, " · ", src.fileName, " →"))));
+  })))), /*#__PURE__*/React.createElement(AssessmentPager, {
+    page: at,
+    size: size,
+    length: results.length,
+    onPage: setPage,
+    sizes: inventoryPageSizes,
+    onSize: n => {
+      setPage(0);
+      setSize(n);
+    }
+  }));
+}
+function InventorySource({
+  model,
+  set,
+  src,
+  local,
+  error,
+  refresh
+}) {
+  const [message, setMessage] = useState('');
+  async function attach(e) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      ReportAssessment.attached(model).set(src.sourceId, await ReportAssessment.verify(src, file));
+      setMessage('Verified against this run’s SHA-256 hash.');
+      refresh();
+    } catch (err) {
+      setMessage(err.message);
+    }
+  }
+  if (!src) return /*#__PURE__*/React.createElement("div", {
+    className: "card"
+  }, /*#__PURE__*/React.createElement("h2", null, set.label, " not collected"), /*#__PURE__*/React.createElement("p", null, "This run has no ", set.file, " source. Include ", /*#__PURE__*/React.createElement("code", null, "-Section ", set.section), " in the next assessment", set.section === 'Inventory' ? ' (opt-in, not part of the default sections)' : '', " and generate a Full report to browse it here."));
+  if (['Missing', 'Unreadable'].includes(src.state)) return /*#__PURE__*/React.createElement("div", {
+    className: "card"
+  }, /*#__PURE__*/React.createElement("h2", null, set.label, " unavailable"), /*#__PURE__*/React.createElement("p", null, "The run lists ", src.fileName, ", but the file was ", src.state.toLowerCase(), " when this report was generated. Check the collection status."));
+  if (src.state === 'Empty') return /*#__PURE__*/React.createElement("div", {
+    className: "card"
+  }, /*#__PURE__*/React.createElement("h2", null, "No ", set.label.toLowerCase(), " recorded"), /*#__PURE__*/React.createElement("p", null, src.fileName, " has no records."));
+  return /*#__PURE__*/React.createElement("div", {
+    className: "card"
+  }, /*#__PURE__*/React.createElement("h2", null, set.label, " · original records are not embedded in this copy"), error && /*#__PURE__*/React.createElement("p", {
+    className: "shell-warning"
+  }, error), src.state === 'Excluded' ? /*#__PURE__*/React.createElement("p", null, src.exclusionReason || 'This source was excluded from the report.') : src.canAttach ? /*#__PURE__*/React.createElement("label", null, "Choose the original ", src.fileName, " to verify it locally. Nothing is uploaded.", /*#__PURE__*/React.createElement("input", {
+    type: "file",
+    accept: ".csv",
+    onChange: attach
+  })) : /*#__PURE__*/React.createElement("p", null, "A Full report or a source with a recorded hash is required. Current state: ", src.state, "."), message && /*#__PURE__*/React.createElement("p", {
+    role: "status"
+  }, message), local && /*#__PURE__*/React.createElement("p", {
+    className: "muted"
+  }, "Verified local file. Reloading discards it."));
+}
+function InventoryDataset({
+  model,
+  navigate,
+  set
+}) {
+  const [revision, refresh] = React.useReducer(n => n + 1, 0);
+  const src = ReportInventory.source(model, set.file);
+  const {
+    rows,
+    local,
+    error
+  } = useMemo(() => ReportInventory.records(model, src), [model.data, src?.sourceId, revision]);
+  const columns = useMemo(() => rows ? set.columns.map(inventoryColumn).filter(c => c.value || src.headers.includes(c.key)) : [], [rows, set]);
+  const facets = useMemo(() => columns.filter(c => set.facets?.includes(c.key)), [columns, set]);
+  const signals = useMemo(() => set.signals ? set.signals(model) : [], [set, model.data]);
+  if (!rows) return /*#__PURE__*/React.createElement(InventorySource, {
+    model,
+    set,
+    src,
+    local,
+    error,
+    refresh
+  });
+  return /*#__PURE__*/React.createElement(React.Fragment, null, local && /*#__PURE__*/React.createElement("p", {
+    className: "muted"
+  }, "Verified local file. Reloading discards its contents. ", /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => {
+      ReportAssessment.attached(model).delete(src.sourceId);
+      refresh();
+    }
+  }, "Detach file")), /*#__PURE__*/React.createElement(InventoryTable, {
+    key: set.id,
+    title: set.label,
+    rows,
+    columns,
+    facets,
+    signals,
+    navigate,
+    src
+  }));
+}
+function InventoryPage(props) {
+  const {
+    model,
+    route,
+    navigate
+  } = props;
+  const available = inventoryDatasets.map(set => ({
+    set,
+    src: ReportInventory.source(model, set.file)
+  }));
+  const first = available.find(a => a.src && a.src.state !== 'Empty')?.set.id || 'users';
+  const tab = inventoryDatasets.some(s => s.id === route.tab) ? route.tab : first;
+  const set = inventoryDatasets.find(s => s.id === tab);
+  const any = available.some(a => a.src);
+  return /*#__PURE__*/React.createElement("section", {
+    className: "assess inv",
+    "aria-label": "Inventory"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "inv-head"
+  }, /*#__PURE__*/React.createElement("h1", null, "Inventory"), /*#__PURE__*/React.createElement("p", {
+    className: "assess-note"
+  }, "Browse the accounts, groups, devices and resources this assessment collected. Every row links to its source record. Counts reflect the tenant at collection time.")), !any && /*#__PURE__*/React.createElement("p", {
+    className: "card"
+  }, "This report has no inventory sources. Run the assessment with ", /*#__PURE__*/React.createElement("code", null, "-Section All"), " or add", ' ', /*#__PURE__*/React.createElement("code", null, "Inventory"), " to the sections, then generate a Full report."), /*#__PURE__*/React.createElement("div", {
+    className: "flex assess-tabs",
+    role: "group",
+    "aria-label": "Inventory type"
+  }, available.map(({
+    set,
+    src
+  }) => /*#__PURE__*/React.createElement("button", {
+    key: set.id,
+    className: "shell-link",
+    "aria-pressed": set.id === tab,
+    onClick: () => navigate('inventory', {
+      tab: set.id
+    })
+  }, set.label, /*#__PURE__*/React.createElement("span", {
+    className: "inv-count"
+  }, src?.readable ? src.rowCount.toLocaleString() : '—')))), set.id === 'users' ? /*#__PURE__*/React.createElement(InventoryAccounts, {
+    key: tab,
+    ...props,
+    set: set
+  }) : /*#__PURE__*/React.createElement(InventoryDataset, {
+    key: tab,
+    ...props,
+    set: set
+  }));
+}
+reportViews.inventory = InventoryPage;
+
+// Account review joins the user inventory with the MFA, admin role and device
+// sources. Signals are prompts for a person to check, never a verdict.
+// Decisions are private working-copy state: finalized copies drop them.
+const accountDecisions = ['Keep', 'Disable', 'Remove', 'Investigate'];
+const accountDayChoices = [30, 60, 90, 180, 365];
+const ReportAccounts = (() => {
+  const lower = v => ReportAssessment.text(v).trim().toLowerCase();
+  const keyOf = row => row.ObjectId ? 'id:' + lower(row.ObjectId) : 'upn:' + lower(row.UserPrincipalName);
+  function reviews(overrides) {
+    const out = {};
+    for (const [key, item] of Object.entries(overrides?.accountReviews || {})) {
+      if (typeof key !== 'string' || !item || typeof item !== 'object') continue;
+      const decision = accountDecisions.includes(item.decision) ? item.decision : '';
+      const note = typeof item.note === 'string' ? item.note.slice(0, 1000) : '';
+      if (decision || note) out[key] = {
+        decision,
+        note,
+        reviewedOn: typeof item.reviewedOn === 'string' ? item.reviewedOn.slice(0, 10) : ''
+      };
+    }
+    return out;
+  }
+  function index(rows, keys, pick) {
+    const map = new Map();
+    for (const row of rows || []) for (const key of keys(row).filter(Boolean)) {
+      if (!map.has(key)) map.set(key, []);
+      map.get(key).push(pick(row));
+    }
+    return map;
+  }
+  // Build once per source set; the inactivity window is applied by the signals.
+  function build(model) {
+    const read = file => ReportInventory.records(model, ReportInventory.source(model, file)).rows;
+    const mfa = index(read('03-MFA-Report.csv'), r => [lower(r.UserPrincipalName)], r => r);
+    const roles = index(read('04-Admin-Roles.csv'), r => ['id:' + lower(r.MemberId), 'upn:' + lower(r.MemberUPN)], r => r.RoleName);
+    const devices = index(read('13-Device-Summary.csv'), r => [lower(r.UserPrincipalName)], r => r);
+    const mfaKnown = mfa.size > 0;
+    const asOf = ReportInventory.asOf(model);
+    return rows => rows.map(row => {
+      const upn = lower(row.UserPrincipalName);
+      const m = mfa.get(upn)?.[0];
+      const assigned = [...new Set([...(roles.get('id:' + lower(row.ObjectId)) || []), ...(roles.get('upn:' + upn) || [])])].filter(Boolean).sort();
+      const last = ReportInventory.time(row.LastActivityDateTime);
+      const created = ReportInventory.time(row.CreatedDateTime);
+      const known = !/^unavailable$/i.test(row.SignInDataStatus);
+      return Object.assign(row, {
+        $key: keyOf(row),
+        $enabled: ReportInventory.yes(row.AccountEnabled),
+        $known: known,
+        $last: last,
+        $idle: last == null ? null : Math.max(0, Math.floor((asOf - last) / ReportInventory.day)),
+        $age: created == null ? null : Math.max(0, Math.floor((asOf - created) / ReportInventory.day)),
+        $mfa: !mfaKnown ? 'Not loaded' : !m ? 'No record' : /^true$/i.test(m.IsMfaRegistered) ? 'Registered' : /^false$/i.test(m.IsMfaRegistered) ? 'Not registered' : 'Unknown',
+        $mfaRow: m || null,
+        $roles: assigned,
+        $devices: devices.get(upn) || []
+      });
+    });
+  }
+  // [id, label, test, explanation, needs review]
+  function signals(days) {
+    const member = r => /^member$/i.test(r.UserType);
+    const older = (r, n) => r.$age == null || r.$age > n;
+    return [['inactive', 'No sign-in in ' + days + ' days', r => r.$enabled && r.$known && r.$idle != null && r.$idle > days, 'Enabled account whose latest interactive or non-interactive sign-in is older than the window.', true], ['never', 'Never signed in', r => r.$enabled && r.$known && r.$last == null && older(r, 30), 'Enabled account created more than 30 days before collection with no recorded sign-in.', true], ['pending', 'Invitation not accepted', r => /^pendingacceptance$/i.test(r.ExternalUserState) && older(r, 30), 'Guest invited more than 30 days before collection who has not redeemed the invitation.', true], ['disabledLicensed', 'Disabled with licenses', r => !r.$enabled && ReportInventory.num(r.LicenseCount) > 0, 'Disabled account that still consumes licenses.', true], ['disabledAdmin', 'Disabled with admin roles', r => !r.$enabled && r.$roles.length > 0, 'Disabled account that still holds a directory role.', true], ['adminNoMfa', 'Admin without MFA', r => r.$roles.length > 0 && r.$mfa === 'Not registered', 'Account with a directory role and no registered MFA method.', true], ['admins', 'Admin roles', r => r.$roles.length > 0, 'Account with at least one directory role.', false], ['noMfa', 'Member without MFA', r => r.$enabled && member(r) && r.$mfa === 'Not registered', 'Enabled member account with no registered MFA method.', false], ['unlicensed', 'Unlicensed member', r => r.$enabled && member(r) && ReportInventory.num(r.LicenseCount) === 0, 'Often a service, shared or resource account. Confirm it has an owner.', false], ['guests', 'Guests', r => /^guest$/i.test(r.UserType), 'External guest account.', false]];
+  }
+  return {
+    keyOf,
+    reviews,
+    build,
+    signals
+  };
+})();
+function AccountDecision({
+  row,
+  reviews,
+  save
+}) {
+  const item = reviews[row.$key] || {};
+  return /*#__PURE__*/React.createElement("select", {
+    className: "inv-decision",
+    "aria-label": 'Decision for ' + (row.DisplayName || row.UserPrincipalName),
+    value: item.decision || '',
+    "data-decision": item.decision || undefined,
+    onChange: e => save(row, {
+      decision: e.target.value,
+      note: item.note || ''
+    })
+  }, /*#__PURE__*/React.createElement("option", {
+    value: ""
+  }, "Not reviewed"), accountDecisions.map(d => /*#__PURE__*/React.createElement("option", {
+    key: d
+  }, d)));
+}
+function AccountDetail({
+  row,
+  reviews,
+  save,
+  flags
+}) {
+  const item = reviews[row.$key] || {};
+  const [note, setNote] = useState(item.note || '');
+  const m = row.$mfaRow;
+  const hits = flags.filter(([,, test]) => test(row));
+  return /*#__PURE__*/React.createElement("div", {
+    className: "inv-account"
+  }, !!hits.length && /*#__PURE__*/React.createElement("ul", {
+    className: "inv-reasons"
+  }, hits.map(([id, label,, why]) => /*#__PURE__*/React.createElement("li", {
+    key: id
+  }, /*#__PURE__*/React.createElement("strong", null, label, "."), " ", why))), /*#__PURE__*/React.createElement(AssessmentFields, {
+    values: {
+      'Admin roles': row.$roles.join(', ') || 'None',
+      'MFA': row.$mfa + (m?.MfaStrength ? ' · ' + m.MfaStrength : ''),
+      'Registered methods': m?.MethodsRegistered,
+      'Default method': m?.DefaultMfaMethod,
+      'Managed devices': row.$devices.map(d => [d.DeviceName, d.OperatingSystem, d.ComplianceState].filter(Boolean).join(' · ')).join('\n') || 'None',
+      'Days since sign-in': row.$idle ?? (row.$known ? 'Never' : 'Unavailable')
+    }
+  }), /*#__PURE__*/React.createElement("form", {
+    className: "inv-note",
+    onSubmit: e => {
+      e.preventDefault();
+      save(row, {
+        decision: item.decision || '',
+        note
+      });
+    }
+  }, /*#__PURE__*/React.createElement("label", null, "Review note", /*#__PURE__*/React.createElement("textarea", {
+    value: note,
+    maxLength: 1000,
+    rows: 2,
+    onChange: e => setNote(e.target.value),
+    placeholder: "Owner, ticket or reason"
+  })), /*#__PURE__*/React.createElement("button", {
+    className: "btn"
+  }, "Save note")));
+}
+function InventoryAccounts({
+  model,
+  navigate,
+  set,
+  overrides,
+  updateWork,
+  notify
+}) {
+  const [revision, refresh] = React.useReducer(n => n + 1, 0);
+  const [days, setDays] = useState(90);
+  const src = ReportInventory.source(model, set.file);
+  const loaded = useMemo(() => ReportInventory.records(model, src), [model.data, src?.sourceId, revision]);
+  const rows = useMemo(() => loaded.rows && ReportAccounts.build(model)(loaded.rows), [loaded, model.data]);
+  const reviews = useMemo(() => ReportAccounts.reviews(overrides), [overrides]);
+  const flags = useMemo(() => ReportAccounts.signals(days), [days]);
+  const needs = useMemo(() => flags.filter(f => f[4]), [flags]);
+  const signals = useMemo(() => [['review', 'Needs review', r => needs.some(([,, t]) => t(r))], ...flags.map(([id, label, test]) => [id, label, test])], [flags, needs]);
+  function save(row, {
+    decision,
+    note
+  }) {
+    const next = {
+      ...reviews
+    };
+    if (decision || note.trim()) next[row.$key] = {
+      decision,
+      note: note.trim(),
+      reviewedOn: new Date().toISOString().slice(0, 10)
+    };else delete next[row.$key];
+    updateWork({
+      overrides: {
+        ...overrides,
+        accountReviews: next
+      }
+    });
+    notify('Account review updated. Save a working copy to keep it.');
+  }
+  const columns = useMemo(() => [{
+    key: 'DisplayName',
+    label: 'Account'
+  }, {
+    key: 'UserPrincipalName',
+    label: 'Sign-in name'
+  }, {
+    key: '$signals',
+    label: 'Review signals',
+    value: r => needs.filter(([,, t]) => t(r)).map(f => f[1]),
+    render: r => needs.filter(([,, t]) => t(r)).map(([id, label]) => /*#__PURE__*/React.createElement("span", {
+      key: id,
+      className: "inv-flag"
+    }, label))
+  }, {
+    key: '$decision',
+    label: 'Decision',
+    value: r => reviews[r.$key]?.decision || 'Not reviewed',
+    render: r => /*#__PURE__*/React.createElement(AccountDecision, {
+      row: r,
+      reviews,
+      save
+    })
+  }, {
+    key: 'UserType',
+    label: 'Type'
+  }, {
+    key: '$state',
+    label: 'State',
+    value: r => r.$enabled ? 'Enabled' : 'Disabled'
+  }, {
+    key: '$last',
+    label: 'Last sign-in',
+    type: 'date',
+    value: r => r.$last != null ? r.LastActivityDateTime : r.$known ? 'Never' : 'Unavailable'
+  }, {
+    key: '$idle',
+    label: 'Days idle',
+    type: 'number',
+    value: r => r.$idle == null ? '' : String(r.$idle)
+  }, {
+    key: '$mfa',
+    label: 'MFA',
+    value: r => r.$mfa
+  }, {
+    key: '$roles',
+    label: 'Admin roles',
+    value: r => r.$roles
+  }, {
+    key: 'LicenseCount',
+    label: 'Licenses',
+    type: 'number'
+  }, {
+    key: '$devices',
+    label: 'Devices',
+    type: 'number',
+    value: r => String(r.$devices.length),
+    hidden: true
+  }, {
+    key: 'Source',
+    label: 'Source',
+    hidden: true
+  }, {
+    key: 'Department',
+    label: 'Department',
+    hidden: true
+  }, {
+    key: 'JobTitle',
+    label: 'Job title',
+    hidden: true
+  }, {
+    key: 'CreatedDateTime',
+    label: 'Created',
+    type: 'date',
+    hidden: true
+  }, {
+    key: 'ExternalUserState',
+    label: 'Invitation',
+    hidden: true
+  }].filter(c => c.key.startsWith('$') || src?.headers.includes(c.key)), [src, needs, reviews, overrides]);
+  const facets = useMemo(() => columns.filter(c => ['UserType', '$state', 'Source', '$mfa', '$decision'].includes(c.key)), [columns]);
+  if (!rows) return /*#__PURE__*/React.createElement(InventorySource, {
+    model,
+    set,
+    src,
+    local: loaded.local,
+    error: loaded.error,
+    refresh
+  });
+  const flagged = rows.filter(r => needs.some(([,, t]) => t(r)));
+  const decided = Object.fromEntries(accountDecisions.map(d => [d, 0]));
+  let reviewed = 0;
+  for (const r of rows) {
+    const d = reviews[r.$key]?.decision;
+    if (d) decided[d]++;
+  }
+  for (const r of flagged) if (reviews[r.$key]?.decision) reviewed++;
+  const noSignIns = rows.some(r => !r.$known);
+  const companions = [['03-MFA-Report.csv', 'MFA'], ['04-Admin-Roles.csv', 'admin role'], ['13-Device-Summary.csv', 'device']].map(([file, label]) => ({
+    file,
+    label,
+    src: ReportInventory.source(model, file)
+  })).filter(c => !c.src?.readable || !ReportAssessment.tableFor(model, c.src).rows);
+  return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+    className: "card inv-review"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "inv-review-head"
+  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
+    className: "eyebrow"
+  }, "Account review"), /*#__PURE__*/React.createElement("h2", null, flagged.length.toLocaleString(), " of ", rows.length.toLocaleString(), " accounts need review"), /*#__PURE__*/React.createElement("p", null, reviewed.toLocaleString(), " of ", flagged.length.toLocaleString(), " flagged accounts have a decision.", ' ', accountDecisions.filter(d => decided[d]).map(d => decided[d] + ' ' + d.toLowerCase()).join(' · '))), /*#__PURE__*/React.createElement("label", null, "Inactivity window", /*#__PURE__*/React.createElement("select", {
+    value: days,
+    onChange: e => setDays(Number(e.target.value))
+  }, accountDayChoices.map(n => /*#__PURE__*/React.createElement("option", {
+    key: n,
+    value: n
+  }, n, " days"))))), flagged.length > 0 && /*#__PURE__*/React.createElement("progress", {
+    max: flagged.length,
+    value: reviewed,
+    "aria-label": "Flagged accounts reviewed"
+  }), noSignIns && /*#__PURE__*/React.createElement("p", {
+    className: "shell-warning"
+  }, "Sign-in activity was unavailable for this run (it needs AuditLog.Read.All and Microsoft Entra ID P1), so inactivity signals are not shown."), companions.map(({
+    file,
+    label,
+    src: s
+  }) => /*#__PURE__*/React.createElement("p", {
+    key: file,
+    className: "muted"
+  }, s?.canAttach ? /*#__PURE__*/React.createElement(React.Fragment, null, "Choose the original ", file, " under ", /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => navigate('assessment', {
+      tab: 'sources',
+      sourceId: s.sourceId
+    })
+  }, "Source tables"), " to add ", label, " signals.") : /*#__PURE__*/React.createElement(React.Fragment, null, file, " is not available in this report, so ", label, " signals are not shown."))), /*#__PURE__*/React.createElement("p", {
+    className: "muted"
+  }, "Signals are prompts, not verdicts. Break-glass, service, shared and resource accounts often look inactive by design. Confirm with the account owner before you disable or remove anything. Sign-in dates are as of collection. Decisions stay in this browser until you save a working copy, and finalized copies leave them out.")), /*#__PURE__*/React.createElement(InventoryTable, {
+    key: "users",
+    title: "Users",
+    rows,
+    columns,
+    facets,
+    signals,
+    navigate,
+    src,
+    initial: flagged.length ? {
+      signals: ['review']
+    } : null,
+    exportExtra: {
+      headers: ['Review note', 'Reviewed on', 'Object ID'],
+      cells: r => [reviews[r.$key]?.note || '', reviews[r.$key]?.reviewedOn || '', r.ObjectId || '']
+    },
+    detail: row => /*#__PURE__*/React.createElement(AccountDetail, {
+      key: row.$key,
+      row,
+      reviews,
+      save,
+      flags
+    })
+  }));
 }
 const oldSections = {
   brief: 'briefing',

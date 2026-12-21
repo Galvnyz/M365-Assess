@@ -573,7 +573,8 @@ function AssessmentTenant({model, navigate, overrides}) {
             CreatedDateTime:'Created',tenantAgeYears:'Tenant age (years)',SecurityDefaultsEnabled:'Security Defaults'}}/>
       </TenantCard>}
       <TenantCard title="Accounts" icon="groups" source={link('02-User-Summary.csv',true)}
-        note={defined(users.StaleMember) && 'Stale members are enabled non-guests who haven’t signed in for 90 days or have never signed in.'}>
+        note={<>{defined(users.StaleMember) && 'Stale members are enabled non-guests who haven’t signed in for 90 days or have never signed in. '}
+          <button className="shell-link" onClick={() => navigate('inventory',{tab:'users'})}>Review accounts in Inventory →</button></>}>
         <AssessmentFields className="tenant-counts" format={tenantCount} values={{
           'Total users':users.TotalUsers, Licensed:users.Licensed, 'Guest users':users.GuestUsers,
           'Cloud only':users.CloudOnly, 'On-premises sync':users.SyncedFromOnPrem, 'Disabled users':users.DisabledUsers,
@@ -597,7 +598,10 @@ function AssessmentTenant({model, navigate, overrides}) {
           IsSsprRegistered:'SSPR registered',IsSsprCapable:'SSPR capable',IsPasswordlessCapable:'Passwordless capable'}}/>
       </TenantCard>
     </div>}
-    {['licenses','privileged-roles','ca-policies','email-auth'].some(show) && <h2>Directory and policy inventory</h2>}
+    {['licenses','privileged-roles','ca-policies','email-auth'].some(show) && <div className="flex tenant-heading">
+      <h2>Directory and policy inventory</h2>
+      <button className="shell-link" onClick={() => navigate('inventory')}>Browse the full inventory →</button>
+    </div>}
     {show('licenses') && <TenantInventory title="Licenses" rows={list(data.licenses)} columns={{License:'SKU',Assigned:'Assigned',Total:'Total'}}
       note={link('08-License-Summary.csv')}/>}
     {show('privileged-roles') && <TenantInventory title="Privileged role assignments" rows={list(data['admin-roles'])} columns={{RoleName:'Role',MemberDisplayName:'Member'}}
