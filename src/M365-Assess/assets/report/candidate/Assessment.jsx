@@ -272,6 +272,16 @@ function AssessmentCollection({model, navigate, route}) {
   </>;
 }
 
+// Collectors store nested snapshots (such as Conditional Access PolicyDetails)
+// as compact JSON. Indent them for reading; Copy record keeps the original text.
+function AssessmentValue({value}) {
+  const json = React.useMemo(() => {
+    if (typeof value !== 'string' || !/^\s*[[{]/.test(value)) return null;
+    try { return JSON.stringify(JSON.parse(value), null, 2); } catch { return null; }
+  }, [value]);
+  return json ? <pre className="assess-json">{json}</pre> : value;
+}
+
 function AssessmentInspector({model, src, ordinal, rows, openFinding, copyText, dismiss}) {
   const inspector = React.useRef(null);
   React.useEffect(() => {
@@ -291,7 +301,7 @@ function AssessmentInspector({model, src, ordinal, rows, openFinding, copyText, 
     </div>
     {cells ? <dl className="assess-fields">{cells.map((value,i) => <div key={i}>
       <dt>{i+1} · {src.headers[i] || 'Unnamed column'}</dt>
-      <dd>{value == null ? <em className="muted">Null</em> : value === '' ? <em className="muted">Empty</em> : value}</dd>
+      <dd>{value == null ? <em className="muted">Null</em> : value === '' ? <em className="muted">Empty</em> : <AssessmentValue value={value}/>}</dd>
     </div>)}</dl> : <p>The source reference is recorded. Open the verified table to review the original fields.</p>}
   </div>;
 }
@@ -618,45 +628,6 @@ function AssessmentTenant({model, navigate, overrides}) {
           <span>{observed.denominator ? observed.numerator + ' of ' + observed.denominator + ' passed' : 'No scored checks'}</span>
         </button>;
       })}</div>}
-  </>;
-}
-
-function AssessmentPermissions({model}) {
-  const p = model.data.permissions;
-  if (!p) return <p className="card">No permissions file was supplied. Access could not be verified.</p>;
-  const values = k => ReportAssessment.list(k);
-  const summary = k => k == null ? 'Unknown' : values(k).length;
-  const missing = values(p.missing);
-  const sections = [...new Set([...values(p.activeSections),...Object.keys(p.sections || {})])];
-  return <>
-    <div className="card">
-      <h2>Access at collection time</h2>
-      <AssessmentFields values={{authentication:p.authMode, recorded:p.generatedAtUtc, version:p.assessmentVersion,
-        activeSections:values(p.activeSections).join(', '), required:summary(p.required), granted:summary(p.granted), missing:summary(p.missing)}}/>
-      {missing.length > 0 && <p className="shell-warning">Missing permissions · {missing.join(', ')}</p>}
-      <p className="muted">Collector failures and permission deficits are recorded separately. A granted permission alone does not prove a collector succeeded.</p>
-    </div>
-    <h2>Access by section</h2>
-    <div className="card assess-list">
-      {sections.map(section => {
-        const scope = p.sections?.[section];
-        const gap = values(scope?.missing);
-        const required = values(scope?.required);
-        const state = gap.length || scope?.ok === false ? 'Deficit' : scope?.ok === true ? 'No reported deficit' : 'Unknown';
-        const granted = values(p.granted).map(v => v.toLowerCase());
-        return <details key={section}><summary><span>{section}</span><span>{state}</span></summary>
-          <p>{summary(scope?.required)} required · {summary(scope?.missing)} missing</p>
-          {[...new Set([...required,...gap])].map(name => <div className="assess-line" key={name}>
-            <code>{name}</code><span>{gap.includes(name) ? 'Missing' : granted.includes(name.toLowerCase()) ? 'Granted' : 'Unconfirmed'}</span>
-          </div>)}
-        </details>;
-      })}
-      {!sections.length && <p>No section details were recorded.</p>}
-      {['required','granted','missing'].map(k => p[k] != null && <details key={k}>
-        <summary>All {k} permissions ({summary(p[k])})</summary>
-        {values(p[k]).map(name => <p key={name}><code>{name}</code></p>)}
-      </details>)}
-    </div>
   </>;
 }
 

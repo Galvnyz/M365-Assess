@@ -250,6 +250,8 @@ kbd { background: var(--soft); padding: 2px 5px; border-radius: 4px; font-size: 
 .assess-fields > div + div { border-top: 1px solid var(--line); }
 .assess-fields dt { color: var(--muted); }
 .assess-fields dd { margin: 0; white-space: pre-wrap; font-variant-numeric: tabular-nums; }
+.assess-fields .assess-json { margin: 0; max-height: 32em; overflow: auto; padding: .6em .8em; border-radius: .4em;
+  background: color-mix(in srgb, var(--line) 35%, transparent); font-size: .85em; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
 .assess .assess-list { padding: 0 1.1em; }
 .assess-line, .assess-list summary { display: flex; justify-content: space-between; align-items: center; gap: .75em; width: 100%; padding: var(--row) 0; }
 .assess-line { text-align: left; background: none; border: none; color: inherit; font: inherit; }
@@ -365,6 +367,7 @@ kbd { background: var(--soft); padding: 2px 5px; border-radius: 4px; font-size: 
 @media (forced-colors: active) {
   .assess-tabs .shell-link[aria-pressed=true] { outline: 2px solid Highlight; }
 }
+.assess-access-group { font-size: .8em; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: .9em 0 .1em; }
 
 .brief-home, .brief-detail { display: grid; grid-template-columns: minmax(0,1fr); gap: calc(var(--space) + 5px) }
 .brief-home .shell-link, .brief-detail .shell-link { font-size: .875rem }
@@ -851,6 +854,10 @@ kbd { background: var(--soft); padding: 2px 5px; border-radius: 4px; font-size: 
 .ca-policy .ex-pairs {font-size:.88rem;margin-top:var(--row)}
 .ca-policy .ex-pairs>div {grid-template-columns:minmax(6rem,24%) minmax(0,1fr)}
 .ca-policy .shell-link {margin-top:.5rem}
+.ca-policy-details {display:grid;gap:.15rem;margin-top:var(--row)}
+.ca-policy-details h4 {margin:.65rem 0 0;font-size:.74rem;font-weight:650;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
+.ca-policy .ca-policy-details .ex-pairs {margin-top:0}
+.ca-policy-details ul {margin:0;padding-left:1.1rem}
 .ca-review {color:var(--accent)}
 .ca-alternative {border-top:1px solid var(--rule);padding-top:var(--row)}
 .ca-alternative p {font-size:.89rem;margin-top:.25rem}
