@@ -118,7 +118,7 @@ async function sample(page, mode, full) {
   await page.keyboard.press('Escape');
   await drawer.waitFor({state:'hidden'});
   const beforeExplore = performance.now();
-  await page.getByRole('link',{name:'Explore',exact:true}).click();
+  await page.getByRole('link',{name:'Findings',exact:true}).click();
   const button = page.getByRole('button',{name:'Export 10000 results',exact:true});
   await visible(button);
   metrics.exploreMs = round(performance.now()-beforeExplore);

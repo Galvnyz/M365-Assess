@@ -50,7 +50,7 @@ export async function decisionJourney(page, url, temp, checks) {
   };
 
   await decision('ENTRA-ADMIN-004.1','Accept risk');
-  await navigate('Explore');
+  await navigate('Findings');
   await decision('CA-FIXTURE-001.1','Manual attestation');
   await navigate('Briefing');
   await page.locator('.brief-home').waitFor();
