@@ -298,7 +298,7 @@ function Show-InteractiveWizard {
     # ================================================================
     $currentStep++
     $reportOptions = [ordered]@{
-        '1' = @{ Name = 'CompactReport'; Label = 'Compact Report (open in Explore)'; Selected = $false }
+        '1' = @{ Name = 'CompactReport'; Label = 'Compact Report (open in Findings)'; Selected = $false }
         '2' = @{ Name = 'QuickScan';     Label = 'Quick Scan (Critical + High findings only)'; Selected = $false }
     }
 

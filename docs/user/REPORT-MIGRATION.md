@@ -26,8 +26,8 @@ Open the HTML in a browser. The report works offline. A link to external guidanc
 | Remediation Action Plan and roadmap | **Actions → Roadmap** or **List** | Assign work, record tickets and adjust timing. |
 | Edit mode, hide and restore | **Actions → Display edits** and **Hidden findings** | Control visibility and restore content. |
 | Assessor decisions | **Actions → Decisions** and **Details → Decisions** | Review decisions, edit eligible ones in Actions and download them for regeneration. |
-| Findings table | **Explore** | Search, filter, sort, choose columns and export matching results. |
-| Finding detail and evidence | Open a result in **Explore** | Switch among **Finding**, **Evidence**, **Mappings** and **History**. |
+| Findings table | **Findings** | Search, filter, sort, choose columns and export matching results. |
+| Finding detail and evidence | Open a result in **Findings** | Switch among **Finding**, **Evidence**, **Mappings** and **History**. |
 | Conditional Access policy inventory | **Conditional Access** | Compare coverage, review assignments by user, trace exceptions and preview report-only policies. |
 | SharePoint sharing and site evidence | [**SharePoint**](SHAREPOINT-REVIEW.md) | Inspect observed access paths, audience, data gaps and owner tasks. |
 | Users, groups, devices, mailboxes and other collected objects | **Inventory** | Browse each collected object type, filter by quick signals, review accounts and record a decision per account. |
@@ -158,7 +158,7 @@ Related checks across workloads share one priority, such as administrator access
 ## Trace a priority to its evidence
 
 1. Start in **Briefing**. Select **Collection incomplete** or **Coverage unavailable** beside the assessment time to open **Details → Collection**. Check the affected collectors, unavailable results and any source exclusions. **Review permissions** shows missing access. An unavailable check cannot establish a pass.
-2. Expand a priority or select a chart count to review its checks in **Briefing**. Select an area or a score to open a focused list in **Explore**. **Reset filters** clears search and filters within that set. **Show all findings** leaves the set. Use **Columns** to reveal identifiers or framework mappings and reset sorting.
+2. Expand a priority or select a chart count to review its checks in **Briefing**. Select an area or a score to open a focused list in **Findings**. **Reset filters** clears search and filters within that set. **Show all findings** leaves the set. Use **Columns** to reveal identifiers or framework mappings and reset sorting.
 3. Open a finding. Read the observed and recommended values, impact, rationale and available remediation guidance. Use **Previous** and **Next** to inspect adjacent results. **Copy ticket** prepares text for your tracker. It creates no ticket.
 4. Select **Evidence**. For recognized application grants, use **Compare** to see shared and distinct rights or **By app** to inspect each full list. For administrator MFA, related role and registration records require unambiguous matches in available same-run data. **How this check works** describes the collector's design. Only **Recorded details** represents collection metadata supplied with this observation. A missing raw record has no raw-data panel.
 5. Follow the source filename and record number to **Details → Source tables**. Record numbers identify positions in the original table. Sorting does not renumber them. When prompted, choose the original CSV for local verification. If the run lacks the required identity, headers or hash, consult the preserved assessment folder.
@@ -166,7 +166,7 @@ Related checks across workloads share one priority, such as administrator access
 
 **Finding a specific result.** Press **Ctrl+K**, **Command+K** or **/** outside a text field. Use the arrow keys and **Enter** to open a result and **Esc** to dismiss the dialog. Use **Copy link** for a particular occurrence of a repeated check. A local file link depends on the report's location. Share the check ID and record reference with someone opening a different copy.
 
-**Tracing a control.** In **Explore**, the **Control #** column shows one framework and control ID per finding. The additional count includes distinct framework and control pairs. Filter by framework or search for a code to bring it into view. Select the preview to open **Mappings** with that framework and code first. The findings CSV retains the complete control field. Use **Compliance → Export mappings** for individual rows with framework IDs.
+**Tracing a control.** In **Findings**, the **Control #** column shows one framework and control ID per finding. The additional count includes distinct framework and control pairs. Filter by framework or search for a code to bring it into view. Select the preview to open **Mappings** with that framework and code first. The findings CSV retains the complete control field. Use **Compliance → Export mappings** for individual rows with framework IDs.
 
 ## Read scores and changes
 
@@ -195,10 +195,10 @@ To carry decisions forward, select **Actions → Decisions → Download decision
 | Resume work later | **Export → Save working copy** | Includes assignments, draft notes, decisions, edits and preferences. Reopen the downloaded file to continue. |
 | Deliver an interactive copy | **Export → Finalize** | Keeps decisions, visibility and lane changes. Omits planning drafts and personal preferences. Hidden findings, underlying evidence and any embedded source files remain recoverable. |
 | Present a short summary | **Export → Executive brief** | A separate aggregate HTML page with coverage warnings. Inspect the downloaded file before sharing. |
-| Export findings | **Explore → Export results** or **Export → Filtered CSV** | Includes matching results across pages. **All visible findings CSV** uses the broader visible population. |
+| Export findings | **Findings → Export results** or **Export → Filtered CSV** | Includes matching results across pages. **All visible findings CSV** uses the broader visible population. |
 | Hand off tasks | **Actions → Export plan CSV** | Check the selected scope and review assignments, tickets and notes. **Export → Roadmap CSV** provides the separate `Assessment-Roadmap.csv` format. |
 | Export controls, changes or source rows | **Compliance**, **Changes** or **Details → Source tables** | Use the export in the relevant view. Confirm filters, row counts and sensitive fields before sharing. |
-| Print or save as PDF | **Export → Technical print** | Choose **Full visible report** or **Filtered results** in Explore. Restore any hidden findings you need to include. Inspect long tables in print preview. |
+| Print or save as PDF | **Export → Technical print** | Choose **Full visible report** or **Filtered results** in **Findings**. Restore any hidden findings you need to include. Inspect long tables in print preview. |
 | Retrieve original files | **Export** or the preserved assessment folder | Original workbook and bridge availability depends on generation mode and successful export. Report edits do not rewrite original files. |
 
 In **Details → Run details**, select the original `_Assessment-Provenance.json` and the original files you want to verify. Matching hashes check file contents against the manifest. They cannot establish who authored the manifest. Expect new working and finalized copies to have different bytes. See [Evidence packages](EVIDENCE-PACKAGE.md) before preparing a separate handoff.
@@ -218,4 +218,4 @@ To regenerate a report, work from a copy of the assessment folder. The standalon
 
 Omit `-ReportMode` for Full. To roll back on a fresh copy, pass `-ReportMode Legacy` to either command. The previous renderer remains available for one stable release. Check the HTML, workbook and bridge against the original findings and scores. A regenerated file has a new hash.
 
-**Compatibility.** Existing preview scripts using `-CandidateReport` alone continue to produce Lightweight reports. Using it with `-IncludeReportSources` selects Full. Replace those flags when adopting `-ReportMode`. Quick Scan still starts in Explore unless overridden with `-CompactReport:$false`.
+**Compatibility.** Existing preview scripts using `-CandidateReport` alone continue to produce Lightweight reports. Using it with `-IncludeReportSources` selects Full. Replace those flags when adopting `-ReportMode`. Quick Scan still starts in **Findings** unless overridden with `-CompactReport:$false`.
