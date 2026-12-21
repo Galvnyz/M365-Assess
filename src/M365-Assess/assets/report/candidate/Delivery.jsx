@@ -73,6 +73,7 @@ const ReportDelivery = (() => {
       '<small>EXECUTIVE BRIEF · ' + (day ? 'Assessed on <time datetime="' + day + '">' + day + '</time>' : 'Assessment date unavailable') +
       '</small><h1>Microsoft 365 security assessment</h1>' +
       (model.data.reportExtras?.run?.quickScan ? '<p>Quick Scan · Critical and high severity only.</p>' : '') +
+      (collection.sections.label ? '<p>' + collection.sections.label + '.</p>' : '') +
       '<p><b>' + totals.total + ' configuration ' + (totals.total === 1 ? 'check' : 'checks') + '</b><br>' +
       totals.scored + ' scored · ' + counts.Review + ' for manual review · ' + counts.Info + ' informational · ' +
       totals.unassessed + ' unassessed' + (totals.other ? ' · ' + totals.other + ' other' : '') + '</p>' +

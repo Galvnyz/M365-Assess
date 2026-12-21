@@ -256,6 +256,8 @@ function AssessmentCollection({model, navigate, route}) {
       {model.totals.unassessed > 0 && <p>Both rates exclude unassessed checks. Licensing and applicability are separate from missing data.</p>}
       {collection.scope && <details><summary>Collection scope</summary><p className="muted">{collection.scope}</p></details>}
       {[...new Set(model.warnings)].map(text => <p className="assess-note" key={text}>{text}</p>)}
+      {collection.sections.assessed.length > 0 && <p><strong>Sections assessed</strong> · {collection.sections.assessed.join(', ')}</p>}
+      {collection.sections.label && <p><strong>Not in this run</strong> · {collection.sections.missing.join(', ')}</p>}
       <div className="flex">
         {unavailable.length > 0 && <button className="shell-link" onClick={() =>
           ReportAssessment.explore(navigate, unavailable, 'Unavailable checks')}>View unavailable checks</button>}

@@ -4,7 +4,7 @@ Start with **Briefing → Assessment overview** for the scope and pass rates. **
 
 For a customer summary, use **Export → Executive brief**. This separate HTML file includes aggregate results, recognized priority areas and coverage limits. It leaves out tenant names, individual findings, notes and source files. Review it before sharing.
 
-The report title shows **Full with sources** or **Lightweight** when the report can verify its mode. Both contain sensitive assessment data. Open **Export** to see what a saved copy includes.
+The header shows **Partial assessment** and the sections that ran when a standard section was omitted. Select it to see what was left out. For Full reports, the footer shows **Source records embedded**. **Lightweight** in the title means the source files stay separate. Both modes contain sensitive assessment data. Open **Export** to see what a saved copy includes.
 
 **Full is the default.** It bundles approved CSV records and available workbook and bridge JSON exports into the HTML. Use it for offline investigation. Keep the file and all working and finalized copies private.
 

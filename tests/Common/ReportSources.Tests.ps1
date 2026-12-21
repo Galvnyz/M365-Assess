@@ -82,7 +82,7 @@ Describe 'Full and Lightweight reports' {
         $table.rows[1][0] | Should -BeExactly 'PRIVATE_SOURCE_Ω'
         $table.rows[1][2] | Should -BeExactly '</script><script>bad()</script>'
         $html | Should -Not -Match 'UNRELATED_DATA|</script><script>bad\(\)</script>|STALE-BRIDGE|STALE-WORKBOOK'
-        $html | Should -Match '<title>Full'
+        $html | Should -Not -Match '<title>(Full|Lightweight)'
     }
 
     It 'O03 O04 downloads exactly the newly generated companion bytes' {

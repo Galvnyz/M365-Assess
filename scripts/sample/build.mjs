@@ -48,7 +48,7 @@ function wrap(report, version, commit) {
   const title = '<title>M365 Assess v' + version + ' sample report — Contoso | Galvnyz</title>';
   const html = report
     .replace('<meta charset="UTF-8">', tag => tag + '\n<!-- M365 Assess ' + commit + '\n' + read('../../LICENSE') + '-->\n' + head)
-    .replace('<title>Full &#183; contoso — M365 Security Assessment</title>', title)
+    .replace('<title>contoso — M365 Security Assessment</title>', title)
     .replace('<body>', tag => tag + bar)
     .replaceAll('\r\n', '\n');
   assert.ok(html.includes(title) && html.includes('http-equiv="Content-Security-Policy"'));
