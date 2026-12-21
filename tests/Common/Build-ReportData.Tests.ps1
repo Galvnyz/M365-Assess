@@ -493,6 +493,33 @@ Describe 'Build-ReportData' {
             $d.mfaStats.adminsWithoutMfa | Should -Be 1
         }
 
+        It 'should leave accounts that cannot do MFA out of every coverage figure' {
+            $rows = @(
+                New-MfaRow 'Standard' 'True'
+                New-MfaRow 'None' 'False'
+                [PSCustomObject]@{ MfaStrength = 'None'; IsAdmin = 'True'; MfaScope = 'Excluded'; MfaScopeReason = 'Disabled account' }
+                [PSCustomObject]@{ MfaStrength = 'None'; IsAdmin = 'False'; MfaScope = 'Excluded'; MfaScopeReason = 'Disabled account' }
+                [PSCustomObject]@{ MfaStrength = 'None'; IsAdmin = 'False'; MfaScope = 'Excluded'; MfaScopeReason = 'Directory sync account' }
+                [PSCustomObject]@{ MfaStrength = 'Weak'; IsAdmin = 'False'; MfaScope = 'Included'; MfaScopeReason = '' }
+            )
+            $d = ConvertFrom-ReportDataJson (Build-ReportDataJson -SectionData @{ mfa = $rows })
+            $d.mfaStats.total | Should -Be 3
+            $d.mfaStats.none | Should -Be 1
+            $d.mfaStats.weak | Should -Be 1
+            $d.mfaStats.admins | Should -Be 1
+            $d.mfaStats.adminsWithoutMfa | Should -Be 0
+            $d.mfaStats.excluded | Should -Be 3
+            $d.mfaStats.excludedReasons | Should -Be 'Directory sync account: 1; Disabled account: 2'
+        }
+
+        It 'should report no exclusions for rows from runs without an MfaScope column' {
+            $rows = @(New-MfaRow 'None'; New-MfaRow 'Standard')
+            $d = ConvertFrom-ReportDataJson (Build-ReportDataJson -SectionData @{ mfa = $rows })
+            $d.mfaStats.total | Should -Be 2
+            $d.mfaStats.excluded | Should -Be 0
+            $d.mfaStats.excludedReasons | Should -Be ''
+        }
+
         It 'should produce all-zero mfaStats when mfa key is absent' {
             $d = ConvertFrom-ReportDataJson (Build-ReportDataJson)
             $d.mfaStats.total | Should -Be 0

@@ -805,6 +805,18 @@ Describe 'EntraAdminRoleChecks - single role member and role-assignable groups (
             $gapRows[0].Status | Should -Be 'Unknown'
         }
 
+        It 'leaves a disabled admin without MFA out of ENTRA-ADMIN-004' {
+            $disabledUsers = @(
+                @{ id = 'u1'; displayName = 'Admin One'; userPrincipalName = 'admin1@contoso.com'; onPremisesSyncEnabled = $false; accountEnabled = $true }
+                @{ id = 'u2'; displayName = 'Admin Two'; userPrincipalName = 'admin2@contoso.com'; onPremisesSyncEnabled = $false; accountEnabled = $false }
+            )
+            $reg2 = @{ id = 'u2'; userDisplayName = 'Admin Two'; isMfaRegistered = $false; methodsRegistered = @() }
+            $settings = Invoke-AdminRoleChecks -RoleMember $group -GroupUsers $disabledUsers -Registration @{ u1 = $reg1; u2 = $reg2 }
+            $check = $settings | Where-Object Setting -EQ 'Admin MFA Method Strength'
+            $check.Status | Should -Be 'Pass'
+            $check.CurrentValue | Should -Be 'All 1 admin(s) have phishing-resistant MFA; 1 disabled admin(s) not evaluated'
+        }
+
         It 'fails ENTRA-ADMIN-004 when a group member has no MFA' {
             $check = $script:noMfaSettings | Where-Object Setting -EQ 'Admin MFA Method Strength'
             $check.Status | Should -Be 'Fail'

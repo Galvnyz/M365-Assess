@@ -2325,7 +2325,7 @@ function AssessmentTenant({
     title: "MFA strength",
     icon: "shield",
     source: link('03-MFA-Report.csv', true),
-    note: mfa?.total > 0 && 'Strength includes all returned registration records.'
+    note: mfa?.total > 0 && (mfa.excluded > 0 ? `Strength counts accounts that can sign in. ${tenantCount(mfa.excluded)} that cannot do MFA are left out (${mfa.excludedReasons}).` : 'Strength includes all returned registration records.')
   }, /*#__PURE__*/React.createElement(TenantRates, {
     rates: strength,
     labels: strengthLabels
@@ -2333,9 +2333,10 @@ function AssessmentTenant({
     className: "tenant-admins",
     format: tenantCount,
     values: {
-      'Total records': mfa.total,
+      'Accounts in MFA scope': mfa.total,
       Administrators: mfa.admins,
-      'Admins without MFA': mfa.adminsWithoutMfa
+      'Admins without MFA': mfa.adminsWithoutMfa,
+      'Excluded (cannot do MFA)': mfa.excluded
     }
   })), /*#__PURE__*/React.createElement(TenantCard, {
     title: "Registration and capability",

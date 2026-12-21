@@ -12,6 +12,10 @@ Describe 'Get-MfaReport' {
         # Stub Import-Module to prevent actual module loading
         Mock Import-Module { }
 
+        # MFA scope lookups (disabled accounts, sync role) find nothing
+        function Invoke-MgGraphRequest { param($Method, $Uri, $Headers, $Body, $OutputFilePath) }
+        Mock Invoke-MgGraphRequest { @{ value = @() } }
+
         # Mock Get-MgReportAuthenticationMethodUserRegistrationDetail with realistic data
         Mock Get-MgReportAuthenticationMethodUserRegistrationDetail {
             return @(
@@ -168,6 +172,112 @@ Describe 'Get-MfaReport - Edge Cases' {
 
         It 'Returns empty result without error' {
             $result | Should -BeNullOrEmpty
+        }
+    }
+}
+
+Describe 'Get-MfaReport - MFA scope' {
+    BeforeAll {
+        function Get-MgContext { return @{ TenantId = 'test-tenant-id' } }
+        function Get-MgReportAuthenticationMethodUserRegistrationDetail { }
+        function Invoke-MgGraphRequest { param($Method, $Uri, $Headers, $Body, $OutputFilePath) }
+        Mock Import-Module { }
+
+        function New-RegistrationDetail {
+            param([string]$Id, [string]$Upn)
+            [PSCustomObject]@{
+                Id                    = $Id
+                UserPrincipalName     = $Upn
+                UserDisplayName       = $Upn
+                IsMfaRegistered       = $false
+                IsMfaCapable          = $false
+                IsPasswordlessCapable = $false
+                IsSsprRegistered      = $false
+                IsSsprCapable         = $false
+                MethodsRegistered     = @()
+                DefaultMfaMethod      = ''
+                IsAdmin               = $false
+            }
+        }
+        Mock Get-MgReportAuthenticationMethodUserRegistrationDetail {
+            @(
+                New-RegistrationDetail 'u-active' 'active@contoso.com'
+                New-RegistrationDetail 'u-shared' 'shared@contoso.com'
+                New-RegistrationDetail 'u-sync' 'adsync@contoso.com'
+                New-RegistrationDetail 'u-legacy-sync' 'Sync_SERVER01_abc123@contoso.onmicrosoft.com'
+                New-RegistrationDetail 'u-guest' 'guest_fabrikam.com#EXT#@contoso.onmicrosoft.com'
+            )
+        }
+    }
+
+    Context 'when the scope lookups succeed' {
+        BeforeAll {
+            Mock Invoke-MgGraphRequest {
+                param($Method, $Uri)
+                if ($Uri -match 'accountEnabled eq false') { return @{ value = @(@{ id = 'u-shared' }) } }
+                if ($Uri -match 'directoryRoles') {
+                    return @{ value = @(
+                        @{ id = 'u-sync'; '@odata.type' = '#microsoft.graph.user' }
+                        @{ id = 'sp-sync'; '@odata.type' = '#microsoft.graph.servicePrincipal' }
+                    ) }
+                }
+                @{ value = @() }
+            }
+            . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
+            $result = @(& "$PSScriptRoot/../../src/M365-Assess/Entra/Get-MfaReport.ps1")
+        }
+
+        It 'Keeps every record in the report' {
+            $result.Count | Should -Be 5
+        }
+
+        It 'Excludes disabled accounts' {
+            $row = $result | Where-Object { $_.UserPrincipalName -eq 'shared@contoso.com' }
+            $row.MfaScope | Should -Be 'Excluded'
+            $row.MfaScopeReason | Should -Be 'Disabled account'
+        }
+
+        It 'Excludes members of the Directory Synchronization Accounts role' {
+            $row = $result | Where-Object { $_.UserPrincipalName -eq 'adsync@contoso.com' }
+            $row.MfaScope | Should -Be 'Excluded'
+            $row.MfaScopeReason | Should -Be 'Directory sync account'
+        }
+
+        It 'Excludes Entra Connect Sync_ accounts by name' {
+            $row = $result | Where-Object { $_.UserPrincipalName -like 'Sync_*' }
+            $row.MfaScope | Should -Be 'Excluded'
+            $row.MfaScopeReason | Should -Be 'Directory sync account'
+        }
+
+        It 'Keeps enabled members and guests in scope' {
+            foreach ($upn in 'active@contoso.com', 'guest_fabrikam.com#EXT#@contoso.onmicrosoft.com') {
+                $row = $result | Where-Object { $_.UserPrincipalName -eq $upn }
+                $row.MfaScope | Should -Be 'Included'
+                $row.MfaScopeReason | Should -Be ''
+            }
+        }
+    }
+
+    Context 'when the scope lookups fail' {
+        BeforeAll {
+            Mock Invoke-MgGraphRequest { throw 'Authorization_RequestDenied' }
+            Mock Write-Warning { }
+            . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
+            $result = @(& "$PSScriptRoot/../../src/M365-Assess/Entra/Get-MfaReport.ps1")
+        }
+
+        It 'Keeps accounts in scope rather than hiding them' {
+            $row = $result | Where-Object { $_.UserPrincipalName -eq 'shared@contoso.com' }
+            $row.MfaScope | Should -Be 'Included'
+        }
+
+        It 'Still excludes Sync_ accounts by name' {
+            $row = $result | Where-Object { $_.UserPrincipalName -like 'Sync_*' }
+            $row.MfaScope | Should -Be 'Excluded'
+        }
+
+        It 'Warns that disabled accounts could not be read' {
+            Should -Invoke Write-Warning -Scope Context -ParameterFilter { $Message -match 'disabled accounts' }
         }
     }
 }

@@ -322,7 +322,18 @@ function Build-ReportDataJson {
     # ------------------------------------------------------------------
     # 3. Compute mfaStats
     # ------------------------------------------------------------------
-    $mfaRows = @(if ($SectionData.ContainsKey('mfa')) { @($SectionData['mfa']) } else { @() })
+    $mfaAllRows = @(if ($SectionData.ContainsKey('mfa')) { @($SectionData['mfa']) } else { @() })
+    # Accounts that cannot complete MFA (disabled, directory sync) stay in the CSV but
+    # are left out of every coverage figure. Rows from older runs carry no MfaScope
+    # column and count as in scope.
+    $mfaExcludedRows = @($mfaAllRows | Where-Object { $_.MfaScope -eq 'Excluded' })
+    $mfaRows = @($mfaAllRows | Where-Object { $_.MfaScope -ne 'Excluded' })
+    # One readable string (e.g. 'Directory sync account: 1; Disabled account: 12') so
+    # every report view can print it as a plain field.
+    $mfaExcludedReasons = (@($mfaExcludedRows | Group-Object -Property MfaScopeReason | Sort-Object -Property Name) | ForEach-Object {
+        $reason = if ($_.Name) { $_.Name } else { 'Not MFA capable' }
+        "${reason}: $($_.Count)"
+    }) -join '; '
 
     $mfaStats = [ordered]@{
         phishResistant   = @($mfaRows | Where-Object { $_.MfaStrength -eq 'Phishing-Resistant' }).Count
@@ -335,6 +346,8 @@ function Build-ReportDataJson {
             ($_.IsAdmin -eq 'True' -or $_.IsAdmin -eq $true) -and
             ($_.MfaStrength -eq 'None' -or -not $_.MfaStrength)
         }).Count
+        excluded         = $mfaExcludedRows.Count
+        excludedReasons  = $mfaExcludedReasons
     }
 
     # ------------------------------------------------------------------

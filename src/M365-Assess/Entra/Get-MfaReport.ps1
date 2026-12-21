@@ -8,6 +8,17 @@
     SSPR capable, and which methods they have enrolled. Essential for security
     assessments and MFA/SSPR adoption tracking.
 
+    Every record stays in the output, but accounts that cannot complete MFA are
+    marked MfaScope = 'Excluded' with the reason in MfaScopeReason, so coverage
+    figures count only accounts that can sign in interactively:
+    - Disabled accounts (accountEnabled = false). Shared, room and equipment
+      mailboxes are created with sign-in blocked, so this covers them unless an
+      admin re-enabled sign-in, which leaves them able to sign in and in scope.
+    - Directory synchronization service accounts (members of the Directory
+      Synchronization Accounts role, or the Entra Connect Sync_* naming), which
+      authenticate non-interactively and cannot register MFA.
+    Guests stay in scope: they can be required to complete MFA.
+
     Requires Microsoft.Graph.Reports module and the following permissions:
     AuditLog.Read.All, UserAuthenticationMethod.Read.All
 .PARAMETER OutputPath
@@ -30,6 +41,8 @@ param(
     [ValidateNotNullOrEmpty()]
     [string]$OutputPath
 )
+
+. (Join-Path -Path $PSScriptRoot -ChildPath '../Common/Invoke-SafeGraphRequest.ps1')
 
 $ErrorActionPreference = 'Stop'
 
@@ -71,6 +84,63 @@ function Get-MfaMethodStrength {
     return 'Unknown'
 }
 
+function Get-MfaScopeExclusion {
+    <#
+    .SYNOPSIS
+        Returns a map of user id to the reason an account cannot complete MFA.
+    .DESCRIPTION
+        A lookup that fails is warned about and skipped, so its accounts stay in
+        scope. Coverage can only be overstated as a gap, never hidden.
+    #>
+    [CmdletBinding()]
+    [OutputType([hashtable])]
+    param()
+
+    $excluded = @{}
+
+    try {
+        $disabledParams = @{
+            Method           = 'GET'
+            Uri              = "/v1.0/users?`$filter=accountEnabled eq false&`$select=id&`$top=999"
+            ExpectCollection = $true
+            ErrorAction      = 'Stop'
+        }
+        $disabled = Invoke-SafeGraphRequest @disabledParams
+        foreach ($user in @(if ($disabled -and $disabled['value']) { $disabled['value'] })) {
+            if ($user['id']) { $excluded[[string]$user['id']] = 'Disabled account' }
+        }
+    }
+    catch {
+        Write-Warning "Could not read disabled accounts; they stay in the MFA scope: $($_.Exception.Message)"
+    }
+
+    # Directory Synchronization Accounts role. A 404 means the role was never
+    # activated, so the tenant has no sync account.
+    $syncRoleTemplateId = 'd29b2b05-8046-44ba-8758-1e26182fcf32'
+    try {
+        $syncParams = @{
+            Method           = 'GET'
+            Uri              = "/v1.0/directoryRoles(roleTemplateId='$syncRoleTemplateId')/members?`$select=id"
+            ExpectCollection = $true
+            NotFoundOk       = $true
+            ErrorAction      = 'Stop'
+        }
+        $syncMembers = Invoke-SafeGraphRequest @syncParams
+        foreach ($member in @(if ($syncMembers -and $syncMembers['value']) { $syncMembers['value'] })) {
+            if ($member['id'] -and $member['@odata.type'] -ne '#microsoft.graph.servicePrincipal') {
+                $excluded[[string]$member['id']] = 'Directory sync account'
+            }
+        }
+    }
+    catch {
+        if ("$_" -notmatch '\b404\b|Request_ResourceNotFound|ResourceNotFound|NotFound') {
+            Write-Warning "Could not read directory sync accounts: $($_.Exception.Message)"
+        }
+    }
+
+    $excluded
+}
+
 # Verify Graph connection
 if (-not (Assert-GraphConnection)) { return }
 
@@ -95,12 +165,19 @@ if ($allDetails.Count -eq 0) {
     return
 }
 
+$scopeExclusions = Get-MfaScopeExclusion
+
 $report = foreach ($detail in $allDetails) {
     $methodsRegistered = if ($detail.MethodsRegistered) {
         ($detail.MethodsRegistered | Sort-Object) -join '; '
     }
     else {
         ''
+    }
+
+    $scopeReason = $scopeExclusions[[string]$detail.Id]
+    if (-not $scopeReason -and [string]$detail.UserPrincipalName -match '^Sync_[^@]+@[^@]+\.onmicrosoft\.com$') {
+        $scopeReason = 'Directory sync account'
     }
 
     [PSCustomObject]@{
@@ -115,12 +192,15 @@ $report = foreach ($detail in $allDetails) {
         DefaultMfaMethod      = $detail.DefaultMfaMethod
         MfaStrength           = (Get-MfaMethodStrength -Methods @($detail.MethodsRegistered))
         IsAdmin               = $detail.IsAdmin
+        MfaScope              = if ($scopeReason) { 'Excluded' } else { 'Included' }
+        MfaScopeReason        = if ($scopeReason) { $scopeReason } else { '' }
     }
 }
 
 $report = @($report) | Sort-Object -Property UserPrincipalName
 
-Write-Verbose "Found $($report.Count) user MFA registration records"
+$excludedCount = @($report | Where-Object { $_.MfaScope -eq 'Excluded' }).Count
+Write-Verbose "Found $($report.Count) user MFA registration records ($excludedCount excluded from MFA scope)"
 
 if ($OutputPath) {
     $report | Export-Csv -Path $OutputPath -Encoding UTF8
