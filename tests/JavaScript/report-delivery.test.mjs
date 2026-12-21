@@ -113,12 +113,12 @@ test('E03 X03 switch grant views and navigate within the invoking result set', a
   assert.ok(!drawer.textContent.includes('Not recorded'));
 });
 
-test('O08 O12 Full is labeled inline and explains embedded files at export', async t => {
+test('O08 O12 Full says its sources are embedded and explains embedded files at export', async t => {
   const data = fixture();
   data.reportExtras = {schemaVersion:'1.0',run:{includeReportSources:true},sources:[]};
   const {get,wait,button} = await candidate(t,data);
-  assert.equal(get('.report-title').textContent,'Microsoft 365 security assessment · Full');
-  assert.match(get('.report-footer').textContent,/Full report/);
+  assert.equal(get('.report-title').textContent,'Microsoft 365 security assessment');
+  assert.match(get('.report-footer').textContent,/Source records embedded/);
   assert.match(get('.report-sensitivity').textContent,/Contains sensitive assessment data/);
   assert.equal(get('.private-warning'),null);
   button('Export').click();
@@ -139,6 +139,17 @@ test('O08 O12 Lightweight is labeled inline and explains separate files at expor
   assert.match(get('.delivery').textContent,/include all findings\. Source files and exports stay separate\. Keep these files private/);
 });
 
+test('a partial Full run names its sections in the header and links to what was left out', async t => {
+  const data = fixture();
+  data.reportExtras = {schemaVersion:'1.0',run:{includeReportSources:true},sources:[]};
+  data.collection = {state:'Complete',collectors:[{Section:'Collaboration',Collector:'Teams Access',Status:'Complete',Items:1}]};
+  const {get,wait} = await candidate(t,data);
+  assert.doesNotMatch(get('.report-context').textContent,/Full/);
+  assert.match(get('.run-scope').textContent,/^Partial assessment · Collaboration \(SharePoint, Teams, Forms\) only/);
+  get('.run-scope').click();
+  await wait(() => /Not in this run · Tenant, Identity/.test(get('main').textContent));
+});
+
 test('O08 O09 missing mode and unverified sources show no mode label', async t => {
   const data = fixture();
   for (const extra of [undefined, {schemaVersion:'1.0',run:{}},
@@ -147,13 +158,13 @@ test('O08 O09 missing mode and unverified sources show no mode label', async t =
     assert.equal(unknown.get('.report-title').textContent,'Microsoft 365 security assessment');
     assert.match(unknown.get('.report-sensitivity').textContent,/Contains sensitive assessment data/);
     assert.equal(unknown.get('.private-warning'),null);
-    assert.doesNotMatch(unknown.get('.report-footer').textContent,/Full report|Lightweight report/);
+    assert.doesNotMatch(unknown.get('.report-footer').textContent,/Source records|Lightweight report/);
   }
   const reportExtras = {schemaVersion:'1.0',run:{includeReportSources:false},sources:[{rows:[['private']]}]};
   const blocked = await candidate(t,{...data,reportExtras});
   assert.equal(blocked.get('.report-title').textContent,'Microsoft 365 security assessment');
   assert.equal(blocked.get('.report-sensitivity'),null);
-  assert.doesNotMatch(blocked.get('.report-footer').textContent,/Full report|Lightweight report/);
+  assert.doesNotMatch(blocked.get('.report-footer').textContent,/Source records|Lightweight report/);
   assert.match(blocked.get('.private-warning[role=alert]').textContent,/Unverified private content/);
   blocked.button('Export').click();
   await blocked.wait(() => blocked.get('.delivery'));

@@ -207,3 +207,18 @@ test('D04 — even a stale Complete summary cannot overrule zero-row failed, par
     assert.equal(result.totals.observed.percent, null);
   }
 });
+
+test('a run that skipped standard sections is labeled partial, whatever its report mode or collection state', () => {
+  const standard = ['Tenant','Identity','Licensing','Email','Intune','Security','Collaboration','PowerBI','PowerPlatform','Hybrid'];
+  const sections = names => model({findings: [], collection: {state: 'Complete',
+    collectors: names.map(Section => ({Section, Status: 'Complete'}))}}).collection.sections;
+  assert.equal(sections(['Collaboration','Collaboration']).label,
+    'Partial assessment · Collaboration (SharePoint, Teams, Forms) only');
+  assert.equal(sections(['Compromise']).label, 'Partial assessment · Compromise Indicators only');
+  assert.equal(sections(standard.slice(0,6)).label, 'Partial assessment · 6 of 10 standard sections');
+  assert.deepEqual([...sections(standard.slice(0,8)).missing], ['Power Platform','Hybrid']);
+  assert.equal(sections(standard).label, '');
+  assert.equal(sections([...standard,'SOC2']).label, '', 'opt-in sections are extra, not required');
+  assert.equal(sections([]).label, '', 'no recorded sections, so no claim');
+  assert.equal(sections(['Custom']).label, '', 'unrecognized names never reach the exported brief');
+});

@@ -3,6 +3,12 @@
 const ReportModel = (() => {
   const statuses = ['Pass', 'Fail', 'Warning', 'Review', 'Info', 'Skipped', 'Unknown', 'NotApplicable', 'NotLicensed'];
   const lanes = ['now', 'soon', 'later'];
+  // The sections a default run covers, in Invoke-M365Assessment's -Section order.
+  const standardSections = {Tenant:'Tenant', Identity:'Identity', Licensing:'Licensing', Email:'Email', Intune:'Intune',
+    Security:'Security', Collaboration:'Collaboration (SharePoint, Teams, Forms)', PowerBI:'Power BI',
+    PowerPlatform:'Power Platform', Hybrid:'Hybrid'};
+  const optInSections = {Inventory:'Inventory', ActiveDirectory:'Active Directory', SOC2:'SOC 2',
+    ValueOpportunity:'Value Opportunity', Compromise:'Compromise Indicators'};
   const empty = Object.freeze([]);
   const list = value => Array.isArray(value) ? value : empty;
   const snapshots = new WeakSet();
@@ -143,6 +149,20 @@ const ReportModel = (() => {
     return { sources, links };
   }
 
+  // Which sections ran, from the collectors recorded for the run. Separate from
+  // completeness: a one-section run can collect everything it was asked for.
+  function sectionScope(collectors) {
+    const ran = new Set(collectors.map(c => c?.Section));
+    const names = (labels, wanted) => Object.keys(labels).filter(id => ran.has(id) === wanted).map(id => labels[id]);
+    const standard = names(standardSections, true), missing = names(standardSections, false);
+    const assessed = [...standard, ...names(optInSections, true)];
+    const total = standard.length + missing.length;
+    const label = !assessed.length || !missing.length ? ''
+      : 'Partial assessment · ' + (assessed.length <= 3 ? assessed.join(', ') + ' only'
+        : standard.length + ' of ' + total + ' standard sections');
+    return Object.freeze({ assessed, missing, label });
+  }
+
   function completeness(data, totals, sources, warnings) {
     const collection = data.collection;
     const collectors = list(collection?.collectors);
@@ -162,7 +182,7 @@ const ReportModel = (() => {
     let state = collection?.state === 'Complete' && collectors.length ? 'Complete' : 'Unspecified';
     if (collection?.state === 'Incomplete' || incompleteCollectors || missing ||
         totals.other || notCollected) state = 'Incomplete';
-    return Object.freeze({ ...collection, collectors, state, incompleteCollectors, unavailableFindings: totals.unavailable });
+    return Object.freeze({ ...collection, collectors, sections: sectionScope(collectors), state, incompleteCollectors, unavailableFindings: totals.unavailable });
   }
 
   function create(input, { overrides = {}, decisions, asOf = Date.now() } = {}) {
