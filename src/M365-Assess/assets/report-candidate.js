@@ -1853,6 +1853,7 @@ function AssessmentInspector({
     className: "muted"
   }, "Empty") : value)))) : /*#__PURE__*/React.createElement("p", null, "The source reference is recorded. Open the verified table to review the original fields."));
 }
+const sourceBatch = 500;
 function AssessmentTable({
   model,
   route,
@@ -1887,14 +1888,30 @@ function AssessmentTable({
     sort,
     descending
   }), [rows, query, column, sort, descending]);
-  const size = 15;
-  const target = ordinal && results.findIndex(r => r.ordinal === ordinal);
-  const page = ordinal && target >= 0 ? Math.floor(target / size) : Math.min(Math.max(0, Math.ceil(results.length / size) - 1), route.page || 0);
+  // One CSV is shown at a time, so every matching record is listed in a single scroll area.
+  // Rows mount in batches as the reader scrolls so very large sources stay responsive.
+  const [mounted, setMounted] = React.useState(sourceBatch);
+  React.useEffect(() => setMounted(sourceBatch), [results]);
+  const target = ordinal ? results.findIndex(r => r.ordinal === ordinal) : -1;
+  const count = Math.min(results.length, Math.max(mounted, target + 1));
+  const more = () => setMounted(Math.min(results.length, count + sourceBatch));
+  const region = React.useRef(null),
+    sentinel = React.useRef(null);
+  React.useEffect(() => {
+    const node = sentinel.current;
+    if (!node || typeof IntersectionObserver !== 'function') return;
+    const observer = new IntersectionObserver(entries => entries.some(e => e.isIntersecting) && more(), {
+      root: region.current,
+      rootMargin: '600px 0px'
+    });
+    observer.observe(node);
+    return () => observer.disconnect();
+  });
   function update(patch) {
     navigate('assessment', {
       ...route,
       sourceId,
-      page: 0,
+      page: undefined,
       ordinal: undefined,
       ...patch
     }, true);
@@ -1943,9 +1960,7 @@ function AssessmentTable({
     rows,
     openFinding,
     copyText,
-    dismiss: () => update({
-      page
-    })
+    dismiss: () => update({})
   }) : /*#__PURE__*/React.createElement("p", {
     role: "alert"
   }, "This record cannot be resolved against the source catalog.")), rows && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
@@ -1990,17 +2005,17 @@ function AssessmentTable({
     checked: shown.includes(i),
     disabled: shown.length === 1 && shown.includes(i),
     onChange: () => update({
-      page,
       hidden: all.filter(k => k === i ? shown.includes(k) : !shown.includes(k))
     })
   }), i + 1, " · ", name)))), /*#__PURE__*/React.createElement("p", {
     className: "muted",
     "aria-live": "polite"
-  }, results.length, " of ", rows.length, " records · Export includes every column across all matching pages."), /*#__PURE__*/React.createElement("div", {
-    className: "table-wrap assess-table",
+  }, results.length, " of ", rows.length, " records · Export includes every column across all matching records."), /*#__PURE__*/React.createElement("div", {
+    className: "table-wrap assess-table assess-source",
     role: "region",
     "aria-label": "Source table",
-    tabIndex: 0
+    tabIndex: 0,
+    ref: region
   }, /*#__PURE__*/React.createElement("table", null, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, /*#__PURE__*/React.createElement("th", {
     scope: "col"
   }, "Record"), shown.map(i => /*#__PURE__*/React.createElement("th", {
@@ -2013,7 +2028,7 @@ function AssessmentTable({
       sort: i,
       descending: sort === i && !descending
     })
-  }, headers[i] || 'Column ' + (i + 1), " ", sort === i ? descending ? '↓' : '↑' : '↕'))))), /*#__PURE__*/React.createElement("tbody", null, results.slice(page * size, (page + 1) * size).map(({
+  }, headers[i] || 'Column ' + (i + 1), " ", sort === i ? descending ? '↓' : '↑' : '↕'))))), /*#__PURE__*/React.createElement("tbody", null, results.slice(0, count).map(({
     cells,
     ordinal: n
   }) => /*#__PURE__*/React.createElement("tr", {
@@ -2025,19 +2040,15 @@ function AssessmentTable({
     className: "shell-link",
     "aria-label": 'Inspect record ' + n,
     onClick: () => update({
-      page,
       ordinal: n
     })
   }, "#", n)), shown.map(i => /*#__PURE__*/React.createElement("td", {
     key: i
-  }, cells[i]?.length > 120 ? cells[i].slice(0, 120) + '…' : cells[i]))))))), /*#__PURE__*/React.createElement(AssessmentPager, {
-    length: results.length,
-    page,
-    size,
-    onPage: page => update({
-      page
-    })
-  })));
+  }, cells[i]?.length > 120 ? cells[i].slice(0, 120) + '…' : cells[i])))))), count < results.length && /*#__PURE__*/React.createElement("button", {
+    className: "shell-link assess-more",
+    ref: sentinel,
+    onClick: more
+  }, "Showing ", count, " of ", results.length, " · Load more records"))));
 }
 function AssessmentSources(props) {
   const {
@@ -9217,21 +9228,7 @@ function ExploreTableSettings({
       onChange: () => update({
         colHidden: visible ? [...p.colHidden, key] : p.colHidden.filter(k => k !== key)
       })
-    }), " ", label), /*#__PURE__*/React.createElement("input", {
-      type: "range",
-      min: "80",
-      max: "600",
-      step: "10",
-      "aria-label": label + ' width',
-      disabled: !visible,
-      value: p.colWidths[key] ?? (key === 'finding' ? 320 : 150),
-      onChange: e => update({
-        colWidths: {
-          ...p.colWidths,
-          [key]: Number(e.target.value)
-        }
-      })
-    }), /*#__PURE__*/React.createElement("button", {
+    }), " ", label), /*#__PURE__*/React.createElement("button", {
       className: "btn",
       "aria-label": 'Move ' + label + ' left',
       disabled: !i,
@@ -9251,6 +9248,93 @@ function ExploreTableSettings({
       colOrder: Object.keys(ReportExplore.labels)
     })
   }, "Reset columns and sorting")));
+}
+const ExploreColumn = {
+  min: 80,
+  max: 900,
+  width: key => key === 'finding' ? 330 : 140
+};
+
+// Drag handle on a header's right edge. While dragging, every visible column is
+// frozen at its rendered width so the edge tracks the pointer exactly; the new
+// widths are saved once on release. Arrow keys resize by 10px, double-click resets.
+function ExploreResizer({
+  field,
+  fields,
+  label,
+  widths,
+  setWidths,
+  commit
+}) {
+  const clamp = n => Math.round(Math.min(ExploreColumn.max, Math.max(ExploreColumn.min, n)));
+  const current = widths[field] || ExploreColumn.width(field);
+  const start = e => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const handle = e.currentTarget,
+      x = e.clientX;
+    const row = handle.closest('tr');
+    const frozen = Object.fromEntries(fields.map((key, i) => [key, Math.round(row.children[i].getBoundingClientRect().width)]));
+    const from = frozen[field];
+    let next = frozen;
+    handle.setPointerCapture?.(e.pointerId);
+    const move = ev => {
+      next = {
+        ...frozen,
+        [field]: clamp(from + ev.clientX - x)
+      };
+      setWidths(next);
+    };
+    const end = () => {
+      handle.removeEventListener('pointermove', move);
+      handle.removeEventListener('pointerup', end);
+      handle.removeEventListener('pointercancel', end);
+      document.body.classList.remove('ex-resizing');
+      handle.classList.remove('is-active');
+      setWidths(null);
+      commit(next);
+    };
+    handle.addEventListener('pointermove', move);
+    handle.addEventListener('pointerup', end);
+    handle.addEventListener('pointercancel', end);
+    document.body.classList.add('ex-resizing');
+    handle.classList.add('is-active');
+  };
+  const key = e => {
+    const by = {
+      ArrowLeft: -10,
+      ArrowRight: 10
+    }[e.key];
+    if (!by) return;
+    e.preventDefault();
+    commit({
+      ...widths,
+      [field]: clamp(current + by)
+    });
+  };
+  const reset = () => {
+    const rest = {
+      ...widths
+    };
+    delete rest[field];
+    commit(rest);
+  };
+  return /*#__PURE__*/React.createElement("span", {
+    className: "ex-resize",
+    role: "separator",
+    "aria-orientation": "vertical",
+    tabIndex: "0",
+    "aria-label": 'Resize ' + label + ' column',
+    "aria-valuenow": current,
+    "aria-valuemin": ExploreColumn.min,
+    "aria-valuemax": ExploreColumn.max,
+    title: "Drag to resize · double-click to reset",
+    onPointerDown: start,
+    onKeyDown: key,
+    onDoubleClick: reset,
+    onClick: e => e.stopPropagation()
+  });
 }
 function ExploreMatch({
   value,
@@ -9345,6 +9429,9 @@ function ExplorePage(props) {
   const pages = Math.max(1, Math.ceil(rows.length / size));
   const page = Math.min(route.page || 1, pages);
   const fields = p.colOrder.filter(k => !p.colHidden.includes(k));
+  const [dragWidths, setDragWidths] = React.useState(null);
+  const widths = dragWidths || p.colWidths;
+  const tableWidth = fields.reduce((n, key) => n + (widths[key] || ExploreColumn.width(key)), 0);
   const change = opts => navigate('explore', {
     ...route,
     page: 1,
@@ -9523,10 +9610,14 @@ function ExplorePage(props) {
     tabIndex: "0",
     "aria-label": "Filtered findings",
     role: "region"
-  }, /*#__PURE__*/React.createElement("table", null, /*#__PURE__*/React.createElement("colgroup", null, fields.map(key => /*#__PURE__*/React.createElement("col", {
+  }, /*#__PURE__*/React.createElement("table", {
+    style: {
+      width: tableWidth
+    }
+  }, /*#__PURE__*/React.createElement("colgroup", null, fields.map(key => /*#__PURE__*/React.createElement("col", {
     key: key,
     style: {
-      width: p.colWidths[key] || (key === 'finding' ? 330 : 140)
+      width: widths[key] || ExploreColumn.width(key)
     }
   }))), /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, fields.map(key => /*#__PURE__*/React.createElement("th", {
     scope: "col",
@@ -9534,7 +9625,16 @@ function ExplorePage(props) {
     "aria-sort": p.sort?.key === key ? p.sort.dir === 'asc' ? 'ascending' : 'descending' : 'none'
   }, /*#__PURE__*/React.createElement("button", {
     onClick: () => sort(key)
-  }, ReportExplore.labels[key], " ", p.sort?.key === key ? p.sort.dir === 'asc' ? '↑' : '↓' : '↕'))))), /*#__PURE__*/React.createElement("tbody", null, rows.slice(offset, offset + size).map(({
+  }, ReportExplore.labels[key], " ", p.sort?.key === key ? p.sort.dir === 'asc' ? '↑' : '↓' : '↕'), /*#__PURE__*/React.createElement(ExploreResizer, {
+    field: key,
+    fields: fields,
+    label: ReportExplore.labels[key],
+    widths: widths,
+    setWidths: setDragWidths,
+    commit: colWidths => update({
+      colWidths
+    })
+  }))))), /*#__PURE__*/React.createElement("tbody", null, rows.slice(offset, offset + size).map(({
     row,
     cells
   }, i) => /*#__PURE__*/React.createElement("tr", {
