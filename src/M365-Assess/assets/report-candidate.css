@@ -1160,6 +1160,46 @@ th:last-child > .ex-resize {right:0}
  .ex-results td:not([data-col=finding])::before {content:attr(data-label);display:block;color:var(--muted);font-size:.8rem;padding-bottom:.18rem}
 }
 
+/* Inventory reuses the Assessment table and tab styles under .assess. */
+.inv .inv-head h1 { margin: 0 0 .3em; }
+.inv .inv-count { margin-inline-start: .45em; font-weight: 400; color: var(--muted); font-variant-numeric: tabular-nums; }
+.inv .inv-signals { display: flex; flex-wrap: wrap; gap: .5em; margin: .75em 0; }
+.inv .inv-chip { display: inline-flex; gap: .55em; align-items: center; padding: .45em .8em; border: 1px solid var(--line);
+  border-radius: 999px; background: var(--panel); color: var(--ink); font: inherit; font-size: .88rem; cursor: pointer; }
+.inv .inv-chip strong { font-variant-numeric: tabular-nums; }
+.inv .inv-chip:hover:not(:disabled) { border-color: var(--accent); }
+.inv .inv-chip[aria-pressed=true] { background: var(--highlight); border-color: var(--accent); color: var(--accent); }
+.inv .inv-chip:disabled { opacity: .5; cursor: default; }
+.inv .inv-tools label { display: contents; }
+.inv .inv-table[data-expanded=true] { max-height: min(75vh, 48em); overscroll-behavior: contain; }
+.inv .inv-table td[data-type=number] { font-variant-numeric: tabular-nums; }
+.inv .inv-table td:first-child { position: sticky; left: 0; background: var(--panel); }
+.inv .inv-table thead th:first-child { z-index: 2; }
+.inv .inv-table tbody th { position: static; }
+.inv .inv-detail > td { background: var(--soft); max-width: none; }
+.inv .inv-flag { display: inline-block; margin: 0 .3em .3em 0; padding: .1em .5em; border-radius: .4em; font-size: .8rem;
+  background: color-mix(in srgb, var(--warn) 14%, transparent); color: var(--warn); font-weight: 600; white-space: nowrap; }
+.inv .inv-decision { padding: .35em .5em; }
+.inv .inv-decision[data-decision=Remove], .inv .inv-decision[data-decision=Disable] { border-color: var(--bad); color: var(--bad); }
+.inv .inv-decision[data-decision=Keep] { border-color: var(--good); color: var(--good); }
+.inv .inv-decision[data-decision=Investigate] { border-color: var(--warn); color: var(--warn); }
+.inv .inv-review-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 1em; flex-wrap: wrap; }
+.inv .inv-review-head label { display: grid; gap: .3em; font-weight: 600; font-size: .88rem; }
+.inv .inv-review progress { width: 100%; height: .6em; accent-color: var(--accent); }
+.inv .inv-reasons { margin: 0 0 .6em; padding-inline-start: 1.2em; }
+.inv .inv-note { display: flex; gap: .75em; align-items: flex-end; flex-wrap: wrap; margin: .6em 0; }
+.inv .inv-note label { display: grid; gap: .3em; flex: 1 1 20em; font-weight: 600; font-size: .88rem; }
+.inv .inv-note textarea { font: inherit; font-weight: 400; color: var(--ink); background: var(--panel); padding: .5em .7em;
+  border-radius: .5em; border: 1px solid var(--line); resize: vertical; }
+@media (forced-colors: active) {
+  .inv .inv-chip[aria-pressed=true] { outline: 2px solid Highlight; }
+}
+.inv .inv-meta { justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: .5em 1.5em; }
+.inv .inv-columns summary { font-size: .9rem; }
+.inv .inv-columns .assess-options { display: grid; gap: .3em 1em; grid-template-columns: repeat(auto-fit, minmax(min(100%,12em),1fr)); }
+.inv .inv-table td:has(.inv-flag) { min-width: 11em; }
+.inv .inv-table thead th { overflow-wrap: normal; word-break: keep-all; }
+
 .shell-dialog {
   color: var(--ink); background: var(--panel); padding: 0; border: 1px solid var(--line);
   border-radius: var(--radius); width: min(600px, 94vw); max-height: 92vh; max-height: 92dvh;

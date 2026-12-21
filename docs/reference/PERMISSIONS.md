@@ -30,7 +30,7 @@ API consent alone leaves directory and Exchange role assignments unfinished. Use
 | Hybrid | Graph | 2 | 2 | 0 | 0 |
 | Identity | Graph | 14 | 13 | 0 | 0 |
 | Intune | Graph | 3 | 3 | 0 | 0 |
-| Inventory | Graph, ExchangeOnline | 7 | 7 | 1 | 1 |
+| Inventory | Graph, ExchangeOnline | 9 | 9 | 1 | 1 |
 | Licensing | Graph | 2 | 2 | 0 | 0 |
 | PowerBI | — | 0 | 0 | 0 | 0 |
 | PowerPlatform | — | 0 | 0 | 0 | 0 |
@@ -88,12 +88,12 @@ API consent alone leaves directory and Exchange role assignments unfinished. Use
 
 | Permission | Reason |
 |---|---|
-| `AuditLog.Read.All` | Sign-in logs and directory audit events |
+| `AuditLog.Read.All` | Sign-in activity and directory audit events |
 | `Directory.Read.All` | Devices, admin units, role templates |
 | `IdentityRiskEvent.Read.All` | Identity Protection risk detections (token theft, high-risk sign-ins) |
 | `IdentityRiskyServicePrincipal.Read.All` | Service principals Entra ID Protection rates at risk |
 | `IdentityRiskyUser.Read.All` | Users Entra ID Protection rates at risk or confirmed compromised |
-| `Organization.Read.All` | Tenant org details, verified domains, hybrid config |
+| `Organization.Read.All` | Tenant details, verified domains, hybrid config and license names |
 
 **Exchange Online RBAC role groups**
 
@@ -139,7 +139,7 @@ API consent alone leaves directory and Exchange role assignments unfinished. Use
 | Permission | Reason |
 |---|---|
 | `Domain.Read.All` | All domains registered in the tenant |
-| `Organization.Read.All` | Tenant org details, verified domains, hybrid config |
+| `Organization.Read.All` | Tenant details, verified domains, hybrid config and license names |
 
 ### Identity
 
@@ -169,7 +169,7 @@ API consent alone leaves directory and Exchange role assignments unfinished. Use
 | `AccessReview.Read.All` | Access review definitions and schedules |
 | `Agreement.Read.All` | Terms of use agreements (Conditional Access terms of use) |
 | `Application.Read.All` | App registrations, service principals, OAuth permission grants |
-| `AuditLog.Read.All` | Sign-in logs and directory audit events |
+| `AuditLog.Read.All` | Sign-in activity and directory audit events |
 | `BackupRestore-Configuration.Read.All` | Microsoft 365 Backup service status and protection policies |
 | `CopilotPackages.Read.All` | Copilot agent catalog (custom, shared and third-party agents) |
 | `DelegatedAdminRelationship.Read.All` | Partner GDAP relationships and the roles they grant |
@@ -204,8 +204,10 @@ API consent alone leaves directory and Exchange role assignments unfinished. Use
 
 **Delegated Microsoft Graph scopes**
 
+- `AuditLog.Read.All`
 - `Channel.ReadBasic.All`
 - `Group.Read.All`
+- `Organization.Read.All`
 - `Reports.Read.All`
 - `Sites.Read.All`
 - `Team.ReadBasic.All`
@@ -216,8 +218,10 @@ API consent alone leaves directory and Exchange role assignments unfinished. Use
 
 | Permission | Reason |
 |---|---|
+| `AuditLog.Read.All` | Sign-in activity and directory audit events |
 | `Channel.ReadBasic.All` | Teams channels |
 | `Group.Read.All` | All groups including Microsoft 365 and security groups |
+| `Organization.Read.All` | Tenant details, verified domains, hybrid config and license names |
 | `Reports.Read.All` | Microsoft 365 usage reports |
 | `Sites.Read.All` | SharePoint site enumeration and metadata |
 | `Team.ReadBasic.All` | Enumerate all Teams |
@@ -249,7 +253,7 @@ API consent alone leaves directory and Exchange role assignments unfinished. Use
 
 | Permission | Reason |
 |---|---|
-| `Organization.Read.All` | Tenant org details, verified domains, hybrid config |
+| `Organization.Read.All` | Tenant details, verified domains, hybrid config and license names |
 | `User.Read.All` | User profiles, sign-in activity, license assignments |
 
 ### PowerBI
@@ -314,7 +318,7 @@ API consent alone leaves directory and Exchange role assignments unfinished. Use
 
 | Permission | Reason |
 |---|---|
-| `AuditLog.Read.All` | Sign-in logs and directory audit events |
+| `AuditLog.Read.All` | Sign-in activity and directory audit events |
 | `Directory.Read.All` | Devices, admin units, role templates |
 | `Policy.Read.All` | Conditional Access, auth methods, per-user MFA state, token lifetime, password policies |
 | `Reports.Read.All` | Microsoft 365 usage reports |
@@ -348,7 +352,7 @@ API consent alone leaves directory and Exchange role assignments unfinished. Use
 |---|---|
 | `Domain.Read.All` | All domains registered in the tenant |
 | `Group.Read.All` | All groups including Microsoft 365 and security groups |
-| `Organization.Read.All` | Tenant org details, verified domains, hybrid config |
+| `Organization.Read.All` | Tenant details, verified domains, hybrid config and license names |
 | `Policy.Read.All` | Conditional Access, auth methods, per-user MFA state, token lifetime, password policies |
 | `User.Read.All` | User profiles, sign-in activity, license assignments |
 
@@ -364,7 +368,7 @@ API consent alone leaves directory and Exchange role assignments unfinished. Use
 
 | Permission | Reason |
 |---|---|
-| `Organization.Read.All` | Tenant org details, verified domains, hybrid config |
+| `Organization.Read.All` | Tenant details, verified domains, hybrid config and license names |
 
 ## Behavior when a permission is missing
 

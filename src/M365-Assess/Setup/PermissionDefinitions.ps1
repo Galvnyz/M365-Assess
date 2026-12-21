@@ -8,7 +8,7 @@
 
 $script:RequiredGraphPermissions = @(
     # -- Tenant ----------------------------------------------------------------
-    @{ Name = 'Organization.Read.All';                   Sections = 'Tenant, Licensing, Hybrid, ValueOpportunity, Compromise'; Reason = 'Tenant org details, verified domains, hybrid config' }
+    @{ Name = 'Organization.Read.All';                   Sections = 'Tenant, Licensing, Hybrid, Inventory, ValueOpportunity, Compromise'; Reason = 'Tenant details, verified domains, hybrid config and license names' }
     @{ Name = 'Domain.Read.All';                         Sections = 'Tenant, Identity, Hybrid'               ; Reason = 'All domains registered in the tenant' }
     @{ Name = 'Group.Read.All';                          Sections = 'Tenant, Inventory'                      ; Reason = 'All groups including Microsoft 365 and security groups' }
     @{ Name = 'AccessReview.Read.All'; Sections = 'Identity'; Reason = 'Access review definitions and schedules' }
@@ -18,7 +18,7 @@ $script:RequiredGraphPermissions = @(
     @{ Name = 'CopilotPackages.Read.All'; Sections = 'Identity'; Reason = 'Copilot agent catalog (custom, shared and third-party agents)' }
     # -- Identity --------------------------------------------------------------
     @{ Name = 'User.Read.All';                           Sections = 'Tenant, Identity, Licensing, Inventory, SOC2'; Reason = 'User profiles, sign-in activity, license assignments' }
-    @{ Name = 'AuditLog.Read.All';                       Sections = 'Identity, SOC2, Compromise'; Reason = 'Sign-in logs and directory audit events' }
+    @{ Name = 'AuditLog.Read.All';                       Sections = 'Identity, Inventory, SOC2, Compromise'; Reason = 'Sign-in activity and directory audit events' }
     @{ Name = 'UserAuthenticationMethod.Read.All';       Sections = 'Identity'                               ; Reason = 'MFA and passwordless authentication methods per user' }
     @{ Name = 'RoleManagement.Read.Directory';           Sections = 'Identity, SOC2'; Reason = 'Entra directory role assignments and PIM eligibility' }
     @{ Name = 'Policy.Read.All';                         Sections = 'Tenant, Identity, SOC2'; Reason = 'Conditional Access, auth methods, per-user MFA state, token lifetime, password policies' }

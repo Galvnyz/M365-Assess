@@ -21,7 +21,7 @@ The collectors that ship today produce these data classes. Each row lists the **
 | **Intune** | Device IDs, primary user UPNs, compliance policy contents, configuration profile bodies | Per-device data; treat as PII |
 | **Security** | Defender policies (Safe Links/Safe Attachments allowlists), DLP policy bodies, secure-score history | Allowlists may expose vendor names and internal infrastructure |
 | **Collaboration** | SharePoint sharing settings (tenant-level), Teams policies, Forms tenant settings | Tenant-level, not per-document |
-| **Inventory** | Mailbox enumeration, group memberships, Teams enumeration, SharePoint sites enumeration | Inventory output can be **very large** (10K+ rows on bigger tenants); see [Storage](#storage) |
+| **Inventory** | Per-user account list (UPN, type, sign-in dates, licenses, department, job title), mailbox enumeration, group memberships, Teams enumeration, SharePoint sites enumeration | Inventory output can be **very large** (10K+ rows on bigger tenants); see [Storage](#storage) |
 | **PowerBI** | Power BI tenant settings, capacity assignments | No per-user data |
 | **Hybrid** | On-prem sync state, password-hash-sync timestamps, agent versions | Reveals AD topology hints |
 | **ActiveDirectory** | DC names, replication health, AD security findings | Local AD only — runs on a domain-joined machine |
