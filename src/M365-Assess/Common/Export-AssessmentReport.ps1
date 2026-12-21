@@ -387,7 +387,6 @@ try {
             $reportRun.regenerated = $true
         }
         Write-Warning 'Full HTML contains sensitive records and exports. Restrict access or use -ReportMode Lightweight to keep source files separate.'
-        $reportTitle = "Full · $reportTitle"
         Add-PrivateReportRows -Stage $AssessmentFolder -Sources $sectionData['report-sources']
         $workbookTenant = if ($reportDomainPrefix) { $reportDomainPrefix } else { 'tenant' }
         $workbook = New-ReportAttachment -Kind workbook -Stage $AssessmentFolder -Folder $reportRoot -FileName $xlsxName -Generate {

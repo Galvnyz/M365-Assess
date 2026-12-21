@@ -3,6 +3,26 @@
 const ReportModel = (() => {
   const statuses = ['Pass', 'Fail', 'Warning', 'Review', 'Info', 'Skipped', 'Unknown', 'NotApplicable', 'NotLicensed'];
   const lanes = ['now', 'soon', 'later'];
+  // The sections a default run covers, in Invoke-M365Assessment's -Section order.
+  const standardSections = {
+    Tenant: 'Tenant',
+    Identity: 'Identity',
+    Licensing: 'Licensing',
+    Email: 'Email',
+    Intune: 'Intune',
+    Security: 'Security',
+    Collaboration: 'Collaboration (SharePoint, Teams, Forms)',
+    PowerBI: 'Power BI',
+    PowerPlatform: 'Power Platform',
+    Hybrid: 'Hybrid'
+  };
+  const optInSections = {
+    Inventory: 'Inventory',
+    ActiveDirectory: 'Active Directory',
+    SOC2: 'SOC 2',
+    ValueOpportunity: 'Value Opportunity',
+    Compromise: 'Compromise Indicators'
+  };
   const empty = Object.freeze([]);
   const list = value => Array.isArray(value) ? value : empty;
   const snapshots = new WeakSet();
@@ -146,6 +166,23 @@ const ReportModel = (() => {
       links
     };
   }
+
+  // Which sections ran, from the collectors recorded for the run. Separate from
+  // completeness: a one-section run can collect everything it was asked for.
+  function sectionScope(collectors) {
+    const ran = new Set(collectors.map(c => c?.Section));
+    const names = (labels, wanted) => Object.keys(labels).filter(id => ran.has(id) === wanted).map(id => labels[id]);
+    const standard = names(standardSections, true),
+      missing = names(standardSections, false);
+    const assessed = [...standard, ...names(optInSections, true)];
+    const total = standard.length + missing.length;
+    const label = !assessed.length || !missing.length ? '' : 'Partial assessment · ' + (assessed.length <= 3 ? assessed.join(', ') + ' only' : standard.length + ' of ' + total + ' standard sections');
+    return Object.freeze({
+      assessed,
+      missing,
+      label
+    });
+  }
   function completeness(data, totals, sources, warnings) {
     const collection = data.collection;
     const collectors = list(collection?.collectors);
@@ -167,6 +204,7 @@ const ReportModel = (() => {
     return Object.freeze({
       ...collection,
       collectors,
+      sections: sectionScope(collectors),
       state,
       incompleteCollectors,
       unavailableFindings: totals.unavailable
@@ -1720,7 +1758,7 @@ function AssessmentCollection({
   }, collection.scope), [...new Set(model.warnings)].map(text => /*#__PURE__*/React.createElement("p", {
     className: "assess-note",
     key: text
-  }, text)), /*#__PURE__*/React.createElement("div", {
+  }, text)), collection.sections.assessed.length > 0 && /*#__PURE__*/React.createElement("p", null, /*#__PURE__*/React.createElement("strong", null, "Sections assessed"), " · ", collection.sections.assessed.join(', ')), collection.sections.label && /*#__PURE__*/React.createElement("p", null, /*#__PURE__*/React.createElement("strong", null, "Not in this run"), " · ", collection.sections.missing.join(', ')), /*#__PURE__*/React.createElement("div", {
     className: "flex"
   }, unavailable.length > 0 && /*#__PURE__*/React.createElement("button", {
     className: "shell-link",
@@ -8713,7 +8751,7 @@ const ReportDelivery = (() => {
     const hunt = ReportBriefing.hunt(model);
     const indicators = hunt.hits.length;
     // Only counts, computed rates and fixed copy. Never insert tenant or collector text.
-    return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' + '<title>Security assessment summary</title><style>' + '@page{margin:16mm}body{font:16px/1.5 system-ui;margin:auto;max-width:44rem;padding:2rem;color:#18293b}' + 'h1{line-height:1.15}h2{font-size:1.1rem;margin:1.4rem 0 .4rem}p{margin:.5rem 0}strong{font-size:1.5rem}' + 'small{font-size:.9rem;font-weight:400}section{padding:1rem 0;border-block:1px solid #b6c4cc;display:flex;gap:2rem;flex-wrap:wrap}' + '@media print{body{font-size:11pt;padding:0}h1{font-size:20pt}section{break-inside:avoid}}</style></head><body>' + '<small>EXECUTIVE BRIEF</small><h1>Security assessment summary</h1>' + (model.data.reportExtras?.run?.quickScan ? '<p>Quick Scan · Critical and high severity only.</p>' : '') + '<p>' + totals.total + ' configuration observations · ' + totals.unavailable + ' unavailable · ' + totals.counts.NotApplicable + ' outside applicability</p>' + '<section><div>Observed pass rate<br><strong>' + ratio(totals.observed) + '</strong></div><div>Readiness<br><strong>' + ratio(totals.readiness) + '</strong></div></section>' + '<p>Pass rates cover measured checks. Readiness also includes checks requiring manual review.</p>' + '<h2>Open work</h2><p>' + totals.open + ' items after active decisions, including ' + urgent + ' rated critical.</p>' + '<p>Now ' + totals.lanes.now + ' · Next ' + totals.lanes.soon + ' · Later ' + totals.lanes.later + '</p>' + '<h2>Separate investigation</h2><p>' + (hunt.state === 'inconclusive' ? 'Investigation results were inconclusive. Check collection coverage.' : model.indicators.length ? indicators + ' flagged results in ' + model.indicators.length + ' indicator checks. Review collection limits in the full assessment.' : 'No investigation results were provided.') + '</p><h2>Collection coverage</h2><p>' + (limited ? 'Collection was incomplete or could not be confirmed. Review the collection details in the full assessment.' : 'Collection was reported complete for the selected scope.') + '</p><h2>Next review</h2><p>' + (indicators ? 'Review flagged activity with the security team. ' : '') + (limited ? 'Verify missing evidence. ' : '') + (totals.open ? 'Assign the highest-priority open work and verify remediation.' : 'Confirm the scope and review existing decisions.') + '</p><p><small>Point-in-time assessment of the selected scope. This summary does not certify compliance.</small></p></body></html>';
+    return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' + '<title>Security assessment summary</title><style>' + '@page{margin:16mm}body{font:16px/1.5 system-ui;margin:auto;max-width:44rem;padding:2rem;color:#18293b}' + 'h1{line-height:1.15}h2{font-size:1.1rem;margin:1.4rem 0 .4rem}p{margin:.5rem 0}strong{font-size:1.5rem}' + 'small{font-size:.9rem;font-weight:400}section{padding:1rem 0;border-block:1px solid #b6c4cc;display:flex;gap:2rem;flex-wrap:wrap}' + '@media print{body{font-size:11pt;padding:0}h1{font-size:20pt}section{break-inside:avoid}}</style></head><body>' + '<small>EXECUTIVE BRIEF</small><h1>Security assessment summary</h1>' + (model.data.reportExtras?.run?.quickScan ? '<p>Quick Scan · Critical and high severity only.</p>' : '') + (collection.sections.label ? '<p>' + collection.sections.label + '.</p>' : '') + '<p>' + totals.total + ' configuration observations · ' + totals.unavailable + ' unavailable · ' + totals.counts.NotApplicable + ' outside applicability</p>' + '<section><div>Observed pass rate<br><strong>' + ratio(totals.observed) + '</strong></div><div>Readiness<br><strong>' + ratio(totals.readiness) + '</strong></div></section>' + '<p>Pass rates cover measured checks. Readiness also includes checks requiring manual review.</p>' + '<h2>Open work</h2><p>' + totals.open + ' items after active decisions, including ' + urgent + ' rated critical.</p>' + '<p>Now ' + totals.lanes.now + ' · Next ' + totals.lanes.soon + ' · Later ' + totals.lanes.later + '</p>' + '<h2>Separate investigation</h2><p>' + (hunt.state === 'inconclusive' ? 'Investigation results were inconclusive. Check collection coverage.' : model.indicators.length ? indicators + ' flagged results in ' + model.indicators.length + ' indicator checks. Review collection limits in the full assessment.' : 'No investigation results were provided.') + '</p><h2>Collection coverage</h2><p>' + (limited ? 'Collection was incomplete or could not be confirmed. Review the collection details in the full assessment.' : 'Collection was reported complete for the selected scope.') + '</p><h2>Next review</h2><p>' + (indicators ? 'Review flagged activity with the security team. ' : '') + (limited ? 'Verify missing evidence. ' : '') + (totals.open ? 'Assign the highest-priority open work and verify remediation.' : 'Confirm the scope and review existing decisions.') + '</p><p><small>Point-in-time assessment of the selected scope. This summary does not certify compliance.</small></p></body></html>';
   }
   function copyDocument(doc, {
     overrides = {},
@@ -11868,6 +11906,7 @@ function technicalReport(doc, {
   } = doc;
   el(body, 'h1', doc.title);
   if (model.data.reportExtras?.run?.quickScan) el(body, 'p', 'Quick Scan · Critical and high severity only.');
+  if (model.collection.sections.label) el(body, 'p', model.collection.sections.label + '.');
   el(body, 'p', (model.data.tenant?.[0]?.OrgDisplayName || '') + ' · ' + (model.data.assessedAt || 'Date unavailable'));
   el(body, 'p', items.length + ' selected findings of ' + model.findings.length + ' collected. Coverage ' + model.collection.state + '.');
   const hidden = model.findings.filter(row => row.hidden).length;
@@ -13721,7 +13760,10 @@ function ReportApp() {
     notify
   };
   const boundary = ReportDelivery.boundary(model);
-  const mode = boundary.privateRun ? 'Full' : boundary.lightweight ? 'Lightweight' : '';
+  // "Full" is the default -ReportMode, not the assessment's scope. Beside the title it
+  // reads as "everything was assessed", so say what the file holds instead.
+  const contents = boundary.privateRun ? 'Source records embedded' : boundary.lightweight ? 'Lightweight report' : '';
+  const partial = model.collection.sections.label;
   const inCollection = route.view === 'assessment' && route.tab === 'collection';
   const coverage = model.collection.state === 'Incomplete' ? 'Collection incomplete' : model.collection.state !== 'Complete' ? 'Coverage unavailable' : model.warnings.length ? 'Review source notes' : null;
   const workbook = boundary.files.find(a => a.kind === 'workbook' && a.availability === 'Available');
@@ -13752,7 +13794,14 @@ function ReportApp() {
     size: 15
   }), "Back"), tenant.OrgDisplayName && /*#__PURE__*/React.createElement("strong", null, tenant.OrgDisplayName), /*#__PURE__*/React.createElement("span", {
     className: "report-title"
-  }, "Microsoft 365 security assessment", mode && ` · ${mode}`), !boundary.blocked && /*#__PURE__*/React.createElement("span", {
+  }, "Microsoft 365 security assessment", boundary.lightweight && ' · Lightweight'), partial && /*#__PURE__*/React.createElement("button", {
+    className: "shell-link run-scope",
+    onClick: () => navigate('assessment', {
+      tab: 'collection'
+    })
+  }, partial, /*#__PURE__*/React.createElement("span", {
+    className: "sr"
+  }, " · Review sections")), !boundary.blocked && /*#__PURE__*/React.createElement("span", {
     className: "report-sensitivity"
   }, /*#__PURE__*/React.createElement(ShellIcon, {
     name: "lock",
@@ -13796,7 +13845,7 @@ function ReportApp() {
   }, /*#__PURE__*/React.createElement("span", null, /*#__PURE__*/React.createElement(ShellIcon, {
     name: "lock",
     size: 14
-  }), " Private · Offline", mode && ' · ' + mode + ' report'), /*#__PURE__*/React.createElement("button", {
+  }), " Private · Offline", contents && ' · ' + contents), /*#__PURE__*/React.createElement("button", {
     className: "shell-link",
     onClick: () => navigate('assessment')
   }, "Assessment details ", /*#__PURE__*/React.createElement(ShellIcon, {

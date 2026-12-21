@@ -232,6 +232,8 @@ function AssessmentCollection({model, navigate, route}) {
       {unavailable.length > 0 && <p><strong>{ReportAssessment.count(unavailable.length,'unavailable check')}</strong> · {reasons.join(' · ')}</p>}
       {collection.scope && <p className="muted">{collection.scope}</p>}
       {[...new Set(model.warnings)].map(text => <p className="assess-note" key={text}>{text}</p>)}
+      {collection.sections.assessed.length > 0 && <p><strong>Sections assessed</strong> · {collection.sections.assessed.join(', ')}</p>}
+      {collection.sections.label && <p><strong>Not in this run</strong> · {collection.sections.missing.join(', ')}</p>}
       <div className="flex">
         {unavailable.length > 0 && <button className="shell-link" onClick={() =>
           ReportAssessment.explore(navigate, unavailable, 'Unavailable checks')}>View unavailable checks</button>}

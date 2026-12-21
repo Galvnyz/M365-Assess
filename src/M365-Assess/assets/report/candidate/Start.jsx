@@ -90,7 +90,10 @@ function ReportApp() {
   }, [notify, showPanel]);
   const props = {...work, ...nav, ...prefs, copyText, notify};
   const boundary = ReportDelivery.boundary(model);
-  const mode = boundary.privateRun ? 'Full' : boundary.lightweight ? 'Lightweight' : '';
+  // "Full" is the default -ReportMode, not the assessment's scope. Beside the title it
+  // reads as "everything was assessed", so say what the file holds instead.
+  const contents = boundary.privateRun ? 'Source records embedded' : boundary.lightweight ? 'Lightweight report' : '';
+  const partial = model.collection.sections.label;
   const inCollection = route.view === 'assessment' && route.tab === 'collection';
   const coverage = model.collection.state === 'Incomplete' ? 'Collection incomplete'
     : model.collection.state !== 'Complete' ? 'Coverage unavailable'
@@ -107,7 +110,10 @@ function ReportApp() {
         <div className="flex">
           {canGoBack && !row && <button className="shell-link" onClick={back}><ShellIcon name="back" size={15}/>Back</button>}
           {tenant.OrgDisplayName && <strong>{tenant.OrgDisplayName}</strong>}
-          <span className="report-title">Microsoft 365 security assessment{mode && ` · ${mode}`}</span>
+          <span className="report-title">Microsoft 365 security assessment{boundary.lightweight && ' · Lightweight'}</span>
+          {partial && <button className="shell-link run-scope" onClick={() => navigate('assessment',{tab:'collection'})}>
+            {partial}<span className="sr"> · Review sections</span>
+          </button>}
           {!boundary.blocked && <span className="report-sensitivity">
             <ShellIcon name="lock" size={14}/>Contains sensitive assessment data
           </span>}
@@ -129,7 +135,7 @@ function ReportApp() {
       {route.choices ? <FindingChoices {...props}/> : <View key={route.view} {...props}/>}
     </main>
     <footer className="shell-wrap report-footer">
-      <span><ShellIcon name="lock" size={14}/> Private · Offline{mode && ' · ' + mode + ' report'}</span>
+      <span><ShellIcon name="lock" size={14}/> Private · Offline{contents && ' · ' + contents}</span>
       <button className="shell-link" onClick={() => navigate('assessment')}>Assessment details <ShellIcon name="forward" size={15}/></button>
     </footer>
     {row && <ReportDialog drawer name={row.setting || row.checkId || 'Finding'} close={close}>
