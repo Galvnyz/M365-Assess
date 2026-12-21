@@ -2,6 +2,17 @@
 
 All notable changes to M365 Assess are documented here. This project uses [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [Unreleased]
+
+### Added
+
+- **Comprehensive run mode.** `Invoke-M365Assessment -Comprehensive`, or **C** in
+  the wizard, collects everything in one run: every section including Compromise,
+  SharePoint permissions on every eligible site, a baseline with drift and trend,
+  the evidence package and all OSCAL exports. Data it can't reach is reported as a
+  gap and the run continues. Options you pass yourself still win, and `-DryRun`
+  previews the scope.
+
 ## [3.1.0] - 2026-12-18
 
 Version 3.1 lets a customer's administrator set up read-only access for an

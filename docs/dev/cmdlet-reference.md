@@ -82,6 +82,7 @@ Orchestrates all M365 assessment collector scripts to produce a folder of CSV re
 | `NonInteractive` | switch | No | Suppress all interactive prompts. Missing required modules log the fix command and exit. Missing optional modules skip the section with a warning. Use for CI/CD and headless environments. |
 | `M365Environment` | string | No | Target cloud: `commercial`, `gcc`, `gcchigh`, `dod`. Auto-detected from tenant metadata when not specified. |
 | `QuickScan` | switch | No | Run only Critical and High severity checks. Collectors with no qualifying checks are skipped. Report shows a "Quick Scan Mode" banner. |
+| `Comprehensive` | switch | No | Turn on every section including Compromise, the all-site SharePoint review, `AutoBaseline`, `IncludeTrend`, `EvidencePackage` and every `OscalFramework`. Options passed explicitly win. Cannot be combined with `QuickScan`. |
 | `CompactReport` | switch | No | Omit the Appendix (raw data tables) from the HTML report. Produces a smaller, exec-friendly output. |
 | `WhiteLabel` | switch | No | Generate report without the M365 Assess GitHub link and Galvnyz attribution in the footer. Ideal for client delivery. |
 | `SkipPurview` | switch | No | Skip the Purview (Security & Compliance) connection and DLP/retention collectors (saves ~46s of latency). |
