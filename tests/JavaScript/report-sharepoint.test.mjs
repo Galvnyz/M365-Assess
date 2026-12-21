@@ -49,6 +49,16 @@ test('SharePoint keeps site evidence out of scored checks and traces a grant to 
   await wait(()=>get('main h3') && get('main').textContent.includes('Record 1 · 31b-SharePoint-Review.csv'));
 });
 
+test('link permissions distinguish edit from create-only even when both roles are write',async t=>{
+  const link={Kind:'Grant',SiteId:site(1),PrincipalType:'Link',LinkScope:'organization',Role:'write',
+    ScopeType:'Folder',ObservedAtUtc:'2026-12-10',Source:'GraphDrivePermissions'};
+  const data=review(['edit','createOnly'].map(type=>({...link,ScopeId:type,GrantId:type,LinkType:type})));
+  const {doc}=await candidate(t,data,'#sharepoint');
+  const labels=[...doc.querySelectorAll('.spo-route .spo-path')].map(el=>el.textContent);
+  assert.ok(labels.some(text=>text.includes('Edit link')));
+  assert.ok(labels.some(text=>text.includes('Create-only link')));
+});
+
 test('co-occurrence is a review, unknown coverage stays visible, modification is not inactivity',async t=>{
   const {get,wait,button,doc}=await candidate(t,review(),'#sharepoint');
   button('Legal workspace').click();

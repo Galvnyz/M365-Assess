@@ -190,8 +190,8 @@ try {
         if ($AssessmentDecisionsPath) { $AssessmentDecisionsPath = Join-Path $AssessmentFolder '_Assessment-Decisions.json' }
     }
 
-    $summaryFile = Get-ChildItem -Path $AssessmentFolder -Filter '_Assessment-Summary*.csv' -ErrorAction SilentlyContinue | Select-Object -First 1
-    $summaryPath = if ($summaryFile) { $summaryFile.FullName } else { Join-Path -Path $AssessmentFolder -ChildPath '_Assessment-Summary.csv' }
+    $summaryFiles = @(Get-ChildItem -LiteralPath $AssessmentFolder -File -Filter '_Assessment-Summary*.csv' -ErrorAction SilentlyContinue)
+    $summaryPath = if ($summaryFiles.Count) { $summaryFiles[0].FullName } else { Join-Path -Path $AssessmentFolder -ChildPath '_Assessment-Summary.csv' }
     if (-not (Test-Path -Path $summaryPath)) {
         Write-Error "Summary CSV not found: $summaryPath"
         return
@@ -368,6 +368,17 @@ try {
             registryDataVersion = $registryVersionValue
             generatedAtUtc = [datetime]::UtcNow.ToString('o')
             includeReportSources = [bool]$IncludeReportSources
+        }
+        # The original summary closes collection after the SharePoint scan.
+        # Its UTC timestamp survives replay, unlike the time this HTML is built.
+        if ($summaryFiles.Count -eq 1) {
+            $header = Get-Content -LiteralPath $summaryPath -TotalCount 1
+            $collectedAt = [datetime]::MinValue
+            if ($header -cmatch '^# M365-Assess v\d+(?:\.\d+){1,3} -- generated (\S+\dZ)$' -and
+                [datetime]::TryParseExact($Matches[1], 'yyyy-MM-ddTHH:mm:ss.FFFFFFFZ', [cultureinfo]::InvariantCulture,
+                    [Globalization.DateTimeStyles]::AdjustToUniversal, [ref]$collectedAt) -and $collectedAt -le [datetime]::UtcNow) {
+                $reportRun.collectedAtUtc = $collectedAt.ToString('o')
+            }
         }
         if ($tenantIdValue) { $reportRun.tenantId = $tenantIdValue }
         $reportJsonParams['ReportRun'] = $reportRun

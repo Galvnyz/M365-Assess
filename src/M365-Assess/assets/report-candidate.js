@@ -12315,6 +12315,12 @@ function spoInstructions(site, reason, row) {
     impact
   };
 }
+// Graph can report the same write role for edit and create-only links.
+function spoAssignment(row) {
+  if (!row.LinkType) return row.Role || 'Role unknown';
+  if (row.LinkType === 'createOnly') return 'Create-only link';
+  return row.LinkType[0].toUpperCase() + row.LinkType.slice(1) + ' link';
+}
 function SpoPlan({
   site,
   reason,
@@ -12334,7 +12340,7 @@ function SpoPlan({
   }, paths.map((r, i) => /*#__PURE__*/React.createElement("option", {
     key: i,
     value: i
-  }, SharePointReview.audience(r), " · ", r.Role || r.LinkType, " · ", r.ScopeType, " · Record ", r.ref.ordinal)))), /*#__PURE__*/React.createElement(SpoTask, {
+  }, SharePointReview.audience(r), " · ", spoAssignment(r), " · ", r.ScopeType, " · Record ", r.ref.ordinal)))), /*#__PURE__*/React.createElement(SpoTask, {
     key: taskKey,
     ...props,
     site,
@@ -12361,7 +12367,7 @@ function SpoTask({
   const decision = eligible && item.profile;
   const valid = decision && item.approver?.trim() && item.rationale?.trim() && item.expires > today;
   const disposition = !decision ? 'Needs review' : valid ? 'Intended access · review due ' + item.expires + ' (UTC)' : item.expires && item.expires <= today ? 'Review due or expired' : 'Incomplete decision';
-  const path = row && [SharePointReview.audience(row), row.Role || row.LinkType, row.ScopeType, row.ScopeId].filter(Boolean).join(' · ');
+  const path = row && [SharePointReview.audience(row), spoAssignment(row), row.ScopeType, row.ScopeId].filter(Boolean).join(' · ');
   const how = spoInstructions(site, reason, row);
   const columns = ['Site', 'Site ID', 'Task', 'Priority', 'Owner', 'Ticket', 'Evidence date', 'Assignment', 'Reason', 'Action', 'Verify', 'Notes', 'Review', 'Intended use', 'Approved by', 'Rationale', 'Review date', 'Task status', 'Required role', 'Owner question', 'Where to check', 'Impact and recovery', 'Assignment reference'];
   // Free text is private. Strip links even when pasted into notes and apply
@@ -12472,7 +12478,7 @@ function SpoRoute({
     className: "spo-route"
   }, /*#__PURE__*/React.createElement("div", {
     className: "spo-path"
-  }, [SharePointReview.audience(row), row.ParentType, row.Role || row.LinkType || 'Role unknown', row.ScopeType || 'Scope unknown'].filter(Boolean).map((part, i) => /*#__PURE__*/React.createElement(React.Fragment, {
+  }, [SharePointReview.audience(row), row.ParentType, spoAssignment(row), row.ScopeType || 'Scope unknown'].filter(Boolean).map((part, i) => /*#__PURE__*/React.createElement(React.Fragment, {
     key: i
   }, i > 0 && /*#__PURE__*/React.createElement("span", {
     "aria-hidden": "true"
@@ -13386,6 +13392,15 @@ const SharePointReview = (() => {
       dateLabel: reason[0].dateLabel
     };
   }
+  function collectionTime(data) {
+    // Live reads follow the start time. A later HTML export must not age the evidence.
+    const end = data.reportExtras?.schemaVersion === '1.0' && data.reportExtras.run?.collectedAtUtc;
+    if (typeof end === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,7})?Z$/.test(end)) {
+      const at = Date.parse(end);
+      if (Number.isFinite(at) && new Date(at).toISOString().slice(0, 19) === end.slice(0, 19)) return at;
+    }
+    return Date.parse(data.assessedAt);
+  }
   function build(model, days = 180) {
     const tables = sources(model),
       sites = new Map(),
@@ -13433,7 +13448,7 @@ const SharePointReview = (() => {
         sites.get(id).rows.push(row);
       });
     }
-    const asOf = Date.parse(model.data.assessedAt);
+    const asOf = collectionTime(model.data);
     const budget = {
       steps: 0
     };

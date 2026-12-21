@@ -34,6 +34,11 @@
             "quickScan": { "type": "boolean" },
             "includeReportSources": { "type": "boolean" },
             "tenantId": { "type": "string" },
+            "collectedAtUtc": {
+              "type": "string",
+              "description": "UTC timestamp of the original collection summary, when available.",
+              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,7})?Z$"
+            },
             "generatedAtUtc": { "type": "string" }
           }
         },

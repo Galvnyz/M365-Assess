@@ -72,6 +72,7 @@ Describe 'Full and Lightweight reports' {
     It 'O08 keeps all original CSV positions and safely embeds only registered sources' {
         $payload.reportExtras.run.includeReportSources | Should -BeTrue
         $payload.reportExtras.run.generatedAtUtc | Should -Not -BeNullOrEmpty
+        $payload.reportExtras.run.PSObject.Properties.Name | Should -Not -Contain 'collectedAtUtc'
         $payload.reportExtras.sources.Count | Should -Be 3
         $table = $payload.reportExtras.sources[2]
         $table.sha256 | Should -Be (Get-FileHash "$folder/06-App-Registrations.csv").Hash
@@ -176,9 +177,24 @@ Describe 'Full and Lightweight reports' {
         (Get-Content "$TestDrive/Empty/findings.json" -Raw).Trim() | Should -BeExactly '[]'
     }
 
+    It 'ignores a malformed UTC collection time in a Lightweight summary' {
+        $run = Join-Path $TestDrive 'InvalidSummaryDate'
+        New-AssessmentFolderFixture $run
+        $summaryPath = Join-Path $run '_Assessment-Summary.csv'
+        $rows = Get-Content -LiteralPath $summaryPath
+        @('# M365-Assess v3.1.0 -- generated 2024-02-31T12:26:00.0000000Z') + $rows | Set-Content -LiteralPath $summaryPath
+        $null = & $exporter -AssessmentFolder $run -ReportMode Lightweight
+        $result = Get-FixtureReportData (Get-Content "$run/_Assessment-Report.html" -Raw)
+        $result.reportExtras.run.PSObject.Properties.Name | Should -Not -Contain 'collectedAtUtc'
+    }
+
     It 'S07 validates sealed inputs and rejects wrong tenants and stale sources' {
         $run = Join-Path $TestDrive 'Sealed'
         New-AssessmentFolderFixture $run
+        '  Started:  2024-02-29 12:05:00' | Set-Content "$run/_Assessment-Log.txt"
+        $summaryPath = Join-Path $run '_Assessment-Summary.csv'
+        $rows = Get-Content -LiteralPath $summaryPath
+        @('# M365-Assess v3.1.0 -- generated 2024-02-29T12:26:00.1234567Z') + $rows | Set-Content -LiteralPath $summaryPath
         $manifest = @{tenantId=$tenantId; environment='Global'; durationSeconds=5}
         $null = Complete-AssessmentArtifacts -AssessmentFolder $run -Provenance $manifest
         $opts = @{ AssessmentFolder=$run; IncludeReportSources=$true; CandidateReport=$true }
@@ -187,6 +203,8 @@ Describe 'Full and Lightweight reports' {
         $replay = Get-FixtureReportData (Get-Content "$TestDrive/moved.html" -Raw)
         $replay.reportExtras.run.regenerated | Should -BeTrue
         $replay.reportExtras.run.durationSeconds | Should -Be 5
+        $replay.assessedAt | Should -BeExactly '2024-02-29 12:05:00'
+        $replay.reportExtras.run.collectedAtUtc | Should -BeExactly '2024-02-29T12:26:00.1234567Z'
         Add-Content "$run/06-App-Registrations.csv" -Value 'Extra,000001,Stale'
         { & $exporter @opts } | Should -Throw '*hash does not match*'
     }

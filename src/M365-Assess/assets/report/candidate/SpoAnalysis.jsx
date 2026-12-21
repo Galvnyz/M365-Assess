@@ -216,6 +216,15 @@ const SharePointReview = (() => {
       type:policy.SiteKind || get('SiteType'),privacy:get('SitePrivacy'),label:get('SiteSensitivity'),tags:[...new Set(tags)],
       date:reason[0].date,dateLabel:reason[0].dateLabel};
   }
+  function collectionTime(data) {
+    // Live reads follow the start time. A later HTML export must not age the evidence.
+    const end=data.reportExtras?.schemaVersion==='1.0' && data.reportExtras.run?.collectedAtUtc;
+    if (typeof end==='string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,7})?Z$/.test(end)) {
+      const at=Date.parse(end);
+      if (Number.isFinite(at) && new Date(at).toISOString().slice(0,19)===end.slice(0,19)) return at;
+    }
+    return Date.parse(data.assessedAt);
+  }
   function build(model,days=180) {
     const tables=sources(model), sites=new Map(), notes=[];
     let unmatched=0,excluded=0;
@@ -239,7 +248,7 @@ const SharePointReview = (() => {
         sites.get(id).rows.push(row);
       });
     }
-    const asOf=Date.parse(model.data.assessedAt);
+    const asOf=collectionTime(model.data);
     const budget={steps:0};
     const list=[...sites.values()].map(s=>analyze(s,model.data.sharepointConfig,days,asOf,budget))
       .sort((a,b)=>a.reason[0].lane-b.reason[0].lane ||
