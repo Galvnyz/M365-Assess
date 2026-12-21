@@ -31,6 +31,43 @@ function ConvertTo-ReviewSiteAddress([string]$Value) {
     return $server + ':/' + ($segments -join '/')
 }
 
+# A site GET can omit isPersonalSite even when explicitly selected. In that
+# case require independent tenant, collection, web and HTTPS address evidence.
+# Never coerce a present null or string flag to a Boolean.
+function Assert-ReviewSiteIdentity {
+    param($Site, [string]$Id, [string]$TenantId, [string]$ExpectedAddress, [string]$ExpectedCollection)
+
+    if ($Site.id -isnot [string] -or $Site.id -ne $Id) { throw 'SiteIdMismatch' }
+    $server, $collection, $web = $Id.Split(',')
+    if (!($collection -as [guid]) -or !($web -as [guid]) -or $collection -eq [guid]::Empty -or $web -eq [guid]::Empty -or
+        ($ExpectedCollection -and $ExpectedCollection -ne $collection)) { throw 'SiteIdMismatch' }
+
+    $hasFlag = if ($Site -is [Collections.IDictionary]) { $Site.psbase.Keys -contains 'isPersonalSite' }
+        else { $null -ne $Site.PSObject.Properties['isPersonalSite'] }
+    if ($hasFlag -and $Site.isPersonalSite -isnot [bool]) { throw 'SiteFlagInvalid' }
+    if ($Site.isPersonalSite) { throw 'PersonalSite' }
+
+    if ($Site.sharepointIds -is [Collections.IList]) { throw 'SiteIdMismatch' }
+    $expected = @{ tenantId = $TenantId; siteId = $collection; webId = $web }
+    foreach ($field in $expected.Keys) {
+        $value = $Site.sharepointIds.$field
+        if ($null -eq $value) {
+            if (!$hasFlag) { throw 'SiteIdentityIncomplete' }
+        } elseif (($value -isnot [string] -and $value -isnot [guid]) -or [string]$value -ne $expected[$field]) {
+            throw 'SiteIdMismatch'
+        }
+    }
+    if ($server -match '-(my|admin)\.') { throw 'SiteAddressMismatch' }
+    if (!$hasFlag -or $ExpectedAddress -or $null -ne $Site.webUrl) {
+        if ($Site.webUrl -isnot [string] -or !$Site.webUrl) { throw 'SiteIdentityIncomplete' }
+        try { $address = ConvertTo-ReviewSiteAddress -Value $Site.webUrl }
+        catch { throw 'SiteAddressMismatch' }
+        if ($address.Split(':')[0] -ne $server -or ($ExpectedAddress -and $address -ne $ExpectedAddress)) {
+            throw 'SiteAddressMismatch'
+        }
+    }
+}
+
 function Get-ReviewKey([string]$Value) {
     [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Value)))
 }
@@ -86,7 +123,10 @@ function Read-ReviewCollection([string]$Path, [string]$Fields, [int]$PageSize = 
     while ($uri) {
         if (-not $visitedPages.Add((Get-ReviewKey -Value $uri))) { throw 'UnsafeContinuation' }
         $response = Read-ReviewGraph -Uri $uri
-        if ($response.value -isnot [Collections.IList]) { throw 'InvalidResponse' }
+        if ($response.value -isnot [Collections.IList]) {
+            if ($Path -like '/v1.0/sites/*/drives') { throw 'DriveListInvalid' }
+            throw 'InvalidResponse'
+        }
         foreach ($record in $response.value) { $record }
         $next = [string]$response.'@odata.nextLink'
         if (-not $next) { break }

@@ -76,7 +76,8 @@ Describe 'Invoke-SharePointReview' {
                     }
                     "/v1.0/sites/$script:otherId" {
                         return @{
-                            id=$script:otherId; isPersonalSite=$false; webUrl=$script:inventoryRows[0].SiteUrl
+                            # Composite site GETs can omit the personal-site flag.
+                            id=$script:otherId; webUrl=$script:inventoryRows[0].SiteUrl
                             sharepointIds=@{tenantId=$tenant;siteId=$secondScope;webId=$web}
                         }
                     }

@@ -17,6 +17,8 @@ Bind to the tenant and site collection before matching webs, libraries, granting
 
 A new or missing grant requires comparable coverage. A membership removal requires the same group grant with newer complete rosters throughout the chain. A caller-limited Graph read or site-sharing export can establish an observed route. It cannot prove absence. Changes in discovery restrictions or owner rosters cannot close permission issues. Operational rows remain separate from framework mappings and control scores.
 
+When Graph omits `isPersonalSite`, verify the HTTPS SharePoint address and the tenant, collection and web IDs against the active tenant and the selected site. Compare a visible inventory address with the returned address. Personal sites, malformed flags and incomplete or conflicting identities must stop before drive or policy reads. Check the reason in `_SharePoint-Scan.csv` to distinguish a site identity failure from a rejected drive list or drive ID.
+
 ## Offline checks
 
 Use PowerShell 7.6 or later with project dependencies and Chrome. Run from the repository root with fresh output directories.

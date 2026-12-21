@@ -91,7 +91,6 @@ function Invoke-SharePointReview {
             Subjects = @{}; Sites = @{}; Admins = @{}; Primary = @{}
             Budget = @{ Requests = 0; Items = 0; Stop = '' }
             Clock = [Diagnostics.Stopwatch]::StartNew()
-            ReadSitePolicy = [bool]$ReadSitePolicy
         }
     }
     . (Join-Path $root 'Get-SharePointReviewEvidence.ps1')
@@ -100,6 +99,7 @@ function Invoke-SharePointReview {
 
     # Automatic scans call the provider once per site. This preserves priority
     # and keeps the baseline identity independent of batch neighbors.
+    $inventoryUrls = @{}
     $inspect = {
         param($Context, $Ids, $Urls, $Expected)
         $options = @{
@@ -110,7 +110,10 @@ function Invoke-SharePointReview {
             IncludeFiles = [bool]$IncludeFiles
             AccessContext = $Context
         }
-        if ($Ids) { $options.SiteId = $Ids }
+        if ($Ids) {
+            $options.SiteId = $Ids
+            if ($inventoryUrls.Count) { $options.ExpectedSiteUrls = $inventoryUrls }
+        }
         if ($Urls) {
             $options.SiteUrl = $Urls
             $options.ExpectedCollections = $Expected
@@ -195,6 +198,9 @@ function Invoke-SharePointReview {
             if (!$found.Count) {
                 & $diagnostic 'Site selection' 'No eligible sites were selected for inspection.' 'Check inventory coverage and concealed identities, or select a site with -SharePointSiteUrl.'
                 return
+            }
+            foreach ($row in $found) {
+                if ($row.SiteId -like '*,*' -and $row.SiteUrl -like 'https://*') { $inventoryUrls[$row.SiteId] = $row.SiteUrl }
             }
             Write-Host "SharePoint review selected $($found.Count) site(s) from $($sites.Count) inventory rows."
         }

@@ -38,14 +38,14 @@ function Get-SharePointSiteReview {
     }
     foreach ($id in @($AccessContext.Sites.Keys | Sort-Object)) {
         $site = $AccessContext.Sites[$id]
-        $hostName, $collection, $web = $id.Split(',')
-        $url = $site.webUrl -as [uri]
-        if ($site.id -ne $id -or $site.isPersonalSite -ne $false -or !$url.IsAbsoluteUri -or $url.Scheme -ne 'https' -or
-            !$url.IsDefaultPort -or $url.UserInfo -or $url.Query -or $url.Fragment -or $url.Host -ne $hostName -or
-            $hostName -notmatch '^[a-z0-9-]+\.sharepoint(?:-mil)?\.(com|us|cn|de)$' -or
-            ($site.sharepointIds.tenantId -and $site.sharepointIds.tenantId -ne $TenantId.ToString()) -or
-            ($site.sharepointIds.siteId -and $site.sharepointIds.siteId -ne $collection) -or
-            ($site.sharepointIds.webId -and $site.sharepointIds.webId -ne $web)) {
+        $collection = $id.Split(',')[1]
+        try {
+            Assert-ReviewSiteIdentity -Site $site -Id $id -TenantId $TenantId
+            $url = $site.webUrl -as [uri]
+            if (!$url.IsAbsoluteUri -or !$url.IsDefaultPort -or $url.UserInfo -or $url.Query -or $url.Fragment) {
+                throw 'SiteAddressMismatch'
+            }
+        } catch {
             Write-SiteGap 'The requested site address could not be verified.'
             continue
         }

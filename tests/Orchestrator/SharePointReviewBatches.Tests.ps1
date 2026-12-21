@@ -46,6 +46,14 @@ Describe 'Batched automatic SharePoint review' {
                     if ($script:mode -eq 'cancel') { throw [OperationCanceledException]::new('private-canary') }
                     if ($script:mode -eq 'throttle') { throw '429 private-canary' }
                 }
+                if ($script:mode -eq 'omitted') {
+                    $item = $script:sites | Where-Object SiteId -EQ $id
+                    return @{
+                        id = $id
+                        webUrl = if ($item.SiteName -eq 'Secret 2') { $item.SiteUrl + '/Moved' } else { $item.SiteUrl }
+                        sharepointIds = @{tenantId=$tenant;siteId=$item.SiteCollectionId;webId=$web}
+                    }
+                }
                 return @{ id=$id; isPersonalSite=$false }
             }
             if ($path -like '/v1.0/sites/*/drives') {
@@ -59,6 +67,20 @@ Describe 'Batched automatic SharePoint review' {
             }
             throw 'Unexpected read'
         }
+    }
+
+    It 'continues across batches when the flag is omitted, excluding a moved site from drive and owner reads' {
+        New-SiteInventory 3
+        $script:mode = 'omitted'
+        Invoke-SharePointReview @params -InspectAll -BatchSize 1 -ResolveAccess
+        $queue = @(Import-Csv $index)
+        $queue.Count | Should -Be 3
+        $queue[2].BatchNumber | Should -Be 3
+        ($queue | Where-Object Status -EQ Failed).Reason | Should -Be SiteAddressMismatch
+        $script:driveCalls | Should -Be 2
+        $script:owners.ToArray() | Should -Be @('1','3')
+        $summary[-1].Status | Should -Be Partial
+        (Get-Content -LiteralPath $file -Raw) | Should -Not -Match 'private-|/Moved|https:'
     }
 
     It 'reads all 53 distinct sites in risk order, imports once and records batch boundaries without raw addresses' {
