@@ -1,6 +1,6 @@
 # Finding your way around the redesigned report
 
-The report title shows **Full** or **Lightweight** when the report can verify its mode. Both contain sensitive assessment data. Open **Export** to see what a saved copy includes.
+The header shows **Partial assessment** with the sections that ran when a run skipped any standard section. Select it to see what was left out. The report mode is separate: the footer shows **Source records embedded** for Full, and the title shows **Lightweight** for a report whose source files stay separate. Both contain sensitive assessment data. Open **Export** to see what a saved copy includes.
 
 **Full is the default.** It bundles approved CSV records and available workbook and bridge JSON exports into the HTML. Use it for offline investigation. Keep the file and all working and finalized copies private.
 
