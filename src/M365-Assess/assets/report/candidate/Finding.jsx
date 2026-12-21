@@ -74,14 +74,29 @@ function FindingOverview({row, selectTab, plan, navigate}) {
   const note = row.decision;
   const review = ReportEvidence.caReview(row);
   const planning = plan?.[row.instanceId] || {};
+  const [riskLabel, impact] = ReportFinding.risk(row);
+  const needsAction = row.actionable || (row.isIndicator && ['Fail','Warning','Review'].includes(row.status));
+  const context = !row.isIndicator && ({
+    Pass:'This check passed. No action is required for this result.',
+    Review:'Verify the setting and any exceptions before deciding whether a change is needed.',
+    Warning:'Review the potential issue before deciding what to change.',
+    Unknown:'There was too little evidence to determine a result.',
+    Skipped:'This check was skipped and is excluded from scores.',
+    NotLicensed:'This check requires a license that was unavailable.',
+    NotApplicable:'This check does not apply to the assessed environment.',
+    Info:'This result is for information only.',
+  })[row.status];
   const pairs = [
     ['Current', grants ? grants.count+' grants across '+grants.apps.length+' apps' :
         list?.heading || (observed === '' ? 'Empty value' : observed ?? 'No observation recorded')],
     ['Recommended', expected], ['Owner',planning.owner || row.owner], ['Ticket',planning.ticket || row.ticket],
-    ReportFinding.risk(row), ['Rationale',row.rationale], ['Category',row.category],
-    ['Effort',row.effort], ['Section',row.section],
   ].filter(([,v]) => ReportEvidence.present(v));
+  const background = [
+    [!needsAction && riskLabel,impact], ['Rationale',row.rationale], ['Category',row.category],
+    ['Effort',row.effort], ['Section',row.section],
+  ].filter(([key,v]) => key && ReportEvidence.present(v));
   return <div className="ex-detail">
+    {context && !review && note?.state !== 'Active' && <p className="ex-meaning">{context}</p>}
     {row.intentDesign && <section className="ex-note"><strong>Configured by design</strong><p>{row.intentRationale}</p></section>}
     {note && <section className="ex-note"><strong>{note.type} · {note.state}</strong>
       <p>{note.justification}</p><small>{note.approvedBy} {note.expiresAt && ' · Expires ' + note.expiresAt}</small></section>}
@@ -89,12 +104,19 @@ function FindingOverview({row, selectTab, plan, navigate}) {
       <p>{observed}</p>
       <button className="shell-link" onClick={() => selectTab('evidence')}>See exclusions by policy →</button>
     </section>}
-    {/^CA-/.test(row.checkId) && <button className="shell-link" onClick={() => navigate('conditional-access')}>
-      Review Conditional Access coverage and overlaps →</button>}
     <EvidencePairs pairs={review ? pairs.slice(1) : pairs}/>
     {(grants || list) && <button className="shell-link" onClick={() => selectTab('evidence')}>{grants ? 'Compare permissions' : 'Show list'} →</button>}
-    {row.remediation && <section><h3>Recommended steps</h3>
+    {needsAction && impact && <section><h3>{riskLabel === 'Risk' ? 'Why it matters' : riskLabel}</h3>
+      <p>{ReportEvidence.text(impact)}</p></section>}
+    {needsAction && row.remediation && <section><h3>{row.status === 'Review' ? 'What to verify' : 'Recommended steps'}</h3>
       <FindingGuidance text={row.remediation}/></section>}
+    {/^CA-/.test(row.checkId) && <button className="shell-link" onClick={() => navigate('conditional-access')}>
+      Review Conditional Access coverage and overlaps →</button>}
+    {(background.length > 0 || (!needsAction && row.remediation)) && <details className="ex-background">
+      <summary>About this check</summary>
+      <EvidencePairs pairs={background}/>
+      {!needsAction && row.remediation && <section><h3>Configuration guidance</h3><FindingGuidance text={row.remediation}/></section>}
+    </details>}
     {!!refs.length && <section><h3>References</h3>
       {refs.map((ref,i) => <p key={i}><a href={ref.url} rel="noopener noreferrer" target="_blank">{ref.title || ref.url} ↗</a></p>)}</section>}
   </div>;
@@ -114,8 +136,8 @@ function ExploreFinding(props) {
   return <article className="ex-drawer" ref={body}>
     <header><p className="eyebrow">{row.domain || row.section} · {row.checkId}</p>
       <h2>{row.setting}</h2>
-      <div className="flex"><strong className={review && 'ca-review'} data-result={row.status}>{review?.label || row.status}</strong>
-        <span>{row.severity}{review && ' control'}</span>
+      <div className="flex"><strong className={review && 'ca-review'} data-result={row.status}>{review?.label || ReportModel.statusLabel(row.status)}</strong>
+        {row.severity && <span className="ex-level">{row.severity} {row.isIndicator ? 'severity' : 'control'}</span>}
         {ReportExplore.sequence(row) !== 'none' && <span>{review ? 'Verify ' + ReportExplore.lanes[ReportExplore.sequence(row)].toLowerCase() :
           ReportExplore.lanes[ReportExplore.sequence(row)]}
           {!review && row.actionable && row.effort && ' · ' + row.effort + ' effort'}</span>}</div>

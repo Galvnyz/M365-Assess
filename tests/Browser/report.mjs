@@ -72,7 +72,7 @@ async function inspectCandidate(page, result) {
       await visible(priority.locator('details[open] .brief-evidence button').first());
       await page.waitForFunction(el => el.getBoundingClientRect().top < 100,await priority.elementHandle());
       assert.equal(page.url(),briefing);
-      assert.ok(await priority.locator('summary').evaluate(el => el === document.activeElement));
+      assert.ok(await priority.locator('summary.brief-priority').evaluate(el => el === document.activeElement));
       await page.locator('[aria-controls=brief-critical-list]').press('Enter');
       const check = page.locator('#brief-critical-list button').first();
       await check.press('Enter');
@@ -86,6 +86,13 @@ async function inspectCandidate(page, result) {
       await visible(list.locator('.brief-evidence button').first());
       assert.equal(await list.locator('.brief-evidence button').count(),Number(await status.locator('strong').innerText()));
       assert.equal(page.url(),briefing);
+      await page.getByRole('button',{name:'Scope and scores'}).click();
+      await visible(page.locator('#scoring'));
+      await page.setViewportSize({width:320,height:640});
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1),
+        'Framework selector should fit a narrow phone screen');
+      await link.click();
+      await visible(total);
     }
     for (const width of [320,390,640,1280]) {
       await page.setViewportSize({...viewport,width});
@@ -237,7 +244,7 @@ async function roundTrip(page, result, allowed) {
   const target = pathToFileURL(working).href;
   allowed.add(target);
   await page.goto(target + '#check/ENTRA-ENTAPP-010.1');
-  await visible(page.locator('dialog .ex-pairs'));
+  await visible(page.locator('dialog .ex-detail > .ex-pairs'));
   assert.match(await page.locator('dialog').innerText(),/Example reviewer/);
   await page.keyboard.press('Escape');
   await page.locator('dialog').waitFor({state:'hidden'});

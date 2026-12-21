@@ -364,9 +364,12 @@ function SharePointPage(props) {
     {(!sites.length || view==='coverage' || tables.some(t=>t.local || !t.rows)) && <div className="card spo-sources">
       <h2>{sites.length?'Review sources':'Site permissions need separate evidence'}</h2>
       <SpoSources {...{model,review,refresh,navigate}}/>
-      <p>Run <code>-Section Collaboration -SharePointReview</code> for site inventory. Use <code>-SharePointInspectAll</code> to inspect all eligible sites in batches or <code>-SharePointInspectSites 5</code> for up to five sites. Both start with the strongest signs of oversharing.</p>
-      <p>Use <code>-SharePointSelectSites</code> to pick sites by number, specify <code>-SharePointSiteUrl</code> or import local exports with <code>-SharePointReportPath</code>. Add <code>-SharePointResolveAccess</code> to verify owner accounts and expand observed groups. Tenant settings alone cannot show who has access.</p>
-      <p>{SpoSharing.guidance}</p>
+      <p>Organization-wide settings describe how sharing is allowed. To see who has access, review permissions for individual sites.</p>
+      <details><summary>How to collect site permissions</summary>
+        <p>Run <code>-Section Collaboration -SharePointReview</code> for site inventory. Use <code>-SharePointInspectAll</code> to inspect all eligible sites in batches or <code>-SharePointInspectSites 5</code> for up to five sites. Both start with the strongest signs of oversharing.</p>
+        <p>Use <code>-SharePointSelectSites</code> to pick sites by number, specify <code>-SharePointSiteUrl</code> or import local exports with <code>-SharePointReportPath</code>. Add <code>-SharePointResolveAccess</code> to verify owner accounts and expand observed groups.</p>
+        <p>{SpoSharing.guidance}</p>
+      </details>
     </div>}
     {!!sites.length && <>
       {sites.some(s=>s.inventory?.ActivitySource==='UnsupportedCloud') &&

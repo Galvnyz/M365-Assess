@@ -6,22 +6,25 @@ function BriefScores({model, stats, inspect, navigate, route, showCard}) {
   const mapped = new Set(rows);
   const quick = stats.quick.filter(r => mapped.has(r));
   const measures = [
-    ['Security Risk', totals.observed, stats.observed, 'Passes among Pass, Fail and Warning results.'],
-    ['Compliance Readiness', totals.readiness, stats.readiness, 'Also includes Review in the denominator.'],
-    ['Quick Wins', null, stats.quick, 'Open failures with low or small remediation effort.'],
-    ['Requires Licensing', null, stats.licensed, 'Checks marked NotLicensed.'],
-    ['Manual Validation', null, stats.manual, 'Review checks without an active attestation.'],
+    ['Observed pass rate', totals.observed, stats.observed, 'Counts passes, failures and warnings.'],
+    ['Pass rate with reviews', totals.readiness, stats.readiness, 'Includes manual reviews without counting them as passes.'],
+    ['Quick wins', null, stats.quick, 'Failed checks estimated to take less effort to fix.'],
+    ['Not licensed', null, stats.licensed, 'The required license was unavailable.'],
+    ['Pending reviews', null, stats.manual, 'Checks still awaiting manual confirmation.'],
   ];
   const breakdown = [
     ['kpi-critical', 'Open critical findings', model.open.filter(r => r.severity === 'critical')],
     ['kpi-fails', 'Failed checks', model.byStatus('Fail')],
     ['kpi-warnings', 'Warnings', model.byStatus('Warning')],
     ['kpi-passing', 'Passing checks', model.byStatus('Pass')],
+    ['briefing-stats', 'Manual reviews', model.byStatus('Review')],
+    ['briefing-stats', 'Information only', model.byStatus('Info')],
     ['kpi-notassessed', 'Not assessed', stats.unassessed],
   ].filter(([key]) => showCard(key));
   return <section className="brief-detail" id="scoring">
     <h1>Scope and scores</h1>
-    <p>{model.collection.state} collection · {totals.total} configuration results. The scores exclude informational and unassessed results and all compromise indicators. Decisions change open work only.</p>
+    <p>Both rates use the same passing checks. Only the second includes manual reviews. Neither rate measures compliance.</p>
+    <ResultGuide/>
     <div className="brief-stat-grid">
       {measures.map(([label, rate, population, text]) => <button className="card" key={label}
         onClick={() => inspect(label, population)}>
@@ -31,19 +34,20 @@ function BriefScores({model, stats, inspect, navigate, route, showCard}) {
     </div>
     {breakdown.length > 0 && <details className="card">
       <summary>Result counts</summary>
-      <p>Open critical findings can overlap the status counts. Decisions affect only open work.</p>
-      <div className="flex">{breakdown.map(([key,label,population]) => <button key={key} className="btn"
+      <p>{totals.total} configuration results. Informational and unassessed checks stay out of both rates. Critical findings overlap the status counts. Decisions affect open work only.</p>
+      <div className="flex">{breakdown.map(([,label,population]) => <button key={label} className="btn"
         disabled={!population.length} onClick={() => inspect(label,population)}>{label} ({population.length})</button>)}</div>
     </details>}
     {id && <div className="card">
-      <div className="brief-heading"><h2>Framework coverage</h2>
+      <div className="brief-heading"><h2>Pass rate for mapped checks</h2>
         <select aria-label="Headline framework" value={id}
           onChange={e => navigate('briefing',{brief:'scores', framework:e.target.value},true)}>
           {stats.frameworks.map(key => <option key={key} value={key}>{data.frameworks.find(fw => fw.id === key)?.full || key}</option>)}
         </select>
       </div>
-      <p>{briefPercent(ratio)} · {ratio.numerator} of {ratio.denominator} scored checks passed across {rows.length} mapped results. Mappings alone cannot establish compliance.</p>
-      {quick.length > 0 && <p>{quick.length} quick wins. If all passed, coverage would be {Math.round(100*(ratio.numerator+quick.length)/ratio.denominator)}%.</p>}
+      <p>{ratio.denominator ? briefPercent(ratio) + ' · ' + ratio.numerator + ' of ' + ratio.denominator + ' scored checks passed.'
+        : 'No scored checks.'} {rows.length} results mapped to this framework.</p>
+      {quick.length > 0 && <p>If {quick.length === 1 ? 'the quick win' : 'all ' + quick.length + ' quick wins'} passed, the pass rate would be {Math.round(100*(ratio.numerator+quick.length)/ratio.denominator)}%.</p>}
       <div className="flex">
         <button className="shell-link" onClick={() => inspect('Framework results',rows)}>View mapped checks</button>
         <button className="shell-link" onClick={() => navigate('compliance',{scope:{id,visible:[id]}})}>Open framework</button>
@@ -92,7 +96,7 @@ function BriefAreas({model, inspect, showCard}) {
       {tile?.incomplete.length > 0 && <p>Incomplete · {tile.incomplete.join(', ')}</p>}
       <p>{stats.counts.Pass} pass · {stats.counts.Fail} fail · {stats.counts.Warning} warning · {stats.counts.Review} review · {stats.counts.Info} info</p>
       {worst && <p>Highest gap severity · {worst.severity || 'Unrated'}</p>}
-      {unassessed.map(s => <button key={s} className="shell-link" onClick={() => inspect(title+' · '+s, rows.filter(r => r.status === s))}>{s} ({stats.counts[s]})</button>)}
+      {unassessed.map(s => <button key={s} className="shell-link" onClick={() => inspect(title+' · '+ReportModel.statusLabel(s), rows.filter(r => r.status === s))}>{ReportModel.statusLabel(s)} ({stats.counts[s]})</button>)}
       {rows.length > 0 && <button className="shell-link" onClick={() => inspect(title, rows)}>Explore {briefCheckCount(rows.length)} <ShellIcon name="forward"/></button>}
     </section>;
   };

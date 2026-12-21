@@ -2,7 +2,7 @@
 const ReportExplore = (() => {
   const labels = {status:'Status',finding:'Finding',domain:'Domain',controlId:'Control #',checkId:'Check ID',
     sequence:'Sequence',severity:'Severity',frameworks:'Frameworks'};
-  const filterNames = {status:'Status',sequence:'Sequence',severity:'Severity',framework:'Framework',
+  const filterNames = {status:'Status',sequence:'Timing',severity:'Severity',framework:'Framework',
     domain:'Domain',profile:'Profile',area:'Security area',effort:'Effort'};
   const lanes = {now:'Now',soon:'Next',later:'Later',done:'Done',none:'—'};
   const sequence = row => row.isIndicator ? 'none' : row.status === 'Pass' ? 'done' : row.actionable ? row.effectiveLane : 'none';
@@ -34,7 +34,7 @@ const ReportExplore = (() => {
       return {row, text, values, cells};
     });
     const name = (k,v) => k === 'area' ? areas.find(a => a.id === v)?.label || v :
-      k === 'framework' ? names.get(v) || v : k === 'sequence' ? lanes[v] || v : v;
+      k === 'framework' ? names.get(v) || v : k === 'sequence' ? lanes[v] || v : k === 'status' ? ReportModel.statusLabel(v) : v;
     const out = {name, entries, groups};
     facets.set(model,out);
     return out;
@@ -80,8 +80,24 @@ const ReportExplore = (() => {
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 30000);
   }
-  return {index, select, labels, filterNames, lanes, sequence, csv, download};
+  // Keep the existing CSV headings for downstream consumers.
+  return {index, select, labels:{...labels, controlId:'Controls', sequence:'Timing'}, filterNames, lanes, sequence, csv, download};
 })();
+
+function ResultGuide() {
+  return <details className="ex-guide">
+    <summary>How to read the results</summary>
+    <p><strong>Status</strong> shows what the assessment found. <strong>Severity</strong> describes the importance of the check, even when it passes. <strong>Timing</strong> suggests when to act.</p>
+    <dl>
+      <div><dt>Pass</dt><dd>The setting met the check.</dd></div>
+      <div><dt>Fail</dt><dd>The setting fell short of the recommendation.</dd></div>
+      <div><dt>Warning</dt><dd>Evaluate the potential issue in your environment.</dd></div>
+      <div><dt>Review</dt><dd>Someone needs to verify the result manually.</dd></div>
+      <div><dt>Info</dt><dd>Provided for context and excluded from scores.</dd></div>
+      <div><dt>Unassessed</dt><dd>Unknown, skipped, unlicensed or inapplicable checks are excluded from scores.</dd></div>
+    </dl>
+  </details>;
+}
 
 function ExploreTableSettings({preferences:p,setPreferences:update}) {
   return <details className="ex-config"><summary>Columns</summary>
@@ -197,7 +213,7 @@ function ExploreControl({model, row, filters, query, focus, open}) {
     onClick={() => open(row,'mappings')}>
     <span>{label}</span>
     <span><ExploreMatch value={code} query={query}/></span>
-    {more > 0 && <span>+{more} more</span>}
+    {more > 0 && <span>+{more} {more === 1 ? 'mapping' : 'mappings'}</span>}
   </button>;
 }
 
@@ -252,6 +268,7 @@ function ExplorePage(props) {
     {hidden.length > 0 && <p role="status">{hidden.length} hidden in this selection. Counts and scores include hidden results.{' '}
       <button className="shell-link" onClick={() => navigate('actions',{mode:'hidden',ids:hidden})}>Review hidden findings</button>
     </p>}
+    <ResultGuide/>
     <div className="tabs">{Object.entries({findings:'All findings',area:'Security areas',domain:'Domains'}).map(([key,label]) =>
       <button key={key} aria-pressed={section === key} onClick={() => change({section:key})}>{label}</button>)}</div>
     {section !== 'findings' ? <div className="ex-summary">{groups[section]?.size ? areaRows(section)
@@ -307,7 +324,7 @@ function ExplorePage(props) {
                 {searching && <ExploreMatchContext entry={rows[i+offset]} fields={fields} query={query}/>}
                 <button className="ex-evidence" onClick={() => pageLink(row,'evidence')}>{ReportEvidence.caReview(row)?.label || 'Evidence'} →</button></>
                 : key === 'controlId' ? <ExploreControl {...{model,row,filters,query}} focus={route.focus} open={pageLink}/>
-                : <span data-result={key === 'status' ? row.status : undefined}><ExploreMatch value={cells[key] || '—'} query={query}/></span>}
+                : <span data-result={key === 'status' ? row.status : undefined}><ExploreMatch value={key === 'status' ? ReportModel.statusLabel(row.status) : cells[key] || '—'} query={query}/></span>}
             </td>)}</tr>)}</tbody></table></div>
         : <div className="card">No matching results. Check the selected scope or reset filters.</div>}
       <div className="ex-between"><label>Rows per page <select value={size} onChange={e => change({pageSize:Number(e.target.value)})}>

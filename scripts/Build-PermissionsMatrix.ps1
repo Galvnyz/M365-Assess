@@ -118,13 +118,25 @@ $sb = [System.Text.StringBuilder]::new()
 [void]$sb.AppendLine('>')
 [void]$sb.AppendLine('> Sources:')
 [void]$sb.AppendLine('> - `src/M365-Assess/Orchestrator/AssessmentMaps.ps1` (services + delegated Graph scopes per section)')
-[void]$sb.AppendLine('> - `src/M365-Assess/Setup/PermissionDefinitions.ps1` (app-only Graph permissions, EXO RBAC role groups, Purview/Compliance directory roles)')
+[void]$sb.AppendLine('> - `src/M365-Assess/Setup/PermissionDefinitions.ps1` (app-only permissions, Exchange role groups and Entra roles)')
 [void]$sb.AppendLine('>')
 [void]$sb.AppendLine('> CI runs `Build-PermissionsMatrix.ps1 -Check` and fails any PR that modifies the source maps without regenerating this doc.')
 [void]$sb.AppendLine()
+[void]$sb.AppendLine('## App-only setup')
+[void]$sb.AppendLine()
+[void]$sb.AppendLine('Grant admin consent to each resource below as well as Microsoft Graph. [Microsoft documents two separate Exchange.ManageAsApp grants](https://learn.microsoft.com/powershell/exchange/app-only-auth-powershell-v2).')
+[void]$sb.AppendLine()
+[void]$sb.AppendLine('| Resource | Application permission | Sections | Purpose |')
+[void]$sb.AppendLine('|---|---|---|---|')
+foreach ($permission in $script:RequiredServicePermissions) {
+    [void]$sb.AppendLine("| $($permission.Resource) | ``$($permission.Name)`` | $($permission.Sections) | $($permission.Reason) |")
+}
+[void]$sb.AppendLine()
+[void]$sb.AppendLine('API consent alone leaves directory and Exchange role assignments unfinished. Use [the customer setup steps](../user/AUTHENTICATION.md#required-api-permissions) to assign the reader roles and review preflight results. `-LeastPrivilege` omits both write-capable compliance grants.')
+[void]$sb.AppendLine()
 [void]$sb.AppendLine('## Overview')
 [void]$sb.AppendLine()
-[void]$sb.AppendLine('| Section | Services | Delegated scopes | App permissions | EXO RBAC groups | Purview/Compliance roles |')
+[void]$sb.AppendLine('| Section | Services | Delegated Graph scopes | Graph app permissions | EXO RBAC groups | Entra roles |')
 [void]$sb.AppendLine('|---|---|---|---|---|---|')
 
 foreach ($section in $allSections) {
@@ -189,7 +201,7 @@ foreach ($section in $allSections) {
 
     # Compliance / directory roles
     if ($compRolesBySection.ContainsKey($section)) {
-        [void]$sb.AppendLine('**Entra directory roles** (for Purview / Compliance access)')
+        [void]$sb.AppendLine('**Entra directory roles**')
         [void]$sb.AppendLine()
         [void]$sb.AppendLine('| Role | Reason |')
         [void]$sb.AppendLine('|---|---|')

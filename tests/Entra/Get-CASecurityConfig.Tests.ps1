@@ -1256,3 +1256,58 @@ Describe 'Get-CASecurityConfig - CIS v7 additions (#1149)' {
         Remove-Item Function:\Update-CheckProgress -ErrorAction SilentlyContinue
     }
 }
+
+Describe 'Sign-in risk blocking coverage' {
+    BeforeAll {
+        function Get-MgContext { @{ TenantId = 'offline' } }
+        function Update-CheckProgress {}
+        function Invoke-MgGraphRequest {
+            param($Uri, $Method, $Headers, $Body, $OutputType, $ErrorAction)
+            if ($Uri -match 'identitySecurityDefaultsEnforcementPolicy') { return @{ isEnabled = $false } }
+            if ($Uri -match '/conditionalAccess/policies') { return @{ value = @($riskPolicies) } }
+            return @{ value = @() }
+        }
+        function Get-RiskVerdict {
+            $rows = & "$PSScriptRoot/../../src/M365-Assess/Entra/Get-CASecurityConfig.ps1" -WarningAction SilentlyContinue
+            ($rows | Where-Object CheckId -like 'CA-SIGNINRISK-002.*').Status
+        }
+    }
+    BeforeEach {
+        $risk = @{
+            state = 'enabled'; displayName = 'Fixture'
+            conditions = @{
+                users = @{ includeUsers = @('All') }
+                applications = @{ includeApplications = @('All') }
+                clientAppTypes = @('all')
+                signInRiskLevels = @('medium', 'high')
+            }
+            grantControls = @{ builtInControls = @('block') }
+        }
+        $riskPolicies = @($risk)
+    }
+
+    It 'accepts full blocks for both levels together or separately' {
+        Get-RiskVerdict | Should -Be 'Pass'
+        $other = $risk.Clone()
+        $other.conditions = $risk.conditions.Clone()
+        $risk.conditions.signInRiskLevels = @('high')
+        Get-RiskVerdict | Should -Be 'Warning'
+        $other.conditions.signInRiskLevels = @('medium')
+        $riskPolicies += $other
+        Get-RiskVerdict | Should -Be 'Pass'
+    }
+
+    It 'does not credit high-risk MFA for one group as blocking' {
+        $risk.conditions.signInRiskLevels = @('high')
+        $risk.conditions.users = @{ includeGroups = @('selected') }
+        $risk.grantControls.builtInControls = @('mfa')
+        Get-RiskVerdict | Should -Be 'Fail'
+    }
+
+    It 'reports limited scope and ignores report-only grants' {
+        $risk.conditions.users.excludeGroups = @('exception')
+        Get-RiskVerdict | Should -Be 'Warning'
+        $risk.state = 'enabledForReportingButNotEnforced'
+        Get-RiskVerdict | Should -Be 'Fail'
+    }
+}

@@ -1,20 +1,5 @@
-<#
-.SYNOPSIS
-    Validates Graph API permissions after connection against required permissions.
-.DESCRIPTION
-    For delegated auth, compares granted scopes from Get-MgContext against the
-    scopes required by selected assessment sections (sectionScopeMap).
-
-    For app-only auth (B2 #773), queries the running app's service principal
-    appRoleAssignments and compares against the per-section app permissions
-    declared in Setup/PermissionDefinitions.ps1. Both paths emit per-section
-    deficit warnings before collectors run, so users know which sections may
-    produce incomplete results.
-#>
-
-# B2 #773: dot-source PermissionDefinitions for the per-section app-role map.
-# Same source of truth as Grant-M365AssessConsent and the generated
-# docs/PERMISSIONS.md (B7 #778). Idempotent re-source on each load.
+# The assessment checks access without changing it. Setup, the app manifest and
+# this preflight all use the same resource IDs and directory role templates.
 . (Join-Path -Path $PSScriptRoot -ChildPath '..\Setup\PermissionDefinitions.ps1')
 
 function Write-PermissionDeficitsFile {
@@ -35,6 +20,8 @@ function Write-PermissionDeficitsFile {
         [Parameter()] [object]$RequiredRoles,   # HashSet[string] or [string[]]
         [Parameter()] [object]$GrantedRoles,    # HashSet[string] or [string[]]
         [Parameter()] [object]$MissingByRole = @(),
+        [Parameter()] [object]$Unverified = @(),
+        [Parameter()] [object[]]$ServicePermissions = @(),
         [Parameter()] [hashtable]$PerSection = @{},
         # Test-AssessmentAppDirectoryRoles result (app-only); $null when it did not run.
         [Parameter()] [object]$DirectoryRoles
@@ -43,6 +30,7 @@ function Write-PermissionDeficitsFile {
     $reqArr = @($RequiredRoles | Where-Object { $_ })
     $grtArr = @($GrantedRoles  | Where-Object { $_ })
     $missArr = @($MissingByRole | Where-Object { $_ })
+    $unknownArr = @($Unverified | Where-Object { $_ })
     $directory = ConvertTo-DirectoryRoleRecord -DirectoryRoles $DirectoryRoles -AuthMode $AuthMode
 
     # Per-section view: which Graph permissions and Entra roles each section
@@ -54,14 +42,21 @@ function Write-PermissionDeficitsFile {
         $missing  = @($required | Where-Object { $missArr -icontains $_ })
         $sectionRoles = @($directory.roles | Where-Object { $_.sections -contains $s })
         $rolesMissing = @($sectionRoles | Where-Object { $_.assigned -eq $false } | ForEach-Object { $_.name })
+        $unknown = @($required | Where-Object { $_ -in $unknownArr })
+        $rolesUnknown = @($sectionRoles | Where-Object { $null -eq $_.assigned } | ForEach-Object { $_.name })
+        $serviceGrants = @($ServicePermissions | Where-Object { $s -in $_.sections })
         $sectionDeficits[$s] = [ordered]@{
             required = $required
             missing  = $missing
+            unverified = $unknown
+            servicePermissions = $serviceGrants
             roles    = [ordered]@{
                 required = @($sectionRoles | ForEach-Object { $_.name })
                 missing  = $rolesMissing
+                unverified = $rolesUnknown
             }
-            ok       = ($missing.Count -eq 0 -and $rolesMissing.Count -eq 0)
+            ok       = -not ($missing.Count -or $unknown.Count -or $rolesMissing.Count -or $rolesUnknown.Count -or
+                @($serviceGrants | Where-Object { $_.status -ne 'Granted' }).Count)
         }
     }
 
@@ -86,11 +81,13 @@ function Write-PermissionDeficitsFile {
         required          = $reqArr
         granted           = $grtArr
         missing           = $missArr
+        unverified        = $unknownArr
+        servicePermissions = $ServicePermissions
         directoryRoles    = $directory
         sections          = $sectionDeficits
     }
     $path = Join-Path -Path $OutputFolder -ChildPath '_PermissionDeficits.json'
-    $payload | ConvertTo-Json -Depth 8 | Set-Content -Path $path -Encoding UTF8
+    $payload | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $path -Encoding UTF8 -ErrorAction Stop
     Write-AssessmentLog -Level INFO -Message "Wrote permission deficit map: $path" -Section 'Setup'
 }
 
@@ -164,6 +161,8 @@ function Update-PermissionDeficitsAccess {
         [Parameter(Mandatory)] [string[]]$ActiveSections,
         [Parameter(Mandatory)] [hashtable]$SectionServiceMap,
         [Parameter()] [System.Collections.IDictionary]$ServiceSignIns = @{},
+        [Parameter()] [System.Collections.IDictionary]$WorkloadAccess = @{},
+        [switch]$SkipPurview,
         [Parameter()] [ValidateSet('Delegated', 'AppOnly', 'Unknown')] [string]$AuthMode = 'Unknown',
         [Parameter()] [object]$DirectoryRoles
     )
@@ -195,314 +194,327 @@ function Update-PermissionDeficitsAccess {
     $services = [ordered]@{}
     foreach ($s in ($ActiveSections | Sort-Object -Unique)) {
         $section = $payload['sections'][$s]
-        if (-not $section) { $section = [ordered]@{ required = @(); missing = @(); ok = $true }; $payload['sections'][$s] = $section }
+        if (-not $section) {
+            # No Graph file was written, so the permissions could not be checked.
+            $section = [ordered]@{ required = $null; missing = $null; ok = $false }
+            $payload['sections'][$s] = $section
+        }
 
         $sectionServices = @(foreach ($svc in @($SectionServiceMap[$s])) {
-            if (-not $svc) { continue }
+            if (-not $svc -or ($SkipPurview -and $svc -eq 'Purview')) { continue }
             $status = if ($ServiceSignIns.Contains($svc)) { [string]$ServiceSignIns[$svc] } else { 'NotAttempted' }
             if (-not $services.Contains($svc)) { $services[$svc] = [ordered]@{ name = $svc; status = $status; sections = [System.Collections.Generic.List[string]]::new() } }
             $services[$svc].sections.Add($s)
-            [ordered]@{ name = $svc; status = $status }
+            $record = [ordered]@{ name = $svc; status = $status }
+            $access = $WorkloadAccess[$svc]
+            if ($access -and $s -in $access.sections) {
+                $absent = @($access.bySection[$s] | Where-Object { $_ })
+                $commandStatus = if ($access.status -eq 'Unverified') { 'Unverified' }
+                    elseif ($absent.Count) { 'Missing' } else { 'Available' }
+                $record.commands = [ordered]@{ status = $commandStatus; missing = $absent }
+                $services[$svc].commands = [ordered]@{ status = $access.status; missing = @($access.missing) }
+            }
+            $record
         })
         $section['services'] = $sectionServices
 
         $prereq = $script:SectionAccessPrerequisites[$s]
         $section['prerequisites'] = @(if ($prereq -and $mode -in @('Delegated', 'AppOnly')) { $prereq[$mode] })
 
-        $graphMissing = @($section['missing'] | Where-Object { $_ }).Count
-        $rolesMissing = @($section['roles'].missing | Where-Object { $_ }).Count
-        $failed = @($sectionServices | Where-Object { $_.status -eq 'Failed' }).Count
-        $section['ok'] = ($graphMissing -eq 0 -and $rolesMissing -eq 0 -and $failed -eq 0)
+        # Sign-ins supplement the initial permission checks. A later successful
+        # connection cannot clear missing or unverified permissions.
+        $failed = @($sectionServices | Where-Object {
+            $_.status -in 'Failed', 'NotInstalled', 'NotAttempted' -or
+            ($_.commands -and $_.commands.status -ne 'Available')
+        })
+        $section['ok'] = ($section['ok'] -eq $true -and -not $failed.Count)
     }
     $payload['services'] = @($services.Values)
 
     if ($PSCmdlet.ShouldProcess($path, 'Record service access')) {
-        $payload | ConvertTo-Json -Depth 8 | Set-Content -Path $path -Encoding UTF8
-    }
-}
-
-function Test-GraphAppRolePermissions {
-    <#
-    .SYNOPSIS
-        Validates app-only Graph permissions by querying the running SP's
-        app-role assignments and comparing against per-section requirements.
-    .DESCRIPTION
-        Used by Test-GraphPermissions when app-only auth is detected. Reads
-        $script:RequiredGraphPermissions from PermissionDefinitions.ps1
-        (which has Sections annotations on every permission) and inverts to
-        a per-section view; queries the SP's appRoleAssignments via Graph;
-        resolves role IDs to permission names through the Microsoft Graph
-        SP's appRoles collection; reports missing roles per active section.
-
-        Failures to query (e.g., the app lacks Application.Read.All to
-        introspect itself) produce an explicit "could not verify" warning,
-        not silence. AC for B2 #773.
-    .PARAMETER Context
-        The Get-MgContext output for the current Graph connection.
-    .PARAMETER ActiveSections
-        Section names the user selected for this run.
-    .PARAMETER OutputFolder
-        Optional. When supplied, writes _PermissionDeficits.json into this folder
-        with the structured deficit map so the HTML report's Permissions panel
-        and the evidence package can surface it (#812 B2 followup).
-    .PARAMETER DirectoryRoles
-        Optional. The Test-AssessmentAppDirectoryRoles result, recorded in the
-        deficit file next to the Graph app roles.
-    #>
-    [CmdletBinding()]
-    param(
-        [Parameter(Mandatory)]
-        [object]$Context,
-
-        [Parameter(Mandatory)]
-        [string[]]$ActiveSections,
-
-        [Parameter()]
-        [string]$OutputFolder,
-
-        [Parameter()]
-        [object]$DirectoryRoles
-    )
-
-    $clientId = $Context.ClientId
-    if (-not $clientId) {
-        Write-Host '    i App-only auth detected but no ClientId in context -- cannot validate app roles.' -ForegroundColor Yellow
-        Write-AssessmentLog -Level WARN -Message 'App-role validation skipped: ClientId missing from Graph context' -Section 'Setup'
-        return
-    }
-
-    # Build per-section app-role requirements from the shared definitions.
-    $perSection = @{}
-    foreach ($entry in $script:RequiredGraphPermissions) {
-        $sections = $entry.Sections -split ',' | ForEach-Object { $_.Trim() }
-        foreach ($s in $sections) {
-            if (-not $perSection.ContainsKey($s)) {
-                $perSection[$s] = [System.Collections.Generic.List[string]]::new()
-            }
-            $perSection[$s].Add($entry.Name)
-        }
-    }
-
-    # Required permissions for the selected sections (deduplicated, case-insensitive).
-    $requiredRoles = New-Object -TypeName System.Collections.Generic.HashSet[string] -ArgumentList @([System.StringComparer]::OrdinalIgnoreCase)
-    foreach ($s in $ActiveSections) {
-        if ($perSection.ContainsKey($s)) {
-            foreach ($p in $perSection[$s]) { [void]$requiredRoles.Add($p) }
-        }
-    }
-
-    if ($requiredRoles.Count -eq 0) {
-        Write-Host '    i App-only auth: no Graph app roles required for the selected sections.' -ForegroundColor DarkGray
-        return
-    }
-
-    # Query the running SP's app-role assignments and resolve role IDs through
-    # the Microsoft Graph SP's appRoles collection. Wrapped in try/catch so
-    # the structured "could not verify" warning fires on any failure.
-    try {
-        $sp = Get-MgServicePrincipal -Filter "appId eq '$clientId'" -Top 1 -ErrorAction Stop
-        if (-not $sp) {
-            Write-Host "    ! App-only auth: could not locate service principal for ClientId '$clientId'." -ForegroundColor Yellow
-            Write-AssessmentLog -Level WARN -Message 'App-role validation skipped: SP lookup returned no results' -Section 'Setup'
-            return
-        }
-
-        $assignments = @(Get-MgServicePrincipalAppRoleAssignment -ServicePrincipalId $sp.Id -All -ErrorAction Stop)
-
-        $graphSp = Get-MgServicePrincipal -Filter "appId eq '00000003-0000-0000-c000-000000000000'" -Top 1 -ErrorAction Stop
-        if (-not $graphSp) {
-            Write-Host '    ! App-only auth: Microsoft Graph SP not resolvable -- cannot map role IDs to names.' -ForegroundColor Yellow
-            Write-AssessmentLog -Level WARN -Message 'App-role validation skipped: Microsoft Graph SP not found' -Section 'Setup'
-            return
-        }
-
-        $roleById = @{}
-        foreach ($r in $graphSp.AppRoles) {
-            $roleById[[string]$r.Id] = $r.Value
-        }
-
-        $grantedRoles = New-Object -TypeName System.Collections.Generic.HashSet[string] -ArgumentList @([System.StringComparer]::OrdinalIgnoreCase)
-        foreach ($a in $assignments) {
-            if ($a.ResourceId -eq $graphSp.Id) {
-                $name = $roleById[[string]$a.AppRoleId]
-                if ($name) { [void]$grantedRoles.Add($name) }
-            }
-        }
-
-        $missing = @($requiredRoles | Where-Object { -not $grantedRoles.Contains($_) })
-
-        if ($missing.Count -eq 0) {
-            Write-Host "    $([char]0x2714) All $($requiredRoles.Count) required Graph app role(s) granted" -ForegroundColor Green
-            Write-AssessmentLog -Level INFO -Message "Graph app-role validation passed ($($requiredRoles.Count) roles)" -Section 'Setup'
-            if ($OutputFolder -and (Test-Path -Path $OutputFolder -PathType Container)) {
-                Write-PermissionDeficitsFile -OutputFolder $OutputFolder -AuthMode 'AppOnly' `
-                    -ActiveSections $ActiveSections -RequiredRoles $requiredRoles -GrantedRoles $grantedRoles `
-                    -MissingByRole @() -PerSection $perSection -DirectoryRoles $DirectoryRoles
-            }
-            return
-        }
-
-        # Map missing roles back to affected sections.
-        $affectedSections = @{}
-        foreach ($role in $missing) {
-            foreach ($s in $ActiveSections) {
-                if (-not $perSection.ContainsKey($s)) { continue }
-                if ($perSection[$s] | Where-Object { $_ -ieq $role }) {
-                    if (-not $affectedSections.ContainsKey($s)) {
-                        $affectedSections[$s] = [System.Collections.Generic.List[string]]::new()
-                    }
-                    $affectedSections[$s].Add($role)
-                }
-            }
-        }
-
-        Write-Host ''
-        Write-Host "    $([char]0x26A0) $($missing.Count) Graph app role(s) not granted -- some checks may fail:" -ForegroundColor Yellow
-        foreach ($s in $affectedSections.Keys | Sort-Object) {
-            $list = ($affectedSections[$s] | Sort-Object) -join ', '
-            Write-Host "      ${s}: $list" -ForegroundColor Yellow
-        }
-        Write-Host '    To fix: Entra ID > App registrations > [your app] > API permissions >' -ForegroundColor DarkGray
-        Write-Host '      Add a permission > Microsoft Graph > Application permissions' -ForegroundColor DarkGray
-        Write-Host "    Then click 'Grant admin consent for [tenant]' and re-run." -ForegroundColor DarkGray
-        Write-Host ''
-
-        Write-AssessmentLog -Level WARN -Message "Missing Graph app roles: $($missing -join ', ')" -Section 'Setup'
-
-        if ($OutputFolder -and (Test-Path -Path $OutputFolder -PathType Container)) {
-            Write-PermissionDeficitsFile -OutputFolder $OutputFolder -AuthMode 'AppOnly' `
-                -ActiveSections $ActiveSections -RequiredRoles $requiredRoles -GrantedRoles $grantedRoles `
-                -MissingByRole $missing -PerSection $perSection -DirectoryRoles $DirectoryRoles
-        }
-    }
-    catch {
-        # Structured "could not verify" warning per the AC -- never silent.
-        Write-Host "    ! App-only auth: could not validate app roles -- $($_.Exception.Message)" -ForegroundColor Yellow
-        Write-Host '    This usually means the app lacks Application.Read.All or Directory.Read.All' -ForegroundColor DarkGray
-        Write-Host '    (needed to read its own service principal). Add either permission and re-run.' -ForegroundColor DarkGray
-        Write-AssessmentLog -Level WARN -Message "App-role validation could not be performed: $($_.Exception.Message)" -Section 'Setup'
+        $payload | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $path -Encoding UTF8 -ErrorAction Stop
     }
 }
 
 function Test-AssessmentAppDirectoryRoles {
     <#
     .SYNOPSIS
-        Warns when the app-only identity lacks the Entra read roles the assessment needs.
-    .DESCRIPTION
-        API permissions (consent) cover Microsoft Graph, but Exchange Online and
-        Purview app-only sign-ins, and several Defender and admin reads, need an
-        Entra directory role on the service principal. Consent cannot assign
-        roles, so a freshly consented app passes the Graph permission check and
-        then fails those sections. This reads the service principal's active
-        role assignments and warns, per section, when Global Reader or Security
-        Reader (or a role that includes them) is missing. It never stops the run:
-        the assessment collects what it can (best effort).
-    .PARAMETER Context
-        The Get-MgContext output for the current app-only Graph connection.
-    .PARAMETER ActiveSections
-        Section names the user selected for this run.
-    .OUTPUTS
-        PSCustomObject with Checked, MissingRoles, AffectedSections and Roles (one
-        entry per role a selected section needs: Name, Assigned, Sections). When the
-        assignments cannot be read, Checked is $false and Assigned is $null. $null
-        when the context has no ClientId.
+        Checks active, tenant-wide assignments against the selected reader baseline.
+        Custom RBAC can also provide access. Connection checks verify command availability.
     #>
     [CmdletBinding()]
     [OutputType([PSCustomObject])]
     param(
-        [Parameter(Mandatory)]
-        [object]$Context,
-
-        [Parameter(Mandatory)]
-        [string[]]$ActiveSections
+        [Parameter(Mandatory)] [object]$Context,
+        [Parameter(Mandatory)] [string[]]$ActiveSections
     )
 
-    $clientId = [string]$Context.ClientId
-    if (-not $clientId) { return $null }
-
-    # Built-in role template IDs. A higher role satisfies the read role it contains.
-    $globalAdmin    = '62e90394-69f5-4237-9190-012177145e10'
-    $globalReader   = 'f2ef992c-3afb-46b9-b7cf-a126ee74c451'
-    $securityAdmin  = '194ae4cb-b126-40b2-bd5b-6091b380977d'
-    $securityReader = '5d6b6bb7-de71-4623-b4af-96380a352509'
-    $roleNeeds = [ordered]@{
-        'Global Reader'   = @{ SatisfiedBy = @($globalReader, $globalAdmin);                  Sections = @('Email', 'Security', 'Collaboration', 'Inventory', 'SOC2', 'Compromise') }
-        'Security Reader' = @{ SatisfiedBy = @($securityReader, $securityAdmin, $globalAdmin); Sections = @('Security', 'SOC2', 'Compromise') }
-    }
-
-    try {
-        $sp = Invoke-MgGraphRequest -Method GET -Uri "/v1.0/servicePrincipals(appId='$clientId')?`$select=id" -ErrorAction Stop
-        $spId = [string]$sp['id']
-        if (-not $spId) { throw "no service principal returned for the app" }
-
-        $uri = "/v1.0/roleManagement/directory/roleAssignments?`$filter=principalId eq '$spId'&`$select=roleDefinitionId,directoryScopeId"
-        $assigned = [System.Collections.Generic.List[string]]::new()
-        while ($uri) {
-            $page = Invoke-MgGraphRequest -Method GET -Uri $uri -ErrorAction Stop
-            foreach ($a in @($page['value'])) {
-                # Only tenant-wide assignments count; a role scoped to an admin unit does not cover the reads.
-                if ($a -and ([string]$a['directoryScopeId'] -in @('/', ''))) { $assigned.Add(([string]$a['roleDefinitionId']).ToLower()) }
+    $needs = @(
+        foreach ($role in ($script:RequiredComplianceRoles | Sort-Object { $_.DisplayName })) {
+            if (-not $role.ContainsKey('AlsoSatisfiedBy')) { continue }
+            $sections = @($ActiveSections | Where-Object { $_ -in ($role.Sections -split ', *') })
+            if ($sections.Count) {
+                [PSCustomObject]@{
+                    Name = $role.DisplayName
+                    Sections = $sections
+                    Assigned = $null
+                    SatisfiedBy = @($role.TemplateId) + $role.AlsoSatisfiedBy
+                    Status = 'Unverified'
+                }
             }
-            $uri = $page['@odata.nextLink']
+        }
+    )
+    $checked = $needs.Count -eq 0
+    if ($needs.Count) {
+        try {
+            $clientId = [string]$Context.ClientId
+            if (-not $clientId) { throw 'ClientId missing from Graph context.' }
+            $sp = Invoke-MgGraphRequest -Method GET -Uri "/v1.0/servicePrincipals(appId='$clientId')?`$select=id" -ErrorAction Stop
+            if (-not $sp -or -not $sp['id']) { throw 'Service principal not found.' }
+            $assigned = @(Get-AssessmentTenantRoleId -PrincipalId $sp['id'])
+            foreach ($need in $needs) {
+                $matched = @($need.SatisfiedBy | Where-Object { $_ -in $assigned })
+                $need.Assigned = [bool]$matched.Count
+                $need.Status = if ($matched.Count) { 'Granted' } else { 'Missing' }
+            }
+            $checked = $true
+        }
+        catch {
+            $message = "Entra role check could not be performed: $($_.Exception.Message) Check RoleManagement.Read.Directory and access to the enterprise application."
+            Write-Host "    ! $message" -ForegroundColor Yellow
+            Write-AssessmentLog -Level WARN -Message $message -Section 'Setup'
         }
     }
-    catch {
-        Write-Host "    ! App-only auth: could not read this app's Entra role assignments -- $($_.Exception.Message)" -ForegroundColor Yellow
-        Write-Host '    If Exchange, Purview or Defender sections fail, check the app has Global Reader and Security Reader.' -ForegroundColor DarkGray
-        Write-AssessmentLog -Level WARN -Message "Entra role check for the assessment app could not be performed: $($_.Exception.Message)" -Section 'Setup'
-        # The report's Permissions tab lists these roles as not verified.
-        $unverified = foreach ($roleName in $roleNeeds.Keys) {
-            $hit = @($ActiveSections | Where-Object { $roleNeeds[$roleName].Sections -contains $_ })
-            if ($hit.Count) { [PSCustomObject]@{ Name = $roleName; Assigned = $null; Sections = $hit } }
+    $missing = @($needs | Where-Object Status -eq 'Missing')
+    $affected = @($missing | ForEach-Object { $_.Sections } | Sort-Object -Unique)
+    if ($missing.Count) {
+        $names = ($missing | ForEach-Object { $_.Name }) -join ', '
+        $message = "Assessment app is missing Entra role(s): $names (affects $($affected -join ', '))."
+        Write-Host "    ! $message" -ForegroundColor Yellow
+        Write-Host '      Assign the reader roles to the enterprise application at tenant scope. API consent alone cannot assign them.' -ForegroundColor Yellow
+        Write-Host '      If using custom access, verify the required commands in the app session.' -ForegroundColor Yellow
+        Write-AssessmentLog -Level WARN -Message $message -Section 'Setup'
+    }
+    elseif ($checked -and $needs.Count) {
+        $message = "Assessment app holds the required Entra read roles for this run: $($needs.Name -join ', ')."
+        Write-Host "    $message" -ForegroundColor Green
+        Write-AssessmentLog -Level INFO -Message $message -Section 'Setup'
+    }
+    [PSCustomObject]@{
+        Checked = $checked
+        MissingRoles = @($missing | ForEach-Object { $_.Name })
+        AffectedSections = $affected
+        Roles = $needs
+    }
+}
+
+function Test-GraphAppRolePermissions {
+    <#
+    .SYNOPSIS
+        Verifies Graph, Exchange and Purview grants and the Entra reader baseline.
+    .DESCRIPTION
+        The current token can establish Graph permissions only. With .default
+        resolve those permissions from assignments too. Never infer one service's
+        consent from another service or treat a failed query as an empty grant list.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)] [object]$Context,
+        [Parameter(Mandatory)] [string[]]$ActiveSections,
+        [string]$OutputFolder,
+        [hashtable]$SectionScopeMap,
+        [string[]]$RequiredScopes,
+        [switch]$SkipPurview,
+        [System.Collections.IList]$IssueList
+    )
+
+    # Prefer the effective scope map, which includes optional SharePoint reads.
+    $perSection = @{}
+    foreach ($section in $ActiveSections) {
+        $perSection[$section] = @(
+            if ($null -ne $SectionScopeMap) {
+                $SectionScopeMap[$section] | Where-Object { $_ -and $_ -ne 'CopilotPolicySettings.Read' }
+            }
+            else {
+                foreach ($entry in $script:RequiredGraphPermissions) {
+                    if ($section -in ($entry.Sections -split ', *')) { $entry.Name }
+                }
+            }
+        )
+    }
+    $graphRequired = @(@($RequiredScopes) + @($perSection.Values | ForEach-Object { $_ }) |
+        Where-Object { $_ -and $_ -ne 'CopilotPolicySettings.Read' } | Sort-Object -Unique)
+    $services = @(
+        foreach ($grant in $script:RequiredServicePermissions) {
+            if ($SkipPurview -and $grant.Service -eq 'Purview') { continue }
+            $sections = @($ActiveSections | Where-Object { $_ -in ($grant.Sections -split ', *') })
+            if ($sections.Count) {
+                [PSCustomObject]@{
+                    Name = "$($grant.Resource) / $($grant.Name)"
+                    Sections = $sections
+                    Grant = $grant
+                    Status = 'Unverified'
+                }
+            }
         }
-        return [PSCustomObject]@{
-            Checked          = $false
-            MissingRoles     = @()
-            AffectedSections = @()
-            Roles            = @($unverified)
+    )
+
+    $graphGranted = @($Context.Scopes | Where-Object { $_ -and $_ -notmatch '(^|/)\.default$' })
+    $fromToken = $graphGranted.Count -gt 0
+    $graphChecked = $fromToken -or $graphRequired.Count -eq 0
+    if (-not $graphChecked -or $services.Count) {
+        $assignmentError = $null
+        try {
+            if (-not $Context.ClientId) { throw 'ClientId missing from Graph context.' }
+            $sp = Get-MgServicePrincipal -Filter "appId eq '$($Context.ClientId)'" -Top 1 -ErrorAction Stop
+            if (-not $sp -or -not $sp.Id) { throw 'Service principal not found.' }
+            $assignments = @(Get-MgServicePrincipalAppRoleAssignment -ServicePrincipalId $sp.Id -All -ErrorAction Stop)
+        }
+        catch {
+            $assignmentError = $_.Exception.Message
+            $message = "App-role validation could not be performed: $assignmentError Check Application.Read.All or Directory.Read.All."
+            Write-Host "    ! $message" -ForegroundColor Yellow
+            Write-AssessmentLog -Level WARN -Message $message -Section 'Setup'
+        }
+
+        if (-not $assignmentError -and -not $graphChecked) {
+            try {
+                $api = Get-MgServicePrincipal -Filter "appId eq '00000003-0000-0000-c000-000000000000'" -Property Id,AppRoles -Top 1 -ErrorAction Stop
+                if (-not $api -or -not $api.Id -or -not $api.AppRoles) { throw 'Microsoft Graph app role catalog not found.' }
+                $roleById = @{}
+                foreach ($role in $api.AppRoles) {
+                    if ($role.IsEnabled -ne $false) { $roleById[[string]$role.Id] = $role.Value }
+                }
+                $graphGranted = @(
+                    foreach ($a in $assignments) {
+                        if ($a.ResourceId -eq $api.Id -and $roleById[[string]$a.AppRoleId]) { $roleById[[string]$a.AppRoleId] }
+                    }
+                )
+                $graphChecked = $true
+            }
+            catch {
+                $message = "Graph app-role validation could not be performed: $($_.Exception.Message)"
+                Write-Host "    ! $message" -ForegroundColor Yellow
+                Write-AssessmentLog -Level WARN -Message $message -Section 'Setup'
+            }
+        }
+        foreach ($check in $services) {
+            $grant = $check.Grant
+            $detail = $grant.Reason
+            if (-not $assignmentError) {
+                try {
+                    $api = Get-MgServicePrincipal -Filter "appId eq '$($grant.AppId)'" -Property Id,AppRoles -Top 1 -ErrorAction Stop
+                    if (-not $api -or -not $api.Id) { throw 'Resource service principal not found.' }
+                    $role = $api.AppRoles | Where-Object {
+                        $_.Id -eq $grant.RoleId -and $_.Value -eq $grant.Name -and $_.IsEnabled -and $_.AllowedMemberTypes -contains 'Application'
+                    }
+                    if (-not $role) { throw 'Enabled application role not found on this resource.' }
+                    $match = @($assignments | Where-Object { $_.ResourceId -eq $api.Id -and $_.AppRoleId -eq $grant.RoleId })
+                    $check.Status = if ($match.Count) { 'Granted' } else { 'Missing' }
+                }
+                catch { $detail += " $($_.Exception.Message)" }
+            }
+            $message = "$($check.Status) - $($check.Name) [$($check.Sections -join ', ')]. $detail"
+            if ($check.Status -eq 'Granted') {
+                Write-Host "    $message" -ForegroundColor Green
+                Write-AssessmentLog -Level INFO -Message $message -Section 'Setup'
+            }
+            else {
+                Write-Host "    ! $message" -ForegroundColor Yellow
+                Write-AssessmentLog -Level WARN -Message $message -Section 'Setup'
+            }
         }
     }
 
-    $missingRoles = [System.Collections.Generic.List[string]]::new()
-    $affected = [ordered]@{}
-    $roles = [System.Collections.Generic.List[object]]::new()
-    foreach ($roleName in $roleNeeds.Keys) {
-        $need = $roleNeeds[$roleName]
-        $hit = @($ActiveSections | Where-Object { $need.Sections -contains $_ })
-        if ($hit.Count -eq 0) { continue }
-        $held = @($need.SatisfiedBy | Where-Object { $assigned -contains $_ }).Count -gt 0
-        $roles.Add([PSCustomObject]@{ Name = $roleName; Assigned = $held; Sections = $hit })
-        if ($held) { continue }
-        $missingRoles.Add($roleName)
-        foreach ($s in $hit) {
-            if (-not $affected.Contains($s)) { $affected[$s] = [System.Collections.Generic.List[string]]::new() }
-            $affected[$s].Add($roleName)
+    # Group.Read.All already covers the optional group membership read.
+    if ('Group.Read.All' -in $graphGranted -and 'GroupMember.Read.All' -in $graphRequired) {
+        $graphRequired = @($graphRequired -replace '^GroupMember\.Read\.All$', 'Group.Read.All' | Sort-Object -Unique)
+        foreach ($section in $ActiveSections) {
+            $perSection[$section] = @($perSection[$section] -replace '^GroupMember\.Read\.All$', 'Group.Read.All' | Sort-Object -Unique)
         }
     }
+    $missing = @()
+    $unverified = @()
+    if ($graphChecked) {
+        $missing = @($graphRequired | Where-Object { $_ -notin $graphGranted })
+        if ($missing.Count) {
+            Write-AssessmentLog -Level WARN -Message "Missing Graph app roles: $($missing -join ', ')" -Section 'Setup'
+            Write-Host "    ! Missing Microsoft Graph application permissions: $($missing -join ', ')" -ForegroundColor Yellow
+        }
+        else {
+            $method = if ($fromToken) { 'scope' } else { 'app-role' }
+            Write-AssessmentLog -Level INFO -Message "Graph $method validation passed ($($graphRequired.Count) required)" -Section 'Setup'
+            Write-Host "    Microsoft Graph: $($graphRequired.Count) required application permissions verified." -ForegroundColor Green
+        }
+    }
+    else { $unverified = $graphRequired }
 
-    if ($missingRoles.Count -eq 0) {
-        Write-Host "    $([char]0x2714) Entra read roles assigned to the app (Global Reader, Security Reader)" -ForegroundColor Green
-        Write-AssessmentLog -Level INFO -Message 'Assessment app holds the required Entra read roles' -Section 'Setup'
+    $directory = Test-AssessmentAppDirectoryRoles -Context $Context -ActiveSections $ActiveSections
+    $script:assessmentDirectoryRoles = $directory
+    # Retain the Graph-only schema from earlier reports. Combined labels are
+    # for the console and issue log only.
+    $serviceGrants = @(
+        foreach ($item in $services) {
+            [ordered]@{
+                service = $item.Grant.Service; resource = $item.Grant.Resource
+                permission = $item.Grant.Name; status = $item.Status; sections = $item.Sections
+            }
+        }
+    )
+    if ($OutputFolder -and (Test-Path -LiteralPath $OutputFolder -PathType Container)) {
+        Write-PermissionDeficitsFile -OutputFolder $OutputFolder -AuthMode AppOnly -ActiveSections $ActiveSections `
+            -RequiredRoles $graphRequired -GrantedRoles $graphGranted -MissingByRole $missing -Unverified $unverified `
+            -PerSection $perSection -DirectoryRoles $directory -ServicePermissions $serviceGrants
+    }
+    foreach ($check in @($services) + @($directory.Roles)) {
+        if ($check.Status -eq 'Granted') { continue }
+        $name = if ($check.PSObject.Properties['Grant']) { $check.Name } else { "Entra / $($check.Name)" }
+        foreach ($section in $check.Sections) { $perSection[$section] += $name }
+        if ($check.Status -eq 'Missing') { $missing += $name }
+        else { $unverified += $name }
+    }
+
+    if ($missing.Count -or $unverified.Count) {
+        $action = 'Check the setup log for failed lookups before changing access.'
+        if ($missing.Count -and ($Context.AuthType -eq 'ManagedIdentity' -or $Context.TokenCredentialType -eq 'ManagedIdentity')) {
+            $action = 'Ask the tenant administrator to check the listed permissions on the managed identity, then reconnect.'
+        }
+        elseif ($missing.Count) {
+            $action = 'Ask a tenant administrator to rerun Grant-M365AssessConsent for this ClientId with -AdminUpn and -LeastPrivilege. Add -MultiTenantApp for an assessor-hosted app. Reconnect after grants propagate.'
+        }
+        if ($null -ne $IssueList) {
+            $details = @(
+                if ($missing.Count) { "Missing: $($missing -join ', ')" }
+                if ($unverified.Count) { "Unverified: $($unverified -join ', ')" }
+            )
+            [void]$IssueList.Add([PSCustomObject]@{
+                Severity = 'WARNING'; Section = 'Setup'; Collector = 'Permission preflight'
+                Description = "$($missing.Count) missing, $($unverified.Count) unverified"
+                ErrorMessage = $details -join '. '; Action = $action
+            })
+        }
+        $message = "Permission preflight: $($missing.Count) missing, $($unverified.Count) unverified. Affected sections may return incomplete results."
+        Write-Host "    ! $message" -ForegroundColor Yellow
+        Write-AssessmentLog -Level WARN -Message $message -Section 'Setup'
+        foreach ($section in $ActiveSections) {
+            foreach ($state in 'Missing', 'Unverified') {
+                $items = if ($state -eq 'Missing') { $missing } else { $unverified }
+                $gaps = @($perSection[$section] | Where-Object { $_ -in $items })
+                if (-not $gaps.Count) { continue }
+                $message = "$section - $state - $($gaps -join ', ')"
+                Write-Host "      $message" -ForegroundColor Yellow
+                Write-AssessmentLog -Level WARN -Message $message -Section 'Setup'
+            }
+        }
+        Write-Host "    $action" -ForegroundColor Yellow
+        Write-AssessmentLog -Level WARN -Message $action -Section 'Setup'
     }
     else {
-        Write-Host ''
-        Write-Host "    $([char]0x26A0) The app is missing Entra role(s): $($missingRoles -join ', ')" -ForegroundColor Yellow
-        Write-Host '    The scan continues, but these sections will be partly or wholly not evaluated:' -ForegroundColor Yellow
-        foreach ($s in $affected.Keys) {
-            Write-Host "      ${s}: needs $(($affected[$s]) -join ', ')" -ForegroundColor Yellow
-        }
-        Write-Host '    To fix: Entra admin center > Roles & admins > [role] > Add assignments >' -ForegroundColor DarkGray
-        Write-Host '      select the app, then re-run. Roles can take a few minutes to apply.' -ForegroundColor DarkGray
-        Write-Host ''
-        Write-AssessmentLog -Level WARN -Message "Assessment app is missing Entra role(s): $($missingRoles -join ', ') (affects $(@($affected.Keys) -join ', '))" -Section 'Setup'
+        $message = 'Permission preflight passed for the selected API grants and Entra roles. Workload commands are checked on connection.'
+        Write-Host "    $message" -ForegroundColor Green
+        Write-AssessmentLog -Level INFO -Message $message -Section 'Setup'
     }
 
-    [PSCustomObject]@{
-        Checked          = $true
-        MissingRoles     = @($missingRoles)
-        AffectedSections = @($affected.Keys)
-        Roles            = @($roles)
-    }
 }
 
 function Test-GraphPermissions {
@@ -515,10 +527,10 @@ function Test-GraphPermissions {
         Warns about missing scopes before collectors run, so users know
         which sections may produce incomplete results.
 
-        With app-only auth (certificate/managed identity), scopes are
-        determined by app registration and Get-MgContext.Scopes may show
-        '.default' only. In this case the check is skipped with an
-        informational message.
+        For app-only auth, check Graph, service-specific grants and the
+        Entra reader baseline together, even when the token lists Graph scopes.
+    .PARAMETER SkipPurview
+        Omit the Security & Compliance PowerShell grant for runs without Purview.
     .PARAMETER RequiredScopes
         Array of Graph scope strings required for the selected sections.
     .PARAMETER SectionScopeMap
@@ -533,7 +545,7 @@ function Test-GraphPermissions {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)]
-        [string[]]$RequiredScopes,
+        [AllowEmptyCollection()] [AllowNull()] [string[]]$RequiredScopes,
 
         [Parameter(Mandatory)]
         [hashtable]$SectionScopeMap,
@@ -542,46 +554,49 @@ function Test-GraphPermissions {
         [string[]]$ActiveSections,
 
         [Parameter()]
-        [string]$OutputFolder
+        [string]$OutputFolder,
+        [switch]$SkipPurview,
+        [System.Collections.IList]$IssueList
     )
 
     $context = Get-MgContext -ErrorAction SilentlyContinue
     if (-not $context) {
-        Write-AssessmentLog -Level WARN -Message 'Graph context not available -- skipping scope validation' -Section 'Setup'
+        $message = 'Graph context not available. Permissions could not be verified. Reconnect and run preflight again.'
+        Write-Host "    ! $message" -ForegroundColor Yellow
+        Write-AssessmentLog -Level WARN -Message $message -Section 'Setup'
+        if ($null -ne $IssueList) {
+            [void]$IssueList.Add([PSCustomObject]@{
+                Severity = 'WARNING'; Section = 'Setup'; Collector = 'Permission preflight'
+                Description = 'Permissions could not be verified'
+                ErrorMessage = 'Graph context unavailable'; Action = 'Reconnect to Graph and rerun.'
+            })
+        }
         return
     }
 
-    $grantedScopes = @($context.Scopes)
-
-    # App-only identities also need Entra read roles, which consent cannot grant.
-    # Warn only; the run always continues as a best-effort scan.
-    # The result also feeds the report's Permissions tab through the deficit file.
-    $directoryRoles = $null
-    if ("$($context.AuthType)" -eq 'AppOnly') {
-        $directoryRoles = Test-AssessmentAppDirectoryRoles -Context $context -ActiveSections $ActiveSections
+    # Graph also resolves the tenant for Exchange and Purview. Include this
+    # connection requirement on runs where no section requested it directly.
+    if ('Organization.Read.All' -in $RequiredScopes) {
+        $SectionScopeMap = $SectionScopeMap.Clone()
+        foreach ($section in $ActiveSections) {
+            if (($section -eq 'Email' -or $SectionScopeMap[$section].Count) -and
+                'Organization.Read.All' -notin $SectionScopeMap[$section]) {
+                $SectionScopeMap[$section] = @($SectionScopeMap[$section] | Where-Object { $_ }) + 'Organization.Read.All'
+            }
+        }
     }
-    $script:assessmentDirectoryRoles = $directoryRoles
-
-    # App-only auth: delegated scopes are empty / '.default' (B2 #773).
-    # Hand off to the app-role validator instead of skipping silently.
-    if ($grantedScopes.Count -eq 0 -or ($grantedScopes.Count -eq 1 -and $grantedScopes[0] -eq '.default')) {
-        Write-Host '    i App-only auth detected -- validating Graph app role assignments instead of delegated scopes...' -ForegroundColor DarkGray
+    $grantedScopes = @($context.Scopes | Where-Object { $_ })
+    $fallback = $grantedScopes.Count -eq 0 -or ($grantedScopes.Count -eq 1 -and $grantedScopes[0] -match '(^|/)\.default$')
+    $isManagedIdentity = $context.AuthType -eq 'ManagedIdentity' -or $context.TokenCredentialType -eq 'ManagedIdentity'
+    if ($isManagedIdentity -or $context.AuthType -eq 'AppOnly' -or ($fallback -and $context.AuthType -ne 'Delegated')) {
+        # Purview cannot sign in with the managed identity. Its application
+        # grant would not establish access for a separate interactive login.
         Test-GraphAppRolePermissions -Context $context -ActiveSections $ActiveSections -OutputFolder $OutputFolder `
-            -DirectoryRoles $directoryRoles
+            -SectionScopeMap $SectionScopeMap -RequiredScopes $RequiredScopes -SkipPurview:($SkipPurview -or $isManagedIdentity) -IssueList $IssueList
         return
     }
 
-    # A certificate or secret token lists its app roles as scopes, so app-only
-    # runs can reach this comparison too; label them by how they signed in.
-    $deficitAuthMode = if ("$($context.AuthType)" -eq 'AppOnly') { 'AppOnly' } else { 'Delegated' }
-
-    # Delegated-only scopes have no application permission, so an app-only token
-    # can never hold them; the collectors record those checks as not evaluated.
-    if ($deficitAuthMode -eq 'AppOnly') {
-        $delegatedOnlyScopes = @('CopilotPolicySettings.Read')
-        $RequiredScopes = @($RequiredScopes | Where-Object { $_ -notin $delegatedOnlyScopes })
-    }
-
+    $RequiredScopes = @($RequiredScopes | Where-Object { $_ })
     # Compare required vs granted (case-insensitive)
     $grantedLower = $grantedScopes | ForEach-Object { $_.ToLower() }
     $missingScopes = @($RequiredScopes | Where-Object { $_.ToLower() -notin $grantedLower })
@@ -590,9 +605,9 @@ function Test-GraphPermissions {
         Write-Host "    $([char]0x2714) All $($RequiredScopes.Count) required Graph scopes granted" -ForegroundColor Green
         Write-AssessmentLog -Level INFO -Message "Graph scope validation passed ($($RequiredScopes.Count) scopes)" -Section 'Setup'
         if ($OutputFolder -and (Test-Path -Path $OutputFolder -PathType Container)) {
-            Write-PermissionDeficitsFile -OutputFolder $OutputFolder -AuthMode $deficitAuthMode `
+            Write-PermissionDeficitsFile -OutputFolder $OutputFolder -AuthMode Delegated `
                 -ActiveSections $ActiveSections -RequiredRoles $RequiredScopes -GrantedRoles $grantedScopes `
-                -MissingByRole @() -PerSection $SectionScopeMap -DirectoryRoles $directoryRoles
+                -MissingByRole @() -PerSection $SectionScopeMap
         }
         return
     }
@@ -619,26 +634,24 @@ function Test-GraphPermissions {
         $scopeList = ($affectedSections[$section] | Sort-Object) -join ', '
         Write-Host "      ${section}: $scopeList" -ForegroundColor Yellow
     }
-    if ($context.AuthType -eq 'AppOnly') {
-        Write-Host "    To fix: add the missing permission(s) to your app registration, then grant admin consent." -ForegroundColor DarkGray
-        Write-Host "    Entra ID > App registrations > [your app] > API permissions >" -ForegroundColor DarkGray
-        Write-Host "      Add a permission > Microsoft Graph > Application permissions" -ForegroundColor DarkGray
-        Write-Host "    Then click 'Grant admin consent for [tenant]' and re-run." -ForegroundColor DarkGray
+    if ($null -ne $IssueList) {
+        [void]$IssueList.Add([PSCustomObject]@{
+            Severity = 'WARNING'; Section = 'Setup'; Collector = 'Permission preflight'
+            Description = "$($missingScopes.Count) delegated Graph scopes missing"
+            ErrorMessage = $missingScopes -join ', '; Action = 'Review delegated consent and sign in again.'
+        })
     }
-    else {
-        $scopeArg = ($missingScopes | Sort-Object) -join ','
-        Write-Host "    To fix: close this session and re-run the assessment. When the browser opens," -ForegroundColor DarkGray
-        Write-Host "    sign in as a Global Admin and click 'Accept' to grant the missing permission(s)." -ForegroundColor DarkGray
-        Write-Host "    If consent was already granted by an admin, run in a new PowerShell session:" -ForegroundColor DarkGray
-        Write-Host "      Disconnect-MgGraph; Connect-MgGraph -Scopes '$scopeArg'" -ForegroundColor Cyan
-    }
+    $scopeArg = ($missingScopes | Sort-Object) -join "', '"
+
+    Write-Host '    Ask an administrator to consent to the missing delegated scopes, then sign in again.' -ForegroundColor Yellow
+    Write-Host "      Connect-MgGraph -Scopes '$scopeArg'" -ForegroundColor Cyan
     Write-Host ''
 
     Write-AssessmentLog -Level WARN -Message "Missing Graph scopes: $($missingScopes -join ', ')" -Section 'Setup'
 
     if ($OutputFolder -and (Test-Path -Path $OutputFolder -PathType Container)) {
-        Write-PermissionDeficitsFile -OutputFolder $OutputFolder -AuthMode $deficitAuthMode `
+        Write-PermissionDeficitsFile -OutputFolder $OutputFolder -AuthMode Delegated `
             -ActiveSections $ActiveSections -RequiredRoles $RequiredScopes -GrantedRoles $grantedScopes `
-            -MissingByRole $missingScopes -PerSection $SectionScopeMap -DirectoryRoles $directoryRoles
+            -MissingByRole $missingScopes -PerSection $SectionScopeMap
     }
 }

@@ -38,6 +38,7 @@ param(
     [string]$OutputPath
 )
 . (Join-Path -Path $PSScriptRoot -ChildPath '../Common/Invoke-SafeGraphRequest.ps1')
+. (Join-Path $PSScriptRoot '../Common/PurviewPolicy.ps1')
 
 
 $ErrorActionPreference = 'Stop'
@@ -161,24 +162,14 @@ try {
     $null = Get-Command -Name Get-DlpCompliancePolicy -ErrorAction Stop
     $dlpPolicies = @(Get-DlpCompliancePolicy -ErrorAction Stop)
 
-    $enforcingPolicies = @($dlpPolicies | Where-Object { $_.Mode -eq 'Enable' })
-    $testPolicies = @($dlpPolicies | Where-Object { $_.Mode -like 'Test*' })
-
-    $currentValue = if ($dlpPolicies.Count -eq 0) {
-        'No DLP policies found'
-    } elseif ($enforcingPolicies.Count -gt 0) {
-        "$($enforcingPolicies.Count) enforcing, $($testPolicies.Count) in test mode (of $($dlpPolicies.Count) total)"
-    } else {
-        "$($dlpPolicies.Count) policies found but none in enforce mode"
-    }
-
-    $status = if ($enforcingPolicies.Count -gt 0) { 'Pass' } elseif ($dlpPolicies.Count -gt 0) { 'Fail' } else { 'Fail' }
+    $dlp = Get-PurviewPolicyAssessment -Kind Dlp -Policies $dlpPolicies
+    $status = if ($dlp.Status -eq 'Unknown') { 'Review' } else { $dlp.Status }
 
     Add-ControlResult -TrustPrinciple 'Confidentiality' -TSCReference 'C1.2' -ControlId 'C-03' `
         -ControlName 'DLP Policies Active and Enforcing' `
-        -CurrentValue $currentValue -ExpectedValue 'At least one DLP policy in enforcement mode' `
+        -CurrentValue $dlp.Summary -ExpectedValue 'At least one DLP policy in enforcement mode' `
         -Status $status -Severity 'High' `
-        -Evidence "Total DLP policies: $($dlpPolicies.Count); Enforcing: $($enforcingPolicies.Count); Test: $($testPolicies.Count)" `
+        -Evidence "Total DLP policies: $($dlpPolicies.Count); Enforcing: $($dlp.Enforcing.Count); Test: $($dlp.SimulationCount)" `
         -Remediation 'In Purview compliance portal > DLP > Policies, create or enable a DLP policy in enforcement mode.'
 }
 catch {
@@ -195,24 +186,21 @@ catch {
 # ------------------------------------------------------------------
 try {
     Write-Verbose "C-04: Checking sensitivity labels..."
-    $null = Get-Command -Name Get-Label -ErrorAction Stop
-    $labels = @(Get-Label -ErrorAction Stop)
-
-    $enabledLabels = @($labels | Where-Object { $null -eq $_.Disabled -or -not $_.Disabled })
-
-    $currentValue = if ($labels.Count -eq 0) {
-        'No sensitivity labels found'
-    } else {
-        "$($enabledLabels.Count) enabled labels (of $($labels.Count) total)"
+    $null = Get-Command -Name Get-LabelPolicy -ErrorAction Stop
+    $labelPolicies = @(Get-LabelPolicy -ErrorAction Stop -WarningAction SilentlyContinue)
+    $published = Get-LabelPublicationStatus -Policies $labelPolicies
+    $currentValue = switch ($published) {
+        'Pass' { 'A publishing policy includes sensitivity labels' }
+        'Fail' { 'No policy publishes sensitivity labels' }
+        'Unknown' { 'Could not verify which labels are published' }
     }
-
-    $status = if ($enabledLabels.Count -gt 0) { 'Pass' } else { 'Fail' }
+    $status = if ($published -eq 'Unknown') { 'Review' } else { $published }
 
     Add-ControlResult -TrustPrinciple 'Confidentiality' -TSCReference 'C1.2' -ControlId 'C-04' `
         -ControlName 'Sensitivity Labels Published' `
         -CurrentValue $currentValue -ExpectedValue 'At least one sensitivity label enabled and published' `
         -Status $status -Severity 'Medium' `
-        -Evidence "Total labels: $($labels.Count); Enabled: $($enabledLabels.Count)" `
+        -Evidence "Label publishing policies returned: $($labelPolicies.Count)" `
         -Remediation 'In Purview compliance portal > Information protection > Labels, create and publish sensitivity labels.'
 }
 catch {
@@ -244,21 +232,14 @@ try {
     $null = Get-Command -Name Get-RetentionCompliancePolicy -ErrorAction Stop
     $retentionPolicies = @(Get-RetentionCompliancePolicy -ErrorAction Stop)
 
-    $enabledRetention = @($retentionPolicies | Where-Object { $_.Enabled -eq $true -or $null -eq $_.Enabled })
-
-    $currentValue = if ($retentionPolicies.Count -eq 0) {
-        'No retention policies found'
-    } else {
-        "$($enabledRetention.Count) active retention policies (of $($retentionPolicies.Count) total)"
-    }
-
-    $status = if ($enabledRetention.Count -gt 0) { 'Pass' } else { 'Fail' }
+    $retention = Get-PurviewPolicyAssessment -Kind Retention -Policies $retentionPolicies
+    $status = if ($retention.Status -eq 'Unknown') { 'Review' } else { $retention.Status }
 
     Add-ControlResult -TrustPrinciple 'Confidentiality' -TSCReference 'C1.2' -ControlId 'C-06' `
         -ControlName 'Data Retention Policies Configured' `
-        -CurrentValue $currentValue -ExpectedValue 'At least one retention policy active' `
+        -CurrentValue $retention.Summary -ExpectedValue 'At least one enforcing retention policy' `
         -Status $status -Severity 'Medium' `
-        -Evidence "Total retention policies: $($retentionPolicies.Count); Active: $($enabledRetention.Count)" `
+        -Evidence "Total retention policies: $($retentionPolicies.Count); Enforcing: $($retention.Enforcing.Count)" `
         -Remediation 'In Purview compliance portal > Data lifecycle management > Retention policies, create retention policies.'
 }
 catch {

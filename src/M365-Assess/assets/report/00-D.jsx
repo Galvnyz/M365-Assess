@@ -651,22 +651,35 @@ function PermissionsPanel() {
   const asArray = v => Array.isArray(v) ? v : (v == null ? [] : [v]);
   const sections = Object.entries(p.sections);
   const allOk = sections.every(([, s]) => s.ok);
-  const missingTotal = asArray(p.missing).length;
+  const access = s => {
+    const missing = [...asArray(s.missing), ...asArray(s.roles?.missing)];
+    const unverified = [...asArray(s.unverified), ...asArray(s.roles?.unverified)];
+    for (const grant of asArray(s.servicePermissions)) {
+      if (grant.status !== 'Granted') (grant.status === 'Missing' ? missing : unverified).push(grant.resource + ' / ' + grant.permission);
+    }
+    for (const service of asArray(s.services)) {
+      if (['Failed','NotInstalled'].includes(service.status)) missing.push(service.name + ' sign-in');
+      if (service.status === 'NotAttempted' || service.commands?.status === 'Unverified') unverified.push(service.name);
+      missing.push(...asArray(service.commands?.missing));
+    }
+    return {missing,unverified};
+  };
   const labelStyle = {fontSize:12,color:'var(--muted)',textTransform:'uppercase',letterSpacing:'.08em',fontWeight:600,marginBottom:6};
   return (
     <div className="card" id="permissions" style={{marginTop:14}}>
       <div style={labelStyle}>Permissions used by this run</div>
       <div style={{fontSize:12,color:'var(--text-soft)',marginBottom:10}}>
-        {p.authMode} auth · {sections.length} section{sections.length===1?'':'s'} checked · {allOk ? 'all granted' : `${missingTotal} role(s) missing`}
+        {p.authMode} auth · {sections.length} section{sections.length===1?'':'s'} checked · {allOk ? 'no reported gaps' : 'review access by section'}
       </div>
+      {p.authMode === 'AppOnly' && !p.directoryRoles && p.servicePermissions == null && <p>Only Microsoft Graph permissions were recorded. Check the setup log for Exchange, Purview and Entra role warnings.</p>}
       <table className="permissions-table">
         <thead>
-          <tr><th>Section</th><th>Required</th><th>Missing</th><th>Status</th></tr>
+          <tr><th>Section</th><th>Required Graph permissions</th><th>Missing or unavailable</th><th>Unverified</th><th>Status</th></tr>
         </thead>
         <tbody>
           {sections.map(([name, s]) => {
             const req = asArray(s.required);
-            const miss = asArray(s.missing);
+            const {missing:miss,unverified} = access(s);
             return (
               <tr key={name}>
                 <td><strong>{name}</strong></td>
@@ -676,7 +689,10 @@ function PermissionsPanel() {
                     ? miss.map((m, i) => <span key={i} className="status-badge unknown">{m}</span>)
                     : <span className="muted">&mdash;</span>}
                 </td>
-                <td>{s.ok ? <span className="status-badge pass">OK</span> : <span className="status-badge fail">deficit</span>}</td>
+                <td>{unverified.join(', ') || '—'}</td>
+                <td>{miss.length ? <span className="status-badge fail">deficit</span>
+                  : unverified.length || !s.ok ? <span className="status-badge unknown">unverified</span>
+                  : <span className="status-badge pass">OK</span>}</td>
               </tr>
             );
           })}

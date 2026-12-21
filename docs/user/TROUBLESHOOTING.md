@@ -38,14 +38,14 @@ The app registration (or delegated session) does not have the required Microsoft
 
 ```powershell
 # New app registration with a self-signed certificate
-Grant-M365AssessConsent -TenantId 'contoso.onmicrosoft.com' -AdminUpn 'admin@contoso.onmicrosoft.com' -CreateNew
+Grant-M365AssessConsent -TenantId 'contoso.onmicrosoft.com' -AdminUpn 'admin@contoso.onmicrosoft.com' -CreateNew -LeastPrivilege
 
 # Existing app registration: add any missing permissions and roles
 Grant-M365AssessConsent -TenantId 'contoso.onmicrosoft.com' -ClientId '<ClientId>' `
-    -CertificateThumbprint '<thumbprint>' -AdminUpn 'admin@contoso.onmicrosoft.com'
+    -AdminUpn 'admin@contoso.onmicrosoft.com' -LeastPrivilege
 ```
 
-This assigns every Graph permission, directory role and Exchange role group the assessment needs and grants admin consent. It changes your tenant, so it asks for confirmation; run it as a Global Administrator (or Application Administrator plus Privileged Role Administrator).
+Use a Global Administrator for full setup. Add `-MultiTenantApp` when the assessor owns the registration. See [repair and verification](AUTHENTICATION.md#required-api-permissions) for the two separate Exchange API grants and reader roles. A Graph success message alone cannot confirm Exchange or Purview access.
 
 **Option B -- Grant permissions manually in the Entra admin center:**
 

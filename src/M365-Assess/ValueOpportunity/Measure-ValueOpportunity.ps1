@@ -66,19 +66,15 @@ function Measure-ValueOpportunity {
             switch ($adoption.AdoptionState) {
                 'Adopted'    { $adoptedFeatureCount++ }
                 'Partial'    { $partialFeatureCount++ }
-                default      { $gapCount++ }
+                'NotAdopted' { $gapCount++ }
             }
-        } else {
-            $gapCount++
         }
     }
 
-    # Overall adoption percentage
-    if ($licensedFeatureCount -eq 0) {
-        $overallAdoptionPct = 0
-    } else {
-        $overallAdoptionPct = [int][Math]::Round(($adoptedFeatureCount + $partialFeatureCount) / $licensedFeatureCount * 100, 0, [MidpointRounding]::AwayFromZero)
-    }
+    $measuredCount = $adoptedFeatureCount + $partialFeatureCount + $gapCount
+    $overallAdoptionPct = if ($measuredCount) {
+        [int][Math]::Round(($adoptedFeatureCount + $partialFeatureCount) / $measuredCount * 100, 0, [MidpointRounding]::AwayFromZero)
+    } else { 0 }
 
     # Category breakdown - group by Category from FeatureAdoption
     $categoryGroups = @{}
@@ -114,10 +110,11 @@ function Measure-ValueOpportunity {
     # Compute per-category percentage
     $categoryBreakdown = @()
     foreach ($entry in $categoryGroups.Values) {
-        if ($entry.Licensed -eq 0) {
+        $measured = $entry.Licensed - $entry.Unknown
+        if ($measured -eq 0) {
             $entry['Pct'] = 0
         } else {
-            $entry['Pct'] = [int][Math]::Round(($entry.Adopted + $entry.Partial) / $entry.Licensed * 100, 0, [MidpointRounding]::AwayFromZero)
+            $entry['Pct'] = [int][Math]::Round(($entry.Adopted + $entry.Partial) / $measured * 100, 0, [MidpointRounding]::AwayFromZero)
         }
         $categoryBreakdown += $entry
     }
@@ -125,7 +122,7 @@ function Measure-ValueOpportunity {
     # Sort category breakdown by name for deterministic output
     $categoryBreakdown = @($categoryBreakdown | Sort-Object { $_.Category })
 
-    # Roadmap - licensed features with AdoptionState NotAdopted or Unknown, grouped by EffortTier
+    # Roadmap - licensed features with AdoptionState NotAdopted, grouped by EffortTier
     $roadmap = @{
         'Quick Win'  = @()
         'Medium'     = @()
@@ -136,7 +133,7 @@ function Measure-ValueOpportunity {
         $adoption = $adoptionLookup[$featureId]
         if (-not $adoption) { continue }
 
-        if ($adoption.AdoptionState -in @('NotAdopted', 'Unknown')) {
+        if ($adoption.AdoptionState -eq 'NotAdopted') {
             $readiness = $readinessLookup[$featureId]
 
             $effortTier = if ($readiness) { $readiness.EffortTier } else { 'Strategic' }
@@ -193,6 +190,7 @@ function Measure-ValueOpportunity {
     return @{
         OverallAdoptionPct   = $overallAdoptionPct
         LicensedFeatureCount = $licensedFeatureCount
+        UnknownFeatureCount  = $licensedFeatureCount - $measuredCount
         AdoptedFeatureCount  = $adoptedFeatureCount
         PartialFeatureCount  = $partialFeatureCount
         GapCount             = $gapCount

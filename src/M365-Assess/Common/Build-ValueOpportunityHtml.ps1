@@ -26,6 +26,8 @@ function Build-ValueOpportunityHtml {
 
     $overallPct = $Analysis.OverallAdoptionPct
     $licensedCount = $Analysis.LicensedFeatureCount
+    $unknownCount = [int]$Analysis.UnknownFeatureCount
+    $measuredCount = $licensedCount - $unknownCount
     $adoptedCount = $Analysis.AdoptedFeatureCount + $Analysis.PartialFeatureCount
     $gapCount = $Analysis.GapCount
 
@@ -45,7 +47,9 @@ function Build-ValueOpportunityHtml {
 
     # Donut chart
     $null = $html.AppendLine("<div class='value-hero-donut'>")
-    if (Get-Command -Name 'Get-SvgDonut' -ErrorAction SilentlyContinue) {
+    if (-not $measuredCount) {
+        $null = $html.AppendLine('<span>Unavailable</span>')
+    } elseif (Get-Command -Name 'Get-SvgDonut' -ErrorAction SilentlyContinue) {
         $donutSvg = Get-SvgDonut -Percentage $overallPct -CssClass $donutClass -Size 120 -StrokeWidth 10
         $null = $html.AppendLine($donutSvg)
     } else {
@@ -75,7 +79,7 @@ function Build-ValueOpportunityHtml {
     $null = $html.AppendLine("</div>")
 
     # Summary text
-    $null = $html.AppendLine("<div class='value-hero-summary'>Your organization uses $adoptedCount of $licensedCount licensed features ($overallPct%)</div>")
+    $null = $html.AppendLine("<div class='value-hero-summary'>Evidence of adoption for $adoptedCount of $measuredCount assessed features. $unknownCount licensed features could not be assessed.</div>")
     $null = $html.AppendLine("</div>")
     $null = $html.AppendLine("</div>")
 
@@ -89,8 +93,8 @@ function Build-ValueOpportunityHtml {
 
         foreach ($cat in $categoryBreakdown) {
             $catName = ConvertTo-HtmlSafe $cat.Category
-            $catLicensed = [int]$cat.Licensed
-            $catPct = [int]$cat.Pct
+            $catLicensed = [int]$cat.Licensed - [int]$cat.Unknown
+            $catPct = if ($catLicensed) { "$([int]$cat.Pct)%" } else { 'Unavailable' }
 
             if ($catLicensed -eq 0) {
                 $adoptedWidth = 0
@@ -110,7 +114,7 @@ function Build-ValueOpportunityHtml {
             $null = $html.AppendLine("<div class='value-bar-fill value-bar-partial' style='width: $partialWidth%'></div>")
             $null = $html.AppendLine("<div class='value-bar-fill value-bar-gap' style='width: $gapWidth%'></div>")
             $null = $html.AppendLine("</div>")
-            $null = $html.AppendLine("<div class='value-category-pct'>$catPct%</div>")
+            $null = $html.AppendLine("<div class='value-category-pct'>$catPct</div>")
             $null = $html.AppendLine("</div>")
         }
 

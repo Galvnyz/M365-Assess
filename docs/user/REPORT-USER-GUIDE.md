@@ -2,6 +2,12 @@
 
 **For new assessments, use the [six-view report guide](REPORT-MIGRATION.md).** Full embeds source data by default. Use `-ReportMode Lightweight` to leave source records and original exports separate.
 
+## Before you share the results
+
+In **Briefing → Assessment overview**, look for **Incomplete collectors** below the pass rates. This note names services where collection was skipped, failed or returned partial results. Select **View collector details** to see why. One collector can supply several checks, so the collector count can differ from the **Unassessed** check count. Both pass rates exclude unassessed checks.
+
+Choose **Export → Executive brief** for a customer summary with priorities and coverage limits. It omits source records, account names and notes. The brief shows the assessment date and downloads as `Assessment-Brief-YYYY-MM-DD.html`. If the date is missing or invalid, the brief says **Assessment date unavailable** and downloads as `Assessment-Brief.html`.
+
 ## Legacy interface
 
 The following walkthrough covers previously generated reports and `-ReportMode Legacy`.

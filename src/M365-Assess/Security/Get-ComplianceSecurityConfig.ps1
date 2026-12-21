@@ -41,6 +41,7 @@ $ErrorActionPreference = 'Stop'
 # Load shared security-config helpers
 $_scriptDir = if ($MyInvocation.MyCommand.Path) { Split-Path -Parent $MyInvocation.MyCommand.Path } else { $PSScriptRoot }
 . (Join-Path -Path $_scriptDir -ChildPath '..\Common\SecurityConfigHelper.ps1')
+. (Join-Path $_scriptDir '../Common/PurviewPolicy.ps1')
 
 $ctx = Initialize-SecurityConfig
 $settings = $ctx.Settings
@@ -73,86 +74,55 @@ try {
 }
 
 # ------------------------------------------------------------------
-# 2. DLP Policies Exist (CIS 3.2.1)
+# 2. DLP policy enforcement and workload coverage (CIS 3.2.1)
 # ------------------------------------------------------------------
 $dlpReadOk = $false
 try {
     Write-Verbose "Checking DLP policies..."
     $dlpAvailable = Get-Command -Name Get-DlpCompliancePolicy -ErrorAction SilentlyContinue
     if ($dlpAvailable) {
-        $dlpPolicies = @(Get-DlpCompliancePolicy -ErrorAction Stop)
+        $dlpPolicies = @(Get-DlpCompliancePolicy -DistributionDetail -ErrorAction Stop)
         $dlpReadOk = $true
-        $enabledPolicies = @($dlpPolicies | Where-Object { $_.Enabled -eq $true })
-
-        if ($enabledPolicies.Count -gt 0) {
-            $settingParams = @{
-                Category         = 'Data Loss Prevention'
-                Setting          = 'DLP Policies'
-                CurrentValue     = "$($enabledPolicies.Count) enabled (of $(@($dlpPolicies).Count) total)"
-                RecommendedValue = 'At least 1 enabled'
-                Status           = 'Pass'
-                CheckId          = 'COMPLIANCE-DLP-001'
-                Remediation      = 'No action needed.'
-            }
-            Add-Setting @settingParams
+        $dlp = Get-PurviewPolicyAssessment -Kind Dlp -Policies $dlpPolicies
+        $settingParams = @{
+            Category         = 'Data Loss Prevention'
+            Setting          = 'DLP Policies'
+            CurrentValue     = $dlp.Summary
+            RecommendedValue = 'At least one DLP policy in enforcement mode'
+            Status           = $dlp.Status
+            CheckId          = 'COMPLIANCE-DLP-001'
+            EvidenceSource   = 'Get-DlpCompliancePolicy'
+            Remediation      = 'In Microsoft Purview, review the policy rules and simulation results before turning on enforcement.'
         }
-        else {
-            $settingParams = @{
-                Category         = 'Data Loss Prevention'
-                Setting          = 'DLP Policies'
-                CurrentValue     = $(if (@($dlpPolicies).Count -eq 0) { 'None configured' } else { "$(@($dlpPolicies).Count) policies (none enabled)" })
-                RecommendedValue = 'At least 1 enabled'
-                Status           = 'Fail'
-                CheckId          = 'COMPLIANCE-DLP-001'
-                Remediation      = 'Microsoft Purview > Data loss prevention > Policies > Create a DLP policy covering sensitive information types relevant to your organization.'
-            }
-            Add-Setting @settingParams
-        }
+        Add-Setting @settingParams
 
-        # CIS 3.2.2 -- DLP covers Teams
-        $teamsPolicies = @($enabledPolicies | Where-Object {
-            $_.TeamsLocation -or ($_.Workload -and $_.Workload -match 'Teams')
-        })
-
-        if ($teamsPolicies.Count -gt 0) {
-            $settingParams = @{
-                Category         = 'Data Loss Prevention'
-                Setting          = 'DLP Covers Teams'
-                CurrentValue     = "$($teamsPolicies.Count) policies include Teams"
-                RecommendedValue = 'At least 1 policy covers Teams'
-                Status           = 'Pass'
-                CheckId          = 'COMPLIANCE-DLP-002'
-                Remediation      = 'No action needed.'
-            }
-            Add-Setting @settingParams
+        $coverageLabels = @{ Pass = 'covered'; Fail = 'not covered'; Unknown = 'unverified' }
+        $teams = Get-PurviewLocationStatus -Assessment $dlp -Locations TeamsLocation
+        $settingParams = @{
+            Category         = 'Data Loss Prevention'
+            Setting          = 'DLP Covers Teams'
+            CurrentValue     = "Teams coverage by enforcing policies: $($coverageLabels[$teams])"
+            RecommendedValue = 'An enforcing policy includes Teams chats and channel messages'
+            Status           = $teams
+            CheckId          = 'COMPLIANCE-DLP-002'
+            EvidenceSource   = 'Get-DlpCompliancePolicy -DistributionDetail'
+            Remediation      = 'Review the Teams chat and channel message locations in Purview. Validate the rules before enabling enforcement.'
         }
-        else {
-            $settingParams = @{
-                Category         = 'Data Loss Prevention'
-                Setting          = 'DLP Covers Teams'
-                CurrentValue     = 'No DLP policies cover Teams'
-                RecommendedValue = 'At least 1 policy covers Teams'
-                Status           = 'Fail'
-                CheckId          = 'COMPLIANCE-DLP-002'
-                Remediation      = 'Microsoft Purview > Data loss prevention > Policies > Edit an existing policy or create new > Include Teams chat and channel messages location.'
-            }
-            Add-Setting @settingParams
-        }
+        Add-Setting @settingParams
 
-        # DLP workload coverage -- Exchange and SharePoint/OneDrive
-        $exoPolicies  = @($enabledPolicies | Where-Object { $_.ExchangeLocation -or ($_.Workload -and $_.Workload -match 'Exchange') })
-        $spodPolicies = @($enabledPolicies | Where-Object { $_.SharePointLocation -or $_.OneDriveLocation -or ($_.Workload -and $_.Workload -match 'SharePoint') })
-        $coverageStatus = if ($exoPolicies.Count -gt 0 -and $spodPolicies.Count -gt 0) { 'Pass' }
-                          elseif ($exoPolicies.Count -gt 0 -or $spodPolicies.Count -gt 0) { 'Warning' }
-                          else { 'Fail' }
+        $exchange = Get-PurviewLocationStatus -Assessment $dlp -Locations ExchangeLocation
+        $files = Get-PurviewLocationStatus -Assessment $dlp -Locations SharePointLocation, OneDriveLocation
+        $coverageStatus = if ('Unknown' -in $exchange, $files) { 'Unknown' }
+            elseif ($exchange -eq $files) { $exchange } else { 'Warning' }
         $settingParams = @{
             Category         = 'Data Loss Prevention'
             Setting          = 'DLP Workload Coverage'
-            CurrentValue     = "Exchange: $($exoPolicies.Count -gt 0), SharePoint/OneDrive: $($spodPolicies.Count -gt 0)"
-            RecommendedValue = 'Policies cover Exchange and SharePoint/OneDrive'
+            CurrentValue     = "Enforcing policies: Exchange $($coverageLabels[$exchange]), SharePoint/OneDrive $($coverageLabels[$files])"
+            RecommendedValue = 'Enforcing policies include Exchange and SharePoint or OneDrive'
             Status           = $coverageStatus
             CheckId          = 'COMPLIANCE-DLP-003'
-            Remediation      = 'Microsoft Purview > Data loss prevention > Policies > Edit existing policies to include Exchange email and SharePoint/OneDrive locations for comprehensive data protection.'
+            EvidenceSource   = 'Get-DlpCompliancePolicy -DistributionDetail'
+            Remediation      = 'Verify that enforcing DLP policies explicitly include Exchange email and SharePoint or OneDrive locations.'
         }
         Add-Setting @settingParams
     }
@@ -161,7 +131,7 @@ try {
             Category         = 'Data Loss Prevention'
             Setting          = 'DLP Policies'
             CurrentValue     = 'Cmdlet not available'
-            RecommendedValue = 'At least 1 enabled'
+            RecommendedValue = 'At least one DLP policy in enforcement mode'
             Status           = 'Unknown'
             CheckId          = 'COMPLIANCE-DLP-001'
             Remediation      = 'Connect to Security & Compliance PowerShell to check DLP policies.'
@@ -183,32 +153,24 @@ catch {
 # ID, and Copilot policies carry the CopilotExperiences enforcement plane
 # (New-DlpCompliancePolicy reference). Microsoft's default Copilot policy runs
 # in simulation, so only an enforced policy with a blocking rule passes.
-$copilotDlpLocationId = '470f2276-e011-4e9d-a6ec-20768be3a4b0'
 $copilotDlpPlanIds = @(
     'a62f8878-de10-42f3-b68f-6149a25ceb97'  # M365_COPILOT_APPS
     '3f30311c-6b1e-48a4-ab79-725b469da960'  # M365_COPILOT_BUSINESS_CHAT
 )
 
-function Test-DlpCopilotPolicy {
-    param([Parameter(Mandatory)][AllowNull()][object]$Policy)
-    if (-not $Policy) { return $false }
-    if (@($Policy.EnforcementPlanes) -contains 'CopilotExperiences') { return $true }
-    return ("$($Policy.Locations)" -match $copilotDlpLocationId)
-}
-
 function Test-DlpBlockingRule {
     param([Parameter(Mandatory)][AllowNull()][object]$Rule)
-    if (-not $Rule -or $Rule.Disabled -eq $true) { return $false }
-    if ($Rule.BlockAccess -eq $true) { return $true }
+    if (-not $Rule -or [string]$Rule.Disabled -ne 'False' -or [string]$Rule.Enabled -eq 'False') { return $false }
+    if ([string]$Rule.BlockAccess -eq 'True') { return $true }
     foreach ($restriction in @($Rule.RestrictAccess)) {
         if ($null -eq $restriction) { continue }
         $restrictionValue = if ($restriction -is [System.Collections.IDictionary]) { $restriction['value'] }
                             elseif ($restriction -is [string]) { $restriction }
                             else { $restriction.value }
-        if ("$restrictionValue" -match 'Block') { return $true }
+        if ("$restrictionValue" -eq 'Block') { return $true }
     }
     foreach ($grounding in @($Rule.RestrictWebGrounding)) {
-        if ("$grounding" -match 'Block') { return $true }
+        if ("$grounding" -eq 'Block') { return $true }
     }
     return $false
 }
@@ -244,9 +206,9 @@ if ($copilotDlpLicensed -eq $false) {
 elseif ($dlpReadOk) {
     try {
         $copilotDlpPolicies = @($dlpPolicies | Where-Object { Test-DlpCopilotPolicy -Policy $_ })
-        $enforcedPolicies = @($copilotDlpPolicies | Where-Object { $_.Enabled -ne $false -and [string]$_.Mode -eq 'Enable' })
+        $copilotAssessment = Get-PurviewPolicyAssessment -Kind Dlp -Policies $copilotDlpPolicies
         $blockingPolicies = [System.Collections.Generic.List[string]]::new()
-        foreach ($policy in $enforcedPolicies) {
+        foreach ($policy in $copilotAssessment.Enforcing) {
             $policyRules = @(Get-DlpComplianceRule -Policy $policy.Name -ErrorAction Stop)
             if (@($policyRules | Where-Object { Test-DlpBlockingRule -Rule $_ }).Count -gt 0) {
                 $blockingPolicies.Add([string]$policy.Name)
@@ -260,6 +222,10 @@ elseif ($dlpReadOk) {
         elseif ($blockingPolicies.Count -gt 0) {
             $copilotDlpStatus = 'Pass'
             $currentValue = "$($blockingPolicies.Count) enforced Copilot DLP policy(ies) with a blocking rule: $($blockingPolicies -join ', ')"
+        }
+        elseif ($copilotAssessment.Unknown.Count) {
+            $copilotDlpStatus = 'Unknown'
+            $currentValue = 'Could not verify enforcement for all Copilot DLP policies'
         }
         else {
             $copilotDlpStatus = 'Warning'
@@ -303,32 +269,23 @@ try {
     if ($labelAvailable) {
         # -WarningAction: Get-LabelPolicy writes a 'Force Validate not set' warning per
         # policy. It is module noise, not a collection problem, and only cluttered the log.
-        $labelPolicies = Get-LabelPolicy -ErrorAction Stop -WarningAction SilentlyContinue
-
-        if (@($labelPolicies).Count -gt 0) {
-            $settingParams = @{
-                Category         = 'Information Protection'
-                Setting          = 'Sensitivity Label Policies'
-                CurrentValue     = "$(@($labelPolicies).Count) policies published"
-                RecommendedValue = 'At least 1 published'
-                Status           = 'Pass'
-                CheckId          = 'COMPLIANCE-LABELS-001'
-                Remediation      = 'No action needed.'
+        $labelPolicies = @(Get-LabelPolicy -ErrorAction Stop -WarningAction SilentlyContinue)
+        $published = Get-LabelPublicationStatus -Policies $labelPolicies
+        $settingParams = @{
+            Category         = 'Information Protection'
+            Setting          = 'Sensitivity Label Policies'
+            CurrentValue     = switch ($published) {
+                'Pass' { 'A publishing policy includes sensitivity labels' }
+                'Fail' { 'No policy publishes sensitivity labels' }
+                'Unknown' { 'Could not verify which labels are published' }
             }
-            Add-Setting @settingParams
+            RecommendedValue = 'At least one policy publishes sensitivity labels'
+            Status           = $published
+            CheckId          = 'COMPLIANCE-LABELS-001'
+            EvidenceSource   = 'Get-LabelPolicy'
+            Remediation      = 'In Purview, publish sensitivity labels to the intended users with a label policy.'
         }
-        else {
-            $settingParams = @{
-                Category         = 'Information Protection'
-                Setting          = 'Sensitivity Label Policies'
-                CurrentValue     = 'None published'
-                RecommendedValue = 'At least 1 published'
-                Status           = 'Fail'
-                CheckId          = 'COMPLIANCE-LABELS-001'
-                Remediation      = 'Microsoft Purview > Information protection > Labels > Create and publish sensitivity labels. Then create a label policy to deploy them to users.'
-            }
-            Add-Setting @settingParams
-        }
+        Add-Setting @settingParams
     }
     else {
         $settingParams = @{
@@ -356,12 +313,14 @@ try {
     $alertAvailable = Get-Command -Name Get-ProtectionAlert -ErrorAction SilentlyContinue
     if ($alertAvailable) {
         $alerts = @(Get-ProtectionAlert -ErrorAction Stop)
-        $enabledAlerts = @($alerts | Where-Object { -not $_.Disabled })
-        $alertStatus = if ($enabledAlerts.Count -gt 0) { 'Pass' } else { 'Fail' }
+        $enabledAlerts = @($alerts | Where-Object { [string]$_.Disabled -eq 'False' })
+        $alertStatus = if ($enabledAlerts.Count) { 'Pass' }
+            elseif (@($alerts | Where-Object { [string]$_.Disabled -ne 'True' }).Count) { 'Unknown' }
+            else { 'Fail' }
         $settingParams = @{
             Category         = 'Alert Policies'
             Setting          = 'Security Alert Policies Enabled'
-            CurrentValue     = "$($enabledAlerts.Count) enabled (of $($alerts.Count) total)"
+            CurrentValue     = if ($alertStatus -eq 'Unknown') { 'Could not verify alert policy state' } else { "$($enabledAlerts.Count) enabled (of $($alerts.Count) total)" }
             RecommendedValue = 'At least 1 enabled'
             Status           = $alertStatus
             CheckId          = 'COMPLIANCE-ALERTPOLICY-001'
@@ -395,39 +354,25 @@ try {
     $autoLabelAvailable = Get-Command -Name Get-AutoSensitivityLabelPolicy -ErrorAction SilentlyContinue
     if ($autoLabelAvailable) {
         $autoLabelPolicies = @(Get-AutoSensitivityLabelPolicy -ErrorAction Stop)
-        $enabledAutoLabel  = @($autoLabelPolicies | Where-Object { $_.Enabled -eq $true })
-        if ($enabledAutoLabel.Count -gt 0) {
-            $autoLabelCount = $enabledAutoLabel.Count
-            $settingParams = @{
-                Category         = 'Information Protection'
-                Setting          = 'Auto-Sensitivity Labeling Policies'
-                CurrentValue     = "$autoLabelCount enabled auto-labeling $(if ($autoLabelCount -eq 1) { 'policy' } else { 'policies' })"
-                RecommendedValue = 'At least 1 enabled'
-                Status           = 'Pass'
-                CheckId          = 'COMPLIANCE-LABELS-002'
-                Remediation      = 'No action needed.'
-            }
-            Add-Setting @settingParams
+        $autoLabel = Get-PurviewPolicyAssessment -Kind AutoLabel -Policies $autoLabelPolicies
+        $settingParams = @{
+            Category         = 'Information Protection'
+            Setting          = 'Auto-Sensitivity Labeling Policies'
+            CurrentValue     = $autoLabel.Summary
+            RecommendedValue = 'At least one enforcing auto-labeling policy'
+            Status           = $autoLabel.Status
+            CheckId          = 'COMPLIANCE-LABELS-002'
+            EvidenceSource   = 'Get-AutoSensitivityLabelPolicy'
+            Remediation      = 'In Purview, review the auto-labeling simulation results before enabling the policy.'
         }
-        else {
-            $settingParams = @{
-                Category         = 'Information Protection'
-                Setting          = 'Auto-Sensitivity Labeling Policies'
-                CurrentValue     = if ($autoLabelPolicies.Count -eq 0) { 'None configured' } else { "$($autoLabelPolicies.Count) policies (none enabled)" }
-                RecommendedValue = 'At least 1 enabled'
-                Status           = 'Fail'
-                CheckId          = 'COMPLIANCE-LABELS-002'
-                Remediation      = 'Microsoft Purview > Information protection > Auto-labeling > Create a policy to automatically classify sensitive content. Requires Azure Information Protection P2 (E5 or E5 Compliance).'
-            }
-            Add-Setting @settingParams
-        }
+        Add-Setting @settingParams
     }
     else {
         $settingParams = @{
             Category         = 'Information Protection'
             Setting          = 'Auto-Sensitivity Labeling Policies'
             CurrentValue     = 'Cmdlet not available'
-            RecommendedValue = 'At least 1 enabled'
+            RecommendedValue = 'At least one enforcing auto-labeling policy'
             Status           = 'Unknown'
             CheckId          = 'COMPLIANCE-LABELS-002'
             Remediation      = 'Auto-labeling requires Azure Information Protection P2 (E5 or E5 Compliance). Connect to Security & Compliance PowerShell to verify.'

@@ -201,6 +201,27 @@ function AssessmentPager({length, page, size, onPage, sizes, onSize}) {
   </div>;
 }
 
+function CollectorMessage({collector}) {
+  const detail = String(collector.Error || '').trim();
+  if (!detail) return <p>Review source availability and permissions before drawing conclusions from this collector.</p>;
+  const technical = detail.length > 180 || /[\r\n]|request-id|GraphCollectionIncomplete|https?:\/\/|HTTP[ /]|[0-9a-f]{8}-[0-9a-f]{4}-/i.test(detail);
+  if (!technical) return <p className="shell-warning">{detail}</p>;
+  const summary = /\b403\b|access denied|forbidden|insufficient privileges/i.test(detail)
+    ? 'Access was denied. Check the account’s permissions for this service.'
+    : /\b404\b|Request_ResourceNotFound/i.test(detail)
+      ? 'Some requested records could not be found or read. Verify the affected resources and access.'
+      : /timed? out|timeout|\b429\b|throttl/i.test(detail)
+        ? 'Requests timed out or were rate limited. Retry this collector before relying on its results.'
+        : 'Collection was incomplete. Review the technical details before relying on these results.';
+  return <>
+    <p className="shell-warning">{summary}</p>
+    <details className="collector-diagnostic">
+      <summary>Technical details</summary>
+      <pre>{detail}</pre>
+    </details>
+  </>;
+}
+
 function AssessmentCollection({model, navigate, route}) {
   const {collection} = model;
   const list = React.useMemo(() => ReportAssessment.collectors(model), [model]);
@@ -225,12 +246,15 @@ function AssessmentCollection({model, navigate, route}) {
   }
   return <>
     <div className="card">
-      <div className="eyebrow">Collection status</div>
+      <div className="eyebrow">Assessment coverage</div>
       <h2>{summary}</h2>
+      {gaps > 0 && <p>Some data sources returned partial or missing results. Review the affected services below.</p>}
       {!list.length && <p>Collector status was not supplied for this assessment.</p>}
       {list.length > 0 && !collection.incompleteCollectors && <p>{ReportAssessment.count(list.length,'collector')}</p>}
       {unavailable.length > 0 && <p><strong>{ReportAssessment.count(unavailable.length,'unavailable check')}</strong> · {reasons.join(' · ')}</p>}
-      {collection.scope && <p className="muted">{collection.scope}</p>}
+      {model.totals.counts.NotApplicable > 0 && <p>{model.totals.counts.NotApplicable} not applicable · {model.totals.unassessed} unassessed in total</p>}
+      {model.totals.unassessed > 0 && <p>Both rates exclude unassessed checks. Licensing and applicability are separate from missing data.</p>}
+      {collection.scope && <details><summary>Collection scope</summary><p className="muted">{collection.scope}</p></details>}
       {[...new Set(model.warnings)].map(text => <p className="assess-note" key={text}>{text}</p>)}
       {collection.sections.assessed.length > 0 && <p><strong>Sections assessed</strong> · {collection.sections.assessed.join(', ')}</p>}
       {collection.sections.label && <p><strong>Not in this run</strong> · {collection.sections.missing.join(', ')}</p>}
@@ -253,10 +277,9 @@ function AssessmentCollection({model, navigate, route}) {
       <p className="muted" aria-live="polite">{rows.length} of {list.length} collectors · Incomplete results first</p>
       <div className="card assess-list">
         {rows.slice(page * size, (page + 1) * size).map(({c,file,rows,i,incomplete}) => <details key={i}>
-          <summary><span>{c.Collector || 'Unnamed collector'}<small>{c.Section} · {c.Items ?? 'Unknown'} records</small></span>
+          <summary><span>{c.Collector || 'Unnamed collector'}<small>{c.Section} · {ReportAssessment.count(c.Items ?? 'Unknown','record')}</small></span>
             <span className="assess-status" data-gap={incomplete}>{c.Status || 'Unspecified'}</span></summary>
-          {c.Error && <p className="shell-warning">{c.Error}</p>}
-          {incomplete && !c.Error && <p>Review source availability and permissions before drawing conclusions from this collector.</p>}
+          {incomplete && <CollectorMessage collector={c}/>}
           {file ? <>
             <AssessmentFields values={{source: file.fileName, availability:file.state, reason:file.exclusionReason, records:file.rowCount, linkedObservations:rows.length}}/>
             <div className="flex">
