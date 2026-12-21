@@ -1360,3 +1360,46 @@ test('Policies uses aligned expandable rows with a direct audience action',async
   await includeDisabled(get,wait);
   assert.match(get('.ca-roster').textContent,/Recovery account.*User excluded/);
 });
+
+test('Policy card spells out every condition and control, and the source record indents the policy snapshot',async t => {
+  const input = structuredClone(data);
+  revise(input,'Block legacy authentication',d => {
+    d.restrictions = {authenticationFlows:{transferMethods:'deviceCodeFlow,authenticationTransfer'},
+      devices:{deviceFilter:{mode:'exclude',rule:'device.isCompliant -eq True'}}};
+    d.excludeGuests = {guestOrExternalUserTypes:'internalGuest,b2bCollaborationGuest',externalTenants:{membershipKind:'all'}};
+    d.locations = ['All']; d.excludeLocations = ['AllTrusted'];
+    d.platforms = ['all']; d.excludePlatforms = ['iOS'];
+  });
+  const {get,wait,button,doc} = await byPolicy(t,input);
+  const card = get('.ca-policy-select .ca-policy');
+  const section = title => card.querySelector('section[aria-label="'+title+'"]').textContent;
+  assert.deepEqual([...card.querySelectorAll('.ca-policy-details h4')].map(h => h.textContent),
+    ['Users','Target resources','Network','Conditions','Grant','Session','Policy']);
+  assert.match(section('Users'),/IncludeAll usersExclude.*User · recovery@example\.test.*Guests · Local guest users, B2B collaboration guest users · All external organizations/);
+  assert.match(section('Target resources'),/IncludeAll resourcesExcludeNone/);
+  assert.match(section('Network'),/IncludeAny network or locationExcludeAll trusted networks and locations/);
+  const conditions = section('Conditions');
+  assert.match(conditions,/User riskNot configured.*Sign-in riskNot configured/);
+  assert.match(conditions,/Device platformsAny deviceExcluded platformsiOS/);
+  assert.match(conditions,/Client appsActiveSync.*Other legacy/);
+  assert.match(conditions,/Filter for devicesExclude devices matching · device\.isCompliant -eq True/);
+  assert.match(conditions,/Authentication flowsDevice code flow.*Authentication transfer/);
+  assert.doesNotMatch(card.textContent,/[{}]|transferMethods/);
+  assert.match(section('Grant'),/AccessBlock access/);
+  assert.match(section('Session'),/ControlsNone/);
+  assert.match(section('Policy'),/StateEnabled.*Created.*Modified.*Policy IDpolicy-Block legacy authentication/);
+  [...card.querySelectorAll('button')].find(b => b.textContent.startsWith('Source record')).click();
+  await wait(() => get('.assess-inspector .assess-json'));
+  const json = get('.assess-inspector .assess-json').textContent;
+  assert.match(json,/^\{\n {2}"version": 1,/);
+  assert.match(json,/\n {6}"transferMethods": "deviceCodeFlow,authenticationTransfer"/);
+  assert.equal(doc.querySelectorAll('.assess-inspector .assess-json').length,1);
+});
+
+test('Policy card humanizes grant choices and session controls',async t => {
+  const {get} = await byPolicy(t,data,'Managed devices');
+  const card = get('.ca-policy-select .ca-policy');
+  assert.match(card.querySelector('summary').textContent,/Session Sign-in frequency · every 8 hours/);
+  assert.match(card.querySelector('section[aria-label="Grant"]').textContent,/AccessGrant accessRequireCompliant device/);
+  assert.match(card.querySelector('section[aria-label="Session"]').textContent,/Sign-in frequency · every 8 hours/);
+});
