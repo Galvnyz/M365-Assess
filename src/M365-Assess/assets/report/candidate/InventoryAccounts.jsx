@@ -3,9 +3,29 @@
 // Decisions are private working-copy state: finalized copies drop them.
 const accountDecisions = ['Keep', 'Disable', 'Remove', 'Investigate'];
 const accountDayChoices = [30, 60, 90, 180, 365];
+// Inactivity bands, longest first. Severity rises with time since the last sign-in.
+const accountTiers = [
+  {days:365, label:'365+ days', level:'critical'},
+  {days:180, label:'180–364 days', level:'high'},
+  {days:90, label:'90–179 days', level:'medium'},
+  {days:60, label:'60–89 days', level:'low'},
+  {days:30, label:'30–59 days', level:'info'},
+];
 
 const ReportAccounts = (() => {
   const lower = v => ReportAssessment.text(v).trim().toLowerCase();
+  // Guest UPNs look like name_home.example#EXT#@tenant; the home domain follows the last underscore.
+  function guestOrg(row) {
+    if (!/^guest$/i.test(row.UserType)) return '';
+    const local = lower(row.UserPrincipalName).split('#ext#')[0];
+    const at = local.lastIndexOf('_');
+    return local.includes('#') || at < 0 ? '' : local.slice(at + 1);
+  }
+  function tier(row) {
+    if (!row.$enabled || !row.$known) return null;
+    if (row.$last == null) return row.$age == null || row.$age > 30 ? {days:Infinity, label:'Never signed in', level:'high', never:true} : null;
+    return accountTiers.find(t => row.$idle >= t.days) || null;
+  }
   const keyOf = row => row.ObjectId ? 'id:' + lower(row.ObjectId) : 'upn:' + lower(row.UserPrincipalName);
   function reviews(overrides) {
     const out = {};
@@ -52,7 +72,11 @@ const ReportAccounts = (() => {
         $mfaRow: m || null,
         $roles: assigned,
         $devices: devices.get(upn) || [],
+        $guestOrg: guestOrg(row),
       });
+    }).map(row => {
+      row.$tier = tier(row);
+      return row;
     });
   }
   // [id, label, test, explanation, needs review]
@@ -60,18 +84,23 @@ const ReportAccounts = (() => {
     const member = r => /^member$/i.test(r.UserType);
     const older = (r, n) => r.$age == null || r.$age > n;
     return [
-      ['inactive', 'No sign-in in ' + days + ' days', r => r.$enabled && r.$known && r.$idle != null && r.$idle > days,
-        'Enabled account whose latest interactive or non-interactive sign-in is older than the window.', true],
-      ['never', 'Never signed in', r => r.$enabled && r.$known && r.$last == null && older(r, 30),
-        'Enabled account created more than 30 days before collection with no recorded sign-in.', true],
-      ['pending', 'Invitation not accepted', r => /^pendingacceptance$/i.test(r.ExternalUserState) && older(r, 30),
-        'Guest invited more than 30 days before collection who has not redeemed the invitation.', true],
-      ['disabledLicensed', 'Disabled with licenses', r => !r.$enabled && ReportInventory.num(r.LicenseCount) > 0,
-        'Disabled account that still consumes licenses.', true],
-      ['disabledAdmin', 'Disabled with admin roles', r => !r.$enabled && r.$roles.length > 0,
-        'Disabled account that still holds a directory role.', true],
+      ...accountTiers.map(t => ['idle' + t.days, 'No sign-in ' + t.label, r => r.$tier === t,
+        'Enabled account whose latest interactive or non-interactive sign-in was ' + t.label.replace('+', ' or more') + ' before collection.',
+        t.days >= days, t.level, true]),
+      ['never', 'Never signed in', r => !!r.$tier?.never,
+        'Enabled account created more than 30 days before collection with no recorded sign-in.', true, 'high', true],
       ['adminNoMfa', 'Admin without MFA', r => r.$roles.length > 0 && r.$mfa === 'Not registered',
-        'Account with a directory role and no registered MFA method.', true],
+        'Account with a directory role and no registered MFA method.', true, 'critical'],
+      ['disabledAdmin', 'Disabled with admin roles', r => !r.$enabled && r.$roles.length > 0,
+        'Disabled account that still holds a directory role. Remove the role even though sign-in is blocked.', true, 'high'],
+      ['disabledLicensed', 'Disabled with licenses', r => !r.$enabled && ReportInventory.num(r.LicenseCount) > 0,
+        'Disabled account that still consumes licenses.', true, 'medium'],
+      ['disabledDevices', 'Disabled with managed devices', r => !r.$enabled && r.$devices.length > 0,
+        'Disabled account that still owns Intune-managed devices. Retire or reassign them.', true, 'medium'],
+      ['pending', 'Invitation not accepted', r => /^pendingacceptance$/i.test(r.ExternalUserState) && older(r, 30),
+        'Guest invited more than 30 days before collection who has not redeemed the invitation.', true, 'low'],
+      ['disabledClean', 'Disabled, fully cleaned up', r => !r.$enabled && !r.$roles.length && !r.$devices.length &&
+        !(ReportInventory.num(r.LicenseCount) > 0), 'Disabled account with no licenses, admin roles or managed devices.', false, 'info', true],
       ['admins', 'Admin roles', r => r.$roles.length > 0, 'Account with at least one directory role.', false],
       ['noMfa', 'Member without MFA', r => r.$enabled && member(r) && r.$mfa === 'Not registered',
         'Enabled member account with no registered MFA method.', false],
@@ -80,7 +109,7 @@ const ReportAccounts = (() => {
       ['guests', 'Guests', r => /^guest$/i.test(r.UserType), 'External guest account.', false],
     ];
   }
-  return {keyOf, reviews, build, signals};
+  return {keyOf, reviews, build, signals, guestOrg};
 })();
 
 function AccountDecision({row, reviews, save}) {
@@ -119,6 +148,7 @@ function AccountDetail({row, reviews, save, flags}) {
 function InventoryAccounts({model, navigate, set, overrides, updateWork, notify}) {
   const [revision, refresh] = React.useReducer(n => n + 1, 0);
   const [days, setDays] = useState(90);
+  const [picked, setPicked] = useState(null);
   const src = ReportInventory.source(model, set.file);
   const loaded = useMemo(() => ReportInventory.records(model, src), [model.data, src?.sourceId, revision]);
   const rows = useMemo(() => loaded.rows && ReportAccounts.build(model)(loaded.rows), [loaded, model.data]);
@@ -126,7 +156,8 @@ function InventoryAccounts({model, navigate, set, overrides, updateWork, notify}
   const flags = useMemo(() => ReportAccounts.signals(days), [days]);
   const needs = useMemo(() => flags.filter(f => f[4]), [flags]);
   const signals = useMemo(() => [['review', 'Needs review', r => needs.some(([,, t]) => t(r))],
-    ...flags.map(([id, label, test]) => [id, label, test])], [flags, needs]);
+    ['active', 'Signed in within 30 days', r => r.$enabled && r.$known && r.$idle != null && r.$idle < 30, 'info', true],
+    ...flags.map(([id, label, test,,, level, tile]) => [id, label, test, level, tile])], [flags, needs]);
   function save(row, {decision, note}) {
     const next = {...reviews};
     if (decision || note.trim()) next[row.$key] = {decision, note:note.trim(), reviewedOn:new Date().toISOString().slice(0, 10)};
@@ -142,6 +173,11 @@ function InventoryAccounts({model, navigate, set, overrides, updateWork, notify}
     {key:'$decision', label:'Decision', value:r => reviews[r.$key]?.decision || 'Not reviewed',
       render:r => <AccountDecision {...{row:r, reviews, save}}/>},
     {key:'UserType', label:'Type'},
+    {key:'$tier', label:'Inactivity', value:r => r.$tier ? r.$tier.never ? 'Never signed in' : 'No sign-in ' + r.$tier.label :
+      !r.$enabled ? 'Disabled' : !r.$known ? 'Unknown' : r.$idle == null ? 'New account' : 'Active',
+      sortValue:r => r.$tier ? r.$tier.days : r.$enabled && r.$known ? (r.$idle ?? 0) : -1, type:'number',
+      render:r => r.$tier ? <span className="inv-tier" data-level={r.$tier.level}>{r.$tier.never ? 'Never signed in' : r.$tier.label}</span> :
+        <span className="muted">{!r.$enabled ? 'Disabled' : !r.$known ? 'Unknown' : r.$idle == null ? 'New account' : 'Active'}</span>},
     {key:'$state', label:'State', value:r => r.$enabled ? 'Enabled' : 'Disabled'},
     {key:'$last', label:'Last sign-in', type:'date', value:r => r.$last != null ? r.LastActivityDateTime : r.$known ? 'Never' : 'Unavailable'},
     {key:'$idle', label:'Days idle', type:'number', value:r => r.$idle == null ? '' : String(r.$idle)},
@@ -154,8 +190,9 @@ function InventoryAccounts({model, navigate, set, overrides, updateWork, notify}
     {key:'JobTitle', label:'Job title', hidden:true},
     {key:'CreatedDateTime', label:'Created', type:'date', hidden:true},
     {key:'ExternalUserState', label:'Invitation', hidden:true},
+    {key:'$guestOrg', label:'Guest organization', value:r => r.$guestOrg, hidden:true},
   ].filter(c => c.key.startsWith('$') || src?.headers.includes(c.key)), [src, needs, reviews, overrides]);
-  const facets = useMemo(() => columns.filter(c => ['UserType', '$state', 'Source', '$mfa', '$decision'].includes(c.key)), [columns]);
+  const facets = useMemo(() => columns.filter(c => ['UserType', '$state', 'Source', '$mfa', '$decision', '$guestOrg'].includes(c.key)), [columns]);
   if (!rows) return <InventorySource {...{model, set, src, local:loaded.local, error:loaded.error, refresh}}/>;
   const flagged = rows.filter(r => needs.some(([,, t]) => t(r)));
   const decided = Object.fromEntries(accountDecisions.map(d => [d, 0]));
@@ -166,6 +203,30 @@ function InventoryAccounts({model, navigate, set, overrides, updateWork, notify}
   }
   for (const r of flagged) if (reviews[r.$key]?.decision) reviewed++;
   const noSignIns = rows.some(r => !r.$known);
+  const active = picked ?? (flagged.length ? ['review'] : []);
+  const pick = id => setPicked(p => {
+    const now = p ?? active;
+    return now.includes(id) ? now.filter(x => x !== id) : [id];
+  });
+  const tally = id => {
+    const test = signals.find(s => s[0] === id)?.[2];
+    return test ? rows.filter(test).length : 0;
+  };
+  const enabled = rows.filter(r => r.$enabled && r.$known).length;
+  const disabled = rows.filter(r => !r.$enabled).length;
+  const orgs = new Map();
+  for (const r of rows) if (r.$guestOrg) {
+    const o = orgs.get(r.$guestOrg) || {n:0, stale:0};
+    o.n++;
+    if (r.$tier && (r.$tier.never || r.$tier.days >= 90)) o.stale++;
+    orgs.set(r.$guestOrg, o);
+  }
+  const guestOrgs = [...orgs].sort((a, b) => b[1].n - a[1].n || a[0].localeCompare(b[0]));
+  const tile = (id, label, level, note) => {
+    const n = tally(id);
+    return <button key={id} className="inv-tile" data-level={level} aria-pressed={active.includes(id)} disabled={!n && !active.includes(id)}
+      onClick={() => pick(id)}><strong>{n.toLocaleString()}</strong><span>{label}</span>{note && <small>{note}</small>}</button>;
+  };
   const companions = [['03-MFA-Report.csv','MFA'],['04-Admin-Roles.csv','admin role'],['13-Device-Summary.csv','device']]
     .map(([file, label]) => ({file, label, src:ReportInventory.source(model, file)}))
     .filter(c => !c.src?.readable || !ReportAssessment.tableFor(model, c.src).rows);
@@ -178,10 +239,32 @@ function InventoryAccounts({model, navigate, set, overrides, updateWork, notify}
           <p>{reviewed.toLocaleString()} of {flagged.length.toLocaleString()} flagged accounts have a decision.
             {' '}{accountDecisions.filter(d => decided[d]).map(d => decided[d] + ' ' + d.toLowerCase()).join(' · ')}</p>
         </div>
-        <label>Inactivity window<select value={days} onChange={e => setDays(Number(e.target.value))}>
+        <label>Flag inactivity from<select value={days} onChange={e => setDays(Number(e.target.value))}>
           {accountDayChoices.map(n => <option key={n} value={n}>{n} days</option>)}</select></label>
       </div>
       {flagged.length > 0 && <progress max={flagged.length} value={reviewed} aria-label="Flagged accounts reviewed"/>}
+      {!noSignIns && <>
+        <h3>Last sign-in of {enabled.toLocaleString()} enabled accounts</h3>
+        <div className="inv-tiles" role="group" aria-label="Enabled accounts by time since last sign-in">
+          {tile('active', 'Within 30 days', 'ok')}
+          {[...accountTiers].reverse().map(t => tile('idle' + t.days, t.label, t.level))}
+          {tile('never', 'Never signed in', 'high', 'Created 30+ days ago')}
+        </div>
+      </>}
+      <h3>Clean-up of {disabled.toLocaleString()} disabled accounts</h3>
+      <div className="inv-tiles" role="group" aria-label="Disabled accounts by what they still hold">
+        {tile('disabledClean', 'Fully cleaned up', 'ok', 'No licenses, roles or devices')}
+        {tile('disabledLicensed', 'Still licensed', 'medium')}
+        {tile('disabledAdmin', 'Still hold admin roles', 'high')}
+        {tile('disabledDevices', 'Still own managed devices', 'medium')}
+      </div>
+      {!!guestOrgs.length && <details className="inv-orgs">
+        <summary>Guests from {guestOrgs.length.toLocaleString()} outside organizations</summary>
+        <p className="muted">Look for a former provider or partner. Filter by <b>Guest organization</b> below to list its accounts.</p>
+        <ul>{guestOrgs.slice(0, 30).map(([org, o]) => <li key={org}><b>{org}</b> · {o.n} guest{o.n === 1 ? '' : 's'}
+          {o.stale ? ' · ' + o.stale + ' inactive 90+ days or never signed in' : ''}</li>)}</ul>
+        {guestOrgs.length > 30 && <p className="muted">{guestOrgs.length - 30} more in the Guest organization filter.</p>}
+      </details>}
       {noSignIns && <p className="shell-warning">Sign-in activity was unavailable for this run (it needs AuditLog.Read.All and
         Microsoft Entra ID P1), so inactivity signals are not shown.</p>}
       {companions.map(({file, label, src: s}) => <p key={file} className="muted">{s?.canAttach
@@ -193,7 +276,7 @@ function InventoryAccounts({model, navigate, set, overrides, updateWork, notify}
         Decisions stay in this browser until you save a working copy, and finalized copies leave them out.</p>
     </div>
     <InventoryTable key="users" title="Users" {...{rows, columns, facets, signals, navigate, src}}
-      initial={flagged.length ? {signals:['review']} : null}
+      picked={active} onPick={next => setPicked(typeof next === 'function' ? next(active) : next)}
       exportExtra={{headers:['Review note', 'Reviewed on', 'Object ID'],
         cells:r => [reviews[r.$key]?.note || '', reviews[r.$key]?.reviewedOn || '', r.ObjectId || '']}}
       detail={row => <AccountDetail key={row.$key} {...{row, reviews, save, flags}}/>}/>
