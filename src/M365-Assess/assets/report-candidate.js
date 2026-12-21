@@ -1803,6 +1803,24 @@ function AssessmentCollection({
     })
   })));
 }
+
+// Collectors store nested snapshots (such as Conditional Access PolicyDetails)
+// as compact JSON. Indent them for reading; Copy record keeps the original text.
+function AssessmentValue({
+  value
+}) {
+  const json = React.useMemo(() => {
+    if (typeof value !== 'string' || !/^\s*[[{]/.test(value)) return null;
+    try {
+      return JSON.stringify(JSON.parse(value), null, 2);
+    } catch {
+      return null;
+    }
+  }, [value]);
+  return json ? /*#__PURE__*/React.createElement("pre", {
+    className: "assess-json"
+  }, json) : value;
+}
 function AssessmentInspector({
   model,
   src,
@@ -1851,7 +1869,9 @@ function AssessmentInspector({
     className: "muted"
   }, "Null") : value === '' ? /*#__PURE__*/React.createElement("em", {
     className: "muted"
-  }, "Empty") : value)))) : /*#__PURE__*/React.createElement("p", null, "The source reference is recorded. Open the verified table to review the original fields."));
+  }, "Empty") : /*#__PURE__*/React.createElement(AssessmentValue, {
+    value: value
+  }))))) : /*#__PURE__*/React.createElement("p", null, "The source reference is recorded. Open the verified table to review the original fields."));
 }
 const sourceBatch = 500;
 function AssessmentTable({
@@ -3840,6 +3860,8 @@ const CaAnalysis = (() => {
       name: row.DisplayName,
       state: row.State,
       session: row.SessionControls || '',
+      created: row.CreatedDateTime || '',
+      modified: row.ModifiedDateTime || '',
       enabled: row.State === 'enabled',
       preview: row.State === 'enabledForReportingButNotEnforced',
       // User actions, authentication contexts and service principal policies
@@ -4065,7 +4087,161 @@ const CaAnalysis = (() => {
     }
     return pairs.sort((a, b) => Number(b.p.block !== b.q.block) - Number(a.p.block !== a.q.block));
   }
+
+  // Plain-language view of every recorded condition and control, in the order
+  // Entra shows them, so a reviewer never has to read the raw snapshot.
+  const words = {
+    apps: {
+      all: 'All resources',
+      none: 'None',
+      office365: 'Office 365',
+      microsoftadminportals: 'Microsoft Admin Portals'
+    },
+    actions: {
+      'urn:user:registersecurityinfo': 'Register security information',
+      'urn:user:registerdevice': 'Register or join devices'
+    },
+    platforms: {
+      all: 'Any device',
+      android: 'Android',
+      ios: 'iOS',
+      windows: 'Windows',
+      windowsphone: 'Windows Phone',
+      macos: 'macOS',
+      linux: 'Linux'
+    },
+    locations: {
+      all: 'Any network or location',
+      alltrusted: 'All trusted networks and locations'
+    },
+    clients: {
+      all: 'All client apps',
+      ...Object.fromEntries(Object.entries(clients).map(([k, v]) => [k.toLowerCase(), v]))
+    },
+    risk: {
+      high: 'High',
+      medium: 'Medium',
+      low: 'Low',
+      none: 'No risk',
+      minor: 'Minor',
+      moderate: 'Moderate',
+      elevated: 'Elevated'
+    },
+    flows: {
+      devicecodeflow: 'Device code flow',
+      authenticationtransfer: 'Authentication transfer'
+    },
+    guests: {
+      internalguest: 'Local guest users',
+      b2bcollaborationguest: 'B2B collaboration guest users',
+      b2bcollaborationmember: 'B2B collaboration member users',
+      b2bdirectconnectuser: 'B2B direct connect users',
+      otherexternaluser: 'Other external users',
+      serviceprovider: 'Service provider users'
+    },
+    session: {
+      never: 'Never persistent',
+      always: 'Always persistent',
+      monitoronly: 'Monitor only',
+      blockdownloads: 'Block downloads',
+      mcasconfigured: 'Use custom policy'
+    }
+  };
+  const split = v => (Array.isArray(v) ? v : String(v ?? '').split(',')).map(x => String(x).trim()).filter(Boolean);
+  const word = (map, id, label = x => x) => map[String(id).toLowerCase()] ?? label(id);
+  const pick = (o, key) => isObject(o) ? o[Object.keys(o).find(k => same(k, key))] : undefined;
+  const none = 'Not configured';
+  const listOr = (items, empty = none) => items.length ? items : empty;
+  // Unknown restriction shapes stay readable without guessing their meaning.
+  function plain(v) {
+    if (Array.isArray(v)) return v.map(plain).join(', ');
+    if (isObject(v)) return Object.entries(v).filter(([, x]) => x != null && x !== '' && !(Array.isArray(x) && !x.length)).map(([k, x]) => ReportAssessment.label(k) + ': ' + plain(x)).join(' · ');
+    return String(v);
+  }
+  function filter(o, noun) {
+    const mode = pick(o, 'mode'),
+      rule = pick(o, 'rule');
+    if (!rule) return plain(o);
+    return (same(mode, 'exclude') ? 'Exclude ' : 'Include ') + noun + ' matching · ' + rule;
+  }
+  function guests(o) {
+    if (!isObject(o)) return 'Guest or external users';
+    const types = split(pick(o, 'guestOrExternalUserTypes')).map(t => word(words.guests, t));
+    const tenants = pick(o, 'externalTenants');
+    const members = split(pick(tenants, 'members'));
+    const orgs = !tenants || same(pick(tenants, 'membershipKind'), 'all') ? 'All external organizations' : members.length ? 'External organizations · ' + members.join(', ') : 'Selected external organizations';
+    return (types.length ? types.join(', ') : 'Guest or external users') + ' · ' + orgs;
+  }
+  function sessionText(value) {
+    return split(String(value || '').split(';')).map(s => {
+      const [key, ...rest] = s.split(':'),
+        v = rest.join(':').trim();
+      if (same(key, 'SignInFrequency')) return 'Sign-in frequency · every ' + v;
+      if (same(key, 'PersistentBrowser')) return 'Persistent browser session · ' + word(words.session, v);
+      if (same(key, 'CloudAppSecurity')) return 'Conditional Access App Control · ' + word(words.session, v);
+      if (same(s, 'AppEnforcedRestrictions')) return 'App enforced restrictions';
+      return s;
+    });
+  }
+  function when(value) {
+    const t = value ? new Date(value) : null;
+    return !t || isNaN(t) ? value || 'Not recorded' : t.toISOString().slice(0, 16).replace('T', ' ') + ' UTC';
+  }
+  function describe(p, label = x => x) {
+    const {
+      a,
+      d
+    } = p;
+    const who = (kind, id) => kind === 'Users' && all([id]) ? 'All users' : kind === 'Users' && same(id, 'GuestsOrExternalUsers') ? 'Guest or external users' : kind.replace(/s$/, '') + ' · ' + label(id);
+    const people = side => [...audiences.flatMap(kind => a[side + kind].filter(v => !same(v, 'None')).map(id => who(kind, id))), ...(d[side + 'Guests'] ? ['Guests · ' + guests(d[side + 'Guests'])] : [])];
+    const apps = ids => ids.map(id => word(words.apps, id, label));
+    const restrictions = Object.entries(d.restrictions);
+    const restriction = key => restrictions.find(([k]) => same(k, key))?.[1];
+    const known = ['authenticationFlows', 'devices', 'applicationFilter', 'servicePrincipalRiskLevels', 'insiderRiskLevels'];
+    const resources = d.userActions.length ? [['User actions', d.userActions.map(x => word(words.actions, x))]] : d.contexts.length ? [['Authentication contexts', d.contexts.map(label)]] : [['Include', listOr(apps(d.includeApps), 'None')], ['Exclude', listOr(apps(d.excludeApps), 'None')]];
+    const appFilter = restriction('applicationFilter');
+    if (appFilter) resources.push(['Filter for apps', filter(appFilter, 'apps')]);
+    const devices = restriction('devices'),
+      flows = restriction('authenticationFlows');
+    const riskLevels = key => {
+      const v = restriction(key);
+      return v && split(v).map(x => word(words.risk, x));
+    };
+    const platforms = d.platforms.length ? [['Device platforms', d.platforms.map(x => word(words.platforms, x))], ['Excluded platforms', listOr(d.excludePlatforms.map(x => word(words.platforms, x)), 'None')]] : [['Device platforms', none]];
+    const locations = d.locations.length ? [['Include', d.locations.map(x => word(words.locations, x, label))], ['Exclude', listOr(d.excludeLocations.map(x => word(words.locations, x, label)), 'None')]] : [['Locations', none]];
+    const controls = [...d.controls.filter(c => !same(c, 'block')).map(c => Object.hasOwn(protections, c) ? protections[c] : c), ...(d.strength ? ['Authentication strength · ' + d.strength] : []), ...d.terms.map(id => 'Terms of use · ' + label(id)), ...d.custom.map(id => 'Custom control · ' + label(id))];
+    const grant = p.block ? [['Access', 'Block access']] : controls.length ? [['Access', 'Grant access'], ['Require', controls], ...(controls.length > 1 ? [['For multiple controls', same(d.operator, 'AND') ? 'Require all the selected controls' : 'Require one of the selected controls']] : [])] : [['Access', none]];
+    const session = sessionText(p.session);
+    const one = pairs => pairs.map(([k, v]) => [k, Array.isArray(v) && v.length === 1 ? v[0] : v]);
+    return [{
+      title: 'Users',
+      pairs: [['Include', listOr(people('include'), 'None')], ['Exclude', listOr(people('exclude'), 'None')]]
+    }, {
+      title: 'Target resources',
+      pairs: resources
+    }, {
+      title: 'Network',
+      pairs: locations
+    }, {
+      title: 'Conditions',
+      pairs: [['User risk', listOr(d.userRisk.map(x => word(words.risk, x)))], ['Sign-in risk', listOr(d.signInRisk.map(x => word(words.risk, x)))], ...[['Insider risk', 'insiderRiskLevels'], ['Service principal risk', 'servicePrincipalRiskLevels']].filter(([, k]) => riskLevels(k)).map(([t, k]) => [t, riskLevels(k)]), ...platforms, ['Client apps', d.clients.length ? d.clients.map(x => word(words.clients, x)) : 'Not recorded'], ['Filter for devices', devices ? filter(pick(devices, 'deviceFilter') || devices, 'devices') : none], ['Authentication flows', flows ? split(pick(flows, 'transferMethods') ?? plain(flows)).map(x => word(words.flows, x)) : none], ...restrictions.filter(([k]) => !known.some(x => same(x, k))).map(([k, v]) => [ReportAssessment.label(k), plain(v)])]
+    }, {
+      title: 'Grant',
+      pairs: grant
+    }, {
+      title: 'Session',
+      pairs: [['Controls', listOr(session, 'None')]]
+    }, {
+      title: 'Policy',
+      pairs: [['State', states[p.state] || p.state], ['Created', when(p.created)], ['Modified', when(p.modified)], ['Policy ID', p.id]]
+    }].map(x => ({
+      ...x,
+      pairs: one(x.pairs)
+    }));
+  }
   return {
+    describe,
+    sessionText,
     states,
     clients,
     protections,
@@ -7592,20 +7768,14 @@ function CaPolicy({
   inventoryRow = false
 }) {
   const {
-    d,
-    included,
     excluded
   } = p;
   const {
     src,
     label
   } = inventory;
-  const targets = list => list.map(({
-    kind,
-    id
-  }) => kind === 'Users' && CaAnalysis.all([id]) ? 'All users' : kind.replace(/s$/, '') + ' · ' + label(id)).join(', ');
-  const names = list => list.map(label).join(', ');
-  const pairs = [['Assigned to', targets(included)], ['Resources', names(d.includeApps)], ['User actions', names(d.userActions)], ['Authentication contexts', names(d.contexts)], ['Exclusions', targets(excluded)], ['Clients', d.clients.length ? d.clients.map(c => Object.hasOwn(CaAnalysis.clients, c) ? CaAnalysis.clients[c] : c).join(', ') : 'Unavailable'], ['Platforms', names(d.platforms)], ['Locations', names(d.locations)], ['Sign-in risk', names(d.signInRisk)], ['User risk', names(d.userRisk)], ...Object.entries(d.restrictions).map(([k, v]) => [ReportAssessment.label(k), v]), ['Guest inclusion', d.includeGuests], ['Guest exclusion', d.excludeGuests], ['Grant', p.grant], ['Session', p.session], ['Policy ID', p.id]].filter(([, v]) => v);
+  const sections = CaAnalysis.describe(p, label);
+  const session = CaAnalysis.sessionText(p.session).join(', ');
   const showStatus = status && status !== CaAnalysis.states[p.state];
   const state = /*#__PURE__*/React.createElement(CaTag, {
     kind: "state"
@@ -7619,16 +7789,24 @@ function CaPolicy({
     size: 17
   }), /*#__PURE__*/React.createElement("b", null, p.name), !inventoryRow && state), /*#__PURE__*/React.createElement("span", {
     className: "ca-controls"
-  }, p.grant && /*#__PURE__*/React.createElement("span", null, /*#__PURE__*/React.createElement("em", null, p.block ? 'Action' : 'Requires'), " ", p.grant), p.session && /*#__PURE__*/React.createElement("span", null, /*#__PURE__*/React.createElement("em", null, "Session"), " ", p.session.replaceAll('SignInFrequency:', 'Sign-in frequency ·').replaceAll('PersistentBrowser:', 'Persistent browser ·')), !p.grant && !p.session && 'No controls recorded'), (showStatus || note) && /*#__PURE__*/React.createElement("span", {
+  }, p.grant && /*#__PURE__*/React.createElement("span", null, /*#__PURE__*/React.createElement("em", null, p.block ? 'Action' : 'Requires'), " ", p.grant), session && /*#__PURE__*/React.createElement("span", null, /*#__PURE__*/React.createElement("em", null, "Session"), " ", session), !p.grant && !p.session && 'No controls recorded'), (showStatus || note) && /*#__PURE__*/React.createElement("span", {
     className: 'ca-reason' + (showStatus ? ' ca-decision' : '')
   }, showStatus && /*#__PURE__*/React.createElement(CaTag, {
     kind: !assignment ? 'coverage' : p.enabled ? 'assignment' : 'projected'
   }, status), note && /*#__PURE__*/React.createElement("span", null, note)), inventoryRow && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("span", {
     className: "ca-exclusion-count",
     "data-any": !!excluded.length
-  }, ReportAssessment.count(excluded.length, 'exclusion')), state)), /*#__PURE__*/React.createElement(EvidencePairs, {
+  }, ReportAssessment.count(excluded.length, 'exclusion')), state)), /*#__PURE__*/React.createElement("div", {
+    className: "ca-policy-details"
+  }, sections.map(({
+    title,
+    pairs
+  }) => /*#__PURE__*/React.createElement("section", {
+    key: title,
+    "aria-label": title
+  }, /*#__PURE__*/React.createElement("h4", null, title), /*#__PURE__*/React.createElement(EvidencePairs, {
     pairs: pairs
-  }), /*#__PURE__*/React.createElement("div", {
+  })))), /*#__PURE__*/React.createElement("div", {
     className: "flex"
   }, showAudience && /*#__PURE__*/React.createElement("button", {
     className: "shell-link",

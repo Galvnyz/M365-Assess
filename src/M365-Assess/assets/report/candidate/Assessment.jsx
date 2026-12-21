@@ -272,6 +272,16 @@ function AssessmentCollection({model, navigate, route}) {
   </>;
 }
 
+// Collectors store nested snapshots (such as Conditional Access PolicyDetails)
+// as compact JSON. Indent them for reading; Copy record keeps the original text.
+function AssessmentValue({value}) {
+  const json = React.useMemo(() => {
+    if (typeof value !== 'string' || !/^\s*[[{]/.test(value)) return null;
+    try { return JSON.stringify(JSON.parse(value), null, 2); } catch { return null; }
+  }, [value]);
+  return json ? <pre className="assess-json">{json}</pre> : value;
+}
+
 function AssessmentInspector({model, src, ordinal, rows, openFinding, copyText, dismiss}) {
   const inspector = React.useRef(null);
   React.useEffect(() => {
@@ -291,7 +301,7 @@ function AssessmentInspector({model, src, ordinal, rows, openFinding, copyText, 
     </div>
     {cells ? <dl className="assess-fields">{cells.map((value,i) => <div key={i}>
       <dt>{i+1} · {src.headers[i] || 'Unnamed column'}</dt>
-      <dd>{value == null ? <em className="muted">Null</em> : value === '' ? <em className="muted">Empty</em> : value}</dd>
+      <dd>{value == null ? <em className="muted">Null</em> : value === '' ? <em className="muted">Empty</em> : <AssessmentValue value={value}/>}</dd>
     </div>)}</dl> : <p>The source reference is recorded. Open the verified table to review the original fields.</p>}
   </div>;
 }
