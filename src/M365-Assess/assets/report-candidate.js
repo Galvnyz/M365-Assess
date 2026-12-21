@@ -3242,6 +3242,7 @@ function HuntBriefing({
 // Keep work groups (one base check per domain) independent of this roll-up.
 const BriefPriorities = (() => {
   const areas = {
+    methods: ['Phishing-resistant sign-in', 'Make sign-in resistant to phishing', 'Phishing sites can relay a password and MFA code in real time, and text or phone-call codes can also be intercepted. Only phishing-resistant methods stop both.'],
     admin: ['Administrator access', 'Protect administrator access', 'An attacker with an administrator account can change security settings and grant access to other accounts.'],
     signin: ['Sign-in protection', 'Strengthen sign-in protection', 'Gaps in sign-in policies can let an attacker use a stolen password to access Microsoft 365.'],
     apps: ['Application permissions and consent', 'Review application access', 'Apps can retain access to Microsoft 365 data or directory settings independently of a user session.'],
@@ -3251,7 +3252,9 @@ const BriefPriorities = (() => {
   };
   // Supplement the shared posture families with specific cross-workload checks.
   // Avoid classifying unrelated checks from the same workload by keyword.
-  const additional = new Map([['ENTRA-PERUSER-001', 'signin'], ['SPO-AUTH-001', 'signin'], ['POWERBI-AUTH-002', 'apps'], ['POWERBI-AUTH-003', 'apps'], ['ENTRA-ADMINROLE-SEPARATION-001', 'admin'], ['ENTRA-SOD-001', 'admin'], ['ENTRA-SSPR-002', 'admin'], ['CA-SIGNIN-FREQ-001', 'admin'], ['FORMS-CONFIG-001', 'external'], ['FORMS-CONFIG-002', 'external'], ['SPO-CUIACCESS-001', 'external']]);
+  const additional = new Map([
+  // One story: which MFA methods an attacker with a phished password can get past.
+  ['CA-PHISHRES-001', 'methods'], ['ENTRA-AUTHMETHOD-001', 'methods'], ['ENTRA-AUTHMETHOD-002', 'methods'], ['ENTRA-AUTHMETHOD-003', 'methods'], ['ENTRA-AUTHMETHOD-004', 'methods'], ['ENTRA-PERUSER-001', 'signin'], ['SPO-AUTH-001', 'signin'], ['POWERBI-AUTH-002', 'apps'], ['POWERBI-AUTH-003', 'apps'], ['ENTRA-ADMINROLE-SEPARATION-001', 'admin'], ['ENTRA-SOD-001', 'admin'], ['ENTRA-SSPR-002', 'admin'], ['CA-SIGNIN-FREQ-001', 'admin'], ['FORMS-CONFIG-001', 'external'], ['FORMS-CONFIG-002', 'external'], ['SPO-CUIACCESS-001', 'external']]);
   const areaIds = Object.keys(areas);
   // Foreign and internal apps with permissions that can grant administrator access.
   const tierZeroApps = new Set(['ENTRA-ENTAPP-003', 'ENTRA-ENTAPP-010']);
@@ -3259,15 +3262,31 @@ const BriefPriorities = (() => {
   const status = row => ['Fail', 'Warning', 'Review'].indexOf(row.status);
   const compare = (a = '', b = '') => a === b ? 0 : a < b ? -1 : 1;
   const base = row => ptBaseId(row.checkId) || row.setting || row.instanceId;
+  // Risk-based Conditional Access that passed, credited when the method gaps remain open.
+  const riskPolicies = [['CA-SIGNINRISK-001', 'risky sign-in'], ['CA-SIGNINRISK-002', 'risky sign-in'], ['CA-USERRISK-001', 'risky user']];
+  const weakMethods = [[/sms|text/i, 'text-message'], [/voice|phone/i, 'phone-call'], [/email/i, 'email']];
+  const list = items => items.length < 3 ? items.join(' and ') : items.slice(0, -1).join(', ') + ' and ' + items.at(-1);
+  function methods(rows, passing) {
+    const on = rows.filter(row => row.status === 'Fail' && ['ENTRA-AUTHMETHOD-001', 'ENTRA-AUTHMETHOD-002'].includes(base(row)));
+    const names = weakMethods.filter(([pattern]) => on.some(row => pattern.test(row.setting || '') || pattern.source === 'email' && base(row) === 'ENTRA-AUTHMETHOD-002')).map(([, name]) => name);
+    const weak = on.length ? 'Turn off ' + (names.length ? list(names) + ' codes' : 'weak sign-in methods') + '. ' : '';
+    const needsResistantMfa = rows.some(row => base(row) === 'CA-PHISHRES-001' && row.status === 'Fail');
+    const guidance = weak + (needsResistantMfa || weak ? 'Require phishing-resistant methods such as passkeys, Windows Hello or security keys, starting with administrators.' : 'Review how users approve sign-ins and which methods Microsoft Entra recommends first.');
+    const policy = riskPolicies.find(([id]) => passing.has(id));
+    const credit = policy && 'Your ' + policy[1] + ' policy is a good layer of protection. It challenges or blocks sign-ins that Microsoft flags as unusual. ' + 'It cannot stop a sign-in that looks normal, such as one made with a phished password and code. These settings close that gap.';
+    return {
+      guidance,
+      credit
+    };
+  }
   const byRisk = (a, b) => severity(a) - severity(b) || status(a) - status(b) || Number(b.criticalExposure === true) - Number(a.criticalExposure === true) || compare(a.checkId, b.checkId) || compare(a.setting, b.setting) || compare(a.instanceId, b.instanceId);
 
   // Only fixed text can be shared with the aggregate executive brief.
   function commonGuidance(rows, tierZero) {
     const has = code => rows.some(row => base(row) === code && row.status === 'Fail');
     if (has('ENTRA-ADMIN-004') && has('CA-MFA-ADMIN-001')) {
-      return 'Check how administrators sign in and require multifactor authentication (MFA) for every administrator role.' + (has('CA-PHISHRES-001') ? ' Prioritize phishing-resistant methods.' : '');
+      return 'Check how administrators sign in and require multifactor authentication (MFA) for every administrator role.';
     }
-    if (has('CA-PHISHRES-001')) return 'Check which administrator roles require multifactor authentication (MFA). Prioritize phishing-resistant methods for these sign-ins.';
     if (base(rows[0]) === 'ENTRA-BREAKGLASS-001') return 'Check that administrators can use emergency accounts to regain access if normal sign-in fails.';
     if (tierZero) return 'Review apps with the most powerful permissions. Confirm who owns each app and which permissions it still needs.';
     if (has('CA-LEGACYAUTH-001') && has('CA-MFA-ALL-001')) return 'Review older sign-in methods and check whether multifactor authentication (MFA) policies cover all users.';
@@ -3282,7 +3301,7 @@ const BriefPriorities = (() => {
   function timing(rows) {
     return Object.keys(briefLanes).filter(key => rows.some(r => r.effectiveLane === key)).map(key => briefLanes[key]).join(' / ');
   }
-  function describe(key, rows) {
+  function describe(key, rows, passing = new Set()) {
     rows.sort(byRisk);
     const first = rows[0];
     const peak = rows.filter(row => severity(row) === severity(first));
@@ -3293,12 +3312,14 @@ const BriefPriorities = (() => {
     const area = areas[key];
     const grouped = !!area && rows.length > 1;
     const label = grouped ? area[0] : first.setting || first.checkId;
-    const common = commonGuidance(rows, tierZero);
+    const advice = key === 'methods' ? methods(rows, passing) : null;
+    const common = advice?.guidance || commonGuidance(rows, tierZero);
     const guidance = common || 'Start with “' + (first.setting || first.checkId) + '”. Compare the current setting with the recommendation.';
     return {
       key,
       label,
       guidance,
+      credit: advice?.credit,
       rows,
       ids: rows.map(r => r.instanceId),
       breakdown: breakdown(rows),
@@ -3318,7 +3339,10 @@ const BriefPriorities = (() => {
   function difference(a, b) {
     return a.rank.findIndex((value, i) => value !== b.rank[i]);
   }
-  function rank(rows) {
+  // All findings supply the passing controls that a group can credit.
+  function rank(rows, all = []) {
+    const open = new Set(all.filter(row => row.status !== 'Pass').map(base));
+    const passing = new Set(all.filter(row => row.status === 'Pass').map(base).filter(id => !open.has(id)));
     const buckets = new Map();
     for (const row of rows) {
       const id = base(row);
@@ -3326,12 +3350,14 @@ const BriefPriorities = (() => {
       if (!buckets.has(key)) buckets.set(key, []);
       buckets.get(key).push(row);
     }
-    return [...buckets].map(([key, list]) => describe(key, list)).sort((a, b) => {
+    return [...buckets].map(([key, list]) => describe(key, list, passing)).sort((a, b) => {
       const index = difference(a, b);
       return index < 0 ? compare(a.key, b.key) : a.rank[index] - b.rank[index];
     });
   }
   function reason(group, next) {
+    // Explain the risk, not the ranking arithmetic, for this one-story group.
+    if (group.key === 'methods') return 'Phishing kits that relay MFA codes in real time are widely used against Microsoft 365. ' + 'These settings decide whether a stolen password and a relayed code are enough to get in.';
     if (group.pinned) return (group.email === 'major' ? 'The briefing highlights email earlier when sender authentication fails or several records need attention.' : 'The briefing highlights email settings because one review can cover several domains.') + ' The action plan keeps the original timing for each check.';
     if (!next) return group.distinct ? 'The highest severity comes from ' + briefCheckCount(group.distinct) + ' with a failure or warning.' : 'The highest severity comes from a check awaiting manual review.';
     const index = difference(group, next);
@@ -3491,6 +3517,7 @@ function BriefPriority({
     label,
     level
   } = group;
+  const inHeadline = leadShown && index === 0;
   return /*#__PURE__*/React.createElement("article", {
     className: "brief-risk"
   }, /*#__PURE__*/React.createElement("details", {
@@ -3513,7 +3540,7 @@ function BriefPriority({
     name: "down"
   }))), /*#__PURE__*/React.createElement("div", {
     className: "brief-reason"
-  }, group.grouped && (!leadShown || index !== 0) && /*#__PURE__*/React.createElement("p", null, group.guidance), /*#__PURE__*/React.createElement(BriefChecks, {
+  }, group.credit && !inHeadline && /*#__PURE__*/React.createElement("p", null, group.credit), group.grouped && !inHeadline && /*#__PURE__*/React.createElement("p", null, group.guidance), /*#__PURE__*/React.createElement(BriefChecks, {
     rows,
     openFinding,
     showCurrent: !!group.showCurrent
@@ -3623,10 +3650,10 @@ const ReportBriefing = (() => {
     const visible = model.open.filter(r => !r.hidden);
     const lane = ['now', 'soon', 'later'].find(l => visible.some(r => r.effectiveLane === l));
     const selected = ranked(visible.filter(r => r.effectiveLane === lane));
-    const rankedGroups = BriefPriorities.rank(selected);
+    const rankedGroups = BriefPriorities.rank(selected, rows);
     // Email DNS gaps form one group drawn from every lane (see BriefPriorities).
     const isEmail = r => BriefPriorities.isEmail(r.checkId);
-    const order = BriefPriorities.place(BriefPriorities.rank(selected.filter(r => !isEmail(r))), BriefPriorities.email(ranked(visible.filter(isEmail))));
+    const order = BriefPriorities.place(BriefPriorities.rank(selected.filter(r => !isEmail(r)), rows), BriefPriorities.email(ranked(visible.filter(isEmail))));
     const priorities = order.slice(0, 3);
     // Explain each place against the next ranked group, skipping a placed email group.
     const after = order.map((group, i) => order.slice(i + 1).find(next => !next.pinned));
@@ -3974,7 +4001,7 @@ function Briefing({
     className: "eyebrow"
   }, "Top priority"), /*#__PURE__*/React.createElement("span", null, briefCheckCount(lead.ids.length), " · ", lead.breakdown)) : /*#__PURE__*/React.createElement("p", {
     className: "eyebrow"
-  }, "Executive briefing"), /*#__PURE__*/React.createElement("h1", null, lead ? lead.headline : !totals.total ? 'No configuration checks recorded' : hidden ? 'All open work is hidden' : incomplete ? 'Review assessment coverage' : 'No configuration actions open'), lead?.grouped ? /*#__PURE__*/React.createElement("p", null, lead.guidance) : first ? /*#__PURE__*/React.createElement("p", null, verb[first.status], " · ", first.severity || 'Unrated', " severity · ", first.domain || first.section, ".", ' ', first.remediation && first.remediation.length <= 170 ? first.remediation : 'Review the observations and recommended settings.') : /*#__PURE__*/React.createElement("p", null, totals.scored ? totals.counts.Pass + ' of ' + totals.scored + ' scored checks passed.' : 'No observed pass rate is available.', ' ', collection.scope), /*#__PURE__*/React.createElement("div", {
+  }, "Executive briefing"), /*#__PURE__*/React.createElement("h1", null, lead ? lead.headline : !totals.total ? 'No configuration checks recorded' : hidden ? 'All open work is hidden' : incomplete ? 'Review assessment coverage' : 'No configuration actions open'), lead?.credit && /*#__PURE__*/React.createElement("p", null, lead.credit), lead?.grouped ? /*#__PURE__*/React.createElement("p", null, lead.guidance) : first ? /*#__PURE__*/React.createElement("p", null, verb[first.status], " · ", first.severity || 'Unrated', " severity · ", first.domain || first.section, ".", ' ', first.remediation && first.remediation.length <= 170 ? first.remediation : 'Review the observations and recommended settings.') : /*#__PURE__*/React.createElement("p", null, totals.scored ? totals.counts.Pass + ' of ' + totals.scored + ' scored checks passed.' : 'No observed pass rate is available.', ' ', collection.scope), /*#__PURE__*/React.createElement("div", {
     className: "flex"
   }, /*#__PURE__*/React.createElement("button", {
     className: "btn primary",

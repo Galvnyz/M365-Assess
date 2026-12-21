@@ -155,6 +155,8 @@ The chart counts visible open checks in the first active lane. Select the center
 
 Related checks across workloads share one priority, such as administrator access, sign-in protection or application permissions and consent. Checks outside a recognized area stay grouped by domain and base check ID. The highest-ranked group supplies the headline.
 
+**Phishing-resistant sign-in** groups checks for administrator MFA, text, phone and email codes, Microsoft Authenticator protections and system-preferred MFA. The guidance names weak methods that are still on. If a risky sign-in or risky user policy passes, the report explains what it protects against and what phishing risks remain.
+
 **Where to start** lists up to three groups. Email records are grouped across timings, so a group may include **Next** or **Later** checks outside the chart. Expand a group and select **Plan these checks** to work on just that group. **Show full plan** clears the selection. The critical checks below the groups count only open checks in the featured lane.
 
 **How was this ranked?** explains the ranking. The report compares the highest severity in each group. At that severity, a measured failure or warning takes precedence over manual review alone. It then considers, in order, a measured check on the critical exposure list, the number of distinct failed or warning checks, Tier 0 app permissions, and a failure before a warning. Repeated observations of one base check count once. A stable group ID resolves exact ties. The briefing can highlight email issues earlier while preserving the action plan timing.

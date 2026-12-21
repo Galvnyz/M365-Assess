@@ -465,3 +465,49 @@ test('B01 — email DNS gaps rank as one priority from every lane: second for sp
   assert.match(alone.get('.brief-scope').textContent,/2 checks · 1 failure · 1 warning/);
   assert.match(alone.get('.brief-story .primary').textContent,/Review 2 email authentication and delivery checks/);
 });
+
+test('B01 — phishable MFA methods form one sign-in priority that credits a passing risk policy once', async t => {
+  const data = fixture();
+  data.assessmentDecisions = null;
+  const row = (checkId,status,setting = checkId,extras = {}) =>
+    ({checkId,setting,status,severity:'critical',lane:'now',domain:'Identity',...extras});
+  const gaps = [row('CA-PHISHRES-001.1','Fail','Phishing-Resistant MFA for Admins'),
+    row('ENTRA-AUTHMETHOD-001.1','Fail','SMS Authentication'),row('ENTRA-AUTHMETHOD-001.2','Fail','Voice Call Authentication'),
+    row('ENTRA-AUTHMETHOD-002.1','Pass','Email OTP Authentication'),row('ENTRA-AUTHMETHOD-004.1','Fail','System-Preferred MFA'),
+    row('CA-MFA-ADMIN-001.1','Fail')];
+  data.findings = [...gaps,row('CA-SIGNINRISK-001.1','Pass'),row('CA-USERRISK-001.1','Pass')];
+  const {doc,get,ReportModel,ReportBriefing} = await candidate(t,data,'#briefing');
+  const view = ReportBriefing.project(ReportModel.create(data));
+  assert.deepEqual(Array.from(view.priorities,g => g.key),['methods','admin']);
+  assert.equal(view.priorities[0].distinct,3);
+  assert.equal(get('.brief-story h1').textContent,'Make sign-in resistant to phishing');
+  const story = get('.brief-story').textContent;
+  assert.match(story,/Your risky sign-in policy is a good layer.*phished password and code/);
+  assert.match(story,/Turn off text-message and phone-call codes\. Require phishing-resistant methods/);
+  assert.doesNotMatch(story,/email codes/);
+  const card = doc.querySelectorAll('.brief-risk')[0];
+  assert.equal(card.querySelector('.brief-name strong').textContent,'Phishing-resistant sign-in');
+  assert.match(card.querySelector('.brief-reason').textContent,/relay MFA codes in real time/);
+  // The verdict already credits the policy, so the first card does not repeat it.
+  assert.doesNotMatch(card.querySelector('.brief-reason').textContent,/good layer/);
+  assert.equal(card.querySelectorAll('.brief-evidence button').length,4);
+
+  // No credit when the risk policy is itself open; the credit moves to the card when it is not the lead.
+  data.findings = [...gaps,row('CA-SIGNINRISK-001.1','Fail'),row('CA-USERRISK-001.1','Pass')];
+  const open = await candidate(t,data,'#briefing');
+  assert.match(open.get('.brief-story').textContent,/Your risky user policy is a good layer/);
+  data.findings = [...gaps.slice(1,3),row('ENTRA-ENTAPP-010.1','Fail'),row('ENTRA-ENTAPP-003.1','Fail'),
+    row('CA-SIGNINRISK-002.1','Pass')];
+  const second = await candidate(t,data,'#briefing');
+  const cards = second.doc.querySelectorAll('.brief-risk');
+  assert.equal(cards[1].querySelector('.brief-name strong').textContent,'Phishing-resistant sign-in');
+  assert.match(cards[1].querySelector('.brief-reason').textContent,/risky sign-in policy is a good layer/);
+  assert.doesNotMatch(second.get('.brief-story').textContent,/good layer/);
+
+  // A failed block and an unverified policy cannot earn credit for risk protection.
+  data.findings = [...gaps,row('CA-SIGNINRISK-002.1','Fail'),row('CA-USERRISK-001.1','Unknown')];
+  const limited = await candidate(t,data,'#briefing');
+  assert.doesNotMatch(limited.get('.brief-story').textContent,/good layer/);
+  assert.doesNotMatch(limited.get('.brief-priorities').textContent,/good layer/);
+  assert.match(limited.get('.brief-priorities').textContent,/Plan these checks/);
+});
