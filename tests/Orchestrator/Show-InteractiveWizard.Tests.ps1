@@ -78,6 +78,7 @@ Describe 'Show-InteractiveWizard - non-interactive paths' {
             $options = Invoke-TestSiteWizard -Responses '',''
             $options.SharePointReview | Should -BeTrue
             $options.Keys | Should -Not -Contain SharePointSelectSites
+            $options.Keys | Should -Not -Contain SharePointInspectAll
             $options.Keys | Should -Not -Contain SharePointInspectSites
             $options.Keys | Should -Not -Contain SharePointSiteUrl
             $options.Keys | Should -Not -Contain SharePointSiteId
@@ -90,22 +91,43 @@ Describe 'Show-InteractiveWizard - non-interactive paths' {
             $options.SharePointSelectSites | Should -BeTrue
             $options.SharePointResolveAccess | Should -BeTrue
             $options.SharePointReadSitePolicy | Should -BeTrue
+            $options.Keys | Should -Not -Contain SharePointInspectAll
             $options.Keys | Should -Not -Contain SharePointInspectSites
             $options.Keys | Should -Not -Contain SharePointSiteUrl
             $options.Keys | Should -Not -Contain SharePointSiteId
             $script:siteDisplay | Should -Match 'Pick sites after inventory'
         }
 
+        It 'requires an explicit A to inspect all eligible sites with optional owner and policy checks' {
+            $options = Invoke-TestSiteWizard -Responses ' a ','y','y'
+            $options.SharePointInspectAll | Should -BeTrue
+            $options.SharePointReview | Should -BeTrue
+            $options.SharePointResolveAccess | Should -BeTrue
+            $options.SharePointReadSitePolicy | Should -BeTrue
+            $options.Keys | Should -Not -Contain SharePointInspectSites
+            $options.Keys | Should -Not -Contain SharePointSelectSites
+            $options.Keys | Should -Not -Contain SharePointSiteUrl
+            $options.Keys | Should -Not -Contain SharePointSiteId
+            $script:siteDisplay | Should -Match 'SharePoint: Inspect all eligible sites'
+            $script:siteDisplay | Should -Match 'strongest signs of oversharing first'
+            $script:siteDisplay | Should -Match 'one batch of up to 25 sites at a time'
+            $script:siteDisplay | Should -Match 'Each batch has a default limit of 500 items, 1000 requests or 120 seconds'
+            $script:siteDisplay | Should -Match 'more requests'
+            $script:siteDisplay | Should -Match 'without reading file contents'
+        }
+
         It 'accepts an automatic inspection count of <Count> without site identifiers' -ForEach @(
-            @{ Count = 1 }, @{ Count = 5 }, @{ Count = 25 }
+            @{ Count = 1 }, @{ Count = 5 }, @{ Count = 25 }, @{ Count = 26 }, @{ Count = 1000 }
         ) {
             $options = Invoke-TestSiteWizard -Responses "$Count",'n','n'
             $options.SharePointInspectSites | Should -BeOfType [int]
             $options.SharePointInspectSites | Should -Be $Count
+            $options.Keys | Should -Not -Contain SharePointInspectAll
             $options.Keys | Should -Not -Contain SharePointSelectSites
             $options.Keys | Should -Not -Contain SharePointSiteUrl
             $options.Keys | Should -Not -Contain SharePointSiteId
-            $script:siteDisplay | Should -Match "Automatic inspection \(site limit $Count\)"
+            $script:siteDisplay | Should -Match "Inspect up to $Count eligible sites"
+            $script:siteDisplay | Should -Match 'one batch of up to 25 sites at a time'
         }
 
         It 'preserves literal spaces, escaped spaces and composite IDs in the explicit selection' {
@@ -117,6 +139,7 @@ Describe 'Show-InteractiveWizard - non-interactive paths' {
             $options.SharePointResolveAccess | Should -BeTrue
             $options.SharePointReadSitePolicy | Should -BeTrue
             $options.Keys | Should -Not -Contain SharePointSelectSites
+            $options.Keys | Should -Not -Contain SharePointInspectAll
             $options.Keys | Should -Not -Contain SharePointInspectSites
             $script:siteDisplay | Should -Match 'Selected sites \(3\)'
             $script:siteDisplay | Should -Not -Match 'Project Atlas|Private%20Research|11111111-1111'
@@ -131,12 +154,13 @@ Describe 'Show-InteractiveWizard - non-interactive paths' {
         It 're-prompts for invalid or excessive input and uses only the corrected selection' {
             $tooMany = (@('https://contoso.sharepoint.com/sites/Finance') * 25 + $script:siteOne) -join ' '
             $site = 'https://contoso.sharepoint.com/'
-            $options = Invoke-TestSiteWizard -Responses '0','26','http://contoso.sharepoint.com',$tooMany,$site,'n','y'
+            $options = Invoke-TestSiteWizard -Responses '0','-1','1.5','2147483648','http://contoso.sharepoint.com',$tooMany,$site,'n','y'
             $options.SharePointSiteUrl | Should -Be @($site)
             $options.SharePointReadSitePolicy | Should -BeTrue
             $options.Keys | Should -Not -Contain SharePointSiteId
+            $options.Keys | Should -Not -Contain SharePointInspectAll
             $options.Keys | Should -Not -Contain SharePointInspectSites
-            $script:siteDisplay | Should -Match 'Select at most 25 sites'
+            $script:siteDisplay | Should -Match 'Paste at most 25 site URLs or IDs'
         }
     }
 

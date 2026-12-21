@@ -27,6 +27,10 @@ const users = [
   user('Gone', {AccountEnabled:'False', LicenseCount:'2'}),
   user('Guest', {UserType:'Guest', ExternalUserState:'PendingAcceptance', LicenseCount:'0'}),
   user('Admin'),
+  user('Year', {LastActivityDateTime:'2024-11-01T00:00:00Z'}),
+  user('Month', {LastActivityDateTime:'2025-12-01T00:00:00Z'}),
+  user('Cleaned', {AccountEnabled:'False', LicenseCount:'0'}),
+  user('Vendor', {UserType:'Guest', UserPrincipalName:'pat_oldmsp.example#EXT#@tenant.onmicrosoft.com', LastActivityDateTime:''}),
 ];
 function table(sourceId, fileName, headers, rows) {
   return {sourceId, fileName, headers, rows, rowCount:rows.length, availability:'Available', section:'Inventory', collector:fileName,
@@ -63,9 +67,18 @@ test('I01 · records keep source ordinals and ignore prototype-shaped headers', 
 
 test('I02 · account signals use the assessment date and never infer from missing sign-in data', () => {
   const rows = accounts(fixture());
-  assert.deepEqual(hits(rows, 90, 'inactive'), ['Idle']);
-  assert.deepEqual(hits(rows, 30, 'inactive').sort(), ['Idle']);
-  assert.deepEqual(hits(rows, 90, 'never'), ['Never']);
+  assert.deepEqual(hits(rows, 90, 'idle90'), ['Idle']);
+  assert.deepEqual(hits(rows, 90, 'idle365'), ['Year']);
+  assert.deepEqual(hits(rows, 90, 'idle30'), ['Month']);
+  assert.deepEqual(hits(rows, 90, 'idle60'), []);
+  assert.deepEqual(hits(rows, 90, 'never').sort(), ['Never', 'Vendor']);
+  assert.deepEqual(hits(rows, 90, 'disabledClean'), ['Cleaned']);
+  const needs = days => acc.signals(days).filter(s => s[4]).map(s => s[0]);
+  assert.ok(needs(90).includes('idle90') && !needs(90).includes('idle60'));
+  assert.ok(needs(30).includes('idle30'));
+  assert.equal(acc.signals(90).find(s => s[0] === 'idle365')[5], 'critical');
+  assert.equal(rows.find(r => r.DisplayName === 'Vendor').$guestOrg, 'oldmsp.example');
+  assert.equal(rows.find(r => r.DisplayName === 'Guest').$guestOrg, '');
   assert.deepEqual(hits(rows, 90, 'pending'), ['Guest']);
   assert.deepEqual(hits(rows, 90, 'disabledLicensed'), ['Gone']);
   assert.deepEqual(hits(rows, 90, 'disabledAdmin'), ['Gone']);
@@ -73,7 +86,7 @@ test('I02 · account signals use the assessment date and never infer from missin
   assert.equal(rows.find(r => r.DisplayName === 'Idle').$idle, 167);
   assert.equal(rows.find(r => r.DisplayName === 'Never').$mfa, 'No record');
   const blind = accounts(fixture([], users.map(cells => cells.map((v, i) => userHeaders[i] === 'SignInDataStatus' ? 'Unavailable' : v))));
-  assert.deepEqual(hits(blind, 90, 'inactive'), []);
+  assert.ok(['idle30','idle60','idle90','idle180','idle365'].every(id => !hits(blind, 90, id).length));
   assert.deepEqual(hits(blind, 90, 'never'), []);
 });
 

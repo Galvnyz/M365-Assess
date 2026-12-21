@@ -188,6 +188,17 @@ Describe 'Invoke-M365Assessment - SharePoint site selection' {
         $preview | Should -Match 'No connections made'
     }
 
+    It 'previews all sites or a count over 25, with limits per automatic batch' {
+        $preview = Invoke-M365Assessment @spoPreviewParameters -SharePointInspectAll -SharePointBatchSize 10 -NonInteractive 6>&1 | Out-String
+        $preview | Should -Match 'all eligible discovered sites'
+        $preview | Should -Match 'higher sharing risk first'
+        $preview | Should -Match '10 sites per batch'
+        $preview | Should -Match 'No connections made'
+        $preview = Invoke-M365Assessment @spoPreviewParameters -SharePointInspectSites 100 6>&1 | Out-String
+        $preview | Should -Match 'up to 100 discovered sites'
+        $preview | Should -Match '25 sites per batch'
+    }
+
     It 'previews a targeted URL without disclosing the supplied path' {
         $preview = Invoke-M365Assessment @spoPreviewParameters -SharePointSiteUrl 'https://example.sharepoint.com/sites/PrivateProject' 6>&1 | Out-String
         $preview | Should -Match '1 selected site'
@@ -199,7 +210,12 @@ Describe 'Invoke-M365Assessment - SharePoint site selection' {
         { Invoke-M365Assessment @spoPreviewParameters -SharePointInspectSites 5 -SharePointSiteUrl $url } | Should -Throw '*one site selection*'
         { Invoke-M365Assessment @spoPreviewParameters -SharePointInspectSites 5 -SharePointSelectSites } | Should -Throw '*one site selection*'
         { Invoke-M365Assessment @spoPreviewParameters -SharePointSelectSites -NonInteractive } | Should -Throw '*interactive console*'
-        { Invoke-M365Assessment @spoPreviewParameters -SharePointInspectSites 26 } | Should -Throw
+        { Invoke-M365Assessment @spoPreviewParameters -SharePointInspectSites 0 } | Should -Throw
+        { Invoke-M365Assessment @spoPreviewParameters -SharePointInspectAll -SharePointBatchSize 26 } | Should -Throw
+        { Invoke-M365Assessment @spoPreviewParameters -SharePointBatchSize 10 } | Should -Throw '*BatchSize*'
+        { Invoke-M365Assessment @spoPreviewParameters -SharePointInspectAll -SharePointInspectSites 2 } | Should -Throw '*one site selection*'
+        { Invoke-M365Assessment @spoPreviewParameters -SharePointInspectAll -SharePointSiteUrl $url } | Should -Throw '*one site selection*'
+        { Invoke-M365Assessment @spoPreviewParameters -SharePointInspectAll -SharePointSelectSites } | Should -Throw '*one site selection*'
         { Invoke-M365Assessment @spoPreviewParameters -SharePointSiteUrl ($url + '?secret') } | Should -Throw '*HTTPS site URL*'
         { Invoke-M365Assessment @spoPreviewParameters -SharePointIncludeFiles } | Should -Throw '*Select sites*'
     }

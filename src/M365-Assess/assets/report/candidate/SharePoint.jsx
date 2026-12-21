@@ -6,9 +6,12 @@ function SpoRecord({row,navigate}) {
   return <button className="shell-link" onClick={()=>navigate('assessment',{tab:'sources',...row.ref})}>
     Record {row.ref.ordinal}<span className="sr"> · {row.Source || row.Kind}</span> →</button>;
 }
+const isSpoScanSummary=row=>row.Kind==='Coverage' && row.Source==='Site scan';
 function SpoSources({model,review,refresh,navigate}) {
   const [message,tell]=useState('');
   const {tables,notes,unmatched,excluded}=review;
+  const scan=notes.find(isSpoScanSummary);
+  const notices=scan ? notes.filter(row=>!isSpoScanSummary(row)) : notes;
   const summary=useMemo(()=>{
     const counts=new Map();
     const table=tables.find(t=>t.src.fileName===SharePointReview.names[1]);
@@ -33,6 +36,10 @@ function SpoSources({model,review,refresh,navigate}) {
     } catch(e) {tell(e.message);}
   }
   return <>
+    {scan && <div className="spo-note">
+      <h3>Site scan · {scan.Status}</h3>
+      <p>{scan.Reason} {scan.NextStep} <SpoRecord row={scan} navigate={navigate}/></p>
+    </div>}
     {tables.map(({src,local,rows,error})=><div key={src.sourceId} className="spo-source">
       <strong>{src.fileName}</strong>
       {rows ? <>{rows.length} records · {src.status}
@@ -47,9 +54,9 @@ function SpoSources({model,review,refresh,navigate}) {
       {summary.map(([key,n])=><p key={key}><b>{n.toLocaleString()}</b> · {key}</p>)}
     </details>}
     {!!(unmatched || excluded) && <p>{unmatched} unmatched or concealed records · {excluded} deleted or personal records excluded.</p>}
-    {notes.slice(0,20).map((row,i)=><div key={i} className="spo-source"><b>{row.Status}</b>{row.Reason} {row.NextStep}
+    {notices.slice(0,20).map((row,i)=><div key={i} className="spo-source"><b>{row.Status}</b>{row.Reason} {row.NextStep}
       <SpoRecord {...{row,navigate}}/></div>)}
-    {notes.length>20 && <p>{notes.length-20} additional notices in the original review records.</p>}
+    {notices.length>20 && <p>{notices.length-20} additional notices in the original review records.</p>}
   </>;
 }
 // Scope decisions to a single permission. A new role, audience, grant or
@@ -229,9 +236,16 @@ function SpoSite({site,props,view}) {
   const onOff=v=>/^(true|enabled)$/i.test(v)?'On':/^(false|disabled)$/i.test(v)?'Off':'Unverified';
   const metrics=Object.entries(SharePointReview.counts).filter(([k])=>site.flags[k]!=null);
   const show=site.rows.filter(row=>row.Kind!=='Change');
+  const scan=site.coverage.find(row=>row.ScopeType==='Site' && row.ReviewPriority && row.ReviewReason);
   return <section className="card spo-detail" aria-label="Site review">
     <div className="ex-between"><h2>{site.title}</h2><span className="spo-priority" data-level={reason.lane}>{spoLanes[reason.lane]}</span></div>
     <p>{[site.type,site.privacy,site.label,site.owner || site.access.owners.title,reason.dateLabel].filter(Boolean).join(' · ')}</p>
+    {scan && <div className="spo-note">
+      <strong>Scan priority · {scan.ReviewPriority}</strong>
+      {scan.BatchNumber && <> · Batch {scan.BatchNumber}</>}
+      {scan.ScanOrder && <> · Scan order {scan.ScanOrder}</>}
+      <p>{scan.ReviewReason} Priority determines the inspection order. It does not confirm oversharing. <SpoRecord row={scan} navigate={navigate}/></p>
+    </div>}
     <SpoOwnerPanel {...{site,navigate}}/>
     {view==='changes' && <div className="spo-block"><h3>Changes in recorded access</h3>
       {site.changes.slice(0,limit).map((row,i)=><div key={i}><b>{({ContextChanged:'Context changed',CoverageChanged:'Coverage changed',NotComparable:'Not comparable'})[row.Status] || row.Status}</b> · {row.Dimension || 'Grant'} · {row.Reason} {row.NextStep}
@@ -331,7 +345,8 @@ function SharePointPage(props) {
   const tags=[...new Set(sites.flatMap(s=>s.tags))].sort();
   const reasons=new Map(sites.flatMap(s=>s.reason.map(r=>[r.code,r.title])));
   const usageOnly=sites.some(s=>s.inventory?.InventoryStatus==='UsageOnly');
-  const partial=review.unmatched || notes.length || tables.some(t=>t.src.status!=='Complete' || !t.rows) ||
+  const partial=review.unmatched || notes.some(row=>!isSpoScanSummary(row) || row.Status!=='Complete') ||
+    tables.some(t=>t.src.status!=='Complete' || !t.rows) ||
     sites.some(s=>s.inventory?.InventoryStatus==='Partial' || s.coverage.length>0);
   const views={sites:'Sites',audience:'By audience',coverage:'Coverage',changes:'Changes'};
   const choose=key=>update({spoView:key,spoIndex:page,spoScope:(changes!==(key==='changes'))?'all':scope});
@@ -351,7 +366,8 @@ function SharePointPage(props) {
       <SpoSources {...{model,review,refresh,navigate}}/>
       <p>Organization-wide settings describe how sharing is allowed. To see who has access, review permissions for individual sites.</p>
       <details><summary>How to collect site permissions</summary>
-        <p>Run <code>-Section Collaboration -SharePointReview</code> for site inventory. Use <code>-SharePointSelectSites</code> to pick sites by number or <code>-SharePointInspectSites 5</code> to inspect up to five automatically. You can also specify <code>-SharePointSiteUrl</code> or import local exports with <code>-SharePointReportPath</code>. Add <code>-SharePointResolveAccess</code> to verify owner accounts and expand observed groups.</p>
+        <p>Run <code>-Section Collaboration -SharePointReview</code> for site inventory. Use <code>-SharePointInspectAll</code> to inspect all eligible sites in batches or <code>-SharePointInspectSites 5</code> for up to five sites. Both start with the strongest signs of oversharing.</p>
+        <p>Use <code>-SharePointSelectSites</code> to pick sites by number, specify <code>-SharePointSiteUrl</code> or import local exports with <code>-SharePointReportPath</code>. Add <code>-SharePointResolveAccess</code> to verify owner accounts and expand observed groups.</p>
         <p>{SpoSharing.guidance}</p>
       </details>
     </div>}

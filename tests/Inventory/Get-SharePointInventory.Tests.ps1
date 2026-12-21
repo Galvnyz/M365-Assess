@@ -85,6 +85,25 @@ Describe 'Get-SharePointInventory' {
         $spoMock.Calls.Count | Should -Be 2
     }
 
+    It 'retains optional sharing events only for a valid report and never invents missing values' {
+        $record = $spoMock.Report[0]
+        $record | Add-Member -NotePropertyMembers @{
+            'Anonymous Link Count' = '14'
+            'Company Link Count' = '0'
+            'Secure Link For Guest Count' = '-1'
+            'External Sharing' = 'Anyone'
+        }
+        $row = & $inventoryPath
+        $row.AnonymousLinkCount | Should -Be 14
+        $row.CompanyLinkCount | Should -Be 0
+        $row.GuestLinkCount | Should -BeNullOrEmpty
+        $row.ExternalSharing | Should -Be 'Anyone'
+        $record.'Report Period' = '30'
+        $row = & $inventoryPath -WarningAction SilentlyContinue
+        $row.AnonymousLinkCount | Should -BeNullOrEmpty
+        $row.ExternalSharing | Should -BeNullOrEmpty
+    }
+
     It 'uses only a configurable usage window with delegated auth and exports the same schema' {
         $spoMock.Context.AuthType = 'Delegated'
         $spoMock.Report[0].'Report Period' = '90'

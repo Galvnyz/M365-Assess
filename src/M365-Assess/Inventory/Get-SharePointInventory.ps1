@@ -98,6 +98,10 @@ function Get-SpoInventoryRowTemplate {
         FileCount            = $null
         ActiveFileCount      = $null
         PageViewCount        = $null
+        AnonymousLinkCount   = $null
+        CompanyLinkCount     = $null
+        GuestLinkCount       = $null
+        ExternalSharing      = $null
         LastActivityDate     = $null
         SiteType             = $null
         TenantId             = $tenantId
@@ -328,6 +332,22 @@ foreach ($record in $usage) {
         $row.ActivitySource = 'SharePointSiteUsageDetail'
         $row.ActiveFileCount = $record.'Active File Count'
         $row.PageViewCount = $record.'Page View Count'
+        # Optional usage fields count sharing events. A missing column is
+        # unknown, and even a positive count cannot establish a current grant.
+        if (!$concealed) {
+            $eventFields = @{
+                AnonymousLinkCount = 'Anonymous Link Count'
+                CompanyLinkCount = 'Company Link Count'
+                GuestLinkCount = 'Secure Link For Guest Count'
+            }
+            foreach ($field in $eventFields.Keys) {
+                $n = [string]$record.($eventFields[$field])
+                if ($n -match '^[0-9]{1,15}\z') { $row.$field = [long]$n }
+            }
+            $sharing = [string]$record.'External Sharing'
+            if ($sharing -in 'Anyone','ExternalUserAndGuestSharing','ExternalUserSharingOnly','ExistingExternalUserSharingOnly',
+                'Enabled','On','True','Disabled','Off','False') { $row.ExternalSharing = $sharing }
+        }
     }
     $row.StorageUsedMB = ConvertTo-SpoInventorySize -Bytes $record.'Storage Used (Byte)'
     $row.StorageAllocatedMB = ConvertTo-SpoInventorySize -Bytes $record.'Storage Allocated (Byte)'

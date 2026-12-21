@@ -10667,10 +10667,15 @@ function InventoryTable({
   detail,
   toolbar,
   exportExtra,
-  initial
+  initial,
+  picked: shared,
+  onPick
 }) {
   const [query, setQuery] = useState('');
-  const [picked, setPicked] = useState(() => initial?.signals || []);
+  // A parent can own the quick filters so its summary tiles and these chips stay in step.
+  const [own, setOwn] = useState(() => initial?.signals || []);
+  const picked = shared ?? own;
+  const setPicked = onPick ?? setOwn;
   const [filters, setFilters] = useState({});
   const [sort, setSort] = useState(null);
   const [page, setPage] = useState(0);
@@ -10678,7 +10683,8 @@ function InventoryTable({
   const [open, setOpen] = useState(null);
   const [hidden, setHidden] = useState(() => columns.filter(c => c.hidden).map(c => c.key));
   const visibleColumns = columns.filter((c, i) => i === 0 || !hidden.includes(c.key));
-  const counts = useMemo(() => signals.map(([id, label, test]) => [id, label, rows.filter(test).length]), [rows, signals]);
+  // Signals marked as summary-only filter the table but are offered by the parent's tiles, not as chips.
+  const counts = useMemo(() => signals.filter(sig => !sig[4]).map(([id, label, test, level]) => [id, label, rows.filter(test).length, level]), [rows, signals]);
   const choices = useMemo(() => Object.fromEntries(facets.map(f => {
     const values = new Map();
     for (const row of rows) {
@@ -10694,7 +10700,8 @@ function InventoryTable({
     if (sort) {
       const column = columns.find(c => c.key === sort.key);
       const cmp = ReportInventory.compare(column?.type);
-      if (column) out.sort((a, b) => cmp(ReportInventory.value(column, a), ReportInventory.value(column, b)) * (sort.desc ? -1 : 1));
+      const key = column?.sortValue || (row => ReportInventory.value(column, row));
+      if (column) out.sort((a, b) => cmp(key(a), key(b)) * (sort.desc ? -1 : 1));
     }
     return out;
   }, [rows, query, picked, filters, sort, columns, facets, signals]);
@@ -10718,9 +10725,10 @@ function InventoryTable({
     className: "inv-signals",
     role: "group",
     "aria-label": title + ' quick filters'
-  }, counts.map(([id, label, n]) => /*#__PURE__*/React.createElement("button", {
+  }, counts.map(([id, label, n, level]) => /*#__PURE__*/React.createElement("button", {
     key: id,
     className: "inv-chip",
+    "data-level": level,
     "aria-pressed": picked.includes(id),
     disabled: !n && !picked.includes(id),
     onClick: () => toggle(id)
@@ -10982,8 +10990,47 @@ reportViews.inventory = InventoryPage;
 // Decisions are private working-copy state: finalized copies drop them.
 const accountDecisions = ['Keep', 'Disable', 'Remove', 'Investigate'];
 const accountDayChoices = [30, 60, 90, 180, 365];
+// Inactivity bands, longest first. Severity rises with time since the last sign-in.
+const accountTiers = [{
+  days: 365,
+  label: '365+ days',
+  level: 'critical'
+}, {
+  days: 180,
+  label: '180–364 days',
+  level: 'high'
+}, {
+  days: 90,
+  label: '90–179 days',
+  level: 'medium'
+}, {
+  days: 60,
+  label: '60–89 days',
+  level: 'low'
+}, {
+  days: 30,
+  label: '30–59 days',
+  level: 'info'
+}];
 const ReportAccounts = (() => {
   const lower = v => ReportAssessment.text(v).trim().toLowerCase();
+  // Guest UPNs look like name_home.example#EXT#@tenant; the home domain follows the last underscore.
+  function guestOrg(row) {
+    if (!/^guest$/i.test(row.UserType)) return '';
+    const local = lower(row.UserPrincipalName).split('#ext#')[0];
+    const at = local.lastIndexOf('_');
+    return local.includes('#') || at < 0 ? '' : local.slice(at + 1);
+  }
+  function tier(row) {
+    if (!row.$enabled || !row.$known) return null;
+    if (row.$last == null) return row.$age == null || row.$age > 30 ? {
+      days: Infinity,
+      label: 'Never signed in',
+      level: 'high',
+      never: true
+    } : null;
+    return accountTiers.find(t => row.$idle >= t.days) || null;
+  }
   const keyOf = row => row.ObjectId ? 'id:' + lower(row.ObjectId) : 'upn:' + lower(row.UserPrincipalName);
   function reviews(overrides) {
     const out = {};
@@ -11032,21 +11079,26 @@ const ReportAccounts = (() => {
         $mfa: !mfaKnown ? 'Not loaded' : !m ? 'No record' : /^true$/i.test(m.IsMfaRegistered) ? 'Registered' : /^false$/i.test(m.IsMfaRegistered) ? 'Not registered' : 'Unknown',
         $mfaRow: m || null,
         $roles: assigned,
-        $devices: devices.get(upn) || []
+        $devices: devices.get(upn) || [],
+        $guestOrg: guestOrg(row)
       });
+    }).map(row => {
+      row.$tier = tier(row);
+      return row;
     });
   }
   // [id, label, test, explanation, needs review]
   function signals(days) {
     const member = r => /^member$/i.test(r.UserType);
     const older = (r, n) => r.$age == null || r.$age > n;
-    return [['inactive', 'No sign-in in ' + days + ' days', r => r.$enabled && r.$known && r.$idle != null && r.$idle > days, 'Enabled account whose latest interactive or non-interactive sign-in is older than the window.', true], ['never', 'Never signed in', r => r.$enabled && r.$known && r.$last == null && older(r, 30), 'Enabled account created more than 30 days before collection with no recorded sign-in.', true], ['pending', 'Invitation not accepted', r => /^pendingacceptance$/i.test(r.ExternalUserState) && older(r, 30), 'Guest invited more than 30 days before collection who has not redeemed the invitation.', true], ['disabledLicensed', 'Disabled with licenses', r => !r.$enabled && ReportInventory.num(r.LicenseCount) > 0, 'Disabled account that still consumes licenses.', true], ['disabledAdmin', 'Disabled with admin roles', r => !r.$enabled && r.$roles.length > 0, 'Disabled account that still holds a directory role.', true], ['adminNoMfa', 'Admin without MFA', r => r.$roles.length > 0 && r.$mfa === 'Not registered', 'Account with a directory role and no registered MFA method.', true], ['admins', 'Admin roles', r => r.$roles.length > 0, 'Account with at least one directory role.', false], ['noMfa', 'Member without MFA', r => r.$enabled && member(r) && r.$mfa === 'Not registered', 'Enabled member account with no registered MFA method.', false], ['unlicensed', 'Unlicensed member', r => r.$enabled && member(r) && ReportInventory.num(r.LicenseCount) === 0, 'Often a service, shared or resource account. Confirm it has an owner.', false], ['guests', 'Guests', r => /^guest$/i.test(r.UserType), 'External guest account.', false]];
+    return [...accountTiers.map(t => ['idle' + t.days, 'No sign-in ' + t.label, r => r.$tier === t, 'Enabled account whose latest interactive or non-interactive sign-in was ' + t.label.replace('+', ' or more') + ' before collection.', t.days >= days, t.level, true]), ['never', 'Never signed in', r => !!r.$tier?.never, 'Enabled account created more than 30 days before collection with no recorded sign-in.', true, 'high', true], ['adminNoMfa', 'Admin without MFA', r => r.$roles.length > 0 && r.$mfa === 'Not registered', 'Account with a directory role and no registered MFA method.', true, 'critical'], ['disabledAdmin', 'Disabled with admin roles', r => !r.$enabled && r.$roles.length > 0, 'Disabled account that still holds a directory role. Remove the role even though sign-in is blocked.', true, 'high'], ['disabledLicensed', 'Disabled with licenses', r => !r.$enabled && ReportInventory.num(r.LicenseCount) > 0, 'Disabled account that still consumes licenses.', true, 'medium'], ['disabledDevices', 'Disabled with managed devices', r => !r.$enabled && r.$devices.length > 0, 'Disabled account that still owns Intune-managed devices. Retire or reassign them.', true, 'medium'], ['pending', 'Invitation not accepted', r => /^pendingacceptance$/i.test(r.ExternalUserState) && older(r, 30), 'Guest invited more than 30 days before collection who has not redeemed the invitation.', true, 'low'], ['disabledClean', 'Disabled, fully cleaned up', r => !r.$enabled && !r.$roles.length && !r.$devices.length && !(ReportInventory.num(r.LicenseCount) > 0), 'Disabled account with no licenses, admin roles or managed devices.', false, 'info', true], ['admins', 'Admin roles', r => r.$roles.length > 0, 'Account with at least one directory role.', false], ['noMfa', 'Member without MFA', r => r.$enabled && member(r) && r.$mfa === 'Not registered', 'Enabled member account with no registered MFA method.', false], ['unlicensed', 'Unlicensed member', r => r.$enabled && member(r) && ReportInventory.num(r.LicenseCount) === 0, 'Often a service, shared or resource account. Confirm it has an owner.', false], ['guests', 'Guests', r => /^guest$/i.test(r.UserType), 'External guest account.', false]];
   }
   return {
     keyOf,
     reviews,
     build,
-    signals
+    signals,
+    guestOrg
   };
 })();
 function AccountDecision({
@@ -11124,13 +11176,14 @@ function InventoryAccounts({
 }) {
   const [revision, refresh] = React.useReducer(n => n + 1, 0);
   const [days, setDays] = useState(90);
+  const [picked, setPicked] = useState(null);
   const src = ReportInventory.source(model, set.file);
   const loaded = useMemo(() => ReportInventory.records(model, src), [model.data, src?.sourceId, revision]);
   const rows = useMemo(() => loaded.rows && ReportAccounts.build(model)(loaded.rows), [loaded, model.data]);
   const reviews = useMemo(() => ReportAccounts.reviews(overrides), [overrides]);
   const flags = useMemo(() => ReportAccounts.signals(days), [days]);
   const needs = useMemo(() => flags.filter(f => f[4]), [flags]);
-  const signals = useMemo(() => [['review', 'Needs review', r => needs.some(([,, t]) => t(r))], ...flags.map(([id, label, test]) => [id, label, test])], [flags, needs]);
+  const signals = useMemo(() => [['review', 'Needs review', r => needs.some(([,, t]) => t(r))], ['active', 'Signed in within 30 days', r => r.$enabled && r.$known && r.$idle != null && r.$idle < 30, 'info', true], ...flags.map(([id, label, test,,, level, tile]) => [id, label, test, level, tile])], [flags, needs]);
   function save(row, {
     decision,
     note
@@ -11177,6 +11230,18 @@ function InventoryAccounts({
   }, {
     key: 'UserType',
     label: 'Type'
+  }, {
+    key: '$tier',
+    label: 'Inactivity',
+    value: r => r.$tier ? r.$tier.never ? 'Never signed in' : 'No sign-in ' + r.$tier.label : !r.$enabled ? 'Disabled' : !r.$known ? 'Unknown' : r.$idle == null ? 'New account' : 'Active',
+    sortValue: r => r.$tier ? r.$tier.days : r.$enabled && r.$known ? r.$idle ?? 0 : -1,
+    type: 'number',
+    render: r => r.$tier ? /*#__PURE__*/React.createElement("span", {
+      className: "inv-tier",
+      "data-level": r.$tier.level
+    }, r.$tier.never ? 'Never signed in' : r.$tier.label) : /*#__PURE__*/React.createElement("span", {
+      className: "muted"
+    }, !r.$enabled ? 'Disabled' : !r.$known ? 'Unknown' : r.$idle == null ? 'New account' : 'Active')
   }, {
     key: '$state',
     label: 'State',
@@ -11230,8 +11295,13 @@ function InventoryAccounts({
     key: 'ExternalUserState',
     label: 'Invitation',
     hidden: true
+  }, {
+    key: '$guestOrg',
+    label: 'Guest organization',
+    value: r => r.$guestOrg,
+    hidden: true
   }].filter(c => c.key.startsWith('$') || src?.headers.includes(c.key)), [src, needs, reviews, overrides]);
-  const facets = useMemo(() => columns.filter(c => ['UserType', '$state', 'Source', '$mfa', '$decision'].includes(c.key)), [columns]);
+  const facets = useMemo(() => columns.filter(c => ['UserType', '$state', 'Source', '$mfa', '$decision', '$guestOrg'].includes(c.key)), [columns]);
   if (!rows) return /*#__PURE__*/React.createElement(InventorySource, {
     model,
     set,
@@ -11249,6 +11319,39 @@ function InventoryAccounts({
   }
   for (const r of flagged) if (reviews[r.$key]?.decision) reviewed++;
   const noSignIns = rows.some(r => !r.$known);
+  const active = picked ?? (flagged.length ? ['review'] : []);
+  const pick = id => setPicked(p => {
+    const now = p ?? active;
+    return now.includes(id) ? now.filter(x => x !== id) : [id];
+  });
+  const tally = id => {
+    const test = signals.find(s => s[0] === id)?.[2];
+    return test ? rows.filter(test).length : 0;
+  };
+  const enabled = rows.filter(r => r.$enabled && r.$known).length;
+  const disabled = rows.filter(r => !r.$enabled).length;
+  const orgs = new Map();
+  for (const r of rows) if (r.$guestOrg) {
+    const o = orgs.get(r.$guestOrg) || {
+      n: 0,
+      stale: 0
+    };
+    o.n++;
+    if (r.$tier && (r.$tier.never || r.$tier.days >= 90)) o.stale++;
+    orgs.set(r.$guestOrg, o);
+  }
+  const guestOrgs = [...orgs].sort((a, b) => b[1].n - a[1].n || a[0].localeCompare(b[0]));
+  const tile = (id, label, level, note) => {
+    const n = tally(id);
+    return /*#__PURE__*/React.createElement("button", {
+      key: id,
+      className: "inv-tile",
+      "data-level": level,
+      "aria-pressed": active.includes(id),
+      disabled: !n && !active.includes(id),
+      onClick: () => pick(id)
+    }, /*#__PURE__*/React.createElement("strong", null, n.toLocaleString()), /*#__PURE__*/React.createElement("span", null, label), note && /*#__PURE__*/React.createElement("small", null, note));
+  };
   const companions = [['03-MFA-Report.csv', 'MFA'], ['04-Admin-Roles.csv', 'admin role'], ['13-Device-Summary.csv', 'device']].map(([file, label]) => ({
     file,
     label,
@@ -11260,7 +11363,7 @@ function InventoryAccounts({
     className: "inv-review-head"
   }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
     className: "eyebrow"
-  }, "Account review"), /*#__PURE__*/React.createElement("h2", null, flagged.length.toLocaleString(), " of ", rows.length.toLocaleString(), " accounts need review"), /*#__PURE__*/React.createElement("p", null, reviewed.toLocaleString(), " of ", flagged.length.toLocaleString(), " flagged accounts have a decision.", ' ', accountDecisions.filter(d => decided[d]).map(d => decided[d] + ' ' + d.toLowerCase()).join(' · '))), /*#__PURE__*/React.createElement("label", null, "Inactivity window", /*#__PURE__*/React.createElement("select", {
+  }, "Account review"), /*#__PURE__*/React.createElement("h2", null, flagged.length.toLocaleString(), " of ", rows.length.toLocaleString(), " accounts need review"), /*#__PURE__*/React.createElement("p", null, reviewed.toLocaleString(), " of ", flagged.length.toLocaleString(), " flagged accounts have a decision.", ' ', accountDecisions.filter(d => decided[d]).map(d => decided[d] + ' ' + d.toLowerCase()).join(' · '))), /*#__PURE__*/React.createElement("label", null, "Flag inactivity from", /*#__PURE__*/React.createElement("select", {
     value: days,
     onChange: e => setDays(Number(e.target.value))
   }, accountDayChoices.map(n => /*#__PURE__*/React.createElement("option", {
@@ -11270,7 +11373,23 @@ function InventoryAccounts({
     max: flagged.length,
     value: reviewed,
     "aria-label": "Flagged accounts reviewed"
-  }), noSignIns && /*#__PURE__*/React.createElement("p", {
+  }), !noSignIns && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("h3", null, "Last sign-in of ", enabled.toLocaleString(), " enabled accounts"), /*#__PURE__*/React.createElement("div", {
+    className: "inv-tiles",
+    role: "group",
+    "aria-label": "Enabled accounts by time since last sign-in"
+  }, tile('active', 'Within 30 days', 'ok'), [...accountTiers].reverse().map(t => tile('idle' + t.days, t.label, t.level)), tile('never', 'Never signed in', 'high', 'Created 30+ days ago'))), /*#__PURE__*/React.createElement("h3", null, "Clean-up of ", disabled.toLocaleString(), " disabled accounts"), /*#__PURE__*/React.createElement("div", {
+    className: "inv-tiles",
+    role: "group",
+    "aria-label": "Disabled accounts by what they still hold"
+  }, tile('disabledClean', 'Fully cleaned up', 'ok', 'No licenses, roles or devices'), tile('disabledLicensed', 'Still licensed', 'medium'), tile('disabledAdmin', 'Still hold admin roles', 'high'), tile('disabledDevices', 'Still own managed devices', 'medium')), !!guestOrgs.length && /*#__PURE__*/React.createElement("details", {
+    className: "inv-orgs"
+  }, /*#__PURE__*/React.createElement("summary", null, "Guests from ", guestOrgs.length.toLocaleString(), " outside organizations"), /*#__PURE__*/React.createElement("p", {
+    className: "muted"
+  }, "Look for a former provider or partner. Filter by ", /*#__PURE__*/React.createElement("b", null, "Guest organization"), " below to list its accounts."), /*#__PURE__*/React.createElement("ul", null, guestOrgs.slice(0, 30).map(([org, o]) => /*#__PURE__*/React.createElement("li", {
+    key: org
+  }, /*#__PURE__*/React.createElement("b", null, org), " · ", o.n, " guest", o.n === 1 ? '' : 's', o.stale ? ' · ' + o.stale + ' inactive 90+ days or never signed in' : ''))), guestOrgs.length > 30 && /*#__PURE__*/React.createElement("p", {
+    className: "muted"
+  }, guestOrgs.length - 30, " more in the Guest organization filter.")), noSignIns && /*#__PURE__*/React.createElement("p", {
     className: "shell-warning"
   }, "Sign-in activity was unavailable for this run (it needs AuditLog.Read.All and Microsoft Entra ID P1), so inactivity signals are not shown."), companions.map(({
     file,
@@ -11296,9 +11415,8 @@ function InventoryAccounts({
     signals,
     navigate,
     src,
-    initial: flagged.length ? {
-      signals: ['review']
-    } : null,
+    picked: active,
+    onPick: next => setPicked(typeof next === 'function' ? next(active) : next),
     exportExtra: {
       headers: ['Review note', 'Reviewed on', 'Object ID'],
       cells: r => [reviews[r.$key]?.note || '', reviews[r.$key]?.reviewedOn || '', r.ObjectId || '']
@@ -12188,6 +12306,7 @@ function SpoRecord({
     className: "sr"
   }, " · ", row.Source || row.Kind), " →");
 }
+const isSpoScanSummary = row => row.Kind === 'Coverage' && row.Source === 'Site scan';
 function SpoSources({
   model,
   review,
@@ -12201,6 +12320,8 @@ function SpoSources({
     unmatched,
     excluded
   } = review;
+  const scan = notes.find(isSpoScanSummary);
+  const notices = scan ? notes.filter(row => !isSpoScanSummary(row)) : notes;
   const summary = useMemo(() => {
     const counts = new Map();
     const table = tables.find(t => t.src.fileName === SharePointReview.names[1]);
@@ -12227,7 +12348,12 @@ function SpoSources({
       tell(e.message);
     }
   }
-  return /*#__PURE__*/React.createElement(React.Fragment, null, tables.map(({
+  return /*#__PURE__*/React.createElement(React.Fragment, null, scan && /*#__PURE__*/React.createElement("div", {
+    className: "spo-note"
+  }, /*#__PURE__*/React.createElement("h3", null, "Site scan · ", scan.Status), /*#__PURE__*/React.createElement("p", null, scan.Reason, " ", scan.NextStep, " ", /*#__PURE__*/React.createElement(SpoRecord, {
+    row: scan,
+    navigate: navigate
+  }))), tables.map(({
     src,
     local,
     rows,
@@ -12257,13 +12383,13 @@ function SpoSources({
     role: "status"
   }, message), !!summary.length && /*#__PURE__*/React.createElement("details", null, /*#__PURE__*/React.createElement("summary", null, "Review records by source and status"), /*#__PURE__*/React.createElement("p", null, "These are normalized records. Several records may describe one site, person or permission."), summary.map(([key, n]) => /*#__PURE__*/React.createElement("p", {
     key: key
-  }, /*#__PURE__*/React.createElement("b", null, n.toLocaleString()), " · ", key))), !!(unmatched || excluded) && /*#__PURE__*/React.createElement("p", null, unmatched, " unmatched or concealed records · ", excluded, " deleted or personal records excluded."), notes.slice(0, 20).map((row, i) => /*#__PURE__*/React.createElement("div", {
+  }, /*#__PURE__*/React.createElement("b", null, n.toLocaleString()), " · ", key))), !!(unmatched || excluded) && /*#__PURE__*/React.createElement("p", null, unmatched, " unmatched or concealed records · ", excluded, " deleted or personal records excluded."), notices.slice(0, 20).map((row, i) => /*#__PURE__*/React.createElement("div", {
     key: i,
     className: "spo-source"
   }, /*#__PURE__*/React.createElement("b", null, row.Status), row.Reason, " ", row.NextStep, /*#__PURE__*/React.createElement(SpoRecord, {
     row,
     navigate
-  }))), notes.length > 20 && /*#__PURE__*/React.createElement("p", null, notes.length - 20, " additional notices in the original review records."));
+  }))), notices.length > 20 && /*#__PURE__*/React.createElement("p", null, notices.length - 20, " additional notices in the original review records."));
 }
 // Scope decisions to a single permission. A new role, audience, grant or
 // granting group gets its own review even when the site and reason match.
@@ -12542,6 +12668,7 @@ function SpoSite({
   const onOff = v => /^(true|enabled)$/i.test(v) ? 'On' : /^(false|disabled)$/i.test(v) ? 'Off' : 'Unverified';
   const metrics = Object.entries(SharePointReview.counts).filter(([k]) => site.flags[k] != null);
   const show = site.rows.filter(row => row.Kind !== 'Change');
+  const scan = site.coverage.find(row => row.ScopeType === 'Site' && row.ReviewPriority && row.ReviewReason);
   return /*#__PURE__*/React.createElement("section", {
     className: "card spo-detail",
     "aria-label": "Site review"
@@ -12550,7 +12677,12 @@ function SpoSite({
   }, /*#__PURE__*/React.createElement("h2", null, site.title), /*#__PURE__*/React.createElement("span", {
     className: "spo-priority",
     "data-level": reason.lane
-  }, spoLanes[reason.lane])), /*#__PURE__*/React.createElement("p", null, [site.type, site.privacy, site.label, site.owner || site.access.owners.title, reason.dateLabel].filter(Boolean).join(' · ')), /*#__PURE__*/React.createElement(SpoOwnerPanel, {
+  }, spoLanes[reason.lane])), /*#__PURE__*/React.createElement("p", null, [site.type, site.privacy, site.label, site.owner || site.access.owners.title, reason.dateLabel].filter(Boolean).join(' · ')), scan && /*#__PURE__*/React.createElement("div", {
+    className: "spo-note"
+  }, /*#__PURE__*/React.createElement("strong", null, "Scan priority · ", scan.ReviewPriority), scan.BatchNumber && /*#__PURE__*/React.createElement(React.Fragment, null, " · Batch ", scan.BatchNumber), scan.ScanOrder && /*#__PURE__*/React.createElement(React.Fragment, null, " · Scan order ", scan.ScanOrder), /*#__PURE__*/React.createElement("p", null, scan.ReviewReason, " Priority determines the inspection order. It does not confirm oversharing. ", /*#__PURE__*/React.createElement(SpoRecord, {
+    row: scan,
+    navigate: navigate
+  }))), /*#__PURE__*/React.createElement(SpoOwnerPanel, {
     site,
     navigate
   }), view === 'changes' && /*#__PURE__*/React.createElement("div", {
@@ -12739,7 +12871,7 @@ function SharePointPage(props) {
   const tags = [...new Set(sites.flatMap(s => s.tags))].sort();
   const reasons = new Map(sites.flatMap(s => s.reason.map(r => [r.code, r.title])));
   const usageOnly = sites.some(s => s.inventory?.InventoryStatus === 'UsageOnly');
-  const partial = review.unmatched || notes.length || tables.some(t => t.src.status !== 'Complete' || !t.rows) || sites.some(s => s.inventory?.InventoryStatus === 'Partial' || s.coverage.length > 0);
+  const partial = review.unmatched || notes.some(row => !isSpoScanSummary(row) || row.Status !== 'Complete') || tables.some(t => t.src.status !== 'Complete' || !t.rows) || sites.some(s => s.inventory?.InventoryStatus === 'Partial' || s.coverage.length > 0);
   const views = {
     sites: 'Sites',
     audience: 'By audience',
@@ -12776,7 +12908,7 @@ function SharePointPage(props) {
     review,
     refresh,
     navigate
-  }), /*#__PURE__*/React.createElement("p", null, "Organization-wide settings describe how sharing is allowed. To see who has access, review permissions for individual sites."), /*#__PURE__*/React.createElement("details", null, /*#__PURE__*/React.createElement("summary", null, "How to collect site permissions"), /*#__PURE__*/React.createElement("p", null, "Run ", /*#__PURE__*/React.createElement("code", null, "-Section Collaboration -SharePointReview"), " for site inventory. Use ", /*#__PURE__*/React.createElement("code", null, "-SharePointSelectSites"), " to pick sites by number or ", /*#__PURE__*/React.createElement("code", null, "-SharePointInspectSites 5"), " to inspect up to five automatically. You can also specify ", /*#__PURE__*/React.createElement("code", null, "-SharePointSiteUrl"), " or import local exports with ", /*#__PURE__*/React.createElement("code", null, "-SharePointReportPath"), ". Add ", /*#__PURE__*/React.createElement("code", null, "-SharePointResolveAccess"), " to verify owner accounts and expand observed groups."), /*#__PURE__*/React.createElement("p", null, SpoSharing.guidance))), !!sites.length && /*#__PURE__*/React.createElement(React.Fragment, null, sites.some(s => s.inventory?.ActivitySource === 'UnsupportedCloud') && /*#__PURE__*/React.createElement("p", {
+  }), /*#__PURE__*/React.createElement("p", null, "Organization-wide settings describe how sharing is allowed. To see who has access, review permissions for individual sites."), /*#__PURE__*/React.createElement("details", null, /*#__PURE__*/React.createElement("summary", null, "How to collect site permissions"), /*#__PURE__*/React.createElement("p", null, "Run ", /*#__PURE__*/React.createElement("code", null, "-Section Collaboration -SharePointReview"), " for site inventory. Use ", /*#__PURE__*/React.createElement("code", null, "-SharePointInspectAll"), " to inspect all eligible sites in batches or ", /*#__PURE__*/React.createElement("code", null, "-SharePointInspectSites 5"), " for up to five sites. Both start with the strongest signs of oversharing."), /*#__PURE__*/React.createElement("p", null, "Use ", /*#__PURE__*/React.createElement("code", null, "-SharePointSelectSites"), " to pick sites by number, specify ", /*#__PURE__*/React.createElement("code", null, "-SharePointSiteUrl"), " or import local exports with ", /*#__PURE__*/React.createElement("code", null, "-SharePointReportPath"), ". Add ", /*#__PURE__*/React.createElement("code", null, "-SharePointResolveAccess"), " to verify owner accounts and expand observed groups."), /*#__PURE__*/React.createElement("p", null, SpoSharing.guidance))), !!sites.length && /*#__PURE__*/React.createElement(React.Fragment, null, sites.some(s => s.inventory?.ActivitySource === 'UnsupportedCloud') && /*#__PURE__*/React.createElement("p", {
     className: "spo-note"
   }, "Site usage reports are unavailable in this Graph cloud. Verify activity and owners independently."), sites.some(s => s.inventory?.InventorySource === 'Search') && /*#__PURE__*/React.createElement("p", {
     className: "spo-note"
