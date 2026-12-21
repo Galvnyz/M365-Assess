@@ -7,7 +7,7 @@ import {JSDOM} from 'jsdom';
 
 const assets = 'src/M365-Assess/assets/';
 const shell = transformSync(fs.readFileSync(assets + 'report/candidate/Shell.jsx', 'utf8'), {filename:'Shell.jsx'}).code;
-const source = ['Model','Assessment'].map(name => fs.readFileSync(assets + 'report/candidate/' + name + '.jsx', 'utf8')).join('\n');
+const source = ['Model','Assessment','AssessmentPermissions'].map(name => fs.readFileSync(assets + 'report/candidate/' + name + '.jsx', 'utf8')).join('\n');
 const code = transformSync(source, {filename:'Assessment.jsx'}).code;
 const {ReportModel, ReportAssessment: a, checkAssessmentManifest} =
   new Function('const reportViews={};\n' + code + '\nreturn {ReportModel,ReportAssessment,checkAssessmentManifest};')();
@@ -145,7 +145,7 @@ test('S01 S06 · incomplete collector first, retained rows, sorted record to exa
   assert.equal(ui.calls.at(-1).id,'s1-r2');
 });
 
-test('S06 · deep link to non-first page of a table, private copy, and missing source state',t=>{
+test('S06 · deep link to a record in a table, private copy, and missing source state',t=>{
   const data=fixture();
   const source=data.reportExtras.sources[0];
   source.rowCount=40;
@@ -153,8 +153,9 @@ test('S06 · deep link to non-first page of a table, private copy, and missing s
   const anchor={tab:'sources',sourceId:'s1',ordinal:39};
   const ui=mount(t,data,anchor);
   assert.match(ui.text(),/Record 39/);
-  assert.match(ui.text(),/Page 3 of 3/);
-  assert.equal(ui.document.querySelectorAll('tbody tr').length,10);
+  assert.doesNotMatch(ui.text(),/Page \d+ of/);
+  assert.equal(ui.document.querySelectorAll('tbody tr').length,40);
+  assert.equal(ui.document.querySelector('tr[aria-current=true] th').textContent,'#39');
   assert.equal(ui.document.activeElement.className,'card assess-inspector');
   delete source.rows;
   assert.match(mount(t,data,anchor).text(),/Choose the original CSV/);
@@ -229,6 +230,32 @@ test('S05 · single-item permission lists, denied section, unknown collection an
   assert.match(empty.text(),/Unspecified/);
   empty.click('Permissions');
   assert.match(empty.text(),/Access could not be verified/);
+});
+
+test('S05 · Entra roles and service sign-ins mark a section without a Graph gap as a deficit',t=>{
+  const data=fixture();
+  data.permissions={authMode:'AppOnly',generatedAtUtc:'2026-01-15',required:['Read.Test'],granted:['Read.Test'],missing:[],
+    activeSections:['Identity','Email','PowerBI'],
+    directoryRoles:{checked:true,note:'',roles:[{name:'Global Reader',assigned:false,sections:['Email']}]},
+    services:[{name:'ExchangeOnline',status:'Failed',sections:['Email']}],
+    sections:{Identity:{required:'Read.Test',missing:[],roles:{required:[],missing:[]},services:[{name:'Graph',status:'Connected'}],ok:true},
+      Email:{required:[],missing:[],roles:{required:'Global Reader',missing:'Global Reader'},services:{name:'ExchangeOnline',status:'Failed'},ok:false},
+      PowerBI:{required:[],missing:[],prerequisites:'Fabric admin setting',ok:true}}};
+  const ui=mount(t,data,{tab:'permissions'});
+  assert.match(ui.text(),/Entra rolesGlobal Reader · missing/);
+  assert.match(ui.text(),/Missing Entra roles · Global Reader/);
+  assert.match(ui.text(),/Sign-in failed · Exchange Online/);
+  assert.match(ui.text(),/IdentityNo reported deficit/);
+  assert.match(ui.text(),/EmailDeficit/);
+  assert.match(ui.text(),/Global ReaderMissing/);
+  assert.match(ui.text(),/Exchange OnlineSign-in failed/);
+  assert.match(ui.text(),/Fabric admin settingNot verified by the tool/);
+  // A v3.1.0 file without the new keys still renders the Graph-only view.
+  data.permissions={authMode:'AppOnly',required:['Read.Test'],granted:['Read.Test'],missing:[],activeSections:['Email'],
+    sections:{Email:{required:[],missing:[],ok:true}}};
+  const old=mount(t,data,{tab:'permissions'});
+  assert.match(old.text(),/EmailNo reported deficit/);
+  assert.doesNotMatch(old.text(),/Entra roles/);
 });
 
 test('S01 S06 · excluded files retain the reason and failed collector status',t=>{

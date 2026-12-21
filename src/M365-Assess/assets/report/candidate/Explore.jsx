@@ -97,15 +97,59 @@ function ExploreTableSettings({preferences:p,setPreferences:update}) {
         return <div key={key} className="ex-option">
           <label><input type="checkbox" checked={visible} disabled={key === 'finding'}
             onChange={() => update({colHidden:visible ? [...p.colHidden,key] : p.colHidden.filter(k => k !== key)})}/> {label}</label>
-          <input type="range" min="80" max="600" step="10" aria-label={label + ' width'} disabled={!visible}
-            value={p.colWidths[key] ?? (key === 'finding' ? 320 : 150)}
-            onChange={e => update({colWidths:{...p.colWidths,[key]:Number(e.target.value)}})}/>
           <button className="btn" aria-label={'Move ' + label + ' left'} disabled={!i} onClick={() => move(-1)}>←</button>
           <button className="btn" aria-label={'Move ' + label + ' right'} disabled={i === p.colOrder.length-1} onClick={() => move(1)}>→</button>
         </div>;
       })}
       <button className="btn" onClick={() => update({colHidden:['checkId','frameworks'],colWidths:{},sort:null,colOrder:Object.keys(ReportExplore.labels)})}>Reset columns and sorting</button>
     </div></details>;
+}
+
+const ExploreColumn = {min:80, max:900, width:key => key === 'finding' ? 330 : 140};
+
+// Drag handle on a header's right edge. While dragging, every visible column is
+// frozen at its rendered width so the edge tracks the pointer exactly; the new
+// widths are saved once on release. Arrow keys resize by 10px, double-click resets.
+function ExploreResizer({field, fields, label, widths, setWidths, commit}) {
+  const clamp = n => Math.round(Math.min(ExploreColumn.max, Math.max(ExploreColumn.min, n)));
+  const current = widths[field] || ExploreColumn.width(field);
+  const start = e => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const handle = e.currentTarget, x = e.clientX;
+    const row = handle.closest('tr');
+    const frozen = Object.fromEntries(fields.map((key,i) => [key, Math.round(row.children[i].getBoundingClientRect().width)]));
+    const from = frozen[field];
+    let next = frozen;
+    handle.setPointerCapture?.(e.pointerId);
+    const move = ev => { next = {...frozen,[field]:clamp(from + ev.clientX - x)}; setWidths(next); };
+    const end = () => {
+      handle.removeEventListener('pointermove',move);
+      handle.removeEventListener('pointerup',end);
+      handle.removeEventListener('pointercancel',end);
+      document.body.classList.remove('ex-resizing');
+      handle.classList.remove('is-active');
+      setWidths(null);
+      commit(next);
+    };
+    handle.addEventListener('pointermove',move);
+    handle.addEventListener('pointerup',end);
+    handle.addEventListener('pointercancel',end);
+    document.body.classList.add('ex-resizing');
+    handle.classList.add('is-active');
+  };
+  const key = e => {
+    const by = {ArrowLeft:-10, ArrowRight:10}[e.key];
+    if (!by) return;
+    e.preventDefault();
+    commit({...widths,[field]:clamp(current + by)});
+  };
+  const reset = () => { const rest = {...widths}; delete rest[field]; commit(rest); };
+  return <span className="ex-resize" role="separator" aria-orientation="vertical" tabIndex="0"
+    aria-label={'Resize ' + label + ' column'} aria-valuenow={current} aria-valuemin={ExploreColumn.min} aria-valuemax={ExploreColumn.max}
+    title="Drag to resize · double-click to reset" onPointerDown={start} onKeyDown={key} onDoubleClick={reset}
+    onClick={e => e.stopPropagation()}/>;
 }
 
 function ExploreMatch({value, query}) {
@@ -168,6 +212,9 @@ function ExplorePage(props) {
   const pages = Math.max(1,Math.ceil(rows.length/size));
   const page = Math.min(route.page || 1,pages);
   const fields = p.colOrder.filter(k => !p.colHidden.includes(k));
+  const [dragWidths, setDragWidths] = React.useState(null);
+  const widths = dragWidths || p.colWidths;
+  const tableWidth = fields.reduce((n,key) => n + (widths[key] || ExploreColumn.width(key)),0);
   const change = opts => navigate('explore',{...route,page:1,match:undefined,...opts},true);
   const offset = (page-1) * size;
   const searching = !!query.trim() && rows.length > 0;
@@ -246,9 +293,11 @@ function ExplorePage(props) {
       <div className="ex-between"><strong role="status">{rows.length} of {scoped ? route.ids.length : entries.length} findings</strong>
         <ExploreTableSettings {...props}/></div>
       {rows.length ? <div className="table-wrap ex-results" tabIndex="0" aria-label="Filtered findings" role="region">
-        <table><colgroup>{fields.map(key => <col key={key} style={{width:p.colWidths[key] || (key === 'finding' ? 330 : 140)}}/>)}</colgroup>
+        <table style={{width:tableWidth}}><colgroup>{fields.map(key => <col key={key} style={{width:widths[key] || ExploreColumn.width(key)}}/>)}</colgroup>
           <thead><tr>{fields.map(key => <th scope="col" key={key} aria-sort={p.sort?.key === key ? (p.sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
-            <button onClick={() => sort(key)}>{ReportExplore.labels[key]} {p.sort?.key === key ? p.sort.dir === 'asc' ? '↑' : '↓' : '↕'}</button></th>)}</tr></thead>
+            <button onClick={() => sort(key)}>{ReportExplore.labels[key]} {p.sort?.key === key ? p.sort.dir === 'asc' ? '↑' : '↓' : '↕'}</button>
+            <ExploreResizer field={key} fields={fields} label={ReportExplore.labels[key]} widths={widths}
+              setWidths={setDragWidths} commit={colWidths => update({colWidths})}/></th>)}</tr></thead>
           <tbody>{rows.slice(offset,offset+size).map(({row,cells},i) =>
             <tr key={row.instanceId} aria-current={searching && i+offset === match ? 'true' : undefined}>
               {fields.map(key => <td key={key} data-col={key} data-label={ReportExplore.labels[key]}>

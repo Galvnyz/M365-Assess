@@ -126,8 +126,11 @@ test('X01 X02 — combine eight facets with two statuses, reorder, resize, sort,
   await wait(() => get('td[data-col=checkId]'));
   get('[aria-label="Move Finding left"]').click();
   await wait(() => get('td').dataset.col === 'finding');
-  enterValue(win,get('[aria-label="Finding width"]'),'410');
-  await wait(() => get('.ex-results col').style.width === '410px');
+  assert.equal(get('[aria-label="Finding width"]'),null);
+  for (let width = 340; width <= 410; width += 10) {
+    get('[aria-label="Resize Finding column"]').dispatchEvent(new win.KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}));
+    await wait(() => get('.ex-results col').style.width === width + 'px');
+  }
   get('th button').click();
   await wait(() => get('th').getAttribute('aria-sort') === 'ascending');
   get('th button').click();

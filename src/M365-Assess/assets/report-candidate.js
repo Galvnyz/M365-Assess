@@ -1804,6 +1804,24 @@ function AssessmentCollection({
     })
   })));
 }
+
+// Collectors store nested snapshots (such as Conditional Access PolicyDetails)
+// as compact JSON. Indent them for reading; Copy record keeps the original text.
+function AssessmentValue({
+  value
+}) {
+  const json = React.useMemo(() => {
+    if (typeof value !== 'string' || !/^\s*[[{]/.test(value)) return null;
+    try {
+      return JSON.stringify(JSON.parse(value), null, 2);
+    } catch {
+      return null;
+    }
+  }, [value]);
+  return json ? /*#__PURE__*/React.createElement("pre", {
+    className: "assess-json"
+  }, json) : value;
+}
 function AssessmentInspector({
   model,
   src,
@@ -1852,8 +1870,11 @@ function AssessmentInspector({
     className: "muted"
   }, "Null") : value === '' ? /*#__PURE__*/React.createElement("em", {
     className: "muted"
-  }, "Empty") : value)))) : /*#__PURE__*/React.createElement("p", null, "The source reference is recorded. Open the verified table to review the original fields."));
+  }, "Empty") : /*#__PURE__*/React.createElement(AssessmentValue, {
+    value: value
+  }))))) : /*#__PURE__*/React.createElement("p", null, "The source reference is recorded. Open the verified table to review the original fields."));
 }
+const sourceBatch = 500;
 function AssessmentTable({
   model,
   route,
@@ -1888,14 +1909,30 @@ function AssessmentTable({
     sort,
     descending
   }), [rows, query, column, sort, descending]);
-  const size = 15;
-  const target = ordinal && results.findIndex(r => r.ordinal === ordinal);
-  const page = ordinal && target >= 0 ? Math.floor(target / size) : Math.min(Math.max(0, Math.ceil(results.length / size) - 1), route.page || 0);
+  // One CSV is shown at a time, so every matching record is listed in a single scroll area.
+  // Rows mount in batches as the reader scrolls so very large sources stay responsive.
+  const [mounted, setMounted] = React.useState(sourceBatch);
+  React.useEffect(() => setMounted(sourceBatch), [results]);
+  const target = ordinal ? results.findIndex(r => r.ordinal === ordinal) : -1;
+  const count = Math.min(results.length, Math.max(mounted, target + 1));
+  const more = () => setMounted(Math.min(results.length, count + sourceBatch));
+  const region = React.useRef(null),
+    sentinel = React.useRef(null);
+  React.useEffect(() => {
+    const node = sentinel.current;
+    if (!node || typeof IntersectionObserver !== 'function') return;
+    const observer = new IntersectionObserver(entries => entries.some(e => e.isIntersecting) && more(), {
+      root: region.current,
+      rootMargin: '600px 0px'
+    });
+    observer.observe(node);
+    return () => observer.disconnect();
+  });
   function update(patch) {
     navigate('assessment', {
       ...route,
       sourceId,
-      page: 0,
+      page: undefined,
       ordinal: undefined,
       ...patch
     }, true);
@@ -1944,9 +1981,7 @@ function AssessmentTable({
     rows,
     openFinding,
     copyText,
-    dismiss: () => update({
-      page
-    })
+    dismiss: () => update({})
   }) : /*#__PURE__*/React.createElement("p", {
     role: "alert"
   }, "This record cannot be resolved against the source catalog.")), rows && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
@@ -1991,17 +2026,17 @@ function AssessmentTable({
     checked: shown.includes(i),
     disabled: shown.length === 1 && shown.includes(i),
     onChange: () => update({
-      page,
       hidden: all.filter(k => k === i ? shown.includes(k) : !shown.includes(k))
     })
   }), i + 1, " · ", name)))), /*#__PURE__*/React.createElement("p", {
     className: "muted",
     "aria-live": "polite"
-  }, results.length, " of ", rows.length, " records · Export includes every column across all matching pages."), /*#__PURE__*/React.createElement("div", {
-    className: "table-wrap assess-table",
+  }, results.length, " of ", rows.length, " records · Export includes every column across all matching records."), /*#__PURE__*/React.createElement("div", {
+    className: "table-wrap assess-table assess-source",
     role: "region",
     "aria-label": "Source table",
-    tabIndex: 0
+    tabIndex: 0,
+    ref: region
   }, /*#__PURE__*/React.createElement("table", null, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, /*#__PURE__*/React.createElement("th", {
     scope: "col"
   }, "Record"), shown.map(i => /*#__PURE__*/React.createElement("th", {
@@ -2014,7 +2049,7 @@ function AssessmentTable({
       sort: i,
       descending: sort === i && !descending
     })
-  }, headers[i] || 'Column ' + (i + 1), " ", sort === i ? descending ? '↓' : '↑' : '↕'))))), /*#__PURE__*/React.createElement("tbody", null, results.slice(page * size, (page + 1) * size).map(({
+  }, headers[i] || 'Column ' + (i + 1), " ", sort === i ? descending ? '↓' : '↑' : '↕'))))), /*#__PURE__*/React.createElement("tbody", null, results.slice(0, count).map(({
     cells,
     ordinal: n
   }) => /*#__PURE__*/React.createElement("tr", {
@@ -2026,19 +2061,15 @@ function AssessmentTable({
     className: "shell-link",
     "aria-label": 'Inspect record ' + n,
     onClick: () => update({
-      page,
       ordinal: n
     })
   }, "#", n)), shown.map(i => /*#__PURE__*/React.createElement("td", {
     key: i
-  }, cells[i]?.length > 120 ? cells[i].slice(0, 120) + '…' : cells[i]))))))), /*#__PURE__*/React.createElement(AssessmentPager, {
-    length: results.length,
-    page,
-    size,
-    onPage: page => update({
-      page
-    })
-  })));
+  }, cells[i]?.length > 120 ? cells[i].slice(0, 120) + '…' : cells[i])))))), count < results.length && /*#__PURE__*/React.createElement("button", {
+    className: "shell-link assess-more",
+    ref: sentinel,
+    onClick: more
+  }, "Showing ", count, " of ", results.length, " · Load more records"))));
 }
 function AssessmentSources(props) {
   const {
@@ -2421,53 +2452,6 @@ function AssessmentTenant({
     }, /*#__PURE__*/React.createElement("span", null, name, /*#__PURE__*/React.createElement("small", null, rows.length, " checks · ", counts.Fail, " failed · ", counts.Warning, " warning")), /*#__PURE__*/React.createElement("span", null, observed.denominator ? observed.numerator + ' of ' + observed.denominator + ' passed' : 'No scored checks'));
   })));
 }
-function AssessmentPermissions({
-  model
-}) {
-  const p = model.data.permissions;
-  if (!p) return /*#__PURE__*/React.createElement("p", {
-    className: "card"
-  }, "No permissions file was supplied. Access could not be verified.");
-  const values = k => ReportAssessment.list(k);
-  const summary = k => k == null ? 'Unknown' : values(k).length;
-  const missing = values(p.missing);
-  const sections = [...new Set([...values(p.activeSections), ...Object.keys(p.sections || {})])];
-  return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
-    className: "card"
-  }, /*#__PURE__*/React.createElement("h2", null, "Access at collection time"), /*#__PURE__*/React.createElement(AssessmentFields, {
-    values: {
-      authentication: p.authMode,
-      recorded: p.generatedAtUtc,
-      version: p.assessmentVersion,
-      activeSections: values(p.activeSections).join(', '),
-      required: summary(p.required),
-      granted: summary(p.granted),
-      missing: summary(p.missing)
-    }
-  }), missing.length > 0 && /*#__PURE__*/React.createElement("p", {
-    className: "shell-warning"
-  }, "Missing permissions · ", missing.join(', ')), /*#__PURE__*/React.createElement("p", {
-    className: "muted"
-  }, "Collector failures and permission deficits are recorded separately. A granted permission alone does not prove a collector succeeded.")), /*#__PURE__*/React.createElement("h2", null, "Access by section"), /*#__PURE__*/React.createElement("div", {
-    className: "card assess-list"
-  }, sections.map(section => {
-    const scope = p.sections?.[section];
-    const gap = values(scope?.missing);
-    const required = values(scope?.required);
-    const state = gap.length || scope?.ok === false ? 'Deficit' : scope?.ok === true ? 'No reported deficit' : 'Unknown';
-    const granted = values(p.granted).map(v => v.toLowerCase());
-    return /*#__PURE__*/React.createElement("details", {
-      key: section
-    }, /*#__PURE__*/React.createElement("summary", null, /*#__PURE__*/React.createElement("span", null, section), /*#__PURE__*/React.createElement("span", null, state)), /*#__PURE__*/React.createElement("p", null, summary(scope?.required), " required · ", summary(scope?.missing), " missing"), [...new Set([...required, ...gap])].map(name => /*#__PURE__*/React.createElement("div", {
-      className: "assess-line",
-      key: name
-    }, /*#__PURE__*/React.createElement("code", null, name), /*#__PURE__*/React.createElement("span", null, gap.includes(name) ? 'Missing' : granted.includes(name.toLowerCase()) ? 'Granted' : 'Unconfirmed'))));
-  }), !sections.length && /*#__PURE__*/React.createElement("p", null, "No section details were recorded."), ['required', 'granted', 'missing'].map(k => p[k] != null && /*#__PURE__*/React.createElement("details", {
-    key: k
-  }, /*#__PURE__*/React.createElement("summary", null, "All ", k, " permissions (", summary(p[k]), ")"), values(p[k]).map(name => /*#__PURE__*/React.createElement("p", {
-    key: name
-  }, /*#__PURE__*/React.createElement("code", null, name)))))));
-}
 function AssessmentDecisions({
   model,
   navigate,
@@ -2685,6 +2669,123 @@ function AssessmentPage(props) {
   }, label))), /*#__PURE__*/React.createElement(View, props));
 }
 reportViews.assessment = AssessmentPage;
+
+// Assessment details · Permissions. Reads _PermissionDeficits.json: Graph
+// permissions, the app's Entra read roles (app-only), service sign-ins and
+// tenant-side requirements the tool cannot verify. Older files carry only the
+// Graph keys; the extra groups are then left out.
+const AccessLabels = {
+  service: {
+    Graph: 'Microsoft Graph',
+    ExchangeOnline: 'Exchange Online',
+    Purview: 'Purview (Security & Compliance)',
+    Teams: 'Microsoft Teams'
+  },
+  signIn: {
+    Connected: 'Signed in',
+    Failed: 'Sign-in failed',
+    NotInstalled: 'Module not installed',
+    NotLicensed: 'Not licensed',
+    NotAttempted: 'Not attempted'
+  },
+  role: assigned => assigned === true ? 'Assigned' : assigned === false ? 'Missing' : 'Not verified'
+};
+function AccessGroup({
+  title,
+  rows
+}) {
+  if (!rows.length) return null;
+  return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("h3", {
+    className: "assess-access-group"
+  }, title), rows.map(([key, name, state]) => /*#__PURE__*/React.createElement("div", {
+    className: "assess-line",
+    key: key
+  }, /*#__PURE__*/React.createElement("span", null, name), /*#__PURE__*/React.createElement("span", null, state))));
+}
+function AssessmentPermissions({
+  model
+}) {
+  const p = model.data.permissions;
+  if (!p) return /*#__PURE__*/React.createElement("p", {
+    className: "card"
+  }, "No permissions file was supplied. Access could not be verified.");
+  const values = k => ReportAssessment.list(k);
+  const summary = k => k == null ? 'Unknown' : values(k).length;
+  const missing = values(p.missing);
+  const sections = [...new Set([...values(p.activeSections), ...Object.keys(p.sections || {})])];
+  const granted = values(p.granted).map(v => v.toLowerCase());
+  const directory = p.directoryRoles;
+  const roles = values(directory?.roles);
+  const rolesMissing = roles.filter(r => r.assigned === false).map(r => r.name);
+  const services = values(p.services);
+  const serviceName = name => AccessLabels.service[name] || name;
+  const failed = services.filter(s => s.status === 'Failed').map(s => serviceName(s.name));
+  const rolesText = !directory ? null : roles.length ? roles.map(r => r.name + ' · ' + AccessLabels.role(r.assigned).toLowerCase()).join(', ') : directory.note || (directory.checked ? 'None required by the selected sections' : 'Not checked');
+  const signInText = services.length ? services.map(s => serviceName(s.name) + ' · ' + (AccessLabels.signIn[s.status] || s.status).toLowerCase()).join(', ') : null;
+  return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+    className: "card"
+  }, /*#__PURE__*/React.createElement("h2", null, "Access at collection time"), /*#__PURE__*/React.createElement(AssessmentFields, {
+    values: {
+      authentication: p.authMode,
+      recorded: p.generatedAtUtc,
+      version: p.assessmentVersion,
+      activeSections: values(p.activeSections).join(', '),
+      required: summary(p.required),
+      granted: summary(p.granted),
+      missing: summary(p.missing),
+      roles: rolesText,
+      signIns: signInText
+    },
+    labels: {
+      required: 'Graph permissions required',
+      granted: 'Graph permissions granted',
+      missing: 'Graph permissions missing',
+      roles: 'Entra roles',
+      signIns: 'Service sign-ins'
+    }
+  }), missing.length > 0 && /*#__PURE__*/React.createElement("p", {
+    className: "shell-warning"
+  }, "Missing Graph permissions · ", missing.join(', ')), rolesMissing.length > 0 && /*#__PURE__*/React.createElement("p", {
+    className: "shell-warning"
+  }, "Missing Entra roles · ", rolesMissing.join(', ')), failed.length > 0 && /*#__PURE__*/React.createElement("p", {
+    className: "shell-warning"
+  }, "Sign-in failed · ", failed.join(', ')), directory?.checked && roles.length > 0 && directory.note && /*#__PURE__*/React.createElement("p", {
+    className: "muted"
+  }, directory.note), /*#__PURE__*/React.createElement("p", {
+    className: "muted"
+  }, "Collector failures and permission deficits are recorded separately. A granted permission alone does not prove a collector succeeded.")), /*#__PURE__*/React.createElement("h2", null, "Access by section"), /*#__PURE__*/React.createElement("div", {
+    className: "card assess-list"
+  }, sections.map(section => {
+    const scope = p.sections?.[section];
+    const gap = values(scope?.missing);
+    const required = values(scope?.required);
+    const sectionRoles = roles.filter(r => values(r.sections).includes(section));
+    const roleGap = values(scope?.roles?.missing);
+    const sectionServices = values(scope?.services);
+    const prerequisites = values(scope?.prerequisites);
+    const deficit = gap.length || roleGap.length || sectionServices.some(s => s.status === 'Failed') || scope?.ok === false;
+    const state = deficit ? 'Deficit' : scope?.ok === true ? 'No reported deficit' : 'Unknown';
+    return /*#__PURE__*/React.createElement("details", {
+      key: section
+    }, /*#__PURE__*/React.createElement("summary", null, /*#__PURE__*/React.createElement("span", null, section), /*#__PURE__*/React.createElement("span", null, state)), /*#__PURE__*/React.createElement("p", null, scope?.required == null ? 'Unknown Graph permissions' : ReportAssessment.count(required.length, 'Graph permission'), " required · ", summary(scope?.missing), " missing", sectionRoles.length > 0 && /*#__PURE__*/React.createElement(React.Fragment, null, " · ", ReportAssessment.count(sectionRoles.length, 'Entra role'), " required · ", roleGap.length, " missing")), /*#__PURE__*/React.createElement(AccessGroup, {
+      title: "Graph permissions",
+      rows: [...new Set([...required, ...gap])].map(name => [name, /*#__PURE__*/React.createElement("code", null, name), gap.includes(name) ? 'Missing' : granted.includes(name.toLowerCase()) ? 'Granted' : 'Unconfirmed'])
+    }), /*#__PURE__*/React.createElement(AccessGroup, {
+      title: "Entra roles",
+      rows: sectionRoles.map(r => [r.name, r.name, roleGap.includes(r.name) ? 'Missing' : AccessLabels.role(r.assigned)])
+    }), /*#__PURE__*/React.createElement(AccessGroup, {
+      title: "Service sign-ins",
+      rows: sectionServices.map(s => [s.name, serviceName(s.name), AccessLabels.signIn[s.status] || s.status])
+    }), /*#__PURE__*/React.createElement(AccessGroup, {
+      title: "Other requirements",
+      rows: prerequisites.map(text => [text, text, 'Not verified by the tool'])
+    }));
+  }), !sections.length && /*#__PURE__*/React.createElement("p", null, "No section details were recorded."), ['required', 'granted', 'missing'].map(k => p[k] != null && /*#__PURE__*/React.createElement("details", {
+    key: k
+  }, /*#__PURE__*/React.createElement("summary", null, "All ", k, " Graph permissions (", summary(p[k]), ")"), values(p[k]).map(name => /*#__PURE__*/React.createElement("p", {
+    key: name
+  }, /*#__PURE__*/React.createElement("code", null, name)))))));
+}
 function BriefScores({
   model,
   stats,
@@ -3840,6 +3941,8 @@ const CaAnalysis = (() => {
       name: row.DisplayName,
       state: row.State,
       session: row.SessionControls || '',
+      created: row.CreatedDateTime || '',
+      modified: row.ModifiedDateTime || '',
       enabled: row.State === 'enabled',
       preview: row.State === 'enabledForReportingButNotEnforced',
       // User actions, authentication contexts and service principal policies
@@ -4065,7 +4168,161 @@ const CaAnalysis = (() => {
     }
     return pairs.sort((a, b) => Number(b.p.block !== b.q.block) - Number(a.p.block !== a.q.block));
   }
+
+  // Plain-language view of every recorded condition and control, in the order
+  // Entra shows them, so a reviewer never has to read the raw snapshot.
+  const words = {
+    apps: {
+      all: 'All resources',
+      none: 'None',
+      office365: 'Office 365',
+      microsoftadminportals: 'Microsoft Admin Portals'
+    },
+    actions: {
+      'urn:user:registersecurityinfo': 'Register security information',
+      'urn:user:registerdevice': 'Register or join devices'
+    },
+    platforms: {
+      all: 'Any device',
+      android: 'Android',
+      ios: 'iOS',
+      windows: 'Windows',
+      windowsphone: 'Windows Phone',
+      macos: 'macOS',
+      linux: 'Linux'
+    },
+    locations: {
+      all: 'Any network or location',
+      alltrusted: 'All trusted networks and locations'
+    },
+    clients: {
+      all: 'All client apps',
+      ...Object.fromEntries(Object.entries(clients).map(([k, v]) => [k.toLowerCase(), v]))
+    },
+    risk: {
+      high: 'High',
+      medium: 'Medium',
+      low: 'Low',
+      none: 'No risk',
+      minor: 'Minor',
+      moderate: 'Moderate',
+      elevated: 'Elevated'
+    },
+    flows: {
+      devicecodeflow: 'Device code flow',
+      authenticationtransfer: 'Authentication transfer'
+    },
+    guests: {
+      internalguest: 'Local guest users',
+      b2bcollaborationguest: 'B2B collaboration guest users',
+      b2bcollaborationmember: 'B2B collaboration member users',
+      b2bdirectconnectuser: 'B2B direct connect users',
+      otherexternaluser: 'Other external users',
+      serviceprovider: 'Service provider users'
+    },
+    session: {
+      never: 'Never persistent',
+      always: 'Always persistent',
+      monitoronly: 'Monitor only',
+      blockdownloads: 'Block downloads',
+      mcasconfigured: 'Use custom policy'
+    }
+  };
+  const split = v => (Array.isArray(v) ? v : String(v ?? '').split(',')).map(x => String(x).trim()).filter(Boolean);
+  const word = (map, id, label = x => x) => map[String(id).toLowerCase()] ?? label(id);
+  const pick = (o, key) => isObject(o) ? o[Object.keys(o).find(k => same(k, key))] : undefined;
+  const none = 'Not configured';
+  const listOr = (items, empty = none) => items.length ? items : empty;
+  // Unknown restriction shapes stay readable without guessing their meaning.
+  function plain(v) {
+    if (Array.isArray(v)) return v.map(plain).join(', ');
+    if (isObject(v)) return Object.entries(v).filter(([, x]) => x != null && x !== '' && !(Array.isArray(x) && !x.length)).map(([k, x]) => ReportAssessment.label(k) + ': ' + plain(x)).join(' · ');
+    return String(v);
+  }
+  function filter(o, noun) {
+    const mode = pick(o, 'mode'),
+      rule = pick(o, 'rule');
+    if (!rule) return plain(o);
+    return (same(mode, 'exclude') ? 'Exclude ' : 'Include ') + noun + ' matching · ' + rule;
+  }
+  function guests(o) {
+    if (!isObject(o)) return 'Guest or external users';
+    const types = split(pick(o, 'guestOrExternalUserTypes')).map(t => word(words.guests, t));
+    const tenants = pick(o, 'externalTenants');
+    const members = split(pick(tenants, 'members'));
+    const orgs = !tenants || same(pick(tenants, 'membershipKind'), 'all') ? 'All external organizations' : members.length ? 'External organizations · ' + members.join(', ') : 'Selected external organizations';
+    return (types.length ? types.join(', ') : 'Guest or external users') + ' · ' + orgs;
+  }
+  function sessionText(value) {
+    return split(String(value || '').split(';')).map(s => {
+      const [key, ...rest] = s.split(':'),
+        v = rest.join(':').trim();
+      if (same(key, 'SignInFrequency')) return 'Sign-in frequency · every ' + v;
+      if (same(key, 'PersistentBrowser')) return 'Persistent browser session · ' + word(words.session, v);
+      if (same(key, 'CloudAppSecurity')) return 'Conditional Access App Control · ' + word(words.session, v);
+      if (same(s, 'AppEnforcedRestrictions')) return 'App enforced restrictions';
+      return s;
+    });
+  }
+  function when(value) {
+    const t = value ? new Date(value) : null;
+    return !t || isNaN(t) ? value || 'Not recorded' : t.toISOString().slice(0, 16).replace('T', ' ') + ' UTC';
+  }
+  function describe(p, label = x => x) {
+    const {
+      a,
+      d
+    } = p;
+    const who = (kind, id) => kind === 'Users' && all([id]) ? 'All users' : kind === 'Users' && same(id, 'GuestsOrExternalUsers') ? 'Guest or external users' : kind.replace(/s$/, '') + ' · ' + label(id);
+    const people = side => [...audiences.flatMap(kind => a[side + kind].filter(v => !same(v, 'None')).map(id => who(kind, id))), ...(d[side + 'Guests'] ? ['Guests · ' + guests(d[side + 'Guests'])] : [])];
+    const apps = ids => ids.map(id => word(words.apps, id, label));
+    const restrictions = Object.entries(d.restrictions);
+    const restriction = key => restrictions.find(([k]) => same(k, key))?.[1];
+    const known = ['authenticationFlows', 'devices', 'applicationFilter', 'servicePrincipalRiskLevels', 'insiderRiskLevels'];
+    const resources = d.userActions.length ? [['User actions', d.userActions.map(x => word(words.actions, x))]] : d.contexts.length ? [['Authentication contexts', d.contexts.map(label)]] : [['Include', listOr(apps(d.includeApps), 'None')], ['Exclude', listOr(apps(d.excludeApps), 'None')]];
+    const appFilter = restriction('applicationFilter');
+    if (appFilter) resources.push(['Filter for apps', filter(appFilter, 'apps')]);
+    const devices = restriction('devices'),
+      flows = restriction('authenticationFlows');
+    const riskLevels = key => {
+      const v = restriction(key);
+      return v && split(v).map(x => word(words.risk, x));
+    };
+    const platforms = d.platforms.length ? [['Device platforms', d.platforms.map(x => word(words.platforms, x))], ['Excluded platforms', listOr(d.excludePlatforms.map(x => word(words.platforms, x)), 'None')]] : [['Device platforms', none]];
+    const locations = d.locations.length ? [['Include', d.locations.map(x => word(words.locations, x, label))], ['Exclude', listOr(d.excludeLocations.map(x => word(words.locations, x, label)), 'None')]] : [['Locations', none]];
+    const controls = [...d.controls.filter(c => !same(c, 'block')).map(c => Object.hasOwn(protections, c) ? protections[c] : c), ...(d.strength ? ['Authentication strength · ' + d.strength] : []), ...d.terms.map(id => 'Terms of use · ' + label(id)), ...d.custom.map(id => 'Custom control · ' + label(id))];
+    const grant = p.block ? [['Access', 'Block access']] : controls.length ? [['Access', 'Grant access'], ['Require', controls], ...(controls.length > 1 ? [['For multiple controls', same(d.operator, 'AND') ? 'Require all the selected controls' : 'Require one of the selected controls']] : [])] : [['Access', none]];
+    const session = sessionText(p.session);
+    const one = pairs => pairs.map(([k, v]) => [k, Array.isArray(v) && v.length === 1 ? v[0] : v]);
+    return [{
+      title: 'Users',
+      pairs: [['Include', listOr(people('include'), 'None')], ['Exclude', listOr(people('exclude'), 'None')]]
+    }, {
+      title: 'Target resources',
+      pairs: resources
+    }, {
+      title: 'Network',
+      pairs: locations
+    }, {
+      title: 'Conditions',
+      pairs: [['User risk', listOr(d.userRisk.map(x => word(words.risk, x)))], ['Sign-in risk', listOr(d.signInRisk.map(x => word(words.risk, x)))], ...[['Insider risk', 'insiderRiskLevels'], ['Service principal risk', 'servicePrincipalRiskLevels']].filter(([, k]) => riskLevels(k)).map(([t, k]) => [t, riskLevels(k)]), ...platforms, ['Client apps', d.clients.length ? d.clients.map(x => word(words.clients, x)) : 'Not recorded'], ['Filter for devices', devices ? filter(pick(devices, 'deviceFilter') || devices, 'devices') : none], ['Authentication flows', flows ? split(pick(flows, 'transferMethods') ?? plain(flows)).map(x => word(words.flows, x)) : none], ...restrictions.filter(([k]) => !known.some(x => same(x, k))).map(([k, v]) => [ReportAssessment.label(k), plain(v)])]
+    }, {
+      title: 'Grant',
+      pairs: grant
+    }, {
+      title: 'Session',
+      pairs: [['Controls', listOr(session, 'None')]]
+    }, {
+      title: 'Policy',
+      pairs: [['State', states[p.state] || p.state], ['Created', when(p.created)], ['Modified', when(p.modified)], ['Policy ID', p.id]]
+    }].map(x => ({
+      ...x,
+      pairs: one(x.pairs)
+    }));
+  }
   return {
+    describe,
+    sessionText,
     states,
     clients,
     protections,
@@ -7592,20 +7849,14 @@ function CaPolicy({
   inventoryRow = false
 }) {
   const {
-    d,
-    included,
     excluded
   } = p;
   const {
     src,
     label
   } = inventory;
-  const targets = list => list.map(({
-    kind,
-    id
-  }) => kind === 'Users' && CaAnalysis.all([id]) ? 'All users' : kind.replace(/s$/, '') + ' · ' + label(id)).join(', ');
-  const names = list => list.map(label).join(', ');
-  const pairs = [['Assigned to', targets(included)], ['Resources', names(d.includeApps)], ['User actions', names(d.userActions)], ['Authentication contexts', names(d.contexts)], ['Exclusions', targets(excluded)], ['Clients', d.clients.length ? d.clients.map(c => Object.hasOwn(CaAnalysis.clients, c) ? CaAnalysis.clients[c] : c).join(', ') : 'Unavailable'], ['Platforms', names(d.platforms)], ['Locations', names(d.locations)], ['Sign-in risk', names(d.signInRisk)], ['User risk', names(d.userRisk)], ...Object.entries(d.restrictions).map(([k, v]) => [ReportAssessment.label(k), v]), ['Guest inclusion', d.includeGuests], ['Guest exclusion', d.excludeGuests], ['Grant', p.grant], ['Session', p.session], ['Policy ID', p.id]].filter(([, v]) => v);
+  const sections = CaAnalysis.describe(p, label);
+  const session = CaAnalysis.sessionText(p.session).join(', ');
   const showStatus = status && status !== CaAnalysis.states[p.state];
   const state = /*#__PURE__*/React.createElement(CaTag, {
     kind: "state"
@@ -7619,16 +7870,24 @@ function CaPolicy({
     size: 17
   }), /*#__PURE__*/React.createElement("b", null, p.name), !inventoryRow && state), /*#__PURE__*/React.createElement("span", {
     className: "ca-controls"
-  }, p.grant && /*#__PURE__*/React.createElement("span", null, /*#__PURE__*/React.createElement("em", null, p.block ? 'Action' : 'Requires'), " ", p.grant), p.session && /*#__PURE__*/React.createElement("span", null, /*#__PURE__*/React.createElement("em", null, "Session"), " ", p.session.replaceAll('SignInFrequency:', 'Sign-in frequency ·').replaceAll('PersistentBrowser:', 'Persistent browser ·')), !p.grant && !p.session && 'No controls recorded'), (showStatus || note) && /*#__PURE__*/React.createElement("span", {
+  }, p.grant && /*#__PURE__*/React.createElement("span", null, /*#__PURE__*/React.createElement("em", null, p.block ? 'Action' : 'Requires'), " ", p.grant), session && /*#__PURE__*/React.createElement("span", null, /*#__PURE__*/React.createElement("em", null, "Session"), " ", session), !p.grant && !p.session && 'No controls recorded'), (showStatus || note) && /*#__PURE__*/React.createElement("span", {
     className: 'ca-reason' + (showStatus ? ' ca-decision' : '')
   }, showStatus && /*#__PURE__*/React.createElement(CaTag, {
     kind: !assignment ? 'coverage' : p.enabled ? 'assignment' : 'projected'
   }, status), note && /*#__PURE__*/React.createElement("span", null, note)), inventoryRow && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("span", {
     className: "ca-exclusion-count",
     "data-any": !!excluded.length
-  }, ReportAssessment.count(excluded.length, 'exclusion')), state)), /*#__PURE__*/React.createElement(EvidencePairs, {
+  }, ReportAssessment.count(excluded.length, 'exclusion')), state)), /*#__PURE__*/React.createElement("div", {
+    className: "ca-policy-details"
+  }, sections.map(({
+    title,
+    pairs
+  }) => /*#__PURE__*/React.createElement("section", {
+    key: title,
+    "aria-label": title
+  }, /*#__PURE__*/React.createElement("h4", null, title), /*#__PURE__*/React.createElement(EvidencePairs, {
     pairs: pairs
-  }), /*#__PURE__*/React.createElement("div", {
+  })))), /*#__PURE__*/React.createElement("div", {
     className: "flex"
   }, showAudience && /*#__PURE__*/React.createElement("button", {
     className: "shell-link",
@@ -9158,21 +9417,7 @@ function ExploreTableSettings({
       onChange: () => update({
         colHidden: visible ? [...p.colHidden, key] : p.colHidden.filter(k => k !== key)
       })
-    }), " ", label), /*#__PURE__*/React.createElement("input", {
-      type: "range",
-      min: "80",
-      max: "600",
-      step: "10",
-      "aria-label": label + ' width',
-      disabled: !visible,
-      value: p.colWidths[key] ?? (key === 'finding' ? 320 : 150),
-      onChange: e => update({
-        colWidths: {
-          ...p.colWidths,
-          [key]: Number(e.target.value)
-        }
-      })
-    }), /*#__PURE__*/React.createElement("button", {
+    }), " ", label), /*#__PURE__*/React.createElement("button", {
       className: "btn",
       "aria-label": 'Move ' + label + ' left',
       disabled: !i,
@@ -9192,6 +9437,93 @@ function ExploreTableSettings({
       colOrder: Object.keys(ReportExplore.labels)
     })
   }, "Reset columns and sorting")));
+}
+const ExploreColumn = {
+  min: 80,
+  max: 900,
+  width: key => key === 'finding' ? 330 : 140
+};
+
+// Drag handle on a header's right edge. While dragging, every visible column is
+// frozen at its rendered width so the edge tracks the pointer exactly; the new
+// widths are saved once on release. Arrow keys resize by 10px, double-click resets.
+function ExploreResizer({
+  field,
+  fields,
+  label,
+  widths,
+  setWidths,
+  commit
+}) {
+  const clamp = n => Math.round(Math.min(ExploreColumn.max, Math.max(ExploreColumn.min, n)));
+  const current = widths[field] || ExploreColumn.width(field);
+  const start = e => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const handle = e.currentTarget,
+      x = e.clientX;
+    const row = handle.closest('tr');
+    const frozen = Object.fromEntries(fields.map((key, i) => [key, Math.round(row.children[i].getBoundingClientRect().width)]));
+    const from = frozen[field];
+    let next = frozen;
+    handle.setPointerCapture?.(e.pointerId);
+    const move = ev => {
+      next = {
+        ...frozen,
+        [field]: clamp(from + ev.clientX - x)
+      };
+      setWidths(next);
+    };
+    const end = () => {
+      handle.removeEventListener('pointermove', move);
+      handle.removeEventListener('pointerup', end);
+      handle.removeEventListener('pointercancel', end);
+      document.body.classList.remove('ex-resizing');
+      handle.classList.remove('is-active');
+      setWidths(null);
+      commit(next);
+    };
+    handle.addEventListener('pointermove', move);
+    handle.addEventListener('pointerup', end);
+    handle.addEventListener('pointercancel', end);
+    document.body.classList.add('ex-resizing');
+    handle.classList.add('is-active');
+  };
+  const key = e => {
+    const by = {
+      ArrowLeft: -10,
+      ArrowRight: 10
+    }[e.key];
+    if (!by) return;
+    e.preventDefault();
+    commit({
+      ...widths,
+      [field]: clamp(current + by)
+    });
+  };
+  const reset = () => {
+    const rest = {
+      ...widths
+    };
+    delete rest[field];
+    commit(rest);
+  };
+  return /*#__PURE__*/React.createElement("span", {
+    className: "ex-resize",
+    role: "separator",
+    "aria-orientation": "vertical",
+    tabIndex: "0",
+    "aria-label": 'Resize ' + label + ' column',
+    "aria-valuenow": current,
+    "aria-valuemin": ExploreColumn.min,
+    "aria-valuemax": ExploreColumn.max,
+    title: "Drag to resize · double-click to reset",
+    onPointerDown: start,
+    onKeyDown: key,
+    onDoubleClick: reset,
+    onClick: e => e.stopPropagation()
+  });
 }
 function ExploreMatch({
   value,
@@ -9286,6 +9618,9 @@ function ExplorePage(props) {
   const pages = Math.max(1, Math.ceil(rows.length / size));
   const page = Math.min(route.page || 1, pages);
   const fields = p.colOrder.filter(k => !p.colHidden.includes(k));
+  const [dragWidths, setDragWidths] = React.useState(null);
+  const widths = dragWidths || p.colWidths;
+  const tableWidth = fields.reduce((n, key) => n + (widths[key] || ExploreColumn.width(key)), 0);
   const change = opts => navigate('explore', {
     ...route,
     page: 1,
@@ -9464,10 +9799,14 @@ function ExplorePage(props) {
     tabIndex: "0",
     "aria-label": "Filtered findings",
     role: "region"
-  }, /*#__PURE__*/React.createElement("table", null, /*#__PURE__*/React.createElement("colgroup", null, fields.map(key => /*#__PURE__*/React.createElement("col", {
+  }, /*#__PURE__*/React.createElement("table", {
+    style: {
+      width: tableWidth
+    }
+  }, /*#__PURE__*/React.createElement("colgroup", null, fields.map(key => /*#__PURE__*/React.createElement("col", {
     key: key,
     style: {
-      width: p.colWidths[key] || (key === 'finding' ? 330 : 140)
+      width: widths[key] || ExploreColumn.width(key)
     }
   }))), /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, fields.map(key => /*#__PURE__*/React.createElement("th", {
     scope: "col",
@@ -9475,7 +9814,16 @@ function ExplorePage(props) {
     "aria-sort": p.sort?.key === key ? p.sort.dir === 'asc' ? 'ascending' : 'descending' : 'none'
   }, /*#__PURE__*/React.createElement("button", {
     onClick: () => sort(key)
-  }, ReportExplore.labels[key], " ", p.sort?.key === key ? p.sort.dir === 'asc' ? '↑' : '↓' : '↕'))))), /*#__PURE__*/React.createElement("tbody", null, rows.slice(offset, offset + size).map(({
+  }, ReportExplore.labels[key], " ", p.sort?.key === key ? p.sort.dir === 'asc' ? '↑' : '↓' : '↕'), /*#__PURE__*/React.createElement(ExploreResizer, {
+    field: key,
+    fields: fields,
+    label: ReportExplore.labels[key],
+    widths: widths,
+    setWidths: setDragWidths,
+    commit: colWidths => update({
+      colWidths
+    })
+  }))))), /*#__PURE__*/React.createElement("tbody", null, rows.slice(offset, offset + size).map(({
     row,
     cells
   }, i) => /*#__PURE__*/React.createElement("tr", {

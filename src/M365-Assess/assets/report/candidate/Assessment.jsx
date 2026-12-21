@@ -272,6 +272,16 @@ function AssessmentCollection({model, navigate, route}) {
   </>;
 }
 
+// Collectors store nested snapshots (such as Conditional Access PolicyDetails)
+// as compact JSON. Indent them for reading; Copy record keeps the original text.
+function AssessmentValue({value}) {
+  const json = React.useMemo(() => {
+    if (typeof value !== 'string' || !/^\s*[[{]/.test(value)) return null;
+    try { return JSON.stringify(JSON.parse(value), null, 2); } catch { return null; }
+  }, [value]);
+  return json ? <pre className="assess-json">{json}</pre> : value;
+}
+
 function AssessmentInspector({model, src, ordinal, rows, openFinding, copyText, dismiss}) {
   const inspector = React.useRef(null);
   React.useEffect(() => {
@@ -291,10 +301,12 @@ function AssessmentInspector({model, src, ordinal, rows, openFinding, copyText, 
     </div>
     {cells ? <dl className="assess-fields">{cells.map((value,i) => <div key={i}>
       <dt>{i+1} · {src.headers[i] || 'Unnamed column'}</dt>
-      <dd>{value == null ? <em className="muted">Null</em> : value === '' ? <em className="muted">Empty</em> : value}</dd>
+      <dd>{value == null ? <em className="muted">Null</em> : value === '' ? <em className="muted">Empty</em> : <AssessmentValue value={value}/>}</dd>
     </div>)}</dl> : <p>The source reference is recorded. Open the verified table to review the original fields.</p>}
   </div>;
 }
+
+const sourceBatch = 500;
 
 function AssessmentTable({model, route, navigate, openFinding, copyText, src}) {
   const [revision, reload] = React.useReducer(n => n + 1, 0);
@@ -306,12 +318,24 @@ function AssessmentTable({model, route, navigate, openFinding, copyText, src}) {
   const shown = all.filter(i => !route.hidden?.includes(i));
   const results = React.useMemo(() => ReportAssessment.project(rows || [], {query,column,sort,descending}),
     [rows,query,column,sort,descending]);
-  const size = 15;
-  const target = ordinal && results.findIndex(r => r.ordinal === ordinal);
-  const page = ordinal && target >= 0 ? Math.floor(target / size)
-    : Math.min(Math.max(0, Math.ceil(results.length / size) - 1),route.page || 0);
+  // One CSV is shown at a time, so every matching record is listed in a single scroll area.
+  // Rows mount in batches as the reader scrolls so very large sources stay responsive.
+  const [mounted, setMounted] = React.useState(sourceBatch);
+  React.useEffect(() => setMounted(sourceBatch), [results]);
+  const target = ordinal ? results.findIndex(r => r.ordinal === ordinal) : -1;
+  const count = Math.min(results.length, Math.max(mounted, target + 1));
+  const more = () => setMounted(Math.min(results.length, count + sourceBatch));
+  const region = React.useRef(null), sentinel = React.useRef(null);
+  React.useEffect(() => {
+    const node = sentinel.current;
+    if (!node || typeof IntersectionObserver !== 'function') return;
+    const observer = new IntersectionObserver(entries => entries.some(e => e.isIntersecting) && more(),
+      {root:region.current, rootMargin:'600px 0px'});
+    observer.observe(node);
+    return () => observer.disconnect();
+  });
   function update(patch) {
-    navigate('assessment', {...route, sourceId, page:0, ordinal:undefined, ...patch}, true);
+    navigate('assessment', {...route, sourceId, page:undefined, ordinal:undefined, ...patch}, true);
   }
   async function attach(e) {
     const file = e.target.files?.[0];
@@ -349,7 +373,7 @@ function AssessmentTable({model, route, navigate, openFinding, copyText, src}) {
       {!rows && !!headers.length && <details><summary>Recorded columns</summary>{headers.join(' · ')}</details>}
     </div>
     {ordinal != null && (src.readable && Number.isSafeInteger(ordinal) && ordinal > 0 && ordinal <= src.rowCount
-      ? <AssessmentInspector {...{model,src,ordinal,rows,openFinding,copyText}} dismiss={() => update({page})}/>
+      ? <AssessmentInspector {...{model,src,ordinal,rows,openFinding,copyText}} dismiss={() => update({})}/>
       : <p role="alert">This record cannot be resolved against the source catalog.</p>)}
     {rows && <>
       <div className="flex assess-tools">
@@ -365,25 +389,26 @@ function AssessmentTable({model, route, navigate, openFinding, copyText, src}) {
         <summary>Columns · {shown.length} of {headers.length} visible</summary>
         <div className="assess-options">{headers.map((name,i) => <label key={i}>
           <input type="checkbox" checked={shown.includes(i)} disabled={shown.length === 1 && shown.includes(i)}
-            onChange={() => update({page, hidden: all.filter(k => k === i ? shown.includes(k) : !shown.includes(k))})}/>
+            onChange={() => update({hidden: all.filter(k => k === i ? shown.includes(k) : !shown.includes(k))})}/>
           {i + 1} · {name}
         </label>)}</div>
       </details>
-      <p className="muted" aria-live="polite">{results.length} of {rows.length} records · Export includes every column across all matching pages.</p>
-      <div className="table-wrap assess-table" role="region" aria-label="Source table" tabIndex={0}>
+      <p className="muted" aria-live="polite">{results.length} of {rows.length} records · Export includes every column across all matching records.</p>
+      <div className="table-wrap assess-table assess-source" role="region" aria-label="Source table" tabIndex={0} ref={region}>
         <table>
           <thead><tr><th scope="col">Record</th>{shown.map(i => <th key={i} scope="col"
             aria-sort={sort === i ? descending ? 'descending' : 'ascending' : 'none'}>
             <button className="shell-link" onClick={() => update({sort:i, descending:sort === i && !descending})}>
               {headers[i] || 'Column ' + (i+1)} {sort === i ? descending ? '↓' : '↑' : '↕'}
             </button></th>)}</tr></thead>
-          <tbody>{results.slice(page * size, (page + 1) * size).map(({cells,ordinal:n}) => <tr key={n} aria-current={ordinal === n || undefined}>
-            <th scope="row"><button className="shell-link" aria-label={'Inspect record ' + n} onClick={() => update({page,ordinal:n})}>#{n}</button></th>
+          <tbody>{results.slice(0, count).map(({cells,ordinal:n}) => <tr key={n} aria-current={ordinal === n || undefined}>
+            <th scope="row"><button className="shell-link" aria-label={'Inspect record ' + n} onClick={() => update({ordinal:n})}>#{n}</button></th>
             {shown.map(i => <td key={i}>{cells[i]?.length > 120 ? cells[i].slice(0,120) + '…' : cells[i]}</td>)}
           </tr>)}</tbody>
         </table>
+        {count < results.length && <button className="shell-link assess-more" ref={sentinel} onClick={more}>
+          Showing {count} of {results.length} · Load more records</button>}
       </div>
-      <AssessmentPager length={results.length} {...{page,size}} onPage={page => update({page})}/>
     </>}
   </>;
 }
@@ -604,45 +629,6 @@ function AssessmentTenant({model, navigate, overrides}) {
           <span>{observed.denominator ? observed.numerator + ' of ' + observed.denominator + ' passed' : 'No scored checks'}</span>
         </button>;
       })}</div>}
-  </>;
-}
-
-function AssessmentPermissions({model}) {
-  const p = model.data.permissions;
-  if (!p) return <p className="card">No permissions file was supplied. Access could not be verified.</p>;
-  const values = k => ReportAssessment.list(k);
-  const summary = k => k == null ? 'Unknown' : values(k).length;
-  const missing = values(p.missing);
-  const sections = [...new Set([...values(p.activeSections),...Object.keys(p.sections || {})])];
-  return <>
-    <div className="card">
-      <h2>Access at collection time</h2>
-      <AssessmentFields values={{authentication:p.authMode, recorded:p.generatedAtUtc, version:p.assessmentVersion,
-        activeSections:values(p.activeSections).join(', '), required:summary(p.required), granted:summary(p.granted), missing:summary(p.missing)}}/>
-      {missing.length > 0 && <p className="shell-warning">Missing permissions · {missing.join(', ')}</p>}
-      <p className="muted">Collector failures and permission deficits are recorded separately. A granted permission alone does not prove a collector succeeded.</p>
-    </div>
-    <h2>Access by section</h2>
-    <div className="card assess-list">
-      {sections.map(section => {
-        const scope = p.sections?.[section];
-        const gap = values(scope?.missing);
-        const required = values(scope?.required);
-        const state = gap.length || scope?.ok === false ? 'Deficit' : scope?.ok === true ? 'No reported deficit' : 'Unknown';
-        const granted = values(p.granted).map(v => v.toLowerCase());
-        return <details key={section}><summary><span>{section}</span><span>{state}</span></summary>
-          <p>{summary(scope?.required)} required · {summary(scope?.missing)} missing</p>
-          {[...new Set([...required,...gap])].map(name => <div className="assess-line" key={name}>
-            <code>{name}</code><span>{gap.includes(name) ? 'Missing' : granted.includes(name.toLowerCase()) ? 'Granted' : 'Unconfirmed'}</span>
-          </div>)}
-        </details>;
-      })}
-      {!sections.length && <p>No section details were recorded.</p>}
-      {['required','granted','missing'].map(k => p[k] != null && <details key={k}>
-        <summary>All {k} permissions ({summary(p[k])})</summary>
-        {values(p[k]).map(name => <p key={name}><code>{name}</code></p>)}
-      </details>)}
-    </div>
   </>;
 }
 

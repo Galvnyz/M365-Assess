@@ -35,22 +35,33 @@ function Write-PermissionDeficitsFile {
         [Parameter()] [object]$RequiredRoles,   # HashSet[string] or [string[]]
         [Parameter()] [object]$GrantedRoles,    # HashSet[string] or [string[]]
         [Parameter()] [object]$MissingByRole = @(),
-        [Parameter()] [hashtable]$PerSection = @{}
+        [Parameter()] [hashtable]$PerSection = @{},
+        # Test-AssessmentAppDirectoryRoles result (app-only); $null when it did not run.
+        [Parameter()] [object]$DirectoryRoles
     )
 
     $reqArr = @($RequiredRoles | Where-Object { $_ })
     $grtArr = @($GrantedRoles  | Where-Object { $_ })
     $missArr = @($MissingByRole | Where-Object { $_ })
+    $directory = ConvertTo-DirectoryRoleRecord -DirectoryRoles $DirectoryRoles -AuthMode $AuthMode
 
-    # Per-section view: which roles each section needs, and which are missing.
+    # Per-section view: which Graph permissions and Entra roles each section
+    # needs, and which are missing. 'required'/'missing' stay Graph-only so
+    # older report readers keep their meaning; 'ok' covers both.
     $sectionDeficits = [ordered]@{}
     foreach ($s in ($ActiveSections | Sort-Object -Unique)) {
         $required = @(if ($PerSection.ContainsKey($s)) { @($PerSection[$s]) } else { @() })
         $missing  = @($required | Where-Object { $missArr -icontains $_ })
+        $sectionRoles = @($directory.roles | Where-Object { $_.sections -contains $s })
+        $rolesMissing = @($sectionRoles | Where-Object { $_.assigned -eq $false } | ForEach-Object { $_.name })
         $sectionDeficits[$s] = [ordered]@{
             required = $required
             missing  = $missing
-            ok       = ($missing.Count -eq 0)
+            roles    = [ordered]@{
+                required = @($sectionRoles | ForEach-Object { $_.name })
+                missing  = $rolesMissing
+            }
+            ok       = ($missing.Count -eq 0 -and $rolesMissing.Count -eq 0)
         }
     }
 
@@ -75,11 +86,139 @@ function Write-PermissionDeficitsFile {
         required          = $reqArr
         granted           = $grtArr
         missing           = $missArr
+        directoryRoles    = $directory
         sections          = $sectionDeficits
     }
     $path = Join-Path -Path $OutputFolder -ChildPath '_PermissionDeficits.json'
-    $payload | ConvertTo-Json -Depth 6 | Set-Content -Path $path -Encoding UTF8
+    $payload | ConvertTo-Json -Depth 8 | Set-Content -Path $path -Encoding UTF8
     Write-AssessmentLog -Level INFO -Message "Wrote permission deficit map: $path" -Section 'Setup'
+}
+
+function ConvertTo-DirectoryRoleRecord {
+    <#
+    .SYNOPSIS
+        Shapes a Test-AssessmentAppDirectoryRoles result for _PermissionDeficits.json.
+    .DESCRIPTION
+        assigned is true, false, or null when the role could not be verified.
+        A delegated run uses the signed-in account's roles, which are not read.
+    #>
+    [CmdletBinding()]
+    [OutputType([System.Collections.Specialized.OrderedDictionary])]
+    param(
+        [Parameter()] [object]$DirectoryRoles,
+        [Parameter()] [string]$AuthMode
+    )
+
+    if ($DirectoryRoles) {
+        $note = if ($DirectoryRoles.Checked) { '' } else { "The app's Entra role assignments could not be read." }
+        return [ordered]@{
+            checked = [bool]$DirectoryRoles.Checked
+            note    = $note
+            roles   = @(foreach ($r in @($DirectoryRoles.Roles)) {
+                if (-not $r) { continue }
+                [ordered]@{ name = [string]$r.Name; assigned = $r.Assigned; sections = @($r.Sections) }
+            })
+        }
+    }
+    $note = if ($AuthMode -eq 'Delegated') {
+        "Delegated sign-in: the signed-in account's admin roles are not checked."
+    }
+    else { 'The Entra role check did not run.' }
+    [ordered]@{ checked = $false; note = $note; roles = @() }
+}
+
+# Requirements outside Graph permissions and Entra roles that the tool cannot
+# read at startup. The report lists them so a section's access is not implied
+# by its Graph permissions alone.
+$script:SectionAccessPrerequisites = @{
+    PowerBI       = @{
+        AppOnly   = "Fabric admin setting 'Service principals can use read-only admin APIs', with the app in the allowed security group"
+        Delegated = 'Fabric administrator role on the signed-in account'
+    }
+    PowerPlatform = @{
+        AppOnly   = 'App registered as a Power Platform management app (Grant-M365AssessPowerPlatformAccess)'
+        Delegated = 'App-only credentials; the section reads the Power Platform admin API as the app'
+    }
+}
+
+function Update-PermissionDeficitsAccess {
+    <#
+    .SYNOPSIS
+        Adds service sign-in results and non-Graph requirements to _PermissionDeficits.json.
+    .DESCRIPTION
+        The deficit file is written when Graph first connects, before Exchange,
+        Purview or Teams sign in. Called once collection ends, this records how
+        each service sign-in went and the tenant-side requirements the tool
+        cannot verify, per section, and recomputes each section's ok flag. When
+        Graph never connected the file does not exist yet; it is created with
+        unknown Graph totals so the report still shows the service results.
+    .PARAMETER ServiceSignIns
+        Service name to outcome: Connected, Failed, NotInstalled or NotLicensed.
+    .PARAMETER DirectoryRoles
+        The Test-AssessmentAppDirectoryRoles result, used when the file was not
+        written with one (for example when Graph app-role validation failed).
+    #>
+    [CmdletBinding(SupportsShouldProcess)]
+    param(
+        [Parameter(Mandatory)] [string]$OutputFolder,
+        [Parameter(Mandatory)] [string[]]$ActiveSections,
+        [Parameter(Mandatory)] [hashtable]$SectionServiceMap,
+        [Parameter()] [System.Collections.IDictionary]$ServiceSignIns = @{},
+        [Parameter()] [ValidateSet('Delegated', 'AppOnly', 'Unknown')] [string]$AuthMode = 'Unknown',
+        [Parameter()] [object]$DirectoryRoles
+    )
+
+    if (-not (Test-Path -Path $OutputFolder -PathType Container)) { return }
+    $path = Join-Path -Path $OutputFolder -ChildPath '_PermissionDeficits.json'
+    $payload = $null
+    if (Test-Path -Path $path -PathType Leaf) {
+        try { $payload = Get-Content -Path $path -Raw | ConvertFrom-Json -AsHashtable }
+        catch { Write-AssessmentLog -Level WARN -Message "Could not read $path to add service access: $($_.Exception.Message)" -Section 'Setup' }
+    }
+    if (-not $payload) {
+        $payload = [ordered]@{
+            schemaVersion  = '1.0'
+            authMode       = $AuthMode
+            generatedAtUtc = (Get-Date).ToUniversalTime().ToString('o')
+            activeSections = $ActiveSections
+            required       = $null
+            granted        = $null
+            missing        = $null
+            sections       = [ordered]@{}
+        }
+    }
+    $mode = if ($payload['authMode'] -in @('Delegated', 'AppOnly')) { $payload['authMode'] } else { $AuthMode }
+    if (-not $payload['directoryRoles']) {
+        $payload['directoryRoles'] = ConvertTo-DirectoryRoleRecord -DirectoryRoles $DirectoryRoles -AuthMode $mode
+    }
+
+    $services = [ordered]@{}
+    foreach ($s in ($ActiveSections | Sort-Object -Unique)) {
+        $section = $payload['sections'][$s]
+        if (-not $section) { $section = [ordered]@{ required = @(); missing = @(); ok = $true }; $payload['sections'][$s] = $section }
+
+        $sectionServices = @(foreach ($svc in @($SectionServiceMap[$s])) {
+            if (-not $svc) { continue }
+            $status = if ($ServiceSignIns.Contains($svc)) { [string]$ServiceSignIns[$svc] } else { 'NotAttempted' }
+            if (-not $services.Contains($svc)) { $services[$svc] = [ordered]@{ name = $svc; status = $status; sections = [System.Collections.Generic.List[string]]::new() } }
+            $services[$svc].sections.Add($s)
+            [ordered]@{ name = $svc; status = $status }
+        })
+        $section['services'] = $sectionServices
+
+        $prereq = $script:SectionAccessPrerequisites[$s]
+        $section['prerequisites'] = @(if ($prereq -and $mode -in @('Delegated', 'AppOnly')) { $prereq[$mode] })
+
+        $graphMissing = @($section['missing'] | Where-Object { $_ }).Count
+        $rolesMissing = @($section['roles'].missing | Where-Object { $_ }).Count
+        $failed = @($sectionServices | Where-Object { $_.status -eq 'Failed' }).Count
+        $section['ok'] = ($graphMissing -eq 0 -and $rolesMissing -eq 0 -and $failed -eq 0)
+    }
+    $payload['services'] = @($services.Values)
+
+    if ($PSCmdlet.ShouldProcess($path, 'Record service access')) {
+        $payload | ConvertTo-Json -Depth 8 | Set-Content -Path $path -Encoding UTF8
+    }
 }
 
 function Test-GraphAppRolePermissions {
@@ -106,6 +245,9 @@ function Test-GraphAppRolePermissions {
         Optional. When supplied, writes _PermissionDeficits.json into this folder
         with the structured deficit map so the HTML report's Permissions panel
         and the evidence package can surface it (#812 B2 followup).
+    .PARAMETER DirectoryRoles
+        Optional. The Test-AssessmentAppDirectoryRoles result, recorded in the
+        deficit file next to the Graph app roles.
     #>
     [CmdletBinding()]
     param(
@@ -116,7 +258,10 @@ function Test-GraphAppRolePermissions {
         [string[]]$ActiveSections,
 
         [Parameter()]
-        [string]$OutputFolder
+        [string]$OutputFolder,
+
+        [Parameter()]
+        [object]$DirectoryRoles
     )
 
     $clientId = $Context.ClientId
@@ -192,7 +337,7 @@ function Test-GraphAppRolePermissions {
             if ($OutputFolder -and (Test-Path -Path $OutputFolder -PathType Container)) {
                 Write-PermissionDeficitsFile -OutputFolder $OutputFolder -AuthMode 'AppOnly' `
                     -ActiveSections $ActiveSections -RequiredRoles $requiredRoles -GrantedRoles $grantedRoles `
-                    -MissingByRole @() -PerSection $perSection
+                    -MissingByRole @() -PerSection $perSection -DirectoryRoles $DirectoryRoles
             }
             return
         }
@@ -227,7 +372,7 @@ function Test-GraphAppRolePermissions {
         if ($OutputFolder -and (Test-Path -Path $OutputFolder -PathType Container)) {
             Write-PermissionDeficitsFile -OutputFolder $OutputFolder -AuthMode 'AppOnly' `
                 -ActiveSections $ActiveSections -RequiredRoles $requiredRoles -GrantedRoles $grantedRoles `
-                -MissingByRole $missing -PerSection $perSection
+                -MissingByRole $missing -PerSection $perSection -DirectoryRoles $DirectoryRoles
         }
     }
     catch {
@@ -257,8 +402,10 @@ function Test-AssessmentAppDirectoryRoles {
     .PARAMETER ActiveSections
         Section names the user selected for this run.
     .OUTPUTS
-        PSCustomObject with Checked, MissingRoles and AffectedSections, or $null
-        when the check could not run.
+        PSCustomObject with Checked, MissingRoles, AffectedSections and Roles (one
+        entry per role a selected section needs: Name, Assigned, Sections). When the
+        assignments cannot be read, Checked is $false and Assigned is $null. $null
+        when the context has no ClientId.
     #>
     [CmdletBinding()]
     [OutputType([PSCustomObject])]
@@ -303,16 +450,29 @@ function Test-AssessmentAppDirectoryRoles {
         Write-Host "    ! App-only auth: could not read this app's Entra role assignments -- $($_.Exception.Message)" -ForegroundColor Yellow
         Write-Host '    If Exchange, Purview or Defender sections fail, check the app has Global Reader and Security Reader.' -ForegroundColor DarkGray
         Write-AssessmentLog -Level WARN -Message "Entra role check for the assessment app could not be performed: $($_.Exception.Message)" -Section 'Setup'
-        return $null
+        # The report's Permissions tab lists these roles as not verified.
+        $unverified = foreach ($roleName in $roleNeeds.Keys) {
+            $hit = @($ActiveSections | Where-Object { $roleNeeds[$roleName].Sections -contains $_ })
+            if ($hit.Count) { [PSCustomObject]@{ Name = $roleName; Assigned = $null; Sections = $hit } }
+        }
+        return [PSCustomObject]@{
+            Checked          = $false
+            MissingRoles     = @()
+            AffectedSections = @()
+            Roles            = @($unverified)
+        }
     }
 
     $missingRoles = [System.Collections.Generic.List[string]]::new()
     $affected = [ordered]@{}
+    $roles = [System.Collections.Generic.List[object]]::new()
     foreach ($roleName in $roleNeeds.Keys) {
         $need = $roleNeeds[$roleName]
-        if (@($need.SatisfiedBy | Where-Object { $assigned -contains $_ }).Count -gt 0) { continue }
         $hit = @($ActiveSections | Where-Object { $need.Sections -contains $_ })
         if ($hit.Count -eq 0) { continue }
+        $held = @($need.SatisfiedBy | Where-Object { $assigned -contains $_ }).Count -gt 0
+        $roles.Add([PSCustomObject]@{ Name = $roleName; Assigned = $held; Sections = $hit })
+        if ($held) { continue }
         $missingRoles.Add($roleName)
         foreach ($s in $hit) {
             if (-not $affected.Contains($s)) { $affected[$s] = [System.Collections.Generic.List[string]]::new() }
@@ -341,6 +501,7 @@ function Test-AssessmentAppDirectoryRoles {
         Checked          = $true
         MissingRoles     = @($missingRoles)
         AffectedSections = @($affected.Keys)
+        Roles            = @($roles)
     }
 }
 
@@ -394,15 +555,19 @@ function Test-GraphPermissions {
 
     # App-only identities also need Entra read roles, which consent cannot grant.
     # Warn only; the run always continues as a best-effort scan.
+    # The result also feeds the report's Permissions tab through the deficit file.
+    $directoryRoles = $null
     if ("$($context.AuthType)" -eq 'AppOnly') {
-        $null = Test-AssessmentAppDirectoryRoles -Context $context -ActiveSections $ActiveSections
+        $directoryRoles = Test-AssessmentAppDirectoryRoles -Context $context -ActiveSections $ActiveSections
     }
+    $script:assessmentDirectoryRoles = $directoryRoles
 
     # App-only auth: delegated scopes are empty / '.default' (B2 #773).
     # Hand off to the app-role validator instead of skipping silently.
     if ($grantedScopes.Count -eq 0 -or ($grantedScopes.Count -eq 1 -and $grantedScopes[0] -eq '.default')) {
         Write-Host '    i App-only auth detected -- validating Graph app role assignments instead of delegated scopes...' -ForegroundColor DarkGray
-        Test-GraphAppRolePermissions -Context $context -ActiveSections $ActiveSections -OutputFolder $OutputFolder
+        Test-GraphAppRolePermissions -Context $context -ActiveSections $ActiveSections -OutputFolder $OutputFolder `
+            -DirectoryRoles $directoryRoles
         return
     }
 
@@ -427,7 +592,7 @@ function Test-GraphPermissions {
         if ($OutputFolder -and (Test-Path -Path $OutputFolder -PathType Container)) {
             Write-PermissionDeficitsFile -OutputFolder $OutputFolder -AuthMode $deficitAuthMode `
                 -ActiveSections $ActiveSections -RequiredRoles $RequiredScopes -GrantedRoles $grantedScopes `
-                -MissingByRole @() -PerSection $SectionScopeMap
+                -MissingByRole @() -PerSection $SectionScopeMap -DirectoryRoles $directoryRoles
         }
         return
     }
@@ -474,6 +639,6 @@ function Test-GraphPermissions {
     if ($OutputFolder -and (Test-Path -Path $OutputFolder -PathType Container)) {
         Write-PermissionDeficitsFile -OutputFolder $OutputFolder -AuthMode $deficitAuthMode `
             -ActiveSections $ActiveSections -RequiredRoles $RequiredScopes -GrantedRoles $grantedScopes `
-            -MissingByRole $missingScopes -PerSection $SectionScopeMap
+            -MissingByRole $missingScopes -PerSection $SectionScopeMap -DirectoryRoles $directoryRoles
     }
 }
