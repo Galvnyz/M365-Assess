@@ -52,7 +52,7 @@
 .brief-dot { background: currentColor; border-radius: 50%; width: 9px; height: 9px }
 .brief-Fail { color: var(--bad) }
 .brief-Warning { color: var(--warn) }
-.brief-Review { color: var(--focus) }
+.brief-Review { color: var(--review) }
 
 .brief-priorities {
   container-type: inline-size; border: 1px solid var(--rule); border-radius: var(--radius); background: var(--panel);
@@ -165,6 +165,7 @@
 .hunt-badge { font-size: .75rem; font-weight: 700; padding: 2px 9px; border-radius: 20px; border: 1px solid currentColor; white-space: nowrap }
 .hunt-badge.fail { color: var(--bad) }
 .hunt-badge.warning { color: var(--warn) }
+.hunt-badge.review { color: var(--review) }
 .hunt-note { color: var(--sub) }
 @media (max-width: 32em) {
   .hunt-list button { grid-template-columns: minmax(0,1fr) }
