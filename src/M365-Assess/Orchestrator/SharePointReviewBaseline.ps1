@@ -1,3 +1,33 @@
+# Historical observations can order an automatic scan. Never copy them into
+# current grants, use them as targets or assume a link still works.
+function Get-SharePointPriorSignals {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$BaselineRoot, [Parameter(Mandatory)][guid]$TenantId)
+
+    if ($TenantId -eq [guid]::Empty -or !(Test-Path -LiteralPath $BaselineRoot -PathType Container)) { return }
+    $previous = Get-ChildItem -LiteralPath $BaselineRoot -Directory -Filter "auto_*_$TenantId" -ErrorAction Stop |
+        Sort-Object LastWriteTime -Descending | Select-Object -First 1
+    if (!$previous -or ($previous.Attributes -band [IO.FileAttributes]::ReparsePoint)) { return }
+    $file = Join-Path -Path $previous.FullName -ChildPath '_SharePoint-Review.json'
+    if (!(Test-Path -LiteralPath $file -PathType Leaf)) { return }
+    $info = Get-Item -LiteralPath $file -ErrorAction Stop
+    if (($info.Attributes -band [IO.FileAttributes]::ReparsePoint) -or $info.Length -gt 32MB) { return }
+    $before = Get-Content -LiteralPath $file -Raw -ErrorAction Stop | ConvertFrom-Json -AsHashtable -DateKind String -ErrorAction Stop
+    if ($before.SchemaVersion -ne 1 -or $before.TenantId -ne $TenantId.ToString() -or $before.Status -notin 'Complete','Partial' -or
+        $before.Routes -isnot [Collections.IDictionary] -or $before.Scopes -isnot [Collections.IDictionary]) { return }
+    foreach ($route in $before.Routes.Values) {
+        if ($route.Site -isnot [string] -or !($route.Site -as [guid]) -or $route.Group -notmatch '^[0-9a-f]{64}\z') { continue }
+        $scope = $before.Scopes[$route.Group]
+        if ($scope.Status -ne 'Comparable' -or !$scope.When) { continue }
+        if ($route.LinkScope -notin 'anonymous','organization' -and ($route.Broad -isnot [bool] -or !$route.Broad)) { continue }
+        [pscustomobject]@{
+            TenantId = $TenantId.ToString(); SiteId = $route.Site; Kind = 'Previous'; Status = 'Observed'
+            ObservedAtUtc = $scope.When; GeneratedUtc = $before.CapturedUtc; ExpiresUtc = $route.ExpiresUtc
+            LinkScope = $route.LinkScope; Broad = $route.Broad
+        }
+    }
+}
+
 # Keep operational access routes out of the CheckId baseline. No customer labels,
 # titles, account names, links, raw subjects, filenames or export ordinals survive.
 function Get-SharePointReviewSnapshot {
@@ -127,6 +157,12 @@ function Get-SharePointReviewSnapshot {
             else { $subject }
         $snapshot.Routes[$key] = @{
             Site = $site; Group = $group; Subject = $actor; Role = $role; LinkScope = $link
+            Broad = ($row.PrincipalType -in 'Everyone','EEEU')
+            ExpiresUtc = if ($link -and $row.ExpiresUtc) {
+                $expiry = [datetimeoffset]::MinValue
+                if ([datetimeoffset]::TryParse($row.ExpiresUtc, [ref]$expiry)) { $expiry.UtcDateTime.ToString('o') }
+                else { [datetime]::MinValue.ToString('o') }
+            }
             IsGroup = ($row.PrincipalType -in 'Group','SharePointGroup' -and $row.SubjectKey -match '^[0-9a-f]{64}$')
         }
     }
