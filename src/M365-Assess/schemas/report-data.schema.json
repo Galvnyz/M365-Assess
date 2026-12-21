@@ -1,6 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "title": "report-data 1.0",
+  "title": "report-data 1.1",
   "type": "object",
   "required": [
     "schemaVersion",
@@ -18,7 +18,7 @@
   ],
   "properties": {
     "schemaVersion": {
-      "const": "1.0"
+      "const": "1.1"
     },
     "reportExtras": {
       "title": "Optional report metadata 1.0",

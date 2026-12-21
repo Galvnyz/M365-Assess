@@ -23,7 +23,9 @@ Generate the same fixture in each checkout. Use a new destination for each run. 
 ```powershell
 $run = Join-Path ([IO.Path]::GetTempPath()) ("report-" + [guid]::NewGuid())
 pwsh -NoProfile -File tests/JavaScript/parity/New-ReportFixture.ps1 -OutputDirectory $run
-node scripts/compare-reports.mjs tests/Fixtures/Report/legacy-report.json "$run/report.html"
+# Compare the 1.1 producer with the frozen 1.0 data, preserving all nested versions.
+node -e "const data = require('./tests/Fixtures/Report/legacy-report.json'); require('node:fs').writeFileSync(process.argv[1], JSON.stringify({...data, schemaVersion:'1.1'}))" "$run/report-1.1.json"
+node scripts/compare-reports.mjs "$run/report-1.1.json" "$run/report.html"
 node scripts/compare-reports.mjs tests/Fixtures/Report/legacy-bridge.json "$run/bridge.json"
 ```
 

@@ -9,7 +9,9 @@ import addFormats from 'ajv-formats';
 import {differences, readReport} from '../../scripts/compare-reports.mjs';
 import {withFixtureReport} from '../../scripts/lib/offline-report.mjs';
 
-const expected = readReport('tests/Fixtures/Report/legacy-report.json');
+const legacy = readReport('tests/Fixtures/Report/legacy-report.json');
+// The fixture has no collection metadata. Only its top-level version changes.
+const expected = {...legacy, schemaVersion: '1.1'};
 const expectedBridge = readReport('tests/Fixtures/Report/legacy-bridge.json');
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'report-parity-'));
 const folder = path.join(temp, 'generated');
@@ -34,6 +36,8 @@ test('D01 O04 — preserve the entire PowerShell payload and bridge, including f
   validate('report-data', data);
   validate('assessment-bridge', bridge);
   validate('assessment-decisions', data.assessmentDecisions);
+  assert.equal(legacy.schemaVersion, '1.0');
+  assert.equal(data.schemaVersion, '1.1');
   assert.deepEqual(differences(expected, data), []);
   assert.deepEqual(differences(expectedBridge, bridge), []);
   const observations = [...data.findings, ...data.indicators].map(f => [f.checkId, f.status, f.current]);
@@ -168,7 +172,8 @@ test('X03 X05 E01 — a real click opens the selected evidence, source and origi
 test('D01 — comparison command fails closed on drift or invalid input, without running report scripts', () => {
   const cli = (reference, candidate) => spawnSync(process.execPath,
     ['scripts/compare-reports.mjs', reference, candidate], {encoding: 'utf8'});
-  const reference = 'tests/Fixtures/Report/legacy-report.json';
+  const reference = file('report-1.1.json');
+  fs.writeFileSync(reference, JSON.stringify(expected));
   const same = cli(reference, file('report.html'));
   assert.equal(same.status, 0, same.stdout + same.stderr);
   assert.equal(JSON.parse(same.stdout).differenceCount, 0);

@@ -552,7 +552,7 @@ function Build-ReportDataJson {
     })
 
     $reportData = [ordered]@{
-        schemaVersion = '1.0'
+        schemaVersion = '1.1'
         collection = $Collection
         assessmentDecisions = $AssessmentDecisions
         tenant         = @($tenantRows)

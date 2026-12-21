@@ -364,7 +364,9 @@ function ConvertTo-RedactedReportHtml {
         if ($data -isnot [System.Text.Json.Nodes.JsonObject]) { return $null }
         $candidate = $data.ContainsKey('reportExtras') -or $Html -match '<html[^>]*\bdata-report-candidate\b'
         if ($candidate) {
-            if ($data['schemaVersion'].ToString() -ne '1.0' -or $data['reportExtras']['schemaVersion'].ToString() -ne '1.0') {
+            # Report data 1.1 adds the collection cutoff inside the same private metadata block.
+            if ($data['schemaVersion'].GetValue[string]() -notin '1.0','1.1' -or
+                $data['reportExtras']['schemaVersion'].GetValue[string]() -ne '1.0') {
                 return $null
             }
             # Never run text redaction over base64 or local planning state.

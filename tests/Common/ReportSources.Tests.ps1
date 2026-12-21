@@ -271,6 +271,21 @@ Describe 'Full and Lightweight reports' {
         }
     }
 
+    It 'O09 redacts older reports and rejects unknown report or metadata versions' {
+        $data = Get-FixtureReportData $html
+        $data.schemaVersion = '1.0'
+        $page = '<script>window.REPORT_DATA = {0};</script>'
+        $safe = ConvertTo-RedactedReportHtml -Html ($page -f ($data | ConvertTo-Json -Compress -Depth 50))
+        $safe | Should -Not -BeNullOrEmpty
+        $safe | Should -Not -Match 'PRIVATE_SOURCE_Ω|Fixture Corporation'
+
+        $data.schemaVersion = '2.0'
+        ConvertTo-RedactedReportHtml -Html ($page -f ($data | ConvertTo-Json -Compress -Depth 50)) | Should -BeNullOrEmpty
+        $data.schemaVersion = '1.1'
+        $data.reportExtras.schemaVersion = '2.0'
+        ConvertTo-RedactedReportHtml -Html ($page -f ($data | ConvertTo-Json -Compress -Depth 50)) | Should -BeNullOrEmpty
+    }
+
     It 'O09 drops original bytes, source tables, page markup, title and edits when redacting a private package' {
         $edited = $html.Replace('window.REPORT_OVERRIDES = null;', 'window.REPORT_OVERRIDES = {"note":"WORKING_STATE"};')
         $edited = $edited.Replace('<div id="root"></div>', '<div id="root">STALE_DOM</div>')
