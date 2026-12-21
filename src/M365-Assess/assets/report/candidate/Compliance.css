@@ -61,7 +61,7 @@
 .cmp [data-tone="Pass"] { background: var(--good); }
 .cmp [data-tone="Fail"] { background: var(--bad); }
 .cmp [data-tone="Warning"] { background: var(--warn); }
-.cmp [data-tone="Review"] { background: var(--accent); }
+.cmp [data-tone="Review"] { background: var(--review); }
 .cmp .cmp-dot { display: inline-block; width: .7em; height: .7em; margin-inline-end: .42em; border-radius: 50%; }
 .cmp .cmp-list { padding: 0; margin: 1.1em 0; }
 .cmp-grid, .cmp-compare {
