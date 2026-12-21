@@ -14,6 +14,7 @@
   --good: light-dark(#006a57, #7de0c0);
   --bad: light-dark(#ac352a, #ff9c8f);
   --warn: light-dark(#8c500b, #ffca8c);
+  --review: light-dark(#6b3fb0, #c9adff);
   --focus: light-dark(#2152b1, #b4c7ff);
   --row: 15px;
   --space: 24px;
@@ -423,7 +424,7 @@ kbd { background: var(--soft); padding: 2px 5px; border-radius: 4px; font-size: 
 .brief-dot { background: currentColor; border-radius: 50%; width: 9px; height: 9px }
 .brief-Fail { color: var(--bad) }
 .brief-Warning { color: var(--warn) }
-.brief-Review { color: var(--focus) }
+.brief-Review { color: var(--review) }
 
 .brief-priorities {
   container-type: inline-size; border: 1px solid var(--rule); border-radius: var(--radius); background: var(--panel);
@@ -536,6 +537,7 @@ kbd { background: var(--soft); padding: 2px 5px; border-radius: 4px; font-size: 
 .hunt-badge { font-size: .75rem; font-weight: 700; padding: 2px 9px; border-radius: 20px; border: 1px solid currentColor; white-space: nowrap }
 .hunt-badge.fail { color: var(--bad) }
 .hunt-badge.warning { color: var(--warn) }
+.hunt-badge.review { color: var(--review) }
 .hunt-note { color: var(--sub) }
 @media (max-width: 32em) {
   .hunt-list button { grid-template-columns: minmax(0,1fr) }
@@ -638,7 +640,7 @@ kbd { background: var(--soft); padding: 2px 5px; border-radius: 4px; font-size: 
 .cmp [data-tone="Pass"] { background: var(--good); }
 .cmp [data-tone="Fail"] { background: var(--bad); }
 .cmp [data-tone="Warning"] { background: var(--warn); }
-.cmp [data-tone="Review"] { background: var(--accent); }
+.cmp [data-tone="Review"] { background: var(--review); }
 .cmp .cmp-dot { display: inline-block; width: .7em; height: .7em; margin-inline-end: .42em; border-radius: 50%; }
 .cmp .cmp-list { padding: 0; margin: 1.1em 0; }
 .cmp-grid, .cmp-compare {
@@ -1077,6 +1079,7 @@ th:last-child > .ex-resize {right:0}
 .ex-page [data-result=Fail],.ex-drawer [data-result=Fail] {color:var(--bad)}
 .ex-page [data-result=Pass],.ex-drawer [data-result=Pass] {color:var(--good)}
 .ex-page [data-result=Warning],.ex-drawer [data-result=Warning] {color:var(--warn)}
+.ex-page [data-result=Review],.ex-drawer [data-result=Review] {color:var(--review)}
 .ex-page mark {background:var(--highlight);color:var(--ink);text-decoration:underline}
 .ex-drawer {overflow-wrap:anywhere}
 .ex-drawer header {background:var(--soft);padding:1.25rem;border-radius:.7rem}
