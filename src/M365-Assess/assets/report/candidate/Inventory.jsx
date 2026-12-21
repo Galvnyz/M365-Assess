@@ -303,19 +303,15 @@ function InventoryDataset({model, navigate, set}) {
 
 function InventoryPage(props) {
   const {model, route, navigate} = props;
-  const available = inventoryDatasets.map(set => ({set, src:ReportInventory.source(model, set.file)}));
-  const first = available.find(a => a.src && a.src.state !== 'Empty')?.set.id || 'users';
-  const tab = inventoryDatasets.some(s => s.id === route.tab) ? route.tab : first;
-  const set = inventoryDatasets.find(s => s.id === tab);
-  const any = available.some(a => a.src);
+  const {inventory:available} = reportSections(model);
+  const {set} = available.find(item => item.set.id === route.tab) || available[0];
+  const tab = set.id;
   return <section className="assess inv" aria-label="Inventory">
     <div className="inv-head">
       <h1>Inventory</h1>
       <p className="assess-note">Browse the accounts, groups, devices and resources this assessment collected. Every row links to its source record.
         Counts reflect the tenant at collection time.</p>
     </div>
-    {!any && <p className="card">This report has no inventory sources. Run the assessment with <code>-Section All</code> or add
-      {' '}<code>Inventory</code> to the sections, then generate a Full report.</p>}
     <div className="flex assess-tabs" role="group" aria-label="Inventory type">
       {available.map(({set, src}) => <button key={set.id} className="shell-link" aria-pressed={set.id === tab}
         onClick={() => navigate('inventory', {tab:set.id})}>

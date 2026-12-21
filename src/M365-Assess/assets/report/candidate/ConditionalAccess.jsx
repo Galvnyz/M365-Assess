@@ -356,6 +356,11 @@ function CaSummary({inventory,directory,users}) {
   </div>;
 }
 
+function recordedZeroPolicies(model, src) {
+  return !model.data.ca?.length && !src?.rowCount && model.findings.some(r =>
+    /^ENTRA-CA-002(?:\.\d+)?$/.test(r.checkId) && r.status === 'Info' && String(r.current) === '0');
+}
+
 function ConditionalAccessPage({model,navigate,route}) {
   const [revision,refresh] = React.useReducer(n => n+1,0);
   const [message,tell] = useState('');
@@ -370,8 +375,7 @@ function ConditionalAccessPage({model,navigate,route}) {
   const active = useMemo(() => policies.filter(p => p.enabled || (preview && p.preview)),[policies,preview]);
   const checks = model.findings.filter(r => /^CA-/.test(r.checkId) && !r.hidden);
   const states = Array.isArray(model.data.ca) ? model.data.ca : [];
-  const empty = !states.length && !src?.rowCount && model.findings.some(r =>
-    /^ENTRA-CA-002(?:\.\d+)?$/.test(r.checkId) && r.status === 'Info' && String(r.current) === '0');
+  const empty = recordedZeroPolicies(model, src);
   const tabs = {coverage:'Coverage',users:'By user',audience:'By policy',simulate:'Simulate',exclusions:'Exclusions',overlap:'Potential overlaps',policies:'Policies'};
   const canPreview = !['policies','audience','simulate'].includes(view);
   const previewSwitch = canPreview && <CaSwitch className="ca-preview" checked={preview} change={simulate}>
@@ -409,7 +413,7 @@ function ConditionalAccessPage({model,navigate,route}) {
         <label>Choose policy CSV <input type="file" accept=".csv" onChange={attach}/></label>
       </> : <p>Run the Entra assessment with this version to collect policy assignments and controls. Names and states alone cannot establish coverage.</p>}
       {table.error && <p>{table.error}</p>}
-      {!!states.length && <details><summary>Recorded inventory · {states.length}</summary>
+      {!!states.length && <details open><summary>Recorded inventory · {states.length}</summary>
         {states.map((p,i) => <p key={i}>{p.DisplayName} · {p.State}</p>)}</details>}
     </div> : <>
       {!complete && <p className="shell-warning" role="alert">Incomplete policy inventory. Showing {policies.length} readable records of {src.rowCount}. Missing matches are inconclusive.</p>}

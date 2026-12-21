@@ -66,7 +66,7 @@ test('N01 moves offline, searches by keyboard and restores the launching control
   assert.equal(get('script[src], link[rel=stylesheet]'), null);
   assert.equal(d.documentElement.lang,'en');
   assert.deepEqual([...d.querySelectorAll('nav a')].map(a => a.textContent),
-    ['Briefing','Actions','Findings','Conditional Access','SharePoint','Inventory','Compliance','Changes','Details']);
+    ['Briefing','Actions','Findings','Conditional Access','Compliance','Details']);
   const launch = get('[aria-label="Search the report"]');
   launch.focus();
   key('/');
@@ -147,6 +147,31 @@ test('N02 N03 ignores malformed preferences, supports old keys and resets despit
   assert.equal(old.d.documentElement.dataset.textScale,'large');
   const explicit = await render(t, {storage:{'m365-theme':'high-contrast','report-appearance':'light'}});
   assert.equal(explicit.d.documentElement.dataset.mode,'light');
+});
+
+test('navigation and search omit absent sections and normalize unavailable bookmarks', async t => {
+  const {w, d, get, wait, active} = await render(t, {hash:'#conditional-access', mutate:data => {
+    data.ca = [];
+    data.findings = [];
+    delete data.assessmentDecisions;
+    data.reportExtras = {schemaVersion:'1.0',run:{compact:true},sources:[]};
+  }});
+  assert.deepEqual([...d.querySelectorAll('nav a')].map(a => a.textContent), ['Briefing','Details']);
+  assert.equal(active(),'Briefing');
+  assert.equal(w.location.hash,'#briefing');
+  assert.equal(get('.ca-page'),null);
+  get('[aria-label="Search the report"]').click();
+  await wait(() => get('dialog input'));
+  const pages = [...d.querySelectorAll('dialog .match strong')].map(el => el.textContent);
+  assert.ok(pages.includes('Details'));
+  assert.ok(!pages.includes('Conditional Access') && !pages.includes('Inventory') && !pages.includes('Changes'));
+  get('.dialog-close').click();
+  get('nav [href="#assessment"]').click();
+  await wait(() => active() === 'Details');
+  w.location.hash = '#roadmap-now';
+  await wait(() => w.location.hash === '#briefing' && active() === 'Briefing');
+  w.history.back();
+  await wait(() => active() === 'Details');
 });
 
 test('N04 white-label excludes the icon, preserves compact opt-out and honors quick-scan scope', async t => {

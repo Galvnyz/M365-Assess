@@ -15,21 +15,58 @@ function findingHash(model, row, tab) {
   return '#instance/' + encodeURIComponent(row.instanceId) + '/' + tab;
 }
 
+// Decide from the run's evidence, never from transient filters or search results.
+// A verified companion CSV can still be opened in a Lightweight report.
+const sectionsByModel = new WeakMap();
+function reportSections(model) {
+  if (sectionsByModel.has(model)) return sectionsByModel.get(model);
+  const {data, findings, decisions} = model;
+  const usable = src => src?.readable && src.rowCount > 0 &&
+    (src.canAttach || ReportAssessment.tableFor(model, src).rows?.length);
+  const inventory = inventoryDatasets.map(set => ({set, src:ReportInventory.source(model, set.file)}))
+    .filter(({src}) => usable(src));
+  const spo = SharePointReview.sources(model).filter(({src, error}) => !error && usable(src));
+  const spoChanges = spo.some(({src}) => src.fileName === SharePointReview.names[2]);
+  const {src, policies} = CaAnalysis.inventory(model);
+  const drift = data.reportExtras?.schemaVersion === '1.0' && data.reportExtras.drift;
+  const visible = {
+    briefing: true,
+    actions: findings.length || decisions.length,
+    explore: findings.length,
+    'conditional-access': policies.length || (Array.isArray(data.ca) && data.ca.length) ||
+      (usable(src) && src.canAttach && !src.embedded && src.headers.includes('PolicyDetails')) ||
+      recordedZeroPolicies(model, src),
+    sharepoint: spo.length,
+    inventory: inventory.length,
+    compliance: findings.some(row => ReportCompliance.memberships(row).length),
+    changes: spoChanges || (!drift?.unsupported && Array.isArray(drift?.changes)) ||
+      (data.trendOptIn === true && Array.isArray(data.trendData) && data.trendData.length >= 2),
+    assessment: true,
+  };
+  const pages = Object.fromEntries(Object.entries(pageLabels).filter(([id]) => visible[id]));
+  const sections = {pages, inventory, spo, spoChanges};
+  sectionsByModel.set(model, sections);
+  return sections;
+}
+
 function parseReportHash(model) {
-  const start = model.data.reportExtras?.run?.compact ? 'explore' : 'briefing';
+  const {pages} = reportSections(model);
+  const start = model.data.reportExtras?.run?.compact && pages.explore ? 'explore' : 'briefing';
   const [raw, query] = location.hash.slice(1).split('?');
   const [name, token, segment] = raw.split('/');
   const params = new URLSearchParams(query);
   const legacy = Object.hasOwn(oldSections, name);
-  const view = Object.hasOwn(pageLabels, name) ? name : legacy ? oldSections[name] : start;
+  const requested = Object.hasOwn(pageLabels, name) ? name : legacy ? oldSections[name] : start;
+  const view = Object.hasOwn(pages, requested) ? requested : start;
   const route = {view};
-  if (legacy) route.anchor = name;
+  if (requested !== view) route.redirect = true;
+  else if (legacy) route.anchor = name;
   if (name.startsWith('roadmap-')) route.lane = name === 'roadmap-next' ? 'soon' : name.slice(8);
   if (['permissions','decisions'].includes(name)) route.tab = name;
   if (name.startsWith('identity-') || name === 'appendix') route.tab = 'tenant';
   const direct = ['check','evidence','instance'].includes(name);
   if (!direct && !params.has('check') && !name.startsWith('finding-row-')) return route;
-  route.view = direct || name.startsWith('finding-row-') ? 'explore' : view;
+  if (direct || name.startsWith('finding-row-')) route.view = pages.explore ? 'explore' : start;
   let id;
   try { id = direct ? decodeURIComponent(token || '') : params.get('check'); } catch { id = ''; }
   const tab = name === 'evidence' ? 'evidence' : segment || params.get('tab');
@@ -38,7 +75,7 @@ function parseReportHash(model) {
     ? model.findings.filter(row => name === 'finding-row-' + row.checkId?.replace(/[^a-zA-Z0-9]/g, '-'))
     : exact ? [exact] : name === 'instance' || !id ? [] : model.byCheck(id);
   if (rows.length === 1) return {...route, drawer: rows[0].instanceId, drawerTab: reportTabs.includes(tab) ? tab : 'finding'};
-  return {...route, view: 'explore', choices: rows.map(row => row.instanceId)};
+  return {...route, view: pages.explore ? 'explore' : start, choices: rows.map(row => row.instanceId)};
 }
 
 function rememberFocus() {
@@ -65,6 +102,7 @@ function useReportNavigation(model) {
   const current = () => entries.current[at.current];
   const stash = () => Object.assign(current(), {focus: rememberFocus(), y: window.scrollY});
   const address = r => r.drawer ? findingHash(model, model.get(r.drawer), r.drawerTab) : '#' + r.view;
+  const initialAddress = r => r.redirect || !location.hash ? address(r) : location.hash;
   function write(replace, hash) {
     try {
       history[replace ? 'replaceState' : 'pushState']({reportPage: at.current}, '', hash);
@@ -89,7 +127,7 @@ function useReportNavigation(model) {
   }
   useLayoutEffect(() => {
     if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
-    write(true, location.hash || address(current().route));
+    write(true, initialAddress(current().route));
     function backForward() {
       const index = history.state?.reportPage;
       if (current()?.hash === location.hash && index === at.current) return;
@@ -98,7 +136,7 @@ function useReportNavigation(model) {
       else {
         const next = {route: parseReportHash(model)};
         entries.current.splice(++at.current, Infinity, next);
-        write(true, location.hash || address(next.route));
+        write(true, initialAddress(next.route));
         restore(at.current);
       }
     }
@@ -119,7 +157,7 @@ function useReportNavigation(model) {
   }, [route]);
 
   function navigate(view, state = {}, replace = false) {
-    if (!Object.hasOwn(pageLabels, view)) return;
+    if (!Object.hasOwn(reportSections(model).pages, view)) return;
     const next = {route: {...state, view}};
     if (replace) entries.current[at.current] = next;
     else {

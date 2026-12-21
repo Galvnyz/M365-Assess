@@ -16,7 +16,7 @@ function Resolve-SharePointReviewTenant {
     }
     else {
         try {
-            $org = Get-MgOrganization -Property Id,VerifiedDomains -ErrorAction Stop | Select-Object -First 1
+            $org = Get-MgOrganization -Property Id,VerifiedDomains -ErrorAction Stop -ProgressAction SilentlyContinue | Select-Object -First 1
             $matchesTenant = ($org.Id -as [guid]) -eq $active -and
                 $TenantId -in @($org.VerifiedDomains | ForEach-Object { $_.Name })
         }
@@ -91,7 +91,6 @@ function Invoke-SharePointReview {
             Subjects = @{}; Sites = @{}; Admins = @{}; Primary = @{}
             Budget = @{ Requests = 0; Items = 0; Stop = '' }
             Clock = [Diagnostics.Stopwatch]::StartNew()
-            ReadSitePolicy = [bool]$ReadSitePolicy
         }
     }
     . (Join-Path $root 'Get-SharePointReviewEvidence.ps1')
@@ -100,6 +99,7 @@ function Invoke-SharePointReview {
 
     # Automatic scans call the provider once per site. This preserves priority
     # and keeps the baseline identity independent of batch neighbors.
+    $inventoryUrls = @{}
     $inspect = {
         param($Context, $Ids, $Urls, $Expected)
         $options = @{
@@ -110,7 +110,10 @@ function Invoke-SharePointReview {
             IncludeFiles = [bool]$IncludeFiles
             AccessContext = $Context
         }
-        if ($Ids) { $options.SiteId = $Ids }
+        if ($Ids) {
+            $options.SiteId = $Ids
+            if ($inventoryUrls.Count) { $options.ExpectedSiteUrls = $inventoryUrls }
+        }
         if ($Urls) {
             $options.SiteUrl = $Urls
             $options.ExpectedCollections = $Expected
@@ -196,6 +199,9 @@ function Invoke-SharePointReview {
                 & $diagnostic 'Site selection' 'No eligible sites were selected for inspection.' 'Check inventory coverage and concealed identities, or select a site with -SharePointSiteUrl.'
                 return
             }
+            foreach ($row in $found) {
+                if ($row.SiteId -like '*,*' -and $row.SiteUrl -like 'https://*') { $inventoryUrls[$row.SiteId] = $row.SiteUrl }
+            }
             Write-Host "SharePoint review selected $($found.Count) site(s) from $($sites.Count) inventory rows."
         }
         if (!$automatic) {
@@ -241,6 +247,16 @@ function Invoke-SharePointReview {
         }
         $position = 0
         $number = 0
+        $limited = 0
+        $failed = 0
+        $showProgress = {
+            param([string]$Phase)
+            # Batch size can shrink with the read budget. Only the site total is known.
+            $percent = [math]::Min(99, [math]::Floor(100.0 * $position / $queue.Count))
+            $status = "$Phase $number | $position/$($queue.Count) sites attempted | $limited capped | $failed failed, partial or skipped"
+            $progressState.ShowingSites = $true
+            Write-Progress -Id 52 -Activity 'SharePoint review' -Status $status -PercentComplete $percent
+        }
         $halt = ''
         $stopCodes = 'Cancelled','Throttled','TenantChanged'
         while ($position -lt $found.Count -and !$halt) {
@@ -259,9 +275,9 @@ function Invoke-SharePointReview {
                     $number++
                     Write-Host "SharePoint batch $number starting at site $($position + 1) of $($found.Count)."
                 }
+                & $showProgress 'Batch'
                 $site = $found[$position]
                 $entry = $queue[$position]
-                $position++
                 $entry.BatchNumber = $number
                 $batchSites.Add($site)
                 if ($subjectsBySite[$site.SiteId]) { $batch.Subjects += $subjectsBySite[$site.SiteId] }
@@ -287,17 +303,21 @@ function Invoke-SharePointReview {
                     }
                     $_
                 }
+                $position++
+                if ($entry.Status -eq 'Capped') { $limited++ }
+                elseif ($entry.Status -in 'Failed','Partial','Skipped') { $failed++ }
                 if ($budget.RetryBlocked) { $halt = $budget.RetryBlocked; break }
                 if ($budget.Stop -in $stopCodes) { $halt = $budget.Stop; break }
             }
             if (!$halt) {
+                if (($ResolveAccess -or $ReadSitePolicy) -and $batch.Sites.Count) {
+                    & $showProgress 'Verifying batch'
+                }
                 & $verify $batch $batchSites.ToArray() $batchPolicies
                 if ($budget.RetryBlocked) { $halt = $budget.RetryBlocked }
                 elseif ($budget.Stop -in $stopCodes) { $halt = $budget.Stop }
             }
         }
-        $limited = @($queue | Where-Object Status -EQ 'Capped').Count
-        $failed = @($queue | Where-Object Status -In 'Failed','Partial','Skipped').Count
         $batchLabel = if ($number -eq 1) { 'batch' } else { 'batches' }
         $summary = "Attempted $position of $($queue.Count) selected sites in $number $batchLabel. $limited capped, $failed failed, partial or skipped. See _SharePoint-Scan.csv for the order and reasons."
         if ($halt) {
@@ -336,6 +356,10 @@ function Invoke-SharePointReview {
         $status = 'Failed'
         $progressState.Count = 0
         $message = 'Could not save the SharePoint review evidence.'
+    } finally {
+        if ($progressState.ShowingSites) {
+            Write-Progress -Id 52 -Activity 'SharePoint review' -Completed
+        }
     }
     if ($message) { Write-Warning $message }
     $SummaryResults.Add([pscustomobject]@{

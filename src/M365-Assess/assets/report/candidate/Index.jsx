@@ -23,7 +23,7 @@ function FindingChoices(props) {
   return <>
     <h1>{rows.length ? 'Choose a matching observation' : 'No matching observation'}</h1>
     {rows.length ? <ResultIndex {...props} rows={rows}/> : <p>This link does not match a result in this report.</p>}
-    <button className="shell-link" onClick={() => props.navigate('explore')}>Explore all findings</button>
+    {props.sections.pages.explore && <button className="shell-link" onClick={() => props.navigate('explore')}>Explore all findings</button>}
   </>;
 }
 

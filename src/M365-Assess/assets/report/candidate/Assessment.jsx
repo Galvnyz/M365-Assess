@@ -531,7 +531,7 @@ function TenantRates({rates, labels}) {
   })}</dl>;
 }
 
-function AssessmentTenant({model, navigate, overrides}) {
+function AssessmentTenant({model, navigate, overrides, sections}) {
   const show = key => !overrides?.hiddenElements?.includes('appendix-' + key);
   const data = model.data;
   const extras = data.reportExtras?.schemaVersion === '1.0' ? data.reportExtras.inventory : null;
@@ -599,7 +599,8 @@ function AssessmentTenant({model, navigate, overrides}) {
       </TenantCard>}
       <TenantCard title="Accounts" icon="groups" source={link('02-User-Summary.csv',true)}
         note={<>{defined(users.StaleMember) && 'Stale members are enabled non-guests who haven’t signed in for 90 days or have never signed in. '}
-          <button className="shell-link" onClick={() => navigate('inventory',{tab:'users'})}>Review accounts in Inventory →</button></>}>
+          {sections?.inventory.some(({set}) => set.id === 'users') &&
+            <button className="shell-link" onClick={() => navigate('inventory',{tab:'users'})}>Review accounts in Inventory →</button>}</>}>
         <AssessmentFields className="tenant-counts" format={tenantCount} values={{
           'Total users':users.TotalUsers, Licensed:users.Licensed, 'Guest users':users.GuestUsers,
           'Cloud only':users.CloudOnly, 'On-premises sync':users.SyncedFromOnPrem, 'Disabled users':users.DisabledUsers,
@@ -625,14 +626,15 @@ function AssessmentTenant({model, navigate, overrides}) {
     </div>}
     {['licenses','privileged-roles','ca-policies','email-auth'].some(show) && <div className="flex tenant-heading">
       <h2>Directory and policy inventory</h2>
-      <button className="shell-link" onClick={() => navigate('inventory')}>Browse the full inventory →</button>
+      {sections?.pages.inventory && <button className="shell-link" onClick={() => navigate('inventory')}>Browse the full inventory →</button>}
     </div>}
     {show('licenses') && <TenantInventory title="Licenses" rows={list(data.licenses)} columns={{License:'SKU',Assigned:'Assigned',Total:'Total'}}
       note={link('08-License-Summary.csv')}/>}
     {show('privileged-roles') && <TenantInventory title="Privileged role assignments" rows={list(data['admin-roles'])} columns={{RoleName:'Role',MemberDisplayName:'Member'}}
       note={link('04-Admin-Roles.csv')}/>}
     {show('ca-policies') && <TenantInventory title="Conditional Access policies" rows={ca} columns={{DisplayName:'Policy',State:'State'}}
-      note={<>{caNote} <button className="shell-link" onClick={() => navigate('conditional-access')}>Review coverage and overlaps →</button> {link('05-Conditional-Access.csv')}</>}/>}
+      note={<>{caNote} {sections?.pages['conditional-access'] &&
+        <button className="shell-link" onClick={() => navigate('conditional-access')}>Review coverage and overlaps →</button>} {link('05-Conditional-Access.csv')}</>}/>}
     {show('email-auth') && <TenantInventory title="Email authentication" rows={dns}
       columns={{Domain:'Domain',SPF:'SPF',DKIM:'DKIM',DKIMStatus:'DKIM status',DMARC:'DMARC',DMARCPolicy:'DMARC policy'}}
       note={<>{dnsNote} {link('12-DNS-Email-Authentication.csv')}</>}/>}
@@ -660,11 +662,11 @@ function AssessmentTenant({model, navigate, overrides}) {
   </>;
 }
 
-function AssessmentDecisions({model,navigate,openFinding}) {
+function AssessmentDecisions({model,navigate,openFinding,sections}) {
   return <>
     <div className="flex assess-tools">
       <h2>Assessor decisions ({model.decisions.length})</h2>
-      <button className="btn" onClick={() => navigate('actions')}>Open actions</button>
+      {sections?.pages.actions && <button className="btn" onClick={() => navigate('actions')}>Open actions</button>}
     </div>
     <p className="muted">Only active decisions affect the open queue. They leave collected observations and scores unchanged.</p>
     <div className="card assess-list">

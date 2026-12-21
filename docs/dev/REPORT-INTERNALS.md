@@ -132,7 +132,7 @@ The licenses doc updates in lockstep with the React/ReactDOM/Babel pinning above
 
 # Part 2 — Data schema
 
-> **Schema version:** `window.REPORT_DATA.schemaVersion` is `1.0`, validated against `src/M365-Assess/schemas/report-data.schema.json`. See [Versioning](#versioning) for the change policy.
+> **Schema version:** `window.REPORT_DATA.schemaVersion` is `1.1`, validated against `src/M365-Assess/schemas/report-data.schema.json`. See [Versioning](#versioning) for the change policy.
 
 The HTML report is driven by a single inlined JavaScript blob: `window.REPORT_DATA = {...};`. It's produced by `Common/Build-ReportData.ps1` (function `Build-ReportDataJson`) and consumed by `assets/report-app.jsx`. This document is the contract between them and any downstream tooling that wants to ingest the report data — for example, the M365-Remediate import path, custom dashboards, or external compliance tooling.
 
@@ -142,13 +142,13 @@ The schema is **best-effort stable**. Additive changes (new keys, new finding fi
 
 ## Optional candidate metadata and selectors
 
-The legacy report stays at 1.0. For candidate generation, pass `-IncludeReportExtras` to both `Build-SectionHtml.ps1` and `Build-ReportDataJson`. For tests, `Build-SectionHtml.ps1 -SkipWorkbook` runs the same data assembly without rebuilding the workbook. The bridge and decision documents keep their existing schemas.
+Both renderers receive REPORT_DATA 1.1. Existing 1.0 reports remain readable. For candidate generation, pass `-IncludeReportExtras` to both `Build-SectionHtml.ps1` and `Build-ReportDataJson`. For tests, `Build-SectionHtml.ps1 -SkipWorkbook` runs the same data assembly without rebuilding the workbook. The bridge and decision documents keep their existing schemas.
 
 Validate `reportExtras` independently with the self-contained `properties.reportExtras` member of [report-data.schema.json](../../src/M365-Assess/schemas/report-data.schema.json). Its version is independent of the report and module versions. Unknown versions still leave the original report readable.
 
 | Key in reportExtras 1.0 | Meaning and defaults |
 |---|---|
-| `run` | `compact` and `quickScan` contain the explicit switch values, including false. Absent flags are unspecified. |
+| `run` | `compact` and `quickScan` contain the explicit switch values, including false. Absent flags are unspecified. Optional `collectedAtUtc` records when the original collection summary was written. SharePoint checks evidence against this UTC cutoff and falls back to `assessedAt` when it is unavailable. |
 | `sources[]` | One entry per collector summary row. `sourceId` is local to this run. Includes leaf filename, collector, section, status, headers, row count, SHA-256 when available and availability (Available, Empty, Missing, Excluded, Blocked or Unreadable). Unknown counts are null. Zero-item summaries exclude adjacent files that may be stale. No CSV rows or absolute paths are embedded here. |
 | `references[]` | `kind` selects findings or indicators. `index` is zero-based within that array. `sourceId` and one-based `ordinal` identify the original parsed CSV record, including any non-check records before it. Validate against the original `checkId` and exact `setting`. |
 
@@ -367,7 +367,7 @@ Schema in `src/M365-Assess/schemas/`:
 
 | Output | Schema | Version |
 |---|---|---|
-| `window.REPORT_DATA` | `report-data.schema.json` | 1.0 |
+| `window.REPORT_DATA` | `report-data.schema.json` | 1.1 |
 | Bridge JSON `_Assessment_<tenant>.json` | `assessment-bridge.schema.json` | 1.1 |
 | Assessor decisions sidecar | `assessment-decisions.schema.json` | 1.0 |
 
@@ -419,7 +419,7 @@ units in the existing shared lexical scope and compiles one offline report-app.j
 There is no runtime module loader or network dependency. `npm test` mounts the
 actual React bundle, tests scores and decisions, and validates a PowerShell fixture.
 
-Runtime schemas live in `src/M365-Assess/schemas`: REPORT_DATA 1.0, bridge JSON 1.1
+Runtime schemas live in `src/M365-Assess/schemas`: REPORT_DATA 1.1, bridge JSON 1.1
 (additive evidence, decisions, actionable and collection fields), decisions 1.0.
 Changes to required fields, types or meanings need an explicit schemaVersion
 change and fixture updates. This is independent of the module release version.

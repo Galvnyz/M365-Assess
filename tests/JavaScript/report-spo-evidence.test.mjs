@@ -10,14 +10,39 @@ const id = '12345678-abcd-4444-9999-123456789012';
 const day = '2026-12-18T12:00:00Z';
 const yesterday = '2026-12-17T12:00:00Z';
 const grant = {Kind:'Grant',PrincipalType:'EEEU',ScopeId:'one',Role:'Edit',GeneratedUtc:yesterday,ReportType:'Everyone detail'};
-function site(rows, inventory={}) {
+function site(rows, inventory={}, run={}) {
   const tables = [[{ObservedAtUtc:day,...inventory}],rows].map((records,i)=>{
     const headers=['SiteId',...new Set(records.flatMap(r=>Object.keys(r)))];
     return {fileName:review.names[i],sourceId:'s'+i,headers,
       rows:records.map(record=>headers.map(h=>h==='SiteId'?id:String(record[h]??'')))};
   });
-  return review.build({tables,data:{assessedAt:day}}).sites[0];
+  return review.build({tables,data:{assessedAt:day,reportExtras:{schemaVersion:'1.0',run}}}).sites[0];
 }
+
+test('live grants recorded after start use the original collection cutoff even when the report is rebuilt',()=>{
+  const run={collectedAtUtc:'2026-12-18T12:21:00.1234567Z',generatedAtUtc:'2027-04-01T10:00:00Z'};
+  const direct={...grant,GeneratedUtc:'',ObservedAtUtc:'2026-12-18T12:02:00Z',Role:'read'};
+  const link={...direct,ScopeId:'two',PrincipalType:'Link',LinkScope:'organization',LinkType:'edit',Role:'write'};
+  const result=site([direct,link],{},run);
+  assert.deepEqual(result.reason.filter(r=>r.lane===1).map(r=>r.code),['broad','links']);
+  assert.ok(result.routes.every(r=>!r.verification));
+
+  for (const change of [
+    {ObservedAtUtc:'2026-12-18T12:21:01Z'}, // after collection, before regeneration
+    {ObservedAtUtc:'2026-11-18T12:02:00Z'}, // already stale when collection finished
+    {ExpiresUtc:'2026-12-18T12:20:00Z'},
+    {ObservedAtUtc:'unparseable'},
+  ]) {
+    const checked=site([{...link,...change}],{},run);
+    assert.ok(checked.routes[0].verification);
+    assert.ok(!checked.reason.some(r=>r.code==='links'));
+  }
+  for (const collectedAtUtc of [undefined,'bad','2027-02-30T00:00:00Z','2026-12-18T12:21:00']) {
+    const legacy=site([direct],{},{...run,collectedAtUtc});
+    assert.ok(legacy.routes[0].verification);
+    assert.ok(!legacy.reason.some(r=>r.code==='broad'));
+  }
+});
 
 test('newer observations replace old roles for the same route, retaining simultaneous roles and other sources',()=>{
   const old = {...grant,GeneratedUtc:'2026-12-12'};

@@ -130,6 +130,21 @@ Describe 'Get-SharePointReviewEvidence' {
         $rows[0].NextStep | Should -Not -BeNullOrEmpty
     }
 
+    It 'distinguishes a rejected <reason> from site identity failures' -ForEach @(
+        @{reason='DriveListInvalid'}, @{reason='DriveIdInvalid'}
+    ) {
+        $script:scenario = $reason
+        Mock Invoke-MgGraphRequest {
+            if ($script:scenario -eq 'DriveListInvalid') { return @{value='private-response'} }
+            return @{value=@(@{id='bad/private-response'})}
+        } -ParameterFilter { $Uri.Split('?')[0] -eq "/v1.0/sites/$script:site/drives" }
+        $rows = @(Get-SharePointReviewEvidence @argsForReview)
+        $rows.Status | Should -Be Failed
+        $rows.Reason | Should -Be $reason
+        $rows.NextStep | Should -Match 'drive listing'
+        ($rows | ConvertTo-Json -Depth 5) | Should -Not -Match 'private-response'
+    }
+
     It 'validates tenant, composite IDs and opaque library selectors before contact' {
         { Get-SharePointReviewEvidence -TenantId $script:tenant -SiteId "$script:site/../other" } | Should -Throw
         { Get-SharePointReviewEvidence -TenantId $script:tenant -SiteId $script:site -LibraryId '../other' } | Should -Throw
@@ -292,9 +307,75 @@ Describe 'Get-SharePointReviewEvidence' {
             ($rows | ConvertTo-Json -Depth 6) | Should -Not -Match 'PrivateResponse|/sites/Denied|Project|Atlas|https:'
         }
 
+        It 'accepts an omitted flag only with a safe URL and matching identities for <mode>' -ForEach @(
+            @{mode='URL'}, @{mode='ID'}, @{mode='discovered ID'}
+        ) {
+            $script:lookup.Remove('isPersonalSite')
+            $options = @{ TenantId = $script:tenant; LibraryId = 'b!Other' }
+            if ($mode -eq 'URL') { $options.SiteUrl = $script:url }
+            else {
+                $options.SiteId = $script:site
+                if ($mode -eq 'discovered ID') {
+                    $options.ExpectedSiteUrls = @{ $script:site = 'https://EXAMPLE.sharepoint.com/teams/Project%20Atlas/' }
+                }
+                Mock Invoke-MgGraphRequest {
+                    $script:calls.Add("$Method $Uri")
+                    [pscustomobject]$script:lookup
+                } -ParameterFilter { $Uri.Split('?')[0] -eq "/v1.0/sites/$script:site" }
+            }
+            $rows = @(Get-SharePointReviewEvidence @options)
+            $script:calls[0] | Should -Match '\?\$select=id,isPersonalSite,webUrl,sharepointIds$'
+            @($script:calls -like '*/v1.0/sites/*').Count | Should -Be 2
+            ($rows | Where-Object ScopeType -EQ Site).Inspected | Should -Be 2
+            @($rows | Where-Object Kind -EQ Grant).Count | Should -Be 3
+            ($rows | ConvertTo-Json -Depth 5) | Should -Not -Match 'Project|Atlas|https:'
+        }
+
+        It 'refuses an unverified composite site before drive reads for <case>' -ForEach @(
+            @{case='missing tenant'}, @{case='missing collection'}, @{case='missing web'},
+            @{case='wrong tenant'}, @{case='wrong collection'}, @{case='wrong web'},
+            @{case='no URL'}, @{case='personal path'}, @{case='personal host'}, @{case='wrong host'},
+            @{case='empty collection'}, @{case='invalid ID'}, @{case='array'}, @{case='null flag'}, @{case='string flag'}
+        ) {
+            $script:lookup.Remove('isPersonalSite')
+            $ids = $script:lookup.sharepointIds
+            switch ($case) {
+                'missing tenant' { $ids.Remove('tenantId') }
+                'missing collection' { $ids.Remove('siteId') }
+                'missing web' { $ids.Remove('webId') }
+                'wrong tenant' { $ids.tenantId = $ids.siteId }
+                'wrong collection' { $ids.siteId = $ids.webId }
+                'wrong web' { $ids.webId = $ids.siteId }
+                'array' { $ids.tenantId = @($script:tenant) }
+                'no URL' { $script:lookup.Remove('webUrl') }
+                'personal path' { $script:lookup.webUrl = 'https://example.sharepoint.com/%70ersonal/private' }
+                'personal host' {
+                    $script:lookup.webUrl = 'https://example-my.sharepoint.com'
+                    $script:argsForReview.SiteId = $script:lookup.id = $script:site.Replace('example.', 'example-my.')
+                }
+                'wrong host' { $script:lookup.webUrl = 'https://other.sharepoint.com/teams/Project' }
+                'empty collection' {
+                    $script:argsForReview.SiteId = $script:lookup.id = $script:site.Replace($ids.siteId,[guid]::Empty.ToString())
+                    $ids.siteId = [guid]::Empty.ToString()
+                }
+                'invalid ID' { $script:lookup.id = $script:site.Replace($ids.siteId,$ids.webId) }
+                'null flag' { $script:lookup.isPersonalSite = $null }
+                'string flag' { $script:lookup.isPersonalSite = 'false' }
+            }
+            Mock Invoke-MgGraphRequest {
+                $script:calls.Add("$Method $Uri")
+                $script:lookup
+            } -ParameterFilter { $Uri -match '^/v1\.0/sites/[^/?]+\?' }
+            $rows = @(Get-SharePointReviewEvidence @argsForReview)
+            $rows.Status | Should -Be Failed
+            $rows.Reason | Should -Match '^Site(IdMismatch|AddressMismatch|IdentityIncomplete|FlagInvalid)$'
+            $script:calls.Count | Should -Be 1
+            ($rows | ConvertTo-Json -Depth 5) | Should -Not -Match 'Project|Atlas|private|https:'
+        }
+
         It 'stops before drive reads on an unverified <Case> result' -ForEach @(
             @{Case='collection'}, @{Case='tenant'}, @{Case='web'}, @{Case='path'},
-            @{Case='host'}, @{Case='personal'}, @{Case='missing flag'}, @{Case='empty GUID'}
+            @{Case='host'}, @{Case='personal'}, @{Case='missing flag and IDs'}, @{Case='empty GUID'}
         ) {
             switch ($Case) {
                 'collection' { $script:lookup.sharepointIds.siteId = $script:tenant }
@@ -303,7 +384,7 @@ Describe 'Get-SharePointReviewEvidence' {
                 'path' { $script:lookup.webUrl += '/Moved' }
                 'host' { $script:lookup.id = $script:site.Replace('example','other') }
                 'personal' { $script:lookup.isPersonalSite = $true }
-                'missing flag' { $script:lookup.Remove('isPersonalSite') }
+                'missing flag and IDs' { $script:lookup.Remove('isPersonalSite'); $script:lookup.Remove('sharepointIds') }
                 'empty GUID' { $script:lookup.id = $script:site.Replace($script:lookup.sharepointIds.webId,[guid]::Empty.ToString()) }
             }
             $rows = @(Get-SharePointReviewEvidence -TenantId $script:tenant -SiteUrl $script:url)

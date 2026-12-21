@@ -68,7 +68,7 @@ function FindingGuidance({text}) {
   })}</div>;
 }
 
-function FindingOverview({row, selectTab, plan, navigate}) {
+function FindingOverview({row, selectTab, plan, navigate, model}) {
   const {grants, observed, expected, list} = ReportEvidence.details(row);
   const refs = ReportFinding.references(row);
   const note = row.decision;
@@ -110,7 +110,7 @@ function FindingOverview({row, selectTab, plan, navigate}) {
       <p>{ReportEvidence.text(impact)}</p></section>}
     {needsAction && row.remediation && <section><h3>{row.status === 'Review' ? 'What to verify' : 'Recommended steps'}</h3>
       <FindingGuidance text={row.remediation}/></section>}
-    {/^CA-/.test(row.checkId) && <button className="shell-link" onClick={() => navigate('conditional-access')}>
+    {/^CA-/.test(row.checkId) && reportSections(model).pages['conditional-access'] && <button className="shell-link" onClick={() => navigate('conditional-access')}>
       Review Conditional Access coverage and overlaps →</button>}
     {(background.length > 0 || (!needsAction && row.remediation)) && <details className="ex-background">
       <summary>About this check</summary>

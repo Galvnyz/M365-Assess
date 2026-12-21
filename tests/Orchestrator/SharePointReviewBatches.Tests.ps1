@@ -46,6 +46,14 @@ Describe 'Batched automatic SharePoint review' {
                     if ($script:mode -eq 'cancel') { throw [OperationCanceledException]::new('private-canary') }
                     if ($script:mode -eq 'throttle') { throw '429 private-canary' }
                 }
+                if ($script:mode -eq 'omitted') {
+                    $item = $script:sites | Where-Object SiteId -EQ $id
+                    return @{
+                        id = $id
+                        webUrl = if ($item.SiteName -eq 'Secret 2') { $item.SiteUrl + '/Moved' } else { $item.SiteUrl }
+                        sharepointIds = @{tenantId=$tenant;siteId=$item.SiteCollectionId;webId=$web}
+                    }
+                }
                 return @{ id=$id; isPersonalSite=$false }
             }
             if ($path -like '/v1.0/sites/*/drives') {
@@ -59,6 +67,38 @@ Describe 'Batched automatic SharePoint review' {
             }
             throw 'Unexpected read'
         }
+    }
+
+    It 'tracks the selected queue across batches and keeps the bar open through final verification' {
+        $script:progress = [Collections.Generic.List[object]]::new()
+        Mock Write-Progress {
+            $script:progress.Add([pscustomobject]@{ Status = $Status; Percent = $PercentComplete; Completed = [bool]$Completed })
+        }
+        New-SiteInventory 8
+        $script:mode = 'deny'
+        Invoke-SharePointReview @params -InspectSites 5 -BatchSize 2 -ResolveAccess
+
+        $scans = @($script:progress | Where-Object Status -Like 'Batch *')
+        $scans.Percent | Should -Be @(0,20,40,60,80)
+        $scans[2].Status | Should -Match 'Batch 2 .*2/5 sites attempted.*1 failed'
+        $script:progress[-2].Status | Should -Match 'Verifying batch 3 .*5/5 sites attempted'
+        $script:progress[-2].Percent | Should -BeLessThan 100
+        $script:progress[-1].Completed | Should -BeTrue
+        ($script:progress.Status -join ' ') | Should -Not -Match 'private-|Secret|@example|sharepoint\.com'
+    }
+
+    It 'continues across batches when the flag is omitted, excluding a moved site from drive and owner reads' {
+        New-SiteInventory 3
+        $script:mode = 'omitted'
+        Invoke-SharePointReview @params -InspectAll -BatchSize 1 -ResolveAccess
+        $queue = @(Import-Csv $index)
+        $queue.Count | Should -Be 3
+        $queue[2].BatchNumber | Should -Be 3
+        ($queue | Where-Object Status -EQ Failed).Reason | Should -Be SiteAddressMismatch
+        $script:driveCalls | Should -Be 2
+        $script:owners.ToArray() | Should -Be @('1','3')
+        $summary[-1].Status | Should -Be Partial
+        (Get-Content -LiteralPath $file -Raw) | Should -Not -Match 'private-|/Moved|https:'
     }
 
     It 'reads all 53 distinct sites in risk order, imports once and records batch boundaries without raw addresses' {
@@ -151,8 +191,10 @@ Describe 'Batched automatic SharePoint review' {
     }
 
     It 'marks capped sites and advances the queue even if no site can finish in budget' {
+        Mock Write-Progress { }
         New-SiteInventory 4
         Invoke-SharePointReview @params -InspectAll -MaxRequests 1
+        Should -Invoke Write-Progress -Times 1 -Exactly -ParameterFilter { $Status -like 'Batch 4 *3/4 sites attempted*3 capped*' }
         $script:reads.Count | Should -Be 4
         $script:driveCalls | Should -Be 0
         @(Import-Csv $index | Where-Object Status -EQ Capped).Count | Should -Be 4
@@ -164,10 +206,13 @@ Describe 'Batched automatic SharePoint review' {
         @{mode='switch'; reason='TenantChanged'}
         @{mode='throttle'; reason='Throttled'}
     ) {
+        Mock Write-Progress { }
         New-SiteInventory 5
         $script:mode = $mode
         if ($mode -eq 'throttle') { $params.MaxRequests = 1 }
         Invoke-SharePointReview @params -InspectAll -BatchSize 1
+        Should -Invoke Write-Progress -Times 1 -Exactly -ParameterFilter { $Completed -and $Activity -eq 'SharePoint review' }
+        Should -Invoke Write-Progress -Times 0 -Exactly -ParameterFilter { $PercentComplete -eq 100 }
         $script:reads.Count | Should -Be 1
         $queue = @(Import-Csv $index)
         @($queue | Where-Object Status -EQ NotStarted).Count | Should -Be 4

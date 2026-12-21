@@ -172,7 +172,8 @@ $displayParams = @{
     HeadlineFrameworks = @('cis-m365-v6')
 }
 Add-AssessmentDecisions -Findings $checks -Document $null -AsOf $at
-Write-FixtureReport -Name 'unreviewed' -Options ($sharedParams + $displayParams)
+# The keyboard and accessibility journey exercises a real two-snapshot Changes page.
+Write-FixtureReport -Name 'unreviewed' -Options ($sharedParams + $displayParams + @{ IncludeTrend = $Candidate })
 Add-AssessmentDecisions -Findings $checks -Document $decisions -AsOf $at
 $sharedParams.AssessmentDecisions = $decisions
 Write-FixtureReport -Name 'report' -Options ($sharedParams + $displayParams)

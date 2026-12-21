@@ -124,6 +124,12 @@ function spoInstructions(site,reason,row) {
   const impact='Changing a group can affect other resources. Record the original role, test with an intended user and be ready to restore approved access.';
   return {role,question,location,impact};
 }
+// Graph can report the same write role for edit and create-only links.
+function spoAssignment(row) {
+  if (!row.LinkType) return row.Role || 'Role unknown';
+  if (row.LinkType==='createOnly') return 'Create-only link';
+  return row.LinkType[0].toUpperCase()+row.LinkType.slice(1)+' link';
+}
 function SpoPlan({site,reason,...props}) {
   const paths=reason.evidence.filter(r=>r.Kind==='Grant');
   const [index,select]=useState(()=>Math.max(0,paths.findIndex(r=>spoTaskKey(site,reason,r)===props.route.spoTask)));
@@ -134,7 +140,7 @@ function SpoPlan({site,reason,...props}) {
     <summary>Owner and ticket · {saved?.owner || site.owner || (site.access.owners.channel?'Teams administrator':'SharePoint administrator')}
       {saved?.profile && <span> · {saved.profile} · {saved.expires>new Date().toISOString().slice(0,10)?'review due ':'review expired '}{saved.expires}</span>}</summary>
     {paths.length>1 && <label>Assignment for this task<select value={index} onChange={e=>select(+e.target.value)}>
-      {paths.map((r,i)=><option key={i} value={i}>{SharePointReview.audience(r)} · {r.Role || r.LinkType} · {r.ScopeType} · Record {r.ref.ordinal}</option>)}
+      {paths.map((r,i)=><option key={i} value={i}>{SharePointReview.audience(r)} · {spoAssignment(r)} · {r.ScopeType} · Record {r.ref.ordinal}</option>)}
     </select></label>}
     <SpoTask key={taskKey} {...props} {...{site,reason,taskKey,row}}/>
   </details>;
@@ -151,7 +157,7 @@ function SpoTask({site,reason,taskKey,row,overrides,updateWork,copyText,notify})
   const valid=decision && item.approver?.trim() && item.rationale?.trim() && item.expires>today;
   const disposition=!decision?'Needs review':valid?'Intended access · review due '+item.expires+' (UTC)':
     item.expires && item.expires<=today?'Review due or expired':'Incomplete decision';
-  const path=row && [SharePointReview.audience(row),row.Role || row.LinkType,row.ScopeType,row.ScopeId].filter(Boolean).join(' · ');
+  const path=row && [SharePointReview.audience(row),spoAssignment(row),row.ScopeType,row.ScopeId].filter(Boolean).join(' · ');
   const how=spoInstructions(site,reason,row);
   const columns=['Site','Site ID','Task','Priority','Owner','Ticket','Evidence date','Assignment','Reason','Action','Verify','Notes',
     'Review','Intended use','Approved by','Rationale','Review date','Task status','Required role','Owner question','Where to check','Impact and recovery','Assignment reference'];
@@ -208,7 +214,7 @@ function SpoRoute({row,site,navigate}) {
   const expire=Date.parse(row.ExpiresUtc);
   const expired=Number.isFinite(expire) && expire<=Date.parse(SharePointReview.dates(row));
   return <div className="spo-route">
-    <div className="spo-path">{[SharePointReview.audience(row),row.ParentType,row.Role || row.LinkType || 'Role unknown',row.ScopeType || 'Scope unknown']
+    <div className="spo-path">{[SharePointReview.audience(row),row.ParentType,spoAssignment(row),row.ScopeType || 'Scope unknown']
       .filter(Boolean).map((part,i)=><React.Fragment key={i}>{i>0 && <span aria-hidden="true"> → </span>}<strong>{part}</strong></React.Fragment>)}</div>
     <div>{[row.Inheritance && 'Inheritance · '+row.Inheritance,row.ExpiresUtc && 'Expires '+row.ExpiresUtc.slice(0,10),spoDate(row)].filter(Boolean).join(' · ')} · <SpoRecord {...{row,navigate}}/></div>
     {row.verification && <p>{row.verification}</p>}
@@ -303,10 +309,9 @@ function SpoSite({site,props,view}) {
 }
 
 function SpoEntry({model,navigate,view='sites'}) {
-  if (ReportDelivery.boundary(model).blocked) return null;
-  const tables=ReportAssessment.sources(model).filter(src=>SharePointReview.names.includes(src.fileName));
-  const source=tables.find(src=>src.fileName===SharePointReview.names[view==='changes'?2:0]);
-  if (!source && (view==='changes' || !tables.length)) return null;
+  const {spo, spoChanges} = reportSections(model);
+  if (!spo.length || (view==='changes' && !spoChanges)) return null;
+  const source=spo.find(({src})=>src.fileName===SharePointReview.names[view==='changes'?2:0])?.src;
   return <button className="shell-link" onClick={()=>navigate('sharepoint',{spoView:view})}>
     {view==='changes'?'Review SharePoint permission changes':'Review SharePoint sites'}
     {source?.rowCount>0?' · '+source.rowCount+' '+(view==='changes'?'change':'inventory')+' records':''} →</button>;
@@ -348,7 +353,8 @@ function SharePointPage(props) {
   const partial=review.unmatched || notes.some(row=>!isSpoScanSummary(row) || row.Status!=='Complete') ||
     tables.some(t=>t.src.status!=='Complete' || !t.rows) ||
     sites.some(s=>s.inventory?.InventoryStatus==='Partial' || s.coverage.length>0);
-  const views={sites:'Sites',audience:'By audience',coverage:'Coverage',changes:'Changes'};
+  const views={sites:'Sites',audience:'By audience',coverage:'Coverage'};
+  if (reportSections(model).spoChanges) views.changes='Changes';
   const choose=key=>update({spoView:key,spoIndex:page,spoScope:(changes!==(key==='changes'))?'all':scope});
   return <section className="spo-page">
     <div className="ex-between">

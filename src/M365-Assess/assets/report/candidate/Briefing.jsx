@@ -238,7 +238,6 @@ function Briefing({model, route, navigate, openFinding, overrides}) {
   const incomplete = collection.state !== 'Complete';
   const priorityId = lead && showCard('briefing-actions') ? 'brief-first-priority' : undefined;
   const openCount = model.open.length - hidden;
-  const drift = model.data.reportExtras?.schemaVersion === '1.0' && model.data.reportExtras.drift;
   function review() {
     if (!lead) return navigate('assessment',{tab:'collection'});
     // A customized report can hide First priorities while keeping the recommendation.
@@ -304,7 +303,7 @@ function Briefing({model, route, navigate, openFinding, overrides}) {
       {(!showCard('briefing-stats') || !totals.total) && <button className="shell-link" onClick={() => show('scores')}>Scope and scores</button>}
       <button className="shell-link" onClick={() => show('areas')}>Areas and domains</button>
       {exposure.length > 0 && <button className="shell-link" onClick={() => show('critical')}>Critical exposure checklist · All statuses ({exposure.length})</button>}
-      {drift && !drift.unsupported && <button className="shell-link" onClick={() => navigate('changes')}>Changes since baseline</button>}
+      {reportSections(model).pages.changes && <button className="shell-link" onClick={() => navigate('changes')}>Changes since baseline</button>}
     </div>
   </section>;
 }

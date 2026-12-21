@@ -1,6 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "title": "report-data 1.0",
+  "title": "report-data 1.1",
   "type": "object",
   "required": [
     "schemaVersion",
@@ -18,7 +18,7 @@
   ],
   "properties": {
     "schemaVersion": {
-      "const": "1.0"
+      "const": "1.1"
     },
     "reportExtras": {
       "title": "Optional report metadata 1.0",
@@ -34,6 +34,11 @@
             "quickScan": { "type": "boolean" },
             "includeReportSources": { "type": "boolean" },
             "tenantId": { "type": "string" },
+            "collectedAtUtc": {
+              "type": "string",
+              "description": "UTC timestamp of the original collection summary, when available.",
+              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,7})?Z$"
+            },
             "generatedAtUtc": { "type": "string" }
           }
         },

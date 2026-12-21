@@ -136,7 +136,13 @@ Describe 'SharePoint group and owner verification' {
         $result.Status | Should -Contain Capped
     }
 
-    It 'reads only a Graph-bound per-site policy and resolves a site group without granting rights' {
+    It 'reads policy and site groups when the personal-site flag is <mode>' -ForEach @(
+        @{mode='false'}, @{mode='omitted'}
+    ) {
+        if ($mode -eq 'omitted') {
+            $ctx.Sites[$composite].Remove('isPersonalSite')
+            $ctx.Sites[$composite].sharepointIds = @{tenantId=$tenant;siteId=$site;webId=$web}
+        }
         Mock Get-SPOSite { @{Url=$script:address; SiteId=$script:site; SharingCapability='Disabled'; GroupId=$script:team; Owner='owner@example.invalid'} }
         Mock Get-SPOUser { @{ LoginName='owner@example.invalid';IsSiteAdmin=$true } }
         Mock Get-SPOSiteGroup { @{ Title='Visitors'; Id=12 } }

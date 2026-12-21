@@ -169,6 +169,64 @@ Describe 'Invoke-M365Assessment - parameter validation' {
     }
 }
 
+Describe 'Invoke-M365Assessment - SharePoint progress' {
+    It 'closes the checks bar without DNS and suppresses Graph progress throughout discovery and review' {
+        # Use a separate progress stream so the real Write-Progress and common
+        # parameter handling run through the collector and its nested Graph calls.
+        $collect = {
+            param($src, $outputRoot)
+            $ErrorActionPreference = 'Stop'
+            $ProgressPreference = 'Continue'
+            Get-ChildItem -Path "$src/Orchestrator" -Filter '*.ps1' | ForEach-Object { . $_.FullName }
+            . "$src/Invoke-M365Assessment.ps1"
+
+            function Get-AssessmentMaps {
+                $inventory = @{ Name = '31-SharePoint-Inventory'; Script = 'Inventory/Get-SharePointInventory.ps1'; Label = 'SharePoint Inventory' }
+                @{ SectionServiceMap = @{ Collaboration = @() }; SectionScopeMap = @{ Collaboration = @() }
+                   SectionModuleMap = @{}; CollectorMap = [ordered]@{ Collaboration = @(); Inventory = @($inventory) }; DnsCollector = @{} }
+            }
+            function Connect-RequiredService { throw 'Unexpected connection' }
+            function Resolve-M365Environment { throw 'Unexpected discovery' }
+            function Test-BlockedScripts { $true }
+            function Assert-GraphConnection { $true }
+            $tenant = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'
+            function Get-MgContext { @{ TenantId = $tenant; Environment = 'Global'; AuthType = 'AppOnly' } }
+            function Invoke-MgGraphRequest {
+                [CmdletBinding()]param($Method, $Uri, $OutputFilePath)
+                Write-Progress -Activity 'WriteRequestProgressActivity' -Status 'Graph Request completed.'
+                if ($OutputFilePath) { return }
+                $id = 'example.sharepoint.com,bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb,cccccccc-cccc-cccc-cccc-cccccccccccc'
+                if ($Uri -like '*/sites/getAllSites*') {
+                    return @{ value = @(@{ id = $id; webUrl = 'https://example.sharepoint.com/sites/Test'; isPersonalSite = $false }) }
+                }
+                if ($Uri -like '*/drives*') { return @{ value = @() } }
+                if ($Uri -like '*/sites/*') { return @{ id = $id; isPersonalSite = $false } }
+                throw 'Unexpected read'
+            }
+
+            # Stop after collection, before report generation.
+            function Resolve-TenantIdentity { throw 'Collection finished' }
+            try {
+                Invoke-M365Assessment -TenantId $tenant -M365Environment commercial -Section Collaboration -SharePointInspectAll -OutputFolder $outputRoot -SkipConnection -NonInteractive
+            } catch { if ($_.Exception.Message -ne 'Collection finished') { throw } }
+        }
+        $ps = [powershell]::Create()
+        try {
+            $null = $ps.AddScript($collect).AddArgument((Split-Path $script:scriptPath)).AddArgument($TestDrive).Invoke()
+            $events = @($ps.Streams.Progress)
+            $events.Activity | Should -Not -Contain 'WriteRequestProgressActivity'
+            $events[0].Activity | Should -Be 'M365 Security Assessment'
+            $events[1].RecordType | Should -Be 'Completed'
+            $events[1].Activity | Should -Be 'M365 Security Assessment'
+            $events[2].Activity | Should -Be 'SharePoint review'
+            $events[2].RecordType | Should -Be 'Processing'
+            $events[-1].Activity | Should -Be 'SharePoint review'
+            $events[-1].RecordType | Should -Be 'Completed'
+            (Import-Csv "$TestDrive/Assessment_*/_SharePoint-Scan.csv").Status | Should -Be 'CallerLimited'
+        } finally { $ps.Dispose() }
+    }
+}
+
 Describe 'Invoke-M365Assessment - SharePoint site selection' {
     BeforeAll {
         . $script:scriptPath

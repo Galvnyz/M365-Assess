@@ -14,6 +14,8 @@ function Get-SharePointReviewEvidence {
         HTTPS site URLs resolved to composite IDs using the current Graph connection.
     .PARAMETER ExpectedCollections
         Collection GUIDs keyed by discovered URL. Protects against site address reuse.
+    .PARAMETER ExpectedSiteUrls
+        Visible inventory addresses keyed by composite Graph ID for discovered sites.
     .PARAMETER TenantId
         Expected tenant GUID, checked against the active Graph context before any request.
     .PARAMETER LibraryId
@@ -39,6 +41,7 @@ function Get-SharePointReviewEvidence {
         [ValidateNotNullOrEmpty()][ValidateCount(1, 25)][string[]]$SiteId,
         [ValidateNotNullOrEmpty()][ValidateCount(1, 25)][string[]]$SiteUrl,
         [hashtable]$ExpectedCollections = @{},
+        [hashtable]$ExpectedSiteUrls = @{},
         [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$TenantId,
         [ValidateCount(1, 50)][string[]]$LibraryId,
         [switch]$IncludeFiles,
@@ -80,6 +83,7 @@ function Get-SharePointReviewEvidence {
     # Resolve each distinct address once, through Graph in the active cloud.
     # Reuse its site metadata for policy and drive reads. No supplied URL is
     # used as a request origin or retained in a grant, checkpoint or error.
+    $siteFields = '?$select=id,isPersonalSite,webUrl,sharepointIds'
     $resolved = @{}
     $failures = @()
     $ordinal = 0
@@ -87,16 +91,9 @@ function Get-SharePointReviewEvidence {
         $ordinal++
         $expected = $addresses[$address]
         try {
-            $siteInfo = Read-ReviewGraph -Uri ("/v1.0/sites/$address" + '?$select=id,isPersonalSite,webUrl,sharepointIds')
-            if ($siteInfo.id -isnot [string] -or $siteInfo.id -notmatch $sitePattern -or
-                $siteInfo.isPersonalSite -isnot [bool] -or $siteInfo.isPersonalSite) { throw 'InvalidResponse' }
-            $server, $collection, $web = $siteInfo.id.Split(',')
-            $ids = $siteInfo.sharepointIds
-            if ($server -ne $address.Split(':')[0] -or $collection -eq [guid]::Empty -or $web -eq [guid]::Empty -or
-                ($expected -and $expected -ne $collection) -or
-                ($ids.tenantId -and $ids.tenantId -ne $TenantId) -or
-                ($ids.siteId -and $ids.siteId -ne $collection) -or ($ids.webId -and $ids.webId -ne $web) -or
-                (ConvertTo-ReviewSiteAddress -Value $siteInfo.webUrl) -ne $address) { throw 'InvalidResponse' }
+            $siteInfo = Read-ReviewGraph -Uri ("/v1.0/sites/$address" + $siteFields)
+            if ($siteInfo.id -isnot [string] -or $siteInfo.id -notmatch $sitePattern) { throw 'SiteIdMismatch' }
+            Assert-ReviewSiteIdentity -Site $siteInfo -Id $siteInfo.id -TenantId $TenantId -ExpectedAddress $address -ExpectedCollection $expected
             $resolved[$siteInfo.id] = $siteInfo
         } catch {
             $failures += @{ Ordinal = $ordinal; Expected = $expected; Code = $_.Exception.Message }
@@ -138,7 +135,9 @@ function Get-SharePointReviewEvidence {
             $Row.Failed++
         }
         $Row.Reason = if ($Code -in 'ItemLimit', 'RequestLimit', 'TimeLimit', 'AccessDenied',
-            'Cancelled', 'Throttled', 'ServiceFailure', 'UnsafeContinuation', 'InvalidResponse') { $Code } else { 'RequestFailed' }
+            'Cancelled', 'Throttled', 'ServiceFailure', 'UnsafeContinuation', 'InvalidResponse',
+            'SiteIdMismatch', 'SiteAddressMismatch', 'SiteIdentityIncomplete', 'SiteFlagInvalid',
+            'PersonalSite', 'DriveListInvalid', 'DriveIdInvalid') { $Code } else { 'RequestFailed' }
     }
 
     function Complete-ReviewCoverage($Row) {
@@ -150,6 +149,10 @@ function Get-SharePointReviewEvidence {
         if (-not $Row.Reason) { $Row.Reason = 'CallerVisiblePermissionsOnly' }
         $Row.NextStep = if ($Row.Capped -or $Row.Reason -in 'Throttled', 'ServiceFailure', 'Cancelled') {
             'Resume the same selection with sufficient budget, or select fewer libraries.'
+        } elseif ($Row.Reason -in 'SiteIdMismatch','SiteAddressMismatch','SiteIdentityIncomplete','SiteFlagInvalid') {
+            'Verify the current site address and tenant, collection and web IDs. Graph could not confirm this SharePoint site.'
+        } elseif ($Row.Reason -in 'DriveListInvalid','DriveIdInvalid') {
+            'Check the Graph drive listing for this site before retrying permission collection.'
         } elseif ($Row.Status -eq 'Skipped') {
             'Verify the selected site and library IDs with the site owner.'
         } else {
@@ -298,22 +301,21 @@ function Get-SharePointReviewEvidence {
     foreach ($siteKey in $siteKeys) {
         $summary = Get-ReviewRowTemplate -Kind Coverage -ScopeType Site -Drive ''
         try {
-            $siteFields = if ($AccessContext.ReadSitePolicy) { 'id,isPersonalSite,webUrl,sharepointIds' } else { 'id,isPersonalSite' }
             $siteInfo = $resolved[$siteKey]
             if (!$siteInfo) {
-                $siteInfo = Read-ReviewGraph -Uri ("/v1.0/sites/$siteKey" + '?$select=' + $siteFields)
-            }
-            if ($siteInfo.id -ne $siteKey -or $siteInfo.isPersonalSite -isnot [bool]) { throw 'InvalidResponse' }
-            if ($siteInfo.isPersonalSite) {
-                $summary.Skipped++
-                $summary.Reason = 'PersonalSite'
-                continue
+                $siteInfo = Read-ReviewGraph -Uri ("/v1.0/sites/$siteKey" + $siteFields)
+                # An explicit non-personal flag is sufficient for an ID-only
+                # response. Validate any returned URL against visible inventory.
+                $expectedAddress = if ($siteInfo.webUrl -and $ExpectedSiteUrls[$siteKey]) {
+                    ConvertTo-ReviewSiteAddress -Value $ExpectedSiteUrls[$siteKey]
+                }
+                Assert-ReviewSiteIdentity -Site $siteInfo -Id $siteKey -TenantId $TenantId -ExpectedAddress $expectedAddress
             }
             if ($AccessContext) { $AccessContext.Sites[$siteKey] = $siteInfo }
             $drives = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
             Read-ReviewCollection -Path "/v1.0/sites/$siteKey/drives" -Fields 'id' -PageSize 100 | ForEach-Object {
                 $driveKey = [string]$_.id
-                if ($driveKey -cnotmatch $opaquePattern) { throw 'InvalidResponse' }
+                if ($driveKey -cnotmatch $opaquePattern) { throw 'DriveIdInvalid' }
                 if ((-not $LibraryId -or $LibraryId -ccontains $driveKey) -and $drives.Add($driveKey)) {
                     $lib = Get-ReviewRowTemplate -Kind Coverage -ScopeType Library -Drive $driveKey
                     try { Read-ReviewLibrary -Summary $lib }
@@ -335,7 +337,10 @@ function Get-SharePointReviewEvidence {
                 }
             }
         } catch {
-            if (-not $budget.Stop -or $summary.Reason -ne $budget.Stop) {
+            if ($_.Exception.Message -eq 'PersonalSite') {
+                $summary.Skipped++
+                $summary.Reason = 'PersonalSite'
+            } elseif (-not $budget.Stop -or $summary.Reason -ne $budget.Stop) {
                 Register-ReviewFailure -Row $summary -Code $_.Exception.Message
             }
         } finally {

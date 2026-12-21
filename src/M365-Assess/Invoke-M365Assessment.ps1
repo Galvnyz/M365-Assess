@@ -1546,6 +1546,8 @@ foreach ($sectionName in $Section) {
             }
 
             if ($SharePointReview -and $collector.Name -eq '31-SharePoint-Inventory') {
+                # Keep Graph's download progress out of the assessment display.
+                $collectorParams.ProgressAction = 'SilentlyContinue'
                 if ('Inventory' -notin $Section) { $collectorParams.SkipDriveLookup = $true }
                 if ($discoverSelection) { $collectorParams.DiscoverSites = $true }
                 if ($SharePointInspectAll) { $collectorParams.MaxPages = 1000 }
@@ -1929,6 +1931,12 @@ foreach ($sectionName in $Section) {
 if ($script:runDnsAuthentication) {
     Invoke-DnsAuthentication -AssessmentFolder $assessmentFolder -ProjectRoot $projectRoot -SummaryResults $summaryResults -Issues $issues -DnsCollector $dnsCollector
 }
+
+# The security checks end here, even if Email and its DNS checks were skipped.
+if (Get-Command -Name Complete-CheckProgress -ErrorAction SilentlyContinue) {
+    Complete-CheckProgress
+}
+
 # ------------------------------------------------------------------
 # Collect additional opt-in site evidence before the summary is sealed
 # ------------------------------------------------------------------

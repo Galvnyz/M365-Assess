@@ -97,7 +97,10 @@ Describe 'Report assembly and source associations' {
         $payload.reportExtras.references[0].sourceId | Should -BeExactly 's4'
     }
 
-    It 'D04 validates optional metadata independently and as part of version 1.0' {
+    It 'D04 publishes report data 1.1 with independently versioned 1.0 metadata' {
+        $legacy.schemaVersion | Should -BeExactly '1.1'
+        $candidate.schemaVersion | Should -BeExactly '1.1'
+        $metadata.schemaVersion | Should -BeExactly '1.0'
         Test-Json -Json ($candidate | ConvertTo-Json -Depth 30) -SchemaFile $schemaPath | Should -BeTrue
         Test-Json -Json ($metadata | ConvertTo-Json -Depth 30) -Schema $extrasSchema | Should -BeTrue
         $copy = ($metadata | ConvertTo-Json -Depth 30 | ConvertFrom-Json)
