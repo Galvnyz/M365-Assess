@@ -22,6 +22,26 @@ Provide all options on the command line for a single-command assessment:
 Invoke-M365Assessment -TenantId 'contoso.onmicrosoft.com' -Section Identity,Email
 ```
 
+### Check access before collecting data
+
+Use `-DryRun` to preview the plan offline. Use `-PreflightOnly` in a fresh PowerShell session to sign in with the same identity, cloud and sections you intend to assess.
+
+```powershell
+$access = Invoke-M365Assessment -ConnectionProfile 'Contoso' -Section Email,Security -PreflightOnly
+$access | Select-Object Status, AffectedSections, ManualReview, PermissionsPath
+$access.Services | Format-Table name, status, commands
+```
+
+| Status | Next step |
+|---|---|
+| `Verified` | The selected access checks passed. Run the assessment to confirm the collectors can read the data. |
+| `NeedsAttention` | Review `AffectedSections` and `Issues`. Check failed lookups before requesting additional access. |
+| `ManualReview` | Verify the listed Power BI, Power Platform or local Active Directory prerequisites separately. |
+
+Always check `ManualReview` for additional sections. `-SkipPurview` excludes Purview from the check. Managed identity cannot sign in to Purview during preflight. Use a certificate to include it.
+
+Preflight writes a log, `_PermissionDeficits.json` and any issues to a separate `Preflight_*` folder. It does not run collectors, install modules, change permissions, generate a report or update baselines. Missing required modules stop the command with setup instructions. Run it separately from `-DryRun`, `-SkipConnection`, baseline options, gates and webhooks.
+
 ### Non-Interactive (-NonInteractive)
 
 Suppresses all interactive prompts. Required modules must be pre-installed. Use this for CI/CD pipelines, scheduled tasks, and headless environments.
@@ -323,6 +343,7 @@ Get-ChildItem -Path .\M365-Assess\src -Recurse -Filter *.ps1 | Unblock-File
 | `-WhiteLabel` | switch | | Hide M365 Assess GitHub link and Galvnyz attribution from the report footer |
 | `-SkipPurview` | switch | | Skip Purview/DLP collector and connection (saves ~46s) |
 | `-DryRun` | switch | | Preview sections, services, scopes, and check counts without connecting |
+| `-PreflightOnly` | switch | | [Check access](#check-access-before-collecting-data) with live sign-ins before running collectors |
 | `-OpenReport` | switch | | Auto-open the HTML report in the default browser after generation |
 | `-SaveBaseline` | switch | | Save a policy baseline snapshot for future drift comparison. Auto-labels as `manual-<timestamp>`; combine with `-BaselineLabel` for a custom label |
 | `-BaselineLabel` | string | | Optional custom label to use with `-SaveBaseline` (e.g. `'sprint-end'`). Ignored without `-SaveBaseline` |

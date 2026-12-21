@@ -1,3 +1,113 @@
+function Write-WorkloadCommandWarning {
+    [CmdletBinding()]
+    param(
+        [ValidateSet('ExchangeOnline', 'Purview')]
+        [string]$Service,
+        [string[]]$ActiveSections,
+        [System.Collections.IList]$IssueList,
+        [System.Collections.IDictionary]$WorkloadAccess,
+        [string]$ExpectedTenantId,
+        [string]$ExpectedAppId
+    )
+
+    # A successful sign-in can still leave the session without the commands
+    # used by the collectors. Check the selected sections sharing this session
+    # before the first one runs. Do not auto-load modules or call the service.
+    if ($Service -eq 'ExchangeOnline') {
+        $workload = 'Exchange Online'
+        $checks = @(
+            @{ Section = 'Email';      Label = 'Email';               Commands = @('Get-OrganizationConfig', 'Get-EXOMailbox', 'Get-TransportRule') }
+            @{ Section = 'Inventory';  Label = 'Inventory';           Commands = @('Get-OrganizationConfig', 'Get-EXOMailbox', 'Get-DistributionGroup') }
+            @{ Section = 'Security';   Label = 'Security (Defender)'; Commands = @('Get-OrganizationConfig', 'Get-AntiPhishPolicy', 'Get-SafeLinksPolicy', 'Get-SafeAttachmentPolicy') }
+            @{ Section = 'Compromise'; Label = 'Compromise';          Commands = @('Get-EXOMailbox', 'Get-InboxRule', 'Get-TransportRule', 'Search-UnifiedAuditLog') }
+        )
+    }
+    else {
+        $workload = 'Purview'
+        $shared = @('Get-DlpCompliancePolicy', 'Get-Label', 'Get-RetentionCompliancePolicy')
+        $checks = @(
+            @{ Section = 'Security'; Label = 'Security (DLP, labels and retention)'; Commands = $shared + @('Get-DlpComplianceRule', 'Get-LabelPolicy') }
+            @{ Section = 'SOC2';     Label = 'SOC2 (confidentiality)';                Commands = $shared }
+        )
+    }
+
+    $selected = @($checks | Where-Object { $_.Section -in $ActiveSections })
+    if (!$selected.Count) { return }
+    $record = [ordered]@{
+        status = 'Unverified'
+        sections = @($selected.Section)
+        missing = @()
+        bySection = [ordered]@{}
+    }
+    foreach ($check in $selected) { $record.bySection[$check.Section] = @() }
+    if ($null -ne $WorkloadAccess) { $WorkloadAccess[$Service] = $record }
+
+    try {
+        # Get-ConnectionInformation describes the local REST sessions. Commands
+        # from another tenant, a previous sign-in or a local function don't
+        # establish what this connection imported.
+        if (-not $ExpectedTenantId) { $ExpectedTenantId = (Get-MgContext -ErrorAction Stop).TenantId }
+        if (-not $ExpectedTenantId) { throw 'The Graph tenant could not be identified.' }
+        $connections = @(Get-ConnectionInformation -ErrorAction Stop | Where-Object {
+            $_.State -eq 'Connected' -and $_.IsEopSession -eq ($Service -eq 'Purview')
+        })
+        if ($connections.Count -ne 1) { throw "Expected one active $workload connection. Found $($connections.Count)." }
+        $connection = $connections[0]
+        if ($connection.TenantID -ne $ExpectedTenantId) { throw 'The session tenant does not match the Graph tenant.' }
+        if ($ExpectedAppId -and $connection.AppId -ne $ExpectedAppId) { throw 'The session application does not match the assessment app.' }
+        if ($connection.ModulePrefix) { throw 'This session uses a command prefix. The collectors require unprefixed commands.' }
+        if (-not $connection.ModuleName) { throw 'The connection has no session module.' }
+
+        # ModuleName can be the generated module's directory or its file.
+        $path = $connection.ModuleName.Replace('\', '/').TrimEnd('/')
+        $name = ($path -split '/')[-1] -replace '\.(psm1|psd1)$', ''
+        $modules = @(Get-Module -Name $name -ErrorAction Stop)
+        if ($modules.Count -ne 1) { throw 'The session module could not be uniquely identified.' }
+        $session = $modules[0]
+        if ($path.Contains('/') -and $path -notin @($session.Path.Replace('\', '/'), $session.ModuleBase.Replace('\', '/'))) {
+            throw 'The loaded module does not match the session module path.'
+        }
+        $available = @($session.ExportedFunctions.Keys) + @($session.ExportedCmdlets.Keys)
+        if ($selected.Commands -contains 'Get-EXOMailbox') {
+            # Get-EXOMailbox is a native EXO cmdlet, not a session proxy.
+            if ($connection.ConnectionUsedForInbuiltCmdlets -ne $true) {
+                throw 'The connection for native Exchange commands could not be confirmed.'
+            }
+            $native = @(Get-Module -Name ExchangeOnlineManagement -ErrorAction Stop)
+            if ($native.Count -ne 1) { throw 'The native Exchange module could not be uniquely identified.' }
+            $available = @($available | Where-Object { $_ -ne 'Get-EXOMailbox' })
+            if ($native[0].ExportedCmdlets.ContainsKey('Get-EXOMailbox')) { $available += 'Get-EXOMailbox' }
+        }
+
+        $affected = foreach ($check in $selected) {
+            $record.bySection[$check.Section] = @($check.Commands | Where-Object { $_ -notin $available })
+            if ($record.bySection[$check.Section].Count) { $check.Label }
+        }
+        $record.missing = @($record.bySection.Values | ForEach-Object { $_ } | Sort-Object -Unique)
+        if (-not $record.missing.Count) {
+            $record.status = 'Available'
+            return
+        }
+        $record.status = 'Missing'
+        $message = "$workload connected without $($record.missing -join ', '). $($affected -join ', ') may be incomplete. " +
+            "Check $workload roles (RBAC) for the connected identity and feature licensing, then reconnect. Graph consent is separate."
+        $action = 'Review workload roles and licensing, then reconnect.'
+    }
+    catch {
+        $message = "$workload connected, but command availability could not be verified. $($_.Exception.Message)"
+        $action = 'Reconnect in a fresh PowerShell session and verify the selected tenant and account.'
+    }
+    Write-Host "    $([char]0x26A0) $message" -ForegroundColor Yellow
+    Write-AssessmentLog -Level WARN -Message $message -Section 'Setup'
+    if ($null -ne $IssueList -and -not ($IssueList | Where-Object { $_.ErrorMessage -eq $message })) {
+        [void]$IssueList.Add([PSCustomObject]@{
+            Severity = 'WARNING'; Section = 'Setup'; Collector = "$workload preflight"
+            Description = 'Check command availability'
+            ErrorMessage = $message; Action = $action
+        })
+    }
+}
+
 function Connect-RequiredService {
     [CmdletBinding()]
     param(
@@ -43,7 +153,7 @@ function Connect-RequiredService {
             }
         }
         Write-Host "    Connecting to $serviceDisplayName..." -ForegroundColor Yellow
-        if (Get-Command -Name Update-ProgressStatus -ErrorAction SilentlyContinue) {
+        if (-not $PreflightOnly -and (Get-Command -Name Update-ProgressStatus -ErrorAction SilentlyContinue)) {
             Update-ProgressStatus -Message "Connecting to $serviceDisplayName..."
         }
 
@@ -52,16 +162,19 @@ function Connect-RequiredService {
             if ($svc -in @('ExchangeOnline', 'Purview', 'Teams') -and -not $connectedServices.Contains('Graph')) {
                 throw "Graph authentication failed; $svc cannot safely load. Start a fresh session and resolve Graph authentication."
             }
+            if ($svc -eq 'Purview' -and $ManagedIdentity -and ($PreflightOnly -or $NonInteractive)) {
+                throw 'Purview cannot use managed identity. Use a certificate or select -SkipPurview.'
+            }
             # EXO and Purview share the EXO module and conflict if connected simultaneously.
             # Disconnect the other before connecting.
             if ($svc -eq 'ExchangeOnline' -and $connectedServices.Contains('Purview')) {
                 Write-AssessmentLog -Level INFO -Message "Disconnecting Purview before connecting ExchangeOnline" -Section $SectionName
-                Disconnect-ExchangeOnline -Confirm:$false -ErrorAction SilentlyContinue
+                Disconnect-ExchangeOnline -Confirm:$false -ErrorAction SilentlyContinue | Out-Null
                 $connectedServices.Remove('Purview') | Out-Null
             }
             elseif ($svc -eq 'Purview' -and $connectedServices.Contains('ExchangeOnline')) {
                 # Preserve authoritative evidence before Purview replaces the EXO session.
-                if ($null -ne $assessmentEvidence) {
+                if (-not $PreflightOnly -and $null -ne $assessmentEvidence) {
                     try {
                         . (Join-Path -Path $projectRoot -ChildPath 'Common/Get-ExoAuditConfig.ps1')
                         $assessmentEvidence.ExchangeAudit = Get-ExoAuditConfig -ExpectedTenantId $script:resolvedTenantId
@@ -72,7 +185,7 @@ function Connect-RequiredService {
                     }
                 }
                 Write-AssessmentLog -Level INFO -Message "Disconnecting ExchangeOnline before connecting Purview" -Section $SectionName
-                Disconnect-ExchangeOnline -Confirm:$false -ErrorAction SilentlyContinue
+                Disconnect-ExchangeOnline -Confirm:$false -ErrorAction SilentlyContinue | Out-Null
                 $connectedServices.Remove('ExchangeOnline') | Out-Null
             }
 
@@ -144,6 +257,12 @@ function Connect-RequiredService {
             if ($null -ne $serviceSignIns) { $serviceSignIns[$svc] = 'Connected' }
             Write-AssessmentLog -Level INFO -Message "Connected to $svc successfully." -Section $SectionName
 
+            if ($svc -eq 'ExchangeOnline' -or ($svc -eq 'Purview' -and -not $SkipPurview)) {
+                $expectedApp = if ($CertificateThumbprint -or $Certificate -or $CertificatePath) { $ClientId }
+                Write-WorkloadCommandWarning -Service $svc -ActiveSections (@($Section) + $SectionName) -IssueList $issues `
+                    -WorkloadAccess $workloadAccess -ExpectedTenantId $script:resolvedTenantId -ExpectedAppId $expectedApp
+            }
+
             # Warn device code users about token lifetime risk
             if ($svc -eq 'Graph' -and $UseDeviceCode) {
                 Write-Warning "Device code tokens have a limited lifetime. For multi-section assessments, use Interactive or Certificate auth to avoid mid-run token expiry."
@@ -155,8 +274,22 @@ function Connect-RequiredService {
                 if (Get-Command -Name Test-GraphPermissions -ErrorAction SilentlyContinue) {
                     # #812: pass assessment folder so the deficit map is written for
                     # the HTML Permissions panel + the evidence package to consume.
-                    Test-GraphPermissions -RequiredScopes $graphScopes -SectionScopeMap $sectionScopeMap `
-                        -ActiveSections $Section -OutputFolder $assessmentFolder
+                    try {
+                        Test-GraphPermissions -RequiredScopes $connectParams.Scopes -SectionScopeMap $sectionScopeMap `
+                            -ActiveSections $Section -OutputFolder $assessmentFolder -SkipPurview:$SkipPurview -IssueList $issues
+                    }
+                    catch {
+                        $message = "Graph connected, but permission checks could not finish. $($_.Exception.Message)"
+                        Write-Host "    $([char]0x26A0) $message" -ForegroundColor Yellow
+                        Write-AssessmentLog -Level WARN -Message $message -Section 'Setup'
+                        if ($null -ne $issues) {
+                            [void]$issues.Add([PSCustomObject]@{
+                                Severity = 'WARNING'; Section = 'Setup'; Collector = 'Permission preflight'
+                                Description = 'Permission checks could not finish'
+                                ErrorMessage = $message; Action = 'Review the setup log and retry.'
+                            })
+                        }
+                    }
                 }
             }
 
@@ -169,7 +302,7 @@ function Connect-RequiredService {
                         . $licenseHelper
                         $tenantLicenses = Resolve-TenantLicenses
                         $script:tenantLicenses = $tenantLicenses
-                        if ($tenantLicenses -and $tenantLicenses.ActiveServicePlans.Count -gt 0) {
+                        if (-not $PreflightOnly -and $tenantLicenses -and $tenantLicenses.ActiveServicePlans.Count -gt 0) {
                             # Re-initialize progress with license data for accurate check gating
                             if (Get-Command -Name Initialize-CheckProgress -ErrorAction SilentlyContinue) {
                                 $reInitParams = @{
@@ -208,7 +341,7 @@ function Connect-RequiredService {
 
                         # Prefetch DNS records for all verified domains in background
                         # (runs while auth and other collectors proceed)
-                        if ('Email' -in $Section) {
+                        if (-not $PreflightOnly -and 'Email' -in $Section) {
                             $verifiedDomainNames = @($orgInfo.VerifiedDomains | ForEach-Object { $_.Name })
                             Write-AssessmentLog -Level INFO -Message "Prefetching DNS records for $($verifiedDomainNames.Count) verified domain(s) in background" -Section $SectionName
                             $script:dnsPrefetchJobs = @()
@@ -233,7 +366,7 @@ function Connect-RequiredService {
                         }
 
                         # Phase B: Rename folder/files to include domain prefix if not already set
-                        if (-not $script:domainPrefix -and $script:resolvedTenantDomain -match '^([^.]+)\.onmicrosoft\.(com|us)$') {
+                        if (-not $PreflightOnly -and -not $script:domainPrefix -and $script:resolvedTenantDomain -match '^([^.]+)\.onmicrosoft\.(com|us)$') {
                             $script:domainPrefix = $Matches[1]
                             try {
                                 # Rename assessment folder (updates both local and script scope)
@@ -292,7 +425,8 @@ function Connect-RequiredService {
                 Collector    = '(connection)'
                 Description  = "$svc connection failed"
                 ErrorMessage = $friendlyMsg
-                Action       = Get-RecommendedAction -ErrorMessage $_.Exception.ToString()
+                Action       = if ($svc -eq 'Purview' -and $ManagedIdentity) { 'Use certificate authentication or select -SkipPurview.' }
+                    else { Get-RecommendedAction -ErrorMessage $_.Exception.ToString() }
             })
         }
     }

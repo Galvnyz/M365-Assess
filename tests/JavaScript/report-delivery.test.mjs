@@ -4,7 +4,7 @@ import {transformFileSync} from '@babel/core';
 import {JSDOM} from 'jsdom';
 import {fixture, candidate} from './parity/candidate.mjs';
 
-const modules = ['Model','Evidence','Explore','Briefing','Delivery','Print'].map(file =>
+const modules = ['Model','Evidence','Explore','../06-PostureRules','BriefPriorities','Briefing','Delivery','Print'].map(file =>
   transformFileSync('src/M365-Assess/assets/report/candidate/'+file+'.jsx').code);
 const {ReportModel,ReportDelivery,ReportExplore,technicalReport} = new Function('reportViews','appearance',
   [...modules,'return { ReportModel,ReportDelivery,ReportExplore,technicalReport };'].join('\n'))({},{defaults:{mode:'dark',density:'comfort'}});
@@ -66,9 +66,69 @@ test('O06 fresh aggregate HTML excludes source payloads, links and identifiers',
   assert.match(html,/inconclusive/i);
   assert.match(html,/incomplete/i);
   assert.doesNotMatch(html,/<aside>/);
-  assert.ok(html.indexOf('Collection coverage') > html.indexOf('Open work'));
+  assert.ok(html.indexOf('Collection coverage') > html.indexOf('Observed pass rate'));
+  assert.ok(html.indexOf('Collection coverage') < html.indexOf('Open work'));
+  assert.match(html, /<b>Collectors<\/b> · 1 partial \(Identity\)/);
+  assert.match(html, /<b>Unassessed checks<\/b> · 1 unknown · 1 skipped/);
   assert.match(html,/2 of 4/);
   assert.match(html,/2 of 5/);
+});
+
+test('Executive coverage counts collectors, groups by workload and excludes supplied descriptions', () => {
+  const data = fixture();
+  data.collection.collectors = [
+    ...['Mailbox Summary','Mail Flow','EXO Email Policies','EXO Security Config',
+      'Defender Policies','Defender Security Config'].map(Collector => ({Collector,Status:'Skipped'})),
+    {Collector:'DNS Email Authentication',Status:'Complete'},
+    {Collector:'DLP Policies',Status:'Failed',Error:'PRIVATE-ERROR'},
+    {Collector:'PRIVATE-COLLECTOR',Section:'Identity',Status:'Partial'},
+    {Collector:'<img src=x>',Section:'PRIVATE-SECTION',Status:'Partial'},
+    {Collector:'PRIVATE-COLLECTOR',Section:'Teams',Status:'PRIVATE-STATUS'},
+  ];
+  const html = ReportDelivery.summary(ReportModel.create(data));
+  assert.match(html,/6 skipped \(Exchange Online, Defender policies\) · 1 failed \(Data loss prevention\)/);
+  assert.match(html,/2 partial \(Identity, Other sources\) · 1 with other issues \(Other sources\)/);
+  assert.doesNotMatch(html,/Email DNS|PRIVATE-|<img|DLP Policies|Mail Flow|EXO Security/);
+  assert.doesNotMatch(ReportDelivery.summary(ReportModel.create({})),/<b>Collectors/);
+});
+
+test('Executive brief and filename retain only the validated assessment day in the original zone', () => {
+  for (const assessedAt of ['2024-02-29','2024-02-29 09:22:30','2024-02-29T23:45:00.1234567Z',
+    '2024-02-29T00:05:00+14:00','2024-02-29T23:50:00-08:00']) {
+    const model = ReportModel.create({assessedAt});
+    assert.equal(ReportDelivery.briefName(model),'Assessment-Brief-2024-02-29.html');
+    assert.match(ReportDelivery.summary(model),/Assessed on <time datetime="2024-02-29">2024-02-29<\/time>/);
+  }
+  for (const assessedAt of [null,undefined,'',['2024-02-29'],'0000-01-01','2025-02-29','2026-13-01',
+    '2026-07-15 24:00:00','2026-07-15T12:05:00+29:00','2026-07-15"><img src=PRIVATE-X>']) {
+    const model = ReportModel.create({assessedAt});
+    assert.equal(ReportDelivery.briefName(model),'Assessment-Brief.html');
+    const html = ReportDelivery.summary(model);
+    assert.match(html,/Assessment date unavailable/);
+    assert.doesNotMatch(html,/<time|<img|PRIVATE-/);
+  }
+});
+
+test('The executive brief download uses the assessment date', async t => {
+  const {win,wait,button} = await candidate(t,fixture());
+  let name;
+  win.URL.createObjectURL = () => 'blob:brief';
+  win.HTMLAnchorElement.prototype.click = function () { name = this.download; };
+  button('Export').click();
+  await wait(() => button('Executive brief'));
+  button('Executive brief').click();
+  assert.equal(name,'Assessment-Brief-2026-01-15.html');
+});
+
+test('Executive topics come only from fixed categories, including the transport-only case', () => {
+  const findings = ['DNS-MTASTS-001.1','CA-MFA-ADMIN-001.1','PRIVATE-ID.1'].map(checkId => ({
+    status:'Fail',lane:'now',severity:'high',checkId,setting:'<img src=x>PRIVATE-SETTING',domain:'PRIVATE-DOMAIN',
+    current:'PRIVATE-VALUE',remediation:'PRIVATE-FIX',impact:'PRIVATE-IMPACT',
+  }));
+  const html = ReportDelivery.summary(ReportModel.create({findings}));
+  assert.match(html,/Administrator access/);
+  assert.match(html,/Email transport security/);
+  assert.doesNotMatch(html,/PRIVATE-|<img|DMARC|spoofing|script|href/i);
 });
 
 test('O07 print beyond the first page, with full original grants, and print a filtered subset', () => {
@@ -117,7 +177,7 @@ test('O08 O12 Full is labeled inline and explains embedded files at export', asy
   const data = fixture();
   data.reportExtras = {schemaVersion:'1.0',run:{includeReportSources:true},sources:[]};
   const {get,wait,button} = await candidate(t,data);
-  assert.equal(get('.report-title').textContent,'Microsoft 365 security assessment · Full');
+  assert.equal(get('.report-title').textContent,'Microsoft 365 security assessment · Full with sources');
   assert.match(get('.report-footer').textContent,/Full report/);
   assert.match(get('.report-sensitivity').textContent,/Contains sensitive assessment data/);
   assert.equal(get('.private-warning'),null);

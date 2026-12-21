@@ -218,6 +218,11 @@
     the list of valid ids. When omitted, the report defaults to the newest CIS
     Microsoft 365 benchmark present (cis-m365-v7, else cis-m365-v6). Viewers
     can still switch frameworks inside the report.
+.PARAMETER PreflightOnly
+    Connect to selected services and verify access without running collectors.
+    Returns a status, service results, issues and a Preflight_* folder with
+    the log and _PermissionDeficits.json. Power BI, Power Platform and local
+    Active Directory prerequisites require separate verification.
 .PARAMETER DryRun
     Show a dry-run preview of what the assessment would do (sections,
     services, Graph scopes, check counts) without connecting or collecting
@@ -402,6 +407,9 @@ param(
     [Parameter()]
     [switch]$DryRun,
 
+    [Parameter()]
+    [switch]$PreflightOnly,
+
     # Issue #809: -SaveBaseline is now a switch (was [string]). Pass it bare to
     # save under an auto-generated 'manual-<timestamp>' label, OR combine with
     # -BaselineLabel to use a custom label. Breaking change for callers that
@@ -545,6 +553,11 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
+if ($PreflightOnly -and ($SkipConnection -or $DryRun -or $FailOn -or $AlertWebhook -or
+        $ListBaselines -or $AutoBaseline -or $CompareBaseline -or $SaveBaseline)) {
+    throw '-PreflightOnly requires a connection and cannot be combined with -DryRun, -SkipConnection, baselines, gates or webhooks.'
+}
+
 # #954: the whole run sits in try/finally so -FailOn can turn any outcome,
 # including an early return or a thrown error, into a documented exit code.
 $gateRunError = ''
@@ -607,6 +620,10 @@ $launchWizard = -not $PSBoundParameters.ContainsKey('TenantId') -and
                 -not $PSBoundParameters.ContainsKey('ClientId') -and
                 -not $PSBoundParameters.ContainsKey('ManagedIdentity') -and
                 -not $PSBoundParameters.ContainsKey('ConnectionProfile')
+
+if ($PreflightOnly -and $launchWizard) {
+    throw 'Use -TenantId, -ConnectionProfile or -ManagedIdentity for preflight.'
+}
 
 if ($launchWizard -and [Environment]::UserInteractive) {
     try {
@@ -705,7 +722,7 @@ if ($ConnectionProfile) {
             # Update last used timestamp
             $saveHelper = Join-Path -Path $projectRoot -ChildPath 'Setup\Save-M365ConnectionProfile.ps1'
             $configPath = Join-Path -Path $projectRoot -ChildPath '.m365assess.json'
-            if ((Test-Path -Path $configPath) -and (Test-Path -Path $saveHelper)) {
+            if (-not $PreflightOnly -and (Test-Path -Path $configPath) -and (Test-Path -Path $saveHelper)) {
                 try {
                     $config = Get-Content -Path $configPath -Raw | ConvertFrom-Json -AsHashtable
                     if ($config.ContainsKey('profiles') -and $config['profiles'].ContainsKey($ConnectionProfile)) {
@@ -794,6 +811,14 @@ if ($TenantId -and -not $ClientId -and -not $CertificateThumbprint -and
 # Section maps -- extracted to Orchestrator/AssessmentMaps.ps1
 $maps = Get-AssessmentMaps
 $sectionServiceMap = $maps.SectionServiceMap
+if ($SkipPurview) {
+    # Mixed sections such as SOC2 also connect at the section level.
+    foreach ($key in @($sectionServiceMap.Keys)) {
+        if ('Purview' -in $sectionServiceMap[$key]) {
+            $sectionServiceMap[$key] = @($sectionServiceMap[$key] | Where-Object { $_ -ne 'Purview' })
+        }
+    }
+}
 $sectionScopeMap   = $maps.SectionScopeMap
 $sectionModuleMap  = $maps.SectionModuleMap
 $collectorMap      = $maps.CollectorMap
@@ -903,7 +928,7 @@ if ($ListBaselines) {
 # ------------------------------------------------------------------
 # Auto-detect cloud environment (when not explicitly specified)
 # ------------------------------------------------------------------
-if ($TenantId -and -not $PSBoundParameters.ContainsKey('M365Environment')) {
+if ($TenantId -and -not $PSBoundParameters.ContainsKey('M365Environment') -and -not ($ConnectionProfile -and $loadedProfile.Environment)) {
     $detectedEnv = Resolve-M365Environment -TenantId $TenantId
     if ($detectedEnv -and $detectedEnv -ne $M365Environment) {
         $envDisplayNames = @{
@@ -938,7 +963,13 @@ elseif ($TenantId -match '^([^.]+)\.' -and $TenantId -notmatch '^[0-9a-f]{8}-') 
 }
 
 $folderSuffix = if ($script:domainPrefix) { "_$($script:domainPrefix)" } else { '' }
-$assessmentFolder = Join-Path -Path $OutputFolder -ChildPath "Assessment_${timestamp}${folderSuffix}"
+# Keep access previews out of assessment history and baseline discovery.
+if ($PreflightOnly) {
+    $assessmentFolder = Join-Path -Path $OutputFolder -ChildPath "Preflight_${timestamp}_$([guid]::NewGuid().ToString('N').Substring(0,8))"
+}
+else {
+    $assessmentFolder = Join-Path -Path $OutputFolder -ChildPath "Assessment_${timestamp}${folderSuffix}"
+}
 # Connect-RequiredService (Phase B) may rename this folder once the tenant domain is
 # known and records the new path in $script:assessmentFolder. Seed it here so a value
 # from an earlier run in the same session is never picked up, and re-read it after
@@ -987,6 +1018,9 @@ Show-AssessmentHeader -TenantName $TenantId -OutputPath $assessmentFolder -LogPa
 # ------------------------------------------------------------------
 $connectedServices = [System.Collections.Generic.HashSet[string]]::new()  # used by Connect-RequiredService via scope
 $failedServices = [System.Collections.Generic.HashSet[string]]::new()
+$workloadAccess = [ordered]@{}
+$script:assessmentDirectoryRoles = $null
+$script:tenantLicenses = $null
 $serviceSignIns = [ordered]@{}  # service -> sign-in outcome, for the report's Permissions tab
 $assessmentEvidence = @{} # Fresh evidence for this invocation; shared with connection helper.
 $script:resolvedTenantId = $null
@@ -1003,7 +1037,7 @@ $script:tenantLicensesResolved = $false
 
 # Module compatibility check -- extracted to Orchestrator/Test-ModuleCompatibility.ps1
 if (-not $SkipConnection) {
-    $modResult = Test-ModuleCompatibility -Section $Section -SectionServiceMap $sectionServiceMap -NonInteractive:$NonInteractive -SkipDLP:$SkipPurview
+    $modResult = Test-ModuleCompatibility -Section $Section -SectionServiceMap $sectionServiceMap -NonInteractive:$NonInteractive -SkipDLP:$SkipPurview -CheckOnly:$PreflightOnly
     if (-not $modResult.Passed) { return }
     $Section = $modResult.Section
 
@@ -1039,11 +1073,11 @@ $overallStart = Get-Date
 
 
 # Blocked scripts check -- extracted to Orchestrator/Test-BlockedScripts.ps1
-if (-not (Test-BlockedScripts -ProjectRoot $projectRoot -NonInteractive:$NonInteractive)) { return }
+if (-not (Test-BlockedScripts -ProjectRoot $projectRoot -NonInteractive:($NonInteractive -or $PreflightOnly))) { return }
 
 # Initialize real-time security check progress display
 $progressHelper = Join-Path -Path $projectRoot -ChildPath 'Common\Show-CheckProgress.ps1'
-if (Test-Path -Path $progressHelper) {
+if (-not $PreflightOnly -and (Test-Path -Path $progressHelper)) {
     . $progressHelper
     $registryHelper = Join-Path -Path $projectRoot -ChildPath 'Common\Import-ControlRegistry.ps1'
     if (Test-Path -Path $registryHelper) {
@@ -1068,7 +1102,7 @@ if (Test-Path -Path $progressHelper) {
     } else {
         Write-Warning "Import-ControlRegistry.ps1 not found - progress tracking disabled."
     }
-} else {
+} elseif (-not $PreflightOnly) {
     Write-Warning "Show-CheckProgress.ps1 not found - progress display disabled."
 }
 
@@ -1151,6 +1185,53 @@ if ($DryRun) {
         Remove-Item -Path $assessmentFolder -Recurse -Force -ErrorAction SilentlyContinue
     }
     return
+}
+
+$accessAuthMode = if ($ManagedIdentity -or ($ClientId -and ($CertificateThumbprint -or $Certificate -or $CertificatePath -or $ClientSecret))) { 'AppOnly' } else { 'Delegated' }
+if ($PreflightOnly) {
+    Write-Host '  Access preflight only. No assessment collectors will run.' -ForegroundColor Cyan
+    $requested = @($Section | ForEach-Object { $sectionServiceMap[$_] } | Sort-Object -Unique)
+    $manual = @($Section | Where-Object { -not $sectionServiceMap[$_].Count })
+    # Graph first for authentication. EXO and Purview replace one another,
+    # so record their outcomes before disconnecting and never reconnect here.
+    try {
+        foreach ($service in 'Graph', 'ExchangeOnline', 'Purview', 'Teams') {
+            if ($service -notin $requested) { continue }
+            Connect-RequiredService -Services @($service) -SectionName 'Setup'
+            $assessmentFolder = $script:assessmentFolder
+        }
+        Update-PermissionDeficitsAccess -OutputFolder $assessmentFolder -ActiveSections $Section `
+            -SectionServiceMap $sectionServiceMap -ServiceSignIns $serviceSignIns -AuthMode $accessAuthMode `
+            -DirectoryRoles $script:assessmentDirectoryRoles -WorkloadAccess $workloadAccess -SkipPurview:$SkipPurview
+        $path = Join-Path $assessmentFolder '_PermissionDeficits.json'
+        $access = Get-Content -LiteralPath $path -Raw | ConvertFrom-Json -AsHashtable
+        $affected = @($Section | Where-Object { $_ -notin $manual -and $access.sections[$_].ok -ne $true })
+        # NotLicensed suppresses retries but is not an access failure.
+        $status = if ($affected.Count -or $issues.Count) { 'NeedsAttention' }
+            elseif ($manual.Count) { 'ManualReview' } else { 'Verified' }
+        foreach ($entry in $serviceSignIns.GetEnumerator()) {
+            $commands = $workloadAccess[$entry.Key]
+            $suffix = if ($commands) { " (commands: $($commands.status))" } else { '' }
+            Write-Host "    $($entry.Key): $($entry.Value)$suffix"
+        }
+        if ($manual.Count) { Write-Host "    Verify separately: $($manual -join ', ')." -ForegroundColor Yellow }
+        if ($affected.Count) { Write-Host "    Check access for: $($affected -join ', ')." -ForegroundColor Yellow }
+        if ($issues.Count) {
+            Export-IssueReport -Path (Join-Path $assessmentFolder '_Assessment-Issues.log') -Issues @($issues) `
+                -TenantName $TenantId -OutputPath $assessmentFolder -Version $script:AssessmentVersion
+            foreach ($issue in $issues) { Write-Host "    $($issue.Description) - $($issue.Action)" -ForegroundColor Yellow }
+        }
+        $message = "Preflight: $status. Results: $path"
+        Write-Host "  $message" -ForegroundColor $(if ($status -eq 'Verified') { 'Green' } else { 'Yellow' })
+        Write-AssessmentLog -Level INFO -Message $message -Section Setup
+        return [PSCustomObject]@{
+            Status = $status; Sections = @($Section); AffectedSections = $affected; ManualReview = $manual
+            Services = $access.services; Issues = @($issues); OutputFolder = $assessmentFolder; PermissionsPath = $path
+        }
+    }
+    finally {
+        Disconnect-AssessmentService -Services @($connectedServices)
+    }
 }
 
 if ($reviewEnabled -and $SkipConnection) {
@@ -1982,10 +2063,9 @@ if ($reviewPrevious -and $tenantIdentity.Guid -and ($collectReviewEvidence -or
 # ------------------------------------------------------------------
 if (-not $SkipConnection -and (Get-Command -Name Update-PermissionDeficitsAccess -ErrorAction SilentlyContinue)) {
     try {
-        $accessAuthMode = if ($ManagedIdentity -or ($ClientId -and ($CertificateThumbprint -or $Certificate -or $CertificatePath -or $ClientSecret))) { 'AppOnly' } else { 'Delegated' }
         Update-PermissionDeficitsAccess -OutputFolder $assessmentFolder -ActiveSections $Section `
             -SectionServiceMap $sectionServiceMap -ServiceSignIns $serviceSignIns -AuthMode $accessAuthMode `
-            -DirectoryRoles $script:assessmentDirectoryRoles
+            -DirectoryRoles $script:assessmentDirectoryRoles -WorkloadAccess $workloadAccess -SkipPurview:$SkipPurview
     }
     catch {
         Write-AssessmentLog -Level WARN -Message "Could not record service access for the Permissions tab: $($_.Exception.Message)"
@@ -2076,31 +2156,7 @@ foreach ($oscalFw in @($OscalFramework)) {
 # Disconnect services
 # ------------------------------------------------------------------
 if (-not $SkipConnection) {
-    foreach ($svc in @($connectedServices)) {
-        try {
-            switch ($svc) {
-                'Graph' {
-                    Disconnect-MgGraph -ErrorAction SilentlyContinue | Out-Null
-                    Write-AssessmentLog -Level INFO -Message "Disconnected from Microsoft Graph."
-                }
-                'ExchangeOnline' {
-                    Disconnect-ExchangeOnline -Confirm:$false -ErrorAction SilentlyContinue
-                    Write-AssessmentLog -Level INFO -Message "Disconnected from Exchange Online."
-                }
-                'Purview' {
-                    Disconnect-ExchangeOnline -Confirm:$false -ErrorAction SilentlyContinue
-                    Write-AssessmentLog -Level INFO -Message "Disconnected from Purview."
-                }
-                'Teams' {
-                    Disconnect-MicrosoftTeams -Confirm:$false -ErrorAction SilentlyContinue
-                    Write-AssessmentLog -Level INFO -Message "Disconnected from Microsoft Teams."
-                }
-            }
-        }
-        catch {
-            Write-AssessmentLog -Level WARN -Message "Failed to disconnect $svc`: $($_.Exception.Message)"
-        }
-    }
+    Disconnect-AssessmentService -Services @($connectedServices)
 }
 
 # ------------------------------------------------------------------

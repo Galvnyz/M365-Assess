@@ -1070,7 +1070,22 @@ function PermissionsPanel() {
   const asArray = v => Array.isArray(v) ? v : v == null ? [] : [v];
   const sections = Object.entries(p.sections);
   const allOk = sections.every(([, s]) => s.ok);
-  const missingTotal = asArray(p.missing).length;
+  const access = s => {
+    const missing = [...asArray(s.missing), ...asArray(s.roles?.missing)];
+    const unverified = [...asArray(s.unverified), ...asArray(s.roles?.unverified)];
+    for (const grant of asArray(s.servicePermissions)) {
+      if (grant.status !== 'Granted') (grant.status === 'Missing' ? missing : unverified).push(grant.resource + ' / ' + grant.permission);
+    }
+    for (const service of asArray(s.services)) {
+      if (['Failed', 'NotInstalled'].includes(service.status)) missing.push(service.name + ' sign-in');
+      if (service.status === 'NotAttempted' || service.commands?.status === 'Unverified') unverified.push(service.name);
+      missing.push(...asArray(service.commands?.missing));
+    }
+    return {
+      missing,
+      unverified
+    };
+  };
   const labelStyle = {
     fontSize: 12,
     color: 'var(--muted)',
@@ -1093,11 +1108,14 @@ function PermissionsPanel() {
       color: 'var(--text-soft)',
       marginBottom: 10
     }
-  }, p.authMode, " auth · ", sections.length, " section", sections.length === 1 ? '' : 's', " checked · ", allOk ? 'all granted' : `${missingTotal} role(s) missing`), /*#__PURE__*/React.createElement("table", {
+  }, p.authMode, " auth · ", sections.length, " section", sections.length === 1 ? '' : 's', " checked · ", allOk ? 'no reported gaps' : 'review access by section'), p.authMode === 'AppOnly' && !p.directoryRoles && p.servicePermissions == null && /*#__PURE__*/React.createElement("p", null, "Only Microsoft Graph permissions were recorded. Check the setup log for Exchange, Purview and Entra role warnings."), /*#__PURE__*/React.createElement("table", {
     className: "permissions-table"
-  }, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, /*#__PURE__*/React.createElement("th", null, "Section"), /*#__PURE__*/React.createElement("th", null, "Required"), /*#__PURE__*/React.createElement("th", null, "Missing"), /*#__PURE__*/React.createElement("th", null, "Status"))), /*#__PURE__*/React.createElement("tbody", null, sections.map(([name, s]) => {
+  }, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, /*#__PURE__*/React.createElement("th", null, "Section"), /*#__PURE__*/React.createElement("th", null, "Required Graph permissions"), /*#__PURE__*/React.createElement("th", null, "Missing or unavailable"), /*#__PURE__*/React.createElement("th", null, "Unverified"), /*#__PURE__*/React.createElement("th", null, "Status"))), /*#__PURE__*/React.createElement("tbody", null, sections.map(([name, s]) => {
     const req = asArray(s.required);
-    const miss = asArray(s.missing);
+    const {
+      missing: miss,
+      unverified
+    } = access(s);
     return /*#__PURE__*/React.createElement("tr", {
       key: name
     }, /*#__PURE__*/React.createElement("td", null, /*#__PURE__*/React.createElement("strong", null, name)), /*#__PURE__*/React.createElement("td", null, req.length ? req.join(', ') : /*#__PURE__*/React.createElement("span", {
@@ -1107,11 +1125,13 @@ function PermissionsPanel() {
       className: "status-badge unknown"
     }, m)) : /*#__PURE__*/React.createElement("span", {
       className: "muted"
-    }, "—")), /*#__PURE__*/React.createElement("td", null, s.ok ? /*#__PURE__*/React.createElement("span", {
-      className: "status-badge pass"
-    }, "OK") : /*#__PURE__*/React.createElement("span", {
+    }, "—")), /*#__PURE__*/React.createElement("td", null, unverified.join(', ') || '—'), /*#__PURE__*/React.createElement("td", null, miss.length ? /*#__PURE__*/React.createElement("span", {
       className: "status-badge fail"
-    }, "deficit")));
+    }, "deficit") : unverified.length || !s.ok ? /*#__PURE__*/React.createElement("span", {
+      className: "status-badge unknown"
+    }, "unverified") : /*#__PURE__*/React.createElement("span", {
+      className: "status-badge pass"
+    }, "OK")));
   }))));
 }
 

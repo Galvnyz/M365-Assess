@@ -107,7 +107,7 @@ function ReportApp() {
         <div className="flex">
           {canGoBack && !row && <button className="shell-link" onClick={back}><ShellIcon name="back" size={15}/>Back</button>}
           {tenant.OrgDisplayName && <strong>{tenant.OrgDisplayName}</strong>}
-          <span className="report-title">Microsoft 365 security assessment{mode && ` · ${mode}`}</span>
+          <span className="report-title">Microsoft 365 security assessment{mode && ` · ${mode}`}{boundary.privateRun && ' with sources'}</span>
           {!boundary.blocked && <span className="report-sensitivity">
             <ShellIcon name="lock" size={14}/>Contains sensitive assessment data
           </span>}

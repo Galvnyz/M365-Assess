@@ -22,7 +22,7 @@ await withFixtureReport(htmlPath, async ({document, data, waitFor}) => {
   assert.match(document.body.textContent, /Contoso/);
   assert.equal(data.reportExtras.run.includeReportSources, true);
   assert.ok(data.reportExtras.sources.some(s => s.rows?.length));
-  assert.equal(document.querySelector('.report-context .report-title').textContent, 'Microsoft 365 security assessment · Full');
+  assert.equal(document.querySelector('.report-context .report-title').textContent, 'Microsoft 365 security assessment · Full with sources');
   assert.equal(document.querySelector('.report-context .report-sensitivity')?.textContent.trim(), 'Contains sensitive assessment data');
   assert.equal(document.querySelector('.private-warning'), null);
   assert.match(document.querySelector('.report-footer').textContent, /Full report/);

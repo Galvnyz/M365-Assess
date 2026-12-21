@@ -225,12 +225,15 @@ function AssessmentCollection({model, navigate, route}) {
   }
   return <>
     <div className="card">
-      <div className="eyebrow">Collection status</div>
+      <div className="eyebrow">Assessment coverage</div>
       <h2>{summary}</h2>
+      {gaps > 0 && <p>Some data sources returned partial or missing results. Review the affected services below.</p>}
       {!list.length && <p>Collector status was not supplied for this assessment.</p>}
       {list.length > 0 && !collection.incompleteCollectors && <p>{ReportAssessment.count(list.length,'collector')}</p>}
       {unavailable.length > 0 && <p><strong>{ReportAssessment.count(unavailable.length,'unavailable check')}</strong> · {reasons.join(' · ')}</p>}
-      {collection.scope && <p className="muted">{collection.scope}</p>}
+      {model.totals.counts.NotApplicable > 0 && <p>{model.totals.counts.NotApplicable} not applicable · {model.totals.unassessed} unassessed in total</p>}
+      {model.totals.unassessed > 0 && <p>Both rates exclude unassessed checks. Licensing and applicability are separate from missing data.</p>}
+      {collection.scope && <details><summary>Collection scope</summary><p className="muted">{collection.scope}</p></details>}
       {[...new Set(model.warnings)].map(text => <p className="assess-note" key={text}>{text}</p>)}
       <div className="flex">
         {unavailable.length > 0 && <button className="shell-link" onClick={() =>
@@ -251,7 +254,7 @@ function AssessmentCollection({model, navigate, route}) {
       <p className="muted" aria-live="polite">{rows.length} of {list.length} collectors · Incomplete results first</p>
       <div className="card assess-list">
         {rows.slice(page * size, (page + 1) * size).map(({c,file,rows,i,incomplete}) => <details key={i}>
-          <summary><span>{c.Collector || 'Unnamed collector'}<small>{c.Section} · {c.Items ?? 'Unknown'} records</small></span>
+          <summary><span>{c.Collector || 'Unnamed collector'}<small>{c.Section} · {ReportAssessment.count(c.Items ?? 'Unknown','record')}</small></span>
             <span className="assess-status" data-gap={incomplete}>{c.Status || 'Unspecified'}</span></summary>
           {c.Error && <p className="shell-warning">{c.Error}</p>}
           {incomplete && !c.Error && <p>Review source availability and permissions before drawing conclusions from this collector.</p>}

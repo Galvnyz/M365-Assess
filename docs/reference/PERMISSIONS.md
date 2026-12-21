@@ -4,30 +4,40 @@
 >
 > Sources:
 > - `src/M365-Assess/Orchestrator/AssessmentMaps.ps1` (services + delegated Graph scopes per section)
-> - `src/M365-Assess/Setup/PermissionDefinitions.ps1` (app-only Graph permissions, EXO RBAC role groups, Purview/Compliance directory roles)
+> - `src/M365-Assess/Setup/PermissionDefinitions.ps1` (app-only permissions, Exchange role groups and Entra roles)
 >
 > CI runs `Build-PermissionsMatrix.ps1 -Check` and fails any PR that modifies the source maps without regenerating this doc.
 
+## App-only setup
+
+Grant admin consent to each resource below as well as Microsoft Graph. [Microsoft documents two separate Exchange.ManageAsApp grants](https://learn.microsoft.com/powershell/exchange/app-only-auth-powershell-v2).
+
+| Resource | Application permission | Sections | Purpose |
+|---|---|---|---|
+| Office 365 Exchange Online | `Exchange.ManageAsApp` | Email, Security, Inventory, Compromise | Exchange Online PowerShell for mail, Defender policies and audit evidence. |
+| Microsoft Exchange Online Protection | `Exchange.ManageAsApp` | Security, SOC2 | Purview Security & Compliance PowerShell for DLP, labels and retention. |
+
+API consent alone leaves directory and Exchange role assignments unfinished. Use [the customer setup steps](../user/AUTHENTICATION.md#required-api-permissions) to assign the reader roles and review preflight results. `-LeastPrivilege` omits both write-capable compliance grants.
+
 ## Overview
 
-| Section | Services | Delegated scopes | App permissions | EXO RBAC groups | Purview/Compliance roles |
+| Section | Services | Delegated Graph scopes | Graph app permissions | EXO RBAC groups | Entra roles |
 |---|---|---|---|---|---|
 | ActiveDirectory | — | 0 | 0 | 0 | 0 |
-| Collaboration | Graph, Teams | 4 | 4 | 0 | 0 |
-| Compliance | — | 0 | 0 | 0 | 1 |
-| Compromise | Graph, ExchangeOnline | 6 | 6 | 2 | 0 |
-| Email | ExchangeOnline | 0 | 1 | 1 | 0 |
+| Collaboration | Graph, Teams | 4 | 4 | 0 | 1 |
+| Compromise | Graph, ExchangeOnline | 6 | 6 | 2 | 2 |
+| Email | ExchangeOnline | 0 | 0 | 1 | 1 |
 | Hybrid | Graph | 2 | 2 | 0 | 0 |
 | Identity | Graph | 14 | 13 | 0 | 0 |
 | Intune | Graph | 3 | 3 | 0 | 0 |
-| Inventory | Graph, ExchangeOnline | 7 | 7 | 1 | 0 |
+| Inventory | Graph, ExchangeOnline | 7 | 7 | 1 | 1 |
 | Licensing | Graph | 2 | 2 | 0 | 0 |
 | PowerBI | — | 0 | 0 | 0 | 0 |
 | PowerPlatform | — | 0 | 0 | 0 | 0 |
 | Security | Graph, ExchangeOnline, Purview | 4 | 4 | 2 | 3 |
-| SOC2 | Graph, Purview | 8 | 1 | 0 | 0 |
+| SOC2 | Graph, Purview | 8 | 8 | 0 | 2 |
 | Tenant | Graph | 5 | 5 | 0 | 0 |
-| ValueOpportunity | Graph | 1 | 0 | 0 | 0 |
+| ValueOpportunity | Graph | 1 | 1 | 0 | 0 |
 
 ## Section detail
 
@@ -55,11 +65,7 @@
 | `TeamSettings.Read.All` | Teams tenant-level settings and policies |
 | `TeamworkAppSettings.Read.All` | Teams app permission and setup policies |
 
-### Compliance
-
-**Services touched:** None — local-only collector
-
-**Entra directory roles** (for Purview / Compliance access)
+**Entra directory roles**
 
 | Role | Reason |
 |---|---|
@@ -93,24 +99,31 @@
 
 | Role group | Reason |
 |---|---|
-| `Compliance Management` | Read access to compliance-related EXO configuration (journal rules, message tracking, transport compliance rules), and View-Only Audit Logs for the unified audit log search in the Compromise section. |
+| `Compliance Management` | Write-capable compliance and audit access. Omitted with -LeastPrivilege. |
 | `View-Only Organization Management` | Read-only access to mailboxes, recipients, transport rules, connectors, and EOP/Defender policies. Replaces the on-prem-only "View-Only Recipients" and "View-Only Configuration" groups in cloud EXO. |
+
+**Entra directory roles**
+
+| Role | Reason |
+|---|---|
+| `Global Reader` | Broad read-only access across Microsoft 365 services including Purview, covering gaps not addressed by the above roles. |
+| `Security Reader` | Read access to Microsoft Defender and security-related settings, alerts, and policies. |
 
 ### Email
 
 **Services touched:** ExchangeOnline
-
-**Microsoft Graph application permissions** (app-only auth)
-
-| Permission | Reason |
-|---|---|
-| `MailboxSettings.Read` | Mailbox-level settings (forwarding, audit, locale) via Graph |
 
 **Exchange Online RBAC role groups**
 
 | Role group | Reason |
 |---|---|
 | `View-Only Organization Management` | Read-only access to mailboxes, recipients, transport rules, connectors, and EOP/Defender policies. Replaces the on-prem-only "View-Only Recipients" and "View-Only Configuration" groups in cloud EXO. |
+
+**Entra directory roles**
+
+| Role | Reason |
+|---|---|
+| `Global Reader` | Broad read-only access across Microsoft 365 services including Purview, covering gaps not addressed by the above roles. |
 
 ### Hybrid
 
@@ -217,6 +230,12 @@
 |---|---|
 | `View-Only Organization Management` | Read-only access to mailboxes, recipients, transport rules, connectors, and EOP/Defender policies. Replaces the on-prem-only "View-Only Recipients" and "View-Only Configuration" groups in cloud EXO. |
 
+**Entra directory roles**
+
+| Role | Reason |
+|---|---|
+| `Global Reader` | Broad read-only access across Microsoft 365 services including Purview, covering gaps not addressed by the above roles. |
+
 ### Licensing
 
 **Services touched:** Graph
@@ -265,14 +284,14 @@
 
 | Role group | Reason |
 |---|---|
-| `Compliance Management` | Read access to compliance-related EXO configuration (journal rules, message tracking, transport compliance rules), and View-Only Audit Logs for the unified audit log search in the Compromise section. |
+| `Compliance Management` | Write-capable compliance and audit access. Omitted with -LeastPrivilege. |
 | `View-Only Organization Management` | Read-only access to mailboxes, recipients, transport rules, connectors, and EOP/Defender policies. Replaces the on-prem-only "View-Only Recipients" and "View-Only Configuration" groups in cloud EXO. |
 
-**Entra directory roles** (for Purview / Compliance access)
+**Entra directory roles**
 
 | Role | Reason |
 |---|---|
-| `Compliance Administrator` | Read access to Purview compliance configuration -- DLP policies, audit, retention, sensitivity labels. |
+| `Compliance Administrator` | Write-capable. Omitted with -LeastPrivilege, which can limit Communication Compliance evidence. |
 | `Global Reader` | Broad read-only access across Microsoft 365 services including Purview, covering gaps not addressed by the above roles. |
 | `Security Reader` | Read access to Microsoft Defender and security-related settings, alerts, and policies. |
 
@@ -295,7 +314,21 @@
 
 | Permission | Reason |
 |---|---|
+| `AuditLog.Read.All` | Sign-in logs and directory audit events |
+| `Directory.Read.All` | Devices, admin units, role templates |
+| `Policy.Read.All` | Conditional Access, auth methods, per-user MFA state, token lifetime, password policies |
+| `Reports.Read.All` | Microsoft 365 usage reports |
+| `RoleManagement.Read.Directory` | Entra directory role assignments and PIM eligibility |
 | `SecurityAlert.Read.All` | Defender alerts for SOC 2 security monitoring evidence |
+| `SecurityEvents.Read.All` | Secure Score, improvement actions, security alerts |
+| `User.Read.All` | User profiles, sign-in activity, license assignments |
+
+**Entra directory roles**
+
+| Role | Reason |
+|---|---|
+| `Global Reader` | Broad read-only access across Microsoft 365 services including Purview, covering gaps not addressed by the above roles. |
+| `Security Reader` | Read access to Microsoft Defender and security-related settings, alerts, and policies. |
 
 ### Tenant
 
@@ -326,6 +359,12 @@
 **Delegated Microsoft Graph scopes**
 
 - `Organization.Read.All`
+
+**Microsoft Graph application permissions** (app-only auth)
+
+| Permission | Reason |
+|---|---|
+| `Organization.Read.All` | Tenant org details, verified domains, hybrid config |
 
 ## Behavior when a permission is missing
 

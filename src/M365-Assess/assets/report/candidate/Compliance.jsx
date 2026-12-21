@@ -247,7 +247,7 @@ function ComplianceRate({stats}) {
   const {percent, numerator, denominator} = stats.observed;
   return <span className="cmp-rate">
     <strong>{denominator ? percent + '%' : 'Unavailable'}</strong>
-    <small className="muted">{numerator} of {denominator} scored</small>
+    <small className="muted">{denominator ? numerator + ' of ' + denominator + ' passed' : 'No scored checks'}</small>
   </span>;
 }
 
@@ -276,13 +276,13 @@ function ComplianceSummary({scope, navigate}) {
         <div className="cmp-row">
           {Object.entries(stats.counts).map(([status, count]) => count > 0 &&
             <button key={status} className="cmp-link" onClick={() => ReportCompliance.explore(navigate,
-              rows.filter(row => row.status === status), label + ' · ' + status, def.id)}>
-              <span className="cmp-dot" data-tone={status}/>{count} {status}
+              rows.filter(row => row.status === status), label + ' · ' + ReportModel.statusLabel(status), def.id)}>
+              <span className="cmp-dot" data-tone={status}/>{count} {ReportModel.statusLabel(status)}
             </button>)}
         </div>
       </div>
     </div>
-    <p className="cmp-hint muted">Pass rate includes Pass, Fail and Warning. Checks count once even when they map to several controls or profiles. Each mapping row represents one check and control, including checks with no recorded control ID.</p>
+    <p className="cmp-hint muted">The pass rate counts each pass, failure or warning once. A check can appear on several rows when it maps to multiple controls.</p>
     <ComplianceSource def={def}/>
   </>;
 }

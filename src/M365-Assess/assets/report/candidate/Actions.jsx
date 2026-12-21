@@ -45,8 +45,8 @@ function PlanGroup({group, rows, plan, copyText, navigate, selected, select, mov
             <span>{[row.status, !single && row.severity, !single && row.effort && row.effort + ' effort'].filter(Boolean).join(' · ')}</span>
           </div>
           {!single && <strong>{row.setting}</strong>}
-          <p>{row.remediation || 'Review this check against the recommended configuration.'}</p>
-          <p>Verify · {row.recommended || 'Reassess and attach new evidence.'}</p>
+          {row.actionable && <p>{row.remediation || 'Review this check against the recommended configuration.'}</p>}
+          {row.recommended && <p>Recommended · {row.recommended}</p>}
           {plan[id]?.ticket && <p>Ticket · {plan[id].ticket}</p>}
           <div className="flex">
             {row.actionable && <select aria-label={'Move ' + row.checkId} value={row.effectiveLane}
@@ -71,8 +71,8 @@ const planDisplayGroups = {
   'Briefing': {
     'briefing-indicators':'Compromise check summary',
     'briefing-verdict':'Opening priority',
-    'briefing-actions':'First priorities',
-    'briefing-stats':'Results summary',
+    'briefing-actions':'Where to start',
+    'briefing-stats':'Assessment overview',
     'posture-score-card':'Microsoft Secure Score',
     'posture-tiles':'Security areas',
   },
@@ -190,7 +190,7 @@ function ActionsPage(props) {
         revealed.current = all[limit].ids[0];
         navigate('actions',{...route,limits:{...route.limits,[column]:limit+25}},true);
       }}>
-        Show {Math.min(25,all.length-limit)} more in {ReportPlan.sequence[column]} ({all.length-limit} remaining) <ShellIcon name="down" size={15}/>
+        Show {Math.min(25,all.length-limit)} more {all.length-limit === 1 ? 'group' : 'groups'} in {ReportPlan.sequence[column]} ({all.length-limit} remaining) <ShellIcon name="down" size={15}/>
       </button>}
       {!column && last > 0 && <div className="flex">
         <button className="btn" disabled={!start} onClick={() => filter({page:start/30-1})}>Previous groups</button>
@@ -205,7 +205,7 @@ function ActionsPage(props) {
         <h1>Remediation plan</h1>
         <SpoEntry model={props.model} navigate={props.navigate}/>
         <SpoSavedWork {...props}/>
-        <p>Assign owners and adjust timing here. Save a working copy to keep your changes.</p>
+        <p>Open checks include failures, warnings and manual reviews. Assign owners and save a working copy to keep changes.</p>
       </div>
       <div className="plan-views" role="group" aria-label="Plan view">
         <button aria-pressed={board} onClick={() => filter({layout:'board',mode:'open',lane:'all'})}>Roadmap</button>
@@ -214,6 +214,10 @@ function ActionsPage(props) {
       </div>
     </div>
     {mode === 'decisions' ? <PlanDecisions {...props}/> : <>
+      {scoped && route.title && <div className="flex">
+        <strong>Priority · {route.title}</strong>
+        <button className="shell-link" onClick={() => {setSelected(new Set()); navigate('actions',{},true);}}>Show full plan</button>
+      </div>}
       <div className="flex plan-tools">
         <input type="search" aria-label="Find task, owner or check" placeholder="Find task, owner or check"
           value={query} onChange={e => filter({query:e.target.value})}/>
@@ -232,7 +236,7 @@ function ActionsPage(props) {
       </div>}
       <div className="flex plan-matches">
         <span role="status" id="plan-result-count">
-          {briefCheckCount(rows.length)}{mode === 'open' && ' open'}
+          {briefCheckCount(rows.length)}{mode === 'open' && ' open'}{board && ' · Related checks share a card'}
           {chosen.length > 0 && <strong> · {chosen.length} selected</strong>}
         </span>
         <button className="shell-link" disabled={!rows.length} onClick={() => select(rows.map(r => r.instanceId),chosen.length !== rows.length)}>

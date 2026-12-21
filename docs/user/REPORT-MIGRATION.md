@@ -1,6 +1,10 @@
 # Finding your way around the redesigned report
 
-The report title shows **Full** or **Lightweight** when the report can verify its mode. Both contain sensitive assessment data. Open **Export** to see what a saved copy includes.
+Start with **Briefing → Assessment overview** for the scope and pass rates. **Top priority** recommends where to begin. Expand a group under **Where to start** to read the evidence or plan the work.
+
+For a customer summary, use **Export → Executive brief**. This separate HTML file includes aggregate results, recognized priority areas and coverage limits. It leaves out tenant names, individual findings, notes and source files. Review it before sharing.
+
+The report title shows **Full with sources** or **Lightweight** when the report can verify its mode. Both contain sensitive assessment data. Open **Export** to see what a saved copy includes.
 
 **Full is the default.** It bundles approved CSV records and available workbook and bridge JSON exports into the HTML. Use it for offline investigation. Keep the file and all working and finalized copies private.
 
@@ -21,7 +25,7 @@ Open the HTML in a browser. The report works offline. A link to external guidanc
 |---|---|---|
 | Posture, executive summary and What to do first | **Briefing** | Review the leading recommendation, open checks and assessment results. |
 | Security Risk, Compliance Readiness and Microsoft Secure Score | **Briefing → Scope and scores** | Inspect the checks behind a rate and the available Secure Score history. |
-| Posture tiles, domains and critical exposures | **Briefing → Areas and domains** or **Critical exposure checks** | Follow a count to the checks it represents. |
+| Posture tiles, domains and critical exposures | **Briefing → Areas and domains** or **Critical exposure checklist** | Follow a count to the checks it represents. |
 | Compromise indicators | **Briefing → Review indicators** | Inspect hunt results, event samples and limitations when collected. |
 | Remediation Action Plan and roadmap | **Actions → Roadmap** or **List** | Assign work, record tickets and adjust timing. |
 | Edit mode, hide and restore | **Actions → Display edits** and **Hidden findings** | Control visibility and restore content. |
@@ -122,33 +126,33 @@ Use a current snapshot and check representative sign-ins with [Entra What If](ht
 
 Briefing uses the first lane with visible open work, starting with **Now**, then **Next**, then **Later**. Moving or hiding a check and recording an active decision can change the list. The underlying observations and scores stay intact. Compromise indicators have a separate investigation section.
 
-**Top priority** shows how many of the lane’s open checks relate to the recommendation. The review button expands the first priority and scrolls to its checks on **Briefing**. If you’ve hidden **First priorities**, it opens the first finding with **Next** available for related checks.
+**Top priority** shows the checks behind the recommendation. The review button expands the first priority and scrolls to its checks. If you’ve hidden **Where to start**, it opens the first finding with **Next** available for related checks.
 
-The chart counts visible open checks across all priorities in that lane. Select the total to expand the full list on **Briefing**. Select a colored segment or its label to see only **Failed checks**, **Warnings** or **Manual reviews**. The report scrolls to the matching checks. Select a check to open its finding, with **Evidence** one tab away, or select **Back to chart** to collapse the list. **Open roadmap** shows all visible lanes. **Assessment results** covers the whole assessment.
+The chart counts visible open checks in the first active lane. Select the center to expand that list or a segment to see **Failed checks**, **Warnings** or **Manual reviews**. **View action plan** includes visible open checks across all three timings. **Assessment overview** covers the entire assessment.
 
 Related checks across workloads share one priority, such as administrator access, sign-in protection or application permissions and consent. Checks outside a recognized area stay grouped by domain and base check ID. The highest-ranked group supplies the headline.
 
-**First priorities** lists up to three groups. Expand a row to see why it ranks there and which checks it covers. The control below the rows expands all visible open critical checks in the lane, including those in the groups above. Select a check to open its finding. Closing the pane returns you to the expanded list. **Critical exposure checks** is a separate curated list that can include passing and unassessed results at any severity.
+**Where to start** lists up to three groups. Email records are grouped across timings, so a group may include **Next** or **Later** checks outside the chart. Expand a group and select **Plan these checks** to work on just that group. **Show full plan** clears the selection. The critical checks below the groups count only open checks in the featured lane.
 
-**Why this priority?** explains the ranking. The report compares the highest severity in each group. At that severity, a measured failure or warning takes precedence over manual review alone. It then considers, in order, a measured check on the critical exposure list, the number of distinct failed or warning checks, Tier 0 app permissions, and a failure before a warning. Repeated observations of one base check count once. A stable group ID resolves exact ties. The order describes the available evidence and can change with collection coverage. The **Executive brief** download remains an aggregate summary.
+**How was this ranked?** explains the ranking. The report compares the highest severity in each group. At that severity, a measured failure or warning takes precedence over manual review alone. It then considers, in order, a measured check on the critical exposure list, the number of distinct failed or warning checks, Tier 0 app permissions, and a failure before a warning. Repeated observations of one base check count once. A stable group ID resolves exact ties. The briefing can highlight email issues earlier while preserving the action plan timing.
 
 ## Trace a priority to its evidence
 
 1. Start in **Briefing**. Select **Collection incomplete** or **Coverage unavailable** beside the assessment time to open **Assessment → Collection**. Check the affected collectors, unavailable results and any source exclusions. **Review permissions** shows missing access. An unavailable check cannot establish a pass.
 2. Expand a priority or select a chart count to review its checks in **Briefing**. Select an area or a score to open a focused list in **Explore**. **Reset filters** clears search and filters within that set. **Show all findings** leaves the set. Use **Columns** to reveal identifiers or framework mappings and reset sorting.
-3. Open a finding. Read the observed and recommended values, impact, rationale and available remediation guidance. Use **Previous** and **Next** to inspect adjacent results. **Copy ticket** prepares text for your tracker. It creates no ticket.
+3. Open a finding. Compare **Current** and **Recommended**, then read the suggested steps. **About this check** includes background and any configuration guidance for checks outside the open queue. Use **Previous** and **Next** to inspect adjacent results. **Copy ticket** prepares text for your tracker. It creates no ticket.
 4. Select **Evidence**. For recognized application grants, use **Compare** to see shared and distinct rights or **By app** to inspect each full list. For administrator MFA, related role and registration records require unambiguous matches in available same-run data. **How this check works** describes the collector's design. Only **Recorded details** represents collection metadata supplied with this observation. A missing raw record has no raw-data panel.
 5. Follow the source filename and record number to **Assessment → Source tables**. Record numbers identify positions in the original table. Sorting does not renumber them. When prompted, choose the original CSV for local verification. If the run lacks the required identity, headers or hash, consult the preserved assessment folder.
 6. Open **Mappings** to inspect related controls. Open **History** to see a verified baseline match, when available. Use browser **Back** to return to the previous view.
 
 **Finding a specific result.** Press **Ctrl+K**, **Command+K** or **/** outside a text field. Use the arrow keys and **Enter** to open a result and **Esc** to dismiss the dialog. Use **Copy link** for a particular occurrence of a repeated check. A local file link depends on the report's location. Share the check ID and record reference with someone opening a different copy.
 
-**Tracing a control.** In **Explore**, the **Control #** column shows one framework and control ID per finding. The additional count includes distinct framework and control pairs. Filter by framework or search for a code to bring it into view. Select the preview to open **Mappings** with that framework and code first. The findings CSV retains the complete control field. Use **Compliance → Export mappings** for individual rows with framework IDs.
+**Tracing a control.** In **Explore**, the **Controls** column shows one framework and control ID per finding. The additional count includes distinct framework and control pairs. Filter by framework or search for a code to bring it into view. Select the preview to open **Mappings** with that framework and code first. The findings CSV retains the complete control field. Use **Compliance → Export mappings** for individual rows with framework IDs.
 
 ## Read scores and changes
 
-- **Security Risk** shows the percentage of Pass results among Pass, Fail and Warning. **Compliance Readiness** adds Review to that denominator. With two passes, one failure, one warning and one review, the rates are 50% and 40%. Empty denominators have no rate. Informational results, unassessed checks and indicators are excluded.
-- A valid decision can reduce open work while the measured result and both rates stay unchanged. A hidden result still counts. **Critical exposure checks** is a curated set covering multiple severities and can include passing and unassessed results.
+- **Observed pass rate** shows the percentage of Pass results among Pass, Fail and Warning. **Pass rate with reviews** also counts manual reviews in the total. With two passes, one failure, one warning and one review, the rates are 50% and 40%. Empty denominators have no rate. Informational results, unassessed checks and indicators are excluded.
+- A valid decision can reduce open work while the measured result and both rates stay unchanged. A hidden result still counts. **Critical exposure checklist** is a curated set covering multiple severities and can include passing and unassessed results.
 - **Review indicators** is separate from configuration scores. Check collection status and sample limits before drawing conclusions. See [Compromise hunt](COMPROMISE-HUNT.md) for the original outputs.
 - In **Compliance**, use **Manage comparison** and **Compare selected** to compare frameworks. A single check can contribute several mapping rows. Profile memberships can overlap. Each framework can cover a different population. Inspect controls and supporting evidence before making any compliance claim.
 - **Changes** separates baseline differences from aggregate trends. A named comparison uses `-CompareBaseline`. Automatic comparison uses `-AutoBaseline`. Trend display uses `-IncludeTrend` and requires multiple saved assessments. A trend alone cannot establish what happened to an individual finding. A missing comparison and a comparison with zero changes are different outcomes.

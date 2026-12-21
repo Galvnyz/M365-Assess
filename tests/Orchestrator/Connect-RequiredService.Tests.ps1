@@ -9,7 +9,10 @@ Describe 'Connect-RequiredService' {
         function Get-MgOrganization { }
         function Disconnect-ExchangeOnline { }
         function Update-ProgressStatus { }
-        function Test-GraphPermissions { }
+        function Get-ConnectionInformation { }
+        function Test-GraphPermissions {
+            param([string[]]$RequiredScopes, $SectionScopeMap, $ActiveSections, $OutputFolder, [switch]$SkipPurview, $IssueList)
+        }
 
         # Load helpers first (provides Write-AssessmentLog, Get-RecommendedAction)
         . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
@@ -50,6 +53,7 @@ Describe 'Connect-RequiredService' {
             function Get-ConnectionInformation {
                 [PSCustomObject]@{State='Connected';IsEopSession=$false;ModuleName='ExchangeFixture';TenantID='fixture-tenant';ConnectionUri='https://outlook.office365.com'}
             }
+            Mock Get-Command { }
             Mock Get-Command { { param($ErrorAction) [PSCustomObject]@{UnifiedAuditLogIngestionEnabled=$true} } } -ParameterFilter { $Name -eq 'Get-AdminAuditLogConfig' -and $Module -eq 'ExchangeFixture' }
             Mock Disconnect-ExchangeOnline {
                 $assessmentEvidence.ExchangeAudit.Enabled | Should -BeTrue
@@ -60,6 +64,15 @@ Describe 'Connect-RequiredService' {
             $assessmentEvidence.ExchangeAudit.Enabled | Should -BeTrue
             $assessmentEvidence.ExchangeAudit.TenantId | Should -Be 'fixture-tenant'
             $connectedServices | Should -Contain 'Purview'
+            Should -Invoke Disconnect-ExchangeOnline -Times 1 -Exactly
+        }
+        It 'disconnects Exchange for a sign-in check without capturing audit evidence in preflight-only mode' {
+            $PreflightOnly = $true
+            Mock Disconnect-ExchangeOnline { }
+            Mock Get-ConnectionInformation { @() }
+            Connect-RequiredService -Services Purview -SectionName Security
+            $assessmentEvidence.ContainsKey('ExchangeAudit') | Should -BeFalse
+            $connectedServices | Should -Contain Purview
             Should -Invoke Disconnect-ExchangeOnline -Times 1 -Exactly
         }
         It 'records capture failure without blocking the Purview connection' {
@@ -100,6 +113,234 @@ else { $DisableWAM | Should -BeTrue }
             Connect-RequiredService -Services ExchangeOnline -SectionName Email
             ($connectionOrder -join ',') | Should -Be 'Graph'
             $failedServices | Should -Contain 'ExchangeOnline'
+        }
+
+        It 'checks the scopes actually requested for an Email-only run and forwards SkipPurview' {
+            $script:graphPermissionsChecked = $false
+            $Section = @('Email')
+            $graphScopes = $null
+            $sectionScopeMap = @{}
+            $SkipPurview = $true
+            Mock Test-GraphPermissions { }
+            Connect-RequiredService -Services ExchangeOnline -SectionName Email
+            Should -Invoke Test-GraphPermissions -Times 1 -Exactly -ParameterFilter {
+                $RequiredScopes.Count -eq 1 -and $RequiredScopes -contains 'Organization.Read.All' -and
+                    $ActiveSections -contains 'Email' -and $SkipPurview
+            }
+            $failedServices.Count | Should -Be 0
+        }
+
+        It 'warns about a failed Graph permission check and keeps the working connection' {
+            $script:graphPermissionsChecked = $false
+            $Section = @('Email')
+            $sectionScopeMap = @{}
+            Mock Test-GraphPermissions { throw 'Lookup unavailable' }
+            Connect-RequiredService -Services ExchangeOnline -SectionName Email
+            Should -Invoke Write-Host -ParameterFilter { $Object -like '*permission checks*Lookup unavailable*' }
+            Should -Invoke Write-AssessmentLog -ParameterFilter { $Level -eq 'WARN' -and $Message -like '*permission checks*Lookup unavailable*' }
+            ($connectionOrder -join ',') | Should -Be 'Graph,ExchangeOnline'
+            $failedServices.Count | Should -Be 0
+            $issues[0].Description | Should -Be 'Permission checks could not finish'
+        }
+    }
+
+    It 'ignores same-named commands from a stale module or an unrelated local function' {
+        $access = [ordered]@{}
+        $dir = Join-Path $TestDrive 'tmpEXO_fixture'
+        $null = New-Item -ItemType Directory -Path $dir -Force
+        $path = Join-Path $dir 'tmpEXO_fixture.psm1'
+        Set-Content -LiteralPath $path -Value @"
+function Get-Label { throw 'Not a collection run' }
+function Get-LabelPolicy { throw 'Not a collection run' }
+function Get-RetentionCompliancePolicy { throw 'Not a collection run' }
+"@
+        $current = Import-Module -Name $path -Scope Local -PassThru
+        $stale = New-Module -Name tmpEXO_old -ScriptBlock {
+            function Get-DlpComplianceRule { throw 'Must never call a stale command.' }
+        } | Import-Module -Scope Local -PassThru
+        function Get-DlpCompliancePolicy { throw 'Must never call an unrelated function.' }
+        try {
+            $script:moduleDir = $current.ModuleBase
+            Mock Get-ConnectionInformation {
+                [pscustomobject]@{ State = 'Connected'; IsEopSession = $true; TenantID = 'tenant-fixture'; ModuleName = $script:moduleDir }
+                [pscustomobject]@{ State = 'Disconnected'; IsEopSession = $true; ModuleName = 'tmpEXO_old' }
+                [pscustomobject]@{ State = 'Connected'; IsEopSession = $false; ModuleName = 'tmpEXO_exchange' }
+            }
+            Write-WorkloadCommandWarning -Service Purview -ActiveSections Security,SOC2 -ExpectedTenantId 'tenant-fixture' -WorkloadAccess $access
+            $access.Purview.missing | Should -Be @('Get-DlpCompliancePolicy', 'Get-DlpComplianceRule')
+            $access.Purview.bySection.SOC2 | Should -Be @('Get-DlpCompliancePolicy')
+            $access.Purview.bySection.Security | Should -Be @('Get-DlpCompliancePolicy', 'Get-DlpComplianceRule')
+        }
+        finally {
+            Remove-Module -ModuleInfo $current, $stale -Force
+        }
+    }
+
+    Context 'workload command preflight' {
+        BeforeEach {
+            $connectedServices = [System.Collections.Generic.List[string]]::new()
+            $connectedServices.Add('Graph')
+            $failedServices = [System.Collections.Generic.List[string]]::new()
+            $issues = [System.Collections.Generic.List[object]]::new()
+            $connectServicePath = Join-Path $TestDrive 'workload-connect.ps1'
+            Set-Content -Path $connectServicePath -Value '# no-op'
+            $M365Environment = 'commercial'
+            $SkipPurview = $false
+            $workloadAccess = [ordered]@{}
+            $serviceSignIns = [ordered]@{}
+            $script:resolvedTenantId = 'tenant-fixture'
+            $script:visibleCommands = @()
+            $script:connection = [pscustomobject]@{
+                State = 'Connected'
+                IsEopSession = $true
+                TenantID = 'tenant-fixture'
+                AppId = 'app-fixture'
+                ConnectionUsedForInbuiltCmdlets = $true
+                ModuleName = '/tmp/tmpEXO_fixture/tmpEXO_fixture.psm1'
+                ModulePrefix = ''
+            }
+            Mock Get-ConnectionInformation { $script:connection }
+            Mock Get-Module {
+                $functions = @{}
+                foreach ($name in $script:visibleCommands) { $functions[$name] = $true }
+                [pscustomobject]@{
+                    ModuleBase = '/tmp/tmpEXO_fixture'
+                    Path = '/tmp/tmpEXO_fixture/tmpEXO_fixture.psm1'
+                    ExportedFunctions = $functions
+                    ExportedCmdlets = @{}
+                }
+            } -ParameterFilter { $Name -eq 'tmpEXO_fixture' }
+            Mock Get-Module {
+                [pscustomobject]@{ ExportedCmdlets = @{ 'Get-EXOMailbox' = $true } }
+            } -ParameterFilter { $Name -eq 'ExchangeOnlineManagement' }
+        }
+
+        It 'names unavailable Purview commands even when the connection succeeded' {
+            $Section = @('Security')
+            Connect-RequiredService -Services Purview -SectionName Security
+            Should -Invoke Write-Host -ParameterFilter {
+                $Object -like '*Purview*Get-DlpCompliancePolicy*Get-DlpComplianceRule*Get-Label,*Get-LabelPolicy*Get-RetentionCompliancePolicy*DLP*'
+            }
+            Should -Invoke Write-AssessmentLog -Times 1 -Exactly -ParameterFilter {
+                $Level -eq 'WARN' -and $Message -like '*Purview*Get-DlpCompliancePolicy*RBAC*licensing*Graph consent*'
+            }
+            $connectedServices | Should -Contain 'Purview'
+            $failedServices.Count | Should -Be 0
+            $serviceSignIns.Purview | Should -Be 'Connected'
+            $workloadAccess.Purview.status | Should -Be 'Missing'
+            $workloadAccess.Purview.sections | Should -Be @('Security')
+            $workloadAccess.Purview.bySection.Security | Should -Contain 'Get-DlpComplianceRule'
+            $workloadAccess.Purview.missing.Count | Should -Be 5
+            $issues[0].ErrorMessage | Should -Match 'Get-DlpCompliancePolicy'
+            $issues[0].Severity | Should -Be 'WARNING'
+        }
+
+        It 'checks only the Purview commands used by SOC2 when Security is unselected' {
+            $Section = @('SOC2')
+            $script:visibleCommands = @('Get-DlpCompliancePolicy', 'Get-Label', 'Get-RetentionCompliancePolicy')
+            Connect-RequiredService -Services Purview -SectionName SOC2
+            Should -Invoke Get-Module -Times 1 -Exactly -ParameterFilter { $Name -eq 'tmpEXO_fixture' }
+            $workloadAccess.Purview.status | Should -Be 'Available'
+            $workloadAccess.Purview.bySection.SOC2.Count | Should -Be 0
+            Should -Invoke Write-AssessmentLog -Times 0 -ParameterFilter { $Level -eq 'WARN' }
+        }
+
+        It 'does not request a Purview command check when Purview is skipped' {
+            $Section = @('SOC2')
+            $SkipPurview = $true
+            Connect-RequiredService -Services Purview -SectionName SOC2
+            Should -Invoke Get-ConnectionInformation -Times 0
+            $workloadAccess.Count | Should -Be 0
+        }
+
+        It 'checks Defender when Email connects first and warns once only for the affected section' {
+            $Section = @('Email', 'Security')
+            $script:connection.IsEopSession = $false
+            $script:visibleCommands = @('Get-OrganizationConfig', 'Get-TransportRule', 'Get-AntiPhishPolicy', 'Get-SafeLinksPolicy')
+            Connect-RequiredService -Services ExchangeOnline -SectionName Email
+            Connect-RequiredService -Services ExchangeOnline -SectionName Security
+            $workloadAccess.ExchangeOnline.status | Should -Be 'Missing'
+            $workloadAccess.ExchangeOnline.bySection.Email.Count | Should -Be 0
+            $workloadAccess.ExchangeOnline.bySection.Security | Should -Be @('Get-SafeAttachmentPolicy')
+            $workloadAccess.ExchangeOnline.missing | Should -Be @('Get-SafeAttachmentPolicy')
+            Should -Invoke Write-AssessmentLog -Times 1 -Exactly -ParameterFilter {
+                $Level -eq 'WARN' -and $Message -like '*Exchange Online*Get-SafeAttachmentPolicy*Security (Defender)*' -and
+                    $Message -notmatch 'Email|Get-TransportRule|Inventory|Compromise'
+            }
+            $failedServices.Count | Should -Be 0
+        }
+
+        It 'reports missing commands only for the selected Exchange section <area>' -ForEach @(
+            @{ area = 'Email'; missing = 'Get-TransportRule'; unrelated = 'Defender|Inventory|Compromise' }
+            @{ area = 'Inventory'; missing = 'Get-DistributionGroup'; unrelated = 'Defender|Email|Compromise' }
+            @{ area = 'Compromise'; missing = 'Search-UnifiedAuditLog'; unrelated = 'Defender|Email|Inventory' }
+        ) {
+            $Section = @($area)
+            $script:connection.IsEopSession = $false
+            Connect-RequiredService -Services ExchangeOnline -SectionName $area
+            Should -Invoke Write-AssessmentLog -ParameterFilter {
+                $Level -eq 'WARN' -and $Message -match $missing -and $Message -match $area -and $Message -notmatch $unrelated
+            }
+        }
+
+        It 'records unverified access without failing a successful sign-in for <reason>' -ForEach @(
+            @{ reason = 'a tenant mismatch' }
+            @{ reason = 'the wrong workload' }
+            @{ reason = 'an unidentified tenant' }
+            @{ reason = 'a different certificate application' }
+            @{ reason = 'ambiguous sessions' }
+            @{ reason = 'a spoofed module with the same name' }
+            @{ reason = 'a missing session module' }
+            @{ reason = 'a prefixed session' }
+        ) {
+            $Section = @('Security')
+            switch ($reason) {
+                'a tenant mismatch' { $script:connection.TenantID = 'different-tenant' }
+                'the wrong workload' { $script:connection.IsEopSession = $false }
+                'an unidentified tenant' { $script:resolvedTenantId = $null; Mock Get-MgContext { $null } }
+                'a different certificate application' { $ClientId = 'different-app'; $CertificateThumbprint = 'test-thumb' }
+                'ambiguous sessions' { Mock Get-ConnectionInformation { @($script:connection, $script:connection) } }
+                'a spoofed module with the same name' { $script:connection.ModuleName = '/elsewhere/tmpEXO_fixture' }
+                'a missing session module' { Mock Get-Module { @() } -ParameterFilter { $Name -eq 'tmpEXO_fixture' } }
+                'a prefixed session' { $script:connection.ModulePrefix = 'Another' }
+            }
+            Connect-RequiredService -Services Purview -SectionName Security
+            $serviceSignIns.Purview | Should -Be 'Connected'
+            $workloadAccess.Purview.status | Should -Be 'Unverified'
+            $workloadAccess.Purview.missing.Count | Should -Be 0
+            $workloadAccess.Purview.bySection.Security.Count | Should -Be 0
+            $issues[0].ErrorMessage | Should -Match 'could not be verified'
+            $failedServices.Count | Should -Be 0
+        }
+
+        It 'does not count a proxy for an unavailable native Exchange cmdlet' {
+            $Section = @('Email')
+            $script:connection.IsEopSession = $false
+            $script:visibleCommands = @('Get-EXOMailbox', 'Get-OrganizationConfig', 'Get-TransportRule')
+            Mock Get-Module { [pscustomobject]@{ ExportedCmdlets = @{} } } -ParameterFilter { $Name -eq 'ExchangeOnlineManagement' }
+            Connect-RequiredService -Services ExchangeOnline -SectionName Email
+            $workloadAccess.ExchangeOnline.missing | Should -Be @('Get-EXOMailbox')
+        }
+
+        It 'uses the native Exchange cmdlet only when the session is designated for native commands' {
+            $Section = @('Email')
+            $script:connection.IsEopSession = $false
+            $script:connection.ConnectionUsedForInbuiltCmdlets = $false
+            $script:visibleCommands = @('Get-OrganizationConfig', 'Get-TransportRule')
+            Connect-RequiredService -Services ExchangeOnline -SectionName Email
+            $workloadAccess.ExchangeOnline.status | Should -Be 'Unverified'
+            $workloadAccess.ExchangeOnline.missing.Count | Should -Be 0
+        }
+
+        It 'keeps the session usable when command discovery fails' {
+            $Section = @('Security')
+            Mock Get-ConnectionInformation { throw 'Discovery failed' }
+            Connect-RequiredService -Services Purview -SectionName Security
+            Should -Invoke Write-AssessmentLog -ParameterFilter { $Level -eq 'WARN' -and $Message -like '*could not be verified*Discovery failed*' }
+            $connectedServices | Should -Contain 'Purview'
+            $failedServices.Count | Should -Be 0
+            $issues[0].ErrorMessage | Should -Match 'could not be verified.*Discovery failed'
+            $issues[0].Severity | Should -Be 'WARNING'
         }
     }
 
@@ -331,6 +572,30 @@ Describe 'Connect-RequiredService - output folder rename when -TenantId has no d
         $script:logFileName = '_Assessment-Log.txt'
         $script:logFilePath = Join-Path $assessmentFolder $script:logFileName
         Set-Content -Path $script:logFilePath -Value "  Domain:   `n"
+    }
+
+    It 'keeps tenant and license resolution but skips collection work and renaming in preflight-only mode' {
+        $Section = @('Email')
+        $PreflightOnly = $true
+        $script:tenantLicensesResolved = $false
+        $projectRoot = Join-Path $TestDrive 'preflight'
+        $null = New-Item -ItemType Directory -Path "$projectRoot/Common" -Force
+        Set-Content -Path "$projectRoot/Common/Resolve-TenantLicenses.ps1" -Value 'function Resolve-TenantLicenses { @{ ActiveServicePlans = @("TEST") } }'
+        function Initialize-CheckProgress { }
+        function Start-ThreadJob { }
+        Mock Initialize-CheckProgress { }
+        Mock Start-ThreadJob { throw 'DNS jobs must not start' }
+        Mock Update-ProgressStatus { }
+        Mock Rename-Item { throw 'Preflight has a separate output folder' }
+        $before = $script:assessmentFolder
+        Connect-RequiredService -Services Graph -SectionName Email
+        $script:resolvedTenantId | Should -Be 'test-id'
+        $script:tenantLicenses.ActiveServicePlans | Should -Contain 'TEST'
+        $script:assessmentFolder | Should -Be $before
+        Should -Invoke Rename-Item -Times 0
+        Should -Invoke Start-ThreadJob -Times 0
+        Should -Invoke Update-ProgressStatus -Times 0
+        Should -Invoke Initialize-CheckProgress -Times 0
     }
 
     It 'renames the folder and records the new path in script scope' {

@@ -2,6 +2,28 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {candidate, fixture} from './parity/candidate.mjs';
 
+test('Incomplete collectors sit beside the rates and link to the assessment coverage details', async t => {
+  const data = fixture();
+  data.collection.collectors.push({Collector:'Mailbox Summary',Status:'Skipped'},
+    {Collector:'DLP Policies',Status:'Failed',Error:'PRIVATE-ERROR'});
+  const {get,wait,button} = await candidate(t,data);
+  const note = get('.brief-snapshot .brief-coverage');
+  assert.match(note.textContent,/1 skipped \(Exchange Online\) · 1 failed \(Data loss prevention\) · 1 partial \(Identity\)/);
+  assert.doesNotMatch(note.textContent,/PRIVATE-|Mailbox Summary|DLP Policies/);
+  assert.match(get('.brief-strip').textContent,/50%.*40%/);
+  button('View collector details').click();
+  await wait(() => get('[aria-label="Find a collector"]'));
+  assert.match(get('main').textContent,/3 of 4 collectors incomplete/);
+});
+
+test('Unassessed checks alone do not suggest any collectors failed', async t => {
+  const data = fixture();
+  data.collection = {state:'Complete', collectors:[{Collector:'Mail Flow',Status:'Complete'}]};
+  const {get} = await candidate(t,data);
+  assert.equal(get('.brief-coverage'),null);
+  assert.match(get('.coverage-link').textContent,/incomplete/);
+});
+
 test('B01 B02 B03 — work and scores reconcile even after accepting a risk and moving the last item', async t => {
   const data = fixture();
   const {get,win,ReportModel,ReportBriefing} = await candidate(t,data);
@@ -14,7 +36,8 @@ test('B01 B02 B03 — work and scores reconcile even after accepting a risk and 
   assert.equal(view.observed.length,4);
   assert.equal(view.readiness.length,5);
   assert.equal(view.unassessed.length,4);
-  assert.match(get('.brief-scope').textContent,/Only open check in the Later lane/);
+  assert.match(get('.brief-scope').textContent,/1 check · 1 warning/);
+  assert.equal(get('#brief-work-title').textContent,'Schedule for later');
   assert.match(get('.brief-story .primary').textContent,/Review this finding/);
   assert.equal(get('.brief-ring strong').textContent,'1');
   assert.match(get('.brief-strip').textContent,/50%.*40%/);
@@ -40,11 +63,12 @@ test('B01 — priority and chart expand the exact checks counted in the featured
     row('ENTRA-ADMIN-004.1','Fail','soon'),row('CA-PHISHRES-001.1','Fail'),row('CA-MFA-ADMIN-002.1','Pass'),
   ];
   const {get,doc,wait} = await candidate(t,data,'#briefing',{hiddenFindings:['CA-PHISHRES-001.1']});
-  assert.match(get('.brief-scope').textContent,/2 of 4 open checks in the Now lane/);
+  assert.match(get('.brief-scope').textContent,/2 checks · 1 failure · 1 warning/);
+  assert.match(get('.brief-story').textContent,/View action plan \(5 open\)/);
   assert.match(get('.brief-story .primary').textContent,/Review 2 administrator access checks/);
-  assert.match(get('#brief-work-title').textContent,/Now lane · All priorities/);
+  assert.equal(get('#brief-work-title').textContent,'Needs attention now');
   assert.equal(get('.brief-ring strong').textContent,'4');
-  assert.equal(get('.brief-ring span').textContent,'Total checks');
+  assert.equal(get('.brief-ring span').textContent,'Open checks');
   assert.deepEqual([...doc.querySelectorAll('.brief-legend strong')].map(el=>el.textContent),['1','2','1']);
   const review = get('.brief-story .primary');
   const first = get('.brief-risk details');
@@ -72,7 +96,7 @@ test('B01 — priority and chart expand the exact checks counted in the featured
   ]) {
     control.click();
     assert.equal(list.hidden,false);
-    assert.equal(scrollTargets.pop(),label + ' (' + expected.length + ') · Now lane');
+    assert.equal(scrollTargets.pop(),label + ' (' + expected.length + ') · Now');
     assert.equal(doc.activeElement,list.querySelector('h2'));
     assert.equal(control.getAttribute('aria-controls'),list.id);
     assert.deepEqual([...doc.querySelectorAll('.brief-counts [aria-expanded=true]')],[control]);
@@ -117,6 +141,40 @@ test('B01 — review remains useful with a hidden priority list or no open work'
   empty.button('Review collection').click();
   await empty.wait(() => empty.get('.assess-tabs'));
   assert.equal(empty.get('.assess-tabs [aria-pressed=true]').textContent,'Collection');
+});
+
+test('Briefing separates counts, manual reviews and coverage, and links a priority to the matching plan', async t => {
+  const findings = [
+    ['CA-MFA-ADMIN-001.1','Fail'],['ENTRA-BREAKGLASS-001.1','Warning'],['EXTRA-001','Review'],
+    ['PASS-001','Pass'],['SKIP-001','Skipped'],['LICENSE-001','NotLicensed'],['NA-001','NotApplicable'],['INFO-001','Info'],
+  ].map(([checkId,status],i) => ({checkId,setting:checkId,domain:'Identity',status,severity:'high',lane:i===2?'later':'now'}));
+  const {doc,get,button,wait} = await candidate(t,{findings});
+  assert.deepEqual([...doc.querySelectorAll('.brief-snapshot strong')].map(el=>el.textContent),['8','33%','25%','3']);
+  assert.match(get('.brief-snapshot').textContent,/1 skipped · 1 not licensed · 1 not applicable/);
+  assert.doesNotMatch(get('main').textContent,/Changes since baseline/);
+  assert.equal(get('.brief-ring strong').textContent,'2');
+  assert.match(get('.brief-story').textContent,/3 open/);
+  get('.brief-story .primary').click();
+  button('Plan these checks').click();
+  await wait(()=>get('.work-plan'));
+  assert.match(get('.work-plan').textContent,/Priority · Administrator access/);
+  assert.deepEqual([...doc.querySelectorAll('.plan-group strong')].map(el=>el.textContent).sort(),
+    ['CA-MFA-ADMIN-001.1','ENTRA-BREAKGLASS-001.1']);
+  button('Show full plan').click();
+  await wait(()=>get('.plan-board'));
+  assert.equal(doc.querySelectorAll('.plan-group').length,3);
+  get('.coverage-link').click();
+  await wait(()=>get('.assess'));
+  assert.match(get('.assess').textContent,/2 unavailable checks.*1 not applicable · 3 unassessed/);
+});
+
+test('A transport-only email issue cannot imply a sender authentication problem', async t => {
+  const findings = [['DNS-MTASTS-001.1','Fail'],['DNS-DMARC-001.1','Pass'],['DNS-SPF-001.1','Pass'],
+    ['DNS-DKIM-001.1','Unknown']].map(([checkId,status])=>({checkId,setting:checkId,status,lane:'later',severity:'low'}));
+  const {get}=await candidate(t,{findings});
+  assert.equal(get('.brief-name strong').textContent,'Email transport security');
+  assert.match(get('.brief-home').textContent,/MTA-STS/);
+  assert.doesNotMatch(get('.brief-home').textContent,/SPF|DKIM|DMARC|spoofing|impersonat/i);
 });
 
 test('B01 S01 — coverage is one link to the counts, exclusions and unavailable checks', async t => {
@@ -228,7 +286,7 @@ test('B02 B03 B04 — custom framework order, zero peer average and secure score
   assert.match(get('main').textContent,/Customer-earned 0/);
   assert.ok(get('polyline'));
   assert.equal(doc.querySelectorAll('.brief-stat-grid button').length,5);
-  button('Security Risk').click();
+  button('Observed pass rate').click();
   await wait(() => get('nav [aria-current]').textContent === 'Explore');
 });
 
@@ -273,7 +331,7 @@ test('B01 — group risk across workloads and explain each tie without counting 
     assert.equal(new Set(view.critical.map(r => r.instanceId)).size,9);
   }
   assert.equal(get('main h1').textContent,'Protect administrator access');
-  const why = doc.querySelectorAll('.brief-risk details');
+  const why = doc.querySelectorAll('.brief-risk > details');
   assert.match(why[0].textContent,/critical exposure list/);
   assert.match(why[1].textContent,/2 distinct checks/);
   assert.match(why[2].textContent,/Tier 0 app permissions/);
@@ -319,7 +377,7 @@ test('B01 — show every open critical check in this lane in place and return fr
   const {doc,get,wait} = await candidate(t,data,'#briefing',{hiddenFindings:['CA-PHISHRES-001.1']});
   assert.equal(doc.querySelectorAll('summary.brief-priority').length,3);
   const toggle = get('[aria-controls=brief-critical-list]');
-  assert.match(toggle.textContent,/Show all 4 critical checks in the Now lane/);
+  assert.match(toggle.textContent,/Show all 4 critical checks · Now/);
   assert.match(get('.brief-critical .muted').textContent,/3 in the priorities above · 1 more/);
   assert.equal(toggle.getAttribute('aria-expanded'),'false');
   toggle.click();
@@ -378,8 +436,9 @@ test('B01 — email DNS gaps rank as one priority from every lane: second for sp
   assert.deepEqual(names(major.doc),['ENTRA-ENTAPP-010.1','Email authentication','CA-MFA-ADMIN-001.1']);
   const group = major.doc.querySelectorAll('.brief-risk')[1];
   assert.match(group.querySelector('.brief-expand').textContent,/2 checks/);
-  assert.match(group.querySelector('.brief-reason').textContent,/lets others send mail as your domain.*placed second/);
-  assert.match(group.querySelector('.brief-reason').textContent,/DMARC to enforcement in stages/);
+  assert.match(group.querySelector('.brief-reason').textContent,/Confirm which services send mail/);
+  assert.doesNotMatch(group.textContent,/DMARC/);
+  assert.equal(group.querySelector('.brief-timing').textContent,'Next / Later');
   const checks = [...group.querySelectorAll('.brief-evidence button')];
   assert.deepEqual(checks.map(b => b.children[1].childNodes[1].textContent),['DKIM Signing','SPF Records']);
   assert.match(checks[1].textContent,/missing: contoso\.com/);
@@ -390,11 +449,11 @@ test('B01 — email DNS gaps rank as one priority from every lane: second for sp
   data.findings = [...others,dns('DNS-DMARC-001.1','Warning','DMARC Records'),dns('DNS-SPF-001.1','Pass','SPF Records')];
   const minor = await candidate(t,data,'#briefing');
   assert.equal(names(minor.doc)[2],'Email authentication');
-  assert.match(minor.doc.querySelectorAll('.brief-reason')[2].textContent,/do not allow direct spoofing.*placed third/);
+  assert.match(minor.doc.querySelectorAll('.brief-reason')[2].textContent,/keeps the original timing/);
 
   data.findings = [...others,dns('DNS-DKIM-001.1','Fail','DKIM Signing'),dns('DNS-MTASTS-001.1','Fail','MTA-STS')];
   const mtaSts = await candidate(t,data,'#briefing');
-  assert.equal(names(mtaSts.doc)[2],'Email authentication');
+  assert.equal(names(mtaSts.doc)[2],'Email authentication and delivery');
 
   data.findings = [...others,dns('DNS-SPF-002.1','Fail','SPF Enforcement')];
   const spf = await candidate(t,data,'#briefing');
@@ -402,7 +461,7 @@ test('B01 — email DNS gaps rank as one priority from every lane: second for sp
 
   data.findings = [dns('DNS-DKIM-001.1','Fail','DKIM Signing'),dns('DNS-MX-001.1','Warning','MX Records',{lane:'soon'})];
   const alone = await candidate(t,data,'#briefing');
-  assert.equal(alone.get('.brief-story h1').textContent,'Fix email authentication records');
-  assert.match(alone.get('.brief-scope').textContent,/2 checks across all lanes/);
-  assert.match(alone.get('.brief-story .primary').textContent,/Review 2 email authentication checks/);
+  assert.equal(alone.get('.brief-story h1').textContent,'Review how your domains send and receive email');
+  assert.match(alone.get('.brief-scope').textContent,/2 checks · 1 failure · 1 warning/);
+  assert.match(alone.get('.brief-story .primary').textContent,/Review 2 email authentication and delivery checks/);
 });

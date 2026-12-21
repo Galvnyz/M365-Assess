@@ -3,7 +3,7 @@
 const BriefPriorities = (() => {
   const areas = {
     admin: ['Administrator access', 'Protect administrator access',
-      'A compromised administrator can change tenant settings and grant access to other accounts.'],
+      'An attacker with an administrator account can change security settings and grant access to other accounts.'],
     signin: ['Sign-in protection', 'Strengthen sign-in protection',
       'Gaps in sign-in policies can let an attacker use a stolen password to access Microsoft 365.'],
     apps: ['Application permissions and consent', 'Review application access',
@@ -36,6 +36,30 @@ const BriefPriorities = (() => {
     Number(b.criticalExposure === true) - Number(a.criticalExposure === true) ||
     compare(a.checkId,b.checkId) || compare(a.setting,b.setting) || compare(a.instanceId,b.instanceId);
 
+  // Only fixed text can be shared with the aggregate executive brief.
+  function commonGuidance(rows, tierZero) {
+    const has = code => rows.some(row => base(row) === code && row.status === 'Fail');
+    if (has('ENTRA-ADMIN-004') && has('CA-MFA-ADMIN-001')) {
+      return 'Check how administrators sign in and require multifactor authentication (MFA) for every administrator role.' +
+        (has('CA-PHISHRES-001') ? ' Prioritize phishing-resistant methods.' : '');
+    }
+    if (has('CA-PHISHRES-001')) return 'Check which administrator roles require multifactor authentication (MFA). Prioritize phishing-resistant methods for these sign-ins.';
+    if (base(rows[0]) === 'ENTRA-BREAKGLASS-001') return 'Check that administrators can use emergency accounts to regain access if normal sign-in fails.';
+    if (tierZero) return 'Review apps with the most powerful permissions. Confirm who owns each app and which permissions it still needs.';
+    if (has('CA-LEGACYAUTH-001') && has('CA-MFA-ALL-001')) return 'Review older sign-in methods and check whether multifactor authentication (MFA) policies cover all users.';
+    return null;
+  }
+
+  function breakdown(rows) {
+    return [['Fail','failure'], ['Warning','warning'], ['Review','manual review']].map(([status,label]) => {
+      const count = rows.filter(r => r.status === status).length;
+      return count && count + ' ' + label + (count === 1 ? '' : 's');
+    }).filter(Boolean).join(' · ');
+  }
+  function timing(rows) {
+    return Object.keys(briefLanes).filter(key => rows.some(r => r.effectiveLane === key))
+      .map(key => briefLanes[key]).join(' / ');
+  }
   function describe(key, rows) {
     rows.sort(byRisk);
     const first = rows[0];
@@ -47,23 +71,10 @@ const BriefPriorities = (() => {
     const area = areas[key];
     const grouped = !!area && rows.length > 1;
     const label = grouped ? area[0] : first.setting || first.checkId;
-    const counts = ['Fail','Warning','Review'].map(s => rows.filter(r => r.status === s).length);
-    const breakdown = counts.map((n,i) => n && n + ' ' + ['failure','warning','manual review'][i] + (n === 1 ? '' : 's'))
-      .filter(Boolean).join(' · ');
-    const has = code => rows.some(row => base(row) === code && row.status === 'Fail');
-    let guidance = 'Start with “' + (first.setting || first.checkId) + '” and review the related checks.';
-    if (has('ENTRA-ADMIN-004') && has('CA-MFA-ADMIN-001')) {
-      guidance = 'Review which administrators have strong MFA methods and require MFA for every administrator role.';
-      if (has('CA-PHISHRES-001')) guidance += ' Use phishing-resistant methods for privileged sign-ins.';
-    } else if (has('CA-PHISHRES-001')) {
-      guidance = 'Start with phishing-resistant MFA for administrator sign-ins. Review the other privileged access checks next.';
-    }
-    if (tierZero) guidance = 'Review each app with Tier 0 permissions. Confirm its owner and remove grants it no longer needs.';
-    if (has('CA-LEGACYAUTH-001') && has('CA-MFA-ALL-001')) {
-      guidance = 'Block legacy authentication and check that MFA policies cover all users.';
-    }
-    return {key, label, guidance, rows, ids:rows.map(r => r.instanceId), breakdown, distinct, flagged,
-      grouped, headline: grouped ? area[1] : label, impact:area?.[2],
+    const common = commonGuidance(rows,tierZero);
+    const guidance = common || 'Start with “' + (first.setting || first.checkId) + '”. Compare the current setting with the recommendation.';
+    return {key, label, guidance, rows, ids:rows.map(r => r.instanceId), breakdown:breakdown(rows), distinct, flagged,
+      grouped, headline: grouped ? area[1] : label, impact:area?.[2], common,
       level: first.severity || 'unrated',
       rank:[severity(first), Number(!distinct), Number(!flagged), -distinct, Number(!tierZero), status(first)]};
   }
@@ -89,10 +100,9 @@ const BriefPriorities = (() => {
   }
   function reason(group, next) {
     if (group.pinned) return (group.email === 'major'
-      ? 'A missing or permissive SPF record, or a DMARC record that is missing or at p=none, lets others send mail as your domain.'
-      : 'These gaps do not allow direct spoofing, and each fix is usually a quick DNS change.') +
-      ' Email DNS gaps are placed ' + ['first','second','third'][group.slot] +
-      ' for their return on little effort, never above the most severe group. They include checks from every roadmap lane.';
+      ? 'The briefing highlights email earlier when sender authentication fails or several records need attention.'
+      : 'The briefing highlights email settings because one review can cover several domains.') +
+      ' The action plan keeps the original timing for each check.';
     if (!next) return group.distinct
       ? 'The highest severity comes from ' + briefCheckCount(group.distinct) + ' with a failure or warning.'
       : 'The highest severity comes from a check awaiting manual review.';
@@ -100,13 +110,13 @@ const BriefPriorities = (() => {
     if (index === 0) return 'The highest severity here is ' + group.level + ', compared with ' + next.level + ' for the next priority.';
     if (index === 1) return 'A failure or warning ranks ahead of a manual review at the same severity.';
     if (index === 2) return '“' + (group.flagged.setting || group.flagged.checkId) +
-      '” is on the critical exposure list. That gives this group precedence over “' + next.label + '” at the same severity.';
+      '” is on the critical exposure list, which takes priority when severity is tied.';
     if (index === 3) return group.distinct + ' distinct checks at this severity failed or raised warnings, compared with ' +
       next.distinct + ' for “' + next.label + '”. Each check counts once, and manual reviews are excluded.';
     if (index === 4) return 'This group ranks above “' + next.label +
       '” because Tier 0 app permissions can provide a path to Global Administrator.';
     if (index === 5) return 'A failure takes precedence over a warning when the other risk factors match.';
-    return 'The risk signals are tied. A stable group ID sets the display order.';
+    return 'These priorities have the same risk rating. Either can be addressed first.';
   }
   // Email DNS gaps are one grouped priority from every lane: they are usually
   // quick DNS changes with a good return. Placement rule (agreed Dec 2026):
@@ -121,17 +131,36 @@ const BriefPriorities = (() => {
     // Few tenants publish MTA-STS, so it never counts toward several open checks.
     counted: row => base(row) !== 'DNS-MTASTS-001',
     several: 2, slots: {major: 1, minor: 2},
-    label: 'Email authentication', headline: 'Fix email authentication records',
-    impact: 'Missing or weak SPF, DKIM and DMARC records let others send mail as your domains and hurt delivery.',
-    guidance: 'Most fixes are DNS records for your mail domains. Move DMARC to enforcement in stages: p=none with reporting, then quarantine, then reject.',
   };
+  // Only describe the types of records that actually need attention.
+  function emailText(rows) {
+    const auth = rows.some(r => /^DNS-(SPF|DKIM|DMARC)-/.test(base(r)));
+    const transport = rows.some(r => base(r) === 'DNS-MTASTS-001');
+    const routing = rows.some(r => base(r) === 'DNS-MX-001');
+    if (transport && rows.every(r => !emailDns.counted(r))) return {
+      label:'Email transport security', headline:'Review encryption for incoming mail',
+      impact:'An MTA-STS policy tells supporting mail servers to use an encrypted connection when delivering mail to your domain.',
+      guidance:'Ask your email administrator to verify the incoming mail encryption policy (MTA-STS) for each affected domain.',
+    };
+    if (auth) return {
+      label:transport || routing ? 'Email authentication and delivery' : 'Email authentication',
+      headline:'Review how your domains send and receive email',
+      impact:'Email authentication helps recipients recognize messages that impersonate your organization.',
+      guidance:'Confirm which services send mail for each affected domain before changing its records.' +
+        (routing || transport ? ' Review the flagged delivery settings separately.' : ''),
+    };
+    return {
+      label:'Email delivery', headline:'Review email delivery settings',
+      impact:'Mail servers use these records to deliver messages to your domains.',
+      guidance:'Check the delivery settings for each affected domain with your email administrator.',
+    };
+  }
   function email(rows) {
     if (!rows.length) return null;
     const group = describe(emailDns.key, [...rows]);
     const major = rows.some(emailDns.spoofing) ||
       new Set(rows.filter(emailDns.counted).map(base)).size >= emailDns.several;
-    return {...group, label: emailDns.label, headline: emailDns.headline, impact: emailDns.impact,
-      guidance: emailDns.guidance, grouped: true, email: major ? 'major' : 'minor', showCurrent: true};
+    return {...group, ...emailText(rows), grouped: true, email: major ? 'major' : 'minor', showCurrent: true};
   }
   // Insert the email group into ranked groups. It keeps its natural place
   // when that is at or above the rule's slot, and is first only on merit.
@@ -146,7 +175,18 @@ const BriefPriorities = (() => {
     const placed = {...group, pinned: slot !== natural && slot > 0, slot};
     return [...groups.slice(0,slot), placed, ...groups.slice(slot)];
   }
-  return {rank, reason, email, place, isEmail: emailDns.match};
+  // The downloadable brief can use these fixed categories, never a setting,
+  // domain, or guidance interpolated from the underlying record.
+  function publicTopic(group) {
+    if (group.key === emailDns.key) {
+      const {label, guidance} = emailText(group.rows);
+      return [label,guidance];
+    }
+    if (!areaIds.includes(group.key)) return null;
+    const [label,,impact] = areas[group.key];
+    return [label,group.common || impact];
+  }
+  return {rank, reason, email, place, publicTopic, breakdown, timing, isEmail: emailDns.match};
 })();
 
 function BriefChecks({rows, openFinding, showDomain = false, showCurrent = false}) {
@@ -174,7 +214,7 @@ function BriefChecks({rows, openFinding, showDomain = false, showCurrent = false
   </>;
 }
 
-function BriefPriority({id, group, next, index, openFinding}) {
+function BriefPriority({id, group, next, index, openFinding, navigate, leadShown}) {
   const {rows, label, level} = group;
   return <article className="brief-risk">
     <details id={id}>
@@ -182,16 +222,21 @@ function BriefPriority({id, group, next, index, openFinding}) {
         <b className="brief-rank">{String(index + 1).padStart(2,'0')}</b>
         <span className="brief-name">
           <strong>{label}</strong>
-          <small><b data-severity={level}>{level}</b> · {group.breakdown}</small>
+          <small><b data-severity={level}>{level}</b> · {group.breakdown}
+            <span className="brief-timing">{BriefPriorities.timing(rows)}</span></small>
         </span>
         {group.impact && <span className="brief-impact">{group.impact}</span>}
         <span className="brief-expand">{briefCheckCount(rows.length)} <ShellIcon name="down"/></span>
       </summary>
       <div className="brief-reason">
-        <p><strong>Why this priority?</strong> {BriefPriorities.reason(group,next)}
-          {!group.distinct && next && ' The highest severity requires verification.'}</p>
-        {group.grouped && <p>{group.guidance}</p>}
+        {group.grouped && (!leadShown || index !== 0) && <p>{group.guidance}</p>}
         <BriefChecks {...{rows, openFinding}} showCurrent={!!group.showCurrent}/>
+        <div className="brief-followup">
+          <button className="shell-link" onClick={() => navigate('actions',{layout:'list',ids:group.ids,title:label})}>
+            {rows.length === 1 ? 'Plan this check' : 'Plan these checks'} <ShellIcon name="forward" size={15}/>
+          </button>
+          <details><summary>How was this ranked?</summary><p>{BriefPriorities.reason(group,next)}</p></details>
+        </div>
       </div>
     </details>
   </article>;
@@ -199,12 +244,12 @@ function BriefPriority({id, group, next, index, openFinding}) {
 
 function BriefCritical({rows, priorities, lane, openFinding}) {
   const [expanded, setExpanded] = useState(false);
-  const included = priorities.flatMap(group => group.rows).filter(row => row.severity === 'critical').length;
+  const included = priorities.flatMap(group => group.rows).filter(row => row.severity === 'critical' && row.effectiveLane === lane).length;
   const count = rows.length === 1 ? '1 critical check' : rows.length + ' critical checks';
   return <div className="brief-critical">
     <div className="flex">
       <button className="shell-link" aria-expanded={expanded} aria-controls="brief-critical-list" onClick={() => setExpanded(!expanded)}>
-        {expanded ? 'Hide' : rows.length === 1 ? 'Show' : 'Show all'} {count} in the {briefLanes[lane]} lane
+        {expanded ? 'Hide' : rows.length === 1 ? 'Show' : 'Show all'} {count} · {briefLanes[lane]}
         <ShellIcon name="down" size={16}/>
       </button>
       {included < rows.length && <span className="muted">{included} in the priorities above · {rows.length - included} more</span>}

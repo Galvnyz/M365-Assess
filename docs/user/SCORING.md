@@ -1,10 +1,17 @@
 # Scoring Model
 
-## What this is
+## Reading the HTML report
 
-M365-Assess produces a primary headline score on every report (the "strict-rule Pass%"), and a set of secondary scoring views that consultants can toggle between to support different conversations: technical security, compliance audit, license-aware planning, quick wins, etc.
+**Briefing** shows two pass rates. Both use the same number of passing checks. Select either rate to inspect the results behind it.
 
-The headline score is **invariant** -- it doesn't change based on tab selection, so the auditor-facing number is stable. The tabs are exploration tools, not redefinitions of "score."
+| Measure | Checks in the total | Example |
+|---|---|---|
+| Observed pass rate | Pass, Fail and Warning | 2 passes, 1 failure and 1 warning give 2 of 4, or 50%. |
+| Pass rate with reviews | The same checks plus Review | Adding 1 manual review gives 2 of 5, or 40%. |
+
+An unavailable rate means there were no eligible checks. Active decisions change which checks need work. Both rates still reflect the original results. Neither rate establishes compliance.
+
+Open **Scope and scores** for quick wins, licensing gaps, pending reviews and the available Microsoft Secure Score history. See [the report guide](REPORT-MIGRATION.md) for how to interpret coverage and priorities.
 
 ---
 
@@ -24,9 +31,9 @@ The justification: not-collected results can never inflate or deflate the score.
 
 ---
 
-## Tab views (D2 #786)
+## Legacy report tabs
 
-The tabs appear in the executive-summary panel of the HTML report, below the headline. Three of the six are scoring formulas; three are curated finding lists.
+Older HTML reports have six tabs below the headline in the executive summary. The legacy **Security Risk** and **Compliance Readiness** tabs correspond to **Observed pass rate** and **Pass rate with reviews** in the current report.
 
 ### 1. Security Risk (default)
 
@@ -72,7 +79,7 @@ All `status = Review` findings. These need human verification (audit log review,
 
 ---
 
-## Why three scores, not one weighted score
+## Choosing a legacy view
 
 A weighted composite ("60% technical risk + 30% compliance + 10% license adjustment") would feel scientific but would obscure the trade-offs. Different conversations call for different framings:
 
@@ -119,7 +126,7 @@ Both are flagged in their JSON via `taxonomyDecision: "domain-fallback"` + `taxo
 
 ## Where the math lives
 
-- `src/M365-Assess/assets/report-app.jsx` -- the `SCORING_VIEWS` array near the top defines each view; helpers `computeSecurityRiskScore`, `computeComplianceReadinessScore`, `computeLicenseAdjustedScore`, `getQuickWins`, `getRequiresLicensing`, `getManualValidation` are pure functions of `FINDINGS`.
+- `src/M365-Assess/assets/report/candidate/Model.jsx` calculates the rates in `ReportModel.summarize`. `Briefing.jsx` selects the checks shown when you follow a score.
 - `tests/Behavior/Report-Math.Tests.ps1` -- PowerShell-side regression for the strict-rule denominator (#802); lives at the data-layer boundary so the contract stays asserted across language seams.
 - [`CHECK-STATUS-MODEL.md`](../reference/CHECK-STATUS-MODEL.md) -- the canonical taxonomy these formulas operate on.
 

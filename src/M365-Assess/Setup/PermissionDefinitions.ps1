@@ -8,7 +8,7 @@
 
 $script:RequiredGraphPermissions = @(
     # -- Tenant ----------------------------------------------------------------
-    @{ Name = 'Organization.Read.All';                   Sections = 'Tenant, Licensing, Hybrid, Compromise'; Reason = 'Tenant org details, verified domains, hybrid config' }
+    @{ Name = 'Organization.Read.All';                   Sections = 'Tenant, Licensing, Hybrid, ValueOpportunity, Compromise'; Reason = 'Tenant org details, verified domains, hybrid config' }
     @{ Name = 'Domain.Read.All';                         Sections = 'Tenant, Identity, Hybrid'               ; Reason = 'All domains registered in the tenant' }
     @{ Name = 'Group.Read.All';                          Sections = 'Tenant, Inventory'                      ; Reason = 'All groups including Microsoft 365 and security groups' }
     @{ Name = 'AccessReview.Read.All'; Sections = 'Identity'; Reason = 'Access review definitions and schedules' }
@@ -17,13 +17,13 @@ $script:RequiredGraphPermissions = @(
     @{ Name = 'BackupRestore-Configuration.Read.All'; Sections = 'Identity'; Reason = 'Microsoft 365 Backup service status and protection policies' }
     @{ Name = 'CopilotPackages.Read.All'; Sections = 'Identity'; Reason = 'Copilot agent catalog (custom, shared and third-party agents)' }
     # -- Identity --------------------------------------------------------------
-    @{ Name = 'User.Read.All';                           Sections = 'Tenant, Identity, Licensing, Inventory' ; Reason = 'User profiles, sign-in activity, license assignments' }
-    @{ Name = 'AuditLog.Read.All';                       Sections = 'Identity, Compromise'                   ; Reason = 'Sign-in logs and directory audit events' }
+    @{ Name = 'User.Read.All';                           Sections = 'Tenant, Identity, Licensing, Inventory, SOC2'; Reason = 'User profiles, sign-in activity, license assignments' }
+    @{ Name = 'AuditLog.Read.All';                       Sections = 'Identity, SOC2, Compromise'; Reason = 'Sign-in logs and directory audit events' }
     @{ Name = 'UserAuthenticationMethod.Read.All';       Sections = 'Identity'                               ; Reason = 'MFA and passwordless authentication methods per user' }
-    @{ Name = 'RoleManagement.Read.Directory';           Sections = 'Identity'                               ; Reason = 'Entra directory role assignments and PIM eligibility' }
-    @{ Name = 'Policy.Read.All';                         Sections = 'Tenant, Identity'                       ; Reason = 'Conditional Access, auth methods, per-user MFA state, token lifetime, password policies' }
+    @{ Name = 'RoleManagement.Read.Directory';           Sections = 'Identity, SOC2'; Reason = 'Entra directory role assignments and PIM eligibility' }
+    @{ Name = 'Policy.Read.All';                         Sections = 'Tenant, Identity, SOC2'; Reason = 'Conditional Access, auth methods, per-user MFA state, token lifetime, password policies' }
     @{ Name = 'Application.Read.All';                    Sections = 'Identity'                               ; Reason = 'App registrations, service principals, OAuth permission grants' }
-    @{ Name = 'Directory.Read.All';                      Sections = 'Identity, Compromise'                   ; Reason = 'Devices, admin units, role templates' }
+    @{ Name = 'Directory.Read.All';                      Sections = 'Identity, SOC2, Compromise'; Reason = 'Devices, admin units, role templates' }
     @{ Name = 'IdentityRiskyUser.Read.All';              Sections = 'Compromise'                             ; Reason = 'Users Entra ID Protection rates at risk or confirmed compromised' }
     @{ Name = 'IdentityRiskyServicePrincipal.Read.All';  Sections = 'Compromise'                             ; Reason = 'Service principals Entra ID Protection rates at risk' }
     @{ Name = 'IdentityRiskEvent.Read.All';              Sections = 'Compromise'                             ; Reason = 'Identity Protection risk detections (token theft, high-risk sign-ins)' }
@@ -34,20 +34,46 @@ $script:RequiredGraphPermissions = @(
     @{ Name = 'DeviceManagementRBAC.Read.All';           Sections = 'Security'                               ; Reason = 'Intune RBAC role definitions and assignments (scope tag audit)' }
     @{ Name = 'DeviceManagementApps.Read.All';           Sections = 'Security'                               ; Reason = 'Intune audit events including device wipe/retire/delete actions' }
     # -- Security --------------------------------------------------------------
-    @{ Name = 'SecurityEvents.Read.All';                 Sections = 'Security'                               ; Reason = 'Secure Score, improvement actions, security alerts' }
+    @{ Name = 'SecurityEvents.Read.All';                 Sections = 'Security, SOC2'; Reason = 'Secure Score, improvement actions, security alerts' }
     @{ Name = 'SecurityAlert.Read.All';                  Sections = 'SOC2'                                   ; Reason = 'Defender alerts for SOC 2 security monitoring evidence' }
     # -- Collaboration ---------------------------------------------------------
     @{ Name = 'SharePointTenantSettings.Read.All';       Sections = 'Collaboration'                          ; Reason = 'SharePoint and OneDrive tenant-level settings' }
     @{ Name = 'TeamSettings.Read.All';                   Sections = 'Collaboration'                          ; Reason = 'Teams tenant-level settings and policies' }
     @{ Name = 'TeamworkAppSettings.Read.All';            Sections = 'Collaboration'                          ; Reason = 'Teams app permission and setup policies' }
     @{ Name = 'OrgSettings-Forms.Read.All';             Sections = 'Collaboration'                          ; Reason = 'Microsoft Forms tenant-level settings' }
-    @{ Name = 'MailboxSettings.Read';                   Sections = 'Email'                                  ; Reason = 'Mailbox-level settings (forwarding, audit, locale) via Graph' }
     # -- Inventory -------------------------------------------------------------
     @{ Name = 'Team.ReadBasic.All';                      Sections = 'Inventory'                              ; Reason = 'Enumerate all Teams' }
     @{ Name = 'TeamMember.Read.All';                     Sections = 'Inventory'                              ; Reason = 'Teams membership details' }
     @{ Name = 'Channel.ReadBasic.All';                   Sections = 'Inventory'                              ; Reason = 'Teams channels' }
-    @{ Name = 'Reports.Read.All';                        Sections = 'Inventory'                              ; Reason = 'Microsoft 365 usage reports' }
+    @{ Name = 'Reports.Read.All';                        Sections = 'Inventory, SOC2'; Reason = 'Microsoft 365 usage reports' }
     @{ Name = 'Sites.Read.All';                          Sections = 'Inventory'                              ; Reason = 'SharePoint site enumeration and metadata' }
+)
+
+# ==============================================================================
+# APPLICATION PERMISSIONS FOR EXCHANGE AND SECURITY & COMPLIANCE POWERSHELL
+# These grants have the same name but different resource and app role IDs.
+# https://learn.microsoft.com/powershell/exchange/app-only-auth-powershell-v2#step-2-assign-api-permissions-to-the-application
+# ==============================================================================
+
+$script:RequiredServicePermissions = @(
+    @{
+        Resource = 'Office 365 Exchange Online'
+        AppId    = '00000002-0000-0ff1-ce00-000000000000'
+        Name     = 'Exchange.ManageAsApp'
+        RoleId   = 'dc50a0fb-09a3-484d-be87-e023b12c6440'
+        Service  = 'ExchangeOnline'
+        Sections = 'Email, Security, Inventory, Compromise'
+        Reason   = 'Exchange Online PowerShell for mail, Defender policies and audit evidence.'
+    }
+    @{
+        Resource = 'Microsoft Exchange Online Protection'
+        AppId    = '00000007-0000-0ff1-ce00-000000000000'
+        Name     = 'Exchange.ManageAsApp'
+        RoleId   = '455e5cd2-84e8-4751-8344-5672145dfa17'
+        Service  = 'Purview'
+        Sections = 'Security, SOC2'
+        Reason   = 'Purview Security & Compliance PowerShell for DLP, labels and retention.'
+    }
 )
 
 # ==============================================================================
@@ -73,7 +99,7 @@ $script:RequiredExoRoleGroups = @(
     @{
         RoleGroup = 'Compliance Management'
         Sections  = 'Security, Compromise'
-        Reason    = 'Read access to compliance-related EXO configuration (journal rules, message tracking, transport compliance rules), and View-Only Audit Logs for the unified audit log search in the Compromise section.'
+        Reason    = 'Write-capable compliance and audit access. Omitted with -LeastPrivilege.'
     }
 )
 
@@ -81,8 +107,7 @@ $script:RequiredExoRoleGroups = @(
 # PURVIEW / COMPLIANCE ENTRA DIRECTORY ROLES
 #
 # These are Entra ID built-in directory roles, NOT Security & Compliance
-# PowerShell role groups. They must be assigned via Graph
-# (New-MgDirectoryRoleMemberByRef), not Connect-IPPSSession.
+# PowerShell role groups. Setup assigns them through Graph unified RBAC.
 #
 # Role template GUIDs are stable across all tenants (built-in roles).
 # ==============================================================================
@@ -92,18 +117,37 @@ $script:RequiredComplianceRoles = @(
         DisplayName  = 'Compliance Administrator'
         TemplateId   = '17315797-102d-40b4-93e0-432062caca18'
         Sections     = 'Security'
-        Reason       = 'Read access to Purview compliance configuration -- DLP policies, audit, retention, sensitivity labels.'
+        Reason       = 'Write-capable. Omitted with -LeastPrivilege, which can limit Communication Compliance evidence.'
     }
     @{
         DisplayName  = 'Security Reader'
         TemplateId   = '5d6b6bb7-de71-4623-b4af-96380a352509'
-        Sections     = 'Security'
+        Sections     = 'Security, SOC2, Compromise'
+        AlsoSatisfiedBy = @('194ae4cb-b126-40b2-bd5b-6091b380977d', '62e90394-69f5-4237-9190-012177145e10') # Security Admin, Global Admin
         Reason       = 'Read access to Microsoft Defender and security-related settings, alerts, and policies.'
     }
     @{
         DisplayName  = 'Global Reader'
         TemplateId   = 'f2ef992c-3afb-46b9-b7cf-a126ee74c451'
-        Sections     = 'Security, Compliance'
+        Sections     = 'Email, Security, Collaboration, Inventory, SOC2, Compromise'
+        AlsoSatisfiedBy = @('62e90394-69f5-4237-9190-012177145e10') # Global Admin
         Reason       = 'Broad read-only access across Microsoft 365 services including Purview, covering gaps not addressed by the above roles.'
     }
 )
+
+# Use the same active, tenant-wide assignments for setup and preflight.
+# An eligible assignment or one scoped to an administrative unit is insufficient.
+function Get-AssessmentTenantRoleId {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)] [string]$PrincipalId)
+
+    $uri = "/v1.0/roleManagement/directory/roleAssignments?`$filter=principalId eq '$PrincipalId'&`$select=roleDefinitionId,directoryScopeId"
+    while ($uri) {
+        $page = Invoke-MgGraphRequest -Method GET -Uri $uri -ErrorAction Stop
+        if ($null -eq $page -or $null -eq $page['value']) { throw 'No directory role assignment list returned.' }
+        foreach ($assignment in $page['value']) {
+            if ($assignment['directoryScopeId'] -eq '/') { [string]$assignment['roleDefinitionId'] }
+        }
+        $uri = $page['@odata.nextLink']
+    }
+}

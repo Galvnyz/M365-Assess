@@ -130,7 +130,7 @@ test('SharePoint shows the organization limit and link default separately, even 
 
 test('S01 S06 · incomplete collector first, retained rows, sorted record to exact finding and copy',t=>{
   const ui=mount(t,fixture(),{tab:'collection'});
-  assert.match(ui.document.querySelector('summary').textContent,/Policy/);
+  assert.match(ui.document.querySelector('.assess-list summary').textContent,/Policy/);
   assert.match(ui.text(),/Unavailable endpoint/);
   ui.click('Linked observations (2)');
   assert.deepEqual(Array.from(ui.calls.at(-1).ids),['s1-r1','s1-r2']);
@@ -298,4 +298,28 @@ test('S02 · inventory tables jump to first or last page and show more rows in a
   choose('0');
   assert.equal(rows().length,74);
   assert.doesNotMatch(ui.text(),/Page \d+ of/);
+});
+
+
+test('Permission review separates missing Entra roles, unverified workload grants and command failures from Graph',t=>{
+  const data=fixture();
+  const ipps={service:'Purview',resource:'Microsoft Exchange Online Protection',permission:'Exchange.ManageAsApp',status:'Unverified'};
+  const signedIn={name:'Purview',status:'Connected',commands:{status:'Missing',missing:['Get-DlpCompliancePolicy']}};
+  data.permissions={authMode:'AppOnly',required:['User.Read.All'],granted:['User.Read.All'],missing:[],unverified:[],
+    directoryRoles:{checked:true,roles:[{name:'Global Reader',assigned:false,sections:['Email']}]},
+    servicePermissions:[ipps],services:[signedIn],sections:{
+      Email:{required:[],missing:[],roles:{missing:['Global Reader']},ok:false},
+      Security:{required:[],missing:[],services:[signedIn],ok:false},
+      SOC2:{required:[],missing:[],servicePermissions:[ipps],ok:false}}};
+  const ui=mount(t,data,{tab:'permissions'});
+  assert.match(ui.text(),/Missing Entra roles · Global Reader/);
+  assert.match(ui.text(),/Could not verify · Microsoft Exchange Online Protection/);
+  assert.match(ui.text(),/SOC2Unverified/);
+  assert.match(ui.text(),/EmailDeficit/);
+  assert.match(ui.text(),/SecurityDeficit/);
+  assert.match(ui.text(),/commands unavailable · Get-DlpCompliancePolicy/);
+  assert.doesNotMatch(ui.text(),/Missing Graph permissions|Microsoft Graph permissions only/);
+  const old=fixture();
+  old.permissions={authMode:'AppOnly',required:['User.Read.All'],granted:['User.Read.All'],missing:[],sections:{}};
+  assert.match(mount(t,old,{tab:'permissions'}).text(),/Microsoft Graph permissions only/);
 });
