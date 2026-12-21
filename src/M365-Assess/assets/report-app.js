@@ -1787,8 +1787,8 @@ function TrendChart() {
 }
 function MFABreakdown() {
   const s = MFA_STATS;
-  // Exclude mailboxes/service for "identity floor"
-  const denomH = s.total; // use raw total; service accounts intentionally none
+  // total already leaves out accounts that cannot do MFA (disabled, directory sync)
+  const denomH = s.total;
   return /*#__PURE__*/React.createElement("div", {
     className: "mfa-breakdown"
   }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {

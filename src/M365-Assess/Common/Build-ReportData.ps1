@@ -322,19 +322,45 @@ function Build-ReportDataJson {
     # ------------------------------------------------------------------
     # 3. Compute mfaStats
     # ------------------------------------------------------------------
-    $mfaRows = @(if ($SectionData.ContainsKey('mfa')) { @($SectionData['mfa']) } else { @() })
+    $mfaAllRows = @(if ($SectionData.ContainsKey('mfa')) { @($SectionData['mfa']) } else { @() })
+    # Accounts that cannot complete MFA (directory sync, disabled if Graph returns them)
+    # stay in the CSV but are left out of every coverage figure. Rows from older runs carry no MfaScope
+    # column and count as in scope.
+    $mfaExcludedRows = @($mfaAllRows | Where-Object { $_.MfaScope -eq 'Excluded' })
+    $mfaRows = @($mfaAllRows | Where-Object { $_.MfaScope -ne 'Excluded' })
+    # One readable string (e.g. 'Directory sync account: 1; Disabled account: 12') so
+    # every report view can print it as a plain field.
+    $mfaExcludedReasons = (@($mfaExcludedRows | Group-Object -Property MfaScopeReason | Sort-Object -Property Name) | ForEach-Object {
+        $reason = if ($_.Name) { $_.Name } else { 'Not MFA capable' }
+        "${reason}: $($_.Count)"
+    }) -join '; '
+
+    # A user counts as having MFA only when Entra reports them MFA capable: a strong
+    # method registered AND allowed by the authentication methods policy. A user whose
+    # only registered methods the policy blocks (isMfaCapable false) counts as None,
+    # whatever MfaStrength says. A missing flag (older runs) falls back to MfaStrength.
+    $mfaEffective = @($mfaRows | ForEach-Object {
+        $capable = [string]$_.IsMfaCapable
+        $strength = if ($capable -eq 'False') { 'None' } elseif ($_.MfaStrength) { [string]$_.MfaStrength } else { 'None' }
+        [pscustomobject]@{
+            Strength           = $strength
+            IsAdmin            = ($_.IsAdmin -eq 'True' -or $_.IsAdmin -eq $true)
+            NotCapable         = ($capable -eq 'False' -and $_.MfaStrength -and $_.MfaStrength -ne 'None')
+        }
+    })
 
     $mfaStats = [ordered]@{
-        phishResistant   = @($mfaRows | Where-Object { $_.MfaStrength -eq 'Phishing-Resistant' }).Count
-        standard         = @($mfaRows | Where-Object { $_.MfaStrength -eq 'Standard' }).Count
-        weak             = @($mfaRows | Where-Object { $_.MfaStrength -eq 'Weak' }).Count
-        none             = @($mfaRows | Where-Object { $_.MfaStrength -eq 'None' -or -not $_.MfaStrength }).Count
+        phishResistant   = @($mfaEffective | Where-Object { $_.Strength -eq 'Phishing-Resistant' }).Count
+        standard         = @($mfaEffective | Where-Object { $_.Strength -eq 'Standard' }).Count
+        weak             = @($mfaEffective | Where-Object { $_.Strength -eq 'Weak' }).Count
+        none             = @($mfaEffective | Where-Object { $_.Strength -eq 'None' }).Count
         total            = $mfaRows.Count
-        admins           = @($mfaRows | Where-Object { $_.IsAdmin -eq 'True' -or $_.IsAdmin -eq $true }).Count
-        adminsWithoutMfa = @($mfaRows | Where-Object {
-            ($_.IsAdmin -eq 'True' -or $_.IsAdmin -eq $true) -and
-            ($_.MfaStrength -eq 'None' -or -not $_.MfaStrength)
-        }).Count
+        admins           = @($mfaEffective | Where-Object { $_.IsAdmin }).Count
+        adminsWithoutMfa = @($mfaEffective | Where-Object { $_.IsAdmin -and $_.Strength -eq 'None' }).Count
+        # Registered a method that the policy no longer allows; already counted in none.
+        registeredNotCapable = @($mfaEffective | Where-Object { $_.NotCapable }).Count
+        excluded         = $mfaExcludedRows.Count
+        excludedReasons  = $mfaExcludedReasons
     }
 
     # ------------------------------------------------------------------
