@@ -135,3 +135,4 @@
 @media (forced-colors: active) {
   .assess-tabs .shell-link[aria-pressed=true] { outline: 2px solid Highlight; }
 }
+.assess-access-group { font-size: .8em; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: .9em 0 .1em; }

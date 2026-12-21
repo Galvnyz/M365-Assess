@@ -363,6 +363,7 @@ kbd { background: var(--soft); padding: 2px 5px; border-radius: 4px; font-size: 
 @media (forced-colors: active) {
   .assess-tabs .shell-link[aria-pressed=true] { outline: 2px solid Highlight; }
 }
+.assess-access-group { font-size: .8em; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: .9em 0 .1em; }
 
 .brief-home, .brief-detail { display: grid; grid-template-columns: minmax(0,1fr); gap: calc(var(--space) + 5px) }
 .brief-home .shell-link, .brief-detail .shell-link { font-size: .875rem }

@@ -358,6 +358,38 @@ Describe 'Test-AssessmentAppDirectoryRoles' {
         $global:AssessmentLogCalls | Where-Object { $_.Level -eq 'WARN' -and $_.Message -match 'could not be performed' } | Should -Not -BeNullOrEmpty
     }
 
+    It 'lists each needed role with its sections for the report' {
+        $script:assignedRoles = @($script:securityReader)
+        $result = Test-AssessmentAppDirectoryRoles -Context $script:appOnlyContext -ActiveSections @('Identity', 'Email', 'Security')
+        $result.Roles.Count | Should -Be 2
+        $gr = $result.Roles | Where-Object Name -eq 'Global Reader'
+        $gr.Assigned | Should -BeFalse
+        $gr.Sections | Should -Be @('Email', 'Security')
+        ($result.Roles | Where-Object Name -eq 'Security Reader').Assigned | Should -BeTrue
+    }
+
+    It 'marks roles as not verified when the assignments cannot be read' {
+        Mock Invoke-MgGraphRequest { throw 'Forbidden' }
+        $result = Test-AssessmentAppDirectoryRoles -Context $script:appOnlyContext -ActiveSections @('Email')
+        $result.Checked | Should -BeFalse
+        $result.Roles.Count | Should -Be 1
+        $result.Roles[0].Assigned | Should -BeNullOrEmpty
+    }
+
+    It 'records missing roles in the deficit file so the section shows a deficit' {
+        Mock Get-MgContext { return $script:appOnlyContext }
+        $folder = Join-Path $TestDrive 'roles-deficit'
+        New-Item -Path $folder -ItemType Directory -Force | Out-Null
+        Test-GraphPermissions -RequiredScopes @('User.Read.All') -SectionScopeMap @{ Email = @(); Identity = @('User.Read.All') } `
+            -ActiveSections @('Identity', 'Email') -OutputFolder $folder
+        $payload = Get-Content (Join-Path $folder '_PermissionDeficits.json') -Raw | ConvertFrom-Json
+        $payload.missing | Should -BeNullOrEmpty
+        $payload.directoryRoles.checked | Should -BeTrue
+        $payload.sections.Email.roles.missing | Should -Contain 'Global Reader'
+        $payload.sections.Email.ok | Should -BeFalse
+        $payload.sections.Identity.ok | Should -BeTrue
+    }
+
     It 'runs from Test-GraphPermissions for app-only tokens and still completes the scope check' {
         Mock Get-MgContext { return $script:appOnlyContext }
         Test-GraphPermissions -RequiredScopes @('User.Read.All') -SectionScopeMap @{ Email = @(); Identity = @('User.Read.All') } -ActiveSections @('Identity', 'Email')
