@@ -341,3 +341,17 @@ Unknown. Skipped stays at 33.
   until usage data supplies a reported contact or indicates concealment. The
   scanner matches this inventory field by its suffix. It has no control score
   and provides no evidence that a site lacks an owner.
+
+### Policy enforcement evidence (December 2026, #1298)
+
+Two evidence limitations raise the audited Unknown ceiling from 41 to 43.
+Review stays at 39 and Skipped at 33.
+
+- `Security/Get-ComplianceSecurityConfig.ps1` reports **Unknown** for
+  COPILOT-DLP-001 when a targeted policy's enforcement mode is unverified
+  and no other enforcing policy proves blocking. A confirmed simulation
+  still yields a warning. The enabled flag alone cannot establish enforcement.
+- `Exchange-Online/Get-ExoSecurityConfig.ps1` reports **Unknown** for
+  EXO-TRANSPORT-001 when a potential domain spam bypass has an unverified
+  state or mode and no active bypass is confirmed. An enabled rule in
+  Enforce mode fails the check. Disabled and audit-only rules are ignored.
