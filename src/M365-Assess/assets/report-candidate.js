@@ -639,7 +639,7 @@ const pageLabels = {
   inventory: 'Inventory',
   compliance: 'Compliance',
   changes: 'Changes',
-  assessment: 'Assessment'
+  assessment: 'Details'
 };
 const reportTabs = ['finding', 'evidence', 'mappings', 'history'];
 const appearance = window.reportAppearance;
@@ -2682,7 +2682,7 @@ function AssessmentPage(props) {
   const View = views[tab][1];
   return /*#__PURE__*/React.createElement("section", {
     className: "assess",
-    "aria-label": "Assessment"
+    "aria-label": "Assessment details"
   }, /*#__PURE__*/React.createElement("h1", null, "Assessment details"), /*#__PURE__*/React.createElement("div", {
     className: "flex assess-tabs",
     role: "group",

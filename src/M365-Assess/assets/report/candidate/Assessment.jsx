@@ -806,7 +806,7 @@ function AssessmentPage(props) {
   };
   const tab = Object.hasOwn(views,props.route.tab) ? props.route.tab : 'tenant';
   const View = views[tab][1];
-  return <section className="assess" aria-label="Assessment">
+  return <section className="assess" aria-label="Assessment details">
     <h1>Assessment details</h1>
     <div className="flex assess-tabs" role="group" aria-label="Assessment view">
       {Object.entries(views).map(([id,[label]]) => <button key={id} className="shell-link"

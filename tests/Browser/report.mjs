@@ -32,7 +32,7 @@ const visible = locator => locator.waitFor({state: 'visible'});
 async function checkDensity(page, name) {
   const selector = {
     Briefing:'.brief-lead', Actions:'.plan-group', Explore:'.ex-results tbody tr',
-    Changes:'.changes-page', Compliance:'.cmp', Assessment:'.tenant-card .assess-fields > div',
+    Changes:'.changes-page', Compliance:'.cmp', Details:'.tenant-card .assess-fields > div',
   }[name];
   const heights = {};
   for (const density of ['comfort','compact']) {
@@ -47,7 +47,7 @@ async function checkDensity(page, name) {
 
 async function inspectCandidate(page, result) {
   const navigation = page.getByRole('navigation', {name:'Report navigation'});
-  for (const name of ['Explore','Changes','Assessment','Compliance','Actions','Briefing']) {
+  for (const name of ['Explore','Changes','Details','Compliance','Actions','Briefing']) {
     const link = navigation.getByRole('link',{name,exact:true});
     await link.focus();
     await page.keyboard.press('Enter');
@@ -99,7 +99,7 @@ async function inspectCandidate(page, result) {
       const extra = await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() =>
         requestAnimationFrame(() => resolve(document.documentElement.scrollWidth-document.documentElement.clientWidth)))));
       if (extra > 1) result.overflow.push({name,width,extra});
-      if (name === 'Assessment') {
+      if (name === 'Details') {
         const cards = await page.locator('.tenant-card').evaluateAll(items => items.map(item => item.getBoundingClientRect()));
         assert.equal(cards.length,4);
         if (width === 1280) {
