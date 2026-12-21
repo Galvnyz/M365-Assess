@@ -847,7 +847,13 @@ try {
             $methods = @($_['methodsRegistered'])
             -not ($methods | Where-Object { $_ -in $phishingResistantMethods })
         })
-        $adminsNoMfa = @($adminMfa | Where-Object { -not $_['isMfaRegistered'] })
+        # An admin has MFA only when Entra reports them MFA capable: a strong method
+        # registered AND allowed by the authentication methods policy. A registered
+        # method the policy blocks cannot be used to sign in. Records without the flag
+        # fall back to isMfaRegistered.
+        $adminsNoMfa = @($adminMfa | Where-Object {
+            if ($null -ne $_['isMfaCapable']) { -not $_['isMfaCapable'] } else { -not $_['isMfaRegistered'] }
+        })
 
         # A Pass needs every admin to have been evaluated (#1073).
         $missingNames = ($notInReport | ForEach-Object { if ($_['displayName']) { $_['displayName'] } else { $_['userPrincipalName'] } }) -join ', '

@@ -11,9 +11,8 @@
     Every record stays in the output, but accounts that cannot complete MFA are
     marked MfaScope = 'Excluded' with the reason in MfaScopeReason, so coverage
     figures count only accounts that can sign in interactively:
-    - Disabled accounts (accountEnabled = false). Shared, room and equipment
-      mailboxes are created with sign-in blocked, so this covers them unless an
-      admin re-enabled sign-in, which leaves them able to sign in and in scope.
+    - Disabled accounts (accountEnabled = false). Entra normally leaves these out
+      of the registration report already; this is a guard in case it returns them.
     - Directory synchronization service accounts (members of the Directory
       Synchronization Accounts role, or the Entra Connect Sync_* naming), which
       authenticate non-interactively and cannot register MFA.

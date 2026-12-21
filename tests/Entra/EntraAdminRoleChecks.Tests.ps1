@@ -805,6 +805,14 @@ Describe 'EntraAdminRoleChecks - single role member and role-assignable groups (
             $gapRows[0].Status | Should -Be 'Unknown'
         }
 
+        It 'fails ENTRA-ADMIN-004 when an admin is registered but not MFA capable' {
+            $blocked = @{ id = 'u2'; userDisplayName = 'Admin Two'; isMfaRegistered = $true; isMfaCapable = $false; methodsRegistered = @('mobilePhone') }
+            $settings = Invoke-AdminRoleChecks -RoleMember $group -GroupUsers $groupUsers -Registration @{ u1 = $reg1; u2 = $blocked }
+            $check = $settings | Where-Object Setting -EQ 'Admin MFA Method Strength'
+            $check.Status | Should -Be 'Fail'
+            $check.CurrentValue | Should -Match '1 admin\(s\) without MFA: Admin Two'
+        }
+
         It 'leaves a disabled admin without MFA out of ENTRA-ADMIN-004' {
             $disabledUsers = @(
                 @{ id = 'u1'; displayName = 'Admin One'; userPrincipalName = 'admin1@contoso.com'; onPremisesSyncEnabled = $false; accountEnabled = $true }

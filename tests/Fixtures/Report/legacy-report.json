@@ -89,6 +89,7 @@
     "total": 5,
     "admins": 5,
     "adminsWithoutMfa": 3,
+    "registeredNotCapable": 0,
     "excluded": 0,
     "excludedReasons": ""
   },

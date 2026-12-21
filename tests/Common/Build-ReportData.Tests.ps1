@@ -512,6 +512,23 @@ Describe 'Build-ReportData' {
             $d.mfaStats.excludedReasons | Should -Be 'Directory sync account: 1; Disabled account: 2'
         }
 
+        It 'should count a user whose registered methods the policy blocks as having no MFA' {
+            $rows = @(
+                [PSCustomObject]@{ MfaStrength = 'Standard'; IsAdmin = 'False'; IsMfaCapable = 'True' }
+                [PSCustomObject]@{ MfaStrength = 'Weak'; IsAdmin = 'False'; IsMfaCapable = 'False' }
+                [PSCustomObject]@{ MfaStrength = 'Standard'; IsAdmin = 'True'; IsMfaCapable = 'False' }
+                [PSCustomObject]@{ MfaStrength = 'None'; IsAdmin = 'False'; IsMfaCapable = 'False' }
+                [PSCustomObject]@{ MfaStrength = 'Phishing-Resistant'; IsAdmin = 'True'; IsMfaCapable = '' }
+            )
+            $d = ConvertFrom-ReportDataJson (Build-ReportDataJson -SectionData @{ mfa = $rows })
+            $d.mfaStats.standard | Should -Be 1
+            $d.mfaStats.weak | Should -Be 0
+            $d.mfaStats.phishResistant | Should -Be 1
+            $d.mfaStats.none | Should -Be 3
+            $d.mfaStats.adminsWithoutMfa | Should -Be 1
+            $d.mfaStats.registeredNotCapable | Should -Be 2
+        }
+
         It 'should report no exclusions for rows from runs without an MfaScope column' {
             $rows = @(New-MfaRow 'None'; New-MfaRow 'Standard')
             $d = ConvertFrom-ReportDataJson (Build-ReportDataJson -SectionData @{ mfa = $rows })

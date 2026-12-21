@@ -574,12 +574,12 @@ function AssessmentTenant({model, navigate, overrides}) {
     {show('mfa-coverage') && <div className="tenant-pair">
       <TenantCard title="MFA strength" icon="shield" source={link('03-MFA-Report.csv',true)}
         note={mfa?.total > 0 && (mfa.excluded > 0
-          ? `Strength counts accounts that can sign in. ${tenantCount(mfa.excluded)} that cannot do MFA are left out (${mfa.excludedReasons}).`
-          : 'Strength includes all returned registration records.')}>
+          ? `Only MFA-capable users count as having MFA. ${tenantCount(mfa.excluded)} accounts that cannot do MFA are left out (${mfa.excludedReasons}).`
+          : 'Only MFA-capable users count as having MFA: a method the authentication methods policy blocks counts as none.')}>
         <TenantRates rates={strength} labels={strengthLabels}/>
         {mfa?.total > 0 && <AssessmentFields className="tenant-admins" format={tenantCount}
           values={{'Accounts in MFA scope':mfa.total,Administrators:mfa.admins,'Admins without MFA':mfa.adminsWithoutMfa,
-            'Excluded (cannot do MFA)':mfa.excluded}}/>}
+            'Registered but not MFA capable':mfa.registeredNotCapable,'Excluded (cannot do MFA)':mfa.excluded}}/>}
       </TenantCard>
       <TenantCard title="Registration and capability" icon="lock" source={link('03-MFA-Report.csv',true)}
         note={extras?.registration && 'Each rate excludes unknown values. SSPR means self-service password reset.'}>
