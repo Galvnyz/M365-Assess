@@ -39,6 +39,7 @@ th:last-child > .ex-resize {right:0}
 .ex-page [data-result=Fail],.ex-drawer [data-result=Fail] {color:var(--bad)}
 .ex-page [data-result=Pass],.ex-drawer [data-result=Pass] {color:var(--good)}
 .ex-page [data-result=Warning],.ex-drawer [data-result=Warning] {color:var(--warn)}
+.ex-page [data-result=Review],.ex-drawer [data-result=Review] {color:var(--review)}
 .ex-guide summary {color:var(--accent);font-size:.9rem}
 .ex-guide[open] {padding:var(--inset);border-radius:var(--radius);background:var(--panel);border:1px solid var(--rule)}
 .ex-guide p {margin-block:.6rem;max-width:80ch}
