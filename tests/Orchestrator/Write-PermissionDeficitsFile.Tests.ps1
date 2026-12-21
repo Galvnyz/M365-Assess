@@ -52,4 +52,74 @@ Describe 'Write-PermissionDeficitsFile (#812 B2 followup)' {
         $payload = Get-Content (Join-Path $script:folder '_PermissionDeficits.json') -Raw | ConvertFrom-Json
         $payload.authMode | Should -Be 'Delegated'
     }
+
+    It 'records Entra roles per section and fails a section missing one' {
+        $roles = [PSCustomObject]@{
+            Checked = $true
+            Roles   = @(
+                [PSCustomObject]@{ Name = 'Global Reader'; Assigned = $false; Sections = @('Email') }
+                [PSCustomObject]@{ Name = 'Security Reader'; Assigned = $true; Sections = @('Security') }
+            )
+        }
+        Write-PermissionDeficitsFile -OutputFolder $script:folder -AuthMode 'AppOnly' `
+            -ActiveSections @('Email', 'Security') -RequiredRoles @() -GrantedRoles @() -MissingByRole @() `
+            -PerSection @{} -DirectoryRoles $roles
+        $payload = Get-Content (Join-Path $script:folder '_PermissionDeficits.json') -Raw | ConvertFrom-Json
+        $payload.directoryRoles.checked | Should -BeTrue
+        @($payload.directoryRoles.roles).Count | Should -Be 2
+        $payload.sections.Email.roles.missing | Should -Be 'Global Reader'
+        $payload.sections.Email.ok | Should -BeFalse
+        $payload.sections.Security.roles.required | Should -Be 'Security Reader'
+        $payload.sections.Security.ok | Should -BeTrue
+    }
+
+    It 'notes that a delegated run does not check the account roles' {
+        Write-PermissionDeficitsFile -OutputFolder $script:folder -AuthMode 'Delegated' `
+            -ActiveSections @('Email') -RequiredRoles @() -GrantedRoles @() -MissingByRole @() -PerSection @{}
+        $payload = Get-Content (Join-Path $script:folder '_PermissionDeficits.json') -Raw | ConvertFrom-Json
+        $payload.directoryRoles.checked | Should -BeFalse
+        $payload.directoryRoles.note | Should -Match 'Delegated'
+    }
+}
+
+Describe 'Update-PermissionDeficitsAccess' {
+    BeforeEach {
+        $script:folder = Join-Path $TestDrive ('Assessment_' + [guid]::NewGuid())
+        New-Item -Path $script:folder -ItemType Directory -Force | Out-Null
+        $script:serviceMap = @{ Identity = @('Graph'); Email = @('ExchangeOnline'); Security = @('Graph', 'ExchangeOnline', 'Purview'); PowerBI = @() }
+    }
+
+    It 'adds service sign-ins and fails the sections whose sign-in failed' {
+        Write-PermissionDeficitsFile -OutputFolder $script:folder -AuthMode 'AppOnly' `
+            -ActiveSections @('Identity', 'Email') -RequiredRoles @('User.Read.All') -GrantedRoles @('User.Read.All') `
+            -MissingByRole @() -PerSection @{ Identity = @('User.Read.All') }
+        Update-PermissionDeficitsAccess -OutputFolder $script:folder -ActiveSections @('Identity', 'Email') `
+            -SectionServiceMap $script:serviceMap -ServiceSignIns ([ordered]@{ Graph = 'Connected'; ExchangeOnline = 'Failed' })
+        $payload = Get-Content (Join-Path $script:folder '_PermissionDeficits.json') -Raw | ConvertFrom-Json
+        $payload.sections.Email.services[0].status | Should -Be 'Failed'
+        $payload.sections.Email.ok | Should -BeFalse
+        $payload.sections.Identity.ok | Should -BeTrue
+        ($payload.services | Where-Object name -eq 'ExchangeOnline').sections | Should -Be 'Email'
+        $payload.required | Should -Be 'User.Read.All'
+    }
+
+    It 'lists tenant-side requirements the tool cannot verify' {
+        Write-PermissionDeficitsFile -OutputFolder $script:folder -AuthMode 'AppOnly' `
+            -ActiveSections @('PowerBI') -RequiredRoles @() -GrantedRoles @() -MissingByRole @() -PerSection @{}
+        Update-PermissionDeficitsAccess -OutputFolder $script:folder -ActiveSections @('PowerBI') -SectionServiceMap $script:serviceMap
+        $payload = Get-Content (Join-Path $script:folder '_PermissionDeficits.json') -Raw | ConvertFrom-Json
+        $payload.sections.PowerBI.prerequisites | Should -Match 'read-only admin APIs'
+        $payload.sections.PowerBI.ok | Should -BeTrue
+    }
+
+    It 'creates the file when Graph never connected' {
+        $roles = [PSCustomObject]@{ Checked = $false; Roles = @([PSCustomObject]@{ Name = 'Global Reader'; Assigned = $null; Sections = @('Email') }) }
+        Update-PermissionDeficitsAccess -OutputFolder $script:folder -ActiveSections @('Email') -SectionServiceMap $script:serviceMap `
+            -ServiceSignIns @{ ExchangeOnline = 'Failed' } -AuthMode 'AppOnly' -DirectoryRoles $roles
+        $payload = Get-Content (Join-Path $script:folder '_PermissionDeficits.json') -Raw | ConvertFrom-Json
+        $payload.authMode | Should -Be 'AppOnly'
+        $payload.required | Should -BeNullOrEmpty
+        $payload.directoryRoles.checked | Should -BeFalse
+        $payload.sections.Email.ok | Should -BeFalse
+    }
 }

@@ -27,6 +27,7 @@ function Connect-RequiredService {
         # checks it reads as not evaluated, so a missing module is not an error.
         if ($svc -eq 'Teams' -and -not (Get-Module -Name MicrosoftTeams -ListAvailable -ErrorAction SilentlyContinue)) {
             $failedServices.Add($svc) | Out-Null
+            if ($null -ne $serviceSignIns) { $serviceSignIns[$svc] = 'NotInstalled' }
             Write-AssessmentLog -Level WARN -Message 'MicrosoftTeams module not installed: Teams external access, meeting and messaging checks will be reported as not evaluated. Install-Module MicrosoftTeams -Scope CurrentUser' -Section $SectionName
             continue
         }
@@ -36,6 +37,7 @@ function Connect-RequiredService {
             $teamsPlans = @('TEAMS1', 'TEAMS_GOV', 'TEAMS_AR_GCCHIGH', 'TEAMS_AR_DOD')
             if (-not @($teamsPlans | Where-Object { $script:tenantLicenses.ActiveServicePlans.Contains($_) }).Count) {
                 $failedServices.Add($svc) | Out-Null
+                if ($null -ne $serviceSignIns) { $serviceSignIns[$svc] = 'NotLicensed' }
                 Write-AssessmentLog -Level INFO -Message 'No Teams service plan is active in this tenant: skipping the Microsoft Teams sign-in (Teams checks are reported as not licensed).' -Section $SectionName
                 continue
             }
@@ -138,6 +140,8 @@ function Connect-RequiredService {
             }
 
             $connectedServices.Add($svc) | Out-Null
+            # Sign-in outcomes feed the report's Permissions tab (_PermissionDeficits.json).
+            if ($null -ne $serviceSignIns) { $serviceSignIns[$svc] = 'Connected' }
             Write-AssessmentLog -Level INFO -Message "Connected to $svc successfully." -Section $SectionName
 
             # Warn device code users about token lifetime risk
@@ -268,6 +272,7 @@ function Connect-RequiredService {
         }
         catch {
             $failedServices.Add($svc) | Out-Null
+            if ($null -ne $serviceSignIns) { $serviceSignIns[$svc] = 'Failed' }
 
             # Extract clean one-liner for console
             $friendlyMsg = $_.Exception.Message
