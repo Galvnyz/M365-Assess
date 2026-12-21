@@ -788,15 +788,20 @@ try {
     $gaRoleTemplateId = '62e90394-69f5-4237-9190-012177145e10'
     $graphParams = @{
         Method      = 'GET'
-        Uri         = "/v1.0/directoryRoles/roleTemplateId=$gaRoleTemplateId/members?`$select=id,displayName,userPrincipalName"
+        Uri         = "/v1.0/directoryRoles/roleTemplateId=$gaRoleTemplateId/members?`$select=id,displayName,userPrincipalName,accountEnabled"
         ErrorAction = 'Stop'
     }
     $adminMembers = Invoke-SafeGraphRequest -ExpectCollection @graphParams
     $adminList = @(if ($adminMembers -and $adminMembers['value']) { @($adminMembers['value']) } else { @() })
     # Evaluate the people who hold the role: expand role-assignable groups and leave
     # out service principals, which cannot register MFA (#1073).
-    $adminList = @(Expand-RoleMemberUsers -Members $adminList -Select 'id,displayName,userPrincipalName' |
+    $adminList = @(Expand-RoleMemberUsers -Members $adminList -Select 'id,displayName,userPrincipalName,accountEnabled' |
         Where-Object { $_['@odata.type'] -ne '#microsoft.graph.servicePrincipal' })
+    # Disabled admins cannot sign in, so they are out of MFA scope. Only an explicit
+    # false counts; a missing value keeps the admin in scope.
+    $disabledAdmins = @($adminList | Where-Object { $_['accountEnabled'] -eq $false })
+    $adminList = @($adminList | Where-Object { $_['accountEnabled'] -ne $false })
+    $disabledNote = if ($disabledAdmins.Count -gt 0) { "; $($disabledAdmins.Count) disabled admin(s) not evaluated" } else { '' }
 
     if ($adminList.Count -gt 0) {
         # Look up each admin rather than reading the whole registration report, which
@@ -842,7 +847,13 @@ try {
             $methods = @($_['methodsRegistered'])
             -not ($methods | Where-Object { $_ -in $phishingResistantMethods })
         })
-        $adminsNoMfa = @($adminMfa | Where-Object { -not $_['isMfaRegistered'] })
+        # An admin has MFA only when Entra reports them MFA capable: a strong method
+        # registered AND allowed by the authentication methods policy. A registered
+        # method the policy blocks cannot be used to sign in. Records without the flag
+        # fall back to isMfaRegistered.
+        $adminsNoMfa = @($adminMfa | Where-Object {
+            if ($null -ne $_['isMfaCapable']) { -not $_['isMfaCapable'] } else { -not $_['isMfaRegistered'] }
+        })
 
         # A Pass needs every admin to have been evaluated (#1073).
         $missingNames = ($notInReport | ForEach-Object { if ($_['displayName']) { $_['displayName'] } else { $_['userPrincipalName'] } }) -join ', '
@@ -853,7 +864,7 @@ try {
             $settingParams = @{
                 Category         = 'Admin Accounts'
                 Setting          = 'Admin MFA Method Strength'
-                CurrentValue     = "$($adminsNoMfa.Count) admin(s) without MFA: $names$coverageNote"
+                CurrentValue     = "$($adminsNoMfa.Count) admin(s) without MFA: $names$coverageNote$disabledNote"
                 RecommendedValue = 'All admins use phishing-resistant MFA'
                 Status           = 'Fail'
                 CheckId          = 'ENTRA-ADMIN-004'
@@ -866,7 +877,7 @@ try {
             $settingParams = @{
                 Category         = 'Admin Accounts'
                 Setting          = 'Admin MFA Method Strength'
-                CurrentValue     = "$($adminsWithoutPhishRes.Count) admin(s) without phishing-resistant MFA: $names$coverageNote"
+                CurrentValue     = "$($adminsWithoutPhishRes.Count) admin(s) without phishing-resistant MFA: $names$coverageNote$disabledNote"
                 RecommendedValue = 'All admins use phishing-resistant MFA'
                 Status           = 'Warning'
                 CheckId          = 'ENTRA-ADMIN-004'
@@ -878,7 +889,7 @@ try {
             $settingParams = @{
                 Category         = 'Admin Accounts'
                 Setting          = 'Admin MFA Method Strength'
-                CurrentValue     = "$($adminMfa.Count) of $($adminList.Count) admin(s) evaluated; $($notInReport.Count) not in the MFA registration report: $missingNames"
+                CurrentValue     = "$($adminMfa.Count) of $($adminList.Count) admin(s) evaluated; $($notInReport.Count) not in the MFA registration report: $missingNames$disabledNote"
                 RecommendedValue = 'All admins use phishing-resistant MFA'
                 Status           = 'Review'
                 CheckId          = 'ENTRA-ADMIN-004'
@@ -890,7 +901,7 @@ try {
             $settingParams = @{
                 Category         = 'Admin Accounts'
                 Setting          = 'Admin MFA Method Strength'
-                CurrentValue     = "All $($adminMfa.Count) admin(s) have phishing-resistant MFA"
+                CurrentValue     = "All $($adminMfa.Count) admin(s) have phishing-resistant MFA$disabledNote"
                 RecommendedValue = 'All admins use phishing-resistant MFA'
                 Status           = 'Pass'
                 CheckId          = 'ENTRA-ADMIN-004'
@@ -904,7 +915,7 @@ try {
         # role could not be read, not that no admin lacks MFA (#1048).
         $gapParams = @{
             Source             = 'Global Administrator role members'
-            Reason             = 'the role returned no members'
+            Reason             = if ($disabledAdmins.Count -gt 0) { 'the role holds only disabled accounts' } else { 'the role returned no members' }
             CheckId            = @('ENTRA-ADMIN-004')
             Category           = 'Admin Accounts'
             SettingName        = @{ 'ENTRA-ADMIN-004' = 'Admin MFA Method Strength' }

@@ -29,6 +29,20 @@ Describe 'Assessment inventory' {
         Build-ReportDataJson -SectionData $sample | Should -Not -Match 'reportExtras|private@example.test'
     }
 
+    It 'S02 rates registration over accounts that can do MFA only' {
+        $sample = @{
+            mfa = @(
+                [pscustomobject]@{ IsMfaRegistered = 'True'; MfaScope = 'Included' }
+                [pscustomobject]@{ IsMfaRegistered = 'False'; MfaScope = 'Included' }
+                [pscustomobject]@{ IsMfaRegistered = 'False'; MfaScope = 'Excluded'; MfaScopeReason = 'Disabled account' }
+            )
+        }
+        $data = (Build-ReportDataJson -SectionData $sample -IncludeReportExtras).Substring('window.REPORT_DATA = '.Length).TrimEnd(';') | ConvertFrom-Json
+        $data.reportExtras.inventory.registration.IsMfaRegistered.yes | Should -Be 1
+        $data.reportExtras.inventory.registration.IsMfaRegistered.known | Should -Be 2
+        $data.reportExtras.inventory.registration.IsMfaRegistered.unknown | Should -Be 0
+    }
+
     It 'D04 emits no registration or directory claims for an empty collection' {
         Build-ReportDataJson -IncludeReportExtras | Should -Not -Match '"inventory"'
     }
