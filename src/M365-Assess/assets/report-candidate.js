@@ -1853,6 +1853,7 @@ function AssessmentInspector({
     className: "muted"
   }, "Empty") : value)))) : /*#__PURE__*/React.createElement("p", null, "The source reference is recorded. Open the verified table to review the original fields."));
 }
+const sourceBatch = 500;
 function AssessmentTable({
   model,
   route,
@@ -1887,14 +1888,30 @@ function AssessmentTable({
     sort,
     descending
   }), [rows, query, column, sort, descending]);
-  const size = 15;
-  const target = ordinal && results.findIndex(r => r.ordinal === ordinal);
-  const page = ordinal && target >= 0 ? Math.floor(target / size) : Math.min(Math.max(0, Math.ceil(results.length / size) - 1), route.page || 0);
+  // One CSV is shown at a time, so every matching record is listed in a single scroll area.
+  // Rows mount in batches as the reader scrolls so very large sources stay responsive.
+  const [mounted, setMounted] = React.useState(sourceBatch);
+  React.useEffect(() => setMounted(sourceBatch), [results]);
+  const target = ordinal ? results.findIndex(r => r.ordinal === ordinal) : -1;
+  const count = Math.min(results.length, Math.max(mounted, target + 1));
+  const more = () => setMounted(Math.min(results.length, count + sourceBatch));
+  const region = React.useRef(null),
+    sentinel = React.useRef(null);
+  React.useEffect(() => {
+    const node = sentinel.current;
+    if (!node || typeof IntersectionObserver !== 'function') return;
+    const observer = new IntersectionObserver(entries => entries.some(e => e.isIntersecting) && more(), {
+      root: region.current,
+      rootMargin: '600px 0px'
+    });
+    observer.observe(node);
+    return () => observer.disconnect();
+  });
   function update(patch) {
     navigate('assessment', {
       ...route,
       sourceId,
-      page: 0,
+      page: undefined,
       ordinal: undefined,
       ...patch
     }, true);
@@ -1943,9 +1960,7 @@ function AssessmentTable({
     rows,
     openFinding,
     copyText,
-    dismiss: () => update({
-      page
-    })
+    dismiss: () => update({})
   }) : /*#__PURE__*/React.createElement("p", {
     role: "alert"
   }, "This record cannot be resolved against the source catalog.")), rows && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
@@ -1990,17 +2005,17 @@ function AssessmentTable({
     checked: shown.includes(i),
     disabled: shown.length === 1 && shown.includes(i),
     onChange: () => update({
-      page,
       hidden: all.filter(k => k === i ? shown.includes(k) : !shown.includes(k))
     })
   }), i + 1, " · ", name)))), /*#__PURE__*/React.createElement("p", {
     className: "muted",
     "aria-live": "polite"
-  }, results.length, " of ", rows.length, " records · Export includes every column across all matching pages."), /*#__PURE__*/React.createElement("div", {
-    className: "table-wrap assess-table",
+  }, results.length, " of ", rows.length, " records · Export includes every column across all matching records."), /*#__PURE__*/React.createElement("div", {
+    className: "table-wrap assess-table assess-source",
     role: "region",
     "aria-label": "Source table",
-    tabIndex: 0
+    tabIndex: 0,
+    ref: region
   }, /*#__PURE__*/React.createElement("table", null, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, /*#__PURE__*/React.createElement("th", {
     scope: "col"
   }, "Record"), shown.map(i => /*#__PURE__*/React.createElement("th", {
@@ -2013,7 +2028,7 @@ function AssessmentTable({
       sort: i,
       descending: sort === i && !descending
     })
-  }, headers[i] || 'Column ' + (i + 1), " ", sort === i ? descending ? '↓' : '↑' : '↕'))))), /*#__PURE__*/React.createElement("tbody", null, results.slice(page * size, (page + 1) * size).map(({
+  }, headers[i] || 'Column ' + (i + 1), " ", sort === i ? descending ? '↓' : '↑' : '↕'))))), /*#__PURE__*/React.createElement("tbody", null, results.slice(0, count).map(({
     cells,
     ordinal: n
   }) => /*#__PURE__*/React.createElement("tr", {
@@ -2025,19 +2040,15 @@ function AssessmentTable({
     className: "shell-link",
     "aria-label": 'Inspect record ' + n,
     onClick: () => update({
-      page,
       ordinal: n
     })
   }, "#", n)), shown.map(i => /*#__PURE__*/React.createElement("td", {
     key: i
-  }, cells[i]?.length > 120 ? cells[i].slice(0, 120) + '…' : cells[i]))))))), /*#__PURE__*/React.createElement(AssessmentPager, {
-    length: results.length,
-    page,
-    size,
-    onPage: page => update({
-      page
-    })
-  })));
+  }, cells[i]?.length > 120 ? cells[i].slice(0, 120) + '…' : cells[i])))))), count < results.length && /*#__PURE__*/React.createElement("button", {
+    className: "shell-link assess-more",
+    ref: sentinel,
+    onClick: more
+  }, "Showing ", count, " of ", results.length, " · Load more records"))));
 }
 function AssessmentSources(props) {
   const {
