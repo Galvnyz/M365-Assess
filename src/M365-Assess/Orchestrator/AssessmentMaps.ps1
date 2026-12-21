@@ -36,7 +36,7 @@ $sectionScopeMap = @{
     'PowerBI'       = @()
     'PowerPlatform' = @()
     'Hybrid'           = @('Organization.Read.All', 'Domain.Read.All')
-    'Inventory'        = @('Group.Read.All', 'Team.ReadBasic.All', 'TeamMember.Read.All', 'Channel.ReadBasic.All', 'Reports.Read.All', 'Sites.Read.All', 'User.Read.All')
+    'Inventory'        = @('Group.Read.All', 'Team.ReadBasic.All', 'TeamMember.Read.All', 'Channel.ReadBasic.All', 'Reports.Read.All', 'Sites.Read.All', 'User.Read.All', 'AuditLog.Read.All', 'Organization.Read.All')
     'ActiveDirectory'  = @()
     'SOC2'             = @('Policy.Read.All', 'RoleManagement.Read.Directory', 'SecurityEvents.Read.All', 'SecurityAlert.Read.All', 'AuditLog.Read.All', 'User.Read.All', 'Reports.Read.All', 'Directory.Read.All')
     'ValueOpportunity' = @('Organization.Read.All')
@@ -149,6 +149,7 @@ $collectorMap = [ordered]@{
         @{ Name = '23-Hybrid-Sync'; Script = 'ActiveDirectory\Get-HybridSyncReport.ps1'; Label = 'Hybrid Sync' }
     )
     'Inventory' = @(
+        @{ Name = '27-User-Inventory';       Script = 'Inventory\Get-UserInventory.ps1';       Label = 'User Inventory';       RequiredServices = @('Graph') }
         @{ Name = '11c-Mailbox-Permissions'; Script = 'Exchange-Online\Get-MailboxPermissionReport.ps1'; Label = 'Mailbox Permissions'; RequiredServices = @('ExchangeOnline') }
         @{ Name = '28-Mailbox-Inventory';    Script = 'Inventory\Get-MailboxInventory.ps1';    Label = 'Mailbox Inventory';    RequiredServices = @('ExchangeOnline') }
         @{ Name = '29-Group-Inventory';      Script = 'Inventory\Get-GroupInventory.ps1';      Label = 'Group Inventory';      RequiredServices = @('ExchangeOnline') }

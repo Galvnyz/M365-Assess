@@ -40,10 +40,12 @@ function Get-ReviewKey([string]$Value) {
 # here, so each call counts and sensitive continuation URLs never reach diagnostics.
 function Read-ReviewGraph([string]$Uri) {
     for ($attempt = 1; ; $attempt++) {
+        if ($budget.Stop) { throw $budget.Stop }
         if ($budget.Clock.Elapsed.TotalSeconds -ge $MaxSeconds) { $budget.Stop = 'TimeLimit' }
         if ($budget.Requests -ge $MaxRequests) { $budget.Stop = 'RequestLimit' }
         if ($budget.Stop) { throw $budget.Stop }
-        if ((Get-MgContext -ErrorAction Stop).TenantId -ne $TenantId) {
+        try { $activeTenant = (Get-MgContext -ErrorAction Stop).TenantId } catch { $activeTenant = $null }
+        if ($activeTenant -ne $TenantId) {
             $budget.Stop = 'TenantChanged'
             throw 'TenantChanged'
         }
@@ -59,12 +61,19 @@ function Read-ReviewGraph([string]$Uri) {
                 if ($_.Exception.Response.StatusCode -eq 403 -or $_.Exception.ResponseStatusCode -eq 403 -or $_.Exception.Message -match '\b403\b') { throw 'AccessDenied' }
                 throw 'RequestFailed'
             }
+            # Starting a fresh batch must never bypass service backoff.
+            $throttled = $_.Exception.Response.StatusCode -eq 429 -or $_.Exception.Message -match 'TooManyRequests|throttl|\b429\b'
             if ($attempt -ge 3) {
-                if ($_.Exception.Response.StatusCode -eq 429 -or $_.Exception.Message -match '\b429\b') { $budget.Stop = 'Throttled'; throw 'Throttled' }
+                if ($throttled) { $budget.Stop = 'Throttled'; throw 'Throttled' }
                 throw 'ServiceFailure'
             }
-            if ($budget.Requests -ge $MaxRequests) { $budget.Stop = 'RequestLimit'; throw 'RequestLimit' }
-            if ($budget.Clock.Elapsed.TotalSeconds + $delay -ge $MaxSeconds) { $budget.Stop = 'TimeLimit'; throw 'TimeLimit' }
+            if ($budget.Requests -ge $MaxRequests -or $budget.Clock.Elapsed.TotalSeconds + $delay -ge $MaxSeconds) {
+                # Keep the local cap visible while preventing a later batch
+                # from starting before the requested Retry-After interval.
+                $budget.RetryBlocked = if ($throttled) { 'Throttled' } else { 'ServiceFailure' }
+                $budget.Stop = if ($budget.Requests -ge $MaxRequests) { 'RequestLimit' } else { 'TimeLimit' }
+                throw $budget.Stop
+            }
             Start-Sleep -Seconds $delay
         }
     }

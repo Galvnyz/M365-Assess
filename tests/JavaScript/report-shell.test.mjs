@@ -66,7 +66,7 @@ test('N01 moves offline, searches by keyboard and restores the launching control
   assert.equal(get('script[src], link[rel=stylesheet]'), null);
   assert.equal(d.documentElement.lang,'en');
   assert.deepEqual([...d.querySelectorAll('nav a')].map(a => a.textContent),
-    ['Briefing','Actions','Explore','Conditional Access','SharePoint','Compliance','Changes','Details']);
+    ['Briefing','Actions','Explore','Conditional Access','SharePoint','Inventory','Compliance','Changes','Details']);
   const launch = get('[aria-label="Search the report"]');
   launch.focus();
   key('/');
