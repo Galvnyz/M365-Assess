@@ -25,11 +25,39 @@ const ReportBriefing = (() => {
     const hits = rows.filter(r => ['Fail','Warning'].includes(r.status));
     const clean = rows.filter(r => r.status === 'Pass').length;
     const unavailable = rows.length - hits.length - clean;
-    const collectors = model.collection.collectors.filter(c => c.Section === 'Compromise');
+    const collectors = model.collection.collectors.filter(c => c?.Section === 'Compromise');
     const partial = collectors.some(c => c.Status !== 'Complete' || c.Error);
     const state = hits.length ? 'detected' : !rows.length && !collectors.length ? 'absent'
       : !rows.length || unavailable || partial ? 'inconclusive' : 'clear';
     return {state, hits, clean, unavailable, rows, partial};
+  }
+  // Shared with the public brief. Use fixed workload names only, never the
+  // supplied collector name, section or error. DNS may succeed without EXO.
+  const sourceNames = new Map([
+    ['Mailbox Summary','Exchange Online'], ['Mail Flow','Exchange Online'],
+    ['EXO Email Policies','Exchange Online'], ['EXO Security Config','Exchange Online'],
+    ['DNS Security Config','Email DNS'], ['DNS Email Authentication','Email DNS'],
+    ['Defender Policies','Defender policies'], ['Defender Security Config','Defender policies'],
+    ['DLP Policies','Data loss prevention'], ['Compliance Security Config','Purview'],
+    ['Purview Retention Config','Purview'], ['SharePoint Security Config','SharePoint'],
+    ['Teams Security Config','Teams'], ['Forms Security Config','Forms'],
+  ]);
+  const sectionNames = new Map([
+    ['Tenant','Tenant'], ['Identity','Identity'], ['Licensing','Licensing'], ['Email','Email'],
+    ['Intune','Intune'], ['Security','Security'], ['Collaboration','Collaboration'],
+    ['PowerBI','Power BI'], ['PowerPlatform','Power Platform'], ['Hybrid','Hybrid identity'],
+    ['Inventory','Inventory'], ['ActiveDirectory','Active Directory'], ['SOC2','SOC 2'],
+    ['ValueOpportunity','License use'], ['Compromise','Compromise investigation'],
+  ]);
+  function collectorGaps(collectors) {
+    const groups = new Map([['Skipped','skipped'], ['Failed','failed'], ['Partial','partial'], ['Other','with other issues']]);
+    const rows = collectors.filter(c => c?.Status !== 'Complete' || c.Error);
+    return [...groups].flatMap(([key, label]) => {
+      const affected = rows.filter(c => (groups.has(c?.Status) ? c.Status : 'Other') === key);
+      if (!affected.length) return [];
+      const areas = new Set(affected.map(c => sourceNames.get(c?.Collector) || sectionNames.get(c?.Section) || 'Other sources'));
+      return [affected.length + ' ' + label + ' (' + [...areas].join(', ') + ')'];
+    }).join(' · ');
   }
   function project(model) {
     const rows = model.findings;
@@ -46,7 +74,7 @@ const ReportBriefing = (() => {
     const after = order.map((group,i) => order.slice(i+1).find(next => !next.pinned));
     return {
       lane, selected, hidden: model.open.length - visible.length,
-      priorities, after, hunt: hunt(model),
+      priorities, after, hunt: hunt(model), collectorGaps: collectorGaps(model.collection.collectors),
       critical: rankedGroups.flatMap(group => group.rows.filter(row => row.severity === 'critical')),
       observed: rows.filter(r => ['Fail','Warning','Pass'].includes(r.status)),
       readiness: rows.filter(r => ['Fail','Warning','Pass','Review'].includes(r.status)),
@@ -87,8 +115,8 @@ function BriefWork({selected, lane, openFinding}) {
   const chart = useRef(null);
   const list = useRef(null);
   const [filter, setFilter] = useState(null);
-  const scope = briefLanes[lane] + ' lane';
-  const totalLabel = selected.length === 1 ? 'Open check' : 'Total checks';
+  const scope = briefLanes[lane];
+  const totalLabel = selected.length === 1 ? 'Open check' : 'Open checks';
   const parts = [['Fail','Failed checks'], ['Warning','Warnings'], ['Review','Manual reviews']]
     .map(([status,label]) => ({status, label, rows:selected.filter(row => row.status === status)}));
   const active = filter === 'all' ? {label:'All open checks', rows:selected}
@@ -110,10 +138,10 @@ function BriefWork({selected, lane, openFinding}) {
   let offset = 0;
   return <>
     <section className="brief-counts" ref={chart} aria-labelledby="brief-work-title">
-      <h2 className="eyebrow" id="brief-work-title">{scope} · All priorities</h2>
+      <h2 className="eyebrow" id="brief-work-title">{({now:'Needs attention now',soon:'Plan for next',later:'Schedule for later'})[lane]}</h2>
       <div className="brief-chart">
         <button className="brief-ring" aria-describedby="brief-work-title" {...control('all')}
-          title={'View all open checks in the ' + scope}>
+          title={'View open checks · ' + scope}>
           <strong>{selected.length}</strong>{' '}
           <span>{totalLabel}</span>
         </button>
@@ -148,6 +176,41 @@ function BriefWork({selected, lane, openFinding}) {
   </>;
 }
 
+function AssessmentSnapshot({model, stats, inspect, show, navigate}) {
+  const {total, counts, scored, observed, readiness, unassessed, other} = model.totals;
+  const reasons = [['Unknown','unknown'],['Skipped','skipped'],['NotLicensed','not licensed'],['NotApplicable','not applicable']]
+    .filter(([key]) => counts[key]).map(([key, label]) => counts[key] + ' ' + label);
+  return <section className="brief-snapshot" aria-label="Assessment overview">
+    <div className="brief-heading">
+      <h2>Assessment overview</h2>
+      <button className="shell-link" onClick={() => show('scores')}>Scope and scores <ShellIcon name="forward"/></button>
+    </div>
+    <div className="brief-strip">
+      <button onClick={() => inspect('All assessment results',model.findings)}>
+        <span>Configuration checks</span><strong>{total}</strong>
+        <small>{counts.Info ? counts.Info + ' for information only' : 'All recorded results'}{other ? ' · ' + other + ' other' : ''}</small>
+      </button>
+      <button onClick={() => inspect('Observed pass rate',stats.observed)}>
+        <span>Observed pass rate</span><strong>{briefPercent(observed)}</strong>
+        <small>{scored ? counts.Pass + ' of ' + scored + ' scored checks passed' : 'No scored checks'}</small>
+      </button>
+      <button onClick={() => inspect('Pass rate with reviews',stats.readiness)}>
+        <span>Pass rate with reviews</span><strong>{briefPercent(readiness)}</strong>
+        <small>{readiness.denominator ? counts.Pass + ' of ' + readiness.denominator + ' passed · ' +
+          counts.Review + (counts.Review === 1 ? ' manual review' : ' manual reviews') : 'No eligible checks'}</small>
+      </button>
+      <button onClick={() => inspect('Unassessed checks',stats.unassessed)}>
+        <span>Unassessed</span><strong>{unassessed}</strong>
+        <small>{reasons.join(' · ') || 'No checks in this category'}</small>
+      </button>
+    </div>
+    {stats.collectorGaps && <div className="brief-coverage">
+      <p><strong>Incomplete collectors</strong> · {stats.collectorGaps}</p>
+      <button className="shell-link" onClick={() => navigate('assessment',{tab:'collection'})}>View collector details <ShellIcon name="forward"/></button>
+    </div>}
+  </section>;
+}
+
 function Briefing({model, route, navigate, openFinding, overrides}) {
   const showCard = key => !overrides.hiddenElements.includes(key);
   const stats = useMemo(() => ReportBriefing.project(model), [model]);
@@ -164,8 +227,8 @@ function Briefing({model, route, navigate, openFinding, overrides}) {
   if (panel === 'scores') return <BriefScores {...{model, stats, inspect, navigate, route, showCard}}/>;
   if (panel === 'areas') return <BriefAreas {...{model, inspect, showCard}}/>;
   if (panel === 'critical') return <section id="critical-exposure" className="brief-detail">
-    <h1>Critical exposure checks</h1>
-    <p>This curated set includes passing and unassessed checks at every severity.</p>
+    <h1>Critical exposure checklist</h1>
+    <p>These selected safeguards include all results, even checks that passed or could not be assessed. Severity varies by check.</p>
     <ResultIndex {...{rows:exposure, route, navigate, openFinding}}/>
   </section>;
   const lead = priorities[0];
@@ -174,6 +237,7 @@ function Briefing({model, route, navigate, openFinding, overrides}) {
     : 'Review ' + lead.ids.length + ' ' + (lead.grouped ? lead.label.toLowerCase() : 'related') + ' checks';
   const incomplete = collection.state !== 'Complete';
   const priorityId = lead && showCard('briefing-actions') ? 'brief-first-priority' : undefined;
+  const openCount = model.open.length - hidden;
   function review() {
     if (!lead) return navigate('assessment',{tab:'collection'});
     // A customized report can hide First priorities while keeping the recommendation.
@@ -195,13 +259,12 @@ function Briefing({model, route, navigate, openFinding, overrides}) {
       <button className="shell-link" onClick={() => show('hunt')}>Review indicators <ShellIcon name="forward"/></button>
     </div>}
     {!showCard('briefing-verdict') && <h1>Executive briefing</h1>}
+    {showCard('briefing-stats') && totals.total > 0 && <AssessmentSnapshot {...{model,stats,inspect,show,navigate}}/>}
     {showCard('briefing-verdict') && <div className="card brief-lead">
       <div className="brief-story">
         {lead ? <div className="brief-scope">
           <span className="eyebrow">Top priority</span>
-          <span>{lead.key === 'email-dns' ? briefCheckCount(lead.ids.length) + ' across all lanes'
-            : (selected.length === 1 ? 'Only open check' : lead.ids.length + ' of ' + selected.length + ' open checks') +
-            ' in the ' + briefLanes[lane] + ' lane'}</span>
+          <span>{briefCheckCount(lead.ids.length)} · {lead.breakdown}</span>
         </div> : <p className="eyebrow">Executive briefing</p>}
         <h1>{lead ? lead.headline : !totals.total ? 'No configuration checks recorded'
           : hidden ? 'All open work is hidden' : incomplete ? 'Review assessment coverage' : 'No configuration actions open'}</h1>
@@ -215,51 +278,31 @@ function Briefing({model, route, navigate, openFinding, overrides}) {
           <button className="btn primary" aria-controls={priorityId} onClick={review}>
             {reviewLabel} <ShellIcon name={priorityId ? 'down' : 'forward'}/>
           </button>
-          {totals.total > 0 && <button className="shell-link" onClick={() => navigate('actions')}>Open roadmap</button>}
+          {openCount > 0 && <button className="shell-link" onClick={() => navigate('actions',
+            Object.keys(briefLanes).every(id => ReportBriefing.laneVisible(overrides,id)) ? {} : {layout:'list'})}>
+            View action plan ({openCount} open) <ShellIcon name="forward" size={15}/>
+          </button>}
         </div>
       </div>
       {lane && <BriefWork key={lane} {...{selected, lane, openFinding}}/>}
     </div>}
     {hidden > 0 && <p>{briefCheckCount(hidden)} hidden from priorities. Scores include all observations.</p>}
     {priorityId && <section>
-      <div className="brief-heading"><h2>First priorities</h2>
+      <div className="brief-heading"><h2>Where to start</h2>
         <button className="shell-link" onClick={() => navigate('actions',{lane})}>View {briefLanes[lane]} list ({selected.length}) <ShellIcon name="forward"/></button>
       </div>
       <div className="brief-priorities">
         {priorities.map((group,i) => <BriefPriority key={group.key} group={group} id={i === 0 ? priorityId : undefined}
-          next={stats.after[i]} index={i} openFinding={openFinding}
-          credited={i === 0 && showCard('briefing-verdict')}/>)}
+          next={stats.after[i]} index={i} leadShown={showCard('briefing-verdict')} {...{openFinding,navigate}}/>)}
         {stats.critical.length > 0 && <BriefCritical key={lane} rows={stats.critical} {...{priorities,lane,openFinding}}/>}
       </div>
     </section>}
-    {showCard('briefing-stats') && <section>
-      <SpoEntry {...{model,navigate}}/>
-      <div className="brief-heading"><h2>Assessment results</h2>
-        <button className="shell-link" onClick={() => show('scores')}>Scope and scores <ShellIcon name="forward"/></button>
-      </div>
-      <div className="brief-strip">
-        <button onClick={() => inspect('All assessment results',model.findings)}>
-          <span>All results</span><strong>{totals.total}</strong><small>Configuration checks</small>
-        </button>
-        <button onClick={() => inspect('Observed pass rate',stats.observed)}>
-          <span>Observed pass rate</span><strong>{briefPercent(totals.observed)}</strong>
-          <small>{totals.scored ? totals.counts.Pass + ' of ' + totals.scored + ' scored checks passed' : 'No scored checks'}</small>
-        </button>
-        <button onClick={() => inspect('Compliance Readiness',stats.readiness)}>
-          <span>Compliance readiness</span><strong>{briefPercent(totals.readiness)}</strong>
-          <small>{totals.readiness.denominator ? totals.counts.Pass + ' of ' + totals.readiness.denominator + ' including manual reviews' : 'No eligible checks'}</small>
-        </button>
-        <button onClick={() => inspect('Unassessed checks',stats.unassessed)}>
-          <span>Unassessed</span><strong>{totals.unassessed}</strong>
-          <small>Excluded from both rates</small>
-        </button>
-      </div>
-    </section>}
+    {showCard('briefing-stats') && <SpoEntry {...{model,navigate}}/>}
     <div className="flex brief-links">
       {hunt.state === 'clear' && !showCard('briefing-indicators') && <button className="shell-link" onClick={() => show('hunt')}>Review indicators</button>}
-      {!showCard('briefing-stats') && <button className="shell-link" onClick={() => show('scores')}>Scope and scores</button>}
+      {(!showCard('briefing-stats') || !totals.total) && <button className="shell-link" onClick={() => show('scores')}>Scope and scores</button>}
       <button className="shell-link" onClick={() => show('areas')}>Areas and domains</button>
-      <button className="shell-link" onClick={() => show('critical')}>Critical exposure checks ({exposure.length})</button>
+      {exposure.length > 0 && <button className="shell-link" onClick={() => show('critical')}>Critical exposure checklist · All statuses ({exposure.length})</button>}
       {reportSections(model).pages.changes && <button className="shell-link" onClick={() => navigate('changes')}>Changes since baseline</button>}
     </div>
   </section>;

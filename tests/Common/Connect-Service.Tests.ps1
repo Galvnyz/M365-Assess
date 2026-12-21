@@ -95,6 +95,115 @@ Describe 'Connect-Service' {
         }
     }
 
+    Context 'Graph managed identity tenant verification' {
+        BeforeAll {
+            # Keep Graph fully offline and enforce the SDK's parameter sets.
+            function Connect-MgGraph {
+                [CmdletBinding(DefaultParameterSetName = 'Interactive')]
+                param(
+                    [Parameter(ParameterSetName = 'Identity')][switch]$Identity,
+                    [Parameter(ParameterSetName = 'Interactive')][string]$TenantId,
+                    [Parameter(ParameterSetName = 'Interactive')][string[]]$Scopes,
+                    [string]$Environment, [switch]$NoWelcome
+                )
+                $graphProbe.parameters = $PSBoundParameters
+            }
+            function Get-MgContext { $graphProbe.context }
+            function Invoke-MgGraphRequest {
+                param($Method, $Uri)
+                $graphProbe.request = "$Method $Uri"
+                if ($graphProbe.denied) { throw 'Organization.Read.All required' }
+                @{ value = @($graphProbe.org) }
+            }
+            function Disconnect-MgGraph {
+                $graphProbe.disconnects++
+                if ($graphProbe.disconnectError) { throw 'Cleanup failed' }
+            }
+            Mock Get-Module { @{ Name = 'Microsoft.Graph.Authentication' } }
+        }
+
+        BeforeEach {
+            $tenant = '11111111-1111-1111-1111-111111111111'
+            $graphProbe = @{
+                context = @{ TenantId = $tenant; AuthType = 'ManagedIdentity' }
+                org = @{ id = $tenant; verifiedDomains = @(@{ name = 'example.onmicrosoft.us' }, @{ name = 'example.org' }) }
+            }
+            $graphProbe.disconnects = 0
+        }
+
+        It 'uses the identity parameter set and checks the tenant GUID locally' {
+            & $script:scriptPath -Service Graph -ManagedIdentity -TenantId $tenant
+            $graphProbe.parameters.Identity | Should -BeTrue
+            $graphProbe.parameters.ContainsKey('TenantId') | Should -BeFalse
+            $graphProbe.request | Should -BeNullOrEmpty
+            $graphProbe.disconnects | Should -Be 0
+        }
+
+        It 'accepts an app-only session identified by a managed identity credential' {
+            $graphProbe.context = @{ TenantId = $tenant; AuthType = 'AppOnly'; TokenCredentialType = 'ManagedIdentity' }
+            & $script:scriptPath -Service Graph -ManagedIdentity -TenantId $tenant
+            $graphProbe.disconnects | Should -Be 0
+        }
+
+        It 'verifies <Domain> using the connected sovereign cloud' -ForEach @(
+            @{ Domain = 'EXAMPLE.ORG' }, @{ Domain = 'example.onmicrosoft.us' }
+        ) {
+            & $script:scriptPath -Service Graph -ManagedIdentity -TenantId $Domain -M365Environment gcchigh
+            $graphProbe.parameters.Environment | Should -Be 'USGov'
+            $graphProbe.request | Should -Be 'GET /v1.0/organization?$select=id,verifiedDomains'
+            $graphProbe.disconnects | Should -Be 0
+        }
+
+        It 'disconnects when <Target> is not the connected tenant' -ForEach @(
+            @{ Target = '22222222-2222-2222-2222-222222222222' },
+            @{ Target = 'other.onmicrosoft.us' },
+            @{ Target = '*.org' }
+        ) {
+            { & $script:scriptPath -Service Graph -ManagedIdentity -TenantId $Target } |
+                Should -Throw '*Could not verify managed identity*'
+            $graphProbe.disconnects | Should -Be 1
+        }
+
+        It 'rejects a matching domain from a different organization' {
+            $graphProbe.org.id = '22222222-2222-2222-2222-222222222222'
+            { & $script:scriptPath -Service Graph -ManagedIdentity -TenantId example.org } |
+                Should -Throw '*Could not verify managed identity*'
+            $graphProbe.disconnects | Should -Be 1
+        }
+
+        It 'disconnects when the organization lookup fails' {
+            $graphProbe.denied = $true
+            { & $script:scriptPath -Service Graph -ManagedIdentity -TenantId example.org } |
+                Should -Throw '*Organization.Read.All required*'
+            $graphProbe.disconnects | Should -Be 1
+        }
+
+        It 'disconnects on a missing or unrelated session (<AuthType>)' -ForEach @(
+            @{ AuthType = $null }, @{ AuthType = 'Delegated' }
+        ) {
+            $graphProbe.context = if ($AuthType) { @{ AuthType = $AuthType; TenantId = $tenant } }
+            { & $script:scriptPath -Service Graph -ManagedIdentity -TenantId $tenant } |
+                Should -Throw '*managed identity context*'
+            $graphProbe.disconnects | Should -Be 1
+        }
+
+        It 'reports cleanup failure without losing the original denial' {
+            $graphProbe.disconnectError = $true
+            { & $script:scriptPath -Service Graph -ManagedIdentity -TenantId other.example } |
+                Should -Throw '*Could not verify managed identity*Cleanup failed*'
+        }
+
+        It 'still allows an implicit tenant and passes explicit delegated tenants to the SDK' {
+            $graphProbe.context = $null
+            & $script:scriptPath -Service Graph -ManagedIdentity
+            $graphProbe.parameters.Identity | Should -BeTrue
+            & $script:scriptPath -Service Graph -TenantId $tenant
+            $graphProbe.parameters.TenantId | Should -Be $tenant
+            $graphProbe.request | Should -BeNullOrEmpty
+            $graphProbe.disconnects | Should -Be 0
+        }
+    }
+
     Context 'Power BI sovereign-cloud environment routing (#943)' {
         BeforeAll {
             # Define the stub UNCONDITIONALLY with the parameters the collector

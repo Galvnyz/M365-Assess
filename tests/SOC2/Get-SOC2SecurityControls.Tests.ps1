@@ -99,7 +99,7 @@ Describe 'Get-SOC2SecurityControls - Full Pass Scenario' {
                 return @{ id = ($Uri -split '/')[-1]; methodsRegistered = @('fido2SecurityKey', 'microsoftAuthenticatorPush') }
             }
 
-            # Audit logs (S-06 Graph fallback)
+            # Directory events alone must never pass S-06
             if ($Uri -match 'auditLogs/directoryAudits') {
                 return @{
                     value = @(
@@ -122,7 +122,7 @@ Describe 'Get-SOC2SecurityControls - Full Pass Scenario' {
             return @{ value = @() }
         }
 
-        # S-06: force EXO path to fail so Graph fallback is used
+        # S-06: directory events are insufficient when EXO is unavailable
         Mock Get-Command {
             param($Name, $ErrorAction)
             return $null
@@ -245,10 +245,10 @@ Describe 'Get-SOC2SecurityControls - Full Pass Scenario' {
         $check.TSCReference | Should -Be 'CC6.3'
     }
 
-    It 'S-06 UAL check passes via Graph fallback' {
+    It 'S-06 requires Exchange evidence even when the directory audit log is readable' {
         $check = $results | Where-Object { $_.ControlId -eq 'S-06' }
         $check | Should -Not -BeNullOrEmpty
-        $check.Status | Should -Be 'Pass'
+        $check.Status | Should -Be 'Review'
     }
 
     It 'S-07 Defender alerts check passes' {
@@ -341,6 +341,11 @@ Describe 'Get-SOC2SecurityControls - Fail Scenario' {
 
         . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
         . "$PSScriptRoot/../../src/M365-Assess/SOC2/Get-SOC2SecurityControls.ps1"
+    }
+
+    It 'reports empty detection and triage samples as unverified' {
+        ($results | Where-Object ControlId -eq 'S-07').Status | Should -Be 'Review'
+        ($results | Where-Object ControlId -eq 'S-08').Status | Should -Be 'Review'
     }
 
     It 'Still returns 8 controls in fail scenario' {
@@ -454,5 +459,42 @@ Describe 'Get-SOC2SecurityControls - S-04 admin missing from the registration re
         $check = $results | Where-Object { $_.ControlId -eq 'S-04' }
         $check.Status | Should -Be 'Review'
         $check.CurrentValue | Should -Be '1 of 2 Global Admins use phishing-resistant MFA (1 could not be read from the registration report)'
+    }
+}
+
+Describe 'SOC 2 authoritative audit and alert evidence' {
+    BeforeAll {
+        function Get-MgContext { @{ TenantId = 'offline' } }
+        function Invoke-MgGraphRequest {
+            param($Uri, $Method, $Headers, $Body, $OutputType, $ErrorAction)
+            if ($Uri -match 'alerts_v2') { return @{ value = $alertSample } }
+            return @{ value = @() }
+        }
+        . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
+        $collector = "$PSScriptRoot/../../src/M365-Assess/SOC2/Get-SOC2SecurityControls.ps1"
+    }
+
+    It 'uses the captured Exchange value <Flag> for S-06' -ForEach @(
+        @{Flag=$true; Expected='Pass'}
+        @{Flag=$false; Expected='Fail'}
+        @{Flag='False'; Expected='Review'}
+        @{Flag=$null; Expected='Review'}
+    ) {
+        $audit = [pscustomobject]@{ Enabled=$Flag; Source='Exchange Online'; CollectedAt='2026-01-10T00:00:00Z' }
+        $rows = & $collector -AuditConfigEvidence $audit -WarningAction SilentlyContinue
+        ($rows | Where-Object ControlId -eq 'S-06').Status | Should -Be $Expected
+    }
+
+    It 'counts only explicit triage states and keeps activity separate from triage' {
+        $alertSample = @(@{ id='1'; status='new' })
+        $rows = & $collector -AuditConfigEvidence @{Error='Unavailable'} -WarningAction SilentlyContinue
+        ($rows | Where-Object ControlId -eq 'S-07').Status | Should -Be 'Pass'
+        ($rows | Where-Object ControlId -eq 'S-08').Status | Should -Be 'Fail'
+        $alertSample += @{ id='2'; status='unknownFutureValue' }
+        $rows = & $collector -AuditConfigEvidence @{Error='Unavailable'} -WarningAction SilentlyContinue
+        ($rows | Where-Object ControlId -eq 'S-08').Status | Should -Be 'Review'
+        $alertSample += @{ id='3'; status='inProgress' }
+        $rows = & $collector -AuditConfigEvidence @{Error='Unavailable'} -WarningAction SilentlyContinue
+        ($rows | Where-Object ControlId -eq 'S-08').CurrentValue | Should -Match '^1 of 3'
     }
 }

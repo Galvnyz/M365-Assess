@@ -10,7 +10,7 @@ Describe 'Get-SOC2ConfidentialityControls - SPO Available' {
         function Get-SPOTenant { }
         function Get-Command { param($Name, $ErrorAction) }
         function Get-DlpCompliancePolicy { }
-        function Get-Label { }
+        function Get-LabelPolicy { }
         function Get-RetentionCompliancePolicy { }
         function Get-OrganizationConfig { }
 
@@ -38,10 +38,10 @@ Describe 'Get-SOC2ConfidentialityControls - SPO Available' {
         }
 
         # Sensitivity labels exist
-        Mock Get-Command { return $true } -ParameterFilter { $Name -eq 'Get-Label' }
-        Mock Get-Label {
+        Mock Get-Command { return $true } -ParameterFilter { $Name -eq 'Get-LabelPolicy' }
+        Mock Get-LabelPolicy {
             return @(
-                [PSCustomObject]@{ Name = 'Confidential'; ContentType = 'File, Email'; Disabled = $false }
+                [PSCustomObject]@{ Name = 'Publish labels'; Labels = @('Confidential'); Disabled = $false }
             )
         }
 
@@ -49,7 +49,7 @@ Describe 'Get-SOC2ConfidentialityControls - SPO Available' {
         Mock Get-Command { return $true } -ParameterFilter { $Name -eq 'Get-RetentionCompliancePolicy' }
         Mock Get-RetentionCompliancePolicy {
             return @(
-                [PSCustomObject]@{ Name = 'Default Retention'; Enabled = $true }
+                [PSCustomObject]@{ Name = 'Default Retention'; Enabled = $true; Mode = 'Enforce' }
             )
         }
 
@@ -102,7 +102,7 @@ Describe 'Get-SOC2ConfidentialityControls - SPO Not Available' {
         function Get-SPOTenant { }
         function Get-Command { param($Name, $ErrorAction) }
         function Get-DlpCompliancePolicy { }
-        function Get-Label { }
+        function Get-LabelPolicy { }
         function Get-RetentionCompliancePolicy { }
         function Get-OrganizationConfig { }
 
@@ -115,7 +115,7 @@ Describe 'Get-SOC2ConfidentialityControls - SPO Not Available' {
 
         # Other Purview commands not available
         Mock Get-Command { throw 'not found' } -ParameterFilter { $Name -eq 'Get-DlpCompliancePolicy' }
-        Mock Get-Command { throw 'not found' } -ParameterFilter { $Name -eq 'Get-Label' }
+        Mock Get-Command { throw 'not found' } -ParameterFilter { $Name -eq 'Get-LabelPolicy' }
         Mock Get-Command { throw 'not found' } -ParameterFilter { $Name -eq 'Get-RetentionCompliancePolicy' }
 
         Mock Invoke-MgGraphRequest { return @{ value = @() } }

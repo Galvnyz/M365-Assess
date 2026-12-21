@@ -46,6 +46,23 @@ test('X04 X05 Markdown includes risk, effective sequence and every linked contro
     'Expected: '+row.recommended,row.remediation,learn].join('\n'));
 });
 
+test('Passed and unknown checks keep configuration steps as background while failures lead with evidence', async t => {
+  for (const status of ['Pass','Unknown','Fail','Review']) {
+    const data = sample();
+    Object.assign(data.findings[0], {status, impact:'Impact text', rationale:'Background text'});
+    const {get,doc}=await candidate(t,data,check);
+    assert.equal(get('.ex-background').open,false);
+    assert.match(get('.ex-background').textContent,/Background text/);
+    assert.equal(get('.ex-detail dt').textContent,'Current');
+    assert.equal(get('.ex-guidance').closest('details') !== null,['Pass','Unknown'].includes(status));
+    const headings = [...doc.querySelectorAll('.ex-detail > section > h3')].map(el=>el.textContent);
+    if (status === 'Pass') assert.match(get('.ex-meaning').textContent,/passed/);
+    if (status === 'Unknown') assert.match(get('.ex-meaning').textContent,/too little evidence/);
+    if (status === 'Fail') assert.deepEqual(headings,['Why it matters','Recommended steps','References']);
+    if (status === 'Review') assert.ok(headings.includes('What to verify'));
+  }
+});
+
 test('X05 portal steps, inline, fenced and Run commands retain order and render as text', async t => {
   const {doc,get,wait} = await candidate(t,sample(),check);
   await wait(() => get('.ex-guidance'));

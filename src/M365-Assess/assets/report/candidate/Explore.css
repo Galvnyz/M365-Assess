@@ -40,6 +40,17 @@ th:last-child > .ex-resize {right:0}
 .ex-page [data-result=Pass],.ex-drawer [data-result=Pass] {color:var(--good)}
 .ex-page [data-result=Warning],.ex-drawer [data-result=Warning] {color:var(--warn)}
 .ex-page [data-result=Review],.ex-drawer [data-result=Review] {color:var(--review)}
+.ex-guide summary {color:var(--accent);font-size:.9rem}
+.ex-guide[open] {padding:var(--inset);border-radius:var(--radius);background:var(--panel);border:1px solid var(--rule)}
+.ex-guide p {margin-block:.6rem;max-width:80ch}
+.ex-guide dl {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(19rem,100%),1fr));gap:.75rem 1.5rem}
+.ex-guide dt {font-weight:650}
+.ex-guide dd {color:var(--sub);font-size:.9rem}
+.ex-results [data-col=severity],.ex-level {text-transform:capitalize}
+.ex-meaning {border-inline-start:3px solid var(--accent);padding-inline-start:12px}
+.ex-background {border-block:1px solid var(--rule)}
+.ex-background section {padding-block:var(--row)}
+.ex-background .ex-pairs>div:last-child {border:0}
 .ex-page mark {background:var(--highlight);color:var(--ink);text-decoration:underline}
 .ex-drawer {overflow-wrap:anywhere}
 .ex-drawer header {background:var(--soft);padding:1.25rem;border-radius:.7rem}

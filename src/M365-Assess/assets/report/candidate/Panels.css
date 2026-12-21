@@ -48,7 +48,8 @@ body:has(.shell-dialog[open]) { overflow: hidden }
 }
 @media (max-width: 52em) {
   .nav-layout nav { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 8px }
-  .nav-layout nav a { justify-content: center }
+  .nav-layout nav a { justify-content: center; text-align: center; min-height: 36px; padding: 5px 0 }
+  .nav-layout nav a[href="#conditional-access"] { grid-column: span 2 }
   .nav-layout { gap: 6px }
   .brand { font-size: .9rem; gap: 5px }
   .nav-layout kbd, .print-view span { display: none }
@@ -57,7 +58,8 @@ body:has(.shell-dialog[open]) { overflow: hidden }
   .print-view { padding: 8px }
   .card, .dialog-inner, .drawer .index-page { padding: 16px }
   .dialog-close { inset: 8px 7px auto auto }
-  .report-context { margin: 18px 0 }
+  .report-context { margin: 12px 0; gap: 4px 12px }
+  .report-context .flex { row-gap: 5px }
   h1 { font-size: 1.8rem }
 }
 @media (max-width: 26em) {
@@ -88,3 +90,4 @@ body:has(.shell-dialog[open]) { overflow: hidden }
   .table-wrap { overflow: visible }
   .card, .result-line, tr { break-inside: avoid }
 }
+.collector-diagnostic pre {white-space:pre-wrap;overflow-wrap:anywhere;max-height:18rem;overflow:auto;font-size:.875rem}

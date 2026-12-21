@@ -2,6 +2,7 @@
 // visibility/lane choices are distinct, even when a working copy is reopened.
 const ReportModel = (() => {
   const statuses = ['Pass', 'Fail', 'Warning', 'Review', 'Info', 'Skipped', 'Unknown', 'NotApplicable', 'NotLicensed'];
+  const statusLabel = status => status === 'NotApplicable' ? 'Not applicable' : status === 'NotLicensed' ? 'Not licensed' : status;
   const lanes = ['now', 'soon', 'later'];
   // The sections a default run covers, in Invoke-M365Assessment's -Section order.
   const standardSections = {Tenant:'Tenant', Identity:'Identity', Licensing:'Licensing', Email:'Email', Intune:'Intune',
@@ -245,5 +246,5 @@ const ReportModel = (() => {
     });
   }
 
-  return Object.freeze({ create, summarize, decisionTime });
+  return Object.freeze({ create, summarize, decisionTime, statusLabel });
 })();

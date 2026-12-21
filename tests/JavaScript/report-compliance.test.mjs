@@ -171,7 +171,7 @@ test('C01 · manage, compare, remove, clear and restore frameworks in the candid
   click('Clear selection');
   assert.match(document.body.textContent, /Choose a framework/);
   click('Reset');
-  assert.ok(document.body.textContent.includes('1 of 3 scored'));
+  assert.ok(document.body.textContent.includes('1 of 3 passed'));
   assert.equal(document.querySelector('.cmp-pick select').value, cis);
 });
 

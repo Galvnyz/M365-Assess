@@ -78,3 +78,21 @@ Describe 'Copilot policy settings delegated scope' {
         $missing | Should -BeNullOrEmpty -Because 'Grant-M365AssessConsent must add every scope the assessment requires'
     }
 }
+
+
+Describe 'Application permission coverage by section' {
+    BeforeAll { . "$PSScriptRoot/../../src/M365-Assess/Setup/PermissionDefinitions.ps1" }
+    It 'keeps each Graph section in sync, excluding the delegated-only Copilot policy' {
+        foreach ($section in $script:maps.SectionServiceMap.Keys) {
+            $expected = @($script:maps.SectionScopeMap[$section] | Where-Object { $_ -and $_ -ne 'CopilotPolicySettings.Read' } | Sort-Object -Unique)
+            $actual = @($script:RequiredGraphPermissions | Where-Object { $section -in ($_.Sections -split ', *') } | ForEach-Object { $_.Name } | Sort-Object)
+            ($actual -join ',') | Should -Be ($expected -join ',') -Because "the $section section uses those Graph permissions"
+        }
+    }
+    It 'keeps both PowerShell resources aligned with the selected services' {
+        foreach ($grant in $script:RequiredServicePermissions) {
+            $sections = @($script:maps.SectionServiceMap.Keys | Where-Object { $grant.Service -in $script:maps.SectionServiceMap[$_] } | Sort-Object)
+            ($grant.Sections -split ', *' | Sort-Object) | Should -Be $sections
+        }
+    }
+}

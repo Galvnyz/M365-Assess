@@ -1,4 +1,10 @@
 BeforeAll {
+    # Keep the permission tests offline, including hosts with a signed-in SDK.
+    function Get-MgContext { throw 'Unexpected Graph context lookup' }
+    function Get-MgServicePrincipal { param($Filter, $Top, $Property) throw 'Unexpected service principal lookup' }
+    function Get-MgServicePrincipalAppRoleAssignment { param($ServicePrincipalId, [switch]$All) throw 'Unexpected grant lookup' }
+    function Invoke-MgGraphRequest { param($Method, $Uri) throw 'Unexpected Graph request' }
+
     function global:Write-AssessmentLog {
         param(
             [string]$Level,
@@ -149,9 +155,7 @@ Describe 'Test-GraphPermissions' {
         }
 
         It 'should hand off to app-role validation and not throw' {
-            # With no Get-MgServicePrincipal mock, the validator catches the
-            # command-not-found and emits the structured "could not verify"
-            # warning per the AC.
+            # An unavailable service principal lookup should produce a warning.
             {
                 Test-GraphPermissions `
                     -RequiredScopes @('User.Read.All') `
@@ -288,18 +292,10 @@ Describe 'Test-GraphPermissions' {
 
 Describe 'Test-AssessmentAppDirectoryRoles' {
     BeforeAll {
-        if (-not (Get-Command -Name Invoke-MgGraphRequest -ErrorAction SilentlyContinue)) {
-            function global:Invoke-MgGraphRequest { param($Method, $Uri, $Body, $OutputType) }
-            $script:definedInvokeStub = $true
-        }
         $script:appOnlyContext = [PSCustomObject]@{ AuthType = 'AppOnly'; ClientId = 'assessor-app-id'; Scopes = @('User.Read.All') }
         $script:globalReader   = 'f2ef992c-3afb-46b9-b7cf-a126ee74c451'
         $script:securityReader = '5d6b6bb7-de71-4623-b4af-96380a352509'
         $script:globalAdmin    = '62e90394-69f5-4237-9190-012177145e10'
-    }
-
-    AfterAll {
-        if ($script:definedInvokeStub) { Remove-Item Function:\Invoke-MgGraphRequest -ErrorAction SilentlyContinue }
     }
 
     BeforeEach {
@@ -395,5 +391,232 @@ Describe 'Test-AssessmentAppDirectoryRoles' {
         Test-GraphPermissions -RequiredScopes @('User.Read.All') -SectionScopeMap @{ Email = @(); Identity = @('User.Read.All') } -ActiveSections @('Identity', 'Email')
         $global:AssessmentLogCalls | Where-Object { $_.Message -match 'missing Entra role' } | Should -Not -BeNullOrEmpty
         $global:AssessmentLogCalls | Where-Object { $_.Message -match 'Graph scope validation passed' } | Should -Not -BeNullOrEmpty
+    }
+}
+
+
+Describe 'App-only permission preflight across services' {
+    BeforeAll {
+        $script:exoId = 'dc50a0fb-09a3-484d-be87-e023b12c6440'
+        $script:ippsId = '455e5cd2-84e8-4751-8344-5672145dfa17'
+        function Read-PreflightResult {
+            Get-Content -LiteralPath (Join-Path $TestDrive '_PermissionDeficits.json') -Raw | ConvertFrom-Json
+        }
+    }
+    BeforeEach {
+        $global:AssessmentLogCalls = @()
+        $script:params = @{
+            ActiveSections = @('Email', 'Security', 'Identity')
+            RequiredScopes = @('User.Read.All', 'CopilotPolicySettings.Read')
+            SectionScopeMap = @{ Identity = @('User.Read.All', 'CopilotPolicySettings.Read'); Security = @(); Email = @() }
+            OutputFolder = $TestDrive
+        }
+        $script:context = [pscustomobject]@{ ClientId = 'assessment'; AuthType = 'AppOnly'; Scopes = @('User.Read.All') }
+        $script:assignments = @(
+            @{ ResourceId = 'graph'; AppRoleId = 'user' }
+            @{ ResourceId = 'exo'; AppRoleId = $script:exoId }
+            @{ ResourceId = 'ipps'; AppRoleId = $script:ippsId }
+        )
+        $script:readers = @(
+            @{ roleDefinitionId = 'f2ef992c-3afb-46b9-b7cf-a126ee74c451'; directoryScopeId = '/' }
+            @{ roleDefinitionId = '5d6b6bb7-de71-4623-b4af-96380a352509'; directoryScopeId = '/' }
+        )
+        Mock Get-MgContext { $script:context }
+        Mock Invoke-MgGraphRequest {
+            if ($Uri -like '*servicePrincipals(appId=*') { return @{ id = 'app-sp' } }
+            return @{ value = $script:readers }
+        }
+        Mock Get-MgServicePrincipal {
+            switch ($Filter) {
+                "appId eq 'assessment'" { return @{ Id = 'app-sp' } }
+                "appId eq '00000003-0000-0000-c000-000000000000'" {
+                    return @{ Id = 'graph'; AppRoles = @(
+                        @{ Id = 'user'; Value = 'User.Read.All'; IsEnabled = $true }
+                        @{ Id = 'groups'; Value = 'Group.Read.All'; IsEnabled = $true }
+                    ) }
+                }
+                "appId eq '00000002-0000-0ff1-ce00-000000000000'" {
+                    return @{ Id = 'exo'; AppRoles = @(@{ Id = $script:exoId; Value = 'Exchange.ManageAsApp'; IsEnabled = $true; AllowedMemberTypes = @('Application') }) }
+                }
+                "appId eq '00000007-0000-0ff1-ce00-000000000000'" {
+                    return @{ Id = 'ipps'; AppRoles = @(@{ Id = $script:ippsId; Value = 'Exchange.ManageAsApp'; IsEnabled = $true; AllowedMemberTypes = @('Application') }) }
+                }
+                default { throw "Unrecognized filter: $Filter" }
+            }
+        }
+        Mock Get-MgServicePrincipalAppRoleAssignment { $script:assignments }
+    }
+
+    It 'saves missing reader roles by section even if all Graph and other API roles passed' {
+        $script:readers = @()
+        $issues = [System.Collections.Generic.List[PSCustomObject]]::new()
+        Test-GraphPermissions @params -IssueList $issues
+        $issues.Count | Should -Be 1
+        $issues[0].ErrorMessage | Should -Match 'Global Reader.*Security Reader'
+        $issues[0].Action | Should -Match 'Grant-M365AssessConsent'
+        $data = Read-PreflightResult
+        $data.missing | Should -BeNullOrEmpty
+        $data.sections.Security.roles.missing | Should -Be @('Global Reader', 'Security Reader')
+        $data.sections.Email.roles.missing | Should -Be @('Global Reader')
+        $data.sections.Security.ok | Should -BeFalse
+        $data.sections.Identity.ok | Should -BeTrue
+        $data.sections.Identity.required | Should -Be @('User.Read.All')
+        $global:AssessmentLogCalls.Message | Should -Contain 'Security - Missing - Entra / Global Reader, Entra / Security Reader'
+        $global:AssessmentLogCalls.Message -match 'Grant-M365AssessConsent' | Should -Not -BeNullOrEmpty
+        $global:AssessmentLogCalls.Message -match 'Permission preflight passed' | Should -BeNullOrEmpty
+    }
+
+    It 'requires both the resource and the role ID even if the token contains Exchange.ManageAsApp' {
+        $script:context.Scopes += 'Exchange.ManageAsApp'
+        $script:assignments[2].ResourceId = 'exo'
+        Test-GraphPermissions @params
+        $data = Read-PreflightResult
+        ($data.servicePermissions | Where-Object service -eq ExchangeOnline).status | Should -Be 'Granted'
+        ($data.servicePermissions | Where-Object service -eq Purview).status | Should -Be 'Missing'
+        $data.missing | Should -BeNullOrEmpty
+        $data.sections.Email.ok | Should -BeTrue
+        $data.sections.Security.ok | Should -BeFalse
+        Should -Invoke Get-MgServicePrincipalAppRoleAssignment -Times 1 -Exactly -ParameterFilter { $All -and $ServicePrincipalId -eq 'app-sp' }
+    }
+
+    It 'checks Email alone and skips unused resources' {
+        $script:params.ActiveSections = @('Email')
+        $script:params.RequiredScopes = @()
+        $script:assignments = @()
+        Test-GraphPermissions @params
+        $data = Read-PreflightResult
+        $data.servicePermissions.service | Should -Be 'ExchangeOnline'
+        $data.servicePermissions.status | Should -Be 'Missing'
+        $data.sections.Email.roles.required | Should -Not -Contain 'Security Reader'
+        Should -Invoke Get-MgServicePrincipal -Times 0 -ParameterFilter { $Filter -match '00000007' }
+    }
+
+    It 'includes the Graph tenant lookup on an Email-only connection' {
+        $script:params.ActiveSections = @('Email')
+        $script:params.RequiredScopes = @('Organization.Read.All')
+        Test-GraphPermissions @params
+        $data = Read-PreflightResult
+        $data.sections.Email.missing | Should -Be @('Organization.Read.All')
+        $data.sections.Email.ok | Should -BeFalse
+        $script:params.SectionScopeMap.Email.Count | Should -Be 0
+    }
+
+    It 'checks managed identity application roles without requiring a Purview app grant' {
+        $script:context.AuthType = 'ManagedIdentity'
+        $script:readers = @()
+        $issues = [System.Collections.Generic.List[PSCustomObject]]::new()
+        Test-GraphPermissions @params -IssueList $issues
+        $issues[0].Action | Should -Match 'managed identity'
+        $data = Read-PreflightResult
+        $data.authMode | Should -Be 'AppOnly'
+        $data.servicePermissions.service | Should -Be @('ExchangeOnline')
+        $data.sections.Security.roles.required | Should -Contain 'Security Reader'
+    }
+
+    It 'honors SkipPurview without hiding Exchange requirements' {
+        Test-GraphPermissions @params -SkipPurview
+        $data = Read-PreflightResult
+        $data.servicePermissions.service | Should -Be @('ExchangeOnline')
+        Should -Invoke Get-MgServicePrincipal -Times 0 -ParameterFilter { $Filter -match '00000007' }
+    }
+
+    It 'resolves .default token assignments once, with the effective section map and both services' {
+        $script:context.Scopes = @('https://graph.microsoft.com/.default')
+        $script:params.ActiveSections += 'Collaboration'
+        $script:params.SectionScopeMap.Collaboration = @('GroupMember.Read.All', 'Sites.Read.All')
+        $script:params.RequiredScopes += $script:params.SectionScopeMap.Collaboration
+        $script:assignments += @{ ResourceId = 'graph'; AppRoleId = 'groups' }
+        Test-GraphPermissions @params
+        $data = Read-PreflightResult
+        $data.missing | Should -Be @('Sites.Read.All')
+        $data.sections.Collaboration.missing | Should -Be @('Sites.Read.All')
+        $data.sections.Identity.required | Should -Be @('User.Read.All')
+        $data.sections.Security.ok | Should -BeTrue
+        $data.sections.Security.servicePermissions.service | Should -Be @('ExchangeOnline', 'Purview')
+        Should -Invoke Get-MgServicePrincipalAppRoleAssignment -Times 1 -Exactly
+    }
+
+    It 'distinguishes lookup failures from missing permissions and keeps independent evidence' {
+        Mock Get-MgServicePrincipalAppRoleAssignment { throw 'Forbidden' }
+        Mock Invoke-MgGraphRequest { throw 'Forbidden' }
+        Test-GraphPermissions @params
+        $data = Read-PreflightResult
+        $data.missing.Count | Should -Be 0
+        $data.unverified.Count | Should -Be 0
+        $data.sections.Security.ok | Should -BeFalse
+        $data.sections.Security.servicePermissions.status | Should -Be @('Unverified','Unverified')
+        $data.sections.Security.roles.unverified | Should -Contain 'Security Reader'
+        $data.sections.Identity.ok | Should -BeTrue
+        $global:AssessmentLogCalls.Message -match '0 missing, 4 unverified' | Should -Not -BeNullOrEmpty
+    }
+
+    It 'does not discard Exchange and reader results if the IPPS resource cannot be resolved' {
+        Mock Get-MgServicePrincipal { return $null } -ParameterFilter { $Filter -match '00000007' }
+        Test-GraphPermissions @params
+        $data = Read-PreflightResult
+        ($data.servicePermissions | Where-Object status -eq Unverified).service | Should -Be 'Purview'
+        $data.sections.Email.ok | Should -BeTrue
+        $data.sections.Security.ok | Should -BeFalse
+    }
+
+    It 'saves an unverified map even when no app context ID is available' {
+        $script:context.ClientId = ''
+        $script:context.Scopes = @('.default')
+        Test-GraphPermissions @params
+        $data = Read-PreflightResult
+        $data.unverified | Should -Contain 'User.Read.All'
+        $data.servicePermissions.status | Should -Contain 'Unverified'
+        $data.missing.Count | Should -Be 0
+        $data.sections.Identity.ok | Should -BeFalse
+    }
+
+    It 'reports a clean preflight only when all selected grants and readers are verified' {
+        Test-GraphPermissions @params
+        $data = Read-PreflightResult
+        $data.unverified.Count | Should -Be 0
+        $data.missing.Count | Should -Be 0
+        $data.sections.Email.ok | Should -BeTrue
+        $data.sections.Security.ok | Should -BeTrue
+        $global:AssessmentLogCalls.Message -match 'Permission preflight passed' | Should -Not -BeNullOrEmpty
+    }
+
+    It 'preserves an unverified service grant after successful sign-ins without inflating Graph counts' {
+        Mock Get-MgServicePrincipal { return $null } -ParameterFilter { $Filter -match '00000007' }
+        Test-GraphPermissions @params
+        Update-PermissionDeficitsAccess -OutputFolder $TestDrive -ActiveSections $params.ActiveSections -AuthMode AppOnly `
+            -SectionServiceMap @{Identity=@('Graph'); Email=@('ExchangeOnline'); Security=@('Graph','ExchangeOnline','Purview')} `
+            -ServiceSignIns @{Graph='Connected';ExchangeOnline='Connected';Purview='Connected'}
+        $data = Read-PreflightResult
+        $data.required | Should -Be @('User.Read.All')
+        $data.sections.Security.ok | Should -BeFalse
+        $data.sections.Email.ok | Should -BeTrue
+        $data.sections.Security.servicePermissions.status | Should -Contain 'Unverified'
+    }
+
+    It 'records unavailable commands only for affected sections despite a successful service connection' {
+        Test-GraphPermissions @params
+        $commands = @{
+            ExchangeOnline = @{ status='Missing'; sections=@('Email','Security'); missing=@('Get-AntiPhishPolicy')
+                bySection=@{Email=@(); Security=@('Get-AntiPhishPolicy')} }
+        }
+        Update-PermissionDeficitsAccess -OutputFolder $TestDrive -ActiveSections @('Email','Security') `
+            -SectionServiceMap @{Email=@('ExchangeOnline'); Security=@('ExchangeOnline','Purview')} `
+            -ServiceSignIns @{ExchangeOnline='Connected';Purview='Connected'} -WorkloadAccess $commands
+        $data = Read-PreflightResult
+        $data.sections.Email.ok | Should -BeTrue
+        $data.sections.Security.ok | Should -BeFalse
+        $data.sections.Security.services[0].status | Should -Be 'Connected'
+        $data.sections.Security.services[0].commands.missing | Should -Be @('Get-AntiPhishPolicy')
+        $data.sections.Email.services[0].commands.status | Should -Be 'Available'
+    }
+
+    It 'keeps delegated authentication separate' {
+        $script:context.AuthType = 'Delegated'
+        Test-GraphPermissions @params
+        $data = Read-PreflightResult
+        $data.authMode | Should -Be 'Delegated'
+        $data.missing | Should -Be @('CopilotPolicySettings.Read')
+        Should -Invoke Get-MgServicePrincipal -Times 0
+        Should -Invoke Invoke-MgGraphRequest -Times 0
     }
 }

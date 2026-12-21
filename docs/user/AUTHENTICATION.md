@@ -23,7 +23,7 @@ These cmdlets only call `Get-*` Graph endpoints and read-only EXO/Purview operat
 These cmdlets modify your tenant or local configuration. They use `[CmdletBinding(SupportsShouldProcess, ConfirmImpact='High')]` and prompt for confirmation by default. Pass `-Force` to bypass the prompt in scripted scenarios where confirmation is consented out of band.
 
 - `Grant-M365AssessPowerPlatformAccess` — registers the assessment app as a Power Platform management app so the PowerPlatform section can read the admin API. Run once per tenant by a Power Platform administrator.
-- `Grant-M365AssessConsent` — creates app registration, assigns API permissions, grants admin consent, adds directory-role and Exchange-RBAC group memberships. **Run once per tenant by a Global / Application Administrator.** All subsequent assessment runs use the resulting service principal in read-only mode.
+- `Grant-M365AssessConsent` creates or updates the enterprise application, grants API access and assigns Entra and Exchange roles. Use a Global Administrator for the full workflow. Application Administrator alone cannot [grant Microsoft Graph application permissions](https://learn.microsoft.com/graph/api/serviceprincipal-post-approleassignments?view=graph-rest-1.0) or [assign Entra directory roles](https://learn.microsoft.com/graph/api/rbacapplication-post-roleassignments?view=graph-rest-1.0).
 - `New-M365ConnectionProfile`, `Set-M365ConnectionProfile`, `Remove-M365ConnectionProfile` — manage local connection profiles (writes / mutates `.m365assess.json` in user app-data, no tenant changes)
 
 The two categories are visibly separated in the manifest's `FunctionsToExport` and discoverable via `Get-Command -Module M365-Assess`. If you're ever unsure: assessment cmdlets start with `Invoke-`, `Compare-`, or `Get-`; setup cmdlets start with `Grant-`, `New-`, `Set-`, or `Remove-`.
@@ -64,10 +64,10 @@ If you don't have an App Registration yet, the setup script creates everything f
 ```powershell
 Grant-M365AssessConsent -TenantId 'contoso.onmicrosoft.com' `
     -AdminUpn 'admin@contoso.onmicrosoft.com' `
-    -CreateNew
+    -CreateNew -LeastPrivilege
 ```
 
-This creates an app named "M365-Assess-Reader" (change it with `-AppDisplayName`) with a 2-year certificate (`-CertificateExpiryYears`) and assigns all required Graph permissions, compliance directory roles, and Exchange RBAC role groups. The script prints the `ClientId` and `CertificateThumbprint` to use with the assessment.
+This creates an app named "M365-Assess-Reader" (change it with `-AppDisplayName`) with a 2-year certificate (`-CertificateExpiryYears`) and grants the reader access described below. The script prints the `ClientId` and `CertificateThumbprint` to use with the assessment.
 
 ### Running the Assessment
 
@@ -95,10 +95,10 @@ Send `assessor.cer` to the customer. It holds only the public key, so it is safe
 
 ```powershell
 Install-Module M365-Assess, ExchangeOnlineManagement -Scope CurrentUser
-Grant-M365AssessConsent -TenantId 'contoso.onmicrosoft.com' -AdminUpn 'admin@contoso.onmicrosoft.com' -CreateNew -CertificatePath '.\assessor.cer' -AssessorName 'Example Security'
+Grant-M365AssessConsent -TenantId 'contoso.onmicrosoft.com' -AdminUpn 'admin@contoso.onmicrosoft.com' -CreateNew -CertificatePath '.\assessor.cer' -AssessorName 'Example Security' -LeastPrivilege
 ```
 
-This creates the app **Example Security - M365 Security Assessment**, with the assessor's name and the removal steps in its Notes field, and assigns the read permissions. At the end it prints the **Tenant ID** and **Client ID** for the customer to send back, plus the removal steps. No connection profile is saved on the customer's machine. Add `-LeastPrivilege` to skip the two write-capable grants (the Compliance Administrator role and the Exchange Compliance Management role group). In a lab run that cost one check: the Communication Compliance check (`COMPLIANCE-COMMS-001`) shows as not evaluated, and every other Purview, audit-log and Exchange check returned the same result. If the Power Platform section is in scope, the customer also runs `Grant-M365AssessPowerPlatformAccess -ClientId '<Client ID>'` (see [Power Platform](#power-platform-one-time-setup)).
+This creates the app **Example Security - M365 Security Assessment**, with the assessor's name and the removal steps in its Notes field, and assigns the read permissions. At the end it prints the **Tenant ID** and **Client ID** for the customer to send back, plus the removal steps. No connection profile is saved on the customer's machine. The example uses `-LeastPrivilege` to omit Compliance Administrator and the Exchange Compliance Management role group. In a lab run, only Communication Compliance (`COMPLIANCE-COMMS-001`) could not be evaluated with that access. If the Power Platform section is in scope, the customer also runs `Grant-M365AssessPowerPlatformAccess -ClientId '<Client ID>'` (see [Power Platform](#power-platform-one-time-setup)).
 
 **3. Assessor: save a profile and run.**
 
@@ -114,7 +114,7 @@ Invoke-M365Assessment -ConnectionProfile 'Customer-AppReg' -AutoBaseline
 An assessor can also publish one multi-tenant app registration in their own tenant and keep its certificate there. Then nothing at all is sent to the customer except the app's Client ID. The customer's Global Administrator adds the app to their tenant and grants the read permissions:
 
 ```powershell
-Grant-M365AssessConsent -TenantId 'contoso.onmicrosoft.com' -ClientId '<assessor Client ID>' -MultiTenantApp -AdminUpn 'admin@contoso.onmicrosoft.com' -AssessorName 'Example Security'
+Grant-M365AssessConsent -TenantId 'contoso.onmicrosoft.com' -ClientId '<assessor Client ID>' -MultiTenantApp -AdminUpn 'admin@contoso.onmicrosoft.com' -AssessorName 'Example Security' -LeastPrivilege
 ```
 
 `-MultiTenantApp` creates the app's enterprise application (service principal) in the customer tenant if it isn't there yet, then assigns the same API permissions, directory roles and Exchange role groups as the in-tenant setup. `-LeastPrivilege` works the same way. Setup prints the customer's Tenant ID and the removal steps. The assessor runs `Invoke-M365Assessment -TenantId '<customer Tenant ID>' -ClientId '<assessor Client ID>' -CertificateThumbprint '<thumbprint>'` with the certificate that is registered on their own app.
@@ -127,7 +127,7 @@ Grant-M365AssessConsent -TenantId 'contoso.onmicrosoft.com' -ClientId '<assessor
 https://login.microsoftonline.com/organizations/adminconsent?client_id=<assessor Client ID>&redirect_uri=<that redirect URI>
 ```
 
-Consent creates the enterprise application and grants every API permission. It can't assign directory roles or Exchange role groups, so the customer still runs the `-MultiTenantApp` command above. That command finds the permissions already granted and only adds the roles.
+**A consent link only completes the API step.** The customer still runs the `-MultiTenantApp` command above to assign the roles and fill any gaps. When upgrading the assessor app, regenerate the manifest before sending new consent links.
 
 **Removing access.** The customer deletes the enterprise application, under Entra admin center > Enterprise applications > the app > Properties > Delete. That removes its permissions and roles in their tenant and ends its access. The assessor's app registration is not affected.
 
@@ -136,11 +136,38 @@ Consent creates the enterprise application and grants every API permission. It c
 > The full per-section permissions matrix lives at [`PERMISSIONS.md`](../reference/PERMISSIONS.md). It is generated from `AssessmentMaps.ps1` + `PermissionDefinitions.ps1` and CI fails any PR that modifies those sources without regenerating the doc.
 
 
-The App Registration needs about 30 Microsoft Graph **application** permissions, plus Exchange and Purview roles. `Grant-M365AssessConsent` assigns all of them; to grant them by hand, use the list in [`PERMISSIONS.md`](../reference/PERMISSIONS.md). When a new version adds a permission, existing app registrations need admin consent again: re-run `Grant-M365AssessConsent -TenantId <tenant> -ClientId <ClientId> -CertificateThumbprint <thumbprint> -AdminUpn <admin UPN>`, and reconnect delegated sessions to request the updated scopes.
+For app-only assessments, grant the [Graph application permissions](../reference/PERMISSIONS.md) and both of [Microsoft's PowerShell permissions](https://learn.microsoft.com/powershell/exchange/app-only-auth-powershell-v2). The same permission name appears twice because each resource needs its own consent.
 
-For Exchange Online, add the **Exchange.ManageAsApp** application role and assign the **Exchange Administrator** or **Global Reader** directory role to the service principal.
+| Resource | Application permission | Used for |
+|---|---|---|
+| Office 365 Exchange Online | `Exchange.ManageAsApp` | Exchange and Defender policies |
+| Microsoft Exchange Online Protection | `Exchange.ManageAsApp` | Purview DLP, labels and retention |
 
-See [`src/M365-Assess/Setup/`](../../src/M365-Assess/Setup/) for App Registration provisioning scripts.
+**Repair an existing app.** Have the customer administrator run the updated helper using the existing client ID. Add `-MultiTenantApp` if the registration belongs to the assessor. The administrator does not need the app certificate. Add `-WhatIf` for an offline preview of the requested grants.
+
+```powershell
+$result = Grant-M365AssessConsent -TenantId '<customer tenant ID>' `
+    -ClientId '<existing client ID>' -AdminUpn '<customer admin UPN>' -LeastPrivilege
+$result | Select-Object ConfigurationStatus, TotalFailed, SkippedSteps
+```
+
+Use the customer tenant GUID to let setup check the Graph sign-in against that tenant. The Exchange step checks that the session matches the signed-in Graph tenant before changing membership. It requires an ExchangeOnlineManagement version that supports `Disconnect-ExchangeOnline -ModulePrefix`.
+
+The reader setup assigns **Global Reader** and **Security Reader** to the enterprise application at tenant scope and adds it to **View-Only Organization Management** in Exchange. Omitting `-LeastPrivilege` also requests write-capable compliance privileges. Reruns preserve previous access, including any older grants that setup no longer requests.
+
+**Check the outcome before handoff.** `Configured` means the requested grants were present or added. `Failed` lists grants that could not be resolved or assigned. `Partial` means a step or grant was skipped. Review `GraphPermissions`, `ServicePermissions`, `ComplianceRoles` and `ExoRoleGroups` for details. `-SkipGraph` skips both Exchange grants too. `-SkipComplianceRoles` also skips the two readers.
+
+**Verify access after grants propagate.** Start a fresh PowerShell session as the assessor. Use the same app and certificate you will use for collection.
+
+```powershell
+$access = Invoke-M365Assessment -TenantId '<customer tenant ID>' -ClientId '<existing client ID>' `
+    -CertificateThumbprint '<thumbprint>' -Section Email,Security -PreflightOnly
+$access | Select-Object Status, AffectedSections, PermissionsPath
+```
+
+[Preflight](RUN.md#check-access-before-collecting-data) lists gaps by section. A full run also shows them in the report's Permissions tab. **Missing** identifies a grant absent from the checked permissions. **Unverified** means the app could not confirm access. Check the lookup error before adding permissions. Preflight checks the standard reader roles. Custom RBAC can provide access through other roles.
+
+Preflight checks representative Exchange, Defender and Purview commands in the active session. A successful sign-in alone cannot establish access to the data. If a command is missing despite successful consent, review the session's role assignments and feature licensing. The assessment continues so other checks can return results.
 
 ## Client Secret Authentication
 
@@ -203,7 +230,7 @@ For workloads running on Azure (VMs, App Service, Azure Functions, Azure Automat
 Invoke-M365Assessment -ManagedIdentity
 ```
 
-Managed identity is supported for Graph and Exchange Online. Purview and Power BI do not support managed identity and will fall back to browser-based login with a warning.
+Graph and Exchange Online support managed identity. When you specify a tenant GUID or domain, the tool verifies it against the Graph session. Purview requires a separate sign-in. Preflight and non-interactive runs report that limitation and avoid a browser prompt for Purview. Use a certificate to include it. Power BI also requires a different authentication method.
 
 ## Non-Interactive / Headless Mode
 
@@ -217,7 +244,7 @@ Invoke-M365Assessment -TenantId 'contoso.onmicrosoft.com' `
     -NonInteractive
 
 # Azure VM with managed identity — no prompts
-Invoke-M365Assessment -ManagedIdentity -NonInteractive
+Invoke-M365Assessment -ManagedIdentity -NonInteractive -Section Tenant,Identity,Email
 ```
 
 If required modules are missing, the script logs the exact install commands and exits with an error instead of hanging on a prompt. Optional module issues (e.g., MicrosoftPowerBIMgmt) cause the affected section to be skipped with a warning.
@@ -270,9 +297,9 @@ Not all sections work with all authentication methods. This matrix shows what wo
 | Tenant | Yes | Yes | Yes | Yes | Yes | |
 | Identity | Yes | Yes | Yes | Yes | Yes | |
 | Licensing | Yes | Yes | Yes | Yes | Yes | |
-| Email | Yes | Yes | Yes | No | Yes | EXO requires Exchange Admin or Global Reader role for app-only. Client secret not supported for EXO. |
+| Email | Yes | Yes | Yes | No | Yes | The standard setup uses Global Reader and Exchange role group membership. Client secrets are unsupported for EXO. |
 | Intune | Yes | Yes | Yes | Yes | Yes | Falls back to Review on 403 |
-| Security | Yes | Yes | Yes | Partial | Yes | DLP/Purview: no device code, managed identity, or client secret (falls back to browser) |
+| Security | Yes | Yes | Yes | Partial | Yes | Use interactive sign-in or a certificate for Purview |
 | Collaboration | Yes | Yes | **Partial** | No | Yes | Teams admin settings are read with the MicrosoftTeams module (a second sign-in on interactive runs; app-only needs Global Reader or Teams Administrator). Under app-only, the two checks that use Graph `/teamwork` (TEAMS-APPS-001, TEAMS-INFO-001) show as not collected. Teams PowerShell does not accept a client secret |
 | PowerBI | Yes | No | Yes | Yes | No | Requires MicrosoftPowerBIMgmt module |
 | PowerPlatform | Not evaluated | Not evaluated | Yes | Yes | Not evaluated | App-only only, after the one-time management app registration (see above) |
@@ -307,6 +334,6 @@ Each section connects to one or more M365 services. If a service connection fail
 |---------|----------|-------------|
 | Microsoft Graph | Tenant, Identity, Licensing, Intune, Security, Collaboration, Hybrid, Inventory, SOC2 | Interactive, device code, certificate, client secret (SecureString), managed identity |
 | Exchange Online | Email, Security, Inventory | Interactive, device code, certificate, managed identity. **Client secret not supported.** |
-| Purview | Security (DLP only), SOC2 | Interactive, certificate. **No device code, managed identity, or client secret.** |
+| Purview | Security (DLP, compliance and retention), SOC2 | Interactive, certificate. **No device code, managed identity, or client secret.** |
 | Power BI | PowerBI | Interactive, certificate, client secret (SecureString). **No device code or managed identity.** |
 | Power Platform admin API | PowerPlatform | Certificate, client secret (SecureString), with a management app registration. **No interactive, device code or managed identity.** |

@@ -40,6 +40,7 @@ $ErrorActionPreference = 'Continue'
 # Load shared security-config helpers
 $_scriptDir = if ($MyInvocation.MyCommand.Path) { Split-Path -Parent $MyInvocation.MyCommand.Path } else { $PSScriptRoot }
 . (Join-Path -Path $_scriptDir -ChildPath '..\Common\SecurityConfigHelper.ps1')
+. (Join-Path $_scriptDir '../Common/PurviewPolicy.ps1')
 
 $ctx = Initialize-SecurityConfig
 $settings = $ctx.Settings
@@ -53,7 +54,8 @@ try {
     Write-Verbose "Checking Purview retention compliance policies..."
     $retentionCmdAvailable = Get-Command -Name Get-RetentionCompliancePolicy -ErrorAction SilentlyContinue
     if ($retentionCmdAvailable) {
-        $policies = @(Get-RetentionCompliancePolicy -ErrorAction Stop)
+        # Without DistributionDetail the location lists are unreliable.
+        $policies = @(Get-RetentionCompliancePolicy -DistributionDetail -ErrorAction Stop)
     }
     else {
         Write-Warning "Get-RetentionCompliancePolicy is not available. Connect to Security & Compliance PowerShell: Connect-Service -Service Purview."
@@ -64,175 +66,75 @@ catch {
 }
 
 if ($null -ne $policies) {
-    $enabledPolicies = @($policies | Where-Object { $_.Enabled -ne $false })
+    $retention = Get-PurviewPolicyAssessment -Kind Retention -Policies $policies
+    $settingParams = @{
+        Category         = 'Retention Policies'
+        Setting          = 'Retention Policies Configured'
+        CurrentValue     = $retention.Summary
+        RecommendedValue = 'At least one enabled retention policy in Enforce mode'
+        Status           = $retention.Status
+        CheckId          = 'PURVIEW-RETENTION-001'
+        EvidenceSource   = 'Get-RetentionCompliancePolicy'
+        Remediation      = 'In Purview, confirm retention requirements and review the simulation before enforcing a policy.'
+    }
+    Add-Setting @settingParams
 
-    # Check 1: Any enabled retention policies exist
-    if ($enabledPolicies.Count -gt 0) {
+    $workloads = @(
+        @{ Id = 'PURVIEW-RETENTION-002'; Name = 'Exchange'; Locations = @('ExchangeLocation') }
+        @{ Id = 'PURVIEW-RETENTION-003'; Name = 'Teams'; Locations = @('TeamsChannelLocation','TeamsChatLocation') }
+        @{ Id = 'PURVIEW-RETENTION-004'; Name = 'SharePoint/OneDrive'; Locations = @('SharePointLocation','OneDriveLocation') }
+    )
+    foreach ($workload in $workloads) {
+        $coverage = Get-PurviewLocationStatus -Assessment $retention -Locations $workload.Locations
+        $name = $workload.Name
         $settingParams = @{
             Category         = 'Retention Policies'
-            Setting          = 'Retention Policies Configured'
-            CurrentValue     = "$($enabledPolicies.Count) enabled (of $($policies.Count) total)"
-            RecommendedValue = 'At least 1 enabled'
-            Status           = 'Pass'
-            CheckId          = 'PURVIEW-RETENTION-001'
-            Remediation      = 'No action needed.'
-        }
-        Add-Setting @settingParams
-    }
-    else {
-        $currentVal = if ($policies.Count -eq 0) { 'None configured' } else { "$($policies.Count) policies (none enabled)" }
-        $settingParams = @{
-            Category         = 'Retention Policies'
-            Setting          = 'Retention Policies Configured'
-            CurrentValue     = $currentVal
-            RecommendedValue = 'At least 1 enabled'
-            Status           = 'Fail'
-            CheckId          = 'PURVIEW-RETENTION-001'
-            Remediation      = 'Microsoft Purview > Data lifecycle management > Retention policies > Create a retention policy to preserve or delete content per your requirements.'
-        }
-        Add-Setting @settingParams
-    }
-
-    # Check 2: Exchange covered by a retention policy
-    $exchangePolicies = @($enabledPolicies | Where-Object {
-        ($_.ExchangeLocation -and @($_.ExchangeLocation).Count -gt 0) -or
-        ($_.Workload -and $_.Workload -match 'Exchange')
-    })
-    if ($exchangePolicies.Count -gt 0) {
-        $settingParams = @{
-            Category         = 'Retention Policies'
-            Setting          = 'Exchange Covered by Retention'
-            CurrentValue     = "$($exchangePolicies.Count) policies cover Exchange"
-            RecommendedValue = 'At least 1 policy covers Exchange'
-            Status           = 'Pass'
-            CheckId          = 'PURVIEW-RETENTION-002'
-            Remediation      = 'No action needed.'
-        }
-        Add-Setting @settingParams
-    }
-    else {
-        $settingParams = @{
-            Category         = 'Retention Policies'
-            Setting          = 'Exchange Covered by Retention'
-            CurrentValue     = 'No retention policies cover Exchange'
-            RecommendedValue = 'At least 1 policy covers Exchange'
-            Status           = 'Fail'
-            CheckId          = 'PURVIEW-RETENTION-002'
-            Remediation      = 'Microsoft Purview > Data lifecycle management > Retention policies > Create or edit a retention policy to include Exchange email and mailboxes.'
+            Setting          = "$name Covered by Retention"
+            CurrentValue     = switch ($coverage) {
+                'Pass' { "An enforcing retention policy includes $name" }
+                'Fail' { "No enforcing retention policy includes $name" }
+                'Unknown' { "Could not confirm retention policy enforcement or location for $name" }
+            }
+            RecommendedValue = "At least one enforcing policy includes $name"
+            Status           = $coverage
+            CheckId          = $workload.Id
+            EvidenceSource   = 'Get-RetentionCompliancePolicy -DistributionDetail'
+            Remediation      = "Check the locations on enforcing retention policies in Purview and verify that they include $name."
         }
         Add-Setting @settingParams
     }
 
-    # Check 3: Teams covered by a retention policy
-    $teamsPolicies = @($enabledPolicies | Where-Object {
-        ($_.TeamsChannelLocation -and @($_.TeamsChannelLocation).Count -gt 0) -or
-        ($_.TeamsChatLocation    -and @($_.TeamsChatLocation).Count    -gt 0) -or
-        ($_.Workload -and $_.Workload -match 'Teams')
-    })
-    if ($teamsPolicies.Count -gt 0) {
-        $settingParams = @{
-            Category         = 'Retention Policies'
-            Setting          = 'Teams Covered by Retention'
-            CurrentValue     = "$($teamsPolicies.Count) policies cover Teams"
-            RecommendedValue = 'At least 1 policy covers Teams'
-            Status           = 'Pass'
-            CheckId          = 'PURVIEW-RETENTION-003'
-            Remediation      = 'No action needed.'
-        }
-        Add-Setting @settingParams
+    # This check covers all enabled policies, even if one already enforces.
+    $modeStatus = if ($retention.SimulationCount) { 'Warning' }
+        elseif ($retention.Unknown.Count) { 'Unknown' }
+        elseif ($retention.Enforcing.Count) { 'Pass' }
+        else { 'Review' }
+    $settingParams = @{
+        Category         = 'Retention Policies'
+        Setting          = 'Retention Policies in Enforce Mode'
+        CurrentValue     = $retention.Summary
+        RecommendedValue = 'All enabled policies in Enforce mode'
+        Status           = $modeStatus
+        CheckId          = 'PURVIEW-RETENTION-005'
+        EvidenceSource   = 'Get-RetentionCompliancePolicy'
+        Remediation      = 'Review retention simulations and switch validated policies to Enforce mode.'
     }
-    else {
-        $settingParams = @{
-            Category         = 'Retention Policies'
-            Setting          = 'Teams Covered by Retention'
-            CurrentValue     = 'No retention policies cover Teams'
-            RecommendedValue = 'At least 1 policy covers Teams'
-            Status           = 'Fail'
-            CheckId          = 'PURVIEW-RETENTION-003'
-            Remediation      = 'Microsoft Purview > Data lifecycle management > Retention policies > Create or edit a retention policy to include Teams channel messages and chats.'
-        }
-        Add-Setting @settingParams
-    }
-
-    # Check 4: SharePoint/OneDrive covered by a retention policy
-    $sharepointPolicies = @($enabledPolicies | Where-Object {
-        ($_.SharePointLocation -and @($_.SharePointLocation).Count -gt 0) -or
-        ($_.OneDriveLocation   -and @($_.OneDriveLocation).Count   -gt 0) -or
-        ($_.Workload -and $_.Workload -match 'SharePoint')
-    })
-    if ($sharepointPolicies.Count -gt 0) {
-        $settingParams = @{
-            Category         = 'Retention Policies'
-            Setting          = 'SharePoint/OneDrive Covered by Retention'
-            CurrentValue     = "$($sharepointPolicies.Count) policies cover SharePoint/OneDrive"
-            RecommendedValue = 'At least 1 policy covers SharePoint/OneDrive'
-            Status           = 'Pass'
-            CheckId          = 'PURVIEW-RETENTION-004'
-            Remediation      = 'No action needed.'
-        }
-        Add-Setting @settingParams
-    }
-    else {
-        $settingParams = @{
-            Category         = 'Retention Policies'
-            Setting          = 'SharePoint/OneDrive Covered by Retention'
-            CurrentValue     = 'No retention policies cover SharePoint/OneDrive'
-            RecommendedValue = 'At least 1 policy covers SharePoint/OneDrive'
-            Status           = 'Fail'
-            CheckId          = 'PURVIEW-RETENTION-004'
-            Remediation      = 'Microsoft Purview > Data lifecycle management > Retention policies > Create or edit a retention policy to include SharePoint sites and OneDrive accounts.'
-        }
-        Add-Setting @settingParams
-    }
-
-    # Check 5: All active policies are in Enforce mode (not simulation/test)
-    $testModePolicies = @($enabledPolicies | Where-Object { $_.Mode -ne 'Enforce' })
-    if ($testModePolicies.Count -eq 0 -and $enabledPolicies.Count -gt 0) {
-        $settingParams = @{
-            Category         = 'Retention Policies'
-            Setting          = 'Retention Policies in Enforce Mode'
-            CurrentValue     = "All $($enabledPolicies.Count) enabled policies in Enforce mode"
-            RecommendedValue = 'All policies in Enforce mode'
-            Status           = 'Pass'
-            CheckId          = 'PURVIEW-RETENTION-005'
-            Remediation      = 'No action needed.'
-        }
-        Add-Setting @settingParams
-    }
-    elseif ($testModePolicies.Count -gt 0) {
-        $testNames = ($testModePolicies | Select-Object -ExpandProperty Name -First 5) -join ', '
-        $settingParams = @{
-            Category         = 'Retention Policies'
-            Setting          = 'Retention Policies in Enforce Mode'
-            CurrentValue     = "$($testModePolicies.Count) policies in simulation/test mode: $testNames"
-            RecommendedValue = 'All policies in Enforce mode'
-            Status           = 'Warning'
-            CheckId          = 'PURVIEW-RETENTION-005'
-            Remediation      = 'Microsoft Purview > Data lifecycle management > Retention policies > Edit each policy in simulation mode and switch it to Enforce once validated.'
-        }
-        Add-Setting @settingParams
-    }
-    else {
-        $settingParams = @{
-            Category         = 'Retention Policies'
-            Setting          = 'Retention Policies in Enforce Mode'
-            CurrentValue     = 'No enabled policies to evaluate'
-            RecommendedValue = 'At least 1 policy in Enforce mode'
-            Status           = 'Review'
-            CheckId          = 'PURVIEW-RETENTION-005'
-            Remediation      = 'Create and enforce retention policies in Microsoft Purview > Data lifecycle management.'
-        }
-        Add-Setting @settingParams
-    }
+    Add-Setting @settingParams
 }
 else {
     # Cmdlet not available -- Purview connection required
     $gapParams = @{
         Source             = 'Retention policies'
         Reason             = 'Get-RetentionCompliancePolicy is not available; connect Security & Compliance PowerShell'
-        CheckId            = 'PURVIEW-RETENTION-001'
+        CheckId            = @('PURVIEW-RETENTION-001', 'PURVIEW-RETENTION-002', 'PURVIEW-RETENTION-003', 'PURVIEW-RETENTION-004', 'PURVIEW-RETENTION-005')
         Category           = 'Retention Policies'
-        SettingName        = @{ 'PURVIEW-RETENTION-001' = 'Retention Policies Configured' }
+        SettingName        = @{
+            'PURVIEW-RETENTION-001' = 'Retention Policies Configured'
+            'PURVIEW-RETENTION-002' = 'Exchange Covered by Retention'
+            'PURVIEW-RETENTION-003' = 'Teams Covered by Retention'
+            'PURVIEW-RETENTION-004' = 'SharePoint/OneDrive Covered by Retention'
+            'PURVIEW-RETENTION-005' = 'Retention Policies in Enforce Mode'
+        }
         EvidenceSource     = 'Get-RetentionCompliancePolicy'
         PermissionRequired = 'Compliance Administrator or Global Reader'
     }

@@ -74,7 +74,7 @@ async function smokeTest(html, version) {
     assert.ok(await bar.locator('[download="M365-Assess-Contoso.html"]').isVisible());
     assert.equal(await page.locator('.report-sensitivity').innerText(), 'Contains sensitive assessment data');
     await page.goto(url + '#check/CA-LEGACYAUTH-001.1');
-    await page.locator('dialog .ex-pairs').waitFor();
+    await page.locator('dialog .ex-detail > .ex-pairs').waitFor();
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();

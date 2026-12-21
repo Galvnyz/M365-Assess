@@ -79,7 +79,7 @@ Describe 'Build-ValueOpportunityHtml' {
         }
 
         It 'Should include the hero summary sentence' {
-            $script:html | Should -Match 'uses 2 of 3 licensed features \(67%\)'
+            $script:html | Should -Match 'Evidence of adoption for 2 of 3 assessed features'
         }
 
         It 'Should include the Category Breakdown heading' {
@@ -145,7 +145,7 @@ Describe 'Build-ValueOpportunityHtml' {
         }
 
         It 'Should show 0 adopted in the hero summary' {
-            $script:html | Should -Match 'uses 0 of 2 licensed features \(0%\)'
+            $script:html | Should -Match 'Evidence of adoption for 0 of 2 assessed features'
         }
 
         It 'Should show the roadmap tier with the correct item count' {

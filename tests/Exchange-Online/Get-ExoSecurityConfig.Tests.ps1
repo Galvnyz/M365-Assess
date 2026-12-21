@@ -22,6 +22,7 @@ Describe 'Get-ExoSecurityConfig' {
         function Get-TransportRule { }
         function Get-Mailbox { [CmdletBinding()] param($RecipientTypeDetails, $ResultSize, $Filter, $Identity) }
         function Get-InboundConnector { }
+        function Invoke-MgGraphRequest { param($Method, $Uri, $OutputType) }
 
         # Mock all Exchange Online cmdlets with realistic data
         Mock Get-OrganizationConfig {
@@ -222,6 +223,19 @@ Describe 'Get-ExoSecurityConfig' {
 
     AfterAll {
         Remove-Item Function:\Update-CheckProgress -ErrorAction SilentlyContinue
+    }
+
+    It 'scores domain bypass rules in <State> and <Mode> as <Expected>' -ForEach @(
+        @{ State = 'Enabled'; Mode = 'Audit'; Expected = 'Pass' }
+        @{ State = 'Enabled'; Mode = 'AuditAndNotify'; Expected = 'Pass' }
+        @{ State = 'Disabled'; Mode = 'Enforce'; Expected = 'Pass' }
+        @{ State = 'Enabled'; Mode = 'Enforce'; Expected = 'Fail' }
+        @{ State = 'Enabled'; Mode = $null; Expected = 'Unknown' }
+    ) {
+        $rule = @{ Name = 'Bypass'; State = $State; Mode = $Mode; SetSCL = -1; SenderDomainIs = 'example.org' }
+        Mock Get-TransportRule { $rule }
+        . "$PSScriptRoot/../../src/M365-Assess/Exchange-Online/Get-ExoSecurityConfig.ps1"
+        ($settings | Where-Object CheckId -like 'EXO-TRANSPORT-001*').Status | Should -Be $Expected
     }
 
     # Issue #1050: MyBaseOptions is in every default policy and is not an add-in role.

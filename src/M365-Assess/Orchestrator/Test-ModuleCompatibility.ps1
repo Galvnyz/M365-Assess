@@ -42,7 +42,8 @@ function Test-ModuleCompatibility {
         [string[]]$Section,
         [hashtable]$SectionServiceMap,
         [switch]$NonInteractive,
-        [switch]$SkipDLP
+        [switch]$SkipDLP,
+        [switch]$CheckOnly
     )
 
     $repairActions = [System.Collections.Generic.List[PSCustomObject]]::new()
@@ -107,7 +108,7 @@ function Test-ModuleCompatibility {
     }
 
     # Recommended modules -- core assessment features, default-install
-    if ($needsPowerBI -and -not (Get-Module -Name MicrosoftPowerBIMgmt -ListAvailable -ErrorAction SilentlyContinue)) {
+    if (-not $CheckOnly -and $needsPowerBI -and -not (Get-Module -Name MicrosoftPowerBIMgmt -ListAvailable -ErrorAction SilentlyContinue)) {
         $repairActions.Add([PSCustomObject]@{
             Module          = 'MicrosoftPowerBIMgmt'
             Issue           = 'Not installed'
@@ -134,7 +135,7 @@ function Test-ModuleCompatibility {
     }
 
     # ImportExcel -- needed for XLSX compliance matrix export
-    if (-not (Get-Module -Name ImportExcel -ListAvailable -ErrorAction SilentlyContinue)) {
+    if (-not $CheckOnly -and -not (Get-Module -Name ImportExcel -ListAvailable -ErrorAction SilentlyContinue)) {
         $repairActions.Add([PSCustomObject]@{
             Module          = 'ImportExcel'
             Issue           = 'Not installed'
@@ -167,6 +168,15 @@ function Test-ModuleCompatibility {
         $requiredIssues = @($repairActions | Where-Object { $_.Severity -eq 'Required' })
         $recommendedIssues = @($repairActions | Where-Object { $_.Severity -eq 'Recommended' })
 
+        # A preflight must not install software, prompt to repair modules,
+        # or remove services from the requested scope.
+        if ($CheckOnly) {
+            foreach ($action in $repairActions) {
+                Write-AssessmentLog -Level WARN -Message "$($action.Description). Fix: $($action.InstallCmd)" -Section Setup
+            }
+            if ($requiredIssues.Count) { throw "Preflight requires: $($requiredIssues.Module -join ', '). See the setup log for install commands." }
+            return @{ Passed = $true; Section = $Section }
+        }
         if ($NonInteractive -or -not [Environment]::UserInteractive) {
             # --- Headless: log and exit/skip ---
             if ($requiredIssues.Count -gt 0) {

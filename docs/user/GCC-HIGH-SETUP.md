@@ -7,7 +7,7 @@ and [`SOVEREIGN-CLOUDS.md`](../reference/SOVEREIGN-CLOUDS.md).
 > **TL;DR**
 > 1. Register the app at **`portal.azure.us`** (not `portal.azure.com`).
 > 2. Connect with `-M365Environment gcchigh` (or let auto-detection handle it).
-> 3. Grant consent once with `Grant-M365AssessConsent` - it routes to `graph.microsoft.us` automatically.
+> 3. Grant consent once with `Grant-M365AssessConsent` - include `-M365Environment gcchigh` for the government endpoints.
 > 4. Most sections work. A few endpoints are genuine sovereign gaps and show as `Skipped`, not errors.
 
 ---
@@ -68,11 +68,10 @@ Power BI to the `USGovHigh` environment.
 Run the consent helper once per tenant:
 
 ```powershell
-Grant-M365AssessConsent -TenantId 'contoso.onmicrosoft.us' -AdminUpn 'admin@contoso.onmicrosoft.us' -CreateNew
+Grant-M365AssessConsent -TenantId 'contoso.onmicrosoft.us' -AdminUpn 'admin@contoso.onmicrosoft.us' -CreateNew -M365Environment gcchigh -LeastPrivilege
 ```
 
-The script reads the active `Get-MgContext` and routes consent calls to
-`graph.microsoft.us` automatically - no manual URL editing is needed in GCC High. The
+The environment switch routes Graph grants to `graph.microsoft.us` and Exchange membership changes to `O365USGovGCCHigh`. The
 full permission set (Graph, Exchange Online, Purview, plus the directory reader roles)
 is documented in [`PERMISSIONS.md`](../reference/PERMISSIONS.md).
 

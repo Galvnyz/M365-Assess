@@ -12,7 +12,8 @@
     Defaults to 'User.Read.All' if not specified.
 .PARAMETER TenantId
     The tenant ID or domain (e.g., 'contoso.onmicrosoft.com'). Optional for
-    interactive auth but required for app-only auth.
+    interactive auth but required for app-only auth. For managed identity,
+    a supplied GUID or verified domain is checked after Graph connects.
 .PARAMETER ClientId
     Application (client) ID for app-only authentication. Requires TenantId
     and either CertificateThumbprint or ClientSecret.
@@ -150,6 +151,32 @@ function Resolve-AppOnlyCertificate {
     }
 }
 
+function Assert-ManagedIdentityTenant {
+    param([Parameter(Mandatory)][string]$TenantId)
+
+    $context = Get-MgContext -ErrorAction Stop
+    $activeId = [guid]::Empty
+    if (($context.AuthType -ne 'ManagedIdentity' -and $context.TokenCredentialType -ne 'ManagedIdentity') -or
+        -not [guid]::TryParse($context.TenantId, [ref]$activeId) -or $activeId -eq [guid]::Empty) {
+        throw 'Graph did not return a managed identity context with a valid tenant ID.'
+    }
+
+    $requestedId = [guid]::Empty
+    if ([guid]::TryParse($TenantId, [ref]$requestedId)) {
+        if ($requestedId -ne $activeId) { throw 'The managed identity belongs to a different tenant.' }
+        return
+    }
+
+    # Even an initial domain must be verified against the connected tenant.
+    # Use a relative URI to keep the request in the selected Graph cloud.
+    $result = Invoke-MgGraphRequest -Method GET -Uri '/v1.0/organization?$select=id,verifiedDomains' -ErrorAction Stop
+    $organizations = @($result.value)
+    if ($organizations.Count -ne 1 -or $organizations[0].id -ne $activeId.ToString() -or
+        $TenantId -notin $organizations[0].verifiedDomains.name) {
+        throw 'The requested domain could not be confirmed as a verified domain of the managed identity tenant.'
+    }
+}
+
 function Resolve-InitialDomain {
     <#
     .SYNOPSIS
@@ -281,7 +308,8 @@ try {
     switch ($Service) {
         'Graph' {
             $connectParams = @{}
-            if ($TenantId) { $connectParams['TenantId'] = $TenantId }
+            # The Graph SDK's -Identity parameter set does not accept -TenantId.
+            if ($TenantId -and -not $ManagedIdentity) { $connectParams['TenantId'] = $TenantId }
 
             if ($ManagedIdentity) {
                 $connectParams['Identity'] = $true
@@ -316,6 +344,17 @@ try {
             }
 
             Connect-MgGraph @connectParams
+            if ($ManagedIdentity -and $TenantId) {
+                try {
+                    Assert-ManagedIdentityTenant -TenantId $TenantId
+                }
+                catch {
+                    $message = "Could not verify managed identity for tenant '$TenantId'. $($_.Exception.Message)"
+                    try { Disconnect-MgGraph -ErrorAction Stop | Out-Null }
+                    catch { throw "$message Graph disconnect also failed: $($_.Exception.Message)" }
+                    throw $message
+                }
+            }
             Write-Verbose "Connected to Microsoft Graph ($M365Environment)"
         }
 
