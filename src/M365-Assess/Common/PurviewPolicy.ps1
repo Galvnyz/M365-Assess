@@ -94,3 +94,11 @@ function Get-LabelPublicationStatus {
     if ($unknown) { return 'Unknown' }
     return 'Fail'
 }
+
+function Test-DlpCopilotPolicy {
+    param([Parameter(Mandatory)][AllowNull()][object]$Policy)
+    if (-not $Policy) { return $false }
+    if (@($Policy.EnforcementPlanes) -contains 'CopilotExperiences') { return $true }
+    $copilotDlpLocationId = '470f2276-e011-4e9d-a6ec-20768be3a4b0'
+    return ("$($Policy.Locations)" -match $copilotDlpLocationId)
+}

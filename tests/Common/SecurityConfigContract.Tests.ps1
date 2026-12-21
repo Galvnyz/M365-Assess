@@ -188,8 +188,12 @@ Describe 'Adoption Signal Accumulator' {
         . "$PSScriptRoot/../../src/M365-Assess/Common/SecurityConfigHelper.ps1"
     }
 
-    BeforeEach {
-        $global:AdoptionSignals = $null
+    It 'does not carry signals between collector contexts in one process' {
+        $null = Initialize-SecurityConfig
+        Add-Setting -Category Test -Setting Earlier -CurrentValue yes -RecommendedValue yes -Status Pass -CheckId TEST-001
+        (Get-AdoptionSignals).Count | Should -Be 1
+        $null = Initialize-SecurityConfig
+        (Get-AdoptionSignals).Count | Should -Be 0
     }
 
     It 'Should initialize with empty adoption signals' {

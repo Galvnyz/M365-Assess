@@ -13,9 +13,17 @@ An unavailable rate means there were no eligible checks. Active decisions change
 
 Open **Scope and scores** for quick wins, licensing gaps, pending reviews and the available Microsoft Secure Score history. See [the report guide](REPORT-MIGRATION.md) for how to interpret coverage and priorities.
 
+## Feature adoption
+
+Feature adoption uses the current run’s Pass, Fail and Warning results, including email authentication checks completed before scoring. A feature with no scored results is **Unknown**. If every observed check passes but evidence is incomplete, the feature is **Partial** with no percentage. Unverified features do not count as adoption gaps.
+
 ## Policy enforcement
 
 An enabled policy can still be in simulation. The DLP, retention and automatic sensitivity labeling checks require enforcement mode for a pass. Workload coverage also requires explicit locations on enforcing policies. A DLP coverage warning means only one of the two areas is covered — Exchange or SharePoint/OneDrive. Missing evidence is marked **Unknown** or **Review** in the SOC 2 checklist.
+
+The sign-in risk check requires an enabled block covering both medium and high risk for all users and applications. Separate full-scope policies can cover the two levels. A policy requiring MFA still permits successful sign-ins, so it does not satisfy this block check.
+
+SOC 2 uses Exchange Online evidence for unified audit logging. The alert checks report observed activity and triage in a sample of up to 50 alerts. An empty sample requires review. Verify current alert policy configuration separately.
 
 An enforcement pass describes the policy configuration. It cannot confirm that every user or item is protected. Review exclusions and rule actions before drawing that conclusion. To apply these checks to an older assessment, rerun the relevant collectors. Regenerating HTML alone preserves the original verdicts.
 

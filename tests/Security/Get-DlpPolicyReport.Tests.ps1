@@ -330,3 +330,22 @@ Describe 'Get-DlpPolicyReport - OutputPath' {
         }
     }
 }
+
+Describe 'DLP inventory and policy location evidence' {
+    It 'recognizes both Copilot representations in simulation and leaves missing locations unverified' {
+        function Get-DlpCompliancePolicy {
+            param([switch]$DistributionDetail)
+            @(
+                @{ Name='Plane'; Mode='TestWithNotifications'; Enabled=$true; EnforcementPlanes=@('CopilotExperiences') }
+                @{ Name='Location'; Mode='Enable'; Locations='470f2276-e011-4e9d-a6ec-20768be3a4b0' }
+                @{ Name='Unavailable'; Mode='Enable'; TeamsLocation='None' }
+            )
+        }
+        function Get-DlpComplianceRule {}
+        function Get-Label {}
+        $results = & "$PSScriptRoot/../../src/M365-Assess/Security/Get-DlpPolicyReport.ps1"
+        ($results | Where-Object Name -eq 'Plane').Details | Should -Be 'Mode=TestWithNotifications; Locations=Microsoft 365 Copilot'
+        ($results | Where-Object Name -eq 'Location').Details | Should -Match 'Microsoft 365 Copilot'
+        ($results | Where-Object Name -eq 'Unavailable').Details | Should -Match 'No recognized locations returned'
+    }
+}

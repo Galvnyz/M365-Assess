@@ -1316,6 +1316,7 @@ body:has(.shell-dialog[open]) { overflow: hidden }
   .table-wrap { overflow: visible }
   .card, .result-line, tr { break-inside: avoid }
 }
+.collector-diagnostic pre {white-space:pre-wrap;overflow-wrap:anywhere;max-height:18rem;overflow:auto;font-size:.875rem}
 
 .spo-page, .spo-detail, .spo-sources, .spo-detail form { display:grid; gap:16px; min-width:0 }
 .spo-page h1,.spo-page h2,.spo-page h3,.spo-page p {margin:0}

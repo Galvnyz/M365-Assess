@@ -40,6 +40,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot '../Common/PurviewPolicy.ps1')
 
 $results = [System.Collections.Generic.List[PSCustomObject]]::new()
 $dlpReadFailed = $false
@@ -57,27 +58,25 @@ try {
             # Build a locations summary from the workload-specific location properties
             $locations = [System.Collections.Generic.List[string]]::new()
 
-            if ($policy.ExchangeLocation -and @($policy.ExchangeLocation).Count -gt 0) {
-                $locations.Add("Exchange")
+            $fields = [ordered]@{
+                ExchangeLocation = 'Exchange'
+                SharePointLocation = 'SharePoint'
+                OneDriveLocation = 'OneDrive'
+                TeamsLocation = 'Teams'
+                EndpointDlpLocation = 'Endpoints'
             }
-            if ($policy.SharePointLocation -and @($policy.SharePointLocation).Count -gt 0) {
-                $locations.Add("SharePoint")
+            foreach ($field in $fields.Keys) {
+                if (@($policy.$field | Where-Object { ([string]$_).Trim() -notin '', 'None', 'False', 'N/A' }).Count) {
+                    $locations.Add($fields[$field])
+                }
             }
-            if ($policy.OneDriveLocation -and @($policy.OneDriveLocation).Count -gt 0) {
-                $locations.Add("OneDrive")
-            }
-            if ($policy.TeamsLocation -and @($policy.TeamsLocation).Count -gt 0) {
-                $locations.Add("Teams")
-            }
-            if ($policy.EndpointDlpLocation -and @($policy.EndpointDlpLocation).Count -gt 0) {
-                $locations.Add("Endpoints")
-            }
+            if (Test-DlpCopilotPolicy -Policy $policy) { $locations.Add('Microsoft 365 Copilot') }
 
             $locationSummary = if ($locations.Count -gt 0) {
                 $locations -join ', '
             }
             else {
-                'None'
+                'No recognized locations returned'
             }
 
             $mode = if ($policy.Mode) { $policy.Mode } else { 'N/A' }

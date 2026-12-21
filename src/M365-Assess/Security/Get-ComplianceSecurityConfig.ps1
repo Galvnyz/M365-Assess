@@ -153,18 +153,10 @@ catch {
 # ID, and Copilot policies carry the CopilotExperiences enforcement plane
 # (New-DlpCompliancePolicy reference). Microsoft's default Copilot policy runs
 # in simulation, so only an enforced policy with a blocking rule passes.
-$copilotDlpLocationId = '470f2276-e011-4e9d-a6ec-20768be3a4b0'
 $copilotDlpPlanIds = @(
     'a62f8878-de10-42f3-b68f-6149a25ceb97'  # M365_COPILOT_APPS
     '3f30311c-6b1e-48a4-ab79-725b469da960'  # M365_COPILOT_BUSINESS_CHAT
 )
-
-function Test-DlpCopilotPolicy {
-    param([Parameter(Mandatory)][AllowNull()][object]$Policy)
-    if (-not $Policy) { return $false }
-    if (@($Policy.EnforcementPlanes) -contains 'CopilotExperiences') { return $true }
-    return ("$($Policy.Locations)" -match $copilotDlpLocationId)
-}
 
 function Test-DlpBlockingRule {
     param([Parameter(Mandatory)][AllowNull()][object]$Rule)

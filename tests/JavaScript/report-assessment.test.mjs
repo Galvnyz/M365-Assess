@@ -145,6 +145,20 @@ test('S01 S06 · incomplete collector first, retained rows, sorted record to exa
   assert.equal(ui.calls.at(-1).id,'s1-r2');
 });
 
+test('collection explains repeated errors and keeps the full diagnostics collapsed',t=>{
+  const data=fixture();
+  const error='GraphCollectionIncomplete HTTP 404 request-id <example> '.repeat(90);
+  data.collection.collectors[1].Error=error;
+  const ui=mount(t,data,{tab:'collection'});
+  const warning=ui.document.querySelector('.assess-list .shell-warning');
+  assert.match(warning.textContent,/records could not be found or read/);
+  assert.doesNotMatch(warning.textContent,/request-id/);
+  const details=ui.document.querySelector('.collector-diagnostic');
+  assert.equal(details.open,false);
+  assert.equal(details.querySelector('pre').textContent,error.trim());
+  assert.equal(details.querySelector('example'),null);
+});
+
 test('S06 · deep link to a record in a table, private copy, and missing source state',t=>{
   const data=fixture();
   const source=data.reportExtras.sources[0];

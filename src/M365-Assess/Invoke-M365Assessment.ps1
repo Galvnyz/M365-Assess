@@ -1084,6 +1084,7 @@ if (-not $SkipConnection) {
 # ------------------------------------------------------------------
 # Run collectors
 # ------------------------------------------------------------------
+$script:runDnsAuthentication = $false
 $summaryResults = [System.Collections.Generic.List[PSCustomObject]]::new()
 $issues = [System.Collections.Generic.List[PSCustomObject]]::new()
 # Collectors whose workload the tenant is not licensed for (#1246). Kept out of
@@ -1260,6 +1261,11 @@ if ($reviewEnabled -and $SkipConnection) {
 }
 
 foreach ($sectionName in $Section) {
+    # Finish the deferred email checks before the final section scores adoption.
+    if ($sectionName -eq 'ValueOpportunity' -and $script:runDnsAuthentication) {
+        Invoke-DnsAuthentication -AssessmentFolder $assessmentFolder -ProjectRoot $projectRoot -SummaryResults $summaryResults -Issues $issues -DnsCollector $dnsCollector
+        $script:runDnsAuthentication = $false
+    }
     if (-not $collectorMap.Contains($sectionName)) {
         Write-AssessmentLog -Level WARN -Message "Unknown section '$sectionName' — skipping."
         continue
@@ -1458,7 +1464,7 @@ foreach ($sectionName in $Section) {
             }
 
             # Reuse audit evidence collected before the Exchange-to-Purview transition.
-            if ($collector.Name -eq '19b-Compliance-Security-Config' -and $assessmentEvidence.ContainsKey('ExchangeAudit')) {
+            if ($collector.Name -in '19b-Compliance-Security-Config', '33-SOC2-Security-Controls' -and $assessmentEvidence.ContainsKey('ExchangeAudit')) {
                 $collectorParams['AuditConfigEvidence'] = $assessmentEvidence.ExchangeAudit
             }
 
@@ -1471,6 +1477,12 @@ foreach ($sectionName in $Section) {
             if ($collector.ContainsKey('PassProjectContext') -and $collector.PassProjectContext) {
                 $collectorParams['ProjectRoot'] = $projectRoot
                 $collectorParams['AssessmentFolder'] = $assessmentFolder
+            }
+
+            if ($collector.Name -eq '41-Feature-Adoption') {
+                $collectorParams['SignalFiles'] = @($summaryResults | Where-Object {
+                    $_.Status -in 'Complete', 'Partial' -and $_.Items -gt 0 -and $_.FileName
+                } | ForEach-Object FileName)
             }
 
             # Collectors that get their own token for a non-Graph API (#1095)
@@ -1797,7 +1809,7 @@ foreach ($sectionName in $Section) {
         Write-AssessmentLog -Level INFO -Message "Completed: $($collector.Label) — $status, $itemCount items, $($duration.TotalSeconds.ToString('F1'))s" -Section $sectionName -Collector $collector.Label
     }
 
-    # DNS Authentication: deferred until after all sections complete
+    # DNS Authentication runs before adoption scoring or after the last section.
     if ($sectionName -eq 'Email') {
         $script:runDnsAuthentication = $true
         # Cache accepted domains and DKIM data for deferred DNS checks (avoids EXO session timeout)

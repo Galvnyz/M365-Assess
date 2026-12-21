@@ -90,3 +90,4 @@ body:has(.shell-dialog[open]) { overflow: hidden }
   .table-wrap { overflow: visible }
   .card, .result-line, tr { break-inside: avoid }
 }
+.collector-diagnostic pre {white-space:pre-wrap;overflow-wrap:anywhere;max-height:18rem;overflow:auto;font-size:.875rem}

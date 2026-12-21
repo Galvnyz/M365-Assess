@@ -1682,6 +1682,22 @@ function AssessmentPager({
     className: "muted"
   }, "Showing ", first, "–", last, " of ", length), sizer);
 }
+function CollectorMessage({
+  collector
+}) {
+  const detail = String(collector.Error || '').trim();
+  if (!detail) return /*#__PURE__*/React.createElement("p", null, "Review source availability and permissions before drawing conclusions from this collector.");
+  const technical = detail.length > 180 || /[\r\n]|request-id|GraphCollectionIncomplete|https?:\/\/|HTTP[ /]|[0-9a-f]{8}-[0-9a-f]{4}-/i.test(detail);
+  if (!technical) return /*#__PURE__*/React.createElement("p", {
+    className: "shell-warning"
+  }, detail);
+  const summary = /\b403\b|access denied|forbidden|insufficient privileges/i.test(detail) ? 'Access was denied. Check the account’s permissions for this service.' : /\b404\b|Request_ResourceNotFound/i.test(detail) ? 'Some requested records could not be found or read. Verify the affected resources and access.' : /timed? out|timeout|\b429\b|throttl/i.test(detail) ? 'Requests timed out or were rate limited. Retry this collector before relying on its results.' : 'Collection was incomplete. Review the technical details before relying on these results.';
+  return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("p", {
+    className: "shell-warning"
+  }, summary), /*#__PURE__*/React.createElement("details", {
+    className: "collector-diagnostic"
+  }, /*#__PURE__*/React.createElement("summary", null, "Technical details"), /*#__PURE__*/React.createElement("pre", null, detail)));
+}
 function AssessmentCollection({
   model,
   navigate,
@@ -1780,9 +1796,9 @@ function AssessmentCollection({
   }, /*#__PURE__*/React.createElement("summary", null, /*#__PURE__*/React.createElement("span", null, c.Collector || 'Unnamed collector', /*#__PURE__*/React.createElement("small", null, c.Section, " · ", ReportAssessment.count(c.Items ?? 'Unknown', 'record'))), /*#__PURE__*/React.createElement("span", {
     className: "assess-status",
     "data-gap": incomplete
-  }, c.Status || 'Unspecified')), c.Error && /*#__PURE__*/React.createElement("p", {
-    className: "shell-warning"
-  }, c.Error), incomplete && !c.Error && /*#__PURE__*/React.createElement("p", null, "Review source availability and permissions before drawing conclusions from this collector."), file ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement(AssessmentFields, {
+  }, c.Status || 'Unspecified')), incomplete && /*#__PURE__*/React.createElement(CollectorMessage, {
+    collector: c
+  }), file ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement(AssessmentFields, {
     values: {
       source: file.fileName,
       availability: file.state,

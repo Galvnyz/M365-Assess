@@ -152,6 +152,9 @@ else { $DisableWAM | Should -BeTrue }
         Set-Content -LiteralPath $path -Value @"
 function Get-Label { throw 'Not a collection run' }
 function Get-LabelPolicy { throw 'Not a collection run' }
+function Get-AutoSensitivityLabelPolicy { throw 'Not a collection run' }
+function Get-ProtectionAlert { throw 'Not a collection run' }
+function Get-SupervisoryReviewPolicyV2 { throw 'Not a collection run' }
 function Get-RetentionCompliancePolicy { throw 'Not a collection run' }
 "@
         $current = Import-Module -Name $path -Scope Local -PassThru
@@ -230,7 +233,10 @@ function Get-RetentionCompliancePolicy { throw 'Not a collection run' }
             $workloadAccess.Purview.status | Should -Be 'Missing'
             $workloadAccess.Purview.sections | Should -Be @('Security')
             $workloadAccess.Purview.bySection.Security | Should -Contain 'Get-DlpComplianceRule'
-            $workloadAccess.Purview.missing.Count | Should -Be 5
+            foreach ($command in 'Get-AutoSensitivityLabelPolicy','Get-ProtectionAlert','Get-SupervisoryReviewPolicyV2') {
+                $workloadAccess.Purview.bySection.Security | Should -Contain $command
+            }
+            $workloadAccess.Purview.missing.Count | Should -Be 8
             $issues[0].ErrorMessage | Should -Match 'Get-DlpCompliancePolicy'
             $issues[0].Severity | Should -Be 'WARNING'
         }
