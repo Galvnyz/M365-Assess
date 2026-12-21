@@ -287,7 +287,7 @@ test('B02 B03 B04 — custom framework order, zero peer average and secure score
   assert.ok(get('polyline'));
   assert.equal(doc.querySelectorAll('.brief-stat-grid button').length,5);
   button('Observed pass rate').click();
-  await wait(() => get('nav [aria-current]').textContent === 'Explore');
+  await wait(() => get('nav [aria-current]').textContent === 'Findings');
 });
 
 test('B05 B06 — shared area membership, undercoverage and curated exposures use separate scopes', async t => {

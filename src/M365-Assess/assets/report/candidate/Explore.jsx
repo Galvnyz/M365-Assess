@@ -263,13 +263,13 @@ function ExplorePage(props) {
   const section = route.section || 'findings';
   return <section className="ex-page">
     <div className="ex-between"><div><span className="eyebrow">Assessment results</span>
-      <h1>{route.title || route.label || 'Explore checks'}</h1></div>
+      <h1>{route.title || route.label || 'Findings'}</h1></div>
       {scoped && <button className="btn" onClick={() => {update({filters:{}}); navigate('explore');}}>Show all findings</button>}</div>
     {hidden.length > 0 && <p role="status">{hidden.length} hidden in this selection. Counts and scores include hidden results.{' '}
       <button className="shell-link" onClick={() => navigate('actions',{mode:'hidden',ids:hidden})}>Review hidden findings</button>
     </p>}
     <ResultGuide/>
-    <div className="tabs">{Object.entries({findings:'Findings',area:'Security areas',domain:'Domains'}).map(([key,label]) =>
+    <div className="tabs">{Object.entries({findings:'All findings',area:'Security areas',domain:'Domains'}).map(([key,label]) =>
       <button key={key} aria-pressed={section === key} onClick={() => change({section:key})}>{label}</button>)}</div>
     {section !== 'findings' ? <div className="ex-summary">{groups[section]?.size ? areaRows(section)
       : <p>No {section} groups for the collected checks.</p>}</div> : <>

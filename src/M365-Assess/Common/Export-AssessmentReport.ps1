@@ -32,7 +32,7 @@
 .PARAMETER QuickScan
     Marks the report as scoped to a quick scan. Defaults to findings first.
 .PARAMETER CompactReport
-    Start the report in Explore. With -ReportMode Legacy, produce a lean,
+    Start the report in Findings. With -ReportMode Legacy, produce a lean,
     findings-focused report without the overview, posture, scoring, trend,
     framework, domain and appendix sections. Use -CompactReport:$false to
     override QuickScan.
@@ -289,7 +289,7 @@ try {
         AssessedAt         = $assessedAt
     }
     # Both renderers read these: the legacy report drops its overview sections
-    # in compact mode, and the default report starts in Explore.
+    # in compact mode, and the default report starts in Findings.
     $reportJsonParams['CompactReport'] = [bool]$CompactReport -or ($QuickScan -and -not $PSBoundParameters.ContainsKey('CompactReport'))
     $reportJsonParams['QuickScan'] = [bool]$QuickScan
     if ($CandidateReport) {

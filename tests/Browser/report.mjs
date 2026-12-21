@@ -31,7 +31,7 @@ const visible = locator => locator.waitFor({state: 'visible'});
 
 async function checkDensity(page, name) {
   const selector = {
-    Briefing:'.brief-lead', Actions:'.plan-group', Explore:'.ex-results tbody tr',
+    Briefing:'.brief-lead', Actions:'.plan-group', Findings:'.ex-results tbody tr',
     Changes:'.changes-page', Compliance:'.cmp', Details:'.tenant-card .assess-fields > div',
   }[name];
   const heights = {};
@@ -47,7 +47,7 @@ async function checkDensity(page, name) {
 
 async function inspectCandidate(page, result) {
   const navigation = page.getByRole('navigation', {name:'Report navigation'});
-  for (const name of ['Explore','Changes','Details','Compliance','Actions','Briefing']) {
+  for (const name of ['Findings','Changes','Details','Compliance','Actions','Briefing']) {
     const link = navigation.getByRole('link',{name,exact:true});
     await link.focus();
     await page.keyboard.press('Enter');

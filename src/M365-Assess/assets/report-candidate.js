@@ -671,7 +671,7 @@ reportViews.areas = model => PT_TILE_DEFS.map(({
 const pageLabels = {
   briefing: 'Briefing',
   actions: 'Actions',
-  explore: 'Explore',
+  explore: 'Findings',
   'conditional-access': 'Conditional Access',
   sharepoint: 'SharePoint',
   inventory: 'Inventory',
@@ -9977,7 +9977,7 @@ function ExplorePage(props) {
     className: "ex-between"
   }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("span", {
     className: "eyebrow"
-  }, "Assessment results"), /*#__PURE__*/React.createElement("h1", null, route.title || route.label || 'Explore checks')), scoped && /*#__PURE__*/React.createElement("button", {
+  }, "Assessment results"), /*#__PURE__*/React.createElement("h1", null, route.title || route.label || 'Findings')), scoped && /*#__PURE__*/React.createElement("button", {
     className: "btn",
     onClick: () => {
       update({
@@ -9996,7 +9996,7 @@ function ExplorePage(props) {
   }, "Review hidden findings")), /*#__PURE__*/React.createElement(ResultGuide, null), /*#__PURE__*/React.createElement("div", {
     className: "tabs"
   }, Object.entries({
-    findings: 'Findings',
+    findings: 'All findings',
     area: 'Security areas',
     domain: 'Domains'
   }).map(([key, label]) => /*#__PURE__*/React.createElement("button", {
