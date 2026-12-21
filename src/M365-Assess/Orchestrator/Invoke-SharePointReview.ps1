@@ -16,7 +16,7 @@ function Resolve-SharePointReviewTenant {
     }
     else {
         try {
-            $org = Get-MgOrganization -Property Id,VerifiedDomains -ErrorAction Stop | Select-Object -First 1
+            $org = Get-MgOrganization -Property Id,VerifiedDomains -ErrorAction Stop -ProgressAction SilentlyContinue | Select-Object -First 1
             $matchesTenant = ($org.Id -as [guid]) -eq $active -and
                 $TenantId -in @($org.VerifiedDomains | ForEach-Object { $_.Name })
         }
@@ -247,6 +247,16 @@ function Invoke-SharePointReview {
         }
         $position = 0
         $number = 0
+        $limited = 0
+        $failed = 0
+        $showProgress = {
+            param([string]$Phase)
+            # Batch size can shrink with the read budget. Only the site total is known.
+            $percent = [math]::Min(99, [math]::Floor(100.0 * $position / $queue.Count))
+            $status = "$Phase $number | $position/$($queue.Count) sites attempted | $limited capped | $failed failed, partial or skipped"
+            $progressState.ShowingSites = $true
+            Write-Progress -Id 52 -Activity 'SharePoint review' -Status $status -PercentComplete $percent
+        }
         $halt = ''
         $stopCodes = 'Cancelled','Throttled','TenantChanged'
         while ($position -lt $found.Count -and !$halt) {
@@ -265,9 +275,9 @@ function Invoke-SharePointReview {
                     $number++
                     Write-Host "SharePoint batch $number starting at site $($position + 1) of $($found.Count)."
                 }
+                & $showProgress 'Batch'
                 $site = $found[$position]
                 $entry = $queue[$position]
-                $position++
                 $entry.BatchNumber = $number
                 $batchSites.Add($site)
                 if ($subjectsBySite[$site.SiteId]) { $batch.Subjects += $subjectsBySite[$site.SiteId] }
@@ -293,17 +303,21 @@ function Invoke-SharePointReview {
                     }
                     $_
                 }
+                $position++
+                if ($entry.Status -eq 'Capped') { $limited++ }
+                elseif ($entry.Status -in 'Failed','Partial','Skipped') { $failed++ }
                 if ($budget.RetryBlocked) { $halt = $budget.RetryBlocked; break }
                 if ($budget.Stop -in $stopCodes) { $halt = $budget.Stop; break }
             }
             if (!$halt) {
+                if (($ResolveAccess -or $ReadSitePolicy) -and $batch.Sites.Count) {
+                    & $showProgress 'Verifying batch'
+                }
                 & $verify $batch $batchSites.ToArray() $batchPolicies
                 if ($budget.RetryBlocked) { $halt = $budget.RetryBlocked }
                 elseif ($budget.Stop -in $stopCodes) { $halt = $budget.Stop }
             }
         }
-        $limited = @($queue | Where-Object Status -EQ 'Capped').Count
-        $failed = @($queue | Where-Object Status -In 'Failed','Partial','Skipped').Count
         $batchLabel = if ($number -eq 1) { 'batch' } else { 'batches' }
         $summary = "Attempted $position of $($queue.Count) selected sites in $number $batchLabel. $limited capped, $failed failed, partial or skipped. See _SharePoint-Scan.csv for the order and reasons."
         if ($halt) {
@@ -342,6 +356,10 @@ function Invoke-SharePointReview {
         $status = 'Failed'
         $progressState.Count = 0
         $message = 'Could not save the SharePoint review evidence.'
+    } finally {
+        if ($progressState.ShowingSites) {
+            Write-Progress -Id 52 -Activity 'SharePoint review' -Completed
+        }
     }
     if ($message) { Write-Warning $message }
     $SummaryResults.Add([pscustomobject]@{

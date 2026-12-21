@@ -336,9 +336,4 @@ if ($script:runDnsAuthentication) {
     }
 }
 
-# Clean up check progress display
-if (Get-Command -Name Complete-CheckProgress -ErrorAction SilentlyContinue) {
-    Complete-CheckProgress
-}
-
 }

@@ -88,7 +88,7 @@ function Read-ReviewGraph([string]$Uri) {
         }
         $budget.Requests++
         try {
-            return Invoke-MgGraphRequest -Method GET -Uri $Uri -ErrorAction Stop -Verbose:$false -Debug:$false -WarningAction SilentlyContinue
+            return Invoke-MgGraphRequest -Method GET -Uri $Uri -ErrorAction Stop -Verbose:$false -Debug:$false -WarningAction SilentlyContinue -ProgressAction SilentlyContinue
         } catch [OperationCanceledException] {
             $budget.Stop = 'Cancelled'
             throw 'Cancelled'

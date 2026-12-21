@@ -9,7 +9,6 @@ Describe 'Invoke-DnsAuthentication' {
         function Get-AcceptedDomain { }
         function Resolve-DnsRecord { }
         function Show-CollectorResult { }
-        function Complete-CheckProgress { }
         function Export-AssessmentCsv { return 0 }
 
         . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
@@ -18,7 +17,6 @@ Describe 'Invoke-DnsAuthentication' {
         Mock Write-Host { }
         Mock Write-AssessmentLog { }
         Mock Show-CollectorResult { }
-        Mock Complete-CheckProgress { }
     }
 
     Context 'when runDnsAuthentication is false' {
