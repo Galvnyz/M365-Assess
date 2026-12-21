@@ -262,26 +262,33 @@ Describe 'Invoke-M365Assessment - comprehensive run' {
     }
 
     It 'continues without the SharePoint review only in a comprehensive run' {
-        $drop = $script:ast.Find({
+        $skip = $script:ast.Find({
             param($node)
             $node -is [System.Management.Automation.Language.AssignmentStatementAst] -and
-            $node.Left.Extent.Text -eq '$dropSharePointReview'
+            $node.Left.Extent.Text -eq '$skipSharePointReview'
         }, $true)
         function Write-AssessmentLog { }
         Mock Write-Warning { }
         $summaryResults = [System.Collections.Generic.List[PSCustomObject]]::new()
-        $reviewEnabled = $collectReviewEvidence = $SharePointReview = $true
-        . ([scriptblock]::Create($drop.Extent.Text))
+        . ([scriptblock]::Create($skip.Extent.Text))
 
         $Comprehensive = $false
-        { . $dropSharePointReview 'wrong tenant' } | Should -Throw 'wrong tenant'
-        $reviewEnabled | Should -BeTrue
+        { & $skipSharePointReview 'wrong tenant' } | Should -Throw 'wrong tenant'
 
         $Comprehensive = $true
-        . $dropSharePointReview 'wrong tenant'
-        $reviewEnabled, $collectReviewEvidence, $SharePointReview | Should -Not -Contain $true
+        & $skipSharePointReview 'wrong tenant'
         $summaryResults[0].Status | Should -Be 'Skipped'
         $summaryResults[0].Error | Should -Be 'wrong tenant'
+
+        $guarded = @($script:ast.FindAll({
+            param($node)
+            $node -is [System.Management.Automation.Language.CatchClauseAst] -and
+            $node.Extent.Text -match 'skipSharePointReview'
+        }, $true))
+        $guarded.Count | Should -Be 3
+        foreach ($clause in $guarded) {
+            $clause.Extent.Text | Should -Match '\$reviewEnabled = \$collectReviewEvidence = \$SharePointReview = \$false'
+        }
     }
 }
 

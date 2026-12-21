@@ -325,8 +325,6 @@ if ($MyInvocation.InvocationName -ne '.') {
 
 function Invoke-M365Assessment {
 [CmdletBinding(DefaultParameterSetName = 'Interactive')]
-[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', 'connectedServices',
-    Justification = 'Used by Connect-RequiredService in Orchestrator/ via parent scope')]
 param(
     [Parameter()]
     [ValidateSet('Tenant', 'Identity', 'Licensing', 'Email', 'Intune', 'Security', 'Collaboration',
@@ -930,10 +928,9 @@ if ($reviewEnabled) {
 }
 # A tenant the review can't verify stops a requested review, but a comprehensive
 # run drops only the review and keeps the rest of the assessment.
-$dropSharePointReview = {
+$skipSharePointReview = {
     param([string]$Reason)
     if (-not $Comprehensive) { throw $Reason }
-    $reviewEnabled = $collectReviewEvidence = $SharePointReview = $false
     $message = "SharePoint review skipped: $Reason"
     Write-Warning $message
     Write-AssessmentLog -Level WARN -Message $message -Section 'Collaboration'
@@ -1257,7 +1254,10 @@ if ($reviewEnabled -and $SkipConnection) {
         $reviewTenant = Resolve-SharePointReviewTenant -TenantId $TenantId
         $script:resolvedTenantId = $reviewTenant
     }
-    catch { . $dropSharePointReview $_.Exception.Message }
+    catch {
+        & $skipSharePointReview $_.Exception.Message
+        $reviewEnabled = $collectReviewEvidence = $SharePointReview = $false
+    }
 }
 
 foreach ($sectionName in $Section) {
@@ -1401,7 +1401,10 @@ foreach ($sectionName in $Section) {
                 $reviewTenant = Resolve-SharePointReviewTenant -TenantId $expectedTenant
                 $script:resolvedTenantId = $reviewTenant
             }
-            catch { . $dropSharePointReview $_.Exception.Message }
+            catch {
+                & $skipSharePointReview $_.Exception.Message
+                $reviewEnabled = $collectReviewEvidence = $SharePointReview = $false
+            }
         }
 
         $collectorStart = Get-Date
@@ -1839,7 +1842,10 @@ if ($script:runDnsAuthentication) {
 if ($collectReviewEvidence -and ($SkipConnection -or $connectedServices.Contains('Graph'))) {
     $expectedTenant = if ($reviewTenant) { $reviewTenant } else { $TenantId }
     try { $reviewTenant = Resolve-SharePointReviewTenant -TenantId $expectedTenant }
-    catch { . $dropSharePointReview $_.Exception.Message }
+    catch {
+        & $skipSharePointReview $_.Exception.Message
+        $reviewEnabled = $collectReviewEvidence = $SharePointReview = $false
+    }
 }
 if ($collectReviewEvidence) {
     $reviewArgs = @{
