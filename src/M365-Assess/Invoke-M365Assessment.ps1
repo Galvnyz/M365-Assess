@@ -87,7 +87,7 @@
     link and open-source attribution in the React app).
 .PARAMETER SharePointReview
     Include SharePoint site inventory with Collaboration. This is a metadata baseline.
-    Add SharePointInspectSites or SharePointSelectSites to inspect discovered sites.
+    Add SharePointInspectAll, SharePointInspectSites or SharePointSelectSites for permission reads.
 .PARAMETER SharePointResolveAccess
     Opt into owner account and directory group verification for selected sites or a
     bounded inventory batch. Requires User.Read.All and GroupMember.Read.All or Group.Read.All.
@@ -98,8 +98,13 @@
     Local folder of SharePoint permissions, activity or policy CSVs and detailed ZIP reports.
     Only matched, minimized evidence is included. Requires Collaboration or Inventory.
 .PARAMETER SharePointInspectSites
-    Discover sites and inspect up to this many eligible sites in collection ID order
-    (1 to 25). Implies SharePointReview. The sample is not a risk ranking.
+    Inspect up to this many eligible sites in priority order. Implies SharePointReview.
+.PARAMETER SharePointInspectAll
+    Discover and inspect all eligible sites in sequential batches. Sites with evidence
+    of broader sharing go first. Unranked sites are included. Implies SharePointReview.
+.PARAMETER SharePointBatchSize
+    Maximum sites per automatic batch (1 to 25, default 25). Each batch has its own
+    item, request, directory and time budgets. Large inventories can take many hours.
 .PARAMETER SharePointSelectSites
     Discover sites and choose up to 25 by number in the console. Implies SharePointReview.
     Use SharePointInspectSites instead for unattended runs.
@@ -113,11 +118,11 @@
 .PARAMETER SharePointIncludeFiles
     Include file permission metadata in targeted reads. Never downloads content.
 .PARAMETER SharePointMaxItems
-    Limit the number of items for targeted reads. Defaults to 500.
+    Limit targeted reads to 500 items by default, per batch for automatic scans.
 .PARAMETER SharePointMaxRequests
-    Limit Graph requests for targeted reads. Defaults to 1000.
+    Limit targeted reads to 1000 requests by default, per batch for automatic scans.
 .PARAMETER SharePointMaxSeconds
-    Elapsed time budget for targeted reads in seconds. Defaults to 120.
+    Allow 120 seconds for targeted reads by default, per batch for automatic scans.
 .PARAMETER ReportMode
     Full (default) embeds approved source records and available workbook and JSON
     exports in the offline HTML. Lightweight keeps those files separate. Both
@@ -506,8 +511,13 @@ param(
     [ValidateNotNullOrEmpty()]
     [string]$SharePointReportPath,
 
-    [ValidateRange(1,25)]
+    [ValidateRange(1,2147483647)]
     [int]$SharePointInspectSites,
+
+    [switch]$SharePointInspectAll,
+
+    [ValidateRange(1,25)]
+    [int]$SharePointBatchSize = 25,
 
     [switch]$SharePointSelectSites,
 
@@ -638,10 +648,11 @@ if ($launchWizard -and [Environment]::UserInteractive) {
     if (!$PSBoundParameters.ContainsKey('SharePointResolveAccess') -and $wizardParams.SharePointResolveAccess) { $SharePointResolveAccess = $true }
     if (!$PSBoundParameters.ContainsKey('SharePointReadSitePolicy') -and $wizardParams.SharePointReadSitePolicy) { $SharePointReadSitePolicy = $true }
     if (!$SharePointReportPath -and $wizardParams.SharePointReportPath) { $SharePointReportPath = $wizardParams.SharePointReportPath }
-    if (!$SharePointSiteId -and !$SharePointSiteUrl -and !$SharePointSelectSites -and !$SharePointInspectSites) {
+    if (!$SharePointSiteId -and !$SharePointSiteUrl -and !$SharePointSelectSites -and !$SharePointInspectSites -and !$SharePointInspectAll) {
         if ($wizardParams.SharePointSiteId) { $SharePointSiteId = $wizardParams.SharePointSiteId }
         if ($wizardParams.SharePointSiteUrl) { $SharePointSiteUrl = $wizardParams.SharePointSiteUrl }
         if ($wizardParams.SharePointSelectSites) { $SharePointSelectSites = $true }
+        if ($wizardParams.SharePointInspectAll) { $SharePointInspectAll = $true }
         if ($wizardParams.SharePointInspectSites) { $SharePointInspectSites = $wizardParams.SharePointInspectSites }
     }
     if (!$modeSelected -and $wizardParams['ReportMode']) { $ReportMode = $wizardParams['ReportMode'] }
@@ -804,10 +815,14 @@ $dnsCollector      = $maps.DnsCollector
 # ------------------------------------------------------------------
 # Sections named alongside 'All' (e.g. Compromise, which 'All' never implies) are kept.
 $Section = @(Resolve-AssessmentSection -Section $Section)
-$discoverSelection = $SharePointSelectSites -or $SharePointInspectSites
+$automaticReview = $SharePointInspectAll -or $SharePointInspectSites
+$discoverSelection = $SharePointSelectSites -or $automaticReview
 $explicitCount = $SharePointSiteId.Count + $SharePointSiteUrl.Count
-if (($SharePointSelectSites -and $SharePointInspectSites) -or ($discoverSelection -and $explicitCount)) {
-    throw 'Choose one site selection method. Use -SharePointSelectSites, -SharePointInspectSites or explicit site URLs and IDs.'
+if (($SharePointInspectAll -and $SharePointInspectSites) -or ($SharePointSelectSites -and $automaticReview) -or ($discoverSelection -and $explicitCount)) {
+    throw 'Choose one site selection method. Use -SharePointInspectAll, -SharePointInspectSites, -SharePointSelectSites or explicit site URLs and IDs.'
+}
+if ($PSBoundParameters.ContainsKey('SharePointBatchSize') -and !$automaticReview) {
+    throw 'Use -SharePointBatchSize with -SharePointInspectAll or -SharePointInspectSites.'
 }
 if ($SharePointSelectSites -and ($NonInteractive -or ![Environment]::UserInteractive)) {
     throw 'The SharePoint site picker needs an interactive console. Use -SharePointInspectSites for unattended discovery.'
@@ -819,7 +834,7 @@ if ($SharePointSiteUrl) {
 }
 $targetedReview = $discoverSelection -or $explicitCount
 if (($SharePointReadSitePolicy -or $SharePointLibraryId -or $SharePointIncludeFiles) -and !$targetedReview) {
-    throw 'Select sites with -SharePointInspectSites, -SharePointSelectSites, -SharePointSiteUrl or -SharePointSiteId for policy, library or file inspection.'
+    throw 'Select sites with -SharePointInspectAll, -SharePointInspectSites, -SharePointSelectSites, -SharePointSiteUrl or -SharePointSiteId for policy, library or file inspection.'
 }
 if ($discoverSelection -or $SharePointReportPath -or ($SharePointResolveAccess -and !$targetedReview)) { $SharePointReview = $true }
 $collectReviewEvidence = $targetedReview -or $SharePointReportPath -or $SharePointResolveAccess
@@ -847,18 +862,23 @@ if ($reviewEnabled) {
             if ('Identity' -notin $Section) { $sectionScopeMap.Collaboration += 'GroupMember.Read.All' }
             if ($SharePointReportPath) { $sectionScopeMap.Collaboration += 'Sites.Read.All' }
         }
-        Write-Host 'Directory review reads owner accounts and observed groups. Exact work unknown. Up to 25 sites, 250 groups, 6 levels and 5,000 member records. Owner and group names and opaque member IDs are private.'
+        Write-Host 'Directory review reads owner accounts and observed groups. Each batch covers up to 25 sites, 250 groups, 6 levels and 5,000 member records. Owner and group names and opaque member IDs are private.'
     }
     if ($SharePointReadSitePolicy) {
         Write-Host 'Using the existing SharePoint Online Management Shell connection for selected site properties. Directory verification also reads available site admin and SharePoint group lists.'
     }
-    if ($SharePointResolveAccess -or $SharePointReadSitePolicy) {
+    if (!$automaticReview -and ($SharePointResolveAccess -or $SharePointReadSitePolicy)) {
         Write-Host "Shared limit of $SharePointMaxRequests read requests or $SharePointMaxSeconds seconds."
     }
     if ($targetedReview) {
         $selection = if ($SharePointSelectSites) { 'choose up to 25 sites after discovery' }
-            elseif ($SharePointInspectSites) { "up to $SharePointInspectSites discovered sites in collection ID order" }
+            elseif ($SharePointInspectAll) { 'all eligible discovered sites' }
+            elseif ($SharePointInspectSites) { "up to $SharePointInspectSites discovered sites" }
             else { "$explicitCount selected site(s)" }
+        if ($automaticReview) {
+            $selection += ", higher sharing risk first, up to $SharePointBatchSize sites per batch"
+            Write-Host 'Limits restart for each batch. A large inventory can take hours. Coverage records show the scan order and reasons.'
+        }
         if ($discoverSelection) {
             Write-Host 'If usage reports provide no site identities, delegated discovery will try Graph site search. Search results cover only sites visible to the caller.'
         }
@@ -1353,6 +1373,7 @@ foreach ($sectionName in $Section) {
             if ($SharePointReview -and $collector.Name -eq '31-SharePoint-Inventory') {
                 if ('Inventory' -notin $Section) { $collectorParams.SkipDriveLookup = $true }
                 if ($discoverSelection) { $collectorParams.DiscoverSites = $true }
+                if ($SharePointInspectAll) { $collectorParams.MaxPages = 1000 }
             }
 
             # Reuse audit evidence collected before the Exchange-to-Purview transition.
@@ -1744,6 +1765,9 @@ if ($collectReviewEvidence) {
         SiteUrl = $SharePointSiteUrl
         SelectSites = $SharePointSelectSites
         InspectSites = $SharePointInspectSites
+        InspectAll = $SharePointInspectAll
+        BatchSize = $SharePointBatchSize
+        BaselineRoot = if ($automaticReview -and $AutoBaseline) { Join-Path $OutputFolder 'Baselines' }
         LibraryId = $SharePointLibraryId
         IncludeFiles = $SharePointIncludeFiles
         ResolveAccess = $SharePointResolveAccess

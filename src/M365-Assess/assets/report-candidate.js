@@ -11960,6 +11960,7 @@ function SpoRecord({
     className: "sr"
   }, " · ", row.Source || row.Kind), " →");
 }
+const isSpoScanSummary = row => row.Kind === 'Coverage' && row.Source === 'Site scan';
 function SpoSources({
   model,
   review,
@@ -11973,6 +11974,8 @@ function SpoSources({
     unmatched,
     excluded
   } = review;
+  const scan = notes.find(isSpoScanSummary);
+  const notices = scan ? notes.filter(row => !isSpoScanSummary(row)) : notes;
   const summary = useMemo(() => {
     const counts = new Map();
     const table = tables.find(t => t.src.fileName === SharePointReview.names[1]);
@@ -11999,7 +12002,12 @@ function SpoSources({
       tell(e.message);
     }
   }
-  return /*#__PURE__*/React.createElement(React.Fragment, null, tables.map(({
+  return /*#__PURE__*/React.createElement(React.Fragment, null, scan && /*#__PURE__*/React.createElement("div", {
+    className: "spo-note"
+  }, /*#__PURE__*/React.createElement("h3", null, "Site scan · ", scan.Status), /*#__PURE__*/React.createElement("p", null, scan.Reason, " ", scan.NextStep, " ", /*#__PURE__*/React.createElement(SpoRecord, {
+    row: scan,
+    navigate: navigate
+  }))), tables.map(({
     src,
     local,
     rows,
@@ -12029,13 +12037,13 @@ function SpoSources({
     role: "status"
   }, message), !!summary.length && /*#__PURE__*/React.createElement("details", null, /*#__PURE__*/React.createElement("summary", null, "Review records by source and status"), /*#__PURE__*/React.createElement("p", null, "These are normalized records. Several records may describe one site, person or permission."), summary.map(([key, n]) => /*#__PURE__*/React.createElement("p", {
     key: key
-  }, /*#__PURE__*/React.createElement("b", null, n.toLocaleString()), " · ", key))), !!(unmatched || excluded) && /*#__PURE__*/React.createElement("p", null, unmatched, " unmatched or concealed records · ", excluded, " deleted or personal records excluded."), notes.slice(0, 20).map((row, i) => /*#__PURE__*/React.createElement("div", {
+  }, /*#__PURE__*/React.createElement("b", null, n.toLocaleString()), " · ", key))), !!(unmatched || excluded) && /*#__PURE__*/React.createElement("p", null, unmatched, " unmatched or concealed records · ", excluded, " deleted or personal records excluded."), notices.slice(0, 20).map((row, i) => /*#__PURE__*/React.createElement("div", {
     key: i,
     className: "spo-source"
   }, /*#__PURE__*/React.createElement("b", null, row.Status), row.Reason, " ", row.NextStep, /*#__PURE__*/React.createElement(SpoRecord, {
     row,
     navigate
-  }))), notes.length > 20 && /*#__PURE__*/React.createElement("p", null, notes.length - 20, " additional notices in the original review records."));
+  }))), notices.length > 20 && /*#__PURE__*/React.createElement("p", null, notices.length - 20, " additional notices in the original review records."));
 }
 // Scope decisions to a single permission. A new role, audience, grant or
 // granting group gets its own review even when the site and reason match.
@@ -12314,6 +12322,7 @@ function SpoSite({
   const onOff = v => /^(true|enabled)$/i.test(v) ? 'On' : /^(false|disabled)$/i.test(v) ? 'Off' : 'Unverified';
   const metrics = Object.entries(SharePointReview.counts).filter(([k]) => site.flags[k] != null);
   const show = site.rows.filter(row => row.Kind !== 'Change');
+  const scan = site.coverage.find(row => row.ScopeType === 'Site' && row.ReviewPriority && row.ReviewReason);
   return /*#__PURE__*/React.createElement("section", {
     className: "card spo-detail",
     "aria-label": "Site review"
@@ -12322,7 +12331,12 @@ function SpoSite({
   }, /*#__PURE__*/React.createElement("h2", null, site.title), /*#__PURE__*/React.createElement("span", {
     className: "spo-priority",
     "data-level": reason.lane
-  }, spoLanes[reason.lane])), /*#__PURE__*/React.createElement("p", null, [site.type, site.privacy, site.label, site.owner || site.access.owners.title, reason.dateLabel].filter(Boolean).join(' · ')), /*#__PURE__*/React.createElement(SpoOwnerPanel, {
+  }, spoLanes[reason.lane])), /*#__PURE__*/React.createElement("p", null, [site.type, site.privacy, site.label, site.owner || site.access.owners.title, reason.dateLabel].filter(Boolean).join(' · ')), scan && /*#__PURE__*/React.createElement("div", {
+    className: "spo-note"
+  }, /*#__PURE__*/React.createElement("strong", null, "Scan priority · ", scan.ReviewPriority), scan.BatchNumber && /*#__PURE__*/React.createElement(React.Fragment, null, " · Batch ", scan.BatchNumber), scan.ScanOrder && /*#__PURE__*/React.createElement(React.Fragment, null, " · Scan order ", scan.ScanOrder), /*#__PURE__*/React.createElement("p", null, scan.ReviewReason, " Priority determines the inspection order. It does not confirm oversharing. ", /*#__PURE__*/React.createElement(SpoRecord, {
+    row: scan,
+    navigate: navigate
+  }))), /*#__PURE__*/React.createElement(SpoOwnerPanel, {
     site,
     navigate
   }), view === 'changes' && /*#__PURE__*/React.createElement("div", {
@@ -12511,7 +12525,7 @@ function SharePointPage(props) {
   const tags = [...new Set(sites.flatMap(s => s.tags))].sort();
   const reasons = new Map(sites.flatMap(s => s.reason.map(r => [r.code, r.title])));
   const usageOnly = sites.some(s => s.inventory?.InventoryStatus === 'UsageOnly');
-  const partial = review.unmatched || notes.length || tables.some(t => t.src.status !== 'Complete' || !t.rows) || sites.some(s => s.inventory?.InventoryStatus === 'Partial' || s.coverage.length > 0);
+  const partial = review.unmatched || notes.some(row => !isSpoScanSummary(row) || row.Status !== 'Complete') || tables.some(t => t.src.status !== 'Complete' || !t.rows) || sites.some(s => s.inventory?.InventoryStatus === 'Partial' || s.coverage.length > 0);
   const views = {
     sites: 'Sites',
     audience: 'By audience',
@@ -12548,7 +12562,7 @@ function SharePointPage(props) {
     review,
     refresh,
     navigate
-  }), /*#__PURE__*/React.createElement("p", null, "Run ", /*#__PURE__*/React.createElement("code", null, "-Section Collaboration -SharePointReview"), " for site inventory. Use ", /*#__PURE__*/React.createElement("code", null, "-SharePointSelectSites"), " to pick sites by number or ", /*#__PURE__*/React.createElement("code", null, "-SharePointInspectSites 5"), " to inspect up to five automatically. You can also specify ", /*#__PURE__*/React.createElement("code", null, "-SharePointSiteUrl"), " or import local exports with ", /*#__PURE__*/React.createElement("code", null, "-SharePointReportPath"), ". Add ", /*#__PURE__*/React.createElement("code", null, "-SharePointResolveAccess"), " to verify owner accounts and expand observed groups. Tenant settings alone cannot show who has access."), /*#__PURE__*/React.createElement("p", null, SpoSharing.guidance)), !!sites.length && /*#__PURE__*/React.createElement(React.Fragment, null, sites.some(s => s.inventory?.ActivitySource === 'UnsupportedCloud') && /*#__PURE__*/React.createElement("p", {
+  }), /*#__PURE__*/React.createElement("p", null, "Run ", /*#__PURE__*/React.createElement("code", null, "-Section Collaboration -SharePointReview"), " for site inventory. Use ", /*#__PURE__*/React.createElement("code", null, "-SharePointInspectAll"), " to inspect all eligible sites in batches or ", /*#__PURE__*/React.createElement("code", null, "-SharePointInspectSites 5"), " for up to five sites. Both start with the strongest signs of oversharing."), /*#__PURE__*/React.createElement("p", null, "Use ", /*#__PURE__*/React.createElement("code", null, "-SharePointSelectSites"), " to pick sites by number, specify ", /*#__PURE__*/React.createElement("code", null, "-SharePointSiteUrl"), " or import local exports with ", /*#__PURE__*/React.createElement("code", null, "-SharePointReportPath"), ". Add ", /*#__PURE__*/React.createElement("code", null, "-SharePointResolveAccess"), " to verify owner accounts and expand observed groups. Tenant settings alone cannot show who has access."), /*#__PURE__*/React.createElement("p", null, SpoSharing.guidance)), !!sites.length && /*#__PURE__*/React.createElement(React.Fragment, null, sites.some(s => s.inventory?.ActivitySource === 'UnsupportedCloud') && /*#__PURE__*/React.createElement("p", {
     className: "spo-note"
   }, "Site usage reports are unavailable in this Graph cloud. Verify activity and owners independently."), sites.some(s => s.inventory?.InventorySource === 'Search') && /*#__PURE__*/React.createElement("p", {
     className: "spo-note"
