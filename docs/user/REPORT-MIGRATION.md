@@ -129,11 +129,13 @@ The tables come from the source CSVs, so they appear in a **Full** report. A **L
 
 | Signal | Meaning |
 |---|---|
-| No sign-in in *N* days | Enabled account whose last interactive or non-interactive sign-in is older than the inactivity window (30 to 365 days, default 90) |
+| No sign-in 30–59 / 60–89 / 90–179 / 180–364 / 365+ days | Enabled account whose last interactive or non-interactive sign-in falls in that band. Severity rises with each band. **Flag inactivity from** (default 90 days) sets which bands count as needing review |
 | Never signed in | Enabled account created more than 30 days before collection with no recorded sign-in |
-| Invitation not accepted | Guest invited more than 30 days before collection who has not redeemed the invitation |
-| Disabled with licenses / admin roles | Disabled account that still consumes licenses or holds a directory role |
 | Admin without MFA | Account with a directory role and no registered MFA method |
+| Disabled with admin roles / licenses / managed devices | Disabled account that still holds a directory role, consumes licenses or owns Intune devices |
+| Invitation not accepted | Guest invited more than 30 days before collection who has not redeemed the invitation |
+
+The review card answers two questions directly. **Last sign-in** splits enabled accounts into the bands above, and each tile filters the table. **Clean-up of disabled accounts** shows how many disabled accounts are fully cleaned up (no licenses, roles or devices) and how many still hold something, which is the evidence to check after an offboarding or a change of IT provider. **Guests from outside organizations** lists guest accounts by home domain with how many are inactive, so a former provider's leftover guests stand out; the **Guest organization** filter lists them.
 
 Dates are measured from the collection time, not from when you open the report. Sign-in activity needs `AuditLog.Read.All` and Microsoft Entra ID P1. Without it the report says so and shows no inactivity signals instead of guessing. Signals are prompts: break-glass, service, shared and resource accounts often look inactive by design.
 

@@ -1170,6 +1170,30 @@ th:last-child > .ex-resize {right:0}
 .inv .inv-columns .assess-options { display: grid; gap: .3em 1em; grid-template-columns: repeat(auto-fit, minmax(min(100%,12em),1fr)); }
 .inv .inv-table td:has(.inv-flag) { min-width: 11em; }
 .inv .inv-table thead th { overflow-wrap: normal; word-break: keep-all; }
+.inv .inv-review h3 { margin: 1em 0 .5em; font-size: 1rem; }
+.inv .inv-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5em), 1fr)); gap: .5em; }
+.inv .inv-tile { display: grid; gap: .15em; grid-template-columns: minmax(0,1fr); justify-items: start; justify-content: stretch; align-content: start; width: 100%; text-align: start; padding: .65em .8em; border: 1px solid var(--line); border-radius: .6em;
+  border-inline-start: 4px solid var(--level, var(--line)); background: var(--panel); color: var(--ink); font: inherit; cursor: pointer; }
+.inv .inv-tile strong { font-size: 1.35rem; font-variant-numeric: tabular-nums; }
+.inv .inv-tile span { font-size: .86rem; color: var(--sub); }
+.inv .inv-tile small { font-size: .75rem; color: var(--muted); }
+.inv .inv-tile:hover:not(:disabled) { border-color: var(--accent); }
+.inv .inv-tile[aria-pressed=true] { background: var(--highlight); outline: 2px solid var(--accent); outline-offset: -1px; }
+.inv .inv-tile:disabled { opacity: .55; cursor: default; }
+.inv [data-level=critical] { --level: var(--bad); }
+.inv [data-level=high] { --level: color-mix(in srgb, var(--bad) 70%, var(--warn)); }
+.inv [data-level=medium] { --level: var(--warn); }
+.inv [data-level=low] { --level: color-mix(in srgb, var(--warn) 45%, var(--muted)); }
+.inv [data-level=info] { --level: var(--muted); }
+.inv [data-level=ok] { --level: var(--good); }
+.inv .inv-chip[data-level]::before { content: ""; width: .55em; height: .55em; border-radius: 50%; background: var(--level); }
+.inv .inv-tier { display: inline-block; padding: .1em .5em; border-radius: .4em; font-size: .82rem; font-weight: 700; white-space: nowrap;
+  color: var(--level); background: color-mix(in srgb, var(--level) 14%, transparent); }
+.inv .inv-orgs { margin-top: 1em; }
+.inv .inv-orgs ul { margin: .5em 0; padding-inline-start: 1.2em; columns: 2 18em; }
+@media (forced-colors: active) {
+  .inv .inv-tile[aria-pressed=true] { outline-color: Highlight; }
+}
 
 .shell-dialog {
   color: var(--ink); background: var(--panel); padding: 0; border: 1px solid var(--line);

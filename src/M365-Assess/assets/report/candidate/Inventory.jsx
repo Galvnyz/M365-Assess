@@ -142,9 +142,12 @@ const inventoryPageSizes = [25, 50, 100, 250];
 const inventoryColumn = c => Array.isArray(c) ? {key:c[0], label:c[1], type:c[2] || 'text', hidden:c[3] === 'hidden'} : {type:'text', ...c};
 
 // One table for every dataset. Quick filters combine with OR, facets with AND.
-function InventoryTable({title, rows, columns, facets = [], signals = [], navigate, src, detail, toolbar, exportExtra, initial}) {
+function InventoryTable({title, rows, columns, facets = [], signals = [], navigate, src, detail, toolbar, exportExtra, initial, picked: shared, onPick}) {
   const [query, setQuery] = useState('');
-  const [picked, setPicked] = useState(() => initial?.signals || []);
+  // A parent can own the quick filters so its summary tiles and these chips stay in step.
+  const [own, setOwn] = useState(() => initial?.signals || []);
+  const picked = shared ?? own;
+  const setPicked = onPick ?? setOwn;
   const [filters, setFilters] = useState({});
   const [sort, setSort] = useState(null);
   const [page, setPage] = useState(0);
@@ -152,7 +155,8 @@ function InventoryTable({title, rows, columns, facets = [], signals = [], naviga
   const [open, setOpen] = useState(null);
   const [hidden, setHidden] = useState(() => columns.filter(c => c.hidden).map(c => c.key));
   const visibleColumns = columns.filter((c, i) => i === 0 || !hidden.includes(c.key));
-  const counts = useMemo(() => signals.map(([id, label, test]) => [id, label, rows.filter(test).length]), [rows, signals]);
+  // Signals marked as summary-only filter the table but are offered by the parent's tiles, not as chips.
+  const counts = useMemo(() => signals.filter(sig => !sig[4]).map(([id, label, test, level]) => [id, label, rows.filter(test).length, level]), [rows, signals]);
   const choices = useMemo(() => Object.fromEntries(facets.map(f => {
     const values = new Map();
     for (const row of rows) {
@@ -170,7 +174,8 @@ function InventoryTable({title, rows, columns, facets = [], signals = [], naviga
     if (sort) {
       const column = columns.find(c => c.key === sort.key);
       const cmp = ReportInventory.compare(column?.type);
-      if (column) out.sort((a, b) => cmp(ReportInventory.value(column, a), ReportInventory.value(column, b)) * (sort.desc ? -1 : 1));
+      const key = column?.sortValue || (row => ReportInventory.value(column, row));
+      if (column) out.sort((a, b) => cmp(key(a), key(b)) * (sort.desc ? -1 : 1));
     }
     return out;
   }, [rows, query, picked, filters, sort, columns, facets, signals]);
@@ -188,7 +193,7 @@ function InventoryTable({title, rows, columns, facets = [], signals = [], naviga
   const filtered = query || picked.length || Object.values(filters).some(Boolean);
   return <>
     {!!counts.length && <div className="inv-signals" role="group" aria-label={title + ' quick filters'}>
-      {counts.map(([id, label, n]) => <button key={id} className="inv-chip" aria-pressed={picked.includes(id)}
+      {counts.map(([id, label, n, level]) => <button key={id} className="inv-chip" data-level={level} aria-pressed={picked.includes(id)}
         disabled={!n && !picked.includes(id)} onClick={() => toggle(id)}>
         {label}<strong>{n.toLocaleString()}</strong></button>)}
     </div>}
