@@ -1,10 +1,10 @@
 # Finding your way around the redesigned report
 
-The report title shows **Full** or **Lightweight** when the report can verify its mode. Both contain sensitive assessment data. Open **Export** to see what a saved copy includes.
+The header shows **Partial assessment** with the sections that ran when a run skipped any standard section. Select it to see what was left out. The report mode is separate: the footer shows **Source records embedded** for Full, and the title shows **Lightweight** for a report whose source files stay separate. Both contain sensitive assessment data. Open **Export** to see what a saved copy includes.
 
 **Full is the default.** It bundles approved CSV records and available workbook and bridge JSON exports into the HTML. Use it for offline investigation. Keep the file and all working and finalized copies private.
 
-**Lightweight** shows the same findings, scores and controls. Source records and companion files stay separate. Under **Assessment → Source tables**, choose the original CSV to inspect its records locally. Findings and evidence can still identify people or the tenant. Neither mode redacts or encrypts your data.
+**Lightweight** shows the same findings, scores and controls. Source records and companion files stay separate. Under **Details → Source tables**, choose the original CSV to inspect its records locally. Findings and evidence can still identify people or the tenant. Neither mode redacts or encrypts your data.
 
 ```powershell
 Invoke-M365Assessment -TenantId 'contoso.onmicrosoft.com'
@@ -25,7 +25,7 @@ Open the HTML in a browser. The report works offline. A link to external guidanc
 | Compromise indicators | **Briefing → Review indicators** | Inspect hunt results, event samples and limitations when collected. |
 | Remediation Action Plan and roadmap | **Actions → Roadmap** or **List** | Assign work, record tickets and adjust timing. |
 | Edit mode, hide and restore | **Actions → Display edits** and **Hidden findings** | Control visibility and restore content. |
-| Assessor decisions | **Actions → Decisions** and **Assessment → Decisions** | Review decisions, edit eligible ones in Actions and download them for regeneration. |
+| Assessor decisions | **Actions → Decisions** and **Details → Decisions** | Review decisions, edit eligible ones in Actions and download them for regeneration. |
 | Findings table | **Explore** | Search, filter, sort, choose columns and export matching results. |
 | Finding detail and evidence | Open a result in **Explore** | Switch among **Finding**, **Evidence**, **Mappings** and **History**. |
 | Conditional Access policy inventory | **Conditional Access** | Compare coverage, review assignments by user, trace exceptions and preview report-only policies. |
@@ -33,10 +33,10 @@ Open the HTML in a browser. The report works offline. A link to external guidanc
 | Users, groups, devices, mailboxes and other collected objects | **Inventory** | Browse each collected object type, filter by quick signals, review accounts and record a decision per account. |
 | Compliance Overview and cross-reference matrix | **Compliance** | Choose a framework, inspect its profiles and controls or compare standards. |
 | Baseline drift and assessment trend | **Changes** | Review old and new observations, changed decisions and available snapshots. |
-| Coverage, errors and missing permissions | **Assessment → Collection** and **Permissions** | Investigate skipped, failed or partial collection and missing permissions. |
-| Organization profile, identity KPIs and workload inventory | **Assessment → Tenant overview** | Inspect tenant, licensing, MFA, SSPR, roles and workload details where collected. |
-| Appendix and collector tables | **Assessment → Source tables** | Locate original records and export a filtered table. |
-| Provenance and run metadata | **Assessment → Run details** | Inspect run details and verify selected files against the original manifest. |
+| Coverage, errors and missing permissions | **Details → Collection** and **Permissions** | Investigate skipped, failed or partial collection and missing permissions. |
+| Organization profile, identity KPIs and workload inventory | **Details → Tenant overview** | Inspect tenant, licensing, MFA, SSPR, roles and workload details where collected. |
+| Appendix and collector tables | **Details → Source tables** | Locate original records and export a filtered table. |
+| Provenance and run metadata | **Details → Run details** | Inspect run details and verify selected files against the original manifest. |
 | Save, finalize, downloads and print | **Export** | Choose a working copy, finalized report, brief, CSV or technical print. |
 
 ## Review Conditional Access
@@ -151,17 +151,19 @@ The chart counts visible open checks across all priorities in that lane. Select 
 
 Related checks across workloads share one priority, such as administrator access, sign-in protection or application permissions and consent. Checks outside a recognized area stay grouped by domain and base check ID. The highest-ranked group supplies the headline.
 
+**Phishing-resistant sign-in** gathers the checks that decide whether a phished password and MFA code are enough to sign in: phishing-resistant MFA for administrators, text-message, phone-call and email codes, Microsoft Authenticator protections and system-preferred MFA. Its guidance names only the weak methods that are still on. When a risky sign-in or risky user Conditional Access policy passes, the priority says so and explains what that policy can't stop. Its **Why this priority?** describes the phishing risk instead of the ranking order.
+
 **First priorities** lists up to three groups. Expand a row to see why it ranks there and which checks it covers. The control below the rows expands all visible open critical checks in the lane, including those in the groups above. Select a check to open its finding. Closing the pane returns you to the expanded list. **Critical exposure checks** is a separate curated list that can include passing and unassessed results at any severity.
 
 **Why this priority?** explains the ranking. The report compares the highest severity in each group. At that severity, a measured failure or warning takes precedence over manual review alone. It then considers, in order, a measured check on the critical exposure list, the number of distinct failed or warning checks, Tier 0 app permissions, and a failure before a warning. Repeated observations of one base check count once. A stable group ID resolves exact ties. The order describes the available evidence and can change with collection coverage. The **Executive brief** download remains an aggregate summary.
 
 ## Trace a priority to its evidence
 
-1. Start in **Briefing**. Select **Collection incomplete** or **Coverage unavailable** beside the assessment time to open **Assessment → Collection**. Check the affected collectors, unavailable results and any source exclusions. **Review permissions** shows missing access. An unavailable check cannot establish a pass.
+1. Start in **Briefing**. Select **Collection incomplete** or **Coverage unavailable** beside the assessment time to open **Details → Collection**. Check the affected collectors, unavailable results and any source exclusions. **Review permissions** shows missing access. An unavailable check cannot establish a pass.
 2. Expand a priority or select a chart count to review its checks in **Briefing**. Select an area or a score to open a focused list in **Explore**. **Reset filters** clears search and filters within that set. **Show all findings** leaves the set. Use **Columns** to reveal identifiers or framework mappings and reset sorting.
 3. Open a finding. Read the observed and recommended values, impact, rationale and available remediation guidance. Use **Previous** and **Next** to inspect adjacent results. **Copy ticket** prepares text for your tracker. It creates no ticket.
 4. Select **Evidence**. For recognized application grants, use **Compare** to see shared and distinct rights or **By app** to inspect each full list. For administrator MFA, related role and registration records require unambiguous matches in available same-run data. **How this check works** describes the collector's design. Only **Recorded details** represents collection metadata supplied with this observation. A missing raw record has no raw-data panel.
-5. Follow the source filename and record number to **Assessment → Source tables**. Record numbers identify positions in the original table. Sorting does not renumber them. When prompted, choose the original CSV for local verification. If the run lacks the required identity, headers or hash, consult the preserved assessment folder.
+5. Follow the source filename and record number to **Details → Source tables**. Record numbers identify positions in the original table. Sorting does not renumber them. When prompted, choose the original CSV for local verification. If the run lacks the required identity, headers or hash, consult the preserved assessment folder.
 6. Open **Mappings** to inspect related controls. Open **History** to see a verified baseline match, when available. Use browser **Back** to return to the previous view.
 
 **Finding a specific result.** Press **Ctrl+K**, **Command+K** or **/** outside a text field. Use the arrow keys and **Enter** to open a result and **Esc** to dismiss the dialog. Use **Copy link** for a particular occurrence of a repeated check. A local file link depends on the report's location. Share the check ID and record reference with someone opening a different copy.
@@ -197,11 +199,11 @@ To carry decisions forward, select **Actions → Decisions → Download decision
 | Present a short summary | **Export → Executive brief** | A separate aggregate HTML page with coverage warnings. Inspect the downloaded file before sharing. |
 | Export findings | **Explore → Export results** or **Export → Filtered CSV** | Includes matching results across pages. **All visible findings CSV** uses the broader visible population. |
 | Hand off tasks | **Actions → Export plan CSV** | Check the selected scope and review assignments, tickets and notes. **Export → Roadmap CSV** provides the separate `Assessment-Roadmap.csv` format. |
-| Export controls, changes or source rows | **Compliance**, **Changes** or **Assessment → Source tables** | Use the export in the relevant view. Confirm filters, row counts and sensitive fields before sharing. |
+| Export controls, changes or source rows | **Compliance**, **Changes** or **Details → Source tables** | Use the export in the relevant view. Confirm filters, row counts and sensitive fields before sharing. |
 | Print or save as PDF | **Export → Technical print** | Choose **Full visible report** or **Filtered results** in Explore. Restore any hidden findings you need to include. Inspect long tables in print preview. |
 | Retrieve original files | **Export** or the preserved assessment folder | Original workbook and bridge availability depends on generation mode and successful export. Report edits do not rewrite original files. |
 
-In **Assessment → Run details**, select the original `_Assessment-Provenance.json` and the original files you want to verify. Matching hashes check file contents against the manifest. They cannot establish who authored the manifest. Expect new working and finalized copies to have different bytes. See [Evidence packages](EVIDENCE-PACKAGE.md) before preparing a separate handoff.
+In **Details → Run details**, select the original `_Assessment-Provenance.json` and the original files you want to verify. Matching hashes check file contents against the manifest. They cannot establish who authored the manifest. Expect new working and finalized copies to have different bytes. See [Evidence packages](EVIDENCE-PACKAGE.md) before preparing a separate handoff.
 
 ## Appearance and generation options
 

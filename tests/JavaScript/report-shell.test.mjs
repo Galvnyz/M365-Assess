@@ -66,7 +66,7 @@ test('N01 moves offline, searches by keyboard and restores the launching control
   assert.equal(get('script[src], link[rel=stylesheet]'), null);
   assert.equal(d.documentElement.lang,'en');
   assert.deepEqual([...d.querySelectorAll('nav a')].map(a => a.textContent),
-    ['Briefing','Actions','Explore','Conditional Access','Compliance','Assessment']);
+    ['Briefing','Actions','Explore','Conditional Access','Compliance','Details']);
   const launch = get('[aria-label="Search the report"]');
   launch.focus();
   key('/');
@@ -156,22 +156,22 @@ test('navigation and search omit absent sections and normalize unavailable bookm
     delete data.assessmentDecisions;
     data.reportExtras = {schemaVersion:'1.0',run:{compact:true},sources:[]};
   }});
-  assert.deepEqual([...d.querySelectorAll('nav a')].map(a => a.textContent), ['Briefing','Assessment']);
+  assert.deepEqual([...d.querySelectorAll('nav a')].map(a => a.textContent), ['Briefing','Details']);
   assert.equal(active(),'Briefing');
   assert.equal(w.location.hash,'#briefing');
   assert.equal(get('.ca-page'),null);
   get('[aria-label="Search the report"]').click();
   await wait(() => get('dialog input'));
   const pages = [...d.querySelectorAll('dialog .match strong')].map(el => el.textContent);
-  assert.ok(pages.includes('Assessment'));
+  assert.ok(pages.includes('Details'));
   assert.ok(!pages.includes('Conditional Access') && !pages.includes('Inventory') && !pages.includes('Changes'));
   get('.dialog-close').click();
   get('nav [href="#assessment"]').click();
-  await wait(() => active() === 'Assessment');
+  await wait(() => active() === 'Details');
   w.location.hash = '#roadmap-now';
   await wait(() => w.location.hash === '#briefing' && active() === 'Briefing');
   w.history.back();
-  await wait(() => active() === 'Assessment');
+  await wait(() => active() === 'Details');
 });
 
 test('N04 white-label excludes the icon, preserves compact opt-out and honors quick-scan scope', async t => {

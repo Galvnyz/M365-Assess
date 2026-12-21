@@ -6,7 +6,7 @@ test('N05 · navigation names each focused landmark and search announces the cur
   const {doc,get,wait,win} = await candidate(t);
   const links = [...doc.querySelectorAll('nav a')];
   assert.deepEqual(links.map(link => link.textContent),
-    ['Briefing','Actions','Explore','Conditional Access','Compliance','Assessment']);
+    ['Briefing','Actions','Explore','Conditional Access','Compliance','Details']);
   for (const link of links) {
     link.focus();
     link.click();

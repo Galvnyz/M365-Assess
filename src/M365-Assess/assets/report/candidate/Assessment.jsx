@@ -232,6 +232,8 @@ function AssessmentCollection({model, navigate, route}) {
       {unavailable.length > 0 && <p><strong>{ReportAssessment.count(unavailable.length,'unavailable check')}</strong> · {reasons.join(' · ')}</p>}
       {collection.scope && <p className="muted">{collection.scope}</p>}
       {[...new Set(model.warnings)].map(text => <p className="assess-note" key={text}>{text}</p>)}
+      {collection.sections.assessed.length > 0 && <p><strong>Sections assessed</strong> · {collection.sections.assessed.join(', ')}</p>}
+      {collection.sections.label && <p><strong>Not in this run</strong> · {collection.sections.missing.join(', ')}</p>}
       <div className="flex">
         {unavailable.length > 0 && <button className="shell-link" onClick={() =>
           ReportAssessment.explore(navigate, unavailable, 'Unavailable checks')}>View unavailable checks</button>}
@@ -785,7 +787,7 @@ function AssessmentPage(props) {
   };
   const tab = Object.hasOwn(views,props.route.tab) ? props.route.tab : 'tenant';
   const View = views[tab][1];
-  return <section className="assess" aria-label="Assessment">
+  return <section className="assess" aria-label="Assessment details">
     <h1>Assessment details</h1>
     <div className="flex assess-tabs" role="group" aria-label="Assessment view">
       {Object.entries(views).map(([id,[label]]) => <button key={id} className="shell-link"
