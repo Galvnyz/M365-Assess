@@ -33,7 +33,7 @@ These cost extra time, require additional permissions, or only apply in specific
 |---|---|---|
 | **ActiveDirectory** | On-premises AD environment | Requires RSAT or domain-controller access; produces dcdiag, replication, AD Security reports |
 | **SOC2** | SOC 2 Trust Services audit prep | Pulls 30 days of audit-log evidence; produces a readiness checklist for non-automatable criteria |
-| **Inventory** | Snapshot of mailboxes / groups / Teams / SPO / OneDrive | Counts only — useful for sizing, not posture |
+| **Inventory** | Snapshot of users / mailboxes / groups / Teams / SPO / OneDrive | Per-object lists for the report's Inventory page and account review; not scored |
 | **ValueOpportunity** | License utilization + feature adoption | Identifies SKUs paid for but not used |
 | **Compromise** | Hunting for signs of an active compromise (inbox rules, forwarding, consent grants, role additions, tampering) | Reads every mailbox, so `All` never includes it. Not part of the posture score. See [Compromise hunt](COMPROMISE-HUNT.md) |
 

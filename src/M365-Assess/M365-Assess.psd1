@@ -208,6 +208,7 @@
         'ActiveDirectory\Get-ADReplicationReport.ps1'
         'ActiveDirectory\Get-ADSecurityReport.ps1'
         'ActiveDirectory\Get-StaleComputers.ps1'
+        'Inventory\Get-UserInventory.ps1'
         'Inventory\Get-MailboxInventory.ps1'
         'Inventory\Get-GroupInventory.ps1'
         'Inventory\Get-TeamsInventory.ps1'

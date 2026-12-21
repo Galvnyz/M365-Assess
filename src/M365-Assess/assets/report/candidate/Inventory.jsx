@@ -1,0 +1,324 @@
+// Inventory reads the run's source CSVs. A Full report embeds them; a
+// Lightweight report needs the original file, verified against its hash.
+// Filters and sorting live in component state, never in the address.
+const ReportInventory = (() => {
+  const day = 86400000;
+  const collator = new Intl.Collator('en', {numeric:true, sensitivity:'base'});
+  const time = value => {
+    const t = Date.parse(value);
+    return Number.isFinite(t) ? t : null;
+  };
+  const date = value => {
+    const t = time(value);
+    return t == null ? ReportAssessment.text(value) : new Date(t).toISOString().slice(0,10);
+  };
+  const yes = value => /^true$/i.test(ReportAssessment.text(value));
+  const num = value => {
+    const n = Number(value);
+    return value === '' || value == null || !Number.isFinite(n) ? null : n;
+  };
+  function asOf(model) {
+    return time(model.data.assessedAt) ?? Date.now();
+  }
+  function source(model, fileName) {
+    return ReportAssessment.sources(model).find(s => s.fileName.toLowerCase() === fileName.toLowerCase() && s.state !== 'Blocked') || null;
+  }
+  // Records keep their source ordinal so each row links back to the original CSV.
+  function records(model, src) {
+    if (!src) return {};
+    const {rows, local, error} = ReportAssessment.tableFor(model, src);
+    if (!rows) return {local, error};
+    return {local, rows: rows.map((cells, i) => {
+      const row = Object.create(null);
+      src.headers.forEach((h, j) => { if (!(h in row)) row[h] = cells[j] ?? ''; });
+      row.$ordinal = i + 1;
+      return row;
+    })};
+  }
+  function compare(type) {
+    if (type === 'date') return (a, b) => (time(a) ?? -Infinity) - (time(b) ?? -Infinity);
+    if (type === 'number') return (a, b) => (num(a) ?? -Infinity) - (num(b) ?? -Infinity);
+    return (a, b) => collator.compare(ReportAssessment.text(a), ReportAssessment.text(b));
+  }
+  const value = (column, row) => column.value ? column.value(row) : row[column.key];
+  const shown = (column, row) => {
+    const v = value(column, row);
+    if (Array.isArray(v)) return v.join(', ');
+    return column.type === 'date' ? date(v) : ReportAssessment.text(v);
+  };
+  return {day, time, date, yes, num, asOf, source, records, compare, value, shown, collator};
+})();
+
+const inventoryDays = (model, days) => row => {
+  const t = ReportInventory.time(row);
+  return t != null && ReportInventory.asOf(model) - t > days * ReportInventory.day;
+};
+
+// Each dataset names its source file, the section that collects it and its
+// quick filters. Columns missing from a source are dropped at render.
+const inventoryDatasets = [
+  {id:'users', label:'Users', file:'27-User-Inventory.csv', section:'Inventory'},
+  {id:'groups', label:'Groups', file:'29-Group-Inventory.csv', section:'Inventory',
+    columns:[['DisplayName','Group'],['GroupType','Type'],['PrimarySmtpAddress','Address'],['MemberCount','Members','number'],
+      ['ExternalMemberCount','External members','number'],['ManagedBy','Managed by'],['WhenCreated','Created','date']],
+    facets:['GroupType'],
+    signals: () => [
+      ['empty','No members', r => ReportInventory.num(r.MemberCount) === 0],
+      ['unmanaged','No manager', r => !r.ManagedBy],
+      ['external','External members', r => ReportInventory.num(r.ExternalMemberCount) > 0],
+    ]},
+  {id:'teams', label:'Teams', file:'30-Teams-Inventory.csv', section:'Inventory',
+    columns:[['DisplayName','Team'],['Visibility','Visibility'],['OwnerCount','Owners','number'],['Owners','Owner accounts'],
+      ['MemberCount','Members','number'],['ChannelCount','Channels','number'],['SharedChannels','Shared channels','number'],
+      ['IsArchived','Archived'],['CreatedDateTime','Created','date']],
+    facets:['Visibility','IsArchived'],
+    signals: () => [
+      ['ownerless','No owner', r => ReportInventory.num(r.OwnerCount) === 0],
+      ['single','One owner', r => ReportInventory.num(r.OwnerCount) === 1],
+      ['public','Public', r => /^public$/i.test(r.Visibility)],
+      ['shared','Shared channels', r => ReportInventory.num(r.SharedChannels) > 0],
+    ]},
+  {id:'devices', label:'Devices', file:'13-Device-Summary.csv', section:'Intune',
+    columns:[['DeviceName','Device'],['UserDisplayName','User'],['OperatingSystem','OS'],['OsVersion','Version'],
+      ['ComplianceState','Compliance'],['ManagementAgent','Management'],['LastSyncDateTime','Last sync','date'],
+      ['EnrolledDateTime','Enrolled','date','hidden'],['Manufacturer','Manufacturer','text','hidden'],['Model','Model'],['SerialNumber','Serial','text','hidden']],
+    facets:['OperatingSystem','ComplianceState','ManagementAgent'],
+    signals: model => [
+      ['noncompliant','Not compliant', r => r.ComplianceState && !/^compliant$/i.test(r.ComplianceState)],
+      ['stale','No sync in 30 days', r => inventoryDays(model, 30)(r.LastSyncDateTime)],
+      ['unassigned','No user', r => !r.UserPrincipalName && !r.UserDisplayName],
+    ]},
+  {id:'mailboxes', label:'Mailboxes', file:'28-Mailbox-Inventory.csv', section:'Inventory',
+    columns:[['DisplayName','Mailbox'],['PrimarySmtpAddress','Address'],['RecipientTypeDetails','Type'],['TotalItemSizeMB','Size (MB)','number'],
+      ['ItemCount','Items','number','hidden'],['ArchiveStatus','Archive'],['ForwardingSmtpAddress','Forwards to'],
+      ['LitigationHoldEnabled','Litigation hold'],['HiddenFromAddressLists','Hidden','text','hidden'],['WhenCreated','Created','date']],
+    facets:['RecipientTypeDetails','ArchiveStatus','LitigationHoldEnabled'],
+    signals: () => [
+      ['forwarding','Forwarding', r => !!(r.ForwardingSmtpAddress || r.ForwardingAddress)],
+      ['shared','Shared mailbox', r => /shared/i.test(r.RecipientTypeDetails)],
+      ['hidden','Hidden from address lists', r => ReportInventory.yes(r.HiddenFromAddressLists)],
+    ]},
+  {id:'sites', label:'SharePoint sites', file:'31-SharePoint-Inventory.csv', section:'Inventory',
+    columns:[['SiteName','Site'],['SiteUrl','URL'],['SiteType','Type'],['SitePrivacy','Privacy'],['OwnerDisplayName','Owner'],
+      ['StorageUsedMB','Storage (MB)','number'],['FileCount','Files','number'],['LastActivityDate','Last activity','date'],
+      ['SiteSensitivity','Sensitivity']],
+    facets:['SiteType','SitePrivacy'],
+    signals: model => [
+      ['inactive','No activity in 90 days', r => inventoryDays(model, 90)(r.LastActivityDate)],
+      ['ownerless','No owner recorded', r => !r.OwnerDisplayName && !r.OwnerPrincipalName],
+    ]},
+  {id:'onedrive', label:'OneDrive', file:'32-OneDrive-Inventory.csv', section:'Inventory',
+    columns:[['OwnerDisplayName','Owner'],['OwnerPrincipalName','Account'],['StorageUsedMB','Storage (MB)','number'],
+      ['FileCount','Files','number'],['LastActivityDate','Last activity','date'],['IsDeleted','Deleted']],
+    facets:['IsDeleted'],
+    signals: model => [['inactive','No activity in 90 days', r => inventoryDays(model, 90)(r.LastActivityDate)]]},
+  {id:'apps', label:'App registrations', file:'06-App-Registrations.csv', section:'Identity',
+    columns:[['DisplayName','Application'],['AppId','Application ID'],['SignInAudience','Audience'],['PasswordCredentialCount','Secrets','number'],
+      ['KeyCredentialCount','Certificates','number'],['EarliestExpiry','Earliest expiry','date'],['ExpiredCredentials','Expired','number'],
+      ['CreatedDateTime','Created','date']],
+    facets:['SignInAudience'],
+    signals: () => [
+      ['expired','Expired credentials', r => ReportInventory.num(r.ExpiredCredentials) > 0],
+      ['secrets','Uses client secrets', r => ReportInventory.num(r.PasswordCredentialCount) > 0],
+      ['multitenant','Multitenant', r => r.SignInAudience && !/^AzureADMyOrg$/i.test(r.SignInAudience)],
+    ]},
+  {id:'roles', label:'Admin roles', file:'04-Admin-Roles.csv', section:'Identity',
+    columns:[['RoleName','Role'],['MemberDisplayName','Member'],['MemberUPN','Account'],['MemberType','Member type'],['OnPremisesSyncEnabled','Synced']],
+    facets:['RoleName','MemberType'],
+    signals: () => [
+      ['synced','Synced from on-premises', r => ReportInventory.yes(r.OnPremisesSyncEnabled)],
+      ['nonuser','Group or service principal', r => r.MemberType && !/^user$/i.test(r.MemberType)],
+    ]},
+  {id:'licenses', label:'Licenses', file:'08-License-Summary.csv', section:'Licensing',
+    columns:[['License','SKU'],['Assigned','Assigned','number'],['Total','Total','number'],
+      {key:'$free', label:'Unassigned', type:'number', value:r => {
+        const a = ReportInventory.num(r.Assigned), t = ReportInventory.num(r.Total);
+        return a == null || t == null ? '' : String(t - a);
+      }}],
+    signals: () => [['unused','Unassigned seats', r => ReportInventory.num(r.Total) > ReportInventory.num(r.Assigned)]]},
+];
+
+const inventoryPageSizes = [25, 50, 100, 250];
+const inventoryColumn = c => Array.isArray(c) ? {key:c[0], label:c[1], type:c[2] || 'text', hidden:c[3] === 'hidden'} : {type:'text', ...c};
+
+// One table for every dataset. Quick filters combine with OR, facets with AND.
+function InventoryTable({title, rows, columns, facets = [], signals = [], navigate, src, detail, toolbar, exportExtra, initial}) {
+  const [query, setQuery] = useState('');
+  const [picked, setPicked] = useState(() => initial?.signals || []);
+  const [filters, setFilters] = useState({});
+  const [sort, setSort] = useState(null);
+  const [page, setPage] = useState(0);
+  const [size, setSize] = useState(inventoryPageSizes[0]);
+  const [open, setOpen] = useState(null);
+  const [hidden, setHidden] = useState(() => columns.filter(c => c.hidden).map(c => c.key));
+  const visibleColumns = columns.filter((c, i) => i === 0 || !hidden.includes(c.key));
+  const counts = useMemo(() => signals.map(([id, label, test]) => [id, label, rows.filter(test).length]), [rows, signals]);
+  const choices = useMemo(() => Object.fromEntries(facets.map(f => {
+    const values = new Map();
+    for (const row of rows) {
+      const v = ReportInventory.shown(f, row) || '(blank)';
+      values.set(v, (values.get(v) || 0) + 1);
+    }
+    return [f.key, [...values].sort(([a],[b]) => ReportInventory.collator.compare(a, b))];
+  })), [rows, facets]);
+  const results = useMemo(() => {
+    const search = query.trim().toLowerCase();
+    const tests = signals.filter(([id]) => picked.includes(id)).map(s => s[2]);
+    const out = rows.filter(row => (!tests.length || tests.some(t => t(row))) &&
+      facets.every(f => !filters[f.key] || (ReportInventory.shown(f, row) || '(blank)') === filters[f.key]) &&
+      (!search || columns.some(c => ReportInventory.shown(c, row).toLowerCase().includes(search))));
+    if (sort) {
+      const column = columns.find(c => c.key === sort.key);
+      const cmp = ReportInventory.compare(column?.type);
+      if (column) out.sort((a, b) => cmp(ReportInventory.value(column, a), ReportInventory.value(column, b)) * (sort.desc ? -1 : 1));
+    }
+    return out;
+  }, [rows, query, picked, filters, sort, columns, facets, signals]);
+  const pages = size ? Math.ceil(results.length / size) : 1;
+  const at = Math.min(page, Math.max(0, pages - 1));
+  const visible = size ? results.slice(at * size, (at + 1) * size) : results;
+  const reset = fn => (...args) => { setPage(0); fn(...args); };
+  const toggle = reset(id => setPicked(p => p.includes(id) ? p.filter(x => x !== id) : [...p, id]));
+  function exportRows() {
+    const extra = exportExtra || {headers:[], cells:() => []};
+    ReportAssessment.download(ReportAssessment.csv([...columns.map(c => c.label), ...extra.headers],
+      results.map(row => [...columns.map(c => ReportInventory.shown(c, row)), ...extra.cells(row)])),
+      'Inventory-' + title.replace(/[^A-Za-z0-9]+/g, '-') + '.csv');
+  }
+  const filtered = query || picked.length || Object.values(filters).some(Boolean);
+  return <>
+    {!!counts.length && <div className="inv-signals" role="group" aria-label={title + ' quick filters'}>
+      {counts.map(([id, label, n]) => <button key={id} className="inv-chip" aria-pressed={picked.includes(id)}
+        disabled={!n && !picked.includes(id)} onClick={() => toggle(id)}>
+        {label}<strong>{n.toLocaleString()}</strong></button>)}
+    </div>}
+    <div className="flex assess-tools inv-tools">
+      <input type="search" value={query} placeholder={'Search ' + title.toLowerCase()} aria-label={'Search ' + title}
+        onChange={e => reset(setQuery)(e.target.value)}/>
+      {facets.map(f => <label key={f.key}><span className="sr">{f.label}</span>
+        <select aria-label={f.label} value={filters[f.key] || ''} onChange={e => reset(setFilters)({...filters, [f.key]:e.target.value})}>
+          <option value="">{f.label} · All</option>
+          {choices[f.key].map(([v, n]) => <option key={v} value={v}>{v} ({n})</option>)}
+        </select></label>)}
+      {toolbar}
+      <button className="btn" disabled={!results.length} onClick={exportRows}>Export {filtered ? 'matching' : 'all'} rows</button>
+      {filtered && <button className="shell-link" onClick={() => {
+        setQuery(''); setPicked([]); setFilters({}); setPage(0);
+      }}>Clear filters</button>}
+    </div>
+    <div className="flex inv-meta">
+      <p className="muted" aria-live="polite">{results.length.toLocaleString()} of {rows.length.toLocaleString()} records</p>
+      {columns.length > 4 && <details className="inv-columns">
+        <summary>Columns · {visibleColumns.length} of {columns.length}</summary>
+        <div className="assess-options">{columns.slice(1).map(c => <label key={c.key}>
+          <input type="checkbox" checked={!hidden.includes(c.key)}
+            onChange={() => setHidden(h => h.includes(c.key) ? h.filter(k => k !== c.key) : [...h, c.key])}/>{c.label}
+        </label>)}</div>
+        <p className="muted">Exports include every column.</p>
+      </details>}
+    </div>
+    <div className="table-wrap assess-table inv-table" tabIndex={0} role="region" aria-label={title} data-expanded={visible.length > 25}>
+      <table>
+        <thead><tr>{visibleColumns.map(c => <th key={c.key} scope="col"
+          aria-sort={sort?.key === c.key ? sort.desc ? 'descending' : 'ascending' : 'none'}>
+          {c.sortable === false ? c.label : <button className="shell-link" onClick={() =>
+            setSort(sort?.key === c.key && !sort.desc ? {key:c.key, desc:true} : sort?.key === c.key ? null : {key:c.key, desc:false})}>
+            {c.label} <span aria-hidden="true">{sort?.key === c.key ? sort.desc ? '↓' : '↑' : '↕'}</span></button>}
+        </th>)}</tr></thead>
+        <tbody>{visible.map(row => {
+          const expanded = open === row.$ordinal;
+          return <React.Fragment key={row.$ordinal}>
+            <tr aria-current={expanded || undefined}>{visibleColumns.map((c, i) => <td key={c.key} data-type={c.type}>
+              {i === 0 ? <button className="shell-link" aria-expanded={expanded} onClick={() => setOpen(expanded ? null : row.$ordinal)}>
+                {ReportInventory.shown(c, row) || '(no name)'}</button>
+                : c.render ? c.render(row) : ReportInventory.shown(c, row) || <span className="muted">—</span>}
+            </td>)}</tr>
+            {expanded && <tr className="inv-detail"><td colSpan={visibleColumns.length}>
+              {detail?.(row)}
+              <AssessmentFields values={Object.fromEntries(Object.entries(row).filter(([k]) => !k.startsWith('$')))}
+                labels={Object.fromEntries(src.headers.map(h => [h, h]))}/>
+              <button className="shell-link" onClick={() => navigate('assessment', {tab:'sources', sourceId:src.sourceId, ordinal:row.$ordinal})}>
+                View source record {row.$ordinal} · {src.fileName} →</button>
+            </td></tr>}
+          </React.Fragment>;
+        })}</tbody>
+      </table>
+    </div>
+    <AssessmentPager page={at} size={size} length={results.length} onPage={setPage} sizes={inventoryPageSizes}
+      onSize={n => { setPage(0); setSize(n); }}/>
+  </>;
+}
+
+function InventorySource({model, set, src, local, error, refresh}) {
+  const [message, setMessage] = useState('');
+  async function attach(e) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      ReportAssessment.attached(model).set(src.sourceId, await ReportAssessment.verify(src, file));
+      setMessage('Verified against this run’s SHA-256 hash.');
+      refresh();
+    } catch (err) { setMessage(err.message); }
+  }
+  if (!src) return <div className="card"><h2>{set.label} not collected</h2>
+    <p>This run has no {set.file} source. Include <code>-Section {set.section}</code> in the next assessment
+      {set.section === 'Inventory' ? ' (opt-in, not part of the default sections)' : ''} and generate a Full report to browse it here.</p></div>;
+  if (['Missing','Unreadable'].includes(src.state)) return <div className="card"><h2>{set.label} unavailable</h2>
+    <p>The run lists {src.fileName}, but the file was {src.state.toLowerCase()} when this report was generated. Check the collection status.</p></div>;
+  if (src.state === 'Empty') return <div className="card"><h2>No {set.label.toLowerCase()} recorded</h2><p>{src.fileName} has no records.</p></div>;
+  return <div className="card">
+    <h2>{set.label} · original records are not embedded in this copy</h2>
+    {error && <p className="shell-warning">{error}</p>}
+    {src.state === 'Excluded' ? <p>{src.exclusionReason || 'This source was excluded from the report.'}</p> :
+      src.canAttach ? <label>Choose the original {src.fileName} to verify it locally. Nothing is uploaded.
+        <input type="file" accept=".csv" onChange={attach}/></label> :
+        <p>A Full report or a source with a recorded hash is required. Current state: {src.state}.</p>}
+    {message && <p role="status">{message}</p>}
+    {local && <p className="muted">Verified local file. Reloading discards it.</p>}
+  </div>;
+}
+
+function InventoryDataset({model, navigate, set}) {
+  const [revision, refresh] = React.useReducer(n => n + 1, 0);
+  const src = ReportInventory.source(model, set.file);
+  const {rows, local, error} = useMemo(() => ReportInventory.records(model, src), [model.data, src?.sourceId, revision]);
+  const columns = useMemo(() => rows ? set.columns.map(inventoryColumn)
+    .filter(c => c.value || src.headers.includes(c.key)) : [], [rows, set]);
+  const facets = useMemo(() => columns.filter(c => set.facets?.includes(c.key)), [columns, set]);
+  const signals = useMemo(() => set.signals ? set.signals(model) : [], [set, model.data]);
+  if (!rows) return <InventorySource {...{model, set, src, local, error, refresh}}/>;
+  return <>
+    {local && <p className="muted">Verified local file. Reloading discards its contents. <button className="shell-link" onClick={() => {
+      ReportAssessment.attached(model).delete(src.sourceId); refresh();
+    }}>Detach file</button></p>}
+    <InventoryTable key={set.id} title={set.label} {...{rows, columns, facets, signals, navigate, src}}/>
+  </>;
+}
+
+function InventoryPage(props) {
+  const {model, route, navigate} = props;
+  const available = inventoryDatasets.map(set => ({set, src:ReportInventory.source(model, set.file)}));
+  const first = available.find(a => a.src && a.src.state !== 'Empty')?.set.id || 'users';
+  const tab = inventoryDatasets.some(s => s.id === route.tab) ? route.tab : first;
+  const set = inventoryDatasets.find(s => s.id === tab);
+  const any = available.some(a => a.src);
+  return <section className="assess inv" aria-label="Inventory">
+    <div className="inv-head">
+      <h1>Inventory</h1>
+      <p className="assess-note">Browse the accounts, groups, devices and resources this assessment collected. Every row links to its source record.
+        Counts reflect the tenant at collection time.</p>
+    </div>
+    {!any && <p className="card">This report has no inventory sources. Run the assessment with <code>-Section All</code> or add
+      {' '}<code>Inventory</code> to the sections, then generate a Full report.</p>}
+    <div className="flex assess-tabs" role="group" aria-label="Inventory type">
+      {available.map(({set, src}) => <button key={set.id} className="shell-link" aria-pressed={set.id === tab}
+        onClick={() => navigate('inventory', {tab:set.id})}>
+        {set.label}<span className="inv-count">{src?.readable ? src.rowCount.toLocaleString() : '—'}</span>
+      </button>)}
+    </div>
+    {set.id === 'users' ? <InventoryAccounts key={tab} {...props} set={set}/> : <InventoryDataset key={tab} {...props} set={set}/>}
+  </section>;
+}
+
+reportViews.inventory = InventoryPage;
