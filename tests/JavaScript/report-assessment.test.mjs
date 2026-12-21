@@ -145,7 +145,7 @@ test('S01 S06 · incomplete collector first, retained rows, sorted record to exa
   assert.equal(ui.calls.at(-1).id,'s1-r2');
 });
 
-test('S06 · deep link to non-first page of a table, private copy, and missing source state',t=>{
+test('S06 · deep link to a record in a table, private copy, and missing source state',t=>{
   const data=fixture();
   const source=data.reportExtras.sources[0];
   source.rowCount=40;
@@ -153,8 +153,9 @@ test('S06 · deep link to non-first page of a table, private copy, and missing s
   const anchor={tab:'sources',sourceId:'s1',ordinal:39};
   const ui=mount(t,data,anchor);
   assert.match(ui.text(),/Record 39/);
-  assert.match(ui.text(),/Page 3 of 3/);
-  assert.equal(ui.document.querySelectorAll('tbody tr').length,10);
+  assert.doesNotMatch(ui.text(),/Page \d+ of/);
+  assert.equal(ui.document.querySelectorAll('tbody tr').length,40);
+  assert.equal(ui.document.querySelector('tr[aria-current=true] th').textContent,'#39');
   assert.equal(ui.document.activeElement.className,'card assess-inspector');
   delete source.rows;
   assert.match(mount(t,data,anchor).text(),/Choose the original CSV/);

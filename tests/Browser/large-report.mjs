@@ -155,7 +155,10 @@ async function sample(page, mode, full) {
       await page.getByRole('button',{name:/F11-Config\.csv/}).first().click();
       const sourceRows = page.locator('.assess-table tbody tr');
       await visible(sourceRows.first());
-      assert.equal(await sourceRows.count(),15);
+      assert.equal(await sourceRows.count(),500, 'Source table should mount its first batch');
+      await page.locator('.assess-source').evaluate(el => { el.scrollTop = el.scrollHeight; });
+      await page.waitForFunction(() => document.querySelectorAll('.assess-source tbody tr').length >= 1000);
+      assert.match(await page.locator('.assess-more').textContent(), /of 100000/);
       const beforeSource = performance.now();
       const [file] = await Promise.all([page.waitForEvent('download'),
         page.getByRole('button',{name:'Export matching rows',exact:true}).click()]);
