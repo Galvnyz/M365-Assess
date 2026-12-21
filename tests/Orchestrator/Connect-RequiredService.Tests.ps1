@@ -197,8 +197,10 @@ $wamCalls.Add("$Service|$([bool]$DisableWAM)")
         }
 
         It 'should add the service to connectedServices' {
+            $serviceSignIns = [ordered]@{}
             Connect-RequiredService -Services @('Graph') -SectionName 'Identity'
             $connectedServices | Should -Contain 'Graph'
+            $serviceSignIns['Graph'] | Should -Be 'Connected'
         }
 
         It 'should display friendly service name' {
@@ -222,8 +224,11 @@ $wamCalls.Add("$Service|$([bool]$DisableWAM)")
         }
 
         It 'should add the service to failedServices' {
+            $serviceSignIns = [ordered]@{}
             Connect-RequiredService -Services @('ExchangeOnline') -SectionName 'Email'
             $failedServices | Should -Contain 'ExchangeOnline'
+            # The report's Permissions tab shows the failed sign-in for the section.
+            $serviceSignIns['ExchangeOnline'] | Should -Be 'Failed'
         }
 
         It 'should record an issue' {

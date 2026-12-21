@@ -22,6 +22,8 @@
 .assess-fields > div + div { border-top: 1px solid var(--line); }
 .assess-fields dt { color: var(--muted); }
 .assess-fields dd { margin: 0; white-space: pre-wrap; font-variant-numeric: tabular-nums; }
+.assess-fields .assess-json { margin: 0; max-height: 32em; overflow: auto; padding: .6em .8em; border-radius: .4em;
+  background: color-mix(in srgb, var(--line) 35%, transparent); font-size: .85em; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
 .assess .assess-list { padding: 0 1.1em; }
 .assess-line, .assess-list summary { display: flex; justify-content: space-between; align-items: center; gap: .75em; width: 100%; padding: var(--row) 0; }
 .assess-line { text-align: left; background: none; border: none; color: inherit; font: inherit; }
@@ -122,6 +124,8 @@
 .assess-table thead th:first-child { z-index: 2; }
 /* Long inventory pages scroll inside the card so the report stays short. */
 .assess-inventory .assess-table[data-expanded=true] { max-height: min(70vh, 40em); overscroll-behavior: contain; }
+.assess .assess-source { max-height: min(75vh, 48em); overscroll-behavior: contain; }
+.assess-source .assess-more { display: block; margin: .6em; }
 .assess .assess-pages { gap: .5em .75em; align-items: center; }
 .assess-size { margin-inline-start: auto; color: var(--muted); }
 .assess-size select { margin-inline-start: .4em; padding: .35em .5em; }
@@ -135,3 +139,4 @@
 @media (forced-colors: active) {
   .assess-tabs .shell-link[aria-pressed=true] { outline: 2px solid Highlight; }
 }
+.assess-access-group { font-size: .8em; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: .9em 0 .1em; }

@@ -24,21 +24,10 @@ function CaTag({children,kind}) {
 }
 
 function CaPolicy({p, inventory, navigate, note, status, assignment=false, showAudience, inventoryRow=false}) {
-  const {d, included, excluded} = p;
+  const {excluded} = p;
   const {src,label} = inventory;
-  const targets = list => list.map(({kind,id}) => kind === 'Users' && CaAnalysis.all([id]) ? 'All users' :
-    kind.replace(/s$/,'')+' · '+label(id)).join(', ');
-  const names = list => list.map(label).join(', ');
-  const pairs = [
-    ['Assigned to',targets(included)], ['Resources',names(d.includeApps)], ['User actions',names(d.userActions)],
-    ['Authentication contexts',names(d.contexts)], ['Exclusions',targets(excluded)],
-    ['Clients',d.clients.length ? d.clients.map(c => Object.hasOwn(CaAnalysis.clients,c) ? CaAnalysis.clients[c] : c).join(', ') : 'Unavailable'],
-    ['Platforms',names(d.platforms)], ['Locations',names(d.locations)],
-    ['Sign-in risk',names(d.signInRisk)], ['User risk',names(d.userRisk)],
-    ...Object.entries(d.restrictions).map(([k,v]) => [ReportAssessment.label(k),v]),
-    ['Guest inclusion',d.includeGuests], ['Guest exclusion',d.excludeGuests],
-    ['Grant',p.grant], ['Session',p.session], ['Policy ID',p.id],
-  ].filter(([,v]) => v);
+  const sections = CaAnalysis.describe(p,label);
+  const session = CaAnalysis.sessionText(p.session).join(', ');
   const showStatus = status && status !== CaAnalysis.states[p.state];
   const state = <CaTag kind="state">{CaAnalysis.states[p.state]}</CaTag>;
   return <details className="ca-policy">
@@ -49,7 +38,7 @@ function CaPolicy({p, inventory, navigate, note, status, assignment=false, showA
       </span>
       <span className="ca-controls">
         {p.grant && <span><em>{p.block ? 'Action' : 'Requires'}</em> {p.grant}</span>}
-        {p.session && <span><em>Session</em> {p.session.replaceAll('SignInFrequency:','Sign-in frequency ·').replaceAll('PersistentBrowser:','Persistent browser ·')}</span>}
+        {session && <span><em>Session</em> {session}</span>}
         {!p.grant && !p.session && 'No controls recorded'}
       </span>
       {(showStatus || note) && <span className={'ca-reason'+(showStatus ? ' ca-decision' : '')}>
@@ -61,7 +50,9 @@ function CaPolicy({p, inventory, navigate, note, status, assignment=false, showA
         {state}
       </>}
     </summary>
-    <EvidencePairs pairs={pairs}/>
+    <div className="ca-policy-details">{sections.map(({title,pairs}) => <section key={title} aria-label={title}>
+      <h4>{title}</h4><EvidencePairs pairs={pairs}/>
+    </section>)}</div>
     <div className="flex">
       {showAudience && <button className="shell-link" onClick={() => showAudience(p.id)}>View users for this policy →</button>}
       <button className="shell-link" onClick={() => navigate('assessment',{tab:'sources',sourceId:src.sourceId,ordinal:p.index+1})}>
