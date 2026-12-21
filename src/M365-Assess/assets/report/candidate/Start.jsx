@@ -12,7 +12,7 @@ function ReportHeader(props) {
         <strong>{logo ? logo.dataset.brand : 'Assessment'}</strong>
       </div>
       <nav aria-label="Report navigation">
-        {Object.entries(pageLabels).map(([id, label]) => <a key={id} href={'#' + id}
+        {Object.entries(props.sections.pages).map(([id, label]) => <a key={id} href={'#' + id}
           aria-current={route.view === id ? 'page' : undefined} onClick={e => {
             if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
             e.preventDefault();
@@ -88,7 +88,7 @@ function ReportApp() {
       notify('Copied to clipboard');
     } catch { showPanel('copy', String(text)); }
   }, [notify, showPanel]);
-  const props = {...work, ...nav, ...prefs, copyText, notify};
+  const props = {...work, ...nav, ...prefs, sections:reportSections(model), copyText, notify};
   const boundary = ReportDelivery.boundary(model);
   const mode = boundary.privateRun ? 'Full' : boundary.lightweight ? 'Lightweight' : '';
   const inCollection = route.view === 'assessment' && route.tab === 'collection';

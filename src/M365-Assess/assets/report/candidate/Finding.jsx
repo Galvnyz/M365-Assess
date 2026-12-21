@@ -68,7 +68,7 @@ function FindingGuidance({text}) {
   })}</div>;
 }
 
-function FindingOverview({row, selectTab, plan, navigate}) {
+function FindingOverview({row, selectTab, plan, navigate, model}) {
   const {grants, observed, expected, list} = ReportEvidence.details(row);
   const refs = ReportFinding.references(row);
   const note = row.decision;
@@ -89,7 +89,7 @@ function FindingOverview({row, selectTab, plan, navigate}) {
       <p>{observed}</p>
       <button className="shell-link" onClick={() => selectTab('evidence')}>See exclusions by policy →</button>
     </section>}
-    {/^CA-/.test(row.checkId) && <button className="shell-link" onClick={() => navigate('conditional-access')}>
+    {/^CA-/.test(row.checkId) && reportSections(model).pages['conditional-access'] && <button className="shell-link" onClick={() => navigate('conditional-access')}>
       Review Conditional Access coverage and overlaps →</button>}
     <EvidencePairs pairs={review ? pairs.slice(1) : pairs}/>
     {(grants || list) && <button className="shell-link" onClick={() => selectTab('evidence')}>{grants ? 'Compare permissions' : 'Show list'} →</button>}

@@ -258,7 +258,7 @@ function Briefing({model, route, navigate, openFinding, overrides}) {
       {!showCard('briefing-stats') && <button className="shell-link" onClick={() => show('scores')}>Scope and scores</button>}
       <button className="shell-link" onClick={() => show('areas')}>Areas and domains</button>
       <button className="shell-link" onClick={() => show('critical')}>Critical exposure checks ({exposure.length})</button>
-      <button className="shell-link" onClick={() => navigate('changes')}>Changes since baseline</button>
+      {reportSections(model).pages.changes && <button className="shell-link" onClick={() => navigate('changes')}>Changes since baseline</button>}
     </div>
   </section>;
 }

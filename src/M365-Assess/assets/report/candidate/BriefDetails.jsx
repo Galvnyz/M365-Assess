@@ -44,10 +44,10 @@ function BriefScores({model, stats, inspect, navigate, route, showCard}) {
       </div>
       <p>{briefPercent(ratio)} · {ratio.numerator} of {ratio.denominator} scored checks passed across {rows.length} mapped results. Mappings alone cannot establish compliance.</p>
       {quick.length > 0 && <p>{quick.length} quick wins. If all passed, coverage would be {Math.round(100*(ratio.numerator+quick.length)/ratio.denominator)}%.</p>}
-      <div className="flex">
+      {rows.length > 0 && <div className="flex">
         <button className="shell-link" onClick={() => inspect('Framework results',rows)}>View mapped checks</button>
         <button className="shell-link" onClick={() => navigate('compliance',{scope:{id,visible:[id]}})}>Open framework</button>
-      </div>
+      </div>}
     </div>}
     {showCard('posture-score-card') && <SecureScorePanel scores={data.score || []}/>}
   </section>;

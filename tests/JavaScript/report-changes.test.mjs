@@ -93,7 +93,7 @@ async function render(t, data) {
     assert.ok(probe(), String(probe));
   };
   const get = s => doc.querySelector(s);
-  await wait(() => get('.changes-page'));
+  await wait(() => get('main'));
   return {doc, get, wait};
 }
 
@@ -121,11 +121,15 @@ test('H01 H02 — two aggregate snapshots, one snapshot, missing baseline and ex
   assert.match(first.get('.changes-page').textContent, /No changes since this baseline/);
   assert.equal(first.doc.querySelectorAll('.change-snapshot').length, 2);
   assert.match(first.get('.change-snapshot').textContent, /fixture-13/);
-  data.trendData.pop();
   delete data.reportExtras.drift;
+  const trend = await render(t, data);
+  assert.equal(trend.doc.querySelectorAll('.change-snapshot').length, 2);
+  data.trendData.pop();
   const second = await render(t, data);
-  assert.match(second.get('.changes-page').textContent, /No comparison baseline/);
-  assert.match(second.get('.changes-page').textContent, /at least two/);
+  assert.equal(second.get('nav a[href="#changes"]'),null);
+  assert.equal(second.get('.changes-page'),null);
+  assert.equal(second.get('nav [aria-current]').textContent,'Briefing');
+  assert.doesNotMatch(second.get('main').textContent,/Changes since baseline/);
 });
 
 test('#1232 — a section run on only one side is noted once, not listed as changes', async t => {

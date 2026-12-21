@@ -303,10 +303,9 @@ function SpoSite({site,props,view}) {
 }
 
 function SpoEntry({model,navigate,view='sites'}) {
-  if (ReportDelivery.boundary(model).blocked) return null;
-  const tables=ReportAssessment.sources(model).filter(src=>SharePointReview.names.includes(src.fileName));
-  const source=tables.find(src=>src.fileName===SharePointReview.names[view==='changes'?2:0]);
-  if (!source && (view==='changes' || !tables.length)) return null;
+  const {spo, spoChanges} = reportSections(model);
+  if (!spo.length || (view==='changes' && !spoChanges)) return null;
+  const source=spo.find(({src})=>src.fileName===SharePointReview.names[view==='changes'?2:0])?.src;
   return <button className="shell-link" onClick={()=>navigate('sharepoint',{spoView:view})}>
     {view==='changes'?'Review SharePoint permission changes':'Review SharePoint sites'}
     {source?.rowCount>0?' · '+source.rowCount+' '+(view==='changes'?'change':'inventory')+' records':''} →</button>;
@@ -348,7 +347,8 @@ function SharePointPage(props) {
   const partial=review.unmatched || notes.some(row=>!isSpoScanSummary(row) || row.Status!=='Complete') ||
     tables.some(t=>t.src.status!=='Complete' || !t.rows) ||
     sites.some(s=>s.inventory?.InventoryStatus==='Partial' || s.coverage.length>0);
-  const views={sites:'Sites',audience:'By audience',coverage:'Coverage',changes:'Changes'};
+  const views={sites:'Sites',audience:'By audience',coverage:'Coverage'};
+  if (reportSections(model).spoChanges) views.changes='Changes';
   const choose=key=>update({spoView:key,spoIndex:page,spoScope:(changes!==(key==='changes'))?'all':scope});
   return <section className="spo-page">
     <div className="ex-between">

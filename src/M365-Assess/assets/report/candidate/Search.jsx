@@ -1,5 +1,5 @@
 function searchIndex(model) {
-  const pages = Object.entries(pageLabels).map(([view, label]) => ({view, label, text:label.toLowerCase()}));
+  const pages = Object.entries(reportSections(model).pages).map(([view, label]) => ({view, label, text:label.toLowerCase()}));
   const results = [...model.findings, ...model.indicators].filter(row => !row.hidden).map(row => ({
     row, label: row.setting || row.checkId,
     text: [row.checkId, row.setting, row.status, row.domain, row.current, row.recommended,

@@ -2224,7 +2224,8 @@ function TenantRates({
 function AssessmentTenant({
   model,
   navigate,
-  overrides
+  overrides,
+  sections
 }) {
   const show = key => !overrides?.hiddenElements?.includes('appendix-' + key);
   const data = model.data;
@@ -2325,7 +2326,9 @@ function AssessmentTenant({
     title: "Accounts",
     icon: "groups",
     source: link('02-User-Summary.csv', true),
-    note: /*#__PURE__*/React.createElement(React.Fragment, null, defined(users.StaleMember) && 'Stale members are enabled non-guests who haven’t signed in for 90 days or have never signed in. ', /*#__PURE__*/React.createElement("button", {
+    note: /*#__PURE__*/React.createElement(React.Fragment, null, defined(users.StaleMember) && 'Stale members are enabled non-guests who haven’t signed in for 90 days or have never signed in. ', sections?.inventory.some(({
+      set
+    }) => set.id === 'users') && /*#__PURE__*/React.createElement("button", {
       className: "shell-link",
       onClick: () => navigate('inventory', {
         tab: 'users'
@@ -2381,7 +2384,7 @@ function AssessmentTenant({
     }
   }))), ['licenses', 'privileged-roles', 'ca-policies', 'email-auth'].some(show) && /*#__PURE__*/React.createElement("div", {
     className: "flex tenant-heading"
-  }, /*#__PURE__*/React.createElement("h2", null, "Directory and policy inventory"), /*#__PURE__*/React.createElement("button", {
+  }, /*#__PURE__*/React.createElement("h2", null, "Directory and policy inventory"), sections?.pages.inventory && /*#__PURE__*/React.createElement("button", {
     className: "shell-link",
     onClick: () => navigate('inventory')
   }, "Browse the full inventory →")), show('licenses') && /*#__PURE__*/React.createElement(TenantInventory, {
@@ -2408,7 +2411,7 @@ function AssessmentTenant({
       DisplayName: 'Policy',
       State: 'State'
     },
-    note: /*#__PURE__*/React.createElement(React.Fragment, null, caNote, " ", /*#__PURE__*/React.createElement("button", {
+    note: /*#__PURE__*/React.createElement(React.Fragment, null, caNote, " ", sections?.pages['conditional-access'] && /*#__PURE__*/React.createElement("button", {
       className: "shell-link",
       onClick: () => navigate('conditional-access')
     }, "Review coverage and overlaps →"), " ", link('05-Conditional-Access.csv'))
@@ -2457,11 +2460,12 @@ function AssessmentTenant({
 function AssessmentDecisions({
   model,
   navigate,
-  openFinding
+  openFinding,
+  sections
 }) {
   return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
     className: "flex assess-tools"
-  }, /*#__PURE__*/React.createElement("h2", null, "Assessor decisions (", model.decisions.length, ")"), /*#__PURE__*/React.createElement("button", {
+  }, /*#__PURE__*/React.createElement("h2", null, "Assessor decisions (", model.decisions.length, ")"), sections?.pages.actions && /*#__PURE__*/React.createElement("button", {
     className: "btn",
     onClick: () => navigate('actions')
   }, "Open actions")), /*#__PURE__*/React.createElement("p", {
@@ -2839,7 +2843,7 @@ function BriefScores({
   }, stats.frameworks.map(key => /*#__PURE__*/React.createElement("option", {
     key: key,
     value: key
-  }, data.frameworks.find(fw => fw.id === key)?.full || key)))), /*#__PURE__*/React.createElement("p", null, briefPercent(ratio), " · ", ratio.numerator, " of ", ratio.denominator, " scored checks passed across ", rows.length, " mapped results. Mappings alone cannot establish compliance."), quick.length > 0 && /*#__PURE__*/React.createElement("p", null, quick.length, " quick wins. If all passed, coverage would be ", Math.round(100 * (ratio.numerator + quick.length) / ratio.denominator), "%."), /*#__PURE__*/React.createElement("div", {
+  }, data.frameworks.find(fw => fw.id === key)?.full || key)))), /*#__PURE__*/React.createElement("p", null, briefPercent(ratio), " · ", ratio.numerator, " of ", ratio.denominator, " scored checks passed across ", rows.length, " mapped results. Mappings alone cannot establish compliance."), quick.length > 0 && /*#__PURE__*/React.createElement("p", null, quick.length, " quick wins. If all passed, coverage would be ", Math.round(100 * (ratio.numerator + quick.length) / ratio.denominator), "%."), rows.length > 0 && /*#__PURE__*/React.createElement("div", {
     className: "flex"
   }, /*#__PURE__*/React.createElement("button", {
     className: "shell-link",
@@ -3822,7 +3826,7 @@ function Briefing({
   }, "Areas and domains"), /*#__PURE__*/React.createElement("button", {
     className: "shell-link",
     onClick: () => show('critical')
-  }, "Critical exposure checks (", exposure.length, ")"), /*#__PURE__*/React.createElement("button", {
+  }, "Critical exposure checks (", exposure.length, ")"), reportSections(model).pages.changes && /*#__PURE__*/React.createElement("button", {
     className: "shell-link",
     onClick: () => navigate('changes')
   }, "Changes since baseline")));
@@ -8477,6 +8481,9 @@ function CaSummary({
     name: "groups"
   }), "Accounts matching filters"), users && /*#__PURE__*/React.createElement("span", null, selected.toLocaleString(), " of ", directory.dir.users.length.toLocaleString(), " selected")), users ? /*#__PURE__*/React.createElement(React.Fragment, null, metrics([['Members', counts.Member], ['Guests', counts.Guest], ['Admins', counts.Admin], ['Non-admins', counts['Non-admin']]]), (directory.src.status !== 'Complete' || unknownType > 0 || unknownAdmin > 0) && /*#__PURE__*/React.createElement("p", null, [directory.src.status !== 'Complete' && 'Partial directory', unknownType > 0 && unknownType.toLocaleString() + ' with unknown account type', unknownAdmin > 0 && unknownAdmin.toLocaleString() + ' with unverified admin status'].filter(Boolean).join(' · '))) : /*#__PURE__*/React.createElement("p", null, "Account counts unavailable. ", directory.src?.canAttach && !directory.table.rows ? 'Open By user to load the directory CSV.' : 'Run an Identity assessment to collect user assignments.')));
 }
+function recordedZeroPolicies(model, src) {
+  return !model.data.ca?.length && !src?.rowCount && model.findings.some(r => /^ENTRA-CA-002(?:\.\d+)?$/.test(r.checkId) && r.status === 'Info' && String(r.current) === '0');
+}
 function ConditionalAccessPage({
   model,
   navigate,
@@ -8500,7 +8507,7 @@ function ConditionalAccessPage({
   const active = useMemo(() => policies.filter(p => p.enabled || preview && p.preview), [policies, preview]);
   const checks = model.findings.filter(r => /^CA-/.test(r.checkId) && !r.hidden);
   const states = Array.isArray(model.data.ca) ? model.data.ca : [];
-  const empty = !states.length && !src?.rowCount && model.findings.some(r => /^ENTRA-CA-002(?:\.\d+)?$/.test(r.checkId) && r.status === 'Info' && String(r.current) === '0');
+  const empty = recordedZeroPolicies(model, src);
   const tabs = {
     coverage: 'Coverage',
     users: 'By user',
@@ -8584,7 +8591,9 @@ function ConditionalAccessPage({
     type: "file",
     accept: ".csv",
     onChange: attach
-  }))) : /*#__PURE__*/React.createElement("p", null, "Run the Entra assessment with this version to collect policy assignments and controls. Names and states alone cannot establish coverage."), table.error && /*#__PURE__*/React.createElement("p", null, table.error), !!states.length && /*#__PURE__*/React.createElement("details", null, /*#__PURE__*/React.createElement("summary", null, "Recorded inventory · ", states.length), states.map((p, i) => /*#__PURE__*/React.createElement("p", {
+  }))) : /*#__PURE__*/React.createElement("p", null, "Run the Entra assessment with this version to collect policy assignments and controls. Names and states alone cannot establish coverage."), table.error && /*#__PURE__*/React.createElement("p", null, table.error), !!states.length && /*#__PURE__*/React.createElement("details", {
+    open: true
+  }, /*#__PURE__*/React.createElement("summary", null, "Recorded inventory · ", states.length), states.map((p, i) => /*#__PURE__*/React.createElement("p", {
     key: i
   }, p.DisplayName, " · ", p.State)))) : /*#__PURE__*/React.createElement(React.Fragment, null, !complete && /*#__PURE__*/React.createElement("p", {
     className: "shell-warning",
@@ -9983,7 +9992,8 @@ function FindingOverview({
   row,
   selectTab,
   plan,
-  navigate
+  navigate,
+  model
 }) {
   const {
     grants,
@@ -10007,7 +10017,7 @@ function FindingOverview({
   }, /*#__PURE__*/React.createElement("h3", null, "Policy enabled"), /*#__PURE__*/React.createElement("p", null, observed), /*#__PURE__*/React.createElement("button", {
     className: "shell-link",
     onClick: () => selectTab('evidence')
-  }, "See exclusions by policy →")), /^CA-/.test(row.checkId) && /*#__PURE__*/React.createElement("button", {
+  }, "See exclusions by policy →")), /^CA-/.test(row.checkId) && reportSections(model).pages['conditional-access'] && /*#__PURE__*/React.createElement("button", {
     className: "shell-link",
     onClick: () => navigate('conditional-access')
   }, "Review Conditional Access coverage and overlaps →"), /*#__PURE__*/React.createElement(EvidencePairs, {
@@ -10146,7 +10156,7 @@ function FindingChoices(props) {
   return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("h1", null, rows.length ? 'Choose a matching observation' : 'No matching observation'), rows.length ? /*#__PURE__*/React.createElement(ResultIndex, {
     ...props,
     rows: rows
-  }) : /*#__PURE__*/React.createElement("p", null, "This link does not match a result in this report."), /*#__PURE__*/React.createElement("button", {
+  }) : /*#__PURE__*/React.createElement("p", null, "This link does not match a result in this report."), props.sections.pages.explore && /*#__PURE__*/React.createElement("button", {
     className: "shell-link",
     onClick: () => props.navigate('explore')
   }, "Explore all findings"));
@@ -10712,14 +10722,13 @@ function InventoryPage(props) {
     route,
     navigate
   } = props;
-  const available = inventoryDatasets.map(set => ({
-    set,
-    src: ReportInventory.source(model, set.file)
-  }));
-  const first = available.find(a => a.src && a.src.state !== 'Empty')?.set.id || 'users';
-  const tab = inventoryDatasets.some(s => s.id === route.tab) ? route.tab : first;
-  const set = inventoryDatasets.find(s => s.id === tab);
-  const any = available.some(a => a.src);
+  const {
+    inventory: available
+  } = reportSections(model);
+  const {
+    set
+  } = available.find(item => item.set.id === route.tab) || available[0];
+  const tab = set.id;
   return /*#__PURE__*/React.createElement("section", {
     className: "assess inv",
     "aria-label": "Inventory"
@@ -10727,9 +10736,7 @@ function InventoryPage(props) {
     className: "inv-head"
   }, /*#__PURE__*/React.createElement("h1", null, "Inventory"), /*#__PURE__*/React.createElement("p", {
     className: "assess-note"
-  }, "Browse the accounts, groups, devices and resources this assessment collected. Every row links to its source record. Counts reflect the tenant at collection time.")), !any && /*#__PURE__*/React.createElement("p", {
-    className: "card"
-  }, "This report has no inventory sources. Run the assessment with ", /*#__PURE__*/React.createElement("code", null, "-Section All"), " or add", ' ', /*#__PURE__*/React.createElement("code", null, "Inventory"), " to the sections, then generate a Full report."), /*#__PURE__*/React.createElement("div", {
+  }, "Browse the accounts, groups, devices and resources this assessment collected. Every row links to its source record. Counts reflect the tenant at collection time.")), /*#__PURE__*/React.createElement("div", {
     className: "flex assess-tabs",
     role: "group",
     "aria-label": "Inventory type"
@@ -11231,23 +11238,78 @@ function findingHash(model, row, tab) {
   }
   return '#instance/' + encodeURIComponent(row.instanceId) + '/' + tab;
 }
+
+// Decide from the run's evidence, never from transient filters or search results.
+// A verified companion CSV can still be opened in a Lightweight report.
+const sectionsByModel = new WeakMap();
+function reportSections(model) {
+  if (sectionsByModel.has(model)) return sectionsByModel.get(model);
+  const {
+    data,
+    findings,
+    decisions
+  } = model;
+  const usable = src => src?.readable && src.rowCount > 0 && (src.canAttach || ReportAssessment.tableFor(model, src).rows?.length);
+  const inventory = inventoryDatasets.map(set => ({
+    set,
+    src: ReportInventory.source(model, set.file)
+  })).filter(({
+    src
+  }) => usable(src));
+  const spo = SharePointReview.sources(model).filter(({
+    src,
+    error
+  }) => !error && usable(src));
+  const spoChanges = spo.some(({
+    src
+  }) => src.fileName === SharePointReview.names[2]);
+  const {
+    src,
+    policies
+  } = CaAnalysis.inventory(model);
+  const drift = data.reportExtras?.schemaVersion === '1.0' && data.reportExtras.drift;
+  const visible = {
+    briefing: true,
+    actions: findings.length || decisions.length,
+    explore: findings.length,
+    'conditional-access': policies.length || Array.isArray(data.ca) && data.ca.length || usable(src) && src.canAttach && !src.embedded && src.headers.includes('PolicyDetails') || recordedZeroPolicies(model, src),
+    sharepoint: spo.length,
+    inventory: inventory.length,
+    compliance: findings.some(row => ReportCompliance.memberships(row).length),
+    changes: spoChanges || !drift?.unsupported && Array.isArray(drift?.changes) || data.trendOptIn === true && Array.isArray(data.trendData) && data.trendData.length >= 2,
+    assessment: true
+  };
+  const pages = Object.fromEntries(Object.entries(pageLabels).filter(([id]) => visible[id]));
+  const sections = {
+    pages,
+    inventory,
+    spo,
+    spoChanges
+  };
+  sectionsByModel.set(model, sections);
+  return sections;
+}
 function parseReportHash(model) {
-  const start = model.data.reportExtras?.run?.compact ? 'explore' : 'briefing';
+  const {
+    pages
+  } = reportSections(model);
+  const start = model.data.reportExtras?.run?.compact && pages.explore ? 'explore' : 'briefing';
   const [raw, query] = location.hash.slice(1).split('?');
   const [name, token, segment] = raw.split('/');
   const params = new URLSearchParams(query);
   const legacy = Object.hasOwn(oldSections, name);
-  const view = Object.hasOwn(pageLabels, name) ? name : legacy ? oldSections[name] : start;
+  const requested = Object.hasOwn(pageLabels, name) ? name : legacy ? oldSections[name] : start;
+  const view = Object.hasOwn(pages, requested) ? requested : start;
   const route = {
     view
   };
-  if (legacy) route.anchor = name;
+  if (requested !== view) route.redirect = true;else if (legacy) route.anchor = name;
   if (name.startsWith('roadmap-')) route.lane = name === 'roadmap-next' ? 'soon' : name.slice(8);
   if (['permissions', 'decisions'].includes(name)) route.tab = name;
   if (name.startsWith('identity-') || name === 'appendix') route.tab = 'tenant';
   const direct = ['check', 'evidence', 'instance'].includes(name);
   if (!direct && !params.has('check') && !name.startsWith('finding-row-')) return route;
-  route.view = direct || name.startsWith('finding-row-') ? 'explore' : view;
+  if (direct || name.startsWith('finding-row-')) route.view = pages.explore ? 'explore' : start;
   let id;
   try {
     id = direct ? decodeURIComponent(token || '') : params.get('check');
@@ -11264,7 +11326,7 @@ function parseReportHash(model) {
   };
   return {
     ...route,
-    view: 'explore',
+    view: pages.explore ? 'explore' : start,
     choices: rows.map(row => row.instanceId)
   };
 }
@@ -11301,6 +11363,7 @@ function useReportNavigation(model) {
     y: window.scrollY
   });
   const address = r => r.drawer ? findingHash(model, model.get(r.drawer), r.drawerTab) : '#' + r.view;
+  const initialAddress = r => r.redirect || !location.hash ? address(r) : location.hash;
   function write(replace, hash) {
     try {
       history[replace ? 'replaceState' : 'pushState']({
@@ -11330,7 +11393,7 @@ function useReportNavigation(model) {
   }
   useLayoutEffect(() => {
     if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
-    write(true, location.hash || address(current().route));
+    write(true, initialAddress(current().route));
     function backForward() {
       const index = history.state?.reportPage;
       if (current()?.hash === location.hash && index === at.current) return;
@@ -11340,7 +11403,7 @@ function useReportNavigation(model) {
           route: parseReportHash(model)
         };
         entries.current.splice(++at.current, Infinity, next);
-        write(true, location.hash || address(next.route));
+        write(true, initialAddress(next.route));
         restore(at.current);
       }
     }
@@ -11361,7 +11424,7 @@ function useReportNavigation(model) {
     if (next.y !== undefined && next.y !== window.scrollY) window.scrollTo(0, next.y);
   }, [route]);
   function navigate(view, state = {}, replace = false) {
-    if (!Object.hasOwn(pageLabels, view)) return;
+    if (!Object.hasOwn(reportSections(model).pages, view)) return;
     const next = {
       route: {
         ...state,
@@ -11972,7 +12035,7 @@ function printTechnical(props, items, full = false) {
   }
 }
 function searchIndex(model) {
-  const pages = Object.entries(pageLabels).map(([view, label]) => ({
+  const pages = Object.entries(reportSections(model).pages).map(([view, label]) => ({
     view,
     label,
     text: label.toLowerCase()
@@ -12564,10 +12627,14 @@ function SpoEntry({
   navigate,
   view = 'sites'
 }) {
-  if (ReportDelivery.boundary(model).blocked) return null;
-  const tables = ReportAssessment.sources(model).filter(src => SharePointReview.names.includes(src.fileName));
-  const source = tables.find(src => src.fileName === SharePointReview.names[view === 'changes' ? 2 : 0]);
-  if (!source && (view === 'changes' || !tables.length)) return null;
+  const {
+    spo,
+    spoChanges
+  } = reportSections(model);
+  if (!spo.length || view === 'changes' && !spoChanges) return null;
+  const source = spo.find(({
+    src
+  }) => src.fileName === SharePointReview.names[view === 'changes' ? 2 : 0])?.src;
   return /*#__PURE__*/React.createElement("button", {
     className: "shell-link",
     onClick: () => navigate('sharepoint', {
@@ -12647,9 +12714,9 @@ function SharePointPage(props) {
   const views = {
     sites: 'Sites',
     audience: 'By audience',
-    coverage: 'Coverage',
-    changes: 'Changes'
+    coverage: 'Coverage'
   };
+  if (reportSections(model).spoChanges) views.changes = 'Changes';
   const choose = key => update({
     spoView: key,
     spoIndex: page,
@@ -13610,7 +13677,7 @@ function ReportHeader(props) {
     alt: ""
   }), /*#__PURE__*/React.createElement("strong", null, logo ? logo.dataset.brand : 'Assessment')), /*#__PURE__*/React.createElement("nav", {
     "aria-label": "Report navigation"
-  }, Object.entries(pageLabels).map(([id, label]) => /*#__PURE__*/React.createElement("a", {
+  }, Object.entries(props.sections.pages).map(([id, label]) => /*#__PURE__*/React.createElement("a", {
     key: id,
     href: '#' + id,
     "aria-current": route.view === id ? 'page' : undefined,
@@ -13717,6 +13784,7 @@ function ReportApp() {
     ...work,
     ...nav,
     ...prefs,
+    sections: reportSections(model),
     copyText,
     notify
   };

@@ -105,12 +105,33 @@ test('an oversized local review table is refused before reading or hashing it',a
   assert.equal(get('.spo-list'),null);
 });
 
-test('no inventory gives the next collection step instead of a clean result',async t=>{
-  const {get}=await candidate(t,fixture(),'#sharepoint');
-  assert.match(get('main').textContent,/-SharePointReview/);
-  assert.match(get('main').textContent,/-SharePointInspectAll.*all eligible sites in batches/);
-  assert.match(get('main').textContent,/-SharePointInspectSites 5.*strongest signs of oversharing/);
-  assert.doesNotMatch(get('main').textContent,/0 exposed|safe to deploy/i);
+test('a run without site sources omits SharePoint and redirects its bookmark',async t=>{
+  const {get,win}=await candidate(t,fixture(),'#sharepoint');
+  assert.equal(get('nav [href="#sharepoint"]'),null);
+  assert.equal(get('.spo-page'),null);
+  assert.equal(win.location.hash,'#briefing');
+  assert.doesNotMatch(get('main').textContent,/Review SharePoint sites|0 exposed|safe to deploy/i);
+});
+
+test('a Collaboration run keeps only collected inventories and omits absent comparisons and policy details',async t=>{
+  const data=review();
+  data.ca=[];
+  data.reportExtras.sources.push(
+    {...source('27-User-Inventory.csv',[],3),availability:'Empty'},
+    {...source('29-Group-Inventory.csv',[{DisplayName:'Missing'}],4),availability:'Missing'},
+    {...source('30-Teams-Inventory.csv',[{DisplayName:'Excluded'}],5),availability:'Excluded'},
+    {...source('31c-SharePoint-Changes.csv',[],6),availability:'Empty'},
+  );
+  const {get,doc,wait}=await candidate(t,data,'#inventory');
+  assert.equal(get('nav [href="#conditional-access"]'),null);
+  assert.equal(get('nav [href="#changes"]'),null);
+  const tabs=[...doc.querySelectorAll('[aria-label="Inventory type"] button')];
+  assert.equal(tabs.length,1);
+  assert.match(tabs[0].textContent,/SharePoint sites/);
+  assert.equal(tabs[0].getAttribute('aria-pressed'),'true');
+  get('nav [href="#sharepoint"]').click();
+  await wait(()=>get('.spo-list'));
+  assert.doesNotMatch(get('[aria-label="SharePoint review"]').textContent,/Changes/);
 });
 
 test('shows the site scan priority separately from findings and links to the site coverage record',async t=>{
