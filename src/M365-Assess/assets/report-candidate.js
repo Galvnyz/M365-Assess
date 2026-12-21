@@ -2421,53 +2421,6 @@ function AssessmentTenant({
     }, /*#__PURE__*/React.createElement("span", null, name, /*#__PURE__*/React.createElement("small", null, rows.length, " checks · ", counts.Fail, " failed · ", counts.Warning, " warning")), /*#__PURE__*/React.createElement("span", null, observed.denominator ? observed.numerator + ' of ' + observed.denominator + ' passed' : 'No scored checks'));
   })));
 }
-function AssessmentPermissions({
-  model
-}) {
-  const p = model.data.permissions;
-  if (!p) return /*#__PURE__*/React.createElement("p", {
-    className: "card"
-  }, "No permissions file was supplied. Access could not be verified.");
-  const values = k => ReportAssessment.list(k);
-  const summary = k => k == null ? 'Unknown' : values(k).length;
-  const missing = values(p.missing);
-  const sections = [...new Set([...values(p.activeSections), ...Object.keys(p.sections || {})])];
-  return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
-    className: "card"
-  }, /*#__PURE__*/React.createElement("h2", null, "Access at collection time"), /*#__PURE__*/React.createElement(AssessmentFields, {
-    values: {
-      authentication: p.authMode,
-      recorded: p.generatedAtUtc,
-      version: p.assessmentVersion,
-      activeSections: values(p.activeSections).join(', '),
-      required: summary(p.required),
-      granted: summary(p.granted),
-      missing: summary(p.missing)
-    }
-  }), missing.length > 0 && /*#__PURE__*/React.createElement("p", {
-    className: "shell-warning"
-  }, "Missing permissions · ", missing.join(', ')), /*#__PURE__*/React.createElement("p", {
-    className: "muted"
-  }, "Collector failures and permission deficits are recorded separately. A granted permission alone does not prove a collector succeeded.")), /*#__PURE__*/React.createElement("h2", null, "Access by section"), /*#__PURE__*/React.createElement("div", {
-    className: "card assess-list"
-  }, sections.map(section => {
-    const scope = p.sections?.[section];
-    const gap = values(scope?.missing);
-    const required = values(scope?.required);
-    const state = gap.length || scope?.ok === false ? 'Deficit' : scope?.ok === true ? 'No reported deficit' : 'Unknown';
-    const granted = values(p.granted).map(v => v.toLowerCase());
-    return /*#__PURE__*/React.createElement("details", {
-      key: section
-    }, /*#__PURE__*/React.createElement("summary", null, /*#__PURE__*/React.createElement("span", null, section), /*#__PURE__*/React.createElement("span", null, state)), /*#__PURE__*/React.createElement("p", null, summary(scope?.required), " required · ", summary(scope?.missing), " missing"), [...new Set([...required, ...gap])].map(name => /*#__PURE__*/React.createElement("div", {
-      className: "assess-line",
-      key: name
-    }, /*#__PURE__*/React.createElement("code", null, name), /*#__PURE__*/React.createElement("span", null, gap.includes(name) ? 'Missing' : granted.includes(name.toLowerCase()) ? 'Granted' : 'Unconfirmed'))));
-  }), !sections.length && /*#__PURE__*/React.createElement("p", null, "No section details were recorded."), ['required', 'granted', 'missing'].map(k => p[k] != null && /*#__PURE__*/React.createElement("details", {
-    key: k
-  }, /*#__PURE__*/React.createElement("summary", null, "All ", k, " permissions (", summary(p[k]), ")"), values(p[k]).map(name => /*#__PURE__*/React.createElement("p", {
-    key: name
-  }, /*#__PURE__*/React.createElement("code", null, name)))))));
-}
 function AssessmentDecisions({
   model,
   navigate,
@@ -2685,6 +2638,123 @@ function AssessmentPage(props) {
   }, label))), /*#__PURE__*/React.createElement(View, props));
 }
 reportViews.assessment = AssessmentPage;
+
+// Assessment details · Permissions. Reads _PermissionDeficits.json: Graph
+// permissions, the app's Entra read roles (app-only), service sign-ins and
+// tenant-side requirements the tool cannot verify. Older files carry only the
+// Graph keys; the extra groups are then left out.
+const AccessLabels = {
+  service: {
+    Graph: 'Microsoft Graph',
+    ExchangeOnline: 'Exchange Online',
+    Purview: 'Purview (Security & Compliance)',
+    Teams: 'Microsoft Teams'
+  },
+  signIn: {
+    Connected: 'Signed in',
+    Failed: 'Sign-in failed',
+    NotInstalled: 'Module not installed',
+    NotLicensed: 'Not licensed',
+    NotAttempted: 'Not attempted'
+  },
+  role: assigned => assigned === true ? 'Assigned' : assigned === false ? 'Missing' : 'Not verified'
+};
+function AccessGroup({
+  title,
+  rows
+}) {
+  if (!rows.length) return null;
+  return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("h3", {
+    className: "assess-access-group"
+  }, title), rows.map(([key, name, state]) => /*#__PURE__*/React.createElement("div", {
+    className: "assess-line",
+    key: key
+  }, /*#__PURE__*/React.createElement("span", null, name), /*#__PURE__*/React.createElement("span", null, state))));
+}
+function AssessmentPermissions({
+  model
+}) {
+  const p = model.data.permissions;
+  if (!p) return /*#__PURE__*/React.createElement("p", {
+    className: "card"
+  }, "No permissions file was supplied. Access could not be verified.");
+  const values = k => ReportAssessment.list(k);
+  const summary = k => k == null ? 'Unknown' : values(k).length;
+  const missing = values(p.missing);
+  const sections = [...new Set([...values(p.activeSections), ...Object.keys(p.sections || {})])];
+  const granted = values(p.granted).map(v => v.toLowerCase());
+  const directory = p.directoryRoles;
+  const roles = values(directory?.roles);
+  const rolesMissing = roles.filter(r => r.assigned === false).map(r => r.name);
+  const services = values(p.services);
+  const serviceName = name => AccessLabels.service[name] || name;
+  const failed = services.filter(s => s.status === 'Failed').map(s => serviceName(s.name));
+  const rolesText = !directory ? null : roles.length ? roles.map(r => r.name + ' · ' + AccessLabels.role(r.assigned).toLowerCase()).join(', ') : directory.note || (directory.checked ? 'None required by the selected sections' : 'Not checked');
+  const signInText = services.length ? services.map(s => serviceName(s.name) + ' · ' + (AccessLabels.signIn[s.status] || s.status).toLowerCase()).join(', ') : null;
+  return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+    className: "card"
+  }, /*#__PURE__*/React.createElement("h2", null, "Access at collection time"), /*#__PURE__*/React.createElement(AssessmentFields, {
+    values: {
+      authentication: p.authMode,
+      recorded: p.generatedAtUtc,
+      version: p.assessmentVersion,
+      activeSections: values(p.activeSections).join(', '),
+      required: summary(p.required),
+      granted: summary(p.granted),
+      missing: summary(p.missing),
+      roles: rolesText,
+      signIns: signInText
+    },
+    labels: {
+      required: 'Graph permissions required',
+      granted: 'Graph permissions granted',
+      missing: 'Graph permissions missing',
+      roles: 'Entra roles',
+      signIns: 'Service sign-ins'
+    }
+  }), missing.length > 0 && /*#__PURE__*/React.createElement("p", {
+    className: "shell-warning"
+  }, "Missing Graph permissions · ", missing.join(', ')), rolesMissing.length > 0 && /*#__PURE__*/React.createElement("p", {
+    className: "shell-warning"
+  }, "Missing Entra roles · ", rolesMissing.join(', ')), failed.length > 0 && /*#__PURE__*/React.createElement("p", {
+    className: "shell-warning"
+  }, "Sign-in failed · ", failed.join(', ')), directory?.checked && roles.length > 0 && directory.note && /*#__PURE__*/React.createElement("p", {
+    className: "muted"
+  }, directory.note), /*#__PURE__*/React.createElement("p", {
+    className: "muted"
+  }, "Collector failures and permission deficits are recorded separately. A granted permission alone does not prove a collector succeeded.")), /*#__PURE__*/React.createElement("h2", null, "Access by section"), /*#__PURE__*/React.createElement("div", {
+    className: "card assess-list"
+  }, sections.map(section => {
+    const scope = p.sections?.[section];
+    const gap = values(scope?.missing);
+    const required = values(scope?.required);
+    const sectionRoles = roles.filter(r => values(r.sections).includes(section));
+    const roleGap = values(scope?.roles?.missing);
+    const sectionServices = values(scope?.services);
+    const prerequisites = values(scope?.prerequisites);
+    const deficit = gap.length || roleGap.length || sectionServices.some(s => s.status === 'Failed') || scope?.ok === false;
+    const state = deficit ? 'Deficit' : scope?.ok === true ? 'No reported deficit' : 'Unknown';
+    return /*#__PURE__*/React.createElement("details", {
+      key: section
+    }, /*#__PURE__*/React.createElement("summary", null, /*#__PURE__*/React.createElement("span", null, section), /*#__PURE__*/React.createElement("span", null, state)), /*#__PURE__*/React.createElement("p", null, scope?.required == null ? 'Unknown Graph permissions' : ReportAssessment.count(required.length, 'Graph permission'), " required · ", summary(scope?.missing), " missing", sectionRoles.length > 0 && /*#__PURE__*/React.createElement(React.Fragment, null, " · ", ReportAssessment.count(sectionRoles.length, 'Entra role'), " required · ", roleGap.length, " missing")), /*#__PURE__*/React.createElement(AccessGroup, {
+      title: "Graph permissions",
+      rows: [...new Set([...required, ...gap])].map(name => [name, /*#__PURE__*/React.createElement("code", null, name), gap.includes(name) ? 'Missing' : granted.includes(name.toLowerCase()) ? 'Granted' : 'Unconfirmed'])
+    }), /*#__PURE__*/React.createElement(AccessGroup, {
+      title: "Entra roles",
+      rows: sectionRoles.map(r => [r.name, r.name, roleGap.includes(r.name) ? 'Missing' : AccessLabels.role(r.assigned)])
+    }), /*#__PURE__*/React.createElement(AccessGroup, {
+      title: "Service sign-ins",
+      rows: sectionServices.map(s => [s.name, serviceName(s.name), AccessLabels.signIn[s.status] || s.status])
+    }), /*#__PURE__*/React.createElement(AccessGroup, {
+      title: "Other requirements",
+      rows: prerequisites.map(text => [text, text, 'Not verified by the tool'])
+    }));
+  }), !sections.length && /*#__PURE__*/React.createElement("p", null, "No section details were recorded."), ['required', 'granted', 'missing'].map(k => p[k] != null && /*#__PURE__*/React.createElement("details", {
+    key: k
+  }, /*#__PURE__*/React.createElement("summary", null, "All ", k, " Graph permissions (", summary(p[k]), ")"), values(p[k]).map(name => /*#__PURE__*/React.createElement("p", {
+    key: name
+  }, /*#__PURE__*/React.createElement("code", null, name)))))));
+}
 function BriefScores({
   model,
   stats,

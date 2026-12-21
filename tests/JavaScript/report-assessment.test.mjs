@@ -7,7 +7,7 @@ import {JSDOM} from 'jsdom';
 
 const assets = 'src/M365-Assess/assets/';
 const shell = transformSync(fs.readFileSync(assets + 'report/candidate/Shell.jsx', 'utf8'), {filename:'Shell.jsx'}).code;
-const source = ['Model','Assessment'].map(name => fs.readFileSync(assets + 'report/candidate/' + name + '.jsx', 'utf8')).join('\n');
+const source = ['Model','Assessment','AssessmentPermissions'].map(name => fs.readFileSync(assets + 'report/candidate/' + name + '.jsx', 'utf8')).join('\n');
 const code = transformSync(source, {filename:'Assessment.jsx'}).code;
 const {ReportModel, ReportAssessment: a, checkAssessmentManifest} =
   new Function('const reportViews={};\n' + code + '\nreturn {ReportModel,ReportAssessment,checkAssessmentManifest};')();
@@ -230,6 +230,32 @@ test('S05 · single-item permission lists, denied section, unknown collection an
   assert.match(empty.text(),/Unspecified/);
   empty.click('Permissions');
   assert.match(empty.text(),/Access could not be verified/);
+});
+
+test('S05 · Entra roles and service sign-ins mark a section without a Graph gap as a deficit',t=>{
+  const data=fixture();
+  data.permissions={authMode:'AppOnly',generatedAtUtc:'2026-01-15',required:['Read.Test'],granted:['Read.Test'],missing:[],
+    activeSections:['Identity','Email','PowerBI'],
+    directoryRoles:{checked:true,note:'',roles:[{name:'Global Reader',assigned:false,sections:['Email']}]},
+    services:[{name:'ExchangeOnline',status:'Failed',sections:['Email']}],
+    sections:{Identity:{required:'Read.Test',missing:[],roles:{required:[],missing:[]},services:[{name:'Graph',status:'Connected'}],ok:true},
+      Email:{required:[],missing:[],roles:{required:'Global Reader',missing:'Global Reader'},services:{name:'ExchangeOnline',status:'Failed'},ok:false},
+      PowerBI:{required:[],missing:[],prerequisites:'Fabric admin setting',ok:true}}};
+  const ui=mount(t,data,{tab:'permissions'});
+  assert.match(ui.text(),/Entra rolesGlobal Reader · missing/);
+  assert.match(ui.text(),/Missing Entra roles · Global Reader/);
+  assert.match(ui.text(),/Sign-in failed · Exchange Online/);
+  assert.match(ui.text(),/IdentityNo reported deficit/);
+  assert.match(ui.text(),/EmailDeficit/);
+  assert.match(ui.text(),/Global ReaderMissing/);
+  assert.match(ui.text(),/Exchange OnlineSign-in failed/);
+  assert.match(ui.text(),/Fabric admin settingNot verified by the tool/);
+  // A v3.1.0 file without the new keys still renders the Graph-only view.
+  data.permissions={authMode:'AppOnly',required:['Read.Test'],granted:['Read.Test'],missing:[],activeSections:['Email'],
+    sections:{Email:{required:[],missing:[],ok:true}}};
+  const old=mount(t,data,{tab:'permissions'});
+  assert.match(old.text(),/EmailNo reported deficit/);
+  assert.doesNotMatch(old.text(),/Entra roles/);
 });
 
 test('S01 S06 · excluded files retain the reason and failed collector status',t=>{

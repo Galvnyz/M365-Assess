@@ -987,6 +987,7 @@ Show-AssessmentHeader -TenantName $TenantId -OutputPath $assessmentFolder -LogPa
 # ------------------------------------------------------------------
 $connectedServices = [System.Collections.Generic.HashSet[string]]::new()  # used by Connect-RequiredService via scope
 $failedServices = [System.Collections.Generic.HashSet[string]]::new()
+$serviceSignIns = [ordered]@{}  # service -> sign-in outcome, for the report's Permissions tab
 $assessmentEvidence = @{} # Fresh evidence for this invocation; shared with connection helper.
 $script:resolvedTenantId = $null
 $script:resolvedTenantDomain = $null
@@ -1976,6 +1977,22 @@ if ($reviewPrevious -and $tenantIdentity.Guid -and ($collectReviewEvidence -or
     }
 }
 
+# Record service sign-ins and non-Graph requirements next to the Graph
+# permission map, so the report's Permissions tab covers more than Graph.
+# ------------------------------------------------------------------
+if (-not $SkipConnection -and (Get-Command -Name Update-PermissionDeficitsAccess -ErrorAction SilentlyContinue)) {
+    try {
+        $accessAuthMode = if ($ManagedIdentity -or ($ClientId -and ($CertificateThumbprint -or $Certificate -or $CertificatePath -or $ClientSecret))) { 'AppOnly' } else { 'Delegated' }
+        Update-PermissionDeficitsAccess -OutputFolder $assessmentFolder -ActiveSections $Section `
+            -SectionServiceMap $sectionServiceMap -ServiceSignIns $serviceSignIns -AuthMode $accessAuthMode `
+            -DirectoryRoles $script:assessmentDirectoryRoles
+    }
+    catch {
+        Write-AssessmentLog -Level WARN -Message "Could not record service access for the Permissions tab: $($_.Exception.Message)"
+    }
+}
+
+# ------------------------------------------------------------------
 # Generate HTML report
 # ------------------------------------------------------------------
 $reportScriptPath = Join-Path -Path $projectRoot -ChildPath 'Common\Export-AssessmentReport.ps1'
