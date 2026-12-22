@@ -124,7 +124,7 @@ function BriefAreas({model, inspect, showCard}) {
 const HUNT_LABELS = {Time:'Time (UTC)', Detail:'What happened', Actor:'Done by', Target:'Target', IpAddress:'IP address'};
 const HUNT_ORDER = ['Time','Detail','Actor','Target','IpAddress'];
 // The Detail sentence already says where the mail goes and what kind of place that is.
-const HUNT_HIDDEN = ['Destination','Addresses'];
+const HUNT_HIDDEN = ['Destination','Addresses','Deliveries'];
 
 function huntTime(value) {
   const text = String(value ?? '').trim();

@@ -128,6 +128,41 @@ function Get-ForwardDeliveryText {
     return '. No message was sent there in the last 90 days'
 }
 
+function Add-DeliveryDetail {
+    <#
+    .SYNOPSIS
+        Adds to each indicator what Exchange delivered to its addresses.
+    .DESCRIPTION
+        One sentence for the reader, and the counts per address so that the report
+        can add them up.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [AllowEmptyCollection()]
+        [object[]]$Traced,
+
+        [Parameter(Mandatory)]
+        [object]$Trace
+    )
+
+    foreach ($item in $Traced) {
+        $item.Hit.Detail += Get-ForwardDeliveryText -Address $item.Address -Trace $Trace
+        $wanted = @($item.Address | Where-Object { $_ } | ForEach-Object { $_.ToLowerInvariant() })
+        $deliveries = @($Trace.Rows | Where-Object { $_.Address -in $wanted } | ForEach-Object {
+                [PSCustomObject]@{
+                    Address      = $_.Address
+                    State        = if ($_.Complete) { 'Recorded' } else { 'Partial' }
+                    Delivered    = $_.Delivered
+                    NotDelivered = $_.NotDelivered
+                    LastSeen     = if ($_.LastDelivered) { $_.LastDelivered.ToString('yyyy-MM-dd') } else { '' }
+                    Days         = 90
+                }
+            })
+        $item.Hit | Add-Member -NotePropertyMembers @{ Deliveries = $deliveries } -Force
+    }
+}
+
 function Add-DestinationDetail {
     <#
     .SYNOPSIS
@@ -871,7 +906,7 @@ if ($Scope -in @('All', 'Mailbox')) {
 
     # A forward shows that mail could leave. The message trace shows whether it did.
     $trace = Get-RecipientTraceSummary -RecipientAddress @($tracedHits | ForEach-Object { $_.Address })
-    foreach ($traced in $tracedHits) { $traced.Hit.Detail += Get-ForwardDeliveryText -Address $traced.Address -Trace $trace }
+    Add-DeliveryDetail -Traced $tracedHits.ToArray() -Trace $trace
     $getTraceNote = {
         if ($tracedHits.Count -eq 0) { '' }
         elseif ($trace.Complete) { ' Message counts include mail that people sent to the same address by hand.' }
@@ -981,7 +1016,7 @@ if ($Scope -in @('All', 'Mailbox')) {
     if ($null -eq $knownDomains) { $knownDomains = & $lookUpKnown $tracedHits }
     Add-DestinationDetail -Traced $tracedHits.ToArray() -Known $knownDomains
     $trace = Get-RecipientTraceSummary -RecipientAddress @($tracedHits | ForEach-Object { $_.Address })
-    foreach ($traced in $tracedHits) { $traced.Hit.Detail += Get-ForwardDeliveryText -Address $traced.Address -Trace $trace }
+    Add-DeliveryDetail -Traced $tracedHits.ToArray() -Trace $trace
     $transportCoverage = New-CollectionCoverage -Scope 'transport rules' -Total $transportRules.Count -Examined $transportExamined -Errors $transportErrors
 
     $settingParams = @{

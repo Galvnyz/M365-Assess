@@ -24,7 +24,7 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
   permission or license, and is left out of `-QuickScan`.
 - **Compromise checks say whether mail reached a forward.** Inbox rules, mailbox forwards
   and mail flow rules that point outside now show how many messages Exchange delivered or
-  blocked there in the last 90 days.
+  blocked there in the last 90 days. The Briefing shows the same counts for inbox rules.
 - **See what missing licenses do to the pass rate.** When some checks need a license
   the tenant lacks, **Scope and scores** now also shows a pass rate that counts them
   as not passed, and how many points it is below the observed rate. The headline
