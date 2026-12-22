@@ -804,3 +804,72 @@ function Disconnect-AssessmentService {
         }
     }
 }
+
+# ------------------------------------------------------------------
+# Helper: Save-RunDecision — the assessor decisions this run applies
+# ------------------------------------------------------------------
+function Save-RunDecision {
+    <#
+    .SYNOPSIS
+        Checks assessor decisions against the tenant and saves them with the run.
+    .DESCRIPTION
+        Uses the file the caller named. Without one, -UseSaved carries over the
+        decisions saved with this tenant's newest baseline (#1105), so an approved
+        risk does not reopen on every run, and says so on screen and in the log.
+        A file that cannot be used must not cost the user the reports from a
+        completed run, so it is skipped with a warning instead of stopping.
+    .PARAMETER AssessmentFolder
+        The folder of the current run. Receives _Assessment-Decisions.json.
+    .PARAMETER OutputFolder
+        The root output folder that holds Baselines.
+    .PARAMETER Path
+        The decisions file from -AssessmentDecisionsPath.
+    .PARAMETER TenantIdentity
+        The result of Resolve-TenantIdentity. Its GUID counts only when it came from
+        Graph, because a GUID typed by the user proves nothing about the results.
+    .PARAMETER UseSaved
+        Look for saved decisions when no path is given.
+    .EXAMPLE
+        Save-RunDecision -AssessmentFolder $folder -OutputFolder $root -TenantIdentity $identity -UseSaved
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [string]$AssessmentFolder,
+
+        [Parameter(Mandatory)]
+        [string]$OutputFolder,
+
+        [string]$Path,
+
+        [object]$TenantIdentity,
+
+        [switch]$UseSaved
+    )
+
+    . (Join-Path -Path $PSScriptRoot -ChildPath '../Common/AssessmentDecisions.ps1')
+    $tenant = Get-AssessmentDecisionTenant -AssessmentFolder $AssessmentFolder
+    if (-not $tenant -and $TenantIdentity.Source -eq 'Graph') { $tenant = $TenantIdentity.Guid }
+    $saved = $null
+    if (-not $Path) {
+        if (-not $UseSaved -or -not ($tenant -as [guid])) { return }
+        $saved = Find-SavedDecision -OutputFolder $OutputFolder -TenantGuid $tenant
+        if (-not $saved) { return }
+        $Path = $saved.Path
+    }
+    try {
+        $document = Import-AssessmentDecisions -Path $Path -TenantId $tenant
+        ConvertTo-Json -InputObject $document -Depth 10 |
+            Set-Content -LiteralPath (Join-Path -Path $AssessmentFolder -ChildPath '_Assessment-Decisions.json') -Encoding utf8
+        if ($saved) {
+            $message = "Assessor decisions carried over from baseline '$($saved.Label)' ($(@($document.decisions).Count) recorded). Use -AssessmentDecisionsPath for a newer file, or -SkipSavedDecisions to leave them out."
+            Write-AssessmentLog -Level INFO -Message $message
+            Write-Host "  $message" -ForegroundColor Cyan
+        }
+    }
+    catch {
+        $message = "Assessor decisions from '$Path' were not applied: $($_.Exception.Message) Reports are generated without them. After fixing the file, regenerate with Export-AssessmentReport.ps1 -AssessmentFolder <folder> -AssessmentDecisionsPath <file>."
+        Write-AssessmentLog -Level WARN -Message $message
+        Write-Warning $message
+    }
+}

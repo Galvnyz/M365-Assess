@@ -120,6 +120,72 @@ function Import-AssessmentDecisions {
     return $document
 }
 
+function Find-SavedDecision {
+    <#
+    .SYNOPSIS
+        Finds the newest decisions file saved with one of a tenant's baselines.
+    .DESCRIPTION
+        Every baseline keeps the decisions its run used. Only folders named for this
+        tenant's GUID are considered, and the caller still checks the tenant inside
+        the file. Returns nothing when no baseline holds decisions.
+    #>
+    [CmdletBinding()]
+    [OutputType([PSCustomObject])]
+    param([Parameter(Mandatory)][string]$OutputFolder, [Parameter(Mandatory)][guid]$TenantGuid)
+    $saved = foreach ($folder in @(Get-ChildItem -LiteralPath (Join-Path -Path $OutputFolder -ChildPath 'Baselines') -Directory -Filter "*_$TenantGuid" -ErrorAction SilentlyContinue)) {
+        $path = Join-Path -Path $folder.FullName -ChildPath '_Assessment-Decisions.json'
+        if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { continue }
+        # The manifest date survives copying the folder to another computer.
+        $savedAt = [datetimeoffset]$folder.LastWriteTimeUtc
+        try {
+            $manifest = Get-Content -LiteralPath (Join-Path -Path $folder.FullName -ChildPath 'manifest.json') -Raw -ErrorAction Stop | ConvertFrom-Json
+            if ($manifest.SavedAt) { $savedAt = [datetimeoffset]$manifest.SavedAt }
+        }
+        catch { Write-Verbose "Saved decisions: no usable manifest in $($folder.Name): $($_.Exception.Message)" }
+        [PSCustomObject]@{ Path = $path; Label = $folder.Name -replace "_$TenantGuid$", ''; SavedAt = $savedAt }
+    }
+    return $saved | Sort-Object -Property SavedAt -Descending | Select-Object -First 1
+}
+
+function Get-DecisionExpiryWarning {
+    <#
+    .SYNOPSIS
+        Returns warning text for decisions that have expired or soon will.
+    .DESCRIPTION
+        Looks only at decisions that still matter: active ones that keep a finding out
+        of the open queue, and expired ones whose finding is open again. A decision for
+        a check that now passes needs no renewal. Policy names stay out of the text
+        because warnings go to the log.
+    .PARAMETER Findings
+        Findings that Add-AssessmentDecisions has already matched.
+    .PARAMETER WarningDays
+        How many days before expiry to start warning. 0 turns the early warning off.
+    #>
+    [CmdletBinding()]
+    [OutputType([string[]])]
+    param([AllowEmptyCollection()][object[]]$Findings, [int]$WarningDays = 30,
+        [datetimeoffset]$AsOf = [datetimeoffset]::UtcNow)
+    $describe = {
+        param($Rows)
+        $names = @($Rows | Sort-Object { [datetimeoffset]$_.Decision.expiresAt } | ForEach-Object {
+            '{0} ({1:yyyy-MM-dd})' -f $_.Decision.checkId, ([datetimeoffset]$_.Decision.expiresAt).UtcDateTime })
+        $text = @($names | Select-Object -First 5) -join ', '
+        if ($names.Count -gt 5) { $text += " and $($names.Count - 5) more" }
+        return $text
+    }
+    $noun = { param($Count) if ($Count -eq 1) { '1 assessor decision' } else { "$Count assessor decisions" } }
+    $soon = @($Findings | Where-Object { $_.Decision.state -eq 'Active' -and [datetimeoffset]$_.Decision.expiresAt -le $AsOf.AddDays($WarningDays) })
+    $expired = @($Findings | Where-Object { $_.Decision.state -eq 'Expired' -and $_.Actionable })
+    if ($expired.Count) {
+        $verb = if ($expired.Count -eq 1) { 'has expired and its finding is' } else { 'have expired and their findings are' }
+        "$(& $noun $expired.Count) $verb open again: $(& $describe $expired)."
+    }
+    if ($soon.Count) {
+        $verb = if ($soon.Count -eq 1) { 'expires' } else { 'expire' }
+        "$(& $noun $soon.Count) $verb within $WarningDays days: $(& $describe $soon). Renew under Actions > Decisions in the report, or the findings open again."
+    }
+}
+
 function Get-AssessmentDecisionTenant {
     <#
     .SYNOPSIS

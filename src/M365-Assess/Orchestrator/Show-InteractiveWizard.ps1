@@ -318,6 +318,7 @@ function Show-InteractiveWizard {
     if ($selectedSections -match '^(All|Inventory|Collaboration)$' -and $PreSelectedReportMode -ne 'Legacy') {
         $reportOptions['4'] = @{ Name = 'SharePointReview'; Label = 'SharePoint review (inventory, optional reports and permission checks)'; Selected = $false }
     }
+    $reportOptions['5'] = @{ Name = 'Decisions'; Label = 'Accepted risks and attestations (use a decisions file you downloaded from a report)'; Selected = $false }
     $reportStepDone = [bool]$Comprehensive
     if ($Comprehensive) {
         $reportMode = if ($PreSelectedReportMode) { $PreSelectedReportMode } else { 'Full' }
@@ -365,6 +366,20 @@ function Show-InteractiveWizard {
     # ================================================================
     # Confirmation
     # ================================================================
+    $decisionsPath = ''
+    if ($reportOptions['5'].Selected) {
+        . (Join-Path -Path $PSScriptRoot -ChildPath '../Common/AssessmentDecisions.ps1')
+        # Check the file here so a typing error does not end the wizard.
+        while ($true) {
+            $decisionsPath = ((Read-Host '  Decisions file (Enter to skip)') ?? '').Trim().Trim('"')
+            if (-not $decisionsPath) { break }
+            try {
+                $null = Import-AssessmentDecisions -Path $decisionsPath -SkipTenantCheck
+                break
+            }
+            catch { Write-Host "  $($_.Exception.Message)" -ForegroundColor $cError }
+        }
+    }
     if ($reportOptions['4'].Selected) {
         Write-Host '  SharePoint review reads site metadata. Permission checks are optional.' -ForegroundColor $cNormal
         $reviewPath = ((Read-Host '  Local SharePoint report folder (Enter to skip)') ?? '').Trim()
@@ -449,6 +464,7 @@ function Show-InteractiveWizard {
     if ($reportOptions['2'].Selected) { $reportModes += 'Quick Scan' }
     $reportDisplay = $reportModes -join ', '
     Write-Host "    Report:    $reportDisplay" -ForegroundColor $cNormal
+    if ($decisionsPath) { Write-Host "    Decisions: $decisionsPath" -ForegroundColor $cNormal }
     if ($reportOptions['4'].Selected -and $targetSummary) {
         Write-Host "    SharePoint: $targetSummary. Requires Sites.Read.All." -ForegroundColor $cNormal
         Write-Host '    Checks folder permissions without reading file contents.' -ForegroundColor $cMuted
@@ -494,6 +510,7 @@ function Show-InteractiveWizard {
     }
     if ($reportOptions['1'].Selected) { $wizardResult['CompactReport'] = $true }
     if ($reportOptions['2'].Selected) { $wizardResult['QuickScan'] = $true }
+    if ($decisionsPath) { $wizardResult['AssessmentDecisionsPath'] = $decisionsPath }
 
     if ($wizConnectionProfile) {
         $wizardResult['ConnectionProfile'] = $wizConnectionProfile

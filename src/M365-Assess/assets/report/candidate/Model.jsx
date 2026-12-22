@@ -17,8 +17,9 @@ const ReportModel = (() => {
   const decisionStates = {Active:'Active', Expired:'Expired', EvidenceChanged:'Evidence changed', Ambiguous:'Matches several checks',
     Future:'Not in effect yet', Ineligible:'Does not apply', Unmatched:'No matching check'};
   const named = (names, key) => Object.hasOwn(names, key) ? names[key] : String(key ?? '');
-  const decisionNames = d => d ? [named(decisionTypes, d.type), named(decisionStates, d.state)] : [];
-  const decisionLabel = d => d?.state === 'Active' ? decisionNames(d)[0] : decisionNames(d).join(' · ');
+  const decisionNames = d => d ? [named(decisionTypes, d.type), d.daysLeft ? 'Expires soon' : named(decisionStates, d.state)] : [];
+  const dayCount = days => days === 1 ? '1 day' : days + ' days';
+  const decisionLabel = d => d?.state === 'Active' && !d.daysLeft ? decisionNames(d)[0] : decisionNames(d).join(' · ');
   // A risk accepted by result follows the status instead of the exact value. It must
   // be renewed yearly. Keep in step with AssessmentDecisions.ps1 (#1104).
   const decisionVersions = ['1.0', '1.1'];
@@ -148,7 +149,15 @@ const ReportModel = (() => {
       if (!['Fail', 'Warning'].includes(row.status) || !riskHolds(d, row)) return 'EvidenceChanged';
       return 'Active';
     }
-    return Object.freeze(decisions.map(d => Object.freeze({ ...d, state: state(d) })));
+    // Mark an active decision that is about to lapse. Reports made before this
+    // setting existed use the same 30 days that a run uses by default.
+    const warningDays = data.reportExtras?.run?.decisionWarningDays ?? 30;
+    return Object.freeze(decisions.map(d => {
+      const result = { ...d, state: state(d) };
+      const daysLeft = Math.ceil((decisionTime(d.expiresAt) - now) / 86400000);
+      if (result.state === 'Active' && daysLeft <= warningDays) result.daysLeft = daysLeft;
+      return Object.freeze(result);
+    }));
   }
 
   // Validate both directions before exposing a link. Multiple claims on a
@@ -284,5 +293,5 @@ const ReportModel = (() => {
     });
   }
 
-  return Object.freeze({ create, summarize, decisionTime, decisionNames, decisionLabel, decisionVersions, byResult, decisionRule, matchValid, statusLabel, resultLabel, unassessedOutcomes, unassessedReasons });
+  return Object.freeze({ create, summarize, decisionTime, decisionNames, decisionLabel, dayCount, decisionVersions, byResult, decisionRule, matchValid, statusLabel, resultLabel, unassessedOutcomes, unassessedReasons });
 })();

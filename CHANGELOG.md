@@ -134,6 +134,12 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
   within 12 months, and the finding shows the value from then next to the value now.
   Exact matching stays the default. The decisions file is now version 1.1; 1.0 files
   still work, but earlier releases cannot read a 1.1 file.
+- **A warning before an accepted risk expires, and no need to pass the file every run.**
+  Decisions that expire within 30 days (`-DecisionWarningDays`) are named on screen and
+  in the log, and marked **Expires soon** in the report. Runs with `-AutoBaseline` now
+  carry over the decisions saved with the tenant's newest baseline and say so;
+  `-SkipSavedDecisions` turns that off. The interactive wizard can also take a decisions
+  file.
 
 ### Changed
 

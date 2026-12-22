@@ -19,6 +19,7 @@ function PlanEditor({model, row, plan, updateWork, overrides, decisions, navigat
   }, [decisionOpen]);
   const eligible = ['Fail','Warning','Review'].includes(row.status) && !row.isIndicator;
   const type = row.status === 'Review' ? 'Manual attestation' : 'Accept risk';
+  const renewing = !!d?.daysLeft || d?.state === 'Expired';
   function savePlan(e) {
     e.preventDefault();
     const form = new FormData(e.currentTarget);
@@ -70,7 +71,7 @@ function PlanEditor({model, row, plan, updateWork, overrides, decisions, navigat
         {eligible ? <>
           {/* A changed accepted risk already shows both values above. */}
           {!(d?.type === 'AcceptedRisk' && d.observedValue !== String(row.current ?? '')) && <p>Observed value · {String(row.current ?? '')}</p>}
-          {!decisionOpen ? <button ref={decisionButton} className="btn" onClick={() => setDecisionOpen(true)}>{d?.state === 'EvidenceChanged' ? 'Review and approve again' : d ? 'Replace decision' : type}</button>
+          {!decisionOpen ? <button ref={decisionButton} className="btn" onClick={() => setDecisionOpen(true)}>{d?.state === 'EvidenceChanged' ? 'Review and approve again' : renewing ? 'Renew decision' : d ? 'Replace decision' : type}</button>
           : <form className="plan-form" onSubmit={saveDecision}>
             <strong>{type} · {ptBaseId(row.checkId)}</strong>
             <label>Approved by<input ref={firstField} required name="approvedBy" defaultValue={d?.approvedBy}/></label>
@@ -84,7 +85,7 @@ function PlanEditor({model, row, plan, updateWork, overrides, decisions, navigat
                 <span>The result does not get worse<small>The value can change, for example when another account or domain is affected. Renew within 12 months.</small></span></label>
             </fieldset>}
             <label>Approved at (UTC)<input required type="datetime-local" step="1" name="approvedAt" defaultValue={planDate(Date.now())}/></label>
-            <label>Expires at (UTC)<input required type="datetime-local" step="1" name="expiresAt" defaultValue={planDate(d?.expiresAt)}/></label>
+            <label>Expires at (UTC)<input required type="datetime-local" step="1" name="expiresAt" defaultValue={renewing ? '' : planDate(d?.expiresAt)}/></label>
             {error && <p role="alert">{error}</p>}
             <div className="flex">
               <button className="btn primary" type="submit">Record decision</button>
@@ -111,6 +112,7 @@ function PlanDecisions({model, decisions, updateWork, navigate}) {
       setError('');
     } catch (err) { setError(err.message); }
   }
+  const lapsing = model.decisions.filter(d => d.daysLeft);
   return <section className="plan-form">
     <div className="flex">
       <h2>Assessor decisions ({model.decisions.length})</h2>
@@ -118,6 +120,8 @@ function PlanDecisions({model, decisions, updateWork, navigate}) {
     </div>
     <p>Use this JSON file with <code>-AssessmentDecisionsPath</code> when regenerating the assessment. Only active matches affect open work.</p>
     {error && <p role="alert">{error}</p>}
+    {!!lapsing.length && <p className="ex-note" role="note">{lapsing.length === 1 ? '1 decision expires' : lapsing.length + ' decisions expire'} soon,
+      the first in {ReportModel.dayCount(Math.min(...lapsing.map(d => d.daysLeft)))}. Renew {lapsing.length === 1 ? 'it' : 'them'} here, then download the file for the next assessment.</p>}
     {model.decisions.map((d,index) => {
       const matches = model.findings.filter(r => ReportPlan.key(r) === ReportPlan.key(d));
       return <details className="card" key={ReportPlan.key(d) + index}>

@@ -119,7 +119,7 @@ test('A risk accepted by result survives value changes, returns when worse and m
 test('The form offers both rules, and the panel names the rule and what changed since (#1104)', async t => {
   const data = fixture();
   Object.assign(data.assessmentDecisions.decisions[0],{match:'SameResult',observedStatus:'Fail',observedValue:'2 admin(s) without MFA',
-    approvedAt:new Date(Date.now() - 86400000).toISOString().slice(0,19) + 'Z',expiresAt:new Date(Date.now() + 86400000).toISOString().slice(0,19) + 'Z'});
+    approvedAt:new Date(Date.now() - 86400000).toISOString().slice(0,19) + 'Z',expiresAt:new Date(Date.now() + 200 * 86400000).toISOString().slice(0,19) + 'Z'});
   const {get,doc,button,wait} = await candidate(t,data,detail);
   await wait(() => get('.ex-decision-note'));
   assert.equal(get('.ex-drawer header .ex-decision').textContent,'Accepted risk');
@@ -137,4 +137,48 @@ test('A check that no longer fails says its accepted risk is not needed (#1104)'
   await wait(() => get('.ex-decision-note'));
   assert.match(get('.ex-decision-note').textContent,/no longer reports a risk/);
   assert.doesNotMatch(get('.ex-decision-note').textContent,/open again/);
+});
+
+// A decision that runs out in the given number of days, whatever today is.
+const expiring = (days, warningDays) => {
+  const data = seeded(d => { d.expiresAt = new Date(Date.now() + (days - .5) * 86400000).toISOString().slice(0,19) + 'Z'; });
+  if (warningDays !== undefined) data.reportExtras = {schemaVersion:'1.0',sources:[],references:[],run:{decisionWarningDays:warningDays}};
+  return data;
+};
+
+test('A decision that expires in 10 days is marked everywhere it appears and stays applied (#1105)', async t => {
+  const page = await candidate(t,expiring(10),list);
+  const row = [...page.doc.querySelectorAll('.ex-results tbody tr')].find(tr => /ENTRA-ADMIN-004\.1/.test(tr.textContent));
+  assert.equal(row.querySelector('.ex-decision').textContent,'Accepted risk · Expires soon');
+  assert.ok(row.hasAttribute('data-decided'),'The finding stays out of open work until the decision lapses');
+
+  const panel = await candidate(t,expiring(10),detail);
+  await panel.wait(() => panel.get('.ex-decision-note'));
+  assert.match(panel.get('.ex-decision-note').textContent,/expires in 10 days\. Renew it before then/);
+
+  const plan = await candidate(t,expiring(1),'#actions');
+  const tab = [...plan.doc.querySelectorAll('.plan-views button')].find(el => /^Decisions/.test(el.textContent));
+  assert.equal(tab.textContent,'Decisions (2) · 1 expires soon');
+  tab.click();
+  await plan.wait(() => plan.get('[role=note]'));
+  assert.match(plan.get('.plan-form [role=note]').textContent,/1 decision expires soon,\s+the first in 1 day\. Renew it here/);
+});
+
+test('The warning period follows the run, and 0 turns it off (#1105)', async t => {
+  for (const [days, warningDays, label] of [[40,undefined,'Accepted risk'],[40,60,'Accepted risk · Expires soon'],[10,0,'Accepted risk']]) {
+    const {doc} = await candidate(t,expiring(days,warningDays),list);
+    const row = [...doc.querySelectorAll('.ex-results tbody tr')].find(tr => /ENTRA-ADMIN-004\.1/.test(tr.textContent));
+    assert.equal(row.querySelector('.ex-decision').textContent,label,days + ' days left, warning at ' + warningDays);
+  }
+});
+
+test('Renewing asks for a new expiry instead of repeating the old one (#1105)', async t => {
+  const {get,button,wait} = await candidate(t,expiring(10),detail);
+  await wait(() => get('.ex-decision-note'));
+  button('Plan or record decision').click();
+  await wait(() => get('.plan-editor'));
+  button('Renew decision').click();
+  await wait(() => get('[name=expiresAt]'));
+  assert.equal(get('[name=expiresAt]').value,'');
+  assert.equal(get('[name=justification]').value,'Fixture only');
 });

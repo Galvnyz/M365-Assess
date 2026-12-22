@@ -168,6 +168,49 @@ Describe 'Decisions follow renamed checks and settings (#1104)' {
         (Import-AssessmentDecisions -Path $path -SkipTenantCheck).decisions[0].checkId | Should -Be 'ENTRA-SSPR-003'
     }
 }
+Describe 'Decisions that expire (#1105)' {
+    BeforeEach {
+        $finding = New-Observation
+        $document = New-DecisionDocument
+        $now = [datetimeoffset]'2026-06-01T00:00:00Z'
+        function Get-Warned {
+            param([int]$Days = 30)
+            Add-AssessmentDecisions -Findings @($finding) -Document $document -AsOf $now
+            Get-DecisionExpiryWarning -Findings @($finding) -WarningDays $Days -AsOf $now
+        }
+    }
+    It 'warns 10 days ahead, with the check and the date but not the setting name' {
+        $document.decisions[0].expiresAt = '2026-06-11T00:00:00Z'
+        $text = Get-Warned
+        $text | Should -Match '^1 assessor decision expires within 30 days: CA-TEST-001 \(2026-06-11\)\.'
+        $text | Should -Not -Match 'Protection'
+        $finding.Actionable | Should -BeFalse
+    }
+    It 'follows the chosen period, and 0 turns it off' {
+        $document.decisions[0].expiresAt = '2026-07-11T00:00:00Z'
+        Get-Warned | Should -BeNullOrEmpty
+        Get-Warned -Days 60 | Should -Match 'within 60 days'
+        $document.decisions[0].expiresAt = '2026-06-02T00:00:00Z'
+        Get-Warned -Days 0 | Should -BeNullOrEmpty
+    }
+    It 'says when an expired decision has reopened its finding' {
+        $document.decisions[0].expiresAt = '2026-05-01T00:00:00Z'
+        Get-Warned | Should -Match '^1 assessor decision has expired and its finding is open again: CA-TEST-001 \(2026-05-01\)'
+    }
+    It 'stays quiet when the check passes now' -ForEach @('2026-05-01T00:00:00Z', '2026-06-11T00:00:00Z') {
+        $finding.Status = 'Pass'
+        $document.decisions[0].expiresAt = $_
+        Get-Warned | Should -BeNullOrEmpty
+    }
+    It 'names the five that expire first and counts the rest' {
+        $rows = foreach ($i in 7..1) {
+            [PSCustomObject]@{ Actionable = $false; Decision = [PSCustomObject]@{ state = 'Active'; checkId = "CA-TEST-00$i"; expiresAt = "2026-06-0${i}T12:00:00Z" } }
+        }
+        $text = Get-DecisionExpiryWarning -Findings $rows -AsOf $now
+        $text | Should -Match '^7 assessor decisions expire .*: CA-TEST-001 .*CA-TEST-005 \(2026-06-05\) and 2 more\.'
+    }
+}
+
 Describe 'Assessor decisions loaded from an assessment folder' {
     BeforeEach {
         $folder = Join-Path $TestDrive ([guid]::NewGuid())

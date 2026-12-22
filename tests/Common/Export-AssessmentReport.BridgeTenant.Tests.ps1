@@ -81,6 +81,28 @@ Describe 'Bridge JSON on runs without the Tenant section (#1061)' {
     }
 }
 
+Describe 'Decisions that expire soon (#1105)' {
+    It 'warns while the report is generated and records the warning period' {
+        $folder = Join-Path $TestDrive 'expiring'
+        $tenant = '22222222-2222-2222-2222-222222222222'
+        $null = New-Item -ItemType Directory -Path $folder
+        [PSCustomObject]@{ Section = 'Identity'; Collector = 'Entra Security Config'; FileName = '07b-Entra-Security-Config.csv'; Status = 'Complete'; Items = 1; Error = '' } |
+            Export-Csv "$folder/_Assessment-Summary.csv"
+        [PSCustomObject]@{ CheckId = 'ENTRA-ADMIN-001.1'; Setting = 'Global administrators'; Category = 'Admin'; Status = 'Fail'; CurrentValue = '9'; RecommendedValue = '2 to 4'; Remediation = 'Reduce' } |
+            Export-Csv "$folder/07b-Entra-Security-Config.csv"
+        $now = [datetime]::UtcNow
+        @{ schemaVersion = '1.1'; tenantId = $tenant; decisions = @(@{
+            checkId = 'ENTRA-ADMIN-001'; setting = 'Global administrators'; type = 'AcceptedRisk'; match = 'ExactValue'; observedValue = '9'
+            justification = 'Migration'; approvedBy = 'Assessor'; evidence = 'Ticket'
+            approvedAt = $now.AddDays(-90).ToString('yyyy-MM-ddTHH:mm:ssZ'); expiresAt = $now.AddDays(10).ToString('yyyy-MM-ddTHH:mm:ssZ') }) } |
+            ConvertTo-Json -Depth 5 | Set-Content "$folder/_Assessment-Decisions.json"
+        $output = & "$PSScriptRoot/../../src/M365-Assess/Common/Export-AssessmentReport.ps1" -AssessmentFolder $folder -TenantId $tenant -DecisionWarningDays 14 3>&1
+        @($output | Where-Object { $_ -is [System.Management.Automation.WarningRecord] -and
+            $_.Message -match '1 assessor decision expires within 14 days: ENTRA-ADMIN-001' }).Count | Should -Be 1
+        Get-Content "$folder/_Assessment-Report.html" -Raw | Should -Match '"decisionWarningDays":\s*14'
+    }
+}
+
 Describe 'Orchestrator report warnings reach the assessment log (#1061)' {
     BeforeAll {
         $script:orchestrator = Get-Content "$PSScriptRoot/../../src/M365-Assess/Invoke-M365Assessment.ps1" -Raw
