@@ -157,7 +157,7 @@ Invoke-M365Assessment -TenantId 'contoso.onmicrosoft.com' -OutputFolder 'C:\Repo
 Invoke-M365Assessment -TenantId 'contoso.onmicrosoft.com' -WhiteLabel
 ```
 
-Removes the M365 Assess GitHub link and Galvnyz attribution from the report footer. Ideal for client delivery.
+Removes the M365 Assess GitHub link and Galvnyz attribution, and puts the assessed company's name and Entra branding logo in the report header. Ideal for client delivery.
 
 ### Report content
 

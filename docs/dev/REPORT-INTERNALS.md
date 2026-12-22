@@ -233,6 +233,7 @@ Each row retains its original fields in `raw`. The effective fields include `act
   "summary": [ { "Section": "Identity", "Items": 64 } ],
 
   "whiteLabel":   false,                // -WhiteLabel switch on Invoke
+  "tenantLogo":   "data:image/png;base64,...", // White label only, when _Tenant-Logo.png/.jpg exists
   "xlsxFileName": "_Compliance-Matrix_contoso.xlsx",
 
   // Optional sections (null when not collected or not in scope)

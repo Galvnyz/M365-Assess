@@ -48,6 +48,20 @@ BeforeAll {
 }
 
 Describe 'Full and Lightweight reports' {
+    It 'embeds the company logo in white label reports only (<_>)' -ForEach 'Full', 'Lightweight' {
+        $run = "$TestDrive/Logo$_"
+        New-AssessmentFolderFixture $run
+        $bytes = [byte[]](0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2)
+        [IO.File]::WriteAllBytes("$run/_Tenant-Logo.png", $bytes)
+        $null = & $exporter -AssessmentFolder $run -ReportMode $_ -WhiteLabel
+        $text = Get-Content "$run/_Assessment-Report.html" -Raw
+        $logo = "data:image/png;base64,$([Convert]::ToBase64String($bytes))"
+        (Get-FixtureReportData $text).tenantLogo | Should -Be $logo
+        ConvertTo-RedactedReportHtml -Html $text -TenantDisplayName 'Fixture Corporation' | Should -Not -Match 'tenantLogo":'
+        $null = & $exporter -AssessmentFolder $run -ReportMode $_
+        Get-Content "$run/_Assessment-Report.html" -Raw | Should -Not -Match ([regex]::Escape($logo))
+    }
+
     It 'excludes oversized and truncated SharePoint tables without changing the tenant result' {
         $run = "$TestDrive/ReviewLimits"
         New-AssessmentFolderFixture $run

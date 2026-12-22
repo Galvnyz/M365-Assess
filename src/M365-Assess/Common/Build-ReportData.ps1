@@ -58,6 +58,9 @@ function Build-ReportDataJson {
         riskSeverity and frameworks fallback when AllFindings rows lack those fields.
     .PARAMETER WhiteLabel
         When set, REPORT_DATA.whiteLabel is true — the React app hides Galvnyz attribution.
+    .PARAMETER TenantLogo
+        Company logo as a PNG or JPEG data URI. Emitted as REPORT_DATA.tenantLogo for
+        white label reports only.
     .PARAMETER FrameworkDefs
         Array of framework definition hashtables from Import-FrameworkDefinitions.
         Produces REPORT_DATA.frameworks as [{id, full}] for the React FrameworkQuilt
@@ -108,6 +111,9 @@ function Build-ReportDataJson {
 
         [Parameter()]
         [switch]$WhiteLabel,
+
+        [Parameter()]
+        [string]$TenantLogo = '',
 
         [Parameter()]
         [AllowEmptyCollection()]
@@ -583,6 +589,7 @@ function Build-ReportDataJson {
         headlineFrameworks = @($HeadlineFrameworks)
         assessedAt     = $AssessedAt
     }
+    if ($WhiteLabel -and $TenantLogo) { $reportData.tenantLogo = $TenantLogo }
     if ($PSBoundParameters.ContainsKey('CompactReport')) { $reportData.compactReport = [bool]$CompactReport }
     if ($PSBoundParameters.ContainsKey('QuickScan')) { $reportData.quickScan = [bool]$QuickScan }
     if ($IncludeReportExtras) {

@@ -84,7 +84,8 @@
     via the report UI. Valid values: Neon (default), Console, Saas, HighContrast.
 .PARAMETER WhiteLabel
     Strips all M365-Assess and GitHub identity from the report (hides the GitHub
-    link and open-source attribution in the React app).
+    link and open-source attribution in the React app). The header shows the
+    tenant's company name and its Entra company branding logo, when one is set.
 .PARAMETER SharePointReview
     Include SharePoint site inventory with Collaboration. This is a metadata baseline.
     Add SharePointInspectAll, SharePointInspectSites or SharePointSelectSites for permission reads.
@@ -2344,6 +2345,16 @@ if (-not $SkipConnection -and (Get-Command -Name Update-PermissionDeficitsAccess
     catch {
         Write-AssessmentLog -Level WARN -Message "Could not record service access for the Permissions tab: $($_.Exception.Message)"
     }
+}
+
+# ------------------------------------------------------------------
+# Company logo for white label reports. Saved on every connected run so a white
+# label report can also be generated later from the folder.
+# ------------------------------------------------------------------
+if ($tenantIdentity.Source -eq 'Graph' -and (Get-Command -Name Save-TenantLogo -ErrorAction SilentlyContinue)) {
+    $tenantLogo = Save-TenantLogo -TenantId $tenantIdentity.Guid -OutputFolder $assessmentFolder
+    $logoMessage = if ($tenantLogo) { "Company logo saved: $(Split-Path -Leaf $tenantLogo)" } else { 'No company logo available from the tenant branding.' }
+    Write-AssessmentLog -Level INFO -Message $logoMessage
 }
 
 # ------------------------------------------------------------------

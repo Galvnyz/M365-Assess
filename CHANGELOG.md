@@ -12,6 +12,13 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
   whose data was read but did not settle the answer. CSV and JSON files, baselines
   and the assessment gate still record `Unknown`.
 
+- **White label reports carry the assessed company's name and logo.** With
+  `-WhiteLabel`, the report header shows the tenant's company name and its Entra
+  company branding logo in place of "Assessment", and the repeated company name and
+  report title below it are gone. The logo is embedded, so the file still opens
+  offline. A tenant without a logo shows the name alone. Reports without
+  `-WhiteLabel` keep the M365 Assess header.
+
 - **How to use the report, inside the report.** Select **How to use** in the header
   for five steps to work through a first read, what each page is for and what each
   result status means. It lists the pages in your report and names what the others need.
