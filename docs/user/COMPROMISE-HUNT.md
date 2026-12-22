@@ -61,7 +61,7 @@ Each check reports one of three outcomes:
 |---|---|
 | Indicators found (Fail or Warning) | Something matched. The report lists each event with the account, the target and what was found. |
 | Pass | Nothing matched, **and** everything in scope was examined. The result states how much was examined, for example "examined 412 of 412 mailboxes". |
-| Unknown ("not evaluated") | The check could not examine everything, for example a query was refused or some mailboxes could not be read. No conclusion can be drawn. The reason is given under "Limits of this check". |
+| Not collected or Unknown ("not evaluated") | Not collected means nothing could be read. Unknown means the check could not examine everything, for example a query was refused or some mailboxes could not be read. No conclusion can be drawn. The reason is given under "Limits of this check". |
 
 A check never reports Pass on incomplete data. If the rules of 3 mailboxes out of 400 could not be read and nothing was found in the other 397, the result is Unknown, not Pass. If indicators were found and coverage was incomplete, the indicators are still reported, with a note that more may exist.
 

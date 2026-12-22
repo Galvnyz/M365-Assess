@@ -6,6 +6,12 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ### Added
 
+- **"Not collected" instead of "Unknown".** When a check has no result because its
+  data could not be read, the report and workbook now say **Not collected**, and
+  the report shows the reason and the access needed. **Unknown** is left for checks
+  whose data was read but did not settle the answer. CSV and JSON files, baselines
+  and the assessment gate still record `Unknown`.
+
 - **How to use the report, inside the report.** Select **How to use** in the header
   for five steps to work through a first read, what each page is for and what each
   result status means. It lists the pages in your report and names what the others need.

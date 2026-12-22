@@ -73,6 +73,7 @@ if ($null -ne $policies) {
         CurrentValue     = $retention.Summary
         RecommendedValue = 'At least one enabled retention policy in Enforce mode'
         Status           = $retention.Status
+        CollectionMethod = 'Derived'
         CheckId          = 'PURVIEW-RETENTION-001'
         EvidenceSource   = 'Get-RetentionCompliancePolicy'
         Remediation      = 'In Purview, confirm retention requirements and review the simulation before enforcing a policy.'
@@ -97,6 +98,7 @@ if ($null -ne $policies) {
             }
             RecommendedValue = "At least one enforcing policy includes $name"
             Status           = $coverage
+            CollectionMethod = 'Derived'
             CheckId          = $workload.Id
             EvidenceSource   = 'Get-RetentionCompliancePolicy -DistributionDetail'
             Remediation      = "Check the locations on enforcing retention policies in Purview and verify that they include $name."
@@ -115,6 +117,7 @@ if ($null -ne $policies) {
         CurrentValue     = $retention.Summary
         RecommendedValue = 'All enabled policies in Enforce mode'
         Status           = $modeStatus
+        CollectionMethod = 'Derived'
         CheckId          = 'PURVIEW-RETENTION-005'
         EvidenceSource   = 'Get-RetentionCompliancePolicy'
         Remediation      = 'Review retention simulations and switch validated policies to Enforce mode.'

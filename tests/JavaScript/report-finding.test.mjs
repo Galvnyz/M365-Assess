@@ -57,7 +57,7 @@ test('Passed and unknown checks keep configuration steps as background while fai
     assert.equal(get('.ex-guidance').closest('details') !== null,['Pass','Unknown'].includes(status));
     const headings = [...doc.querySelectorAll('.ex-detail > section > h3')].map(el=>el.textContent);
     if (status === 'Pass') assert.match(get('.ex-meaning').textContent,/passed/);
-    if (status === 'Unknown') assert.match(get('.ex-meaning').textContent,/too little evidence/);
+    if (status === 'Unknown') assert.match(get('.ex-meaning').textContent,/could not be read/);
     if (status === 'Fail') assert.deepEqual(headings,['Why it matters','Recommended steps','References']);
     if (status === 'Review') assert.ok(headings.includes('What to verify'));
   }

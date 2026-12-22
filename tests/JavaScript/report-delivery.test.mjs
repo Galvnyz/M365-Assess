@@ -69,7 +69,7 @@ test('O06 fresh aggregate HTML excludes source payloads, links and identifiers',
   assert.ok(html.indexOf('Collection coverage') > html.indexOf('Observed pass rate'));
   assert.ok(html.indexOf('Collection coverage') < html.indexOf('Open work'));
   assert.match(html, /<b>Collectors<\/b> · 1 partial \(Identity\)/);
-  assert.match(html, /<b>Unassessed checks<\/b> · 1 unknown · 1 skipped/);
+  assert.match(html, /<b>Unassessed checks<\/b> · 1 not collected · 1 skipped/);
   assert.match(html,/2 of 4/);
   assert.match(html,/2 of 5/);
 });

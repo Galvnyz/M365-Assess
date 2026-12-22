@@ -2,7 +2,19 @@
 // visibility/lane choices are distinct, even when a working copy is reopened.
 const ReportModel = (() => {
   const statuses = ['Pass', 'Fail', 'Warning', 'Review', 'Info', 'Skipped', 'Unknown', 'NotApplicable', 'NotLicensed'];
-  const statusLabel = status => status === 'NotApplicable' ? 'Not applicable' : status === 'NotLicensed' ? 'Not licensed' : status;
+  const statusLabels = {
+    NotApplicable: 'Not applicable',
+    NotLicensed: 'Not licensed',
+    NotCollected: 'Not collected'
+  };
+  const statusLabel = status => Object.hasOwn(statusLabels, status) ? statusLabels[status] : status;
+  // An Unknown check is one whose data could not be read, unless the collector
+  // recorded how it obtained the data and still could not settle the answer.
+  // Recorded statuses stay as they are: baselines, decisions and JSON use them.
+  // Keep in step with Get-ResultStatusLabel in AssessmentDecisions.ps1.
+  const outcome = row => row.status === 'Unknown' && !['Direct', 'Derived', 'Inferred'].includes(row.evidence?.collectionMethod) ? 'NotCollected' : row.status;
+  const resultLabel = row => statusLabel(outcome(row));
+  const unassessedOutcomes = ['NotCollected', 'Unknown', 'Skipped', 'NotLicensed', 'NotApplicable'];
   const lanes = ['now', 'soon', 'later'];
   // The sections a default run covers, in Invoke-M365Assessment's -Section order.
   const standardSections = {
@@ -66,6 +78,7 @@ const ReportModel = (() => {
   }
   function summarize(rows) {
     const counts = Object.fromEntries(statuses.map(s => [s, 0]));
+    const outcomes = Object.fromEntries([...statuses, 'NotCollected'].map(s => [s, 0]));
     const laneCounts = {
       now: 0,
       soon: 0,
@@ -77,7 +90,10 @@ const ReportModel = (() => {
     for (const row of rows) {
       if (hunt(row)) continue;
       total++;
-      if (Object.hasOwn(counts, row.status)) counts[row.status]++;else other++;
+      if (Object.hasOwn(counts, row.status)) {
+        counts[row.status]++;
+        outcomes[outcome(row)]++;
+      } else other++;
       if (eligible(row.status) && row.actionable !== false) {
         open++;
         const lane = row.effectiveLane ?? row.lane;
@@ -91,6 +107,7 @@ const ReportModel = (() => {
       other,
       scored,
       counts: Object.freeze(counts),
+      outcomes: Object.freeze(outcomes),
       unavailable,
       unassessed: unavailable + counts.NotApplicable,
       observed: ratio(counts.Pass, scored),
@@ -99,6 +116,9 @@ const ReportModel = (() => {
       lanes: Object.freeze(laneCounts)
     });
   }
+
+  // "12 not collected", "3 skipped": why checks have no result, largest gap in evidence first.
+  const unassessedReasons = (totals, keys = unassessedOutcomes) => keys.filter(key => totals.outcomes[key]).map(key => totals.outcomes[key] + ' ' + statusLabel(key).toLowerCase());
 
   // Reproduce Add-AssessmentDecisions scope. Sub-numbers may move, and the
   // exact setting (including case) is required even when checkId is unique.
@@ -256,6 +276,7 @@ const ReportModel = (() => {
         const row = Object.freeze({
           ...raw,
           raw,
+          outcome: outcome(raw),
           instanceId,
           isIndicator,
           sourceRef,
@@ -302,7 +323,10 @@ const ReportModel = (() => {
     create,
     summarize,
     decisionTime,
-    statusLabel
+    statusLabel,
+    resultLabel,
+    unassessedOutcomes,
+    unassessedReasons
   });
 })();
 
@@ -959,7 +983,7 @@ function PlanGroup({
     onClick: () => setExpanded(!expanded)
   }, /*#__PURE__*/React.createElement("span", {
     className: "plan-meta"
-  }, !board && timing.length > 0 && /*#__PURE__*/React.createElement("b", null, timing.join(' / ')), single ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("span", null, single.actionable ? ReportPlan.action(single) : single.status), /*#__PURE__*/React.createElement("b", {
+  }, !board && timing.length > 0 && /*#__PURE__*/React.createElement("b", null, timing.join(' / ')), single ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("span", null, single.actionable ? ReportPlan.action(single) : ReportModel.resultLabel(single)), /*#__PURE__*/React.createElement("b", {
     "data-severity": single.severity
   }, single.severity || 'Unrated', " severity"), single.effort && /*#__PURE__*/React.createElement("span", null, single.effort, " effort")) : /*#__PURE__*/React.createElement("b", null, briefCheckCount(rows.length))), /*#__PURE__*/React.createElement("strong", null, group.label), /*#__PURE__*/React.createElement(ShellIcon, {
     name: "down",
@@ -999,7 +1023,7 @@ function PlanGroup({
       checked: selected.has(id),
       "aria-label": 'Select instance ' + id,
       onChange: e => select([id], e.target.checked)
-    }), /*#__PURE__*/React.createElement("strong", null, row.checkId), /*#__PURE__*/React.createElement("span", null, [row.status, !single && row.severity, !single && row.effort && row.effort + ' effort'].filter(Boolean).join(' · '))), !single && /*#__PURE__*/React.createElement("strong", null, row.setting), row.actionable && /*#__PURE__*/React.createElement("p", null, row.remediation || 'Review this check against the recommended configuration.'), row.recommended && /*#__PURE__*/React.createElement("p", null, "Recommended · ", row.recommended), plan[id]?.ticket && /*#__PURE__*/React.createElement("p", null, "Ticket · ", plan[id].ticket), /*#__PURE__*/React.createElement("div", {
+    }), /*#__PURE__*/React.createElement("strong", null, row.checkId), /*#__PURE__*/React.createElement("span", null, [ReportModel.resultLabel(row), !single && row.severity, !single && row.effort && row.effort + ' effort'].filter(Boolean).join(' · '))), !single && /*#__PURE__*/React.createElement("strong", null, row.setting), row.actionable && /*#__PURE__*/React.createElement("p", null, row.remediation || 'Review this check against the recommended configuration.'), row.recommended && /*#__PURE__*/React.createElement("p", null, "Recommended · ", row.recommended), plan[id]?.ticket && /*#__PURE__*/React.createElement("p", null, "Ticket · ", plan[id].ticket), /*#__PURE__*/React.createElement("div", {
       className: "flex"
     }, row.actionable && /*#__PURE__*/React.createElement("select", {
       "aria-label": 'Move ' + row.checkId,
@@ -1799,7 +1823,7 @@ function AssessmentCollection({
   const size = 15;
   const page = Math.min(route.page || 0, Math.max(0, Math.ceil(rows.length / size) - 1));
   const unavailable = model.findings.filter(row => ['Unknown', 'Skipped', 'NotLicensed'].includes(row.status));
-  const reasons = [['Unknown', 'unknown'], ['Skipped', 'skipped'], ['NotLicensed', 'not licensed']].filter(([key]) => model.totals.counts[key]).map(([key, label]) => model.totals.counts[key] + ' ' + label);
+  const reasons = ReportModel.unassessedReasons(model.totals, ['NotCollected', 'Unknown', 'Skipped', 'NotLicensed']);
   function exportStatus() {
     const columns = ['Section', 'Collector', 'Status', 'Items', 'Error', 'File', 'Availability', 'Linked observations'];
     ReportAssessment.download(ReportAssessment.csv(columns, rows.map(({
@@ -3018,7 +3042,7 @@ function BriefAreas({
   const domains = [...new Set(model.findings.map(r => r.domain))];
   const detail = (title, rows, tile) => {
     const stats = ReportModel.summarize(rows);
-    const unassessed = ['Unknown', 'Skipped', 'NotLicensed', 'NotApplicable'].filter(s => stats.counts[s]);
+    const unassessed = ReportModel.unassessedOutcomes.filter(s => stats.outcomes[s]);
     const worst = rows.filter(r => ['Fail', 'Warning'].includes(r.status)).sort((a, b) => (PT_SEV_RANK[a.severity] ?? 9) - (PT_SEV_RANK[b.severity] ?? 9))[0];
     return /*#__PURE__*/React.createElement("section", {
       className: "card",
@@ -3026,8 +3050,8 @@ function BriefAreas({
     }, /*#__PURE__*/React.createElement("h3", null, title), tile && /*#__PURE__*/React.createElement("p", null, /*#__PURE__*/React.createElement("strong", null, tile.verdict), " ", tile.reason), tile?.metric?.value != null && /*#__PURE__*/React.createElement("p", null, tile.metric.value, " ", tile.metric.unit), tile?.missingSections.length > 0 && /*#__PURE__*/React.createElement("p", null, "Missing sections · ", tile.missingSections.join(', ')), tile?.incomplete.length > 0 && /*#__PURE__*/React.createElement("p", null, "Incomplete · ", tile.incomplete.join(', ')), /*#__PURE__*/React.createElement("p", null, stats.counts.Pass, " pass · ", stats.counts.Fail, " fail · ", stats.counts.Warning, " warning · ", stats.counts.Review, " review · ", stats.counts.Info, " info"), worst && /*#__PURE__*/React.createElement("p", null, "Highest gap severity · ", worst.severity || 'Unrated'), unassessed.map(s => /*#__PURE__*/React.createElement("button", {
       key: s,
       className: "shell-link",
-      onClick: () => inspect(title + ' · ' + ReportModel.statusLabel(s), rows.filter(r => r.status === s))
-    }, ReportModel.statusLabel(s), " (", stats.counts[s], ")")), rows.length > 0 && /*#__PURE__*/React.createElement("button", {
+      onClick: () => inspect(title + ' · ' + ReportModel.statusLabel(s), rows.filter(r => r.outcome === s))
+    }, ReportModel.statusLabel(s), " (", stats.outcomes[s], ")")), rows.length > 0 && /*#__PURE__*/React.createElement("button", {
       className: "shell-link",
       onClick: () => inspect(title, rows)
     }, "Explore ", briefCheckCount(rows.length), " ", /*#__PURE__*/React.createElement(ShellIcon, {
@@ -3156,7 +3180,7 @@ function Investigation({
       key: row.instanceId,
       className: "card hunt-card",
       open: row.status !== 'Pass'
-    }, /*#__PURE__*/React.createElement("summary", null, row.status, " · ", row.setting), /*#__PURE__*/React.createElement("p", {
+    }, /*#__PURE__*/React.createElement("summary", null, ReportModel.resultLabel(row), " · ", row.setting), /*#__PURE__*/React.createElement("p", {
       className: "hunt-lead"
     }, huntHeadline(row, evidence, total)), flagged && row.rationale && /*#__PURE__*/React.createElement("div", {
       className: "hunt-part"
@@ -3963,7 +3987,7 @@ function AssessmentSnapshot({
     unassessed,
     other
   } = model.totals;
-  const reasons = [['Unknown', 'unknown'], ['Skipped', 'skipped'], ['NotLicensed', 'not licensed'], ['NotApplicable', 'not applicable']].filter(([key]) => counts[key]).map(([key, label]) => counts[key] + ' ' + label);
+  const reasons = ReportModel.unassessedReasons(model.totals);
   return /*#__PURE__*/React.createElement("section", {
     className: "brief-snapshot",
     "aria-label": "Assessment overview"
@@ -7011,7 +7035,7 @@ function ChangeTrend({
   if (samples.length < 2) return /*#__PURE__*/React.createElement("div", {
     className: "change-trend-note"
   }, data.trendOptIn ? 'Trends require at least two saved assessments for this tenant.' : 'Trend history was not included. A future report can show trends from saved assessments.');
-  const mix = [['pass', 'Pass'], ['warn', 'Warning'], ['fail', 'Fail'], ['review', 'Review'], ['info', 'Info'], ['skipped', 'Skipped'], ['unknown', 'Unknown'], ['notApplicable', 'Not applicable'], ['notLicensed', 'Not licensed']];
+  const mix = [['pass', 'Pass'], ['warn', 'Warning'], ['fail', 'Fail'], ['review', 'Review'], ['info', 'Info'], ['skipped', 'Skipped'], ['unknown', 'Unknown or not collected'], ['notApplicable', 'Not applicable'], ['notLicensed', 'Not licensed']];
   return /*#__PURE__*/React.createElement("section", {
     className: "card change-trend"
   }, /*#__PURE__*/React.createElement("h2", null, "Assessment trend"), /*#__PURE__*/React.createElement("p", null, "Aggregate results across ", samples.length, " saved assessments. The checks in scope may vary."), samples.map((item, i) => {
@@ -7064,8 +7088,9 @@ function ChangeDetail({
   const value = v => v == null ? 'Unavailable' : v === '' ? 'Empty' : ReportChanges.text(v);
   const previous = unchanged ? match.previousValue : change.PreviousValue;
   const current = unchanged ? row.current : change.CurrentValue;
-  const before = unchanged ? match.previousStatus : change.PreviousStatus;
-  const after = unchanged ? row.status : change.CurrentStatus;
+  const before = ReportModel.statusLabel(unchanged ? match.previousStatus : change.PreviousStatus);
+  const recorded = unchanged ? row.status : change.CurrentStatus;
+  const after = row && recorded ? ReportModel.resultLabel(row) : ReportModel.statusLabel(recorded);
   return /*#__PURE__*/React.createElement("div", {
     className: "change-detail"
   }, /*#__PURE__*/React.createElement("small", null, ReportChanges.describe(basis)), change?.ChangeType === 'AssuranceLost' && /*#__PURE__*/React.createElement("p", null, "The previous assessment verified a pass. The current assessment cannot confirm whether the control still holds."), basis === 'Rename' && /*#__PURE__*/React.createElement("p", null, "Previous setting · ", match.previousSetting), /*#__PURE__*/React.createElement("div", {
@@ -7194,7 +7219,7 @@ function ChangesPage({
     }, /*#__PURE__*/React.createElement("strong", null, change.Setting || change.CheckId), /*#__PURE__*/React.createElement("small", null, change.CheckId, change.Section && ' · ' + change.Section)), /*#__PURE__*/React.createElement("span", {
       className: "change-label",
       "data-change": change.ChangeType
-    }, ReportChanges.label(change.ChangeType)), /*#__PURE__*/React.createElement("span", null, [change.PreviousStatus, change.CurrentStatus].filter(Boolean).join(' → ') || 'Decision')), /*#__PURE__*/React.createElement(ChangeDetail, {
+    }, ReportChanges.label(change.ChangeType)), /*#__PURE__*/React.createElement("span", null, [ReportModel.statusLabel(change.PreviousStatus), row && change.CurrentStatus ? ReportModel.resultLabel(row) : ReportModel.statusLabel(change.CurrentStatus)].filter(Boolean).join(' → ') || 'Decision')), /*#__PURE__*/React.createElement(ChangeDetail, {
       entry: entry
     }), row && /*#__PURE__*/React.createElement("button", {
       className: "shell-link",
@@ -7463,7 +7488,7 @@ const ReportCompliance = (() => {
       CheckId: row.checkId,
       InstanceId: row.instanceId,
       Setting: row.setting,
-      Status: row.status,
+      Status: row.outcome === 'NotCollected' ? ReportModel.resultLabel(row) : row.status,
       SelectedProfiles: selected.join('; '),
       View: mode,
       Search: query
@@ -7579,7 +7604,7 @@ function ComplianceDistribution({
   return /*#__PURE__*/React.createElement("span", {
     className: "cmp-bar",
     "aria-hidden": "true"
-  }, Object.entries(stats.counts).map(([status, count]) => count > 0 && /*#__PURE__*/React.createElement("span", {
+  }, Object.entries(stats.outcomes).map(([status, count]) => count > 0 && /*#__PURE__*/React.createElement("span", {
     key: status,
     "data-tone": status,
     style: {
@@ -7637,10 +7662,10 @@ function ComplianceSummary({
     stats: stats
   }), /*#__PURE__*/React.createElement("div", {
     className: "cmp-row"
-  }, Object.entries(stats.counts).map(([status, count]) => count > 0 && /*#__PURE__*/React.createElement("button", {
+  }, Object.entries(stats.outcomes).map(([status, count]) => count > 0 && /*#__PURE__*/React.createElement("button", {
     key: status,
     className: "cmp-link",
-    onClick: () => ReportCompliance.explore(navigate, rows.filter(row => row.status === status), label + ' · ' + ReportModel.statusLabel(status), def.id)
+    onClick: () => ReportCompliance.explore(navigate, rows.filter(row => row.outcome === status), label + ' · ' + ReportModel.statusLabel(status), def.id)
   }, /*#__PURE__*/React.createElement("span", {
     className: "cmp-dot",
     "data-tone": status
@@ -9361,7 +9386,7 @@ const ReportDelivery = (() => {
       lanes
     } = totals;
     const open = BriefPriorities.breakdown(model.open);
-    const coverage = [counts.Unknown && counts.Unknown + ' unknown', counts.Skipped && counts.Skipped + ' skipped', counts.NotLicensed && counts.NotLicensed + ' not licensed', counts.NotApplicable && counts.NotApplicable + ' not applicable'].filter(Boolean).join(' · ');
+    const coverage = ReportModel.unassessedReasons(totals).join(' · ');
     // Only a validated day, counts, computed rates and fixed copy. Never insert tenant or collector text.
     return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' + '<title>Security assessment summary</title><style>' + '@page{margin:16mm}body{font:16px/1.5 system-ui;margin:auto;max-width:46rem;padding:clamp(1rem,4vw,3rem);color:#243b51}' + 'main{border-top:5px solid #106b68;padding-top:1rem}h1,h2,b{color:#142e46}h1{font-size:2rem;line-height:1.15;margin:.5rem 0}' + 'h2{font-size:1.15rem;margin:1.3rem 0 .25rem}p{margin:.4rem 0}strong{display:block;font-size:1.65rem;color:#08605d}' + 'small{font-size:.88rem;font-weight:400;color:#425b70}main>small{letter-spacing:.1em;font-weight:700;color:#08605d}' + 'section{margin-top:1rem;padding:1rem;background:#edf6f5;display:grid;gap:1rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr))}' + 'ul{list-style:none;margin:0;padding:0}li{padding:.55rem 0;border-bottom:1px solid #d5e0e4}footer{margin-top:1rem}' + '@media print{html{font-size:13px}body{font-size:10pt;padding:0;max-width:none}h1{font-size:20pt}h2{margin-top:.8rem}section{border-block:1px solid #98aeb7}li{break-inside:avoid}}</style></head><body><main>' + '<small>EXECUTIVE BRIEF · ' + (day ? 'Assessed on <time datetime="' + day + '">' + day + '</time>' : 'Assessment date unavailable') + '</small><h1>Microsoft 365 security assessment</h1>' + (model.data.reportExtras?.run?.quickScan ? '<p>Quick Scan · Critical and high severity only.</p>' : '') + (collection.sections.label ? '<p>' + collection.sections.label + '.</p>' : '') + '<p><b>' + totals.total + ' configuration ' + (totals.total === 1 ? 'check' : 'checks') + '</b><br>' + totals.scored + ' scored · ' + counts.Review + ' for manual review · ' + counts.Info + ' informational · ' + totals.unassessed + ' unassessed' + (totals.other ? ' · ' + totals.other + ' other' : '') + '</p>' + '<section><div>Observed pass rate<br><strong>' + ratio(totals.observed) + '</strong></div><div>Pass rate with reviews<br><strong>' + ratio(totals.readiness) + '</strong></div></section>' + '<p>The first rate counts passes, failures and warnings. The second includes manual reviews without counting them as passes.</p>' + '<h2>Collection coverage</h2><p>' + coverageNote + '</p>' + (collectorGaps ? '<p><b>Collectors</b> · ' + collectorGaps + '</p>' : '') + (coverage ? '<p><b>Unassessed checks</b> · ' + coverage + '</p>' : '') + '<h2>Open work</h2><p><b>' + briefCheckCount(totals.open) + ' open</b> · ' + urgent + ' rated critical' + (open ? '<br>' + open : '') + '</p><p>' + 'Now ' + lanes.now + ' · Next ' + lanes.soon + ' · Later ' + lanes.later + '</p>' + (topics ? '<h2>Where to start</h2><ul>' + topics + '</ul>' : '') + (also ? '<p><b>Also found</b> · ' + also + '</p>' : '') + (hunt.state !== 'absent' ? '<h2>Compromise indicators</h2><p>' + (hunt.state === 'inconclusive' ? 'Investigation results were inconclusive. Check collection coverage.' : indicators + ' flagged results in ' + model.indicators.length + ' indicator checks. These are potential signs, not proof of compromise. Review collection limits in the full assessment.') + '</p>' : '') + (hunt.state === 'absent' ? '<p>No compromise investigation results were included.</p>' : '') + '<h2>Next steps</h2><p>' + (indicators ? 'Review flagged activity with the security team. ' : '') + (totals.open ? 'Assign an owner to each priority. Confirm the findings, agree on changes and repeat the affected checks.' : 'Confirm the scope and review existing decisions.') + '</p><footer><small>These results reflect the selected scope at the time of assessment. They do not certify compliance.</small></footer></main></body></html>';
   }
@@ -9643,6 +9668,28 @@ const ReportEvidence = (() => {
       distinct: rights.size
     };
   }
+
+  // Why a check was not collected, or null when it was. The full reason keeps the
+  // collector's wording; the short one names what could not be read and why.
+  function notCollected(row) {
+    if (row.outcome !== 'NotCollected') return null;
+    const limits = String(row.evidence?.limitations || '').trim();
+    const current = String(row.current || '').trim();
+    const problem = /First problem: ([\s\S]+)$/.exec(limits)?.[1];
+    const full = problem || limits.replace(/^Evidence unavailable: /, '')
+    // One source reads as a sentence; several keep the recorded list.
+    .replace(/^([^(;]+) \(((?:(?!\); )[\s\S])+)\)\.$/, '$1: $2') || current || 'No reason was recorded.';
+    const cause = /\b40[13]\b|access denied|forbidden|unauthorized|insufficient privileges/i.test(full) ? 'access was denied' : /timed? out|timeout|\b429\b|throttl/i.test(full) ? 'the request timed out or was rate limited' : /not connected|connection failed/i.test(full) ? 'the service was not connected' : '';
+    const what = /^Not evaluated: (?!collection error)(.+)$/s.exec(current)?.[1];
+    let short = what ? what + (cause && ': ' + cause) : problem || (/^(Not collected|Collection failed|Not evaluated)/.test(current) || !current ? full : current);
+    short = short.charAt(0).toUpperCase() + short.slice(1);
+    if (short.length > 140) short = short.slice(0, 140).replace(/\s+\S*$/, '') + '…';
+    return {
+      short,
+      full,
+      permission: row.evidence?.permissionRequired
+    };
+  }
   const normalize = v => typeof v === 'string' ? v.trim().toLowerCase() : '';
   function records(sources, name) {
     const tables = sources.filter(s => s.fileName === name && s.availability === 'Available');
@@ -9721,7 +9768,8 @@ const ReportEvidence = (() => {
     text,
     present,
     related,
-    caReview
+    caReview,
+    notCollected
   };
 })();
 function CaExclusionEvidence({
@@ -9942,7 +9990,7 @@ const ReportExplore = (() => {
       const controls = [...new Set(meta.flatMap(([, m]) => list(m?.controlId)))];
       const framework = [...new Set([...list(row.frameworks), ...meta.map(([k]) => k)])];
       const values = {
-        status: list(row.status),
+        status: list(row.outcome),
         sequence: list(sequence(row)),
         severity: list(row.severity),
         framework,
@@ -9953,7 +10001,7 @@ const ReportExplore = (() => {
       };
       for (const [key, options] of Object.entries(values)) for (const option of options) groups[key].add(option);
       const cells = {
-        status: row.status,
+        status: row.outcome === 'NotCollected' ? ReportModel.resultLabel(row) : row.status,
         finding: row.setting,
         domain: row.domain,
         controlId: controls.join(', '),
@@ -10049,7 +10097,7 @@ const ReportExplore = (() => {
 
 // Shared with the report guide.
 function ResultKey() {
-  return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("p", null, /*#__PURE__*/React.createElement("strong", null, "Status"), " shows what the assessment found. ", /*#__PURE__*/React.createElement("strong", null, "Severity"), " describes the importance of the check, even when it passes. ", /*#__PURE__*/React.createElement("strong", null, "Timing"), " suggests when to act."), /*#__PURE__*/React.createElement("dl", null, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("dt", null, "Pass"), /*#__PURE__*/React.createElement("dd", null, "The setting met the check.")), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("dt", null, "Fail"), /*#__PURE__*/React.createElement("dd", null, "The setting fell short of the recommendation.")), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("dt", null, "Warning"), /*#__PURE__*/React.createElement("dd", null, "Evaluate the potential issue in your environment.")), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("dt", null, "Review"), /*#__PURE__*/React.createElement("dd", null, "Someone needs to verify the result manually.")), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("dt", null, "Info"), /*#__PURE__*/React.createElement("dd", null, "Provided for context and excluded from scores.")), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("dt", null, "Unassessed"), /*#__PURE__*/React.createElement("dd", null, "Unknown, skipped, unlicensed or inapplicable checks are excluded from scores."))));
+  return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("p", null, /*#__PURE__*/React.createElement("strong", null, "Status"), " shows what the assessment found. ", /*#__PURE__*/React.createElement("strong", null, "Severity"), " describes the importance of the check, even when it passes. ", /*#__PURE__*/React.createElement("strong", null, "Timing"), " suggests when to act."), /*#__PURE__*/React.createElement("dl", null, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("dt", null, "Pass"), /*#__PURE__*/React.createElement("dd", null, "The setting met the check.")), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("dt", null, "Fail"), /*#__PURE__*/React.createElement("dd", null, "The setting fell short of the recommendation.")), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("dt", null, "Warning"), /*#__PURE__*/React.createElement("dd", null, "Evaluate the potential issue in your environment.")), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("dt", null, "Review"), /*#__PURE__*/React.createElement("dd", null, "Someone needs to verify the result manually.")), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("dt", null, "Info"), /*#__PURE__*/React.createElement("dd", null, "Provided for context and excluded from scores.")), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("dt", null, "Not collected"), /*#__PURE__*/React.createElement("dd", null, "The data for this check could not be read, so there is no result. The reason is shown with the check.")), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("dt", null, "Unknown"), /*#__PURE__*/React.createElement("dd", null, "Data was read, but it was not enough to settle the result.")), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("dt", null, "Unassessed"), /*#__PURE__*/React.createElement("dd", null, "Not collected, unknown, skipped, unlicensed or inapplicable checks are excluded from scores."))));
 }
 function ResultGuide() {
   return /*#__PURE__*/React.createElement("details", {
@@ -10516,7 +10564,7 @@ function ExplorePage(props) {
   })), /*#__PURE__*/React.createElement("small", null, /*#__PURE__*/React.createElement(ExploreMatch, {
     value: row.checkId,
     query: query
-  }), row.decision && ' · ' + row.decision.type + ' (' + row.decision.state + ')'), searching && /*#__PURE__*/React.createElement(ExploreMatchContext, {
+  }), row.decision && ' · ' + row.decision.type + ' (' + row.decision.state + ')'), row.outcome === 'NotCollected' && /*#__PURE__*/React.createElement("small", null, ReportEvidence.notCollected(row).short), searching && /*#__PURE__*/React.createElement(ExploreMatchContext, {
     entry: rows[i + offset],
     fields: fields,
     query: query
@@ -10533,7 +10581,7 @@ function ExplorePage(props) {
   }) : /*#__PURE__*/React.createElement("span", {
     "data-result": key === 'status' ? row.status : undefined
   }, /*#__PURE__*/React.createElement(ExploreMatch, {
-    value: key === 'status' ? ReportModel.statusLabel(row.status) : cells[key] || '—',
+    value: key === 'status' ? ReportModel.resultLabel(row) : cells[key] || '—',
     query: query
   }))))))))) : /*#__PURE__*/React.createElement("div", {
     className: "card"
@@ -11136,7 +11184,7 @@ const ReportFinding = (() => {
       observed,
       expected
     } = ReportEvidence.details(row);
-    return [row.checkId + ' · ' + row.setting, row.status + ' · ' + row.severity, 'Observed: ' + ReportEvidence.text(observed), 'Expected: ' + ReportEvidence.text(expected), row.remediation, ...references(row).map(ref => ref.url)].filter(Boolean).join('\n');
+    return [row.checkId + ' · ' + row.setting, ReportModel.resultLabel(row) + ' · ' + row.severity, ReportEvidence.notCollected(row)?.full && 'Not collected because: ' + ReportEvidence.notCollected(row).full, 'Observed: ' + ReportEvidence.text(observed), 'Expected: ' + ReportEvidence.text(expected), row.remediation, ...references(row).map(ref => ref.url)].filter(Boolean).join('\n');
   }
   function summary(row) {
     const {
@@ -11156,7 +11204,7 @@ const ReportFinding = (() => {
       const codes = ReportCompliance.controls(row, id);
       return md(id) + (codes.length ? ' ' + codes.map(md).join(', ') : '');
     });
-    return ['**[' + md(row.status) + ']** ' + md(row.setting) + ' (' + md(row.checkId) + ')', [md(row.domain || row.section), md(severity), lane].join(' · '), controls.length ? 'Frameworks: ' + controls.join(' · ') : null, label ? '\n' + label + ': ' + md(impact) : null, row.rationale ? 'Rationale: ' + md(row.rationale) : null, row.intentDesign ? 'Configured by design' + (row.intentRationale ? ': ' + md(row.intentRationale) : '') : null, '\nCurrent: ' + md(observed), 'Recommended: ' + md(expected), '\nRemediation: ' + md(row.remediation), ...references(row).map(ref => 'Reference: ' + ref.url)].filter(line => line !== null).join('\n');
+    return ['**[' + md(ReportModel.resultLabel(row)) + ']** ' + md(row.setting) + ' (' + md(row.checkId) + ')', [md(row.domain || row.section), md(severity), lane].join(' · '), controls.length ? 'Frameworks: ' + controls.join(' · ') : null, label ? '\n' + label + ': ' + md(impact) : null, row.rationale ? 'Rationale: ' + md(row.rationale) : null, row.intentDesign ? 'Configured by design' + (row.intentRationale ? ': ' + md(row.intentRationale) : '') : null, '\nCurrent: ' + md(observed), 'Recommended: ' + md(expected), '\nRemediation: ' + md(row.remediation), ...references(row).map(ref => 'Reference: ' + ref.url)].filter(line => line !== null).join('\n');
   }
   return {
     references,
@@ -11216,25 +11264,34 @@ function FindingOverview({
   const note = row.decision;
   const review = ReportEvidence.caReview(row);
   const planning = plan?.[row.instanceId] || {};
+  const missing = ReportEvidence.notCollected(row);
   const [riskLabel, impact] = ReportFinding.risk(row);
   const needsAction = row.actionable || row.isIndicator && ['Fail', 'Warning', 'Review'].includes(row.status);
   const context = !row.isIndicator && {
     Pass: 'This check passed. No action is required for this result.',
     Review: 'Verify the setting and any exceptions before deciding whether a change is needed.',
     Warning: 'Review the potential issue before deciding what to change.',
-    Unknown: 'There was too little evidence to determine a result.',
+    NotCollected: 'The data for this check could not be read, so it neither passed nor failed. It is excluded from scores.',
+    Unknown: 'Data was read, but it was not enough to determine a result.',
     Skipped: 'This check was skipped and is excluded from scores.',
     NotLicensed: 'This check requires a license that was unavailable.',
     NotApplicable: 'This check does not apply to the assessed environment.',
     Info: 'This result is for information only.'
-  }[row.status];
+  }[row.outcome];
   const pairs = [['Current', grants ? grants.count + ' grants across ' + grants.apps.length + ' apps' : list?.heading || (observed === '' ? 'Empty value' : observed ?? 'No observation recorded')], ['Recommended', expected], ['Owner', planning.owner || row.owner], ['Ticket', planning.ticket || row.ticket]].filter(([, v]) => ReportEvidence.present(v));
   const background = [[!needsAction && riskLabel, impact], ['Rationale', row.rationale], ['Category', row.category], ['Effort', row.effort], ['Section', row.section]].filter(([key, v]) => key && ReportEvidence.present(v));
   return /*#__PURE__*/React.createElement("div", {
     className: "ex-detail"
   }, context && !review && note?.state !== 'Active' && /*#__PURE__*/React.createElement("p", {
     className: "ex-meaning"
-  }, context), row.intentDesign && /*#__PURE__*/React.createElement("section", {
+  }, context), missing && /*#__PURE__*/React.createElement("section", {
+    className: "ex-note"
+  }, /*#__PURE__*/React.createElement("h3", null, "Why it was not collected"), /*#__PURE__*/React.createElement("p", null, missing.full), missing.permission && /*#__PURE__*/React.createElement("p", null, /*#__PURE__*/React.createElement("strong", null, "Access needed"), " · ", missing.permission), /*#__PURE__*/React.createElement("p", null, "Resolve the problem and run the assessment again to get a result."), /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => navigate('assessment', {
+      tab: 'collection'
+    })
+  }, "View collection details →")), row.intentDesign && /*#__PURE__*/React.createElement("section", {
     className: "ex-note"
   }, /*#__PURE__*/React.createElement("strong", null, "Configured by design"), /*#__PURE__*/React.createElement("p", null, row.intentRationale)), note && /*#__PURE__*/React.createElement("section", {
     className: "ex-note"
@@ -11304,7 +11361,7 @@ function ExploreFinding(props) {
   }, /*#__PURE__*/React.createElement("strong", {
     className: review && 'ca-review',
     "data-result": row.status
-  }, review?.label || ReportModel.statusLabel(row.status)), row.severity && /*#__PURE__*/React.createElement("span", {
+  }, review?.label || ReportModel.resultLabel(row)), row.severity && /*#__PURE__*/React.createElement("span", {
     className: "ex-level"
   }, row.severity, " ", row.isIndicator ? 'severity' : 'control'), ReportExplore.sequence(row) !== 'none' && /*#__PURE__*/React.createElement("span", null, review ? 'Verify ' + ReportExplore.lanes[ReportExplore.sequence(row)].toLowerCase() : ReportExplore.lanes[ReportExplore.sequence(row)], !review && row.actionable && row.effort && ' · ' + row.effort + ' effort')), /*#__PURE__*/React.createElement("div", {
     className: "flex"
@@ -11334,7 +11391,7 @@ function ExploreFinding(props) {
     key: row.instanceId + ':' + tab
   }, tab === 'finding' && /*#__PURE__*/React.createElement(FindingOverview, props), tab === 'evidence' && /*#__PURE__*/React.createElement(RecordedEvidence, props), tab === 'mappings' && (Mapping ? /*#__PURE__*/React.createElement(Mapping, props) : /*#__PURE__*/React.createElement(EvidencePairs, {
     pairs: Object.entries(row.fwMeta || {})
-  })), tab === 'history' && (History ? /*#__PURE__*/React.createElement(History, props) : /*#__PURE__*/React.createElement("p", null, model.data.assessedAt, " · ", row.status, ". No linked baseline for this observation."))), position >= 0 && ids.length > 1 && /*#__PURE__*/React.createElement("footer", {
+  })), tab === 'history' && (History ? /*#__PURE__*/React.createElement(History, props) : /*#__PURE__*/React.createElement("p", null, model.data.assessedAt, " · ", ReportModel.resultLabel(row), ". No linked baseline for this observation."))), position >= 0 && ids.length > 1 && /*#__PURE__*/React.createElement("footer", {
     className: "ex-between"
   }, /*#__PURE__*/React.createElement("button", {
     className: "btn",
@@ -11466,7 +11523,7 @@ function ResultIndex({
     className: "result-line",
     key: row.instanceId,
     onClick: () => openFinding(row.instanceId, 'finding', ids)
-  }, /*#__PURE__*/React.createElement("span", null, /*#__PURE__*/React.createElement("strong", null, row.setting || row.checkId), /*#__PURE__*/React.createElement("small", null, [row.checkId, row.domain, row.instanceId].filter(Boolean).join(' · '))), /*#__PURE__*/React.createElement("span", null, row.status), /*#__PURE__*/React.createElement(ShellIcon, {
+  }, /*#__PURE__*/React.createElement("span", null, /*#__PURE__*/React.createElement("strong", null, row.setting || row.checkId), /*#__PURE__*/React.createElement("small", null, [row.checkId, row.domain, row.instanceId].filter(Boolean).join(' · '))), /*#__PURE__*/React.createElement("span", null, ReportModel.resultLabel(row)), /*#__PURE__*/React.createElement(ShellIcon, {
     name: "forward",
     size: 15
   })))), rows.length > 25 && /*#__PURE__*/React.createElement("div", {
@@ -11579,7 +11636,7 @@ function FindingSummary(props) {
     key: key,
     "aria-pressed": tab === key,
     onClick: () => selectTab(key)
-  }, key[0].toUpperCase() + key.slice(1)))), tab === 'finding' && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("strong", null, row.status), /*#__PURE__*/React.createElement("p", null, row.remediation)), tab === 'evidence' && /*#__PURE__*/React.createElement(React.Fragment, null, row.sourceRef && /*#__PURE__*/React.createElement("p", null, row.sourceRef.fileName, " · record ", row.sourceRef.ordinal), /*#__PURE__*/React.createElement("h3", null, "Observed value"), /*#__PURE__*/React.createElement("p", null, String(row.current ?? 'Unavailable')), /*#__PURE__*/React.createElement("h3", null, "Expected value"), /*#__PURE__*/React.createElement("p", null, String(row.recommended ?? 'Unavailable'))), tab === 'mappings' && (Mapping ? /*#__PURE__*/React.createElement(Mapping, props) : /*#__PURE__*/React.createElement("p", null, row.frameworks?.join(', ') || 'No mappings recorded.')), tab === 'history' && (History ? /*#__PURE__*/React.createElement(History, props) : /*#__PURE__*/React.createElement("p", null, "No individual history recorded.")), /*#__PURE__*/React.createElement("button", {
+  }, key[0].toUpperCase() + key.slice(1)))), tab === 'finding' && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("strong", null, ReportModel.resultLabel(row)), /*#__PURE__*/React.createElement("p", null, row.remediation)), tab === 'evidence' && /*#__PURE__*/React.createElement(React.Fragment, null, row.sourceRef && /*#__PURE__*/React.createElement("p", null, row.sourceRef.fileName, " · record ", row.sourceRef.ordinal), /*#__PURE__*/React.createElement("h3", null, "Observed value"), /*#__PURE__*/React.createElement("p", null, String(row.current ?? 'Unavailable')), /*#__PURE__*/React.createElement("h3", null, "Expected value"), /*#__PURE__*/React.createElement("p", null, String(row.recommended ?? 'Unavailable'))), tab === 'mappings' && (Mapping ? /*#__PURE__*/React.createElement(Mapping, props) : /*#__PURE__*/React.createElement("p", null, row.frameworks?.join(', ') || 'No mappings recorded.')), tab === 'history' && (History ? /*#__PURE__*/React.createElement(History, props) : /*#__PURE__*/React.createElement("p", null, "No individual history recorded.")), /*#__PURE__*/React.createElement("button", {
     className: "btn",
     onClick: () => copyLink(tab)
   }, "Copy link"));
@@ -13384,7 +13441,7 @@ function technicalReport(doc, {
   function detail(row) {
     const a = el(body, 'article');
     el(a, 'h2', [row.checkId, row.setting].filter(Boolean).join(' · '));
-    el(a, 'small', [row.status, row.severity, row.section, row.domain, row.decision?.state].filter(Boolean).join(' · '));
+    el(a, 'small', [ReportModel.resultLabel(row), row.severity, row.section, row.domain, row.decision?.state].filter(Boolean).join(' · '));
     const {
       observed,
       expected,
@@ -13484,7 +13541,7 @@ function searchIndex(model) {
   const results = [...model.findings, ...model.indicators].filter(row => !row.hidden).map(row => ({
     row,
     label: row.setting || row.checkId,
-    text: [row.checkId, row.setting, row.status, row.domain, row.current, row.recommended, row.severity, row.remediation, (row.frameworks || []).join(' '), ...Object.values(row.fwMeta || {}).map(meta => meta?.controlId)].join(' ').toLowerCase()
+    text: [row.checkId, row.setting, row.status, ReportModel.resultLabel(row), row.domain, row.current, row.recommended, row.severity, row.remediation, (row.frameworks || []).join(' '), ...Object.values(row.fwMeta || {}).map(meta => meta?.controlId)].join(' ').toLowerCase()
   }));
   return [...pages, ...results];
 }
@@ -13560,7 +13617,7 @@ function ReportSearch({
     "aria-current": offset + start === cursor ? 'true' : undefined,
     className: "match",
     onClick: () => choose(result)
-  }, /*#__PURE__*/React.createElement("strong", null, result.label), /*#__PURE__*/React.createElement("span", null, result.view ? 'Report view' : [result.row.checkId, result.row.domain, result.row.status].filter(Boolean).join(' · '))))), /*#__PURE__*/React.createElement("p", {
+  }, /*#__PURE__*/React.createElement("strong", null, result.label), /*#__PURE__*/React.createElement("span", null, result.view ? 'Report view' : [result.row.checkId, result.row.domain, ReportModel.resultLabel(result.row)].filter(Boolean).join(' · '))))), /*#__PURE__*/React.createElement("p", {
     className: "muted"
   }, "Use ↑ and ↓ to move between results and Enter to open."));
 }
