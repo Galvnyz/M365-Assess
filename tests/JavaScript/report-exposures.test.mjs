@@ -7,7 +7,7 @@ import {candidate} from './parity/candidate.mjs';
 const src = 'src/M365-Assess/assets/report/candidate/';
 const load = name => transformFileSync(src + name + '.jsx').code;
 const {ReportModel, ReportExposures: exp} = new Function('reportViews', 'React', 'ptBaseId', 'ShellIcon',
-  ['const {useState, useMemo} = React;', load('Model'), load('Assessment'), load('Inventory'), load('InventoryAccounts'), load('OutsideAccess'), load('Reach'), load('Exposures'),
+  ['const {useState, useMemo} = React;', load('Model'), load('Assessment'), load('Inventory'), load('InventoryAccounts'), load('OutsideAccess'), load('Permissions'), load('Reach'), load('Exposures'),
     'return {ReportModel, ReportExposures};'].join('\n'))({}, {useState() {}, useMemo() {}}, id => String(id || '').replace(/\.\d+$/, ''));
 
 // Source ids follow the collector's file number, as the report requires (s1, s2...).
@@ -260,7 +260,7 @@ test('X11 · outside apps that read everything are listed only when they signed 
   const build = raw => one(exp.build(model([finding('ENTRA-ENTAPP-011','Warning', {evidence:{raw}})], [users])), 'reader-apps');
   const item = build(JSON.stringify({DataReaders:apps}));
   assert.equal(item.sentence, '1 outside app that can read all mail or files signed in during the last 30 days.');
-  assert.deepEqual([item.who[0].name, ...item.who[0].reasons], ['Backup', 'Mail.Read', 'Last sign-in 2026-01-14']);
+  assert.deepEqual([item.who[0].name, ...item.who[0].reasons], ['Backup', 'Can read mail in every mailbox (Mail.Read)', 'Last sign-in 2026-01-14']);
   assert.match(item.chain[0].text, /^3 apps from other organizations have permission/);
   assert.equal(item.certainty, 'Likely');
   assert.equal(build(JSON.stringify({DataReaders:[]})), undefined);
@@ -406,19 +406,21 @@ test('X18 · an outside party that administers the tenant is named, and an unuse
     [['Remote tool','a1','Outside publisher','11111111-1111-1111-1111-111111111111','oldmsp.example','True','Tier 0','2023-01-01T00:00:00Z',lastSignIn,'Available']]);
   const active = one(exp.build(model([], [users, apps('2026-01-10T00:00:00Z')])), 'outside-admins');
   assert.equal(active.level, 'medium');
-  assert.equal(active.sentence, '1 outside party can administer the tenant.');
+  assert.equal(active.sentence, '1 outside party could take control of the tenant.', 'an app permission is a way to get there, not a role');
+  assert.match(active.chain[1].text, /^It holds no admin role today, but an app of theirs/);
   assert.deepEqual(active.who[0].records, {tab:'outside-access', ordinals:[1], title:'oldmsp.example'});
   const unused = one(exp.build(model([], [users, apps('2024-01-10T00:00:00Z')])), 'outside-admins');
   assert.equal(unused.level, 'high');
-  assert.equal(unused.sentence, '1 outside party can administer the tenant and shows no use in 90 days.');
-  assert.equal(unused.chain[1].text, 'It shows no use in the last 90 days.');
-  assert.deepEqual(unused.who[0].reasons, ['Enterprise app', 'No use in 90 days']);
+  assert.equal(unused.sentence, '1 outside party could take control of the tenant and shows no use in 90 days.');
+  assert.equal(unused.chain[2].text, 'It shows no use in the last 90 days.');
+  assert.deepEqual(unused.who[0].reasons, ['Enterprise app', 'The app Remote tool has an app permission that is a known way to take over a tenant', 'No use in 90 days']);
 
   // A name match alone is a hint, so the exposure is only likely.
   const named = [...people, user('Oldmsp', {UserPrincipalName:'oldmsp@example.test'})];
   const held = table('04-Admin-Roles.csv', ['RoleName','MemberDisplayName','MemberUPN','MemberType'], [['Global Administrator','Oldmsp','oldmsp@example.test','User']]);
   const contact = table('01-Tenant-Info.csv', ['TenantId','VerifiedDomains','TechnicalNotificationMails'], [['t','example.test','noc@oldmsp.example']]);
   const guess = one(exp.build(model([], [table('27-User-Inventory.csv', userHeaders, named), held, contact])), 'outside-admins');
+  assert.equal(guess.sentence, '1 outside party can administer the tenant.');
   assert.equal(guess.certainty, 'Likely');
   assert.deepEqual(guess.who[0].reasons, ['Account with this name']);
 });

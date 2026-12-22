@@ -153,17 +153,32 @@ Set a **Decision** (Keep, Disable, Remove or Investigate) and an optional note f
 
 The **Reach** column tags what makes an account matter: its admin role, **Password only**, forwards outside, and how many mailboxes it can open. Sort the column to bring accounts with the most tags to the top. Select a name to see everything the account reaches in one place: directory roles, mailboxes it can open or send as, groups and teams it owns, its devices, whether on-premises Active Directory controls it and how it signs in. Each line opens exactly the records behind it.
 
+### See what an app can do
+
+**Inventory → Enterprise apps** shows the highest access of each app in words, with the permission behind it. Colors go from red (could take over the tenant or lock everyone out) to orange (can change or send everyone's mail or files) and yellow (can read them), and each color has a label. Select an app to see every permission by level and what each dangerous one allows. The levels follow `controls/tier0-permissions.json`. Exchange can limit an app to some mailboxes. The report does not read that limit, so it shows the permission as granted. The findings about app permissions use the same colors and words.
+
 ### See who outside has access
 
 **Inventory → Outside access** answers who outside the organization has a way in, and whether a former provider is really gone. It has one row per outside party, grouped by mail domain or by the publisher's tenant, and joins every way in that the run found:
 
 - guest accounts, and accounts named after the party
-- enterprise apps with their permission tier, and partner groups (GDAP and legacy delegated admin)
+- enterprise apps with what their permissions allow, and partner groups (GDAP and legacy delegated admin)
 - mail forwards, mail connectors and spam filter exceptions
 - addresses that receive tenant notices, alerts or copies of outbound mail
 - cross-tenant access settings and files shared or opened
 
-Each party shows its highest access, a bar from the first to the last recorded date, and when it was last used. Select its name to see each way in with its own dates and a link to the record or finding. **Administers the tenant** covers directory roles that can change something and app permissions that can take over the tenant. A role that only reads, such as Global Reader, counts as **Limited access**. When every such role is eligible, the row says that someone has to activate it first. Vendors that only share a developer, tunnel or hosting service stay apart, even when their apps list the same address. A match by account name is only a hint, and the row says so. Domains of free mail services are grouped as **Personal mail accounts**, because their users have nothing in common.
+Each party shows its highest access, a bar from the first to the last recorded date, and when it was last used. Select its name to see each way in with its own dates and a link to the record or finding. The reason stands under the label, with the guest, app or partner group behind it and the permission by name:
+
+| Label | What it means |
+|---|---|
+| **Administers the tenant** | It holds a directory role today that can change something. A role that only reads, such as Global Reader, counts as **Limited access**. |
+| **Could take over the tenant** | It holds no admin role, but an app has a permission that is a known way to get control, such as `RoleManagement.ReadWrite.Directory`. Some of these also need a certain setting or group. |
+| **Could lock everyone out** | An app can block or delete accounts, or change Conditional Access. |
+| **Reaches mail or files** | An app can read, change or send mail or files for everyone, or mail is forwarded to the party. |
+| **Limited access** | None of the above. An app that only acts for signed-in users never goes beyond the rights of the person who signed in. |
+| **Contact only** | It only receives notices, or its mail skips the spam filter. |
+
+An app that is turned off counts as **Limited access**. When every such role is eligible, the row says that someone has to activate it first. Vendors that only share a developer, tunnel or hosting service stay apart, even when their apps list the same address. A match by account name is only a hint, and the row says so. Domains of free mail services are grouped as **Personal mail accounts**, because their users have nothing in common.
 
 Mark each party **Current**, **Former** or **Unknown** and add a note. Parties marked **Former** fill a **Removal list** with every item they still hold and what to do about it, ready to export. Marks stay in the open report until you save a working copy, and **Full report to share** leaves them out.
 

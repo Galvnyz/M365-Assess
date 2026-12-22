@@ -1624,6 +1624,37 @@ body:has(.shell-dialog[open]) { overflow: hidden }
 }
 .collector-diagnostic pre {white-space:pre-wrap;overflow-wrap:anywhere;max-height:18rem;overflow:auto;font-size:.875rem}
 
+/* App permissions by how much they allow. Each level also has a text label, so color is never the only sign. */
+.perm-level, .perm { --level: var(--muted); }
+:is(.perm-level, .perm)[data-level=critical] { --level: var(--bad); }
+:is(.perm-level, .perm)[data-level=high] { --level: color-mix(in srgb, var(--bad) 70%, var(--warn)); }
+:is(.perm-level, .perm)[data-level=medium] { --level: var(--warn); }
+:is(.perm-level, .perm)[data-level=low] { --level: color-mix(in srgb, var(--warn) 45%, var(--muted)); }
+.perm-level { display: inline-block; padding: .1em .5em; border-radius: .4em; font-size: .82rem; font-weight: 700;
+  color: var(--level); background: color-mix(in srgb, var(--level) 14%, var(--panel)); }
+.perm-level[data-level=critical] { color: var(--panel); background: var(--level); }
+.perm[data-level] { color: var(--level); font-weight: 600; }
+.perm { overflow-wrap: anywhere; }
+.perm-access { container-type: inline-size; max-width: 64em; }
+.perm-access h3 { margin: 0 0 .5em; font-size: 1rem; }
+.perm-access section, .perm-access details { margin: 0 0 .9em; }
+.perm-access details > :not(summary) { margin-top: .6em; }
+.perm-access p { margin: .35em 0; }
+.perm-access small, .perm-cell small { color: var(--muted); }
+.perm-effects, .perm-names { margin: .4em 0; padding: 0; list-style: none; }
+.perm-effects > li { display: grid; gap: .1em 1.2em; padding: .15em 0; }
+.perm-names { display: flex; flex-wrap: wrap; gap: .3em .9em; }
+@container (min-width: 44em) { .perm-effects > li { grid-template-columns: 23em minmax(0,1fr); } }
+.perm-cell { min-width: 15em; }
+.perm-cell .perm-why { display: block; margin-top: .3em; max-width: 34em; line-height: 1.4; }
+.grant-set section { padding: .7rem .8rem .3rem; border-top: 1px solid var(--line); }
+.grant-set section > .perm-effects > li { padding: .3rem 0; border: 0; }
+.inv .inv-table table:not([data-sized]) thead button { overflow-wrap: normal; }
+/* The open record stays as wide as the window, not as wide as the table, so nothing is cut off at the right edge. */
+.inv .inv-record { position: sticky; left: .8rem; box-sizing: border-box; width: min(100%, 100cqi - 2.5rem); }
+@media print { .inv .inv-record { position: static; width: auto; } }
+@media (forced-colors: active) { .perm-level { border: 1px solid CanvasText; } }
+
 .spo-page, .spo-detail, .spo-sources, .spo-detail form { display:grid; gap:16px; min-width:0 }
 .spo-page h1,.spo-page h2,.spo-page h3,.spo-page p {margin:0}
 .spo-page p,.spo-page small,.spo-page dt {color:var(--sub)}

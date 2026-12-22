@@ -8,9 +8,9 @@ import {candidate} from './parity/candidate.mjs';
 const src = 'src/M365-Assess/assets/report/candidate/';
 const load = name => transformFileSync(src + name + '.jsx').code;
 const views = {};
-const {ReportModel, ReportInventory: inv, ReportAccounts: acc, ReportEvidence: evidence, inventoryDatasets} = new Function('reportViews', 'React', 'ptBaseId',
-  ['const {useState, useMemo} = React;', load('Model'), load('Assessment'), load('Inventory'), load('InventoryAccounts'), load('OutsideAccess'), load('Reach'), load('Exposures'), load('Evidence'),
-    'return {ReportModel, ReportInventory, ReportAccounts, ReportEvidence, inventoryDatasets};'].join('\n'))(views, {useState() {}, useMemo() {}}, id => String(id || '').replace(/\.\d+$/, ''));
+const {ReportModel, ReportInventory: inv, ReportAccounts: acc, ReportEvidence: evidence, ReportPermissions: permissions, inventoryDatasets} = new Function('reportViews', 'React', 'ptBaseId',
+  ['const {useState, useMemo} = React;', load('Model'), load('Assessment'), load('Inventory'), load('InventoryAccounts'), load('OutsideAccess'), load('Permissions'), load('Reach'), load('Exposures'), load('Evidence'),
+    'return {ReportModel, ReportInventory, ReportAccounts, ReportEvidence, ReportPermissions, inventoryDatasets};'].join('\n'))(views, {useState() {}, useMemo() {}}, id => String(id || '').replace(/\.\d+$/, ''));
 
 const userHeaders = ['DisplayName','UserPrincipalName','UserType','AccountEnabled','Source','CreatedDateTime','LastSignInDateTime',
   'LastNonInteractiveSignIn','LastActivityDateTime','SignInDataStatus','LicenseCount','Licenses','ExternalUserState','Department',
@@ -269,6 +269,8 @@ test('I16 · enterprise apps separate outside publishers and open from the findi
   assert.deepEqual(picked('unused'), ['Forgotten'], 'an app without sign-in data is not called unused');
   const column = key => set.columns.find(c => c.key === key);
   assert.equal(column('$permissions').value(rows[0]), '2');
+  assert.deepEqual(rows.map(r => inv.shown(column('PermissionTier'), r)), ['Can send mail as anyone', 'Could take over the tenant', 'Can read anyone’s mail or files', 'Could take over the tenant',
+    'Could take over the tenant', 'Acts for signed-in users'], 'plain words instead of tiers');
   assert.deepEqual([0, 1, 4].map(i => inv.shown(column('LastSignInDateTime'), rows[i])), ['2026-01-10', 'None recorded', 'Not collected']);
 
   const finding = raw => ({checkId:'ENTRA-ENTAPP-011.1', setting:'Outside apps', evidence:{raw}});
@@ -277,6 +279,40 @@ test('I16 · enterprise apps separate outside publishers and open from the findi
   assert.equal(evidence.apps(finding('{"AppIds":[]}'), model), null);
   assert.equal(evidence.apps(finding('{"AppIds":["app-1"]}'), fixture()), null, 'an older run has no app inventory to open');
   assert.equal(evidence.apps({...finding('{"AppIds":["app-1"]}'), checkId:'ENTRA-ADMIN-001.1'}, model), null);
+});
+
+test('I17 · app permissions follow the tiers, and each dangerous one says what it allows', () => {
+  const tiers = JSON.parse(fs.readFileSync('src/M365-Assess/controls/tier0-permissions.json'));
+  const kinds = names => [...new Set(names.map(name => permissions.read(name).kind))].sort();
+  assert.deepEqual(kinds(tiers.permissions.map(p => p.permission)), ['lockout', 'takeover']);
+  assert.deepEqual(kinds([...tiers.tier1DataAccess, 'full_access_as_app']), ['data', 'send']);
+  // The other way round too: nothing is called a takeover path unless the tiers say so.
+  const known = new Set(tiers.permissions.map(p => p.permission.toLowerCase()));
+  assert.deepEqual([...permissions.known].filter(([name, p]) => ['takeover', 'lockout'].includes(p.kind) && !known.has(name)), []);
+  assert.equal([...permissions.known.values()].every(p => /^[a-z]/.test(p.effect) && !/[.()]/.test(p.effect)), true);
+
+  // The older interfaces reach mail and files, but SharePoint's User.ReadWrite.All only reaches profiles.
+  assert.deepEqual(['User.ReadWrite.All', 'User.ReadWrite.All (SharePoint Online)', 'Sites.FullControl.All (SharePoint Online)', 'Reports.Read.All', 'TeamSettings.ReadWrite.All', 'Exchange.ManageAsApp (Exchange Online)']
+    .map(name => permissions.read(name).kind), ['takeover', 'write', 'data', 'other', 'write', 'other']);
+  assert.equal(permissions.app({PermissionTier:'Tier 0', ApplicationPermissions:'User.ReadWrite.All (SharePoint Online)'}).high, false);
+  assert.equal(permissions.app({PermissionTier:'', ApplicationPermissions:''}).label, '', 'permissions that were not read say nothing');
+
+  const grants = evidence.grants({checkId:'ENTRA-ENTAPP-003.1'}, '2 finding(s): Sync: Directory.ReadWrite.All; Sync: Group.ReadWrite.All | 3 Microsoft first-party app(s) with Tier 0 permissions (expected, not counted)');
+  assert.deepEqual([grants.count, grants.apps.length, grants.note], [2, 1, '3 Microsoft first-party app(s) with Tier 0 permissions (expected, not counted)']);
+});
+
+test('I18 · an app record explains its permissions and does not repeat them as raw text', async t => {
+  const headers = ['DisplayName','AppId','Origin','PermissionTier','ApplicationPermissions','DelegatedPermissions','Enabled'];
+  const data = structuredClone(fixture([table('s4', '06b-Enterprise-Apps.csv', headers, [['Sync tool','app-1','Outside publisher','Tier 0','Mail.Send; Reports.Read.All; RoleManagement.ReadWrite.Directory','User.Read','True']])]).data);
+  const {doc, get, wait, button} = await candidate(t, data, '#inventory');
+  button('Enterprise apps').click();
+  await wait(() => get('.perm-cell'));
+  assert.match(get('.perm-cell').textContent, /^Could take over the tenant\s*Can give any account any admin role \(RoleManagement\.ReadWrite\.Directory\)\.$/);
+  button('Sync tool').click();
+  await wait(() => get('.inv-record'));
+  assert.deepEqual([...doc.querySelectorAll('.inv-record .perm-level')].map(e => e.textContent), ['Could take over the tenant', 'Can send mail as anyone', 'Other permissions', 'Acts for signed-in users']);
+  const raw = [...doc.querySelectorAll('.inv-record dt')].map(e => e.textContent);
+  assert.equal(raw.includes('AppId') && !raw.includes('ApplicationPermissions'), true);
 });
 
 test('I07 · outside activity says what was read and never shows an unread activity as zero', async t => {

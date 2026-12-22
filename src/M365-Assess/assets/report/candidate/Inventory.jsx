@@ -171,20 +171,23 @@ const inventoryDatasets = [
       ['multitenant','Multitenant', r => r.SignInAudience && !/^AzureADMyOrg$/i.test(r.SignInAudience)],
     ]},
   {id:'enterprise-apps', label:'Enterprise apps', file:'06b-Enterprise-Apps.csv', section:'Identity',
-    columns:[['DisplayName','Application'],['Origin','Published by'],['PublisherName','Publisher'],['VerifiedPublisher','Verified publisher'],['PermissionTier','Highest access'],
+    columns:[['DisplayName','Application'],['Origin','Published by'],['PublisherName','Publisher'],['VerifiedPublisher','Verified publisher'],
+      {key:'PermissionTier', label:'Highest access', value: r => ReportPermissions.app(r).label, sortValue: r => ReportPermissions.app(r).label, render: r => <AppHighest row={r}/>},
       {key:'$permissions', label:'App permissions', type:'number', value: r => String((r.ApplicationPermissions || '').split(';').filter(p => p.trim()).length)},
-      ['ApplicationPermissions','Permission names','text','hidden'],['DirectoryRoles','Directory roles'],['DelegatedPermissions','Delegated permissions','text','hidden'],
+      {key:'ApplicationPermissions', label:'Permission names', hidden:true, render: r => <PermissionText text={r.ApplicationPermissions}/>},
+      ['DirectoryRoles','Directory roles'],['DelegatedPermissions','Delegated permissions','text','hidden'],
       ['UserConsents','User consents','number','hidden'],['CreatedDateTime','Added','date'],['FirstGrantDateTime','First permission','date'],
       {key:'LastSignInDateTime', label:'Last sign-in', type:'date', sortValue: r => r.LastSignInDateTime,
         value: r => r.LastSignInDateTime ? ReportInventory.date(r.LastSignInDateTime) : /^available$/i.test(r.SignInDataStatus) ? 'None recorded' : 'Not collected'},
       ['Enabled','Enabled'],['AppId','Application ID','text','hidden'],['PublisherTenantId','Publisher tenant ID','text','hidden']],
     facets:['Origin','PermissionTier','Enabled'],
+    detail: r => <AppAccess row={r} heading="What this app can do"/>, told:['PermissionTier','ApplicationPermissions','DelegatedPermissions','DirectoryRoles'],
     signals: model => {
       const outside = r => /^outside publisher$/i.test(r.Origin) && !ReportInventory.yes(r.IsAssessmentApp);
-      const strong = r => /^tier [01]$/i.test(r.PermissionTier) || (r.DirectoryRoles || '').split(';').some(role => role.trim() && !ReportReach.reader(role));
+      const strong = r => ReportPermissions.app(r).high;
       return [
         ['outside','From outside publishers', outside],
-        ['strong','Outside, with high access', r => outside(r) && strong(r)],
+        ['strong','Outside, with high access', r => outside(r) && strong(r), 'high'],
         ['unverified','Outside, not verified', r => outside(r) && !r.VerifiedPublisher],
         ['unused','High access, no sign-in in 90 days', r => !/^microsoft$/i.test(r.Origin) && strong(r) && /^available$/i.test(r.SignInDataStatus) &&
           (!r.LastSignInDateTime || inventoryDays(model, 90)(r.LastSignInDateTime))],
@@ -248,7 +251,7 @@ function InventoryTile({label, count, level, note, missing:reason = 'Not loaded'
 }
 
 // One table for every dataset. Quick filters combine with OR, facets with AND.
-function InventoryTable({id, title, preferences, setPreferences, rows, columns, facets = [], signals = [], navigate, src, detail, toolbar, exportExtra, initial, picked: shared, onPick}) {
+function InventoryTable({id, title, preferences, setPreferences, rows, columns, facets = [], signals = [], navigate, src, detail, told = [], toolbar, exportExtra, initial, picked: shared, onPick}) {
   const [query, setQuery] = useState('');
   // A parent can own the quick filters so its summary tiles and the table stay in step.
   const [own, setOwn] = useState(() => initial?.signals || []);
@@ -353,13 +356,13 @@ function InventoryTable({id, title, preferences, setPreferences, rows, columns, 
                 {ReportInventory.shown(c, row) || '(no name)'}</button>
                 : c.render ? c.render(row) : ReportInventory.shown(c, row) || <span className="muted">—</span>}
             </td>)}</tr>
-            {expanded && <tr className="inv-detail"><td colSpan={visibleColumns.length}>
+            {expanded && <tr className="inv-detail"><td colSpan={visibleColumns.length}><div className="inv-record">
               {detail?.(row)}
-              {src && <><AssessmentFields values={Object.fromEntries(Object.entries(row).filter(([k]) => !k.startsWith('$')))}
+              {src && <><AssessmentFields values={Object.fromEntries(Object.entries(row).filter(([k]) => !k.startsWith('$') && !told.includes(k)))}
                 labels={Object.fromEntries(src.headers.map(h => [h, h]))}/>
               <button className="shell-link" onClick={() => navigate('assessment', {tab:'sources', sourceId:src.sourceId, ordinal:row.$ordinal})}>
                 View source record {row.$ordinal} · {src.fileName} →</button></>}
-            </td></tr>}
+            </div></td></tr>}
           </React.Fragment>;
         })}</tbody>
       </table>
@@ -439,8 +442,8 @@ function InventoryDataset({model, route, navigate, set, preferences, setPreferen
     }}>Detach file</button></p>}
     {!route.focus && set.notice && <set.notice {...{model, navigate}}/>}
     {route.focus ? <InventoryFocus {...{focus:route.focus, rows, set, navigate}}>
-      {focused => <InventoryTable id={set.id} title={set.label} {...{preferences, setPreferences, columns, facets, navigate, src}} {...focused}/>}
-    </InventoryFocus> : <InventoryTable key={set.id} id={set.id} title={set.label} {...{preferences, setPreferences, rows, columns, facets, signals, navigate, src}}/>}
+      {focused => <InventoryTable id={set.id} title={set.label} {...{preferences, setPreferences, columns, facets, navigate, src, detail:set.detail, told:set.told}} {...focused}/>}
+    </InventoryFocus> : <InventoryTable key={set.id} id={set.id} title={set.label} {...{preferences, setPreferences, rows, columns, facets, signals, navigate, src, detail:set.detail, told:set.told}}/>}
     {!route.focus && set.about && <set.about rows={all}/>}
   </>;
 }

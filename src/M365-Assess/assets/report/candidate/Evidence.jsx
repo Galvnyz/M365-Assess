@@ -13,8 +13,9 @@ const ReportEvidence = (() => {
     return present(value) && !(typeof value === 'object' && !Object.keys(value).length) ? value : null;
   }
   function grants(row, value) {
-    if (!/^ENTRA-ENTAPP-010(?:\.\d+)?$/.test(row.checkId) || typeof value !== 'string') return;
-    const m = /^(\d+) finding\(s\): (.+)$/.exec(value);
+    if (!/^ENTRA-ENTAPP-0(03|08|10|11)(?:\.\d+)?$/.test(row.checkId) || typeof value !== 'string') return;
+    // Microsoft's own apps are counted after a bar and named nowhere.
+    const m = /^(\d+) finding\(s\): ([^|]+?)(?: \| ([^|]+))?$/.exec(value);
     if (!m) return;
     const entries = m[2].split('; ');
     if (entries.length !== Number(m[1])) return;
@@ -40,7 +41,7 @@ const ReportEvidence = (() => {
     }
     return {apps: [...apps].map(([app, list]) => ({names: [app], entries: [...list]})),
       groups: [...groups.values()].sort((a, b) => b.names.length - a.names.length),
-      shared, count: entries.length, distinct: rights.size};
+      shared, count: entries.length, distinct: rights.size, note: m[3] || ''};
   }
 
   // Why a check was not collected, or null when it was. The full reason keeps the
@@ -151,14 +152,6 @@ function CaExclusionEvidence({review,model,navigate}) {
 
 function GrantComparison({grants}) {
   const [byApp, select] = useState(false);
-  const labels = {
-    'Policy.ReadWrite.ConditionalAccess':'Conditional Access',
-    'Policy.ReadWrite.AuthenticationMethod':'Authentication methods',
-    'User.ReadWrite.All':'Users', 'Domain.ReadWrite.All':'Domains',
-    'Application.ReadWrite.All':'Applications', 'Organization.ReadWrite.All':'Organization',
-    'RoleManagement.ReadWrite.Directory':'Directory roles',
-    'DeviceManagementConfiguration.ReadWrite.All':'Device configuration'
-  };
   const multi = grants.apps.length > 1;
   return <section aria-label="Observed permissions" className="observed-grants">
     <div className="ex-between"><div><h3>{grants.count} {grants.count === 1 ? 'grant' : 'grants'} across {grants.apps.length} {multi ? 'apps' : 'app'}</h3>
@@ -171,8 +164,9 @@ function GrantComparison({grants}) {
           : names.length === grants.apps.length ? names.length === 2 ? 'Shared by both apps' : 'Shared by all apps'
           : 'Shared by ' + names.length + ' apps'}</strong><span>{entries.length}</span>
           {names.length > 1 && <small>{names.join(' · ')}</small>}</div>
-        <ul>{entries.map(token => <li key={token}>{labels[token] && <span>{labels[token]}</span>}<code>{token}</code></li>)}</ul>
+        {ReportPermissions.groups(entries).map(g => <PermissionGroup key={g.kind} {...g}/>)}
       </section>)}
+    {grants.note && <p className="muted">{grants.note}.</p>}
     <p className="muted">Grouped by recorded display name. Check the original observation if apps share a name.</p>
   </section>;
 }
