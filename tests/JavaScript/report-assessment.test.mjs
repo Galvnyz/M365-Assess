@@ -285,7 +285,7 @@ test('S01 S06 · excluded files retain the reason and failed collector status',t
   assert.equal(ui.document.querySelector('input[type=file]'),null);
 });
 
-test('S02 · inventory tables jump to first or last page and show more rows in a capped scroll area',t=>{
+test('S02 · inventory tables jump to first or last page and show more rows',t=>{
   const data=fixture();
   data['admin-roles']=Array.from({length:74},(_,i)=>({RoleName:'Role '+(i+1),MemberDisplayName:'Member '+(i+1)}));
   const ui=mount(t,data,{tab:'tenant'});
@@ -298,7 +298,6 @@ test('S02 · inventory tables jump to first or last page and show more rows in a
   assert.match(ui.text(),/Showing 73–74 of 74/);
   ui.click('First page');
   assert.match(ui.text(),/Page 1 of 7/);
-  assert.equal(region().dataset.expanded,'false');
   const select=region().closest('details').querySelector('.assess-size select');
   const w=ui.document.defaultView;
   const choose=value=>w.ReactDOM.flushSync(()=>{
@@ -308,7 +307,6 @@ test('S02 · inventory tables jump to first or last page and show more rows in a
   choose('50');
   assert.equal(rows().length,50);
   assert.match(ui.text(),/Page 1 of 2/);
-  assert.equal(region().dataset.expanded,'true');
   choose('0');
   assert.equal(rows().length,74);
   assert.doesNotMatch(ui.text(),/Page \d+ of/);

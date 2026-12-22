@@ -2,13 +2,10 @@
 .inv .inv-head h1 { margin: 0 0 .3em; }
 .inv .inv-count { margin-inline-start: .45em; font-weight: 400; color: var(--muted); font-variant-numeric: tabular-nums; }
 .inv .inv-tools label { display: contents; }
-/* Fills the window at every page size, so more rows never means a shorter table and the header stays in view. */
-@media screen { .inv .inv-table { max-height: max(20em, 100vh - 5em); } }
 .inv .inv-table td[data-type=number] { font-variant-numeric: tabular-nums; }
 .inv .inv-table td:first-child { position: sticky; left: 0; background: var(--panel); }
 .inv .inv-table thead th:first-child { z-index: 2; }
 .inv .inv-table tbody th { position: static; }
-.inv .inv-table .ex-resize { right: 0; }
 .inv .inv-table table[data-sized] { table-layout: fixed; min-width: 100%; }
 .inv .inv-table table[data-sized] > * > tr > * { min-width: 0; max-width: none; overflow-wrap: anywhere; }
 .inv .inv-table table[data-sized] .inv-decision { max-width: 100%; }

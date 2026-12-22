@@ -124,6 +124,35 @@ async function checkHeaderFit(page) {
   await page.setViewportSize(viewport);
 }
 
+// Findings fit a wide window, where the page scrolls. In a narrower one the table scrolls sideways
+// in an area of its own, which used to leave the column headers behind.
+async function checkStickyHeader(page) {
+  for (const [width,wide] of [[1440,false],[900,true]]) {
+    await page.setViewportSize({width,height:420});
+    const seen = await page.evaluate(async () => {
+      const frame = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      await frame();
+      const area = document.querySelector('.ex-results');
+      const header = area.querySelector('thead th');
+      const tops = [];
+      for (const depth of [.3,.6,1]) {
+        area.scrollTop = area.scrollHeight * depth;
+        const box = area.getBoundingClientRect();
+        window.scrollTo(0,window.scrollY + box.top + box.height * depth * .5);
+        await frame();
+        tops.push(Math.round(header.getBoundingClientRect().top));
+      }
+      window.scrollTo(0,0);
+      area.scrollTop = 0;
+      return {tops,wide:area.hasAttribute('data-wide'),hidden:area.scrollHeight - area.clientHeight};
+    });
+    assert.equal(seen.wide,wide,`Scroll area at ${width}px`);
+    if (!wide) assert.ok(seen.hidden <= 1,'The page, not the table, scrolls when the columns fit');
+    assert.ok(seen.tops.every(top => Math.abs(top) <= 1),`Column headers leave the window at ${width}px: ${seen.tops}`);
+  }
+  await page.setViewportSize(viewport);
+}
+
 async function inspectCandidate(page, result) {
   await checkHeaderText(page);
   // The Export dialog sits inside the header, whose one-line labels must not reach its text.
@@ -139,6 +168,7 @@ async function inspectCandidate(page, result) {
     await page.keyboard.press('Enter');
     await page.waitForFunction(el => el.getAttribute('aria-current') === 'page', await link.elementHandle());
     await checkDensity(page, name);
+    if (name === 'Findings') await checkStickyHeader(page);
     if (name === 'Briefing') {
       await page.setViewportSize({width:390,height:640});
       const briefing = page.url();

@@ -175,7 +175,7 @@ function CaCoverageResults({directory,inventory,filters,matches,preview,matrix,s
         <h2>{hasDirectory ? 'Modern client coverage' : 'What do modern sign-ins require?'}</h2>
         <p>{hasDirectory ? 'Select a count to see who’s missing a requirement and why.' : 'Choose a control to see the policies behind it.'}</p>
       </div>
-      <div className="table-wrap">
+      <TableWrap>
         <table aria-label="Modern client requirements">
           <thead>
             <tr><th scope="col">Control</th>{matrix[0].map(({client},i) => <th key={client} scope="col" data-current={current?.client === client}>
@@ -202,7 +202,7 @@ function CaCoverageResults({directory,inventory,filters,matches,preview,matrix,s
                 </button>
               </td>;
             })}</tr>)}</tbody></table>
-      </div>
+      </TableWrap>
       {hasDirectory ? <small>{directory.src.status !== 'Complete' && 'Partial directory. '}
         {coverage.accountNote}
         Coverage requires a mandatory control across the selected scope.</small> :

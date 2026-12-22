@@ -77,7 +77,7 @@
 .cmp [data-tone="Warning"] { background: var(--warn); }
 .cmp [data-tone="Review"] { background: var(--review); }
 .cmp .cmp-dot { display: inline-block; width: .7em; height: .7em; margin-inline-end: .42em; border-radius: 50%; }
-.cmp .cmp-list { padding: 0; margin: 0 0 var(--space); overflow: hidden; }
+.cmp .cmp-list { padding: 0; margin: 0 0 var(--space); overflow: clip; }
 .cmp-grid {
   display: grid; grid-template-columns: minmax(0, 2fr) repeat(3, 5em) minmax(14em, 1.6fr);
   gap: .4em 1.25em; padding: calc(var(--row) * .6) var(--inset); align-items: center;
@@ -91,7 +91,7 @@
 .cmp-tick { display: grid; place-items: center; min-width: 1.5em; min-height: 2.25em; cursor: pointer; }
 .cmp-tick input { width: 1.1em; height: 1.1em; margin: 0; accent-color: var(--accent); cursor: pointer; }
 .cmp .cmp-grid .cmp-name { display: block; }
-.cmp .cmp-head { color: var(--muted); font-weight: 600; }
+.cmp .cmp-head { color: var(--muted); font-weight: 600; background: var(--panel); box-shadow: 0 1px var(--line); }
 .cmp .cmp-chart { display: flex; gap: .7em; align-items: center; }
 .cmp-chart .cmp-bar { flex: 1; }
 .cmp-chart .cmp-rate { flex: 0 0 8em; text-align: end; }

@@ -415,7 +415,7 @@ function AssessmentTable({model, route, navigate, openFinding, copyText, src}) {
         </label>)}</div>
       </details>
       <p className="muted" aria-live="polite">{results.length} of {rows.length} records · Export includes every column across all matching records.</p>
-      <div className="table-wrap assess-table assess-source" role="region" aria-label="Source table" tabIndex={0} ref={region}>
+      <TableWrap boxed className="assess-table assess-source" role="region" aria-label="Source table" tabIndex={0} region={region}>
         <table>
           <thead><tr><th scope="col">Record</th>{shown.map(i => <th key={i} scope="col"
             aria-sort={sort === i ? descending ? 'descending' : 'ascending' : 'none'}>
@@ -429,7 +429,7 @@ function AssessmentTable({model, route, navigate, openFinding, copyText, src}) {
         </table>
         {count < results.length && <button className="shell-link assess-more" ref={sentinel} onClick={more}>
           Showing {count} of {results.length} · Load more records</button>}
-      </div>
+      </TableWrap>
     </>}
   </>;
 }
@@ -477,15 +477,14 @@ function TenantInventory({title, rows, columns, note}) {
       <input type="search" value={query} placeholder={'Search ' + title.toLowerCase()} aria-label={'Search ' + title}
         onChange={e => {setPage(0); setQuery(e.target.value);}}/>
       <p aria-live="polite">{results.length} matching records</p>
-      <div className="table-wrap assess-table" tabIndex={0} role="region" aria-label={title}
-        data-expanded={shown.length > inventorySizes[0]}>
+      <TableWrap className="assess-table" tabIndex={0} role="region" aria-label={title}>
         <table>
           <thead><tr>{Object.entries(columns).map(([key,value]) => <th scope="col" key={key}>{value}</th>)}</tr></thead>
           <tbody>{shown.map((row,i) => <tr key={i}>
             {keys.map(key => <td key={key}>{ReportAssessment.text(row[key]) || '—'}</td>)}
           </tr>)}</tbody>
         </table>
-      </div>
+      </TableWrap>
       <AssessmentPager page={page} size={size} length={results.length} onPage={setPage}
         sizes={inventorySizes} onSize={n => {setPage(0); setSize(n);}}/>
     </>}
