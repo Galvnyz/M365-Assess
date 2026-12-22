@@ -139,8 +139,8 @@ $adminRoleIds = @(
     'c4e39bd9-1100-46d3-8c65-fb160da0071f'  # Authentication Administrator
     'b0f54661-2d74-4c50-afa3-1ec803f12efe'  # Billing Administrator
     '44367163-eba1-44c3-98af-f5787879f96a'  # Dynamics 365 Administrator
-    '8835291a-918c-4fd7-a9ce-faa49f0cf7d9'  # Teams Administrator
-    '112f9a7f-7249-4951-bd88-c42b60cebe72'  # Fabric Administrator
+    '69091246-20e8-4a56-aa4d-066075b2a7a8'  # Teams Administrator
+    'a9ea8996-122f-4c74-9520-8edcd192826c'  # Fabric Administrator
 )
 
 # Helper: check if a policy targets admin roles

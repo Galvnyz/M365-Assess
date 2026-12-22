@@ -68,6 +68,9 @@
     Validated, tenant-scoped JSON sidecar containing accepted risks and manual
     attestations. Raw observations remain unchanged. Export decisions from the
     HTML assessor panel, then pass the file on subsequent runs or regeneration.
+.PARAMETER DecisionWarningDays
+    Warn about, and mark in the report, decisions that expire within this many days.
+    Default 30. Use 0 to turn the early warning off.
 .PARAMETER HeadlineFramework
     Framework id(s) that headline the report's Executive Briefing first screen.
     Unknown ids are dropped with a warning (Invoke-M365Assessment validates with
@@ -137,6 +140,9 @@ param(
     [AllowEmptyCollection()]
     [string[]]$HeadlineFramework = @(),
     [string]$AssessmentDecisionsPath,
+
+    [ValidateRange(0,366)]
+    [int]$DecisionWarningDays = 30,
 
     [ValidateSet('Full','Lightweight','Legacy')]
     [string]$ReportMode = 'Full',
@@ -275,6 +281,7 @@ try {
     }
     . (Join-Path -Path $PSScriptRoot -ChildPath 'Build-SectionHtml.ps1') @sectionOptions
     # $allCisFindings and $sectionData are now set in scope
+    foreach ($notice in @(Get-DecisionExpiryWarning -Findings $allCisFindings -WarningDays $DecisionWarningDays)) { Write-Warning $notice }
 
     # ------------------------------------------------------------------
     # Build REPORT_DATA JSON
@@ -394,6 +401,7 @@ try {
             registryDataVersion = $registryVersionValue
             generatedAtUtc = [datetime]::UtcNow.ToString('o')
             includeReportSources = [bool]$IncludeReportSources
+            decisionWarningDays = $DecisionWarningDays
         }
         # The original summary closes collection after the SharePoint scan.
         # Its UTC timestamp survives replay, unlike the time this HTML is built.

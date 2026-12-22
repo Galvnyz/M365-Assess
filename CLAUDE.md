@@ -80,7 +80,9 @@ CheckId is sub-numbered (e.g., `CA-REPORTONLY-001.1`). See `.claude/rules/pester
 4. Write Pester tests
 5. If the check is listed in `controls/planned-checks.json`, delete its entry (the
    orphan guard in `tests/Behavior/Registry-Emitter-Coverage.Tests.ps1` fails otherwise)
-6. Run PSScriptAnalyzer lint before committing
+6. Run `./scripts/Get-EmittedSetting.ps1 -UpdateSnapshot`. Assessor decisions match on the
+   Setting name, so when you rename one, also add it to `controls/setting-renames.json`
+7. Run PSScriptAnalyzer lint before committing
 
 Every registry check must be emitted by a collector or allowlisted in
 `planned-checks.json` with a tracking issue. Upstream duplicates of a live check go in

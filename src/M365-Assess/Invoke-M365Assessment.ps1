@@ -244,6 +244,14 @@
     Validated, tenant-scoped JSON sidecar containing accepted risks and manual
     attestations. Raw observations remain unchanged. Export decisions from the
     HTML assessor panel, then pass the file on subsequent runs or regeneration.
+    With -AutoBaseline you only need to pass a new or changed file: later runs use
+    the decisions saved with the newest baseline of the same tenant and say so.
+.PARAMETER SkipSavedDecisions
+    Do not carry over the decisions saved with an earlier baseline when
+    -AutoBaseline is on and -AssessmentDecisionsPath is not given.
+.PARAMETER DecisionWarningDays
+    Warn about, and mark in the report, decisions that expire within this many
+    days. Default 30. Use 0 to turn the early warning off.
 .PARAMETER OscalFramework
     Also export the results as an OSCAL 1.1.3 assessment-results document
     (#960): nist-800-53, fedramp, nist-800-171 and/or cmmc. Written to the assessment folder as
@@ -543,6 +551,13 @@ param(
     [Parameter()]
     [string]$AssessmentDecisionsPath,
 
+    [Parameter()]
+    [switch]$SkipSavedDecisions,
+
+    [Parameter()]
+    [ValidateRange(0,366)]
+    [int]$DecisionWarningDays = 30,
+
     # #960 -- OSCAL assessment-results export
     [Parameter()]
     [ValidateSet('nist-800-53', 'fedramp', 'nist-800-171', 'cmmc')]
@@ -742,6 +757,7 @@ if ($launchWizard -and [Environment]::UserInteractive) {
         if ($wizardParams.SharePointInspectSites) { $SharePointInspectSites = $wizardParams.SharePointInspectSites }
     }
     if (!$modeSelected -and $wizardParams['ReportMode']) { $ReportMode = $wizardParams['ReportMode'] }
+    if (!$AssessmentDecisionsPath -and $wizardParams['AssessmentDecisionsPath']) { $AssessmentDecisionsPath = $wizardParams['AssessmentDecisionsPath'] }
 
     # Override script parameters with wizard selections, but preserve
     # any values the user already provided on the command line
@@ -2202,22 +2218,12 @@ if ($ReportMode -ne 'Legacy' -and ($CompareBaseline -or $AutoBaseline)) {
 # Sections that ran only in the baseline or only now are left out of drift (#1232).
 $comparisonOptions['Sections'] = @($Section | ForEach-Object { $_ })
 
-# Assessor decisions: check the tenant match now that the GUID is known. Use the
-# collected Tenant-Info GUID, or the Graph context when the Tenant section did not
-# run. A failure here must not cost the user the reports from a completed run,
-# so it skips the decisions with a warning instead of stopping.
-if ($AssessmentDecisionsPath) {
-    try {
-        $decisionTenant = Get-AssessmentDecisionTenant -AssessmentFolder $assessmentFolder
-        if (-not $decisionTenant -and $tenantIdentity.Source -eq 'Graph') { $decisionTenant = $tenantIdentity.Guid }
-        $decisionDocument = Import-AssessmentDecisions -Path $AssessmentDecisionsPath -TenantId $decisionTenant
-        ConvertTo-Json -InputObject $decisionDocument -Depth 10 | Set-Content -LiteralPath (Join-Path -Path $assessmentFolder -ChildPath '_Assessment-Decisions.json') -Encoding utf8
-    }
-    catch {
-        $msg = "Assessor decisions were not applied: $($_.Exception.Message) Reports are generated without them. After fixing the file, regenerate with Export-AssessmentReport.ps1 -AssessmentFolder <folder> -AssessmentDecisionsPath <file>."
-        Write-AssessmentLog -Level WARN -Message $msg
-        Write-Warning $msg
-    }
+# Assessor decisions: check the tenant match now that the GUID is known, and with
+# -AutoBaseline carry over the ones saved earlier. This runs before baselines are
+# saved, so each baseline holds the decisions its run used.
+if ($AssessmentDecisionsPath -or $AutoBaseline) {
+    Save-RunDecision -AssessmentFolder $assessmentFolder -OutputFolder $OutputFolder -Path $AssessmentDecisionsPath `
+        -TenantIdentity $tenantIdentity -UseSaved:($AutoBaseline -and -not $SkipSavedDecisions)
 }
 
 $reviewPrevious = $null
@@ -2431,6 +2437,7 @@ if (Test-Path -Path $reportScriptPath) {
         if ($QuickScan)         { $reportParams['QuickScan']         = $true }
         if ($IncludeTrend)      { $reportParams['IncludeTrend']      = $true }
         if ($HeadlineFramework) { $reportParams['HeadlineFramework'] = $HeadlineFramework }
+        $reportParams['DecisionWarningDays'] = $DecisionWarningDays
         if ($driftReport.Count -gt 0 -or $driftBaselineLabel) {
             if ($ReportMode -ne 'Legacy') { $reportParams['DriftContext'] = $comparisonOptions.ComparisonContext }
             $reportParams['DriftReport']            = $driftReport

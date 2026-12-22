@@ -124,6 +124,7 @@
         'Collaboration\Resolve-SharePointReviewAccess.ps1'
         'Collaboration\Get-SharePointSiteReview.ps1'
         'controls\guidance-overrides.json'
+        'controls\setting-renames.json'
         'Common\Get-ReportTemplate.ps1'
         'Common\ExchangeActivity.ps1'
         'Common\Export-ComplianceMatrix.ps1'

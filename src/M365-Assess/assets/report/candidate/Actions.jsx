@@ -157,6 +157,7 @@ function ActionsPage(props) {
     (!scoped || scoped.has(row.instanceId)) && (!team || ReportPlan.team(row) === team) &&
     [row.checkId, row.setting, row.domain, plan[row.instanceId]?.owner, plan[row.instanceId]?.ticket].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
   const board = layout === 'board' && mode === 'open';
+  const expiring = model.decisions.filter(d => d.daysLeft).length;
   const laneHeads = {
     now:{icon:'bolt', hint:'Start immediately'},
     soon:{icon:'clock', hint:'Plan for the next cycle'},
@@ -211,7 +212,7 @@ function ActionsPage(props) {
       <div className="plan-views" role="group" aria-label="Plan view">
         <button aria-pressed={board} onClick={() => filter({layout:'board',mode:'open',lane:'all'})}>Roadmap</button>
         <button aria-pressed={!board && mode !== 'decisions'} onClick={() => filter({layout:'list',mode:'open'})}>List</button>
-        <button aria-pressed={mode === 'decisions'} onClick={() => filter({mode:'decisions'})}>Decisions ({model.decisions.length})</button>
+        <button aria-pressed={mode === 'decisions'} onClick={() => filter({mode:'decisions'})}>Decisions ({model.decisions.length}){expiring > 0 && ' · ' + expiring + (expiring === 1 ? ' expires soon' : ' expire soon')}</button>
       </div>
     </div>
     {mode === 'decisions' ? <PlanDecisions {...props}/> : <>

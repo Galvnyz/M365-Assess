@@ -411,6 +411,25 @@ Describe 'Compare-AssessmentBaseline' {
             @($changes | Where-Object { $_.Category -ne 'Assessor decision' -and $_.ChangeType -eq 'Modified' }).Count | Should -Be 1
         }
 
+        It 'reports nothing when a release only renamed the check the decision is for (#1104)' {
+            $dirs = foreach ($side in @{ Name = 'BaselineRename'; Id = 'ENTRA-SSPR-001' }, @{ Name = 'CurrentRename'; Id = 'ENTRA-SSPR-003' }) {
+                $dir = Join-Path -Path $TestDrive -ChildPath $side.Name
+                $null = New-Item -Path $dir -ItemType Directory -Force
+                $setting = "Ensure 'Self service password reset enabled' is set to 'All'"
+                $row = [PSCustomObject]@{ CheckId = "$($side.Id).1"; Setting = $setting; Status = 'Review'; CurrentValue = 'Verify'; Category = 'SSPR' }
+                ConvertTo-Json -InputObject @($row) -Depth 5 | Set-Content -Path (Join-Path -Path $dir -ChildPath '07b-Entra-Security-Config.json') -Encoding UTF8
+                $row | Export-Csv -Path (Join-Path -Path $dir -ChildPath '07b-Entra-Security-Config.csv') -Encoding UTF8
+                @{ schemaVersion = '1.0'; tenantId = '11111111-1111-1111-1111-111111111111'; decisions = @(@{
+                            checkId = $side.Id; setting = $setting; type = 'ManualAttestation'; observedValue = 'Verify'
+                            approvedBy = 'Assessor'; approvedAt = '2026-01-01T00:00:00Z'; expiresAt = '2099-01-01T00:00:00Z'; justification = 'Seen'; evidence = 'Ref'
+                        }) } | ConvertTo-Json -Depth 8 | Set-Content -Path (Join-Path -Path $dir -ChildPath '_Assessment-Decisions.json') -Encoding UTF8
+                $dir
+            }
+            @{ label = 'before'; SavedAt = '2026-06-01T00:00:00Z' } | ConvertTo-Json | Set-Content -Path (Join-Path -Path $dirs[0] -ChildPath 'manifest.json') -Encoding UTF8
+            $changes = @(Compare-AssessmentBaseline -AssessmentFolder $dirs[1] -BaselineFolder $dirs[0])
+            @($changes | Where-Object Category -EQ 'Assessor decision').Count | Should -Be 0
+        }
+
         It 'reports nothing when the decision stays active' {
             @(New-DecisionCase -Name 'steady' -ExpiresAt '2099-01-01T00:00:00Z' -PreviousValue 'False' -CurrentValue 'False').Count | Should -Be 0
         }

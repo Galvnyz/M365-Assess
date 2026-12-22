@@ -73,6 +73,144 @@ Describe 'Assessor decisions preserve observations' {
         { Import-AssessmentDecisions -Path $path -TenantId '' } | Should -Throw '*not collected*'
     }
 }
+Describe 'Accepting a risk by result (#1104)' {
+    BeforeEach {
+        $finding = New-Observation
+        $document = New-DecisionDocument
+        $document.decisions[0].expiresAt = '2026-12-31T00:00:00Z'
+        $document.decisions[0] | Add-Member -NotePropertyMembers @{ match = 'SameResult'; observedStatus = 'Fail' }
+        $asOf = [datetimeoffset]'2026-06-01T00:00:00Z'
+        $path = Join-Path $TestDrive 'by-result.json'
+    }
+    It 'stays active while the value changes and the status is <Status>' -ForEach @(@{ Status = 'Fail' }, @{ Status = 'Warning' }) {
+        $finding.Status = $Status; $finding.CurrentValue = '9 of 12 domains'
+        Add-AssessmentDecisions -Findings @($finding) -Document $document -AsOf $asOf
+        $finding.Decision.state | Should -Be 'Active'
+        $finding.Actionable | Should -BeFalse
+        $finding.Status | Should -Be $Status
+    }
+    It 'returns when a Warning becomes a Fail' {
+        $document.decisions[0].observedStatus = 'Warning'
+        Add-AssessmentDecisions -Findings @($finding) -Document $document -AsOf $asOf
+        $finding.Decision.state | Should -Be 'EvidenceChanged'
+        $finding.Actionable | Should -BeTrue
+    }
+    It 'does not cover a check that could not be read' {
+        $finding.Status = 'Unknown'
+        Add-AssessmentDecisions -Findings @($finding) -Document $document -AsOf $asOf
+        $finding.Decision.state | Should -Be 'EvidenceChanged'
+    }
+    It 'loads a valid file and rejects one that runs longer than 12 months' {
+        $document.schemaVersion = '1.1'
+        $document | ConvertTo-Json -Depth 8 | Set-Content $path
+        (Import-AssessmentDecisions -Path $path -SkipTenantCheck).decisions[0].match | Should -Be 'SameResult'
+        $document.decisions[0].expiresAt = '2027-02-01T00:00:00Z'
+        $document | ConvertTo-Json -Depth 8 | Set-Content $path
+        { Import-AssessmentDecisions -Path $path -SkipTenantCheck } | Should -Throw '*12 months*'
+    }
+    It 'rejects a file without the accepted status, and an attestation by result' {
+        $document.schemaVersion = '1.1'
+        $document.decisions[0].PSObject.Properties.Remove('observedStatus')
+        $document | ConvertTo-Json -Depth 8 | Set-Content $path
+        { Import-AssessmentDecisions -Path $path -SkipTenantCheck } | Should -Throw
+        $document.decisions[0] | Add-Member -NotePropertyName observedStatus -NotePropertyValue 'Fail'
+        $document.decisions[0].type = 'ManualAttestation'
+        $document | ConvertTo-Json -Depth 8 | Set-Content $path
+        { Import-AssessmentDecisions -Path $path -SkipTenantCheck } | Should -Throw
+    }
+    It 'reads a version 1.0 file as exact matching' {
+        New-DecisionDocument | ConvertTo-Json -Depth 8 | Set-Content $path
+        $read = Import-AssessmentDecisions -Path $path -SkipTenantCheck
+        $read.schemaVersion | Should -Be '1.1'
+        $read.decisions[0].match | Should -Be 'ExactValue'
+        $read | ConvertTo-Json -Depth 8 | Set-Content $path
+        (Import-AssessmentDecisions -Path $path -SkipTenantCheck).decisions[0].observedValue | Should -Be 'False'
+    }
+}
+Describe 'Decisions follow renamed checks and settings (#1104)' {
+    BeforeAll {
+        $renames = @(
+            @{ from = @{ checkId = 'CA-TEST-001'; setting = 'Protection' }; to = @{ checkId = 'CA-TEST-001'; setting = 'Sign-in protection' } }
+            @{ from = @{ checkId = 'CA-TEST-001'; setting = 'Sign-in protection' }; to = @{ checkId = 'CA-TEST-009'; setting = 'Sign-in protection' } }
+            @{ from = @{ checkId = 'CA-TEST-002'; setting = 'Policy (*)' }; to = @{ checkId = 'CA-TEST-002'; setting = 'Anti-spam policy (*)' } }
+        ) | ForEach-Object { [PSCustomObject]@{ from = [PSCustomObject]$_.from; to = [PSCustomObject]$_.to } }
+    }
+    It 'follows a chain of renames and stays active' {
+        $document = New-DecisionDocument
+        Update-DecisionDocument -Document $document -Renames $renames
+        $finding = New-Observation; $finding.CheckId = 'CA-TEST-009.1'; $finding.Setting = 'Sign-in protection'
+        Add-AssessmentDecisions -Findings @($finding) -Document $document
+        $finding.Decision.state | Should -Be 'Active'
+    }
+    It 'carries over text filled in at run time' {
+        (Resolve-DecisionScope -CheckId 'CA-TEST-002' -Setting 'Policy (Strict (EU))' -Renames $renames).Setting | Should -BeExactly 'Anti-spam policy (Strict (EU))'
+    }
+    It 'leaves other names, and names that differ in case, alone' {
+        (Resolve-DecisionScope -CheckId 'CA-TEST-003' -Setting 'Protection' -Renames $renames).Setting | Should -BeExactly 'Protection'
+        (Resolve-DecisionScope -CheckId 'CA-TEST-001' -Setting 'protection' -Renames $renames).Setting | Should -BeExactly 'protection'
+    }
+    It 'keeps a decision already made under the new name' {
+        $document = New-DecisionDocument
+        $current = (New-DecisionDocument).decisions[0]
+        $current.checkId = 'CA-TEST-009'; $current.setting = 'Sign-in protection'; $current.evidence = 'Newer'
+        $document.decisions = @($document.decisions[0], $current)
+        Update-DecisionDocument -Document $document -Renames $renames
+        $document.decisions[0].setting | Should -Be 'Protection'
+        $document.decisions[1].evidence | Should -Be 'Newer'
+    }
+    It 'applies the shipped renames when a file is loaded' {
+        $document = New-DecisionDocument
+        $document.decisions[0].type = 'ManualAttestation'
+        $document.decisions[0].checkId = 'ENTRA-SSPR-001'
+        $document.decisions[0].setting = "Ensure 'Self service password reset enabled' is set to 'All'"
+        $path = Join-Path $TestDrive 'renamed.json'
+        $document | ConvertTo-Json -Depth 8 | Set-Content $path
+        (Import-AssessmentDecisions -Path $path -SkipTenantCheck).decisions[0].checkId | Should -Be 'ENTRA-SSPR-003'
+    }
+}
+Describe 'Decisions that expire (#1105)' {
+    BeforeEach {
+        $finding = New-Observation
+        $document = New-DecisionDocument
+        $now = [datetimeoffset]'2026-06-01T00:00:00Z'
+        function Get-Warned {
+            param([int]$Days = 30)
+            Add-AssessmentDecisions -Findings @($finding) -Document $document -AsOf $now
+            Get-DecisionExpiryWarning -Findings @($finding) -WarningDays $Days -AsOf $now
+        }
+    }
+    It 'warns 10 days ahead, with the check and the date but not the setting name' {
+        $document.decisions[0].expiresAt = '2026-06-11T00:00:00Z'
+        $text = Get-Warned
+        $text | Should -Match '^1 assessor decision expires within 30 days: CA-TEST-001 \(2026-06-11\)\.'
+        $text | Should -Not -Match 'Protection'
+        $finding.Actionable | Should -BeFalse
+    }
+    It 'follows the chosen period, and 0 turns it off' {
+        $document.decisions[0].expiresAt = '2026-07-11T00:00:00Z'
+        Get-Warned | Should -BeNullOrEmpty
+        Get-Warned -Days 60 | Should -Match 'within 60 days'
+        $document.decisions[0].expiresAt = '2026-06-02T00:00:00Z'
+        Get-Warned -Days 0 | Should -BeNullOrEmpty
+    }
+    It 'says when an expired decision has reopened its finding' {
+        $document.decisions[0].expiresAt = '2026-05-01T00:00:00Z'
+        Get-Warned | Should -Match '^1 assessor decision has expired and its finding is open again: CA-TEST-001 \(2026-05-01\)'
+    }
+    It 'stays quiet when the check passes now' -ForEach @('2026-05-01T00:00:00Z', '2026-06-11T00:00:00Z') {
+        $finding.Status = 'Pass'
+        $document.decisions[0].expiresAt = $_
+        Get-Warned | Should -BeNullOrEmpty
+    }
+    It 'names the five that expire first and counts the rest' {
+        $rows = foreach ($i in 7..1) {
+            [PSCustomObject]@{ Actionable = $false; Decision = [PSCustomObject]@{ state = 'Active'; checkId = "CA-TEST-00$i"; expiresAt = "2026-06-0${i}T12:00:00Z" } }
+        }
+        $text = Get-DecisionExpiryWarning -Findings $rows -AsOf $now
+        $text | Should -Match '^7 assessor decisions expire .*: CA-TEST-001 .*CA-TEST-005 \(2026-06-05\) and 2 more\.'
+    }
+}
+
 Describe 'Assessor decisions loaded from an assessment folder' {
     BeforeEach {
         $folder = Join-Path $TestDrive ([guid]::NewGuid())

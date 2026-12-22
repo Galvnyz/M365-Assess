@@ -409,7 +409,15 @@ Describe 'Invoke-M365Assessment - assessor decisions file timing' {
     }
 
     It 'never lets the post-collection tenant check stop report generation' {
-        $late = @($script:decisionCalls | Where-Object { $_.Extent.Text -match '-TenantId' })
+        # The orchestrator leaves this check to Save-RunDecision, which has its own tests.
+        @($script:decisionCalls | Where-Object { $_.Extent.Text -match '-TenantId' }).Count | Should -Be 0
+        $helpers = [System.Management.Automation.Language.Parser]::ParseFile(
+            "$PSScriptRoot/../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1", [ref]$null, [ref]$null)
+        $late = @($helpers.FindAll({
+            param($node)
+            $node -is [System.Management.Automation.Language.CommandAst] -and
+            $node.GetCommandName() -eq 'Import-AssessmentDecisions' -and $node.Extent.Text -match '-TenantId'
+        }, $true))
         $late.Count | Should -Be 1
         $parent = $late[0].Parent
         while ($parent -and $parent -isnot [System.Management.Automation.Language.TryStatementAst]) { $parent = $parent.Parent }

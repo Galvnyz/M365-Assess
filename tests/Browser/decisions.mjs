@@ -45,8 +45,8 @@ export async function decisionJourney(page, url, temp, checks) {
     await page.locator('[name=approvedAt]').fill(time(now-day));
     await page.locator('[name=expiresAt]').fill(time(now+day));
     await activate(button('Record decision'));
-    await button('Replace decision').waitFor();
-    assert.match(await page.locator('.plan-editor').innerText(),/Active/);
+    await button('Renew decision').waitFor(); // It expires tomorrow.
+    assert.match(await page.locator('.plan-editor').innerText(),/Expires soon/);
   };
 
   await decision('ENTRA-ADMIN-004.1','Accept risk');
@@ -59,7 +59,7 @@ export async function decisionJourney(page, url, temp, checks) {
   assert.match(await page.locator('.brief-priority').first().innerText(),/Potential signs of compromise/);
   assert.match(await page.locator('.brief-priority').last().innerText(),/Internal app grants/);
   await navigate('Actions');
-  await activate(button('Decisions (2)'));
+  await activate(button('Decisions (2) · 2 expire soon'));
   const [download] = await Promise.all([page.waitForEvent('download'),activate(button('Download decisions'))]);
   assert.equal(download.suggestedFilename(),'_Assessment-Decisions.json');
   const dir = path.join(temp,'decisions');

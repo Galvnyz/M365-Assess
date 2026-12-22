@@ -94,6 +94,9 @@ Orchestrates all M365 assessment collector scripts to produce a folder of CSV re
 | `BaselineLabel` | string | No | Optional custom label to use with `-SaveBaseline` (e.g. `PreChange`). Ignored without `-SaveBaseline`. |
 | `CompareBaseline` | string | No | Compare results against a previously saved baseline and add a Drift sheet to the XLSX output. |
 | `AutoBaseline` | switch | No | Automatically save a baseline named `auto-<timestamp>` after every successful run AND auto-compare to the previous auto baseline. Enables drift tracking without manual `-SaveBaseline` calls. |
+| `AssessmentDecisionsPath` | string | No | JSON file with accepted risks and manual attestations. Checked against the schema before connecting and against the tenant GUID after collection. See [ASSESSOR-DECISIONS.md](../user/ASSESSOR-DECISIONS.md). |
+| `SkipSavedDecisions` | switch | No | With `-AutoBaseline` and no `-AssessmentDecisionsPath`, do not carry over the decisions saved with this tenant's newest baseline. |
+| `DecisionWarningDays` | int | No | Warn about, and mark in the report, decisions that expire within this many days (0 to 366, default 30). `0` turns the early warning off. |
 | `ListBaselines` | switch | No | List all saved baselines for the tenant and exit without running an assessment. |
 | `OscalFramework` | string[] | No | Also write OSCAL 1.1.3 assessment-results: `nist-800-53`, `fedramp`, `nist-800-171` and/or `cmmc`. Files are `_Assessment-OSCAL-<framework>.json`, written before sealing. See [OSCAL-EXPORT.md](../user/OSCAL-EXPORT.md). |
 | `FailOn` | string[] | No | CI gate: `Critical`, `High`, `Medium`, `Low` and/or `Regression`. Fails on unwaived Fail/Warning findings at that severity or worse, or on Pass to Fail/Warning drift since the previous baseline. Writes `_Gate-Result.json`. Under `-NonInteractive` exits 0 pass, 1 run failure, 2 findings, 3 regression; interactively returns the gate result. See [CICD.md](../user/CICD.md). |

@@ -19,6 +19,7 @@ function PlanEditor({model, row, plan, updateWork, overrides, decisions, navigat
   }, [decisionOpen]);
   const eligible = ['Fail','Warning','Review'].includes(row.status) && !row.isIndicator;
   const type = row.status === 'Review' ? 'Manual attestation' : 'Accept risk';
+  const renewing = !!d?.daysLeft || d?.state === 'Expired';
   function savePlan(e) {
     e.preventDefault();
     const form = new FormData(e.currentTarget);
@@ -68,15 +69,23 @@ function PlanEditor({model, row, plan, updateWork, overrides, decisions, navigat
         <p>Decisions can remove matching work from the open queue. The observation, verdict and scores remain unchanged.</p>
         {d && <DecisionNote row={row}/>}
         {eligible ? <>
-          <p>Observed value · {String(row.current ?? '')}</p>
-          {!decisionOpen ? <button ref={decisionButton} className="btn" onClick={() => setDecisionOpen(true)}>{d ? 'Replace decision' : type}</button>
+          {/* A changed accepted risk already shows both values above. */}
+          {!(d?.type === 'AcceptedRisk' && d.observedValue !== String(row.current ?? '')) && <p>Observed value · {String(row.current ?? '')}</p>}
+          {!decisionOpen ? <button ref={decisionButton} className="btn" onClick={() => setDecisionOpen(true)}>{d?.state === 'EvidenceChanged' ? 'Review and approve again' : renewing ? 'Renew decision' : d ? 'Replace decision' : type}</button>
           : <form className="plan-form" onSubmit={saveDecision}>
             <strong>{type} · {ptBaseId(row.checkId)}</strong>
             <label>Approved by<input ref={firstField} required name="approvedBy" defaultValue={d?.approvedBy}/></label>
             <label>Justification<textarea required name="justification" defaultValue={d?.justification}/></label>
             <label>Evidence reference<input required name="evidence" defaultValue={d?.evidence}/></label>
+            {row.status !== 'Review' && <fieldset>
+              <legend>Keep this risk accepted while</legend>
+              <label><input type="radio" name="match" value="ExactValue" defaultChecked={!ReportModel.byResult(d)}/>
+                <span>The value stays exactly the same<small>Any change brings the finding back.</small></span></label>
+              <label><input type="radio" name="match" value="SameResult" defaultChecked={ReportModel.byResult(d)}/>
+                <span>The result does not get worse<small>The value can change, for example when another account or domain is affected. Renew within 12 months.</small></span></label>
+            </fieldset>}
             <label>Approved at (UTC)<input required type="datetime-local" step="1" name="approvedAt" defaultValue={planDate(Date.now())}/></label>
-            <label>Expires at (UTC)<input required type="datetime-local" step="1" name="expiresAt" defaultValue={planDate(d?.expiresAt)}/></label>
+            <label>Expires at (UTC)<input required type="datetime-local" step="1" name="expiresAt" defaultValue={renewing ? '' : planDate(d?.expiresAt)}/></label>
             {error && <p role="alert">{error}</p>}
             <div className="flex">
               <button className="btn primary" type="submit">Record decision</button>
@@ -103,6 +112,7 @@ function PlanDecisions({model, decisions, updateWork, navigate}) {
       setError('');
     } catch (err) { setError(err.message); }
   }
+  const lapsing = model.decisions.filter(d => d.daysLeft);
   return <section className="plan-form">
     <div className="flex">
       <h2>Assessor decisions ({model.decisions.length})</h2>
@@ -110,12 +120,15 @@ function PlanDecisions({model, decisions, updateWork, navigate}) {
     </div>
     <p>Use this JSON file with <code>-AssessmentDecisionsPath</code> when regenerating the assessment. Only active matches affect open work.</p>
     {error && <p role="alert">{error}</p>}
+    {!!lapsing.length && <p className="ex-note" role="note">{lapsing.length === 1 ? '1 decision expires' : lapsing.length + ' decisions expire'} soon,
+      the first in {ReportModel.dayCount(Math.min(...lapsing.map(d => d.daysLeft)))}. Renew {lapsing.length === 1 ? 'it' : 'them'} here, then download the file for the next assessment.</p>}
     {model.decisions.map((d,index) => {
       const matches = model.findings.filter(r => ReportPlan.key(r) === ReportPlan.key(d));
       return <details className="card" key={ReportPlan.key(d) + index}>
         <summary>{d.setting} · {ReportModel.decisionNames(d).join(' · ')}</summary>
         <p>{d.checkId} · Approved by {d.approvedBy} on {d.approvedAt}. Expires {d.expiresAt}.</p>
         <p>{d.justification}</p><p>Evidence · {d.evidence}</p><p>Original observation · {d.observedValue}</p>
+        {d.type === 'AcceptedRisk' && <p>Accepted while · {ReportModel.decisionRule(d)}</p>}
         <div className="flex">
           {matches.length === 1 && <button className="btn" onClick={() => navigate('actions',{edit:matches[0].instanceId})}>Review decision</button>}
           <button className="shell-link" onClick={() => {
