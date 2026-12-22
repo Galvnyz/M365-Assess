@@ -1,0 +1,174 @@
+Describe 'Get-EnterpriseAppInventory' {
+    BeforeAll {
+        function Assert-GraphConnection { return $true }
+        function Get-MgContext { }
+        function Invoke-MgGraphRequest { }
+        $script:collector = "$PSScriptRoot/../../src/M365-Assess/Entra/Get-EnterpriseAppInventory.ps1"
+        $script:tenant = '11111111-1111-1111-1111-111111111111'
+        $script:vendor = '22222222-2222-2222-2222-222222222222'
+        $script:graphApp = '00000003-0000-0000-c000-000000000000'
+        $script:exchangeApp = '00000002-0000-0ff1-ce00-000000000000'
+
+        # Each test starts from this tenant and replaces only what it needs.
+        $script:pages = [ordered]@{
+            'filter=appId in'               = @(
+                @{ id = 'graph-sp'; appId = $script:graphApp; appRoles = @(@{ id = 'r-role'; value = 'RoleManagement.ReadWrite.Directory' }, @{ id = 'r-mail'; value = 'Mail.Send' }, @{ id = 'r-user'; value = 'User.Read.All' }) }
+                @{ id = 'exo-sp'; appId = $script:exchangeApp; appRoles = @(@{ id = 'x-full'; value = 'full_access_as_app' }) }
+            )
+            'graph-sp/appRoleAssignedTo'    = @(
+                @{ principalId = 'sp-vendor'; appRoleId = 'r-mail'; createdDateTime = '2024-03-05T09:00:00Z' }
+                @{ principalId = 'sp-vendor'; appRoleId = 'r-user'; createdDateTime = '2023-11-02T08:30:00Z' }
+                @{ principalId = 'sp-own'; appRoleId = 'r-role'; createdDateTime = '2025-01-01T00:00:00Z' }
+            )
+            'exo-sp/appRoleAssignedTo'      = @(@{ principalId = 'sp-backup'; appRoleId = 'x-full'; createdDateTime = '2022-06-01T00:00:00Z' })
+            '/v1.0/servicePrincipals?$select' = @(
+                @{ id = 'sp-vendor'; appId = 'app-vendor'; displayName = 'Vendor Mailer'; appOwnerOrganizationId = $script:vendor; servicePrincipalType = 'Application'; accountEnabled = $true; createdDateTime = '2023-11-02T08:29:00Z'; verifiedPublisher = @{ displayName = 'Vendor Inc.' } }
+                @{ id = 'sp-backup'; appId = 'app-backup'; displayName = 'Backup'; appOwnerOrganizationId = $script:vendor; servicePrincipalType = 'Application'; accountEnabled = $false; createdDateTime = '2022-06-01T00:00:00Z'; verifiedPublisher = @{ displayName = $null } }
+                @{ id = 'sp-own'; appId = 'app-own'; displayName = 'Automation'; appOwnerOrganizationId = $script:tenant; servicePrincipalType = 'Application'; accountEnabled = $true; createdDateTime = '2025-01-01T00:00:00Z' }
+                @{ id = 'sp-sso'; appId = 'app-sso'; displayName = 'Single sign-on'; appOwnerOrganizationId = $script:vendor; servicePrincipalType = 'Application'; accountEnabled = $true }
+                @{ id = 'sp-ms'; appId = 'app-ms'; displayName = 'Teams'; appOwnerOrganizationId = 'f8cdef31-a31e-4b4a-93e4-5f571e91255a'; servicePrincipalType = 'Application'; accountEnabled = $true }
+                @{ id = 'sp-mi'; appId = 'app-mi'; displayName = 'Function app'; servicePrincipalType = 'ManagedIdentity'; accountEnabled = $true }
+            )
+            '/v1.0/organization'            = @(@{ id = $script:tenant })
+            'servicePrincipalSignInActivities' = @(@{ appId = 'app-vendor'; lastSignInActivity = @{ lastSignInDateTime = '2026-12-01T12:00:00Z' } })
+            'oauth2PermissionGrants'        = @(
+                @{ clientId = 'sp-sso'; consentType = 'AllPrincipals'; scope = 'User.Read openid User.Read' }
+                @{ clientId = 'sp-sso'; consentType = 'Principal'; principalId = 'u-1'; scope = 'Mail.Read' }
+                @{ clientId = 'sp-sso'; consentType = 'Principal'; principalId = 'u-2'; scope = 'Mail.Read' }
+            )
+            'roleDefinitions'               = @(@{ id = 'd-reader'; displayName = 'Global Reader' }, @{ id = 'd-exo'; displayName = 'Exchange Administrator' })
+            'roleAssignments'               = @(@{ principalId = 'sp-own'; roleDefinitionId = 'd-reader' }, @{ principalId = 'sp-own'; roleDefinitionId = 'd-exo' })
+        }
+
+        function Invoke-Collector {
+            param([string]$Deny = '^$', [hashtable]$SignedInAs = @{ Environment = 'Global'; AuthType = 'AppOnly'; ClientId = 'app-own' })
+            $script:deny = $Deny
+            $script:session = $SignedInAs
+            $script:uris = [System.Collections.Generic.List[string]]::new()
+            Mock Get-MgContext { [PSCustomObject]$script:session }
+            Mock Invoke-MgGraphRequest {
+                param($Method, $Uri)
+                $script:uris.Add($Uri)
+                if ($Uri -match $script:deny) { throw 'Forbidden (403)' }
+                foreach ($part in $script:pages.Keys) {
+                    if (-not $Uri.Contains($part)) { continue }
+                    # Like Graph, return the created date of an app only when it was asked for.
+                    return @{ value = @($script:pages[$part] | ForEach-Object {
+                        $item = $_.Clone()
+                        if ($Uri.Contains('$select=') -and -not $Uri.Contains('createdDateTime')) { $item.Remove('createdDateTime') }
+                        $item
+                    }) }
+                }
+                throw "Unexpected request: $Uri"
+            }
+            $script:warnings = @()
+            $byApp = @{}
+            foreach ($row in @(. $script:collector 3>&1)) {
+                if ($row -is [System.Management.Automation.WarningRecord]) { $script:warnings += $row.Message } else { $byApp[$row.AppId] = $row }
+            }
+            return $byApp
+        }
+    }
+
+    Context 'when every source is readable' {
+        BeforeAll { $script:apps = Invoke-Collector }
+
+        It 'Writes one row per app without a warning' {
+            $script:apps.Count | Should -Be 6
+            $script:warnings | Should -BeNullOrEmpty
+        }
+
+        It 'Says who publishes each app' {
+            $script:apps['app-vendor'].Origin | Should -Be 'Outside publisher'
+            $script:apps['app-vendor'].PublisherTenantId | Should -Be $script:vendor
+            $script:apps['app-vendor'].VerifiedPublisher | Should -Be 'Vendor Inc.'
+            $script:apps['app-backup'].VerifiedPublisher | Should -BeNullOrEmpty
+            $script:apps['app-own'].Origin | Should -Be 'This tenant'
+            $script:apps['app-ms'].Origin | Should -Be 'Microsoft'
+            $script:apps['app-mi'].Origin | Should -Be 'Managed identity'
+        }
+
+        It 'Dates the app from its creation and its oldest permission' {
+            $script:apps['app-vendor'].CreatedDateTime | Should -Be '2023-11-02T08:29:00Z'
+            $script:apps['app-vendor'].FirstGrantDateTime | Should -Be '2023-11-02T08:30:00Z'
+            $script:apps['app-sso'].FirstGrantDateTime | Should -BeNullOrEmpty -Because 'Graph records no date for delegated consent'
+        }
+
+        It 'Summarizes the highest permission tier' {
+            $script:apps['app-own'].PermissionTier | Should -Be 'Tier 0'
+            $script:apps['app-vendor'].PermissionTier | Should -Be 'Tier 1'
+            $script:apps['app-sso'].PermissionTier | Should -Be 'Delegated only'
+            $script:apps['app-ms'].PermissionTier | Should -Be 'None'
+        }
+
+        It 'Includes permissions on the Exchange interface and names it' {
+            $script:apps['app-backup'].PermissionTier | Should -Be 'Tier 1'
+            $script:apps['app-backup'].ApplicationPermissions | Should -Be 'full_access_as_app (Exchange Online)'
+        }
+
+        It 'Separates consent for everyone from consent by single users' {
+            $script:apps['app-sso'].DelegatedPermissions | Should -Be 'openid; User.Read'
+            $script:apps['app-sso'].UserConsents | Should -Be 2
+        }
+
+        It 'Lists directory roles by name' {
+            $script:apps['app-own'].DirectoryRoles | Should -Be 'Exchange Administrator; Global Reader'
+            $script:apps['app-vendor'].DirectoryRoles | Should -BeNullOrEmpty
+        }
+
+        It 'Keeps "never signed in" apart from "not read"' {
+            $script:apps['app-vendor'].LastSignInDateTime | Should -Be '2026-12-01T12:00:00Z'
+            $script:apps['app-backup'].LastSignInDateTime | Should -BeNullOrEmpty
+            $script:apps['app-backup'].SignInDataStatus | Should -Be 'Available'
+        }
+
+        It 'Marks the app this assessment signs in with' {
+            $script:apps['app-own'].IsAssessmentApp | Should -BeTrue
+            $script:apps['app-vendor'].IsAssessmentApp | Should -BeFalse
+        }
+    }
+
+    Context 'when a source is not readable' {
+        It 'Keeps the inventory when Graph refuses the created date' {
+            $apps = Invoke-Collector -Deny 'createdDateTime'
+            $apps.Count | Should -Be 6
+            $apps['app-vendor'].CreatedDateTime | Should -BeNullOrEmpty
+            $script:warnings | Should -BeNullOrEmpty -Because 'the property is not in the Graph reference, so losing it is not a collection problem'
+        }
+
+        It 'Leaves the permission tier blank instead of None' {
+            $apps = Invoke-Collector -Deny 'appRoleAssignedTo'
+            $apps['app-own'].PermissionTier | Should -BeNullOrEmpty
+            ($script:warnings -join ' ') | Should -Match 'Could not read application permissions'
+        }
+
+        It 'Leaves delegated columns blank instead of zero' {
+            $apps = Invoke-Collector -Deny 'oauth2PermissionGrants'
+            $apps['app-sso'].UserConsents | Should -BeNullOrEmpty
+            $apps['app-sso'].PermissionTier | Should -BeNullOrEmpty
+            $apps['app-vendor'].PermissionTier | Should -Be 'Tier 1'
+        }
+
+        It 'Marks sign-in data unavailable and warns' {
+            $apps = Invoke-Collector -Deny 'SignInActivities'
+            $apps['app-vendor'].SignInDataStatus | Should -Be 'Unavailable'
+            ($script:warnings -join ' ') | Should -Match 'Could not read app sign-in activity'
+        }
+
+        It 'Does not warn about sign-in data in a cloud that has no such report' {
+            $apps = Invoke-Collector -Deny 'SignInActivities' -SignedInAs @{ Environment = 'USGov'; AuthType = 'Delegated' }
+            $apps['app-vendor'].SignInDataStatus | Should -Be 'Unavailable'
+            $script:warnings | Should -BeNullOrEmpty
+        }
+
+        It 'Does not call an app an outside app when the tenant ID is unknown' {
+            $apps = Invoke-Collector -Deny '/v1.0/organization'
+            $apps['app-vendor'].Origin | Should -Be 'Unknown'
+            $apps['app-ms'].Origin | Should -Be 'Microsoft'
+        }
+
+        It 'Reports an error when the apps themselves are not readable' {
+            { Invoke-Collector -Deny '/v1.0/servicePrincipals\?\$select' } | Should -Throw '*Failed to retrieve enterprise applications*'
+        }
+    }
+}

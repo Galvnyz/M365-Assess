@@ -21,7 +21,7 @@ Describe 'EntraPartnerAccessChecks (#957)' {
         # PartnerSide: the tenant is itself a partner, listing access to its customer.
         # RolesOnly: relationships are denied, role assignments are readable.
         function Invoke-PartnerAccessCheck {
-            param([ValidateSet('Risky', 'Clean', 'Denied', 'Customer', 'CustomerLow', 'NoPartner', 'PartnerSide', 'RolesOnly')][string]$Scenario)
+            param([ValidateSet('Risky', 'Clean', 'Denied', 'Customer', 'CustomerLow', 'NoPartner', 'PartnerSide', 'RolesOnly', 'LegacyDap', 'LegacyHelpdesk')][string]$Scenario)
             $script:fxScenario = $Scenario
 
             Mock Invoke-MgGraphRequest {
@@ -45,11 +45,18 @@ Describe 'EntraPartnerAccessChecks (#957)' {
                         if ($script:fxScenario -eq 'CustomerLow') {
                             $rows += @{ principalId = 'g1'; principalOrganizationId = $other; roleDefinitionId = '729827e3-9c14-49f7-bb1b-9608f156bbb8'; principal = $null }
                         }
+                        if ($script:fxScenario -eq 'LegacyDap') {
+                            $rows += @{ principalId = 'g2'; principalOrganizationId = $other; roleDefinitionId = $ga; principal = @{ '@odata.type' = '#microsoft.graph.group'; displayName = 'AdminAgents @(fabrikam.com)' } }
+                        }
+                        if ($script:fxScenario -in 'LegacyDap', 'LegacyHelpdesk') {
+                            $rows += @{ principalId = 'g3'; principalOrganizationId = $other; roleDefinitionId = '729827e3-9c14-49f7-bb1b-9608f156bbb8'; principal = @{ '@odata.type' = '#microsoft.graph.group'; displayName = 'HelpdeskAgents @(fabrikam.com)' } }
+                        }
                         return @{ value = $rows }
                     }
+                    '*/roleDefinitions*' { return @{ value = @(@{ id = '729827e3-9c14-49f7-bb1b-9608f156bbb8'; displayName = 'Helpdesk Administrator' }) } }
                     '*/tenantRelationships/delegatedAdminRelationships*' {
                         if ($script:fxScenario -eq 'RolesOnly') { throw 'Response status code does not indicate success: Forbidden (Forbidden).' }
-                        if ($script:fxScenario -in 'Customer', 'CustomerLow', 'NoPartner') { return @{ value = @() } }
+                        if ($script:fxScenario -in 'Customer', 'CustomerLow', 'NoPartner', 'LegacyDap', 'LegacyHelpdesk') { return @{ value = @() } }
                         $customer = @{ tenantId = if ($script:fxScenario -eq 'PartnerSide') { '33333333-0000-0000-0000-000000000003' } else { '11111111-0000-0000-0000-000000000001' } }
                         $roles = @(@{ roleDefinitionId = '729827e3-9c14-49f7-bb1b-9608f156bbb8' })
                         if ($risky) { $roles += @{ roleDefinitionId = '62e90394-69f5-4237-9190-012177145e10' } }
@@ -94,6 +101,8 @@ Describe 'EntraPartnerAccessChecks (#957)' {
         $script:noPartner   = Invoke-PartnerAccessCheck -Scenario NoPartner
         $script:partnerSide = Invoke-PartnerAccessCheck -Scenario PartnerSide
         $script:rolesOnly   = Invoke-PartnerAccessCheck -Scenario RolesOnly
+        $script:legacyDap   = Invoke-PartnerAccessCheck -Scenario LegacyDap
+        $script:legacyHelpdesk = Invoke-PartnerAccessCheck -Scenario LegacyHelpdesk
     }
 
     It 'fails a live partner relationship that grants Global Administrator' {
@@ -115,7 +124,7 @@ Describe 'EntraPartnerAccessChecks (#957)' {
         $rows = Get-Variable -Name $Variable -Scope Script -ValueOnly
         $check = $rows | Where-Object Setting -EQ 'Partner Access Excludes Tier-0 Roles'
         $check.Status | Should -Be 'Fail'
-        $check.CurrentValue | Should -Match 'MSP Admins \(partner group\): Global Administrator'
+        $check.CurrentValue | Should -Match 'MSP Admins \(partner group from tenant 22222222-0000-0000-0000-000000000002\): Global Administrator'
         $check.CurrentValue | Should -Not -Match 'Local Admin|Vendor App'
     }
 
@@ -130,6 +139,25 @@ Describe 'EntraPartnerAccessChecks (#957)' {
         $tier0.CurrentValue | Should -Match $Text
         $tier0.Remediation | Should -Match 'Partner relationships'
         ($rows | Where-Object Setting -EQ 'Partner Access Does Not Auto-Extend').Status | Should -Be 'Unknown'
+    }
+
+    It 'names the roles a partner group holds, not only how many groups there are (#1313)' {
+        ($script:customerLow | Where-Object Setting -EQ 'Partner Access Excludes Tier-0 Roles').CurrentValue | Should -Match 'Helpdesk Administrator'
+    }
+
+    It 'fails legacy delegated admin access that holds Global Administrator (#1313)' {
+        $check = $script:legacyDap | Where-Object Setting -EQ 'Partner Access Excludes Tier-0 Roles'
+        $check.Status | Should -Be 'Fail'
+        $check.CurrentValue | Should -Match 'AdminAgents @\(fabrikam\.com\) \(legacy delegated admin group\): Global Administrator'
+        $check.Remediation | Should -Match 'legacy delegated admin'
+        @($check.Evidence.PartnerGroups.PartnerDomain | Select-Object -Unique) | Should -Be 'fabrikam.com'
+    }
+
+    It 'warns about legacy delegated admin access without Tier-0 roles, and that it never ends (#1313)' {
+        ($script:legacyHelpdesk | Where-Object Setting -EQ 'Partner Access Excludes Tier-0 Roles').Status | Should -Be 'Warning'
+        $renewal = $script:legacyHelpdesk | Where-Object Setting -EQ 'Partner Access Does Not Auto-Extend'
+        $renewal.Status | Should -Be 'Warning'
+        $renewal.CurrentValue | Should -Match 'never ends: HelpdeskAgents'
     }
 
     It 'warns when a live partner relationship auto-extends' {

@@ -812,6 +812,85 @@ catch {
 }
 
 # ------------------------------------------------------------------
+# 15. Mailing lists that accept mail from outside senders (#1323)
+# ------------------------------------------------------------------
+# Matches names such as "All Staff", "everyone" and "company-wide".
+$everyonePattern = '\b(all|every)[ _.-]?(staff|hands|employees?|users?|company|colleagues?|team|personnel|org(ani[sz]ation)?)\b|\beveryone\b|\bcompany[ _.-]?wide\b|^(staff|employees|allhands)$'
+$financePattern = '\b(finance|accounting|accounts?[ _.-]?(payable|receivable)|payroll|invoices?|billing|treasury)\b'
+$broadListMembers = 50
+$memberReadLimit = 100
+
+function Get-OpenMailingList {
+    # A list is open when outside senders are accepted and nothing else holds their mail back.
+    param([object[]]$Group, [string]$Kind)
+    foreach ($item in $Group) {
+        if (-not $item -or $item.RequireSenderAuthenticationEnabled -ne $false) { continue }
+        $allowed = @($item.AcceptMessagesOnlyFromSendersOrMembers) + @($item.AcceptMessagesOnlyFrom) + @($item.AcceptMessagesOnlyFromDLMembers)
+        if (@($allowed | Where-Object { $_ }).Count -gt 0) { continue }
+        $names = @([string]$item.DisplayName, ([string]$item.PrimarySmtpAddress -split '@')[0])
+        [PSCustomObject]@{
+            Name      = [string]$item.DisplayName
+            Address   = [string]$item.PrimarySmtpAddress
+            Kind      = $Kind
+            Members   = $null
+            Moderated = [bool]$item.ModerationEnabled
+            Use       = if (@($names -match $everyonePattern).Count) { 'Everyone' } elseif (@($names -match $financePattern).Count) { 'Finance' } else { '' }
+        }
+    }
+}
+
+try {
+    Write-Verbose "Checking which mailing lists accept outside senders..."
+    $openLists = @(
+        Get-OpenMailingList -Kind 'Distribution list' -Group @(Get-DistributionGroup -ResultSize Unlimited -ErrorAction Stop -WarningAction SilentlyContinue)
+        Get-OpenMailingList -Kind 'Dynamic distribution list' -Group @(Get-DynamicDistributionGroup -ResultSize Unlimited -ErrorAction Stop -WarningAction SilentlyContinue)
+    )
+    # Someone approves each message to a moderated list, so an outsider cannot reach its members.
+    $moderatedLists = @($openLists | Where-Object { $_.Moderated })
+    $openLists = @($openLists | Where-Object { -not $_.Moderated } | Sort-Object -Property @{ Expression = { $_.Use -eq '' } }, Name)
+
+    # Members take one request per list, so they are read only for open lists, up to a limit.
+    $membersUnread = [Math]::Max(0, $openLists.Count - $memberReadLimit)
+    foreach ($list in ($openLists | Select-Object -First $memberReadLimit)) {
+        try {
+            $memberParams = @{ Identity = $list.Address; ResultSize = 'Unlimited'; ErrorAction = 'Stop'; WarningAction = 'SilentlyContinue' }
+            $list.Members = if ($list.Kind -eq 'Distribution list') { @(Get-DistributionGroupMember @memberParams).Count } else { @(Get-DynamicDistributionGroupMember @memberParams).Count }
+        }
+        catch {
+            $membersUnread++
+            Write-Verbose "Could not count the members of a mailing list: $_"
+        }
+    }
+    $broadLists = @($openLists | Where-Object { $_.Use -eq 'Everyone' -or $_.Members -ge $broadListMembers })
+    $describe = { param($List) "$($List.Name) ($(if ($null -eq $List.Members) { 'size not read' } elseif ($List.Members -eq 1) { '1 member' } else { "$($List.Members) members" })$(if ($List.Use -eq 'Finance') { ', finance' }))" }
+
+    $listText = if ($openLists.Count -eq 0) { 'No mailing list accepts mail from outside senders' }
+    else {
+        $shown = @($broadLists) + @($openLists | Where-Object { $_ -notin $broadLists }) | Select-Object -First 10
+        "$($openLists.Count) mailing list(s) accept mail from outside senders, $($broadLists.Count) of them large or for all staff: $(@($shown | ForEach-Object { & $describe $_ }) -join '; ')$(if ($openLists.Count -gt 10) { "; and $($openLists.Count - 10) more" })"
+    }
+    if ($moderatedLists.Count) { $listText += ". $($moderatedLists.Count) list(s) hold outside mail for approval" }
+    $settingParams = @{
+        Category           = 'Mail Flow'
+        Setting            = 'Mailing Lists Open to Outside Senders'
+        CurrentValue       = $listText
+        RecommendedValue   = 'Large and all-staff lists accept mail only from inside the organization'
+        Status             = $(if ($broadLists.Count) { 'Fail' } elseif ($openLists.Count) { 'Warning' } else { 'Pass' })
+        CheckId            = 'EXO-GROUPSENDER-001'
+        Remediation        = 'Exchange admin center > Recipients > Groups > the list > Settings > clear "Allow external senders to email this group". Or run: Set-DistributionGroup -Identity <list> -RequireSenderAuthenticationEnabled $true. Keep it open only for lists that customers or vendors write to, and turn on message approval for those.'
+        Evidence           = [PSCustomObject]@{ OpenLists = $openLists; Broad = @($broadLists | ForEach-Object { $_.Address }); Moderated = @($moderatedLists | ForEach-Object { $_.Address }); MembersNotRead = $membersUnread }
+        EvidenceSource     = 'Get-DistributionGroup, Get-DynamicDistributionGroup'
+        CollectionMethod   = 'Direct'
+        PermissionRequired = 'Exchange Online: View-Only Recipients'
+        Limitations        = "$(if ($membersUnread) { "The size of $membersUnread list(s) was not read. " })Microsoft 365 groups are not included."
+    }
+    Add-Setting @settingParams
+}
+catch {
+    Write-Warning "Could not check mailing lists for outside senders: $_"
+}
+
+# ------------------------------------------------------------------
 # Output
 # ------------------------------------------------------------------
 Export-SecurityConfigReport -Settings $settings -OutputPath $OutputPath -ServiceLabel 'Exchange Online'

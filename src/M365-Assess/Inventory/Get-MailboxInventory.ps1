@@ -48,6 +48,8 @@ try {
     $mailboxProperties = @(
         'DisplayName'
         'PrimarySmtpAddress'
+        'UserPrincipalName'
+        'ExternalDirectoryObjectId'
         'RecipientTypeDetails'
         'WhenCreated'
         'ForwardingAddress'
@@ -100,6 +102,8 @@ foreach ($mbx in $allMailboxes) {
     $results.Add([PSCustomObject]@{
         DisplayName              = $mbx.DisplayName
         PrimarySmtpAddress       = $mbx.PrimarySmtpAddress
+        UserPrincipalName        = $mbx.UserPrincipalName
+        ObjectId                 = $mbx.ExternalDirectoryObjectId
         RecipientTypeDetails     = $mbx.RecipientTypeDetails
         WhenCreated              = $mbx.WhenCreated
         TotalItemSizeMB          = $sizeMB

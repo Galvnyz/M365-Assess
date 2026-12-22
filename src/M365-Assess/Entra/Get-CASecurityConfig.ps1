@@ -38,6 +38,8 @@ $ErrorActionPreference = 'Stop'
 # Load shared security-config helpers
 $_scriptDir = if ($MyInvocation.MyCommand.Path) { Split-Path -Parent $MyInvocation.MyCommand.Path } else { $PSScriptRoot }
 . (Join-Path -Path $_scriptDir -ChildPath '..\Common\SecurityConfigHelper.ps1')
+. (Join-Path -Path $_scriptDir -ChildPath '..\Common\EmergencyAccess.ps1')
+. (Join-Path -Path $_scriptDir -ChildPath '..\Common\CaPolicyAudience.ps1')
 
 $ctx = Initialize-SecurityConfig
 $settings = $ctx.Settings
@@ -100,7 +102,7 @@ catch {
             'CA-DEVICE-001', 'CA-DEVICE-002', 'CA-INTUNE-001', 'CA-DEVICECODE-001',
             'CA-REPORTONLY-001', 'CA-SESSION-001', 'CA-RISKPOLICY-001', 'CA-ROLECOVERAGE-001',
             'CA-FALLBACK-001', 'CA-NAMEDLOC-002', 'CA-STALEREF-001',
-            'CA-SIGNIN-FREQ-002', 'CA-GEOBLOCK-001', 'CA-AUTHTRANSFER-001'
+            'CA-SIGNIN-FREQ-002', 'CA-GEOBLOCK-001', 'CA-AUTHTRANSFER-001', 'CA-LOCKOUT-001'
         )
         Category           = 'Conditional Access'
         SettingName        = @{
@@ -109,6 +111,7 @@ catch {
             'CA-SIGNIN-FREQ-002'  = 'Sign-in Frequency for All Users'
             'CA-GEOBLOCK-001'     = 'Geographic Access Restriction Policy'
             'CA-AUTHTRANSFER-001' = 'Authentication Transfer Blocked'
+            'CA-LOCKOUT-001'      = 'Administrator Lockout Risk in Block Policies'
         }
         EvidenceSource     = '/v1.0/identity/conditionalAccess/policies'
         PermissionRequired = 'Policy.Read.All'
@@ -264,6 +267,120 @@ function Get-CaScopeReview {
         Limitations = if ($hasExclusions) { 'Group membership, effective sign-in coverage and the purpose of each exclusion have not been verified.' } else { '' }
         # Both standalone and orchestrated CSV exports must retain nested IDs.
         Evidence = ($Evidence | ConvertTo-Json -Depth 6 -Compress)
+    }
+}
+
+# Does a block policy have a scope wide enough to stop every sign-in after one mistake?
+# Policies limited to legacy clients, an authentication flow, a risk level or named
+# platforms leave administrators another way in.
+function Test-CaBlocksEveryone {
+    param([hashtable]$Policy)
+    $conditions = $Policy['conditions']
+    $clients = @($conditions['clientAppTypes'] | Where-Object { $_ })
+    $platforms = @($conditions.platforms.includePlatforms | Where-Object { $_ })
+    $transfer = [string]$conditions.authenticationFlows.transferMethods
+    return ($Policy['grantControls'] -and $Policy['grantControls']['builtInControls'] -contains 'block') -and
+        (Test-TargetAllUser -Policy $Policy) -and
+        ($conditions.applications.includeApplications -contains 'All') -and
+        ($clients.Count -eq 0 -or @($clients | Where-Object { $_ -in 'all', 'browser', 'mobileAppsAndDesktopClients' }).Count -gt 0) -and
+        ($platforms.Count -eq 0 -or $platforms -contains 'all') -and
+        ($transfer -in '', 'none') -and
+        @($conditions['signInRiskLevels'] | Where-Object { $_ }).Count -eq 0 -and
+        @($conditions['userRiskLevels'] | Where-Object { $_ }).Count -eq 0
+}
+
+function Get-CaExclusionCount {
+    param([hashtable]$Policy)
+    $users = $Policy['conditions']['users']
+    @(@($users['excludeUsers']) + @($users['excludeGroups']) + @($users['excludeRoles']) | Where-Object { $_ }).Count
+}
+
+# A policy exists, but the accounts it reaches are not known.
+function Register-CaAudienceGap {
+    param([string]$Reason, [string[]]$CheckId, [string[]]$Status)
+    $gapParams = @{
+        Source             = 'Accounts, group members and role holders'
+        Reason             = $Reason
+        CheckId            = $CheckId
+        Status             = $Status
+        EvidenceSource     = '/v1.0/users; /v1.0/groups/{id}/transitiveMembers; /v1.0/roleManagement/directory/roleAssignments'
+        PermissionRequired = 'User.Read.All; Group.Read.All; RoleManagement.Read.Directory'
+    }
+    Register-EvidenceGap @gapParams
+}
+
+# Names for a result line: the first few, then how many are left.
+function Get-CaNameSummary {
+    param([object[]]$Account, [int]$First = 5)
+    $names = @($Account | ForEach-Object { if ($_.DisplayName) { $_.DisplayName } else { $_.UserPrincipalName } })
+    $text = @($names | Select-Object -First $First) -join ', '
+    if ($names.Count -gt $First) { $text += " and $($names.Count - $First) more" }
+    $text
+}
+
+# ------------------------------------------------------------------
+# Accounts behind the policies, for CA-USERRISK-001, CA-SIGNINRISK-001 and
+# CA-LOCKOUT-001. Read only when one of their policies needs it.
+# ------------------------------------------------------------------
+$globalAdminRoleId = '62e90394-69f5-4237-9190-012177145e10'
+$userRiskPolicies = @($enabledPolicies | Where-Object { @($_['conditions']['userRiskLevels'] | Where-Object { $_ }).Count -gt 0 })
+$signinRiskPolicies = @($enabledPolicies | Where-Object { @($_['conditions']['signInRiskLevels'] | Where-Object { $_ }).Count -gt 0 })
+$lockoutPolicies = @($enabledPolicies | Where-Object { Test-CaBlocksEveryone -Policy $_ })
+$caDirectory = $null
+$caEmergencyIds = @()
+if ($userRiskPolicies.Count -or $signinRiskPolicies.Count -or @($lockoutPolicies | Where-Object { Get-CaExclusionCount -Policy $_ }).Count) {
+    try {
+        Write-Verbose 'Reading enabled accounts and role holders for policy coverage...'
+        $caDirectory = Get-CaAudienceDirectory
+        $globalAdmins = @(if ($caDirectory.RoleUsers.ContainsKey($globalAdminRoleId)) {
+            $caDirectory.RoleUsers[$globalAdminRoleId] | Where-Object { $caDirectory.Users.ContainsKey($_) } | ForEach-Object { $caDirectory.Users[$_] }
+        })
+        $named = @($caDirectory.Users.Values | Where-Object { Test-EmergencyAccessName -Name @($_.DisplayName, $_.UserPrincipalName) })
+        $adminDetail = if ($globalAdmins.Count) { Get-DirectoryUserDetail -UserId @($globalAdmins.Id) } else { @{} }
+        $caEmergencyIds = @(Get-EmergencyAccessAccount -Account @($named + $globalAdmins) -Policy $enabledPolicies -Detail $adminDetail | ForEach-Object { $_.Id } | Select-Object -Unique)
+    }
+    catch {
+        $caDirectory = $null
+        Write-Warning "Could not read the accounts that Conditional Access policies apply to: $_"
+        Register-CaAudienceGap -Reason "$_" -CheckId 'CA-USERRISK-001', 'CA-SIGNINRISK-001' -Status 'Pass'
+    }
+}
+
+# Result for a risk policy check that has at least one enabled policy (#1316).
+# Microsoft-managed risk policies can target a group, so a policy that exists is
+# no proof that it covers everyone.
+function Get-CaRiskCoverageResult {
+    param([hashtable[]]$Policy, [string]$CheckId)
+    $names = ($Policy | ForEach-Object { $_['displayName'] }) -join '; '
+    $current = "Yes ($($Policy.Count) policy: $names)"
+    $evidence = [ordered]@{ Policies = @($Policy | ForEach-Object { $_['displayName'] }) }
+    $coverage = $null
+    if ($caDirectory) {
+        try { $coverage = Get-CaPolicyCoverage -Policy $Policy -Directory $caDirectory -AdminRoleId $adminRoleIds -EmergencyAccountId $caEmergencyIds }
+        catch { Register-CaAudienceGap -Reason "$_" -CheckId $CheckId -Status 'Pass' }
+    }
+    # Without the accounts this Pass is recorded as Unknown by the evidence gap.
+    if (-not $coverage) {
+        return @{ Status = 'Pass'; CurrentValue = $current; Remediation = 'No action needed.'; Evidence = $evidence }
+    }
+    $evidence.EnabledMembers = $coverage.Total
+    $evidence.Covered = $coverage.Covered
+    $evidence.AdministratorsNotCovered = @($coverage.MissingAdmins | ForEach-Object { $_.UserPrincipalName })
+    $evidence.NotCovered = @($coverage.Missing | Select-Object -First 200 | ForEach-Object { $_.UserPrincipalName })
+    $evidence.EmergencyAccessLeftOut = @($coverage.Emergency | ForEach-Object { $_.UserPrincipalName })
+    $current += ". Covers $($coverage.Covered) of $($coverage.Total) enabled member accounts"
+    if ($coverage.Missing.Count -eq 0) {
+        $current += ', including every administrator'
+        if ($coverage.Emergency.Count) { $current += "; $($coverage.Emergency.Count) emergency access account(s) left out" }
+        return @{ Status = 'Pass'; CurrentValue = $current; Remediation = 'No action needed.'; Evidence = $evidence }
+    }
+    $current += if ($coverage.MissingAdmins.Count) { ". $($coverage.MissingAdmins.Count) administrator(s) not covered: $(Get-CaNameSummary -Account $coverage.MissingAdmins)" }
+                else { ', including every administrator' }
+    @{
+        Status       = 'Warning'
+        CurrentValue = $current
+        Remediation  = 'Target All users in the risk policy and exclude only emergency access accounts. A Microsoft-managed policy can target a group instead of all users: add the missing accounts, administrators first, or create your own policy. Every covered account needs a Microsoft Entra ID P2 license. Entra admin center > Protection > Conditional Access.'
+        Evidence     = $evidence
     }
 }
 
@@ -609,21 +726,17 @@ catch {
 # ------------------------------------------------------------------
 try {
     Write-Verbose "Checking CA: User risk policy..."
-    $userRiskPolicies = @($enabledPolicies | Where-Object {
-        $riskLevels = $_['conditions']['userRiskLevels']
-        $riskLevels -and @($riskLevels).Count -gt 0
-    })
-
     if ($userRiskPolicies.Count -gt 0) {
-        $names = ($userRiskPolicies | ForEach-Object { $_['displayName'] }) -join '; '
+        $risk = Get-CaRiskCoverageResult -Policy $userRiskPolicies -CheckId 'CA-USERRISK-001'
         $settingParams = @{
             Category         = 'Conditional Access'
             Setting          = 'User Risk Policy Configured'
-            CurrentValue     = "Yes ($($userRiskPolicies.Count) policy: $names)"
-            RecommendedValue = 'At least 1 policy'
-            Status           = 'Pass'
+            CurrentValue     = $risk.CurrentValue
+            RecommendedValue = 'At least 1 policy that covers every enabled account'
+            Status           = $risk.Status
             CheckId          = 'CA-USERRISK-001'
-            Remediation      = 'No action needed.'
+            Remediation      = $risk.Remediation
+            Evidence         = $risk.Evidence
         }
         Add-Setting @settingParams
     }
@@ -649,21 +762,17 @@ catch {
 # ------------------------------------------------------------------
 try {
     Write-Verbose "Checking CA: Sign-in risk policy..."
-    $signinRiskPolicies = @($enabledPolicies | Where-Object {
-        $riskLevels = $_['conditions']['signInRiskLevels']
-        $riskLevels -and @($riskLevels).Count -gt 0
-    })
-
     if ($signinRiskPolicies.Count -gt 0) {
-        $names = ($signinRiskPolicies | ForEach-Object { $_['displayName'] }) -join '; '
+        $risk = Get-CaRiskCoverageResult -Policy $signinRiskPolicies -CheckId 'CA-SIGNINRISK-001'
         $settingParams = @{
             Category         = 'Conditional Access'
             Setting          = 'Sign-in Risk Policy Configured'
-            CurrentValue     = "Yes ($($signinRiskPolicies.Count) policy: $names)"
-            RecommendedValue = 'At least 1 policy'
-            Status           = 'Pass'
+            CurrentValue     = $risk.CurrentValue
+            RecommendedValue = 'At least 1 policy that covers every enabled account'
+            Status           = $risk.Status
             CheckId          = 'CA-SIGNINRISK-001'
-            Remediation      = 'No action needed.'
+            Remediation      = $risk.Remediation
+            Evidence         = $risk.Evidence
         }
         Add-Setting @settingParams
     }
@@ -1075,6 +1184,70 @@ if ($null -ne $namedLocations) {
         Status           = $(if ($geoBlockPolicies.Count -gt 0) { 'Pass' } else { 'Fail' })
         CheckId          = 'CA-GEOBLOCK-001'
         Remediation      = 'Create a countries named location and a CA policy that blocks access from every location except the allowed countries (or from the listed countries). Entra admin center > Protection > Conditional Access.'
+    }
+    Add-Setting @settingParams
+}
+
+# ------------------------------------------------------------------
+# 14c. Block policies that could lock out every administrator (#1326)
+#
+# A block policy for all users and all apps with nobody excluded turns one mistake,
+# such as a wrong entry in the allowed countries, into a tenant nobody can enter.
+# ------------------------------------------------------------------
+if ($lockoutPolicies.Count -eq 0) {
+    # An empty list after a failed policy read becomes Unknown through the evidence gap.
+    $settingParams = @{
+        Category         = 'Conditional Access'
+        Setting          = 'Administrator Lockout Risk in Block Policies'
+        CurrentValue     = 'No enabled policy blocks all users from all apps'
+        RecommendedValue = 'Every block policy for all users and all apps excludes an emergency access account'
+        Status           = 'Pass'
+        CheckId          = 'CA-LOCKOUT-001'
+        Remediation      = 'No action needed.'
+    }
+    Add-Setting @settingParams
+}
+else {
+    $unread = 'exclusions could not be read'
+    $lockoutRows = @(foreach ($policy in $lockoutPolicies) {
+        $excludedAccounts = @()
+        $emergencyAccounts = @()
+        $risk = 'excludes no enabled account'
+        if (Get-CaExclusionCount -Policy $policy) {
+            $risk = $unread
+            try {
+                if ($caDirectory) {
+                    $excludedAccounts = @(Get-CaPolicyAccountId -Policy $policy -Directory $caDirectory -Excluded | ForEach-Object { $caDirectory.Users[$_] })
+                    $emergencyAccounts = @($excludedAccounts | Where-Object { $_.Id -in $caEmergencyIds })
+                    $risk = if ($emergencyAccounts.Count) { '' }
+                        elseif ($excludedAccounts.Count) { "excludes $($excludedAccounts.Count) account(s), none recognised as emergency access" }
+                        else { 'excludes no enabled account' }
+                }
+            }
+            catch { Write-Warning "Could not read the accounts excluded from a block policy: $_" }
+        }
+        [PSCustomObject]@{
+            Policy            = [string]$policy['displayName']
+            Risk              = $risk
+            ExcludedAccounts  = $excludedAccounts.Count
+            EmergencyAccounts = @($emergencyAccounts | ForEach-Object { $_.UserPrincipalName })
+        }
+    })
+    if ($lockoutRows.Risk -contains $unread) {
+        Register-CaAudienceGap -Reason 'accounts behind the exclusions could not be read' -CheckId 'CA-LOCKOUT-001' -Status 'Pass', 'Warning'
+    }
+    $lockoutOpen = @($lockoutRows | Where-Object { $_.Risk })
+    $lockoutCertain = @($lockoutRows | Where-Object { $_.Risk -eq 'excludes no enabled account' })
+    $settingParams = @{
+        Category         = 'Conditional Access'
+        Setting          = 'Administrator Lockout Risk in Block Policies'
+        CurrentValue     = if ($lockoutOpen.Count) { "$($lockoutOpen.Count) of $($lockoutRows.Count) policies that block all users from all apps exclude no emergency access account: " + (($lockoutOpen | ForEach-Object { "$($_.Policy) ($($_.Risk))" }) -join '; ') }
+                           else { "All $($lockoutRows.Count) policies that block all users from all apps exclude an emergency access account" }
+        RecommendedValue = 'Every block policy for all users and all apps excludes an emergency access account'
+        Status           = if ($lockoutCertain.Count) { 'Fail' } elseif ($lockoutOpen.Count) { 'Warning' } else { 'Pass' }
+        CheckId          = 'CA-LOCKOUT-001'
+        Remediation      = if ($lockoutOpen.Count) { 'Create two cloud-only emergency access accounts with a permanent Global Administrator role, then exclude them from each policy listed. Without them, one wrong location or condition can stop every administrator from signing in. Entra admin center > Protection > Conditional Access.' } else { 'No action needed.' }
+        Evidence         = [PSCustomObject]@{ Policies = @($lockoutRows) }
     }
     Add-Setting @settingParams
 }

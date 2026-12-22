@@ -20,7 +20,8 @@
         "CA-INTUNE-001",
         "CA-RISKPOLICY-001",
         "CA-ROLECOVERAGE-001",
-        "CA-SIGNIN-FREQ-001"
+        "CA-SIGNIN-FREQ-001",
+        "CA-LOCKOUT-001"
       ],
       "valueCategory": "Security",
       "estimatedEffort": "High",
@@ -229,7 +230,8 @@
         "INTUNE-MAA-001",
         "INTUNE-RBAC-001",
         "INTUNE-UPDATE-001",
-        "INTUNE-WIPEAUDIT-001"
+        "INTUNE-WIPEAUDIT-001",
+        "INTUNE-OSBUILD-001"
       ],
       "valueCategory": "Security",
       "estimatedEffort": "High",
@@ -405,7 +407,8 @@
         "EXO-OWA-001",
         "EXO-SHAREDMBX-001",
         "EXO-TRANSPORT-001",
-        "EXO-ADDINS-001"
+        "EXO-ADDINS-001",
+        "EXO-GROUPSENDER-001"
       ],
       "valueCategory": "Security",
       "estimatedEffort": "Medium",

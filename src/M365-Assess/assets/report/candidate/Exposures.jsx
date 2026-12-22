@@ -89,9 +89,9 @@ const ReportExposures = (() => {
     const enforced = new Set((listed || []).map(a => lower(a.upn)));
     const covered = policyCovered(f);
     const unregistered = r => /^false$/i.test(reg.get(lower(r.UserPrincipalName))?.IsMfaRegistered || '');
-    // Directory sync and Exchange health accounts are system accounts nobody signs in to.
-    const system = r => /^excluded$/i.test(reg.get(lower(r.UserPrincipalName))?.MfaScope || '') || /^healthmailbox/i.test(r.UserPrincipalName || '');
-    const people = enabled.filter(r => !system(r));
+    // Directory sync, Exchange health and Bookings accounts belong to nobody.
+    const system = ReportInventory.systemAccounts(f.model);
+    const people = enabled.filter(r => !system(r.UserPrincipalName));
     const open = people.filter(r => !covered.ids.has(lower(r.ObjectId)) && !enforced.has(lower(r.UserPrincipalName)));
     // Without the full per-user list, only accounts with no method are certain.
     const who = complete ? open : open.filter(unregistered);
@@ -125,7 +125,8 @@ const ReportExposures = (() => {
 
   function administrators(f) {
     if (!f.roles.rows) return null;
-    const admins = f.roles.rows.filter(r => /^global administrator$/i.test(r.RoleName) && /^user$/i.test(r.MemberType || 'User'));
+    const admins = f.roles.rows.filter(r => /^global administrator$/i.test(r.RoleName) && /^user$/i.test(r.MemberType || 'User') &&
+      !/^eligible$/i.test(r.AssignmentType || ''));
     if (!admins.length) return null;
     const users = new Map((f.users.rows || []).map(r => [lower(r.UserPrincipalName), r]));
     const idle = r => {

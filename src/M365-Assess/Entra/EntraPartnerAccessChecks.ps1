@@ -88,6 +88,40 @@ catch {
     Register-EvidenceGap @gapParams
 }
 
+# One entry per partner group: its name, the partner's domain, every role it holds and
+# whether it is a legacy delegated admin (DAP) group. DAP predates GDAP: the partner's
+# AdminAgents group gets Global Administrator with no end date (#1313).
+$partnerGroups = @()
+if (@($partnerRoleHolders).Count -gt 0) {
+    $partnerRoleNames = @{}
+    try {
+        $roleNameResp = Invoke-SafeGraphRequest -ExpectCollection -Method GET -Uri '/v1.0/roleManagement/directory/roleDefinitions?$select=id,displayName' -ErrorAction Stop
+        foreach ($definition in @($roleNameResp['value'] | Where-Object { $_ })) { $partnerRoleNames[[string]$definition['id']] = [string]$definition['displayName'] }
+    }
+    catch { Write-Verbose "Role names not readable, using role IDs: $_" }
+    $partnerGroups = @(foreach ($holder in @($partnerRoleHolders | Group-Object -Property { [string]$_['principalId'] })) {
+        $principal = $holder.Group[0]['principal']
+        $holderName = if ($principal -and $principal['displayName']) { [string]$principal['displayName'] } else { $holder.Name }
+        $roleIds = @($holder.Group | ForEach-Object { [string]$_['roleDefinitionId'] } | Select-Object -Unique)
+        [PSCustomObject]@{
+            Name            = $holderName
+            PartnerTenantId = [string]$holder.Group[0]['principalOrganizationId']
+            PartnerDomain   = if ($holderName -match '@\s*\(?([A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+)') { $Matches[1] } else { '' }
+            LegacyDap       = $holderName -match '^(AdminAgents|HelpdeskAgents)\b'
+            Tier0Roles      = @($roleIds | Where-Object { $partnerTier0Roles.ContainsKey($_) } | ForEach-Object { $partnerTier0Roles[$_] })
+            Roles           = @($roleIds | ForEach-Object { if ($partnerRoleNames[$_]) { $partnerRoleNames[$_] } elseif ($partnerTier0Roles[$_]) { $partnerTier0Roles[$_] } else { $_ } })
+        }
+    })
+}
+$legacyDapGroups = @($partnerGroups | Where-Object { $_.LegacyDap })
+$describePartnerGroup = {
+    param($group, $roles)
+    $kind = if ($group.LegacyDap) { 'legacy delegated admin group' } else { 'partner group' }
+    # The name of a legacy group already ends with the partner's domain.
+    $from = if (-not $group.PartnerDomain -and $group.PartnerTenantId) { " from tenant $($group.PartnerTenantId)" } else { '' }
+    "$($group.Name) ($kind$from): $($roles -join ', ')"
+}
+
 # Relationships a partner can still use: active, or approved and waiting to start
 $liveRelationships = @($gdapRelationships | Where-Object { $_ -and $_['status'] -in @('active', 'activating', 'approved', 'approvalPending') })
 $describeRelationship = {
@@ -106,29 +140,26 @@ if ($null -ne $gdapRelationships -or $null -ne $partnerRoleHolders) {
                 ForEach-Object { $partnerTier0Roles[[string]$_['roleDefinitionId']] } | Select-Object -Unique)
             if ($held.Count -gt 0) { "$(& $describeRelationship -relationship $relationship): $($held -join ', ')" }
         }
-        foreach ($holder in @($partnerRoleHolders | Where-Object { $_ } | Group-Object -Property { [string]$_['principalId'] })) {
-            $held = @($holder.Group | Where-Object { $partnerTier0Roles.ContainsKey([string]$_['roleDefinitionId']) } |
-                ForEach-Object { $partnerTier0Roles[[string]$_['roleDefinitionId']] } | Select-Object -Unique)
-            if ($held.Count -gt 0) {
-                $principal = $holder.Group[0]['principal']
-                $holderName = if ($principal -and $principal['displayName']) { $principal['displayName'] } else { $holder.Name }
-                "$holderName (partner group): $($held -join ', ')"
-            }
-        }
+        foreach ($group in @($partnerGroups | Where-Object { $_.Tier0Roles.Count -gt 0 })) { & $describePartnerGroup -group $group -roles $group.Tier0Roles }
     )
-    $partnerHolderCount = @($partnerRoleHolders | Where-Object { $_ } | ForEach-Object { [string]$_['principalId'] } | Select-Object -Unique).Count
+    $partnerGroupText = @($partnerGroups | ForEach-Object { & $describePartnerGroup -group $_ -roles $_.Roles }) -join '; '
     $settingParams = @{
         Category         = 'Partner Access'
         Setting          = 'Partner Access Excludes Tier-0 Roles'
         CurrentValue     = if ($tier0Grants.Count -gt 0) { "Partner access holds Tier-0 roles: $($tier0Grants -join '; ')" }
-                           elseif ($liveRelationships.Count -gt 0) { "None of $($liveRelationships.Count) active relationship(s) grant Tier-0 roles" }
-                           elseif ($partnerHolderCount -gt 0) { "Not confirmed: $partnerHolderCount partner group(s) hold directory roles, none of them Tier-0. The roles approved for the partner could not be read" }
+                           elseif ($legacyDapGroups.Count -gt 0) { "A partner has legacy delegated admin access, without Tier-0 roles: $partnerGroupText" }
+                           elseif ($liveRelationships.Count -gt 0) { "None of $($liveRelationships.Count) active relationship(s) grant Tier-0 roles$(if ($partnerGroups.Count) { ". Partner groups with directory roles: $partnerGroupText" })" }
+                           elseif ($partnerGroups.Count -gt 0) { "Not confirmed: $($partnerGroups.Count) partner group(s) hold directory roles, none of them Tier-0: $partnerGroupText. The roles approved for the partner could not be read" }
                            else { 'Not confirmed: no partner-held roles found, but the roles approved for partners could not be read' }
         RecommendedValue = 'No partner relationship grants Global, Privileged Role or Privileged Authentication Administrator'
-        Status           = if ($tier0Grants.Count -gt 0) { 'Fail' } elseif ($liveRelationships.Count -gt 0) { 'Pass' } else { 'Unknown' }
+        Status           = if ($tier0Grants.Count -gt 0) { 'Fail' } elseif ($legacyDapGroups.Count -gt 0) { 'Warning' } elseif ($liveRelationships.Count -gt 0) { 'Pass' } else { 'Unknown' }
         CheckId          = 'ENTRA-GDAP-001'
+        Evidence         = if ($partnerGroups.Count) { [PSCustomObject]@{ PartnerGroups = $partnerGroups } } else { $null }
         EvidenceSource   = '/v1.0/tenantRelationships/delegatedAdminRelationships, /beta/roleManagement/directory/roleAssignments'
         Remediation      = 'Ask the partner to replace the relationship with one that holds only the least-privileged roles the service needs (for example Helpdesk or Service Support Administrator), then end the old one. Microsoft 365 admin center > Settings > Partner relationships > select partner > Admin roles. Partners can request Tier-0 access as a separate, short-lived relationship when a task needs it.'
+    }
+    if ($legacyDapGroups.Count -gt 0) {
+        $settingParams['Remediation'] = 'Remove the legacy delegated admin access: Microsoft 365 admin center > Settings > Partner relationships > select partner > Remove roles. If the partner still needs access, ask for a GDAP relationship with an end date and only the roles the service needs.'
     }
     if ($settingParams['Status'] -eq 'Unknown') {
         $settingParams['Remediation'] = "$partnerConfirmStep > select partner > Admin roles, and check that no partner holds Global, Privileged Role or Privileged Authentication Administrator."
@@ -136,18 +167,19 @@ if ($null -ne $gdapRelationships -or $null -ne $partnerRoleHolders) {
     Add-Setting @settingParams
 }
 
-if ($null -ne $gdapRelationships) {
-    # ENTRA-GDAP-002
+if ($null -ne $gdapRelationships -or $legacyDapGroups.Count -gt 0) {
+    # ENTRA-GDAP-002. Legacy delegated admin access has no end date at all.
     $autoExtending = @($liveRelationships | Where-Object { $_['autoExtendDuration'] -and $_['autoExtendDuration'] -notin @('PT0S', 'P0D') } |
         ForEach-Object { "$(& $describeRelationship -relationship $_), extends by $($_['autoExtendDuration'])" })
     $settingParams = @{
         Category         = 'Partner Access'
         Setting          = 'Partner Access Does Not Auto-Extend'
-        CurrentValue     = if ($autoExtending.Count -gt 0) { "$($autoExtending.Count) of $($liveRelationships.Count) relationship(s) auto-extend: $($autoExtending -join '; ')" }
+        CurrentValue     = if ($legacyDapGroups.Count -gt 0) { "Legacy delegated admin access never ends: $(@($legacyDapGroups.Name) -join '; ')$(if ($autoExtending.Count) { ". $($autoExtending.Count) relationship(s) auto-extend: $($autoExtending -join '; ')" })" }
+                           elseif ($autoExtending.Count -gt 0) { "$($autoExtending.Count) of $($liveRelationships.Count) relationship(s) auto-extend: $($autoExtending -join '; ')" }
                            elseif ($liveRelationships.Count -gt 0) { "All $($liveRelationships.Count) active relationship(s) end on their set date" }
                            else { 'Not confirmed: the end dates of partner relationships could not be read' }
         RecommendedValue = 'Partner relationships end on a fixed date and are renewed deliberately'
-        Status           = if ($autoExtending.Count -gt 0) { 'Warning' } elseif ($liveRelationships.Count -gt 0) { 'Pass' } else { 'Unknown' }
+        Status           = if ($autoExtending.Count -gt 0 -or $legacyDapGroups.Count -gt 0) { 'Warning' } elseif ($liveRelationships.Count -gt 0) { 'Pass' } else { 'Unknown' }
         CheckId          = 'ENTRA-GDAP-002'
         EvidenceSource   = '/v1.0/tenantRelationships/delegatedAdminRelationships'
         Remediation      = 'Review each partner relationship before it renews. Ask the partner to turn off auto-extend, or end relationships you no longer use: Microsoft 365 admin center > Settings > Partner relationships > select partner > Remove roles.'

@@ -139,7 +139,8 @@ function Get-InactiveAppLabel {
     }
 }
 
-# Helper: the first ten entries for CurrentValue. Evidence holds the full list.
+# Helper: the first ten entries for CurrentValue. Evidence holds the full list, and
+# its AppIds let the report open the matching rows of 06b-Enterprise-Apps.csv (#1319).
 function Get-AppListText {
     param([string[]]$App)
     "$(@($App | Select-Object -First 10) -join '; ')$(if ($App.Count -gt 10) { "; and $($App.Count - 10) more" })"
@@ -510,6 +511,7 @@ try {
     $cutoffDate = (Get-Date).AddDays(-$signInInactiveDays)
     $inactiveWithCreds = @()
     $msInactiveWithCreds = @()
+    $inactiveAppIds = @()
 
     # Without the sign-in report the evidence gap registered at fetch time
     # turns this result into Unknown; the loop then finds nothing to judge.
@@ -520,7 +522,7 @@ try {
             # Microsoft manages the credentials on its own apps, so the tenant
             # has nothing to remove. They are listed in the evidence (#1283).
             if (Test-MicrosoftFirstPartyApp -ServicePrincipal $sp) { $msInactiveWithCreds += $label }
-            else { $inactiveWithCreds += $label }
+            else { $inactiveWithCreds += $label; $inactiveAppIds += $sp['appId'] }
         }
     }
 
@@ -536,7 +538,7 @@ try {
         Status           = $(if ($inactiveWithCreds.Count -eq 0) { 'Pass' } else { 'Fail' })
         CheckId          = 'ENTRA-ENTAPP-002'
         Remediation      = 'Review the following inactive apps and remove their credentials or disable them: Entra admin center > Enterprise applications > filter by last sign-in > remove secrets/certificates.'
-        Evidence         = [PSCustomObject]@{ Findings = @($inactiveWithCreds); Count = $inactiveWithCreds.Count; MicrosoftFirstParty = @($msInactiveWithCreds); MicrosoftFirstPartyCount = $msInactiveWithCreds.Count }
+        Evidence         = [PSCustomObject]@{ Findings = @($inactiveWithCreds); Count = $inactiveWithCreds.Count; AppIds = @($inactiveAppIds); MicrosoftFirstParty = @($msInactiveWithCreds); MicrosoftFirstPartyCount = $msInactiveWithCreds.Count }
     }
     if ($spSignInUnavailableCloud) {
         $settingParams['Status'] = 'NotApplicable'
@@ -590,10 +592,14 @@ try {
     # hold the same permissions by design are collected separately for Evidence (#1001).
     $foreignTier0 = @()
     $foreignTier1 = @()
+    $foreignTier0AppIds = @()
+    $foreignTier1AppIds = @()
     foreach ($sp in $thirdPartyForeignApps) {
         $hits = Get-SpTierPermissionFindings -ServicePrincipal $sp
         $foreignTier0 += $hits.Tier0
         $foreignTier1 += $hits.Tier1
+        if ($hits.Tier0.Count) { $foreignTier0AppIds += $sp['appId'] }
+        if ($hits.Tier1.Count) { $foreignTier1AppIds += $sp['appId'] }
     }
 
     $msFpTier0 = @()
@@ -615,7 +621,7 @@ try {
         Status           = $(if ($foreignTier0.Count -eq 0) { 'Pass' } else { 'Fail' })
         CheckId          = 'ENTRA-ENTAPP-003'
         Remediation      = 'Entra admin center > Enterprise applications > review third-party apps with Tier 0 permissions. These permissions have documented attack paths to Global Administrator. Remove or replace with least-privilege alternatives. Microsoft first-party apps are listed separately in the evidence and are expected to hold these permissions.'
-        Evidence         = [PSCustomObject]@{ Findings = @($foreignTier0); Count = $foreignTier0.Count; MicrosoftFirstParty = @($msFpTier0); MicrosoftFirstPartyCount = $msFpTier0.Count }
+        Evidence         = [PSCustomObject]@{ Findings = @($foreignTier0); Count = $foreignTier0.Count; AppIds = @($foreignTier0AppIds); MicrosoftFirstParty = @($msFpTier0); MicrosoftFirstPartyCount = $msFpTier0.Count }
     }
     Add-Setting @settingParams
 
@@ -630,7 +636,7 @@ try {
         Status           = $(if ($foreignTier1.Count -eq 0) { 'Pass' } else { 'Warning' })
         CheckId          = 'ENTRA-ENTAPP-011'
         Remediation      = 'Entra admin center > Enterprise applications > review third-party apps with broad data access (Mail.ReadWrite, Files.ReadWrite.All, etc.). Scope to least-privilege or remove. Microsoft first-party apps are listed separately in the evidence.'
-        Evidence         = [PSCustomObject]@{ Findings = @($foreignTier1); Count = $foreignTier1.Count; MicrosoftFirstParty = @($msFpTier1); MicrosoftFirstPartyCount = $msFpTier1.Count }
+        Evidence         = [PSCustomObject]@{ Findings = @($foreignTier1); Count = $foreignTier1.Count; AppIds = @($foreignTier1AppIds); MicrosoftFirstParty = @($msFpTier1); MicrosoftFirstPartyCount = $msFpTier1.Count }
     }
     Add-Setting @settingParams
 }
@@ -645,12 +651,13 @@ try {
     Write-Verbose "Checking foreign apps with dangerous delegated permissions..."
     # Third-party apps drive Pass/Fail; Microsoft first-party apps are reported separately (#1001)
     $foreignDangerousDelegated = @()
+    $delegatedAppIds = @()
     $msFpDelegated = @()
     foreach ($sp in $thirdPartyForeignApps) {
         foreach ($grant in (Get-SpOAuth2Grants -SpId $sp['id'])) {
             $scopes = @(if ($grant['scope']) { $grant['scope'] -split '\s+' } else { @() })
             foreach ($scope in $scopes) {
-                if ($scope -in $dangerousDelegatedPermissions) { $foreignDangerousDelegated += "$($sp['displayName']): $scope" }
+                if ($scope -in $dangerousDelegatedPermissions) { $foreignDangerousDelegated += "$($sp['displayName']): $scope"; $delegatedAppIds += $sp['appId'] }
             }
         }
     }
@@ -673,7 +680,7 @@ try {
         Status           = $(if ($foreignDangerousDelegated.Count -eq 0) { 'Pass' } else { 'Fail' })
         CheckId          = 'ENTRA-ENTAPP-004'
         Remediation      = 'Entra admin center > Enterprise applications > review third-party apps with high-privilege delegated permissions. Revoke admin consent or remove the app. Microsoft first-party apps are listed separately in the evidence.'
-        Evidence         = [PSCustomObject]@{ Findings = @($foreignDangerousDelegated); Count = $foreignDangerousDelegated.Count; MicrosoftFirstParty = @($msFpDelegated); MicrosoftFirstPartyCount = $msFpDelegated.Count }
+        Evidence         = [PSCustomObject]@{ Findings = @($foreignDangerousDelegated); Count = $foreignDangerousDelegated.Count; AppIds = @($delegatedAppIds | Select-Object -Unique); MicrosoftFirstParty = @($msFpDelegated); MicrosoftFirstPartyCount = $msFpDelegated.Count }
     }
     Add-Setting @settingParams
 }
@@ -688,6 +695,7 @@ try {
     Write-Verbose "Checking foreign apps with directory roles..."
     # Third-party apps drive Pass/Fail; Microsoft first-party apps are reported separately (#1001)
     $foreignWithRoles = @()
+    $foreignRoleAppIds = @()
     $msFpWithRoles = @()
     $assessmentAppWithRoles = @()
     foreach ($sp in $thirdPartyForeignApps) {
@@ -698,6 +706,7 @@ try {
             }
             else {
                 $foreignWithRoles += $entry
+                $foreignRoleAppIds += $sp['appId']
             }
         }
     }
@@ -718,7 +727,7 @@ try {
         Status           = $(if ($foreignWithRoles.Count -eq 0) { 'Pass' } else { 'Fail' })
         CheckId          = 'ENTRA-ENTAPP-005'
         Remediation      = 'Entra admin center > Roles and administrators > review roles assigned to third-party service principals. Remove role assignments from untrusted external apps. Microsoft first-party apps are listed separately in the evidence.'
-        Evidence         = [PSCustomObject]@{ Findings = @($foreignWithRoles); Count = $foreignWithRoles.Count; MicrosoftFirstParty = @($msFpWithRoles); MicrosoftFirstPartyCount = $msFpWithRoles.Count; AssessmentApp = @($assessmentAppWithRoles) }
+        Evidence         = [PSCustomObject]@{ Findings = @($foreignWithRoles); Count = $foreignWithRoles.Count; AppIds = @($foreignRoleAppIds); MicrosoftFirstParty = @($msFpWithRoles); MicrosoftFirstPartyCount = $msFpWithRoles.Count; AssessmentApp = @($assessmentAppWithRoles) }
     }
     Add-Setting @settingParams
 }
@@ -732,11 +741,13 @@ catch {
 try {
     Write-Verbose "Checking apps with excessive permissions..."
     $excessivePerms = @()
+    $excessiveAppIds = @()
 
     foreach ($sp in $regularApps | Where-Object { $_['accountEnabled'] -eq $true }) {
         $appRoles = @(Get-SpAppRoleAssignments -SpId $sp['id'])
         if ($appRoles.Count -gt 10) {
             $excessivePerms += "$($sp['displayName']) ($($appRoles.Count) permissions)"
+            $excessiveAppIds += $sp['appId']
         }
     }
 
@@ -748,6 +759,7 @@ try {
         Status           = $(if ($excessivePerms.Count -eq 0) { 'Pass' } else { 'Warning' })
         CheckId          = 'ENTRA-ENTAPP-006'
         Remediation      = 'Review apps with > 10 application permissions. Remove unnecessary permissions to follow least-privilege. Entra admin center > App registrations > [app] > API permissions.'
+        Evidence         = [PSCustomObject]@{ Findings = @($excessivePerms); Count = $excessivePerms.Count; AppIds = @($excessiveAppIds) }
     }
     Add-Setting @settingParams
 }
@@ -805,6 +817,7 @@ catch {
 try {
     Write-Verbose "Checking managed identity application permissions..."
     $miDangerousPerms = @()
+    $miDangerousAppIds = @()
 
     foreach ($mi in $managedIdentities) {
         $appRoles = @(Get-SpAppRoleAssignments -SpId $mi['id'])
@@ -814,6 +827,7 @@ try {
                 $permName = $graphPermissionMap[$permId].Name
                 if ($permName -in $dangerousAppPermissions) {
                     $miDangerousPerms += "$($mi['displayName']): $permName"
+                    $miDangerousAppIds += $mi['appId']
                 }
             }
         }
@@ -827,6 +841,7 @@ try {
         Status           = $(if ($miDangerousPerms.Count -eq 0) { 'Pass' } else { 'Fail' })
         CheckId          = 'ENTRA-ENTAPP-008'
         Remediation      = 'Review managed identity permissions. Use narrower permissions (e.g., Mail.Read instead of Mail.ReadWrite). Azure portal > Managed Identity > API permissions.'
+        Evidence         = [PSCustomObject]@{ Findings = @($miDangerousPerms); Count = $miDangerousPerms.Count; AppIds = @($miDangerousAppIds | Select-Object -Unique) }
     }
     Add-Setting @settingParams
 }
@@ -840,11 +855,13 @@ catch {
 try {
     Write-Verbose "Checking managed identity directory roles..."
     $miWithRoles = @()
+    $miRoleAppIds = @()
 
     foreach ($mi in $managedIdentities) {
         if ($spRoleAssignments.ContainsKey($mi['id'])) {
             $roles = $spRoleAssignments[$mi['id']]
             $miWithRoles += "$($mi['displayName']) ($($roles.Count) role(s))"
+            $miRoleAppIds += $mi['appId']
         }
     }
 
@@ -856,6 +873,7 @@ try {
         Status           = $(if ($miWithRoles.Count -eq 0) { 'Pass' } else { 'Warning' })
         CheckId          = 'ENTRA-ENTAPP-009'
         Remediation      = 'Review managed identities with directory roles. Use Graph API permissions instead of directory roles where possible. Entra admin center > Roles and administrators.'
+        Evidence         = [PSCustomObject]@{ Findings = @($miWithRoles); Count = $miWithRoles.Count; AppIds = @($miRoleAppIds) }
     }
     Add-Setting @settingParams
 }
@@ -869,6 +887,7 @@ catch {
 try {
     Write-Verbose "Checking internal apps with Tier 0 application permissions..."
     $internalTier0 = @()
+    $internalTier0AppIds = @()
 
     $internalApps = @($allServicePrincipals | Where-Object {
         $_['appOwnerOrganizationId'] -eq $tenantId -and
@@ -883,6 +902,7 @@ try {
                 $permName = $graphPermissionMap[$permId].Name
                 if ($permName -in $tier0AppPermissions) {
                     $internalTier0 += "$($sp['displayName']): $permName"
+                    $internalTier0AppIds += $sp['appId']
                 }
             }
         }
@@ -896,6 +916,7 @@ try {
         Status           = $(if ($internalTier0.Count -eq 0) { 'Pass' } else { 'Warning' })
         CheckId          = 'ENTRA-ENTAPP-010'
         Remediation      = 'Entra admin center > App registrations > review internal apps with Tier 0 permissions. Each has a documented path to Global Administrator. Replace with narrower permissions or use managed identities where possible.'
+        Evidence         = [PSCustomObject]@{ Findings = @($internalTier0); Count = $internalTier0.Count; AppIds = @($internalTier0AppIds | Select-Object -Unique) }
     }
     Add-Setting @settingParams
 }
@@ -1221,6 +1242,7 @@ try {
     $cutoffDate = (Get-Date).AddDays(-$signInInactiveDays)
     $unusedPrivileged = @()
     $msUnusedPrivileged = @()
+    $unusedAppIds = @()
 
     foreach ($sp in $regularApps) {
         $appRoles = @(Get-SpAppRoleAssignments -SpId $sp['id'])
@@ -1242,7 +1264,7 @@ try {
         $label = Get-InactiveAppLabel -ServicePrincipal $sp -SignInByAppId $spSignInByAppId -Cutoff $cutoffDate
         if (-not $label) { continue }
         if (Test-MicrosoftFirstPartyApp -ServicePrincipal $sp) { $msUnusedPrivileged += $label }
-        else { $unusedPrivileged += $label }
+        else { $unusedPrivileged += $label; $unusedAppIds += $sp['appId'] }
     }
 
     $unusedCurrent = if ($unusedPrivileged.Count -eq 0) { "No Tier 0 app has gone $signInInactiveDays days without a sign-in" }
@@ -1257,7 +1279,7 @@ try {
         Status           = $(if ($unusedPrivileged.Count -eq 0) { 'Pass' } else { 'Warning' })
         CheckId          = 'ENTRA-ENTAPP-019'
         Remediation      = 'Review apps with Tier 0 permissions that have not signed in for 90 days. Remove permissions that are no longer needed, or disable the app. Entra admin center > Enterprise applications > Sign-in logs.'
-        Evidence         = [PSCustomObject]@{ Findings = @($unusedPrivileged); Count = $unusedPrivileged.Count; MicrosoftFirstParty = @($msUnusedPrivileged); MicrosoftFirstPartyCount = $msUnusedPrivileged.Count }
+        Evidence         = [PSCustomObject]@{ Findings = @($unusedPrivileged); Count = $unusedPrivileged.Count; AppIds = @($unusedAppIds); MicrosoftFirstParty = @($msUnusedPrivileged); MicrosoftFirstPartyCount = $msUnusedPrivileged.Count }
     }
     if ($spSignInUnavailableCloud) {
         $settingParams['Status'] = 'NotApplicable'

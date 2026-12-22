@@ -1,0 +1,21 @@
+{
+  "description": "End of servicing dates for Windows client releases, by OS build. Used by INTUNE-OSBUILD-001. homePro covers Home and Pro. enterprise covers Enterprise and Education. ltsc covers Enterprise LTSC. Add a row when Microsoft ships a release, and update reviewed.",
+  "sources": [
+    "https://learn.microsoft.com/windows/release-health/windows11-release-information",
+    "https://learn.microsoft.com/windows/release-health/supported-versions-windows-client"
+  ],
+  "reviewed": "2026-12-22",
+  "releases": [
+    { "build": 26300, "name": "Windows 11 26H2", "homePro": "2028-10-10", "enterprise": "2029-10-09" },
+    { "build": 28000, "name": "Windows 11 26H1", "homePro": "2028-03-14", "enterprise": "2029-03-13" },
+    { "build": 26200, "name": "Windows 11 25H2", "homePro": "2027-10-12", "enterprise": "2028-10-10" },
+    { "build": 26100, "name": "Windows 11 24H2", "homePro": "2026-10-13", "enterprise": "2027-10-12", "ltsc": "2029-10-09" },
+    { "build": 22631, "name": "Windows 11 23H2", "homePro": "2025-11-11", "enterprise": "2026-11-10" },
+    { "build": 22621, "name": "Windows 11 22H2", "homePro": "2024-10-08", "enterprise": "2025-10-14" },
+    { "build": 22000, "name": "Windows 11 21H2", "homePro": "2023-10-10", "enterprise": "2024-10-08" },
+    { "build": 19045, "name": "Windows 10 22H2", "homePro": "2025-10-14", "enterprise": "2025-10-14" },
+    { "build": 19044, "name": "Windows 10 21H2", "homePro": "2023-06-13", "enterprise": "2024-06-11", "ltsc": "2027-01-12" },
+    { "build": 17763, "name": "Windows 10 1809", "homePro": "2020-11-10", "enterprise": "2021-05-11", "ltsc": "2029-01-09" },
+    { "build": 14393, "name": "Windows 10 1607", "homePro": "2018-04-10", "enterprise": "2019-04-09", "ltsc": "2026-10-13" }
+  ]
+}

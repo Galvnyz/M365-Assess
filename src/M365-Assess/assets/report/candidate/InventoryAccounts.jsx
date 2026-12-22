@@ -49,9 +49,11 @@ const ReportAccounts = (() => {
   function build(model) {
     const read = file => ReportInventory.records(model, ReportInventory.source(model, file)).rows;
     const mfa = index(read('03-MFA-Report.csv'), r => [lower(r.UserPrincipalName)], r => r);
-    const roles = index(read('04-Admin-Roles.csv'), r => ['id:' + lower(r.MemberId), 'upn:' + lower(r.MemberUPN)], r => r.RoleName);
+    const roles = index(read('04-Admin-Roles.csv'), r => ['id:' + lower(r.MemberId), 'upn:' + lower(r.MemberUPN)],
+      r => r.RoleName && r.RoleName + (/^eligible$/i.test(r.AssignmentType || '') ? ' (eligible)' : ''));
     const devices = index(read('13-Device-Summary.csv'), r => [lower(r.UserPrincipalName)], r => r);
     const mfaKnown = mfa.size > 0;
+    const system = ReportInventory.systemAccounts(model);
     const asOf = ReportInventory.asOf(model);
     return rows => rows.map(row => {
       const upn = lower(row.UserPrincipalName);
@@ -70,6 +72,7 @@ const ReportAccounts = (() => {
         $mfa: !mfaKnown ? 'Not loaded' : !m ? 'No record' :
           /^true$/i.test(m.IsMfaRegistered) ? 'Registered' : /^false$/i.test(m.IsMfaRegistered) ? 'Not registered' : 'Unknown',
         $mfaRow: m || null,
+        $system: ReportInventory.yes(row.AccountEnabled) ? system(row.UserPrincipalName) : '',
         $roles: assigned,
         $devices: devices.get(upn) || [],
         $guestOrg: guestOrg(row),
@@ -102,8 +105,10 @@ const ReportAccounts = (() => {
       ['disabledClean', 'Disabled, fully cleaned up', r => !r.$enabled && !r.$roles.length && !r.$devices.length &&
         !(ReportInventory.num(r.LicenseCount) > 0), 'Disabled account with no licenses, admin roles or managed devices.', false, 'info'],
       ['admins', 'Admin roles', r => r.$roles.length > 0, 'Account with at least one directory role.', false],
-      ['noMfa', 'Member without MFA', r => r.$enabled && member(r) && r.$mfa === 'Not registered',
+      ['noMfa', 'Member without MFA', r => r.$enabled && member(r) && !r.$system && r.$mfa === 'Not registered',
         'Enabled member account with no registered MFA method.', false],
+      ['system', 'System account', r => !!r.$system,
+        'Enabled account that belongs to no person: directory sync, an Exchange system mailbox or a Bookings calendar. It cannot register MFA, so check that nobody can sign in with it.', false],
       ['unlicensed', 'Unlicensed member', r => r.$enabled && member(r) && ReportInventory.num(r.LicenseCount) === 0,
         'Often a service, shared or resource account. Confirm it has an owner.', false],
       ['guests', 'Guests', r => /^guest$/i.test(r.UserType), 'External guest account.', false],
@@ -130,6 +135,7 @@ function AccountDetail({row, reviews, save, flags}) {
   return <div className="inv-account">
     {!!hits.length && <ul className="inv-reasons">{hits.map(([id, label,, why]) => <li key={id}><strong>{label}.</strong> {why}</li>)}</ul>}
     <AssessmentFields values={{
+      'System account': row.$system || undefined,
       'Admin roles': row.$roles.join(', ') || 'None',
       'MFA': row.$mfa + (m?.MfaStrength ? ' · ' + m.MfaStrength : ''),
       'Registered methods': m?.MethodsRegistered,
@@ -274,6 +280,7 @@ function InventoryAccounts({model, route, navigate, set, overrides, updateWork, 
         {band('Access', count(rows.length, 'account'), <>
           {tile('adminNoMfa', 'Admins without MFA', 'critical', {needs:['03-MFA-Report.csv', '04-Admin-Roles.csv']})}
           {tile('noMfa', 'Members without MFA', undefined, {needs:['03-MFA-Report.csv']})}
+          {tile('system', 'System accounts', undefined, {note:'Sync, Exchange health, Bookings'})}
           {tile('admins', 'Hold admin roles', undefined, {needs:['04-Admin-Roles.csv']})}
           {tile('unlicensed', 'Unlicensed members')}
           {tile('guests', 'Guests')}

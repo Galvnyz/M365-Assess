@@ -75500,6 +75500,93 @@
         "rationale": "Sharing an app with everyone exposes it, and any data its connections reach, to every user in the tenant.",
         "scfWeighting": 5
       }
+    },
+    {
+      "checkId": "CA-LOCKOUT-001",
+      "name": "Block policies for all users exclude an emergency access account",
+      "category": "LOCKOUT",
+      "collector": "CAEvaluator",
+      "hasAutomatedCheck": true,
+      "licensing": {
+        "minimum": "E3"
+      },
+      "frameworks": {
+        "nist-800-53": {
+          "controlId": "AC-2;CP-2;CP-10"
+        },
+        "iso-27001": {
+          "controlId": "5.15;5.29"
+        },
+        "nist-csf": {
+          "controlId": "PR.AA-05;PR.IR-03"
+        },
+        "soc2": {
+          "controlId": "A1.2;CC6.1"
+        }
+      },
+      "impactRating": {
+        "severity": "High",
+        "rationale": "One wrong country, network or condition in a policy that blocks everyone stops every administrator from signing in, and nobody in the tenant can undo it.",
+        "scfWeighting": 8
+      }
+    },
+    {
+      "checkId": "EXO-GROUPSENDER-001",
+      "name": "Ensure large and all-staff mailing lists do not accept mail from outside senders",
+      "category": "GROUPSENDER",
+      "collector": "ExchangeOnline",
+      "hasAutomatedCheck": true,
+      "licensing": {
+        "minimum": "E3"
+      },
+      "frameworks": {
+        "nist-800-53": {
+          "controlId": "SC-7;SI-8;AC-4"
+        },
+        "iso-27001": {
+          "controlId": "5.14;8.23"
+        },
+        "nist-csf": {
+          "controlId": "PR.DS-02;PR.IR-01"
+        },
+        "soc2": {
+          "controlId": "CC6.6"
+        }
+      },
+      "impactRating": {
+        "severity": "Medium",
+        "rationale": "One message from outside reaches every member of an open list, which makes phishing the whole organization cheap and hard to contain.",
+        "scfWeighting": 5
+      }
+    },
+    {
+      "checkId": "INTUNE-OSBUILD-001",
+      "name": "Ensure managed Windows devices run a release that still gets security updates",
+      "category": "OSBUILD",
+      "collector": "Intune",
+      "hasAutomatedCheck": true,
+      "licensing": {
+        "minimum": "E3"
+      },
+      "frameworks": {
+        "nist-800-53": {
+          "controlId": "SI-2;SA-22;CM-8"
+        },
+        "iso-27001": {
+          "controlId": "8.8;8.19"
+        },
+        "nist-csf": {
+          "controlId": "PR.PS-02;ID.AM-08"
+        },
+        "soc2": {
+          "controlId": "CC7.1"
+        }
+      },
+      "impactRating": {
+        "severity": "High",
+        "rationale": "A release past end of servicing gets no security fixes, so every flaw found after that date stays open on the device.",
+        "scfWeighting": 8
+      }
     }
   ]
 }

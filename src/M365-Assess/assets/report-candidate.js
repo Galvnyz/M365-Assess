@@ -9983,7 +9983,7 @@ const ReportEvidence = (() => {
     }] : []);
   }
   function related(sources) {
-    const roles = records(sources, '04-Admin-Roles.csv').filter(r => r.data.RoleName === 'Global Administrator');
+    const roles = records(sources, '04-Admin-Roles.csv').filter(r => r.data.RoleName === 'Global Administrator' && r.data.AssignmentType !== 'Eligible');
     const mfa = records(sources, '03-MFA-Report.csv');
     const id = r => normalize(r.data.MemberId || r.data.UserId || r.data.ObjectId || r.data.Id);
     const upn = r => normalize(r.data.UserPrincipalName || r.data.MemberUPN);
@@ -10041,6 +10041,22 @@ const ReportEvidence = (() => {
       } : null
     };
   }
+  // The inventory records of the apps an app check names. Matched on application ID, never on the name.
+  function apps(row, model) {
+    if (typeof ReportInventory === 'undefined' || !/^ENTRA-ENTAPP-/.test(row.checkId)) return null;
+    const ids = new Set([].concat(decode(row.evidence?.raw)?.AppIds || []).map(normalize).filter(Boolean));
+    if (!ids.size) return null;
+    const rows = ReportInventory.records(model, ReportInventory.source(model, '06b-Enterprise-Apps.csv')).rows || [];
+    const ordinals = rows.filter(r => ids.has(normalize(r.AppId))).map(r => r.$ordinal);
+    return ordinals.length ? {
+      tab: 'enterprise-apps',
+      focus: {
+        ordinals,
+        title: row.setting,
+        from: 'From a finding'
+      }
+    } : null;
+  }
   return {
     details,
     grants,
@@ -10048,7 +10064,8 @@ const ReportEvidence = (() => {
     present,
     related,
     caReview,
-    notCollected
+    notCollected,
+    apps
   };
 })();
 function CaExclusionEvidence({
@@ -10148,6 +10165,7 @@ function RecordedEvidence({
     list
   } = ReportEvidence.details(row);
   const review = ReportEvidence.caReview(row);
+  const apps = useMemo(() => ReportEvidence.apps(row, model), [row, model]);
   const admin = /^ENTRA-ADMIN-004(?:\.\d+)?$/.test(row.checkId);
   const related = useMemo(() => {
     if (!admin) return [];
@@ -10183,7 +10201,11 @@ function RecordedEvidence({
     pairs: fields
   })), hasGuide && /*#__PURE__*/React.createElement("section", {
     className: "ex-note"
-  }, /*#__PURE__*/React.createElement("h3", null, "How this check works"), /*#__PURE__*/React.createElement("p", null, admin ? 'The collector checks Global Administrators against Microsoft Graph registration records for MFA and phishing-resistant methods.' : 'The collector checks service principals owned by the tenant, excluding managed identities. It resolves app role assignments and compares them with the Tier 0 permission list.'), /*#__PURE__*/React.createElement("small", null, "Check design from ", admin ? 'EntraAdminRoleChecks.ps1' : 'Get-EntAppSecurityConfig.ps1', " at 95c3f19. This run omitted the source and method.")), source && /*#__PURE__*/React.createElement("section", null, /*#__PURE__*/React.createElement("h3", null, "Source record"), /*#__PURE__*/React.createElement("button", {
+  }, /*#__PURE__*/React.createElement("h3", null, "How this check works"), /*#__PURE__*/React.createElement("p", null, admin ? 'The collector checks Global Administrators against Microsoft Graph registration records for MFA and phishing-resistant methods.' : 'The collector checks service principals owned by the tenant, excluding managed identities. It resolves app role assignments and compares them with the Tier 0 permission list.'), /*#__PURE__*/React.createElement("small", null, "Check design from ", admin ? 'EntraAdminRoleChecks.ps1' : 'Get-EntAppSecurityConfig.ps1', " at 95c3f19. This run omitted the source and method.")), apps && /*#__PURE__*/React.createElement("section", null, /*#__PURE__*/React.createElement("h3", null, "Apps in this result"), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "shell-link",
+    onClick: () => navigate('inventory', apps)
+  }, "Show ", apps.focus.ordinals.length === 1 ? 'this app' : 'these ' + apps.focus.ordinals.length + ' apps', " in Inventory →")), source && /*#__PURE__*/React.createElement("section", null, /*#__PURE__*/React.createElement("h3", null, "Source record"), /*#__PURE__*/React.createElement("button", {
     type: "button",
     className: "shell-link",
     onClick: () => go(source)
@@ -11264,9 +11286,9 @@ const ReportExposures = (() => {
     const enforced = new Set((listed || []).map(a => lower(a.upn)));
     const covered = policyCovered(f);
     const unregistered = r => /^false$/i.test(reg.get(lower(r.UserPrincipalName))?.IsMfaRegistered || '');
-    // Directory sync and Exchange health accounts are system accounts nobody signs in to.
-    const system = r => /^excluded$/i.test(reg.get(lower(r.UserPrincipalName))?.MfaScope || '') || /^healthmailbox/i.test(r.UserPrincipalName || '');
-    const people = enabled.filter(r => !system(r));
+    // Directory sync, Exchange health and Bookings accounts belong to nobody.
+    const system = ReportInventory.systemAccounts(f.model);
+    const people = enabled.filter(r => !system(r.UserPrincipalName));
     const open = people.filter(r => !covered.ids.has(lower(r.ObjectId)) && !enforced.has(lower(r.UserPrincipalName)));
     // Without the full per-user list, only accounts with no method are certain.
     const who = complete ? open : open.filter(unregistered);
@@ -11298,7 +11320,7 @@ const ReportExposures = (() => {
   }
   function administrators(f) {
     if (!f.roles.rows) return null;
-    const admins = f.roles.rows.filter(r => /^global administrator$/i.test(r.RoleName) && /^user$/i.test(r.MemberType || 'User'));
+    const admins = f.roles.rows.filter(r => /^global administrator$/i.test(r.RoleName) && /^user$/i.test(r.MemberType || 'User') && !/^eligible$/i.test(r.AssignmentType || ''));
     if (!admins.length) return null;
     const users = new Map((f.users.rows || []).map(r => [lower(r.UserPrincipalName), r]));
     const idle = r => {
@@ -12064,6 +12086,16 @@ const ReportInventory = (() => {
       })
     };
   }
+  // Why an account belongs to no person: directory sync, an Exchange system mailbox or a
+  // Bookings calendar. Entra can't identify a Bookings account, so that needs the mailbox list.
+  function systemAccounts(model) {
+    const lower = v => ReportAssessment.text(v).trim().toLowerCase();
+    const read = file => records(model, source(model, file)).rows || [];
+    const known = new Map();
+    for (const r of read('28-Mailbox-Inventory.csv')) if (/^schedulingmailbox$/i.test(r.RecipientTypeDetails)) for (const name of [r.UserPrincipalName, r.PrimarySmtpAddress]) if (name) known.set(lower(name), 'Bookings scheduling mailbox');
+    for (const r of read('03-MFA-Report.csv')) if (/^excluded$/i.test(r.MfaScope)) known.set(lower(r.UserPrincipalName), r.MfaScopeReason || 'Cannot do MFA');
+    return upn => known.get(lower(upn)) || (/^healthmailbox/i.test(upn || '') ? 'Exchange health mailbox' : '');
+  }
   function compare(type) {
     if (type === 'date') return (a, b) => (time(a) ?? -Infinity) - (time(b) ?? -Infinity);
     if (type === 'number') return (a, b) => (num(a) ?? -Infinity) - (num(b) ?? -Infinity);
@@ -12084,6 +12116,7 @@ const ReportInventory = (() => {
     asOf,
     source,
     records,
+    systemAccounts,
     compare,
     value,
     shown,
@@ -12159,13 +12192,36 @@ const inventoryDatasets = [{
   facets: ['SignInAudience'],
   signals: () => [['expired', 'Expired credentials', r => ReportInventory.num(r.ExpiredCredentials) > 0], ['secrets', 'Uses client secrets', r => ReportInventory.num(r.PasswordCredentialCount) > 0], ['multitenant', 'Multitenant', r => r.SignInAudience && !/^AzureADMyOrg$/i.test(r.SignInAudience)]]
 }, {
+  id: 'enterprise-apps',
+  label: 'Enterprise apps',
+  file: '06b-Enterprise-Apps.csv',
+  section: 'Identity',
+  columns: [['DisplayName', 'Application'], ['Origin', 'Published by'], ['VerifiedPublisher', 'Verified publisher'], ['PermissionTier', 'Highest access'], {
+    key: '$permissions',
+    label: 'App permissions',
+    type: 'number',
+    value: r => String((r.ApplicationPermissions || '').split(';').filter(p => p.trim()).length)
+  }, ['ApplicationPermissions', 'Permission names', 'text', 'hidden'], ['DirectoryRoles', 'Directory roles'], ['DelegatedPermissions', 'Delegated permissions', 'text', 'hidden'], ['UserConsents', 'User consents', 'number', 'hidden'], ['CreatedDateTime', 'Added', 'date'], ['FirstGrantDateTime', 'First permission', 'date'], {
+    key: 'LastSignInDateTime',
+    label: 'Last sign-in',
+    type: 'date',
+    sortValue: r => r.LastSignInDateTime,
+    value: r => r.LastSignInDateTime ? ReportInventory.date(r.LastSignInDateTime) : /^available$/i.test(r.SignInDataStatus) ? 'None recorded' : 'Not collected'
+  }, ['Enabled', 'Enabled'], ['AppId', 'Application ID', 'text', 'hidden'], ['PublisherTenantId', 'Publisher tenant ID', 'text', 'hidden']],
+  facets: ['Origin', 'PermissionTier', 'Enabled'],
+  signals: model => {
+    const outside = r => /^outside publisher$/i.test(r.Origin) && !ReportInventory.yes(r.IsAssessmentApp);
+    const strong = r => /^tier [01]$/i.test(r.PermissionTier) || !!r.DirectoryRoles;
+    return [['outside', 'From outside publishers', outside], ['strong', 'Outside, with high access', r => outside(r) && strong(r)], ['unverified', 'Outside, not verified', r => outside(r) && !r.VerifiedPublisher], ['unused', 'High access, no sign-in in 90 days', r => !/^microsoft$/i.test(r.Origin) && strong(r) && /^available$/i.test(r.SignInDataStatus) && (!r.LastSignInDateTime || inventoryDays(model, 90)(r.LastSignInDateTime))]];
+  }
+}, {
   id: 'roles',
   label: 'Admin roles',
   file: '04-Admin-Roles.csv',
   section: 'Identity',
-  columns: [['RoleName', 'Role'], ['MemberDisplayName', 'Member'], ['MemberUPN', 'Account'], ['MemberType', 'Member type'], ['OnPremisesSyncEnabled', 'Synced']],
-  facets: ['RoleName', 'MemberType'],
-  signals: () => [['synced', 'Synced from on-premises', r => ReportInventory.yes(r.OnPremisesSyncEnabled)], ['nonuser', 'Group or service principal', r => r.MemberType && !/^user$/i.test(r.MemberType)]]
+  columns: [['RoleName', 'Role'], ['MemberDisplayName', 'Member'], ['MemberUPN', 'Account'], ['MemberType', 'Member type'], ['AssignmentType', 'Assignment'], ['Scope', 'Scope'], ['OnPremisesSyncEnabled', 'Synced'], ['HomeTenantId', 'Partner tenant ID']],
+  facets: ['RoleName', 'MemberType', 'AssignmentType'],
+  signals: () => [['synced', 'Synced from on-premises', r => ReportInventory.yes(r.OnPremisesSyncEnabled)], ['nonuser', 'Group or service principal', r => r.MemberType && !/^user$/i.test(r.MemberType)], ['partner', 'Partner in another tenant', r => /^partnergroup$/i.test(r.MemberType)]]
 }, {
   id: 'licenses',
   label: 'Licenses',
@@ -12502,7 +12558,7 @@ function InventoryFocus({
     className: "card inv-focus"
   }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
     className: "eyebrow"
-  }, "From the Briefing"), /*#__PURE__*/React.createElement("h2", null, focus.title), /*#__PURE__*/React.createElement("p", null, "Showing ", wanted.length.toLocaleString(), " of ", rows.length.toLocaleString(), " records in ", set.label, ".")), /*#__PURE__*/React.createElement("button", {
+  }, focus.from || 'From the Briefing'), /*#__PURE__*/React.createElement("h2", null, focus.title), /*#__PURE__*/React.createElement("p", null, "Showing ", wanted.length.toLocaleString(), " of ", rows.length.toLocaleString(), " records in ", set.label, ".")), /*#__PURE__*/React.createElement("button", {
     className: "btn",
     onClick: () => navigate('inventory', {
       tab: set.id
@@ -12709,9 +12765,10 @@ const ReportAccounts = (() => {
   function build(model) {
     const read = file => ReportInventory.records(model, ReportInventory.source(model, file)).rows;
     const mfa = index(read('03-MFA-Report.csv'), r => [lower(r.UserPrincipalName)], r => r);
-    const roles = index(read('04-Admin-Roles.csv'), r => ['id:' + lower(r.MemberId), 'upn:' + lower(r.MemberUPN)], r => r.RoleName);
+    const roles = index(read('04-Admin-Roles.csv'), r => ['id:' + lower(r.MemberId), 'upn:' + lower(r.MemberUPN)], r => r.RoleName && r.RoleName + (/^eligible$/i.test(r.AssignmentType || '') ? ' (eligible)' : ''));
     const devices = index(read('13-Device-Summary.csv'), r => [lower(r.UserPrincipalName)], r => r);
     const mfaKnown = mfa.size > 0;
+    const system = ReportInventory.systemAccounts(model);
     const asOf = ReportInventory.asOf(model);
     return rows => rows.map(row => {
       const upn = lower(row.UserPrincipalName);
@@ -12729,6 +12786,7 @@ const ReportAccounts = (() => {
         $age: created == null ? null : Math.max(0, Math.floor((asOf - created) / ReportInventory.day)),
         $mfa: !mfaKnown ? 'Not loaded' : !m ? 'No record' : /^true$/i.test(m.IsMfaRegistered) ? 'Registered' : /^false$/i.test(m.IsMfaRegistered) ? 'Not registered' : 'Unknown',
         $mfaRow: m || null,
+        $system: ReportInventory.yes(row.AccountEnabled) ? system(row.UserPrincipalName) : '',
         $roles: assigned,
         $devices: devices.get(upn) || [],
         $guestOrg: guestOrg(row)
@@ -12742,7 +12800,7 @@ const ReportAccounts = (() => {
   function signals(days) {
     const member = r => /^member$/i.test(r.UserType);
     const older = (r, n) => r.$age == null || r.$age > n;
-    return [...accountTiers.map(t => ['idle' + t.days, 'No sign-in ' + t.label, r => r.$tier === t, 'Enabled account whose latest interactive or non-interactive sign-in was ' + t.label.replace('+', ' or more') + ' before collection.', t.days >= days, t.level]), ['never', 'Never signed in', r => !!r.$tier?.never, 'Enabled account created more than 30 days before collection with no recorded sign-in.', true, 'high'], ['adminNoMfa', 'Admin without MFA', r => r.$roles.length > 0 && r.$mfa === 'Not registered', 'Account with a directory role and no registered MFA method.', true, 'critical'], ['disabledAdmin', 'Disabled with admin roles', r => !r.$enabled && r.$roles.length > 0, 'Disabled account that still holds a directory role. Remove the role even though sign-in is blocked.', true, 'high'], ['disabledLicensed', 'Disabled with licenses', r => !r.$enabled && ReportInventory.num(r.LicenseCount) > 0, 'Disabled account that still consumes licenses.', true, 'medium'], ['disabledDevices', 'Disabled with managed devices', r => !r.$enabled && r.$devices.length > 0, 'Disabled account that still owns Intune-managed devices. Retire or reassign them.', true, 'medium'], ['pending', 'Invitation not accepted', r => /^pendingacceptance$/i.test(r.ExternalUserState) && older(r, 30), 'Guest invited more than 30 days before collection who has not redeemed the invitation.', true, 'low'], ['disabledClean', 'Disabled, fully cleaned up', r => !r.$enabled && !r.$roles.length && !r.$devices.length && !(ReportInventory.num(r.LicenseCount) > 0), 'Disabled account with no licenses, admin roles or managed devices.', false, 'info'], ['admins', 'Admin roles', r => r.$roles.length > 0, 'Account with at least one directory role.', false], ['noMfa', 'Member without MFA', r => r.$enabled && member(r) && r.$mfa === 'Not registered', 'Enabled member account with no registered MFA method.', false], ['unlicensed', 'Unlicensed member', r => r.$enabled && member(r) && ReportInventory.num(r.LicenseCount) === 0, 'Often a service, shared or resource account. Confirm it has an owner.', false], ['guests', 'Guests', r => /^guest$/i.test(r.UserType), 'External guest account.', false]];
+    return [...accountTiers.map(t => ['idle' + t.days, 'No sign-in ' + t.label, r => r.$tier === t, 'Enabled account whose latest interactive or non-interactive sign-in was ' + t.label.replace('+', ' or more') + ' before collection.', t.days >= days, t.level]), ['never', 'Never signed in', r => !!r.$tier?.never, 'Enabled account created more than 30 days before collection with no recorded sign-in.', true, 'high'], ['adminNoMfa', 'Admin without MFA', r => r.$roles.length > 0 && r.$mfa === 'Not registered', 'Account with a directory role and no registered MFA method.', true, 'critical'], ['disabledAdmin', 'Disabled with admin roles', r => !r.$enabled && r.$roles.length > 0, 'Disabled account that still holds a directory role. Remove the role even though sign-in is blocked.', true, 'high'], ['disabledLicensed', 'Disabled with licenses', r => !r.$enabled && ReportInventory.num(r.LicenseCount) > 0, 'Disabled account that still consumes licenses.', true, 'medium'], ['disabledDevices', 'Disabled with managed devices', r => !r.$enabled && r.$devices.length > 0, 'Disabled account that still owns Intune-managed devices. Retire or reassign them.', true, 'medium'], ['pending', 'Invitation not accepted', r => /^pendingacceptance$/i.test(r.ExternalUserState) && older(r, 30), 'Guest invited more than 30 days before collection who has not redeemed the invitation.', true, 'low'], ['disabledClean', 'Disabled, fully cleaned up', r => !r.$enabled && !r.$roles.length && !r.$devices.length && !(ReportInventory.num(r.LicenseCount) > 0), 'Disabled account with no licenses, admin roles or managed devices.', false, 'info'], ['admins', 'Admin roles', r => r.$roles.length > 0, 'Account with at least one directory role.', false], ['noMfa', 'Member without MFA', r => r.$enabled && member(r) && !r.$system && r.$mfa === 'Not registered', 'Enabled member account with no registered MFA method.', false], ['system', 'System account', r => !!r.$system, 'Enabled account that belongs to no person: directory sync, an Exchange system mailbox or a Bookings calendar. It cannot register MFA, so check that nobody can sign in with it.', false], ['unlicensed', 'Unlicensed member', r => r.$enabled && member(r) && ReportInventory.num(r.LicenseCount) === 0, 'Often a service, shared or resource account. Confirm it has an owner.', false], ['guests', 'Guests', r => /^guest$/i.test(r.UserType), 'External guest account.', false]];
   }
   return {
     keyOf,
@@ -12791,6 +12849,7 @@ function AccountDetail({
     key: id
   }, /*#__PURE__*/React.createElement("strong", null, label, "."), " ", why))), /*#__PURE__*/React.createElement(AssessmentFields, {
     values: {
+      'System account': row.$system || undefined,
       'Admin roles': row.$roles.join(', ') || 'None',
       'MFA': row.$mfa + (m?.MfaStrength ? ' · ' + m.MfaStrength : ''),
       'Registered methods': m?.MethodsRegistered,
@@ -13096,6 +13155,8 @@ function InventoryAccounts({
     needs: ['03-MFA-Report.csv', '04-Admin-Roles.csv']
   }), tile('noMfa', 'Members without MFA', undefined, {
     needs: ['03-MFA-Report.csv']
+  }), tile('system', 'System accounts', undefined, {
+    note: 'Sync, Exchange health, Bookings'
   }), tile('admins', 'Hold admin roles', undefined, {
     needs: ['04-Admin-Roles.csv']
   }), tile('unlicensed', 'Unlicensed members'), tile('guests', 'Guests'), tile('pending', 'Invitation not accepted', 'low', {

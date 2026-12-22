@@ -35,6 +35,17 @@ const ReportInventory = (() => {
       return row;
     })};
   }
+  // Why an account belongs to no person: directory sync, an Exchange system mailbox or a
+  // Bookings calendar. Entra can't identify a Bookings account, so that needs the mailbox list.
+  function systemAccounts(model) {
+    const lower = v => ReportAssessment.text(v).trim().toLowerCase();
+    const read = file => records(model, source(model, file)).rows || [];
+    const known = new Map();
+    for (const r of read('28-Mailbox-Inventory.csv')) if (/^schedulingmailbox$/i.test(r.RecipientTypeDetails))
+      for (const name of [r.UserPrincipalName, r.PrimarySmtpAddress]) if (name) known.set(lower(name), 'Bookings scheduling mailbox');
+    for (const r of read('03-MFA-Report.csv')) if (/^excluded$/i.test(r.MfaScope)) known.set(lower(r.UserPrincipalName), r.MfaScopeReason || 'Cannot do MFA');
+    return upn => known.get(lower(upn)) || (/^healthmailbox/i.test(upn || '') ? 'Exchange health mailbox' : '');
+  }
   function compare(type) {
     if (type === 'date') return (a, b) => (time(a) ?? -Infinity) - (time(b) ?? -Infinity);
     if (type === 'number') return (a, b) => (num(a) ?? -Infinity) - (num(b) ?? -Infinity);
@@ -46,7 +57,7 @@ const ReportInventory = (() => {
     if (Array.isArray(v)) return v.join(', ');
     return column.type === 'date' ? date(v) : ReportAssessment.text(v);
   };
-  return {day, time, date, yes, num, asOf, source, records, compare, value, shown, collator};
+  return {day, time, date, yes, num, asOf, source, records, systemAccounts, compare, value, shown, collator};
 })();
 
 const inventoryDays = (model, days) => row => {
@@ -122,12 +133,34 @@ const inventoryDatasets = [
       ['secrets','Uses client secrets', r => ReportInventory.num(r.PasswordCredentialCount) > 0],
       ['multitenant','Multitenant', r => r.SignInAudience && !/^AzureADMyOrg$/i.test(r.SignInAudience)],
     ]},
+  {id:'enterprise-apps', label:'Enterprise apps', file:'06b-Enterprise-Apps.csv', section:'Identity',
+    columns:[['DisplayName','Application'],['Origin','Published by'],['VerifiedPublisher','Verified publisher'],['PermissionTier','Highest access'],
+      {key:'$permissions', label:'App permissions', type:'number', value: r => String((r.ApplicationPermissions || '').split(';').filter(p => p.trim()).length)},
+      ['ApplicationPermissions','Permission names','text','hidden'],['DirectoryRoles','Directory roles'],['DelegatedPermissions','Delegated permissions','text','hidden'],
+      ['UserConsents','User consents','number','hidden'],['CreatedDateTime','Added','date'],['FirstGrantDateTime','First permission','date'],
+      {key:'LastSignInDateTime', label:'Last sign-in', type:'date', sortValue: r => r.LastSignInDateTime,
+        value: r => r.LastSignInDateTime ? ReportInventory.date(r.LastSignInDateTime) : /^available$/i.test(r.SignInDataStatus) ? 'None recorded' : 'Not collected'},
+      ['Enabled','Enabled'],['AppId','Application ID','text','hidden'],['PublisherTenantId','Publisher tenant ID','text','hidden']],
+    facets:['Origin','PermissionTier','Enabled'],
+    signals: model => {
+      const outside = r => /^outside publisher$/i.test(r.Origin) && !ReportInventory.yes(r.IsAssessmentApp);
+      const strong = r => /^tier [01]$/i.test(r.PermissionTier) || !!r.DirectoryRoles;
+      return [
+        ['outside','From outside publishers', outside],
+        ['strong','Outside, with high access', r => outside(r) && strong(r)],
+        ['unverified','Outside, not verified', r => outside(r) && !r.VerifiedPublisher],
+        ['unused','High access, no sign-in in 90 days', r => !/^microsoft$/i.test(r.Origin) && strong(r) && /^available$/i.test(r.SignInDataStatus) &&
+          (!r.LastSignInDateTime || inventoryDays(model, 90)(r.LastSignInDateTime))],
+      ];
+    }},
   {id:'roles', label:'Admin roles', file:'04-Admin-Roles.csv', section:'Identity',
-    columns:[['RoleName','Role'],['MemberDisplayName','Member'],['MemberUPN','Account'],['MemberType','Member type'],['OnPremisesSyncEnabled','Synced']],
-    facets:['RoleName','MemberType'],
+    columns:[['RoleName','Role'],['MemberDisplayName','Member'],['MemberUPN','Account'],['MemberType','Member type'],['AssignmentType','Assignment'],['Scope','Scope'],
+      ['OnPremisesSyncEnabled','Synced'],['HomeTenantId','Partner tenant ID']],
+    facets:['RoleName','MemberType','AssignmentType'],
     signals: () => [
       ['synced','Synced from on-premises', r => ReportInventory.yes(r.OnPremisesSyncEnabled)],
       ['nonuser','Group or service principal', r => r.MemberType && !/^user$/i.test(r.MemberType)],
+      ['partner','Partner in another tenant', r => /^partnergroup$/i.test(r.MemberType)],
     ]},
   {id:'licenses', label:'Licenses', file:'08-License-Summary.csv', section:'Licensing',
     columns:[['License','SKU'],['Assigned','Assigned','number'],['Total','Total','number'],
@@ -307,7 +340,7 @@ function InventoryFocus({focus, rows, set, navigate, children}) {
   }, [rows, focus]);
   return <>
     <div className="card inv-focus">
-      <div><div className="eyebrow">From the Briefing</div><h2>{focus.title}</h2>
+      <div><div className="eyebrow">{focus.from || 'From the Briefing'}</div><h2>{focus.title}</h2>
         <p>Showing {wanted.length.toLocaleString()} of {rows.length.toLocaleString()} records in {set.label}.</p></div>
       <button className="btn" onClick={() => navigate('inventory', {tab:set.id})}>Show all {set.label.toLowerCase()}</button>
     </div>

@@ -22,6 +22,11 @@ Describe 'Get-ExoSecurityConfig' {
         function Get-TransportRule { }
         function Get-Mailbox { [CmdletBinding()] param($RecipientTypeDetails, $ResultSize, $Filter, $Identity) }
         function Get-InboundConnector { }
+        function Get-EXOMailbox { [CmdletBinding()] param($RecipientTypeDetails, $ResultSize, $Filter, $Properties) }
+        function Get-DistributionGroup { [CmdletBinding()] param($ResultSize) }
+        function Get-DynamicDistributionGroup { [CmdletBinding()] param($ResultSize) }
+        function Get-DistributionGroupMember { [CmdletBinding()] param($Identity, $ResultSize) }
+        function Get-DynamicDistributionGroupMember { [CmdletBinding()] param($Identity, $ResultSize) }
         function Invoke-MgGraphRequest { param($Method, $Uri, $OutputType) }
 
         # Mock all Exchange Online cmdlets with realistic data
@@ -276,6 +281,87 @@ Describe 'Get-ExoSecurityConfig' {
             . "$PSScriptRoot/../../src/M365-Assess/Exchange-Online/Get-ExoSecurityConfig.ps1"
             $check = $settings | Where-Object { $_.CheckId -like 'EXO-AUDIT-003*' }
             $check.Limitations | Should -Be 'All 1 user mailboxes were checked.'
+        }
+    }
+
+    # Issue #1323: one outside message to an open all-staff list reaches everyone.
+    Context 'mailing lists open to outside senders (EXO-GROUPSENDER-001)' {
+        BeforeAll {
+            function Get-OpenListCheck {
+                param([object[]]$Static = @(), [object[]]$Dynamic = @(), [hashtable]$Size = @{})
+                $script:lists = $Static
+                $script:dynamicLists = $Dynamic
+                $script:listSizes = $Size
+                Mock Get-DistributionGroup { $script:lists }
+                Mock Get-DynamicDistributionGroup { $script:dynamicLists }
+                Mock Get-DistributionGroupMember { Get-FakeMember -Of $Identity }
+                Mock Get-DynamicDistributionGroupMember { Get-FakeMember -Of $Identity }
+                $null = . "$PSScriptRoot/../../src/M365-Assess/Exchange-Online/Get-ExoSecurityConfig.ps1"
+                $settings | Where-Object { $_.CheckId -like 'EXO-GROUPSENDER-001*' }
+            }
+            function Get-FakeMember {
+                param([string]$Of)
+                $size = [int]$script:listSizes[$Of]
+                if ($size -lt 0) { throw 'not found' }
+                for ($i = 0; $i -lt $size; $i++) { "member$i" }
+            }
+            function Get-FakeList {
+                param([string]$Name, [bool]$InsideOnly = $false, [bool]$Moderated = $false, [string[]]$AllowedSenders = @())
+                [PSCustomObject]@{
+                    DisplayName = $Name; PrimarySmtpAddress = "$($Name -replace ' ')@contoso.com"; RequireSenderAuthenticationEnabled = $InsideOnly
+                    ModerationEnabled = $Moderated; AcceptMessagesOnlyFromSendersOrMembers = $AllowedSenders
+                }
+            }
+        }
+
+        It 'passes and reads no members when every list is for inside senders' {
+            $check = Get-OpenListCheck -Static (Get-FakeList 'All Staff' -InsideOnly $true)
+            $check.Status | Should -Be 'Pass'
+            Should -Invoke Get-DistributionGroupMember -Times 0 -Exactly -Scope It
+        }
+
+        It 'fails on an all-staff list whatever its size, and names it first' {
+            $check = Get-OpenListCheck -Static (Get-FakeList 'Alpha Project'), (Get-FakeList 'All Staff') -Size @{ 'AllStaff@contoso.com' = 12; 'AlphaProject@contoso.com' = 3 }
+            $check.Status | Should -Be 'Fail'
+            $check.CurrentValue | Should -Be '2 mailing list(s) accept mail from outside senders, 1 of them large or for all staff: All Staff (12 members); Alpha Project (3 members)'
+        }
+
+        It 'fails on a large list, including a dynamic one' {
+            $check = Get-OpenListCheck -Dynamic (Get-FakeList 'Region West') -Size @{ 'RegionWest@contoso.com' = 50 }
+            $check.Status | Should -Be 'Fail'
+            $check.Evidence.OpenLists[0].Kind | Should -Be 'Dynamic distribution list'
+        }
+
+        It 'warns on small lists and points out finance ones' {
+            $check = Get-OpenListCheck -Static (Get-FakeList 'Accounts Payable') -Size @{ 'AccountsPayable@contoso.com' = 1 }
+            $check.Status | Should -Be 'Warning'
+            $check.CurrentValue | Should -Match 'Accounts Payable \(1 member, finance\)'
+        }
+
+        It 'does not read ordinary words as all-staff names' {
+            $check = Get-OpenListCheck -Static (Get-FakeList 'Staffing Requests'), (Get-FakeList 'Hall Users') -Size @{}
+            $check.Status | Should -Be 'Warning'
+            @($check.Evidence.Broad) | Should -BeNullOrEmpty
+        }
+
+        It 'leaves out lists that restrict senders, and reports moderated ones apart' {
+            $check = Get-OpenListCheck -Static (Get-FakeList 'Everyone' -AllowedSenders 'HR'), (Get-FakeList 'All Hands' -Moderated $true)
+            $check.Status | Should -Be 'Pass'
+            $check.CurrentValue | Should -Be 'No mailing list accepts mail from outside senders. 1 list(s) hold outside mail for approval'
+        }
+
+        It 'says when a list size could not be read' {
+            $check = Get-OpenListCheck -Static (Get-FakeList 'Partners') -Size @{ 'Partners@contoso.com' = -1 }
+            $check.Status | Should -Be 'Warning'
+            $check.CurrentValue | Should -Match 'Partners \(size not read\)'
+            $check.Limitations | Should -Match 'size of 1 list'
+        }
+
+        It 'gives no result when the lists cannot be read' {
+            Mock Get-DistributionGroup { throw 'access denied' }
+            Mock Get-DynamicDistributionGroup { }
+            . "$PSScriptRoot/../../src/M365-Assess/Exchange-Online/Get-ExoSecurityConfig.ps1" 3> $null
+            @($settings | Where-Object { $_.CheckId -like 'EXO-GROUPSENDER-001*' }).Count | Should -Be 0
         }
     }
 

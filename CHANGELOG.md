@@ -6,6 +6,10 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ### Added
 
+- **New check for mailing lists open to outside senders** (#1323): `EXO-GROUPSENDER-001` finds distribution lists, including dynamic ones, that accept mail from anyone. It fails for all-staff lists and lists with 50 or more members, and warns for smaller ones. Lists that restrict senders are left out, and lists that hold outside mail for approval are counted apart.
+- **New check for Windows devices without security updates** (#1325): `INTUNE-OSBUILD-001` compares each managed Windows device with Microsoft's end of servicing dates for its release and edition. It fails when a device is past the date, and warns when the date is less than 90 days away or the edition isn't known. The dates are in `controls/windows-servicing.json`.
+- **Enterprise app inventory** (#1319): `06b-Enterprise-Apps.csv` lists every enterprise app with its publisher tenant and verified publisher, the date it was added, its first application permission, its highest permission tier, directory roles and last sign-in. It covers permissions on Microsoft Graph, Exchange Online and SharePoint Online. The report shows it on a new **Enterprise apps** tab in Inventory, and the app permission findings open exactly the apps they name.
+- **New check for lockout risk** (#1326): `CA-LOCKOUT-001` looks at enabled policies that block all users from all apps, such as a policy that allows only certain countries. It fails when such a policy excludes no enabled account, and warns when none of the excluded accounts is recognised as emergency access.
 - **Accepted risks and attestations are labelled on the finding.** The Findings page
   shows **Accepted risk** or **Attested** next to the status, and says why when a
   decision has expired or the result has changed since. The finding panel, the
@@ -159,6 +163,10 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ### Fixed
 
+- **Admin role list and separation of duties name every holder** (#1312): `04-Admin-Roles.csv` now lists service principals, groups and partner groups next to users, and says whether each role is active or eligible, what it is scoped to and which tenant a partner group belongs to. `ENTRA-SOD-001` counts people the same way as `ENTRA-ADMIN-001`, names each holder, and shows apps and partner groups separately, so its number no longer disagrees with the export.
+- **Partner checks report the partner groups and their roles** (#1313): `ENTRA-GDAP-001` names each partner group, its tenant or domain and every role it holds. Legacy delegated admin access (AdminAgents and HelpdeskAgents groups) is called out: it fails with a Tier-0 role, warns otherwise, and `ENTRA-GDAP-002` warns that it never ends.
+- **User risk and sign-in risk policy checks report how many accounts they cover** (#1316): `CA-USERRISK-001` and `CA-SIGNINRISK-001` passed as soon as a risk policy existed. They now resolve its users, groups, roles and exclusions, and warn with the number of covered accounts and the names of administrators left out. An excluded emergency access account is not a gap. If the accounts can't be read, the result is Unknown.
+- **MFA figures no longer count Exchange health mailboxes and Bookings calendars** (#1318): both are enabled accounts that belong to nobody and can't register MFA. Health mailboxes are recognised by name. Bookings accounts need the mailbox inventory from the same run. The Users inventory shows them on their own System accounts tile. `28-Mailbox-Inventory.csv` gains the `UserPrincipalName` and `ObjectId` columns.
 - **Expired app credentials are found on both objects.** `ENTRA-ENTAPP-013` read only
   the enterprise app, so it missed expired secrets on app registrations and disagreed
   with the App Registrations export. It now reads both, says which object holds the

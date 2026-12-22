@@ -68,6 +68,9 @@ test('X01 · password-only accounts are proven only with the full per-user list 
   const kept = one(exp.build(model(cut, [table('27-User-Inventory.csv', userHeaders, system), scoped, roles])), 'password-only');
   assert.equal(names(kept).some(name => /HealthMailbox|Sync/.test(name)), false);
   assert.match(kept.note, /2 system accounts left out/);
+  const mailboxes = table('28-Mailbox-Inventory.csv', ['UserPrincipalName','RecipientTypeDetails'], [[system[0][1],'SchedulingMailbox']]);
+  const booked = one(exp.build(model(cut, [table('27-User-Inventory.csv', userHeaders, system), scoped, roles, mailboxes])), 'password-only');
+  assert.match(booked.note, /3 system accounts left out/);
 });
 
 test('X02 · an MFA policy for a group covers its members, and a risk-only policy covers nobody', () => {
@@ -106,6 +109,8 @@ test('X04 · administrators: synced and unused Global Administrators are named, 
   assert.equal(item.chain[2].records.tab, 'users');
   assert.deepEqual(item.who.map(w => [w.name, w.reasons.join()]), [['Root', 'Controlled by on-premises Active Directory'],
     ['Old', 'Last interactive sign-in 379 days ago'], ['Ana', '']]);
+  const eligible = table('04-Admin-Roles.csv', [...roles.headers, 'AssignmentType'], roles.rows.map((r, i) => [...r, i ? 'Active' : 'Eligible']));
+  assert.match(one(exp.build(model([], [users, eligible])), 'administrators').sentence, /^Of 2 Global Administrators/);
   const clean = table('04-Admin-Roles.csv', roles.headers, [roles.rows[2]]);
   assert.equal(one(exp.build(model([], [users, clean])), 'administrators'), undefined);
 });
