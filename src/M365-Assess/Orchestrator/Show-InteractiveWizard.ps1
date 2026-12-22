@@ -309,7 +309,7 @@ function Show-InteractiveWizard {
     if (-not $Comprehensive) { $currentStep++ }
     $reportOptions = [ordered]@{
         '1' = @{ Name = 'CompactReport'; Label = 'Compact Report (open in Findings)'; Selected = $false }
-        '2' = @{ Name = 'QuickScan';     Label = 'Quick Scan (Critical + High findings only)'; Selected = $false }
+        '2' = @{ Name = 'QuickScan';     Label = 'Quick Scan (Critical + High findings, plus the 10 riskiest SharePoint sites)'; Selected = $false }
     }
 
     if (!$PreSelectedReportMode) {
