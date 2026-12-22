@@ -24,7 +24,7 @@ For consultants running assessments and consuming the report.
 | [`user/UNDERSTANDING-RESULTS.md`](user/UNDERSTANDING-RESULTS.md) | What each status (Pass / Fail / Review / Warning / Skipped / etc.) means and what to do |
 | [`user/FIRST-REMEDIATION.md`](user/FIRST-REMEDIATION.md) | Worked example: take one Fail finding from initial state through remediation through re-verification |
 | [`user/SCORING.md`](user/SCORING.md) | How the headline score is computed; the 6 scoring views; per-audience rationale |
-| [`user/COMPLIANCE.md`](user/COMPLIANCE.md) | 20 frameworks, XLSX export, CheckId system, control registry |
+| [`user/COMPLIANCE.md`](user/COMPLIANCE.md) | 21 frameworks, XLSX export, CheckId system, control registry |
 | [`user/OSCAL-EXPORT.md`](user/OSCAL-EXPORT.md) | OSCAL assessment-results export (NIST 800-53 / FedRAMP control ids): mapping, assessment-plan placeholder, validation |
 | [`user/CICD.md`](user/CICD.md) | Continuous compliance: `-FailOn` exit codes, GitHub Actions / Azure DevOps templates, Teams and Slack drift alerts |
 | [`user/REDACTED-REPORT.md`](user/REDACTED-REPORT.md) | A copy of the HTML report without names, values and records, for outside parties (`Export-M365RedactedReport`) |

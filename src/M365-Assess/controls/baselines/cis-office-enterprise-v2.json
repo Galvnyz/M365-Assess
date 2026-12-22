@@ -1,0 +1,5045 @@
+{
+  "schemaVersion": "1.0.0",
+  "frameworkId": "cis-office-enterprise-v2",
+  "label": "CIS Microsoft Office Enterprise Benchmark v2.0.0",
+  "version": "2.0.0",
+  "platform": "windows10",
+  "userScope": false,
+  "licensingNote": "CheckID-authored rules. Factual fields only: recommendation #, short title, section, profile, setting ID, passing value, safeguards and cited controls. The CIS build kit and CIS-authored prose are not redistributed; see LICENSES/CIS-CONSUMER-SIDE.md.",
+  "rules": [
+    {
+      "controlId": "1.1.4.1.1",
+      "title": "Ensure 'Add-on Management' is set to 'Enabled'",
+      "section": "IE Security",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_office16v2~policy~l_microsoftofficemachine~l_securitysettingsmachine~l_iesecurity_l_addonmanagement_l_excelexe15",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "9.4"
+      ],
+      "nist800_53": [
+        "CM-10",
+        "CM-11",
+        "SC-18"
+      ]
+    },
+    {
+      "controlId": "1.1.4.1.2",
+      "title": "Ensure 'Bind to object' is set to 'Enabled'",
+      "section": "IE Security",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_office16v2~policy~l_microsoftofficemachine~l_securitysettingsmachine~l_iesecurity_l_bindtoobject",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "childTest": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "9.4",
+        "10.5"
+      ],
+      "nist800_53": [
+        "CM-10",
+        "CM-11",
+        "SC-18",
+        "SI-16"
+      ]
+    },
+    {
+      "controlId": "1.1.4.1.3",
+      "title": "Ensure 'Consistent Mime Handling' is set to 'Enabled'",
+      "section": "IE Security",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_office16v2~policy~l_microsoftofficemachine~l_securitysettingsmachine~l_iesecurity_l_consistentmimehandling",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "childTest": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "9.6",
+        "10.5"
+      ],
+      "nist800_53": [
+        "SI-3",
+        "SI-8",
+        "SI-16"
+      ]
+    },
+    {
+      "controlId": "1.1.4.1.4",
+      "title": "Ensure 'Disable user name and password' is set to 'Enabled'",
+      "section": "IE Security",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_office16v2~policy~l_microsoftofficemachine~l_securitysettingsmachine~l_iesecurity_l_disableusernameandpassword",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "childTest": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "10.5"
+      ],
+      "nist800_53": [
+        "SI-16"
+      ]
+    },
+    {
+      "controlId": "1.1.4.1.5",
+      "title": "Ensure 'Information Bar' is set to 'Enabled'",
+      "section": "IE Security",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_office16v2~policy~l_microsoftofficemachine~l_securitysettingsmachine~l_iesecurity_l_informationbar",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "childTest": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "9.4",
+        "10.5"
+      ],
+      "nist800_53": [
+        "CM-10",
+        "CM-11",
+        "SC-18",
+        "SI-16"
+      ]
+    },
+    {
+      "controlId": "1.1.4.1.6",
+      "title": "Ensure 'Local Machine Zone Lockdown Security' is set to 'Enabled'",
+      "section": "IE Security",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_office16v2~policy~l_microsoftofficemachine~l_securitysettingsmachine~l_iesecurity_l_localmachinezonelockdownsecurity",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "childTest": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "10.5"
+      ],
+      "nist800_53": [
+        "SI-16"
+      ]
+    },
+    {
+      "controlId": "1.1.4.1.7",
+      "title": "Ensure 'Mime Sniffing Safety Feature' is set to 'Enabled'",
+      "section": "IE Security",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_office16v2~policy~l_microsoftofficemachine~l_securitysettingsmachine~l_iesecurity_l_mimesniffingsafetyfature",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "childTest": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "10.5"
+      ],
+      "nist800_53": [
+        "SI-16"
+      ]
+    },
+    {
+      "controlId": "1.1.4.1.8",
+      "title": "Ensure 'Navigate URL' is set to 'Enabled'",
+      "section": "IE Security",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_office16v2~policy~l_microsoftofficemachine~l_securitysettingsmachine~l_iesecurity_l_navigateurl",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "childTest": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "10.5"
+      ],
+      "nist800_53": [
+        "SI-16"
+      ]
+    },
+    {
+      "controlId": "1.1.4.1.9",
+      "title": "Ensure 'Object Caching Protection' is set to 'Enabled'",
+      "section": "IE Security",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_office16v2~policy~l_microsoftofficemachine~l_securitysettingsmachine~l_iesecurity_l_objectcachingprotection",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "childTest": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "10.5"
+      ],
+      "nist800_53": [
+        "SI-16"
+      ]
+    },
+    {
+      "controlId": "1.1.4.1.10",
+      "title": "Ensure 'Protection From Zone Elevation' is set to 'Enabled'",
+      "section": "IE Security",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_office16v2~policy~l_microsoftofficemachine~l_securitysettingsmachine~l_iesecurity_l_protectionfromzoneelevation",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "childTest": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "10.5"
+      ],
+      "nist800_53": [
+        "SI-16"
+      ]
+    },
+    {
+      "controlId": "1.1.4.1.11",
+      "title": "Ensure 'Restrict ActiveX Install' is set to 'Enabled'",
+      "section": "IE Security",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_office16v2~policy~l_microsoftofficemachine~l_securitysettingsmachine~l_iesecurity_l_restrictactivexinstall",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "childTest": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "9.4"
+      ],
+      "nist800_53": [
+        "CM-10",
+        "CM-11",
+        "SC-18"
+      ]
+    },
+    {
+      "controlId": "1.1.4.1.12",
+      "title": "Ensure 'Restrict File Download' is set to 'Enabled'",
+      "section": "IE Security",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_office16v2~policy~l_microsoftofficemachine~l_securitysettingsmachine~l_iesecurity_l_restrictfiledownload",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "childTest": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "9.6",
+        "10.5"
+      ],
+      "nist800_53": [
+        "SI-3",
+        "SI-8",
+        "SI-16"
+      ]
+    },
+    {
+      "controlId": "1.1.4.1.13",
+      "title": "Ensure 'Saved from URL' is set to 'Enabled'",
+      "section": "IE Security",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_office16v2~policy~l_microsoftofficemachine~l_securitysettingsmachine~l_iesecurity_l_savedfromurl",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "childTest": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "10.5"
+      ],
+      "nist800_53": [
+        "SI-16"
+      ]
+    },
+    {
+      "controlId": "1.1.4.1.14",
+      "title": "Ensure 'Scripted Window Security Restrictions' is set to 'Enabled'",
+      "section": "IE Security",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_office16v2~policy~l_microsoftofficemachine~l_securitysettingsmachine~l_iesecurity_l_scriptedwindowsecurityrestrictions",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "childTest": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "9.4",
+        "10.5"
+      ],
+      "nist800_53": [
+        "CM-10",
+        "CM-11",
+        "SC-18",
+        "SI-16"
+      ]
+    },
+    {
+      "controlId": "1.1.5.1",
+      "title": "Ensure 'Enable Automatic Updates' is set to 'Enabled'",
+      "section": "Updates",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_office16v2~policy~l_microsoftofficemachine~l_updates_l_enableautomaticupdates",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "7.4"
+      ],
+      "nist800_53": [
+        "RA-5",
+        "RA-7",
+        "SI-2",
+        "SI-2(2)"
+      ]
+    },
+    {
+      "controlId": "1.1.5.2",
+      "title": "Ensure 'Hide option to enable or disable updates' is set to 'Enabled'",
+      "section": "Updates",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_office16v2~policy~l_microsoftofficemachine~l_updates_l_hideenabledisableupdates",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "7.4"
+      ],
+      "nist800_53": [
+        "RA-5",
+        "RA-7",
+        "SI-2",
+        "SI-2(2)"
+      ]
+    },
+    {
+      "controlId": "1.3.1",
+      "title": "Ensure 'Block Flash activation in Office documents' is set to 'Enabled: Block all activation'",
+      "section": "MS Security Guide",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_secguidev22h2~policy~cat_secguide_pol_secguide_a001_block_flash_pol_secguide_block_flash",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "block all flash activation"
+        ]
+      },
+      "safeguards": [
+        "2.6"
+      ],
+      "nist800_53": [
+        "CM-7",
+        "CM-7(1)"
+      ]
+    },
+    {
+      "controlId": "1.3.2",
+      "title": "Ensure 'Restrict legacy JScript execution for Office' is set to 'Enabled'",
+      "section": "MS Security Guide",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_secguidev22h2~policy~cat_secguide_pol_secguide_legacy_jscript",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "childTest": {
+        "op": "equals",
+        "value": 69632
+      },
+      "safeguards": [
+        "2.7"
+      ],
+      "nist800_53": [
+        "CM-7",
+        "CM-7(1)",
+        "SI-7",
+        "SI-7(1)"
+      ]
+    },
+    {
+      "controlId": "2.1.1.3.2.1.1",
+      "title": "Ensure 'Allow Trusted Locations on the network' is set to 'Disabled'",
+      "section": "Trusted Locations",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_access16v2~policy~l_microsoftofficeaccess~l_applicationsettings~l_security~l_trustcenter~l_trustedlocations_l_allowtrustedlocationsonthenetwork",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      }
+    },
+    {
+      "controlId": "2.1.1.3.2.1.2",
+      "title": "Ensure 'Disable all trusted locations' is set to 'Enabled'",
+      "section": "Trusted Locations",
+      "profile": "L2",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_access16v2~policy~l_microsoftofficeaccess~l_applicationsettings~l_security~l_trustcenter~l_trustedlocations_l_disabletrustedloc",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      }
+    },
+    {
+      "controlId": "2.1.1.3.2.2",
+      "title": "Ensure 'Block macros from running in Office files from the internet' is set to 'Enabled'",
+      "section": "Trust Center",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_access16v2~policy~l_microsoftofficeaccess~l_applicationsettings~l_security~l_trustcenter_l_blockmacroexecutionfrominternet",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "2.7"
+      ],
+      "nist800_53": [
+        "CM-7",
+        "CM-7(1)",
+        "SI-7",
+        "SI-7(1)"
+      ]
+    },
+    {
+      "controlId": "2.1.1.3.2.3",
+      "title": "Ensure 'Disable Trust Bar Notification for unsigned application add-ins and block them' is set to 'Enabled'",
+      "section": "Trust Center",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_access16v2~policy~l_microsoftofficeaccess~l_applicationsettings~l_security~l_trustcenter_l_disabletrustbarnotificationforunsigned",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "2.6"
+      ],
+      "nist800_53": [
+        "CM-7",
+        "CM-7(1)"
+      ]
+    },
+    {
+      "controlId": "2.1.1.3.2.4",
+      "title": "Ensure 'Require that application add-ins are signed by Trusted Publisher' is set to 'Enabled'",
+      "section": "Trust Center",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_access16v2~policy~l_microsoftofficeaccess~l_applicationsettings~l_security~l_trustcenter_l_requirethatapplicationextensionsaresigned",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "2.6"
+      ],
+      "nist800_53": [
+        "CM-7",
+        "CM-7(1)"
+      ]
+    },
+    {
+      "controlId": "2.1.1.4.1.1",
+      "title": "Ensure 'Underline hyperlinks' is set to 'Enabled'",
+      "section": "General",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_access16v2~policy~l_microsoftofficeaccess~l_applicationsettings~l_weboptions~l_general_l_underlinehyperlinks",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      }
+    },
+    {
+      "controlId": "2.1.4.1",
+      "title": "Ensure 'Default file format' is set to 'Enabled: Access 2007'",
+      "section": "Miscellaneous",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_access16v2~policy~l_microsoftofficeaccess~l_miscellaneous_l_defaultfileformat_l_empty87",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "12"
+        ]
+      }
+    },
+    {
+      "controlId": "2.1.4.2",
+      "title": "Ensure 'Do not prompt to convert older databases' is set to 'Disabled'",
+      "section": "Miscellaneous",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_access16v2~policy~l_microsoftofficeaccess~l_miscellaneous_l_donotprompttoconvertolderdatabases",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      }
+    },
+    {
+      "controlId": "2.1.5.1",
+      "title": "Ensure 'Modal Trust Decision Only' is set to 'Disabled'",
+      "section": "Tools | Security",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_access16v2~policy~l_microsoftofficeaccess~l_toolssecurity_l_modaltrustdecisiononly",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "2.7"
+      ],
+      "nist800_53": [
+        "CM-7",
+        "CM-7(1)",
+        "SI-7",
+        "SI-7(1)"
+      ]
+    },
+    {
+      "controlId": "2.2.2.1",
+      "title": "Ensure 'Do not show data extraction options when opening corrupt workbooks' is set to 'Enabled'",
+      "section": "Data Recovery",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_excel16v2~policy~l_microsoftofficeexcel~l_datarecovery_l_donotshowdataextractionoptionswhenopeningcorruptworkbooks",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      }
+    },
+    {
+      "controlId": "2.2.4.1.1.1.1",
+      "title": "Ensure 'Load Pictures from Web pages not created in Excel' is set to 'Disabled'",
+      "section": "General",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_excel16v2~policy~l_microsoftofficeexcel~l_exceloptions~l_advanced~l_weboptions~l_general_l_loadpicturesfromwebpagesnotcreatedinexcel",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "CM-6",
+        "CM-7"
+      ]
+    },
+    {
+      "controlId": "2.2.4.1.2",
+      "title": "Ensure 'Ask to update automatic links' is set to 'Enabled'",
+      "section": "Advanced",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_excel16v2~policy~l_microsoftofficeexcel~l_exceloptions~l_advanced_l_asktoupdateautomaticlinks",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      }
+    },
+    {
+      "controlId": "2.2.4.5.1.1",
+      "title": "Ensure 'Internet and network paths as hyperlinks' is set to 'Disabled'",
+      "section": "Autocorrect Options",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_excel16v2~policy~l_microsoftofficeexcel~l_exceloptions~l_proofing~l_autocorrectoptions_l_internetandnetworkpathsashyperlinks",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      }
+    },
+    {
+      "controlId": "2.2.4.6.1",
+      "title": "Ensure 'Default file format' is set to 'Enabled: Excel Workbook (*.xlsx)'",
+      "section": "Save",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_excel16v2~policy~l_microsoftofficeexcel~l_exceloptions~l_save_l_saveexcelfilesas_l_saveexcelfilesas1",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "51"
+        ]
+      }
+    },
+    {
+      "controlId": "2.2.4.6.2",
+      "title": "Ensure 'Disable AutoRepublish' is set to 'Enabled'",
+      "section": "Save",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_excel16v2~policy~l_microsoftofficeexcel~l_exceloptions~l_save_l_disableautorepublish",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "CM-6",
+        "CM-7"
+      ]
+    },
+    {
+      "controlId": "2.2.4.6.3",
+      "title": "Ensure 'Do not show AutoRepublish warning alert' is set to 'Disabled'",
+      "section": "Save",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_excel16v2~policy~l_microsoftofficeexcel~l_exceloptions~l_save_l_donotshowautorepublishwarningalert",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      }
+    },
+    {
+      "controlId": "2.2.4.7.2.1.1",
+      "title": "Ensure 'Always prevent untrusted Microsoft Query files from opening' is set to 'Enabled'",
+      "section": "External Content",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_excel16v3~policy~l_microsoftofficeexcel~l_exceloptions~l_security~l_trustcenter~l_externalcontent_l_enableblockunsecurequeryfiles",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "9.6"
+      ],
+      "nist800_53": [
+        "SI-3",
+        "SI-8"
+      ]
+    },
+    {
+      "controlId": "2.2.4.7.2.1.2",
+      "title": "Ensure 'Don’t allow Dynamic Data Exchange (DDE) server launch in Excel' is set to 'Enabled'",
+      "section": "External Content",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_excel16v3~policy~l_microsoftofficeexcel~l_exceloptions~l_security~l_trustcenter~l_externalcontent_l_disableddeserverlaunch",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "CM-6",
+        "CM-7"
+      ]
+    },
+    {
+      "controlId": "2.2.4.7.2.1.3",
+      "title": "Ensure 'Don’t allow Dynamic Data Exchange (DDE) server lookup in Excel' is set to 'Enabled'",
+      "section": "External Content",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_excel16v3~policy~l_microsoftofficeexcel~l_exceloptions~l_security~l_trustcenter~l_externalcontent_l_disableddeserverlookup",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "CM-6",
+        "CM-7"
+      ]
+    },
+    {
+      "controlId": "2.2.4.7.2.2.1",
+      "title": "Ensure 'dBase III / IV files' is set to 'Enabled: Open/Save blocked, use open policy'",
+      "section": "File Block Settings",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_excel16v2~policy~l_microsoftofficeexcel~l_exceloptions~l_security~l_trustcenter~l_fileblocksettings_l_dbaseiiiandivfiles_l_dbaseiiiandivfilesdropid",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "2"
+        ]
+      },
+      "safeguards": [
+        "9.6"
+      ],
+      "nist800_53": [
+        "SI-3",
+        "SI-8"
+      ]
+    },
+    {
+      "controlId": "2.2.4.7.2.2.2",
+      "title": "Ensure 'Dif and Sylk files' is set to 'Enabled: Open/Save blocked, use open policy'",
+      "section": "File Block Settings",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_excel16v2~policy~l_microsoftofficeexcel~l_exceloptions~l_security~l_trustcenter~l_fileblocksettings_l_difandsylkfiles_l_difandsylkfilesdropid",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "2"
+        ]
+      },
+      "safeguards": [
+        "9.6"
+      ],
+      "nist800_53": [
+        "SI-3",
+        "SI-8"
+      ]
+    },
+    {
+      "controlId": "2.2.4.7.2.2.3",
+      "title": "Ensure 'Excel 2 macrosheets and add-in files' is set to 'Enabled: Open/Save blocked, use open policy'",
+      "section": "File Block Settings",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_excel16v2~policy~l_microsoftofficeexcel~l_exceloptions~l_security~l_trustcenter~l_fileblocksettings_l_excel2macrosheetsandaddinfiles_l_excel2macrosheetsandaddinfilesdropid",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "2"
+        ]
+      },
+      "safeguards": [
+        "9.6"
+      ],
+      "nist800_53": [
+        "SI-3",
+        "SI-8"
+      ]
+    },
+    {
+      "controlId": "2.2.4.7.2.2.4",
+      "title": "Ensure 'Excel 2 worksheets' is set to 'Enabled: Open/Save blocked, use open policy'",
+      "section": "File Block Settings",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_excel16v2~policy~l_microsoftofficeexcel~l_exceloptions~l_security~l_trustcenter~l_fileblocksettings_l_excel2worksheets_l_excel2worksheetsdropid",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "2"
+        ]
+      },
+      "safeguards": [
+        "9.6"
+      ],
+      "nist800_53": [
+        "SI-3",
+        "SI-8"
+      ]
+    },
+    {
+      "controlId": "2.2.4.7.2.2.5",
+      "title": "Ensure 'Excel 3 macrosheets and add-in files' is set to 'Enabled: Open/Save blocked, use open policy'",
+      "section": "File Block Settings",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_excel16v2~policy~l_microsoftofficeexcel~l_exceloptions~l_security~l_trustcenter~l_fileblocksettings_l_excel3macrosheetsandaddinfiles_l_excel3macrosheetsandaddinfilesdropid",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "2"
+        ]
+      },
+      "safeguards": [
+        "9.6"
+      ],
+      "nist800_53": [
+        "SI-3",
+        "SI-8"
+      ]
+    },
+    {
+      "controlId": "2.2.4.7.2.2.6",
+      "title": "Ensure 'Excel 3 worksheets' is set to 'Enabled: Open/Save blocked, use open policy'",
+      "section": "File Block Settings",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_excel16v2~policy~l_microsoftofficeexcel~l_exceloptions~l_security~l_trustcenter~l_fileblocksettings_l_excel3worksheets_l_excel3worksheetsdropid",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "2"
+        ]
+      },
+      "safeguards": [
+        "9.6"
+      ],
+      "nist800_53": [
+        "SI-3",
+        "SI-8"
+      ]
+    },
+    {
+      "controlId": "2.2.4.7.2.2.7",
+      "title": "Ensure 'Excel 4 macrosheets and add-in files' is set to 'Enabled: Open/Save blocked, use open policy'",
+      "section": "File Block Settings",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_excel16v2~policy~l_microsoftofficeexcel~l_exceloptions~l_security~l_trustcenter~l_fileblocksettings_l_excel4macrosheetsandaddinfiles_l_excel4macrosheetsandaddinfilesdropid",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "2"
+        ]
+      },
+      "safeguards": [
+        "9.6"
+      ],
+      "nist800_53": [
+        "SI-3",
+        "SI-8"
+      ]
+    },
+    {
+      "controlId": "2.2.4.7.2.2.8",
+      "title": "Ensure 'Excel 4 workbooks' is set to 'Enabled: Open/Save blocked, use open policy'",
+      "section": "File Block Settings",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_excel16v2~policy~l_microsoftofficeexcel~l_exceloptions~l_security~l_trustcenter~l_fileblocksettings_l_excel4workbooks_l_excel4workbooksdropid",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "2"
+        ]
+      },
+      "safeguards": [
+        "9.6"
+      ],
+      "nist800_53": [
+        "SI-3",
+        "SI-8"
+      ]
+    },
+    {
+      "controlId": "2.2.4.7.2.2.9",
+      "title": "Ensure 'Excel 4 worksheets' is set to 'Enabled: Open/Save blocked, use open policy'",
+      "section": "File Block Settings",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_excel16v2~policy~l_microsoftofficeexcel~l_exceloptions~l_security~l_trustcenter~l_fileblocksettings_l_excel4worksheets_l_excel4worksheetsdropid",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "2"
+        ]
+      },
+      "safeguards": [
+        "9.6"
+      ],
+      "nist800_53": [
+        "SI-3",
+        "SI-8"
+      ]
+    },
+    {
+      "controlId": "2.2.4.7.2.2.10",
+      "title": "Ensure 'Excel 95 workbooks' is set to 'Enabled: Open/Save Blocked, Use Open Policy'",
+      "section": "File Block Settings",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_excel16v2~policy~l_microsoftofficeexcel~l_exceloptions~l_security~l_trustcenter~l_fileblocksettings_l_excel95workbooks_l_excel95workbooksdropid",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "2"
+        ]
+      },
+      "safeguards": [
+        "9.6"
+      ],
+      "nist800_53": [
+        "SI-3",
+        "SI-8"
+      ]
+    },
+    {
+      "controlId": "2.2.4.7.2.2.11",
+      "title": "Ensure 'Excel 95-97 workbooks and templates' is set to 'Enabled: Open/Save Blocked, Use Open Policy'",
+      "section": "File Block Settings",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_excel16v2~policy~l_microsoftofficeexcel~l_exceloptions~l_security~l_trustcenter~l_fileblocksettings_l_excel9597workbooksandtemplates_l_excel9597workbooksandtemplatesdropid",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "2"
+        ]
+      },
+      "safeguards": [
+        "9.6"
+      ],
+      "nist800_53": [
+        "SI-3",
+        "SI-8"
+      ]
+    },
+    {
+      "controlId": "2.2.4.7.2.2.12",
+      "title": "Ensure 'Excel 97-2003 workbooks and templates' is set to 'Enabled: Open/Save Blocked, Use Open Policy'",
+      "section": "File Block Settings",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_excel16v2~policy~l_microsoftofficeexcel~l_exceloptions~l_security~l_trustcenter~l_fileblocksettings_l_excel972003workbooksandtemplates_l_excel972003workbooksandtemplatesdropid",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "2"
+        ]
+      },
+      "safeguards": [
+        "9.6"
+      ],
+      "nist800_53": [
+        "SI-3",
+        "SI-8"
+      ]
+    },
+    {
+      "controlId": "2.2.4.7.2.2.13",
+      "title": "Ensure 'Set default file block behavior' is set to 'Enabled: Blocked files are not opened'",
+      "section": "File Block Settings",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_excel16v2~policy~l_microsoftofficeexcel~l_exceloptions~l_security~l_trustcenter~l_fileblocksettings_l_setdefaultfileblockbehavior_l_setdefaultfileblockbehaviordropid",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "9.6"
+      ],
+      "nist800_53": [
+        "SI-3",
+        "SI-8"
+      ]
+    },
+    {
+      "controlId": "2.2.4.7.2.2.14",
+      "title": "Ensure 'Web pages and Excel 2003 XML spreadsheets' is set to 'Enabled: Open/Save blocked, use open policy'",
+      "section": "File Block Settings",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_excel16v2~policy~l_microsoftofficeexcel~l_exceloptions~l_security~l_trustcenter~l_fileblocksettings_l_webpagesandexcel2003xmlspreadsheets_l_webpagesandexcel2003xmlspreadsheetsdropid",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "2"
+        ]
+      },
+      "safeguards": [
+        "9.6"
+      ],
+      "nist800_53": [
+        "SI-3",
+        "SI-8"
+      ]
+    },
+    {
+      "controlId": "2.2.4.7.2.3.1",
+      "title": "Ensure 'Always open untrusted database files in Protected View' is set to 'Enabled'",
+      "section": "Protected View",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_excel16v3~policy~l_microsoftofficeexcel~l_exceloptions~l_security~l_trustcenter~l_protectedview_l_enabledatabasefileprotectedview",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "10.5"
+      ],
+      "nist800_53": [
+        "SI-16"
+      ]
+    },
+    {
+      "controlId": "2.2.4.7.2.3.2",
+      "title": "Ensure 'Do not open files from the internet zone in Protected View' is set to 'Disabled'",
+      "section": "Protected View",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_excel16v2~policy~l_microsoftofficeexcel~l_exceloptions~l_security~l_trustcenter~l_protectedview_l_donotopenfilesfromtheinternetzoneinprotectedview",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "10.5"
+      ],
+      "nist800_53": [
+        "SI-16"
+      ]
+    },
+    {
+      "controlId": "2.2.4.7.2.3.3",
+      "title": "Ensure 'Do not open files in unsafe locations in Protected View' is set to 'Disabled'",
+      "section": "Protected View",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_excel16v2~policy~l_microsoftofficeexcel~l_exceloptions~l_security~l_trustcenter~l_protectedview_l_donotopenfilesinunsafelocationsinprotectedview",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "10.5"
+      ],
+      "nist800_53": [
+        "SI-16"
+      ]
+    },
+    {
+      "controlId": "2.2.4.7.2.3.4",
+      "title": "Ensure 'Set document behavior if file validation fails' is set to 'Enabled: Open in Protected View'",
+      "section": "Protected View",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_excel16v2~policy~l_microsoftofficeexcel~l_exceloptions~l_security~l_trustcenter~l_protectedview_l_setdocumentbehavioriffilevalidationfails_l_setdocumentbehavioriffilevalidationfailsdropid",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "10.5"
+      ],
+      "nist800_53": [
+        "SI-16"
+      ]
+    },
+    {
+      "controlId": "2.2.4.7.2.3.5",
+      "title": "Ensure 'Set document behavior if file validation fails' is set to 'Unchecked: Do not allow edit'",
+      "section": "Protected View",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_excel16v2~policy~l_microsoftofficeexcel~l_exceloptions~l_security~l_trustcenter~l_protectedview_l_setdocumentbehavioriffilevalidationfails_l_setdocumentbehavioriffilevalidationfailsstr3",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "10.5"
+      ],
+      "nist800_53": [
+        "SI-16"
+      ]
+    },
+    {
+      "controlId": "2.2.4.7.2.3.6",
+      "title": "Ensure 'Turn off Protected View for attachments opened from Outlook' is set to 'Disabled'",
+      "section": "Protected View",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_excel16v2~policy~l_microsoftofficeexcel~l_exceloptions~l_security~l_trustcenter~l_protectedview_l_turnoffprotectedviewforattachmentsopenedfromoutlook",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "10.5"
+      ],
+      "nist800_53": [
+        "SI-16"
+      ]
+    },
+    {
+      "controlId": "2.2.4.7.2.4.1",
+      "title": "Ensure 'Allow Trusted Locations on the network' is set to 'Disabled'",
+      "section": "Trusted Locations",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_excel16v2~policy~l_microsoftofficeexcel~l_exceloptions~l_security~l_trustcenter~l_trustedlocations_l_allowtrustedlocationsonthenetwork",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      }
+    },
+    {
+      "controlId": "2.2.4.7.2.4.2",
+      "title": "Ensure 'Disable all trusted locations' is set to 'Enabled'",
+      "section": "Trusted Locations",
+      "profile": "L2",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_excel16v2~policy~l_microsoftofficeexcel~l_exceloptions~l_security~l_trustcenter~l_trustedlocations_l_disabletrustedloc",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      }
+    },
+    {
+      "controlId": "2.2.4.7.2.5",
+      "title": "Ensure 'Block Excel XLL Add-ins that come from an untrusted source' is set to 'Enabled: Blocked'",
+      "section": "Trust Center",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_excel16v8~policy~l_microsoftofficeexcel~l_exceloptions~l_security~l_trustcenter_l_blockxllfrominternet_l_blockxllfrominternetenum",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "2.6"
+      ],
+      "nist800_53": [
+        "CM-7",
+        "CM-7(1)"
+      ]
+    },
+    {
+      "controlId": "2.2.4.7.2.6",
+      "title": "Ensure 'Block macros from running in Office files from the internet' is set to 'Enabled'",
+      "section": "Trust Center",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_excel16v2~policy~l_microsoftofficeexcel~l_exceloptions~l_security~l_trustcenter_l_blockmacroexecutionfrominternet",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "2.7"
+      ],
+      "nist800_53": [
+        "CM-7",
+        "CM-7(1)",
+        "SI-7",
+        "SI-7(1)"
+      ]
+    },
+    {
+      "controlId": "2.2.4.7.2.7",
+      "title": "Ensure 'Disable Trust Bar Notification for unsigned application add-ins and block them' is set to 'Enabled'",
+      "section": "Trust Center",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_excel16v2~policy~l_microsoftofficeexcel~l_exceloptions~l_security~l_trustcenter_l_disabletrustbarnotificationforunsigned_v2",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "2.6"
+      ],
+      "nist800_53": [
+        "CM-7",
+        "CM-7(1)"
+      ]
+    },
+    {
+      "controlId": "2.2.4.7.2.8",
+      "title": "Ensure 'Macro Notification Settings' is set to 'Enabled: Disable VBA macros except digitally signed macros'",
+      "section": "Trust Center",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_excel16v2~policy~l_microsoftofficeexcel~l_exceloptions~l_security~l_trustcenter_l_vbawarningspolicy_l_empty4",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "3"
+        ]
+      },
+      "safeguards": [
+        "2.7"
+      ],
+      "nist800_53": [
+        "CM-7",
+        "CM-7(1)",
+        "SI-7",
+        "SI-7(1)"
+      ]
+    },
+    {
+      "controlId": "2.2.4.7.2.9",
+      "title": "Ensure 'Macro Notification Settings' is set to 'Require macros to be signed by a trusted publisher'",
+      "section": "Trust Center",
+      "profile": "L1",
+      "evaluation": "manual",
+      "manualReason": "The Intune settings catalog has no setting for the trusted publisher requirement of the macro notification policy. Check the Group Policy or Cloud Policy that applies to the device.",
+      "safeguards": [
+        "2.7"
+      ],
+      "nist800_53": [
+        "CM-7",
+        "CM-7(1)",
+        "SI-7",
+        "SI-7(1)"
+      ]
+    },
+    {
+      "controlId": "2.2.4.7.2.10",
+      "title": "Ensure 'Prevent Excel from running XLM macros' is set to 'Enabled'",
+      "section": "Trust Center",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_excel16v6~policy~l_microsoftofficeexcel~l_exceloptions~l_security~l_trustcenter_l_xl4killswitchpolicy",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "2.7"
+      ],
+      "nist800_53": [
+        "CM-7",
+        "CM-7(1)",
+        "SI-7",
+        "SI-7(1)"
+      ]
+    },
+    {
+      "controlId": "2.2.4.7.2.11",
+      "title": "Ensure 'Require that application add-ins are signed by Trusted Publisher' is set to 'Enabled'",
+      "section": "Trust Center",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_excel16v2~policy~l_microsoftofficeexcel~l_exceloptions~l_security~l_trustcenter_l_requirethatapplicationextensionsaresigned",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "2.6"
+      ],
+      "nist800_53": [
+        "CM-7",
+        "CM-7(1)"
+      ]
+    },
+    {
+      "controlId": "2.2.4.7.2.12",
+      "title": "Ensure 'Store macro in Personal Macro Workbook by default' is set to 'Enabled'",
+      "section": "Trust Center",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_excel16v2~policy~l_microsoftofficeexcel~l_exceloptions~l_security~l_trustcenter_l_storemacroinpersonalmacroworkbookbydefault",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      }
+    },
+    {
+      "controlId": "2.2.4.7.2.13",
+      "title": "Ensure 'Trust access to Visual Basic Project' is set to 'Disabled'",
+      "section": "Trust Center",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_excel16v2~policy~l_microsoftofficeexcel~l_exceloptions~l_security~l_trustcenter_l_trustaccesstovisualbasicproject",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "2.7"
+      ],
+      "nist800_53": [
+        "CM-7",
+        "CM-7(1)",
+        "SI-7",
+        "SI-7(1)"
+      ]
+    },
+    {
+      "controlId": "2.2.4.7.3",
+      "title": "Ensure 'Force file extension to match file type' is set to 'Enabled: Always match file type'",
+      "section": "Security",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_excel16v2~policy~l_microsoftofficeexcel~l_exceloptions~l_security_l_forcefileextenstionstomatch_l_empty",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "2"
+        ]
+      },
+      "safeguards": [
+        "10.5"
+      ],
+      "nist800_53": [
+        "SI-16"
+      ]
+    },
+    {
+      "controlId": "2.2.4.7.4",
+      "title": "Ensure 'Scan encrypted macros in Excel Open XML workbooks' is set to 'Enabled: Scan encrypted macros (default)'",
+      "section": "Security",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_excel16v2~policy~l_microsoftofficeexcel~l_exceloptions~l_security_l_determinewhethertoforceencryptedexcel_l_determinewhethertoforceencryptedexceldropid",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "10.1"
+      ],
+      "nist800_53": [
+        "SI-3"
+      ]
+    },
+    {
+      "controlId": "2.2.4.7.5",
+      "title": "Ensure 'Turn off file validation' is set to 'Disabled'",
+      "section": "Security",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_excel16v2~policy~l_microsoftofficeexcel~l_exceloptions~l_security_l_turnofffilevalidation",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "10.5"
+      ],
+      "nist800_53": [
+        "SI-16"
+      ]
+    },
+    {
+      "controlId": "2.2.4.7.6",
+      "title": "Ensure 'WEBSERVICE Function Notification Settings' is set to 'Enabled: Disable all without notification' or 'Enabled: Disable all with notification'",
+      "section": "Security",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_excel16v2~policy~l_microsoftofficeexcel~l_exceloptions~l_security_l_webcontentwarninglevel_l_webcontentwarninglevelvalue",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1",
+          "2"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "CM-6",
+        "CM-7"
+      ]
+    },
+    {
+      "controlId": "2.3.8.1",
+      "title": "Ensure 'Document Information Panel Beaconing UI' is set to 'Enabled: Always show UI'",
+      "section": "Document Information Panel",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_office16v2~policy~l_microsoftofficesystem~l_documentinformationpanel_l_documentinformationpanelbeaconingui_l_empty423",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      }
+    },
+    {
+      "controlId": "2.3.12.1.2",
+      "title": "Ensure 'Disable UI extending from documents and templates' is set to 'Enabled'",
+      "section": "Customize",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_office16v2~policy~l_microsoftofficesystem~l_gloabloptions~l_customize_l_noextensibilitycustomizationfromdocumentpolicy",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "childTest": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "CM-6",
+        "CM-7"
+      ]
+    },
+    {
+      "controlId": "2.3.18.1",
+      "title": "Ensure 'Allow users with earlier versions of Office to read with browsers...' is set to 'Disabled'",
+      "section": "Manage Restricted Permissions",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_office16v2~policy~l_microsoftofficesystem~l_managerestrictedpermissions_l_allowuserswithearlierversionsofofficetoreadwithbrowsers",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      }
+    },
+    {
+      "controlId": "2.3.18.2",
+      "title": "Ensure 'Always expand groups in Office when restricting permission for documents' is set to 'Enabled'",
+      "section": "Manage Restricted Permissions",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_office16v2~policy~l_microsoftofficesystem~l_managerestrictedpermissions_l_alwaysexpandgroupsinofficewhenrestrictingpermissionfordocume",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      }
+    },
+    {
+      "controlId": "2.3.18.3",
+      "title": "Ensure 'Always require users to connect to verify permission' is set to 'Enabled'",
+      "section": "Manage Restricted Permissions",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_office16v2~policy~l_microsoftofficesystem~l_managerestrictedpermissions_l_alwaysrequireuserstoconnecttoverifypermission",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "3.14"
+      ],
+      "nist800_53": [
+        "AC-6(9)",
+        "AU-2",
+        "AU-12"
+      ]
+    },
+    {
+      "controlId": "2.3.18.4",
+      "title": "Ensure 'Never allow users to specify groups when restricting permission for documents' is set to 'Enabled'",
+      "section": "Manage Restricted Permissions",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_office16v2~policy~l_microsoftofficesystem~l_managerestrictedpermissions_l_neverallowuserstospecifygroupswhenrestrictingpermissionfordo",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "3.3"
+      ],
+      "nist800_53": [
+        "AC-3",
+        "AC-5",
+        "AC-6",
+        "MP-2"
+      ]
+    },
+    {
+      "controlId": "2.3.22.2",
+      "title": "Ensure 'Block signing into Office' is set to 'Enabled: Org ID only'",
+      "section": "Miscellaneous",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_office16v2~policy~l_microsoftofficesystem~l_miscellaneous437_l_signinoptions_l_signinoptions5",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "2"
+        ]
+      },
+      "safeguards": [
+        "5.6",
+        "6.7"
+      ],
+      "nist800_53": [
+        "AC-2(1)",
+        "AC-3"
+      ]
+    },
+    {
+      "controlId": "2.3.22.3",
+      "title": "Ensure 'Control Blogging' is set to 'Enabled: All Blogging Disabled'",
+      "section": "Miscellaneous",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_office16v2~policy~l_microsoftofficesystem~l_miscellaneous437_l_controlblogging_l_empty503",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "2"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "CM-6",
+        "CM-7"
+      ]
+    },
+    {
+      "controlId": "2.3.23.1",
+      "title": "Ensure 'Block opening of pre-release versions of file formats new to Excel 2016 through the Compatibility Pack for Office 2016 and Excel 2016 Converter' is set to 'Enabled'",
+      "section": "Office 2016 Converters",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_office16v2~policy~l_microsoftofficesystem~l_officeconverters_l_blockopeningofprereleaseexcel",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "9.6"
+      ],
+      "nist800_53": [
+        "SI-3",
+        "SI-8"
+      ]
+    },
+    {
+      "controlId": "2.3.23.2",
+      "title": "Ensure 'Block opening of pre-release versions of file formats new to PowerPoint 2016 through the Compatibility Pack for Office 2016 and PowerPoint 2016 Converter' is set to 'Enabled'",
+      "section": "Office 2016 Converters",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_office16v2~policy~l_microsoftofficesystem~l_officeconverters_l_blockopeningofprereleaseppt",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "9.6"
+      ],
+      "nist800_53": [
+        "SI-3",
+        "SI-8"
+      ]
+    },
+    {
+      "controlId": "2.3.24.2",
+      "title": "Ensure 'Remove Office Presentation Service from the list of online presentation services in PowerPoint and Word' is set to 'Enabled'",
+      "section": "Present Online",
+      "profile": "L2",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_office16v2~policy~l_microsoftofficesystem~l_broadcast_l_disabledefaultservice",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "CM-6",
+        "CM-7"
+      ]
+    },
+    {
+      "controlId": "2.3.25.1.1",
+      "title": "Ensure 'Allow users to submit feedback to Microsoft' is set to 'Disabled'",
+      "section": "Trust Center",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_office16v2~policy~l_microsoftofficesystem~l_privacy~l_trustcenter_l_sendfeedback",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "CM-6",
+        "CM-7"
+      ]
+    },
+    {
+      "controlId": "2.3.25.1.2",
+      "title": "Ensure 'Automatically receive small updates to improve reliability' is set to 'Disabled'",
+      "section": "Trust Center",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_office16v2~policy~l_microsoftofficesystem~l_privacy~l_trustcenter_l_updatereliabilitypolicy",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "CM-6",
+        "CM-7"
+      ]
+    },
+    {
+      "controlId": "2.3.25.1.3",
+      "title": "Ensure 'Disable Opt-in Wizard on first run' is set to 'Enabled'",
+      "section": "Trust Center",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_office16v2~policy~l_microsoftofficesystem~l_privacy~l_trustcenter_l_disableoptinwizard",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "CM-6",
+        "CM-7"
+      ]
+    },
+    {
+      "controlId": "2.3.25.1.4",
+      "title": "Ensure 'Enable Customer Experience Improvement Program' is set to 'Disabled'",
+      "section": "Trust Center",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_office16v2~policy~l_microsoftofficesystem~l_privacy~l_trustcenter_l_enablecustomerexperienceimprovementprogram",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "CM-6",
+        "CM-7"
+      ]
+    },
+    {
+      "controlId": "2.3.25.1.5",
+      "title": "Ensure 'Send personal information' is set to 'Disabled'",
+      "section": "Trust Center",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_office16v2~policy~l_microsoftofficesystem~l_privacy~l_trustcenter_l_sendcustomerdata",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "CM-6",
+        "CM-7"
+      ]
+    },
+    {
+      "controlId": "2.3.27.3.4",
+      "title": "Ensure 'Allow mix of policy and user locations' is set to 'Disabled'",
+      "section": "Trust Center",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_office16v2~policy~l_microsoftofficesystem~l_securitysettings~l_trustcenter241_l_allowmixofpolicyanduserlocations",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      }
+    },
+    {
+      "controlId": "2.3.27.4",
+      "title": "Ensure 'ActiveX Control Initialization' is set to 'Enabled: 6'",
+      "section": "Security Settings",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_office16v2~policy~l_microsoftofficesystem~l_securitysettings_l_activexcontrolinitialization_l_activexcontrolinitializationcolon",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "6"
+        ]
+      },
+      "safeguards": [
+        "2.6"
+      ],
+      "nist800_53": [
+        "CM-7",
+        "CM-7(1)"
+      ]
+    },
+    {
+      "controlId": "2.3.27.5",
+      "title": "Ensure 'Allow Basic Authentication prompts from network proxies' is set to 'Disabled'",
+      "section": "Security Settings",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_office16v12~policy~l_microsoftofficesystem~l_securitysettings_l_basicauthproxybehavior",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "CM-6",
+        "CM-7"
+      ]
+    },
+    {
+      "controlId": "2.3.27.6",
+      "title": "Ensure 'Allow VBA to load typelib references by path from untrusted intranet locations' is set to 'Disabled'",
+      "section": "Security Settings",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_office16v6~policy~l_microsoftofficesystem~l_securitysettings_l_allowvbaintranetrefs",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "2.6"
+      ],
+      "nist800_53": [
+        "CM-7",
+        "CM-7(1)"
+      ]
+    },
+    {
+      "controlId": "2.3.27.7",
+      "title": "Ensure 'Automation Security' is set to 'Enabled: Disable Macros by default'",
+      "section": "Security Settings",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_office16v2~policy~l_microsoftofficesystem~l_securitysettings_l_automationsecurity_l_settheautomationsecuritylevel",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "3"
+        ]
+      },
+      "safeguards": [
+        "2.7"
+      ],
+      "nist800_53": [
+        "CM-7",
+        "CM-7(1)",
+        "SI-7",
+        "SI-7(1)"
+      ]
+    },
+    {
+      "controlId": "2.3.27.8",
+      "title": "Ensure 'Control how Office handles form-based sign-in prompts' is set to 'Enabled: Block all prompts'",
+      "section": "Security Settings",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_office16v5~policy~l_microsoftofficesystem~l_securitysettings_l_authenticationfbabehavior_l_authenticationfbabehaviorenum",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "CM-6",
+        "CM-7"
+      ]
+    },
+    {
+      "controlId": "2.3.27.9",
+      "title": "Ensure 'Disable additional security checks on VBA library references that may refer to unsafe locations on the local machine' is set to 'Disabled'",
+      "section": "Security Settings",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_office16v6~policy~l_microsoftofficesystem~l_securitysettings_l_disablestrictvbarefssecuritypolicy",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      }
+    },
+    {
+      "controlId": "2.3.27.10",
+      "title": "Ensure 'Disable all Trust Bar notifications for security issues' is set to 'Disabled'",
+      "section": "Security Settings",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_office16v2~policy~l_microsoftofficesystem~l_securitysettings_l_disablealltrustbarnotificationsfor",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      }
+    },
+    {
+      "controlId": "2.3.27.11",
+      "title": "Ensure 'Disable password to open UI' is set to 'Disabled'",
+      "section": "Security Settings",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_office16v2~policy~l_microsoftofficesystem~l_securitysettings_l_disablepasswordtoopenui",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "3.11"
+      ],
+      "nist800_53": [
+        "IA-5(1)",
+        "SC-28",
+        "SC-28(1)"
+      ]
+    },
+    {
+      "controlId": "2.3.27.12",
+      "title": "Ensure 'Encryption mode for Information Rights Management (IRM)' is set to 'Enabled: Cipher Block Chaining (CBC)'",
+      "section": "Security Settings",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_office16v14~policy~l_microsoftofficesystem~l_securitysettings_l_encryptiontypeforirm_l_encryptiontypeforirmcolon",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "3.11"
+      ],
+      "nist800_53": [
+        "IA-5(1)",
+        "SC-28",
+        "SC-28(1)"
+      ]
+    },
+    {
+      "controlId": "2.3.27.13",
+      "title": "Ensure 'Encryption type for password protected Office 97-2003 files' is set to 'Enabled'",
+      "section": "Security Settings",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_office16v2~policy~l_microsoftofficesystem~l_securitysettings_l_encryptiontypeforpasswordprotectedoffice972003_l_encryptiontypecolon318",
+      "valueType": "string",
+      "test": {
+        "op": "equals",
+        "value": "Microsoft Enhanced RSA and AES Cryptographic Provider,AES 256,256"
+      },
+      "safeguards": [
+        "3.11"
+      ],
+      "nist800_53": [
+        "IA-5(1)",
+        "SC-28",
+        "SC-28(1)"
+      ]
+    },
+    {
+      "controlId": "2.3.27.14",
+      "title": "Ensure 'Encryption type for password protected Office Open XML files' is set to 'Enabled'",
+      "section": "Security Settings",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_office16v2~policy~l_microsoftofficesystem~l_securitysettings_l_encryptiontypeforpasswordprotectedofficeopen_l_encryptiontypecolon",
+      "valueType": "string",
+      "test": {
+        "op": "equals",
+        "value": "Microsoft Enhanced RSA and AES Cryptographic Provider,AES 256,256"
+      },
+      "safeguards": [
+        "3.11"
+      ],
+      "nist800_53": [
+        "IA-5(1)",
+        "SC-28",
+        "SC-28(1)"
+      ]
+    },
+    {
+      "controlId": "2.3.27.15",
+      "title": "Ensure 'Load Controls in Forms3' is set to 'Enabled: 4'",
+      "section": "Security Settings",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_office16v2~policy~l_microsoftofficesystem~l_securitysettings_l_loadcontrolsinforms3_l_loadcontrolsinforms3colon",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "4"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "CM-6",
+        "CM-7"
+      ]
+    },
+    {
+      "controlId": "2.3.27.16",
+      "title": "Ensure 'Macro Runtime Scan Scope' is set to 'Enabled: Enable for all documents'",
+      "section": "Security Settings",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_office16v2~policy~l_microsoftofficesystem~l_securitysettings_l_macroruntimescanscope_l_macroruntimescanscopeenum",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "2"
+        ]
+      },
+      "safeguards": [
+        "10.1",
+        "10.7"
+      ],
+      "nist800_53": [
+        "SI-3",
+        "SI-4"
+      ]
+    },
+    {
+      "controlId": "2.3.27.17",
+      "title": "Ensure 'Protect document metadata for password protected files' is set to 'Enabled'",
+      "section": "Security Settings",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_office16v2~policy~l_microsoftofficesystem~l_securitysettings_l_protectdocumentmetadataforpasswordprotected",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "3.11"
+      ],
+      "nist800_53": [
+        "IA-5(1)",
+        "SC-28",
+        "SC-28(1)"
+      ]
+    },
+    {
+      "controlId": "2.3.27.18",
+      "title": "Ensure 'Protect document metadata for rights managed Office Open XML Files' is set to 'Enabled'",
+      "section": "Security Settings",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_office16v2~policy~l_microsoftofficesystem~l_securitysettings_l_protectdocumentmetadataforrightsmanaged",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "3.11"
+      ],
+      "nist800_53": [
+        "IA-5(1)",
+        "SC-28",
+        "SC-28(1)"
+      ]
+    },
+    {
+      "controlId": "2.3.27.19",
+      "title": "Ensure 'Suppress hyperlink warnings' is set to 'Disabled'",
+      "section": "Security Settings",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_office16v2~policy~l_microsoftofficesystem~l_securitysettings_l_suppresshyperlinkwarnings",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      }
+    },
+    {
+      "controlId": "2.3.27.20",
+      "title": "Ensure 'Disable All ActiveX' is set to 'Enabled'",
+      "section": "Security Settings",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_office16v2~policy~l_microsoftofficesystem~l_securitysettings_l_disableallactivex",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "2.6",
+        "4.8"
+      ],
+      "nist800_53": [
+        "CM-7",
+        "CM-7(1)",
+        "CM-6"
+      ]
+    },
+    {
+      "controlId": "2.3.28.2",
+      "title": "Ensure 'Disable the Office client from polling the SharePoint Server for published links' is set to 'Enabled'",
+      "section": "Server Settings",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_office16v2~policy~l_microsoftofficesystem~l_serversettings_l_disabletheofficeclientfrompolling",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "CM-6",
+        "CM-7"
+      ]
+    },
+    {
+      "controlId": "2.3.29.1.1",
+      "title": "Ensure 'Disable Internet Fax feature' is set to 'Enabled'",
+      "section": "Fax",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_office16v2~policy~l_microsoftofficesystem~l_services~l_fax_l_disablefaxoverinternetfeature",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "CM-6",
+        "CM-7"
+      ]
+    },
+    {
+      "controlId": "2.3.31.1",
+      "title": "Ensure 'Legacy format signatures' is set to 'Disabled'",
+      "section": "Signing",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_office16v2~policy~l_microsoftofficesystem~l_signing_l_legacyformatsignatires",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      }
+    },
+    {
+      "controlId": "2.3.31.2",
+      "title": "Ensure 'Suppress external signature services menu item' is set to 'Enabled'",
+      "section": "Signing",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_office16v2~policy~l_microsoftofficesystem~l_signing_l_supressexternalsigningservicesmenuitems",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "CM-6",
+        "CM-7"
+      ]
+    },
+    {
+      "controlId": "2.3.32.1",
+      "title": "Ensure 'Disable Smart Document's use of manifests' is set to 'Enabled'",
+      "section": "Smart Documents (Word, Excel)",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_office16v2~policy~l_microsoftofficesystem~l_smartdocumentswordexcel_l_disablesmartdocumentsuseofmanifests",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "2.6"
+      ],
+      "nist800_53": [
+        "CM-7",
+        "CM-7(1)"
+      ]
+    },
+    {
+      "controlId": "2.3.36.1.1",
+      "title": "Ensure 'Conversion Service Options' is set to 'Enabled: Do not allow to use Microsoft Conversion Service'",
+      "section": "Conversion Service",
+      "profile": "L2",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_office16v2~policy~l_microsoftofficesystem~l_toolsoptionsgeneralserviceoptions~l_conversionservices_l_conversionservicesoptions_l_conversionservicesoptions236",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "CM-6",
+        "CM-7"
+      ]
+    },
+    {
+      "controlId": "2.3.36.2.1",
+      "title": "Ensure 'Online Content Options' is set to 'Enabled: Do not allow Office to connect to the Internet'",
+      "section": "Online Content",
+      "profile": "L2",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_office16v2~policy~l_microsoftofficesystem~l_toolsoptionsgeneralserviceoptions~l_onlinecontent_l_onlinecontentoptions_l_onlinecontentoptions236",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "CM-6",
+        "CM-7"
+      ]
+    },
+    {
+      "controlId": "2.3.37.3.1",
+      "title": "Ensure 'Open Office documents as read/write while browsing' is set to 'Disabled'",
+      "section": "Files",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_office16v2~policy~l_microsoftofficesystem~l_toolsoptionsgeneralweboptions~l_files_l_openofficedocumentsasreadwritewhilebrowsing",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "9.4"
+      ],
+      "nist800_53": [
+        "CM-10",
+        "CM-11",
+        "SC-18"
+      ]
+    },
+    {
+      "controlId": "2.3.38.1.1",
+      "title": "Ensure 'Improve Proofing Tools' is set to 'Disabled'",
+      "section": "Proofing Data Collection",
+      "profile": "L2",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_office16v2~policy~l_microsoftofficesystem~l_toolsoptionsspelling~l_proofingdatacollection_l_improveproofingtools",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "CM-6",
+        "CM-7"
+      ]
+    },
+    {
+      "controlId": "2.5.1.2.1",
+      "title": "Ensure 'Authentication with Exchange server' is set to 'Enabled: Kerberos Password Authentication'",
+      "section": "Exchange",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_outlk16v6~policy~l_microsoftofficeoutlook~l_toolsaccounts~l_exchangesettings_l_authenticationwithexchangeserver_v2_l_selecttheauthenticationwithexchangeserver",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "16"
+        ]
+      },
+      "safeguards": [
+        "12.6"
+      ],
+      "nist800_53": [
+        "AC-18",
+        "SC-23"
+      ]
+    },
+    {
+      "controlId": "2.5.1.2.2",
+      "title": "Ensure 'Do not allow users to change permissions on folders' is set to 'Enabled'",
+      "section": "Exchange",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_outlk16v2~policy~l_microsoftofficeoutlook~l_toolsaccounts~l_exchangesettings_l_disablechangingfolderpermissions",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "3.3"
+      ],
+      "nist800_53": [
+        "AC-3",
+        "AC-5",
+        "AC-6",
+        "MP-2"
+      ]
+    },
+    {
+      "controlId": "2.5.1.2.3",
+      "title": "Ensure 'Enable RPC encryption' is set to 'Enabled'",
+      "section": "Exchange",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_outlk16v2~policy~l_microsoftofficeoutlook~l_toolsaccounts~l_exchangesettings_l_enablerpcencryption_v2",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "3.10"
+      ],
+      "nist800_53": [
+        "AC-17(2)",
+        "IA-5",
+        "IA-5(1)",
+        "SC-8",
+        "SC-8(1)"
+      ]
+    },
+    {
+      "controlId": "2.5.1.5.1",
+      "title": "Ensure 'Automatically download attachments' is set to 'Disabled'",
+      "section": "Internet Calendars",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_outlk16v2~policy~l_microsoftofficeoutlook~l_toolsaccounts~l_webcalsubscriptions_l_automaticallydownloadenclosureswebcal",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "9.6"
+      ],
+      "nist800_53": [
+        "SI-3",
+        "SI-8"
+      ]
+    },
+    {
+      "controlId": "2.5.1.5.2",
+      "title": "Ensure 'Do not include Internet Calendar integration in Outlook' is set to 'Enabled'",
+      "section": "Internet Calendars",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_outlk16v2~policy~l_microsoftofficeoutlook~l_toolsaccounts~l_webcalsubscriptions_l_disablewebcalintegration",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "CM-6",
+        "CM-7"
+      ]
+    },
+    {
+      "controlId": "2.5.1.6.1",
+      "title": "Ensure 'Download full text of articles as HTML attachments' is set to 'Disabled'",
+      "section": "RSS Feeds",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_outlk16v2~policy~l_microsoftofficeoutlook~l_toolsaccounts~l_rsssubscriptions_l_downloadfulltextofarticles",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "CM-6",
+        "CM-7"
+      ]
+    },
+    {
+      "controlId": "2.5.1.6.2",
+      "title": "Ensure 'Synchronize Outlook RSS Feeds with Common Feed List' is set to 'Disabled'",
+      "section": "RSS Feeds",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_outlk16v2~policy~l_microsoftofficeoutlook~l_toolsaccounts~l_rsssubscriptions_l_synchronizeoutlookrssfeedswithcommonfeedlist",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "9.4"
+      ],
+      "nist800_53": [
+        "CM-10",
+        "CM-11",
+        "SC-18"
+      ]
+    },
+    {
+      "controlId": "2.5.1.6.3",
+      "title": "Ensure 'Turn off RSS feature' is set to 'Enabled'",
+      "section": "RSS Feeds",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_outlk16v2~policy~l_microsoftofficeoutlook~l_toolsaccounts~l_rsssubscriptions_l_turnoffrssfeature",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "CM-6",
+        "CM-7"
+      ]
+    },
+    {
+      "controlId": "2.5.4.1",
+      "title": "Ensure 'Do not allow Home Page URL to be set in folder Properties' is set to 'Enabled'",
+      "section": "Folder Home Pages for Outlook Special Folders",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_outlk16v2~policy~l_microsoftofficeoutlook~l_folderhomepagesforoutlookspecialfolders_l_disablefolderhomepages",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      }
+    },
+    {
+      "controlId": "2.5.7.1",
+      "title": "Ensure 'Disable user entries to server list' is set to 'Enabled: Publish default, disallow others'",
+      "section": "Meeting Workspace",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_outlk16v2~policy~l_microsoftofficeoutlook~l_meetingworkspace_l_disableuserentriestoserverlist_l_checktodisableusersfromaddingentriestoserverlist",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "2"
+        ]
+      }
+    },
+    {
+      "controlId": "2.5.9.2.1",
+      "title": "Ensure 'PST Null Data on Delete' is set to 'Enabled'",
+      "section": "PST Settings",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_outlk16v2~policy~l_microsoftofficeoutlook~l_miscellaneous~l_pstsettings_l_pstnullfreeondelete",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "3.5"
+      ],
+      "nist800_53": [
+        "MP-6",
+        "SR-12"
+      ]
+    },
+    {
+      "controlId": "2.5.10.4.2.2",
+      "title": "Ensure 'Plain Text Options' is set to 'Disabled'",
+      "section": "Internet Formatting",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_outlk16v2~policy~l_microsoftofficeoutlook~l_outlookoptions~l_mailformat~l_internetformatting_l_plaintextoptions",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      }
+    },
+    {
+      "controlId": "2.5.10.6.1.2",
+      "title": "Ensure 'Do not allow folders in non-default stores to be set as folder home pages' is set to 'Enabled'",
+      "section": "Advanced",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_outlk16v2~policy~l_microsoftofficeoutlook~l_outlookoptions~l_other~l_advanced_l_disablefolderhomepagesforfoldersinnondefaultstores",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "2.7"
+      ],
+      "nist800_53": [
+        "CM-7",
+        "CM-7(1)",
+        "SI-7",
+        "SI-7(1)"
+      ]
+    },
+    {
+      "controlId": "2.5.10.6.1.3",
+      "title": "Ensure 'Do not allow Outlook object model scripts to run for public folders' is set to 'Enabled'",
+      "section": "Advanced",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_outlk16v2~policy~l_microsoftofficeoutlook~l_outlookoptions~l_other~l_advanced_l_disableoutlookobjectmodelscriptsforpublicfolders_v2",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "2.7"
+      ],
+      "nist800_53": [
+        "CM-7",
+        "CM-7(1)",
+        "SI-7",
+        "SI-7(1)"
+      ]
+    },
+    {
+      "controlId": "2.5.10.6.1.4",
+      "title": "Ensure 'Do not allow Outlook object model scripts to run for shared folders' is set to 'Enabled'",
+      "section": "Advanced",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_outlk16v2~policy~l_microsoftofficeoutlook~l_outlookoptions~l_other~l_advanced_l_disableoutlookobjectmodelscripts_v2",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "2.7"
+      ],
+      "nist800_53": [
+        "CM-7",
+        "CM-7(1)",
+        "SI-7",
+        "SI-7(1)"
+      ]
+    },
+    {
+      "controlId": "2.5.10.6.1.5",
+      "title": "Ensure 'Use Unicode format when dragging e-mail message to file system' is set to 'Disabled'",
+      "section": "Advanced",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_outlk16v2~policy~l_microsoftofficeoutlook~l_outlookoptions~l_other~l_advanced_l_msgunicodeformatwhendraggingtofilesystem_v2",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      }
+    },
+    {
+      "controlId": "2.5.10.6.3",
+      "title": "Ensure 'Make Outlook the default program for E-mail, Contacts, and Calendar' is set to 'Enabled'",
+      "section": "Other",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_outlk16v2~policy~l_microsoftofficeoutlook~l_outlookoptions~l_other_l_makeoutlookthedefaultprogramforemailcontactsandcalendar",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "9.1"
+      ],
+      "nist800_53": [
+        "CM-10",
+        "SC-18"
+      ]
+    },
+    {
+      "controlId": "2.5.10.8.1.2.1",
+      "title": "Ensure 'Access to published calendars' is set to 'Enabled'",
+      "section": "Office.com Sharing Service",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_outlk16v2~policy~l_microsoftofficeoutlook~l_outlookoptions~l_preferences~l_calendaroptions~l_microsoftofficeonlinesharing_l_accesstopublishedcalendars",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "3.3"
+      ],
+      "nist800_53": [
+        "AC-3",
+        "AC-5",
+        "AC-6",
+        "MP-2"
+      ]
+    },
+    {
+      "controlId": "2.5.10.8.1.2.2",
+      "title": "Ensure 'Prevent publishing to a DAV server' is set to 'Enabled'",
+      "section": "Office.com Sharing Service",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_outlk16v2~policy~l_microsoftofficeoutlook~l_outlookoptions~l_preferences~l_calendaroptions~l_microsoftofficeonlinesharing_l_preventpublishingtoadavserver",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "CM-6",
+        "CM-7"
+      ]
+    },
+    {
+      "controlId": "2.5.10.8.1.2.3",
+      "title": "Ensure 'Prevent publishing to Office.com' is set to 'Enabled'",
+      "section": "Office.com Sharing Service",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_outlk16v2~policy~l_microsoftofficeoutlook~l_outlookoptions~l_preferences~l_calendaroptions~l_microsoftofficeonlinesharing_l_preventpublishingtoofficeonline",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "CM-6",
+        "CM-7"
+      ]
+    },
+    {
+      "controlId": "2.5.10.8.1.2.4",
+      "title": "Ensure 'Restrict level of calendar details users can publish' is set to 'Enabled: Disables Full details and Limited details'",
+      "section": "Office.com Sharing Service",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_outlk16v2~policy~l_microsoftofficeoutlook~l_outlookoptions~l_preferences~l_calendaroptions~l_microsoftofficeonlinesharing_l_restrictlevelofcalendardetails_l_empty4",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "16384"
+        ]
+      },
+      "safeguards": [
+        "3.3"
+      ],
+      "nist800_53": [
+        "AC-3",
+        "AC-5",
+        "AC-6",
+        "MP-2"
+      ]
+    },
+    {
+      "controlId": "2.5.10.8.1.2.5",
+      "title": "Ensure 'Restrict upload method' is set to 'Enabled'",
+      "section": "Office.com Sharing Service",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_outlk16v2~policy~l_microsoftofficeoutlook~l_outlookoptions~l_preferences~l_calendaroptions~l_microsoftofficeonlinesharing_l_restrictuploadmethod",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "CM-6",
+        "CM-7"
+      ]
+    },
+    {
+      "controlId": "2.5.10.8.4.1",
+      "title": "Ensure 'Add e-mail recipients to users' Safe Senders Lists' is set to 'Disabled'",
+      "section": "Junk E-mail",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_outlk16v2~policy~l_microsoftofficeoutlook~l_outlookoptions~l_preferences~l_junkemail_l_addpeopleiemailtothesafesenderslist",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      }
+    },
+    {
+      "controlId": "2.5.10.8.4.2",
+      "title": "Ensure 'Hide Junk Mail UI' is set to 'Disabled'",
+      "section": "Junk E-mail",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_outlk16v2~policy~l_microsoftofficeoutlook~l_outlookoptions~l_preferences~l_junkemail_l_hidejunkmailui",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      }
+    },
+    {
+      "controlId": "2.5.10.8.4.3",
+      "title": "Ensure 'Junk E-mail protection level' is set to 'Enabled: High'",
+      "section": "Junk E-mail",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_outlk16v6~policy~l_microsoftofficeoutlook~l_outlookoptions~l_preferences~l_junkemail_l_junkemailprotectionlevel_v2_l_selectlevel",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "3"
+        ]
+      }
+    },
+    {
+      "controlId": "2.5.10.8.4.4",
+      "title": "Ensure 'Trust e-mail from contacts' is set to 'Disabled'",
+      "section": "Junk E-mail",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_outlk16v2~policy~l_microsoftofficeoutlook~l_outlookoptions~l_preferences~l_junkemail_l_trustemailfromcontacts",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      }
+    },
+    {
+      "controlId": "2.5.10.11",
+      "title": "Ensure 'Internet and network paths into hyperlinks' is set to 'Disabled'",
+      "section": "Outlook Options",
+      "profile": "L2",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_outlk16v2~policy~l_microsoftofficeoutlook~l_outlookoptions_l_internetandnetworkpathsintohyperlinks",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      }
+    },
+    {
+      "controlId": "2.5.11.1",
+      "title": "Ensure 'Turn off Outlook Social Connector' is set to 'Enabled'",
+      "section": "Outlook Social Connector",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_outlk16v2~policy~l_microsoftofficeoutlook~l_outlooksocialconnector_l_turnoffoutlooksocialconnector",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "9.4"
+      ],
+      "nist800_53": [
+        "CM-10",
+        "CM-11",
+        "SC-18"
+      ]
+    },
+    {
+      "controlId": "2.5.14.1.1",
+      "title": "Ensure 'Automatically download content for e-mail from people in Safe Senders and Safe Recipients Lists' is set to 'Disabled'",
+      "section": "Automatic Picture Download Settings",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_outlk16v2~policy~l_microsoftofficeoutlook~l_security~l_automaticpicturedownloadsettings_l_permitdownloadofcontentfromsafesenderandrecipientlists",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      }
+    },
+    {
+      "controlId": "2.5.14.1.2",
+      "title": "Ensure 'Block Trusted Zones' is set to 'Enabled'",
+      "section": "Automatic Picture Download Settings",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_outlk16v2~policy~l_microsoftofficeoutlook~l_security~l_automaticpicturedownloadsettings_l_blocktrustedzones",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "CM-6",
+        "CM-7"
+      ]
+    },
+    {
+      "controlId": "2.5.14.1.3",
+      "title": "Ensure 'Display pictures and external content in HTML e-mail' is set to 'Enabled'",
+      "section": "Automatic Picture Download Settings",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_outlk16v2~policy~l_microsoftofficeoutlook~l_security~l_automaticpicturedownloadsettings_l_blockexternalcontent",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      }
+    },
+    {
+      "controlId": "2.5.14.1.4",
+      "title": "Ensure 'Do not permit download of content from safe zones' is set to 'Disabled'",
+      "section": "Automatic Picture Download Settings",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_outlk16v2~policy~l_microsoftofficeoutlook~l_security~l_automaticpicturedownloadsettings_l_permitdownloadofcontentfromsafezones",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      }
+    },
+    {
+      "controlId": "2.5.14.1.5",
+      "title": "Ensure 'Include Internet in Safe Zones for Automatic Picture Download' is set to 'Disabled'",
+      "section": "Automatic Picture Download Settings",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_outlk16v2~policy~l_microsoftofficeoutlook~l_security~l_automaticpicturedownloadsettings_l_blockinternet_v2",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      }
+    },
+    {
+      "controlId": "2.5.14.2.1.1",
+      "title": "Ensure 'Attachment Secure Temporary Folder' is set to 'Disabled'",
+      "section": "Signature Status Dialog Box",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_outlk16v2~policy~l_microsoftofficeoutlook~l_security~l_cryptography~l_signaturestatusdialog_l_attachmentsecuretemporaryfolder",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      }
+    },
+    {
+      "controlId": "2.5.14.2.1.2",
+      "title": "Ensure 'Missing CRLs' is set to 'Enabled: Error'",
+      "section": "Signature Status Dialog Box",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_outlk16v2~policy~l_microsoftofficeoutlook~l_security~l_cryptography~l_signaturestatusdialog_l_missingcrls_l_indicateamissingcrlasan",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      }
+    },
+    {
+      "controlId": "2.5.14.2.1.3",
+      "title": "Ensure 'Missing Root Certificates' is set to 'Enabled: Error'",
+      "section": "Signature Status Dialog Box",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_outlk16v2~policy~l_microsoftofficeoutlook~l_security~l_cryptography~l_signaturestatusdialog_l_missingrootcertificates_l_indicateamissingrootcertificateasan",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "2"
+        ]
+      }
+    },
+    {
+      "controlId": "2.5.14.2.1.4",
+      "title": "Ensure 'Promote Level 2 errors as errors, not warnings' is set to 'Disabled'",
+      "section": "Signature Status Dialog Box",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_outlk16v2~policy~l_microsoftofficeoutlook~l_security~l_cryptography~l_signaturestatusdialog_l_promotingerrorsaswarnings",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      }
+    },
+    {
+      "controlId": "2.5.14.2.1.5",
+      "title": "Ensure 'Retrieving CRLs (Certificate Revocation Lists)' is set to 'Enabled: When online always retrieve the CRL'",
+      "section": "Signature Status Dialog Box",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_outlk16v2~policy~l_microsoftofficeoutlook~l_security~l_cryptography~l_signaturestatusdialog_l_retrievingcrlscertificaterevocationlists_v2_l_empty31",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      }
+    },
+    {
+      "controlId": "2.5.14.2.2",
+      "title": "Ensure 'Do not display 'Publish to GAL' button' is set to 'Enabled'",
+      "section": "Cryptography",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_outlk16v2~policy~l_microsoftofficeoutlook~l_security~l_cryptography_l_disablepublishtogalbutton",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "5.6"
+      ],
+      "nist800_53": [
+        "AC-2(1)"
+      ]
+    },
+    {
+      "controlId": "2.5.14.2.3",
+      "title": "Ensure 'Do not provide Continue option on Encryption warning dialog boxes' is set to 'Enabled'",
+      "section": "Cryptography",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_outlk16v2~policy~l_microsoftofficeoutlook~l_security~l_cryptography_l_disablecontinuebuttononallencryptionwarningdialogs",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "3.10"
+      ],
+      "nist800_53": [
+        "AC-17(2)",
+        "IA-5",
+        "IA-5(1)",
+        "SC-8",
+        "SC-8(1)"
+      ]
+    },
+    {
+      "controlId": "2.5.14.2.4",
+      "title": "Ensure 'Message Formats' is set to 'Enabled: S/MIME'",
+      "section": "Cryptography",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_outlk16v2~policy~l_microsoftofficeoutlook~l_security~l_cryptography_l_messageformats_l_supportthefollowingmessageformats",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "3.10"
+      ],
+      "nist800_53": [
+        "AC-17(2)",
+        "IA-5",
+        "IA-5(1)",
+        "SC-8",
+        "SC-8(1)"
+      ]
+    },
+    {
+      "controlId": "2.5.14.2.5",
+      "title": "Ensure 'Minimum encryption settings' is set to 'Enabled: 256'",
+      "section": "Cryptography",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_outlk16v2~policy~l_microsoftofficeoutlook~l_security~l_cryptography_l_minimumencryptionsettings_v2_l_minimumkeysizeinbits",
+      "valueType": "integer",
+      "test": {
+        "op": "equals",
+        "value": 256
+      },
+      "safeguards": [
+        "3.10"
+      ],
+      "nist800_53": [
+        "AC-17(2)",
+        "IA-5",
+        "IA-5(1)",
+        "SC-8",
+        "SC-8(1)"
+      ]
+    },
+    {
+      "controlId": "2.5.14.2.6",
+      "title": "Ensure 'S/MIME interoperability with external clients:' is set to 'Enabled: Handle internally'",
+      "section": "Cryptography",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_outlk16v2~policy~l_microsoftofficeoutlook~l_security~l_cryptography_l_smimeinteroperabilitywithexternalclients_l_behaviorforhandlingsmimemessages",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      }
+    },
+    {
+      "controlId": "2.5.14.2.7",
+      "title": "Ensure 'Signature Warning' is set to 'Enabled: Always warn about invalid signatures'",
+      "section": "Cryptography",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_outlk16v2~policy~l_microsoftofficeoutlook~l_security~l_cryptography_l_signaturewarning_v2_l_signaturewarning30",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      }
+    },
+    {
+      "controlId": "2.5.14.3.1.1",
+      "title": "Ensure 'Allow users to demote attachments to Level 2' is set to 'Disabled'",
+      "section": "Attachment Security",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_outlk16v2~policy~l_microsoftofficeoutlook~l_security~l_securityformsettings~l_miscattachmentsettings_l_allowuserstolowerattachments_v2",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "9.6"
+      ],
+      "nist800_53": [
+        "SI-3",
+        "SI-8"
+      ]
+    },
+    {
+      "controlId": "2.5.14.3.1.2",
+      "title": "Ensure 'Display Level 1 attachments' is set to 'Disabled'",
+      "section": "Attachment Security",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_outlk16v2~policy~l_microsoftofficeoutlook~l_security~l_securityformsettings~l_miscattachmentsettings_l_level1attachments_v2",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "9.6"
+      ],
+      "nist800_53": [
+        "SI-3",
+        "SI-8"
+      ]
+    },
+    {
+      "controlId": "2.5.14.3.1.3",
+      "title": "Ensure 'Do not prompt about Level 1 attachments when closing an item' is set to 'Disabled'",
+      "section": "Attachment Security",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_outlk16v2~policy~l_microsoftofficeoutlook~l_security~l_securityformsettings~l_miscattachmentsettings_l_nopromptlevel1close",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "9.6"
+      ],
+      "nist800_53": [
+        "SI-3",
+        "SI-8"
+      ]
+    },
+    {
+      "controlId": "2.5.14.3.1.4",
+      "title": "Ensure 'Do not prompt about Level 1 attachments when sending an item' is set to 'Disabled'",
+      "section": "Attachment Security",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_outlk16v2~policy~l_microsoftofficeoutlook~l_security~l_securityformsettings~l_miscattachmentsettings_l_nopromptlevel1send",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "9.6"
+      ],
+      "nist800_53": [
+        "SI-3",
+        "SI-8"
+      ]
+    },
+    {
+      "controlId": "2.5.14.3.1.5",
+      "title": "Ensure 'Remove file extensions blocked as Level 1' is set to 'Enabled: ;'",
+      "section": "Attachment Security",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_outlk16v2~policy~l_microsoftofficeoutlook~l_security~l_securityformsettings~l_miscattachmentsettings_l_level1removefilepolicy_v2_l_removedextensions",
+      "valueType": "string",
+      "test": {
+        "op": "equals",
+        "value": ";"
+      },
+      "safeguards": [
+        "9.6"
+      ],
+      "nist800_53": [
+        "SI-3",
+        "SI-8"
+      ]
+    },
+    {
+      "controlId": "2.5.14.3.1.6",
+      "title": "Ensure 'Remove file extensions blocked as Level 2' is set to 'Enabled: ;'",
+      "section": "Attachment Security",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_outlk16v2~policy~l_microsoftofficeoutlook~l_security~l_securityformsettings~l_miscattachmentsettings_l_level2removefilepolicy_v2_l_removedextensions25",
+      "valueType": "string",
+      "test": {
+        "op": "equals",
+        "value": ";"
+      },
+      "safeguards": [
+        "9.6"
+      ],
+      "nist800_53": [
+        "SI-3",
+        "SI-8"
+      ]
+    },
+    {
+      "controlId": "2.5.14.3.2.1",
+      "title": "Ensure 'Allow scripts in one-off Outlook forms' is set to 'Disabled'",
+      "section": "Custom Form Security",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_outlk16v2~policy~l_microsoftofficeoutlook~l_security~l_securityformsettings~l_misccustomformsettings_l_enablescriptsinoneoffforms_v2",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "2.7"
+      ],
+      "nist800_53": [
+        "CM-7",
+        "CM-7(1)",
+        "SI-7",
+        "SI-7(1)"
+      ]
+    },
+    {
+      "controlId": "2.5.14.3.2.2",
+      "title": "Ensure 'Set Outlook object model custom actions execution prompt' is set to 'Enabled: Automatically Deny'",
+      "section": "Custom Form Security",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_outlk16v2~policy~l_microsoftofficeoutlook~l_security~l_securityformsettings~l_misccustomformsettings_l_onexecutecustomactionoom_v2_l_onexecutecustomactionoom_setting",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "2.5"
+      ],
+      "nist800_53": [
+        "CM-7(5)",
+        "CM-10"
+      ]
+    },
+    {
+      "controlId": "2.5.14.3.3.2",
+      "title": "Ensure 'Configure Outlook object model prompt when accessing an address book' is set to 'Enabled: Automatically Deny'",
+      "section": "Programmatic Security",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_outlk16v2~policy~l_microsoftofficeoutlook~l_security~l_securityformsettings~l_programmaticsettings_l_oomaddressbook_v2_l_oomaddressbook_setting",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "2.5",
+        "3.3"
+      ],
+      "nist800_53": [
+        "CM-7(5)",
+        "CM-10",
+        "AC-3",
+        "AC-5",
+        "AC-6",
+        "MP-2"
+      ]
+    },
+    {
+      "controlId": "2.5.14.3.3.3",
+      "title": "Ensure 'Configure Outlook object model prompt When accessing the Formula property of a UserProperty object' is set to 'Enabled: Automatically Deny'",
+      "section": "Programmatic Security",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_outlk16v2~policy~l_microsoftofficeoutlook~l_security~l_securityformsettings~l_programmaticsettings_l_oomformula_v2_l_oomformula_setting",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "2.5"
+      ],
+      "nist800_53": [
+        "CM-7(5)",
+        "CM-10"
+      ]
+    },
+    {
+      "controlId": "2.5.14.3.3.4",
+      "title": "Ensure 'Configure Outlook object model prompt when executing Save As' is set to 'Enabled: Automatically Deny'",
+      "section": "Programmatic Security",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_outlk16v2~policy~l_microsoftofficeoutlook~l_security~l_securityformsettings~l_programmaticsettings_l_oomsaveas_v2_l_oomsaveas_setting",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "2.5"
+      ],
+      "nist800_53": [
+        "CM-7(5)",
+        "CM-10"
+      ]
+    },
+    {
+      "controlId": "2.5.14.3.3.5",
+      "title": "Ensure 'Configure Outlook object model prompt when reading address information' is set to 'Enabled: Automatically Deny'",
+      "section": "Programmatic Security",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_outlk16v2~policy~l_microsoftofficeoutlook~l_security~l_securityformsettings~l_programmaticsettings_l_oomaddressaccess_v2_l_oomaddressaccess_setting",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "2.5",
+        "3.3"
+      ],
+      "nist800_53": [
+        "CM-7(5)",
+        "CM-10",
+        "AC-3",
+        "AC-5",
+        "AC-6",
+        "MP-2"
+      ]
+    },
+    {
+      "controlId": "2.5.14.3.3.6",
+      "title": "Ensure 'Configure Outlook object model prompt when responding to meeting and task requests' is set to 'Enabled: Automatically Deny'",
+      "section": "Programmatic Security",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_outlk16v2~policy~l_microsoftofficeoutlook~l_security~l_securityformsettings~l_programmaticsettings_l_oommeetingtaskrequest_v2_l_oommeetingtaskrequest_setting",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "2.5"
+      ],
+      "nist800_53": [
+        "CM-7(5)",
+        "CM-10"
+      ]
+    },
+    {
+      "controlId": "2.5.14.3.3.7",
+      "title": "Ensure 'Configure Outlook object model prompt when sending mail' is set to 'Enabled: Automatically Deny'",
+      "section": "Programmatic Security",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_outlk16v2~policy~l_microsoftofficeoutlook~l_security~l_securityformsettings~l_programmaticsettings_l_oomsend_v2_l_oomsend_setting",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "2.5"
+      ],
+      "nist800_53": [
+        "CM-7(5)",
+        "CM-10"
+      ]
+    },
+    {
+      "controlId": "2.5.14.3.4",
+      "title": "Ensure 'Outlook Security Mode' is set to 'Enabled: Use Outlook Security Group Policy'",
+      "section": "Security Form Settings",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_outlk16v2~policy~l_microsoftofficeoutlook~l_security~l_securityformsettings_l_outlooksecuritymode_l_outlooksecuritypolicy",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "3"
+        ]
+      }
+    },
+    {
+      "controlId": "2.5.14.4.1",
+      "title": "Ensure 'Allow hyperlinks in suspected phishing e-mail messages' is set to 'Disabled'",
+      "section": "Trust Center",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_outlk16v2~policy~l_microsoftofficeoutlook~l_security~l_trustcenter_l_enablelinksinemailmessages_v2",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "9.7"
+      ],
+      "nist800_53": [
+        "SI-3",
+        "SI-8"
+      ]
+    },
+    {
+      "controlId": "2.5.14.4.2",
+      "title": "Ensure 'Security setting for macros' is set to 'Enabled: Warn for signed, disable unsigned'",
+      "section": "Trust Center",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_outlk16v2~policy~l_microsoftofficeoutlook~l_security~l_trustcenter_l_securityleveloutlook_v2_l_securitylevel",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "3"
+        ]
+      },
+      "safeguards": [
+        "2.7"
+      ],
+      "nist800_53": [
+        "CM-7",
+        "CM-7(1)",
+        "SI-7",
+        "SI-7(1)"
+      ]
+    },
+    {
+      "controlId": "2.5.14.5",
+      "title": "Ensure 'Allow Active X One Off Forms' is set to 'Enabled: Load only Outlook Controls'",
+      "section": "Security",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_outlk16v2~policy~l_microsoftofficeoutlook~l_security_l_allowactivexoneoffforms_v2_l_empty29",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "2.6",
+        "9.4"
+      ],
+      "nist800_53": [
+        "CM-7",
+        "CM-7(1)",
+        "CM-10",
+        "CM-11",
+        "SC-18"
+      ]
+    },
+    {
+      "controlId": "2.5.14.6",
+      "title": "Ensure 'Disable 'Remember password' for Internet e-mail accounts' is set to 'Enabled'",
+      "section": "Security",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_outlk16v2~policy~l_microsoftofficeoutlook~l_security_l_disablerememberpasswordcheckboxforinternetemailsettingsdialo",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      }
+    },
+    {
+      "controlId": "2.5.14.7",
+      "title": "Ensure 'Do not automatically sign replies' is set to 'Disabled'",
+      "section": "Security",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_outlk16v2~policy~l_microsoftofficeoutlook~l_security_l_donotautomaticallysignreplies",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      }
+    },
+    {
+      "controlId": "2.5.14.8",
+      "title": "Ensure 'Prevent users from customizing attachment security settings' is set to 'Enabled'",
+      "section": "Security",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_outlk16v2~policy~l_microsoftofficeoutlook~l_security_l_preventusersfromcustomizingattachmentsecuritysettings_v2",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "9.6"
+      ],
+      "nist800_53": [
+        "SI-3",
+        "SI-8"
+      ]
+    },
+    {
+      "controlId": "2.5.14.9",
+      "title": "Ensure 'Prompt user to choose security settings if default settings fail' is set to 'Disabled'",
+      "section": "Security",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_outlk16v2~policy~l_microsoftofficeoutlook~l_security_l_promptusertochoosesecuritysettingsifdefaultsettingsfail",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      }
+    },
+    {
+      "controlId": "2.6.5.2",
+      "title": "Ensure 'Disable Slide Update' is set to 'Enabled'",
+      "section": "Miscellaneous",
+      "profile": "L2",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_ppt16v2~policy~l_microsoftofficepowerpoint~l_miscellaneous160_l_disableslideupdate",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "CM-6",
+        "CM-7"
+      ]
+    },
+    {
+      "controlId": "2.6.6.5.1",
+      "title": "Ensure 'Default file format' is set to 'Enabled: PowerPoint Presentation (*pptx)'",
+      "section": "Save",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_ppt16v2~policy~l_microsoftofficepowerpoint~l_powerpointoptions~l_save_l_savepowerpointfilesas_l_savepowerpointfilesas1",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "27"
+        ]
+      }
+    },
+    {
+      "controlId": "2.6.6.6.2.1.1",
+      "title": "Ensure 'PowerPoint 97-2003 presentations, shows, templates and add-in files' is set to 'Enabled: Open/Save blocked, use open policy'",
+      "section": "File Block Settings",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_ppt16v2~policy~l_ppt~l_powerpointoptions~l_security~l_trustcenter~l_fileblocksettings_l_powerpoint972003presentationsshowstemplatesandaddinfiles_l_powerpoint972003presentationsshowstemplatesandaddinfilesdropid",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "2"
+        ]
+      },
+      "safeguards": [
+        "9.6"
+      ],
+      "nist800_53": [
+        "SI-3",
+        "SI-8"
+      ]
+    },
+    {
+      "controlId": "2.6.6.6.2.1.2",
+      "title": "Ensure 'Set default file block behavior' is set to 'Enabled: Blocked files are not opened'",
+      "section": "File Block Settings",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_ppt16v2~policy~l_microsoftofficepowerpoint~l_powerpointoptions~l_security~l_trustcenter~l_fileblocksettings_l_setdefaultfileblockbehavior_l_setdefaultfileblockbehaviordropid",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "9.6"
+      ],
+      "nist800_53": [
+        "SI-3",
+        "SI-8"
+      ]
+    },
+    {
+      "controlId": "2.6.6.6.2.2.1",
+      "title": "Ensure 'Do not open files from the internet zone in Protected View' is set to 'Disabled'",
+      "section": "Protected View",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_ppt16v2~policy~l_microsoftofficepowerpoint~l_powerpointoptions~l_security~l_trustcenter~l_protectedview_l_donotopenfilesfromtheinternetzoneinprotectedview",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "10.5"
+      ],
+      "nist800_53": [
+        "SI-16"
+      ]
+    },
+    {
+      "controlId": "2.6.6.6.2.2.2",
+      "title": "Ensure 'Do not open files in unsafe locations in Protected View' is set to 'Disabled'",
+      "section": "Protected View",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_ppt16v2~policy~l_microsoftofficepowerpoint~l_powerpointoptions~l_security~l_trustcenter~l_protectedview_l_donotopenfilesinunsafelocationsinprotectedview",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "10.5"
+      ],
+      "nist800_53": [
+        "SI-16"
+      ]
+    },
+    {
+      "controlId": "2.6.6.6.2.2.3",
+      "title": "Ensure 'Set document behavior if file validation fails' is set to 'Enabled: Open in Protected View'",
+      "section": "Protected View",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_ppt16v2~policy~l_microsoftofficepowerpoint~l_powerpointoptions~l_security~l_trustcenter~l_protectedview_l_setdocumentbehavioriffilevalidationfails_l_setdocumentbehavioriffilevalidationfailsdropid",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "10.5"
+      ],
+      "nist800_53": [
+        "SI-16"
+      ]
+    },
+    {
+      "controlId": "2.6.6.6.2.2.4",
+      "title": "Ensure 'Set document behavior if file validation fails' is set to 'Unchecked: Do not allow edit'",
+      "section": "Protected View",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_ppt16v2~policy~l_microsoftofficepowerpoint~l_powerpointoptions~l_security~l_trustcenter~l_protectedview_l_setdocumentbehavioriffilevalidationfails_l_setdocumentbehavioriffilevalidationfailsstr3",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "10.5"
+      ],
+      "nist800_53": [
+        "SI-16"
+      ]
+    },
+    {
+      "controlId": "2.6.6.6.2.2.5",
+      "title": "Ensure 'Turn off Protected View for attachments opened from Outlook' is set to 'Disabled'",
+      "section": "Protected View",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_ppt16v2~policy~l_microsoftofficepowerpoint~l_powerpointoptions~l_security~l_trustcenter~l_protectedview_l_turnoffprotectedviewforattachmentsopenedfromoutlook",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "10.5"
+      ],
+      "nist800_53": [
+        "SI-16"
+      ]
+    },
+    {
+      "controlId": "2.6.6.6.2.3.1",
+      "title": "Ensure 'Allow Trusted Locations on the network' is set to 'Disabled'",
+      "section": "Trusted Locations",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_ppt16v2~policy~l_microsoftofficepowerpoint~l_powerpointoptions~l_security~l_trustcenter~l_trustedlocations_l_allowtrustedlocationsonthenetwork",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      }
+    },
+    {
+      "controlId": "2.6.6.6.2.3.2",
+      "title": "Ensure 'Disable all trusted locations' is set to 'Enabled'",
+      "section": "Trusted Locations",
+      "profile": "L2",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_ppt16v2~policy~l_microsoftofficepowerpoint~l_powerpointoptions~l_security~l_trustcenter~l_trustedlocations_l_disabletrustedloc",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      }
+    },
+    {
+      "controlId": "2.6.6.6.2.4",
+      "title": "Ensure 'Block macros from running in Office files from the internet' is set to 'Enabled'",
+      "section": "Trust Center",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_ppt16v2~policy~l_microsoftofficepowerpoint~l_powerpointoptions~l_security~l_trustcenter_l_blockmacroexecutionfrominternet",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "2.7"
+      ],
+      "nist800_53": [
+        "CM-7",
+        "CM-7(1)",
+        "SI-7",
+        "SI-7(1)"
+      ]
+    },
+    {
+      "controlId": "2.6.6.6.2.5",
+      "title": "Ensure 'Disable Trust Bar Notification for unsigned application add-ins and block them' is set to 'Enabled'",
+      "section": "Trust Center",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_ppt16v2~policy~l_microsoftofficepowerpoint~l_powerpointoptions~l_security~l_trustcenter_l_disabletrustbarnotificationforunsigned_v2",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "2.6"
+      ],
+      "nist800_53": [
+        "CM-7",
+        "CM-7(1)"
+      ]
+    },
+    {
+      "controlId": "2.6.6.6.2.6",
+      "title": "Ensure 'Require that application add-ins are signed by Trusted Publisher' is set to 'Enabled'",
+      "section": "Trust Center",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_ppt16v2~policy~l_microsoftofficepowerpoint~l_powerpointoptions~l_security~l_trustcenter_l_requirethatapplicationextensionsaresigned",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "2.6"
+      ],
+      "nist800_53": [
+        "CM-7",
+        "CM-7(1)"
+      ]
+    },
+    {
+      "controlId": "2.6.6.6.2.7",
+      "title": "Ensure 'Trust access to Visual Basic Project' is set to 'Disabled'",
+      "section": "Trust Center",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_ppt16v2~policy~l_microsoftofficepowerpoint~l_powerpointoptions~l_security~l_trustcenter_l_trustaccesstovisualbasicproject",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "2.7"
+      ],
+      "nist800_53": [
+        "CM-7",
+        "CM-7(1)",
+        "SI-7",
+        "SI-7(1)"
+      ]
+    },
+    {
+      "controlId": "2.6.6.6.2.8",
+      "title": "Ensure 'VBA Macro Notification Settings' is set to 'Enabled: Disable all except digitally signed macros'",
+      "section": "Trust Center",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_ppt16v2~policy~l_microsoftofficepowerpoint~l_powerpointoptions~l_security~l_trustcenter_l_vbawarningspolicy_l_empty3",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "3"
+        ]
+      },
+      "safeguards": [
+        "2.7"
+      ],
+      "nist800_53": [
+        "CM-7",
+        "CM-7(1)",
+        "SI-7",
+        "SI-7(1)"
+      ]
+    },
+    {
+      "controlId": "2.6.6.6.2.9",
+      "title": "Ensure 'VBA Macro Notification Settings' is set to 'Require macros to be signed by a trusted publisher'",
+      "section": "Trust Center",
+      "profile": "L1",
+      "evaluation": "manual",
+      "manualReason": "The Intune settings catalog has no setting for the trusted publisher requirement of the macro notification policy. Check the Group Policy or Cloud Policy that applies to the device.",
+      "safeguards": [
+        "2.7"
+      ],
+      "nist800_53": [
+        "CM-7",
+        "CM-7(1)",
+        "SI-7",
+        "SI-7(1)"
+      ]
+    },
+    {
+      "controlId": "2.6.6.6.3",
+      "title": "Ensure 'Make hidden markup visible' is set to 'Enabled'",
+      "section": "Security",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_ppt16v2~policy~l_microsoftofficepowerpoint~l_powerpointoptions~l_security_l_makehiddenmarkupvisible",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      }
+    },
+    {
+      "controlId": "2.6.6.6.4",
+      "title": "Ensure 'Run Programs' is set to 'Enabled: disable (don't run any programs)'",
+      "section": "Security",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_ppt16v2~policy~l_microsoftofficepowerpoint~l_powerpointoptions~l_security_l_runprograms_l_empty",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "2.5"
+      ],
+      "nist800_53": [
+        "CM-7(5)",
+        "CM-10"
+      ]
+    },
+    {
+      "controlId": "2.6.6.6.5",
+      "title": "Ensure 'Scan encrypted macros in PowerPoint Open XML presentations' is set to 'Enabled: Scan encrypted macros'",
+      "section": "Security",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_ppt16v2~policy~l_microsoftofficepowerpoint~l_powerpointoptions~l_security_l_determinewhethertoforceencryptedppt_l_determinewhethertoforceencryptedpptdropid",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "10.1"
+      ],
+      "nist800_53": [
+        "SI-3"
+      ]
+    },
+    {
+      "controlId": "2.6.6.6.6",
+      "title": "Ensure 'Turn off file validation' is set to 'Disabled'",
+      "section": "Security",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_ppt16v2~policy~l_microsoftofficepowerpoint~l_powerpointoptions~l_security_l_turnofffilevalidation",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "10.5"
+      ],
+      "nist800_53": [
+        "SI-16"
+      ]
+    },
+    {
+      "controlId": "2.6.6.6.7",
+      "title": "Ensure 'Unblock automatic download of linked images' is set to 'Disabled'",
+      "section": "Security",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_ppt16v2~policy~l_microsoftofficepowerpoint~l_powerpointoptions~l_security_l_downloadimages",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "CM-6",
+        "CM-7"
+      ]
+    },
+    {
+      "controlId": "2.6.6.6.8",
+      "title": "Ensure 'OLE Active Content' is set to 'Enabled: enable (prompt user before activating OLE Active Content)'",
+      "section": "Security",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_ppt16v5~policy~l_microsoftofficepowerpoint~l_powerpointoptions~l_security_l_oleactions_l_empty",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      }
+    },
+    {
+      "controlId": "2.8.4.1.1",
+      "title": "Ensure 'Block macros from running in Office files from the internet' is set to 'Enabled'",
+      "section": "Trust Center",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_pub16v3~policy~l_microsoftofficepublisher~l_security~l_trustcenter_l_blockmacroexecutionfrominternet",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "2.7"
+      ],
+      "nist800_53": [
+        "CM-7",
+        "CM-7(1)",
+        "SI-7",
+        "SI-7(1)"
+      ]
+    },
+    {
+      "controlId": "2.8.4.1.2",
+      "title": "Ensure 'Disable Trust Bar Notification for unsigned application add-ins and block them' is set to 'Enabled'",
+      "section": "Trust Center",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_pub16v2~policy~l_microsoftofficepublisher~l_security~l_trustcenter_l_disabletrustbarnotificationforunsigned_v2",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "2.6"
+      ],
+      "nist800_53": [
+        "CM-7",
+        "CM-7(1)"
+      ]
+    },
+    {
+      "controlId": "2.8.4.1.3",
+      "title": "Ensure 'Require that application add-ins are signed by Trusted Publisher' is set to 'Enabled'",
+      "section": "Trust Center",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_pub16v2~policy~l_microsoftofficepublisher~l_security~l_trustcenter_l_requirethatapplicationextensionsaresigned",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "2.6"
+      ],
+      "nist800_53": [
+        "CM-7",
+        "CM-7(1)"
+      ]
+    },
+    {
+      "controlId": "2.8.4.1.4",
+      "title": "Ensure 'VBA Macro Notification Settings' is set to 'Enabled: Disable all except digitally signed macros'",
+      "section": "Trust Center",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_pub16v2~policy~l_microsoftofficepublisher~l_security~l_trustcenter_l_vbawarningspolicy_l_empty0",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "3"
+        ]
+      },
+      "safeguards": [
+        "2.7"
+      ],
+      "nist800_53": [
+        "CM-7",
+        "CM-7(1)",
+        "SI-7",
+        "SI-7(1)"
+      ]
+    },
+    {
+      "controlId": "2.8.4.1.5",
+      "title": "Ensure 'VBA Macro Notification Settings' is set to 'Require macros to be signed by a trusted publisher'",
+      "section": "Trust Center",
+      "profile": "L1",
+      "evaluation": "manual",
+      "manualReason": "The Intune settings catalog has no setting for the trusted publisher requirement of the macro notification policy. Check the Group Policy or Cloud Policy that applies to the device.",
+      "safeguards": [
+        "2.7"
+      ],
+      "nist800_53": [
+        "CM-7",
+        "CM-7(1)",
+        "SI-7",
+        "SI-7(1)"
+      ]
+    },
+    {
+      "controlId": "2.8.4.2",
+      "title": "Ensure 'Publisher Automation Security Level' is set to 'Enabled: By UI (prompted)'",
+      "section": "Security",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_pub16v2~policy~l_microsoftofficepublisher~l_security_l_publisherautomationsecuritylevel_l_empty",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "2"
+        ]
+      },
+      "safeguards": [
+        "2.7"
+      ],
+      "nist800_53": [
+        "CM-7",
+        "CM-7(1)",
+        "SI-7",
+        "SI-7(1)"
+      ]
+    },
+    {
+      "controlId": "2.11.6.2",
+      "title": "Ensure 'Use online translation dictionaries' is set to 'Disabled'",
+      "section": "Miscellaneous",
+      "profile": "L2",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_word16v2~policy~l_microsoftofficeword~l_miscellaneous178_l_donotuseonlinetranslationdictionaries",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "CM-6",
+        "CM-7"
+      ]
+    },
+    {
+      "controlId": "2.11.8.1.2",
+      "title": "Ensure 'Update automatic links at Open' is set to 'Disabled'",
+      "section": "Advanced",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_word16v2~policy~l_microsoftofficeword~l_wordoptions~l_advanced_l_updateautomaticlinksatopen",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "CM-6",
+        "CM-7"
+      ]
+    },
+    {
+      "controlId": "2.11.8.3.1",
+      "title": "Ensure 'Hidden text' is set to 'Enabled'",
+      "section": "Display",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_word16v2~policy~l_microsoftofficeword~l_wordoptions~l_display_l_hiddentext",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      }
+    },
+    {
+      "controlId": "2.11.8.6.1",
+      "title": "Ensure 'Default file format' is set to 'Enabled: Word Document (*.docx)'",
+      "section": "Save",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_word16v2~policy~l_microsoftofficeword~l_wordoptions~l_save_l_savewordfilesas_l_savewordfilesas3",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          ""
+        ]
+      }
+    },
+    {
+      "controlId": "2.11.8.7.2.1.1",
+      "title": "Ensure 'Set default file block behavior' is set to 'Enabled: Blocked files are not opened'",
+      "section": "File Block Settings",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_word16v2~policy~l_microsoftofficeword~l_wordoptions~l_security~l_trustcenter~l_fileblocksettings_l_setdefaultfileblockbehavior_l_setdefaultfileblockbehaviordropid",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "9.6"
+      ],
+      "nist800_53": [
+        "SI-3",
+        "SI-8"
+      ]
+    },
+    {
+      "controlId": "2.11.8.7.2.1.2",
+      "title": "Ensure 'Word 2 and earlier binary documents and templates' is set to 'Enabled: Open/Save blocked, use open policy'",
+      "section": "File Block Settings",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_word16v2~policy~l_microsoftofficeword~l_wordoptions~l_security~l_trustcenter~l_fileblocksettings_l_word2andearlierbinarydocumentsandtemplates_l_word2andearlierbinarydocumentsandtemplatesdropid",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "2"
+        ]
+      },
+      "safeguards": [
+        "9.6"
+      ],
+      "nist800_53": [
+        "SI-3",
+        "SI-8"
+      ]
+    },
+    {
+      "controlId": "2.11.8.7.2.1.3",
+      "title": "Ensure 'Word 2000 binary documents and templates' is set to 'Enabled: Open/Save blocked, use open policy'",
+      "section": "File Block Settings",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_word16v2~policy~l_microsoftofficeword~l_wordoptions~l_security~l_trustcenter~l_fileblocksettings_l_word2000binarydocumentsandtemplates_l_word2000binarydocumentsandtemplatesdropid",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "2"
+        ]
+      },
+      "safeguards": [
+        "9.6"
+      ],
+      "nist800_53": [
+        "SI-3",
+        "SI-8"
+      ]
+    },
+    {
+      "controlId": "2.11.8.7.2.1.4",
+      "title": "Ensure 'Word 2003 binary documents and templates' is set to 'Enabled: Open/Save blocked, use open policy'",
+      "section": "File Block Settings",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_word16v2~policy~l_microsoftofficeword~l_wordoptions~l_security~l_trustcenter~l_fileblocksettings_l_word2003binarydocumentsandtemplates_l_word2003binarydocumentsandtemplatesdropid",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "2"
+        ]
+      },
+      "safeguards": [
+        "9.6"
+      ],
+      "nist800_53": [
+        "SI-3",
+        "SI-8"
+      ]
+    },
+    {
+      "controlId": "2.11.8.7.2.1.5",
+      "title": "Ensure 'Word 2007 and later binary documents and templates' is set to 'Enabled: Open/Save blocked, use open policy'",
+      "section": "File Block Settings",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_word16v2~policy~l_microsoftofficeword~l_wordoptions~l_security~l_trustcenter~l_fileblocksettings_l_word2007andlaterbinarydocumentsandtemplates_l_word2007andlaterbinarydocumentsandtemplatesdropid",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "2"
+        ]
+      },
+      "safeguards": [
+        "9.6"
+      ],
+      "nist800_53": [
+        "SI-3",
+        "SI-8"
+      ]
+    },
+    {
+      "controlId": "2.11.8.7.2.1.6",
+      "title": "Ensure 'Word 6.0 binary documents and templates' is set to 'Enabled: Open/Save blocked, use open policy'",
+      "section": "File Block Settings",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_word16v2~policy~l_microsoftofficeword~l_wordoptions~l_security~l_trustcenter~l_fileblocksettings_l_word6pt0binarydocumentsandtemplates_l_word6pt0binarydocumentsandtemplatesdropid",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "2"
+        ]
+      },
+      "safeguards": [
+        "9.6"
+      ],
+      "nist800_53": [
+        "SI-3",
+        "SI-8"
+      ]
+    },
+    {
+      "controlId": "2.11.8.7.2.1.7",
+      "title": "Ensure 'Word 95 binary documents and templates' is set to 'Enabled: Open/Save blocked, use open policy'",
+      "section": "File Block Settings",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_word16v2~policy~l_microsoftofficeword~l_wordoptions~l_security~l_trustcenter~l_fileblocksettings_l_word95binarydocumentsandtemplates_l_word95binarydocumentsandtemplatesdropid",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "2"
+        ]
+      },
+      "safeguards": [
+        "9.6"
+      ],
+      "nist800_53": [
+        "SI-3",
+        "SI-8"
+      ]
+    },
+    {
+      "controlId": "2.11.8.7.2.1.8",
+      "title": "Ensure 'Word 97 binary documents and templates' is set to 'Enabled: Open/Save blocked, use open policy'",
+      "section": "File Block Settings",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_word16v2~policy~l_microsoftofficeword~l_wordoptions~l_security~l_trustcenter~l_fileblocksettings_l_word97binarydocumentsandtemplates_l_word97binarydocumentsandtemplatesdropid",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "2"
+        ]
+      },
+      "safeguards": [
+        "9.6"
+      ],
+      "nist800_53": [
+        "SI-3",
+        "SI-8"
+      ]
+    },
+    {
+      "controlId": "2.11.8.7.2.1.9",
+      "title": "Ensure 'Word XP binary documents and templates' is set to 'Enabled: Open/Save blocked, use open policy'",
+      "section": "File Block Settings",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_word16v2~policy~l_microsoftofficeword~l_wordoptions~l_security~l_trustcenter~l_fileblocksettings_l_wordxpbinarydocumentsandtemplates_l_wordxpbinarydocumentsandtemplatesdropid",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "2"
+        ]
+      },
+      "safeguards": [
+        "9.6"
+      ],
+      "nist800_53": [
+        "SI-3",
+        "SI-8"
+      ]
+    },
+    {
+      "controlId": "2.11.8.7.2.2.1",
+      "title": "Ensure 'Do not open files from the internet zone in Protected View' is set to 'Disabled'",
+      "section": "Protected View",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_word16v2~policy~l_microsoftofficeword~l_wordoptions~l_security~l_trustcenter~l_protectedview_l_donotopenfilesfromtheinternetzoneinprotectedview",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "10.5"
+      ],
+      "nist800_53": [
+        "SI-16"
+      ]
+    },
+    {
+      "controlId": "2.11.8.7.2.2.2",
+      "title": "Ensure 'Do not open files in unsafe locations in Protected View' is set to 'Disabled'",
+      "section": "Protected View",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_word16v2~policy~l_microsoftofficeword~l_wordoptions~l_security~l_trustcenter~l_protectedview_l_donotopenfilesinunsafelocationsinprotectedview",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "10.5"
+      ],
+      "nist800_53": [
+        "SI-16"
+      ]
+    },
+    {
+      "controlId": "2.11.8.7.2.2.3",
+      "title": "Ensure 'Set document behavior if file validation fails' is set to 'Enabled: Open in Protected View'",
+      "section": "Protected View",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_word16v2~policy~l_microsoftofficeword~l_wordoptions~l_security~l_trustcenter~l_protectedview_l_setdocumentbehavioriffilevalidationfails_l_setdocumentbehavioriffilevalidationfailsdropid",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "10.5"
+      ],
+      "nist800_53": [
+        "SI-16"
+      ]
+    },
+    {
+      "controlId": "2.11.8.7.2.2.4",
+      "title": "Ensure 'Set document behavior if file validation fails' is set to 'Unchecked: Do not allow edit'",
+      "section": "Protected View",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_word16v2~policy~l_microsoftofficeword~l_wordoptions~l_security~l_trustcenter~l_protectedview_l_setdocumentbehavioriffilevalidationfails_l_setdocumentbehavioriffilevalidationfailsstr3",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "10.5"
+      ],
+      "nist800_53": [
+        "SI-16"
+      ]
+    },
+    {
+      "controlId": "2.11.8.7.2.2.5",
+      "title": "Ensure 'Turn off Protected View for attachments opened from Outlook' is set to 'Disabled'",
+      "section": "Protected View",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_word16v2~policy~l_microsoftofficeword~l_wordoptions~l_security~l_trustcenter~l_protectedview_l_turnoffprotectedviewforattachmentsopenedfromoutlook",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "10.5"
+      ],
+      "nist800_53": [
+        "SI-16"
+      ]
+    },
+    {
+      "controlId": "2.11.8.7.2.3.1",
+      "title": "Ensure 'Allow Trusted Locations on the network' is set to 'Disabled'",
+      "section": "Trusted Locations",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_word16v2~policy~l_microsoftofficeword~l_wordoptions~l_security~l_trustcenter~l_trustedlocations_l_allowtrustedlocationsonthenetwork",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      }
+    },
+    {
+      "controlId": "2.11.8.7.2.3.2",
+      "title": "Ensure 'Disable all trusted locations' is set to 'Enabled'",
+      "section": "Trusted Locations",
+      "profile": "L2",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_word16v2~policy~l_microsoftofficeword~l_wordoptions~l_security~l_trustcenter~l_trustedlocations_l_disabletrustedloc",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      }
+    },
+    {
+      "controlId": "2.11.8.7.2.4",
+      "title": "Ensure 'Block macros from running in Office files from the internet' is set to 'Enabled'",
+      "section": "Trust Center",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_word16v2~policy~l_microsoftofficeword~l_wordoptions~l_security~l_trustcenter_l_blockmacroexecutionfrominternet",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "2.7"
+      ],
+      "nist800_53": [
+        "CM-7",
+        "CM-7(1)",
+        "SI-7",
+        "SI-7(1)"
+      ]
+    },
+    {
+      "controlId": "2.11.8.7.2.5",
+      "title": "Ensure 'Disable Trust Bar Notification for unsigned application add-ins and block them' is set to 'Enabled'",
+      "section": "Trust Center",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_word16v2~policy~l_microsoftofficeword~l_wordoptions~l_security~l_trustcenter_l_disabletrustbarnotificationforunsigned_v2",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "2.6"
+      ],
+      "nist800_53": [
+        "CM-7",
+        "CM-7(1)"
+      ]
+    },
+    {
+      "controlId": "2.11.8.7.2.6",
+      "title": "Ensure 'Dynamic Data Exchange' is set to 'Disabled'",
+      "section": "Trust Center",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_word16v2~policy~l_microsoftofficeword~l_wordoptions~l_security~l_trustcenter_l_allowdde",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "CM-6",
+        "CM-7"
+      ]
+    },
+    {
+      "controlId": "2.11.8.7.2.7",
+      "title": "Ensure 'Require that application add-ins are signed by Trusted Publisher' is set to 'Enabled'",
+      "section": "Trust Center",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_word16v2~policy~l_microsoftofficeword~l_wordoptions~l_security~l_trustcenter_l_requirethatapplicationextensionsaresigned",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "2.6"
+      ],
+      "nist800_53": [
+        "CM-7",
+        "CM-7(1)"
+      ]
+    },
+    {
+      "controlId": "2.11.8.7.2.8",
+      "title": "Ensure 'Scan encrypted macros in Word Open XML Documents' is set to 'Enabled: Scan encrypted macros (default)'",
+      "section": "Trust Center",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_word16v2~policy~l_microsoftofficeword~l_wordoptions~l_security~l_trustcenter_l_determinewhethertoforceencryptedword_l_determinewhethertoforceencryptedworddropid",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "10.1"
+      ],
+      "nist800_53": [
+        "SI-3"
+      ]
+    },
+    {
+      "controlId": "2.11.8.7.2.9",
+      "title": "Ensure 'Trust access to Visual Basic Project' is set to 'Disabled'",
+      "section": "Trust Center",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_word16v2~policy~l_microsoftofficeword~l_wordoptions~l_security~l_trustcenter_l_trustaccesstovisualbasicproject",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "2.7"
+      ],
+      "nist800_53": [
+        "CM-7",
+        "CM-7(1)",
+        "SI-7",
+        "SI-7(1)"
+      ]
+    },
+    {
+      "controlId": "2.11.8.7.2.10",
+      "title": "Ensure 'VBA Macro Notification Settings' is set to 'Enabled: Disable all except digitally signed macros'",
+      "section": "Trust Center",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_word16v2~policy~l_microsoftofficeword~l_wordoptions~l_security~l_trustcenter_l_vbawarningspolicy_l_empty19",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "3"
+        ]
+      },
+      "safeguards": [
+        "2.7"
+      ],
+      "nist800_53": [
+        "CM-7",
+        "CM-7(1)",
+        "SI-7",
+        "SI-7(1)"
+      ]
+    },
+    {
+      "controlId": "2.11.8.7.2.11",
+      "title": "Ensure 'VBA Macro Notification Settings' is set to 'Require macros to be signed by a trusted publisher'",
+      "section": "Trust Center",
+      "profile": "L1",
+      "evaluation": "manual",
+      "manualReason": "The Intune settings catalog has no setting for the trusted publisher requirement of the macro notification policy. Check the Group Policy or Cloud Policy that applies to the device.",
+      "safeguards": [
+        "2.7"
+      ],
+      "nist800_53": [
+        "CM-7",
+        "CM-7(1)",
+        "SI-7",
+        "SI-7(1)"
+      ]
+    },
+    {
+      "controlId": "2.11.8.7.3",
+      "title": "Ensure 'Make hidden markup visible' is set to 'Enabled'",
+      "section": "Security",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_word16v2~policy~l_microsoftofficeword~l_wordoptions~l_security_l_makehiddenmarkupvisible",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      }
+    },
+    {
+      "controlId": "2.11.8.7.4",
+      "title": "Ensure 'Turn off file validation' is set to 'Disabled'",
+      "section": "Security",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "user_vendor_msft_policy_config_word16v2~policy~l_microsoftofficeword~l_wordoptions~l_security_l_turnofffilevalidation",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "10.5"
+      ],
+      "nist800_53": [
+        "SI-16"
+      ]
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 # Multi-Framework Compliance
 
-The HTML report includes a **Compliance Overview** section that maps all assessed security controls across 20 compliance frameworks simultaneously. No parameters needed; all framework data is always included.
+The HTML report includes a **Compliance Overview** section that maps all assessed security controls across 21 compliance frameworks simultaneously. No parameters needed; all framework data is always included.
 
 **Assessment scope:** M365-Assess provides best-effort checks and framework mappings to support security insights, audit preparation, and alignment. Some requirements allow multiple implementations or require organizational and procedural evidence beyond the settings assessed here. A passing check does not establish that a framework requirement is fully satisfied, and a deviation from this baseline does not by itself establish noncompliance. Determine applicability within your system's scope and validate supporting evidence with the responsible assessor. Recorded attestations document reviewer judgments; they do not constitute certification.
 
@@ -76,13 +76,13 @@ ENTRA-ADMIN-001.2    Second setting assessed under ENTRA-ADMIN-001
 ```
 
 <!-- registry-stats:checks:begin -->
-The assessment suite runs **324 security checks** across **18 collector families** (Backup, CAEvaluator, Compliance, CompromiseHunt, CriticalExposure, Defender, DNS, EntApp, Entra, ExchangeOnline, Forms, Intune, PowerBI, PowerPlatform, PurviewRetention, SharePoint, StrykerReadiness, Teams), each mapped to one or more compliance frameworks.
+The assessment suite runs **324 security checks** across **18 collector families** (Backup, CAEvaluator, Compliance, CompromiseHunt, CriticalExposure, Defender, DNS, EntApp, Entra, ExchangeOnline, Forms, Intune, PowerBI, PowerPlatform, PurviewRetention, SharePoint, StrykerReadiness, Teams), each mapped to one or more compliance frameworks. The registry holds 343; the other 19 are mapped but not built yet.
 <!-- registry-stats:checks:end -->
 
 ## Control Registry
 
 <!-- registry-stats:registry:begin -->
-Framework mappings are defined in `controls/registry.json`, which contains **324 control entries** — the M365-scoped subset of the upstream CheckID registry plus **47 local extension checks**.
+Framework mappings are defined in `controls/registry.json`, which contains **343 control entries** — the M365-scoped subset of the upstream CheckID registry plus **32 local extension checks**.
 <!-- registry-stats:registry:end -->
 
 CheckID upstream also carries Windows-endpoint `WIN-*` and Azure-subscription `AZ-*` checks; the sync workflow filters those out via `controls/sync-scope.json` because no collector in this module can emit them. Each entry specifies the check ID, description, and mappings to all applicable frameworks.
@@ -100,7 +100,7 @@ Framework mappings are stored in two locations:
 controls/
   registry.json              # Master registry -- contains all framework mappings inline
   sync-scope.json            # M365 collector allowlist applied by the CheckID sync
-  frameworks/                # One definition per framework (20 files, auto-discovered)
+  frameworks/                # One definition per framework (21 files, auto-discovered)
     cis-m365-v7.json         # Label, control count, scoring method, profiles / levels
     nist-800-53-r5.json
     ...

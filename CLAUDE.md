@@ -3,7 +3,7 @@
 ## What This Is
 PowerShell security assessment tool for Microsoft 365 tenants. Published to PSGallery
 as a proper module (`M365-Assess`). Produces HTML, XLSX, and JSON output mapped to
-20 compliance frameworks (CIS, NIST, CMMC, SCF, etc.).
+21 compliance frameworks (CIS, NIST, CMMC, SCF, etc.).
 
 ## Architecture
 
@@ -30,7 +30,7 @@ src/M365-Assess/
     ├── sync-scope.json          # M365 collector allowlist — sync filters WIN-*/AZ-* out
     ├── licensing-overlay.json   # Maps CheckID E3/E5 minimum → exact service plan IDs
     ├── risk-severity.json       # Risk scores per checkId
-    └── frameworks/              # 20 framework JSON files (auto-discovered)
+    └── frameworks/              # 21 framework JSON files (auto-discovered)
 ```
 
 ### Collector Contract
@@ -50,7 +50,7 @@ The upstream registry also carries Windows-endpoint (`WIN-*`) and Azure-subscrip
 to the collectors in `controls/sync-scope.json`; `Import-ControlRegistry` enforces the
 same scope at load time. **Never commit an unpartitioned registry.**
 
-Local extension checks (11 total, in `local-extensions.json`) are M365-Assess-specific
+Local extension checks (32 total, in `local-extensions.json`) are M365-Assess-specific
 checks not yet in CheckID upstream. **The sync script must preserve them by checkId
 prefix or explicit list.** When adding new local extension checks, register them in
 the sync preservation list.

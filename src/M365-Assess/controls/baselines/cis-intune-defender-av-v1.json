@@ -1,0 +1,1208 @@
+{
+  "schemaVersion": "1.0.0",
+  "frameworkId": "cis-intune-defender-av-v1",
+  "label": "CIS Microsoft Intune for Microsoft Defender Antivirus Benchmark v1.0.1",
+  "version": "1.0.1",
+  "platform": "windows10",
+  "userScope": false,
+  "licensingNote": "CheckID-authored rules. Factual fields only: recommendation #, short title, section, profile, setting ID, passing value, safeguards and cited controls. The CIS build kit and CIS-authored prose are not redistributed; see LICENSES/CIS-CONSUMER-SIDE.md.",
+  "rules": [
+    {
+      "controlId": "1.3.1",
+      "title": "Ensure 'Configure local setting override for reporting to Microsoft MAPS' is set to 'Disabled'",
+      "section": "MAPS",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_admx_microsoftdefenderantivirus_spynet_localsettingoverridespynetreporting",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "10.6"
+      ],
+      "nist800_53": [
+        "CM-3(8)",
+        "SI-3"
+      ]
+    },
+    {
+      "controlId": "1.3.2",
+      "title": "Ensure 'Configure the 'Block at First Sight' feature' is set to 'Enabled'",
+      "section": "MAPS",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_admx_microsoftdefenderantivirus_disableblockatfirstseen",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "10.7"
+      ],
+      "nist800_53": [
+        "SI-3",
+        "SI-4"
+      ]
+    },
+    {
+      "controlId": "1.8.1",
+      "title": "Ensure 'Turn on process scanning whenever real-time protection is enabled' is set to 'Enabled'",
+      "section": "Real-time Protection",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_admx_microsoftdefenderantivirus_realtimeprotection_disablescanonrealtimeenable",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "10.1"
+      ],
+      "nist800_53": [
+        "SI-3"
+      ]
+    },
+    {
+      "controlId": "1.10.1",
+      "title": "Ensure 'Configure Watson events' is set to 'Disabled'",
+      "section": "Reporting",
+      "profile": "L2",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_admx_microsoftdefenderantivirus_reporting_disablegenericreports",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "nist800_53": [
+        "SI-4"
+      ]
+    },
+    {
+      "controlId": "1.14",
+      "title": "Ensure 'Turn off routine remediation' is set to 'Disabled'",
+      "section": "Microsoft Defender Antivirus",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_admx_microsoftdefenderantivirus_disableroutinelytakingaction",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "10.1"
+      ],
+      "nist800_53": [
+        "SI-3"
+      ]
+    },
+    {
+      "controlId": "2.1",
+      "title": "Ensure 'Allow Archive Scanning' is set to 'Allowed'",
+      "section": "Defender",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_defender_allowarchivescanning",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "10.1"
+      ],
+      "nist800_53": [
+        "SI-3"
+      ]
+    },
+    {
+      "controlId": "2.2",
+      "title": "Ensure 'Allow Behavior Monitoring' is set to 'Allowed'",
+      "section": "Defender",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_defender_allowbehaviormonitoring",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "10.7"
+      ],
+      "nist800_53": [
+        "SI-3",
+        "SI-4"
+      ]
+    },
+    {
+      "controlId": "2.3",
+      "title": "Ensure 'Allow Cloud Protection' is set to 'Allowed'",
+      "section": "Defender",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_defender_allowcloudprotection",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "10.7"
+      ],
+      "nist800_53": [
+        "SI-3",
+        "SI-4"
+      ]
+    },
+    {
+      "controlId": "2.4",
+      "title": "Ensure 'Allow Email Scanning' is set to 'Allowed'",
+      "section": "Defender",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_defender_allowemailscanning",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "10.1"
+      ],
+      "nist800_53": [
+        "SI-3"
+      ]
+    },
+    {
+      "controlId": "2.5",
+      "title": "Ensure 'Allow Full Scan Removable Drive Scanning' is set to 'Allowed'",
+      "section": "Defender",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_defender_allowfullscanremovabledrivescanning",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "10.4"
+      ],
+      "nist800_53": [
+        "SI-3",
+        "MP-7"
+      ]
+    },
+    {
+      "controlId": "2.6",
+      "title": "Ensure 'Allow On Access Protection' is set to 'Allow'",
+      "section": "Defender",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_defender_allowonaccessprotection",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "10.1"
+      ],
+      "nist800_53": [
+        "SI-3"
+      ]
+    },
+    {
+      "controlId": "2.7",
+      "title": "Ensure 'Allow Realtime Monitoring' is set to 'Allowed'",
+      "section": "Defender",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_defender_allowrealtimemonitoring",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "10.1"
+      ],
+      "nist800_53": [
+        "SI-3"
+      ]
+    },
+    {
+      "controlId": "2.8",
+      "title": "Ensure 'Allow scanning of all downloaded files and attachments' is set to 'Allowed'",
+      "section": "Defender",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_defender_allowioavprotection",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "10.1"
+      ],
+      "nist800_53": [
+        "SI-3"
+      ]
+    },
+    {
+      "controlId": "2.9",
+      "title": "Ensure 'Allow Script Scanning' is set to 'Allowed'",
+      "section": "Defender",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_defender_allowscriptscanning",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "10.1"
+      ],
+      "nist800_53": [
+        "SI-3"
+      ]
+    },
+    {
+      "controlId": "2.10",
+      "title": "Ensure 'ASR: Block abuse of exploited vulnerable signed drivers' is set to 'Block'",
+      "section": "Defender",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_defender_attacksurfacereductionrules_blockabuseofexploitedvulnerablesigneddrivers",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "block"
+        ]
+      },
+      "safeguards": [
+        "10.5"
+      ],
+      "nist800_53": [
+        "CM-7(2)",
+        "SI-16"
+      ]
+    },
+    {
+      "controlId": "2.11",
+      "title": "Ensure 'ASR: Block Adobe Reader from creating child processes' is set to 'Block'",
+      "section": "Defender",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_defender_attacksurfacereductionrules_blockadobereaderfromcreatingchildprocesses",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "block"
+        ]
+      },
+      "safeguards": [
+        "10.5"
+      ],
+      "nist800_53": [
+        "CM-7(2)",
+        "SI-16"
+      ]
+    },
+    {
+      "controlId": "2.12",
+      "title": "Ensure 'ASR: Block all Office applications from creating child processes' is set to 'Audit' or higher",
+      "section": "Defender",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_defender_attacksurfacereductionrules_blockallofficeapplicationsfromcreatingchildprocesses",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "audit",
+          "warn",
+          "block"
+        ]
+      },
+      "safeguards": [
+        "10.5"
+      ],
+      "nist800_53": [
+        "SI-7(17)",
+        "SI-16"
+      ]
+    },
+    {
+      "controlId": "2.13",
+      "title": "Ensure 'ASR: Block credential stealing from the Windows local security authority subsystem' is set to 'Block'",
+      "section": "Defender",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_defender_attacksurfacereductionrules_blockcredentialstealingfromwindowslocalsecurityauthoritysubsystem",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "block"
+        ]
+      },
+      "safeguards": [
+        "10.5"
+      ],
+      "nist800_53": [
+        "IA-5(6)",
+        "SI-16"
+      ]
+    },
+    {
+      "controlId": "2.14",
+      "title": "Ensure 'ASR: Block executable content from email client and webmail' is set to 'Block'",
+      "section": "Defender",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_defender_attacksurfacereductionrules_blockexecutablecontentfromemailclientandwebmail",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "block"
+        ]
+      },
+      "safeguards": [
+        "10.5"
+      ],
+      "nist800_53": [
+        "CM-7(2)",
+        "SI-16"
+      ]
+    },
+    {
+      "controlId": "2.15",
+      "title": "Ensure 'ASR: Block executable files from running unless they meet a prevalence, age, or trusted list criterion' is set to 'Audit' or higher",
+      "section": "Defender",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_defender_attacksurfacereductionrules_blockexecutablefilesrunningunlesstheymeetprevalenceagetrustedlistcriterion",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "audit",
+          "warn",
+          "block"
+        ]
+      },
+      "safeguards": [
+        "10.5"
+      ],
+      "nist800_53": [
+        "CM-7(2)",
+        "SI-16"
+      ]
+    },
+    {
+      "controlId": "2.16",
+      "title": "Ensure 'ASR: Block execution of potentially obfuscated scripts' is set to 'Audit' or higher",
+      "section": "Defender",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_defender_attacksurfacereductionrules_blockexecutionofpotentiallyobfuscatedscripts",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "audit",
+          "warn",
+          "block"
+        ]
+      },
+      "safeguards": [
+        "10.5"
+      ],
+      "nist800_53": [
+        "SI-4",
+        "SI-16"
+      ]
+    },
+    {
+      "controlId": "2.17",
+      "title": "Ensure 'ASR: Block JavaScript or VBScript from launching downloaded executable content' is set to 'Block'",
+      "section": "Defender",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_defender_attacksurfacereductionrules_blockjavascriptorvbscriptfromlaunchingdownloadedexecutablecontent",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "block"
+        ]
+      },
+      "safeguards": [
+        "10.5"
+      ],
+      "nist800_53": [
+        "CM-7(2)",
+        "SI-16"
+      ]
+    },
+    {
+      "controlId": "2.18",
+      "title": "Ensure 'ASR: Block Office applications from creating executable content' is set to 'Block'",
+      "section": "Defender",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_defender_attacksurfacereductionrules_blockofficeapplicationsfromcreatingexecutablecontent",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "block"
+        ]
+      },
+      "safeguards": [
+        "10.5"
+      ],
+      "nist800_53": [
+        "SI-7(17)",
+        "SI-16"
+      ]
+    },
+    {
+      "controlId": "2.19",
+      "title": "Ensure 'ASR: Block Office applications from injecting code into other processes' is set to 'Block'",
+      "section": "Defender",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_defender_attacksurfacereductionrules_blockofficeapplicationsfrominjectingcodeintootherprocesses",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "block"
+        ]
+      },
+      "safeguards": [
+        "10.5"
+      ],
+      "nist800_53": [
+        "SI-16"
+      ]
+    },
+    {
+      "controlId": "2.20",
+      "title": "Ensure 'ASR: Block Office communication application from creating child processes' is set to 'Audit' or higher",
+      "section": "Defender",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_defender_attacksurfacereductionrules_blockofficecommunicationappfromcreatingchildprocesses",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "audit",
+          "warn",
+          "block"
+        ]
+      },
+      "safeguards": [
+        "10.5"
+      ],
+      "nist800_53": [
+        "SI-3(8)",
+        "SI-16"
+      ]
+    },
+    {
+      "controlId": "2.21",
+      "title": "Ensure 'ASR: Block persistence through WMI event subscription' is set to 'Block'",
+      "section": "Defender",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_defender_attacksurfacereductionrules_blockpersistencethroughwmieventsubscription",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "block"
+        ]
+      },
+      "safeguards": [
+        "10.5"
+      ],
+      "nist800_53": [
+        "SI-7(17)",
+        "SI-16"
+      ]
+    },
+    {
+      "controlId": "2.22",
+      "title": "Ensure 'ASR: Block process creations originating from PSExec and WMI commands' is set to 'Audit' or higher",
+      "section": "Defender",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_defender_attacksurfacereductionrules_blockprocesscreationsfrompsexecandwmicommands",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "audit",
+          "warn",
+          "block"
+        ]
+      },
+      "safeguards": [
+        "10.5"
+      ],
+      "nist800_53": [
+        "SI-3(8)",
+        "SI-16"
+      ]
+    },
+    {
+      "controlId": "2.23",
+      "title": "Ensure 'ASR: Block rebooting machine in Safe Mode' is set to 'Block'",
+      "section": "Defender",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_defender_attacksurfacereductionrules_blockrebootingmachineinsafemode",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "block"
+        ]
+      },
+      "safeguards": [
+        "10.5"
+      ],
+      "nist800_53": [
+        "CM-7",
+        "SI-16"
+      ]
+    },
+    {
+      "controlId": "2.24",
+      "title": "Ensure 'ASR: Block untrusted and unsigned processes that run from USB' is set to 'Block'",
+      "section": "Defender",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_defender_attacksurfacereductionrules_blockuntrustedunsignedprocessesthatrunfromusb",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "block"
+        ]
+      },
+      "safeguards": [
+        "10.5"
+      ],
+      "nist800_53": [
+        "CM-7(2)",
+        "SI-16"
+      ]
+    },
+    {
+      "controlId": "2.25",
+      "title": "Ensure 'ASR: Block Win32 API calls from Office macros' is set to 'Block'",
+      "section": "Defender",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_defender_attacksurfacereductionrules_blockwin32apicallsfromofficemacros",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "block"
+        ]
+      },
+      "safeguards": [
+        "10.5"
+      ],
+      "nist800_53": [
+        "SC-18",
+        "SI-16"
+      ]
+    },
+    {
+      "controlId": "2.26",
+      "title": "Ensure 'ASR: Use advanced protection against ransomware' is set to 'Audit' or higher",
+      "section": "Defender",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_defender_attacksurfacereductionrules_useadvancedprotectionagainstransomware",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "audit",
+          "warn",
+          "block"
+        ]
+      },
+      "safeguards": [
+        "10.5"
+      ],
+      "nist800_53": [
+        "SI-3",
+        "SI-16"
+      ]
+    },
+    {
+      "controlId": "2.27",
+      "title": "Ensure 'Check For Signatures Before Running Scan' is set to 'Enabled'",
+      "section": "Defender",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_defender_checkforsignaturesbeforerunningscan",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "10.2"
+      ],
+      "nist800_53": [
+        "SI-3"
+      ]
+    },
+    {
+      "controlId": "2.28",
+      "title": "Ensure 'Cloud Block Level' is set to Enabled: High blocking level' or higher",
+      "section": "Defender",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_defender_cloudblocklevel",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "2",
+          "4",
+          "6"
+        ]
+      },
+      "safeguards": [
+        "10.7"
+      ],
+      "nist800_53": [
+        "SI-3",
+        "SI-4"
+      ]
+    },
+    {
+      "controlId": "2.29",
+      "title": "Ensure ‘Cloud Extended Timeout’ is set to '1 or higher, but not 0'",
+      "section": "Defender",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_defender_cloudextendedtimeout",
+      "valueType": "integer",
+      "test": {
+        "op": "range",
+        "min": 1
+      },
+      "safeguards": [
+        "10.1"
+      ],
+      "nist800_53": [
+        "SI-3"
+      ]
+    },
+    {
+      "controlId": "2.30",
+      "title": "Ensure 'Days Until Aggressive Catchup Quick Scan' is set to '7' days",
+      "section": "Defender",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_defender_configuration_daysuntilaggressivecatchupquickscan",
+      "valueType": "integer",
+      "test": {
+        "op": "equals",
+        "value": 7
+      },
+      "safeguards": [
+        "10.1"
+      ],
+      "nist800_53": [
+        "SI-3"
+      ]
+    },
+    {
+      "controlId": "2.31",
+      "title": "Ensure 'Enable Convert Warn To Block' is set to 'Warn verdicts are converted to block'",
+      "section": "Defender",
+      "profile": "L2",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_defender_configuration_enableconvertwarntoblock",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "9.3"
+      ],
+      "nist800_53": [
+        "SC-7(12)",
+        "SC-7(3)",
+        "SC-7(4)"
+      ]
+    },
+    {
+      "controlId": "2.32",
+      "title": "Ensure 'Enable Dynamic Signature Dropped Event Reporting' is set to 'Dynamic Security intelligence update events will be reported.'",
+      "section": "Defender",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_defender_configuration_reporting_enabledynamicsignaturedroppedeventreporting",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "8.2"
+      ],
+      "nist800_53": [
+        "AU-2",
+        "AU-7",
+        "AU-12"
+      ]
+    },
+    {
+      "controlId": "2.33",
+      "title": "Ensure 'Enable File Hash Computation' is set to 'Enable'",
+      "section": "Defender",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_defender_configuration_enablefilehashcomputation",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "10.1"
+      ],
+      "nist800_53": [
+        "SI-3"
+      ]
+    },
+    {
+      "controlId": "2.34",
+      "title": "Ensure 'Enable Network Protection' is set to 'Enabled (block mode)'",
+      "section": "Defender",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_defender_enablenetworkprotection",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "9.3"
+      ],
+      "nist800_53": [
+        "SC-7(12)",
+        "SC-7(3)",
+        "SC-7(4)"
+      ]
+    },
+    {
+      "controlId": "2.35",
+      "title": "Ensure 'Hide Exclusions From Local Users' is set to 'Enabled'",
+      "section": "Defender",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_defender_configuration_hideexclusionsfromlocalusers",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "nist800_53": [
+        "AC-6(1)"
+      ]
+    },
+    {
+      "controlId": "2.36",
+      "title": "Ensure 'Oobe Enable Rtp And Sig Update' is set to 'Enabled'",
+      "section": "Defender",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_defender_configuration_oobeenablertpandsigupdate",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "10.1"
+      ],
+      "nist800_53": [
+        "SI-3"
+      ]
+    },
+    {
+      "controlId": "2.37",
+      "title": "Ensure 'PUA Protection' is set to 'PUA Protection on'",
+      "section": "Defender",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_defender_puaprotection",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "10.1"
+      ],
+      "nist800_53": [
+        "SI-3"
+      ]
+    },
+    {
+      "controlId": "2.38",
+      "title": "Ensure 'Quick Scan Include Exclusions' is set to '1'",
+      "section": "Defender",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_defender_configuration_quickscanincludeexclusions",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "10.1"
+      ],
+      "nist800_53": [
+        "SI-3"
+      ]
+    },
+    {
+      "controlId": "2.39",
+      "title": "Ensure 'Real Time Scan Direction' is set to 'Monitor all files bi-directional'",
+      "section": "Defender",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_defender_realtimescandirection",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "10.1"
+      ],
+      "nist800_53": [
+        "SI-3"
+      ]
+    },
+    {
+      "controlId": "2.40",
+      "title": "Ensure 'Remote Encryption Protection Aggressiveness' is set to 'Medium' or higher",
+      "section": "Defender",
+      "profile": "L2",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_defender_configuration_behavioralnetworkblocks_remoteencryptionprotection_remoteencryptionprotectionaggressiveness",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1",
+          "2"
+        ]
+      },
+      "safeguards": [
+        "13.7"
+      ],
+      "nist800_53": [
+        "SI-4(7)"
+      ]
+    },
+    {
+      "controlId": "2.41",
+      "title": "Ensure 'Remote Encryption Protection Configured State' is set to 'Audit: Generate EDR detections without blocking' or higher",
+      "section": "Defender",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_defender_configuration_behavioralnetworkblocks_remoteencryptionprotection_remoteencryptionprotectionconfiguredstate",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1",
+          "2"
+        ]
+      },
+      "safeguards": [
+        "13.2"
+      ],
+      "nist800_53": [
+        "SI-4(4)"
+      ]
+    },
+    {
+      "controlId": "2.42",
+      "title": "Ensure 'Scan Parameter' is set to 'Quick Scan' or higher",
+      "section": "Defender",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_defender_scanparameter",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1",
+          "2"
+        ]
+      },
+      "safeguards": [
+        "10.1"
+      ],
+      "nist800_53": [
+        "SI-3"
+      ]
+    },
+    {
+      "controlId": "2.43",
+      "title": "Ensure 'Schedule Quick Scan Time' is set to '1' or higher",
+      "section": "Defender",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_defender_schedulequickscantime",
+      "valueType": "integer",
+      "test": {
+        "op": "range",
+        "min": 120
+      },
+      "safeguards": [
+        "10.1"
+      ],
+      "nist800_53": [
+        "SI-3"
+      ]
+    },
+    {
+      "controlId": "2.44",
+      "title": "Ensure 'Schedule Scan Time' is set to '1' or higher",
+      "section": "Defender",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_defender_schedulescantime",
+      "valueType": "integer",
+      "test": {
+        "op": "range",
+        "min": 120
+      },
+      "safeguards": [
+        "10.1"
+      ],
+      "nist800_53": [
+        "SI-3"
+      ]
+    },
+    {
+      "controlId": "2.45",
+      "title": "Ensure 'Schedule Scan Day' is set to 'Enabled: 0' or higher, but not '8'",
+      "section": "Defender",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_defender_schedulescanday",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0",
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7"
+        ]
+      },
+      "safeguards": [
+        "10.1"
+      ],
+      "nist800_53": [
+        "SI-3"
+      ]
+    },
+    {
+      "controlId": "2.46",
+      "title": "Ensure 'Signature Update Interval' is set to '4' or fewer, but not '0'",
+      "section": "Defender",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_defender_signatureupdateinterval",
+      "valueType": "integer",
+      "test": {
+        "op": "range",
+        "min": 1,
+        "max": 4
+      },
+      "safeguards": [
+        "10.2"
+      ],
+      "nist800_53": [
+        "SI-3"
+      ]
+    },
+    {
+      "controlId": "2.47",
+      "title": "Ensure 'Submit Samples Consent' is set to 'Enabled: Send safe samples automatically' or higher",
+      "section": "Defender",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_defender_submitsamplesconsent",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1",
+          "3"
+        ]
+      },
+      "safeguards": [
+        "10.1"
+      ],
+      "nist800_53": [
+        "SI-3(10)",
+        "SI-3"
+      ]
+    },
+    {
+      "controlId": "2.48",
+      "title": "Ensure 'Remediation action for Moderate severity threats' is set to 'Quarantine or Remove'",
+      "section": "Defender",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_defender_threatseveritydefaultaction_moderateseveritythreats",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "quarantine",
+          "remove"
+        ]
+      },
+      "safeguards": [
+        "10.1"
+      ],
+      "nist800_53": [
+        "SI-3"
+      ]
+    },
+    {
+      "controlId": "2.49",
+      "title": "Ensure 'Remediation action for High severity threats' is set to 'Quarantine or Remove'",
+      "section": "Defender",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_defender_threatseveritydefaultaction_highseveritythreats",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "quarantine",
+          "remove"
+        ]
+      },
+      "safeguards": [
+        "10.1"
+      ],
+      "nist800_53": [
+        "SI-3"
+      ]
+    },
+    {
+      "controlId": "2.50",
+      "title": "Ensure 'Remediation action for Severe threats' is set to 'Quarantine or Remove'",
+      "section": "Defender",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_defender_threatseveritydefaultaction_severethreats",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "quarantine",
+          "remove"
+        ]
+      },
+      "safeguards": [
+        "10.1"
+      ],
+      "nist800_53": [
+        "SI-3"
+      ]
+    }
+  ]
+}

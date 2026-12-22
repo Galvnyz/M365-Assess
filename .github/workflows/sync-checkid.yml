@@ -61,12 +61,22 @@ jobs:
           curl -sL "$BASE/registry.json" -o src/M365-Assess/controls/registry.json
           curl -sL "$BASE/sku-feature-map.json" -o src/M365-Assess/controls/sku-feature-map.json
           curl -sL "$BASE/cmmc-ez-handoff.json" -o src/M365-Assess/controls/cmmc-ez-handoff.json
-          for f in cis-controls-v8 cis-m365-v6 cis-m365-v7 cisa-scuba cmmc essential-eight fedramp gdpr hipaa iso-27001 iso-27017 mitre-attack nis2 nist-800-171 nist-800-53-r5 nist-csf pci-dss-v4 soc2-tsc stig; do
+          for f in cis-controls-v8 cis-m365-v6 cis-m365-v7 cis-power-platform-v1 cisa-scuba cmmc essential-eight fedramp gdpr hipaa iso-27001 iso-27017 mitre-attack nis2 nist-800-171 nist-800-53-r5 nist-csf pci-dss-v4 soc2-tsc stig; do
             # A framework added after this tag (e.g. cis-m365-v7 before CheckID 3.6.0) is skipped, not written as a 404 page.
             if curl -sfL "$BASE/frameworks/$f.json" -o "/tmp/fw-$f.json"; then
               mv "/tmp/fw-$f.json" "src/M365-Assess/controls/frameworks/$f.json"
             else
               echo "::notice::CheckID $TAG has no frameworks/$f.json; skipped"
+            fi
+          done
+          # Device baselines: one rule file per benchmark, scored by Intune/Get-IntuneBaselineConformance.ps1.
+          # Their frameworks/*.json entries are left out because no registry check maps to them.
+          mkdir -p src/M365-Assess/controls/baselines
+          for f in cis-edge-v5 cis-intune-defender-av-v1 cis-intune-win11-v5 cis-office-enterprise-v2; do
+            if curl -sfL "$BASE/baselines/$f.json" -o "/tmp/bl-$f.json"; then
+              mv "/tmp/bl-$f.json" "src/M365-Assess/controls/baselines/$f.json"
+            else
+              echo "::notice::CheckID $TAG has no baselines/$f.json; skipped"
             fi
           done
 
@@ -138,9 +148,11 @@ jobs:
       - name: Point feature-map detection checks at live checks
         # sku-feature-map.json can name an excluded upstream duplicate as a
         # detectionCheck (#1091). Rewrite each to the live check it duplicates.
+        # The download also drops the local extension checks that a feature
+        # already listed, so add those back.
         run: |
           python3 - <<'EOF'
-          import json
+          import json, subprocess
 
           with open('src/M365-Assess/controls/sync-scope.json', encoding='utf-8') as f:
               excluded = json.load(f).get('excludedCheckIds', {})
@@ -148,9 +160,12 @@ jobs:
           path = 'src/M365-Assess/controls/sku-feature-map.json'
           with open(path, encoding='utf-8') as f:
               feature_map = json.load(f)
+          previous = json.loads(subprocess.check_output(['git', 'show', f'HEAD:{path}']))
+          with open('src/M365-Assess/controls/local-extensions.json', encoding='utf-8') as f:
+              local_ids = {c['checkId'] for c in json.load(f)}
 
           rewritten = 0
-          for group in feature_map.get('featureGroups', {}).values():
+          for name, group in feature_map.get('featureGroups', {}).items():
               checks = group.get('detectionChecks')
               if not checks:
                   continue
@@ -161,6 +176,9 @@ jobs:
                       rewritten += 1
                   if target not in live:
                       live.append(target)
+              for check_id in previous['featureGroups'].get(name, {}).get('detectionChecks') or []:
+                  if check_id in local_ids and check_id not in live:
+                      live.append(check_id)
               group['detectionChecks'] = live
 
           with open(path, 'w', encoding='utf-8') as f:

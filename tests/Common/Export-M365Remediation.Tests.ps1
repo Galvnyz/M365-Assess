@@ -76,7 +76,7 @@ Describe 'Export-M365Remediation (D3 #787)' {
             $issue = Get-Content -LiteralPath (Join-Path $folder.FullName 'Remediation/github/ENTRA-ADMIN-004.1.md')
             $issue[0] | Should -BeExactly '# [CRITICAL] Admin MFA Method Strength'
             $issue | Should -Contain '- [Microsoft Learn — Authentication strengths overview](https://learn.microsoft.com/en-us/entra/identity/authentication/concept-authentication-strengths)'
-            $issue | Should -Contain '- [Microsoft Learn — Enable FIDO2 security key sign-in](https://learn.microsoft.com/en-us/entra/identity/authentication/howto-authentication-passwordless-security-key)'
+            $issue | Should -Contain '- [Microsoft Learn — How to enable passkeys (FIDO2) in Microsoft Entra ID](https://learn.microsoft.com/en-us/entra/identity/authentication/how-to-authentication-passkeys-fido2)'
         }
 
 

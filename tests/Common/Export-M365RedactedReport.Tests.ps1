@@ -105,7 +105,7 @@ Describe 'Export-M365RedactedReport' {
     It 'replaces a name or step that is not standard text and says how many' {
         $data.findings[1].setting | Should -Not -Match 'Expiration:'
         $data.findings[1].setting | Should -Not -BeNullOrEmpty
-        $data.findings[1].remediation | Should -Be 'M365 admin center > Settings > Password expiration policy'
+        $data.findings[1].remediation | Should -Be 'Microsoft 365 admin center > Settings > Org settings > Security & privacy > Password expiration policy'
         $data.findings[2].current | Should -Be 'Withheld'
         $data.findings[2].remediation | Should -Not -Match 'Admin from the role'
         $data.findings[3].current | Should -Be 'Withheld'
