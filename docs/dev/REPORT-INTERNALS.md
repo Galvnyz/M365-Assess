@@ -234,6 +234,7 @@ Each row retains its original fields in `raw`. The effective fields include `act
 
   "whiteLabel":   false,                // -WhiteLabel switch on Invoke
   "tenantLogo":   "data:image/png;base64,...", // White label only, when _Tenant-Logo.png/.jpg exists
+  "reportLogo":   "data:image/svg+xml;base64,...", // White label only, from -LogoPath; replaces name and tenantLogo
   "xlsxFileName": "_Compliance-Matrix_contoso.xlsx",
 
   // Optional sections (null when not collected or not in scope)

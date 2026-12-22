@@ -17,6 +17,11 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
   whose data was read but did not settle the answer. CSV and JSON files, baselines
   and the assessment gate still record `Unknown`.
 
+- **Your own logo in white label reports.** `-LogoPath` takes an SVG, PNG or JPEG
+  file and shows it in the header of a `-WhiteLabel` report, in place of the company
+  name and the tenant's own logo. Use it on a run, or on `Export-AssessmentReport.ps1`
+  to update the report of a finished run.
+
 - **White label reports carry the assessed company's name and logo.** With
   `-WhiteLabel`, the report header shows the tenant's company name and its Entra
   company branding logo in place of "Assessment", and the repeated company name and
@@ -117,6 +122,10 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ### Fixed
 
+- **The report header keeps one row whenever it fits.** A white label report with a
+  long company name moved its tabs to a second row on screens that had room for
+  them. The header now measures the name, logo, tabs and tools: it tightens the
+  spacing and drops tool labels first, and stacks the tabs only when they cannot fit.
 - **Large and extra large text no longer split words in the report header.** Page
   names, Search and Export could break mid-word on wide screens. The page names now
   move to their own row when the text needs the room, and the default Findings

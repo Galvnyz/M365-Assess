@@ -1,9 +1,37 @@
+// Pick the roomiest header layout that fits. A window width alone cannot tell: the company
+// name, logo, number of pages and text size all change what the row needs.
+function fitHeader(row) {
+  const name = row.querySelector('.company-name');
+  const fits = () => {
+    if (row.scrollWidth > row.clientWidth + 1) return false;
+    // Two lines are fine. Cutting the name short is not, unless it is already at full width.
+    return !name || name.scrollHeight <= name.clientHeight + 1 ||
+      name.offsetWidth >= parseFloat(getComputedStyle(name).maxWidth) - 1;
+  };
+  delete row.dataset.fit;
+  for (const step of ['tight', 'compact', 'stacked']) {
+    if (fits()) return;
+    row.dataset.fit = step;
+  }
+}
+
 function ReportHeader(props) {
   const {route, navigate, showPanel, model} = props;
+  const row = useRef(null);
+  useLayoutEffect(() => {
+    fitHeader(row.current);
+    if (!window.ResizeObserver) return;
+    // The tools change size with the text setting even when the window does not.
+    const observer = new ResizeObserver(() => fitHeader(row.current));
+    for (const node of [row.current, ...row.current.querySelectorAll('.brand img, .shell-tools > :last-child')]) observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
   const logo = !model.data.whiteLabel && document.querySelector('link[data-brand]');
   // A white label report carries the assessed company's identity instead of ours.
   const company = model.data.whiteLabel && model.data.tenant?.[0]?.OrgDisplayName;
   const companyLogo = model.data.whiteLabel && model.data.tenantLogo;
+  // A logo given with -LogoPath usually spells the name out, so it stands on its own.
+  const reportLogo = model.data.whiteLabel && model.data.reportLogo;
   const Exports = reportViews.exports;
   const pageLink = id => ({
     href: '#' + id, 'aria-current': route.view === id ? 'page' : undefined,
@@ -17,12 +45,14 @@ function ReportHeader(props) {
     <a className="skip-content" href="#report-content" onClick={e => {
       e.preventDefault(); document.getElementById('report-content').focus();
     }}>Skip to report</a>
-    <div className={'shell-wrap nav-layout' + (company ? ' company' : '')}>
+    <div className="shell-wrap nav-layout" ref={row}>
       <div className="brand">
-        {logo && <img width="28" height="28" src={logo.href} alt=""/>}
-        {companyLogo && <img className="company-logo" src={companyLogo} alt=""/>}
-        <strong className={company ? 'company-name' : undefined} title={company || undefined}>
-          {logo ? logo.dataset.brand : company || 'Assessment'}</strong>
+        {reportLogo ? <img className="company-logo report-logo" src={reportLogo} alt={company || 'Company logo'} title={company || undefined}/> : <>
+          {logo && <img width="28" height="28" src={logo.href} alt=""/>}
+          {companyLogo && <img className="company-logo" src={companyLogo} alt=""/>}
+          <strong className={company ? 'company-name' : undefined} title={company || undefined}>
+            {logo ? logo.dataset.brand : company || 'Assessment'}</strong>
+        </>}
       </div>
       <nav aria-label="Report navigation">
         {Object.entries(props.sections.pages).filter(([id]) => id !== 'guide')

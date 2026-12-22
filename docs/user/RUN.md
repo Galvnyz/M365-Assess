@@ -328,6 +328,7 @@ See [AUTHENTICATION.md](AUTHENTICATION.md) for App Registration setup and detail
 | Flag | Effect |
 |------|--------|
 | `-WhiteLabel` | Remove M365 Assess attribution from the report footer |
+| `-LogoPath` | Show your own logo file in the white label header |
 | `-ReportMode` | `Full` (default) embeds available source records and companions. `Lightweight` keeps sources separate. `Legacy` restores the previous renderer. [Compare modes](REPORT-MIGRATION.md) |
 | `-CompactReport` | Open the report in Findings. With `-ReportMode Legacy`, leave out the overview, posture, scoring, framework, domain and appendix sections. |
 | `-SkipPurview` | Skip the Purview connection and DLP/retention collectors (~46s saved) |
@@ -401,6 +402,7 @@ Get-ChildItem -Path .\M365-Assess\src -Recurse -Filter *.ps1 | Unblock-File
 | `-ReportTheme` | string | `System` | Theme the report opens with: `System` (follows the viewer's light or dark setting), `Neon`, `Console`, `Light`, `HighContrast`. Viewers can switch in the report |
 | `-ReportDensity` | string | `Compact` | Default table density: `Compact` or `Comfort` |
 | `-HeadlineFramework` | string[] | newest CIS M365 | Framework id(s) for the Executive Briefing headline, such as `cis-m365-v7` or `cmmc` (ids are the file names in `controls/frameworks/`) |
+| `-LogoPath` | string | | SVG, PNG or JPEG logo for the white label header, shown instead of the company name. Requires `-WhiteLabel` |
 | `-WhiteLabel` | switch | | Hide M365 Assess GitHub link and Galvnyz attribution from the report footer |
 | `-SkipPurview` | switch | | Skip Purview/DLP collector and connection (saves ~46s) |
 | `-DryRun` | switch | | Preview sections, services, scopes, and check counts without connecting |

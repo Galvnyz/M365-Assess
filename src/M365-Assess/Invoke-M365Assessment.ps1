@@ -87,6 +87,10 @@
     Strips all M365-Assess and GitHub identity from the report (hides the GitHub
     link and open-source attribution in the React app). The header shows the
     tenant's company name and its Entra company branding logo, when one is set.
+.PARAMETER LogoPath
+    SVG, PNG or JPEG logo (up to 1 MB) to show in the header of a white label report,
+    in place of the company name and the tenant's own logo. The file is embedded in
+    the report. Requires -WhiteLabel.
 .PARAMETER SharePointReview
     Include SharePoint site inventory with Collaboration. This is a metadata baseline.
     Add SharePointInspectAll, SharePointInspectSites or SharePointSelectSites for permission reads.
@@ -433,6 +437,9 @@ param(
     [switch]$WhiteLabel,
 
     [Parameter()]
+    [string]$LogoPath,
+
+    [Parameter()]
     [switch]$CompactReport,
 
     [Parameter()]
@@ -633,6 +640,12 @@ $script:AssessmentVersion = (Import-PowerShellDataFile -Path "$projectRoot/M365-
 . (Join-Path $projectRoot 'Common/ReportSources.ps1')
 $modeSelected = $PSBoundParameters.ContainsKey('ReportMode') -or $PSBoundParameters.ContainsKey('CandidateReport') -or $PSBoundParameters.ContainsKey('IncludeReportSources')
 $ReportMode = Resolve-AssessmentReportMode -Arguments $PSBoundParameters
+
+# Check the report logo before a long run, and pin its path to the current location.
+if ($LogoPath) {
+    . (Join-Path -Path $projectRoot -ChildPath 'Common/TenantLogo.ps1')
+    $LogoPath = Resolve-ReportLogo -Path $LogoPath -WhiteLabel:$WhiteLabel -ReportMode $ReportMode
+}
 
 # #963: fail fast on unknown -HeadlineFramework ids, before any connection work
 if ($HeadlineFramework) {
@@ -2382,6 +2395,7 @@ if (Test-Path -Path $reportScriptPath) {
         $reportParams['ReportTheme']   = $ReportTheme
         $reportParams['ReportDensity'] = $ReportDensity
         if ($WhiteLabel)        { $reportParams['WhiteLabel']        = $true }
+        if ($LogoPath)          { $reportParams['LogoPath']          = $LogoPath }
         $reportParams['ReportMode'] = $ReportMode
         if ($ReportMode -ne 'Legacy') {
             # Forward explicit false so standalone QuickScan defaults cannot erase the opt-out.

@@ -15230,6 +15230,22 @@ const SpoSharing = (() => {
     guidance
   };
 })();
+
+// Pick the roomiest header layout that fits. A window width alone cannot tell: the company
+// name, logo, number of pages and text size all change what the row needs.
+function fitHeader(row) {
+  const name = row.querySelector('.company-name');
+  const fits = () => {
+    if (row.scrollWidth > row.clientWidth + 1) return false;
+    // Two lines are fine. Cutting the name short is not, unless it is already at full width.
+    return !name || name.scrollHeight <= name.clientHeight + 1 || name.offsetWidth >= parseFloat(getComputedStyle(name).maxWidth) - 1;
+  };
+  delete row.dataset.fit;
+  for (const step of ['tight', 'compact', 'stacked']) {
+    if (fits()) return;
+    row.dataset.fit = step;
+  }
+}
 function ReportHeader(props) {
   const {
     route,
@@ -15237,10 +15253,21 @@ function ReportHeader(props) {
     showPanel,
     model
   } = props;
+  const row = useRef(null);
+  useLayoutEffect(() => {
+    fitHeader(row.current);
+    if (!window.ResizeObserver) return;
+    // The tools change size with the text setting even when the window does not.
+    const observer = new ResizeObserver(() => fitHeader(row.current));
+    for (const node of [row.current, ...row.current.querySelectorAll('.brand img, .shell-tools > :last-child')]) observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
   const logo = !model.data.whiteLabel && document.querySelector('link[data-brand]');
   // A white label report carries the assessed company's identity instead of ours.
   const company = model.data.whiteLabel && model.data.tenant?.[0]?.OrgDisplayName;
   const companyLogo = model.data.whiteLabel && model.data.tenantLogo;
+  // A logo given with -LogoPath usually spells the name out, so it stands on its own.
+  const reportLogo = model.data.whiteLabel && model.data.reportLogo;
   const Exports = reportViews.exports;
   const pageLink = id => ({
     href: '#' + id,
@@ -15261,10 +15288,16 @@ function ReportHeader(props) {
       document.getElementById('report-content').focus();
     }
   }, "Skip to report"), /*#__PURE__*/React.createElement("div", {
-    className: 'shell-wrap nav-layout' + (company ? ' company' : '')
+    className: "shell-wrap nav-layout",
+    ref: row
   }, /*#__PURE__*/React.createElement("div", {
     className: "brand"
-  }, logo && /*#__PURE__*/React.createElement("img", {
+  }, reportLogo ? /*#__PURE__*/React.createElement("img", {
+    className: "company-logo report-logo",
+    src: reportLogo,
+    alt: company || 'Company logo',
+    title: company || undefined
+  }) : /*#__PURE__*/React.createElement(React.Fragment, null, logo && /*#__PURE__*/React.createElement("img", {
     width: "28",
     height: "28",
     src: logo.href,
@@ -15276,7 +15309,7 @@ function ReportHeader(props) {
   }), /*#__PURE__*/React.createElement("strong", {
     className: company ? 'company-name' : undefined,
     title: company || undefined
-  }, logo ? logo.dataset.brand : company || 'Assessment')), /*#__PURE__*/React.createElement("nav", {
+  }, logo ? logo.dataset.brand : company || 'Assessment'))), /*#__PURE__*/React.createElement("nav", {
     "aria-label": "Report navigation"
   }, Object.entries(props.sections.pages).filter(([id]) => id !== 'guide').map(([id, label]) => /*#__PURE__*/React.createElement("a", {
     key: id,

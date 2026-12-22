@@ -86,8 +86,47 @@ async function checkHeaderText(page) {
   await page.setViewportSize(viewport);
 }
 
+// The header measures its content, so every width needs all parts inside the row, and a wide
+// window with a long company name and all nine tabs still needs only one.
+async function checkHeaderFit(page) {
+  await page.evaluate(() => {
+    const row = document.querySelector('.nav-layout');
+    const name = row.querySelector('.brand strong');
+    name.dataset.original = name.textContent;
+    name.className = 'company-name';
+    name.textContent = 'NORTHWIND TRADERS FOUNDATION';
+    for (const text of ['SharePoint','Inventory','Conditional Access']) {
+      const link = row.querySelector('nav a:not([aria-current])').cloneNode();
+      link.textContent = text;
+      link.dataset.extra = '';
+      row.querySelector('nav').append(link);
+    }
+  });
+  for (const width of [390,860,1100,1360,1500,1700,2200]) {
+    await page.setViewportSize({...viewport,width});
+    const {overflow, rows} = await page.evaluate(async () => {
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const row = document.querySelector('.nav-layout');
+      const top = el => el.getBoundingClientRect().top;
+      return {overflow: row.scrollWidth > row.clientWidth + 1,
+        rows: top(row.querySelector('nav')) >= row.querySelector('.brand').getBoundingClientRect().bottom ? 2 : 1};
+    });
+    assert.equal(overflow,false,`Header overflows at ${width}px`);
+    if (width >= 1500) assert.equal(rows,1,`Header needs one row at ${width}px`);
+  }
+  await page.evaluate(() => {
+    document.querySelectorAll('.nav-layout [data-extra]').forEach(link => link.remove());
+    const name = document.querySelector('.brand strong');
+    name.className = '';
+    name.textContent = name.dataset.original;
+    delete name.dataset.original;
+  });
+  await page.setViewportSize(viewport);
+}
+
 async function inspectCandidate(page, result) {
   await checkHeaderText(page);
+  await checkHeaderFit(page);
   const navigation = page.getByRole('navigation', {name:'Report navigation'});
   for (const name of ['Findings','Changes','Details','Compliance','Actions','Briefing']) {
     const link = navigation.getByRole('link',{name,exact:true});

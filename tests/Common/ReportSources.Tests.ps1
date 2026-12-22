@@ -48,6 +48,19 @@ BeforeAll {
 }
 
 Describe 'Full and Lightweight reports' {
+    It 'embeds the -LogoPath file instead of the tenant logo' {
+        $run = "$TestDrive/LogoPath"
+        New-AssessmentFolderFixture $run
+        [IO.File]::WriteAllBytes("$run/_Tenant-Logo.png", [byte[]](0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2))
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 1"/>' | Set-Content "$TestDrive/own.svg"
+        Push-Location $TestDrive
+        try { $null = & $exporter -AssessmentFolder $run -WhiteLabel -LogoPath './own.svg' } finally { Pop-Location }
+        $data = Get-FixtureReportData (Get-Content "$run/_Assessment-Report.html" -Raw)
+        $data.reportLogo | Should -Be "data:image/svg+xml;base64,$([Convert]::ToBase64String([IO.File]::ReadAllBytes("$TestDrive/own.svg")))"
+        $data.PSObject.Properties.Name | Should -Not -Contain 'tenantLogo'
+        { & $exporter -AssessmentFolder $run -LogoPath "$TestDrive/own.svg" } | Should -Throw '*needs -WhiteLabel*'
+    }
+
     It 'embeds the company logo in white label reports only (<_>)' -ForEach 'Full', 'Lightweight' {
         $run = "$TestDrive/Logo$_"
         New-AssessmentFolderFixture $run
