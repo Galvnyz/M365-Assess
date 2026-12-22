@@ -80,8 +80,9 @@
     Automatically open the generated HTML report in the default browser after
     generation. Works on Windows, macOS, and Linux.
 .PARAMETER ReportTheme
-    Default visual theme baked into the generated HTML report. Users can switch themes
-    via the report UI. Valid values: Neon (default), Console, Saas, HighContrast.
+    Theme the HTML report opens with until the viewer picks one. Valid values: System
+    (default, follows the viewer's light or dark setting), Neon, Console, Light,
+    HighContrast. With -ReportMode Legacy, System opens as Neon.
 .PARAMETER WhiteLabel
     Strips all M365-Assess and GitHub identity from the report (hides the GitHub
     link and open-source attribution in the React app). The header shows the
@@ -421,8 +422,8 @@ param(
     [switch]$OpenReport,
 
     [Parameter()]
-    [ValidateSet('Neon', 'Console', 'Light', 'HighContrast')]
-    [string]$ReportTheme = 'Neon',
+    [ValidateSet('System', 'Neon', 'Console', 'Light', 'HighContrast')]
+    [string]$ReportTheme = 'System',
 
     [Parameter()]
     [ValidateSet('Compact', 'Comfort')]

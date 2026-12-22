@@ -18,6 +18,7 @@ before(() => {
     $data = Get-Content tests/Fixtures/Report/legacy-report.json -Raw | ConvertFrom-Json -DateKind String
     $json = 'window.REPORT_DATA = ' + ($data | ConvertTo-Json -Depth 40 -Compress) + ';'
     Get-ReportTemplate -Candidate -ReportDataJson $json -DefaultTheme console | Set-Content "$env:TEST_DIR/report.html"
+    Get-ReportTemplate -Candidate -ReportDataJson $json -DefaultMode system | Set-Content "$env:TEST_DIR/system.html"
     $data.whiteLabel = $true
     $json = 'window.REPORT_DATA = ' + ($data | ConvertTo-Json -Depth 40 -Compress) + ';'
     Get-ReportTemplate -Candidate -ReportDataJson $json -DefaultTheme saas -DefaultMode light -DefaultDensity comfort | Set-Content "$env:TEST_DIR/white.html"
@@ -147,6 +148,33 @@ test('N02 N03 ignores malformed preferences, supports old keys and resets despit
   assert.equal(old.d.documentElement.dataset.textScale,'large');
   const explicit = await render(t, {storage:{'m365-theme':'high-contrast','report-appearance':'light'}});
   assert.equal(explicit.d.documentElement.dataset.mode,'light');
+});
+
+test('system default yields to a picked theme and is not saved by unrelated changes', async t => {
+  const source = fs.readFileSync(path.join(dir,'system.html'),'utf8');
+  const open = storage => render(t, {source, storage});
+  const {w,d,get,wait} = await open({});
+  const root = d.documentElement.dataset;
+  assert.equal(root.mode,'system');
+  get('[aria-label="Appearance and preferences"]').click();
+  await wait(() => get('dialog select'));
+  const pick = (label, value) => {
+    const select = get(`dialog select[aria-label="${label}"]`);
+    select.value = value;
+    select.dispatchEvent(new w.Event('change',{bubbles:true}));
+  };
+  pick('Density','comfort');
+  await wait(() => root.density === 'comfort');
+  assert.equal(w.localStorage.getItem('report-density'),'comfort');
+  assert.equal(w.localStorage.getItem('report-appearance'),null);
+  pick('Appearance','dark');
+  await wait(() => root.mode === 'dark');
+  assert.equal(w.localStorage.getItem('report-appearance'),'dark');
+  const mode = async storage => (await open(storage)).d.documentElement.dataset.mode;
+  assert.equal(await mode({'report-appearance':'dark'}),'dark');
+  assert.equal(await mode({'m365-theme':'neon','m365-mode':'dark'}),'system');
+  assert.equal(await mode({'m365-theme':'neon','m365-mode':'light'}),'light');
+  assert.equal(await mode({'m365-theme':'console','m365-mode':'dark'}),'dark');
 });
 
 test('navigation and search omit absent sections and normalize unavailable bookmarks', async t => {

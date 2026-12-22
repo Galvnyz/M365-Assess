@@ -10,6 +10,9 @@ function Get-ReportTemplate {
         The full window.REPORT_DATA = {...}; assignment string produced by Build-ReportDataJson.
     .PARAMETER ReportTitle
         Text for the HTML <title> element. Defaults to 'M365 Security Assessment'.
+    .PARAMETER DefaultMode
+        Color mode the report opens in. 'system' follows the viewer's light or dark
+        setting and needs -Candidate; the original renderer has no system mode.
     .PARAMETER Candidate
         Inline only the experimental renderer for offline review.
     .PARAMETER WhiteLabel
@@ -33,7 +36,7 @@ function Get-ReportTemplate {
         [string]$DefaultTheme = 'neon',
 
         [Parameter()]
-        [ValidateSet('dark', 'light')]
+        [ValidateSet('dark', 'light', 'system')]
         [string]$DefaultMode = 'dark',
 
         [Parameter()]

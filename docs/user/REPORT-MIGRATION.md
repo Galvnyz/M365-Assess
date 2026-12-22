@@ -221,7 +221,7 @@ In **Details → Run details**, select the original `_Assessment-Provenance.json
 
 ## Appearance and generation options
 
-**Appearance and preferences** offers Light, blue-tinted Dark, System and High contrast. **Compact** fits more cards and rows on screen. **Comfortable** increases spacing across all six views. Text size is independent of density. Older Neon and Console selections resolve to Dark. Blocked browser storage can limit preferences to the current session. White label controls branding only.
+**Appearance and preferences** offers Light, blue-tinted Dark, System and High contrast. Reports open in System, which follows the viewer's light or dark setting, until the viewer picks another or the report was generated with a specific `-ReportTheme`. **Compact** fits more cards and rows on screen. **Comfortable** increases spacing across all six views. Text size is independent of density. Older Neon and Console selections resolve to Dark. Blocked browser storage can limit preferences to the current session. White label controls branding only.
 
 To regenerate a report, work from a copy of the assessment folder. The standalone generator also writes companion files into that folder even with a custom HTML path. Keep the original assessment, manifest, decision sidecar and working copies intact.
 

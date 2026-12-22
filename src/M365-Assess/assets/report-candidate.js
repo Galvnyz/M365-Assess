@@ -825,6 +825,7 @@ function usePreferences(tenantId) {
   const [preferences, update] = useState(() => getPreferences(tenantId));
   const [temporary, setTemporary] = useState(false);
   const changed = useRef(false);
+  const savedMode = useRef(preferences.mode);
   const setPreferences = useCallback(next => {
     changed.current = true;
     update(prev => ({
@@ -840,7 +841,11 @@ function usePreferences(tenantId) {
       density,
       scale
     } = preferences;
-    const saved = [appearance.store('report-appearance', mode), appearance.store('report-density', density), appearance.store('report-scale', scale), !tenantId || appearance.store('report-table-' + tenantId, JSON.stringify(tableSettings(preferences)))];
+    // Sorting a table also lands here. Save the theme only once it is picked, so
+    // the report's own default is not recorded as the viewer's choice.
+    const picked = mode !== savedMode.current;
+    savedMode.current = mode;
+    const saved = [!picked || appearance.store('report-appearance', mode), appearance.store('report-density', density), appearance.store('report-scale', scale), !tenantId || appearance.store('report-table-' + tenantId, JSON.stringify(tableSettings(preferences)))];
     setTemporary(!saved.every(Boolean));
   }, [preferences, tenantId]);
   return {
