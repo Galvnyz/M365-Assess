@@ -261,6 +261,16 @@ Describe 'Get-RecommendedAction' {
         $result | Should -Match 'module is installed'
     }
 
+    It 'does not blame a missing module when Graph answers 404 (#1290)' -ForEach @(
+        'GraphCollectionIncomplete: GET /v1.0/groups/{id}/transitiveMembers; page=1; HTTP=404; code=Request_ResourceNotFound.'
+        'Could not read groups: GET /v1.0/groups/{id} returned HTTP 404 Not Found (Request_ResourceNotFound)'
+        'Response status code does not indicate success: NotFound (Not Found).'
+    ) {
+        $action = Get-RecommendedAction -ErrorMessage $_
+        $action | Should -Match 'did not find this item'
+        $action | Should -Not -Match 'module|retry'
+    }
+
     It 'should match timeout errors' {
         $result = Get-RecommendedAction -ErrorMessage 'The operation has timed out'
         $result | Should -Match 'timeout'
@@ -269,6 +279,38 @@ Describe 'Get-RecommendedAction' {
     It 'should return default action for unknown errors' {
         $result = Get-RecommendedAction -ErrorMessage 'Some random error'
         $result | Should -Match 'Review the error details'
+    }
+}
+
+Describe 'Format-CollectionError (#1290)' {
+    BeforeAll {
+        . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
+        $script:rawError = @(
+            'Could not check admins: GET https://graph.microsoft.com/v1.0/groups/33333333-3333-3333-3333-333333333333/transitiveMembers?$select=id'
+            'HTTP/2.0 404 Not Found'
+            'Cache-Control: no-cache'
+            'request-id: 40140340-4444-4444-4444-444444444444'
+            'x-ms-ags-diagnostic: {"ServerInfo":{"DataCenter":"Example"}}'
+            ''
+            '{"error":{"code":"Request_ResourceNotFound","message":"Resource ''33333333-3333-3333-3333-333333333333'' does not exist.","innerError":{"date":"2026-01-01"}}}'
+        ) -join "`r`n"
+    }
+
+    It 'turns a raw Graph response into one line without headers or object IDs' {
+        Format-CollectionError -Message $script:rawError | Should -Be ('Could not check admins: GET /v1.0/groups/{id}/transitiveMembers returned HTTP 404 Not Found ' +
+            "(Request_ResourceNotFound): Resource '{id}' does not exist.")
+    }
+
+    It 'keeps the headers out of the issue and advises on the 404, not on digits in a request ID' {
+        $issue = New-CollectionIssue -Message $script:rawError -Section Identity -Collector Fixture
+        "$($issue.Description)$($issue.ErrorMessage)" | Should -Not -Match 'request-id|DataCenter|\n'
+        $issue.Action | Should -Match 'did not find this item'
+    }
+
+    It 'joins the lines of other messages and leaves a one-line message alone' {
+        Format-CollectionError -Message "First line`r`n  second line" | Should -Be 'First line second line'
+        Format-CollectionError -Message 'GraphCollectionIncomplete: GET /x; HTTP=500' | Should -Be 'GraphCollectionIncomplete: GET /x; HTTP=500'
+        Format-CollectionError -Message '' | Should -Be ''
     }
 }
 

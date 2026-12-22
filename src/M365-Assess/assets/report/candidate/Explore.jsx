@@ -3,7 +3,7 @@ const ReportExplore = (() => {
   const labels = {status:'Status',finding:'Finding',domain:'Domain',controlId:'Control #',checkId:'Check ID',
     sequence:'Sequence',severity:'Severity',frameworks:'Frameworks'};
   const filterNames = {status:'Status',sequence:'Timing',severity:'Severity',framework:'Framework',
-    domain:'Domain',profile:'Profile',area:'Security area',effort:'Effort'};
+    domain:'Domain',profile:'Profile',area:'Security area',effort:'Effort',decision:'Decision'};
   const lanes = {now:'Now',soon:'Next',later:'Later',done:'Done',none:'—'};
   const sequence = row => row.isIndicator ? 'none' : row.status === 'Pass' ? 'done' : row.actionable ? row.effectiveLane : 'none';
   const list = v => (Array.isArray(v) ? v : v == null ? [] : [v]).filter(Boolean);
@@ -24,7 +24,7 @@ const ReportExplore = (() => {
       const framework = [...new Set([...list(row.frameworks), ...meta.map(([k]) => k)])];
       const values = {status:list(row.outcome), sequence:list(sequence(row)), severity:list(row.severity),
         framework, domain:list(row.domain), profile:[...new Set(meta.flatMap(([,m]) => list(m?.profiles)))],
-        area:areaIds.get(row.instanceId) || [], effort:list(row.effort)};
+        area:areaIds.get(row.instanceId) || [], effort:list(row.effort), decision:ReportModel.decisionNames(row.decision)};
       for (const [key, options] of Object.entries(values)) for (const option of options) groups[key].add(option);
       const cells = {status:row.outcome === 'NotCollected' ? ReportModel.resultLabel(row) : row.status,finding:row.setting,domain:row.domain,controlId:controls.join(', '),
         checkId:row.checkId,sequence:lanes[sequence(row)],severity:row.severity,
@@ -71,9 +71,10 @@ const ReportExplore = (() => {
       return '"' + (/^\s*[=+@-]|^[\t\r\n]/.test(v) ? "'" : '') + v.replaceAll('"','""') + '"';
     };
     // Later columns were added after the original eight. Keep them at the end.
-    const extra = {'Current value':'current','Recommended value':'recommended','How to fix':'remediation'};
+    const extra = {'Current value':row => row.current,'Recommended value':row => row.recommended,'How to fix':row => row.remediation,
+      Decision:row => ReportModel.decisionLabel(row.decision)};
     return '\uFEFF' + [[...Object.values(labels),...Object.keys(extra)],
-      ...entries.map(e => [...Object.keys(labels).map(k => e.cells[k]),...Object.values(extra).map(k => text(e.row[k]))])]
+      ...entries.map(e => [...Object.keys(labels).map(k => e.cells[k]),...Object.values(extra).map(value => text(value(e.row)))])]
       .map(cells => cells.map(cell).join(',')).join('\r\n');
   }
   function download(entries, model) {
@@ -98,6 +99,7 @@ function ResultKey() {
       <div><dt>Info</dt><dd>Provided for context and excluded from scores.</dd></div>
       <div><dt>Not collected</dt><dd>The data for this check could not be read, so there is no result. The reason is shown with the check.</dd></div>
       <div><dt>Unknown</dt><dd>Data was read, but it was not enough to settle the result.</dd></div>
+      <div><dt>Accepted risk, Attested</dt><dd>An assessor signed off this result. It leaves the open work but keeps its status and still counts in scores. If the sign-off has lapsed, the label says why.</dd></div>
       <div><dt>Unassessed</dt><dd>Not collected, unknown, skipped, unlicensed or inapplicable checks are excluded from the observed pass rate.</dd></div>
     </dl>
   </>;
@@ -329,16 +331,19 @@ function ExplorePage(props) {
             <ExploreResizer field={key} fields={fields} label={ReportExplore.labels[key]} widths={widths} scale={p.scale}
               setWidths={setDragWidths} commit={colWidths => update({colWidths})}/></th>)}</tr></thead>
           <tbody>{rows.slice(offset,offset+size).map(({row,cells},i) =>
-            <tr key={row.instanceId} aria-current={searching && i+offset === match ? 'true' : undefined}>
+            <tr key={row.instanceId} aria-current={searching && i+offset === match ? 'true' : undefined}
+              data-decided={row.decision?.state === 'Active' ? '' : undefined}>
               {fields.map(key => <td key={key} data-col={key} data-label={ReportExplore.labels[key]}>
               {key === 'finding' ? <><button className="shell-link" onClick={() => pageLink(row,'finding')}>
                 <ExploreMatch value={row.setting || row.checkId} query={query}/></button>
-                <small><ExploreMatch value={row.checkId} query={query}/>{row.decision && ' · ' + row.decision.type + ' (' + row.decision.state + ')'}</small>
+                <small><ExploreMatch value={row.checkId} query={query}/></small>
+                {!fields.includes('status') && <DecisionBadge decision={row.decision}/>}
                 {row.outcome === 'NotCollected' && <small>{ReportEvidence.notCollected(row).short}</small>}
                 {searching && <ExploreMatchContext entry={rows[i+offset]} fields={fields} query={query}/>}
                 <button className="ex-evidence" onClick={() => pageLink(row,'evidence')}>{ReportEvidence.caReview(row)?.label || 'Evidence'} →</button></>
                 : key === 'controlId' ? <ExploreControl {...{model,row,filters,query}} focus={route.focus} open={pageLink}/>
-                : <span data-result={key === 'status' ? row.status : undefined}><ExploreMatch value={key === 'status' ? ReportModel.resultLabel(row) : cells[key] || '—'} query={query}/></span>}
+                : <><span data-result={key === 'status' ? row.status : undefined}><ExploreMatch value={key === 'status' ? ReportModel.resultLabel(row) : cells[key] || '—'} query={query}/></span>
+                  {key === 'status' && <DecisionBadge decision={row.decision}/>}</>}
             </td>)}</tr>)}</tbody></table></TableWrap>
         : <div className="card">No matching results. Check the selected scope or reset filters.</div>}
       <div className="ex-between"><label>Rows per page <select value={size} onChange={e => change({pageSize:Number(e.target.value)})}>
