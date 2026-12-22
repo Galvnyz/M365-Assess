@@ -297,6 +297,16 @@ Invoke-M365Assessment -TenantId 'contoso.onmicrosoft.com' -WhiteLabel -LogoPath 
 
 `Export-AssessmentReport.ps1` takes the same `-WhiteLabel` and `-LogoPath` options, so you can add a logo to a finished run without scanning again.
 
+To match the report to a company's palette, pass one to four hex colors from its brand guide. Keep the quotes, because PowerShell reads an unquoted `#` as a comment:
+
+```powershell
+Invoke-M365Assessment -TenantId 'contoso.onmicrosoft.com' -WhiteLabel -LogoPath 'C:\Logos\contoso.svg' -BrandColor '#0078D4', '#FFB900'
+```
+
+The first color is used for links, buttons and selections, and gives backgrounds and borders a light tint. All the colors appear in a band above the header. The one-page summary uses the first color too. If a color is too light or too dark to read, the report adjusts it for text and keeps the exact color in the band.
+
+The colors for Fail, Warning, Pass and Review stay the same, and so does the High contrast theme. If the first color is close to the Fail or Warning color, the export warns you to list another one first. `Export-AssessmentReport.ps1` takes `-BrandColor` as well.
+
 Each connected run saves the logo as `_Tenant-Logo.png` or `_Tenant-Logo.jpg` in the assessment folder, so you can also add `-WhiteLabel` when you regenerate a report from that folder.
 
 ---

@@ -109,6 +109,7 @@
         'Common\Build-ReportData.ps1'
         'Common\ReportSources.ps1'
         'Common\TenantLogo.ps1'
+        'Common\ReportBrand.ps1'
         'Orchestrator\Invoke-SharePointReview.ps1'
         'Orchestrator\Select-SharePointReviewSites.ps1'
         'Orchestrator\Export-SharePointReviewRows.ps1'

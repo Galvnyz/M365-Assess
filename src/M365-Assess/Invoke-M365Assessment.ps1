@@ -91,6 +91,11 @@
     SVG, PNG or JPEG logo (up to 1 MB) to show in the header of a white label report,
     in place of the company name and the tenant's own logo. The file is embedded in
     the report. Requires -WhiteLabel.
+.PARAMETER BrandColor
+    One to four hex colors for a white label report, such as '#0078D4','#FFB900'. The
+    first colors links, buttons and selections and tints the backgrounds. All of them
+    form a band above the header. Colors that mean Fail, Warning, Pass or Review stay
+    the same. Requires -WhiteLabel.
 .PARAMETER SharePointReview
     Include SharePoint site inventory with Collaboration. This is a metadata baseline.
     Add SharePointInspectAll, SharePointInspectSites or SharePointSelectSites for permission reads.
@@ -440,6 +445,9 @@ param(
     [string]$LogoPath,
 
     [Parameter()]
+    [string[]]$BrandColor,
+
+    [Parameter()]
     [switch]$CompactReport,
 
     [Parameter()]
@@ -645,6 +653,10 @@ $ReportMode = Resolve-AssessmentReportMode -Arguments $PSBoundParameters
 if ($LogoPath) {
     . (Join-Path -Path $projectRoot -ChildPath 'Common/TenantLogo.ps1')
     $LogoPath = Resolve-ReportLogo -Path $LogoPath -WhiteLabel:$WhiteLabel -ReportMode $ReportMode
+}
+if ($BrandColor) {
+    . (Join-Path -Path $projectRoot -ChildPath 'Common/ReportBrand.ps1')
+    $BrandColor = Resolve-ReportBrandColor -Color $BrandColor -WhiteLabel:$WhiteLabel -ReportMode $ReportMode
 }
 
 # #963: fail fast on unknown -HeadlineFramework ids, before any connection work
@@ -2396,6 +2408,7 @@ if (Test-Path -Path $reportScriptPath) {
         $reportParams['ReportDensity'] = $ReportDensity
         if ($WhiteLabel)        { $reportParams['WhiteLabel']        = $true }
         if ($LogoPath)          { $reportParams['LogoPath']          = $LogoPath }
+        if ($BrandColor)        { $reportParams['BrandColor']        = $BrandColor }
         $reportParams['ReportMode'] = $ReportMode
         if ($ReportMode -ne 'Legacy') {
             # Forward explicit false so standalone QuickScan defaults cannot erase the opt-out.

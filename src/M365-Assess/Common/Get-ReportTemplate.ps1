@@ -17,6 +17,8 @@ function Get-ReportTemplate {
         Inline only the experimental renderer for offline review.
     .PARAMETER WhiteLabel
         Omit the candidate brand and embedded icon entirely.
+    .PARAMETER BrandColor
+        Colors from Resolve-ReportBrandColor that tint a candidate report.
     .EXAMPLE
         $json = Build-ReportDataJson -AllFindings $findings -SectionData $sectionData -RegistryData $registry
         $html = Get-ReportTemplate -ReportDataJson $json -ReportTitle 'Contoso Assessment'
@@ -45,7 +47,9 @@ function Get-ReportTemplate {
 
         [switch]$Candidate,
 
-        [switch]$WhiteLabel
+        [switch]$WhiteLabel,
+
+        [string[]]$BrandColor
     )
 
     $assetsDir = Join-Path -Path $PSScriptRoot -ChildPath '../assets'
@@ -53,6 +57,10 @@ function Get-ReportTemplate {
     if ($Candidate) {
         $themesCss = ''
         $shellCss = (Get-Content -Path (Join-Path $assetsDir 'report-candidate.css') -Raw -ErrorAction Stop) -replace '</style>', '<\/style>'
+        if ($BrandColor) {
+            . (Join-Path -Path $PSScriptRoot -ChildPath 'ReportBrand.ps1')
+            $shellCss = (Get-ReportBrandCss -Color $BrandColor -StyleSheet $shellCss) + $shellCss
+        }
         $appJs = (Get-Content -Path (Join-Path $assetsDir 'report-candidate.js') -Raw -ErrorAction Stop) -replace '</script>', '<\/script>'
         $antiFouc = (Get-Content -Path (Join-Path $assetsDir 'report-appearance.js') -Raw -ErrorAction Stop) -replace '</script>', '<\/script>'
     }

@@ -86,6 +86,7 @@ Orchestrates all M365 assessment collector scripts to produce a folder of CSV re
 | `CompactReport` | switch | No | Omit the Appendix (raw data tables) from the HTML report. Produces a smaller, exec-friendly output. |
 | `WhiteLabel` | switch | No | Generate report without the M365 Assess GitHub link and Galvnyz attribution in the footer. Ideal for client delivery. |
 | `LogoPath` | string | No | SVG, PNG or JPEG logo (up to 1 MB) embedded in the white label header in place of the company name. Requires `-WhiteLabel` and Full or Lightweight report mode. |
+| `BrandColor` | string[] | No | One to four hex colors for a white label report. The first is the accent and tints the neutrals, and all form a band above the header. Result colors do not change. Requires `-WhiteLabel` and Full or Lightweight report mode. |
 | `SkipPurview` | switch | No | Skip the Purview (Security & Compliance) connection and DLP/retention collectors (saves ~46s of latency). |
 | `DryRun` | switch | No | Show a dry-run preview of sections, services, Graph scopes, and check counts without connecting or collecting data. |
 | `OpenReport` | switch | No | Open the HTML report in the default browser after generation. |

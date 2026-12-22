@@ -17,6 +17,12 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
   whose data was read but did not settle the answer. CSV and JSON files, baselines
   and the assessment gate still record `Unknown`.
 
+- **Brand colors in white label reports.** `-BrandColor '#0078D4', '#FFB900'` matches a
+  `-WhiteLabel` report to a company's palette: the first color is used for links,
+  buttons and a light background tint, and all of them form a band above the header.
+  Text stays readable in light and dark, and the colors for Fail, Warning, Pass and
+  Review do not change. It also works on `Export-AssessmentReport.ps1`.
+
 - **Your own logo in white label reports.** `-LogoPath` takes an SVG, PNG or JPEG
   file and shows it in the header of a `-WhiteLabel` report, in place of the company
   name and the tenant's own logo. Use it on a run, or on `Export-AssessmentReport.ps1`

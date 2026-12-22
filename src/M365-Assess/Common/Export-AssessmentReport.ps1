@@ -33,6 +33,11 @@
 .PARAMETER LogoPath
     SVG, PNG or JPEG logo (up to 1 MB) to show in the header of a white label report,
     in place of the company name and the tenant's own logo. Requires -WhiteLabel.
+.PARAMETER BrandColor
+    One to four hex colors for a white label report, such as '#0078D4','#FFB900'. The
+    first colors links, buttons and selections and tints the backgrounds. All of them
+    form a band above the header. Colors that mean Fail, Warning, Pass or Review stay
+    the same. Requires -WhiteLabel.
 .PARAMETER OpenReport
     Automatically opens the generated HTML report in the default browser.
 .PARAMETER QuickScan
@@ -102,6 +107,9 @@ param(
 
     [Parameter()]
     [string]$LogoPath,
+
+    [Parameter()]
+    [string[]]$BrandColor,
 
     [Parameter()]
     [switch]$CompactReport,
@@ -185,6 +193,8 @@ $CandidateReport = $ReportMode -ne 'Legacy'
 $IncludeReportSources = $ReportMode -eq 'Full'
 . (Join-Path $PSScriptRoot 'TenantLogo.ps1')
 if ($LogoPath) { $LogoPath = Resolve-ReportLogo -Path $LogoPath -WhiteLabel:$WhiteLabel -ReportMode $ReportMode }
+. (Join-Path $PSScriptRoot 'ReportBrand.ps1')
+if ($BrandColor) { $BrandColor = Resolve-ReportBrandColor -Color $BrandColor -WhiteLabel:$WhiteLabel -ReportMode $ReportMode }
 $reportRoot = $AssessmentFolder
 $stage = $null
 $priorManifest = $null
@@ -451,6 +461,7 @@ try {
         -ReportDataJson  $reportJson `
         -ReportTitle     $reportTitle `
         -DefaultTheme    $htmlTheme.Theme `
+        -BrandColor      $BrandColor `
         -DefaultMode     $htmlTheme.Mode `
         -DefaultDensity  ($ReportDensity.ToLowerInvariant()) `
         -Candidate:$CandidateReport `
