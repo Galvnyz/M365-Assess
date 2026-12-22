@@ -620,6 +620,8 @@ function Get-ComprehensiveOption {
         $inspectAll = -not $given.Contains('SharePointInspectAll') -or $given['SharePointInspectAll']
         if ($selected -or $inspectAll) {
             $wanted.SharePointIncludeFiles = $true
+            # The items it skips have the access of the folder or library above them.
+            $wanted.SharePointSkipInherited = $true
             if ($SitePolicyAvailable) { $wanted.SharePointReadSitePolicy = $true }
             else { $leftOut.Add('SharePoint site settings (connect with Connect-SPOService first to add them)') }
         }

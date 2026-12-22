@@ -62,9 +62,9 @@ Invoke-M365Assessment @run -SharePointSiteUrl $sites
 
 ## Skip items that inherit
 
-Most folders and files have no permissions of their own. By default the review still reads each one. `-SharePointSkipInherited` lists each library once and reads permissions only for the library itself and for items that Microsoft Graph [marks as having their own](https://learn.microsoft.com/en-us/graph/api/driveitem-delta?view=graph-rest-1.0#scanning-permissions-hierarchies). The other items are counted as skipped in **Coverage** with the reason **InheritedItemsNotRead**. Their access follows the nearest folder or library that is listed.
+Most folders and files have no permissions of their own. The review still reads each one unless you add `-SharePointSkipInherited` or run with `-Comprehensive`, which turns it on. `-SharePointSkipInherited` lists each library once and reads permissions only for the library itself and for items that Microsoft Graph [marks as having their own](https://learn.microsoft.com/en-us/graph/api/driveitem-delta?view=graph-rest-1.0#scanning-permissions-hierarchies). The other items are counted as skipped in **Coverage** with the reason **InheritedItemsNotRead**. Their access follows the nearest folder or library that is listed.
 
-The listing doesn't count toward `-SharePointMaxItems`. The request and time limits still apply. If Graph doesn't mark the items in a library, the review reads every item as usual. A run with this option compares only with earlier runs that used it too.
+The listing doesn't count toward `-SharePointMaxItems`. The request and time limits still apply. If Graph doesn't mark the items in a library, the review reads every item as usual. A run with this option compares only with earlier runs that used it too, so the first comprehensive run after this change has no SharePoint permissions to compare with. To read every item in a comprehensive run, add `-SharePointSkipInherited:$false`.
 
 ## Scan every eligible site
 

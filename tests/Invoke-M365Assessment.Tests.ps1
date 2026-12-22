@@ -335,15 +335,17 @@ Describe 'Invoke-M365Assessment - comprehensive run' {
         }
         $preview | Should -Match 'all eligible discovered sites'
         $preview | Should -Match 'File metadata: True'
+        $preview | Should -Match 'Skip inherited items: True'
         $preview | Should -Match 'baseline and drift, trend, evidence package, OSCAL \(nist-800-53, fedramp, nist-800-171, cmmc\)'
         $preview | Should -Match 'Left out:\s+SharePoint site settings'
         $preview | Should -Match 'No connections made'
     }
 
     It 'lets the caller narrow the run' {
-        $preview = Invoke-M365Assessment @comprehensive -SharePointInspectSites 50 -SharePointIncludeFiles:$false -EvidencePackage:$false 6>&1 | Out-String
+        $preview = Invoke-M365Assessment @comprehensive -SharePointInspectSites 50 -SharePointIncludeFiles:$false -SharePointSkipInherited:$false -EvidencePackage:$false 6>&1 | Out-String
         $preview | Should -Match 'up to 50 discovered sites'
         $preview | Should -Match 'File metadata: False'
+        $preview | Should -Match 'Skip inherited items: False'
         $preview | Should -Not -Match 'evidence package'
         $preview = Invoke-M365Assessment @comprehensive -Section Identity 6>&1 | Out-String
         $preview | Should -Not -Match 'SharePoint review: '

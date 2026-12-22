@@ -434,7 +434,7 @@ Describe 'Get-ComprehensiveOption' {
         $plan.Settings.Section.Count | Should -Be 15
         $plan.Settings.Section | Should -Contain 'Compromise'
         foreach ($name in 'SharePointReview', 'SharePointInspectAll', 'SharePointResolveAccess', 'SharePointIncludeFiles',
-            'SharePointReadSitePolicy', 'AutoBaseline', 'IncludeTrend', 'EvidencePackage') {
+            'SharePointSkipInherited', 'SharePointReadSitePolicy', 'AutoBaseline', 'IncludeTrend', 'EvidencePackage') {
             $plan.Settings[$name] | Should -BeTrue -Because $name
         }
         $plan.Settings.OscalFramework.Count | Should -Be 4
@@ -454,7 +454,7 @@ Describe 'Get-ComprehensiveOption' {
     }
 
     It 'never overrides an option the caller set, including a switch set to false' {
-        $bound = @{ EvidencePackage = [switch]$false; SharePointIncludeFiles = [switch]$false; OscalFramework = @('cmmc') }
+        $bound = @{ EvidencePackage = [switch]$false; SharePointIncludeFiles = [switch]$false; SharePointSkipInherited = [switch]$false; OscalFramework = @('cmmc') }
         $plan = Get-ComprehensiveOption -BoundParameters $bound
         foreach ($name in $bound.Keys) { $plan.Settings.Keys | Should -Not -Contain $name }
         $plan.Settings.SharePointInspectAll | Should -BeTrue
@@ -483,6 +483,7 @@ Describe 'Get-ComprehensiveOption' {
     It 'drops file and policy reads when the site scan is turned off' {
         $plan = Get-ComprehensiveOption -BoundParameters @{ SharePointInspectAll = [switch]$false } -SitePolicyAvailable
         $plan.Settings.Keys | Should -Not -Contain 'SharePointIncludeFiles'
+        $plan.Settings.Keys | Should -Not -Contain 'SharePointSkipInherited'
         $plan.Settings.Keys | Should -Not -Contain 'SharePointReadSitePolicy'
         $plan.Settings.SharePointReview | Should -BeTrue
     }
@@ -497,6 +498,7 @@ Describe 'Get-QuickSharePointOption' {
         $options.SharePointBatchSize | Should -Be 1
         $options.SharePointMaxSeconds | Should -BeLessOrEqual 20
         $options.Keys | Should -Not -Contain 'SharePointIncludeFiles'
+        $options.Keys | Should -Not -Contain 'SharePointSkipInherited'
         $options.Keys | Should -Not -Contain 'SharePointResolveAccess'
     }
 
