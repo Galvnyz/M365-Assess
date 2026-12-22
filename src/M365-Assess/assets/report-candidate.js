@@ -9676,7 +9676,9 @@ const ReportEvidence = (() => {
     const limits = String(row.evidence?.limitations || '').trim();
     const current = String(row.current || '').trim();
     const problem = /First problem: ([\s\S]+)$/.exec(limits)?.[1];
-    const full = problem || limits.replace(/^Evidence unavailable: /, '') || current || 'No reason was recorded.';
+    const full = problem || limits.replace(/^Evidence unavailable: /, '')
+    // One source reads as a sentence; several keep the recorded list.
+    .replace(/^([^(;]+) \(((?:(?!\); )[\s\S])+)\)\.$/, '$1: $2') || current || 'No reason was recorded.';
     const cause = /\b40[13]\b|access denied|forbidden|unauthorized|insufficient privileges/i.test(full) ? 'access was denied' : /timed? out|timeout|\b429\b|throttl/i.test(full) ? 'the request timed out or was rate limited' : /not connected|connection failed/i.test(full) ? 'the service was not connected' : '';
     const what = /^Not evaluated: (?!collection error)(.+)$/s.exec(current)?.[1];
     let short = what ? what + (cause && ': ' + cause) : problem || (/^(Not collected|Collection failed|Not evaluated)/.test(current) || !current ? full : current);

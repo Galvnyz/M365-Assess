@@ -179,7 +179,7 @@ Multi-select chips above the findings table. Filters apply across the table, KPI
 
 | Group | Chips |
 |---|---|
-| **Status** | Pass · Fail · Warning · Review · Info · Skipped |
+| **Status** | Pass · Fail · Warning · Review · Info · Skipped · Not collected · Unknown |
 | **Sequence** | Now · Next · Later · Done — slices to one workflow lane |
 | **Severity** | Critical · High · Medium · Low |
 | **Framework** | Per-framework chips (CIS · NIST · ISO · CMMC · ...) |

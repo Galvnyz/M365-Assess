@@ -36,7 +36,7 @@ test('A check whose data could not be read says Not collected with its reason, a
   button('Block ResourceKey Authentication').click();
   await wait(() => get('.ex-drawer'));
   const drawer = get('.ex-drawer').textContent;
-  assert.match(drawer, /Why it was not collected.*needs the Fabric administrator role/);
+  assert.match(drawer, /Why it was not collectedFabric tenant settings: Access denied reading.*\(403 Forbidden\)Access needed/);
   assert.match(drawer, /Access needed · Fabric administrator role/);
   assert.doesNotMatch(drawer, /Unknown/);
   const copied = [];
