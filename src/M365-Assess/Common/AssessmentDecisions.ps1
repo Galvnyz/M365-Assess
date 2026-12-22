@@ -60,7 +60,8 @@ function Update-DecisionDocument {
     [CmdletBinding(SupportsShouldProcess = $false)]
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'Edits the object it is given and nothing else.')]
     param([Parameter(Mandatory)][object]$Document, [object[]]$Renames = (Get-DecisionRename))
-    $Document.schemaVersion = '1.1'
+    # The comparison reads saved files as they are, and one without a version must not end it.
+    $Document | Add-Member -NotePropertyName schemaVersion -NotePropertyValue '1.1' -Force
     $taken = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
     foreach ($decision in $Document.decisions) { [void]$taken.Add("$($decision.checkId)`n$($decision.setting)") }
     foreach ($decision in $Document.decisions) {
