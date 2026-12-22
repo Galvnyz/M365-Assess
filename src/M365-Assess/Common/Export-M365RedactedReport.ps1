@@ -77,6 +77,20 @@ function Test-ShippedValue {
     return $true
 }
 
+function Get-ShippedProductName {
+    # Microsoft product names from the license list in the module. They are kept apart from
+    # the shipped text, because a group in the tenant can have the name of a product.
+    [CmdletBinding()]
+    [OutputType([System.Collections.Generic.HashSet[string]])]
+    param()
+    $names = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
+    $file = Join-Path -Path (Split-Path -Parent $PSScriptRoot) -ChildPath 'assets/sku-friendly-names.csv'
+    foreach ($row in Import-Csv -LiteralPath $file) {
+        foreach ($name in $row.Product_Display_Name, $row.String_Id) { if ("$name".Trim()) { $null = $names.Add("$name".Trim()) } }
+    }
+    return , $names
+}
+
 function Select-ShippedValue {
     # Copies nested framework and count data, leaving out any key or value that did not ship.
     [CmdletBinding()]
@@ -206,6 +220,31 @@ function ConvertTo-RedactedReportData {
         }
         $copy['mfaStats']['excludedReasons'] = 'reasons withheld'
     }
+    $value = $Data['valueOpportunity']
+    if ($value -is [System.Collections.IDictionary]) {
+        $products = Get-ShippedProductName
+        $copy['valueOpportunity'] = [ordered]@{ licensesRead = [bool]$value['licensesRead'] }
+        $copy['valueOpportunity']['features'] = @(foreach ($row in @($value['features'])) {
+                if ($row -isnot [System.Collections.IDictionary]) { continue }
+                $kept = [ordered]@{}
+                foreach ($field in 'id', 'name', 'description', 'category', 'learnUrl', 'result', 'evidence', 'effort') {
+                    $kept[$field] = if (& $isShipped $row[$field]) { $row[$field] } else { $script:redactionWithheld }
+                }
+                foreach ($field in 'checks', 'needsFirst') { $kept[$field] = @(@($row[$field]) | Where-Object { $_ -and (& $isShipped $_) }) }
+                $kept['products'] = @(@($row['products']) | Where-Object { $_ -is [string] -and $products.Contains($_) })
+                # The copy has no source records to open.
+                $kept['source'] = ''
+                $kept
+            })
+        $copy['valueOpportunity']['notLicensed'] = @(foreach ($row in @($value['notLicensed'])) {
+                if ($row -isnot [System.Collections.IDictionary]) { continue }
+                $kept = [ordered]@{}
+                foreach ($field in 'id', 'name', 'description', 'category', 'learnUrl', 'licenseName') {
+                    $kept[$field] = if (& $isShipped $row[$field]) { $row[$field] } else { $script:redactionWithheld }
+                }
+                $kept
+            })
+    }
     foreach ($field in 'tenant', 'users', 'dns', 'ca', 'admin-roles', 'licenses', 'summary') { $copy[$field] = @() }
     $run = if ($Data['reportExtras'] -is [System.Collections.IDictionary]) { $Data['reportExtras']['run'] }
     $copy['reportExtras'] = [ordered]@{
@@ -253,10 +292,18 @@ function Test-RedactedReport {
         $data['reportExtras']['run']['toolVersion'], $data['reportExtras']['run']['registryDataVersion'])
     $keys = 'schemaVersion', 'assessedAt', 'whiteLabel', 'redacted', 'collection', 'findings', 'indicators', 'domainStats', 'frameworks',
         'headlineFrameworks', 'cmmcCoverage', 'cmmcHandoff', 'score', 'mfaStats', 'tenant', 'users', 'dns', 'ca', 'admin-roles',
-        'licenses', 'summary', 'reportExtras'
+        'licenses', 'summary', 'reportExtras', 'valueOpportunity'
     $extra = @($data.Keys | Where-Object { $_ -cnotin $keys })
     if ($extra) { return 'The copy has a field that is not on the list.' }
     if (@('tenant', 'users', 'dns', 'ca', 'admin-roles', 'licenses', 'summary' | Where-Object { @($data[$_]).Count })) { return 'The copy has inventory records.' }
+    # Product names have their own list and are allowed in this one place.
+    $products = Get-ShippedProductName
+    $licensed = if ($data['valueOpportunity'] -is [System.Collections.IDictionary]) { $data['valueOpportunity']['features'] }
+    foreach ($feature in @($licensed)) {
+        if ($feature -isnot [System.Collections.IDictionary]) { continue }
+        if (@($feature['products'] | Where-Object { $_ -isnot [string] -or -not $products.Contains($_) }).Count) { return 'The copy has an unknown product name.' }
+        $feature['products'] = @()
+    }
     $stack = [System.Collections.Generic.Stack[object]]::new()
     $stack.Push($data)
     while ($stack.Count) {
@@ -358,7 +405,7 @@ function Export-M365RedactedReport {
         throw 'This copy was saved from the report and can hold hidden findings and notes. Use the original report from the assessment folder.'
     }
     $data = $json | ConvertFrom-Json -AsHashtable -Depth 100 -DateKind String
-    if ($data['schemaVersion'] -notin '1.0', '1.1') { throw "Report data version '$($data['schemaVersion'])' is not supported." }
+    if ($data['schemaVersion'] -notin '1.0', '1.1', '1.2') { throw "Report data version '$($data['schemaVersion'])' is not supported." }
 
     $shipped = Get-ShippedText
     $registry = @{}

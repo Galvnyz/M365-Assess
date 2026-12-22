@@ -80,7 +80,7 @@ The rules hold the recommendation number, a short title, the Intune setting ID a
 
 ### Value Opportunity Analysis
 
-The `-Section ValueOpportunity` parameter enables license utilization and feature adoption analysis. Three collectors (`Get-LicenseUtilization`, `Get-FeatureAdoption`, `Get-FeatureReadiness`) assess which licensed M365 features are actively used, producing an adoption roadmap with quick wins.
+The `-Section ValueOpportunity` parameter adds the **Value Opportunity** page. Three collectors (`Get-LicenseUtilization`, `Get-FeatureAdoption`, `Get-FeatureReadiness`) say which licensed security and compliance features are in use, which are not, and what has to be set up first. They read what the other sections collected, so run them together.
 
 ## CheckId System
 

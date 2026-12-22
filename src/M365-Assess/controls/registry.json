@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "3.8.0",
+  "schemaVersion": "3.9.0",
   "dataVersion": "2026-12-22",
   "generatedFrom": "data/scf-check-mapping.json + SecFrame/SCF/scf.db + data/scf-framework-map.json + data/az-assess-source-checks.json",
   "checks": [

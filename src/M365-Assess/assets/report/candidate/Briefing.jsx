@@ -47,7 +47,7 @@ const ReportBriefing = (() => {
     ['Intune','Intune'], ['Security','Security'], ['Collaboration','Collaboration'],
     ['PowerBI','Power BI'], ['PowerPlatform','Power Platform'], ['Hybrid','Hybrid identity'],
     ['Inventory','Inventory'], ['ActiveDirectory','Active Directory'], ['SOC2','SOC 2'],
-    ['ValueOpportunity','License use'], ['Compromise','Compromise investigation'],
+    ['ValueOpportunity','Value Opportunity'], ['Compromise','Compromise investigation'],
   ]);
   function collectorGaps(collectors) {
     const groups = new Map([['Skipped','skipped'], ['Failed','failed'], ['Partial','partial'], ['Other','with other issues']]);

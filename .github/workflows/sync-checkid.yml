@@ -147,7 +147,7 @@ jobs:
 
       - name: Point feature-map detection checks at live checks
         # sku-feature-map.json can name an excluded upstream duplicate as a
-        # detectionCheck (#1091). Rewrite each to the live check it duplicates.
+        # detection or presence check (#1091). Rewrite each to the live check it duplicates.
         # The download also drops the local extension checks that a feature
         # already listed, so add those back.
         run: |
@@ -166,26 +166,27 @@ jobs:
 
           rewritten = 0
           for name, group in feature_map.get('featureGroups', {}).items():
-              checks = group.get('detectionChecks')
-              if not checks:
-                  continue
-              live = []
-              for check_id in checks:
-                  target = excluded.get(check_id, {}).get('duplicateOf', check_id)
-                  if target != check_id:
-                      rewritten += 1
-                  if target not in live:
-                      live.append(target)
-              for check_id in previous['featureGroups'].get(name, {}).get('detectionChecks') or []:
-                  if check_id in local_ids and check_id not in live:
-                      live.append(check_id)
-              group['detectionChecks'] = live
+              for field in ('detectionChecks', 'presenceChecks'):
+                  checks = group.get(field)
+                  if not checks:
+                      continue
+                  live = []
+                  for check_id in checks:
+                      target = excluded.get(check_id, {}).get('duplicateOf', check_id)
+                      if target != check_id:
+                          rewritten += 1
+                      if target not in live:
+                          live.append(target)
+                  for check_id in previous['featureGroups'].get(name, {}).get(field) or []:
+                      if check_id in local_ids and check_id not in live:
+                          live.append(check_id)
+                  group[field] = live
 
           with open(path, 'w', encoding='utf-8') as f:
               json.dump(feature_map, f, indent=2, ensure_ascii=False)
               f.write('\n')
 
-          print(f"Rewrote {rewritten} detectionChecks from excluded duplicates to live checks")
+          print(f"Rewrote {rewritten} feature map checks from excluded duplicates to live checks")
           EOF
 
       - name: Merge local extension checks

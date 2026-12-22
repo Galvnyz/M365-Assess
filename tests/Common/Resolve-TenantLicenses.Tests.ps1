@@ -78,6 +78,28 @@ Describe 'Resolve-TenantLicenses' {
         }
     }
 
+    Context 'when some subscriptions have ended' {
+        BeforeAll {
+            Mock Get-MgSubscribedSku {
+                foreach ($entry in @('A', 'Enabled', 'PLAN_1'), @('B', 'Warning', 'PLAN_1'), @('C', 'Suspended', 'PLAN_2'), @('D', 'LockedOut', 'PLAN_3'), @('E', $null, 'PLAN_4')) {
+                    [PSCustomObject]@{ SkuPartNumber = $entry[0]; CapabilityStatus = $entry[1]; ServicePlans = @([PSCustomObject]@{ ServicePlanName = $entry[2]; ProvisioningStatus = 'Success' }) }
+                }
+            }
+            $script:result = Resolve-TenantLicenses
+        }
+
+        It 'should count only subscriptions that still give access' {
+            $result.ActiveServicePlans | Sort-Object | Should -Be 'PLAN_1', 'PLAN_4'
+            $result.SkuPartNumbers | Sort-Object | Should -Be 'A', 'B', 'E'
+        }
+
+        It 'should record every product that supplies a plan' {
+            $result.PlanSkus['PLAN_1'] | Should -Be 'A', 'B'
+            $result.PlanSkus.ContainsKey('PLAN_2') | Should -BeFalse
+            $result.Resolved | Should -BeTrue
+        }
+    }
+
     Context 'when Get-MgSubscribedSku throws an exception' {
         BeforeAll {
             Mock Get-MgSubscribedSku { throw 'Graph connection error' }
@@ -87,6 +109,10 @@ Describe 'Resolve-TenantLicenses' {
         It 'should not throw -- returns empty result instead' {
             # The function should have returned without throwing
             $result | Should -Not -BeNullOrEmpty
+        }
+
+        It 'should say that the licenses were not read' {
+            $result.Resolved | Should -BeFalse
         }
 
         It 'should return hashtable with ActiveServicePlans key' {

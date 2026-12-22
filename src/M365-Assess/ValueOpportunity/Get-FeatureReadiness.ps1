@@ -1,10 +1,10 @@
 <#
 .SYNOPSIS
-    Checks prerequisites for non-adopted features.
+    Checks what has to be set up first for features that are not in use.
 .DESCRIPTION
-    For each feature in sku-feature-map.json, determines readiness state
-    (Ready/Blocked/NotLicensed) by checking license status and prerequisite
-    adoption. Reads sibling CSVs from the assessment folder. Zero API calls.
+    For each licensed feature that is not in use, says whether another feature has to
+    be set up first (Ready or Blocked). A feature that is in use, even partly, is never
+    blocked. Reads sibling CSVs from the assessment folder. Zero API calls.
 .PARAMETER ProjectRoot
     Path to the module root (contains controls/).
 .PARAMETER AssessmentFolder
@@ -20,12 +20,13 @@ param(
 )
 
 function Get-FeatureReadiness {
+    <#
+    .SYNOPSIS
+        One row per feature: In use, Ready, Blocked, Not licensed or Not verified.
+    #>
     [CmdletBinding()]
     [OutputType([PSCustomObject[]])]
     param(
-        [Parameter(Mandatory)]
-        [PSCustomObject[]]$LicenseUtilization,
-
         [Parameter(Mandatory)]
         [PSCustomObject[]]$FeatureAdoption,
 
@@ -36,54 +37,32 @@ function Get-FeatureReadiness {
         [string]$OutputPath
     )
 
-    $licenseLookup = @{}
-    foreach ($lic in $LicenseUtilization) { $licenseLookup[$lic.FeatureId] = $lic }
+    $resultLookup = @{}
+    foreach ($row in $FeatureAdoption) { $resultLookup[$row.FeatureId] = $row.Result }
 
-    $adoptionLookup = @{}
-    foreach ($adp in $FeatureAdoption) { $adoptionLookup[$adp.FeatureId] = $adp }
+    $results = foreach ($row in $FeatureAdoption) {
+        $feature = $FeatureMap.featureGroups.($row.FeatureId)
+        if (-not $feature) { continue }
 
-    $featureNameLookup = @{}
-    foreach ($entry in $FeatureMap.featureGroups.PSObject.Properties) {
-        $featureNameLookup[$entry.Name] = $entry.Value.displayName
-    }
-
-    $results = foreach ($entry in $FeatureMap.featureGroups.PSObject.Properties) {
-        $featureId = $entry.Name
-        $feature   = $entry.Value
-        $lic = $licenseLookup[$featureId]
-        $blockers = @()
-
-        if (-not $lic -or -not $lic.IsLicensed) {
-            $planNames = $feature.servicePlans -join ', '
-            [PSCustomObject]@{
-                FeatureId      = $featureId
-                FeatureName    = $feature.displayName
-                Category       = $feature.category
-                ReadinessState = 'NotLicensed'
-                Blockers       = "Requires $planNames"
-                EffortTier     = $feature.effortTier
-                LearnUrl       = $feature.learnUrl
+        $blockers = ''
+        $state = switch ($row.Result) {
+            'Not licensed' { $blockers = "Requires $($feature.licenseName)"; 'Not licensed' }
+            'Not verified' { 'Not verified' }
+            'Not in use' {
+                # Only a prerequisite that is known to be off blocks. An unverified one does not.
+                $missing = @($feature.prerequisites | Where-Object { $_ -and $resultLookup[$_] -in 'Not in use', 'Not licensed' })
+                $blockers = @($missing | ForEach-Object { "Requires $($FeatureMap.featureGroups.$_.displayName)" }) -join '; '
+                if ($missing.Count) { 'Blocked' } else { 'Ready' }
             }
-            continue
+            default { 'In use' }
         }
-
-        foreach ($prereqId in $feature.prerequisites) {
-            $prereqAdoption = $adoptionLookup[$prereqId]
-            if (-not $prereqAdoption -or $prereqAdoption.AdoptionState -notin @('Adopted', 'Partial')) {
-                $prereqName = $featureNameLookup[$prereqId]
-                if (-not $prereqName) { $prereqName = $prereqId }
-                $blockers += "Requires $prereqName"
-            }
-        }
-
-        $state = if ($blockers.Count -gt 0) { 'Blocked' } else { 'Ready' }
 
         [PSCustomObject]@{
-            FeatureId      = $featureId
+            FeatureId      = $row.FeatureId
             FeatureName    = $feature.displayName
             Category       = $feature.category
             ReadinessState = $state
-            Blockers       = ($blockers -join '; ')
+            Blockers       = $blockers
             EffortTier     = $feature.effortTier
             LearnUrl       = $feature.learnUrl
         }
@@ -107,22 +86,11 @@ if ($ProjectRoot -and $AssessmentFolder) {
     }
     $featureMap = Get-Content -Path $featureMapPath -Raw | ConvertFrom-Json
 
-    $licCsvPath = Join-Path -Path $AssessmentFolder -ChildPath '40-License-Utilization.csv'
-    $licenseData = @()
-    if (Test-Path -Path $licCsvPath) {
-        $licenseData = @(Import-Csv -Path $licCsvPath -Encoding UTF8 | ForEach-Object {
-            [PSCustomObject]@{
-                FeatureId  = $_.FeatureId
-                IsLicensed = ($_.IsLicensed -eq 'True')
-            }
-        })
-    }
-
     $adpCsvPath = Join-Path -Path $AssessmentFolder -ChildPath '41-Feature-Adoption.csv'
-    $adoptionData = @()
-    if (Test-Path -Path $adpCsvPath) {
-        $adoptionData = @(Import-Csv -Path $adpCsvPath -Encoding UTF8)
+    if (-not (Test-Path -LiteralPath $adpCsvPath)) {
+        Write-Warning 'Could not check prerequisites: the Feature Adoption results are missing.'
+        return
     }
 
-    Get-FeatureReadiness -LicenseUtilization $licenseData -FeatureAdoption $adoptionData -FeatureMap $featureMap
+    Get-FeatureReadiness -FeatureAdoption @(Import-Csv -LiteralPath $adpCsvPath) -FeatureMap $featureMap
 }

@@ -46,10 +46,105 @@
 
 ### Value Opportunity
 
-- [Get-LicenseUtilization](#get-licenseutilization) -- License utilization against feature map
-- [Get-FeatureAdoption](#get-featureadoption) -- Feature adoption scoring from assessment signals
-- [Get-FeatureReadiness](#get-featurereadiness) -- Prerequisite readiness for non-adopted features
-- [Measure-ValueOpportunity](#measure-valueopportunity) -- Unified adoption analysis and roadmap
+The three collectors run last, after every other section, and make no API calls apart from reading the subscriptions. `controls/sku-feature-map.json` (synced from CheckID) lists the features, the service plans that include them and the checks that show whether they are in use.
+
+### Get-LicenseUtilization
+
+Lists each feature with its license status and the products that include it.
+
+**Description:**
+For each entry of kind `feature` in `controls/sku-feature-map.json`, checks whether the tenant has a service plan that includes it. Entries of kind `setting` are left out, because they belong to a service that is always on. Only enabled subscriptions and those in their grace period count. If the licenses can't be read, every feature is `Unknown`.
+
+**Required Permissions:** Microsoft Graph -- `Organization.Read.All` (to retrieve subscribed SKUs via `Resolve-TenantLicenses`).
+
+**Parameters:**
+
+| Name | Type | Required | Description |
+|------|------|----------|-------------|
+| `TenantLicenses` | hashtable | Yes | Output of `Resolve-TenantLicenses`: `ActiveServicePlans`, `PlanSkus` and `Resolved`. |
+| `FeatureMap` | object | Yes | Parsed `sku-feature-map.json`. |
+| `ProductNames` | hashtable | No | Display name per SkuPartNumber. A product without one keeps its SkuPartNumber. |
+| `OutputPath` | string | No | Path to export results as CSV. If not specified, results are returned to the pipeline. |
+
+**Output:** One object per feature with `FeatureId`, `FeatureName`, `Category`, `LicenseStatus` (`Licensed`, `Not licensed` or `Unknown`), `Products`, `SourcePlans`, `LicenseName`, `EffortTier` and `LearnUrl`.
+
+```powershell
+.\ValueOpportunity\Get-LicenseUtilization.ps1 -ProjectRoot 'C:\M365-Assess' -AssessmentFolder '.\output'
+```
+
+---
+
+### Get-FeatureAdoption
+
+Says whether each licensed feature is in use.
+
+**Description:**
+Applies one rule per feature to the check results and files of the run. The rules are in `Common/Resolve-FeatureUse.ps1`. They look for direct evidence, such as an enabled policy, an enrolled device or an eligible role assignment, and never count how many checks pass. The evidence sentence holds no policy, user or group name.
+
+**Required Permissions:** None -- reads the assessment folder only.
+
+**Parameters:**
+
+| Name | Type | Required | Description |
+|------|------|----------|-------------|
+| `ProjectRoot` | string | Yes | Module root, which contains `controls`. |
+| `AssessmentFolder` | string | Yes | Assessment folder with `40-License-Utilization.csv` and the other results. |
+| `SignalFiles` | string[] | No | Collector files of this run. Without it, every CSV in the folder is read. |
+| `EmptyFiles` | string[] | No | Files of collectors that completed and found nothing. They let a rule say "no enrolled device" instead of "not collected". |
+| `PartialFiles` | string[] | No | Files whose collector reported a problem. A zero count from them proves nothing. |
+
+**Output:** One object per feature with `FeatureId`, `FeatureName`, `Category`, `Result` (`In use`, `Partly set up`, `Not in use`, `Not verified` or `Not licensed`), `Evidence`, `EvidenceChecks` and `EvidenceSource`.
+
+```powershell
+.\ValueOpportunity\Get-FeatureAdoption.ps1 -ProjectRoot 'C:\M365-Assess' -AssessmentFolder '.\output'
+```
+
+---
+
+### Get-FeatureReadiness
+
+Checks what has to be set up first for features that are not in use.
+
+**Description:**
+A feature that is not in use is `Blocked` when a prerequisite in the feature map is not in use or not licensed, and `Ready` otherwise. A feature that is in use, even partly, is never blocked.
+
+**Required Permissions:** None -- reads `41-Feature-Adoption.csv` only.
+
+**Parameters:**
+
+| Name | Type | Required | Description |
+|------|------|----------|-------------|
+| `FeatureAdoption` | PSCustomObject[] | Yes | Output of `Get-FeatureAdoption`. |
+| `FeatureMap` | object | Yes | Parsed `sku-feature-map.json`. |
+| `OutputPath` | string | No | Path to export results as CSV. If not specified, results are returned to the pipeline. |
+
+**Output:** One object per feature with `FeatureId`, `FeatureName`, `Category`, `ReadinessState` (`In use`, `Ready`, `Blocked`, `Not licensed` or `Not verified`), `Blockers`, `EffortTier` and `LearnUrl`.
+
+```powershell
+.\ValueOpportunity\Get-FeatureReadiness.ps1 -ProjectRoot 'C:\M365-Assess' -AssessmentFolder '.\output'
+```
+
+---
+
+### Measure-ValueOpportunity
+
+Joins the three results into the `valueOpportunity` object of the report data.
+
+**Description:**
+Called by `Build-ReportDataJson`. Returns nothing when a result is missing or was written by a version before the columns changed, so the report leaves the page out. There is no overall percentage.
+
+**Required Permissions:** None.
+
+**Parameters:**
+
+| Name | Type | Required | Description |
+|------|------|----------|-------------|
+| `LicenseUtilization` | object[] | Yes | Rows of `40-License-Utilization.csv`. |
+| `FeatureAdoption` | object[] | Yes | Rows of `41-Feature-Adoption.csv`. |
+| `FeatureReadiness` | object[] | Yes | Rows of `42-Feature-Readiness.csv`. |
+| `FeatureMap` | object | Yes | Parsed `sku-feature-map.json`. |
+
+**Output:** Ordered dictionary with `licensesRead`, `features` and `notLicensed`. `schemas/report-data.schema.json` describes the fields.
 
 ---
 

@@ -364,8 +364,9 @@ function ConvertTo-RedactedReportHtml {
         if ($data -isnot [System.Text.Json.Nodes.JsonObject]) { return $null }
         $candidate = $data.ContainsKey('reportExtras') -or $Html -match '<html[^>]*\bdata-report-candidate\b'
         if ($candidate) {
-            # Report data 1.1 adds the collection cutoff inside the same private metadata block.
-            if ($data['schemaVersion'].GetValue[string]() -notin '1.0','1.1' -or
+            # Report data 1.1 adds the collection cutoff inside the same private metadata block,
+            # and 1.2 adds valueOpportunity, which holds no account or policy names.
+            if ($data['schemaVersion'].GetValue[string]() -notin '1.0','1.1','1.2' -or
                 $data['reportExtras']['schemaVersion'].GetValue[string]() -ne '1.0') {
                 return $null
             }
@@ -373,7 +374,7 @@ function ConvertTo-RedactedReportHtml {
             # Recreate the page from recognized properties with a fresh shell.
             $allowed = @('schemaVersion','assessedAt','summary','collection','users','score','mfaStats','findings',
                 'indicators','domainStats','frameworks','licenses','mailboxSummary','mailflowStats','sharepointConfig',
-                'adHybrid','deviceStats','trendOptIn','trendData','cmmcHandoff','cmmcCoverage','permissions','headlineFrameworks')
+                'adHybrid','deviceStats','trendOptIn','trendData','cmmcHandoff','cmmcCoverage','permissions','headlineFrameworks','valueOpportunity')
             foreach ($name in @(foreach ($entry in $data) { $entry.Key })) {
                 if ($name -cnotin $allowed) { $null = $data.Remove($name) }
             }

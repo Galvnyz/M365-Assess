@@ -1,0 +1,135 @@
+BeforeDiscovery {
+    $row = { param($Id, $Status, $Value = '', $Setting = 'Setting') @{ Id = $Id; Status = $Status; Value = $Value; Setting = $Setting } }
+    $script:cases = @(
+        # Conditional Access
+        @{ Feature = 'conditional-access'; Because = 'one policy is on'; Expected = 'In use'; Text = '1 of 3 policies are on.'
+            Files = @{ '05-Conditional-Access.csv' = @(@{ State = 'enabled' }, @{ State = 'disabled' }, @{ State = 'enabledForReportingButNotEnforced' }) } }
+        @{ Feature = 'conditional-access'; Because = 'policies only report'; Expected = 'Partly set up'
+            Files = @{ '05-Conditional-Access.csv' = @(@{ State = 'disabled' }, @{ State = 'enabledForReportingButNotEnforced' }) } }
+        @{ Feature = 'conditional-access'; Because = 'every policy is off'; Expected = 'Not in use'; Files = @{ '05-Conditional-Access.csv' = @(@{ State = 'disabled' }) } }
+        @{ Feature = 'conditional-access'; Because = 'a complete read found none'; Expected = 'Not in use'; Files = @{ '05-Conditional-Access.csv' = @() } }
+        @{ Feature = 'conditional-access'; Because = 'the read was partial'; Expected = 'Not verified'; Files = @{ '05-Conditional-Access.csv' = @() }; Partial = $true }
+        @{ Feature = 'conditional-access'; Because = 'only the check ran'; Expected = 'In use'; Checks = @(& $row 'ENTRA-CA-003' 'Pass' '4') }
+        @{ Feature = 'conditional-access'; Because = 'the check found policies, none on'; Expected = 'Partly set up'
+            Checks = @((& $row 'ENTRA-CA-003' 'Warning' '0'), (& $row 'ENTRA-CA-002' 'Info' '2')) }
+        @{ Feature = 'conditional-access'; Because = 'nothing was collected'; Expected = 'Not verified' }
+
+        # MFA
+        @{ Feature = 'mfa-enforcement'; Because = 'a policy covers everyone'; Expected = 'In use'; Checks = @(& $row 'CA-MFA-ALL-001' 'Pass') }
+        @{ Feature = 'mfa-enforcement'; Because = 'security defaults are on'; Expected = 'In use'; Checks = @((& $row 'CA-MFA-ALL-001' 'Fail'), (& $row 'ENTRA-SECDEFAULT-001' 'Pass')) }
+        @{ Feature = 'mfa-enforcement'; Because = 'a policy covers part of the tenant'; Expected = 'Partly set up'; Checks = @(& $row 'CA-MFA-ALL-001' 'Review') }
+        @{ Feature = 'mfa-enforcement'; Because = 'only administrators are covered'; Expected = 'Partly set up'; Checks = @((& $row 'CA-MFA-ALL-001' 'Fail'), (& $row 'CA-MFA-ADMIN-001' 'Pass')) }
+        @{ Feature = 'mfa-enforcement'; Because = 'people registered a method without a policy'; Expected = 'Partly set up'; Text = '2 of 3 accounts have registered an MFA method, but no policy requires MFA.'
+            Checks = @(& $row 'CA-MFA-ALL-001' 'Fail')
+            Files = @{ '03-MFA-Report.csv' = @(@{ IsMfaRegistered = 'True'; MfaScope = 'Counted' }, @{ IsMfaRegistered = 'True'; MfaScope = 'Counted' }, @{ IsMfaRegistered = 'False'; MfaScope = 'Counted' }, @{ IsMfaRegistered = 'True'; MfaScope = 'Excluded' }) } }
+        @{ Feature = 'mfa-enforcement'; Because = 'no policy and nobody registered'; Expected = 'Not in use'
+            Checks = @(& $row 'CA-MFA-ALL-001' 'Fail'); Files = @{ '03-MFA-Report.csv' = @(@{ IsMfaRegistered = 'False' }) } }
+        @{ Feature = 'mfa-enforcement'; Because = 'registration was not collected'; Expected = 'Not verified'; Checks = @(& $row 'CA-MFA-ALL-001' 'Fail') }
+        @{ Feature = 'mfa-enforcement'; Because = 'policies were not collected'; Expected = 'Not verified'; Checks = @(& $row 'CA-MFA-ALL-001' 'Unknown') }
+
+        # Privileged Identity Management
+        @{ Feature = 'privileged-identity-management'; Because = 'a role assignment is eligible'; Expected = 'In use'; Text = '1 role assignment is eligible.'
+            Files = @{ '04-Admin-Roles.csv' = @(@{ AssignmentType = 'Eligible' }, @{ AssignmentType = 'Active' }) } }
+        @{ Feature = 'privileged-identity-management'; Because = 'permanent Global Administrators remain'; Expected = 'Partly set up'
+            Checks = @(& $row 'ENTRA-PIM-001' 'Fail'); Files = @{ '04-Admin-Roles.csv' = @(@{ AssignmentType = 'Eligible' }, @{ AssignmentType = 'Eligible' }) } }
+        @{ Feature = 'privileged-identity-management'; Because = 'every assignment is active'; Expected = 'Not in use'; Files = @{ '04-Admin-Roles.csv' = @(@{ AssignmentType = 'Active' }) } }
+        @{ Feature = 'privileged-identity-management'; Because = 'an older file has no assignment type'; Expected = 'Not verified'; Files = @{ '04-Admin-Roles.csv' = @(@{ RoleName = 'Role' }) } }
+
+        # Identity Protection
+        @{ Feature = 'identity-protection'; Because = 'both risks cover everyone'; Expected = 'In use'; Checks = @((& $row 'CA-SIGNINRISK-001' 'Pass'), (& $row 'CA-USERRISK-001' 'Pass')) }
+        @{ Feature = 'identity-protection'; Because = 'one risk has no policy'; Expected = 'Partly set up'; Text = 'Sign-in risk covers everyone. User risk has no policy.'
+            Checks = @((& $row 'CA-SIGNINRISK-001' 'Pass'), (& $row 'CA-USERRISK-001' 'Fail')) }
+        @{ Feature = 'identity-protection'; Because = 'neither risk has a policy'; Expected = 'Not in use'; Checks = @((& $row 'CA-SIGNINRISK-001' 'Fail'), (& $row 'CA-USERRISK-001' 'Fail')) }
+        @{ Feature = 'identity-protection'; Because = 'one risk was not verified'; Expected = 'Not verified'; Checks = @(& $row 'CA-SIGNINRISK-001' 'Fail') }
+
+        # Intune
+        @{ Feature = 'device-management'; Because = 'devices and policies exist'; Expected = 'In use'; Text = '2 devices are enrolled and 1 compliance policy exists.'
+            Files = @{ '13-Device-Summary.csv' = @(@{ Id = 1 }, @{ Id = 2 }); '14-Compliance-Policies.csv' = @(@{ Id = 1 }) } }
+        @{ Feature = 'device-management'; Because = 'devices have no policy'; Expected = 'Partly set up'; Files = @{ '13-Device-Summary.csv' = @(@{ Id = 1 }); '14-Compliance-Policies.csv' = @() } }
+        @{ Feature = 'device-management'; Because = 'a policy has no device'; Expected = 'Partly set up'; Files = @{ '13-Device-Summary.csv' = @(); '14-Compliance-Policies.csv' = @(@{ Id = 1 }) } }
+        @{ Feature = 'device-management'; Because = 'no device is enrolled'; Expected = 'Not in use'; Files = @{ '13-Device-Summary.csv' = @(); '14-Compliance-Policies.csv' = @() } }
+        @{ Feature = 'device-management'; Because = 'devices were not collected'; Expected = 'Not verified'; Files = @{ '14-Compliance-Policies.csv' = @(@{ Id = 1 }) } }
+
+        # Defender for Office 365
+        @{ Feature = 'defender-safe-links'; Because = 'a preset manages it'; Expected = 'In use'; Text = 'The Standard preset security policy is on.'
+            Checks = @(& $row 'DEFENDER-SAFELINKS-001' 'Pass' 'Managed by Standard preset security policy' 'Safe Links Policy (Standard Preset Security Policy123)') }
+        @{ Feature = 'defender-safe-links'; Because = 'a custom policy applies, even with weak settings'; Expected = 'In use'
+            Checks = @(& $row 'DEFENDER-SAFELINKS-001' 'Fail' 'False' 'Real-time URL Scanning (Policy A)') }
+        @{ Feature = 'defender-safe-links'; Because = 'only built-in protection applies'; Expected = 'Partly set up'
+            Checks = @(& $row 'DEFENDER-SAFELINKS-001' 'Pass' 'True' 'Real-time URL Scanning (Built-In Protection Policy)') }
+        @{ Feature = 'defender-safe-links'; Because = 'the tenant has no policy'; Expected = 'Not in use'; Checks = @(& $row 'DEFENDER-SAFELINKS-001' 'Fail' 'None configured' 'Safe Links Policies') }
+        @{ Feature = 'defender-safe-attachments'; Because = 'the only policy is off'; Expected = 'Not in use'
+            Checks = @(& $row 'DEFENDER-SAFEATTACH-001' 'Fail' 'False' 'Policy Enabled (Policy A)') }
+        @{ Feature = 'defender-safe-attachments'; Because = 'the assignment could not be read'; Expected = 'Not verified'
+            Checks = @(& $row 'DEFENDER-SAFEATTACH-001' 'Pass' 'True' 'Policy Enabled (Policy A; assignment not verified)') }
+        @{ Feature = 'defender-safe-attachments'; Because = 'policies were not collected'; Expected = 'Not verified' }
+        @{ Feature = 'defender-antiphishing'; Because = 'one policy has all impersonation settings'; Expected = 'In use'
+            Checks = @('Mailbox Intelligence Protection', 'Targeted User Protection', 'Targeted Domain Protection' | ForEach-Object { & $row 'DEFENDER-ANTIPHISH-001' 'Pass' 'True' "$_ (Policy A)" }) }
+        @{ Feature = 'defender-antiphishing'; Because = 'settings are split over two policies'; Expected = 'Partly set up'
+            Checks = @((& $row 'DEFENDER-ANTIPHISH-001' 'Pass' 'True' 'Targeted User Protection (Policy A)'), (& $row 'DEFENDER-ANTIPHISH-001' 'Pass' 'True' 'Targeted Domain Protection (Policy B)')) }
+        @{ Feature = 'defender-antiphishing'; Because = 'only the free default policy exists'; Expected = 'Not in use'
+            Checks = @((& $row 'DEFENDER-ANTIPHISH-001' 'Fail' 'False' 'Targeted User Protection (Office365 AntiPhish Default (Default))'), (& $row 'DEFENDER-ANTIPHISH-001' 'Pass' '2' 'Phishing Threshold (Office365 AntiPhish Default (Default))')) }
+
+        # Defender for Endpoint
+        @{ Feature = 'defender-endpoint'; Because = 'Secure Score lists devices'; Expected = 'In use'; Text = 'At least 12 devices report to Defender for Endpoint.'
+            Files = @{ '17-Improvement-Actions.csv' = @(@{ ActionName = 'scid_1'; ImplementationStatus = '3/12 exposed devices' }, @{ ActionName = 'scid_2'; ImplementationStatus = '5/9 exposed devices' }) } }
+        @{ Feature = 'defender-endpoint'; Because = 'a passing Secure Score check is not a device'; Expected = 'Not verified'
+            Checks = @((& $row 'DEFENDER-VULNSCAN-001' 'Pass'), (& $row 'DEFENDER-REALTIMESCAN-001' 'Pass')); Files = @{ '17-Improvement-Actions.csv' = @(@{ ActionName = 'MFARegistrationV2' }) } }
+        @{ Feature = 'defender-cloud-apps'; Because = 'the check is always manual'; Expected = 'Not verified'; Checks = @(& $row 'DEFENDER-CLOUDAPPS-001' 'Review') }
+        @{ Feature = 'defender-priority-accounts'; Because = 'the Strict preset has recipients'; Expected = 'In use'; Checks = @(& $row 'DEFENDER-PRIORITY-002' 'Pass') }
+        @{ Feature = 'defender-priority-accounts'; Because = 'the Strict preset has no recipients'; Expected = 'Partly set up'; Checks = @(& $row 'DEFENDER-PRIORITY-002' 'Warning') }
+
+        # Purview
+        @{ Feature = 'dlp-policies'; Because = 'a policy is enforced'; Expected = 'In use'; Text = 'DLP policies: 1 of 2 enforcing, 1 in simulation.'; Checks = @(& $row 'COMPLIANCE-DLP-001' 'Pass' '1 of 2 enforcing, 1 in simulation') }
+        @{ Feature = 'dlp-policies'; Because = 'policies only simulate'; Expected = 'Partly set up'; Checks = @(& $row 'COMPLIANCE-DLP-001' 'Fail' '0 of 1 enforcing, 1 in simulation') }
+        @{ Feature = 'dlp-policies'; Because = 'the tenant has none'; Expected = 'Not in use'; Checks = @(& $row 'COMPLIANCE-DLP-001' 'Fail' '0') }
+        @{ Feature = 'data-retention'; Because = 'the workload was not read'; Expected = 'Not verified'; Checks = @(& $row 'PURVIEW-RETENTION-001' 'Unknown') }
+        @{ Feature = 'sensitivity-labels'; Because = 'labels are published'; Expected = 'In use'; Checks = @(& $row 'COMPLIANCE-LABELS-001' 'Pass') }
+        @{ Feature = 'sensitivity-labels'; Because = 'no label is published'; Expected = 'Not in use'; Checks = @(& $row 'COMPLIANCE-LABELS-001' 'Fail') }
+        @{ Feature = 'customer-lockbox'; Because = 'it is on'; Expected = 'In use'; Checks = @(& $row 'EXO-LOCKBOX-001' 'Pass' 'True') }
+        @{ Feature = 'customer-lockbox'; Because = 'it is off and the check says Review'; Expected = 'Not in use'; Checks = @(& $row 'EXO-LOCKBOX-001' 'Review' 'False') }
+    )
+}
+
+BeforeAll {
+    $moduleRoot = "$PSScriptRoot/../../src/M365-Assess"
+    . "$moduleRoot/Common/Resolve-FeatureUse.ps1"
+    $script:map = Get-Content "$moduleRoot/controls/sku-feature-map.json" -Raw | ConvertFrom-Json
+
+    function Get-TestUse {
+        param([string]$FeatureId, [object[]]$CheckRows = @(), [hashtable]$Files = @{}, [switch]$Partial)
+        $checks = @{}
+        foreach ($item in $CheckRows) {
+            if (-not $checks.ContainsKey($item.Id)) { $checks[$item.Id] = [System.Collections.Generic.List[object]]::new() }
+            $checks[$item.Id].Add([PSCustomObject]@{ CheckId = "$($item.Id).1"; Status = $item.Status; CurrentValue = $item.Value; Setting = $item.Setting })
+        }
+        $tables = @{}
+        foreach ($name in $Files.Keys) { $tables[$name] = [PSCustomObject]@{ Rows = @($Files[$name] | ForEach-Object { [PSCustomObject]$_ }); Complete = -not $Partial } }
+        Get-FeatureUse -FeatureId $FeatureId -Feature $script:map.featureGroups.$FeatureId -Checks $checks -Tables $tables
+    }
+}
+
+Describe 'Get-FeatureUse' {
+    It '<Feature> is <Expected> when <Because>' -ForEach $script:cases {
+        $use = Get-TestUse -FeatureId $Feature -CheckRows @($Checks | Where-Object { $_ }) -Files $(if ($Files) { $Files } else { @{} }) -Partial:([bool]$Partial)
+        $use.Result | Should -Be $Expected
+        $use.Evidence | Should -Not -BeNullOrEmpty
+        if ($Text) { $use.Evidence | Should -BeExactly $Text }
+    }
+
+    It 'has a rule or a presence check for every feature, and says so when nothing was collected' {
+        foreach ($entry in $script:map.featureGroups.PSObject.Properties | Where-Object { $_.Value.kind -eq 'feature' }) {
+            $use = Get-TestUse -FeatureId $entry.Name
+            $use.Result | Should -Be 'Not verified' -Because $entry.Name
+            $use.Evidence | Should -Not -BeNullOrEmpty -Because $entry.Name
+        }
+    }
+
+    It 'never repeats a policy name in the evidence' {
+        foreach ($id in 'DEFENDER-SAFELINKS-001', 'DEFENDER-SAFEATTACH-001', 'DEFENDER-ANTIPHISH-001') {
+            $feature = @{ 'DEFENDER-SAFELINKS-001' = 'defender-safe-links'; 'DEFENDER-SAFEATTACH-001' = 'defender-safe-attachments'; 'DEFENDER-ANTIPHISH-001' = 'defender-antiphishing' }[$id]
+            $use = Get-TestUse -FeatureId $feature -CheckRows @{ Id = $id; Status = 'Pass'; Value = 'True'; Setting = 'Targeted User Protection (Fabrikam finance)' }
+            $use.Evidence | Should -Not -Match 'Fabrikam'
+        }
+    }
+}

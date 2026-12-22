@@ -1,13 +1,16 @@
 {
   "$schema": "./sku-feature-map.schema.json",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "featureGroups": {
     "conditional-access": {
       "displayName": "Conditional Access",
       "description": "Policy-based access controls that evaluate sign-in conditions (location, device, risk) to enforce MFA, block access, or require compliant devices.",
       "category": "Identity",
+      "kind": "feature",
+      "licenseName": "Microsoft Entra ID P1",
       "servicePlans": [
-        "AAD_PREMIUM"
+        "AAD_PREMIUM",
+        "AAD_PREMIUM_P2"
       ],
       "detectionChecks": [
         "CA-LEGACYAUTH-001",
@@ -23,22 +26,25 @@
         "CA-SIGNIN-FREQ-001",
         "CA-LOCKOUT-001"
       ],
+      "presenceChecks": [
+        "ENTRA-CA-003"
+      ],
       "valueCategory": "Security",
-      "estimatedEffort": "High",
+      "estimatedEffort": "Medium",
       "quickWin": false,
-      "effortTier": "Quick Win",
+      "effortTier": "Medium",
       "learnUrl": "https://learn.microsoft.com/en-us/entra/identity/conditional-access/howto-conditional-access-policy-block-legacy",
-      "prerequisites": [
-        "device-management",
-        "identity-protection"
-      ]
+      "prerequisites": []
     },
     "mfa-enforcement": {
       "displayName": "Multi-Factor Authentication",
       "description": "Enforce MFA for all users and administrators through Conditional Access policies and per-user MFA settings.",
       "category": "Identity",
+      "kind": "feature",
+      "licenseName": "Microsoft Entra ID P1",
       "servicePlans": [
         "AAD_PREMIUM",
+        "AAD_PREMIUM_P2",
         "MFA_PREMIUM"
       ],
       "detectionChecks": [
@@ -49,10 +55,14 @@
         "ENTRA-PERUSER-001",
         "ENTRA-SECDEFAULT-001"
       ],
+      "presenceChecks": [
+        "CA-MFA-ALL-001",
+        "ENTRA-SECDEFAULT-001"
+      ],
       "valueCategory": "Security",
       "estimatedEffort": "Medium",
       "quickWin": false,
-      "effortTier": "Quick Win",
+      "effortTier": "Medium",
       "learnUrl": "https://learn.microsoft.com/en-us/entra/identity/authentication/howto-mfa-getstarted",
       "prerequisites": []
     },
@@ -60,8 +70,10 @@
       "displayName": "Authentication Methods and Password Protection",
       "description": "Configure strong authentication methods, disable weak methods, enable password protection with custom banned password lists, and configure SSPR.",
       "category": "Identity",
+      "kind": "setting",
       "servicePlans": [
-        "AAD_PREMIUM"
+        "AAD_PREMIUM",
+        "AAD_PREMIUM_P2"
       ],
       "detectionChecks": [
         "ENTRA-AUTHMETHOD-001",
@@ -79,7 +91,7 @@
       "valueCategory": "Security",
       "estimatedEffort": "Medium",
       "quickWin": false,
-      "effortTier": "Quick Win",
+      "effortTier": "Medium",
       "learnUrl": "https://learn.microsoft.com/en-us/entra/identity/authentication/howto-sspr-deployment",
       "prerequisites": []
     },
@@ -87,8 +99,11 @@
       "displayName": "Privileged Identity Management",
       "description": "Just-in-time role activation, access reviews for privileged roles and guest users, and approval workflows for critical role assignments.",
       "category": "Identity",
+      "kind": "feature",
+      "licenseName": "Microsoft Entra ID P2",
       "servicePlans": [
-        "AAD_PREMIUM_P2"
+        "AAD_PREMIUM_P2",
+        "Entra_Identity_Governance"
       ],
       "detectionChecks": [
         "ENTRA-PIM-001",
@@ -102,6 +117,9 @@
         "ENTRA-PIM-009",
         "ENTRA-PIM-010"
       ],
+      "presenceChecks": [
+        "ENTRA-PIM-001"
+      ],
       "valueCategory": "Security",
       "estimatedEffort": "High",
       "quickWin": false,
@@ -113,6 +131,8 @@
       "displayName": "Identity Protection Risk Policies",
       "description": "Automated detection and remediation of identity-based risks using sign-in risk and user risk policies powered by Entra ID P2.",
       "category": "Identity",
+      "kind": "feature",
+      "licenseName": "Microsoft Entra ID P2",
       "servicePlans": [
         "AAD_PREMIUM_P2"
       ],
@@ -121,10 +141,14 @@
         "CA-SIGNINRISK-002",
         "CA-USERRISK-001"
       ],
+      "presenceChecks": [
+        "CA-SIGNINRISK-001",
+        "CA-USERRISK-001"
+      ],
       "valueCategory": "Security",
       "estimatedEffort": "Medium",
       "quickWin": false,
-      "effortTier": "Strategic",
+      "effortTier": "Medium",
       "learnUrl": "https://learn.microsoft.com/en-us/entra/id-protection/howto-identity-protection-configure-risk-policies",
       "prerequisites": [
         "mfa-enforcement"
@@ -134,8 +158,10 @@
       "displayName": "Administrative Account Governance",
       "description": "Controls for global admin count, cloud-only admin accounts, break-glass accounts, restricted admin center access, and stale admin detection.",
       "category": "Identity",
+      "kind": "setting",
       "servicePlans": [
-        "AAD_PREMIUM"
+        "AAD_PREMIUM",
+        "AAD_PREMIUM_P2"
       ],
       "detectionChecks": [
         "ENTRA-ADMIN-001",
@@ -151,7 +177,7 @@
       "valueCategory": "Security",
       "estimatedEffort": "Medium",
       "quickWin": false,
-      "effortTier": "Quick Win",
+      "effortTier": "Medium",
       "learnUrl": "https://learn.microsoft.com/en-us/entra/identity/role-based-access-control/security-emergency-access",
       "prerequisites": []
     },
@@ -159,8 +185,10 @@
       "displayName": "Guest and External Access Controls",
       "description": "Restrict guest user access, limit invitation permissions, enforce domain restrictions, and control external collaboration settings.",
       "category": "Identity",
+      "kind": "setting",
       "servicePlans": [
-        "AAD_PREMIUM"
+        "AAD_PREMIUM",
+        "AAD_PREMIUM_P2"
       ],
       "detectionChecks": [
         "ENTRA-GUEST-001",
@@ -184,8 +212,10 @@
       "displayName": "Application and Enterprise App Governance",
       "description": "Control user app registrations, consent flows, enterprise app permissions, and detect overprivileged or inactive applications.",
       "category": "Identity",
+      "kind": "setting",
       "servicePlans": [
-        "AAD_PREMIUM"
+        "AAD_PREMIUM",
+        "AAD_PREMIUM_P2"
       ],
       "detectionChecks": [
         "ENTRA-APPREG-001",
@@ -214,8 +244,14 @@
       "displayName": "Device Management and Compliance",
       "description": "Intune device enrollment, compliance policies, encryption, update rings, and Entra device join restrictions.",
       "category": "Security",
+      "kind": "feature",
+      "licenseName": "Microsoft Intune Plan 1",
       "servicePlans": [
-        "INTUNE_A"
+        "INTUNE_A",
+        "INTUNE_A_GOV",
+        "INTUNE_A_VL",
+        "INTUNE_EDU",
+        "INTUNE_SMBIZ"
       ],
       "detectionChecks": [
         "ENTRA-DEVICE-001",
@@ -233,10 +269,12 @@
         "INTUNE-WIPEAUDIT-001",
         "INTUNE-OSBUILD-001"
       ],
+      "presenceChecks": [],
+      "presenceNote": "No check shows this. Look for enrolled devices and at least one compliance policy.",
       "valueCategory": "Security",
       "estimatedEffort": "High",
       "quickWin": false,
-      "effortTier": "Medium",
+      "effortTier": "Strategic",
       "learnUrl": "https://learn.microsoft.com/en-us/entra/identity/devices/manage-device-identities",
       "prerequisites": []
     },
@@ -244,8 +282,14 @@
       "displayName": "Defender Anti-Malware and Anti-Spam",
       "description": "Exchange Online Protection policies for malware filtering, common attachment type blocking, anti-spam, outbound spam limits, and administrator notifications.",
       "category": "Security",
+      "kind": "setting",
       "servicePlans": [
-        "EXCHANGE_S_ENTERPRISE"
+        "EXCHANGE_S_ENTERPRISE",
+        "EXCHANGE_S_ENTERPRISE_GOV",
+        "EXCHANGE_S_STANDARD",
+        "EXCHANGE_S_STANDARD_GOV",
+        "EXCHANGE_S_DESKLESS",
+        "EXCHANGE_S_DESKLESS_GOV"
       ],
       "detectionChecks": [
         "DEFENDER-ANTIMALWARE-001",
@@ -257,7 +301,7 @@
         "DEFENDER-ZAP-001"
       ],
       "valueCategory": "Security",
-      "estimatedEffort": "Medium",
+      "estimatedEffort": "Low",
       "quickWin": true,
       "effortTier": "Quick Win",
       "learnUrl": "https://learn.microsoft.com/en-us/defender-office-365/anti-spam-protection-about",
@@ -267,17 +311,25 @@
       "displayName": "Safe Attachments",
       "description": "Defender for Office 365 Safe Attachments policies that scan email attachments and files in SharePoint, OneDrive, and Teams for malware.",
       "category": "Security",
+      "kind": "feature",
+      "licenseName": "Microsoft Defender for Office 365 Plan 1",
       "servicePlans": [
-        "ATP_ENTERPRISE"
+        "ATP_ENTERPRISE",
+        "ATP_ENTERPRISE_GOV",
+        "THREAT_INTELLIGENCE",
+        "THREAT_INTELLIGENCE_GOV"
       ],
       "detectionChecks": [
         "DEFENDER-SAFEATTACH-001",
         "DEFENDER-SAFEATTACH-002"
       ],
+      "presenceChecks": [
+        "DEFENDER-SAFEATTACH-001"
+      ],
       "valueCategory": "Security",
       "estimatedEffort": "Low",
       "quickWin": true,
-      "effortTier": "Medium",
+      "effortTier": "Quick Win",
       "learnUrl": "https://learn.microsoft.com/en-us/defender-office-365/safe-attachments-about",
       "prerequisites": []
     },
@@ -285,16 +337,24 @@
       "displayName": "Safe Links",
       "description": "Defender for Office 365 Safe Links policies providing time-of-click URL scanning and rewriting for email messages and Office applications.",
       "category": "Security",
+      "kind": "feature",
+      "licenseName": "Microsoft Defender for Office 365 Plan 1",
       "servicePlans": [
-        "ATP_ENTERPRISE"
+        "ATP_ENTERPRISE",
+        "ATP_ENTERPRISE_GOV",
+        "THREAT_INTELLIGENCE",
+        "THREAT_INTELLIGENCE_GOV"
       ],
       "detectionChecks": [
+        "DEFENDER-SAFELINKS-001"
+      ],
+      "presenceChecks": [
         "DEFENDER-SAFELINKS-001"
       ],
       "valueCategory": "Security",
       "estimatedEffort": "Low",
       "quickWin": true,
-      "effortTier": "Medium",
+      "effortTier": "Quick Win",
       "learnUrl": "https://learn.microsoft.com/en-us/defender-office-365/safe-links-about",
       "prerequisites": []
     },
@@ -302,12 +362,20 @@
       "displayName": "Anti-Phishing Protection",
       "description": "Advanced anti-phishing policies including impersonation protection, mailbox intelligence, and spoof settings in Defender for Office 365.",
       "category": "Security",
+      "kind": "feature",
+      "licenseName": "Microsoft Defender for Office 365 Plan 1",
       "servicePlans": [
-        "ATP_ENTERPRISE"
+        "ATP_ENTERPRISE",
+        "ATP_ENTERPRISE_GOV",
+        "THREAT_INTELLIGENCE",
+        "THREAT_INTELLIGENCE_GOV"
       ],
       "detectionChecks": [
         "DEFENDER-ANTIPHISH-001",
         "DEFENDER-ANTISPAM-001"
+      ],
+      "presenceChecks": [
+        "DEFENDER-ANTIPHISH-001"
       ],
       "valueCategory": "Security",
       "estimatedEffort": "Medium",
@@ -320,17 +388,23 @@
       "displayName": "Priority Account Protection",
       "description": "Enable priority account tagging and apply strict protection presets for high-value user accounts.",
       "category": "Security",
+      "kind": "feature",
+      "licenseName": "Microsoft Defender for Office 365 Plan 2",
       "servicePlans": [
-        "ATP_ENTERPRISE"
+        "THREAT_INTELLIGENCE",
+        "THREAT_INTELLIGENCE_GOV"
       ],
       "detectionChecks": [
         "DEFENDER-PRIORITY-001",
         "DEFENDER-PRIORITY-002"
       ],
+      "presenceChecks": [
+        "DEFENDER-PRIORITY-002"
+      ],
       "valueCategory": "Security",
       "estimatedEffort": "Low",
       "quickWin": true,
-      "effortTier": "Medium",
+      "effortTier": "Quick Win",
       "learnUrl": "https://learn.microsoft.com/en-us/defender-office-365/priority-accounts-security-recommendations",
       "prerequisites": []
     },
@@ -338,10 +412,16 @@
       "displayName": "Defender for Cloud Apps",
       "description": "Microsoft Defender for Cloud Apps providing visibility, data control, and threat protection across cloud services.",
       "category": "Security",
+      "kind": "feature",
+      "licenseName": "Microsoft Defender for Cloud Apps",
       "servicePlans": [
-        "ADALLOM_S_STANDALONE"
+        "ADALLOM_S_STANDALONE",
+        "ADALLOM_S_STANDALONE_DOD"
       ],
       "detectionChecks": [
+        "DEFENDER-CLOUDAPPS-001"
+      ],
+      "presenceChecks": [
         "DEFENDER-CLOUDAPPS-001"
       ],
       "valueCategory": "Security",
@@ -355,12 +435,18 @@
       "displayName": "Defender for Endpoint",
       "description": "Microsoft Defender for Endpoint providing endpoint detection and response, threat hunting, and automated investigation and remediation.",
       "category": "Security",
+      "kind": "feature",
+      "licenseName": "Microsoft Defender for Endpoint Plan 2 or Microsoft Defender for Business",
       "servicePlans": [
-        "WINDEFATP"
+        "WINDEFATP",
+        "MDE_SMB"
       ],
       "detectionChecks": [
-        "DEFENDER-SECUREMON-001"
+        "DEFENDER-VULNSCAN-001",
+        "DEFENDER-REALTIMESCAN-001"
       ],
+      "presenceChecks": [],
+      "presenceNote": "No check shows this. Look for onboarded devices, for example device recommendations (scid_*) in Microsoft Secure Score.",
       "valueCategory": "Security",
       "estimatedEffort": "High",
       "quickWin": false,
@@ -372,8 +458,14 @@
       "displayName": "Email Authentication (SPF/DKIM/DMARC)",
       "description": "DNS-based email authentication records including SPF, DKIM signing, and DMARC policies for all Exchange Online domains.",
       "category": "Security",
+      "kind": "setting",
       "servicePlans": [
-        "EXCHANGE_S_ENTERPRISE"
+        "EXCHANGE_S_ENTERPRISE",
+        "EXCHANGE_S_ENTERPRISE_GOV",
+        "EXCHANGE_S_STANDARD",
+        "EXCHANGE_S_STANDARD_GOV",
+        "EXCHANGE_S_DESKLESS",
+        "EXCHANGE_S_DESKLESS_GOV"
       ],
       "detectionChecks": [
         "DNS-SPF-001",
@@ -383,7 +475,7 @@
       "valueCategory": "Security",
       "estimatedEffort": "Medium",
       "quickWin": false,
-      "effortTier": "Quick Win",
+      "effortTier": "Medium",
       "learnUrl": "https://learn.microsoft.com/en-us/microsoft-365/security/office-365-security/email-authentication-dmarc-configure",
       "prerequisites": []
     },
@@ -391,8 +483,14 @@
       "displayName": "Exchange Transport and Mail Flow Security",
       "description": "Exchange Online mail flow rules, forwarding controls, external sender tagging, connection filters, modern authentication, and shared mailbox hardening.",
       "category": "Security",
+      "kind": "setting",
       "servicePlans": [
-        "EXCHANGE_S_ENTERPRISE"
+        "EXCHANGE_S_ENTERPRISE",
+        "EXCHANGE_S_ENTERPRISE_GOV",
+        "EXCHANGE_S_STANDARD",
+        "EXCHANGE_S_STANDARD_GOV",
+        "EXCHANGE_S_DESKLESS",
+        "EXCHANGE_S_DESKLESS_GOV"
       ],
       "detectionChecks": [
         "EXO-AUTH-001",
@@ -414,7 +512,7 @@
       "valueCategory": "Security",
       "estimatedEffort": "Medium",
       "quickWin": false,
-      "effortTier": "Quick Win",
+      "effortTier": "Medium",
       "learnUrl": "https://learn.microsoft.com/en-us/microsoft-365/security/office-365-security/outbound-spam-policies-external-email-forwarding",
       "prerequisites": []
     },
@@ -422,12 +520,21 @@
       "displayName": "Data Loss Prevention",
       "description": "DLP policies across Exchange, SharePoint, OneDrive, and Teams to detect and prevent sharing of sensitive information.",
       "category": "Compliance",
+      "kind": "feature",
+      "licenseName": "Office 365 E3 or Microsoft 365 Business Premium",
       "servicePlans": [
-        "MIP_S_CLP1"
+        "MIP_S_CLP1",
+        "EXCHANGE_S_ENTERPRISE",
+        "EXCHANGE_S_ENTERPRISE_GOV",
+        "BPOS_S_DlpAddOn",
+        "COMMUNICATIONS_DLP"
       ],
       "detectionChecks": [
         "COMPLIANCE-DLP-001",
         "COMPLIANCE-DLP-002"
+      ],
+      "presenceChecks": [
+        "COMPLIANCE-DLP-001"
       ],
       "valueCategory": "Compliance",
       "estimatedEffort": "High",
@@ -440,10 +547,20 @@
       "displayName": "Sensitivity Labels and Information Protection",
       "description": "Publish sensitivity label policies for classifying and protecting documents and emails with encryption and access restrictions.",
       "category": "Compliance",
+      "kind": "feature",
+      "licenseName": "Office 365 E3 or Microsoft 365 Business Premium",
       "servicePlans": [
-        "MIP_S_CLP1"
+        "MIP_S_CLP1",
+        "MIP_S_CLP2",
+        "RMS_S_PREMIUM",
+        "RMS_S_PREMIUM_GOV",
+        "RMS_S_PREMIUM2",
+        "RMS_S_PREMIUM2_GOV"
       ],
       "detectionChecks": [
+        "COMPLIANCE-LABELS-001"
+      ],
+      "presenceChecks": [
         "COMPLIANCE-LABELS-001"
       ],
       "valueCategory": "Compliance",
@@ -457,8 +574,14 @@
       "displayName": "Audit Logging",
       "description": "Unified audit log search, mailbox auditing, and advanced audit capabilities for forensic investigation and compliance monitoring.",
       "category": "Compliance",
+      "kind": "setting",
       "servicePlans": [
-        "EXCHANGE_S_ENTERPRISE"
+        "EXCHANGE_S_ENTERPRISE",
+        "EXCHANGE_S_ENTERPRISE_GOV",
+        "EXCHANGE_S_STANDARD",
+        "EXCHANGE_S_STANDARD_GOV",
+        "EXCHANGE_S_DESKLESS",
+        "EXCHANGE_S_DESKLESS_GOV"
       ],
       "detectionChecks": [
         "COMPLIANCE-AUDIT-001",
@@ -478,16 +601,23 @@
       "displayName": "Customer Lockbox",
       "description": "Require approval before Microsoft support engineers can access tenant data during service requests.",
       "category": "Compliance",
+      "kind": "feature",
+      "licenseName": "Office 365 E5",
       "servicePlans": [
-        "LOCKBOX_ENTERPRISE"
+        "LOCKBOX_ENTERPRISE",
+        "LOCKBOX_ENTERPRISE_GOV",
+        "CustomerLockboxA_Enterprise"
       ],
       "detectionChecks": [
+        "EXO-LOCKBOX-001"
+      ],
+      "presenceChecks": [
         "EXO-LOCKBOX-001"
       ],
       "valueCategory": "Compliance",
       "estimatedEffort": "Low",
       "quickWin": true,
-      "effortTier": "Medium",
+      "effortTier": "Quick Win",
       "learnUrl": "https://learn.microsoft.com/en-us/purview/customer-lockbox-requests",
       "prerequisites": []
     },
@@ -495,10 +625,20 @@
       "displayName": "Data Retention Policies",
       "description": "Retention policies covering Exchange, Teams, and SharePoint/OneDrive to ensure compliance with data retention requirements.",
       "category": "Compliance",
+      "kind": "feature",
+      "licenseName": "Office 365 E3 or Microsoft 365 Business Premium",
       "servicePlans": [
         "EXCHANGE_S_ENTERPRISE",
+        "EXCHANGE_S_ENTERPRISE_GOV",
+        "EXCHANGE_S_ARCHIVE_ADDON",
         "SHAREPOINTENTERPRISE",
-        "TEAMS1"
+        "SHAREPOINTENTERPRISE_GOV",
+        "SHAREPOINTENTERPRISE_EDU",
+        "TEAMS1",
+        "TEAMS_GOV",
+        "TEAMS_AR_GCCHIGH",
+        "TEAMS_AR_DOD",
+        "INFO_GOVERNANCE"
       ],
       "detectionChecks": [
         "PURVIEW-RETENTION-001",
@@ -506,6 +646,9 @@
         "PURVIEW-RETENTION-003",
         "PURVIEW-RETENTION-004",
         "PURVIEW-RETENTION-005"
+      ],
+      "presenceChecks": [
+        "PURVIEW-RETENTION-001"
       ],
       "valueCategory": "Compliance",
       "estimatedEffort": "Medium",
@@ -518,8 +661,15 @@
       "displayName": "SharePoint and OneDrive External Sharing",
       "description": "Control external content sharing, guest access expiration, sharing link defaults, domain restrictions, and sync restrictions for unmanaged devices.",
       "category": "Collaboration",
+      "kind": "setting",
       "servicePlans": [
-        "SHAREPOINTENTERPRISE"
+        "SHAREPOINTENTERPRISE",
+        "SHAREPOINTENTERPRISE_GOV",
+        "SHAREPOINTENTERPRISE_EDU",
+        "SHAREPOINTSTANDARD",
+        "SHAREPOINTSTANDARD_EDU",
+        "SHAREPOINTDESKLESS",
+        "SHAREPOINTDESKLESS_GOV"
       ],
       "detectionChecks": [
         "SPO-SHARING-001",
@@ -554,8 +704,12 @@
       "displayName": "Teams Meeting and Collaboration Security",
       "description": "Teams meeting policies, external access controls, guest access settings, app permissions, and security reporting.",
       "category": "Collaboration",
+      "kind": "setting",
       "servicePlans": [
-        "TEAMS1"
+        "TEAMS1",
+        "TEAMS_GOV",
+        "TEAMS_AR_GCCHIGH",
+        "TEAMS_AR_DOD"
       ],
       "detectionChecks": [
         "TEAMS-MEETING-001",
@@ -590,8 +744,21 @@
       "displayName": "Microsoft Forms Security",
       "description": "Restrict external access to Forms, enable phishing protection, control collaboration and result visibility for surveys and forms.",
       "category": "Collaboration",
+      "kind": "setting",
       "servicePlans": [
-        "FORMS_PLAN_E3"
+        "FORMS_PLAN_E1",
+        "FORMS_PLAN_E1_AR_GCCHIGH",
+        "FORMS_PLAN_E3",
+        "FORMS_PLAN_E5",
+        "FORMS_PLAN_E5_AR_GCCHIGH",
+        "FORMS_PLAN_K",
+        "FORMS_PLAN_K_AR_GCCHIGH",
+        "FORMS_GOV_E1",
+        "FORMS_GOV_E3",
+        "FORMS_GOV_E5",
+        "FORMS_GOV_F1",
+        "OFFICE_FORMS_PLAN_2",
+        "OFFICE_FORMS_PLAN_3"
       ],
       "detectionChecks": [
         "FORMS-CONFIG-001",
@@ -612,8 +779,13 @@
       "displayName": "Power BI Tenant Security",
       "description": "Power BI sharing restrictions, guest access controls, publish-to-web restrictions, service principal controls, and sensitivity label enforcement.",
       "category": "Collaboration",
+      "kind": "setting",
       "servicePlans": [
-        "EXCHANGE_S_ENTERPRISE"
+        "BI_AZURE_P1",
+        "BI_AZURE_P2",
+        "BI_AZURE_P_2_GOV",
+        "BI_AZURE_P3",
+        "BI_AZURE_P3_GOV"
       ],
       "detectionChecks": [
         "POWERBI-AUTH-001",
@@ -639,8 +811,10 @@
       "displayName": "Tenant and Organization Settings",
       "description": "Tenant-wide settings including restricting tenant creation, LinkedIn connections, third-party storage, session timeout, and org-wide security controls.",
       "category": "Security",
+      "kind": "setting",
       "servicePlans": [
-        "AAD_PREMIUM"
+        "AAD_PREMIUM",
+        "AAD_PREMIUM_P2"
       ],
       "detectionChecks": [
         "ENTRA-TENANT-001",
@@ -651,12 +825,13 @@
         "ENTRA-ORGSETTING-004",
         "ENTRA-SESSION-001",
         "ENTRA-ROLEGROUP-001",
-        "EXO-SHARING-001"
+        "EXO-SHARING-001",
+        "DEFENDER-SECUREMON-001"
       ],
       "valueCategory": "Security",
       "estimatedEffort": "Low",
       "quickWin": true,
-      "effortTier": "Medium",
+      "effortTier": "Quick Win",
       "learnUrl": "https://learn.microsoft.com/en-us/exchange/security-and-compliance/mail-flow-rules/mail-flow-rules",
       "prerequisites": []
     }
@@ -676,7 +851,8 @@
         "ContentExplorer_Standard",
         "RMS_S_ENTERPRISE",
         "RMS_S_PREMIUM",
-        "ADALLOM_S_DISCOVERY"
+        "ADALLOM_S_DISCOVERY",
+        "ATP_ENTERPRISE"
       ]
     },
     "E5": {
@@ -715,5 +891,5 @@
       ]
     }
   },
-  "$comment": "featureGroups schema v2.1.0: restored effortTier, learnUrl, prerequisites fields for downstream compatibility"
+  "$comment": "featureGroups schema v2.2.0: added kind, licenseName, presenceChecks and presenceNote; servicePlans cover small business, frontline, education and government plans"
 }

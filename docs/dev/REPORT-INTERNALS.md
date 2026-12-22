@@ -132,7 +132,7 @@ The licenses doc updates in lockstep with the React/ReactDOM/Babel pinning above
 
 # Part 2 — Data schema
 
-> **Schema version:** `window.REPORT_DATA.schemaVersion` is `1.1`, validated against `src/M365-Assess/schemas/report-data.schema.json`. See [Versioning](#versioning) for the change policy.
+> **Schema version:** `window.REPORT_DATA.schemaVersion` is `1.2`, validated against `src/M365-Assess/schemas/report-data.schema.json`. See [Versioning](#versioning) for the change policy.
 
 The HTML report is driven by a single inlined JavaScript blob: `window.REPORT_DATA = {...};`. It's produced by `Common/Build-ReportData.ps1` (function `Build-ReportDataJson`) and consumed by `assets/report-app.jsx`. This document is the contract between them and any downstream tooling that wants to ingest the report data — for example, the M365-Remediate import path, custom dashboards, or external compliance tooling.
 
@@ -142,7 +142,7 @@ The schema is **best-effort stable**. Additive changes (new keys, new finding fi
 
 ## Optional candidate metadata and selectors
 
-Both renderers receive REPORT_DATA 1.1. Existing 1.0 reports remain readable. For candidate generation, pass `-IncludeReportExtras` to both `Build-SectionHtml.ps1` and `Build-ReportDataJson`. For tests, `Build-SectionHtml.ps1 -SkipWorkbook` runs the same data assembly without rebuilding the workbook. The bridge and decision documents keep their existing schemas.
+Both renderers receive REPORT_DATA 1.2. Existing 1.0 and 1.1 reports remain readable. Version 1.2 adds `valueOpportunity`, which is absent when the Value Opportunity section did not run. For candidate generation, pass `-IncludeReportExtras` to both `Build-SectionHtml.ps1` and `Build-ReportDataJson`. For tests, `Build-SectionHtml.ps1 -SkipWorkbook` runs the same data assembly without rebuilding the workbook. The bridge and decision documents keep their existing schemas.
 
 Validate `reportExtras` independently with the self-contained `properties.reportExtras` member of [report-data.schema.json](../../src/M365-Assess/schemas/report-data.schema.json). Its version is independent of the report and module versions. Unknown versions still leave the original report readable.
 
@@ -369,7 +369,7 @@ Schema in `src/M365-Assess/schemas/`:
 
 | Output | Schema | Version |
 |---|---|---|
-| `window.REPORT_DATA` | `report-data.schema.json` | 1.1 |
+| `window.REPORT_DATA` | `report-data.schema.json` | 1.2 |
 | Bridge JSON `_Assessment_<tenant>.json` | `assessment-bridge.schema.json` | 1.1 |
 | Assessor decisions sidecar | `assessment-decisions.schema.json` | 1.0 |
 

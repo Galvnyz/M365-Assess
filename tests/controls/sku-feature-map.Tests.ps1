@@ -69,12 +69,12 @@ Describe 'SKU Feature Map Schema' {
         }
     }
 
-    It 'Should reference detectionChecks that exist in registry.json' {
+    It 'Should reference checks that exist in registry.json' {
         $registryPath = Join-Path $PSScriptRoot '../../src/M365-Assess/controls/registry.json'
         $registry = Get-Content $registryPath -Raw | ConvertFrom-Json
         $registryIds = @($registry.checks | ForEach-Object { $_.checkId })
         foreach ($g in $groups) {
-            foreach ($checkId in $g.Value.detectionChecks) {
+            foreach ($checkId in @($g.Value.detectionChecks) + @($g.Value.presenceChecks) | Where-Object { $_ }) {
                 $registryIds | Should -Contain $checkId -Because "$($g.Name) references CheckId '$checkId' which must exist in registry.json"
             }
         }

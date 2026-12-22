@@ -40,6 +40,7 @@ function reportSections(model) {
       recordedZeroPolicies(model, src)),
     sharepoint: spo.length,
     inventory: inventory.length,
+    'value-opportunity': ReportValue.read(model),
     compliance: findings.some(row => ReportCompliance.memberships(row).length),
     changes: spoChanges || (!drift?.unsupported && Array.isArray(drift?.changes)) ||
       (data.trendOptIn === true && Array.isArray(data.trendData) && data.trendData.length >= 2),
@@ -59,6 +60,7 @@ const tenantPages = [
   {view:'sharepoint', text:'Sites, sharing and broad access'},
   {view:'inventory', text:'Users, groups, devices, mailboxes and apps'},
   {view:'inventory', tab:'outside-access', label:'Outside access', text:'Guests, partners and apps from outside'},
+  {view:'value-opportunity', text:'Licensed features that are not in use'},
 ];
 const tenantItems = ({pages, inventory}) => tenantPages
   .filter(({view, tab}) => pages[view] && (!tab || inventory.some(({set}) => set.id === tab)))

@@ -24,9 +24,9 @@ It is never higher than the observed rate. The difference, shown in percentage p
 
 Open **Scope and scores** for quick wins, licensing gaps, pending reviews and the available Microsoft Secure Score history. See [the report guide](REPORT-MIGRATION.md) for how to interpret coverage and priorities.
 
-## Feature adoption
+## Feature use
 
-Feature adoption uses the current run’s Pass, Fail and Warning results, including email authentication checks completed before scoring. A feature with no scored results is **Unknown**. If every observed check passes but evidence is incomplete, the feature is **Partial** with no percentage. Unverified features do not count as adoption gaps.
+The **Value Opportunity** page says whether a licensed feature is in use. It is not a score and has no percentage. Each result comes from the check or the collected record that shows the feature is turned on, not from how many of its checks pass. A feature without such evidence is **Not verified** and does not count as unused. See [the report guide](REPORT-MIGRATION.md#see-which-licensed-features-are-in-use).
 
 ## Policy enforcement
 

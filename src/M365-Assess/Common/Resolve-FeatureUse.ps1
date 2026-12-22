@@ -1,0 +1,403 @@
+<#
+.SYNOPSIS
+    Decides whether a licensed feature is in use, from data this run already collected.
+.DESCRIPTION
+    Dot-sourced by Get-FeatureAdoption.ps1. Makes no API calls. It is in Common because
+    a check ID in a collector's own folder counts as a check that the collector emits
+    (Get-CollectorCheckId), and these rules only read them. Each rule returns one of
+    four results with the sentence, checks and source file that decided it:
+
+        In use          the feature is turned on
+        Partly set up   it covers part of the tenant, or only runs in simulation
+        Not in use      a complete read shows it is not turned on
+        Not verified    nothing collected in this run answers the question
+
+    This is not a hardening score. How well a feature is configured stays on Findings.
+    The sentences never repeat a policy, user or group name, so they can stay in a
+    redacted report.
+#>
+
+function New-FeatureUse {
+    [CmdletBinding()]
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'Returns an object and changes nothing.')]
+    [OutputType([PSCustomObject])]
+    param(
+        [Parameter(Mandatory)]
+        [ValidateSet('In use', 'Partly set up', 'Not in use', 'Not verified')]
+        [string]$Result,
+
+        [Parameter(Mandatory)]
+        [string]$Evidence,
+
+        [string[]]$CheckId = @(),
+
+        [string]$Source = ''
+    )
+    [PSCustomObject]@{
+        Result         = $Result
+        Evidence       = $Evidence
+        EvidenceChecks = $CheckId -join ', '
+        EvidenceSource = $Source
+    }
+}
+
+function Get-FeatureCheckRow {
+    # Rows of one check in this run. Collectors sub-number them (CA-MFA-ALL-001.1).
+    [CmdletBinding()]
+    [OutputType([object[]])]
+    param([Parameter(Mandatory)][hashtable]$Checks, [Parameter(Mandatory)][string]$CheckId)
+    @($Checks[$CheckId] | Where-Object { $_ })
+}
+
+function Get-FeatureFirstRow {
+    # The row of a check that a collector records once
+    [CmdletBinding()]
+    [OutputType([PSCustomObject])]
+    param([Parameter(Mandatory)][hashtable]$Checks, [Parameter(Mandatory)][string]$CheckId)
+    Get-FeatureCheckRow -Checks $Checks -CheckId $CheckId | Select-Object -First 1
+}
+
+function Get-FeatureTable {
+    <#
+        Rows of a collected file. Read is $false when the run has no such file, so
+        "none" and "not collected" stay apart. Complete is $false when the collector
+        reported a problem: then a count is a minimum, and zero proves nothing.
+    #>
+    [CmdletBinding()]
+    [OutputType([PSCustomObject])]
+    param([Parameter(Mandatory)][hashtable]$Tables, [Parameter(Mandatory)][string]$FileName)
+    $table = $Tables[$FileName]
+    [PSCustomObject]@{
+        FileName = $FileName
+        Read     = $null -ne $table
+        Complete = $null -ne $table -and $table.Complete
+        Rows     = @(if ($null -ne $table) { $table.Rows | Where-Object { $_ } })
+    }
+}
+
+function Get-PresenceCheckUse {
+    # Default rule: the status of the feature's presence checks.
+    [CmdletBinding()]
+    [OutputType([PSCustomObject])]
+    param(
+        [Parameter(Mandatory)]$Feature,
+        [Parameter(Mandatory)][hashtable]$Checks,
+        # Sentence per status (Pass, Warning, Fail), for a feature with one check
+        [hashtable]$Text = @{}
+    )
+    $ids = @($Feature.presenceChecks | Where-Object { $_ })
+    $rows = @(foreach ($id in $ids) { Get-FeatureCheckRow -Checks $Checks -CheckId $id })
+    $known = @($rows | Where-Object { $_.Status -in 'Pass', 'Fail', 'Warning' })
+    if (-not $known.Count) {
+        $evidence = if ($Feature.presenceNote) { $Feature.presenceNote }
+            elseif ($rows.Count) { 'The check that shows this could not decide it in this run.' }
+            else { 'The check that shows this was not part of this run.' }
+        return New-FeatureUse -Result 'Not verified' -Evidence $evidence -CheckId $ids
+    }
+    $passed = @($known | Where-Object Status -eq 'Pass').Count
+    $missing = @($ids | Where-Object { -not (Get-FeatureCheckRow -Checks $Checks -CheckId $_) }).Count + $rows.Count - $known.Count
+    $status = if ($passed -eq $known.Count -and -not $missing) { 'Pass' }
+        elseif ($passed -or $known.Status -contains 'Warning') { 'Warning' }
+        elseif ($missing) { 'Unknown' }
+        else { 'Fail' }
+    $evidence = if ($Text[$status]) { $Text[$status] } else { "$passed of $($rows.Count) checks that show this pass." }
+    $result = @{ Pass = 'In use'; Warning = 'Partly set up'; Fail = 'Not in use'; Unknown = 'Not verified' }[$status]
+    New-FeatureUse -Result $result -Evidence $evidence -CheckId $ids
+}
+
+function Get-ConditionalAccessUse {
+    [CmdletBinding()]
+    [OutputType([PSCustomObject])]
+    param([Parameter(Mandatory)][hashtable]$Checks, [Parameter(Mandatory)][hashtable]$Tables)
+    $id = 'ENTRA-CA-003'
+    $table = Get-FeatureTable -Tables $Tables -FileName '05-Conditional-Access.csv'
+    if ($table.Read) {
+        $on = @($table.Rows | Where-Object State -eq 'enabled').Count
+        $reportOnly = @($table.Rows | Where-Object State -eq 'enabledForReportingButNotEnforced').Count
+        $found = @{ CheckId = $id; Source = $table.FileName }
+        if ($on) { return New-FeatureUse -Result 'In use' -Evidence "$on of $($table.Rows.Count) policies are on." @found }
+        if ($reportOnly) { return New-FeatureUse -Result 'Partly set up' -Evidence "No policy is on. $reportOnly run in report-only mode." @found }
+        if ($table.Complete) {
+            $evidence = if ($table.Rows.Count) { "All $($table.Rows.Count) policies are off." } else { 'The tenant has no policy.' }
+            return New-FeatureUse -Result 'Not in use' -Evidence $evidence @found
+        }
+    }
+    $row = Get-FeatureFirstRow -Checks $Checks -CheckId $id
+    if ($row.Status -eq 'Pass') { return New-FeatureUse -Result 'In use' -Evidence 'At least one policy is on.' -CheckId $id }
+    if ($row.Status -in 'Warning', 'Fail') {
+        # Zero policies on. The total says whether some are off or in report-only mode.
+        $total = Get-FeatureFirstRow -Checks $Checks -CheckId 'ENTRA-CA-002'
+        if ($total.CurrentValue -match '^[1-9]') {
+            return New-FeatureUse -Result 'Partly set up' -Evidence 'Policies exist, but none is on.' -CheckId $id, 'ENTRA-CA-002'
+        }
+        return New-FeatureUse -Result 'Not in use' -Evidence 'No policy is on.' -CheckId $id
+    }
+    New-FeatureUse -Result 'Not verified' -Evidence 'Conditional Access policies were not collected.' -CheckId $id
+}
+
+function Get-MfaUse {
+    [CmdletBinding()]
+    [OutputType([PSCustomObject])]
+    param([Parameter(Mandatory)][hashtable]$Checks, [Parameter(Mandatory)][hashtable]$Tables)
+    $all = Get-FeatureFirstRow -Checks $Checks -CheckId 'CA-MFA-ALL-001'
+    $admins = Get-FeatureFirstRow -Checks $Checks -CheckId 'CA-MFA-ADMIN-001'
+    $defaults = Get-FeatureFirstRow -Checks $Checks -CheckId 'ENTRA-SECDEFAULT-001'
+
+    if ($all.Status -eq 'Pass') {
+        return New-FeatureUse -Result 'In use' -Evidence 'A Conditional Access policy requires MFA for all users and apps.' -CheckId 'CA-MFA-ALL-001'
+    }
+    if ($defaults.Status -eq 'Pass' -or ($all.Status -eq 'Info' -and $all.CurrentValue -match 'Security Defaults')) {
+        return New-FeatureUse -Result 'In use' -Evidence 'Security defaults require MFA.' -CheckId 'ENTRA-SECDEFAULT-001'
+    }
+    if ($all.Status -in 'Review', 'Warning') {
+        return New-FeatureUse -Result 'Partly set up' -Evidence 'Conditional Access requires MFA for some users, apps or sign-ins, not for all of them.' -CheckId 'CA-MFA-ALL-001'
+    }
+    if ($all.Status -ne 'Fail') {
+        return New-FeatureUse -Result 'Not verified' -Evidence 'The policies that require MFA were not collected.' -CheckId 'CA-MFA-ALL-001'
+    }
+    if ($admins.Status -in 'Pass', 'Review') {
+        return New-FeatureUse -Result 'Partly set up' -Evidence 'Conditional Access requires MFA for administrators, not for all users.' -CheckId 'CA-MFA-ALL-001', 'CA-MFA-ADMIN-001'
+    }
+
+    # No policy asks for MFA. Registered methods show whether people use it anyway,
+    # for example through per-user MFA or another identity provider.
+    $table = Get-FeatureTable -Tables $Tables -FileName '03-MFA-Report.csv'
+    $accounts = @($table.Rows | Where-Object { $_.MfaScope -ne 'Excluded' -and $_.IsMfaRegistered -in 'True', 'False' })
+    $registered = @($accounts | Where-Object IsMfaRegistered -eq 'True').Count
+    $found = @{ CheckId = 'CA-MFA-ALL-001'; Source = $table.FileName }
+    if ($registered) {
+        return New-FeatureUse -Result 'Partly set up' -Evidence "$registered of $($accounts.Count) accounts have registered an MFA method, but no policy requires MFA." @found
+    }
+    if ($accounts.Count -and $table.Complete) {
+        return New-FeatureUse -Result 'Not in use' -Evidence "No policy requires MFA, and none of $($accounts.Count) accounts has registered a method." @found
+    }
+    New-FeatureUse -Result 'Not verified' -Evidence 'No policy requires MFA. MFA registration was not collected, so MFA could still be on per user.' -CheckId 'CA-MFA-ALL-001'
+}
+
+function Get-PimUse {
+    [CmdletBinding()]
+    [OutputType([PSCustomObject])]
+    param([Parameter(Mandatory)][hashtable]$Checks, [Parameter(Mandatory)][hashtable]$Tables)
+    $id = 'ENTRA-PIM-001'
+    $row = Get-FeatureFirstRow -Checks $Checks -CheckId $id
+    $table = Get-FeatureTable -Tables $Tables -FileName '04-Admin-Roles.csv'
+    # Older runs have no AssignmentType column, so they cannot show eligibility.
+    $assignments = @($table.Rows | Where-Object { $_.AssignmentType })
+    $eligible = @($assignments | Where-Object AssignmentType -eq 'Eligible').Count
+    $found = @{ CheckId = $id; Source = $table.FileName }
+    if ($eligible) {
+        $counted = if ($eligible -eq 1) { '1 role assignment is eligible' } else { "$eligible role assignments are eligible" }
+        if ($row.Status -eq 'Fail') {
+            return New-FeatureUse -Result 'Partly set up' -Evidence "$counted, but Global Administrators still hold the role permanently." @found
+        }
+        return New-FeatureUse -Result 'In use' -Evidence "$counted." @found
+    }
+    if ($row.Status -eq 'Pass' -and $row.CurrentValue -match 'PIM-eligible') {
+        return New-FeatureUse -Result 'In use' -Evidence 'No Global Administrator holds the role permanently.' -CheckId $id
+    }
+    if ($assignments.Count -and $table.Complete) {
+        return New-FeatureUse -Result 'Not in use' -Evidence "None of $($assignments.Count) role assignments is eligible. All are active." @found
+    }
+    New-FeatureUse -Result 'Not verified' -Evidence 'Eligible role assignments were not collected.' -CheckId $id
+}
+
+function Get-IdentityProtectionUse {
+    [CmdletBinding()]
+    [OutputType([PSCustomObject])]
+    param([Parameter(Mandatory)][hashtable]$Checks)
+    $ids = 'CA-SIGNINRISK-001', 'CA-USERRISK-001'
+    $names = @{ 'CA-SIGNINRISK-001' = 'Sign-in risk'; 'CA-USERRISK-001' = 'User risk' }
+    $parts = [System.Collections.Generic.List[string]]::new()
+    $states = foreach ($id in $ids) {
+        $row = Get-FeatureFirstRow -Checks $Checks -CheckId $id
+        $state = switch ($row.Status) {
+            'Pass'    { 'covers everyone' }
+            'Warning' { 'covers part of the tenant' }
+            'Fail'    { 'has no policy' }
+            default   { 'was not verified' }
+        }
+        $parts.Add("$($names[$id]) $state.")
+        $state
+    }
+    $result = if (@($states -eq 'covers everyone').Count -eq $ids.Count) { 'In use' }
+        elseif ($states -contains 'covers everyone' -or $states -contains 'covers part of the tenant') { 'Partly set up' }
+        elseif ($states -contains 'was not verified') { 'Not verified' }
+        else { 'Not in use' }
+    New-FeatureUse -Result $result -Evidence ($parts -join ' ') -CheckId $ids
+}
+
+function Get-IntuneUse {
+    [CmdletBinding()]
+    [OutputType([PSCustomObject])]
+    param([Parameter(Mandatory)][hashtable]$Tables)
+    $devices = Get-FeatureTable -Tables $Tables -FileName '13-Device-Summary.csv'
+    $policies = Get-FeatureTable -Tables $Tables -FileName '14-Compliance-Policies.csv'
+    $deviceText = if ($devices.Rows.Count -eq 1) { '1 device is enrolled' } else { "$($devices.Rows.Count) devices are enrolled" }
+    $policyText = if ($policies.Rows.Count -eq 1) { '1 compliance policy exists' } else { "$($policies.Rows.Count) compliance policies exist" }
+    if ($devices.Rows.Count) {
+        if ($policies.Rows.Count) { return New-FeatureUse -Result 'In use' -Evidence "$deviceText and $policyText." -Source $devices.FileName }
+        if ($policies.Complete) { return New-FeatureUse -Result 'Partly set up' -Evidence "$deviceText, but there is no compliance policy." -Source $devices.FileName }
+        return New-FeatureUse -Result 'In use' -Evidence "$deviceText. Compliance policies were not collected." -Source $devices.FileName
+    }
+    if (-not $devices.Complete) { return New-FeatureUse -Result 'Not verified' -Evidence 'Enrolled devices were not collected.' }
+    if ($policies.Rows.Count) { return New-FeatureUse -Result 'Partly set up' -Evidence "$policyText, but no device is enrolled." -Source $policies.FileName }
+    New-FeatureUse -Result 'Not in use' -Evidence 'No device is enrolled.' -Source $devices.FileName
+}
+
+function Get-DefenderPolicyUse {
+    # Safe Links and Safe Attachments: one row per setting, named "Setting (policy)".
+    [CmdletBinding()]
+    [OutputType([PSCustomObject])]
+    param([Parameter(Mandatory)][hashtable]$Checks, [Parameter(Mandatory)][string]$CheckId)
+    $rows = @(Get-FeatureCheckRow -Checks $Checks -CheckId $CheckId)
+    $preset = ''
+    $custom = @{}
+    $builtIn = $false
+    $unassigned = $false
+    foreach ($row in $rows) {
+        if ($row.CurrentValue -match '^Managed by (?<tier>\w+) preset') { $preset = $Matches.tier; continue }
+        if ($row.CurrentValue -like 'Not applied:*') { $unassigned = $true; continue }
+        if ($row.Setting -notmatch '^(?<setting>[^(]+) \((?<policy>.+)\)$') { continue }
+        $setting, $policy = $Matches.setting, $Matches.policy
+        # Microsoft turns this policy on for every tenant with the license
+        if ($policy -match '^Built-?In Protection') { $builtIn = $true; continue }
+        if (-not $custom.ContainsKey($policy)) { $custom[$policy] = $true }
+        if ($setting -eq 'Policy Enabled' -and $row.CurrentValue -eq 'False') { $custom[$policy] = $false }
+    }
+    $applied = @($custom.Keys | Where-Object { $custom[$_] -and $_ -notlike '*; assignment not verified' }).Count
+    $uncertain = @($custom.Keys | Where-Object { $custom[$_] -and $_ -like '*; assignment not verified' }).Count
+    $found = @{ CheckId = $CheckId }
+    if ($preset) { return New-FeatureUse -Result 'In use' -Evidence "The $preset preset security policy is on." @found }
+    if ($applied) {
+        $evidence = if ($applied -eq 1) { '1 custom policy applies to recipients.' } else { "$applied custom policies apply to recipients." }
+        return New-FeatureUse -Result 'In use' -Evidence $evidence @found
+    }
+    if ($uncertain) { return New-FeatureUse -Result 'Not verified' -Evidence 'A custom policy exists, but who it applies to could not be read.' @found }
+    if ($builtIn) { return New-FeatureUse -Result 'Partly set up' -Evidence "Only Microsoft's built-in protection applies. No preset or custom policy is on." @found }
+    if ($unassigned -or $custom.Count) { return New-FeatureUse -Result 'Not in use' -Evidence 'Policies exist, but none is on for any recipient.' @found }
+    if ($rows | Where-Object CurrentValue -eq 'None configured') { return New-FeatureUse -Result 'Not in use' -Evidence 'The tenant has no policy.' @found }
+    New-FeatureUse -Result 'Not verified' -Evidence 'The policies were not collected.' @found
+}
+
+function Get-AntiPhishingUse {
+    # Every tenant has a default anti-phishing policy. The licensed part is
+    # impersonation protection, so only those three settings count.
+    [CmdletBinding()]
+    [OutputType([PSCustomObject])]
+    param([Parameter(Mandatory)][hashtable]$Checks)
+    $id = 'DEFENDER-ANTIPHISH-001'
+    $policies = @{}
+    foreach ($row in Get-FeatureCheckRow -Checks $Checks -CheckId $id) {
+        if ($row.CurrentValue -match '^Managed by (?<tier>\w+) preset') {
+            return New-FeatureUse -Result 'In use' -Evidence "The $($Matches.tier) preset security policy is on." -CheckId $id
+        }
+        if ($row.Setting -notmatch '^(Mailbox Intelligence|Targeted User|Targeted Domain) Protection \((?<policy>.+)\)$') { continue }
+        $policy = $Matches.policy
+        if (-not $policies.ContainsKey($policy)) { $policies[$policy] = 0 }
+        if ($row.CurrentValue -eq 'True') { $policies[$policy]++ }
+    }
+    if (-not $policies.Count) { return New-FeatureUse -Result 'Not verified' -Evidence 'Impersonation protection settings were not collected.' -CheckId $id }
+    $most = ($policies.Values | Measure-Object -Maximum).Maximum
+    if ($most -eq 3) { return New-FeatureUse -Result 'In use' -Evidence 'A policy protects users, domains and mailboxes against impersonation.' -CheckId $id }
+    if ($most) { return New-FeatureUse -Result 'Partly set up' -Evidence "Impersonation protection is partly on: $most of 3 settings." -CheckId $id }
+    New-FeatureUse -Result 'Not in use' -Evidence 'Impersonation protection is off in every policy.' -CheckId $id
+}
+
+function Get-DefenderEndpointUse {
+    # Secure Score lists device recommendations (scid_*) only for devices that report to
+    # Defender for Endpoint. None can also mean that the tenant does not share them with
+    # Secure Score, so none is not proof that the feature is unused.
+    [CmdletBinding()]
+    [OutputType([PSCustomObject])]
+    param([Parameter(Mandatory)][hashtable]$Tables)
+    $table = Get-FeatureTable -Tables $Tables -FileName '17-Improvement-Actions.csv'
+    $rows = @($table.Rows | Where-Object ActionName -like 'scid_*')
+    if ($rows.Count) {
+        $devices = ($rows | ForEach-Object { if ($_.ImplementationStatus -match '/(\d+) exposed device') { [int]$Matches[1] } } | Measure-Object -Maximum).Maximum
+        $evidence = if ($devices -eq 1) { '1 device reports to Defender for Endpoint.' }
+            elseif ($devices) { "At least $devices devices report to Defender for Endpoint." }
+            else { 'Secure Score has recommendations for onboarded devices.' }
+        return New-FeatureUse -Result 'In use' -Evidence $evidence -Source $table.FileName
+    }
+    $evidence = if ($table.Rows.Count) { 'Secure Score lists no onboarded device. Check Assets > Devices in the Defender portal.' }
+        else { 'Secure Score was not collected. Check Assets > Devices in the Defender portal.' }
+    New-FeatureUse -Result 'Not verified' -Evidence $evidence
+}
+
+function Get-PurviewPolicyUse {
+    # DLP and retention: the check's value is a count such as "0 of 1 enforcing, 1 in simulation".
+    [CmdletBinding()]
+    [OutputType([PSCustomObject])]
+    param([Parameter(Mandatory)][hashtable]$Checks, [Parameter(Mandatory)][string]$CheckId, [Parameter(Mandatory)][string]$Name)
+    $row = Get-FeatureFirstRow -Checks $Checks -CheckId $CheckId
+    $summary = if ($row.CurrentValue -match '^\d+ of \d+ enforcing') { "$Name policies: $($row.CurrentValue)." } else { '' }
+    $found = @{ CheckId = $CheckId }
+    switch ($row.Status) {
+        'Pass' { return New-FeatureUse -Result 'In use' -Evidence $(if ($summary) { $summary } else { "At least one $Name policy is enforced." }) @found }
+        'Fail' {
+            if ($row.CurrentValue -match '\d+ in simulation') { return New-FeatureUse -Result 'Partly set up' -Evidence $summary @found }
+            return New-FeatureUse -Result 'Not in use' -Evidence $(if ($summary) { $summary } else { "The tenant has no $Name policy." }) @found
+        }
+    }
+    New-FeatureUse -Result 'Not verified' -Evidence $(if ($row -and $summary) { $summary } else { "$Name policies were not collected." }) @found
+}
+
+function Get-FeatureUse {
+    <#
+    .SYNOPSIS
+        Result and evidence for one feature of sku-feature-map.json.
+    .PARAMETER Checks
+        Check rows of this run, keyed by base check ID.
+    .PARAMETER Tables
+        Collected files of this run, keyed by file name. Each has Rows and Complete.
+    #>
+    [CmdletBinding()]
+    [OutputType([PSCustomObject])]
+    param(
+        [Parameter(Mandatory)][string]$FeatureId,
+        [Parameter(Mandatory)]$Feature,
+        [Parameter(Mandatory)][hashtable]$Checks,
+        [Parameter(Mandatory)][hashtable]$Tables
+    )
+    switch ($FeatureId) {
+        'conditional-access'             { return Get-ConditionalAccessUse -Checks $Checks -Tables $Tables }
+        'mfa-enforcement'                { return Get-MfaUse -Checks $Checks -Tables $Tables }
+        'privileged-identity-management' { return Get-PimUse -Checks $Checks -Tables $Tables }
+        'identity-protection'            { return Get-IdentityProtectionUse -Checks $Checks }
+        'device-management'              { return Get-IntuneUse -Tables $Tables }
+        'defender-safe-attachments'      { return Get-DefenderPolicyUse -Checks $Checks -CheckId 'DEFENDER-SAFEATTACH-001' }
+        'defender-safe-links'            { return Get-DefenderPolicyUse -Checks $Checks -CheckId 'DEFENDER-SAFELINKS-001' }
+        'defender-antiphishing'          { return Get-AntiPhishingUse -Checks $Checks }
+        'defender-endpoint'              { return Get-DefenderEndpointUse -Tables $Tables }
+        'dlp-policies'                   { return Get-PurviewPolicyUse -Checks $Checks -CheckId 'COMPLIANCE-DLP-001' -Name 'DLP' }
+        'data-retention'                 { return Get-PurviewPolicyUse -Checks $Checks -CheckId 'PURVIEW-RETENTION-001' -Name 'Retention' }
+        'defender-cloud-apps' {
+            $use = Get-PresenceCheckUse -Feature $Feature -Checks $Checks
+            if ($use.Result -eq 'Not verified') {
+                $use.Evidence = 'Microsoft Graph does not show whether apps are connected. Check Settings > Cloud apps > App connectors in the Defender portal.'
+            }
+            return $use
+        }
+        'customer-lockbox' {
+            # The check gives Review instead of Fail when it did not find the license itself
+            $row = Get-FeatureFirstRow -Checks $Checks -CheckId 'EXO-LOCKBOX-001'
+            if ($row.CurrentValue -eq 'True') { return New-FeatureUse -Result 'In use' -Evidence 'Customer Lockbox is on.' -CheckId 'EXO-LOCKBOX-001' }
+            if ($row.CurrentValue -eq 'False') { return New-FeatureUse -Result 'Not in use' -Evidence 'Customer Lockbox is off.' -CheckId 'EXO-LOCKBOX-001' }
+            return New-FeatureUse -Result 'Not verified' -Evidence 'The Customer Lockbox setting was not collected.' -CheckId 'EXO-LOCKBOX-001'
+        }
+        'defender-priority-accounts' {
+            return Get-PresenceCheckUse -Feature $Feature -Checks $Checks -Text @{
+                Pass    = 'The Strict preset security policy applies to chosen recipients.'
+                Warning = 'The Strict preset security policy exists, but applies to no one.'
+                Fail    = 'The Strict preset security policy is not set up.'
+            }
+        }
+        'sensitivity-labels' {
+            return Get-PresenceCheckUse -Feature $Feature -Checks $Checks -Text @{
+                Pass = 'Sensitivity labels are published to users.'
+                Fail = 'No policy publishes sensitivity labels.'
+            }
+        }
+    }
+    Get-PresenceCheckUse -Feature $Feature -Checks $Checks
+}

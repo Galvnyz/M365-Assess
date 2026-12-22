@@ -1459,8 +1459,12 @@ $getCollectorParams = {
     }
 
     if ($collector.Name -eq '41-Feature-Adoption') {
-        $collectorParams['SignalFiles'] = @($summaryResults | Where-Object {
-            $_.Status -in 'Complete', 'Partial' -and $_.Items -gt 0 -and $_.FileName
+        $collected = @($summaryResults | Where-Object { $_.Status -in 'Complete', 'Partial' -and $_.FileName })
+        $collectorParams['SignalFiles'] = @($collected | Where-Object Items -gt 0 | ForEach-Object FileName)
+        $collectorParams['PartialFiles'] = @($collected | Where-Object Status -eq 'Partial' | ForEach-Object FileName)
+        # A complete read that found nothing is an answer. A workload that is not licensed gives none.
+        $collectorParams['EmptyFiles'] = @($collected | Where-Object {
+            $_.Status -eq 'Complete' -and $_.Items -eq 0 -and -not $notLicensedCollectors.Contains($_.Collector)
         } | ForEach-Object FileName)
     }
 

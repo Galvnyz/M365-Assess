@@ -98,8 +98,8 @@ Describe 'Report assembly and source associations' {
     }
 
     It 'D04 publishes report data 1.1 with independently versioned 1.0 metadata' {
-        $legacy.schemaVersion | Should -BeExactly '1.1'
-        $candidate.schemaVersion | Should -BeExactly '1.1'
+        $legacy.schemaVersion | Should -BeExactly '1.2'
+        $candidate.schemaVersion | Should -BeExactly '1.2'
         $metadata.schemaVersion | Should -BeExactly '1.0'
         Test-Json -Json ($candidate | ConvertTo-Json -Depth 30) -SchemaFile $schemaPath | Should -BeTrue
         Test-Json -Json ($metadata | ConvertTo-Json -Depth 30) -Schema $extrasSchema | Should -BeTrue
