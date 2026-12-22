@@ -9,6 +9,9 @@
     membership from missing evidence, even when a group has no known users.
     LookupStatus and RoleInventory describe data completeness. Incomplete
     lookups can still confirm individual grants but cannot rule out others.
+    ExternalPrincipal marks a group that holds a role but belongs to another
+    tenant, such as a partner's GDAP access group. Its members are not accounts
+    in this directory, so it does not make any other row incomplete.
     Requires the Identity section's Graph read permissions. Treat the resulting
     CSV as sensitive directory data.
 .PARAMETER OutputPath
@@ -24,6 +27,8 @@ if (-not (Assert-GraphConnection)) { return }
 if (-not (Get-Command -Name Invoke-SafeGraphRequest -ErrorAction SilentlyContinue)) {
     . "$PSScriptRoot/../Common/Invoke-SafeGraphRequest.ps1"
 }
+
+. (Join-Path -Path $PSScriptRoot -ChildPath 'EntraHelpers.ps1')
 
 # Collectors can run independently. An assignment added between the two CA
 # reads has no lookup row and must remain unknown in the report.
@@ -115,25 +120,28 @@ if ($roles.Count) {
     }
 }
 
+$roleGroupIds = @($roles.Values.GroupIds -split ';' -ne '')
 foreach ($group in $groups.Values) {
     try {
         # No type cast or advanced query index. Intersect returned IDs with the
         # directory users locally, including users reached through nested groups.
         $uri = '/v1.0/groups/' + $group.ObjectId + '/transitiveMembers?$select=id&$top=999'
-        $members = Invoke-SafeGraphRequest -Uri $uri -ExpectCollection -MaxPages 1000
+        $holdsRole = $roleGroupIds -contains $group.ObjectId
+        $members = Invoke-SafeGraphRequest -Uri $uri -ExpectCollection -MaxPages 1000 -NotFoundOk:$holdsRole
         foreach ($member in $members.value) {
             if ($member.id -notmatch $guidPattern) { throw 'Invalid member identifier.' }
             $row = $users[$member.id]
             if ($row) { $row.GroupIds = (@($row.GroupIds, $group.ObjectId) -ne '') -join ';' }
         }
     } catch {
-        $group.LookupStatus = 'Incomplete'
+        # Graph lists a partner's group as a role holder but answers 404 for it (#1290).
+        $group.LookupStatus = if ($holdsRole -and (Test-GraphNotFoundError -ErrorRecord $_)) { 'ExternalPrincipal' } else { 'Incomplete' }
     }
 }
 foreach ($role in $roles.Values) {
     if ($role.LookupStatus -ne 'Complete') { $roleInventory = 'Incomplete' }
     foreach ($groupId in ($role.GroupIds -split ';')) {
-        if ($groupId -and $groups[$groupId].LookupStatus -ne 'Complete') { $roleInventory = 'Incomplete' }
+        if ($groupId -and $groups[$groupId].LookupStatus -notin @('Complete', 'ExternalPrincipal')) { $roleInventory = 'Incomplete' }
     }
 }
 foreach ($row in $users.Values) { $row.RoleInventory = $roleInventory }

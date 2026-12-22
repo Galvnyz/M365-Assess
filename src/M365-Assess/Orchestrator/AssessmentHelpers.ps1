@@ -114,6 +114,8 @@ function Get-RecommendedAction {
         # be matched first to point the user at the sovereign portal (#943).
         @{ Pattern = 'Invalid redirect uri|IncorrectConfiguration'; Action = 'Power BI app-registration redirect URI mismatch (common in GCC High). In https://portal.azure.us > App registrations > your app > Authentication, add the WAM broker redirect URI shown in the error (ms-appx-web://microsoft.aad.brokerplugin/<client-id>). Or skip the WAM broker entirely with certificate auth (-ClientId/-CertificateThumbprint).' }
         @{ Pattern = 'WAM|broker|RuntimeBroker|Object reference not set to an instance'; Action = 'WAM broker issue. For Exchange/Purview try -DisableWAM; for Graph try -UseDeviceCode or a supported terminal. Alternatively use certificate auth (-ClientId/-CertificateThumbprint), or -SkipConnection with a pre-existing session.' }
+        # Before the generic 'not found' pattern: a missing Graph object is not a missing module (#1290).
+        @{ Pattern = 'HTTP[= ]404|Request_ResourceNotFound|NotFound \(Not Found\)'; Action = 'Microsoft Graph did not find this item in the tenant. It may have been deleted, belong to another tenant (for example a partner group) or not be offered here. Running again will not change that.' }
         @{ Pattern = '401|Unauthorized'; Action = 'Re-authenticate or ensure admin consent has been granted for the required scopes.' }
         @{ Pattern = '403|Forbidden|Insufficient privileges'; Action = 'Grant the required Graph/API permissions to the app registration or user account.' }
         @{ Pattern = 'not recognized|not found|not installed'; Action = 'Ensure the required PowerShell module is installed and the service is connected.' }
@@ -297,6 +299,43 @@ function Test-CollectionWarning {
         -not (Test-NotProvisionedMessage -Message $Message)
 }
 
+function Format-CollectionError {
+    <#
+    .SYNOPSIS
+        Shortens an error to one line for the summary CSV and the issues log.
+    .DESCRIPTION
+        "$_" on a failed Graph request is the whole HTTP exchange: request line, status
+        line, response headers and JSON body. This keeps what a reader needs (method,
+        path, status, error code and message) and leaves out headers, query values and
+        object IDs. Other messages only lose their line breaks. The assessment log
+        still records the original text (#1290).
+    .PARAMETER Message
+        Error or warning text.
+    .EXAMPLE
+        Format-CollectionError -Message "Could not read groups: $_"
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([AllowEmptyString()][AllowNull()][string]$Message)
+
+    if (-not $Message) { return '' }
+    $exchange = [regex]::Match($Message, '(?s)\b(?<method>GET|POST|PUT|PATCH|DELETE) https?://[^/\s]+(?<path>/[^\s?]*)\S*\s+HTTP/[\d.]+ (?<status>\d{3}[^\r\n]*)\r?\n(?<rest>.*)$')
+    $text = $Message
+    if ($exchange.Success) {
+        $body = $exchange.Groups['rest'].Value
+        $code = [regex]::Match($body, '(?s)"error"\s*:\s*\{.*?"code"\s*:\s*"(?<value>[^"]+)"').Groups['value'].Value
+        $detail = [regex]::Match($body, '(?s)"error"\s*:\s*\{.*?"message"\s*:\s*"(?<value>(?:[^"\\]|\\.)*)"').Groups['value'].Value
+        $path = $exchange.Groups['path'].Value -replace '[^/]*(@|%40)[^/]*', '{id}'
+        $text = $Message.Substring(0, $exchange.Index) + "$($exchange.Groups['method'].Value) $path returned HTTP $($exchange.Groups['status'].Value.Trim())"
+        if ($code) { $text += " ($code)" }
+        if ($detail) { $text += ": $($detail -replace '\\[rn]', ' ' -replace '\\"', '"')" }
+        $text = $text -replace '(?i)[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}', '{id}'
+    }
+    $text = ($text -replace '\s+', ' ').Trim()
+    if ($text.Length -gt 500) { $text = $text.Substring(0, 500) + '...' }
+    return $text
+}
+
 function New-CollectionIssue {
     <#
     .SYNOPSIS
@@ -308,6 +347,7 @@ function New-CollectionIssue {
     [OutputType([PSCustomObject])]
     param([string]$Message, [string]$Section, [string]$Collector)
     if ($Message -notmatch 'GraphCollectionIncomplete|Could not|Failed to (?:retrieve|get) |Unable to|Cannot index|401|403|Unauthorized|Forbidden|permission|consent|server side error|querying REST') { return }
+    $Message = Format-CollectionError -Message $Message
     [PSCustomObject]@{
         Severity = 'WARNING'; Section = $Section; Collector = $Collector
         Description = $Message; ErrorMessage = $Message
@@ -379,6 +419,7 @@ function Get-PartialCollectorIssue {
         $note = $unknown | Where-Object { $_.PSObject.Properties['Limitations'] -and $_.Limitations } | Select-Object -First 1
         $description = if ($note) { "$($note.Limitations)" } else { "$($unknown.Count) check(s) could not be evaluated" }
     }
+    $description = Format-CollectionError -Message $description
     $detail = if ($ids.Count) { "Not evaluated: $($ids -join ', ')" } else { $description }
     [PSCustomObject]@{
         Severity = 'WARNING'; Section = $Section; Collector = $Collector

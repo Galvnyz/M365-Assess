@@ -49,6 +49,34 @@ Describe 'Authoritative admin-role separation evidence' {
         Mock Invoke-MgGraphRequest { throw '404 Not Found' } -ParameterFilter { $Uri -match 'licenseDetails' }
         (. $collector -WarningAction SilentlyContinue).Status | Should -Be 'Unknown'
     }
+    Context 'a partner group from another tenant holds a role (#1290)' {
+        BeforeEach {
+            $script:partnerRow = @{roleDefinitionId='62e90394-69f5-4237-9190-012177145e10';principal=@{id='partner-001';'@odata.type'='#microsoft.graph.group'}}
+            Mock Invoke-MgGraphRequest {
+                $exception = [System.Exception]::new('Response status code does not indicate success: NotFound (Not Found).')
+                $exception | Add-Member -NotePropertyName ResponseStatusCode -NotePropertyValue 404
+                throw $exception
+            } -ParameterFilter { $Uri -match 'groups/partner-001/transitiveMembers' }
+        }
+        It 'evaluates the accounts it can read, names the gap and logs no warning' {
+            $script:fixtureRoleRows = @($script:partnerRow) + $script:fixtureRoleRows
+            $output = @(. $collector 3>&1)
+            @($output | Where-Object { $_ -is [System.Management.Automation.WarningRecord] }) | Should -BeNullOrEmpty
+            $output.Status | Should -Be 'Pass'
+            $output.CurrentValue | Should -Match 'Admin accounts checked: 1 .*not checked: 1 partner group that holds a privileged role'
+        }
+        It 'still fails an account in this tenant that has a mailbox plan' {
+            $script:fixtureRoleRows += $script:partnerRow
+            $script:plans = @(@{servicePlanId='19ec0d23-8335-4cbd-94ac-6050e30712fa'})
+            (. $collector).Status | Should -Be 'Fail'
+        }
+        It 'does not pass when only the partner group holds a role' {
+            $script:fixtureRoleRows = @($script:partnerRow)
+            $row = . $collector
+            $row.Status | Should -Be 'Review'
+            $row.CurrentValue | Should -Match 'partner group'
+        }
+    }
     It 'does not pass when group membership cannot be read' {
         $script:fixtureRoleRows[0].principal = @{id='group-001';'@odata.type'='#microsoft.graph.group'}
         Mock Invoke-MgGraphRequest { throw '403 Forbidden' } -ParameterFilter { $Uri -match 'transitiveMembers' }

@@ -917,6 +917,22 @@ for (const scenario of ['missing inventory column','unreadable role group','fail
   });
 }
 
+test('a partner group from another tenant is named and leaves admin status verified (#1290)',async t => {
+  const input = structuredClone(data), {headers,rows} = userSource(input);
+  const partner = rows.find(r => r[2] === 'Privileged operations');
+  partner[headers.indexOf('LookupStatus')] = 'ExternalPrincipal';
+  rows.forEach(row => {if (row[0] === 'User') row[headers.indexOf('GroupIds')] = '';});
+  const {get,button,wait} = await candidate(t,input,view);
+  button('By user').click();
+  await wait(() => button('Alex Morgan'));
+  assert.match(get('.ca-partner-groups').textContent,/A partner group holds directory\s+roles here: Privileged operations/);
+  assert.doesNotMatch(get('.ca-page').textContent,/unverified admin status|Admin status unknown|Partial directory snapshot/);
+  assert.match(button('Morgan Patel').textContent,/Admin · direct/);
+  button('Alex Morgan').click();
+  await wait(() => get('.ca-user-policies'));
+  assert.doesNotMatch(get('.ca-user-policies').textContent,/Verify inclusion by Role/);
+});
+
 function mixedDirectory() {
   const input = structuredClone(data), src = userSource(input);
   for (const row of src.rows) {
