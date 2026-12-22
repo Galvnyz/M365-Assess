@@ -1286,13 +1286,12 @@ function BriefingIndicatorAlert() {
   };
   if (hits.length > 0) {
     return /*#__PURE__*/React.createElement("div", {
-      className: "brief-ioc bad",
-      role: "alert"
+      className: "brief-ioc warn"
     }, /*#__PURE__*/React.createElement("div", {
       className: "brief-ioc-title"
-    }, "Signs of compromise found"), /*#__PURE__*/React.createElement("div", {
+    }, "Potential signs of compromise"), /*#__PURE__*/React.createElement("div", {
       className: "brief-ioc-sub"
-    }, strong.length > 0 ? 'At least one finding is strongly associated with an account takeover. Treat it as a possible incident until the owner explains it.' : 'Some activity needs a person to confirm it was expected.', ' ', "These results are not part of the configuration score below.", unchecked.length > 0 && ` ${unchecked.length} other compromise check${unchecked.length === 1 ? '' : 's'} could not be completed.`), /*#__PURE__*/React.createElement("ul", {
+    }, strong.length > 0 ? 'Some activity matches patterns used in account takeovers. It can also be legitimate, so confirm it with the owner first.' : 'Some activity needs a person to confirm it was expected.', ' ', "These results are not part of the configuration score below.", unchecked.length > 0 && ` ${unchecked.length} other compromise check${unchecked.length === 1 ? '' : 's'} could not be completed.`), /*#__PURE__*/React.createElement("ul", {
       className: "brief-ioc-list"
     }, hits.map(f => {
       const n = eventCount(f);

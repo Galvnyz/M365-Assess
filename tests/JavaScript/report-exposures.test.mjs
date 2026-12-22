@@ -135,18 +135,25 @@ test('X06 · forwards and compliance use the tenant domains and the device polic
   assert.deepEqual(required, []);
 });
 
-test('X07 · the Briefing lists exposures above the priorities and a saved copy can hide them', async t => {
+test('X07 · exposures join the area they affect and rank with the other priorities', async t => {
   const data = JSON.parse(fs.readFileSync('tests/Fixtures/Report/legacy-report.json'));
-  data.findings.push(finding('CA-MFA-ALL-001','Fail'), finding('ENTRA-PERUSER-001','Pass'));
+  data.assessmentDecisions = null;
+  data.indicators = [];
+  const at = (id, severity) => ({...finding(id,'Fail'), severity, lane:'now', domain:'Identity'});
+  data.findings = [at('ENTRA-CONSENT-001','critical'), at('CA-MFA-ALL-001','medium'), finding('ENTRA-PERUSER-001','Pass')];
   data.reportExtras = {schemaVersion:'1.0', run:{includeReportSources:true}, references:[], sources:[users, mfa([]), roles, policies([])]};
-  const {get, doc} = await candidate(t, data);
-  const cards = [...doc.querySelectorAll('.brief-exposure')];
-  assert.equal(cards.length, 2);
-  assert.match(cards[0].textContent, /6 enabled accounts can sign in with only a password/);
-  assert.match(cards[0].textContent, /Break the chain/);
-  assert.ok(get('.brief-exposures').compareDocumentPosition(get('#brief-first-priority')) & 4);
+  const {doc, get, ReportModel, ReportBriefing} = await candidate(t, data);
+  const view = ReportBriefing.project(ReportModel.create(data));
+  // A critical exposure lifts the medium sign-in check it explains.
+  assert.deepEqual(Array.from(view.priorities, g => [g.key, g.level, g.exposures.length, g.rows.length]),
+    [['admin','critical',1,0], ['apps','critical',0,1], ['signin','critical',1,1]]);
+  assert.match(get('.brief-story').textContent, /Protect administrator access.*Of 3 Global Administrators/);
+  assert.match(get('.brief-story .primary').textContent, /See how we know/);
+  const cards = [...doc.querySelectorAll('.brief-risk')];
+  assert.match(cards[2].querySelector('summary').textContent, /1 exposure · 1 failure.*6 enabled accounts can sign in with only a password/);
+  assert.match(cards[2].textContent, /Break the chain.*Related checks/);
+  assert.doesNotMatch(cards[0].textContent, /Plan th/);
   const hidden = await candidate(t, data, '#briefing', {hiddenElements:['briefing-exposures']});
-  assert.equal(hidden.get('.brief-exposures'), null);
-  const plain = await candidate(t);
-  assert.equal(plain.get('.brief-exposures'), null);
+  assert.equal(hidden.get('.brief-exposure'), null);
+  assert.equal(hidden.doc.querySelectorAll('.brief-risk').length, 2);
 });
