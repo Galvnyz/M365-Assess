@@ -1,0 +1,152 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import test from 'node:test';
+import {transformFileSync} from '@babel/core';
+import {candidate} from './parity/candidate.mjs';
+
+const src = 'src/M365-Assess/assets/report/candidate/';
+const load = name => transformFileSync(src + name + '.jsx').code;
+const {ReportModel, ReportExposures: exp} = new Function('reportViews', 'React', 'ptBaseId', 'ShellIcon',
+  ['const {useState, useMemo} = React;', load('Model'), load('Assessment'), load('Inventory'), load('Exposures'),
+    'return {ReportModel, ReportExposures};'].join('\n'))({}, {useState() {}, useMemo() {}}, id => String(id || '').replace(/\.\d+$/, ''));
+
+// Source ids follow the collector's file number, as the report requires (s1, s2...).
+const table = (fileName, headers, rows) => ({sourceId:'s' + (parseInt(fileName, 10) * 10 + (/^\d+b/.test(fileName) ? 1 : 0)), fileName, headers, rows, rowCount:rows.length,
+  availability:'Available', section:'Identity', collector:fileName, status:'Complete', sha256:'a'.repeat(64)});
+const finding = (checkId, status, extra = {}) => ({checkId:checkId + '.1', status, severity:'high', domain:'Entra ID',
+  section:'Identity', setting:checkId, current:'', lane:'now', ...extra});
+const userHeaders = ['DisplayName','UserPrincipalName','UserType','AccountEnabled','LastSignInDateTime','SignInDataStatus','LicenseCount','ObjectId'];
+const user = (name, patch = {}) => {
+  const row = {DisplayName:name, UserPrincipalName:name.toLowerCase() + '@example.test', UserType:'Member', AccountEnabled:'True',
+    LastSignInDateTime:'2026-01-10T00:00:00Z', SignInDataStatus:'Available', LicenseCount:'1', ObjectId:'id-' + name.toLowerCase(), ...patch};
+  return userHeaders.map(h => row[h] ?? '');
+};
+const people = [user('Ana'), user('Ben'), user('Cy'), user('Scanner', {LicenseCount:'0'}), user('Root'),
+  user('Old', {LastSignInDateTime:'2025-01-01T00:00:00Z'}), user('Gone', {AccountEnabled:'False'})];
+const mfa = names => table('03-MFA-Report.csv', ['UserPrincipalName','IsMfaRegistered'],
+  people.map(p => [p[1], String(names.includes(p[0]))]));
+const roles = table('04-Admin-Roles.csv', ['RoleName','MemberDisplayName','MemberUPN','MemberType','OnPremisesSyncEnabled'], [
+  ['Global Administrator','Root','root@example.test','User','True'],
+  ['Global Administrator','Old','old@example.test','User','False'],
+  ['Global Administrator','Ana','ana@example.test','User','False'],
+  ['Global Administrator','Partners','','Group','']]);
+const policy = (name, detail, state = 'enabled') => [name, state, JSON.stringify({assignments:{}, controls:[], clients:['all'], ...detail})];
+const policies = rows => table('05-Conditional-Access.csv', ['DisplayName','State','PolicyDetails'], rows);
+const perUser = accounts => ({raw:JSON.stringify({checked:6, unread:0, total:accounts.length, shown:accounts.length,
+  accounts:accounts.map(n => ({upn:n.toLowerCase() + '@example.test', state:'enforced'}))})});
+function model(findings, sources) {
+  const data = JSON.parse(fs.readFileSync('tests/Fixtures/Report/legacy-report.json'));
+  data.assessedAt = '2026-01-15T12:00:00Z';
+  data.findings = findings;
+  data.reportExtras = {schemaVersion:'1.0', run:{includeReportSources:true}, references:[], sources};
+  return ReportModel.create(data);
+}
+const users = table('27-User-Inventory.csv', userHeaders, people);
+const one = (list, id) => list.find(item => item.id === id);
+
+test('X01 · password-only accounts are proven only with the full per-user list and policy audience', () => {
+  const base = [finding('CA-MFA-ALL-001','Fail'), finding('ENTRA-PERUSER-001','Fail', {evidence:perUser(['Ana','Ben'])})];
+  const item = one(exp.build(model(base, [users, mfa(['Ana','Ben','Cy']), roles, policies([])])), 'password-only');
+  assert.equal(item.certainty, 'Proven');
+  assert.match(item.sentence, /^4 enabled accounts can sign in with only a password/);
+  assert.deepEqual(item.who.slice(0, 2), ['Old', 'Root']);
+  assert.equal(item.who.includes('Gone'), false);
+  assert.equal(item.level, 'critical');
+  assert.ok(item.chain[0].findingId && item.chain.at(-1).sourceId);
+
+  const cut = [base[0], finding('ENTRA-PERUSER-001','Fail')];
+  const likely = one(exp.build(model(cut, [users, mfa(['Ana','Ben','Cy']), roles])), 'password-only');
+  assert.equal(likely.certainty, 'Likely');
+  assert.match(likely.sentence, /^At least 3 enabled accounts/);
+  assert.deepEqual([...likely.who].sort(), ['Old', 'Root', 'Scanner']);
+  assert.match(likely.note, /per-user MFA list is not in this run/);
+
+  const system = [...people, user('HealthMailbox-1'), user('Sync')];
+  const scoped = table('03-MFA-Report.csv', ['UserPrincipalName','IsMfaRegistered','MfaScope'],
+    system.map(p => [p[1], 'False', p[0] === 'Sync' ? 'Excluded' : 'Included']));
+  const kept = one(exp.build(model(cut, [table('27-User-Inventory.csv', userHeaders, system), scoped, roles])), 'password-only');
+  assert.equal(kept.who.some(name => /HealthMailbox|Sync/.test(name)), false);
+  assert.match(kept.note, /2 system accounts left out/);
+});
+
+test('X02 · an MFA policy for a group covers its members, and a risk-only policy covers nobody', () => {
+  const audience = table('05b-CA-User-Assignments.csv', ['RecordType','ObjectId','GroupIds','RoleIds'],
+    people.map(p => ['User', p[7], ['Cy','Scanner'].includes(p[0]) ? 'g1; g9' : '', '']));
+  const rows = [policy('Staff MFA', {assignments:{includeGroups:['G1'], excludeUsers:['id-scanner']}, controls:['mfa']}),
+    policy('Risk', {assignments:{includeUsers:['All']}, controls:['mfa'], signInRisk:['high']}),
+    policy('Draft', {assignments:{includeUsers:['All']}, controls:['mfa']}, 'disabled')];
+  const findings = [finding('CA-MFA-ALL-001','Fail'), finding('ENTRA-PERUSER-001','Pass')];
+  const item = one(exp.build(model(findings, [users, mfa([]), policies(rows), audience])), 'password-only');
+  assert.equal(item.certainty, 'Proven');
+  assert.equal(item.who.includes('Cy'), false);
+  assert.equal(item.who.includes('Scanner'), true);
+  assert.equal(item.who.length, 5);
+  const blind = one(exp.build(model(findings, [users, mfa([]), policies(rows)])), 'password-only');
+  assert.equal(blind.certainty, 'Likely');
+});
+
+test('X03 · no exposure when the tenant requires MFA, uses security defaults or lacks the sources', () => {
+  const sources = [users, mfa([])];
+  assert.equal(one(exp.build(model([finding('CA-MFA-ALL-001','Pass')], sources)), 'password-only'), undefined);
+  assert.equal(one(exp.build(model([finding('CA-MFA-ALL-001','Unknown')], sources)), 'password-only'), undefined);
+  const defaults = [finding('CA-MFA-ALL-001','Fail'), finding('ENTRA-SECDEFAULT-001','Pass', {current:'True'})];
+  assert.equal(one(exp.build(model(defaults, sources)), 'password-only'), undefined);
+  assert.equal(one(exp.build(model([finding('CA-MFA-ALL-001','Fail')], [users])), 'password-only'), undefined);
+  assert.deepEqual(exp.build(model([finding('CA-MFA-ALL-001','Fail')], [])), []);
+});
+
+test('X04 · administrators: synced and unused Global Administrators are named, groups are not counted', () => {
+  const item = one(exp.build(model([finding('ENTRA-PIM-001','Fail')], [users, roles])), 'administrators');
+  assert.equal(item.sentence, 'Of 3 Global Administrators, 1 is controlled by on-premises Active Directory and 1 has not signed in for 379 days.');
+  assert.match(item.chain[0].text, /3 user accounts hold Global Administrator, all permanently/);
+  assert.match(item.chain[2].text, /Old \(379 days\)/);
+  assert.deepEqual(item.who, ['Root', 'Old', 'Ana']);
+  const clean = table('04-Admin-Roles.csv', roles.headers, [roles.rows[2]]);
+  assert.equal(one(exp.build(model([], [users, clean])), 'administrators'), undefined);
+});
+
+test('X05 · legacy mail: enabled accounts excluded from the block are joined with MFA and SMTP sign-in', () => {
+  const rows = [policy('Block old mail', {assignments:{includeUsers:['All'], excludeUsers:['id-scanner','id-ben','id-gone']},
+    controls:['block'], clients:['other'], labels:[{id:'id-scanner', name:'scanner@example.test'}]}),
+    policy('Block countries', {assignments:{includeUsers:['All'], excludeUsers:['id-ana']}, controls:['block'], clients:['browser']})];
+  const item = one(exp.build(model([finding('EXO-AUTH-002','Fail')], [users, mfa(['Ben']), policies(rows)])), 'legacy-mail');
+  assert.equal(item.sentence, '2 accounts are exempt from the block on older mail sign-in, and only 1 of them has MFA.');
+  assert.deepEqual(item.who.sort(), ['Ben', 'Scanner']);
+  assert.equal(item.chain.length, 3);
+  assert.equal(item.chain[0].sourceId, 's50');
+  assert.equal(item.certainty, 'Proven');
+  const named = one(exp.build(model([], [policies(rows)])), 'legacy-mail');
+  assert.deepEqual(named.who, ['scanner@example.test']);
+  assert.equal(named.certainty, 'Likely');
+});
+
+test('X06 · forwards and compliance use the tenant domains and the device policy result', () => {
+  const boxes = table('28-Mailbox-Inventory.csv', ['DisplayName','PrimarySmtpAddress','ForwardingSmtpAddress'], [
+    ['Help','help@example.test','smtp:desk@vendor.example'], ['Ana','ana@example.test','smtp:ben@second.example'],
+    ['Ben','ben@example.test','']]);
+  const tenant = table('01-Tenant-Info.csv', ['VerifiedDomains'], [['example.test; second.example']]);
+  const devices = table('13-Device-Summary.csv', ['DeviceName','ComplianceState'], [['PC-1','noncompliant'],['PC-2','noncompliant'],['PC-3','compliant']]);
+  const list = exp.build(model([finding('EXO-FORWARD-001','Fail'), finding('CA-DEVICE-001','Fail')], [boxes, tenant, devices]));
+  assert.deepEqual(list.map(item => item.id), ['forwards', 'compliance']);
+  assert.deepEqual(list[0].who, ['Help → vendor.example']);
+  assert.equal(list[0].chain.length, 3);
+  assert.match(list[1].sentence, /^2 of 3 managed devices are not compliant/);
+  const required = exp.build(model([finding('CA-DEVICE-001','Pass')], [devices]));
+  assert.deepEqual(required, []);
+});
+
+test('X07 · the Briefing lists exposures above the priorities and a saved copy can hide them', async t => {
+  const data = JSON.parse(fs.readFileSync('tests/Fixtures/Report/legacy-report.json'));
+  data.findings.push(finding('CA-MFA-ALL-001','Fail'), finding('ENTRA-PERUSER-001','Pass'));
+  data.reportExtras = {schemaVersion:'1.0', run:{includeReportSources:true}, references:[], sources:[users, mfa([]), roles, policies([])]};
+  const {get, doc} = await candidate(t, data);
+  const cards = [...doc.querySelectorAll('.brief-exposure')];
+  assert.equal(cards.length, 2);
+  assert.match(cards[0].textContent, /6 enabled accounts can sign in with only a password/);
+  assert.match(cards[0].textContent, /Break the chain/);
+  assert.ok(get('.brief-exposures').compareDocumentPosition(get('#brief-first-priority')) & 4);
+  const hidden = await candidate(t, data, '#briefing', {hiddenElements:['briefing-exposures']});
+  assert.equal(hidden.get('.brief-exposures'), null);
+  const plain = await candidate(t);
+  assert.equal(plain.get('.brief-exposures'), null);
+});
