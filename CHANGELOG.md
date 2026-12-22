@@ -63,6 +63,15 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 - **Top priority opens the Briefing.** The top priority and **Where to start** now
   come first. The check counts, pass rates and **What was collected** follow them.
+- **Clearer account review filters.** The loose row of filter buttons on the
+  Inventory page is gone. Every count now sits in one of three rows, **Last
+  sign-in**, **Access** and **Clean-up**, with aligned tiles that filter the table.
+  A **Needs review / All accounts** switch sits above the table, and counts whose
+  source is missing say **Not loaded** instead of 0. The other Inventory tabs use
+  the same tiles.
+- **Resizable Inventory columns.** Drag a header's right edge in any Inventory
+  table, or focus it and use the arrow keys. Widths are remembered per table, and
+  **Columns → Reset column widths** restores the automatic layout.
 - **One ranked list on the Briefing.** Configuration problems, exposures and
   potential signs of compromise are now grouped by topic and ranked together by
   severity, in place of a red compromise banner and a separate exposures section.
@@ -74,6 +83,14 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ### Fixed
 
+- **Partner access checks no longer pass without evidence (#1285).** Microsoft Graph
+  returns an empty partner relationship list to customer tenants, and
+  `ENTRA-GDAP-001` and `ENTRA-GDAP-002` read that as "No active partner GDAP
+  relationships". `ENTRA-GDAP-001` now also reads the directory roles held by groups
+  from another tenant and fails when one holds Global, Privileged Role or Privileged
+  Authentication Administrator. When neither source settles the question, both checks
+  report Unknown and say where to confirm it. A partner's own tenant is no longer
+  scored on its access to customers. Reported by @rp-cloud.
 - **Failed Exchange reads no longer look like empty results.** Group Inventory
   could list no Microsoft 365 groups in a tenant that has them, with the collector
   marked Complete and nothing in the log. It now uses a read that succeeds where

@@ -2,7 +2,7 @@
 # Entra ID -- Partner and cross-tenant access checks (#957)
 # Runs in shared scope: $settings, $checkIdCounter, Add-Setting
 #
-#   ENTRA-GDAP-001  Partner GDAP relationships do not grant Tier-0 roles
+#   ENTRA-GDAP-001  Partner GDAP access does not hold Tier-0 roles
 #   ENTRA-GDAP-002  Partner GDAP relationships do not auto-extend
 #   ENTRA-XTAP-001  Default cross-tenant inbound trust
 #   ENTRA-XTAP-002  Partner-specific cross-tenant overrides
@@ -19,13 +19,32 @@ $partnerTier0Roles = @{
 }
 
 # ------------------------------------------------------------------
-# GDAP relationships (DelegatedAdminRelationship.Read.All)
+# GDAP relationships and partner-held roles (#1285)
+#
+# delegatedAdminRelationships is a partner-side API: it lists a partner's
+# relationships with its customers. In a customer tenant it returns an empty
+# list even while a partner holds roles, so an empty list proves nothing. In a
+# partner's own tenant it lists access to other tenants. Only relationships
+# whose customer is this tenant count here.
+#
+# The roles a partner's groups hold do show up in this tenant's role
+# assignments. beta is needed for principalOrganizationId, the home tenant of
+# the assigned principal; v1.0 does not return it.
 # ------------------------------------------------------------------
+$partnerGuidPattern = '^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$'
+$partnerHomeTenantId = $null
 $gdapRelationships = $null
 try {
     Write-Verbose 'Checking partner GDAP relationships...'
+    # The context can hold a domain instead of the tenant ID
+    $partnerHomeTenantId = [string](Get-MgContext).TenantId
+    if ($partnerHomeTenantId -notmatch $partnerGuidPattern) {
+        $partnerOrgResp = Invoke-SafeGraphRequest -ExpectCollection -Method GET -Uri '/v1.0/organization?$select=id' -ErrorAction Stop
+        $partnerHomeTenantId = [string]@($partnerOrgResp['value'])[0]['id']
+        if (-not $partnerHomeTenantId) { throw 'Tenant ID not returned.' }
+    }
     $gdapResp = Invoke-SafeGraphRequest -ExpectCollection -Method GET -Uri '/v1.0/tenantRelationships/delegatedAdminRelationships' -ErrorAction Stop
-    $gdapRelationships = @(if ($gdapResp -and $gdapResp['value']) { @($gdapResp['value']) })
+    $gdapRelationships = @($gdapResp['value'] | Where-Object { $_ -and $_['customer'] -and $_['customer']['tenantId'] -eq $partnerHomeTenantId })
 }
 catch {
     Write-Warning "Could not read partner GDAP relationships: $($_.Exception.Message)"
@@ -33,6 +52,8 @@ catch {
         Source             = 'Partner GDAP relationships'
         Reason             = "$_"
         CheckId            = @('ENTRA-GDAP-001', 'ENTRA-GDAP-002')
+        # A Tier-0 role found in the role assignments is still a violation
+        Status             = 'Pass'
         Category           = 'Partner Access'
         SettingName        = @{ 'ENTRA-GDAP-001' = 'Partner Access Excludes Tier-0 Roles'; 'ENTRA-GDAP-002' = 'Partner Access Does Not Auto-Extend' }
         EvidenceSource     = '/v1.0/tenantRelationships/delegatedAdminRelationships'
@@ -41,49 +62,98 @@ catch {
     Register-EvidenceGap @gapParams
 }
 
-if ($null -ne $gdapRelationships) {
-    # Relationships a partner can still use: active, or approved and waiting to start
-    $liveRelationships = @($gdapRelationships | Where-Object { $_ -and $_['status'] -in @('active', 'activating', 'approved', 'approvalPending') })
-    $describeRelationship = {
-        param($relationship)
-        $partnerName = if ($relationship['displayName']) { $relationship['displayName'] } else { $relationship['id'] }
-        "$partnerName ($($relationship['status']))"
+$partnerRoleHolders = $null
+try {
+    if (-not $partnerHomeTenantId) { throw 'Tenant ID not available.' }
+    $partnerRoleResp = Invoke-SafeGraphRequest -ExpectCollection -Method GET -Uri '/beta/roleManagement/directory/roleAssignments?$expand=principal' -ErrorAction Stop
+    # Guests and multi-tenant apps have an object in this tenant and are covered
+    # by other checks. What remains is held by a group in the partner's tenant.
+    $partnerRoleHolders = @($partnerRoleResp['value'] | Where-Object {
+        $_ -and $_['principalOrganizationId'] -and $_['principalOrganizationId'] -ne $partnerHomeTenantId -and
+        -not ($_['principal'] -and $_['principal']['@odata.type'] -in @('#microsoft.graph.user', '#microsoft.graph.servicePrincipal'))
+    })
+}
+catch {
+    Write-Warning "Could not read partner-held role assignments: $($_.Exception.Message)"
+    $gapParams = @{
+        Source             = 'Partner-held role assignments'
+        Reason             = "$_"
+        CheckId            = 'ENTRA-GDAP-001'
+        Status             = 'Pass'
+        Category           = 'Partner Access'
+        SettingName        = @{ 'ENTRA-GDAP-001' = 'Partner Access Excludes Tier-0 Roles' }
+        EvidenceSource     = '/beta/roleManagement/directory/roleAssignments'
+        PermissionRequired = 'RoleManagement.Read.Directory'
     }
+    Register-EvidenceGap @gapParams
+}
 
+# Relationships a partner can still use: active, or approved and waiting to start
+$liveRelationships = @($gdapRelationships | Where-Object { $_ -and $_['status'] -in @('active', 'activating', 'approved', 'approvalPending') })
+$describeRelationship = {
+    param($relationship)
+    $partnerName = if ($relationship['displayName']) { $relationship['displayName'] } else { $relationship['id'] }
+    "$partnerName ($($relationship['status']))"
+}
+$partnerConfirmStep = 'Microsoft Graph does not show a customer tenant its partner relationships. Confirm in Microsoft 365 admin center > Settings > Partner relationships'
+
+if ($null -ne $gdapRelationships -or $null -ne $partnerRoleHolders) {
     # ENTRA-GDAP-001
-    $tier0Grants = foreach ($relationship in $liveRelationships) {
-        $roles = @(if ($relationship['accessDetails']) { @($relationship['accessDetails']['unifiedRoles']) })
-        $held = @($roles | Where-Object { $_ -and $partnerTier0Roles.ContainsKey([string]$_['roleDefinitionId']) } |
-            ForEach-Object { $partnerTier0Roles[[string]$_['roleDefinitionId']] } | Select-Object -Unique)
-        if ($held.Count -gt 0) { "$(& $describeRelationship -relationship $relationship): $($held -join ', ')" }
-    }
-    $tier0Grants = @($tier0Grants)
+    $tier0Grants = @(
+        foreach ($relationship in $liveRelationships) {
+            $roles = @(if ($relationship['accessDetails']) { @($relationship['accessDetails']['unifiedRoles']) })
+            $held = @($roles | Where-Object { $_ -and $partnerTier0Roles.ContainsKey([string]$_['roleDefinitionId']) } |
+                ForEach-Object { $partnerTier0Roles[[string]$_['roleDefinitionId']] } | Select-Object -Unique)
+            if ($held.Count -gt 0) { "$(& $describeRelationship -relationship $relationship): $($held -join ', ')" }
+        }
+        foreach ($holder in @($partnerRoleHolders | Where-Object { $_ } | Group-Object -Property { [string]$_['principalId'] })) {
+            $held = @($holder.Group | Where-Object { $partnerTier0Roles.ContainsKey([string]$_['roleDefinitionId']) } |
+                ForEach-Object { $partnerTier0Roles[[string]$_['roleDefinitionId']] } | Select-Object -Unique)
+            if ($held.Count -gt 0) {
+                $principal = $holder.Group[0]['principal']
+                $holderName = if ($principal -and $principal['displayName']) { $principal['displayName'] } else { $holder.Name }
+                "$holderName (partner group): $($held -join ', ')"
+            }
+        }
+    )
+    $partnerHolderCount = @($partnerRoleHolders | Where-Object { $_ } | ForEach-Object { [string]$_['principalId'] } | Select-Object -Unique).Count
     $settingParams = @{
         Category         = 'Partner Access'
         Setting          = 'Partner Access Excludes Tier-0 Roles'
-        CurrentValue     = if ($liveRelationships.Count -eq 0) { 'No active partner GDAP relationships' }
-                           elseif ($tier0Grants.Count -gt 0) { "$($tier0Grants.Count) of $($liveRelationships.Count) relationship(s) grant Tier-0 roles: $($tier0Grants -join '; ')" }
-                           else { "None of $($liveRelationships.Count) active relationship(s) grant Tier-0 roles" }
+        CurrentValue     = if ($tier0Grants.Count -gt 0) { "Partner access holds Tier-0 roles: $($tier0Grants -join '; ')" }
+                           elseif ($liveRelationships.Count -gt 0) { "None of $($liveRelationships.Count) active relationship(s) grant Tier-0 roles" }
+                           elseif ($partnerHolderCount -gt 0) { "Not confirmed: $partnerHolderCount partner group(s) hold directory roles, none of them Tier-0. The roles approved for the partner could not be read" }
+                           else { 'Not confirmed: no partner-held roles found, but the roles approved for partners could not be read' }
         RecommendedValue = 'No partner relationship grants Global, Privileged Role or Privileged Authentication Administrator'
-        Status           = if ($tier0Grants.Count -gt 0) { 'Fail' } else { 'Pass' }
+        Status           = if ($tier0Grants.Count -gt 0) { 'Fail' } elseif ($liveRelationships.Count -gt 0) { 'Pass' } else { 'Unknown' }
         CheckId          = 'ENTRA-GDAP-001'
+        EvidenceSource   = '/v1.0/tenantRelationships/delegatedAdminRelationships, /beta/roleManagement/directory/roleAssignments'
         Remediation      = 'Ask the partner to replace the relationship with one that holds only the least-privileged roles the service needs (for example Helpdesk or Service Support Administrator), then end the old one. Microsoft 365 admin center > Settings > Partner relationships > select partner > Admin roles. Partners can request Tier-0 access as a separate, short-lived relationship when a task needs it.'
     }
+    if ($settingParams['Status'] -eq 'Unknown') {
+        $settingParams['Remediation'] = "$partnerConfirmStep > select partner > Admin roles, and check that no partner holds Global, Privileged Role or Privileged Authentication Administrator."
+    }
     Add-Setting @settingParams
+}
 
+if ($null -ne $gdapRelationships) {
     # ENTRA-GDAP-002
-    $autoExtending = @($liveRelationships | Where-Object { $_['autoExtendDuration'] -and $_['autoExtendDuration'] -ne 'PT0S' } |
+    $autoExtending = @($liveRelationships | Where-Object { $_['autoExtendDuration'] -and $_['autoExtendDuration'] -notin @('PT0S', 'P0D') } |
         ForEach-Object { "$(& $describeRelationship -relationship $_), extends by $($_['autoExtendDuration'])" })
     $settingParams = @{
         Category         = 'Partner Access'
         Setting          = 'Partner Access Does Not Auto-Extend'
-        CurrentValue     = if ($liveRelationships.Count -eq 0) { 'No active partner GDAP relationships' }
-                           elseif ($autoExtending.Count -gt 0) { "$($autoExtending.Count) of $($liveRelationships.Count) relationship(s) auto-extend: $($autoExtending -join '; ')" }
-                           else { "All $($liveRelationships.Count) active relationship(s) end on their set date" }
+        CurrentValue     = if ($autoExtending.Count -gt 0) { "$($autoExtending.Count) of $($liveRelationships.Count) relationship(s) auto-extend: $($autoExtending -join '; ')" }
+                           elseif ($liveRelationships.Count -gt 0) { "All $($liveRelationships.Count) active relationship(s) end on their set date" }
+                           else { 'Not confirmed: the end dates of partner relationships could not be read' }
         RecommendedValue = 'Partner relationships end on a fixed date and are renewed deliberately'
-        Status           = if ($autoExtending.Count -gt 0) { 'Warning' } else { 'Pass' }
+        Status           = if ($autoExtending.Count -gt 0) { 'Warning' } elseif ($liveRelationships.Count -gt 0) { 'Pass' } else { 'Unknown' }
         CheckId          = 'ENTRA-GDAP-002'
+        EvidenceSource   = '/v1.0/tenantRelationships/delegatedAdminRelationships'
         Remediation      = 'Review each partner relationship before it renews. Ask the partner to turn off auto-extend, or end relationships you no longer use: Microsoft 365 admin center > Settings > Partner relationships > select partner > Remove roles.'
+    }
+    if ($settingParams['Status'] -eq 'Unknown') {
+        $settingParams['Remediation'] = "$partnerConfirmStep, and check whether each relationship renews automatically."
     }
     Add-Setting @settingParams
 }
