@@ -266,14 +266,7 @@ function Briefing({model, route, navigate, openFinding, overrides}) {
   };
   const verb = {Fail:'Fix', Warning:'Evaluate', Review:'Verify'};
   return <section className="brief-home">
-    {huntLabels[hunt.state] && (hunt.state !== 'clear' || showIndicators) && <div className={'brief-notice ' + hunt.state}>
-      <div><strong>{huntLabels[hunt.state]}</strong></div>
-      <button className="shell-link" onClick={() => show('hunt')}>Review indicators <ShellIcon name="forward"/></button>
-    </div>}
     {!showCard('briefing-verdict') && <h1>Executive briefing</h1>}
-    {showCard('briefing-stats') && totals.total > 0 && <AssessmentSnapshot {...{model,stats,inspect,show,navigate}}/>}
-    {/* Limits on the evidence stay visible even when the scores are hidden. */}
-    <CoverageGlance {...{model, navigate}}/>
     {showCard('briefing-verdict') && <div className="card brief-lead">
       <div className="brief-story">
         {lead ? <div className="brief-scope">
@@ -313,6 +306,14 @@ function Briefing({model, route, navigate, openFinding, overrides}) {
         {stats.critical.length > 0 && <BriefCritical key={lane} rows={stats.critical} {...{priorities,lane,openFinding}}/>}
       </div>
     </section>}
+    {/* What to do comes first. Scores and coverage support it. */}
+    {huntLabels[hunt.state] && (hunt.state !== 'clear' || showIndicators) && <div className={'brief-notice ' + hunt.state}>
+      <div><strong>{huntLabels[hunt.state]}</strong></div>
+      <button className="shell-link" onClick={() => show('hunt')}>Review indicators <ShellIcon name="forward"/></button>
+    </div>}
+    {showCard('briefing-stats') && totals.total > 0 && <AssessmentSnapshot {...{model,stats,inspect,show,navigate}}/>}
+    {/* Limits on the evidence stay visible even when the scores are hidden. */}
+    <CoverageGlance {...{model, navigate}}/>
     {showCard('briefing-stats') && <SpoEntry {...{model,navigate}}/>}
     <div className="flex brief-links">
       {hunt.state === 'detected' && !huntListed && <button className="shell-link" onClick={() => show('hunt')}>Potential signs of compromise ({hunt.hits.length})</button>}

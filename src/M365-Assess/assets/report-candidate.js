@@ -4089,23 +4089,7 @@ function Briefing({
   };
   return /*#__PURE__*/React.createElement("section", {
     className: "brief-home"
-  }, huntLabels[hunt.state] && (hunt.state !== 'clear' || showIndicators) && /*#__PURE__*/React.createElement("div", {
-    className: 'brief-notice ' + hunt.state
-  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("strong", null, huntLabels[hunt.state])), /*#__PURE__*/React.createElement("button", {
-    className: "shell-link",
-    onClick: () => show('hunt')
-  }, "Review indicators ", /*#__PURE__*/React.createElement(ShellIcon, {
-    name: "forward"
-  }))), !showCard('briefing-verdict') && /*#__PURE__*/React.createElement("h1", null, "Executive briefing"), showCard('briefing-stats') && totals.total > 0 && /*#__PURE__*/React.createElement(AssessmentSnapshot, {
-    model,
-    stats,
-    inspect,
-    show,
-    navigate
-  }), /*#__PURE__*/React.createElement(CoverageGlance, {
-    model,
-    navigate
-  }), showCard('briefing-verdict') && /*#__PURE__*/React.createElement("div", {
+  }, !showCard('briefing-verdict') && /*#__PURE__*/React.createElement("h1", null, "Executive briefing"), showCard('briefing-verdict') && /*#__PURE__*/React.createElement("div", {
     className: "card brief-lead"
   }, /*#__PURE__*/React.createElement("div", {
     className: "brief-story"
@@ -4170,7 +4154,23 @@ function Briefing({
     priorities,
     lane,
     openFinding
-  }))), showCard('briefing-stats') && /*#__PURE__*/React.createElement(SpoEntry, {
+  }))), huntLabels[hunt.state] && (hunt.state !== 'clear' || showIndicators) && /*#__PURE__*/React.createElement("div", {
+    className: 'brief-notice ' + hunt.state
+  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("strong", null, huntLabels[hunt.state])), /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => show('hunt')
+  }, "Review indicators ", /*#__PURE__*/React.createElement(ShellIcon, {
+    name: "forward"
+  }))), showCard('briefing-stats') && totals.total > 0 && /*#__PURE__*/React.createElement(AssessmentSnapshot, {
+    model,
+    stats,
+    inspect,
+    show,
+    navigate
+  }), /*#__PURE__*/React.createElement(CoverageGlance, {
+    model,
+    navigate
+  }), showCard('briefing-stats') && /*#__PURE__*/React.createElement(SpoEntry, {
     model,
     navigate
   }), /*#__PURE__*/React.createElement("div", {

@@ -61,6 +61,8 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ### Changed
 
+- **Top priority opens the Briefing.** The top priority and **Where to start** now
+  come first. The check counts, pass rates and **What was collected** follow them.
 - **One ranked list on the Briefing.** Configuration problems, exposures and
   potential signs of compromise are now grouped by topic and ranked together by
   severity, in place of a red compromise banner and a separate exposures section.

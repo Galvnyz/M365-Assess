@@ -280,6 +280,15 @@ test('B07 — a compromise-only run leads the Briefing with the hunt, not empty 
   await wait(() => get('#compromise-indicators'));
 });
 
+test('B01 — the top priority opens the Briefing, before the priorities, the counts and the coverage', async t => {
+  const data = fixture();
+  data.indicators = [{...data.indicators[0],status:'Unknown'}];
+  const {get} = await candidate(t,data);
+  const order = ['.brief-lead','.brief-priorities','.brief-notice','.brief-snapshot','.coverage-glance'];
+  assert.deepEqual([...get('.brief-home').querySelectorAll(order.join())].map(el => order.find(s => el.matches(s))),order);
+  assert.ok(get('.brief-home > :first-child').matches('.brief-lead'));
+});
+
 test('B02 B03 B04 — custom framework order, zero peer average and secure score history survive', async t => {
   const data = fixture();
   data.headlineFrameworks = ['missing','nist-800-53','cis-m365-v6'];

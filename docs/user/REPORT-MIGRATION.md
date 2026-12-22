@@ -1,6 +1,6 @@
 # Finding your way around the redesigned report
 
-Start with **Briefing → Assessment overview** for the scope and pass rates. **Top priority** recommends where to begin. Expand a group under **Where to start** to read the evidence or plan the work.
+**Briefing** opens with **Top priority**, which recommends where to begin. Expand a group under **Where to start** to read the evidence or plan the work. **Assessment overview** and **What was collected** follow with the pass rates and scope.
 
 For a customer summary, use **Export → Executive brief**. This separate HTML file includes aggregate results, recognized priority areas and coverage limits. It leaves out tenant names, individual findings, notes and source files. Review it before sharing.
 
