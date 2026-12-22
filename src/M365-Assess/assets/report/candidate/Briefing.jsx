@@ -138,8 +138,10 @@ function BriefWork({selected, lane, openFinding}) {
     ReactDOM.flushSync(() => setFilter(null));
     focusBriefSection(chart.current, trigger, 'center');
   }
+  // The control that opened a list closes it again and keeps focus.
+  const toggle = status => active && filter === status ? ReactDOM.flushSync(() => setFilter(null)) : expand(status);
   const control = status => ({
-    'aria-controls':'brief-work-list', 'aria-expanded':!!active && filter === status, onClick:() => expand(status),
+    'aria-controls':'brief-work-list', 'aria-expanded':!!active && filter === status, onClick:() => toggle(status),
   });
   let offset = 0;
   return <>
@@ -160,7 +162,7 @@ function BriefWork({selected, lane, openFinding}) {
             const arc = share === 100 ? share : share - Math.min(.8, share / 4);
             return <circle key={status} className={'brief-' + status} cx="50" cy="50" r="44" pathLength="100"
               fill="none" stroke="currentColor" strokeWidth="8" strokeDasharray={arc + ' 100'} strokeDashoffset={-start}
-              onClick={() => expand(status)}><title>{label} ({rows.length})</title></circle>;
+              onClick={() => toggle(status)}><title>{label} ({rows.length})</title></circle>;
           })}
         </svg>
       </div>
@@ -174,7 +176,7 @@ function BriefWork({selected, lane, openFinding}) {
       {active && <>
         <div className="brief-heading">
           <h2 tabIndex="-1">{active.label} ({active.rows.length}) <span>· {scope}</span></h2>
-          <button className="shell-link" onClick={collapse}>Back to chart <ShellIcon name="down" size={16}/></button>
+          <button className="shell-link" onClick={collapse}>Close {active.label.toLowerCase()} <ShellIcon name="down" size={16}/></button>
         </div>
         <BriefChecks key={filter} rows={active.rows} openFinding={openFinding}/>
       </>}

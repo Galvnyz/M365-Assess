@@ -422,6 +422,7 @@ kbd { background: var(--soft); padding: 2px 5px; border-radius: 4px; font-size: 
 .brief-legend button + button { border-top: 1px solid var(--rule) }
 .brief-legend strong { font-size: 1.18rem; color: var(--ink) }
 .brief-legend svg { color: var(--accent) }
+.brief-legend [aria-expanded=true] svg { transform: rotate(180deg) }
 .brief-legend button:disabled { opacity: 1; color: var(--muted) }
 .brief-legend button:disabled svg { visibility: hidden }
 .brief-counts, .brief-work-list { scroll-margin-block-start: var(--space) }
