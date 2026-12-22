@@ -2959,8 +2959,7 @@ function BriefScores({
     className: "shell-link",
     onClick: () => navigate('compliance', {
       scope: {
-        id,
-        visible: [id]
+        id
       }
     })
   }, "Open framework"))), showCard('posture-score-card') && /*#__PURE__*/React.createElement(SecureScorePanel, {
@@ -7307,6 +7306,14 @@ const ReportCompliance = (() => {
     return own(prefixes, def.groupBy)?.exec(code)?.[1] || '';
   }
 
+  // Name a family by what its key is in the standard: "Section 5", not a bare "5".
+  function familyCode(def, key) {
+    if (!key) return '';
+    if (def.groupBy === 'hipaa-section') return '§164.' + key;
+    const kind = typeof def.groupLabel === 'string' && def.groupLabel || 'section';
+    return /^\d/.test(key) ? kind[0].toUpperCase() + kind.slice(1) + ' ' + key : key;
+  }
+
   // Honor the explicit tags only. A multi-selection includes any selected tag.
   // E5 only excludes all E3-compatible findings. See docs/reference/LEVELS.md.
   function tags(id, list) {
@@ -7509,6 +7516,22 @@ const ReportCompliance = (() => {
       setTimeout(() => URL.revokeObjectURL(url), 30000);
     }
   }
+  // The live report opens its embedded copy. A moved file links to the one beside it.
+  function workbook(data, open) {
+    if (open) return {
+      open
+    };
+    const file = data.xlsxFileName;
+    const {
+      privateRun,
+      blocked
+    } = ReportDelivery.boundary({
+      data
+    });
+    return !privateRun && !blocked && typeof file === 'string' && /^[^<>:"/\\|?*\x00-\x1f]+\.xlsx$/i.test(file) ? {
+      file
+    } : null;
+  }
   function explore(navigate, rows, label, framework, control) {
     const focus = framework ? {
       framework,
@@ -7533,48 +7556,52 @@ const ReportCompliance = (() => {
     controls,
     profiles,
     family,
+    familyCode,
     csv,
     download,
+    workbook,
     explore,
     controlPreview
   };
 })();
+function ComplianceWorkbookButton({
+  workbook
+}) {
+  if (!workbook) return null;
+  return workbook.open ? /*#__PURE__*/React.createElement("button", {
+    className: "btn",
+    onClick: workbook.open
+  }, "Original workbook") : /*#__PURE__*/React.createElement("a", {
+    className: "btn",
+    download: workbook.file,
+    href: './' + encodeURIComponent(workbook.file)
+  }, "Original workbook");
+}
 function ComplianceWorkbook({
   data,
   row,
   onWorkbook
 }) {
-  const file = data.xlsxFileName;
-  const {
-    privateRun,
-    blocked
-  } = ReportDelivery.boundary({
-    data
-  });
-  const valid = !privateRun && !blocked && typeof file === 'string' && /^[^<>:"/\\|?*\x00-\x1f]+\.xlsx$/i.test(file);
+  const workbook = ReportCompliance.workbook(data, onWorkbook);
   const objectives = row?.scf?.assessmentObjectives;
   const base = row?.checkId?.replace(/\.\d+$/, '');
   return /*#__PURE__*/React.createElement("div", {
     className: "cmp-workbook"
-  }, onWorkbook ? /*#__PURE__*/React.createElement("button", {
-    className: "btn",
-    onClick: onWorkbook
-  }, "Original workbook") : valid && /*#__PURE__*/React.createElement("a", {
-    className: "btn",
-    download: file,
-    href: './' + encodeURIComponent(file)
-  }, "Original workbook"), /*#__PURE__*/React.createElement("small", {
+  }, /*#__PURE__*/React.createElement(ComplianceWorkbookButton, {
+    workbook: workbook
+  }), /*#__PURE__*/React.createElement("small", {
     className: "muted"
-  }, valid || onWorkbook ? /*#__PURE__*/React.createElement(React.Fragment, null, "See the ", /*#__PURE__*/React.createElement("strong", null, "Verification"), " worksheet for SCF objectives when available", base && /*#__PURE__*/React.createElement(React.Fragment, null, " · ", base), ".") : 'No companion workbook was linked to this report.'), Array.isArray(objectives) && objectives.length > 0 && /*#__PURE__*/React.createElement("details", null, /*#__PURE__*/React.createElement("summary", null, "SCF objectives (", objectives.length, ")"), objectives.map((obj, i) => /*#__PURE__*/React.createElement("p", {
+  }, workbook ? /*#__PURE__*/React.createElement(React.Fragment, null, "See the ", /*#__PURE__*/React.createElement("strong", null, "Verification"), " worksheet for SCF objectives when available", base && /*#__PURE__*/React.createElement(React.Fragment, null, " · ", base), ".") : 'No companion workbook was linked to this report.'), Array.isArray(objectives) && objectives.length > 0 && /*#__PURE__*/React.createElement("details", null, /*#__PURE__*/React.createElement("summary", null, "SCF objectives (", objectives.length, ")"), objectives.map((obj, i) => /*#__PURE__*/React.createElement("p", {
     key: i
   }, /*#__PURE__*/React.createElement("strong", null, obj.aoId), " ", obj.text))));
 }
-function ComplianceSource({
-  def
+function ComplianceAbout({
+  def,
+  workbook
 }) {
   return /*#__PURE__*/React.createElement("details", {
     className: "cmp-about"
-  }, /*#__PURE__*/React.createElement("summary", null, "About this framework"), /*#__PURE__*/React.createElement("p", null, /*#__PURE__*/React.createElement("strong", null, def.full || def.id), " · ", def.id), def.desc && /*#__PURE__*/React.createElement("p", null, def.desc), def.unlisted && /*#__PURE__*/React.createElement("p", null, "The report includes this mapping without a framework definition."), /^https?:\/\/\S+$/i.test(def.url) && /*#__PURE__*/React.createElement("p", null, /*#__PURE__*/React.createElement("a", {
+  }, /*#__PURE__*/React.createElement("summary", null, "About this framework and its pass rate"), /*#__PURE__*/React.createElement("p", null, /*#__PURE__*/React.createElement("strong", null, def.full || def.id), " · ", def.id), def.desc && /*#__PURE__*/React.createElement("p", null, def.desc), def.unlisted && /*#__PURE__*/React.createElement("p", null, "The report includes this mapping without a framework definition."), /*#__PURE__*/React.createElement("p", null, "The pass rate counts each pass, failure or warning once. Checks to review are left out of it. A check can appear on several rows when it maps to more than one control."), /*#__PURE__*/React.createElement("p", null, workbook ? /*#__PURE__*/React.createElement(React.Fragment, null, "The original workbook’s ", /*#__PURE__*/React.createElement("strong", null, "Verification"), " worksheet lists SCF objectives when available.") : 'No companion workbook was linked to this report.'), /^https?:\/\/\S+$/i.test(def.url) && /*#__PURE__*/React.createElement("p", null, /*#__PURE__*/React.createElement("a", {
     href: def.url,
     target: "_blank",
     rel: "noopener noreferrer"
@@ -7589,6 +7616,7 @@ function ComplianceDistribution({
   }, Object.entries(stats.counts).map(([status, count]) => count > 0 && /*#__PURE__*/React.createElement("span", {
     key: status,
     "data-tone": status,
+    title: count + ' ' + ReportModel.statusLabel(status),
     style: {
       flex: count
     }
@@ -7604,58 +7632,123 @@ function ComplianceRate({
   } = stats.observed;
   return /*#__PURE__*/React.createElement("span", {
     className: "cmp-rate"
-  }, /*#__PURE__*/React.createElement("strong", null, denominator ? percent + '%' : 'Unavailable'), /*#__PURE__*/React.createElement("small", {
+  }, /*#__PURE__*/React.createElement("strong", null, denominator ? percent + '%' : '—'), /*#__PURE__*/React.createElement("small", {
     className: "muted"
   }, denominator ? numerator + ' of ' + denominator + ' passed' : 'No scored checks'));
 }
+function ComplianceHead({
+  name,
+  pick
+}) {
+  return /*#__PURE__*/React.createElement("div", {
+    className: 'cmp-grid cmp-head' + (pick ? ' cmp-pickable' : ''),
+    "aria-hidden": "true"
+  }, pick && /*#__PURE__*/React.createElement("span", null), /*#__PURE__*/React.createElement("span", null, name), /*#__PURE__*/React.createElement("span", null, "Checks"), /*#__PURE__*/React.createElement("span", null, "Failed"), /*#__PURE__*/React.createElement("span", null, "To review"), /*#__PURE__*/React.createElement("span", null, "Pass rate"));
+}
+
+// Families, controls and frameworks share one row, so the two tabs read the same way.
+function ComplianceRow({
+  name,
+  heading,
+  note,
+  stats,
+  open,
+  browse,
+  pick
+}) {
+  return /*#__PURE__*/React.createElement("div", {
+    className: 'cmp-grid' + (pick ? ' cmp-pickable' : ''),
+    "data-picked": pick?.checked || undefined
+  }, pick && /*#__PURE__*/React.createElement("label", {
+    className: "cmp-tick"
+  }, /*#__PURE__*/React.createElement("input", {
+    type: "checkbox",
+    checked: pick.checked,
+    onChange: pick.toggle,
+    "aria-label": 'Select ' + heading
+  })), /*#__PURE__*/React.createElement("button", {
+    className: "cmp-link cmp-name",
+    onClick: open
+  }, /*#__PURE__*/React.createElement("span", null, name), note && /*#__PURE__*/React.createElement("small", {
+    className: "muted"
+  }, note)), [['', stats.total, 'checks'], ['Fail', stats.counts.Fail, 'failed'], ['Review', stats.counts.Review, 'to review']].map(([status, count, unit]) => /*#__PURE__*/React.createElement("button", {
+    key: unit,
+    className: "cmp-link cmp-count",
+    disabled: !count,
+    "aria-label": heading + ' · ' + count + ' ' + unit,
+    onClick: () => browse(status)
+  }, count, /*#__PURE__*/React.createElement("span", {
+    className: "cmp-narrow"
+  }, " ", unit))), /*#__PURE__*/React.createElement("div", {
+    className: "cmp-chart"
+  }, /*#__PURE__*/React.createElement(ComplianceDistribution, {
+    stats: stats
+  }), /*#__PURE__*/React.createElement(ComplianceRate, {
+    stats: stats
+  })));
+}
 function ComplianceSummary({
   scope,
-  navigate
+  navigate,
+  children,
+  actions
 }) {
   const {
     def,
     rows,
-    stats,
-    mappingCount
+    stats
   } = scope;
   const label = def.full || def.id;
-  return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
-    className: "card cmp-summary"
+  const browse = status => ReportCompliance.explore(navigate, status ? rows.filter(row => row.status === status) : rows, label + (status ? ' · ' + ReportModel.statusLabel(status) : ''), def.id);
+  return /*#__PURE__*/React.createElement("div", {
+    className: "card cmp-overview"
+  }, actions, /*#__PURE__*/React.createElement("div", {
+    className: "cmp-summary"
   }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
     className: "eyebrow"
-  }, "Mapped pass rate"), /*#__PURE__*/React.createElement(ComplianceRate, {
+  }, "Pass rate"), /*#__PURE__*/React.createElement(ComplianceRate, {
     stats: stats
   })), /*#__PURE__*/React.createElement("div", {
     className: "cmp-breakdown"
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "cmp-row"
-  }, /*#__PURE__*/React.createElement("button", {
-    className: "cmp-link",
-    disabled: !rows.length,
-    onClick: () => ReportCompliance.explore(navigate, rows, label, def.id)
-  }, rows.length, " mapped ", rows.length === 1 ? 'check' : 'checks'), /*#__PURE__*/React.createElement("span", {
-    className: "muted",
-    "aria-live": "polite"
-  }, mappingCount, " mapping ", mappingCount === 1 ? 'row' : 'rows'), /*#__PURE__*/React.createElement("button", {
-    className: "cmp-link",
-    disabled: !rows.length,
-    onClick: () => ReportCompliance.download(ReportCompliance.mappingRows(scope), 'Assessment-Mappings.csv')
-  }, "Export mappings")), /*#__PURE__*/React.createElement(ComplianceDistribution, {
+  }, /*#__PURE__*/React.createElement(ComplianceDistribution, {
     stats: stats
   }), /*#__PURE__*/React.createElement("div", {
-    className: "cmp-row"
+    className: "cmp-legend"
   }, Object.entries(stats.counts).map(([status, count]) => count > 0 && /*#__PURE__*/React.createElement("button", {
     key: status,
     className: "cmp-link",
-    onClick: () => ReportCompliance.explore(navigate, rows.filter(row => row.status === status), label + ' · ' + ReportModel.statusLabel(status), def.id)
+    onClick: () => browse(status)
   }, /*#__PURE__*/React.createElement("span", {
     className: "cmp-dot",
     "data-tone": status
-  }), count, " ", ReportModel.statusLabel(status)))))), /*#__PURE__*/React.createElement("p", {
-    className: "cmp-hint muted"
-  }, "The pass rate counts each pass, failure or warning once. A check can appear on several rows when it maps to multiple controls."), /*#__PURE__*/React.createElement(ComplianceSource, {
-    def: def
-  }));
+  }), count, " ", ReportModel.statusLabel(status))), /*#__PURE__*/React.createElement("button", {
+    className: "cmp-link cmp-all",
+    disabled: !rows.length,
+    onClick: () => browse()
+  }, "View all ", rows.length, " ", rows.length === 1 ? 'check' : 'checks')))), children);
+}
+function ComplianceProfiles({
+  totals,
+  selected,
+  update
+}) {
+  return /*#__PURE__*/React.createElement("div", {
+    className: "cmp-profiles",
+    role: "group",
+    "aria-label": "Profiles"
+  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("h3", null, "Profiles"), /*#__PURE__*/React.createElement("small", {
+    className: "muted"
+  }, selected.length ? 'Checks in any selected profile' : 'All profiles')), /*#__PURE__*/React.createElement("div", {
+    className: "cmp-tiles"
+  }, [...totals].map(([key, count]) => /*#__PURE__*/React.createElement("button", {
+    key: key,
+    className: "cmp-tile",
+    disabled: !count,
+    "aria-pressed": selected.includes(key),
+    onClick: () => update({
+      selected: selected.includes(key) ? selected.filter(k => k !== key) : [...selected, key]
+    })
+  }, /*#__PURE__*/React.createElement("span", null, key), ' ', /*#__PURE__*/React.createElement("strong", null, count)))));
 }
 function ComplianceTable({
   scope,
@@ -7666,57 +7759,39 @@ function ComplianceTable({
   const perPage = 24;
   const total = Math.ceil(scope.buckets.length / perPage);
   const index = Math.max(0, Math.min(total - 1, page || 0));
-  const title = scope.mode === 'controls' ? 'Control ID' : 'Family';
+  const {
+    def,
+    mode
+  } = scope;
   if (!scope.buckets.length) return /*#__PURE__*/React.createElement("p", {
     className: "card",
     role: "status"
   }, scope.query || scope.selected.length ? 'No mappings match the current filters.' : 'No checks map to this framework in the report.');
   return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
     className: "card cmp-list"
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "cmp-grid cmp-head",
-    "aria-hidden": "true"
-  }, /*#__PURE__*/React.createElement("span", null, title), /*#__PURE__*/React.createElement("span", null, "Checks"), /*#__PURE__*/React.createElement("span", null, "Failed"), /*#__PURE__*/React.createElement("span", null, "Review"), /*#__PURE__*/React.createElement("span", null, "Pass rate")), scope.buckets.slice(index * perPage, (index + 1) * perPage).map(({
+  }, /*#__PURE__*/React.createElement(ComplianceHead, {
+    name: mode === 'controls' ? 'Control' : 'Family'
+  }), scope.buckets.slice(index * perPage, (index + 1) * perPage).map(({
     key,
     label,
     rows,
     stats
   }) => {
-    const heading = key && key !== label ? label + ' · ' + key : label;
-    const browse = status => ReportCompliance.explore(navigate, status ? rows.filter(row => row.status === status) : rows, [scope.def.full || scope.def.id, heading, status].filter(Boolean).join(' · '), scope.def.id, scope.mode === 'controls' ? key : undefined);
-    return /*#__PURE__*/React.createElement("div", {
-      className: "cmp-grid",
-      key: key
-    }, /*#__PURE__*/React.createElement("button", {
-      className: "cmp-link cmp-name",
-      onClick: () => browse()
-    }, label, key && key !== label && /*#__PURE__*/React.createElement("small", {
-      className: "muted"
-    }, key)), /*#__PURE__*/React.createElement("button", {
-      className: "cmp-link",
-      "aria-label": heading + ' · ' + rows.length + ' checks',
-      onClick: () => browse()
-    }, rows.length, /*#__PURE__*/React.createElement("span", {
-      className: "cmp-narrow"
-    }, " checks")), ['Fail', 'Review'].map(status => {
-      const count = stats.counts[status];
-      const name = status === 'Fail' ? 'failed' : 'to review';
-      return /*#__PURE__*/React.createElement("button", {
-        key: status,
-        className: "cmp-link",
-        disabled: !count,
-        "aria-label": heading + ' · ' + count + ' ' + name,
-        onClick: () => browse(status)
-      }, count, /*#__PURE__*/React.createElement("span", {
-        className: "cmp-narrow"
-      }, " ", name));
-    }), /*#__PURE__*/React.createElement("div", {
-      className: "cmp-chart"
-    }, /*#__PURE__*/React.createElement(ComplianceDistribution, {
-      stats: stats
-    }), /*#__PURE__*/React.createElement(ComplianceRate, {
-      stats: stats
-    })));
+    // A bare section number under a name reads like a count, so say what it is.
+    const code = mode === 'controls' ? '' : ReportCompliance.familyCode(def, key);
+    const name = code && key === label ? code : label;
+    const note = code && key !== label ? code : '';
+    const heading = note ? label + ' · ' + note : name;
+    const browse = status => ReportCompliance.explore(navigate, status ? rows.filter(row => row.status === status) : rows, [def.full || def.id, heading, status && ReportModel.statusLabel(status)].filter(Boolean).join(' · '), def.id, mode === 'controls' ? key : undefined);
+    return /*#__PURE__*/React.createElement(ComplianceRow, {
+      key: key,
+      name,
+      heading,
+      note,
+      stats,
+      browse,
+      open: () => browse()
+    });
   })), total > 1 && /*#__PURE__*/React.createElement("div", {
     className: "cmp-row"
   }, /*#__PURE__*/React.createElement("button", {
@@ -7735,101 +7810,106 @@ function ComplianceTable({
     })
   }, "Next")));
 }
+function ComplianceSegments({
+  label,
+  items,
+  value,
+  choose
+}) {
+  return /*#__PURE__*/React.createElement("div", {
+    className: "cmp-segments",
+    role: "group",
+    "aria-label": label
+  }, items.map(([key, name, count]) => /*#__PURE__*/React.createElement("button", {
+    key: key,
+    "aria-pressed": value === key,
+    disabled: count === 0,
+    onClick: () => choose(key)
+  }, name, count != null && /*#__PURE__*/React.createElement("strong", null, " ", count))));
+}
+
+// Every framework is listed, so there is no comparison to set up first. Ticking
+// rows only narrows the table to the ones the reader wants side by side.
 function ComplianceComparison({
   index,
-  visible,
+  picked,
+  only,
+  sort,
   focus,
-  add,
-  remove,
+  update,
   navigate
 }) {
-  const [sort, setSort] = React.useState('rate');
-  const [adding, setAdding] = React.useState(false);
-  const entries = visible.map(id => ({
+  const rates = entry => entry.stats.observed.percent ?? -1;
+  const all = [...index.defs].map(([id, def]) => ({
     id,
-    label: index.defs.get(id).full || id,
+    label: def.full || id,
     stats: index.summary(id)
   }));
-  entries.sort((a, b) => {
-    if (sort === 'name') return a.label.localeCompare(b.label);
-    if (sort === 'gaps') return b.stats.counts.Fail - a.stats.counts.Fail;
-    if (sort === 'count') return b.stats.total - a.stats.total;
-    return (b.stats.observed.percent ?? -1) - (a.stats.observed.percent ?? -1);
-  });
-  const available = [...index.defs].filter(([key]) => !visible.includes(key));
-  return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
-    className: "cmp-row"
-  }, /*#__PURE__*/React.createElement("h2", null, "Compare frameworks"), /*#__PURE__*/React.createElement("label", null, "Sort by ", /*#__PURE__*/React.createElement("select", {
+  const narrowed = only && picked.length > 0;
+  const entries = narrowed ? all.filter(entry => picked.includes(entry.id)) : all;
+  entries.sort((a, b) => (sort === 'name' ? 0 : sort === 'gaps' ? b.stats.counts.Fail - a.stats.counts.Fail : sort === 'count' ? b.stats.total - a.stats.total : sort === 'lowest' ? !a.stats.observed.denominator - !b.stats.observed.denominator || rates(a) - rates(b) : rates(b) - rates(a)) || a.label.localeCompare(b.label));
+  return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("p", {
+    className: "muted"
+  }, "Every framework in this report, across all profiles. Tick the ones to see side by side, then choose Selected. Each covers different checks, so pass rates do not measure equal risk."), /*#__PURE__*/React.createElement("div", {
+    className: "cmp-row cmp-toolbar"
+  }, /*#__PURE__*/React.createElement(ComplianceSegments, {
+    label: "Frameworks shown",
+    value: narrowed ? 'selected' : 'all',
+    items: [['all', 'All frameworks', all.length], ['selected', 'Selected', picked.length]],
+    choose: key => update({
+      only: key === 'selected'
+    })
+  }), picked.length > 0 && /*#__PURE__*/React.createElement("button", {
+    className: "cmp-link",
+    onClick: () => update({
+      picked: [],
+      only: false
+    })
+  }, "Clear selection"), /*#__PURE__*/React.createElement("label", {
+    className: "cmp-sort"
+  }, "Sort by ", /*#__PURE__*/React.createElement("select", {
     value: sort,
-    onChange: e => setSort(e.target.value)
+    onChange: e => update({
+      sort: e.target.value
+    })
   }, /*#__PURE__*/React.createElement("option", {
     value: "rate"
-  }, "Pass rate"), /*#__PURE__*/React.createElement("option", {
+  }, "Highest pass rate"), /*#__PURE__*/React.createElement("option", {
+    value: "lowest"
+  }, "Lowest pass rate"), /*#__PURE__*/React.createElement("option", {
     value: "gaps"
-  }, "Failed checks"), /*#__PURE__*/React.createElement("option", {
+  }, "Most failed checks"), /*#__PURE__*/React.createElement("option", {
     value: "count"
-  }, "Mapped checks"), /*#__PURE__*/React.createElement("option", {
+  }, "Most checks"), /*#__PURE__*/React.createElement("option", {
     value: "name"
-  }, "Name")))), /*#__PURE__*/React.createElement("p", {
-    className: "muted"
-  }, "Comparison includes all profiles. Each standard covers a different set of checks. Pass rates do not measure equivalent risk."), !entries.length && /*#__PURE__*/React.createElement("p", {
-    role: "status"
-  }, "No frameworks in the comparison. Add one to start comparing."), entries.length > 0 && /*#__PURE__*/React.createElement("div", {
+  }, "Name")))), /*#__PURE__*/React.createElement("div", {
     className: "card cmp-list"
-  }, entries.map(({
+  }, /*#__PURE__*/React.createElement(ComplianceHead, {
+    name: "Framework",
+    pick: true
+  }), entries.map(({
     id,
     label,
     stats
-  }) => /*#__PURE__*/React.createElement("div", {
-    key: id,
-    className: "cmp-compare"
-  }, /*#__PURE__*/React.createElement("button", {
-    className: "cmp-link cmp-name",
-    onClick: () => focus(id)
-  }, label), /*#__PURE__*/React.createElement("div", {
-    className: "cmp-chart"
-  }, /*#__PURE__*/React.createElement("span", {
-    className: "cmp-bar",
-    "aria-hidden": "true"
-  }, /*#__PURE__*/React.createElement("span", {
-    "data-tone": "Pass",
-    style: {
-      width: (stats.observed.percent ?? 0) + '%'
-    }
-  })), /*#__PURE__*/React.createElement(ComplianceRate, {
-    stats: stats
-  })), /*#__PURE__*/React.createElement("button", {
-    className: "cmp-link",
-    disabled: !stats.total,
-    onClick: () => ReportCompliance.explore(navigate, index.mappings(id).entries.map(entry => entry.row), label, id)
-  }, stats.total, " checks"), /*#__PURE__*/React.createElement("button", {
-    className: "cmp-link",
-    disabled: !stats.counts.Fail,
-    onClick: () => ReportCompliance.explore(navigate, index.mappings(id).entries.filter(entry => entry.row.status === 'Fail').map(entry => entry.row), label + ' · Fail', id)
-  }, stats.counts.Fail, " failed"), /*#__PURE__*/React.createElement("button", {
-    className: "cmp-link",
-    "aria-label": 'Remove ' + label,
-    onClick: () => remove(id)
-  }, "Remove")))), available.length > 0 && (adding || !entries.length ? /*#__PURE__*/React.createElement("div", {
-    className: "card cmp-add",
-    role: "group",
-    "aria-label": "Add frameworks to the comparison"
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "cmp-row"
-  }, /*#__PURE__*/React.createElement("strong", null, "Add frameworks"), entries.length > 0 && /*#__PURE__*/React.createElement("button", {
-    className: "cmp-link",
-    onClick: () => setAdding(false)
-  }, "Done")), /*#__PURE__*/React.createElement("div", {
-    className: "cmp-picker"
-  }, available.map(([key, item]) => /*#__PURE__*/React.createElement("button", {
-    key: key,
-    className: "cmp-link",
-    "aria-label": 'Add ' + (item.full || key),
-    onClick: () => add(key)
-  }, "+ ", item.full || key)))) : /*#__PURE__*/React.createElement("button", {
-    className: "btn cmp-add-open",
-    onClick: () => setAdding(true)
-  }, "+ Add framework")));
+  }) => {
+    const checked = picked.includes(id);
+    const next = checked ? picked.filter(key => key !== id) : [...picked, id];
+    return /*#__PURE__*/React.createElement(ComplianceRow, {
+      key: id,
+      stats,
+      name: label,
+      heading: label,
+      open: () => focus(id),
+      pick: {
+        checked,
+        toggle: () => update({
+          picked: next,
+          only: only && next.length > 0
+        })
+      },
+      browse: status => ReportCompliance.explore(navigate, index.mappings(id).entries.map(entry => entry.row).filter(row => !status || row.status === status), label + (status ? ' · ' + ReportModel.statusLabel(status) : ''), id)
+    });
+  })));
 }
 function ComplianceHandoff({
   model,
@@ -7894,12 +7974,14 @@ function CompliancePage({
     initial
   } = index;
   const scope = route.scope || {};
-  const ids = [...defs.keys()];
-  const visible = Array.isArray(scope.visible) ? ids.filter(id => scope.visible.includes(id)) : [initial].filter(Boolean);
-  const id = visible.includes(scope.id) ? scope.id : visible[0];
-  const mode = scope.mode || 'families';
+  const id = defs.has(scope.id) ? scope.id : initial;
+  const def = defs.get(id);
+  const compare = scope.mode === 'compare';
+  const mode = scope.mode === 'controls' || scope.mode === 'handoff' && id === 'cmmc' ? scope.mode : 'families';
+  const handoff = mode === 'handoff';
   const selected = scope.selected || [];
   const query = scope.query || '';
+  const picked = [].concat(scope.picked || []).filter(key => defs.has(key));
   const update = patch => navigate('compliance', {
     scope: {
       ...scope,
@@ -7907,146 +7989,99 @@ function CompliancePage({
       ...patch
     }
   }, true);
-  const resetView = {
+  // Filters belong to one framework. The view, and any comparison, carry over.
+  const pick = value => update({
+    id: value,
+    selected: [],
+    query: '',
+    mode: value !== 'cmmc' && handoff ? 'families' : mode
+  });
+  const focus = value => update({
+    id: value,
     selected: [],
     query: '',
     mode: 'families'
-  };
-  const compare = mode === 'compare';
-  const include = value => visible.includes(value) ? visible : [...visible, value];
-  // Opening a framework from the comparison drills into its families.
-  const focus = value => update({
-    ...resetView,
-    id: value,
-    visible: include(value)
   });
-  // The Framework picker keeps the current tab; only the CMMC handoff is framework-specific.
-  const pick = value => update({
-    selected: [],
-    query: '',
-    id: value,
-    visible: include(value),
-    mode: mode === 'handoff' && value !== 'cmmc' ? 'families' : mode
-  });
-  // Changing the comparison set never leaves the Compare frameworks tab.
-  const setVisible = next => update({
-    visible: next,
-    ...(next.includes(id) ? {} : {
-      ...resetView,
-      id: next[0],
-      mode: compare ? 'compare' : 'families'
-    })
-  });
-  const add = value => setVisible(include(value));
-  const remove = value => setVisible(visible.filter(k => k !== value));
-  const handoff = mode === 'handoff' && id === 'cmmc';
-  const view = React.useMemo(() => id && !compare && !handoff ? ReportCompliance.project(model, {
+  const project = !compare && id;
+  // The overview describes the framework and its profiles. The search narrows only the table and its export.
+  const overall = React.useMemo(() => project ? ReportCompliance.project(model, {
+    id,
+    selected
+  }) : null, [model, project, id, scope.selected]);
+  const view = React.useMemo(() => project && !handoff ? ReportCompliance.project(model, {
     id,
     selected,
     mode,
     query
-  }) : null, [model, id, scope.selected, mode, query, compare, handoff]);
-  const def = defs.get(id);
-  const tabs = [['families', 'By family'], ['controls', 'Control IDs'], ['compare', 'Compare frameworks'], ...(id === 'cmmc' ? [['handoff', 'CMMC handoff']] : [])];
+  }) : null, [model, project, id, scope.selected, mode, query, handoff]);
+  const workbook = ReportCompliance.workbook(model.data, onWorkbook);
+  const unit = mode === 'controls' ? ['control', 'controls'] : ['family', 'families'];
   return /*#__PURE__*/React.createElement("section", {
     className: "cmp",
     "aria-label": "Compliance"
-  }, /*#__PURE__*/React.createElement("header", {
-    className: "cmp-row"
-  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("h1", null, "Compliance"), /*#__PURE__*/React.createElement("p", {
+  }, /*#__PURE__*/React.createElement("header", null, /*#__PURE__*/React.createElement("h1", null, "Compliance"), /*#__PURE__*/React.createElement("p", {
     className: "muted"
-  }, "Review evidence mapped to each standard. Mappings support audit preparation and do not establish compliance.")), /*#__PURE__*/React.createElement(ComplianceWorkbook, {
-    data: model.data,
-    onWorkbook: onWorkbook
-  })), !ids.length ? /*#__PURE__*/React.createElement("p", {
+  }, "Review evidence mapped to each standard. Mappings support audit preparation and do not establish compliance.")), !defs.size ? /*#__PURE__*/React.createElement("p", {
     className: "card"
   }, "This report contains no framework definitions or mappings.") : /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
-    className: "cmp-row"
-  }, /*#__PURE__*/React.createElement("label", {
-    className: "cmp-pick"
-  }, "Framework", /*#__PURE__*/React.createElement("select", {
-    onChange: e => pick(e.target.value),
-    value: id || ''
-  }, !id && /*#__PURE__*/React.createElement("option", {
-    value: "",
-    disabled: true
-  }, "Choose a framework"), [...defs].map(([key, item]) => /*#__PURE__*/React.createElement("option", {
-    key: key,
-    value: key
-  }, item.full || key)))), /*#__PURE__*/React.createElement("button", {
-    className: "btn",
-    onClick: () => navigate('compliance', {
-      scope: {}
-    }, true)
-  }, "Reset"), /*#__PURE__*/React.createElement("details", {
-    className: "cmp-manage"
-  }, /*#__PURE__*/React.createElement("summary", null, "Manage comparison · ", visible.length, " of ", ids.length, " selected"), /*#__PURE__*/React.createElement("div", {
-    className: "cmp-row"
+    className: "tabs",
+    role: "group",
+    "aria-label": "Compliance view"
   }, /*#__PURE__*/React.createElement("button", {
-    className: "btn",
-    onClick: () => setVisible(ids)
-  }, "Select all"), /*#__PURE__*/React.createElement("button", {
-    className: "btn",
-    onClick: () => setVisible([])
-  }, "Clear selection"), /*#__PURE__*/React.createElement("button", {
-    className: "btn",
-    disabled: !id,
+    "aria-pressed": !compare,
+    onClick: () => compare && update({
+      mode: 'families'
+    })
+  }, "By framework"), /*#__PURE__*/React.createElement("button", {
+    "aria-pressed": compare,
     onClick: () => update({
       mode: 'compare'
     })
-  }, "Compare selected")), /*#__PURE__*/React.createElement("div", {
-    className: "cmp-picker"
-  }, [...defs].map(([key, item]) => /*#__PURE__*/React.createElement("label", {
-    key: key
-  }, /*#__PURE__*/React.createElement("input", {
-    type: "checkbox",
-    checked: visible.includes(key),
-    onChange: e => e.target.checked ? setVisible([...visible, key]) : remove(key)
-  }), item.full || key))))), !def && !compare ? /*#__PURE__*/React.createElement("p", {
-    role: "status"
-  }, "Choose a framework or reset to the default selection.") : /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
-    className: "cmp-row cmp-tabs",
-    role: "group",
-    "aria-label": "Compliance view"
-  }, tabs.map(([key, name]) => /*#__PURE__*/React.createElement("button", {
-    key: key,
-    className: "cmp-link",
-    "aria-pressed": mode === key,
-    onClick: () => update({
+  }, "Compare frameworks")), compare ? /*#__PURE__*/React.createElement(ComplianceComparison, {
+    index,
+    picked,
+    focus,
+    update,
+    navigate,
+    only: !!scope.only,
+    sort: scope.sort || 'rate'
+  }) : /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement(ComplianceSummary, {
+    scope: overall,
+    navigate: navigate,
+    actions: /*#__PURE__*/React.createElement("div", {
+      className: "cmp-top"
+    }, /*#__PURE__*/React.createElement("label", {
+      className: "cmp-pick"
+    }, "Framework", /*#__PURE__*/React.createElement("select", {
+      onChange: e => pick(e.target.value),
+      value: id
+    }, [...defs].map(([key, item]) => /*#__PURE__*/React.createElement("option", {
+      key: key,
+      value: key
+    }, item.full || key)))), /*#__PURE__*/React.createElement(ComplianceWorkbookButton, {
+      workbook: workbook
+    }))
+  }, overall.totals.size > 0 && /*#__PURE__*/React.createElement(ComplianceProfiles, {
+    totals: overall.totals,
+    selected,
+    update
+  }), /*#__PURE__*/React.createElement(ComplianceAbout, {
+    def: def,
+    workbook: workbook
+  })), /*#__PURE__*/React.createElement("div", {
+    className: "cmp-row cmp-toolbar"
+  }, /*#__PURE__*/React.createElement(ComplianceSegments, {
+    label: "Group results by",
+    value: mode,
+    choose: key => update({
       mode: key,
       query: ''
-    })
-  }, name))), compare ? /*#__PURE__*/React.createElement(ComplianceComparison, {
-    index,
-    visible,
-    focus,
-    add,
-    remove,
-    navigate
-  }) : handoff ? /*#__PURE__*/React.createElement(ComplianceHandoff, {
-    model,
-    navigate
-  }) : /*#__PURE__*/React.createElement(React.Fragment, null, view.totals.size > 0 && /*#__PURE__*/React.createElement("details", {
-    className: "cmp-about",
-    open: selected.length > 0 || undefined
-  }, /*#__PURE__*/React.createElement("summary", null, "Profiles · ", selected.length ? selected.join(', ') : 'All profiles'), /*#__PURE__*/React.createElement("p", {
-    className: "muted"
-  }, "Includes any selected profile. Counts show all checks with that designation. Profiles may overlap."), /*#__PURE__*/React.createElement("div", {
-    className: "cmp-row"
-  }, [...view.totals].map(([key, count]) => /*#__PURE__*/React.createElement("button", {
-    key: key,
-    className: "btn",
-    disabled: !count,
-    "aria-pressed": selected.includes(key),
-    onClick: () => update({
-      selected: selected.includes(key) ? selected.filter(k => k !== key) : [...selected, key]
-    })
-  }, key, " · ", count)))), /*#__PURE__*/React.createElement("div", {
-    className: "cmp-row"
-  }, /*#__PURE__*/React.createElement("input", {
+    }),
+    items: [['families', 'Families'], ['controls', 'Controls'], ...(id === 'cmmc' ? [['handoff', 'CMMC handoff']] : [])]
+  }), view && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("input", {
     type: "search",
     value: query,
-    placeholder: mode === 'controls' ? 'Find a control ID' : 'Find a family',
+    placeholder: mode === 'controls' ? 'Find a control' : 'Find a family',
     "aria-label": "Filter mappings",
     onChange: e => update({
       query: e.target.value
@@ -8057,18 +8092,22 @@ function CompliancePage({
       selected: [],
       query: ''
     })
-  }, "Clear filters"), view.stats.counts.Fail > 0 && /*#__PURE__*/React.createElement("button", {
-    className: "cmp-link",
-    onClick: () => ReportCompliance.explore(navigate, view.rows.filter(row => row.status === 'Fail'), (def.full || id) + ' · Fail', id)
-  }, "View gaps · ", view.stats.counts.Fail, " failed")), /*#__PURE__*/React.createElement(ComplianceSummary, {
-    scope: view,
-    navigate: navigate
-  }), /*#__PURE__*/React.createElement(ComplianceTable, {
+  }, "Clear filters"), /*#__PURE__*/React.createElement("span", {
+    className: "muted cmp-tally",
+    "aria-live": "polite"
+  }, view.buckets.length, " ", unit[+(view.buckets.length !== 1)]), /*#__PURE__*/React.createElement("button", {
+    className: "btn",
+    disabled: !view.rows.length,
+    onClick: () => ReportCompliance.download(ReportCompliance.mappingRows(view), 'Assessment-Mappings.csv')
+  }, "Export mappings"))), handoff ? /*#__PURE__*/React.createElement(ComplianceHandoff, {
+    model,
+    navigate
+  }) : /*#__PURE__*/React.createElement(ComplianceTable, {
     scope: view,
     navigate,
     page: scope.page,
     update
-  })))));
+  }))));
 }
 function ComplianceCodes({
   model,
@@ -8122,8 +8161,7 @@ function FindingMappings({
       className: "cmp-link cmp-name",
       onClick: () => navigate('compliance', {
         scope: {
-          id,
-          visible: [id]
+          id
         }
       })
     }, def?.full || id), profiles.length > 0 && /*#__PURE__*/React.createElement("p", null, "Profiles · ", profiles.join(', ')), !codes.length ? /*#__PURE__*/React.createElement("small", {

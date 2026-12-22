@@ -50,7 +50,7 @@ function BriefScores({model, stats, inspect, navigate, route, showCard}) {
       {quick.length > 0 && <p>If {quick.length === 1 ? 'the quick win' : 'all ' + quick.length + ' quick wins'} passed, the pass rate would be {Math.round(100*(ratio.numerator+quick.length)/ratio.denominator)}%.</p>}
       {rows.length > 0 && <div className="flex">
         <button className="shell-link" onClick={() => inspect('Framework results',rows)}>View mapped checks</button>
-        <button className="shell-link" onClick={() => navigate('compliance',{scope:{id,visible:[id]}})}>Open framework</button>
+        <button className="shell-link" onClick={() => navigate('compliance',{scope:{id}})}>Open framework</button>
       </div>}
     </div>}
     {showCard('posture-score-card') && <SecureScorePanel scores={data.score || []}/>}
