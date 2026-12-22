@@ -117,6 +117,40 @@ Describe 'Export-SharePointReviewRows' {
         $third[0].SiteId | Should -Be 'site5'
     }
 
+    It 'names each site whose grants went to a private file, once, without counting other records' {
+        $state.Summary = 'Three eligible sites inspected.'
+        & {
+            foreach ($id in 'kept','split','split','split','split','moved') {
+                [pscustomobject]@{Kind='Grant'; TenantId='tenant'; SiteId=$id; Status='Observed'}
+            }
+            [pscustomobject]@{Kind='Coverage'; SiteId='kept'; Status='CallerLimited'}
+        } | Export-SharePointReviewRows @rowExport -Automatic -RowLimit 2
+        $rows = @(Import-Csv -LiteralPath $primary)
+        $state.Count | Should -Be $rows.Count
+        $state.Overflow | Should -Be 5
+        $notes = @($rows | Where-Object Source -EQ 'Report limit')
+        $notes.SiteId | Should -Be @('split','moved')
+        $notes.Kind | Should -Be @('Coverage','Coverage')
+        $notes.Status | Should -Be @('Partial','Partial')
+        $notes[0].Reason | Should -Match '^3 permission records'
+        $notes[0].NextStep | Should -Match '_SharePoint-Review-000002.csv to _SharePoint-Review-000003.csv'
+        $notes[1].NextStep | Should -Match 'Filter _SharePoint-Review-000003.csv in'
+        $rows[-1].Source | Should -Be 'Site scan'
+    }
+
+    It 'keeps the site notices within the file size limit and always writes the closing record' {
+        $state.Summary = 'Many eligible sites inspected.'
+        1..200 | ForEach-Object { [pscustomobject]@{Kind='Grant'; SiteId="site$_"; Status='Observed'} } |
+            Export-SharePointReviewRows @rowExport -Automatic -RowLimit 1 -ByteLimit 8192
+        $rows = @(Import-Csv -LiteralPath $primary)
+        (Get-Item -LiteralPath $primary).Length | Should -BeLessThan 8192
+        $state.Count | Should -Be $rows.Count
+        $rows.Count | Should -BeGreaterThan 2
+        $rows.Count | Should -BeLessThan 200
+        $rows[-1].Source | Should -Be 'Site scan'
+        $rows[-1].Reason | Should -Match '199 additional records'
+    }
+
     It 'uses UTF-8 byte counts including quotes and multiline fields for every file' {
         $text = ('雪"' * 480) + [Environment]::NewLine + 'tail'
         1..3 | ForEach-Object { [pscustomobject]@{Kind='Coverage'; Reason=$text} } |

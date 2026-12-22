@@ -258,6 +258,54 @@ Describe 'SharePoint review baseline' {
         $changes.Status | Should -Contain CoverageChanged
     }
 
+    It 'compares fully read libraries when <which> cut short elsewhere' -ForEach @(
+        @{which='the earlier review was'; partial=@('Partial','Complete')}
+        @{which='the later review was'; partial=@('Complete','Partial')}
+        @{which='both reviews were'; partial=@('Partial','Partial')}
+    ) {
+        $other = "example.sharepoint.com,$([guid]::NewGuid()),$web"
+        function New-LibraryRead([string]$Site,[string]$Library,[object[]]$Grants,[string]$Status,[string]$When) {
+            $coverage = New-TestGrant '' 'Read' $When
+            $coverage.Kind='Coverage'; $coverage.ScopeType='Library'; $coverage.Status=$Status
+            foreach ($row in @($Grants) + $coverage) {
+                $row.SiteId=$Site; $row.LibraryId=$Library; $row.Source='GraphDrivePermissions'
+                $row.ReportType='DrivePermissions'; $row
+            }
+        }
+        $script:compareParams.SummaryResults[0].Status = $partial[0]
+        Write-TestReview -Rows @(
+            New-LibraryRead $site 'full' @((New-TestGrant 'kept'),(New-TestGrant 'lowered' 'Edit'),(New-TestGrant 'gone')) CallerLimited $older
+            New-LibraryRead $other 'capped' @((New-TestGrant 'unsure')) Capped $older
+        )
+        Save-SharePointReviewBaseline @script:compareParams
+        $script:compareParams.SummaryResults[0].Status = $partial[1]
+        $new = $script:freshObservation
+        Write-TestReview -Rows @(
+            New-LibraryRead $site 'full' @((New-TestGrant 'kept' 'Read' $new),(New-TestGrant 'lowered' 'Read' $new),(New-TestGrant 'added' 'Read' $new)) CallerLimited $new
+            New-LibraryRead $other 'capped' @((New-TestGrant 'unsure' 'Edit' $new)) Capped $new
+        )
+        $changes = @(Compare-SharePointReviewBaseline @script:compareParams)
+        $changes.Count | Should -Be 5
+        $seen = @($changes | Where-Object SiteId -EQ $collection)
+        @($seen | Where-Object Status -EQ Persistent).Count | Should -Be 1
+        $narrowed = @($seen | Where-Object Status -EQ Narrowed)
+        $narrowed.Count | Should -Be 1
+        $narrowed[0].Reason | Should -Match 'other paths can be missing'
+        # One review cannot show that access is new or gone.
+        @($seen | Where-Object Status -EQ CoverageChanged).Count | Should -Be 2
+        @($changes | Where-Object SiteId -NE $collection).Status | Should -Be 'CoverageChanged'
+    }
+
+    It 'does not compare a grant from a source that was itself cut short' {
+        $row = New-TestGrant 'grant-a'
+        $row.Capped = 'True'
+        Write-TestReview -Rows @($row)
+        Save-SharePointReviewBaseline @script:compareParams
+        $row.ObservedAtUtc = $row.GeneratedUtc = $script:freshObservation
+        Write-TestReview -Rows @($row)
+        (Compare-SharePointReviewBaseline @script:compareParams).Status | Should -Be 'CoverageChanged'
+    }
+
     It 'does not compare unknown parent assignments as verified direct routes' {
         Save-SharePointReviewBaseline @script:compareParams
         $current = New-TestGrant '' 'Read' $script:freshObservation

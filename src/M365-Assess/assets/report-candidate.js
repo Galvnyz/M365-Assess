@@ -14634,7 +14634,7 @@ function SpoSite({
     className: "spo-note"
   }, "Restricted Content Discovery is on. Existing permissions still apply."), onOff(site.policy.RestrictedAccessControl) === 'On' && /*#__PURE__*/React.createElement("p", {
     className: "spo-note"
-  }, "Restricted Access Control is on. Verify group eligibility before concluding that an assigned permission is usable."), !site.known && reason.code !== 'gap' && /*#__PURE__*/React.createElement("p", {
+  }, "Restricted Access Control is on. Verify group eligibility before concluding that an assigned permission is usable."), !site.known && !site.outside && reason.code !== 'gap' && /*#__PURE__*/React.createElement("p", {
     className: "spo-note"
   }, "No permission evidence for this site. Review coverage before drawing an access conclusion."), site.coverage.slice(0, 5).map((row, i) => /*#__PURE__*/React.createElement("div", {
     key: i,
@@ -14758,7 +14758,10 @@ function SharePointPage(props) {
     all: matches,
     known: matches.filter(s => s.known),
     detail: matches.filter(s => s.detail),
-    gap: matches.filter(s => !s.known)
+    ...(sites.some(s => !s.known && s.outside) ? {
+      outside: matches.filter(s => !s.known && s.outside)
+    } : {}),
+    gap: matches.filter(s => !s.known && !s.outside)
   };
   const countLabels = changes ? {
     all: 'sites compared',
@@ -14771,6 +14774,9 @@ function SharePointPage(props) {
     all: 'sites in scope',
     known: 'with permission data',
     detail: 'with recorded paths',
+    ...(groups.outside ? {
+      outside: 'with data outside the report'
+    } : {}),
     gap: 'without permission data'
   };
   const visible = groups[scope] || matches;
@@ -14945,7 +14951,7 @@ function SharePointPage(props) {
   }, /*#__PURE__*/React.createElement("strong", null, s.title), /*#__PURE__*/React.createElement("span", {
     className: "spo-priority",
     "data-level": s.reason[0].lane
-  }, spoLanes[s.reason[0].lane]), /*#__PURE__*/React.createElement("span", null, view === 'coverage' ? s.detail ? 'Recorded paths' : s.known ? 'Site summary' : 'Unverified permissions' : view === 'audience' ? s.tags.join(' · ') || 'Audience unknown' : view === 'changes' ? s.changes[0]?.Status : s.reason[0].title), /*#__PURE__*/React.createElement("small", null, s.owner || (s.reportedOwner && !s.access.owners.observed.length ? 'Reported · ' + s.reportedOwner : s.access.owners.title), s.dateLabel ? ' · ' + s.dateLabel : '')))), visible.length > 20 && /*#__PURE__*/React.createElement("div", {
+  }, spoLanes[s.reason[0].lane]), /*#__PURE__*/React.createElement("span", null, view === 'coverage' ? s.detail ? 'Recorded paths' : s.known ? 'Site summary' : s.outside ? 'Data outside the report' : 'Unverified permissions' : view === 'audience' ? s.tags.join(' · ') || 'Audience unknown' : view === 'changes' ? s.changes[0]?.Status : s.reason[0].title), /*#__PURE__*/React.createElement("small", null, s.owner || (s.reportedOwner && !s.access.owners.observed.length ? 'Reported · ' + s.reportedOwner : s.access.owners.title), s.dateLabel ? ' · ' + s.dateLabel : '')))), visible.length > 20 && /*#__PURE__*/React.createElement("div", {
     className: "flex"
   }, /*#__PURE__*/React.createElement("button", {
     className: "btn",
@@ -15259,6 +15265,7 @@ const SharePointReview = (() => {
     owner: ['Confirm site ownership', 'Ask the SharePoint administrator to confirm an active business owner and backup. A missing drive owner alone is inconclusive.', 'Record the accountable owner from a current group or site administration view.'],
     stale: ['Check whether the site is still needed', 'Ask the owner to confirm current use, partner access and retention requirements before considering archive.', 'Verify the business decision and inspect any retained guest or broad grants.'],
     gap: ['Collect permission evidence', 'Supply a current site permissions report or run a targeted read on this site. Inventory alone cannot establish access.', 'Verify the site ID, observation date and which libraries were included.'],
+    outside: ['Open the extra review file', 'The permissions were read, but the records did not fit in this report. Open the private file named in the coverage note, or review this site on its own.', 'Filter the file by this site ID and check who has access.'],
     verify: ['Verify the source records', 'Check the original dates, roles and filters. Ask the owner for a fresh export of the same scope.', 'Compare the item, recipient and active permissions before deciding what to change.'],
     limited: ['Confirm the inspection scope', 'Review additional libraries and membership where access was limited. A targeted read can show only permissions visible to the caller.', 'Check unresolved groups, independent grants and excluded scopes before clearing the site.'],
     review: ['Confirm access with the owner', 'Compare the recorded permissions with the intended audience and document any approved exceptions.', 'Confirm source coverage, current roles and any additional access paths.']
@@ -15275,6 +15282,7 @@ const SharePointReview = (() => {
     LabelCount: 'labelled files',
     ActivityCount: 'reported sharing events'
   };
+  const isOutside = row => row.Source === 'Report limit';
   const stamp = row => Date.parse(dates(row));
   function verification(row, asOf) {
     const at = stamp(row);
@@ -15340,7 +15348,9 @@ const SharePointReview = (() => {
     const routes = SpoAccess.collapse(currentGrants(evidence.filter(r => r.Kind === 'Grant')));
     const access = SpoAccess.resolve(evidence, inventory, policy, routes, budget);
     const owners = access.owners;
-    const coverage = rows.filter(r => r.Kind === 'Coverage');
+    // A site can be fully read and still have records in a private extra file.
+    const coverage = rows.filter(r => r.Kind === 'Coverage').sort((a, b) => isOutside(b) - isOutside(a));
+    const outside = coverage.some(isOutside);
     const changes = rows.filter(r => r.Kind === 'Change');
     const principals = evidence.filter(r => r.Kind === 'Principal');
     const detail = routes.length > 0;
@@ -15416,7 +15426,7 @@ const SharePointReview = (() => {
       });else add('stale', 1, 'The reported last activity was at least ' + days + ' days before the usage report date.', [usage]);
     }
     if (verify.length) add('verify', 2, [...new Set(verify.map(r => r.verification))].join(' '), verify);
-    if (!known) add('gap', 2, 'Permissions are unverified. This is an evidence gap, not a clean result.', coverage);
+    if (!known && outside) add('outside', 2, 'Permissions were collected for this site, but none of the records fit in this report.', coverage.filter(isOutside));else if (!known) add('gap', 2, 'Permissions are unverified. This is an evidence gap, not a clean result.', coverage);
     if (flags.UniqueItems) add('complex', 2, 'Unique permissions can reflect deliberate access boundaries.', snapshots);
     if (coverage.length || !snapshots.length && (detail || principals.length)) add('limited', 2, 'The available paths may be incomplete.', [...coverage, ...routes, ...principals]);
     if (!owners.verified && (owners.observed.length || owners.channel || inventory)) {
@@ -15451,6 +15461,7 @@ const SharePointReview = (() => {
       reason,
       known,
       detail,
+      outside,
       type: policy.SiteKind || get('SiteType'),
       privacy: get('SitePrivacy'),
       label: get('SiteSensitivity'),
