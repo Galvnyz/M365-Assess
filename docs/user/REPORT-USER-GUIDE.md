@@ -20,7 +20,7 @@ For setting up + running the assessment itself, see [`QUICKSTART.md`](QUICKSTART
 
 The report (`_Assessment-Report_<tenant>.html`) is a self-contained React 18 single-file HTML application — no server, no assets folder, no external dependencies. All styles, scripts, logos, and data are embedded inline, so the file can be emailed directly to clients and opens offline.
 
-- **Four themes** — Neon, Console, Vibe (light) and High Contrast. Pick the default with `-ReportTheme`; viewers can switch, and the choice persists in `localStorage`.
+- **Four themes** — Neon, Console, Vibe (light) and High Contrast. The report follows the viewer's light or dark setting unless `-ReportTheme` names one; viewers can switch, and the choice persists in `localStorage`.
 - **Posture hero** with tenant name, organization profile card (org name, primary domain, creation date, security defaults status), and live security posture KPIs.
 - **Identity KPIs** — total users, licensed users, MFA adoption %, SSPR enrollment %, guest count (MFA/SSPR denominators exclude non-capable accounts).
 - **Microsoft Secure Score** — stat card, progress bar with peer-average comparison, and a real Secure Score history sparkline (up to 180 days from Graph, dynamically labeled).
@@ -143,7 +143,8 @@ Pick a theme in the topbar. `-ReportTheme` sets the one the report opens with:
 
 | Theme | Use case |
 |---|---|
-| **Neon** (dark, default) | Default — high contrast, accent-heavy |
+| **System** (default) | Follows the viewer's light or dark setting. Opens as Neon with `-ReportMode Legacy` |
+| **Neon** (dark) | High contrast, accent-heavy |
 | **Console** (dark) | Quieter dark theme; closer to standard terminal palette |
 | **Vibe** (light; `-ReportTheme Light`) | Light theme for printing / projecting |
 | **High-Contrast** | WCAG AAA-leaning; for accessibility or low-bandwidth visual conditions |

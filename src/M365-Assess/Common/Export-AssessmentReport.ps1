@@ -22,9 +22,10 @@
     recorded in the assessment log. Lets runs without the Tenant section (for example
     -Section Compromise) still identify their tenant.
 .PARAMETER ReportTheme
-    Default visual theme baked into the report. Users can change the theme via the report
-    UI. Valid values: Neon (default), Console, Light, HighContrast. Neon and Console default
-    to dark mode; Light defaults to light mode; HighContrast defaults to dark mode.
+    Theme the report opens with until the viewer picks one. Valid values: System
+    (default), Neon, Console, Light, HighContrast. System follows the viewer's light or
+    dark setting. Neon and Console open dark, Light opens light and HighContrast opens in
+    high contrast. With -ReportMode Legacy, System opens as Neon.
 .PARAMETER WhiteLabel
     Hides M365-Assess GitHub link and Galvnyz attribution from the report footer.
     The header shows the tenant's company name, with the company logo when the
@@ -86,8 +87,8 @@ param(
     [string]$TenantId,
 
     [Parameter()]
-    [ValidateSet('Neon', 'Console', 'Light', 'HighContrast')]
-    [string]$ReportTheme = 'Neon',
+    [ValidateSet('System', 'Neon', 'Console', 'Light', 'HighContrast')]
+    [string]$ReportTheme = 'System',
 
     [Parameter()]
     [ValidateSet('Compact', 'Comfort')]
@@ -428,7 +429,10 @@ try {
     # ------------------------------------------------------------------
     . (Join-Path -Path $PSScriptRoot -ChildPath 'Get-ReportTemplate.ps1')
 
+    # The original renderer has no system mode, so it keeps opening in Neon.
+    $systemMode = if ($CandidateReport) { 'system' } else { 'dark' }
     $themeDefaults = @{
+        'System'        = @{ Theme = 'neon';          Mode = $systemMode }
         'Neon'          = @{ Theme = 'neon';          Mode = 'dark'  }
         'Console'       = @{ Theme = 'console';       Mode = 'dark'  }
         'Light'         = @{ Theme = 'saas';          Mode = 'light' }

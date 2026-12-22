@@ -6,6 +6,11 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ### Added
 
+- **Reports follow your light or dark setting.** A report now opens in the same light
+  or dark mode as the viewer's system, instead of always dark. A theme picked under
+  **Appearance and preferences** still wins, and so does one set with `-ReportTheme`.
+  Reports made with `-ReportMode Legacy` still open dark.
+
 - **"Not collected" instead of "Unknown".** When a check has no result because its
   data could not be read, the report and workbook now say **Not collected**, and
   the report shows the reason and the access needed. **Unknown** is left for checks

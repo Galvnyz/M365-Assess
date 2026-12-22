@@ -398,7 +398,7 @@ Get-ChildItem -Path .\M365-Assess\src -Recurse -Filter *.ps1 | Unblock-File
 | `-Comprehensive` | switch | | Turn on every section, the all-site SharePoint review and every output. Options you pass yourself win. See [Comprehensive](#comprehensive----everything-in-one-run) |
 | `-Sequential` | switch | | Collect one item at a time. Turns off [parallel collection](#parallel-collection) for app registration runs |
 | `-CompactReport` | switch | | Start the report in Findings; with `-ReportMode Legacy`, a findings-focused report without the overview sections. Set automatically by `-QuickScan` |
-| `-ReportTheme` | string | `Neon` | Default report theme: `Neon`, `Console`, `Light`, `HighContrast`. Viewers can switch in the report |
+| `-ReportTheme` | string | `System` | Theme the report opens with: `System` (follows the viewer's light or dark setting), `Neon`, `Console`, `Light`, `HighContrast`. Viewers can switch in the report |
 | `-ReportDensity` | string | `Compact` | Default table density: `Compact` or `Comfort` |
 | `-HeadlineFramework` | string[] | newest CIS M365 | Framework id(s) for the Executive Briefing headline, such as `cis-m365-v7` or `cmmc` (ids are the file names in `controls/frameworks/`) |
 | `-WhiteLabel` | switch | | Hide M365 Assess GitHub link and Galvnyz attribution from the report footer |
