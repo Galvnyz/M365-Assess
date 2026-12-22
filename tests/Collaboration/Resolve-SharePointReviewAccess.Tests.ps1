@@ -3,6 +3,7 @@ Describe 'SharePoint group and owner verification' {
         . "$PSScriptRoot/../../src/M365-Assess/Collaboration/Resolve-SharePointReviewAccess.ps1"
         . "$PSScriptRoot/../../src/M365-Assess/Collaboration/SharePointReviewGraph.ps1"
         . "$PSScriptRoot/../../src/M365-Assess/Collaboration/Get-SharePointSiteReview.ps1"
+        . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
         . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/Invoke-SharePointReview.ps1"
         function Get-MgContext { }
         function Invoke-MgGraphRequest { [CmdletBinding()]param($Uri,$Method) }

@@ -1,5 +1,6 @@
 Describe 'Invoke-SharePointReview' {
     BeforeAll {
+        . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
         . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/Invoke-SharePointReview.ps1"
         . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/SharePointReviewBaseline.ps1"
         function Get-MgContext { }
