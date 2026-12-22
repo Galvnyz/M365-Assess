@@ -54,23 +54,49 @@ Open **[SharePoint](docs/user/SHAREPOINT-REVIEW.md)** to investigate broad permi
 
 The [interactive report](docs/user/REPORT-MIGRATION.md) defaults to **Full**. It embeds approved source records and available Excel and JSON exports. Choose `-ReportMode Lightweight` to keep these files separate. Both reports contain sensitive findings. Use `-ReportMode Legacy` for the previous interface.
 
-Download the [legacy sample HTML report](docs/sample-report/_Example-Report.html) and open it locally in a browser. It uses example data and works offline.
-
-<a href="docs/sample-report/_Example-Report.html">
-  <img src="docs/images/cover-page.png" width="100%" alt="Contoso security posture report showing Microsoft Secure Score, critical findings and MFA coverage">
+<a href="https://galvnyz.com/tools/m365-assess/sample">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/report-briefing-dark.png">
+    <img src="docs/images/report-briefing-light.png" width="100%" alt="Contoso Briefing showing pass rates, collected sections, the top priority and a ranked list of where to start">
+  </picture>
 </a>
+
+Explore the [interactive sample report](https://galvnyz.com/tools/m365-assess/sample) in your browser. The screenshots and sample use fictional Contoso data.
 
 | When you want to… | Start here |
 | --- | --- |
-| Check whether collection finished | Review the collection status and run logs for skipped or failed collectors. |
-| Decide what to fix first | Review **Executive briefing**, then open the **Remediation roadmap** for the order and estimated effort. |
-| Verify a recommendation | Search **All findings** by name or check ID and expand a row to compare observed and recommended settings. |
-| Prepare for an audit | Open **Frameworks** to review gaps against CIS, NIST, SOC 2 and other standards. The [compliance guide](https://github.com/Galvnyz/M365-Assess/wiki/Compliance-Frameworks) explains coverage and the Excel matrix. |
+| Check whether collection finished | Check **What was collected** on the **Briefing**, then open **Details** for skipped or failed collectors. |
+| Decide what to fix first | Start with **Where to start** on the **Briefing**, then open **Actions** for the order and estimated effort. |
+| Verify a recommendation | Search **Findings** by name or check ID and open a finding to compare current and recommended settings. |
+| Prepare for an audit | Open **Compliance** to review gaps against CIS, NIST, SOC 2 and other standards. The [compliance guide](https://github.com/Galvnyz/M365-Assess/wiki/Compliance-Frameworks) explains coverage and the Excel matrix. |
 
 <details>
-<summary>Preview framework coverage and findings</summary>
+<summary>Preview the action plan</summary>
 
-![CIS Microsoft 365 coverage and the findings table with status, severity and domain filters](docs/images/compliance-overview.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/report-actions-dark.png">
+  <img src="docs/images/report-actions-light.png" width="100%" alt="Remediation plan with open checks grouped into Now, Next and Later">
+</picture>
+
+</details>
+
+<details>
+<summary>Preview a finding</summary>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/report-finding-dark.png">
+  <img src="docs/images/report-finding-light.png" width="100%" alt="Legacy authentication finding showing current and recommended settings, why it matters and recommended steps">
+</picture>
+
+</details>
+
+<details>
+<summary>Preview framework coverage</summary>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/report-compliance-dark.png">
+  <img src="docs/images/report-compliance-light.png" width="100%" alt="CIS Microsoft 365 Foundations Benchmark coverage with the pass rate for each family">
+</picture>
 
 </details>
 
