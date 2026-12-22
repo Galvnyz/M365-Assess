@@ -6,7 +6,7 @@ const guidePages = {
   explore: ['Search and filter every check, then open one for its evidence, fix and framework mappings.', 'check results'],
   'conditional-access': ['Compare policy coverage, trace exclusions and simulate a policy change.', 'Conditional Access policy data'],
   sharepoint: ['Investigate broad access and prepare site owner tasks.', 'SharePoint review data'],
-  inventory: ['Browse users, groups, devices, mailboxes and apps, and review accounts.', 'the Inventory section'],
+  inventory: ['Browse users, groups, devices, mailboxes, apps and outside activity, and review accounts.', 'the Inventory section'],
   compliance: ['Review gaps against CIS, NIST, SOC 2 and other standards.', 'framework mappings'],
   changes: ['Compare results with an earlier baseline.', 'an earlier baseline'],
   assessment: ['Check collection gaps, permissions, source tables and run details.'],

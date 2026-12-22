@@ -531,6 +531,73 @@ Describe 'Get-EntAppSecurityConfig - ENTRA-ENTAPP-005 excludes the assessment ap
     }
 }
 
+Describe 'Get-EntAppSecurityConfig - outside apps that can read all mail or files' {
+    BeforeAll {
+        function global:Update-CheckProgress { param($CheckId, $Setting, $Status) }
+        function Get-MgContext { return @{ TenantId = 'test-tenant-id' } }
+        Mock Import-Module { }
+
+        Mock Invoke-MgGraphRequest {
+            param($Method, $Uri)
+            switch -Wildcard ($Uri) {
+                '*/organization' { return @{ value = @(@{ id = 'tenant-id-001' }) } }
+                '*00000003-0000-0000-c000-000000000000*' {
+                    return @{ value = @(@{
+                        id = 'graph-sp-id'
+                        appRoles = @(
+                            @{ id = 'role-mail'; value = 'Mail.Read' }
+                            @{ id = 'role-files'; value = 'Files.Read.All' }
+                            @{ id = 'role-basic'; value = 'Mail.ReadBasic.All' }
+                        )
+                        oauth2PermissionScopes = @()
+                    }) }
+                }
+                '*/servicePrincipals/graph-sp-id/appRoleAssignedTo*' {
+                    return @{ value = @(
+                        @{ principalId = 'sp-backup'; appRoleId = 'role-mail'; resourceId = 'graph-sp-id' }
+                        @{ principalId = 'sp-backup'; appRoleId = 'role-files'; resourceId = 'graph-sp-id' }
+                        @{ principalId = 'sp-basic'; appRoleId = 'role-basic'; resourceId = 'graph-sp-id' }
+                        @{ principalId = 'sp-own'; appRoleId = 'role-mail'; resourceId = 'graph-sp-id' }
+                    ) }
+                }
+                '*/reports/servicePrincipalSignInActivities*' {
+                    return @{ value = @(@{ appId = 'backup-app'; lastSignInActivity = @{ lastSignInDateTime = '2026-12-20T08:00:00Z' } }) }
+                }
+                '*/servicePrincipals`?*' {
+                    return @{ value = @(
+                        @{ id = 'sp-backup'; appId = 'backup-app'; displayName = 'Backup Vendor'; appOwnerOrganizationId = 'vendor-tenant'; servicePrincipalType = 'Application'; accountEnabled = $true; keyCredentials = @(); passwordCredentials = @() }
+                        @{ id = 'sp-basic'; appId = 'basic-app'; displayName = 'Signature Vendor'; appOwnerOrganizationId = 'vendor-tenant'; servicePrincipalType = 'Application'; accountEnabled = $true; keyCredentials = @(); passwordCredentials = @() }
+                        @{ id = 'sp-own'; appId = 'own-app'; displayName = 'Own App'; appOwnerOrganizationId = 'tenant-id-001'; servicePrincipalType = 'Application'; accountEnabled = $true; keyCredentials = @(); passwordCredentials = @() }
+                    ) }
+                }
+                '*/policies/defaultAppManagementPolicy' { return @{ isEnabled = $false } }
+                default { return @{ value = @() } }
+            }
+        }
+
+        . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
+        . "$PSScriptRoot/../../src/M365-Assess/Entra/Get-EntAppSecurityConfig.ps1"
+        $script:evidence = ($settings | Where-Object { $_.CheckId -like 'ENTRA-ENTAPP-011*' }).Evidence
+    }
+
+    It 'should list only the outside app that can read everything, with its last sign-in' {
+        $readers = ($script:evidence | ConvertFrom-Json -DateKind String).DataReaders
+        @($readers).Count | Should -Be 1
+        $readers[0].Name | Should -Be 'Backup Vendor'
+        $readers[0].Permissions | Should -Be @('Files.Read.All', 'Mail.Read')
+        $readers[0].LastSignIn | Should -Be '2026-12-20T08:00:00Z'
+        $readers[0].IsAssessmentApp | Should -BeFalse
+    }
+
+    It 'should keep a single app as a list, which the report expects' {
+        $script:evidence | Should -Match '"DataReaders":\[\{'
+    }
+
+    AfterAll {
+        Remove-Item Function:\Update-CheckProgress -ErrorAction SilentlyContinue
+    }
+}
+
 Describe 'ENTRA-ENTAPP-013 reads both places a credential can live (#1314)' {
     BeforeAll {
         function global:Update-CheckProgress { param($CheckId, $Setting, $Status) }

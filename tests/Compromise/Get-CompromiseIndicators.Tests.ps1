@@ -9,7 +9,8 @@ BeforeAll {
     function Get-InboxRule { param($Mailbox, [switch]$IncludeHidden, $ErrorAction) }
     function Get-Recipient { param($Identity, $ErrorAction) }
     function Get-TransportRule { param($ResultSize, $ErrorAction) }
-    function Search-UnifiedAuditLog { param($StartDate, $EndDate, $RecordType, $Operations, $ResultSize, $SessionId, $SessionCommand, $ErrorAction) }
+    function Search-UnifiedAuditLog { param($StartDate, $EndDate, $RecordType, $Operations, $UserIds, $ResultSize, $SessionId, $SessionCommand, $ErrorAction) }
+    function Get-MessageTraceV2 { param($RecipientAddress, $StartDate, $EndDate, $ResultSize, $StartingRecipientAddress, $ErrorAction, $WarningAction) }
     function Invoke-MgGraphRequest { param($Method, $Uri, $Body, $Headers, $OutputFilePath, $ErrorAction) }
 
     function New-TestMailbox {
@@ -192,6 +193,43 @@ Describe 'Get-CompromiseIndicators mailbox scope' {
         }
     }
 
+    Context 'when the message trace shows what reached a forward' {
+        BeforeAll {
+            Mock Get-AcceptedDomain { @([PSCustomObject]@{ DomainName = 'contoso.com' }) }
+            Mock Get-EXOMailbox {
+                @(
+                    New-TestMailbox -Upn 'sent@contoso.com' -ForwardingSmtpAddress 'smtp:me@gmail.example'
+                    New-TestMailbox -Upn 'blocked@contoso.com' -ForwardingSmtpAddress 'smtp:stopped@gmail.example'
+                    New-TestMailbox -Upn 'idle@contoso.com' -ForwardingSmtpAddress 'smtp:idle@gmail.example'
+                )
+            }
+            Mock Get-InboxRule { @() }
+            $tracePage = @{ Read = 0 }
+            Mock Get-MessageTraceV2 {
+                if ($tracePage.Read++) { return }
+                foreach ($id in 1, 2) { [PSCustomObject]@{ MessageTraceId = $id; RecipientAddress = 'me@gmail.example'; SenderAddress = 'a@contoso.com'; Status = 'Delivered'; Received = [datetime]"2026-11-0$($id)T08:00:00" } }
+                [PSCustomObject]@{ MessageTraceId = 3; RecipientAddress = 'stopped@gmail.example'; SenderAddress = 'a@contoso.com'; Status = 'Failed'; Received = [datetime]'2026-11-01T08:00:00' }
+            }
+            $script:finding = Get-Finding -Results @(& $script:collectorPath -Scope Mailbox) -Setting 'Mailbox forwarding to external addresses'
+            $script:evidence = "$($script:finding.Evidence)" | ConvertFrom-Json
+        }
+
+        It 'should say how much was delivered, blocked or never sent' {
+            $script:evidence.events[0].Detail | Should -Match 'delivered 2 message\(s\) there in the last 90 days, the latest on 2026-11-02$'
+            $script:evidence.events[1].Detail | Should -Match 'could not deliver all 1 message\(s\)'
+            $script:evidence.events[2].Detail | Should -Match 'No message was sent there'
+            $script:finding.Limitations | Should -Match 'by hand'
+        }
+
+        It 'should make no claim about delivery when the trace is refused' {
+            Mock Get-MessageTraceV2 { throw 'Access denied.' }
+            $finding = Get-Finding -Results @(& $script:collectorPath -Scope Mailbox) -Setting 'Mailbox forwarding to external addresses'
+            $finding.Status | Should -Be 'Warning'
+            "$($finding.Evidence)" | Should -Not -Match 'last 90 days'
+            $finding.Limitations | Should -Match 'message trace was not read in full'
+        }
+    }
+
     Context 'when transport rules send mail outside the organisation' {
         BeforeAll {
             Mock Get-AcceptedDomain { @([PSCustomObject]@{ DomainName = 'contoso.com' }) }
@@ -222,7 +260,7 @@ Describe 'Get-CompromiseIndicators mailbox scope' {
         }
 
         It 'should describe the action, the target and the rule state' {
-            $script:evidence.events[0].Detail | Should -Be 'Transport rule (disabled) blind-copies to collector@evil.example'
+            $script:evidence.events[0].Detail | Should -Be 'Transport rule (disabled) blind-copies to collector@evil.example. No message was sent there in the last 90 days'
             $script:evidence.events[1].Detail | Should -Match 'redirects to drop@evil.example'
             $script:evidence.events[2].Detail | Should -Match 'could not be resolved'
             "$($script:finding.Evidence)" | Should -Match '"Time":"2026-11-01T08:00:00Z"'
@@ -978,7 +1016,10 @@ Describe 'Get-CompromiseIndicators audit logging indicator' {
 
     Context 'when audit logging was switched off in the window' {
         BeforeAll {
+            $script:auditPages = 0
             Mock Search-UnifiedAuditLog {
+                # The service returns records until a page comes back empty.
+                if ($script:auditPages++ -gt 0) { return }
                 @(
                     (New-UalRecord -ResultCount 6 -Operation 'Set-AdminAuditLogConfig' -Parameters @(@{ Name = 'UnifiedAuditLogIngestionEnabled'; Value = 'False' }))
                     (New-UalRecord -ResultCount 6 -Operation 'Set-OrganizationConfig' -Parameters @(@{ Name = 'AuditDisabled'; Value = 'True' }))
@@ -1005,7 +1046,7 @@ Describe 'Get-CompromiseIndicators audit logging indicator' {
         }
 
         It 'should search Exchange admin records for the audit cmdlets only' {
-            Should -Invoke Search-UnifiedAuditLog -Times 1 -Exactly -Scope Context -ParameterFilter {
+            Should -Invoke Search-UnifiedAuditLog -Times 2 -Exactly -Scope Context -ParameterFilter {
                 $RecordType -eq 'ExchangeAdmin' -and $SessionCommand -eq 'ReturnLargeSet' -and ($Operations -contains 'Set-AdminAuditLogConfig')
             }
         }

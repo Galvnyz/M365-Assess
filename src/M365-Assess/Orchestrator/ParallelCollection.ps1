@@ -33,7 +33,7 @@
 # SOC 2 audit evidence is first because Microsoft's sign-in log can take minutes
 # to answer.
 $script:LongCollectors = @(
-    '35-SOC2-Audit-Evidence', '30-Teams-Inventory', '50-Compromise-Mailbox-Config', '28-Mailbox-Inventory',
+    '35-SOC2-Audit-Evidence', '30-Teams-Inventory', '50-Compromise-Mailbox-Config', '11d-Outside-Activity', '28-Mailbox-Inventory',
     '31-SharePoint-Inventory', '11c-Mailbox-Permissions', '29-Group-Inventory', '07b-Entra-Security-Config', '32-OneDrive-Inventory',
     '34-SOC2-Confidentiality-Controls', '19b-Compliance-Security-Config', '09-Mailbox-Summary', '19-DLP-Policies',
     '51-Compromise-Directory-Config', '04-Admin-Roles', '24-StrykerIncidentReadiness', '53-Compromise-AuditLog-Config'

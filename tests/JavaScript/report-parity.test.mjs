@@ -35,7 +35,8 @@ test('D01 O04 — preserve the entire PowerShell payload and bridge, including f
   const bridge = readReport(file('bridge.json'));
   validate('report-data', data);
   validate('assessment-bridge', bridge);
-  validate('assessment-decisions', data.assessmentDecisions);
+  // The fixture keeps a version 1.0 file, which the module reads as 1.1 with no other change.
+  validate('assessment-decisions', {...data.assessmentDecisions, schemaVersion:'1.1'});
   assert.equal(legacy.schemaVersion, '1.0');
   assert.equal(data.schemaVersion, '1.1');
   assert.deepEqual(differences(expected, data), []);

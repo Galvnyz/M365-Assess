@@ -42,6 +42,7 @@ When a later ADR overrides an earlier one, set the old one's status to `Supersed
 | [0011](0011-framework-definitions-auto-discovered.md) | Framework definitions are auto-discovered per-framework JSON files | Accepted | 2026-05-06 |
 | [0012](0012-tenant-identifier-dual-shape.md) | Tenant identity uses GUID for new artifacts but reads both legacy and GUID folder shapes | Accepted | 2026-05-06 |
 | [0013](0013-unified-cmdlet-with-auth-parameter-sets.md) | One cmdlet, five auth modes, dispatched via PowerShell parameter sets | Accepted | 2026-05-06 |
+| [0014](0014-assessor-decision-matching.md) | An accepted risk matches the exact value unless the assessor accepts it by result | Accepted | 2026-12-22 |
 
 ---
 

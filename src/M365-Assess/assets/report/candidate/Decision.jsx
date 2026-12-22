@@ -4,14 +4,20 @@ function DecisionBadge({decision}) {
   return <span className="ex-decision" data-state={decision.state}>{ReportModel.decisionLabel(decision)}</span>;
 }
 
-// Why a decision no longer removes the finding from open work.
-const decisionReasons = {
-  Expired:'This decision has expired, so the finding is open again.',
-  EvidenceChanged:'The result changed after this risk was accepted, so the finding is open again.',
-  Ambiguous:'More than one result matches this decision, so it is not applied.',
-  Future:'This decision has not taken effect yet.',
-  Ineligible:'This decision does not apply to the current result.',
-};
+// Why a decision does not remove the finding from open work.
+function decisionReason({decision:d, status}) {
+  if (d.type === 'AcceptedRisk' && !['Fail','Warning'].includes(status) && ['Expired','EvidenceChanged'].includes(d.state)) {
+    return 'The check no longer reports a risk, so this decision is not needed.';
+  }
+  return {
+    Expired:'This decision has expired, so the finding is open again.',
+    EvidenceChanged:ReportModel.byResult(d) ? 'The result got worse after this risk was accepted, so the finding is open again.'
+      : 'The value changed after this risk was accepted, so the finding is open again.',
+    Ambiguous:'More than one result matches this decision, so it is not applied.',
+    Future:'This decision has not taken effect yet.',
+    Ineligible:'This decision does not apply to the current result.',
+  }[d.state];
+}
 
 function DecisionNote({row}) {
   const d = row.decision;
@@ -20,10 +26,12 @@ function DecisionNote({row}) {
   const changed = d.type === 'AcceptedRisk' && observed !== d.observedValue;
   return <section className="ex-note ex-decision-note" data-state={d.state}>
     <strong>{ReportModel.decisionNames(d).join(' · ')}</strong>
-    {decisionReasons[d.state] && <p>{decisionReasons[d.state]}</p>}
+    {decisionReason(row) && <p>{decisionReason(row)}</p>}
+    {d.state === 'Active' && changed && <p>The value has changed since this risk was accepted, but the result is no worse.</p>}
     <EvidencePairs pairs={[
       ['Justification',d.justification], ['Approved by',d.approvedBy], ['Evidence',d.evidence],
       ['Approved',day(d.approvedAt)], ['Expires',day(d.expiresAt)],
+      ...(d.type === 'AcceptedRisk' ? [['Accepted while',ReportModel.decisionRule(d)]] : []),
       ...(changed ? [['Value when accepted',d.observedValue || 'Empty value'],['Value now',observed || 'Empty value']] : []),
     ]}/>
   </section>;

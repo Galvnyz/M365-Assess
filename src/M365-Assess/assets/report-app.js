@@ -6136,7 +6136,7 @@ function IndicatorBlock() {
 
 // Assessor claims are intentionally separate from collected status and scores.
 let assessmentDecisionDocument = D.assessmentDecisions || {
-  schemaVersion: '1.0',
+  schemaVersion: '1.1',
   tenantId: TENANT.TenantId || '',
   decisions: []
 };
@@ -6146,7 +6146,7 @@ function decisionState(d, f, now = Date.now()) {
   if (Date.parse(d.approvedAt) > now) return 'Future';
   if (FINDINGS.filter(x => decisionKey(x) === decisionKey(f)).length !== 1) return 'Ambiguous';
   if (d.type === 'ManualAttestation' && f.status !== 'Review') return 'Ineligible';
-  if (d.type === 'AcceptedRisk' && (!['Fail', 'Warning'].includes(f.status) || String(f.current ?? '') !== d.observedValue)) return 'EvidenceChanged';
+  if (d.type === 'AcceptedRisk' && (!['Fail', 'Warning'].includes(f.status) || !(d.match === 'SameResult' ? f.status === 'Warning' || f.status === d.observedStatus : String(f.current ?? '') === d.observedValue))) return 'EvidenceChanged';
   return 'Active';
 }
 function isActionableFinding(f) {

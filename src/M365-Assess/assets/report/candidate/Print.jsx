@@ -78,6 +78,7 @@ function technicalReport(doc, {model,plan = {},overrides}, items, {full = false,
     if (signed) {
       el(a,'h4','Assessor decision');
       el(a,'p',[ReportModel.decisionNames(signed).join(' · '),signed.justification,'Evidence: ' + (signed.evidence || '—'),
+        signed.type === 'AcceptedRisk' && 'Accepted while: ' + ReportModel.decisionRule(signed),
         'Approved by ' + signed.approvedBy + ' on ' + signed.approvedAt + '. Expires ' + signed.expiresAt + '.'].filter(Boolean).join('\n'));
     }
     const links = (row.references || []).map(ref => ref.url).filter(url => /^https:\/\//i.test(url));

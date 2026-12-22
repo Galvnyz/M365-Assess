@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import {test} from 'node:test';
+import Ajv from 'ajv';
+import addFormats from 'ajv-formats';
 import {candidate, fixture} from './parity/candidate.mjs';
 
 const list = '#explore';
@@ -79,4 +82,59 @@ test('Search and the Decision filter find findings by decision, and the CSV reco
   win.HTMLAnchorElement.prototype.click = () => {};
   [...doc.querySelectorAll('.ex-toolbar button')].find(b => /^Export/.test(b.textContent)).click();
   assert.match(saved,/"Decision"\r\n.*"Accepted risk · Expired"$/);
+});
+
+test('A risk accepted by result survives value changes, returns when worse and must be renewed yearly (#1104)', async t => {
+  const data = fixture();
+  data.assessmentDecisions = null;
+  const {ReportPlan,ReportModel} = await candidate(t,data);
+  const form = {approvedBy:'Reviewer',justification:'Test',evidence:'REF-1',match:'SameResult',
+    approvedAt:'2026-01-01T00:00:00Z',expiresAt:'2026-12-31T00:00:00Z'};
+  const base = ReportModel.create(data);
+  const [fail,warning,review] = base.findings;
+  const doc = ReportPlan.decide(base,ReportPlan.decide(base,ReportPlan.documentFor(base),fail,form),warning,form);
+  const ajv = new Ajv();
+  addFormats(ajv);
+  const schema = JSON.parse(fs.readFileSync('src/M365-Assess/schemas/assessment-decisions.schema.json'));
+  assert.ok(ajv.validate(schema,JSON.parse(JSON.stringify(doc))),ajv.errorsText());
+  const states = change => {
+    const next = structuredClone(data);
+    change(next.findings);
+    return [...ReportModel.create(next,{decisions:doc,asOf:'2026-06-01'}).decisions].map(d => d.state);
+  };
+  assert.deepEqual(states(([a,b]) => { a.current = '9 admin(s) without MFA'; b.current = '1 finding(s)'; }),['Active','Active']);
+  assert.deepEqual(states(([a,b]) => { a.status = 'Warning'; b.status = 'Fail'; }),['Active','EvidenceChanged'],'Better holds, worse returns');
+  assert.deepEqual(states(([a,b]) => { a.status = 'Pass'; b.status = 'Unknown'; }),['EvidenceChanged','EvidenceChanged']);
+  assert.throws(() => ReportPlan.decide(base,doc,fail,{...form,expiresAt:'2027-06-01T00:00:00Z'}),/12 months/);
+  assert.equal(ReportPlan.decide(base,doc,fail,{...form,match:'ExactValue',expiresAt:'2029-01-01T00:00:00Z'}).decisions.at(-1).match,'ExactValue');
+  assert.equal('match' in ReportPlan.decide(base,doc,review,form).decisions.at(-1),false,'An attestation has no match rule');
+  for (const broken of [{observedStatus:undefined},{match:'Always'},{type:'ManualAttestation'},{expiresAt:'2099-01-01T00:00:00Z'}]) {
+    const bad = structuredClone(JSON.parse(JSON.stringify(doc)));
+    Object.assign(bad.decisions[0],broken);
+    assert.notEqual(ReportModel.create(data,{decisions:bad,asOf:'2026-06-01'}).decisions[0].state,'Active');
+    assert.throws(() => ReportPlan.validate(bad,base));
+  }
+});
+
+test('The form offers both rules, and the panel names the rule and what changed since (#1104)', async t => {
+  const data = fixture();
+  Object.assign(data.assessmentDecisions.decisions[0],{match:'SameResult',observedStatus:'Fail',observedValue:'2 admin(s) without MFA',
+    approvedAt:new Date(Date.now() - 86400000).toISOString().slice(0,19) + 'Z',expiresAt:new Date(Date.now() + 86400000).toISOString().slice(0,19) + 'Z'});
+  const {get,doc,button,wait} = await candidate(t,data,detail);
+  await wait(() => get('.ex-decision-note'));
+  assert.equal(get('.ex-drawer header .ex-decision').textContent,'Accepted risk');
+  assert.match(get('.ex-decision-note').textContent,/value has changed.*no worse.*Accepted while.*no worse than Fail.*2 admin\(s\).*3 admin\(s\)/s);
+  button('Plan or record decision').click();
+  await wait(() => get('.plan-editor'));
+  button('Replace decision').click();
+  await wait(() => get('[name=match]'));
+  assert.deepEqual([...doc.querySelectorAll('[name=match]')].map(el => [el.value,el.checked]),[['ExactValue',false],['SameResult',true]]);
+});
+
+test('A check that no longer fails says its accepted risk is not needed (#1104)', async t => {
+  const data = seeded((d,input) => { input.findings[0].status = 'Pass'; });
+  const {get,wait} = await candidate(t,data,detail);
+  await wait(() => get('.ex-decision-note'));
+  assert.match(get('.ex-decision-note').textContent,/no longer reports a risk/);
+  assert.doesNotMatch(get('.ex-decision-note').textContent,/open again/);
 });

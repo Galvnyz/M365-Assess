@@ -158,7 +158,8 @@
     and daily monitoring. Collectors with no qualifying checks are skipped
     entirely. The report shows a "Quick Scan Mode" banner and automatically
     sets -CompactReport. Override with -CompactReport:$false to keep the
-    full report structure.
+    full report structure. The outside activity report is left out, because it
+    reads months of history.
 
     Also checks folder permissions on the 10 SharePoint sites with the strongest
     signs of oversharing, for at most about 20 seconds a site. Any SharePoint
@@ -905,6 +906,11 @@ $sectionScopeMap   = $maps.SectionScopeMap
 $sectionModuleMap  = $maps.SectionModuleMap
 $collectorMap      = $maps.CollectorMap
 $dnsCollector      = $maps.DnsCollector
+if ($QuickScan) {
+    foreach ($key in @($collectorMap.Keys)) {
+        $collectorMap[$key] = @($collectorMap[$key] | Where-Object { -not $_.SkipInQuickScan })
+    }
+}
 
 # ------------------------------------------------------------------
 # Comprehensive — turn on every section, review and output not set by the caller

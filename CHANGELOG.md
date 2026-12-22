@@ -6,6 +6,17 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ### Added
 
+- **See what left Microsoft 365, not only what could.** The Email section now lists the
+  mail that Exchange delivered to outside forwards in the last 90 days, files that guests
+  and anonymous link users opened or downloaded, files shared outside, eDiscovery exports,
+  and when a forward was set and by which account. The report shows it under **Inventory →
+  Outside activity** and brings what needs a decision into the Briefing, together with
+  outside apps that can read all mail or files and signed in lately. Every activity says
+  how much of its period was read. It adds about a minute to a run, needs no new
+  permission or license, and is left out of `-QuickScan`.
+- **Compromise checks say whether mail reached a forward.** Inbox rules, mailbox forwards
+  and mail flow rules that point outside now show how many messages Exchange delivered or
+  blocked there in the last 90 days.
 - **See what missing licenses do to the pass rate.** When some checks need a license
   the tenant lacks, **Scope and scores** now also shows a pass rate that counts them
   as not passed, and how many points it is below the observed rate. The headline
@@ -117,6 +128,12 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
   about 20 seconds a site. Interactive sign-in may ask for `Sites.Read.All` and
   `Reports.Read.All`. Runs with `-FailOn` are unchanged, and
   `-SharePointReview:$false` turns the check off.
+- **Accept a risk by result, not only by exact value.** An accepted risk used to come
+  back whenever its value changed, even by one domain. When you record one, you can now
+  keep it accepted while the result does not get worse. Such a risk must be renewed
+  within 12 months, and the finding shows the value from then next to the value now.
+  Exact matching stays the default. The decisions file is now version 1.1; 1.0 files
+  still work, but earlier releases cannot read a 1.1 file.
 
 ### Changed
 
@@ -164,12 +181,12 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ### Fixed
 
-- **Admin checks use the right role and license IDs.** Three role IDs were wrong, so
-  Teams, Fabric and Exchange administrators were left out of some checks:
-  Conditional Access admin role coverage, privileged groups, and separate admin
-  accounts. The separate admin account check also looked for one mailbox plan only and
-  passed administrators with an Exchange Online Plan 1 or Kiosk mailbox, which includes
-  Microsoft 365 Business Premium. Expect new failures where those accounts exist.
+- **SOC 2 sharing and DLP counts are no longer capped at 100.** Evidence items E-05 and
+  E-07 read only the first 100 audit events and reported that as the total. They now
+  count every event in the window, and say "at least" when the log was not read in full.
+- **Audit log reads no longer stop early or count an event twice.** The compromise check
+  for switched-off auditing trusted the total Microsoft reports, which can be far too
+  low, and could miss events. It now reads to the end of the log.
 - **Expired app credentials are found on both objects.** `ENTRA-ENTAPP-013` read only
   the enterprise app, so it missed expired secrets on app registrations and disagreed
   with the App Registrations export. It now reads both, says which object holds the
@@ -210,6 +227,16 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
   said to connect to Purview. They now name the role to assign and ask for a connection
   only when no session is open. The assessment log and the issues log list the same
   checks as not evaluated.
+- **The OneDrive inventory is no longer partial because of users without a OneDrive (#1299).**
+  Each account without a OneDrive, or with a locked one, wrote a warning and marked the
+  collector incomplete. Accounts without a OneDrive are now only counted. A locked
+  OneDrive is listed with **Lock state** Locked, and has a quick filter on the Inventory
+  page. Missing permissions, throttling and server errors still mark it partial.
+- **A partial SharePoint inventory says why (#1300).** Every cause used to log the same
+  sentence. Hidden names in usage reports, a site list that stopped early, conflicting
+  site IDs, unreadable storage and sites found only in the usage report now each have
+  their own message, with the number of records and the fix. The issues log shows that
+  fix as the action.
 - **A findings PDF you can read.** Printing the findings listed every framework code
   for every check, so 111 checks took 455 pages. Open checks now print in full, by
   timing and severity, after a one-table action plan, and the rest are listed in a
@@ -263,6 +290,16 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
   and Purview sessions that are already open before they connect.
 - **Runs over an hour show the right duration.** The log, console and summary CSV
   dropped the hours, so 77 minutes read as 17:49. They now show `01:17:49`.
+- **Renaming a check no longer drops its accepted risks and attestations.** Decisions
+  match on the check's name, so a wording change in a release silently orphaned them.
+  They now follow renames, including the self-service password reset check that
+  changed its ID in 3.0.0.
+- **Admin checks use the right role and license IDs.** Three role IDs were wrong, so
+  Teams, Fabric and Exchange administrators were left out of some checks:
+  Conditional Access admin role coverage, privileged groups, and separate admin
+  accounts. The separate admin account check also looked for one mailbox plan only and
+  passed administrators with an Exchange Online Plan 1 or Kiosk mailbox, which includes
+  Microsoft 365 Business Premium. Expect new failures where those accounts exist.
 
 ## [3.1.0] - 2026-12-18
 

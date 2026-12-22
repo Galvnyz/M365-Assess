@@ -48,6 +48,23 @@ Describe 'Invoke-SafeGraphRequest' {
             $warnings.Count | Should -Be 1
             [string]$warnings[0] | Should -Match 'HTTP=403'
         }
+        It 'writes <Warnings> collection warning(s) for HTTP <Status> when the caller expects 404 and 423' -ForEach @(
+            @{ Status = 404; Warnings = 0 }
+            @{ Status = 423; Warnings = 0 }
+            @{ Status = 403; Warnings = 1 }
+        ) {
+            Mock Invoke-MgGraphRequest {
+                $exception = [System.Exception]::new('failed')
+                $exception | Add-Member -NotePropertyName ResponseStatusCode -NotePropertyValue $Status
+                throw $exception
+            }
+            $notes = @()
+            $caught = $null
+            try { Invoke-SafeGraphRequest -ExpectedStatus 404, 423 -Uri '/v1.0/users/x/drive' -WarningVariable notes -WarningAction SilentlyContinue }
+            catch { $caught = $_ }
+            Get-GraphErrorStatus -ErrorRecord $caught | Should -Be $Status
+            $notes.Count | Should -Be $Warnings
+        }
         It 'merges value arrays across all pages and drops the nextLink' {
             Mock Invoke-MgGraphRequest {
                 switch -Wildcard ($Uri) {

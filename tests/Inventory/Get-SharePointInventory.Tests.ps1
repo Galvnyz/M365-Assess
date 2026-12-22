@@ -416,6 +416,93 @@ Describe 'Get-SharePointInventory' {
         $rows[0].ConcealedUsageRows | Should -Be 1
     }
 
+    Context 'why the inventory is partial (#1300)' {
+        BeforeAll {
+            function Get-PartialReason {
+                param([hashtable]$Parameter = @{})
+                @(& $inventoryPath @Parameter 3>&1 | Where-Object { $_ -is [System.Management.Automation.WarningRecord] } | ForEach-Object Message)
+            }
+        }
+
+        It 'names one cause and one action when <Case>' -ForEach @(
+            @{ Case = 'usage names are hidden'; Reason = 'hides names in usage reports, so 1 usage record'; Action = 'clear "Conceal user, group, and site names in all reports", then run the assessment again\.$' }
+            @{ Case = 'one usage record has no address'; Reason = '1 usage record\(s\) have no site address'; Action = '^Run the assessment again after' }
+            @{ Case = 'a site is only in the usage report'; Reason = '1 site\(s\) are in the usage report but not in the site list'; Action = 'admin center' }
+            @{ Case = 'the report period is wrong'; Reason = '1 usage record\(s\) have a missing or unexpected report date'; Action = '^Run the assessment again after' }
+            @{ Case = 'a drive cannot be read'; Reason = 'Storage could not be read for 1 site'; Action = 'Sites\.Read\.All' }
+            @{ Case = 'IDs conflict'; Reason = '1 inventory record\(s\) have conflicting'; Action = '^Compare the records marked Conflict' }
+            @{ Case = 'a listed site has no usable ID'; Reason = '1 site\(s\) were returned without a usable ID'; Action = '^Run the assessment again' }
+            @{ Case = 'a record names another tenant'; Reason = '1 record\(s\) name another tenant'; Action = 'right tenant' }
+        ) {
+            $record = $spoMock.Report[0]
+            $other = $record.PSObject.Copy()
+            switch ($Case) {
+                'usage names are hidden' {
+                    $record.'Site Id' = '00000000-0000-0000-0000-000000000000'
+                    $record.'Site URL' = ''
+                    $record.'Owner Display Name' = 'B' * 32
+                    $record.'Owner Principal Name' = ''
+                }
+                'one usage record has no address' { $other.'Site Id' = ''; $other.'Site URL' = ''; $spoMock.Report += $other }
+                'a site is only in the usage report' {
+                    $other.'Site Id' = '44444444-4444-4444-4444-444444444444'
+                    $other.'Site URL' = 'https://contoso.sharepoint.com/sites/other'
+                    $spoMock.Report += $other
+                }
+                'the report period is wrong' { $record.'Report Period' = '7' }
+                'a drive cannot be read' {
+                    $record.'Storage Used (Byte)' = ''
+                    $record.'Storage Allocated (Byte)' = ''
+                    $spoMock.NoDrive = $true
+                }
+                'IDs conflict' { $spoMock.Page.value[0].sharepointIds = @{ siteId = '66666666-6666-6666-6666-666666666666' } }
+                'a listed site has no usable ID' { $spoMock.Page.value += @{ id = 'unusable'; webUrl = 'https://contoso.sharepoint.com/sites/x' } }
+                'a record names another tenant' {
+                    $other | Add-Member -NotePropertyName 'Tenant Id' -NotePropertyValue 'ffffffff-ffff-ffff-ffff-ffffffffffff'
+                    $record | Add-Member -NotePropertyName 'Tenant Id' -NotePropertyValue $spoMock.Context.TenantId
+                    $spoMock.Report += $other
+                }
+            }
+            $notes = @(Get-PartialReason -Parameter @{ SkipDriveLookup = $Case -notmatch 'drive' })
+            $notes.Count | Should -Be 1
+            $notes[0] | Should -Match "^GraphCollectionIncomplete: .*$Reason"
+            $notes[0] | Should -Not -Match 'contoso|ffffffff|BBBB'
+            $issue = New-CollectionIssue -Message $notes[0] -Section Inventory -Collector 'SharePoint Inventory'
+            $issue.Description | Should -Be $notes[0] -Because 'the message must fit in the issues log'
+            $issue.Action | Should -Match $Action
+        }
+
+        It 'gives each cause its own message' {
+            $spoMock.Report[0].'Report Period' = '7'
+            $spoMock.Page.value += @{ id = 'unusable'; webUrl = 'https://contoso.sharepoint.com/sites/x' }
+            $notes = @(Get-PartialReason -Parameter @{ SkipDriveLookup = $true })
+            $notes.Count | Should -Be 2
+            @($notes -match 'usable ID').Count | Should -Be 1
+            @($notes -match 'report date').Count | Should -Be 1
+        }
+
+        It 'does not list usage-only sites as a second cause when the site list failed' {
+            $spoMock.NoSites = $true
+            $notes = @(Get-PartialReason -Parameter @{ SkipDriveLookup = $true })
+            @($notes -match 'site list stopped early').Count | Should -Be 1
+            @($notes -match 'not in the site list').Count | Should -Be 0
+        }
+
+        It 'explains a delegated site search without naming the tenant privacy setting' {
+            $spoMock.Context.AuthType = 'Delegated'
+            $spoMock.Report[0].'Site Id' = 'A' * 32
+            $spoMock.Report[0].'Site URL' = ''
+            $notes = @(Get-PartialReason -Parameter @{ DiscoverSites = $true })
+            $notes.Count | Should -Be 1
+            $notes[0] | Should -Match 'came from a search'
+            $notes[0] | Should -Not -Match 'Conceal'
+        }
+
+        It 'writes no warning for a complete inventory' {
+            @(Get-PartialReason).Count | Should -Be 0
+        }
+    }
+
     It 'does not call Graph without a connection' {
         $spoMock.Context = $null
         { & $inventoryPath } | Should -Throw '*Not connected to Microsoft Graph*'
