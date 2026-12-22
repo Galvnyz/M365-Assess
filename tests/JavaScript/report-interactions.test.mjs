@@ -177,3 +177,47 @@ test('A04 A05 A06 — reject impossible calendar dates and unexpected fields bef
   assert.ok(saved.button('Decisions (0)'));
   assert.match(saved.get('[role=alert]').textContent,/Saved decisions could not be applied/);
 });
+
+test('X01 — Security areas and Domains rank by urgency, open the top issue and filter the list', async t => {
+  const data = population();
+  const seed = data.findings[0];
+  const row = (checkId,setting,status,severity) => ({...seed,checkId,setting,status,severity,lane:'now'});
+  data.findings = [
+    row('EXO-AUDIT-001.1','Mailbox audit','Pass','high'),
+    row('ENTRA-GUEST-001.1','Guest invites','Warning','medium'),
+    row('ENTRA-ADMIN-001.1','Admin count','Fail','high'),
+    row('ENTRA-ADMIN-002.1','Admin MFA','Fail','critical'),
+    row('ENTRA-ADMIN-003.1','Admin note','Info','info'),
+    row('ENTRA-ADMIN-005.1','Admin baseline','Pass','low'),
+  ];
+  const {doc,get,wait,button} = await candidate(t,data,'#explore');
+  button('Security areas').click();
+  await wait(() => get('.area-card'));
+  const cards = () => [...doc.querySelectorAll('.area-card')];
+  const named = name => cards().find(card => card.querySelector('h2').textContent === name);
+  assert.equal(cards()[0],named('Admin protection'));
+  assert.equal(cards()[0].dataset.state,'bad');
+  assert.equal(cards()[1],named('External access'));
+  assert.match(cards()[0].querySelector('.area-score').textContent,/33% passing.*2 open of 4/);
+  // Info needs no action, so it is not counted as a review.
+  assert.deepEqual([...cards()[0].querySelectorAll('.area-legend li')].map(li => li.textContent),['1 Pass','2 Fail','1 Info']);
+  // An area without checks is named, and has nothing to open.
+  const empty = named('Devices');
+  assert.ok(empty.querySelector('.area-state').textContent);
+  assert.equal(empty.querySelector('button'),null);
+  const top = cards()[0].querySelector('.area-top');
+  assert.match(top.textContent,/critical.*Admin MFA/);
+  top.click();
+  await wait(() => get('dialog h2'));
+  assert.equal(get('dialog h2').textContent,'Admin MFA');
+  get('dialog [aria-label=Close]').click();
+  await wait(() => !get('dialog'));
+  button('Domains').click();
+  await wait(() => cards().length && !named('Admin protection'));
+  assert.ok(cards().every(card => card.querySelector('.area-open')));
+  button('Security areas').click();
+  await wait(() => named('Admin protection'));
+  named('Admin protection').querySelector('.area-open').click();
+  await wait(() => get('strong[role=status]'));
+  assert.equal(get('strong[role=status]').textContent,'4 of 6 findings');
+});

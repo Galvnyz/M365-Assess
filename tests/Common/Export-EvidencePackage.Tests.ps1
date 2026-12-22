@@ -48,6 +48,24 @@ Describe 'Export-EvidencePackage (D4 #788)' {
         Test-Path $out | Should -BeTrue
     }
 
+    It 'writes next to a relative assessment folder, whatever the process folder is' {
+        # Set-Location does not move the process folder that .NET resolves against.
+        $processFolder = [Environment]::CurrentDirectory
+        Push-Location -LiteralPath $TestDrive
+        try {
+            [Environment]::CurrentDirectory = [System.IO.Path]::GetTempPath()
+            $null = New-Item -Path './Relative-Output' -ItemType Directory
+            Copy-Item -LiteralPath $script:assessFolder -Destination './Relative-Output/Assessment_rel' -Recurse
+            $result = Export-EvidencePackage -AssessmentFolder './Relative-Output/Assessment_rel' -TenantName 'rel'
+        }
+        finally {
+            [Environment]::CurrentDirectory = $processFolder
+            Pop-Location
+        }
+        [System.IO.Path]::IsPathRooted($result) | Should -BeTrue
+        @(Get-ChildItem -LiteralPath (Join-Path $TestDrive 'Relative-Output') -Filter 'rel_EvidencePackage_*.zip').Count | Should -Be 1
+    }
+
     It 'includes the seven documented files plus a manifest' {
         $out = Join-Path $TestDrive 'package.zip'
         Export-EvidencePackage -AssessmentFolder $script:assessFolder -OutputPath $out -TenantName 'test' | Out-Null

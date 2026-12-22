@@ -255,7 +255,7 @@ function Get-RetentionCompliancePolicy { throw 'Not a collection run' }
             $Section = @('SOC2')
             $SkipPurview = $true
             Connect-RequiredService -Services Purview -SectionName SOC2
-            Should -Invoke Get-ConnectionInformation -Times 0
+            Should -Invoke Get-Module -Times 0 -Exactly -ParameterFilter { $Name -eq 'tmpEXO_fixture' }
             $workloadAccess.Count | Should -Be 0
         }
 
@@ -504,6 +504,49 @@ $wamCalls.Add("$Service|$([bool]$DisableWAM)")
 
         It 'should remove Purview from connectedServices' {
             $connectedServices | Should -Not -Contain 'Purview'
+        }
+    }
+
+    Context 'when an earlier run left Exchange sessions open' {
+        BeforeEach {
+            $connectedServices = [System.Collections.Generic.List[string]]::new()
+            $connectedServices.Add('Graph')
+            $failedServices = [System.Collections.Generic.List[string]]::new()
+            $issues = [System.Collections.Generic.List[object]]::new()
+            $connectServicePath = Join-Path $TestDrive 'leftover-connect.ps1'
+            Set-Content -Path $connectServicePath -Value 'param($Service, [switch]$DisableWAM) $sequence.Add("connect")'
+            $M365Environment = 'commercial'
+            $sequence = [System.Collections.Generic.List[string]]::new()
+            Mock Write-WorkloadCommandWarning { }
+            Mock Get-Module { [PSCustomObject]@{ Name = 'ExchangeOnlineManagement' } } -ParameterFilter { $Name -eq 'ExchangeOnlineManagement' }
+            Mock Get-ConnectionInformation { [PSCustomObject]@{ State = 'Connected'; IsEopSession = $false } }
+            Mock Disconnect-ExchangeOnline { $sequence.Add('disconnect') }
+        }
+
+        It 'closes them before connecting <_>' -ForEach @('ExchangeOnline', 'Purview') {
+            Connect-RequiredService -Services @($_) -SectionName 'Email'
+            $sequence -join ',' | Should -Be 'disconnect,connect'
+            $connectedServices | Should -Contain $_
+        }
+
+        It 'does not disconnect when no session is open' {
+            Mock Get-ConnectionInformation { }
+            Connect-RequiredService -Services @('ExchangeOnline') -SectionName 'Email'
+            $sequence -join ',' | Should -Be 'connect'
+        }
+
+        It 'does not load the Exchange module to look for sessions' {
+            Mock Get-Module { } -ParameterFilter { $Name -eq 'ExchangeOnlineManagement' }
+            Connect-RequiredService -Services @('ExchangeOnline') -SectionName 'Email'
+            Should -Invoke Get-ConnectionInformation -Times 0 -Exactly
+            $sequence -join ',' | Should -Be 'connect'
+        }
+
+        It 'still connects when the earlier session cannot be closed' {
+            Mock Disconnect-ExchangeOnline { throw 'Session is busy' }
+            Connect-RequiredService -Services @('ExchangeOnline') -SectionName 'Email'
+            $connectedServices | Should -Contain 'ExchangeOnline'
+            Should -Invoke Write-AssessmentLog -ParameterFilter { $Level -eq 'WARN' -and $Message -like '*Session is busy*' }
         }
     }
 
