@@ -207,12 +207,12 @@ function RecordedEvidence({row, model, navigate, route, copyText}) {
       onToggle={e => { if (!!route.showRelated !== e.currentTarget.open) navigate(route.view,{...route,showRelated:e.currentTarget.open},true); }}>
       <summary>Related administrator records ({related.length})</summary>
       <p>Unique matches in this assessment by object ID or user principal name. Includes registered administrators.</p>
-      <div className="table-wrap"><table><thead><tr><th>Global Administrator</th><th>Registered</th><th>Method strength</th></tr></thead>
+      <TableWrap><table><thead><tr><th>Global Administrator</th><th>Registered</th><th>Method strength</th></tr></thead>
         <tbody>{related.map(({role,reg}) => <tr key={role.ordinal}>
           <th scope="row"><button className="shell-link" onClick={() => go(role)}>{role.data.MemberDisplayName || role.data.MemberUPN || 'View role'}</button></th>
           <td>{String(reg.data.IsMfaRegistered ?? 'Unavailable')}</td>
           <td><button className="shell-link" onClick={() => go(reg)}>{reg.data.MfaStrength || 'View registration'}</button></td>
-        </tr>)}</tbody></table></div>
+        </tr>)}</tbody></table></TableWrap>
     </details>}
     {raw !== null && <details><summary>Raw evidence</summary><pre>{ReportEvidence.text(raw)}</pre></details>}
     <details><summary>Original observation</summary><pre>{ReportEvidence.text(observed)}</pre></details>

@@ -210,11 +210,11 @@ function Investigation({hunt, openFinding, navigate}) {
           <h3>Events</h3>
           {total !== null && total > samples.length && <p>Showing {samples.length} of {total}. The full list is in the collector CSV in the assessment folder.</p>}
           {table.same.length > 0 && <p className="hunt-same">Every event · {table.same.map(([k,v]) => k + ': ' + v).join(' · ')}</p>}
-          <div className="table-wrap" tabIndex="0" role="region" aria-label={row.setting + ' events'}>
+          <TableWrap tabIndex="0" role="region" aria-label={row.setting + ' events'}>
             <table className="hunt-table"><thead><tr>{table.columns.map(k => <th key={k} scope="col" className={'hunt-' + k.toLowerCase()}>{HUNT_LABELS[k] || k}</th>)}</tr></thead>
               <tbody>{table.rows.map((cells,i) => <tr key={i}>{cells.map((v,j) => <td key={j} className={'hunt-' + table.columns[j].toLowerCase()}>{v || '—'}</td>)}</tr>)}</tbody>
             </table>
-          </div>
+          </TableWrap>
         </div>}
         {(row.evidence?.limitations || row.checkId) && <details className="hunt-scope">
           <summary>Scope and limits</summary>

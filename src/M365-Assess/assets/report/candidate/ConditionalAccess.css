@@ -101,7 +101,7 @@
 .ca-matrix table {table-layout:fixed;width:100%;border-spacing:0;line-height:1.3}
 .ca-matrix th {font-size:.89rem;font-weight:610;color:var(--sub);padding:.7rem .5rem}
 .ca-matrix th:first-child {text-align:left;color:var(--ink)}
-.ca-matrix thead {background:var(--soft)}
+.ca-matrix thead th {background:var(--soft)}
 .ca-matrix thead th span {display:inline-flex;align-items:center;gap:.42rem}
 .ca-matrix td {padding:.32rem .38rem}
 .ca-matrix tbody :is(th,td) {border-top:1px solid var(--rule)}

@@ -115,7 +115,7 @@ function CoverageTable({model, navigate, children}) {
         <CoverageState state={state}/><strong>{counts[state]}</strong></li>)}</ul>
     </>}
     {total > 0 && unnamed > 0 && <p className="shell-warning">{ReportAssessment.count(unnamed,'more incomplete source')} recorded without details.</p>}
-    {total > 0 && <div className="table-wrap"><table>
+    {total > 0 && <TableWrap><table>
       <thead><tr><th scope="col">Section</th><th scope="col">Result</th><th scope="col">Collected in full</th><th scope="col">Missing or limited</th></tr></thead>
       <tbody>
         {sections.map(({id,label,state,collected,gaps,unread}) => <tr key={id}>
@@ -134,7 +134,7 @@ function CoverageTable({model, navigate, children}) {
           </td>
         </tr>)}
       </tbody>
-    </table></div>}
+    </table></TableWrap>}
     {sections.length > 0 && missing.length > 0 && <p><strong>Not in this run</strong> · {missing.join(', ')}</p>}
     {sections.length > 0 && optional.length > 0 && <p><strong>Optional sections not requested</strong> · {optional.join(', ')}</p>}
     {children}
