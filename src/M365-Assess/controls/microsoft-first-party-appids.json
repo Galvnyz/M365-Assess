@@ -1,7 +1,7 @@
 {
   "$schema": "internal — see docs/research/microsoft-first-party-allowlist.md + issue #887",
   "version": "1.1.0",
-  "lastUpdated": "2026-04-30",
+  "lastUpdated": "2026-12-22",
   "purpose": "Allowlist of known Microsoft first-party application IDs (AppIds) and owner-tenant GUIDs. Consumed by ENTRA-ENTAPP-020 (Foreign Apps Impersonating Microsoft Names) to avoid false-positives on legitimate Microsoft-published service principals.",
   "sources": [
     {
@@ -35,6 +35,18 @@
       "name": "Microsoft Graph Command Line Tools",
       "purpose": "Dedicated tenant for the Microsoft Graph PowerShell SDK / Graph CLI tooling. The Connect-MgGraph SP appears here.",
       "knownExamples": ["Microsoft Graph Command Line Tools (14d82eec-204b-4c2f-b7e8-296a70dab67e)"]
+    },
+    {
+      "id": "33e01921-4d64-4f8c-a055-5bdaffd5e33d",
+      "name": "MS Azure Cloud",
+      "purpose": "Used as the Microsoft tenant in the Azure-Sentinel AWS setup script and the microsoft/WSL release pipeline on GitHub.",
+      "knownExamples": ["PowerShell Gallery"]
+    },
+    {
+      "id": "975f013f-7f24-47e8-a7d3-abc4752bf346",
+      "name": "mspmecloud",
+      "purpose": "Release signing. The microsoft/vscode and dotnet/runtime repositories on GitHub sign their releases through this tenant.",
+      "knownExamples": ["Docs Rendering Public", "Modern Workplace Tools"]
     }
   ],
   "appIds": [
@@ -318,7 +330,8 @@
     { "appId": "14d82eec-204b-4c2f-b7e8-296a70dab67e", "name": "Microsoft Graph Command Line Tools", "purpose": "Service principal automatically registered when a tenant runs Connect-MgGraph (PowerShell). Most common false-positive in tenants using the Graph PowerShell SDK.", "ownerTenantHint": "cdc5aeea-15c5-4db6-b079-fcadd2505dc2" },
     { "appId": "00000003-0000-0000-c000-000000000000", "name": "Microsoft Graph", "purpose": "Microsoft Graph API resource. Present in any Entra-using tenant." },
     { "appId": "fb78d390-0c51-40cd-8e17-fdbfab77341b", "name": "Microsoft Exchange REST API Based Powershell", "purpose": "Modern EXO PowerShell module — Connect-ExchangeOnline registers this." },
-    { "appId": "ad22df09-8a08-4be1-9f17-7d5d57e0d2de", "name": "Microsoft Graph PowerShell (alt)" }
+    { "appId": "ad22df09-8a08-4be1-9f17-7d5d57e0d2de", "name": "Microsoft Graph PowerShell (alt)" },
+    { "appId": "2565bd9d-da50-47d4-8b85-4c97f669dc36", "name": "Domain Controller Services", "purpose": "Microsoft Entra Domain Services. Listed by app ID in the Microsoft Learn article on missing service principals." }
   ],
   "calibrationStatus": "v1.1 — extended from Microsoft canonical list",
   "calibrationNote": "v1.1 incorporates the canonical list from Microsoft Learn Power Platform admin docs. Microsoft maintains and updates that page; we mirror it here. Periodic re-sync (e.g., quarterly) recommended as Microsoft adds new first-party apps."

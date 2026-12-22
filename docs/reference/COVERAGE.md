@@ -4,13 +4,13 @@
 
 ## Registry summary
 
-- **Checks:** 320 (308 automated)
-- **Emitted by a collector:** all 320
+- **Checks:** 324 (312 automated)
+- **Emitted by a collector:** all 324
 - **Upstream duplicates excluded at sync:** 31 (`excludedCheckIds` in `controls/sync-scope.json`)
 - **Collector families:** 18 (see `controls/sync-scope.json`)
-- **Local extension checks:** 43 (pending upstream CheckID adoption)
-- **Severity-rated:** 301 of 320 (19 unrated checks display the default Medium severity)
-- **Learn-more links:** 30 of 320
+- **Local extension checks:** 47 (pending upstream CheckID adoption)
+- **Severity-rated:** 305 of 324 (19 unrated checks display the default Medium severity)
+- **Learn-more links:** 34 of 324
 
 ## Per-framework mapping coverage
 
@@ -18,15 +18,15 @@
 
 | Framework key | Report view | Checks mapped | Distinct controls mapped | Avg checks / control |
 |---|---|---|---|---|
-| `nist-800-53` | yes | 303 | 233 | 1.3 |
-| `soc2` | yes | 303 | 187 | 1.6 |
+| `nist-800-53` | yes | 307 | 236 | 1.3 |
+| `soc2` | yes | 307 | 187 | 1.6 |
 | `fedramp` | yes | 283 | 149 | 1.9 |
 | `mitre-attack` | yes | 282 | 476 | 0.6 |
+| `iso-27001` | yes | 280 | 53 | 5.3 |
 | `nist-800-171` | yes | 278 | 89 | 3.1 |
 | `cmmc` | yes | 277 | 148 | 1.9 |
-| `iso-27001` | yes | 276 | 52 | 5.3 |
+| `nist-csf` | yes | 270 | 68 | 4 |
 | `pci-dss` | yes | 269 | 195 | 1.4 |
-| `nist-csf` | yes | 266 | 68 | 3.9 |
 | `iso-27002` | yes | 265 | 51 | 5.2 |
 | `iso-27017` | yes | 257 | 52 | 4.9 |
 | `cis-controls-v8` | yes | 252 | 109 | 2.3 |
@@ -57,13 +57,13 @@ How much of each framework's catalog the checks that run (emitted by a collector
 | `fedramp` | 149 | 325 | 45.8% | 0 | `totalControls` |
 | `gdpr` | 4 | 99 | 4% | 0 | `totalControls` |
 | `hipaa` | 15 | 16 | 93.8% | 0 | enumerated in framework file |
-| `iso-27001` | 47 | 93 | 50.5% | 1 | `totalControls` |
+| `iso-27001` | 48 | 93 | 51.6% | 1 | `totalControls` |
 | `iso-27002` | 46 | 93 | 49.5% | 1 | `totalControls` |
 | `iso-27017` | 52 | 132 | 39.4% | 0 | `totalControls` |
 | `mitre-attack` | 150 | 201 | 74.6% | 0 | `totalControls` |
 | `nis2` | 16 | 30 | 53.3% | 0 | `totalControls` |
 | `nist-800-171` | 79 | 110 | 71.8% | 10 | `totalControls` |
-| `nist-800-53` | 233 | 1189 | 19.6% | 0 | `totalControls` |
+| `nist-800-53` | 236 | 1189 | 19.8% | 0 | `totalControls` |
 | `nist-csf` | 54 | 106 | 50.9% | 14 | `totalControls` |
 | `pci-dss` | 59 | 63 | 93.7% | 0 | `totalControls` |
 | `soc2` | 11 | 11 | 100% | 119 | enumerated in framework file |
@@ -109,7 +109,7 @@ Distinct SCuBA policy IDs mapped (all registry checks), by product prefix (`MS.<
 | Collector | Registered | Emitted | Severity-rated | Learn-more links |
 |---|---|---|---|---|
 | Backup | 1 | 1 | 1 | 0 |
-| CAEvaluator | 26 | 26 | 21 | 7 |
+| CAEvaluator | 27 | 27 | 22 | 8 |
 | Compliance | 10 | 10 | 10 | 0 |
 | CompromiseHunt | 16 | 16 | 16 | 0 |
 | CriticalExposure | 9 | 9 | 9 | 2 |
@@ -117,9 +117,9 @@ Distinct SCuBA policy IDs mapped (all registry checks), by product prefix (`MS.<
 | DNS | 6 | 6 | 6 | 0 |
 | EntApp | 24 | 24 | 24 | 6 |
 | Entra | 96 | 96 | 84 | 9 |
-| ExchangeOnline | 20 | 20 | 19 | 2 |
+| ExchangeOnline | 22 | 22 | 21 | 4 |
 | Forms | 6 | 6 | 6 | 0 |
-| Intune | 15 | 15 | 15 | 0 |
+| Intune | 16 | 16 | 16 | 1 |
 | PowerBI | 12 | 12 | 12 | 3 |
 | PowerPlatform | 9 | 9 | 9 | 0 |
 | PurviewRetention | 4 | 4 | 4 | 0 |

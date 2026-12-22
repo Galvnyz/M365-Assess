@@ -28,6 +28,9 @@
     "CA-LEGACYAUTH-001": [
       "Legacy Authentication Blocked"
     ],
+    "CA-LOCKOUT-001": [
+      "Administrator Lockout Risk in Block Policies"
+    ],
     "CA-MFA-ADMIN-001": [
       "MFA Required for Admin Roles"
     ],
@@ -642,6 +645,9 @@
     "EXO-FORWARD-001": [
       "Auto-Forward to External (Default Domain)"
     ],
+    "EXO-GROUPSENDER-001": [
+      "Mailing Lists Open to Outside Senders"
+    ],
     "EXO-HIDDEN-001": [
       "Hidden User Mailboxes"
     ],
@@ -659,6 +665,9 @@
     ],
     "EXO-OWA-002": [
       "Personal Accounts and Calendars (*)"
+    ],
+    "EXO-PERSONALMAIL-001": [
+      "Mail Forwarded to Personal Mail Services"
     ],
     "EXO-SHAREDMBX-001": [
       "Shared Mailbox Sign-In Blocked"

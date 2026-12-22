@@ -128,6 +128,48 @@ function Get-ForwardDeliveryText {
     return '. No message was sent there in the last 90 days'
 }
 
+function Add-DestinationDetail {
+    <#
+    .SYNOPSIS
+        Adds to each indicator what kind of place its mail goes to.
+    .DESCRIPTION
+        A personal mail service, a domain that also appears among the tenant's
+        guests or connectors, or neither. The classification says who is likely
+        to be on the other end. It does not change the indicator's status.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [AllowEmptyCollection()]
+        [object[]]$Traced,
+
+        [Parameter()]
+        [AllowNull()]
+        [object]$Known
+    )
+
+    foreach ($item in $Traced) {
+        $addresses = @($item.Address | Where-Object { $_ })
+        if ($addresses.Count -eq 0) { continue }
+        $groups = @{}
+        foreach ($address in $addresses) {
+            $type = Get-MailDestinationType -Address $address -KnownDomain $Known.Domains
+            if (-not $groups.ContainsKey($type)) { $groups[$type] = [System.Collections.Generic.List[string]]::new() }
+            $groups[$type].Add($address)
+        }
+        $name = { param($list) if ($groups.Count -gt 1) { ": $($list -join ', ')" } else { '' } }
+        if ($groups['Personal mail']) { $item.Hit.Detail += ". Personal mail service$(& $name $groups['Personal mail'])" }
+        if ($groups['Known domain']) {
+            $seen = @($groups['Known domain'] | ForEach-Object { $Known.Domains[($_ -split '@')[-1].ToLowerInvariant()] } | Select-Object -Unique) -join ', '
+            $item.Hit.Detail += ". Domain also seen among $seen$(& $name $groups['Known domain'])"
+        }
+        # "Not seen" is only true when every source was read.
+        if ($groups['Other'] -and $Known -and $Known.Errors.Count -eq 0) { $item.Hit.Detail += ". Domain not seen among guests or connectors$(& $name $groups['Other'])" }
+        $destination = if ($groups['Personal mail']) { 'Personal mail' } elseif ($groups['Other']) { 'Other' } else { 'Known domain' }
+        $item.Hit | Add-Member -NotePropertyMembers ([ordered]@{ Destination = $destination; Addresses = $addresses -join '; ' }) -Force
+    }
+}
+
 function Get-AuditValue {
     <#
     .SYNOPSIS
@@ -819,6 +861,14 @@ if ($Scope -in @('All', 'Mailbox')) {
         Write-Progress -Id 51 -Activity 'Compromise indicators: reading inbox rules (one mailbox at a time)' -Completed
     }
 
+    # Guests and connectors are listed once, and only when a forward needs them.
+    $lookUpKnown = {
+        param([object[]]$Item)
+        if (@($Item | ForEach-Object { $_.Address } | Where-Object { $_ -and (Get-MailDestinationType -Address $_) -ne 'Personal mail' }).Count) { Get-KnownOutsideDomain }
+    }
+    $knownDomains = & $lookUpKnown $tracedHits
+    Add-DestinationDetail -Traced $tracedHits.ToArray() -Known $knownDomains
+
     # A forward shows that mail could leave. The message trace shows whether it did.
     $trace = Get-RecipientTraceSummary -RecipientAddress @($tracedHits | ForEach-Object { $_.Address })
     foreach ($traced in $tracedHits) { $traced.Hit.Detail += Get-ForwardDeliveryText -Address $traced.Address -Trace $trace }
@@ -928,6 +978,8 @@ if ($Scope -in @('All', 'Mailbox')) {
             $tracedHits.Add(@{ Hit = $transportHit; Address = $foundAddresses.ToArray() })
         }
     }
+    if ($null -eq $knownDomains) { $knownDomains = & $lookUpKnown $tracedHits }
+    Add-DestinationDetail -Traced $tracedHits.ToArray() -Known $knownDomains
     $trace = Get-RecipientTraceSummary -RecipientAddress @($tracedHits | ForEach-Object { $_.Address })
     foreach ($traced in $tracedHits) { $traced.Hit.Detail += Get-ForwardDeliveryText -Address $traced.Address -Trace $trace }
     $transportCoverage = New-CollectionCoverage -Scope 'transport rules' -Total $transportRules.Count -Examined $transportExamined -Errors $transportErrors

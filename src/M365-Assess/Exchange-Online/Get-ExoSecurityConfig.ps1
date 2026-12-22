@@ -35,6 +35,7 @@ $ErrorActionPreference = 'Stop'
 # Load shared security-config helpers
 $_scriptDir = if ($MyInvocation.MyCommand.Path) { Split-Path -Parent $MyInvocation.MyCommand.Path } else { $PSScriptRoot }
 . (Join-Path -Path $_scriptDir -ChildPath '..\Common\SecurityConfigHelper.ps1')
+. (Join-Path -Path $_scriptDir -ChildPath '..\Common\ExchangeActivity.ps1')
 
 $ctx = Initialize-SecurityConfig
 $settings = $ctx.Settings
@@ -809,6 +810,153 @@ try {
 }
 catch {
     Write-Warning "Could not check hidden mailboxes: $_"
+}
+
+# ------------------------------------------------------------------
+# 15. Mailing lists that accept mail from outside senders (#1323)
+# ------------------------------------------------------------------
+# Matches names such as "All Staff", "everyone" and "company-wide".
+$everyonePattern = '\b(all|every)[ _.-]?(staff|hands|employees?|users?|company|colleagues?|team|personnel|org(ani[sz]ation)?)\b|\beveryone\b|\bcompany[ _.-]?wide\b|^(staff|employees|allhands)$'
+$financePattern = '\b(finance|accounting|accounts?[ _.-]?(payable|receivable)|payroll|invoices?|billing|treasury)\b'
+$broadListMembers = 50
+$memberReadLimit = 100
+
+function Get-OpenMailingList {
+    # A list is open when outside senders are accepted and nothing else holds their mail back.
+    param([object[]]$Group, [string]$Kind)
+    foreach ($item in $Group) {
+        if (-not $item -or $item.RequireSenderAuthenticationEnabled -ne $false) { continue }
+        $allowed = @($item.AcceptMessagesOnlyFromSendersOrMembers) + @($item.AcceptMessagesOnlyFrom) + @($item.AcceptMessagesOnlyFromDLMembers)
+        if (@($allowed | Where-Object { $_ }).Count -gt 0) { continue }
+        $names = @([string]$item.DisplayName, ([string]$item.PrimarySmtpAddress -split '@')[0])
+        [PSCustomObject]@{
+            Name      = [string]$item.DisplayName
+            Address   = [string]$item.PrimarySmtpAddress
+            Kind      = $Kind
+            Members   = $null
+            Moderated = [bool]$item.ModerationEnabled
+            Use       = if (@($names -match $everyonePattern).Count) { 'Everyone' } elseif (@($names -match $financePattern).Count) { 'Finance' } else { '' }
+        }
+    }
+}
+
+try {
+    Write-Verbose "Checking which mailing lists accept outside senders..."
+    $openLists = @(
+        Get-OpenMailingList -Kind 'Distribution list' -Group @(Get-DistributionGroup -ResultSize Unlimited -ErrorAction Stop -WarningAction SilentlyContinue)
+        Get-OpenMailingList -Kind 'Dynamic distribution list' -Group @(Get-DynamicDistributionGroup -ResultSize Unlimited -ErrorAction Stop -WarningAction SilentlyContinue)
+    )
+    # Someone approves each message to a moderated list, so an outsider cannot reach its members.
+    $moderatedLists = @($openLists | Where-Object { $_.Moderated })
+    $openLists = @($openLists | Where-Object { -not $_.Moderated } | Sort-Object -Property @{ Expression = { $_.Use -eq '' } }, Name)
+
+    # Members take one request per list, so they are read only for open lists, up to a limit.
+    $membersUnread = [Math]::Max(0, $openLists.Count - $memberReadLimit)
+    foreach ($list in ($openLists | Select-Object -First $memberReadLimit)) {
+        try {
+            $memberParams = @{ Identity = $list.Address; ResultSize = 'Unlimited'; ErrorAction = 'Stop'; WarningAction = 'SilentlyContinue' }
+            $members = @(if ($list.Kind -eq 'Distribution list') { Get-DistributionGroupMember @memberParams } else { Get-DynamicDistributionGroupMember @memberParams })
+            $list.Members = $members.Count
+        }
+        catch {
+            $membersUnread++
+            Write-Verbose "Could not count the members of a mailing list: $_"
+        }
+    }
+    $broadLists = @($openLists | Where-Object { $_.Use -eq 'Everyone' -or $_.Members -ge $broadListMembers })
+    $describe = { param($List) "$($List.Name) ($(if ($null -eq $List.Members) { 'size not read' } elseif ($List.Members -eq 1) { '1 member' } else { "$($List.Members) members" })$(if ($List.Use -eq 'Finance') { ', finance' }))" }
+
+    $listText = if ($openLists.Count -eq 0) { 'No mailing list accepts mail from outside senders' }
+    else {
+        $shown = @($broadLists) + @($openLists | Where-Object { $_ -notin $broadLists }) | Select-Object -First 10
+        "$($openLists.Count) mailing list(s) accept mail from outside senders, $($broadLists.Count) of them large or for all staff: $(@($shown | ForEach-Object { & $describe $_ }) -join '; ')$(if ($openLists.Count -gt 10) { "; and $($openLists.Count - 10) more" })"
+    }
+    if ($moderatedLists.Count) { $listText += ". $($moderatedLists.Count) list(s) hold outside mail for approval" }
+    $settingParams = @{
+        Category           = 'Mail Flow'
+        Setting            = 'Mailing Lists Open to Outside Senders'
+        CurrentValue       = $listText
+        RecommendedValue   = 'Large and all-staff lists accept mail only from inside the organization'
+        Status             = $(if ($broadLists.Count) { 'Fail' } elseif ($openLists.Count) { 'Warning' } else { 'Pass' })
+        CheckId            = 'EXO-GROUPSENDER-001'
+        Remediation        = 'Exchange admin center > Recipients > Groups > the list > Settings > clear "Allow external senders to email this group". Or run: Set-DistributionGroup -Identity <list> -RequireSenderAuthenticationEnabled $true. Keep it open only for lists that customers or vendors write to, and turn on message approval for those.'
+        Evidence           = [PSCustomObject]@{ OpenLists = $openLists; Broad = @($broadLists | ForEach-Object { $_.Address }); Moderated = @($moderatedLists | ForEach-Object { $_.Address }); MembersNotRead = $membersUnread }
+        EvidenceSource     = 'Get-DistributionGroup, Get-DynamicDistributionGroup'
+        CollectionMethod   = 'Direct'
+        PermissionRequired = 'Exchange Online: View-Only Recipients'
+        Limitations        = "$(if ($membersUnread) { "The size of $membersUnread list(s) was not read. " })Microsoft 365 groups are not included."
+    }
+    Add-Setting @settingParams
+}
+catch {
+    Write-Warning "Could not check mailing lists for outside senders: $_"
+}
+
+# ------------------------------------------------------------------
+# 16. Automatic forwarding to personal mail services (#1327)
+# ------------------------------------------------------------------
+# Business mail in a personal account is a data-handling problem even when the
+# owner set it up. Forwards to other outside addresses are left to EXO-FORWARD-001
+# and the compromise checks. Inbox rules take one request per mailbox, so only the
+# opt-in Compromise section reads them.
+try {
+    Write-Verbose "Checking for mail forwarded to personal mail services..."
+    $unresolvedForwards = 0
+    $personalForwards = @(
+        foreach ($forwarder in @(Get-EXOMailbox -ResultSize Unlimited -Properties ForwardingSmtpAddress, ForwardingAddress -ErrorAction Stop -WarningAction SilentlyContinue)) {
+            if (-not $forwarder -or -not ($forwarder.ForwardingSmtpAddress -or $forwarder.ForwardingAddress)) { continue }
+            try { $forwardTargets = @(Get-MailboxForwardTarget -Mailbox $forwarder) }
+            catch { $unresolvedForwards++; continue }
+            foreach ($forwardTarget in $forwardTargets) {
+                if ((Get-MailDestinationType -Address $forwardTarget) -ne 'Personal mail') { continue }
+                [PSCustomObject]@{ Kind = 'Mailbox forwarding'; Name = "$(if ($forwarder.UserPrincipalName) { $forwarder.UserPrincipalName } else { $forwarder.PrimarySmtpAddress })"; Address = $forwardTarget }
+            }
+        }
+        foreach ($mailRule in @(Get-TransportRule -ResultSize Unlimited -ErrorAction Stop)) {
+            if (-not $mailRule -or "$($mailRule.State)" -eq 'Disabled') { continue }
+            foreach ($ruleTarget in @(Get-TransportRuleRecipient -Rule $mailRule)) {
+                if (-not $ruleTarget.Resolved) { $unresolvedForwards++; continue }
+                if ((Get-MailDestinationType -Address $ruleTarget.Address) -ne 'Personal mail') { continue }
+                [PSCustomObject]@{ Kind = 'Mail flow rule'; Name = [string]$mailRule.Name; Address = $ruleTarget.Address }
+            }
+        }
+    )
+    $forwardText = if ($personalForwards.Count) {
+        $named = @($personalForwards | Select-Object -First 10 | ForEach-Object { "$($_.Kind) '$($_.Name)' to $($_.Address)" }) -join '; '
+        "$($personalForwards.Count) forward(s) send mail to a personal mail service: $named$(if ($personalForwards.Count -gt 10) { "; and $($personalForwards.Count - 10) more" })"
+    }
+    elseif ($unresolvedForwards) { "No forward to a personal mail service was found, but $unresolvedForwards forwarding recipient(s) could not be looked up" }
+    else { 'No mailbox or mail flow rule forwards to a personal mail service' }
+    if ($unresolvedForwards) {
+        # A forward that was found stays a finding. Only a pass needs every recipient.
+        $gapParams = @{
+            Source         = 'Forwarding recipients'
+            Reason         = "$unresolvedForwards recipient(s) could not be looked up"
+            CheckId        = 'EXO-PERSONALMAIL-001'
+            Status         = 'Pass'
+            Category       = 'Mail Flow'
+            EvidenceSource = 'Get-Recipient'
+        }
+        Register-EvidenceGap @gapParams
+    }
+    $settingParams = @{
+        Category           = 'Mail Flow'
+        Setting            = 'Mail Forwarded to Personal Mail Services'
+        CurrentValue       = $forwardText
+        RecommendedValue   = 'No mailbox or mail flow rule forwards mail to a personal mail service'
+        Status             = $(if ($personalForwards.Count) { 'Fail' } else { 'Pass' })
+        CheckId            = 'EXO-PERSONALMAIL-001'
+        Remediation        = 'Ask each owner why the forward exists, then remove it. Mailbox: Set-Mailbox -Identity <mailbox> -ForwardingSmtpAddress $null -ForwardingAddress $null. Mail flow rule: Exchange admin center > Mail flow > Rules. Give people who need mail elsewhere Outlook on their phone or on the web, and block automatic forwarding to outside addresses in the outbound spam policy.'
+        Evidence           = [PSCustomObject]@{ Forwards = $personalForwards; NotResolved = $unresolvedForwards }
+        EvidenceSource     = 'Get-EXOMailbox, Get-TransportRule'
+        CollectionMethod   = 'Direct'
+        PermissionRequired = 'Exchange Online: View-Only Recipients, View-Only Configuration'
+        Limitations        = 'Inbox rules are not included. The Compromise section reads them and names those that send mail to a personal mail service. Smaller mail providers may be missing from the list of personal mail services.'
+    }
+    Add-Setting @settingParams
+}
+catch {
+    Write-Warning "Could not check for mail forwarded to personal mail services: $_"
 }
 
 # ------------------------------------------------------------------

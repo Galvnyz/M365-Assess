@@ -7,7 +7,9 @@ BeforeAll {
     function Get-AcceptedDomain { param($ErrorAction) }
     function Get-EXOMailbox { param($ResultSize, $Properties, $ErrorAction) }
     function Get-InboxRule { param($Mailbox, [switch]$IncludeHidden, $ErrorAction) }
-    function Get-Recipient { param($Identity, $ErrorAction) }
+    function Get-Recipient { param($Identity, $RecipientTypeDetails, $ResultSize, $ErrorAction, $WarningAction) }
+    function Get-OutboundConnector { param($ErrorAction) }
+    function Get-InboundConnector { param($ErrorAction) }
     function Get-TransportRule { param($ResultSize, $ErrorAction) }
     function Search-UnifiedAuditLog { param($StartDate, $EndDate, $RecordType, $Operations, $UserIds, $ResultSize, $SessionId, $SessionCommand, $ErrorAction) }
     function Get-MessageTraceV2 { param($RecipientAddress, $StartDate, $EndDate, $ResultSize, $StartingRecipientAddress, $ErrorAction, $WarningAction) }
@@ -98,6 +100,51 @@ Describe 'Get-CompromiseIndicators mailbox scope' {
 
         It 'should ask for hidden rules' {
             Should -Invoke Get-InboxRule -Times 2 -Exactly -Scope Context -ParameterFilter { $IncludeHidden }
+        }
+    }
+
+    # Issue #1327: say who is likely to be at the other end of a forward.
+    Context 'when forwards go to different kinds of places' {
+        BeforeAll {
+            Mock Get-AcceptedDomain { @([PSCustomObject]@{ DomainName = 'contoso.com' }) }
+            Mock Get-EXOMailbox { @(New-TestMailbox -Upn 'ana@contoso.com' -ForwardingSmtpAddress 'smtp:desk@vendor.example') }
+            Mock Get-InboxRule {
+                @(
+                    New-TestRule -Name 'Home copy' -ForwardTo '"Me" [SMTP:ana@gmail.com]'
+                    New-TestRule -Name 'Both' -ForwardTo '"Me" [SMTP:ana@gmail.com]', '"Desk" [SMTP:desk@vendor.example]'
+                    New-TestRule -Name 'Elsewhere' -RedirectTo 'drop@unseen.example'
+                )
+            }
+            Mock Get-Recipient { [PSCustomObject]@{ ExternalEmailAddress = 'SMTP:guest@vendor.example' } }
+            $script:results = @(& $script:collectorPath -Scope Mailbox)
+            $script:ruleEvents = ("$((Get-Finding -Results $script:results -Setting 'Inbox rules forwarding to external domains').Evidence)" | ConvertFrom-Json).events
+            $script:forwardEvents = ("$((Get-Finding -Results $script:results -Setting 'Mailbox forwarding to external addresses').Evidence)" | ConvertFrom-Json).events
+        }
+
+        It 'should name a personal mail service' {
+            $script:ruleEvents[0].Destination | Should -Be 'Personal mail'
+            $script:ruleEvents[0].Detail | Should -Match 'ana@gmail\.com\. Personal mail service'
+        }
+
+        It 'should separate the addresses of a rule that sends to both' {
+            $script:ruleEvents[1].Destination | Should -Be 'Personal mail'
+            $script:ruleEvents[1].Detail | Should -Match 'Personal mail service: ana@gmail\.com\. Domain also seen among guests: desk@vendor\.example'
+        }
+
+        It 'should say when a domain was seen nowhere else' {
+            $script:ruleEvents[2].Destination | Should -Be 'Other'
+            $script:ruleEvents[2].Detail | Should -Match 'Domain not seen among guests or connectors'
+        }
+
+        It 'should recognise a domain that guests come from, and list guests once' {
+            $script:forwardEvents[0].Destination | Should -Be 'Known domain'
+            Should -Invoke Get-Recipient -Times 1 -Exactly -Scope Context -ParameterFilter { $RecipientTypeDetails -eq 'GuestMailUser' }
+        }
+
+        It 'should not claim that a domain is unseen when guests cannot be read' {
+            Mock Get-Recipient { throw 'Access denied.' }
+            $finding = Get-Finding -Results @(& $script:collectorPath -Scope Mailbox) -Setting 'Inbox rules forwarding to external domains'
+            "$($finding.Evidence)" | Should -Not -Match 'not seen among'
         }
     }
 
@@ -260,7 +307,7 @@ Describe 'Get-CompromiseIndicators mailbox scope' {
         }
 
         It 'should describe the action, the target and the rule state' {
-            $script:evidence.events[0].Detail | Should -Be 'Transport rule (disabled) blind-copies to collector@evil.example. No message was sent there in the last 90 days'
+            $script:evidence.events[0].Detail | Should -Be 'Transport rule (disabled) blind-copies to collector@evil.example. Domain not seen among guests or connectors. No message was sent there in the last 90 days'
             $script:evidence.events[1].Detail | Should -Match 'redirects to drop@evil.example'
             $script:evidence.events[2].Detail | Should -Match 'could not be resolved'
             "$($script:finding.Evidence)" | Should -Match '"Time":"2026-11-01T08:00:00Z"'

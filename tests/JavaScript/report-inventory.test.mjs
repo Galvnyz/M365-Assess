@@ -8,9 +8,9 @@ import {candidate} from './parity/candidate.mjs';
 const src = 'src/M365-Assess/assets/report/candidate/';
 const load = name => transformFileSync(src + name + '.jsx').code;
 const views = {};
-const {ReportModel, ReportInventory: inv, ReportAccounts: acc, inventoryDatasets} = new Function('reportViews', 'React',
-  ['const {useState, useMemo} = React;', load('Model'), load('Assessment'), load('Inventory'), load('InventoryAccounts'),
-    'return {ReportModel, ReportInventory, ReportAccounts, inventoryDatasets};'].join('\n'))(views, {useState() {}, useMemo() {}});
+const {ReportModel, ReportInventory: inv, ReportAccounts: acc, ReportEvidence: evidence, inventoryDatasets} = new Function('reportViews', 'React', 'ptBaseId',
+  ['const {useState, useMemo} = React;', load('Model'), load('Assessment'), load('Inventory'), load('InventoryAccounts'), load('OutsideAccess'), load('Reach'), load('Exposures'), load('Evidence'),
+    'return {ReportModel, ReportInventory, ReportAccounts, ReportEvidence, inventoryDatasets};'].join('\n'))(views, {useState() {}, useMemo() {}}, id => String(id || '').replace(/\.\d+$/, ''));
 
 const userHeaders = ['DisplayName','UserPrincipalName','UserType','AccountEnabled','Source','CreatedDateTime','LastSignInDateTime',
   'LastNonInteractiveSignIn','LastActivityDateTime','SignInDataStatus','LicenseCount','Licenses','ExternalUserState','Department',
@@ -38,13 +38,13 @@ function table(sourceId, fileName, headers, rows) {
   return {sourceId, fileName, headers, rows, rowCount:rows.length, availability:'Available', section:'Inventory', collector:fileName,
     status:'Complete', sha256:'a'.repeat(64)};
 }
-function fixture(extra = [], people = users) {
+function fixture(extra = [], people = users, mfa = []) {
   const data = JSON.parse(fs.readFileSync('tests/Fixtures/Report/legacy-report.json'));
   data.assessedAt = '2026-01-15T12:00:00Z';
   data.reportExtras = {schemaVersion:'1.0', run:{includeReportSources:true}, references:[], sources:[
     table('s1', '27-User-Inventory.csv', userHeaders, people),
     table('s2', '03-MFA-Report.csv', ['UserPrincipalName','IsMfaRegistered'],
-      [['admin@example.test','False'],['active@example.test','True']]),
+      [['admin@example.test','False'],['active@example.test','True'],...mfa]),
     table('s3', '04-Admin-Roles.csv', ['RoleName','MemberUPN','MemberId'],
       [['Global Administrator','admin@example.test','id-admin'],['Global Administrator','gone@example.test','']]),
     ...extra,
@@ -64,7 +64,7 @@ test('I01 · records keep source ordinals and ignore prototype-shaped headers', 
   assert.equal(rows[0].DisplayName, 'A');
   assert.equal(Object.getPrototypeOf(rows[0]), null);
   assert.equal(inv.records(model, null).rows, undefined);
-  assert.ok(inventoryDatasets.every(d => /^\d+[a-z]?-[A-Za-z-]+\.csv$/.test(d.file)));
+  assert.ok(inventoryDatasets.flatMap(d => d.files || [d.file]).every(file => /^\d+[a-z]?-[A-Za-z-]+\.csv$/.test(file)));
 });
 
 test('I01b · a locked OneDrive has its own quick filter, and older sources without LockState match nothing (#1299)', () => {
@@ -186,6 +186,97 @@ test('I06 · Details drops the lists Inventory shows and keeps them while the so
   };
   assert.deepEqual(await titles(true), ['Email authentication']);
   assert.deepEqual(await titles(false), ['Licenses','Privileged role assignments','Email authentication']);
+});
+
+test('I14 · system accounts leave the members without MFA and stay visible on their own', () => {
+  const people = [...users, user('Calendar'), user('HealthMailbox0a1b2c3d'), user('Disabled calendar', {AccountEnabled:'False'})];
+  const model = fixture([table('s4', '28-Mailbox-Inventory.csv', ['DisplayName','UserPrincipalName','PrimarySmtpAddress','RecipientTypeDetails'],
+    [['Calendar','calendar@example.test','book@example.test','SchedulingMailbox'],['Active','active@example.test','active@example.test','UserMailbox']])], people,
+    [['calendar@example.test','False'], ['healthmailbox0a1b2c3d@example.test','False']]);
+  const rows = accounts(model);
+  assert.deepEqual(hits(rows, 90, 'noMfa'), ['Admin']);
+  assert.deepEqual(hits(rows, 90, 'system'), ['Calendar', 'HealthMailbox0a1b2c3d']);
+  assert.equal(rows.find(r => r.DisplayName === 'Calendar').$system, 'Bookings scheduling mailbox');
+});
+
+test('I15 · an eligible role is named as eligible, and partner groups are easy to find', () => {
+  const headers = ['RoleName','MemberUPN','MemberId','MemberType','AssignmentType'];
+  const model = fixture();
+  const sources = model.data.reportExtras.sources.map(s => s.fileName !== '04-Admin-Roles.csv' ? s : table('s3', s.fileName, headers,
+    [['Global Administrator','active@example.test','id-active','User','Eligible'],['Global Administrator','','g1','PartnerGroup','Active']]));
+  const next = ReportModel.create({...model.data, reportExtras:{...model.data.reportExtras, sources}});
+  assert.deepEqual(accounts(next).find(r => r.DisplayName === 'Active').$roles, ['Global Administrator (eligible)']);
+  const set = inventoryDatasets.find(d => d.id === 'roles');
+  const partner = set.signals().find(s => s[0] === 'partner')[2];
+  assert.deepEqual([{MemberType:'PartnerGroup'}, {MemberType:'Group'}].map(partner), [true, false]);
+});
+
+// Issue #1322: what one account can reach, in one place.
+const reachSources = [
+  table('s11', '11c-Mailbox-Permissions.csv', ['Mailbox','MailboxAddress','PermissionType','GrantedTo'], [
+    ['Idle','idle@example.test','FullAccess','admin@example.test'], ['Never','never@example.test','FullAccess','Admin'], ['Year','year@example.test','SendAs','month@example.test']]),
+  table('s28', '28-Mailbox-Inventory.csv', ['DisplayName','UserPrincipalName','PrimarySmtpAddress','ForwardingSmtpAddress'], [['Active','active@example.test','active@example.test','smtp:x@vendor.example']]),
+  table('s29', '29-Group-Inventory.csv', ['DisplayName','PrimarySmtpAddress','ManagedBy'], [['Finance','finance@example.test','Active; Admin']]),
+];
+
+test('I17 · an account shows what it reaches, and tags rank the ones that matter', () => {
+  const rows = accounts(fixture(reachSources));
+  const by = name => rows.find(r => r.DisplayName === name);
+  const labels = name => by(name).$tags.map(t => t[0]);
+  assert.deepEqual(labels('Admin'), ['Global Admin', 'Opens 2 mailboxes']);
+  assert.deepEqual(labels('Month'), ['Sends as others']);
+  assert.deepEqual(labels('Active'), ['Forwards outside']);
+  assert.deepEqual(labels('Idle'), [], 'the owner of a shared mailbox reaches nothing by it');
+  // Owning a group is ordinary, so it is in the detail and not a tag.
+  assert.deepEqual(by('Active').$reach.groups.map(g => g.DisplayName), ['Finance']);
+  assert.deepEqual(by('Active').$reach.missing, ['Teams (Inventory)']);
+  assert.deepEqual(accounts(fixture()).find(r => r.DisplayName === 'Admin').$reach.missing, ['mailbox access (Email)', 'groups (Inventory)', 'Teams (Inventory)']);
+  // A collector that ran and found nothing writes no file, and that is not a gap.
+  const ran = JSON.parse(JSON.stringify(fixture(reachSources).data));
+  ran.collection = {state:'Complete', collectors:[{Section:'Inventory', Collector:'Teams Inventory', Status:'Complete', Items:0, Error:''}]};
+  assert.deepEqual(accounts(ReportModel.create(ran)).find(r => r.DisplayName === 'Active').$reach.missing, []);
+});
+
+test('I18 · the account detail links to exactly the mailboxes the account can open', async t => {
+  const {doc, get, wait, button} = await candidate(t, fixture(reachSources).data, '#inventory');
+  button('All accounts').click();
+  await wait(() => [...doc.querySelectorAll('.inv-table tbody button')].some(b => b.textContent === 'Admin'));
+  [...doc.querySelectorAll('.inv-table tbody button')].find(b => b.textContent === 'Admin').click();
+  await wait(() => get('.inv-reach'));
+  assert.match(get('.inv-reach').textContent, /Admin rolesGlobal Administrator.*Opens mailboxesIdle, Never.*Manages groupsFinance.*Controlled byMicrosoft Entra ID only/);
+  assert.match(get('.inv-reach').textContent, /Not in this run: Teams/);
+  [...get('.inv-reach').querySelectorAll('button')].find(b => /Mailbox access of/.test(b.textContent)).click();
+  await wait(() => get('.inv-focus'));
+  assert.match(get('.inv-focus').textContent, /From Admin.*Mailbox access of Admin.*Showing 2 of 3 records in Mailbox access/);
+});
+
+test('I16 · enterprise apps separate outside publishers and open from the finding that names them', () => {
+  const headers = ['DisplayName','AppId','Origin','VerifiedPublisher','PermissionTier','ApplicationPermissions','DirectoryRoles','LastSignInDateTime','SignInDataStatus','IsAssessmentApp'];
+  const model = fixture([table('s4', '06b-Enterprise-Apps.csv', headers, [
+    ['Mailer','app-1','Outside publisher','','Tier 1','Mail.Send; User.Read.All','','2026-01-10T00:00:00Z','Available','False'],
+    ['Forgotten','app-2','Outside publisher','Vendor Inc.','Tier 0','RoleManagement.ReadWrite.Directory','','','Available','False'],
+    ['Assessor','app-3','Outside publisher','','Tier 1','Files.Read.All','Global Reader','2026-01-14T00:00:00Z','Available','True'],
+    ['Teams','app-4','Microsoft','','Tier 0','Group.ReadWrite.All','','','Available','False'],
+    ['Script','app-5','This tenant','','Tier 0','User.ReadWrite.All','','','Unavailable','False'],
+    ['Login','app-6','Outside publisher','','Delegated only','','','','Available','False'],
+  ])]);
+  const rows = inv.records(model, inv.source(model, '06b-Enterprise-Apps.csv')).rows;
+  const set = inventoryDatasets.find(d => d.id === 'enterprise-apps');
+  const picked = id => rows.filter(set.signals(model).find(s => s[0] === id)[2]).map(r => r.DisplayName);
+  assert.deepEqual(picked('outside'), ['Mailer', 'Forgotten', 'Login']);
+  assert.deepEqual(picked('strong'), ['Mailer', 'Forgotten']);
+  assert.deepEqual(picked('unverified'), ['Mailer', 'Login']);
+  assert.deepEqual(picked('unused'), ['Forgotten'], 'an app without sign-in data is not called unused');
+  const column = key => set.columns.find(c => c.key === key);
+  assert.equal(column('$permissions').value(rows[0]), '2');
+  assert.deepEqual([0, 1, 4].map(i => inv.shown(column('LastSignInDateTime'), rows[i])), ['2026-01-10', 'None recorded', 'Not collected']);
+
+  const finding = raw => ({checkId:'ENTRA-ENTAPP-011.1', setting:'Outside apps', evidence:{raw}});
+  assert.deepEqual(evidence.apps(finding('{"Findings":["Mailer: Mail.Send"],"AppIds":["APP-1","app-9"]}'), model),
+    {tab:'enterprise-apps', focus:{ordinals:[1], title:'Outside apps', from:'From a finding'}});
+  assert.equal(evidence.apps(finding('{"AppIds":[]}'), model), null);
+  assert.equal(evidence.apps(finding('{"AppIds":["app-1"]}'), fixture()), null, 'an older run has no app inventory to open');
+  assert.equal(evidence.apps({...finding('{"AppIds":["app-1"]}'), checkId:'ENTRA-ADMIN-001.1'}, model), null);
 });
 
 test('I07 · outside activity says what was read and never shows an unread activity as zero', async t => {

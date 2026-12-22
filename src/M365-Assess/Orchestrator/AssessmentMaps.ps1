@@ -81,6 +81,7 @@ $collectorMap = [ordered]@{
         @{ Name = '05-Conditional-Access';     Script = 'Entra\Get-ConditionalAccessReport.ps1';   Label = 'Conditional Access';        RequiredServices = @('Graph') }
         @{ Name = '05b-CA-User-Assignments';   Script = 'Entra\Get-CaUserAssignments.ps1';         Label = 'CA User Assignments';       RequiredServices = @('Graph') }
         @{ Name = '06-App-Registrations';      Script = 'Entra\Get-AppRegistrationReport.ps1';     Label = 'App Registrations';         RequiredServices = @('Graph') }
+        @{ Name = '06b-Enterprise-Apps';       Script = 'Entra\Get-EnterpriseAppInventory.ps1';    Label = 'Enterprise Apps';           RequiredServices = @('Graph') }
         @{ Name = '07-Password-Policy';        Script = 'Entra\Get-PasswordPolicyReport.ps1';      Label = 'Password Policy';           RequiredServices = @('Graph') }
         @{ Name = '07b-Entra-Security-Config'; Script = 'Entra\Get-EntraSecurityConfig.ps1';       Label = 'Entra Security Config';     RequiredServices = @('Graph') }
         @{ Name = '07c-CA-Security-Config';    Script = 'Entra\Get-CASecurityConfig.ps1';          Label = 'CA Policy Evaluation';      RequiredServices = @('Graph') }
@@ -118,6 +119,7 @@ $collectorMap = [ordered]@{
         @{ Name = '15j-Intune-AlwaysOnVpn';   Script = 'Intune\Get-IntuneAlwaysOnVpnConfig.ps1';    Label = 'Always-On VPN'; RequiredServices = @('Graph'); LicensedBy = 'Intune' }
         @{ Name = '15k-Intune-VpnSplitTunnel'; Script = 'Intune\Get-IntuneVpnSplitTunnelConfig.ps1'; Label = 'VPN Split Tunnel'; RequiredServices = @('Graph'); LicensedBy = 'Intune' }
         @{ Name = '15l-Intune-WifiEap';        Script = 'Intune\Get-IntuneWifiEapConfig.ps1';         Label = 'Wi-Fi EAP'; RequiredServices = @('Graph'); LicensedBy = 'Intune' }
+        @{ Name = '15m-Intune-WindowsBuilds';  Script = 'Intune\Get-IntuneOsBuildConfig.ps1';        Label = 'Windows Releases'; RequiredServices = @('Graph'); LicensedBy = 'Intune' }
     )
     'Security' = @(
         @{ Name = '16-Secure-Score';       Script = 'Security\Get-SecureScoreReport.ps1';   Label = 'Secure Score'; HasSecondary = $true; SecondaryName = '17-Improvement-Actions'; RequiredServices = @('Graph') }

@@ -9,7 +9,7 @@ The owner-tenant-only allowlist approach was fragile by design — Microsoft add
 `src/M365-Assess/controls/microsoft-first-party-appids.json` — a data file with two parallel allowlists:
 
 1. **`appIds[]`** — ~280 known Microsoft first-party AppIds. v1.1 mirrors the canonical Microsoft-published list at [Power Platform admin · Commonly used Microsoft first-party services and portal apps](https://learn.microsoft.com/en-us/power-platform/admin/apps-to-allow) plus a handful of empirically-discovered additions (Connect-MgGraph SP, EXO REST API PowerShell, Graph PowerShell SDK alt — these are SDK-tooling apps not on the Power Platform admin list).
-2. **`ownerTenantIds[]`** — 4 known Microsoft publisher tenant GUIDs (Microsoft Services, Microsoft Corp, the narrower Defender-flavored one, Microsoft Graph Command Line Tools).
+2. **`ownerTenantIds[]`** — 6 known Microsoft publisher tenant GUIDs (Microsoft Services, Microsoft Corp, the narrower Defender-flavored one, Microsoft Graph Command Line Tools, MS Azure Cloud, mspmecloud).
 
 ENTRA-ENTAPP-020 now matches **AppId first, owner-tenant second**. Any SP whose AppId is on the list passes through immediately; remaining SPs fall through to the owner-tenant check; only those failing both are candidates for the "impersonator" check (which then applies the displayName-pattern match against `microsoft *`).
 
@@ -44,7 +44,9 @@ When a customer report shows a Microsoft first-party app under "Foreign Apps Imp
 3. Add a new entry to `appIds[]` in `microsoft-first-party-appids.json` with `name`, `purpose`, `ownerTenantHint`.
 4. Ship a patch release.
 
-If the SP is from an owner tenant we haven't seen before, also add the new owner-tenant GUID to `ownerTenantIds[]`.
+If the SP is from an owner tenant we haven't seen before, also add the new owner-tenant GUID to `ownerTenantIds[]`, once you have proof that Microsoft owns the tenant: a Microsoft Learn page or a Microsoft repository on GitHub that uses it. A display name or an `onmicrosoft.com` prefix proves nothing, because anyone can choose both.
+
+**Never add `9188040d-6c67-4c5b-b112-36a304b66dad` (Microsoft Accounts).** It is the owner of every app that someone registered with a personal Microsoft account.
 
 ## Related upstream work
 

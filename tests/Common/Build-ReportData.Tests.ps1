@@ -529,6 +529,21 @@ Describe 'Build-ReportData' {
             $d.mfaStats.registeredNotCapable | Should -Be 2
         }
 
+        It 'should leave out Bookings accounts that the mailbox inventory identifies (#1318)' {
+            $mfaRows = @(
+                [PSCustomObject]@{ UserPrincipalName = 'calendar@contoso.com'; MfaStrength = 'None'; IsAdmin = 'False'; MfaScope = 'Included'; MfaScopeReason = '' }
+                [PSCustomObject]@{ UserPrincipalName = 'person@contoso.com'; MfaStrength = 'None'; IsAdmin = 'False'; MfaScope = 'Included'; MfaScopeReason = '' }
+            )
+            $mailboxes = @(
+                [PSCustomObject]@{ PrimarySmtpAddress = 'Calendar@contoso.com'; RecipientTypeDetails = 'SchedulingMailbox' }
+                [PSCustomObject]@{ PrimarySmtpAddress = 'person@contoso.com'; RecipientTypeDetails = 'UserMailbox' }
+            )
+            $d = ConvertFrom-ReportDataJson (Build-ReportDataJson -SectionData @{ mfa = $mfaRows; mailboxes = $mailboxes })
+            $d.mfaStats.total | Should -Be 1
+            $d.mfaStats.excludedReasons | Should -Be 'Bookings scheduling mailbox: 1'
+            $mfaRows[0].MfaScope | Should -Be 'Included' -Because 'the collected rows stay as they were'
+        }
+
         It 'should report no exclusions for rows from runs without an MfaScope column' {
             $rows = @(New-MfaRow 'None'; New-MfaRow 'Standard')
             $d = ConvertFrom-ReportDataJson (Build-ReportDataJson -SectionData @{ mfa = $rows })

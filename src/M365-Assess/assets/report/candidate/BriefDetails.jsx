@@ -123,6 +123,8 @@ function BriefAreas({model, inspect, showCard}) {
 // identical on every row, or only repeats what the Detail sentence says.
 const HUNT_LABELS = {Time:'Time (UTC)', Detail:'What happened', Actor:'Done by', Target:'Target', IpAddress:'IP address'};
 const HUNT_ORDER = ['Time','Detail','Actor','Target','IpAddress'];
+// The Detail sentence already says where the mail goes and what kind of place that is.
+const HUNT_HIDDEN = ['Destination','Addresses'];
 
 function huntTime(value) {
   const text = String(value ?? '').trim();
@@ -145,7 +147,7 @@ const huntStamp = ms => new Date(ms).toISOString().slice(0,16).replace('T',' ');
 function huntTable(samples) {
   const rows = samples.filter(s => s && typeof s === 'object');
   const text = (row,key) => String(row?.[key] ?? '').trim();
-  const keys = [...new Set(rows.flatMap(Object.keys))]
+  const keys = [...new Set(rows.flatMap(Object.keys))].filter(key => !HUNT_HIDDEN.includes(key))
     .sort((a,b) => (HUNT_ORDER.indexOf(a) + 1 || 99) - (HUNT_ORDER.indexOf(b) + 1 || 99));
   const same = [];
   const columns = keys.filter(key => {

@@ -45,13 +45,31 @@ const ReportAccounts = (() => {
     }
     return map;
   }
+  // The few facts that make one account matter more than another. Ordinary access, such as
+  // owning a team or a device, stays in the detail so the tags keep their meaning.
+  function tags(row) {
+    const {access, forwards, synced, passwordOnly} = row.$reach;
+    const active = row.$roles.filter(role => !/\(eligible\)$/.test(role));
+    const personal = forwards.some(f => f.personal);
+    return [
+      active.length && [active.includes('Global Administrator') ? 'Global Admin' : 'Admin role', 'critical'],
+      row.$enabled && passwordOnly && ['Password only', 'high'],
+      access?.opens.size && ['Opens ' + access.opens.size + (access.opens.size === 1 ? ' mailbox' : ' mailboxes'), 'medium'],
+      !access?.opens.size && access?.sendAs && ['Sends as others', 'medium'],
+      forwards.length && [personal ? 'Forwards to personal mail' : 'Forwards outside', 'medium'],
+      active.length && synced && ['Admin controlled by AD', 'high'],
+    ].filter(Boolean);
+  }
   // Build once per source set; the inactivity window is applied by the signals.
   function build(model) {
+    const reach = ReportReach.build(model);
     const read = file => ReportInventory.records(model, ReportInventory.source(model, file)).rows;
     const mfa = index(read('03-MFA-Report.csv'), r => [lower(r.UserPrincipalName)], r => r);
-    const roles = index(read('04-Admin-Roles.csv'), r => ['id:' + lower(r.MemberId), 'upn:' + lower(r.MemberUPN)], r => r.RoleName);
+    const roles = index(read('04-Admin-Roles.csv'), r => ['id:' + lower(r.MemberId), 'upn:' + lower(r.MemberUPN)],
+      r => r.RoleName && r.RoleName + (/^eligible$/i.test(r.AssignmentType || '') ? ' (eligible)' : ''));
     const devices = index(read('13-Device-Summary.csv'), r => [lower(r.UserPrincipalName)], r => r);
     const mfaKnown = mfa.size > 0;
+    const system = ReportInventory.systemAccounts(model);
     const asOf = ReportInventory.asOf(model);
     return rows => rows.map(row => {
       const upn = lower(row.UserPrincipalName);
@@ -70,12 +88,15 @@ const ReportAccounts = (() => {
         $mfa: !mfaKnown ? 'Not loaded' : !m ? 'No record' :
           /^true$/i.test(m.IsMfaRegistered) ? 'Registered' : /^false$/i.test(m.IsMfaRegistered) ? 'Not registered' : 'Unknown',
         $mfaRow: m || null,
+        $system: ReportInventory.yes(row.AccountEnabled) ? system(row.UserPrincipalName) : '',
         $roles: assigned,
         $devices: devices.get(upn) || [],
         $guestOrg: guestOrg(row),
+        $reach: reach(row),
       });
     }).map(row => {
       row.$tier = tier(row);
+      row.$tags = tags(row);
       return row;
     });
   }
@@ -102,8 +123,10 @@ const ReportAccounts = (() => {
       ['disabledClean', 'Disabled, fully cleaned up', r => !r.$enabled && !r.$roles.length && !r.$devices.length &&
         !(ReportInventory.num(r.LicenseCount) > 0), 'Disabled account with no licenses, admin roles or managed devices.', false, 'info'],
       ['admins', 'Admin roles', r => r.$roles.length > 0, 'Account with at least one directory role.', false],
-      ['noMfa', 'Member without MFA', r => r.$enabled && member(r) && r.$mfa === 'Not registered',
+      ['noMfa', 'Member without MFA', r => r.$enabled && member(r) && !r.$system && r.$mfa === 'Not registered',
         'Enabled member account with no registered MFA method.', false],
+      ['system', 'System account', r => !!r.$system,
+        'Enabled account that belongs to no person: directory sync, an Exchange system mailbox or a Bookings calendar. It cannot register MFA, so check that nobody can sign in with it.', false],
       ['unlicensed', 'Unlicensed member', r => r.$enabled && member(r) && ReportInventory.num(r.LicenseCount) === 0,
         'Often a service, shared or resource account. Confirm it has an owner.', false],
       ['guests', 'Guests', r => /^guest$/i.test(r.UserType), 'External guest account.', false],
@@ -122,19 +145,47 @@ function AccountDecision({row, reviews, save}) {
   </select>;
 }
 
-function AccountDetail({row, reviews, save, flags}) {
+// Everything the account reaches, each with a link to exactly those records.
+function AccountReach({row, navigate}) {
+  const {access, forwards, groups, teams, synced, passwordOnly, missing} = row.$reach;
+  const name = row.DisplayName || row.UserPrincipalName;
+  const list = items => items.length > 6 ? items.slice(0, 6).join(', ') + ' and ' + (items.length - 6) + ' more' : items.join(', ');
+  const link = (tab, rows, title) => rows.length > 0 && <button className="shell-link" onClick={() =>
+    navigate('inventory', {tab, focus:{ordinals:rows.map(r => r.$ordinal), title:title + ' ' + name, from:'From ' + name}})}>
+    View {rows.length === 1 ? 'record' : rows.length + ' records'}<span className="sr">: {title} {name}</span></button>;
+  const boxes = map => list([...map.values()].map(r => r.Mailbox || r.MailboxAddress));
+  const lines = [
+    ['Admin roles', row.$roles.length > 0 && list(row.$roles)],
+    ['Opens mailboxes', access?.opens.size > 0 && boxes(access.opens), access && link('mailbox-access', access.rows, 'Mailbox access of')],
+    ['Sends from mailboxes', access?.sends.size > 0 && boxes(access.sends), !access?.opens.size && access && link('mailbox-access', access.rows, 'Mailbox access of')],
+    ['Forwards mail', forwards.length > 0 && list([...new Set(forwards.map(f => (f.kind === 'rule' ? "Rule '" + f.rule + "' to " : 'To ') + f.to + (f.personal ? ' (personal mail)' : '')))])],
+    ['Manages groups', groups.length > 0 && list(groups.map(g => g.DisplayName)), link('groups', groups, 'Groups managed by')],
+    ['Owns teams', teams.length > 0 && list(teams.map(t => t.DisplayName)), link('teams', teams, 'Teams owned by')],
+    ['Uses devices', row.$devices.length > 0 && list(row.$devices.map(d => d.DeviceName || 'Unnamed device')), link('devices', row.$devices, 'Devices assigned to')],
+    ['Controlled by', synced ? 'On-premises Active Directory. Whoever controls that directory controls this account.' : 'Microsoft Entra ID only'],
+    ['Sign-in strength', row.$enabled && (row.$guestOrg ? 'Set by the organization the guest belongs to' : passwordOnly ? 'A password is enough: no policy asks this account for MFA'
+      : row.$mfa === 'Registered' ? 'MFA registered' + (row.$mfaRow?.MfaStrength ? ', strongest method: ' + row.$mfaRow.MfaStrength.toLowerCase() : '') : row.$mfa === 'Not registered' && 'No MFA method registered')],
+  ].filter(([, text]) => text);
+  return <section className="inv-reach" aria-label={'What ' + name + ' reaches'}>
+    <h3>What this account reaches</h3>
+    <dl>{lines.map(([label, text, action]) => <div key={label}><dt>{label}</dt><dd>{text} {action}</dd></div>)}</dl>
+    {missing.length > 0 && <p className="muted">Not in this run: {missing.join(', ')}. The brackets name the section that collects {missing.length === 1 ? 'it' : 'each one'}.</p>}
+  </section>;
+}
+
+function AccountDetail({row, reviews, save, flags, navigate}) {
   const item = reviews[row.$key] || {};
   const [note, setNote] = useState(item.note || '');
   const m = row.$mfaRow;
   const hits = flags.filter(([,, test]) => test(row));
   return <div className="inv-account">
     {!!hits.length && <ul className="inv-reasons">{hits.map(([id, label,, why]) => <li key={id}><strong>{label}.</strong> {why}</li>)}</ul>}
+    <AccountReach {...{row, navigate}}/>
     <AssessmentFields values={{
-      'Admin roles': row.$roles.join(', ') || 'None',
+      'System account': row.$system || undefined,
       'MFA': row.$mfa + (m?.MfaStrength ? ' · ' + m.MfaStrength : ''),
       'Registered methods': m?.MethodsRegistered,
       'Default method': m?.DefaultMfaMethod,
-      'Managed devices': row.$devices.map(d => [d.DeviceName, d.OperatingSystem, d.ComplianceState].filter(Boolean).join(' · ')).join('\n') || 'None',
       'Days since sign-in': row.$idle ?? (row.$known ? 'Never' : 'Unavailable'),
     }}/>
     <form className="inv-note" onSubmit={e => { e.preventDefault(); save(row, {decision:item.decision || '', note}); }}>
@@ -171,6 +222,8 @@ function InventoryAccounts({model, route, navigate, set, overrides, updateWork, 
     {key:'UserPrincipalName', label:'Sign-in name'},
     {key:'$signals', label:'Review signals', value:r => needs.filter(([,, t]) => t(r)).map(f => f[1]),
       render:r => needs.filter(([,, t]) => t(r)).map(([id, label]) => <span key={id} className="inv-flag">{label}</span>)},
+    {key:'$reach', label:'Reach', type:'number', value:r => r.$tags.map(t => t[0]), sortValue:r => r.$tags.length,
+      render:r => r.$tags.length ? r.$tags.map(([label, level]) => <span key={label} className="inv-tier inv-tag" data-level={level}>{label}</span>) : <span className="muted">—</span>},
     {key:'$decision', label:'Decision', value:r => reviews[r.$key]?.decision || 'Not reviewed',
       render:r => <AccountDecision {...{row:r, reviews, save}}/>},
     {key:'UserType', label:'Type'},
@@ -200,13 +253,13 @@ function InventoryAccounts({model, route, navigate, set, overrides, updateWork, 
     {key:'ExternalUserState', label:'Invitation', hidden:true},
     {key:'$guestOrg', label:'Guest organization', value:r => r.$guestOrg, hidden:true},
   ].filter(c => c.key.startsWith('$') || src?.headers.includes(c.key)), focus,
-    ['UserPrincipalName', 'LastSignInDateTime', '$last', '$roles', '$mfa', '$state', '$decision']), [src, needs, reviews, overrides, focus]);
+    ['UserPrincipalName', 'LastSignInDateTime', '$last', '$roles', '$reach', '$mfa', '$state', '$decision']), [src, needs, reviews, overrides, focus]);
   const facets = useMemo(() => columns.filter(c => ['UserType', '$state', 'Source', '$mfa', '$decision', '$guestOrg'].includes(c.key)), [columns]);
   if (!rows) return <InventorySource {...{model, set, src, local:loaded.local, error:loaded.error, refresh}}/>;
   const table = {id:'users', title:'Users', preferences, setPreferences, columns, facets, signals, navigate, src,
     exportExtra:{headers:['Review note', 'Reviewed on', 'Object ID'],
       cells:r => [reviews[r.$key]?.note || '', reviews[r.$key]?.reviewedOn || '', r.ObjectId || '']},
-    detail:row => <AccountDetail key={row.$key} {...{row, reviews, save, flags}}/>};
+    detail:row => <AccountDetail key={row.$key} {...{row, reviews, save, flags, navigate}}/>};
   // The Briefing asked for specific accounts, so show those and not the whole review.
   if (focus) return <InventoryFocus {...{focus, rows, set, navigate}}>
     {focused => <InventoryTable {...table} rows={focused.rows} initial={focused.initial}/>}
@@ -274,6 +327,7 @@ function InventoryAccounts({model, route, navigate, set, overrides, updateWork, 
         {band('Access', count(rows.length, 'account'), <>
           {tile('adminNoMfa', 'Admins without MFA', 'critical', {needs:['03-MFA-Report.csv', '04-Admin-Roles.csv']})}
           {tile('noMfa', 'Members without MFA', undefined, {needs:['03-MFA-Report.csv']})}
+          {tile('system', 'System accounts', undefined, {note:'Sync, Exchange health, Bookings'})}
           {tile('admins', 'Hold admin roles', undefined, {needs:['04-Admin-Roles.csv']})}
           {tile('unlicensed', 'Unlicensed members')}
           {tile('guests', 'Guests')}

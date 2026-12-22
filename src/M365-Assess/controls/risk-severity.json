@@ -339,6 +339,10 @@
     "PP-ISOLATION-002": "Medium",
     "PP-CSP-001": "Medium",
     "PP-PORTALS-001": "Medium",
-    "PP-SHARE-001": "Medium"
+    "PP-SHARE-001": "Medium",
+    "CA-LOCKOUT-001": "High",
+    "EXO-GROUPSENDER-001": "Medium",
+    "INTUNE-OSBUILD-001": "High",
+    "EXO-PERSONALMAIL-001": "High"
   }
 }

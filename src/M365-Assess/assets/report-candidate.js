@@ -3276,6 +3276,8 @@ const HUNT_LABELS = {
   IpAddress: 'IP address'
 };
 const HUNT_ORDER = ['Time', 'Detail', 'Actor', 'Target', 'IpAddress'];
+// The Detail sentence already says where the mail goes and what kind of place that is.
+const HUNT_HIDDEN = ['Destination', 'Addresses'];
 function huntTime(value) {
   const text = String(value ?? '').trim();
   if (!text) return null;
@@ -3294,7 +3296,7 @@ const huntStamp = ms => new Date(ms).toISOString().slice(0, 16).replace('T', ' '
 function huntTable(samples) {
   const rows = samples.filter(s => s && typeof s === 'object');
   const text = (row, key) => String(row?.[key] ?? '').trim();
-  const keys = [...new Set(rows.flatMap(Object.keys))].sort((a, b) => (HUNT_ORDER.indexOf(a) + 1 || 99) - (HUNT_ORDER.indexOf(b) + 1 || 99));
+  const keys = [...new Set(rows.flatMap(Object.keys))].filter(key => !HUNT_HIDDEN.includes(key)).sort((a, b) => (HUNT_ORDER.indexOf(a) + 1 || 99) - (HUNT_ORDER.indexOf(b) + 1 || 99));
   const same = [];
   const columns = keys.filter(key => {
     const values = rows.map(row => text(row, key));
@@ -10117,7 +10119,7 @@ const ReportEvidence = (() => {
     }] : []);
   }
   function related(sources) {
-    const roles = records(sources, '04-Admin-Roles.csv').filter(r => r.data.RoleName === 'Global Administrator');
+    const roles = records(sources, '04-Admin-Roles.csv').filter(r => r.data.RoleName === 'Global Administrator' && r.data.AssignmentType !== 'Eligible');
     const mfa = records(sources, '03-MFA-Report.csv');
     const id = r => normalize(r.data.MemberId || r.data.UserId || r.data.ObjectId || r.data.Id);
     const upn = r => normalize(r.data.UserPrincipalName || r.data.MemberUPN);
@@ -10175,6 +10177,22 @@ const ReportEvidence = (() => {
       } : null
     };
   }
+  // The inventory records of the apps an app check names. Matched on application ID, never on the name.
+  function apps(row, model) {
+    if (typeof ReportInventory === 'undefined' || !/^ENTRA-ENTAPP-/.test(row.checkId)) return null;
+    const ids = new Set([].concat(decode(row.evidence?.raw)?.AppIds || []).map(normalize).filter(Boolean));
+    if (!ids.size) return null;
+    const rows = ReportInventory.records(model, ReportInventory.source(model, '06b-Enterprise-Apps.csv')).rows || [];
+    const ordinals = rows.filter(r => ids.has(normalize(r.AppId))).map(r => r.$ordinal);
+    return ordinals.length ? {
+      tab: 'enterprise-apps',
+      focus: {
+        ordinals,
+        title: row.setting,
+        from: 'From a finding'
+      }
+    } : null;
+  }
   return {
     details,
     grants,
@@ -10182,7 +10200,8 @@ const ReportEvidence = (() => {
     present,
     related,
     caReview,
-    notCollected
+    notCollected,
+    apps
   };
 })();
 function CaExclusionEvidence({
@@ -10282,6 +10301,7 @@ function RecordedEvidence({
     list
   } = ReportEvidence.details(row);
   const review = ReportEvidence.caReview(row);
+  const apps = useMemo(() => ReportEvidence.apps(row, model), [row, model]);
   const admin = /^ENTRA-ADMIN-004(?:\.\d+)?$/.test(row.checkId);
   const related = useMemo(() => {
     if (!admin) return [];
@@ -10317,7 +10337,11 @@ function RecordedEvidence({
     pairs: fields
   })), hasGuide && /*#__PURE__*/React.createElement("section", {
     className: "ex-note"
-  }, /*#__PURE__*/React.createElement("h3", null, "How this check works"), /*#__PURE__*/React.createElement("p", null, admin ? 'The collector checks Global Administrators against Microsoft Graph registration records for MFA and phishing-resistant methods.' : 'The collector checks service principals owned by the tenant, excluding managed identities. It resolves app role assignments and compares them with the Tier 0 permission list.'), /*#__PURE__*/React.createElement("small", null, "Check design from ", admin ? 'EntraAdminRoleChecks.ps1' : 'Get-EntAppSecurityConfig.ps1', " at 95c3f19. This run omitted the source and method.")), source && /*#__PURE__*/React.createElement("section", null, /*#__PURE__*/React.createElement("h3", null, "Source record"), /*#__PURE__*/React.createElement("button", {
+  }, /*#__PURE__*/React.createElement("h3", null, "How this check works"), /*#__PURE__*/React.createElement("p", null, admin ? 'The collector checks Global Administrators against Microsoft Graph registration records for MFA and phishing-resistant methods.' : 'The collector checks service principals owned by the tenant, excluding managed identities. It resolves app role assignments and compares them with the Tier 0 permission list.'), /*#__PURE__*/React.createElement("small", null, "Check design from ", admin ? 'EntraAdminRoleChecks.ps1' : 'Get-EntAppSecurityConfig.ps1', " at 95c3f19. This run omitted the source and method.")), apps && /*#__PURE__*/React.createElement("section", null, /*#__PURE__*/React.createElement("h3", null, "Apps in this result"), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "shell-link",
+    onClick: () => navigate('inventory', apps)
+  }, "Show ", apps.focus.ordinals.length === 1 ? 'this app' : 'these ' + apps.focus.ordinals.length + ' apps', " in Inventory →")), source && /*#__PURE__*/React.createElement("section", null, /*#__PURE__*/React.createElement("h3", null, "Source record"), /*#__PURE__*/React.createElement("button", {
     type: "button",
     className: "shell-link",
     onClick: () => go(source)
@@ -11282,6 +11306,7 @@ const ReportExposures = (() => {
   const yes = v => /^true$/i.test(ReportAssessment.text(v).trim());
   const split = v => ReportAssessment.text(v).split(/[;,]/).map(s => s.trim().toLowerCase()).filter(Boolean);
   const plural = (n, one, many = one + 's') => n + ' ' + (n === 1 ? one : many);
+  const joined = parts => parts.length < 3 ? parts.join(' and ') : parts.slice(0, -1).join(', ') + ' and ' + parts.at(-1);
   const levels = ['critical', 'high', 'medium', 'low'];
   const legacyClients = ['other', 'exchangeActiveSync'];
   const staleDays = 90;
@@ -11309,7 +11334,7 @@ const ReportExposures = (() => {
       const id = ptBaseId(row.checkId);
       if (id && !byBase.has(id)) byBase.set(id, row);
     }
-    const table = Object.fromEntries([['users', '27-User-Inventory.csv'], ['mfa', '03-MFA-Report.csv'], ['roles', '04-Admin-Roles.csv'], ['policies', '05-Conditional-Access.csv'], ['audience', '05b-CA-User-Assignments.csv'], ['mailboxes', '28-Mailbox-Inventory.csv'], ['devices', '13-Device-Summary.csv'], ['tenant', '01-Tenant-Info.csv'], ['outside', '11d-Outside-Activity.csv']].map(([key, file]) => [key, read(file)]));
+    const table = Object.fromEntries([['users', '27-User-Inventory.csv'], ['mfa', '03-MFA-Report.csv'], ['roles', '04-Admin-Roles.csv'], ['policies', '05-Conditional-Access.csv'], ['audience', '05b-CA-User-Assignments.csv'], ['mailboxes', '28-Mailbox-Inventory.csv'], ['devices', '13-Device-Summary.csv'], ['tenant', '01-Tenant-Info.csv'], ['outside', '11d-Outside-Activity.csv'], ['access', '11c-Mailbox-Permissions.csv'], ['groups', '29-Group-Inventory.csv']].map(([key, file]) => [key, read(file)]));
     const policies = (table.policies.rows || []).filter(p => /^enabled$/i.test(p.State)).map(p => ({
       name: p.DisplayName,
       detail: json(p.PolicyDetails)
@@ -11338,11 +11363,19 @@ const ReportExposures = (() => {
   });
   const person = row => row.DisplayName || row.UserDisplayName || row.UserPrincipalName;
   // One line per account, mailbox or device: its name, why it is listed and its own record.
-  const entry = (name, reasons, tab, row) => ({
-    name,
-    reasons: reasons.filter(Boolean),
-    records: row ? inventory(tab, [row], name) : null
-  });
+  const entry = (name, reasons, tab, row) => {
+    const rows = [].concat(row || []).filter(Boolean);
+    return {
+      name,
+      reasons: reasons.filter(Boolean),
+      records: rows.length ? inventory(tab, rows, name) : null
+    };
+  };
+  const has = (list, value) => (list || []).some(x => lower(x) === value);
+  // Whether a policy applies to an account, or leaves it out. The row lists the account's groups and roles.
+  const listed = (row, direct, groups, roles) => has(direct, lower(row.ObjectId)) || split(row.GroupIds).some(g => has(groups, g)) || split(row.RoleIds).some(r => has(roles, r));
+  const included = (a, row) => has(a.includeUsers, 'all') || listed(row, a.includeUsers, a.includeGroups, a.includeRoles);
+  const excluded = (a, row) => listed(row, a.excludeUsers, a.excludeGroups, a.excludeRoles);
 
   // Accounts that an enabled policy asks for MFA, whatever its other conditions.
   // Risk-only policies are left out: they act on a flagged sign-in, not on every one.
@@ -11367,7 +11400,6 @@ const ReportExposures = (() => {
       detail: d
     } of mfa) {
       const a = d.assignments || {};
-      const has = (list, value) => (list || []).some(x => lower(x) === value);
       const grouped = [a.includeGroups, a.includeRoles, a.excludeGroups, a.excludeRoles].some(l => (l || []).length);
       if (grouped && !members) {
         known = false;
@@ -11377,11 +11409,7 @@ const ReportExposures = (() => {
         known = false;
         continue;
       }
-      const within = (row, direct, groups, roles) => has(direct, lower(row.ObjectId)) || split(row.GroupIds).some(g => has(groups, g)) || split(row.RoleIds).some(r => has(roles, r));
-      for (const row of users) {
-        const included = has(a.includeUsers, 'all') || within(row, a.includeUsers, a.includeGroups, a.includeRoles);
-        if (included && !within(row, a.excludeUsers, a.excludeGroups, a.excludeRoles)) ids.add(lower(row.ObjectId));
-      }
+      for (const row of users) if (included(a, row) && !excluded(a, row)) ids.add(lower(row.ObjectId));
       for (const id of a.includeUsers || []) if (!members) ids.add(lower(id));
     }
     return {
@@ -11403,9 +11431,12 @@ const ReportExposures = (() => {
     const enforced = new Set((listed || []).map(a => lower(a.upn)));
     const covered = policyCovered(f);
     const unregistered = r => /^false$/i.test(reg.get(lower(r.UserPrincipalName))?.IsMfaRegistered || '');
-    // Directory sync and Exchange health accounts are system accounts nobody signs in to.
-    const system = r => /^excluded$/i.test(reg.get(lower(r.UserPrincipalName))?.MfaScope || '') || /^healthmailbox/i.test(r.UserPrincipalName || '');
-    const people = enabled.filter(r => !system(r));
+    // Directory sync, Exchange health and Bookings accounts belong to nobody.
+    const system = ReportInventory.systemAccounts(f.model);
+    // Another organization signs a guest in, so this tenant cannot tell whether a password is enough.
+    const guest = r => /^guest$/i.test(r.UserType) || /#ext#/i.test(r.UserPrincipalName);
+    const owned = enabled.filter(r => !system(r.UserPrincipalName));
+    const people = owned.filter(r => !guest(r));
     const open = people.filter(r => !covered.ids.has(lower(r.ObjectId)) && !enforced.has(lower(r.UserPrincipalName)));
     // Without the full per-user list, only accounts with no method are certain.
     const who = complete ? open : open.filter(unregistered);
@@ -11432,12 +11463,12 @@ const ReportExposures = (() => {
       who: who.map(r => entry(person(r), [roles.has(lower(r.UserPrincipalName)) && 'Administrator', unregistered(r) && 'No MFA method registered'], 'users', r)),
       fix: 'Require MFA for all users with one Conditional Access policy, excluding two emergency access accounts. Then turn off per-user MFA.',
       certainty: proven ? 'Proven' : 'Likely',
-      note: [proven ? '' : !complete ? 'The full per-user MFA list is not in this run, so only accounts with no MFA method are counted.' : 'Conditional Access policies or their group membership are not in this run, so coverage may differ.', enabled.length > people.length ? plural(enabled.length - people.length, 'system account') + ' left out.' : ''].filter(Boolean).join(' ')
+      note: [proven ? '' : !complete ? 'The full per-user MFA list is not in this run, so only accounts with no MFA method are counted.' : 'Conditional Access policies or their group membership are not in this run, so coverage may differ.', enabled.length > owned.length ? plural(enabled.length - owned.length, 'system account') + ' left out.' : '', owned.length > people.length ? plural(owned.length - people.length, 'guest') + ' left out, because another organization signs them in.' : ''].filter(Boolean).join(' ')
     };
   }
   function administrators(f) {
     if (!f.roles.rows) return null;
-    const admins = f.roles.rows.filter(r => /^global administrator$/i.test(r.RoleName) && /^user$/i.test(r.MemberType || 'User'));
+    const admins = f.roles.rows.filter(r => /^global administrator$/i.test(r.RoleName) && /^user$/i.test(r.MemberType || 'User') && !/^eligible$/i.test(r.AssignmentType || ''));
     if (!admins.length) return null;
     const users = new Map((f.users.rows || []).map(r => [lower(r.UserPrincipalName), r]));
     const idle = r => {
@@ -11446,21 +11477,37 @@ const ReportExposures = (() => {
       const last = ReportInventory.time(row.LastSignInDateTime);
       return last == null ? Infinity : Math.floor((f.asOf - last) / ReportInventory.day);
     };
+    const unseen = r => ReportInventory.time(users.get(lower(r.MemberUPN)).LastActivityDateTime) == null;
+    // An emergency account is meant to stay unused, so a quiet one is no finding.
+    const saved = ReportReach.json(f.check('ENTRA-BREAKGLASS-001')?.evidence?.raw);
+    const emergency = new Set([].concat(saved?.Accounts || []).filter(Boolean).map(a => lower(a.UserPrincipalName)));
+    const spare = r => emergency.has(lower(r.MemberUPN));
     const synced = admins.filter(r => yes(r.OnPremisesSyncEnabled));
-    const stale = admins.map(r => [r, idle(r)]).filter(([, days]) => days != null && days > staleDays);
-    if (!synced.length && !stale.length) return null;
+    const stale = admins.filter(r => !spare(r)).map(r => [r, idle(r)]).filter(([, days]) => days != null && days > staleDays);
+    const never = stale.filter(([r, days]) => days === Infinity && unseen(r)),
+      lapsed = stale.filter(s => !never.includes(s));
+    // Text messages and phone calls can be intercepted, and a missing method leaves only the password.
+    const reg = new Map((f.mfa.rows || []).map(r => [lower(r.UserPrincipalName), r]));
+    const method = r => {
+      const row = reg.get(lower(r.MemberUPN));
+      return !row || /^false$/i.test(users.get(lower(r.MemberUPN))?.AccountEnabled || '') ? '' : /^false$/i.test(row.IsMfaRegistered) ? 'none' : /^weak$/i.test(row.MfaStrength) ? 'weak' : '';
+    };
+    const weak = admins.filter(method);
+    if (!synced.length && !stale.length && !weak.length) return null;
     const pim = f.check('ENTRA-PIM-001');
     const permanent = pim?.status === 'Fail';
     const name = r => r.MemberDisplayName || r.MemberUPN;
-    const longest = stale.map(([, d]) => d).sort((a, b) => b - a)[0];
     const parts = [];
     if (synced.length) parts.push(plural(synced.length, 'is', 'are') + ' controlled by on-premises Active Directory');
-    if (stale.length) parts.push(plural(stale.length, 'has', 'have') + ' not signed in ' + (longest === Infinity ? 'at all' : 'for ' + (stale.length > 1 ? 'more than ' + staleDays : longest) + ' days'));
+    if (never.length) parts.push(plural(never.length, 'has', 'have') + ' never signed in');
+    if (lapsed.length) parts.push(plural(lapsed.length, 'has', 'have') + ' not signed in for ' + (lapsed.length > 1 || lapsed[0][1] === Infinity ? 'more than ' + staleDays : lapsed[0][1]) + ' days');
+    if (weak.length) parts.push(plural(weak.length, 'has', 'have') + ' no MFA method stronger than a text message or phone call');
     const chain = [fact(plural(admins.length, 'user account holds', 'user accounts hold') + ' Global Administrator' + (permanent ? ', all permanently.' : '.'), permanent ? pim : null, f.roles.src, inventory('roles', admins, 'Global Administrators'))];
     if (synced.length) chain.push(fact(plural(synced.length, 'is', 'are') + ' synced from on-premises Active Directory. Whoever controls that directory controls ' + (synced.length === 1 ? 'this account.' : 'these accounts.'), f.check('ENTRA-CLOUDADMIN-001'), f.roles.src, inventory('roles', synced, 'Global Administrators synced from on-premises Active Directory')));
-    if (stale.length) chain.push(fact(plural(stale.length, 'has', 'have') + ' no interactive sign-in in the ' + staleDays + ' days before this assessment.', null, f.users.src, inventory('users', stale.map(([r]) => users.get(lower(r.MemberUPN))), 'Global Administrators with no interactive sign-in in over ' + staleDays + ' days')));
+    if (stale.length) chain.push(fact(plural(stale.length, 'has', 'have') + (lapsed.length ? ' no interactive sign-in in the ' + staleDays + ' days before this assessment' + (never.length ? '. Of these, ' + never.length + ' never signed in.' : '.') : ' never signed in.'), null, f.users.src, inventory('users', stale.map(([r]) => users.get(lower(r.MemberUPN))), 'Global Administrators with no interactive sign-in in over ' + staleDays + ' days')));
+    if (weak.length) chain.push(fact(plural(weak.length, 'has', 'have') + ' no MFA method, or only text message, phone call or email codes.', null, f.mfa.src, users.size ? inventory('users', weak.map(r => users.get(lower(r.MemberUPN))).filter(Boolean), 'Global Administrators with weak or no MFA methods') : null));
     const unused = new Map(stale);
-    const reasons = r => [yes(r.OnPremisesSyncEnabled) && 'Controlled by on-premises Active Directory', unused.has(r) && (unused.get(r) === Infinity ? 'No interactive sign-in recorded' : 'Last interactive sign-in ' + unused.get(r) + ' days ago')];
+    const reasons = r => [yes(r.OnPremisesSyncEnabled) && 'Controlled by on-premises Active Directory', spare(r) && 'Emergency access account', unused.has(r) && (never.some(([a]) => a === r) ? 'Never signed in' : unused.get(r) === Infinity ? 'No interactive sign-in recorded' : 'Last interactive sign-in ' + unused.get(r) + ' days ago'), method(r) === 'none' ? 'No MFA method registered' : method(r) === 'weak' && 'Only text message, phone call or email codes'];
     const who = admins.map(r => {
       const row = users.get(lower(r.MemberUPN));
       return entry(name(r), reasons(r), row ? 'users' : 'roles', row || r);
@@ -11469,40 +11516,66 @@ const ReportExposures = (() => {
       id: 'administrators',
       area: 'admin',
       level: 'critical',
-      count: new Set([...synced, ...stale.map(([r]) => r)]).size,
-      sentence: 'Of ' + plural(admins.length, 'Global Administrator') + ', ' + parts.join(' and ') + '.',
+      count: new Set([...synced, ...stale.map(([r]) => r), ...weak]).size,
+      sentence: 'Of ' + plural(admins.length, 'Global Administrator') + ', ' + joined(parts) + '.',
       chain,
       who,
       whoLabel: 'Global Administrators',
-      clear: 'No sync or sign-in issue found',
-      fix: 'Keep Global Administrator on cloud-only accounts used for nothing else, make the role eligible through PIM, and remove it from accounts nobody uses.',
+      clear: 'No sync, sign-in or MFA method issue found',
+      fix: 'Keep Global Administrator on cloud-only accounts used for nothing else, sign in to them with a passkey or security key, make the role eligible through PIM, and remove it from accounts nobody uses.',
       certainty: 'Proven',
-      note: ''
+      note: admins.some(spare) ? 'Emergency access accounts are not counted as unused, because they are for emergencies only.' : ''
     };
   }
+
+  // Exchange Online, by itself or as part of Office 365 or of every app.
+  const mailApps = ['all', 'office365', '00000002-0000-0ff1-ce00-000000000000'];
+  // A block that also needs a place, a risk level, a device type or another condition leaves older sign-in open the rest of the time.
+  const blocksMail = d => has(d.controls, 'block') && ![d.locations, d.excludeLocations, d.signInRisk, d.userRisk, d.platforms, d.excludePlatforms].some(l => l?.length) && !Object.keys(d.restrictions || {}).length && mailApps.some(app => has(d.includeApps, app)) && !mailApps.some(app => has(d.excludeApps, app));
   function legacyMail(f) {
-    const blocks = f.enabled.filter(({
+    const general = f.enabled.filter(({
       detail: d
-    }) => (d.controls || []).includes('block') && (d.clients || []).some(c => legacyClients.includes(c)) && (d.assignments?.excludeUsers || []).length);
-    if (!blocks.length) return null;
+    }) => blocksMail(d));
+    const members = new Map((f.audience.rows || []).filter(r => /^user$/i.test(r.RecordType)).map(r => [lower(r.ObjectId), r]));
     const users = new Map((f.users.rows || []).map(r => [lower(r.ObjectId), r]));
     const reg = new Map((f.mfa.rows || []).map(r => [lower(r.UserPrincipalName), r]));
-    const exempt = new Map();
-    for (const {
-      detail: d
-    } of blocks) for (const id of d.assignments.excludeUsers) {
-      const row = users.get(lower(id));
-      const label = (d.labels || []).find(l => lower(l.id) === lower(id))?.name;
-      if (row ? yes(row.AccountEnabled) : !f.users.rows && label) exempt.set(lower(id), row || {
-        DisplayName: label,
-        UserPrincipalName: label
-      });
+    const exempt = new Map(),
+      blocks = [];
+    // An account is exempt only when no other policy blocks the same kind of client for it.
+    for (const client of legacyClients) {
+      const covering = general.filter(({
+        detail: d
+      }) => has(d.clients, client.toLowerCase()) || has(d.clients, 'all'));
+      for (const policy of covering.filter(({
+        detail: d
+      }) => has(d.clients, client.toLowerCase()))) {
+        const a = policy.detail.assignments || {};
+        const named = (a.excludeUsers || []).map(id => members.get(lower(id)) || {
+          ObjectId: id
+        });
+        for (const account of new Set([...members.values(), ...named])) {
+          const id = lower(account.ObjectId);
+          if (!included(a, account) && !named.includes(account) || !excluded(a, account)) continue;
+          if (covering.some(({
+            detail: d
+          }) => included(d.assignments || {}, account) && !excluded(d.assignments || {}, account))) continue;
+          const row = users.get(id);
+          const label = (policy.detail.labels || []).find(l => lower(l.id) === id)?.name;
+          // A guest has no mailbox here to sign in to.
+          if (row ? !yes(row.AccountEnabled) || /^guest$/i.test(row.UserType) : f.users.rows || !label) continue;
+          exempt.set(id, row || {
+            DisplayName: label,
+            UserPrincipalName: label
+          });
+          if (!blocks.includes(policy)) blocks.push(policy);
+        }
+      }
     }
     if (!exempt.size) return null;
     const rows = [...exempt.values()];
     const bare = rows.filter(r => /^false$/i.test(reg.get(lower(r.UserPrincipalName))?.IsMfaRegistered || ''));
     const smtp = f.check('EXO-AUTH-002');
-    const chain = [fact('The policy that blocks older sign-in methods excludes ' + plural(rows.length, 'enabled account') + ': ' + blocks.map(b => b.name).join(', ') + '.', f.check('CA-LEGACYAUTH-001'), f.policies.src)];
+    const chain = [fact((blocks.length === 1 ? 'The policy that blocks older sign-in methods excludes ' : 'The policies that block older sign-in methods exclude ') + plural(rows.length, 'enabled account') + ': ' + blocks.map(b => b.name).join(', ') + '.', f.check('CA-LEGACYAUTH-001'), f.policies.src)];
     if (f.mfa.rows) chain.push(fact(bare.length + ' of them ' + (bare.length === 1 ? 'has' : 'have') + ' no MFA method registered.', null, f.mfa.src, inventory('users', bare.filter(r => r.$ordinal), 'Exempt accounts with no MFA method registered')));
     if (smtp?.status === 'Fail') chain.push(fact('SMTP sign-in with a password is switched on for the whole organization.', smtp));
     return {
@@ -11530,58 +11603,130 @@ const ReportExposures = (() => {
   const on = value => ReportInventory.date(value);
   const newest = rows => [...rows].sort((a, b) => (ReportInventory.time(b.LastSeen) ?? 0) - (ReportInventory.time(a.LastSeen) ?? 0));
   const delivery = row => !row || !['Recorded', 'Partial'].includes(row.State) ? '' : amount(row, 'Delivered') ? plural(amount(row, 'Delivered'), 'message') + ' delivered in ' + row.Days + ' days, the last on ' + on(row.LastSeen) : row.State === 'Partial' ? '' : amount(row, 'NotDelivered') ? 'Mail blocked or not delivered in the last ' + row.Days + ' days' : 'No mail sent there in the last ' + row.Days + ' days';
+
+  // One entry per mailbox or rule. A rule that sends to several addresses is still one rule.
+  const byRule = list => {
+    const all = new Map();
+    for (const item of list) {
+      const key = [item.kind, lower(item.account), lower(item.rule)].join('|');
+      all.set(key, {
+        ...item,
+        ...all.get(key),
+        targets: [...(all.get(key)?.targets || []), item.to]
+      });
+    }
+    return [...all.values()];
+  };
+  // What Exchange delivered to all addresses of one rule together.
+  const delivered = rows => delivery(rows.length < 2 ? rows[0] : {
+    ...rows[0],
+    LastSeen: newest(rows)[0].LastSeen,
+    Delivered: total(rows, 'Delivered'),
+    NotDelivered: total(rows, 'NotDelivered'),
+    State: rows.every(r => r?.State === 'Recorded') ? 'Recorded' : 'Partial'
+  });
+
+  // Business mail that goes to a consumer mail service has its own exposure, so it is left out here.
   function forwards(f) {
-    const address = v => ReportAssessment.text(v).replace(/^smtp:/i, '').trim().toLowerCase();
-    const domain = v => address(v).split('@')[1] || '';
-    const own = new Set(split(f.tenant.rows?.[0]?.VerifiedDomains));
-    // Without the tenant's domain list, the mailboxes' own domains stand in.
-    if (!own.size) for (const m of f.mailboxes.rows || []) if (domain(m.PrimarySmtpAddress)) own.add(domain(m.PrimarySmtpAddress));
+    const {
+      address,
+      domain
+    } = ReportReach;
+    const all = ReportReach.forwards(f.model);
     const traced = new Map(outside(f, 'Forward').map(r => [address(r.OutsideParty), r]));
     // The mailbox inventory is optional. Without it, the activity report still
     // names each address that a mailbox forward sends to now.
-    const boxes = f.mailboxes.rows ? f.mailboxes.rows.filter(m => domain(m.ForwardingSmtpAddress) && !own.has(domain(m.ForwardingSmtpAddress))).map(m => ({
-      to: address(m.ForwardingSmtpAddress),
-      name: m.DisplayName || m.PrimarySmtpAddress,
+    const boxes = f.mailboxes.rows ? all.list.filter(i => i.box && !all.isPersonal(i.to)).map(i => ({
+      to: i.to,
+      name: i.box.DisplayName || i.box.PrimarySmtpAddress,
       tab: 'mailboxes',
-      row: m
-    })) : [...traced].filter(([, r]) => /Mailbox forwarding, on now/.test(r.Item)).map(([to, r]) => ({
+      row: i.box
+    })) : [...traced].filter(([to, r]) => /Mailbox forwarding, on now/.test(r.Item) && !all.isPersonal(to)).map(([to, r]) => ({
       to,
       name: to,
       from: r.Account,
       tab: 'outside',
       row: r
     }));
-    if (!boxes.length) return null;
+    // The compromise checks read every current inbox rule. The mailbox forwards come first: they send everything.
+    const rules = byRule(all.list.filter(i => i.kind === 'rule' && !all.isPersonal(i.to)));
+    if (!boxes.length && !rules.length) return null;
     const listed = !!f.mailboxes.rows,
       many = listed && boxes.length > 1;
-    const domains = [...new Set(boxes.map(b => domain(b.to)))].sort();
-    const mail = [...new Set(boxes.map(b => b.to))].map(to => traced.get(to));
+    const targets = [...new Set([...boxes.map(b => b.to), ...rules.flatMap(r => r.targets)])];
+    const domains = [...new Set(targets.map(domain))].sort();
+    const mail = targets.map(to => traced.get(to));
     const known = mail.filter(Boolean);
     const sent = total(known, 'Delivered');
     // Only a full trace of every address can show that nothing left.
     const quiet = !sent && mail.every(r => r?.State === 'Recorded');
     const allowed = f.check('EXO-FORWARD-001');
-    const chain = [fact(listed ? plural(boxes.length, 'mailbox forwards', 'mailboxes forward') + ' all mail to an outside address.' : 'Mailbox forwarding sends mail to ' + plural(boxes.length, 'outside address', 'outside addresses') + '.', null, listed ? f.mailboxes.src : f.outside.src, inventory(listed ? 'mailboxes' : 'outside', boxes.map(b => b.row), listed ? 'Mailboxes that forward outside the organization' : 'Outside addresses that mailboxes forward to'))];
+    const chain = [];
+    if (boxes.length) chain.push(fact(listed ? plural(boxes.length, 'mailbox forwards', 'mailboxes forward') + ' all mail to an outside address.' : 'Mailbox forwarding sends mail to ' + plural(boxes.length, 'outside address', 'outside addresses') + '.', null, listed ? f.mailboxes.src : f.outside.src, inventory(listed ? 'mailboxes' : 'outside', boxes.map(b => b.row), listed ? 'Mailboxes that forward outside the organization' : 'Outside addresses that mailboxes forward to')));
+    if (rules.length) chain.push(fact(plural(rules.length, 'inbox rule sends', 'inbox rules send') + ' matching mail to an outside address.', rules[0].finding));
     chain.push(fact('The mail goes to ' + plural(domains.length, 'outside domain') + ': ' + domains.join(', ') + '.'));
-    if (sent || quiet) chain.push(fact(sent ? 'Exchange delivered ' + plural(sent, 'message') + ' to ' + (mail.length === 1 ? 'this address' : 'these addresses') + ' in the last ' + known[0].Days + ' days, including any that people sent there by hand.' : 'Exchange delivered no mail to ' + (mail.length === 1 ? 'this address' : 'these addresses') + ' in the last ' + known[0].Days + ' days.', null, f.outside.src, inventory('outside', known, 'Mail sent to the outside addresses that mailboxes forward to')));
+    if (sent || quiet) chain.push(fact(sent ? 'Exchange delivered ' + plural(sent, 'message') + ' to ' + (mail.length === 1 ? 'this address' : 'these addresses') + ' in the last ' + known[0].Days + ' days, including any that people sent there by hand.' : 'Exchange delivered no mail to ' + (mail.length === 1 ? 'this address' : 'these addresses') + ' in the last ' + known[0].Days + ' days.', null, f.outside.src, inventory('outside', known, 'Mail sent to the outside addresses that mailboxes and rules forward to')));
     if (allowed?.status === 'Fail') chain.push(fact('Automatic forwarding to outside addresses is allowed by policy, so a new forward raises no block.', allowed));
     // The log names the mailbox its own way, so a date is shown only when one mailbox uses the address.
     const setFor = b => boxes.filter(o => o.to === b.to).length === 1 && newest(outside(f, 'ForwardChange')).find(r => address(r.OutsideParty) === b.to && /^Mailbox forwarding/.test(r.Item));
+    const never = quiet ? ', but no mail was delivered there in the last ' + known[0].Days + ' days.' : '.';
+    const ruled = plural(rules.length, 'inbox rule');
+    const sentBy = r => r.targets.map(to => traced.get(to)).filter(Boolean);
     return {
       id: 'forwards',
       area: 'email',
       level: quiet ? 'medium' : 'high',
-      count: boxes.length,
-      sentence: (listed ? plural(boxes.length, 'mailbox', 'mailboxes') : 'Mailbox forwarding') + (quiet ? (many ? ' are' : ' is') + ' set to send' : many ? ' send' : ' sends') + ' a copy of all mail outside the organization' + (quiet ? ', but no mail was delivered there in the last ' + known[0].Days + ' days.' : '.'),
+      count: boxes.length + rules.length,
+      sentence: (!boxes.length ? ruled + (rules.length === 1 ? quiet ? ' is set to send' : ' sends' : quiet ? ' are set to send' : ' send') + ' mail outside the organization' : rules.length ? (listed ? plural(boxes.length, 'mailbox', 'mailboxes') : 'Mailbox forwarding') + ' and ' + ruled + (quiet ? ' are set to send' : ' send') + ' mail outside the organization' : (listed ? plural(boxes.length, 'mailbox', 'mailboxes') : 'Mailbox forwarding') + (quiet ? (many ? ' are' : ' is') + ' set to send' : many ? ' send' : ' sends') + ' a copy of all mail outside the organization') + never,
       chain,
-      whoLabel: listed ? 'Mailboxes' : 'Outside addresses',
-      who: boxes.map(b => {
+      whoLabel: !rules.length ? listed ? 'Mailboxes' : 'Outside addresses' : boxes.length ? 'Mailboxes and rules' : 'Inbox rules',
+      who: [...boxes.map(b => {
         const change = setFor(b);
         return entry(b.name, [listed ? 'Forwards to ' + domain(b.to) : b.from && 'From ' + b.from, delivery(traced.get(b.to)), change && 'Set on ' + on(change.FirstSeen) + ' by ' + change.Account], b.tab, b.row);
-      }),
+      }), ...rules.map(r => entry("Rule '" + r.rule + "'", ['In the mailbox of ' + r.account, 'Sends to ' + r.targets.join(', '), delivered(sentBy(r))], 'outside', sentBy(r)))],
       fix: 'Confirm each forward with its owner. Replace the ones still needed with a shared mailbox or connector, then block automatic forwarding to outside addresses.',
       certainty: f.tenant.rows || !listed ? 'Proven' : 'Likely',
-      note: f.tenant.rows || !listed ? '' : 'The tenant domain list is not in this run, so outside domains are inferred from mailbox addresses.'
+      note: [f.tenant.rows || !listed ? '' : 'The tenant domain list is not in this run, so outside domains are inferred from mailbox addresses.', all.rulesRead ? '' : 'Current inbox rules are not in this run. The Compromise section reads them.'].filter(Boolean).join(' ')
+    };
+  }
+
+  // A personal account is outside the organization's retention, access and breach controls,
+  // whoever set up the forward and why.
+  function personalMail(f) {
+    const {
+      address
+    } = ReportReach;
+    const all = ReportReach.forwards(f.model);
+    const traced = new Map(outside(f, 'Forward').map(r => [address(r.OutsideParty), r]));
+    const now = byRule(all.list.filter(i => all.isPersonal(i.to)));
+    const sentBy = r => r.targets.map(to => traced.get(to)).filter(Boolean);
+    // A change in the audit log counts when no collector saw the same forward switched on.
+    const past = newest(outside(f, 'ForwardChange')).filter(r => all.isPersonal(r.OutsideParty) && !now.some(i => i.targets.includes(address(r.OutsideParty))));
+    if (!now.length && !past.length) return null;
+    const what = i => i.kind === 'rule' ? "Inbox rule '" + i.rule + "'" : i.kind === 'flow' ? "Mail flow rule '" + i.rule + "'" : 'Mailbox forwarding';
+    const mail = [...new Set([...now.flatMap(i => i.targets), ...past.map(r => address(r.OutsideParty))])].map(to => traced.get(to)).filter(Boolean);
+    const sent = total(mail, 'Delivered');
+    const check = f.check('EXO-PERSONALMAIL-001');
+    const rules = now.filter(i => i.kind === 'rule');
+    const chain = [];
+    if (now.length > rules.length) chain.push(fact(plural(now.length - rules.length, 'mailbox or mail flow rule forwards', 'mailboxes and mail flow rules forward') + ' mail to a personal mail service.', check?.status === 'Fail' ? check : null, f.mailboxes.src));
+    if (rules.length) chain.push(fact(plural(rules.length, 'inbox rule does', 'inbox rules do') + ' the same for matching mail.', rules[0].finding));
+    if (past.length) chain.push(fact('The audit log records ' + plural(past.length, 'other change') + ' that set up such a forward. It may have been removed since.', null, f.outside.src, inventory('outside', past, 'Forwarding set to a personal mail service')));
+    if (sent) chain.push(fact('Exchange delivered ' + plural(sent, 'message') + ' to ' + (mail.length === 1 ? 'this address' : 'these addresses') + ' in the last ' + mail[0].Days + ' days, including any that people sent there by hand.', null, f.outside.src, inventory('outside', mail, 'Mail sent to personal mail services')));
+    const n = now.length || past.length;
+    return {
+      id: 'personal-mail',
+      area: 'email',
+      level: now.length || sent ? 'high' : 'medium',
+      count: now.length + past.length,
+      sentence: now.length ? plural(n, 'forward or rule sends', 'forwards and rules send') + ' business mail to personal mail accounts.' : 'A forward to a personal mail account was set ' + (n === 1 ? 'once' : n + ' times') + ' in the last ' + past[0].Days + ' days.',
+      chain,
+      whoLabel: 'Forwards and rules',
+      clear: '',
+      who: [...now.map(i => entry(i.box?.DisplayName || i.account || i.rule, [what(i), 'Sends to ' + i.targets.join(', '), delivered(sentBy(i))], i.box ? 'mailboxes' : 'outside', i.box || sentBy(i))), ...past.map(r => entry(r.Account, [r.Item, 'To ' + r.OutsideParty, 'Set on ' + on(r.FirstSeen), delivery(traced.get(address(r.OutsideParty)))], 'outside', r))],
+      fix: 'Ask each owner why the forward exists and remove it. Offer Outlook on their phone or on the web instead, then block automatic forwarding to outside addresses.',
+      certainty: 'Proven',
+      note: all.rulesRead ? '' : 'Current inbox rules are not in this run. The Compromise section reads them.'
     };
   }
 
@@ -11590,7 +11735,10 @@ const ReportExposures = (() => {
   function forwardChanges(f) {
     const traced = new Map(outside(f, 'Forward').map(r => [lower(r.OutsideParty), r]));
     const current = r => /^Mailbox forwarding/.test(r.Item) && /Mailbox forwarding, on now/.test(traced.get(lower(r.OutsideParty))?.Item || '');
-    const rows = newest(outside(f, 'ForwardChange')).filter(r => !current(r));
+    // An inbox rule that is still there, or a personal address, is named by its own exposure.
+    const all = ReportReach.forwards(f.model);
+    const ruled = new Set(all.list.filter(i => i.kind === 'rule').map(i => i.to));
+    const rows = newest(outside(f, 'ForwardChange')).filter(r => !current(r) && !all.isPersonal(r.OutsideParty) && !(/^Inbox rule/.test(r.Item) && ruled.has(ReportReach.address(r.OutsideParty))));
     if (!rows.length) return null;
     const parties = [...new Set(rows.map(r => lower(r.OutsideParty)))];
     const mail = parties.map(p => traced.get(p)).filter(Boolean);
@@ -11686,6 +11834,191 @@ const ReportExposures = (() => {
       note: 'This shows access and activity, not what an app read. Permissions on the older Exchange and SharePoint interfaces are not included.'
     };
   }
+
+  // Outside companies that can change the tenant itself. The Outside access tab joins every way in.
+  function outsideAdmins(f) {
+    const list = ReportOutside.build(f.model).filter(r => r.$level === 0);
+    if (!list.length) return null;
+    const top = r => r.paths.filter(p => p.level === 0);
+    const old = r => top(r).some(p => /^Legacy delegated admin/.test(p.detail));
+    const quiet = list.filter(r => r.$quiet),
+      legacy = list.filter(old),
+      guess = list.filter(r => r.$guess),
+      eligible = list.filter(r => r.$eligible);
+    const one = l => l.length === 1;
+    const show = (l, title) => ({
+      tab: 'outside-access',
+      ordinals: l.map(r => r.$ordinal),
+      title
+    });
+    const src = f.users.src || f.roles.src;
+    const chain = [fact(plural(list.length, 'outside party', 'outside parties') + ' can administer the tenant through roles, partner groups or apps.', null, src, show(list, 'Outside parties that can administer the tenant'))];
+    if (quiet.length) chain.push(fact(quiet.length + ' of them ' + (one(quiet) ? 'shows' : 'show') + ' no use in the last ' + staleDays + ' days.', null, src, show(quiet, 'Outside administrators with no use in ' + staleDays + ' days')));
+    if (legacy.length) chain.push(fact(legacy.length + ' of them ' + (one(legacy) ? 'holds' : 'hold') + ' legacy delegated admin access, which has no end date.', null, src, show(legacy, 'Outside parties with legacy delegated admin access')));
+    if (eligible.length) chain.push(fact(eligible.length + ' of them ' + (one(eligible) ? 'has' : 'have') + ' to activate an eligible role first.', null, src, show(eligible, 'Outside parties with only eligible administrator roles')));
+    if (guess.length) chain.push(fact(guess.length + ' of them ' + (one(guess) ? 'is' : 'are') + ' listed only because an administrator account carries the name.', null, src, show(guess, 'Outside parties matched by account name')));
+    return {
+      id: 'outside-admins',
+      area: 'external',
+      level: quiet.length || legacy.length ? 'high' : 'medium',
+      count: list.length,
+      sentence: plural(list.length, 'outside party', 'outside parties') + ' can administer the tenant' + (quiet.length ? ', and ' + quiet.length + (one(quiet) ? ' shows' : ' show') + ' no use in ' + staleDays + ' days.' : '.'),
+      chain,
+      whoLabel: 'Outside parties',
+      clear: '',
+      who: [...list].sort((a, b) => b.$quiet - a.$quiet || top(b).length - top(a).length).map(r => entry(r.name, [[...new Set(top(r).map(p => p.hint ? 'Account with this name' : p.type))].join(', '), old(r) && 'No end date', r.$eligible && 'Has to activate a role first', r.$quiet && 'No use in ' + staleDays + ' days'], 'outside-access', r)),
+      fix: 'Confirm which of these companies still work for you. Mark the others Former under Inventory, Outside access to get a removal list, and give current partners only the roles they need for a fixed time.',
+      certainty: guess.length === list.length ? 'Likely' : 'Proven',
+      note: [guess.length && 'A name match is a hint, not proof.', !f.users.rows && 'The user inventory is not in this run, so guests are missing.'].filter(Boolean).join(' ')
+    };
+  }
+
+  // Mailing lists that take mail from anyone. Spoofed mail makes the same list easier to abuse.
+  function openLists(f) {
+    const check = f.check('EXO-GROUPSENDER-001');
+    const saved = ReportReach.json(check?.evidence?.raw);
+    const broad = new Set([].concat(saved?.Broad || []).map(lower));
+    const lists = [].concat(saved?.OpenLists || []).filter(l => l && broad.has(lower(l.Address)));
+    if (check?.status !== 'Fail' || !lists.length) return null;
+    const weak = [['DNS-SPF-001', 'SPF'], ['DNS-DMARC-001', 'DMARC']].map(([id, name]) => [f.check(id), name]).filter(([row]) => row?.status === 'Fail');
+    const groups = new Map((f.groups.rows || []).map(g => [lower(g.PrimarySmtpAddress), g]));
+    const size = l => ReportInventory.num(l.Members);
+    const biggest = Math.max(...lists.map(l => size(l) || 0));
+    return {
+      id: 'open-lists',
+      area: 'email',
+      level: weak.length ? 'high' : 'medium',
+      count: lists.length,
+      sentence: 'Anyone outside the organization can write to ' + plural(lists.length, 'large or all-staff mailing list') + '.',
+      chain: [fact(plural(lists.length, 'list accepts', 'lists accept') + ' mail from outside senders without approval' + (biggest ? '. The largest reaches ' + plural(biggest, 'person', 'people') + '.' : '.'), check), ...weak.map(([row, name]) => fact('The ' + name + ' check fails, so outsiders can more easily send mail that looks like yours.', row))],
+      whoLabel: 'Mailing lists',
+      clear: '',
+      who: lists.map(l => entry(l.Name || l.Address, [size(l) != null && plural(size(l), 'member'), l.Use === 'Everyone' ? 'Named like an all-staff list' : l.Use === 'Finance' && 'Named like a finance list'], 'groups', groups.get(lower(l.Address)))),
+      fix: 'Let these lists accept mail only from inside the organization. Keep a list open only when customers or vendors write to it, and hold those messages for approval.',
+      certainty: 'Proven',
+      note: ''
+    };
+  }
+  const activity = (f, row) => {
+    const last = ReportInventory.time(row.LastActivityDateTime) ?? ReportInventory.time(row.LastSignInDateTime);
+    const age = ReportInventory.time(row.CreatedDateTime);
+    const days = t => Math.floor((f.asOf - t) / ReportInventory.day);
+    if (/^unavailable$/i.test(row.SignInDataStatus)) return null;
+    // A new account has had no time to sign in yet.
+    return last != null ? days(last) : age != null && days(age) <= 30 ? null : Infinity;
+  };
+
+  // Accounts that open or send from other people's mailboxes and deserve a second look.
+  const manyMailboxes = 5;
+  function mailboxAccess(f) {
+    const all = ReportReach.delegates(f.model);
+    if (!all?.length) return null;
+    const roleOf = ReportReach.roles(f.model),
+      system = ReportInventory.systemAccounts(f.model);
+    const reg = new Map((f.mfa.rows || []).map(r => [lower(r.UserPrincipalName), r]));
+    const found = all.map(d => {
+      const user = d.kind === 'user' ? d.principal : null;
+      const enabled = user && yes(user.AccountEnabled);
+      // Send on behalf shows the reader who really sent the message, so it raises no question by itself.
+      const strong = d.opens.size > 0 || d.sendAs;
+      const idle = enabled ? activity(f, user) : null;
+      return {
+        d,
+        user,
+        many: d.opens.size >= manyMailboxes,
+        deleted: d.kind === 'deleted',
+        admin: strong && user && roleOf(user).admin,
+        bare: strong && enabled && !system(user.UserPrincipalName) && /^false$/i.test(reg.get(lower(user.UserPrincipalName))?.IsMfaRegistered || ''),
+        unused: strong && user && (!enabled ? 'Disabled account' : idle === Infinity && 'Never signed in'),
+        service: strong && enabled && /^member$/i.test(user.UserType) && ReportInventory.num(user.LicenseCount) === 0
+      };
+    });
+    const flagged = found.filter(x => x.many || x.deleted || x.admin || x.bare || x.unused || x.service);
+    if (!flagged.length) return null;
+    const group = key => flagged.filter(x => x[key]);
+    const grants = list => inventory('mailbox-access', list.flatMap(x => x.d.rows), '');
+    const people = (list, title) => inventory('users', list.map(x => x.user), title);
+    const step = (key, text, title, records) => {
+      const list = group(key);
+      return list.length ? [fact(text(list), null, records ? f.access.src : f.users.src, {
+        ...(records ? grants(list) : people(list)),
+        title
+      })] : [];
+    };
+    const n = list => list.length,
+      one = list => n(list) === 1;
+    const chain = [fact(plural(found.length, 'account or group has', 'accounts and groups have') + ' direct access to someone else’s mailbox.', null, f.access.src, {
+      ...grants(found),
+      title: 'Direct access to other people’s mailboxes'
+    }), ...step('many', l => n(l) + (one(l) ? ' opens ' : ' open ') + manyMailboxes + ' or more mailboxes.', 'Access of accounts that open ' + manyMailboxes + ' or more mailboxes', true), ...step('bare', l => n(l) + (one(l) ? ' has' : ' have') + ' no MFA method registered, so a stolen password also opens those mailboxes.', 'Mailbox delegates with no MFA method registered'), ...step('admin', l => n(l) + (one(l) ? ' holds' : ' hold') + ' an administrator role.', 'Administrators who can open or send from other mailboxes'), ...step('unused', l => n(l) + (one(l) ? ' is' : ' are') + ' disabled or ' + (one(l) ? 'has' : 'have') + ' never signed in.', 'Unused accounts with access to other mailboxes'), ...step('service', l => n(l) + (one(l) ? ' has' : ' have') + ' no license, which often means a service account.', 'Unlicensed accounts with access to other mailboxes'), ...step('deleted', l => n(l) + ' no longer ' + (one(l) ? 'exists' : 'exist') + ', but the access was never removed.', 'Access left behind by deleted accounts', true)];
+    const parts = [['many', l => n(l) + ' can open ' + manyMailboxes + ' or more'], ['bare', l => n(l) + (one(l) ? ' has' : ' have') + ' no MFA method'], ['admin', l => n(l) + (one(l) ? ' is an administrator' : ' are administrators')], ['unused', l => n(l) + (one(l) ? ' is' : ' are') + ' unused'], ['deleted', l => n(l) + ' no longer ' + (one(l) ? 'exists' : 'exist')]].map(([key, text]) => [group(key), text]).filter(([l]) => n(l)).map(([l, text]) => text(l));
+    if (!parts.length) parts.push(n(group('service')) + (one(group('service')) ? ' has' : ' have') + ' no license');
+    const rank = x => [x.bare, x.many, x.admin, x.unused, x.deleted, x.service].findIndex(Boolean);
+    return {
+      id: 'mailbox-access',
+      area: 'email',
+      level: group('bare').length ? 'high' : 'medium',
+      count: flagged.length,
+      sentence: 'Of ' + plural(found.length, 'account') + ' with access to other people’s mailboxes, ' + joined(parts.slice(0, 3)) + '.',
+      chain,
+      whoLabel: 'Delegates',
+      clear: '',
+      who: [...flagged].sort((a, b) => rank(a) - rank(b) || b.d.opens.size - a.d.opens.size).map(x => entry(x.deleted ? 'Deleted account' : x.d.name, [x.d.opens.size ? 'Opens ' + plural(x.d.opens.size, 'mailbox', 'mailboxes') : x.d.sends.size && 'Sends from ' + plural(x.d.sends.size, 'mailbox', 'mailboxes'), x.d.kind === 'group' && 'Group', x.bare && 'No MFA method registered', x.admin, x.unused, x.service && 'No license', x.deleted && x.d.name], x.user ? 'users' : 'mailbox-access', x.user || x.d.rows[0])),
+      fix: 'Remove access that nobody needs, starting with deleted and unused accounts. Give administrators and service accounts only the mailboxes they work with, and require MFA for every delegate.',
+      certainty: f.users.rows && f.mfa.rows ? 'Proven' : 'Likely',
+      note: [!f.users.rows && 'The user inventory is not in this run, so accounts could not be looked up.', !f.mfa.rows && 'MFA registration is not in this run.', 'Only access to user mailboxes is read, not to shared mailboxes.'].filter(Boolean).join(' ')
+    };
+  }
+
+  // The person a device is assigned to decides which policies and apps it gets.
+  function deviceUsers(f) {
+    if (!f.devices.rows?.length || !f.users.rows) return null;
+    const users = new Map(f.users.rows.map(r => [lower(r.UserPrincipalName), r]));
+    const roleOf = ReportReach.roles(f.model);
+    const found = f.devices.rows.map(d => {
+      const user = users.get(lower(d.UserPrincipalName));
+      if (!d.UserPrincipalName) return {
+        d,
+        nobody: !d.UserDisplayName
+      };
+      if (!user) return {
+        d,
+        gone: true
+      };
+      if (!yes(user.AccountEnabled)) return {
+        d,
+        user,
+        off: true
+      };
+      const idle = activity(f, user);
+      return {
+        d,
+        user,
+        idle: idle > staleDays && idle,
+        admin: roleOf(user).admin,
+        unlicensed: ReportInventory.num(user.LicenseCount) === 0
+      };
+    });
+    const reasons = [['admin', 'to an administrator account', x => 'Administrator: ' + x.admin], ['off', 'to a disabled account', () => 'Disabled account'], ['gone', 'to an account that no longer exists', () => 'Account no longer exists'], ['idle', 'to an account with no sign-in in ' + staleDays + ' days', x => x.idle === Infinity ? 'Never signed in' : 'Last sign-in ' + x.idle + ' days ago'], ['unlicensed', 'to an account with no license', () => 'No license'], ['nobody', 'to nobody', () => 'No user recorded']];
+    const flagged = found.filter(x => reasons.some(([key]) => x[key]));
+    if (!flagged.length) return null;
+    const parts = reasons.map(([key, text]) => [found.filter(x => x[key]), text]).filter(([list]) => list.length);
+    const serious = flagged.some(x => x.admin || x.off || x.gone || x.idle);
+    return {
+      id: 'device-users',
+      area: 'devices',
+      level: serious ? 'medium' : 'low',
+      count: flagged.length,
+      sentence: flagged.length + ' of ' + plural(found.length, 'managed device') + (flagged.length === 1 ? ' is' : ' are') + ' assigned to an account that needs a second look, or to nobody.',
+      chain: parts.map(([list, text]) => fact(plural(list.length, 'device is', 'devices are') + ' assigned ' + text + '.', null, f.devices.src, inventory('devices', list.map(x => x.d), 'Devices assigned ' + text))),
+      whoLabel: 'Devices',
+      clear: '',
+      who: reasons.flatMap(([key]) => flagged.filter(x => reasons.find(([k]) => x[k])[0] === key)).map(x => entry(x.d.DeviceName || 'Unnamed device', [x.d.UserDisplayName || x.d.UserPrincipalName, ...reasons.filter(([key]) => x[key]).map(([,, text]) => text(x))], 'devices', x.d)),
+      fix: 'Retire devices that nobody uses and reassign the others to the person who has them. Administrators should use a separate everyday account on their own device.',
+      certainty: f.roles.rows ? 'Proven' : 'Likely',
+      note: [!f.roles.rows && 'Admin roles are not in this run, so administrator accounts cannot be told apart.', parts.some(([, text]) => text === 'to nobody') && 'Shared and kiosk devices often have no user by design.'].filter(Boolean).join(' ')
+    };
+  }
   function compliance(f) {
     const required = f.check('CA-DEVICE-001');
     if (!f.devices.rows?.length || required?.status !== 'Fail') return null;
@@ -11706,7 +12039,7 @@ const ReportExposures = (() => {
       note: ''
     };
   }
-  const rules = [passwordOnly, administrators, legacyMail, forwards, forwardChanges, anonymousUse, exports, readerApps, compliance];
+  const rules = [passwordOnly, administrators, legacyMail, personalMail, forwards, forwardChanges, mailboxAccess, openLists, outsideAdmins, anonymousUse, exports, readerApps, compliance, deviceUsers];
   function build(model) {
     if (!ReportAssessment.sources(model).length) return [];
     const f = facts(model);
@@ -11738,7 +12071,9 @@ function BriefExposure({
   navigate
 }) {
   const shown = 8;
-  const [all, setAll] = useState(false);
+  const [opened, setAll] = useState(false);
+  const printing = usePrinting();
+  const all = opened || printing;
   const {
     who,
     clear
@@ -11781,7 +12116,7 @@ function BriefExposure({
   }, clear)))), who.length > shown && /*#__PURE__*/React.createElement("button", {
     className: "shell-link",
     "aria-expanded": all,
-    onClick: () => setAll(!all)
+    onClick: () => setAll(!opened)
   }, all ? 'Show fewer' : 'Show ' + (who.length - shown) + ' more')), /*#__PURE__*/React.createElement(BriefSection, {
     title: "How we know",
     note: item.certainty === 'Proven' ? 'Proven by this run' : 'Likely, some data is missing'
@@ -12062,7 +12397,7 @@ const guidePages = {
   explore: ['Search and filter every check, then open one for its evidence, fix and framework mappings.', 'check results'],
   'conditional-access': ['Compare policy coverage, trace exclusions and simulate a policy change.', 'Conditional Access policy data'],
   sharepoint: ['Investigate broad access and prepare site owner tasks.', 'SharePoint review data'],
-  inventory: ['Browse users, groups, devices, mailboxes, apps and outside activity, and review accounts.', 'the Inventory section'],
+  inventory: ['Browse users, groups, devices, mailboxes and apps, and review accounts and outside access.', 'the Inventory section'],
   compliance: ['Review gaps against CIS, NIST, SOC 2 and other standards.', 'framework mappings'],
   changes: ['Compare results with an earlier baseline.', 'an earlier baseline'],
   assessment: ['Check collection gaps, permissions, source tables and run details.']
@@ -12341,6 +12676,16 @@ const ReportInventory = (() => {
       })
     };
   }
+  // Why an account belongs to no person: directory sync, an Exchange system mailbox or a
+  // Bookings calendar. Entra can't identify a Bookings account, so that needs the mailbox list.
+  function systemAccounts(model) {
+    const lower = v => ReportAssessment.text(v).trim().toLowerCase();
+    const read = file => records(model, source(model, file)).rows || [];
+    const known = new Map();
+    for (const r of read('28-Mailbox-Inventory.csv')) if (/^schedulingmailbox$/i.test(r.RecipientTypeDetails)) for (const name of [r.UserPrincipalName, r.PrimarySmtpAddress]) if (name) known.set(lower(name), 'Bookings scheduling mailbox');
+    for (const r of read('03-MFA-Report.csv')) if (/^excluded$/i.test(r.MfaScope)) known.set(lower(r.UserPrincipalName), r.MfaScopeReason || 'Cannot do MFA');
+    return upn => known.get(lower(upn)) || (/^healthmailbox/i.test(upn || '') ? 'Exchange health mailbox' : '');
+  }
   // The number of records, or null when the file has other rows and is not loaded.
   function count(model, src, keep) {
     if (!src?.readable) return null;
@@ -12366,6 +12711,7 @@ const ReportInventory = (() => {
     asOf,
     source,
     records,
+    systemAccounts,
     count,
     compare,
     value,
@@ -12406,6 +12752,14 @@ const inventoryDatasets = [{
   label: 'Users',
   file: '27-User-Inventory.csv',
   section: 'Inventory'
+},
+// Outside access joins many files, so it is offered when any of them can name an outside party.
+{
+  id: 'outside-access',
+  label: 'Outside access',
+  files: ['27-User-Inventory.csv', '06b-Enterprise-Apps.csv', '11d-Outside-Activity.csv'],
+  section: 'Identity',
+  joined: true
 }, {
   id: 'groups',
   label: 'Groups',
@@ -12439,6 +12793,26 @@ const inventoryDatasets = [{
   facets: ['RecipientTypeDetails', 'ArchiveStatus', 'LitigationHoldEnabled'],
   signals: () => [['forwarding', 'Forwarding', r => !!(r.ForwardingSmtpAddress || r.ForwardingAddress)], ['shared', 'Shared mailbox', r => /shared/i.test(r.RecipientTypeDetails)], ['hidden', 'Hidden from address lists', r => ReportInventory.yes(r.HiddenFromAddressLists)]]
 }, {
+  id: 'mailbox-access',
+  label: 'Mailbox access',
+  file: '11c-Mailbox-Permissions.csv',
+  section: 'Inventory',
+  columns: [['Mailbox', 'Mailbox'], ['MailboxAddress', 'Address'], {
+    key: 'PermissionType',
+    label: 'Access',
+    value: r => ({
+      FullAccess: 'Open the mailbox',
+      SendAs: 'Send as',
+      SendOnBehalf: 'Send on behalf'
+    })[r.PermissionType] || r.PermissionType
+  }, {
+    key: 'GrantedTo',
+    label: 'Given to',
+    value: r => /^S-1-5-21-/i.test(r.GrantedTo) ? 'Deleted account (' + r.GrantedTo + ')' : r.GrantedTo
+  }],
+  facets: ['PermissionType'],
+  signals: () => [['open', 'Open the mailbox', r => /^fullaccess$/i.test(r.PermissionType)], ['sendas', 'Send as the owner', r => /^sendas$/i.test(r.PermissionType)], ['deleted', 'Given to a deleted account', r => /^S-1-5-21-/i.test(r.GrantedTo), 'medium']]
+}, {
   id: 'sites',
   label: 'SharePoint sites',
   file: '31-SharePoint-Inventory.csv',
@@ -12463,13 +12837,36 @@ const inventoryDatasets = [{
   facets: ['SignInAudience'],
   signals: () => [['expired', 'Expired credentials', r => ReportInventory.num(r.ExpiredCredentials) > 0], ['secrets', 'Uses client secrets', r => ReportInventory.num(r.PasswordCredentialCount) > 0], ['multitenant', 'Multitenant', r => r.SignInAudience && !/^AzureADMyOrg$/i.test(r.SignInAudience)]]
 }, {
+  id: 'enterprise-apps',
+  label: 'Enterprise apps',
+  file: '06b-Enterprise-Apps.csv',
+  section: 'Identity',
+  columns: [['DisplayName', 'Application'], ['Origin', 'Published by'], ['PublisherName', 'Publisher'], ['VerifiedPublisher', 'Verified publisher'], ['PermissionTier', 'Highest access'], {
+    key: '$permissions',
+    label: 'App permissions',
+    type: 'number',
+    value: r => String((r.ApplicationPermissions || '').split(';').filter(p => p.trim()).length)
+  }, ['ApplicationPermissions', 'Permission names', 'text', 'hidden'], ['DirectoryRoles', 'Directory roles'], ['DelegatedPermissions', 'Delegated permissions', 'text', 'hidden'], ['UserConsents', 'User consents', 'number', 'hidden'], ['CreatedDateTime', 'Added', 'date'], ['FirstGrantDateTime', 'First permission', 'date'], {
+    key: 'LastSignInDateTime',
+    label: 'Last sign-in',
+    type: 'date',
+    sortValue: r => r.LastSignInDateTime,
+    value: r => r.LastSignInDateTime ? ReportInventory.date(r.LastSignInDateTime) : /^available$/i.test(r.SignInDataStatus) ? 'None recorded' : 'Not collected'
+  }, ['Enabled', 'Enabled'], ['AppId', 'Application ID', 'text', 'hidden'], ['PublisherTenantId', 'Publisher tenant ID', 'text', 'hidden']],
+  facets: ['Origin', 'PermissionTier', 'Enabled'],
+  signals: model => {
+    const outside = r => /^outside publisher$/i.test(r.Origin) && !ReportInventory.yes(r.IsAssessmentApp);
+    const strong = r => /^tier [01]$/i.test(r.PermissionTier) || (r.DirectoryRoles || '').split(';').some(role => role.trim() && !ReportReach.reader(role));
+    return [['outside', 'From outside publishers', outside], ['strong', 'Outside, with high access', r => outside(r) && strong(r)], ['unverified', 'Outside, not verified', r => outside(r) && !r.VerifiedPublisher], ['unused', 'High access, no sign-in in 90 days', r => !/^microsoft$/i.test(r.Origin) && strong(r) && /^available$/i.test(r.SignInDataStatus) && (!r.LastSignInDateTime || inventoryDays(model, 90)(r.LastSignInDateTime))]];
+  }
+}, {
   id: 'roles',
   label: 'Admin roles',
   file: '04-Admin-Roles.csv',
   section: 'Identity',
-  columns: [['RoleName', 'Role'], ['MemberDisplayName', 'Member'], ['MemberUPN', 'Account'], ['MemberType', 'Member type'], ['OnPremisesSyncEnabled', 'Synced']],
-  facets: ['RoleName', 'MemberType'],
-  signals: () => [['synced', 'Synced from on-premises', r => ReportInventory.yes(r.OnPremisesSyncEnabled)], ['nonuser', 'Group or service principal', r => r.MemberType && !/^user$/i.test(r.MemberType)]]
+  columns: [['RoleName', 'Role'], ['MemberDisplayName', 'Member'], ['MemberUPN', 'Account'], ['MemberType', 'Member type'], ['AssignmentType', 'Assignment'], ['Scope', 'Scope'], ['OnPremisesSyncEnabled', 'Synced'], ['HomeTenantId', 'Partner tenant ID']],
+  facets: ['RoleName', 'MemberType', 'AssignmentType'],
+  signals: () => [['synced', 'Synced from on-premises', r => ReportInventory.yes(r.OnPremisesSyncEnabled)], ['nonuser', 'Group or service principal', r => r.MemberType && !/^user$/i.test(r.MemberType)], ['partner', 'Partner in another tenant', r => /^partnergroup$/i.test(r.MemberType)]]
 }, {
   id: 'licenses',
   label: 'Licenses',
@@ -12793,7 +13190,7 @@ function InventoryTable({
       className: "inv-detail"
     }, /*#__PURE__*/React.createElement("td", {
       colSpan: visibleColumns.length
-    }, detail?.(row), /*#__PURE__*/React.createElement(AssessmentFields, {
+    }, detail?.(row), src && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement(AssessmentFields, {
       values: Object.fromEntries(Object.entries(row).filter(([k]) => !k.startsWith('$'))),
       labels: Object.fromEntries(src.headers.map(h => [h, h]))
     }), /*#__PURE__*/React.createElement("button", {
@@ -12803,7 +13200,7 @@ function InventoryTable({
         sourceId: src.sourceId,
         ordinal: row.$ordinal
       })
-    }, "View source record ", row.$ordinal, " · ", src.fileName, " →"))));
+    }, "View source record ", row.$ordinal, " · ", src.fileName, " →")))));
   })))), /*#__PURE__*/React.createElement(PrintLimit, {
     total: results.length
   }), /*#__PURE__*/React.createElement(AssessmentPager, {
@@ -12880,7 +13277,7 @@ function InventoryFocus({
     className: "card inv-focus"
   }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
     className: "eyebrow"
-  }, "From the Briefing"), /*#__PURE__*/React.createElement("h2", null, focus.title), /*#__PURE__*/React.createElement("p", null, "Showing ", wanted.length.toLocaleString(), " of ", rows.length.toLocaleString(), " records in ", set.label, ".")), /*#__PURE__*/React.createElement("button", {
+  }, focus.from || 'From the Briefing'), /*#__PURE__*/React.createElement("h2", null, focus.title), /*#__PURE__*/React.createElement("p", null, "Showing ", wanted.length.toLocaleString(), " of ", rows.length.toLocaleString(), " records in ", set.label, ".")), /*#__PURE__*/React.createElement("button", {
     className: "btn",
     onClick: () => navigate('inventory', {
       tab: set.id
@@ -13008,7 +13405,11 @@ function InventoryPage(props) {
     })
   }, set.label, /*#__PURE__*/React.createElement("span", {
     className: "inv-count"
-  }, ReportInventory.count(model, src, set.keep)?.toLocaleString() ?? '—')))), set.id === 'users' ? /*#__PURE__*/React.createElement(InventoryAccounts, {
+  }, (set.joined ? ReportOutside.build(model).length : ReportInventory.count(model, src, set.keep))?.toLocaleString() ?? '—')))), set.id === 'users' ? /*#__PURE__*/React.createElement(InventoryAccounts, {
+    key: key,
+    ...props,
+    set: set
+  }) : set.joined ? /*#__PURE__*/React.createElement(OutsideAccess, {
     key: key,
     ...props,
     set: set
@@ -13089,13 +13490,28 @@ const ReportAccounts = (() => {
     }
     return map;
   }
+  // The few facts that make one account matter more than another. Ordinary access, such as
+  // owning a team or a device, stays in the detail so the tags keep their meaning.
+  function tags(row) {
+    const {
+      access,
+      forwards,
+      synced,
+      passwordOnly
+    } = row.$reach;
+    const active = row.$roles.filter(role => !/\(eligible\)$/.test(role));
+    const personal = forwards.some(f => f.personal);
+    return [active.length && [active.includes('Global Administrator') ? 'Global Admin' : 'Admin role', 'critical'], row.$enabled && passwordOnly && ['Password only', 'high'], access?.opens.size && ['Opens ' + access.opens.size + (access.opens.size === 1 ? ' mailbox' : ' mailboxes'), 'medium'], !access?.opens.size && access?.sendAs && ['Sends as others', 'medium'], forwards.length && [personal ? 'Forwards to personal mail' : 'Forwards outside', 'medium'], active.length && synced && ['Admin controlled by AD', 'high']].filter(Boolean);
+  }
   // Build once per source set; the inactivity window is applied by the signals.
   function build(model) {
+    const reach = ReportReach.build(model);
     const read = file => ReportInventory.records(model, ReportInventory.source(model, file)).rows;
     const mfa = index(read('03-MFA-Report.csv'), r => [lower(r.UserPrincipalName)], r => r);
-    const roles = index(read('04-Admin-Roles.csv'), r => ['id:' + lower(r.MemberId), 'upn:' + lower(r.MemberUPN)], r => r.RoleName);
+    const roles = index(read('04-Admin-Roles.csv'), r => ['id:' + lower(r.MemberId), 'upn:' + lower(r.MemberUPN)], r => r.RoleName && r.RoleName + (/^eligible$/i.test(r.AssignmentType || '') ? ' (eligible)' : ''));
     const devices = index(read('13-Device-Summary.csv'), r => [lower(r.UserPrincipalName)], r => r);
     const mfaKnown = mfa.size > 0;
+    const system = ReportInventory.systemAccounts(model);
     const asOf = ReportInventory.asOf(model);
     return rows => rows.map(row => {
       const upn = lower(row.UserPrincipalName);
@@ -13113,12 +13529,15 @@ const ReportAccounts = (() => {
         $age: created == null ? null : Math.max(0, Math.floor((asOf - created) / ReportInventory.day)),
         $mfa: !mfaKnown ? 'Not loaded' : !m ? 'No record' : /^true$/i.test(m.IsMfaRegistered) ? 'Registered' : /^false$/i.test(m.IsMfaRegistered) ? 'Not registered' : 'Unknown',
         $mfaRow: m || null,
+        $system: ReportInventory.yes(row.AccountEnabled) ? system(row.UserPrincipalName) : '',
         $roles: assigned,
         $devices: devices.get(upn) || [],
-        $guestOrg: guestOrg(row)
+        $guestOrg: guestOrg(row),
+        $reach: reach(row)
       });
     }).map(row => {
       row.$tier = tier(row);
+      row.$tags = tags(row);
       return row;
     });
   }
@@ -13126,7 +13545,7 @@ const ReportAccounts = (() => {
   function signals(days) {
     const member = r => /^member$/i.test(r.UserType);
     const older = (r, n) => r.$age == null || r.$age > n;
-    return [...accountTiers.map(t => ['idle' + t.days, 'No sign-in ' + t.label, r => r.$tier === t, 'Enabled account whose latest interactive or non-interactive sign-in was ' + t.label.replace('+', ' or more') + ' before collection.', t.days >= days, t.level]), ['never', 'Never signed in', r => !!r.$tier?.never, 'Enabled account created more than 30 days before collection with no recorded sign-in.', true, 'high'], ['adminNoMfa', 'Admin without MFA', r => r.$roles.length > 0 && r.$mfa === 'Not registered', 'Account with a directory role and no registered MFA method.', true, 'critical'], ['disabledAdmin', 'Disabled with admin roles', r => !r.$enabled && r.$roles.length > 0, 'Disabled account that still holds a directory role. Remove the role even though sign-in is blocked.', true, 'high'], ['disabledLicensed', 'Disabled with licenses', r => !r.$enabled && ReportInventory.num(r.LicenseCount) > 0, 'Disabled account that still consumes licenses.', true, 'medium'], ['disabledDevices', 'Disabled with managed devices', r => !r.$enabled && r.$devices.length > 0, 'Disabled account that still owns Intune-managed devices. Retire or reassign them.', true, 'medium'], ['pending', 'Invitation not accepted', r => /^pendingacceptance$/i.test(r.ExternalUserState) && older(r, 30), 'Guest invited more than 30 days before collection who has not redeemed the invitation.', true, 'low'], ['disabledClean', 'Disabled, fully cleaned up', r => !r.$enabled && !r.$roles.length && !r.$devices.length && !(ReportInventory.num(r.LicenseCount) > 0), 'Disabled account with no licenses, admin roles or managed devices.', false, 'info'], ['admins', 'Admin roles', r => r.$roles.length > 0, 'Account with at least one directory role.', false], ['noMfa', 'Member without MFA', r => r.$enabled && member(r) && r.$mfa === 'Not registered', 'Enabled member account with no registered MFA method.', false], ['unlicensed', 'Unlicensed member', r => r.$enabled && member(r) && ReportInventory.num(r.LicenseCount) === 0, 'Often a service, shared or resource account. Confirm it has an owner.', false], ['guests', 'Guests', r => /^guest$/i.test(r.UserType), 'External guest account.', false]];
+    return [...accountTiers.map(t => ['idle' + t.days, 'No sign-in ' + t.label, r => r.$tier === t, 'Enabled account whose latest interactive or non-interactive sign-in was ' + t.label.replace('+', ' or more') + ' before collection.', t.days >= days, t.level]), ['never', 'Never signed in', r => !!r.$tier?.never, 'Enabled account created more than 30 days before collection with no recorded sign-in.', true, 'high'], ['adminNoMfa', 'Admin without MFA', r => r.$roles.length > 0 && r.$mfa === 'Not registered', 'Account with a directory role and no registered MFA method.', true, 'critical'], ['disabledAdmin', 'Disabled with admin roles', r => !r.$enabled && r.$roles.length > 0, 'Disabled account that still holds a directory role. Remove the role even though sign-in is blocked.', true, 'high'], ['disabledLicensed', 'Disabled with licenses', r => !r.$enabled && ReportInventory.num(r.LicenseCount) > 0, 'Disabled account that still consumes licenses.', true, 'medium'], ['disabledDevices', 'Disabled with managed devices', r => !r.$enabled && r.$devices.length > 0, 'Disabled account that still owns Intune-managed devices. Retire or reassign them.', true, 'medium'], ['pending', 'Invitation not accepted', r => /^pendingacceptance$/i.test(r.ExternalUserState) && older(r, 30), 'Guest invited more than 30 days before collection who has not redeemed the invitation.', true, 'low'], ['disabledClean', 'Disabled, fully cleaned up', r => !r.$enabled && !r.$roles.length && !r.$devices.length && !(ReportInventory.num(r.LicenseCount) > 0), 'Disabled account with no licenses, admin roles or managed devices.', false, 'info'], ['admins', 'Admin roles', r => r.$roles.length > 0, 'Account with at least one directory role.', false], ['noMfa', 'Member without MFA', r => r.$enabled && member(r) && !r.$system && r.$mfa === 'Not registered', 'Enabled member account with no registered MFA method.', false], ['system', 'System account', r => !!r.$system, 'Enabled account that belongs to no person: directory sync, an Exchange system mailbox or a Bookings calendar. It cannot register MFA, so check that nobody can sign in with it.', false], ['unlicensed', 'Unlicensed member', r => r.$enabled && member(r) && ReportInventory.num(r.LicenseCount) === 0, 'Often a service, shared or resource account. Confirm it has an owner.', false], ['guests', 'Guests', r => /^guest$/i.test(r.UserType), 'External guest account.', false]];
   }
   return {
     keyOf,
@@ -13157,11 +13576,53 @@ function AccountDecision({
     key: d
   }, d)));
 }
+
+// Everything the account reaches, each with a link to exactly those records.
+function AccountReach({
+  row,
+  navigate
+}) {
+  const {
+    access,
+    forwards,
+    groups,
+    teams,
+    synced,
+    passwordOnly,
+    missing
+  } = row.$reach;
+  const name = row.DisplayName || row.UserPrincipalName;
+  const list = items => items.length > 6 ? items.slice(0, 6).join(', ') + ' and ' + (items.length - 6) + ' more' : items.join(', ');
+  const link = (tab, rows, title) => rows.length > 0 && /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => navigate('inventory', {
+      tab,
+      focus: {
+        ordinals: rows.map(r => r.$ordinal),
+        title: title + ' ' + name,
+        from: 'From ' + name
+      }
+    })
+  }, "View ", rows.length === 1 ? 'record' : rows.length + ' records', /*#__PURE__*/React.createElement("span", {
+    className: "sr"
+  }, ": ", title, " ", name));
+  const boxes = map => list([...map.values()].map(r => r.Mailbox || r.MailboxAddress));
+  const lines = [['Admin roles', row.$roles.length > 0 && list(row.$roles)], ['Opens mailboxes', access?.opens.size > 0 && boxes(access.opens), access && link('mailbox-access', access.rows, 'Mailbox access of')], ['Sends from mailboxes', access?.sends.size > 0 && boxes(access.sends), !access?.opens.size && access && link('mailbox-access', access.rows, 'Mailbox access of')], ['Forwards mail', forwards.length > 0 && list([...new Set(forwards.map(f => (f.kind === 'rule' ? "Rule '" + f.rule + "' to " : 'To ') + f.to + (f.personal ? ' (personal mail)' : '')))])], ['Manages groups', groups.length > 0 && list(groups.map(g => g.DisplayName)), link('groups', groups, 'Groups managed by')], ['Owns teams', teams.length > 0 && list(teams.map(t => t.DisplayName)), link('teams', teams, 'Teams owned by')], ['Uses devices', row.$devices.length > 0 && list(row.$devices.map(d => d.DeviceName || 'Unnamed device')), link('devices', row.$devices, 'Devices assigned to')], ['Controlled by', synced ? 'On-premises Active Directory. Whoever controls that directory controls this account.' : 'Microsoft Entra ID only'], ['Sign-in strength', row.$enabled && (row.$guestOrg ? 'Set by the organization the guest belongs to' : passwordOnly ? 'A password is enough: no policy asks this account for MFA' : row.$mfa === 'Registered' ? 'MFA registered' + (row.$mfaRow?.MfaStrength ? ', strongest method: ' + row.$mfaRow.MfaStrength.toLowerCase() : '') : row.$mfa === 'Not registered' && 'No MFA method registered')]].filter(([, text]) => text);
+  return /*#__PURE__*/React.createElement("section", {
+    className: "inv-reach",
+    "aria-label": 'What ' + name + ' reaches'
+  }, /*#__PURE__*/React.createElement("h3", null, "What this account reaches"), /*#__PURE__*/React.createElement("dl", null, lines.map(([label, text, action]) => /*#__PURE__*/React.createElement("div", {
+    key: label
+  }, /*#__PURE__*/React.createElement("dt", null, label), /*#__PURE__*/React.createElement("dd", null, text, " ", action)))), missing.length > 0 && /*#__PURE__*/React.createElement("p", {
+    className: "muted"
+  }, "Not in this run: ", missing.join(', '), ". The brackets name the section that collects ", missing.length === 1 ? 'it' : 'each one', "."));
+}
 function AccountDetail({
   row,
   reviews,
   save,
-  flags
+  flags,
+  navigate
 }) {
   const item = reviews[row.$key] || {};
   const [note, setNote] = useState(item.note || '');
@@ -13173,13 +13634,15 @@ function AccountDetail({
     className: "inv-reasons"
   }, hits.map(([id, label,, why]) => /*#__PURE__*/React.createElement("li", {
     key: id
-  }, /*#__PURE__*/React.createElement("strong", null, label, "."), " ", why))), /*#__PURE__*/React.createElement(AssessmentFields, {
+  }, /*#__PURE__*/React.createElement("strong", null, label, "."), " ", why))), /*#__PURE__*/React.createElement(AccountReach, {
+    row,
+    navigate
+  }), /*#__PURE__*/React.createElement(AssessmentFields, {
     values: {
-      'Admin roles': row.$roles.join(', ') || 'None',
+      'System account': row.$system || undefined,
       'MFA': row.$mfa + (m?.MfaStrength ? ' · ' + m.MfaStrength : ''),
       'Registered methods': m?.MethodsRegistered,
       'Default method': m?.DefaultMfaMethod,
-      'Managed devices': row.$devices.map(d => [d.DeviceName, d.OperatingSystem, d.ComplianceState].filter(Boolean).join(' · ')).join('\n') || 'None',
       'Days since sign-in': row.$idle ?? (row.$known ? 'Never' : 'Unavailable')
     }
   }), /*#__PURE__*/React.createElement("form", {
@@ -13259,6 +13722,19 @@ function InventoryAccounts({
       key: id,
       className: "inv-flag"
     }, label))
+  }, {
+    key: '$reach',
+    label: 'Reach',
+    type: 'number',
+    value: r => r.$tags.map(t => t[0]),
+    sortValue: r => r.$tags.length,
+    render: r => r.$tags.length ? r.$tags.map(([label, level]) => /*#__PURE__*/React.createElement("span", {
+      key: label,
+      className: "inv-tier inv-tag",
+      "data-level": level
+    }, label)) : /*#__PURE__*/React.createElement("span", {
+      className: "muted"
+    }, "—")
   }, {
     key: '$decision',
     label: 'Decision',
@@ -13352,7 +13828,7 @@ function InventoryAccounts({
     label: 'Guest organization',
     value: r => r.$guestOrg,
     hidden: true
-  }].filter(c => c.key.startsWith('$') || src?.headers.includes(c.key)), focus, ['UserPrincipalName', 'LastSignInDateTime', '$last', '$roles', '$mfa', '$state', '$decision']), [src, needs, reviews, overrides, focus]);
+  }].filter(c => c.key.startsWith('$') || src?.headers.includes(c.key)), focus, ['UserPrincipalName', 'LastSignInDateTime', '$last', '$roles', '$reach', '$mfa', '$state', '$decision']), [src, needs, reviews, overrides, focus]);
   const facets = useMemo(() => columns.filter(c => ['UserType', '$state', 'Source', '$mfa', '$decision', '$guestOrg'].includes(c.key)), [columns]);
   if (!rows) return /*#__PURE__*/React.createElement(InventorySource, {
     model,
@@ -13381,7 +13857,8 @@ function InventoryAccounts({
       row,
       reviews,
       save,
-      flags
+      flags,
+      navigate
     })
   };
   // The Briefing asked for specific accounts, so show those and not the whole review.
@@ -13480,6 +13957,8 @@ function InventoryAccounts({
     needs: ['03-MFA-Report.csv', '04-Admin-Roles.csv']
   }), tile('noMfa', 'Members without MFA', undefined, {
     needs: ['03-MFA-Report.csv']
+  }), tile('system', 'System accounts', undefined, {
+    note: 'Sync, Exchange health, Bookings'
   }), tile('admins', 'Hold admin roles', undefined, {
     needs: ['04-Admin-Roles.csv']
   }), tile('unlicensed', 'Unlicensed members'), tile('guests', 'Guests'), tile('pending', 'Invitation not accepted', 'low', {
@@ -13587,10 +14066,11 @@ function reportSections(model) {
   const usable = src => src?.readable && src.rowCount > 0 && (src.canAttach || ReportAssessment.tableFor(model, src).rows?.length);
   const inventory = inventoryDatasets.map(set => ({
     set,
-    src: ReportInventory.source(model, set.file)
+    src: (set.files || [set.file]).map(file => ReportInventory.source(model, file)).find(usable)
   })).filter(({
+    set,
     src
-  }) => usable(src));
+  }) => src && (!set.joined || ReportOutside.build(model).length));
   const spo = SharePointReview.sources(model).filter(({
     src,
     error
@@ -13804,6 +14284,621 @@ function useReportNavigation(model) {
     close,
     canGoBack: at.current > 0
   };
+}
+
+// Who outside the organization has a way in, and is it still used. Every path is
+// grouped by the outside party behind it: a mail domain, a publisher tenant, or both
+// when an app or partner group ties them together. The reviewer marks each party.
+// Marks are private working-copy state: finalized copies drop them.
+const outsideMarks = ['Current', 'Former', 'Unknown'];
+const ReportOutside = (() => {
+  const lower = v => ReportAssessment.text(v).trim().toLowerCase();
+  const split = v => ReportAssessment.text(v).split(/[;,]/).map(s => s.trim()).filter(Boolean);
+  const plural = (n, word) => n.toLocaleString() + ' ' + word + (n === 1 ? '' : 's');
+  // Unrelated people share these domains, so each one is grouped and named as personal mail.
+  const consumer = /^(gmail|googlemail|outlook|hotmail|live|msn|yahoo|ymail|icloud|me|mac|aol|proton|protonmail|gmx)\.(com|me|net|de|[a-z]{2,3}(\.[a-z]{2})?)$/;
+  // The owner tenant of every app that someone registered with a personal Microsoft account. Its apps have nothing else in common.
+  const personalApps = '9188040d-6c67-4c5b-b112-36a304b66dad';
+  const levels = ['Administers the tenant', 'Reads mail or files', 'Limited access', 'Contact only'];
+  const removal = {
+    'Guest account': 'Delete the guest account, or block sign-in first if you are not sure.',
+    'Account': 'Confirm who uses this account, then disable it and remove its roles.',
+    'Enterprise app': 'Delete the enterprise app, or turn off sign-in for it first and watch for a week.',
+    'Partner group': 'Remove the partner’s roles in the Microsoft 365 admin center, under Settings, Partner relationships.',
+    'Mail forward': 'Remove the forward or rule.',
+    'Mail connector': 'Turn the connector off, then delete it once mail still flows.',
+    'Notification address': 'Replace the address with one inside the organization.',
+    'Spam filter exception': 'Remove the entry from the allowed senders of the anti-spam policy.',
+    'Cross-tenant setting': 'Delete the organization from the cross-tenant access settings.',
+    'File sharing': 'Remove the person from the shared files and sites.'
+  };
+  function paths(model) {
+    const {
+      json,
+      address,
+      domain
+    } = ReportReach;
+    const read = file => {
+      const {
+        rows
+      } = ReportInventory.records(model, ReportInventory.source(model, file));
+      return rows || [];
+    };
+    const checks = id => model.findings.filter(row => ptBaseId(row.checkId) === id);
+    const list = v => [].concat(v || []).filter(Boolean);
+    const own = ReportReach.ownDomains(model);
+    const homeTenant = lower(read('01-Tenant-Info.csv')[0]?.TenantId);
+    const out = [];
+    const add = (keys, type, name, detail, more = {}) => {
+      const known = keys.map(lower).filter(k => k && !own.has(k) && k !== homeTenant);
+      if (known.length) out.push({
+        keys: known,
+        type,
+        name: ReportAssessment.text(name),
+        detail,
+        level: 2,
+        added: null,
+        used: null,
+        ...more
+      });
+    };
+    const at = ReportInventory.time;
+    const record = (tab, row) => ({
+      tab,
+      ordinals: [row.$ordinal]
+    });
+    const partners = read('04-Admin-Roles.csv').filter(r => /^partnergroup$/i.test(r.MemberType));
+    const roleOf = ReportReach.roles(model);
+    // A reader role changes nothing. An eligible role counts, with a note, because its holder can activate it.
+    const administers = names => names.some(role => role && !ReportReach.reader(role));
+    const standing = (held, on) => held.admin && on ? {
+      level: 0
+    } : held.eligible && on ? {
+      level: 0,
+      eligible: true
+    } : {
+      level: 2
+    };
+    const members = [];
+    for (const r of read('27-User-Inventory.csv')) {
+      const held = roleOf(r);
+      const outside = /#ext#/i.test(r.UserPrincipalName);
+      if (!outside && !/^guest$/i.test(r.UserType)) {
+        members.push([r, held.names, standing(held, ReportInventory.yes(r.AccountEnabled))]);
+        continue;
+      }
+      const home = ReportAccounts.guestOrg({
+        ...r,
+        UserType: 'Guest'
+      });
+      const off = !ReportInventory.yes(r.AccountEnabled);
+      add([home], 'Guest account', r.DisplayName || r.UserPrincipalName, [held.names.join(', '), off && 'Sign-in blocked', /^member$/i.test(r.UserType) && 'Counted as a member', /^pendingacceptance$/i.test(r.ExternalUserState) && 'Invitation not accepted'].filter(Boolean).join(' · '), {
+        ...standing(held, !off),
+        added: at(r.CreatedDateTime),
+        used: at(r.LastActivityDateTime) ?? at(r.LastSignInDateTime),
+        dated: !/^unavailable$/i.test(r.SignInDataStatus),
+        records: record('users', r)
+      });
+    }
+    for (const r of read('06b-Enterprise-Apps.csv')) {
+      if (!/^outside publisher$/i.test(r.Origin) || ReportInventory.yes(r.IsAssessmentApp)) continue;
+      const access = [r.DirectoryRoles, /^tier 0$/i.test(r.PermissionTier) && 'Can take over the tenant', /^tier 1$/i.test(r.PermissionTier) && 'Can read mail or files', /^delegated only$/i.test(r.PermissionTier) && 'Acts for signed-in users', !ReportInventory.yes(r.Enabled) && r.Enabled && 'Turned off'].filter(Boolean).join(' · ');
+      const hobby = lower(r.PublisherTenantId) === personalApps;
+      add([hobby ? r.AppId : r.PublisherTenantId, ...split(r.Domains)], 'Enterprise app', r.DisplayName || r.AppId, access, {
+        label: hobby ? (r.DisplayName || r.AppId) + ', published from a personal account' : r.VerifiedPublisher || r.PublisherName,
+        home: !hobby && r.PublisherName && split(r.Domains)[0],
+        level: administers(split(r.DirectoryRoles)) || /^tier 0$/i.test(r.PermissionTier) ? 0 : /^tier 1$/i.test(r.PermissionTier) ? 1 : 2,
+        added: at(r.CreatedDateTime) ?? at(r.FirstGrantDateTime),
+        used: at(r.LastSignInDateTime),
+        dated: /^available$/i.test(r.SignInDataStatus),
+        records: record('enterprise-apps', r)
+      });
+    }
+    const partner = checks('ENTRA-GDAP-001')[0];
+    const groups = list(json(partner?.evidence?.raw)?.PartnerGroups);
+    for (const g of groups) add([g.PartnerTenantId, g.PartnerDomain], 'Partner group', g.Name, (g.LegacyDap ? 'Legacy delegated admin, no end date · ' : '') + list(g.Roles).join(', '), {
+      level: g.LegacyDap || !list(g.Roles).length || administers(list(g.Roles)) ? 0 : 2,
+      findingId: partner.instanceId
+    });
+    if (!groups.length) for (const r of partners) add([r.HomeTenantId], 'Partner group', r.MemberDisplayName, r.RoleName, {
+      level: administers([r.RoleName]) ? 0 : 2,
+      records: record('roles', r)
+    });
+    const activity = read('11d-Outside-Activity.csv');
+    const traced = new Map(activity.filter(r => r.RecordType === 'Forward').map(r => [address(r.OutsideParty), r]));
+    const set = new Map(activity.filter(r => r.RecordType === 'ForwardChange').map(r => [address(r.OutsideParty), r]));
+    for (const f of ReportReach.forwards(model).list) {
+      const mail = traced.get(f.to);
+      add([domain(f.to)], 'Mail forward', f.to, f.kind === 'flow' ? "Mail flow rule '" + f.rule + "'" : (f.kind === 'rule' ? "Inbox rule '" + f.rule + "'" : 'All mail') + ' of ' + f.account, {
+        level: 1,
+        added: at(set.get(f.to)?.FirstSeen),
+        used: at(mail?.LastSeen),
+        dated: mail?.State === 'Recorded',
+        records: f.box ? record('mailboxes', f.box) : null,
+        findingId: f.finding?.instanceId
+      });
+    }
+    const shared = new Map();
+    for (const r of activity) if (['FileAccess', 'Sharing'].includes(r.RecordType) && domain(r.OutsideParty)) {
+      const item = shared.get(address(r.OutsideParty)) || {
+        rows: []
+      };
+      item.rows.push(r);
+      shared.set(address(r.OutsideParty), item);
+    }
+    for (const [who, {
+      rows
+    }] of shared) add([domain(who)], 'File sharing', who, plural(rows.length, 'recorded item') + ' in the last ' + rows[0].Days + ' days', {
+      used: Math.max(...rows.map(r => at(r.LastSeen) ?? 0)) || null,
+      dated: true,
+      records: {
+        tab: 'outside',
+        ordinals: rows.map(r => r.$ordinal)
+      }
+    });
+    for (const r of read('10-Mail-Flow.csv')) {
+      if (!/connector$/i.test(r.ItemType)) continue;
+      const found = [...ReportAssessment.text(r.Details).matchAll(/(?:SenderDomains|RecipientDomains|SmartHosts|TlsSenderCertificateName)=([^;]*)/g)].flatMap(m => m[1].split(',')).map(d => lower(d).replace(/^smtp:/, '').replace(/^\*\.?/, '')).filter(d => /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(d) && !/^[\d.]+$/.test(d));
+      // A connector for one recipient domain only carries mail addressed to it. One for every domain passes all outgoing mail.
+      const everything = /^outbound/i.test(r.ItemType) && /RecipientDomains=[^;]*\*(?!\.)/.test(r.Details);
+      for (const d of new Set(found)) add([d], 'Mail connector', r.Name, (/^inbound/i.test(r.ItemType) ? 'Sends mail in' : everything ? 'Carries all outgoing mail' : 'Receives mail addressed to it') + (/^disabled$/i.test(r.Status) ? ' · Turned off' : ''), {
+        level: everything ? 1 : 2
+      });
+    }
+    const tenant = read('01-Tenant-Info.csv')[0] || {};
+    for (const [key, what] of [['TechnicalNotificationMails', 'Technical notices from Microsoft'], ['SecurityNotificationMails', 'Security notices from Microsoft']]) for (const mail of split(tenant[key])) add([domain(mail)], 'Notification address', mail, what, {
+      level: 3
+    });
+    for (const row of checks('DEFENDER-OUTBOUND-001')) for (const mail of list(json(row.evidence?.raw)?.Recipients)) add([domain(mail)], 'Notification address', mail, /^BCC/i.test(row.setting) ? 'Gets a copy of suspicious outbound mail' : 'Outbound spam notices', {
+      level: /^BCC/i.test(row.setting) ? 1 : 3,
+      findingId: row.instanceId
+    });
+    for (const row of checks('COMPLIANCE-ALERTPOLICY-001')) for (const item of list(json(row.evidence?.raw)?.Recipients)) add([domain(item.Address)], 'Notification address', item.Address, "Alerts from the policy '" + item.Policy + "'", {
+      level: 3,
+      findingId: row.instanceId
+    });
+    for (const row of checks('DEFENDER-ANTISPAM-002')) {
+      const saved = json(row.evidence?.raw);
+      for (const item of [...list(saved?.Domains), ...list(saved?.Senders)]) add([domain(item) || lower(item)], 'Spam filter exception', item, 'Mail skips spam filtering, ' + saved.Policy, {
+        level: 3,
+        findingId: row.instanceId
+      });
+    }
+    for (const row of checks('ENTRA-XTAP-002')) for (const item of list(json(row.evidence?.raw)?.Partners)) add([item.TenantId], 'Cross-tenant setting', item.TenantId, list(item.Grants).join(', ') || 'Has its own access settings', {
+      level: 2,
+      findingId: row.instanceId
+    });
+    return {
+      out,
+      members
+    };
+  }
+
+  // Paths that share a domain or a tenant belong to one party. An app's domains join its publisher to its guests.
+  function build(model) {
+    const {
+      out,
+      members
+    } = paths(model);
+    const parent = new Map();
+    const root = k => {
+      if (!parent.has(k)) parent.set(k, k);
+      while (parent.get(k) !== k) k = parent.get(k);
+      return k;
+    };
+    for (const p of out) for (const k of p.keys.slice(1)) parent.set(root(k), root(p.keys[0]));
+    // A guest from mail.vendor.example belongs to vendor.example when another path already names that domain.
+    const known = new Set(out.flatMap(p => p.keys).filter(k => k.includes('.')));
+    for (const d of known) for (let rest = d.slice(d.indexOf('.') + 1); rest.includes('.'); rest = rest.slice(rest.indexOf('.') + 1)) if (known.has(rest)) parent.set(root(d), root(rest));
+    const parties = new Map();
+    for (const p of out) {
+      const key = root(p.keys[0]);
+      if (!parties.has(key)) parties.set(key, {
+        keys: new Set(),
+        paths: []
+      });
+      const party = parties.get(key);
+      p.keys.forEach(k => party.keys.add(k));
+      party.paths.push(p);
+    }
+    const asOf = ReportInventory.asOf(model);
+    const rows = [...parties.values()].map(party => {
+      const keys = [...party.keys].sort();
+      const domains = keys.filter(k => k.includes('.'));
+      // The domain that most paths use names the party, then the publisher's own domain, then its name, then the tenant ID.
+      const uses = d => party.paths.filter(p => p.keys.includes(d) && p.type !== 'Enterprise app').length;
+      const home = new Set(party.paths.map(p => p.home).filter(Boolean)),
+        prefix = d => /\.onmicrosoft\.(com|us)$/.test(d);
+      const main = domains.sort((a, b) => uses(b) - uses(a) || prefix(a) - prefix(b) || home.has(b) - home.has(a) || a.length - b.length || (a < b ? -1 : 1))[0];
+      const personal = !!main && consumer.test(main);
+      const label = party.paths.find(p => p.label)?.label;
+      return {
+        keys,
+        personal,
+        domains,
+        paths: party.paths,
+        name: personal ? 'Personal mail accounts (' + main + ')' : main ? main + (label ? ' (' + label + ')' : '') : label || 'Tenant ' + keys[0]
+      };
+    });
+    // A former provider often leaves ordinary accounts behind that carry its name. A name match is
+    // only a hint, so the row says when nothing but a name supports its highest access.
+    for (const row of rows) {
+      if (row.personal) continue;
+      const words = [...new Set(row.domains.map(d => d.split('.').at(/\.(co|com|org|net)\.[a-z]{2}$/.test(d) ? -3 : -2)))].filter(w => w && w.length > 3);
+      for (const [r, held, access] of members) {
+        const text = lower(r.DisplayName) + ' ' + lower(r.UserPrincipalName).split('@')[0];
+        if (!words.some(w => new RegExp('(^|[^a-z0-9])' + w.replace(/[^a-z0-9]/g, '\\$&') + '([^a-z0-9]|$)').test(text))) continue;
+        row.paths.push({
+          type: 'Account',
+          name: r.DisplayName || r.UserPrincipalName,
+          detail: ['Name matches this party', held.join(', '), !ReportInventory.yes(r.AccountEnabled) && 'Sign-in blocked'].filter(Boolean).join(' · '),
+          ...access,
+          hint: true,
+          added: ReportInventory.time(r.CreatedDateTime),
+          used: ReportInventory.time(r.LastActivityDateTime) ?? ReportInventory.time(r.LastSignInDateTime),
+          dated: !/^unavailable$/i.test(r.SignInDataStatus),
+          records: {
+            tab: 'users',
+            ordinals: [r.$ordinal]
+          }
+        });
+      }
+    }
+    const day = ReportInventory.day;
+    for (const row of rows) {
+      row.paths.sort((a, b) => a.level - b.level || (b.used ?? 0) - (a.used ?? 0) || ReportInventory.collator.compare(a.name, b.name));
+      row.$level = Math.min(...row.paths.map(p => p.level));
+      row.$guess = row.paths.every(p => p.hint || p.level > row.$level);
+      row.$eligible = row.$level === 0 && row.paths.every(p => p.eligible || p.level > 0);
+      const times = row.paths.flatMap(p => [p.added, p.used]).filter(t => t != null);
+      const used = row.paths.map(p => p.used).filter(t => t != null);
+      row.$first = times.length ? Math.min(...times) : null;
+      row.$last = used.length ? Math.max(...used) : null;
+      // Quiet needs a source that would have shown use. A path without dates proves nothing.
+      row.$quiet = row.paths.some(p => p.dated) && (row.$last == null ? row.$first == null || asOf - row.$first > 90 * day : asOf - row.$last > 90 * day);
+      const types = new Map();
+      for (const p of row.paths) types.set(p.type, (types.get(p.type) || 0) + 1);
+      row.$types = [...types].map(([type, n]) => n > 1 ? type + ' × ' + n : type);
+    }
+    rows.sort((a, b) => a.$level - b.$level || b.paths.length - a.paths.length || ReportInventory.collator.compare(a.name, b.name));
+    rows.forEach((row, i) => {
+      row.$ordinal = i + 1;
+    });
+    return rows;
+  }
+
+  // A mark is found by any domain or tenant of the party, so it survives a newly discovered link between two of them.
+  function marks(overrides) {
+    const saved = overrides?.outsideParties || {};
+    const clean = item => item && typeof item === 'object' && (outsideMarks.includes(item.mark) || typeof item.note === 'string') ? {
+      mark: outsideMarks.includes(item.mark) ? item.mark : '',
+      note: typeof item.note === 'string' ? item.note.slice(0, 1000) : '',
+      reviewedOn: typeof item.reviewedOn === 'string' ? item.reviewedOn.slice(0, 10) : ''
+    } : null;
+    return row => {
+      for (const key of row.keys) if (Object.hasOwn(saved, key)) {
+        const item = clean(saved[key]);
+        if (item) return item;
+      }
+      return {
+        mark: '',
+        note: '',
+        reviewedOn: ''
+      };
+    };
+  }
+  const cache = new WeakMap();
+  function cached(model) {
+    const loaded = [...ReportAssessment.attached(model).keys()].join();
+    const hit = cache.get(model);
+    if (hit?.loaded === loaded) return hit.rows;
+    const rows = build(model);
+    cache.set(model, {
+      loaded,
+      rows
+    });
+    return rows;
+  }
+  return {
+    build: cached,
+    marks,
+    levels,
+    removal
+  };
+})();
+
+// Added to last use on one axis for all parties, so the times a provider was active stand out.
+function OutsideTimeline({
+  row,
+  from,
+  to
+}) {
+  if (row.$first == null) return /*#__PURE__*/React.createElement("span", {
+    className: "muted"
+  }, "No dates");
+  const pos = t => Math.max(0, Math.min(100, (t - from) / Math.max(1, to - from) * 100));
+  const start = pos(row.$first),
+    end = pos(row.$last ?? row.$first);
+  const text = ReportInventory.date(new Date(row.$first).toISOString()) + ' to ' + (row.$last == null ? 'no recorded use' : ReportInventory.date(new Date(row.$last).toISOString()));
+  return /*#__PURE__*/React.createElement("span", {
+    className: "out-line",
+    role: "img",
+    "aria-label": text,
+    title: text
+  }, /*#__PURE__*/React.createElement("span", {
+    style: {
+      left: start + '%',
+      width: Math.max(1.5, end - start) + '%'
+    },
+    "data-quiet": row.$quiet || undefined
+  }));
+}
+function OutsideDetail({
+  row,
+  mark,
+  save,
+  navigate,
+  openFinding
+}) {
+  const [note, setNote] = useState(mark.note);
+  const date = t => t == null ? null : new Date(t).toISOString().slice(0, 10);
+  return /*#__PURE__*/React.createElement("div", {
+    className: "out-detail"
+  }, /*#__PURE__*/React.createElement(TableWrap, {
+    className: "assess-table",
+    role: "region",
+    tabIndex: 0,
+    "aria-label": 'Ways in for ' + row.name
+  }, /*#__PURE__*/React.createElement("table", null, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, /*#__PURE__*/React.createElement("th", {
+    scope: "col"
+  }, "Way in"), /*#__PURE__*/React.createElement("th", {
+    scope: "col"
+  }, "Name"), /*#__PURE__*/React.createElement("th", {
+    scope: "col"
+  }, "What it allows"), /*#__PURE__*/React.createElement("th", {
+    scope: "col"
+  }, "Added"), /*#__PURE__*/React.createElement("th", {
+    scope: "col"
+  }, "Last used"), /*#__PURE__*/React.createElement("th", {
+    scope: "col"
+  }, "Source"))), /*#__PURE__*/React.createElement("tbody", null, row.paths.map((p, i) => /*#__PURE__*/React.createElement("tr", {
+    key: i
+  }, /*#__PURE__*/React.createElement("td", null, p.type), /*#__PURE__*/React.createElement("td", null, p.name), /*#__PURE__*/React.createElement("td", null, p.detail || /*#__PURE__*/React.createElement("span", {
+    className: "muted"
+  }, "—")), /*#__PURE__*/React.createElement("td", null, date(p.added) || /*#__PURE__*/React.createElement("span", {
+    className: "muted"
+  }, "Not recorded")), /*#__PURE__*/React.createElement("td", null, date(p.used) || /*#__PURE__*/React.createElement("span", {
+    className: "muted"
+  }, p.dated ? 'None recorded' : 'Not recorded')), /*#__PURE__*/React.createElement("td", null, p.records ? /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => navigate('inventory', {
+      tab: p.records.tab,
+      focus: {
+        ordinals: p.records.ordinals,
+        title: p.type + ' of ' + row.name,
+        from: 'From Outside access'
+      }
+    })
+  }, "View record", /*#__PURE__*/React.createElement("span", {
+    className: "sr"
+  }, " of ", p.name)) : p.findingId ? /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => openFinding(p.findingId, 'finding', [p.findingId])
+  }, "Open finding", /*#__PURE__*/React.createElement("span", {
+    className: "sr"
+  }, " for ", p.name)) : /*#__PURE__*/React.createElement("span", {
+    className: "muted"
+  }, "—"))))))), /*#__PURE__*/React.createElement("form", {
+    className: "inv-note",
+    onSubmit: e => {
+      e.preventDefault();
+      save(row, {
+        mark: mark.mark,
+        note
+      });
+    }
+  }, /*#__PURE__*/React.createElement("label", null, "Review note", /*#__PURE__*/React.createElement("textarea", {
+    value: note,
+    maxLength: 1000,
+    rows: 2,
+    onChange: e => setNote(e.target.value),
+    placeholder: "Contract, contact or end date"
+  })), /*#__PURE__*/React.createElement("button", {
+    className: "btn"
+  }, "Save note")));
+}
+
+// Everything a party marked Former still holds, with what to do about each path.
+function OutsideRemoval({
+  rows
+}) {
+  const items = rows.flatMap(row => row.paths.map(p => [row.name, p.type, p.name, p.detail, ReportOutside.removal[p.type] + (p.hint ? ' It is listed only because of its name.' : '')]));
+  const headers = ['Outside party', 'Way in', 'Name', 'What it allows', 'What to do'];
+  return /*#__PURE__*/React.createElement("section", {
+    className: "card out-removal",
+    "aria-label": "Removal list"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "inv-review-head"
+  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("h2", null, "Removal list: ", items.length.toLocaleString(), " ", items.length === 1 ? 'item' : 'items'), /*#__PURE__*/React.createElement("p", null, "Everything that parties marked Former still hold. Check each one with its owner before you remove it.")), /*#__PURE__*/React.createElement("button", {
+    className: "btn",
+    onClick: () => ReportAssessment.download(ReportAssessment.csv(headers, items), 'Outside-access-removal-list.csv')
+  }, "Export removal list")), /*#__PURE__*/React.createElement(TableWrap, {
+    className: "assess-table",
+    role: "region",
+    tabIndex: 0,
+    "aria-label": "Removal list"
+  }, /*#__PURE__*/React.createElement("table", null, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, headers.map(h => /*#__PURE__*/React.createElement("th", {
+    key: h,
+    scope: "col"
+  }, h)))), /*#__PURE__*/React.createElement("tbody", null, items.map((cells, i) => /*#__PURE__*/React.createElement("tr", {
+    key: i
+  }, cells.map((c, j) => /*#__PURE__*/React.createElement("td", {
+    key: j
+  }, c || /*#__PURE__*/React.createElement("span", {
+    className: "muted"
+  }, "—")))))))));
+}
+function OutsideAccess({
+  model,
+  route,
+  navigate,
+  openFinding,
+  set,
+  overrides,
+  updateWork,
+  notify,
+  preferences,
+  setPreferences
+}) {
+  const rows = useMemo(() => ReportOutside.build(model), [model.data]);
+  const markOf = useMemo(() => ReportOutside.marks(overrides), [overrides]);
+  const save = (row, {
+    mark,
+    note
+  }) => {
+    const next = {
+      ...(overrides?.outsideParties || {})
+    };
+    row.keys.forEach(key => delete next[key]);
+    if (mark || note.trim()) next[row.keys[0]] = {
+      mark,
+      note: note.trim(),
+      reviewedOn: new Date().toISOString().slice(0, 10)
+    };
+    updateWork({
+      overrides: {
+        ...overrides,
+        outsideParties: next
+      }
+    });
+    notify('Outside access review updated. Save a working copy to keep it.');
+  };
+  const to = ReportInventory.asOf(model);
+  const from = Math.min(to - 365 * ReportInventory.day, ...rows.map(r => r.$first).filter(t => t != null));
+  const month = t => new Date(t).toLocaleDateString('en', {
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'UTC'
+  });
+  const iso = t => t == null ? '' : new Date(t).toISOString();
+  const columns = useMemo(() => [{
+    key: 'name',
+    label: 'Outside party'
+  }, {
+    key: '$mark',
+    label: 'Relationship',
+    value: r => markOf(r).mark || 'Not reviewed',
+    render: r => /*#__PURE__*/React.createElement("select", {
+      className: "inv-decision",
+      "aria-label": 'Relationship with ' + r.name,
+      value: markOf(r).mark,
+      "data-decision": {
+        Current: 'Keep',
+        Former: 'Remove',
+        Unknown: 'Investigate'
+      }[markOf(r).mark],
+      onChange: e => save(r, {
+        mark: e.target.value,
+        note: markOf(r).note
+      })
+    }, /*#__PURE__*/React.createElement("option", {
+      value: ""
+    }, "Not reviewed"), outsideMarks.map(m => /*#__PURE__*/React.createElement("option", {
+      key: m
+    }, m)))
+  }, {
+    key: '$level',
+    label: 'Highest access',
+    value: r => ReportOutside.levels[r.$level],
+    sortValue: r => -r.$level,
+    type: 'number',
+    render: r => /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("span", {
+      className: "inv-tier",
+      "data-level": ['critical', 'high', 'low', 'info'][r.$level]
+    }, ReportOutside.levels[r.$level]), r.$guess ? /*#__PURE__*/React.createElement("small", null, " by account name only") : r.$eligible && /*#__PURE__*/React.createElement("small", null, " after activating a role"))
+  }, {
+    key: '$types',
+    label: 'Ways in',
+    type: 'number',
+    value: r => r.$types,
+    sortValue: r => r.paths.length
+  }, {
+    key: '$line',
+    label: 'Active from ' + month(from) + ' to ' + month(to),
+    type: 'number',
+    sortValue: r => r.$first,
+    value: r => r.$first == null ? 'No dates' : ReportInventory.date(iso(r.$first)) + ' to ' + (r.$last == null ? 'no recorded use' : ReportInventory.date(iso(r.$last))),
+    render: r => /*#__PURE__*/React.createElement(OutsideTimeline, {
+      row: r,
+      from,
+      to
+    })
+  }, {
+    key: '$first',
+    label: 'First seen',
+    type: 'date',
+    value: r => iso(r.$first)
+  }, {
+    key: '$last',
+    label: 'Last used',
+    type: 'date',
+    value: r => iso(r.$last),
+    render: r => r.$last == null ? /*#__PURE__*/React.createElement("span", {
+      className: "muted"
+    }, r.paths.some(p => p.dated) ? 'None recorded' : 'Not recorded') : ReportInventory.date(iso(r.$last))
+  }, {
+    key: '$domains',
+    label: 'Domains',
+    value: r => r.domains,
+    hidden: true
+  }], [markOf, overrides, from, to]);
+  const facets = useMemo(() => columns.filter(c => ['$level', '$mark'].includes(c.key)), [columns]);
+  const signals = useMemo(() => [['admin', 'Can administer the tenant', r => r.$level === 0, 'critical'], ['data', 'Can read mail or files', r => r.$level === 1, 'high'], ['quiet', 'Not used in 90 days', r => r.$quiet, 'medium'], ['former', 'Marked Former', r => markOf(r).mark === 'Former', 'medium'], ['open', 'Not reviewed', r => !markOf(r).mark]], [markOf]);
+  const missing = [['27-User-Inventory.csv', 'guests', 'User Inventory'], ['06b-Enterprise-Apps.csv', 'enterprise apps', 'Enterprise Apps'], ['04-Admin-Roles.csv', 'partner roles', 'Admin Roles'], ['11d-Outside-Activity.csv', 'mail and file activity', 'Outside Activity'], ['10-Mail-Flow.csv', 'mail connectors', 'Mail Flow']].filter(([file,, collector]) => !ReportInventory.records(model, ReportInventory.source(model, file)).rows && !ReportReach.empty(model, collector)).map(([, label]) => label);
+  const table = {
+    id: set.id,
+    title: set.label,
+    preferences,
+    setPreferences,
+    columns,
+    navigate,
+    facets,
+    signals,
+    exportExtra: {
+      headers: ['Review note', 'Reviewed on', 'Every way in'],
+      cells: r => [markOf(r).note, markOf(r).reviewedOn, r.paths.map(p => p.type + ': ' + p.name).join('; ')]
+    },
+    detail: row => /*#__PURE__*/React.createElement(OutsideDetail, {
+      key: row.keys[0],
+      row,
+      mark: markOf(row),
+      save,
+      navigate,
+      openFinding
+    })
+  };
+  const former = rows.filter(r => markOf(r).mark === 'Former');
+  if (route.focus) return /*#__PURE__*/React.createElement(InventoryFocus, {
+    focus: route.focus,
+    rows,
+    set,
+    navigate
+  }, focused => /*#__PURE__*/React.createElement(InventoryTable, {
+    ...table,
+    ...focused
+  }));
+  return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("p", {
+    className: "assess-note"
+  }, "Every outside organization with a way into this tenant, with all the ways grouped together. Mark each one Current, Former or Unknown. Parties marked Former fill a removal list at the bottom. Marks stay in this browser until you save a working copy from Export."), missing.length > 0 && /*#__PURE__*/React.createElement("p", {
+    className: "shell-warning"
+  }, "This list is incomplete. Not in this report: ", missing.join(', '), "."), /*#__PURE__*/React.createElement(InventoryTable, {
+    ...table,
+    rows: rows
+  }), former.length > 0 && /*#__PURE__*/React.createElement(OutsideRemoval, {
+    rows: former
+  }), /*#__PURE__*/React.createElement("p", {
+    className: "muted"
+  }, "Partner groups, connectors and allow-list entries carry no dates in Microsoft 365. Sign-in dates are as of collection."));
 }
 
 // All plan edits are local overlays keyed by the original observation instance.
@@ -14500,6 +15595,243 @@ function printDocument(name, fill, notify) {
     document.title = title;
   }
 }
+
+// What one account can reach: roles, other people's mailboxes, groups, teams,
+// devices and mail it sends outside. Each fact comes from a source file of this
+// run. A file that is missing leaves its part out and is named, so a short list
+// is never mistaken for little access.
+const ReportReach = (() => {
+  const lower = v => ReportAssessment.text(v).trim().toLowerCase();
+  const address = v => lower(v).replace(/^smtp:/, '');
+  const domain = v => address(v).split('@')[1] || '';
+  const read = (model, file) => ReportInventory.records(model, ReportInventory.source(model, file)).rows || null;
+  function json(value) {
+    for (let i = 0; i < 2 && typeof value === 'string'; i++) {
+      try {
+        value = JSON.parse(value);
+      } catch {
+        return null;
+      }
+    }
+    return value && typeof value === 'object' ? value : null;
+  }
+  const add = (map, key, item) => {
+    if (!key) return;
+    if (!map.has(key)) map.set(key, []);
+    map.get(key).push(item);
+  };
+
+  // Exchange names a delegate by sign-in name, address, object ID or display name.
+  // A display name counts only when one account or group uses it.
+  function directory(model) {
+    const users = read(model, '27-User-Inventory.csv') || [];
+    const groups = read(model, '29-Group-Inventory.csv') || [];
+    const exact = new Map(),
+      named = new Map();
+    const byId = new Map();
+    for (const row of users) {
+      const found = {
+        kind: 'user',
+        key: lower(row.UserPrincipalName),
+        row,
+        name: row.DisplayName || row.UserPrincipalName
+      };
+      for (const key of [lower(row.UserPrincipalName), lower(row.ObjectId)]) if (key) exact.set(key, found);
+      byId.set(found.key, found);
+      add(named, lower(row.DisplayName), found);
+    }
+    for (const row of groups) {
+      const found = {
+        kind: 'group',
+        key: 'group:' + address(row.PrimarySmtpAddress),
+        row,
+        name: row.DisplayName || row.PrimarySmtpAddress
+      };
+      if (row.PrimarySmtpAddress && !exact.has(address(row.PrimarySmtpAddress))) exact.set(address(row.PrimarySmtpAddress), found);
+      add(named, lower(row.DisplayName), found);
+    }
+    for (const row of read(model, '28-Mailbox-Inventory.csv') || []) {
+      const owner = exact.get(lower(row.ObjectId)) || byId.get(lower(row.UserPrincipalName));
+      if (owner && row.PrimarySmtpAddress) exact.set(address(row.PrimarySmtpAddress), owner);
+    }
+    return value => {
+      const key = address(value);
+      // Exchange shows a bare security ID when the account behind it was deleted.
+      if (/^s-1-5-21-/.test(key)) return {
+        kind: 'deleted',
+        key,
+        name: ReportAssessment.text(value)
+      };
+      const matches = named.get(key) || [];
+      return exact.get(key) || (matches.length === 1 ? matches[0] : {
+        kind: 'unknown',
+        key,
+        name: ReportAssessment.text(value)
+      });
+    };
+  }
+
+  // A reader role looks and changes nothing, so it does not administer the tenant.
+  const reader = role => /\breaders?$/i.test(ReportAssessment.text(role).trim());
+  const highest = ['Global', 'Privileged Role', 'Privileged Authentication', 'Security', 'Conditional Access', 'Application', 'Cloud Application', 'Hybrid Identity', 'Exchange', 'SharePoint', 'Intune', 'User', 'Authentication', 'Helpdesk'].map(name => name + ' Administrator');
+  // The directory roles of an account, the most powerful first. An eligible role has to be activated before it works.
+  function roles(model) {
+    const all = new Map();
+    for (const r of read(model, '04-Admin-Roles.csv') || []) for (const key of new Set([lower(r.MemberUPN), lower(r.MemberId)])) if (r.RoleName) add(all, key, r);
+    const rank = role => reader(role) ? 99 : highest.indexOf(role) < 0 ? 50 : highest.indexOf(role);
+    const order = names => [...new Set(names)].sort((a, b) => rank(a) - rank(b) || ReportInventory.collator.compare(a, b));
+    return row => {
+      const held = all.get(lower(row.UserPrincipalName)) || all.get(lower(row.ObjectId)) || [];
+      const later = r => /^eligible$/i.test(r.AssignmentType || '');
+      const active = order(held.filter(r => !later(r)).map(r => r.RoleName));
+      const eligible = order(held.filter(later).map(r => r.RoleName)).filter(role => !active.includes(role));
+      return {
+        names: [...active, ...eligible.map(role => role + ' (eligible)')],
+        admin: active.find(role => !reader(role)) || '',
+        eligible: eligible.some(role => !reader(role))
+      };
+    };
+  }
+
+  // A collector that found nothing writes no file. The run record tells that apart from one that did not run.
+  const empty = (model, collector) => model.collection.collectors.some(c => c?.Collector === collector && c.Status === 'Complete' && !c.Error && Number(c.Items) === 0);
+
+  // Who can open or send from someone else's mailbox, one entry per delegate.
+  function delegates(model) {
+    const rows = read(model, '11c-Mailbox-Permissions.csv');
+    if (!rows) return null;
+    const find = directory(model);
+    const all = new Map();
+    for (const row of rows) {
+      if (!row.GrantedTo) continue;
+      const who = find(row.GrantedTo),
+        box = address(row.MailboxAddress) || lower(row.Mailbox);
+      if (who.kind === 'user' && find(box).key === who.key) continue;
+      const item = all.get(who.key) || {
+        ...who,
+        principal: who.row || null,
+        rows: [],
+        opens: new Map(),
+        sends: new Map()
+      };
+      item.rows.push(row);
+      if (/^fullaccess$/i.test(row.PermissionType)) item.opens.set(box, row);else item.sends.set(box, row);
+      item.sendAs = item.sendAs || /^sendas$/i.test(row.PermissionType);
+      all.set(who.key, item);
+    }
+    return [...all.values()].sort((a, b) => b.opens.size - a.opens.size || ReportInventory.collator.compare(a.name, b.name));
+  }
+
+  // The tenant's own mail domains. Without the tenant file, mailbox addresses stand in.
+  function ownDomains(model) {
+    const own = new Set(ReportAssessment.text(read(model, '01-Tenant-Info.csv')?.[0]?.VerifiedDomains).split(/[;,]/).map(lower).filter(Boolean));
+    if (!own.size) for (const row of read(model, '28-Mailbox-Inventory.csv') || []) if (domain(row.PrimarySmtpAddress)) own.add(domain(row.PrimarySmtpAddress));
+    return own;
+  }
+
+  // Every automatic forward to an outside address that this run saw switched on.
+  // Several collectors can see the same one, so each is kept once.
+  function forwards(model) {
+    const own = ownDomains(model),
+      found = new Map();
+    const personal = new Set();
+    const note = (kind, account, rule, to, extra) => {
+      const target = address(to);
+      if (!target || own.has(domain(target))) return;
+      const key = [kind, kind === 'flow' ? '' : lower(account), lower(rule), target].join('|');
+      found.set(key, {
+        ...found.get(key),
+        kind,
+        account: ReportAssessment.text(account),
+        rule,
+        to: target,
+        ...extra
+      });
+    };
+    const check = id => model.findings.find(row => ptBaseId(row.checkId) === id);
+    const boxes = read(model, '28-Mailbox-Inventory.csv');
+    for (const row of boxes || []) if (domain(row.ForwardingSmtpAddress)) note('mailbox', row.UserPrincipalName || row.PrimarySmtpAddress, '', row.ForwardingSmtpAddress, {
+      box: row
+    });
+    const saved = check('EXO-PERSONALMAIL-001');
+    for (const item of [].concat(json(saved?.evidence?.raw)?.Forwards || []).filter(Boolean)) {
+      personal.add(address(item.Address));
+      if (/rule/i.test(item.Kind)) note('flow', '', item.Name, item.Address, {
+        finding: saved
+      });else note('mailbox', item.Name, '', item.Address, {
+        finding: saved
+      });
+    }
+    const events = id => {
+      const row = (model.indicators || []).find(r => ptBaseId(r.checkId) === id);
+      return [row, [].concat(json(row?.evidence?.raw)?.events || []).filter(Boolean)];
+    };
+    const [rules, list] = events('IOC-INBOXRULE-001');
+    for (const event of list) {
+      // Reports made before the destination was saved name the addresses only in the sentence.
+      const targets = event.Addresses ? ReportAssessment.text(event.Addresses).split(/;\s*/) : ReportAssessment.text(event.Detail).match(/[^\s,;:]+@[^\s,;]+\w/g) || [];
+      if (/\(disabled\)/.test(event.Detail)) continue;
+      for (const to of targets) note('rule', event.Actor, ReportAssessment.text(event.Target) || '(no name)', to, {
+        finding: rules
+      });
+      if (/^personal mail$/i.test(event.Destination) && targets.length === 1) personal.add(address(targets[0]));
+    }
+    for (const row of read(model, '11d-Outside-Activity.csv') || []) if (/^personal mail$/i.test(row.PartyType)) personal.add(address(row.OutsideParty));
+    return {
+      list: [...found.values()],
+      isPersonal: to => personal.has(address(to)),
+      rulesRead: !!rules && ['Pass', 'Fail'].includes(rules.status)
+    };
+  }
+
+  // One entry per account with everything it reaches. Used by the account list and its detail.
+  function build(model) {
+    const mailboxes = delegates(model),
+      mail = forwards(model);
+    const find = directory(model);
+    const groups = read(model, '29-Group-Inventory.csv'),
+      teams = read(model, '30-Teams-Inventory.csv');
+    const opens = new Map((mailboxes || []).map(item => [item.key, item]));
+    const sent = new Map(),
+      owned = new Map(),
+      led = new Map();
+    for (const item of mail.list) if (item.account) add(sent, find(item.account).key, {
+      ...item,
+      personal: mail.isPersonal(item.to)
+    });
+    const names = value => ReportAssessment.text(value).split(/[;,]/).map(s => s.trim()).filter(Boolean);
+    for (const row of groups || []) for (const name of names(row.ManagedBy)) add(owned, find(name).key, row);
+    for (const row of teams || []) for (const name of names(row.Owners)) add(led, find(name).key, row);
+    const exposed = ReportExposures.build(model).find(item => item.id === 'password-only');
+    const bare = new Set((exposed?.who || []).filter(w => w.records?.tab === 'users').flatMap(w => w.records.ordinals));
+    const missing = [['mailbox access (Email)', mailboxes, 'Mailbox Permissions'], ['groups (Inventory)', groups, 'Group Inventory'], ['Teams (Inventory)', teams, 'Teams Inventory']].filter(([, rows, collector]) => !rows && !empty(model, collector)).map(([label]) => label);
+    return row => {
+      const key = lower(row.UserPrincipalName);
+      return {
+        access: opens.get(key) || null,
+        forwards: sent.get(key) || [],
+        groups: owned.get(key) || [],
+        teams: led.get(key) || [],
+        synced: /^synced$/i.test(row.Source),
+        passwordOnly: bare.has(row.$ordinal),
+        missing
+      };
+    };
+  }
+  return {
+    build,
+    delegates,
+    forwards,
+    ownDomains,
+    directory,
+    roles,
+    reader,
+    empty,
+    json,
+    address,
+    domain
+  };
+})();
 function searchIndex(model) {
   const pages = Object.entries(reportSections(model).pages).map(([view, label]) => ({
     view,

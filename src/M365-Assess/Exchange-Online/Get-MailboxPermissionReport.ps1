@@ -4,7 +4,8 @@
 .DESCRIPTION
     Retrieves Full Access, Send As, and Send on Behalf permissions for Exchange
     Online mailboxes. Essential for security reviews, onboarding/offboarding audits,
-    and compliance reporting. Excludes system accounts (NT AUTHORITY, S-1-5-*) by default.
+    and compliance reporting. Excludes system accounts (NT AUTHORITY and well-known SIDs).
+    A domain SID in the results is a deleted account whose access was never removed.
     Tenant-wide Send As collection uses one bulk EXO query. Mailboxes absent from
     that response, ambiguous matches, or a failed bulk query use individual reads.
     Full Access still requires an individual mailbox query.
@@ -80,6 +81,10 @@ Write-Verbose "Processing $($mailboxes.Count) mailboxes..."
 $results = [System.Collections.Generic.List[PSCustomObject]]::new()
 $counter = 0
 
+# Well-known SIDs such as S-1-5-10 are built-in identities. A domain SID (S-1-5-21-...)
+# in a direct grant is an account that was deleted while its access stayed, so it is kept.
+$wellKnownSid = '^S-1-5-(?!21-)'
+
 # Use the REST-backed standard cmdlet to preserve the existing Trustee values.
 # Get-EXORecipientPermission can return different trustee identifiers.
 # EXO supports tenant-wide RecipientPermission queries, but MailboxPermission
@@ -117,7 +122,8 @@ foreach ($mbx in $mailboxes) {
             $fullAccessPerms = Get-MailboxPermission -Identity $mbx.PrimarySmtpAddress -ResultSize Unlimited -ErrorAction Stop |
                 Where-Object {
                     $_.User -notlike 'NT AUTHORITY\*' -and
-                    $_.User -notlike 'S-1-5-*' -and
+                    $_.User -notmatch $wellKnownSid -and
+                    -not $_.Deny -and
                     $_.IsInherited -eq $false -and
                     $_.AccessRights -contains 'FullAccess'
                 }
@@ -158,7 +164,8 @@ foreach ($mbx in $mailboxes) {
             $sendAsPerms = $recipientPerms |
                 Where-Object {
                     $_.Trustee -notlike 'NT AUTHORITY\*' -and
-                    $_.Trustee -notlike 'S-1-5-*'
+                    $_.Trustee -notmatch $wellKnownSid -and
+                    $_.IsInherited -ne $true
                 }
 
             foreach ($perm in $sendAsPerms) {

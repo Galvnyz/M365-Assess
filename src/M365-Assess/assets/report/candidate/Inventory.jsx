@@ -35,6 +35,17 @@ const ReportInventory = (() => {
       return row;
     })};
   }
+  // Why an account belongs to no person: directory sync, an Exchange system mailbox or a
+  // Bookings calendar. Entra can't identify a Bookings account, so that needs the mailbox list.
+  function systemAccounts(model) {
+    const lower = v => ReportAssessment.text(v).trim().toLowerCase();
+    const read = file => records(model, source(model, file)).rows || [];
+    const known = new Map();
+    for (const r of read('28-Mailbox-Inventory.csv')) if (/^schedulingmailbox$/i.test(r.RecipientTypeDetails))
+      for (const name of [r.UserPrincipalName, r.PrimarySmtpAddress]) if (name) known.set(lower(name), 'Bookings scheduling mailbox');
+    for (const r of read('03-MFA-Report.csv')) if (/^excluded$/i.test(r.MfaScope)) known.set(lower(r.UserPrincipalName), r.MfaScopeReason || 'Cannot do MFA');
+    return upn => known.get(lower(upn)) || (/^healthmailbox/i.test(upn || '') ? 'Exchange health mailbox' : '');
+  }
   // The number of records, or null when the file has other rows and is not loaded.
   function count(model, src, keep) {
     if (!src?.readable) return null;
@@ -51,7 +62,7 @@ const ReportInventory = (() => {
     if (Array.isArray(v)) return v.join(', ');
     return column.type === 'date' ? date(v) : ReportAssessment.text(v);
   };
-  return {day, time, date, yes, num, asOf, source, records, count, compare, value, shown, collator};
+  return {day, time, date, yes, num, asOf, source, records, systemAccounts, count, compare, value, shown, collator};
 })();
 
 const inventoryDays = (model, days) => row => {
@@ -80,6 +91,8 @@ const outsideItem = r => { try { return decodeURI(r.Item); } catch { return r.It
 // with rows that are not records names the ones to keep.
 const inventoryDatasets = [
   {id:'users', label:'Users', file:'27-User-Inventory.csv', section:'Inventory'},
+  // Outside access joins many files, so it is offered when any of them can name an outside party.
+  {id:'outside-access', label:'Outside access', files:['27-User-Inventory.csv','06b-Enterprise-Apps.csv','11d-Outside-Activity.csv'], section:'Identity', joined:true},
   {id:'groups', label:'Groups', file:'29-Group-Inventory.csv', section:'Inventory',
     columns:[['DisplayName','Group'],['GroupType','Type'],['PrimarySmtpAddress','Address'],['MemberCount','Members','number'],
       ['ExternalMemberCount','External members','number'],['ManagedBy','Managed by'],['WhenCreated','Created','date']],
@@ -120,6 +133,16 @@ const inventoryDatasets = [
       ['shared','Shared mailbox', r => /shared/i.test(r.RecipientTypeDetails)],
       ['hidden','Hidden from address lists', r => ReportInventory.yes(r.HiddenFromAddressLists)],
     ]},
+  {id:'mailbox-access', label:'Mailbox access', file:'11c-Mailbox-Permissions.csv', section:'Inventory',
+    columns:[['Mailbox','Mailbox'],['MailboxAddress','Address'],
+      {key:'PermissionType', label:'Access', value: r => ({FullAccess:'Open the mailbox', SendAs:'Send as', SendOnBehalf:'Send on behalf'})[r.PermissionType] || r.PermissionType},
+      {key:'GrantedTo', label:'Given to', value: r => /^S-1-5-21-/i.test(r.GrantedTo) ? 'Deleted account (' + r.GrantedTo + ')' : r.GrantedTo}],
+    facets:['PermissionType'],
+    signals: () => [
+      ['open','Open the mailbox', r => /^fullaccess$/i.test(r.PermissionType)],
+      ['sendas','Send as the owner', r => /^sendas$/i.test(r.PermissionType)],
+      ['deleted','Given to a deleted account', r => /^S-1-5-21-/i.test(r.GrantedTo), 'medium'],
+    ]},
   {id:'sites', label:'SharePoint sites', file:'31-SharePoint-Inventory.csv', section:'Inventory',
     columns:[['SiteName','Site'],['SiteUrl','URL'],['SiteType','Type'],['SitePrivacy','Privacy'],['OwnerDisplayName','Owner'],
       ['StorageUsedMB','Storage (MB)','number'],['FileCount','Files','number'],['LastActivityDate','Last activity','date'],
@@ -147,12 +170,34 @@ const inventoryDatasets = [
       ['secrets','Uses client secrets', r => ReportInventory.num(r.PasswordCredentialCount) > 0],
       ['multitenant','Multitenant', r => r.SignInAudience && !/^AzureADMyOrg$/i.test(r.SignInAudience)],
     ]},
+  {id:'enterprise-apps', label:'Enterprise apps', file:'06b-Enterprise-Apps.csv', section:'Identity',
+    columns:[['DisplayName','Application'],['Origin','Published by'],['PublisherName','Publisher'],['VerifiedPublisher','Verified publisher'],['PermissionTier','Highest access'],
+      {key:'$permissions', label:'App permissions', type:'number', value: r => String((r.ApplicationPermissions || '').split(';').filter(p => p.trim()).length)},
+      ['ApplicationPermissions','Permission names','text','hidden'],['DirectoryRoles','Directory roles'],['DelegatedPermissions','Delegated permissions','text','hidden'],
+      ['UserConsents','User consents','number','hidden'],['CreatedDateTime','Added','date'],['FirstGrantDateTime','First permission','date'],
+      {key:'LastSignInDateTime', label:'Last sign-in', type:'date', sortValue: r => r.LastSignInDateTime,
+        value: r => r.LastSignInDateTime ? ReportInventory.date(r.LastSignInDateTime) : /^available$/i.test(r.SignInDataStatus) ? 'None recorded' : 'Not collected'},
+      ['Enabled','Enabled'],['AppId','Application ID','text','hidden'],['PublisherTenantId','Publisher tenant ID','text','hidden']],
+    facets:['Origin','PermissionTier','Enabled'],
+    signals: model => {
+      const outside = r => /^outside publisher$/i.test(r.Origin) && !ReportInventory.yes(r.IsAssessmentApp);
+      const strong = r => /^tier [01]$/i.test(r.PermissionTier) || (r.DirectoryRoles || '').split(';').some(role => role.trim() && !ReportReach.reader(role));
+      return [
+        ['outside','From outside publishers', outside],
+        ['strong','Outside, with high access', r => outside(r) && strong(r)],
+        ['unverified','Outside, not verified', r => outside(r) && !r.VerifiedPublisher],
+        ['unused','High access, no sign-in in 90 days', r => !/^microsoft$/i.test(r.Origin) && strong(r) && /^available$/i.test(r.SignInDataStatus) &&
+          (!r.LastSignInDateTime || inventoryDays(model, 90)(r.LastSignInDateTime))],
+      ];
+    }},
   {id:'roles', label:'Admin roles', file:'04-Admin-Roles.csv', section:'Identity',
-    columns:[['RoleName','Role'],['MemberDisplayName','Member'],['MemberUPN','Account'],['MemberType','Member type'],['OnPremisesSyncEnabled','Synced']],
-    facets:['RoleName','MemberType'],
+    columns:[['RoleName','Role'],['MemberDisplayName','Member'],['MemberUPN','Account'],['MemberType','Member type'],['AssignmentType','Assignment'],['Scope','Scope'],
+      ['OnPremisesSyncEnabled','Synced'],['HomeTenantId','Partner tenant ID']],
+    facets:['RoleName','MemberType','AssignmentType'],
     signals: () => [
       ['synced','Synced from on-premises', r => ReportInventory.yes(r.OnPremisesSyncEnabled)],
       ['nonuser','Group or service principal', r => r.MemberType && !/^user$/i.test(r.MemberType)],
+      ['partner','Partner in another tenant', r => /^partnergroup$/i.test(r.MemberType)],
     ]},
   {id:'licenses', label:'Licenses', file:'08-License-Summary.csv', section:'Licensing',
     columns:[['License','SKU'],['Assigned','Assigned','number'],['Total','Total','number'],
@@ -310,10 +355,10 @@ function InventoryTable({id, title, preferences, setPreferences, rows, columns, 
             </td>)}</tr>
             {expanded && <tr className="inv-detail"><td colSpan={visibleColumns.length}>
               {detail?.(row)}
-              <AssessmentFields values={Object.fromEntries(Object.entries(row).filter(([k]) => !k.startsWith('$')))}
+              {src && <><AssessmentFields values={Object.fromEntries(Object.entries(row).filter(([k]) => !k.startsWith('$')))}
                 labels={Object.fromEntries(src.headers.map(h => [h, h]))}/>
               <button className="shell-link" onClick={() => navigate('assessment', {tab:'sources', sourceId:src.sourceId, ordinal:row.$ordinal})}>
-                View source record {row.$ordinal} · {src.fileName} →</button>
+                View source record {row.$ordinal} · {src.fileName} →</button></>}
             </td></tr>}
           </React.Fragment>;
         })}</tbody>
@@ -364,7 +409,7 @@ function InventoryFocus({focus, rows, set, navigate, children}) {
   }, [rows, focus]);
   return <>
     <div className="card inv-focus">
-      <div><div className="eyebrow">From the Briefing</div><h2>{focus.title}</h2>
+      <div><div className="eyebrow">{focus.from || 'From the Briefing'}</div><h2>{focus.title}</h2>
         <p>Showing {wanted.length.toLocaleString()} of {rows.length.toLocaleString()} records in {set.label}.</p></div>
       <button className="btn" onClick={() => navigate('inventory', {tab:set.id})}>Show all {set.label.toLowerCase()}</button>
     </div>
@@ -416,10 +461,10 @@ function InventoryPage(props) {
     <div className="flex assess-tabs" role="group" aria-label="Inventory type">
       {available.map(({set, src}) => <button key={set.id} className="shell-link" aria-pressed={set.id === tab}
         onClick={() => navigate('inventory', {tab:set.id})}>
-        {set.label}<span className="inv-count">{ReportInventory.count(model, src, set.keep)?.toLocaleString() ?? '—'}</span>
+        {set.label}<span className="inv-count">{(set.joined ? ReportOutside.build(model).length : ReportInventory.count(model, src, set.keep))?.toLocaleString() ?? '—'}</span>
       </button>)}
     </div>
-    {set.id === 'users' ? <InventoryAccounts key={key} {...props} set={set}/> : <InventoryDataset key={key} {...props} set={set}/>}
+    {set.id === 'users' ? <InventoryAccounts key={key} {...props} set={set}/> : set.joined ? <OutsideAccess key={key} {...props} set={set}/> : <InventoryDataset key={key} {...props} set={set}/>}
   </section>;
 }
 

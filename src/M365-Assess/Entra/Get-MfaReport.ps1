@@ -16,6 +16,10 @@
     - Directory synchronization service accounts (members of the Directory
       Synchronization Accounts role, or the Entra Connect Sync_* naming), which
       authenticate non-interactively and cannot register MFA.
+    - Exchange HealthMailbox and system mailbox accounts synced from on-premises
+      Exchange, which no person signs in with (#1318). Bookings scheduling mailbox
+      accounts look like any other account in Entra, so the report leaves them out
+      when the mailbox inventory of the same run identifies them.
     Guests stay in scope: they can be required to complete MFA.
 
     Requires Microsoft.Graph.Reports module and the following permissions:
@@ -42,6 +46,7 @@ param(
 )
 
 . (Join-Path -Path $PSScriptRoot -ChildPath '../Common/Invoke-SafeGraphRequest.ps1')
+. (Join-Path -Path $PSScriptRoot -ChildPath '../Common/CaPolicyAudience.ps1')
 
 $ErrorActionPreference = 'Stop'
 
@@ -175,9 +180,7 @@ $report = foreach ($detail in $allDetails) {
     }
 
     $scopeReason = $scopeExclusions[[string]$detail.Id]
-    if (-not $scopeReason -and [string]$detail.UserPrincipalName -match '^Sync_[^@]+@[^@]+\.onmicrosoft\.com$') {
-        $scopeReason = 'Directory sync account'
-    }
+    if (-not $scopeReason) { $scopeReason = Get-NonPersonAccountReason -UserPrincipalName ([string]$detail.UserPrincipalName) }
 
     [PSCustomObject]@{
         UserPrincipalName     = $detail.UserPrincipalName
