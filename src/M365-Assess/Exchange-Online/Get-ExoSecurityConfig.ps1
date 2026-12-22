@@ -854,7 +854,8 @@ try {
     foreach ($list in ($openLists | Select-Object -First $memberReadLimit)) {
         try {
             $memberParams = @{ Identity = $list.Address; ResultSize = 'Unlimited'; ErrorAction = 'Stop'; WarningAction = 'SilentlyContinue' }
-            $list.Members = if ($list.Kind -eq 'Distribution list') { @(Get-DistributionGroupMember @memberParams).Count } else { @(Get-DynamicDistributionGroupMember @memberParams).Count }
+            $members = @(if ($list.Kind -eq 'Distribution list') { Get-DistributionGroupMember @memberParams } else { Get-DynamicDistributionGroupMember @memberParams })
+            $list.Members = $members.Count
         }
         catch {
             $membersUnread++

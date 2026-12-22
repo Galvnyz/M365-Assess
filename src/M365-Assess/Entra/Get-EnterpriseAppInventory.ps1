@@ -75,11 +75,11 @@ $microsoftTenantIds = @($allowlist.ownerTenantIds.id)
 # ------------------------------------------------------------------
 $fields = 'id,appId,displayName,appOwnerOrganizationId,servicePrincipalType,accountEnabled,verifiedPublisher'
 try {
-    $servicePrincipals = Get-GraphList -Quiet -Uri "/v1.0/servicePrincipals?`$select=$fields,createdDateTime&`$top=999"
+    $servicePrincipals = @(Get-GraphList -Quiet -Uri "/v1.0/servicePrincipals?`$select=$fields,createdDateTime&`$top=999")
 }
 catch {
     Write-Verbose "Created dates not readable, listing apps without them: $_"
-    try { $servicePrincipals = Get-GraphList -Uri "/v1.0/servicePrincipals?`$select=$fields&`$top=999" }
+    try { $servicePrincipals = @(Get-GraphList -Uri "/v1.0/servicePrincipals?`$select=$fields&`$top=999") }
     catch {
         Write-Error "Failed to retrieve enterprise applications: $_"
         return
@@ -104,7 +104,7 @@ catch { Write-Verbose "Could not read the Graph context: $($_.Exception.Message)
 # ------------------------------------------------------------------
 $signIns = $null
 try {
-    $rows = Get-GraphList -Quiet -Uri '/beta/reports/servicePrincipalSignInActivities'
+    $rows = @(Get-GraphList -Quiet -Uri '/beta/reports/servicePrincipalSignInActivities')
     $signIns = @{}
     foreach ($row in $rows) { $signIns[[string]$row['appId']] = $row['lastSignInActivity']['lastSignInDateTime'] }
 }
@@ -198,9 +198,9 @@ $results = foreach ($app in $servicePrincipals) {
     elseif ($owner -eq $tenantId) { 'This tenant' }
     else { 'Outside publisher' }
 
-    $grants = if ($appGrants.ContainsKey($id)) { @($appGrants[$id]) } else { @() }
+    $grants = @(if ($appGrants.ContainsKey($id)) { $appGrants[$id] })
     $consent = $delegated[$id]
-    $scopes = if ($consent) { @($consent.Scopes) } else { @() }
+    $scopes = @(if ($consent) { $consent.Scopes })
     $userCount = if ($consent) { $consent.Users.Count } else { 0 }
     $tier = if (-not $appGrantsRead) { '' }
     elseif (@($grants | Where-Object { $_.Name -in $tier0 }).Count) { 'Tier 0' }
