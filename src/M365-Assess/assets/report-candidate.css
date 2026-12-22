@@ -1277,6 +1277,12 @@ kbd { background: var(--soft); padding: 2px 5px; border-radius: 4px; font-size: 
  .ex-results td[data-col=controlId],.ex-results td[data-col=frameworks],.ex-results td[data-col=checkId] {grid-column:1/-1}
  .ex-results td:not([data-col=finding])::before {content:attr(data-label);display:block;color:var(--muted);font-size:.8rem;padding-bottom:.18rem}
 }
+.ex-decision {display:inline-block;width:fit-content;max-width:100%;padding:.12rem .5rem;border:1px solid currentColor;border-radius:1rem;color:var(--warn);font-size:.8rem;font-weight:650;overflow-wrap:anywhere}
+.ex-decision[data-state=Active] {color:var(--accent)}
+.ex-results td>.ex-decision {display:block;margin-top:.45rem}
+.ex-results tr[data-decided]>td {color:var(--muted)}
+.ex-decision-note {border-inline-start:3px solid var(--warn)}
+.ex-decision-note[data-state=Active] {border-color:var(--accent)}
 
 /* Findings by security area and by domain. */
 .area-card, .area-tally [data-state] { --tone: var(--muted) }

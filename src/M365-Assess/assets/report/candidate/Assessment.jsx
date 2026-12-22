@@ -673,7 +673,7 @@ function AssessmentDecisions({model,navigate,openFinding,sections}) {
       {model.decisions.map((d,i) => {
         const linked = model.findings.filter(r => r.decision === d);
         return <details key={i}>
-          <summary><span>{d.setting}<small>{d.checkId} · {d.type}</small></span><span>{d.state}</span></summary>
+          <summary><span>{d.setting}<small>{d.checkId} · {ReportModel.decisionNames(d)[0]}</small></span><span>{ReportModel.decisionNames(d)[1]}</span></summary>
           <AssessmentFields values={{approvedBy:d.approvedBy, approvedAt:d.approvedAt, expiresAt:d.expiresAt,
             justification:d.justification, evidence:d.evidence, observedValue:d.observedValue}}/>
           {linked.length === 1 && <button className="shell-link" onClick={() =>

@@ -59,7 +59,7 @@ function technicalReport(doc, {model,plan = {},overrides}, items, {full = false,
     el(a,'h3',row.setting || row.checkId);
     const line = el(a,'small');
     el(line,'b',ReportModel.resultLabel(row),String(row.status).toLowerCase());
-    line.append(' · ' + [row.severity,row.checkId,row.section,row.domain,row.decision && 'Decision ' + row.decision.state].filter(Boolean).join(' · '));
+    line.append(' · ' + [row.severity,row.checkId,row.section,row.domain,ReportModel.decisionLabel(row.decision)].filter(Boolean).join(' · '));
     const {observed,expected,fields,raw,grants} = ReportEvidence.details(row);
     const text = value => ReportEvidence.text(value) || 'Empty value';
     if (grants) {
@@ -73,6 +73,12 @@ function technicalReport(doc, {model,plan = {},overrides}, items, {full = false,
       if (value == null) continue;
       el(a,'h4',key);
       el(a,'p',text(value));
+    }
+    const signed = row.decision;
+    if (signed) {
+      el(a,'h4','Assessor decision');
+      el(a,'p',[ReportModel.decisionNames(signed).join(' · '),signed.justification,'Evidence: ' + (signed.evidence || '—'),
+        'Approved by ' + signed.approvedBy + ' on ' + signed.approvedAt + '. Expires ' + signed.expiresAt + '.'].filter(Boolean).join('\n'));
     }
     const links = (row.references || []).map(ref => ref.url).filter(url => /^https:\/\//i.test(url));
     if (links.length) el(a,'p',links.join('\n'));
