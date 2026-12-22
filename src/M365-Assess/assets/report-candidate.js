@@ -11116,7 +11116,7 @@ const ReportExposures = (() => {
       const id = ptBaseId(row.checkId);
       if (id && !byBase.has(id)) byBase.set(id, row);
     }
-    const table = Object.fromEntries([['users', '27-User-Inventory.csv'], ['mfa', '03-MFA-Report.csv'], ['roles', '04-Admin-Roles.csv'], ['policies', '05-Conditional-Access.csv'], ['audience', '05b-CA-User-Assignments.csv'], ['mailboxes', '28-Mailbox-Inventory.csv'], ['devices', '13-Device-Summary.csv'], ['tenant', '01-Tenant-Info.csv']].map(([key, file]) => [key, read(file)]));
+    const table = Object.fromEntries([['users', '27-User-Inventory.csv'], ['mfa', '03-MFA-Report.csv'], ['roles', '04-Admin-Roles.csv'], ['policies', '05-Conditional-Access.csv'], ['audience', '05b-CA-User-Assignments.csv'], ['mailboxes', '28-Mailbox-Inventory.csv'], ['devices', '13-Device-Summary.csv'], ['tenant', '01-Tenant-Info.csv'], ['outside', '11d-Outside-Activity.csv']].map(([key, file]) => [key, read(file)]));
     const policies = (table.policies.rows || []).filter(p => /^enabled$/i.test(p.State)).map(p => ({
       name: p.DisplayName,
       detail: json(p.PolicyDetails)
@@ -11327,32 +11327,170 @@ const ReportExposures = (() => {
       note: f.users.rows ? '' : 'The user inventory is not in this run, so disabled accounts cannot be told apart.'
     };
   }
+
+  // What the message trace and the audit log recorded as leaving. A Coverage row
+  // says how much of the period was read, so partial data is never called complete.
+  const outside = (f, type) => (f.outside.rows || []).filter(r => r.RecordType === type);
+  const amount = (row, key) => ReportInventory.num(row[key]) || 0;
+  const total = (rows, key) => rows.reduce((n, r) => n + amount(r, key), 0);
+  const partial = (f, activity) => outside(f, 'Coverage').some(r => r.Activity === activity && r.State !== 'Complete') ? 'Part of this activity could not be read, so there may be more.' : '';
+  const on = value => ReportInventory.date(value);
+  const newest = rows => [...rows].sort((a, b) => (ReportInventory.time(b.LastSeen) ?? 0) - (ReportInventory.time(a.LastSeen) ?? 0));
+  const delivery = row => !row || !['Recorded', 'Partial'].includes(row.State) ? '' : amount(row, 'Delivered') ? plural(amount(row, 'Delivered'), 'message') + ' delivered in ' + row.Days + ' days, the last on ' + on(row.LastSeen) : row.State === 'Partial' ? '' : amount(row, 'NotDelivered') ? 'Mail blocked or not delivered in the last ' + row.Days + ' days' : 'No mail sent there in the last ' + row.Days + ' days';
   function forwards(f) {
-    if (!f.mailboxes.rows) return null;
     const address = v => ReportAssessment.text(v).replace(/^smtp:/i, '').trim().toLowerCase();
     const domain = v => address(v).split('@')[1] || '';
     const own = new Set(split(f.tenant.rows?.[0]?.VerifiedDomains));
     // Without the tenant's domain list, the mailboxes' own domains stand in.
-    if (!own.size) for (const m of f.mailboxes.rows) if (domain(m.PrimarySmtpAddress)) own.add(domain(m.PrimarySmtpAddress));
-    const out = f.mailboxes.rows.filter(m => domain(m.ForwardingSmtpAddress) && !own.has(domain(m.ForwardingSmtpAddress)));
-    if (!out.length) return null;
-    const domains = [...new Set(out.map(m => domain(m.ForwardingSmtpAddress)))].sort();
+    if (!own.size) for (const m of f.mailboxes.rows || []) if (domain(m.PrimarySmtpAddress)) own.add(domain(m.PrimarySmtpAddress));
+    const traced = new Map(outside(f, 'Forward').map(r => [address(r.OutsideParty), r]));
+    // The mailbox inventory is optional. Without it, the activity report still
+    // names each address that a mailbox forward sends to now.
+    const boxes = f.mailboxes.rows ? f.mailboxes.rows.filter(m => domain(m.ForwardingSmtpAddress) && !own.has(domain(m.ForwardingSmtpAddress))).map(m => ({
+      to: address(m.ForwardingSmtpAddress),
+      name: m.DisplayName || m.PrimarySmtpAddress,
+      tab: 'mailboxes',
+      row: m
+    })) : [...traced].filter(([, r]) => /Mailbox forwarding, on now/.test(r.Item)).map(([to, r]) => ({
+      to,
+      name: to,
+      from: r.Account,
+      tab: 'outside',
+      row: r
+    }));
+    if (!boxes.length) return null;
+    const listed = !!f.mailboxes.rows,
+      many = listed && boxes.length > 1;
+    const domains = [...new Set(boxes.map(b => domain(b.to)))].sort();
+    const mail = [...new Set(boxes.map(b => b.to))].map(to => traced.get(to));
+    const known = mail.filter(Boolean);
+    const sent = total(known, 'Delivered');
+    // Only a full trace of every address can show that nothing left.
+    const quiet = !sent && mail.every(r => r?.State === 'Recorded');
     const allowed = f.check('EXO-FORWARD-001');
-    const chain = [fact(plural(out.length, 'mailbox forwards', 'mailboxes forward') + ' all mail to an outside address.', null, f.mailboxes.src, inventory('mailboxes', out, 'Mailboxes that forward outside the organization'))];
+    const chain = [fact(listed ? plural(boxes.length, 'mailbox forwards', 'mailboxes forward') + ' all mail to an outside address.' : 'Mailbox forwarding sends mail to ' + plural(boxes.length, 'outside address', 'outside addresses') + '.', null, listed ? f.mailboxes.src : f.outside.src, inventory(listed ? 'mailboxes' : 'outside', boxes.map(b => b.row), listed ? 'Mailboxes that forward outside the organization' : 'Outside addresses that mailboxes forward to'))];
     chain.push(fact('The mail goes to ' + plural(domains.length, 'outside domain') + ': ' + domains.join(', ') + '.'));
+    if (sent || quiet) chain.push(fact(sent ? 'Exchange delivered ' + plural(sent, 'message') + ' to ' + (mail.length === 1 ? 'this address' : 'these addresses') + ' in the last ' + known[0].Days + ' days, including any that people sent there by hand.' : 'Exchange delivered no mail to ' + (mail.length === 1 ? 'this address' : 'these addresses') + ' in the last ' + known[0].Days + ' days.', null, f.outside.src, inventory('outside', known, 'Mail sent to the outside addresses that mailboxes forward to')));
     if (allowed?.status === 'Fail') chain.push(fact('Automatic forwarding to outside addresses is allowed by policy, so a new forward raises no block.', allowed));
+    // The log names the mailbox its own way, so a date is shown only when one mailbox uses the address.
+    const setFor = b => boxes.filter(o => o.to === b.to).length === 1 && newest(outside(f, 'ForwardChange')).find(r => address(r.OutsideParty) === b.to && /^Mailbox forwarding/.test(r.Item));
     return {
       id: 'forwards',
       area: 'email',
-      level: 'high',
-      count: out.length,
-      sentence: plural(out.length, 'mailbox sends', 'mailboxes send') + ' a copy of all mail outside the organization.',
+      level: quiet ? 'medium' : 'high',
+      count: boxes.length,
+      sentence: (listed ? plural(boxes.length, 'mailbox', 'mailboxes') : 'Mailbox forwarding') + (quiet ? (many ? ' are' : ' is') + ' set to send' : many ? ' send' : ' sends') + ' a copy of all mail outside the organization' + (quiet ? ', but no mail was delivered there in the last ' + known[0].Days + ' days.' : '.'),
       chain,
-      whoLabel: 'Mailboxes',
-      who: out.map(m => entry(m.DisplayName || m.PrimarySmtpAddress, ['Forwards to ' + domain(m.ForwardingSmtpAddress)], 'mailboxes', m)),
+      whoLabel: listed ? 'Mailboxes' : 'Outside addresses',
+      who: boxes.map(b => {
+        const change = setFor(b);
+        return entry(b.name, [listed ? 'Forwards to ' + domain(b.to) : b.from && 'From ' + b.from, delivery(traced.get(b.to)), change && 'Set on ' + on(change.FirstSeen) + ' by ' + change.Account], b.tab, b.row);
+      }),
       fix: 'Confirm each forward with its owner. Replace the ones still needed with a shared mailbox or connector, then block automatic forwarding to outside addresses.',
-      certainty: f.tenant.rows ? 'Proven' : 'Likely',
-      note: f.tenant.rows ? '' : 'The tenant domain list is not in this run, so outside domains are inferred from mailbox addresses.'
+      certainty: f.tenant.rows || !listed ? 'Proven' : 'Likely',
+      note: f.tenant.rows || !listed ? '' : 'The tenant domain list is not in this run, so outside domains are inferred from mailbox addresses.'
+    };
+  }
+
+  // Forwarding that somebody set, by inbox rule, mailbox or mail flow rule.
+  // Mailbox forwards that are still on belong to the exposure above.
+  function forwardChanges(f) {
+    const traced = new Map(outside(f, 'Forward').map(r => [lower(r.OutsideParty), r]));
+    const current = r => /^Mailbox forwarding/.test(r.Item) && /Mailbox forwarding, on now/.test(traced.get(lower(r.OutsideParty))?.Item || '');
+    const rows = newest(outside(f, 'ForwardChange')).filter(r => !current(r));
+    if (!rows.length) return null;
+    const parties = [...new Set(rows.map(r => lower(r.OutsideParty)))];
+    const mail = parties.map(p => traced.get(p)).filter(Boolean);
+    const sent = total(mail, 'Delivered');
+    const chain = [fact('The audit log records ' + plural(rows.length, 'change') + ' that sent mail to ' + plural(parties.length, 'outside address', 'outside addresses') + '.', null, f.outside.src, inventory('outside', rows, 'Forwarding set to an outside address'))];
+    if (sent) chain.push(fact('Exchange delivered ' + plural(sent, 'message') + ' to ' + (parties.length === 1 ? 'this address' : 'these addresses') + ' in the last ' + mail[0].Days + ' days, including any that people sent there by hand.', null, f.outside.src, inventory('outside', mail, 'Mail sent to these outside addresses')));
+    return {
+      id: 'forward-changes',
+      area: 'email',
+      level: sent ? 'high' : 'medium',
+      count: rows.length,
+      sentence: 'Rules or settings that forward mail outside the organization were set ' + (rows.length === 1 ? 'once' : rows.length + ' times') + ' in the last ' + rows[0].Days + ' days.',
+      chain,
+      whoLabel: 'Changes',
+      clear: '',
+      who: rows.map(r => entry(r.OutsideParty, ['Set on ' + on(r.FirstSeen) + ' by ' + r.Account, r.Item, delivery(traced.get(lower(r.OutsideParty)))], 'outside', r)),
+      fix: 'Ask each account owner whether they set the forward. If they did not, treat the account as compromised: remove the rule, reset the password and revoke its sessions.',
+      certainty: 'Proven',
+      note: ['The log shows that the forward was set, not whether it is still there.', partial(f, 'Outside forwarding set')].filter(Boolean).join(' ')
+    };
+  }
+  function anonymousUse(f) {
+    const rows = newest(outside(f, 'FileAccess').filter(r => r.OutsideParty === 'Anyone with the link'));
+    if (!rows.length) return null;
+    const opened = total(rows, 'Opened'),
+      downloaded = total(rows, 'Downloaded');
+    const name = path => {
+      const last = ReportAssessment.text(path).split('?')[0].split('/').filter(Boolean).pop() || 'Unnamed item';
+      try {
+        return decodeURIComponent(last);
+      } catch {
+        return last;
+      }
+    };
+    const chain = [fact('The audit log records ' + plural(opened, 'link opening') + ' and ' + plural(downloaded, 'download') + ' without a sign-in.', null, f.outside.src, inventory('outside', rows, 'Files used through links that work for anyone'))];
+    const allowed = f.check('SPO-SHARING-001');
+    if (allowed?.status === 'Fail') chain.push(fact('SharePoint sharing settings allow links that work for anyone.', allowed));
+    return {
+      id: 'anonymous-use',
+      area: 'external',
+      level: 'medium',
+      count: rows.length,
+      sentence: plural(rows.length, 'item was', 'items were') + ' opened or downloaded in the last ' + rows[0].Days + ' days through links that work for anyone.',
+      chain,
+      whoLabel: 'Files and folders',
+      clear: '',
+      who: rows.map(r => entry(name(r.Item), [amount(r, 'Opened') && 'Opened ' + plural(amount(r, 'Opened'), 'time'), amount(r, 'Downloaded') && 'Downloaded ' + plural(amount(r, 'Downloaded'), 'time'), 'Last used ' + on(r.LastSeen), r.Account && 'Link made by ' + r.Account], 'outside', r)),
+      fix: 'Remove the links that are no longer needed. Share with named people instead, and set links for anyone to expire.',
+      certainty: 'Proven',
+      note: partial(f, 'Files opened or downloaded by outsiders')
+    };
+  }
+  function exports(f) {
+    const rows = newest(outside(f, 'Export'));
+    if (!rows.length) return null;
+    const people = [...new Set(rows.map(r => r.Account).filter(Boolean))];
+    return {
+      id: 'ediscovery-exports',
+      area: 'external',
+      level: 'medium',
+      count: rows.length,
+      sentence: plural(rows.length, 'eDiscovery export was', 'eDiscovery exports were') + ' started in the last ' + rows[0].Days + ' days.',
+      chain: [fact('The audit log records ' + plural(rows.length, 'export') + ' by ' + plural(people.length, 'account') + '.', null, f.outside.src, inventory('outside', rows, 'eDiscovery exports'))],
+      whoLabel: 'Exports',
+      clear: '',
+      who: rows.map(r => entry(r.Item || 'Unnamed export', ['Started on ' + on(r.FirstSeen) + ' by ' + r.Account], 'outside', r)),
+      fix: 'Match each export to a legal or investigation request. Remove eDiscovery roles from accounts that do not need them.',
+      certainty: 'Proven',
+      note: ['One export can hold whole mailboxes and sites. The log does not show where the files went.', partial(f, 'eDiscovery export started')].filter(Boolean).join(' ')
+    };
+  }
+
+  // Outside apps with standing access to every mailbox or file that are in use.
+  function readerApps(f) {
+    const found = f.check('ENTRA-ENTAPP-011');
+    const saved = json(found?.evidence?.raw);
+    const list = [].concat(saved?.DataReaders || []).filter(a => a && !a.IsAssessmentApp);
+    const days = 30;
+    const active = list.map(a => [a, ReportInventory.time(a.LastSignIn)]).filter(([, t]) => t != null && f.asOf - t <= days * ReportInventory.day).sort((a, b) => b[1] - a[1]);
+    if (!active.length) return null;
+    return {
+      id: 'reader-apps',
+      area: 'apps',
+      level: 'medium',
+      count: active.length,
+      sentence: plural(active.length, 'outside app') + ' that can read all mail or files signed in during the last ' + days + ' days.',
+      chain: [fact(plural(list.length, 'app') + ' from other organizations ' + (list.length === 1 ? 'has' : 'have') + ' permission to read every mailbox, file or site.', found), fact(active.length + ' of them ' + (active.length === 1 ? 'has' : 'have') + ' signed in during the last ' + days + ' days.', found)],
+      whoLabel: 'Apps',
+      clear: '',
+      who: active.map(([a]) => entry(a.Name || a.AppId, [[].concat(a.Permissions || []).join(', '), 'Last sign-in ' + on(a.LastSignIn)], 'outside', null)),
+      fix: 'Confirm that each vendor is still in use and needs access to everything. Limit the app to the mailboxes or sites it serves, or remove it.',
+      certainty: 'Likely',
+      note: 'This shows access and activity, not what an app read. Permissions on the older Exchange and SharePoint interfaces are not included.'
     };
   }
   function compliance(f) {
@@ -11375,7 +11513,7 @@ const ReportExposures = (() => {
       note: ''
     };
   }
-  const rules = [passwordOnly, administrators, legacyMail, forwards, compliance];
+  const rules = [passwordOnly, administrators, legacyMail, forwards, forwardChanges, anonymousUse, exports, readerApps, compliance];
   function build(model) {
     if (!ReportAssessment.sources(model).length) return [];
     const f = facts(model);
@@ -12008,6 +12146,11 @@ const ReportInventory = (() => {
       })
     };
   }
+  // The number of records, or null when the file has other rows and is not loaded.
+  function count(model, src, keep) {
+    if (!src?.readable) return null;
+    return keep ? records(model, src).rows?.filter(keep).length ?? null : src.rowCount;
+  }
   function compare(type) {
     if (type === 'date') return (a, b) => (time(a) ?? -Infinity) - (time(b) ?? -Infinity);
     if (type === 'number') return (a, b) => (num(a) ?? -Infinity) - (num(b) ?? -Infinity);
@@ -12028,6 +12171,7 @@ const ReportInventory = (() => {
     asOf,
     source,
     records,
+    count,
     compare,
     value,
     shown,
@@ -12039,8 +12183,14 @@ const inventoryDays = (model, days) => row => {
   return t != null && ReportInventory.asOf(model) - t > days * ReportInventory.day;
 };
 
+// The outside activity file holds one Coverage row per activity, which says how
+// much of the period was read. Those rows label the tiles and never count as activity.
+const outsideActivity = [['Forward', 'Mail sent to a forwarding address'], ['ForwardChange', 'Outside forwarding set'], ['FileAccess', 'Files opened or downloaded by outsiders'], ['Sharing', 'Files and sites shared outside'], ['Export', 'eDiscovery export started']];
+const outsideRead = (rows, activity) => rows.find(r => r.RecordType === 'Coverage' && r.Activity === activity);
+
 // Each dataset names its source file, the section that collects it and its
-// quick filters. Columns missing from a source are dropped at render.
+// quick filters. Columns missing from a source are dropped at render. A dataset
+// with rows that are not records names the ones to keep.
 const inventoryDatasets = [{
   id: 'users',
   label: 'Users',
@@ -12126,6 +12276,28 @@ const inventoryDatasets = [{
     }
   }],
   signals: () => [['unused', 'Unassigned seats', r => ReportInventory.num(r.Total) > ReportInventory.num(r.Assigned)]]
+}, {
+  id: 'outside',
+  label: 'Outside activity',
+  file: '11d-Outside-Activity.csv',
+  section: 'Email',
+  keep: r => r.RecordType !== 'Coverage',
+  columns: [{
+    key: 'OutsideParty',
+    label: 'Outside party',
+    value: r => r.OutsideParty || 'Not recorded'
+  }, ['Activity', 'Activity'], ['Account', 'Account'], ['Item', 'What'], ['Delivered', 'Delivered', 'number'], ['NotDelivered', 'Not delivered', 'number', 'hidden'], ['Opened', 'Opened', 'number'], ['Downloaded', 'Downloaded', 'number'], ['Files', 'Files', 'number'], ['LastSeen', 'Last seen', 'date'], ['FirstSeen', 'First seen', 'date'], ['Detail', 'Detail', 'text', 'hidden']],
+  facets: ['Activity'],
+  signals: (model, all) => outsideActivity.map(([type, activity]) => {
+    const read = outsideRead(all, activity);
+    const days = read ? 'Last ' + read.Days + ' days' : '';
+    return [type, activity, r => r.RecordType === type, undefined, false, !read || read.State === 'Not collected' ? {
+      missing: 'Not collected'
+    } : {
+      note: read.State === 'Complete' ? days : days + ', partly read'
+    }];
+  }),
+  about: OutsideCoverage
 }];
 const inventoryPageSizes = [25, 50, 100, 250];
 const inventoryColumn = c => Array.isArray(c) ? {
@@ -12138,12 +12310,30 @@ const inventoryColumn = c => Array.isArray(c) ? {
   ...c
 };
 
+// Zero means nothing only where the period was read in full, so each activity says what was read.
+function OutsideCoverage({
+  rows
+}) {
+  const read = outsideActivity.map(([, activity]) => outsideRead(rows, activity)).filter(Boolean);
+  return /*#__PURE__*/React.createElement("details", {
+    className: "inv-coverage",
+    open: read.some(r => r.State !== 'Complete')
+  }, /*#__PURE__*/React.createElement("summary", null, "What was read"), /*#__PURE__*/React.createElement("dl", {
+    className: "assess-fields"
+  }, read.map(r => /*#__PURE__*/React.createElement("div", {
+    key: r.Activity
+  }, /*#__PURE__*/React.createElement("dt", null, r.Activity), /*#__PURE__*/React.createElement("dd", null, r.State === 'Complete' ? 'Read in full' : r.State === 'Partial' ? 'Partly read' : r.State, ", last ", r.Days, " days. ", r.Detail)))), /*#__PURE__*/React.createElement("p", {
+    className: "muted"
+  }, "Files copied after a normal download, and what an app read, are not in these records."));
+}
+
 // A count that filters the table. A null count means its source was not loaded, which is not the same as zero.
 function InventoryTile({
   label,
   count,
   level,
   note,
+  missing: reason = 'Not loaded',
   active,
   onClick
 }) {
@@ -12154,7 +12344,7 @@ function InventoryTile({
     "aria-pressed": active,
     disabled: !count && !active,
     onClick: onClick
-  }, /*#__PURE__*/React.createElement("strong", null, missing ? '—' : count.toLocaleString()), /*#__PURE__*/React.createElement("span", null, label), (missing || note) && /*#__PURE__*/React.createElement("small", null, missing ? 'Not loaded' : note));
+  }, /*#__PURE__*/React.createElement("strong", null, missing ? '—' : count.toLocaleString()), /*#__PURE__*/React.createElement("span", null, label), (missing || note) && /*#__PURE__*/React.createElement("small", null, missing ? reason : note));
 }
 
 // One table for every dataset. Quick filters combine with OR, facets with AND.
@@ -12200,7 +12390,13 @@ function InventoryTable({
   const sized = visibleColumns.some(c => widths[c.key]);
   const width = c => widths[c.key] || ExploreColumn.width(c.key);
   // Signals marked as summary-only filter the table but are offered by the parent, not repeated here.
-  const counts = useMemo(() => signals.filter(sig => !sig[4]).map(([id, label, test, level]) => [id, label, rows.filter(test).length, level]), [rows, signals]);
+  const counts = useMemo(() => signals.filter(sig => !sig[4]).map(([id, label, test, level,, extra]) => ({
+    id,
+    label,
+    count: extra?.missing ? null : rows.filter(test).length,
+    level,
+    ...extra
+  })), [rows, signals]);
   const choices = useMemo(() => Object.fromEntries(facets.map(f => {
     const values = new Map();
     for (const row of rows) {
@@ -12241,11 +12437,12 @@ function InventoryTable({
     className: "inv-tiles inv-quick",
     role: "group",
     "aria-label": title + ' quick filters'
-  }, counts.map(([id, label, count, level]) => /*#__PURE__*/React.createElement(InventoryTile, {
+  }, counts.map(({
+    id,
+    ...tile
+  }) => /*#__PURE__*/React.createElement(InventoryTile, {
     key: id,
-    label,
-    count,
-    level,
+    ...tile,
     active: picked.includes(id),
     onClick: () => toggle(id)
   }))), /*#__PURE__*/React.createElement("div", {
@@ -12478,13 +12675,14 @@ function InventoryDataset({
   const [revision, refresh] = React.useReducer(n => n + 1, 0);
   const src = ReportInventory.source(model, set.file);
   const {
-    rows,
+    rows: all,
     local,
     error
   } = useMemo(() => ReportInventory.records(model, src), [model.data, src?.sourceId, revision]);
+  const rows = useMemo(() => set.keep ? all?.filter(set.keep) : all, [all, set]);
   const columns = useMemo(() => rows ? set.columns.map(inventoryColumn).filter(c => c.value || src.headers.includes(c.key)) : [], [rows, set]);
   const facets = useMemo(() => columns.filter(c => set.facets?.includes(c.key)), [columns, set]);
-  const signals = useMemo(() => set.signals ? set.signals(model) : [], [set, model.data]);
+  const signals = useMemo(() => set.signals && all ? set.signals(model, all) : [], [set, model.data, all]);
   if (!rows) return /*#__PURE__*/React.createElement(InventorySource, {
     model,
     set,
@@ -12528,6 +12726,8 @@ function InventoryDataset({
     signals,
     navigate,
     src
+  }), !route.focus && set.about && /*#__PURE__*/React.createElement(set.about, {
+    rows: all
   }));
 }
 function InventoryPage(props) {
@@ -12568,7 +12768,7 @@ function InventoryPage(props) {
     })
   }, set.label, /*#__PURE__*/React.createElement("span", {
     className: "inv-count"
-  }, src?.readable ? src.rowCount.toLocaleString() : '—')))), set.id === 'users' ? /*#__PURE__*/React.createElement(InventoryAccounts, {
+  }, ReportInventory.count(model, src, set.keep)?.toLocaleString() ?? '—')))), set.id === 'users' ? /*#__PURE__*/React.createElement(InventoryAccounts, {
     key: key,
     ...props,
     set: set

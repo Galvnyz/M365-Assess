@@ -167,6 +167,30 @@ function Get-SpTierPermissionFindings {
     return @{ Tier0 = @($tier0); Tier1 = @($tier1) }
 }
 
+# Helper: third-party apps whose application permissions reach every mailbox or
+# every file, joined with their last sign-in. The report uses it to show which
+# outside apps can take data out and are in use.
+$readAllPattern = '^(Mail\.(Read|ReadWrite)|Files\.(Read|ReadWrite)\.All|Sites\.(Read|ReadWrite|Manage|FullControl)\.All)$'
+function Get-DataReaderApp {
+    param([object[]]$ServicePrincipal)
+    foreach ($sp in $ServicePrincipal) {
+        $names = @(foreach ($role in (Get-SpAppRoleAssignments -SpId $sp['id'])) {
+                $permId = $role['appRoleId']
+                if ($permId -and $graphPermissionMap.ContainsKey($permId) -and $graphPermissionMap[$permId].Name -match $readAllPattern) { $graphPermissionMap[$permId].Name }
+            })
+        if ($names.Count -eq 0) { continue }
+        $lastSignIn = if ($spSignInByAppId) { $spSignInByAppId[[string]$sp['appId']] }
+        [ordered]@{
+            Name            = [string]$sp['displayName']
+            AppId           = [string]$sp['appId']
+            PublisherTenant = [string]$sp['appOwnerOrganizationId']
+            Permissions     = @($names | Sort-Object -Unique)
+            LastSignIn      = $(if ($lastSignIn) { ([datetime]$lastSignIn).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ') } else { '' })
+            IsAssessmentApp = [bool]($assessmentAppId -and [string]$sp['appId'] -eq $assessmentAppId)
+        }
+    }
+}
+
 # ------------------------------------------------------------------
 # Evidence dependencies (#1048): which checks rest on which fetch. When a
 # fetch fails its checks are registered as evidence gaps, and the shared
@@ -624,7 +648,15 @@ try {
         Status           = $(if ($foreignTier1.Count -eq 0) { 'Pass' } else { 'Warning' })
         CheckId          = 'ENTRA-ENTAPP-011'
         Remediation      = 'Entra admin center > Enterprise applications > review third-party apps with broad data access (Mail.ReadWrite, Files.ReadWrite.All, etc.). Scope to least-privilege or remove. Microsoft first-party apps are listed separately in the evidence.'
-        Evidence         = [PSCustomObject]@{ Findings = @($foreignTier1); Count = $foreignTier1.Count; MicrosoftFirstParty = @($msFpTier1); MicrosoftFirstPartyCount = $msFpTier1.Count }
+        # JSON text, because the report reads the app list and a nested object does not survive the CSV.
+        Evidence         = [ordered]@{
+            Findings                 = @($foreignTier1)
+            Count                    = $foreignTier1.Count
+            MicrosoftFirstParty      = @($msFpTier1)
+            MicrosoftFirstPartyCount = $msFpTier1.Count
+            DataReaders              = @(Get-DataReaderApp -ServicePrincipal $thirdPartyForeignApps)
+            SignInActivityRead       = $null -ne $spSignInByAppId
+        } | ConvertTo-Json -Depth 5 -Compress
     }
     Add-Setting @settingParams
 }

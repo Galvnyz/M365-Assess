@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import test from 'node:test';
 import {JSDOM} from 'jsdom';
 import {transformFileSync} from '@babel/core';
+import {candidate} from './parity/candidate.mjs';
 
 const src = 'src/M365-Assess/assets/report/candidate/';
 const load = name => transformFileSync(src + name + '.jsx').code;
@@ -176,4 +177,28 @@ test('I06 · Details drops the lists Inventory shows and keeps them while the so
   };
   assert.deepEqual(await titles(true), ['Conditional Access policies','Email authentication']);
   assert.deepEqual(await titles(false), ['Licenses','Privileged role assignments','Conditional Access policies','Email authentication']);
+});
+
+test('I07 · outside activity says what was read and never shows an unread activity as zero', async t => {
+  const headers = ['RecordType','Activity','OutsideParty','Account','Item','Events','Delivered','NotDelivered','Opened','Downloaded','Files','FirstSeen','LastSeen','State','Days','Detail'];
+  const row = values => headers.map(h => values[h] ?? '');
+  const cover = (Activity, State, Days, Detail = '') => row({RecordType:'Coverage', Activity, State, Days, Detail});
+  const rows = [cover('Outside forwarding set', 'Partial', '180', 'Read in full from 2025-12-01.'), cover('Mail sent to a forwarding address', 'Complete', '90'),
+    cover('Files and sites shared outside', 'Complete', '30'), cover('Files opened or downloaded by outsiders', 'Complete', '30'),
+    cover('eDiscovery export started', 'Not collected', '180', 'Access denied.'),
+    row({RecordType:'FileAccess', Activity:'Files opened or downloaded by outsiders', OutsideParty:'pat@partner.example', Item:'https://x.example/sites/a',
+      Events:'3', Opened:'0', Downloaded:'3', Files:'2', LastSeen:'2026-01-10T00:00:00Z', State:'Recorded', Days:'30'})];
+  const {doc, get, wait} = await candidate(t, fixture([table('s11', '11d-Outside-Activity.csv', headers, rows)]).data, '#inventory');
+  const tab = [...doc.querySelectorAll('.assess-tabs button')].find(b => /Outside activity/.test(b.textContent));
+  assert.equal(tab.querySelector('.inv-count').textContent, '1');
+  tab.click();
+  await wait(() => get('.inv-coverage'));
+  const tiles = Object.fromEntries([...doc.querySelectorAll('.inv-quick .inv-tile')].map(b => [b.querySelector('span').textContent, b]));
+  assert.match(tiles['Files opened or downloaded by outsiders'].textContent, /^1.*Last 30 days$/);
+  assert.match(tiles['Mail sent to a forwarding address'].textContent, /^0.*Last 90 days$/);
+  assert.match(tiles['Outside forwarding set'].textContent, /^0.*Last 180 days, partly read$/);
+  assert.match(tiles['eDiscovery export started'].textContent, /^—.*Not collected$/);
+  assert.equal(doc.querySelectorAll('.inv-table tbody tr').length, 1);
+  assert.equal(get('.inv-coverage').open, true);
+  assert.match(get('.inv-coverage').textContent, /Partly read, last 180 days\. Read in full from 2025-12-01\..*Access denied\./);
 });
