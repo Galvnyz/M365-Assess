@@ -54,8 +54,10 @@ export async function decisionJourney(page, url, temp, checks) {
   await decision('CA-FIXTURE-001.1','Manual attestation');
   await navigate('Briefing');
   await page.locator('.brief-home').waitFor();
-  assert.equal(await page.locator('.brief-priority').count(),1);
-  assert.match(await page.locator('.brief-priority').innerText(),/Internal app grants/);
+  // Decisions clear the configuration work. The flagged indicator still needs a person.
+  assert.equal(await page.locator('.brief-priority').count(),2);
+  assert.match(await page.locator('.brief-priority').first().innerText(),/Potential signs of compromise/);
+  assert.match(await page.locator('.brief-priority').last().innerText(),/Internal app grants/);
   await navigate('Actions');
   await activate(button('Decisions (2)'));
   const [download] = await Promise.all([page.waitForEvent('download'),activate(button('Download decisions'))]);

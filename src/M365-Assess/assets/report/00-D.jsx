@@ -831,11 +831,11 @@ function BriefingIndicatorAlert() {
 
   if (hits.length > 0) {
     return (
-      <div className="brief-ioc bad" role="alert">
-        <div className="brief-ioc-title">Signs of compromise found</div>
+      <div className="brief-ioc warn">
+        <div className="brief-ioc-title">Potential signs of compromise</div>
         <div className="brief-ioc-sub">
           {strong.length > 0
-            ? 'At least one finding is strongly associated with an account takeover. Treat it as a possible incident until the owner explains it.'
+            ? 'Some activity matches patterns used in account takeovers. It can also be legitimate, so confirm it with the owner first.'
             : 'Some activity needs a person to confirm it was expected.'}
           {' '}These results are not part of the configuration score below.
           {unchecked.length > 0 && ` ${unchecked.length} other compromise check${unchecked.length === 1 ? '' : 's'} could not be completed.`}

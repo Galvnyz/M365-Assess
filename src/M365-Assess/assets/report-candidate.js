@@ -3122,7 +3122,7 @@ function Investigation({
   return /*#__PURE__*/React.createElement("section", {
     className: "brief-detail",
     id: "compromise-indicators"
-  }, /*#__PURE__*/React.createElement("h1", null, "Compromise indicators"), /*#__PURE__*/React.createElement("p", null, hunt.hits.length, " flagged · ", hunt.clean, " clear within scope · ", hunt.unavailable, " not evaluated"), /*#__PURE__*/React.createElement("p", null, "Results cover only the checks and observation windows shown. These checks are excluded from configuration scores and the remediation plan."), hunt.partial && /*#__PURE__*/React.createElement("p", {
+  }, /*#__PURE__*/React.createElement("h1", null, "Compromise indicators"), /*#__PURE__*/React.createElement("p", null, hunt.hits.length, " flagged · ", hunt.clean, " clear within scope · ", hunt.unavailable, " not evaluated"), /*#__PURE__*/React.createElement("p", null, "Flagged activity is a potential sign of compromise, not proof. Results cover only the checks and observation windows shown. These checks are excluded from configuration scores and the remediation plan."), hunt.partial && /*#__PURE__*/React.createElement("p", {
     className: "shell-warning"
   }, "Some compromise collectors could not complete."), !ids.length && /*#__PURE__*/React.createElement("button", {
     className: "shell-link",
@@ -3193,7 +3193,7 @@ function HuntBriefing({
   const days = huntLookback(hunt.rows);
   const examined = hunt.rows.length;
   const title = {
-    detected: briefCheckCount(hunt.hits.length).replace(/ checks?$/, '') + ' of ' + briefCheckCount(examined) + ' found signs of compromise',
+    detected: briefCheckCount(hunt.hits.length).replace(/ checks?$/, '') + ' of ' + briefCheckCount(examined) + ' flagged potential signs of compromise',
     inconclusive: 'Compromise checks were inconclusive',
     clear: 'No signs of compromise found in the checks performed'
   }[hunt.state];
@@ -3269,13 +3269,17 @@ const BriefPriorities = (() => {
     apps: ['Application permissions and consent', 'Review application access', 'Apps can retain access to Microsoft 365 data or directory settings independently of a user session.'],
     email: ['Email security', 'Review email protections', 'Weak mail controls can expose users to impersonation and phishing.'],
     external: ['External access', 'Review external access', 'Guest and sharing settings determine who outside the organization can reach its data.'],
-    audit: ['Audit and investigation', 'Check audit coverage', 'Gaps in audit records can make suspicious changes harder to investigate.']
+    audit: ['Audit and investigation', 'Check audit coverage', 'Gaps in audit records can make suspicious changes harder to investigate.'],
+    devices: ['Devices', 'Review device protection', 'Devices that are unmanaged or do not meet policy can still reach Microsoft 365 data.'],
+    // Flagged hunt results compete for a place like any other group. They are
+    // leads for a person to confirm, so the copy never states a compromise.
+    compromise: ['Potential signs of compromise', 'Confirm potential signs of compromise', 'Some recent activity or settings match patterns attackers use. The same patterns are often legitimate, so each one needs a person to confirm it.']
   };
   // Supplement the shared posture families with specific cross-workload checks.
   // Avoid classifying unrelated checks from the same workload by keyword.
   const additional = new Map([
   // One story: which MFA methods an attacker with a phished password can get past.
-  ['CA-PHISHRES-001', 'methods'], ['ENTRA-AUTHMETHOD-001', 'methods'], ['ENTRA-AUTHMETHOD-002', 'methods'], ['ENTRA-AUTHMETHOD-003', 'methods'], ['ENTRA-AUTHMETHOD-004', 'methods'], ['ENTRA-PERUSER-001', 'signin'], ['SPO-AUTH-001', 'signin'], ['POWERBI-AUTH-002', 'apps'], ['POWERBI-AUTH-003', 'apps'], ['ENTRA-ADMINROLE-SEPARATION-001', 'admin'], ['ENTRA-SOD-001', 'admin'], ['ENTRA-SSPR-002', 'admin'], ['CA-SIGNIN-FREQ-001', 'admin'], ['FORMS-CONFIG-001', 'external'], ['FORMS-CONFIG-002', 'external'], ['SPO-CUIACCESS-001', 'external']]);
+  ['CA-PHISHRES-001', 'methods'], ['ENTRA-AUTHMETHOD-001', 'methods'], ['ENTRA-AUTHMETHOD-002', 'methods'], ['ENTRA-AUTHMETHOD-003', 'methods'], ['ENTRA-AUTHMETHOD-004', 'methods'], ['CA-DEVICE-001', 'devices'], ['ENTRA-PERUSER-001', 'signin'], ['SPO-AUTH-001', 'signin'], ['POWERBI-AUTH-002', 'apps'], ['POWERBI-AUTH-003', 'apps'], ['ENTRA-ADMINROLE-SEPARATION-001', 'admin'], ['ENTRA-SOD-001', 'admin'], ['ENTRA-SSPR-002', 'admin'], ['CA-SIGNIN-FREQ-001', 'admin'], ['FORMS-CONFIG-001', 'external'], ['FORMS-CONFIG-002', 'external'], ['SPO-CUIACCESS-001', 'external']]);
   const areaIds = Object.keys(areas);
   // Foreign and internal apps with permissions that can grant administrator access.
   const tierZeroApps = new Set(['ENTRA-ENTAPP-003', 'ENTRA-ENTAPP-010']);
@@ -3314,44 +3318,66 @@ const BriefPriorities = (() => {
     return null;
   }
   function breakdown(rows) {
+    // A flagged indicator is a lead, not a failed control.
+    if (rows.length && rows.every(r => r.isIndicator)) {
+      const strong = rows.filter(r => r.status === 'Fail').length;
+      return [strong && strong + ' strong ' + (strong === 1 ? 'signal' : 'signals'), rows.length > strong && rows.length - strong + ' to review'].filter(Boolean).join(' · ');
+    }
     return [['Fail', 'failure'], ['Warning', 'warning'], ['Review', 'manual review']].map(([status, label]) => {
       const count = rows.filter(r => r.status === status).length;
       return count && count + ' ' + label + (count === 1 ? '' : 's');
     }).filter(Boolean).join(' · ');
   }
   function timing(rows) {
+    // Indicators are never part of the action plan, so they have no lane.
+    if (rows.every(r => r.isIndicator)) return '';
     return Object.keys(briefLanes).filter(key => rows.some(r => r.effectiveLane === key)).map(key => briefLanes[key]).join(' / ');
   }
-  function describe(key, rows, passing = new Set()) {
+  // An exposure joins the area it affects, so one topic is one priority. Its
+  // level counts like a measured check of the same severity.
+  function describe(key, rows, passing = new Set(), exposures = []) {
     rows.sort(byRisk);
     const first = rows[0];
-    const peak = rows.filter(row => severity(row) === severity(first));
+    const level = [first?.severity, ...exposures.map(item => item.level)].filter(Boolean).sort((a, b) => severity({
+      severity: a
+    }) - severity({
+      severity: b
+    }))[0];
+    const worst = severity({
+      severity: level
+    });
+    const peak = rows.filter(row => severity(row) === worst);
     const measured = peak.filter(row => row.status !== 'Review');
-    const distinct = new Set(measured.map(base)).size;
+    const joined = exposures.filter(item => severity({
+      severity: item.level
+    }) === worst).length;
+    const distinct = new Set(measured.map(base)).size + joined;
     const flagged = measured.find(row => row.criticalExposure === true);
     const tierZero = measured.some(row => tierZeroApps.has(base(row)));
     const area = areas[key];
-    const grouped = !!area && rows.length > 1;
-    const label = grouped ? area[0] : first.setting || first.checkId;
-    const advice = key === 'methods' ? methods(rows, passing) : null;
-    const common = advice?.guidance || commonGuidance(rows, tierZero);
-    const guidance = common || 'Start with “' + (first.setting || first.checkId) + '”. Compare the current setting with the recommendation.';
+    const grouped = !!area && (rows.length > 1 || key === 'compromise' || exposures.length > 0);
+    const label = grouped ? area[0] : first?.setting || first?.checkId;
+    const advice = key === 'methods' && rows.length ? methods(rows, passing) : null;
+    const common = advice?.guidance || (key === 'compromise' ? 'Ask the owner of each account or app whether the activity was expected. Treat it as an incident only if nobody can explain it.' : rows.length ? commonGuidance(rows, tierZero) : null);
+    const guidance = common || exposures[0]?.fix || 'Start with “' + (first.setting || first.checkId) + '”. Compare the current setting with the recommendation.';
+    const parts = [exposures.length && briefExposureCount(exposures.length), breakdown(rows)];
     return {
       key,
       label,
       guidance,
       credit: advice?.credit,
       rows,
+      exposures,
       ids: rows.map(r => r.instanceId),
-      breakdown: breakdown(rows),
+      breakdown: parts.filter(Boolean).join(' · '),
       distinct,
       flagged,
       grouped,
       headline: grouped ? area[1] : label,
       impact: area?.[2],
       common,
-      level: first.severity || 'unrated',
-      rank: [severity(first), Number(!distinct), Number(!flagged), -distinct, Number(!tierZero), status(first)]
+      level: level || 'unrated',
+      rank: [worst, Number(!distinct), Number(!flagged), -distinct, Number(!tierZero), joined ? 0 : status(peak[0])]
     };
   }
 
@@ -3361,17 +3387,20 @@ const BriefPriorities = (() => {
     return a.rank.findIndex((value, i) => value !== b.rank[i]);
   }
   // All findings supply the passing controls that a group can credit.
-  function rank(rows, all = []) {
+  function rank(rows, all = [], exposures = []) {
     const open = new Set(all.filter(row => row.status !== 'Pass').map(base));
     const passing = new Set(all.filter(row => row.status === 'Pass').map(base).filter(id => !open.has(id)));
     const buckets = new Map();
     for (const row of rows) {
       const id = base(row);
-      const key = additional.get(id) || areaIds.find(area => ptTileHasCheck(area, id)) || JSON.stringify([row.domain, id]);
+      const key = row.isIndicator ? 'compromise' : additional.get(id) || areaIds.find(area => ptTileHasCheck(area, id)) || JSON.stringify([row.domain, id]);
       if (!buckets.has(key)) buckets.set(key, []);
       buckets.get(key).push(row);
     }
-    return [...buckets].map(([key, list]) => describe(key, list, passing)).sort((a, b) => {
+    for (const {
+      area
+    } of exposures) if (!buckets.has(area)) buckets.set(area, []);
+    return [...buckets].map(([key, list]) => describe(key, list, passing, exposures.filter(item => item.area === key))).sort((a, b) => {
       const index = difference(a, b);
       return index < 0 ? compare(a.key, b.key) : a.rank[index] - b.rank[index];
     });
@@ -3380,12 +3409,13 @@ const BriefPriorities = (() => {
     // Explain the risk, not the ranking arithmetic, for this one-story group.
     if (group.key === 'methods') return 'Phishing kits that relay MFA codes in real time are widely used against Microsoft 365. ' + 'These settings decide whether a stolen password and a relayed code are enough to get in.';
     if (group.pinned) return (group.email === 'major' ? 'The briefing highlights email earlier when sender authentication fails or several records need attention.' : 'The briefing highlights email settings because one review can cover several domains.') + ' The action plan keeps the original timing for each check.';
-    if (!next) return group.distinct ? 'The highest severity comes from ' + briefCheckCount(group.distinct) + ' with a failure or warning.' : 'The highest severity comes from a check awaiting manual review.';
+    const results = group.exposures.length || next?.exposures.length;
+    if (!next) return results ? 'The highest severity here is ' + group.level + '.' : group.distinct ? 'The highest severity comes from ' + briefCheckCount(group.distinct) + ' with a failure or warning.' : 'The highest severity comes from a check awaiting manual review.';
     const index = difference(group, next);
     if (index === 0) return 'The highest severity here is ' + group.level + ', compared with ' + next.level + ' for the next priority.';
     if (index === 1) return 'A failure or warning ranks ahead of a manual review at the same severity.';
     if (index === 2) return '“' + (group.flagged.setting || group.flagged.checkId) + '” is on the critical exposure list, which takes priority when severity is tied.';
-    if (index === 3) return group.distinct + ' distinct checks at this severity failed or raised warnings, compared with ' + next.distinct + ' for “' + next.label + '”. Each check counts once, and manual reviews are excluded.';
+    if (index === 3) return group.distinct + (results ? ' distinct checks and exposures' : ' distinct checks') + ' at this severity failed or raised warnings, compared with ' + next.distinct + ' for “' + next.label + '”. Each check counts once, and manual reviews are excluded.';
     if (index === 4) return 'This group ranks above “' + next.label + '” because Tier 0 app permissions can provide a path to Global Administrator.';
     if (index === 5) return 'A failure takes precedence over a warning when the other risk factors match.';
     return 'These priorities have the same risk rating. Either can be addressed first.';
@@ -3462,6 +3492,12 @@ const BriefPriorities = (() => {
     };
     return [...groups.slice(0, slot), placed, ...groups.slice(slot)];
   }
+  // Three groups by default. When more than three groups are critical, extend
+  // the list to reach them, up to five.
+  function top(groups) {
+    const critical = groups.filter(group => group.level === 'critical');
+    return groups.slice(0, critical.length > 3 ? Math.min(5, groups.lastIndexOf(critical.at(-1)) + 1) : 3);
+  }
   // The downloadable brief can use these fixed categories, never a setting,
   // domain, or guidance interpolated from the underlying record.
   function publicTopic(group) {
@@ -3481,6 +3517,7 @@ const BriefPriorities = (() => {
     reason,
     email,
     place,
+    top,
     publicTopic,
     breakdown,
     timing,
@@ -3536,9 +3573,11 @@ function BriefPriority({
   const {
     rows,
     label,
-    level
+    level,
+    exposures
   } = group;
   const inHeadline = leadShown && index === 0;
+  const timing = BriefPriorities.timing(rows);
   return /*#__PURE__*/React.createElement("article", {
     className: "brief-risk"
   }, /*#__PURE__*/React.createElement("details", {
@@ -3551,23 +3590,40 @@ function BriefPriority({
     className: "brief-name"
   }, /*#__PURE__*/React.createElement("strong", null, label), /*#__PURE__*/React.createElement("small", null, /*#__PURE__*/React.createElement("b", {
     "data-severity": level
-  }, level), " · ", group.breakdown, /*#__PURE__*/React.createElement("span", {
+  }, level), " · ", group.breakdown, timing && /*#__PURE__*/React.createElement("span", {
     className: "brief-timing"
-  }, BriefPriorities.timing(rows)))), group.impact && /*#__PURE__*/React.createElement("span", {
+  }, timing))), exposures.length ? exposures.map(item => /*#__PURE__*/React.createElement("span", {
+    key: item.id,
+    className: "brief-impact"
+  }, item.sentence)) : group.impact && /*#__PURE__*/React.createElement("span", {
     className: "brief-impact"
   }, group.impact), /*#__PURE__*/React.createElement("span", {
     className: "brief-expand"
-  }, briefCheckCount(rows.length), " ", /*#__PURE__*/React.createElement(ShellIcon, {
+  }, rows.length ? briefCheckCount(rows.length) : 'How we know', " ", /*#__PURE__*/React.createElement(ShellIcon, {
     name: "down"
   }))), /*#__PURE__*/React.createElement("div", {
     className: "brief-reason"
-  }, group.credit && !inHeadline && /*#__PURE__*/React.createElement("p", null, group.credit), group.grouped && !inHeadline && /*#__PURE__*/React.createElement("p", null, group.guidance), /*#__PURE__*/React.createElement(BriefChecks, {
+  }, group.credit && !inHeadline && /*#__PURE__*/React.createElement("p", null, group.credit), group.grouped && !inHeadline && group.guidance !== exposures[0]?.fix && /*#__PURE__*/React.createElement("p", null, group.guidance), exposures.map(item => /*#__PURE__*/React.createElement(BriefExposure, {
+    key: item.id,
+    named: exposures.length > 1,
+    item,
+    openFinding,
+    navigate
+  })), exposures.length > 0 && rows.length > 0 && /*#__PURE__*/React.createElement("h3", null, "Related checks"), rows.length > 0 && /*#__PURE__*/React.createElement(BriefChecks, {
     rows,
     openFinding,
     showCurrent: !!group.showCurrent
   }), /*#__PURE__*/React.createElement("div", {
     className: "brief-followup"
-  }, /*#__PURE__*/React.createElement("button", {
+  }, group.key === 'compromise' ? /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => navigate('briefing', {
+      brief: 'hunt'
+    })
+  }, "Review indicators ", /*#__PURE__*/React.createElement(ShellIcon, {
+    name: "forward",
+    size: 15
+  })) : rows.length > 0 && /*#__PURE__*/React.createElement("button", {
     className: "shell-link",
     onClick: () => navigate('actions', {
       layout: 'list',
@@ -3579,6 +3635,39 @@ function BriefPriority({
     size: 15
   })), /*#__PURE__*/React.createElement("details", null, /*#__PURE__*/React.createElement("summary", null, "How was this ranked?"), /*#__PURE__*/React.createElement("p", null, BriefPriorities.reason(group, next)))))));
 }
+
+// Exposures and flagged indicators have no other home on the Briefing. Keep the
+// ones that rank below the list one click away.
+function BriefMore({
+  groups,
+  order,
+  after,
+  openFinding,
+  navigate
+}) {
+  const [expanded, setExpanded] = useState(false);
+  if (!groups.length) return null;
+  return /*#__PURE__*/React.createElement(React.Fragment, null, expanded && groups.map(group => {
+    const index = order.indexOf(group);
+    return /*#__PURE__*/React.createElement(BriefPriority, {
+      key: group.key,
+      group,
+      index,
+      openFinding,
+      navigate,
+      next: after[index]
+    });
+  }), /*#__PURE__*/React.createElement("div", {
+    className: "brief-critical"
+  }, /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    "aria-expanded": expanded,
+    onClick: () => setExpanded(!expanded)
+  }, expanded ? 'Hide lower priorities' : 'Also found · ' + groups.map(group => group.label).join(', '), " ", /*#__PURE__*/React.createElement(ShellIcon, {
+    name: "down",
+    size: 16
+  }))));
+}
 function BriefCritical({
   rows,
   priorities,
@@ -3586,7 +3675,7 @@ function BriefCritical({
   openFinding
 }) {
   const [expanded, setExpanded] = useState(false);
-  const included = priorities.flatMap(group => group.rows).filter(row => row.severity === 'critical' && row.effectiveLane === lane).length;
+  const included = priorities.flatMap(group => group.rows).filter(row => !row.isIndicator && row.severity === 'critical' && row.effectiveLane === lane).length;
   const count = rows.length === 1 ? '1 critical check' : rows.length + ' critical checks';
   return /*#__PURE__*/React.createElement("div", {
     className: "brief-critical"
@@ -3666,7 +3755,11 @@ const ReportBriefing = (() => {
       return [affected.length + ' ' + label + ' (' + [...areas].join(', ') + ')'];
     }).join(' · ');
   }
-  function project(model) {
+  // A customized report can leave flagged indicators or exposures out of the priorities.
+  function project(model, {
+    showIndicators = true,
+    showExposures = true
+  } = {}) {
     const rows = model.findings;
     const visible = model.open.filter(r => !r.hidden);
     const lane = ['now', 'soon', 'later'].find(l => visible.some(r => r.effectiveLane === l));
@@ -3674,8 +3767,11 @@ const ReportBriefing = (() => {
     const rankedGroups = BriefPriorities.rank(selected, rows);
     // Email DNS gaps form one group drawn from every lane (see BriefPriorities).
     const isEmail = r => BriefPriorities.isEmail(r.checkId);
-    const order = BriefPriorities.place(BriefPriorities.rank(selected.filter(r => !isEmail(r)), rows), BriefPriorities.email(ranked(visible.filter(isEmail))));
-    const priorities = order.slice(0, 3);
+    const found = hunt(model);
+    const flagged = showIndicators ? found.hits.filter(r => !r.hidden) : [];
+    const order = BriefPriorities.place(BriefPriorities.rank([...selected.filter(r => !isEmail(r)), ...flagged], rows, showExposures ? ReportExposures.build(model) : []), BriefPriorities.email(ranked(visible.filter(isEmail))));
+    const priorities = BriefPriorities.top(order);
+    const more = order.slice(priorities.length).filter(group => group.exposures.length || group.key === 'compromise');
     // Explain each place against the next ranked group, skipping a placed email group.
     const after = order.map((group, i) => order.slice(i + 1).find(next => !next.pinned));
     return {
@@ -3683,8 +3779,10 @@ const ReportBriefing = (() => {
       selected,
       hidden: model.open.length - visible.length,
       priorities,
+      more,
+      order,
       after,
-      hunt: hunt(model),
+      hunt: found,
       collectorGaps: collectorGaps(model.collection.collectors),
       critical: rankedGroups.flatMap(group => group.rows.filter(row => row.severity === 'critical')),
       observed: rows.filter(r => ['Fail', 'Warning', 'Pass'].includes(r.status)),
@@ -3724,6 +3822,7 @@ const ReportBriefing = (() => {
   };
 })();
 const briefCheckCount = n => n + (n === 1 ? ' check' : ' checks');
+const briefExposureCount = n => n + (n === 1 ? ' exposure' : ' exposures');
 const briefPercent = ratio => ratio.denominator ? ratio.percent + '%' : 'Unavailable';
 const briefLanes = {
   now: 'Now',
@@ -3902,7 +4001,12 @@ function Briefing({
   overrides
 }) {
   const showCard = key => !overrides.hiddenElements.includes(key);
-  const stats = useMemo(() => ReportBriefing.project(model), [model]);
+  const showIndicators = showCard('briefing-indicators'),
+    showExposures = showCard('briefing-exposures');
+  const stats = useMemo(() => ReportBriefing.project(model, {
+    showIndicators,
+    showExposures
+  }), [model, showIndicators, showExposures]);
   const {
     lane,
     selected,
@@ -3966,7 +4070,7 @@ function Briefing({
   }));
   const lead = priorities[0];
   const first = lead && model.get(lead.ids[0]);
-  const reviewLabel = !lead ? 'Review collection' : lead.ids.length === 1 ? 'Review this finding' : 'Review ' + lead.ids.length + ' ' + (lead.grouped ? lead.label.toLowerCase() : 'related') + ' checks';
+  const reviewLabel = !lead ? 'Review collection' : !first ? 'See how we know' : lead.ids.length === 1 ? 'Review this finding' : lead.key === 'compromise' ? 'Review ' + lead.ids.length + ' flagged checks' : 'Review ' + lead.ids.length + ' ' + (lead.grouped ? lead.label.toLowerCase() : 'related') + ' checks';
   const incomplete = collection.state !== 'Complete';
   const priorityId = lead && showCard('briefing-actions') ? 'brief-first-priority' : undefined;
   const openCount = model.open.length - hidden;
@@ -3975,13 +4079,20 @@ function Briefing({
       tab: 'collection'
     });
     // A customized report can hide First priorities while keeping the recommendation.
-    if (!priorityId) return openFinding(lead.ids[0], 'finding', lead.ids);
+    if (!priorityId) {
+      const ids = first ? lead.ids : lead.exposures.flatMap(item => item.chain.map(step => step.findingId).filter(Boolean));
+      return ids.length ? openFinding(ids[0], 'finding', ids) : navigate('assessment', {
+        tab: 'sources'
+      });
+    }
     const priority = document.getElementById(priorityId);
     priority.open = true;
     focusBriefSection(priority, priority.querySelector('summary'));
   }
+  // Flagged indicators rank with the other priorities. When they are not listed
+  // there, a link below keeps them reachable.
+  const huntListed = !!priorityId && stats.order.some(group => group.key === 'compromise');
   const huntLabels = {
-    detected: 'Signs of compromise found',
     inconclusive: 'Compromise checks inconclusive',
     clear: 'No indicators found within the checks performed'
   };
@@ -3992,9 +4103,9 @@ function Briefing({
   };
   return /*#__PURE__*/React.createElement("section", {
     className: "brief-home"
-  }, hunt.state !== 'absent' && (hunt.state !== 'clear' || showCard('briefing-indicators')) && /*#__PURE__*/React.createElement("div", {
+  }, huntLabels[hunt.state] && (hunt.state !== 'clear' || showIndicators) && /*#__PURE__*/React.createElement("div", {
     className: 'brief-notice ' + hunt.state
-  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("strong", null, huntLabels[hunt.state]), showCard('briefing-indicators') && hunt.hits.length > 0 && /*#__PURE__*/React.createElement("p", null, briefCheckCount(hunt.hits.length), " flagged activity. Investigate separately from configuration work.")), /*#__PURE__*/React.createElement("button", {
+  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("strong", null, huntLabels[hunt.state])), /*#__PURE__*/React.createElement("button", {
     className: "shell-link",
     onClick: () => show('hunt')
   }, "Review indicators ", /*#__PURE__*/React.createElement(ShellIcon, {
@@ -4016,9 +4127,11 @@ function Briefing({
     className: "brief-scope"
   }, /*#__PURE__*/React.createElement("span", {
     className: "eyebrow"
-  }, "Top priority"), /*#__PURE__*/React.createElement("span", null, briefCheckCount(lead.ids.length), " · ", lead.breakdown)) : /*#__PURE__*/React.createElement("p", {
+  }, "Top priority"), /*#__PURE__*/React.createElement("span", null, first && briefCheckCount(lead.ids.length) + ' · ', lead.breakdown)) : /*#__PURE__*/React.createElement("p", {
     className: "eyebrow"
-  }, "Executive briefing"), /*#__PURE__*/React.createElement("h1", null, lead ? lead.headline : !totals.total ? 'No configuration checks recorded' : hidden ? 'All open work is hidden' : incomplete ? 'Review assessment coverage' : 'No configuration actions open'), lead?.credit && /*#__PURE__*/React.createElement("p", null, lead.credit), lead?.grouped ? /*#__PURE__*/React.createElement("p", null, lead.guidance) : first ? /*#__PURE__*/React.createElement("p", null, verb[first.status], " · ", first.severity || 'Unrated', " severity · ", first.domain || first.section, ".", ' ', first.remediation && first.remediation.length <= 170 ? first.remediation : 'Review the observations and recommended settings.') : /*#__PURE__*/React.createElement("p", null, totals.scored ? totals.counts.Pass + ' of ' + totals.scored + ' scored checks passed.' : 'No observed pass rate is available.', ' ', collection.scope), /*#__PURE__*/React.createElement("div", {
+  }, "Executive briefing"), /*#__PURE__*/React.createElement("h1", null, lead ? lead.headline : !totals.total ? 'No configuration checks recorded' : hidden ? 'All open work is hidden' : incomplete ? 'Review assessment coverage' : 'No configuration actions open'), lead?.credit && /*#__PURE__*/React.createElement("p", null, lead.credit), lead?.exposures.map(item => /*#__PURE__*/React.createElement("p", {
+    key: item.id
+  }, /*#__PURE__*/React.createElement("strong", null, item.sentence))), lead?.grouped ? /*#__PURE__*/React.createElement("p", null, lead.guidance) : first ? /*#__PURE__*/React.createElement("p", null, verb[first.status], " · ", first.severity || 'Unrated', " severity · ", first.domain || first.section, ".", ' ', first.remediation && first.remediation.length <= 170 ? first.remediation : 'Review the observations and recommended settings.') : /*#__PURE__*/React.createElement("p", null, totals.scored ? totals.counts.Pass + ' of ' + totals.scored + ' scored checks passed.' : 'No observed pass rate is available.', ' ', collection.scope), /*#__PURE__*/React.createElement("div", {
     className: "flex"
   }, /*#__PURE__*/React.createElement("button", {
     className: "btn primary",
@@ -4039,13 +4152,9 @@ function Briefing({
     selected,
     lane,
     openFinding
-  })), hidden > 0 && /*#__PURE__*/React.createElement("p", null, briefCheckCount(hidden), " hidden from priorities. Scores include all observations."), showCard('briefing-exposures') && /*#__PURE__*/React.createElement(BriefExposures, {
-    model,
-    openFinding,
-    navigate
-  }), priorityId && /*#__PURE__*/React.createElement("section", null, /*#__PURE__*/React.createElement("div", {
+  })), hidden > 0 && /*#__PURE__*/React.createElement("p", null, briefCheckCount(hidden), " hidden from priorities. Scores include all observations."), priorityId && /*#__PURE__*/React.createElement("section", null, /*#__PURE__*/React.createElement("div", {
     className: "brief-heading"
-  }, /*#__PURE__*/React.createElement("h2", null, "Where to start"), /*#__PURE__*/React.createElement("button", {
+  }, /*#__PURE__*/React.createElement("h2", null, "Where to start"), lane && /*#__PURE__*/React.createElement("button", {
     className: "shell-link",
     onClick: () => navigate('actions', {
       lane
@@ -4063,7 +4172,13 @@ function Briefing({
     leadShown: showCard('briefing-verdict'),
     openFinding,
     navigate
-  })), stats.critical.length > 0 && /*#__PURE__*/React.createElement(BriefCritical, {
+  })), /*#__PURE__*/React.createElement(BriefMore, {
+    groups: stats.more,
+    order: stats.order,
+    after: stats.after,
+    openFinding,
+    navigate
+  }), stats.critical.length > 0 && /*#__PURE__*/React.createElement(BriefCritical, {
     key: lane,
     rows: stats.critical,
     priorities,
@@ -4074,7 +4189,10 @@ function Briefing({
     navigate
   }), /*#__PURE__*/React.createElement("div", {
     className: "flex brief-links"
-  }, hunt.state === 'clear' && !showCard('briefing-indicators') && /*#__PURE__*/React.createElement("button", {
+  }, hunt.state === 'detected' && !huntListed && /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => show('hunt')
+  }, "Potential signs of compromise (", hunt.hits.length, ")"), hunt.state === 'clear' && !showCard('briefing-indicators') && /*#__PURE__*/React.createElement("button", {
     className: "shell-link",
     onClick: () => show('hunt')
   }, "Review indicators"), (!showCard('briefing-stats') || !totals.total) && /*#__PURE__*/React.createElement("button", {
@@ -9240,7 +9358,7 @@ const ReportDelivery = (() => {
       const topic = BriefPriorities.publicTopic(group);
       if (!topic) return '';
       const timing = BriefPriorities.timing(group.rows);
-      return '<li><b>' + topic[0] + '</b> · ' + briefCheckCount(group.rows.length) + ' · ' + timing + '<br>' + topic[1] + '</li>';
+      return '<li><b>' + topic[0] + '</b> · ' + (group.rows.length ? briefCheckCount(group.rows.length) : briefExposureCount(group.exposures.length)) + (timing && ' · ' + timing) + '<br>' + topic[1] + '</li>';
     }).join('');
     const {
       counts,
@@ -9249,7 +9367,7 @@ const ReportDelivery = (() => {
     const open = BriefPriorities.breakdown(model.open);
     const coverage = [counts.Unknown && counts.Unknown + ' unknown', counts.Skipped && counts.Skipped + ' skipped', counts.NotLicensed && counts.NotLicensed + ' not licensed', counts.NotApplicable && counts.NotApplicable + ' not applicable'].filter(Boolean).join(' · ');
     // Only a validated day, counts, computed rates and fixed copy. Never insert tenant or collector text.
-    return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' + '<title>Security assessment summary</title><style>' + '@page{margin:16mm}body{font:16px/1.5 system-ui;margin:auto;max-width:46rem;padding:clamp(1rem,4vw,3rem);color:#243b51}' + 'main{border-top:5px solid #106b68;padding-top:1rem}h1,h2,b{color:#142e46}h1{font-size:2rem;line-height:1.15;margin:.5rem 0}' + 'h2{font-size:1.15rem;margin:1.3rem 0 .25rem}p{margin:.4rem 0}strong{display:block;font-size:1.65rem;color:#08605d}' + 'small{font-size:.88rem;font-weight:400;color:#425b70}main>small{letter-spacing:.1em;font-weight:700;color:#08605d}' + 'section{margin-top:1rem;padding:1rem;background:#edf6f5;display:grid;gap:1rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr))}' + 'ul{list-style:none;margin:0;padding:0}li{padding:.55rem 0;border-bottom:1px solid #d5e0e4}footer{margin-top:1rem}' + '@media print{html{font-size:13px}body{font-size:10pt;padding:0;max-width:none}h1{font-size:20pt}h2{margin-top:.8rem}section{border-block:1px solid #98aeb7}li{break-inside:avoid}}</style></head><body><main>' + '<small>EXECUTIVE BRIEF · ' + (day ? 'Assessed on <time datetime="' + day + '">' + day + '</time>' : 'Assessment date unavailable') + '</small><h1>Microsoft 365 security assessment</h1>' + (model.data.reportExtras?.run?.quickScan ? '<p>Quick Scan · Critical and high severity only.</p>' : '') + (collection.sections.label ? '<p>' + collection.sections.label + '.</p>' : '') + '<p><b>' + totals.total + ' configuration ' + (totals.total === 1 ? 'check' : 'checks') + '</b><br>' + totals.scored + ' scored · ' + counts.Review + ' for manual review · ' + counts.Info + ' informational · ' + totals.unassessed + ' unassessed' + (totals.other ? ' · ' + totals.other + ' other' : '') + '</p>' + '<section><div>Observed pass rate<br><strong>' + ratio(totals.observed) + '</strong></div><div>Pass rate with reviews<br><strong>' + ratio(totals.readiness) + '</strong></div></section>' + '<p>The first rate counts passes, failures and warnings. The second includes manual reviews without counting them as passes.</p>' + '<h2>Collection coverage</h2><p>' + coverageNote + '</p>' + (collectorGaps ? '<p><b>Collectors</b> · ' + collectorGaps + '</p>' : '') + (coverage ? '<p><b>Unassessed checks</b> · ' + coverage + '</p>' : '') + '<h2>Open work</h2><p><b>' + briefCheckCount(totals.open) + ' open</b> · ' + urgent + ' rated critical' + (open ? '<br>' + open : '') + '</p><p>' + 'Now ' + lanes.now + ' · Next ' + lanes.soon + ' · Later ' + lanes.later + '</p>' + (topics ? '<h2>Where to start</h2><ul>' + topics + '</ul>' : '') + (hunt.state !== 'absent' ? '<h2>Separate investigation</h2><p>' + (hunt.state === 'inconclusive' ? 'Investigation results were inconclusive. Check collection coverage.' : indicators + ' flagged results in ' + model.indicators.length + ' indicator checks. Review collection limits in the full assessment.') + '</p>' : '') + (hunt.state === 'absent' ? '<p>No compromise investigation results were included.</p>' : '') + '<h2>Next steps</h2><p>' + (indicators ? 'Review flagged activity with the security team. ' : '') + (totals.open ? 'Assign an owner to each priority. Confirm the findings, agree on changes and repeat the affected checks.' : 'Confirm the scope and review existing decisions.') + '</p><footer><small>These results reflect the selected scope at the time of assessment. They do not certify compliance.</small></footer></main></body></html>';
+    return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' + '<title>Security assessment summary</title><style>' + '@page{margin:16mm}body{font:16px/1.5 system-ui;margin:auto;max-width:46rem;padding:clamp(1rem,4vw,3rem);color:#243b51}' + 'main{border-top:5px solid #106b68;padding-top:1rem}h1,h2,b{color:#142e46}h1{font-size:2rem;line-height:1.15;margin:.5rem 0}' + 'h2{font-size:1.15rem;margin:1.3rem 0 .25rem}p{margin:.4rem 0}strong{display:block;font-size:1.65rem;color:#08605d}' + 'small{font-size:.88rem;font-weight:400;color:#425b70}main>small{letter-spacing:.1em;font-weight:700;color:#08605d}' + 'section{margin-top:1rem;padding:1rem;background:#edf6f5;display:grid;gap:1rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr))}' + 'ul{list-style:none;margin:0;padding:0}li{padding:.55rem 0;border-bottom:1px solid #d5e0e4}footer{margin-top:1rem}' + '@media print{html{font-size:13px}body{font-size:10pt;padding:0;max-width:none}h1{font-size:20pt}h2{margin-top:.8rem}section{border-block:1px solid #98aeb7}li{break-inside:avoid}}</style></head><body><main>' + '<small>EXECUTIVE BRIEF · ' + (day ? 'Assessed on <time datetime="' + day + '">' + day + '</time>' : 'Assessment date unavailable') + '</small><h1>Microsoft 365 security assessment</h1>' + (model.data.reportExtras?.run?.quickScan ? '<p>Quick Scan · Critical and high severity only.</p>' : '') + (collection.sections.label ? '<p>' + collection.sections.label + '.</p>' : '') + '<p><b>' + totals.total + ' configuration ' + (totals.total === 1 ? 'check' : 'checks') + '</b><br>' + totals.scored + ' scored · ' + counts.Review + ' for manual review · ' + counts.Info + ' informational · ' + totals.unassessed + ' unassessed' + (totals.other ? ' · ' + totals.other + ' other' : '') + '</p>' + '<section><div>Observed pass rate<br><strong>' + ratio(totals.observed) + '</strong></div><div>Pass rate with reviews<br><strong>' + ratio(totals.readiness) + '</strong></div></section>' + '<p>The first rate counts passes, failures and warnings. The second includes manual reviews without counting them as passes.</p>' + '<h2>Collection coverage</h2><p>' + coverageNote + '</p>' + (collectorGaps ? '<p><b>Collectors</b> · ' + collectorGaps + '</p>' : '') + (coverage ? '<p><b>Unassessed checks</b> · ' + coverage + '</p>' : '') + '<h2>Open work</h2><p><b>' + briefCheckCount(totals.open) + ' open</b> · ' + urgent + ' rated critical' + (open ? '<br>' + open : '') + '</p><p>' + 'Now ' + lanes.now + ' · Next ' + lanes.soon + ' · Later ' + lanes.later + '</p>' + (topics ? '<h2>Where to start</h2><ul>' + topics + '</ul>' : '') + (hunt.state !== 'absent' ? '<h2>Compromise indicators</h2><p>' + (hunt.state === 'inconclusive' ? 'Investigation results were inconclusive. Check collection coverage.' : indicators + ' flagged results in ' + model.indicators.length + ' indicator checks. These are potential signs, not proof of compromise. Review collection limits in the full assessment.') + '</p>' : '') + (hunt.state === 'absent' ? '<p>No compromise investigation results were included.</p>' : '') + '<h2>Next steps</h2><p>' + (indicators ? 'Review flagged activity with the security team. ' : '') + (totals.open ? 'Assign an owner to each priority. Confirm the findings, agree on changes and repeat the affected checks.' : 'Confirm the scope and review existing decisions.') + '</p><footer><small>These results reflect the selected scope at the time of assessment. They do not certify compliance.</small></footer></main></body></html>';
   }
   function copyDocument(doc, {
     overrides = {},
@@ -10573,6 +10691,7 @@ const ReportExposures = (() => {
     if (admins.length) chain.push(fact(plural(admins.length, 'holds', 'hold') + ' an administrator role.', null, f.roles.src));
     return {
       id: 'password-only',
+      area: 'signin',
       level: admins.length ? 'critical' : 'high',
       count: who.length,
       sentence: (proven ? '' : 'At least ') + plural(who.length, 'enabled account') + ' can sign in with only a password.',
@@ -10610,6 +10729,7 @@ const ReportExposures = (() => {
     if (stale.length) chain.push(fact('No interactive sign-in in over ' + staleDays + ' days: ' + stale.map(([r, d]) => name(r) + (d === Infinity ? ' (never)' : ' (' + d + ' days)')).join(', ') + '.', null, f.users.src));
     return {
       id: 'administrators',
+      area: 'admin',
       level: 'critical',
       count: new Set([...synced, ...stale.map(([r]) => r)]).size,
       sentence: 'Of ' + plural(admins.length, 'Global Administrator') + ', ' + parts.join(' and ') + '.',
@@ -10648,6 +10768,7 @@ const ReportExposures = (() => {
     if (smtp?.status === 'Fail') chain.push(fact('SMTP sign-in with a password is switched on for the whole organization.', smtp));
     return {
       id: 'legacy-mail',
+      area: 'signin',
       level: bare.length ? 'high' : 'medium',
       count: rows.length,
       sentence: plural(rows.length, 'account is', 'accounts are') + ' exempt from the block on older mail sign-in' + (bare.length ? ', and ' + (bare.length === rows.length ? 'none' : 'only ' + (rows.length - bare.length)) + ' of them ' + (rows.length - bare.length === 1 ? 'has' : 'have') + ' MFA.' : '.'),
@@ -10675,6 +10796,7 @@ const ReportExposures = (() => {
     if (allowed?.status === 'Fail') chain.push(fact('Automatic forwarding to outside addresses is allowed by policy, so a new forward raises no block.', allowed));
     return {
       id: 'forwards',
+      area: 'email',
       level: 'high',
       count: out.length,
       sentence: plural(out.length, 'mailbox sends', 'mailboxes send') + ' a copy of all mail outside the organization.',
@@ -10693,6 +10815,7 @@ const ReportExposures = (() => {
     if (failing.length * 2 < f.devices.rows.length) return null;
     return {
       id: 'compliance',
+      area: 'devices',
       level: 'medium',
       count: failing.length,
       sentence: failing.length + ' of ' + plural(f.devices.rows.length, 'managed device') + (failing.length === 1 ? ' is' : ' are') + ' not compliant, and no sign-in policy depends on compliance.',
@@ -10716,9 +10839,11 @@ const ReportExposures = (() => {
     policyCovered
   };
 })();
+
+// One exposure inside the priority it belongs to: the facts, who, and the fix.
 function BriefExposure({
   item,
-  index,
+  named,
   openFinding,
   navigate
 }) {
@@ -10729,23 +10854,13 @@ function BriefExposure({
     tab: 'sources',
     sourceId: step.sourceId
   });
-  return /*#__PURE__*/React.createElement("article", {
-    className: "brief-risk brief-exposure"
-  }, /*#__PURE__*/React.createElement("details", null, /*#__PURE__*/React.createElement("summary", {
-    className: "brief-priority"
+  return /*#__PURE__*/React.createElement("div", {
+    className: "brief-exposure"
+  }, /*#__PURE__*/React.createElement("p", null, named && /*#__PURE__*/React.createElement("strong", null, item.sentence, " "), /*#__PURE__*/React.createElement("span", {
+    className: "muted"
   }, /*#__PURE__*/React.createElement("b", {
-    className: "brief-rank"
-  }, String(index + 1).padStart(2, '0')), /*#__PURE__*/React.createElement("span", {
-    className: "brief-name"
-  }, /*#__PURE__*/React.createElement("strong", null, item.sentence), /*#__PURE__*/React.createElement("small", null, /*#__PURE__*/React.createElement("b", {
     "data-severity": item.level
-  }, item.level), " · ", item.certainty, ' · ', item.chain.length, " linked facts")), /*#__PURE__*/React.createElement("span", {
-    className: "brief-expand"
-  }, "How we know ", /*#__PURE__*/React.createElement(ShellIcon, {
-    name: "down"
-  }))), /*#__PURE__*/React.createElement("div", {
-    className: "brief-reason"
-  }, /*#__PURE__*/React.createElement("ol", {
+  }, item.level), " exposure · ", item.certainty)), /*#__PURE__*/React.createElement("ol", {
     className: "brief-chain"
   }, item.chain.map((step, i) => /*#__PURE__*/React.createElement("li", {
     key: i
@@ -10761,42 +10876,7 @@ function BriefExposure({
     className: "shell-link",
     "aria-expanded": all,
     onClick: () => setAll(!all)
-  }, all ? 'Show fewer' : 'and ' + (item.who.length - shown) + ' more'))), /*#__PURE__*/React.createElement("p", null, /*#__PURE__*/React.createElement("strong", null, "Break the chain:"), " ", item.fix))));
-}
-function BriefExposures({
-  model,
-  openFinding,
-  navigate
-}) {
-  const top = 3;
-  const [all, setAll] = useState(false);
-  const list = useMemo(() => ReportExposures.build(model), [model]);
-  if (!list.length) return null;
-  return /*#__PURE__*/React.createElement("section", {
-    className: "brief-exposures",
-    "aria-labelledby": "brief-exposures-title"
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "brief-heading"
-  }, /*#__PURE__*/React.createElement("h2", {
-    id: "brief-exposures-title"
-  }, "Exposures"), /*#__PURE__*/React.createElement("span", {
-    className: "muted"
-  }, "Risks that appear only when several results are read together")), /*#__PURE__*/React.createElement("div", {
-    className: "brief-priorities"
-  }, (all ? list : list.slice(0, top)).map((item, i) => /*#__PURE__*/React.createElement(BriefExposure, {
-    key: item.id,
-    item,
-    index: i,
-    openFinding,
-    navigate
-  }))), list.length > top && /*#__PURE__*/React.createElement("button", {
-    className: "shell-link",
-    "aria-expanded": all,
-    onClick: () => setAll(!all)
-  }, all ? 'Show the top ' + top : 'Show all ' + list.length + ' exposures', " ", /*#__PURE__*/React.createElement(ShellIcon, {
-    name: "down",
-    size: 15
-  })));
+  }, all ? 'Show fewer' : 'and ' + (item.who.length - shown) + ' more'))), /*#__PURE__*/React.createElement("p", null, /*#__PURE__*/React.createElement("strong", null, "Break the chain:"), " ", item.fix));
 }
 
 // Keep the drawer, plain-text ticket and Markdown summary on the same evidence

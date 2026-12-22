@@ -51,7 +51,7 @@ The four parts run independently. If Exchange Online cannot be reached, the Grap
 | `IOC-RISKEVENT-001` | High-risk detections, and token theft or adversary-in-the-middle detections at any level, in the window (needs Entra ID P2) | Warning | T1550.001 |
 | `IOC-AUDITOFF-001` | Unified audit ingestion switched off, organisation mailbox auditing switched off, mailbox auditing switched off for a mailbox, or a mailbox audit bypass enabled, in the window | Fail | T1562.008 |
 
-**Fail** means the artefact is strongly associated with compromise and should be treated as an incident until explained. **Warning** means the event is often legitimate (a planned secret rotation, an approved admin) and needs a person to confirm it.
+**Fail** means the artefact is strongly associated with compromise and should be checked first. It is still a potential sign, not proof. **Warning** means the event is often legitimate (a planned secret rotation, an approved admin) and needs a person to confirm it.
 
 ## Reading the results
 
@@ -67,7 +67,7 @@ A check never reports Pass on incomplete data. If the rules of 3 mailboxes out o
 
 **A clean result is not proof that the tenant is uncompromised.** It covers only what these checks examine, over the window they could see.
 
-Compromise results are not part of the posture score, the framework pass rates or the remediation roadmap. They appear in their own "Signs of compromise" section of the HTML report, on a "Compromise Indicators" sheet in the XLSX, and in the `*-Compromise-*.csv` files in the assessment folder. The CSV files hold the full event lists; the report shows the first 50 events per check.
+Compromise results are not part of the posture score, the framework pass rates or the remediation roadmap. In the HTML report, flagged checks form a **Potential signs of compromise** group that ranks by severity with the other Briefing priorities, and **Review indicators** opens the full list. They also appear on a "Compromise Indicators" sheet in the XLSX, and in the `*-Compromise-*.csv` files in the assessment folder. The CSV files hold the full event lists; the report shows the first 50 events per check.
 
 ## Limits you should know about
 

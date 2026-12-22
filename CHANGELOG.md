@@ -35,6 +35,15 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
   `Reports.Read.All`. Runs with `-FailOn` are unchanged, and
   `-SharePointReview:$false` turns the check off.
 
+### Changed
+
+- **One ranked list on the Briefing.** Configuration problems, exposures and
+  potential signs of compromise are now grouped by topic and ranked together by
+  severity, in place of a red compromise banner and a separate exposures section.
+  Compromise results are described as potential signs to confirm. The list shows
+  three groups, or up to five when more than three are critical, and **Also found**
+  opens any exposure or potential sign that ranked lower.
+
 ## [3.1.0] - 2026-12-18
 
 Version 3.1 lets a customer's administrator set up read-only access for an
