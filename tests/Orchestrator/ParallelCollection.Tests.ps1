@@ -168,6 +168,26 @@ Export-SecurityConfigReport -Settings $ctx.Settings -ServiceLabel 'x'
         Stop-ParallelCollection -State $state -GraceSeconds 20 | Should -Match 'sign-in refused'
     }
 
+    It 'resolves relative paths from the folder the run was started in' {
+        Set-Content -Path "$script:root/Fake/Get-Relative.ps1" -Value @'
+param([string]$OutputFolder)
+[PSCustomObject]@{ Cmdlet = Get-Content -Path "$OutputFolder/marker.txt"; DotNet = [System.IO.File]::ReadAllText("$OutputFolder/marker.txt").Trim() }
+'@
+        $null = New-Item -ItemType Directory -Path "$TestDrive/started/out" -Force
+        Set-Content -Path "$TestDrive/started/out/marker.txt" -Value 'found'
+        Push-Location -Path "$TestDrive/started"
+        try { $state = Start-Test -Job @(@{ Name = 'relative'; Script = 'Get-Relative.ps1'; Parameters = @{ OutputFolder = './out' } }) }
+        finally { Pop-Location }
+        try {
+            Wait-Claim $state 'relative'
+            $output = Receive-ParallelCollectorOutput -State $state -Name 'relative' -Label 'Relative' -Parameter @{ OutputFolder = './out' }
+            $output.Failure | Should -BeNullOrEmpty
+            $output.Rows[0].Cmdlet | Should -Be 'found'
+            $output.Rows[0].DotNet | Should -Be 'found'
+        }
+        finally { $null = Stop-ParallelCollection -State $state -GraceSeconds 20 }
+    }
+
     It 'runs a collector in the main session when its options changed' {
         $state = Start-Test -Job @(@{ Name = 'good'; Script = 'Get-Good.ps1'; Parameters = @{ Tag = 'planned' } })
         try {

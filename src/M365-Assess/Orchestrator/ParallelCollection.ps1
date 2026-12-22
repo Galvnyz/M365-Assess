@@ -328,6 +328,9 @@ function Start-ParallelCollection {
                 $start = [System.Diagnostics.ProcessStartInfo]::new($pwsh)
                 foreach ($argument in '-NoLogo', '-NoProfile', '-NonInteractive', '-File', $workerScript) { $start.ArgumentList.Add($argument) }
                 $start.UseShellExecute = $false
+                # PowerShell's location is not the process directory. Without this a relative
+                # path, such as the default output folder, points somewhere else in a worker.
+                $start.WorkingDirectory = (Get-Location -PSProvider FileSystem).ProviderPath
                 $start.CreateNoWindow = $true
                 $start.RedirectStandardInput = $true
                 $start.RedirectStandardOutput = $true
