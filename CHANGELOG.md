@@ -128,6 +128,12 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
   about 20 seconds a site. Interactive sign-in may ask for `Sites.Read.All` and
   `Reports.Read.All`. Runs with `-FailOn` are unchanged, and
   `-SharePointReview:$false` turns the check off.
+- **Accept a risk by result, not only by exact value.** An accepted risk used to come
+  back whenever its value changed, even by one domain. When you record one, you can now
+  keep it accepted while the result does not get worse. Such a risk must be renewed
+  within 12 months, and the finding shows the value from then next to the value now.
+  Exact matching stays the default. The decisions file is now version 1.1; 1.0 files
+  still work, but earlier releases cannot read a 1.1 file.
 
 ### Changed
 
@@ -284,6 +290,10 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
   and Purview sessions that are already open before they connect.
 - **Runs over an hour show the right duration.** The log, console and summary CSV
   dropped the hours, so 77 minutes read as 17:49. They now show `01:17:49`.
+- **Renaming a check no longer drops its accepted risks and attestations.** Decisions
+  match on the check's name, so a wording change in a release silently orphaned them.
+  They now follow renames, including the self-service password reset check that
+  changed its ID in 3.0.0.
 
 ## [3.1.0] - 2026-12-18
 

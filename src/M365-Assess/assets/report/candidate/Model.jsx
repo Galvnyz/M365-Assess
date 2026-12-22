@@ -19,6 +19,16 @@ const ReportModel = (() => {
   const named = (names, key) => Object.hasOwn(names, key) ? names[key] : String(key ?? '');
   const decisionNames = d => d ? [named(decisionTypes, d.type), named(decisionStates, d.state)] : [];
   const decisionLabel = d => d?.state === 'Active' ? decisionNames(d)[0] : decisionNames(d).join(' · ');
+  // A risk accepted by result follows the status instead of the exact value. It must
+  // be renewed yearly. Keep in step with AssessmentDecisions.ps1 (#1104).
+  const decisionVersions = ['1.0', '1.1'];
+  const renewalLimit = 366 * 86400000;
+  const byResult = d => d?.type === 'AcceptedRisk' && d.match === 'SameResult';
+  const decisionRule = d => byResult(d) ? 'The result is no worse than ' + d.observedStatus : 'The value stays exactly the same';
+  const matchValid = d => d.match === undefined || d.match === null || d.match === 'ExactValue' ||
+    (byResult(d) && ['Fail', 'Warning'].includes(d.observedStatus) && decisionTime(d.expiresAt) - decisionTime(d.approvedAt) <= renewalLimit);
+  const riskHolds = (d, row) => byResult(d) ? row.status === 'Warning' || row.status === d.observedStatus
+    : String(row.current ?? '') === d.observedValue;
   const unassessedOutcomes = ['NotCollected', 'Unknown', 'Skipped', 'NotLicensed', 'NotApplicable'];
   const lanes = ['now', 'soon', 'later'];
   // The sections a default run covers, in Invoke-M365Assessment's -Section order.
@@ -128,14 +138,14 @@ const ReportModel = (() => {
       if (found.length !== 1 || byScope(scope(d).toUpperCase()).length !== 1) return 'Ambiguous';
       const row = found[0];
       const from = decisionTime(d.approvedAt), until = decisionTime(d.expiresAt);
-      if (!validTenant || document.schemaVersion !== '1.0' || !Number.isFinite(now) || !(until > from) ||
+      if (!validTenant || !decisionVersions.includes(document.schemaVersion) || !matchValid(d) || !Number.isFinite(now) || !(until > from) ||
           !/^[A-Z][A-Z0-9-]+$/.test(d.checkId) || typeof d.observedValue !== 'string' ||
           ![d.setting, d.approvedBy, d.justification, d.evidence].every(nonblank)) return 'Ineligible';
       if (until <= now) return 'Expired';
       if (from > now) return 'Future';
       if (d.type === 'ManualAttestation') return row.status === 'Review' ? 'Active' : 'Ineligible';
       if (d.type !== 'AcceptedRisk') return 'Ineligible';
-      if (!['Fail', 'Warning'].includes(row.status) || String(row.current ?? '') !== d.observedValue) return 'EvidenceChanged';
+      if (!['Fail', 'Warning'].includes(row.status) || !riskHolds(d, row)) return 'EvidenceChanged';
       return 'Active';
     }
     return Object.freeze(decisions.map(d => Object.freeze({ ...d, state: state(d) })));
@@ -274,5 +284,5 @@ const ReportModel = (() => {
     });
   }
 
-  return Object.freeze({ create, summarize, decisionTime, decisionNames, decisionLabel, statusLabel, resultLabel, unassessedOutcomes, unassessedReasons });
+  return Object.freeze({ create, summarize, decisionTime, decisionNames, decisionLabel, decisionVersions, byResult, decisionRule, matchValid, statusLabel, resultLabel, unassessedOutcomes, unassessedReasons });
 })();

@@ -252,7 +252,9 @@ function Export-AssessorDecisionSheet {
     $rows = foreach ($decision in $assessmentDecisions.decisions) {
         $matched = @($findings | Where-Object { ($_.CheckId -replace '\.\d+$', '') -eq $decision.checkId -and $_.Setting -ceq $decision.setting })
         $state = if ($matched.Count -eq 1) { $matched[0].Decision_state } elseif ($matched.Count -gt 1) { 'Ambiguous' } else { 'Unmatched' }
-        $decision | Select-Object *, @{Name='EvaluationState'; Expression={ $state }.GetNewClosure()}
+        # Named columns: the sheet takes its headers from the first row, and only some decisions have a match rule.
+        $decision | Select-Object checkId, setting, type, match, observedStatus, observedValue, justification, approvedBy, approvedAt, expiresAt, evidence,
+            @{Name='EvaluationState'; Expression={ $state }.GetNewClosure()}
     }
     $rows | ConvertTo-SafeCellObject -FormulaLeadOnly | Export-Excel -Path $Path -WorksheetName 'Assessor Decisions' -ClearSheet -AutoSize -FreezeTopRow
 }
@@ -283,7 +285,7 @@ if ($findings.Count -eq 0) {
 
 Add-AssessmentDecisions -Findings $findings -Document $assessmentDecisions
 foreach ($finding in $findings) {
-    foreach ($field in @('type','state','justification','approvedBy','approvedAt','expiresAt','evidence')) {
+    foreach ($field in @('type','state','match','justification','approvedBy','approvedAt','expiresAt','evidence')) {
         $finding | Add-Member -NotePropertyName "Decision_$field" -NotePropertyValue $finding.Decision.$field
     }
     $finding.PSObject.Properties.Remove('Decision')

@@ -1,0 +1,1027 @@
+{
+  "description": "Setting names collectors emit or have emitted in a release, by check (#1104). Add names with scripts/Get-EmittedSetting.ps1 -UpdateSnapshot. An asterisk is filled in at run time. When a name goes away, add it to controls/setting-renames.json, or to \"retired\" with the reason decisions cannot follow it.",
+  "settings": {
+    "CA-AUTHTRANSFER-001": [
+      "Authentication Transfer Blocked"
+    ],
+    "CA-DEVICE-001": [
+      "Managed Device Required"
+    ],
+    "CA-DEVICE-002": [
+      "Managed Device for Security Info Registration"
+    ],
+    "CA-DEVICECODE-001": [
+      "Device Code Flow Blocked"
+    ],
+    "CA-EXCLUSION-001": [
+      "Admins excluded from CA policies"
+    ],
+    "CA-FALLBACK-001": [
+      "CA Policies with Empty Include Targets"
+    ],
+    "CA-GEOBLOCK-001": [
+      "Geographic Access Restriction Policy"
+    ],
+    "CA-INTUNE-001": [
+      "Sign-in Frequency for Intune Enrollment"
+    ],
+    "CA-LEGACYAUTH-001": [
+      "Legacy Authentication Blocked"
+    ],
+    "CA-MFA-ADMIN-001": [
+      "MFA Required for Admin Roles"
+    ],
+    "CA-MFA-ALL-001": [
+      "MFA Required for All Users"
+    ],
+    "CA-NAMEDLOC-001": [
+      "Trusted IP Named Locations"
+    ],
+    "CA-NAMEDLOC-002": [
+      "Stale Named Location References in CA Policies"
+    ],
+    "CA-NAMEDLOC-003": [
+      "Trusted Named Locations Defined"
+    ],
+    "CA-PHISHRES-001": [
+      "Phishing-Resistant MFA for Admins"
+    ],
+    "CA-REMOTEDEVICE-001": [
+      "CA Policy: Compliant Device Required for Remote Access"
+    ],
+    "CA-REPORTONLY-001": [
+      "Report-Only Policies"
+    ],
+    "CA-RISKPOLICY-001": [
+      "Combined Risk Policy Anti-Pattern"
+    ],
+    "CA-ROLECOVERAGE-001": [
+      "Tier-0 Role Coverage in CA Policies"
+    ],
+    "CA-SESSION-001": [
+      "Persistent Browser Without Device Compliance"
+    ],
+    "CA-SIGNIN-FREQ-001": [
+      "Sign-in Frequency for Admin Roles"
+    ],
+    "CA-SIGNIN-FREQ-002": [
+      "Sign-in Frequency for All Users"
+    ],
+    "CA-SIGNINRISK-001": [
+      "Sign-in Risk Policy Configured"
+    ],
+    "CA-SIGNINRISK-002": [
+      "Sign-in Risk Blocks Medium+High"
+    ],
+    "CA-STALEREF-001": [
+      "Stale Group References in CA Policies"
+    ],
+    "CA-TOKENPROT-001": [
+      "Token Protection for Sign-in Sessions"
+    ],
+    "CA-USERRISK-001": [
+      "User Risk Policy Configured"
+    ],
+    "COMPLIANCE-ALERTPOLICY-001": [
+      "Alert Policies",
+      "Security Alert Policies Enabled"
+    ],
+    "COMPLIANCE-AUDIT-001": [
+      "Unified Audit Log (UAL) Ingestion"
+    ],
+    "COMPLIANCE-COMMS-001": [
+      "Communication Compliance Policies"
+    ],
+    "COMPLIANCE-DLP-001": [
+      "DLP Policies"
+    ],
+    "COMPLIANCE-DLP-002": [
+      "DLP Covers Teams"
+    ],
+    "COMPLIANCE-DLP-003": [
+      "DLP Workload Coverage"
+    ],
+    "COMPLIANCE-LABELS-001": [
+      "Sensitivity Label Policies",
+      "Sensitivity Labels Published"
+    ],
+    "COMPLIANCE-LABELS-002": [
+      "Auto-Labeling Policies",
+      "Auto-Sensitivity Labeling Policies"
+    ],
+    "COPILOT-AGENTGOV-001": [
+      "Copilot Agent Publishing and Sharing Controls"
+    ],
+    "COPILOT-AGENTS-001": [
+      "Copilot Agent Inventory"
+    ],
+    "COPILOT-HARMFUL-001": [
+      "Copilot Harmful Content Protections"
+    ],
+    "COPILOT-LICENSE-001": [
+      "Microsoft 365 Copilot Licences"
+    ],
+    "COPILOT-OPENFILES-001": [
+      "Copilot Access to Open Files"
+    ],
+    "COPILOT-WEBSEARCH-001": [
+      "Copilot Web Search (Web Grounding)"
+    ],
+    "DEFENDER-AIR-001": [
+      "Automated Investigation and Response Remediation"
+    ],
+    "DEFENDER-ANTIMALWARE-001": [
+      "Common Attachment Filter (*)",
+      "Malware ZAP (*)"
+    ],
+    "DEFENDER-ANTIMALWARE-002": [
+      "Internal Sender Admin Notifications (*)"
+    ],
+    "DEFENDER-ANTIPHISH-001": [
+      "First Contact Safety Tips (*)",
+      "Honor DMARC Policy (*)",
+      "Mailbox Intelligence Protection (*)",
+      "Phishing Threshold (*)",
+      "Policy (*)",
+      "Spoof Intelligence (*)",
+      "Targeted Domain Protection (*)",
+      "Targeted User Protection (*)"
+    ],
+    "DEFENDER-ANTISPAM-001": [
+      "Bulk Complaint Level Threshold (*)",
+      "High Confidence Phish Action (*)",
+      "High Confidence Spam Action (*)",
+      "Phishing Action (*)",
+      "Phishing ZAP (*)",
+      "Policy (*)",
+      "Spam Action (*)",
+      "Spam ZAP (*)",
+      "Zero-Hour Auto Purge (*)"
+    ],
+    "DEFENDER-ANTISPAM-002": [
+      "Allowed Sender Domains (*)"
+    ],
+    "DEFENDER-CFGDETECT-001": [
+      "Automated Misconfiguration/Unauthorized Device Detection"
+    ],
+    "DEFENDER-CLOUDAPPS-001": [
+      "Defender for Cloud Apps Enabled and Configured"
+    ],
+    "DEFENDER-MALWARE-001": [
+      "Policy (*)"
+    ],
+    "DEFENDER-MALWARE-002": [
+      "Comprehensive Attachment Filter (Default)"
+    ],
+    "DEFENDER-OUTBOUND-001": [
+      "Auto-Forwarding Mode (*)",
+      "BCC on Suspicious Outbound (*)",
+      "Notify Admins of Outbound Spam (*)"
+    ],
+    "DEFENDER-PRIORITY-001": [
+      "Preset Security Policies Configured"
+    ],
+    "DEFENDER-PRIORITY-002": [
+      "Strict Preset Covers Priority Users"
+    ],
+    "DEFENDER-REALTIMESCAN-001": [
+      "Defender Antivirus Real-time Protection Enabled"
+    ],
+    "DEFENDER-SAFEATTACH-001": [
+      "Action (*)",
+      "Policy (*)",
+      "Policy Enabled (*)",
+      "Redirect to Admin (*)",
+      "Safe Attachments Availability",
+      "Safe Attachments Policies"
+    ],
+    "DEFENDER-SAFEATTACH-002": [
+      "Safe Attachments for SPO/OneDrive/Teams"
+    ],
+    "DEFENDER-SAFELINKS-001": [
+      "Enable for Internal Senders (*)",
+      "Policy (*)",
+      "Real-time URL Scanning (*)",
+      "Safe Links Availability",
+      "Safe Links Policies",
+      "Track User Clicks (*)",
+      "Wait for URL Scan (*)"
+    ],
+    "DEFENDER-SECUREMON-001": [
+      "Microsoft Secure Score Active Monitoring"
+    ],
+    "DEFENDER-VULNSCAN-001": [
+      "Defender for Endpoint Vulnerability Management Active"
+    ],
+    "DEFENDER-ZAP-001": [
+      "ZAP for Teams"
+    ],
+    "DNS-DKIM-001": [
+      "DKIM Signing"
+    ],
+    "DNS-DMARC-001": [
+      "DMARC Records"
+    ],
+    "DNS-LOCKDOWN-001": [
+      "Non-Sending Domain Lockdown"
+    ],
+    "DNS-MTASTS-001": [
+      "MTA-STS Policy"
+    ],
+    "DNS-MX-001": [
+      "MX Records"
+    ],
+    "DNS-SPF-001": [
+      "SPF Records"
+    ],
+    "DNS-SPF-002": [
+      "SPF Enforcement"
+    ],
+    "DNS-ZONE-001": [
+      "DNS Zone Health"
+    ],
+    "ENTRA-ADMIN-001": [
+      "Global Administrator Count"
+    ],
+    "ENTRA-ADMIN-002": [
+      "Entra Admin Center Restricted"
+    ],
+    "ENTRA-ADMIN-004": [
+      "Admin MFA Method Strength"
+    ],
+    "ENTRA-ADMINROLE-SEPARATION-001": [
+      "Privileged Account vs Daily-Use Account Separation"
+    ],
+    "ENTRA-APPMGMT-001": [
+      "Password Addition Blocked for Applications"
+    ],
+    "ENTRA-APPMGMT-002": [
+      "Application Password Lifetime"
+    ],
+    "ENTRA-APPMGMT-003": [
+      "System-Generated Application Passwords"
+    ],
+    "ENTRA-APPMGMT-004": [
+      "Application Certificate Lifetime"
+    ],
+    "ENTRA-APPREG-001": [
+      "Users Can Register Applications"
+    ],
+    "ENTRA-APPREG-002": [
+      "Apps with Localhost Redirect URIs"
+    ],
+    "ENTRA-APPREG-003": [
+      "Apps with HTTP (Non-HTTPS) Redirect URIs"
+    ],
+    "ENTRA-APPREG-004": [
+      "Apps with Wildcard Redirect URIs"
+    ],
+    "ENTRA-APPS-001": [
+      "Third-party Integrated Apps Restricted"
+    ],
+    "ENTRA-APPS-002": [
+      "Apps with dangerous Intune write permissions"
+    ],
+    "ENTRA-APPS-003": [
+      "Legacy MSOnline PowerShell Blocked"
+    ],
+    "ENTRA-AUTHMETHOD-001": [
+      "SMS Authentication",
+      "Voice Call Authentication"
+    ],
+    "ENTRA-AUTHMETHOD-002": [
+      "Email OTP Authentication"
+    ],
+    "ENTRA-AUTHMETHOD-003": [
+      "Authenticator Fatigue Protection"
+    ],
+    "ENTRA-AUTHMETHOD-004": [
+      "System-Preferred MFA"
+    ],
+    "ENTRA-AUTHMETHOD-005": [
+      "Authentication Methods Policy Migration"
+    ],
+    "ENTRA-AUTHMETHOD-006": [
+      "Report Suspicious Activity"
+    ],
+    "ENTRA-AUTHMETHOD-007": [
+      "Temporary Access Pass Enabled"
+    ],
+    "ENTRA-AUTHMETHOD-008": [
+      "Temporary Access Pass Single-Use"
+    ],
+    "ENTRA-AUTHMETHOD-009": [
+      "Authenticator on Companion Apps Disabled"
+    ],
+    "ENTRA-BREAKGLASS-001": [
+      "Break-glass emergency access account"
+    ],
+    "ENTRA-BREAKGLASS-002": [
+      "Emergency Access Sign-In Monitoring"
+    ],
+    "ENTRA-CA-002": [
+      "Total CA Policies"
+    ],
+    "ENTRA-CA-003": [
+      "Enabled CA Policies"
+    ],
+    "ENTRA-CLOUDADMIN-001": [
+      "Cloud-Only Global Admins"
+    ],
+    "ENTRA-CLOUDADMIN-002": [
+      "Admin License Footprint"
+    ],
+    "ENTRA-CONSENT-001": [
+      "User Consent for Applications"
+    ],
+    "ENTRA-CONSENT-002": [
+      "Admin Consent Workflow Enabled"
+    ],
+    "ENTRA-CONSENT-003": [
+      "User Consent Requires Verified Publisher"
+    ],
+    "ENTRA-CONSENT-004": [
+      "Tenant-Wide Admin Consent Grants"
+    ],
+    "ENTRA-CONSENT-005": [
+      "Admin Consent Request Reviewers"
+    ],
+    "ENTRA-CONSENT-006": [
+      "Admin Consent Request Reviewer Notifications"
+    ],
+    "ENTRA-DEVICE-001": [
+      "Microsoft Entra Join Restriction"
+    ],
+    "ENTRA-DEVICE-002": [
+      "Maximum Devices Per User"
+    ],
+    "ENTRA-DEVICE-003": [
+      "Global Admins as Local Admin on Join"
+    ],
+    "ENTRA-DEVICE-004": [
+      "Local Admin Assignment on Entra Join"
+    ],
+    "ENTRA-DEVICE-005": [
+      "Local Administrator Password Solution (LAPS)"
+    ],
+    "ENTRA-DEVICE-006": [
+      "BitLocker Recovery Key Restriction"
+    ],
+    "ENTRA-DISABLED-001": [
+      "Disabled Member Accounts"
+    ],
+    "ENTRA-ENTAPP-001": [
+      "Apps with Client Credentials"
+    ],
+    "ENTRA-ENTAPP-002": [
+      "Inactive Apps with Credentials"
+    ],
+    "ENTRA-ENTAPP-003": [
+      "Foreign Apps with Tier 0 Permissions (GA Escalation)"
+    ],
+    "ENTRA-ENTAPP-004": [
+      "Foreign Apps with Dangerous Delegated Permissions"
+    ],
+    "ENTRA-ENTAPP-005": [
+      "Foreign Apps with Directory Roles"
+    ],
+    "ENTRA-ENTAPP-006": [
+      "Apps with Excessive Permissions"
+    ],
+    "ENTRA-ENTAPP-007": [
+      "App Instance Property Lock"
+    ],
+    "ENTRA-ENTAPP-008": [
+      "Managed Identities with Dangerous Permissions"
+    ],
+    "ENTRA-ENTAPP-009": [
+      "Managed Identities with Directory Roles"
+    ],
+    "ENTRA-ENTAPP-010": [
+      "Internal Apps with Tier 0 Permissions (GA Escalation)"
+    ],
+    "ENTRA-ENTAPP-011": [
+      "Foreign Apps with Tier 1 Permissions (Data Access)"
+    ],
+    "ENTRA-ENTAPP-012": [
+      "Apps Using Secrets Instead of Certificates"
+    ],
+    "ENTRA-ENTAPP-013": [
+      "Apps with Expired Credentials"
+    ],
+    "ENTRA-ENTAPP-014": [
+      "Apps with Both Secrets and Certificates"
+    ],
+    "ENTRA-ENTAPP-015": [
+      "SPs with Secret + Permanent Directory Role"
+    ],
+    "ENTRA-ENTAPP-016": [
+      "Tier 0 Apps with Owners Assigned"
+    ],
+    "ENTRA-ENTAPP-017": [
+      "Role-Holding Apps with Owners"
+    ],
+    "ENTRA-ENTAPP-018": [
+      "Credentialed Apps with No Owners"
+    ],
+    "ENTRA-ENTAPP-019": [
+      "Tier 0 Apps with No Sign-In Activity"
+    ],
+    "ENTRA-ENTAPP-020": [
+      "Foreign Apps Impersonating Microsoft Names"
+    ],
+    "ENTRA-ENTAPP-021": [
+      "Multi-Tenant App Registrations"
+    ],
+    "ENTRA-GDAP-001": [
+      "Partner Access Excludes Tier-0 Roles"
+    ],
+    "ENTRA-GDAP-002": [
+      "Partner Access Does Not Auto-Extend"
+    ],
+    "ENTRA-GROUP-001": [
+      "Users Can Create Security Groups"
+    ],
+    "ENTRA-GROUP-002": [
+      "Dynamic Group for Guest Users"
+    ],
+    "ENTRA-GROUP-003": [
+      "Public Groups Have Owners"
+    ],
+    "ENTRA-GROUP-004": [
+      "Dynamic Privileged Groups Use Editable Attributes"
+    ],
+    "ENTRA-GROUP-005": [
+      "Sensitive Groups Are Role-Assignable"
+    ],
+    "ENTRA-GROUP-007": [
+      "My Groups Access Restricted"
+    ],
+    "ENTRA-GROUP-008": [
+      "Owners Cannot Manage Membership Requests in My Groups"
+    ],
+    "ENTRA-GROUP-009": [
+      "Microsoft 365 Group Creation Restricted"
+    ],
+    "ENTRA-GUEST-001": [
+      "Guest User Access Restriction"
+    ],
+    "ENTRA-GUEST-002": [
+      "Guest Invitation Policy"
+    ],
+    "ENTRA-GUEST-003": [
+      "Guest User Count"
+    ],
+    "ENTRA-GUEST-004": [
+      "Guest Invitation Domain Restrictions"
+    ],
+    "ENTRA-HYBRID-001": [
+      "Password Hash Sync"
+    ],
+    "ENTRA-HYBRID-002": [
+      "Synced Accounts in Tier-0/1 Roles"
+    ],
+    "ENTRA-LINKEDIN-001": [
+      "LinkedIn Account Connections"
+    ],
+    "ENTRA-MFA-001": [
+      "Auth Method Registration Campaign"
+    ],
+    "ENTRA-ORGSETTING-001": [
+      "Org-Level App Consent Restriction"
+    ],
+    "ENTRA-ORGSETTING-002": [
+      "Forms Internal Phishing Protection"
+    ],
+    "ENTRA-ORGSETTING-003": [
+      "Third-Party Storage in M365 Web Apps"
+    ],
+    "ENTRA-ORGSETTING-004": [
+      "Shared Bookings Pages Restricted"
+    ],
+    "ENTRA-PASSWORD-001": [
+      "Password Expiration: *"
+    ],
+    "ENTRA-PASSWORD-002": [
+      "Custom Banned Password List Enforced",
+      "Custom Banned Password Protection"
+    ],
+    "ENTRA-PASSWORD-003": [
+      "Smart Lockout Threshold"
+    ],
+    "ENTRA-PASSWORD-004": [
+      "Custom Banned Password Count"
+    ],
+    "ENTRA-PASSWORD-005": [
+      "Password Protection On-Premises"
+    ],
+    "ENTRA-PASSWORD-006": [
+      "Smart Lockout Duration"
+    ],
+    "ENTRA-PERUSER-001": [
+      "Per-user MFA (Legacy)"
+    ],
+    "ENTRA-PIM-001": [
+      "PIM Manages Privileged Roles"
+    ],
+    "ENTRA-PIM-002": [
+      "Access Reviews for Guest Users"
+    ],
+    "ENTRA-PIM-003": [
+      "Access Reviews for Privileged Roles"
+    ],
+    "ENTRA-PIM-004": [
+      "GA Activation Requires Approval"
+    ],
+    "ENTRA-PIM-005": [
+      "PRA Activation Requires Approval"
+    ],
+    "ENTRA-PIM-006": [
+      "Tier-0 Activation Duration"
+    ],
+    "ENTRA-PIM-007": [
+      "Tier-0 Activation Requires Justification"
+    ],
+    "ENTRA-PIM-008": [
+      "Tier-0 Activation Requires MFA"
+    ],
+    "ENTRA-PIM-009": [
+      "Tier-0 Eligible Assignments Expire"
+    ],
+    "ENTRA-PIM-010": [
+      "Tier-0 Activation Notifies Admins"
+    ],
+    "ENTRA-PRIVREMOTE-001": [
+      "PIM Required for Global Admin Activation"
+    ],
+    "ENTRA-ROLEGROUP-001": [
+      "Groups in privileged role assignments"
+    ],
+    "ENTRA-SECDEFAULT-001": [
+      "Security Defaults Enabled"
+    ],
+    "ENTRA-SECDEFAULT-002": [
+      "Security Defaults Gap Analysis"
+    ],
+    "ENTRA-SESSION-001": [
+      "Hide 'Stay Signed In' Prompt"
+    ],
+    "ENTRA-SOD-001": [
+      "Critical Role Separation (Global Admin vs Privileged Role Admin)"
+    ],
+    "ENTRA-SSPR-001": [
+      "Ensure 'Self service password reset enabled' is set to 'All'"
+    ],
+    "ENTRA-SSPR-002": [
+      "SSPR for Administrator Accounts"
+    ],
+    "ENTRA-SSPR-003": [
+      "Ensure 'Self service password reset enabled' is set to 'All'"
+    ],
+    "ENTRA-SSPR-004": [
+      "SSPR Requires Two Methods to Reset"
+    ],
+    "ENTRA-SSPR-005": [
+      "SSPR Registration and Re-confirmation Required"
+    ],
+    "ENTRA-SSPR-006": [
+      "Users Notified on Password Reset"
+    ],
+    "ENTRA-SSPR-007": [
+      "All Admins Notified of Admin Password Reset"
+    ],
+    "ENTRA-STALEADMIN-001": [
+      "Admin accounts inactive >90 days"
+    ],
+    "ENTRA-SYNCADMIN-001": [
+      "On-prem synced admin accounts"
+    ],
+    "ENTRA-TENANT-001": [
+      "Non-Admin Tenant Creation Restricted"
+    ],
+    "ENTRA-TOU-001": [
+      "Terms of Use Agreement Policy"
+    ],
+    "ENTRA-XTAP-001": [
+      "Default Inbound Trust Limited"
+    ],
+    "ENTRA-XTAP-002": [
+      "Partner Cross-Tenant Overrides"
+    ],
+    "EXO-ADDINS-001": [
+      "Outlook Add-ins Allowed (*)"
+    ],
+    "EXO-AUDIT-001": [
+      "Exchange Org Audit Config"
+    ],
+    "EXO-AUDIT-002": [
+      "Mailboxes with Audit Bypass"
+    ],
+    "EXO-AUDIT-003": [
+      "Mailbox Auditing (sample of *)",
+      "Mailbox Auditing (sample)"
+    ],
+    "EXO-AUTH-001": [
+      "Modern Authentication Enabled"
+    ],
+    "EXO-AUTH-002": [
+      "SMTP AUTH Disabled (Org-Wide)"
+    ],
+    "EXO-CONNFILTER-001": [
+      "IP Allow List (*)"
+    ],
+    "EXO-CONNFILTER-002": [
+      "Enable Safe List (*)"
+    ],
+    "EXO-DIRECTSEND-001": [
+      "Inbound Connectors - Unauthenticated Relay"
+    ],
+    "EXO-EXTTAG-001": [
+      "External Sender Tagging"
+    ],
+    "EXO-FORWARD-001": [
+      "Auto-Forward to External (Default Domain)"
+    ],
+    "EXO-HIDDEN-001": [
+      "Hidden User Mailboxes"
+    ],
+    "EXO-LOCKBOX-001": [
+      "Customer Lockbox Enabled"
+    ],
+    "EXO-MAILTIPS-001": [
+      "All MailTips Enabled",
+      "External Recipients Tips Enabled",
+      "Group Metrics Enabled",
+      "Large Audience Threshold"
+    ],
+    "EXO-OWA-001": [
+      "OWA Additional Storage (*)"
+    ],
+    "EXO-OWA-002": [
+      "Personal Accounts and Calendars (*)"
+    ],
+    "EXO-SHAREDMBX-001": [
+      "Shared Mailbox Sign-In Blocked"
+    ],
+    "EXO-SHARING-001": [
+      "Default Calendar External Sharing"
+    ],
+    "EXO-TRANSPORT-001": [
+      "Domain whitelist transport rules"
+    ],
+    "FORMS-CONFIG-001": [
+      "External Users Can Respond to Forms"
+    ],
+    "FORMS-CONFIG-002": [
+      "External Users Can Collaborate on Forms"
+    ],
+    "FORMS-CONFIG-003": [
+      "External Users Can View Form Results"
+    ],
+    "FORMS-CONFIG-004": [
+      "Phishing Protection"
+    ],
+    "FORMS-CONFIG-005": [
+      "Record Respondent Identity by Default"
+    ],
+    "FORMS-CONFIG-006": [
+      "Bing Image and Video Search"
+    ],
+    "INTUNE-APPCONTROL-001": [
+      "WDAC or AppLocker Policy Deployed",
+      "WDAC/AppLocker OMA-URI — *",
+      "WDAC/AppLocker Policy — *"
+    ],
+    "INTUNE-AUTODISC-001": [
+      "Automatic Device Enrollment and Discovery",
+      "Autopilot Deployment Profile (enrollment) — *",
+      "Autopilot Deployment Profile — *",
+      "MDM Auto-Enrollment — *"
+    ],
+    "INTUNE-COMPLIANCE-001": [
+      "Non-Compliant Default Threshold"
+    ],
+    "INTUNE-ENCRYPTION-001": [
+      "Windows BitLocker Encryption Required"
+    ],
+    "INTUNE-ENROLL-001": [
+      "Personal Device Enrollment Blocked"
+    ],
+    "INTUNE-FIPS-001": [
+      "FIPS Algorithm Policy (OMA-URI) — *",
+      "FIPS Algorithm Policy Enforced on Windows Devices",
+      "Potential FIPS Policy (verify OMA-URI) — *"
+    ],
+    "INTUNE-INVENTORY-001": [
+      "Authoritative Device Inventory with Categories"
+    ],
+    "INTUNE-MAA-001": [
+      "Intune Multi-Admin Approval enabled"
+    ],
+    "INTUNE-MOBILECODE-001": [
+      "PowerShell Execution Policy Restricted"
+    ],
+    "INTUNE-MOBILEENCRYPT-001": [
+      "Storage Encryption Required (Android)",
+      "Storage Encryption Required (Android) — *",
+      "Storage Encryption Required (iOS)",
+      "Storage Encryption Required (iOS) — *",
+      "Storage Encryption Required on iOS and Android"
+    ],
+    "INTUNE-PORTSTORAGE-001": [
+      "USB/Removable Storage Restriction",
+      "USB/Removable Storage — *"
+    ],
+    "INTUNE-RBAC-001": [
+      "RBAC role assignments without scope tags"
+    ],
+    "INTUNE-REMOTEVPN-001": [
+      "Always-On VPN with Full Tunnel (Assigned)"
+    ],
+    "INTUNE-REMOVABLEMEDIA-001": [
+      "Removable Storage Block (Assigned)",
+      "Removable Storage Block — *"
+    ],
+    "INTUNE-UPDATE-001": [
+      "Windows Update Ring Assigned"
+    ],
+    "INTUNE-VPNCONFIG-001": [
+      "VPN Split Tunnel Disabled (Assigned)"
+    ],
+    "INTUNE-WIFI-001": [
+      "Wi-Fi WPA2-Enterprise with EAP-TLS (Assigned)"
+    ],
+    "INTUNE-WIPEAUDIT-001": [
+      "Mass device wipe activity (30 days)"
+    ],
+    "IOC-APPOWNER-001": [
+      "Owners added to applications and service principals"
+    ],
+    "IOC-AUDITOFF-001": [
+      "Audit logging switched off or bypassed"
+    ],
+    "IOC-CATAMPER-001": [
+      "Conditional Access policies weakened"
+    ],
+    "IOC-CONSENT-001": [
+      "Consent grants for high-impact permissions"
+    ],
+    "IOC-FEDERATION-001": [
+      "Domain federation or authentication changes"
+    ],
+    "IOC-FORWARD-001": [
+      "Mailbox forwarding to external addresses"
+    ],
+    "IOC-INBOXRULE-001": [
+      "Inbox rules forwarding to external domains"
+    ],
+    "IOC-INBOXRULE-002": [
+      "Inbox rules that hide mail"
+    ],
+    "IOC-MFAMETHOD-001": [
+      "Authentication methods registered by another account or after an admin reset"
+    ],
+    "IOC-PARTNER-001": [
+      "Partner and cross-tenant access changes"
+    ],
+    "IOC-RISKEVENT-001": [
+      "High-risk and token-theft risk detections"
+    ],
+    "IOC-RISKYSP-001": [
+      "Service principals at risk or confirmed compromised"
+    ],
+    "IOC-RISKYUSER-001": [
+      "Users at risk or confirmed compromised"
+    ],
+    "IOC-ROLEADD-001": [
+      "Members added to privileged roles"
+    ],
+    "IOC-SPCRED-001": [
+      "Credentials added to applications and service principals"
+    ],
+    "IOC-TRANSPORT-001": [
+      "Transport rules sending mail to external addresses"
+    ],
+    "POWERBI-AUTH-001": [
+      "Block ResourceKey Authentication"
+    ],
+    "POWERBI-AUTH-002": [
+      "Service Principal API Access Restricted"
+    ],
+    "POWERBI-AUTH-003": [
+      "Service Principal Profiles Restricted"
+    ],
+    "POWERBI-GUEST-001": [
+      "Guest User Access Restricted"
+    ],
+    "POWERBI-GUEST-002": [
+      "External User Invitations Restricted"
+    ],
+    "POWERBI-GUEST-003": [
+      "Guest Access to Content Restricted"
+    ],
+    "POWERBI-INFOPROT-001": [
+      "Sensitivity Labels Enabled"
+    ],
+    "POWERBI-SERVICEPRINCIPAL-001": [
+      "Service Principals Can Create Workspaces, Connections and Pipelines"
+    ],
+    "POWERBI-SHARING-001": [
+      "Publish to Web Restricted"
+    ],
+    "POWERBI-SHARING-002": [
+      "R and Python Visuals Disabled"
+    ],
+    "POWERBI-SHARING-003": [
+      "Shareable Links Restricted"
+    ],
+    "POWERBI-SHARING-004": [
+      "External Data Sharing Restricted"
+    ],
+    "PP-CSP-001": [
+      "Content Security Policy Enforced for Power Apps"
+    ],
+    "PURVIEW-RETENTION-001": [
+      "Retention Policies Configured"
+    ],
+    "PURVIEW-RETENTION-002": [
+      "Exchange Covered by Retention"
+    ],
+    "PURVIEW-RETENTION-003": [
+      "Teams Covered by Retention"
+    ],
+    "PURVIEW-RETENTION-004": [
+      "SharePoint/OneDrive Covered by Retention"
+    ],
+    "PURVIEW-RETENTION-005": [
+      "Retention Policies in Enforce Mode"
+    ],
+    "SPO-ACCESS-001": [
+      "Conditional Access Coverage for SharePoint"
+    ],
+    "SPO-ACCESS-002": [
+      "Unmanaged Device Sync Restriction"
+    ],
+    "SPO-AUTH-001": [
+      "Legacy Authentication Protocols"
+    ],
+    "SPO-B2B-001": [
+      "SharePoint B2B Integration"
+    ],
+    "SPO-CUIACCESS-001": [
+      "External Sharing Restricted for CUI"
+    ],
+    "SPO-LOOP-001": [
+      "Loop Components Enabled"
+    ],
+    "SPO-LOOP-002": [
+      "OneDrive Loop Sharing"
+    ],
+    "SPO-MALWARE-002": [
+      "Infected File Download Blocked"
+    ],
+    "SPO-OD-001": [
+      "OneDrive External Sharing"
+    ],
+    "SPO-SCRIPT-001": [
+      "Custom Script on Personal Sites"
+    ],
+    "SPO-SCRIPT-002": [
+      "Custom Script on Self-Service Sites"
+    ],
+    "SPO-SESSION-001": [
+      "Idle Session Timeout Policy"
+    ],
+    "SPO-SHARING-001": [
+      "SharePoint External Sharing Level"
+    ],
+    "SPO-SHARING-002": [
+      "Resharing by External Users"
+    ],
+    "SPO-SHARING-003": [
+      "Sharing Domain Restriction"
+    ],
+    "SPO-SHARING-004": [
+      "Default Sharing Link Type"
+    ],
+    "SPO-SHARING-005": [
+      "Guest Access Expiration"
+    ],
+    "SPO-SHARING-006": [
+      "Reauthentication with Verification Code"
+    ],
+    "SPO-SHARING-007": [
+      "Default Sharing Link Permission"
+    ],
+    "SPO-SHARING-008": [
+      "External Sharing Restricted by Security Group"
+    ],
+    "SPO-SITE-003": [
+      "Site Collection Administrator Visibility"
+    ],
+    "SPO-SWAY-001": [
+      "Sway External Sharing"
+    ],
+    "SPO-SYNC-001": [
+      "Block Sync from Unmanaged Devices"
+    ],
+    "SPO-SYNC-002": [
+      "Mac Sync App Enabled"
+    ],
+    "SPO-VERSIONING-001": [
+      "Version History Configuration"
+    ],
+    "TEAMS-APPS-001": [
+      "Chat Resource-Specific Consent"
+    ],
+    "TEAMS-APPS-002": [
+      "Third-Party App Permission Policies"
+    ],
+    "TEAMS-CLIENT-001": [
+      "Third-Party Cloud Storage"
+    ],
+    "TEAMS-CLIENT-002": [
+      "Email Into Channel"
+    ],
+    "TEAMS-EXTACCESS-001": [
+      "Communication with Unmanaged Teams Users"
+    ],
+    "TEAMS-EXTACCESS-002": [
+      "External Unmanaged Users Can Initiate Conversations"
+    ],
+    "TEAMS-EXTACCESS-003": [
+      "External Domain Access"
+    ],
+    "TEAMS-EXTACCESS-004": [
+      "Skype for Business/Consumer Interop"
+    ],
+    "TEAMS-GUEST-001": [
+      "Guest Access to Teams"
+    ],
+    "TEAMS-INFO-001": [
+      "Teams Workload Active"
+    ],
+    "TEAMS-MEETING-001": [
+      "Anonymous Users Can Join Meeting"
+    ],
+    "TEAMS-MEETING-002": [
+      "Anonymous Users Can Start Meeting"
+    ],
+    "TEAMS-MEETING-003": [
+      "Auto-Admitted Users (Lobby Bypass)"
+    ],
+    "TEAMS-MEETING-004": [
+      "Dial-in Users Bypass Lobby"
+    ],
+    "TEAMS-MEETING-005": [
+      "External Participants Can Give/Request Control"
+    ],
+    "TEAMS-MEETING-006": [
+      "Meeting Chat for Anonymous Users"
+    ],
+    "TEAMS-MEETING-007": [
+      "Default Presenter Role"
+    ],
+    "TEAMS-MEETING-008": [
+      "External Meeting Chat (Non-Trusted)"
+    ],
+    "TEAMS-MEETING-009": [
+      "Cloud Recording"
+    ],
+    "TEAMS-REPORTING-001": [
+      "Report a Security Concern Enabled"
+    ]
+  },
+  "retired": [
+    {
+      "checkId": "ENTRA-ORGSETTING-002",
+      "setting": "Forms Internal Phishing Protection",
+      "reason": "Removed in 3.1.0. FORMS-CONFIG-004 reads the same setting and reports a result instead of a Review."
+    },
+    {
+      "checkId": "ENTRA-PASSWORD-002",
+      "setting": "Custom Banned Password Protection",
+      "reason": "Only ever an Info row, which cannot carry a decision."
+    },
+    {
+      "checkId": "INTUNE-MOBILEENCRYPT-001",
+      "setting": "Storage Encryption Required on iOS and Android",
+      "reason": "Split into one row per platform, so an earlier decision does not say which platform it covers."
+    },
+    {
+      "checkId": "PURVIEW-RETENTION-002",
+      "setting": "Exchange Covered by Retention",
+      "reason": "Same name, now built at run time in Get-PurviewRetentionConfig.ps1."
+    },
+    {
+      "checkId": "PURVIEW-RETENTION-003",
+      "setting": "Teams Covered by Retention",
+      "reason": "Same name, now built at run time in Get-PurviewRetentionConfig.ps1."
+    },
+    {
+      "checkId": "PURVIEW-RETENTION-004",
+      "setting": "SharePoint/OneDrive Covered by Retention",
+      "reason": "Same name, now built at run time in Get-PurviewRetentionConfig.ps1."
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "$comment": "Check and setting names that changed in a release (#1104). Assessor decisions match on these names, so each rename needs an entry here or accepted risks and attestations stop applying. Use the name from the release on the left and the new name on the right. An asterisk stands for text filled in at run time, such as a policy name. tests/Behavior/Setting-Rename-Guard.Tests.ps1 fails when a name disappears without an entry. Never delete an entry: older decision files still need it.",
+  "renames": [
+    {
+      "since": "3.0.0",
+      "from": { "checkId": "ENTRA-SSPR-001", "setting": "Ensure 'Self service password reset enabled' is set to 'All'" },
+      "to": { "checkId": "ENTRA-SSPR-003", "setting": "Ensure 'Self service password reset enabled' is set to 'All'" }
+    }
+  ]
+}
