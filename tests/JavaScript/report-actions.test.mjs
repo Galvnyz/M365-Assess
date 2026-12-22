@@ -155,7 +155,9 @@ test('A07 — every legacy display key maps to a control, including finalized co
   assert.equal(oldKeys.length,21);
   const saved = {copyKind:'finalized',hiddenElements:[...oldKeys,'unknown-setting']};
   const {doc,get,wait,button} = await candidate(t,fixture(),'#actions',saved);
-  const checks = () => [...doc.querySelectorAll('.plan-display input')];
+  // Controls added after the legacy report have no legacy key to migrate.
+  const added = ['briefing-exposures'];
+  const checks = () => [...doc.querySelectorAll('.plan-display input')].filter(input => !added.includes(input.value));
   const visit = async (view,selector) => {
     get('a[href="#'+view+'"]').click();
     await wait(() => get(selector));

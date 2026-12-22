@@ -184,3 +184,8 @@
 @media (max-width: 32em) {
   .hunt-list button { grid-template-columns: minmax(0,1fr) }
 }
+
+.brief-exposures { margin-bottom: var(--row) }
+.brief-exposures .brief-heading .muted { font-size: .85rem }
+.brief-chain { margin: 0 0 8px; padding-inline-start: 1.3rem; display: grid; gap: 4px }
+.brief-chain .shell-link { text-align: start; white-space: normal }

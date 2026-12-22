@@ -288,6 +288,7 @@ function Briefing({model, route, navigate, openFinding, overrides}) {
       {lane && <BriefWork key={lane} {...{selected, lane, openFinding}}/>}
     </div>}
     {hidden > 0 && <p>{briefCheckCount(hidden)} hidden from priorities. Scores include all observations.</p>}
+    {showCard('briefing-exposures') && <BriefExposures {...{model, openFinding, navigate}}/>}
     {priorityId && <section>
       <div className="brief-heading"><h2>Where to start</h2>
         <button className="shell-link" onClick={() => navigate('actions',{lane})}>View {briefLanes[lane]} list ({selected.length}) <ShellIcon name="forward"/></button>

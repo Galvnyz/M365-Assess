@@ -568,6 +568,7 @@ if (-not (Get-Command -Name Invoke-GraphReadBatch -ErrorAction SilentlyContinue)
     . (Join-Path -Path $PSScriptRoot -ChildPath '../Common/Invoke-GraphReadBatch.ps1')
 }
 $perUserMfaMaxUsers = 10000
+$perUserMfaMaxListed = 2000
 $perUserMfaParams = @{
     Category           = 'Authentication Methods'
     Setting            = 'Per-user MFA (Legacy)'
@@ -609,6 +610,7 @@ try {
     } else { @{} }
 
     $perUserMfaOn = [System.Collections.Generic.List[string]]::new()
+    $perUserMfaAccounts = [System.Collections.Generic.List[object]]::new()
     $perUserMfaUnread = 0
     $perUserMfaErrors = @{}
     foreach ($perUserMfaUser in $perUserMfaChecked) {
@@ -618,7 +620,10 @@ try {
         $perUserMfaState = if ($perUserMfaCode -ge 200 -and $perUserMfaCode -lt 300 -and $perUserMfaResponse.body) { [string]$perUserMfaResponse.body.perUserMfaState } else { '' }
         switch ($perUserMfaState) {
             'disabled' { }
-            { $_ -in 'enabled', 'enforced' } { $perUserMfaOn.Add("$($perUserMfaUser['userPrincipalName']) ($perUserMfaState)") }
+            { $_ -in 'enabled', 'enforced' } {
+                $perUserMfaOn.Add("$($perUserMfaUser['userPrincipalName']) ($perUserMfaState)")
+                $perUserMfaAccounts.Add([ordered]@{ upn = [string]$perUserMfaUser['userPrincipalName']; state = $perUserMfaState })
+            }
             default {
                 $perUserMfaUnread++
                 $perUserMfaKey = if ($perUserMfaCode -ge 200 -and $perUserMfaCode -lt 300) { 'unrecognized state' } else { "HTTP $perUserMfaCode" }
@@ -651,7 +656,17 @@ try {
         $perUserMfaValue = "Per-user MFA disabled for all $($perUserMfaChecked.Count - $perUserMfaUnread) enabled account(s) read"
         $perUserMfaStatus = 'Pass'
     }
-    Add-Setting @perUserMfaParams -CurrentValue $perUserMfaValue -Status $perUserMfaStatus
+    # The value names ten accounts; the evidence keeps every one, so a reader can
+    # work out which accounts no MFA requirement covers. A JSON string survives
+    # the collector CSV round trip intact.
+    $perUserMfaEvidence = [ordered]@{
+        checked  = $perUserMfaChecked.Count - $perUserMfaUnread
+        unread   = $perUserMfaUnread + $perUserMfaNotChecked
+        total    = $perUserMfaAccounts.Count
+        shown    = [math]::Min($perUserMfaAccounts.Count, $perUserMfaMaxListed)
+        accounts = @($perUserMfaAccounts | Select-Object -First $perUserMfaMaxListed)
+    } | ConvertTo-Json -Depth 4 -Compress
+    Add-Setting @perUserMfaParams -CurrentValue $perUserMfaValue -Status $perUserMfaStatus -Evidence $perUserMfaEvidence
 }
 catch {
     Write-Warning "Could not check per-user MFA: $_"
