@@ -1,5 +1,6 @@
 Describe 'Batched automatic SharePoint review' {
     BeforeAll {
+        . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
         . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/Invoke-SharePointReview.ps1"
         function Get-MgContext { }
         function Invoke-MgGraphRequest { [CmdletBinding()]param($Uri,$Method) }

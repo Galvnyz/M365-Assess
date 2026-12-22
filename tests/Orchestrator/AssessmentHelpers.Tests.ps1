@@ -41,6 +41,18 @@ Describe 'Collection completion summary' {
     }
 }
 
+Describe 'Format-ElapsedTime' {
+    BeforeAll { . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1" }
+    It 'shows <Seconds> seconds as <Expected>' -ForEach @(
+        @{ Seconds = 3; Expected = '00:03' }
+        @{ Seconds = 1069.9; Expected = '17:49' }
+        @{ Seconds = 4669; Expected = '77:49' }
+        @{ Seconds = 90061; Expected = '1501:01' }
+    ) {
+        Format-ElapsedTime -Duration ([timespan]::FromSeconds($Seconds)) | Should -Be $Expected
+    }
+}
+
 Describe 'Assert-GraphConnection' {
     BeforeAll {
         # Stub Get-MgContext before loading the script

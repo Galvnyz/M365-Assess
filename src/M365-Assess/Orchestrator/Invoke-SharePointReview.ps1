@@ -370,7 +370,7 @@ function Invoke-SharePointReview {
         FileName = $target
         Status = $status
         Items = $progressState.Count
-        Duration = '{0:mm\:ss}' -f ((Get-Date) - $started)
+        Duration = Format-ElapsedTime -Duration ((Get-Date) - $started)
         Error = $message
     })
 }

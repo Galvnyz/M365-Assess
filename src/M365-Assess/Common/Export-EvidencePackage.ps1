@@ -111,10 +111,13 @@ function Export-EvidencePackage {
     }
     $stamp = (Get-Date).ToUniversalTime().ToString('yyyyMMddTHHmmssZ')
     if (-not $OutputPath) {
-        $parent = Split-Path -Parent $AssessmentFolder
+        $parent = Split-Path -Parent (Convert-Path -LiteralPath $AssessmentFolder)
         $archiveName = if ($Redact) { 'Redacted-' + [guid]::NewGuid().ToString('N').Substring(0, 8) } else { $TenantName }
         $OutputPath = Join-Path -Path $parent -ChildPath "${archiveName}_EvidencePackage_${stamp}.zip"
     }
+    # ZipFile resolves a relative path against the process folder, which does not
+    # follow Set-Location. The default output folder is relative.
+    $OutputPath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputPath)
 
     $tempDir = Join-Path -Path ([System.IO.Path]::GetTempPath()) -ChildPath "m365-evpkg-$([Guid]::NewGuid().ToString('N'))"
     New-Item -Path $tempDir -ItemType Directory -Force | Out-Null
