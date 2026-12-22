@@ -106,6 +106,9 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ### Fixed
 
+- **Choosing more rows no longer shrinks the table.** Inventory tables, and the
+  long lists under Details, now use the height of the window whatever the
+  **Rows per page** setting. The header row and scroll bars stay in view.
 - **Partner access checks no longer pass without evidence (#1285).** Microsoft Graph
   returns an empty partner relationship list to customer tenants, and
   `ENTRA-GDAP-001` and `ENTRA-GDAP-002` read that as "No active partner GDAP
