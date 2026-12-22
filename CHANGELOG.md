@@ -180,6 +180,11 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
   collector incomplete. Accounts without a OneDrive are now only counted. A locked
   OneDrive is listed with **Lock state** Locked, and has a quick filter on the Inventory
   page. Missing permissions, throttling and server errors still mark it partial.
+- **A partial SharePoint inventory says why (#1300).** Every cause used to log the same
+  sentence. Hidden names in usage reports, a site list that stopped early, conflicting
+  site IDs, unreadable storage and sites found only in the usage report now each have
+  their own message, with the number of records and the fix. The issues log shows that
+  fix as the action.
 - **A findings PDF you can read.** Printing the findings listed every framework code
   for every check, so 111 checks took 455 pages. Open checks now print in full, by
   timing and severity, after a one-table action plan, and the rest are listed in a

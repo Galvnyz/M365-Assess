@@ -9,6 +9,9 @@
     A reported owner is the primary owner listed by the usage report. No active
     group owner, channel owner or business contact is inferred from a drive, URL
     or display name. Blank activity and ownership fields are unknown.
+
+    InventoryStatus is Partial when something is missing. Each cause writes its own
+    warning with what is affected and how to fix it (#1300).
 .PARAMETER OutputPath
     Optional CSV path. Otherwise returns rows to the pipeline.
 .PARAMETER ActivityWindowDays
@@ -58,7 +61,9 @@ $graphContext = Get-MgContext
 $tenantId = [string]$graphContext.TenantId
 $observedAtUtc = [datetime]::UtcNow.ToString('o')
 $appOnly = $graphContext.AuthType -in 'AppOnly','ManagedIdentity'
-$coverage = if ($appOnly) { 'Complete' } else { 'UsageOnly' }
+# What makes the inventory partial, counted per cause. Any count makes it Partial.
+$gap = @{ Usage = 0; SiteList = 0; Search = 0; Concealed = 0; NoAddress = 0; UsageOnly = 0
+    Dates = 0; Quota = 0; Conflict = 0; Identity = 0; OtherTenant = 0 }
 
 function ConvertTo-SpoInventoryGuid {
     param([string]$Value)
@@ -164,9 +169,10 @@ else {
     }
     catch {
         $usageFailed = $true
-        $coverage = 'Partial'
+        $gap.Usage++
         $usage = @()
-        Write-Warning 'GraphCollectionIncomplete: SharePoint site usage was unavailable. Activity and owner details are unknown.'
+        Write-Warning ('GraphCollectionIncomplete: The SharePoint site usage report was unavailable. Activity and owner details are unknown. ' +
+            'To fix: grant Reports.Read.All, and a reporting role such as Reports Reader to a signed-in account, then run the assessment again.')
     }
     finally {
         Remove-Item -LiteralPath $tempFile -Force -ErrorAction SilentlyContinue
@@ -197,7 +203,7 @@ if ($appOnly -or $searchSites) {
     }
     $fields = 'id,name,displayName,webUrl,createdDateTime,lastModifiedDateTime,isPersonalSite,sharepointIds'
     if ($searchSites) {
-        $coverage = 'Partial'
+        $gap.Search++
         $source = 'Search'
         $uri = '/v1.0/sites?search=*&$select=' + $fields
         $continuation = '^(?:https://(?<origin>[a-z0-9.-]+))?/v1\.0/sites\?[^#\s]+$'
@@ -218,7 +224,7 @@ if ($appOnly -or $searchSites) {
                     continue
                 }
                 if ($site.sharepointIds.tenantId -and $site.sharepointIds.tenantId -ne $tenantId) {
-                    $coverage = 'Partial'
+                    $gap.OtherTenant++
                     continue
                 }
                 $parts = [string]$site.id -split ','
@@ -226,13 +232,12 @@ if ($appOnly -or $searchSites) {
                 $webId = ConvertTo-SpoInventoryGuid -Value $parts[2]
                 if ($parts.Count -ne 3 -or -not $collectionId -or -not $webId -or
                     $parts[0] -notmatch '^[a-z0-9.-]+$' -or $site.webUrl -notmatch '^https://[^/?#@]+(?:/[^?#]*)?$') {
-                    $coverage = 'Partial'
+                    $gap.Identity++
                     continue
                 }
                 if ($byId.ContainsKey($collectionId)) {
                     if ($byId[$collectionId].WebId -ne $webId) {
                         $byId[$collectionId].IdentityStatus = 'Conflict'
-                        $coverage = 'Partial'
                     }
                     continue
                 }
@@ -246,7 +251,6 @@ if ($appOnly -or $searchSites) {
                 if (($site.sharepointIds.siteId -and $site.sharepointIds.siteId -ne $collectionId) -or
                     ($site.sharepointIds.webId -and $site.sharepointIds.webId -ne $webId)) {
                     $row.IdentityStatus = 'Conflict'
-                    $coverage = 'Partial'
                 }
                 $rows.Add($row)
                 $byId[$collectionId] = $row
@@ -263,8 +267,9 @@ if ($appOnly -or $searchSites) {
         } while ($uri)
     }
     catch {
-        $coverage = 'Partial'
-        Write-Warning 'GraphCollectionIncomplete: SharePoint site enumeration stopped early. Retaining valid pages. Check Sites.Read.All and rerun.'
+        $gap.SiteList++
+        Write-Warning ('GraphCollectionIncomplete: The SharePoint site list stopped early, so sites may be missing. Sites read before that are kept. ' +
+            'To fix: check that Sites.Read.All is granted, then run the assessment again.')
     }
 }
 
@@ -276,7 +281,7 @@ $masked = '^[0-9a-f]{16,}$'
 $siteCount = $rows.Count
 foreach ($record in $usage) {
     if ($record.'Tenant Id' -and $record.'Tenant Id' -ne $tenantId) {
-        $coverage = 'Partial'
+        $gap.OtherTenant++
         continue
     }
     $url = ([string]$record.'Site URL').Trim()
@@ -297,7 +302,7 @@ foreach ($record in $usage) {
         # A masked usage record could refer to any enumerated site. Counting
         # both inflates site totals and matching the hash would defeat privacy.
         if ($siteCount) {
-            $coverage = 'Partial'
+            $gap.NoAddress++
             continue
         }
     }
@@ -309,7 +314,6 @@ foreach ($record in $usage) {
         $row = $byId[$id]
         if ($row.IdentityStatus -eq 'Conflict' -or $row.InventorySource -ne 'Sites') {
             $row.IdentityStatus = 'Conflict'
-            $coverage = 'Partial'
             continue
         }
         $row.InventorySource = 'SitesAndUsage'
@@ -323,7 +327,9 @@ foreach ($record in $usage) {
 
     $deleted = $false
     if ([bool]::TryParse([string]$record.'Is Deleted', [ref]$deleted)) { $row.IsDeleted = $deleted }
-    if ($appOnly -and $row.InventorySource -eq 'Usage' -and -not $row.IsDeleted) { $coverage = 'Partial' }
+    if ($appOnly -and $row.InventorySource -eq 'Usage' -and -not $row.IsDeleted) {
+        if ($concealed) { $gap.NoAddress++ } else { $gap.UsageOnly++ }
+    }
     $row.SiteType = $record.'Root Web Template'
     $row.GroupId = ConvertTo-SpoInventoryGuid -Value $record.'Group Id'
     $row.SitePrivacy = $record.'Site Privacy'
@@ -335,7 +341,7 @@ foreach ($record in $usage) {
     if (-not $row.ReportRefreshDate -or $record.'Report Period' -notin "$ActivityWindowDays","D$ActivityWindowDays" -or
         ($record.'Last Activity Date' -and -not $row.LastActivityDate) -or $row.LastActivityDate -gt $row.ReportRefreshDate) {
         $row.LastActivityDate = $null
-        $coverage = 'Partial'
+        $gap.Dates++
     }
     else {
         $row.ActivitySource = 'SharePointSiteUsageDetail'
@@ -380,7 +386,6 @@ foreach ($row in $rows) {
     if ($byUrl.ContainsKey($key)) {
         $row.IdentityStatus = 'Conflict'
         $byUrl[$key].IdentityStatus = 'Conflict'
-        $coverage = 'Partial'
     }
     $byUrl[$key] = $row
 }
@@ -394,16 +399,50 @@ if (-not $SkipDriveLookup -and !$searchSites) {
             if ($quota) { $row.StorageSource = 'DefaultDriveQuota' }
         }
         catch {
-            $coverage = 'Partial'
+            $gap.Quota++
         }
     }
 }
 
-if ($coverage -eq 'Partial') {
-    Write-Warning 'GraphCollectionIncomplete: SharePoint inventory is partial. Do not use it as a tenant-wide denominator.'
+$usageNameStatus = if ($hashedRows -gt $readableRows) { 'Concealed' } elseif ($readableRows) { 'Visible' } else { 'Unknown' }
+# A signed-in account can get hidden names because of its role, so only an
+# application run can point to the tenant's report privacy setting.
+if ($appOnly -and $usageNameStatus -eq 'Concealed') {
+    $gap.Concealed = $gap.NoAddress
+    $gap.NoAddress = 0
+}
+$gap.Conflict = @($rows | Where-Object IdentityStatus -EQ 'Conflict').Count
+$coverage = if (@($gap.Values | Where-Object { $_ }).Count) { 'Partial' } elseif ($appOnly) { 'Complete' } else { 'UsageOnly' }
+
+# Leave out what another cause already explains: sites missing from a list that
+# stopped early, and records without an address when a search replaced them.
+if ($gap.SiteList) { $gap.UsageOnly = 0 }
+if ($gap.Search) { $gap.NoAddress = 0 }
+# One warning per cause. The text after "To fix:" becomes the action in the issues log.
+$gapNotes = [ordered]@{
+    Search      = 'The usage report had no usable site IDs and addresses, so sites came from a search. It lists only sites the signed-in account can open. ' +
+        'To fix: run with an app registration that has Sites.Read.All to list every site.'
+    Concealed   = "Microsoft 365 hides names in usage reports, so $($gap.Concealed) usage record(s) could not be matched to sites. Reported owners and activity are unknown. The site list is not affected. " +
+        'To fix: if your privacy rules allow it, open Settings > Org settings > Services > Reports in the Microsoft 365 admin center, clear "Conceal user, group, and site names in all reports", then run the assessment again.'
+    NoAddress   = "$($gap.NoAddress) usage record(s) have no site address or known site ID, so their owner and activity could not be matched to a site. " +
+        'To fix: run the assessment again after the usage report refreshes. Microsoft sometimes leaves the address out.'
+    UsageOnly   = "$($gap.UsageOnly) site(s) are in the usage report but not in the site list, so their current details are unknown. " +
+        'To fix: look them up in the SharePoint admin center. The usage report can be a few days behind.'
+    Dates       = "$($gap.Dates) usage record(s) have a missing or unexpected report date or period, so their activity is unknown. " +
+        'To fix: run the assessment again after the usage report refreshes.'
+    Quota       = "Storage could not be read for $($gap.Quota) site(s). " +
+        'To fix: check that Sites.Read.All is granted and that the sites are not locked, then run the assessment again.'
+    Conflict    = "$($gap.Conflict) inventory record(s) have conflicting site IDs or addresses and were not merged. " +
+        'To fix: compare the records marked Conflict with the SharePoint admin center.'
+    Identity    = "$($gap.Identity) site(s) were returned without a usable ID or address and were left out. " +
+        'To fix: run the assessment again, then compare the number of sites with the SharePoint admin center.'
+    OtherTenant = "$($gap.OtherTenant) record(s) name another tenant and were left out. " +
+        'To fix: check that the run is connected to the right tenant.'
+}
+foreach ($cause in $gapNotes.Keys) {
+    if ($gap[$cause]) { Write-Warning "GraphCollectionIncomplete: $($gapNotes[$cause])" }
 }
 Write-Verbose "SharePoint inventory retained $($rows.Count) records. Excluded $excludedPersonal personal site records."
-$usageNameStatus = if ($hashedRows -gt $readableRows) { 'Concealed' } elseif ($readableRows) { 'Visible' } else { 'Unknown' }
 foreach ($row in $rows) {
     $row.UsageNameStatus = $usageNameStatus
     if ($usageUnsupported) { $row.ActivitySource = 'UnsupportedCloud' }

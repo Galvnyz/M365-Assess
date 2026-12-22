@@ -18,8 +18,8 @@
     Fallback path (Reports.Read.All): Uses the Reports API usage report. Note that
     the Reports API anonymizes user-identifiable information by default. To see real
     user names and UPNs with this path, a tenant admin must disable the privacy
-    setting at: Microsoft 365 Admin Center > Settings > Org Settings > Reports >
-    "Display concealed user, group, and site names in all reports".
+    setting at: Microsoft 365 admin center > Settings > Org settings > Services >
+    Reports > "Conceal user, group, and site names in all reports".
 
     Requires Microsoft.Graph.Authentication module and an active Graph connection.
     Preferred permission: User.Read.All. Fallback permission: Reports.Read.All.
@@ -191,8 +191,8 @@ if (-not $usedDirectApi) {
         Write-Warning ("Reports API data appears obfuscated (tenant privacy settings are enabled). " +
             "Owner names and UPNs are anonymized. To see real data, " +
             "a tenant admin must disable the privacy setting at: " +
-            "Microsoft 365 Admin Center > Settings > Org Settings > Reports > " +
-            "'Display concealed user, group, and site names in all reports'. " +
+            "Microsoft 365 admin center > Settings > Org settings > Services > Reports > " +
+            "'Conceal user, group, and site names in all reports'. " +
             "Alternatively, grant User.Read.All permission for the direct API path.")
     }
 
