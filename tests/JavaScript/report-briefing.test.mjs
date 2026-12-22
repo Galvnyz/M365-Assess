@@ -428,7 +428,7 @@ test('B01 — keep large priorities bounded and reveal the next checks inline', 
   assert.equal(list.querySelectorAll('.brief-evidence button').length,25);
 });
 
-test('B01 — email DNS gaps rank as one priority from every lane: second for spoofing gaps, third when minor', async t => {
+test('B01 — email DNS gaps form one priority from every lane and rank by severity, never ahead of a more severe group', async t => {
   const data = fixture();
   data.indicators = [];
   data.assessmentDecisions = null;
@@ -443,8 +443,11 @@ test('B01 — email DNS gaps rank as one priority from every lane: second for sp
     dns('DNS-DKIM-001.1','Fail','DKIM Signing',{lane:'soon'}),
     dns('DNS-DMARC-001.1','Fail','DMARC Records'),dns('DNS-MX-001.1','Pass','MX Records')];
   const major = await candidate(t,data,'#briefing',{hiddenFindings:['DNS-DMARC-001.1']});
-  assert.deepEqual(names(major.doc),['ENTRA-ENTAPP-010.1','Email authentication','CA-MFA-ADMIN-001.1']);
-  const group = major.doc.querySelectorAll('.brief-risk')[1];
+  assert.deepEqual(names(major.doc),['ENTRA-ENTAPP-010.1','CA-MFA-ADMIN-001.1','FORMS-CONFIG-001.1']);
+  major.button('Also found · Email authentication').click();
+  await major.wait(() => names(major.doc).length === 4);
+  const group = major.doc.querySelectorAll('.brief-risk')[3];
+  assert.equal(group.querySelector('.brief-rank').textContent,'04');
   assert.match(group.querySelector('.brief-expand').textContent,/2 checks/);
   assert.match(group.querySelector('.brief-reason').textContent,/Confirm which services send mail/);
   assert.doesNotMatch(group.textContent,/DMARC/);
@@ -456,18 +459,16 @@ test('B01 — email DNS gaps rank as one priority from every lane: second for sp
   assert.match(lead,/CA-MFA-ADMIN-001\.1/);
   assert.doesNotMatch(lead,/Email authentication/);
 
-  data.findings = [...others,dns('DNS-DMARC-001.1','Warning','DMARC Records'),dns('DNS-SPF-001.1','Pass','SPF Records')];
-  const minor = await candidate(t,data,'#briefing');
-  assert.equal(names(minor.doc)[2],'Email authentication');
-  assert.match(minor.doc.querySelectorAll('.brief-reason')[2].textContent,/keeps the original timing/);
+  // At equal severity it takes the place its rank earns, from any lane.
+  data.findings = [others[0],row('FORMS-CONFIG-001.1','Review'),
+    dns('DNS-DKIM-001.1','Fail','DKIM Signing',{severity:'critical'}),dns('DNS-MTASTS-001.1','Fail','MTA-STS',{severity:'critical'})];
+  const equal = await candidate(t,data,'#briefing');
+  assert.deepEqual(names(equal.doc),['Email authentication and delivery','CA-MFA-ADMIN-001.1','FORMS-CONFIG-001.1']);
+  assert.match(equal.doc.querySelectorAll('.brief-reason')[0].textContent,/2 distinct checks/);
 
-  data.findings = [...others,dns('DNS-DKIM-001.1','Fail','DKIM Signing'),dns('DNS-MTASTS-001.1','Fail','MTA-STS')];
-  const mtaSts = await candidate(t,data,'#briefing');
-  assert.equal(names(mtaSts.doc)[2],'Email authentication and delivery');
-
-  data.findings = [...others,dns('DNS-SPF-002.1','Fail','SPF Enforcement')];
-  const spf = await candidate(t,data,'#briefing');
-  assert.equal(names(spf.doc)[1],'Email authentication');
+  data.findings = [others[0],row('FORMS-CONFIG-001.1','Fail',{severity:'medium'}),dns('DNS-SPF-002.1','Fail','SPF Enforcement')];
+  const middle = await candidate(t,data,'#briefing');
+  assert.equal(names(middle.doc)[1],'Email authentication');
 
   data.findings = [dns('DNS-DKIM-001.1','Fail','DKIM Signing'),dns('DNS-MX-001.1','Warning','MX Records',{lane:'soon'})];
   const alone = await candidate(t,data,'#briefing');
@@ -571,10 +572,8 @@ test('B01 — the list grows past three only for critical groups, up to five, an
   }
   const shown = (...args) => ReportBriefing.project(ReportModel.create({...data,findings:project(...args)})).priorities;
   assert.deepEqual([0,2,3,4,5,7].map(n => shown(n).length),[3,3,3,4,5,5]);
-  // The email group holds second place, so the fourth critical group is fifth.
-  assert.equal(shown(3,true).length,3);
-  assert.equal(shown(4,true).length,5);
-  assert.equal(shown(4,true).at(-1).level,'critical');
+  // A high email group cannot take a place from a critical one.
+  assert.deepEqual([3,4].map(n => shown(n,true).map(g => g.level).join()),['critical,critical,critical','critical,critical,critical,critical']);
   assert.equal(doc.querySelectorAll('.brief-priority').length,4);
   button('Also found · Potential signs of compromise').click();
   await wait(() => doc.querySelectorAll('.brief-priority').length === 5);

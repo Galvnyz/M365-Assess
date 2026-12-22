@@ -10,6 +10,7 @@
 param([Parameter(Mandatory)][string]$Folder)
 
 $ErrorActionPreference = 'Stop'
+. "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
 . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/Invoke-SharePointReview.ps1"
 $dir = (New-Item -Path $Folder -ItemType Directory).FullName
 $inputs=(New-Item -Path "$dir/exports" -ItemType Directory).FullName
