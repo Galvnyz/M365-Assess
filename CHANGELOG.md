@@ -121,7 +121,8 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
   roadmap) adds the owner, ticket and notes. New columns follow the existing ones.
 - **No repeated lists under Details.** The license and admin role lists are gone
   from **Details → Tenant overview** when the Inventory page shows them. Lightweight
-  reports keep them until the original file is attached in Inventory.
+  reports keep them until the original file is attached in Inventory. The policy
+  list is gone too, since the **Conditional Access** page covers it.
 - **Clearer Compliance page.** The page now has two tabs. **By framework** keeps
   the framework picker, pass rate, profiles and workbook together above one table
   of families or controls. **Compare frameworks** lists every framework at once:

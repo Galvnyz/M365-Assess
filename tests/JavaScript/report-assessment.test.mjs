@@ -222,9 +222,10 @@ test('S02 S03 S04 · preserve zeroes, registration, directory and workload detai
     'admin-roles':[{RoleName:'Administrator',MemberDisplayName:'Example'}]});
   const ui=mount(t,data,{tab:'tenant'});
   for (const expected of ['Security DefaultsDisabled','SSPR registered',
-    '1 enforcing DMARC','Existing users','Total Mailboxes0','Require registration','Device configuration','Administrator',
+    '1 enforcing DMARC','Existing users','Total Mailboxes0','Device configuration','Administrator',
     'Only Entra-side']) assert.ok(ui.text().includes(expected),expected);
   assert.doesNotMatch(ui.text(),/Security Findings0/);
+  assert.doesNotMatch(ui.text(),/Require registration/,'the Conditional Access page lists policies');
   assert.match(mount(t,{}, {tab:'tenant'}).text(),/No Intune observations/);
 });
 

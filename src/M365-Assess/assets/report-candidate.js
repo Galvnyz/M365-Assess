@@ -2437,7 +2437,6 @@ function AssessmentTenant({
     ...sync
   } = hybrid || {};
   const dns = list(data.dns);
-  const ca = list(data.ca);
   const categories = new Map();
   const intune = [[/^COMPLIANCE/, 'Device compliance'], [/^DEVICE/, 'Device configuration'], [/^CONFIG/, 'Configuration profiles'], [/^APP/, 'App protection'], [/^SECURITY/, 'Security baselines'], [/^(VPN|WIFI|REMOTE)/, 'VPN and network'], [/^REMOVABLEMEDIA/, 'Removable media'], [/^(ENROLLMENT|ENROLL|INVENTORY|AUTODISC)/, 'Enrollment'], [/^(ENCRYPTION|MOBILEENCRYPT|FIPS)/, 'Encryption'], [/^(RBAC|MAA|WIPEAUDIT|UPDATE|MOBILECODE|PORTSTORAGE)/, 'Administration and updates']];
   for (const row of model.findings.filter(row => row.domain === 'Intune')) {
@@ -2491,9 +2490,6 @@ function AssessmentTenant({
       };
     }
   }
-  const states = new Map();
-  for (const row of ca) states.set(row.State || 'Unknown', (states.get(row.State || 'Unknown') || 0) + 1);
-  const caNote = [...states].map(([name, n]) => n + ' ' + name).join(' · ');
   const dnsNote = dns.length ? [dns.filter(r => r.SPF && !r.SPF.includes('Not')).length + ' SPF records', dns.filter(r => r.DKIMStatus === 'OK').length + ' DKIM OK', dns.filter(r => ['reject', 'quarantine'].includes(r.DMARCPolicy)).length + ' enforcing DMARC'].join(' · ') : '';
   return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
     className: "tenant-pair"
@@ -2574,9 +2570,9 @@ function AssessmentTenant({
       IsSsprCapable: 'SSPR capable',
       IsPasswordlessCapable: 'Passwordless capable'
     }
-  }))), ['licenses', 'privileged-roles', 'ca-policies', 'email-auth'].some(show) && /*#__PURE__*/React.createElement("div", {
+  }))), ['licenses', 'privileged-roles', 'email-auth'].some(show) && /*#__PURE__*/React.createElement("div", {
     className: "flex tenant-heading"
-  }, /*#__PURE__*/React.createElement("h2", null, "Directory and policies"), sections?.pages.inventory && /*#__PURE__*/React.createElement("button", {
+  }, /*#__PURE__*/React.createElement("h2", null, "Directory and email"), sections?.pages.inventory && /*#__PURE__*/React.createElement("button", {
     className: "shell-link",
     onClick: () => navigate('inventory')
   }, "Browse the full inventory →")), show('licenses') && /*#__PURE__*/React.createElement(TenantInventory, {
@@ -2596,17 +2592,6 @@ function AssessmentTenant({
       MemberDisplayName: 'Member'
     },
     note: link('04-Admin-Roles.csv')
-  }), show('ca-policies') && /*#__PURE__*/React.createElement(TenantInventory, {
-    title: "Conditional Access policies",
-    rows: ca,
-    columns: {
-      DisplayName: 'Policy',
-      State: 'State'
-    },
-    note: /*#__PURE__*/React.createElement(React.Fragment, null, caNote, " ", sections?.pages['conditional-access'] && /*#__PURE__*/React.createElement("button", {
-      className: "shell-link",
-      onClick: () => navigate('conditional-access')
-    }, "Review coverage and overlaps →"), " ", link('05-Conditional-Access.csv'))
   }), show('email-auth') && /*#__PURE__*/React.createElement(TenantInventory, {
     title: "Email authentication",
     rows: dns,
