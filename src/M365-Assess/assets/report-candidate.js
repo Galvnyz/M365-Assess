@@ -714,7 +714,15 @@ const iconPaths = {
   browser: 'M3 4h18v16H3zM3 9h18M6 6.5h.1m3 0h.1',
   devices: 'M12 17H3V4h17v4M9 17v3m-3 0h6m3-9h7v10h-7z',
   sync: 'M3 10a9 9 0 0 1 16-4l2 3m0-6v6h-6m6 5a9 9 0 0 1-16 4l-2-3m0 6v-6h6',
-  minus: 'M5 12h14'
+  minus: 'M5 12h14',
+  key: 'M12 15.5a4.5 4.5 0 1 1-9 0 4.5 4.5 0 0 1 9 0M10.7 12.3 20 3m-4 4 3 3',
+  apps: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM17 14v6m-3-3h6',
+  mail: 'M3 5h18v14H3zM3 7l9 6 9-6',
+  globe: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M2 12h20M12 2q8 10 0 20-8-10 0-20',
+  records: 'M9 4H5v17h14V4h-4M9 2.5h6v4H9zM8.5 11h7m-7 4h7',
+  folder: 'M3 5h6l2 3h10v11H3z',
+  chart: 'M4 3v17h17M8.5 16v-4m4.5 4V7m4.5 9v-6',
+  cloud: 'M7 19a5 5 0 0 1-.5-10 6 6 0 0 1 11.3 1.5A4.3 4.3 0 0 1 17.5 19z'
 };
 function ShellIcon({
   name,
@@ -10334,21 +10342,7 @@ function ExplorePage(props) {
   const pageLink = (row, tab) => openFinding(row.instanceId, tab, ids);
   const selected = scoped ? new Set(route.ids) : null;
   const hidden = selected ? [...selected].filter(id => model.get(id)?.hidden) : [];
-  const areaRows = key => Array.from(groups[key]).map(value => {
-    const matches = entries.filter(e => e.values[key].includes(value) && (!selected || selected.has(e.row.instanceId)));
-    const measured = ReportModel.summarize(matches.map(r => r.row));
-    return /*#__PURE__*/React.createElement("button", {
-      key: value,
-      className: "card",
-      onClick: () => change({
-        section: 'findings',
-        filters: {
-          [key]: [value]
-        },
-        query: ''
-      })
-    }, /*#__PURE__*/React.createElement("strong", null, name(key, value)), /*#__PURE__*/React.createElement("span", null, matches.length, " findings · ", measured.open, " open"), /*#__PURE__*/React.createElement("small", null, measured.observed.denominator ? measured.observed.percent + '% passing' : 'No measured checks'));
-  });
+  const grouped = useMemo(() => selected ? entries.filter(e => selected.has(e.row.instanceId)) : entries, [entries, route.ids]);
   const section = route.section || 'findings';
   return /*#__PURE__*/React.createElement("section", {
     className: "ex-page"
@@ -10384,9 +10378,20 @@ function ExplorePage(props) {
     onClick: () => change({
       section: key
     })
-  }, label))), section !== 'findings' ? /*#__PURE__*/React.createElement("div", {
-    className: "ex-summary"
-  }, groups[section]?.size ? areaRows(section) : /*#__PURE__*/React.createElement("p", null, "No ", section, " groups for the collected checks.")) : /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+  }, label))), section !== 'findings' ? /*#__PURE__*/React.createElement(ExploreAreaGrid, {
+    model,
+    section,
+    scoped,
+    openFinding,
+    entries: grouped,
+    choose: value => change({
+      section: 'findings',
+      filters: {
+        [section]: [value]
+      },
+      query: ''
+    })
+  }) : /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
     className: "ex-toolbar"
   }, /*#__PURE__*/React.createElement("input", {
     type: "search",
@@ -10556,6 +10561,232 @@ function ExplorePage(props) {
   }, "Next")))));
 }
 reportViews.explore = ExplorePage;
+
+// Findings grouped by security area or domain. The verdicts come from the same
+// rules as the Briefing (ptDeriveTile), so an area never reads differently here.
+const ExploreAreas = (() => {
+  const areas = {
+    signin: {
+      icon: 'key',
+      about: 'MFA, risk policies and older sign-in methods'
+    },
+    admin: {
+      icon: 'shield',
+      about: 'Admin MFA, privileged roles and emergency accounts'
+    },
+    apps: {
+      icon: 'apps',
+      about: 'App permissions and who can approve them'
+    },
+    email: {
+      icon: 'mail',
+      about: 'SPF, DKIM, DMARC, forwarding and phishing protection'
+    },
+    external: {
+      icon: 'globe',
+      about: 'Guests, SharePoint sharing and Teams external access'
+    },
+    devices: {
+      icon: 'devices',
+      about: 'Compliance policies, enrollment and device join'
+    },
+    audit: {
+      icon: 'records',
+      about: 'Mailbox and unified audit logging'
+    }
+  };
+  const domains = {
+    'Conditional Access': 'choice',
+    'Enterprise Apps': 'apps',
+    'Entra ID': 'person',
+    'Exchange Online': 'mail',
+    Intune: 'devices',
+    Defender: 'shield',
+    'SharePoint & OneDrive': 'folder',
+    Teams: 'groups',
+    'Purview / Compliance': 'records',
+    'Power BI': 'chart',
+    'Power Platform': 'bolt',
+    Forms: 'records',
+    'Active Directory': 'building',
+    Azure: 'cloud',
+    'SOC 2': 'checkCircle',
+    'Value Opportunity': 'chart'
+  };
+  const states = {
+    bad: 'warning',
+    warn: 'warning',
+    partial: 'partial',
+    missing: 'ban',
+    na: 'minus',
+    good: 'checkCircle'
+  };
+  const order = Object.keys(states);
+  // Information-only results are listed apart from reviews, because nobody has to act on them.
+  const results = [['Pass', 'pass', c => c.Pass], ['Fail', 'fail', c => c.Fail], ['Warning', 'warn', c => c.Warning], ['Needs review', 'review', c => c.Review], ['Info', 'info', c => c.Info], ['Not measured', 'unmeasured', (c, all) => all.unassessed + all.other]];
+  const severity = tile => PT_SEV_RANK[tile.top?.severity] ?? 9;
+
+  // A selection opened from another page covers only some checks, so tenant-wide
+  // figures and areas without a selected check are left out.
+  function project(model, entries, key, scoped) {
+    const collected = !!model.data.collection?.collectors?.length;
+    const names = [...new Set(entries.flatMap(e => e.values[key]))];
+    const defs = key === 'area' ? PT_TILE_DEFS.filter(def => !scoped || names.includes(def.id)) : names.map(name => ({
+      id: name,
+      label: name,
+      prefixes: ['']
+    }));
+    const tiles = defs.map(def => {
+      const rows = entries.filter(e => e.values[key].includes(def.id)).map(e => e.row);
+      const sections = !collected && rows.length ? [] : def.sections || [...new Set(rows.map(row => row.section).filter(Boolean))];
+      const tile = ptDeriveTile({
+        ...def,
+        sections,
+        metric: scoped ? null : def.metric
+      }, {
+        ...model.data,
+        findings: rows
+      });
+      const measured = ReportModel.summarize(rows);
+      const {
+        open,
+        observed
+      } = measured;
+      return {
+        ...tile,
+        open,
+        observed,
+        top: tile.gaps.find(row => row.actionable),
+        ids: rows.map(row => row.instanceId),
+        parts: results.map(([label, id, count]) => ({
+          label,
+          id,
+          count: count(measured.counts, measured)
+        })).filter(part => part.count),
+        icon: (key === 'area' ? areas[def.id]?.icon : domains[def.id]) || 'folder',
+        about: key === 'area' ? areas[def.id]?.about : null
+      };
+    });
+    // Nothing to show when no area holds a result.
+    return tiles.some(tile => tile.total) ? tiles.sort((a, b) => order.indexOf(a.state) - order.indexOf(b.state) || severity(a) - severity(b) || b.open - a.open || a.label.localeCompare(b.label)) : [];
+  }
+  function notes(tile) {
+    if (!tile.total) return [];
+    return [tile.missingSections.length && tile.missingSections.join(' and ') + ' not run', tile.incomplete.length && tile.incomplete.length + (tile.incomplete.length === 1 ? ' source' : ' sources') + ' incomplete'].filter(Boolean);
+  }
+  return {
+    project,
+    notes,
+    states,
+    order
+  };
+})();
+function ExploreAreaCard({
+  tile,
+  select,
+  openFinding
+}) {
+  const {
+    parts,
+    observed,
+    metric,
+    top
+  } = tile;
+  const notes = ExploreAreas.notes(tile);
+  return /*#__PURE__*/React.createElement("article", {
+    className: "card area-card",
+    "data-state": tile.state
+  }, /*#__PURE__*/React.createElement("header", null, /*#__PURE__*/React.createElement("span", {
+    className: "area-icon"
+  }, /*#__PURE__*/React.createElement(ShellIcon, {
+    name: tile.icon,
+    size: 22
+  })), /*#__PURE__*/React.createElement("h2", null, tile.total ? /*#__PURE__*/React.createElement("button", {
+    className: "area-open",
+    onClick: select
+  }, tile.label) : tile.label), /*#__PURE__*/React.createElement("span", {
+    className: "area-state"
+  }, /*#__PURE__*/React.createElement(ShellIcon, {
+    name: ExploreAreas.states[tile.state],
+    size: 15
+  }), tile.verdict)), tile.about && /*#__PURE__*/React.createElement("p", {
+    className: "area-about"
+  }, tile.about), tile.reason && /*#__PURE__*/React.createElement("p", null, tile.reason), tile.total > 0 && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+    className: "area-score"
+  }, observed.denominator > 0 && /*#__PURE__*/React.createElement("span", null, /*#__PURE__*/React.createElement("strong", null, observed.percent, "%"), " passing"), /*#__PURE__*/React.createElement("span", null, tile.open ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("b", null, tile.open), " open of ", tile.total) : tile.total + (tile.total === 1 ? ' finding' : ' findings') + ', none open')), /*#__PURE__*/React.createElement("div", {
+    className: "area-bar",
+    "aria-hidden": "true"
+  }, parts.map(({
+    id,
+    count
+  }) => /*#__PURE__*/React.createElement("span", {
+    key: id,
+    "data-part": id,
+    style: {
+      flexGrow: count
+    }
+  }))), /*#__PURE__*/React.createElement("ul", {
+    className: "area-legend"
+  }, parts.map(({
+    label,
+    id,
+    count
+  }) => /*#__PURE__*/React.createElement("li", {
+    key: id,
+    "data-part": id
+  }, /*#__PURE__*/React.createElement("b", null, count), " ", label)))), metric && /*#__PURE__*/React.createElement("p", {
+    className: "area-metric"
+  }, /*#__PURE__*/React.createElement("b", {
+    "data-bad": metric.bad || undefined
+  }, metric.value), " ", metric.unit), top && /*#__PURE__*/React.createElement("button", {
+    className: "area-top",
+    onClick: () => openFinding(top.instanceId, 'finding', tile.ids)
+  }, /*#__PURE__*/React.createElement("span", null, "Top issue", top.severity && /*#__PURE__*/React.createElement(React.Fragment, null, " · ", /*#__PURE__*/React.createElement("b", {
+    "data-severity": top.severity
+  }, top.severity))), /*#__PURE__*/React.createElement("span", null, top.setting || top.checkId), /*#__PURE__*/React.createElement(ShellIcon, {
+    name: "forward",
+    size: 16
+  })), (tile.total > 0 || notes.length > 0) && /*#__PURE__*/React.createElement("footer", null, /*#__PURE__*/React.createElement("span", null, notes.join(' · ')), tile.total > 0 && /*#__PURE__*/React.createElement("span", {
+    className: "area-more",
+    "aria-hidden": "true"
+  }, "View findings ", /*#__PURE__*/React.createElement(ShellIcon, {
+    name: "forward",
+    size: 15
+  }))));
+}
+function ExploreAreaGrid({
+  model,
+  entries,
+  section,
+  scoped,
+  choose,
+  openFinding
+}) {
+  const tiles = useMemo(() => ExploreAreas.project(model, entries, section, scoped), [model, entries, section, scoped]);
+  if (!tiles.length) return /*#__PURE__*/React.createElement("p", null, "No ", section, " groups for the collected checks.");
+  const tally = ExploreAreas.order.map(state => tiles.filter(tile => tile.state === state)).filter(list => list.length);
+  return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("ul", {
+    className: "area-tally",
+    "aria-label": section === 'area' ? 'Security areas by status' : 'Domains by status'
+  }, tally.map(list => /*#__PURE__*/React.createElement("li", {
+    key: list[0].state,
+    "data-state": list[0].state
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "area-state"
+  }, /*#__PURE__*/React.createElement(ShellIcon, {
+    name: ExploreAreas.states[list[0].state],
+    size: 16
+  }), /*#__PURE__*/React.createElement("b", null, list.length), " ", list[0].verdict))), /*#__PURE__*/React.createElement("li", {
+    className: "muted"
+  }, "Most urgent first")), /*#__PURE__*/React.createElement("div", {
+    className: "area-grid"
+  }, tiles.map(tile => /*#__PURE__*/React.createElement(ExploreAreaCard, {
+    key: tile.id,
+    tile: tile,
+    select: () => choose(tile.id),
+    openFinding: openFinding
+  }))));
+}
 
 // An exposure joins facts from several collectors into one statement a reader
 // can act on. Each rule needs every fact it names: a missing source lowers the
