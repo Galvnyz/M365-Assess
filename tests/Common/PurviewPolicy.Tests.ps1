@@ -152,3 +152,46 @@ Describe 'Purview policy enforcement across collectors' {
         (Get-SocPolicyChecks)['C-06'] | Should -Be 'Pass'
     }
 }
+
+Describe 'Get-PurviewCommandGap (#1291)' {
+    BeforeAll {
+        . "$PSScriptRoot/../../src/M365-Assess/Common/PurviewPolicy.ps1"
+        . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
+        $script:query = @{ Command = 'Get-RetentionCompliancePolicy'; Role = 'View-Only Retention Management' }
+        function Get-ConnectionInformation { }
+    }
+
+    It 'asks for a role, not a connection, when Purview is connected without the command' {
+        Mock Get-ConnectionInformation { [PSCustomObject]@{ State = 'Connected'; IsEopSession = $true } }
+        $gap = Get-PurviewCommandGap @query
+        $gap.Reason | Should -Match 'Purview is connected, but the signed-in identity has no role'
+        $gap.Remediation | Should -Match 'Global Reader.*View-Only Retention Management'
+        $gap.Remediation | Should -Not -Match 'Connect-Service'
+        Get-RecommendedAction -ErrorMessage $gap.Reason | Should -Match 'Check Purview roles'
+    }
+
+    It 'asks for a connection when <Case>' -ForEach @(
+        @{ Case = 'no session is open'; Session = @() }
+        @{ Case = 'only Exchange Online is connected'; Session = @([PSCustomObject]@{ State = 'Connected'; IsEopSession = $false }) }
+        @{ Case = 'the Purview session is broken'; Session = @([PSCustomObject]@{ State = 'Broken'; IsEopSession = $true }) }
+    ) {
+        $script:session = $Session
+        Mock Get-ConnectionInformation { $script:session }
+        $gap = Get-PurviewCommandGap @query
+        $gap.Reason | Should -Match '^Not connected'
+        $gap.Remediation | Should -Match 'Connect-Service -Service Purview'
+        Get-RecommendedAction -ErrorMessage $gap.Reason | Should -Match 'Connect to the required service'
+    }
+
+    It 'asks for a connection when the Exchange module is not loaded' {
+        Mock Get-ConnectionInformation { throw 'not recognized' }
+        (Get-PurviewCommandGap @query).Reason | Should -Match '^Not connected'
+    }
+
+    It 'reports the error when the command exists but failed' {
+        function Get-RetentionCompliancePolicy { }
+        $gap = Get-PurviewCommandGap @query -ErrorMessage 'Server side error'
+        $gap.Reason | Should -Be 'Get-RetentionCompliancePolicy failed: Server side error'
+        $gap.Remediation | Should -Not -Match 'Connect|role'
+    }
+}
