@@ -248,7 +248,7 @@ function BriefExposure({item, named, openFinding, navigate}) {
           {step.text} <ShellIcon name="forward" size={14}/></button> : step.text}
       </li>)}
     </ol>
-    {item.note && <p className="muted">{item.certainty}: {item.note}</p>}
+    {item.note && <p className="muted">{item.note}</p>}
     {item.who.length > 0 && <p><strong>{item.whoLabel} ({item.who.length}):</strong> {names.join(', ')}
       {item.who.length > shown && <>{' '}<button className="shell-link" aria-expanded={all} onClick={() => setAll(!all)}>
         {all ? 'Show fewer' : 'and ' + (item.who.length - shown) + ' more'}</button></>}</p>}
