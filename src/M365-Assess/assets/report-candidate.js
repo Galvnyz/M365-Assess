@@ -10872,7 +10872,7 @@ function BriefExposure({
     size: 14
   })) : step.text))), item.note && /*#__PURE__*/React.createElement("p", {
     className: "muted"
-  }, item.certainty, ": ", item.note), item.who.length > 0 && /*#__PURE__*/React.createElement("p", null, /*#__PURE__*/React.createElement("strong", null, item.whoLabel, " (", item.who.length, "):"), " ", names.join(', '), item.who.length > shown && /*#__PURE__*/React.createElement(React.Fragment, null, ' ', /*#__PURE__*/React.createElement("button", {
+  }, item.note), item.who.length > 0 && /*#__PURE__*/React.createElement("p", null, /*#__PURE__*/React.createElement("strong", null, item.whoLabel, " (", item.who.length, "):"), " ", names.join(', '), item.who.length > shown && /*#__PURE__*/React.createElement(React.Fragment, null, ' ', /*#__PURE__*/React.createElement("button", {
     className: "shell-link",
     "aria-expanded": all,
     onClick: () => setAll(!all)
