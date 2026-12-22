@@ -112,6 +112,10 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ### Fixed
 
+- **The report header keeps one row whenever it fits.** A white label report with a
+  long company name moved its tabs to a second row on screens that had room for
+  them. The header now measures the name, logo, tabs and tools: it tightens the
+  spacing and drops tool labels first, and stacks the tabs only when they cannot fit.
 - **Large and extra large text no longer split words in the report header.** Page
   names, Search and Export could break mid-word on wide screens. The page names now
   move to their own row when the text needs the room, and the default Findings
