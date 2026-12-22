@@ -159,19 +159,35 @@ function Get-MfaUse {
         return New-FeatureUse -Result 'Partly set up' -Evidence 'Conditional Access requires MFA for administrators, not for all users.' -CheckId 'CA-MFA-ALL-001', 'CA-MFA-ADMIN-001'
     }
 
-    # No policy asks for MFA. Registered methods show whether people use it anyway,
-    # for example through per-user MFA or another identity provider.
+    # Both checks look for policies that reach all users or administrators. A policy for
+    # chosen users, groups or risky sign-ins fails them, and still asks for MFA.
+    $policies = Get-FeatureTable -Tables $Tables -FileName '05-Conditional-Access.csv'
+    $asking = @(foreach ($policy in $policies.Rows) {
+        if ($policy.State -ne 'enabled' -or -not $policy.PolicyDetails) { continue }
+        $detail = $policy.PolicyDetails | ConvertFrom-Json -ErrorAction Ignore
+        if ($detail.controls -contains 'mfa' -or $detail.strength) { $policy }
+    }).Count
+    if ($asking) {
+        $counted = if ($asking -eq 1) { '1 policy asks' } else { "$asking policies ask" }
+        return New-FeatureUse -Result 'Partly set up' -Evidence "$counted for MFA, but not every user and sign-in is covered." -CheckId 'CA-MFA-ALL-001', 'CA-MFA-ADMIN-001' -Source $policies.FileName
+    }
+    # Without the full list of policies, the checks only rule out the wide ones.
+    $none = if ($policies.Complete) { 'no policy requires MFA' } else { 'no policy requires MFA for all users' }
+
+    # Registered methods show whether people use MFA anyway, for example through
+    # per-user MFA or another identity provider.
     $table = Get-FeatureTable -Tables $Tables -FileName '03-MFA-Report.csv'
     $accounts = @($table.Rows | Where-Object { $_.MfaScope -ne 'Excluded' -and $_.IsMfaRegistered -in 'True', 'False' })
     $registered = @($accounts | Where-Object IsMfaRegistered -eq 'True').Count
     $found = @{ CheckId = 'CA-MFA-ALL-001'; Source = $table.FileName }
     if ($registered) {
-        return New-FeatureUse -Result 'Partly set up' -Evidence "$registered of $($accounts.Count) accounts have registered an MFA method, but no policy requires MFA." @found
+        return New-FeatureUse -Result 'Partly set up' -Evidence "$registered of $($accounts.Count) accounts have registered an MFA method, but $none." @found
     }
-    if ($accounts.Count -and $table.Complete) {
+    if ($accounts.Count -and $table.Complete -and $policies.Complete) {
         return New-FeatureUse -Result 'Not in use' -Evidence "No policy requires MFA, and none of $($accounts.Count) accounts has registered a method." @found
     }
-    New-FeatureUse -Result 'Not verified' -Evidence 'No policy requires MFA. MFA registration was not collected, so MFA could still be on per user.' -CheckId 'CA-MFA-ALL-001'
+    $missing = if ($accounts.Count -and $table.Complete) { 'The other policies were' } else { 'MFA registration was' }
+    New-FeatureUse -Result 'Not verified' -Evidence "$($none.Substring(0, 1).ToUpper())$($none.Substring(1)). $missing not collected, so some people could still use it." -CheckId 'CA-MFA-ALL-001'
 }
 
 function Get-PimUse {
@@ -279,6 +295,21 @@ function Get-IntuneUse {
     New-FeatureUse -Result 'Not in use' -Evidence 'No device is enrolled.' -Source $devices.FileName
 }
 
+function Get-DefenderPolicyReach {
+    # Who a policy covers, from the label its rows carry, such as
+    # "Policy A; applies to 1 user(s), 6 domain(s)" (Get-DefenderPolicyLabel).
+    # A recipient has to match every kind of condition, so one user and six domains
+    # cover that user at most.
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][string]$Label)
+    if ($Label -like '*; assignment not verified') { return 'Unknown' }
+    $scope = if ($Label -match '; applies to (?<scope>[^;]+)$') { $Matches.scope } else { '' }
+    if ($scope -like '*user(s)*') { return 'Users' }
+    if ($scope -like '*group(s)*') { return 'Groups' }
+    'Wide'
+}
+
 function Get-DefenderPolicyUse {
     # Safe Links and Safe Attachments: one row per setting, named "Setting (policy)".
     [CmdletBinding()]
@@ -299,15 +330,16 @@ function Get-DefenderPolicyUse {
         if (-not $custom.ContainsKey($policy)) { $custom[$policy] = $true }
         if ($setting -eq 'Policy Enabled' -and $row.CurrentValue -eq 'False') { $custom[$policy] = $false }
     }
-    $applied = @($custom.Keys | Where-Object { $custom[$_] -and $_ -notlike '*; assignment not verified' }).Count
-    $uncertain = @($custom.Keys | Where-Object { $custom[$_] -and $_ -like '*; assignment not verified' }).Count
+    $reach = @($custom.Keys | Where-Object { $custom[$_] } | ForEach-Object { Get-DefenderPolicyReach -Label $_ })
     $found = @{ CheckId = $CheckId }
-    if ($preset) { return New-FeatureUse -Result 'In use' -Evidence "The $preset preset security policy is on." @found }
-    if ($applied) {
-        $evidence = if ($applied -eq 1) { '1 custom policy applies to recipients.' } else { "$applied custom policies apply to recipients." }
-        return New-FeatureUse -Result 'In use' -Evidence $evidence @found
+    if ($preset) { return New-FeatureUse -Result 'In use' -Evidence "The $preset preset security policy is on. Who it covers was not checked." @found }
+    if ($reach -contains 'Wide') { return New-FeatureUse -Result 'In use' -Evidence 'A custom policy applies to whole domains.' @found }
+    if ($reach -contains 'Groups') { return New-FeatureUse -Result 'In use' -Evidence 'A custom policy applies to chosen groups. Who is in them was not checked.' @found }
+    if ($reach -contains 'Users') {
+        $rest = if ($builtIn) { " Everyone else has only Microsoft's built-in protection." } else { '' }
+        return New-FeatureUse -Result 'Partly set up' -Evidence "A custom policy applies, but only to users chosen by name.$rest" @found
     }
-    if ($uncertain) { return New-FeatureUse -Result 'Not verified' -Evidence 'A custom policy exists, but who it applies to could not be read.' @found }
+    if ($reach -contains 'Unknown') { return New-FeatureUse -Result 'Not verified' -Evidence 'A custom policy exists, but who it applies to could not be read.' @found }
     if ($builtIn) { return New-FeatureUse -Result 'Partly set up' -Evidence "Only Microsoft's built-in protection applies. No preset or custom policy is on." @found }
     if ($unassigned -or $custom.Count) { return New-FeatureUse -Result 'Not in use' -Evidence 'Policies exist, but none is on for any recipient.' @found }
     if ($rows | Where-Object CurrentValue -eq 'None configured') { return New-FeatureUse -Result 'Not in use' -Evidence 'The tenant has no policy.' @found }
@@ -324,7 +356,7 @@ function Get-AntiPhishingUse {
     $policies = @{}
     foreach ($row in Get-FeatureCheckRow -Checks $Checks -CheckId $id) {
         if ($row.CurrentValue -match '^Managed by (?<tier>\w+) preset') {
-            return New-FeatureUse -Result 'In use' -Evidence "The $($Matches.tier) preset security policy is on." -CheckId $id
+            return New-FeatureUse -Result 'In use' -Evidence "The $($Matches.tier) preset security policy is on. Who it covers was not checked." -CheckId $id
         }
         if ($row.Setting -notmatch '^(Mailbox Intelligence|Targeted User|Targeted Domain) Protection \((?<policy>.+)\)$') { continue }
         $policy = $Matches.policy
@@ -333,7 +365,14 @@ function Get-AntiPhishingUse {
     }
     if (-not $policies.Count) { return New-FeatureUse -Result 'Not verified' -Evidence 'Impersonation protection settings were not collected.' -CheckId $id }
     $most = ($policies.Values | Measure-Object -Maximum).Maximum
-    if ($most -eq 3) { return New-FeatureUse -Result 'In use' -Evidence 'A policy protects users, domains and mailboxes against impersonation.' -CheckId $id }
+    if ($most -eq 3) {
+        $text = 'A policy protects users, domains and mailboxes against impersonation'
+        $reach = @($policies.Keys | Where-Object { $policies[$_] -eq 3 } | ForEach-Object { Get-DefenderPolicyReach -Label $_ })
+        if ($reach -contains 'Wide') { return New-FeatureUse -Result 'In use' -Evidence "$text." -CheckId $id }
+        if ($reach -contains 'Groups') { return New-FeatureUse -Result 'In use' -Evidence "$text. It applies to chosen groups, and who is in them was not checked." -CheckId $id }
+        if ($reach -contains 'Users') { return New-FeatureUse -Result 'Partly set up' -Evidence "$text, but only for users chosen by name." -CheckId $id }
+        return New-FeatureUse -Result 'Not verified' -Evidence "$text, but who it applies to could not be read." -CheckId $id
+    }
     if ($most) { return New-FeatureUse -Result 'Partly set up' -Evidence "Impersonation protection is partly on: $most of 3 settings." -CheckId $id }
     New-FeatureUse -Result 'Not in use' -Evidence 'Impersonation protection is off in every policy.' -CheckId $id
 }

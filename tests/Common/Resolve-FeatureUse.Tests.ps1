@@ -19,11 +19,20 @@ BeforeDiscovery {
         @{ Feature = 'mfa-enforcement'; Because = 'security defaults are on'; Expected = 'In use'; Checks = @((& $row 'CA-MFA-ALL-001' 'Fail'), (& $row 'ENTRA-SECDEFAULT-001' 'Pass')) }
         @{ Feature = 'mfa-enforcement'; Because = 'a policy covers part of the tenant'; Expected = 'Partly set up'; Checks = @(& $row 'CA-MFA-ALL-001' 'Review') }
         @{ Feature = 'mfa-enforcement'; Because = 'only administrators are covered'; Expected = 'Partly set up'; Checks = @((& $row 'CA-MFA-ALL-001' 'Fail'), (& $row 'CA-MFA-ADMIN-001' 'Pass')) }
-        @{ Feature = 'mfa-enforcement'; Because = 'people registered a method without a policy'; Expected = 'Partly set up'; Text = '2 of 3 accounts have registered an MFA method, but no policy requires MFA.'
+        @{ Feature = 'mfa-enforcement'; Because = 'people registered a method without a policy'; Expected = 'Partly set up'; Text = '2 of 3 accounts have registered an MFA method, but no policy requires MFA for all users.'
             Checks = @(& $row 'CA-MFA-ALL-001' 'Fail')
             Files = @{ '03-MFA-Report.csv' = @(@{ IsMfaRegistered = 'True'; MfaScope = 'Counted' }, @{ IsMfaRegistered = 'True'; MfaScope = 'Counted' }, @{ IsMfaRegistered = 'False'; MfaScope = 'Counted' }, @{ IsMfaRegistered = 'True'; MfaScope = 'Excluded' }) } }
         @{ Feature = 'mfa-enforcement'; Because = 'no policy and nobody registered'; Expected = 'Not in use'
+            Checks = @(& $row 'CA-MFA-ALL-001' 'Fail'); Files = @{ '03-MFA-Report.csv' = @(@{ IsMfaRegistered = 'False' }); '05-Conditional-Access.csv' = @() } }
+        @{ Feature = 'mfa-enforcement'; Because = 'nobody registered, but the policies were not read'; Expected = 'Not verified'
             Checks = @(& $row 'CA-MFA-ALL-001' 'Fail'); Files = @{ '03-MFA-Report.csv' = @(@{ IsMfaRegistered = 'False' }) } }
+        @{ Feature = 'mfa-enforcement'; Because = 'policies ask some users for MFA'; Expected = 'Partly set up'; Text = '2 policies ask for MFA, but not every user and sign-in is covered.'
+            Checks = @((& $row 'CA-MFA-ALL-001' 'Fail'), (& $row 'CA-MFA-ADMIN-001' 'Fail'))
+            Files = @{ '03-MFA-Report.csv' = @(@{ IsMfaRegistered = 'True' }); '05-Conditional-Access.csv' = @(
+                @{ State = 'enabled'; PolicyDetails = '{"controls":["mfa"],"strength":null}' }
+                @{ State = 'enabled'; PolicyDetails = '{"controls":[],"strength":"Strength A"}' }
+                @{ State = 'enabled'; PolicyDetails = '{"controls":["block"],"strength":null}' }
+                @{ State = 'enabledForReportingButNotEnforced'; PolicyDetails = '{"controls":["mfa"],"strength":null}' }) } }
         @{ Feature = 'mfa-enforcement'; Because = 'registration was not collected'; Expected = 'Not verified'; Checks = @(& $row 'CA-MFA-ALL-001' 'Fail') }
         @{ Feature = 'mfa-enforcement'; Because = 'policies were not collected'; Expected = 'Not verified'; Checks = @(& $row 'CA-MFA-ALL-001' 'Unknown') }
 
@@ -65,10 +74,17 @@ BeforeDiscovery {
         @{ Feature = 'device-management'; Because = 'devices were not collected'; Expected = 'Not verified'; Files = @{ '14-Compliance-Policies.csv' = @(@{ Id = 1 }) } }
 
         # Defender for Office 365
-        @{ Feature = 'defender-safe-links'; Because = 'a preset manages it'; Expected = 'In use'; Text = 'The Standard preset security policy is on.'
+        @{ Feature = 'defender-safe-links'; Because = 'a preset manages it'; Expected = 'In use'; Text = 'The Standard preset security policy is on. Who it covers was not checked.'
             Checks = @(& $row 'DEFENDER-SAFELINKS-001' 'Pass' 'Managed by Standard preset security policy' 'Safe Links Policy (Standard Preset Security Policy123)') }
         @{ Feature = 'defender-safe-links'; Because = 'a custom policy applies, even with weak settings'; Expected = 'In use'
             Checks = @(& $row 'DEFENDER-SAFELINKS-001' 'Fail' 'False' 'Real-time URL Scanning (Policy A)') }
+        @{ Feature = 'defender-safe-links'; Because = 'a custom policy covers whole domains'; Expected = 'In use'; Text = 'A custom policy applies to whole domains.'
+            Checks = @((& $row 'DEFENDER-SAFELINKS-001' 'Pass' 'True' 'Real-time URL Scanning (Policy A; applies to 1 user(s))'), (& $row 'DEFENDER-SAFELINKS-001' 'Pass' 'True' 'Real-time URL Scanning (Policy B; applies to 2 domain(s))')) }
+        @{ Feature = 'defender-safe-links'; Because = 'a custom policy covers groups'; Expected = 'In use'; Text = 'A custom policy applies to chosen groups. Who is in them was not checked.'
+            Checks = @(& $row 'DEFENDER-SAFELINKS-001' 'Pass' 'True' 'Real-time URL Scanning (Policy A; applies to 1 group(s), 2 domain(s))') }
+        @{ Feature = 'defender-safe-links'; Because = 'the user condition narrows the domains'; Expected = 'Partly set up'
+            Text = "A custom policy applies, but only to users chosen by name. Everyone else has only Microsoft's built-in protection."
+            Checks = @((& $row 'DEFENDER-SAFELINKS-001' 'Pass' 'True' 'Real-time URL Scanning (Policy A; applies to 1 user(s), 6 domain(s))'), (& $row 'DEFENDER-SAFELINKS-001' 'Pass' 'True' 'Real-time URL Scanning (Built-In Protection Policy)')) }
         @{ Feature = 'defender-safe-links'; Because = 'only built-in protection applies'; Expected = 'Partly set up'
             Checks = @(& $row 'DEFENDER-SAFELINKS-001' 'Pass' 'True' 'Real-time URL Scanning (Built-In Protection Policy)') }
         @{ Feature = 'defender-safe-links'; Because = 'the tenant has no policy'; Expected = 'Not in use'; Checks = @(& $row 'DEFENDER-SAFELINKS-001' 'Fail' 'None configured' 'Safe Links Policies') }
@@ -79,6 +95,10 @@ BeforeDiscovery {
         @{ Feature = 'defender-safe-attachments'; Because = 'policies were not collected'; Expected = 'Not verified' }
         @{ Feature = 'defender-antiphishing'; Because = 'one policy has all impersonation settings'; Expected = 'In use'
             Checks = @('Mailbox Intelligence Protection', 'Targeted User Protection', 'Targeted Domain Protection' | ForEach-Object { & $row 'DEFENDER-ANTIPHISH-001' 'Pass' 'True' "$_ (Policy A)" }) }
+        @{ Feature = 'defender-antiphishing'; Because = 'the policy names a few users'; Expected = 'Partly set up'; Text = 'A policy protects users, domains and mailboxes against impersonation, but only for users chosen by name.'
+            Checks = @('Mailbox Intelligence Protection', 'Targeted User Protection', 'Targeted Domain Protection' | ForEach-Object { & $row 'DEFENDER-ANTIPHISH-001' 'Pass' 'True' "$_ (Policy A; applies to 3 user(s))" }) }
+        @{ Feature = 'defender-antiphishing'; Because = 'the assignment could not be read'; Expected = 'Not verified'
+            Checks = @('Mailbox Intelligence Protection', 'Targeted User Protection', 'Targeted Domain Protection' | ForEach-Object { & $row 'DEFENDER-ANTIPHISH-001' 'Pass' 'True' "$_ (Policy A; assignment not verified)" }) }
         @{ Feature = 'defender-antiphishing'; Because = 'settings are split over two policies'; Expected = 'Partly set up'
             Checks = @((& $row 'DEFENDER-ANTIPHISH-001' 'Pass' 'True' 'Targeted User Protection (Policy A)'), (& $row 'DEFENDER-ANTIPHISH-001' 'Pass' 'True' 'Targeted Domain Protection (Policy B)')) }
         @{ Feature = 'defender-antiphishing'; Because = 'only the free default policy exists'; Expected = 'Not in use'
