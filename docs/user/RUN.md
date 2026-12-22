@@ -241,7 +241,7 @@ Approximate runtimes for a typical SMB tenant (10--500 users). Actual times vary
 | Tenant | ~10 seconds |
 | Identity | ~30 seconds |
 | Licensing | ~5 seconds |
-| Email | ~45 seconds |
+| Email | ~2 minutes, most of it reading [outside activity](#outside-activity) from the audit log |
 | Intune | ~15 seconds |
 | Security | ~60 seconds |
 | Collaboration | ~20 seconds |
@@ -270,7 +270,7 @@ Each extra session is a separate PowerShell process. While the run lasts, their 
 - Sign in with an app registration to collect in parallel
 - Use `-SkipPurview` to skip the Purview connection (~46 seconds saved)
 - Use `-Section` to run only the sections you need
-- Use `-QuickScan` to run only Critical and High severity checks
+- Use `-QuickScan` to run only Critical and High severity checks and leave out [outside activity](#outside-activity)
 
 ## Output Files
 
@@ -361,7 +361,7 @@ Get-ChildItem -Path .\M365-Assess\src -Recurse -Filter *.ps1 | Unblock-File
 | **Tenant** | Tenant Info | Organization profile, verified domains, security defaults |
 | **Identity** | User Summary, MFA Report, Admin Roles, Conditional Access, App Registrations, Password Policy, Entra Security Config | User accounts, MFA status, RBAC, CA policies, app registrations, consent settings, password protection |
 | **Licensing** | License Summary | SKU allocation and assignment counts |
-| **Email** | Mailbox Summary, Mail Flow, Email Security, EXO Security Config, DNS Authentication | Mailbox types, transport rules, anti-spam/phishing, modern auth, audit settings, external sender tagging, SPF/DKIM/DMARC |
+| **Email** | Mailbox Summary, Mail Flow, Email Security, EXO Security Config, Outside Activity, DNS Authentication | Mailbox types, transport rules, anti-spam/phishing, modern auth, audit settings, external sender tagging, SPF/DKIM/DMARC, and mail and files that reached people outside (see [Outside activity](#outside-activity)) |
 | **Intune** | Device Summary, Compliance Policies, Config Profiles, Intune Security Config, Mobile Encryption, Port Storage, App Control, FIPS, Device Inventory, Auto Discovery, Removable Media | Managed devices, compliance state, configuration profiles, CMMC L2 security controls. Includes an Intune Overview dashboard with device metrics and category coverage grid. |
 | **Security** | Secure Score, Improvement Actions, Defender Policies, Defender Security Config, DLP Policies, Critical Exposure | Microsoft Secure Score, Defender for Office 365, anti-phishing/spam/malware, Safe Links/Attachments, data loss prevention, critical exposure checks (stale admins, CA exclusions, break-glass, device wipe audit) |
 | **Collaboration** | SharePoint & OneDrive, SharePoint Security Config, Teams Access, Teams Security Config, Forms Security Config | Sharing settings, external sharing controls, sync restrictions, Teams meeting policies, third-party app restrictions, Forms phishing/data sharing settings |
@@ -373,6 +373,28 @@ Get-ChildItem -Path .\M365-Assess\src -Recurse -Filter *.ps1 | Unblock-File
 | **SOC2** *(opt-in)* | Security Controls, Confidentiality Controls, Audit Evidence, Readiness Checklist | SOC 2 Trust Services Criteria assessment: security and confidentiality controls, 30-day audit log evidence collection, organizational readiness checklist for non-automatable criteria (CC1-CC5, CC8-CC9) |
 | **ValueOpportunity** *(opt-in)* | License Utilization, Feature Adoption, Feature Readiness | Analyzes license utilization and feature adoption to identify features your tenant pays for but does not use. Produces an adoption roadmap with quick wins. |
 | **Compromise** *(opt-in)* | Compromise Indicators (Mailbox), Compromise Indicators (Directory), Compromise Indicators (Identity Protection), Compromise Indicators (Audit Log) | Hunts for signs of compromise: inbox, mailbox and transport rules sending mail out, high-impact consent grants, new application credentials and owners, privileged role additions, federation, Conditional Access, MFA and partner tampering, Identity Protection risk, and audit logging switched off. Not part of the posture score and never included by `All`. See [COMPROMISE-HUNT.md](COMPROMISE-HUNT.md). |
+
+### Outside activity
+
+Settings show how data could leave a tenant. The Email section also reads what Microsoft 365 recorded as leaving, and writes it to `11d-Outside-Activity.csv`:
+
+| Activity | Period | Source |
+|----------|--------|--------|
+| Mail that Exchange delivered to, or blocked for, each outside address that a mailbox forward or mail flow rule sends to | 90 days | Message trace |
+| Forwarding to an outside address that was set, when, and by which account | 180 days | Audit log |
+| Files that guests and anonymous link users opened or downloaded | 30 days | Audit log |
+| Files and sites shared with guests or with anyone | 30 days | Audit log |
+| eDiscovery exports that were started | 180 days | Audit log |
+
+The report lists the activity under **Inventory → Outside activity** and brings what needs a decision into the Briefing. Nothing here is scored, because the same activity can be normal work.
+
+- **Zero is only shown for a period that was read in full.** Otherwise the activity is marked partly read or not collected, with the reason.
+- **Access needed:** Exchange Online with `View-Only Organization Management`, and View-Only Audit Logs (in the `Compliance Management` role group) for the audit log. App registrations set up with `-LeastPrivilege` leave that group out, so they get only the message trace.
+- **Older inbox rules are not in this list.** The Email section knows an inbox rule only when the audit log shows it being set. Add `-Section Compromise` to read every current inbox rule, one mailbox at a time, with the mail delivered to each outside address.
+- **Message counts cover the address, not the forward.** Mail that someone sent to the same address by hand is included.
+- **Not covered:** files copied after a normal download, how much an app read, and guests who only viewed a file in the browser. Alerts in Microsoft Defender are the right tool for unusual downloads, because one run cannot tell what is normal for a person.
+
+`-QuickScan` leaves this report out. In a busy tenant the audit log can take several minutes, so each search has a time limit and says what it covered.
 
 ## Parameters
 
@@ -495,6 +517,7 @@ Collectors and report generation can run standalone from a source checkout:
 | `src/M365-Assess/Entra/Get-MfaReport.ps1` | MFA enrollment and capability report |
 | `src/M365-Assess/Entra/Get-InactiveUsers.ps1` | Users inactive for 90+ days |
 | `src/M365-Assess/Exchange-Online/Get-MailFlowReport.ps1` | Mail flow rules and connectors |
+| `src/M365-Assess/Exchange-Online/Get-OutsideActivityReport.ps1` | Mail and files that reached people outside, and when forwards were set |
 | `src/M365-Assess/Common/Export-AssessmentReport.ps1` | Regenerate HTML report from existing CSVs |
 | `src/M365-Assess/Common/Export-ComplianceMatrix.ps1` | Generate XLSX compliance matrix |
 

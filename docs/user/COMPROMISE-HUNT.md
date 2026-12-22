@@ -34,10 +34,10 @@ The four parts run independently. If Exchange Online cannot be reached, the Grap
 
 | Check | Looks for | Result when found | MITRE ATT&CK |
 |---|---|---|---|
-| `IOC-INBOXRULE-001` | Inbox rules that forward or redirect mail to an address outside your accepted domains | Fail | T1114.003 |
+| `IOC-INBOXRULE-001` | Inbox rules that forward or redirect mail to an address outside your accepted domains, with how much mail Exchange delivered there in the last 90 days | Fail | T1114.003 |
 | `IOC-INBOXRULE-002` | Inbox rules that delete or bury mail and also match finance or security keywords, use a punctuation-only name, or move mail to RSS or Conversation History folders | Warning | T1564.008 |
-| `IOC-FORWARD-001` | Mailbox-level forwarding to an external address | Warning | T1114.003 |
-| `IOC-TRANSPORT-001` | Transport (mail flow) rules, enabled or disabled, that redirect, blind-copy, copy, add a recipient or send for approval to an address outside your accepted domains | Warning | T1114.003 |
+| `IOC-FORWARD-001` | Mailbox-level forwarding to an external address, with how much mail Exchange delivered there in the last 90 days | Warning | T1114.003 |
+| `IOC-TRANSPORT-001` | Transport (mail flow) rules, enabled or disabled, that redirect, blind-copy, copy, add a recipient or send for approval to an address outside your accepted domains, with how much mail Exchange delivered there in the last 90 days | Warning | T1114.003 |
 | `IOC-CONSENT-001` | Consent and permission grants in the window that include mail, file or directory-write permissions | Warning | T1528 |
 | `IOC-SPCRED-001` | Secrets or certificates added to applications and service principals in the window | Warning | T1098.001 |
 | `IOC-ROLEADD-001` | Members added to high-privilege directory roles in the window | Warning | T1098.003 |
@@ -75,6 +75,7 @@ Compromise results are not part of the posture score, the framework pass rates o
 - **Inbox rules have no creation date.** The hunt shows current rules and cannot say when a rule was added.
 - **Archiving looks like exfiltration.** Third-party archiving and journaling services often use blind-copy transport rules. Confirm each `IOC-TRANSPORT-001` hit against your documented mail flow.
 - **Hidden rules.** Rules hidden through direct MAPI manipulation are not returned by `Get-InboxRule`, even with `-IncludeHidden`.
+- **Delivery counts cover the address, not the rule.** The message trace counts every message to the outside address, including mail that someone sent there by hand. When the trace could not be read, the result says so instead of showing zero. To see when a forward was set and by which account, run the Email section and open [Outside activity](RUN.md#outside-activity).
 - **Legitimate activity matches too.** Real forwarding, real clean-up rules and routine secret rotations look the same as malicious ones. Every hit needs a human decision.
 - **Fixed lists.** High-impact permissions and privileged roles are matched against fixed lists in the collector. Custom roles and role activations through PIM are not listed.
 - **Conditional Access detail.** Added exclusions are shown as object ids, not names. Changes to who a policy includes or which controls it grants are not flagged.

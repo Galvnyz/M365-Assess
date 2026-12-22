@@ -146,6 +146,85 @@ test('X06 · forwards and compliance use the tenant domains and the device polic
   assert.deepEqual(required, []);
 });
 
+const activityHeaders = ['RecordType','Activity','OutsideParty','Account','Item','Delivered','NotDelivered','Opened','Downloaded','FirstSeen','LastSeen','State','Days'];
+const activity = rows => table('11d-Outside-Activity.csv', activityHeaders, rows.map(row => activityHeaders.map(h => row[h] ?? '')));
+const sentTo = (to, delivered, patch = {}) => ({RecordType:'Forward', OutsideParty:to, Item:'Mailbox forwarding, on now', Account:'ana@example.test',
+  Delivered:String(delivered), NotDelivered:'0', LastSeen:delivered ? '2026-01-14T08:00:00Z' : '', State:'Recorded', Days:'90', ...patch});
+const setFor = (to, patch = {}) => ({RecordType:'ForwardChange', OutsideParty:to, Item:'Mailbox forwarding for ana', Account:'admin@example.test',
+  FirstSeen:'2025-12-01T08:00:00Z', LastSeen:'2025-12-01T08:00:00Z', State:'Recorded', Days:'180', ...patch});
+
+test('X09 · a forward shows what Exchange delivered and who set it', () => {
+  const boxes = table('28-Mailbox-Inventory.csv', ['DisplayName','PrimarySmtpAddress','ForwardingSmtpAddress'], [['Ana','ana@example.test','smtp:Desk@vendor.example']]);
+  const build = (rows, sources = [boxes]) => one(exp.build(model([], [...sources, activity(rows)])), 'forwards');
+  const sent = build([sentTo('desk@vendor.example', 12), setFor('desk@vendor.example')]);
+  assert.equal(sent.level, 'high');
+  assert.equal(sent.sentence, '1 mailbox sends a copy of all mail outside the organization.');
+  assert.match(sent.chain[2].text, /^Exchange delivered 12 messages to this address in the last 90 days, including any that people sent there by hand/);
+  assert.deepEqual(sent.chain[2].records.ordinals, [1]);
+  assert.deepEqual(sent.who[0].reasons, ['Forwards to vendor.example', '12 messages delivered in 90 days, the last on 2026-01-14',
+    'Set on 2025-12-01 by admin@example.test']);
+
+  // Only a full trace of every address can lower the level.
+  const quiet = build([sentTo('desk@vendor.example', 0, {NotDelivered:'4'})]);
+  assert.equal(quiet.level, 'medium');
+  assert.equal(quiet.sentence, '1 mailbox is set to send a copy of all mail outside the organization, but no mail was delivered there in the last 90 days.');
+  assert.match(quiet.who[0].reasons[1], /blocked or not delivered/);
+  for (const state of ['Partial', 'Not collected']) {
+    const unsure = build([sentTo('desk@vendor.example', 0, {State:state})]);
+    assert.equal(unsure.level, 'high');
+    assert.deepEqual(unsure.who[0].reasons, ['Forwards to vendor.example']);
+  }
+
+  // The mailbox inventory is optional: the activity report still names the address.
+  const alone = build([sentTo('desk@vendor.example', 1), sentTo('rule@vendor.example', 5, {Item:"Inbox rule 'x' set on 2026-01-01"})], []);
+  assert.equal(alone.sentence, 'Mailbox forwarding sends a copy of all mail outside the organization.');
+  assert.deepEqual(names(alone), ['desk@vendor.example']);
+  assert.match(alone.who[0].reasons[0], /^From ana@/);
+});
+
+test('X10 · forwards that were set, links used by anyone and exports are named from the audit log', () => {
+  const rule = {Item:"Inbox rule '.'", Account:'ben@example.test'};
+  const rows = [
+    {RecordType:'Coverage', Activity:'Outside forwarding set', State:'Partial', Days:'180'},
+    {RecordType:'Coverage', Activity:'Files opened or downloaded by outsiders', State:'Complete', Days:'30'},
+    sentTo('desk@vendor.example', 3), setFor('desk@vendor.example'), setFor('drop@evil.example', rule),
+    sentTo('drop@evil.example', 7, {Item:"Inbox rule '.' set on 2025-12-01"}),
+    {RecordType:'FileAccess', OutsideParty:'Anyone with the link', Item:'https://x.example/sites/a/Plan%20B.docx', Opened:'1', Downloaded:'2', LastSeen:'2026-01-10T00:00:00Z', Days:'30'},
+    {RecordType:'FileAccess', OutsideParty:'pat@partner.example', Item:'https://x.example/sites/a', Opened:'0', Downloaded:'9', LastSeen:'2026-01-10T00:00:00Z', Days:'30'},
+    {RecordType:'Export', Item:'Case 7', Account:'admin@example.test', FirstSeen:'2026-01-02T00:00:00Z', LastSeen:'2026-01-02T00:00:00Z', Days:'180'},
+  ];
+  const list = exp.build(model([], [activity(rows)]));
+  const change = one(list, 'forward-changes');
+  // The mailbox forward that is still on belongs to the forwards exposure, not here.
+  assert.deepEqual(names(change), ['drop@evil.example']);
+  assert.equal(change.level, 'high');
+  assert.equal(change.sentence, 'Rules or settings that forward mail outside the organization were set once in the last 180 days.');
+  assert.match(change.note, /not whether it is still there.*could not be read/);
+  const link = one(list, 'anonymous-use');
+  assert.equal(link.sentence, '1 item was opened or downloaded in the last 30 days through links that work for anyone.');
+  assert.deepEqual([link.who[0].name, ...link.who[0].reasons], ['Plan B.docx', 'Opened 1 time', 'Downloaded 2 times', 'Last used 2026-01-10']);
+  assert.equal(link.note, '');
+  assert.deepEqual(link.who[0].records.ordinals, [7]);
+  const moved = one(list, 'ediscovery-exports');
+  assert.deepEqual([moved.who[0].name, ...moved.who[0].reasons], ['Case 7', 'Started on 2026-01-02 by admin@example.test']);
+  assert.deepEqual(exp.build(model([], [activity(rows.slice(0, 2))])), []);
+});
+
+test('X11 · outside apps that read everything are listed only when they signed in lately', () => {
+  const app = (Name, LastSignIn, patch = {}) => ({Name, AppId:Name, PublisherTenant:'t', Permissions:['Mail.Read'], LastSignIn, IsAssessmentApp:false, ...patch});
+  const apps = [app('Backup', '2026-01-14T00:00:00Z'), app('Old', '2025-06-01T00:00:00Z'), app('Never', ''),
+    app('Assessment', '2026-01-15T00:00:00Z', {IsAssessmentApp:true})];
+  const build = raw => one(exp.build(model([finding('ENTRA-ENTAPP-011','Warning', {evidence:{raw}})], [users])), 'reader-apps');
+  const item = build(JSON.stringify({DataReaders:apps}));
+  assert.equal(item.sentence, '1 outside app that can read all mail or files signed in during the last 30 days.');
+  assert.deepEqual([item.who[0].name, ...item.who[0].reasons], ['Backup', 'Mail.Read', 'Last sign-in 2026-01-14']);
+  assert.match(item.chain[0].text, /^3 apps from other organizations have permission/);
+  assert.equal(item.certainty, 'Likely');
+  assert.equal(build(JSON.stringify({DataReaders:[]})), undefined);
+  // A report from an older version saved this evidence as plain text.
+  assert.equal(build('@{Findings=System.Object[]; Count=1}'), undefined);
+});
+
 test('X07 · exposures join the area they affect and rank with the other priorities', async t => {
   const data = JSON.parse(fs.readFileSync('tests/Fixtures/Report/legacy-report.json'));
   data.assessmentDecisions = null;

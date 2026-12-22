@@ -10,6 +10,17 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 - **New check for Windows devices without security updates** (#1325): `INTUNE-OSBUILD-001` compares each managed Windows device with Microsoft's end of servicing dates for its release and edition. It fails when a device is past the date, and warns when the date is less than 90 days away or the edition isn't known. The dates are in `controls/windows-servicing.json`.
 - **Enterprise app inventory** (#1319): `06b-Enterprise-Apps.csv` lists every enterprise app with its publisher tenant and verified publisher, the date it was added, its first application permission, its highest permission tier, directory roles and last sign-in. It covers permissions on Microsoft Graph, Exchange Online and SharePoint Online. The report shows it on a new **Enterprise apps** tab in Inventory, and the app permission findings open exactly the apps they name.
 - **New check for lockout risk** (#1326): `CA-LOCKOUT-001` looks at enabled policies that block all users from all apps, such as a policy that allows only certain countries. It fails when such a policy excludes no enabled account, and warns when none of the excluded accounts is recognised as emergency access.
+- **See what left Microsoft 365, not only what could.** The Email section now lists the
+  mail that Exchange delivered to outside forwards in the last 90 days, files that guests
+  and anonymous link users opened or downloaded, files shared outside, eDiscovery exports,
+  and when a forward was set and by which account. The report shows it under **Inventory →
+  Outside activity** and brings what needs a decision into the Briefing, together with
+  outside apps that can read all mail or files and signed in lately. Every activity says
+  how much of its period was read. It adds about a minute to a run, needs no new
+  permission or license, and is left out of `-QuickScan`.
+- **Compromise checks say whether mail reached a forward.** Inbox rules, mailbox forwards
+  and mail flow rules that point outside now show how many messages Exchange delivered or
+  blocked there in the last 90 days.
 - **See what missing licenses do to the pass rate.** When some checks need a license
   the tenant lacks, **Scope and scores** now also shows a pass rate that counts them
   as not passed, and how many points it is below the observed rate. The headline
@@ -172,6 +183,12 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 - **Partner checks report the partner groups and their roles** (#1313): `ENTRA-GDAP-001` names each partner group, its tenant or domain and every role it holds. Legacy delegated admin access (AdminAgents and HelpdeskAgents groups) is called out: it fails with a Tier-0 role, warns otherwise, and `ENTRA-GDAP-002` warns that it never ends.
 - **User risk and sign-in risk policy checks report how many accounts they cover** (#1316): `CA-USERRISK-001` and `CA-SIGNINRISK-001` passed as soon as a risk policy existed. They now resolve its users, groups, roles and exclusions, and warn with the number of covered accounts and the names of administrators left out. An excluded emergency access account is not a gap. If the accounts can't be read, the result is Unknown.
 - **MFA figures no longer count Exchange health mailboxes and Bookings calendars** (#1318): both are enabled accounts that belong to nobody and can't register MFA. Health mailboxes are recognised by name. Bookings accounts need the mailbox inventory from the same run. The Users inventory shows them on their own System accounts tile. `28-Mailbox-Inventory.csv` gains the `UserPrincipalName` and `ObjectId` columns.
+- **SOC 2 sharing and DLP counts are no longer capped at 100.** Evidence items E-05 and
+  E-07 read only the first 100 audit events and reported that as the total. They now
+  count every event in the window, and say "at least" when the log was not read in full.
+- **Audit log reads no longer stop early or count an event twice.** The compromise check
+  for switched-off auditing trusted the total Microsoft reports, which can be far too
+  low, and could miss events. It now reads to the end of the log.
 - **Expired app credentials are found on both objects.** `ENTRA-ENTAPP-013` read only
   the enterprise app, so it missed expired secrets on app registrations and disagreed
   with the App Registrations export. It now reads both, says which object holds the

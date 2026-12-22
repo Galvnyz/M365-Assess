@@ -89,6 +89,45 @@ Describe 'Get-SOC2AuditEvidence' {
         }
     }
 
+    Context 'when an Exchange session can read the audit log' {
+        BeforeAll {
+            function Search-UnifiedAuditLog { param($StartDate, $EndDate, $RecordType, $Operations, $UserIds, $ResultSize, $SessionId, $SessionCommand, $ErrorAction) }
+            Mock Start-Sleep { }
+            Mock Invoke-MgGraphRequest { return @{ value = @() } }
+            $script:collector = "$PSScriptRoot/../../src/M365-Assess/SOC2/Get-SOC2AuditEvidence.ps1"
+            $service = @{ Served = [System.Collections.Generic.HashSet[string]]::new() }
+        }
+
+        It 'should count every sharing event, not the first 100' {
+            Mock Search-UnifiedAuditLog {
+                if ($Operations -notcontains 'SharingSet' -or -not $service.Served.Add($SessionId)) { return }
+                foreach ($id in 1..250) { [PSCustomObject]@{ Identity = "e$id"; ResultIndex = $id; ResultCount = 100 } }
+            }
+            $result = & $script:collector
+            $sharing = $result | Where-Object { $_.EvidenceId -eq 'E-05' }
+            $sharing.EventCount, $sharing.Status, $sharing.Summary | Should -Be @(250, 'Collected', '250 sharing events detected')
+            $dlp = $result | Where-Object { $_.EvidenceId -eq 'E-07' }
+            $dlp.EventCount, $dlp.Status | Should -Be @(0, 'Collected')
+        }
+
+        It 'should ask for a review when the search is refused' {
+            Mock Search-UnifiedAuditLog { throw 'Access denied.' }
+            $sharing = & $script:collector | Where-Object { $_.EvidenceId -eq 'E-05' }
+            $sharing.Status | Should -Be 'Review'
+            $sharing.Summary | Should -Match 'Access denied'
+        }
+
+        It 'should call a partly read count a minimum' {
+            Mock Search-UnifiedAuditLog {
+                if ($service.Served.Add($SessionId)) { return [PSCustomObject]@{ Identity = 'e1'; ResultIndex = 1; ResultCount = 1 } }
+                throw 'Access denied.'
+            }
+            $sharing = & $script:collector | Where-Object { $_.EvidenceId -eq 'E-05' }
+            $sharing.EventCount, $sharing.Status | Should -Be @(1, 'Review')
+            $sharing.Summary | Should -Match '^At least 1 sharing events detected'
+        }
+    }
+
     Context 'when Graph connection is not established' {
         BeforeAll {
             Mock Get-MgContext { return $null }

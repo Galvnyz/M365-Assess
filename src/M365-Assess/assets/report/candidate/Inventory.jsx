@@ -46,6 +46,11 @@ const ReportInventory = (() => {
     for (const r of read('03-MFA-Report.csv')) if (/^excluded$/i.test(r.MfaScope)) known.set(lower(r.UserPrincipalName), r.MfaScopeReason || 'Cannot do MFA');
     return upn => known.get(lower(upn)) || (/^healthmailbox/i.test(upn || '') ? 'Exchange health mailbox' : '');
   }
+  // The number of records, or null when the file has other rows and is not loaded.
+  function count(model, src, keep) {
+    if (!src?.readable) return null;
+    return keep ? records(model, src).rows?.filter(keep).length ?? null : src.rowCount;
+  }
   function compare(type) {
     if (type === 'date') return (a, b) => (time(a) ?? -Infinity) - (time(b) ?? -Infinity);
     if (type === 'number') return (a, b) => (num(a) ?? -Infinity) - (num(b) ?? -Infinity);
@@ -57,7 +62,7 @@ const ReportInventory = (() => {
     if (Array.isArray(v)) return v.join(', ');
     return column.type === 'date' ? date(v) : ReportAssessment.text(v);
   };
-  return {day, time, date, yes, num, asOf, source, records, systemAccounts, compare, value, shown, collator};
+  return {day, time, date, yes, num, asOf, source, records, systemAccounts, count, compare, value, shown, collator};
 })();
 
 const inventoryDays = (model, days) => row => {
@@ -65,8 +70,25 @@ const inventoryDays = (model, days) => row => {
   return t != null && ReportInventory.asOf(model) - t > days * ReportInventory.day;
 };
 
+// The outside activity file holds one Coverage row per activity, which says how
+// much of the period was read. Those rows label the tiles and never count as activity.
+const outsideActivity = [['Forward','Mail sent to a forwarding address'],['ForwardChange','Outside forwarding set'],
+  ['FileAccess','Files opened or downloaded by outsiders'],['Sharing','Files and sites shared outside'],['Export','eDiscovery export started']];
+const outsideRead = (rows, activity) => rows.find(r => r.RecordType === 'Coverage' && r.Activity === activity);
+// Each activity counts something else, so one column says what the number means.
+const outsideAmount = r => {
+  const parts = [['Delivered','delivered'],['NotDelivered','not delivered'],['Opened','opened'],['Downloaded','downloaded']]
+    .filter(([key]) => ReportInventory.num(r[key]) > 0).map(([key, label]) => Number(r[key]).toLocaleString() + ' ' + label);
+  if (parts.length) return parts.join(', ');
+  if (r.RecordType === 'Forward') return r.State === 'Recorded' ? 'No mail' : r.State;
+  const n = ReportInventory.num(r.Events);
+  return r.RecordType === 'Sharing' && n ? n.toLocaleString() + ' shared' : '';
+};
+const outsideItem = r => { try { return decodeURI(r.Item); } catch { return r.Item; } };
+
 // Each dataset names its source file, the section that collects it and its
-// quick filters. Columns missing from a source are dropped at render.
+// quick filters. Columns missing from a source are dropped at render. A dataset
+// with rows that are not records names the ones to keep.
 const inventoryDatasets = [
   {id:'users', label:'Users', file:'27-User-Inventory.csv', section:'Inventory'},
   {id:'groups', label:'Groups', file:'29-Group-Inventory.csv', section:'Inventory',
@@ -172,16 +194,45 @@ const inventoryDatasets = [
         return a == null || t == null ? '' : String(t - a);
       }}],
     signals: () => [['unused','Unassigned seats', r => ReportInventory.num(r.Total) > ReportInventory.num(r.Assigned)]]},
+  {id:'outside', label:'Outside activity', file:'11d-Outside-Activity.csv', section:'Email', keep: r => r.RecordType !== 'Coverage',
+    columns:[{key:'OutsideParty', label:'Outside party', value: r => r.OutsideParty || 'Not recorded'},['Activity','Activity'],['Account','Account'],
+      {key:'$item', label:'What', value:outsideItem},{key:'$amount', label:'Amount', type:'number', value:outsideAmount, sortValue: r => r.Events},
+      ['LastSeen','Last seen','date'],['FirstSeen','First seen','date','hidden'],['Files','Files','number','hidden'],['Detail','Detail','text','hidden']],
+    facets:['Activity'],
+    signals: (model, all) => outsideActivity.map(([type, activity]) => {
+      const read = outsideRead(all, activity);
+      const days = read ? 'Last ' + read.Days + ' days' : '';
+      return [type, activity, r => r.RecordType === type, undefined, false, !read || read.State === 'Not collected' ? {missing:'Not collected'}
+        : {note: days + (read.State !== 'Complete' ? ', partly read' : type === 'Forward' ? ', without older inbox rules' : '')}];
+    }),
+    notice: OutsideRules, about: OutsideCoverage},
 ];
 
 const inventoryPageSizes = [25, 50, 100, 250];
 const inventoryColumn = c => Array.isArray(c) ? {key:c[0], label:c[1], type:c[2] || 'text', hidden:c[3] === 'hidden'} : {type:'text', ...c};
 
+// Inbox rules older than the audit log are known only to the compromise check, so its result is linked.
+function OutsideRules({model, navigate}) {
+  const found = model.indicators.find(row => /^IOC-INBOXRULE-001\b/i.test(row.checkId) && ['Fail','Warning'].includes(row.status));
+  return found ? <p>The compromise checks found inbox rules that send mail outside. Some may be too old for this list.{' '}
+    <button className="shell-link" onClick={() => navigate('briefing', {brief:'hunt'})}>See each rule and the mail delivered</button></p> : null;
+}
+// Zero means nothing only where the period was read in full, so each activity says what was read.
+function OutsideCoverage({rows}) {
+  const read = outsideActivity.map(([, activity]) => outsideRead(rows, activity)).filter(Boolean);
+  return <details className="inv-coverage" open={read.some(r => r.State !== 'Complete')}>
+    <summary>What was read</summary>
+    <dl className="assess-fields">{read.map(r => <div key={r.Activity}><dt>{r.Activity}</dt>
+      <dd>{r.State === 'Complete' ? 'Read in full, last ' + r.Days + ' days.' : r.State === 'Partial' ? 'Partly read, last ' + r.Days + ' days.' : r.State + '.'} {r.Detail}</dd></div>)}</dl>
+    <p className="muted">Files copied after a normal download, and what an app read, are not in these records.</p>
+  </details>;
+}
+
 // A count that filters the table. A null count means its source was not loaded, which is not the same as zero.
-function InventoryTile({label, count, level, note, active, onClick}) {
+function InventoryTile({label, count, level, note, missing:reason = 'Not loaded', active, onClick}) {
   const missing = count == null;
   return <button className="inv-tile" data-level={count ? level : undefined} aria-pressed={active} disabled={!count && !active} onClick={onClick}>
-    <strong>{missing ? '—' : count.toLocaleString()}</strong><span>{label}</span>{(missing || note) && <small>{missing ? 'Not loaded' : note}</small>}</button>;
+    <strong>{missing ? '—' : count.toLocaleString()}</strong><span>{label}</span>{(missing || note) && <small>{missing ? reason : note}</small>}</button>;
 }
 
 // One table for every dataset. Quick filters combine with OR, facets with AND.
@@ -205,7 +256,8 @@ function InventoryTable({id, title, preferences, setPreferences, rows, columns, 
   const sized = visibleColumns.some(c => widths[c.key]);
   const width = c => widths[c.key] || ExploreColumn.width(c.key);
   // Signals marked as summary-only filter the table but are offered by the parent, not repeated here.
-  const counts = useMemo(() => signals.filter(sig => !sig[4]).map(([id, label, test, level]) => [id, label, rows.filter(test).length, level]), [rows, signals]);
+  const counts = useMemo(() => signals.filter(sig => !sig[4]).map(([id, label, test, level, , extra]) =>
+    ({id, label, count:extra?.missing ? null : rows.filter(test).length, level, ...extra})), [rows, signals]);
   const choices = useMemo(() => Object.fromEntries(facets.map(f => {
     const values = new Map();
     for (const row of rows) {
@@ -242,7 +294,7 @@ function InventoryTable({id, title, preferences, setPreferences, rows, columns, 
   const filtered = query || picked.length || Object.values(filters).some(Boolean);
   return <>
     {!!counts.length && <div className="inv-tiles inv-quick" role="group" aria-label={title + ' quick filters'}>
-      {counts.map(([id, label, count, level]) => <InventoryTile key={id} {...{label, count, level}} active={picked.includes(id)} onClick={() => toggle(id)}/>)}
+      {counts.map(({id, ...tile}) => <InventoryTile key={id} {...tile} active={picked.includes(id)} onClick={() => toggle(id)}/>)}
     </div>}
     <div className="flex assess-tools inv-tools">
       <input type="search" value={query} placeholder={'Search ' + title.toLowerCase()} aria-label={'Search ' + title}
@@ -360,19 +412,22 @@ function inventoryFocusColumns(columns, focus, keys) {
 function InventoryDataset({model, route, navigate, set, preferences, setPreferences}) {
   const [revision, refresh] = React.useReducer(n => n + 1, 0);
   const src = ReportInventory.source(model, set.file);
-  const {rows, local, error} = useMemo(() => ReportInventory.records(model, src), [model.data, src?.sourceId, revision]);
+  const {rows:all, local, error} = useMemo(() => ReportInventory.records(model, src), [model.data, src?.sourceId, revision]);
+  const rows = useMemo(() => set.keep ? all?.filter(set.keep) : all, [all, set]);
   const columns = useMemo(() => rows ? set.columns.map(inventoryColumn)
     .filter(c => c.value || src.headers.includes(c.key)) : [], [rows, set]);
   const facets = useMemo(() => columns.filter(c => set.facets?.includes(c.key)), [columns, set]);
-  const signals = useMemo(() => set.signals ? set.signals(model) : [], [set, model.data]);
+  const signals = useMemo(() => set.signals && all ? set.signals(model, all) : [], [set, model.data, all]);
   if (!rows) return <InventorySource {...{model, set, src, local, error, refresh}}/>;
   return <>
     {local && <p className="muted">Verified local file. Reloading discards its contents. <button className="shell-link" onClick={() => {
       ReportAssessment.attached(model).delete(src.sourceId); refresh();
     }}>Detach file</button></p>}
+    {!route.focus && set.notice && <set.notice {...{model, navigate}}/>}
     {route.focus ? <InventoryFocus {...{focus:route.focus, rows, set, navigate}}>
       {focused => <InventoryTable id={set.id} title={set.label} {...{preferences, setPreferences, columns, facets, navigate, src}} {...focused}/>}
     </InventoryFocus> : <InventoryTable key={set.id} id={set.id} title={set.label} {...{preferences, setPreferences, rows, columns, facets, signals, navigate, src}}/>}
+    {!route.focus && set.about && <set.about rows={all}/>}
   </>;
 }
 
@@ -392,7 +447,7 @@ function InventoryPage(props) {
     <div className="flex assess-tabs" role="group" aria-label="Inventory type">
       {available.map(({set, src}) => <button key={set.id} className="shell-link" aria-pressed={set.id === tab}
         onClick={() => navigate('inventory', {tab:set.id})}>
-        {set.label}<span className="inv-count">{src?.readable ? src.rowCount.toLocaleString() : '—'}</span>
+        {set.label}<span className="inv-count">{ReportInventory.count(model, src, set.keep)?.toLocaleString() ?? '—'}</span>
       </button>)}
     </div>
     {set.id === 'users' ? <InventoryAccounts key={key} {...props} set={set}/> : <InventoryDataset key={key} {...props} set={set}/>}

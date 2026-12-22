@@ -46,6 +46,7 @@ param(
     [int]$EvidenceWindowDays = 30
 )
 . (Join-Path -Path $PSScriptRoot -ChildPath '../Common/Invoke-SafeGraphRequest.ps1')
+. (Join-Path -Path $PSScriptRoot -ChildPath '../Common/ExchangeActivity.ps1')
 
 
 $ErrorActionPreference = 'Stop'
@@ -56,8 +57,9 @@ if (-not (Assert-GraphConnection)) { return }
 $results = [System.Collections.Generic.List[PSCustomObject]]::new()
 $startDate = (Get-Date).AddDays(-$EvidenceWindowDays).ToString('yyyy-MM-ddTHH:mm:ssZ')
 
-# Note: Evidence queries use $top=100 as a representative sample. For high-volume
+# Note: Graph evidence queries use $top=100 as a representative sample. For high-volume
 # tenants this may not capture all events. The EventCount reflects the sample size.
+# The sharing and DLP counts (E-05, E-07) read the audit log in full.
 # For full-population evidence, export via Microsoft Purview Audit (Premium) or
 # the continuous monitoring automation described in the Daily Monitoring Strategy.
 
@@ -85,6 +87,25 @@ function Add-EvidenceSummary {
         Status         = $Status
         SampleEvents   = $SampleEvents
     })
+}
+
+# Counts audit log events. The Exchange session is optional: without one, or
+# when the search fails before it returns anything, the evidence is Review.
+function Get-AuditEventEvidence {
+    param(
+        [string[]]$Operations,
+        [string]$Noun
+    )
+    $window = @{ StartDate = (Get-Date).AddDays(-$EvidenceWindowDays); EndDate = (Get-Date) }
+    $read = Get-AuditLogRecord @window -Operations $Operations -MaxSeconds 600
+    $count = $read.Records.Count
+    $problem = $read.Errors -join ' | '
+    $summary = if (-not $read.Available) { 'Unable to query (requires EXO connection for Unified Audit Log)' }
+    elseif ($read.Complete) { if ($count) { "$count $Noun detected" } else { "No $Noun in the evidence window" } }
+    elseif ($count) { "At least $count $Noun detected. The audit log was not read in full: $problem" }
+    else { "Unable to query the audit log: $problem" }
+    $status = if ($read.Complete) { 'Collected' } else { 'Review' }
+    return @{ Events = $count; Status = $status; Summary = $summary }
 }
 
 $timeWindowLabel = "Last $EvidenceWindowDays days (since $($startDate.Substring(0,10)))"
@@ -243,35 +264,11 @@ catch {
 # ------------------------------------------------------------------
 try {
     Write-Verbose "E-05: Querying SharePoint sharing events via Unified Audit Log..."
-    $sharingEvents = $null
-    $sharingCount = 0
-
-    # Try UAL via EXO cmdlet
-    try {
-        $null = Get-Command -Name Search-UnifiedAuditLog -ErrorAction Stop
-        $endDate = Get-Date
-        $ualStartDate = (Get-Date).AddDays(-$EvidenceWindowDays)
-        $sharingEvents = @(Search-UnifiedAuditLog -StartDate $ualStartDate -EndDate $endDate `
-            -Operations 'SharingSet','SharingInvitationCreated' -ResultSize 100 -ErrorAction Stop)
-        $sharingCount = $sharingEvents.Count
-    }
-    catch {
-        Write-Verbose "UAL not available via EXO; skipping sharing event evidence."
-    }
-
-    $summary = if ($null -eq $sharingEvents) {
-        'Unable to query (requires EXO connection for Unified Audit Log)'
-    } elseif ($sharingCount -eq 0) {
-        'No sharing events detected in the evidence window'
-    } else {
-        "$sharingCount sharing events detected"
-    }
-
-    $status = if ($null -eq $sharingEvents) { 'Review' } else { 'Collected' }
+    $sharing = Get-AuditEventEvidence -Operations 'SharingSet', 'SharingInvitationCreated' -Noun 'sharing events'
 
     Add-EvidenceSummary -TrustPrinciple 'Confidentiality' -TSCReference 'C1.1' -EvidenceId 'E-05' `
-        -EvidenceType 'Sharing Events Detected' -EventCount $sharingCount `
-        -TimeWindow $timeWindowLabel -Summary $summary -Status $status
+        -EvidenceType 'Sharing Events Detected' -EventCount $sharing.Events `
+        -TimeWindow $timeWindowLabel -Summary $sharing.Summary -Status $sharing.Status
 }
 catch {
     Write-Warning "E-05: Failed to query sharing events: $_"
@@ -285,35 +282,11 @@ catch {
 # ------------------------------------------------------------------
 try {
     Write-Verbose "E-07: Querying DLP policy match events via Unified Audit Log..."
-    $dlpEvents = $null
-    $dlpCount = 0
-
-    # Try UAL via EXO cmdlet
-    try {
-        $null = Get-Command -Name Search-UnifiedAuditLog -ErrorAction Stop
-        $endDate = Get-Date
-        $ualStartDate = (Get-Date).AddDays(-$EvidenceWindowDays)
-        $dlpEvents = @(Search-UnifiedAuditLog -StartDate $ualStartDate -EndDate $endDate `
-            -Operations 'DlpRuleMatch' -ResultSize 100 -ErrorAction Stop)
-        $dlpCount = $dlpEvents.Count
-    }
-    catch {
-        Write-Verbose "UAL not available via EXO; skipping DLP event evidence."
-    }
-
-    $summary = if ($null -eq $dlpEvents) {
-        'Unable to query (requires EXO connection for Unified Audit Log)'
-    } elseif ($dlpCount -eq 0) {
-        'No DLP policy matches in the evidence window'
-    } else {
-        "$dlpCount DLP policy match events detected"
-    }
-
-    $status = if ($null -eq $dlpEvents) { 'Review' } else { 'Collected' }
+    $dlp = Get-AuditEventEvidence -Operations 'DlpRuleMatch' -Noun 'DLP policy matches'
 
     Add-EvidenceSummary -TrustPrinciple 'Confidentiality' -TSCReference 'C1.2' -EvidenceId 'E-07' `
-        -EvidenceType 'DLP Policy Matches' -EventCount $dlpCount `
-        -TimeWindow $timeWindowLabel -Summary $summary -Status $status
+        -EvidenceType 'DLP Policy Matches' -EventCount $dlp.Events `
+        -TimeWindow $timeWindowLabel -Summary $dlp.Summary -Status $dlp.Status
 }
 catch {
     Write-Warning "E-07: Failed to query DLP events: $_"

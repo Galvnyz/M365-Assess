@@ -1393,6 +1393,7 @@ kbd { background: var(--soft); padding: 2px 5px; border-radius: 4px; font-size: 
 .inv .inv-note textarea { font: inherit; font-weight: 400; color: var(--ink); background: var(--panel); padding: .5em .7em;
   border-radius: .5em; border: 1px solid var(--line); resize: vertical; }
 .inv .inv-meta { justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: .5em 1.5em; }
+.inv .inv-coverage { margin-top: 1.25em; }
 .inv .inv-columns summary { font-size: .9rem; }
 .inv .inv-columns .assess-options { display: grid; gap: .3em 1em; grid-template-columns: repeat(auto-fit, minmax(min(100%,12em),1fr)); }
 .inv .inv-table td:has(.inv-flag) { min-width: 11em; }
