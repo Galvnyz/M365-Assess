@@ -71,6 +71,9 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ### Changed
 
+- **No repeated lists under Details.** The license and admin role lists are gone
+  from **Details → Tenant overview** when the Inventory page shows them. Lightweight
+  reports keep them until the original file is attached in Inventory.
 - **Clearer Compliance page.** The page now has two tabs. **By framework** keeps
   the framework picker, pass rate, profiles and workbook together above one table
   of families or controls. **Compare frameworks** lists every framework at once:

@@ -2347,7 +2347,17 @@ function AssessmentTenant({
   overrides,
   sections
 }) {
-  const show = key => !overrides?.hiddenElements?.includes('appendix-' + key);
+  // Lists whose records the Inventory page already shows are left out here. A Lightweight
+  // report keeps them until the original file is attached, as Inventory has no rows before that.
+  const inventoryTabs = {
+    licenses: 'licenses',
+    'privileged-roles': 'roles'
+  };
+  const inInventory = key => sections?.inventory.some(({
+    set,
+    src
+  }) => set.id === inventoryTabs[key] && !!ReportAssessment.tableFor(model, src).rows);
+  const show = key => !overrides?.hiddenElements?.includes('appendix-' + key) && !inInventory(key);
   const data = model.data;
   const extras = data.reportExtras?.schemaVersion === '1.0' ? data.reportExtras.inventory : null;
   const {
@@ -2504,7 +2514,7 @@ function AssessmentTenant({
     }
   }))), ['licenses', 'privileged-roles', 'ca-policies', 'email-auth'].some(show) && /*#__PURE__*/React.createElement("div", {
     className: "flex tenant-heading"
-  }, /*#__PURE__*/React.createElement("h2", null, "Directory and policy inventory"), sections?.pages.inventory && /*#__PURE__*/React.createElement("button", {
+  }, /*#__PURE__*/React.createElement("h2", null, "Directory and policies"), sections?.pages.inventory && /*#__PURE__*/React.createElement("button", {
     className: "shell-link",
     onClick: () => navigate('inventory')
   }, "Browse the full inventory →")), show('licenses') && /*#__PURE__*/React.createElement(TenantInventory, {
