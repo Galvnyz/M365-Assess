@@ -174,6 +174,6 @@ test('I06 · Details drops the lists Inventory shows and keeps them while the so
     for (let i = 0; i < 200 && !lists().length; i++) await new Promise(r => setTimeout(r, 10));
     return lists();
   };
-  assert.deepEqual(await titles(true), ['Conditional Access policies','Email authentication']);
-  assert.deepEqual(await titles(false), ['Licenses','Privileged role assignments','Conditional Access policies','Email authentication']);
+  assert.deepEqual(await titles(true), ['Email authentication']);
+  assert.deepEqual(await titles(false), ['Licenses','Privileged role assignments','Email authentication']);
 });

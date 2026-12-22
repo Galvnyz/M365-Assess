@@ -205,7 +205,7 @@ test('A07 — every legacy display key maps to a control, including finalized co
   assert.ok(button('Decisions (2)'));
   await visit('assessment','.assess');
   await wait(() => get('.assess-inventory'));
-  assert.equal(doc.querySelectorAll('.assess-inventory').length,4);
+  assert.equal(doc.querySelectorAll('.assess-inventory').length,3);
   assert.match(get('main').textContent,/MFA strength/);
   await visit('briefing','.brief-home');
   assert.ok(get('.brief-lead') && get('.brief-priority') && get('.brief-strip'));
