@@ -322,7 +322,7 @@ function ExplorePage(props) {
         onClick={() => toggle(key,v)}>{name(key,v)} ×</button>)}</div>}
       <div className="ex-between"><strong role="status">{rows.length} of {scoped ? route.ids.length : entries.length} findings</strong>
         <ExploreTableSettings {...props}/></div>
-      {rows.length ? <div className="table-wrap ex-results" tabIndex="0" aria-label="Filtered findings" role="region">
+      {rows.length ? <TableWrap className="ex-results" tabIndex="0" aria-label="Filtered findings" role="region">
         <table style={{width:tableWidth}}><colgroup>{fields.map(key => <col key={key} style={{width:columnWidth(key)}}/>)}</colgroup>
           <thead><tr>{fields.map(key => <th scope="col" key={key} aria-sort={p.sort?.key === key ? (p.sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
             <button onClick={() => sort(key)}>{ReportExplore.labels[key]} {p.sort?.key === key ? p.sort.dir === 'asc' ? '↑' : '↓' : '↕'}</button>
@@ -339,7 +339,7 @@ function ExplorePage(props) {
                 <button className="ex-evidence" onClick={() => pageLink(row,'evidence')}>{ReportEvidence.caReview(row)?.label || 'Evidence'} →</button></>
                 : key === 'controlId' ? <ExploreControl {...{model,row,filters,query}} focus={route.focus} open={pageLink}/>
                 : <span data-result={key === 'status' ? row.status : undefined}><ExploreMatch value={key === 'status' ? ReportModel.resultLabel(row) : cells[key] || '—'} query={query}/></span>}
-            </td>)}</tr>)}</tbody></table></div>
+            </td>)}</tr>)}</tbody></table></TableWrap>
         : <div className="card">No matching results. Check the selected scope or reset filters.</div>}
       <div className="ex-between"><label>Rows per page <select value={size} onChange={e => change({pageSize:Number(e.target.value)})}>
         {[25,50,100].map(n => <option key={n}>{n}</option>)}</select></label>

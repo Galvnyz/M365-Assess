@@ -78,7 +78,19 @@ summary { cursor: pointer; min-height: 26px; font-weight: 610 }
 [data-severity=high] { color: var(--warn) }
 .eyebrow { font-size: .765rem; font-weight: 700; color: var(--accent); text-transform: uppercase; letter-spacing: .1em }
 .card { padding: var(--inset); border-radius: var(--radius); background: var(--panel); border: 1px solid var(--rule) }
-.table-wrap { max-width: 100%; overflow: auto }
+/* Column headers stay at the top of the window while the page scrolls. TableWrap sets data-wide
+   when a table needs its own scroll area, and --lift keeps that header in the window too. */
+.table-wrap { max-width: 100%; overflow: clip }
+@media screen {
+  .table-wrap[data-wide] { overflow: auto; max-height: max(20rem, 100vh - 5rem) }
+  :where(.table-wrap) thead th { position: sticky; top: var(--lift, 0px); z-index: 1; background: var(--panel); box-shadow: inset 0 -1px var(--line) }
+  /* The shadow is the line under a header, because collapsed borders stay behind with the rows. */
+  .table-wrap thead th { border-bottom: 0 }
+  .table-wrap tbody tr:first-child > * { border-top: 0 }
+  /* Keyboard focus never lands underneath a header. */
+  :is(.table-wrap tbody, .cmp-list, .ca-roster, .ca-inventory) :is(a, button, input, select, textarea, summary) { scroll-margin-top: 4rem }
+  .cmp-head, .ca-roster-head, .ca-inventory-head, .ca-diff-head { position: sticky; top: 0; z-index: 1 }
+}
 .tabs { display: flex; flex-wrap: wrap; gap: 0 18px; border-bottom: 1px solid var(--line) }
 .tabs button { min-height: 42px; color: var(--sub); border-bottom: 2px solid transparent; font-weight: 600 }
 .tabs button[aria-pressed=true], .tabs button[aria-selected=true] { color: var(--accent); border-bottom-color: currentColor }
@@ -348,7 +360,7 @@ kbd { background: var(--soft); padding: 2px 5px; border-radius: 4px; font-size: 
 .assess-options { grid-template-columns: repeat(auto-fit, minmax(min(100%,17em),1fr)); margin-top: 1em; }
 .assess-options input { accent-color: var(--accent); }
 .assess .assess-inspector { border-color: var(--accent); scroll-margin-block: 6em; }
-.assess .assess-table { overflow: auto; max-width: 100%; margin: .6em 0; background: var(--panel); }
+.assess .assess-table { max-width: 100%; margin: .6em 0; background: var(--panel); }
 .assess-table table { border-collapse: collapse; width: 100%; }
 .assess-table th, .assess-table td {
   text-align: start; min-width: 8em; max-width: 25em; padding: var(--row) .7em; vertical-align: top; white-space: pre-wrap;
@@ -358,10 +370,7 @@ kbd { background: var(--soft); padding: 2px 5px; border-radius: 4px; font-size: 
 .assess-table .shell-link { text-align: start; }
 .assess-table tr[aria-current=true] td { background: var(--highlight); }
 .assess-table tbody th, .assess-table thead th:first-child { position: sticky; left: 0; min-width: 5em; }
-.assess-table thead th { position: sticky; top: 0; z-index: 1; }
 .assess-table thead th:first-child { z-index: 2; }
-/* Long inventory pages scroll inside the card so the report stays short. */
-@media screen { .assess-inventory .assess-table[data-expanded=true] { max-height: max(20em, 100vh - 5em); } }
 .assess .assess-source { max-height: min(75vh, 48em); overscroll-behavior: contain; }
 .assess-source .assess-more { display: block; margin: .6em; }
 .assess .assess-pages { gap: .5em .75em; align-items: center; }
@@ -701,7 +710,7 @@ kbd { background: var(--soft); padding: 2px 5px; border-radius: 4px; font-size: 
 .cmp [data-tone="Warning"] { background: var(--warn); }
 .cmp [data-tone="Review"] { background: var(--review); }
 .cmp .cmp-dot { display: inline-block; width: .7em; height: .7em; margin-inline-end: .42em; border-radius: 50%; }
-.cmp .cmp-list { padding: 0; margin: 0 0 var(--space); overflow: hidden; }
+.cmp .cmp-list { padding: 0; margin: 0 0 var(--space); overflow: clip; }
 .cmp-grid {
   display: grid; grid-template-columns: minmax(0, 2fr) repeat(3, 5em) minmax(14em, 1.6fr);
   gap: .4em 1.25em; padding: calc(var(--row) * .6) var(--inset); align-items: center;
@@ -715,7 +724,7 @@ kbd { background: var(--soft); padding: 2px 5px; border-radius: 4px; font-size: 
 .cmp-tick { display: grid; place-items: center; min-width: 1.5em; min-height: 2.25em; cursor: pointer; }
 .cmp-tick input { width: 1.1em; height: 1.1em; margin: 0; accent-color: var(--accent); cursor: pointer; }
 .cmp .cmp-grid .cmp-name { display: block; }
-.cmp .cmp-head { color: var(--muted); font-weight: 600; }
+.cmp .cmp-head { color: var(--muted); font-weight: 600; background: var(--panel); box-shadow: 0 1px var(--line); }
 .cmp .cmp-chart { display: flex; gap: .7em; align-items: center; }
 .cmp-chart .cmp-bar { flex: 1; }
 .cmp-chart .cmp-rate { flex: 0 0 8em; text-align: end; }
@@ -845,7 +854,7 @@ kbd { background: var(--soft); padding: 2px 5px; border-radius: 4px; font-size: 
 .ca-matrix table {table-layout:fixed;width:100%;border-spacing:0;line-height:1.3}
 .ca-matrix th {font-size:.89rem;font-weight:610;color:var(--sub);padding:.7rem .5rem}
 .ca-matrix th:first-child {text-align:left;color:var(--ink)}
-.ca-matrix thead {background:var(--soft)}
+.ca-matrix thead th {background:var(--soft)}
 .ca-matrix thead th span {display:inline-flex;align-items:center;gap:.42rem}
 .ca-matrix td {padding:.32rem .38rem}
 .ca-matrix tbody :is(th,td) {border-top:1px solid var(--rule)}
@@ -1184,15 +1193,14 @@ kbd { background: var(--soft); padding: 2px 5px; border-radius: 4px; font-size: 
 .ex-options {display:grid;gap:.55rem;margin:1rem 0}
 .ex-option label {flex:1;min-width:8rem}
 .ex-config {max-width:100%}
-.ex-results {min-width:0;overflow:auto;border:1px solid var(--line);background:var(--panel);border-radius:.75rem}
+.ex-results {min-width:0;border:1px solid var(--line);background:var(--panel);border-radius:.75rem}
 .ex-results table {table-layout:fixed;min-width:100%;border-collapse:collapse}
 .ex-results td,.ex-results th {padding:var(--row) .75rem;vertical-align:top;text-align:left;overflow-wrap:anywhere;border-bottom:1px solid var(--line)}
-.ex-results th {background:var(--soft);position:relative}
-.ex-resize {position:absolute;top:0;right:-.3rem;bottom:0;width:.6rem;cursor:col-resize;touch-action:none;z-index:1}
+.ex-results th {background:var(--soft)}
+.ex-resize {position:absolute;top:0;right:0;bottom:0;width:.6rem;cursor:col-resize;touch-action:none;z-index:1}
 .ex-resize::after {content:"";position:absolute;top:25%;bottom:25%;left:50%;border-left:2px solid var(--line)}
 .ex-resize:hover::after,.ex-resize:focus-visible::after,.ex-resize.is-active::after {border-color:var(--accent);top:0;bottom:0}
 .ex-resize:focus-visible {outline:none}
-th:last-child > .ex-resize {right:0}
 .ex-resizing,.ex-resizing * {cursor:col-resize !important;user-select:none}
 .ex-results small {display:block;margin-top:.3rem;color:var(--muted)}
 .ex-results button,.ex-drawer button {max-width:100%;overflow-wrap:anywhere;white-space:normal;text-align:left}
@@ -1263,6 +1271,7 @@ th:last-child > .ex-resize {right:0}
  .ex-results tr {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);padding:var(--inset);gap:calc(var(--row) * .6) .7rem;border-bottom:1px solid var(--line)}
  .ex-results td,.ex-results th {padding:0;min-width:0;border:0}
  .ex-results thead tr {display:flex;flex-wrap:wrap;background:var(--soft)}
+ .ex-results thead th {position:static;box-shadow:none}
  .ex-results th button {font-size:.8rem;padding:.23rem .25rem}
  .ex-results td[data-col=finding] {order:-1;grid-column:1/-1}
  .ex-results td[data-col=controlId],.ex-results td[data-col=frameworks],.ex-results td[data-col=checkId] {grid-column:1/-1}
@@ -1351,13 +1360,10 @@ th:last-child > .ex-resize {right:0}
 .inv .inv-head h1 { margin: 0 0 .3em; }
 .inv .inv-count { margin-inline-start: .45em; font-weight: 400; color: var(--muted); font-variant-numeric: tabular-nums; }
 .inv .inv-tools label { display: contents; }
-/* Fills the window at every page size, so more rows never means a shorter table and the header stays in view. */
-@media screen { .inv .inv-table { max-height: max(20em, 100vh - 5em); } }
 .inv .inv-table td[data-type=number] { font-variant-numeric: tabular-nums; }
 .inv .inv-table td:first-child { position: sticky; left: 0; background: var(--panel); }
 .inv .inv-table thead th:first-child { z-index: 2; }
 .inv .inv-table tbody th { position: static; }
-.inv .inv-table .ex-resize { right: 0; }
 .inv .inv-table table[data-sized] { table-layout: fixed; min-width: 100%; }
 .inv .inv-table table[data-sized] > * > tr > * { min-width: 0; max-width: none; overflow-wrap: anywhere; }
 .inv .inv-table table[data-sized] .inv-decision { max-width: 100%; }

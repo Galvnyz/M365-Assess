@@ -772,6 +772,57 @@ function ShellIcon({
     d: iconPaths[name]
   }));
 }
+
+// Column headers stick to the top of the window while the page scrolls. A wrapper that scrolls
+// sideways would trap its header, so only a table too wide for the page gets a scroll area of
+// its own (data-wide). That header moves down by whatever part of the area is above the window.
+function TableWrap({
+  className,
+  region,
+  boxed,
+  children,
+  ...rest
+}) {
+  const own = useRef(null),
+    ref = region || own;
+  useLayoutEffect(() => {
+    const wrap = ref.current,
+      table = wrap.querySelector('table');
+    const top = () => wrap.getBoundingClientRect().top;
+    const lift = () => wrap.style.setProperty('--lift', wrap.hasAttribute('data-wide') ? Math.max(0, -top()) + 'px' : '0px');
+    function measure() {
+      // Borders only: clientWidth also drops the scroll bar, which would flip the answer back and forth.
+      const wide = !!boxed || table.offsetWidth > wrap.offsetWidth - 2 * wrap.clientLeft + 1;
+      if (wide !== wrap.hasAttribute('data-wide')) {
+        // Resizing a column can add or remove the scroll area mid-table. Keep the same rows in view.
+        const start = top(),
+          above = wide ? -start : wrap.scrollTop;
+        wrap.toggleAttribute('data-wide', wide);
+        if (above > 0) {
+          window.scrollBy(0, top() - (wide ? 0 : start - above));
+          if (wide) wrap.scrollTop = above;
+        }
+      }
+      lift();
+    }
+    measure();
+    window.addEventListener('scroll', lift, {
+      passive: true
+    });
+    const observer = window.ResizeObserver && new ResizeObserver(measure);
+    observer?.observe(wrap);
+    observer?.observe(table);
+    return () => {
+      window.removeEventListener('scroll', lift);
+      observer?.disconnect();
+    };
+  }, [boxed]);
+  return /*#__PURE__*/React.createElement("div", {
+    ...rest,
+    className: 'table-wrap' + (className ? ' ' + className : ''),
+    ref: ref
+  }, children);
+}
 const columnIds = ['status', 'finding', 'domain', 'controlId', 'checkId', 'sequence', 'severity', 'frameworks'];
 const filterKeys = ['status', 'sequence', 'severity', 'framework', 'domain', 'profile', 'area', 'effort'];
 const validStrings = values => Array.isArray(values) ? [...new Set(values.filter(v => typeof v === 'string' && v && v.length < 512))] : [];
@@ -2162,12 +2213,13 @@ function AssessmentTable({
   }), i + 1, " · ", name)))), /*#__PURE__*/React.createElement("p", {
     className: "muted",
     "aria-live": "polite"
-  }, results.length, " of ", rows.length, " records · Export includes every column across all matching records."), /*#__PURE__*/React.createElement("div", {
-    className: "table-wrap assess-table assess-source",
+  }, results.length, " of ", rows.length, " records · Export includes every column across all matching records."), /*#__PURE__*/React.createElement(TableWrap, {
+    boxed: true,
+    className: "assess-table assess-source",
     role: "region",
     "aria-label": "Source table",
     tabIndex: 0,
-    ref: region
+    region: region
   }, /*#__PURE__*/React.createElement("table", null, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, /*#__PURE__*/React.createElement("th", {
     scope: "col"
   }, "Record"), shown.map(i => /*#__PURE__*/React.createElement("th", {
@@ -2273,12 +2325,11 @@ function TenantInventory({
     }
   }), /*#__PURE__*/React.createElement("p", {
     "aria-live": "polite"
-  }, results.length, " matching records"), /*#__PURE__*/React.createElement("div", {
-    className: "table-wrap assess-table",
+  }, results.length, " matching records"), /*#__PURE__*/React.createElement(TableWrap, {
+    className: "assess-table",
     tabIndex: 0,
     role: "region",
-    "aria-label": title,
-    "data-expanded": shown.length > inventorySizes[0]
+    "aria-label": title
   }, /*#__PURE__*/React.createElement("table", null, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, Object.entries(columns).map(([key, value]) => /*#__PURE__*/React.createElement("th", {
     scope: "col",
     key: key
@@ -3210,8 +3261,7 @@ function Investigation({
       className: "hunt-part"
     }, /*#__PURE__*/React.createElement("h3", null, "Events"), total !== null && total > samples.length && /*#__PURE__*/React.createElement("p", null, "Showing ", samples.length, " of ", total, ". The full list is in the collector CSV in the assessment folder."), table.same.length > 0 && /*#__PURE__*/React.createElement("p", {
       className: "hunt-same"
-    }, "Every event · ", table.same.map(([k, v]) => k + ': ' + v).join(' · ')), /*#__PURE__*/React.createElement("div", {
-      className: "table-wrap",
+    }, "Every event · ", table.same.map(([k, v]) => k + ': ' + v).join(' · ')), /*#__PURE__*/React.createElement(TableWrap, {
       tabIndex: "0",
       role: "region",
       "aria-label": row.setting + ' events'
@@ -8626,9 +8676,7 @@ function CaCoverageResults({
     className: "ca-matrix card"
   }, /*#__PURE__*/React.createElement("div", {
     className: "ca-matrix-title"
-  }, /*#__PURE__*/React.createElement("h2", null, hasDirectory ? 'Modern client coverage' : 'What do modern sign-ins require?'), /*#__PURE__*/React.createElement("p", null, hasDirectory ? 'Select a count to see who’s missing a requirement and why.' : 'Choose a control to see the policies behind it.')), /*#__PURE__*/React.createElement("div", {
-    className: "table-wrap"
-  }, /*#__PURE__*/React.createElement("table", {
+  }, /*#__PURE__*/React.createElement("h2", null, hasDirectory ? 'Modern client coverage' : 'What do modern sign-ins require?'), /*#__PURE__*/React.createElement("p", null, hasDirectory ? 'Select a count to see who’s missing a requirement and why.' : 'Choose a control to see the policies behind it.')), /*#__PURE__*/React.createElement(TableWrap, null, /*#__PURE__*/React.createElement("table", {
     "aria-label": "Modern client requirements"
   }, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, /*#__PURE__*/React.createElement("th", {
     scope: "col"
@@ -9348,9 +9396,7 @@ function CoverageTable({
     state: state
   }), /*#__PURE__*/React.createElement("strong", null, counts[state]))))), total > 0 && unnamed > 0 && /*#__PURE__*/React.createElement("p", {
     className: "shell-warning"
-  }, ReportAssessment.count(unnamed, 'more incomplete source'), " recorded without details."), total > 0 && /*#__PURE__*/React.createElement("div", {
-    className: "table-wrap"
-  }, /*#__PURE__*/React.createElement("table", null, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, /*#__PURE__*/React.createElement("th", {
+  }, ReportAssessment.count(unnamed, 'more incomplete source'), " recorded without details."), total > 0 && /*#__PURE__*/React.createElement(TableWrap, null, /*#__PURE__*/React.createElement("table", null, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, /*#__PURE__*/React.createElement("th", {
     scope: "col"
   }, "Section"), /*#__PURE__*/React.createElement("th", {
     scope: "col"
@@ -10103,9 +10149,7 @@ function RecordedEvidence({
         showRelated: e.currentTarget.open
       }, true);
     }
-  }, /*#__PURE__*/React.createElement("summary", null, "Related administrator records (", related.length, ")"), /*#__PURE__*/React.createElement("p", null, "Unique matches in this assessment by object ID or user principal name. Includes registered administrators."), /*#__PURE__*/React.createElement("div", {
-    className: "table-wrap"
-  }, /*#__PURE__*/React.createElement("table", null, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, /*#__PURE__*/React.createElement("th", null, "Global Administrator"), /*#__PURE__*/React.createElement("th", null, "Registered"), /*#__PURE__*/React.createElement("th", null, "Method strength"))), /*#__PURE__*/React.createElement("tbody", null, related.map(({
+  }, /*#__PURE__*/React.createElement("summary", null, "Related administrator records (", related.length, ")"), /*#__PURE__*/React.createElement("p", null, "Unique matches in this assessment by object ID or user principal name. Includes registered administrators."), /*#__PURE__*/React.createElement(TableWrap, null, /*#__PURE__*/React.createElement("table", null, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, /*#__PURE__*/React.createElement("th", null, "Global Administrator"), /*#__PURE__*/React.createElement("th", null, "Registered"), /*#__PURE__*/React.createElement("th", null, "Method strength"))), /*#__PURE__*/React.createElement("tbody", null, related.map(({
     role,
     reg
   }) => /*#__PURE__*/React.createElement("tr", {
@@ -10713,8 +10757,8 @@ function ExplorePage(props) {
     className: "ex-between"
   }, /*#__PURE__*/React.createElement("strong", {
     role: "status"
-  }, rows.length, " of ", scoped ? route.ids.length : entries.length, " findings"), /*#__PURE__*/React.createElement(ExploreTableSettings, props)), rows.length ? /*#__PURE__*/React.createElement("div", {
-    className: "table-wrap ex-results",
+  }, rows.length, " of ", scoped ? route.ids.length : entries.length, " findings"), /*#__PURE__*/React.createElement(ExploreTableSettings, props)), rows.length ? /*#__PURE__*/React.createElement(TableWrap, {
+    className: "ex-results",
     tabIndex: "0",
     "aria-label": "Filtered findings",
     role: "region"
@@ -12260,8 +12304,8 @@ function InventoryTable({
   }, "Exports include every column. ", sized && /*#__PURE__*/React.createElement("button", {
     className: "shell-link",
     onClick: () => setWidths({})
-  }, "Reset column widths")))), /*#__PURE__*/React.createElement("div", {
-    className: "table-wrap assess-table inv-table",
+  }, "Reset column widths")))), /*#__PURE__*/React.createElement(TableWrap, {
+    className: "assess-table inv-table",
     tabIndex: 0,
     role: "region",
     "aria-label": title

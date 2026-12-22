@@ -15,15 +15,14 @@
 .ex-options {display:grid;gap:.55rem;margin:1rem 0}
 .ex-option label {flex:1;min-width:8rem}
 .ex-config {max-width:100%}
-.ex-results {min-width:0;overflow:auto;border:1px solid var(--line);background:var(--panel);border-radius:.75rem}
+.ex-results {min-width:0;border:1px solid var(--line);background:var(--panel);border-radius:.75rem}
 .ex-results table {table-layout:fixed;min-width:100%;border-collapse:collapse}
 .ex-results td,.ex-results th {padding:var(--row) .75rem;vertical-align:top;text-align:left;overflow-wrap:anywhere;border-bottom:1px solid var(--line)}
-.ex-results th {background:var(--soft);position:relative}
-.ex-resize {position:absolute;top:0;right:-.3rem;bottom:0;width:.6rem;cursor:col-resize;touch-action:none;z-index:1}
+.ex-results th {background:var(--soft)}
+.ex-resize {position:absolute;top:0;right:0;bottom:0;width:.6rem;cursor:col-resize;touch-action:none;z-index:1}
 .ex-resize::after {content:"";position:absolute;top:25%;bottom:25%;left:50%;border-left:2px solid var(--line)}
 .ex-resize:hover::after,.ex-resize:focus-visible::after,.ex-resize.is-active::after {border-color:var(--accent);top:0;bottom:0}
 .ex-resize:focus-visible {outline:none}
-th:last-child > .ex-resize {right:0}
 .ex-resizing,.ex-resizing * {cursor:col-resize !important;user-select:none}
 .ex-results small {display:block;margin-top:.3rem;color:var(--muted)}
 .ex-results button,.ex-drawer button {max-width:100%;overflow-wrap:anywhere;white-space:normal;text-align:left}
@@ -94,6 +93,7 @@ th:last-child > .ex-resize {right:0}
  .ex-results tr {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);padding:var(--inset);gap:calc(var(--row) * .6) .7rem;border-bottom:1px solid var(--line)}
  .ex-results td,.ex-results th {padding:0;min-width:0;border:0}
  .ex-results thead tr {display:flex;flex-wrap:wrap;background:var(--soft)}
+ .ex-results thead th {position:static;box-shadow:none}
  .ex-results th button {font-size:.8rem;padding:.23rem .25rem}
  .ex-results td[data-col=finding] {order:-1;grid-column:1/-1}
  .ex-results td[data-col=controlId],.ex-results td[data-col=frameworks],.ex-results td[data-col=checkId] {grid-column:1/-1}

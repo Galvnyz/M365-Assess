@@ -163,9 +163,11 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
   move to their own row when the text needs the room, and the default Findings
   columns widen with the text so control names are not cut off.
 
-- **Choosing more rows no longer shrinks the table.** Inventory tables, and the
-  long lists under Details, now use the height of the window whatever the
-  **Rows per page** setting. The header row and scroll bars stay in view.
+- **Column headers stay in view while you scroll.** On Findings, Inventory, Details,
+  Compliance and Conditional Access, the header row now sticks to the top of the
+  window. Inventory tables scroll with the page instead of inside a box, unless they
+  have more columns than fit. Those keep their own scroll bars, at nearly the height
+  of the window whatever the **Rows per page** setting.
 - **Partner access checks no longer pass without evidence (#1285).** Microsoft Graph
   returns an empty partner relationship list to customer tenants, and
   `ENTRA-GDAP-001` and `ENTRA-GDAP-002` read that as "No active partner GDAP

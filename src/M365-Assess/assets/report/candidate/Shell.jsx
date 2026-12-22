@@ -61,6 +61,39 @@ function ShellIcon({name, size = 18}) {
   </svg>;
 }
 
+// Column headers stick to the top of the window while the page scrolls. A wrapper that scrolls
+// sideways would trap its header, so only a table too wide for the page gets a scroll area of
+// its own (data-wide). That header moves down by whatever part of the area is above the window.
+function TableWrap({className, region, boxed, children, ...rest}) {
+  const own = useRef(null), ref = region || own;
+  useLayoutEffect(() => {
+    const wrap = ref.current, table = wrap.querySelector('table');
+    const top = () => wrap.getBoundingClientRect().top;
+    const lift = () => wrap.style.setProperty('--lift', wrap.hasAttribute('data-wide') ? Math.max(0, -top()) + 'px' : '0px');
+    function measure() {
+      // Borders only: clientWidth also drops the scroll bar, which would flip the answer back and forth.
+      const wide = !!boxed || table.offsetWidth > wrap.offsetWidth - 2 * wrap.clientLeft + 1;
+      if (wide !== wrap.hasAttribute('data-wide')) {
+        // Resizing a column can add or remove the scroll area mid-table. Keep the same rows in view.
+        const start = top(), above = wide ? -start : wrap.scrollTop;
+        wrap.toggleAttribute('data-wide', wide);
+        if (above > 0) {
+          window.scrollBy(0, top() - (wide ? 0 : start - above));
+          if (wide) wrap.scrollTop = above;
+        }
+      }
+      lift();
+    }
+    measure();
+    window.addEventListener('scroll', lift, {passive:true});
+    const observer = window.ResizeObserver && new ResizeObserver(measure);
+    observer?.observe(wrap);
+    observer?.observe(table);
+    return () => { window.removeEventListener('scroll', lift); observer?.disconnect(); };
+  }, [boxed]);
+  return <div {...rest} className={'table-wrap' + (className ? ' ' + className : '')} ref={ref}>{children}</div>;
+}
+
 const columnIds = ['status', 'finding', 'domain', 'controlId', 'checkId', 'sequence', 'severity', 'frameworks'];
 const filterKeys = ['status', 'sequence', 'severity', 'framework', 'domain', 'profile', 'area', 'effort'];
 const validStrings = values => Array.isArray(values)
