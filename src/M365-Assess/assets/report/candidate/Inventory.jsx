@@ -159,7 +159,7 @@ function InventoryTable({id, title, preferences, setPreferences, rows, columns, 
   const [sort, setSort] = useState(null);
   const [page, setPage] = useState(0);
   const [size, setSize] = useState(inventoryPageSizes[0]);
-  const [open, setOpen] = useState(null);
+  const [open, setOpen] = useState(initial?.open ?? null);
   const [hidden, setHidden] = useState(() => columns.filter(c => c.hidden).map(c => c.key));
   const visibleColumns = columns.filter((c, i) => i === 0 || !hidden.includes(c.key));
   const [dragWidths, setDragWidths] = useState(null);
@@ -298,7 +298,30 @@ function InventorySource({model, set, src, local, error, refresh}) {
   </div>;
 }
 
-function InventoryDataset({model, navigate, set, preferences, setPreferences}) {
+// A link can name the exact records it is about. Only those are listed, under the
+// statement that led here, and a single record opens straight away.
+function InventoryFocus({focus, rows, set, navigate, children}) {
+  const wanted = useMemo(() => {
+    const ids = new Set(focus.ordinals);
+    return rows.filter(row => ids.has(row.$ordinal));
+  }, [rows, focus]);
+  return <>
+    <div className="card inv-focus">
+      <div><div className="eyebrow">From the Briefing</div><h2>{focus.title}</h2>
+        <p>Showing {wanted.length.toLocaleString()} of {rows.length.toLocaleString()} records in {set.label}.</p></div>
+      <button className="btn" onClick={() => navigate('inventory', {tab:set.id})}>Show all {set.label.toLowerCase()}</button>
+    </div>
+    {children({rows:wanted, initial:{open:wanted.length === 1 ? wanted[0].$ordinal : null}})}
+  </>;
+}
+// Bring the columns that explain the link next to the name and tuck the rest away.
+function inventoryFocusColumns(columns, focus, keys) {
+  if (!focus) return columns;
+  const at = c => keys.includes(c.key) ? keys.indexOf(c.key) : keys.length;
+  return [columns[0], ...columns.slice(1).map(c => ({...c, hidden:!keys.includes(c.key)})).sort((a, b) => at(a) - at(b))];
+}
+
+function InventoryDataset({model, route, navigate, set, preferences, setPreferences}) {
   const [revision, refresh] = React.useReducer(n => n + 1, 0);
   const src = ReportInventory.source(model, set.file);
   const {rows, local, error} = useMemo(() => ReportInventory.records(model, src), [model.data, src?.sourceId, revision]);
@@ -311,7 +334,9 @@ function InventoryDataset({model, navigate, set, preferences, setPreferences}) {
     {local && <p className="muted">Verified local file. Reloading discards its contents. <button className="shell-link" onClick={() => {
       ReportAssessment.attached(model).delete(src.sourceId); refresh();
     }}>Detach file</button></p>}
-    <InventoryTable key={set.id} id={set.id} title={set.label} {...{preferences, setPreferences, rows, columns, facets, signals, navigate, src}}/>
+    {route.focus ? <InventoryFocus {...{focus:route.focus, rows, set, navigate}}>
+      {focused => <InventoryTable id={set.id} title={set.label} {...{preferences, setPreferences, columns, facets, navigate, src}} {...focused}/>}
+    </InventoryFocus> : <InventoryTable key={set.id} id={set.id} title={set.label} {...{preferences, setPreferences, rows, columns, facets, signals, navigate, src}}/>}
   </>;
 }
 
@@ -320,6 +345,8 @@ function InventoryPage(props) {
   const {inventory:available} = reportSections(model);
   const {set} = available.find(item => item.set.id === route.tab) || available[0];
   const tab = set.id;
+  // A focused list starts fresh, so no filter from an earlier visit can hide it.
+  const key = tab + (route.focus ? ':' + route.focus.ordinals.join() : '');
   return <section className="assess inv" aria-label="Inventory">
     <div className="inv-head">
       <h1>Inventory</h1>
@@ -332,7 +359,7 @@ function InventoryPage(props) {
         {set.label}<span className="inv-count">{src?.readable ? src.rowCount.toLocaleString() : '—'}</span>
       </button>)}
     </div>
-    {set.id === 'users' ? <InventoryAccounts key={tab} {...props} set={set}/> : <InventoryDataset key={tab} {...props} set={set}/>}
+    {set.id === 'users' ? <InventoryAccounts key={key} {...props} set={set}/> : <InventoryDataset key={key} {...props} set={set}/>}
   </section>;
 }
 

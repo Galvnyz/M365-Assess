@@ -182,8 +182,26 @@
   .hunt-list button { grid-template-columns: minmax(0,1fr) }
 }
 
-.brief-exposure { padding-bottom: 10px }
-.brief-exposure + .brief-exposure, .brief-exposure + h3 { border-top: 1px solid var(--rule); padding-top: 10px }
-.brief-reason h3 { margin: 0 0 4px; font-size: .91rem }
-.brief-chain { margin: 0 0 8px; padding-inline-start: 1.3rem; display: grid; gap: 4px }
-.brief-chain .shell-link { text-align: start; white-space: normal }
+/* An expanded priority reads as labelled sections: label on the left, content on the right. */
+.brief-section { display: grid; grid-template-columns: 11rem minmax(0,1fr); gap: 4px 24px; padding: 14px 0; border-top: 1px solid var(--rule) }
+.brief-section h3 { margin: 0; font-size: .91rem; font-weight: 650; line-height: 1.5; letter-spacing: 0; color: var(--ink) }
+.brief-section small { display: block; color: var(--sub); font-size: .82rem; line-height: 1.45 }
+.brief-section p { margin: 0; max-width: 72ch; line-height: 1.55; color: var(--ink); text-wrap: pretty }
+.brief-section p.muted { margin-top: 8px; color: var(--sub) }
+.brief-section .brief-evidence { margin-top: 0 }
+.brief-section .brief-evidence button:first-child { border-top: 0; padding-top: 0 }
+.brief-exposure-name { margin: 0; padding: 14px 0 10px; border-top: 1px solid var(--rule); font-size: 1rem }
+.brief-exposure-name b { margin-inline-start: 6px; font-size: .85rem }
+.brief-exposure-name + .brief-section { border-top: 0; padding-top: 0 }
+.brief-who, .brief-facts { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; line-height: 1.5 }
+.brief-who li { display: grid; grid-template-columns: minmax(0,16rem) minmax(0,1fr); gap: 2px 24px; align-items: baseline }
+.brief-facts li { display: grid; grid-template-columns: minmax(0,38rem) auto; justify-content: start; gap: 2px 24px; align-items: baseline }
+.brief-facts li > span { text-wrap: pretty }
+:is(.brief-who, .brief-facts) .shell-link { justify-self: start; padding-block: 0 }
+.brief-who .shell-link { text-align: start; white-space: normal; overflow-wrap: anywhere }
+@container (max-width: 48rem) {
+  .brief-section { grid-template-columns: minmax(0,1fr) }
+}
+@container (max-width: 30rem) {
+  .brief-who li, .brief-facts li { grid-template-columns: minmax(0,1fr) }
+}

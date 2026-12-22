@@ -6,6 +6,11 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ### Added
 
+- **Clearer expanded priorities on the Briefing.** An expanded row now has labelled
+  sections: what to do, who is affected and why each account is listed, how we know,
+  and the related checks. Links to accounts open Inventory with only those records
+  and their last interactive sign-in, instead of the full source table.
+
 - **"Not collected" instead of "Unknown".** When a check has no result because its
   data could not be read, the report and workbook now say **Not collected**, and
   the report shows the reason and the access needed. **Unknown** is left for checks

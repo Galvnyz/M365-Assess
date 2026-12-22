@@ -37,8 +37,14 @@ const ReportExposures = (() => {
     return {model, ...table, enabled: policies, check: id => byBase.get(id) || null,
       status: id => byBase.get(id)?.status || null, asOf: ReportInventory.asOf(model)};
   }
-  const fact = (text, row, src) => ({text, findingId: row?.instanceId || null, sourceId: !row && src ? src.sourceId : null});
+  // A fact opens its finding, or else exactly the inventory records it counts.
+  // The source table is the last resort: it shows every row, not the ones that matter.
+  const fact = (text, row, src, records) => ({text, findingId: row?.instanceId || null,
+    sourceId: !row && src ? src.sourceId : null, records: !row && records?.ordinals.length ? records : null});
+  const inventory = (tab, rows, title) => ({tab, ordinals: rows.map(r => r.$ordinal), title});
   const person = row => row.DisplayName || row.UserDisplayName || row.UserPrincipalName;
+  // One line per account, mailbox or device: its name, why it is listed and its own record.
+  const entry = (name, reasons, tab, row) => ({name, reasons: reasons.filter(Boolean), records: row ? inventory(tab, [row], name) : null});
 
   // Accounts that an enabled policy asks for MFA, whatever its other conditions.
   // Risk-only policies are left out: they act on a flagged sign-in, not on every one.
@@ -99,12 +105,16 @@ const ReportExposures = (() => {
     if (perUser) chain.push(fact(perUser.status === 'Pass' ? 'Legacy per-user MFA is off for every account.'
       : listed ? 'Legacy per-user MFA covers ' + enforced.size + ' of ' + plural(people.length, 'enabled account') + '.'
       : 'Legacy per-user MFA is on for some accounts, and this run did not save the full list.', perUser));
-    chain.push(fact(who.filter(unregistered).length + ' of these accounts have no MFA method registered.', null, f.mfa.src));
-    if (admins.length) chain.push(fact(plural(admins.length, 'holds', 'hold') + ' an administrator role.', null, f.roles.src));
+    const bare = who.filter(unregistered);
+    chain.push(fact(bare.length + ' of these accounts ' + (bare.length === 1 ? 'has' : 'have') + ' no MFA method registered.', null, f.mfa.src,
+      inventory('users', bare, 'Accounts with no MFA method registered')));
+    if (admins.length) chain.push(fact(plural(admins.length, 'holds', 'hold') + ' an administrator role.', null, f.roles.src,
+      inventory('users', admins, 'Administrators who can sign in with only a password')));
     return {
       id: 'password-only', area: 'signin', level: admins.length ? 'critical' : 'high', count: who.length,
       sentence: (proven ? '' : 'At least ') + plural(who.length, 'enabled account') + ' can sign in with only a password.',
-      chain, who: who.map(person), whoLabel: 'Accounts',
+      chain, whoLabel: 'Accounts', clear: 'MFA not required at sign-in', who: who.map(r => entry(person(r), [roles.has(lower(r.UserPrincipalName)) && 'Administrator',
+        unregistered(r) && 'No MFA method registered'], 'users', r)),
       fix: 'Require MFA for all users with one Conditional Access policy, excluding two emergency access accounts. Then turn off per-user MFA.',
       certainty: proven ? 'Proven' : 'Likely',
       note: [proven ? '' : !complete ? 'The full per-user MFA list is not in this run, so only accounts with no MFA method are counted.'
@@ -136,15 +146,23 @@ const ReportExposures = (() => {
     if (stale.length) parts.push(plural(stale.length, 'has', 'have') + ' not signed in ' +
       (longest === Infinity ? 'at all' : 'for ' + (stale.length > 1 ? 'more than ' + staleDays : longest) + ' days'));
     const chain = [fact(plural(admins.length, 'user account holds', 'user accounts hold') + ' Global Administrator' +
-      (permanent ? ', all permanently.' : '.'), permanent ? pim : null, f.roles.src)];
-    if (synced.length) chain.push(fact('Synced: ' + synced.map(name).join(', ') +
-      '. Whoever controls on-premises Active Directory controls these accounts.', f.check('ENTRA-CLOUDADMIN-001'), f.roles.src));
-    if (stale.length) chain.push(fact('No interactive sign-in in over ' + staleDays + ' days: ' +
-      stale.map(([r, d]) => name(r) + (d === Infinity ? ' (never)' : ' (' + d + ' days)')).join(', ') + '.', null, f.users.src));
+      (permanent ? ', all permanently.' : '.'), permanent ? pim : null, f.roles.src, inventory('roles', admins, 'Global Administrators'))];
+    if (synced.length) chain.push(fact(plural(synced.length, 'is', 'are') + ' synced from on-premises Active Directory. Whoever controls that directory controls ' +
+      (synced.length === 1 ? 'this account.' : 'these accounts.'), f.check('ENTRA-CLOUDADMIN-001'), f.roles.src,
+      inventory('roles', synced, 'Global Administrators synced from on-premises Active Directory')));
+    if (stale.length) chain.push(fact(plural(stale.length, 'has', 'have') + ' no interactive sign-in in the ' + staleDays + ' days before this assessment.', null, f.users.src,
+      inventory('users', stale.map(([r]) => users.get(lower(r.MemberUPN))), 'Global Administrators with no interactive sign-in in over ' + staleDays + ' days')));
+    const unused = new Map(stale);
+    const reasons = r => [yes(r.OnPremisesSyncEnabled) && 'Controlled by on-premises Active Directory',
+      unused.has(r) && (unused.get(r) === Infinity ? 'No interactive sign-in recorded' : 'Last interactive sign-in ' + unused.get(r) + ' days ago')];
+    const who = admins.map(r => {
+      const row = users.get(lower(r.MemberUPN));
+      return entry(name(r), reasons(r), row ? 'users' : 'roles', row || r);
+    }).sort((a, b) => b.reasons.length - a.reasons.length);
     return {
       id: 'administrators', area: 'admin', level: 'critical', count: new Set([...synced, ...stale.map(([r]) => r)]).size,
       sentence: 'Of ' + plural(admins.length, 'Global Administrator') + ', ' + parts.join(' and ') + '.',
-      chain, who: admins.map(name), whoLabel: 'Global Administrators',
+      chain, who, whoLabel: 'Global Administrators', clear: 'No sync or sign-in issue found',
       fix: 'Keep Global Administrator on cloud-only accounts used for nothing else, make the role eligible through PIM, and remove it from accounts nobody uses.',
       certainty: 'Proven', note: '',
     };
@@ -168,14 +186,16 @@ const ReportExposures = (() => {
     const smtp = f.check('EXO-AUTH-002');
     const chain = [fact('The policy that blocks older sign-in methods excludes ' + plural(rows.length, 'enabled account') + ': ' +
       blocks.map(b => b.name).join(', ') + '.', f.check('CA-LEGACYAUTH-001'), f.policies.src)];
-    if (f.mfa.rows) chain.push(fact(bare.length + ' of them ' + (bare.length === 1 ? 'has' : 'have') + ' no MFA method registered.', null, f.mfa.src));
+    if (f.mfa.rows) chain.push(fact(bare.length + ' of them ' + (bare.length === 1 ? 'has' : 'have') + ' no MFA method registered.', null, f.mfa.src,
+      inventory('users', bare.filter(r => r.$ordinal), 'Exempt accounts with no MFA method registered')));
     if (smtp?.status === 'Fail') chain.push(fact('SMTP sign-in with a password is switched on for the whole organization.', smtp));
     return {
       id: 'legacy-mail', area: 'signin', level: bare.length ? 'high' : 'medium', count: rows.length,
       sentence: plural(rows.length, 'account is', 'accounts are') + ' exempt from the block on older mail sign-in' +
         (bare.length ? ', and ' + (bare.length === rows.length ? 'none' : 'only ' + (rows.length - bare.length)) + ' of them ' +
           (rows.length - bare.length === 1 ? 'has' : 'have') + ' MFA.' : '.'),
-      chain, who: rows.map(person), whoLabel: 'Exempt accounts',
+      chain, whoLabel: 'Exempt accounts', clear: 'Can use older sign-in methods', who: rows.map(r => entry(person(r),
+        [bare.includes(r) && 'No MFA method registered'], 'users', r.$ordinal && r)),
       fix: 'Move the devices and apps that send mail to modern authentication or a mail relay connector, remove the exclusions, then turn off SMTP sign-in for the organization.',
       certainty: f.users.rows && f.mfa.rows ? 'Proven' : 'Likely',
       note: f.users.rows ? '' : 'The user inventory is not in this run, so disabled accounts cannot be told apart.',
@@ -193,13 +213,15 @@ const ReportExposures = (() => {
     if (!out.length) return null;
     const domains = [...new Set(out.map(m => domain(m.ForwardingSmtpAddress)))].sort();
     const allowed = f.check('EXO-FORWARD-001');
-    const chain = [fact(plural(out.length, 'mailbox forwards', 'mailboxes forward') + ' all mail to an outside address.', null, f.mailboxes.src)];
-    chain.push(fact('The mail goes to ' + plural(domains.length, 'outside domain') + ': ' + domains.join(', ') + '.', null, f.mailboxes.src));
+    const chain = [fact(plural(out.length, 'mailbox forwards', 'mailboxes forward') + ' all mail to an outside address.', null, f.mailboxes.src,
+      inventory('mailboxes', out, 'Mailboxes that forward outside the organization'))];
+    chain.push(fact('The mail goes to ' + plural(domains.length, 'outside domain') + ': ' + domains.join(', ') + '.'));
     if (allowed?.status === 'Fail') chain.push(fact('Automatic forwarding to outside addresses is allowed by policy, so a new forward raises no block.', allowed));
     return {
       id: 'forwards', area: 'email', level: 'high', count: out.length,
       sentence: plural(out.length, 'mailbox sends', 'mailboxes send') + ' a copy of all mail outside the organization.',
-      chain, who: out.map(m => (m.DisplayName || m.PrimarySmtpAddress) + ' → ' + domain(m.ForwardingSmtpAddress)), whoLabel: 'Mailboxes',
+      chain, whoLabel: 'Mailboxes', who: out.map(m => entry(m.DisplayName || m.PrimarySmtpAddress,
+        ['Forwards to ' + domain(m.ForwardingSmtpAddress)], 'mailboxes', m)),
       fix: 'Confirm each forward with its owner. Replace the ones still needed with a shared mailbox or connector, then block automatic forwarding to outside addresses.',
       certainty: f.tenant.rows ? 'Proven' : 'Likely',
       note: f.tenant.rows ? '' : 'The tenant domain list is not in this run, so outside domains are inferred from mailbox addresses.',
@@ -215,9 +237,10 @@ const ReportExposures = (() => {
       id: 'compliance', area: 'devices', level: 'medium', count: failing.length,
       sentence: failing.length + ' of ' + plural(f.devices.rows.length, 'managed device') +
         (failing.length === 1 ? ' is' : ' are') + ' not compliant, and no sign-in policy depends on compliance.',
-      chain: [fact(failing.length + ' of ' + f.devices.rows.length + ' devices report as not compliant.', null, f.devices.src),
+      chain: [fact(failing.length + ' of ' + f.devices.rows.length + ' devices report as not compliant.', null, f.devices.src,
+        inventory('devices', failing, 'Devices that are not compliant')),
         fact('No Conditional Access policy requires a compliant device.', required)],
-      who: failing.map(d => d.DeviceName).filter(Boolean), whoLabel: 'Devices',
+      who: failing.filter(d => d.DeviceName).map(d => entry(d.DeviceName, [d.UserDisplayName && 'Used by ' + d.UserDisplayName], 'devices', d)), whoLabel: 'Devices', clear: 'No user recorded',
       fix: 'Correct the compliance policy until healthy devices pass. Then require a compliant device at sign-in, starting in report-only mode.',
       certainty: 'Proven', note: '',
     };
@@ -233,25 +256,40 @@ const ReportExposures = (() => {
   return {build, facts, policyCovered};
 })();
 
-// One exposure inside the priority it belongs to: the facts, who, and the fix.
+// One labelled part of an expanded priority, with its label beside the content.
+function BriefSection({title, note, children}) {
+  return <section className="brief-section">
+    <div><h3>{title}</h3>{note && <small>{note}</small>}</div>
+    <div>{children}</div>
+  </section>;
+}
+
+// One exposure inside the priority it belongs to: who is affected and the facts behind it.
 function BriefExposure({item, named, openFinding, navigate}) {
   const shown = 8;
   const [all, setAll] = useState(false);
-  const names = all ? item.who : item.who.slice(0, shown);
-  const open = step => step.findingId ? openFinding(step.findingId, 'finding', [step.findingId])
-    : navigate('assessment', {tab:'sources', sourceId:step.sourceId});
+  const {who, clear} = item;
+  const view = ({tab, ...focus}) => navigate('inventory', {tab, focus});
+  const target = step => step.findingId ? ['Open finding', () => openFinding(step.findingId, 'finding', [step.findingId])]
+    : step.records ? ['View ' + (step.records.ordinals.length === 1 ? 'record' : step.records.ordinals.length + ' records'), () => view(step.records)]
+    : step.sourceId ? ['View source table', () => navigate('assessment', {tab:'sources', sourceId:step.sourceId})] : null;
   return <div className="brief-exposure">
-    <p>{named && <strong>{item.sentence} </strong>}<span className="muted"><b data-severity={item.level}>{item.level}</b> exposure · {item.certainty}</span></p>
-    <ol className="brief-chain">
-      {item.chain.map((step, i) => <li key={i}>
-        {step.findingId || step.sourceId ? <button className="shell-link" onClick={() => open(step)}>
-          {step.text} <ShellIcon name="forward" size={14}/></button> : step.text}
-      </li>)}
-    </ol>
-    {item.note && <p className="muted">{item.note}</p>}
-    {item.who.length > 0 && <p><strong>{item.whoLabel} ({item.who.length}):</strong> {names.join(', ')}
-      {item.who.length > shown && <>{' '}<button className="shell-link" aria-expanded={all} onClick={() => setAll(!all)}>
-        {all ? 'Show fewer' : 'and ' + (item.who.length - shown) + ' more'}</button></>}</p>}
-    <p><strong>Break the chain:</strong> {item.fix}</p>
+    {named && <p className="brief-exposure-name"><strong>{item.sentence}</strong> <b data-severity={item.level}>{item.level}</b></p>}
+    {who.length > 0 && <BriefSection title={item.whoLabel} note={who.length + ' in total'}>
+      <ul className="brief-who">{(all ? who : who.slice(0, shown)).map(({name, reasons, records}, i) => <li key={i}>
+        {records ? <button className="shell-link" onClick={() => view(records)}><span className="sr">View record for </span>{name}</button> : <span>{name}</span>}
+        {reasons.length ? <span>{reasons.join(' · ')}</span> : <span className="muted">{clear}</span>}
+      </li>)}</ul>
+      {who.length > shown && <button className="shell-link" aria-expanded={all} onClick={() => setAll(!all)}>
+        {all ? 'Show fewer' : 'Show ' + (who.length - shown) + ' more'}</button>}
+    </BriefSection>}
+    <BriefSection title="How we know" note={item.certainty === 'Proven' ? 'Proven by this run' : 'Likely, some data is missing'}>
+      <ul className="brief-facts">{item.chain.map((step, i) => {
+        const link = target(step);
+        return <li key={i}><span>{step.text}</span>
+          {link && <button className="shell-link" onClick={link[1]}>{link[0]}<span className="sr">: {step.text}</span> <ShellIcon name="forward" size={14}/></button>}</li>;
+      })}</ul>
+      {item.note && <p className="muted">{item.note}</p>}
+    </BriefSection>
   </div>;
 }

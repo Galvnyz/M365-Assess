@@ -85,3 +85,5 @@
 @media (forced-colors: active) {
   .inv :is(.inv-tile, .inv-segments button)[aria-pressed=true] { outline: 2px solid Highlight; outline-offset: -2px; }
 }
+.inv .inv-focus { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75em 1.5em; }
+.inv .inv-focus h2, .inv .inv-focus p { margin: 0; }
