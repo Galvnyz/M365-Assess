@@ -4,6 +4,7 @@
 # -------------------------------------------------------------------
 [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '')]
 param()
+. (Join-Path -Path $PSScriptRoot -ChildPath '../Common/EmergencyAccess.ps1')
 
 # Helper to replace role-assignable groups in a directory role's member list with
 # the users they contain (#1073). directoryRoles/{id}/members returns the group
@@ -58,9 +59,7 @@ function Test-GraphNotFoundError {
 function Get-BreakGlassAccounts {
     [CmdletBinding()]
     param([array]$Users)
-    $patterns = @('break.?glass', 'emergency.?access', 'breakglass', 'emer.?admin')
-    $regex = ($patterns | ForEach-Object { "($_)" }) -join '|'
     @($Users | Where-Object {
-        $_['displayName'] -match $regex -or $_['userPrincipalName'] -match $regex
+        $_ -and (Test-EmergencyAccessName -Name @([string]$_['displayName'], [string]$_['userPrincipalName']))
     })
 }

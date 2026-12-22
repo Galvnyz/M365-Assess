@@ -38,40 +38,13 @@ Import-Module -Name Microsoft.Graph.Identity.SignIns -ErrorAction SilentlyContin
 # Pagination/retry wrapper (#952) — dot-sourced so standalone and test-harness
 # runs resolve it without the module loader.
 . (Join-Path -Path $PSScriptRoot -ChildPath '..\Common\Invoke-SafeGraphRequest.ps1')
+. (Join-Path -Path $PSScriptRoot -ChildPath '..\Common\SecurityConfigHelper.ps1')
+. (Join-Path -Path $PSScriptRoot -ChildPath '..\Common\EmergencyAccess.ps1')
+. (Join-Path -Path $PSScriptRoot -ChildPath '..\Common\CaPolicyOverlap.ps1')
 
 # ── Output collection ────────────────────────────────────────────────
-$settings = [System.Collections.Generic.List[PSCustomObject]]::new()
-$checkIdCounter = @{}
-
-function Add-Setting {
-    param(
-        [string]$Category,
-        [string]$Setting,
-        [string]$CurrentValue,
-        [string]$RecommendedValue,
-        [string]$Status,
-        [string]$CheckId = '',
-        [string]$Remediation = ''
-    )
-    $subCheckId = $CheckId
-    if ($CheckId) {
-        if (-not $checkIdCounter.ContainsKey($CheckId)) { $checkIdCounter[$CheckId] = 0 }
-        $checkIdCounter[$CheckId]++
-        $subCheckId = "$CheckId.$($checkIdCounter[$CheckId])"
-    }
-    $settings.Add([PSCustomObject]@{
-        Category         = $Category
-        Setting          = $Setting
-        CurrentValue     = $CurrentValue
-        RecommendedValue = $RecommendedValue
-        Status           = $Status
-        CheckId          = $subCheckId
-        Remediation      = $Remediation
-    })
-    if ($CheckId -and (Get-Command -Name Update-CheckProgress -ErrorAction SilentlyContinue)) {
-        Update-CheckProgress -CheckId $subCheckId -Setting $Setting -Status $Status
-    }
-}
+$ctx = Initialize-SecurityConfig
+$settings = $ctx.Settings
 
 # ── Shared: privileged role template IDs ─────────────────────────────
 $coreRoleTemplateIds = @(
@@ -87,36 +60,91 @@ $groupCheckRoleTemplateIds = $extendedRoleTemplateIds + @(
     'fe930be7-5e62-47db-91af-98c3a49a38b1'  # User Administrator
 )
 
-$breakGlassPatterns = @('break.?glass', 'emergency.?access', 'breakglass', 'bg.?admin')
-
 # ── Helper: get unique admin map for a set of role template IDs ──────
-# A role that is not activated returns nothing and is genuinely empty. A role
-# or member lookup that fails is different: the admin set is incomplete, so a
-# clean result built on it cannot be a Pass (#1048). Failures are recorded in
-# $script:AdminMapErrors, reset on every call.
+# Covers people who hold the role directly or through a role-assignable group,
+# as ENTRA-CLOUDADMIN-001 does (#1311). A role that is not activated returns
+# nothing and is genuinely empty. A role or member lookup that fails is
+# different: the admin set is incomplete, so a clean result built on it cannot
+# be a Pass (#1048). Failures are recorded in $script:AdminMapErrors, reset on
+# every call. $script:AdminRoles records which of the roles each person holds.
 $script:AdminMapErrors = [System.Collections.Generic.List[string]]::new()
+$script:RoleMembers = @{}
+$script:AdminRoles = @{}
+function Get-RoleMemberUser {
+    param([string]$RoleTemplateId)
+    if ($script:RoleMembers.ContainsKey($RoleTemplateId)) { return $script:RoleMembers[$RoleTemplateId] }
+    $result = [PSCustomObject]@{ Users = @(); Errors = @() }
+    $people = [System.Collections.Generic.List[object]]::new()
+    try {
+        $role = Get-MgDirectoryRole -Filter "roleTemplateId eq '$RoleTemplateId'" -ErrorAction Stop
+        if ($role) {
+            foreach ($member in @(Get-MgDirectoryRoleMemberAsUser -DirectoryRoleId $role.Id -All -ErrorAction Stop)) {
+                if ($member) { $people.Add($member) }
+            }
+            $groups = Invoke-SafeGraphRequest -ExpectCollection -Method GET -Uri "/v1.0/directoryRoles/$($role.Id)/members/microsoft.graph.group?`$select=id" -ErrorAction Stop
+            foreach ($group in @($groups.value)) {
+                if (-not $group -or -not $group.id) { continue }
+                try {
+                    $groupUsers = Invoke-SafeGraphRequest -ExpectCollection -NotFoundOk -Method GET -Uri "/v1.0/groups/$($group.id)/transitiveMembers/microsoft.graph.user?`$select=id,displayName,userPrincipalName" -ErrorAction Stop
+                }
+                catch {
+                    # A partner's group lives in the partner's tenant and returns
+                    # 404 here. ENTRA-GDAP-001 reports partner access.
+                    if ("$_" -match '\b404\b|ResourceNotFound|\bNot ?Found\b') { continue }
+                    throw
+                }
+                foreach ($user in @($groupUsers.value)) {
+                    if ($user) { $people.Add([PSCustomObject]@{ Id = $user.id; DisplayName = $user.displayName; UserPrincipalName = $user.userPrincipalName }) }
+                }
+            }
+        }
+    }
+    catch {
+        $result.Errors = @("role $RoleTemplateId`: $((("$_" -split "`r?`n")[0]).Trim())")
+    }
+    $result.Users = $people.ToArray()
+    $script:RoleMembers[$RoleTemplateId] = $result
+    return $result
+}
 function Get-AdminMap {
     param([string[]]$RoleTemplateIds)
     $script:AdminMapErrors = [System.Collections.Generic.List[string]]::new()
     $map = @{}
     foreach ($roleTemplateId in $RoleTemplateIds) {
-        try {
-            $role = Get-MgDirectoryRole -Filter "roleTemplateId eq '$roleTemplateId'" -ErrorAction Stop
-            if (-not $role) { continue }
-            $members = Get-MgDirectoryRoleMemberAsUser -DirectoryRoleId $role.Id -All -ErrorAction Stop
-        }
-        catch {
-            $script:AdminMapErrors.Add("role $roleTemplateId`: $((("$_" -split "`r?`n")[0]).Trim())")
-            continue
-        }
-        if (-not $members) { continue }
-        foreach ($member in $members) {
-            if (-not $map.ContainsKey($member.Id)) {
-                $map[$member.Id] = $member
-            }
+        $result = Get-RoleMemberUser -RoleTemplateId $roleTemplateId
+        foreach ($problem in $result.Errors) { $script:AdminMapErrors.Add($problem) }
+        foreach ($member in $result.Users) {
+            if (-not $member.Id) { continue }
+            if (-not $map.ContainsKey($member.Id)) { $map[$member.Id] = $member }
+            if (-not $script:AdminRoles.ContainsKey($member.Id)) { $script:AdminRoles[$member.Id] = @() }
+            if ($roleTemplateId -notin $script:AdminRoles[$member.Id]) { $script:AdminRoles[$member.Id] += $roleTemplateId }
         }
     }
     return $map
+}
+
+# ── Helper: account properties the role member list leaves out ───────
+$script:AccountDetail = @{}
+function Get-AccountDetail {
+    param([string[]]$UserId)
+    $missing = @($UserId | Where-Object { $_ -and -not $script:AccountDetail.ContainsKey($_) })
+    if ($missing.Count -gt 0) {
+        $read = Get-DirectoryUserDetail -UserId $missing
+        foreach ($id in $read.Keys) { $script:AccountDetail[$id] = $read[$id] }
+    }
+    return $script:AccountDetail
+}
+
+# ── Helper: Conditional Access policies, read once ───────────────────
+# Read as raw Graph JSON: older SDK versions drop conditions they do not know
+# (authentication flows), which would make a narrow policy look tenant-wide.
+$script:CaPolicies = $null
+function Get-CaPolicyList {
+    if ($null -eq $script:CaPolicies) {
+        $response = Invoke-SafeGraphRequest -ExpectCollection -Method GET -Uri '/v1.0/identity/conditionalAccess/policies' -ErrorAction Stop
+        $script:CaPolicies = @($response.value | Where-Object { $_ })
+    }
+    return $script:CaPolicies
 }
 
 # Text for a result that could not be verified because some data was unreadable.
@@ -200,11 +228,7 @@ try {
                 $lastSignIn = if ($activity) { $activity.lastSignInDateTime } else { $null }
 
                 if (-not $lastSignIn) {
-                    $isBreakGlass = $false
-                    foreach ($p in $breakGlassPatterns) {
-                        if ($admin.DisplayName -match $p) { $isBreakGlass = $true; break }
-                    }
-                    if (-not $isBreakGlass) {
+                    if (-not (Test-EmergencyAccessName -Name @([string]$admin.DisplayName))) {
                         $staleAdmins += "$($admin.DisplayName) ($($admin.UserPrincipalName)) - Never signed in"
                     }
                 }
@@ -271,16 +295,23 @@ try {
             -Remediation 'Ensure Directory.Read.All permission is granted.'
     }
     else {
+        # The role member list never returns onPremisesSyncEnabled, so an absent
+        # value there says nothing. Read it from /users, as ENTRA-CLOUDADMIN-001
+        # does (#1311). An account that could not be read blocks a Pass.
+        $detail = Get-AccountDetail -UserId @($adminMap.Keys)
         $syncedAdmins = @()
+        $unreadAdmins = @()
         foreach ($admin in $adminMap.Values) {
-            if ($admin.OnPremisesSyncEnabled -eq $true) {
-                $syncedAdmins += "$($admin.DisplayName) ($($admin.UserPrincipalName))"
-            }
+            if (-not $detail.ContainsKey($admin.Id)) { $unreadAdmins += "$($admin.DisplayName) ($($admin.UserPrincipalName))" }
+            elseif ($detail[$admin.Id].OnPremisesSyncEnabled) { $syncedAdmins += "$($admin.DisplayName) ($($admin.UserPrincipalName))" }
+        }
+        if ($unreadAdmins.Count -gt 0) {
+            $roleErrors += "sync state not readable for $($unreadAdmins.Count) admin(s): $($unreadAdmins -join '; ')"
         }
 
         if ($syncedAdmins.Count -eq 0 -and $roleErrors.Count -gt 0) {
             Add-Setting -Category 'Cloud Admin Isolation' -Setting 'On-prem synced admin accounts' `
-                -CurrentValue (Get-UnverifiedValue -What "members of $($roleErrors.Count) admin role(s)" -Errors $roleErrors) `
+                -CurrentValue (Get-UnverifiedValue -What "admin role members or their sync state" -Errors $roleErrors) `
                 -RecommendedValue 'All admin accounts cloud-only' `
                 -Status 'Unknown' -CheckId 'ENTRA-SYNCADMIN-001' `
                 -Remediation 'Ensure Directory.Read.All permission is granted, then run the check again.'
@@ -313,8 +344,7 @@ catch {
 # CHECK 3: CA-EXCLUSION-001 — Privileged Admins Excluded from CA
 # =====================================================================
 try {
-    $policies = Get-MgIdentityConditionalAccessPolicy -All -ErrorAction Stop
-    $enabledPolicies = @($policies | Where-Object { $_.State -eq 'enabled' })
+    $enabledPolicies = @(Get-CaPolicyList | Where-Object { $_.state -eq 'enabled' })
 
     if ($enabledPolicies.Count -eq 0) {
         Add-Setting -Category 'CA Policy Exclusions' -Setting 'Admins excluded from CA policies' `
@@ -341,27 +371,45 @@ try {
                 -Remediation 'Ensure Directory.Read.All permission is granted.'
         }
         else {
-            $riskyExclusions = @()
-            foreach ($policy in $enabledPolicies) {
-                $excludedUserIds = @($policy.Conditions.Users.ExcludeUsers | Where-Object { $_ })
-                if ($excludedUserIds.Count -eq 0) { continue }
-
-                foreach ($excludedId in $excludedUserIds) {
-                    if ($adminMap.ContainsKey($excludedId)) {
-                        $admin = $adminMap[$excludedId]
-                        $adminName = "$($admin.DisplayName) ($($admin.UserPrincipalName))"
-                        $isBreakGlass = $false
-                        foreach ($p in $breakGlassPatterns) {
-                            if ($adminName -match $p) { $isBreakGlass = $true; break }
-                        }
-                        if (-not $isBreakGlass) {
-                            $riskyExclusions += "$adminName excluded from '$($policy.DisplayName)'"
-                        }
-                    }
-                }
+            $excludedAdminIds = @($enabledPolicies | ForEach-Object { $_.conditions.users.excludeUsers } | Where-Object { $_ -and $adminMap.ContainsKey([string]$_) } | Select-Object -Unique)
+            $excludedAdmins = @($excludedAdminIds | ForEach-Object { $adminMap[$_] })
+            $emergencyIds = @()
+            if ($excludedAdmins.Count -gt 0) {
+                $detail = Get-AccountDetail -UserId $excludedAdminIds
+                $emergencyIds = @(Get-EmergencyAccessAccount -Account $excludedAdmins -Policy $enabledPolicies -Detail $detail | ForEach-Object { $_.Id })
             }
 
-            $uniqueExclusions = @($riskyExclusions | Select-Object -Unique)
+            # An exclusion is a gap only when no other enabled policy applies the
+            # same or a stricter control to that admin (#1315).
+            $uniqueExclusions = @()
+            $coveredExclusions = @()
+            foreach ($admin in $excludedAdmins) {
+                if ($admin.Id -in $emergencyIds) { continue }
+                $adminName = "$($admin.DisplayName) ($($admin.UserPrincipalName))"
+                $adminGroups = $null
+                try {
+                    $groupResponse = Invoke-SafeGraphRequest -ExpectCollection -Method GET -Uri "/v1.0/users/$($admin.Id)/transitiveMemberOf/microsoft.graph.group?`$select=id&`$top=999" -ErrorAction Stop -WarningAction SilentlyContinue
+                    $adminGroups = @($groupResponse.value | ForEach-Object { [string]$_.id } | Where-Object { $_ })
+                }
+                catch { Write-Verbose "Could not read group membership of $adminName`: $_" }
+                foreach ($policy in $enabledPolicies) {
+                    if (@($policy.conditions.users.excludeUsers) -notcontains $admin.Id) { continue }
+                    $coverParams = @{
+                        Policy         = $policy
+                        AllPolicies    = $enabledPolicies
+                        UserId         = $admin.Id
+                        RoleTemplateId = @($script:AdminRoles[$admin.Id])
+                        GroupId        = $adminGroups
+                    }
+                    $cover = Find-CaCoveringPolicy @coverParams
+                    if ($cover) { $coveredExclusions += "$adminName excluded from '$($policy.displayName)', covered by '$($cover.displayName)'" }
+                    else { $uniqueExclusions += "$adminName excluded from '$($policy.displayName)'" }
+                }
+            }
+            $uniqueExclusions = @($uniqueExclusions | Select-Object -Unique)
+            $coveredExclusions = @($coveredExclusions | Select-Object -Unique)
+            $coveredNote = if ($coveredExclusions.Count -gt 0) { "$($coveredExclusions.Count) exclusion(s) leave no gap: $($coveredExclusions -join '; ')" } else { '' }
+            $exclusionEvidence = [PSCustomObject]@{ Gaps = $uniqueExclusions; Covered = $coveredExclusions }
 
             if ($uniqueExclusions.Count -eq 0 -and $roleErrors.Count -gt 0) {
                 Add-Setting -Category 'CA Policy Exclusions' -Setting 'Admins excluded from CA policies' `
@@ -372,16 +420,16 @@ try {
             }
             elseif ($uniqueExclusions.Count -eq 0) {
                 Add-Setting -Category 'CA Policy Exclusions' -Setting 'Admins excluded from CA policies' `
-                    -CurrentValue 'No privileged admins excluded (break-glass accounts filtered)' `
+                    -CurrentValue $(if ($coveredNote) { "No gap from excluded admins. $coveredNote" } else { 'No privileged admins excluded (break-glass accounts filtered)' }) `
                     -RecommendedValue 'No privileged admins excluded from CA policies' `
-                    -Status 'Pass' -CheckId 'CA-EXCLUSION-001' `
+                    -Status 'Pass' -CheckId 'CA-EXCLUSION-001' -Evidence $exclusionEvidence `
                     -Remediation 'No action needed. Continue to review CA exclusions periodically.'
             }
             else {
                 Add-Setting -Category 'CA Policy Exclusions' -Setting 'Admins excluded from CA policies' `
-                    -CurrentValue "$($uniqueExclusions.Count) exclusion(s): $($uniqueExclusions -join '; ')" `
+                    -CurrentValue "$($uniqueExclusions.Count) exclusion(s): $($uniqueExclusions -join '; ')$(if ($coveredNote) { ". $coveredNote" })" `
                     -RecommendedValue 'No privileged admins excluded from CA policies' `
-                    -Status 'Fail' -CheckId 'CA-EXCLUSION-001' `
+                    -Status 'Fail' -CheckId 'CA-EXCLUSION-001' -Evidence $exclusionEvidence `
                     -Remediation 'Remove admin accounts from CA policy exclusion lists. Only break-glass emergency access accounts should be excluded. Use Entra ID Access Reviews to audit CA exclusions regularly.'
             }
         }
@@ -663,75 +711,41 @@ try {
             -Remediation 'Create break-glass emergency access accounts with the Global Administrator role.'
     }
     else {
-        $members = @(Get-MgDirectoryRoleMemberAsUser -DirectoryRoleId $role.Id -All -ErrorAction Stop)
-        $detectedAccounts = @()
-        $confidenceLevel = 'None'
-
-        # #1243: break-glass accounts are often Global Admin through a
-        # role-assignable group or a PIM eligibility rather than a direct
-        # active assignment, and were then invisible here, so the CA-exclusion
-        # fallback picked a named personal admin instead. Name matching also
-        # covers users who get the role through a group or are eligible for it.
-        $nameCandidates = [System.Collections.Generic.List[object]]::new()
-        foreach ($m in $members) { $nameCandidates.Add($m) }
-        try {
-            $roleGroups = Invoke-MgGraphRequest -Method GET -Uri "/v1.0/directoryRoles/$($role.Id)/members/microsoft.graph.group?`$select=id" -ErrorAction Stop
-            foreach ($g in @($roleGroups['value'])) {
-                if (-not $g -or -not $g['id']) { continue }
-                $groupUsers = Invoke-MgGraphRequest -Method GET -Uri "/v1.0/groups/$($g['id'])/transitiveMembers/microsoft.graph.user?`$select=id,displayName,userPrincipalName" -ErrorAction Stop
-                foreach ($u in @($groupUsers['value'])) {
-                    if ($u) { $nameCandidates.Add([PSCustomObject]@{ Id = $u['id']; DisplayName = $u['displayName']; UserPrincipalName = $u['userPrincipalName'] }) }
-                }
-            }
-        }
-        catch { Write-Verbose "Could not expand group members of Global Administrator: $_" }
+        # Direct holders and members of role-assignable groups, plus everyone who
+        # is only eligible for the role (#1243).
+        $holders = Get-RoleMemberUser -RoleTemplateId $globalAdminRoleId
+        $candidates = [System.Collections.Generic.List[object]]::new()
+        foreach ($m in $holders.Users) { $candidates.Add($m) }
         try {
             $eligible = Invoke-MgGraphRequest -Method GET -Uri "/v1.0/roleManagement/directory/roleEligibilitySchedules?`$filter=roleDefinitionId eq '$globalAdminRoleId'&`$expand=principal" -ErrorAction Stop
             foreach ($e in @($eligible['value'])) {
                 $principal = $e['principal']
                 if ($principal -and "$($principal['@odata.type'])" -eq '#microsoft.graph.user') {
-                    $nameCandidates.Add([PSCustomObject]@{ Id = $principal['id']; DisplayName = $principal['displayName']; UserPrincipalName = $principal['userPrincipalName'] })
+                    $candidates.Add([PSCustomObject]@{ Id = $principal['id']; DisplayName = $principal['displayName']; UserPrincipalName = $principal['userPrincipalName'] })
                 }
             }
         }
         catch { Write-Verbose "Could not read Global Administrator eligibilities: $_" }
         $seenCandidateIds = [System.Collections.Generic.HashSet[string]]::new()
-        $nameCandidates = @($nameCandidates | Where-Object { $_ -and $seenCandidateIds.Add("$($_.Id)") })
+        $candidates = @($candidates | Where-Object { $_ -and $seenCandidateIds.Add("$($_.Id)") })
 
-        # Method 1: Name pattern matching (high confidence)
-        foreach ($member in $nameCandidates) {
-            foreach ($pattern in $breakGlassPatterns) {
-                if ($member.DisplayName -match $pattern -or $member.UserPrincipalName -match $pattern) {
-                    $detectedAccounts += "$($member.DisplayName) ($($member.UserPrincipalName)) [name match]"
-                    $confidenceLevel = 'High'
-                    break
-                }
+        # A name is enough. Without one, several other signals must agree (#1315):
+        # a single Conditional Access exclusion also fits a daily-use or vendor
+        # admin, and a wrong guess hides that no emergency account exists.
+        $detected = @(Get-EmergencyAccessAccount -Account $candidates)
+        if ($detected.Count -eq 0 -and $candidates.Count -gt 0) {
+            $emergencyPolicies = @()
+            try { $emergencyPolicies = @(Get-CaPolicyList) }
+            catch { Write-Verbose "Could not read Conditional Access policies: $_" }
+            if ($emergencyPolicies.Count -gt 0) {
+                $detail = Get-AccountDetail -UserId @($candidates | ForEach-Object { $_.Id })
+                $detected = @(Get-EmergencyAccessAccount -Account $candidates -Policy $emergencyPolicies -Detail $detail)
             }
         }
-
-        # Method 2: CA exclusion pattern (medium confidence fallback)
-        if ($detectedAccounts.Count -eq 0) {
-            $caPolicies = Get-MgIdentityConditionalAccessPolicy -All -ErrorAction SilentlyContinue
-            $enabledCaPolicies = @($caPolicies | Where-Object { $_.State -eq 'enabled' })
-            $excludedUserIds = @()
-            foreach ($policy in $enabledCaPolicies) {
-                if ($policy.Conditions.Users.ExcludeUsers) {
-                    $excludedUserIds += $policy.Conditions.Users.ExcludeUsers
-                }
-            }
-            $globalAdminIds = @($members | Select-Object -ExpandProperty Id)
-            $excludedAdmins = @($excludedUserIds | Where-Object { $_ -in $globalAdminIds } | Select-Object -Unique)
-
-            if ($excludedAdmins.Count -gt 0) {
-                foreach ($adminId in $excludedAdmins) {
-                    $admin = $members | Where-Object { $_.Id -eq $adminId }
-                    if ($admin) {
-                        $detectedAccounts += "$($admin.DisplayName) ($($admin.UserPrincipalName)) [CA exclusion pattern]"
-                        $confidenceLevel = 'Medium'
-                    }
-                }
-            }
-        }
+        # "None detected" is only true when every holder could be read.
+        if ($detected.Count -eq 0 -and $holders.Errors.Count -gt 0) { throw $holders.Errors[0] }
+        $confidenceLevel = if ($detected.Count -eq 0) { 'None' } else { $detected[0].Confidence }
+        $detectedAccounts = @($detected | ForEach-Object { "$($_.DisplayName) ($($_.UserPrincipalName)) [$($_.Signals -join ', ')]" })
 
         # #888: threshold is 2 per Microsoft + CIS, not 1. Single-account state
         # is partial-compliance (Warning), not Pass. Microsoft's reasoning is
@@ -743,7 +757,7 @@ try {
             $remediation = if ($status -eq 'Pass') {
                 'No action needed. Ensure break-glass accounts are excluded from all CA policies, monitored for sign-in activity, and tested quarterly.'
             } else {
-                'Verify detected accounts are intentional break-glass accounts. Confidence is medium because detection used CA-exclusion pattern rather than name match — consider renaming to include "BreakGlass" or "EmergencyAccess" for higher-confidence detection.'
+                'Verify detected accounts are intentional break-glass accounts. Confidence is medium because detection relied on Conditional Access exclusions, licence, mailbox and sign-in activity rather than the name — consider renaming to include "BreakGlass" or "EmergencyAccess" for higher-confidence detection.'
             }
             Add-Setting -Category 'Emergency Access' -Setting 'Break-glass emergency access account' `
                 -CurrentValue "$($detectedAccounts.Count) account(s) detected (confidence: $confidenceLevel): $($detectedAccounts -join '; ')" `
@@ -848,13 +862,4 @@ catch {
 }
 
 # ── Export results ───────────────────────────────────────────────────
-$report = @($settings)
-Write-Verbose "Collected $($report.Count) Stryker Incident Readiness settings"
-
-if ($OutputPath) {
-    $report | Export-Csv -Path $OutputPath -Encoding UTF8
-    Write-Output "Exported Stryker Incident Readiness ($($report.Count) settings) to $OutputPath"
-}
-else {
-    Write-Output $report
-}
+Export-SecurityConfigReport -Settings $settings -OutputPath $OutputPath -ServiceLabel 'Stryker Incident Readiness'

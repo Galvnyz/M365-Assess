@@ -99,6 +99,8 @@
         'Common\Build-RemediationPlanHtml.ps1'
         'Common\AssessmentDecisions.ps1'
         'Common\Get-CaCoverageEvidence.ps1'
+        'Common\CaPolicyOverlap.ps1'
+        'Common\EmergencyAccess.ps1'
         'Common\Get-ExoAuditConfig.ps1'
         'Common\ConvertTo-SafeCellValue.ps1'
         'Common\Get-CollectionCoverage.ps1'

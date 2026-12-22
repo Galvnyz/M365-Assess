@@ -153,6 +153,22 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ### Fixed
 
+- **Synced administrators no longer pass as cloud-only.** `ENTRA-SYNCADMIN-001` could
+  report "all admins are cloud-only" while `ENTRA-CLOUDADMIN-001` failed on synced
+  Global Administrators in the same run. The first check read the sync state from a
+  list that never contains it. Both now read it from the account, and both include
+  administrators who hold the role through a group. An account that can't be read
+  gives Not collected instead of a Pass.
+- **Emergency access accounts are no longer guessed from one exclusion.**
+  `ENTRA-BREAKGLASS-001` and `ENTRA-BREAKGLASS-002` picked any Global Administrator
+  who was excluded from a Conditional Access policy, which could be a vendor's
+  daily-use account. Without a matching name, an account now has to be excluded from
+  at least half of the policies and show two more signs: no license, no mailbox, or no
+  recent sign-in. Otherwise the check reports that none was found.
+- **Conditional Access exclusions are checked against the other policies.**
+  `CA-EXCLUSION-001` failed when an administrator was excluded from one policy, even
+  if another enabled policy applied the same control to them. It now fails only when
+  a gap is left, and names the policy that covers each other exclusion.
 - **A findings PDF you can read.** Printing the findings listed every framework code
   for every check, so 111 checks took 455 pages. Open checks now print in full, by
   timing and severity, after a one-table action plan, and the rest are listed in a

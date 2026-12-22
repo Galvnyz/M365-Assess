@@ -1044,6 +1044,7 @@ catch {
 $caGroupIds = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
 $caExcludedGroupIds = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
 $caExcludedUserIds = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+$caEnabledPolicies = [System.Collections.Generic.List[object]]::new()
 $caError = $null
 try {
     $caResp = Invoke-SafeGraphRequest -ExpectCollection -Method GET -Uri '/v1.0/identity/conditionalAccess/policies' -ErrorAction Stop
@@ -1054,6 +1055,7 @@ try {
         foreach ($id in @($users['includeGroups'])) { if ($id) { [void]$caGroupIds.Add([string]$id) } }
         foreach ($id in @($users['excludeGroups'])) { if ($id) { [void]$caGroupIds.Add([string]$id); [void]$caExcludedGroupIds.Add([string]$id) } }
         if ($policy['state'] -eq 'enabled') {
+            $caEnabledPolicies.Add($policy)
             foreach ($id in @($users['excludeUsers'])) { if ($id) { [void]$caExcludedUserIds.Add([string]$id) } }
         }
     }
@@ -1177,8 +1179,15 @@ Add-Setting @settingParams
 # the accounts and their last sign-in so the reviewer knows what to look for.
 $gaHolders = @($privRoleUsers.Values | Where-Object { $_.Roles -contains 'Global Administrator' } | ForEach-Object { $_.User })
 $breakGlass = @(Get-BreakGlassAccounts -Users $gaHolders)
-if ($breakGlass.Count -eq 0) {
-    $breakGlass = @($gaHolders | Where-Object { $caExcludedUserIds.Contains([string]$_['id']) })
+if ($breakGlass.Count -eq 0 -and $caExcludedUserIds.Count -gt 0) {
+    # Same rule as ENTRA-BREAKGLASS-001: one exclusion is not enough (#1315)
+    $bgCandidates = @($gaHolders | Where-Object { $caExcludedUserIds.Contains([string]$_['id']) } |
+        ForEach-Object { [PSCustomObject]@{ Id = $_['id']; DisplayName = $_['displayName']; UserPrincipalName = $_['userPrincipalName'] } })
+    if ($bgCandidates.Count -gt 0) {
+        $bgDetail = Get-DirectoryUserDetail -UserId @($bgCandidates | ForEach-Object { [string]$_.Id })
+        $bgIds = @(Get-EmergencyAccessAccount -Account $bgCandidates -Policy $caEnabledPolicies -Detail $bgDetail | ForEach-Object { $_.Id })
+        $breakGlass = @($gaHolders | Where-Object { [string]$_['id'] -in $bgIds })
+    }
 }
 if ($breakGlass.Count -eq 0) {
     $bgValue = if ($privRoleError) { "Error: $privRoleError" } else { 'No emergency access account identified among Global Administrators' }

@@ -12,7 +12,6 @@ Describe 'Get-StrykerIncidentReadiness' {
         # Microsoft.Graph isn't imported (local runs); CI has them anyway.
         function Get-MgDirectoryRole { param($Filter) }
         function Get-MgDirectoryRoleMemberAsUser { param($DirectoryRoleId, [switch]$All) }
-        function Get-MgIdentityConditionalAccessPolicy { param([switch]$All) }
         function Get-MgServicePrincipal { param($Filter, [switch]$All) }
         function Invoke-MgGraphRequest { param($Method, $Uri, $Body, $ErrorAction) }
 
@@ -39,29 +38,18 @@ Describe 'Get-StrykerIncidentReadiness' {
             )
         }
 
-        # Mock CA policies
-        Mock Get-MgIdentityConditionalAccessPolicy {
-            return @(
-                [PSCustomObject]@{
-                    DisplayName   = 'Require MFA for admins'
-                    State         = 'enabled'
-                    Conditions    = @{
-                        Users = @{
-                            IncludeRoles    = @('62e90394-69f5-4237-9190-012177145e10')
-                            ExcludeUsers    = @()
-                            ExcludeGroups   = @()
-                        }
-                    }
-                    GrantControls = @{
-                        BuiltInControls        = @('mfa')
-                        AuthenticationStrength = $null
-                    }
-                }
-            )
-        }
-
         # Mock Intune checks
-        Mock Invoke-MgGraphRequest { return @{ value = @() } }
+        Mock Invoke-MgGraphRequest {
+            param($Method, $Uri)
+            if ($Uri -like '*/conditionalAccess/policies*') {
+                return @{ value = @(@{
+                    id = 'policy-1'; displayName = 'Require MFA for admins'; state = 'enabled'
+                    conditions = @{ users = @{ includeRoles = @('62e90394-69f5-4237-9190-012177145e10'); excludeUsers = @() } }
+                    grantControls = @{ operator = 'OR'; builtInControls = @('mfa') }
+                }) }
+            }
+            @{ value = @() }
+        }
 
         # Mock service principal check
         Mock Get-MgServicePrincipal { return @() }
@@ -110,7 +98,6 @@ Describe 'ENTRA-BREAKGLASS-001 threshold (0 break-glass)' {
         # Microsoft.Graph isn't imported (local runs); CI has them anyway.
         function Get-MgDirectoryRole { param($Filter) }
         function Get-MgDirectoryRoleMemberAsUser { param($DirectoryRoleId, [switch]$All) }
-        function Get-MgIdentityConditionalAccessPolicy { param([switch]$All) }
         function Get-MgServicePrincipal { param($Filter, [switch]$All) }
         function Invoke-MgGraphRequest { param($Method, $Uri, $Body, $ErrorAction) }
         Mock Import-Module { }
@@ -123,7 +110,6 @@ Describe 'ENTRA-BREAKGLASS-001 threshold (0 break-glass)' {
                 [PSCustomObject]@{ Id = 'user-2'; DisplayName = 'Admin Account';    UserPrincipalName = 'admin@contoso.com'; SignInActivity = @{ LastSignInDateTime = (Get-Date).AddDays(-1); LastNonInteractiveSignInDateTime = (Get-Date).AddDays(-1) }; OnPremisesSyncEnabled = $false }
             )
         }
-        Mock Get-MgIdentityConditionalAccessPolicy { @() }
         Mock Invoke-MgGraphRequest { @{ value = @() } }
         Mock Get-MgServicePrincipal { @() }
         . "$PSScriptRoot/../../src/M365-Assess/Security/Get-StrykerIncidentReadiness.ps1"
@@ -148,7 +134,6 @@ Describe 'ENTRA-BREAKGLASS-001 threshold (1 break-glass — single point of fail
         # Microsoft.Graph isn't imported (local runs); CI has them anyway.
         function Get-MgDirectoryRole { param($Filter) }
         function Get-MgDirectoryRoleMemberAsUser { param($DirectoryRoleId, [switch]$All) }
-        function Get-MgIdentityConditionalAccessPolicy { param([switch]$All) }
         function Get-MgServicePrincipal { param($Filter, [switch]$All) }
         function Invoke-MgGraphRequest { param($Method, $Uri, $Body, $ErrorAction) }
         Mock Import-Module { }
@@ -161,7 +146,6 @@ Describe 'ENTRA-BREAKGLASS-001 threshold (1 break-glass — single point of fail
                 [PSCustomObject]@{ Id = 'user-2'; DisplayName = 'Break Glass Admin'; UserPrincipalName = 'bgadmin@contoso.com'; SignInActivity = @{ LastSignInDateTime = $null; LastNonInteractiveSignInDateTime = $null }; OnPremisesSyncEnabled = $false }
             )
         }
-        Mock Get-MgIdentityConditionalAccessPolicy { @() }
         Mock Invoke-MgGraphRequest { @{ value = @() } }
         Mock Get-MgServicePrincipal { @() }
         . "$PSScriptRoot/../../src/M365-Assess/Security/Get-StrykerIncidentReadiness.ps1"
@@ -186,7 +170,6 @@ Describe 'ENTRA-BREAKGLASS-001 threshold (2+ high-confidence name match)' {
         # Microsoft.Graph isn't imported (local runs); CI has them anyway.
         function Get-MgDirectoryRole { param($Filter) }
         function Get-MgDirectoryRoleMemberAsUser { param($DirectoryRoleId, [switch]$All) }
-        function Get-MgIdentityConditionalAccessPolicy { param([switch]$All) }
         function Get-MgServicePrincipal { param($Filter, [switch]$All) }
         function Invoke-MgGraphRequest { param($Method, $Uri, $Body, $ErrorAction) }
         Mock Import-Module { }
@@ -199,7 +182,6 @@ Describe 'ENTRA-BREAKGLASS-001 threshold (2+ high-confidence name match)' {
                 [PSCustomObject]@{ Id = 'user-2'; DisplayName = 'Emergency Access 02';  UserPrincipalName = 'bgadmin2@contoso.onmicrosoft.com'; SignInActivity = @{ LastSignInDateTime = $null; LastNonInteractiveSignInDateTime = $null }; OnPremisesSyncEnabled = $false }
             )
         }
-        Mock Get-MgIdentityConditionalAccessPolicy { @() }
         Mock Invoke-MgGraphRequest { @{ value = @() } }
         Mock Get-MgServicePrincipal { @() }
         . "$PSScriptRoot/../../src/M365-Assess/Security/Get-StrykerIncidentReadiness.ps1"
@@ -222,7 +204,7 @@ Describe 'ENTRA-BREAKGLASS-001 threshold (2+ high-confidence name match)' {
     AfterAll { Remove-Item Function:\Update-CheckProgress -ErrorAction SilentlyContinue }
 }
 
-Describe 'ENTRA-BREAKGLASS-001 threshold (2+ medium-confidence CA-exclusion fallback)' {
+Describe 'ENTRA-BREAKGLASS-001 threshold (2+ medium-confidence accounts without a matching name)' {
     BeforeAll {
         . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
         function Get-MgContext { return @{ TenantId = 'test-tenant-id'; AuthType = 'Delegated' } }
@@ -231,40 +213,47 @@ Describe 'ENTRA-BREAKGLASS-001 threshold (2+ medium-confidence CA-exclusion fall
         # Microsoft.Graph isn't imported (local runs); CI has them anyway.
         function Get-MgDirectoryRole { param($Filter) }
         function Get-MgDirectoryRoleMemberAsUser { param($DirectoryRoleId, [switch]$All) }
-        function Get-MgIdentityConditionalAccessPolicy { param([switch]$All) }
         function Get-MgServicePrincipal { param($Filter, [switch]$All) }
         function Invoke-MgGraphRequest { param($Method, $Uri, $Body, $ErrorAction) }
         Mock Import-Module { }
         Mock Get-MgDirectoryRole {
             @([PSCustomObject]@{ Id = 'ga-role-id'; DisplayName = 'Global Administrator'; RoleTemplateId = '62e90394-69f5-4237-9190-012177145e10' })
         }
-        # 2 GAs with non-break-glass-looking names → name-match fails, fallback
-        # to CA-exclusion pattern. Both are excluded from the active CA policy.
+        # 2 GAs with non-break-glass-looking names, so the name match fails. Both
+        # are excluded from the only policy, unlicensed, without a mailbox and unused.
         Mock Get-MgDirectoryRoleMemberAsUser {
             @(
-                [PSCustomObject]@{ Id = 'user-1'; DisplayName = 'Service Account A'; UserPrincipalName = 'svc-a@contoso.onmicrosoft.com'; SignInActivity = @{ LastSignInDateTime = $null; LastNonInteractiveSignInDateTime = $null }; OnPremisesSyncEnabled = $false }
-                [PSCustomObject]@{ Id = 'user-2'; DisplayName = 'Service Account B'; UserPrincipalName = 'svc-b@contoso.onmicrosoft.com'; SignInActivity = @{ LastSignInDateTime = $null; LastNonInteractiveSignInDateTime = $null }; OnPremisesSyncEnabled = $false }
+                [PSCustomObject]@{ Id = 'user-1'; DisplayName = 'Service Account A'; UserPrincipalName = 'svc-a@contoso.onmicrosoft.com' }
+                [PSCustomObject]@{ Id = 'user-2'; DisplayName = 'Service Account B'; UserPrincipalName = 'svc-b@contoso.onmicrosoft.com' }
             )
         }
-        Mock Get-MgIdentityConditionalAccessPolicy {
-            @([PSCustomObject]@{
-                DisplayName   = 'Require MFA for all'
-                State         = 'enabled'
-                Conditions    = @{ Users = @{ IncludeRoles = @(); ExcludeUsers = @('user-1','user-2'); ExcludeGroups = @() } }
-                GrantControls = @{ BuiltInControls = @('mfa'); AuthenticationStrength = $null }
-            })
+        Mock Invoke-MgGraphRequest {
+            param($Method, $Uri)
+            if ($Uri -like '*/conditionalAccess/policies*') {
+                return @{ value = @(@{
+                    id = 'policy-1'; displayName = 'Require MFA for all'; state = 'enabled'
+                    conditions = @{ users = @{ includeUsers = @('All'); excludeUsers = @('user-1', 'user-2') } }
+                    grantControls = @{ operator = 'OR'; builtInControls = @('mfa') }
+                }) }
+            }
+            if ($Uri -like '*/v1.0/users?*assignedLicenses*') {
+                return @{ value = @(
+                    @{ id = 'user-1'; displayName = 'Service Account A'; assignedLicenses = @(); mail = $null; signInActivity = $null }
+                    @{ id = 'user-2'; displayName = 'Service Account B'; assignedLicenses = @(); mail = $null; signInActivity = $null }
+                ) }
+            }
+            @{ value = @() }
         }
-        Mock Invoke-MgGraphRequest { @{ value = @() } }
         Mock Get-MgServicePrincipal { @() }
         . "$PSScriptRoot/../../src/M365-Assess/Security/Get-StrykerIncidentReadiness.ps1"
     }
 
-    It 'is Warning when 2+ break-glass detected only via CA-exclusion pattern' {
+    It 'is Warning when 2+ accounts are detected by several signals but not by name' {
         $bg = $settings | Where-Object { $_.CheckId -like 'ENTRA-BREAKGLASS-001*' -and $_.Setting -eq 'Break-glass emergency access account' } | Select-Object -First 1
         $bg | Should -Not -BeNullOrEmpty
         $bg.Status | Should -Be 'Warning'
         $bg.CurrentValue | Should -Match 'confidence: Medium'
-        $bg.CurrentValue | Should -Match 'CA exclusion pattern'
+        $bg.CurrentValue | Should -Match 'excluded from 1 of 1 Conditional Access policies, no licence, no mailbox'
     }
 
     AfterAll { Remove-Item Function:\Update-CheckProgress -ErrorAction SilentlyContinue }
@@ -279,13 +268,10 @@ Describe 'Critical exposure admin checks when lookups fail (#1048)' {
         function global:Update-CheckProgress { param($CheckId, $Setting, $Status) }
         function Get-MgDirectoryRole { param($Filter) }
         function Get-MgDirectoryRoleMemberAsUser { param($DirectoryRoleId, [switch]$All) }
-        function Get-MgIdentityConditionalAccessPolicy { param([switch]$All) }
         function Get-MgServicePrincipal { param($Filter, [switch]$All) }
         function Invoke-MgGraphRequest { param($Method, $Uri, $Body, $ErrorAction) }
         Mock Import-Module { }
-        Mock Get-MgIdentityConditionalAccessPolicy {
-            @([PSCustomObject]@{ DisplayName = 'Require MFA'; State = 'enabled'; Conditions = @{ Users = @{ ExcludeUsers = @(); ExcludeGroups = @() } } })
-        }
+        $script:policyResponse = @{ value = @(@{ id = 'policy-1'; displayName = 'Require MFA'; state = 'enabled'; conditions = @{ users = @{ excludeUsers = @(); excludeGroups = @() } } }) }
         Mock Get-MgServicePrincipal { @() }
 
         $script:adminChecks = 'ENTRA-STALEADMIN-001', 'ENTRA-SYNCADMIN-001', 'CA-EXCLUSION-001', 'ENTRA-ROLEGROUP-001'
@@ -299,7 +285,11 @@ Describe 'Critical exposure admin checks when lookups fail (#1048)' {
         BeforeAll {
             Mock Get-MgDirectoryRole { throw 'Response status code does not indicate success: Forbidden (Forbidden).' }
             Mock Get-MgDirectoryRoleMemberAsUser { throw 'should not be reached' }
-            Mock Invoke-MgGraphRequest { throw 'Response status code does not indicate success: Forbidden (Forbidden).' }
+            Mock Invoke-MgGraphRequest {
+                param($Method, $Uri)
+                if ($Uri -like '*/conditionalAccess/policies*') { return $script:policyResponse }
+                throw 'Response status code does not indicate success: Forbidden (Forbidden).'
+            }
             . "$PSScriptRoot/../../src/M365-Assess/Security/Get-StrykerIncidentReadiness.ps1"
             $script:deniedSettings = $settings
         }
@@ -376,7 +366,6 @@ Describe 'ENTRA-BREAKGLASS-001 finds Emergency Access accounts outside direct as
         function global:Update-CheckProgress { param($CheckId, $Setting, $Status) }
         function Get-MgDirectoryRole { param($Filter) }
         function Get-MgDirectoryRoleMemberAsUser { param($DirectoryRoleId, [switch]$All) }
-        function Get-MgIdentityConditionalAccessPolicy { param([switch]$All) }
         function Get-MgServicePrincipal { param($Filter, [switch]$All) }
         function Invoke-MgGraphRequest { param($Method, $Uri, $Body, $ErrorAction) }
         Mock Import-Module { }
@@ -387,11 +376,11 @@ Describe 'ENTRA-BREAKGLASS-001 finds Emergency Access accounts outside direct as
         Mock Get-MgDirectoryRoleMemberAsUser {
             @([PSCustomObject]@{ Id = 'user-personal'; DisplayName = 'Pat Admin'; UserPrincipalName = 'pat@contoso.onmicrosoft.com'; OnPremisesSyncEnabled = $false })
         }
-        Mock Get-MgIdentityConditionalAccessPolicy {
-            @([PSCustomObject]@{ State = 'enabled'; Conditions = [PSCustomObject]@{ Users = [PSCustomObject]@{ ExcludeUsers = @('user-personal') } } })
-        }
         Mock Invoke-MgGraphRequest {
             param($Method, $Uri)
+            if ($Uri -like '*/conditionalAccess/policies*') {
+                return @{ value = @(@{ id = 'policy-1'; displayName = 'Require MFA'; state = 'enabled'; conditions = @{ users = @{ includeUsers = @('All'); excludeUsers = @('user-personal') } } }) }
+            }
             if ($Uri -like '*/directoryRoles/ga-role-id/members/microsoft.graph.group*') { return @{ value = @(@{ id = 'grp-ea' }) } }
             if ($Uri -like '*/groups/grp-ea/transitiveMembers/microsoft.graph.user*') {
                 return @{ value = @(@{ id = 'user-ea1'; displayName = 'Emergency Access 01'; userPrincipalName = 'ea01@contoso.onmicrosoft.com' }) }
@@ -411,6 +400,144 @@ Describe 'ENTRA-BREAKGLASS-001 finds Emergency Access accounts outside direct as
         $bg.CurrentValue | Should -Match 'ea01@contoso.onmicrosoft.com'
         $bg.CurrentValue | Should -Match 'ea02@contoso.onmicrosoft.com'
         $bg.CurrentValue | Should -Not -Match 'pat@contoso.onmicrosoft.com'
+    }
+
+    AfterAll { Remove-Item Function:\Update-CheckProgress -ErrorAction SilentlyContinue }
+}
+
+Describe 'Critical exposure checks read the account, not the role member list (#1311, #1315)' {
+    BeforeAll {
+        . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
+        function Get-MgContext { return @{ TenantId = 'test-tenant-id'; AuthType = 'Delegated' } }
+        function global:Update-CheckProgress { param($CheckId, $Setting, $Status) }
+        function Get-MgDirectoryRole { param($Filter) }
+        function Get-MgDirectoryRoleMemberAsUser { param($DirectoryRoleId, [switch]$All) }
+        function Get-MgServicePrincipal { param($Filter, [switch]$All) }
+        function Invoke-MgGraphRequest { param($Method, $Uri, $Body, $ErrorAction) }
+        Mock Import-Module { }
+        Mock Get-MgServicePrincipal { @() }
+        Mock Get-MgDirectoryRole {
+            param($Filter)
+            if ($Filter -like '*62e90394*') { @([PSCustomObject]@{ Id = 'ga-role-id'; DisplayName = 'Global Administrator' }) }
+        }
+        # The SDK returns the property on every member but never fills it in
+        Mock Get-MgDirectoryRoleMemberAsUser {
+            @(
+                [PSCustomObject]@{ Id = 'user-vendor'; DisplayName = 'Vendor Admin'; UserPrincipalName = 'vendor@contoso.com'; OnPremisesSyncEnabled = $null }
+                [PSCustomObject]@{ Id = 'user-synced'; DisplayName = 'Synced Admin'; UserPrincipalName = 'synced@contoso.com'; OnPremisesSyncEnabled = $null }
+            )
+        }
+        $script:accounts = @(
+            @{ id = 'user-vendor'; displayName = 'Vendor Admin'; assignedLicenses = @(@{ skuId = 'sku' }); mail = 'vendor@contoso.com'; signInActivity = @{ lastSignInDateTime = (Get-Date).AddDays(-1).ToString('o') } }
+            @{ id = 'user-synced'; displayName = 'Synced Admin'; onPremisesSyncEnabled = $true; assignedLicenses = @(@{ skuId = 'sku' }); mail = 'synced@contoso.com'; signInActivity = @{ lastSignInDateTime = (Get-Date).AddDays(-1).ToString('o') } }
+        )
+        $script:deviceCodeBlock = @{
+            id = 'policy-1'; displayName = 'Block device code'; state = 'enabled'
+            conditions = @{
+                users = @{ includeUsers = @('All'); excludeUsers = @('user-vendor') }; applications = @{ includeApplications = @('All') }
+                clientAppTypes = @('all'); authenticationFlows = @{ transferMethods = 'deviceCodeFlow' }
+            }
+            grantControls = @{ operator = 'OR'; builtInControls = @('block') }
+        }
+        $script:flowBlock = @{
+            id = 'policy-2'; displayName = 'Block device code and transfer'; state = 'enabled'
+            conditions = @{
+                users = @{ includeUsers = @('All'); excludeUsers = @() }; applications = @{ includeApplications = @('All') }
+                clientAppTypes = @('all'); authenticationFlows = @{ transferMethods = 'deviceCodeFlow,authenticationTransfer' }
+            }
+            grantControls = @{ operator = 'OR'; builtInControls = @('block') }
+        }
+        $script:mfaAll = @{
+            id = 'policy-3'; displayName = 'Require MFA'; state = 'enabled'
+            conditions = @{
+                users = @{ includeUsers = @('All'); excludeUsers = @() }; applications = @{ includeApplications = @('All') }; clientAppTypes = @('all')
+            }
+            grantControls = @{ operator = 'OR'; builtInControls = @('mfa') }
+        }
+        $script:accountsReadable = $true
+        Mock Invoke-MgGraphRequest {
+            param($Method, $Uri)
+            if ($Uri -like '*/conditionalAccess/policies*') { return @{ value = $script:tenantPolicies } }
+            if ($Uri -like '*/v1.0/users?*assignedLicenses*') {
+                if (-not $script:accountsReadable) { throw 'Forbidden' }
+                return @{ value = $script:accounts }
+            }
+            @{ value = @() }
+        }
+        function Get-Row { param([string]$CheckId) @($settings | Where-Object { $_.CheckId -like "$CheckId*" })[0] }
+    }
+
+    Context 'a second policy blocks the same flow without an exclusion' {
+        BeforeAll {
+            $script:tenantPolicies = @($script:deviceCodeBlock, $script:flowBlock, $script:mfaAll)
+            . "$PSScriptRoot/../../src/M365-Assess/Security/Get-StrykerIncidentReadiness.ps1"
+        }
+
+        It 'fails on the synced administrator' {
+            $row = Get-Row -CheckId 'ENTRA-SYNCADMIN-001'
+            $row.Status | Should -Be 'Fail'
+            $row.CurrentValue | Should -Match '1 synced admin.*Synced Admin'
+        }
+
+        It 'does not call a daily-use vendor admin an emergency account' {
+            $row = Get-Row -CheckId 'ENTRA-BREAKGLASS-001'
+            $row.Status | Should -Be 'Fail'
+            $row.CurrentValue | Should -Be 'No break-glass account detected among Global Admins'
+        }
+
+        It 'passes the exclusion and names the policy that covers it' {
+            $row = Get-Row -CheckId 'CA-EXCLUSION-001'
+            $row.Status | Should -Be 'Pass'
+            $row.CurrentValue | Should -Match "excluded from 'Block device code', covered by 'Block device code and transfer'"
+        }
+    }
+
+    Context 'no other policy blocks the flow' {
+        BeforeAll {
+            $script:tenantPolicies = @($script:deviceCodeBlock, $script:mfaAll)
+            . "$PSScriptRoot/../../src/M365-Assess/Security/Get-StrykerIncidentReadiness.ps1"
+        }
+
+        It 'fails the exclusion' {
+            $row = Get-Row -CheckId 'CA-EXCLUSION-001'
+            $row.Status | Should -Be 'Fail'
+            $row.CurrentValue | Should -Match "Vendor Admin.*excluded from 'Block device code'"
+        }
+    }
+
+    Context 'account properties cannot be read' {
+        BeforeAll {
+            $script:accountsReadable = $false
+            $script:tenantPolicies = @()
+            . "$PSScriptRoot/../../src/M365-Assess/Security/Get-StrykerIncidentReadiness.ps1"
+        }
+        AfterAll { $script:accountsReadable = $true }
+
+        It 'reports the sync state as unknown instead of cloud-only' {
+            (Get-Row -CheckId 'ENTRA-SYNCADMIN-001').Status | Should -Be 'Unknown'
+        }
+    }
+
+    Context 'a synced administrator holds the role through a group' {
+        BeforeAll {
+            $script:tenantPolicies = @()
+            Mock Get-MgDirectoryRoleMemberAsUser { @([PSCustomObject]@{ Id = 'user-vendor'; DisplayName = 'Vendor Admin'; UserPrincipalName = 'vendor@contoso.com' }) }
+            Mock Invoke-MgGraphRequest {
+                param($Method, $Uri)
+                if ($Uri -like '*/members/microsoft.graph.group*') { return @{ value = @(@{ id = 'grp-admins' }, @{ id = 'grp-partner' }) } }
+                if ($Uri -like '*/groups/grp-partner/*') { throw 'Response status code does not indicate success: NotFound (Not Found).' }
+                if ($Uri -like '*/groups/grp-admins/*') { return @{ value = @(@{ id = 'user-synced'; displayName = 'Synced Admin'; userPrincipalName = 'synced@contoso.com' }) } }
+                if ($Uri -like '*/v1.0/users?*assignedLicenses*') { return @{ value = $script:accounts } }
+                @{ value = @() }
+            }
+            . "$PSScriptRoot/../../src/M365-Assess/Security/Get-StrykerIncidentReadiness.ps1"
+        }
+
+        It 'fails on that administrator, and a partner group does not block the result' {
+            $row = Get-Row -CheckId 'ENTRA-SYNCADMIN-001'
+            $row.Status | Should -Be 'Fail'
+            $row.CurrentValue | Should -Match 'Synced Admin'
+        }
     }
 
     AfterAll { Remove-Item Function:\Update-CheckProgress -ErrorAction SilentlyContinue }
