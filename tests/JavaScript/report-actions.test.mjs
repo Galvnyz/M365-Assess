@@ -167,7 +167,7 @@ test('A07 — every legacy display key maps to a control, including finalized co
   assert.ok(button('Decisions (2)'));
   await visit('briefing','.brief-home');
   assert.equal(get('.brief-lead, .brief-priority, .brief-strip'),null);
-  assert.match(get('.coverage-link').textContent,/Collection incomplete/);
+  assert.match(get('.coverage-glance').textContent,/What was collected/,'limits on the evidence cannot be hidden');
   assert.match(get('.detected').textContent,/Signs of compromise found/);
   assert.doesNotMatch(get('.detected').textContent,/flagged activity/);
   button('Scope and scores').click();

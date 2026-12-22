@@ -94,10 +94,6 @@ function ReportApp() {
   // reads as "everything was assessed", so say what the file holds instead.
   const contents = boundary.privateRun ? 'Source records embedded' : boundary.lightweight ? 'Lightweight report' : '';
   const partial = model.collection.sections.label;
-  const inCollection = route.view === 'assessment' && route.tab === 'collection';
-  const coverage = model.collection.state === 'Incomplete' ? 'Collection incomplete'
-    : model.collection.state !== 'Complete' ? 'Coverage unavailable'
-    : model.warnings.length ? 'Review source notes' : null;
   const workbook = boundary.files.find(a => a.kind === 'workbook' && a.availability === 'Available');
   if (workbook) props.onWorkbook = () => ReportDelivery.original(workbook).catch(() => notify('Cannot verify the original workbook.'));
   const selectTab = tab => nav.openFinding(row.instanceId, tab, route.drawerIds);
@@ -120,9 +116,6 @@ function ReportApp() {
           {scope?.quickScan && <strong className="quick-scan">Quick Scan · Critical and high severity only</strong>}
         </div>
         <div className="flex report-meta">
-          {coverage && !inCollection && <button className="coverage-link" onClick={() => navigate('assessment',{tab:'collection'})}>
-            {coverage}<span className="sr"> · Review coverage</span><ShellIcon name="forward" size={14}/>
-          </button>}
           {!isNaN(timestamp.valueOf()) && <time dateTime={timestamp.toISOString()}>
             <ShellIcon size={15} name="clock"/> {timestamp.toLocaleDateString(undefined, {year:'numeric', month:'short', day:'numeric'})} · {timestamp.toLocaleTimeString()}
           </time>}

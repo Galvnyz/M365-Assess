@@ -177,11 +177,17 @@ const ReportModel = (() => {
       missing = names(standardSections, false);
     const assessed = [...standard, ...names(optInSections, true)];
     const total = standard.length + missing.length;
+    const optional = names(optInSections, false);
     const label = !assessed.length || !missing.length ? '' : 'Partial assessment · ' + (assessed.length <= 3 ? assessed.join(', ') + ' only' : standard.length + ' of ' + total + ' standard sections');
     return Object.freeze({
       assessed,
       missing,
-      label
+      optional,
+      label,
+      names: {
+        ...standardSections,
+        ...optInSections
+      }
     });
   }
   function completeness(data, totals, sources, warnings) {
@@ -1626,6 +1632,16 @@ const ReportAssessment = (() => {
       };
     }).sort((a, b) => Number(b.incomplete) - Number(a.incomplete));
   }
+  // Raw service errors are unreadable at a glance. Say what happened in plain words
+  // and let the caller keep the original as technical detail.
+  function reason(error) {
+    const detail = String(error || '').trim();
+    const technical = detail.length > 180 || /[\r\n]|request-id|GraphCollectionIncomplete|https?:\/\/|HTTP[ /]|[0-9a-f]{8}-[0-9a-f]{4}-/i.test(detail);
+    return {
+      technical,
+      text: !technical ? detail : /\b403\b|access denied|forbidden|insufficient privileges/i.test(detail) ? 'Access was denied. Check the account’s permissions for this service.' : /\b404\b|Request_ResourceNotFound/i.test(detail) ? 'Some requested records could not be found or read. Verify the affected resources and access.' : /timed? out|timeout|\b429\b|throttl/i.test(detail) ? 'Requests timed out or were rate limited. Retry this collector before relying on its results.' : 'Collection was incomplete. Review the technical details before relying on these results.'
+    };
+  }
   function explore(navigate, rows, title) {
     navigate('explore', {
       ids: rows.map(row => row.instanceId),
@@ -1650,6 +1666,7 @@ const ReportAssessment = (() => {
     project,
     linked,
     collectors,
+    reason,
     explore
   };
 })();
@@ -1725,11 +1742,13 @@ function CollectorMessage({
 }) {
   const detail = String(collector.Error || '').trim();
   if (!detail) return /*#__PURE__*/React.createElement("p", null, "Review source availability and permissions before drawing conclusions from this collector.");
-  const technical = detail.length > 180 || /[\r\n]|request-id|GraphCollectionIncomplete|https?:\/\/|HTTP[ /]|[0-9a-f]{8}-[0-9a-f]{4}-/i.test(detail);
+  const {
+    text: summary,
+    technical
+  } = ReportAssessment.reason(detail);
   if (!technical) return /*#__PURE__*/React.createElement("p", {
     className: "shell-warning"
   }, detail);
-  const summary = /\b403\b|access denied|forbidden|insufficient privileges/i.test(detail) ? 'Access was denied. Check the account’s permissions for this service.' : /\b404\b|Request_ResourceNotFound/i.test(detail) ? 'Some requested records could not be found or read. Verify the affected resources and access.' : /timed? out|timeout|\b429\b|throttl/i.test(detail) ? 'Requests timed out or were rate limited. Retry this collector before relying on its results.' : 'Collection was incomplete. Review the technical details before relying on these results.';
   return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("p", {
     className: "shell-warning"
   }, summary), /*#__PURE__*/React.createElement("details", {
@@ -1765,8 +1784,6 @@ function AssessmentCollection({
   const page = Math.min(route.page || 0, Math.max(0, Math.ceil(rows.length / size) - 1));
   const unavailable = model.findings.filter(row => ['Unknown', 'Skipped', 'NotLicensed'].includes(row.status));
   const reasons = [['Unknown', 'unknown'], ['Skipped', 'skipped'], ['NotLicensed', 'not licensed']].filter(([key]) => model.totals.counts[key]).map(([key, label]) => model.totals.counts[key] + ' ' + label);
-  const gaps = collection.incompleteCollectors;
-  const summary = gaps && gaps <= list.length ? gaps + ' of ' + ReportAssessment.count(list.length, 'collector') + ' incomplete' : gaps ? ReportAssessment.count(gaps, 'incomplete collector') : collection.state;
   function exportStatus() {
     const columns = ['Section', 'Collector', 'Status', 'Items', 'Error', 'File', 'Availability', 'Linked observations'];
     ReportAssessment.download(ReportAssessment.csv(columns, rows.map(({
@@ -1775,16 +1792,15 @@ function AssessmentCollection({
       rows
     }) => [c.Section, c.Collector, c.Status, c.Items, c.Error, file?.fileName, file?.state, file ? rows.length : ''])), 'Collection-status.csv');
   }
-  return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
-    className: "card"
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "eyebrow"
-  }, "Assessment coverage"), /*#__PURE__*/React.createElement("h2", null, summary), gaps > 0 && /*#__PURE__*/React.createElement("p", null, "Some data sources returned partial or missing results. Review the affected services below."), !list.length && /*#__PURE__*/React.createElement("p", null, "Collector status was not supplied for this assessment."), list.length > 0 && !collection.incompleteCollectors && /*#__PURE__*/React.createElement("p", null, ReportAssessment.count(list.length, 'collector')), unavailable.length > 0 && /*#__PURE__*/React.createElement("p", null, /*#__PURE__*/React.createElement("strong", null, ReportAssessment.count(unavailable.length, 'unavailable check')), " · ", reasons.join(' · ')), model.totals.counts.NotApplicable > 0 && /*#__PURE__*/React.createElement("p", null, model.totals.counts.NotApplicable, " not applicable · ", model.totals.unassessed, " unassessed in total"), model.totals.unassessed > 0 && /*#__PURE__*/React.createElement("p", null, "Both rates exclude unassessed checks. Licensing and applicability are separate from missing data."), collection.scope && /*#__PURE__*/React.createElement("details", null, /*#__PURE__*/React.createElement("summary", null, "Collection scope"), /*#__PURE__*/React.createElement("p", {
+  return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement(CoverageTable, {
+    model,
+    navigate
+  }, unavailable.length > 0 && /*#__PURE__*/React.createElement("p", null, /*#__PURE__*/React.createElement("strong", null, ReportAssessment.count(unavailable.length, 'unavailable check')), " · ", reasons.join(' · ')), model.totals.counts.NotApplicable > 0 && /*#__PURE__*/React.createElement("p", null, model.totals.counts.NotApplicable, " not applicable · ", model.totals.unassessed, " unassessed in total"), model.totals.unassessed > 0 && /*#__PURE__*/React.createElement("p", null, "Both rates exclude unassessed checks. Licensing and applicability are separate from missing data."), collection.scope && /*#__PURE__*/React.createElement("details", null, /*#__PURE__*/React.createElement("summary", null, "Collection scope"), /*#__PURE__*/React.createElement("p", {
     className: "muted"
   }, collection.scope)), [...new Set(model.warnings)].map(text => /*#__PURE__*/React.createElement("p", {
     className: "assess-note",
     key: text
-  }, text)), collection.sections.assessed.length > 0 && /*#__PURE__*/React.createElement("p", null, /*#__PURE__*/React.createElement("strong", null, "Sections assessed"), " · ", collection.sections.assessed.join(', ')), collection.sections.label && /*#__PURE__*/React.createElement("p", null, /*#__PURE__*/React.createElement("strong", null, "Not in this run"), " · ", collection.sections.missing.join(', ')), /*#__PURE__*/React.createElement("div", {
+  }, text)), /*#__PURE__*/React.createElement("div", {
     className: "flex"
   }, unavailable.length > 0 && /*#__PURE__*/React.createElement("button", {
     className: "shell-link",
@@ -1794,13 +1810,13 @@ function AssessmentCollection({
     onClick: () => navigate('assessment', {
       tab: 'permissions'
     })
-  }, "Review permissions"))), list.length > 0 && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+  }, "Review permissions"))), list.length > 0 && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("h2", null, "Every data source"), /*#__PURE__*/React.createElement("div", {
     className: "flex assess-tools"
   }, /*#__PURE__*/React.createElement("input", {
     type: "search",
-    "aria-label": "Find a collector",
+    "aria-label": "Find a data source",
     value: query,
-    placeholder: "Find a collector or service",
+    placeholder: "Find a data source or service",
     onChange: e => update({
       query: e.target.value
     })
@@ -1821,7 +1837,7 @@ function AssessmentCollection({
   }, "Export status")), /*#__PURE__*/React.createElement("p", {
     className: "muted",
     "aria-live": "polite"
-  }, rows.length, " of ", list.length, " collectors · Incomplete results first"), /*#__PURE__*/React.createElement("div", {
+  }, rows.length, " of ", list.length, " data sources · Incomplete results first"), /*#__PURE__*/React.createElement("div", {
     className: "card assess-list"
   }, rows.slice(page * size, (page + 1) * size).map(({
     c,
@@ -1859,7 +1875,7 @@ function AssessmentCollection({
     className: "muted"
   }, "No unique source link for this collector."))), !rows.length && /*#__PURE__*/React.createElement("p", {
     role: "status"
-  }, "No matching collectors.")), /*#__PURE__*/React.createElement(AssessmentPager, {
+  }, "No matching data sources.")), /*#__PURE__*/React.createElement(AssessmentPager, {
     length: rows.length,
     page,
     size,
@@ -3875,16 +3891,7 @@ function AssessmentSnapshot({
     onClick: () => inspect('Pass rate with reviews', stats.readiness)
   }, /*#__PURE__*/React.createElement("span", null, "Pass rate with reviews"), /*#__PURE__*/React.createElement("strong", null, briefPercent(readiness)), /*#__PURE__*/React.createElement("small", null, readiness.denominator ? counts.Pass + ' of ' + readiness.denominator + ' passed · ' + counts.Review + (counts.Review === 1 ? ' manual review' : ' manual reviews') : 'No eligible checks')), /*#__PURE__*/React.createElement("button", {
     onClick: () => inspect('Unassessed checks', stats.unassessed)
-  }, /*#__PURE__*/React.createElement("span", null, "Unassessed"), /*#__PURE__*/React.createElement("strong", null, unassessed), /*#__PURE__*/React.createElement("small", null, reasons.join(' · ') || 'No checks in this category'))), stats.collectorGaps && /*#__PURE__*/React.createElement("div", {
-    className: "brief-coverage"
-  }, /*#__PURE__*/React.createElement("p", null, /*#__PURE__*/React.createElement("strong", null, "Incomplete collectors"), " · ", stats.collectorGaps), /*#__PURE__*/React.createElement("button", {
-    className: "shell-link",
-    onClick: () => navigate('assessment', {
-      tab: 'collection'
-    })
-  }, "View collector details ", /*#__PURE__*/React.createElement(ShellIcon, {
-    name: "forward"
-  }))));
+  }, /*#__PURE__*/React.createElement("span", null, "Unassessed"), /*#__PURE__*/React.createElement("strong", null, unassessed), /*#__PURE__*/React.createElement("small", null, reasons.join(' · ') || 'No checks in this category'))));
 }
 function Briefing({
   model,
@@ -3926,11 +3933,14 @@ function Briefing({
     openFinding,
     navigate
   });
-  if (!model.totals.total && hunt.state !== 'absent' && !panel) return /*#__PURE__*/React.createElement(HuntBriefing, {
+  if (!model.totals.total && hunt.state !== 'absent' && !panel) return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement(HuntBriefing, {
     hunt,
     show,
     navigate
-  });
+  }), /*#__PURE__*/React.createElement(CoverageGlance, {
+    model,
+    navigate
+  }));
   if (panel === 'scores') return /*#__PURE__*/React.createElement(BriefScores, {
     model,
     stats,
@@ -3993,6 +4003,9 @@ function Briefing({
     stats,
     inspect,
     show,
+    navigate
+  }), /*#__PURE__*/React.createElement(CoverageGlance, {
+    model,
     navigate
   }), showCard('briefing-verdict') && /*#__PURE__*/React.createElement("div", {
     className: "card brief-lead"
@@ -8926,6 +8939,241 @@ function ConditionalAccessPage({
   }, "policy evaluation"), " before changing access."))));
 }
 reportViews['conditional-access'] = ConditionalAccessPage;
+
+// One answer to "what did this run collect?" for Briefing and Details → Collection.
+// A gap is always named with its section, so a routine partial source reads as a
+// specific limit instead of a verdict on the whole report.
+const ReportCoverage = (() => {
+  const states = {
+    collected: {
+      label: 'Collected',
+      icon: 'checkCircle'
+    },
+    partly: {
+      label: 'Partly collected',
+      icon: 'partial'
+    },
+    missing: {
+      label: 'Not collected',
+      icon: 'ban'
+    },
+    unlicensed: {
+      label: 'Not licensed',
+      icon: 'minus'
+    },
+    absent: {
+      label: 'Not in this run',
+      icon: 'minus'
+    }
+  };
+  // Neither value was observed. NotLicensed and NotApplicable are tenant conditions.
+  const unread = row => ['Unknown', 'Skipped'].includes(row.status);
+  function source({
+    c,
+    file,
+    rows,
+    incomplete
+  }) {
+    const name = c.Collector || 'Unnamed source';
+    const gaps = rows.filter(unread).length;
+    const state = c.Status === 'Complete' ? incomplete ? 'partly' : rows.length && rows.every(row => row.status === 'NotLicensed') ? 'unlicensed' : 'collected' : c.Status === 'Partial' ? 'partly' : 'missing';
+    const counted = state === 'partly' && gaps ? gaps + ' of ' + ReportAssessment.count(rows.length, 'check') + ' not assessed' : '';
+    const detail = !['partly', 'missing'].includes(state) ? '' : String(c.Error || '').trim() ? ReportAssessment.reason(c.Error).text : c.Status === 'Complete' ? 'The source file could not be read.' : !c.Status ? 'No status was recorded.' : counted ? '' : 'No reason was recorded.';
+    return {
+      name,
+      state,
+      reason: [counted, detail].filter(Boolean).join(' · ')
+    };
+  }
+  function sectionState(sources) {
+    const has = state => sources.some(s => s.state === state);
+    if (has('partly') || has('missing') && sources.some(s => s.state !== 'missing')) return 'partly';
+    return has('missing') ? 'missing' : has('collected') ? 'collected' : 'unlicensed';
+  }
+  function project(model) {
+    const {
+      names,
+      missing,
+      optional
+    } = model.collection.sections;
+    const grouped = new Map();
+    // Collectors arrive incomplete first. Restore the order they ran in.
+    for (const item of [...ReportAssessment.collectors(model)].sort((a, b) => a.i - b.i)) {
+      const id = item.c.Section || '';
+      if (!grouped.has(id)) grouped.set(id, []);
+      grouped.get(id).push(source(item));
+    }
+    const observations = [...model.findings, ...model.indicators].filter(unread);
+    const sections = [...grouped].map(([id, sources]) => ({
+      id,
+      sources,
+      label: Object.hasOwn(names, id) ? names[id] : id || 'Other sources',
+      state: sectionState(sources),
+      collected: sources.filter(s => s.state === 'collected'),
+      gaps: sources.filter(s => s.state !== 'collected'),
+      unread: id ? observations.filter(row => row.section === id) : []
+    }));
+    const all = sections.flatMap(s => s.sources);
+    const counts = Object.fromEntries(['collected', 'partly', 'missing', 'unlicensed'].map(state => [state, all.filter(s => s.state === state).length]));
+    return {
+      sections,
+      counts,
+      total: all.length,
+      unread: observations,
+      missing,
+      optional,
+      // Older reports can record a count without naming every affected collector.
+      unnamed: Math.max(0, model.collection.incompleteCollectors - counts.partly - counts.missing)
+    };
+  }
+  function headline({
+    total,
+    counts,
+    unnamed
+  }) {
+    if (!total) return unnamed ? ReportAssessment.count(unnamed, 'data source') + ' incomplete' : 'Collection details were not recorded';
+    if (counts.collected === total && !unnamed) return 'Everything requested was collected';
+    return counts.collected + ' of ' + ReportAssessment.count(total, 'data source') + ' collected in full';
+  }
+  return {
+    states,
+    project,
+    headline
+  };
+})();
+function CoverageState({
+  state
+}) {
+  const {
+    label,
+    icon
+  } = ReportCoverage.states[state];
+  return /*#__PURE__*/React.createElement("span", {
+    className: "coverage-state",
+    "data-coverage": state
+  }, /*#__PURE__*/React.createElement(ShellIcon, {
+    name: icon,
+    size: 16
+  }), label);
+}
+
+// Every section on one line each, grouped by outcome.
+function CoverageGlance({
+  model,
+  navigate
+}) {
+  const coverage = useMemo(() => ReportCoverage.project(model), [model]);
+  const {
+    sections,
+    unread,
+    missing,
+    unnamed
+  } = coverage;
+  const notes = [unnamed > 0 && coverage.total > 0 && ReportAssessment.count(unnamed, 'more incomplete source') + ' not itemized', unread.length > 0 && ReportAssessment.count(unread.length, 'check') + ' could not be assessed', model.warnings.length > 0 && 'Source notes need review'].filter(Boolean);
+  const groups = ['collected', 'partly', 'missing', 'unlicensed'].map(state => [state, sections.filter(s => s.state === state).map(s => state === 'partly' ? s.label + ' · ' + s.collected.length + ' of ' + s.sources.length + ' in full' : s.label)]);
+  if (sections.length) groups.push(['absent', missing]);
+  return /*#__PURE__*/React.createElement("section", {
+    className: "card coverage-glance",
+    "aria-labelledby": "coverage-glance-title"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "coverage-heading"
+  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("h2", {
+    id: "coverage-glance-title"
+  }, "What was collected"), /*#__PURE__*/React.createElement("p", null, [ReportCoverage.headline(coverage), ...notes].join(' · '))), /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => navigate('assessment', {
+      tab: 'collection'
+    })
+  }, "View collection details ", /*#__PURE__*/React.createElement(ShellIcon, {
+    name: "forward"
+  }))), sections.length > 0 && /*#__PURE__*/React.createElement("dl", null, groups.filter(([, labels]) => labels.length).map(([state, labels]) => /*#__PURE__*/React.createElement("div", {
+    key: state
+  }, /*#__PURE__*/React.createElement("dt", null, /*#__PURE__*/React.createElement(CoverageState, {
+    state: state
+  })), /*#__PURE__*/React.createElement("dd", null, labels.map(label => /*#__PURE__*/React.createElement("span", {
+    key: label
+  }, label)))))));
+}
+
+// The full account: what each section holds, what it lacks and why.
+function CoverageTable({
+  model,
+  navigate,
+  children
+}) {
+  const coverage = useMemo(() => ReportCoverage.project(model), [model]);
+  const {
+    sections,
+    counts,
+    total,
+    missing,
+    optional,
+    unnamed
+  } = coverage;
+  const shown = Object.keys(counts).filter(state => counts[state]);
+  return /*#__PURE__*/React.createElement("div", {
+    className: "card coverage-detail"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "eyebrow"
+  }, "What was collected"), /*#__PURE__*/React.createElement("h2", null, ReportCoverage.headline(coverage)), !total && /*#__PURE__*/React.createElement("p", null, "Collector status was not supplied for this assessment."), total > 0 && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+    className: "coverage-bar",
+    "aria-hidden": "true"
+  }, shown.map(state => /*#__PURE__*/React.createElement("span", {
+    key: state,
+    "data-coverage": state,
+    style: {
+      flexGrow: counts[state]
+    }
+  }))), /*#__PURE__*/React.createElement("ul", {
+    className: "coverage-legend"
+  }, shown.map(state => /*#__PURE__*/React.createElement("li", {
+    key: state
+  }, /*#__PURE__*/React.createElement(CoverageState, {
+    state: state
+  }), /*#__PURE__*/React.createElement("strong", null, counts[state]))))), total > 0 && unnamed > 0 && /*#__PURE__*/React.createElement("p", {
+    className: "shell-warning"
+  }, ReportAssessment.count(unnamed, 'more incomplete source'), " recorded without details."), total > 0 && /*#__PURE__*/React.createElement("div", {
+    className: "table-wrap"
+  }, /*#__PURE__*/React.createElement("table", null, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, /*#__PURE__*/React.createElement("th", {
+    scope: "col"
+  }, "Section"), /*#__PURE__*/React.createElement("th", {
+    scope: "col"
+  }, "Result"), /*#__PURE__*/React.createElement("th", {
+    scope: "col"
+  }, "Collected in full"), /*#__PURE__*/React.createElement("th", {
+    scope: "col"
+  }, "Missing or limited"))), /*#__PURE__*/React.createElement("tbody", null, sections.map(({
+    id,
+    label,
+    state,
+    collected,
+    gaps,
+    unread
+  }) => /*#__PURE__*/React.createElement("tr", {
+    key: id
+  }, /*#__PURE__*/React.createElement("th", {
+    scope: "row"
+  }, label), /*#__PURE__*/React.createElement("td", {
+    "data-label": "Result"
+  }, /*#__PURE__*/React.createElement(CoverageState, {
+    state: state
+  })), /*#__PURE__*/React.createElement("td", {
+    "data-label": "Collected in full"
+  }, collected.map(s => s.name).join(', ') || /*#__PURE__*/React.createElement("span", {
+    className: "muted"
+  }, "None")), /*#__PURE__*/React.createElement("td", {
+    "data-label": "Missing or limited"
+  }, gaps.length > 0 && /*#__PURE__*/React.createElement("ul", null, gaps.map((s, i) => /*#__PURE__*/React.createElement("li", {
+    key: i
+  }, /*#__PURE__*/React.createElement("strong", null, s.name), " ", /*#__PURE__*/React.createElement("span", {
+    "data-coverage": s.state
+  }, ReportCoverage.states[s.state].label), s.reason && /*#__PURE__*/React.createElement("small", null, s.reason)))), !gaps.length && !unread.length && /*#__PURE__*/React.createElement("span", {
+    className: "muted"
+  }, "Nothing"), unread.length > 0 && /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => ReportAssessment.explore(navigate, unread, label + ' checks not assessed')
+  }, "View ", ReportAssessment.count(unread.length, 'unassessed check')))))))), sections.length > 0 && missing.length > 0 && /*#__PURE__*/React.createElement("p", null, /*#__PURE__*/React.createElement("strong", null, "Not in this run"), " · ", missing.join(', ')), sections.length > 0 && optional.length > 0 && /*#__PURE__*/React.createElement("p", null, /*#__PURE__*/React.createElement("strong", null, "Optional sections not requested"), " · ", optional.join(', ')), children);
+}
 
 // Each delivery format has its own data boundary. In particular, the brief does
 // not clone report HTML, scripts or user-supplied strings.
@@ -14117,8 +14365,6 @@ function ReportApp() {
   // reads as "everything was assessed", so say what the file holds instead.
   const contents = boundary.privateRun ? 'Source records embedded' : boundary.lightweight ? 'Lightweight report' : '';
   const partial = model.collection.sections.label;
-  const inCollection = route.view === 'assessment' && route.tab === 'collection';
-  const coverage = model.collection.state === 'Incomplete' ? 'Collection incomplete' : model.collection.state !== 'Complete' ? 'Coverage unavailable' : model.warnings.length ? 'Review source notes' : null;
   const workbook = boundary.files.find(a => a.kind === 'workbook' && a.availability === 'Available');
   if (workbook) props.onWorkbook = () => ReportDelivery.original(workbook).catch(() => notify('Cannot verify the original workbook.'));
   const selectTab = tab => nav.openFinding(row.instanceId, tab, route.drawerIds);
@@ -14163,17 +14409,7 @@ function ReportApp() {
     className: "quick-scan"
   }, "Quick Scan · Critical and high severity only")), /*#__PURE__*/React.createElement("div", {
     className: "flex report-meta"
-  }, coverage && !inCollection && /*#__PURE__*/React.createElement("button", {
-    className: "coverage-link",
-    onClick: () => navigate('assessment', {
-      tab: 'collection'
-    })
-  }, coverage, /*#__PURE__*/React.createElement("span", {
-    className: "sr"
-  }, " · Review coverage"), /*#__PURE__*/React.createElement(ShellIcon, {
-    name: "forward",
-    size: 14
-  })), !isNaN(timestamp.valueOf()) && /*#__PURE__*/React.createElement("time", {
+  }, !isNaN(timestamp.valueOf()) && /*#__PURE__*/React.createElement("time", {
     dateTime: timestamp.toISOString()
   }, /*#__PURE__*/React.createElement(ShellIcon, {
     size: 15,

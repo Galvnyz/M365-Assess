@@ -12,6 +12,11 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
   the evidence package and all OSCAL exports. Data it can't reach is reported as a
   gap and the run continues. Options you pass yourself still win, and `-DryRun`
   previews the scope.
+- **What was collected, at a glance.** The report's Briefing now groups every
+  section as collected, partly collected, not collected, not licensed or not in
+  this run. **Details → Collection** lists what each section holds, what is
+  missing and why. This replaces the "Collection incomplete" link in the header,
+  which appeared on nearly every run without saying what was affected.
 
 ## [3.1.0] - 2026-12-18
 
