@@ -169,7 +169,7 @@ const ReportCompliance = (() => {
     return scope.matches.flatMap(({row, codes, profiles}) => codes.map(code => ({
       Framework: def.id, ControlId: code, Family: family(def, code),
       Profiles: profiles.join('; '), CheckId: row.checkId, InstanceId: row.instanceId,
-      Setting: row.setting, Status: row.status, SelectedProfiles: selected.join('; '),
+      Setting: row.setting, Status: row.outcome === 'NotCollected' ? ReportModel.resultLabel(row) : row.status, SelectedProfiles: selected.join('; '),
       View: mode, Search: query,
     })));
   }
@@ -259,7 +259,7 @@ function ComplianceAbout({def, workbook}) {
 
 function ComplianceDistribution({stats}) {
   return <span className="cmp-bar" aria-hidden="true">
-    {Object.entries(stats.counts).map(([status, count]) => count > 0 &&
+    {Object.entries(stats.outcomes).map(([status, count]) => count > 0 &&
       <span key={status} data-tone={status} title={count + ' ' + ReportModel.statusLabel(status)} style={{flex: count}}/>)}
   </span>;
 }
@@ -298,7 +298,7 @@ function ComplianceRow({name, heading, note, stats, open, browse, pick}) {
 function ComplianceSummary({scope, navigate, children, actions}) {
   const {def, rows, stats} = scope;
   const label = def.full || def.id;
-  const browse = status => ReportCompliance.explore(navigate, status ? rows.filter(row => row.status === status) : rows,
+  const browse = status => ReportCompliance.explore(navigate, status ? rows.filter(row => row.outcome === status) : rows,
     label + (status ? ' · ' + ReportModel.statusLabel(status) : ''), def.id);
   return <div className="card cmp-overview">
     {actions}
@@ -310,7 +310,7 @@ function ComplianceSummary({scope, navigate, children, actions}) {
       <div className="cmp-breakdown">
         <ComplianceDistribution stats={stats}/>
         <div className="cmp-legend">
-          {Object.entries(stats.counts).map(([status, count]) => count > 0 &&
+          {Object.entries(stats.outcomes).map(([status, count]) => count > 0 &&
             <button key={status} className="cmp-link" onClick={() => browse(status)}>
               <span className="cmp-dot" data-tone={status}/>{count} {ReportModel.statusLabel(status)}
             </button>)}
@@ -358,7 +358,7 @@ function ComplianceTable({scope, navigate, page, update}) {
         const note = code && key !== label ? code : '';
         const heading = note ? label + ' · ' + note : name;
         const browse = status => ReportCompliance.explore(navigate,
-          status ? rows.filter(row => row.status === status) : rows,
+          status ? rows.filter(row => row.outcome === status) : rows,
           [def.full || def.id, heading, status && ReportModel.statusLabel(status)].filter(Boolean).join(' · '), def.id,
           mode === 'controls' ? key : undefined);
         return <ComplianceRow key={key} {...{name, heading, note, stats, browse}} open={() => browse()}/>;
@@ -413,7 +413,7 @@ function ComplianceComparison({index, picked, only, sort, focus, update, navigat
         return <ComplianceRow key={id} {...{stats}} name={label} heading={label} open={() => focus(id)}
           pick={{checked, toggle: () => update({picked: next, only: only && next.length > 0})}}
           browse={status => ReportCompliance.explore(navigate, index.mappings(id).entries.map(entry => entry.row)
-            .filter(row => !status || row.status === status), label + (status ? ' · ' + ReportModel.statusLabel(status) : ''), id)}/>;
+            .filter(row => !status || row.outcome === status), label + (status ? ' · ' + ReportModel.statusLabel(status) : ''), id)}/>;
       })}
     </div>
   </>;

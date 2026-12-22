@@ -17,7 +17,8 @@ const ReportFinding = (() => {
   }
   function ticket(row) {
     const {observed, expected} = ReportEvidence.details(row);
-    return [row.checkId + ' · ' + row.setting, row.status + ' · ' + row.severity,
+    return [row.checkId + ' · ' + row.setting, ReportModel.resultLabel(row) + ' · ' + row.severity,
+      ReportEvidence.notCollected(row)?.full && 'Not collected because: ' + ReportEvidence.notCollected(row).full,
       'Observed: ' + ReportEvidence.text(observed), 'Expected: ' + ReportEvidence.text(expected),
       row.remediation, ...references(row).map(ref => ref.url)].filter(Boolean).join('\n');
   }
@@ -34,7 +35,7 @@ const ReportFinding = (() => {
       return md(id) + (codes.length ? ' ' + codes.map(md).join(', ') : '');
     });
     return [
-      '**[' + md(row.status) + ']** ' + md(row.setting) + ' (' + md(row.checkId) + ')',
+      '**[' + md(ReportModel.resultLabel(row)) + ']** ' + md(row.setting) + ' (' + md(row.checkId) + ')',
       [md(row.domain || row.section), md(severity), lane].join(' · '),
       controls.length ? 'Frameworks: ' + controls.join(' · ') : null,
       label ? '\n' + label + ': ' + md(impact) : null,
@@ -74,18 +75,20 @@ function FindingOverview({row, selectTab, plan, navigate, model}) {
   const note = row.decision;
   const review = ReportEvidence.caReview(row);
   const planning = plan?.[row.instanceId] || {};
+  const missing = ReportEvidence.notCollected(row);
   const [riskLabel, impact] = ReportFinding.risk(row);
   const needsAction = row.actionable || (row.isIndicator && ['Fail','Warning','Review'].includes(row.status));
   const context = !row.isIndicator && ({
     Pass:'This check passed. No action is required for this result.',
     Review:'Verify the setting and any exceptions before deciding whether a change is needed.',
     Warning:'Review the potential issue before deciding what to change.',
-    Unknown:'There was too little evidence to determine a result.',
+    NotCollected:'The data for this check could not be read, so it neither passed nor failed. It is excluded from scores.',
+    Unknown:'Data was read, but it was not enough to determine a result.',
     Skipped:'This check was skipped and is excluded from scores.',
     NotLicensed:'This check requires a license that was unavailable.',
     NotApplicable:'This check does not apply to the assessed environment.',
     Info:'This result is for information only.',
-  })[row.status];
+  })[row.outcome];
   const pairs = [
     ['Current', grants ? grants.count+' grants across '+grants.apps.length+' apps' :
         list?.heading || (observed === '' ? 'Empty value' : observed ?? 'No observation recorded')],
@@ -97,6 +100,12 @@ function FindingOverview({row, selectTab, plan, navigate, model}) {
   ].filter(([key,v]) => key && ReportEvidence.present(v));
   return <div className="ex-detail">
     {context && !review && note?.state !== 'Active' && <p className="ex-meaning">{context}</p>}
+    {missing && <section className="ex-note"><h3>Why it was not collected</h3>
+      <p>{missing.full}</p>
+      {missing.permission && <p><strong>Access needed</strong> · {missing.permission}</p>}
+      <p>Resolve the problem and run the assessment again to get a result.</p>
+      <button className="shell-link" onClick={() => navigate('assessment',{tab:'collection'})}>View collection details →</button>
+    </section>}
     {row.intentDesign && <section className="ex-note"><strong>Configured by design</strong><p>{row.intentRationale}</p></section>}
     {note && <section className="ex-note"><strong>{note.type} · {note.state}</strong>
       <p>{note.justification}</p><small>{note.approvedBy} {note.expiresAt && ' · Expires ' + note.expiresAt}</small></section>}
@@ -136,7 +145,7 @@ function ExploreFinding(props) {
   return <article className="ex-drawer" ref={body}>
     <header><p className="eyebrow">{row.domain || row.section} · {row.checkId}</p>
       <h2>{row.setting}</h2>
-      <div className="flex"><strong className={review && 'ca-review'} data-result={row.status}>{review?.label || ReportModel.statusLabel(row.status)}</strong>
+      <div className="flex"><strong className={review && 'ca-review'} data-result={row.status}>{review?.label || ReportModel.resultLabel(row)}</strong>
         {row.severity && <span className="ex-level">{row.severity} {row.isIndicator ? 'severity' : 'control'}</span>}
         {ReportExplore.sequence(row) !== 'none' && <span>{review ? 'Verify ' + ReportExplore.lanes[ReportExplore.sequence(row)].toLowerCase() :
           ReportExplore.lanes[ReportExplore.sequence(row)]}
@@ -157,7 +166,7 @@ function ExploreFinding(props) {
       {tab === 'evidence' && <RecordedEvidence {...props}/>}
       {tab === 'mappings' && (Mapping ? <Mapping {...props}/> : <EvidencePairs pairs={Object.entries(row.fwMeta || {})}/>)}
       {tab === 'history' && (History ? <History {...props}/> :
-        <p>{model.data.assessedAt} · {row.status}. No linked baseline for this observation.</p>)}
+        <p>{model.data.assessedAt} · {ReportModel.resultLabel(row)}. No linked baseline for this observation.</p>)}
     </div>
     {position >= 0 && ids.length > 1 && <footer className="ex-between">
       <button className="btn" disabled={!position} onClick={() => openFinding(ids[position-1],tab,ids)}>← Previous</button>

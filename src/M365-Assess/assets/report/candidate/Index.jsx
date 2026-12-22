@@ -8,7 +8,7 @@ function ResultIndex({rows, openFinding, route, navigate}) {
     <div className="result-index">{rows.slice(page * 25, (page + 1) * 25).map(row =>
       <button className="result-line" key={row.instanceId} onClick={() => openFinding(row.instanceId, 'finding', ids)}>
         <span><strong>{row.setting || row.checkId}</strong><small>{[row.checkId, row.domain, row.instanceId].filter(Boolean).join(' · ')}</small></span>
-        <span>{row.status}</span><ShellIcon name="forward" size={15}/>
+        <span>{ReportModel.resultLabel(row)}</span><ShellIcon name="forward" size={15}/>
       </button>)}</div>
     {rows.length > 25 && <div className="flex">
       <button className="btn" disabled={!page} onClick={() => move(-1)}>Previous</button>
@@ -87,7 +87,7 @@ function FindingSummary(props) {
     <h2>{row.setting || row.checkId}</h2>
     <div className="tabs">{reportTabs.map(key => <button key={key} aria-pressed={tab === key} onClick={() => selectTab(key)}>
       {key[0].toUpperCase() + key.slice(1)}</button>)}</div>
-    {tab === 'finding' && <><strong>{row.status}</strong><p>{row.remediation}</p></>}
+    {tab === 'finding' && <><strong>{ReportModel.resultLabel(row)}</strong><p>{row.remediation}</p></>}
     {tab === 'evidence' && <>
       {row.sourceRef && <p>{row.sourceRef.fileName} · record {row.sourceRef.ordinal}</p>}
       <h3>Observed value</h3><p>{String(row.current ?? 'Unavailable')}</p>

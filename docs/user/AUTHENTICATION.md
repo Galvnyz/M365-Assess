@@ -218,7 +218,7 @@ isolation, Power Pages creation, Share with everyone). It needs two things:
    ```
 
 Without app-only credentials, or before the registration, the Power Platform checks
-appear as **not evaluated** (Unknown) with this guidance in the finding, never as Pass.
+appear as **Not collected** (`Unknown` in CSV and JSON) with this guidance in the finding, never as Pass.
 Content Security Policy (MS.POWERPLATFORM.4.1) has no API and is always a manual review.
 Skip the section with `-Section` if you don't use Power Platform.
 

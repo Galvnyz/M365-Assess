@@ -126,6 +126,25 @@ function Test-MicrosoftFirstPartyApp {
             ($ServicePrincipal['appOwnerOrganizationId'] -in $msFirstPartyTenantIds))
 }
 
+# Helper: describe an app that has not signed in since the cutoff, as
+# "DisplayName (last sign-in yyyy-MM-dd)". Returns nothing for an app that has,
+# so ENTAPP-002 and -019 judge inactivity the same way (#1282).
+$signInInactiveDays = 90
+function Get-InactiveAppLabel {
+    param($ServicePrincipal, [hashtable]$SignInByAppId, [datetime]$Cutoff)
+    $lastSignIn = $SignInByAppId[[string]$ServicePrincipal['appId']]
+    if (-not $lastSignIn) { return "$($ServicePrincipal['displayName']) (no recorded sign-in)" }
+    if ([datetime]$lastSignIn -lt $Cutoff) {
+        return "$($ServicePrincipal['displayName']) (last sign-in $(([datetime]$lastSignIn).ToString('yyyy-MM-dd')))"
+    }
+}
+
+# Helper: the first ten entries for CurrentValue. Evidence holds the full list.
+function Get-AppListText {
+    param([string[]]$App)
+    "$(@($App | Select-Object -First 10) -join '; ')$(if ($App.Count -gt 10) { "; and $($App.Count - 10) more" })"
+}
+
 # Helper: classify an SP's Graph application-permission grants into tier0/tier1
 # finding strings ("DisplayName: Permission"). Reads the cached permission maps,
 # so it makes zero additional Graph calls per SP.
@@ -482,28 +501,36 @@ catch {
 # ------------------------------------------------------------------
 try {
     Write-Verbose "Checking inactive apps with credentials..."
-    $cutoffDate = (Get-Date).AddDays(-90)
+    $cutoffDate = (Get-Date).AddDays(-$signInInactiveDays)
     $inactiveWithCreds = @()
+    $msInactiveWithCreds = @()
 
     # Without the sign-in report the evidence gap registered at fetch time
     # turns this result into Unknown; the loop then finds nothing to judge.
     if ($null -ne $spSignInByAppId) {
         foreach ($sp in $appsWithCreds) {
-            $lastSignIn = $spSignInByAppId[[string]$sp['appId']]
-            if (-not $lastSignIn -or [datetime]$lastSignIn -lt $cutoffDate) {
-                $inactiveWithCreds += $sp['displayName']
-            }
+            $label = Get-InactiveAppLabel -ServicePrincipal $sp -SignInByAppId $spSignInByAppId -Cutoff $cutoffDate
+            if (-not $label) { continue }
+            # Microsoft manages the credentials on its own apps, so the tenant
+            # has nothing to remove. They are listed in the evidence (#1283).
+            if (Test-MicrosoftFirstPartyApp -ServicePrincipal $sp) { $msInactiveWithCreds += $label }
+            else { $inactiveWithCreds += $label }
         }
     }
+
+    $inactiveCurrent = if ($inactiveWithCreds.Count -eq 0) { 'No inactive apps with credentials found' }
+                       else { "$($inactiveWithCreds.Count) app(s) inactive > $signInInactiveDays days with credentials: $(Get-AppListText -App $inactiveWithCreds)" }
+    if ($msInactiveWithCreds.Count -gt 0) { $inactiveCurrent += " | $($msInactiveWithCreds.Count) inactive Microsoft first-party app(s) (credentials managed by Microsoft, not counted)" }
 
     $settingParams = @{
         Category         = 'Enterprise Applications'
         Setting          = 'Inactive Apps with Credentials'
-        CurrentValue     = $(if ($inactiveWithCreds.Count -eq 0) { 'No inactive apps with credentials found' } else { "$($inactiveWithCreds.Count) app(s) inactive > 90 days with credentials" })
+        CurrentValue     = $inactiveCurrent
         RecommendedValue = 'Remove credentials from inactive apps'
         Status           = $(if ($inactiveWithCreds.Count -eq 0) { 'Pass' } else { 'Fail' })
         CheckId          = 'ENTRA-ENTAPP-002'
         Remediation      = 'Review the following inactive apps and remove their credentials or disable them: Entra admin center > Enterprise applications > filter by last sign-in > remove secrets/certificates.'
+        Evidence         = [PSCustomObject]@{ Findings = @($inactiveWithCreds); Count = $inactiveWithCreds.Count; MicrosoftFirstParty = @($msInactiveWithCreds); MicrosoftFirstPartyCount = $msInactiveWithCreds.Count }
     }
     if ($spSignInUnavailableCloud) {
         $settingParams['Status'] = 'NotApplicable'
@@ -1160,11 +1187,13 @@ catch {
 }
 
 # ------------------------------------------------------------------
-# 19. ENTRA-ENTAPP-019: Unused privileged permissions (granted >30 days, never used)
+# 19. ENTRA-ENTAPP-019: Unused privileged permissions (no sign-in > 90 days)
 # ------------------------------------------------------------------
 try {
     Write-Verbose "Checking for unused privileged permissions..."
+    $cutoffDate = (Get-Date).AddDays(-$signInInactiveDays)
     $unusedPrivileged = @()
+    $msUnusedPrivileged = @()
 
     foreach ($sp in $regularApps) {
         $appRoles = @(Get-SpAppRoleAssignments -SpId $sp['id'])
@@ -1183,21 +1212,25 @@ try {
         # Check sign-in activity (#1084: from the beta usage report; without it
         # the registered evidence gap reports this check Unknown)
         if ($null -eq $spSignInByAppId) { continue }
-        $lastSignIn = $spSignInByAppId[[string]$sp['appId']]
-        if (-not $lastSignIn) {
-            # SP with Tier 0 perms and no sign-in activity at all
-            $unusedPrivileged += $sp['displayName']
-        }
+        $label = Get-InactiveAppLabel -ServicePrincipal $sp -SignInByAppId $spSignInByAppId -Cutoff $cutoffDate
+        if (-not $label) { continue }
+        if (Test-MicrosoftFirstPartyApp -ServicePrincipal $sp) { $msUnusedPrivileged += $label }
+        else { $unusedPrivileged += $label }
     }
+
+    $unusedCurrent = if ($unusedPrivileged.Count -eq 0) { "No Tier 0 app has gone $signInInactiveDays days without a sign-in" }
+                     else { "$($unusedPrivileged.Count) app(s) with Tier 0 permissions and no sign-in for $signInInactiveDays days: $(Get-AppListText -App $unusedPrivileged)" }
+    if ($msUnusedPrivileged.Count -gt 0) { $unusedCurrent += " | $($msUnusedPrivileged.Count) inactive Microsoft first-party app(s) (expected, not counted)" }
 
     $settingParams = @{
         Category         = 'Permission Hygiene'
         Setting          = 'Tier 0 Apps with No Sign-In Activity'
-        CurrentValue     = $(if ($unusedPrivileged.Count -eq 0) { 'All Tier 0 apps show recent sign-in activity' } else { "$($unusedPrivileged.Count) app(s) with Tier 0 perms and no sign-in: $($unusedPrivileged[0..4] -join '; ')$(if ($unusedPrivileged.Count -gt 5) { '...' })" })
+        CurrentValue     = $unusedCurrent
         RecommendedValue = 'Remove Tier 0 permissions from apps that never use them'
         Status           = $(if ($unusedPrivileged.Count -eq 0) { 'Pass' } else { 'Warning' })
         CheckId          = 'ENTRA-ENTAPP-019'
-        Remediation      = 'Review apps with Tier 0 permissions that show no sign-in activity. These permissions may have been granted but never used -- remove them to reduce attack surface. Entra admin center > Enterprise applications > Sign-in logs.'
+        Remediation      = 'Review apps with Tier 0 permissions that have not signed in for 90 days. Remove permissions that are no longer needed, or disable the app. Entra admin center > Enterprise applications > Sign-in logs.'
+        Evidence         = [PSCustomObject]@{ Findings = @($unusedPrivileged); Count = $unusedPrivileged.Count; MicrosoftFirstParty = @($msUnusedPrivileged); MicrosoftFirstPartyCount = $msUnusedPrivileged.Count }
     }
     if ($spSignInUnavailableCloud) {
         $settingParams['Status'] = 'NotApplicable'

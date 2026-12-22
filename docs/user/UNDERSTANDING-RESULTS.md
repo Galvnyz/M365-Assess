@@ -59,15 +59,23 @@ Two reasons this happens:
 | **Not selected** | You left the section out with `-Section` | No — re-run with the section if you need it |
 | **Not reachable in this setup** | The data can't be read with this sign-in method or cloud, for example Teams settings under app-only auth, or beta-only endpoints in GCC High | Maybe — run that part interactively, or verify it by hand in the admin center |
 
-Other reasons a check has no verdict have their own statuses: a missing license is **NotLicensed**, a missing permission or an API error is **Unknown**, and a service the tenant doesn't use is **NotApplicable**.
+Other reasons a check has no verdict have their own statuses: a missing license is **NotLicensed**, a missing permission or an API error is **Not collected**, and a service the tenant doesn't use is **NotApplicable**.
+
+**Doesn't count** toward your Pass% score.
+
+### 🟡 Not collected
+
+**The assessment tried but couldn't get the data.** The report shows the reason next to the check, and the access it needs when that is known. In CSV and JSON files the recorded status is `Unknown`.
+
+Different from Skipped — this is "the API returned an error or unexpected shape." Check the assessment log (`_Assessment-Log_*.txt`) for the underlying error. Common causes: transient API failure (re-run usually fixes), a Graph endpoint returning new shape (file an issue), or a tenant with non-standard config that confuses the collector.
 
 **Doesn't count** toward your Pass% score.
 
 ### 🟡 Unknown
 
-**The assessment tried but couldn't get the data.**
+**The data was read, but it wasn't enough to settle the answer.**
 
-Different from Skipped — this is "the API returned an error or unexpected shape." Check the assessment log (`_Assessment-Log_*.txt`) for the underlying error. Common causes: transient API failure (re-run usually fixes), a Graph endpoint returning new shape (file an issue), or a tenant with non-standard config that confuses the collector.
+For example, a DLP policy exists but its enforcement state is unclear. Check the setting in the admin center.
 
 **Doesn't count** toward your Pass% score.
 

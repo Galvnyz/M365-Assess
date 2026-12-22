@@ -105,7 +105,7 @@ function ChangeTrend({data}) {
       : 'Trend history was not included. A future report can show trends from saved assessments.'}
   </div>;
   const mix = [['pass', 'Pass'], ['warn', 'Warning'], ['fail', 'Fail'], ['review', 'Review'], ['info', 'Info'],
-    ['skipped', 'Skipped'], ['unknown', 'Unknown'], ['notApplicable', 'Not applicable'], ['notLicensed', 'Not licensed']];
+    ['skipped', 'Skipped'], ['unknown', 'Unknown or not collected'], ['notApplicable', 'Not applicable'], ['notLicensed', 'Not licensed']];
   return <section className="card change-trend">
     <h2>Assessment trend</h2>
     <p>Aggregate results across {samples.length} saved assessments. The checks in scope may vary.</p>
@@ -150,8 +150,9 @@ function ChangeDetail({entry}) {
   const value = v => v == null ? 'Unavailable' : v === '' ? 'Empty' : ReportChanges.text(v);
   const previous = unchanged ? match.previousValue : change.PreviousValue;
   const current = unchanged ? row.current : change.CurrentValue;
-  const before = unchanged ? match.previousStatus : change.PreviousStatus;
-  const after = unchanged ? row.status : change.CurrentStatus;
+  const before = ReportModel.statusLabel(unchanged ? match.previousStatus : change.PreviousStatus);
+  const recorded = unchanged ? row.status : change.CurrentStatus;
+  const after = row && recorded ? ReportModel.resultLabel(row) : ReportModel.statusLabel(recorded);
   return <div className="change-detail">
     <small>{ReportChanges.describe(basis)}</small>
     {change?.ChangeType === 'AssuranceLost' &&
@@ -232,7 +233,7 @@ function ChangesPage({model, route, navigate, openFinding}) {
                 <small>{change.CheckId}{change.Section && ' · ' + change.Section}</small>
               </span>
               <span className="change-label" data-change={change.ChangeType}>{ReportChanges.label(change.ChangeType)}</span>
-              <span>{[change.PreviousStatus, change.CurrentStatus].filter(Boolean).join(' → ') || 'Decision'}</span>
+              <span>{[ReportModel.statusLabel(change.PreviousStatus), row && change.CurrentStatus ? ReportModel.resultLabel(row) : ReportModel.statusLabel(change.CurrentStatus)].filter(Boolean).join(' → ') || 'Decision'}</span>
             </summary>
             <ChangeDetail entry={entry}/>
             {row && <button className="shell-link" onClick={() => openFinding(row.instanceId, 'history', ids)}>

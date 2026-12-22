@@ -240,9 +240,7 @@ function AssessmentCollection({model, navigate, route}) {
   const size = 15;
   const page = Math.min(route.page || 0, Math.max(0, Math.ceil(rows.length / size) - 1));
   const unavailable = model.findings.filter(row => ['Unknown','Skipped','NotLicensed'].includes(row.status));
-  const reasons = [['Unknown','unknown'], ['Skipped','skipped'], ['NotLicensed','not licensed']]
-    .filter(([key]) => model.totals.counts[key])
-    .map(([key,label]) => model.totals.counts[key] + ' ' + label);
+  const reasons = ReportModel.unassessedReasons(model.totals, ['NotCollected','Unknown','Skipped','NotLicensed']);
   function exportStatus() {
     const columns = ['Section','Collector','Status','Items','Error','File','Availability','Linked observations'];
     ReportAssessment.download(ReportAssessment.csv(columns, rows.map(({c,file,rows}) =>

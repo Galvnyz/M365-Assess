@@ -25,7 +25,7 @@ The taxonomy is intentionally larger than `Pass`/`Fail` so collectors don't have
 | `Review` | Manual validation required to determine pass/fail | ❌ No | blue |
 | `Info` | Informational signal; not a posture assertion | ❌ No | gray |
 | `Skipped` | Section/check intentionally not run (user-driven) | ❌ No | dark gray |
-| `Unknown` | Could not collect — permissions, transient error, API failure | ❌ No | yellow |
+| `Unknown` | Could not collect — permissions, transient error, API failure. Shown as **Not collected** (see below) | ❌ No | yellow |
 | `NotApplicable` | Tenant does not run the relevant service | ❌ No | gray |
 | `NotLicensed` | Tenant lacks the license tier the check requires | ❌ No | dark gray |
 
@@ -90,6 +90,17 @@ Use when the collector tried to gather data and the attempt failed.
 > - Cmdlet returned `$null` where data was expected
 
 Always include a `Remediation` value pointing to the likely cause (permissions list, retry guidance).
+
+#### Shown as "Not collected" or "Unknown"
+
+The recorded status is always `Unknown`, in CSV, JSON, baselines, the assessment gate and decisions. The HTML report and the workbook split it by `CollectionMethod`:
+
+| `CollectionMethod` | Label | Meaning |
+|---|---|---|
+| Empty or `Not collected` | **Not collected** | The data could not be read. The reason comes from `Limitations`. |
+| `Direct`, `Derived` or `Inferred` | **Unknown** | Data was read but couldn't settle the answer, for example a policy whose enforcement state is unclear |
+
+`Register-EvidenceGap`, `RequiredValue` and the not-evaluated backfill set `Not collected` themselves. Set `CollectionMethod = 'Derived'` on a check that can end up `Unknown` after its data was read. The rule lives in `outcome` (`Model.jsx`) and `Get-ResultStatusLabel` (`AssessmentDecisions.ps1`).
 
 ### `NotApplicable` — service not in use
 

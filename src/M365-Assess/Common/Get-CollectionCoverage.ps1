@@ -219,7 +219,8 @@ function Add-IndicatorSetting {
         ExpectedValue      = '0'
         EvidenceSource     = $EvidenceSource
         EvidenceTimestamp  = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
-        CollectionMethod   = 'Direct'
+        # Nothing examined means nothing was collected; a partial read stays Unknown.
+        CollectionMethod   = if ($status -eq 'Unknown' -and -not $Coverage.Examined) { 'Not collected' } else { 'Direct' }
         PermissionRequired = $PermissionRequired
         Limitations        = ($limitationParts -join ' ')
     }
