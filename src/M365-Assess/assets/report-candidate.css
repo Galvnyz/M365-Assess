@@ -564,6 +564,11 @@ kbd { background: var(--soft); padding: 2px 5px; border-radius: 4px; font-size: 
   .hunt-list button { grid-template-columns: minmax(0,1fr) }
 }
 
+.brief-exposures { margin-bottom: var(--row) }
+.brief-exposures .brief-heading .muted { font-size: .85rem }
+.brief-chain { margin: 0 0 8px; padding-inline-start: 1.3rem; display: grid; gap: 4px }
+.brief-chain .shell-link { text-align: start; white-space: normal }
+
 .changes-page, .change-history, .change-list, .change-trend { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space); overflow-wrap: anywhere }
 .changes-page h1 { margin-top: 6px }
 .change-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 18px }

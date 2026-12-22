@@ -696,6 +696,15 @@ Describe 'EntraUserGroupChecks - per-user MFA state (ENTRA-PERUSER-001)' {
             $script:perUserRows[0].CurrentValue | Should -Match 'carol@contoso\.com \(enabled\)'
             $script:perUserRows[0].CurrentValue | Should -Not -Match 'bob@'
         }
+
+        It 'keeps every account and its state in the evidence' {
+            $evidence = "$($script:perUserRows[0].Evidence)" | ConvertFrom-Json
+            $evidence.checked | Should -Be 3
+            $evidence.unread | Should -Be 0
+            $evidence.total | Should -Be 2
+            @($evidence.accounts | ForEach-Object { "$($_.upn)=$($_.state)" }) |
+                Should -Be @('alice@contoso.com=enforced', 'carol@contoso.com=enabled')
+        }
     }
 
     Context 'some accounts cannot be read' {

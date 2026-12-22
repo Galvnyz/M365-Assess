@@ -12,6 +12,18 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
   Results, log order and report are the same as before. Add `-Sequential` to
   collect one item at a time.
 
+- **Exposures on the Briefing.** The report now reads results from several
+  collectors together and states the risks that only appear in combination:
+  accounts that can sign in with only a password, Global Administrators that are
+  synced or unused, accounts exempt from the legacy sign-in block, mailboxes that
+  forward outside the organization, and device compliance that no policy relies
+  on. Each exposure opens to the facts behind it, the accounts involved, the one
+  change that breaks the chain, and whether it is proven or likely. Needs a Full
+  report, which embeds the source records.
+- **Full per-user MFA list in the run.** `ENTRA-PERUSER-001` used to keep ten
+  account names. Its evidence now holds every account with per-user MFA enabled or
+  enforced, so the report can tell which accounts have no MFA requirement at all.
+
 - **Comprehensive run mode.** `Invoke-M365Assessment -Comprehensive`, or **C** in
   the wizard, collects everything in one run: every section including Compromise,
   SharePoint permissions on every eligible site, a baseline with drift and trend,
