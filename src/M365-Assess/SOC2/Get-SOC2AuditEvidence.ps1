@@ -99,15 +99,13 @@ function Get-AuditEventEvidence {
     $window = @{ StartDate = (Get-Date).AddDays(-$EvidenceWindowDays); EndDate = (Get-Date) }
     $read = Get-AuditLogRecord @window -Operations $Operations -MaxSeconds 600
     $count = $read.Records.Count
-    foreach ($problem in $read.Errors) { Write-Verbose "Audit log: $problem" }
-    if (-not $read.Available) {
-        return @{ Events = 0; Status = 'Review'; Summary = 'Unable to query (requires EXO connection for Unified Audit Log)' }
-    }
-    if ($read.Complete) {
-        return @{ Events = $count; Status = 'Collected'; Summary = $(if ($count) { "$count $Noun detected" } else { "No $Noun in the evidence window" }) }
-    }
-    if ($count -eq 0) { return @{ Events = 0; Status = 'Review'; Summary = "Unable to query the audit log: $($read.Errors -join ' | ')" } }
-    return @{ Events = $count; Status = 'Review'; Summary = "At least $count $Noun detected. The audit log was not read in full: $($read.Errors -join ' | ')" }
+    $problem = $read.Errors -join ' | '
+    $summary = if (-not $read.Available) { 'Unable to query (requires EXO connection for Unified Audit Log)' }
+    elseif ($read.Complete) { if ($count) { "$count $Noun detected" } else { "No $Noun in the evidence window" } }
+    elseif ($count) { "At least $count $Noun detected. The audit log was not read in full: $problem" }
+    else { "Unable to query the audit log: $problem" }
+    $status = if ($read.Complete) { 'Collected' } else { 'Review' }
+    return @{ Events = $count; Status = $status; Summary = $summary }
 }
 
 $timeWindowLabel = "Last $EvidenceWindowDays days (since $($startDate.Substring(0,10)))"

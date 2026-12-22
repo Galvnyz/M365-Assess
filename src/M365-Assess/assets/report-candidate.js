@@ -11867,7 +11867,7 @@ const guidePages = {
   explore: ['Search and filter every check, then open one for its evidence, fix and framework mappings.', 'check results'],
   'conditional-access': ['Compare policy coverage, trace exclusions and simulate a policy change.', 'Conditional Access policy data'],
   sharepoint: ['Investigate broad access and prepare site owner tasks.', 'SharePoint review data'],
-  inventory: ['Browse users, groups, devices, mailboxes and apps, and review accounts.', 'the Inventory section'],
+  inventory: ['Browse users, groups, devices, mailboxes, apps and outside activity, and review accounts.', 'the Inventory section'],
   compliance: ['Review gaps against CIS, NIST, SOC 2 and other standards.', 'framework mappings'],
   changes: ['Compare results with an earlier baseline.', 'an earlier baseline'],
   assessment: ['Check collection gaps, permissions, source tables and run details.']
@@ -12187,6 +12187,21 @@ const inventoryDays = (model, days) => row => {
 // much of the period was read. Those rows label the tiles and never count as activity.
 const outsideActivity = [['Forward', 'Mail sent to a forwarding address'], ['ForwardChange', 'Outside forwarding set'], ['FileAccess', 'Files opened or downloaded by outsiders'], ['Sharing', 'Files and sites shared outside'], ['Export', 'eDiscovery export started']];
 const outsideRead = (rows, activity) => rows.find(r => r.RecordType === 'Coverage' && r.Activity === activity);
+// Each activity counts something else, so one column says what the number means.
+const outsideAmount = r => {
+  const parts = [['Delivered', 'delivered'], ['NotDelivered', 'not delivered'], ['Opened', 'opened'], ['Downloaded', 'downloaded']].filter(([key]) => ReportInventory.num(r[key]) > 0).map(([key, label]) => Number(r[key]).toLocaleString() + ' ' + label);
+  if (parts.length) return parts.join(', ');
+  if (r.RecordType === 'Forward') return r.State === 'Recorded' ? 'No mail' : r.State;
+  const n = ReportInventory.num(r.Events);
+  return r.RecordType === 'Sharing' && n ? n.toLocaleString() + ' shared' : '';
+};
+const outsideItem = r => {
+  try {
+    return decodeURI(r.Item);
+  } catch {
+    return r.Item;
+  }
+};
 
 // Each dataset names its source file, the section that collects it and its
 // quick filters. Columns missing from a source are dropped at render. A dataset
@@ -12286,7 +12301,17 @@ const inventoryDatasets = [{
     key: 'OutsideParty',
     label: 'Outside party',
     value: r => r.OutsideParty || 'Not recorded'
-  }, ['Activity', 'Activity'], ['Account', 'Account'], ['Item', 'What'], ['Delivered', 'Delivered', 'number'], ['NotDelivered', 'Not delivered', 'number', 'hidden'], ['Opened', 'Opened', 'number'], ['Downloaded', 'Downloaded', 'number'], ['Files', 'Files', 'number'], ['LastSeen', 'Last seen', 'date'], ['FirstSeen', 'First seen', 'date'], ['Detail', 'Detail', 'text', 'hidden']],
+  }, ['Activity', 'Activity'], ['Account', 'Account'], {
+    key: '$item',
+    label: 'What',
+    value: outsideItem
+  }, {
+    key: '$amount',
+    label: 'Amount',
+    type: 'number',
+    value: outsideAmount,
+    sortValue: r => r.Events
+  }, ['LastSeen', 'Last seen', 'date'], ['FirstSeen', 'First seen', 'date', 'hidden'], ['Files', 'Files', 'number', 'hidden'], ['Detail', 'Detail', 'text', 'hidden']],
   facets: ['Activity'],
   signals: (model, all) => outsideActivity.map(([type, activity]) => {
     const read = outsideRead(all, activity);
@@ -12322,7 +12347,7 @@ function OutsideCoverage({
     className: "assess-fields"
   }, read.map(r => /*#__PURE__*/React.createElement("div", {
     key: r.Activity
-  }, /*#__PURE__*/React.createElement("dt", null, r.Activity), /*#__PURE__*/React.createElement("dd", null, r.State === 'Complete' ? 'Read in full' : r.State === 'Partial' ? 'Partly read' : r.State, ", last ", r.Days, " days. ", r.Detail)))), /*#__PURE__*/React.createElement("p", {
+  }, /*#__PURE__*/React.createElement("dt", null, r.Activity), /*#__PURE__*/React.createElement("dd", null, r.State === 'Complete' ? 'Read in full, last ' + r.Days + ' days.' : r.State === 'Partial' ? 'Partly read, last ' + r.Days + ' days.' : r.State + '.', " ", r.Detail)))), /*#__PURE__*/React.createElement("p", {
     className: "muted"
   }, "Files copied after a normal download, and what an app read, are not in these records."));
 }

@@ -199,6 +199,7 @@ test('I07 · outside activity says what was read and never shows an unread activ
   assert.match(tiles['Outside forwarding set'].textContent, /^0.*Last 180 days, partly read$/);
   assert.match(tiles['eDiscovery export started'].textContent, /^—.*Not collected$/);
   assert.equal(doc.querySelectorAll('.inv-table tbody tr').length, 1);
+  assert.match(get('.inv-table tbody tr').textContent, /pat@partner\.example.*sites\/a3 downloaded2026-01-10/);
   assert.equal(get('.inv-coverage').open, true);
   assert.match(get('.inv-coverage').textContent, /Partly read, last 180 days\. Read in full from 2025-12-01\..*Access denied\./);
 });

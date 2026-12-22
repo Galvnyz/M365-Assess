@@ -157,7 +157,7 @@ function Get-AuditLogRecord {
     try { $null = Get-Command -Name Search-UnifiedAuditLog -ErrorAction Stop }
     catch {
         $result.Available = $false
-        $errors.Add('Search-UnifiedAuditLog is not available in this session.')
+        $errors.Add('The audit log cannot be searched in this session. It needs Exchange Online and the View-Only Audit Logs role.')
         return $result
     }
 
@@ -300,7 +300,7 @@ function Get-RecipientTraceSummary {
 
     try { $null = Get-Command -Name Get-MessageTraceV2 -ErrorAction Stop }
     catch {
-        $errors.Add('Get-MessageTraceV2 is not available in this session.')
+        $errors.Add('The message trace cannot be read in this session. It needs Exchange Online and a role that includes Message Tracking.')
         return $result
     }
 

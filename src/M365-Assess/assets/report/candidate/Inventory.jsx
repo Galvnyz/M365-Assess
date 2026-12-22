@@ -64,6 +64,16 @@ const inventoryDays = (model, days) => row => {
 const outsideActivity = [['Forward','Mail sent to a forwarding address'],['ForwardChange','Outside forwarding set'],
   ['FileAccess','Files opened or downloaded by outsiders'],['Sharing','Files and sites shared outside'],['Export','eDiscovery export started']];
 const outsideRead = (rows, activity) => rows.find(r => r.RecordType === 'Coverage' && r.Activity === activity);
+// Each activity counts something else, so one column says what the number means.
+const outsideAmount = r => {
+  const parts = [['Delivered','delivered'],['NotDelivered','not delivered'],['Opened','opened'],['Downloaded','downloaded']]
+    .filter(([key]) => ReportInventory.num(r[key]) > 0).map(([key, label]) => Number(r[key]).toLocaleString() + ' ' + label);
+  if (parts.length) return parts.join(', ');
+  if (r.RecordType === 'Forward') return r.State === 'Recorded' ? 'No mail' : r.State;
+  const n = ReportInventory.num(r.Events);
+  return r.RecordType === 'Sharing' && n ? n.toLocaleString() + ' shared' : '';
+};
+const outsideItem = r => { try { return decodeURI(r.Item); } catch { return r.Item; } };
 
 // Each dataset names its source file, the section that collects it and its
 // quick filters. Columns missing from a source are dropped at render. A dataset
@@ -149,9 +159,9 @@ const inventoryDatasets = [
       }}],
     signals: () => [['unused','Unassigned seats', r => ReportInventory.num(r.Total) > ReportInventory.num(r.Assigned)]]},
   {id:'outside', label:'Outside activity', file:'11d-Outside-Activity.csv', section:'Email', keep: r => r.RecordType !== 'Coverage',
-    columns:[{key:'OutsideParty', label:'Outside party', value: r => r.OutsideParty || 'Not recorded'},['Activity','Activity'],['Account','Account'],['Item','What'],
-      ['Delivered','Delivered','number'],['NotDelivered','Not delivered','number','hidden'],['Opened','Opened','number'],['Downloaded','Downloaded','number'],
-      ['Files','Files','number'],['LastSeen','Last seen','date'],['FirstSeen','First seen','date'],['Detail','Detail','text','hidden']],
+    columns:[{key:'OutsideParty', label:'Outside party', value: r => r.OutsideParty || 'Not recorded'},['Activity','Activity'],['Account','Account'],
+      {key:'$item', label:'What', value:outsideItem},{key:'$amount', label:'Amount', type:'number', value:outsideAmount, sortValue: r => r.Events},
+      ['LastSeen','Last seen','date'],['FirstSeen','First seen','date','hidden'],['Files','Files','number','hidden'],['Detail','Detail','text','hidden']],
     facets:['Activity'],
     signals: (model, all) => outsideActivity.map(([type, activity]) => {
       const read = outsideRead(all, activity);
@@ -171,7 +181,7 @@ function OutsideCoverage({rows}) {
   return <details className="inv-coverage" open={read.some(r => r.State !== 'Complete')}>
     <summary>What was read</summary>
     <dl className="assess-fields">{read.map(r => <div key={r.Activity}><dt>{r.Activity}</dt>
-      <dd>{r.State === 'Complete' ? 'Read in full' : r.State === 'Partial' ? 'Partly read' : r.State}, last {r.Days} days. {r.Detail}</dd></div>)}</dl>
+      <dd>{r.State === 'Complete' ? 'Read in full, last ' + r.Days + ' days.' : r.State === 'Partial' ? 'Partly read, last ' + r.Days + ' days.' : r.State + '.'} {r.Detail}</dd></div>)}</dl>
     <p className="muted">Files copied after a normal download, and what an app read, are not in these records.</p>
   </details>;
 }
