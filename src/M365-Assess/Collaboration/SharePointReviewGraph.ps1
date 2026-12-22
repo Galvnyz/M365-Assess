@@ -75,7 +75,8 @@ function Get-ReviewKey([string]$Value) {
 # Invoke-SafeGraphRequest discards successful pages on a later failure, and its
 # sampling mode removes nextLink. Reuse its retry policy while owning page boundaries
 # here, so each call counts and sensitive continuation URLs never reach diagnostics.
-function Read-ReviewGraph([string]$Uri) {
+function Read-ReviewGraph([string]$Uri, [hashtable]$Headers = @{}) {
+    $optional = if ($Headers.Count) { @{ Headers = $Headers } } else { @{} }
     for ($attempt = 1; ; $attempt++) {
         if ($budget.Stop) { throw $budget.Stop }
         if ($budget.Clock.Elapsed.TotalSeconds -ge $MaxSeconds) { $budget.Stop = 'TimeLimit' }
@@ -88,7 +89,7 @@ function Read-ReviewGraph([string]$Uri) {
         }
         $budget.Requests++
         try {
-            return Invoke-MgGraphRequest -Method GET -Uri $Uri -ErrorAction Stop -Verbose:$false -Debug:$false -WarningAction SilentlyContinue -ProgressAction SilentlyContinue
+            return Invoke-MgGraphRequest -Method GET -Uri $Uri @optional -ErrorAction Stop -Verbose:$false -Debug:$false -WarningAction SilentlyContinue -ProgressAction SilentlyContinue
         } catch [OperationCanceledException] {
             $budget.Stop = 'Cancelled'
             throw 'Cancelled'
@@ -116,13 +117,13 @@ function Read-ReviewGraph([string]$Uri) {
     }
 }
 
-function Read-ReviewCollection([string]$Path, [string]$Fields, [int]$PageSize = 0) {
+function Read-ReviewCollection([string]$Path, [string]$Fields, [int]$PageSize = 0, [hashtable]$Headers = @{}) {
     $uri = if ($Fields) { $Path + '?$select=' + $Fields } else { $Path }
     if ($PageSize) { $uri += '&$top=' + $PageSize }
     $visitedPages = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
     while ($uri) {
         if (-not $visitedPages.Add((Get-ReviewKey -Value $uri))) { throw 'UnsafeContinuation' }
-        $response = Read-ReviewGraph -Uri $uri
+        $response = Read-ReviewGraph -Uri $uri -Headers $Headers
         if ($response.value -isnot [Collections.IList]) {
             if ($Path -like '/v1.0/sites/*/drives') { throw 'DriveListInvalid' }
             throw 'InvalidResponse'
@@ -142,6 +143,8 @@ function Read-ReviewCollection([string]$Path, [string]$Fields, [int]$PageSize = 
             $key = [uri]::UnescapeDataString($key)
             if ($key -eq '$select' -and [uri]::UnescapeDataString($val) -ceq $Fields) { continue }
             if ($key -eq '$top' -and $PageSize -and $val -eq [string]$PageSize) { continue }
+            # A delta listing continues with its own token parameter.
+            if ($key -eq 'token' -and $val -and $Path.EndsWith('/root/delta')) { continue }
             if ($key -ne '$skiptoken' -or -not $val) { throw 'UnsafeContinuation' }
         }
         $uri = $Path + $nextUri.Query

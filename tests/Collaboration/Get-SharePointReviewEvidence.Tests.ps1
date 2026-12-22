@@ -249,6 +249,86 @@ Describe 'Get-SharePointReviewEvidence' {
         $script:calls.Count | Should -Be 0
     }
 
+    Context 'items that only inherit' {
+        BeforeEach {
+            $script:argsForReview.SkipInherited = $true
+            $script:argsForReview.IncludeFiles = $true
+            $script:marked = $true
+            $script:delta = 'ok'
+            $script:reads = [System.Collections.Generic.List[string]]::new()
+            Mock Invoke-MgGraphRequest {
+                $script:reads.Add($Uri)
+                if ($Headers.Prefer -ne 'hierarchicalsharing') { throw 'missing preference' }
+                if ($script:delta -eq '403') { throw '403 SecretBody' }
+                $next = 'https://graph.microsoft.com/v1.0/drives/b!Other/root/delta?$select=id,folder,file,remoteItem,shared,deleted&$top=1000&token=SecretPage'
+                if ($script:delta -eq 'off-host') { $next = $next.Replace('graph.microsoft.com', 'private.invalid') }
+                $mark = { param($Item) if ($script:marked) { $Item.shared = @{} }; $Item }
+                if ($Uri -notmatch 'token=') {
+                    return @{value = @((& $mark @{id = 'root1'; folder = @{}}), @{id = 'folder1'; folder = @{}}, @{id = 'plain'; file = @{}})
+                             '@odata.nextLink' = $next}
+                }
+                return @{value = @((& $mark @{id = 'root1'; folder = @{}}), @{id = 'folder1'; folder = @{}}, (& $mark @{id = 'doc1'; file = @{}}), @{id = 'plain2'; file = @{}}
+                        @{id = 'gone'; deleted = @{}}); '@odata.deltaLink' = 'https://private.invalid/SecretToken'}
+            } -ParameterFilter { $Uri -like '*/root/delta*' }
+        }
+
+        It 'reads the library and marked items only, and counts the rest' {
+            $rows = @(Get-SharePointReviewEvidence @argsForReview)
+            $script:reads.Count | Should -Be 2
+            @($script:calls -match '/permissions').Count | Should -Be 2
+            $script:calls -match '/children|/folder1/' | Should -BeNullOrEmpty
+            @($rows | Where-Object PrincipalType -EQ Link).Count | Should -Be 1
+            $lib = $rows | Where-Object { $_.Kind -eq 'Coverage' -and $_.ScopeType -eq 'Library' }
+            $lib.Inspected | Should -Be 2
+            $lib.Skipped | Should -Be 3
+            $lib.Status | Should -Be CallerLimited
+            $rows.Where({ $_.Kind -eq 'Coverage' }).Reason | Should -Be @('InheritedItemsNotRead', 'InheritedItemsNotRead')
+            $lib.NextStep | Should -Match 'SharePointSkipInherited'
+            ($rows | ConvertTo-Json -Depth 6) | Should -Not -Match 'Secret|private'
+        }
+
+        It 'reads every item when <name>' -ForEach @(
+            @{ name = 'Graph marks nothing'; marked = $false; delta = 'ok' }
+            @{ name = 'the listing is refused'; marked = $true; delta = '403' }
+            @{ name = 'the next page is on another host'; marked = $true; delta = 'off-host' }
+        ) {
+            $script:marked = $marked
+            $script:delta = $delta
+            $rows = @(Get-SharePointReviewEvidence @argsForReview)
+            @($script:calls -match '/root1/permissions').Count | Should -Be 1
+            @($script:calls -match '/folder1/permissions').Count | Should -BeGreaterThan 0
+            $lib = $rows | Where-Object { $_.Kind -eq 'Coverage' -and $_.ScopeType -eq 'Library' }
+            $lib.Inspected | Should -Be 3
+            $lib.Skipped | Should -Be 1
+            $lib.Failed | Should -Be 0
+            $script:reads -match 'private.invalid' | Should -BeNullOrEmpty
+        }
+
+        It 'keeps marked items found before a limit' {
+            $rows = @(Get-SharePointReviewEvidence @argsForReview -MaxItems 1)
+            @($rows | Where-Object Kind -EQ Grant).Count | Should -Be 1
+            ($rows | Where-Object ScopeType -EQ Site).Capped | Should -Be 1
+        }
+
+        It 'keeps the comparison scope of runs without the switch' {
+            $with = @(Get-SharePointReviewEvidence @argsForReview)[-1].Filters
+            $script:argsForReview.Remove('SkipInherited')
+            $without = @(Get-SharePointReviewEvidence @argsForReview)[-1].Filters
+            $with | Should -Not -Be $without
+            $script:argsForReview.SkipInherited = $false
+            @(Get-SharePointReviewEvidence @argsForReview)[-1].Filters | Should -Be $without
+        }
+    }
+
+    It 'marks an entry as inherited when Graph names no parent' {
+        Mock Invoke-MgGraphRequest {
+            @{value = @(@{id = 'grant'; roles = @('read'); inheritedFrom = @{}; grantedToV2 = @{siteGroup = @{id = 10}}})}
+        } -ParameterFilter { $Uri -like '*/folder1/permissions*' }
+        $row = @(Get-SharePointReviewEvidence @argsForReview) | Where-Object { $_.Kind -eq 'Grant' -and $_.ScopeType -eq 'Folder' }
+        $row.Inheritance | Should -Be 'Inherited'
+        $row.ParentScopeId | Should -BeNullOrEmpty
+    }
+
     Context 'URL selection' {
         BeforeEach {
             $script:url = 'https://example.sharepoint.com/teams/Project Atlas'

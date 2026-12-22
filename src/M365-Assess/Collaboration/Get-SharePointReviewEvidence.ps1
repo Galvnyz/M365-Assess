@@ -22,6 +22,10 @@ function Get-SharePointReviewEvidence {
         Optional case-sensitive drive IDs. Only matching libraries in selected sites are read.
     .PARAMETER IncludeFiles
         Also inspect file permissions. No file contents, titles or sharing URLs are retained.
+    .PARAMETER SkipInherited
+        List each library once and read permissions only for its root and for items that
+        Graph marks as having their own. The rest inherit, and are counted as skipped.
+        If Graph does not mark them, every item is read as without this switch.
     .PARAMETER MaxItems
         Maximum new roots, folders and items examined, including skipped items.
     .PARAMETER MaxRequests
@@ -45,6 +49,7 @@ function Get-SharePointReviewEvidence {
         [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$TenantId,
         [ValidateCount(1, 50)][string[]]$LibraryId,
         [switch]$IncludeFiles,
+        [switch]$SkipInherited,
         [ValidateRange(1, 20000)][int]$MaxItems = 500,
         [ValidateRange(1, 25000)][int]$MaxRequests = 1000,
         [ValidateRange(1, 1800)][int]$MaxSeconds = 120,
@@ -104,6 +109,8 @@ function Get-SharePointReviewEvidence {
     $binding = Get-ReviewKey -Value (@(
         '1', $TenantId, $context.Environment, $context.ClientId, $context.Account, $context.AuthType,
         ($siteKeys -join ';'), ($LibraryId -join ';'), $IncludeFiles.IsPresent
+        # Added only when used, so earlier baselines stay comparable.
+        if ($SkipInherited) { 'SkipInherited' }
     ) -join '|')
     if ($ResumeState.Count -eq 0) {
         $ResumeState.Binding = $binding
@@ -155,6 +162,8 @@ function Get-SharePointReviewEvidence {
             'Check the Graph drive listing for this site before retrying permission collection.'
         } elseif ($Row.Status -eq 'Skipped') {
             'Verify the selected site and library IDs with the site owner.'
+        } elseif ($Row.Reason -eq 'InheritedItemsNotRead') {
+            'Items without their own permissions inherit from the nearest folder or library listed. Run without -SharePointSkipInherited to read each one.'
         } else {
             'Ask a site owner for a scoped permissions and group membership export. Verify inheritance and other access paths.'
         }
@@ -174,9 +183,10 @@ function Get-SharePointReviewEvidence {
             $grant.GrantId = $permissionKey
             $grant.PrincipalType = 'Unknown'
             $grant.Inheritance = 'Unknown'
+            # Graph marks an inherited entry with this property, often without an ID.
+            if ($null -ne $Permission.inheritedFrom) { $grant.Inheritance = 'Inherited' }
             if ($Permission.inheritedFrom.id) {
-                $grant.Inheritance = 'Inherited'
-                $grant.ParentScopeId = Get-ReviewKey -Value "$libraryKey|$($Permission.inheritedFrom.id)"
+                $grant.ParentScopeId = Get-ReviewScopeKey $Permission.inheritedFrom.id
             }
             if ($Permission.link) {
                 $grant.PrincipalType = 'Link'
@@ -231,45 +241,100 @@ function Get-SharePointReviewEvidence {
         }
     }
 
+    function Get-ReviewScopeKey([string]$ItemId) {
+        Get-ReviewKey -Value "$TenantId|$siteKey|$driveKey|$ItemId"
+    }
+
+    function Read-ReviewItem($Node, $Summary) {
+        $permissionFields = 'id,roles,grantedToV2,grantedToIdentitiesV2,inheritedFrom,link,expirationDateTime'
+        $scopeKey = Get-ReviewScopeKey $Node.Id
+        if ($ResumeState.Completed.Contains($scopeKey)) {
+            if ($Node.Type -eq 'Skip') { $Summary.Skipped++ } else { $Summary.Inspected++ }
+            return
+        }
+        if ($budget.Items -ge $MaxItems) { $budget.Stop = 'ItemLimit'; throw 'ItemLimit' }
+        $budget.Items++
+        if ($Node.Type -eq 'Skip') {
+            $Summary.Skipped++
+            $null = $ResumeState.Completed.Add($scopeKey)
+            return
+        }
+        try {
+            Read-ReviewCollection -Path "$basePath/items/$($Node.Id)/permissions" -Fields $permissionFields | ForEach-Object {
+                ConvertFrom-ReviewPermission -Permission $_ -Node $Node -ScopeKey $scopeKey
+            }
+            $null = $ResumeState.Completed.Add($scopeKey)
+            $Summary.Inspected++
+        } catch {
+            if ($budget.Stop) { throw }
+            Register-ReviewFailure -Row $Summary -Code $_.Exception.Message
+        }
+    }
+
+    # Returns $false when Graph cannot tell inherited items apart, so the caller
+    # reads every item. Items are read as pages arrive: a cap keeps what was found.
+    function Read-ReviewUniqueItem($RootId, $Summary) {
+        $state = @{ Marked = $false; Listed = $false }
+        $read = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+        $inherited = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+        $listing = @{
+            Path = "$basePath/root/delta"
+            Fields = 'id,folder,file,remoteItem,shared,deleted'
+            PageSize = 1000
+            Headers = @{ Prefer = 'hierarchicalsharing' }
+        }
+        try {
+            Read-ReviewCollection @listing | ForEach-Object {
+                if ([string]$_.id -cnotmatch $opaquePattern) { throw 'InvalidResponse' }
+                if ($_.id -ceq $RootId) {
+                    if ($null -ne $_.shared) { $state.Marked = $true }
+                    return
+                }
+                if ($null -ne $_.deleted -or $read.Contains($_.id)) { return }
+                # The property can be empty. The root and some folders repeat across pages.
+                if ($null -eq $_.shared) { $null = $inherited.Add($_.id); return }
+                $state.Marked = $true
+                $null = $inherited.Remove($_.id)
+                $null = $read.Add($_.id)
+                $type = if ($_.remoteItem) { 'Skip' }
+                    elseif ($null -ne $_.folder) { 'Folder' }
+                    elseif ($IncludeFiles -and $null -ne $_.file) { 'File' }
+                    else { 'Skip' }
+                Read-ReviewItem -Node @{Id = $_.id; Type = $type} -Summary $Summary
+            }
+            $state.Listed = $true
+        } catch {
+            if ($budget.Stop) { throw }
+            Write-Verbose 'The library could not be listed in one pass. Reading every item.'
+        }
+        if (-not $state.Listed -or -not $state.Marked) { return $false }
+        $Summary.Skipped += $inherited.Count
+        if ($inherited.Count -and -not $Summary.Reason) { $Summary.Reason = 'InheritedItemsNotRead' }
+        return $true
+    }
+
     function Read-ReviewLibrary($Summary) {
-        $libraryKey = "$TenantId|$siteKey|$driveKey"
         $basePath = "/v1.0/drives/$driveKey"
         $root = Read-ReviewGraph -Uri ($basePath + '/root?$select=id')
         if ($root.id -cnotmatch $opaquePattern) { throw 'InvalidResponse' }
+        if ($SkipInherited) {
+            Read-ReviewItem -Node @{Id = $root.id; Type = 'Library'} -Summary $Summary
+            if (Read-ReviewUniqueItem -RootId $root.id -Summary $Summary) { return }
+            # Items already read are kept and counted again below.
+            $Summary.Inspected = 0; $Summary.Skipped = 0; $Summary.Failed = 0; $Summary.Reason = ''
+        }
         $queue = [Collections.Generic.Queue[object]]::new()
         $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
         $null = $seen.Add($root.id)
         $queue.Enqueue(@{Id = $root.id; Type = 'Library'})
-        $permissionFields = 'id,roles,grantedToV2,grantedToIdentitiesV2,inheritedFrom,link,expirationDateTime'
         while ($queue.Count) {
             if ($budget.Stop) { throw $budget.Stop }
             if ($clock.Elapsed.TotalSeconds -ge $MaxSeconds) { $budget.Stop = 'TimeLimit'; throw 'TimeLimit' }
             $node = $queue.Dequeue()
-            $scopeKey = Get-ReviewKey -Value "$libraryKey|$($node.Id)"
-            $itemPath = "$basePath/items/$($node.Id)"
-            if (-not $ResumeState.Completed.Contains($scopeKey)) {
-                if ($budget.Items -ge $MaxItems) { $budget.Stop = 'ItemLimit'; throw 'ItemLimit' }
-                $budget.Items++
-                if ($node.Type -eq 'Skip') {
-                    $Summary.Skipped++
-                    $null = $ResumeState.Completed.Add($scopeKey)
-                    continue
-                }
-                try {
-                    Read-ReviewCollection -Path "$itemPath/permissions" -Fields $permissionFields | ForEach-Object {
-                        ConvertFrom-ReviewPermission -Permission $_ -Node $node -ScopeKey $scopeKey
-                    }
-                    $null = $ResumeState.Completed.Add($scopeKey)
-                    $Summary.Inspected++
-                } catch {
-                    if ($budget.Stop) { throw }
-                    Register-ReviewFailure -Row $Summary -Code $_.Exception.Message
-                }
-            } elseif ($node.Type -eq 'Skip') { $Summary.Skipped++ }
-            else { $Summary.Inspected++ }
+            Read-ReviewItem -Node $node -Summary $Summary
             if ($node.Type -notin 'Folder', 'Library') { continue }
             try {
-                Read-ReviewCollection -Path "$itemPath/children" -Fields 'id,folder,file,remoteItem' -PageSize ([Math]::Min(200, $MaxItems)) | ForEach-Object {
+                Read-ReviewCollection -Path "$basePath/items/$($node.Id)/children" -Fields 'id,folder,file,remoteItem' -PageSize ([Math]::Min(200, $MaxItems)) | ForEach-Object {
                     if ([string]$_.id -cnotmatch $opaquePattern) { throw 'InvalidResponse' }
                     if ($seen.Add($_.id)) {
                         # Bound the frontier even when one folder has many pages.
@@ -322,7 +387,8 @@ function Get-SharePointReviewEvidence {
                     catch { Register-ReviewFailure -Row $lib -Code $_.Exception.Message }
                     Complete-ReviewCoverage -Row $lib
                     foreach ($metric in 'Inspected','Skipped','Failed','Capped') { $summary.$metric += $lib.$metric }
-                    if ($lib.Failed -or $lib.Capped) { $summary.Reason = $lib.Reason }
+                    if ($lib.Failed -or $lib.Capped -or
+                        ($lib.Reason -eq 'InheritedItemsNotRead' -and -not $summary.Reason)) { $summary.Reason = $lib.Reason }
                     if ($budget.Stop) { throw $budget.Stop }
                 }
             }

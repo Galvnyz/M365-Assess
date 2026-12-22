@@ -276,6 +276,7 @@ Describe 'Invoke-M365Assessment - SharePoint site selection' {
         { Invoke-M365Assessment @spoPreviewParameters -SharePointInspectAll -SharePointSelectSites } | Should -Throw '*one site selection*'
         { Invoke-M365Assessment @spoPreviewParameters -SharePointSiteUrl ($url + '?secret') } | Should -Throw '*HTTPS site URL*'
         { Invoke-M365Assessment @spoPreviewParameters -SharePointIncludeFiles } | Should -Throw '*Select sites*'
+        { Invoke-M365Assessment @spoPreviewParameters -SharePointSkipInherited } | Should -Throw '*Select sites*'
     }
 }
 
