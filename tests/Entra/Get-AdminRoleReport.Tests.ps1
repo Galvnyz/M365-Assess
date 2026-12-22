@@ -16,6 +16,8 @@ Describe 'Get-AdminRoleReport' {
             param($Method, $Uri)
             if ($script:deny -and $Uri -like $script:deny) { throw $script:denyText }
             switch -Wildcard ($Uri) {
+                '*roleDefinitions/hidden*' { return @{ id = 'hidden'; displayName = 'AdHoc License Administrator' } }
+                '*roleDefinitions/*' { throw 'Response status code does not indicate success: NotFound (Not Found).' }
                 '*roleDefinitions*' { return @{ value = @(@{ id = 'ga'; displayName = 'Global Administrator' }, @{ id = 'ua'; displayName = 'User Administrator' }) } }
                 '*roleEligibilityScheduleInstances*' { return @{ value = @(New-Assignment 'ga' 'user-3' 'user' 'Admin Three') } }
                 '*roleAssignments*' { return @{ value = @($script:active) } }
@@ -50,6 +52,16 @@ Describe 'Get-AdminRoleReport' {
     It 'returns one row for every role and holder' {
         $result.Count | Should -Be 9
         $result.RoleName | Select-Object -Unique | Should -Be @('Global Administrator', 'User Administrator')
+    }
+
+    It 'looks up a role that Graph leaves out of its role list, and keeps the ID when that fails' {
+        $saved = $script:active
+        try {
+            $script:active = @((New-Assignment 'hidden' 'sp-1' 'servicePrincipal' 'Automation App'), (New-Assignment 'gone' 'sp-1' 'servicePrincipal' 'Automation App'), (New-Assignment 'ga' 'user-1' 'user' 'Admin One'))
+            @(Get-RoleReport | Where-Object AssignmentType -EQ 'Active').RoleName | Should -Be @('AdHoc License Administrator', 'Global Administrator', 'gone')
+        }
+        finally { $script:active = $saved }
+        Should -Invoke Invoke-MgGraphRequest -Times 2 -Exactly -ParameterFilter { $Uri -like '*roleDefinitions/*' }
     }
 
     It 'lists <Id> as <Type>' -ForEach @(

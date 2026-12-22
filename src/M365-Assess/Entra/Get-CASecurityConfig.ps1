@@ -323,8 +323,17 @@ function Get-CaNameSummary {
 # CA-LOCKOUT-001. Read only when one of their policies needs it.
 # ------------------------------------------------------------------
 $globalAdminRoleId = '62e90394-69f5-4237-9190-012177145e10'
-$userRiskPolicies = @($enabledPolicies | Where-Object { @($_['conditions']['userRiskLevels'] | Where-Object { $_ }).Count -gt 0 })
-$signinRiskPolicies = @($enabledPolicies | Where-Object { @($_['conditions']['signInRiskLevels'] | Where-Object { $_ }).Count -gt 0 })
+
+# The risk levels a policy waits for. A list of all four levels, "none" included, is
+# no condition at all: such a policy also acts on sign-ins without any risk.
+function Get-CaRiskCondition {
+    param([hashtable]$Policy, [ValidateSet('userRiskLevels', 'signInRiskLevels')][string]$Kind)
+    $levels = @($Policy['conditions'][$Kind] | Where-Object { $_ })
+    if (@('none', 'low', 'medium', 'high' | Where-Object { $_ -notin $levels }).Count -eq 0) { return }
+    $levels
+}
+$userRiskPolicies = @($enabledPolicies | Where-Object { @(Get-CaRiskCondition -Policy $_ -Kind userRiskLevels | Where-Object { $_ -ne 'none' }).Count })
+$signinRiskPolicies = @($enabledPolicies | Where-Object { @(Get-CaRiskCondition -Policy $_ -Kind signInRiskLevels | Where-Object { $_ -ne 'none' }).Count })
 $lockoutPolicies = @($enabledPolicies | Where-Object { Test-CaBlocksEveryone -Policy $_ })
 $caDirectory = $null
 $caEmergencyIds = @()
@@ -348,12 +357,37 @@ if ($userRiskPolicies.Count -or $signinRiskPolicies.Count -or @($lockoutPolicies
 
 # Result for a risk policy check that has at least one enabled policy (#1316).
 # Microsoft-managed risk policies can target a group, so a policy that exists is
-# no proof that it covers everyone.
+# no proof that it covers everyone. A policy that also waits for a location, an
+# app or the other kind of risk protects its accounts only some of the time.
 function Get-CaRiskCoverageResult {
     param([hashtable[]]$Policy, [string]$CheckId)
+    $otherRisk = if ($CheckId -eq 'CA-USERRISK-001') { 'signInRiskLevels' } else { 'userRiskLevels' }
+    $full = @()
+    $limited = @()
+    $leftOut = @()
+    foreach ($item in $Policy) {
+        $scope = Get-CaPolicyScope -Policy $item
+        $gaps = @($scope.OtherGaps | Where-Object { $_ -notin 'targets selected users only', 'requires specific risk levels' })
+        if (@(Get-CaRiskCondition -Policy $item -Kind $otherRisk).Count) { $gaps += $(if ($otherRisk -eq 'userRiskLevels') { 'also requires user risk' } else { 'also requires sign-in risk' }) }
+        if ($gaps.Count) { $limited += "$($item['displayName']) ($($gaps -join ', '))"; continue }
+        $full += $item
+        $kinds = @('Apps', 'Locations', 'Platforms' | Where-Object { $scope.Exclusions[$_] } | ForEach-Object { "$($scope.Exclusions[$_].Count) $($_.ToLowerInvariant().TrimEnd('s'))(s)" })
+        if ($kinds.Count) { $leftOut += "$($item['displayName']) excludes $($kinds -join ' and ')" }
+    }
+    $limitedText = if ($limited.Count) { ". Not counted, because they apply only in some cases: $($limited -join '; ')" } else { '' }
+    if ($leftOut.Count) { $limitedText = ". $($leftOut -join '; ')$limitedText" }
+    $evidence = [ordered]@{ Policies = @($full | ForEach-Object { $_['displayName'] }); LimitedPolicies = $limited; PoliciesWithExclusions = $leftOut }
+    if (-not $full.Count) {
+        return @{
+            Status       = 'Warning'
+            CurrentValue = "No policy acts on this risk in every case$limitedText"
+            Remediation  = 'Create a policy that targets All users and All resources with this risk as its only condition, and exclude only emergency access accounts. Entra admin center > Protection > Conditional Access.'
+            Evidence     = $evidence
+        }
+    }
+    $Policy = $full
     $names = ($Policy | ForEach-Object { $_['displayName'] }) -join '; '
     $current = "Yes ($($Policy.Count) policy: $names)"
-    $evidence = [ordered]@{ Policies = @($Policy | ForEach-Object { $_['displayName'] }) }
     $coverage = $null
     if ($caDirectory) {
         try { $coverage = Get-CaPolicyCoverage -Policy $Policy -Directory $caDirectory -AdminRoleId $adminRoleIds -EmergencyAccountId $caEmergencyIds }
@@ -361,7 +395,7 @@ function Get-CaRiskCoverageResult {
     }
     # Without the accounts this Pass is recorded as Unknown by the evidence gap.
     if (-not $coverage) {
-        return @{ Status = 'Pass'; CurrentValue = $current; Remediation = 'No action needed.'; Evidence = $evidence }
+        return @{ Status = 'Pass'; CurrentValue = "$current$limitedText"; Remediation = 'No action needed.'; Evidence = $evidence }
     }
     $evidence.EnabledMembers = $coverage.Total
     $evidence.Covered = $coverage.Covered
@@ -372,13 +406,13 @@ function Get-CaRiskCoverageResult {
     if ($coverage.Missing.Count -eq 0) {
         $current += ', including every administrator'
         if ($coverage.Emergency.Count) { $current += "; $($coverage.Emergency.Count) emergency access account(s) left out" }
-        return @{ Status = 'Pass'; CurrentValue = $current; Remediation = 'No action needed.'; Evidence = $evidence }
+        return @{ Status = 'Pass'; CurrentValue = "$current$limitedText"; Remediation = 'No action needed.'; Evidence = $evidence }
     }
     $current += if ($coverage.MissingAdmins.Count) { ". $($coverage.MissingAdmins.Count) administrator(s) not covered: $(Get-CaNameSummary -Account $coverage.MissingAdmins)" }
                 else { ', including every administrator' }
     @{
         Status       = 'Warning'
-        CurrentValue = $current
+        CurrentValue = "$current$limitedText"
         Remediation  = 'Target All users in the risk policy and exclude only emergency access accounts. A Microsoft-managed policy can target a group instead of all users: add the missing accounts, administrators first, or create your own policy. Every covered account needs a Microsoft Entra ID P2 license. Entra admin center > Protection > Conditional Access.'
         Evidence     = $evidence
     }

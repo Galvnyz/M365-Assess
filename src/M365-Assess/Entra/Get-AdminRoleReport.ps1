@@ -42,6 +42,7 @@ if (-not (Get-Command -Name Invoke-GraphReadBatch -ErrorAction SilentlyContinue)
     . "$PSScriptRoot/../Common/Invoke-SafeGraphRequest.ps1"
     . "$PSScriptRoot/../Common/Invoke-GraphReadBatch.ps1"
 }
+. "$PSScriptRoot/EntraHelpers.ps1"
 
 # Only beta returns principalOrganizationId, the tenant a holder belongs to. Without it
 # a partner's group still appears, as a group whose home tenant is not known.
@@ -76,6 +77,8 @@ $roleNames = @{}
 try {
     $response = Invoke-SafeGraphRequest -ExpectCollection -Method GET -Uri '/v1.0/roleManagement/directory/roleDefinitions?$select=id,displayName' -ErrorAction Stop
     foreach ($definition in @($response['value'] | Where-Object { $_ })) { $roleNames[[string]$definition['id']] = [string]$definition['displayName'] }
+    $unlisted = Get-UnlistedRoleName -Known $roleNames -RoleId @(@($assignments) + $eligible | ForEach-Object { [string]$_['roleDefinitionId'] })
+    foreach ($id in $unlisted.Keys) { $roleNames[$id] = $unlisted[$id] }
 }
 catch {
     Write-Error "Failed to retrieve directory role names: $_"

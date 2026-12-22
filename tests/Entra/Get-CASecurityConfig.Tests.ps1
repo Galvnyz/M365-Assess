@@ -1358,9 +1358,40 @@ Describe 'Policy audience: risk coverage (#1316) and lockout risk (#1326)' {
     AfterAll { Remove-Item Function:\Update-CheckProgress -ErrorAction SilentlyContinue }
 
     Context '<CheckId>' -ForEach @(
-        @{ CheckId = 'CA-USERRISK-001'; Risk = @{ userRiskLevels = @('high') } }
-        @{ CheckId = 'CA-SIGNINRISK-001'; Risk = @{ signInRiskLevels = @('high') } }
+        @{ CheckId = 'CA-USERRISK-001'; Risk = @{ userRiskLevels = @('high') }; Other = 'signInRiskLevels'; OtherText = 'also requires sign-in risk' }
+        @{ CheckId = 'CA-SIGNINRISK-001'; Risk = @{ signInRiskLevels = @('high') }; Other = 'userRiskLevels'; OtherText = 'also requires user risk' }
     ) {
+        It 'does not count a policy that also waits for <_>' -ForEach 'the other risk', 'a country', 'an app' {
+            $narrow = $Risk.Clone()
+            $text = switch ($_) {
+                'the other risk' { $narrow[$Other] = @('high', 'none'); $OtherText }
+                'a country' { $narrow.locations = @{ includeLocations = @('abroad') }; 'targets selected locations only' }
+                'an app' { $narrow.applications = @{ includeApplications = @('app1') }; 'targets selected apps only' }
+            }
+            $row = Get-AudienceResult -CheckId $CheckId -CaPolicy (Get-TestPolicy 'Narrow' @{ includeUsers = @('All') } $narrow)
+            $row.Status | Should -Be 'Warning'
+            $row.CurrentValue | Should -Be "No policy acts on this risk in every case. Not counted, because they apply only in some cases: Narrow ($text)"
+
+            $row = Get-AudienceResult -CheckId $CheckId -CaPolicy (Get-TestPolicy 'Narrow' @{ includeUsers = @('All') } $narrow), (Get-TestPolicy 'Risk' @{ includeUsers = @('All'); excludeUsers = @('admin1') } $Risk)
+            $row.Status | Should -Be 'Warning' -Because 'the narrow policy must not hide the administrator that the risk policy leaves out'
+            $row.CurrentValue | Should -BeLike 'Yes (1 policy: Risk). Covers 3 of 4 enabled member accounts. 1 administrator(s) not covered: Admin One. Not counted*'
+        }
+
+        It 'treats a list of every level as no condition' {
+            $all = @{ $Other = @('none', 'low', 'medium', 'high') }
+            $row = Get-AudienceResult -CheckId $CheckId -CaPolicy (Get-TestPolicy 'Risk' @{ includeUsers = @('All') } ($Risk + $all))
+            $row.Status | Should -Be 'Pass'
+            $only = @{ $(@($Risk.Keys)[0]) = @('none', 'low', 'medium', 'high') }
+            (Get-AudienceResult -CheckId $CheckId -CaPolicy (Get-TestPolicy 'Everyone' @{ includeUsers = @('All') } $only)).Status | Should -Be 'Fail'
+        }
+
+        It 'names what a counted policy leaves out' {
+            $conditions = $Risk + @{ applications = @{ includeApplications = @('All'); excludeApplications = @('app1') } }
+            $row = Get-AudienceResult -CheckId $CheckId -CaPolicy (Get-TestPolicy 'Risk' @{ includeUsers = @('All') } $conditions)
+            $row.Status | Should -Be 'Pass'
+            $row.CurrentValue | Should -BeLike '*Risk excludes 1 app(s)'
+        }
+
         It 'passes when everyone but the emergency access account is covered' {
             $row = Get-AudienceResult -CheckId $CheckId -CaPolicy (Get-TestPolicy 'Risk' @{ includeUsers = @('All'); excludeGroups = @('breakglass') } $Risk)
             $row.Status | Should -Be 'Pass'

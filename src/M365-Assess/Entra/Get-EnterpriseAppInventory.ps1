@@ -40,6 +40,7 @@ $ErrorActionPreference = 'Stop'
 
 if (-not (Assert-GraphConnection)) { return }
 . (Join-Path -Path $PSScriptRoot -ChildPath '../Common/Invoke-SafeGraphRequest.ps1')
+. (Join-Path -Path $PSScriptRoot -ChildPath 'EntraHelpers.ps1')
 
 function ConvertTo-AppDate {
     param($Value)
@@ -196,7 +197,12 @@ try {
     foreach ($role in (Get-GraphList -Uri '/v1.0/roleManagement/directory/roleDefinitions?$select=id,displayName')) {
         $definitions[[string]$role['id']] = [string]$role['displayName']
     }
-    foreach ($assignment in (Get-GraphList -Uri '/v1.0/roleManagement/directory/roleAssignments?$top=999')) {
+    $roleAssignments = @(Get-GraphList -Uri '/v1.0/roleManagement/directory/roleAssignments?$top=999')
+    # Only the roles that apps hold need a name here.
+    $appIds = [System.Collections.Generic.HashSet[string]]::new([string[]]@($servicePrincipals | ForEach-Object { [string]$_['id'] }))
+    $unlisted = Get-UnlistedRoleName -Known $definitions -RoleId @($roleAssignments | Where-Object { $appIds.Contains([string]$_['principalId']) } | ForEach-Object { [string]$_['roleDefinitionId'] })
+    foreach ($roleId in $unlisted.Keys) { $definitions[$roleId] = $unlisted[$roleId] }
+    foreach ($assignment in $roleAssignments) {
         $holder = [string]$assignment['principalId']
         if (-not $directoryRoles.ContainsKey($holder)) { $directoryRoles[$holder] = [System.Collections.Generic.SortedSet[string]]::new() }
         $roleId = [string]$assignment['roleDefinitionId']
@@ -212,7 +218,9 @@ $results = foreach ($app in $servicePrincipals) {
     $id = [string]$app['id']
     $appId = [string]$app['appId']
     $owner = [string]$app['appOwnerOrganizationId']
+    # An Entra agent identity has no publisher tenant. It belongs to the agent that this tenant runs.
     $origin = if ($app['servicePrincipalType'] -eq 'ManagedIdentity') { 'Managed identity' }
+    elseif ($app['servicePrincipalType'] -eq 'ServiceIdentity') { 'Agent identity' }
     elseif ($appId -in $microsoftAppIds -or $owner -in $microsoftTenantIds) { 'Microsoft' }
     elseif (-not $tenantId -or -not $owner) { 'Unknown' }
     elseif ($owner -eq $tenantId) { 'This tenant' }
@@ -251,7 +259,9 @@ $results = foreach ($app in $servicePrincipals) {
         ObjectId               = $id
     }
 }
-$results = @($results | Sort-Object -Property DisplayName)
+# Apps from outside come first. A tenant can hold thousands of Microsoft apps and agent identities.
+$originOrder = 'Outside publisher', 'Unknown', 'This tenant', 'Managed identity', 'Agent identity', 'Microsoft'
+$results = @($results | Sort-Object -Property { $originOrder.IndexOf($_.Origin) }, DisplayName)
 
 Write-Verbose "Enterprise app inventory: $($results.Count) apps"
 

@@ -28,6 +28,7 @@ Describe 'Get-EnterpriseAppInventory' {
                 @{ id = 'sp-sso'; appId = 'app-sso'; displayName = 'Single sign-on'; appOwnerOrganizationId = $script:vendor; servicePrincipalType = 'Application'; accountEnabled = $true }
                 @{ id = 'sp-ms'; appId = 'app-ms'; displayName = 'Teams'; appOwnerOrganizationId = 'f8cdef31-a31e-4b4a-93e4-5f571e91255a'; servicePrincipalType = 'Application'; accountEnabled = $true }
                 @{ id = 'sp-mi'; appId = 'app-mi'; displayName = 'Function app'; servicePrincipalType = 'ManagedIdentity'; accountEnabled = $true }
+                @{ id = 'sp-agent'; appId = 'app-agent'; displayName = 'Helper agent'; servicePrincipalType = 'ServiceIdentity'; accountEnabled = $true }
             )
             '/v1.0/organization'            = @(@{ id = $script:tenant })
             'servicePrincipalSignInActivities' = @(@{ appId = 'app-vendor'; lastSignInActivity = @{ lastSignInDateTime = '2026-12-01T12:00:00Z' } })
@@ -37,7 +38,7 @@ Describe 'Get-EnterpriseAppInventory' {
                 @{ clientId = 'sp-sso'; consentType = 'Principal'; principalId = 'u-2'; scope = 'Mail.Read' }
             )
             'roleDefinitions'               = @(@{ id = 'd-reader'; displayName = 'Global Reader' }, @{ id = 'd-exo'; displayName = 'Exchange Administrator' })
-            'roleAssignments'               = @(@{ principalId = 'sp-own'; roleDefinitionId = 'd-reader' }, @{ principalId = 'sp-own'; roleDefinitionId = 'd-exo' })
+            'roleAssignments'               = @(@{ principalId = 'sp-own'; roleDefinitionId = 'd-reader' }, @{ principalId = 'sp-own'; roleDefinitionId = 'd-exo' }, @{ principalId = 'sp-mi'; roleDefinitionId = 'd-hidden' }, @{ principalId = 'a-user'; roleDefinitionId = 'd-other' })
         }
 
         function Invoke-Collector {
@@ -50,6 +51,7 @@ Describe 'Get-EnterpriseAppInventory' {
                 param($Method, $Uri)
                 $script:uris.Add($Uri)
                 if ($Uri -match $script:deny) { throw 'Forbidden (403)' }
+                if ($Uri.Contains('roleDefinitions/')) { return @{ id = 'd-hidden'; displayName = 'AdHoc License Administrator' } }
                 foreach ($part in $script:pages.Keys) {
                     if (-not $Uri.Contains($part)) { continue }
                     # Like Graph, return the created date of an app only when it was asked for.
@@ -62,9 +64,10 @@ Describe 'Get-EnterpriseAppInventory' {
                 throw "Unexpected request: $Uri"
             }
             $script:warnings = @()
+            $script:order = [System.Collections.Generic.List[string]]::new()
             $byApp = @{}
             foreach ($row in @(. $script:collector 3>&1)) {
-                if ($row -is [System.Management.Automation.WarningRecord]) { $script:warnings += $row.Message } else { $byApp[$row.AppId] = $row }
+                if ($row -is [System.Management.Automation.WarningRecord]) { $script:warnings += $row.Message } else { $byApp[$row.AppId] = $row; $script:order.Add($row.Origin) }
             }
             return $byApp
         }
@@ -74,7 +77,7 @@ Describe 'Get-EnterpriseAppInventory' {
         BeforeAll { $script:apps = Invoke-Collector }
 
         It 'Writes one row per app without a warning' {
-            $script:apps.Count | Should -Be 6
+            $script:apps.Count | Should -Be 7
             $script:warnings | Should -BeNullOrEmpty
         }
 
@@ -86,6 +89,12 @@ Describe 'Get-EnterpriseAppInventory' {
             $script:apps['app-own'].Origin | Should -Be 'This tenant'
             $script:apps['app-ms'].Origin | Should -Be 'Microsoft'
             $script:apps['app-mi'].Origin | Should -Be 'Managed identity'
+            $script:apps['app-agent'].Origin | Should -Be 'Agent identity'
+        }
+
+        It 'Lists outside publishers first and Microsoft last' {
+            $script:order[0] | Should -Be 'Outside publisher'
+            $script:order[-1] | Should -Be 'Microsoft'
         }
 
         It 'Names the publisher domains of outside apps, without shared hosting or local addresses' {
@@ -120,6 +129,8 @@ Describe 'Get-EnterpriseAppInventory' {
         It 'Lists directory roles by name' {
             $script:apps['app-own'].DirectoryRoles | Should -Be 'Exchange Administrator; Global Reader'
             $script:apps['app-vendor'].DirectoryRoles | Should -BeNullOrEmpty
+            $script:apps['app-mi'].DirectoryRoles | Should -Be 'AdHoc License Administrator' -Because 'Graph leaves some roles out of its list'
+            @($script:uris | Where-Object { $_ -like '*roleDefinitions/*' }).Count | Should -Be 1 -Because 'roles held only by users need no name here'
         }
 
         It 'Keeps "never signed in" apart from "not read"' {
@@ -137,7 +148,7 @@ Describe 'Get-EnterpriseAppInventory' {
     Context 'when a source is not readable' {
         It 'Keeps the inventory when Graph refuses the created date' {
             $apps = Invoke-Collector -Deny 'createdDateTime'
-            $apps.Count | Should -Be 6
+            $apps.Count | Should -Be 7
             $apps['app-vendor'].CreatedDateTime | Should -BeNullOrEmpty
             $script:warnings | Should -BeNullOrEmpty -Because 'the property is not in the Graph reference, so losing it is not a collection problem'
         }
