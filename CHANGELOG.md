@@ -164,13 +164,6 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ### Fixed
 
-- **SharePoint comparisons work on large tenants.** One site that hit a limit made the
-  **Changes** view report every permission as a comparison gap. Paths that both
-  reviews recorded in fully read libraries are now compared. A path seen in only one
-  review is still never called new or removed when a review was cut short.
-- **SharePoint sites with extra records are no longer called unexamined.** Sites whose
-  permission records went to `_SharePoint-Review-000002.csv` were listed as "without
-  permission data". They now have their own count, and each names the file to open.
 - **Expired app credentials are found on both objects.** `ENTRA-ENTAPP-013` read only
   the enterprise app, so it missed expired secrets on app registrations and disagreed
   with the App Registrations export. It now reads both, says which object holds the
@@ -264,6 +257,13 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
   and Purview sessions that are already open before they connect.
 - **Runs over an hour show the right duration.** The log, console and summary CSV
   dropped the hours, so 77 minutes read as 17:49. They now show `01:17:49`.
+- **SharePoint comparisons work on large tenants.** One site that hit a limit made the
+  **Changes** view report every permission as a comparison gap. Paths that both
+  reviews recorded in fully read libraries are now compared. A path seen in only one
+  review is still never called new or removed when a review was cut short.
+- **SharePoint sites with extra records are no longer called unexamined.** Sites whose
+  permission records went to `_SharePoint-Review-000002.csv` were listed as "without
+  permission data". They now have their own count, and each names the file to open.
 
 ## [3.1.0] - 2026-12-18
 
