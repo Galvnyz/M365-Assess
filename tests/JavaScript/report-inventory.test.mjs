@@ -142,6 +142,15 @@ test('I05 · account tiles filter the table and missing sources are not shown as
   w.document.querySelector('.inv-chosen').click();
   await wait(() => records() === '11 of 11 records');
   assert.equal(segment('All accounts').getAttribute('aria-pressed'), 'true');
+  // Columns resize from the keyboard, are remembered per table and reset together.
+  const col = () => w.document.querySelector('.inv-table col');
+  assert.equal(col(), null);
+  w.document.querySelector('[aria-label="Resize Account column"]')
+    .dispatchEvent(new w.KeyboardEvent('keydown', {key:'ArrowRight', bubbles:true}));
+  await wait(() => col()?.style.width === '150px');
+  assert.ok(Object.values(w.localStorage).some(v => v.includes('"inventoryWidths":{"users":{') && v.includes('"DisplayName":150')));
+  all('.inv-columns button').find(b => b.textContent === 'Reset column widths').click();
+  await wait(() => !col());
   // No device source in this run, so device counts are unknown rather than zero.
   assert.match(tile('Still own managed devices').textContent, /^—.*Not loaded$/);
   assert.equal(tile('Still own managed devices').disabled, true);

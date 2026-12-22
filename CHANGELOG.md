@@ -67,6 +67,9 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
   A **Needs review / All accounts** switch sits above the table, and counts whose
   source is missing say **Not loaded** instead of 0. The other Inventory tabs use
   the same tiles.
+- **Resizable Inventory columns.** Drag a header's right edge in any Inventory
+  table, or focus it and use the arrow keys. Widths are remembered per table, and
+  **Columns → Reset column widths** restores the automatic layout.
 - **One ranked list on the Briefing.** Configuration problems, exposures and
   potential signs of compromise are now grouped by topic and ranked together by
   severity, in place of a red compromise banner and a separate exposures section.

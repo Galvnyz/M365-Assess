@@ -125,7 +125,7 @@ Use a current snapshot and check representative sign-ins with [Entra What If](ht
 
 ## Browse the inventory and review accounts
 
-Open **Inventory** to browse what the assessment collected: users, groups, Teams, devices, mailboxes, SharePoint sites, OneDrive accounts, app registrations, admin role assignments and licenses. Each tab reads one source table. Search, filter with the count tiles and the drop-down lists, sort by any column, choose columns and export the matching rows. Select a name to see every recorded field and a link to the original source record.
+Open **Inventory** to browse what the assessment collected: users, groups, Teams, devices, mailboxes, SharePoint sites, OneDrive accounts, app registrations, admin role assignments and licenses. Each tab reads one source table. Search, filter with the count tiles and the drop-down lists, sort by any column, drag a header's right edge to resize it (double-click resets), choose columns and export the matching rows. Select a name to see every recorded field and a link to the original source record.
 
 The tables come from the source CSVs, so they appear in a **Full** report. A **Lightweight** report asks you to choose the original CSV and verifies it locally against the recorded hash. Most tabs need the opt-in Inventory section: run with `-Section Inventory` (or `All`). Devices come from Intune, app registrations and admin roles from Identity and licenses from Licensing.
 

@@ -745,6 +745,11 @@ function ShellIcon({
 const columnIds = ['status', 'finding', 'domain', 'controlId', 'checkId', 'sequence', 'severity', 'frameworks'];
 const filterKeys = ['status', 'sequence', 'severity', 'framework', 'domain', 'profile', 'area', 'effort'];
 const validStrings = values => Array.isArray(values) ? [...new Set(values.filter(v => typeof v === 'string' && v && v.length < 512))] : [];
+// Inventory widths are kept per table: {users: {DisplayName: 240}}.
+function inventoryWidths(saved) {
+  const entries = value => value && typeof value === 'object' ? Object.entries(value) : [];
+  return Object.fromEntries(entries(saved).filter(([id]) => /^[a-z]+$/.test(id)).map(([id, columns]) => [id, Object.fromEntries(entries(columns).filter(([key, px]) => /^\$?[A-Za-z]+$/.test(key) && Number.isFinite(px) && px >= 32 && px <= 2000))]));
+}
 function tableSettings(saved = {}) {
   const colOrder = validStrings(saved?.colOrder).filter(id => columnIds.includes(id));
   const sort = saved?.sort;
@@ -758,6 +763,7 @@ function tableSettings(saved = {}) {
       const px = saved?.colWidths?.[id];
       return Number.isFinite(px) && px >= 32 && px <= 2000 ? [[id, px]] : [];
     })),
+    inventoryWidths: inventoryWidths(saved?.inventoryWidths),
     colHidden: validStrings(saved?.colHidden ?? ['checkId', 'frameworks']).filter(id => columnIds.includes(id) && id !== 'finding'),
     colOrder: [...colOrder, ...columnIds.filter(id => !colOrder.includes(id))]
   };
@@ -10103,24 +10109,29 @@ const ExploreColumn = {
 // Drag handle on a header's right edge. While dragging, every visible column is
 // frozen at its rendered width so the edge tracks the pointer exactly; the new
 // widths are saved once on release. Arrow keys resize by 10px, double-click resets.
+// With auto, a table without widths is laid out by the browser until its first resize.
 function ExploreResizer({
   field,
   fields,
   label,
   widths,
   setWidths,
-  commit
+  commit,
+  auto = false
 }) {
   const clamp = n => Math.round(Math.min(ExploreColumn.max, Math.max(ExploreColumn.min, n)));
   const current = widths[field] || ExploreColumn.width(field);
+  const rendered = handle => {
+    const row = handle.closest('tr');
+    return Object.fromEntries(fields.map((key, i) => [key, Math.round(row.children[i].getBoundingClientRect().width)]));
+  };
   const start = e => {
     if (e.button !== 0) return;
     e.preventDefault();
     e.stopPropagation();
     const handle = e.currentTarget,
       x = e.clientX;
-    const row = handle.closest('tr');
-    const frozen = Object.fromEntries(fields.map((key, i) => [key, Math.round(row.children[i].getBoundingClientRect().width)]));
+    const frozen = rendered(handle);
     const from = frozen[field];
     let next = frozen;
     handle.setPointerCapture?.(e.pointerId);
@@ -10153,9 +10164,13 @@ function ExploreResizer({
     }[e.key];
     if (!by) return;
     e.preventDefault();
-    commit({
+    const base = auto && !widths[field] ? {
       ...widths,
-      [field]: clamp(current + by)
+      ...rendered(e.currentTarget)
+    } : widths;
+    commit({
+      ...base,
+      [field]: clamp((base[field] || current) + by)
     });
   };
   const reset = () => {
@@ -11671,7 +11686,10 @@ function InventoryTile({
 
 // One table for every dataset. Quick filters combine with OR, facets with AND.
 function InventoryTable({
+  id,
   title,
+  preferences,
+  setPreferences,
   rows,
   columns,
   facets = [],
@@ -11697,6 +11715,17 @@ function InventoryTable({
   const [open, setOpen] = useState(null);
   const [hidden, setHidden] = useState(() => columns.filter(c => c.hidden).map(c => c.key));
   const visibleColumns = columns.filter((c, i) => i === 0 || !hidden.includes(c.key));
+  const [dragWidths, setDragWidths] = useState(null);
+  const widths = dragWidths || preferences.inventoryWidths[id] || {};
+  const setWidths = next => setPreferences(p => ({
+    inventoryWidths: {
+      ...p.inventoryWidths,
+      [id]: next
+    }
+  }));
+  // The browser sizes the columns until the first resize fixes them.
+  const sized = visibleColumns.some(c => widths[c.key]);
+  const width = c => widths[c.key] || ExploreColumn.width(c.key);
   // Signals marked as summary-only filter the table but are offered by the parent, not repeated here.
   const counts = useMemo(() => signals.filter(sig => !sig[4]).map(([id, label, test, level]) => [id, label, rows.filter(test).length, level]), [rows, signals]);
   const choices = useMemo(() => Object.fromEntries(facets.map(f => {
@@ -11799,13 +11828,26 @@ function InventoryTable({
     onChange: () => setHidden(h => h.includes(c.key) ? h.filter(k => k !== c.key) : [...h, c.key])
   }), c.label))), /*#__PURE__*/React.createElement("p", {
     className: "muted"
-  }, "Exports include every column."))), /*#__PURE__*/React.createElement("div", {
+  }, "Exports include every column. ", sized && /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => setWidths({})
+  }, "Reset column widths")))), /*#__PURE__*/React.createElement("div", {
     className: "table-wrap assess-table inv-table",
     tabIndex: 0,
     role: "region",
     "aria-label": title,
     "data-expanded": visible.length > 25
-  }, /*#__PURE__*/React.createElement("table", null, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, visibleColumns.map(c => /*#__PURE__*/React.createElement("th", {
+  }, /*#__PURE__*/React.createElement("table", {
+    "data-sized": sized || undefined,
+    style: sized ? {
+      width: visibleColumns.reduce((n, c) => n + width(c), 0)
+    } : undefined
+  }, sized && /*#__PURE__*/React.createElement("colgroup", null, visibleColumns.map(c => /*#__PURE__*/React.createElement("col", {
+    key: c.key,
+    style: {
+      width: width(c)
+    }
+  }))), /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, visibleColumns.map(c => /*#__PURE__*/React.createElement("th", {
     key: c.key,
     scope: "col",
     "aria-sort": sort?.key === c.key ? sort.desc ? 'descending' : 'ascending' : 'none'
@@ -11820,7 +11862,15 @@ function InventoryTable({
     })
   }, c.label, " ", /*#__PURE__*/React.createElement("span", {
     "aria-hidden": "true"
-  }, sort?.key === c.key ? sort.desc ? '↓' : '↑' : '↕')))))), /*#__PURE__*/React.createElement("tbody", null, visible.map(row => {
+  }, sort?.key === c.key ? sort.desc ? '↓' : '↑' : '↕')), /*#__PURE__*/React.createElement(ExploreResizer, {
+    auto: true,
+    field: c.key,
+    fields: visibleColumns.map(v => v.key),
+    label: c.label,
+    widths: widths,
+    setWidths: setDragWidths,
+    commit: setWidths
+  }))))), /*#__PURE__*/React.createElement("tbody", null, visible.map(row => {
     const expanded = open === row.$ordinal;
     return /*#__PURE__*/React.createElement(React.Fragment, {
       key: row.$ordinal
@@ -11909,7 +11959,9 @@ function InventorySource({
 function InventoryDataset({
   model,
   navigate,
-  set
+  set,
+  preferences,
+  setPreferences
 }) {
   const [revision, refresh] = React.useReducer(n => n + 1, 0);
   const src = ReportInventory.source(model, set.file);
@@ -11939,7 +11991,10 @@ function InventoryDataset({
     }
   }, "Detach file")), /*#__PURE__*/React.createElement(InventoryTable, {
     key: set.id,
+    id: set.id,
     title: set.label,
+    preferences,
+    setPreferences,
     rows,
     columns,
     facets,
@@ -12183,7 +12238,9 @@ function InventoryAccounts({
   set,
   overrides,
   updateWork,
-  notify
+  notify,
+  preferences,
+  setPreferences
 }) {
   const [revision, refresh] = React.useReducer(n => n + 1, 0);
   const [days, setDays] = useState(90);
@@ -12464,7 +12521,10 @@ function InventoryAccounts({
     "aria-hidden": "true"
   }, "✕")))), /*#__PURE__*/React.createElement(InventoryTable, {
     key: "users",
+    id: "users",
     title: "Users",
+    preferences,
+    setPreferences,
     rows,
     columns,
     facets,

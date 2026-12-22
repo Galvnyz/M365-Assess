@@ -149,7 +149,7 @@ function InventoryTile({label, count, level, note, active, onClick}) {
 }
 
 // One table for every dataset. Quick filters combine with OR, facets with AND.
-function InventoryTable({title, rows, columns, facets = [], signals = [], navigate, src, detail, toolbar, exportExtra, initial, picked: shared, onPick}) {
+function InventoryTable({id, title, preferences, setPreferences, rows, columns, facets = [], signals = [], navigate, src, detail, toolbar, exportExtra, initial, picked: shared, onPick}) {
   const [query, setQuery] = useState('');
   // A parent can own the quick filters so its summary tiles and the table stay in step.
   const [own, setOwn] = useState(() => initial?.signals || []);
@@ -162,6 +162,12 @@ function InventoryTable({title, rows, columns, facets = [], signals = [], naviga
   const [open, setOpen] = useState(null);
   const [hidden, setHidden] = useState(() => columns.filter(c => c.hidden).map(c => c.key));
   const visibleColumns = columns.filter((c, i) => i === 0 || !hidden.includes(c.key));
+  const [dragWidths, setDragWidths] = useState(null);
+  const widths = dragWidths || preferences.inventoryWidths[id] || {};
+  const setWidths = next => setPreferences(p => ({inventoryWidths:{...p.inventoryWidths, [id]:next}}));
+  // The browser sizes the columns until the first resize fixes them.
+  const sized = visibleColumns.some(c => widths[c.key]);
+  const width = c => widths[c.key] || ExploreColumn.width(c.key);
   // Signals marked as summary-only filter the table but are offered by the parent, not repeated here.
   const counts = useMemo(() => signals.filter(sig => !sig[4]).map(([id, label, test, level]) => [id, label, rows.filter(test).length, level]), [rows, signals]);
   const choices = useMemo(() => Object.fromEntries(facets.map(f => {
@@ -224,16 +230,19 @@ function InventoryTable({title, rows, columns, facets = [], signals = [], naviga
           <input type="checkbox" checked={!hidden.includes(c.key)}
             onChange={() => setHidden(h => h.includes(c.key) ? h.filter(k => k !== c.key) : [...h, c.key])}/>{c.label}
         </label>)}</div>
-        <p className="muted">Exports include every column.</p>
+        <p className="muted">Exports include every column. {sized && <button className="shell-link" onClick={() => setWidths({})}>Reset column widths</button>}</p>
       </details>}
     </div>
     <div className="table-wrap assess-table inv-table" tabIndex={0} role="region" aria-label={title} data-expanded={visible.length > 25}>
-      <table>
+      <table data-sized={sized || undefined} style={sized ? {width:visibleColumns.reduce((n, c) => n + width(c), 0)} : undefined}>
+        {sized && <colgroup>{visibleColumns.map(c => <col key={c.key} style={{width:width(c)}}/>)}</colgroup>}
         <thead><tr>{visibleColumns.map(c => <th key={c.key} scope="col"
           aria-sort={sort?.key === c.key ? sort.desc ? 'descending' : 'ascending' : 'none'}>
           {c.sortable === false ? c.label : <button className="shell-link" onClick={() =>
             setSort(sort?.key === c.key && !sort.desc ? {key:c.key, desc:true} : sort?.key === c.key ? null : {key:c.key, desc:false})}>
             {c.label} <span aria-hidden="true">{sort?.key === c.key ? sort.desc ? '↓' : '↑' : '↕'}</span></button>}
+          <ExploreResizer auto field={c.key} fields={visibleColumns.map(v => v.key)} label={c.label} widths={widths}
+            setWidths={setDragWidths} commit={setWidths}/>
         </th>)}</tr></thead>
         <tbody>{visible.map(row => {
           const expanded = open === row.$ordinal;
@@ -289,7 +298,7 @@ function InventorySource({model, set, src, local, error, refresh}) {
   </div>;
 }
 
-function InventoryDataset({model, navigate, set}) {
+function InventoryDataset({model, navigate, set, preferences, setPreferences}) {
   const [revision, refresh] = React.useReducer(n => n + 1, 0);
   const src = ReportInventory.source(model, set.file);
   const {rows, local, error} = useMemo(() => ReportInventory.records(model, src), [model.data, src?.sourceId, revision]);
@@ -302,7 +311,7 @@ function InventoryDataset({model, navigate, set}) {
     {local && <p className="muted">Verified local file. Reloading discards its contents. <button className="shell-link" onClick={() => {
       ReportAssessment.attached(model).delete(src.sourceId); refresh();
     }}>Detach file</button></p>}
-    <InventoryTable key={set.id} title={set.label} {...{rows, columns, facets, signals, navigate, src}}/>
+    <InventoryTable key={set.id} id={set.id} title={set.label} {...{preferences, setPreferences, rows, columns, facets, signals, navigate, src}}/>
   </>;
 }
 

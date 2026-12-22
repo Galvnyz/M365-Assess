@@ -145,7 +145,7 @@ function AccountDetail({row, reviews, save, flags}) {
   </div>;
 }
 
-function InventoryAccounts({model, navigate, set, overrides, updateWork, notify}) {
+function InventoryAccounts({model, navigate, set, overrides, updateWork, notify, preferences, setPreferences}) {
   const [revision, refresh] = React.useReducer(n => n + 1, 0);
   const [days, setDays] = useState(90);
   const [picked, setPicked] = useState(null);
@@ -295,7 +295,7 @@ function InventoryAccounts({model, navigate, set, overrides, updateWork, notify}
       {chosen.map(([id, label, test]) => <button key={id} className="inv-chosen" aria-label={'Remove filter: ' + label} onClick={() => pick(id)}>
         {label}<strong>{rows.filter(test).length.toLocaleString()}</strong><span aria-hidden="true">✕</span></button>)}
     </div>
-    <InventoryTable key="users" title="Users" {...{rows, columns, facets, signals, navigate, src}}
+    <InventoryTable key="users" id="users" title="Users" {...{preferences, setPreferences, rows, columns, facets, signals, navigate, src}}
       picked={active} onPick={next => setPicked(typeof next === 'function' ? next(active) : next)}
       exportExtra={{headers:['Review note', 'Reviewed on', 'Object ID'],
         cells:r => [reviews[r.$key]?.note || '', reviews[r.$key]?.reviewedOn || '', r.ObjectId || '']}}

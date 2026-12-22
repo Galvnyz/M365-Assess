@@ -7,6 +7,11 @@
 .inv .inv-table td:first-child { position: sticky; left: 0; background: var(--panel); }
 .inv .inv-table thead th:first-child { z-index: 2; }
 .inv .inv-table tbody th { position: static; }
+.inv .inv-table .ex-resize { right: 0; }
+.inv .inv-table table[data-sized] { table-layout: fixed; min-width: 100%; }
+.inv .inv-table table[data-sized] > * > tr > * { min-width: 0; max-width: none; overflow-wrap: anywhere; }
+.inv .inv-table table[data-sized] .inv-decision { max-width: 100%; }
+.inv .inv-table table[data-sized] .inv-flag { white-space: normal; }
 .inv .inv-detail > td { background: var(--soft); max-width: none; }
 .inv .inv-flag { display: inline-block; margin: 0 .3em .3em 0; padding: .1em .5em; border-radius: .4em; font-size: .8rem;
   background: color-mix(in srgb, var(--warn) 14%, transparent); color: var(--warn); font-weight: 600; white-space: nowrap; }
