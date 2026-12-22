@@ -155,3 +155,25 @@ test('I05 · account tiles filter the table and missing sources are not shown as
   assert.match(tile('Still own managed devices').textContent, /^—.*Not loaded$/);
   assert.equal(tile('Still own managed devices').disabled, true);
 });
+
+test('I06 · Details drops the lists Inventory shows and keeps them while the source is not loaded', async t => {
+  const titles = async embedded => {
+    const dom = new JSDOM('<!DOCTYPE html><div id="root"></div>', {runScripts:'outside-only', pretendToBeVisual:true, url:'https://example.test/#assessment'});
+    const w = dom.window;
+    t.after(() => w.close());
+    w.matchMedia = () => ({matches:false, addEventListener() {}, removeEventListener() {}});
+    w.HTMLElement.prototype.scrollIntoView = () => {};
+    const data = structuredClone(fixture([table('s4', '08-License-Summary.csv', ['License','Assigned','Total'], [['Example plan','3','5']])]).data);
+    data.reportExtras.run.includeReportSources = embedded;
+    data.licenses = [{License:'Example plan', Assigned:'3', Total:'5'}];
+    data['admin-roles'] = [{RoleName:'Global Administrator', MemberDisplayName:'Admin'}];
+    w.REPORT_DATA = data;
+    for (const f of ['report-appearance', 'react.production.min', 'react-dom.production.min', 'report-candidate'])
+      w.eval(fs.readFileSync('src/M365-Assess/assets/' + f + '.js', 'utf8'));
+    const lists = () => [...w.document.querySelectorAll('.assess-inventory > summary')].map(s => s.textContent.split(' · ')[0]);
+    for (let i = 0; i < 200 && !lists().length; i++) await new Promise(r => setTimeout(r, 10));
+    return lists();
+  };
+  assert.deepEqual(await titles(true), ['Conditional Access policies','Email authentication']);
+  assert.deepEqual(await titles(false), ['Licenses','Privileged role assignments','Conditional Access policies','Email authentication']);
+});

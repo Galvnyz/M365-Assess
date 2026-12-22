@@ -40,7 +40,7 @@ Open the HTML in a browser. The report works offline. A link to external guidanc
 | Compliance Overview and cross-reference matrix | **Compliance** | Choose a framework, inspect its profiles and controls or compare standards. |
 | Baseline drift and assessment trend | **Changes** | Review old and new observations, changed decisions and available snapshots. |
 | Coverage, errors and missing permissions | **Details → Collection** and **Permissions** | Investigate skipped, failed or partial collection and missing permissions. |
-| Organization profile, identity KPIs and workload inventory | **Details → Tenant overview** | Inspect tenant, licensing, MFA, SSPR, roles and workload details where collected. |
+| Organization profile, identity KPIs and workload inventory | **Details → Tenant overview** | Inspect tenant, MFA, SSPR and workload details where collected. Licenses and admin roles are in **Inventory**. A Lightweight report also lists them here until you attach the original file. |
 | Appendix and collector tables | **Details → Source tables** | Locate original records and export a filtered table. |
 | Provenance and run metadata | **Details → Run details** | Inspect run details and verify selected files against the original manifest. |
 | Save, finalize, downloads and print | **Export** | Choose a working copy, finalized report, brief, CSV or technical print. |
