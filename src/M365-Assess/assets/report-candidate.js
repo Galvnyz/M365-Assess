@@ -14716,6 +14716,14 @@ const ReportOutside = (() => {
     'Cross-tenant setting': 'Delete the organization from the cross-tenant access settings.',
     'File sharing': 'Remove the person from the shared files and sites.'
   };
+
+  // Whether a domain is one of these names, or starts one: vendor.com and vendor.co.uk both carry the name of Vendor Ltd.
+  const squeeze = v => lower(v).replace(/[^a-z0-9]/g, '');
+  const carries = (d, names) => {
+    const labels = d.split('.'),
+      word = squeeze(labels.at(labels.length > 2 && labels.at(-1).length === 2 ? -3 : -2));
+    return names.some(name => lower(name) === d || word.length > 2 && squeeze(name).startsWith(word));
+  };
   function paths(model) {
     const {
       json,
@@ -14784,13 +14792,43 @@ const ReportOutside = (() => {
         records: record('users', r)
       });
     }
-    for (const r of read('06b-Enterprise-Apps.csv')) {
-      if (!/^outside publisher$/i.test(r.Origin) || ReportInventory.yes(r.IsAssessmentApp)) continue;
-      const access = [r.DirectoryRoles, /^tier 0$/i.test(r.PermissionTier) && 'Can take over the tenant', /^tier 1$/i.test(r.PermissionTier) && 'Can read mail or files', /^delegated only$/i.test(r.PermissionTier) && 'Acts for signed-in users', !ReportInventory.yes(r.Enabled) && r.Enabled && 'Turned off'].filter(Boolean).join(' · ');
+    const apps = read('06b-Enterprise-Apps.csv').filter(r => /^outside publisher$/i.test(r.Origin) && !ReportInventory.yes(r.IsAssessmentApp)).map(r => {
       const hobby = lower(r.PublisherTenantId) === personalApps;
-      add([hobby ? r.AppId : r.PublisherTenantId, ...split(r.Domains)], 'Enterprise app', r.DisplayName || r.AppId, access, {
-        label: hobby ? (r.DisplayName || r.AppId) + ', published from a personal account' : r.VerifiedPublisher || (unnamed.test(r.PublisherName) ? '' : r.PublisherName),
+      return {
+        r,
+        hobby,
+        id: hobby ? r.AppId : r.PublisherTenantId,
         home: !hobby && r.PublisherName && split(r.Domains)[0],
+        publisher: r.VerifiedPublisher || (unnamed.test(r.PublisherName) ? '' : r.PublisherName)
+      };
+    });
+    // The addresses of an app are only a claim, and unrelated vendors list the same developer, tunnel or hosting
+    // service. A domain that several publishers list links the ones whose name it carries and nobody else.
+    const listed = new Map(),
+      names = new Map();
+    for (const {
+      r,
+      hobby,
+      id,
+      home,
+      publisher
+    } of apps) {
+      if (!names.has(id)) names.set(id, new Set());
+      if (!hobby) for (const name of [home, publisher]) if (name) names.get(id).add(name);
+      for (const d of split(r.Domains).map(lower)) listed.set(d, (listed.get(d) || new Set()).add(id));
+    }
+    for (const {
+      r,
+      hobby,
+      id,
+      home,
+      publisher
+    } of apps) {
+      const access = [r.DirectoryRoles, /^tier 0$/i.test(r.PermissionTier) && 'Can take over the tenant', /^tier 1$/i.test(r.PermissionTier) && 'Can read mail or files', /^delegated only$/i.test(r.PermissionTier) && 'Acts for signed-in users', !ReportInventory.yes(r.Enabled) && r.Enabled && 'Turned off'].filter(Boolean).join(' · ');
+      const domains = split(r.Domains).map(lower).filter(d => listed.get(d).size === 1 || carries(d, [...names.get(id)]));
+      add([id, ...domains], 'Enterprise app', r.DisplayName || r.AppId, access, {
+        label: hobby ? (r.DisplayName || r.AppId) + ', published from a personal account' : publisher,
+        home,
         level: administers(split(r.DirectoryRoles)) || /^tier 0$/i.test(r.PermissionTier) ? 0 : /^tier 1$/i.test(r.PermissionTier) ? 1 : 2,
         added: at(r.CreatedDateTime) ?? at(r.FirstGrantDateTime),
         used: at(r.LastSignInDateTime),
@@ -14919,9 +14957,7 @@ const ReportOutside = (() => {
         country = d => /\.[a-z]{2}$/.test(d);
       const label = party.paths.find(p => p.label)?.label;
       // A publisher often lists many domains. The one that carries its name says most, and vendor.com says more than vendor.de.
-      const squeeze = v => lower(v).replace(/[^a-z0-9]/g, ''),
-        called = [label, ...home].filter(Boolean).map(squeeze);
-      const own = d => called.some(name => name.startsWith(squeeze(d.split('.').at(country(d) && d.split('.').length > 2 ? -3 : -2))));
+      const own = d => carries(d, [label, ...home].filter(Boolean));
       const main = domains.sort((a, b) => uses(b) - uses(a) || prefix(a) - prefix(b) || home.has(b) - home.has(a) || own(b) - own(a) || country(a) - country(b) || a.length - b.length || (a < b ? -1 : 1))[0];
       const personal = !!main && consumer.test(main);
       return {
