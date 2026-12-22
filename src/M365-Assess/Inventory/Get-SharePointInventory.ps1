@@ -123,7 +123,7 @@ function Get-SpoInventoryRowTemplate {
         InventoryStatus      = $null
         InventorySource      = $Source
         ConcealedUsageRows   = 0
-        UsageNameStatus      = 'Unknown'
+        UsageNameStatus      = $null
         ExcludedPersonalRows = 0
         StorageSource        = 'Unknown'
         LockState            = $null
