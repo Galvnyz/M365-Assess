@@ -1557,11 +1557,28 @@ body:has(.shell-dialog[open]) { overflow: hidden }
 @media print {
   :root[data-mode] { color-scheme: light; --bg: white; --ink: black; font-size: 10pt }
   body:has(.shell-dialog[open]) { overflow: visible }
-  .masthead nav, .shell-tools, .shell-link, .shell-dialog, .shell-toast, .skip-content { display: none }
+  .masthead nav, .shell-tools, .shell-dialog, .shell-toast, .skip-content { display: none }
+  /* Controls do nothing on paper. A link that carries a name or a value prints as text. */
+  main :is(input, select, textarea, label:has(> select), .btn:not([data-print]), .ex-resize, .ex-evidence, .tabs button[aria-pressed=false], :is(.plan-views, .cmp-segments) button[aria-pressed=false]) { display: none }
+  .shell-link:not([data-print], :is(td, th, h1, h2, h3, h4, summary, dd) *) { display: none }
+  .ex-toolbar, .ex-filterbar, .ex-config, .ex-matches, .ex-pager, .assess-tools, .assess-pages, .assess-columns, .inv-columns,
+  .cmp-pager, .change-types, .change-pager, .plan-tools, .plan-pager, .plan-visibility, .spo-saved { display: none }
+  main :is(button, a, summary) { color: inherit; text-decoration: none }
+  summary::marker { content: '' }
   .nav-layout { min-height: auto; padding-bottom: 12pt }
   .shell-wrap { width: 100% }
   .table-wrap { overflow: visible }
-  .card, .result-line, tr { break-inside: avoid }
+  .table-wrap table { width: 100% !important; min-width: 0; table-layout: auto }
+  .table-wrap col { width: auto !important }
+  thead { display: table-header-group }
+  /* Chromium leaves positioned content out of the header it repeats on later pages. */
+  .table-wrap thead :is(th, th *) { position: static; overflow: visible }
+  .table-wrap thead button { display: contents }
+  .assess-table :is(th, td), .inv .inv-table td:first-child { position: static }
+  .ex-results [data-result], .ex-results td[data-col=severity] { white-space: nowrap; overflow-wrap: normal }
+  .card:not(.cmp-list, :has(.card, table, details, li, tr)), .cmp-row, .brief-strip, .result-line, .plan-group:not(:has(.plan-task + .plan-task)), .plan-group-head, .plan-task, .change-item, tr { break-inside: avoid }
+  h1, h2, h3, h4, summary, .plan-group-head, .plan-owner { break-after: avoid }
+  .print-limit { font-weight: 650 }
 }
 .collector-diagnostic pre {white-space:pre-wrap;overflow-wrap:anywhere;max-height:18rem;overflow:auto;font-size:.875rem}
 
@@ -1621,7 +1638,6 @@ body:has(.shell-dialog[open]) { overflow: hidden }
 .spo-saved {margin-block:10px;overflow-wrap:anywhere}
 .spo-saved button {text-align:start;white-space:normal}
 @media print {
-  .spo-saved {display:none}
   .spo-page .spo-list,.spo-page .spo-filters,.spo-page .spo-counts,.spo-page form {display:none}
   .spo-page .spo-layout {display:block}
   .spo-page .spo-pilot,.spo-page .spo-reach,.spo-page .spo-owners {display:none}

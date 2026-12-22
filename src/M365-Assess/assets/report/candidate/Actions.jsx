@@ -1,5 +1,6 @@
 function PlanGroup({group, rows, plan, copyText, navigate, selected, select, move, openFinding, drag, board}) {
   const [expanded, setExpanded] = useState(false);
+  const printing = usePrinting();
   const single = rows.length === 1 ? rows[0] : null;
   const labels = [...new Set(rows.map(row => plan[row.instanceId]?.owner
     ? 'Owner · ' + plan[row.instanceId].owner : 'Suggested · ' + ReportPlan.team(row)))];
@@ -35,7 +36,7 @@ function PlanGroup({group, rows, plan, copyText, navigate, selected, select, mov
         Edit plan<span className="sr"> for {group.label}</span>
       </button>}
     </div>
-    {expanded && <div className="plan-tasks">
+    {(expanded || printing) && <div className="plan-tasks">
       {rows.map(row => {
         const id = row.instanceId;
         return <div key={id} className="plan-task" {...dragTask(!single && row)}>
@@ -104,7 +105,7 @@ function PlanVisibility({model, overrides, updateWork}) {
   const unknown = hidden.filter(key => !Object.values(planDisplayGroups).some(group => Object.hasOwn(group,key)));
   const count = (n, label) => n + ' ' + label + (n === 1 ? '' : 's');
   const setHidden = hiddenElements => updateWork({overrides:{...overrides,hiddenElements}});
-  return <details className="card">
+  return <details className="card plan-visibility">
     <summary>Display edits · {count(hidden.length - unknown.length,'element')} and {count(overrides.hiddenFindings.length,'finding')} hidden</summary>
     <p>Checked items are visible. Collection and investigation warnings stay visible. Hidden content stays in the file and in the assessment scores. Never use hiding for redaction.</p>
     {unknown.length > 0 && <p role="status">{count(unknown.length,'unrecognized display setting')} retained without changing this report. Restore all clears these settings.</p>}
@@ -177,11 +178,12 @@ function ActionsPage(props) {
     setSelected(new Set());
     notify('Updated ' + briefCheckCount(current.length));
   }
+  const printing = usePrinting();
   function groups(list, column) {
     const all = ReportBriefing.groups(list);
     const last = Math.max(0, Math.ceil(all.length / 30) - 1);
-    const start = column ? 0 : Math.min(last,page) * 30;
-    const limit = column ? route.limits?.[column] || 6 : 30;
+    const start = column || printing ? 0 : Math.min(last,page) * 30;
+    const limit = printing ? printRows : column ? route.limits?.[column] || 6 : 30;
     return <>
       <div className="plan-groups">
         {all.slice(start,start+limit).map(group => <PlanGroup key={group.ids[0]} {...props} group={group}
@@ -194,7 +196,7 @@ function ActionsPage(props) {
       }}>
         Show {Math.min(25,all.length-limit)} more {all.length-limit === 1 ? 'group' : 'groups'} in {ReportPlan.sequence[column]} ({all.length-limit} remaining) <ShellIcon name="down" size={15}/>
       </button>}
-      {!column && last > 0 && <div className="flex">
+      {!column && last > 0 && <div className="flex plan-pager">
         <button className="btn" disabled={!start} onClick={() => filter({page:start/30-1})}>Previous groups</button>
         <button className="btn" disabled={page>=last} onClick={() => filter({page:page+1})}>Next groups</button>
       </div>}

@@ -161,6 +161,10 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           npm run test:browser -- --browser chromium --candidate --strict
 
+      - name: Printed report
+        shell: bash
+        run: npm run test:print
+
       - name: Offline release fixture validation
         shell: pwsh
         run: ./scripts/Test-ReleaseValidation.ps1 -BuildPublicSample

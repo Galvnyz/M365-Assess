@@ -303,9 +303,10 @@ function BriefPriority({id, group, next, index, openFinding, navigate, leadShown
 // show gaps.
 function BriefMore({groups, order, after, openFinding, navigate}) {
   const [expanded, setExpanded] = useState(false);
+  const printing = usePrinting();
   if (!groups.length) return null;
   return <>
-    {expanded && groups.map(group => <BriefPriority key={group.key} {...{group, openFinding, navigate}}
+    {(expanded || printing) && groups.map(group => <BriefPriority key={group.key} {...{group, openFinding, navigate}}
       next={after[order.indexOf(group)]}/>)}
     <div className="brief-critical">
       <button className="shell-link" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
@@ -316,13 +317,15 @@ function BriefMore({groups, order, after, openFinding, navigate}) {
 }
 
 function BriefCritical({rows, priorities, lane, openFinding}) {
-  const [expanded, setExpanded] = useState(false);
+  const [opened, setExpanded] = useState(false);
+  const printing = usePrinting();
+  const expanded = opened || printing;
   const included = priorities.flatMap(group => group.rows).filter(row => !row.isIndicator && row.severity === 'critical' && row.effectiveLane === lane).length;
   const count = rows.length === 1 ? '1 critical check' : rows.length + ' critical checks';
   return <div className="brief-critical">
     <div className="flex">
-      <button className="shell-link" aria-expanded={expanded} aria-controls="brief-critical-list" onClick={() => setExpanded(!expanded)}>
-        {expanded ? 'Hide' : rows.length === 1 ? 'Show' : 'Show all'} {count} · {briefLanes[lane]}
+      <button className="shell-link" aria-expanded={expanded} aria-controls="brief-critical-list" data-print="" onClick={() => setExpanded(!expanded)}>
+        {printing ? '' : expanded ? 'Hide' : rows.length === 1 ? 'Show' : 'Show all'} {count} · {briefLanes[lane]}
         <ShellIcon name="down" size={16}/>
       </button>
       {included < rows.length && <span className="muted">{included} in the priorities above · {rows.length - included} more</span>}

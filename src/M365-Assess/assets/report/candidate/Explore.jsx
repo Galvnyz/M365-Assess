@@ -254,6 +254,8 @@ function ExplorePage(props) {
   const tableWidth = fields.reduce((n,key) => n + columnWidth(key),0);
   const change = opts => navigate('explore',{...route,page:1,match:undefined,...opts},true);
   const offset = (page-1) * size;
+  const shown = usePrintPage(page-1,size);
+  const start = shown.page * shown.size;
   const searching = !!query.trim() && rows.length > 0;
   const match = route.match >= offset && route.match < Math.min(rows.length,offset+size) ? route.match : offset;
   const step = by => {
@@ -320,7 +322,7 @@ function ExplorePage(props) {
             onChange={() => toggle(key,v)}/> {name(key,v)}</label>)}</div>
         </details> : null)}
       </div>
-      {!!tags.length && <div className="flex">{tags.map(([key,v]) => <button key={key+v} className="btn"
+      {!!tags.length && <div className="flex">{tags.map(([key,v]) => <button key={key+v} className="btn" data-print=""
         onClick={() => toggle(key,v)}>{name(key,v)} ×</button>)}</div>}
       <div className="ex-between"><strong role="status">{rows.length} of {scoped ? route.ids.length : entries.length} findings</strong>
         <ExploreTableSettings {...props}/></div>
@@ -330,8 +332,8 @@ function ExplorePage(props) {
             <button onClick={() => sort(key)}>{ReportExplore.labels[key]} {p.sort?.key === key ? p.sort.dir === 'asc' ? '↑' : '↓' : '↕'}</button>
             <ExploreResizer field={key} fields={fields} label={ReportExplore.labels[key]} widths={widths} scale={p.scale}
               setWidths={setDragWidths} commit={colWidths => update({colWidths})}/></th>)}</tr></thead>
-          <tbody>{rows.slice(offset,offset+size).map(({row,cells},i) =>
-            <tr key={row.instanceId} aria-current={searching && i+offset === match ? 'true' : undefined}
+          <tbody>{rows.slice(start,start+shown.size).map(({row,cells},i) =>
+            <tr key={row.instanceId} aria-current={searching && i+start === match ? 'true' : undefined}
               data-decided={row.decision?.state === 'Active' ? '' : undefined}>
               {fields.map(key => <td key={key} data-col={key} data-label={ReportExplore.labels[key]}>
               {key === 'finding' ? <><button className="shell-link" onClick={() => pageLink(row,'finding')}>
@@ -339,14 +341,15 @@ function ExplorePage(props) {
                 <small><ExploreMatch value={row.checkId} query={query}/></small>
                 {!fields.includes('status') && <DecisionBadge decision={row.decision}/>}
                 {row.outcome === 'NotCollected' && <small>{ReportEvidence.notCollected(row).short}</small>}
-                {searching && <ExploreMatchContext entry={rows[i+offset]} fields={fields} query={query}/>}
+                {searching && <ExploreMatchContext entry={rows[i+start]} fields={fields} query={query}/>}
                 <button className="ex-evidence" onClick={() => pageLink(row,'evidence')}>{ReportEvidence.caReview(row)?.label || 'Evidence'} →</button></>
                 : key === 'controlId' ? <ExploreControl {...{model,row,filters,query}} focus={route.focus} open={pageLink}/>
                 : <><span data-result={key === 'status' ? row.status : undefined}><ExploreMatch value={key === 'status' ? ReportModel.resultLabel(row) : cells[key] || '—'} query={query}/></span>
                   {key === 'status' && <DecisionBadge decision={row.decision}/>}</>}
             </td>)}</tr>)}</tbody></table></TableWrap>
         : <div className="card">No matching results. Check the selected scope or reset filters.</div>}
-      <div className="ex-between"><label>Rows per page <select value={size} onChange={e => change({pageSize:Number(e.target.value)})}>
+      <PrintLimit total={rows.length}/>
+      <div className="ex-between ex-pager"><label>Rows per page <select value={size} onChange={e => change({pageSize:Number(e.target.value)})}>
         {[25,50,100].map(n => <option key={n}>{n}</option>)}</select></label>
         <div className="flex"><button className="btn" disabled={page<=1} onClick={() => change({page:page-1})}>Previous</button>
           <span>Page {page} of {pages}</span><button className="btn" disabled={page>=pages} onClick={() => change({page:page+1})}>Next</button></div></div>

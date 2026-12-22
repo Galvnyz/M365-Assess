@@ -1,3 +1,23 @@
+// Header and footer of every printed page. Browsers without margin boxes leave them out,
+// so the same facts also stand at the start of the page.
+function printMargins(model, {company = true} = {}) {
+  const {data} = model;
+  const text = value => '"' + String(value).replace(/[^\w .,:·-]/gu, c => '\\' + c.codePointAt(0).toString(16) + ' ') + '"';
+  const date = /^\d{4}-\d\d-\d\d/.exec(data.assessedAt || '')?.[0];
+  const version = data.reportExtras?.run?.toolVersion;
+  // The page names the product only when the report is not white label.
+  const product = globalThis.document?.querySelector('link[data-brand]')?.dataset.brand;
+  const tool = [product, version && 'v' + version].filter(Boolean).join(' ');
+  const boxes = {
+    'top-left':[company && data.tenant?.[0]?.OrgDisplayName, 'Microsoft 365 security assessment'].filter(Boolean).join(' · '),
+    'top-right':date && 'Assessed ' + date,
+    'bottom-left':tool,
+  };
+  return '@page {margin:16mm 13mm;' + Object.entries(boxes).filter(([,value]) => value).map(([box,value]) =>
+    '@' + box + '{content:' + text(value) + ';font:8pt "Segoe UI",system-ui,sans-serif;color:#394b61}').join('') +
+    '@bottom-right{content:"Page " counter(page) " of " counter(pages);font:8pt "Segoe UI",system-ui,sans-serif;color:#394b61}}';
+}
+
 // Render a fresh print document, so page limits, collapsed sections, dialog
 // visibility and the working screen never determine the printed population.
 // Open checks print in full, in the order to fix them. Everything else is a table row
@@ -13,7 +33,7 @@ function technicalReport(doc, {model,plan = {},overrides}, items, {full = false,
   };
   doc.title = full ? 'Security assessment findings' : 'Selected assessment findings';
   el(doc.head,'style',[
-    '@page {margin:14mm} body{font:9.5pt/1.45 "Segoe UI",system-ui,sans-serif;overflow-wrap:anywhere;color:#162638;margin:0}',
+    printMargins(model),'body{font:9.5pt/1.45 "Segoe UI",system-ui,sans-serif;overflow-wrap:anywhere;color:#162638;margin:0}',
     'article{border-top:1px solid #aab3be;margin:0 0 .9rem;padding-top:.6rem} h1,h2,h3,h4,article>small{break-after:avoid}',
     'h1{font-size:19pt;line-height:1.15;margin:0 0 .3rem} h2{font-size:13.5pt;margin:1.5rem 0 .5rem} h3{font-size:11pt;margin:0}',
     'h4{font-size:9.5pt;margin:.6rem 0 0} p{margin:.3rem 0;white-space:pre-wrap}',

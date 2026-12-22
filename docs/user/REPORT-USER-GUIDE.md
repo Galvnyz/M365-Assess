@@ -31,7 +31,7 @@ The report (`_Assessment-Report_<tenant>.html`) is a self-contained React 18 sin
 - **Appendix** — full section-by-section data tables with sortable headers, status/severity chip filters, column picker, and CSV export.
 - **Color-coded status badges** (Pass/Fail/Warning/Review/Info) with row-level tinting on security config tables.
 - **Accessibility** — semantic HTML landmarks, `scope="col"` on table headers, focus-visible outlines.
-- **Print-friendly** — `window.print()` with optimized print CSS; no external PDF generator required.
+- **Print-friendly** — print any page from the browser (Ctrl+P) or save it as a PDF. Lists print every matching row, not only the page on screen, and closed sections open. The SharePoint page prints the site you selected. Each sheet shows the company, assessment date, tool version and page number. For one document with every open check, use **Export → Findings → Print / PDF**.
 
 ---
 

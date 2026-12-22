@@ -249,7 +249,8 @@ function InventoryTable({id, title, preferences, setPreferences, rows, columns, 
   }, [rows, query, picked, filters, sort, columns, facets, signals]);
   const pages = size ? Math.ceil(results.length / size) : 1;
   const at = Math.min(page, Math.max(0, pages - 1));
-  const visible = size ? results.slice(at * size, (at + 1) * size) : results;
+  const shown = usePrintPage(at,size);
+  const visible = shown.size ? results.slice(shown.page * shown.size, (shown.page + 1) * shown.size) : results;
   const reset = fn => (...args) => { setPage(0); fn(...args); };
   const toggle = reset(id => setPicked(p => p.includes(id) ? p.filter(x => x !== id) : [...p, id]));
   function exportRows() {
@@ -318,6 +319,7 @@ function InventoryTable({id, title, preferences, setPreferences, rows, columns, 
         })}</tbody>
       </table>
     </TableWrap>
+    <PrintLimit total={results.length}/>
     <AssessmentPager page={at} size={size} length={results.length} onPage={setPage} sizes={inventoryPageSizes}
       onSize={n => { setPage(0); setSize(n); }}/>
   </>;

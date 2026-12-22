@@ -78,6 +78,7 @@ function ReportApp() {
   const tenant = model.data.tenant?.[0] || {};
   const prefs = usePreferences(tenant.TenantId || model.data.assessmentDecisions?.tenantId);
   const nav = useReportNavigation(model);
+  usePrintLayout(model);
   const {route, navigate, canGoBack, back, close} = nav;
   const [panel, setPanel] = useState(null);
   const [message, setMessage] = useState('');
@@ -146,7 +147,7 @@ function ReportApp() {
             {tenant.OrgDisplayName && <strong>{tenant.OrgDisplayName}</strong>}
             <span className="report-title">Microsoft 365 security assessment{boundary.lightweight && ' · Lightweight'}</span>
           </>}
-          {partial && <button className="shell-link run-scope" onClick={() => navigate('assessment',{tab:'collection'})}>
+          {partial && <button className="shell-link run-scope" data-print="" onClick={() => navigate('assessment',{tab:'collection'})}>
             {partial}<span className="sr"> · Review sections</span>
           </button>}
           {!boundary.blocked && <span className="report-sensitivity">

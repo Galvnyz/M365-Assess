@@ -2158,10 +2158,11 @@ mark.search-hl {
   .findings-head > div:last-child,
   .finding-row > div:last-child { display: none !important; }
 
-  /* Compact findings grid: status | finding | domain | checkId | severity */
+  /* Compact findings grid: status | finding | domain | control | sequence | severity */
   .findings-head, .finding-row {
-    grid-template-columns: 72px 2fr 1fr 120px 80px !important;
+    grid-template-columns: 72px 2.4fr 1fr 100px 72px 72px !important;
   }
+  .finding-title :is(.t, .sub) { white-space: normal; overflow: visible; text-overflow: clip; }
 
   /* Prevent orphaned section headings at page bottom */
   section.block .section-head,

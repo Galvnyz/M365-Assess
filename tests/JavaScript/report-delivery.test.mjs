@@ -264,7 +264,7 @@ test('O08 O09 embedded private data requires both a supported schema and a decla
 test('Executive summary uses valid brand colors from the page and ignores anything else', () => {
   const model = ReportModel.create({assessedAt:'2024-02-29'});
   const plain = ReportDelivery.summary(model);
-  globalThis.document = {documentElement:{}};
+  globalThis.document = {documentElement:{}, querySelector:() => null};
   const page = value => { globalThis.getComputedStyle = () => ({getPropertyValue: () => value}); };
   try {
     page(' #0078d4');
