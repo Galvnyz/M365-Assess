@@ -84,9 +84,9 @@ const ReportExplore = (() => {
   return {index, select, labels:{...labels, controlId:'Controls', sequence:'Timing'}, filterNames, lanes, sequence, csv, download};
 })();
 
-function ResultGuide() {
-  return <details className="ex-guide">
-    <summary>How to read the results</summary>
+// Shared with the report guide.
+function ResultKey() {
+  return <>
     <p><strong>Status</strong> shows what the assessment found. <strong>Severity</strong> describes the importance of the check, even when it passes. <strong>Timing</strong> suggests when to act.</p>
     <dl>
       <div><dt>Pass</dt><dd>The setting met the check.</dd></div>
@@ -96,6 +96,13 @@ function ResultGuide() {
       <div><dt>Info</dt><dd>Provided for context and excluded from scores.</dd></div>
       <div><dt>Unassessed</dt><dd>Unknown, skipped, unlicensed or inapplicable checks are excluded from scores.</dd></div>
     </dl>
+  </>;
+}
+
+function ResultGuide() {
+  return <details className="ex-guide">
+    <summary>How to read the results</summary>
+    <ResultKey/>
   </details>;
 }
 
