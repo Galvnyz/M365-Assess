@@ -3408,7 +3408,6 @@ const BriefPriorities = (() => {
   function reason(group, next) {
     // Explain the risk, not the ranking arithmetic, for this one-story group.
     if (group.key === 'methods') return 'Phishing kits that relay MFA codes in real time are widely used against Microsoft 365. ' + 'These settings decide whether a stolen password and a relayed code are enough to get in.';
-    if (group.pinned) return (group.email === 'major' ? 'The briefing highlights email earlier when sender authentication fails or several records need attention.' : 'The briefing highlights email settings because one review can cover several domains.') + ' The action plan keeps the original timing for each check.';
     const results = group.exposures.length || next?.exposures.length;
     if (!next) return results ? 'The highest severity here is ' + group.level + '.' : group.distinct ? 'The highest severity comes from ' + briefCheckCount(group.distinct) + ' with a failure or warning.' : 'The highest severity comes from a check awaiting manual review.';
     const index = difference(group, next);
@@ -3421,30 +3420,17 @@ const BriefPriorities = (() => {
     return 'These priorities have the same risk rating. Either can be addressed first.';
   }
   // Email DNS gaps are one grouped priority from every lane: they are usually
-  // quick DNS changes with a good return. Placement rule (agreed Dec 2026):
-  // never above the most severe group; second when a sending domain can be
-  // spoofed (SPF or DMARC open) or several checks are open; otherwise third.
+  // quick DNS changes with a good return. The group ranks by risk like any other.
   const emailDns = {
     key: 'email-dns',
-    match: id => /^DNS-/i.test(id),
-    // SPF-001 fails only when a record is missing; SPF-002 fails on +all, ?all,
-    // no all, duplicate records or too many lookups. DMARC fails when missing or
-    // at p=none; its Warning means some domains are at quarantine, which enforces.
-    spoofing: row => row.status === 'Fail' && ['DNS-SPF-001', 'DNS-SPF-002', 'DNS-DMARC-001'].includes(base(row)),
-    // Few tenants publish MTA-STS, so it never counts toward several open checks.
-    counted: row => base(row) !== 'DNS-MTASTS-001',
-    several: 2,
-    slots: {
-      major: 1,
-      minor: 2
-    }
+    match: id => /^DNS-/i.test(id)
   };
   // Only describe the types of records that actually need attention.
   function emailText(rows) {
     const auth = rows.some(r => /^DNS-(SPF|DKIM|DMARC)-/.test(base(r)));
     const transport = rows.some(r => base(r) === 'DNS-MTASTS-001');
     const routing = rows.some(r => base(r) === 'DNS-MX-001');
-    if (transport && rows.every(r => !emailDns.counted(r))) return {
+    if (transport && rows.every(r => base(r) === 'DNS-MTASTS-001')) return {
       label: 'Email transport security',
       headline: 'Review encryption for incoming mail',
       impact: 'An MTA-STS policy tells supporting mail servers to use an encrypted connection when delivering mail to your domain.',
@@ -3466,31 +3452,22 @@ const BriefPriorities = (() => {
   function email(rows) {
     if (!rows.length) return null;
     const group = describe(emailDns.key, [...rows]);
-    const major = rows.some(emailDns.spoofing) || new Set(rows.filter(emailDns.counted).map(base)).size >= emailDns.several;
     return {
       ...group,
       ...emailText(rows),
       grouped: true,
-      email: major ? 'major' : 'minor',
       showCurrent: true
     };
   }
-  // Insert the email group into ranked groups. It keeps its natural place
-  // when that is at or above the rule's slot, and is first only on merit.
+  // Insert the email group into ranked groups at its own rank.
   function place(groups, group) {
     if (!group) return groups;
-    const natural = groups.findIndex(other => {
+    const found = groups.findIndex(other => {
       const index = difference(group, other);
       return index < 0 ? compare(group.key, other.key) < 0 : group.rank[index] < other.rank[index];
     });
-    const rule = Math.min(groups.length, emailDns.slots[group.email]);
-    const slot = natural >= 0 && natural <= rule ? natural : rule;
-    const placed = {
-      ...group,
-      pinned: slot !== natural && slot > 0,
-      slot
-    };
-    return [...groups.slice(0, slot), placed, ...groups.slice(slot)];
+    const slot = found < 0 ? groups.length : found;
+    return [...groups.slice(0, slot), group, ...groups.slice(slot)];
   }
   // Three groups by default. When more than three groups are critical, extend
   // the list to reach them, up to five.
@@ -3636,8 +3613,9 @@ function BriefPriority({
   })), /*#__PURE__*/React.createElement("details", null, /*#__PURE__*/React.createElement("summary", null, "How was this ranked?"), /*#__PURE__*/React.createElement("p", null, BriefPriorities.reason(group, next)))))));
 }
 
-// Exposures and flagged indicators have no other home on the Briefing. Keep the
-// ones that rank below the list one click away.
+// Exposures and flagged indicators have no other home on the Briefing, and email
+// checks can come from a later lane. Keep the ones that rank below the list one
+// click away.
 function BriefMore({
   groups,
   order,
@@ -3771,9 +3749,9 @@ const ReportBriefing = (() => {
     const flagged = showIndicators ? found.hits.filter(r => !r.hidden) : [];
     const order = BriefPriorities.place(BriefPriorities.rank([...selected.filter(r => !isEmail(r)), ...flagged], rows, showExposures ? ReportExposures.build(model) : []), BriefPriorities.email(ranked(visible.filter(isEmail))));
     const priorities = BriefPriorities.top(order);
-    const more = order.slice(priorities.length).filter(group => group.exposures.length || group.key === 'compromise');
-    // Explain each place against the next ranked group, skipping a placed email group.
-    const after = order.map((group, i) => order.slice(i + 1).find(next => !next.pinned));
+    const more = order.slice(priorities.length).filter(group => group.exposures.length || ['compromise', 'email-dns'].includes(group.key));
+    // Explain each place against the next ranked group.
+    const after = order.map((group, i) => order[i + 1]);
     return {
       lane,
       selected,
