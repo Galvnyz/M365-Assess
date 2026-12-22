@@ -159,6 +159,30 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ### Fixed
 
+- **Expired app credentials are found on both objects.** `ENTRA-ENTAPP-013` read only
+  the enterprise app, so it missed expired secrets on app registrations and disagreed
+  with the App Registrations export. It now reads both, says which object holds the
+  credential and when it expired, and leaves out Microsoft's own apps.
+- **Evidence columns keep their data.** Structured evidence on app and identity checks
+  was saved as `System.Object[]`, so the rows were lost in the CSV files, the report
+  and the workbook. It is now saved as JSON. The administrator checks also record the
+  accounts behind the result.
+- **Synced administrators no longer pass as cloud-only.** `ENTRA-SYNCADMIN-001` could
+  report "all admins are cloud-only" while `ENTRA-CLOUDADMIN-001` failed on synced
+  Global Administrators in the same run. The first check read the sync state from a
+  list that never contains it. Both now read it from the account, and both include
+  administrators who hold the role through a group. An account that can't be read
+  gives Not collected instead of a Pass.
+- **Emergency access accounts are no longer guessed from one exclusion.**
+  `ENTRA-BREAKGLASS-001` and `ENTRA-BREAKGLASS-002` picked any Global Administrator
+  who was excluded from a Conditional Access policy, which could be a vendor's
+  daily-use account. Without a matching name, an account now has to be excluded from
+  at least half of the policies and show two more signs: no license, no mailbox, or no
+  recent sign-in. Otherwise the check reports that none was found.
+- **Conditional Access exclusions are checked against the other policies.**
+  `CA-EXCLUSION-001` failed when an administrator was excluded from one policy, even
+  if another enabled policy applied the same control to them. It now fails only when
+  a gap is left, and names the policy that covers each other exclusion.
 - **Partner groups no longer make admin results incomplete (#1290).** When a partner
   manages the tenant through GDAP, a group in the partner's tenant can hold directory
   roles, and its members can't be read. One such group used to mark **CA User
