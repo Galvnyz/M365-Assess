@@ -254,6 +254,7 @@ Describe 'Get-CASecurityConfig' {
             'CA-GEOBLOCK-001'
             'CA-INTUNE-001'
             'CA-LEGACYAUTH-001'
+            'CA-LOCKOUT-001'
             'CA-MFA-ADMIN-001'
             'CA-MFA-ALL-001'
             'CA-NAMEDLOC-001'
@@ -324,7 +325,8 @@ Describe 'Get-CASecurityConfig - No Policies' {
             'Combined Risk Policy Anti-Pattern', 'Trusted IP Named Locations',
             'Tier-0 Role Coverage in CA Policies',
             'CA Policies with Empty Include Targets',
-            'Stale Group References in CA Policies')
+            'Stale Group References in CA Policies',
+            'Administrator Lockout Risk in Block Policies')
         foreach ($s in $settings) {
             if ($s.Setting -in $passOnAbsence) {
                 $s.Status | Should -BeIn @('Pass', 'Review') -Because "Setting '$($s.Setting)' should pass or review when no problematic policies exist"
@@ -1309,5 +1311,138 @@ Describe 'Sign-in risk blocking coverage' {
         Get-RiskVerdict | Should -Be 'Warning'
         $risk.state = 'enabledForReportingButNotEnforced'
         Get-RiskVerdict | Should -Be 'Fail'
+    }
+}
+
+Describe 'Policy audience: risk coverage (#1316) and lockout risk (#1326)' {
+    BeforeAll {
+        function global:Update-CheckProgress { param($CheckId, $Setting, $Status) }
+        function Get-MgContext { @{ TenantId = 'offline' } }
+        . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
+
+        function Get-AudienceResult {
+            param([hashtable[]]$CaPolicy, [string]$CheckId, [string]$DenyUri = 'none')
+            $script:audiencePolicies = $CaPolicy
+            $script:denyUri = $DenyUri
+            . "$PSScriptRoot/../../src/M365-Assess/Entra/Get-CASecurityConfig.ps1" 3>$null | Where-Object { $_.CheckId -like "$CheckId*" }
+        }
+        function Get-TestPolicy {
+            param([string]$Name, [hashtable]$Users, [hashtable]$Conditions = @{}, [string]$Grant = 'mfa')
+            $all = @{ users = $Users; applications = @{ includeApplications = @('All') }; clientAppTypes = @('all') }
+            foreach ($key in $Conditions.Keys) { $all[$key] = $Conditions[$key] }
+            @{ id = $Name; displayName = $Name; state = 'enabled'; conditions = $all; grantControls = @{ operator = 'OR'; builtInControls = @($Grant) } }
+        }
+
+        Mock Invoke-MgGraphRequest {
+            param($Method, $Uri)
+            if ($Uri -like $script:denyUri) { throw 'Response status code does not indicate success: Forbidden (Forbidden).' }
+            switch -Wildcard ($Uri) {
+                '*identitySecurityDefaultsEnforcementPolicy*' { return @{ isEnabled = $false } }
+                '*conditionalAccess/policies*' { return @{ value = @($script:audiencePolicies) } }
+                '*roleAssignments*' { return @{ value = @(
+                    @{ roleDefinitionId = '62e90394-69f5-4237-9190-012177145e10'; principalId = 'admin1'; directoryScopeId = '/'; principal = @{ '@odata.type' = '#microsoft.graph.user' } }
+                    @{ roleDefinitionId = '62e90394-69f5-4237-9190-012177145e10'; principalId = 'bg1'; directoryScopeId = '/'; principal = @{ '@odata.type' = '#microsoft.graph.user' } }
+                ) } }
+                '*groups/riskgroup/*' { return @{ value = @(@{ id = 'user1' }) } }
+                '*groups/breakglass/*' { return @{ value = @(@{ id = 'bg1' }) } }
+                '*/users?*accountEnabled eq true*' { return @{ value = @(
+                    @{ id = 'admin1'; displayName = 'Admin One'; userPrincipalName = 'admin1@contoso.com'; userType = 'Member' }
+                    @{ id = 'bg1'; displayName = 'Break Glass 1'; userPrincipalName = 'bg1@contoso.com'; userType = 'Member' }
+                    @{ id = 'user1'; displayName = 'User One'; userPrincipalName = 'user1@contoso.com'; userType = 'Member' }
+                    @{ id = 'user2'; displayName = 'User Two'; userPrincipalName = 'user2@contoso.com'; userType = 'Member' }
+                ) } }
+                default { return @{ value = @() } }
+            }
+        }
+    }
+    AfterAll { Remove-Item Function:\Update-CheckProgress -ErrorAction SilentlyContinue }
+
+    Context '<CheckId>' -ForEach @(
+        @{ CheckId = 'CA-USERRISK-001'; Risk = @{ userRiskLevels = @('high') }; Other = 'signInRiskLevels'; OtherText = 'also requires sign-in risk' }
+        @{ CheckId = 'CA-SIGNINRISK-001'; Risk = @{ signInRiskLevels = @('high') }; Other = 'userRiskLevels'; OtherText = 'also requires user risk' }
+    ) {
+        It 'does not count a policy that also waits for <_>' -ForEach 'the other risk', 'a country', 'an app' {
+            $narrow = $Risk.Clone()
+            $text = switch ($_) {
+                'the other risk' { $narrow[$Other] = @('high', 'none'); $OtherText }
+                'a country' { $narrow.locations = @{ includeLocations = @('abroad') }; 'targets selected locations only' }
+                'an app' { $narrow.applications = @{ includeApplications = @('app1') }; 'targets selected apps only' }
+            }
+            $row = Get-AudienceResult -CheckId $CheckId -CaPolicy (Get-TestPolicy 'Narrow' @{ includeUsers = @('All') } $narrow)
+            $row.Status | Should -Be 'Warning'
+            $row.CurrentValue | Should -Be "No policy acts on this risk in every case. Not counted, because they apply only in some cases: Narrow ($text)"
+
+            $row = Get-AudienceResult -CheckId $CheckId -CaPolicy (Get-TestPolicy 'Narrow' @{ includeUsers = @('All') } $narrow), (Get-TestPolicy 'Risk' @{ includeUsers = @('All'); excludeUsers = @('admin1') } $Risk)
+            $row.Status | Should -Be 'Warning' -Because 'the narrow policy must not hide the administrator that the risk policy leaves out'
+            $row.CurrentValue | Should -BeLike 'Yes (1 policy: Risk). Covers 3 of 4 enabled member accounts. 1 administrator(s) not covered: Admin One. Not counted*'
+        }
+
+        It 'treats a list of every level as no condition' {
+            $all = @{ $Other = @('none', 'low', 'medium', 'high') }
+            $row = Get-AudienceResult -CheckId $CheckId -CaPolicy (Get-TestPolicy 'Risk' @{ includeUsers = @('All') } ($Risk + $all))
+            $row.Status | Should -Be 'Pass'
+            $only = @{ $(@($Risk.Keys)[0]) = @('none', 'low', 'medium', 'high') }
+            (Get-AudienceResult -CheckId $CheckId -CaPolicy (Get-TestPolicy 'Everyone' @{ includeUsers = @('All') } $only)).Status | Should -Be 'Fail'
+        }
+
+        It 'names what a counted policy leaves out' {
+            $conditions = $Risk + @{ applications = @{ includeApplications = @('All'); excludeApplications = @('app1') } }
+            $row = Get-AudienceResult -CheckId $CheckId -CaPolicy (Get-TestPolicy 'Risk' @{ includeUsers = @('All') } $conditions)
+            $row.Status | Should -Be 'Pass'
+            $row.CurrentValue | Should -BeLike '*Risk excludes 1 app(s)'
+        }
+
+        It 'passes when everyone but the emergency access account is covered' {
+            $row = Get-AudienceResult -CheckId $CheckId -CaPolicy (Get-TestPolicy 'Risk' @{ includeUsers = @('All'); excludeGroups = @('breakglass') } $Risk)
+            $row.Status | Should -Be 'Pass'
+            $row.CurrentValue | Should -Be 'Yes (1 policy: Risk). Covers 3 of 3 enabled member accounts, including every administrator; 1 emergency access account(s) left out'
+        }
+
+        It 'warns with the numbers when the policy targets a group, and names the administrators it misses' {
+            $row = Get-AudienceResult -CheckId $CheckId -CaPolicy (Get-TestPolicy 'Microsoft-managed: risk' @{ includeGroups = @('riskgroup') } $Risk)
+            $row.Status | Should -Be 'Warning'
+            $row.CurrentValue | Should -BeLike '*Covers 1 of 3 enabled member accounts. 1 administrator(s) not covered: Admin One'
+            ($row.Evidence | ConvertFrom-Json).NotCovered | Should -Be @('admin1@contoso.com', 'user2@contoso.com')
+        }
+
+        It 'is Unknown, not Pass, when <_> can not be read' -ForEach '*/users?*accountEnabled eq true*', '*groups/riskgroup/*' {
+            $row = Get-AudienceResult -CheckId $CheckId -DenyUri $_ -CaPolicy (Get-TestPolicy 'Risk' @{ includeGroups = @('riskgroup') } $Risk)
+            $row.Status | Should -Be 'Unknown'
+        }
+    }
+
+    Context 'CA-LOCKOUT-001' {
+        It '<Expected> when a block policy <Case>' -ForEach @(
+            @{ Case = 'excludes nobody'; Expected = 'Fail'; Users = @{ includeUsers = @('All') } }
+            @{ Case = 'excludes only a deleted account'; Expected = 'Fail'; Users = @{ includeUsers = @('All'); excludeUsers = @('gone') } }
+            @{ Case = 'excludes an ordinary account'; Expected = 'Warning'; Users = @{ includeUsers = @('All'); excludeUsers = @('user1') } }
+            @{ Case = 'excludes an emergency access account'; Expected = 'Pass'; Users = @{ includeUsers = @('All'); excludeUsers = @('bg1') } }
+            @{ Case = 'excludes a group with an emergency access account'; Expected = 'Pass'; Users = @{ includeUsers = @('All'); excludeGroups = @('breakglass') } }
+            @{ Case = 'targets selected users'; Expected = 'Pass'; Users = @{ includeUsers = @('user1') } }
+        ) {
+            $row = Get-AudienceResult -CheckId 'CA-LOCKOUT-001' -CaPolicy (Get-TestPolicy 'Allowed countries only' $Users @{ locations = @{ includeLocations = @('All'); excludeLocations = @('home') } } 'block')
+            $row.Status | Should -Be $Expected
+            if ($Expected -ne 'Pass') { $row.CurrentValue | Should -BeLike '*Allowed countries only*' }
+        }
+
+        It 'ignores a block policy limited to <Case>' -ForEach @(
+            @{ Case = 'legacy clients'; Conditions = @{ clientAppTypes = @('exchangeActiveSync', 'other') } }
+            @{ Case = 'device code flow'; Conditions = @{ authenticationFlows = @{ transferMethods = 'deviceCodeFlow' } } }
+            @{ Case = 'risky sign-ins'; Conditions = @{ signInRiskLevels = @('high') } }
+            @{ Case = 'named platforms'; Conditions = @{ platforms = @{ includePlatforms = @('linux') } } }
+        ) {
+            $row = Get-AudienceResult -CheckId 'CA-LOCKOUT-001' -CaPolicy (Get-TestPolicy 'Narrow' @{ includeUsers = @('All') } $Conditions 'block')
+            $row.Status | Should -Be 'Pass'
+        }
+
+        It 'is Unknown when the excluded group can not be read' {
+            $row = Get-AudienceResult -CheckId 'CA-LOCKOUT-001' -DenyUri '*groups/breakglass/*' -CaPolicy (Get-TestPolicy 'Allowed countries only' @{ includeUsers = @('All'); excludeGroups = @('breakglass') } @{} 'block')
+            $row.Status | Should -Be 'Unknown'
+        }
+
+        It 'does not read accounts when no policy needs them' {
+            $null = Get-AudienceResult -CheckId 'CA-LOCKOUT-001' -CaPolicy (Get-TestPolicy 'MFA' @{ includeUsers = @('All') })
+            Should -Invoke Invoke-MgGraphRequest -Times 0 -Exactly -ParameterFilter { $Uri -like '*accountEnabled eq true*' }
+        }
     }
 }

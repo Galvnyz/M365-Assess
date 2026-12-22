@@ -19,9 +19,15 @@ Describe 'Get-ExoSecurityConfig' {
         function Get-TransportConfig { }
         function Get-RoleAssignmentPolicy { }
         function Get-HostedConnectionFilterPolicy { }
-        function Get-TransportRule { }
+        function Get-TransportRule { [CmdletBinding()] param($ResultSize) }
         function Get-Mailbox { [CmdletBinding()] param($RecipientTypeDetails, $ResultSize, $Filter, $Identity) }
         function Get-InboundConnector { }
+        function Get-EXOMailbox { [CmdletBinding()] param($RecipientTypeDetails, $ResultSize, $Filter, $Properties) }
+        function Get-DistributionGroup { [CmdletBinding()] param($ResultSize) }
+        function Get-DynamicDistributionGroup { [CmdletBinding()] param($ResultSize) }
+        function Get-DistributionGroupMember { [CmdletBinding()] param($Identity, $ResultSize) }
+        function Get-DynamicDistributionGroupMember { [CmdletBinding()] param($Identity, $ResultSize) }
+        function Get-Recipient { [CmdletBinding()] param($Identity) }
         function Invoke-MgGraphRequest { param($Method, $Uri, $OutputType) }
 
         # Mock all Exchange Online cmdlets with realistic data
@@ -276,6 +282,140 @@ Describe 'Get-ExoSecurityConfig' {
             . "$PSScriptRoot/../../src/M365-Assess/Exchange-Online/Get-ExoSecurityConfig.ps1"
             $check = $settings | Where-Object { $_.CheckId -like 'EXO-AUDIT-003*' }
             $check.Limitations | Should -Be 'All 1 user mailboxes were checked.'
+        }
+    }
+
+    # Issue #1323: one outside message to an open all-staff list reaches everyone.
+    Context 'mailing lists open to outside senders (EXO-GROUPSENDER-001)' {
+        BeforeAll {
+            function Get-OpenListCheck {
+                param([object[]]$Static = @(), [object[]]$Dynamic = @(), [hashtable]$Size = @{})
+                $script:lists = $Static
+                $script:dynamicLists = $Dynamic
+                $script:listSizes = $Size
+                Mock Get-DistributionGroup { $script:lists }
+                Mock Get-DynamicDistributionGroup { $script:dynamicLists }
+                Mock Get-DistributionGroupMember { Get-FakeMember -Of $Identity }
+                Mock Get-DynamicDistributionGroupMember { Get-FakeMember -Of $Identity }
+                $null = . "$PSScriptRoot/../../src/M365-Assess/Exchange-Online/Get-ExoSecurityConfig.ps1"
+                $settings | Where-Object { $_.CheckId -like 'EXO-GROUPSENDER-001*' }
+            }
+            function Get-FakeMember {
+                param([string]$Of)
+                $size = [int]$script:listSizes[$Of]
+                if ($size -lt 0) { throw 'not found' }
+                for ($i = 0; $i -lt $size; $i++) { "member$i" }
+            }
+            function Get-FakeList {
+                param([string]$Name, [bool]$InsideOnly = $false, [bool]$Moderated = $false, [string[]]$AllowedSenders = @())
+                [PSCustomObject]@{
+                    DisplayName = $Name; PrimarySmtpAddress = "$($Name -replace ' ')@contoso.com"; RequireSenderAuthenticationEnabled = $InsideOnly
+                    ModerationEnabled = $Moderated; AcceptMessagesOnlyFromSendersOrMembers = $AllowedSenders
+                }
+            }
+        }
+
+        It 'passes and reads no members when every list is for inside senders' {
+            $check = Get-OpenListCheck -Static (Get-FakeList 'All Staff' -InsideOnly $true)
+            $check.Status | Should -Be 'Pass'
+            Should -Invoke Get-DistributionGroupMember -Times 0 -Exactly -Scope It
+        }
+
+        It 'fails on an all-staff list whatever its size, and names it first' {
+            $check = Get-OpenListCheck -Static (Get-FakeList 'Alpha Project'), (Get-FakeList 'All Staff') -Size @{ 'AllStaff@contoso.com' = 12; 'AlphaProject@contoso.com' = 3 }
+            $check.Status | Should -Be 'Fail'
+            $check.CurrentValue | Should -Be '2 mailing list(s) accept mail from outside senders, 1 of them large or for all staff: All Staff (12 members); Alpha Project (3 members)'
+        }
+
+        It 'fails on a large list, including a dynamic one' {
+            $check = Get-OpenListCheck -Dynamic (Get-FakeList 'Region West') -Size @{ 'RegionWest@contoso.com' = 50 }
+            $check.Status | Should -Be 'Fail'
+            $check.Evidence.OpenLists[0].Kind | Should -Be 'Dynamic distribution list'
+        }
+
+        It 'warns on small lists and points out finance ones' {
+            $check = Get-OpenListCheck -Static (Get-FakeList 'Accounts Payable') -Size @{ 'AccountsPayable@contoso.com' = 1 }
+            $check.Status | Should -Be 'Warning'
+            $check.CurrentValue | Should -Match 'Accounts Payable \(1 member, finance\)'
+        }
+
+        It 'does not read ordinary words as all-staff names' {
+            $check = Get-OpenListCheck -Static (Get-FakeList 'Staffing Requests'), (Get-FakeList 'Hall Users') -Size @{}
+            $check.Status | Should -Be 'Warning'
+            @($check.Evidence.Broad) | Should -BeNullOrEmpty
+        }
+
+        It 'leaves out lists that restrict senders, and reports moderated ones apart' {
+            $check = Get-OpenListCheck -Static (Get-FakeList 'Everyone' -AllowedSenders 'HR'), (Get-FakeList 'All Hands' -Moderated $true)
+            $check.Status | Should -Be 'Pass'
+            $check.CurrentValue | Should -Be 'No mailing list accepts mail from outside senders. 1 list(s) hold outside mail for approval'
+        }
+
+        It 'says when a list size could not be read' {
+            $check = Get-OpenListCheck -Static (Get-FakeList 'Partners') -Size @{ 'Partners@contoso.com' = -1 }
+            $check.Status | Should -Be 'Warning'
+            $check.CurrentValue | Should -Match 'Partners \(size not read\)'
+            $check.Limitations | Should -Match 'size of 1 list'
+        }
+
+        It 'gives no result when the lists cannot be read' {
+            Mock Get-DistributionGroup { throw 'access denied' }
+            Mock Get-DynamicDistributionGroup { }
+            . "$PSScriptRoot/../../src/M365-Assess/Exchange-Online/Get-ExoSecurityConfig.ps1" 3> $null
+            @($settings | Where-Object { $_.CheckId -like 'EXO-GROUPSENDER-001*' }).Count | Should -Be 0
+        }
+    }
+
+    # Issue #1327: business mail in a personal account is a finding even when the owner set it up.
+    Context 'mail forwarded to personal mail services (EXO-PERSONALMAIL-001)' {
+        BeforeAll {
+            function Get-PersonalForwardCheck {
+                param([object[]]$Boxes = @(), [object[]]$FlowRules = @())
+                $script:fakeBoxes = $Boxes
+                $script:fakeRules = $FlowRules
+                Mock Get-EXOMailbox { if ($Properties -contains 'ForwardingSmtpAddress') { $script:fakeBoxes } }
+                Mock Get-TransportRule { $script:fakeRules }
+                $null = . "$PSScriptRoot/../../src/M365-Assess/Exchange-Online/Get-ExoSecurityConfig.ps1" 3> $null
+                $settings | Where-Object { $_.CheckId -like 'EXO-PERSONALMAIL-001*' }
+            }
+            function Get-FakeBox {
+                param([string]$Upn, [string]$Smtp, [string]$Contact)
+                [PSCustomObject]@{ UserPrincipalName = $Upn; ForwardingSmtpAddress = $Smtp; ForwardingAddress = $Contact }
+            }
+            Mock Get-Recipient { [PSCustomObject]@{ ExternalEmailAddress = 'SMTP:owner@icloud.com'; PrimarySmtpAddress = 'contact@contoso.com' } }
+        }
+
+        It 'fails and names the mailbox, the mail flow rule and where the mail goes' {
+            $check = Get-PersonalForwardCheck -Boxes (Get-FakeBox 'ana@contoso.com' 'smtp:ana@gmail.com'), (Get-FakeBox 'ben@contoso.com' '' 'Ben home') -FlowRules (
+                [PSCustomObject]@{ Name = 'Copy to owner'; State = 'Enabled'; BlindCopyTo = 'owner@yahoo.com' })
+            $check.Status | Should -Be 'Fail'
+            $check.CurrentValue | Should -Be "3 forward(s) send mail to a personal mail service: Mailbox forwarding 'ana@contoso.com' to ana@gmail.com; Mailbox forwarding 'ben@contoso.com' to owner@icloud.com; Mail flow rule 'Copy to owner' to owner@yahoo.com"
+            @($check.Evidence.Forwards).Count | Should -Be 3
+        }
+
+        It 'passes for vendor forwards and disabled rules, and says that inbox rules are not included' {
+            $check = Get-PersonalForwardCheck -Boxes (Get-FakeBox 'ana@contoso.com' 'smtp:desk@vendor.example') -FlowRules (
+                [PSCustomObject]@{ Name = 'Old copy'; State = 'Disabled'; BlindCopyTo = 'owner@yahoo.com' })
+            $check.Status | Should -Be 'Pass'
+            $check.Limitations | Should -Match 'Inbox rules are not included'
+        }
+
+        It 'does not pass when a recipient could not be looked up' {
+            Mock Get-Recipient { throw 'not found' }
+            $check = Get-PersonalForwardCheck -Boxes (Get-FakeBox 'ben@contoso.com' '' 'Ben home')
+            $check.Status | Should -Be 'Unknown'
+            $check.Limitations | Should -Match '1 recipient\(s\) could not be looked up'
+        }
+
+        It 'keeps a finding when another recipient could not be looked up' {
+            Mock Get-Recipient { throw 'not found' }
+            (Get-PersonalForwardCheck -Boxes (Get-FakeBox 'ana@contoso.com' 'smtp:ana@gmail.com'), (Get-FakeBox 'ben@contoso.com' '' 'Ben home')).Status | Should -Be 'Fail'
+        }
+
+        It 'gives no result when mail flow rules cannot be read' {
+            Mock Get-TransportRule { throw 'access denied' }
+            $null = . "$PSScriptRoot/../../src/M365-Assess/Exchange-Online/Get-ExoSecurityConfig.ps1" 3> $null
+            @($settings | Where-Object { $_.CheckId -like 'EXO-PERSONALMAIL-001*' }).Count | Should -Be 0
         }
     }
 

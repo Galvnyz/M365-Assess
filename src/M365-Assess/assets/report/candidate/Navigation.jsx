@@ -23,8 +23,8 @@ function reportSections(model) {
   const {data, findings, decisions} = model;
   const usable = src => src?.readable && src.rowCount > 0 &&
     (src.canAttach || ReportAssessment.tableFor(model, src).rows?.length);
-  const inventory = inventoryDatasets.map(set => ({set, src:ReportInventory.source(model, set.file)}))
-    .filter(({src}) => usable(src));
+  const inventory = inventoryDatasets.map(set => ({set, src:(set.files || [set.file]).map(file => ReportInventory.source(model, file)).find(usable)}))
+    .filter(({set, src}) => src && (!set.joined || ReportOutside.build(model).length));
   const spo = SharePointReview.sources(model).filter(({src, error}) => !error && usable(src));
   const spoChanges = spo.some(({src}) => src.fileName === SharePointReview.names[2]);
   const {src, policies} = CaAnalysis.inventory(model);

@@ -150,6 +150,7 @@ function Get-ReportSectionData {
         'score'            = & $loadCsv '16-Secure-Score.csv'
         'dns'              = @($dnsCsvRaw | Where-Object { $_.Domain -notmatch '\.onmicrosoft\.com$' })
         'mailbox-summary'  = & $loadCsv '09-Mailbox-Summary.csv'
+        'mailboxes'        = & $loadCsv '28-Mailbox-Inventory.csv'
         'mailflow'         = & $loadCsv '10-Mail-Flow.csv'
         'device-summary'   = & $loadCsv '13-Device-Summary.csv'
         'trend-snapshots'  = & {

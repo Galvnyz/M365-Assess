@@ -69,6 +69,20 @@ function Test-GraphNotFoundError {
     return ("$ErrorRecord" -match '\b404\b|Request_ResourceNotFound|ResourceNotFound|\bNot ?Found\b')
 }
 
+# Names of assigned roles that Graph leaves out of its role list, such as AdHoc License
+# Administrator. A direct read returns them. A role that can't be read keeps its ID.
+function Get-UnlistedRoleName {
+    [CmdletBinding()]
+    [OutputType([hashtable])]
+    param([hashtable]$Known, [string[]]$RoleId)
+    $names = @{}
+    foreach ($id in @($RoleId | Where-Object { $_ -and -not $Known[$_] } | Select-Object -Unique)) {
+        try { $names[$id] = [string](Invoke-SafeGraphRequest -Method GET -Uri "/v1.0/roleManagement/directory/roleDefinitions/$([uri]::EscapeDataString($id))?`$select=id,displayName" -ErrorAction Stop)['displayName'] }
+        catch { Write-Verbose "No name for directory role ${id}: $_" }
+    }
+    $names
+}
+
 # Text to add to a result when groups from another tenant also hold the role (#1290).
 function Get-ExternalRoleGroupNote {
     [CmdletBinding()]

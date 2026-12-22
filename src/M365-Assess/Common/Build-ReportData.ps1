@@ -335,7 +335,20 @@ function Build-ReportDataJson {
     # 3. Compute mfaStats
     # ------------------------------------------------------------------
     $mfaAllRows = @(if ($SectionData.ContainsKey('mfa')) { @($SectionData['mfa']) } else { @() })
-    # Accounts that cannot complete MFA (directory sync, disabled if Graph returns them)
+    # Entra can't tell a Bookings scheduling mailbox from a person. The mailbox inventory,
+    # when the run has one, can (#1318). Rows are copied so the caller's data stays as collected.
+    $bookings = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    foreach ($mailbox in @(if ($SectionData.ContainsKey('mailboxes')) { $SectionData['mailboxes'] })) {
+        if ($mailbox.RecipientTypeDetails -ne 'SchedulingMailbox') { continue }
+        foreach ($name in $mailbox.UserPrincipalName, $mailbox.PrimarySmtpAddress) { if ($name) { [void]$bookings.Add([string]$name) } }
+    }
+    if ($bookings.Count) {
+        $mfaAllRows = @($mfaAllRows | ForEach-Object {
+            if ($_.MfaScope -eq 'Excluded' -or -not $bookings.Contains([string]$_.UserPrincipalName)) { return $_ }
+            $_ | Select-Object -Property *, @{ Name = 'MfaScope'; Expression = { 'Excluded' } }, @{ Name = 'MfaScopeReason'; Expression = { 'Bookings scheduling mailbox' } } -ExcludeProperty MfaScope, MfaScopeReason
+        })
+    }
+    # Accounts that cannot complete MFA (directory sync, Exchange system mailboxes, disabled if Graph returns them)
     # stay in the CSV but are left out of every coverage figure. Rows from older runs carry no MfaScope
     # column and count as in scope.
     $mfaExcludedRows = @($mfaAllRows | Where-Object { $_.MfaScope -eq 'Excluded' })
@@ -578,7 +591,7 @@ function Build-ReportDataJson {
         licenses       = @($licenseRows  | Select-Object License, Assigned, Total)
         dns            = @($dnsRows      | Select-Object Domain, SPF, DMARC, DMARCPolicy, DKIM, DKIMStatus)
         ca             = @($caRows       | Select-Object DisplayName, State)
-        'admin-roles'  = @($adminRoleRows | Select-Object RoleName, MemberDisplayName)
+        'admin-roles'  = @($adminRoleRows | Where-Object { $_.AssignmentType -ne 'Eligible' } | Select-Object RoleName, MemberDisplayName)
         summary        = @($findings | Group-Object -Property Section | ForEach-Object { [ordered]@{ Section = $_.Name; Items = $_.Count } })
         whiteLabel     = [bool]$WhiteLabel
         xlsxFileName   = $XlsxFileName

@@ -206,6 +206,7 @@ Describe 'Get-MfaReport - MFA scope' {
                 New-RegistrationDetail 'u-sync' 'adsync@contoso.com'
                 New-RegistrationDetail 'u-legacy-sync' 'Sync_SERVER01_abc123@contoso.onmicrosoft.com'
                 New-RegistrationDetail 'u-guest' 'guest_fabrikam.com#EXT#@contoso.onmicrosoft.com'
+                New-RegistrationDetail 'u-health' 'HealthMailbox0a1b2c3d4e5f60718293a4b5c6d7e8f9@contoso.com'
             )
         }
     }
@@ -228,7 +229,7 @@ Describe 'Get-MfaReport - MFA scope' {
         }
 
         It 'Keeps every record in the report' {
-            $result.Count | Should -Be 5
+            $result.Count | Should -Be 6
         }
 
         It 'Excludes disabled accounts' {
@@ -247,6 +248,12 @@ Describe 'Get-MfaReport - MFA scope' {
             $row = $result | Where-Object { $_.UserPrincipalName -like 'Sync_*' }
             $row.MfaScope | Should -Be 'Excluded'
             $row.MfaScopeReason | Should -Be 'Directory sync account'
+        }
+
+        It 'Excludes Exchange health mailboxes (#1318)' {
+            $row = $result | Where-Object { $_.UserPrincipalName -like 'HealthMailbox*' }
+            $row.MfaScope | Should -Be 'Excluded'
+            $row.MfaScopeReason | Should -Be 'Exchange health mailbox'
         }
 
         It 'Keeps enabled members and guests in scope' {

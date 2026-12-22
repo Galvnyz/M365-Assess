@@ -311,6 +311,11 @@ Describe 'Get-EntAppSecurityConfig - ENTRA-ENTAPP-003 first-party classification
         $check.CurrentValue | Should -Not -Match 'Modern Workplace Management'
     }
 
+    It 'names the app by ID in Evidence so the report can open its inventory row (#1319)' {
+        $check = $settings | Where-Object { $_.Setting -eq 'Foreign Apps with Tier 0 Permissions (GA Escalation)' }
+        @($check.Evidence.AppIds) | Should -Be @('third-app-001')
+    }
+
     It 'still reports the first-party app separately in Evidence' {
         $check = $settings | Where-Object { $_.Setting -eq 'Foreign Apps with Tier 0 Permissions (GA Escalation)' }
         ($check.Evidence.MicrosoftFirstParty -join '; ') | Should -Match 'Modern Workplace Management'
@@ -524,6 +529,7 @@ Describe 'Get-EntAppSecurityConfig - ENTRA-ENTAPP-005 excludes the assessment ap
         $check.CurrentValue | Should -Match 'Assessment app running this scan: Assessor - M365 Security Assessment \(2 role\(s\)\)'
         @($check.Evidence.AssessmentApp).Count | Should -Be 1
         $check.Evidence.Count | Should -Be 0
+        @($check.Evidence.AppIds) | Should -BeNullOrEmpty
     }
 
     AfterAll {

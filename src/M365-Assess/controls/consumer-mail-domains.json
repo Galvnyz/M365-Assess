@@ -1,0 +1,27 @@
+{
+  "description": "Mail services that people sign up for themselves. Mail sent there leaves the organization's control. A provider in 'families' matches under every country ending, for example yahoo.co.uk.",
+  "families": [
+    "yahoo",
+    "hotmail"
+  ],
+  "domains": [
+    "126.com", "163.com", "aim.com", "alice.it", "aol.com", "att.net", "bell.net", "bellsouth.net",
+    "bigpond.com", "bigpond.net.au", "bk.ru", "bluewin.ch", "blueyonder.co.uk", "bol.com.br", "btinternet.com", "btopenworld.com",
+    "centurylink.net", "charter.net", "comcast.net", "cox.net", "daum.net", "earthlink.net", "email.com", "fastmail.com",
+    "fastmail.fm", "foxmail.com", "free.fr", "freenet.de", "frontier.com", "frontiernet.net", "gmail.com", "gmx.at",
+    "gmx.ch", "gmx.co.uk", "gmx.com", "gmx.de", "gmx.fr", "gmx.net", "gmx.us", "googlemail.com",
+    "hanmail.net", "hey.com", "home.nl", "hushmail.com", "icloud.com", "ig.com.br", "iinet.net.au", "inbox.ru",
+    "interia.pl", "juno.com", "kpnmail.nl", "laposte.net", "libero.it", "list.ru", "live.ca", "live.co.uk",
+    "live.com", "live.com.au", "live.com.mx", "live.de", "live.fr", "live.it", "live.nl", "mac.com",
+    "mail.com", "mail.ru", "mailbox.org", "me.com", "msn.com", "naver.com", "netzero.net", "ntlworld.com",
+    "o2.pl", "onet.pl", "optonline.net", "optusnet.com.au", "orange.fr", "outlook.com", "outlook.com.au", "outlook.com.br",
+    "outlook.de", "outlook.es", "outlook.fr", "outlook.ie", "outlook.it", "outlook.jp", "planet.nl", "pm.me",
+    "posteo.de", "proton.me", "protonmail.ch", "protonmail.com", "q.com", "qq.com", "rambler.ru", "rediffmail.com",
+    "roadrunner.com", "rocketmail.com", "rogers.com", "rr.com", "sbcglobal.net", "seznam.cz", "sfr.fr", "shaw.ca",
+    "sina.com", "sky.com", "skynet.be", "sohu.com", "spectrum.net", "sympatico.ca", "t-online.de", "talktalk.net",
+    "telefonica.net", "telenet.be", "telus.net", "terra.com.br", "terra.es", "tin.it", "tiscali.it", "tuta.com",
+    "tuta.io", "tutamail.com", "tutanota.com", "tutanota.de", "ukr.net", "uol.com.br", "usa.com", "verizon.net",
+    "videotron.ca", "virgilio.it", "virginmedia.com", "wanadoo.fr", "web.de", "windstream.net", "wp.pl", "xfinity.com",
+    "xtra.co.nz", "ya.ru", "yandex.com", "yandex.ru", "yeah.net", "ymail.com", "ziggo.nl", "zohomail.com"
+  ]
+}

@@ -20,6 +20,8 @@ Describe 'Get-MailboxInventory' {
                 [PSCustomObject]@{
                     DisplayName                     = 'Alice Smith'
                     PrimarySmtpAddress              = 'alice@contoso.com'
+                    UserPrincipalName               = 'alice.smith@contoso.com'
+                    ExternalDirectoryObjectId       = '11111111-0000-0000-0000-000000000001'
                     RecipientTypeDetails            = 'UserMailbox'
                     WhenCreated                     = [datetime]'2023-01-15'
                     ForwardingAddress               = $null
@@ -94,6 +96,8 @@ Describe 'Get-MailboxInventory' {
         $alice = $script:results | Where-Object { $_.PrimarySmtpAddress -eq 'alice@contoso.com' }
         $alice | Should -Not -BeNullOrEmpty
         $alice.DisplayName | Should -Be 'Alice Smith'
+        $alice.UserPrincipalName | Should -Be 'alice.smith@contoso.com'
+        $alice.ObjectId | Should -Be '11111111-0000-0000-0000-000000000001'
     }
 
     It 'Correctly maps RecipientTypeDetails' {

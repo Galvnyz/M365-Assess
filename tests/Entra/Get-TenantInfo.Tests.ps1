@@ -17,6 +17,8 @@ Describe 'Get-TenantInfo' {
                     DisplayName     = 'Contoso Corporation'
                     Id              = '00000000-0000-0000-0000-000000000001'
                     CreatedDateTime = '2020-01-01T00:00:00Z'
+                    TechnicalNotificationMails = @('it@contoso.com', 'alerts@fabrikam.com')
+                    SecurityComplianceNotificationMails = @()
                 }
             )
         }
@@ -74,6 +76,12 @@ Describe 'Get-TenantInfo' {
     It 'Identifies the default domain correctly' {
         $first = $result | Select-Object -First 1
         $first.DefaultDomain | Should -Be 'contoso.com'
+    }
+
+    It 'lists who receives notices about the tenant (#1321)' {
+        $first = $result | Select-Object -First 1
+        $first.TechnicalNotificationMails | Should -Be 'it@contoso.com; alerts@fabrikam.com'
+        $first.SecurityNotificationMails | Should -BeNullOrEmpty
     }
 
     It 'Reports security defaults status' {

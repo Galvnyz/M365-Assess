@@ -187,6 +187,7 @@ try {
                 Category         = 'Outbound Spam'
                 Setting          = "BCC on Suspicious Outbound ($policyLabel)"
                 CurrentValue     = "$bccNotify"
+                Evidence         = [PSCustomObject]@{ Policy = $policyLabel; Recipients = @($policy.BccSuspiciousOutboundAdditionalRecipients | Where-Object { $_ } | ForEach-Object { [string]$_ }) }
                 RecommendedValue = 'True'
                 Status           = if ($bccNotify) { 'Pass' } else { 'Warning' }
                 CheckId          = 'DEFENDER-OUTBOUND-001'
@@ -201,6 +202,7 @@ try {
                 Category         = 'Outbound Spam'
                 Setting          = "Notify Admins of Outbound Spam ($policyLabel)"
                 CurrentValue     = "$notifySpam"
+                Evidence         = [PSCustomObject]@{ Policy = $policyLabel; Recipients = @($policy.NotifyOutboundSpamRecipients | Where-Object { $_ } | ForEach-Object { [string]$_ }) }
                 RecommendedValue = 'True'
                 Status           = if ($notifySpam) { 'Pass' } else { 'Warning' }
                 CheckId          = 'DEFENDER-OUTBOUND-001'
@@ -230,6 +232,12 @@ try {
                 -not ($antiSpamAssignments[[string]$policy.Name] -and $antiSpamAssignments[[string]$policy.Name].Enabled)) { continue }
             $policyLabel = Get-DefenderPolicyLabel -Policy $policy -Assignments $antiSpamAssignments
             $allowedDomains = @($policy.AllowedSenderDomains)
+            # The report ties each allowed address and domain to the outside party behind it (#1321).
+            $allowEvidence = [PSCustomObject]@{
+                Policy  = $policyLabel
+                Domains = @($allowedDomains | Where-Object { $_ } | ForEach-Object { if ($_.Domain) { [string]$_.Domain } else { [string]$_ } })
+                Senders = @($policy.AllowedSenders | Where-Object { $_ } | ForEach-Object { if ($_.Sender.Address) { [string]$_.Sender.Address } else { [string]$_ } })
+            }
 
             if ($allowedDomains.Count -eq 0) {
                 $settingParams = @{
@@ -239,6 +247,7 @@ try {
                     RecommendedValue = 'No allowed domains'
                     Status           = 'Pass'
                     CheckId          = 'DEFENDER-ANTISPAM-002'
+                    Evidence         = $allowEvidence
                     Remediation      = 'No action needed.'
                 }
                 Add-Setting @settingParams
@@ -253,6 +262,7 @@ try {
                     RecommendedValue = 'No allowed domains'
                     Status           = 'Fail'
                     CheckId          = 'DEFENDER-ANTISPAM-002'
+                    Evidence         = $allowEvidence
                     Remediation      = "Remove allowed sender domains: Set-HostedContentFilterPolicy -Identity '$policyLabel' -AllowedSenderDomains @{}. Security admin center > Anti-spam > Inbound policy > Allowed senders and domains > Remove all entries."
                 }
                 Add-Setting @settingParams

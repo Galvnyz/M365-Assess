@@ -109,7 +109,9 @@ function ConvertTo-ActivityRow {
     )
 
     $row = [ordered]@{ RecordType = $RecordType; Activity = $Activity }
-    foreach ($name in 'OutsideParty', 'Account', 'Item', 'Events', 'Delivered', 'NotDelivered', 'Opened', 'Downloaded', 'Files', 'FirstSeen', 'LastSeen', 'State', 'Days', 'Detail') {
+    # Only the personal mail services are named. Whether a domain is a known partner is for the reader to judge.
+    if ("$($Value.OutsideParty)" -match '@') { $Value.PartyType = if ((Get-MailDestinationType -Address $Value.OutsideParty) -eq 'Personal mail') { 'Personal mail' } else { 'Other organization' } }
+    foreach ($name in 'OutsideParty', 'PartyType', 'Account', 'Item', 'Events', 'Delivered', 'NotDelivered', 'Opened', 'Downloaded', 'Files', 'FirstSeen', 'LastSeen', 'State', 'Days', 'Detail') {
         $cell = $Value[$name]
         $row[$name] = if ($cell -is [datetime]) { $cell.ToString('yyyy-MM-ddTHH:mm:ssZ', [System.Globalization.CultureInfo]::InvariantCulture) } else { $cell }
     }

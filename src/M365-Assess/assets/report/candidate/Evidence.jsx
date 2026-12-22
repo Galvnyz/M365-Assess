@@ -75,7 +75,7 @@ const ReportEvidence = (() => {
       : []);
   }
   function related(sources) {
-    const roles = records(sources, '04-Admin-Roles.csv').filter(r => r.data.RoleName === 'Global Administrator');
+    const roles = records(sources, '04-Admin-Roles.csv').filter(r => r.data.RoleName === 'Global Administrator' && r.data.AssignmentType !== 'Eligible');
     const mfa = records(sources, '03-MFA-Report.csv');
     const id = r => normalize(r.data.MemberId || r.data.UserId || r.data.ObjectId || r.data.Id);
     const upn = r => normalize(r.data.UserPrincipalName || r.data.MemberUPN);
@@ -121,7 +121,16 @@ const ReportEvidence = (() => {
     return {observed, expected, fields, raw: decode(e.raw), grants: grants(row, observed),
       list: verified ? {heading: list[1], items} : null};
   }
-  return {details, grants, text, present, related, caReview, notCollected};
+  // The inventory records of the apps an app check names. Matched on application ID, never on the name.
+  function apps(row, model) {
+    if (typeof ReportInventory === 'undefined' || !/^ENTRA-ENTAPP-/.test(row.checkId)) return null;
+    const ids = new Set([].concat(decode(row.evidence?.raw)?.AppIds || []).map(normalize).filter(Boolean));
+    if (!ids.size) return null;
+    const rows = ReportInventory.records(model, ReportInventory.source(model, '06b-Enterprise-Apps.csv')).rows || [];
+    const ordinals = rows.filter(r => ids.has(normalize(r.AppId))).map(r => r.$ordinal);
+    return ordinals.length ? {tab:'enterprise-apps', focus:{ordinals, title:row.setting, from:'From a finding'}} : null;
+  }
+  return {details, grants, text, present, related, caReview, notCollected, apps};
 })();
 
 function CaExclusionEvidence({review,model,navigate}) {
@@ -177,6 +186,7 @@ function EvidencePairs({pairs}) {
 function RecordedEvidence({row, model, navigate, route, copyText}) {
   const {observed, expected, fields, raw, grants, list} = ReportEvidence.details(row);
   const review = ReportEvidence.caReview(row);
+  const apps = useMemo(() => ReportEvidence.apps(row, model), [row, model]);
   const admin = /^ENTRA-ADMIN-004(?:\.\d+)?$/.test(row.checkId);
   const related = useMemo(() => {
     if (!admin) return [];
@@ -201,6 +211,8 @@ function RecordedEvidence({row, model, navigate, route, copyText}) {
         : 'The collector checks service principals owned by the tenant, excluding managed identities. It resolves app role assignments and compares them with the Tier 0 permission list.'}</p>
       <small>Check design from {admin ? 'EntraAdminRoleChecks.ps1' : 'Get-EntAppSecurityConfig.ps1'} at 95c3f19. This run omitted the source and method.</small>
     </section>}
+    {apps && <section><h3>Apps in this result</h3><button type="button" className="shell-link" onClick={() => navigate('inventory', apps)}>
+      Show {apps.focus.ordinals.length === 1 ? 'this app' : 'these ' + apps.focus.ordinals.length + ' apps'} in Inventory →</button></section>}
     {source && <section><h3>Source record</h3><button type="button" className="shell-link" onClick={() => go(source)}>
       {source.fileName} · record {source.ordinal} →</button></section>}
     {!!related.length && <details open={!!route.showRelated}
