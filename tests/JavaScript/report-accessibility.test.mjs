@@ -6,7 +6,7 @@ test('N05 · navigation names each focused landmark and search announces the cur
   const {doc,get,wait,win} = await candidate(t);
   const links = [...doc.querySelectorAll('nav a')];
   assert.deepEqual(links.map(link => link.textContent),
-    ['Briefing','Actions','Findings','Conditional Access','Compliance','Details']);
+    ['Briefing','Findings','Conditional Access','Compliance']);
   for (const link of links) {
     link.focus();
     link.click();
@@ -14,6 +14,10 @@ test('N05 · navigation names each focused landmark and search announces the cur
     assert.equal(link.getAttribute('aria-current'),'page');
     assert.equal(get('main').getAttribute('aria-label'),link.textContent);
   }
+  const details = get('.shell-tools [aria-label=Details]');
+  details.click();
+  await wait(() => details.getAttribute('aria-current') === 'page');
+  assert.equal(get('nav [aria-current]'),null);
   get('[aria-label="Search the report"]').click();
   await wait(() => get('dialog input'));
   const search = get('dialog input');

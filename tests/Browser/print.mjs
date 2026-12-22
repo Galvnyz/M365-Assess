@@ -84,7 +84,7 @@ try {
 
     const views = await page.locator('nav a[href^="#"]').evaluateAll(links => links.map(link => link.getAttribute('href')));
     const printed = {};
-    await Promise.all([...new Set(views)].map(async view => {
+    await Promise.all([...new Set([...views, '#actions', '#assessment'])].map(async view => {
       const tab = await open(report + view);
       const count = () => tab.locator('main tbody tr').count();
       const before = await count();

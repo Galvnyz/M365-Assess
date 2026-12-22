@@ -2,32 +2,44 @@
 // rest with what would add them, so a reader never looks for a missing tab.
 const guidePages = {
   briefing: ['See what to fix first, the pass rates and what was collected.'],
-  actions: ['Plan remediation by Now, Next and Later, and record decisions.', 'check results'],
   explore: ['Search and filter every check, then open one for its evidence, fix and framework mappings.', 'check results'],
+  actions: ['Plan remediation by Now, Next and Later, and record decisions.', 'check results'],
   'conditional-access': ['Compare policy coverage, trace exclusions and simulate a policy change.', 'Conditional Access policy data'],
   sharepoint: ['Investigate broad access and prepare site owner tasks.', 'SharePoint review data'],
-  inventory: ['Browse users, groups, devices, mailboxes and apps, and review accounts and outside access.', 'the Inventory section'],
+  inventory: ['Browse users, groups, devices, mailboxes and apps, and review accounts.', 'the Inventory section'],
+  'outside-access': ['See who outside your organization has a way in, and whether it is still used.'],
   compliance: ['Review gaps against CIS, NIST, SOC 2 and other standards, and compare Intune policies with device baselines.', 'framework mappings'],
   changes: ['Compare results with an earlier baseline.', 'an earlier baseline'],
   assessment: ['Check collection gaps, permissions, source tables and run details.'],
 };
 const guideSteps = [
   {title:'Check the scope', link:'See what was collected', view:'assessment', state:{tab:'collection'},
-    text:'See which sections ran, which have gaps and which were left out. A missing result is not a pass.'},
+    text:<>See which sections ran, which have gaps and which were left out. A missing result is not a pass. The clipboard icon beside <b>Export</b> opens these details from any page.</>},
   {title:'Pick a priority', link:'Open the Briefing', view:'briefing', needs:'explore',
     text:<>Read <b>Top priority</b>, then expand a group under <b>Where to start</b> to see its checks.</>},
   {title:'Verify the evidence', link:'Browse findings', view:'explore',
     text:<>Open a finding to compare the current and recommended settings. Its <b>Evidence</b> tab shows what was observed.</>},
-  {title:'Plan the fix', link:'Open the action plan', view:'actions',
-    text:'Assign owners, record tickets and adjust the timing.'},
+  {title:'Plan the fix', link:'Open the action plan', view:'actions', needs:'explore',
+    text:<>On <b>Findings</b>, open the <b>Actions</b> tab to assign owners, record tickets and adjust the timing.</>},
   {title:'Save your work',
     text:<>Choose <b>Export</b>, then <b>Save working copy</b>. Your plan and decisions are lost when you close the report unless you save a copy. Use <b>Executive summary</b> for one page without the individual findings.</>},
 ];
+
+// Where a page sits when it is not an entry of its own in the menu.
+function guidePlace(sections, id) {
+  if (id === 'assessment') return 'Icon beside Export';
+  if (id === 'actions' && sections.pages.explore) return 'Tab on ' + pageLabels.explore;
+  const group = reportMenu(sections).find(entry => entry.items?.some(item => item.view === id));
+  return group && group.label + ' menu';
+}
 
 function ReportGuide({navigate, sections}) {
   const {pages} = sections;
   const listed = Object.entries(pageLabels).filter(([id]) => guidePages[id]);
   const missing = listed.filter(([id]) => !pages[id]);
+  // Outside access is a tab on Inventory, but the menu lists it by name.
+  const present = listed.filter(([id]) => pages[id]).flatMap(([view, label]) =>
+    [{view, label}, ...tenantItems(sections).filter(item => item.view === view && item.tab)]);
   const steps = guideSteps.filter(step => [step.needs, step.view].every(id => !id || pages[id]));
   return <section className="guide" aria-label="Report guide">
     <div>
@@ -45,9 +57,10 @@ function ReportGuide({navigate, sections}) {
     <div className="guide-reference">
       <section aria-labelledby="guide-pages">
         <h2 id="guide-pages">What each page is for</h2>
-        <dl>{listed.filter(([id]) => pages[id]).map(([id, label]) => <div key={id}>
-          <dt><button className="shell-link" onClick={() => navigate(id)}>{label}</button></dt>
-          <dd>{guidePages[id][0]}</dd>
+        <dl>{present.map(({view, tab, label}) => <div key={label}>
+          <dt><button className="shell-link" onClick={() => navigate(view, tab && {tab})}>{label}</button>
+            {guidePlace(sections, view) && <small>{guidePlace(sections, view)}</small>}</dt>
+          <dd>{guidePages[tab || view][0]}</dd>
         </div>)}</dl>
         {missing.length > 0 && <p className="guide-missing"><strong>Not in this report:</strong>{' '}
           {missing.map(([id, label]) => label + ' (needs ' + guidePages[id][1] + ')').join(', ')}.</p>}

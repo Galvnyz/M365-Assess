@@ -63,10 +63,10 @@ Explore the [interactive sample report](https://galvnyz.com/tools/m365-assess/sa
 
 ### Where to start
 
-1. **Check the scope.** On the **Briefing**, **What was collected** lists the sections that ran, have gaps or were left out. Open **Details** to see why something is missing.
+1. **Check the scope.** On the **Briefing**, **What was collected** lists the sections that ran, have gaps or were left out. Open **Details**, the clipboard icon beside **Export**, to see why something is missing.
 2. **Pick a priority.** Read **Top priority**, then expand a group under **Where to start** to see its checks.
 3. **Verify the evidence.** Open a finding to compare the current and recommended settings. Its **Evidence** tab shows what was observed.
-4. **Plan the fix.** In **Actions**, assign owners, record tickets and adjust the timing.
+4. **Plan the fix.** In **Findings → Actions**, assign owners, record tickets and adjust the timing.
 5. **Save your work.** Choose **Export → Save working copy** to keep your plan and decisions. Use **Executive summary** for one page without the individual findings.
 
 ### What each page is for
@@ -74,14 +74,17 @@ Explore the [interactive sample report](https://galvnyz.com/tools/m365-assess/sa
 | Page | Use it to |
 | --- | --- |
 | **Briefing** | See the pass rates, what was collected and what to fix first. |
-| **Actions** | Plan remediation by **Now**, **Next** and **Later**, and record decisions. |
 | **Findings** | Search and filter every check, then open one for its evidence, fix and framework mappings. |
-| **Conditional Access** | Compare policy coverage, trace exclusions and simulate a policy change. |
-| **SharePoint** | Investigate broad access and prepare site owner tasks. This page appears when a run includes [SharePoint review data](docs/user/SHAREPOINT-REVIEW.md). |
-| **Inventory** | Browse users, groups, devices, mailboxes and apps, and review accounts and outside access. Most tabs need the optional Inventory section. |
+| **Findings → Actions** | Plan remediation by **Now**, **Next** and **Later**, and record decisions. |
+| **Tenant → Conditional Access** | Compare policy coverage, trace exclusions and simulate a policy change. |
+| **Tenant → SharePoint** | Investigate broad access and prepare site owner tasks. This page appears when a run includes [SharePoint review data](docs/user/SHAREPOINT-REVIEW.md). |
+| **Tenant → Inventory** | Browse users, groups, devices, mailboxes and apps, and review accounts. Most tabs need the optional Inventory section. |
+| **Tenant → Outside access** | See who outside your organization has a way in, and whether it is still used. |
 | **Compliance** | Review gaps against CIS, NIST, SOC 2 and other standards, and compare Intune policies with device baselines. The [compliance guide](https://github.com/Galvnyz/M365-Assess/wiki/Compliance-Frameworks) explains coverage and the Excel matrix. |
 | **Changes** | Compare results with an earlier baseline. |
-| **Details** | Check collection gaps, permissions, source tables and run details. |
+| **Details** | Check collection gaps, permissions, source tables and run details. Opens from the clipboard icon beside **Export**. |
+
+A run that collected only one of the **Tenant** pages shows that page in the menu instead.
 
 Select **How to use** in the report header for the same guidance while you work. The [report guide](docs/user/REPORT-MIGRATION.md) covers each page in depth, including how the Briefing ranks priorities.
 

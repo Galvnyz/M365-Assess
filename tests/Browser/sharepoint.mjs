@@ -78,7 +78,10 @@ async function inspect(browser, pass, mode) {
     await page.goto(url);
     await page.addScriptTag({content:axe});
     const nav = page.getByRole('navigation',{name:'Report navigation'});
-    const tab = nav.getByRole('link',{name:'SharePoint',exact:true});
+    // SharePoint is in the Tenant menu when the run has other pages about the tenant.
+    const menu = nav.getByRole('button',{name:'Tenant',exact:true});
+    if (await menu.count()) await menu.press('Enter');
+    const tab = nav.locator('a[href="#sharepoint"]');
     await tab.press('Enter');
     await visible(page.getByRole('heading',{name:'SharePoint Online',exact:true}));
     assert.equal(await tab.getAttribute('aria-current'),'page');

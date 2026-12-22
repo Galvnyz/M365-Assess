@@ -67,7 +67,7 @@ summary { cursor: pointer; min-height: 26px; font-weight: 610 }
 }
 .btn, .shell-link, .icon-button { font-weight: 600; font-size: .91rem; text-decoration: none }
 .primary { background: var(--accent); color: var(--on-accent); border-color: var(--accent) }
-.icon-button { min-width: 38px; border: none; padding: 7px; background: transparent }
+.icon-button { display: inline-flex; align-items: center; justify-content: center; min-width: 38px; border: none; padding: 7px; background: transparent }
 .btn:not(.primary):not(:disabled):hover, .icon-button:hover { background: var(--soft); color: var(--accent) }
 .primary:hover { filter: brightness(1.08) }
 .shell-link { color: var(--accent); min-height: 32px }
@@ -114,16 +114,29 @@ summary { cursor: pointer; min-height: 26px; font-weight: 610 }
 .shell-tools { gap: 7px }
 kbd { background: var(--soft); padding: 2px 5px; border-radius: 4px; font-size: .73rem }
 .nav-layout :is(nav, .shell-tools) { overflow-wrap: normal }
-.nav-layout nav { gap: clamp(12px, 1.9vw, 28px); align-self: stretch }
-.nav-layout nav a {
+.nav-layout nav { gap: clamp(12px, 2.4vw, 38px); align-self: stretch; position: relative }
+.nav-layout nav > a, .nav-menu > button {
   color: var(--sub); font-size: .91rem; font-weight: 600; text-decoration: none;
   padding: 7px 0; display: flex; align-items: center; height: 100%; position: relative;
 }
-.nav-layout nav a:hover, .nav-layout nav a[aria-current] { color: var(--accent) }
-.nav-layout nav a[aria-current]::after {
+.nav-layout nav :is(a, button):hover, .nav-layout nav [aria-current], .shell-tools [aria-current] { color: var(--accent) }
+.shell-tools [aria-current] { background: var(--highlight) }
+.nav-layout nav > a[aria-current]::after, .nav-menu > [aria-current]::after {
   content: ""; position: absolute; inset: auto 0 -1px; height: 3px;
   background: currentColor; border-radius: 2px 2px 0 0;
 }
+.nav-menu { position: relative; align-self: stretch }
+.nav-menu > button { gap: 5px }
+.nav-menu > [aria-expanded=true] svg { rotate: 180deg }
+.nav-menu ul {
+  position: absolute; z-index: 3; top: calc(100% + 4px); inset-inline-start: -14px; width: 21rem;
+  margin: 0; padding: 6px; list-style: none; white-space: normal; background: var(--panel);
+  border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 12px 32px rgb(0 0 0 / .18);
+}
+.nav-menu li a { display: grid; gap: 1px; padding: 9px 12px; border-radius: 8px; color: var(--ink); text-decoration: none }
+.nav-menu li a:hover { background: var(--soft) }
+.nav-menu li a[aria-current] { background: var(--highlight) }
+.nav-menu small { color: var(--sub); font-size: .84rem }
 .report-context, .report-footer {
   display: flex; gap: 8px; flex-wrap: wrap; justify-content: space-between;
   align-items: center; color: var(--sub); font-size: .875rem;

@@ -267,7 +267,6 @@
 
 /* Responsive layouts keep each client label next to its result. */
 @media(min-width:52.01em) {
-  .nav-layout nav {gap:clamp(10px,1.75vw,27px)}
   .ca-matrix thead tr:last-child th[data-current=true] {box-shadow:inset 0 -2px var(--accent)}
 }
 @media(min-width:66em) {

@@ -12,7 +12,7 @@ roadmap; the assessor panel and XLSX matrix retain the decision and its evidence
 2. Select **Accept risk** for a Fail or Warning, or **Manual attestation** for a
    Review. Enter the approver, a justification, an evidence reference and an expiry.
    For an accepted risk, also choose [when it should come back](#when-an-accepted-risk-comes-back).
-3. Go to **Actions → Decisions** and select **Download decisions** to save the file
+3. Go to **Findings → Actions → Decisions** and select **Download decisions** to save the file
    for later runs. To save a report that contains the decisions, use **Export**.
 
 An attestation records that an assessor reviewed the control; it is not an

@@ -15,8 +15,36 @@ function fitHeader(row) {
   }
 }
 
+// A list of links behind a button. It closes on a choice, on Escape and when focus or a click leaves it.
+function NavMenu({label, items, current, link}) {
+  const [open, setOpen] = useState(false);
+  const menu = useRef(null);
+  useEffect(() => {
+    if (!open) return;
+    const outside = e => { if (!menu.current.contains(e.target)) setOpen(false); };
+    document.addEventListener('pointerdown', outside);
+    return () => document.removeEventListener('pointerdown', outside);
+  }, [open]);
+  return <div className="nav-menu" ref={menu}
+    onKeyDown={e => {
+      if (e.key !== 'Escape' || !open) return;
+      e.preventDefault();
+      setOpen(false);
+      menu.current.querySelector('button').focus();
+    }}
+    onBlur={e => { if (e.relatedTarget && !menu.current.contains(e.relatedTarget)) setOpen(false); }}>
+    <button aria-expanded={open} aria-controls="nav-menu-list" aria-current={items.some(current) ? 'true' : undefined}
+      onClick={() => setOpen(!open)}>{label}<ShellIcon name="down" size={14}/></button>
+    <ul id="nav-menu-list" hidden={!open}>
+      {items.map(item => <li key={item.label}><a {...link(item, () => setOpen(false))}>
+        <strong>{item.label}</strong><small>{item.text}</small></a></li>)}
+    </ul>
+  </div>;
+}
+
 function ReportHeader(props) {
   const {route, navigate, showPanel, model} = props;
+  const menu = reportMenu(props.sections);
   const row = useRef(null);
   useLayoutEffect(() => {
     fitHeader(row.current);
@@ -32,12 +60,16 @@ function ReportHeader(props) {
   const companyLogo = model.data.whiteLabel && model.data.tenantLogo;
   // A logo given with -LogoPath usually spells the name out, so it stands on its own.
   const reportLogo = model.data.whiteLabel && model.data.reportLogo;
-  const pageLink = id => ({
-    href: '#' + id, 'aria-current': route.view === id ? 'page' : undefined,
+  const isCurrent = ({view, tab}) => route.view === view &&
+    (tab ? route.tab === tab : !tenantPages.some(item => item.view === view && item.tab && item.tab === route.tab));
+  const pageLink = (item, done) => ({
+    href: '#' + (item.tab || item.view),
+    'aria-current': isCurrent(item) ? 'page' : item.also === route.view ? 'true' : undefined,
     onClick: e => {
       if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
       e.preventDefault();
-      navigate(id);
+      done?.();
+      navigate(item.view, item.tab && {tab:item.tab});
     },
   });
   return <header className="masthead">
@@ -54,11 +86,11 @@ function ReportHeader(props) {
         </>}
       </div>
       <nav aria-label="Report navigation">
-        {Object.entries(props.sections.pages).filter(([id]) => id !== 'guide')
-          .map(([id, label]) => <a key={id} {...pageLink(id)}>{label}</a>)}
+        {menu.map(item => item.items ? <NavMenu key={item.label} {...item} current={isCurrent} link={pageLink}/>
+          : <a key={item.view} {...pageLink(item)}>{item.label}</a>)}
       </nav>
       <div className="shell-tools">
-        <a className="icon-button guide-link" title={pageLabels.guide} {...pageLink('guide')}>
+        <a className="icon-button guide-link" title={pageLabels.guide} {...pageLink({view:'guide'})}>
           <ShellIcon name="verify"/><span>How to use</span></a>
         <button className="icon-button" onClick={() => showPanel('search')} aria-label="Search the report"
           title="Search the report (Ctrl K or /)" aria-keyshortcuts="Control+k Meta+k /">
@@ -66,7 +98,9 @@ function ReportHeader(props) {
         </button>
         <button className="icon-button" onClick={() => showPanel('preferences')}
           aria-label="Appearance and preferences" title="Appearance and preferences"><ShellIcon name="settings"/></button>
-        <button className="btn primary" onClick={() => showPanel('export')}><ShellIcon name="download" size={16}/> Export</button>
+        <a className="icon-button" aria-label={pageLabels.assessment} title="Details: what was collected, permissions and source tables"
+          {...pageLink({view:'assessment'})}><ShellIcon name="records"/></a>
+        <button className="btn primary" onClick={() => showPanel('export')}><ShellIcon name="download" size={16}/> <span>Export</span></button>
       </div>
     </div>
   </header>;

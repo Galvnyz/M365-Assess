@@ -10,8 +10,8 @@ test('The guide opens from the header, covers every page in the report and leads
   await wait(() => get('.guide'));
   assert.equal(link.getAttribute('aria-current'),'page');
   assert.equal(get('.guide h1').textContent,'How to use this report');
-  assert.deepEqual([...doc.querySelectorAll('#guide-pages ~ dl dt')].map(el => el.textContent),
-    [...doc.querySelectorAll('nav a')].map(el => el.textContent));
+  assert.deepEqual([...doc.querySelectorAll('#guide-pages ~ dl dt')].map(el => [...el.children].map(part => part.textContent)),
+    [['Briefing'],['Findings'],['Actions','Tab on Findings'],['Conditional Access'],['Compliance'],['Details','Icon beside Export']]);
   const missing = get('.guide-missing').textContent;
   for (const label of ['SharePoint','Inventory','Changes']) assert.ok(missing.includes(label + ' (needs '), label);
   assert.equal(doc.querySelectorAll('.guide-steps li').length,5);

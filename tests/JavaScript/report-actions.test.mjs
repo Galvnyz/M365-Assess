@@ -160,7 +160,9 @@ test('A07 — every legacy display key maps to a control, including finalized co
   const added = ['briefing-exposures'];
   const checks = () => [...doc.querySelectorAll('.plan-display input')].filter(input => !added.includes(input.value));
   const visit = async (view,selector) => {
-    get('a[href="#'+view+'"]').click();
+    // Actions is a tab on Findings, not a menu entry.
+    if (view === 'actions') { get('a[href="#explore"]').click(); await wait(() => get('.ex-page')); button('Actions').click(); }
+    else get('a[href="#'+view+'"]').click();
     await wait(() => get(selector));
   };
   assert.deepEqual(checks().map(input => input.value).sort(), oldKeys.sort());

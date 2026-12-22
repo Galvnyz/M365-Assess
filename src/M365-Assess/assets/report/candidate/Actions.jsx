@@ -203,10 +203,17 @@ function ActionsPage(props) {
     </>;
   }
   const selectedIds = chosen.map(row => row.instanceId);
+  // A run with only saved decisions has no Findings page to sit under.
+  const nested = props.sections.pages.explore;
+  const Heading = nested ? 'h2' : 'h1';
   return <section className="work-plan">
+    {nested && <div className="ex-page">
+      <FindingsTitle/>
+      <FindingsTabs section="actions" choose={section => section !== 'actions' && navigate('explore',{section})}/>
+    </div>}
     <div className="plan-heading">
       <div>
-        <h1>Remediation plan</h1>
+        <Heading>Remediation plan</Heading>
         <SpoEntry model={props.model} navigate={props.navigate}/>
         <SpoSavedWork {...props}/>
         <p>Open checks include failures, warnings and manual reviews. Assign owners and save a working copy to keep changes.</p>

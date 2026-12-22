@@ -1,5 +1,5 @@
 .work-plan, .plan-editor, .plan-form { display:grid; grid-template-columns:minmax(0,1fr); gap:var(--space); align-content:start }
-.work-plan h1 { margin-bottom:4px }
+.plan-heading :is(h1, h2) { margin-bottom:4px }
 .work-plan input[type=search] { flex:1 1 21rem }
 .work-plan :is(input:not([type=checkbox]), select), .plan-editor :is(input, select, textarea) {
   border:1px solid var(--line); border-radius:8px; padding:8px 12px;

@@ -54,7 +54,7 @@ async function render(t, {hash = '', source = html, storage, mutate} = {}) {
     assert.deepEqual(errors, []);
     assert.ok(probe(), String(probe));
   };
-  const active = () => get('nav a[aria-current]')?.textContent;
+  const active = () => get('main')?.getAttribute('aria-label');
   const key = (name, target = d.body) => target.dispatchEvent(new w.KeyboardEvent('keydown', {key:name, bubbles:true, cancelable:true}));
   await wait(() => active());
   return {w,d,get,wait,active,key};
@@ -67,7 +67,8 @@ test('N01 moves offline, searches by keyboard and restores the launching control
   assert.equal(get('script[src], link[rel=stylesheet]'), null);
   assert.equal(d.documentElement.lang,'en');
   assert.deepEqual([...d.querySelectorAll('nav a')].map(a => a.textContent),
-    ['Briefing','Actions','Findings','Conditional Access','Compliance','Details']);
+    ['Briefing','Findings','Conditional Access','Compliance']);
+  assert.equal(get('nav [aria-current]').textContent,'Findings','Actions sits under Findings');
   const launch = get('[aria-label="Search the report"]');
   launch.focus();
   key('/');
@@ -184,7 +185,7 @@ test('navigation and search omit absent sections and normalize unavailable bookm
     delete data.assessmentDecisions;
     data.reportExtras = {schemaVersion:'1.0',run:{compact:true},sources:[]};
   }});
-  assert.deepEqual([...d.querySelectorAll('nav a')].map(a => a.textContent), ['Briefing','Details']);
+  assert.deepEqual([...d.querySelectorAll('nav a')].map(a => a.textContent), ['Briefing']);
   assert.equal(active(),'Briefing');
   assert.equal(w.location.hash,'#briefing');
   assert.equal(get('.ca-page'),null);
@@ -194,7 +195,7 @@ test('navigation and search omit absent sections and normalize unavailable bookm
   assert.ok(pages.includes('Details'));
   assert.ok(!pages.includes('Conditional Access') && !pages.includes('Inventory') && !pages.includes('Changes'));
   get('.dialog-close').click();
-  get('nav [href="#assessment"]').click();
+  get('.shell-tools [href="#assessment"]').click();
   await wait(() => active() === 'Details');
   w.location.hash = '#roadmap-now';
   await wait(() => w.location.hash === '#briefing' && active() === 'Briefing');
