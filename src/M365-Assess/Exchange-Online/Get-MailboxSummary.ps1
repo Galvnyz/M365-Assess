@@ -46,7 +46,7 @@ catch {
 # Retrieve all mailboxes
 Write-Verbose "Retrieving all mailboxes (this may take a moment in large tenants)..."
 try {
-    $allMailboxes = @(Get-EXOMailbox -ResultSize Unlimited -Properties RecipientTypeDetails)
+    $allMailboxes = @(Get-EXOMailbox -ResultSize Unlimited -Properties RecipientTypeDetails -ErrorAction Stop)
 }
 catch {
     Write-Error "Failed to retrieve mailboxes: $_"
@@ -64,21 +64,21 @@ Write-Verbose "Found $($allMailboxes.Count) total mailboxes: $($userMailboxes.Co
 # Retrieve distribution groups
 Write-Verbose "Retrieving distribution groups..."
 try {
-    $distributionGroups = @(Get-DistributionGroup -ResultSize Unlimited)
+    $distributionGroups = @(Get-DistributionGroup -ResultSize Unlimited -ErrorAction Stop)
 }
 catch {
     Write-Warning "Failed to retrieve distribution groups: $_"
-    $distributionGroups = @()
+    $distributionGroups = $null
 }
 
 # Retrieve Microsoft 365 groups
 Write-Verbose "Retrieving Microsoft 365 groups..."
 try {
-    $m365Groups = @(Get-UnifiedGroup -ResultSize Unlimited)
+    $m365Groups = @(Get-UnifiedGroup -ResultSize Unlimited -ErrorAction Stop)
 }
 catch {
     Write-Warning "Failed to retrieve Microsoft 365 groups: $_"
-    $m365Groups = @()
+    $m365Groups = $null
 }
 
 # Calculate total items via mailbox statistics
@@ -130,11 +130,11 @@ $results = @(
     }
     [PSCustomObject]@{
         Metric = 'DistributionGroups'
-        Count  = $distributionGroups.Count
+        Count  = if ($null -eq $distributionGroups) { 'N/A' } else { $distributionGroups.Count }
     }
     [PSCustomObject]@{
         Metric = 'M365Groups'
-        Count  = $m365Groups.Count
+        Count  = if ($null -eq $m365Groups) { 'N/A' } else { $m365Groups.Count }
     }
     [PSCustomObject]@{
         Metric = 'TotalItems'

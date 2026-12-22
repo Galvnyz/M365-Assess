@@ -6,6 +6,12 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ### Added
 
+- **Parallel collection for app registration runs.** Runs that sign in with a
+  certificate thumbprint, certificate file or client secret now read Graph,
+  Exchange Online and Purview at the same time, using up to six extra sessions.
+  Results, log order and report are the same as before. Add `-Sequential` to
+  collect one item at a time.
+
 - **Exposures on the Briefing.** The report now reads results from several
   collectors together and states the risks that only appear in combination:
   accounts that can sign in with only a password, Global Administrators that are
@@ -43,6 +49,16 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
   Compromise results are described as potential signs to confirm. The list shows
   three groups, or up to five when more than three are critical, and **Also found**
   opens any exposure or potential sign that ranked lower.
+
+### Fixed
+
+- **Failed Exchange reads no longer look like empty results.** Group Inventory
+  could list no Microsoft 365 groups in a tenant that has them, with the collector
+  marked Complete and nothing in the log. It now retries with a simpler read, and
+  if that fails too it is reported as a collection gap. The mailbox summary, mail
+  flow, email security, mailbox permission and mailbox inventory collectors report
+  failed reads the same way, and the mailbox summary shows `N/A` instead of 0 for
+  groups it could not count.
 
 ## [3.1.0] - 2026-12-18
 

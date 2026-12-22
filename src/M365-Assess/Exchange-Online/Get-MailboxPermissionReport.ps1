@@ -62,7 +62,7 @@ catch {
 if ($Identity) {
     $mailboxes = foreach ($id in $Identity) {
         try {
-            Get-EXOMailbox -Identity $id -Properties DisplayName, PrimarySmtpAddress, GrantSendOnBehalfTo
+            Get-EXOMailbox -Identity $id -Properties DisplayName, PrimarySmtpAddress, GrantSendOnBehalfTo -ErrorAction Stop
         }
         catch {
             Write-Warning "Mailbox not found: $id"
@@ -71,7 +71,7 @@ if ($Identity) {
 }
 else {
     Write-Verbose "Retrieving all user mailboxes..."
-    $mailboxes = Get-EXOMailbox -ResultSize Unlimited -RecipientTypeDetails UserMailbox -Properties DisplayName, PrimarySmtpAddress, GrantSendOnBehalfTo
+    $mailboxes = Get-EXOMailbox -ResultSize Unlimited -RecipientTypeDetails UserMailbox -Properties DisplayName, PrimarySmtpAddress, GrantSendOnBehalfTo -ErrorAction Stop
 }
 
 $mailboxes = @($mailboxes)
@@ -114,7 +114,7 @@ foreach ($mbx in $mailboxes) {
     # Full Access permissions
     if ($PermissionType -in 'All', 'FullAccess') {
         try {
-            $fullAccessPerms = Get-MailboxPermission -Identity $mbx.PrimarySmtpAddress -ResultSize Unlimited |
+            $fullAccessPerms = Get-MailboxPermission -Identity $mbx.PrimarySmtpAddress -ResultSize Unlimited -ErrorAction Stop |
                 Where-Object {
                     $_.User -notlike 'NT AUTHORITY\*' -and
                     $_.User -notlike 'S-1-5-*' -and

@@ -59,7 +59,7 @@ try {
         'HiddenFromAddressListsEnabled'
         'ExchangeObjectId'
     )
-    $allMailboxes = @(Get-EXOMailbox -ResultSize Unlimited -Properties $mailboxProperties)
+    $allMailboxes = @(Get-EXOMailbox -ResultSize Unlimited -Properties $mailboxProperties -ErrorAction Stop)
 }
 catch {
     Write-Error "Failed to retrieve mailboxes: $_"

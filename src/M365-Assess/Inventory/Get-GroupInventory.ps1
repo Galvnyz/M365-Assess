@@ -59,7 +59,7 @@ $results = [System.Collections.Generic.List[PSCustomObject]]::new()
 # ------------------------------------------------------------------
 Write-Verbose "Retrieving distribution groups..."
 try {
-    $distributionGroups = @(Get-DistributionGroup -ResultSize Unlimited)
+    $distributionGroups = @(Get-DistributionGroup -ResultSize Unlimited -ErrorAction Stop)
 }
 catch {
     Write-Warning "Failed to retrieve distribution groups: $_"
@@ -87,7 +87,7 @@ foreach ($group in $distributionGroups) {
     $memberCount = 'N/A'
     if (-not $SkipMemberCount) {
         try {
-            $members = @(Get-DistributionGroupMember -Identity $group.PrimarySmtpAddress -ResultSize Unlimited)
+            $members = @(Get-DistributionGroupMember -Identity $group.PrimarySmtpAddress -ResultSize Unlimited -ErrorAction Stop)
             $memberCount = $members.Count
         }
         catch {
@@ -119,12 +119,27 @@ foreach ($group in $distributionGroups) {
 # Microsoft 365 (Unified) groups
 # ------------------------------------------------------------------
 Write-Verbose "Retrieving Microsoft 365 groups..."
+# Exchange cmdlets are module functions, so they ignore this script's
+# $ErrorActionPreference. Without -ErrorAction Stop a failed read looks like a
+# tenant with no groups.
+$m365Groups = @()
 try {
-    $m365Groups = @(Get-UnifiedGroup -ResultSize Unlimited -IncludeAllProperties)
+    $m365Groups = @(Get-UnifiedGroup -ResultSize Unlimited -IncludeAllProperties -ErrorAction Stop)
 }
 catch {
-    Write-Warning "Failed to retrieve Microsoft 365 groups: $_"
-    $m365Groups = @()
+    Write-Verbose "Reading Microsoft 365 groups with all properties failed, retrying without them: $_"
+}
+if ($m365Groups.Count -eq 0) {
+    try {
+        $m365Groups = @(Get-UnifiedGroup -ResultSize Unlimited -ErrorAction Stop)
+    }
+    catch {
+        Write-Warning "Failed to retrieve Microsoft 365 groups: $_"
+    }
+}
+$withoutCount = @($m365Groups | Where-Object { $null -eq $_.GroupMemberCount }).Count
+if ($withoutCount) {
+    Write-Warning "Could not read member counts for $withoutCount of $($m365Groups.Count) Microsoft 365 groups"
 }
 
 Write-Verbose "Processing $($m365Groups.Count) Microsoft 365 groups..."
@@ -146,8 +161,8 @@ foreach ($group in $m365Groups) {
         DisplayName              = $group.DisplayName
         PrimarySmtpAddress       = $group.PrimarySmtpAddress
         GroupType                = 'M365Group'
-        MemberCount              = $group.GroupMemberCount
-        ExternalMemberCount      = $group.GroupExternalMemberCount
+        MemberCount              = $group.GroupMemberCount ?? 'N/A'
+        ExternalMemberCount      = $group.GroupExternalMemberCount ?? 'N/A'
         ManagedBy                = $managedBy
         WhenCreated              = $group.WhenCreated
         AccessType               = $group.AccessType

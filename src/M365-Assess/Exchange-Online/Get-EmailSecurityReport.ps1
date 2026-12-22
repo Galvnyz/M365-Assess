@@ -55,7 +55,7 @@ $results = [System.Collections.Generic.List[PSCustomObject]]::new()
 # Anti-Spam Policies (Hosted Content Filter)
 Write-Verbose "Retrieving anti-spam policies..."
 try {
-    $antiSpamPolicies = @(Get-HostedContentFilterPolicy)
+    $antiSpamPolicies = @(Get-HostedContentFilterPolicy -ErrorAction Stop)
     Write-Verbose "Found $($antiSpamPolicies.Count) anti-spam policies"
 
     foreach ($policy in $antiSpamPolicies) {
@@ -96,7 +96,7 @@ catch {
 # Anti-Phish Policies
 Write-Verbose "Retrieving anti-phish policies..."
 try {
-    $antiPhishPolicies = @(Get-AntiPhishPolicy)
+    $antiPhishPolicies = @(Get-AntiPhishPolicy -ErrorAction Stop)
     Write-Verbose "Found $($antiPhishPolicies.Count) anti-phish policies"
 
     foreach ($policy in $antiPhishPolicies) {
@@ -137,7 +137,7 @@ catch {
 # Anti-Malware Policies
 Write-Verbose "Retrieving anti-malware policies..."
 try {
-    $malwarePolicies = @(Get-MalwareFilterPolicy)
+    $malwarePolicies = @(Get-MalwareFilterPolicy -ErrorAction Stop)
     Write-Verbose "Found $($malwarePolicies.Count) anti-malware policies"
 
     foreach ($policy in $malwarePolicies) {
@@ -177,7 +177,7 @@ catch {
 # DKIM Signing Configuration
 Write-Verbose "Retrieving DKIM signing configuration..."
 try {
-    $dkimConfigs = @(Get-DkimSigningConfig)
+    $dkimConfigs = @(Get-DkimSigningConfig -ErrorAction Stop)
     Write-Verbose "Found $($dkimConfigs.Count) DKIM configurations"
 
     foreach ($config in $dkimConfigs) {
@@ -225,7 +225,7 @@ if ($IncludeDnsChecks) {
         # Retrieve accepted domains for DNS checks
         $domainsForDns = @()
         try {
-            $domainsForDns = @(Get-AcceptedDomain)
+            $domainsForDns = @(Get-AcceptedDomain -ErrorAction Stop)
             Write-Verbose "Checking DNS records for $($domainsForDns.Count) accepted domains"
         }
         catch {
