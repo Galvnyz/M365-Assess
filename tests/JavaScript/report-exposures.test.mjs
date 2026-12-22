@@ -410,7 +410,8 @@ test('X18 · an outside party that administers the tenant is named, and an unuse
   assert.deepEqual(active.who[0].records, {tab:'outside-access', ordinals:[1], title:'oldmsp.example'});
   const unused = one(exp.build(model([], [users, apps('2024-01-10T00:00:00Z')])), 'outside-admins');
   assert.equal(unused.level, 'high');
-  assert.match(unused.sentence, /and 1 shows no use in 90 days\.$/);
+  assert.equal(unused.sentence, '1 outside party can administer the tenant and shows no use in 90 days.');
+  assert.equal(unused.chain[1].text, 'It shows no use in the last 90 days.');
   assert.deepEqual(unused.who[0].reasons, ['Enterprise app', 'No use in 90 days']);
 
   // A name match alone is a hint, so the exposure is only likely.
