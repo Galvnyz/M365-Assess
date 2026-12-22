@@ -673,7 +673,7 @@ Describe 'EntraAdminRoleChecks - single role member and role-assignable groups (
         # the settings it recorded. Graph returns hashtables, and a single member is the
         # case that PowerShell unrolls (#1072), so the fixtures keep exactly one.
         function Invoke-AdminRoleChecks {
-            param([hashtable]$RoleMember, [hashtable[]]$GroupUsers = @(), [hashtable]$Registration = @{}, [string]$RegistrationError)
+            param([hashtable[]]$RoleMember, [hashtable[]]$GroupUsers = @(), [hashtable]$Registration = @{}, [string]$RegistrationError)
             $script:fxRegistrationError = $RegistrationError
             $script:fxMember = $RoleMember
             $script:fxGroupUsers = $GroupUsers
@@ -687,6 +687,11 @@ Describe 'EntraAdminRoleChecks - single role member and role-assignable groups (
                     }
                     '*/directoryRoles/ga-role-id/members' { return @{ value = @($script:fxMember) } }
                     '*/directoryRoles/roleTemplateId=62e90394*/members*' { return @{ value = @($script:fxMember) } }
+                    '*/groups/partner/*' {
+                        $exception = [System.Exception]::new('Response status code does not indicate success: NotFound (Not Found).')
+                        $exception | Add-Member -NotePropertyName ResponseStatusCode -NotePropertyValue 404
+                        throw $exception
+                    }
                     '*/groups/*/transitiveMembers/microsoft.graph.user*' { return @{ value = @($script:fxGroupUsers) } }
                     '*/beta/reports/authenticationMethods/userRegistrationDetails*' {
                         if ($Uri -match '\?') { throw 'Response status code does not indicate success: BadRequest (Bad Request).' }
@@ -753,6 +758,52 @@ Describe 'EntraAdminRoleChecks - single role member and role-assignable groups (
 
         It 'excludes one break-glass account, not the number of keys on it' {
             ($script:bgSettings | Where-Object Setting -EQ 'Global Administrator Count').CurrentValue | Should -Be '1 (excluding 1 break-glass)'
+        }
+    }
+
+    Context 'a partner group from another tenant holds the role too (#1290)' {
+        BeforeAll {
+            $members = @(
+                @{ id = 'partner'; displayName = 'Partner access'; '@odata.type' = '#microsoft.graph.group' }
+                @{ id = 'u1'; displayName = 'Admin One'; userPrincipalName = 'admin1@contoso.com'; onPremisesSyncEnabled = $false; '@odata.type' = '#microsoft.graph.user' }
+                @{ id = 'u2'; displayName = 'Admin Two'; userPrincipalName = 'admin2@contoso.com'; onPremisesSyncEnabled = $false; '@odata.type' = '#microsoft.graph.user' }
+            )
+            $registration = @{}
+            foreach ($id in 'u1', 'u2') { $registration[$id] = $phishResistant.Clone(); $registration[$id]['id'] = $id }
+            $output = @(Invoke-AdminRoleChecks -RoleMember $members -Registration $registration 3>&1)
+            $script:partnerWarnings = @($output | Where-Object { $_ -is [System.Management.Automation.WarningRecord] })
+            $script:partnerSettings = @($output | Where-Object { $_ -isnot [System.Management.Automation.WarningRecord] } | ForEach-Object { $_ })
+        }
+
+        It 'reports no collection problem for the partner group' {
+            @($script:partnerWarnings.Message | Where-Object { $_ -match 'groups/|admin|role holders' }) | Should -BeNullOrEmpty
+        }
+
+        It 'does not confirm the Global Administrator count, and says why' {
+            $check = $script:partnerSettings | Where-Object Setting -EQ 'Global Administrator Count'
+            $check.Status | Should -Be 'Review'
+            $check.CurrentValue | Should -Match '^2; not checked: 1 partner group'
+        }
+
+        It 'checks the accounts in this tenant for on-premises sync' {
+            $check = $script:partnerSettings | Where-Object Setting -EQ 'Cloud-Only Global Admins'
+            $check.Status | Should -Be 'Pass'
+            $check.CurrentValue | Should -Match '^All 2 GA accounts are cloud-only; not checked: 1 partner group'
+        }
+
+        It 'does not pass admin MFA for people it cannot see' {
+            $check = $script:partnerSettings | Where-Object Setting -EQ 'Admin MFA Method Strength'
+            $check.Status | Should -Be 'Review'
+            $check.CurrentValue | Should -Match '^All 2 admin\(s\) in this tenant have phishing-resistant MFA; not checked: 1 partner group'
+            $check.Remediation | Should -Match 'partner'
+        }
+
+        It 'evaluates Tier-0/1 role holders and leaves the partner group out of the group checks' {
+            $hybrid = $script:partnerSettings | Where-Object Setting -EQ 'Synced Accounts in Tier-0/1 Roles'
+            $hybrid.Status | Should -Be 'Pass'
+            $hybrid.CurrentValue | Should -Match '^All 2 Tier-0/1 role holder\(s\) are cloud-only; not checked: 1 partner group'
+            ($script:partnerSettings | Where-Object Setting -EQ 'Sensitive Groups Are Role-Assignable').CurrentValue |
+                Should -Be 'No groups hold Tier-0/1 roles or are excluded from Conditional Access'
         }
     }
 
@@ -869,6 +920,36 @@ Describe 'Expand-RoleMemberUsers (#1073)' {
         $result = @(Expand-RoleMemberUsers -Members $members)
         @($result | ForEach-Object { $_['id'] }) | Should -Be @('u1', 'u3', 'sp1')
         $result[1]['@odata.type'] | Should -Be '#microsoft.graph.user'
+    }
+
+    Context 'a group from another tenant (#1290)' {
+        BeforeAll {
+            Mock Invoke-MgGraphRequest {
+                $exception = [System.Exception]::new('Response status code does not indicate success: NotFound (Not Found).')
+                $exception | Add-Member -NotePropertyName ResponseStatusCode -NotePropertyValue 404
+                throw $exception
+            } -ParameterFilter { $Uri -like '*/groups/partner/*' }
+            $script:partnerMembers = @(
+                @{ id = 'partner'; displayName = 'Partner access'; '@odata.type' = '#microsoft.graph.group' }
+                @{ id = 'g1'; displayName = 'GA Group'; '@odata.type' = '#microsoft.graph.group' }
+            )
+        }
+        It 'is returned through -ExternalGroup, without a warning, and the other groups are still read' {
+            $external = [System.Collections.Generic.List[object]]::new()
+            $output = @(Expand-RoleMemberUsers -Members $partnerMembers -ExternalGroup $external 3>&1)
+            @($output | ForEach-Object { $_['id'] }) | Should -Be @('u1', 'u3')
+            $external.Count | Should -Be 1
+            $external[0]['displayName'] | Should -Be 'Partner access'
+        }
+        It 'still throws for a caller that does not handle such groups' {
+            { Expand-RoleMemberUsers -Members $partnerMembers 3>$null } | Should -Throw
+        }
+        It 'does not treat another error as an external group' {
+            Mock Invoke-MgGraphRequest { throw 'Response status code does not indicate success: Forbidden (Forbidden).' } -ParameterFilter { $Uri -like '*/groups/partner/*' }
+            $external = [System.Collections.Generic.List[object]]::new()
+            { Expand-RoleMemberUsers -Members $partnerMembers -ExternalGroup $external 3>$null } | Should -Throw
+            $external.Count | Should -Be 0
+        }
     }
 
     It 'returns an empty array for no members' {

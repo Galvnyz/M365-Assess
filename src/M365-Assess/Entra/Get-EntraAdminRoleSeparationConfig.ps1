@@ -40,6 +40,8 @@ $ErrorActionPreference = 'Stop'
 $_scriptDir = if ($MyInvocation.MyCommand.Path) { Split-Path -Parent $MyInvocation.MyCommand.Path } else { $PSScriptRoot }
 . (Join-Path -Path $_scriptDir -ChildPath '..\Common\SecurityConfigHelper.ps1')
 
+. (Join-Path -Path $_scriptDir -ChildPath 'EntraHelpers.ps1')
+
 $ctx = Initialize-SecurityConfig
 $settings = $ctx.Settings
 
@@ -67,6 +69,10 @@ $exchangePlanIds = @(
 try {
     $adminUserIds = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
 
+    # Groups that hold a role but live in a partner's tenant (GDAP). Their members
+    # can't be read from here and have no mailbox in this tenant (#1290).
+    $externalGroupIds = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+
     # Enumerate once: filtering an uninstantiated role can return 404. Expand
     # principals so service principals and groups are not queried as users.
     $assignments = Invoke-SafeGraphRequest -ExpectCollection -Method GET -Uri '/v1.0/roleManagement/directory/roleAssignments?$expand=principal&$top=999'
@@ -79,7 +85,12 @@ try {
             '#microsoft.graph.user' { [void]$adminUserIds.Add($principal.id) }
             '#microsoft.graph.servicePrincipal' { continue }
             '#microsoft.graph.group' {
-                $members = Invoke-SafeGraphRequest -ExpectCollection -Method GET -Uri "/v1.0/groups/$($principal.id)/transitiveMembers"
+                $members = $null
+                try { $members = Invoke-SafeGraphRequest -ExpectCollection -NotFoundOk -Method GET -Uri "/v1.0/groups/$($principal.id)/transitiveMembers" }
+                catch {
+                    if (-not (Test-GraphNotFoundError -ErrorRecord $_)) { throw }
+                    [void]$externalGroupIds.Add($principal.id)
+                }
                 foreach ($member in $members.value) {
                     if (-not $member.id) { throw 'Privileged group member could not be resolved.' }
                     if ($member.'@odata.type' -eq '#microsoft.graph.user') { [void]$adminUserIds.Add($member.id) }
@@ -92,11 +103,13 @@ try {
         }
     }
 
+    $externalNote = Get-ExternalRoleGroupNote -Count $externalGroupIds.Count -Role 'a privileged role'
+
     if ($adminUserIds.Count -eq 0) {
         $settingParams = @{
             Category         = 'Admin Role Separation'
             Setting          = 'Privileged Account vs Daily-Use Account Separation'
-            CurrentValue     = 'No privileged user assignments found'
+            CurrentValue     = "No privileged user assignments found$externalNote"
             RecommendedValue = 'Admin accounts must not have Exchange mailbox service plans'
             Status           = 'Review'
             CheckId          = 'ENTRA-ADMINROLE-SEPARATION-001'
@@ -134,11 +147,11 @@ try {
 
     $adminCount = $adminUserIds.Count
     if ($mixedAccounts.Count -eq 0) {
-        $currentValue = "Admin accounts checked: $adminCount — none have Exchange Online plans"
+        $currentValue = "Admin accounts checked: $adminCount — none have Exchange Online plans$externalNote"
         $status = 'Pass'
     }
     else {
-        $currentValue = "$($mixedAccounts.Count) of $adminCount admin account(s) have Exchange Online mailbox plans"
+        $currentValue = "$($mixedAccounts.Count) of $adminCount admin account(s) have Exchange Online mailbox plans$externalNote"
         $status = 'Fail'
     }
 
