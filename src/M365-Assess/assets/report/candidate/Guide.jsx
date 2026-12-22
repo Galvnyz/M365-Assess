@@ -34,7 +34,14 @@ function guidePlace(sections, id) {
   return group && group.label + ' menu';
 }
 
-function ReportGuide({navigate, sections}) {
+// What would add a missing page. A run from before the page existed has the section's files,
+// but not the results the page shows, so running the section is not the missing step.
+function guideNeeds(model, id) {
+  const older = id === 'value-opportunity' && model.sources.some(src => src?.section === 'ValueOpportunity');
+  return older ? 'a new assessment, because this run has no results for it' : guidePages[id][1];
+}
+
+function ReportGuide({model, navigate, sections}) {
   const {pages} = sections;
   const listed = Object.entries(pageLabels).filter(([id]) => guidePages[id]);
   const missing = listed.filter(([id]) => !pages[id]);
@@ -64,7 +71,7 @@ function ReportGuide({navigate, sections}) {
           <dd>{guidePages[tab || view][0]}</dd>
         </div>)}</dl>
         {missing.length > 0 && <p className="guide-missing"><strong>Not in this report:</strong>{' '}
-          {missing.map(([id, label]) => label + ' (needs ' + guidePages[id][1] + ')').join(', ')}.</p>}
+          {missing.map(([id, label]) => label + ' (needs ' + guideNeeds(model, id) + ')').join(', ')}.</p>}
       </section>
       <section aria-labelledby="guide-results">
         <h2 id="guide-results">How to read the results</h2>

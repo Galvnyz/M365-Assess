@@ -12768,7 +12768,15 @@ function guidePlace(sections, id) {
   const group = reportMenu(sections).find(entry => entry.items?.some(item => item.view === id));
   return group && group.label + ' menu';
 }
+
+// What would add a missing page. A run from before the page existed has the section's files,
+// but not the results the page shows, so running the section is not the missing step.
+function guideNeeds(model, id) {
+  const older = id === 'value-opportunity' && model.sources.some(src => src?.section === 'ValueOpportunity');
+  return older ? 'a new assessment, because this run has no results for it' : guidePages[id][1];
+}
 function ReportGuide({
+  model,
   navigate,
   sections
 }) {
@@ -12826,7 +12834,7 @@ function ReportGuide({
     })
   }, label), guidePlace(sections, view) && /*#__PURE__*/React.createElement("small", null, guidePlace(sections, view))), /*#__PURE__*/React.createElement("dd", null, guidePages[tab || view][0])))), missing.length > 0 && /*#__PURE__*/React.createElement("p", {
     className: "guide-missing"
-  }, /*#__PURE__*/React.createElement("strong", null, "Not in this report:"), ' ', missing.map(([id, label]) => label + ' (needs ' + guidePages[id][1] + ')').join(', '), ".")), /*#__PURE__*/React.createElement("section", {
+  }, /*#__PURE__*/React.createElement("strong", null, "Not in this report:"), ' ', missing.map(([id, label]) => label + ' (needs ' + guideNeeds(model, id) + ')').join(', '), ".")), /*#__PURE__*/React.createElement("section", {
     "aria-labelledby": "guide-results"
   }, /*#__PURE__*/React.createElement("h2", {
     id: "guide-results"
