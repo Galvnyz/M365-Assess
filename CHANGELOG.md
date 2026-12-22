@@ -61,6 +61,12 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ### Changed
 
+- **Clearer account review filters.** The loose row of filter buttons on the
+  Inventory page is gone. Every count now sits in one of three rows, **Last
+  sign-in**, **Access** and **Clean-up**, with aligned tiles that filter the table.
+  A **Needs review / All accounts** switch sits above the table, and counts whose
+  source is missing say **Not loaded** instead of 0. The other Inventory tabs use
+  the same tiles.
 - **One ranked list on the Briefing.** Configuration problems, exposures and
   potential signs of compromise are now grouped by topic and ranked together by
   severity, in place of a red compromise banner and a separate exposures section.

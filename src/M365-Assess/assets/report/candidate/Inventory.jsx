@@ -141,10 +141,17 @@ const inventoryDatasets = [
 const inventoryPageSizes = [25, 50, 100, 250];
 const inventoryColumn = c => Array.isArray(c) ? {key:c[0], label:c[1], type:c[2] || 'text', hidden:c[3] === 'hidden'} : {type:'text', ...c};
 
+// A count that filters the table. A null count means its source was not loaded, which is not the same as zero.
+function InventoryTile({label, count, level, note, active, onClick}) {
+  const missing = count == null;
+  return <button className="inv-tile" data-level={count ? level : undefined} aria-pressed={active} disabled={!count && !active} onClick={onClick}>
+    <strong>{missing ? '—' : count.toLocaleString()}</strong><span>{label}</span>{(missing || note) && <small>{missing ? 'Not loaded' : note}</small>}</button>;
+}
+
 // One table for every dataset. Quick filters combine with OR, facets with AND.
 function InventoryTable({title, rows, columns, facets = [], signals = [], navigate, src, detail, toolbar, exportExtra, initial, picked: shared, onPick}) {
   const [query, setQuery] = useState('');
-  // A parent can own the quick filters so its summary tiles and these chips stay in step.
+  // A parent can own the quick filters so its summary tiles and the table stay in step.
   const [own, setOwn] = useState(() => initial?.signals || []);
   const picked = shared ?? own;
   const setPicked = onPick ?? setOwn;
@@ -155,7 +162,7 @@ function InventoryTable({title, rows, columns, facets = [], signals = [], naviga
   const [open, setOpen] = useState(null);
   const [hidden, setHidden] = useState(() => columns.filter(c => c.hidden).map(c => c.key));
   const visibleColumns = columns.filter((c, i) => i === 0 || !hidden.includes(c.key));
-  // Signals marked as summary-only filter the table but are offered by the parent's tiles, not as chips.
+  // Signals marked as summary-only filter the table but are offered by the parent, not repeated here.
   const counts = useMemo(() => signals.filter(sig => !sig[4]).map(([id, label, test, level]) => [id, label, rows.filter(test).length, level]), [rows, signals]);
   const choices = useMemo(() => Object.fromEntries(facets.map(f => {
     const values = new Map();
@@ -192,10 +199,8 @@ function InventoryTable({title, rows, columns, facets = [], signals = [], naviga
   }
   const filtered = query || picked.length || Object.values(filters).some(Boolean);
   return <>
-    {!!counts.length && <div className="inv-signals" role="group" aria-label={title + ' quick filters'}>
-      {counts.map(([id, label, n, level]) => <button key={id} className="inv-chip" data-level={level} aria-pressed={picked.includes(id)}
-        disabled={!n && !picked.includes(id)} onClick={() => toggle(id)}>
-        {label}<strong>{n.toLocaleString()}</strong></button>)}
+    {!!counts.length && <div className="inv-tiles inv-quick" role="group" aria-label={title + ' quick filters'}>
+      {counts.map(([id, label, count, level]) => <InventoryTile key={id} {...{label, count, level}} active={picked.includes(id)} onClick={() => toggle(id)}/>)}
     </div>}
     <div className="flex assess-tools inv-tools">
       <input type="search" value={query} placeholder={'Search ' + title.toLowerCase()} aria-label={'Search ' + title}

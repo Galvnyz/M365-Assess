@@ -125,7 +125,7 @@ Use a current snapshot and check representative sign-ins with [Entra What If](ht
 
 ## Browse the inventory and review accounts
 
-Open **Inventory** to browse what the assessment collected: users, groups, Teams, devices, mailboxes, SharePoint sites, OneDrive accounts, app registrations, admin role assignments and licenses. Each tab reads one source table. Search, filter with the quick-filter chips and the drop-down lists, sort by any column, choose columns and export the matching rows. Select a name to see every recorded field and a link to the original source record.
+Open **Inventory** to browse what the assessment collected: users, groups, Teams, devices, mailboxes, SharePoint sites, OneDrive accounts, app registrations, admin role assignments and licenses. Each tab reads one source table. Search, filter with the count tiles and the drop-down lists, sort by any column, choose columns and export the matching rows. Select a name to see every recorded field and a link to the original source record.
 
 The tables come from the source CSVs, so they appear in a **Full** report. A **Lightweight** report asks you to choose the original CSV and verifies it locally against the recorded hash. Most tabs need the opt-in Inventory section: run with `-Section Inventory` (or `All`). Devices come from Intune, app registrations and admin roles from Identity and licenses from Licensing.
 
@@ -139,7 +139,9 @@ The tables come from the source CSVs, so they appear in a **Full** report. A **L
 | Disabled with admin roles / licenses / managed devices | Disabled account that still holds a directory role, consumes licenses or owns Intune devices |
 | Invitation not accepted | Guest invited more than 30 days before collection who has not redeemed the invitation |
 
-The review card answers two questions directly. **Last sign-in** splits enabled accounts into the bands above, and each tile filters the table. **Clean-up of disabled accounts** shows how many disabled accounts are fully cleaned up (no licenses, roles or devices) and how many still hold something, which is the evidence to check after an offboarding or a change of IT provider. **Guests from outside organizations** lists guest accounts by home domain with how many are inactive, so a former provider's leftover guests stand out; the **Guest organization** filter lists them.
+The review card has one row per question, and each tile filters the table to the accounts it counts. **Last sign-in** splits enabled accounts into the bands above. **Access** counts admins and members without MFA, admin role holders, unlicensed members, guests and open invitations. **Clean-up** shows how many disabled accounts are fully cleaned up (no licenses, roles or devices) and how many still hold something, which is the evidence to check after an offboarding or a change of IT provider. **Guests from outside organizations** lists guest accounts by home domain with how many are inactive, so a former provider's leftover guests stand out; the **Guest organization** filter lists them. A tile marked **Not loaded** depends on a source this report doesn't contain, which is not the same as zero.
+
+Above the table, switch between **Needs review** and **All accounts**. A selected tile appears next to the switch, where you can remove it.
 
 Dates are measured from the collection time, not from when you open the report. Sign-in activity needs `AuditLog.Read.All` and Microsoft Entra ID P1. Without it the report says so and shows no inactivity signals instead of guessing. Signals are prompts: break-glass, service, shared and resource accounts often look inactive by design.
 

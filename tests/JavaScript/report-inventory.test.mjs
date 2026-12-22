@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
+import {JSDOM} from 'jsdom';
 import {transformFileSync} from '@babel/core';
 
 const src = 'src/M365-Assess/assets/report/candidate/';
@@ -113,4 +114,35 @@ test('I04 · columns sort dates, numbers and text and format dates for display',
   assert.ok(inv.compare('text')('item 10', 'item 9') > 0);
   assert.equal(inv.shown({key:'d', type:'date'}, {d:'2026-01-02T23:00:00Z'}), '2026-01-02');
   assert.equal(inv.shown({key:'r', value:() => ['A', 'B']}, {}), 'A, B');
+});
+
+test('I05 · account tiles filter the table and missing sources are not shown as zero', async t => {
+  const dom = new JSDOM('<!DOCTYPE html><div id="root"></div>', {runScripts:'outside-only', pretendToBeVisual:true, url:'https://example.test/#inventory'});
+  const w = dom.window;
+  t.after(() => w.close());
+  w.matchMedia = () => ({matches:false, addEventListener() {}, removeEventListener() {}});
+  w.HTMLElement.prototype.scrollIntoView = () => {};
+  w.REPORT_DATA = fixture().data;
+  for (const f of ['report-appearance', 'react.production.min', 'react-dom.production.min', 'report-candidate'])
+    w.eval(fs.readFileSync('src/M365-Assess/assets/' + f + '.js', 'utf8'));
+  const all = selector => [...w.document.querySelectorAll(selector)];
+  const wait = async probe => {
+    for (let i = 0; i < 200 && !probe(); i++) await new Promise(r => setTimeout(r, 10));
+    assert.ok(probe(), String(probe));
+  };
+  const tile = label => all('.inv-tile').find(b => b.querySelector('span').textContent === label);
+  const segment = label => all('.inv-segments button').find(b => b.textContent.startsWith(label));
+  const records = () => w.document.querySelector('.inv-meta p').textContent;
+  await wait(() => all('.inv-band').length === 3);
+  assert.equal(segment('Needs review').getAttribute('aria-pressed'), 'true');
+  tile('Admins without MFA').click();
+  await wait(() => records() === '1 of 11 records');
+  assert.equal(tile('Admins without MFA').getAttribute('aria-pressed'), 'true');
+  assert.equal(segment('Needs review').getAttribute('aria-pressed'), 'false');
+  w.document.querySelector('.inv-chosen').click();
+  await wait(() => records() === '11 of 11 records');
+  assert.equal(segment('All accounts').getAttribute('aria-pressed'), 'true');
+  // No device source in this run, so device counts are unknown rather than zero.
+  assert.match(tile('Still own managed devices').textContent, /^—.*Not loaded$/);
+  assert.equal(tile('Still own managed devices').disabled, true);
 });

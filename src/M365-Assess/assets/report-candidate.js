@@ -11650,6 +11650,25 @@ const inventoryColumn = c => Array.isArray(c) ? {
   ...c
 };
 
+// A count that filters the table. A null count means its source was not loaded, which is not the same as zero.
+function InventoryTile({
+  label,
+  count,
+  level,
+  note,
+  active,
+  onClick
+}) {
+  const missing = count == null;
+  return /*#__PURE__*/React.createElement("button", {
+    className: "inv-tile",
+    "data-level": count ? level : undefined,
+    "aria-pressed": active,
+    disabled: !count && !active,
+    onClick: onClick
+  }, /*#__PURE__*/React.createElement("strong", null, missing ? '—' : count.toLocaleString()), /*#__PURE__*/React.createElement("span", null, label), (missing || note) && /*#__PURE__*/React.createElement("small", null, missing ? 'Not loaded' : note));
+}
+
 // One table for every dataset. Quick filters combine with OR, facets with AND.
 function InventoryTable({
   title,
@@ -11667,7 +11686,7 @@ function InventoryTable({
   onPick
 }) {
   const [query, setQuery] = useState('');
-  // A parent can own the quick filters so its summary tiles and these chips stay in step.
+  // A parent can own the quick filters so its summary tiles and the table stay in step.
   const [own, setOwn] = useState(() => initial?.signals || []);
   const picked = shared ?? own;
   const setPicked = onPick ?? setOwn;
@@ -11678,7 +11697,7 @@ function InventoryTable({
   const [open, setOpen] = useState(null);
   const [hidden, setHidden] = useState(() => columns.filter(c => c.hidden).map(c => c.key));
   const visibleColumns = columns.filter((c, i) => i === 0 || !hidden.includes(c.key));
-  // Signals marked as summary-only filter the table but are offered by the parent's tiles, not as chips.
+  // Signals marked as summary-only filter the table but are offered by the parent, not repeated here.
   const counts = useMemo(() => signals.filter(sig => !sig[4]).map(([id, label, test, level]) => [id, label, rows.filter(test).length, level]), [rows, signals]);
   const choices = useMemo(() => Object.fromEntries(facets.map(f => {
     const values = new Map();
@@ -11717,17 +11736,17 @@ function InventoryTable({
   }
   const filtered = query || picked.length || Object.values(filters).some(Boolean);
   return /*#__PURE__*/React.createElement(React.Fragment, null, !!counts.length && /*#__PURE__*/React.createElement("div", {
-    className: "inv-signals",
+    className: "inv-tiles inv-quick",
     role: "group",
     "aria-label": title + ' quick filters'
-  }, counts.map(([id, label, n, level]) => /*#__PURE__*/React.createElement("button", {
+  }, counts.map(([id, label, count, level]) => /*#__PURE__*/React.createElement(InventoryTile, {
     key: id,
-    className: "inv-chip",
-    "data-level": level,
-    "aria-pressed": picked.includes(id),
-    disabled: !n && !picked.includes(id),
+    label,
+    count,
+    level,
+    active: picked.includes(id),
     onClick: () => toggle(id)
-  }, label, /*#__PURE__*/React.createElement("strong", null, n.toLocaleString())))), /*#__PURE__*/React.createElement("div", {
+  }))), /*#__PURE__*/React.createElement("div", {
     className: "flex assess-tools inv-tools"
   }, /*#__PURE__*/React.createElement("input", {
     type: "search",
@@ -12079,11 +12098,11 @@ const ReportAccounts = (() => {
       return row;
     });
   }
-  // [id, label, test, explanation, needs review]
+  // [id, label, test, explanation, needs review, level]
   function signals(days) {
     const member = r => /^member$/i.test(r.UserType);
     const older = (r, n) => r.$age == null || r.$age > n;
-    return [...accountTiers.map(t => ['idle' + t.days, 'No sign-in ' + t.label, r => r.$tier === t, 'Enabled account whose latest interactive or non-interactive sign-in was ' + t.label.replace('+', ' or more') + ' before collection.', t.days >= days, t.level, true]), ['never', 'Never signed in', r => !!r.$tier?.never, 'Enabled account created more than 30 days before collection with no recorded sign-in.', true, 'high', true], ['adminNoMfa', 'Admin without MFA', r => r.$roles.length > 0 && r.$mfa === 'Not registered', 'Account with a directory role and no registered MFA method.', true, 'critical'], ['disabledAdmin', 'Disabled with admin roles', r => !r.$enabled && r.$roles.length > 0, 'Disabled account that still holds a directory role. Remove the role even though sign-in is blocked.', true, 'high'], ['disabledLicensed', 'Disabled with licenses', r => !r.$enabled && ReportInventory.num(r.LicenseCount) > 0, 'Disabled account that still consumes licenses.', true, 'medium'], ['disabledDevices', 'Disabled with managed devices', r => !r.$enabled && r.$devices.length > 0, 'Disabled account that still owns Intune-managed devices. Retire or reassign them.', true, 'medium'], ['pending', 'Invitation not accepted', r => /^pendingacceptance$/i.test(r.ExternalUserState) && older(r, 30), 'Guest invited more than 30 days before collection who has not redeemed the invitation.', true, 'low'], ['disabledClean', 'Disabled, fully cleaned up', r => !r.$enabled && !r.$roles.length && !r.$devices.length && !(ReportInventory.num(r.LicenseCount) > 0), 'Disabled account with no licenses, admin roles or managed devices.', false, 'info', true], ['admins', 'Admin roles', r => r.$roles.length > 0, 'Account with at least one directory role.', false], ['noMfa', 'Member without MFA', r => r.$enabled && member(r) && r.$mfa === 'Not registered', 'Enabled member account with no registered MFA method.', false], ['unlicensed', 'Unlicensed member', r => r.$enabled && member(r) && ReportInventory.num(r.LicenseCount) === 0, 'Often a service, shared or resource account. Confirm it has an owner.', false], ['guests', 'Guests', r => /^guest$/i.test(r.UserType), 'External guest account.', false]];
+    return [...accountTiers.map(t => ['idle' + t.days, 'No sign-in ' + t.label, r => r.$tier === t, 'Enabled account whose latest interactive or non-interactive sign-in was ' + t.label.replace('+', ' or more') + ' before collection.', t.days >= days, t.level]), ['never', 'Never signed in', r => !!r.$tier?.never, 'Enabled account created more than 30 days before collection with no recorded sign-in.', true, 'high'], ['adminNoMfa', 'Admin without MFA', r => r.$roles.length > 0 && r.$mfa === 'Not registered', 'Account with a directory role and no registered MFA method.', true, 'critical'], ['disabledAdmin', 'Disabled with admin roles', r => !r.$enabled && r.$roles.length > 0, 'Disabled account that still holds a directory role. Remove the role even though sign-in is blocked.', true, 'high'], ['disabledLicensed', 'Disabled with licenses', r => !r.$enabled && ReportInventory.num(r.LicenseCount) > 0, 'Disabled account that still consumes licenses.', true, 'medium'], ['disabledDevices', 'Disabled with managed devices', r => !r.$enabled && r.$devices.length > 0, 'Disabled account that still owns Intune-managed devices. Retire or reassign them.', true, 'medium'], ['pending', 'Invitation not accepted', r => /^pendingacceptance$/i.test(r.ExternalUserState) && older(r, 30), 'Guest invited more than 30 days before collection who has not redeemed the invitation.', true, 'low'], ['disabledClean', 'Disabled, fully cleaned up', r => !r.$enabled && !r.$roles.length && !r.$devices.length && !(ReportInventory.num(r.LicenseCount) > 0), 'Disabled account with no licenses, admin roles or managed devices.', false, 'info'], ['admins', 'Admin roles', r => r.$roles.length > 0, 'Account with at least one directory role.', false], ['noMfa', 'Member without MFA', r => r.$enabled && member(r) && r.$mfa === 'Not registered', 'Enabled member account with no registered MFA method.', false], ['unlicensed', 'Unlicensed member', r => r.$enabled && member(r) && ReportInventory.num(r.LicenseCount) === 0, 'Often a service, shared or resource account. Confirm it has an owner.', false], ['guests', 'Guests', r => /^guest$/i.test(r.UserType), 'External guest account.', false]];
   }
   return {
     keyOf,
@@ -12175,7 +12194,7 @@ function InventoryAccounts({
   const reviews = useMemo(() => ReportAccounts.reviews(overrides), [overrides]);
   const flags = useMemo(() => ReportAccounts.signals(days), [days]);
   const needs = useMemo(() => flags.filter(f => f[4]), [flags]);
-  const signals = useMemo(() => [['review', 'Needs review', r => needs.some(([,, t]) => t(r))], ['active', 'Signed in within 30 days', r => r.$enabled && r.$known && r.$idle != null && r.$idle < 30, 'info', true], ...flags.map(([id, label, test,,, level, tile]) => [id, label, test, level, tile])], [flags, needs]);
+  const signals = useMemo(() => [['review', 'Needs review', r => needs.some(([,, t]) => t(r))], ['active', 'Signed in within 30 days', r => r.$enabled && r.$known && r.$idle != null && r.$idle < 30], ...flags].map(([id, label, test]) => [id, label, test, undefined, true]), [flags, needs]);
   function save(row, {
     decision,
     note
@@ -12333,22 +12352,36 @@ function InventoryAccounts({
     orgs.set(r.$guestOrg, o);
   }
   const guestOrgs = [...orgs].sort((a, b) => b[1].n - a[1].n || a[0].localeCompare(b[0]));
-  const tile = (id, label, level, note) => {
-    const n = tally(id);
-    return /*#__PURE__*/React.createElement("button", {
-      key: id,
-      className: "inv-tile",
-      "data-level": level,
-      "aria-pressed": active.includes(id),
-      disabled: !n && !active.includes(id),
-      onClick: () => pick(id)
-    }, /*#__PURE__*/React.createElement("strong", null, n.toLocaleString()), /*#__PURE__*/React.createElement("span", null, label), note && /*#__PURE__*/React.createElement("small", null, note));
-  };
   const companions = [['03-MFA-Report.csv', 'MFA'], ['04-Admin-Roles.csv', 'admin role'], ['13-Device-Summary.csv', 'device']].map(([file, label]) => ({
     file,
     label,
     src: ReportInventory.source(model, file)
   })).filter(c => !c.src?.readable || !ReportAssessment.tableFor(model, c.src).rows);
+  const missing = file => companions.some(c => c.file === file);
+  // needs lists the companion sources a count depends on.
+  const tile = (id, label, level, {
+    note,
+    needs: files = []
+  } = {}) => /*#__PURE__*/React.createElement(InventoryTile, {
+    key: id,
+    label,
+    level,
+    note,
+    count: files.some(missing) ? null : tally(id),
+    active: active.includes(id),
+    onClick: () => pick(id)
+  });
+  const band = (title, scope, tiles) => /*#__PURE__*/React.createElement("div", {
+    className: "inv-band",
+    role: "group",
+    "aria-label": title + ', ' + scope
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "inv-band-head"
+  }, /*#__PURE__*/React.createElement("h3", null, title), /*#__PURE__*/React.createElement("p", null, scope)), /*#__PURE__*/React.createElement("div", {
+    className: "inv-tiles"
+  }, tiles));
+  const chosen = signals.filter(([id]) => id !== 'review' && active.includes(id));
+  const count = (n, word) => n.toLocaleString() + ' ' + word + (n === 1 ? '' : 's');
   return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
     className: "card inv-review"
   }, /*#__PURE__*/React.createElement("div", {
@@ -12365,15 +12398,26 @@ function InventoryAccounts({
     max: flagged.length,
     value: reviewed,
     "aria-label": "Flagged accounts reviewed"
-  }), !noSignIns && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("h3", null, "Last sign-in of ", enabled.toLocaleString(), " enabled accounts"), /*#__PURE__*/React.createElement("div", {
-    className: "inv-tiles",
-    role: "group",
-    "aria-label": "Enabled accounts by time since last sign-in"
-  }, tile('active', 'Within 30 days', 'ok'), [...accountTiers].reverse().map(t => tile('idle' + t.days, t.label, t.level)), tile('never', 'Never signed in', 'high', 'Created 30+ days ago'))), /*#__PURE__*/React.createElement("h3", null, "Clean-up of ", disabled.toLocaleString(), " disabled accounts"), /*#__PURE__*/React.createElement("div", {
-    className: "inv-tiles",
-    role: "group",
-    "aria-label": "Disabled accounts by what they still hold"
-  }, tile('disabledClean', 'Fully cleaned up', 'ok', 'No licenses, roles or devices'), tile('disabledLicensed', 'Still licensed', 'medium'), tile('disabledAdmin', 'Still hold admin roles', 'high'), tile('disabledDevices', 'Still own managed devices', 'medium')), !!guestOrgs.length && /*#__PURE__*/React.createElement("details", {
+  }), /*#__PURE__*/React.createElement("div", {
+    className: "inv-bands"
+  }, !noSignIns && band('Last sign-in', count(enabled, 'enabled account'), /*#__PURE__*/React.createElement(React.Fragment, null, tile('active', 'Within 30 days', 'ok'), [...accountTiers].reverse().map(t => tile('idle' + t.days, t.label, t.level)), tile('never', 'Never signed in', 'high', {
+    note: 'Created 30+ days ago'
+  }))), band('Access', count(rows.length, 'account'), /*#__PURE__*/React.createElement(React.Fragment, null, tile('adminNoMfa', 'Admins without MFA', 'critical', {
+    needs: ['03-MFA-Report.csv', '04-Admin-Roles.csv']
+  }), tile('noMfa', 'Members without MFA', undefined, {
+    needs: ['03-MFA-Report.csv']
+  }), tile('admins', 'Hold admin roles', undefined, {
+    needs: ['04-Admin-Roles.csv']
+  }), tile('unlicensed', 'Unlicensed members'), tile('guests', 'Guests'), tile('pending', 'Invitation not accepted', 'low', {
+    note: 'Invited 30+ days ago'
+  }))), band('Clean-up', count(disabled, 'disabled account'), /*#__PURE__*/React.createElement(React.Fragment, null, tile('disabledClean', 'Fully cleaned up', 'ok', {
+    note: 'No licenses, roles or devices',
+    needs: ['04-Admin-Roles.csv', '13-Device-Summary.csv']
+  }), tile('disabledLicensed', 'Still licensed', 'medium'), tile('disabledAdmin', 'Still hold admin roles', 'high', {
+    needs: ['04-Admin-Roles.csv']
+  }), tile('disabledDevices', 'Still own managed devices', 'medium', {
+    needs: ['13-Device-Summary.csv']
+  })))), !!guestOrgs.length && /*#__PURE__*/React.createElement("details", {
     className: "inv-orgs"
   }, /*#__PURE__*/React.createElement("summary", null, "Guests from ", guestOrgs.length.toLocaleString(), " outside organizations"), /*#__PURE__*/React.createElement("p", {
     className: "muted"
@@ -12398,7 +12442,27 @@ function InventoryAccounts({
     })
   }, "Source tables"), " to add ", label, " signals.") : /*#__PURE__*/React.createElement(React.Fragment, null, file, " is not available in this report, so ", label, " signals are not shown."))), /*#__PURE__*/React.createElement("p", {
     className: "muted"
-  }, "Signals are prompts, not verdicts. Break-glass, service, shared and resource accounts often look inactive by design. Confirm with the account owner before you disable or remove anything. Sign-in dates are as of collection. Decisions stay in this browser until you save a working copy, and finalized copies leave them out.")), /*#__PURE__*/React.createElement(InventoryTable, {
+  }, "Signals are prompts, not verdicts. Break-glass, service, shared and resource accounts often look inactive by design. Confirm with the account owner before you disable or remove anything. Sign-in dates are as of collection. Decisions stay in this browser until you save a working copy, and finalized copies leave them out.")), /*#__PURE__*/React.createElement("div", {
+    className: "inv-view"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "inv-segments",
+    role: "group",
+    "aria-label": "Accounts shown"
+  }, /*#__PURE__*/React.createElement("button", {
+    "aria-pressed": active.includes('review'),
+    disabled: !flagged.length,
+    onClick: () => setPicked(['review'])
+  }, "Needs review", /*#__PURE__*/React.createElement("strong", null, flagged.length.toLocaleString())), /*#__PURE__*/React.createElement("button", {
+    "aria-pressed": !active.length,
+    onClick: () => setPicked([])
+  }, "All accounts", /*#__PURE__*/React.createElement("strong", null, rows.length.toLocaleString()))), chosen.map(([id, label, test]) => /*#__PURE__*/React.createElement("button", {
+    key: id,
+    className: "inv-chosen",
+    "aria-label": 'Remove filter: ' + label,
+    onClick: () => pick(id)
+  }, label, /*#__PURE__*/React.createElement("strong", null, rows.filter(test).length.toLocaleString()), /*#__PURE__*/React.createElement("span", {
+    "aria-hidden": "true"
+  }, "✕")))), /*#__PURE__*/React.createElement(InventoryTable, {
     key: "users",
     title: "Users",
     rows,
