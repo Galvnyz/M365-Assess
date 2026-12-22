@@ -314,7 +314,7 @@ test('The findings CSV keeps its original columns and adds values and fixes', ()
   const data = fixture();
   data.findings[0].current = '=cmd';
   const csv = ReportExplore.csv(ReportExplore.select(ReportModel.create(data),{},{}));
-  assert.match(csv,/^\uFEFF"Status","Finding","Domain","Control #","Check ID","Sequence","Severity","Frameworks","Current value","Recommended value","How to fix"\r\n/);
+  assert.match(csv,/^\uFEFF"Status","Finding","Domain","Control #","Check ID","Sequence","Severity","Frameworks","Current value","Recommended value","How to fix","Decision"\r\n/);
   assert.match(csv,/"'=cmd"/);
 });
 

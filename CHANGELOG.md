@@ -6,6 +6,12 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ### Added
 
+- **Accepted risks and attestations are labelled on the finding.** The Findings page
+  shows **Accepted risk** or **Attested** next to the status, and says why when a
+  decision has expired or the result has changed since. The finding panel, the
+  findings PDF and the CSV carry the same label, and a **Decision** filter lists
+  them. Statuses and scores do not change.
+
 - **A clearer Export window.** Each row now says what the file is for, what private
   details it contains and which formats it comes in. The executive summary and the
   findings can be saved as a PDF, unsaved changes are flagged, and the window names

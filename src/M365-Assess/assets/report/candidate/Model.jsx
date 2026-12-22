@@ -11,6 +11,14 @@ const ReportModel = (() => {
   const outcome = row => row.status === 'Unknown' &&
     !['Direct','Derived','Inferred'].includes(row.evidence?.collectionMethod) ? 'NotCollected' : row.status;
   const resultLabel = row => statusLabel(outcome(row));
+  // Plain names for an assessor decision. A state other than Active explains why
+  // the finding is back in the open queue, so it always travels with the type.
+  const decisionTypes = {AcceptedRisk:'Accepted risk', ManualAttestation:'Attested'};
+  const decisionStates = {Active:'Active', Expired:'Expired', EvidenceChanged:'Evidence changed', Ambiguous:'Matches several checks',
+    Future:'Not in effect yet', Ineligible:'Does not apply', Unmatched:'No matching check'};
+  const named = (names, key) => Object.hasOwn(names, key) ? names[key] : String(key ?? '');
+  const decisionNames = d => d ? [named(decisionTypes, d.type), named(decisionStates, d.state)] : [];
+  const decisionLabel = d => d?.state === 'Active' ? decisionNames(d)[0] : decisionNames(d).join(' · ');
   const unassessedOutcomes = ['NotCollected', 'Unknown', 'Skipped', 'NotLicensed', 'NotApplicable'];
   const lanes = ['now', 'soon', 'later'];
   // The sections a default run covers, in Invoke-M365Assessment's -Section order.
@@ -263,5 +271,5 @@ const ReportModel = (() => {
     });
   }
 
-  return Object.freeze({ create, summarize, decisionTime, statusLabel, resultLabel, unassessedOutcomes, unassessedReasons });
+  return Object.freeze({ create, summarize, decisionTime, decisionNames, decisionLabel, statusLabel, resultLabel, unassessedOutcomes, unassessedReasons });
 })();
