@@ -81,7 +81,7 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
   reported the unified audit log check as Unknown. Runs now close Exchange Online
   and Purview sessions that are already open before they connect.
 - **Runs over an hour show the right duration.** The log, console and summary CSV
-  dropped the hours, so 77 minutes read as 17:49. They now show total minutes.
+  dropped the hours, so 77 minutes read as 17:49. They now show `01:17:49`.
 
 ## [3.1.0] - 2026-12-18
 
