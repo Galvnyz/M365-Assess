@@ -80,6 +80,12 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
   Authentication Administrator. When neither source settles the question, both checks
   report Unknown and say where to confirm it. A partner's own tenant is no longer
   scored on its access to customers. Reported by @rp-cloud.
+- **Inactive app checks use one 90-day rule and name the apps (#1282, #1283).**
+  `ENTRA-ENTAPP-019` flagged only Tier 0 apps with no recorded sign-in, so one last
+  used 97 days ago passed as "recent". It now warns after 90 days without a sign-in,
+  like `ENTRA-ENTAPP-002`. Both list app names with last sign-in dates. Microsoft's own apps
+  no longer count, because a tenant can't remove their credentials; they stay in the
+  evidence. Reported by @rp-cloud.
 - **Failed Exchange reads no longer look like empty results.** Group Inventory
   could list no Microsoft 365 groups in a tenant that has them, with the collector
   marked Complete and nothing in the log. It now uses a read that succeeds where
