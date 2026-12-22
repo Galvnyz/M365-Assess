@@ -7,7 +7,7 @@ const guidePages = {
   'conditional-access': ['Compare policy coverage, trace exclusions and simulate a policy change.', 'Conditional Access policy data'],
   sharepoint: ['Investigate broad access and prepare site owner tasks.', 'SharePoint review data'],
   inventory: ['Browse users, groups, devices, mailboxes and apps, and review accounts and outside access.', 'the Inventory section'],
-  compliance: ['Review gaps against CIS, NIST, SOC 2 and other standards.', 'framework mappings'],
+  compliance: ['Review gaps against CIS, NIST, SOC 2 and other standards, and compare Intune policies with device baselines.', 'framework mappings'],
   changes: ['Compare results with an earlier baseline.', 'an earlier baseline'],
   assessment: ['Check collection gaps, permissions, source tables and run details.'],
 };

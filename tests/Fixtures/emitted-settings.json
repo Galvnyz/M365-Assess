@@ -707,6 +707,33 @@
       "Autopilot Deployment Profile — *",
       "MDM Auto-Enrollment — *"
     ],
+    "INTUNE-BASELINE-001": [
+      "CIS Windows 11 Level 1 Baseline"
+    ],
+    "INTUNE-BASELINE-002": [
+      "CIS Windows 11 Level 2 Baseline"
+    ],
+    "INTUNE-BASELINE-003": [
+      "CIS Windows 11 BitLocker Baseline"
+    ],
+    "INTUNE-BASELINE-004": [
+      "CIS Defender Antivirus Level 1 Baseline"
+    ],
+    "INTUNE-BASELINE-005": [
+      "CIS Defender Antivirus Level 2 Baseline"
+    ],
+    "INTUNE-BASELINE-006": [
+      "CIS Microsoft Edge Level 1 Baseline"
+    ],
+    "INTUNE-BASELINE-007": [
+      "CIS Microsoft Edge Level 2 Baseline"
+    ],
+    "INTUNE-BASELINE-008": [
+      "CIS Microsoft Office Level 1 Baseline"
+    ],
+    "INTUNE-BASELINE-009": [
+      "CIS Microsoft Office Level 2 Baseline"
+    ],
     "INTUNE-COMPLIANCE-001": [
       "Non-Compliant Default Threshold"
     ],

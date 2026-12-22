@@ -2,51 +2,6 @@
   "$comment": "Registry checks that no collector emits yet, allowlisted against a tracking issue (#1091). tests/Behavior/Registry-Emitter-Coverage.Tests.ps1 fails CI when a registry check has no emitting collector and no entry here, and when an entry here is emitted or no longer in the registry. When you build one of these checks, delete its entry in the same PR. Upstream duplicates of live checks go in sync-scope.json excludedCheckIds instead.",
   "checks": [
     {
-      "checkId": "INTUNE-BASELINE-001",
-      "issue": 1155,
-      "reason": "Compares Intune policies with a CIS device benchmark. The collector follows in its own pull request."
-    },
-    {
-      "checkId": "INTUNE-BASELINE-002",
-      "issue": 1155,
-      "reason": "Compares Intune policies with a CIS device benchmark. The collector follows in its own pull request."
-    },
-    {
-      "checkId": "INTUNE-BASELINE-003",
-      "issue": 1155,
-      "reason": "Compares Intune policies with a CIS device benchmark. The collector follows in its own pull request."
-    },
-    {
-      "checkId": "INTUNE-BASELINE-004",
-      "issue": 1155,
-      "reason": "Compares Intune policies with a CIS device benchmark. The collector follows in its own pull request."
-    },
-    {
-      "checkId": "INTUNE-BASELINE-005",
-      "issue": 1155,
-      "reason": "Compares Intune policies with a CIS device benchmark. The collector follows in its own pull request."
-    },
-    {
-      "checkId": "INTUNE-BASELINE-006",
-      "issue": 1156,
-      "reason": "Compares Intune policies with a CIS device benchmark. The collector follows in its own pull request."
-    },
-    {
-      "checkId": "INTUNE-BASELINE-007",
-      "issue": 1156,
-      "reason": "Compares Intune policies with a CIS device benchmark. The collector follows in its own pull request."
-    },
-    {
-      "checkId": "INTUNE-BASELINE-008",
-      "issue": 1156,
-      "reason": "Compares Intune policies with a CIS device benchmark. The collector follows in its own pull request."
-    },
-    {
-      "checkId": "INTUNE-BASELINE-009",
-      "issue": 1156,
-      "reason": "Compares Intune policies with a CIS device benchmark. The collector follows in its own pull request."
-    },
-    {
       "checkId": "PP-ALERT-001",
       "issue": 1384,
       "reason": "Manual CIS Power Platform check. The setting is stored in each environment (Dataverse), and the assessment app has no access there yet."

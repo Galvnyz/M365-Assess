@@ -16,7 +16,7 @@ These sections run on every assessment unless explicitly excluded with `-Section
 | **Identity** | Users, MFA, admin roles, Conditional Access, app registrations, password policy, Entra security config |
 | **Licensing** | SKU allocation, assigned vs. consumed seats |
 | **Email** | Mailbox config, mail flow, anti-spam / anti-phishing, modern auth, DNS authentication (SPF / DKIM / DMARC), audit settings |
-| **Intune** | Managed devices, compliance policies, configuration profiles, CMMC L2 controls (encryption, port storage, app control, FIPS, removable media) |
+| **Intune** | Managed devices, compliance policies, configuration profiles, CIS device baselines for Windows 11, Defender Antivirus, Edge and Office ([what they cover](COMPLIANCE.md#device-baselines)), CMMC L2 controls (encryption, port storage, app control, FIPS, removable media) |
 | **Security** | Microsoft Secure Score, Defender for Office 365, DLP policies, incident readiness (stale admins, CA exclusions, break-glass, device wipe audit) |
 | **Collaboration** | SharePoint / OneDrive sharing, Teams meeting policies, Forms data sharing, third-party app restrictions |
 | **PowerBI** | 12 Power BI tenant settings (CIS 9.1.x): guest access, external sharing, publish-to-web, sensitivity labels, service principals |

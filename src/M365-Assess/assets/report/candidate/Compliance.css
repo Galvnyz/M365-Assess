@@ -88,6 +88,15 @@
 .cmp .cmp-grid[data-picked] { background: var(--highlight); }
 .cmp-head > :is(:nth-last-child(2), :nth-last-child(3), :nth-last-child(4)), .cmp .cmp-count { text-align: end; justify-content: flex-end; }
 .cmp .cmp-count:disabled { font-weight: 400; }
+.cmp .cmp-benchmark { padding: 1em var(--inset) .4em; border-top: 1px solid var(--line); font-size: 1rem; }
+.cmp .cmp-benchmark small { margin-top: .2em; font-weight: 400; letter-spacing: 0; }
+.cmp td [data-result=Fail] { color: var(--bad); }
+.cmp td [data-result=Pass] { color: var(--good); }
+.cmp td [data-result=Warning] { color: var(--warn); }
+.cmp td [data-result=Review] { color: var(--review); }
+.cmp h2[tabindex="-1"] { scroll-margin-top: 1em; outline: none; }
+.cmp .cmp-nodata { grid-column: 2 / -1; }
+.cmp .cmp-count[aria-pressed="true"] { text-decoration: underline; text-underline-offset: .18em; }
 .cmp-tick { display: grid; place-items: center; min-width: 1.5em; min-height: 2.25em; cursor: pointer; }
 .cmp-tick input { width: 1.1em; height: 1.1em; margin: 0; accent-color: var(--accent); cursor: pointer; }
 .cmp .cmp-grid .cmp-name { display: block; }

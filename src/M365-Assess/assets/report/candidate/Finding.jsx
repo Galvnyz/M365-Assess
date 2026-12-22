@@ -120,6 +120,9 @@ function FindingOverview({row, selectTab, plan, navigate, model}) {
       <FindingGuidance text={row.remediation}/></section>}
     {/^CA-/.test(row.checkId) && reportSections(model).pages['conditional-access'] && <button className="shell-link" onClick={() => navigate('conditional-access')}>
       Review Conditional Access coverage and overlaps →</button>}
+    {/^INTUNE-BASELINE-/.test(row.checkId) && !model.data.redacted && reportSections(model).pages.compliance && <button className="shell-link" onClick={() =>
+      navigate('compliance', {scope:{mode:'baselines', check:row.checkId.replace(/\.\d+$/, '')}})}>
+      See each setting in this baseline →</button>}
     {(background.length > 0 || (!needsAction && row.remediation)) && <details className="ex-background">
       <summary>About this check</summary>
       <EvidencePairs pairs={background}/>

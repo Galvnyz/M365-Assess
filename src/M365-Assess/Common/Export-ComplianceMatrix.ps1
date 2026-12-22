@@ -3,7 +3,7 @@
     Exports compliance overview data as a formatted XLSX workbook.
 .DESCRIPTION
     Reads security config CSVs from an assessment folder, looks up each CheckId
-    in the control registry, and generates an XLSX file with up to seven sheets:
+    in the control registry, and generates an XLSX file with these sheets:
       Sheet 1 - Compliance Matrix (one row per check; framework columns + SCF impact/domain)
       Sheet 2 - Summary (pass/fail counts and coverage per framework)
       Sheet 3 - Grouped by Profile (CIS M365 profile-level breakdown)
@@ -11,6 +11,8 @@
       Sheet 5 - Remediation Roadmap (Now/Next/Later view; only when findings need fixing)
       Sheet 6 - Drift (only when -CompareBaseline was passed)
       Sheet 7 - Evidence Details (D1 #785; one row per finding with structured evidence)
+      Device Baselines and Baseline Detail (only when the CIS device benchmarks
+      were scored; one row per benchmark profile, and one per recommendation)
     Framework columns are auto-discovered from JSON definitions in controls/frameworks/.
     SCF impact and verification data require CheckID v2.0.0 registry entries.
     Requires the ImportExcel module. If not available, logs a warning and returns.
@@ -131,6 +133,8 @@ $evidenceRows = [System.Collections.Generic.List[PSCustomObject]]::new()
 $evidenceFieldNames = @('ObservedValue','ExpectedValue','EvidenceSource','EvidenceTimestamp','CollectionMethod','PermissionRequired','Confidence','Limitations')
 # Opt-in Compromise section results (IOC-*), reported on their own sheet.
 $indicatorRows = [System.Collections.Generic.List[PSCustomObject]]::new()
+# One row per recommendation of a CIS device benchmark (#1155), reported on two sheets.
+$baselineRows = @()
 
 foreach ($c in $summary) {
     # Failed and Skipped collectors can carry not-evaluated rows for the
@@ -143,6 +147,7 @@ foreach ($c in $summary) {
     if (-not $data -or @($data).Count -eq 0) { continue }
 
     $columns = @($data[0].PSObject.Properties.Name)
+    if ($columns -contains 'BaselineCheckId') { $baselineRows = @($data) }
     if ($columns -notcontains 'CheckId') { continue }
 
     foreach ($row in $data) {
@@ -266,6 +271,30 @@ function Export-IndicatorSheet {
     param([string]$Path)
     if ($indicatorRows.Count -eq 0) { return }
     $indicatorRows | ConvertTo-SafeCellObject -FormulaLeadOnly | Export-Excel -Path $Path -WorksheetName 'Compromise Indicators' -ClearSheet -AutoSize -FreezeTopRow -BoldTopRow
+}
+function Export-BaselineSheet {
+    <# .SYNOPSIS
+        Writes the CIS device benchmark scores and their recommendations.
+    #>
+    param([string]$Path)
+    if ($baselineRows.Count -eq 0) { return }
+    $scores = foreach ($group in ($baselineRows | Group-Object -Property Benchmark, Profile)) {
+        $count = @{ Pass = 0; Fail = 0; Warning = 0; Review = 0 }
+        foreach ($row in $group.Group) { $count[$row.Status]++ }
+        [PSCustomObject][ordered]@{
+            Benchmark              = $group.Group[0].Benchmark
+            Profile                = $group.Group[0].Profile
+            Recommendations        = $group.Count
+            'Set as recommended'   = $count.Pass
+            'Another value'        = $count.Fail
+            'Policies disagree'    = $count.Warning
+            'Not confirmed'        = $count.Review
+            '% set as recommended' = [math]::Floor(100 * $count.Pass / $group.Count)
+        }
+    }
+    $sheetParams = @{ Path = $Path; ClearSheet = $true; AutoSize = $true; AutoFilter = $true; FreezeTopRow = $true; BoldTopRow = $true }
+    $scores | ConvertTo-SafeCellObject -FormulaLeadOnly | Export-Excel @sheetParams -WorksheetName 'Device Baselines'
+    $baselineRows | ConvertTo-SafeCellObject -FormulaLeadOnly | Export-Excel @sheetParams -WorksheetName 'Baseline Detail'
 }
 if ($findings.Count -eq 0) {
     $outputFile = Join-Path -Path $AssessmentFolder -ChildPath "_Compliance-Matrix_$TenantName.xlsx"
@@ -745,6 +774,7 @@ if ($evidenceRows -and @($evidenceRows).Count -gt 0) {
 # ------------------------------------------------------------------
 # Preserve missing/failed collector visibility alongside scored observations.
 $summary | Select-Object Section, Collector, Status, Items, Error | ConvertTo-SafeCellObject -FormulaLeadOnly | Export-Excel -Path $outputFile -WorksheetName 'Collection Status' -AutoSize -FreezeTopRow
+Export-BaselineSheet -Path $outputFile
 Export-IndicatorSheet -Path $outputFile
 Export-AssessorDecisionSheet -Path $outputFile
 

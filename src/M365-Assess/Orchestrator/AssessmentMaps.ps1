@@ -120,9 +120,11 @@ $collectorMap = [ordered]@{
         @{ Name = '15k-Intune-VpnSplitTunnel'; Script = 'Intune\Get-IntuneVpnSplitTunnelConfig.ps1'; Label = 'VPN Split Tunnel'; RequiredServices = @('Graph'); LicensedBy = 'Intune' }
         @{ Name = '15l-Intune-WifiEap';        Script = 'Intune\Get-IntuneWifiEapConfig.ps1';         Label = 'Wi-Fi EAP'; RequiredServices = @('Graph'); LicensedBy = 'Intune' }
         @{ Name = '15m-Intune-WindowsBuilds';  Script = 'Intune\Get-IntuneOsBuildConfig.ps1';        Label = 'Windows Releases'; RequiredServices = @('Graph'); LicensedBy = 'Intune' }
+        # Two outputs: one check per benchmark profile, and one row per recommendation.
+        @{ Name = '15n-Intune-Baseline-Config'; Script = 'Intune\Get-IntuneBaselineConformance.ps1'; Label = 'Device Baselines'; HasSecondary = $true; SecondaryName = '15o-Intune-Baseline-Detail'; SecondaryParameter = 'RecommendationPath'; SecondaryLabel = 'Device baseline recommendations'; RequiredServices = @('Graph'); LicensedBy = 'Intune' }
     )
     'Security' = @(
-        @{ Name = '16-Secure-Score';       Script = 'Security\Get-SecureScoreReport.ps1';   Label = 'Secure Score'; HasSecondary = $true; SecondaryName = '17-Improvement-Actions'; RequiredServices = @('Graph') }
+        @{ Name = '16-Secure-Score';       Script = 'Security\Get-SecureScoreReport.ps1';   Label = 'Secure Score'; HasSecondary = $true; SecondaryName = '17-Improvement-Actions'; SecondaryParameter = 'ImprovementActionsPath'; RequiredServices = @('Graph') }
         @{ Name = '18-Defender-Policies';  Script = 'Security\Get-DefenderPolicyReport.ps1'; Label = 'Defender Policies'; RequiredServices = @('ExchangeOnline') }
         @{ Name = '18b-Defender-Security-Config'; Script = 'Security\Get-DefenderSecurityConfig.ps1'; Label = 'Defender Security Config'; RequiredServices = @('ExchangeOnline') }
         @{ Name = '19-DLP-Policies';       Script = 'Security\Get-DlpPolicyReport.ps1';     Label = 'DLP Policies'; RequiredServices = @('Purview') }
