@@ -145,7 +145,7 @@ function AccountDetail({row, reviews, save, flags}) {
   </div>;
 }
 
-function InventoryAccounts({model, navigate, set, overrides, updateWork, notify, preferences, setPreferences}) {
+function InventoryAccounts({model, route, navigate, set, overrides, updateWork, notify, preferences, setPreferences}) {
   const [revision, refresh] = React.useReducer(n => n + 1, 0);
   const [days, setDays] = useState(90);
   const [picked, setPicked] = useState(null);
@@ -165,7 +165,8 @@ function InventoryAccounts({model, navigate, set, overrides, updateWork, notify,
     updateWork({overrides:{...overrides, accountReviews:next}});
     notify('Account review updated. Save a working copy to keep it.');
   }
-  const columns = useMemo(() => [
+  const {focus} = route;
+  const columns = useMemo(() => inventoryFocusColumns([
     {key:'DisplayName', label:'Account'},
     {key:'UserPrincipalName', label:'Sign-in name'},
     {key:'$signals', label:'Review signals', value:r => needs.filter(([,, t]) => t(r)).map(f => f[1]),
@@ -180,6 +181,13 @@ function InventoryAccounts({model, navigate, set, overrides, updateWork, notify,
         <span className="muted">{!r.$enabled ? 'Disabled' : !r.$known ? 'Unknown' : r.$idle == null ? 'New account' : 'Active'}</span>},
     {key:'$state', label:'State', value:r => r.$enabled ? 'Enabled' : 'Disabled'},
     {key:'$last', label:'Last sign-in', type:'date', value:r => r.$last != null ? r.LastActivityDateTime : r.$known ? 'Never' : 'Unavailable'},
+    {key:'LastSignInDateTime', label:'Last interactive sign-in', type:'date', hidden:true,
+      render:r => {
+        const at = ReportInventory.time(r.LastSignInDateTime);
+        if (at == null) return r.$known ? 'None recorded' : 'Unavailable';
+        const ago = Math.max(0, Math.floor((ReportInventory.asOf(model) - at) / ReportInventory.day));
+        return ReportInventory.date(r.LastSignInDateTime) + ' (' + ago + (ago === 1 ? ' day' : ' days') + ' earlier)';
+      }},
     {key:'$idle', label:'Days idle', type:'number', value:r => r.$idle == null ? '' : String(r.$idle)},
     {key:'$mfa', label:'MFA', value:r => r.$mfa},
     {key:'$roles', label:'Admin roles', value:r => r.$roles},
@@ -191,9 +199,18 @@ function InventoryAccounts({model, navigate, set, overrides, updateWork, notify,
     {key:'CreatedDateTime', label:'Created', type:'date', hidden:true},
     {key:'ExternalUserState', label:'Invitation', hidden:true},
     {key:'$guestOrg', label:'Guest organization', value:r => r.$guestOrg, hidden:true},
-  ].filter(c => c.key.startsWith('$') || src?.headers.includes(c.key)), [src, needs, reviews, overrides]);
+  ].filter(c => c.key.startsWith('$') || src?.headers.includes(c.key)), focus,
+    ['UserPrincipalName', 'LastSignInDateTime', '$last', '$roles', '$mfa', '$state', '$decision']), [src, needs, reviews, overrides, focus]);
   const facets = useMemo(() => columns.filter(c => ['UserType', '$state', 'Source', '$mfa', '$decision', '$guestOrg'].includes(c.key)), [columns]);
   if (!rows) return <InventorySource {...{model, set, src, local:loaded.local, error:loaded.error, refresh}}/>;
+  const table = {id:'users', title:'Users', preferences, setPreferences, columns, facets, signals, navigate, src,
+    exportExtra:{headers:['Review note', 'Reviewed on', 'Object ID'],
+      cells:r => [reviews[r.$key]?.note || '', reviews[r.$key]?.reviewedOn || '', r.ObjectId || '']},
+    detail:row => <AccountDetail key={row.$key} {...{row, reviews, save, flags}}/>};
+  // The Briefing asked for specific accounts, so show those and not the whole review.
+  if (focus) return <InventoryFocus {...{focus, rows, set, navigate}}>
+    {focused => <InventoryTable {...table} rows={focused.rows} initial={focused.initial}/>}
+  </InventoryFocus>;
   const flagged = rows.filter(r => needs.some(([,, t]) => t(r)));
   const decided = Object.fromEntries(accountDecisions.map(d => [d, 0]));
   let reviewed = 0;
@@ -295,10 +312,7 @@ function InventoryAccounts({model, navigate, set, overrides, updateWork, notify,
       {chosen.map(([id, label, test]) => <button key={id} className="inv-chosen" aria-label={'Remove filter: ' + label} onClick={() => pick(id)}>
         {label}<strong>{rows.filter(test).length.toLocaleString()}</strong><span aria-hidden="true">✕</span></button>)}
     </div>
-    <InventoryTable key="users" id="users" title="Users" {...{preferences, setPreferences, rows, columns, facets, signals, navigate, src}}
-      picked={active} onPick={next => setPicked(typeof next === 'function' ? next(active) : next)}
-      exportExtra={{headers:['Review note', 'Reviewed on', 'Object ID'],
-        cells:r => [reviews[r.$key]?.note || '', reviews[r.$key]?.reviewedOn || '', r.ObjectId || '']}}
-      detail={row => <AccountDetail key={row.$key} {...{row, reviews, save, flags}}/>}/>
+    <InventoryTable key="users" {...table} rows={rows} picked={active}
+      onPick={next => setPicked(typeof next === 'function' ? next(active) : next)}/>
   </>;
 }

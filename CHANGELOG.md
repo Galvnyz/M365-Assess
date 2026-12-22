@@ -6,6 +6,10 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ### Added
 
+- **Clearer expanded priorities on the Briefing.** An expanded row now has labelled
+  sections: what to do, who is affected and why each account is listed, how we know,
+  and the related checks. Links to accounts open Inventory with only those records
+  and their last interactive sign-in, instead of the full source table.
 - **Reports follow your light or dark setting.** A report now opens in the same light
   or dark mode as the viewer's system, instead of always dark. A theme picked under
   **Appearance and preferences** still wins, and so does one set with `-ReportTheme`.

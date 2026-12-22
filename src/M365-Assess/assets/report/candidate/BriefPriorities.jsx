@@ -261,6 +261,7 @@ function BriefPriority({id, group, next, index, openFinding, navigate, leadShown
   const {rows, label, level, exposures} = group;
   const inHeadline = leadShown && index === 0;
   const timing = BriefPriorities.timing(rows);
+  const fixes = [...new Set([group.grouped && !inHeadline && group.guidance, ...exposures.map(item => item.fix)])].filter(Boolean);
   return <article className="brief-risk">
     <details id={id}>
       <summary className="brief-priority">
@@ -276,10 +277,11 @@ function BriefPriority({id, group, next, index, openFinding, navigate, leadShown
       </summary>
       <div className="brief-reason">
         {group.credit && !inHeadline && <p>{group.credit}</p>}
-        {group.grouped && !inHeadline && group.guidance !== exposures[0]?.fix && <p>{group.guidance}</p>}
+        {fixes.length > 0 && <BriefSection title="What to do">{fixes.map(text => <p key={text}>{text}</p>)}</BriefSection>}
         {exposures.map(item => <BriefExposure key={item.id} named={exposures.length > 1} {...{item, openFinding, navigate}}/>)}
-        {exposures.length > 0 && rows.length > 0 && <h3>Related checks</h3>}
-        {rows.length > 0 && <BriefChecks {...{rows, openFinding}} showCurrent={!!group.showCurrent}/>}
+        {rows.length > 0 && <BriefSection title={exposures.length ? 'Related checks' : 'Checks'}>
+          <BriefChecks {...{rows, openFinding}} showCurrent={!!group.showCurrent}/>
+        </BriefSection>}
         <div className="brief-followup">
           {group.key === 'compromise'
             ? <button className="shell-link" onClick={() => navigate('briefing',{brief:'hunt'})}>

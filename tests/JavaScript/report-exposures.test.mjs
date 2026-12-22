@@ -42,6 +42,7 @@ function model(findings, sources) {
   return ReportModel.create(data);
 }
 const users = table('27-User-Inventory.csv', userHeaders, people);
+const names = item => item.who.map(w => w.name);
 const one = (list, id) => list.find(item => item.id === id);
 
 test('X01 · password-only accounts are proven only with the full per-user list and policy audience', () => {
@@ -49,8 +50,8 @@ test('X01 · password-only accounts are proven only with the full per-user list 
   const item = one(exp.build(model(base, [users, mfa(['Ana','Ben','Cy']), roles, policies([])])), 'password-only');
   assert.equal(item.certainty, 'Proven');
   assert.match(item.sentence, /^4 enabled accounts can sign in with only a password/);
-  assert.deepEqual(item.who.slice(0, 2), ['Old', 'Root']);
-  assert.equal(item.who.includes('Gone'), false);
+  assert.deepEqual(names(item).slice(0, 2), ['Old', 'Root']);
+  assert.equal(names(item).includes('Gone'), false);
   assert.equal(item.level, 'critical');
   assert.ok(item.chain[0].findingId && item.chain.at(-1).sourceId);
 
@@ -58,14 +59,14 @@ test('X01 · password-only accounts are proven only with the full per-user list 
   const likely = one(exp.build(model(cut, [users, mfa(['Ana','Ben','Cy']), roles])), 'password-only');
   assert.equal(likely.certainty, 'Likely');
   assert.match(likely.sentence, /^At least 3 enabled accounts/);
-  assert.deepEqual([...likely.who].sort(), ['Old', 'Root', 'Scanner']);
+  assert.deepEqual(names(likely).sort(), ['Old', 'Root', 'Scanner']);
   assert.match(likely.note, /per-user MFA list is not in this run/);
 
   const system = [...people, user('HealthMailbox-1'), user('Sync')];
   const scoped = table('03-MFA-Report.csv', ['UserPrincipalName','IsMfaRegistered','MfaScope'],
     system.map(p => [p[1], 'False', p[0] === 'Sync' ? 'Excluded' : 'Included']));
   const kept = one(exp.build(model(cut, [table('27-User-Inventory.csv', userHeaders, system), scoped, roles])), 'password-only');
-  assert.equal(kept.who.some(name => /HealthMailbox|Sync/.test(name)), false);
+  assert.equal(names(kept).some(name => /HealthMailbox|Sync/.test(name)), false);
   assert.match(kept.note, /2 system accounts left out/);
 });
 
@@ -78,8 +79,8 @@ test('X02 · an MFA policy for a group covers its members, and a risk-only polic
   const findings = [finding('CA-MFA-ALL-001','Fail'), finding('ENTRA-PERUSER-001','Pass')];
   const item = one(exp.build(model(findings, [users, mfa([]), policies(rows), audience])), 'password-only');
   assert.equal(item.certainty, 'Proven');
-  assert.equal(item.who.includes('Cy'), false);
-  assert.equal(item.who.includes('Scanner'), true);
+  assert.equal(names(item).includes('Cy'), false);
+  assert.equal(names(item).includes('Scanner'), true);
   assert.equal(item.who.length, 5);
   const blind = one(exp.build(model(findings, [users, mfa([]), policies(rows)])), 'password-only');
   assert.equal(blind.certainty, 'Likely');
@@ -99,8 +100,12 @@ test('X04 · administrators: synced and unused Global Administrators are named, 
   const item = one(exp.build(model([finding('ENTRA-PIM-001','Fail')], [users, roles])), 'administrators');
   assert.equal(item.sentence, 'Of 3 Global Administrators, 1 is controlled by on-premises Active Directory and 1 has not signed in for 379 days.');
   assert.match(item.chain[0].text, /3 user accounts hold Global Administrator, all permanently/);
-  assert.match(item.chain[2].text, /Old \(379 days\)/);
-  assert.deepEqual(item.who, ['Root', 'Old', 'Ana']);
+  assert.match(item.chain[2].text, /^1 has no interactive sign-in in the 90 days/);
+  // The link lists exactly the accounts counted, by their row in the user inventory.
+  assert.deepEqual(item.chain[2].records.ordinals, [6]);
+  assert.equal(item.chain[2].records.tab, 'users');
+  assert.deepEqual(item.who.map(w => [w.name, w.reasons.join()]), [['Root', 'Controlled by on-premises Active Directory'],
+    ['Old', 'Last interactive sign-in 379 days ago'], ['Ana', '']]);
   const clean = table('04-Admin-Roles.csv', roles.headers, [roles.rows[2]]);
   assert.equal(one(exp.build(model([], [users, clean])), 'administrators'), undefined);
 });
@@ -111,12 +116,13 @@ test('X05 · legacy mail: enabled accounts excluded from the block are joined wi
     policy('Block countries', {assignments:{includeUsers:['All'], excludeUsers:['id-ana']}, controls:['block'], clients:['browser']})];
   const item = one(exp.build(model([finding('EXO-AUTH-002','Fail')], [users, mfa(['Ben']), policies(rows)])), 'legacy-mail');
   assert.equal(item.sentence, '2 accounts are exempt from the block on older mail sign-in, and only 1 of them has MFA.');
-  assert.deepEqual(item.who.sort(), ['Ben', 'Scanner']);
+  assert.deepEqual(names(item).sort(), ['Ben', 'Scanner']);
   assert.equal(item.chain.length, 3);
   assert.equal(item.chain[0].sourceId, 's50');
   assert.equal(item.certainty, 'Proven');
   const named = one(exp.build(model([], [policies(rows)])), 'legacy-mail');
-  assert.deepEqual(named.who, ['scanner@example.test']);
+  assert.deepEqual(names(named), ['scanner@example.test']);
+  assert.equal(named.who[0].records, null);
   assert.equal(named.certainty, 'Likely');
 });
 
@@ -128,7 +134,7 @@ test('X06 · forwards and compliance use the tenant domains and the device polic
   const devices = table('13-Device-Summary.csv', ['DeviceName','ComplianceState'], [['PC-1','noncompliant'],['PC-2','noncompliant'],['PC-3','compliant']]);
   const list = exp.build(model([finding('EXO-FORWARD-001','Fail'), finding('CA-DEVICE-001','Fail')], [boxes, tenant, devices]));
   assert.deepEqual(list.map(item => item.id), ['forwards', 'compliance']);
-  assert.deepEqual(list[0].who, ['Help → vendor.example']);
+  assert.deepEqual([list[0].who[0].name, ...list[0].who[0].reasons], ['Help', 'Forwards to vendor.example']);
   assert.equal(list[0].chain.length, 3);
   assert.match(list[1].sentence, /^2 of 3 managed devices are not compliant/);
   const required = exp.build(model([finding('CA-DEVICE-001','Pass')], [devices]));
@@ -151,9 +157,25 @@ test('X07 · exposures join the area they affect and rank with the other priorit
   assert.match(get('.brief-story .primary').textContent, /See how we know/);
   const cards = [...doc.querySelectorAll('.brief-risk')];
   assert.match(cards[2].querySelector('summary').textContent, /1 exposure · 1 failure.*6 enabled accounts can sign in with only a password/);
-  assert.match(cards[2].textContent, /Break the chain.*Related checks/);
+  assert.match(cards[2].textContent, /What to do.*Accounts.*How we know.*Related checks/);
   assert.doesNotMatch(cards[0].textContent, /Plan th/);
   const hidden = await candidate(t, data, '#briefing', {hiddenElements:['briefing-exposures']});
   assert.equal(hidden.get('.brief-exposure'), null);
   assert.equal(hidden.doc.querySelectorAll('.brief-risk').length, 2);
+});
+
+test('X08 · an account behind an exposure opens alone, with the sign-in date that flagged it', async t => {
+  const data = model([finding('ENTRA-PIM-001','Fail')], [users, mfa([]), roles]).data;
+  const {doc, get, wait, button} = await candidate(t, data);
+  const facts = [...doc.querySelectorAll('.brief-facts li')];
+  facts.find(li => /interactive sign-in/.test(li.textContent)).querySelector('button').click();
+  await wait(() => get('.inv-focus'));
+  assert.match(get('.inv-focus').textContent, /no interactive sign-in in over 90 days.*Showing 1 of 7 records in Users/);
+  assert.equal(get('.inv-review'), null);
+  const [name, , signIn] = get('.inv-table tbody tr').children;
+  assert.equal(name.textContent, 'Old');
+  assert.equal(signIn.textContent, '2025-01-01 (379 days earlier)');
+  assert.ok(get('.inv-detail'));
+  button('Show all users').click();
+  await wait(() => get('.inv-review') && !get('.inv-focus'));
 });

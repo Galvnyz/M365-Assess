@@ -3610,6 +3610,7 @@ function BriefPriority({
   } = group;
   const inHeadline = leadShown && index === 0;
   const timing = BriefPriorities.timing(rows);
+  const fixes = [...new Set([group.grouped && !inHeadline && group.guidance, ...exposures.map(item => item.fix)])].filter(Boolean);
   return /*#__PURE__*/React.createElement("article", {
     className: "brief-risk"
   }, /*#__PURE__*/React.createElement("details", {
@@ -3635,17 +3636,23 @@ function BriefPriority({
     name: "down"
   }))), /*#__PURE__*/React.createElement("div", {
     className: "brief-reason"
-  }, group.credit && !inHeadline && /*#__PURE__*/React.createElement("p", null, group.credit), group.grouped && !inHeadline && group.guidance !== exposures[0]?.fix && /*#__PURE__*/React.createElement("p", null, group.guidance), exposures.map(item => /*#__PURE__*/React.createElement(BriefExposure, {
+  }, group.credit && !inHeadline && /*#__PURE__*/React.createElement("p", null, group.credit), fixes.length > 0 && /*#__PURE__*/React.createElement(BriefSection, {
+    title: "What to do"
+  }, fixes.map(text => /*#__PURE__*/React.createElement("p", {
+    key: text
+  }, text))), exposures.map(item => /*#__PURE__*/React.createElement(BriefExposure, {
     key: item.id,
     named: exposures.length > 1,
     item,
     openFinding,
     navigate
-  })), exposures.length > 0 && rows.length > 0 && /*#__PURE__*/React.createElement("h3", null, "Related checks"), rows.length > 0 && /*#__PURE__*/React.createElement(BriefChecks, {
+  })), rows.length > 0 && /*#__PURE__*/React.createElement(BriefSection, {
+    title: exposures.length ? 'Related checks' : 'Checks'
+  }, /*#__PURE__*/React.createElement(BriefChecks, {
     rows,
     openFinding,
     showCurrent: !!group.showCurrent
-  }), /*#__PURE__*/React.createElement("div", {
+  })), /*#__PURE__*/React.createElement("div", {
     className: "brief-followup"
   }, group.key === 'compromise' ? /*#__PURE__*/React.createElement("button", {
     className: "shell-link",
@@ -10962,12 +10969,26 @@ const ReportExposures = (() => {
       asOf: ReportInventory.asOf(model)
     };
   }
-  const fact = (text, row, src) => ({
+  // A fact opens its finding, or else exactly the inventory records it counts.
+  // The source table is the last resort: it shows every row, not the ones that matter.
+  const fact = (text, row, src, records) => ({
     text,
     findingId: row?.instanceId || null,
-    sourceId: !row && src ? src.sourceId : null
+    sourceId: !row && src ? src.sourceId : null,
+    records: !row && records?.ordinals.length ? records : null
+  });
+  const inventory = (tab, rows, title) => ({
+    tab,
+    ordinals: rows.map(r => r.$ordinal),
+    title
   });
   const person = row => row.DisplayName || row.UserDisplayName || row.UserPrincipalName;
+  // One line per account, mailbox or device: its name, why it is listed and its own record.
+  const entry = (name, reasons, tab, row) => ({
+    name,
+    reasons: reasons.filter(Boolean),
+    records: row ? inventory(tab, [row], name) : null
+  });
 
   // Accounts that an enabled policy asks for MFA, whatever its other conditions.
   // Risk-only policies are left out: they act on a flagged sign-in, not on every one.
@@ -11042,8 +11063,9 @@ const ReportExposures = (() => {
     const proven = complete && covered.known;
     const chain = [fact('No Conditional Access policy requires MFA for all users.', all)];
     if (perUser) chain.push(fact(perUser.status === 'Pass' ? 'Legacy per-user MFA is off for every account.' : listed ? 'Legacy per-user MFA covers ' + enforced.size + ' of ' + plural(people.length, 'enabled account') + '.' : 'Legacy per-user MFA is on for some accounts, and this run did not save the full list.', perUser));
-    chain.push(fact(who.filter(unregistered).length + ' of these accounts have no MFA method registered.', null, f.mfa.src));
-    if (admins.length) chain.push(fact(plural(admins.length, 'holds', 'hold') + ' an administrator role.', null, f.roles.src));
+    const bare = who.filter(unregistered);
+    chain.push(fact(bare.length + ' of these accounts ' + (bare.length === 1 ? 'has' : 'have') + ' no MFA method registered.', null, f.mfa.src, inventory('users', bare, 'Accounts with no MFA method registered')));
+    if (admins.length) chain.push(fact(plural(admins.length, 'holds', 'hold') + ' an administrator role.', null, f.roles.src, inventory('users', admins, 'Administrators who can sign in with only a password')));
     return {
       id: 'password-only',
       area: 'signin',
@@ -11051,8 +11073,9 @@ const ReportExposures = (() => {
       count: who.length,
       sentence: (proven ? '' : 'At least ') + plural(who.length, 'enabled account') + ' can sign in with only a password.',
       chain,
-      who: who.map(person),
       whoLabel: 'Accounts',
+      clear: 'MFA not required at sign-in',
+      who: who.map(r => entry(person(r), [roles.has(lower(r.UserPrincipalName)) && 'Administrator', unregistered(r) && 'No MFA method registered'], 'users', r)),
       fix: 'Require MFA for all users with one Conditional Access policy, excluding two emergency access accounts. Then turn off per-user MFA.',
       certainty: proven ? 'Proven' : 'Likely',
       note: [proven ? '' : !complete ? 'The full per-user MFA list is not in this run, so only accounts with no MFA method are counted.' : 'Conditional Access policies or their group membership are not in this run, so coverage may differ.', enabled.length > people.length ? plural(enabled.length - people.length, 'system account') + ' left out.' : ''].filter(Boolean).join(' ')
@@ -11079,9 +11102,15 @@ const ReportExposures = (() => {
     const parts = [];
     if (synced.length) parts.push(plural(synced.length, 'is', 'are') + ' controlled by on-premises Active Directory');
     if (stale.length) parts.push(plural(stale.length, 'has', 'have') + ' not signed in ' + (longest === Infinity ? 'at all' : 'for ' + (stale.length > 1 ? 'more than ' + staleDays : longest) + ' days'));
-    const chain = [fact(plural(admins.length, 'user account holds', 'user accounts hold') + ' Global Administrator' + (permanent ? ', all permanently.' : '.'), permanent ? pim : null, f.roles.src)];
-    if (synced.length) chain.push(fact('Synced: ' + synced.map(name).join(', ') + '. Whoever controls on-premises Active Directory controls these accounts.', f.check('ENTRA-CLOUDADMIN-001'), f.roles.src));
-    if (stale.length) chain.push(fact('No interactive sign-in in over ' + staleDays + ' days: ' + stale.map(([r, d]) => name(r) + (d === Infinity ? ' (never)' : ' (' + d + ' days)')).join(', ') + '.', null, f.users.src));
+    const chain = [fact(plural(admins.length, 'user account holds', 'user accounts hold') + ' Global Administrator' + (permanent ? ', all permanently.' : '.'), permanent ? pim : null, f.roles.src, inventory('roles', admins, 'Global Administrators'))];
+    if (synced.length) chain.push(fact(plural(synced.length, 'is', 'are') + ' synced from on-premises Active Directory. Whoever controls that directory controls ' + (synced.length === 1 ? 'this account.' : 'these accounts.'), f.check('ENTRA-CLOUDADMIN-001'), f.roles.src, inventory('roles', synced, 'Global Administrators synced from on-premises Active Directory')));
+    if (stale.length) chain.push(fact(plural(stale.length, 'has', 'have') + ' no interactive sign-in in the ' + staleDays + ' days before this assessment.', null, f.users.src, inventory('users', stale.map(([r]) => users.get(lower(r.MemberUPN))), 'Global Administrators with no interactive sign-in in over ' + staleDays + ' days')));
+    const unused = new Map(stale);
+    const reasons = r => [yes(r.OnPremisesSyncEnabled) && 'Controlled by on-premises Active Directory', unused.has(r) && (unused.get(r) === Infinity ? 'No interactive sign-in recorded' : 'Last interactive sign-in ' + unused.get(r) + ' days ago')];
+    const who = admins.map(r => {
+      const row = users.get(lower(r.MemberUPN));
+      return entry(name(r), reasons(r), row ? 'users' : 'roles', row || r);
+    }).sort((a, b) => b.reasons.length - a.reasons.length);
     return {
       id: 'administrators',
       area: 'admin',
@@ -11089,8 +11118,9 @@ const ReportExposures = (() => {
       count: new Set([...synced, ...stale.map(([r]) => r)]).size,
       sentence: 'Of ' + plural(admins.length, 'Global Administrator') + ', ' + parts.join(' and ') + '.',
       chain,
-      who: admins.map(name),
+      who,
       whoLabel: 'Global Administrators',
+      clear: 'No sync or sign-in issue found',
       fix: 'Keep Global Administrator on cloud-only accounts used for nothing else, make the role eligible through PIM, and remove it from accounts nobody uses.',
       certainty: 'Proven',
       note: ''
@@ -11119,7 +11149,7 @@ const ReportExposures = (() => {
     const bare = rows.filter(r => /^false$/i.test(reg.get(lower(r.UserPrincipalName))?.IsMfaRegistered || ''));
     const smtp = f.check('EXO-AUTH-002');
     const chain = [fact('The policy that blocks older sign-in methods excludes ' + plural(rows.length, 'enabled account') + ': ' + blocks.map(b => b.name).join(', ') + '.', f.check('CA-LEGACYAUTH-001'), f.policies.src)];
-    if (f.mfa.rows) chain.push(fact(bare.length + ' of them ' + (bare.length === 1 ? 'has' : 'have') + ' no MFA method registered.', null, f.mfa.src));
+    if (f.mfa.rows) chain.push(fact(bare.length + ' of them ' + (bare.length === 1 ? 'has' : 'have') + ' no MFA method registered.', null, f.mfa.src, inventory('users', bare.filter(r => r.$ordinal), 'Exempt accounts with no MFA method registered')));
     if (smtp?.status === 'Fail') chain.push(fact('SMTP sign-in with a password is switched on for the whole organization.', smtp));
     return {
       id: 'legacy-mail',
@@ -11128,8 +11158,9 @@ const ReportExposures = (() => {
       count: rows.length,
       sentence: plural(rows.length, 'account is', 'accounts are') + ' exempt from the block on older mail sign-in' + (bare.length ? ', and ' + (bare.length === rows.length ? 'none' : 'only ' + (rows.length - bare.length)) + ' of them ' + (rows.length - bare.length === 1 ? 'has' : 'have') + ' MFA.' : '.'),
       chain,
-      who: rows.map(person),
       whoLabel: 'Exempt accounts',
+      clear: 'Can use older sign-in methods',
+      who: rows.map(r => entry(person(r), [bare.includes(r) && 'No MFA method registered'], 'users', r.$ordinal && r)),
       fix: 'Move the devices and apps that send mail to modern authentication or a mail relay connector, remove the exclusions, then turn off SMTP sign-in for the organization.',
       certainty: f.users.rows && f.mfa.rows ? 'Proven' : 'Likely',
       note: f.users.rows ? '' : 'The user inventory is not in this run, so disabled accounts cannot be told apart.'
@@ -11146,8 +11177,8 @@ const ReportExposures = (() => {
     if (!out.length) return null;
     const domains = [...new Set(out.map(m => domain(m.ForwardingSmtpAddress)))].sort();
     const allowed = f.check('EXO-FORWARD-001');
-    const chain = [fact(plural(out.length, 'mailbox forwards', 'mailboxes forward') + ' all mail to an outside address.', null, f.mailboxes.src)];
-    chain.push(fact('The mail goes to ' + plural(domains.length, 'outside domain') + ': ' + domains.join(', ') + '.', null, f.mailboxes.src));
+    const chain = [fact(plural(out.length, 'mailbox forwards', 'mailboxes forward') + ' all mail to an outside address.', null, f.mailboxes.src, inventory('mailboxes', out, 'Mailboxes that forward outside the organization'))];
+    chain.push(fact('The mail goes to ' + plural(domains.length, 'outside domain') + ': ' + domains.join(', ') + '.'));
     if (allowed?.status === 'Fail') chain.push(fact('Automatic forwarding to outside addresses is allowed by policy, so a new forward raises no block.', allowed));
     return {
       id: 'forwards',
@@ -11156,8 +11187,8 @@ const ReportExposures = (() => {
       count: out.length,
       sentence: plural(out.length, 'mailbox sends', 'mailboxes send') + ' a copy of all mail outside the organization.',
       chain,
-      who: out.map(m => (m.DisplayName || m.PrimarySmtpAddress) + ' → ' + domain(m.ForwardingSmtpAddress)),
       whoLabel: 'Mailboxes',
+      who: out.map(m => entry(m.DisplayName || m.PrimarySmtpAddress, ['Forwards to ' + domain(m.ForwardingSmtpAddress)], 'mailboxes', m)),
       fix: 'Confirm each forward with its owner. Replace the ones still needed with a shared mailbox or connector, then block automatic forwarding to outside addresses.',
       certainty: f.tenant.rows ? 'Proven' : 'Likely',
       note: f.tenant.rows ? '' : 'The tenant domain list is not in this run, so outside domains are inferred from mailbox addresses.'
@@ -11174,9 +11205,10 @@ const ReportExposures = (() => {
       level: 'medium',
       count: failing.length,
       sentence: failing.length + ' of ' + plural(f.devices.rows.length, 'managed device') + (failing.length === 1 ? ' is' : ' are') + ' not compliant, and no sign-in policy depends on compliance.',
-      chain: [fact(failing.length + ' of ' + f.devices.rows.length + ' devices report as not compliant.', null, f.devices.src), fact('No Conditional Access policy requires a compliant device.', required)],
-      who: failing.map(d => d.DeviceName).filter(Boolean),
+      chain: [fact(failing.length + ' of ' + f.devices.rows.length + ' devices report as not compliant.', null, f.devices.src, inventory('devices', failing, 'Devices that are not compliant')), fact('No Conditional Access policy requires a compliant device.', required)],
+      who: failing.filter(d => d.DeviceName).map(d => entry(d.DeviceName, [d.UserDisplayName && 'Used by ' + d.UserDisplayName], 'devices', d)),
       whoLabel: 'Devices',
+      clear: 'No user recorded',
       fix: 'Correct the compliance policy until healthy devices pass. Then require a compliant device at sign-in, starting in report-only mode.',
       certainty: 'Proven',
       note: ''
@@ -11195,7 +11227,18 @@ const ReportExposures = (() => {
   };
 })();
 
-// One exposure inside the priority it belongs to: the facts, who, and the fix.
+// One labelled part of an expanded priority, with its label beside the content.
+function BriefSection({
+  title,
+  note,
+  children
+}) {
+  return /*#__PURE__*/React.createElement("section", {
+    className: "brief-section"
+  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("h3", null, title), note && /*#__PURE__*/React.createElement("small", null, note)), /*#__PURE__*/React.createElement("div", null, children));
+}
+
+// One exposure inside the priority it belongs to: who is affected and the facts behind it.
 function BriefExposure({
   item,
   named,
@@ -11204,34 +11247,70 @@ function BriefExposure({
 }) {
   const shown = 8;
   const [all, setAll] = useState(false);
-  const names = all ? item.who : item.who.slice(0, shown);
-  const open = step => step.findingId ? openFinding(step.findingId, 'finding', [step.findingId]) : navigate('assessment', {
+  const {
+    who,
+    clear
+  } = item;
+  const view = ({
+    tab,
+    ...focus
+  }) => navigate('inventory', {
+    tab,
+    focus
+  });
+  const target = step => step.findingId ? ['Open finding', () => openFinding(step.findingId, 'finding', [step.findingId])] : step.records ? ['View ' + (step.records.ordinals.length === 1 ? 'record' : step.records.ordinals.length + ' records'), () => view(step.records)] : step.sourceId ? ['View source table', () => navigate('assessment', {
     tab: 'sources',
     sourceId: step.sourceId
-  });
+  })] : null;
   return /*#__PURE__*/React.createElement("div", {
     className: "brief-exposure"
-  }, /*#__PURE__*/React.createElement("p", null, named && /*#__PURE__*/React.createElement("strong", null, item.sentence, " "), /*#__PURE__*/React.createElement("span", {
-    className: "muted"
-  }, /*#__PURE__*/React.createElement("b", {
+  }, named && /*#__PURE__*/React.createElement("p", {
+    className: "brief-exposure-name"
+  }, /*#__PURE__*/React.createElement("strong", null, item.sentence), " ", /*#__PURE__*/React.createElement("b", {
     "data-severity": item.level
-  }, item.level), " exposure · ", item.certainty)), /*#__PURE__*/React.createElement("ol", {
-    className: "brief-chain"
-  }, item.chain.map((step, i) => /*#__PURE__*/React.createElement("li", {
+  }, item.level)), who.length > 0 && /*#__PURE__*/React.createElement(BriefSection, {
+    title: item.whoLabel,
+    note: who.length + ' in total'
+  }, /*#__PURE__*/React.createElement("ul", {
+    className: "brief-who"
+  }, (all ? who : who.slice(0, shown)).map(({
+    name,
+    reasons,
+    records
+  }, i) => /*#__PURE__*/React.createElement("li", {
     key: i
-  }, step.findingId || step.sourceId ? /*#__PURE__*/React.createElement("button", {
+  }, records ? /*#__PURE__*/React.createElement("button", {
     className: "shell-link",
-    onClick: () => open(step)
-  }, step.text, " ", /*#__PURE__*/React.createElement(ShellIcon, {
-    name: "forward",
-    size: 14
-  })) : step.text))), item.note && /*#__PURE__*/React.createElement("p", {
+    onClick: () => view(records)
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "sr"
+  }, "View record for "), name) : /*#__PURE__*/React.createElement("span", null, name), reasons.length ? /*#__PURE__*/React.createElement("span", null, reasons.join(' · ')) : /*#__PURE__*/React.createElement("span", {
     className: "muted"
-  }, item.note), item.who.length > 0 && /*#__PURE__*/React.createElement("p", null, /*#__PURE__*/React.createElement("strong", null, item.whoLabel, " (", item.who.length, "):"), " ", names.join(', '), item.who.length > shown && /*#__PURE__*/React.createElement(React.Fragment, null, ' ', /*#__PURE__*/React.createElement("button", {
+  }, clear)))), who.length > shown && /*#__PURE__*/React.createElement("button", {
     className: "shell-link",
     "aria-expanded": all,
     onClick: () => setAll(!all)
-  }, all ? 'Show fewer' : 'and ' + (item.who.length - shown) + ' more'))), /*#__PURE__*/React.createElement("p", null, /*#__PURE__*/React.createElement("strong", null, "Break the chain:"), " ", item.fix));
+  }, all ? 'Show fewer' : 'Show ' + (who.length - shown) + ' more')), /*#__PURE__*/React.createElement(BriefSection, {
+    title: "How we know",
+    note: item.certainty === 'Proven' ? 'Proven by this run' : 'Likely, some data is missing'
+  }, /*#__PURE__*/React.createElement("ul", {
+    className: "brief-facts"
+  }, item.chain.map((step, i) => {
+    const link = target(step);
+    return /*#__PURE__*/React.createElement("li", {
+      key: i
+    }, /*#__PURE__*/React.createElement("span", null, step.text), link && /*#__PURE__*/React.createElement("button", {
+      className: "shell-link",
+      onClick: link[1]
+    }, link[0], /*#__PURE__*/React.createElement("span", {
+      className: "sr"
+    }, ": ", step.text), " ", /*#__PURE__*/React.createElement(ShellIcon, {
+      name: "forward",
+      size: 14
+    })));
+  })), item.note && /*#__PURE__*/React.createElement("p", {
+    className: "muted"
+  }, item.note)));
 }
 
 // Keep the drawer, plain-text ticket and Markdown summary on the same evidence
@@ -11945,7 +12024,7 @@ function InventoryTable({
   const [sort, setSort] = useState(null);
   const [page, setPage] = useState(0);
   const [size, setSize] = useState(inventoryPageSizes[0]);
-  const [open, setOpen] = useState(null);
+  const [open, setOpen] = useState(initial?.open ?? null);
   const [hidden, setHidden] = useState(() => columns.filter(c => c.hidden).map(c => c.key));
   const visibleColumns = columns.filter((c, i) => i === 0 || !hidden.includes(c.key));
   const [dragWidths, setDragWidths] = useState(null);
@@ -12188,8 +12267,48 @@ function InventorySource({
     className: "muted"
   }, "Verified local file. Reloading discards it."));
 }
+
+// A link can name the exact records it is about. Only those are listed, under the
+// statement that led here, and a single record opens straight away.
+function InventoryFocus({
+  focus,
+  rows,
+  set,
+  navigate,
+  children
+}) {
+  const wanted = useMemo(() => {
+    const ids = new Set(focus.ordinals);
+    return rows.filter(row => ids.has(row.$ordinal));
+  }, [rows, focus]);
+  return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+    className: "card inv-focus"
+  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
+    className: "eyebrow"
+  }, "From the Briefing"), /*#__PURE__*/React.createElement("h2", null, focus.title), /*#__PURE__*/React.createElement("p", null, "Showing ", wanted.length.toLocaleString(), " of ", rows.length.toLocaleString(), " records in ", set.label, ".")), /*#__PURE__*/React.createElement("button", {
+    className: "btn",
+    onClick: () => navigate('inventory', {
+      tab: set.id
+    })
+  }, "Show all ", set.label.toLowerCase())), children({
+    rows: wanted,
+    initial: {
+      open: wanted.length === 1 ? wanted[0].$ordinal : null
+    }
+  }));
+}
+// Bring the columns that explain the link next to the name and tuck the rest away.
+function inventoryFocusColumns(columns, focus, keys) {
+  if (!focus) return columns;
+  const at = c => keys.includes(c.key) ? keys.indexOf(c.key) : keys.length;
+  return [columns[0], ...columns.slice(1).map(c => ({
+    ...c,
+    hidden: !keys.includes(c.key)
+  })).sort((a, b) => at(a) - at(b))];
+}
 function InventoryDataset({
   model,
+  route,
   navigate,
   set,
   preferences,
@@ -12221,7 +12340,22 @@ function InventoryDataset({
       ReportAssessment.attached(model).delete(src.sourceId);
       refresh();
     }
-  }, "Detach file")), /*#__PURE__*/React.createElement(InventoryTable, {
+  }, "Detach file")), route.focus ? /*#__PURE__*/React.createElement(InventoryFocus, {
+    focus: route.focus,
+    rows,
+    set,
+    navigate
+  }, focused => /*#__PURE__*/React.createElement(InventoryTable, {
+    id: set.id,
+    title: set.label,
+    preferences,
+    setPreferences,
+    columns,
+    facets,
+    navigate,
+    src,
+    ...focused
+  })) : /*#__PURE__*/React.createElement(InventoryTable, {
     key: set.id,
     id: set.id,
     title: set.label,
@@ -12248,6 +12382,8 @@ function InventoryPage(props) {
     set
   } = available.find(item => item.set.id === route.tab) || available[0];
   const tab = set.id;
+  // A focused list starts fresh, so no filter from an earlier visit can hide it.
+  const key = tab + (route.focus ? ':' + route.focus.ordinals.join() : '');
   return /*#__PURE__*/React.createElement("section", {
     className: "assess inv",
     "aria-label": "Inventory"
@@ -12272,11 +12408,11 @@ function InventoryPage(props) {
   }, set.label, /*#__PURE__*/React.createElement("span", {
     className: "inv-count"
   }, src?.readable ? src.rowCount.toLocaleString() : '—')))), set.id === 'users' ? /*#__PURE__*/React.createElement(InventoryAccounts, {
-    key: tab,
+    key: key,
     ...props,
     set: set
   }) : /*#__PURE__*/React.createElement(InventoryDataset, {
-    key: tab,
+    key: key,
     ...props,
     set: set
   }));
@@ -12466,6 +12602,7 @@ function AccountDetail({
 }
 function InventoryAccounts({
   model,
+  route,
   navigate,
   set,
   overrides,
@@ -12504,7 +12641,10 @@ function InventoryAccounts({
     });
     notify('Account review updated. Save a working copy to keep it.');
   }
-  const columns = useMemo(() => [{
+  const {
+    focus
+  } = route;
+  const columns = useMemo(() => inventoryFocusColumns([{
     key: 'DisplayName',
     label: 'Account'
   }, {
@@ -12551,6 +12691,17 @@ function InventoryAccounts({
     label: 'Last sign-in',
     type: 'date',
     value: r => r.$last != null ? r.LastActivityDateTime : r.$known ? 'Never' : 'Unavailable'
+  }, {
+    key: 'LastSignInDateTime',
+    label: 'Last interactive sign-in',
+    type: 'date',
+    hidden: true,
+    render: r => {
+      const at = ReportInventory.time(r.LastSignInDateTime);
+      if (at == null) return r.$known ? 'None recorded' : 'Unavailable';
+      const ago = Math.max(0, Math.floor((ReportInventory.asOf(model) - at) / ReportInventory.day));
+      return ReportInventory.date(r.LastSignInDateTime) + ' (' + ago + (ago === 1 ? ' day' : ' days') + ' earlier)';
+    }
   }, {
     key: '$idle',
     label: 'Days idle',
@@ -12600,7 +12751,7 @@ function InventoryAccounts({
     label: 'Guest organization',
     value: r => r.$guestOrg,
     hidden: true
-  }].filter(c => c.key.startsWith('$') || src?.headers.includes(c.key)), [src, needs, reviews, overrides]);
+  }].filter(c => c.key.startsWith('$') || src?.headers.includes(c.key)), focus, ['UserPrincipalName', 'LastSignInDateTime', '$last', '$roles', '$mfa', '$state', '$decision']), [src, needs, reviews, overrides, focus]);
   const facets = useMemo(() => columns.filter(c => ['UserType', '$state', 'Source', '$mfa', '$decision', '$guestOrg'].includes(c.key)), [columns]);
   if (!rows) return /*#__PURE__*/React.createElement(InventorySource, {
     model,
@@ -12610,6 +12761,39 @@ function InventoryAccounts({
     error: loaded.error,
     refresh
   });
+  const table = {
+    id: 'users',
+    title: 'Users',
+    preferences,
+    setPreferences,
+    columns,
+    facets,
+    signals,
+    navigate,
+    src,
+    exportExtra: {
+      headers: ['Review note', 'Reviewed on', 'Object ID'],
+      cells: r => [reviews[r.$key]?.note || '', reviews[r.$key]?.reviewedOn || '', r.ObjectId || '']
+    },
+    detail: row => /*#__PURE__*/React.createElement(AccountDetail, {
+      key: row.$key,
+      row,
+      reviews,
+      save,
+      flags
+    })
+  };
+  // The Briefing asked for specific accounts, so show those and not the whole review.
+  if (focus) return /*#__PURE__*/React.createElement(InventoryFocus, {
+    focus,
+    rows,
+    set,
+    navigate
+  }, focused => /*#__PURE__*/React.createElement(InventoryTable, {
+    ...table,
+    rows: focused.rows,
+    initial: focused.initial
+  }));
   const flagged = rows.filter(r => needs.some(([,, t]) => t(r)));
   const decided = Object.fromEntries(accountDecisions.map(d => [d, 0]));
   let reviewed = 0;
@@ -12753,29 +12937,10 @@ function InventoryAccounts({
     "aria-hidden": "true"
   }, "✕")))), /*#__PURE__*/React.createElement(InventoryTable, {
     key: "users",
-    id: "users",
-    title: "Users",
-    preferences,
-    setPreferences,
-    rows,
-    columns,
-    facets,
-    signals,
-    navigate,
-    src,
+    ...table,
+    rows: rows,
     picked: active,
-    onPick: next => setPicked(typeof next === 'function' ? next(active) : next),
-    exportExtra: {
-      headers: ['Review note', 'Reviewed on', 'Object ID'],
-      cells: r => [reviews[r.$key]?.note || '', reviews[r.$key]?.reviewedOn || '', r.ObjectId || '']
-    },
-    detail: row => /*#__PURE__*/React.createElement(AccountDetail, {
-      key: row.$key,
-      row,
-      reviews,
-      save,
-      flags
-    })
+    onPick: next => setPicked(typeof next === 'function' ? next(active) : next)
   }));
 }
 const oldSections = {
