@@ -60,6 +60,11 @@ try {
   const browser = await chromium.launch();
   try {
     const context = await browser.newContext({viewport, colorScheme: 'dark'});
+    // The report prints a document from a frame and removes the frame when the browser is
+    // done, which can be at once. Take the document at the moment it is sent to the printer.
+    await context.addInitScript(() => {
+      if (window !== top) window.print = () => { top.sentToPrinter = document.documentElement.outerHTML; };
+    });
     const open = async url => {
       const page = await context.newPage();
       await page.goto(url);
@@ -103,12 +108,9 @@ try {
       ['Findings', margins, names, []],
       ['Executive summary', [facts[0], facts[1], margins[2]], [], [company]],
     ]) {
-      await page.evaluate(() => { document.querySelectorAll('iframe').forEach(frame => frame.remove()); });
+      await page.evaluate(() => { delete window.sentToPrinter; });
       await page.getByRole('button', {name: 'Print / PDF · ' + label}).click();
-      const html = await page.waitForFunction(() => {
-        const doc = document.querySelector('iframe[title="Print preview"]')?.contentDocument;
-        return doc?.body?.textContent.length > 200 && doc.documentElement.outerHTML;
-      }).then(handle => handle.jsonValue());
+      const html = await page.waitForFunction(() => window.sentToPrinter).then(handle => handle.jsonValue());
       const tab = await context.newPage();
       await tab.setContent(html);
       const text = checkPages(label, await read(await tab.pdf(paper)), boxes);
