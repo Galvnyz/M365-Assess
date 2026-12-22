@@ -1443,6 +1443,22 @@ kbd { background: var(--soft); padding: 2px 5px; border-radius: 4px; font-size: 
 .inv [data-level=ok] { --level: var(--good); }
 .inv .inv-tier { display: inline-block; padding: .1em .5em; border-radius: .4em; font-size: .82rem; font-weight: 700; white-space: nowrap;
   color: var(--level); background: color-mix(in srgb, var(--level) 14%, transparent); }
+.inv .inv-tag { margin: 0 .3em .3em 0; }
+.inv .inv-reach { margin: 0 0 1em; }
+.inv .inv-reach h3 { margin: 0 0 .4em; font-size: 1rem; }
+.inv .inv-reach dl { margin: 0; }
+.inv .inv-reach dl > div { display: grid; grid-template-columns: 12em minmax(0,1fr); gap: .25em 1em; padding: .4em 0; border-top: 1px solid var(--line); }
+.inv .inv-reach dt { font-weight: 600; }
+.inv .inv-reach dd { margin: 0; overflow-wrap: anywhere; }
+@container (max-width: 40em) { .inv .inv-reach dl > div { grid-template-columns: minmax(0,1fr); } }
+.inv .out-line { position: relative; display: block; min-width: 10em; height: .7em; border-radius: .35em; background: var(--line); }
+.inv .out-line > span { position: absolute; inset-block: 0; border-radius: inherit; background: var(--accent); }
+.inv .out-line > span[data-quiet] { background: var(--muted); }
+.inv .out-detail .assess-table { margin: 0 0 .75em; }
+.inv .out-removal { margin-top: 1.5em; }
+.inv .out-removal td:first-child { min-width: 12em; }
+.inv .out-removal h2, .inv .out-removal p { margin: 0 0 .3em; }
+@media (forced-colors: active) { .inv .out-line { border: 1px solid CanvasText; } .inv .out-line > span { background: Highlight; } }
 .inv .inv-orgs { margin-top: 1em; }
 .inv .inv-orgs ul { margin: .5em 0; padding-inline-start: 1.2em; columns: 2 18em; }
 @media (forced-colors: active) {

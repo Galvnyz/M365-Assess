@@ -91,6 +91,8 @@ const outsideItem = r => { try { return decodeURI(r.Item); } catch { return r.It
 // with rows that are not records names the ones to keep.
 const inventoryDatasets = [
   {id:'users', label:'Users', file:'27-User-Inventory.csv', section:'Inventory'},
+  // Outside access joins many files, so it is offered when any of them can name an outside party.
+  {id:'outside-access', label:'Outside access', files:['27-User-Inventory.csv','06b-Enterprise-Apps.csv','11d-Outside-Activity.csv'], section:'Identity', joined:true},
   {id:'groups', label:'Groups', file:'29-Group-Inventory.csv', section:'Inventory',
     columns:[['DisplayName','Group'],['GroupType','Type'],['PrimarySmtpAddress','Address'],['MemberCount','Members','number'],
       ['ExternalMemberCount','External members','number'],['ManagedBy','Managed by'],['WhenCreated','Created','date']],
@@ -130,6 +132,16 @@ const inventoryDatasets = [
       ['forwarding','Forwarding', r => !!(r.ForwardingSmtpAddress || r.ForwardingAddress)],
       ['shared','Shared mailbox', r => /shared/i.test(r.RecipientTypeDetails)],
       ['hidden','Hidden from address lists', r => ReportInventory.yes(r.HiddenFromAddressLists)],
+    ]},
+  {id:'mailbox-access', label:'Mailbox access', file:'11c-Mailbox-Permissions.csv', section:'Inventory',
+    columns:[['Mailbox','Mailbox'],['MailboxAddress','Address'],
+      {key:'PermissionType', label:'Access', value: r => ({FullAccess:'Open the mailbox', SendAs:'Send as', SendOnBehalf:'Send on behalf'})[r.PermissionType] || r.PermissionType},
+      {key:'GrantedTo', label:'Given to', value: r => /^S-1-5-21-/i.test(r.GrantedTo) ? 'Deleted account (' + r.GrantedTo + ')' : r.GrantedTo}],
+    facets:['PermissionType'],
+    signals: () => [
+      ['open','Open the mailbox', r => /^fullaccess$/i.test(r.PermissionType)],
+      ['sendas','Send as the owner', r => /^sendas$/i.test(r.PermissionType)],
+      ['deleted','Given to a deleted account', r => /^S-1-5-21-/i.test(r.GrantedTo), 'medium'],
     ]},
   {id:'sites', label:'SharePoint sites', file:'31-SharePoint-Inventory.csv', section:'Inventory',
     columns:[['SiteName','Site'],['SiteUrl','URL'],['SiteType','Type'],['SitePrivacy','Privacy'],['OwnerDisplayName','Owner'],
@@ -342,10 +354,10 @@ function InventoryTable({id, title, preferences, setPreferences, rows, columns, 
             </td>)}</tr>
             {expanded && <tr className="inv-detail"><td colSpan={visibleColumns.length}>
               {detail?.(row)}
-              <AssessmentFields values={Object.fromEntries(Object.entries(row).filter(([k]) => !k.startsWith('$')))}
+              {src && <><AssessmentFields values={Object.fromEntries(Object.entries(row).filter(([k]) => !k.startsWith('$')))}
                 labels={Object.fromEntries(src.headers.map(h => [h, h]))}/>
               <button className="shell-link" onClick={() => navigate('assessment', {tab:'sources', sourceId:src.sourceId, ordinal:row.$ordinal})}>
-                View source record {row.$ordinal} · {src.fileName} →</button>
+                View source record {row.$ordinal} · {src.fileName} →</button></>}
             </td></tr>}
           </React.Fragment>;
         })}</tbody>
@@ -447,10 +459,10 @@ function InventoryPage(props) {
     <div className="flex assess-tabs" role="group" aria-label="Inventory type">
       {available.map(({set, src}) => <button key={set.id} className="shell-link" aria-pressed={set.id === tab}
         onClick={() => navigate('inventory', {tab:set.id})}>
-        {set.label}<span className="inv-count">{ReportInventory.count(model, src, set.keep)?.toLocaleString() ?? '—'}</span>
+        {set.label}<span className="inv-count">{(set.joined ? ReportOutside.build(model).length : ReportInventory.count(model, src, set.keep))?.toLocaleString() ?? '—'}</span>
       </button>)}
     </div>
-    {set.id === 'users' ? <InventoryAccounts key={key} {...props} set={set}/> : <InventoryDataset key={key} {...props} set={set}/>}
+    {set.id === 'users' ? <InventoryAccounts key={key} {...props} set={set}/> : set.joined ? <OutsideAccess key={key} {...props} set={set}/> : <InventoryDataset key={key} {...props} set={set}/>}
   </section>;
 }
 

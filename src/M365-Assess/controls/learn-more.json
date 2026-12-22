@@ -34,6 +34,7 @@
     "SPO-AUTH-001":          "https://learn.microsoft.com/en-us/sharepoint/control-access-from-unmanaged-devices",
     "CA-LOCKOUT-001":        "https://learn.microsoft.com/en-us/entra/identity/role-based-access-control/security-emergency-access",
     "EXO-GROUPSENDER-001":   "https://learn.microsoft.com/en-us/exchange/recipients-in-exchange-online/manage-distribution-groups/manage-distribution-groups",
-    "INTUNE-OSBUILD-001":    "https://learn.microsoft.com/en-us/windows/release-health/supported-versions-windows-client"
+    "INTUNE-OSBUILD-001":    "https://learn.microsoft.com/en-us/windows/release-health/supported-versions-windows-client",
+    "EXO-PERSONALMAIL-001":  "https://learn.microsoft.com/en-us/defender-office-365/outbound-spam-policies-external-email-forwarding"
   }
 }

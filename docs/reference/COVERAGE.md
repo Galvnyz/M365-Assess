@@ -4,13 +4,13 @@
 
 ## Registry summary
 
-- **Checks:** 323 (311 automated)
-- **Emitted by a collector:** all 323
+- **Checks:** 324 (312 automated)
+- **Emitted by a collector:** all 324
 - **Upstream duplicates excluded at sync:** 31 (`excludedCheckIds` in `controls/sync-scope.json`)
 - **Collector families:** 18 (see `controls/sync-scope.json`)
-- **Local extension checks:** 46 (pending upstream CheckID adoption)
-- **Severity-rated:** 304 of 323 (19 unrated checks display the default Medium severity)
-- **Learn-more links:** 33 of 323
+- **Local extension checks:** 47 (pending upstream CheckID adoption)
+- **Severity-rated:** 305 of 324 (19 unrated checks display the default Medium severity)
+- **Learn-more links:** 34 of 324
 
 ## Per-framework mapping coverage
 
@@ -18,14 +18,14 @@
 
 | Framework key | Report view | Checks mapped | Distinct controls mapped | Avg checks / control |
 |---|---|---|---|---|
-| `nist-800-53` | yes | 306 | 236 | 1.3 |
-| `soc2` | yes | 306 | 187 | 1.6 |
+| `nist-800-53` | yes | 307 | 236 | 1.3 |
+| `soc2` | yes | 307 | 187 | 1.6 |
 | `fedramp` | yes | 283 | 149 | 1.9 |
 | `mitre-attack` | yes | 282 | 476 | 0.6 |
-| `iso-27001` | yes | 279 | 53 | 5.3 |
+| `iso-27001` | yes | 280 | 53 | 5.3 |
 | `nist-800-171` | yes | 278 | 89 | 3.1 |
 | `cmmc` | yes | 277 | 148 | 1.9 |
-| `nist-csf` | yes | 269 | 68 | 4 |
+| `nist-csf` | yes | 270 | 68 | 4 |
 | `pci-dss` | yes | 269 | 195 | 1.4 |
 | `iso-27002` | yes | 265 | 51 | 5.2 |
 | `iso-27017` | yes | 257 | 52 | 4.9 |
@@ -117,7 +117,7 @@ Distinct SCuBA policy IDs mapped (all registry checks), by product prefix (`MS.<
 | DNS | 6 | 6 | 6 | 0 |
 | EntApp | 24 | 24 | 24 | 6 |
 | Entra | 96 | 96 | 84 | 9 |
-| ExchangeOnline | 21 | 21 | 20 | 3 |
+| ExchangeOnline | 22 | 22 | 21 | 4 |
 | Forms | 6 | 6 | 6 | 0 |
 | Intune | 16 | 16 | 16 | 1 |
 | PowerBI | 12 | 12 | 12 | 3 |

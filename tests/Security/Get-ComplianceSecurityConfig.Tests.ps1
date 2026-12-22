@@ -30,9 +30,9 @@ Describe 'Get-ComplianceSecurityConfig' {
 
         function Get-ProtectionAlert {
             return @(
-                @{ Name = 'Activity from infrequent country'; Disabled = $false }
+                @{ Name = 'Activity from infrequent country'; Disabled = $false; NotifyUser = @('TenantAdmins', 'soc@fabrikam.com') }
                 @{ Name = 'Mass file deletion';               Disabled = $false }
-                @{ Name = 'Disabled Alert';                   Disabled = $true }
+                @{ Name = 'Disabled Alert';                   Disabled = $true; NotifyUser = @('old@fabrikam.com') }
             )
         }
 
@@ -148,6 +148,13 @@ Describe 'Get-ComplianceSecurityConfig' {
         $alertCheck = $settings | Where-Object { $_.CheckId -like 'COMPLIANCE-ALERTPOLICY-001*' }
         $alertCheck | Should -Not -BeNullOrEmpty
         $alertCheck.Status | Should -Be 'Pass'
+    }
+
+    It 'names the addresses that enabled alert policies notify (#1321)' {
+        $recipients = @(($settings | Where-Object { $_.CheckId -like 'COMPLIANCE-ALERTPOLICY-001*' }).Evidence.Recipients)
+        $recipients.Count | Should -Be 1
+        $recipients[0].Policy | Should -Be 'Activity from infrequent country'
+        $recipients[0].Address | Should -Be 'soc@fabrikam.com'
     }
 
     It 'Auto-Labeling check passes when enabled policies exist' {

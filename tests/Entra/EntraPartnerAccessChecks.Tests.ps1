@@ -182,6 +182,8 @@ Describe 'EntraPartnerAccessChecks (#957)' {
         $check.Status | Should -Be 'Review'
         $check.CurrentValue | Should -Match '1 of 2 partner\(s\)'
         $check.CurrentValue | Should -Match 'trusts MFA, auto-redeems inbound invitations'
+        @($check.Evidence.Partners).Count | Should -Be 2 -Because 'the Outside access page lists partners without trust too'
+        @($check.Evidence.Partners | Where-Object { $_.Grants.Count }).Count | Should -Be 1
         ($script:clean | Where-Object Setting -EQ 'Partner Cross-Tenant Overrides').Status | Should -Be 'Pass'
     }
 

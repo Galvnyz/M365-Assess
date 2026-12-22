@@ -239,6 +239,7 @@ try {
     Write-Verbose 'Checking partner cross-tenant access overrides...'
     $xtapResp = Invoke-SafeGraphRequest -ExpectCollection -Method GET -Uri '/v1.0/policies/crossTenantAccessPolicy/partners' -ErrorAction Stop
     $xtapPartners = @(if ($xtapResp -and $xtapResp['value']) { @($xtapResp['value']) })
+    $partnerSettings = [System.Collections.Generic.List[object]]::new()
     $trustingPartners = foreach ($partner in $xtapPartners) {
         if (-not $partner) { continue }
         $grants = [System.Collections.Generic.List[string]]::new()
@@ -246,6 +247,7 @@ try {
         $consent = $partner['automaticUserConsentSettings']
         if ($consent -and $consent['inboundAllowed'] -eq $true) { $grants.Add('auto-redeems inbound invitations') }
         if ($consent -and $consent['outboundAllowed'] -eq $true) { $grants.Add('auto-redeems outbound invitations') }
+        $partnerSettings.Add([PSCustomObject]@{ TenantId = [string]$partner['tenantId']; Grants = $grants.ToArray() })
         if ($grants.Count -gt 0) { "$($partner['tenantId']): $($grants -join ', ')" }
     }
     $trustingPartners = @($trustingPartners)
@@ -258,6 +260,7 @@ try {
         RecommendedValue = 'Each partner that is trusted or auto-redeems invitations is a known, current business relationship'
         Status           = if ($trustingPartners.Count -gt 0) { 'Review' } else { 'Pass' }
         CheckId          = 'ENTRA-XTAP-002'
+        Evidence         = if ($partnerSettings.Count) { [PSCustomObject]@{ Partners = $partnerSettings.ToArray() } } else { $null }
         Remediation      = 'Confirm each listed tenant ID is a current partner. Entra admin center > External Identities > Cross-tenant access settings > Organizational settings: remove partners you no longer work with, and clear trust or automatic redemption that the relationship does not need.'
     }
     Add-Setting @settingParams

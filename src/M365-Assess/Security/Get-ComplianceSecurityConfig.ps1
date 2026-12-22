@@ -334,6 +334,10 @@ try {
             Status           = $alertStatus
             CollectionMethod = 'Derived'
             CheckId          = 'COMPLIANCE-ALERTPOLICY-001'
+            # Alert mail describes incidents, so the report lists who outside receives it (#1321).
+            Evidence         = [PSCustomObject]@{
+                Recipients = @($enabledAlerts | ForEach-Object { $policyName = [string]$_.Name; @($_.NotifyUser) | Where-Object { "$_" -match '@' } | ForEach-Object { [PSCustomObject]@{ Policy = $policyName; Address = [string]$_ } } })
+            }
             Remediation      = 'Microsoft Purview > Alert policies > Review and enable default alert policies. Ensure high-severity policies for suspicious activity, malware, and privilege escalation are active.'
         }
         Add-Setting @settingParams

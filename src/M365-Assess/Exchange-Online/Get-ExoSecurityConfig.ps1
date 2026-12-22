@@ -35,6 +35,7 @@ $ErrorActionPreference = 'Stop'
 # Load shared security-config helpers
 $_scriptDir = if ($MyInvocation.MyCommand.Path) { Split-Path -Parent $MyInvocation.MyCommand.Path } else { $PSScriptRoot }
 . (Join-Path -Path $_scriptDir -ChildPath '..\Common\SecurityConfigHelper.ps1')
+. (Join-Path -Path $_scriptDir -ChildPath '..\Common\ExchangeActivity.ps1')
 
 $ctx = Initialize-SecurityConfig
 $settings = $ctx.Settings
@@ -889,6 +890,73 @@ try {
 }
 catch {
     Write-Warning "Could not check mailing lists for outside senders: $_"
+}
+
+# ------------------------------------------------------------------
+# 16. Automatic forwarding to personal mail services (#1327)
+# ------------------------------------------------------------------
+# Business mail in a personal account is a data-handling problem even when the
+# owner set it up. Forwards to other outside addresses are left to EXO-FORWARD-001
+# and the compromise checks. Inbox rules take one request per mailbox, so only the
+# opt-in Compromise section reads them.
+try {
+    Write-Verbose "Checking for mail forwarded to personal mail services..."
+    $unresolvedForwards = 0
+    $personalForwards = @(
+        foreach ($forwarder in @(Get-EXOMailbox -ResultSize Unlimited -Properties ForwardingSmtpAddress, ForwardingAddress -ErrorAction Stop -WarningAction SilentlyContinue)) {
+            if (-not $forwarder -or -not ($forwarder.ForwardingSmtpAddress -or $forwarder.ForwardingAddress)) { continue }
+            try { $forwardTargets = @(Get-MailboxForwardTarget -Mailbox $forwarder) }
+            catch { $unresolvedForwards++; continue }
+            foreach ($forwardTarget in $forwardTargets) {
+                if ((Get-MailDestinationType -Address $forwardTarget) -ne 'Personal mail') { continue }
+                [PSCustomObject]@{ Kind = 'Mailbox forwarding'; Name = "$(if ($forwarder.UserPrincipalName) { $forwarder.UserPrincipalName } else { $forwarder.PrimarySmtpAddress })"; Address = $forwardTarget }
+            }
+        }
+        foreach ($mailRule in @(Get-TransportRule -ResultSize Unlimited -ErrorAction Stop)) {
+            if (-not $mailRule -or "$($mailRule.State)" -eq 'Disabled') { continue }
+            foreach ($ruleTarget in @(Get-TransportRuleRecipient -Rule $mailRule)) {
+                if (-not $ruleTarget.Resolved) { $unresolvedForwards++; continue }
+                if ((Get-MailDestinationType -Address $ruleTarget.Address) -ne 'Personal mail') { continue }
+                [PSCustomObject]@{ Kind = 'Mail flow rule'; Name = [string]$mailRule.Name; Address = $ruleTarget.Address }
+            }
+        }
+    )
+    $forwardText = if ($personalForwards.Count) {
+        $named = @($personalForwards | Select-Object -First 10 | ForEach-Object { "$($_.Kind) '$($_.Name)' to $($_.Address)" }) -join '; '
+        "$($personalForwards.Count) forward(s) send mail to a personal mail service: $named$(if ($personalForwards.Count -gt 10) { "; and $($personalForwards.Count - 10) more" })"
+    }
+    elseif ($unresolvedForwards) { "No forward to a personal mail service was found, but $unresolvedForwards forwarding recipient(s) could not be looked up" }
+    else { 'No mailbox or mail flow rule forwards to a personal mail service' }
+    if ($unresolvedForwards) {
+        # A forward that was found stays a finding. Only a pass needs every recipient.
+        $gapParams = @{
+            Source         = 'Forwarding recipients'
+            Reason         = "$unresolvedForwards recipient(s) could not be looked up"
+            CheckId        = 'EXO-PERSONALMAIL-001'
+            Status         = 'Pass'
+            Category       = 'Mail Flow'
+            EvidenceSource = 'Get-Recipient'
+        }
+        Register-EvidenceGap @gapParams
+    }
+    $settingParams = @{
+        Category           = 'Mail Flow'
+        Setting            = 'Mail Forwarded to Personal Mail Services'
+        CurrentValue       = $forwardText
+        RecommendedValue   = 'No mailbox or mail flow rule forwards mail to a personal mail service'
+        Status             = $(if ($personalForwards.Count) { 'Fail' } else { 'Pass' })
+        CheckId            = 'EXO-PERSONALMAIL-001'
+        Remediation        = 'Ask each owner why the forward exists, then remove it. Mailbox: Set-Mailbox -Identity <mailbox> -ForwardingSmtpAddress $null -ForwardingAddress $null. Mail flow rule: Exchange admin center > Mail flow > Rules. Give people who need mail elsewhere Outlook on their phone or on the web, and block automatic forwarding to outside addresses in the outbound spam policy.'
+        Evidence           = [PSCustomObject]@{ Forwards = $personalForwards; NotResolved = $unresolvedForwards }
+        EvidenceSource     = 'Get-EXOMailbox, Get-TransportRule'
+        CollectionMethod   = 'Direct'
+        PermissionRequired = 'Exchange Online: View-Only Recipients, View-Only Configuration'
+        Limitations        = 'Inbox rules are not included. The Compromise section reads them and names those that send mail to a personal mail service. Smaller mail providers may be missing from the list of personal mail services.'
+    }
+    Add-Setting @settingParams
+}
+catch {
+    Write-Warning "Could not check for mail forwarded to personal mail services: $_"
 }
 
 # ------------------------------------------------------------------

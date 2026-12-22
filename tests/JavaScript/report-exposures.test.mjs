@@ -7,11 +7,11 @@ import {candidate} from './parity/candidate.mjs';
 const src = 'src/M365-Assess/assets/report/candidate/';
 const load = name => transformFileSync(src + name + '.jsx').code;
 const {ReportModel, ReportExposures: exp} = new Function('reportViews', 'React', 'ptBaseId', 'ShellIcon',
-  ['const {useState, useMemo} = React;', load('Model'), load('Assessment'), load('Inventory'), load('Exposures'),
+  ['const {useState, useMemo} = React;', load('Model'), load('Assessment'), load('Inventory'), load('InventoryAccounts'), load('OutsideAccess'), load('Reach'), load('Exposures'),
     'return {ReportModel, ReportExposures};'].join('\n'))({}, {useState() {}, useMemo() {}}, id => String(id || '').replace(/\.\d+$/, ''));
 
 // Source ids follow the collector's file number, as the report requires (s1, s2...).
-const table = (fileName, headers, rows) => ({sourceId:'s' + (parseInt(fileName, 10) * 10 + (/^\d+b/.test(fileName) ? 1 : 0)), fileName, headers, rows, rowCount:rows.length,
+const table = (fileName, headers, rows) => ({sourceId:'s' + (parseInt(fileName, 10) * 10 + ('abcd'.indexOf(fileName.match(/^\d+([a-d])/)?.[1]) + 1)), fileName, headers, rows, rowCount:rows.length,
   availability:'Available', section:'Identity', collector:fileName, status:'Complete', sha256:'a'.repeat(64)});
 const finding = (checkId, status, extra = {}) => ({checkId:checkId + '.1', status, severity:'high', domain:'Entra ID',
   section:'Identity', setting:checkId, current:'', lane:'now', ...extra});
@@ -62,11 +62,12 @@ test('X01 · password-only accounts are proven only with the full per-user list 
   assert.deepEqual(names(likely).sort(), ['Old', 'Root', 'Scanner']);
   assert.match(likely.note, /per-user MFA list is not in this run/);
 
-  const system = [...people, user('HealthMailbox-1'), user('Sync')];
+  const system = [...people, user('HealthMailbox-1'), user('Sync'), user('Visitor', {UserType:'Guest'})];
   const scoped = table('03-MFA-Report.csv', ['UserPrincipalName','IsMfaRegistered','MfaScope'],
     system.map(p => [p[1], 'False', p[0] === 'Sync' ? 'Excluded' : 'Included']));
   const kept = one(exp.build(model(cut, [table('27-User-Inventory.csv', userHeaders, system), scoped, roles])), 'password-only');
-  assert.equal(names(kept).some(name => /HealthMailbox|Sync/.test(name)), false);
+  assert.equal(names(kept).some(name => /HealthMailbox|Sync|Visitor/.test(name)), false);
+  assert.match(kept.note, /1 guest left out, because another organization signs them in/);
   assert.match(kept.note, /2 system accounts left out/);
   const mailboxes = table('28-Mailbox-Inventory.csv', ['UserPrincipalName','RecipientTypeDetails'], [[system[0][1],'SchedulingMailbox']]);
   const booked = one(exp.build(model(cut, [table('27-User-Inventory.csv', userHeaders, system), scoped, roles, mailboxes])), 'password-only');
@@ -223,6 +224,127 @@ test('X11 · outside apps that read everything are listed only when they signed 
   assert.equal(build(JSON.stringify({DataReaders:[]})), undefined);
   // A report from an older version saved this evidence as plain text.
   assert.equal(build('@{Findings=System.Object[]; Count=1}'), undefined);
+});
+
+const evidence = value => ({evidence:{raw:JSON.stringify(value)}});
+// The indicators live beside the findings in the report data.
+const withIndicators = (findings, sources, indicators) => {
+  const data = structuredClone(model(findings, sources).data);
+  data.indicators = indicators;
+  return ReportModel.create(data);
+};
+const inboxRule = (rule, to, patch = {}) => ({Actor:'ana@example.test', Target:rule, Detail:'Rule (enabled) sends mail to external address(es): ' + to,
+  Destination:/gmail/.test(to) ? 'Personal mail' : 'Other', Addresses:to, ...patch});
+
+test('X12 · mail sent to personal accounts is its own exposure, named by mailbox and rule', () => {
+  const saved = {Forwards:[{Kind:'Mailbox forwarding', Name:'ben@example.test', Address:'ben@gmail.com'}, {Kind:'Mail flow rule', Name:'Copy', Address:'boss@icloud.com'}]};
+  const rules = {...finding('IOC-INBOXRULE-001','Fail'), ...evidence({events:[inboxRule('Home', 'ana@gmail.com'), inboxRule('Desk', 'desk@vendor.example'),
+    inboxRule('Off', 'x@gmail.com', {Detail:'Rule (disabled) sends mail to external address(es): x@gmail.com'})]})};
+  const boxes = table('28-Mailbox-Inventory.csv', ['DisplayName','UserPrincipalName','PrimarySmtpAddress','ForwardingSmtpAddress'], [
+    ['Ben','ben@example.test','ben@example.test','smtp:ben@gmail.com'], ['Help','help@example.test','help@example.test','smtp:desk@vendor.example']]);
+  const list = exp.build(withIndicators([finding('EXO-PERSONALMAIL-001','Fail', evidence(saved))], [boxes, activity([sentTo('ana@gmail.com', 4)])], [rules]));
+  const item = one(list, 'personal-mail');
+  assert.equal(item.sentence, '3 forwards and rules send business mail to personal mail accounts.');
+  assert.deepEqual(item.who.map(w => [w.name, ...w.reasons]), [['Ben', 'Mailbox forwarding', 'Sends to ben@gmail.com'],
+    ['Copy', "Mail flow rule 'Copy'", 'Sends to boss@icloud.com'],
+    ['ana@example.test', "Inbox rule 'Home'", 'Sends to ana@gmail.com', '4 messages delivered in 90 days, the last on 2026-01-14']]);
+  assert.equal(item.level, 'high');
+  assert.ok(item.chain[0].findingId && item.chain[1].findingId);
+
+  // The other outside forwards keep their exposure, now with the inbox rule.
+  const other = one(list, 'forwards');
+  assert.equal(other.sentence, '1 mailbox and 1 inbox rule send mail outside the organization.');
+  assert.deepEqual(names(other), ['Help', "Rule 'Desk'"]);
+  assert.equal(other.note.includes('Compromise section'), false);
+});
+
+test('X13 · a personal forward known only from the audit log is not called current', () => {
+  const headers = [...activityHeaders, 'PartyType'];
+  const row = {...setFor('ana@gmail.com', {Item:"Inbox rule 'Home'", Account:'ana@example.test'}), PartyType:'Personal mail'};
+  const list = exp.build(model([], [table('11d-Outside-Activity.csv', headers, [headers.map(h => row[h] ?? '')])]));
+  assert.deepEqual(list.map(item => item.id), ['personal-mail']);
+  assert.equal(list[0].sentence, 'A forward to a personal mail account was set once in the last 180 days.');
+  assert.equal(list[0].level, 'medium');
+  assert.match(list[0].chain[0].text, /may have been removed since/);
+  assert.match(list[0].note, /Compromise section reads them/);
+});
+
+const grants = rows => table('11c-Mailbox-Permissions.csv', ['Mailbox','MailboxAddress','PermissionType','GrantedTo'], rows);
+const many = name => ['one','two','three','four','five'].map(box => [box, box + '@example.test', 'FullAccess', name]);
+
+test('X14 · mailbox access names delegates with many mailboxes, no MFA, admin roles or no owner', () => {
+  const rows = [...many('ben@example.test'), ['Cy','cy@example.test','FullAccess','ana@example.test'], ['Cy','cy@example.test','SendOnBehalf','Root'],
+    ['Ben','ben@example.test','FullAccess','gone@example.test'], ['Ben','ben@example.test','SendAs','S-1-5-21-1-2-3-400'], ['Ana','ana@example.test','FullAccess','ana@example.test'],
+    ['Ana','ana@example.test','SendOnBehalf','cy@example.test']];
+  const item = one(exp.build(model([], [grants(rows), users, mfa(['Ana','Cy']), roles])), 'mailbox-access');
+  assert.equal(item.sentence, 'Of 6 accounts with access to other people’s mailboxes, 1 can open 5 or more, 1 has no MFA method and 1 is an administrator.');
+  assert.deepEqual(item.who.map(w => [w.name, ...w.reasons]), [['Ben', 'Opens 5 mailboxes', 'No MFA method registered'],
+    ['Ana', 'Opens 1 mailbox', 'Global Administrator'], ['Gone', 'Opens 1 mailbox', 'Disabled account'],
+    ['Deleted account', 'Sends from 1 mailbox', 'S-1-5-21-1-2-3-400']]);
+  assert.equal(item.level, 'high');
+  assert.equal(item.certainty, 'Proven');
+  // The link opens the five grants, not the whole table.
+  const open = item.chain.find(step => /5 or more mailboxes/.test(step.text));
+  assert.deepEqual([open.records.tab, open.records.ordinals], ['mailbox-access', [1,2,3,4,5]]);
+
+  const alone = one(exp.build(model([], [grants(many('ben@example.test'))])), 'mailbox-access');
+  assert.equal(alone.certainty, 'Likely');
+  assert.match(alone.note, /user inventory is not in this run/);
+  assert.equal(one(exp.build(model([], [grants([['Cy','cy@example.test','FullAccess','ana@example.test']]), users, mfa(['Ana'])])), 'mailbox-access'), undefined);
+});
+
+test('X15 · devices assigned to unused, deleted or administrator accounts are named with the reason', () => {
+  const devices = table('13-Device-Summary.csv', ['DeviceName','UserDisplayName','UserPrincipalName'], [['PC-1','Ben','ben@example.test'], ['PC-2','Gone','gone@example.test'],
+    ['PC-3','Old','old@example.test'], ['PC-4','Left','left@example.test'], ['PC-5','Scanner','scanner@example.test'], ['KIOSK','','']]);
+  const item = one(exp.build(model([], [devices, users, roles])), 'device-users');
+  assert.equal(item.sentence, '5 of 6 managed devices are assigned to an account that needs a second look, or to nobody.');
+  assert.deepEqual(item.who.map(w => [w.name, ...w.reasons]), [['PC-3', 'Old', 'Administrator: Global Administrator', 'Last sign-in 379 days ago'],
+    ['PC-2', 'Gone', 'Disabled account'], ['PC-4', 'Left', 'Account no longer exists'], ['PC-5', 'Scanner', 'No license'], ['KIOSK', 'No user recorded']]);
+  assert.equal(item.level, 'medium');
+  assert.match(item.note, /kiosk devices often have no user/);
+  assert.equal(one(exp.build(model([], [devices])), 'device-users'), undefined);
+  const kiosk = table('13-Device-Summary.csv', devices.headers, [devices.rows[5]]);
+  assert.equal(one(exp.build(model([], [kiosk, users, roles])), 'device-users').level, 'low');
+});
+
+test('X16 · open mailing lists rank higher when the tenant’s mail can be spoofed', () => {
+  const saved = {Broad:['all@example.test'], OpenLists:[{Name:'All Staff', Address:'all@example.test', Members:140, Use:'Everyone'}, {Name:'Vendors', Address:'v@example.test', Members:3, Use:''}]};
+  const build = more => one(exp.build(model([finding('EXO-GROUPSENDER-001','Fail', evidence(saved)), ...more], [users])), 'open-lists');
+  const item = build([finding('DNS-DMARC-001','Fail'), finding('DNS-SPF-001','Pass')]);
+  assert.equal(item.level, 'high');
+  assert.equal(item.sentence, 'Anyone outside the organization can write to 1 large or all-staff mailing list.');
+  assert.deepEqual([item.who[0].name, ...item.who[0].reasons], ['All Staff', '140 members', 'Named like an all-staff list']);
+  assert.match(item.chain[1].text, /^The DMARC check fails/);
+  assert.equal(build([]).level, 'medium');
+});
+
+test('X17 · an administrator with only text message codes is named', () => {
+  const methods = table('03-MFA-Report.csv', ['UserPrincipalName','IsMfaRegistered','MfaStrength'], [['ana@example.test','True','Weak'], ['root@example.test','True','Standard']]);
+  const clean = table('04-Admin-Roles.csv', roles.headers, [roles.rows[2]]);
+  const item = one(exp.build(model([], [users, clean, methods])), 'administrators');
+  assert.equal(item.sentence, 'Of 1 Global Administrator, 1 has no MFA method stronger than a text message or phone call.');
+  assert.deepEqual(item.who[0].reasons, ['Only text message, phone call or email codes']);
+});
+
+test('X18 · an outside party that administers the tenant is named, and an unused one ranks higher', () => {
+  const apps = lastSignIn => table('06b-Enterprise-Apps.csv', ['DisplayName','AppId','Origin','PublisherTenantId','Domains','Enabled','PermissionTier','CreatedDateTime','LastSignInDateTime','SignInDataStatus'],
+    [['Remote tool','a1','Outside publisher','11111111-1111-1111-1111-111111111111','oldmsp.example','True','Tier 0','2023-01-01T00:00:00Z',lastSignIn,'Available']]);
+  const active = one(exp.build(model([], [users, apps('2026-01-10T00:00:00Z')])), 'outside-admins');
+  assert.equal(active.level, 'medium');
+  assert.equal(active.sentence, '1 outside party can administer the tenant.');
+  assert.deepEqual(active.who[0].records, {tab:'outside-access', ordinals:[1], title:'oldmsp.example'});
+  const unused = one(exp.build(model([], [users, apps('2024-01-10T00:00:00Z')])), 'outside-admins');
+  assert.equal(unused.level, 'high');
+  assert.match(unused.sentence, /and 1 shows no use in 90 days\.$/);
+  assert.deepEqual(unused.who[0].reasons, ['Enterprise app', 'No use in 90 days']);
+
+  // A name match alone is a hint, so the exposure is only likely.
+  const named = [...people, user('Oldmsp', {UserPrincipalName:'oldmsp@example.test'})];
+  const held = table('04-Admin-Roles.csv', ['RoleName','MemberDisplayName','MemberUPN','MemberType'], [['Global Administrator','Oldmsp','oldmsp@example.test','User']]);
+  const contact = table('01-Tenant-Info.csv', ['TenantId','VerifiedDomains','TechnicalNotificationMails'], [['t','example.test','noc@oldmsp.example']]);
+  const guess = one(exp.build(model([], [table('27-User-Inventory.csv', userHeaders, named), held, contact])), 'outside-admins');
+  assert.equal(guess.certainty, 'Likely');
+  assert.deepEqual(guess.who[0].reasons, ['Account with this name']);
 });
 
 test('X07 · exposures join the area they affect and rank with the other priorities', async t => {

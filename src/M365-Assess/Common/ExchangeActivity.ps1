@@ -12,6 +12,8 @@
       Get-SmtpAddressFromRecipient, Test-ExternalAddress,
       Get-MailboxForwardTarget, Get-TransportRuleRecipient
                                  Who a forward or rule sends mail to.
+      Get-MailDestinationType, Get-KnownOutsideDomain
+                                 What kind of place that is.
 
     Both readers say whether the answer is complete. A caller must not report
     zero, or a pass, from an incomplete answer.
@@ -528,4 +530,92 @@ function Get-TransportRuleRecipient {
             [PSCustomObject]@{ Verb = $actions[$action]; Recipient = $text; Address = $address; Resolved = $resolved }
         }
     }
+}
+
+function Get-MailDestinationType {
+    <#
+    .SYNOPSIS
+        Says what kind of place an outside mail address is.
+    .DESCRIPTION
+        'Personal mail'  The domain belongs to a consumer mail service.
+        'Known domain'   The domain also appears among the tenant's guests or
+                         connectors.
+        'Other'          Neither. A lookup that failed gives the same answer, so
+                         callers must not call this domain unknown on its own.
+    .PARAMETER Address
+        The outside address.
+    .PARAMETER KnownDomain
+        Domains from Get-KnownOutsideDomain.
+    .EXAMPLE
+        Get-MailDestinationType -Address 'someone@gmail.com'
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param(
+        [Parameter(Mandatory)]
+        [AllowEmptyString()]
+        [string]$Address,
+
+        [Parameter()]
+        [AllowNull()]
+        [hashtable]$KnownDomain
+    )
+
+    if (-not $script:personalMail) {
+        $path = Join-Path -Path (Split-Path -Parent $PSScriptRoot) -ChildPath 'controls/consumer-mail-domains.json'
+        $list = Get-Content -Raw -Path $path -ErrorAction Stop | ConvertFrom-Json
+        $script:personalMail = @{
+            Domains = [System.Collections.Generic.HashSet[string]]::new([string[]]$list.domains, [System.StringComparer]::OrdinalIgnoreCase)
+            Family  = "^($(@($list.families) -join '|'))\.[a-z]{2,3}(\.[a-z]{2})?$"
+        }
+    }
+    $domain = ("$Address" -split '@')[-1].Trim().TrimEnd('>', ']', '.').ToLowerInvariant()
+    if ($script:personalMail.Domains.Contains($domain) -or $domain -match $script:personalMail.Family) { return 'Personal mail' }
+    if ($KnownDomain -and $KnownDomain.ContainsKey($domain)) { return 'Known domain' }
+    return 'Other'
+}
+
+function Get-KnownOutsideDomain {
+    <#
+    .SYNOPSIS
+        Lists outside mail domains that the tenant already works with.
+    .DESCRIPTION
+        Reads the domains of guests and of mail connectors. A forward to one of
+        these is more likely to be a vendor or partner. It is not proof that the
+        forward is allowed. Mail contacts are left out, because a forward can
+        create its own contact.
+    .OUTPUTS
+        PSCustomObject with Domains (domain to where it was seen) and Errors.
+    .EXAMPLE
+        (Get-KnownOutsideDomain).Domains.Keys
+    #>
+    [CmdletBinding()]
+    [OutputType([PSCustomObject])]
+    param()
+
+    $domains = @{}
+    $errors = [System.Collections.Generic.List[string]]::new()
+    $sources = [ordered]@{
+        'guests'     = {
+            Get-Recipient -RecipientTypeDetails GuestMailUser -ResultSize Unlimited -ErrorAction Stop -WarningAction SilentlyContinue |
+                ForEach-Object { ("$($_.ExternalEmailAddress)" -split '@')[-1] }
+        }
+        'connectors' = {
+            # A connector domain can carry a type and cost, as in smtp:*.example.com;1.
+            @(Get-OutboundConnector -ErrorAction Stop | ForEach-Object { $_.RecipientDomains }) + @(Get-InboundConnector -ErrorAction Stop | ForEach-Object { $_.SenderDomains }) |
+                ForEach-Object { "$_" -replace '^smtp:', '' -replace ';\d+$', '' -replace '^\*\.', '' }
+        }
+    }
+    foreach ($source in $sources.Keys) {
+        try {
+            foreach ($value in @(Invoke-ExoWithRetry -ScriptBlock $sources[$source])) {
+                $domain = "$value".Trim().ToLowerInvariant()
+                if ($domain -notmatch '^[a-z0-9-]+(\.[a-z0-9-]+)+$') { continue }
+                if (-not $domains.ContainsKey($domain)) { $domains[$domain] = $source }
+                elseif ($domains[$domain] -ne $source) { $domains[$domain] = 'guests and connectors' }
+            }
+        }
+        catch { $errors.Add("The domains of $source could not be read: $($_.Exception.Message)") }
+    }
+    return [PSCustomObject]@{ Domains = $domains; Errors = $errors.ToArray() }
 }

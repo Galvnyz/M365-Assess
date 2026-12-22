@@ -19,7 +19,7 @@ Describe 'Get-ExoSecurityConfig' {
         function Get-TransportConfig { }
         function Get-RoleAssignmentPolicy { }
         function Get-HostedConnectionFilterPolicy { }
-        function Get-TransportRule { }
+        function Get-TransportRule { [CmdletBinding()] param($ResultSize) }
         function Get-Mailbox { [CmdletBinding()] param($RecipientTypeDetails, $ResultSize, $Filter, $Identity) }
         function Get-InboundConnector { }
         function Get-EXOMailbox { [CmdletBinding()] param($RecipientTypeDetails, $ResultSize, $Filter, $Properties) }
@@ -27,6 +27,7 @@ Describe 'Get-ExoSecurityConfig' {
         function Get-DynamicDistributionGroup { [CmdletBinding()] param($ResultSize) }
         function Get-DistributionGroupMember { [CmdletBinding()] param($Identity, $ResultSize) }
         function Get-DynamicDistributionGroupMember { [CmdletBinding()] param($Identity, $ResultSize) }
+        function Get-Recipient { [CmdletBinding()] param($Identity) }
         function Invoke-MgGraphRequest { param($Method, $Uri, $OutputType) }
 
         # Mock all Exchange Online cmdlets with realistic data
@@ -362,6 +363,59 @@ Describe 'Get-ExoSecurityConfig' {
             Mock Get-DynamicDistributionGroup { }
             . "$PSScriptRoot/../../src/M365-Assess/Exchange-Online/Get-ExoSecurityConfig.ps1" 3> $null
             @($settings | Where-Object { $_.CheckId -like 'EXO-GROUPSENDER-001*' }).Count | Should -Be 0
+        }
+    }
+
+    # Issue #1327: business mail in a personal account is a finding even when the owner set it up.
+    Context 'mail forwarded to personal mail services (EXO-PERSONALMAIL-001)' {
+        BeforeAll {
+            function Get-PersonalForwardCheck {
+                param([object[]]$Boxes = @(), [object[]]$FlowRules = @())
+                $script:fakeBoxes = $Boxes
+                $script:fakeRules = $FlowRules
+                Mock Get-EXOMailbox { if ($Properties -contains 'ForwardingSmtpAddress') { $script:fakeBoxes } }
+                Mock Get-TransportRule { $script:fakeRules }
+                $null = . "$PSScriptRoot/../../src/M365-Assess/Exchange-Online/Get-ExoSecurityConfig.ps1" 3> $null
+                $settings | Where-Object { $_.CheckId -like 'EXO-PERSONALMAIL-001*' }
+            }
+            function Get-FakeBox {
+                param([string]$Upn, [string]$Smtp, [string]$Contact)
+                [PSCustomObject]@{ UserPrincipalName = $Upn; ForwardingSmtpAddress = $Smtp; ForwardingAddress = $Contact }
+            }
+            Mock Get-Recipient { [PSCustomObject]@{ ExternalEmailAddress = 'SMTP:owner@icloud.com'; PrimarySmtpAddress = 'contact@contoso.com' } }
+        }
+
+        It 'fails and names the mailbox, the mail flow rule and where the mail goes' {
+            $check = Get-PersonalForwardCheck -Boxes (Get-FakeBox 'ana@contoso.com' 'smtp:ana@gmail.com'), (Get-FakeBox 'ben@contoso.com' '' 'Ben home') -FlowRules (
+                [PSCustomObject]@{ Name = 'Copy to owner'; State = 'Enabled'; BlindCopyTo = 'owner@yahoo.com' })
+            $check.Status | Should -Be 'Fail'
+            $check.CurrentValue | Should -Be "3 forward(s) send mail to a personal mail service: Mailbox forwarding 'ana@contoso.com' to ana@gmail.com; Mailbox forwarding 'ben@contoso.com' to owner@icloud.com; Mail flow rule 'Copy to owner' to owner@yahoo.com"
+            @($check.Evidence.Forwards).Count | Should -Be 3
+        }
+
+        It 'passes for vendor forwards and disabled rules, and says that inbox rules are not included' {
+            $check = Get-PersonalForwardCheck -Boxes (Get-FakeBox 'ana@contoso.com' 'smtp:desk@vendor.example') -FlowRules (
+                [PSCustomObject]@{ Name = 'Old copy'; State = 'Disabled'; BlindCopyTo = 'owner@yahoo.com' })
+            $check.Status | Should -Be 'Pass'
+            $check.Limitations | Should -Match 'Inbox rules are not included'
+        }
+
+        It 'does not pass when a recipient could not be looked up' {
+            Mock Get-Recipient { throw 'not found' }
+            $check = Get-PersonalForwardCheck -Boxes (Get-FakeBox 'ben@contoso.com' '' 'Ben home')
+            $check.Status | Should -Be 'Unknown'
+            $check.Limitations | Should -Match '1 recipient\(s\) could not be looked up'
+        }
+
+        It 'keeps a finding when another recipient could not be looked up' {
+            Mock Get-Recipient { throw 'not found' }
+            (Get-PersonalForwardCheck -Boxes (Get-FakeBox 'ana@contoso.com' 'smtp:ana@gmail.com'), (Get-FakeBox 'ben@contoso.com' '' 'Ben home')).Status | Should -Be 'Fail'
+        }
+
+        It 'gives no result when mail flow rules cannot be read' {
+            Mock Get-TransportRule { throw 'access denied' }
+            $null = . "$PSScriptRoot/../../src/M365-Assess/Exchange-Online/Get-ExoSecurityConfig.ps1" 3> $null
+            @($settings | Where-Object { $_.CheckId -like 'EXO-PERSONALMAIL-001*' }).Count | Should -Be 0
         }
     }
 

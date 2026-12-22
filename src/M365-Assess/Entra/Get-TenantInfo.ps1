@@ -96,6 +96,8 @@ $report = foreach ($org in $organization) {
         OnPremisesLastSyncDateTime         = $org.OnPremisesLastSyncDateTime
         OnPremisesLastPasswordSyncDateTime = $org.OnPremisesLastPasswordSyncDateTime
         OnPremisesProvisioningErrorCount   = $provisioningErrorCount
+        TechnicalNotificationMails         = @($org.TechnicalNotificationMails | Where-Object { $_ }) -join '; '
+        SecurityNotificationMails          = @($org.SecurityComplianceNotificationMails | Where-Object { $_ }) -join '; '
     }
 }
 

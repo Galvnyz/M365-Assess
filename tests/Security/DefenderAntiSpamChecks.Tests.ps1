@@ -53,11 +53,11 @@ Describe 'DefenderAntiSpamChecks' {
         function Add-Setting {
             param([string]$Category, [string]$Setting, [string]$CurrentValue,
                   [string]$RecommendedValue, [string]$Status,
-                  [string]$CheckId = '', [string]$Remediation = '')
+                  [string]$CheckId = '', [string]$Remediation = '', [object]$Evidence = $null)
             Add-SecuritySetting -Settings $settings -CheckIdCounter $checkIdCounter `
                 -Category $Category -Setting $Setting -CurrentValue $CurrentValue `
                 -RecommendedValue $RecommendedValue -Status $Status `
-                -CheckId $CheckId -Remediation $Remediation
+                -CheckId $CheckId -Remediation $Remediation -Evidence $Evidence
         }
 
         . "$PSScriptRoot/../../src/M365-Assess/Security/DefenderAntiSpamChecks.ps1"
@@ -168,7 +168,8 @@ Describe 'DefenderAntiSpamChecks - Insecure Settings' {
                 ZapEnabled                = $false
                 SpamZapEnabled            = $false
                 PhishZapEnabled           = $false
-                AllowedSenderDomains      = @('contoso.com', 'fabrikam.com')
+                AllowedSenderDomains      = @([PSCustomObject]@{ Domain = 'contoso.com' }, 'fabrikam.com')
+                AllowedSenders            = @([PSCustomObject]@{ Sender = [PSCustomObject]@{ Address = 'boss@fabrikam.com' } }, 'news@contoso.com')
             })
         }
 
@@ -178,7 +179,9 @@ Describe 'DefenderAntiSpamChecks - Insecure Settings' {
                 IsDefault          = $true
                 AutoForwardingMode = 'Automatic'
                 BccSuspiciousOutboundMail = $false
-                NotifyOutboundSpam = $false
+                BccSuspiciousOutboundAdditionalRecipients = @()
+                NotifyOutboundSpam = $true
+                NotifyOutboundSpamRecipients = @('soc@fabrikam.com')
             })
         }
 
@@ -193,11 +196,11 @@ Describe 'DefenderAntiSpamChecks - Insecure Settings' {
         function Add-Setting {
             param([string]$Category, [string]$Setting, [string]$CurrentValue,
                   [string]$RecommendedValue, [string]$Status,
-                  [string]$CheckId = '', [string]$Remediation = '')
+                  [string]$CheckId = '', [string]$Remediation = '', [object]$Evidence = $null)
             Add-SecuritySetting -Settings $settings -CheckIdCounter $checkIdCounter `
                 -Category $Category -Setting $Setting -CurrentValue $CurrentValue `
                 -RecommendedValue $RecommendedValue -Status $Status `
-                -CheckId $CheckId -Remediation $Remediation
+                -CheckId $CheckId -Remediation $Remediation -Evidence $Evidence
         }
 
         . "$PSScriptRoot/../../src/M365-Assess/Security/DefenderAntiSpamChecks.ps1"
@@ -219,6 +222,14 @@ Describe 'DefenderAntiSpamChecks - Insecure Settings' {
         $check = $settings | Where-Object { $_.Setting -like 'Zero-Hour Auto Purge*' }
         $check | Should -Not -BeNullOrEmpty
         $check.Status | Should -Be 'Fail'
+    }
+
+    It 'names the allowed senders and notification recipients for the Outside access page (#1321)' {
+        $allowed = ($settings | Where-Object { $_.Setting -like 'Allowed Sender Domains*' }).Evidence
+        @($allowed.Domains) | Should -Be @('contoso.com', 'fabrikam.com')
+        @($allowed.Senders) | Should -Be @('boss@fabrikam.com', 'news@contoso.com')
+        @(($settings | Where-Object { $_.Setting -like 'Notify Admins of Outbound Spam*' }).Evidence.Recipients) | Should -Be @('soc@fabrikam.com')
+        @(($settings | Where-Object { $_.Setting -like 'BCC on Suspicious Outbound*' }).Evidence.Recipients).Count | Should -Be 0
     }
 
     It 'Allowed sender domains fails when domains are configured' {

@@ -408,7 +408,8 @@
         "EXO-SHAREDMBX-001",
         "EXO-TRANSPORT-001",
         "EXO-ADDINS-001",
-        "EXO-GROUPSENDER-001"
+        "EXO-GROUPSENDER-001",
+        "EXO-PERSONALMAIL-001"
       ],
       "valueCategory": "Security",
       "estimatedEffort": "Medium",

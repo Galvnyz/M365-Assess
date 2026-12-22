@@ -342,6 +342,7 @@
     "PP-SHARE-001": "Medium",
     "CA-LOCKOUT-001": "High",
     "EXO-GROUPSENDER-001": "Medium",
-    "INTUNE-OSBUILD-001": "High"
+    "INTUNE-OSBUILD-001": "High",
+    "EXO-PERSONALMAIL-001": "High"
   }
 }

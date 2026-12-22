@@ -4,7 +4,9 @@ BeforeAll {
     # Stubs so Pester can mock cmdlets that exist only in a live session
     function Search-UnifiedAuditLog { param($StartDate, $EndDate, $RecordType, $Operations, $UserIds, $ResultSize, $SessionId, $SessionCommand, $ErrorAction) }
     function Get-MessageTraceV2 { param($RecipientAddress, $StartDate, $EndDate, $ResultSize, $StartingRecipientAddress, $ErrorAction, $WarningAction) }
-    function Get-Recipient { param($Identity, $ErrorAction) }
+    function Get-Recipient { param($Identity, $RecipientTypeDetails, $ResultSize, $ErrorAction, $WarningAction) }
+    function Get-OutboundConnector { param($ErrorAction) }
+    function Get-InboundConnector { param($ErrorAction) }
 
     function New-AuditRow {
         param([string]$Identity, [int]$ResultCount = 1, [int]$ResultIndex = 1, [string]$UserIds = 'ana@contoso.com')
@@ -235,5 +237,52 @@ Describe 'Get-TransportRuleRecipient' {
         $recipients = @(Get-TransportRuleRecipient -Rule $rule)
         $recipients | ForEach-Object { $_.Address } | Should -Be @('desk@vendor.example', 'copy@partner.example', 'Gone')
         $recipients.Resolved | Should -Be @($true, $true, $false)
+    }
+}
+
+# Issue #1327: a forward to a personal account is a different problem from one to a vendor.
+Describe 'Get-MailDestinationType' {
+    It 'should call <Address> <Type>' -ForEach @(
+        @{ Address = 'someone@gmail.com'; Type = 'Personal mail' }
+        @{ Address = 'SMTP:Someone@Outlook.COM'; Type = 'Personal mail' }
+        @{ Address = 'someone@yahoo.co.uk'; Type = 'Personal mail' }
+        @{ Address = 'someone@hotmail.fr'; Type = 'Personal mail' }
+        @{ Address = 'desk@vendor.example'; Type = 'Known domain' }
+        @{ Address = 'desk@mail.vendor.example'; Type = 'Other' }
+        @{ Address = 'desk@yahoo.example.com'; Type = 'Other' }
+        @{ Address = 'desk@notgmail.com'; Type = 'Other' }
+        @{ Address = ''; Type = 'Other' }
+    ) {
+        Get-MailDestinationType -Address $Address -KnownDomain @{ 'vendor.example' = 'guests' } | Should -Be $Type
+    }
+
+    It 'should list each domain once and in lower case' {
+        $list = Get-Content -Raw "$PSScriptRoot/../../src/M365-Assess/controls/consumer-mail-domains.json" | ConvertFrom-Json
+        @($list.domains | Select-Object -Unique).Count | Should -Be $list.domains.Count
+        @($list.domains | Where-Object { $_ -cnotmatch '^[a-z0-9-]+(\.[a-z0-9-]+)+$' }) | Should -BeNullOrEmpty
+    }
+}
+
+Describe 'Get-KnownOutsideDomain' {
+    BeforeEach {
+        Mock Get-Recipient { [PSCustomObject]@{ ExternalEmailAddress = 'SMTP:Ann@Vendor.example' }, [PSCustomObject]@{ ExternalEmailAddress = 'SMTP:bob@partner.example' } }
+        Mock Get-OutboundConnector { [PSCustomObject]@{ RecipientDomains = @('partner.example', '*') } }
+        Mock Get-InboundConnector { [PSCustomObject]@{ SenderDomains = @('smtp:*.relay.example;1') } }
+    }
+
+    It 'should read guests and connectors and say where each domain was seen' {
+        $known = Get-KnownOutsideDomain
+        $known.Errors | Should -BeNullOrEmpty
+        $known.Domains.Count | Should -Be 3
+        $known.Domains['vendor.example'] | Should -Be 'guests'
+        $known.Domains['partner.example'] | Should -Be 'guests and connectors'
+        $known.Domains['relay.example'] | Should -Be 'connectors'
+    }
+
+    It 'should keep one source when the other cannot be read' {
+        Mock Get-Recipient { throw 'Access denied.' }
+        $known = Get-KnownOutsideDomain
+        $known.Errors | Should -HaveCount 1
+        $known.Domains.Keys | Should -Contain 'relay.example'
     }
 }

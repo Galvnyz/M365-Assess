@@ -127,7 +127,7 @@ Use a current snapshot and check representative sign-ins with [Entra What If](ht
 
 ## Browse the inventory and review accounts
 
-Open **Inventory** to browse what the assessment collected: users, groups, Teams, devices, mailboxes, SharePoint sites, OneDrive accounts, app registrations, admin role assignments, licenses and [outside activity](RUN.md#outside-activity) (mail and files that reached people outside). Each tab reads one source table. Search, filter with the count tiles and the drop-down lists, sort by any column, drag a header's right edge to resize it (double-click resets), choose columns and export the matching rows. Select a name to see every recorded field and a link to the original source record.
+Open **Inventory** to browse what the assessment collected: users, groups, Teams, devices, mailboxes, SharePoint sites, OneDrive accounts, app registrations, enterprise apps, admin role assignments, mailbox access, licenses, [outside access](#see-who-outside-has-access) and [outside activity](RUN.md#outside-activity) (mail and files that reached people outside). Each tab reads one source table. Search, filter with the count tiles and the drop-down lists, sort by any column, drag a header's right edge to resize it (double-click resets), choose columns and export the matching rows. Select a name to see every recorded field and a link to the original source record.
 
 The tables come from the source CSVs, so they appear in a **Full** report. A **Lightweight** report asks you to choose the original CSV and verifies it locally against the recorded hash. Most tabs need the opt-in Inventory section: run with `-Section Inventory` (or `All`). Devices come from Intune, app registrations and admin roles from Identity, licenses from Licensing and outside activity from Email.
 
@@ -149,6 +149,24 @@ Dates are measured from the collection time, not from when you open the report. 
 
 Set a **Decision** (Keep, Disable, Remove or Investigate) and an optional note for each account. Decisions stay in the open report until you save a working copy from **Export**. **Full report to share** leaves them out. **Export matching rows** includes the signals, decision, note and object ID, ready to hand to whoever makes the change. The report never changes the tenant.
 
+The **Reach** column tags what makes an account matter: its admin role, **Password only**, forwards outside, and how many mailboxes it can open. Sort the column to bring accounts with the most tags to the top. Select a name to see everything the account reaches in one place: directory roles, mailboxes it can open or send as, groups and teams it owns, its devices, whether on-premises Active Directory controls it and how it signs in. Each line opens exactly the records behind it.
+
+### See who outside has access
+
+**Inventory → Outside access** answers who outside the organization has a way in, and whether a former provider is really gone. It has one row per outside party, grouped by mail domain or by the publisher's tenant, and joins every way in that the run found:
+
+- guest accounts, and accounts named after the party
+- enterprise apps with their permission tier, and partner groups (GDAP and legacy delegated admin)
+- mail forwards, mail connectors and spam filter exceptions
+- addresses that receive tenant notices, alerts or copies of outbound mail
+- cross-tenant access settings and files shared or opened
+
+Each party shows its highest access, a bar from the first to the last recorded date, and when it was last used. Select its name to see each way in with its own dates and a link to the record or finding. A match by account name is only a hint, and the row says so. Domains of free mail services are grouped as **Personal mail accounts**, because their users have nothing in common.
+
+Mark each party **Current**, **Former** or **Unknown** and add a note. Parties marked **Former** fill a **Removal list** with every item they still hold and what to do about it, ready to export. Marks stay in the open report until you save a working copy, and **Full report to share** leaves them out.
+
+Partner groups, connectors and allow-list entries have no dates in Microsoft 365, so the page shows **Not recorded** instead of guessing. Run the Tenant, Identity, Email, Security and Inventory sections for the full picture. The page names what is missing.
+
 ## How Briefing chooses priorities
 
 Briefing uses the first lane with visible open work, starting with **Now**, then **Next**, then **Later**. Moving or hiding a check and recording an active decision can change the list. The underlying observations and scores stay intact. Exposures and potential signs of compromise have no lane, so they always take part in the ranking.
@@ -163,7 +181,7 @@ Related checks across workloads share one priority, such as administrator access
 
 Configuration checks, exposures and potential signs of compromise share one ranked list. Each topic is one group, and the most critical group comes first whatever kind of evidence raised it.
 
-**Exposures** are risks that no single check shows, such as accounts that can sign in with only a password or accounts exempt from the legacy sign-in block that also lack MFA. They also show what already left: mail delivered to outside forwards, files used through links that work for anyone, eDiscovery exports, and outside apps that can read all mail or files and signed in lately. The report finds them by reading results from several collectors together. An exposure joins the area it affects and can raise that group's severity. Expand the group for **What to do**, the accounts, mailboxes or devices involved with the reason each is listed, and **How we know**, which lists the facts. Each fact links to its finding, or opens **Inventory** with only the records it counts. **Show all users** (or mailboxes, devices and so on) returns to the full list. **Proven** means every fact was read in this run. **Likely** means part of the data was missing, and the note says which part. Lightweight reports don't embed the source records, so they show no exposures.
+**Exposures** are risks that no single check shows, such as accounts that can sign in with only a password or accounts exempt from the legacy sign-in block that also lack MFA. They also show what already left: mail delivered to outside forwards, files used through links that work for anyone, eDiscovery exports, and outside apps that can read all mail or files and signed in lately. Others name who can open many mailboxes, which outside parties can administer the tenant, and devices assigned to accounts nobody uses. The report finds them by reading results from several collectors together. An exposure joins the area it affects and can raise that group's severity. Expand the group for **What to do**, the accounts, mailboxes or devices involved with the reason each is listed, and **How we know**, which lists the facts. Each fact links to its finding, or opens **Inventory** with only the records it counts. **Show all users** (or mailboxes, devices and so on) returns to the full list. **Proven** means every fact was read in this run. **Likely** means part of the data was missing, and the note says which part. Lightweight reports don't embed the source records, so they show no exposures.
 
 **Potential signs of compromise** groups the flagged [compromise hunt](COMPROMISE-HUNT.md) checks. They are leads to confirm, not proof, and rank by severity like any other group. They stay out of the scores, the open check counts and the action plan. **Review indicators** opens the events behind them.
 

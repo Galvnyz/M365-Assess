@@ -75587,6 +75587,35 @@
         "rationale": "A release past end of servicing gets no security fixes, so every flaw found after that date stays open on the device.",
         "scfWeighting": 8
       }
+    },
+    {
+      "checkId": "EXO-PERSONALMAIL-001",
+      "name": "Ensure no mailbox or mail flow rule forwards mail to a personal mail service",
+      "category": "PERSONALMAIL",
+      "collector": "ExchangeOnline",
+      "hasAutomatedCheck": true,
+      "licensing": {
+        "minimum": "E3"
+      },
+      "frameworks": {
+        "nist-800-53": {
+          "controlId": "AC-4;AC-20;SC-7"
+        },
+        "iso-27001": {
+          "controlId": "5.14;8.12"
+        },
+        "nist-csf": {
+          "controlId": "PR.DS-02"
+        },
+        "soc2": {
+          "controlId": "CC6.7"
+        }
+      },
+      "impactRating": {
+        "severity": "High",
+        "rationale": "Mail copied to a personal account is outside the organization's retention, access and breach controls, and it stays there after the person leaves.",
+        "scfWeighting": 7
+      }
     }
   ]
 }

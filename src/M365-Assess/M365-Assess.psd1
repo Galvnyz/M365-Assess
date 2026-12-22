@@ -244,6 +244,7 @@
         'Networking\Test-PortConnectivity.ps1'
         'Windows\Get-InstalledSoftware.ps1'
         'controls\cmmc-ez-handoff.json'
+        'controls\consumer-mail-domains.json'
         'controls\microsoft-first-party-appids.json'
         'controls\tier0-permissions.json'
         'controls\windows-servicing.json'

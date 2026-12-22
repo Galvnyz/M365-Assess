@@ -8,9 +8,9 @@ import {candidate} from './parity/candidate.mjs';
 const src = 'src/M365-Assess/assets/report/candidate/';
 const load = name => transformFileSync(src + name + '.jsx').code;
 const views = {};
-const {ReportModel, ReportInventory: inv, ReportAccounts: acc, ReportEvidence: evidence, inventoryDatasets} = new Function('reportViews', 'React',
-  ['const {useState, useMemo} = React;', load('Model'), load('Assessment'), load('Inventory'), load('InventoryAccounts'), load('Evidence'),
-    'return {ReportModel, ReportInventory, ReportAccounts, ReportEvidence, inventoryDatasets};'].join('\n'))(views, {useState() {}, useMemo() {}});
+const {ReportModel, ReportInventory: inv, ReportAccounts: acc, ReportEvidence: evidence, inventoryDatasets} = new Function('reportViews', 'React', 'ptBaseId',
+  ['const {useState, useMemo} = React;', load('Model'), load('Assessment'), load('Inventory'), load('InventoryAccounts'), load('OutsideAccess'), load('Reach'), load('Exposures'), load('Evidence'),
+    'return {ReportModel, ReportInventory, ReportAccounts, ReportEvidence, inventoryDatasets};'].join('\n'))(views, {useState() {}, useMemo() {}}, id => String(id || '').replace(/\.\d+$/, ''));
 
 const userHeaders = ['DisplayName','UserPrincipalName','UserType','AccountEnabled','Source','CreatedDateTime','LastSignInDateTime',
   'LastNonInteractiveSignIn','LastActivityDateTime','SignInDataStatus','LicenseCount','Licenses','ExternalUserState','Department',
@@ -64,7 +64,7 @@ test('I01 · records keep source ordinals and ignore prototype-shaped headers', 
   assert.equal(rows[0].DisplayName, 'A');
   assert.equal(Object.getPrototypeOf(rows[0]), null);
   assert.equal(inv.records(model, null).rows, undefined);
-  assert.ok(inventoryDatasets.every(d => /^\d+[a-z]?-[A-Za-z-]+\.csv$/.test(d.file)));
+  assert.ok(inventoryDatasets.flatMap(d => d.files || [d.file]).every(file => /^\d+[a-z]?-[A-Za-z-]+\.csv$/.test(file)));
 });
 
 test('I01b · a locked OneDrive has its own quick filter, and older sources without LockState match nothing (#1299)', () => {
@@ -209,6 +209,41 @@ test('I15 · an eligible role is named as eligible, and partner groups are easy 
   const set = inventoryDatasets.find(d => d.id === 'roles');
   const partner = set.signals().find(s => s[0] === 'partner')[2];
   assert.deepEqual([{MemberType:'PartnerGroup'}, {MemberType:'Group'}].map(partner), [true, false]);
+});
+
+// Issue #1322: what one account can reach, in one place.
+const reachSources = [
+  table('s11', '11c-Mailbox-Permissions.csv', ['Mailbox','MailboxAddress','PermissionType','GrantedTo'], [
+    ['Idle','idle@example.test','FullAccess','admin@example.test'], ['Never','never@example.test','FullAccess','Admin'], ['Year','year@example.test','SendAs','month@example.test']]),
+  table('s28', '28-Mailbox-Inventory.csv', ['DisplayName','UserPrincipalName','PrimarySmtpAddress','ForwardingSmtpAddress'], [['Active','active@example.test','active@example.test','smtp:x@vendor.example']]),
+  table('s29', '29-Group-Inventory.csv', ['DisplayName','PrimarySmtpAddress','ManagedBy'], [['Finance','finance@example.test','Active; Admin']]),
+];
+
+test('I17 · an account shows what it reaches, and tags rank the ones that matter', () => {
+  const rows = accounts(fixture(reachSources));
+  const by = name => rows.find(r => r.DisplayName === name);
+  const labels = name => by(name).$tags.map(t => t[0]);
+  assert.deepEqual(labels('Admin'), ['Global Admin', 'Opens 2 mailboxes']);
+  assert.deepEqual(labels('Month'), ['Sends as others']);
+  assert.deepEqual(labels('Active'), ['Forwards outside']);
+  assert.deepEqual(labels('Idle'), [], 'the owner of a shared mailbox reaches nothing by it');
+  // Owning a group is ordinary, so it is in the detail and not a tag.
+  assert.deepEqual(by('Active').$reach.groups.map(g => g.DisplayName), ['Finance']);
+  assert.deepEqual(by('Active').$reach.missing, ['Teams']);
+  assert.deepEqual(accounts(fixture()).find(r => r.DisplayName === 'Admin').$reach.missing, ['mailbox access', 'groups', 'Teams']);
+});
+
+test('I18 · the account detail links to exactly the mailboxes the account can open', async t => {
+  const {doc, get, wait, button} = await candidate(t, fixture(reachSources).data, '#inventory');
+  button('All accounts').click();
+  await wait(() => [...doc.querySelectorAll('.inv-table tbody button')].some(b => b.textContent === 'Admin'));
+  [...doc.querySelectorAll('.inv-table tbody button')].find(b => b.textContent === 'Admin').click();
+  await wait(() => get('.inv-reach'));
+  assert.match(get('.inv-reach').textContent, /Admin rolesGlobal Administrator.*Opens mailboxesIdle, Never.*Manages groupsFinance.*Controlled byMicrosoft Entra ID only/);
+  assert.match(get('.inv-reach').textContent, /Not in this run: Teams/);
+  [...get('.inv-reach').querySelectorAll('button')].find(b => /Mailbox access of/.test(b.textContent)).click();
+  await wait(() => get('.inv-focus'));
+  assert.match(get('.inv-focus').textContent, /From Admin.*Mailbox access of Admin.*Showing 2 of 3 records in Mailbox access/);
 });
 
 test('I16 · enterprise apps separate outside publishers and open from the finding that names them', () => {

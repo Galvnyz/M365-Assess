@@ -57,6 +57,26 @@ function Get-GraphList {
     return @($response['value'] | Where-Object { $_ })
 }
 
+function Get-AppDomain {
+    # The publisher's own domains, taken from the app's home page and sign-in addresses.
+    # They tie an app to the guests and mail of the same outside party. Hosting and sign-in
+    # services are left out, because many unrelated publishers share them.
+    param([object[]]$Url)
+    $shared = 'microsoft.com', 'microsoftonline.com', 'microsoftonline.us', 'windows.net', 'azure.com', 'azure.net', 'azurewebsites.net', 'azurestaticapps.net',
+    'azurefd.net', 'azure-api.net', 'cloudapp.net', 'office.com', 'sharepoint.com', 'powerapps.com', 'live.com', 'amazonaws.com', 'amazoncognito.com', 'cloudfront.net',
+    'herokuapp.com', 'appspot.com', 'github.io', 'github.com', 'vercel.app', 'netlify.app', 'ngrok.io', 'auth0.com', 'okta.com', 'google.com', 'firebaseapp.com'
+    $domains = foreach ($value in $Url) {
+        $uri = $null
+        if (-not $value -or -not [uri]::TryCreate([string]$value, [System.UriKind]::Absolute, [ref]$uri) -or $uri.Scheme -notin 'http', 'https') { continue }
+        $labels = @($uri.DnsSafeHost.ToLowerInvariant() -split '\.' | Where-Object { $_ })
+        if ($labels.Count -lt 2 -or $uri.HostNameType -ne 'Dns') { continue }
+        $keep = if ($labels.Count -gt 2 -and $labels[-1].Length -eq 2 -and $labels[-2] -in 'co', 'com', 'org', 'net', 'gov', 'ac', 'edu') { 3 } else { 2 }
+        $domain = $labels[(-$keep)..-1] -join '.'
+        if ($domain -notin $shared) { $domain }
+    }
+    return @($domains | Sort-Object -Unique)
+}
+
 # ------------------------------------------------------------------
 # Permission tiers and Microsoft's own apps
 # ------------------------------------------------------------------
@@ -73,7 +93,7 @@ $microsoftTenantIds = @($allowlist.ownerTenantIds.id)
 # Service principals. Graph returns createdDateTime, but its reference does not
 # list the property, so a refusal costs the dates and not the inventory.
 # ------------------------------------------------------------------
-$fields = 'id,appId,displayName,appOwnerOrganizationId,servicePrincipalType,accountEnabled,verifiedPublisher'
+$fields = 'id,appId,displayName,appOwnerOrganizationId,servicePrincipalType,accountEnabled,verifiedPublisher,homepage,replyUrls'
 try {
     $servicePrincipals = @(Get-GraphList -Quiet -Uri "/v1.0/servicePrincipals?`$select=$fields,createdDateTime&`$top=999")
 }
@@ -216,6 +236,7 @@ $results = foreach ($app in $servicePrincipals) {
         Origin                 = $origin
         PublisherTenantId      = $owner
         VerifiedPublisher      = [string]$app['verifiedPublisher'].displayName
+        Domains                = if ($origin -eq 'Outside publisher') { (Get-AppDomain -Url (@($app['homepage']) + @($app['replyUrls']))) -join '; ' } else { '' }
         Enabled                = $app['accountEnabled']
         PermissionTier         = $tier
         ApplicationPermissions = @($grants.Label | Where-Object { $_ } | Sort-Object -Unique) -join '; '

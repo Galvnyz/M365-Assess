@@ -22,9 +22,9 @@ Describe 'Get-EnterpriseAppInventory' {
             )
             'exo-sp/appRoleAssignedTo'      = @(@{ principalId = 'sp-backup'; appRoleId = 'x-full'; createdDateTime = '2022-06-01T00:00:00Z' })
             '/v1.0/servicePrincipals?$select' = @(
-                @{ id = 'sp-vendor'; appId = 'app-vendor'; displayName = 'Vendor Mailer'; appOwnerOrganizationId = $script:vendor; servicePrincipalType = 'Application'; accountEnabled = $true; createdDateTime = '2023-11-02T08:29:00Z'; verifiedPublisher = @{ displayName = 'Vendor Inc.' } }
+                @{ id = 'sp-vendor'; appId = 'app-vendor'; displayName = 'Vendor Mailer'; appOwnerOrganizationId = $script:vendor; servicePrincipalType = 'Application'; accountEnabled = $true; createdDateTime = '2023-11-02T08:29:00Z'; verifiedPublisher = @{ displayName = 'Vendor Inc.' }; homepage = 'https://www.vendor.example/start'; replyUrls = @('https://login.vendor.co.uk/callback', 'https://vendor.azurewebsites.net/', 'http://localhost:8080', 'urn:ietf:wg:oauth:2.0:oob', 'https://10.0.0.4/', 'https://app.vendor.example/') }
                 @{ id = 'sp-backup'; appId = 'app-backup'; displayName = 'Backup'; appOwnerOrganizationId = $script:vendor; servicePrincipalType = 'Application'; accountEnabled = $false; createdDateTime = '2022-06-01T00:00:00Z'; verifiedPublisher = @{ displayName = $null } }
-                @{ id = 'sp-own'; appId = 'app-own'; displayName = 'Automation'; appOwnerOrganizationId = $script:tenant; servicePrincipalType = 'Application'; accountEnabled = $true; createdDateTime = '2025-01-01T00:00:00Z' }
+                @{ id = 'sp-own'; appId = 'app-own'; displayName = 'Automation'; appOwnerOrganizationId = $script:tenant; servicePrincipalType = 'Application'; accountEnabled = $true; createdDateTime = '2025-01-01T00:00:00Z'; homepage = 'https://contoso.com' }
                 @{ id = 'sp-sso'; appId = 'app-sso'; displayName = 'Single sign-on'; appOwnerOrganizationId = $script:vendor; servicePrincipalType = 'Application'; accountEnabled = $true }
                 @{ id = 'sp-ms'; appId = 'app-ms'; displayName = 'Teams'; appOwnerOrganizationId = 'f8cdef31-a31e-4b4a-93e4-5f571e91255a'; servicePrincipalType = 'Application'; accountEnabled = $true }
                 @{ id = 'sp-mi'; appId = 'app-mi'; displayName = 'Function app'; servicePrincipalType = 'ManagedIdentity'; accountEnabled = $true }
@@ -86,6 +86,12 @@ Describe 'Get-EnterpriseAppInventory' {
             $script:apps['app-own'].Origin | Should -Be 'This tenant'
             $script:apps['app-ms'].Origin | Should -Be 'Microsoft'
             $script:apps['app-mi'].Origin | Should -Be 'Managed identity'
+        }
+
+        It 'Names the publisher domains of outside apps, without shared hosting or local addresses' {
+            $script:apps['app-vendor'].Domains | Should -Be 'vendor.co.uk; vendor.example'
+            $script:apps['app-sso'].Domains | Should -BeNullOrEmpty
+            $script:apps['app-own'].Domains | Should -BeNullOrEmpty -Because 'the tenant is not an outside party'
         }
 
         It 'Dates the app from its creation and its oldest permission' {
