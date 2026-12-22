@@ -17,8 +17,25 @@ Describe 'Authoritative admin-role separation evidence' {
         (. $collector).Status | Should -Be 'Pass'
         Should -Invoke Invoke-MgGraphRequest -Times 1 -Exactly -ParameterFilter { $Uri -match 'roleAssignments' -and $Uri -notmatch 'filter=' }
     }
-    It 'detects both Exchange mailbox plans' -ForEach @('efb87545-963c-4e0d-99df-69c6916d9eb0','19ec0d23-8335-4cbd-94ac-6050e30712fa') {
+    It 'detects every Exchange mailbox plan (<_>)' -ForEach @(
+        '9aaf7827-d63c-4b61-89c3-182f06f82e5c'  # Plan 1, as in Microsoft 365 Business Premium
+        'efb87545-963c-4e0d-99df-69c6916d9eb0'  # Plan 2
+        '4a82b400-a79f-41a4-b4e2-e94f5787b113'  # Kiosk
+        '8c3069c0-ccdb-44be-ab77-986203a67df2'  # Plan 2, government
+    ) {
         $script:plans = @(@{servicePlanId=$_})
+        (. $collector).Status | Should -Be 'Fail'
+    }
+    It 'does not count a mailbox plan that is switched off, or Exchange Foundation' {
+        $script:plans = @(
+            @{servicePlanId='efb87545-963c-4e0d-99df-69c6916d9eb0';provisioningStatus='Disabled'}
+            @{servicePlanId='113feb6c-3fe4-4440-bddc-54d774bf0318';provisioningStatus='Success'}
+        )
+        (. $collector).Status | Should -Be 'Pass'
+    }
+    It 'checks Exchange Administrators' {
+        $script:fixtureRoleRows[0].roleDefinitionId = '29232cdf-9323-42fd-ade2-1d097af3e4de'
+        $script:plans = @(@{servicePlanId='efb87545-963c-4e0d-99df-69c6916d9eb0'})
         (. $collector).Status | Should -Be 'Fail'
     }
     It 'does not query service principals as users' {
@@ -67,7 +84,7 @@ Describe 'Authoritative admin-role separation evidence' {
         }
         It 'still fails an account in this tenant that has a mailbox plan' {
             $script:fixtureRoleRows += $script:partnerRow
-            $script:plans = @(@{servicePlanId='19ec0d23-8335-4cbd-94ac-6050e30712fa'})
+            $script:plans = @(@{servicePlanId='efb87545-963c-4e0d-99df-69c6916d9eb0'})
             (. $collector).Status | Should -Be 'Fail'
         }
         It 'does not pass when only the partner group holds a role' {
