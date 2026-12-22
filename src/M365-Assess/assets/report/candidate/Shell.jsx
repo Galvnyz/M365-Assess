@@ -7,6 +7,7 @@ reportViews.areas = model => PT_TILE_DEFS.map(({id, label}) => ({
 const pageLabels = {
   briefing: 'Briefing', actions: 'Actions', explore: 'Findings',
   'conditional-access': 'Conditional Access', sharepoint: 'SharePoint', inventory: 'Inventory', compliance: 'Compliance', changes: 'Changes', assessment: 'Details',
+  guide: 'How to use this report',
 };
 const reportTabs = ['finding', 'evidence', 'mappings', 'history'];
 const appearance = window.reportAppearance;
@@ -59,6 +60,12 @@ const columnIds = ['status', 'finding', 'domain', 'controlId', 'checkId', 'seque
 const filterKeys = ['status', 'sequence', 'severity', 'framework', 'domain', 'profile', 'area', 'effort'];
 const validStrings = values => Array.isArray(values)
   ? [...new Set(values.filter(v => typeof v === 'string' && v && v.length < 512))] : [];
+// Inventory widths are kept per table: {users: {DisplayName: 240}}.
+function inventoryWidths(saved) {
+  const entries = value => value && typeof value === 'object' ? Object.entries(value) : [];
+  return Object.fromEntries(entries(saved).filter(([id]) => /^[a-z]+$/.test(id)).map(([id, columns]) =>
+    [id, Object.fromEntries(entries(columns).filter(([key, px]) => /^\$?[A-Za-z]+$/.test(key) && Number.isFinite(px) && px >= 32 && px <= 2000))]));
+}
 function tableSettings(saved = {}) {
   const colOrder = validStrings(saved?.colOrder).filter(id => columnIds.includes(id));
   const sort = saved?.sort;
@@ -69,6 +76,7 @@ function tableSettings(saved = {}) {
       const px = saved?.colWidths?.[id];
       return Number.isFinite(px) && px >= 32 && px <= 2000 ? [[id, px]] : [];
     })),
+    inventoryWidths: inventoryWidths(saved?.inventoryWidths),
     colHidden: validStrings(saved?.colHidden ?? ['checkId', 'frameworks']).filter(id => columnIds.includes(id) && id !== 'finding'),
     colOrder: [...colOrder, ...columnIds.filter(id => !colOrder.includes(id))],
   };

@@ -85,7 +85,7 @@ if ($script:runDnsAuthentication) {
         FileName  = "$($dnsSecConfigCollector.Name).csv"
         Status    = $dnsSecStatus
         Items     = $dnsSecItemCount
-        Duration  = '{0:mm\:ss}' -f $dnsSecDuration
+        Duration  = Format-ElapsedTime -Duration $dnsSecDuration
         Error     = $dnsSecError
     })
     Show-CollectorResult -Label $dnsSecConfigCollector.Label -Status $dnsSecStatus -Items $dnsSecItemCount -DurationSeconds $dnsSecDuration.TotalSeconds -ErrorMessage $dnsSecError
@@ -326,7 +326,7 @@ if ($script:runDnsAuthentication) {
         FileName  = "$($dnsCollector.Name).csv"
         Status    = $dnsStatus
         Items     = $dnsItemCount
-        Duration  = '{0:mm\:ss}' -f $dnsDuration
+        Duration  = Format-ElapsedTime -Duration $dnsDuration
         Error     = $dnsError
     })
 

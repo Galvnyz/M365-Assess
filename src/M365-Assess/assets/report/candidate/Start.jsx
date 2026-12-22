@@ -2,6 +2,14 @@ function ReportHeader(props) {
   const {route, navigate, showPanel, model} = props;
   const logo = !model.data.whiteLabel && document.querySelector('link[data-brand]');
   const Exports = reportViews.exports;
+  const pageLink = id => ({
+    href: '#' + id, 'aria-current': route.view === id ? 'page' : undefined,
+    onClick: e => {
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      e.preventDefault();
+      navigate(id);
+    },
+  });
   return <header className="masthead">
     <a className="skip-content" href="#report-content" onClick={e => {
       e.preventDefault(); document.getElementById('report-content').focus();
@@ -12,14 +20,12 @@ function ReportHeader(props) {
         <strong>{logo ? logo.dataset.brand : 'Assessment'}</strong>
       </div>
       <nav aria-label="Report navigation">
-        {Object.entries(props.sections.pages).map(([id, label]) => <a key={id} href={'#' + id}
-          aria-current={route.view === id ? 'page' : undefined} onClick={e => {
-            if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-            e.preventDefault();
-            navigate(id);
-          }}>{label}</a>)}
+        {Object.entries(props.sections.pages).filter(([id]) => id !== 'guide')
+          .map(([id, label]) => <a key={id} {...pageLink(id)}>{label}</a>)}
       </nav>
       <div className="shell-tools">
+        <a className="icon-button guide-link" title={pageLabels.guide} {...pageLink('guide')}>
+          <ShellIcon name="verify"/><span>How to use</span></a>
         <button className="icon-button" onClick={() => showPanel('search')} aria-label="Search the report"
           title="Search the report (Ctrl K or /)" aria-keyshortcuts="Control+k Meta+k /">
           <ShellIcon name="search"/><kbd>Search</kbd>

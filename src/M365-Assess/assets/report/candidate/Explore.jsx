@@ -84,9 +84,9 @@ const ReportExplore = (() => {
   return {index, select, labels:{...labels, controlId:'Controls', sequence:'Timing'}, filterNames, lanes, sequence, csv, download};
 })();
 
-function ResultGuide() {
-  return <details className="ex-guide">
-    <summary>How to read the results</summary>
+// Shared with the report guide.
+function ResultKey() {
+  return <>
     <p><strong>Status</strong> shows what the assessment found. <strong>Severity</strong> describes the importance of the check, even when it passes. <strong>Timing</strong> suggests when to act.</p>
     <dl>
       <div><dt>Pass</dt><dd>The setting met the check.</dd></div>
@@ -98,6 +98,13 @@ function ResultGuide() {
       <div><dt>Unknown</dt><dd>Data was read, but it was not enough to settle the result.</dd></div>
       <div><dt>Unassessed</dt><dd>Not collected, unknown, skipped, unlicensed or inapplicable checks are excluded from scores.</dd></div>
     </dl>
+  </>;
+}
+
+function ResultGuide() {
+  return <details className="ex-guide">
+    <summary>How to read the results</summary>
+    <ResultKey/>
   </details>;
 }
 
@@ -128,16 +135,20 @@ const ExploreColumn = {min:80, max:900, width:key => key === 'finding' ? 330 : 1
 // Drag handle on a header's right edge. While dragging, every visible column is
 // frozen at its rendered width so the edge tracks the pointer exactly; the new
 // widths are saved once on release. Arrow keys resize by 10px, double-click resets.
-function ExploreResizer({field, fields, label, widths, setWidths, commit}) {
+// With auto, a table without widths is laid out by the browser until its first resize.
+function ExploreResizer({field, fields, label, widths, setWidths, commit, auto = false}) {
   const clamp = n => Math.round(Math.min(ExploreColumn.max, Math.max(ExploreColumn.min, n)));
   const current = widths[field] || ExploreColumn.width(field);
+  const rendered = handle => {
+    const row = handle.closest('tr');
+    return Object.fromEntries(fields.map((key,i) => [key, Math.round(row.children[i].getBoundingClientRect().width)]));
+  };
   const start = e => {
     if (e.button !== 0) return;
     e.preventDefault();
     e.stopPropagation();
     const handle = e.currentTarget, x = e.clientX;
-    const row = handle.closest('tr');
-    const frozen = Object.fromEntries(fields.map((key,i) => [key, Math.round(row.children[i].getBoundingClientRect().width)]));
+    const frozen = rendered(handle);
     const from = frozen[field];
     let next = frozen;
     handle.setPointerCapture?.(e.pointerId);
@@ -161,7 +172,8 @@ function ExploreResizer({field, fields, label, widths, setWidths, commit}) {
     const by = {ArrowLeft:-10, ArrowRight:10}[e.key];
     if (!by) return;
     e.preventDefault();
-    commit({...widths,[field]:clamp(current + by)});
+    const base = auto && !widths[field] ? {...widths,...rendered(e.currentTarget)} : widths;
+    commit({...base,[field]:clamp((base[field] || current) + by)});
   };
   const reset = () => { const rest = {...widths}; delete rest[field]; commit(rest); };
   return <span className="ex-resize" role="separator" aria-orientation="vertical" tabIndex="0"

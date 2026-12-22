@@ -12,6 +12,10 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
   whose data was read but did not settle the answer. CSV and JSON files, baselines
   and the assessment gate still record `Unknown`.
 
+- **How to use the report, inside the report.** Select **How to use** in the header
+  for five steps to work through a first read, what each page is for and what each
+  result status means. It lists the pages in your report and names what the others need.
+
 - **Security areas and Domains show more at a glance.** On the Findings page, each
   card now has an icon, a status, a bar of results by outcome, key figures such as
   admins without MFA, and its top issue, which opens directly. The most urgent
@@ -67,6 +71,15 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ### Changed
 
+- **Clearer account review filters.** The loose row of filter buttons on the
+  Inventory page is gone. Every count now sits in one of three rows, **Last
+  sign-in**, **Access** and **Clean-up**, with aligned tiles that filter the table.
+  A **Needs review / All accounts** switch sits above the table, and counts whose
+  source is missing say **Not loaded** instead of 0. The other Inventory tabs use
+  the same tiles.
+- **Resizable Inventory columns.** Drag a header's right edge in any Inventory
+  table, or focus it and use the arrow keys. Widths are remembered per table, and
+  **Columns → Reset column widths** restores the automatic layout.
 - **One ranked list on the Briefing.** Configuration problems, exposures and
   potential signs of compromise are now grouped by topic and ranked together by
   severity, in place of a red compromise banner and a separate exposures section.
@@ -78,6 +91,20 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ### Fixed
 
+- **Partner access checks no longer pass without evidence (#1285).** Microsoft Graph
+  returns an empty partner relationship list to customer tenants, and
+  `ENTRA-GDAP-001` and `ENTRA-GDAP-002` read that as "No active partner GDAP
+  relationships". `ENTRA-GDAP-001` now also reads the directory roles held by groups
+  from another tenant and fails when one holds Global, Privileged Role or Privileged
+  Authentication Administrator. When neither source settles the question, both checks
+  report Unknown and say where to confirm it. A partner's own tenant is no longer
+  scored on its access to customers. Reported by @rp-cloud.
+- **Inactive app checks use one 90-day rule and name the apps (#1282, #1283).**
+  `ENTRA-ENTAPP-019` flagged only Tier 0 apps with no recorded sign-in, so one last
+  used 97 days ago passed as "recent". It now warns after 90 days without a sign-in,
+  like `ENTRA-ENTAPP-002`. Both list app names with last sign-in dates. Microsoft's own apps
+  no longer count, because a tenant can't remove their credentials; they stay in the
+  evidence. Reported by @rp-cloud.
 - **Failed Exchange reads no longer look like empty results.** Group Inventory
   could list no Microsoft 365 groups in a tenant that has them, with the collector
   marked Complete and nothing in the log. It now uses a read that succeeds where
@@ -86,6 +113,15 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
   flow, email security, mailbox permission and mailbox inventory collectors report
   failed reads the same way, and the mailbox summary shows `N/A` instead of 0 for
   groups it could not count.
+- **The evidence package is written with the default output folder.** With a
+  relative `-OutputFolder`, which is the default, `-EvidencePackage` and
+  `-Comprehensive` looked for the folder in the wrong place and wrote no package.
+- **An interrupted run no longer affects the next one in the same window.** A run
+  that was stopped left its Exchange Online session open, and the next run then
+  reported the unified audit log check as Unknown. Runs now close Exchange Online
+  and Purview sessions that are already open before they connect.
+- **Runs over an hour show the right duration.** The log, console and summary CSV
+  dropped the hours, so 77 minutes read as 17:49. They now show `01:17:49`.
 
 ## [3.1.0] - 2026-12-18
 
