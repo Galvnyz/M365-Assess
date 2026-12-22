@@ -6,7 +6,8 @@
   "scripts": {
     "build": "node scripts/build-report.mjs",
     "test": "node --test tests/JavaScript/*.test.mjs",
-    "test:browser": "node tests/Browser/report.mjs"
+    "test:browser": "node tests/Browser/report.mjs",
+    "test:size": "node scripts/check-report-size.mjs"
   },
   "devDependencies": {
     "@babel/core": "^8.1.8",

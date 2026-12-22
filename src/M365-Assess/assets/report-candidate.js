@@ -2343,343 +2343,6 @@ function AssessmentSources(props) {
     })
   }, /*#__PURE__*/React.createElement("span", null, s.fileName || s.collector || 'Unavailable source', /*#__PURE__*/React.createElement("small", null, s.section, " · ", s.collector)), /*#__PURE__*/React.createElement("span", null, s.state, " · ", s.rowCount ?? 'Unknown', " records"))))));
 }
-const inventorySizes = [12, 25, 50, 100];
-function TenantInventory({
-  title,
-  rows,
-  columns,
-  note
-}) {
-  const [query, setQuery] = React.useState('');
-  const [page, setPage] = React.useState(0);
-  const [size, setSize] = React.useState(inventorySizes[0]);
-  const keys = Object.keys(columns);
-  const results = rows.filter(row => keys.some(k => ReportAssessment.text(row[k]).toLowerCase().includes(query.toLowerCase())));
-  const shown = size ? results.slice(page * size, (page + 1) * size) : results;
-  return /*#__PURE__*/React.createElement("details", {
-    className: "card assess-inventory"
-  }, /*#__PURE__*/React.createElement("summary", null, title, " · ", rows.length || 'Unavailable'), note && /*#__PURE__*/React.createElement("p", null, note), !rows.length ? /*#__PURE__*/React.createElement("p", {
-    className: "muted"
-  }, "No records provided for this inventory.") : /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("input", {
-    type: "search",
-    value: query,
-    placeholder: 'Search ' + title.toLowerCase(),
-    "aria-label": 'Search ' + title,
-    onChange: e => {
-      setPage(0);
-      setQuery(e.target.value);
-    }
-  }), /*#__PURE__*/React.createElement("p", {
-    "aria-live": "polite"
-  }, results.length, " matching records"), /*#__PURE__*/React.createElement(TableWrap, {
-    className: "assess-table",
-    tabIndex: 0,
-    role: "region",
-    "aria-label": title
-  }, /*#__PURE__*/React.createElement("table", null, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, Object.entries(columns).map(([key, value]) => /*#__PURE__*/React.createElement("th", {
-    scope: "col",
-    key: key
-  }, value)))), /*#__PURE__*/React.createElement("tbody", null, shown.map((row, i) => /*#__PURE__*/React.createElement("tr", {
-    key: i
-  }, keys.map(key => /*#__PURE__*/React.createElement("td", {
-    key: key
-  }, ReportAssessment.text(row[key]) || '—'))))))), /*#__PURE__*/React.createElement(AssessmentPager, {
-    page: page,
-    size: size,
-    length: results.length,
-    onPage: setPage,
-    sizes: inventorySizes,
-    onSize: n => {
-      setPage(0);
-      setSize(n);
-    }
-  })));
-}
-function TenantCard({
-  title,
-  icon,
-  source,
-  children,
-  note
-}) {
-  return /*#__PURE__*/React.createElement("div", {
-    className: "card tenant-card"
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "flex tenant-heading"
-  }, /*#__PURE__*/React.createElement("h2", null, /*#__PURE__*/React.createElement(ShellIcon, {
-    name: icon,
-    size: 21
-  }), title), source), children, note && /*#__PURE__*/React.createElement("p", {
-    className: "tenant-note"
-  }, note));
-}
-function tenantCount(value) {
-  return /^\d+$/.test(value) && Number.isSafeInteger(Number(value)) ? Number(value).toLocaleString() : ReportAssessment.text(value);
-}
-function TenantRates({
-  rates,
-  labels
-}) {
-  const rows = Object.entries(rates || {});
-  if (!rows.length) return /*#__PURE__*/React.createElement("p", {
-    className: "muted"
-  }, "No data recorded in this report.");
-  return /*#__PURE__*/React.createElement("dl", {
-    className: "tenant-rates"
-  }, rows.map(([key, rate]) => {
-    const {
-      yes,
-      known,
-      unknown
-    } = rate || {};
-    const percent = known > 0 && ReportAssessment.defined(yes) ? 100 * yes / known : null;
-    return /*#__PURE__*/React.createElement("div", {
-      key: key
-    }, /*#__PURE__*/React.createElement("dt", null, Object.hasOwn(labels, key) ? labels[key] : ReportAssessment.label(key)), /*#__PURE__*/React.createElement("dd", null, Number.isFinite(percent) ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("span", {
-      className: "tenant-track",
-      "aria-hidden": "true"
-    }, /*#__PURE__*/React.createElement("span", {
-      style: {
-        width: percent + '%'
-      }
-    })), /*#__PURE__*/React.createElement("strong", null, percent > 0 && percent < 1 ? '<1' : percent > 99 && percent < 100 ? '>99' : Math.round(percent), "%"), /*#__PURE__*/React.createElement("span", {
-      className: "tenant-base"
-    }, tenantCount(yes), " of ", tenantCount(known))) : /*#__PURE__*/React.createElement("span", {
-      className: "tenant-unavailable"
-    }, "Unavailable"), unknown > 0 && /*#__PURE__*/React.createElement("small", null, tenantCount(unknown), " unknown")));
-  }));
-}
-function AssessmentTenant({
-  model,
-  navigate,
-  overrides,
-  sections
-}) {
-  // Lists whose records the Inventory page already shows are left out here. A Lightweight
-  // report keeps them until the original file is attached, as Inventory has no rows before that.
-  const inventoryTabs = {
-    licenses: 'licenses',
-    'privileged-roles': 'roles'
-  };
-  const inInventory = key => sections?.inventory.some(({
-    set,
-    src
-  }) => set.id === inventoryTabs[key] && !!ReportAssessment.tableFor(model, src).rows);
-  const show = key => !overrides?.hiddenElements?.includes('appendix-' + key) && !inInventory(key);
-  const data = model.data;
-  const extras = data.reportExtras?.schemaVersion === '1.0' ? data.reportExtras.inventory : null;
-  const {
-    list,
-    sources,
-    defined
-  } = ReportAssessment;
-  const directory = data.tenant?.[0];
-  const defaults = model.findings.filter(row => /^ENTRA-SECDEFAULT-001(?:\.|$)/.test(row.checkId));
-  const mfa = data.mfaStats;
-  const hybrid = data.adHybrid;
-  const {
-    securityFindings,
-    highRiskFindings,
-    ...sync
-  } = hybrid || {};
-  const dns = list(data.dns);
-  const categories = new Map();
-  const intune = [[/^COMPLIANCE/, 'Device compliance'], [/^DEVICE/, 'Device configuration'], [/^CONFIG/, 'Configuration profiles'], [/^APP/, 'App protection'], [/^SECURITY/, 'Security baselines'], [/^(VPN|WIFI|REMOTE)/, 'VPN and network'], [/^REMOVABLEMEDIA/, 'Removable media'], [/^(ENROLLMENT|ENROLL|INVENTORY|AUTODISC)/, 'Enrollment'], [/^(ENCRYPTION|MOBILEENCRYPT|FIPS)/, 'Encryption'], [/^(RBAC|MAA|WIPEAUDIT|UPDATE|MOBILECODE|PORTSTORAGE)/, 'Administration and updates']];
-  for (const row of model.findings.filter(row => row.domain === 'Intune')) {
-    const id = String(row.checkId).replace(/^INTUNE-/, '');
-    const name = intune.find(([pattern]) => pattern.test(id))?.[1] || 'Other';
-    if (!categories.has(name)) categories.set(name, []);
-    categories.get(name).push(row);
-  }
-  function link(fileName, compact = false) {
-    const src = sources(model).find(s => s.fileName === fileName && s.state !== 'Blocked');
-    const label = 'View source · ' + fileName;
-    return src && /*#__PURE__*/React.createElement("button", {
-      className: "shell-link",
-      title: compact ? fileName : undefined,
-      "aria-label": label,
-      onClick: () => navigate('assessment', {
-        tab: 'sources',
-        sourceId: src.sourceId
-      })
-    }, compact ? 'View source' : label, compact && /*#__PURE__*/React.createElement(ShellIcon, {
-      name: "forward",
-      size: 15
-    }));
-  }
-  const facts = (title, values, file, labels, note) => /*#__PURE__*/React.createElement("div", {
-    className: "card"
-  }, /*#__PURE__*/React.createElement("h2", null, title), /*#__PURE__*/React.createElement(AssessmentFields, {
-    values: values,
-    labels: labels
-  }), note && /*#__PURE__*/React.createElement("p", {
-    className: "muted"
-  }, note), file && link(file));
-  const securityDefaults = extras?.securityDefaultsEnabled ?? directory?.SecurityDefaultsEnabled ?? (defaults.length === 1 ? defaults[0].current : null);
-  const defaultsLabel = /^true$/i.test(securityDefaults) ? 'Enabled' : /^false$/i.test(securityDefaults) ? 'Disabled' : securityDefaults;
-  const users = {
-    ...data.users?.[0],
-    ...extras?.users
-  };
-  const strengthLabels = {
-    phishResistant: 'Phishing-resistant',
-    standard: 'Standard',
-    weak: 'Weak',
-    none: 'None or unrecorded'
-  };
-  const strength = {};
-  if (mfa?.total > 0) {
-    for (const key of Object.keys(strengthLabels)) {
-      if (defined(mfa[key])) strength[key] = {
-        yes: mfa[key],
-        known: mfa.total
-      };
-    }
-  }
-  const dnsNote = dns.length ? [dns.filter(r => r.SPF && !r.SPF.includes('Not')).length + ' SPF records', dns.filter(r => r.DKIMStatus === 'OK').length + ' DKIM OK', dns.filter(r => ['reject', 'quarantine'].includes(r.DMARCPolicy)).length + ' enforcing DMARC'].join(' · ') : '';
-  return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
-    className: "tenant-pair"
-  }, show('tenant') && /*#__PURE__*/React.createElement(TenantCard, {
-    title: "Directory",
-    icon: "building",
-    source: link('01-Tenant-Info.csv', true)
-  }, /*#__PURE__*/React.createElement(AssessmentFields, {
-    values: {
-      ...directory,
-      SecurityDefaultsEnabled: defaultsLabel
-    },
-    labels: {
-      OrgDisplayName: 'Organization',
-      TenantId: 'Tenant ID',
-      DefaultDomain: 'Default domain',
-      CreatedDateTime: 'Created',
-      tenantAgeYears: 'Tenant age (years)',
-      SecurityDefaultsEnabled: 'Security Defaults'
-    }
-  })), /*#__PURE__*/React.createElement(TenantCard, {
-    title: "Accounts",
-    icon: "groups",
-    source: link('02-User-Summary.csv', true),
-    note: /*#__PURE__*/React.createElement(React.Fragment, null, defined(users.StaleMember) && 'Stale members are enabled non-guests who haven’t signed in for 90 days or have never signed in. ', sections?.inventory.some(({
-      set
-    }) => set.id === 'users') && /*#__PURE__*/React.createElement("button", {
-      className: "shell-link",
-      onClick: () => navigate('inventory', {
-        tab: 'users'
-      })
-    }, "Review accounts in Inventory →"))
-  }, /*#__PURE__*/React.createElement(AssessmentFields, {
-    className: "tenant-counts",
-    format: tenantCount,
-    values: {
-      'Total users': users.TotalUsers,
-      Licensed: users.Licensed,
-      'Guest users': users.GuestUsers,
-      'Cloud only': users.CloudOnly,
-      'On-premises sync': users.SyncedFromOnPrem,
-      'Disabled users': users.DisabledUsers,
-      'Signed in': users.SignedIn,
-      'Never signed in': users.NeverSignedIn,
-      'Stale members': users.StaleMember
-    }
-  }))), show('mfa-coverage') && /*#__PURE__*/React.createElement("div", {
-    className: "tenant-pair"
-  }, /*#__PURE__*/React.createElement(TenantCard, {
-    title: "MFA strength",
-    icon: "shield",
-    source: link('03-MFA-Report.csv', true),
-    note: mfa?.total > 0 && (mfa.excluded > 0 ? `Only MFA-capable users count as having MFA. ${tenantCount(mfa.excluded)} accounts that cannot do MFA are left out (${mfa.excludedReasons}).` : 'Only MFA-capable users count as having MFA: a method the authentication methods policy blocks counts as none.')
-  }, /*#__PURE__*/React.createElement(TenantRates, {
-    rates: strength,
-    labels: strengthLabels
-  }), mfa?.total > 0 && /*#__PURE__*/React.createElement(AssessmentFields, {
-    className: "tenant-admins",
-    format: tenantCount,
-    values: {
-      'Accounts in MFA scope': mfa.total,
-      Administrators: mfa.admins,
-      'Admins without MFA': mfa.adminsWithoutMfa,
-      'Registered but not MFA capable': mfa.registeredNotCapable,
-      'Excluded (cannot do MFA)': mfa.excluded
-    }
-  })), /*#__PURE__*/React.createElement(TenantCard, {
-    title: "Registration and capability",
-    icon: "lock",
-    source: link('03-MFA-Report.csv', true),
-    note: extras?.registration && 'Each rate excludes unknown values. SSPR means self-service password reset.'
-  }, /*#__PURE__*/React.createElement(TenantRates, {
-    rates: extras?.registration,
-    labels: {
-      IsMfaRegistered: 'MFA registered',
-      IsMfaCapable: 'MFA capable',
-      IsSsprRegistered: 'SSPR registered',
-      IsSsprCapable: 'SSPR capable',
-      IsPasswordlessCapable: 'Passwordless capable'
-    }
-  }))), ['licenses', 'privileged-roles', 'email-auth'].some(show) && /*#__PURE__*/React.createElement("div", {
-    className: "flex tenant-heading"
-  }, /*#__PURE__*/React.createElement("h2", null, "Directory and email"), sections?.pages.inventory && /*#__PURE__*/React.createElement("button", {
-    className: "shell-link",
-    onClick: () => navigate('inventory')
-  }, "Browse the full inventory →")), show('licenses') && /*#__PURE__*/React.createElement(TenantInventory, {
-    title: "Licenses",
-    rows: list(data.licenses),
-    columns: {
-      License: 'SKU',
-      Assigned: 'Assigned',
-      Total: 'Total'
-    },
-    note: link('08-License-Summary.csv')
-  }), show('privileged-roles') && /*#__PURE__*/React.createElement(TenantInventory, {
-    title: "Privileged role assignments",
-    rows: list(data['admin-roles']),
-    columns: {
-      RoleName: 'Role',
-      MemberDisplayName: 'Member'
-    },
-    note: link('04-Admin-Roles.csv')
-  }), show('email-auth') && /*#__PURE__*/React.createElement(TenantInventory, {
-    title: "Email authentication",
-    rows: dns,
-    columns: {
-      Domain: 'Domain',
-      SPF: 'SPF',
-      DKIM: 'DKIM',
-      DKIMStatus: 'DKIM status',
-      DMARC: 'DMARC',
-      DMARCPolicy: 'DMARC policy'
-    },
-    note: /*#__PURE__*/React.createElement(React.Fragment, null, dnsNote, " ", link('12-DNS-Email-Authentication.csv'))
-  }), /*#__PURE__*/React.createElement("h2", null, "Workloads and hybrid identity"), /*#__PURE__*/React.createElement("div", {
-    className: "assess-grid"
-  }, facts('Mailbox summary', data.mailboxSummary, '09-Mailbox-Summary.csv'), facts('Mail flow', data.mailflowStats, '10-Mail-Flow.csv', {
-    transportRules: 'Enabled transport rules'
-  }), facts('SharePoint and OneDrive', data.sharepointConfig, '20b-SharePoint-Security-Config.csv', {
-    SharingLevel: 'SharePoint external sharing limit',
-    OneDriveSharingLevel: 'OneDrive external sharing limit',
-    DefaultLinkType: 'Default link type'
-  }, data.sharepointConfig && 'The more restrictive organization or site limit applies. A default link type describes a sharing choice. Check actual permissions for access.'), facts('Device compliance', data.deviceStats, '13-Device-Summary.csv'), show('hybrid-sync') && facts('Hybrid sync', sync, hybrid?.entraOnly ? '01-Tenant-Info.csv' : '23-Hybrid-Sync.csv', {
-    pwHashSync: 'Password hash sync',
-    entraOnly: 'Entra only'
-  }, hybrid?.entraOnly && 'Only Entra-side synchronization data was supplied.'), facts('Active Directory security', hybrid?.entraOnly ? null : {
-    securityFindings,
-    highRiskFindings
-  }, '26-AD-Security.csv')), /*#__PURE__*/React.createElement("h2", null, "Intune coverage by category"), !categories.size ? /*#__PURE__*/React.createElement("p", {
-    className: "muted"
-  }, "No Intune observations were supplied.") : /*#__PURE__*/React.createElement("div", {
-    className: "card assess-list"
-  }, [...categories].map(([name, rows]) => {
-    const {
-      counts,
-      observed
-    } = ReportModel.summarize(rows);
-    return /*#__PURE__*/React.createElement("button", {
-      key: name,
-      className: "assess-line",
-      onClick: () => ReportAssessment.explore(navigate, rows, 'Intune · ' + name)
-    }, /*#__PURE__*/React.createElement("span", null, name, /*#__PURE__*/React.createElement("small", null, rows.length, " checks · ", counts.Fail, " failed · ", counts.Warning, " warning")), /*#__PURE__*/React.createElement("span", null, observed.denominator ? observed.numerator + ' of ' + observed.denominator + ' passed' : 'No scored checks'));
-  })));
-}
 function AssessmentDecisions({
   model,
   navigate,
@@ -3043,6 +2706,343 @@ function AssessmentPermissions({
   }, /*#__PURE__*/React.createElement("summary", null, "All ", k, " Graph permissions (", summary(p[k]), ")"), values(p[k]).map(name => /*#__PURE__*/React.createElement("p", {
     key: name
   }, /*#__PURE__*/React.createElement("code", null, name)))))));
+}
+const inventorySizes = [12, 25, 50, 100];
+function TenantInventory({
+  title,
+  rows,
+  columns,
+  note
+}) {
+  const [query, setQuery] = React.useState('');
+  const [page, setPage] = React.useState(0);
+  const [size, setSize] = React.useState(inventorySizes[0]);
+  const keys = Object.keys(columns);
+  const results = rows.filter(row => keys.some(k => ReportAssessment.text(row[k]).toLowerCase().includes(query.toLowerCase())));
+  const shown = size ? results.slice(page * size, (page + 1) * size) : results;
+  return /*#__PURE__*/React.createElement("details", {
+    className: "card assess-inventory"
+  }, /*#__PURE__*/React.createElement("summary", null, title, " · ", rows.length || 'Unavailable'), note && /*#__PURE__*/React.createElement("p", null, note), !rows.length ? /*#__PURE__*/React.createElement("p", {
+    className: "muted"
+  }, "No records provided for this inventory.") : /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("input", {
+    type: "search",
+    value: query,
+    placeholder: 'Search ' + title.toLowerCase(),
+    "aria-label": 'Search ' + title,
+    onChange: e => {
+      setPage(0);
+      setQuery(e.target.value);
+    }
+  }), /*#__PURE__*/React.createElement("p", {
+    "aria-live": "polite"
+  }, results.length, " matching records"), /*#__PURE__*/React.createElement(TableWrap, {
+    className: "assess-table",
+    tabIndex: 0,
+    role: "region",
+    "aria-label": title
+  }, /*#__PURE__*/React.createElement("table", null, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, Object.entries(columns).map(([key, value]) => /*#__PURE__*/React.createElement("th", {
+    scope: "col",
+    key: key
+  }, value)))), /*#__PURE__*/React.createElement("tbody", null, shown.map((row, i) => /*#__PURE__*/React.createElement("tr", {
+    key: i
+  }, keys.map(key => /*#__PURE__*/React.createElement("td", {
+    key: key
+  }, ReportAssessment.text(row[key]) || '—'))))))), /*#__PURE__*/React.createElement(AssessmentPager, {
+    page: page,
+    size: size,
+    length: results.length,
+    onPage: setPage,
+    sizes: inventorySizes,
+    onSize: n => {
+      setPage(0);
+      setSize(n);
+    }
+  })));
+}
+function TenantCard({
+  title,
+  icon,
+  source,
+  children,
+  note
+}) {
+  return /*#__PURE__*/React.createElement("div", {
+    className: "card tenant-card"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "flex tenant-heading"
+  }, /*#__PURE__*/React.createElement("h2", null, /*#__PURE__*/React.createElement(ShellIcon, {
+    name: icon,
+    size: 21
+  }), title), source), children, note && /*#__PURE__*/React.createElement("p", {
+    className: "tenant-note"
+  }, note));
+}
+function tenantCount(value) {
+  return /^\d+$/.test(value) && Number.isSafeInteger(Number(value)) ? Number(value).toLocaleString() : ReportAssessment.text(value);
+}
+function TenantRates({
+  rates,
+  labels
+}) {
+  const rows = Object.entries(rates || {});
+  if (!rows.length) return /*#__PURE__*/React.createElement("p", {
+    className: "muted"
+  }, "No data recorded in this report.");
+  return /*#__PURE__*/React.createElement("dl", {
+    className: "tenant-rates"
+  }, rows.map(([key, rate]) => {
+    const {
+      yes,
+      known,
+      unknown
+    } = rate || {};
+    const percent = known > 0 && ReportAssessment.defined(yes) ? 100 * yes / known : null;
+    return /*#__PURE__*/React.createElement("div", {
+      key: key
+    }, /*#__PURE__*/React.createElement("dt", null, Object.hasOwn(labels, key) ? labels[key] : ReportAssessment.label(key)), /*#__PURE__*/React.createElement("dd", null, Number.isFinite(percent) ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("span", {
+      className: "tenant-track",
+      "aria-hidden": "true"
+    }, /*#__PURE__*/React.createElement("span", {
+      style: {
+        width: percent + '%'
+      }
+    })), /*#__PURE__*/React.createElement("strong", null, percent > 0 && percent < 1 ? '<1' : percent > 99 && percent < 100 ? '>99' : Math.round(percent), "%"), /*#__PURE__*/React.createElement("span", {
+      className: "tenant-base"
+    }, tenantCount(yes), " of ", tenantCount(known))) : /*#__PURE__*/React.createElement("span", {
+      className: "tenant-unavailable"
+    }, "Unavailable"), unknown > 0 && /*#__PURE__*/React.createElement("small", null, tenantCount(unknown), " unknown")));
+  }));
+}
+function AssessmentTenant({
+  model,
+  navigate,
+  overrides,
+  sections
+}) {
+  // Lists whose records the Inventory page already shows are left out here. A Lightweight
+  // report keeps them until the original file is attached, as Inventory has no rows before that.
+  const inventoryTabs = {
+    licenses: 'licenses',
+    'privileged-roles': 'roles'
+  };
+  const inInventory = key => sections?.inventory.some(({
+    set,
+    src
+  }) => set.id === inventoryTabs[key] && !!ReportAssessment.tableFor(model, src).rows);
+  const show = key => !overrides?.hiddenElements?.includes('appendix-' + key) && !inInventory(key);
+  const data = model.data;
+  const extras = data.reportExtras?.schemaVersion === '1.0' ? data.reportExtras.inventory : null;
+  const {
+    list,
+    sources,
+    defined
+  } = ReportAssessment;
+  const directory = data.tenant?.[0];
+  const defaults = model.findings.filter(row => /^ENTRA-SECDEFAULT-001(?:\.|$)/.test(row.checkId));
+  const mfa = data.mfaStats;
+  const hybrid = data.adHybrid;
+  const {
+    securityFindings,
+    highRiskFindings,
+    ...sync
+  } = hybrid || {};
+  const dns = list(data.dns);
+  const categories = new Map();
+  const intune = [[/^COMPLIANCE/, 'Device compliance'], [/^DEVICE/, 'Device configuration'], [/^CONFIG/, 'Configuration profiles'], [/^APP/, 'App protection'], [/^SECURITY/, 'Security baselines'], [/^(VPN|WIFI|REMOTE)/, 'VPN and network'], [/^REMOVABLEMEDIA/, 'Removable media'], [/^(ENROLLMENT|ENROLL|INVENTORY|AUTODISC)/, 'Enrollment'], [/^(ENCRYPTION|MOBILEENCRYPT|FIPS)/, 'Encryption'], [/^(RBAC|MAA|WIPEAUDIT|UPDATE|MOBILECODE|PORTSTORAGE)/, 'Administration and updates']];
+  for (const row of model.findings.filter(row => row.domain === 'Intune')) {
+    const id = String(row.checkId).replace(/^INTUNE-/, '');
+    const name = intune.find(([pattern]) => pattern.test(id))?.[1] || 'Other';
+    if (!categories.has(name)) categories.set(name, []);
+    categories.get(name).push(row);
+  }
+  function link(fileName, compact = false) {
+    const src = sources(model).find(s => s.fileName === fileName && s.state !== 'Blocked');
+    const label = 'View source · ' + fileName;
+    return src && /*#__PURE__*/React.createElement("button", {
+      className: "shell-link",
+      title: compact ? fileName : undefined,
+      "aria-label": label,
+      onClick: () => navigate('assessment', {
+        tab: 'sources',
+        sourceId: src.sourceId
+      })
+    }, compact ? 'View source' : label, compact && /*#__PURE__*/React.createElement(ShellIcon, {
+      name: "forward",
+      size: 15
+    }));
+  }
+  const facts = (title, values, file, labels, note) => /*#__PURE__*/React.createElement("div", {
+    className: "card"
+  }, /*#__PURE__*/React.createElement("h2", null, title), /*#__PURE__*/React.createElement(AssessmentFields, {
+    values: values,
+    labels: labels
+  }), note && /*#__PURE__*/React.createElement("p", {
+    className: "muted"
+  }, note), file && link(file));
+  const securityDefaults = extras?.securityDefaultsEnabled ?? directory?.SecurityDefaultsEnabled ?? (defaults.length === 1 ? defaults[0].current : null);
+  const defaultsLabel = /^true$/i.test(securityDefaults) ? 'Enabled' : /^false$/i.test(securityDefaults) ? 'Disabled' : securityDefaults;
+  const users = {
+    ...data.users?.[0],
+    ...extras?.users
+  };
+  const strengthLabels = {
+    phishResistant: 'Phishing-resistant',
+    standard: 'Standard',
+    weak: 'Weak',
+    none: 'None or unrecorded'
+  };
+  const strength = {};
+  if (mfa?.total > 0) {
+    for (const key of Object.keys(strengthLabels)) {
+      if (defined(mfa[key])) strength[key] = {
+        yes: mfa[key],
+        known: mfa.total
+      };
+    }
+  }
+  const dnsNote = dns.length ? [dns.filter(r => r.SPF && !r.SPF.includes('Not')).length + ' SPF records', dns.filter(r => r.DKIMStatus === 'OK').length + ' DKIM OK', dns.filter(r => ['reject', 'quarantine'].includes(r.DMARCPolicy)).length + ' enforcing DMARC'].join(' · ') : '';
+  return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+    className: "tenant-pair"
+  }, show('tenant') && /*#__PURE__*/React.createElement(TenantCard, {
+    title: "Directory",
+    icon: "building",
+    source: link('01-Tenant-Info.csv', true)
+  }, /*#__PURE__*/React.createElement(AssessmentFields, {
+    values: {
+      ...directory,
+      SecurityDefaultsEnabled: defaultsLabel
+    },
+    labels: {
+      OrgDisplayName: 'Organization',
+      TenantId: 'Tenant ID',
+      DefaultDomain: 'Default domain',
+      CreatedDateTime: 'Created',
+      tenantAgeYears: 'Tenant age (years)',
+      SecurityDefaultsEnabled: 'Security Defaults'
+    }
+  })), /*#__PURE__*/React.createElement(TenantCard, {
+    title: "Accounts",
+    icon: "groups",
+    source: link('02-User-Summary.csv', true),
+    note: /*#__PURE__*/React.createElement(React.Fragment, null, defined(users.StaleMember) && 'Stale members are enabled non-guests who haven’t signed in for 90 days or have never signed in. ', sections?.inventory.some(({
+      set
+    }) => set.id === 'users') && /*#__PURE__*/React.createElement("button", {
+      className: "shell-link",
+      onClick: () => navigate('inventory', {
+        tab: 'users'
+      })
+    }, "Review accounts in Inventory →"))
+  }, /*#__PURE__*/React.createElement(AssessmentFields, {
+    className: "tenant-counts",
+    format: tenantCount,
+    values: {
+      'Total users': users.TotalUsers,
+      Licensed: users.Licensed,
+      'Guest users': users.GuestUsers,
+      'Cloud only': users.CloudOnly,
+      'On-premises sync': users.SyncedFromOnPrem,
+      'Disabled users': users.DisabledUsers,
+      'Signed in': users.SignedIn,
+      'Never signed in': users.NeverSignedIn,
+      'Stale members': users.StaleMember
+    }
+  }))), show('mfa-coverage') && /*#__PURE__*/React.createElement("div", {
+    className: "tenant-pair"
+  }, /*#__PURE__*/React.createElement(TenantCard, {
+    title: "MFA strength",
+    icon: "shield",
+    source: link('03-MFA-Report.csv', true),
+    note: mfa?.total > 0 && (mfa.excluded > 0 ? `Only MFA-capable users count as having MFA. ${tenantCount(mfa.excluded)} accounts that cannot do MFA are left out (${mfa.excludedReasons}).` : 'Only MFA-capable users count as having MFA: a method the authentication methods policy blocks counts as none.')
+  }, /*#__PURE__*/React.createElement(TenantRates, {
+    rates: strength,
+    labels: strengthLabels
+  }), mfa?.total > 0 && /*#__PURE__*/React.createElement(AssessmentFields, {
+    className: "tenant-admins",
+    format: tenantCount,
+    values: {
+      'Accounts in MFA scope': mfa.total,
+      Administrators: mfa.admins,
+      'Admins without MFA': mfa.adminsWithoutMfa,
+      'Registered but not MFA capable': mfa.registeredNotCapable,
+      'Excluded (cannot do MFA)': mfa.excluded
+    }
+  })), /*#__PURE__*/React.createElement(TenantCard, {
+    title: "Registration and capability",
+    icon: "lock",
+    source: link('03-MFA-Report.csv', true),
+    note: extras?.registration && 'Each rate excludes unknown values. SSPR means self-service password reset.'
+  }, /*#__PURE__*/React.createElement(TenantRates, {
+    rates: extras?.registration,
+    labels: {
+      IsMfaRegistered: 'MFA registered',
+      IsMfaCapable: 'MFA capable',
+      IsSsprRegistered: 'SSPR registered',
+      IsSsprCapable: 'SSPR capable',
+      IsPasswordlessCapable: 'Passwordless capable'
+    }
+  }))), ['licenses', 'privileged-roles', 'email-auth'].some(show) && /*#__PURE__*/React.createElement("div", {
+    className: "flex tenant-heading"
+  }, /*#__PURE__*/React.createElement("h2", null, "Directory and email"), sections?.pages.inventory && /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => navigate('inventory')
+  }, "Browse the full inventory →")), show('licenses') && /*#__PURE__*/React.createElement(TenantInventory, {
+    title: "Licenses",
+    rows: list(data.licenses),
+    columns: {
+      License: 'SKU',
+      Assigned: 'Assigned',
+      Total: 'Total'
+    },
+    note: link('08-License-Summary.csv')
+  }), show('privileged-roles') && /*#__PURE__*/React.createElement(TenantInventory, {
+    title: "Privileged role assignments",
+    rows: list(data['admin-roles']),
+    columns: {
+      RoleName: 'Role',
+      MemberDisplayName: 'Member'
+    },
+    note: link('04-Admin-Roles.csv')
+  }), show('email-auth') && /*#__PURE__*/React.createElement(TenantInventory, {
+    title: "Email authentication",
+    rows: dns,
+    columns: {
+      Domain: 'Domain',
+      SPF: 'SPF',
+      DKIM: 'DKIM',
+      DKIMStatus: 'DKIM status',
+      DMARC: 'DMARC',
+      DMARCPolicy: 'DMARC policy'
+    },
+    note: /*#__PURE__*/React.createElement(React.Fragment, null, dnsNote, " ", link('12-DNS-Email-Authentication.csv'))
+  }), /*#__PURE__*/React.createElement("h2", null, "Workloads and hybrid identity"), /*#__PURE__*/React.createElement("div", {
+    className: "assess-grid"
+  }, facts('Mailbox summary', data.mailboxSummary, '09-Mailbox-Summary.csv'), facts('Mail flow', data.mailflowStats, '10-Mail-Flow.csv', {
+    transportRules: 'Enabled transport rules'
+  }), facts('SharePoint and OneDrive', data.sharepointConfig, '20b-SharePoint-Security-Config.csv', {
+    SharingLevel: 'SharePoint external sharing limit',
+    OneDriveSharingLevel: 'OneDrive external sharing limit',
+    DefaultLinkType: 'Default link type'
+  }, data.sharepointConfig && 'The more restrictive organization or site limit applies. A default link type describes a sharing choice. Check actual permissions for access.'), facts('Device compliance', data.deviceStats, '13-Device-Summary.csv'), show('hybrid-sync') && facts('Hybrid sync', sync, hybrid?.entraOnly ? '01-Tenant-Info.csv' : '23-Hybrid-Sync.csv', {
+    pwHashSync: 'Password hash sync',
+    entraOnly: 'Entra only'
+  }, hybrid?.entraOnly && 'Only Entra-side synchronization data was supplied.'), facts('Active Directory security', hybrid?.entraOnly ? null : {
+    securityFindings,
+    highRiskFindings
+  }, '26-AD-Security.csv')), /*#__PURE__*/React.createElement("h2", null, "Intune coverage by category"), !categories.size ? /*#__PURE__*/React.createElement("p", {
+    className: "muted"
+  }, "No Intune observations were supplied.") : /*#__PURE__*/React.createElement("div", {
+    className: "card assess-list"
+  }, [...categories].map(([name, rows]) => {
+    const {
+      counts,
+      observed
+    } = ReportModel.summarize(rows);
+    return /*#__PURE__*/React.createElement("button", {
+      key: name,
+      className: "assess-line",
+      onClick: () => ReportAssessment.explore(navigate, rows, 'Intune · ' + name)
+    }, /*#__PURE__*/React.createElement("span", null, name, /*#__PURE__*/React.createElement("small", null, rows.length, " checks · ", counts.Fail, " failed · ", counts.Warning, " warning")), /*#__PURE__*/React.createElement("span", null, observed.denominator ? observed.numerator + ' of ' + observed.denominator + ' passed' : 'No scored checks'));
+  })));
 }
 function BriefScores({
   model,
