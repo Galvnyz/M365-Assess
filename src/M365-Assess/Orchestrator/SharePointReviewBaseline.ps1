@@ -18,7 +18,7 @@ function Get-SharePointPriorSignals {
     foreach ($route in $before.Routes.Values) {
         if ($route.Site -isnot [string] -or !($route.Site -as [guid]) -or $route.Group -notmatch '^[0-9a-f]{64}\z') { continue }
         $scope = $before.Scopes[$route.Group]
-        if ($scope.Status -ne 'Comparable' -or !$scope.When) { continue }
+        if ($scope.Status -notin 'Comparable','LimitedSource','UnclearRoutes' -or !$scope.When -or $route.Unclear) { continue }
         if ($route.LinkScope -notin 'anonymous','organization' -and ($route.Broad -isnot [bool] -or !$route.Broad)) { continue }
         [pscustomobject]@{
             TenantId = $TenantId.ToString(); SiteId = $route.Site; Kind = 'Previous'; Status = 'Observed'
@@ -63,6 +63,7 @@ function Get-SharePointReviewSnapshot {
         [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes(($Parts -join [char]0))))
     }
 
+    $rank = @{Read=1; Write=2; Owner=3}
     $visibleLibraries = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
     foreach ($row in $rows) {
         if ($row.Kind -eq 'Coverage' -and $row.ScopeType -eq 'Library' -and
@@ -73,10 +74,9 @@ function Get-SharePointReviewSnapshot {
     foreach ($row in $rows) {
         if ($row.TenantId -and $row.TenantId -ne $TenantId) { throw 'SharePoint review tenant mismatch.' }
         if ($row.Status -in 'Duplicate','Excluded') { continue }
-        if ($row.Status -notin 'Observed','Imported','CallerLimited','Complete' -or
-            $row.Capped -notin '','False','0',$null -or $row.Failed -notin '','0',$null) {
-            $snapshot.Status = 'Partial'
-        }
+        $limited = $row.Status -notin 'Observed','Imported','CallerLimited','Complete' -or
+            $row.Capped -notin '','False','0',$null -or $row.Failed -notin '','0',$null
+        if ($limited) { $snapshot.Status = 'Partial' }
         if ($row.Kind -notin 'Grant','Snapshot','Policy') { continue }
         $siteParts = $row.SiteId -split ','
         $siteGuid = if ($siteParts.Count -eq 3) { $siteParts[1] -as [guid] } else { $row.SiteId -as [guid] }
@@ -125,6 +125,8 @@ function Get-SharePointReviewSnapshot {
         } elseif ($scope.When -ne $stamp -or $scope.Filter -ne $filter) {
             $scope.Status = 'MixedSources'
         }
+        # Other sites can be compared after one source is cut short, never this one.
+        if ($limited) { $scope.Status = 'LimitedSource' }
         if ($graph -and -not $visibleLibraries.Contains("$($row.SiteId)|$($row.LibraryId)|$($row.Filters)")) {
             $scope.Status = 'MissingLibraryCoverage'
         }
@@ -147,16 +149,22 @@ function Get-SharePointReviewSnapshot {
             default { 'Unknown' }
         }
         $link = if ($row.LinkScope -in 'anonymous','organization','users','existingAccess') { $row.LinkScope } else { '' }
-        if ($role -eq 'Unknown' -or ($row.PrincipalType -eq 'Link' -and -not $link)) { $scope.Status = 'UnknownPrivilege' }
+        $unclear = $role -eq 'Unknown' -or ($row.PrincipalType -eq 'Link' -and -not $link)
         $previous = $snapshot.Routes[$key]
-        if ($previous -and ($previous.Role -ne $role -or $previous.LinkScope -ne $link)) {
-            $scope.Status = 'ConflictingGrants'
+        if ($previous) {
+            $unclear = $unclear -or $previous.Unclear -or $previous.LinkScope -ne $link -or
+                (!$graph -and $previous.Role -ne $role)
+            # Graph lists each role of one permission. The highest one decides the access.
+            if ($graph -and !$unclear -and $rank[$previous.Role] -gt $rank[$role]) { $role = $previous.Role }
         }
+        # One unclear grant says nothing about the others in its library. Only a
+        # missing route needs every grant in the scope to be clear.
+        if ($unclear -and $scope.Status -eq 'Comparable') { $scope.Status = 'UnclearRoutes' }
         # Count other routes for the same subject even when the scope differs.
         $actor = if ($row.SubjectKey -match '^[0-9a-f]{64}$') { Get-ReviewDigest -Parts @($TenantId,$site,$row.SubjectKey) }
             else { $subject }
         $snapshot.Routes[$key] = @{
-            Site = $site; Group = $group; Subject = $actor; Role = $role; LinkScope = $link
+            Site = $site; Group = $group; Subject = $actor; Role = $role; LinkScope = $link; Unclear = $unclear
             Broad = ($row.PrincipalType -in 'Everyone','EEEU')
             ExpiresUtc = if ($link -and $row.ExpiresUtc) {
                 $expiry = [datetimeoffset]::MinValue
@@ -257,8 +265,11 @@ function Get-SharePointReviewSnapshot {
         if (!$root.IsGroup) { continue }
         $origin = $snapshot.Scopes[$root.Group]
         $group = Get-ReviewDigest -Parts @('Membership',$grant)
+        $rootStatus = if ($origin.Status -ne 'UnclearRoutes') { $origin.Status }
+            elseif ($root.Unclear) { 'UnclearGrant' }
+            else { 'Comparable' }
         $scope = @{
-            Status = $origin.Status; When = $origin.When; Last = $origin.When
+            Status = $rootStatus; When = $origin.When; Last = $origin.When
             CanVerifyAbsence = $true; Filter = $origin.Filter; Dimension = 'Membership'
         }
         $snapshot.Scopes[$group] = $scope
@@ -328,6 +339,7 @@ function Compare-SharePointReviewBaseline {
     .DESCRIPTION
         A removed route describes only one assignment for one subject and scope.
         An omitted site, expired activity window or caller-limited read is insufficient.
+        An incomplete review still confirms paths that both reviews recorded.
     .EXAMPLE
         Compare-SharePointReviewBaseline -AssessmentFolder $work -BaselineFolder $saved -TenantId $id -SummaryResults $results
     #>
@@ -432,6 +444,10 @@ function Compare-SharePointReviewBaseline {
     $reachRank = @{existingAccess=0; users=1; organization=2; anonymous=3}
     $counts = @{}
     foreach ($route in $current.Routes.Values) { $counts[$route.Subject]++ }
+    # One capped site leaves a whole review partial. A grant that both reviews
+    # recorded in fully read scopes can still be compared. Its absence cannot,
+    # because the missing part of the review could hold it.
+    $partial = $current.Status -ne 'Complete' -or $before.Status -ne 'Complete'
     $keys = @($before.Routes.Keys) + @($current.Routes.Keys) | Sort-Object -Unique
     foreach ($key in $keys) {
         $old = $before.Routes[$key]
@@ -451,7 +467,7 @@ function Compare-SharePointReviewBaseline {
         $change.LinkScope = $new.LinkScope
         $change.OtherRoutes = [int]$counts[$route.Subject] - [int][bool]$new
 
-        if ($current.Status -ne 'Complete' -or $before.Status -ne 'Complete') {
+        if ($partial -and (-not $new -or -not $old)) {
             $change.Status = 'CoverageChanged'
         } elseif (-not $left -or -not $right) {
             $change.Status = 'CoverageChanged'
@@ -462,7 +478,11 @@ function Compare-SharePointReviewBaseline {
         } elseif ($left.Status -eq 'MissingLibraryCoverage' -or $right.Status -eq 'MissingLibraryCoverage') {
             $change.Status = 'CoverageChanged'
             $change.Reason = 'Library coverage is missing for one or both Graph observations.'
-        } elseif ($left.Status -ne 'Comparable' -or $right.Status -ne 'Comparable') {
+        } elseif ($left.Status -eq 'LimitedSource' -or $right.Status -eq 'LimitedSource') {
+            $change.Status = 'CoverageChanged'
+        } elseif ($left.Status -notin 'Comparable','UnclearRoutes' -or $right.Status -notin 'Comparable','UnclearRoutes' -or
+            $old.Unclear -or $new.Unclear -or
+            ((-not $new -or -not $old) -and 'UnclearRoutes' -in $left.Status,$right.Status)) {
             $change.Reason = 'The snapshot contains ambiguous grants, unknown privileges, mixed observations or stale dates.'
         } elseif (-not $left.When -or -not $right.When -or $right.When -le $left.When -or
             ($left.Last -and $right.When -le $left.Last) -or [datetimeoffset]$left.When -lt $captured.AddDays(-30) -or
@@ -488,6 +508,7 @@ function Compare-SharePointReviewBaseline {
                     elseif ($privilege -lt 0 -or $reach -lt 0) { 'Narrowed' }
                     else { 'Persistent' }
                 $change.Reason = 'Compared the same subject, granting scope and route in two fresh observations.'
+                if ($partial) { $change.Reason += ' A review was incomplete elsewhere, so other paths can be missing.' }
             }
         }
         if ($change.Dimension -eq 'Membership' -and $change.Status -eq 'Removed') {

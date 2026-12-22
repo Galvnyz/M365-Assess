@@ -176,6 +176,26 @@ test('keeps the site scan summary above the notice limit without repeating it',a
   assert.doesNotMatch(text,/Import failure 21/);
 });
 
+test('a site whose records did not fit in the report is not called unexamined',async t=>{
+  const limit=(n,count)=>({Kind:'Coverage',SiteId:site(n),Source:'Report limit',Status:'Partial',
+    Reason:count+' permission records for this site did not fit in the report.',NextStep:'Filter _SharePoint-Review-000002.csv in the assessment folder by this site ID.'});
+  const library=i=>({Kind:'Coverage',SiteId:site(1),Source:'GraphDrivePermissions',Status:'CallerLimited',Reason:'Library '+i});
+  const data=review([...[1,2,3,4,5,6].map(library),limit(1,12),limit(3,40)]);
+  const {get,doc,wait,button}=await candidate(t,data,'#sharepoint');
+  const counts=()=>get('.spo-counts').textContent.replace(/\s+/g,' ');
+  assert.match(counts(),/3 with permission data/);
+  assert.match(counts(),/1 with data outside the report/);
+  assert.match(counts(),/0 without permission data/);
+  // The notice comes before the long list of library records.
+  assert.match(get('.spo-detail').textContent,/12 permission records for this site did not fit/);
+  [...doc.querySelectorAll('.spo-counts button')].find(b=>/outside the report/.test(b.textContent)).click();
+  await wait(()=>doc.querySelectorAll('.spo-list button').length===1);
+  const text=get('.spo-detail').textContent;
+  assert.match(text,/Open the extra review file/);
+  assert.match(text,/40 permission records.*_SharePoint-Review-000002\.csv/);
+  assert.doesNotMatch(text,/Collect permission evidence|No permission evidence/);
+});
+
 test('a completed scan summary alone does not cause a missing records warning',async t=>{
   const data=review();
   data.reportExtras.sources[1]=source('31b-SharePoint-Review.csv',[

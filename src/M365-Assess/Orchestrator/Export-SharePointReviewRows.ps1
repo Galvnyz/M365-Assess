@@ -5,6 +5,7 @@ function Export-SharePointReviewRows {
     .DESCRIPTION
         Only the primary CSV is registered with the report. Reserve space for a
         final coverage record so its status and row count always describe that CSV.
+        An automatic scan also names each site whose grants went to a private file.
     .EXAMPLE
         $rows | Export-SharePointReviewRows -Path $path -Columns $columns -Started $started -ProgressState $state
     #>
@@ -38,7 +39,9 @@ function Export-SharePointReviewRows {
         $stage = Join-Path -Path $folder.FullName -ChildPath ('.spo-' + [guid]::NewGuid().ToString('N'))
         $encoding = [Text.UTF8Encoding]::new($false)
         $newLineBytes = $encoding.GetByteCount([Environment]::NewLine)
-        $reserved = [Math]::Min(8192, [int]($ByteLimit / 4))
+        # Room for the closing record and, in a scan, one short notice per site.
+        $reserved = [Math]::Min($(if ($Automatic) { 2MB } else { 8192 }), [int]($ByteLimit / 4))
+        $outside = [ordered]@{}
         $stamp = $Started.ToUniversalTime().ToString('o')
         $projection = foreach ($name in $Columns) {
             switch ($name) {
@@ -89,6 +92,17 @@ function Export-SharePointReviewRows {
         $extraBytes += $bytes
         $extraRows++
         $ProgressState.Overflow++
+        if ($InputObject.Kind -eq 'Grant' -and $InputObject.SiteId) {
+            $site = [string]$InputObject.SiteId
+            if (!$outside.Contains($site)) {
+                $outside[$site] = @{
+                    TenantId = $InputObject.TenantId; Observed = $InputObject.ObservedAtUtc
+                    Count = 0; First = $parts; Last = $parts
+                }
+            }
+            $outside[$site].Count++
+            $outside[$site].Last = $parts
+        }
     }
     end {
         if ($ProgressState.Truncated -or ($Automatic -and $ProgressState.Summary)) {
@@ -108,10 +122,29 @@ function Export-SharePointReviewRows {
                 }
             }
             $line = $formatter.Process($note)[0]
-            if (($primaryBytes + $encoding.GetByteCount($line) + $newLineBytes) -ge $ByteLimit) {
+            $noteBytes = $encoding.GetByteCount($line) + $newLineBytes
+            if (($primaryBytes + $noteBytes) -ge $ByteLimit) {
                 throw 'The SharePoint coverage record exceeds the reserved report space.'
             }
             if (!$ProgressState.Count) { $primary.WriteLine($header) }
+            # Without these the report shows a site that was read as never examined.
+            foreach ($site in $outside.Keys) {
+                $entry = $outside[$site]
+                $names = @($entry.First, $entry.Last) | Select-Object -Unique | ForEach-Object { '_SharePoint-Review-{0:D6}.csv' -f $_ }
+                # A composite Graph ID holds the host, the site collection and the web.
+                $label = if (($pieces = $site -split ',').Count -eq 3) { $pieces[1] } else { $site }
+                $siteLine = $formatter.Process([pscustomobject]@{
+                    Kind = 'Coverage'; TenantId = $entry.TenantId; SiteId = $site; Source = 'Report limit'; Status = 'Partial'
+                    ObservedAtUtc = $entry.Observed
+                    Reason = "$($entry.Count) permission records for this site did not fit in the report."
+                    NextStep = "Filter $($names -join ' to ') in the assessment folder by site ID $label, or review this site on its own."
+                })[0]
+                $siteBytes = $encoding.GetByteCount($siteLine) + $newLineBytes
+                if (($primaryBytes + $siteBytes + $noteBytes) -ge $ByteLimit) { break }
+                $primary.WriteLine($siteLine)
+                $primaryBytes += $siteBytes
+                $ProgressState.Count++
+            }
             $primary.WriteLine($line)
             $ProgressState.Count++
         }

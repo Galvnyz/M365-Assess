@@ -283,7 +283,7 @@ function SpoSite({site,props,view}) {
       {site.routes.length>limit && <button className="shell-link" onClick={()=>more(limit+10)}>More access paths ({site.routes.length-limit})</button>}
       {onOff(site.policy.RestrictedContentDiscovery)==='On' && <p className="spo-note">Restricted Content Discovery is on. Existing permissions still apply.</p>}
       {onOff(site.policy.RestrictedAccessControl)==='On' && <p className="spo-note">Restricted Access Control is on. Verify group eligibility before concluding that an assigned permission is usable.</p>}
-      {!site.known && reason.code!=='gap' && <p className="spo-note">No permission evidence for this site. Review coverage before drawing an access conclusion.</p>}
+      {!site.known && !site.outside && reason.code!=='gap' && <p className="spo-note">No permission evidence for this site. Review coverage before drawing an access conclusion.</p>}
       {site.coverage.slice(0,5).map((row,i)=><div key={i} className="spo-note"><b>{row.Status}</b> · {row.Reason} {row.NextStep} <SpoRecord {...{row,navigate}}/></div>)}
     </div>
     <SpoReach {...{site,navigate}} query={props.route.search}/>
@@ -357,9 +357,11 @@ function SharePointPage(props) {
   const withChanges=(...states)=>matches.filter(s=>s.changes.some(r=>states.includes(r.Status)));
   const groups=changes ? {all:matches,more:withChanges('New','Expanded'),less:withChanges('Removed','Narrowed'),
     same:withChanges('Persistent'),context:withChanges('ContextChanged'),unclear:withChanges('CoverageChanged','NotComparable')} :
-    {all:matches,known:matches.filter(s=>s.known),detail:matches.filter(s=>s.detail),gap:matches.filter(s=>!s.known)};
+    {all:matches,known:matches.filter(s=>s.known),detail:matches.filter(s=>s.detail),
+      ...(sites.some(s=>!s.known && s.outside)?{outside:matches.filter(s=>!s.known && s.outside)}:{}),gap:matches.filter(s=>!s.known && !s.outside)};
   const countLabels=changes?{all:'sites compared',more:'new or expanded',less:'narrowed or removed',same:'paths persist',context:'policy or owner changes',unclear:'comparison gaps'}:
-    {all:'sites in scope',known:'with permission data',detail:'with recorded paths',gap:'without permission data'};
+    {all:'sites in scope',known:'with permission data',detail:'with recorded paths',
+      ...(groups.outside?{outside:'with data outside the report'}:{}),gap:'without permission data'};
   const visible=groups[scope] || matches;
   const page=Math.min(spoIndex,Math.max(0,Math.ceil(visible.length/20)-1));
   const shown=visible.slice(page*20,page*20+20);
@@ -438,7 +440,7 @@ function SharePointPage(props) {
           <div className="spo-list" role="group" aria-label="Prioritized sites">
             {shown.map(s=><button key={s.id} aria-pressed={s===selected} onClick={()=>update({spoSite:s.id,spoIndex:page})}>
               <strong>{s.title}</strong><span className="spo-priority" data-level={s.reason[0].lane}>{spoLanes[s.reason[0].lane]}</span>
-              <span>{view==='coverage' ? s.detail?'Recorded paths':s.known?'Site summary':'Unverified permissions' :
+              <span>{view==='coverage' ? s.detail?'Recorded paths':s.known?'Site summary':s.outside?'Data outside the report':'Unverified permissions' :
                 view==='audience'?s.tags.join(' · ') || 'Audience unknown':view==='changes'?s.changes[0]?.Status:s.reason[0].title}</span>
               <small>{s.owner || (s.reportedOwner && !s.access.owners.observed.length?'Reported · '+s.reportedOwner:s.access.owners.title)}{s.dateLabel?' · '+s.dateLabel:''}</small>
             </button>)}
