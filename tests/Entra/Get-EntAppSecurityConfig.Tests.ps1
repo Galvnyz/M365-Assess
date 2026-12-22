@@ -530,3 +530,61 @@ Describe 'Get-EntAppSecurityConfig - ENTRA-ENTAPP-005 excludes the assessment ap
         Remove-Item Function:\Update-CheckProgress -ErrorAction SilentlyContinue
     }
 }
+
+Describe 'ENTRA-ENTAPP-013 reads both places a credential can live (#1314)' {
+    BeforeAll {
+        function global:Update-CheckProgress { param($CheckId, $Setting, $Status) }
+        function Get-MgContext { return @{ TenantId = 'test-tenant-id' } }
+        function Invoke-MgGraphRequest { param($Method, $Uri, $Body, $ErrorAction) }
+        Mock Import-Module { }
+        . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
+        $script:past = (Get-Date).AddDays(-30).ToString('yyyy-MM-ddTHH:mm:ssZ')
+        $script:future = (Get-Date).AddDays(300).ToString('yyyy-MM-ddTHH:mm:ssZ')
+        $script:registrations = @(
+            @{ id = 'reg-1'; appId = 'app-1'; displayName = 'Backup Job'; passwordCredentials = @(@{ endDateTime = $script:past }, @{ endDateTime = $script:future }); keyCredentials = @() }
+            @{ id = 'reg-2'; appId = 'app-2'; displayName = 'Portal'; passwordCredentials = @(); keyCredentials = @(@{ endDateTime = $script:future }) }
+        )
+        $script:principals = @(
+            @{ id = 'sp-1'; appId = 'app-1'; displayName = 'Backup Job'; appOwnerOrganizationId = 'tenant-id-001'; servicePrincipalType = 'Application'; accountEnabled = $true; keyCredentials = @(); passwordCredentials = @() }
+            @{ id = 'sp-3'; appId = 'app-3'; displayName = 'SAML App'; appOwnerOrganizationId = 'vendor-tenant'; servicePrincipalType = 'Application'; accountEnabled = $true; keyCredentials = @(@{ endDateTime = $script:past }); passwordCredentials = @() }
+            @{ id = 'sp-4'; appId = 'app-4'; displayName = 'Microsoft Service'; appOwnerOrganizationId = 'f8cdef31-a31e-4b4a-93e4-5f571e91255a'; servicePrincipalType = 'Application'; accountEnabled = $true; keyCredentials = @(@{ endDateTime = $script:past }); passwordCredentials = @() }
+        )
+        $script:registrationsReadable = $true
+        Mock Invoke-MgGraphRequest {
+            param($Method, $Uri)
+            if ($Uri -like '*/organization') { return @{ value = @(@{ id = 'tenant-id-001' }) } }
+            if ($Uri -like '*/v1.0/applications*') {
+                if (-not $script:registrationsReadable) { throw 'Forbidden' }
+                return @{ value = $script:registrations }
+            }
+            if ($Uri -like '*/servicePrincipals`?$select=id,appId*') { return @{ value = $script:principals } }
+            @{ value = @() }
+        }
+    }
+
+    It 'names the app registration and the enterprise app, and leaves out Microsoft apps' {
+        $csv = Join-Path $TestDrive 'entapp.csv'
+        $null = . "$PSScriptRoot/../../src/M365-Assess/Entra/Get-EntAppSecurityConfig.ps1" -OutputPath $csv
+        $row = Import-Csv -Path $csv | Where-Object { $_.CheckId -like 'ENTRA-ENTAPP-013*' }
+        $row.Status | Should -Be 'Warning'
+        $row.CurrentValue | Should -Match '^2 app object\(s\)'
+        $row.CurrentValue | Should -Match 'Backup Job \(app registration, expired'
+        $row.CurrentValue | Should -Match 'SAML App \(enterprise app, expired'
+        $row.CurrentValue | Should -Not -Match 'Microsoft Service'
+        $saved = $row.Evidence | ConvertFrom-Json
+        $saved.Findings.App | Should -Be @('Backup Job', 'SAML App')
+        $saved.MicrosoftFirstParty | Should -Be @('Microsoft Service')
+        ((Import-Csv -Path $csv).Evidence -join ' ') | Should -Not -Match 'System\.Object\[\]|@\{'
+    }
+
+    It 'does not pass when the app registrations could not be read' {
+        $script:registrationsReadable = $false
+        $kept = $script:principals
+        $script:principals = @($kept[0])
+        try { . "$PSScriptRoot/../../src/M365-Assess/Entra/Get-EntAppSecurityConfig.ps1" }
+        finally { $script:registrationsReadable = $true; $script:principals = $kept }
+        @($settings | Where-Object { $_.CheckId -like 'ENTRA-ENTAPP-013*' })[0].Status | Should -Be 'Unknown'
+    }
+
+    AfterAll { Remove-Item Function:\Update-CheckProgress -ErrorAction SilentlyContinue }
+}

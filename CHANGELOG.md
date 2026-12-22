@@ -153,6 +153,14 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ### Fixed
 
+- **Expired app credentials are found on both objects.** `ENTRA-ENTAPP-013` read only
+  the enterprise app, so it missed expired secrets on app registrations and disagreed
+  with the App Registrations export. It now reads both, says which object holds the
+  credential and when it expired, and leaves out Microsoft's own apps.
+- **Evidence columns keep their data.** Structured evidence on app and identity checks
+  was saved as `System.Object[]`, so the rows were lost in the CSV files, the report
+  and the workbook. It is now saved as JSON. The administrator checks also record the
+  accounts behind the result.
 - **Synced administrators no longer pass as cloud-only.** `ENTRA-SYNCADMIN-001` could
   report "all admins are cloud-only" while `ENTRA-CLOUDADMIN-001` failed on synced
   Global Administrators in the same run. The first check read the sync state from a

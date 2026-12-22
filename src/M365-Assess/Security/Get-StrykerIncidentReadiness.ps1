@@ -259,6 +259,8 @@ try {
                     -CurrentValue "$($staleAdmins.Count) stale admin(s): $($staleAdmins -join '; ')" `
                     -RecommendedValue 'All admins active within 90 days' `
                     -Status 'Fail' -CheckId 'ENTRA-STALEADMIN-001' `
+                    -Evidence ([PSCustomObject]@{ StaleAdmins = @($staleAdmins); AdminsChecked = $adminsChecked }) `
+                    -EvidenceSource '/v1.0/directoryRoles, /v1.0/users (signInActivity)' `
                     -Remediation 'Review each stale account. Remove admin role if no longer needed, or require password reset and MFA re-registration. Enable PIM to auto-expire admin assignments.'
             }
         }
@@ -321,6 +323,7 @@ try {
                 -CurrentValue "All $adminsChecked admin(s) are cloud-only" `
                 -RecommendedValue 'All admin accounts cloud-only' `
                 -Status 'Pass' -CheckId 'ENTRA-SYNCADMIN-001' `
+                -EvidenceSource '/v1.0/directoryRoles, /v1.0/users (onPremisesSyncEnabled)' `
                 -Remediation 'No action needed.'
         }
         else {
@@ -328,6 +331,8 @@ try {
                 -CurrentValue "$($syncedAdmins.Count) synced admin(s): $($syncedAdmins -join '; ')" `
                 -RecommendedValue 'All admin accounts cloud-only' `
                 -Status 'Fail' -CheckId 'ENTRA-SYNCADMIN-001' `
+                -Evidence ([PSCustomObject]@{ SyncedAdmins = @($syncedAdmins); AdminsChecked = $adminsChecked }) `
+                -EvidenceSource '/v1.0/directoryRoles, /v1.0/users (onPremisesSyncEnabled)' `
                 -Remediation 'Create dedicated cloud-only admin accounts on the .onmicrosoft.com domain. Remove admin roles from on-prem synced accounts. On-prem compromise leads to cloud admin compromise.'
         }
     }
@@ -745,6 +750,7 @@ try {
         # "None detected" is only true when every holder could be read.
         if ($detected.Count -eq 0 -and $holders.Errors.Count -gt 0) { throw $holders.Errors[0] }
         $confidenceLevel = if ($detected.Count -eq 0) { 'None' } else { $detected[0].Confidence }
+        $emergencyEvidence = [PSCustomObject]@{ Accounts = $detected; Confidence = $confidenceLevel }
         $detectedAccounts = @($detected | ForEach-Object { "$($_.DisplayName) ($($_.UserPrincipalName)) [$($_.Signals -join ', ')]" })
 
         # #888: threshold is 2 per Microsoft + CIS, not 1. Single-account state
@@ -762,14 +768,14 @@ try {
             Add-Setting -Category 'Emergency Access' -Setting 'Break-glass emergency access account' `
                 -CurrentValue "$($detectedAccounts.Count) account(s) detected (confidence: $confidenceLevel): $($detectedAccounts -join '; ')" `
                 -RecommendedValue 'At least 2 enabled break-glass accounts with Global Admin role' `
-                -Status $status -CheckId 'ENTRA-BREAKGLASS-001' `
+                -Status $status -CheckId 'ENTRA-BREAKGLASS-001' -Evidence $emergencyEvidence `
                 -Remediation $remediation
         }
         elseif ($detectedAccounts.Count -eq 1) {
             Add-Setting -Category 'Emergency Access' -Setting 'Break-glass emergency access account' `
                 -CurrentValue "1 account detected (confidence: $confidenceLevel): $($detectedAccounts -join '; '). Single break-glass account is a single point of failure." `
                 -RecommendedValue 'At least 2 enabled break-glass accounts with Global Admin role' `
-                -Status 'Warning' -CheckId 'ENTRA-BREAKGLASS-001' `
+                -Status 'Warning' -CheckId 'ENTRA-BREAKGLASS-001' -Evidence $emergencyEvidence `
                 -Remediation 'Create a second cloud-only break-glass account (e.g., BreakGlass-Admin-02@<tenant>.onmicrosoft.com) with Global Admin role, FIDO2 security key, excluded from all CA policies. Store credentials in a separate location from the first (different physical safe / password vault) so a single incident cannot lose both.'
         }
         else {
