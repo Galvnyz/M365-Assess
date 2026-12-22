@@ -43,6 +43,26 @@ const ReportEvidence = (() => {
       shared, count: entries.length, distinct: rights.size};
   }
 
+  // Why a check was not collected, or null when it was. The full reason keeps the
+  // collector's wording; the short one names what could not be read and why.
+  function notCollected(row) {
+    if (row.outcome !== 'NotCollected') return null;
+    const limits = String(row.evidence?.limitations || '').trim();
+    const current = String(row.current || '').trim();
+    const problem = /First problem: ([\s\S]+)$/.exec(limits)?.[1];
+    const full = problem || limits.replace(/^Evidence unavailable: /,'')
+      // One source reads as a sentence; several keep the recorded list.
+      .replace(/^([^(;]+) \(((?:(?!\); )[\s\S])+)\)\.$/,'$1: $2') || current || 'No reason was recorded.';
+    const cause = /\b40[13]\b|access denied|forbidden|unauthorized|insufficient privileges/i.test(full) ? 'access was denied'
+      : /timed? out|timeout|\b429\b|throttl/i.test(full) ? 'the request timed out or was rate limited'
+      : /not connected|connection failed/i.test(full) ? 'the service was not connected' : '';
+    const what = /^Not evaluated: (?!collection error)(.+)$/s.exec(current)?.[1];
+    let short = what ? what + (cause && ': ' + cause) : problem || (/^(Not collected|Collection failed|Not evaluated)/.test(current) || !current ? full : current);
+    short = short.charAt(0).toUpperCase() + short.slice(1);
+    if (short.length > 140) short = short.slice(0,140).replace(/\s+\S*$/,'') + '…';
+    return {short, full, permission: row.evidence?.permissionRequired};
+  }
+
   const normalize = v => typeof v === 'string' ? v.trim().toLowerCase() : '';
   function records(sources, name) {
     const tables = sources.filter(s => s.fileName === name && s.availability === 'Available');
@@ -101,7 +121,7 @@ const ReportEvidence = (() => {
     return {observed, expected, fields, raw: decode(e.raw), grants: grants(row, observed),
       list: verified ? {heading: list[1], items} : null};
   }
-  return {details, grants, text, present, related, caReview};
+  return {details, grants, text, present, related, caReview, notCollected};
 })();
 
 function CaExclusionEvidence({review,model,navigate}) {

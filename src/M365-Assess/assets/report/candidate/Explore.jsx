@@ -22,11 +22,11 @@ const ReportExplore = (() => {
       const meta = Object.entries(row.fwMeta || {});
       const controls = [...new Set(meta.flatMap(([,m]) => list(m?.controlId)))];
       const framework = [...new Set([...list(row.frameworks), ...meta.map(([k]) => k)])];
-      const values = {status:list(row.status), sequence:list(sequence(row)), severity:list(row.severity),
+      const values = {status:list(row.outcome), sequence:list(sequence(row)), severity:list(row.severity),
         framework, domain:list(row.domain), profile:[...new Set(meta.flatMap(([,m]) => list(m?.profiles)))],
         area:areaIds.get(row.instanceId) || [], effort:list(row.effort)};
       for (const [key, options] of Object.entries(values)) for (const option of options) groups[key].add(option);
-      const cells = {status:row.status,finding:row.setting,domain:row.domain,controlId:controls.join(', '),
+      const cells = {status:row.outcome === 'NotCollected' ? ReportModel.resultLabel(row) : row.status,finding:row.setting,domain:row.domain,controlId:controls.join(', '),
         checkId:row.checkId,sequence:lanes[sequence(row)],severity:row.severity,
         frameworks:framework.map(id => names.get(id) || id).join(', ')};
       const text = [...Object.values(cells), ...Object.values(values).flat(), row.category, row.section,
@@ -94,7 +94,9 @@ function ResultKey() {
       <div><dt>Warning</dt><dd>Evaluate the potential issue in your environment.</dd></div>
       <div><dt>Review</dt><dd>Someone needs to verify the result manually.</dd></div>
       <div><dt>Info</dt><dd>Provided for context and excluded from scores.</dd></div>
-      <div><dt>Unassessed</dt><dd>Unknown, skipped, unlicensed or inapplicable checks are excluded from scores.</dd></div>
+      <div><dt>Not collected</dt><dd>The data for this check could not be read, so there is no result. The reason is shown with the check.</dd></div>
+      <div><dt>Unknown</dt><dd>Data was read, but it was not enough to settle the result.</dd></div>
+      <div><dt>Unassessed</dt><dd>Not collected, unknown, skipped, unlicensed or inapplicable checks are excluded from scores.</dd></div>
     </dl>
   </>;
 }
@@ -327,10 +329,11 @@ function ExplorePage(props) {
               {key === 'finding' ? <><button className="shell-link" onClick={() => pageLink(row,'finding')}>
                 <ExploreMatch value={row.setting || row.checkId} query={query}/></button>
                 <small><ExploreMatch value={row.checkId} query={query}/>{row.decision && ' · ' + row.decision.type + ' (' + row.decision.state + ')'}</small>
+                {row.outcome === 'NotCollected' && <small>{ReportEvidence.notCollected(row).short}</small>}
                 {searching && <ExploreMatchContext entry={rows[i+offset]} fields={fields} query={query}/>}
                 <button className="ex-evidence" onClick={() => pageLink(row,'evidence')}>{ReportEvidence.caReview(row)?.label || 'Evidence'} →</button></>
                 : key === 'controlId' ? <ExploreControl {...{model,row,filters,query}} focus={route.focus} open={pageLink}/>
-                : <span data-result={key === 'status' ? row.status : undefined}><ExploreMatch value={key === 'status' ? ReportModel.statusLabel(row.status) : cells[key] || '—'} query={query}/></span>}
+                : <span data-result={key === 'status' ? row.status : undefined}><ExploreMatch value={key === 'status' ? ReportModel.resultLabel(row) : cells[key] || '—'} query={query}/></span>}
             </td>)}</tr>)}</tbody></table></div>
         : <div className="card">No matching results. Check the selected scope or reset filters.</div>}
       <div className="ex-between"><label>Rows per page <select value={size} onChange={e => change({pageSize:Number(e.target.value)})}>

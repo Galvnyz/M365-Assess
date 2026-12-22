@@ -2,7 +2,16 @@
 // visibility/lane choices are distinct, even when a working copy is reopened.
 const ReportModel = (() => {
   const statuses = ['Pass', 'Fail', 'Warning', 'Review', 'Info', 'Skipped', 'Unknown', 'NotApplicable', 'NotLicensed'];
-  const statusLabel = status => status === 'NotApplicable' ? 'Not applicable' : status === 'NotLicensed' ? 'Not licensed' : status;
+  const statusLabels = {NotApplicable:'Not applicable', NotLicensed:'Not licensed', NotCollected:'Not collected'};
+  const statusLabel = status => Object.hasOwn(statusLabels, status) ? statusLabels[status] : status;
+  // An Unknown check is one whose data could not be read, unless the collector
+  // recorded how it obtained the data and still could not settle the answer.
+  // Recorded statuses stay as they are: baselines, decisions and JSON use them.
+  // Keep in step with Get-ResultStatusLabel in AssessmentDecisions.ps1.
+  const outcome = row => row.status === 'Unknown' &&
+    !['Direct','Derived','Inferred'].includes(row.evidence?.collectionMethod) ? 'NotCollected' : row.status;
+  const resultLabel = row => statusLabel(outcome(row));
+  const unassessedOutcomes = ['NotCollected', 'Unknown', 'Skipped', 'NotLicensed', 'NotApplicable'];
   const lanes = ['now', 'soon', 'later'];
   // The sections a default run covers, in Invoke-M365Assessment's -Section order.
   const standardSections = {Tenant:'Tenant', Identity:'Identity', Licensing:'Licensing', Email:'Email', Intune:'Intune',
@@ -54,13 +63,16 @@ const ReportModel = (() => {
 
   function summarize(rows) {
     const counts = Object.fromEntries(statuses.map(s => [s, 0]));
+    const outcomes = Object.fromEntries([...statuses, 'NotCollected'].map(s => [s, 0]));
     const laneCounts = { now: 0, soon: 0, later: 0 };
     let total = 0, other = 0, open = 0;
     for (const row of rows) {
       if (hunt(row)) continue;
       total++;
-      if (Object.hasOwn(counts, row.status)) counts[row.status]++;
-      else other++;
+      if (Object.hasOwn(counts, row.status)) {
+        counts[row.status]++;
+        outcomes[outcome(row)]++;
+      } else other++;
       if (eligible(row.status) && row.actionable !== false) {
         open++;
         const lane = row.effectiveLane ?? row.lane;
@@ -70,13 +82,17 @@ const ReportModel = (() => {
     const scored = counts.Pass + counts.Fail + counts.Warning;
     const unavailable = counts.Unknown + counts.Skipped + counts.NotLicensed;
     return Object.freeze({
-      total, other, scored, counts: Object.freeze(counts), unavailable,
+      total, other, scored, counts: Object.freeze(counts), outcomes: Object.freeze(outcomes), unavailable,
       unassessed: unavailable + counts.NotApplicable,
       observed: ratio(counts.Pass, scored),
       readiness: ratio(counts.Pass, scored + counts.Review),
       open, lanes: Object.freeze(laneCounts),
     });
   }
+
+  // "12 not collected", "3 skipped": why checks have no result, largest gap in evidence first.
+  const unassessedReasons = (totals, keys = unassessedOutcomes) => keys.filter(key => totals.outcomes[key])
+    .map(key => totals.outcomes[key] + ' ' + statusLabel(key).toLowerCase());
 
   // Reproduce Add-AssessmentDecisions scope. Sub-numbers may move, and the
   // exact setting (including case) is required even when checkId is unique.
@@ -215,7 +231,7 @@ const ReportModel = (() => {
         const moved = Object.hasOwn(moves, instanceId) ? moves[instanceId] : moves[raw.checkId];
         const effectiveLane = lanes.includes(moved) ? moved : lanes.includes(raw.lane) ? raw.lane : 'later';
         const row = Object.freeze({
-          ...raw, raw, instanceId, isIndicator, sourceRef, actionable, decision, effectiveLane,
+          ...raw, raw, outcome: outcome(raw), instanceId, isIndicator, sourceRef, actionable, decision, effectiveLane,
           hidden: hidden.has(instanceId) || hidden.has(raw.checkId),
         });
         byId.set(instanceId, row);
@@ -247,5 +263,5 @@ const ReportModel = (() => {
     });
   }
 
-  return Object.freeze({ create, summarize, decisionTime, statusLabel });
+  return Object.freeze({ create, summarize, decisionTime, statusLabel, resultLabel, unassessedOutcomes, unassessedReasons });
 })();

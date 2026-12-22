@@ -161,78 +161,83 @@ function mount(t, {scope, finding, data: input = data} = {}) {
   return {document, route, calls, click, find, w};
 }
 
-test('C01 · manage, compare, remove, clear and restore frameworks in the candidate', t => {
-  const {document, click, route} = mount(t);
-  click('Select all');
-  click('Compare selected');
-  assert.equal(document.querySelectorAll('.cmp-compare').length, data.frameworks.length + 1);
-  click('Remove Example standard');
-  assert.ok(!route.scope.visible.includes('example'));
+test('C01 · compare every framework, narrow to the selected ones and clear the selection', t => {
+  const {document, click, find, route, w} = mount(t);
+  const rows = () => [...document.querySelectorAll('.cmp-grid:not(.cmp-head)')];
+  const tick = label => w.ReactDOM.flushSync(() => document.querySelector(`input[aria-label="Select ${label}"]`).click());
+  const cisName = data.frameworks.find(f => f.id === cis).full;
+  click('Compare frameworks');
+  assert.equal(rows().length, data.frameworks.length + 1, 'Nothing has to be set up before comparing');
+  assert.ok([...document.querySelectorAll('button')].find(b => b.textContent === 'Selected 0').disabled);
+  tick('Example standard');
+  tick(cisName);
+  assert.equal(rows().length, data.frameworks.length + 1, 'Selecting keeps the full list in place');
+  click('Selected 2');
+  assert.deepEqual(rows().map(row => row.querySelector('.cmp-name').textContent).sort(), [cisName, 'Example standard'].sort());
+  tick('Example standard');
+  assert.equal(rows().length, 1);
+  tick(cisName);
+  assert.equal(rows().length, data.frameworks.length + 1, 'Removing the last one returns to the full list');
+  tick('Example standard');
   click('Clear selection');
-  assert.match(document.body.textContent, /Choose a framework/);
-  click('Reset');
-  assert.ok(document.body.textContent.includes('1 of 3 passed'));
-  assert.equal(document.querySelector('.cmp-pick select').value, cis);
+  assert.deepEqual(Array.from(route.scope.picked), []);
+  assert.equal(find('All frameworks ' + (data.frameworks.length + 1)).getAttribute('aria-pressed'), 'true');
 });
 
-test('C01 · add, remove and switch frameworks without leaving the comparison', t => {
-  const {document, click, find, route, w} = mount(t);
-  const choose = (selector, value) => w.ReactDOM.flushSync(() => {
-    const select = document.querySelector(selector);
-    select.value = value;
+test('C01 · open a framework from the comparison and return to the same selection', t => {
+  const {document, click, route, calls, w} = mount(t, {scope: {mode: 'compare', picked: ['example', cis, 'gone'], only: true}});
+  assert.equal(document.querySelectorAll('.cmp-grid:not(.cmp-head)').length, 2, 'Unknown frameworks are ignored');
+  click('Example standard');
+  assert.equal(document.querySelector('.cmp-pick select').value, 'example');
+  assert.equal(route.scope.mode, 'families');
+  click('Controls');
+  w.ReactDOM.flushSync(() => {
+    const select = document.querySelector('.cmp-pick select');
+    select.value = cis;
     select.dispatchEvent(new w.Event('change', {bubbles: true}));
   });
+  assert.equal(route.scope.mode, 'controls', 'Switching framework keeps the current view');
   click('Compare frameworks');
-  assert.equal(document.querySelectorAll('.cmp-compare').length, 1);
-  assert.equal(document.querySelectorAll('.cmp-picker select, .cmp-list select').length, 0);
-  click('+ Add framework');
-  click('Add Example standard');
-  assert.equal(route.scope.mode, 'compare');
-  assert.equal(document.querySelectorAll('.cmp-compare').length, 2);
-  assert.ok(!find('Done').disabled);
-  assert.ok(![...document.querySelectorAll('.cmp-add button')].some(b => b.ariaLabel === 'Add Example standard'));
-  click('Remove ' + document.querySelector('.cmp-compare .cmp-name').textContent);
-  assert.equal(route.scope.mode, 'compare');
-  assert.equal(document.querySelectorAll('.cmp-compare').length, 1);
-  const other = [...document.querySelectorAll('.cmp-pick option')].map(o => o.value)
-    .find(v => v && !route.scope.visible.includes(v));
-  choose('.cmp-pick select', other);
-  assert.equal(route.scope.mode, 'compare');
-  assert.equal(route.scope.id, other);
-  assert.equal(document.querySelectorAll('.cmp-compare').length, 2);
-  click('Clear selection');
-  assert.equal(route.scope.mode, 'compare');
-  assert.match(document.body.textContent, /No frameworks in the comparison/);
-  assert.ok(document.querySelector('.cmp-add'), 'An empty comparison opens the add list');
-  click('Control IDs');
-  choose('.cmp-pick select', 'example');
-  assert.equal(route.scope.mode, 'controls');
+  assert.equal(document.querySelectorAll('.cmp-grid:not(.cmp-head)').length, 2);
+  click(data.frameworks.find(f => f.id === cis).full + ' · 1 failed');
+  assert.equal(calls.at(-1).focus.framework, cis);
+  assert.equal(calls.at(-1).ids.length, 1);
+});
+
+test('C01 · family codes say what they are, so they do not read as counts', () => {
+  const code = (id, key) => cmp.familyCode(cmp.catalog(model).defs.get(id), key);
+  assert.equal(code(cis, '5'), 'Section 5');
+  assert.equal(code('pci-dss', '8'), 'Requirement 8');
+  assert.equal(code('gdpr', '32'), 'Article 32');
+  assert.equal(code('hipaa', '308'), '§164.308');
+  assert.equal(code('cmmc', 'AC'), 'AC');
+  assert.equal(code(cis, ''), '');
 });
 
 test('C03 · exact family, control, gap and status destinations preserve the original scope', t => {
   const {document, click, route, calls} = mount(t);
   const ids = model.findings.map(row => row.instanceId);
   const familyName = data.frameworks.find(f => f.id === cis).groups['5'];
-  click(familyName + '5');
+  click(familyName + 'Section 5');
   assert.deepEqual(Array.from(calls.at(-1).ids), ids.slice(0, 2));
-  click('View gaps · 1 failed');
+  click('1 Fail');
   assert.deepEqual(Array.from(calls.at(-1).ids), [ids[1]]);
-  click('1 Review');
+  click('1 ' + ReportModel.statusLabel('Review'));
   assert.deepEqual(Array.from(calls.at(-1).ids), [ids[2]]);
-  click('Control IDs');
-  click('E3 · 2');
-  click('L2 · 3');
+  click('Controls');
+  click('E3 2');
+  click('L2 3');
   const before = JSON.stringify(route.scope);
   click('5.1.1');
   assert.equal(calls.at(-1).view, 'explore');
   assert.deepEqual(Array.from(calls.at(-1).ids), ids.slice(0, 2));
   assert.equal(JSON.stringify(route.scope), before);
   click('Clear filters');
-  assert.equal(document.querySelector('.cmp-breakdown button').textContent, '4 mapped checks');
+  assert.equal(document.querySelector('.cmp-all').textContent, 'View all 4 checks');
 });
 
 test('C03 · export all controls while displaying the final page and keep the source URL', async t => {
-  const {document, click, w} = mount(t, {scope: {id: 'example', visible: ['example'], mode: 'controls'}});
+  const {document, click, w} = mount(t, {scope: {id: 'example', mode: 'controls'}});
   let blob;
   w.URL.createObjectURL = b => { blob = b; return 'blob:test'; };
   w.HTMLAnchorElement.prototype.click = () => {};
@@ -268,12 +273,12 @@ test('O08 · private and untrusted snapshots never fall back to an adjacent work
     const input = structuredClone(data);
     input.reportExtras = {schemaVersion:'1.0',run:{includeReportSources},sources:[{rows:[['data']]}]};
     const {document} = mount(t,{data:input});
-    assert.equal(document.querySelector('.cmp-workbook a'),null);
+    assert.equal(document.querySelector('a[download]'),null);
   }
 });
 
 test('C05 · CMMC practice handoff, level summaries, available SCF objectives and safe workbook link', t => {
-  const scope = {id: 'cmmc', visible: ['cmmc'], mode: 'handoff'};
+  const scope = {id: 'cmmc', mode: 'handoff'};
   const {document, click, calls} = mount(t, {scope});
   const first = data.cmmcHandoff.Practices[0];
   for (const name of ['practiceId','classification','reason','controlName']) assert.ok(document.body.textContent.includes(first[name]));
@@ -281,14 +286,14 @@ test('C05 · CMMC practice handoff, level summaries, available SCF objectives an
   assert.equal(document.querySelectorAll('.cmp-levels .card').length, 3);
   click('2 checks in this run');
   assert.deepEqual(Array.from(calls.at(-1).ids), [model.findings[0].instanceId, model.findings[2].instanceId]);
-  assert.equal(document.querySelector('.cmp-workbook a').getAttribute('href'), './Example%20Report.xlsx');
+  assert.equal(document.querySelector('.cmp-top a').getAttribute('href'), './Example%20Report.xlsx');
   assert.match(document.body.textContent, /Verification worksheet/);
   const input = structuredClone(data);
   input.cmmcHandoff = null;
   input.xlsxFileName = '../other.xlsx';
   input.findings[0].scf = {assessmentObjectives: [{aoId: 'SYN-01', text: 'Verify sample control'}]};
   const missing = mount(t, {scope, data: input});
-  assert.equal(missing.document.querySelector('.cmp-workbook a'), null);
+  assert.equal(missing.document.querySelector('a[download]'), null);
   assert.match(missing.document.body.textContent, /handoff information is unavailable/);
   assert.match(mount(t, {data: input, finding: 0}).document.body.textContent, /SYN-01 Verify sample control/);
 });

@@ -102,6 +102,28 @@ function Add-AssessmentDecisions {
     }
 }
 
+function Get-ResultStatusLabel {
+    <#
+    .SYNOPSIS
+        Names a result for the workbook, separating 'Not collected' from 'Unknown'.
+    .DESCRIPTION
+        An Unknown check is one whose data could not be read, unless the collector
+        recorded how it obtained the data (CollectionMethod Direct, Derived or
+        Inferred) and still could not settle the answer. Only the label changes:
+        CSV, JSON, baselines and decisions keep the recorded status. Keep in step
+        with outcome() in assets/report/candidate/Model.jsx.
+    .PARAMETER Row
+        A collector row with a Status and, when recorded, a CollectionMethod.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][object]$Row)
+    if ($Row.Status -ne 'Unknown') { return [string]$Row.Status }
+    $method = if ($Row.PSObject.Properties['CollectionMethod']) { [string]$Row.CollectionMethod } else { '' }
+    if ($method -in @('Direct', 'Derived', 'Inferred')) { return 'Unknown' }
+    return 'Not collected'
+}
+
 function Get-AssessmentCollectionState {
     <# .SYNOPSIS
         Summarizes collector completion separately from observed check scores.

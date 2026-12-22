@@ -327,10 +327,12 @@ Describe 'Get-EntAppSecurityConfig - sign-in activity from the usage report (#10
         function Get-MgContext { return @{ TenantId = 'test-tenant-id' } }
         Mock Import-Module { }
 
-        # Three apps hold a Tier 0 permission and a client secret:
+        # These apps hold a Tier 0 permission and a client secret:
         #   active-app  - signed in yesterday
         #   stale-app   - last signed in 200 days ago
+        #   recent-app  - last signed in 33 days ago, inside the 90-day window (#1282)
         #   silent-app  - absent from the report (no recorded sign-in)
+        #   ms-app      - Microsoft first-party, last signed in 2022 (#1283)
         Mock Invoke-MgGraphRequest {
             param($Method, $Uri)
             switch -Wildcard ($Uri) {
@@ -347,12 +349,16 @@ Describe 'Get-EntAppSecurityConfig - sign-in activity from the usage report (#10
                         @{ principalId = 'sp-active'; appRoleId = 'role-tier0'; resourceId = 'graph-sp-id' }
                         @{ principalId = 'sp-stale';  appRoleId = 'role-tier0'; resourceId = 'graph-sp-id' }
                         @{ principalId = 'sp-silent'; appRoleId = 'role-tier0'; resourceId = 'graph-sp-id' }
+                        @{ principalId = 'sp-recent'; appRoleId = 'role-tier0'; resourceId = 'graph-sp-id' }
+                        @{ principalId = 'sp-ms';     appRoleId = 'role-tier0'; resourceId = 'graph-sp-id' }
                     ) }
                 }
                 '*/reports/servicePrincipalSignInActivities*' {
                     return @{ value = @(
                         @{ appId = 'active-app'; lastSignInActivity = @{ lastSignInDateTime = (Get-Date).AddDays(-1).ToString('o') } }
                         @{ appId = 'stale-app';  lastSignInActivity = @{ lastSignInDateTime = (Get-Date).AddDays(-200).ToString('o') } }
+                        @{ appId = 'recent-app'; lastSignInActivity = @{ lastSignInDateTime = (Get-Date).AddDays(-33).ToString('o') } }
+                        @{ appId = 'ms-app';     lastSignInActivity = @{ lastSignInDateTime = '2022-03-01T12:00:00Z' } }
                     ) }
                 }
                 '*/servicePrincipals`?*' {
@@ -361,6 +367,8 @@ Describe 'Get-EntAppSecurityConfig - sign-in activity from the usage report (#10
                         @{ id = 'sp-active'; appId = 'active-app'; displayName = 'Active App'; appOwnerOrganizationId = 'tenant-id-001'; servicePrincipalType = 'Application'; accountEnabled = $true; keyCredentials = @(); passwordCredentials = $secret }
                         @{ id = 'sp-stale';  appId = 'stale-app';  displayName = 'Stale App';  appOwnerOrganizationId = 'tenant-id-001'; servicePrincipalType = 'Application'; accountEnabled = $true; keyCredentials = @(); passwordCredentials = $secret }
                         @{ id = 'sp-silent'; appId = 'silent-app'; displayName = 'Silent App'; appOwnerOrganizationId = 'tenant-id-001'; servicePrincipalType = 'Application'; accountEnabled = $true; keyCredentials = @(); passwordCredentials = $secret }
+                        @{ id = 'sp-recent'; appId = 'recent-app'; displayName = 'Recent App'; appOwnerOrganizationId = 'tenant-id-001'; servicePrincipalType = 'Application'; accountEnabled = $true; keyCredentials = @(); passwordCredentials = $secret }
+                        @{ id = 'sp-ms'; appId = 'ms-app'; displayName = 'Microsoft Old App'; appOwnerOrganizationId = 'f8cdef31-a31e-4b4a-93e4-5f571e91255a'; servicePrincipalType = 'Application'; accountEnabled = $true; keyCredentials = @(); passwordCredentials = $secret }
                     ) }
                 }
                 '*/policies/defaultAppManagementPolicy' { return @{ isEnabled = $false } }
@@ -376,13 +384,25 @@ Describe 'Get-EntAppSecurityConfig - sign-in activity from the usage report (#10
         $check = $settings | Where-Object { $_.Setting -eq 'Inactive Apps with Credentials' }
         $check.Status | Should -Be 'Fail'
         $check.CurrentValue | Should -Match '^2 app'
+        $check.CurrentValue | Should -Match 'Stale App \(last sign-in \d{4}-\d{2}-\d{2}\); Silent App \(no recorded sign-in\)'
     }
 
-    It 'should warn only about the Tier 0 app with no recorded sign-in' {
+    It 'should keep Microsoft first-party apps out of <Setting> and list them in the evidence (#1283)' -ForEach @(
+        @{ Setting = 'Inactive Apps with Credentials' }
+        @{ Setting = 'Tier 0 Apps with No Sign-In Activity' }
+    ) {
+        $check = $settings | Where-Object { $_.Setting -eq $Setting }
+        $check.CurrentValue | Should -Not -Match 'Microsoft Old App'
+        $check.CurrentValue | Should -Match '1 inactive Microsoft first-party app'
+        $check.Evidence.Count | Should -Be 2
+        $check.Evidence.MicrosoftFirstParty | Should -Be 'Microsoft Old App (last sign-in 2022-03-01)'
+    }
+
+    It 'should warn about Tier 0 apps with no sign-in for 90 days (#1282)' {
         $check = $settings | Where-Object { $_.Setting -eq 'Tier 0 Apps with No Sign-In Activity' }
         $check.Status | Should -Be 'Warning'
-        $check.CurrentValue | Should -Match 'Silent App'
-        $check.CurrentValue | Should -Not -Match 'Active App|Stale App'
+        $check.CurrentValue | Should -Match 'Stale App \(last sign-in \d{4}-\d{2}-\d{2}\); Silent App \(no recorded sign-in\)'
+        $check.CurrentValue | Should -Not -Match 'Active App|Recent App'
     }
 
     It 'should read sign-in activity once, not per app' {

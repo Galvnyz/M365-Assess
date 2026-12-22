@@ -18,7 +18,7 @@ function PlanGroup({group, rows, plan, copyText, navigate, selected, select, mov
         <span className="plan-meta">
           {!board && timing.length > 0 && <b>{timing.join(' / ')}</b>}
           {single ? <>
-            <span>{single.actionable ? ReportPlan.action(single) : single.status}</span>
+            <span>{single.actionable ? ReportPlan.action(single) : ReportModel.resultLabel(single)}</span>
             <b data-severity={single.severity}>{single.severity || 'Unrated'} severity</b>
             {single.effort && <span>{single.effort} effort</span>}
           </> : <b>{briefCheckCount(rows.length)}</b>}
@@ -42,7 +42,7 @@ function PlanGroup({group, rows, plan, copyText, navigate, selected, select, mov
           <div className="flex">
             {!single && <input type="checkbox" checked={selected.has(id)} aria-label={'Select instance ' + id} onChange={e => select([id],e.target.checked)}/>}
             <strong>{row.checkId}</strong>
-            <span>{[row.status, !single && row.severity, !single && row.effort && row.effort + ' effort'].filter(Boolean).join(' · ')}</span>
+            <span>{[ReportModel.resultLabel(row), !single && row.severity, !single && row.effort && row.effort + ' effort'].filter(Boolean).join(' · ')}</span>
           </div>
           {!single && <strong>{row.setting}</strong>}
           {row.actionable && <p>{row.remediation || 'Review this check against the recommended configuration.'}</p>}

@@ -6,6 +6,12 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ### Added
 
+- **"Not collected" instead of "Unknown".** When a check has no result because its
+  data could not be read, the report and workbook now say **Not collected**, and
+  the report shows the reason and the access needed. **Unknown** is left for checks
+  whose data was read but did not settle the answer. CSV and JSON files, baselines
+  and the assessment gate still record `Unknown`.
+
 - **How to use the report, inside the report.** Select **How to use** in the header
   for five steps to work through a first read, what each page is for and what each
   result status means. It lists the pages in your report and names what the others need.
@@ -65,8 +71,12 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ### Changed
 
-- **Top priority opens the Briefing.** The top priority and **Where to start** now
-  come first. The check counts, pass rates and **What was collected** follow them.
+- **Clearer Compliance page.** The page now has two tabs. **By framework** keeps
+  the framework picker, pass rate, profiles and workbook together above one table
+  of families or controls. **Compare frameworks** lists every framework at once:
+  tick the ones you want and choose **Selected** to see only those. The **Manage
+  comparison** panel is gone. Family codes now say what they are, such as
+  **Section 5**, so they no longer read like counts.
 - **Clearer account review filters.** The loose row of filter buttons on the
   Inventory page is gone. Every count now sits in one of three rows, **Last
   sign-in**, **Access** and **Clean-up**, with aligned tiles that filter the table.
@@ -84,6 +94,8 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
   opens exposures, email authentication and potential signs that ranked lower.
   Email authentication no longer has a reserved second or third place and ranks
   by severity too. The downloadable executive brief names the same topics.
+  **Top priority** and this list open the page. The check counts, pass rates and
+  **What was collected** follow them.
 
 ### Fixed
 
@@ -95,6 +107,12 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
   Authentication Administrator. When neither source settles the question, both checks
   report Unknown and say where to confirm it. A partner's own tenant is no longer
   scored on its access to customers. Reported by @rp-cloud.
+- **Inactive app checks use one 90-day rule and name the apps (#1282, #1283).**
+  `ENTRA-ENTAPP-019` flagged only Tier 0 apps with no recorded sign-in, so one last
+  used 97 days ago passed as "recent". It now warns after 90 days without a sign-in,
+  like `ENTRA-ENTAPP-002`. Both list app names with last sign-in dates. Microsoft's own apps
+  no longer count, because a tenant can't remove their credentials; they stay in the
+  evidence. Reported by @rp-cloud.
 - **Failed Exchange reads no longer look like empty results.** Group Inventory
   could list no Microsoft 365 groups in a tenant that has them, with the collector
   marked Complete and nothing in the log. It now uses a read that succeeds where

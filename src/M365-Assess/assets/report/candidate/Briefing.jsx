@@ -184,8 +184,7 @@ function BriefWork({selected, lane, openFinding}) {
 
 function AssessmentSnapshot({model, stats, inspect, show, navigate}) {
   const {total, counts, scored, observed, readiness, unassessed, other} = model.totals;
-  const reasons = [['Unknown','unknown'],['Skipped','skipped'],['NotLicensed','not licensed'],['NotApplicable','not applicable']]
-    .filter(([key]) => counts[key]).map(([key, label]) => counts[key] + ' ' + label);
+  const reasons = ReportModel.unassessedReasons(model.totals);
   return <section className="brief-snapshot" aria-label="Assessment overview">
     <div className="brief-heading">
       <h2>Assessment overview</h2>

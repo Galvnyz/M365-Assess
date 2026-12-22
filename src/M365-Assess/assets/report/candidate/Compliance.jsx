@@ -58,6 +58,14 @@ const ReportCompliance = (() => {
     return own(prefixes, def.groupBy)?.exec(code)?.[1] || '';
   }
 
+  // Name a family by what its key is in the standard: "Section 5", not a bare "5".
+  function familyCode(def, key) {
+    if (!key) return '';
+    if (def.groupBy === 'hipaa-section') return '§164.' + key;
+    const kind = typeof def.groupLabel === 'string' && def.groupLabel || 'section';
+    return /^\d/.test(key) ? kind[0].toUpperCase() + kind.slice(1) + ' ' + key : key;
+  }
+
   // Honor the explicit tags only. A multi-selection includes any selected tag.
   // E5 only excludes all E3-compatible findings. See docs/reference/LEVELS.md.
   function tags(id, list) {
@@ -161,7 +169,7 @@ const ReportCompliance = (() => {
     return scope.matches.flatMap(({row, codes, profiles}) => codes.map(code => ({
       Framework: def.id, ControlId: code, Family: family(def, code),
       Profiles: profiles.join('; '), CheckId: row.checkId, InstanceId: row.instanceId,
-      Setting: row.setting, Status: row.status, SelectedProfiles: selected.join('; '),
+      Setting: row.setting, Status: row.outcome === 'NotCollected' ? ReportModel.resultLabel(row) : row.status, SelectedProfiles: selected.join('; '),
       View: mode, Search: query,
     })));
   }
@@ -197,24 +205,34 @@ const ReportCompliance = (() => {
       setTimeout(() => URL.revokeObjectURL(url), 30000);
     }
   }
+  // The live report opens its embedded copy. A moved file links to the one beside it.
+  function workbook(data, open) {
+    if (open) return {open};
+    const file = data.xlsxFileName;
+    const {privateRun, blocked} = ReportDelivery.boundary({data});
+    return !privateRun && !blocked && typeof file === 'string' && /^[^<>:"/\\|?*\x00-\x1f]+\.xlsx$/i.test(file) ? {file} : null;
+  }
   function explore(navigate, rows, label, framework, control) {
     const focus = framework ? {framework, ...(control ? {control} : {})} : undefined;
     navigate('explore', {ids: rows.map(row => row.instanceId), title: label, label, focus});
   }
   return {catalog, project, mappingRows, related, attackParents, memberships, controls, profiles,
-    family, csv, download, explore, controlPreview};
+    family, familyCode, csv, download, workbook, explore, controlPreview};
 })();
 
+function ComplianceWorkbookButton({workbook}) {
+  if (!workbook) return null;
+  return workbook.open ? <button className="btn" onClick={workbook.open}>Original workbook</button>
+    : <a className="btn" download={workbook.file} href={'./' + encodeURIComponent(workbook.file)}>Original workbook</a>;
+}
+
 function ComplianceWorkbook({data, row, onWorkbook}) {
-  const file = data.xlsxFileName;
-  const {privateRun,blocked} = ReportDelivery.boundary({data});
-  const valid = !privateRun && !blocked && typeof file === 'string' && /^[^<>:"/\\|?*\x00-\x1f]+\.xlsx$/i.test(file);
+  const workbook = ReportCompliance.workbook(data, onWorkbook);
   const objectives = row?.scf?.assessmentObjectives;
   const base = row?.checkId?.replace(/\.\d+$/, '');
   return <div className="cmp-workbook">
-    {onWorkbook ? <button className="btn" onClick={onWorkbook}>Original workbook</button>
-      : valid && <a className="btn" download={file} href={'./' + encodeURIComponent(file)}>Original workbook</a>}
-    <small className="muted">{valid || onWorkbook
+    <ComplianceWorkbookButton workbook={workbook}/>
+    <small className="muted">{workbook
       ? <>See the <strong>Verification</strong> worksheet for SCF objectives when available{base && <> · {base}</>}.</>
       : 'No companion workbook was linked to this report.'}</small>
     {Array.isArray(objectives) && objectives.length > 0 && <details>
@@ -224,12 +242,15 @@ function ComplianceWorkbook({data, row, onWorkbook}) {
   </div>;
 }
 
-function ComplianceSource({def}) {
+function ComplianceAbout({def, workbook}) {
   return <details className="cmp-about">
-    <summary>About this framework</summary>
+    <summary>About this framework and its pass rate</summary>
     <p><strong>{def.full || def.id}</strong> · {def.id}</p>
     {def.desc && <p>{def.desc}</p>}
     {def.unlisted && <p>The report includes this mapping without a framework definition.</p>}
+    <p>The pass rate counts each pass, failure or warning once. Checks to review are left out of it. A check can appear on several rows when it maps to more than one control.</p>
+    <p>{workbook ? <>The original workbook’s <strong>Verification</strong> worksheet lists SCF objectives when available.</>
+      : 'No companion workbook was linked to this report.'}</p>
     {/^https?:\/\/\S+$/i.test(def.url) && <p>
       <a href={def.url} target="_blank" rel="noopener noreferrer">Open published standard ↗</a>
     </p>}
@@ -238,90 +259,109 @@ function ComplianceSource({def}) {
 
 function ComplianceDistribution({stats}) {
   return <span className="cmp-bar" aria-hidden="true">
-    {Object.entries(stats.counts).map(([status, count]) => count > 0 &&
-      <span key={status} data-tone={status} style={{flex: count}}/>)}
+    {Object.entries(stats.outcomes).map(([status, count]) => count > 0 &&
+      <span key={status} data-tone={status} title={count + ' ' + ReportModel.statusLabel(status)} style={{flex: count}}/>)}
   </span>;
 }
 
 function ComplianceRate({stats}) {
   const {percent, numerator, denominator} = stats.observed;
   return <span className="cmp-rate">
-    <strong>{denominator ? percent + '%' : 'Unavailable'}</strong>
+    <strong>{denominator ? percent + '%' : '—'}</strong>
     <small className="muted">{denominator ? numerator + ' of ' + denominator + ' passed' : 'No scored checks'}</small>
   </span>;
 }
 
-function ComplianceSummary({scope, navigate}) {
-  const {def, rows, stats, mappingCount} = scope;
+function ComplianceHead({name, pick}) {
+  return <div className={'cmp-grid cmp-head' + (pick ? ' cmp-pickable' : '')} aria-hidden="true">
+    {pick && <span/>}<span>{name}</span><span>Checks</span><span>Failed</span><span>To review</span><span>Pass rate</span>
+  </div>;
+}
+
+// Families, controls and frameworks share one row, so the two tabs read the same way.
+function ComplianceRow({name, heading, note, stats, open, browse, pick}) {
+  return <div className={'cmp-grid' + (pick ? ' cmp-pickable' : '')} data-picked={pick?.checked || undefined}>
+    {pick && <label className="cmp-tick"><input type="checkbox" checked={pick.checked} onChange={pick.toggle}
+      aria-label={'Select ' + heading}/></label>}
+    <button className="cmp-link cmp-name" onClick={open}>
+      <span>{name}</span>{note && <small className="muted">{note}</small>}
+    </button>
+    {[['', stats.total, 'checks'], ['Fail', stats.counts.Fail, 'failed'], ['Review', stats.counts.Review, 'to review']]
+      .map(([status, count, unit]) => <button key={unit} className="cmp-link cmp-count" disabled={!count}
+        aria-label={heading + ' · ' + count + ' ' + unit} onClick={() => browse(status)}>
+        {count}<span className="cmp-narrow"> {unit}</span>
+      </button>)}
+    <div className="cmp-chart"><ComplianceDistribution stats={stats}/><ComplianceRate stats={stats}/></div>
+  </div>;
+}
+
+function ComplianceSummary({scope, navigate, children, actions}) {
+  const {def, rows, stats} = scope;
   const label = def.full || def.id;
-  return <>
-    <div className="card cmp-summary">
+  const browse = status => ReportCompliance.explore(navigate, status ? rows.filter(row => row.outcome === status) : rows,
+    label + (status ? ' · ' + ReportModel.statusLabel(status) : ''), def.id);
+  return <div className="card cmp-overview">
+    {actions}
+    <div className="cmp-summary">
       <div>
-        <div className="eyebrow">Mapped pass rate</div>
+        <div className="eyebrow">Pass rate</div>
         <ComplianceRate stats={stats}/>
       </div>
       <div className="cmp-breakdown">
-        <div className="cmp-row">
-          <button className="cmp-link" disabled={!rows.length}
-            onClick={() => ReportCompliance.explore(navigate, rows, label, def.id)}>
-            {rows.length} mapped {rows.length === 1 ? 'check' : 'checks'}
-          </button>
-          <span className="muted" aria-live="polite">{mappingCount} mapping {mappingCount === 1 ? 'row' : 'rows'}</span>
-          <button className="cmp-link" disabled={!rows.length}
-            onClick={() => ReportCompliance.download(ReportCompliance.mappingRows(scope), 'Assessment-Mappings.csv')}>
-            Export mappings
-          </button>
-        </div>
         <ComplianceDistribution stats={stats}/>
-        <div className="cmp-row">
-          {Object.entries(stats.counts).map(([status, count]) => count > 0 &&
-            <button key={status} className="cmp-link" onClick={() => ReportCompliance.explore(navigate,
-              rows.filter(row => row.status === status), label + ' · ' + ReportModel.statusLabel(status), def.id)}>
+        <div className="cmp-legend">
+          {Object.entries(stats.outcomes).map(([status, count]) => count > 0 &&
+            <button key={status} className="cmp-link" onClick={() => browse(status)}>
               <span className="cmp-dot" data-tone={status}/>{count} {ReportModel.statusLabel(status)}
             </button>)}
+          <button className="cmp-link cmp-all" disabled={!rows.length} onClick={() => browse()}>
+            View all {rows.length} {rows.length === 1 ? 'check' : 'checks'}
+          </button>
         </div>
       </div>
     </div>
-    <p className="cmp-hint muted">The pass rate counts each pass, failure or warning once. A check can appear on several rows when it maps to multiple controls.</p>
-    <ComplianceSource def={def}/>
-  </>;
+    {children}
+  </div>;
+}
+
+function ComplianceProfiles({totals, selected, update}) {
+  return <div className="cmp-profiles" role="group" aria-label="Profiles">
+    <div>
+      <h3>Profiles</h3>
+      <small className="muted">{selected.length ? 'Checks in any selected profile' : 'All profiles'}</small>
+    </div>
+    <div className="cmp-tiles">
+      {[...totals].map(([key, count]) => <button key={key} className="cmp-tile" disabled={!count}
+        aria-pressed={selected.includes(key)} onClick={() =>
+          update({selected: selected.includes(key) ? selected.filter(k => k !== key) : [...selected, key]})}>
+        <span>{key}</span>{' '}<strong>{count}</strong>
+      </button>)}
+    </div>
+  </div>;
 }
 
 function ComplianceTable({scope, navigate, page, update}) {
   const perPage = 24;
   const total = Math.ceil(scope.buckets.length / perPage);
   const index = Math.max(0, Math.min(total - 1, page || 0));
-  const title = scope.mode === 'controls' ? 'Control ID' : 'Family';
+  const {def, mode} = scope;
   if (!scope.buckets.length) return <p className="card" role="status">
     {scope.query || scope.selected.length ? 'No mappings match the current filters.' : 'No checks map to this framework in the report.'}
   </p>;
   return <>
     <div className="card cmp-list">
-      <div className="cmp-grid cmp-head" aria-hidden="true">
-        <span>{title}</span><span>Checks</span><span>Failed</span><span>Review</span><span>Pass rate</span>
-      </div>
+      <ComplianceHead name={mode === 'controls' ? 'Control' : 'Family'}/>
       {scope.buckets.slice(index * perPage, (index + 1) * perPage).map(({key, label, rows, stats}) => {
-        const heading = key && key !== label ? label + ' · ' + key : label;
+        // A bare section number under a name reads like a count, so say what it is.
+        const code = mode === 'controls' ? '' : ReportCompliance.familyCode(def, key);
+        const name = code && key === label ? code : label;
+        const note = code && key !== label ? code : '';
+        const heading = note ? label + ' · ' + note : name;
         const browse = status => ReportCompliance.explore(navigate,
-          status ? rows.filter(row => row.status === status) : rows,
-          [scope.def.full || scope.def.id, heading, status].filter(Boolean).join(' · '), scope.def.id,
-          scope.mode === 'controls' ? key : undefined);
-        return <div className="cmp-grid" key={key}>
-          <button className="cmp-link cmp-name" onClick={() => browse()}>
-            {label}{key && key !== label && <small className="muted">{key}</small>}
-          </button>
-          <button className="cmp-link" aria-label={heading + ' · ' + rows.length + ' checks'}
-            onClick={() => browse()}>{rows.length}<span className="cmp-narrow"> checks</span></button>
-          {['Fail','Review'].map(status => {
-            const count = stats.counts[status];
-            const name = status === 'Fail' ? 'failed' : 'to review';
-            return <button key={status} className="cmp-link" disabled={!count}
-              aria-label={heading + ' · ' + count + ' ' + name} onClick={() => browse(status)}>
-              {count}<span className="cmp-narrow"> {name}</span>
-            </button>;
-          })}
-          <div className="cmp-chart"><ComplianceDistribution stats={stats}/><ComplianceRate stats={stats}/></div>
-        </div>;
+          status ? rows.filter(row => row.outcome === status) : rows,
+          [def.full || def.id, heading, status && ReportModel.statusLabel(status)].filter(Boolean).join(' · '), def.id,
+          mode === 'controls' ? key : undefined);
+        return <ComplianceRow key={key} {...{name, heading, note, stats, browse}} open={() => browse()}/>;
       })}
     </div>
     {total > 1 && <div className="cmp-row">
@@ -332,60 +372,50 @@ function ComplianceTable({scope, navigate, page, update}) {
   </>;
 }
 
-function ComplianceComparison({index, visible, focus, add, remove, navigate}) {
-  const [sort, setSort] = React.useState('rate');
-  const [adding, setAdding] = React.useState(false);
-  const entries = visible.map(id => ({id, label: index.defs.get(id).full || id, stats: index.summary(id)}));
-  entries.sort((a, b) => {
-    if (sort === 'name') return a.label.localeCompare(b.label);
-    if (sort === 'gaps') return b.stats.counts.Fail - a.stats.counts.Fail;
-    if (sort === 'count') return b.stats.total - a.stats.total;
-    return (b.stats.observed.percent ?? -1) - (a.stats.observed.percent ?? -1);
-  });
-  const available = [...index.defs].filter(([key]) => !visible.includes(key));
+function ComplianceSegments({label, items, value, choose}) {
+  return <div className="cmp-segments" role="group" aria-label={label}>
+    {items.map(([key, name, count]) => <button key={key} aria-pressed={value === key}
+      disabled={count === 0} onClick={() => choose(key)}>
+      {name}{count != null && <strong> {count}</strong>}
+    </button>)}
+  </div>;
+}
+
+// Every framework is listed, so there is no comparison to set up first. Ticking
+// rows only narrows the table to the ones the reader wants side by side.
+function ComplianceComparison({index, picked, only, sort, focus, update, navigate}) {
+  const rates = entry => entry.stats.observed.percent ?? -1;
+  const all = [...index.defs].map(([id, def]) => ({id, label: def.full || id, stats: index.summary(id)}));
+  const narrowed = only && picked.length > 0;
+  const entries = narrowed ? all.filter(entry => picked.includes(entry.id)) : all;
+  entries.sort((a, b) => (sort === 'name' ? 0
+    : sort === 'gaps' ? b.stats.counts.Fail - a.stats.counts.Fail
+      : sort === 'count' ? b.stats.total - a.stats.total
+        : sort === 'lowest' ? !a.stats.observed.denominator - !b.stats.observed.denominator || rates(a) - rates(b)
+          : rates(b) - rates(a)) || a.label.localeCompare(b.label));
   return <>
-    <div className="cmp-row">
-      <h2>Compare frameworks</h2>
-      <label>Sort by <select value={sort} onChange={e => setSort(e.target.value)}>
-        <option value="rate">Pass rate</option><option value="gaps">Failed checks</option>
-        <option value="count">Mapped checks</option><option value="name">Name</option>
+    <p className="muted">Every framework in this report, across all profiles. Tick the ones to see side by side, then choose Selected. Each covers different checks, so pass rates do not measure equal risk.</p>
+    <div className="cmp-row cmp-toolbar">
+      <ComplianceSegments label="Frameworks shown" value={narrowed ? 'selected' : 'all'}
+        items={[['all', 'All frameworks', all.length], ['selected', 'Selected', picked.length]]}
+        choose={key => update({only: key === 'selected'})}/>
+      {picked.length > 0 && <button className="cmp-link" onClick={() => update({picked: [], only: false})}>Clear selection</button>}
+      <label className="cmp-sort">Sort by <select value={sort} onChange={e => update({sort: e.target.value})}>
+        <option value="rate">Highest pass rate</option><option value="lowest">Lowest pass rate</option>
+        <option value="gaps">Most failed checks</option><option value="count">Most checks</option><option value="name">Name</option>
       </select></label>
     </div>
-    <p className="muted">Comparison includes all profiles. Each standard covers a different set of checks. Pass rates do not measure equivalent risk.</p>
-    {!entries.length && <p role="status">No frameworks in the comparison. Add one to start comparing.</p>}
-    {entries.length > 0 && <div className="card cmp-list">
-      {entries.map(({id, label, stats}) => <div key={id} className="cmp-compare">
-        <button className="cmp-link cmp-name" onClick={() => focus(id)}>{label}</button>
-        <div className="cmp-chart">
-          <span className="cmp-bar" aria-hidden="true">
-            <span data-tone="Pass" style={{width: (stats.observed.percent ?? 0) + '%'}}/>
-          </span>
-          <ComplianceRate stats={stats}/>
-        </div>
-        <button className="cmp-link" disabled={!stats.total} onClick={() =>
-          ReportCompliance.explore(navigate, index.mappings(id).entries.map(entry => entry.row), label, id)}>
-          {stats.total} checks
-        </button>
-        <button className="cmp-link" disabled={!stats.counts.Fail} onClick={() =>
-          ReportCompliance.explore(navigate, index.mappings(id).entries.filter(entry => entry.row.status === 'Fail')
-            .map(entry => entry.row), label + ' · Fail', id)}>
-          {stats.counts.Fail} failed
-        </button>
-        <button className="cmp-link" aria-label={'Remove ' + label} onClick={() => remove(id)}>Remove</button>
-      </div>)}
-    </div>}
-    {available.length > 0 && (adding || !entries.length
-      ? <div className="card cmp-add" role="group" aria-label="Add frameworks to the comparison">
-        <div className="cmp-row">
-          <strong>Add frameworks</strong>
-          {entries.length > 0 && <button className="cmp-link" onClick={() => setAdding(false)}>Done</button>}
-        </div>
-        <div className="cmp-picker">
-          {available.map(([key, item]) => <button key={key} className="cmp-link"
-            aria-label={'Add ' + (item.full || key)} onClick={() => add(key)}>+ {item.full || key}</button>)}
-        </div>
-      </div>
-      : <button className="btn cmp-add-open" onClick={() => setAdding(true)}>+ Add framework</button>)}
+    <div className="card cmp-list">
+      <ComplianceHead name="Framework" pick/>
+      {entries.map(({id, label, stats}) => {
+        const checked = picked.includes(id);
+        const next = checked ? picked.filter(key => key !== id) : [...picked, id];
+        return <ComplianceRow key={id} {...{stats}} name={label} heading={label} open={() => focus(id)}
+          pick={{checked, toggle: () => update({picked: next, only: only && next.length > 0})}}
+          browse={status => ReportCompliance.explore(navigate, index.mappings(id).entries.map(entry => entry.row)
+            .filter(row => !status || row.outcome === status), label + (status ? ' · ' + ReportModel.statusLabel(status) : ''), id)}/>;
+      })}
+    </div>
   </>;
 }
 
@@ -446,97 +476,63 @@ function CompliancePage({model, route, navigate, onWorkbook}) {
   const index = ReportCompliance.catalog(model);
   const {defs, initial} = index;
   const scope = route.scope || {};
-  const ids = [...defs.keys()];
-  const visible = Array.isArray(scope.visible) ? ids.filter(id => scope.visible.includes(id)) : [initial].filter(Boolean);
-  const id = visible.includes(scope.id) ? scope.id : visible[0];
-  const mode = scope.mode || 'families';
+  const id = defs.has(scope.id) ? scope.id : initial;
+  const def = defs.get(id);
+  const compare = scope.mode === 'compare';
+  const mode = scope.mode === 'controls' || (scope.mode === 'handoff' && id === 'cmmc') ? scope.mode : 'families';
+  const handoff = mode === 'handoff';
   const selected = scope.selected || [];
   const query = scope.query || '';
+  const picked = [].concat(scope.picked || []).filter(key => defs.has(key));
   const update = patch => navigate('compliance', {scope: {...scope, page: 0, ...patch}}, true);
-  const resetView = {selected: [], query: '', mode: 'families'};
-  const compare = mode === 'compare';
-  const include = value => visible.includes(value) ? visible : [...visible, value];
-  // Opening a framework from the comparison drills into its families.
-  const focus = value => update({...resetView, id: value, visible: include(value)});
-  // The Framework picker keeps the current tab; only the CMMC handoff is framework-specific.
-  const pick = value => update({selected: [], query: '', id: value, visible: include(value),
-    mode: mode === 'handoff' && value !== 'cmmc' ? 'families' : mode});
-  // Changing the comparison set never leaves the Compare frameworks tab.
-  const setVisible = next => update({visible: next, ...(next.includes(id) ? {}
-    : {...resetView, id: next[0], mode: compare ? 'compare' : 'families'})});
-  const add = value => setVisible(include(value));
-  const remove = value => setVisible(visible.filter(k => k !== value));
-  const handoff = mode === 'handoff' && id === 'cmmc';
-  const view = React.useMemo(() => id && !compare && !handoff
-    ? ReportCompliance.project(model, {id, selected, mode, query}) : null,
-    [model, id, scope.selected, mode, query, compare, handoff]);
-  const def = defs.get(id);
-  const tabs = [['families', 'By family'], ['controls', 'Control IDs'],
-    ['compare', 'Compare frameworks'], ...(id === 'cmmc' ? [['handoff', 'CMMC handoff']] : [])];
+  // Filters belong to one framework. The view, and any comparison, carry over.
+  const pick = value => update({id: value, selected: [], query: '', mode: value !== 'cmmc' && handoff ? 'families' : mode});
+  const focus = value => update({id: value, selected: [], query: '', mode: 'families'});
+  const project = !compare && id;
+  // The overview describes the framework and its profiles. The search narrows only the table and its export.
+  const overall = React.useMemo(() => project ? ReportCompliance.project(model, {id, selected}) : null,
+    [model, project, id, scope.selected]);
+  const view = React.useMemo(() => project && !handoff ? ReportCompliance.project(model, {id, selected, mode, query}) : null,
+    [model, project, id, scope.selected, mode, query, handoff]);
+  const workbook = ReportCompliance.workbook(model.data, onWorkbook);
+  const unit = mode === 'controls' ? ['control', 'controls'] : ['family', 'families'];
   return <section className="cmp" aria-label="Compliance">
-    <header className="cmp-row">
-      <div>
-        <h1>Compliance</h1>
-        <p className="muted">Review evidence mapped to each standard. Mappings support audit preparation and do not establish compliance.</p>
-      </div>
-      <ComplianceWorkbook data={model.data} onWorkbook={onWorkbook}/>
+    <header>
+      <h1>Compliance</h1>
+      <p className="muted">Review evidence mapped to each standard. Mappings support audit preparation and do not establish compliance.</p>
     </header>
-    {!ids.length ? <p className="card">This report contains no framework definitions or mappings.</p> : <>
-      <div className="cmp-row">
-        <label className="cmp-pick">Framework
-          <select onChange={e => pick(e.target.value)} value={id || ''}>
-            {!id && <option value="" disabled>Choose a framework</option>}
-            {[...defs].map(([key, item]) => <option key={key} value={key}>{item.full || key}</option>)}
-          </select>
-        </label>
-        <button className="btn" onClick={() => navigate('compliance', {scope: {}}, true)}>Reset</button>
-        <details className="cmp-manage">
-          <summary>Manage comparison · {visible.length} of {ids.length} selected</summary>
-          <div className="cmp-row">
-            <button className="btn" onClick={() => setVisible(ids)}>Select all</button>
-            <button className="btn" onClick={() => setVisible([])}>Clear selection</button>
-            <button className="btn" disabled={!id} onClick={() => update({mode: 'compare'})}>Compare selected</button>
-          </div>
-          <div className="cmp-picker">
-            {[...defs].map(([key, item]) => <label key={key}>
-              <input type="checkbox" checked={visible.includes(key)} onChange={e =>
-                e.target.checked ? setVisible([...visible, key]) : remove(key)}/>
-              {item.full || key}
-            </label>)}
-          </div>
-        </details>
+    {!defs.size ? <p className="card">This report contains no framework definitions or mappings.</p> : <>
+      <div className="tabs" role="group" aria-label="Compliance view">
+        <button aria-pressed={!compare} onClick={() => compare && update({mode: 'families'})}>By framework</button>
+        <button aria-pressed={compare} onClick={() => update({mode: 'compare'})}>Compare frameworks</button>
       </div>
-      {!def && !compare ? <p role="status">Choose a framework or reset to the default selection.</p> : <>
-        <div className="cmp-row cmp-tabs" role="group" aria-label="Compliance view">
-          {tabs.map(([key, name]) => <button key={key} className="cmp-link" aria-pressed={mode === key}
-            onClick={() => update({mode: key, query: ''})}>{name}</button>)}
-        </div>
-        {compare ? <ComplianceComparison {...{index, visible, focus, add, remove, navigate}}/>
-          : handoff ? <ComplianceHandoff {...{model, navigate}}/> : <>
-            {view.totals.size > 0 && <details className="cmp-about" open={selected.length > 0 || undefined}>
-              <summary>Profiles · {selected.length ? selected.join(', ') : 'All profiles'}</summary>
-              <p className="muted">Includes any selected profile. Counts show all checks with that designation. Profiles may overlap.</p>
-              <div className="cmp-row">
-                {[...view.totals].map(([key, count]) => <button key={key} className="btn" disabled={!count}
-                  aria-pressed={selected.includes(key)} onClick={() =>
-                    update({selected: selected.includes(key) ? selected.filter(k => k !== key) : [...selected, key]})}>
-                  {key} · {count}
-                </button>)}
-              </div>
-            </details>}
-            <div className="cmp-row">
-              <input type="search" value={query} placeholder={mode === 'controls' ? 'Find a control ID' : 'Find a family'}
-                aria-label="Filter mappings" onChange={e => update({query: e.target.value})}/>
-              {(selected.length > 0 || query) && <button className="cmp-link" onClick={() =>
-                update({selected: [], query: ''})}>Clear filters</button>}
-              {view.stats.counts.Fail > 0 && <button className="cmp-link" onClick={() =>
-                ReportCompliance.explore(navigate, view.rows.filter(row => row.status === 'Fail'), (def.full || id) + ' · Fail', id)}>
-                View gaps · {view.stats.counts.Fail} failed
-              </button>}
-            </div>
-            <ComplianceSummary scope={view} navigate={navigate}/>
-            <ComplianceTable scope={view} {...{navigate, page: scope.page, update}}/>
+      {compare ? <ComplianceComparison {...{index, picked, focus, update, navigate}} only={!!scope.only} sort={scope.sort || 'rate'}/> : <>
+        <ComplianceSummary scope={overall} navigate={navigate} actions={<div className="cmp-top">
+          <label className="cmp-pick">Framework
+            <select onChange={e => pick(e.target.value)} value={id}>
+              {[...defs].map(([key, item]) => <option key={key} value={key}>{item.full || key}</option>)}
+            </select>
+          </label>
+          <ComplianceWorkbookButton workbook={workbook}/>
+        </div>}>
+          {overall.totals.size > 0 && <ComplianceProfiles totals={overall.totals} {...{selected, update}}/>}
+          <ComplianceAbout def={def} workbook={workbook}/>
+        </ComplianceSummary>
+        <div className="cmp-row cmp-toolbar">
+          <ComplianceSegments label="Group results by" value={mode} choose={key => update({mode: key, query: ''})}
+            items={[['families', 'Families'], ['controls', 'Controls'], ...(id === 'cmmc' ? [['handoff', 'CMMC handoff']] : [])]}/>
+          {view && <>
+            <input type="search" value={query} placeholder={mode === 'controls' ? 'Find a control' : 'Find a family'}
+              aria-label="Filter mappings" onChange={e => update({query: e.target.value})}/>
+            {(selected.length > 0 || query) && <button className="cmp-link" onClick={() =>
+              update({selected: [], query: ''})}>Clear filters</button>}
+            <span className="muted cmp-tally" aria-live="polite">{view.buckets.length} {unit[+(view.buckets.length !== 1)]}</span>
+            <button className="btn" disabled={!view.rows.length} onClick={() =>
+              ReportCompliance.download(ReportCompliance.mappingRows(view), 'Assessment-Mappings.csv')}>Export mappings</button>
           </>}
+        </div>
+        {handoff ? <ComplianceHandoff {...{model, navigate}}/>
+          : <ComplianceTable scope={view} {...{navigate, page: scope.page, update}}/>}
       </>}
     </>}
   </section>;
@@ -574,7 +570,7 @@ function FindingMappings({model, row, navigate, onWorkbook, route, preferences})
       const parents = id === 'mitre-attack' && ReportCompliance.attackParents(codes);
       return <div className="cmp-reference" key={id}>
         <button className="cmp-link cmp-name" onClick={() =>
-          navigate('compliance', {scope: {id, visible: [id]}})}>{def?.full || id}</button>
+          navigate('compliance', {scope: {id}})}>{def?.full || id}</button>
         {profiles.length > 0 && <p>Profiles · {profiles.join(', ')}</p>}
         {!codes.length ? <small className="muted">Control ID unavailable</small>
           : parents?.length ? <>

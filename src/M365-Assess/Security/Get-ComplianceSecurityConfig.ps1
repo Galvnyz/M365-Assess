@@ -90,6 +90,7 @@ try {
             CurrentValue     = $dlp.Summary
             RecommendedValue = 'At least one DLP policy in enforcement mode'
             Status           = $dlp.Status
+            CollectionMethod = 'Derived'
             CheckId          = 'COMPLIANCE-DLP-001'
             EvidenceSource   = 'Get-DlpCompliancePolicy'
             Remediation      = 'In Microsoft Purview, review the policy rules and simulation results before turning on enforcement.'
@@ -104,6 +105,7 @@ try {
             CurrentValue     = "Teams coverage by enforcing policies: $($coverageLabels[$teams])"
             RecommendedValue = 'An enforcing policy includes Teams chats and channel messages'
             Status           = $teams
+            CollectionMethod = 'Derived'
             CheckId          = 'COMPLIANCE-DLP-002'
             EvidenceSource   = 'Get-DlpCompliancePolicy -DistributionDetail'
             Remediation      = 'Review the Teams chat and channel message locations in Purview. Validate the rules before enabling enforcement.'
@@ -120,6 +122,7 @@ try {
             CurrentValue     = "Enforcing policies: Exchange $($coverageLabels[$exchange]), SharePoint/OneDrive $($coverageLabels[$files])"
             RecommendedValue = 'Enforcing policies include Exchange and SharePoint or OneDrive'
             Status           = $coverageStatus
+            CollectionMethod = 'Derived'
             CheckId          = 'COMPLIANCE-DLP-003'
             EvidenceSource   = 'Get-DlpCompliancePolicy -DistributionDetail'
             Remediation      = 'Verify that enforcing DLP policies explicitly include Exchange email and SharePoint or OneDrive locations.'
@@ -239,6 +242,7 @@ elseif ($dlpReadOk) {
             CurrentValue     = $currentValue
             RecommendedValue = $copilotDlpRecommended
             Status           = $copilotDlpStatus
+            CollectionMethod = 'Derived'
             CheckId          = 'COPILOT-DLP-001'
             Remediation      = 'Microsoft Purview > Data loss prevention > Policies: create or edit a policy on the "Microsoft 365 Copilot and Copilot Chat" location, add a rule that blocks Copilot from processing content with your sensitive labels or information types, and turn the policy on (not simulation).'
             EvidenceSource   = 'Get-DlpCompliancePolicy; Get-DlpComplianceRule'
@@ -281,6 +285,7 @@ try {
             }
             RecommendedValue = 'At least one policy publishes sensitivity labels'
             Status           = $published
+            CollectionMethod = 'Derived'
             CheckId          = 'COMPLIANCE-LABELS-001'
             EvidenceSource   = 'Get-LabelPolicy'
             Remediation      = 'In Purview, publish sensitivity labels to the intended users with a label policy.'
@@ -323,6 +328,7 @@ try {
             CurrentValue     = if ($alertStatus -eq 'Unknown') { 'Could not verify alert policy state' } else { "$($enabledAlerts.Count) enabled (of $($alerts.Count) total)" }
             RecommendedValue = 'At least 1 enabled'
             Status           = $alertStatus
+            CollectionMethod = 'Derived'
             CheckId          = 'COMPLIANCE-ALERTPOLICY-001'
             Remediation      = 'Microsoft Purview > Alert policies > Review and enable default alert policies. Ensure high-severity policies for suspicious activity, malware, and privilege escalation are active.'
         }
@@ -361,6 +367,7 @@ try {
             CurrentValue     = $autoLabel.Summary
             RecommendedValue = 'At least one enforcing auto-labeling policy'
             Status           = $autoLabel.Status
+            CollectionMethod = 'Derived'
             CheckId          = 'COMPLIANCE-LABELS-002'
             EvidenceSource   = 'Get-AutoSensitivityLabelPolicy'
             Remediation      = 'In Purview, review the auto-labeling simulation results before enabling the policy.'

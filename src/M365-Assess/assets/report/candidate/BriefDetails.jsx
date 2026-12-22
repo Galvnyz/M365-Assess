@@ -50,7 +50,7 @@ function BriefScores({model, stats, inspect, navigate, route, showCard}) {
       {quick.length > 0 && <p>If {quick.length === 1 ? 'the quick win' : 'all ' + quick.length + ' quick wins'} passed, the pass rate would be {Math.round(100*(ratio.numerator+quick.length)/ratio.denominator)}%.</p>}
       {rows.length > 0 && <div className="flex">
         <button className="shell-link" onClick={() => inspect('Framework results',rows)}>View mapped checks</button>
-        <button className="shell-link" onClick={() => navigate('compliance',{scope:{id,visible:[id]}})}>Open framework</button>
+        <button className="shell-link" onClick={() => navigate('compliance',{scope:{id}})}>Open framework</button>
       </div>}
     </div>}
     {showCard('posture-score-card') && <SecureScorePanel scores={data.score || []}/>}
@@ -85,7 +85,7 @@ function BriefAreas({model, inspect, showCard}) {
   const domains = [...new Set(model.findings.map(r => r.domain))];
   const detail = (title, rows, tile) => {
     const stats = ReportModel.summarize(rows);
-    const unassessed = ['Unknown','Skipped','NotLicensed','NotApplicable'].filter(s => stats.counts[s]);
+    const unassessed = ReportModel.unassessedOutcomes.filter(s => stats.outcomes[s]);
     const worst = rows.filter(r => ['Fail','Warning'].includes(r.status))
       .sort((a,b) => (PT_SEV_RANK[a.severity] ?? 9) - (PT_SEV_RANK[b.severity] ?? 9))[0];
     return <section className="card" key={title}>
@@ -96,7 +96,7 @@ function BriefAreas({model, inspect, showCard}) {
       {tile?.incomplete.length > 0 && <p>Incomplete · {tile.incomplete.join(', ')}</p>}
       <p>{stats.counts.Pass} pass · {stats.counts.Fail} fail · {stats.counts.Warning} warning · {stats.counts.Review} review · {stats.counts.Info} info</p>
       {worst && <p>Highest gap severity · {worst.severity || 'Unrated'}</p>}
-      {unassessed.map(s => <button key={s} className="shell-link" onClick={() => inspect(title+' · '+ReportModel.statusLabel(s), rows.filter(r => r.status === s))}>{ReportModel.statusLabel(s)} ({stats.counts[s]})</button>)}
+      {unassessed.map(s => <button key={s} className="shell-link" onClick={() => inspect(title+' · '+ReportModel.statusLabel(s), rows.filter(r => r.outcome === s))}>{ReportModel.statusLabel(s)} ({stats.outcomes[s]})</button>)}
       {rows.length > 0 && <button className="shell-link" onClick={() => inspect(title, rows)}>Explore {briefCheckCount(rows.length)} <ShellIcon name="forward"/></button>}
     </section>;
   };
@@ -202,7 +202,7 @@ function Investigation({hunt, openFinding, navigate}) {
       const table = huntTable(samples);
       const flagged = row.status === 'Fail' || row.status === 'Warning';
       return <details key={row.instanceId} className="card hunt-card" open={row.status !== 'Pass'}>
-        <summary>{row.status} · {row.setting}</summary>
+        <summary>{ReportModel.resultLabel(row)} · {row.setting}</summary>
         <p className="hunt-lead">{huntHeadline(row, evidence, total)}</p>
         {flagged && row.rationale && <div className="hunt-part"><h3>Why it matters</h3><p>{row.rationale}</p></div>}
         {row.remediation && <div className="hunt-part"><h3>{flagged ? 'What to do' : 'Next step'}</h3><p>{row.remediation}</p></div>}
