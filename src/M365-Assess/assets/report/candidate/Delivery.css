@@ -1,11 +1,37 @@
-.delivery {display:grid;gap:1rem;min-width:0}
-.delivery h2,.delivery h3,.delivery p {margin:0}
-.delivery p {color:var(--sub)}
-.delivery h3 {font-size:1.02rem;border-top:1px solid var(--line);padding-top:.8rem}
-.delivery>button {justify-self:start}
-.delivery .flex {display:flex;gap:.6rem;flex-wrap:wrap}
-.delivery [role=alert] {color:var(--bad)}
-.delivery h2 {padding-right:2.4rem}
-.masthead:has(.delivery) {z-index:30}
-.private-warning {padding:.8rem;border-left:.25rem solid var(--warn);background:var(--soft);margin-bottom:1rem}
-.copy-label {color:var(--muted);font-size:.9rem;margin-bottom:1rem}
+.shell-dialog.wide { width: min(780px, 94vw) }
+.delivery { display: grid; gap: var(--space); min-width: 0 }
+.delivery h2 { padding-right: 2.6rem }
+.delivery h2:focus { outline: none }
+.delivery h3 { font-size: .8rem; letter-spacing: .04em; color: var(--muted); margin-bottom: 6px }
+.delivery h4 { margin: 0; font-size: 1rem; font-weight: 640; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px }
+.delivery [role=alert] { color: var(--bad) }
+.delivery ul { list-style: none; margin: 0; padding: 0; border: 1px solid var(--rule); border-radius: 10px }
+.export-row { display: grid; grid-template-columns: 38px minmax(0,1fr) auto; gap: 2px 14px; padding: 12px 14px; align-items: start }
+.export-row + .export-row { border-top: 1px solid var(--rule) }
+.export-icon { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 9px; background: var(--highlight); color: var(--accent) }
+.export-body { display: grid; gap: 4px; justify-items: start }
+.export-body p { font-size: .91rem; line-height: 1.45; max-width: 62ch }
+.export-body .shell-link, .export-more .shell-link { min-height: 0; font-size: inherit }
+.export-body .export-tag { display: flex; align-items: baseline; gap: 6px; font-size: .83rem; font-weight: 600; color: var(--warn) }
+.export-body .export-tag.safe { color: var(--good) }
+.export-tag svg { align-self: center }
+.export-unsaved { font-size: .78rem; font-weight: 600; padding: 1px 8px; border-radius: 6px; color: var(--warn); border: 1px solid currentColor }
+.export-actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap }
+.export-actions .btn { white-space: nowrap }
+.export-scope { display: flex; flex-wrap: wrap; gap: 4px 18px; border: 0; margin: 2px 0 0; padding: 0 }
+.export-scope label, .export-options label { display: flex; align-items: center; gap: 7px; min-height: 28px; font-size: .91rem }
+.shell-dialog :is(.export-scope, .export-options) input { min-height: 0; margin: 0; width: 1rem; height: 1rem; accent-color: var(--accent) }
+.export-options summary { font-size: .91rem; color: var(--accent) }
+.export-more { display: flex; flex-wrap: wrap; gap: 2px 16px; margin-top: 10px; font-size: .91rem }
+.export-status {
+  position: sticky; bottom: 0; margin: 0 calc(-1 * var(--inset)) calc(-1 * var(--inset));
+  padding: 12px var(--inset); background: var(--soft); border-top: 1px solid var(--rule); font-size: .91rem;
+}
+.export-status p { display: flex; gap: 8px; align-items: center }
+.export-status [role=status] svg { color: var(--good) }
+.private-warning { padding: .8rem; border-left: .25rem solid var(--warn); background: var(--soft); margin-bottom: 1rem }
+.copy-label { color: var(--muted); font-size: .9rem; margin-bottom: 1rem }
+@media (max-width: 40em) {
+  .export-row { grid-template-columns: 38px minmax(0,1fr) }
+  .export-actions { grid-column: 2; justify-content: flex-start; margin-top: 8px }
+}

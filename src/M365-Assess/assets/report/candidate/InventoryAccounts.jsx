@@ -301,7 +301,7 @@ function InventoryAccounts({model, route, navigate, set, overrides, updateWork, 
         : <>{file} is not available in this report, so {label} signals are not shown.</>}</p>)}
       <p className="muted">Signals are prompts, not verdicts. Break-glass, service, shared and resource accounts often look inactive
         by design. Confirm with the account owner before you disable or remove anything. Sign-in dates are as of collection.
-        Decisions stay in this browser until you save a working copy, and finalized copies leave them out.</p>
+        Decisions stay in this browser until you save a working copy from Export. The full report to share leaves them out.</p>
     </div>
     <div className="inv-view">
       <div className="inv-segments" role="group" aria-label="Accounts shown">

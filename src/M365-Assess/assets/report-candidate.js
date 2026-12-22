@@ -720,6 +720,7 @@ const iconPaths = {
   print: 'M6 8V3h12v5M6 17H3V8h18v9h-3M6 14h12v7H6zM17 11h1',
   back: 'M11 5l-7 7 7 7M4 12h16',
   forward: 'M13 5l7 7-7 7M4 12h16',
+  download: 'M12 3v12m-5-5 5 5 5-5M4 20h16',
   down: 'M5 9l7 7 7-7',
   person: 'M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0M4 21v-2a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v2',
   bolt: 'M13 2L4 14h7l-1 8 9-12h-7z',
@@ -747,6 +748,10 @@ const iconPaths = {
   records: 'M9 4H5v17h14V4h-4M9 2.5h6v4H9zM8.5 11h7m-7 4h7',
   folder: 'M3 5h6l2 3h10v11H3z',
   chart: 'M4 3v17h17M8.5 16v-4m4.5 4V7m4.5 9v-6',
+  document: 'M6 3h8l4 4v14H6zM14 3v5h4M9 13h6m-6 4h6',
+  table: 'M3 4h18v16H3zM3 10h18M3 15h18M10 4v16',
+  code: 'M8 7l-5 5 5 5m8-10 5 5-5 5M13.5 5l-3 14',
+  save: 'M4 4h13l3 3v13H4zM8 4v5h7V4M8 20v-6h8v6',
   cloud: 'M7 19a5 5 0 0 1-.5-10 6 6 0 0 1 11.3 1.5A4.3 4.3 0 0 1 17.5 19z'
 };
 function ShellIcon({
@@ -948,7 +953,8 @@ function ReportDialog({
   name,
   close,
   children,
-  drawer = false
+  drawer = false,
+  wide = false
 }) {
   const dialog = useRef(null);
   useLayoutEffect(() => {
@@ -974,7 +980,7 @@ function ReportDialog({
   }
   return /*#__PURE__*/React.createElement("dialog", {
     ref: dialog,
-    className: drawer ? 'shell-dialog drawer' : 'shell-dialog',
+    className: 'shell-dialog' + (drawer ? ' drawer' : '') + (wide ? ' wide' : ''),
     "aria-label": name,
     "aria-modal": "true",
     onKeyDown: keyboard,
@@ -1437,7 +1443,7 @@ function ActionsPage(props) {
   }, "See matching checks"), /*#__PURE__*/React.createElement("button", {
     className: "shell-link plan-export",
     disabled: !rows.length,
-    onClick: () => ReportDelivery.save('Assessment-Plan.csv', ReportDelivery.actionCsv(rows, plan), 'text/csv;charset=utf-8')
+    onClick: () => ReportDelivery.save(ReportDelivery.fileName(model, 'Selected-Tasks', '.csv'), ReportDelivery.actionCsv(rows, plan), 'text/csv;charset=utf-8')
   }, "Export plan CSV (", rows.length, ")")), chosen.length > 0 && /*#__PURE__*/React.createElement("div", {
     className: "flex card"
   }, chosen.every(row => row.actionable) && Object.entries(ReportPlan.sequence).map(([id, label]) => /*#__PURE__*/React.createElement("button", {
@@ -9431,7 +9437,7 @@ function CoverageTable({
   }, "View ", ReportAssessment.count(unread.length, 'unassessed check')))))))), sections.length > 0 && missing.length > 0 && /*#__PURE__*/React.createElement("p", null, /*#__PURE__*/React.createElement("strong", null, "Not in this run"), " · ", missing.join(', ')), sections.length > 0 && optional.length > 0 && /*#__PURE__*/React.createElement("p", null, /*#__PURE__*/React.createElement("strong", null, "Optional sections not requested"), " · ", optional.join(', ')), children);
 }
 
-// Each delivery format has its own data boundary. In particular, the brief does
+// Each delivery format has its own data boundary. In particular, the summary does
 // not clone report HTML, scripts or user-supplied strings.
 const ReportDelivery = (() => {
   function boundary(model) {
@@ -9468,9 +9474,16 @@ const ReportDelivery = (() => {
     const [, day, time = '00:00:00', zone = 'Z'] = match;
     return Number.isFinite(ReportModel.decisionTime(day + 'T' + time + zone)) ? day : '';
   }
-  function briefName(model) {
-    const day = assessmentDay(model);
-    return day ? 'Assessment-Brief-' + day + '.html' : 'Assessment-Brief.html';
+  // The summary carries no tenant details, so its name does not either.
+  function summaryName(model, extension = '.html') {
+    return ['Executive-Summary', assessmentDay(model)].filter(Boolean).join('-') + extension;
+  }
+  // Every other file identifies the tenant inside. Name it the same way, so the files of
+  // two customers never look alike. Avoid "Assessment-Report" and "Compliance-Matrix":
+  // the evidence package finds the original files in the assessment folder by those names.
+  function fileName(model, content, extension) {
+    const company = String(model.data.tenant?.[0]?.OrgDisplayName || '').normalize('NFC').replace(/[^\p{L}\p{M}\p{N}]+/gu, '-').slice(0, 40).replace(/^-+|-+$/g, '');
+    return [company || 'Assessment', content, assessmentDay(model)].filter(Boolean).join('-') + extension;
   }
   function summary(model) {
     const day = assessmentDay(model);
@@ -9507,7 +9520,7 @@ const ReportDelivery = (() => {
     const brand = (name, fallback) => /^#[0-9a-f]{6}$/.exec(page?.getPropertyValue(name).trim())?.[0] || fallback;
     const accent = brand('--brand-accent', '#08605d');
     // Only a validated day, counts, computed rates and fixed copy. Never insert tenant or collector text.
-    return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' + '<title>Security assessment summary</title><style>' + '@page{margin:16mm}body{font:16px/1.5 system-ui;margin:auto;max-width:46rem;padding:clamp(1rem,4vw,3rem);color:#243b51}' + 'main{border-top:5px solid ' + brand('--brand-accent', '#106b68') + ';padding-top:1rem}h1,h2,b{color:#142e46}h1{font-size:2rem;line-height:1.15;margin:.5rem 0}' + 'h2{font-size:1.15rem;margin:1.3rem 0 .25rem}p{margin:.4rem 0}strong{display:block;font-size:1.65rem;color:' + accent + '}' + 'small{font-size:.88rem;font-weight:400;color:#425b70}main>small{letter-spacing:.1em;font-weight:700;color:' + accent + '}' + 'section{margin-top:1rem;padding:1rem;background:' + brand('--brand-soft', '#edf6f5') + ';display:grid;gap:1rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr))}' + 'ul{list-style:none;margin:0;padding:0}li{padding:.55rem 0;border-bottom:1px solid #d5e0e4}footer{margin-top:1rem}' + '@media print{html{font-size:13px}body{font-size:10pt;padding:0;max-width:none}h1{font-size:20pt}h2{margin-top:.8rem}section{border-block:1px solid #98aeb7}li{break-inside:avoid}}</style></head><body><main>' + '<small>EXECUTIVE BRIEF · ' + (day ? 'Assessed on <time datetime="' + day + '">' + day + '</time>' : 'Assessment date unavailable') + '</small><h1>Microsoft 365 security assessment</h1>' + (model.data.reportExtras?.run?.quickScan ? '<p>Quick Scan · Critical and high severity only.</p>' : '') + (collection.sections.label ? '<p>' + collection.sections.label + '.</p>' : '') + '<p><b>' + totals.total + ' configuration ' + (totals.total === 1 ? 'check' : 'checks') + '</b><br>' + totals.scored + ' scored · ' + counts.Review + ' for manual review · ' + counts.Info + ' informational · ' + totals.unassessed + ' unassessed' + (totals.other ? ' · ' + totals.other + ' other' : '') + '</p>' + '<section><div>Observed pass rate<br><strong>' + ratio(totals.observed) + '</strong></div><div>Pass rate with reviews<br><strong>' + ratio(totals.readiness) + '</strong></div></section>' + '<p>The first rate counts passes, failures and warnings. The second includes manual reviews without counting them as passes.</p>' + '<h2>Collection coverage</h2><p>' + coverageNote + '</p>' + (collectorGaps ? '<p><b>Collectors</b> · ' + collectorGaps + '</p>' : '') + (coverage ? '<p><b>Unassessed checks</b> · ' + coverage + '</p>' : '') + '<h2>Open work</h2><p><b>' + briefCheckCount(totals.open) + ' open</b> · ' + urgent + ' rated critical' + (open ? '<br>' + open : '') + '</p><p>' + 'Now ' + lanes.now + ' · Next ' + lanes.soon + ' · Later ' + lanes.later + '</p>' + (topics ? '<h2>Where to start</h2><ul>' + topics + '</ul>' : '') + (also ? '<p><b>Also found</b> · ' + also + '</p>' : '') + (hunt.state !== 'absent' ? '<h2>Compromise indicators</h2><p>' + (hunt.state === 'inconclusive' ? 'Investigation results were inconclusive. Check collection coverage.' : indicators + ' flagged results in ' + model.indicators.length + ' indicator checks. These are potential signs, not proof of compromise. Review collection limits in the full assessment.') + '</p>' : '') + (hunt.state === 'absent' ? '<p>No compromise investigation results were included.</p>' : '') + '<h2>Next steps</h2><p>' + (indicators ? 'Review flagged activity with the security team. ' : '') + (totals.open ? 'Assign an owner to each priority. Confirm the findings, agree on changes and repeat the affected checks.' : 'Confirm the scope and review existing decisions.') + '</p><footer><small>These results reflect the selected scope at the time of assessment. They do not certify compliance.</small></footer></main></body></html>';
+    return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' + '<title>Security assessment summary</title><style>' + '@page{margin:16mm}body{font:16px/1.5 system-ui;margin:auto;max-width:46rem;padding:clamp(1rem,4vw,3rem);color:#243b51}' + 'main{border-top:5px solid ' + brand('--brand-accent', '#106b68') + ';padding-top:1rem}h1,h2,b{color:#142e46}h1{font-size:2rem;line-height:1.15;margin:.5rem 0}' + 'h2{font-size:1.15rem;margin:1.3rem 0 .25rem}p{margin:.4rem 0}strong{display:block;font-size:1.65rem;color:' + accent + '}' + 'small{font-size:.88rem;font-weight:400;color:#425b70}main>small{letter-spacing:.1em;font-weight:700;color:' + accent + '}' + 'section{margin-top:1rem;padding:1rem;background:' + brand('--brand-soft', '#edf6f5') + ';display:grid;gap:1rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr))}' + 'ul{list-style:none;margin:0;padding:0}li{padding:.55rem 0;border-bottom:1px solid #d5e0e4}footer{margin-top:1rem}' + '@media print{html{font-size:13px}body{font-size:10pt;padding:0;max-width:none}h1{font-size:20pt}h2{margin-top:.8rem}section{border-block:1px solid #98aeb7}li{break-inside:avoid}}</style></head><body><main>' + '<small>EXECUTIVE SUMMARY · ' + (day ? 'Assessed on <time datetime="' + day + '">' + day + '</time>' : 'Assessment date unavailable') + '</small><h1>Microsoft 365 security assessment</h1>' + (model.data.reportExtras?.run?.quickScan ? '<p>Quick Scan · Critical and high severity only.</p>' : '') + (collection.sections.label ? '<p>' + collection.sections.label + '.</p>' : '') + '<p><b>' + totals.total + ' configuration ' + (totals.total === 1 ? 'check' : 'checks') + '</b><br>' + totals.scored + ' scored · ' + counts.Review + ' for manual review · ' + counts.Info + ' informational · ' + totals.unassessed + ' unassessed' + (totals.other ? ' · ' + totals.other + ' other' : '') + '</p>' + '<section><div>Observed pass rate<br><strong>' + ratio(totals.observed) + '</strong></div><div>Pass rate with reviews<br><strong>' + ratio(totals.readiness) + '</strong></div></section>' + '<p>The first rate counts passes, failures and warnings. The second includes manual reviews without counting them as passes.</p>' + '<h2>Collection coverage</h2><p>' + coverageNote + '</p>' + (collectorGaps ? '<p><b>Collectors</b> · ' + collectorGaps + '</p>' : '') + (coverage ? '<p><b>Unassessed checks</b> · ' + coverage + '</p>' : '') + '<h2>Open work</h2><p><b>' + briefCheckCount(totals.open) + ' open</b> · ' + urgent + ' rated critical' + (open ? '<br>' + open : '') + '</p><p>' + 'Now ' + lanes.now + ' · Next ' + lanes.soon + ' · Later ' + lanes.later + '</p>' + (topics ? '<h2>Where to start</h2><ul>' + topics + '</ul>' : '') + (also ? '<p><b>Also found</b> · ' + also + '</p>' : '') + (hunt.state !== 'absent' ? '<h2>Compromise indicators</h2><p>' + (hunt.state === 'inconclusive' ? 'Investigation results were inconclusive. Check collection coverage.' : indicators + ' flagged results in ' + model.indicators.length + ' indicator checks. These are potential signs, not proof of compromise. Review collection limits in the full assessment.') + '</p>' : '') + (hunt.state === 'absent' ? '<p>No compromise investigation results were included.</p>' : '') + '<h2>Next steps</h2><p>' + (indicators ? 'Review flagged activity with the security team. ' : '') + (totals.open ? 'Assign an owner to each priority. Confirm the findings, agree on changes and repeat the affected checks.' : 'Confirm the scope and review existing decisions.') + '</p><footer><small>These results reflect the selected scope at the time of assessment. They do not certify compliance.</small></footer></main></body></html>';
   }
   function copyDocument(doc, {
     overrides = {},
@@ -9558,17 +9571,18 @@ const ReportDelivery = (() => {
     }
     return '\uFEFF' + lines.join('\r\n');
   }
-  function roadmap(model) {
+  function roadmap(model, plan = {}) {
     const preferred = ['cis-m365-v7', 'cis-m365-v6', 'nist-800-53', 'cmmc', 'nist-csf', 'iso-27001'];
-    const lines = ['Lane,Setting,CheckID,Severity,Effort,Domain,Section,CurrentValue,RecommendedValue,Remediation,LearnMore,ControlRef'];
+    const lines = ['Lane,Setting,CheckID,Severity,Effort,Domain,Section,CurrentValue,RecommendedValue,Remediation,LearnMore,ControlRef,Owner,Ticket,Notes'];
     for (const [key, title] of [['now', 'Do Now'], ['soon', 'Do Next'], ['later', 'Later']]) {
       for (const row of model.open) {
         if (row.effectiveLane !== key || row.hidden) continue;
         const fw = preferred.find(k => row.fwMeta?.[k]?.controlId);
-        lines.push([title, row.setting, row.checkId, row.severity, row.effort ?? 'medium', row.category, row.section, row.current, row.recommended, row.remediation, row.references?.[0]?.url, fw ? fw + ': ' + row.fwMeta[fw].controlId : ''].map(quote).join(','));
+        const task = plan[row.instanceId] || {};
+        lines.push([title, row.setting, row.checkId, row.severity, row.effort ?? 'medium', row.category, row.section, row.current, row.recommended, row.remediation, row.references?.[0]?.url, fw ? fw + ': ' + row.fwMeta[fw].controlId : '', task.owner, task.ticket, task.notes].map(quote).join(','));
       }
     }
-    return lines.join('\r\n');
+    return '\uFEFF' + lines.join('\r\n');
   }
   async function original(artifact) {
     const {
@@ -9591,7 +9605,8 @@ const ReportDelivery = (() => {
     boundary,
     save,
     summary,
-    briefName,
+    summaryName,
+    fileName,
     copyDocument,
     roadmap,
     actionCsv,
@@ -9607,126 +9622,225 @@ const ReportDelivery = (() => {
     }
   };
 })();
-function DeliveryMenu(props) {
+
+// One row per thing a reader can take away, one button per format.
+function ExportRow({
+  icon,
+  title,
+  tag,
+  children,
+  actions
+}) {
+  return /*#__PURE__*/React.createElement("li", {
+    className: "export-row"
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "export-icon"
+  }, /*#__PURE__*/React.createElement(ShellIcon, {
+    name: icon,
+    size: 20
+  })), /*#__PURE__*/React.createElement("div", {
+    className: "export-body"
+  }, /*#__PURE__*/React.createElement("h4", null, title), children, tag), /*#__PURE__*/React.createElement("div", {
+    className: "export-actions"
+  }, actions));
+}
+function ExportPanel(props) {
   const {
     model,
+    plan,
     route,
     preferences,
-    notify,
+    navigate,
     overrides,
-    decisions
+    sections,
+    dirty,
+    markSaved
   } = props;
-  const [open, setOpen] = useState(false);
-  const [error, setError] = useState('');
-  const launch = useRef(null);
-  const snapshot = useRef();
-  const signature = JSON.stringify({
-    overrides,
-    decisions
-  });
-  if (snapshot.current === undefined) snapshot.current = signature;
   const {
     files,
     privateRun,
-    lightweight,
     blocked
   } = ReportDelivery.boundary(model);
-  useEffect(() => {
-    function warn(e) {
-      if (signature === snapshot.current) return;
-      e.preventDefault();
-      e.returnValue = '';
-    }
-    window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
-  }, [signature]);
-  function close() {
-    setOpen(false);
-    launch.current?.focus();
+  const all = useMemo(() => ReportExplore.select(model, {}, {
+    filters: {}
+  }), [model]);
+  const matching = useMemo(() => route.view === 'explore' ? ReportExplore.select(model, route, preferences) : all, [all, model, route, preferences]);
+  const filtered = matching.length > 0 && matching.length < all.length;
+  const [wanted, setWanted] = useState('filtered');
+  const [everyCheck, setEveryCheck] = useState(false);
+  const [mappings, setMappings] = useState(false);
+  const [result, setResult] = useState(null);
+  const scope = filtered && wanted === 'filtered' ? matching : all;
+  const full = scope === all;
+  const hidden = model.findings.filter(row => row.hidden).length;
+  const count = n => n.toLocaleString();
+  const started = name => setResult({
+    name
+  });
+  const failed = message => setResult({
+    message
+  });
+  function save(name, content, mime) {
+    ReportDelivery.save(name, content, mime);
+    started(name);
   }
   function saveCopy(finalized) {
     try {
       const html = ReportDelivery.copyDocument(document, props, finalized);
-      ReportDelivery.save(finalized ? 'Assessment-Finalized.html' : 'Assessment-Working.html', html);
-      if (!finalized) {
-        snapshot.current = signature;
-        props.markSaved?.();
-      }
-      close();
-      notify('Download started');
+      save(ReportDelivery.fileName(model, finalized ? 'Security-Report' : 'Working-Copy', '.html'), html);
+      if (!finalized) markSaved();
     } catch {
-      setError('Unable to assemble a safe copy. The original report is unchanged.');
+      failed('Unable to assemble a safe copy. The original report is unchanged.');
     }
   }
-  const all = () => ReportExplore.select(model, {}, {
-    filters: {}
-  });
-  const scope = () => ReportExplore.select(model, route, preferences);
-  return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("button", {
-    className: "btn primary",
-    ref: launch,
-    onClick: () => {
-      setError('');
-      setOpen(true);
-    }
+  const print = (name, fill) => {
+    setResult(null);
+    printDocument(name, fill, failed);
+  };
+  const button = (title, format, onClick, disabled) => /*#__PURE__*/React.createElement("button", {
+    key: format,
+    className: "btn",
+    disabled: disabled,
+    "aria-label": format + ' · ' + title,
+    onClick: onClick
   }, /*#__PURE__*/React.createElement(ShellIcon, {
-    name: "forward",
-    size: 16
-  }), " Export"), open && /*#__PURE__*/React.createElement(ReportDialog, {
-    name: "Export report",
-    close: close
-  }, /*#__PURE__*/React.createElement("div", {
+    name: format === 'Print / PDF' ? 'print' : 'download',
+    size: 15
+  }), format);
+  const contents = notes => 'Private · Includes ' + (privateRun ? notes ? 'all findings, source records and your notes' : 'all findings and source records' : notes ? 'all findings and your notes' : 'all findings');
+  const tag = (text, safe) => /*#__PURE__*/React.createElement("p", {
+    className: safe ? 'export-tag safe' : 'export-tag'
+  }, /*#__PURE__*/React.createElement(ShellIcon, {
+    name: safe ? 'checkCircle' : 'lock',
+    size: 14
+  }), text);
+  const workbook = files.find(file => file.kind === 'workbook');
+  const bridge = files.find(file => file.kind === 'bridge' && file.availability === 'Available');
+  const original = file => ReportDelivery.original(file).then(() => started(file.fileName)).catch(() => failed('Could not verify this original file. Use the assessment folder.'));
+  const companion = !blocked && !privateRun && !files.length && /^[^\\/:*?"<>|\x00-\x1f]+\.xlsx$/i.test(model.data.xlsxFileName) && model.data.xlsxFileName;
+  const elsewhere = [['compliance', 'Framework mappings', {}], ['changes', 'Changes since the baseline', {}], ['assessment', 'Source tables', {
+    tab: 'sources'
+  }]].filter(([id]) => sections.pages[id]);
+  return /*#__PURE__*/React.createElement("div", {
     className: "delivery"
-  }, /*#__PURE__*/React.createElement("h2", null, "Export report"), privateRun && /*#__PURE__*/React.createElement("strong", {
-    className: "shell-warning"
-  }, "Full copies retain embedded source records and exports. Keep these files private."), lightweight && /*#__PURE__*/React.createElement("p", null, "Lightweight copies include all findings. Source files and exports stay separate. Keep these files private."), /*#__PURE__*/React.createElement("h3", null, "Share a summary"), /*#__PURE__*/React.createElement("p", null, "One page of aggregate results, priority areas and coverage limits. It excludes source records, account names and notes."), /*#__PURE__*/React.createElement("button", {
-    className: "btn",
-    onClick: () => ReportDelivery.save(ReportDelivery.briefName(model), ReportDelivery.summary(model))
-  }, "Executive brief"), /*#__PURE__*/React.createElement("h3", null, "Continue working"), /*#__PURE__*/React.createElement("p", null, "Working copies include your notes, assignments, decisions and preferences. Finalize keeps check decisions, visibility and lane changes. It removes private SharePoint tasks and approvals. Hidden content remains in the file."), blocked && /*#__PURE__*/React.createElement("p", {
+  }, /*#__PURE__*/React.createElement("h2", {
+    tabIndex: -1,
+    "data-initial-focus": ""
+  }, "Export report"), blocked && /*#__PURE__*/React.createElement("p", {
     role: "alert"
-  }, "Cannot save copies with unverified private content."), /*#__PURE__*/React.createElement("div", {
-    className: "flex"
-  }, /*#__PURE__*/React.createElement("button", {
-    className: "btn primary",
-    disabled: blocked,
-    onClick: () => saveCopy(false)
-  }, "Save working copy"), /*#__PURE__*/React.createElement("button", {
-    className: "btn",
-    disabled: blocked,
-    onClick: () => saveCopy(true)
-  }, "Finalize")), /*#__PURE__*/React.createElement("h3", null, "Download data"), /*#__PURE__*/React.createElement("div", {
-    className: "flex"
-  }, route.view === 'explore' && /*#__PURE__*/React.createElement("button", {
-    className: "btn",
-    onClick: () => ReportExplore.download(scope())
-  }, "Filtered CSV"), /*#__PURE__*/React.createElement("button", {
-    className: "btn",
-    onClick: () => ReportExplore.download(all())
-  }, "All visible findings CSV"), /*#__PURE__*/React.createElement("button", {
-    className: "btn",
-    onClick: () => ReportDelivery.save('Assessment-Roadmap.csv', ReportDelivery.roadmap(model), 'text/csv;charset=utf-8')
-  }, "Roadmap CSV"), files.map(file => /*#__PURE__*/React.createElement("button", {
-    key: file.kind,
-    className: "btn",
-    disabled: file.availability !== 'Available',
-    onClick: () => ReportDelivery.original(file).catch(() => setError('Could not verify this original file. Use the assessment folder.'))
-  }, "Original ", file.kind, file.availability !== 'Available' && ' unavailable')), !blocked && !privateRun && !files.length && model.data.xlsxFileName && /^[^\\/:*?"<>|\x00-\x1f]+\.xlsx$/i.test(model.data.xlsxFileName) && /*#__PURE__*/React.createElement("a", {
-    className: "btn",
-    download: model.data.xlsxFileName,
-    href: './' + encodeURIComponent(model.data.xlsxFileName)
-  }, "Companion workbook")), /*#__PURE__*/React.createElement("p", null, "Mappings, changes, the action plan and individual tables have additional exports in their respective views."), /*#__PURE__*/React.createElement("h3", null, "Technical print"), model.findings.some(r => r.hidden) && /*#__PURE__*/React.createElement("p", null, model.findings.filter(r => r.hidden).length, " hidden findings omitted. Restore them in Actions to include them."), /*#__PURE__*/React.createElement("div", {
-    className: "flex"
-  }, /*#__PURE__*/React.createElement("button", {
-    className: "btn",
-    onClick: () => printTechnical(props, all(), true)
-  }, "Full visible report"), route.view === 'explore' && /*#__PURE__*/React.createElement("button", {
-    className: "btn",
-    onClick: () => printTechnical(props, scope())
-  }, "Filtered results")), error && /*#__PURE__*/React.createElement("p", {
+  }, "Cannot save copies with unverified private content."), /*#__PURE__*/React.createElement("section", {
+    "aria-labelledby": "export-share"
+  }, /*#__PURE__*/React.createElement("h3", {
+    id: "export-share"
+  }, "Share the results"), /*#__PURE__*/React.createElement("ul", null, /*#__PURE__*/React.createElement(ExportRow, {
+    icon: "document",
+    title: "Executive summary",
+    tag: tag('No company, account or finding names', true),
+    actions: /*#__PURE__*/React.createElement(React.Fragment, null, button('Executive summary', 'Print / PDF', () => print(ReportDelivery.summaryName(model, ''), doc => {
+      doc.open();
+      doc.write(ReportDelivery.summary(model));
+      doc.close();
+    })), button('Executive summary', 'HTML', () => save(ReportDelivery.summaryName(model), ReportDelivery.summary(model))))
+  }, /*#__PURE__*/React.createElement("p", null, "One page for leadership: pass rates, where to start and what the assessment could not see.")), /*#__PURE__*/React.createElement(ExportRow, {
+    icon: "browser",
+    title: "Full report to share",
+    tag: tag(contents()),
+    actions: button('Full report to share', 'HTML', () => saveCopy(true), blocked)
+  }, /*#__PURE__*/React.createElement("p", null, "This interactive report with your decisions, timing and hidden items. Owners, tickets, notes, account reviews and SharePoint tasks are left out."), hidden > 0 && /*#__PURE__*/React.createElement("p", null, hidden === 1 ? '1 hidden finding stays' : count(hidden) + ' hidden findings stay', " in the file, where a reader could recover ", hidden === 1 ? 'it' : 'them', ".")))), /*#__PURE__*/React.createElement("section", {
+    "aria-labelledby": "export-work"
+  }, /*#__PURE__*/React.createElement("h3", {
+    id: "export-work"
+  }, "Keep working later"), /*#__PURE__*/React.createElement("ul", null, /*#__PURE__*/React.createElement(ExportRow, {
+    icon: "save",
+    title: /*#__PURE__*/React.createElement(React.Fragment, null, "Working copy", dirty && /*#__PURE__*/React.createElement("span", {
+      className: "export-unsaved"
+    }, "Unsaved changes")),
+    tag: tag(contents(true)),
+    actions: /*#__PURE__*/React.createElement("button", {
+      className: dirty ? 'btn primary' : 'btn',
+      disabled: blocked,
+      onClick: () => saveCopy(false)
+    }, /*#__PURE__*/React.createElement(ShellIcon, {
+      name: "download",
+      size: 15
+    }), "Save working copy")
+  }, /*#__PURE__*/React.createElement("p", null, "Everything, with owners, tickets, notes and display settings. Open the saved file to carry on.", dirty && ' Your changes are lost if you close this report without saving.')))), /*#__PURE__*/React.createElement("section", {
+    "aria-labelledby": "export-data"
+  }, /*#__PURE__*/React.createElement("h3", {
+    id: "export-data"
+  }, "Findings and data"), /*#__PURE__*/React.createElement("ul", null, /*#__PURE__*/React.createElement(ExportRow, {
+    icon: "table",
+    title: "Findings",
+    actions: /*#__PURE__*/React.createElement(React.Fragment, null, button('Findings', 'Print / PDF', () => print(ReportDelivery.fileName(model, full ? 'Findings' : 'Findings-Filtered', ''), doc => technicalReport(doc, props, scope, {
+      full,
+      everyCheck,
+      mappings
+    })), !scope.length), button('Findings', 'CSV', () => started(ReportExplore.download(scope, model)), !scope.length))
+  }, /*#__PURE__*/React.createElement("p", null, count(scope.length), " ", scope.length === 1 ? 'check' : 'checks', " with the result, severity, current and recommended values, and how to fix each one.", hidden > 0 && /*#__PURE__*/React.createElement(React.Fragment, null, " ", count(hidden), " hidden ", hidden === 1 ? 'finding is' : 'findings are', " left out. ", /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => navigate('actions', {
+      mode: 'hidden',
+      layout: 'list'
+    })
+  }, "Review hidden findings"))), filtered && /*#__PURE__*/React.createElement("fieldset", {
+    className: "export-scope"
+  }, /*#__PURE__*/React.createElement("legend", {
+    className: "sr"
+  }, "Findings to include"), [['filtered', 'Current filter', matching], ['all', 'All findings', all]].map(([id, label, list]) => /*#__PURE__*/React.createElement("label", {
+    key: id
+  }, /*#__PURE__*/React.createElement("input", {
+    type: "radio",
+    name: "export-scope",
+    value: id,
+    checked: wanted === id,
+    onChange: () => setWanted(id)
+  }), label, " (", count(list.length), ")"))), /*#__PURE__*/React.createElement("details", {
+    className: "export-options"
+  }, /*#__PURE__*/React.createElement("summary", null, "PDF options"), /*#__PURE__*/React.createElement("p", null, "Open checks print in full. The rest are listed in a table."), /*#__PURE__*/React.createElement("label", null, /*#__PURE__*/React.createElement("input", {
+    type: "checkbox",
+    checked: everyCheck,
+    onChange: e => setEveryCheck(e.target.checked)
+  }), "Print every check in full"), /*#__PURE__*/React.createElement("label", null, /*#__PURE__*/React.createElement("input", {
+    type: "checkbox",
+    checked: mappings,
+    onChange: e => setMappings(e.target.checked)
+  }), "Add framework controls (many more pages)"))), /*#__PURE__*/React.createElement(ExportRow, {
+    icon: "calendar",
+    title: "Action plan",
+    actions: button('Action plan', 'CSV', () => save(ReportDelivery.fileName(model, 'Action-Plan', '.csv'), ReportDelivery.roadmap(model, plan), 'text/csv;charset=utf-8'))
+  }, /*#__PURE__*/React.createElement("p", null, "Open checks in the order to fix them, with owners, tickets, notes and steps.")), (workbook || companion) && /*#__PURE__*/React.createElement(ExportRow, {
+    icon: "apps",
+    title: "Compliance workbook",
+    actions: companion ? /*#__PURE__*/React.createElement("a", {
+      className: "btn",
+      "aria-label": "Excel · Compliance workbook",
+      download: companion,
+      href: './' + encodeURIComponent(companion)
+    }, /*#__PURE__*/React.createElement(ShellIcon, {
+      name: "download",
+      size: 15
+    }), "Excel") : workbook.availability === 'Available' && button('Compliance workbook', 'Excel', () => original(workbook))
+  }, /*#__PURE__*/React.createElement("p", null, companion ? 'Results by framework, from the assessment folder. Keep the workbook next to this report for the download to work.' : workbook.availability === 'Available' ? 'Results by framework, as created by the run. Changes made in this report are not in it.' : 'Not available: this run did not create a workbook. It needs the ImportExcel PowerShell module. The assessment log has the reason.')), bridge && /*#__PURE__*/React.createElement(ExportRow, {
+    icon: "code",
+    title: "Assessment data",
+    actions: button('Assessment data', 'JSON', () => original(bridge))
+  }, /*#__PURE__*/React.createElement("p", null, "All results as collected, for scripts and other tools."))), elsewhere.length > 0 && /*#__PURE__*/React.createElement("p", {
+    className: "export-more"
+  }, /*#__PURE__*/React.createElement("span", null, "Exports on other pages"), elsewhere.map(([id, label, state]) => /*#__PURE__*/React.createElement("button", {
+    key: id,
+    className: "shell-link",
+    onClick: () => navigate(id, state)
+  }, label)))), /*#__PURE__*/React.createElement("div", {
+    className: "export-status"
+  }, /*#__PURE__*/React.createElement("p", {
+    role: "status"
+  }, result?.name ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement(ShellIcon, {
+    name: "checkCircle",
+    size: 16
+  }), /*#__PURE__*/React.createElement("span", null, "Download started: ", /*#__PURE__*/React.createElement("strong", null, result.name))) : !result && /*#__PURE__*/React.createElement("span", null, /*#__PURE__*/React.createElement("strong", null, "Print / PDF"), " opens your browser’s print window. Choose ", /*#__PURE__*/React.createElement("strong", null, "Save as PDF"), " there.")), result?.message && /*#__PURE__*/React.createElement("p", {
     role: "alert"
-  }, error))));
+  }, result.message)));
 }
-reportViews.exports = DeliveryMenu;
 
 // Display adapters only. Always retain the recorded values and conservative fallbacks.
 const ReportEvidence = (() => {
@@ -10179,21 +10293,24 @@ const ReportExplore = (() => {
     return results;
   }
   function csv(entries) {
+    const text = value => value != null && typeof value === 'object' ? JSON.stringify(value) : value;
     const cell = value => {
       const v = String(value ?? '');
       return '"' + (/^\s*[=+@-]|^[\t\r\n]/.test(v) ? "'" : '') + v.replaceAll('"', '""') + '"';
     };
-    return '\uFEFF' + [Object.values(labels), ...entries.map(e => Object.keys(labels).map(k => e.cells[k]))].map(cells => cells.map(cell).join(',')).join('\r\n');
+    // Later columns were added after the original eight. Keep them at the end.
+    const extra = {
+      'Current value': 'current',
+      'Recommended value': 'recommended',
+      'How to fix': 'remediation'
+    };
+    return '\uFEFF' + [[...Object.values(labels), ...Object.keys(extra)], ...entries.map(e => [...Object.keys(labels).map(k => e.cells[k]), ...Object.values(extra).map(k => text(e.row[k]))])].map(cells => cells.map(cell).join(',')).join('\r\n');
   }
-  function download(entries) {
-    const url = URL.createObjectURL(new Blob([csv(entries)], {
-      type: 'text/csv;charset=utf-8'
-    }));
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'Assessment-Findings.csv';
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 30000);
+  function download(entries, model) {
+    const all = model.findings.filter(row => !row.hidden).length;
+    const name = ReportDelivery.fileName(model, entries.length < all ? 'Findings-Filtered' : 'Findings', '.csv');
+    ReportDelivery.save(name, csv(entries), 'text/csv;charset=utf-8');
+    return name;
   }
   // Keep the existing CSV headings for downstream consumers.
   return {
@@ -10601,7 +10718,7 @@ function ExplorePage(props) {
   }, "Reset filters"), /*#__PURE__*/React.createElement("button", {
     className: "btn",
     disabled: !rows.length,
-    onClick: () => ReportExplore.download(rows)
+    onClick: () => ReportExplore.download(rows, model)
   }, "Export ", rows.length, " results")), searching && /*#__PURE__*/React.createElement("div", {
     className: "flex ex-matches"
   }, /*#__PURE__*/React.createElement("button", {
@@ -11643,7 +11760,7 @@ const guideSteps = [{
   text: 'Assign owners, record tickets and adjust the timing.'
 }, {
   title: 'Save your work',
-  text: /*#__PURE__*/React.createElement(React.Fragment, null, "Choose ", /*#__PURE__*/React.createElement("b", null, "Export"), ", then ", /*#__PURE__*/React.createElement("b", null, "Save working copy"), ". Your plan and decisions are lost when you close the report unless you save a copy. Use ", /*#__PURE__*/React.createElement("b", null, "Executive brief"), " for a summary without the individual findings.")
+  text: /*#__PURE__*/React.createElement(React.Fragment, null, "Choose ", /*#__PURE__*/React.createElement("b", null, "Export"), ", then ", /*#__PURE__*/React.createElement("b", null, "Save working copy"), ". Your plan and decisions are lost when you close the report unless you save a copy. Use ", /*#__PURE__*/React.createElement("b", null, "Executive summary"), " for one page without the individual findings.")
 }];
 function ReportGuide({
   navigate,
@@ -12959,7 +13076,7 @@ function InventoryAccounts({
     })
   }, "Source tables"), " to add ", label, " signals.") : /*#__PURE__*/React.createElement(React.Fragment, null, file, " is not available in this report, so ", label, " signals are not shown."))), /*#__PURE__*/React.createElement("p", {
     className: "muted"
-  }, "Signals are prompts, not verdicts. Break-glass, service, shared and resource accounts often look inactive by design. Confirm with the account owner before you disable or remove anything. Sign-in dates are as of collection. Decisions stay in this browser until you save a working copy, and finalized copies leave them out.")), /*#__PURE__*/React.createElement("div", {
+  }, "Signals are prompts, not verdicts. Break-glass, service, shared and resource accounts often look inactive by design. Confirm with the account owner before you disable or remove anything. Sign-in dates are as of collection. Decisions stay in this browser until you save a working copy from Export. The full report to share leaves them out.")), /*#__PURE__*/React.createElement("div", {
     className: "inv-view"
   }, /*#__PURE__*/React.createElement("div", {
     className: "inv-segments",
@@ -13421,6 +13538,16 @@ function useReportWork() {
     ...prev,
     dirty: false
   })), []);
+  const unsaved = !!work.dirty;
+  useEffect(() => {
+    if (!unsaved) return;
+    const warn = e => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [unsaved]);
   const [asOf, setAsOf] = useState(Date.now);
   const updateWork = useCallback(patch => {
     setWork(prev => ({
@@ -13456,7 +13583,7 @@ function useReportWork() {
     decisions,
     updateWork,
     markSaved,
-    dirty: !!work.dirty,
+    dirty: unsaved,
     warning: work.warning
   };
 }
@@ -13682,24 +13809,38 @@ function PlanDecisions({
 
 // Render a fresh print document, so page limits, collapsed sections, dialog
 // visibility and the working screen never determine the printed population.
+// Open checks print in full, in the order to fix them. Everything else is a table row
+// and framework codes stay out unless asked for: printing both in full for every check
+// turned 111 checks into 455 pages.
 function technicalReport(doc, {
   model,
   plan = {},
   overrides
-}, items, full) {
-  const el = (parent, tag, value) => {
+}, items, {
+  full = false,
+  everyCheck = false,
+  mappings = false
+} = {}) {
+  const el = (parent, tag, value, className) => {
     const node = doc.createElement(tag);
     if (value != null) node.textContent = String(value);
+    if (className) node.className = className;
     parent.append(node);
     return node;
   };
-  doc.title = full ? 'Technical assessment' : 'Selected assessment findings';
-  el(doc.head, 'style', ['@page {margin:16mm} body{font:10pt/1.45 system-ui;overflow-wrap:anywhere;color:#162638}', 'article{border-top:1px solid #aab3be;margin:1rem 0} h1,h2,h3{break-after:avoid}', 'h2{font-size:13pt} h3{font-size:11pt} p{margin:.4rem 0;white-space:pre-wrap}', 'table{border-collapse:collapse;width:100%;table-layout:fixed} thead{display:table-header-group}', 'th,td{border:1px solid #bac8d1;text-align:left;vertical-align:top;padding:.3rem;white-space:pre-wrap}', 'tr{break-inside:avoid} small{color:#394b61}'].join(''));
-  const addTable = (parent, titles, rows) => {
-    const table = el(parent, 'table'),
+  doc.title = full ? 'Security assessment findings' : 'Selected assessment findings';
+  el(doc.head, 'style', ['@page {margin:14mm} body{font:9.5pt/1.45 "Segoe UI",system-ui,sans-serif;overflow-wrap:anywhere;color:#162638;margin:0}', 'article{border-top:1px solid #aab3be;margin:0 0 .9rem;padding-top:.6rem} h1,h2,h3,h4,article>small{break-after:avoid}', 'h1{font-size:19pt;line-height:1.15;margin:0 0 .3rem} h2{font-size:13.5pt;margin:1.5rem 0 .5rem} h3{font-size:11pt;margin:0}', 'h4{font-size:9.5pt;margin:.6rem 0 0} p{margin:.3rem 0;white-space:pre-wrap}', 'table{border-collapse:collapse;width:100%;table-layout:fixed;margin:.4rem 0} thead{display:table-header-group}', 'th,td{border:1px solid #bac8d1;text-align:left;vertical-align:top;padding:.25rem .4rem;white-space:pre-wrap} th{background:#eef3f5}', 'tr{break-inside:avoid} .long tr{break-inside:auto} small{color:#394b61} .totals{font-size:11pt} .fail{color:#a12d22} .warning{color:#80480a} .review{color:#5d35a0}'].join(''));
+  const addTable = (parent, titles, rows, {
+    widths = [],
+    className
+  } = {}) => {
+    const table = el(parent, 'table', null, className),
       head = el(el(table, 'thead'), 'tr'),
       body = el(table, 'tbody');
-    for (const title of titles) el(head, 'th', title);
+    titles.forEach((title, i) => {
+      const th = el(head, 'th', title);
+      if (widths[i]) th.style.width = widths[i];
+    });
     for (const values of rows) {
       const tr = el(body, 'tr');
       for (const value of values) el(tr, 'td', value ?? '—');
@@ -13708,22 +13849,35 @@ function technicalReport(doc, {
   const {
     body
   } = doc;
+  const names = new Map((model.data.frameworks || []).map(def => [def.frameworkId || def.id, def.label || def.full]));
+  const severities = ['critical', 'high', 'medium', 'low'];
+  const rank = row => severities.includes(row.severity) ? severities.indexOf(row.severity) : severities.length;
+  const rows = items.map(item => item.row);
+  const needsWork = rows.filter(row => ['Fail', 'Warning', 'Review'].includes(row.status)).sort((a, b) => rank(a) - rank(b));
+  const open = needsWork.filter(row => row.actionable),
+    decided = needsWork.filter(row => !row.actionable);
+  const rest = rows.filter(row => !needsWork.includes(row));
   el(body, 'h1', doc.title);
+  el(body, 'p', [model.data.tenant?.[0]?.OrgDisplayName, model.data.assessedAt || 'Date unavailable'].filter(Boolean).join(' · '));
   if (model.data.reportExtras?.run?.quickScan) el(body, 'p', 'Quick Scan · Critical and high severity only.');
   if (model.collection.sections.label) el(body, 'p', model.collection.sections.label + '.');
-  el(body, 'p', (model.data.tenant?.[0]?.OrgDisplayName || '') + ' · ' + (model.data.assessedAt || 'Date unavailable'));
-  el(body, 'p', items.length + ' selected findings of ' + model.findings.length + ' collected. Coverage ' + model.collection.state + '.');
+  const order = ['Fail', 'Warning', 'Review', 'Pass', 'Info'].concat(ReportModel.unassessedOutcomes);
+  const counts = new Map();
+  for (const row of [...needsWork, ...rest].sort((a, b) => order.indexOf(a.status) - order.indexOf(b.status))) {
+    const label = ReportModel.resultLabel(row);
+    counts.set(label, (counts.get(label) || 0) + 1);
+  }
+  el(body, 'p', [...counts].map(([label, n]) => n + ' ' + label).join(' · '), 'totals');
+  el(body, 'p', (full ? items.length + ' checks' : items.length + ' selected findings of ' + model.findings.length + ' collected') + '. Coverage ' + model.collection.state + '.');
   const hidden = model.findings.filter(row => row.hidden).length;
   if (hidden) el(body, 'p', hidden + ' hidden findings omitted. Counts still reflect collected results.');
   el(body, 'small', 'Private technical detail. Includes observation values and evidence.');
-  if (full) {
-    el(body, 'h2', 'Collection');
-    addTable(body, ['Section', 'Collector', 'Status', 'Details'], model.collection.collectors.map(c => [c.Section, c.Collector, c.Status, c.Error]));
-  }
   function detail(row) {
     const a = el(body, 'article');
-    el(a, 'h2', [row.checkId, row.setting].filter(Boolean).join(' · '));
-    el(a, 'small', [ReportModel.resultLabel(row), row.severity, row.section, row.domain, row.decision?.state].filter(Boolean).join(' · '));
+    el(a, 'h3', row.setting || row.checkId);
+    const line = el(a, 'small');
+    el(line, 'b', ReportModel.resultLabel(row), String(row.status).toLowerCase());
+    line.append(' · ' + [row.severity, row.checkId, row.section, row.domain, row.decision && 'Decision ' + row.decision.state].filter(Boolean).join(' · '));
     const {
       observed,
       expected,
@@ -13731,35 +13885,69 @@ function technicalReport(doc, {
       raw,
       grants
     } = ReportEvidence.details(row);
-    const pairs = [['Observed', observed], ['Expected', expected], ['Impact', row.impact], ['Rationale', row.rationale], ['Recommendation', row.remediation], ...fields, ['Raw evidence', raw]];
-    for (const [key, value] of pairs) {
+    const text = value => ReportEvidence.text(value) || 'Empty value';
+    if (grants) {
+      el(a, 'h4', 'Observed');
+      addTable(a, ['Reported application', 'Permission'], grants.apps.flatMap(g => g.entries.map(token => [g.names[0], token])));
+      if (expected != null) {
+        el(a, 'h4', 'Expected');
+        el(a, 'p', text(expected));
+      }
+    } else if (observed != null || expected != null) {
+      addTable(a, ['Observed', 'Expected'], [[observed == null ? null : text(observed), expected == null ? null : text(expected)]], {
+        className: 'long'
+      });
+    }
+    for (const [key, value] of [['Impact', row.impact], ['Rationale', row.rationale], ['How to fix', row.remediation]]) {
       if (value == null) continue;
-      el(a, 'h3', key);
-      if (key === 'Observed' && grants) {
-        addTable(a, ['Reported application', 'Permission'], grants.apps.flatMap(g => g.entries.map(token => [g.names[0], token])));
-      } else el(a, 'p', ReportEvidence.text(value) || 'Empty value');
+      el(a, 'h4', key);
+      el(a, 'p', text(value));
     }
-    if (row.sourceRef) el(a, 'small', row.sourceRef.fileName + ' · record ' + row.sourceRef.ordinal);
-    for (const ref of row.references || []) if (/^https:\/\//i.test(ref.url)) el(a, 'p', ref.url);
-    if (Object.keys(row.fwMeta || {}).length) {
-      el(a, 'h3', 'Mappings');
-      addTable(a, ['Framework', 'Controls', 'Profiles'], Object.entries(row.fwMeta).map(([k, v]) => [k, [v?.controlId].flat().join(', '), [v?.profiles].flat().join(', ')]));
+    const links = (row.references || []).map(ref => ref.url).filter(url => /^https:\/\//i.test(url));
+    if (links.length) el(a, 'p', links.join('\n'));
+    if (raw != null) {
+      el(a, 'h4', 'Raw evidence');
+      el(a, 'p', text(raw));
+    }
+    const source = [...fields.map(([key, value]) => key + ': ' + ReportEvidence.text(value)), row.sourceRef && row.sourceRef.fileName + ' record ' + row.sourceRef.ordinal].filter(Boolean);
+    if (source.length) el(a, 'small', source.join(' · '));
+    const controls = mappings ? Object.entries(row.fwMeta || {}) : [];
+    if (controls.length) {
+      el(a, 'h4', 'Framework controls');
+      for (const [id, meta] of controls) {
+        const profiles = [meta?.profiles].flat().filter(Boolean).join(', ');
+        el(a, 'p', (names.get(id) || id) + ': ' + [meta?.controlId].flat().join(', ').replaceAll(';', ', ') + (profiles && ' (' + profiles + ')'));
+      }
     }
   }
-  for (const item of items) detail(item.row);
-  if (full && model.indicators.length) {
-    el(body, 'h2', 'Investigation results');
-    for (const row of model.indicators) if (!row.hidden) detail(row);
+  const planned = open.filter(row => ReportBriefing.laneVisible(overrides, row.effectiveLane));
+  const omitted = open.length - planned.length;
+  const lanes = ['now', 'soon', 'later'].map(id => [id, open.filter(row => row.effectiveLane === id)]).filter(([, list]) => list.length);
+  if (planned.length) {
+    el(body, 'h2', 'Action plan');
+    addTable(body, ['Timing', 'Severity', 'Finding', 'Check', 'Owner', 'Ticket'], lanes.flatMap(([id, list]) => list.filter(row => planned.includes(row)).map(row => [ReportExplore.lanes[id], row.severity, row.setting, row.checkId, plan[row.instanceId]?.owner, plan[row.instanceId]?.ticket])), {
+      widths: ['10%', '11%', '33%', '22%', '13%', '11%']
+    });
   }
-  const open = items.filter(e => e.row.actionable);
-  const actions = open.filter(e => ReportBriefing.laneVisible(overrides, e.row.effectiveLane));
-  const omitted = open.length - actions.length;
-  if (omitted) el(body, 'p', omitted + (omitted === 1 ? ' open check' : ' open checks') + ' omitted from the roadmap due to hidden lanes.');
-  if (actions.length) {
-    el(body, 'h2', 'Remediation roadmap');
-    addTable(body, ['Sequence', 'Check', 'Finding', 'Owner', 'Ticket'], actions.map(({
-      row: r
-    }) => [ReportExplore.lanes[r.effectiveLane], r.checkId, r.setting, plan[r.instanceId]?.owner, plan[r.instanceId]?.ticket]));
+  if (omitted) el(body, 'p', omitted + (omitted === 1 ? ' open check' : ' open checks') + ' omitted from the action plan due to hidden lanes.');
+  const section = (title, list) => {
+    if (!list.length) return;
+    el(body, 'h2', title + ' · ' + list.length);
+    for (const row of list) detail(row);
+  };
+  for (const [id, list] of lanes) section('Open checks · ' + ReportExplore.lanes[id], list);
+  section('Checks with a recorded decision', decided);
+  if (everyCheck) section('Passed and other checks', rest);else if (rest.length) {
+    el(body, 'h2', 'Passed and other checks · ' + rest.length);
+    addTable(body, ['Result', 'Finding', 'Check', 'Observed'], rest.map(row => [ReportModel.resultLabel(row), row.setting, row.checkId, ReportEvidence.text(ReportEvidence.details(row).observed ?? '—')]), {
+      widths: ['12%', '32%', '22%', '34%'],
+      className: 'long'
+    });
+  }
+  if (full && model.indicators.length) section('Investigation results', model.indicators.filter(row => !row.hidden));
+  if (full) {
+    el(body, 'h2', 'Collection');
+    addTable(body, ['Section', 'Collector', 'Status', 'Details'], model.collection.collectors.map(c => [c.Section, c.Collector, c.Status, c.Error]));
   }
   if (full) {
     const {
@@ -13771,7 +13959,8 @@ function technicalReport(doc, {
       const rows = Object.entries(values || {}).filter(([, v]) => v != null && v !== '');
       if (!rows.length) return;
       el(body, 'h3', label);
-      addTable(body, ['Field', 'Value'], rows.map(([k, v]) => [k, ReportEvidence.text(v)]));
+      const text = v => Number.isFinite(v.yes) && Number.isFinite(v.known) ? v.yes + ' of ' + v.known + (v.unknown ? ' · ' + v.unknown + ' unknown' : '') : ReportEvidence.text(v);
+      addTable(body, ['Field', 'Value'], rows.map(([k, v]) => [k, text(v)]));
     };
     el(body, 'h2', 'Tenant inventory');
     if (show('tenant')) fields('Directory', data.tenant?.[0]);
@@ -13796,22 +13985,29 @@ function technicalReport(doc, {
     addTable(body, ['File', 'Status', 'Records'], model.sources.map(s => [s.fileName, s.availability, s.rowCount]));
   }
 }
-function printTechnical(props, items, full = false) {
+
+// Print a separate document from a hidden frame. Browsers suggest the page title as the
+// PDF file name, so lend it the export's name while the print window opens.
+function printDocument(name, fill, notify) {
   const frame = document.createElement('iframe');
-  frame.setAttribute('title', 'Technical print preview');
+  frame.setAttribute('title', 'Print preview');
   frame.dataset.transient = 'true';
   frame.style.cssText = 'position:fixed;width:1px;height:1px;left:-20px;top:0;border:none';
   document.body.append(frame);
+  const title = document.title;
   try {
     const view = frame.contentWindow;
-    technicalReport(view.document, props, items, full);
+    fill(view.document);
     view.addEventListener('afterprint', () => setTimeout(() => frame.remove(), 0), {
       once: true
     });
+    document.title = name;
     view.print();
   } catch {
     frame.remove();
-    props.notify('Printing is unavailable in this browser.');
+    notify('Printing is unavailable in this browser.');
+  } finally {
+    document.title = title;
   }
 }
 function searchIndex(model) {
@@ -15511,7 +15707,6 @@ function ReportHeader(props) {
   const companyLogo = model.data.whiteLabel && model.data.tenantLogo;
   // A logo given with -LogoPath usually spells the name out, so it stands on its own.
   const reportLogo = model.data.whiteLabel && model.data.reportLogo;
-  const Exports = reportViews.exports;
   const pageLink = id => ({
     href: '#' + id,
     'aria-current': route.view === id ? 'page' : undefined,
@@ -15580,13 +15775,13 @@ function ReportHeader(props) {
     title: "Appearance and preferences"
   }, /*#__PURE__*/React.createElement(ShellIcon, {
     name: "settings"
-  })), Exports ? /*#__PURE__*/React.createElement(Exports, props) : /*#__PURE__*/React.createElement("button", {
-    className: "btn primary print-view",
-    onClick: () => window.print(),
-    "aria-label": "Print current view"
+  })), /*#__PURE__*/React.createElement("button", {
+    className: "btn primary",
+    onClick: () => showPanel('export')
   }, /*#__PURE__*/React.createElement(ShellIcon, {
-    name: "print"
-  }), /*#__PURE__*/React.createElement("span", null, "Print")))));
+    name: "download",
+    size: 16
+  }), " Export"))));
 }
 function ReportApp() {
   const work = useReportWork();
@@ -15728,7 +15923,7 @@ function ReportApp() {
     role: "alert"
   }, "Unverified private content detected. Do not distribute this report. Embedded sources and file copies are disabled."), window.REPORT_OVERRIDES?.copyKind && /*#__PURE__*/React.createElement("div", {
     className: "copy-label"
-  }, window.REPORT_OVERRIDES.copyKind === 'working' ? 'Working copy' : 'Finalized copy', " · Hashes refer to the original assessment."), work.warning && /*#__PURE__*/React.createElement("p", {
+  }, window.REPORT_OVERRIDES.copyKind === 'working' ? 'Working copy' : 'Shared copy', " · Hashes refer to the original assessment."), work.warning && /*#__PURE__*/React.createElement("p", {
     className: "shell-warning",
     role: "alert"
   }, work.warning), route.choices ? /*#__PURE__*/React.createElement(FindingChoices, props) : /*#__PURE__*/React.createElement(View, {
@@ -15760,13 +15955,15 @@ function ReportApp() {
     name: {
       search: 'Search the report',
       preferences: 'Appearance and preferences',
-      copy: 'Copy manually'
+      copy: 'Copy manually',
+      export: 'Export report'
     }[panel.kind],
-    close: dismiss
+    close: dismiss,
+    wide: panel.kind === 'export'
   }, panel.kind === 'search' && /*#__PURE__*/React.createElement(ReportSearch, {
     ...props,
     dismiss: dismiss
-  }), panel.kind === 'preferences' && /*#__PURE__*/React.createElement(AppearancePanel, prefs), panel.kind === 'copy' && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("h2", null, "Copy manually"), /*#__PURE__*/React.createElement("p", null, "Your browser blocked clipboard access. Select this text and copy it."), /*#__PURE__*/React.createElement("textarea", {
+  }), panel.kind === 'export' && /*#__PURE__*/React.createElement(ExportPanel, props), panel.kind === 'preferences' && /*#__PURE__*/React.createElement(AppearancePanel, prefs), panel.kind === 'copy' && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("h2", null, "Copy manually"), /*#__PURE__*/React.createElement("p", null, "Your browser blocked clipboard access. Select this text and copy it."), /*#__PURE__*/React.createElement("textarea", {
     "data-initial-focus": true,
     readOnly: true,
     rows: "6",

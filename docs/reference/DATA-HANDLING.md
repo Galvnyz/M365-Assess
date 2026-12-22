@@ -100,7 +100,7 @@ For internal team review:
 
 Two redaction surfaces exist or are planned:
 
-- **Full HTML** includes approved collector records and available source exports by default. This applies to working and finalized copies as well. Restrict file access accordingly.
+- **Full HTML** includes approved collector records and available source exports by default. This applies to every copy saved from **Export** except the **Executive summary**. Restrict file access accordingly.
 - **Lightweight HTML** keeps raw tables and companion files separate. The report still contains findings and evidence that can identify the tenant. White label affects branding only.
 - **Evidence packages** support separate [pattern-based redaction](../user/EVIDENCE-PACKAGE.md). Review the contents before sharing. A dedicated redacted HTML export is tracked in [#1201](https://github.com/Galvnyz/M365-Assess/issues/1201).
 

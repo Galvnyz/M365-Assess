@@ -155,9 +155,14 @@ async function checkStickyHeader(page) {
 
 async function inspectCandidate(page, result) {
   await checkHeaderText(page);
-  // The Export dialog sits inside the header, whose one-line labels must not reach its text.
+  // Header labels stay on one line. Export text must wrap and never need a sideways scroll.
   await page.locator('.shell-tools > .primary').click();
   assert.equal(await page.locator('.delivery').evaluate(node => getComputedStyle(node).whiteSpace),'normal','Export dialog text wraps');
+  for (const width of [320,390,860]) {
+    await page.setViewportSize({...viewport,width});
+    assert.ok(await page.locator('.shell-dialog').evaluate(node => node.scrollWidth <= node.clientWidth),`Export dialog overflows at ${width}px`);
+  }
+  await page.setViewportSize(viewport);
   await page.keyboard.press('Escape');
   await page.locator('dialog').waitFor({state:'hidden'});
   await checkHeaderFit(page);
@@ -336,7 +341,7 @@ async function roundTrip(page, result, allowed) {
     const event = page.waitForEvent('download');
     await button(name).click();
     const file = await event;
-    const output = path.join(temp, name + '.html');
+    const output = path.join(temp, name.replace(/[^a-z]+/gi,'-') + '.html');
     await file.saveAs(output);
     return output;
   };
@@ -367,7 +372,7 @@ async function roundTrip(page, result, allowed) {
   assert.match(await page.locator('dialog').innerText(),/Example reviewer/);
   await page.keyboard.press('Escape');
   await page.locator('dialog').waitFor({state:'hidden'});
-  const finalized = await download('Finalize');
+  const finalized = await download('HTML · Full report to share');
   assert.doesNotMatch(fs.readFileSync(finalized,'utf8'),/unsafe-note|Example reviewer/);
   const dest = pathToFileURL(finalized).href;
   allowed.add(dest);
@@ -376,7 +381,7 @@ async function roundTrip(page, result, allowed) {
   const state = await page.evaluate(() => window.REPORT_OVERRIDES);
   assert.equal(state.copyKind,'finalized');
   assert.ok(Object.values(state.roadmapOverrides).includes('now'));
-  const brief = await download('Executive brief');
+  const brief = await download('HTML · Executive summary');
   assert.doesNotMatch(fs.readFileSync(brief,'utf8'),/script|unsafe-note|Example reviewer|example\.test|REPORT_DATA|href/i);
   result.copyReopen = true;
 }

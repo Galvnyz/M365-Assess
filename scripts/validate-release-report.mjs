@@ -39,8 +39,9 @@ await withFixtureReport(htmlPath, async ({document, data, waitFor}) => {
   document.querySelector('#brief-work-list .brief-heading button').click();
   assert.equal(document.activeElement, chart);
   document.querySelector('.shell-tools .btn.primary').click();
-  await waitFor(() => document.querySelector('.delivery .shell-warning'), 'Missing Full report warning in Export');
-  assert.match(document.querySelector('.delivery .shell-warning').textContent, /copies retain embedded source records/);
+  // Both HTML copies must say that a Full report carries its source records.
+  const warnings = () => [...document.querySelectorAll('.delivery .export-tag')].filter(el => /^Private · .*source records/.test(el.textContent));
+  await waitFor(() => warnings().length === 2, 'Missing Full report warnings in Export');
   document.querySelector('dialog .dialog-close').click();
   await waitFor(() => !document.querySelector('dialog'), 'Export did not close');
   const explore = document.querySelector('nav a[href="#explore"]');

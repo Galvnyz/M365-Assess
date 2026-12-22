@@ -15,8 +15,8 @@ attestation. An attestation records that an assessor reviewed the control; it is
 not an automated verification or certification. Unknown, skipped, unlicensed,
 and automated Pass/Fail findings cannot receive manual attestations.
 
-Use **Export decisions JSON** to save the sidecar. Use **Finalize** to save an
-HTML copy containing the decisions. Unsaved browser edits do not survive closing
+Use **Export decisions JSON** to save the sidecar. Use **Export → Full report to
+share** (**Finalize** in a Legacy report) to save an HTML copy containing the decisions. Unsaved browser edits do not survive closing
 the report. Existing XLSX and JSON files are updated by report regeneration,
 not by editing the browser report.
 

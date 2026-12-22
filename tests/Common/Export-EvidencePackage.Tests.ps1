@@ -77,7 +77,7 @@ Describe 'Export-EvidencePackage (D4 #788)' {
         } finally { $zip.Dispose() }
 
         $names | Should -Contain 'manifest.json'
-        $names | Should -Contain 'executive-report.html'
+        $names | Should -Contain 'full-report.html'
         $names | Should -Contain 'compliance-matrix.xlsx'
         $names | Should -Contain 'findings.json'
         $names | Should -Contain 'permissions-summary.json'
@@ -173,7 +173,7 @@ window.REPORT_DATA = {"tenant":{"OrgDisplayName":"Contoso","TenantId":"11111111-
             if (Test-Path $script:extract) { Remove-Item -Recurse -Force $script:extract }
             Add-Type -AssemblyName System.IO.Compression.FileSystem
             [System.IO.Compression.ZipFile]::ExtractToDirectory($out, $script:extract)
-            $script:html = Get-Content (Join-Path $script:extract 'executive-report.html') -Raw
+            $script:html = Get-Content (Join-Path $script:extract 'full-report.html') -Raw
         }
 
         It 'should remove addresses, IPs, GUIDs and the tenant name from the report data' {
@@ -214,7 +214,7 @@ window.REPORT_DATA = {"tenant":{"OrgDisplayName":"Contoso","TenantId":"11111111-
         It 'should list only files that are present in the manifest' {
             $manifest = Get-Content (Join-Path $script:extract 'manifest.json') -Raw | ConvertFrom-Json
             $manifest.files.path | Should -Not -Contain 'compliance-matrix.xlsx'
-            $manifest.files.path | Should -Contain 'executive-report.html'
+            $manifest.files.path | Should -Contain 'full-report.html'
         }
     }
 
@@ -228,9 +228,9 @@ window.REPORT_DATA = {"tenant":{"OrgDisplayName":"Contoso","TenantId":"11111111-
             Add-Type -AssemblyName System.IO.Compression.FileSystem
             [System.IO.Compression.ZipFile]::ExtractToDirectory($out, $extract)
 
-            Test-Path (Join-Path $extract 'executive-report.html') | Should -BeFalse
+            Test-Path (Join-Path $extract 'full-report.html') | Should -BeFalse
             $meta = Get-Content (Join-Path $extract 'run-metadata.json') -Raw | ConvertFrom-Json
-            @($meta.redactionNotes) -join ' ' | Should -Match 'executive-report\.html was omitted'
+            @($meta.redactionNotes) -join ' ' | Should -Match 'full-report\.html was omitted'
         }
     }
 

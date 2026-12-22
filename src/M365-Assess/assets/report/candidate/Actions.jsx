@@ -244,7 +244,7 @@ function ActionsPage(props) {
           {rows.length && rows.length === chosen.length ? 'Clear selection' : 'Select all matching'}
         </button>
         <button ref={resultLink} aria-describedby="plan-result-count" className="shell-link" onClick={() => navigate('explore',{ids:rows.map(r => r.instanceId),title:'Plan results'})}>See matching checks</button>
-        <button className="shell-link plan-export" disabled={!rows.length} onClick={() => ReportDelivery.save('Assessment-Plan.csv',
+        <button className="shell-link plan-export" disabled={!rows.length} onClick={() => ReportDelivery.save(ReportDelivery.fileName(model,'Selected-Tasks','.csv'),
           ReportDelivery.actionCsv(rows,plan),'text/csv;charset=utf-8')}>Export plan CSV ({rows.length})</button>
       </div>
       {chosen.length > 0 && <div className="flex card">
