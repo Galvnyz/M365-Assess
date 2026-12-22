@@ -14384,6 +14384,24 @@ function SpoEntry({
     })
   }, view === 'changes' ? 'Review SharePoint permission changes' : 'Review SharePoint sites', source?.rowCount > 0 ? ' · ' + source.rowCount + ' ' + (view === 'changes' ? 'change' : 'inventory') + ' records' : '', " →");
 }
+// Microsoft hides these names by default. Only the inventory listed by an
+// application is certain: a delegated account can also lack the reporting role.
+function SpoPrivacyNotice({
+  privacy,
+  listed
+}) {
+  const app = /^Sites/.test(privacy.source);
+  return /*#__PURE__*/React.createElement("section", {
+    className: "card spo-privacy",
+    "aria-labelledby": "spo-privacy-title"
+  }, /*#__PURE__*/React.createElement("h2", {
+    id: "spo-privacy-title"
+  }, "Microsoft 365 is hiding names in usage reports"), /*#__PURE__*/React.createElement("p", null, "The tenant’s report privacy setting ", app ? 'is' : 'appears to be', " on, so ", privacy.records ? privacy.records.toLocaleString() + ' usage record' + (privacy.records === 1 ? '' : 's') : 'usage records', " could not be matched to a site. ", listed ? 'Reported owners, last activity, file counts and site types are missing on this page. Site names and permissions come from other sources and are not affected.' : 'The site list came only from those records, so no sites can be shown. A run with an app registration lists sites directly.'), /*#__PURE__*/React.createElement("p", null, /*#__PURE__*/React.createElement("b", null, "To include them:"), " in the ", /*#__PURE__*/React.createElement("a", {
+    href: "https://admin.microsoft.com",
+    target: "_blank",
+    rel: "noopener noreferrer"
+  }, "Microsoft 365 admin center ↗"), ", open ", /*#__PURE__*/React.createElement("b", null, "Settings → Org settings → Services → Reports"), ", clear ", /*#__PURE__*/React.createElement("b", null, "Conceal user, group, and site names in all reports"), " and save. Wait a few minutes, then run the assessment again. A Global Administrator has to make the change. The change shows real names to everyone who can read usage reports, so check your privacy requirements first. You can turn it back on after the run."), !app && /*#__PURE__*/React.createElement("p", null, "If the setting is already off, the signed-in account may need the Reports Reader role."));
+}
 function SharePointPage(props) {
   const {
     model,
@@ -14480,7 +14498,10 @@ function SharePointPage(props) {
     onClick: () => navigate('assessment', {
       tab: 'collection'
     })
-  }, "Collection details →"))), /*#__PURE__*/React.createElement("div", {
+  }, "Collection details →"))), review.privacy && /*#__PURE__*/React.createElement(SpoPrivacyNotice, {
+    privacy: review.privacy,
+    listed: sites.length > 0
+  }), /*#__PURE__*/React.createElement("div", {
     className: "flex spo-policy"
   }, /*#__PURE__*/React.createElement("span", null, "External sharing · ", /*#__PURE__*/React.createElement("b", null, config.SharingLevel || 'Unknown')), /*#__PURE__*/React.createElement("span", null, "Default link · ", /*#__PURE__*/React.createElement("b", null, config.DefaultLinkType || 'Unknown'))), (!sites.length || view === 'coverage' || tables.some(t => t.local || !t.rows)) && /*#__PURE__*/React.createElement("div", {
     className: "card spo-sources"
@@ -15142,7 +15163,8 @@ const SharePointReview = (() => {
       sites = new Map(),
       notes = [];
     let unmatched = 0,
-      excluded = 0;
+      excluded = 0,
+      privacy = null;
     const tenant = model.data.tenant?.[0]?.TenantId;
     for (const {
       src,
@@ -15159,6 +15181,13 @@ const SharePointReview = (() => {
         if (row.TenantId && guid(tenant) && tenant.toLowerCase() !== row.TenantId.toLowerCase()) {
           unmatched++;
           return;
+        }
+        // Read the tenant's report privacy state before concealed rows are set aside.
+        if (row.Kind === 'Inventory' && row.UsageNameStatus === 'Concealed') {
+          privacy ??= {
+            records: count(value(row, 'ConcealedUsageRows')) || 0,
+            source: row.InventorySource
+          };
         }
         if (yes(row.IsDeleted) || yes(row.IsPersonalSite) || row.Reason === 'PersonalSite' || /onedrive|personal|SPSPERS/i.test([row.Workload, row.SiteType].join(' '))) {
           excluded++;
@@ -15194,7 +15223,8 @@ const SharePointReview = (() => {
       sites: list,
       unmatched,
       excluded,
-      notes
+      notes,
+      privacy
     };
   }
   return {
