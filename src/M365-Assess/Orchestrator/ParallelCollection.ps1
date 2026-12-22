@@ -615,7 +615,12 @@ function Receive-ParallelSharePointReview {
             Move-Item -LiteralPath $file.FullName -Destination $AssessmentFolder -ErrorAction Stop
         }
         foreach ($message in $result.Messages) {
-            if ($message.Kind -eq 'Warning') { Write-Warning $message.Text } else { Write-Host $message.Text }
+            if ($message.Kind -eq 'Warning') { Write-Warning $message.Text }
+            else {
+                # The work is already done, so its progress lines only go to the log.
+                Write-AssessmentLog -Level INFO -Message $message.Text -Section 'Collaboration' -Collector 'SharePoint review'
+                if (-not $script:Milestones) { Write-Host $message.Text }
+            }
         }
         foreach ($row in $result.Rows) { $SummaryResults.Add($row) }
         return $true

@@ -1503,7 +1503,7 @@ if ($canRunParallel -and -not $Sequential) {
                     # Collectors finish out of order, so show milestones, not every one.
                     $script:Milestones = @{ Start = Get-Date; Position = 0; Total = @($Section).Count }
                     if ($global:CheckProgressState) { $global:CheckProgressState.Quiet = $true }
-                    if ($workerCount.SharePointReview) { Show-Milestone -Text 'The SharePoint review starts in the background' }
+                    if ($workerCount.SharePointReview) { Show-Milestone -Text 'The SharePoint review will run in the background once its site list is ready' }
                     Write-AssessmentLog -Level INFO -Message "Parallel collection: $($plan.Count) collectors, $($parallel.Workers.Count) extra sessions ($sessions). Use -Sequential to turn this off."
                 }
                 catch {
