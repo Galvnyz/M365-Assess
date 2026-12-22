@@ -1,0 +1,54 @@
+{
+  "frameworkId": "cis-power-platform-v1",
+  "label": "CIS Microsoft Dynamics 365 Power Platform Benchmark v1.0.1",
+  "version": "1.0.1",
+  "description": "Configuration recommendations for Power Platform and Dataverse environments, organized into L1 and L2 profiles. CIS marks all 16 recommendations as manual; checks backed by a readable tenant setting are automated here. Maintained by the Center for Internet Security.",
+  "homepageUrl": "https://www.cisecurity.org/cis-benchmarks",
+  "css": "fw-cis",
+  "totalControls": 16,
+  "registryKey": "cis-power-platform-v1",
+  "csvColumn": "CisPowerPlatformV1",
+  "displayOrder": 22,
+  "scoring": {
+    "method": "profile-compliance",
+    "profiles": {
+      "L1": {
+        "label": "CIS Power Platform Level 1",
+        "css": "fw-cis",
+        "profileKey": "L1"
+      },
+      "L2": {
+        "label": "CIS Power Platform Level 2",
+        "css": "fw-cis-l2",
+        "profileKey": "L2",
+        "colors": {
+          "light": {
+            "background": "#dbeafe",
+            "color": "#1e40af"
+          },
+          "dark": {
+            "background": "#1E3A5F",
+            "color": "#60A5FA"
+          }
+        }
+      }
+    }
+  },
+  "colors": {
+    "light": {
+      "background": "#e8f0fe",
+      "color": "#1a56db"
+    },
+    "dark": {
+      "background": "#1E3A5F",
+      "color": "#93C5FD"
+    }
+  },
+  "groupBy": "section-prefix",
+  "sections": {
+    "1": "Accounts and Authentication",
+    "2": "Permissions",
+    "3": "Data Management",
+    "4": "Logging and Auditing"
+  }
+}

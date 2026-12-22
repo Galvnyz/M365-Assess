@@ -167,6 +167,11 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 - **More useful CSV files.** The findings CSV now includes the current value, the
   recommended value and how to fix each check. The action plan CSV (formerly
   roadmap) adds the owner, ticket and notes. New columns follow the existing ones.
+- **Check data from CheckID v3.8.0.** The reference links of 121 checks go to current
+  Microsoft Learn pages. Results also map to a new framework, the CIS Power Platform
+  benchmark v1.0.1. Ten of its checks are not built yet, because the settings are
+  stored inside each environment (#1384). The emergency access check now maps to CIS
+  1.1.2 instead of 1.1.4.
 - **No repeated lists under Details.** The license and admin role lists are gone
   from **Details → Tenant overview** when the Inventory page shows them. Lightweight
   reports keep them until the original file is attached in Inventory. The policy

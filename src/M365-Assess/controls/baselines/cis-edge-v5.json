@@ -1,0 +1,3183 @@
+{
+  "schemaVersion": "1.0.0",
+  "frameworkId": "cis-edge-v5",
+  "label": "CIS Microsoft Edge Benchmark v5.0.1",
+  "version": "5.0.1",
+  "platform": "windows10",
+  "userScope": true,
+  "licensingNote": "CheckID-authored rules. Factual fields only: recommendation #, short title, section, profile, setting ID, passing value, safeguards and cited controls. The CIS build kit and CIS-authored prose are not redistributed; see LICENSES/CIS-CONSUMER-SIDE.md.",
+  "rules": [
+    {
+      "controlId": "1.2.1",
+      "title": "Ensure 'Enable Google Cast' is set to 'Disabled'",
+      "section": "Cast",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edge~policy~microsoft_edge~googlecast_enablemediarouter",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "CM-7",
+        "CM-6"
+      ]
+    },
+    {
+      "controlId": "1.3.1",
+      "title": "Ensure 'Allow users to manage installed CA certificates' is set to 'Enabled: Disallow users from managing certificates'",
+      "section": "Certificate management settings",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edgev133~policy~microsoft_edge~certificatemanagement_cacertificatemanagementallowed_cacertificatemanagementallowed",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "2"
+        ]
+      },
+      "nist800_53": [
+        "SC-17"
+      ]
+    },
+    {
+      "controlId": "1.4.1",
+      "title": "Ensure 'Allow read access via the File System API on these sites' is set to 'Disabled'",
+      "section": "Content settings",
+      "profile": "L2",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edgev86~policy~microsoft_edge~contentsettings_filesystemreadaskforurls",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "nist800_53": [
+        "CM-7"
+      ]
+    },
+    {
+      "controlId": "1.4.2",
+      "title": "Ensure 'Choose whether users can receive customized background images and text, suggestions, notifications, and tips for Microsoft services' is set to 'Disabled'",
+      "section": "Content settings",
+      "profile": "L2",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edgev86~policy~microsoft_edge~contentsettings_spotlightexperiencesandrecommendationsenabled",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "CM-7",
+        "CM-6"
+      ]
+    },
+    {
+      "controlId": "1.4.3",
+      "title": "Ensure 'Control use of insecure content exceptions' is set to 'Enabled: Do not allow any site to load mixed content'",
+      "section": "Content settings",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edgev80diff~policy~microsoft_edge~contentsettings_defaultinsecurecontentsetting_defaultinsecurecontentsetting",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "2"
+        ]
+      },
+      "safeguards": [
+        "3.10"
+      ],
+      "nist800_53": [
+        "SC-8",
+        "AC-17(2)",
+        "IA-5",
+        "IA-5(1)",
+        "SC-8(1)"
+      ]
+    },
+    {
+      "controlId": "1.4.4",
+      "title": "Ensure 'Control use of JavaScript JIT' is set to 'Enabled: Do not allow any site to run JavaScript JIT'",
+      "section": "Content settings",
+      "profile": "L2",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edgev93~policy~microsoft_edge~contentsettings_defaultjavascriptjitsetting_defaultjavascriptjitsetting",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "2"
+        ]
+      },
+      "safeguards": [
+        "10.5"
+      ],
+      "nist800_53": [
+        "SI-16"
+      ]
+    },
+    {
+      "controlId": "1.4.5",
+      "title": "Ensure 'Control use of the File System API for reading' is set to 'Enabled: Don't allow any site to request read access to files and directories via the File System API'",
+      "section": "Content settings",
+      "profile": "L2",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edgev86~policy~microsoft_edge~contentsettings_defaultfilesystemreadguardsetting_defaultfilesystemreadguardsetting",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "2"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "CM-7",
+        "CM-6"
+      ]
+    },
+    {
+      "controlId": "1.4.6",
+      "title": "Ensure 'Control use of the File System API for writing' is set to 'Enabled: Don't allow any site to request write access to files and directories'",
+      "section": "Content settings",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edgev86~policy~microsoft_edge~contentsettings_defaultfilesystemwriteguardsetting_defaultfilesystemwriteguardsetting",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "2"
+        ]
+      },
+      "nist800_53": [
+        "AC-3"
+      ]
+    },
+    {
+      "controlId": "1.4.7",
+      "title": "Ensure 'Control use of the Web Bluetooth API' is set to 'Enabled: Do not allow any site to request access to Bluetooth devices via the Web Bluetooth API'",
+      "section": "Content settings",
+      "profile": "L2",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edge~policy~microsoft_edge~contentsettings_defaultwebbluetoothguardsetting_defaultwebbluetoothguardsetting",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "2"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "CM-7",
+        "CM-6"
+      ]
+    },
+    {
+      "controlId": "1.4.8",
+      "title": "Ensure 'Control use of the WebHID API' is set to 'Enabled: Do not allow any site to request access to HID devices via the WebHID API'",
+      "section": "Content settings",
+      "profile": "L2",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edgev100~policy~microsoft_edge~contentsettings_defaultwebhidguardsetting_defaultwebhidguardsetting",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "2"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "CM-7",
+        "CM-6"
+      ]
+    },
+    {
+      "controlId": "1.4.9",
+      "title": "Ensure 'Default automatic downloads setting' is set to 'Enabled: Prevent all websites from performing multiple downloads, even after a user gesture'",
+      "section": "Content settings",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edgev110~policy~microsoft_edge~contentsettings_defaultautomaticdownloadssetting_defaultautomaticdownloadssetting",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "2"
+        ]
+      },
+      "nist800_53": [
+        "CM-7"
+      ]
+    },
+    {
+      "controlId": "1.4.10",
+      "title": "Ensure 'Default geolocation setting' is set to 'Enabled: Don't allow any site to track users' physical location'",
+      "section": "Content settings",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edge~policy~microsoft_edge~contentsettings_defaultgeolocationsetting_defaultgeolocationsetting",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "2"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "CM-7",
+        "CM-6"
+      ]
+    },
+    {
+      "controlId": "1.4.11",
+      "title": "Ensure 'Default idle detection setting' is set to 'Enabled: Do not allow any site to detect the user's idle state' or 'Enabled: Ask every time a site wants to detect the user's idle state'",
+      "section": "Content settings",
+      "profile": "L2",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edgev145~policy~microsoft_edge~contentsettings_defaultidledetectionsetting_defaultidledetectionsetting",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "2",
+          "3"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "CM-7",
+        "CM-6"
+      ]
+    },
+    {
+      "controlId": "1.7.1",
+      "title": "Ensure 'Enable insecure download warnings' is set to 'Enabled'",
+      "section": "Downloads",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edgev128~policy~microsoft_edge~downloads_showdownloadsinsecurewarningsenabled",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "nist800_53": [
+        "SC-18(4)"
+      ]
+    },
+    {
+      "controlId": "1.8.1",
+      "title": "Ensure 'Configure Edge Website Typo Protection' is set to 'Enabled'",
+      "section": "Edge Website Typo Protection settings",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edgev96~policy~microsoft_edge~typosquattingchecker_typosquattingcheckerenabled",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "9.3"
+      ],
+      "nist800_53": [
+        "SI-3",
+        "SC-7(3)",
+        "SC-7(4)"
+      ]
+    },
+    {
+      "controlId": "1.10.1",
+      "title": "Ensure 'Configure users ability to override feature flags' is set to 'Enabled: Prevent users from overriding feature flags'",
+      "section": "Experimentation",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edgev93~policy~microsoft_edge~experimentation_featureflagoverridescontrol_featureflagoverridescontrol",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "nist800_53": [
+        "CM-5"
+      ]
+    },
+    {
+      "controlId": "1.11.1",
+      "title": "Ensure 'Blocks external extensions from being installed' is set to 'Enabled'",
+      "section": "Extensions",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edgev88~policy~microsoft_edge~extensions_blockexternalextensions",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "9.4"
+      ],
+      "nist800_53": [
+        "CM-11",
+        "CM-10",
+        "SC-18"
+      ]
+    },
+    {
+      "controlId": "1.11.2",
+      "title": "Ensure 'Configure extension management settings' is set to 'Enabled: { \"*\": {\"installation_mode\": \"blocked\" }}'",
+      "section": "Extensions",
+      "profile": "L2",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edge~policy~microsoft_edge~extensions_extensionsettings_extensionsettings",
+      "valueType": "string",
+      "test": {
+        "op": "jsonProperty",
+        "path": [
+          "*",
+          "installation_mode"
+        ],
+        "values": [
+          "blocked"
+        ]
+      },
+      "safeguards": [
+        "9.4"
+      ],
+      "nist800_53": [
+        "CM-11",
+        "CM-10",
+        "SC-18"
+      ]
+    },
+    {
+      "controlId": "1.14.1",
+      "title": "Ensure 'Allow Basic authentication for HTTP' is set to 'Disabled'",
+      "section": "HTTP authentication",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edgev88.0.705.23~policy~microsoft_edge~httpauthentication_basicauthoverhttpenabled",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "3.10"
+      ],
+      "nist800_53": [
+        "IA-5(1)",
+        "AC-17(2)",
+        "IA-5",
+        "SC-8",
+        "SC-8(1)"
+      ]
+    },
+    {
+      "controlId": "1.14.2",
+      "title": "Ensure 'Allow cross-origin HTTP Authentication prompts' is set to 'Disabled'",
+      "section": "HTTP authentication",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edge~policy~microsoft_edge~httpauthentication_allowcrossoriginauthprompt",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "CM-7",
+        "CM-6"
+      ]
+    },
+    {
+      "controlId": "1.14.3",
+      "title": "Ensure 'Supported authentication schemes' is set to 'Enabled: negotiate'",
+      "section": "HTTP authentication",
+      "profile": "L2",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edge~policy~microsoft_edge~httpauthentication_authschemes_authschemes",
+      "valueType": "string",
+      "test": {
+        "op": "equals",
+        "value": "negotiate"
+      },
+      "safeguards": [
+        "3.10"
+      ],
+      "nist800_53": [
+        "IA-5(1)",
+        "AC-17(2)",
+        "IA-5",
+        "SC-8",
+        "SC-8(1)"
+      ]
+    },
+    {
+      "controlId": "1.15.1",
+      "title": "Ensure 'Enable sign-in to Microsoft Edge using non-Microsoft accounts' is set to 'Disabled'",
+      "section": "Identity and sign-in",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edge~policy~microsoft_edge~identity_nonmicrosoftaccountsigninenabled",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "6.7"
+      ],
+      "nist800_53": [
+        "AC-2",
+        "AC-2(1)",
+        "AC-3"
+      ]
+    },
+    {
+      "controlId": "1.15.2",
+      "title": "Ensure 'Guided Switch Enabled' is set to 'Disabled'",
+      "section": "Identity and sign-in",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edgev103~policy~microsoft_edge~identity_guidedswitchenabled",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "CM-7",
+        "CM-6"
+      ]
+    },
+    {
+      "controlId": "1.22.1",
+      "title": "Ensure 'Enable saving passkeys to the password manager' is set to 'Disabled'",
+      "section": "Password manager and protection",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edgev145~policy~microsoft_edge~passwordmanager_passwordmanagerpasskeysenabled",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "IA-5",
+        "CM-6",
+        "CM-7"
+      ]
+    },
+    {
+      "controlId": "1.22.2",
+      "title": "Ensure 'Enable saving passwords to the password manager' is set to 'Disabled'",
+      "section": "Password manager and protection",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edge~policy~microsoft_edge~passwordmanager_passwordmanagerenabled",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "IA-5",
+        "CM-6",
+        "CM-7"
+      ]
+    },
+    {
+      "controlId": "1.24.1",
+      "title": "Ensure 'Enable startup boost' is set to 'Disabled'",
+      "section": "Performance",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edgev88~policy~microsoft_edge~performance_startupboostenabled",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "SI-14",
+        "CM-6",
+        "CM-7"
+      ]
+    },
+    {
+      "controlId": "1.32.1",
+      "title": "Ensure 'Configure Microsoft Edge Scareware blocker protection' is set to 'Enabled'",
+      "section": "Scareware Blocker settings",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edgev134~policy~microsoft_edge~scarewareblocker_scarewareblockerprotectionenabled",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "nist800_53": [
+        "SI-3"
+      ]
+    },
+    {
+      "controlId": "1.32.2",
+      "title": "Ensure 'Configure Microsoft Edge scareware blocker to block sites detected as potential tech scams' is set to 'Enabled'",
+      "section": "Scareware Blocker settings",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edgev142~policy~microsoft_edge~scarewareblocker_scarewareblockerblocksdetectedsitesenabled",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "nist800_53": [
+        "SC-18(1)"
+      ]
+    },
+    {
+      "controlId": "1.34.1",
+      "title": "Ensure 'Configure Microsoft Defender SmartScreen' is set to 'Enabled'",
+      "section": "SmartScreen settings",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edge~policy~microsoft_edge~smartscreen_smartscreenenabled",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "9.3"
+      ],
+      "nist800_53": [
+        "SI-3",
+        "SC-7(3)",
+        "SC-7(4)"
+      ]
+    },
+    {
+      "controlId": "1.34.2",
+      "title": "Ensure 'Configure Microsoft Defender SmartScreen to block potentially unwanted apps' is set to 'Enabled'",
+      "section": "SmartScreen settings",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edgev80diff~policy~microsoft_edge~smartscreen_smartscreenpuaenabled",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "10.1"
+      ],
+      "nist800_53": [
+        "SI-3"
+      ]
+    },
+    {
+      "controlId": "1.34.3",
+      "title": "Ensure 'Enable Microsoft Defender SmartScreen DNS requests' is set to 'Enabled'",
+      "section": "SmartScreen settings",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edgev97~policy~microsoft_edge~smartscreen_smartscreendnsrequestsenabled",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "10.1"
+      ],
+      "nist800_53": [
+        "SI-3"
+      ]
+    },
+    {
+      "controlId": "1.34.4",
+      "title": "Ensure 'Force Microsoft Defender SmartScreen checks on downloads from trusted sources' is set to 'Enabled'",
+      "section": "SmartScreen settings",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edgev78diff~policy~microsoft_edge~smartscreen_smartscreenfortrusteddownloadsenabled",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "10.1"
+      ],
+      "nist800_53": [
+        "SI-3"
+      ]
+    },
+    {
+      "controlId": "1.34.5",
+      "title": "Ensure 'Prevent bypassing Microsoft Defender SmartScreen prompts for sites' is set to 'Enabled'",
+      "section": "SmartScreen settings",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edge~policy~microsoft_edge~smartscreen_preventsmartscreenpromptoverride",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "9.3"
+      ],
+      "nist800_53": [
+        "SI-3",
+        "SC-7(3)",
+        "SC-7(4)"
+      ]
+    },
+    {
+      "controlId": "1.34.6",
+      "title": "Ensure 'Prevent bypassing of Microsoft Defender SmartScreen warnings about downloads' is set to 'Enabled'",
+      "section": "SmartScreen settings",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edge~policy~microsoft_edge~smartscreen_preventsmartscreenpromptoverrideforfiles",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "nist800_53": [
+        "SI-3"
+      ]
+    },
+    {
+      "controlId": "1.35.1",
+      "title": "Ensure 'Disable Bing chat entry-points on Microsoft Edge Enterprise new tab page' is set to 'Disabled'",
+      "section": "Startup, home page and new tab page",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edgev118~policy~microsoft_edge~startup_newtabpagebingchatenabled",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "CM-7",
+        "CM-6"
+      ]
+    },
+    {
+      "controlId": "1.37",
+      "title": "Ensure 'Ads setting for sites with intrusive ads' is set to 'Enabled: Block ads on sites with intrusive ads. (Default Value)'",
+      "section": "Microsoft Edge",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edgev78diff~policy~microsoft_edge_adssettingforintrusiveadssites_adssettingforintrusiveadssites",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "2"
+        ]
+      },
+      "nist800_53": [
+        "SC-18(1)"
+      ]
+    },
+    {
+      "controlId": "1.38",
+      "title": "Ensure 'Allow download restrictions' is set to 'Enabled: Block malicious downloads'",
+      "section": "Microsoft Edge",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edgeupdates.2~policy~microsoft_edge_downloadrestrictions_downloadrestrictions",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "4"
+        ]
+      },
+      "safeguards": [
+        "10.1"
+      ],
+      "nist800_53": [
+        "SI-3"
+      ]
+    },
+    {
+      "controlId": "1.39",
+      "title": "Ensure 'Allow features to download assets from the Asset Delivery Service' is set to 'Disabled'",
+      "section": "Microsoft Edge",
+      "profile": "L2",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edgev101~policy~microsoft_edge_edgeassetdeliveryserviceenabled",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "CM-7",
+        "CM-6"
+      ]
+    },
+    {
+      "controlId": "1.40",
+      "title": "Ensure 'Allow file selection dialogs' is set to 'Disabled'",
+      "section": "Microsoft Edge",
+      "profile": "L2",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edge~policy~microsoft_edge_allowfileselectiondialogs",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "CM-7",
+        "CM-6"
+      ]
+    },
+    {
+      "controlId": "1.41",
+      "title": "Ensure 'Allow Google Cast to connect to Cast devices on all IP addresses' is set to 'Disabled'",
+      "section": "Microsoft Edge",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edge~policy~microsoft_edge_mediaroutercastallowallips",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "nist800_53": [
+        "AC-4"
+      ]
+    },
+    {
+      "controlId": "1.42",
+      "title": "Ensure 'Allow import of data from other browsers on each Microsoft Edge launch' is set to 'Disabled'",
+      "section": "Microsoft Edge",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edgev104~policy~microsoft_edge_importoneachlaunch",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "CM-7",
+        "CM-6"
+      ]
+    },
+    {
+      "controlId": "1.43",
+      "title": "Ensure 'Allow importing of autofill form data' is set to 'Disabled'",
+      "section": "Microsoft Edge",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edge~policy~microsoft_edge_importautofillformdata",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "CM-7",
+        "CM-6"
+      ]
+    },
+    {
+      "controlId": "1.44",
+      "title": "Ensure 'Allow importing of browser settings' is set to 'Disabled'",
+      "section": "Microsoft Edge",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edgev78diff~policy~microsoft_edge_importbrowsersettings",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "CM-5",
+        "CM-6",
+        "CM-7"
+      ]
+    },
+    {
+      "controlId": "1.45",
+      "title": "Ensure 'Allow importing of home page settings' is set to 'Disabled'",
+      "section": "Microsoft Edge",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edge~policy~microsoft_edge_importhomepage",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "nist800_53": [
+        "CM-3(8)"
+      ]
+    },
+    {
+      "controlId": "1.46",
+      "title": "Ensure 'Allow importing of payment info' is set to 'Disabled'",
+      "section": "Microsoft Edge",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edge~policy~microsoft_edge_importpaymentinfo",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "SI-12(1)",
+        "CM-6",
+        "CM-7"
+      ]
+    },
+    {
+      "controlId": "1.47",
+      "title": "Ensure 'Allow importing of saved passwords' is set to 'Disabled'",
+      "section": "Microsoft Edge",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edge~policy~microsoft_edge_importsavedpasswords",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "IA-5",
+        "CM-6",
+        "CM-7"
+      ]
+    },
+    {
+      "controlId": "1.48",
+      "title": "Ensure 'Allow importing of search engine settings' is set to 'Disabled'",
+      "section": "Microsoft Edge",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edge~policy~microsoft_edge_importsearchengine",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "CM-7",
+        "CM-6"
+      ]
+    },
+    {
+      "controlId": "1.49",
+      "title": "Ensure 'Allow managed extensions to use the Enterprise Hardware Platform API' is set to 'Disabled'",
+      "section": "Microsoft Edge",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edgev78diff~policy~microsoft_edge_enterprisehardwareplatformapienabled",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "CM-7",
+        "CM-6"
+      ]
+    },
+    {
+      "controlId": "1.50",
+      "title": "Ensure 'Allow or block audio capture' is set to 'Disabled'",
+      "section": "Microsoft Edge",
+      "profile": "L2",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edge~policy~microsoft_edge_audiocaptureallowed",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "SC-15",
+        "CM-6",
+        "CM-7"
+      ]
+    },
+    {
+      "controlId": "1.51",
+      "title": "Ensure 'Allow or block video capture' is set to 'Disabled'",
+      "section": "Microsoft Edge",
+      "profile": "L2",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edge~policy~microsoft_edge_videocaptureallowed",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "SC-15",
+        "CM-6",
+        "CM-7"
+      ]
+    },
+    {
+      "controlId": "1.52",
+      "title": "Ensure 'Allow or deny screen capture' is set to 'Disabled'",
+      "section": "Microsoft Edge",
+      "profile": "L2",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edgev83diff~policy~microsoft_edge_screencaptureallowed",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "SC-15",
+        "CM-6",
+        "CM-7"
+      ]
+    },
+    {
+      "controlId": "1.53",
+      "title": "Ensure 'Allow personalization of ads, Microsoft Edge, search, news and other Microsoft services by sending browsing history, favorites and collections, usage and other browsing data to Microsoft' is set to 'Disabled'",
+      "section": "Microsoft Edge",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edgev80diff~policy~microsoft_edge_personalizationreportingenabled",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "AC-4",
+        "CM-6",
+        "CM-7"
+      ]
+    },
+    {
+      "controlId": "1.54",
+      "title": "Ensure 'Allow queries to a Browser Network Time service' is set to 'Enabled'",
+      "section": "Microsoft Edge",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edge~policy~microsoft_edge_browsernetworktimequeriesenabled",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "8.4"
+      ],
+      "nist800_53": [
+        "SC-45",
+        "AU-8"
+      ]
+    },
+    {
+      "controlId": "1.55",
+      "title": "Ensure 'Allow remote debugging' is set to 'Disabled'",
+      "section": "Microsoft Edge",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edgev93~policy~microsoft_edge_remotedebuggingallowed",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "CM-7",
+        "CM-6"
+      ]
+    },
+    {
+      "controlId": "1.56",
+      "title": "Ensure 'Allow socket pool size randomization for proxies' is set to 'Enabled'",
+      "section": "Microsoft Edge",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edge~policy~microsoft_edge_allowsocketpoolsizerandomizationforproxies",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "nist800_53": [
+        "SC-30(2)"
+      ]
+    },
+    {
+      "controlId": "1.57",
+      "title": "Ensure 'Allow the audio sandbox to run' is set to 'Enabled'",
+      "section": "Microsoft Edge",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edgev81diff~policy~microsoft_edge_audiosandboxenabled",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "10.5"
+      ],
+      "nist800_53": [
+        "SC-39",
+        "SI-16"
+      ]
+    },
+    {
+      "controlId": "1.58",
+      "title": "Ensure 'Allow unconfigured sites to be reloaded in Internet Explorer mode' is set to 'Disabled'",
+      "section": "Microsoft Edge",
+      "profile": "L2",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edgev92~policy~microsoft_edge_internetexplorerintegrationreloadiniemodeallowed",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "9.1"
+      ],
+      "nist800_53": [
+        "CM-7",
+        "CM-10",
+        "SC-18"
+      ]
+    },
+    {
+      "controlId": "1.59",
+      "title": "Ensure 'Allow user feedback' is set to 'Disabled'",
+      "section": "Microsoft Edge",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edge~policy~microsoft_edge_userfeedbackallowed",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "CM-7",
+        "CM-6"
+      ]
+    },
+    {
+      "controlId": "1.60",
+      "title": "Ensure 'Allow users to open files using the ClickOnce protocol' is set to 'Disabled'",
+      "section": "Microsoft Edge",
+      "profile": "L2",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edgev78diff~policy~microsoft_edge_clickonceenabled",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "SC-18(4)",
+        "CM-6",
+        "CM-7"
+      ]
+    },
+    {
+      "controlId": "1.61",
+      "title": "Ensure 'Allow users to open files using the DirectInvoke protocol' is set to 'Disabled'",
+      "section": "Microsoft Edge",
+      "profile": "L2",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edgev78diff~policy~microsoft_edge_directinvokeenabled",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "SC-18(4)",
+        "CM-6",
+        "CM-7"
+      ]
+    },
+    {
+      "controlId": "1.62",
+      "title": "Ensure 'Allow users to proceed from the HTTPS warning page' is set to 'Disabled'",
+      "section": "Microsoft Edge",
+      "profile": "L2",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edge~policy~microsoft_edge_sslerroroverrideallowed",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "nist800_53": [
+        "SC-23"
+      ]
+    },
+    {
+      "controlId": "1.63",
+      "title": "Ensure 'Allow Web Authentication requests on sites with broken TLS certificates' is set to 'Disabled'",
+      "section": "Microsoft Edge",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edgev133~policy~microsoft_edge_allowwebauthnwithbrokentlscerts",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "nist800_53": [
+        "SC-23"
+      ]
+    },
+    {
+      "controlId": "1.64",
+      "title": "Ensure 'Allow websites to query for available payment methods' is set to 'Disabled'",
+      "section": "Microsoft Edge",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edgev80diff~policy~microsoft_edge_paymentmethodqueryenabled",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "CM-7",
+        "CM-6"
+      ]
+    },
+    {
+      "controlId": "1.65",
+      "title": "Ensure 'AutoLaunch Protocols Component Enabled' is set to 'Disabled'",
+      "section": "Microsoft Edge",
+      "profile": "L2",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edgev96~policy~microsoft_edge_autolaunchprotocolscomponentenabled",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "SC-18(4)",
+        "CM-6",
+        "CM-7"
+      ]
+    },
+    {
+      "controlId": "1.66",
+      "title": "Ensure 'Automatically import another browser's data and settings at first run' is set to 'Enabled: Disables automatic import, and the import section of the first-run experience is skipped'",
+      "section": "Microsoft Edge",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edge~policy~microsoft_edge_autoimportatfirstrun_autoimportatfirstrun",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "4"
+        ]
+      },
+      "nist800_53": [
+        "CM-3(8)"
+      ]
+    },
+    {
+      "controlId": "1.67",
+      "title": "Ensure 'Automatically open downloaded MHT or MHTML files from the web in Internet Explorer mode' is set to 'Disabled'",
+      "section": "Microsoft Edge",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edgev117~policy~microsoft_edge_internetexplorerintegrationzoneidentifiermhtfileallowed",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "9.1"
+      ],
+      "nist800_53": [
+        "SC-18(4)",
+        "CM-10",
+        "SC-18"
+      ]
+    },
+    {
+      "controlId": "1.68",
+      "title": "Ensure 'Block third party cookies' is set to 'Enabled'",
+      "section": "Microsoft Edge",
+      "profile": "L2",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edge~policy~microsoft_edge_blockthirdpartycookies",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "AC-4",
+        "CM-6",
+        "CM-7"
+      ]
+    },
+    {
+      "controlId": "1.69",
+      "title": "Ensure 'Block tracking of users' web-browsing activity' is set to 'Enabled: Balanced (Blocks harmful trackers and trackers from sites user has not visited; content and ads will be less personalized)' or higher",
+      "section": "Microsoft Edge",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edgev78diff~policy~microsoft_edge_trackingprevention_trackingprevention",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "2",
+          "3"
+        ]
+      },
+      "nist800_53": [
+        "SC-18"
+      ]
+    },
+    {
+      "controlId": "1.70",
+      "title": "Ensure 'Browser sign-in settings' is set to 'Enabled: Disable browser sign-in'",
+      "section": "Microsoft Edge",
+      "profile": "L2",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edge~policy~microsoft_edge_browsersignin_browsersignin",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "CM-7",
+        "CM-6"
+      ]
+    },
+    {
+      "controlId": "1.71",
+      "title": "Ensure 'Clear browsing data when Microsoft Edge closes' is set to 'Disabled'",
+      "section": "Microsoft Edge",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edgev78diff~policy~microsoft_edge_clearbrowsingdataonexit",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "3.4"
+      ],
+      "nist800_53": [
+        "SI-12",
+        "AU-11"
+      ]
+    },
+    {
+      "controlId": "1.72",
+      "title": "Ensure 'Clear cached images and files when Microsoft Edge closes' is set to 'Disabled'",
+      "section": "Microsoft Edge",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edgev83diff~policy~microsoft_edge_clearcachedimagesandfilesonexit",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "3.4"
+      ],
+      "nist800_53": [
+        "SI-12",
+        "AU-11"
+      ]
+    },
+    {
+      "controlId": "1.73",
+      "title": "Ensure 'Clear history for IE and IE mode every time you exit' is set to 'Disabled'",
+      "section": "Microsoft Edge",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edgev111~policy~microsoft_edge_internetexplorermodecleardataonexitenabled",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "nist800_53": [
+        "AU-11"
+      ]
+    },
+    {
+      "controlId": "1.74",
+      "title": "Ensure 'Configure browser process code integrity guard setting' is set to 'Enabled: Enable code integrity guard enforcement in the browser process.'",
+      "section": "Microsoft Edge",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edgev104~policy~microsoft_edge_browsercodeintegritysetting_browsercodeintegritysetting",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "2"
+        ]
+      },
+      "safeguards": [
+        "10.5"
+      ],
+      "nist800_53": [
+        "SI-16"
+      ]
+    },
+    {
+      "controlId": "1.75",
+      "title": "Ensure 'Configure InPrivate mode availability' is set to 'Enabled: InPrivate mode disabled'",
+      "section": "Microsoft Edge",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edge~policy~microsoft_edge_inprivatemodeavailability_inprivatemodeavailability",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "8.7"
+      ],
+      "nist800_53": [
+        "AU-12",
+        "AU-2"
+      ]
+    },
+    {
+      "controlId": "1.76",
+      "title": "Ensure 'Configure Online Text To Speech' is set to 'Disabled'",
+      "section": "Microsoft Edge",
+      "profile": "L2",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edge~policy~microsoft_edge_configureonlinetexttospeech",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "AC-20",
+        "CM-6",
+        "CM-7"
+      ]
+    },
+    {
+      "controlId": "1.77",
+      "title": "Ensure 'Configure Speech Recognition' is set to 'Disabled'",
+      "section": "Microsoft Edge",
+      "profile": "L2",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edgev87~policy~microsoft_edge_speechrecognitionenabled",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "AC-20",
+        "CM-6",
+        "CM-7"
+      ]
+    },
+    {
+      "controlId": "1.78",
+      "title": "Ensure 'Configure the list of names that will bypass the HSTS policy check' is set to 'Disabled'",
+      "section": "Microsoft Edge",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edgev79diff~policy~microsoft_edge_hstspolicybypasslist",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "3.10"
+      ],
+      "nist800_53": [
+        "SC-8(1)",
+        "AC-17(2)",
+        "IA-5",
+        "IA-5(1)",
+        "SC-8"
+      ]
+    },
+    {
+      "controlId": "1.79",
+      "title": "Ensure 'Configure the list of types that are excluded from synchronization' is set to 'Enabled'",
+      "section": "Microsoft Edge",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edgev83diff~policy~microsoft_edge_synctypeslistdisabled_synctypeslistdisableddesc",
+      "valueType": "collection",
+      "test": {
+        "op": "includes",
+        "items": [
+          [
+            "passwords"
+          ]
+        ]
+      },
+      "nist800_53": [
+        "IA-5(6)"
+      ]
+    },
+    {
+      "controlId": "1.80",
+      "title": "Ensure 'Configure the Share experience' is set to 'Enabled: Don't allow using the Share experience'",
+      "section": "Microsoft Edge",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edgev83diff~policy~microsoft_edge_configureshare_configureshare",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "CM-7",
+        "CM-6"
+      ]
+    },
+    {
+      "controlId": "1.81",
+      "title": "Ensure 'Continue running background apps after Microsoft Edge closes' is set to 'Disabled'",
+      "section": "Microsoft Edge",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edge~policy~microsoft_edge_backgroundmodeenabled",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "CM-7",
+        "CM-6"
+      ]
+    },
+    {
+      "controlId": "1.82",
+      "title": "Ensure 'Control communication with the Experimentation and Configuration Service' is set to 'Enabled: Disable communication with the Experimentation and Configuration Service'",
+      "section": "Microsoft Edge",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edge~policy~microsoft_edge_experimentationandconfigurationservicecontrol_experimentationandconfigurationservicecontrol",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "CM-7",
+        "CM-6"
+      ]
+    },
+    {
+      "controlId": "1.83",
+      "title": "Ensure 'Control use of the Headless Mode' is set to 'Disabled'",
+      "section": "Microsoft Edge",
+      "profile": "L2",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edgev92~policy~microsoft_edge_headlessmodeenabled",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "CM-7",
+        "CM-6"
+      ]
+    },
+    {
+      "controlId": "1.84",
+      "title": "Ensure 'Control use of the Serial API' is set to 'Enable: Do not allow any site to request access to serial ports via the Serial API'",
+      "section": "Microsoft Edge",
+      "profile": "L2",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edgev86~policy~microsoft_edge_defaultserialguardsetting_defaultserialguardsetting",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "2"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "CM-7",
+        "CM-6"
+      ]
+    },
+    {
+      "controlId": "1.85",
+      "title": "Ensure 'Control where security restrictions on insecure origins apply' is set to 'Disabled'",
+      "section": "Microsoft Edge",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edge~policy~microsoft_edge_overridesecurityrestrictionsoninsecureorigin",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "nist800_53": [
+        "SC-8"
+      ]
+    },
+    {
+      "controlId": "1.86",
+      "title": "Ensure 'Controls the availability of browsing with Copilot in Microsoft Edge' is set to 'Disabled'",
+      "section": "Microsoft Edge",
+      "profile": "L2",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edgev148~policy~microsoft_edge_allowbrowsingwithcopilot",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "CM-7",
+        "CM-6"
+      ]
+    },
+    {
+      "controlId": "1.87",
+      "title": "Ensure 'Default sensors setting' is set to 'Enabled: Do not allow any site to access sensors'",
+      "section": "Microsoft Edge",
+      "profile": "L2",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edgev86~policy~microsoft_edge_defaultsensorssetting_defaultsensorssetting",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "2"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "SC-42",
+        "CM-6",
+        "CM-7"
+      ]
+    },
+    {
+      "controlId": "1.88",
+      "title": "Ensure 'Delete old browser data on migration' is set to 'Disabled'",
+      "section": "Microsoft Edge",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edgev83diff~policy~microsoft_edge_deletedataonmigration",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "3.4"
+      ],
+      "nist800_53": [
+        "SI-12",
+        "AU-11"
+      ]
+    },
+    {
+      "controlId": "1.89",
+      "title": "Ensure 'Disable saving browser history' is set to 'Disabled'",
+      "section": "Microsoft Edge",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edge~policy~microsoft_edge_savingbrowserhistorydisabled",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "3.4"
+      ],
+      "nist800_53": [
+        "AU-12",
+        "AU-11",
+        "SI-12"
+      ]
+    },
+    {
+      "controlId": "1.90",
+      "title": "Ensure 'Disable synchronization of data using Microsoft sync services' is set to 'Enabled'",
+      "section": "Microsoft Edge",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edge~policy~microsoft_edge_syncdisabled",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "AC-20",
+        "CM-6",
+        "CM-7"
+      ]
+    },
+    {
+      "controlId": "1.91",
+      "title": "Ensure 'DNS interception checks enabled' is set to 'Enabled'",
+      "section": "Microsoft Edge",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edgev80diff~policy~microsoft_edge_dnsinterceptionchecksenabled",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "nist800_53": [
+        "SC-21"
+      ]
+    },
+    {
+      "controlId": "1.92",
+      "title": "Ensure 'Dynamic Code Settings' is set to 'Enabled: Prevent the browser process from creating dynamic code'",
+      "section": "Microsoft Edge",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edgev128~policy~microsoft_edge_dynamiccodesettings_dynamiccodesettings",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "10.5"
+      ],
+      "nist800_53": [
+        "SI-16"
+      ]
+    },
+    {
+      "controlId": "1.93",
+      "title": "Ensure 'Edge 3P SERP Telemetry Enabled' is set to 'Disabled'",
+      "section": "Microsoft Edge",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edgev120~policy~microsoft_edge_edge3pserptelemetryenabled",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "CM-7",
+        "CM-6"
+      ]
+    },
+    {
+      "controlId": "1.94",
+      "title": "Ensure 'Enable Application Bound Encryption' is set to 'Enabled'",
+      "section": "Microsoft Edge",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edgev128.1~policy~microsoft_edge_applicationboundencryptionenabled",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "3.11"
+      ],
+      "nist800_53": [
+        "SC-28(3)",
+        "IA-5(1)",
+        "SC-28",
+        "SC-28(1)"
+      ]
+    },
+    {
+      "controlId": "1.95",
+      "title": "Ensure 'Enable AutoFill for addresses' is set to 'Disabled'",
+      "section": "Microsoft Edge",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edge~policy~microsoft_edge_autofilladdressenabled",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "SI-12(1)",
+        "CM-6",
+        "CM-7"
+      ]
+    },
+    {
+      "controlId": "1.96",
+      "title": "Ensure 'Enable AutoFill for payment instruments' is set to 'Disabled'",
+      "section": "Microsoft Edge",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edge~policy~microsoft_edge_autofillcreditcardenabled",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "CM-7",
+        "CM-6"
+      ]
+    },
+    {
+      "controlId": "1.97",
+      "title": "Ensure 'Enable browser legacy extension point blocking' is set to 'Enabled'",
+      "section": "Microsoft Edge",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edgev95~policy~microsoft_edge_browserlegacyextensionpointsblockingenabled",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "10.5"
+      ],
+      "nist800_53": [
+        "SI-16"
+      ]
+    },
+    {
+      "controlId": "1.98",
+      "title": "Ensure 'Enable clipboard suggestions in the address bar' is set to 'Disabled'",
+      "section": "Microsoft Edge",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edge~policy~microsoft_edge_addressbarclipboardsuggestenabled",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "CM-7",
+        "CM-6"
+      ]
+    },
+    {
+      "controlId": "1.99",
+      "title": "Ensure 'Enable component updates in Microsoft Edge' is set to 'Enabled'",
+      "section": "Microsoft Edge",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edge~policy~microsoft_edge_componentupdatesenabled",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "7.4"
+      ],
+      "nist800_53": [
+        "SI-2(5)",
+        "RA-5",
+        "RA-7",
+        "SI-2",
+        "SI-2(2)"
+      ]
+    },
+    {
+      "controlId": "1.100",
+      "title": "Ensure 'Enable Copilot address bar suggestions' is set to 'Disabled'",
+      "section": "Microsoft Edge",
+      "profile": "L2",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edge~policy~microsoft_edge_copilotaddressbarsuggestionsenabled",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "CM-7",
+        "CM-6"
+      ]
+    },
+    {
+      "controlId": "1.101",
+      "title": "Ensure 'Enable deleting browser and download history' is set to 'Disabled'",
+      "section": "Microsoft Edge",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edge~policy~microsoft_edge_allowdeletingbrowserhistory",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "nist800_53": [
+        "AU-9"
+      ]
+    },
+    {
+      "controlId": "1.102",
+      "title": "Ensure 'Enable Drop feature in Microsoft Edge' is set to 'Disabled'",
+      "section": "Microsoft Edge",
+      "profile": "L2",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edgev104~policy~microsoft_edge_edgeedropenabled",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "AC-20",
+        "CM-6",
+        "CM-7"
+      ]
+    },
+    {
+      "controlId": "1.103",
+      "title": "Ensure 'Enable globally scoped HTTP auth cache' is set to 'Disabled'",
+      "section": "Microsoft Edge",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edgev81diff~policy~microsoft_edge_globallyscopehttpauthcacheenabled",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "IA-5",
+        "CM-6",
+        "CM-7"
+      ]
+    },
+    {
+      "controlId": "1.104",
+      "title": "Ensure 'Enable guest mode' is set to 'Disabled'",
+      "section": "Microsoft Edge",
+      "profile": "L2",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edge~policy~microsoft_edge_browserguestmodeenabled",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "CM-7",
+        "CM-6"
+      ]
+    },
+    {
+      "controlId": "1.105",
+      "title": "Ensure 'Enable network prediction' is set to 'Enabled: Don't predict network actions on any network connection'",
+      "section": "Microsoft Edge",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edge~policy~microsoft_edge_networkpredictionoptions_networkpredictionoptions",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "2"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "CM-7",
+        "CM-6"
+      ]
+    },
+    {
+      "controlId": "1.106",
+      "title": "Ensure 'Enable Process Isolation' is set to 'Enabled'",
+      "section": "Microsoft Edge",
+      "profile": "L2",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edge~policy~microsoft_edge_processisolationenabled",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "10.5"
+      ],
+      "nist800_53": [
+        "SC-39",
+        "SI-16"
+      ]
+    },
+    {
+      "controlId": "1.107",
+      "title": "Ensure 'Enable profile creation from the Identity flyout menu or the Settings page' is set to 'Disabled'",
+      "section": "Microsoft Edge",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edge~policy~microsoft_edge_browseraddprofileenabled",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "nist800_53": [
+        "CM-7"
+      ]
+    },
+    {
+      "controlId": "1.108",
+      "title": "Ensure 'Enable QR Code Generator' is set to 'Disabled'",
+      "section": "Microsoft Edge",
+      "profile": "L2",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edgev125~policy~microsoft_edge_qrcodegeneratorenabled",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "CM-7",
+        "CM-6"
+      ]
+    },
+    {
+      "controlId": "1.109",
+      "title": "Ensure 'Enable resolution of navigation errors using a web service' is set to 'Disabled'",
+      "section": "Microsoft Edge",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edge~policy~microsoft_edge_resolvenavigationerrorsusewebservice",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "CM-7",
+        "CM-6"
+      ]
+    },
+    {
+      "controlId": "1.110",
+      "title": "Ensure 'Enable search suggestions' is set to 'Disabled'",
+      "section": "Microsoft Edge",
+      "profile": "L2",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edge~policy~microsoft_edge_searchsuggestenabled",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "CM-7",
+        "CM-6"
+      ]
+    },
+    {
+      "controlId": "1.111",
+      "title": "Ensure 'Enable security warnings for command-line flags' is set to 'Enabled'",
+      "section": "Microsoft Edge",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edgev78diff~policy~microsoft_edge_commandlineflagsecuritywarningsenabled",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "nist800_53": [
+        "CM-6(2)"
+      ]
+    },
+    {
+      "controlId": "1.112",
+      "title": "Ensure 'Enable service-based extraction for Reading Mode in Microsoft Edge' is set to 'Disabled'",
+      "section": "Microsoft Edge",
+      "profile": "L2",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edge~policy~microsoft_edge_edgereadingmodeservicebasedextractionenabled",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "AC-20",
+        "CM-6",
+        "CM-7"
+      ]
+    },
+    {
+      "controlId": "1.113",
+      "title": "Ensure 'Enable site isolation for every site' is set to 'Enabled'",
+      "section": "Microsoft Edge",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edge~policy~microsoft_edge_siteperprocess",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "10.5"
+      ],
+      "nist800_53": [
+        "SC-39",
+        "SI-16"
+      ]
+    },
+    {
+      "controlId": "1.114",
+      "title": "Ensure 'Enable strict MIME type checking for worker scripts' is set to 'Enabled'",
+      "section": "Microsoft Edge",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edge~policy~microsoft_edge_strictmimetypecheckforworkerscriptsenabled",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "10.5"
+      ],
+      "nist800_53": [
+        "SI-10(5)",
+        "SI-16"
+      ]
+    },
+    {
+      "controlId": "1.115",
+      "title": "Ensure 'Enable tab organization suggestions' is set to 'Disabled'",
+      "section": "Microsoft Edge",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edgev113~policy~microsoft_edge_tabservicesenabled",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "CM-7",
+        "CM-6"
+      ]
+    },
+    {
+      "controlId": "1.116",
+      "title": "Ensure 'Enable the Copilot new tab page' is set to 'Disabled'",
+      "section": "Microsoft Edge",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edgev148~policy~microsoft_edge_copilotnewtabpageenabled",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "CM-7",
+        "CM-6"
+      ]
+    },
+    {
+      "controlId": "1.117",
+      "title": "Ensure 'Enable the Search bar' is set to 'Disabled'",
+      "section": "Microsoft Edge",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edgev117~policy~microsoft_edge_searchbarallowed",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "CM-7",
+        "CM-6"
+      ]
+    },
+    {
+      "controlId": "1.118",
+      "title": "Ensure 'Enable Translate' is set to 'Disabled'",
+      "section": "Microsoft Edge",
+      "profile": "L2",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edge~policy~microsoft_edge_translateenabled",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "AC-20",
+        "CM-6",
+        "CM-7"
+      ]
+    },
+    {
+      "controlId": "1.119",
+      "title": "Ensure 'Enable upload files from mobile in Microsoft Edge desktop' is set to 'Disabled'",
+      "section": "Microsoft Edge",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edgev117~policy~microsoft_edge_uploadfromphoneenabled",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "AC-20",
+        "CM-6",
+        "CM-7"
+      ]
+    },
+    {
+      "controlId": "1.120",
+      "title": "Ensure 'Enable use of ephemeral profiles' is set to 'Disabled'",
+      "section": "Microsoft Edge",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edge~policy~microsoft_edge_forceephemeralprofiles",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "3.4"
+      ],
+      "nist800_53": [
+        "SI-12",
+        "AU-11"
+      ]
+    },
+    {
+      "controlId": "1.121",
+      "title": "Ensure 'Enable User Web App Install From Browser' is set to 'Disabled'",
+      "section": "Microsoft Edge",
+      "profile": "L2",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edgev145~policy~microsoft_edge_webappinstallbyuserenabled",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "2.5"
+      ],
+      "nist800_53": [
+        "CM-11(2)",
+        "CM-7(5)",
+        "CM-10"
+      ]
+    },
+    {
+      "controlId": "1.122",
+      "title": "Ensure 'Enable warnings for insecure forms' is set to 'Enabled'",
+      "section": "Microsoft Edge",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edgev86~policy~microsoft_edge_insecureformswarningsenabled",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "3.10"
+      ],
+      "nist800_53": [
+        "SC-8",
+        "AC-17(2)",
+        "IA-5",
+        "IA-5(1)",
+        "SC-8(1)"
+      ]
+    },
+    {
+      "controlId": "1.123",
+      "title": "Ensure 'Enables DALL-E themes generation' is set to 'Disabled'",
+      "section": "Microsoft Edge",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edgev122~policy~microsoft_edge_aigenthemesenabled",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "CM-7",
+        "CM-6"
+      ]
+    },
+    {
+      "controlId": "1.124",
+      "title": "Ensure 'Enforce Bing SafeSearch' is set to 'Enabled: Configure moderate search restrictions in Bing'",
+      "section": "Microsoft Edge",
+      "profile": "L2",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edge~policy~microsoft_edge_forcebingsafesearch_forcebingsafesearch",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "nist800_53": [
+        "CM-7"
+      ]
+    },
+    {
+      "controlId": "1.125",
+      "title": "Ensure 'Enforce Google SafeSearch' is set to 'Enabled'",
+      "section": "Microsoft Edge",
+      "profile": "L2",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edge~policy~microsoft_edge_forcegooglesafesearch",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "nist800_53": [
+        "SI-4"
+      ]
+    },
+    {
+      "controlId": "1.126",
+      "title": "Ensure 'Enhance the security state in Microsoft Edge' is set to 'Enabled: Balanced mode' or higher",
+      "section": "Microsoft Edge",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edgev98~policy~microsoft_edge_enhancesecuritymode_enhancesecuritymode",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1",
+          "2"
+        ]
+      },
+      "safeguards": [
+        "10.5"
+      ],
+      "nist800_53": [
+        "SI-16"
+      ]
+    },
+    {
+      "controlId": "1.127",
+      "title": "Ensure 'Enhanced Security Mode configuration for Intranet zone sites' is set to 'Disabled'",
+      "section": "Microsoft Edge",
+      "profile": "L2",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edgev107~policy~microsoft_edge_enhancesecuritymodebypassintranet",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "10.5"
+      ],
+      "nist800_53": [
+        "SI-16"
+      ]
+    },
+    {
+      "controlId": "1.128",
+      "title": "Ensure 'Hide the First-run experience and splash screen' is set to 'Enabled'",
+      "section": "Microsoft Edge",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edgev80diff~policy~microsoft_edge_hidefirstrunexperience",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "CM-7",
+        "CM-6"
+      ]
+    },
+    {
+      "controlId": "1.129",
+      "title": "Ensure 'In-app support Enabled' is set to 'Disabled'",
+      "section": "Microsoft Edge",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edgev98~policy~microsoft_edge_inappsupportenabled",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "CM-7",
+        "CM-6"
+      ]
+    },
+    {
+      "controlId": "1.130",
+      "title": "Ensure 'Live captions allowed' is set to 'Disabled'",
+      "section": "Microsoft Edge",
+      "profile": "L2",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edgev103~policy~microsoft_edge_livecaptionsallowed",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "CM-7",
+        "CM-6"
+      ]
+    },
+    {
+      "controlId": "1.131",
+      "title": "Ensure 'Manage exposure of local IP addressess by WebRTC' is set to 'Disabled'",
+      "section": "Microsoft Edge",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edgev80diff~policy~microsoft_edge_webrtclocalipsallowedurls",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "SC-30(5)",
+        "CM-6",
+        "CM-7"
+      ]
+    },
+    {
+      "controlId": "1.132",
+      "title": "Ensure 'Notify a user that a browser restart is recommended or required for pending updates' is set to 'Enabled: Required - Show a recurring prompt to the user indicating that a restart is required'",
+      "section": "Microsoft Edge",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edge~policy~microsoft_edge_relaunchnotification_relaunchnotification",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "2"
+        ]
+      },
+      "safeguards": [
+        "7.4"
+      ],
+      "nist800_53": [
+        "SI-2",
+        "RA-5",
+        "RA-7",
+        "SI-2(2)"
+      ]
+    },
+    {
+      "controlId": "1.133",
+      "title": "Ensure 'Set disk cache size, in bytes' is set to 'Enabled: 250609664'",
+      "section": "Microsoft Edge",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edge~policy~microsoft_edge_diskcachesize_diskcachesize",
+      "valueType": "integer",
+      "test": {
+        "op": "equals",
+        "value": 250609664
+      },
+      "safeguards": [
+        "8.3"
+      ],
+      "nist800_53": [
+        "SI-12",
+        "AU-4"
+      ]
+    },
+    {
+      "controlId": "1.134",
+      "title": "Ensure 'Set the time period for update notifications' is set to 'Enabled: 86400000'",
+      "section": "Microsoft Edge",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edge~policy~microsoft_edge_relaunchnotificationperiod_relaunchnotificationperiod",
+      "valueType": "integer",
+      "test": {
+        "op": "equals",
+        "value": 86400000
+      },
+      "safeguards": [
+        "7.4"
+      ],
+      "nist800_53": [
+        "SI-2",
+        "RA-5",
+        "RA-7",
+        "SI-2(2)"
+      ]
+    },
+    {
+      "controlId": "1.135",
+      "title": "Ensure 'Shopping in Microsoft Edge Enabled' is set to 'Disabled'",
+      "section": "Microsoft Edge",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edgev87~policy~microsoft_edge_edgeshoppingassistantenabled",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "CM-7",
+        "CM-6"
+      ]
+    },
+    {
+      "controlId": "1.136",
+      "title": "Ensure 'Show an \"Always open\" checkbox in external protocol dialog' is set to 'Disabled'",
+      "section": "Microsoft Edge",
+      "profile": "L2",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edgev79diff~policy~microsoft_edge_externalprotocoldialogshowalwaysopencheckbox",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "nist800_53": [
+        "CM-7(2)"
+      ]
+    },
+    {
+      "controlId": "1.137",
+      "title": "Ensure 'Show Microsoft Rewards experiences' is set to 'Disabled'",
+      "section": "Microsoft Edge",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edgev88~policy~microsoft_edge_showmicrosoftrewards",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "CM-7",
+        "CM-6"
+      ]
+    },
+    {
+      "controlId": "1.138",
+      "title": "Ensure 'Show the Reload in Internet Explorer mode button in the toolbar' is set to 'Disabled'",
+      "section": "Microsoft Edge",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edgev96~policy~microsoft_edge_internetexplorermodetoolbarbuttonenabled",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "9.1"
+      ],
+      "nist800_53": [
+        "CM-7",
+        "CM-10",
+        "SC-18"
+      ]
+    },
+    {
+      "controlId": "1.139",
+      "title": "Ensure 'Specifies whether SharedArrayBuffers can be used in a non cross-origin-isolated context' is set to 'Disabled'",
+      "section": "Microsoft Edge",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edgev111~policy~microsoft_edge_sharedarraybufferunrestrictedaccessallowed",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "10.5"
+      ],
+      "nist800_53": [
+        "SC-39",
+        "SI-16"
+      ]
+    },
+    {
+      "controlId": "1.140",
+      "title": "Ensure 'Specify if online OCSP/CRL checks are required for local trust anchors' is set to 'Enabled'",
+      "section": "Microsoft Edge",
+      "profile": "L2",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edge~policy~microsoft_edge_requireonlinerevocationchecksforlocalanchors",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1"
+        ]
+      },
+      "nist800_53": [
+        "IA-5(2)"
+      ]
+    },
+    {
+      "controlId": "1.141",
+      "title": "Ensure 'Spell checking provided by Microsoft Editor' is set to 'Disabled'",
+      "section": "Microsoft Edge",
+      "profile": "L2",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edgev105~policy~microsoft_edge_microsofteditorproofingenabled",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "CM-7",
+        "CM-6"
+      ]
+    },
+    {
+      "controlId": "1.142",
+      "title": "Ensure 'Standalone Sidebar Enabled' is set to 'Disabled'",
+      "section": "Microsoft Edge",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edgev114~policy~microsoft_edge_standalonehubssidebarenabled",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "CM-7",
+        "CM-6"
+      ]
+    },
+    {
+      "controlId": "1.143",
+      "title": "Ensure 'Suggest similar pages when a webpage can’t be found' is set to 'Disabled'",
+      "section": "Microsoft Edge",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edgev80diff~policy~microsoft_edge_alternateerrorpagesenabled",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "CM-7",
+        "CM-6"
+      ]
+    },
+    {
+      "controlId": "1.144",
+      "title": "Ensure 'Suppress the unsupported OS warning' is set to 'Disabled'",
+      "section": "Microsoft Edge",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edge~policy~microsoft_edge_suppressunsupportedoswarning",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "nist800_53": [
+        "SI-5"
+      ]
+    },
+    {
+      "controlId": "1.145",
+      "title": "Ensure 'Text prediction enabled by default' is set to 'Disabled'",
+      "section": "Microsoft Edge",
+      "profile": "L2",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edgev104~policy~microsoft_edge_textpredictionenabled",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "safeguards": [
+        "4.8"
+      ],
+      "nist800_53": [
+        "CM-7",
+        "CM-6"
+      ]
+    },
+    {
+      "controlId": "1.146",
+      "title": "Ensure 'Wait for Internet Explorer mode tabs to completely unload before ending the browser session' is set to 'Disabled'",
+      "section": "Microsoft Edge",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_microsoft_edgev105~policy~microsoft_edge_internetexplorerintegrationalwayswaitforunload",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "0"
+        ]
+      },
+      "nist800_53": [
+        "SI-14"
+      ]
+    },
+    {
+      "controlId": "3.1.1",
+      "title": "Ensure 'Update policy override default' is set to 'Enabled: Automatic silent updates only' or Higher",
+      "section": "Applications",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_update~policy~cat_google~cat_googleupdate~cat_applications_pol_defaultupdatepolicy_part_updatepolicy",
+      "valueType": "choice",
+      "test": {
+        "op": "in",
+        "values": [
+          "1",
+          "3"
+        ]
+      },
+      "safeguards": [
+        "7.4"
+      ],
+      "nist800_53": [
+        "SI-2(5)",
+        "RA-5",
+        "RA-7",
+        "SI-2",
+        "SI-2(2)"
+      ]
+    },
+    {
+      "controlId": "3.3.1",
+      "title": "Ensure 'Auto-update check period override' is set to any value except '0'",
+      "section": "Preferences",
+      "profile": "L1",
+      "evaluation": "settingsCatalog",
+      "settingDefinitionId": "device_vendor_msft_policy_config_update~policy~cat_google~cat_googleupdate~cat_preferences_pol_autoupdatecheckperiod_part_autoupdatecheckperiod",
+      "valueType": "integer",
+      "test": {
+        "op": "range",
+        "min": 1
+      },
+      "safeguards": [
+        "7.4"
+      ],
+      "nist800_53": [
+        "SI-2(5)",
+        "RA-5",
+        "RA-7",
+        "SI-2",
+        "SI-2(2)"
+      ]
+    }
+  ]
+}

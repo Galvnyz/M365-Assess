@@ -12,9 +12,9 @@ Describe 'Import-FrameworkDefinitions' {
         }
     }
 
-    It 'Loads all 20 framework JSON files without error' {
+    It 'Loads all 21 framework JSON files without error' {
         $result = Import-FrameworkDefinitions -FrameworksPath $frameworksPath
-        $result.Count | Should -Be 20
+        $result.Count | Should -Be 21
     }
 
     It 'Each framework has required frameworkId and label' {

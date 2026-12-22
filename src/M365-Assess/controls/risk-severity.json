@@ -343,6 +343,25 @@
     "CA-LOCKOUT-001": "High",
     "EXO-GROUPSENDER-001": "Medium",
     "INTUNE-OSBUILD-001": "High",
-    "EXO-PERSONALMAIL-001": "High"
+    "EXO-PERSONALMAIL-001": "High",
+    "INTUNE-BASELINE-001": "Medium",
+    "INTUNE-BASELINE-002": "Low",
+    "INTUNE-BASELINE-003": "High",
+    "INTUNE-BASELINE-004": "High",
+    "INTUNE-BASELINE-005": "Low",
+    "INTUNE-BASELINE-006": "Medium",
+    "INTUNE-BASELINE-007": "Low",
+    "INTUNE-BASELINE-008": "Medium",
+    "INTUNE-BASELINE-009": "Low",
+    "PP-ALERT-001": "Low",
+    "PP-ATTACHMENT-001": "Low",
+    "PP-AUDIT-001": "Medium",
+    "PP-CMK-001": "Low",
+    "PP-EMAIL-001": "Low",
+    "PP-ENVACCESS-001": "Medium",
+    "PP-ROLES-001": "Medium",
+    "PP-ROLES-002": "Medium",
+    "PP-ROLES-003": "Medium",
+    "PP-SESSION-001": "Medium"
   }
 }

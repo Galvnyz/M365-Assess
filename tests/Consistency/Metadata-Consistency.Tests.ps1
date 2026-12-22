@@ -50,6 +50,8 @@ Describe 'Metadata Consistency' {
             )
             $required += @(Get-ChildItem -LiteralPath "$moduleRoot/controls/frameworks" -File -Filter '*.json' |
                 ForEach-Object { "controls\frameworks\$($_.Name)" })
+            $required += @(Get-ChildItem -LiteralPath "$moduleRoot/controls/baselines" -File -Filter '*.json' |
+                ForEach-Object { "controls\baselines\$($_.Name)" })
             foreach ($entry in $required) {
                 $manifest.FileList | Should -Contain $entry -Because 'packages must be self-contained'
             }
