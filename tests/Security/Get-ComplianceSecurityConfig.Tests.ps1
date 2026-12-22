@@ -197,6 +197,18 @@ Describe 'Get-ComplianceSecurityConfig - Cmdlets Not Available' {
         }
     }
 
+    It 'asks for a role instead of a connection when Purview is connected (#1291)' {
+        function Get-ConnectionInformation { [PSCustomObject]@{ State = 'Connected'; IsEopSession = $true } }
+        $rows = @(& "$PSScriptRoot/../../src/M365-Assess/Security/Get-ComplianceSecurityConfig.ps1" -AuditConfigEvidence @{ Error = 'Offline' } 3>$null)
+        foreach ($id in 'COMPLIANCE-DLP-001', 'COMPLIANCE-LABELS-001', 'COMPLIANCE-LABELS-002', 'COMPLIANCE-ALERTPOLICY-001') {
+            $row = $rows | Where-Object CheckId -Like "$id.*"
+            $row.Status | Should -Be 'Unknown'
+            $row.Limitations | Should -Match 'Purview is connected'
+            $row.Remediation | Should -Match 'Global Reader'
+            $row.Remediation | Should -Not -Match 'Connect to Security'
+        }
+    }
+
     It 'names the Communication Compliance role group when the cmdlet is not exposed' {
         $comms = @($settings | Where-Object { $_.Setting -eq 'Communication Compliance Policies' })
         $comms.Count | Should -Be 1

@@ -6,13 +6,6 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ### Added
 
-- **Accept a risk by result, not only by exact value.** An accepted risk used to come
-  back whenever its value changed, even by one domain. When you record one, you can now
-  keep it accepted while the result does not get worse. Such a risk must be renewed
-  within 12 months, and the finding shows the value from then next to the value now.
-  Exact matching stays the default. The decisions file is now version 1.1; 1.0 files
-  still work, but earlier releases cannot read a 1.1 file.
-
 - **Accepted risks and attestations are labelled on the finding.** The Findings page
   shows **Accepted risk** or **Attested** next to the status, and says why when a
   decision has expired or the result has changed since. The finding panel, the
@@ -119,6 +112,12 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
   about 20 seconds a site. Interactive sign-in may ask for `Sites.Read.All` and
   `Reports.Read.All`. Runs with `-FailOn` are unchanged, and
   `-SharePointReview:$false` turns the check off.
+- **Accept a risk by result, not only by exact value.** An accepted risk used to come
+  back whenever its value changed, even by one domain. When you record one, you can now
+  keep it accepted while the result does not get worse. Such a risk must be renewed
+  within 12 months, and the finding shows the value from then next to the value now.
+  Exact matching stays the default. The decisions file is now version 1.1; 1.0 files
+  still work, but earlier releases cannot read a 1.1 file.
 
 ### Changed
 
@@ -166,10 +165,30 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ### Fixed
 
-- **Renaming a check no longer drops its accepted risks and attestations.** Decisions
-  match on the check's name, so a wording change in a release silently orphaned them.
-  They now follow renames, including the self-service password reset check that
-  changed its ID in 3.0.0.
+- **Expired app credentials are found on both objects.** `ENTRA-ENTAPP-013` read only
+  the enterprise app, so it missed expired secrets on app registrations and disagreed
+  with the App Registrations export. It now reads both, says which object holds the
+  credential and when it expired, and leaves out Microsoft's own apps.
+- **Evidence columns keep their data.** Structured evidence on app and identity checks
+  was saved as `System.Object[]`, so the rows were lost in the CSV files, the report
+  and the workbook. It is now saved as JSON. The administrator checks also record the
+  accounts behind the result.
+- **Synced administrators no longer pass as cloud-only.** `ENTRA-SYNCADMIN-001` could
+  report "all admins are cloud-only" while `ENTRA-CLOUDADMIN-001` failed on synced
+  Global Administrators in the same run. The first check read the sync state from a
+  list that never contains it. Both now read it from the account, and both include
+  administrators who hold the role through a group. An account that can't be read
+  gives Not collected instead of a Pass.
+- **Emergency access accounts are no longer guessed from one exclusion.**
+  `ENTRA-BREAKGLASS-001` and `ENTRA-BREAKGLASS-002` picked any Global Administrator
+  who was excluded from a Conditional Access policy, which could be a vendor's
+  daily-use account. Without a matching name, an account now has to be excluded from
+  at least half of the policies and show two more signs: no license, no mailbox, or no
+  recent sign-in. Otherwise the check reports that none was found.
+- **Conditional Access exclusions are checked against the other policies.**
+  `CA-EXCLUSION-001` failed when an administrator was excluded from one policy, even
+  if another enabled policy applied the same control to them. It now fails only when
+  a gap is left, and names the policy that covers each other exclusion.
 - **Partner groups no longer make admin results incomplete (#1290).** When a partner
   manages the tenant through GDAP, a group in the partner's tenant can hold directory
   roles, and its members can't be read. One such group used to mark **CA User
@@ -181,6 +200,11 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 - **Short errors in the summary CSV and issues log (#1290).** A failed Microsoft Graph
   request was written with its response headers and IDs. Both files now show one line,
   and a 404 no longer advises installing a module. The assessment log keeps the full text.
+- **Purview checks say when a role is missing (#1291).** When Purview was connected but the
+  account or app had no role for a command, the retention, DLP, label and alert checks
+  said to connect to Purview. They now name the role to assign and ask for a connection
+  only when no session is open. The assessment log and the issues log list the same
+  checks as not evaluated.
 - **A findings PDF you can read.** Printing the findings listed every framework code
   for every check, so 111 checks took 455 pages. Open checks now print in full, by
   timing and severity, after a one-table action plan, and the rest are listed in a
@@ -234,6 +258,10 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
   and Purview sessions that are already open before they connect.
 - **Runs over an hour show the right duration.** The log, console and summary CSV
   dropped the hours, so 77 minutes read as 17:49. They now show `01:17:49`.
+- **Renaming a check no longer drops its accepted risks and attestations.** Decisions
+  match on the check's name, so a wording change in a release silently orphaned them.
+  They now follow renames, including the self-service password reset check that
+  changed its ID in 3.0.0.
 
 ## [3.1.0] - 2026-12-18
 

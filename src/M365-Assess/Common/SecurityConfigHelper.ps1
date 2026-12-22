@@ -484,6 +484,28 @@ function Add-SecuritySetting {
     }
 }
 
+function ConvertTo-EvidenceText {
+    <#
+    .SYNOPSIS
+        Turns structured evidence into the JSON text that a CSV column can hold (#1317).
+    .DESCRIPTION
+        Export-Csv writes a nested object as '@{Findings=System.Object[]; ...}', which
+        loses the rows. Text is returned as it is, so evidence that a collector has
+        already serialized is not encoded twice.
+    .PARAMETER Evidence
+        The Evidence value of a result.
+    .EXAMPLE
+        ConvertTo-EvidenceText -Evidence ([PSCustomObject]@{ Findings = @('App') })
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter()][AllowNull()][object]$Evidence)
+
+    if ($null -eq $Evidence) { return $null }
+    if ($Evidence -is [string]) { return $Evidence }
+    return ConvertTo-Json -InputObject $Evidence -Depth 6 -Compress -WarningAction SilentlyContinue
+}
+
 function Export-SecurityConfigReport {
     <#
     .SYNOPSIS
@@ -491,6 +513,8 @@ function Export-SecurityConfigReport {
     .DESCRIPTION
         Standard output handler for all security-config collectors. Writes to
         CSV when OutputPath is provided, otherwise returns objects to the pipeline.
+        Structured evidence leaves as JSON text either way: a parallel run hands the
+        rows to another process, and the orchestrator writes them to CSV.
     .PARAMETER Settings
         The collected settings list.
     .PARAMETER OutputPath
@@ -514,7 +538,12 @@ function Export-SecurityConfigReport {
     # Rows for checks that vanished because their data source was unreadable.
     # $Settings was copied on binding, so append what the guard adds.
     $gapRows = @(Complete-EvidenceGap)
-    $report = @($Settings) + $gapRows
+    $report = @(@($Settings) + $gapRows | ForEach-Object {
+        if ($null -eq $_ -or -not $_.PSObject.Properties['Evidence'] -or $null -eq $_.Evidence -or $_.Evidence -is [string]) { return $_ }
+        $row = $_ | Select-Object -Property *
+        $row.Evidence = ConvertTo-EvidenceText -Evidence $_.Evidence
+        $row
+    })
     Write-Verbose "Collected $($report.Count) $ServiceLabel security configuration settings"
 
     if ($OutputPath) {

@@ -231,6 +231,12 @@ else {
         RecommendedValue = 'No permanent Global Admin assignments (all GAs PIM-eligible only)'
         Status           = $(if ($permanentCount -eq 0) { 'Pass' } else { 'Fail' })
         CheckId          = 'ENTRA-PIM-001'
+        Evidence         = [PSCustomObject]@{
+            PermanentGlobalAdmins = @($permanentGAs | ForEach-Object {
+                [PSCustomObject]@{ Id = $_['id']; DisplayName = $_['displayName']; UserPrincipalName = $_['userPrincipalName']; Type = "$($_['@odata.type'])" -replace '^#microsoft\.graph\.' }
+            })
+        }
+        EvidenceSource   = '/v1.0/directoryRoles, /beta/roleManagement/directory/roleEligibilityScheduleInstances'
         Remediation      = 'Entra admin center > Identity Governance > Privileged Identity Management > Microsoft Entra roles > Global Administrator > Remove permanent active assignments. Use eligible assignments with time-bound activation. Requires Entra ID P2 (included in M365 E5).'
     }
     Add-Setting @settingParams
@@ -611,6 +617,8 @@ try {
             RecommendedValue = 'All admin accounts cloud-only'
             Status           = 'Fail'
             CheckId          = 'ENTRA-CLOUDADMIN-001'
+            Evidence         = [PSCustomObject]@{ SyncedAdmins = @($syncedAdmins | ForEach-Object { [PSCustomObject]@{ Id = $_['id']; DisplayName = $_['displayName']; UserPrincipalName = $_['userPrincipalName'] } }) }
+            EvidenceSource   = '/v1.0/directoryRoles/roleTemplateId={id}/members (onPremisesSyncEnabled)'
             Remediation      = 'Create cloud-only admin accounts instead of using on-premises synced accounts. Entra admin center > Users > New user > Create user (cloud identity).'
         }
         Add-Setting @settingParams
@@ -695,6 +703,8 @@ try {
             RecommendedValue = 'Admins use minimal license (Entra P2 only)'
             Status           = 'Warning'
             CheckId          = 'ENTRA-CLOUDADMIN-002'
+            Evidence         = [PSCustomObject]@{ LicensedAdmins = @($heavyLicensed | ForEach-Object { [PSCustomObject]@{ Id = $_['id']; DisplayName = $_['displayName'] } }) }
+            EvidenceSource   = '/v1.0/directoryRoles/roleTemplateId={id}/members (assignedLicenses), /v1.0/subscribedSkus'
             Remediation      = 'Assign admin accounts minimal licenses (Entra ID P2). Do not assign E3/E5 productivity suites. M365 admin center > Users > Active users > Licenses.'
         }
         Add-Setting @settingParams
@@ -867,6 +877,11 @@ try {
 
         # A Pass needs every admin to have been evaluated (#1073).
         $missingNames = ($notInReport | ForEach-Object { if ($_['displayName']) { $_['displayName'] } else { $_['userPrincipalName'] } }) -join ', '
+        $adminMfaEvidence = [PSCustomObject]@{
+            Admins      = @($adminMfa | ForEach-Object { [PSCustomObject]@{ Id = $_['id']; UserPrincipalName = $_['userPrincipalName']; MfaCapable = $_['isMfaCapable']; Methods = @($_['methodsRegistered'] | Where-Object { $_ }) } })
+            NotInReport = @($notInReport | ForEach-Object { [PSCustomObject]@{ Id = $_['id']; UserPrincipalName = $_['userPrincipalName'] } })
+        }
+        $adminMfaSource = '/v1.0/directoryRoles, /beta/reports/authenticationMethods/userRegistrationDetails'
         $coverageNote = if ($notInReport.Count -gt 0) { "; $($notInReport.Count) admin(s) not in the MFA registration report: $missingNames" } else { '' }
 
         if ($adminsNoMfa.Count -gt 0) {
@@ -878,6 +893,8 @@ try {
                 RecommendedValue = 'All admins use phishing-resistant MFA'
                 Status           = 'Fail'
                 CheckId          = 'ENTRA-ADMIN-004'
+                Evidence         = $adminMfaEvidence
+                EvidenceSource   = $adminMfaSource
                 Remediation      = 'Enroll all Global Administrators in phishing-resistant MFA (FIDO2, Windows Hello for Business, or certificate-based). Entra admin center > Protection > Authentication methods > Policies.'
             }
             Add-Setting @settingParams
@@ -891,6 +908,8 @@ try {
                 RecommendedValue = 'All admins use phishing-resistant MFA'
                 Status           = 'Warning'
                 CheckId          = 'ENTRA-ADMIN-004'
+                Evidence         = $adminMfaEvidence
+                EvidenceSource   = $adminMfaSource
                 Remediation      = 'Upgrade admin MFA to phishing-resistant methods (FIDO2, Windows Hello for Business, or certificate-based). Standard MFA (push/TOTP) is vulnerable to adversary-in-the-middle attacks. Entra admin center > Protection > Authentication methods > Policies.'
             }
             Add-Setting @settingParams
@@ -909,6 +928,8 @@ try {
                 RecommendedValue = 'All admins use phishing-resistant MFA'
                 Status           = 'Review'
                 CheckId          = 'ENTRA-ADMIN-004'
+                Evidence         = $adminMfaEvidence
+                EvidenceSource   = $adminMfaSource
                 Remediation      = $reviewSteps -join ' '
             }
             Add-Setting @settingParams
@@ -921,6 +942,8 @@ try {
                 RecommendedValue = 'All admins use phishing-resistant MFA'
                 Status           = 'Pass'
                 CheckId          = 'ENTRA-ADMIN-004'
+                Evidence         = $adminMfaEvidence
+                EvidenceSource   = $adminMfaSource
                 Remediation      = 'No action needed.'
             }
             Add-Setting @settingParams
@@ -1063,6 +1086,7 @@ $privPartnerNote = Get-ExternalRoleGroupNote -Count @($privPartnerGroups | ForEa
 $caGroupIds = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
 $caExcludedGroupIds = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
 $caExcludedUserIds = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+$caEnabledPolicies = [System.Collections.Generic.List[object]]::new()
 $caError = $null
 try {
     $caResp = Invoke-SafeGraphRequest -ExpectCollection -Method GET -Uri '/v1.0/identity/conditionalAccess/policies' -ErrorAction Stop
@@ -1073,6 +1097,7 @@ try {
         foreach ($id in @($users['includeGroups'])) { if ($id) { [void]$caGroupIds.Add([string]$id) } }
         foreach ($id in @($users['excludeGroups'])) { if ($id) { [void]$caGroupIds.Add([string]$id); [void]$caExcludedGroupIds.Add([string]$id) } }
         if ($policy['state'] -eq 'enabled') {
+            $caEnabledPolicies.Add($policy)
             foreach ($id in @($users['excludeUsers'])) { if ($id) { [void]$caExcludedUserIds.Add([string]$id) } }
         }
     }
@@ -1185,6 +1210,8 @@ $settingParams = @{
     RecommendedValue = 'No on-premises synced account holds a Tier-0 or Tier-1 role'
     Status           = if ($syncedPriv.Count -gt 0) { 'Fail' } else { 'Pass' }
     CheckId          = 'ENTRA-HYBRID-002'
+    Evidence         = [PSCustomObject]@{ SyncedAdmins = @($syncedPriv | ForEach-Object { [PSCustomObject]@{ Id = $_.User['id']; DisplayName = $_.User['displayName']; UserPrincipalName = $_.User['userPrincipalName']; Roles = $_.Roles.ToArray() } }) }
+    EvidenceSource   = '/v1.0/directoryRoles/roleTemplateId={id}/members (onPremisesSyncEnabled)'
     Remediation      = if ($syncedPriv.Count -gt 0) {
         'Give each admin a cloud-only account for the role and remove the role from the synced account, so a compromise of Active Directory cannot reach Entra privilege. Entra admin center > Roles & admins.'
     } else { 'No action needed.' }
@@ -1196,8 +1223,15 @@ Add-Setting @settingParams
 # the accounts and their last sign-in so the reviewer knows what to look for.
 $gaHolders = @($privRoleUsers.Values | Where-Object { $_.Roles -contains 'Global Administrator' } | ForEach-Object { $_.User })
 $breakGlass = @(Get-BreakGlassAccounts -Users $gaHolders)
-if ($breakGlass.Count -eq 0) {
-    $breakGlass = @($gaHolders | Where-Object { $caExcludedUserIds.Contains([string]$_['id']) })
+if ($breakGlass.Count -eq 0 -and $caExcludedUserIds.Count -gt 0) {
+    # Same rule as ENTRA-BREAKGLASS-001: one exclusion is not enough (#1315)
+    $bgCandidates = @($gaHolders | Where-Object { $caExcludedUserIds.Contains([string]$_['id']) } |
+        ForEach-Object { [PSCustomObject]@{ Id = $_['id']; DisplayName = $_['displayName']; UserPrincipalName = $_['userPrincipalName'] } })
+    if ($bgCandidates.Count -gt 0) {
+        $bgDetail = Get-DirectoryUserDetail -UserId @($bgCandidates | ForEach-Object { [string]$_.Id })
+        $bgIds = @(Get-EmergencyAccessAccount -Account $bgCandidates -Policy $caEnabledPolicies -Detail $bgDetail | ForEach-Object { $_.Id })
+        $breakGlass = @($gaHolders | Where-Object { [string]$_['id'] -in $bgIds })
+    }
 }
 if ($breakGlass.Count -eq 0) {
     $bgValue = if ($privRoleError) { "Error: $privRoleError" } else { 'No emergency access account identified among Global Administrators' }

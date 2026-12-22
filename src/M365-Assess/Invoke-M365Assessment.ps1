@@ -1960,7 +1960,6 @@ foreach ($sectionName in $Section) {
             if ($backfillWarning) {
                 $notEvaluated = @(Get-NotEvaluatedResult -ScriptPath $scriptPath -Rows @($results) -Reason $backfillWarning.Message -Registry $global:M365AssessRegistry -CheckId $collectorCheckIds)
                 if ($notEvaluated.Count) {
-                    Write-AssessmentLog -Level WARN -Message "$($notEvaluated.Count) check(s) not evaluated after a collection problem: $((@($notEvaluated.CheckId) -replace '\.\d+$', '') -join ', ')" -Section $sectionName -Collector $collector.Label
                     if (-not $errorMessage -and $ownProblems.Count) { $errorMessage = @($ownProblems | ForEach-Object { Format-CollectionError -Message $_.Message }) -join '; ' }
                     $results = @(@($results | Where-Object { $null -ne $_ }) + $notEvaluated)
                 }
@@ -1971,6 +1970,11 @@ foreach ($sectionName in $Section) {
             # Structured signal: any not-evaluated (Unknown) row, whether from an
             # evidence gap or the backfill above, makes the collector Partial.
             $hasUnknownRows = @($results | Where-Object { $_ -and $_.PSObject.Properties['Status'] -and $_.Status -eq 'Unknown' }).Count -gt 0
+            # Same list as the issues log, whether the collector or the backfill wrote the row (#1291).
+            $unevaluatedIds = @(Get-UnevaluatedCheckId -Results @($results))
+            if ($unevaluatedIds.Count) {
+                Write-AssessmentLog -Level WARN -Message "$($unevaluatedIds.Count) check(s) not evaluated: $($unevaluatedIds -join ', ')" -Section $sectionName -Collector $collector.Label
+            }
 
             if ($hadRows) {
                 $itemCount = Export-AssessmentCsv -Path $csvPath -Data @($results) -Label $collector.Label

@@ -50,6 +50,8 @@ $settings = $ctx.Settings
 # 1. Retention Compliance Policies — existence and workload coverage
 # ------------------------------------------------------------------
 $policies = $null
+$policyGap = $null
+$gapQuery = @{ Command = 'Get-RetentionCompliancePolicy'; Role = 'View-Only Retention Management' }
 try {
     Write-Verbose "Checking Purview retention compliance policies..."
     $retentionCmdAvailable = Get-Command -Name Get-RetentionCompliancePolicy -ErrorAction SilentlyContinue
@@ -58,10 +60,12 @@ try {
         $policies = @(Get-RetentionCompliancePolicy -DistributionDetail -ErrorAction Stop)
     }
     else {
-        Write-Warning "Get-RetentionCompliancePolicy is not available. Connect to Security & Compliance PowerShell: Connect-Service -Service Purview."
+        $policyGap = Get-PurviewCommandGap @gapQuery
+        Write-Warning "$($policyGap.Reason). $($policyGap.Remediation)"
     }
 }
 catch {
+    $policyGap = Get-PurviewCommandGap @gapQuery -ErrorMessage $_.Exception.Message
     Write-Warning "Could not retrieve retention compliance policies: $($_.Exception.Message)"
 }
 
@@ -125,10 +129,10 @@ if ($null -ne $policies) {
     Add-Setting @settingParams
 }
 else {
-    # Cmdlet not available -- Purview connection required
+    # The command is missing (no session or no role) or the read failed
     $gapParams = @{
         Source             = 'Retention policies'
-        Reason             = 'Get-RetentionCompliancePolicy is not available; connect Security & Compliance PowerShell'
+        Reason             = $policyGap.Reason
         CheckId            = @('PURVIEW-RETENTION-001', 'PURVIEW-RETENTION-002', 'PURVIEW-RETENTION-003', 'PURVIEW-RETENTION-004', 'PURVIEW-RETENTION-005')
         Category           = 'Retention Policies'
         SettingName        = @{
@@ -139,7 +143,7 @@ else {
             'PURVIEW-RETENTION-005' = 'Retention Policies in Enforce Mode'
         }
         EvidenceSource     = 'Get-RetentionCompliancePolicy'
-        PermissionRequired = 'Compliance Administrator or Global Reader'
+        PermissionRequired = 'Global Reader, or a Purview role group with View-Only Retention Management'
     }
     Register-EvidenceGap @gapParams
 }

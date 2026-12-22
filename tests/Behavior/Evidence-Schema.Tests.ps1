@@ -40,6 +40,54 @@ Describe 'Evidence schema contract (D1 #785)' {
         }
     }
 
+    Context 'structured evidence on export (#1317)' {
+        BeforeAll {
+            $ctx = Initialize-SecurityConfig
+            $evidence = @(
+                [PSCustomObject]@{ Findings = @('App one', 'App two'); Count = 2; Nested = @{ Ids = @('a', 'b') } }
+                '{"already":"json"}'
+                $null
+            )
+            foreach ($item in $evidence) {
+                $rowParams = @{ Category = 'Test'; Setting = 'evidence'; CurrentValue = 'x'; RecommendedValue = 'y'; Status = 'Pass'; CheckId = 'TEST-001'; Evidence = $item }
+                Add-Setting @rowParams
+            }
+            $path = Join-Path $TestDrive 'evidence.csv'
+            $null = Export-SecurityConfigReport -Settings $ctx.Settings -OutputPath $path -ServiceLabel 'Test'
+            $script:csvRows = @(Import-Csv -Path $path)
+            $script:pipelineRows = @(Export-SecurityConfigReport -Settings $ctx.Settings -ServiceLabel 'Test')
+        }
+
+        It 'writes nested evidence as JSON, to CSV and to the pipeline' {
+            foreach ($row in $script:csvRows[0], $script:pipelineRows[0]) {
+                $saved = $row.Evidence | ConvertFrom-Json
+                $saved.Findings | Should -Be @('App one', 'App two')
+                $saved.Nested.Ids | Should -Be @('a', 'b')
+            }
+        }
+
+        It 'does not encode text a second time' {
+            $script:csvRows[1].Evidence | Should -Be '{"already":"json"}'
+            $script:csvRows[2].Evidence | Should -BeNullOrEmpty
+        }
+
+        It 'never writes a PowerShell cast of an object' {
+            ($script:csvRows.Evidence -join ' ') | Should -Not -Match 'System\.Object\[\]|@\{'
+        }
+
+        It 'covers every collector that records structured evidence' {
+            # Evidence objects only become JSON in Export-SecurityConfigReport. The
+            # check fragments return their rows through the collector that loads them.
+            $root = Join-Path $PSScriptRoot '../../src/M365-Assess'
+            $collectors = @(Get-ChildItem -Path $root -Recurse -Filter 'Get-*Config.ps1') + @(Get-Item (Join-Path $root 'Security/Get-StrykerIncidentReadiness.ps1'))
+            $missing = @($collectors | Where-Object {
+                $text = Get-Content -Path $_.FullName -Raw
+                $text -match '(?m)Evidence\s*=\s*\[PSCustomObject\]' -and $text -notmatch 'Export-SecurityConfigReport'
+            } | ForEach-Object { $_.Name })
+            $missing | Should -BeNullOrEmpty
+        }
+    }
+
     Context 'Build-ReportData output' {
         BeforeAll {
             . (Join-Path $PSScriptRoot '../../src/M365-Assess/Common/Build-ReportData.ps1')
