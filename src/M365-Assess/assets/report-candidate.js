@@ -3882,10 +3882,12 @@ function BriefWork({
     ReactDOM.flushSync(() => setFilter(null));
     focusBriefSection(chart.current, trigger, 'center');
   }
+  // The control that opened a list closes it again and keeps focus.
+  const toggle = status => active && filter === status ? ReactDOM.flushSync(() => setFilter(null)) : expand(status);
   const control = status => ({
     'aria-controls': 'brief-work-list',
     'aria-expanded': !!active && filter === status,
-    onClick: () => expand(status)
+    onClick: () => toggle(status)
   });
   let offset = 0;
   return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("section", {
@@ -3931,7 +3933,7 @@ function BriefWork({
       strokeWidth: "8",
       strokeDasharray: arc + ' 100',
       strokeDashoffset: -start,
-      onClick: () => expand(status)
+      onClick: () => toggle(status)
     }, /*#__PURE__*/React.createElement("title", null, label, " (", rows.length, ")"));
   }))), /*#__PURE__*/React.createElement("div", {
     className: "brief-legend"
@@ -3960,7 +3962,7 @@ function BriefWork({
   }, active.label, " (", active.rows.length, ") ", /*#__PURE__*/React.createElement("span", null, "· ", scope)), /*#__PURE__*/React.createElement("button", {
     className: "shell-link",
     onClick: collapse
-  }, "Back to chart ", /*#__PURE__*/React.createElement(ShellIcon, {
+  }, "Close ", active.label.toLowerCase(), " ", /*#__PURE__*/React.createElement(ShellIcon, {
     name: "down",
     size: 16
   }))), /*#__PURE__*/React.createElement(BriefChecks, {

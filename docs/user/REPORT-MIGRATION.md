@@ -155,7 +155,7 @@ Briefing uses the first lane with visible open work, starting with **Now**, then
 
 **Top priority** shows the checks behind the recommendation. The review button expands the first priority and scrolls to its checks. If you’ve hidden **Where to start**, it opens the first finding with **Next** available for related checks.
 
-The chart counts visible open checks in the first active lane. Select the center to expand that list or a segment to see **Failed checks**, **Warnings** or **Manual reviews**. **View action plan** includes visible open checks across all three timings. **Assessment overview** covers the entire assessment.
+The chart counts visible open checks in the first active lane. Select the center to expand that list or a segment to see **Failed checks**, **Warnings** or **Manual reviews**. Select it again to close the list. **View action plan** includes visible open checks across all three timings. **Assessment overview** covers the entire assessment.
 
 Related checks across workloads share one priority, such as administrator access, sign-in protection or application permissions and consent. Checks outside a recognized area stay grouped by domain and base check ID. The highest-ranked group supplies the headline.
 

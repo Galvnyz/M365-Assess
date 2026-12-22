@@ -102,7 +102,9 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
   Email authentication no longer has a reserved second or third place and ranks
   by severity too. The downloadable executive brief names the same topics.
   **Top priority** and this list open the page. The check counts, pass rates and
-  **What was collected** follow them.
+  **What was collected** follow them. Selecting an open check count again closes
+  its list, and **Back to chart** now names what it closes, such as **Close failed
+  checks**.
 
 ### Fixed
 
