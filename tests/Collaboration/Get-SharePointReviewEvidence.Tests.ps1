@@ -186,6 +186,7 @@ Describe 'Get-SharePointReviewEvidence' {
     }
 
     It 'allows independent account evidence after the item cap while keeping the total request limit' {
+        . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
         . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/Invoke-SharePointReview.ps1"
         $script:scenario = 'user'
         $summary = [Collections.Generic.List[pscustomobject]]::new()
