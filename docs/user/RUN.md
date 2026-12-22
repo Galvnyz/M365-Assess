@@ -404,7 +404,7 @@ Get-ChildItem -Path .\M365-Assess\src -Recurse -Filter *.ps1 | Unblock-File
 | `-ReportDensity` | string | `Compact` | Default table density: `Compact` or `Comfort` |
 | `-HeadlineFramework` | string[] | newest CIS M365 | Framework id(s) for the Executive Briefing headline, such as `cis-m365-v7` or `cmmc` (ids are the file names in `controls/frameworks/`) |
 | `-LogoPath` | string | | SVG, PNG or JPEG logo for the white label header, shown instead of the company name. Requires `-WhiteLabel` |
-| `-BrandColor` | string[] | | One to four quoted hex colors for a white label report. The first is the accent, and all form a band above the header. Requires `-WhiteLabel` |
+| `-BrandColor` | string[] | | One to four quoted hex colors for a white label report. The first fills the header and colors links, and the others form a band under it. Requires `-WhiteLabel` |
 | `-WhiteLabel` | switch | | Hide M365 Assess GitHub link and Galvnyz attribution from the report footer |
 | `-SkipPurview` | switch | | Skip Purview/DLP collector and connection (saves ~46s) |
 | `-DryRun` | switch | | Preview sections, services, scopes, and check counts without connecting |

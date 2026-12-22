@@ -18,8 +18,9 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
   and the assessment gate still record `Unknown`.
 
 - **Brand colors in white label reports.** `-BrandColor '#0078D4', '#FFB900'` matches a
-  `-WhiteLabel` report to a company's palette: the first color is used for links,
-  buttons and a light background tint, and all of them form a band above the header.
+  `-WhiteLabel` report to a company's palette: the first color fills the header and
+  is used for links, buttons and a light background tint, and the others form a band
+  under the header.
   Text stays readable in light and dark, and the colors for Fail, Warning, Pass and
   Review do not change. It also works on `Export-AssessmentReport.ps1`.
 

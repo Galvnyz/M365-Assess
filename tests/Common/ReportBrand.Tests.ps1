@@ -49,16 +49,34 @@ Describe 'Get-ReportBrandCss' {
         }
     }
 
-    It 'uses a readable brand color as it is and shows every color in the band' {
-        $brand = Get-ReportBrandCss -Color '#243a5e', '#ffb900' -StyleSheet $css
+    It 'uses a readable brand color as it is and puts the others in the band' {
+        $brand = Get-ReportBrandCss -Color '#243a5e', '#ffb900', '#0078d4' -StyleSheet $css
         Get-ThemeColor $brand 'accent' 1 | Should -Be '#243a5e'
-        $brand | Should -Match ([regex]::Escape('#243a5e 0% 50%,#ffb900 50% 100%'))
+        $brand | Should -Match ([regex]::Escape('#ffb900 0% 50%,#0078d4 50% 100%'))
     }
 
     It 'leaves result colors and the high contrast theme alone' {
         $brand = Get-ReportBrandCss -Color '#0078d4' -StyleSheet $css
         $brand | Should -Not -Match '--(good|bad|warn|review|focus):'
-        ($brand.Trim() -split "`n") | Should -Match '^:root:not\(\[data-mode=contrast\]\)'
+        ($brand.Trim() -split "`n") -notmatch '^(@media screen\{|\})$' | Should -Match '^:root:not\(\[data-mode=contrast\]\)'
+    }
+
+    It 'keeps header text and the Export button readable with <First> and <Second>' -ForEach @(
+        @{ First = '#0078d4'; Second = '#ffb900'; Button = '#ffb900' }
+        @{ First = '#ffb900'; Second = '#ffffff'; Button = '#000000' }
+        @{ First = '#808080'; Second = '#777777'; Button = '#000000' }
+        @{ First = '#ffffff'; Second = '#243a5e'; Button = '#243a5e' }
+    ) {
+        $header = Get-BrandHeaderCss -Color $First, $Second -Page ':root'
+        $header -match '\.shell-tools>\.icon-button\{color:(#\w+)\}' | Should -BeTrue
+        Get-ColorContrast $First $Matches[1] | Should -BeGreaterOrEqual 4.5
+        $header -match '\.primary\{background:(#\w+);border-color:#\w+;color:(#\w+)\}' | Should -BeTrue
+        $Matches[1] | Should -Be $Button
+        Get-ColorContrast $Matches[1] $Matches[2] | Should -BeGreaterOrEqual 4.5
+    }
+
+    It 'has no band for a single color' {
+        Get-BrandHeaderCss -Color '#0078d4' -Page ':root' | Should -Not -Match 'masthead::after'
     }
 
     It 'warns when <Color> could be mistaken for <Label>' -ForEach @(
@@ -75,9 +93,9 @@ Describe 'Get-ReportBrandCss' {
 Describe 'Get-ReportTemplate -BrandColor' {
     It 'adds the brand rules before the style sheet, and only when asked' {
         $json = 'window.REPORT_DATA = {"whiteLabel":true};'
-        $html = Get-ReportTemplate -ReportDataJson $json -Candidate -WhiteLabel -BrandColor '#0078d4'
-        $html.IndexOf('.masthead::before{') | Should -BeGreaterThan 0
-        $html.IndexOf('.masthead::before{') | Should -BeLessThan $html.IndexOf('color-scheme: light;')
-        Get-ReportTemplate -ReportDataJson $json -Candidate -WhiteLabel | Should -Not -Match '\.masthead::before\{'
+        $html = Get-ReportTemplate -ReportDataJson $json -Candidate -WhiteLabel -BrandColor '#0078d4', '#ffb900'
+        $html.IndexOf('.masthead::after{') | Should -BeGreaterThan 0
+        $html.IndexOf('.masthead::after{') | Should -BeLessThan $html.IndexOf('color-scheme: light;')
+        Get-ReportTemplate -ReportDataJson $json -Candidate -WhiteLabel | Should -Not -Match '\.masthead::after\{'
     }
 }

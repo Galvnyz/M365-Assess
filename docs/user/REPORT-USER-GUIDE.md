@@ -303,7 +303,7 @@ To match the report to a company's palette, pass one to four hex colors from its
 Invoke-M365Assessment -TenantId 'contoso.onmicrosoft.com' -WhiteLabel -LogoPath 'C:\Logos\contoso.svg' -BrandColor '#0078D4', '#FFB900'
 ```
 
-The first color is used for links, buttons and selections, and gives backgrounds and borders a light tint. All the colors appear in a band above the header. The one-page summary uses the first color too. If a color is too light or too dark to read, the report adjusts it for text and keeps the exact color in the band.
+The first color fills the header. It is also used for links, buttons and selections, and gives backgrounds and borders a light tint. The other colors form a band under the header, and the second one is used for the **Export** button when it stands out from the header. The one-page summary uses the first color too. If a color is too light or too dark for text, the report adjusts it there and keeps the exact color in the header and band. Printed pages keep a plain header.
 
 The colors for Fail, Warning, Pass and Review stay the same, and so does the High contrast theme. If the first color is close to the Fail or Warning color, the export warns you to list another one first. `Export-AssessmentReport.ps1` takes `-BrandColor` as well.
 

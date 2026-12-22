@@ -35,8 +35,8 @@
     in place of the company name and the tenant's own logo. Requires -WhiteLabel.
 .PARAMETER BrandColor
     One to four hex colors for a white label report, such as '#0078D4','#FFB900'. The
-    first colors links, buttons and selections and tints the backgrounds. All of them
-    form a band above the header. Colors that mean Fail, Warning, Pass or Review stay
+    first fills the header, colors links and buttons, and tints the backgrounds. The
+    others form a band under the header, and the second colors the Export button. Colors that mean Fail, Warning, Pass or Review stay
     the same. Requires -WhiteLabel.
 .PARAMETER OpenReport
     Automatically opens the generated HTML report in the default browser.

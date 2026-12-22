@@ -2,8 +2,9 @@
 .SYNOPSIS
     Tints white label reports with a company's brand colors.
 .DESCRIPTION
-    The first -BrandColor value becomes the accent for links, buttons and selections, and
-    gives the backgrounds and borders its hue. All values form a band above the header.
+    The first -BrandColor value fills the header, becomes the accent for links, buttons and
+    selections, and gives the backgrounds and borders its hue. The others form a band under
+    the header, and the second also colors the Export button.
     Result colors (Fail, Warning, Pass, Review) and the high contrast theme never change.
 
     Tinted neutrals keep the luminance of the color they replace, so every contrast ratio
@@ -151,6 +152,9 @@ function Get-TintedColor {
         The theme color to tint.
     .PARAMETER Brand
         The brand color that supplies the hue.
+    .PARAMETER Strong
+        Use up to twice the brand color's own saturation, for near-white backgrounds
+        where the original's would hardly show.
     .EXAMPLE
         Get-TintedColor -Color '#f7f9f9' -Brand '#0078d4'
     #>
@@ -161,12 +165,15 @@ function Get-TintedColor {
         [string]$Color,
 
         [Parameter(Mandatory)]
-        [string]$Brand
+        [string]$Brand,
+
+        [switch]$Strong
     )
 
     $target = Get-ColorLuminance -Color $Color
     $brandHsl = Get-ColorHsl -Color $Brand
-    $saturation = [Math]::Min((Get-ColorHsl -Color $Color).Saturation, $brandHsl.Saturation)
+    $saturation = if ($Strong) { [Math]::Min(2 * $brandHsl.Saturation, 1.0) }
+    else { [Math]::Min((Get-ColorHsl -Color $Color).Saturation, $brandHsl.Saturation) }
     $low = 0.0
     $high = 1.0
     foreach ($step in 1..12) {
@@ -249,6 +256,80 @@ function Resolve-ReportBrandColor {
     }
 }
 
+function Get-TextOnColor {
+    <#
+    .SYNOPSIS
+        Returns white or black, whichever reads better on a color. Always 4.5:1 or more.
+    .PARAMETER Color
+        The background.
+    .EXAMPLE
+        Get-TextOnColor -Color '#ffb900'
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param(
+        [Parameter(Mandatory)]
+        [string]$Color
+    )
+
+    if ((Get-ColorContrast -First $Color -Second '#ffffff') -ge 4.5) { '#ffffff' } else { '#000000' }
+}
+
+function Get-BrandHeaderCss {
+    <#
+    .SYNOPSIS
+        Returns the rules for a header filled with the first brand color.
+    .DESCRIPTION
+        Dialogs open inside the header element, so the rules name the header's own parts
+        and never change a theme variable there. Print keeps the plain header.
+    .PARAMETER Color
+        Colors from Resolve-ReportBrandColor.
+    .PARAMETER Page
+        Selector for the themes that take brand colors.
+    .EXAMPLE
+        Get-BrandHeaderCss -Color '#0078d4', '#ffb900' -Page ':root'
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param(
+        [Parameter(Mandatory)]
+        [string[]]$Color,
+
+        [Parameter(Mandatory)]
+        [string]$Page
+    )
+
+    $brand = $Color[0]
+    $text = Get-TextOnColor -Color $brand
+    # The Export button takes the second color when it stands out from the header.
+    $button = $text
+    $buttonText = $brand
+    if ($Color.Count -gt 1 -and (Get-ColorContrast -First $brand -Second $Color[1]) -ge 2) {
+        $button = $Color[1]
+        $buttonText = Get-TextOnColor -Color $button
+    }
+    $rules = @(
+        "$Page .masthead{background:$brand;border-bottom:0}"
+        "$Page .nav-layout>.brand,$Page .nav-layout>nav a,$Page .nav-layout>nav a:is(:hover,[aria-current]),$Page .shell-tools>.icon-button{color:$text}"
+        "$Page .nav-layout>nav a:hover{text-decoration:underline;text-underline-offset:.35em}"
+        "$Page .nav-layout>nav a[aria-current]::after{height:4px;bottom:0}"
+        "$Page .shell-tools>.icon-button:is(:hover,[aria-current]){background:color-mix(in srgb,$text 16%,$brand);color:$text}"
+        "$Page .shell-tools>.icon-button kbd{background:none;border:1px solid;color:inherit}"
+        "$Page .shell-tools>.btn.primary{background:$button;border-color:$button;color:$buttonText}"
+        "$Page :is(.nav-layout>nav a,.shell-tools>*):focus-visible{outline-color:$text}"
+        "$Page .brief-lead{background:linear-gradient(115deg,var(--highlight),var(--panel) 68%);border-top:4px solid $($Color[-1 + [Math]::Min(2, $Color.Count)])}"
+    )
+    if ($Color.Count -gt 1) {
+        $band = @($Color | Select-Object -Skip 1)
+        $share = 100 / $band.Count
+        $stops = for ($i = 0; $i -lt $band.Count; $i++) {
+            [string]::Format([cultureinfo]::InvariantCulture, '{0} {1:0.##}% {2:0.##}%', $band[$i], ($i * $share), (($i + 1) * $share))
+        }
+        $rules += "$Page .masthead::after{content:`"`";display:block;height:6px;background:linear-gradient(90deg,$($stops -join ','))}"
+    }
+    "@media screen{`n$($rules -join "`n")`n}`n"
+}
+
 function Get-ReportBrandCss {
     <#
     .SYNOPSIS
@@ -296,7 +377,7 @@ function Get-ReportBrandCss {
     }
 
     foreach ($name in $neutrals) {
-        $light[$name] = Get-TintedColor -Color $light[$name] -Brand $brand
+        $light[$name] = Get-TintedColor -Color $light[$name] -Brand $brand -Strong:($name -in 'bg', 'soft', 'highlight', 'line', 'rule')
         $dark[$name] = Get-TintedColor -Color $dark[$name] -Brand $brand
     }
     $surfaces = 'bg', 'panel', 'soft', 'highlight'
@@ -306,11 +387,6 @@ function Get-ReportBrandCss {
     $rules = foreach ($name in $neutrals + 'accent') { "--${name}:light-dark($($light[$name]),$($dark[$name]))" }
     # Plain values for the one-page summary, which is its own light document.
     $rules += "--brand-accent:$($light.accent)", "--brand-soft:$($light.soft)"
-    $share = 100 / $Color.Count
-    $stops = for ($i = 0; $i -lt $Color.Count; $i++) {
-        [string]::Format([cultureinfo]::InvariantCulture, '{0} {1:0.##}% {2:0.##}%', $Color[$i], ($i * $share), (($i + 1) * $share))
-    }
     $page = ':root:not([data-mode=contrast])'
-    "$page{$($rules -join ';')}`n" +
-    "$page .masthead::before{content:`"`";display:block;height:5px;background:linear-gradient(90deg,$($stops -join ','))}`n"
+    "$page{$($rules -join ';')}`n$(Get-BrandHeaderCss -Color $Color -Page $page)"
 }
