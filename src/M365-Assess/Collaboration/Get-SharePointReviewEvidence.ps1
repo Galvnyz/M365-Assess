@@ -220,6 +220,12 @@ function Get-SharePointReviewEvidence {
                         $subjectType = if ($ownersOnly -and $facet -eq 'group') { 'GroupOwners' } else { $grant.PrincipalType }
                         $grant.PrincipalId = Get-ReviewKey -Value "$siteKey|$facet|$objectId"
                         if ($facet -in 'group','siteGroup','sharePointGroup','user' -and $grant.PrincipalType -in 'User','Group','SharePointGroup') {
+                            # Rosters name a SharePoint group by its number in the site. The ID of
+                            # the sharePointGroup facet is a different, opaque value.
+                            if ($grant.PrincipalType -eq 'SharePointGroup') {
+                                $number = @($principal.siteGroup.id, $principal.sharePointGroup.principalId) -match '^[1-9]\d{0,9}$'
+                                if ($number) { $objectId = [string]$number[0] }
+                            }
                             $grant.SubjectKey = Get-ReviewSubjectKey $TenantId $siteKey $subjectType $objectId
                             if ($grant.SubjectKey -and $AccessContext) {
                                 $ref = "$siteKey|$($grant.SubjectKey)"

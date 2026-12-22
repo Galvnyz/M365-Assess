@@ -285,6 +285,9 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
   group's owners more access than its members, but the review listed every member as
   having it. It now reads the owner list for that grant and shows it as the group name
   with **owners**. Coverage also says that its count covers libraries, folders and files.
+- **SharePoint groups in the review can be matched to their members (#1390).** Microsoft Graph names
+  each group twice, and the review kept the ID that no member list uses. Rosters read from
+  SharePoint Online or imported from a CSV now match the group that has access.
 - **SharePoint usage records without a web address are kept.** Microsoft can leave the
   address out of its usage report even when names are not hidden. App-only runs now
   match those records to sites by site ID instead of dropping their owners and activity.

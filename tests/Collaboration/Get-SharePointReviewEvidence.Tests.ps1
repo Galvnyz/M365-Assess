@@ -39,6 +39,17 @@ Describe 'Get-SharePointReviewEvidence' {
                             user=@{id='44444444-4444-4444-4444-444444444444'}
                         }})}
                     }
+                    if ($script:scenario -eq 'site groups') {
+                        return @{value=@(
+                            @{id='both';roles=@('owner');grantedToV2=@{
+                                sharePointGroup=@{id='b3BhcXVl_opaque';principalId='3';title='Site owners'}
+                                siteGroup=@{id='3';displayName='Site owners';loginName='Site owners'}
+                            }}
+                            @{id='new';roles=@('read');grantedToV2=@{
+                                sharePointGroup=@{id='b3RoZXI_opaque';principalId='4';title='Site visitors'}
+                            }}
+                        )}
+                    }
                     if ($script:scenario -eq 'group') {
                         $id = '55555555-5555-5555-5555-555555555555'
                         $claim = "c:0o.c|federateddirectoryclaimprovider|$id"
@@ -145,6 +156,18 @@ Describe 'Get-SharePointReviewEvidence' {
         $all.SubjectKey | Should -Be (Get-ReviewSubjectKey $script:tenant $script:site 'Group' '55555555-5555-5555-5555-555555555555')
         @($context.Subjects.Values | Where-Object Key -EQ $own.SubjectKey).Type | Should -Be 'GroupOwners'
         @($context.Subjects.Values | Where-Object Key -EQ $all.SubjectKey).Type | Should -Be 'Group'
+    }
+
+    It 'identifies a SharePoint group by its number in the site, as rosters do' {
+        . "$PSScriptRoot/../../src/M365-Assess/Collaboration/SharePointReviewGraph.ps1"
+        $script:scenario = 'site groups'
+        $context = @{Subjects=@{};Sites=@{};Clock=[Diagnostics.Stopwatch]::StartNew();Budget=@{Requests=0;Items=0;Stop=''}}
+        $rows = @(Get-SharePointReviewEvidence @argsForReview -AccessContext $context | Where-Object ScopeType -EQ Library | Where-Object Kind -EQ Grant)
+        $rows.PrincipalType | Should -Be @('SharePointGroup','SharePointGroup')
+        ($rows | Where-Object Role -EQ owner).SubjectKey | Should -Be (Get-ReviewSubjectKey $script:tenant $script:site 'SharePointGroup' '3')
+        ($rows | Where-Object Role -EQ read).SubjectKey | Should -Be (Get-ReviewSubjectKey $script:tenant $script:site 'SharePointGroup' '4')
+        @($context.Subjects.Values | Where-Object Id -In '3','4').Type | Should -Be @('SharePointGroup','SharePointGroup')
+        ($rows | ConvertTo-Json) | Should -Not -Match 'opaque|Site owners|Site visitors'
     }
 
     It 'cannot report absence even for a successful empty permission response' {
