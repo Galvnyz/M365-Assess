@@ -185,7 +185,7 @@ Partner groups, connectors and allow-list entries have no dates in Microsoft 365
 
 The page says whether a feature is used, not how well it is configured. A feature can be in use and still have failed checks on **Findings**. It reads what the other sections collected, so run it together with them. A run with only `-Section ValueOpportunity` leaves every feature **Not verified**.
 
-Defender for Endpoint is **In use** when Secure Score lists recommendations for onboarded devices. Without them it stays **Not verified**, because a tenant can turn that data off. Microsoft Graph does not show whether apps are connected to Defender for Cloud Apps, so that result is always **Not verified**.
+Defender for Endpoint is **In use** when Secure Score lists recommendations for onboarded devices. Without them it stays **Not verified**, because a tenant can turn that data off. Microsoft Graph does not show whether apps are connected to Defender for Cloud Apps, or which accounts are tagged as priority accounts, so those two results are **Not verified** unless other data settles them. Device management is only **Partly set up** when no enrolled device synced in the last 30 days.
 
 ## How Briefing chooses priorities
 

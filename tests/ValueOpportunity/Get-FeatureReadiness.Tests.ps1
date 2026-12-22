@@ -24,7 +24,7 @@ Describe 'Get-FeatureReadiness' {
 
     It 'never blocks a feature that is <_>' -ForEach 'In use', 'Partly set up' {
         $row = Get-TestReadiness @{ 'identity-protection' = $_; 'mfa-enforcement' = 'Not in use' }
-        $row.ReadinessState | Should -Be 'In use'
+        $row.ReadinessState | Should -Be $_
         $row.Blockers | Should -BeNullOrEmpty
     }
 

@@ -118,7 +118,7 @@ A feature that is not in use is `Blocked` when a prerequisite in the feature map
 | `FeatureMap` | object | Yes | Parsed `sku-feature-map.json`. |
 | `OutputPath` | string | No | Path to export results as CSV. If not specified, results are returned to the pipeline. |
 
-**Output:** One object per feature with `FeatureId`, `FeatureName`, `Category`, `ReadinessState` (`In use`, `Ready`, `Blocked`, `Not licensed` or `Not verified`), `Blockers`, `EffortTier` and `LearnUrl`.
+**Output:** One object per feature with `FeatureId`, `FeatureName`, `Category`, `ReadinessState` (`In use`, `Partly set up`, `Ready`, `Blocked`, `Not licensed` or `Not verified`), `Blockers`, `EffortTier` and `LearnUrl`.
 
 ```powershell
 .\ValueOpportunity\Get-FeatureReadiness.ps1 -ProjectRoot 'C:\M365-Assess' -AssessmentFolder '.\output'

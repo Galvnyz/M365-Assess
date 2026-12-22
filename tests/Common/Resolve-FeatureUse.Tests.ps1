@@ -40,11 +40,25 @@ BeforeDiscovery {
         @{ Feature = 'identity-protection'; Because = 'one risk has no policy'; Expected = 'Partly set up'; Text = 'Sign-in risk covers everyone. User risk has no policy.'
             Checks = @((& $row 'CA-SIGNINRISK-001' 'Pass'), (& $row 'CA-USERRISK-001' 'Fail')) }
         @{ Feature = 'identity-protection'; Because = 'neither risk has a policy'; Expected = 'Not in use'; Checks = @((& $row 'CA-SIGNINRISK-001' 'Fail'), (& $row 'CA-USERRISK-001' 'Fail')) }
+        @{ Feature = 'identity-protection'; Because = 'a risk policy only reports'; Expected = 'Partly set up'; Text = 'Sign-in risk has a policy in report-only mode. User risk has no policy.'
+            Checks = @((& $row 'CA-SIGNINRISK-001' 'Fail'), (& $row 'CA-USERRISK-001' 'Fail'))
+            Files = @{ '05-Conditional-Access.csv' = @(
+                @{ State = 'enabledForReportingButNotEnforced'; PolicyDetails = '{"signInRisk":["high"],"userRisk":[]}' }
+                @{ State = 'disabled'; PolicyDetails = '{"signInRisk":[],"userRisk":["high"]}' }) } }
+        @{ Feature = 'identity-protection'; Because = 'report-only policies have no risk condition'; Expected = 'Not in use'
+            Checks = @((& $row 'CA-SIGNINRISK-001' 'Fail'), (& $row 'CA-USERRISK-001' 'Fail'))
+            Files = @{ '05-Conditional-Access.csv' = @(@{ State = 'enabledForReportingButNotEnforced'; PolicyDetails = '{"signInRisk":[],"userRisk":[]}' }) } }
         @{ Feature = 'identity-protection'; Because = 'one risk was not verified'; Expected = 'Not verified'; Checks = @(& $row 'CA-SIGNINRISK-001' 'Fail') }
 
         # Intune
         @{ Feature = 'device-management'; Because = 'devices and policies exist'; Expected = 'In use'; Text = '2 devices are enrolled and 1 compliance policy exists.'
             Files = @{ '13-Device-Summary.csv' = @(@{ Id = 1 }, @{ Id = 2 }); '14-Compliance-Policies.csv' = @(@{ Id = 1 }) } }
+        @{ Feature = 'device-management'; Because = 'no device has synced lately'; Expected = 'Partly set up'; Text = '2 devices are enrolled, but none synced in the last 30 days.'
+            Files = @{ '13-Device-Summary.csv' = @(@{ LastSyncDateTime = "$((Get-Date).AddDays(-40))" }, @{ LastSyncDateTime = (Get-Date).AddDays(-200).ToString() }); '14-Compliance-Policies.csv' = @(@{ Id = 1 }) } }
+        @{ Feature = 'device-management'; Because = 'some devices still sync'; Expected = 'In use'; Text = '1 of 2 enrolled devices synced in the last 30 days and 1 compliance policy exists.'
+            Files = @{ '13-Device-Summary.csv' = @(@{ LastSyncDateTime = (Get-Date).AddDays(-2).ToString() }, @{ LastSyncDateTime = (Get-Date).AddDays(-200).ToString() }); '14-Compliance-Policies.csv' = @(@{ Id = 1 }) } }
+        @{ Feature = 'device-management'; Because = 'a sync date is unreadable'; Expected = 'In use'; Text = '2 devices are enrolled and 1 compliance policy exists.'
+            Files = @{ '13-Device-Summary.csv' = @(@{ LastSyncDateTime = 'x' }, @{ LastSyncDateTime = (Get-Date).AddDays(-200).ToString() }); '14-Compliance-Policies.csv' = @(@{ Id = 1 }) } }
         @{ Feature = 'device-management'; Because = 'devices have no policy'; Expected = 'Partly set up'; Files = @{ '13-Device-Summary.csv' = @(@{ Id = 1 }); '14-Compliance-Policies.csv' = @() } }
         @{ Feature = 'device-management'; Because = 'a policy has no device'; Expected = 'Partly set up'; Files = @{ '13-Device-Summary.csv' = @(); '14-Compliance-Policies.csv' = @(@{ Id = 1 }) } }
         @{ Feature = 'device-management'; Because = 'no device is enrolled'; Expected = 'Not in use'; Files = @{ '13-Device-Summary.csv' = @(); '14-Compliance-Policies.csv' = @() } }
@@ -76,6 +90,11 @@ BeforeDiscovery {
         @{ Feature = 'defender-endpoint'; Because = 'a passing Secure Score check is not a device'; Expected = 'Not verified'
             Checks = @((& $row 'DEFENDER-VULNSCAN-001' 'Pass'), (& $row 'DEFENDER-REALTIMESCAN-001' 'Pass')); Files = @{ '17-Improvement-Actions.csv' = @(@{ ActionName = 'MFARegistrationV2' }) } }
         @{ Feature = 'defender-cloud-apps'; Because = 'the check is always manual'; Expected = 'Not verified'; Checks = @(& $row 'DEFENDER-CLOUDAPPS-001' 'Review') }
+        @{ Feature = 'defender-cloud-apps'; Because = 'Secure Score shows only that it is on'; Expected = 'Not verified'; Text = 'The service is on, but Microsoft Graph does not show whether apps are connected. Check Settings > Cloud apps > App connectors in the Defender portal.'
+            Checks = @(& $row 'DEFENDER-CLOUDAPPS-001' 'Review'); Files = @{ '17-Improvement-Actions.csv' = @(@{ ActionName = 'mcas_mda_enabled'; ImplementationStatus = 'Defender for Cloud Apps is: true' }) } }
+        @{ Feature = 'defender-cloud-apps'; Because = 'Secure Score shows that it is off'; Expected = 'Not in use'
+            Checks = @(& $row 'DEFENDER-CLOUDAPPS-001' 'Review'); Files = @{ '17-Improvement-Actions.csv' = @(@{ ActionName = 'mcas_mda_enabled'; ImplementationStatus = 'Defender for Cloud Apps is: false' }) } }
+        @{ Feature = 'defender-priority-accounts'; Because = 'the Strict preset is off and tags are unknown'; Expected = 'Not verified'; Checks = @(& $row 'DEFENDER-PRIORITY-002' 'Fail') }
         @{ Feature = 'defender-priority-accounts'; Because = 'the Strict preset has recipients'; Expected = 'In use'; Checks = @(& $row 'DEFENDER-PRIORITY-002' 'Pass') }
         @{ Feature = 'defender-priority-accounts'; Because = 'the Strict preset has no recipients'; Expected = 'Partly set up'; Checks = @(& $row 'DEFENDER-PRIORITY-002' 'Warning') }
 

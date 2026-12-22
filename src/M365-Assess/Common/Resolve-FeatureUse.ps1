@@ -202,28 +202,56 @@ function Get-PimUse {
 }
 
 function Get-IdentityProtectionUse {
+    # Risk policies are Conditional Access policies. Microsoft retired the separate ones
+    # in ID Protection on 1 October 2026.
     [CmdletBinding()]
     [OutputType([PSCustomObject])]
-    param([Parameter(Mandatory)][hashtable]$Checks)
+    param([Parameter(Mandatory)][hashtable]$Checks, [Parameter(Mandatory)][hashtable]$Tables)
     $ids = 'CA-SIGNINRISK-001', 'CA-USERRISK-001'
     $names = @{ 'CA-SIGNINRISK-001' = 'Sign-in risk'; 'CA-USERRISK-001' = 'User risk' }
+    $conditions = @{ 'CA-SIGNINRISK-001' = 'signInRisk'; 'CA-USERRISK-001' = 'userRisk' }
+    # The checks count policies that are on. One in report-only mode shows in the file only.
+    $reportOnly = @(foreach ($policy in (Get-FeatureTable -Tables $Tables -FileName '05-Conditional-Access.csv').Rows) {
+        if ($policy.State -ne 'enabledForReportingButNotEnforced' -or -not $policy.PolicyDetails) { continue }
+        $detail = $policy.PolicyDetails | ConvertFrom-Json -ErrorAction Ignore
+        foreach ($id in $ids) { if (@($detail.($conditions[$id]) | Where-Object { $_ }).Count) { $id } }
+    })
     $parts = [System.Collections.Generic.List[string]]::new()
     $states = foreach ($id in $ids) {
         $row = Get-FeatureFirstRow -Checks $Checks -CheckId $id
         $state = switch ($row.Status) {
             'Pass'    { 'covers everyone' }
             'Warning' { 'covers part of the tenant' }
-            'Fail'    { 'has no policy' }
+            'Fail'    { if ($reportOnly -contains $id) { 'has a policy in report-only mode' } else { 'has no policy' } }
             default   { 'was not verified' }
         }
         $parts.Add("$($names[$id]) $state.")
         $state
     }
     $result = if (@($states -eq 'covers everyone').Count -eq $ids.Count) { 'In use' }
-        elseif ($states -contains 'covers everyone' -or $states -contains 'covers part of the tenant') { 'Partly set up' }
+        elseif ($states | Where-Object { $_ -in 'covers everyone', 'covers part of the tenant', 'has a policy in report-only mode' }) { 'Partly set up' }
         elseif ($states -contains 'was not verified') { 'Not verified' }
         else { 'Not in use' }
     New-FeatureUse -Result $result -Evidence ($parts -join ' ') -CheckId $ids
+}
+
+function Get-RecentDeviceCount {
+    # Devices that synced in the last 30 days, which is Intune's own default before it
+    # calls a silent device noncompliant. $null when a date is missing or unreadable.
+    [CmdletBinding()]
+    [OutputType([int])]
+    param([Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Device)
+    $oldest = (Get-Date).AddDays(-30)
+    $recent = 0
+    foreach ($item in $Device) {
+        $synced = [datetime]::MinValue
+        # The file has the date format of the computer that ran the assessment.
+        $read = [datetime]::TryParse($item.LastSyncDateTime, [cultureinfo]::CurrentCulture, 'None', [ref]$synced) -or
+            [datetime]::TryParse($item.LastSyncDateTime, [cultureinfo]::InvariantCulture, 'None', [ref]$synced)
+        if (-not $read) { return $null }
+        if ($synced -ge $oldest) { $recent++ }
+    }
+    $recent
 }
 
 function Get-IntuneUse {
@@ -235,6 +263,13 @@ function Get-IntuneUse {
     $deviceText = if ($devices.Rows.Count -eq 1) { '1 device is enrolled' } else { "$($devices.Rows.Count) devices are enrolled" }
     $policyText = if ($policies.Rows.Count -eq 1) { '1 compliance policy exists' } else { "$($policies.Rows.Count) compliance policies exist" }
     if ($devices.Rows.Count) {
+        $recent = Get-RecentDeviceCount -Device $devices.Rows
+        if ($recent -eq 0) {
+            return New-FeatureUse -Result 'Partly set up' -Evidence "$deviceText, but none synced in the last 30 days." -Source $devices.FileName
+        }
+        if ($null -ne $recent -and $recent -lt $devices.Rows.Count) {
+            $deviceText = "$recent of $($devices.Rows.Count) enrolled devices synced in the last 30 days"
+        }
         if ($policies.Rows.Count) { return New-FeatureUse -Result 'In use' -Evidence "$deviceText and $policyText." -Source $devices.FileName }
         if ($policies.Complete) { return New-FeatureUse -Result 'Partly set up' -Evidence "$deviceText, but there is no compliance policy." -Source $devices.FileName }
         return New-FeatureUse -Result 'In use' -Evidence "$deviceText. Compliance policies were not collected." -Source $devices.FileName
@@ -363,7 +398,7 @@ function Get-FeatureUse {
         'conditional-access'             { return Get-ConditionalAccessUse -Checks $Checks -Tables $Tables }
         'mfa-enforcement'                { return Get-MfaUse -Checks $Checks -Tables $Tables }
         'privileged-identity-management' { return Get-PimUse -Checks $Checks -Tables $Tables }
-        'identity-protection'            { return Get-IdentityProtectionUse -Checks $Checks }
+        'identity-protection'            { return Get-IdentityProtectionUse -Checks $Checks -Tables $Tables }
         'device-management'              { return Get-IntuneUse -Tables $Tables }
         'defender-safe-attachments'      { return Get-DefenderPolicyUse -Checks $Checks -CheckId 'DEFENDER-SAFEATTACH-001' }
         'defender-safe-links'            { return Get-DefenderPolicyUse -Checks $Checks -CheckId 'DEFENDER-SAFELINKS-001' }
@@ -373,9 +408,18 @@ function Get-FeatureUse {
         'data-retention'                 { return Get-PurviewPolicyUse -Checks $Checks -CheckId 'PURVIEW-RETENTION-001' -Name 'Retention' }
         'defender-cloud-apps' {
             $use = Get-PresenceCheckUse -Feature $Feature -Checks $Checks
-            if ($use.Result -eq 'Not verified') {
-                $use.Evidence = 'Microsoft Graph does not show whether apps are connected. Check Settings > Cloud apps > App connectors in the Defender portal.'
+            if ($use.Result -ne 'Not verified') { return $use }
+            # Secure Score says whether the service is on, not whether anything uses it.
+            $table = Get-FeatureTable -Tables $Tables -FileName '17-Improvement-Actions.csv'
+            $service = ($table.Rows | Where-Object ActionName -eq 'mcas_mda_enabled' | Select-Object -First 1).ImplementationStatus
+            if ($service -match '\bis:\s*false\b') {
+                return New-FeatureUse -Result 'Not in use' -Evidence 'Secure Score shows that the service is off.' -CheckId 'DEFENDER-CLOUDAPPS-001' -Source $table.FileName
             }
+            $where = 'Check Settings > Cloud apps > App connectors in the Defender portal.'
+            if ($service -match '\bis:\s*true\b') {
+                return New-FeatureUse -Result 'Not verified' -Evidence "The service is on, but Microsoft Graph does not show whether apps are connected. $where" -CheckId 'DEFENDER-CLOUDAPPS-001' -Source $table.FileName
+            }
+            $use.Evidence = "Microsoft Graph does not show whether apps are connected. $where"
             return $use
         }
         'customer-lockbox' {
@@ -386,11 +430,14 @@ function Get-FeatureUse {
             return New-FeatureUse -Result 'Not verified' -Evidence 'The Customer Lockbox setting was not collected.' -CheckId 'EXO-LOCKBOX-001'
         }
         'defender-priority-accounts' {
-            return Get-PresenceCheckUse -Feature $Feature -Checks $Checks -Text @{
+            $use = Get-PresenceCheckUse -Feature $Feature -Checks $Checks -Text @{
                 Pass    = 'The Strict preset security policy applies to chosen recipients.'
                 Warning = 'The Strict preset security policy exists, but applies to no one.'
-                Fail    = 'The Strict preset security policy is not set up.'
+                Fail    = 'The Strict preset security policy is not set up. Whether accounts are tagged as priority was not collected.'
             }
+            # The preset is half of this feature. Without the tags, a missing preset does not show that it is unused.
+            if ($use.Result -eq 'Not in use') { $use.Result = 'Not verified' }
+            return $use
         }
         'sensitivity-labels' {
             return Get-PresenceCheckUse -Feature $Feature -Checks $Checks -Text @{

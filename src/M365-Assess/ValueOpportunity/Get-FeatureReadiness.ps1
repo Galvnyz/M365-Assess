@@ -22,7 +22,7 @@ param(
 function Get-FeatureReadiness {
     <#
     .SYNOPSIS
-        One row per feature: In use, Ready, Blocked, Not licensed or Not verified.
+        One row per feature: In use, Partly set up, Ready, Blocked, Not licensed or Not verified.
     #>
     [CmdletBinding()]
     [OutputType([PSCustomObject[]])]
@@ -54,7 +54,7 @@ function Get-FeatureReadiness {
                 $blockers = @($missing | ForEach-Object { "Requires $($FeatureMap.featureGroups.$_.displayName)" }) -join '; '
                 if ($missing.Count) { 'Blocked' } else { 'Ready' }
             }
-            default { 'In use' }
+            default { $row.Result }
         }
 
         [PSCustomObject]@{
