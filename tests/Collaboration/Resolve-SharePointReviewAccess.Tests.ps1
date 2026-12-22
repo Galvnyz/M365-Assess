@@ -84,6 +84,32 @@ Describe 'SharePoint group and owner verification' {
         Should -Invoke Invoke-MgGraphRequest -Times 0 -Exactly -ParameterFilter { $Method -ne 'GET' }
     }
 
+    It 'expands an owner grant of a group to its owners, never to every member' {
+        $ctx.Subjects.owners = @{ SiteId = $site; Id = $team; Type = 'GroupOwners' }
+        $key = Get-ReviewSubjectKey $tenant $site 'GroupOwners' $team
+        $result = @(Resolve-SharePointReviewAccess @params)
+        $roster = $result | Where-Object { $_.Kind -eq 'GroupRoster' -and $_.GroupKey -eq $key }
+        $roster.RosterStatus | Should -Be Complete
+        $roster.ExpectedCount | Should -Be 1
+        $roster.GroupLabel | Should -Be 'Team Alpha owners'
+        $people = @($result | Where-Object { $_.Kind -eq 'Member' -and $_.GroupKey -eq $key })
+        $people.PrincipalType | Should -Be @('Guest')
+        @($people.Filters) + $roster.Filters | Should -Be @('GroupOwners','GroupOwners')
+        # The grant to all members still expands to the members and the nested group.
+        $all = Get-ReviewSubjectKey $tenant $site 'Group' $team
+        @($result | Where-Object { $_.Kind -eq 'Member' -and $_.GroupKey -eq $all }).Count | Should -Be 2
+    }
+
+    It 'reads the owner claim inside a SharePoint group as the group owners' {
+        $claim = "c:0o.c|federateddirectoryclaimprovider|$team"
+        $ctx.Subjects = @{ local = @{ SiteId=$site; Id='3'; Type='SharePointGroup'; Key='local'; Label='Site owners'; Members=@("${claim}_o") } }
+        $result = @(Resolve-SharePointReviewAccess @params)
+        $edge = $result | Where-Object { $_.Kind -eq 'Member' -and $_.GroupKey -eq 'local' }
+        $edge.SubjectKey | Should -Be (Get-ReviewSubjectKey $tenant $site 'GroupOwners' $team)
+        ($result | Where-Object { $_.Kind -eq 'GroupRoster' -and $_.GroupKey -eq 'local' }).RosterStatus | Should -Be Complete
+        $requests -match "/$team/members" | Should -BeNullOrEmpty
+    }
+
     It 'treats <Case> ownership evidence honestly' -ForEach @(
         @{Case='denied';State='Partial'},@{Case='empty';State='Complete'},@{Case='limited';State='Partial'}
         @{Case='wrong';State='Partial'},@{Case='disabled';State='Complete'}

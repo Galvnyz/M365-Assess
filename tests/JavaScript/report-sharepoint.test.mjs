@@ -340,3 +340,35 @@ test('missing usage addresses alone do not claim that the tenant hides names',as
     assert.equal(get('.spo-privacy'),null);
   }
 });
+
+test('pilot scope finds a group whose owners have access, and Coverage says what its count holds',async t=>{
+  const group='77777777-7777-7777-7777-777777777777';
+  const data=review();
+  const key=createHash('sha256').update(data.tenant[0].TenantId.toLowerCase()+'|directory|'+group+'|owners').digest('hex');
+  data.reportExtras.sources[1]=review([
+    {Kind:'Grant',SiteId:site(2),PrincipalType:'Group',PrincipalId:'p1',SubjectKey:key,Role:'owner',ScopeId:'root',ScopeType:'Library',
+      GrantId:'g9',ObservedAtUtc:'2026-12-10',Source:'GraphDrivePermissions'},
+    {Kind:'Coverage',SiteId:site(2),ScopeType:'Library',Source:'GraphDrivePermissions',Status:'Capped',Inspected:430}
+  ]).reportExtras.sources[1];
+  const {get,doc,win,wait,button}=await candidate(t,data,'#sharepoint');
+  Object.defineProperty(win,'crypto',{value:webcrypto});
+  win.TextEncoder=TextEncoder;
+  button('By audience').click();
+  await wait(()=>get('.spo-pilot input'));
+  const input=get('.spo-pilot input');
+  Object.getOwnPropertyDescriptor(win.HTMLInputElement.prototype,'value').set.call(input,group);
+  input.dispatchEvent(new win.Event('input',{bubbles:true}));
+  await wait(()=>get('.spo-pilot input').value===group);
+  button('Apply pilot scope').click();
+  await wait(()=>get('.spo-pilot summary').textContent.includes('filtered'));
+  await wait(()=>get('main').textContent.includes('Legal workspace') && !get('main').textContent.includes('HR operations'));
+  button('Coverage').click();
+  await wait(()=>get('.spo-detail h2')?.textContent==='Legal workspace' && get('.spo-detail').textContent.includes('Evidence in this run'));
+  for (let i=0;i<4 && !get('.spo-detail').textContent.includes('430');i++) {
+    const more=[...doc.querySelectorAll('.spo-detail button')].find(b=>/^More/.test(b.textContent));
+    if (!more) break;
+    more.click();
+    await new Promise(done=>setTimeout(done,20));
+  }
+  assert.match(get('.spo-detail').textContent,/430 libraries, folders and files inspected/);
+});

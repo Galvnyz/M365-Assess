@@ -200,6 +200,10 @@ function Get-SharePointReviewEvidence {
                 $claim = [string]$principal.siteUser.loginName
                 if ($claim -eq "c:0-.f|rolemanager|spo-grid-all-users/$TenantId") { $grant.PrincipalType = 'EEEU' }
                 elseif ($claim -eq 'c:0(.s|true') { $grant.PrincipalType = 'Everyone' }
+                # SharePoint marks the owners of a Microsoft 365 group with this suffix.
+                # The group facet beside it has the same ID as a grant to all members, so only
+                # the subject changes. PrincipalId stays stable for saved baselines.
+                $ownersOnly = $claim -match '^c:0o\.c\|federateddirectoryclaimprovider\|[0-9a-f-]{36}_o$'
                 foreach ($facet in 'sharePointGroup','group','siteGroup','user','siteUser','application') {
                     if (-not $principal.$facet) { continue }
                     if ($grant.PrincipalType -eq 'Unknown') {
@@ -213,13 +217,20 @@ function Get-SharePointReviewEvidence {
                     }
                     if ($principal.$facet.id) {
                         $objectId = [string]$principal.$facet.id
+                        $subjectType = if ($ownersOnly -and $facet -eq 'group') { 'GroupOwners' } else { $grant.PrincipalType }
                         $grant.PrincipalId = Get-ReviewKey -Value "$siteKey|$facet|$objectId"
                         if ($facet -in 'group','siteGroup','sharePointGroup','user' -and $grant.PrincipalType -in 'User','Group','SharePointGroup') {
-                            $grant.SubjectKey = Get-ReviewSubjectKey $TenantId $siteKey $grant.PrincipalType $objectId
+                            # Rosters name a SharePoint group by its number in the site. The ID of
+                            # the sharePointGroup facet is a different, opaque value.
+                            if ($grant.PrincipalType -eq 'SharePointGroup') {
+                                $number = @($principal.siteGroup.id, $principal.sharePointGroup.principalId) -match '^[1-9]\d{0,9}$'
+                                if ($number) { $objectId = [string]$number[0] }
+                            }
+                            $grant.SubjectKey = Get-ReviewSubjectKey $TenantId $siteKey $subjectType $objectId
                             if ($grant.SubjectKey -and $AccessContext) {
                                 $ref = "$siteKey|$($grant.SubjectKey)"
                                 $AccessContext.Subjects[$ref] = @{
-                                    SiteId = $siteKey; Id = $objectId; Type = $grant.PrincipalType; Key = $grant.SubjectKey
+                                    SiteId = $siteKey; Id = $objectId; Type = $subjectType; Key = $grant.SubjectKey
                                     LocalId = [string]$principal.siteGroup.id
                                 }
                             }

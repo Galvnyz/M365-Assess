@@ -164,7 +164,9 @@ function Get-ReviewSubjectKey([string]$Tenant, [string]$Site, [string]$Type, [st
     $parsed = [guid]::Empty
     if (![guid]::TryParseExact($Id,'D',[ref]$parsed) -or $parsed -eq [guid]::Empty) { return }
     $family = if ($Type -eq 'SharePointGroup') { 'sharepoint' } else { 'directory' }
-    Get-ReviewKey "$tenantKey|$family|$parsed"
+    # The owners of a Microsoft 365 group are a separate audience from its members.
+    $part = if ($Type -eq 'GroupOwners') { '|owners' }
+    Get-ReviewKey "$tenantKey|$family|$parsed$part"
 }
 
 function Get-ReviewLabel([string]$Value) {

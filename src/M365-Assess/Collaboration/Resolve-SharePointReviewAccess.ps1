@@ -132,15 +132,18 @@ function Resolve-SharePointReviewAccess {
         } catch { $complete = $false }
         Write-OwnerList 'GroupOwner' $list.ToArray() $complete
     }
-    function Get-DirectGroup([string]$Id) {
-        if ($groupCache.ContainsKey($Id)) { return $groupCache[$Id] }
+    function Get-DirectGroup([string]$Id, [switch]$OwnersOnly) {
+        $relation = if ($OwnersOnly) { 'owners' } else { 'members' }
+        $cacheKey = "$Id|$relation"
+        if ($groupCache.ContainsKey($cacheKey)) { return $groupCache[$cacheKey] }
         $out = @{ Rows = @{}; State = 'Partial'; Kind = 'Group'; Label = '' }
-        $groupCache[$Id] = $out
+        $groupCache[$cacheKey] = $out
         if ($state.Groups -ge 250) { $out.State = 'Capped'; return $out }
         $state.Groups++
         $detail = Get-GroupDetail $Id
         if (!$detail) { return $out }
         $out.Label = Get-ReviewLabel $detail.displayName
+        if ($OwnersOnly) { $out.Label = if ($out.Label) { "$($out.Label) owners" } else { 'Group owners' } }
         if ($detail.visibility -eq 'HiddenMembership') {
             $out.Kind = 'HiddenGroup'
             $out.State = 'Hidden'
@@ -150,7 +153,7 @@ function Resolve-SharePointReviewAccess {
         elseif ('Unified' -in $detail.groupTypes) { $out.Kind = 'Microsoft365Group' }
         $out.State = 'Complete'
         try {
-            Read-ReviewCollection -Path "/v1.0/groups/$Id/members" -Fields 'id,userType,accountEnabled' | ForEach-Object {
+            Read-ReviewCollection -Path "/v1.0/groups/$Id/$relation" -Fields 'id,userType,accountEnabled' | ForEach-Object {
                 $member = $_
                 $uid = Get-CollectionId $member.id
                 if (!$uid -or $uid -ne $member.id) { $out.State = 'Partial' }
@@ -184,13 +187,14 @@ function Resolve-SharePointReviewAccess {
                     $complete = $subject.Members.Count -lt 201
                     foreach ($login in $subject.Members) {
                         if ($state.Edges -ge $MaxEdges -or $budget.Stop) { $complete = $false; break }
-                        if ($login -match '^c:0(?:t\.c\|tenant|o\.c\|federateddirectoryclaimprovider)\|([0-9a-f-]{36})$' -and
+                        if ($login -match '^c:0(?:t\.c\|tenant|o\.c\|federateddirectoryclaimprovider)\|([0-9a-f-]{36})(_o)?$' -and
                             (Get-CollectionId $Matches[1])) {
                             $groupId = $Matches[1]
+                            $groupPart = if ($Matches[2]) { 'GroupOwners' } else { 'Group' }
                             $member = Get-AccessFact 'Member'
                             $member.PrincipalType = 'Group'
-                            $member.SubjectKey = Get-ReviewSubjectKey $TenantId $siteKey 'Group' $groupId
-                            $queue.Enqueue(@{ Id = $groupId; Depth = 2 })
+                            $member.SubjectKey = Get-ReviewSubjectKey $TenantId $siteKey $groupPart $groupId
+                            $queue.Enqueue(@{ Id = $groupId; Type = $groupPart; Depth = 2 })
                         } else {
                             $user = Get-UserEvidence ($login -replace '^i:0#\.f\|membership\|','')
                             if (!$user) { $complete = $false; continue }
@@ -217,7 +221,7 @@ function Resolve-SharePointReviewAccess {
                 continue
             }
             if (!$id -or $id -ne $subject.Id) { continue }
-            if ($subject.Type -eq 'Group') { $queue.Enqueue(@{ Id = $id; Depth = 1 }) }
+            if ($subject.Type -in 'Group','GroupOwners') { $queue.Enqueue(@{ Id = $id; Type = $subject.Type; Depth = 1 }) }
             elseif ($subject.Type -eq 'User') {
                 $person = Get-UserEvidence $id
                 $fact = ConvertTo-AccountFact 'Person' $person $id
@@ -229,11 +233,14 @@ function Resolve-SharePointReviewAccess {
         while ($queue.Count -and !$budget.Stop) {
             $node = $queue.Dequeue()
             $id = $node.Id
-            if ($visited[$id]) { continue }
-            $visited[$id] = $true
+            if ($visited["$id|$($node.Type)"]) { continue }
+            $visited["$id|$($node.Type)"] = $true
             $result = if ($node.Depth -gt $MaxDepth) { @{ Kind = 'Group'; State = 'Capped'; Rows = @{} } }
-                else { Get-DirectGroup $id }
-            $parent = Get-ReviewSubjectKey $TenantId $siteKey 'Group' $id
+                else { Get-DirectGroup $id -OwnersOnly:($node.Type -eq 'GroupOwners') }
+            $parent = Get-ReviewSubjectKey $TenantId $siteKey $node.Type $id
+            # Older baselines expanded owner grants to every member. A named filter keeps a
+            # comparison with them from reporting those people as removed or new.
+            $population = if ($node.Type -eq 'GroupOwners') { 'GroupOwners' } else { '' }
             $status = $result.State
             $recorded = 0
             foreach ($entry in $result.Rows.Values) {
@@ -244,16 +251,18 @@ function Resolve-SharePointReviewAccess {
                     $edge = Get-AccessFact 'Member'
                     $edge.SubjectKey = Get-ReviewSubjectKey $TenantId $siteKey 'Group' $entry.Id
                     $edge.PrincipalType = 'Group'
-                    if (!$visited[$entry.Id]) { $queue.Enqueue(@{ Id = $entry.Id; Depth = $node.Depth + 1 }) }
+                    if (!$visited["$($entry.Id)|Group"]) { $queue.Enqueue(@{ Id = $entry.Id; Type = 'Group'; Depth = $node.Depth + 1 }) }
                 } else { $edge = ConvertTo-AccountFact 'Member' $entry.User $entry.Id }
                 $edge.GroupKey = $parent
                 $edge.GroupKind = $result.Kind
+                $edge.Filters = $population
                 [pscustomobject]$edge
             }
             $row = Get-AccessFact 'GroupRoster'
             $row.GroupKey = $parent
             $row.GroupKind = $result.Kind
             $row.GroupLabel = $result.Label
+            $row.Filters = $population
             $row.RosterStatus = $status
             if ($status -eq 'Complete') { $row.ExpectedCount = $recorded }
             else {
