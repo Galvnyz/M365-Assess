@@ -1,7 +1,7 @@
 // Assessor decisions on a finding. The observed status always stays beside them.
 function DecisionBadge({decision}) {
   if (!decision) return null;
-  return <span className="ex-decision" data-state={decision.state}>{ReportModel.decisionLabel(decision)}</span>;
+  return <span className="ex-decision" data-state={decision.daysLeft ? 'Expiring' : decision.state}>{ReportModel.decisionLabel(decision)}</span>;
 }
 
 // Why a decision does not remove the finding from open work.
@@ -24,9 +24,10 @@ function DecisionNote({row}) {
   const day = value => String(value ?? '').slice(0,10) || '—';
   const observed = String(row.current ?? '');
   const changed = d.type === 'AcceptedRisk' && observed !== d.observedValue;
-  return <section className="ex-note ex-decision-note" data-state={d.state}>
+  return <section className="ex-note ex-decision-note" data-state={d.daysLeft ? 'Expiring' : d.state}>
     <strong>{ReportModel.decisionNames(d).join(' · ')}</strong>
     {decisionReason(row) && <p>{decisionReason(row)}</p>}
+    {d.daysLeft && <p>This decision expires in {ReportModel.dayCount(d.daysLeft)}. Renew it before then, or the finding opens again.</p>}
     {d.state === 'Active' && changed && <p>The value has changed since this risk was accepted, but the result is no worse.</p>}
     <EvidencePairs pairs={[
       ['Justification',d.justification], ['Approved by',d.approvedBy], ['Evidence',d.evidence],

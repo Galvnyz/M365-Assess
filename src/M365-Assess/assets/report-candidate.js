@@ -30,8 +30,9 @@ const ReportModel = (() => {
     Unmatched: 'No matching check'
   };
   const named = (names, key) => Object.hasOwn(names, key) ? names[key] : String(key ?? '');
-  const decisionNames = d => d ? [named(decisionTypes, d.type), named(decisionStates, d.state)] : [];
-  const decisionLabel = d => d?.state === 'Active' ? decisionNames(d)[0] : decisionNames(d).join(' · ');
+  const decisionNames = d => d ? [named(decisionTypes, d.type), d.daysLeft ? 'Expires soon' : named(decisionStates, d.state)] : [];
+  const dayCount = days => days === 1 ? '1 day' : days + ' days';
+  const decisionLabel = d => d?.state === 'Active' && !d.daysLeft ? decisionNames(d)[0] : decisionNames(d).join(' · ');
   // A risk accepted by result follows the status instead of the exact value. It must
   // be renewed yearly. Keep in step with AssessmentDecisions.ps1 (#1104).
   const decisionVersions = ['1.0', '1.1'];
@@ -178,10 +179,18 @@ const ReportModel = (() => {
       if (!['Fail', 'Warning'].includes(row.status) || !riskHolds(d, row)) return 'EvidenceChanged';
       return 'Active';
     }
-    return Object.freeze(decisions.map(d => Object.freeze({
-      ...d,
-      state: state(d)
-    })));
+    // Mark an active decision that is about to lapse. Reports made before this
+    // setting existed use the same 30 days that a run uses by default.
+    const warningDays = data.reportExtras?.run?.decisionWarningDays ?? 30;
+    return Object.freeze(decisions.map(d => {
+      const result = {
+        ...d,
+        state: state(d)
+      };
+      const daysLeft = Math.ceil((decisionTime(d.expiresAt) - now) / 86400000);
+      if (result.state === 'Active' && daysLeft <= warningDays) result.daysLeft = daysLeft;
+      return Object.freeze(result);
+    }));
   }
 
   // Validate both directions before exposing a link. Multiple claims on a
@@ -354,6 +363,7 @@ const ReportModel = (() => {
     decisionTime,
     decisionNames,
     decisionLabel,
+    dayCount,
     decisionVersions,
     byResult,
     decisionRule,
@@ -1290,6 +1300,7 @@ function ActionsPage(props) {
   const pool = mode === 'open' ? model.open : model.findings;
   const available = pool.filter(row => (mode === 'hidden' ? row.hidden : !row.hidden) && (!scoped || scoped.has(row.instanceId)) && (!team || ReportPlan.team(row) === team) && [row.checkId, row.setting, row.domain, plan[row.instanceId]?.owner, plan[row.instanceId]?.ticket].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
   const board = layout === 'board' && mode === 'open';
+  const expiring = model.decisions.filter(d => d.daysLeft).length;
   const laneHeads = {
     now: {
       icon: 'bolt',
@@ -1397,7 +1408,7 @@ function ActionsPage(props) {
     onClick: () => filter({
       mode: 'decisions'
     })
-  }, "Decisions (", model.decisions.length, ")"))), mode === 'decisions' ? /*#__PURE__*/React.createElement(PlanDecisions, props) : /*#__PURE__*/React.createElement(React.Fragment, null, scoped && route.title && /*#__PURE__*/React.createElement("div", {
+  }, "Decisions (", model.decisions.length, ")", expiring > 0 && ' · ' + expiring + (expiring === 1 ? ' expires soon' : ' expire soon')))), mode === 'decisions' ? /*#__PURE__*/React.createElement(PlanDecisions, props) : /*#__PURE__*/React.createElement(React.Fragment, null, scoped && route.title && /*#__PURE__*/React.createElement("div", {
     className: "flex"
   }, /*#__PURE__*/React.createElement("strong", null, "Priority · ", route.title), /*#__PURE__*/React.createElement("button", {
     className: "shell-link",
@@ -9478,7 +9489,7 @@ function DecisionBadge({
   if (!decision) return null;
   return /*#__PURE__*/React.createElement("span", {
     className: "ex-decision",
-    "data-state": decision.state
+    "data-state": decision.daysLeft ? 'Expiring' : decision.state
   }, ReportModel.decisionLabel(decision));
 }
 
@@ -9507,8 +9518,8 @@ function DecisionNote({
   const changed = d.type === 'AcceptedRisk' && observed !== d.observedValue;
   return /*#__PURE__*/React.createElement("section", {
     className: "ex-note ex-decision-note",
-    "data-state": d.state
-  }, /*#__PURE__*/React.createElement("strong", null, ReportModel.decisionNames(d).join(' · ')), decisionReason(row) && /*#__PURE__*/React.createElement("p", null, decisionReason(row)), d.state === 'Active' && changed && /*#__PURE__*/React.createElement("p", null, "The value has changed since this risk was accepted, but the result is no worse."), /*#__PURE__*/React.createElement(EvidencePairs, {
+    "data-state": d.daysLeft ? 'Expiring' : d.state
+  }, /*#__PURE__*/React.createElement("strong", null, ReportModel.decisionNames(d).join(' · ')), decisionReason(row) && /*#__PURE__*/React.createElement("p", null, decisionReason(row)), d.daysLeft && /*#__PURE__*/React.createElement("p", null, "This decision expires in ", ReportModel.dayCount(d.daysLeft), ". Renew it before then, or the finding opens again."), d.state === 'Active' && changed && /*#__PURE__*/React.createElement("p", null, "The value has changed since this risk was accepted, but the result is no worse."), /*#__PURE__*/React.createElement(EvidencePairs, {
     pairs: [['Justification', d.justification], ['Approved by', d.approvedBy], ['Evidence', d.evidence], ['Approved', day(d.approvedAt)], ['Expires', day(d.expiresAt)], ...(d.type === 'AcceptedRisk' ? [['Accepted while', ReportModel.decisionRule(d)]] : []), ...(changed ? [['Value when accepted', d.observedValue || 'Empty value'], ['Value now', observed || 'Empty value']] : [])]
   }));
 }
@@ -13953,6 +13964,7 @@ function PlanEditor({
   }, [decisionOpen]);
   const eligible = ['Fail', 'Warning', 'Review'].includes(row.status) && !row.isIndicator;
   const type = row.status === 'Review' ? 'Manual attestation' : 'Accept risk';
+  const renewing = !!d?.daysLeft || d?.state === 'Expired';
   function savePlan(e) {
     e.preventDefault();
     const form = new FormData(e.currentTarget);
@@ -14039,7 +14051,7 @@ function PlanEditor({
     ref: decisionButton,
     className: "btn",
     onClick: () => setDecisionOpen(true)
-  }, d?.state === 'EvidenceChanged' ? 'Review and approve again' : d ? 'Replace decision' : type) : /*#__PURE__*/React.createElement("form", {
+  }, d?.state === 'EvidenceChanged' ? 'Review and approve again' : renewing ? 'Renew decision' : d ? 'Replace decision' : type) : /*#__PURE__*/React.createElement("form", {
     className: "plan-form",
     onSubmit: saveDecision
   }, /*#__PURE__*/React.createElement("strong", null, type, " · ", ptBaseId(row.checkId)), /*#__PURE__*/React.createElement("label", null, "Approved by", /*#__PURE__*/React.createElement("input", {
@@ -14076,7 +14088,7 @@ function PlanEditor({
     type: "datetime-local",
     step: "1",
     name: "expiresAt",
-    defaultValue: planDate(d?.expiresAt)
+    defaultValue: renewing ? '' : planDate(d?.expiresAt)
   })), error && /*#__PURE__*/React.createElement("p", {
     role: "alert"
   }, error), /*#__PURE__*/React.createElement("div", {
@@ -14116,6 +14128,7 @@ function PlanDecisions({
       setError(err.message);
     }
   }
+  const lapsing = model.decisions.filter(d => d.daysLeft);
   return /*#__PURE__*/React.createElement("section", {
     className: "plan-form"
   }, /*#__PURE__*/React.createElement("div", {
@@ -14125,7 +14138,10 @@ function PlanDecisions({
     onClick: download
   }, "Download decisions")), /*#__PURE__*/React.createElement("p", null, "Use this JSON file with ", /*#__PURE__*/React.createElement("code", null, "-AssessmentDecisionsPath"), " when regenerating the assessment. Only active matches affect open work."), error && /*#__PURE__*/React.createElement("p", {
     role: "alert"
-  }, error), model.decisions.map((d, index) => {
+  }, error), !!lapsing.length && /*#__PURE__*/React.createElement("p", {
+    className: "ex-note",
+    role: "note"
+  }, lapsing.length === 1 ? '1 decision expires' : lapsing.length + ' decisions expire', " soon, the first in ", ReportModel.dayCount(Math.min(...lapsing.map(d => d.daysLeft))), ". Renew ", lapsing.length === 1 ? 'it' : 'them', " here, then download the file for the next assessment."), model.decisions.map((d, index) => {
     const matches = model.findings.filter(r => ReportPlan.key(r) === ReportPlan.key(d));
     return /*#__PURE__*/React.createElement("details", {
       className: "card",

@@ -33,7 +33,9 @@ Invoke-M365Assessment -TenantId 'contoso.onmicrosoft.com' -ClientId $appId `
 What never blocks:
 
 - Findings with an **active assessor decision** (accepted risk, manual
-  attestation) from `-AssessmentDecisionsPath`. They are counted as waived. See
+  attestation) from `-AssessmentDecisionsPath` or, with `-AutoBaseline`, from this
+  tenant's newest saved baseline. They are counted as waived. Add
+  `-SkipSavedDecisions` to gate only on the file you pass. See
   [Assessor decisions](ASSESSOR-DECISIONS.md).
 - **Review**, **Info**, **NotLicensed**, **NotApplicable** and **Unknown** rows.
   Review means "a person has to look", which a pipeline cannot do.

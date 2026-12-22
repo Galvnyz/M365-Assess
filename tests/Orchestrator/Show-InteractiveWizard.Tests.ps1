@@ -79,6 +79,31 @@ Describe 'Show-InteractiveWizard - non-interactive paths' {
         }
     }
 
+    Context 'Assessor decisions file' {
+        BeforeAll {
+            $script:decisions = Join-Path $TestDrive 'decisions.json'
+            '{"schemaVersion":"1.1","tenantId":"11111111-1111-1111-1111-111111111111","decisions":[]}' | Set-Content -LiteralPath $script:decisions
+        }
+        BeforeEach { Mock Test-Path { $true } -ParameterFilter { $LiteralPath -eq $script:decisions } }
+
+        It 'asks again after a bad path and returns the checked file' {
+            $script:answers = [Collections.Generic.Queue[string]]::new([string[]]@('contoso.onmicrosoft.com','4','5','','missing.json',"`"$script:decisions`"",''))
+            Mock Read-Host { $script:answers.Dequeue() }
+            $output = @(Show-InteractiveWizard -PreSelectedSections Identity -PreSelectedOutputFolder '.\Output' 6>&1)
+            $script:answers.Count | Should -Be 0
+            $output -join "`n" | Should -Match 'file not found: missing\.json'
+            $output[-1].AssessmentDecisionsPath | Should -Be $script:decisions
+        }
+
+        It 'continues without a file when the prompt is left blank' {
+            $script:answers = [Collections.Generic.Queue[string]]::new([string[]]@('contoso.onmicrosoft.com','4','5','','',''))
+            Mock Read-Host { $script:answers.Dequeue() }
+            $output = @(Show-InteractiveWizard -PreSelectedSections Identity -PreSelectedOutputFolder '.\Output' 6>&1)
+            $script:answers.Count | Should -Be 0
+            $output[-1].Keys | Should -Not -Contain AssessmentDecisionsPath
+        }
+    }
+
     Context 'SharePoint site selection' {
         BeforeAll {
             $script:siteOne = 'contoso.sharepoint.com,11111111-1111-1111-1111-111111111111,22222222-2222-2222-2222-222222222222'
