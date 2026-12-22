@@ -166,10 +166,24 @@ const ReportAssessment = (() => {
         !!(file && !['Available','Excluded'].includes(file.state))};
     }).sort((a, b) => Number(b.incomplete) - Number(a.incomplete));
   }
+  // Raw service errors are unreadable at a glance. Say what happened in plain words
+  // and let the caller keep the original as technical detail.
+  function reason(error) {
+    const detail = String(error || '').trim();
+    const technical = detail.length > 180 || /[\r\n]|request-id|GraphCollectionIncomplete|https?:\/\/|HTTP[ /]|[0-9a-f]{8}-[0-9a-f]{4}-/i.test(detail);
+    return {technical, text: !technical ? detail
+      : /\b403\b|access denied|forbidden|insufficient privileges/i.test(detail)
+        ? 'Access was denied. Check the account’s permissions for this service.'
+        : /\b404\b|Request_ResourceNotFound/i.test(detail)
+          ? 'Some requested records could not be found or read. Verify the affected resources and access.'
+          : /timed? out|timeout|\b429\b|throttl/i.test(detail)
+            ? 'Requests timed out or were rate limited. Retry this collector before relying on its results.'
+            : 'Collection was incomplete. Review the technical details before relying on these results.'};
+  }
   function explore(navigate, rows, title) {
     navigate('explore', {ids: rows.map(row => row.instanceId), title, label:title});
   }
-  return {list, text, defined, label, count, csv, download, parseCsv, sources, verify, hash, attached, tableFor, project, linked, collectors, explore};
+  return {list, text, defined, label, count, csv, download, parseCsv, sources, verify, hash, attached, tableFor, project, linked, collectors, reason, explore};
 })();
 
 function AssessmentFields({values, labels = {}, className = 'assess-fields', format = ReportAssessment.text}) {
@@ -204,15 +218,8 @@ function AssessmentPager({length, page, size, onPage, sizes, onSize}) {
 function CollectorMessage({collector}) {
   const detail = String(collector.Error || '').trim();
   if (!detail) return <p>Review source availability and permissions before drawing conclusions from this collector.</p>;
-  const technical = detail.length > 180 || /[\r\n]|request-id|GraphCollectionIncomplete|https?:\/\/|HTTP[ /]|[0-9a-f]{8}-[0-9a-f]{4}-/i.test(detail);
+  const {text: summary, technical} = ReportAssessment.reason(detail);
   if (!technical) return <p className="shell-warning">{detail}</p>;
-  const summary = /\b403\b|access denied|forbidden|insufficient privileges/i.test(detail)
-    ? 'Access was denied. Check the account’s permissions for this service.'
-    : /\b404\b|Request_ResourceNotFound/i.test(detail)
-      ? 'Some requested records could not be found or read. Verify the affected resources and access.'
-      : /timed? out|timeout|\b429\b|throttl/i.test(detail)
-        ? 'Requests timed out or were rate limited. Retry this collector before relying on its results.'
-        : 'Collection was incomplete. Review the technical details before relying on these results.';
   return <>
     <p className="shell-warning">{summary}</p>
     <details className="collector-diagnostic">
@@ -236,45 +243,36 @@ function AssessmentCollection({model, navigate, route}) {
   const reasons = [['Unknown','unknown'], ['Skipped','skipped'], ['NotLicensed','not licensed']]
     .filter(([key]) => model.totals.counts[key])
     .map(([key,label]) => model.totals.counts[key] + ' ' + label);
-  const gaps = collection.incompleteCollectors;
-  const summary = gaps && gaps <= list.length ? gaps + ' of ' + ReportAssessment.count(list.length,'collector') + ' incomplete'
-    : gaps ? ReportAssessment.count(gaps,'incomplete collector') : collection.state;
   function exportStatus() {
     const columns = ['Section','Collector','Status','Items','Error','File','Availability','Linked observations'];
     ReportAssessment.download(ReportAssessment.csv(columns, rows.map(({c,file,rows}) =>
       [c.Section,c.Collector,c.Status,c.Items,c.Error,file?.fileName,file?.state,file ? rows.length : ''])), 'Collection-status.csv');
   }
   return <>
-    <div className="card">
-      <div className="eyebrow">Assessment coverage</div>
-      <h2>{summary}</h2>
-      {gaps > 0 && <p>Some data sources returned partial or missing results. Review the affected services below.</p>}
-      {!list.length && <p>Collector status was not supplied for this assessment.</p>}
-      {list.length > 0 && !collection.incompleteCollectors && <p>{ReportAssessment.count(list.length,'collector')}</p>}
+    <CoverageTable {...{model, navigate}}>
       {unavailable.length > 0 && <p><strong>{ReportAssessment.count(unavailable.length,'unavailable check')}</strong> · {reasons.join(' · ')}</p>}
       {model.totals.counts.NotApplicable > 0 && <p>{model.totals.counts.NotApplicable} not applicable · {model.totals.unassessed} unassessed in total</p>}
       {model.totals.unassessed > 0 && <p>Both rates exclude unassessed checks. Licensing and applicability are separate from missing data.</p>}
       {collection.scope && <details><summary>Collection scope</summary><p className="muted">{collection.scope}</p></details>}
       {[...new Set(model.warnings)].map(text => <p className="assess-note" key={text}>{text}</p>)}
-      {collection.sections.assessed.length > 0 && <p><strong>Sections assessed</strong> · {collection.sections.assessed.join(', ')}</p>}
-      {collection.sections.label && <p><strong>Not in this run</strong> · {collection.sections.missing.join(', ')}</p>}
       <div className="flex">
         {unavailable.length > 0 && <button className="shell-link" onClick={() =>
           ReportAssessment.explore(navigate, unavailable, 'Unavailable checks')}>View unavailable checks</button>}
         {model.data.permissions && <button className="shell-link"
           onClick={() => navigate('assessment', {tab: 'permissions'})}>Review permissions</button>}
       </div>
-    </div>
+    </CoverageTable>
     {list.length > 0 && <>
+      <h2>Every data source</h2>
       <div className="flex assess-tools">
-        <input type="search" aria-label="Find a collector" value={query} placeholder="Find a collector or service"
+        <input type="search" aria-label="Find a data source" value={query} placeholder="Find a data source or service"
           onChange={e => update({query:e.target.value})}/>
         <select aria-label="Collection status" value={status} onChange={e => update({status:e.target.value})}>
           <option value="">All statuses</option>{statuses.map(s => <option key={s}>{s}</option>)}
         </select>
         <button className="btn" disabled={!rows.length} onClick={exportStatus}>Export status</button>
       </div>
-      <p className="muted" aria-live="polite">{rows.length} of {list.length} collectors · Incomplete results first</p>
+      <p className="muted" aria-live="polite">{rows.length} of {list.length} data sources · Incomplete results first</p>
       <div className="card assess-list">
         {rows.slice(page * size, (page + 1) * size).map(({c,file,rows,i,incomplete}) => <details key={i}>
           <summary><span>{c.Collector || 'Unnamed collector'}<small>{c.Section} · {ReportAssessment.count(c.Items ?? 'Unknown','record')}</small></span>
@@ -290,7 +288,7 @@ function AssessmentCollection({model, navigate, route}) {
             </div>
           </> : <p className="muted">No unique source link for this collector.</p>}
         </details>)}
-        {!rows.length && <p role="status">No matching collectors.</p>}
+        {!rows.length && <p role="status">No matching data sources.</p>}
       </div>
       <AssessmentPager {...{length:rows.length, page, size}} onPage={page => update({page})}/>
     </>}

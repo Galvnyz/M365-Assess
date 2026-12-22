@@ -59,7 +59,8 @@ const ReportBriefing = (() => {
       return [affected.length + ' ' + label + ' (' + [...areas].join(', ') + ')'];
     }).join(' · ');
   }
-  function project(model) {
+  // A customized report can leave flagged indicators or exposures out of the priorities.
+  function project(model, {showIndicators = true, showExposures = true} = {}) {
     const rows = model.findings;
     const visible = model.open.filter(r => !r.hidden);
     const lane = ['now','soon','later'].find(l => visible.some(r => r.effectiveLane === l));
@@ -67,14 +68,18 @@ const ReportBriefing = (() => {
     const rankedGroups = BriefPriorities.rank(selected, rows);
     // Email DNS gaps form one group drawn from every lane (see BriefPriorities).
     const isEmail = r => BriefPriorities.isEmail(r.checkId);
-    const order = BriefPriorities.place(BriefPriorities.rank(selected.filter(r => !isEmail(r)), rows),
+    const found = hunt(model);
+    const flagged = showIndicators ? found.hits.filter(r => !r.hidden) : [];
+    const order = BriefPriorities.place(BriefPriorities.rank([...selected.filter(r => !isEmail(r)), ...flagged], rows,
+        showExposures ? ReportExposures.build(model) : []),
       BriefPriorities.email(ranked(visible.filter(isEmail))));
-    const priorities = order.slice(0,3);
+    const priorities = BriefPriorities.top(order);
+    const more = order.slice(priorities.length).filter(group => group.exposures.length || group.key === 'compromise');
     // Explain each place against the next ranked group, skipping a placed email group.
     const after = order.map((group,i) => order.slice(i+1).find(next => !next.pinned));
     return {
       lane, selected, hidden: model.open.length - visible.length,
-      priorities, after, hunt: hunt(model), collectorGaps: collectorGaps(model.collection.collectors),
+      priorities, more, order, after, hunt: found, collectorGaps: collectorGaps(model.collection.collectors),
       critical: rankedGroups.flatMap(group => group.rows.filter(row => row.severity === 'critical')),
       observed: rows.filter(r => ['Fail','Warning','Pass'].includes(r.status)),
       readiness: rows.filter(r => ['Fail','Warning','Pass','Review'].includes(r.status)),
@@ -101,6 +106,7 @@ const ReportBriefing = (() => {
 })();
 
 const briefCheckCount = n => n + (n === 1 ? ' check' : ' checks');
+const briefExposureCount = n => n + (n === 1 ? ' exposure' : ' exposures');
 const briefPercent = ratio => ratio.denominator ? ratio.percent + '%' : 'Unavailable';
 const briefLanes = {now:'Now', soon:'Next', later:'Later'};
 
@@ -204,16 +210,14 @@ function AssessmentSnapshot({model, stats, inspect, show, navigate}) {
         <small>{reasons.join(' · ') || 'No checks in this category'}</small>
       </button>
     </div>
-    {stats.collectorGaps && <div className="brief-coverage">
-      <p><strong>Incomplete collectors</strong> · {stats.collectorGaps}</p>
-      <button className="shell-link" onClick={() => navigate('assessment',{tab:'collection'})}>View collector details <ShellIcon name="forward"/></button>
-    </div>}
   </section>;
 }
 
 function Briefing({model, route, navigate, openFinding, overrides}) {
   const showCard = key => !overrides.hiddenElements.includes(key);
-  const stats = useMemo(() => ReportBriefing.project(model), [model]);
+  const showIndicators = showCard('briefing-indicators'), showExposures = showCard('briefing-exposures');
+  const stats = useMemo(() => ReportBriefing.project(model, {showIndicators, showExposures}),
+    [model, showIndicators, showExposures]);
   const {lane, selected, hidden, priorities, exposure, hunt} = stats;
   const {collection, totals} = model;
   const panel = route.brief || ({
@@ -223,7 +227,10 @@ function Briefing({model, route, navigate, openFinding, overrides}) {
   const show = brief => navigate('briefing', {brief});
   const inspect = (title, rows) => navigate('explore', {title, ids:rows.map(r => r.instanceId)});
   if (panel === 'hunt') return <Investigation {...{hunt, openFinding, navigate}}/>;
-  if (!model.totals.total && hunt.state !== 'absent' && !panel) return <HuntBriefing {...{hunt, show, navigate}}/>;
+  if (!model.totals.total && hunt.state !== 'absent' && !panel) return <>
+    <HuntBriefing {...{hunt, show, navigate}}/>
+    <CoverageGlance {...{model, navigate}}/>
+  </>;
   if (panel === 'scores') return <BriefScores {...{model, stats, inspect, navigate, route, showCard}}/>;
   if (panel === 'areas') return <BriefAreas {...{model, inspect, showCard}}/>;
   if (panel === 'critical') return <section id="critical-exposure" className="brief-detail">
@@ -233,7 +240,8 @@ function Briefing({model, route, navigate, openFinding, overrides}) {
   </section>;
   const lead = priorities[0];
   const first = lead && model.get(lead.ids[0]);
-  const reviewLabel = !lead ? 'Review collection' : lead.ids.length === 1 ? 'Review this finding'
+  const reviewLabel = !lead ? 'Review collection' : !first ? 'See how we know' : lead.ids.length === 1 ? 'Review this finding'
+    : lead.key === 'compromise' ? 'Review ' + lead.ids.length + ' flagged checks'
     : 'Review ' + lead.ids.length + ' ' + (lead.grouped ? lead.label.toLowerCase() : 'related') + ' checks';
   const incomplete = collection.state !== 'Complete';
   const priorityId = lead && showCard('briefing-actions') ? 'brief-first-priority' : undefined;
@@ -241,34 +249,41 @@ function Briefing({model, route, navigate, openFinding, overrides}) {
   function review() {
     if (!lead) return navigate('assessment',{tab:'collection'});
     // A customized report can hide First priorities while keeping the recommendation.
-    if (!priorityId) return openFinding(lead.ids[0], 'finding', lead.ids);
+    if (!priorityId) {
+      const ids = first ? lead.ids : lead.exposures.flatMap(item => item.chain.map(step => step.findingId).filter(Boolean));
+      return ids.length ? openFinding(ids[0], 'finding', ids) : navigate('assessment',{tab:'sources'});
+    }
     const priority = document.getElementById(priorityId);
     priority.open = true;
     focusBriefSection(priority, priority.querySelector('summary'));
   }
+  // Flagged indicators rank with the other priorities. When they are not listed
+  // there, a link below keeps them reachable.
+  const huntListed = !!priorityId && stats.order.some(group => group.key === 'compromise');
   const huntLabels = {
-    detected:'Signs of compromise found', inconclusive:'Compromise checks inconclusive',
+    inconclusive:'Compromise checks inconclusive',
     clear:'No indicators found within the checks performed',
   };
   const verb = {Fail:'Fix', Warning:'Evaluate', Review:'Verify'};
   return <section className="brief-home">
-    {hunt.state !== 'absent' && (hunt.state !== 'clear' || showCard('briefing-indicators')) && <div className={'brief-notice ' + hunt.state}>
-      <div><strong>{huntLabels[hunt.state]}</strong>
-        {showCard('briefing-indicators') && hunt.hits.length > 0 && <p>{briefCheckCount(hunt.hits.length)} flagged activity. Investigate separately from configuration work.</p>}
-      </div>
+    {huntLabels[hunt.state] && (hunt.state !== 'clear' || showIndicators) && <div className={'brief-notice ' + hunt.state}>
+      <div><strong>{huntLabels[hunt.state]}</strong></div>
       <button className="shell-link" onClick={() => show('hunt')}>Review indicators <ShellIcon name="forward"/></button>
     </div>}
     {!showCard('briefing-verdict') && <h1>Executive briefing</h1>}
     {showCard('briefing-stats') && totals.total > 0 && <AssessmentSnapshot {...{model,stats,inspect,show,navigate}}/>}
+    {/* Limits on the evidence stay visible even when the scores are hidden. */}
+    <CoverageGlance {...{model, navigate}}/>
     {showCard('briefing-verdict') && <div className="card brief-lead">
       <div className="brief-story">
         {lead ? <div className="brief-scope">
           <span className="eyebrow">Top priority</span>
-          <span>{briefCheckCount(lead.ids.length)} · {lead.breakdown}</span>
+          <span>{first && briefCheckCount(lead.ids.length) + ' · '}{lead.breakdown}</span>
         </div> : <p className="eyebrow">Executive briefing</p>}
         <h1>{lead ? lead.headline : !totals.total ? 'No configuration checks recorded'
           : hidden ? 'All open work is hidden' : incomplete ? 'Review assessment coverage' : 'No configuration actions open'}</h1>
         {lead?.credit && <p>{lead.credit}</p>}
+        {lead?.exposures.map(item => <p key={item.id}><strong>{item.sentence}</strong></p>)}
         {lead?.grouped ? <p>{lead.guidance}</p>
           : first ? <p>{verb[first.status]} · {first.severity || 'Unrated'} severity · {first.domain || first.section}.
           {' '}{first.remediation && first.remediation.length <= 170 ? first.remediation : 'Review the observations and recommended settings.'}</p>
@@ -287,19 +302,20 @@ function Briefing({model, route, navigate, openFinding, overrides}) {
       {lane && <BriefWork key={lane} {...{selected, lane, openFinding}}/>}
     </div>}
     {hidden > 0 && <p>{briefCheckCount(hidden)} hidden from priorities. Scores include all observations.</p>}
-    {showCard('briefing-exposures') && <BriefExposures {...{model, openFinding, navigate}}/>}
     {priorityId && <section>
       <div className="brief-heading"><h2>Where to start</h2>
-        <button className="shell-link" onClick={() => navigate('actions',{lane})}>View {briefLanes[lane]} list ({selected.length}) <ShellIcon name="forward"/></button>
+        {lane && <button className="shell-link" onClick={() => navigate('actions',{lane})}>View {briefLanes[lane]} list ({selected.length}) <ShellIcon name="forward"/></button>}
       </div>
       <div className="brief-priorities">
         {priorities.map((group,i) => <BriefPriority key={group.key} group={group} id={i === 0 ? priorityId : undefined}
           next={stats.after[i]} index={i} leadShown={showCard('briefing-verdict')} {...{openFinding,navigate}}/>)}
+        <BriefMore groups={stats.more} order={stats.order} after={stats.after} {...{openFinding,navigate}}/>
         {stats.critical.length > 0 && <BriefCritical key={lane} rows={stats.critical} {...{priorities,lane,openFinding}}/>}
       </div>
     </section>}
     {showCard('briefing-stats') && <SpoEntry {...{model,navigate}}/>}
     <div className="flex brief-links">
+      {hunt.state === 'detected' && !huntListed && <button className="shell-link" onClick={() => show('hunt')}>Potential signs of compromise ({hunt.hits.length})</button>}
       {hunt.state === 'clear' && !showCard('briefing-indicators') && <button className="shell-link" onClick={() => show('hunt')}>Review indicators</button>}
       {(!showCard('briefing-stats') || !totals.total) && <button className="shell-link" onClick={() => show('scores')}>Scope and scores</button>}
       <button className="shell-link" onClick={() => show('areas')}>Areas and domains</button>

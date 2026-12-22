@@ -7,7 +7,7 @@ import {JSDOM} from 'jsdom';
 
 const assets = 'src/M365-Assess/assets/';
 const shell = transformSync(fs.readFileSync(assets + 'report/candidate/Shell.jsx', 'utf8'), {filename:'Shell.jsx'}).code;
-const source = ['Model','Assessment','AssessmentPermissions'].map(name => fs.readFileSync(assets + 'report/candidate/' + name + '.jsx', 'utf8')).join('\n');
+const source = ['Model','Assessment','AssessmentPermissions','Coverage'].map(name => fs.readFileSync(assets + 'report/candidate/' + name + '.jsx', 'utf8')).join('\n');
 const code = transformSync(source, {filename:'Assessment.jsx'}).code;
 const {ReportModel, ReportAssessment: a, checkAssessmentManifest} =
   new Function('const reportViews={};\n' + code + '\nreturn {ReportModel,ReportAssessment,checkAssessmentManifest};')();
@@ -241,7 +241,7 @@ test('S05 · single-item permission lists, denied section, unknown collection an
   ui.click('Decisions');
   assert.match(ui.text(),/Unmatched/);
   const empty=mount(t,{}, {tab:'collection'});
-  assert.match(empty.text(),/Unspecified/);
+  assert.match(empty.text(),/Collection details were not recorded/);
   empty.click('Permissions');
   assert.match(empty.text(),/Access could not be verified/);
 });
@@ -336,4 +336,49 @@ test('Permission review separates missing Entra roles, unverified workload grant
   const old=fixture();
   old.permissions={authMode:'AppOnly',required:['User.Read.All'],granted:['User.Read.All'],missing:[],sections:{}};
   assert.match(mount(t,old,{tab:'permissions'}).text(),/Microsoft Graph permissions only/);
+});
+
+test('Collection lists what each section holds, what it lacks and why',t=>{
+  const data=fixture();
+  const collectors=[
+    ['Tenant','Tenant Information','Complete'],
+    ['Identity','User Summary','Complete'],
+    ['Identity','Policy','Partial','GraphCollectionIncomplete HTTP 403 request-id example'],
+    ['Security','Secure Score','Failed','Service not connected'],
+    ['Security','Defender Policies','Skipped'],
+    ['ActiveDirectory','AD Domains','Complete',''],
+    ['Custom','Other','Complete','Warning recorded'],
+  ];
+  data.collection={state:'Incomplete',incompleteCollectors:6,
+    collectors:collectors.map(([Section,Collector,Status,Error])=>({Section,Collector,Status,Error,Items:1}))};
+  data.reportExtras.sources[0].status='Partial';
+  data.findings.forEach(f=>{f.section='Identity';});
+  const ui=mount(t,data,{tab:'collection'});
+  const detail=ui.document.querySelector('.coverage-detail');
+  assert.equal(detail.querySelector('h2').textContent,'3 of 7 data sources collected in full');
+  assert.match(detail.textContent,/2 more incomplete sources recorded without details/);
+  const rows=Object.fromEntries([...detail.querySelectorAll('tbody tr')].map(tr=>
+    [tr.querySelector('th').textContent,[...tr.querySelectorAll('td')].map(td=>td.textContent)]));
+  assert.deepEqual(Object.keys(rows),['Tenant','Identity','Security','Active Directory','Custom']);
+  assert.deepEqual(rows.Tenant,['Collected','Tenant Information','Nothing']);
+  assert.deepEqual(rows.Identity.slice(0,2),['Partly collected','User Summary']);
+  assert.match(rows.Identity[2],/^Policy Partly collected1 of 2 checks not assessed · Access was denied\./);
+  assert.doesNotMatch(rows.Identity[2],/request-id/);
+  assert.equal(rows.Security[0],'Not collected');
+  assert.match(rows.Security[2],/Secure Score Not collectedService not connected.*Defender Policies Not collectedNo reason was recorded/);
+  assert.deepEqual(rows.Custom.slice(0,2),['Partly collected','None']);
+  assert.match(detail.textContent,/Not in this run · Licensing, Email, Intune/);
+  assert.match(detail.textContent,/Optional sections not requested · Inventory, SOC 2/);
+  ui.click('View 1 unassessed check');
+  assert.deepEqual(Array.from(ui.calls.at(-1).ids),['s1-r2']);
+});
+
+test('An unlicensed workload is not reported as missing collection',t=>{
+  const data=fixture();
+  data.collection={state:'Complete',collectors:[{Section:'Identity',Collector:'Policy',Status:'Complete',Items:2}]};
+  data.reportExtras.sources[0].status='Complete';
+  data.findings.forEach(f=>{f.status='NotLicensed';});
+  const ui=mount(t,data,{tab:'collection'});
+  assert.equal(ui.document.querySelector('.coverage-detail td').textContent,'Not licensed');
+  assert.doesNotMatch(ui.document.querySelector('.coverage-detail').textContent,/Not collected|Partly/);
 });

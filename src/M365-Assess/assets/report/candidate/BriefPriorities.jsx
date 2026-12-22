@@ -16,6 +16,12 @@ const BriefPriorities = (() => {
       'Guest and sharing settings determine who outside the organization can reach its data.'],
     audit: ['Audit and investigation', 'Check audit coverage',
       'Gaps in audit records can make suspicious changes harder to investigate.'],
+    devices: ['Devices', 'Review device protection',
+      'Devices that are unmanaged or do not meet policy can still reach Microsoft 365 data.'],
+    // Flagged hunt results compete for a place like any other group. They are
+    // leads for a person to confirm, so the copy never states a compromise.
+    compromise: ['Potential signs of compromise', 'Confirm potential signs of compromise',
+      'Some recent activity or settings match patterns attackers use. The same patterns are often legitimate, so each one needs a person to confirm it.'],
   };
   // Supplement the shared posture families with specific cross-workload checks.
   // Avoid classifying unrelated checks from the same workload by keyword.
@@ -23,7 +29,7 @@ const BriefPriorities = (() => {
     // One story: which MFA methods an attacker with a phished password can get past.
     ['CA-PHISHRES-001','methods'], ['ENTRA-AUTHMETHOD-001','methods'], ['ENTRA-AUTHMETHOD-002','methods'],
     ['ENTRA-AUTHMETHOD-003','methods'], ['ENTRA-AUTHMETHOD-004','methods'],
-    ['ENTRA-PERUSER-001','signin'], ['SPO-AUTH-001','signin'],
+    ['CA-DEVICE-001','devices'], ['ENTRA-PERUSER-001','signin'], ['SPO-AUTH-001','signin'],
     ['POWERBI-AUTH-002','apps'], ['POWERBI-AUTH-003','apps'],
     ['ENTRA-ADMINROLE-SEPARATION-001','admin'], ['ENTRA-SOD-001','admin'],
     ['ENTRA-SSPR-002','admin'], ['CA-SIGNIN-FREQ-001','admin'],
@@ -74,33 +80,51 @@ const BriefPriorities = (() => {
   }
 
   function breakdown(rows) {
+    // A flagged indicator is a lead, not a failed control.
+    if (rows.length && rows.every(r => r.isIndicator)) {
+      const strong = rows.filter(r => r.status === 'Fail').length;
+      return [strong && strong + ' strong ' + (strong === 1 ? 'signal' : 'signals'),
+        rows.length > strong && rows.length - strong + ' to review'].filter(Boolean).join(' · ');
+    }
     return [['Fail','failure'], ['Warning','warning'], ['Review','manual review']].map(([status,label]) => {
       const count = rows.filter(r => r.status === status).length;
       return count && count + ' ' + label + (count === 1 ? '' : 's');
     }).filter(Boolean).join(' · ');
   }
   function timing(rows) {
+    // Indicators are never part of the action plan, so they have no lane.
+    if (rows.every(r => r.isIndicator)) return '';
     return Object.keys(briefLanes).filter(key => rows.some(r => r.effectiveLane === key))
       .map(key => briefLanes[key]).join(' / ');
   }
-  function describe(key, rows, passing = new Set()) {
+  // An exposure joins the area it affects, so one topic is one priority. Its
+  // level counts like a measured check of the same severity.
+  function describe(key, rows, passing = new Set(), exposures = []) {
     rows.sort(byRisk);
     const first = rows[0];
-    const peak = rows.filter(row => severity(row) === severity(first));
+    const level = [first?.severity, ...exposures.map(item => item.level)].filter(Boolean)
+      .sort((a,b) => severity({severity:a}) - severity({severity:b}))[0];
+    const worst = severity({severity:level});
+    const peak = rows.filter(row => severity(row) === worst);
     const measured = peak.filter(row => row.status !== 'Review');
-    const distinct = new Set(measured.map(base)).size;
+    const joined = exposures.filter(item => severity({severity:item.level}) === worst).length;
+    const distinct = new Set(measured.map(base)).size + joined;
     const flagged = measured.find(row => row.criticalExposure === true);
     const tierZero = measured.some(row => tierZeroApps.has(base(row)));
     const area = areas[key];
-    const grouped = !!area && rows.length > 1;
-    const label = grouped ? area[0] : first.setting || first.checkId;
-    const advice = key === 'methods' ? methods(rows, passing) : null;
-    const common = advice?.guidance || commonGuidance(rows,tierZero);
-    const guidance = common || 'Start with “' + (first.setting || first.checkId) + '”. Compare the current setting with the recommendation.';
-    return {key, label, guidance, credit:advice?.credit, rows, ids:rows.map(r => r.instanceId), breakdown:breakdown(rows), distinct, flagged,
+    const grouped = !!area && (rows.length > 1 || key === 'compromise' || exposures.length > 0);
+    const label = grouped ? area[0] : first?.setting || first?.checkId;
+    const advice = key === 'methods' && rows.length ? methods(rows, passing) : null;
+    const common = advice?.guidance || (key === 'compromise'
+      ? 'Ask the owner of each account or app whether the activity was expected. Treat it as an incident only if nobody can explain it.'
+      : rows.length ? commonGuidance(rows,tierZero) : null);
+    const guidance = common || exposures[0]?.fix || 'Start with “' + (first.setting || first.checkId) + '”. Compare the current setting with the recommendation.';
+    const parts = [exposures.length && briefExposureCount(exposures.length), breakdown(rows)];
+    return {key, label, guidance, credit:advice?.credit, rows, exposures, ids:rows.map(r => r.instanceId),
+      breakdown:parts.filter(Boolean).join(' · '), distinct, flagged,
       grouped, headline: grouped ? area[1] : label, impact:area?.[2], common,
-      level: first.severity || 'unrated',
-      rank:[severity(first), Number(!distinct), Number(!flagged), -distinct, Number(!tierZero), status(first)]};
+      level: level || 'unrated',
+      rank:[worst, Number(!distinct), Number(!flagged), -distinct, Number(!tierZero), joined ? 0 : status(peak[0])]};
   }
 
   // A repeated observation never increases breadth. The stable key resolves
@@ -109,18 +133,19 @@ const BriefPriorities = (() => {
     return a.rank.findIndex((value,i) => value !== b.rank[i]);
   }
   // All findings supply the passing controls that a group can credit.
-  function rank(rows, all = []) {
+  function rank(rows, all = [], exposures = []) {
     const open = new Set(all.filter(row => row.status !== 'Pass').map(base));
     const passing = new Set(all.filter(row => row.status === 'Pass').map(base).filter(id => !open.has(id)));
     const buckets = new Map();
     for (const row of rows) {
       const id = base(row);
-      const key = additional.get(id) || areaIds.find(area => ptTileHasCheck(area,id)) ||
+      const key = row.isIndicator ? 'compromise' : additional.get(id) || areaIds.find(area => ptTileHasCheck(area,id)) ||
         JSON.stringify([row.domain, id]);
       if (!buckets.has(key)) buckets.set(key,[]);
       buckets.get(key).push(row);
     }
-    return [...buckets].map(([key,list]) => describe(key,list,passing)).sort((a,b) => {
+    for (const {area} of exposures) if (!buckets.has(area)) buckets.set(area,[]);
+    return [...buckets].map(([key,list]) => describe(key,list,passing,exposures.filter(item => item.area === key))).sort((a,b) => {
       const index = difference(a,b);
       return index < 0 ? compare(a.key,b.key) : a.rank[index] - b.rank[index];
     });
@@ -133,7 +158,8 @@ const BriefPriorities = (() => {
       ? 'The briefing highlights email earlier when sender authentication fails or several records need attention.'
       : 'The briefing highlights email settings because one review can cover several domains.') +
       ' The action plan keeps the original timing for each check.';
-    if (!next) return group.distinct
+    const results = group.exposures.length || next?.exposures.length;
+    if (!next) return results ? 'The highest severity here is ' + group.level + '.' : group.distinct
       ? 'The highest severity comes from ' + briefCheckCount(group.distinct) + ' with a failure or warning.'
       : 'The highest severity comes from a check awaiting manual review.';
     const index = difference(group,next);
@@ -141,7 +167,7 @@ const BriefPriorities = (() => {
     if (index === 1) return 'A failure or warning ranks ahead of a manual review at the same severity.';
     if (index === 2) return '“' + (group.flagged.setting || group.flagged.checkId) +
       '” is on the critical exposure list, which takes priority when severity is tied.';
-    if (index === 3) return group.distinct + ' distinct checks at this severity failed or raised warnings, compared with ' +
+    if (index === 3) return group.distinct + (results ? ' distinct checks and exposures' : ' distinct checks') + ' at this severity failed or raised warnings, compared with ' +
       next.distinct + ' for “' + next.label + '”. Each check counts once, and manual reviews are excluded.';
     if (index === 4) return 'This group ranks above “' + next.label +
       '” because Tier 0 app permissions can provide a path to Global Administrator.';
@@ -205,6 +231,12 @@ const BriefPriorities = (() => {
     const placed = {...group, pinned: slot !== natural && slot > 0, slot};
     return [...groups.slice(0,slot), placed, ...groups.slice(slot)];
   }
+  // Three groups by default. When more than three groups are critical, extend
+  // the list to reach them, up to five.
+  function top(groups) {
+    const critical = groups.filter(group => group.level === 'critical');
+    return groups.slice(0, critical.length > 3 ? Math.min(5, groups.lastIndexOf(critical.at(-1)) + 1) : 3);
+  }
   // The downloadable brief can use these fixed categories, never a setting,
   // domain, or guidance interpolated from the underlying record.
   function publicTopic(group) {
@@ -216,7 +248,7 @@ const BriefPriorities = (() => {
     const [label,,impact] = areas[group.key];
     return [label,group.common || impact];
   }
-  return {rank, reason, email, place, publicTopic, breakdown, timing, isEmail: emailDns.match};
+  return {rank, reason, email, place, top, publicTopic, breakdown, timing, isEmail: emailDns.match};
 })();
 
 function BriefChecks({rows, openFinding, showDomain = false, showCurrent = false}) {
@@ -245,8 +277,9 @@ function BriefChecks({rows, openFinding, showDomain = false, showCurrent = false
 }
 
 function BriefPriority({id, group, next, index, openFinding, navigate, leadShown}) {
-  const {rows, label, level} = group;
+  const {rows, label, level, exposures} = group;
   const inHeadline = leadShown && index === 0;
+  const timing = BriefPriorities.timing(rows);
   return <article className="brief-risk">
     <details id={id}>
       <summary className="brief-priority">
@@ -254,19 +287,26 @@ function BriefPriority({id, group, next, index, openFinding, navigate, leadShown
         <span className="brief-name">
           <strong>{label}</strong>
           <small><b data-severity={level}>{level}</b> · {group.breakdown}
-            <span className="brief-timing">{BriefPriorities.timing(rows)}</span></small>
+            {timing && <span className="brief-timing">{timing}</span>}</small>
         </span>
-        {group.impact && <span className="brief-impact">{group.impact}</span>}
-        <span className="brief-expand">{briefCheckCount(rows.length)} <ShellIcon name="down"/></span>
+        {exposures.length ? exposures.map(item => <span key={item.id} className="brief-impact">{item.sentence}</span>)
+          : group.impact && <span className="brief-impact">{group.impact}</span>}
+        <span className="brief-expand">{rows.length ? briefCheckCount(rows.length) : 'How we know'} <ShellIcon name="down"/></span>
       </summary>
       <div className="brief-reason">
         {group.credit && !inHeadline && <p>{group.credit}</p>}
-        {group.grouped && !inHeadline && <p>{group.guidance}</p>}
-        <BriefChecks {...{rows, openFinding}} showCurrent={!!group.showCurrent}/>
+        {group.grouped && !inHeadline && group.guidance !== exposures[0]?.fix && <p>{group.guidance}</p>}
+        {exposures.map(item => <BriefExposure key={item.id} named={exposures.length > 1} {...{item, openFinding, navigate}}/>)}
+        {exposures.length > 0 && rows.length > 0 && <h3>Related checks</h3>}
+        {rows.length > 0 && <BriefChecks {...{rows, openFinding}} showCurrent={!!group.showCurrent}/>}
         <div className="brief-followup">
-          <button className="shell-link" onClick={() => navigate('actions',{layout:'list',ids:group.ids,title:label})}>
-            {rows.length === 1 ? 'Plan this check' : 'Plan these checks'} <ShellIcon name="forward" size={15}/>
-          </button>
+          {group.key === 'compromise'
+            ? <button className="shell-link" onClick={() => navigate('briefing',{brief:'hunt'})}>
+              Review indicators <ShellIcon name="forward" size={15}/>
+            </button>
+            : rows.length > 0 && <button className="shell-link" onClick={() => navigate('actions',{layout:'list',ids:group.ids,title:label})}>
+              {rows.length === 1 ? 'Plan this check' : 'Plan these checks'} <ShellIcon name="forward" size={15}/>
+            </button>}
           <details><summary>How was this ranked?</summary><p>{BriefPriorities.reason(group,next)}</p></details>
         </div>
       </div>
@@ -274,9 +314,27 @@ function BriefPriority({id, group, next, index, openFinding, navigate, leadShown
   </article>;
 }
 
+// Exposures and flagged indicators have no other home on the Briefing. Keep the
+// ones that rank below the list one click away.
+function BriefMore({groups, order, after, openFinding, navigate}) {
+  const [expanded, setExpanded] = useState(false);
+  if (!groups.length) return null;
+  return <>
+    {expanded && groups.map(group => {
+      const index = order.indexOf(group);
+      return <BriefPriority key={group.key} {...{group, index, openFinding, navigate}} next={after[index]}/>;
+    })}
+    <div className="brief-critical">
+      <button className="shell-link" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+        {expanded ? 'Hide lower priorities' : 'Also found · ' + groups.map(group => group.label).join(', ')} <ShellIcon name="down" size={16}/>
+      </button>
+    </div>
+  </>;
+}
+
 function BriefCritical({rows, priorities, lane, openFinding}) {
   const [expanded, setExpanded] = useState(false);
-  const included = priorities.flatMap(group => group.rows).filter(row => row.severity === 'critical' && row.effectiveLane === lane).length;
+  const included = priorities.flatMap(group => group.rows).filter(row => !row.isIndicator && row.severity === 'critical' && row.effectiveLane === lane).length;
   const count = rows.length === 1 ? '1 critical check' : rows.length + ' critical checks';
   return <div className="brief-critical">
     <div className="flex">

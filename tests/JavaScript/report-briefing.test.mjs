@@ -2,36 +2,37 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {candidate, fixture} from './parity/candidate.mjs';
 
-test('Incomplete collectors sit beside the rates and link to the assessment coverage details', async t => {
+test('Briefing names the sections with gaps and links to the collection details', async t => {
   const data = fixture();
   data.collection.collectors.push({Collector:'Mailbox Summary',Status:'Skipped'},
     {Collector:'DLP Policies',Status:'Failed',Error:'PRIVATE-ERROR'});
   const {get,wait,button} = await candidate(t,data);
-  const note = get('.brief-snapshot .brief-coverage');
-  assert.match(note.textContent,/1 skipped \(Exchange Online\) · 1 failed \(Data loss prevention\) · 1 partial \(Identity\)/);
+  const note = get('.coverage-glance');
+  assert.match(note.textContent,/1 of 4 data sources collected in full/);
+  assert.match(note.textContent,/Partly collected/);
   assert.doesNotMatch(note.textContent,/PRIVATE-|Mailbox Summary|DLP Policies/);
   assert.match(get('.brief-strip').textContent,/50%.*40%/);
-  button('View collector details').click();
-  await wait(() => get('[aria-label="Find a collector"]'));
-  assert.match(get('main').textContent,/3 of 4 collectors incomplete/);
+  button('View collection details').click();
+  await wait(() => get('[aria-label="Find a data source"]'));
+  assert.match(get('main').textContent,/1 of 4 data sources collected in full/);
 });
 
 test('Unassessed checks alone do not suggest any collectors failed', async t => {
   const data = fixture();
   data.collection = {state:'Complete', collectors:[{Collector:'Mail Flow',Status:'Complete'}]};
   const {get} = await candidate(t,data);
-  assert.equal(get('.brief-coverage'),null);
-  assert.match(get('.coverage-link').textContent,/incomplete/);
+  assert.match(get('.coverage-glance').textContent,/Everything requested was collected · 2 checks could not be assessed/);
+  assert.doesNotMatch(get('.coverage-glance').textContent,/Partly collected|Not collected/);
 });
 
 test('B01 B02 B03 — work and scores reconcile even after accepting a risk and moving the last item', async t => {
   const data = fixture();
+  data.indicators = [];
   const {get,win,ReportModel,ReportBriefing} = await candidate(t,data);
   const model = ReportModel.create(data);
   const view = ReportBriefing.project(model);
   assert.equal(get('.brief-home h1').textContent,'Internal app grants');
   assert.equal(get('.brief-priority').textContent.includes('Admin MFA Method Strength'),false);
-  assert.match(get('.coverage-link').textContent,/incomplete/);
   assert.equal(view.selected.length,1);
   assert.equal(view.observed.length,4);
   assert.equal(view.readiness.length,5);
@@ -163,8 +164,10 @@ test('Briefing separates counts, manual reviews and coverage, and links a priori
   button('Show full plan').click();
   await wait(()=>get('.plan-board'));
   assert.equal(doc.querySelectorAll('.plan-group').length,3);
-  get('.coverage-link').click();
+  get('a[href="#assessment"]').click();
   await wait(()=>get('.assess'));
+  button('Collection').click();
+  await wait(()=>get('.coverage-detail'));
   assert.match(get('.assess').textContent,/2 unavailable checks.*1 not applicable · 3 unassessed/);
 });
 
@@ -177,21 +180,23 @@ test('A transport-only email issue cannot imply a sender authentication problem'
   assert.doesNotMatch(get('.brief-home').textContent,/SPF|DKIM|DMARC|spoofing|impersonat/i);
 });
 
-test('B01 S01 — coverage is one link to the counts, exclusions and unavailable checks', async t => {
+test('B01 S01 — the header carries no verdict and coverage leads to the counts, exclusions and unavailable checks', async t => {
   const data = fixture();
   data.reportExtras = {schemaVersion:'1.0',sources:[{sourceId:'s1',status:'Partial',availability:'Excluded'}]};
   const {get,doc,wait,button} = await candidate(t,data);
-  assert.equal(doc.querySelectorAll('.report-context .coverage-link').length,1);
-  assert.match(get('.coverage-link').textContent,/Collection incomplete/);
+  assert.doesNotMatch(get('.report-context').textContent,/incomplete/i);
+  assert.match(get('.coverage-glance').textContent,/Source notes need review/);
   assert.doesNotMatch(get('main').textContent,/stale evidence|collectors incomplete|unavailable checks/);
-  assert.match(get('.brief-notice').textContent,/Signs of compromise found/);
+  assert.equal(get('.brief-notice'),null);
+  assert.match(get('.brief-priorities').textContent,/Potential signs of compromise/);
   get('a[href="#actions"]').click();
   await wait(()=>get('.work-plan'));
   assert.doesNotMatch(get('main').textContent,/stale evidence/);
-  get('.coverage-link').click();
+  get('a[href="#briefing"]').click();
+  await wait(()=>get('.coverage-glance'));
+  get('.coverage-glance button').click();
   await wait(()=>get('.assess-note'));
-  assert.equal(get('.coverage-link'),null);
-  assert.match(get('.assess').textContent,/1 of 2 collectors incomplete/);
+  assert.match(get('.assess').textContent,/1 of 2 data sources collected in full/);
   assert.match(get('.assess').textContent,/3 unavailable checks.*1 unknown.*1 skipped.*1 not licensed/);
   assert.match(get('.assess-note').textContent,/stale evidence/);
   button('View unavailable checks').click();
@@ -202,12 +207,12 @@ test('B01 S01 — coverage is one link to the counts, exclusions and unavailable
 test('B01 S01 — coverage distinguishes complete, missing and source-only notes', async t => {
   const data = {findings:[], collection:{state:'Complete', collectors:[{Status:'Complete'}]}};
   const complete = await candidate(t,data);
-  assert.equal(complete.get('.coverage-link'),null);
+  assert.match(complete.get('.coverage-glance').textContent,/Everything requested was collected/);
   const missing = await candidate(t,{findings:[]});
-  assert.match(missing.get('.coverage-link').textContent,/Coverage unavailable/);
+  assert.match(missing.get('.coverage-glance').textContent,/Collection details were not recorded/);
   const source = await candidate(t,{...data,reportExtras:{schemaVersion:'unsupported'}});
-  assert.match(source.get('.coverage-link').textContent,/Review source notes/);
-  source.get('.coverage-link').click();
+  assert.match(source.get('.coverage-glance').textContent,/Source notes need review/);
+  source.get('.coverage-glance button').click();
   await source.wait(()=>source.get('.assess-note'));
   assert.match(source.get('.assess-note').textContent,/unsupported/);
 });
@@ -265,7 +270,7 @@ test('B07 — a compromise-only run leads the Briefing with the hunt, not empty 
   const data = {findings:[], frameworks:[], indicators:[
     ind('IOC-A-001.1','Warning','medium',4), ind('IOC-B-001.1','Fail','high',2), ind('IOC-C-001.1','Pass','high',0)]};
   const {get,doc,button,wait} = await candidate(t,data);
-  assert.equal(get('h1').textContent,'2 of 3 checks found signs of compromise');
+  assert.equal(get('h1').textContent,'2 of 3 checks flagged potential signs of compromise');
   assert.equal(doc.querySelector('.brief-notice'),null);
   assert.doesNotMatch(get('main').textContent,/Observed pass rate|Critical exposure/);
   assert.deepEqual([...doc.querySelectorAll('.brief-strip strong')].map(s => s.textContent),['2','1','0','30 days']);
@@ -306,6 +311,7 @@ test('B05 B06 — shared area membership, undercoverage and curated exposures us
 // Independent of source order, report mode, repeated subchecks and presentation edits.
 test('B01 — group risk across workloads and explain each tie without counting reviews as measured failures', async t => {
   const data = fixture();
+  data.indicators = [];
   data.assessmentDecisions = null;
   const row = (checkId,status = 'Fail',extras = {}) =>
     ({checkId,setting:checkId,status,severity:'critical',lane:'now',domain:'Identity',...extras});
@@ -322,12 +328,12 @@ test('B01 — group risk across workloads and explain each tie without counting 
   const project = items => ReportBriefing.project(ReportModel.create({...data,findings:items}));
   for (const items of [data.findings,[...data.findings].reverse()]) {
     const view = project(items);
-    assert.deepEqual(Array.from(view.priorities,g => g.key),['admin','signin','apps']);
-    assert.deepEqual(Array.from(view.priorities,g => g.distinct),[2,2,1]);
+    assert.deepEqual(Array.from(view.priorities,g => g.key),['admin','signin','apps','["Identity","DEFENDER-REALTIMESCAN-001"]','compromise']);
+    assert.deepEqual(Array.from(view.priorities,g => g.distinct),[2,2,1,1,1]);
     assert.equal(view.selected.length,9);
     assert.equal(view.critical.length,9);
     assert.equal(view.critical.at(-1).checkId,'DEFENDER-REALTIMESCAN-001.1');
-    assert.deepEqual(Array.from(view.critical.slice(0,8),r => r.instanceId),Array.from(view.priorities.flatMap(g => g.ids)));
+    assert.deepEqual(Array.from(view.critical,r => r.instanceId),Array.from(view.priorities.slice(0,4).flatMap(g => g.ids)));
     assert.equal(new Set(view.critical.map(r => r.instanceId)).size,9);
   }
   assert.equal(get('main h1').textContent,'Protect administrator access');
@@ -346,6 +352,7 @@ test('B01 — group risk across workloads and explain each tie without counting 
 
 test('B01 — a manual review cannot inflate a tie and hidden findings cannot influence priority explanations', async t => {
   const data = fixture();
+  data.indicators = [];
   data.assessmentDecisions = null;
   data.findings = ['ENTRA-CONSENT-001.1','POWERBI-AUTH-002.1','CA-MFA-ALL-001.1','ENTRA-ENTAPP-003.1']
     .map((checkId,i) => ({checkId,setting:checkId,domain:'Identity',status:['Warning','Review','Fail','Fail'][i],
@@ -365,6 +372,7 @@ test('B01 — a manual review cannot inflate a tie and hidden findings cannot in
 
 test('B01 — show every open critical check in this lane in place and return from evidence', async t => {
   const data = fixture();
+  data.indicators = [];
   data.assessmentDecisions = null;
   const row = (checkId,status = 'Fail',extras = {}) =>
     ({checkId,setting:checkId,status,severity:'critical',lane:'now',domain:'Identity',...extras});
@@ -375,10 +383,10 @@ test('B01 — show every open critical check in this lane in place and return fr
     row('SPO-AUTH-001.1','Unknown'),row('POWERBI-AUTH-002.1','Pass'),
   ];
   const {doc,get,wait} = await candidate(t,data,'#briefing',{hiddenFindings:['CA-PHISHRES-001.1']});
-  assert.equal(doc.querySelectorAll('summary.brief-priority').length,3);
+  assert.equal(doc.querySelectorAll('summary.brief-priority').length,4);
   const toggle = get('[aria-controls=brief-critical-list]');
   assert.match(toggle.textContent,/Show all 4 critical checks · Now/);
-  assert.match(get('.brief-critical .muted').textContent,/3 in the priorities above · 1 more/);
+  assert.equal(get('.brief-critical .muted'),null);
   assert.equal(toggle.getAttribute('aria-expanded'),'false');
   toggle.click();
   await wait(() => get('#brief-critical-list button'));
@@ -399,6 +407,7 @@ test('B01 — show every open critical check in this lane in place and return fr
 
 test('B01 — keep large priorities bounded and reveal the next checks inline', async t => {
   const data = fixture();
+  data.indicators = [];
   data.assessmentDecisions = null;
   data.findings = Array.from({length:35},(_,i)=>({...data.findings[0],severity:'high',checkId:'ENTRA-ADMIN-004.'+(i+1)}));
   const {doc,get,wait,button} = await candidate(t,data);
@@ -421,6 +430,7 @@ test('B01 — keep large priorities bounded and reveal the next checks inline', 
 
 test('B01 — email DNS gaps rank as one priority from every lane: second for spoofing gaps, third when minor', async t => {
   const data = fixture();
+  data.indicators = [];
   data.assessmentDecisions = null;
   const row = (checkId,status,extras = {}) =>
     ({checkId,setting:checkId,status,severity:'critical',lane:'now',domain:'Identity',...extras});
@@ -468,6 +478,7 @@ test('B01 — email DNS gaps rank as one priority from every lane: second for sp
 
 test('B01 — phishable MFA methods form one sign-in priority that credits a passing risk policy once', async t => {
   const data = fixture();
+  data.indicators = [];
   data.assessmentDecisions = null;
   const row = (checkId,status,setting = checkId,extras = {}) =>
     ({checkId,setting,status,severity:'critical',lane:'now',domain:'Identity',...extras});
@@ -510,4 +521,63 @@ test('B01 — phishable MFA methods form one sign-in priority that credits a pas
   assert.doesNotMatch(limited.get('.brief-story').textContent,/good layer/);
   assert.doesNotMatch(limited.get('.brief-priorities').textContent,/good layer/);
   assert.match(limited.get('.brief-priorities').textContent,/Plan these checks/);
+});
+
+test('B01 B07 — flagged indicators rank by severity like any other priority and never claim a compromise', async t => {
+  const data = fixture();
+  data.assessmentDecisions = null;
+  const row = (checkId,status,severity,extras = {}) =>
+    ({checkId,setting:checkId,status,severity,lane:'now',domain:'Identity',...extras});
+  const hit = (n,status,severity) => ({...fixture().indicators[0],checkId:'IOC-X-00'+n+'.1',setting:'Signal '+n,status,severity});
+  data.findings = [row('CA-MFA-ADMIN-001.1','Fail','critical'),row('ENTRA-ENTAPP-010.1','Fail','medium')];
+  data.indicators = [hit(1,'Fail','high'),hit(2,'Warning','high'),hit(3,'Pass','critical')];
+  const {doc,get,button,wait,ReportModel,ReportBriefing} = await candidate(t,data);
+  assert.equal(get('.brief-notice'),null);
+  const view = ReportBriefing.project(ReportModel.create(data));
+  assert.deepEqual(Array.from(view.priorities,g => g.key),['admin','compromise','apps']);
+  // Indicators stay out of the open work counts and the critical check list.
+  assert.equal(view.selected.length,2);
+  assert.equal(view.critical.length,1);
+  const card = doc.querySelectorAll('.brief-risk')[1];
+  assert.match(card.textContent,/Potential signs of compromise.*1 strong signal · 1 to review/);
+  assert.match(card.textContent,/often legitimate/);
+  assert.equal(card.querySelector('.brief-timing'),null);
+  assert.doesNotMatch(card.textContent,/Plan these checks/);
+  button('Review indicators').click();
+  await wait(() => get('#compromise-indicators'));
+  assert.match(get('main').textContent,/potential sign of compromise, not proof/);
+
+  // With nothing else open the group leads. A copy that hides indicators keeps a link.
+  data.findings = [row('CA-MFA-ADMIN-001.1','Pass','critical')];
+  const alone = await candidate(t,data);
+  assert.equal(alone.get('.brief-story h1').textContent,'Confirm potential signs of compromise');
+  assert.match(alone.get('.brief-story .primary').textContent,/Review 2 flagged checks/);
+  const hidden = await candidate(t,data,'#briefing',{hiddenElements:['briefing-indicators']});
+  assert.equal(hidden.get('.brief-priority'),null);
+  assert.ok(hidden.button('Potential signs of compromise (2)'));
+});
+
+test('B01 — the list grows past three only for critical groups, up to five, and offers what ranked below', async t => {
+  const data = fixture();
+  data.assessmentDecisions = null;
+  data.indicators = [{...fixture().indicators[0],severity:'medium'}];
+  const {doc,get,button,wait,ReportModel,ReportBriefing} = await candidate(t,(() => {
+    data.findings = project(4); return data;
+  })());
+  function project(critical, email = false) {
+    return Array.from({length:7},(_,i) => ({checkId:'TEST-AREA'+i+'-001.1',setting:'Area '+i,status:'Fail',
+      severity:i < critical ? 'critical' : 'high',lane:'now',domain:'Identity'}))
+      .concat(email ? [{checkId:'DNS-SPF-001.1',setting:'SPF',status:'Fail',severity:'high',lane:'now',domain:'Email'}] : []);
+  }
+  const shown = (...args) => ReportBriefing.project(ReportModel.create({...data,findings:project(...args)})).priorities;
+  assert.deepEqual([0,2,3,4,5,7].map(n => shown(n).length),[3,3,3,4,5,5]);
+  // The email group holds second place, so the fourth critical group is fifth.
+  assert.equal(shown(3,true).length,3);
+  assert.equal(shown(4,true).length,5);
+  assert.equal(shown(4,true).at(-1).level,'critical');
+  assert.equal(doc.querySelectorAll('.brief-priority').length,4);
+  button('Also found · Potential signs of compromise').click();
+  await wait(() => doc.querySelectorAll('.brief-priority').length === 5);
+  assert.equal([...doc.querySelectorAll('.brief-rank')].at(-1).textContent,'08');
+  assert.ok(get('.brief-critical'));
 });

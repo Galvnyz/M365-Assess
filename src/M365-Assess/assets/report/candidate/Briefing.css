@@ -4,7 +4,6 @@
   display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 14px;
 }
 .brief-notice { padding: 9px 16px; background: var(--soft); border: 1px solid var(--line); border-radius: 9px }
-.brief-notice.detected { color: var(--bad); border-color: var(--bad) }
 .brief-notice.inconclusive { color: var(--warn); background: light-dark(#fffaed, #332a1d); border-color: light-dark(#efdfbd, #674d32) }
 .brief-lead {
   display: grid; gap: var(--space) 3%; align-items: center;
@@ -89,7 +88,7 @@
 }
 .brief-evidence button > span:first-child { font-weight: 620 }
 .brief-evidence button span:nth-child(3), .brief-evidence button small { color: var(--sub); display: block }
-.brief-name small b, .brief-level { text-transform: capitalize }
+.brief-name small b, .brief-exposure [data-severity], .brief-level { text-transform: capitalize }
 .brief-priority:hover strong, .brief-legend button:enabled:hover,
 .brief-strip button:hover strong { color: var(--accent); text-decoration: underline; text-underline-offset: .15em }
 .brief-evidence button:hover, .brief-stat-grid button.card:hover { background: var(--soft) }
@@ -108,12 +107,6 @@
 .brief-snapshot .brief-strip strong { color: var(--ink); font-size: 1.6rem }
 .brief-snapshot .brief-strip span { color: var(--sub) }
 .brief-snapshot .brief-strip button:hover { background: var(--soft) }
-.brief-coverage {
-  display: flex; align-items: center; flex-wrap: wrap; gap: 4px 16px; margin-top: var(--row);
-  border-inline-start: 3px solid var(--warn); padding-inline-start: 12px; font-size: .875rem;
-}
-.brief-coverage p { flex: 1 1 min(100%, 34rem); margin: 0; line-height: 1.5; text-wrap: pretty }
-.brief-coverage strong { color: var(--warn) }
 .brief-links { gap: 4px 24px }
 .brief-detail .card { display: grid; grid-template-columns: minmax(0,1fr); gap: 7px; align-content: start; min-width: 0; justify-items: start }
 .brief-stat-grid { display: grid; gap: var(--space); grid-template-columns: repeat(auto-fit, minmax(min(15rem,100%), 1fr)) }
@@ -173,8 +166,6 @@
 .hunt-scope { color: var(--sub); font-size: .875rem; width: 100% }
 .hunt-scope summary { cursor: pointer; color: var(--ink) }
 .hunt-scope p { margin: 6px 0 0; max-width: 75ch }
-.hunt-hero.detected { border-color: var(--bad) }
-.hunt-hero.detected h1 { color: var(--bad) }
 .hunt-hero.inconclusive { border-color: var(--warn) }
 .hunt-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px }
 .hunt-list button {
@@ -191,7 +182,8 @@
   .hunt-list button { grid-template-columns: minmax(0,1fr) }
 }
 
-.brief-exposures { margin-bottom: var(--row) }
-.brief-exposures .brief-heading .muted { font-size: .85rem }
+.brief-exposure { padding-bottom: 10px }
+.brief-exposure + .brief-exposure, .brief-exposure + h3 { border-top: 1px solid var(--rule); padding-top: 10px }
+.brief-reason h3 { margin: 0 0 4px; font-size: .91rem }
 .brief-chain { margin: 0 0 8px; padding-inline-start: 1.3rem; display: grid; gap: 4px }
 .brief-chain .shell-link { text-align: start; white-space: normal }

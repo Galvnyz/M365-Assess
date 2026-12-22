@@ -50,7 +50,7 @@ const ReportDelivery = (() => {
       const topic = BriefPriorities.publicTopic(group);
       if (!topic) return '';
       const timing = BriefPriorities.timing(group.rows);
-      return '<li><b>' + topic[0] + '</b> · ' + briefCheckCount(group.rows.length) + ' · ' + timing +
+      return '<li><b>' + topic[0] + '</b> · ' + (group.rows.length ? briefCheckCount(group.rows.length) : briefExposureCount(group.exposures.length)) + (timing && ' · ' + timing) +
         '<br>' + topic[1] + '</li>';
     }).join('');
     const {counts, lanes} = totals;
@@ -87,8 +87,8 @@ const ReportDelivery = (() => {
       (open ? '<br>' + open : '') + '</p><p>' +
       'Now ' + lanes.now + ' · Next ' + lanes.soon + ' · Later ' + lanes.later + '</p>' +
       (topics ? '<h2>Where to start</h2><ul>' + topics + '</ul>' : '') +
-      (hunt.state !== 'absent' ? '<h2>Separate investigation</h2><p>' + (hunt.state === 'inconclusive' ? 'Investigation results were inconclusive. Check collection coverage.' :
-        indicators + ' flagged results in ' + model.indicators.length + ' indicator checks. Review collection limits in the full assessment.') + '</p>' : '') +
+      (hunt.state !== 'absent' ? '<h2>Compromise indicators</h2><p>' + (hunt.state === 'inconclusive' ? 'Investigation results were inconclusive. Check collection coverage.' :
+        indicators + ' flagged results in ' + model.indicators.length + ' indicator checks. These are potential signs, not proof of compromise. Review collection limits in the full assessment.') + '</p>' : '') +
       (hunt.state === 'absent' ? '<p>No compromise investigation results were included.</p>' : '') +
       '<h2>Next steps</h2><p>' +
       (indicators ? 'Review flagged activity with the security team. ' : '') +

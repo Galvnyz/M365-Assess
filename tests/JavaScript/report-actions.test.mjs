@@ -56,6 +56,7 @@ test('A01 A07 — a lane link opens the right list and reset restores the origin
 test('A01 A02 A07 — bulk changes stay inside the visible filter and the lane updates in Briefing', async t => {
   const data = fixture();
   data.assessmentDecisions = null;
+  data.indicators = [];
   const {win,doc,get,wait,button,ReportModel,ReportBriefing} = await candidate(t,data,'#actions');
   const model = ReportModel.create(data);
   const keys = ReportBriefing.groups(model.open).flatMap(g => g.ids);
@@ -169,9 +170,9 @@ test('A07 — every legacy display key maps to a control, including finalized co
   assert.ok(button('Decisions (2)'));
   await visit('briefing','.brief-home');
   assert.equal(get('.brief-lead, .brief-priority, .brief-strip'),null);
-  assert.match(get('.coverage-link').textContent,/Collection incomplete/);
-  assert.match(get('.detected').textContent,/Signs of compromise found/);
-  assert.doesNotMatch(get('.detected').textContent,/flagged activity/);
+  assert.match(get('.coverage-glance').textContent,/What was collected/,'limits on the evidence cannot be hidden');
+  assert.equal(get('.brief-notice'),null);
+  assert.ok(button('Potential signs of compromise (1)'),'flagged indicators stay reachable');
   button('Scope and scores').click();
   await wait(() => get('#scoring'));
   assert.doesNotMatch(get('main').textContent,/Result counts|Microsoft Secure Score/);
@@ -208,7 +209,8 @@ test('A07 — every legacy display key maps to a control, including finalized co
   assert.match(get('main').textContent,/MFA strength/);
   await visit('briefing','.brief-home');
   assert.ok(get('.brief-lead') && get('.brief-priority') && get('.brief-strip'));
-  assert.match(get('.detected').textContent,/flagged activity/);
+  assert.match(get('.brief-priority').textContent,/Potential signs of compromise/);
+  assert.equal(button('Potential signs of compromise (1)'),undefined);
   button('Scope and scores').click();
   await wait(() => get('#scoring'));
   for (const label of ['Open critical findings (0)','Failed checks (1)','Warnings (1)','Passing checks (2)','Not assessed (4)']) {

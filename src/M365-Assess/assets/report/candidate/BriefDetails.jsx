@@ -193,7 +193,7 @@ function Investigation({hunt, openFinding, navigate}) {
   return <section className="brief-detail" id="compromise-indicators">
     <h1>Compromise indicators</h1>
     <p>{hunt.hits.length} flagged · {hunt.clean} clear within scope · {hunt.unavailable} not evaluated</p>
-    <p>Results cover only the checks and observation windows shown. These checks are excluded from configuration scores and the remediation plan.</p>
+    <p>Flagged activity is a potential sign of compromise, not proof. Results cover only the checks and observation windows shown. These checks are excluded from configuration scores and the remediation plan.</p>
     {hunt.partial && <p className="shell-warning">Some compromise collectors could not complete.</p>}
     {!ids.length && <button className="shell-link" onClick={() => navigate('assessment',{tab:'collection'})}>No recorded checks · View collection</button>}
     {hunt.rows.map(row => {
@@ -244,7 +244,7 @@ function HuntBriefing({hunt, show, navigate}) {
   const days = huntLookback(hunt.rows);
   const examined = hunt.rows.length;
   const title = {
-    detected: briefCheckCount(hunt.hits.length).replace(/ checks?$/, '') + ' of ' + briefCheckCount(examined) + ' found signs of compromise',
+    detected: briefCheckCount(hunt.hits.length).replace(/ checks?$/, '') + ' of ' + briefCheckCount(examined) + ' flagged potential signs of compromise',
     inconclusive: 'Compromise checks were inconclusive',
     clear: 'No signs of compromise found in the checks performed',
   }[hunt.state];
