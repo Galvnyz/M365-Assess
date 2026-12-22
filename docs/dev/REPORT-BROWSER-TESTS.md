@@ -9,6 +9,7 @@ npx playwright install --only-shell chromium firefox webkit
 npm run test:browser
 npm run test:browser -- --browser chromium --trials 20
 npm run test:print
+npm run test:redacted
 ```
 
 Use `--candidate` on a checkout with the P2 candidate template and build. Use `--strict` to fail on horizontal overflow or WCAG A and AA findings. The initial legacy baseline reports those measurements for comparison. Any engine error, unexpected resource request, failed keyboard search or failure to display the matching detail fails the run even without strict mode.
@@ -22,6 +23,10 @@ Each trial creates a fresh offline context with storage blocked, clipboard unava
 pdf.js cannot read digits set in the desktop version of the Inter font. If the check reports a missing date or page number on a computer where Inter is installed, run it without that font.
 
 When you add a list or a closed section to the report, use `usePrintPage` for paged lists and `<details>` for sections, so that both print in full. Give a button `data-print` if its text must stay on paper.
+
+## Redacted copies
+
+`npm run test:redacted` makes a redacted copy of the sample report and looks for the sample's names, addresses, IDs and domains in the file, in every page, in the finding panel, in search and in each download, offline. It also saves a working copy and opens it again. CI runs it in Chromium. Before a release, run it without `--browser` to include Firefox and WebKit.
 
 ## Baseline observations
 

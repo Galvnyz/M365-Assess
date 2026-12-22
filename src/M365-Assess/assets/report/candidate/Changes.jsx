@@ -125,7 +125,8 @@ function ChangeTrend({data}) {
   </section>;
 }
 
-function ChangeHeading({drift}) {
+function ChangeHeading({drift, model}) {
+  if (model.data.redacted) return <p>Changes since the baseline are left out of this redacted copy.</p>;
   if (!drift) return <p>No comparison baseline was recorded for this assessment.</p>;
   if (drift.unsupported || !Array.isArray(drift.changes)) return <p role="status">
     {drift.unsupported === 'TenantMismatch' ? 'The baseline belongs to another tenant. Comparison was skipped.'
@@ -174,7 +175,7 @@ function FindingHistory({model, row}) {
   const entry = history.get(row.instanceId);
   const decision = decisions.get(row.instanceId);
   return <section className="change-history">
-    <ChangeHeading drift={drift}/>
+    <ChangeHeading {...{drift,model}}/>
     {drift && !drift.unsupported && <>
       {entry ? <>
         <h3>{entry.unchanged ? 'Unchanged' : ReportChanges.label(entry.change.ChangeType)}</h3>
@@ -206,7 +207,7 @@ function ChangesPage({model, route, navigate, openFinding}) {
   return <section className="changes-page">
     <div><p className="eyebrow">Baseline comparison</p><h1>Changes</h1></div>
     <SpoEntry model={model} navigate={navigate} view="changes"/>
-    <ChangeHeading drift={drift}/>
+    <ChangeHeading {...{drift,model}}/>
     {drift && !drift.unsupported && Array.isArray(drift.changes) && (all.length === 0 ?
       <p className="card">{drift.incomplete ? 'No changes reported in the available records.' : 'No changes since this baseline.'}</p>
       : <section className="card change-list">

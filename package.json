@@ -8,6 +8,7 @@
     "test": "node --test tests/JavaScript/*.test.mjs",
     "test:browser": "node tests/Browser/report.mjs",
     "test:print": "node tests/Browser/print.mjs",
+    "test:redacted": "node tests/Browser/redacted.mjs",
     "test:size": "node scripts/check-report-size.mjs"
   },
   "devDependencies": {

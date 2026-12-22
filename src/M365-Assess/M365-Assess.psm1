@@ -10,6 +10,7 @@ Get-ChildItem -Path "$PSScriptRoot\Orchestrator\*.ps1" | ForEach-Object { . $_.F
 . "$PSScriptRoot\Common\Resolve-DnsRecord.ps1"
 . "$PSScriptRoot\Common\Resolve-TenantIdentity.ps1"
 . "$PSScriptRoot\Common\Export-M365Remediation.ps1"
+. "$PSScriptRoot\Common\Export-M365RedactedReport.ps1"
 . "$PSScriptRoot\Common\Export-OscalAssessmentResults.ps1"
 . "$PSScriptRoot\Orchestrator\Compare-M365Baseline.ps1"
 # Dot-source the main orchestrator to import Invoke-M365Assessment function
@@ -239,6 +240,7 @@ Export-ModuleMember -Function @(
     'Get-M365PurviewRetentionConfig'
     'Compare-M365Baseline'
     'Export-M365Remediation'
+    'Export-M365RedactedReport'
     'Export-M365AssessmentOscal'
     'Grant-M365AssessConsent'
     'Grant-M365AssessPowerPlatformAccess'

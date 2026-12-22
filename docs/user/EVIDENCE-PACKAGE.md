@@ -93,6 +93,8 @@ The auditor can reason about the user's posture without knowing the underlying U
 
 ### What is NOT redacted
 
+To give someone only the report, without display names or free text, use [a redacted copy](REDACTED-REPORT.md) instead.
+
 - **Display names and free text.** Redaction is pattern based. A person's display name, or a group or application name does not match any pattern and is left as it is. Domains other than the tenant's own are also left as they are. Review the package before sharing it outside your organisation.
 - **CheckId values** -- these are public registry identifiers, not tenant-specific.
 - **Setting names, framework controlIds, remediation guidance** -- all from the public control registry.

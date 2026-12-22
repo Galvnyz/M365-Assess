@@ -148,6 +148,12 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
   carry over the decisions saved with the tenant's newest baseline and say so;
   `-SkipSavedDecisions` turns that off. The interactive wizard can also take a decisions
   file.
+- **A redacted copy of the report for outside parties.** `Export-M365RedactedReport`
+  writes a separate HTML file with results, scores, framework coverage and guidance, but
+  without names, domains, IDs, observed values, source records, notes, accepted risks or
+  history. It is built only from text that ships with the module, checked before it is
+  saved, and marked as redacted on every page. Read it before you share it: it still shows
+  which checks failed.
 
 ### Changed
 

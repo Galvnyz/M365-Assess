@@ -2615,9 +2615,12 @@ function AssessmentRun({
   }, /*#__PURE__*/React.createElement("summary", null, item.name, " · ", result.checked.has(item.name.toLowerCase()) ? 'File verified' : 'File not selected'), /*#__PURE__*/React.createElement("code", null, item.sha256))))));
 }
 function AssessmentPage(props) {
-  const views = {
+  const tenant = {
     tenant: ['Tenant overview', AssessmentTenant],
-    collection: ['Collection', AssessmentCollection],
+    collection: ['Collection', AssessmentCollection]
+  };
+  const views = props.model.data.redacted ? tenant : {
+    ...tenant,
     sources: ['Source tables', AssessmentSources],
     permissions: ['Permissions', AssessmentPermissions],
     decisions: ['Decisions', AssessmentDecisions],
@@ -2982,6 +2985,43 @@ function AssessmentTenant({
     }
   }
   const dnsNote = dns.length ? [dns.filter(r => r.SPF && !r.SPF.includes('Not')).length + ' SPF records', dns.filter(r => r.DKIMStatus === 'OK').length + ' DKIM OK', dns.filter(r => ['reject', 'quarantine'].includes(r.DMARCPolicy)).length + ' enforcing DMARC'].join(' · ') : '';
+  const strengthCard = /*#__PURE__*/React.createElement(TenantCard, {
+    title: "MFA strength",
+    icon: "shield",
+    source: link('03-MFA-Report.csv', true),
+    note: mfa?.total > 0 && (mfa.excluded > 0 ? `Only MFA-capable users count as having MFA. ${tenantCount(mfa.excluded)} accounts that cannot do MFA are left out (${mfa.excludedReasons}).` : 'Only MFA-capable users count as having MFA: a method the authentication methods policy blocks counts as none.')
+  }, /*#__PURE__*/React.createElement(TenantRates, {
+    rates: strength,
+    labels: strengthLabels
+  }), mfa?.total > 0 && /*#__PURE__*/React.createElement(AssessmentFields, {
+    className: "tenant-admins",
+    format: tenantCount,
+    values: {
+      'Accounts in MFA scope': mfa.total,
+      Administrators: mfa.admins,
+      'Admins without MFA': mfa.adminsWithoutMfa,
+      'Registered but not MFA capable': mfa.registeredNotCapable,
+      'Excluded (cannot do MFA)': mfa.excluded
+    }
+  }));
+  const intuneCoverage = /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("h2", null, "Intune coverage by category"), !categories.size ? /*#__PURE__*/React.createElement("p", {
+    className: "muted"
+  }, "No Intune observations were supplied.") : /*#__PURE__*/React.createElement("div", {
+    className: "card assess-list"
+  }, [...categories].map(([name, rows]) => {
+    const {
+      counts,
+      observed
+    } = ReportModel.summarize(rows);
+    return /*#__PURE__*/React.createElement("button", {
+      key: name,
+      className: "assess-line",
+      onClick: () => ReportAssessment.explore(navigate, rows, 'Intune · ' + name)
+    }, /*#__PURE__*/React.createElement("span", null, name, /*#__PURE__*/React.createElement("small", null, rows.length, " checks · ", counts.Fail, " failed · ", counts.Warning, " warning")), /*#__PURE__*/React.createElement("span", null, observed.denominator ? observed.numerator + ' of ' + observed.denominator + ' passed' : 'No scored checks'));
+  })));
+  if (data.redacted) return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("p", {
+    className: "muted"
+  }, "Directory, account, license, role, mail, SharePoint and device records are left out of this copy."), mfa?.total > 0 && strengthCard, intuneCoverage);
   return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
     className: "tenant-pair"
   }, show('tenant') && /*#__PURE__*/React.createElement(TenantCard, {
@@ -3029,25 +3069,7 @@ function AssessmentTenant({
     }
   }))), show('mfa-coverage') && /*#__PURE__*/React.createElement("div", {
     className: "tenant-pair"
-  }, /*#__PURE__*/React.createElement(TenantCard, {
-    title: "MFA strength",
-    icon: "shield",
-    source: link('03-MFA-Report.csv', true),
-    note: mfa?.total > 0 && (mfa.excluded > 0 ? `Only MFA-capable users count as having MFA. ${tenantCount(mfa.excluded)} accounts that cannot do MFA are left out (${mfa.excludedReasons}).` : 'Only MFA-capable users count as having MFA: a method the authentication methods policy blocks counts as none.')
-  }, /*#__PURE__*/React.createElement(TenantRates, {
-    rates: strength,
-    labels: strengthLabels
-  }), mfa?.total > 0 && /*#__PURE__*/React.createElement(AssessmentFields, {
-    className: "tenant-admins",
-    format: tenantCount,
-    values: {
-      'Accounts in MFA scope': mfa.total,
-      Administrators: mfa.admins,
-      'Admins without MFA': mfa.adminsWithoutMfa,
-      'Registered but not MFA capable': mfa.registeredNotCapable,
-      'Excluded (cannot do MFA)': mfa.excluded
-    }
-  })), /*#__PURE__*/React.createElement(TenantCard, {
+  }, strengthCard, /*#__PURE__*/React.createElement(TenantCard, {
     title: "Registration and capability",
     icon: "lock",
     source: link('03-MFA-Report.csv', true),
@@ -3109,21 +3131,7 @@ function AssessmentTenant({
   }, hybrid?.entraOnly && 'Only Entra-side synchronization data was supplied.'), facts('Active Directory security', hybrid?.entraOnly ? null : {
     securityFindings,
     highRiskFindings
-  }, '26-AD-Security.csv')), /*#__PURE__*/React.createElement("h2", null, "Intune coverage by category"), !categories.size ? /*#__PURE__*/React.createElement("p", {
-    className: "muted"
-  }, "No Intune observations were supplied.") : /*#__PURE__*/React.createElement("div", {
-    className: "card assess-list"
-  }, [...categories].map(([name, rows]) => {
-    const {
-      counts,
-      observed
-    } = ReportModel.summarize(rows);
-    return /*#__PURE__*/React.createElement("button", {
-      key: name,
-      className: "assess-line",
-      onClick: () => ReportAssessment.explore(navigate, rows, 'Intune · ' + name)
-    }, /*#__PURE__*/React.createElement("span", null, name, /*#__PURE__*/React.createElement("small", null, rows.length, " checks · ", counts.Fail, " failed · ", counts.Warning, " warning")), /*#__PURE__*/React.createElement("span", null, observed.denominator ? observed.numerator + ' of ' + observed.denominator + ' passed' : 'No scored checks'));
-  })));
+  }, '26-AD-Security.csv')), intuneCoverage);
 }
 function BriefScores({
   model,
@@ -7270,8 +7278,10 @@ function ChangeTrend({
   }));
 }
 function ChangeHeading({
-  drift
+  drift,
+  model
 }) {
+  if (model.data.redacted) return /*#__PURE__*/React.createElement("p", null, "Changes since the baseline are left out of this redacted copy.");
   if (!drift) return /*#__PURE__*/React.createElement("p", null, "No comparison baseline was recorded for this assessment.");
   if (drift.unsupported || !Array.isArray(drift.changes)) return /*#__PURE__*/React.createElement("p", {
     role: "status"
@@ -7321,7 +7331,8 @@ function FindingHistory({
   return /*#__PURE__*/React.createElement("section", {
     className: "change-history"
   }, /*#__PURE__*/React.createElement(ChangeHeading, {
-    drift: drift
+    drift,
+    model
   }), drift && !drift.unsupported && /*#__PURE__*/React.createElement(React.Fragment, null, entry ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("h3", null, entry.unchanged ? 'Unchanged' : ReportChanges.label(entry.change.ChangeType)), /*#__PURE__*/React.createElement(ChangeDetail, {
     entry: entry
   })) : /*#__PURE__*/React.createElement("p", null, "No verified match for this observation. Aggregate trends cannot establish per-check history."), decision && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("h3", null, "Assessor decision changed"), /*#__PURE__*/React.createElement(ChangeDetail, {
@@ -7370,7 +7381,8 @@ function ChangesPage({
     navigate: navigate,
     view: "changes"
   }), /*#__PURE__*/React.createElement(ChangeHeading, {
-    drift: drift
+    drift,
+    model
   }), drift && !drift.unsupported && Array.isArray(drift.changes) && (all.length === 0 ? /*#__PURE__*/React.createElement("p", {
     className: "card"
   }, drift.incomplete ? 'No changes reported in the available records.' : 'No changes since this baseline.') : /*#__PURE__*/React.createElement("section", {
@@ -9928,7 +9940,7 @@ function ExportPanel(props) {
     title: "Full report to share",
     tag: tag(contents()),
     actions: button('Full report to share', 'HTML', () => saveCopy(true), blocked)
-  }, /*#__PURE__*/React.createElement("p", null, "This interactive report with your decisions, timing and hidden items. Owners, tickets, notes, account reviews and SharePoint tasks are left out."), hidden > 0 && /*#__PURE__*/React.createElement("p", null, hidden === 1 ? '1 hidden finding stays' : count(hidden) + ' hidden findings stay', " in the file, where a reader could recover ", hidden === 1 ? 'it' : 'them', ".")))), /*#__PURE__*/React.createElement("section", {
+  }, /*#__PURE__*/React.createElement("p", null, "This interactive report with your decisions, timing and hidden items. Owners, tickets, notes, account reviews and SharePoint tasks are left out."), !model.data.redacted && /*#__PURE__*/React.createElement("p", null, "For people outside your organization, make a copy without names, values and records: run ", /*#__PURE__*/React.createElement("code", null, "Export-M365RedactedReport"), " in PowerShell."), hidden > 0 && /*#__PURE__*/React.createElement("p", null, hidden === 1 ? '1 hidden finding stays' : count(hidden) + ' hidden findings stay', " in the file, where a reader could recover ", hidden === 1 ? 'it' : 'them', ".")))), /*#__PURE__*/React.createElement("section", {
     "aria-labelledby": "export-work"
   }, /*#__PURE__*/React.createElement("h3", {
     id: "export-work"
@@ -14096,7 +14108,8 @@ function reportSections(model) {
     briefing: true,
     actions: findings.length || decisions.length,
     explore: findings.length,
-    'conditional-access': policies.length || Array.isArray(data.ca) && data.ca.length || usable(src) && src.canAttach && !src.embedded && src.headers.includes('PolicyDetails') || recordedZeroPolicies(model, src),
+    // A redacted copy has no policies. Zero records would read as a result.
+    'conditional-access': !data.redacted && (policies.length || Array.isArray(data.ca) && data.ca.length || usable(src) && src.canAttach && !src.embedded && src.headers.includes('PolicyDetails') || recordedZeroPolicies(model, src)),
     sharepoint: spo.length,
     inventory: inventory.length,
     compliance: findings.some(row => ReportCompliance.memberships(row).length),
@@ -17640,6 +17653,18 @@ function ReportHeader(props) {
     size: 16
   }), " Export"))));
 }
+
+// Written by Export-M365RedactedReport. Counts here can differ from the original report,
+// so the reason stands on every page and on paper.
+function RedactionNotice({
+  names,
+  decisions
+}) {
+  return /*#__PURE__*/React.createElement("p", {
+    className: "copy-label",
+    role: "note"
+  }, "Names of the organization, accounts, groups, apps and domains are left out of this copy, as are source records, notes and history. Values that could name one show as Withheld.", names > 0 && ' ' + names + (names === 1 ? ' check shows' : ' checks show') + ' a general name for the same reason.', decisions > 0 && ' ' + decisions + (decisions === 1 ? ' check had an accepted risk or attestation and counts' : ' checks had an accepted risk or attestation and count') + ' as open here.');
+}
 function ReportApp() {
   const work = useReportWork();
   const {
@@ -17764,7 +17789,7 @@ function ReportApp() {
   }, /*#__PURE__*/React.createElement(ShellIcon, {
     name: "lock",
     size: 14
-  }), "Contains sensitive assessment data"), scope?.quickScan && /*#__PURE__*/React.createElement("strong", {
+  }), model.data.redacted ? 'Redacted copy' : 'Contains sensitive assessment data'), scope?.quickScan && /*#__PURE__*/React.createElement("strong", {
     className: "quick-scan"
   }, "Quick Scan · Critical and high severity only")), /*#__PURE__*/React.createElement("div", {
     className: "flex report-meta"
@@ -17780,7 +17805,7 @@ function ReportApp() {
   }), " · ", timestamp.toLocaleTimeString()))), boundary.blocked && /*#__PURE__*/React.createElement("div", {
     className: "private-warning",
     role: "alert"
-  }, "Unverified private content detected. Do not distribute this report. Embedded sources and file copies are disabled."), window.REPORT_OVERRIDES?.copyKind && /*#__PURE__*/React.createElement("div", {
+  }, "Unverified private content detected. Do not distribute this report. Embedded sources and file copies are disabled."), model.data.redacted && /*#__PURE__*/React.createElement(RedactionNotice, model.data.redacted), window.REPORT_OVERRIDES?.copyKind && /*#__PURE__*/React.createElement("div", {
     className: "copy-label"
   }, window.REPORT_OVERRIDES.copyKind === 'working' ? 'Working copy' : 'Shared copy', " · Hashes refer to the original assessment."), work.warning && /*#__PURE__*/React.createElement("p", {
     className: "shell-warning",

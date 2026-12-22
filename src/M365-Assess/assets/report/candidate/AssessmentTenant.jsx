@@ -125,6 +125,31 @@ function AssessmentTenant({model, navigate, overrides, sections}) {
     dns.filter(r => r.DKIMStatus === 'OK').length + ' DKIM OK',
     dns.filter(r => ['reject','quarantine'].includes(r.DMARCPolicy)).length + ' enforcing DMARC',
   ].join(' · ') : '';
+  const strengthCard = <TenantCard title="MFA strength" icon="shield" source={link('03-MFA-Report.csv',true)}
+    note={mfa?.total > 0 && (mfa.excluded > 0
+      ? `Only MFA-capable users count as having MFA. ${tenantCount(mfa.excluded)} accounts that cannot do MFA are left out (${mfa.excludedReasons}).`
+      : 'Only MFA-capable users count as having MFA: a method the authentication methods policy blocks counts as none.')}>
+    <TenantRates rates={strength} labels={strengthLabels}/>
+    {mfa?.total > 0 && <AssessmentFields className="tenant-admins" format={tenantCount}
+      values={{'Accounts in MFA scope':mfa.total,Administrators:mfa.admins,'Admins without MFA':mfa.adminsWithoutMfa,
+        'Registered but not MFA capable':mfa.registeredNotCapable,'Excluded (cannot do MFA)':mfa.excluded}}/>}
+  </TenantCard>;
+  const intuneCoverage = <>
+    <h2>Intune coverage by category</h2>
+    {!categories.size ? <p className="muted">No Intune observations were supplied.</p>
+      : <div className="card assess-list">{[...categories].map(([name,rows]) => {
+        const {counts, observed} = ReportModel.summarize(rows);
+        return <button key={name} className="assess-line" onClick={() => ReportAssessment.explore(navigate, rows, 'Intune · ' + name)}>
+          <span>{name}<small>{rows.length} checks · {counts.Fail} failed · {counts.Warning} warning</small></span>
+          <span>{observed.denominator ? observed.numerator + ' of ' + observed.denominator + ' passed' : 'No scored checks'}</span>
+        </button>;
+      })}</div>}
+  </>;
+  if (data.redacted) return <>
+    <p className="muted">Directory, account, license, role, mail, SharePoint and device records are left out of this copy.</p>
+    {mfa?.total > 0 && strengthCard}
+    {intuneCoverage}
+  </>;
   return <>
     <div className="tenant-pair">
       {show('tenant') && <TenantCard title="Directory" icon="building" source={link('01-Tenant-Info.csv',true)}>
@@ -144,15 +169,7 @@ function AssessmentTenant({model, navigate, overrides, sections}) {
       </TenantCard>
     </div>
     {show('mfa-coverage') && <div className="tenant-pair">
-      <TenantCard title="MFA strength" icon="shield" source={link('03-MFA-Report.csv',true)}
-        note={mfa?.total > 0 && (mfa.excluded > 0
-          ? `Only MFA-capable users count as having MFA. ${tenantCount(mfa.excluded)} accounts that cannot do MFA are left out (${mfa.excludedReasons}).`
-          : 'Only MFA-capable users count as having MFA: a method the authentication methods policy blocks counts as none.')}>
-        <TenantRates rates={strength} labels={strengthLabels}/>
-        {mfa?.total > 0 && <AssessmentFields className="tenant-admins" format={tenantCount}
-          values={{'Accounts in MFA scope':mfa.total,Administrators:mfa.admins,'Admins without MFA':mfa.adminsWithoutMfa,
-            'Registered but not MFA capable':mfa.registeredNotCapable,'Excluded (cannot do MFA)':mfa.excluded}}/>}
-      </TenantCard>
+      {strengthCard}
       <TenantCard title="Registration and capability" icon="lock" source={link('03-MFA-Report.csv',true)}
         note={extras?.registration && 'Each rate excludes unknown values. SSPR means self-service password reset.'}>
         <TenantRates rates={extras?.registration} labels={{IsMfaRegistered:'MFA registered',IsMfaCapable:'MFA capable',
@@ -182,14 +199,6 @@ function AssessmentTenant({model, navigate, overrides, sections}) {
         {pwHashSync:'Password hash sync',entraOnly:'Entra only'},hybrid?.entraOnly && 'Only Entra-side synchronization data was supplied.')}
       {facts('Active Directory security',hybrid?.entraOnly ? null : {securityFindings,highRiskFindings},'26-AD-Security.csv')}
     </div>
-    <h2>Intune coverage by category</h2>
-    {!categories.size ? <p className="muted">No Intune observations were supplied.</p>
-      : <div className="card assess-list">{[...categories].map(([name,rows]) => {
-        const {counts, observed} = ReportModel.summarize(rows);
-        return <button key={name} className="assess-line" onClick={() => ReportAssessment.explore(navigate, rows, 'Intune · ' + name)}>
-          <span>{name}<small>{rows.length} checks · {counts.Fail} failed · {counts.Warning} warning</small></span>
-          <span>{observed.denominator ? observed.numerator + ' of ' + observed.denominator + ' passed' : 'No scored checks'}</span>
-        </button>;
-      })}</div>}
+    {intuneCoverage}
   </>;
 }

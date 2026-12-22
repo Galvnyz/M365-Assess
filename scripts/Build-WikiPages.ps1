@@ -70,6 +70,7 @@ $script:WikiPages = @(
     @{ Group = 'Review results';    Source = 'docs/user/COMPLIANCE.md';            Page = 'Compliance-Frameworks'; Title = 'Compliance frameworks' }
     @{ Group = 'Follow up';         Source = 'docs/user/FIRST-REMEDIATION.md';     Page = 'First-Remediation';    Title = 'Your first remediation' }
     @{ Group = 'Follow up';         Source = 'docs/user/ASSESSOR-DECISIONS.md';    Page = 'Assessor-Decisions';   Title = 'Assessor decisions' }
+    @{ Group = 'Follow up';         Source = 'docs/user/REDACTED-REPORT.md';       Page = 'Redacted-Report';      Title = 'Share a redacted report' }
     @{ Group = 'Follow up';         Source = 'docs/user/EVIDENCE-PACKAGE.md';      Page = 'Evidence-Package';     Title = 'Evidence package' }
     @{ Group = 'Follow up';         Source = 'docs/user/OSCAL-EXPORT.md';          Page = 'OSCAL-Export';         Title = 'OSCAL export' }
     @{ Group = 'Reference';         Source = 'docs/reference/CHECK-STATUS-MODEL.md'; Page = 'Check-Status-Model'; Title = 'Check status model' }
