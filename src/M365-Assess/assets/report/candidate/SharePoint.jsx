@@ -316,6 +316,23 @@ function SpoEntry({model,navigate,view='sites'}) {
     {view==='changes'?'Review SharePoint permission changes':'Review SharePoint sites'}
     {source?.rowCount>0?' · '+source.rowCount+' '+(view==='changes'?'change':'inventory')+' records':''} →</button>;
 }
+// Microsoft hides these names by default. Only the inventory listed by an
+// application is certain: a delegated account can also lack the reporting role.
+function SpoPrivacyNotice({privacy,listed}) {
+  const app=/^Sites/.test(privacy.source);
+  return <section className="card spo-privacy" aria-labelledby="spo-privacy-title">
+    <h2 id="spo-privacy-title">Microsoft 365 is hiding names in usage reports</h2>
+    <p>The tenant’s report privacy setting {app?'is':'appears to be'} on, so {privacy.records?privacy.records.toLocaleString()+' usage record'+(privacy.records===1?'':'s'):'usage records'} could
+      not be matched to a site. {listed?
+        'Reported owners, last activity, file counts and site types are missing on this page. Site names and permissions come from other sources and are not affected.':
+        'The site list came only from those records, so no sites can be shown. A run with an app registration lists sites directly.'}</p>
+    <p><b>To include them:</b> in the <a href="https://admin.microsoft.com" target="_blank" rel="noopener noreferrer">Microsoft 365 admin center ↗</a>,
+      open <b>Settings → Org settings → Services → Reports</b>, clear <b>Conceal user, group, and site names in all reports</b> and save.
+      Wait a few minutes, then run the assessment again. A Global Administrator has to make the change.
+      The change shows real names to everyone who can read usage reports, so check your privacy requirements first. You can turn it back on after the run.</p>
+    {!app && <p>If the setting is already off, the signed-in account may need the Reports Reader role.</p>}
+  </section>;
+}
 function SharePointPage(props) {
   const {model,route,navigate}=props;
   const [revision,refresh]=React.useReducer(n=>n+1,0);
@@ -365,6 +382,7 @@ function SharePointPage(props) {
         <button className="shell-link" onClick={()=>navigate('assessment',{tab:'collection'})}>Collection details →</button>
       </div>
     </div>
+    {review.privacy && <SpoPrivacyNotice privacy={review.privacy} listed={sites.length>0}/>}
     <div className="flex spo-policy"><span>External sharing · <b>{config.SharingLevel || 'Unknown'}</b></span>
       <span>Default link · <b>{config.DefaultLinkType || 'Unknown'}</b></span></div>
     {(!sites.length || view==='coverage' || tables.some(t=>t.local || !t.rows)) && <div className="card spo-sources">

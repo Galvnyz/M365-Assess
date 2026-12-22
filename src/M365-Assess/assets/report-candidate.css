@@ -1557,6 +1557,9 @@ body:has(.shell-dialog[open]) { overflow: hidden }
 .spo-page h1,.spo-page h2,.spo-page h3,.spo-page p {margin:0}
 .spo-page p,.spo-page small,.spo-page dt {color:var(--sub)}
 .spo-page p.shell-warning {color:var(--warn)}
+.spo-page .spo-privacy {display:grid;gap:8px;background:light-dark(#fffaed,#332a1d);border-color:light-dark(#efdfbd,#674d32)}
+.spo-page .spo-privacy h2 {font-size:1.1rem;color:var(--warn)}
+.spo-page .spo-privacy p {max-width:110ch;color:var(--ink);text-wrap:pretty}
 .spo-page .spo-policy {gap:10px 28px}
 .spo-page .spo-layout {display:grid;grid-template-columns:minmax(250px,2fr) minmax(0,3fr);gap:20px;align-items:start}
 .spo-page .spo-filters,.spo-page .spo-fields {display:flex;align-items:end;flex-wrap:wrap;gap:12px}

@@ -279,6 +279,51 @@ Describe 'Get-SharePointInventory' {
         "$notes" | Should -Not -Match 'disable|privacy setting'
     }
 
+    It 'records that report names are concealed for <Auth> without keeping a hashed value' -ForEach @(
+        @{ Auth = 'AppOnly'; Source = 'Sites' }
+        @{ Auth = 'Delegated'; Source = 'Usage' }
+    ) {
+        # The shape Microsoft returns while the report privacy setting is on.
+        $spoMock.Context.AuthType = $Auth
+        $spoMock.Report[0].'Site Id' = '00000000-0000-0000-0000-000000000000'
+        $spoMock.Report[0].'Site URL' = ''
+        $spoMock.Report[0].'Owner Display Name' = 'B' * 32
+        $spoMock.Report[0].'Owner Principal Name' = ''
+        $row = & $inventoryPath -SkipDriveLookup -WarningAction SilentlyContinue
+        $row.UsageNameStatus | Should -Be 'Concealed'
+        $row.ConcealedUsageRows | Should -Be 1
+        $row.InventorySource | Should -Be $Source
+        $row.OwnerDisplayName | Should -BeNullOrEmpty
+    }
+
+    It 'joins usage to a listed site by collection ID when only the URL is blank' {
+        $spoMock.Report[0].'Site URL' = ''
+        $row = & $inventoryPath -SkipDriveLookup
+        $row.UsageNameStatus | Should -Be 'Visible'
+        $row.ConcealedUsageRows | Should -Be 0
+        $row.InventorySource | Should -Be 'SitesAndUsage'
+        $row.InventoryStatus | Should -Be 'Complete'
+        $row.SiteUrl | Should -Be 'https://contoso.sharepoint.com/sites/project'
+        $row.OwnerDisplayName | Should -Be 'Reported owner'
+        $row.LastActivityDate | Should -Be '2026-10-10'
+    }
+
+    It 'does not report concealed names when <Case>' -ForEach @(
+        @{ Case = 'usage is unavailable'; Expected = 'Unknown' }
+        @{ Case = 'one owner is hashed among readable sites'; Expected = 'Visible' }
+    ) {
+        if ($Expected -eq 'Unknown') { $spoMock.NoUsage = $true }
+        else {
+            $hashed = $spoMock.Report[0].PSObject.Copy()
+            $hashed.'Site Id' = ''
+            $hashed.'Site URL' = ''
+            $hashed.'Owner Display Name' = 'B' * 32
+            $spoMock.Report += $hashed
+        }
+        $row = & $inventoryPath -SkipDriveLookup -WarningAction SilentlyContinue
+        $row.UsageNameStatus | Should -Be $Expected
+    }
+
     It 'retains usage with a site enumeration failure and excludes personal reports' {
         $spoMock.NoSites = $true
         $personal = $spoMock.Report[0].PSObject.Copy()

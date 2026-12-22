@@ -285,3 +285,38 @@ test('does not merge concealed, personal or foreign-tenant evidence into a match
   await wait(()=>get('.spo-sources')?.textContent.includes('2 unmatched'));
   assert.match(get('.spo-sources').textContent,/3 deleted or personal/);
 });
+
+function concealed(records,values) {
+  const data=review();
+  data.reportExtras.sources[0]=source('31-SharePoint-Inventory.csv',records.map(r=>({...r,...values})),1);
+  return data;
+}
+
+test('a tenant that hides usage report names gets a notice above the SharePoint review',async t=>{
+  const records=[1,2].map(n=>({SiteId:graph(n),SiteName:'Site '+n,IdentityStatus:'Verified',InventorySource:'Sites'}));
+  const {get,doc}=await candidate(t,concealed(records,{UsageNameStatus:'Concealed',ConcealedUsageRows:1264}),'#sharepoint');
+  const notice=get('.spo-privacy');
+  assert.ok(notice.compareDocumentPosition(get('.spo-policy')) & 4,'Notice must come before the review');
+  assert.match(notice.textContent,/setting is on, so 1,264 usage records could\s+not be matched/);
+  assert.match(notice.textContent,/owners, last activity, file counts and site types are missing/);
+  assert.match(notice.textContent,/Conceal user, group, and site names in all reports/);
+  assert.doesNotMatch(notice.textContent,/Reports Reader/);
+  assert.ok(doc.querySelectorAll('.spo-list button').length>0);
+});
+
+test('the hidden names notice still shows when no site can be listed',async t=>{
+  const data=concealed([{IdentityStatus:'Concealed',InventorySource:'Usage',SiteId:''}],{UsageNameStatus:'Concealed',ConcealedUsageRows:1});
+  data.reportExtras.sources.length=1;
+  const {get,doc}=await candidate(t,data,'#sharepoint');
+  assert.equal(doc.querySelectorAll('.spo-list button').length,0);
+  assert.match(get('.spo-privacy').textContent,/appears to be on, so 1 usage record could/);
+  assert.match(get('.spo-privacy').textContent,/no sites can be shown[\s\S]*Reports Reader/);
+});
+
+test('missing usage addresses alone do not claim that the tenant hides names',async t=>{
+  for (const values of [{UsageNameStatus:'Visible',ConcealedUsageRows:8},{UsageNameStatus:'Unknown'},{ConcealedUsageRows:8}]) {
+    const {get}=await candidate(t,concealed([{SiteId:graph(1),SiteName:'Site 1'}],values),'#sharepoint');
+    assert.equal(get('main h1').textContent,'SharePoint Online');
+    assert.equal(get('.spo-privacy'),null);
+  }
+});

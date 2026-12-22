@@ -123,6 +123,7 @@ function Get-SpoInventoryRowTemplate {
         InventoryStatus      = $null
         InventorySource      = $Source
         ConcealedUsageRows   = 0
+        UsageNameStatus      = $null
         ExcludedPersonalRows = 0
         StorageSource        = 'Unknown'
         LockState            = $null
@@ -136,6 +137,8 @@ $rows = [System.Collections.Generic.List[object]]::new()
 $byId = @{}
 $excludedPersonal = 0
 $concealedRows = 0
+$hashedRows = 0
+$readableRows = 0
 $usageFailed = $false
 # Usage is independent evidence. Never use lastModifiedDateTime for activity
 # or a drive owner for site ownership. Preserve valid sites after a report error.
@@ -276,13 +279,19 @@ foreach ($record in $usage) {
         $coverage = 'Partial'
         continue
     }
-    $url = [string]$record.'Site URL'
+    $url = ([string]$record.'Site URL').Trim()
+    $id = ConvertTo-SpoInventoryGuid -Value $record.'Site Id'
+    # The report privacy setting replaces the site ID with zeros, blanks the URL and
+    # hashes owners. A blank URL alone proves nothing: Microsoft can omit it anyway.
+    if ($id -or $url -match '^https://') { $readableRows++ }
+    elseif (@($record.'Site Id',$url,$record.'Owner Display Name',$record.'Owner Principal Name') -match $masked) { $hashedRows++ }
     if ($record.'Root Web Template' -like 'SPSPERS*' -or $url -match '^https://[^/]+/personal/') {
         $excludedPersonal++
         continue
     }
-    $id = ConvertTo-SpoInventoryGuid -Value $record.'Site Id'
-    $concealed = $record.'Site Id' -match $masked -or $url -match $masked -or [string]::IsNullOrWhiteSpace($url)
+    # Match a record without a URL to its enumerated site by collection ID.
+    $enumerated = $id -and $byId.ContainsKey($id) -and $byId[$id].InventorySource -like 'Sites*'
+    $concealed = $record.'Site Id' -match $masked -or $url -match $masked -or (!$url -and !$enumerated)
     if ($concealed) {
         $concealedRows++
         # A masked usage record could refer to any enumerated site. Counting
@@ -292,7 +301,7 @@ foreach ($record in $usage) {
             continue
         }
     }
-    if ($concealed -or $url -notmatch '^https://[^/?#@]+(?:/[^?#]*)?$') {
+    if ($concealed -or ($url -and $url -notmatch '^https://[^/?#@]+(?:/[^?#]*)?$')) {
         $url = $null
         $id = $null
     }
@@ -394,7 +403,9 @@ if ($coverage -eq 'Partial') {
     Write-Warning 'GraphCollectionIncomplete: SharePoint inventory is partial. Do not use it as a tenant-wide denominator.'
 }
 Write-Verbose "SharePoint inventory retained $($rows.Count) records. Excluded $excludedPersonal personal site records."
+$usageNameStatus = if ($hashedRows -gt $readableRows) { 'Concealed' } elseif ($readableRows) { 'Visible' } else { 'Unknown' }
 foreach ($row in $rows) {
+    $row.UsageNameStatus = $usageNameStatus
     if ($usageUnsupported) { $row.ActivitySource = 'UnsupportedCloud' }
     $row.InventoryStatus = $coverage
     $row.ConcealedUsageRows = $concealedRows

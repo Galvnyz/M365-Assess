@@ -227,7 +227,7 @@ const SharePointReview = (() => {
   }
   function build(model,days=180) {
     const tables=sources(model), sites=new Map(), notes=[];
-    let unmatched=0,excluded=0;
+    let unmatched=0,excluded=0,privacy=null;
     const tenant = model.data.tenant?.[0]?.TenantId;
     for (const {src,rows} of tables) {
       if (!rows) continue;
@@ -236,6 +236,10 @@ const SharePointReview = (() => {
         row.ref={sourceId:src.sourceId,ordinal:i+1};
         if (src.fileName===names[0]) row.Kind='Inventory';
         if (row.TenantId && guid(tenant) && tenant.toLowerCase()!==row.TenantId.toLowerCase()) {unmatched++; return;}
+        // Read the tenant's report privacy state before concealed rows are set aside.
+        if (row.Kind==='Inventory' && row.UsageNameStatus==='Concealed') {
+          privacy ??= {records:count(value(row,'ConcealedUsageRows')) || 0,source:row.InventorySource};
+        }
         if (yes(row.IsDeleted)||yes(row.IsPersonalSite)||row.Reason==='PersonalSite'||/onedrive|personal|SPSPERS/i.test([row.Workload,row.SiteType].join(' '))) {excluded++;return;}
         if (row.EvidenceVersion && !['1','2'].includes(row.EvidenceVersion)) {unmatched++; return;}
         const id=identity(row);
@@ -254,7 +258,7 @@ const SharePointReview = (() => {
       .sort((a,b)=>a.reason[0].lane-b.reason[0].lane ||
         Number(!!b.flags.AnyoneLinks || !!b.flags.GuestPermissions)-Number(!!a.flags.AnyoneLinks || !!a.flags.GuestPermissions) ||
         a.title.localeCompare(b.title) || a.id.localeCompare(b.id));
-    return {tables,sites:list,unmatched,excluded,notes};
+    return {tables,sites:list,unmatched,excluded,notes,privacy};
   }
   return {build,sources,dates,audience,counts,names};
 })();

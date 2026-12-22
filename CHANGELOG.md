@@ -12,6 +12,9 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
   the file it downloaded. On the Findings page you can export the current filter or
   everything.
 
+- **A notice when Microsoft 365 hides names in usage reports.** The SharePoint page now
+  says at the top when the tenant's report privacy setting is on, what is missing
+  because of it and how to turn it off. Older reports need a new run to show it.
 - **Clearer expanded priorities on the Briefing.** An expanded row now has labelled
   sections: what to do, who is affected and why each account is listed, how we know,
   and the related checks. Links to accounts open Inventory with only those records
@@ -154,6 +157,9 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
   timing and severity, after a one-table action plan, and the rest are listed in a
   table: 41 pages for the same report. Full detail for every check and framework
   controls are options.
+- **SharePoint usage records without a web address are kept.** Microsoft can leave the
+  address out of its usage report even when names are not hidden. App-only runs now
+  match those records to sites by site ID instead of dropping their owners and activity.
 - **The report header keeps one row whenever it fits.** A white label report with a
   long company name moved its tabs to a second row on screens that had room for
   them. The header now measures the name, logo, tabs and tools: it tightens the
