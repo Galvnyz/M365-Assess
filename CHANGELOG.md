@@ -63,7 +63,7 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
   three groups, or up to five when more than three are critical, and **Also found**
   opens exposures, email authentication and potential signs that ranked lower.
   Email authentication no longer has a reserved second or third place and ranks
-  by severity too.
+  by severity too. The downloadable executive brief names the same topics.
 
 ### Fixed
 
