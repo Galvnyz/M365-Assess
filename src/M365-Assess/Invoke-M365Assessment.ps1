@@ -121,7 +121,9 @@
 .PARAMETER SharePointSkipInherited
     Read permissions only for libraries and for folders and files that have their own.
     Items that inherit are listed and counted, not read one by one. Much faster in
-    large libraries. Off by default. Results compare only with runs that also use it.
+    large libraries. On with -Comprehensive, otherwise off by default. Use
+    -SharePointSkipInherited:$false to read every item. Results compare only with
+    runs that use the same setting.
 .PARAMETER SharePointMaxItems
     Limit targeted reads to 500 items by default, per batch for automatic scans.
 .PARAMETER SharePointMaxRequests

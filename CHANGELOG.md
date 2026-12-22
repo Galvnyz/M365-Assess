@@ -40,8 +40,8 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
   time in the console. The log still lists every collector.
 - **Skip SharePoint items that only inherit.** `-SharePointSkipInherited` reads
   permissions for libraries and for the folders and files that have their own,
-  and counts the rest. It is off by default. Inherited entries are also marked
-  **Inherited** now instead of **Unknown**.
+  and counts the rest. It is on in `-Comprehensive` runs and off otherwise.
+  Inherited entries are also marked **Inherited** now instead of **Unknown**.
 - **A slow sign-in log no longer holds up parallel runs.** SOC 2 audit evidence is
   now collected first, in the background, and with an Exchange session, so its
   sharing and DLP events are included. The failed sign-in query is retried once
