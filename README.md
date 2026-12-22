@@ -48,11 +48,9 @@ Invoke-M365Assessment -TenantId 'contoso.onmicrosoft.com' -Section Identity,Emai
 
 Use `-DryRun` to preview the selected collectors and permissions without connecting. Use `-PreflightOnly` with the same credentials and sections as your planned run to check access before collecting data. See [available sections](https://github.com/Galvnyz/M365-Assess/wiki/Running-an-Assessment#available-sections), [authentication options](https://github.com/Galvnyz/M365-Assess/wiki/Authentication) and [required permissions](https://github.com/Galvnyz/M365-Assess/wiki/Permissions).
 
-## Explore the report
+## Use the report
 
-Open **[SharePoint](docs/user/SHAREPOINT-REVIEW.md)** to investigate broad permissions, review sharing controls and prepare site owner tasks. Add `-SharePointReview` to a Collaboration assessment for inventory only. Use `-SharePointInspectAll` to inspect all eligible discovered sites in batches, starting with sites that show signs of broad sharing. Use `-SharePointInspectSites 50` to limit the scan, `-SharePointSelectSites` to pick sites, or `-SharePointSiteUrl 'https://contoso.sharepoint.com/sites/Finance'` for a known site. Add `-SharePointResolveAccess` to check owners and nested groups or `-SharePointReportPath` for authorized exports.
-
-The [interactive report](docs/user/REPORT-MIGRATION.md) defaults to **Full**. It embeds approved source records and available Excel and JSON exports. Choose `-ReportMode Lightweight` to keep these files separate. Both reports contain sensitive findings. Use `-ReportMode Legacy` for the previous interface.
+Each run saves an HTML report in its output folder. Open it in a browser. It works without a server or a connection to your tenant.
 
 <a href="https://galvnyz.com/tools/m365-assess/sample">
   <picture>
@@ -63,12 +61,29 @@ The [interactive report](docs/user/REPORT-MIGRATION.md) defaults to **Full**. It
 
 Explore the [interactive sample report](https://galvnyz.com/tools/m365-assess/sample) in your browser. The screenshots and sample use fictional Contoso data.
 
-| When you want to… | Start here |
+### Where to start
+
+1. **Check the scope.** On the **Briefing**, **What was collected** lists the sections that ran, have gaps or were left out. Open **Details** to see why something is missing.
+2. **Pick a priority.** Read **Top priority**, then expand a group under **Where to start** to see its checks.
+3. **Verify the evidence.** Open a finding to compare the current and recommended settings. Its **Evidence** tab shows what was observed.
+4. **Plan the fix.** In **Actions**, assign owners, record tickets and adjust the timing.
+5. **Save your work.** Choose **Export → Save working copy** to keep your plan and decisions. Use **Executive brief** for a summary without the individual findings.
+
+### What each page is for
+
+| Page | Use it to |
 | --- | --- |
-| Check whether collection finished | Check **What was collected** on the **Briefing**, then open **Details** for skipped or failed collectors. |
-| Decide what to fix first | Start with **Where to start** on the **Briefing**, then open **Actions** for the order and estimated effort. |
-| Verify a recommendation | Search **Findings** by name or check ID and open a finding to compare current and recommended settings. |
-| Prepare for an audit | Open **Compliance** to review gaps against CIS, NIST, SOC 2 and other standards. The [compliance guide](https://github.com/Galvnyz/M365-Assess/wiki/Compliance-Frameworks) explains coverage and the Excel matrix. |
+| **Briefing** | See the pass rates, what was collected and what to fix first. |
+| **Actions** | Plan remediation by **Now**, **Next** and **Later**, and record decisions. |
+| **Findings** | Search and filter every check, then open one for its evidence, fix and framework mappings. |
+| **Conditional Access** | Compare policy coverage, trace exclusions and simulate a policy change. |
+| **SharePoint** | Investigate broad access and prepare site owner tasks. This page appears when a run includes [SharePoint review data](docs/user/SHAREPOINT-REVIEW.md). |
+| **Inventory** | Browse users, groups, devices, mailboxes and apps, and review accounts. Most tabs need the optional Inventory section. |
+| **Compliance** | Review gaps against CIS, NIST, SOC 2 and other standards. The [compliance guide](https://github.com/Galvnyz/M365-Assess/wiki/Compliance-Frameworks) explains coverage and the Excel matrix. |
+| **Changes** | Compare results with an earlier baseline. |
+| **Details** | Check collection gaps, permissions, source tables and run details. |
+
+The [report guide](docs/user/REPORT-MIGRATION.md) covers each page in depth, including how the Briefing ranks priorities.
 
 <details>
 <summary>Preview the action plan</summary>
@@ -100,7 +115,13 @@ Explore the [interactive sample report](https://galvnyz.com/tools/m365-assess/sa
 
 </details>
 
-Each run saves the HTML report, CSV evidence and logs in a timestamped folder. The report includes the assessment data, so you can read it without a server or a connection to the tenant.
+### Report options
+
+The report defaults to **Full**. It embeds approved source records and available Excel and JSON exports. Choose `-ReportMode Lightweight` to keep these files separate. Both reports contain sensitive findings. Use `-ReportMode Legacy` for the previous interface.
+
+To collect SharePoint data, add `-SharePointReview` to a Collaboration assessment for inventory only. Use `-SharePointInspectAll` to inspect all eligible discovered sites in batches, starting with sites that show signs of broad sharing. Use `-SharePointInspectSites 50` to limit the scan, `-SharePointSelectSites` to pick sites, or `-SharePointSiteUrl 'https://contoso.sharepoint.com/sites/Finance'` for a known site. Add `-SharePointResolveAccess` to check owners and nested groups or `-SharePointReportPath` for authorized exports.
+
+The timestamped output folder also holds the CSV evidence and logs.
 
 > [!IMPORTANT]
 > Treat your assessment files as confidential. Reports and exports can include user identifiers, mailbox details, role assignments and policy settings. Review [data handling](https://github.com/Galvnyz/M365-Assess/wiki/Data-Handling) before sharing.
