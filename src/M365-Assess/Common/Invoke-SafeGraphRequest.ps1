@@ -37,6 +37,9 @@
     no custom company branding). The 404 is still thrown for the caller to handle,
     but no GraphCollectionIncomplete warning is written, so the assessment does not
     report it as a collection problem. Other errors warn as usual.
+.PARAMETER ExpectedStatus
+    Other HTTP status codes the caller treats as an answer, such as 423 for a locked
+    OneDrive. Same behavior as -NotFoundOk: thrown for the caller, no warning.
 .PARAMETER OutputFilePath
     Download a Graph report file; preserves the SDK file-response behavior.
 .PARAMETER MaxPages
@@ -77,6 +80,9 @@ function Invoke-SafeGraphRequest {
 
         [Parameter()]
         [switch]$NotFoundOk,
+
+        [Parameter()]
+        [int[]]$ExpectedStatus = @(),
 
         [Parameter()]
         [string]$OutputFilePath,
@@ -122,11 +128,7 @@ function Invoke-SafeGraphRequest {
                     $endpoint = ($Uri -split '\?', 2)[0] -replace '^https?://[^/]+', ''
                     $endpoint = $endpoint -replace '(?i)[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}', '{id}'
                     $endpoint = $endpoint -replace '[^/]*(@|%40)[^/]*', '{id}'
-                    $statusCode = 0
-                    try { $statusCode = [int]$_.Exception.Response.StatusCode } catch { Write-Debug 'No response status property.' }
-                    if (-not $statusCode) {
-                        try { $statusCode = [int]$_.Exception.ResponseStatusCode } catch { Write-Debug 'No SDK status property.' }
-                    }
+                    $statusCode = Get-GraphErrorStatus -ErrorRecord $_
                     $graphCode = 'unavailable'
                     try {
                         $errorBody = $_.ErrorDetails.Message | ConvertFrom-Json -ErrorAction Stop
@@ -139,7 +141,7 @@ function Invoke-SafeGraphRequest {
                     $errorText = "$($_.Exception.Message) $(if ($_.ErrorDetails) { $_.ErrorDetails.Message })"
                     if ($errorText -match 'Request not applicable to target tenant') { $provisioning = ' reason=Request not applicable to target tenant.' }
                     elseif ($errorText -match 'does not have an? (SPO|SharePoint( Online)?) licen[cs]e') { $provisioning = ' reason=Tenant does not have a SPO license.' }
-                    if (-not ($NotFoundOk -and $statusCode -eq 404)) {
+                    if (-not ($NotFoundOk -and $statusCode -eq 404) -and $statusCode -notin $ExpectedStatus) {
                         Write-Warning "GraphCollectionIncomplete: $Method $endpoint; page=$pageCount; HTTP=$statusCode; code=$graphCode.$provisioning"
                     }
                     throw
@@ -180,6 +182,30 @@ function Invoke-SafeGraphRequest {
     }
     $result['value'] = $allValues
     return $result
+}
+
+<#
+.SYNOPSIS
+    Returns the HTTP status code of a failed Graph request, or 0 when there is none.
+.PARAMETER ErrorRecord
+    The caught ErrorRecord.
+.EXAMPLE
+    if ((Get-GraphErrorStatus -ErrorRecord $_) -eq 404) { 'not found' }
+#>
+function Get-GraphErrorStatus {
+    [CmdletBinding()]
+    [OutputType([int])]
+    param(
+        [Parameter(Mandatory)]
+        [System.Management.Automation.ErrorRecord]$ErrorRecord
+    )
+
+    $statusCode = 0
+    try { $statusCode = [int]$ErrorRecord.Exception.Response.StatusCode } catch { Write-Debug 'No response status property.' }
+    if (-not $statusCode) {
+        try { $statusCode = [int]$ErrorRecord.Exception.ResponseStatusCode } catch { Write-Debug 'No SDK status property.' }
+    }
+    return $statusCode
 }
 
 <#

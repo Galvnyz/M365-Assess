@@ -22,4 +22,11 @@ Describe 'QuickScan filter behavior (C5 #784)' {
     It 'should document QuickScan in comment-based help' {
         $script:content | Should -Match '\.PARAMETER QuickScan'
     }
+
+    It 'should leave out the collectors that read months of history' {
+        . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentMaps.ps1"
+        $skipped = @((Get-AssessmentMaps).CollectorMap.Values | ForEach-Object { $_ } | Where-Object { $_.SkipInQuickScan })
+        $skipped.Name | Should -Be @('11d-Outside-Activity')
+        $script:content | Should -Match '(?s)if \(\$QuickScan\) \{.{0,200}-not \$_\.SkipInQuickScan'
+    }
 }

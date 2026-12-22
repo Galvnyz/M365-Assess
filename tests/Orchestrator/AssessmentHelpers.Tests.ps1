@@ -220,6 +220,12 @@ Describe 'Get-RecommendedAction' {
         . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
     }
 
+    It 'uses the fix a collector states instead of guessing from the wording (#1300)' {
+        Get-RecommendedAction -ErrorMessage 'GraphCollectionIncomplete: The list was not found. To fix: grant Example.Read, then run again.' |
+            Should -Be 'Grant Example.Read, then run again.'
+        Get-RecommendedAction -ErrorMessage '403 Forbidden. To fix: open an unknown page' | Should -Match 'Grant the required'
+    }
+
     It 'points an unsupported application role at the tenant readers, even when wrapped in a 403' {
         $action = Get-RecommendedAction -ErrorMessage "403: The role assigned to application test-app isn't supported in this scenario."
         $action | Should -Match 'Global Reader and Security Reader'

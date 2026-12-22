@@ -7,7 +7,7 @@ const ReportPlan = (() => {
   const team = row => row.section || row.domain || 'Unassigned';
   const field = value => typeof value === 'string' ? value : '';
   // Match assessment-decisions.schema.json, including additionalProperties.
-  const decisionFields = ['checkId','setting','type','observedValue','approvedBy','evidence','justification','approvedAt','expiresAt'];
+  const decisionFields = ['checkId','setting','type','observedValue','approvedBy','evidence','justification','approvedAt','expiresAt','match','observedStatus'];
   const only = (input, fields) => input && typeof input === 'object' && !Array.isArray(input) &&
     Object.keys(input).every(key => fields.includes(key));
   const guid = id => typeof id === 'string' && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id);
@@ -46,13 +46,13 @@ const ReportPlan = (() => {
     return {...overrides, roadmapOverrides:moves, hiddenFindings:[...hidden], planning:{...overrides.planning,items}};
   }
   function documentFor(model) {
-    return model.data.assessmentDecisions || {schemaVersion:'1.0', tenantId:model.data.tenant?.[0]?.TenantId || '', decisions:[]};
+    return model.data.assessmentDecisions || {schemaVersion:'1.1', tenantId:model.data.tenant?.[0]?.TenantId || '', decisions:[]};
   }
   function validate(doc, model) {
     const tenant = model.data.tenant?.[0]?.TenantId || model.data.assessmentDecisions?.tenantId;
     if (!guid(tenant) || !guid(doc?.tenantId) || doc.tenantId.toLowerCase() !== tenant.toLowerCase())
       throw new Error('A matching tenant ID is required. Regenerate with the Tenant section.');
-    if (!only(doc, ['schemaVersion','tenantId','decisions']) || doc.schemaVersion !== '1.0' ||
+    if (!only(doc, ['schemaVersion','tenantId','decisions']) || !ReportModel.decisionVersions.includes(doc.schemaVersion) ||
         !Array.isArray(doc.decisions)) throw new Error('Invalid decision document.');
     const seen = new Set();
     for (const d of doc.decisions) {
@@ -62,6 +62,7 @@ const ReportPlan = (() => {
         throw new Error('Provide the exact scope, observed value, approver, evidence and justification.');
       if (!(ReportModel.decisionTime(d.expiresAt) > ReportModel.decisionTime(d.approvedAt)))
         throw new Error('Provide valid dates. Expiry must follow approval.');
+      if (!ReportModel.matchValid(d)) throw new Error('A risk accepted by result must be renewed within 12 months. Choose an earlier expiry.');
       const scope = key(d).toUpperCase();
       if (seen.has(scope)) throw new Error('Duplicate decision scope.');
       seen.add(scope);
@@ -80,7 +81,11 @@ const ReportPlan = (() => {
       approvedBy:form.approvedBy.trim(), evidence:form.evidence.trim(), justification:form.justification.trim(),
       approvedAt:form.approvedAt, expiresAt:form.expiresAt,
     };
-    return validate({...doc, decisions:[...doc.decisions.filter(d => key(d) !== key(row)), decision]}, model);
+    if (decision.type === 'AcceptedRisk') {
+      decision.match = form.match === 'SameResult' ? 'SameResult' : 'ExactValue';
+      if (decision.match === 'SameResult') decision.observedStatus = row.status;
+    }
+    return validate({...doc, schemaVersion:'1.1', decisions:[...doc.decisions.filter(d => key(d) !== key(row)), decision]}, model);
   }
   function ticket(rows, plan) {
     return rows.map(row => {

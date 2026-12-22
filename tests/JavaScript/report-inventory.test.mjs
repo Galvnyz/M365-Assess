@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import test from 'node:test';
 import {JSDOM} from 'jsdom';
 import {transformFileSync} from '@babel/core';
+import {candidate} from './parity/candidate.mjs';
 
 const src = 'src/M365-Assess/assets/report/candidate/';
 const load = name => transformFileSync(src + name + '.jsx').code;
@@ -64,6 +65,15 @@ test('I01 · records keep source ordinals and ignore prototype-shaped headers', 
   assert.equal(Object.getPrototypeOf(rows[0]), null);
   assert.equal(inv.records(model, null).rows, undefined);
   assert.ok(inventoryDatasets.every(d => /^\d+[a-z]?-[A-Za-z-]+\.csv$/.test(d.file)));
+});
+
+test('I01b · a locked OneDrive has its own quick filter, and older sources without LockState match nothing (#1299)', () => {
+  const set = inventoryDatasets.find(d => d.id === 'onedrive');
+  const model = fixture([table('s4', set.file, ['OwnerPrincipalName','LockState'], [['a@example.test',''],['b@example.test','Locked']])]);
+  const {rows} = inv.records(model, inv.source(model, set.file));
+  const locked = set.signals(model).find(s => s[0] === 'locked')[2];
+  assert.deepEqual(rows.filter(locked).map(r => r.OwnerPrincipalName), ['b@example.test']);
+  assert.equal(locked({OwnerPrincipalName:'c@example.test'}), false);
 });
 
 test('I02 · account signals use the assessment date and never infer from missing sign-in data', () => {
@@ -176,4 +186,36 @@ test('I06 · Details drops the lists Inventory shows and keeps them while the so
   };
   assert.deepEqual(await titles(true), ['Email authentication']);
   assert.deepEqual(await titles(false), ['Licenses','Privileged role assignments','Email authentication']);
+});
+
+test('I07 · outside activity says what was read and never shows an unread activity as zero', async t => {
+  const headers = ['RecordType','Activity','OutsideParty','Account','Item','Events','Delivered','NotDelivered','Opened','Downloaded','Files','FirstSeen','LastSeen','State','Days','Detail'];
+  const row = values => headers.map(h => values[h] ?? '');
+  const cover = (Activity, State, Days, Detail = '') => row({RecordType:'Coverage', Activity, State, Days, Detail});
+  const rows = [cover('Outside forwarding set', 'Partial', '180', 'Read in full from 2025-12-01.'), cover('Mail sent to a forwarding address', 'Complete', '90'),
+    cover('Files and sites shared outside', 'Complete', '30'), cover('Files opened or downloaded by outsiders', 'Complete', '30'),
+    cover('eDiscovery export started', 'Not collected', '180', 'Access denied.'),
+    row({RecordType:'FileAccess', Activity:'Files opened or downloaded by outsiders', OutsideParty:'pat@partner.example', Item:'https://x.example/sites/a',
+      Events:'3', Opened:'0', Downloaded:'3', Files:'2', LastSeen:'2026-01-10T00:00:00Z', State:'Recorded', Days:'30'})];
+  const data = structuredClone(fixture([table('s11', '11d-Outside-Activity.csv', headers, rows)]).data);
+  data.indicators = [{checkId:'IOC-INBOXRULE-001.1', status:'Fail', severity:'high', setting:'Inbox rules forwarding to external domains', section:'Compromise', current:'1',
+    evidence:{raw:JSON.stringify({total:1, events:[{Time:'', Actor:'ana@example.test', Target:'Rule', Detail:'Exchange delivered 26 message(s) there'}]})}}];
+  const {doc, get, wait, button} = await candidate(t, data, '#inventory');
+  const tab = [...doc.querySelectorAll('.assess-tabs button')].find(b => /Outside activity/.test(b.textContent));
+  assert.equal(tab.querySelector('.inv-count').textContent, '1');
+  tab.click();
+  await wait(() => get('.inv-coverage'));
+  const tiles = Object.fromEntries([...doc.querySelectorAll('.inv-quick .inv-tile')].map(b => [b.querySelector('span').textContent, b]));
+  assert.match(tiles['Files opened or downloaded by outsiders'].textContent, /^1.*Last 30 days$/);
+  assert.match(tiles['Mail sent to a forwarding address'].textContent, /^0.*Last 90 days, without older inbox rules$/);
+  assert.match(tiles['Outside forwarding set'].textContent, /^0.*Last 180 days, partly read$/);
+  assert.match(tiles['eDiscovery export started'].textContent, /^—.*Not collected$/);
+  assert.equal(doc.querySelectorAll('.inv-table tbody tr').length, 1);
+  assert.match(get('.inv-table tbody tr').textContent, /pat@partner\.example.*sites\/a3 downloaded2026-01-10/);
+  assert.equal(get('.inv-coverage').open, true);
+  assert.match(get('.inv-coverage').textContent, /Partly read, last 180 days\. Read in full from 2025-12-01\..*Access denied\./);
+  // The compromise check knows the inbox rules this list cannot.
+  button('See each rule').click();
+  await wait(() => get('.hunt-table'));
+  assert.match(get('.hunt-table').textContent, /Exchange delivered 26 message.*ana@example\.test/);
 });

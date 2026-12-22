@@ -3,9 +3,10 @@
     Searches the Microsoft 365 unified audit log.
 .DESCRIPTION
     Wraps Search-UnifiedAuditLog with a friendlier interface for common
-    investigation scenarios. Handles pagination automatically and returns
-    parsed audit records. Essential for incident response, compliance
-    investigations, and answering "who did what and when" questions.
+    investigation scenarios. Reads every matching record once, warns when the
+    log could not be read in full, and returns parsed audit records. Essential
+    for incident response, compliance investigations, and answering "who did
+    what and when" questions.
 
     Requires ExchangeOnlineManagement module and an active Purview/Compliance
     connection (Connect-IPPSSession).
@@ -62,6 +63,8 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
+. (Join-Path -Path $PSScriptRoot -ChildPath '../Common/ExchangeActivity.ps1')
+
 # Verify compliance connection by testing the cmdlet
 try {
     $null = Get-Command -Name Search-UnifiedAuditLog -ErrorAction Stop
@@ -74,9 +77,8 @@ catch {
 Write-Verbose "Searching audit log from $($StartDate.ToString('yyyy-MM-dd HH:mm')) to $($EndDate.ToString('yyyy-MM-dd HH:mm'))"
 
 $searchParams = @{
-    StartDate  = $StartDate
-    EndDate    = $EndDate
-    ResultSize = 5000
+    StartDate = $StartDate
+    EndDate   = $EndDate
 }
 
 if ($UserIds) {
@@ -94,55 +96,31 @@ if ($RecordType) {
     Write-Verbose "Filtering by record type: $RecordType"
 }
 
-# Paginate through results
-$allRecords = [System.Collections.Generic.List[PSCustomObject]]::new()
-$sessionId = [guid]::NewGuid().ToString()
-$searchParams['SessionId'] = $sessionId
-$searchParams['SessionCommand'] = 'ReturnLargeSet'
-
-try {
-    $page = 0
-    do {
-        $page++
-        Write-Verbose "Retrieving page $page..."
-
-        $batch = Search-UnifiedAuditLog @searchParams -ErrorAction Stop
-
-        if ($null -eq $batch -or $batch.Count -eq 0) {
-            break
-        }
-
-        foreach ($record in $batch) {
-            $auditData = $record.AuditData | ConvertFrom-Json
-
-            $allRecords.Add([PSCustomObject]@{
-                CreationDate   = $record.CreationDate
-                UserIds        = $record.UserIds
-                Operations     = $record.Operations
-                RecordType     = $record.RecordType
-                ResultIndex    = $record.ResultIndex
-                ResultCount    = $record.ResultCount
-                ClientIP       = $auditData.ClientIP
-                ObjectId       = $auditData.ObjectId
-                ItemType       = $auditData.ItemType
-                SiteUrl        = $auditData.SiteUrl
-                SourceFileName = $auditData.SourceFileName
-                AuditData      = $record.AuditData
-            })
-        }
-
-        Write-Verbose "Retrieved $($allRecords.Count) of $($batch[0].ResultCount) total records"
-
-        # Stop if we've retrieved all results
-        if ($allRecords.Count -ge $batch[0].ResultCount) {
-            break
-        }
-
-    } while ($true)
-}
-catch {
-    Write-Error "Audit log search failed: $_"
+$read = Get-AuditLogRecord @searchParams
+if ($read.Records.Count -eq 0 -and $read.Errors.Count -gt 0) {
+    Write-Error "Audit log search failed: $($read.Errors -join ' | ')"
     return
+}
+# Records already read are still useful, but never pass as the whole answer.
+foreach ($problem in $read.Errors) { Write-Warning "These results are incomplete. $problem" }
+
+$allRecords = [System.Collections.Generic.List[PSCustomObject]]::new()
+foreach ($record in $read.Records) {
+    $auditData = $record.AuditData | ConvertFrom-Json
+    $allRecords.Add([PSCustomObject]@{
+        CreationDate   = $record.CreationDate
+        UserIds        = $record.UserIds
+        Operations     = $record.Operations
+        RecordType     = $record.RecordType
+        ResultIndex    = $record.ResultIndex
+        ResultCount    = $record.ResultCount
+        ClientIP       = $auditData.ClientIP
+        ObjectId       = $auditData.ObjectId
+        ItemType       = $auditData.ItemType
+        SiteUrl        = $auditData.SiteUrl
+        SourceFileName = $auditData.SourceFileName
+        AuditData      = $record.AuditData
+    })
 }
 
 Write-Verbose "Total records found: $($allRecords.Count)"

@@ -106,6 +106,12 @@ function Get-RecommendedAction {
     [CmdletBinding()]
     param([string]$ErrorMessage)
 
+    # A collector that knows the cause ends its warning with the fix (#1300).
+    if ($ErrorMessage -match '(?s)^GraphCollectionIncomplete: .*\bTo fix: (?<fix>\S.*)$') {
+        $fix = $Matches.fix.Trim()
+        return $fix.Substring(0, 1).ToUpperInvariant() + $fix.Substring(1)
+    }
+
     $actionPatterns = @(
         @{ Pattern = 'role assigned to application .*?(?:isn.t|is not) supported'; Action = 'Check the enterprise application in this tenant for Global Reader and Security Reader or equivalent workload access. Verify Exchange.ManageAsApp on the correct resource. Reconnect after changes propagate.' }
         @{ Pattern = 'Get-(?:DlpCompliancePolicy|DlpComplianceRule|Label(?:Policy)?|RetentionCompliancePolicy)\b.*(?:not recognized|not available|not found)'; Action = 'Verify that the Purview session exposes this command. Check Purview roles, licensing and, for app-only access, Exchange.ManageAsApp on Microsoft Exchange Online Protection.' }
