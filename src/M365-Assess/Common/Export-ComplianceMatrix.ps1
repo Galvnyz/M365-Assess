@@ -157,7 +157,7 @@ foreach ($c in $summary) {
                 CheckId           = $row.CheckId
                 Indicator         = $row.Setting
                 Category          = $row.Category
-                Status            = $row.Status
+                Status            = Get-ResultStatusLabel -Row $row
                 Result            = $row.CurrentValue
                 Limitations       = if ($columns -contains 'Limitations')       { $row.Limitations }       else { '' }
                 EvidenceSource    = if ($columns -contains 'EvidenceSource')    { $row.EvidenceSource }    else { '' }
@@ -180,7 +180,7 @@ foreach ($c in $summary) {
             $evidenceRows.Add([PSCustomObject][ordered]@{
                 CheckId            = $row.CheckId
                 Setting            = $row.Setting
-                Status             = $row.Status
+                Status             = Get-ResultStatusLabel -Row $row
                 ObservedValue      = if ($columns -contains 'ObservedValue')      { $row.ObservedValue }      else { '' }
                 ExpectedValue      = if ($columns -contains 'ExpectedValue')      { $row.ExpectedValue }      else { '' }
                 EvidenceSource     = if ($columns -contains 'EvidenceSource')     { $row.EvidenceSource }     else { '' }
@@ -208,7 +208,7 @@ foreach ($c in $summary) {
             CheckId         = $row.CheckId
             Setting         = $row.Setting
             Category        = $row.Category
-            Status          = $row.Status
+            Status          = Get-ResultStatusLabel -Row $row
             CurrentValue    = $row.CurrentValue
             Horizon         = $horizon
             RiskSeverity    = if ($riskSeverity.ContainsKey($baseCheckId)) { $riskSeverity[$baseCheckId] } else { '' }
@@ -770,7 +770,7 @@ for ($r = 3; $r -le $lastRow; $r++) {
         'Info'          { $matrixSheet.Cells[$r, $statusCol].Style.Font.Color.SetColor([System.Drawing.Color]::FromArgb(107, 114, 128)); $matrixSheet.Cells[$r, $statusCol].Style.Fill.PatternType = 'Solid'; $matrixSheet.Cells[$r, $statusCol].Style.Fill.BackgroundColor.SetColor([System.Drawing.Color]::FromArgb(243, 244, 246)) }
         # New v2.9.0 statuses -- see docs/CHECK-STATUS-MODEL.md
         'Skipped'       { $matrixSheet.Cells[$r, $statusCol].Style.Font.Color.SetColor([System.Drawing.Color]::FromArgb(75, 85, 99));    $matrixSheet.Cells[$r, $statusCol].Style.Fill.PatternType = 'Solid'; $matrixSheet.Cells[$r, $statusCol].Style.Fill.BackgroundColor.SetColor([System.Drawing.Color]::FromArgb(229, 231, 235)) }
-        'Unknown'       { $matrixSheet.Cells[$r, $statusCol].Style.Font.Color.SetColor([System.Drawing.Color]::FromArgb(133, 77, 14));   $matrixSheet.Cells[$r, $statusCol].Style.Fill.PatternType = 'Solid'; $matrixSheet.Cells[$r, $statusCol].Style.Fill.BackgroundColor.SetColor([System.Drawing.Color]::FromArgb(254, 249, 195)) }
+        { $_ -in 'Unknown', 'Not collected' } { $matrixSheet.Cells[$r, $statusCol].Style.Font.Color.SetColor([System.Drawing.Color]::FromArgb(133, 77, 14));   $matrixSheet.Cells[$r, $statusCol].Style.Fill.PatternType = 'Solid'; $matrixSheet.Cells[$r, $statusCol].Style.Fill.BackgroundColor.SetColor([System.Drawing.Color]::FromArgb(254, 249, 195)) }
         'NotApplicable' { $matrixSheet.Cells[$r, $statusCol].Style.Font.Color.SetColor([System.Drawing.Color]::FromArgb(107, 114, 128)); $matrixSheet.Cells[$r, $statusCol].Style.Fill.PatternType = 'Solid'; $matrixSheet.Cells[$r, $statusCol].Style.Fill.BackgroundColor.SetColor([System.Drawing.Color]::FromArgb(249, 250, 251)) }
         'NotLicensed'   { $matrixSheet.Cells[$r, $statusCol].Style.Font.Color.SetColor([System.Drawing.Color]::FromArgb(109, 40, 217));  $matrixSheet.Cells[$r, $statusCol].Style.Fill.PatternType = 'Solid'; $matrixSheet.Cells[$r, $statusCol].Style.Fill.BackgroundColor.SetColor([System.Drawing.Color]::FromArgb(237, 233, 254)) }
     }

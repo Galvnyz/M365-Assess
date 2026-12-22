@@ -57,11 +57,7 @@ const ReportDelivery = (() => {
     const also = more.map(group => BriefPriorities.publicTopic(group)?.[0]).filter(Boolean).join(', ');
     const {counts, lanes} = totals;
     const open = BriefPriorities.breakdown(model.open);
-    const coverage = [
-      counts.Unknown && counts.Unknown + ' unknown', counts.Skipped && counts.Skipped + ' skipped',
-      counts.NotLicensed && counts.NotLicensed + ' not licensed',
-      counts.NotApplicable && counts.NotApplicable + ' not applicable',
-    ].filter(Boolean).join(' · ');
+    const coverage = ReportModel.unassessedReasons(totals).join(' · ');
     // Only a validated day, counts, computed rates and fixed copy. Never insert tenant or collector text.
     return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
       '<title>Security assessment summary</title><style>' +

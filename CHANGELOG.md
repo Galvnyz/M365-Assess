@@ -6,6 +6,12 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ### Added
 
+- **"Not collected" instead of "Unknown".** When a check has no result because its
+  data could not be read, the report and workbook now say **Not collected**, and
+  the report shows the reason and the access needed. **Unknown** is left for checks
+  whose data was read but did not settle the answer. CSV and JSON files, baselines
+  and the assessment gate still record `Unknown`.
+
 - **Security areas and Domains show more at a glance.** On the Findings page, each
   card now has an icon, a status, a bar of results by outcome, key figures such as
   admins without MFA, and its top issue, which opens directly. The most urgent

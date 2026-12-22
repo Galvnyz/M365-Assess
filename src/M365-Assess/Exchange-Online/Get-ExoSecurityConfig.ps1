@@ -501,6 +501,7 @@ try {
             CurrentValue     = 'Could not verify the state or mode of a potential spam bypass rule'
             RecommendedValue = 'No enforcing rules whitelisting domains'
             Status           = 'Unknown'
+            CollectionMethod = 'Derived'
             CheckId          = 'EXO-TRANSPORT-001'
             Remediation      = 'Check the state and mode of rules that set SCL to -1 for sender domains.'
         }

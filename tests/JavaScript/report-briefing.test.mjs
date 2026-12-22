@@ -197,7 +197,7 @@ test('B01 S01 — the header carries no verdict and coverage leads to the counts
   get('.coverage-glance button').click();
   await wait(()=>get('.assess-note'));
   assert.match(get('.assess').textContent,/1 of 2 data sources collected in full/);
-  assert.match(get('.assess').textContent,/3 unavailable checks.*1 unknown.*1 skipped.*1 not licensed/);
+  assert.match(get('.assess').textContent,/3 unavailable checks.*1 not collected.*1 skipped.*1 not licensed/);
   assert.match(get('.assess-note').textContent,/stale evidence/);
   button('View unavailable checks').click();
   await wait(()=>get('.ex-results'));

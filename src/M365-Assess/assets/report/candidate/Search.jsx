@@ -2,7 +2,7 @@ function searchIndex(model) {
   const pages = Object.entries(reportSections(model).pages).map(([view, label]) => ({view, label, text:label.toLowerCase()}));
   const results = [...model.findings, ...model.indicators].filter(row => !row.hidden).map(row => ({
     row, label: row.setting || row.checkId,
-    text: [row.checkId, row.setting, row.status, row.domain, row.current, row.recommended,
+    text: [row.checkId, row.setting, row.status, ReportModel.resultLabel(row), row.domain, row.current, row.recommended,
       row.severity, row.remediation, (row.frameworks || []).join(' '),
       ...Object.values(row.fwMeta || {}).map(meta => meta?.controlId),
     ].join(' ').toLowerCase(),
@@ -51,7 +51,7 @@ function ReportSearch({model, navigate, openFinding, dismiss}) {
       <button key={result.view || result.row.instanceId} aria-current={offset + start === cursor ? 'true' : undefined}
         className="match" onClick={() => choose(result)}>
         <strong>{result.label}</strong>
-        <span>{result.view ? 'Report view' : [result.row.checkId, result.row.domain, result.row.status].filter(Boolean).join(' · ')}</span>
+        <span>{result.view ? 'Report view' : [result.row.checkId, result.row.domain, ReportModel.resultLabel(result.row)].filter(Boolean).join(' · ')}</span>
       </button>)}</div>
     <p className="muted">Use ↑ and ↓ to move between results and Enter to open.</p>
   </>;

@@ -40,7 +40,7 @@ function technicalReport(doc, {model,plan = {},overrides}, items, full) {
   function detail(row) {
     const a = el(body,'article');
     el(a,'h2',[row.checkId,row.setting].filter(Boolean).join(' · '));
-    el(a,'small',[row.status,row.severity,row.section,row.domain,row.decision?.state].filter(Boolean).join(' · '));
+    el(a,'small',[ReportModel.resultLabel(row),row.severity,row.section,row.domain,row.decision?.state].filter(Boolean).join(' · '));
     const {observed,expected,fields,raw,grants} = ReportEvidence.details(row);
     const pairs = [['Observed',observed],['Expected',expected],['Impact',row.impact],['Rationale',row.rationale],
       ['Recommendation',row.remediation],...fields,['Raw evidence',raw]];

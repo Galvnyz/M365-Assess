@@ -97,7 +97,7 @@ function Add-Setting {
         [string]$EvidenceTimestamp = '',
 
         [Parameter()]
-        [ValidateSet('', 'Direct', 'Derived', 'Inferred')]
+        [ValidateSet('', 'Direct', 'Derived', 'Inferred', 'Not collected')]
         [string]$CollectionMethod = '',
 
         [Parameter()]
@@ -139,6 +139,7 @@ function Add-Setting {
             $forward['CurrentValue'] = "Not evaluated: $names not returned"
             $forward['Remediation']  = 'The service did not return the setting this check reads. Confirm the value in the admin center and run the check again.'
             $forward['Limitations']  = (@($Limitations, "Missing value: $names was not returned$where, so the result cannot be read as on or off.") | Where-Object { $_ }) -join ' '
+            $forward['CollectionMethod'] = 'Not collected'
             foreach ($stale in 'Evidence', 'ObservedValue', 'Confidence') { $forward.Remove($stale) }
             $Status = 'Unknown'
             $Limitations = $forward['Limitations']
@@ -157,6 +158,7 @@ function Add-Setting {
             $forward['Status']       = 'Unknown'
             $forward['CurrentValue'] = "Not evaluated: could not read $sources"
             $forward['Remediation']  = 'Resolve the collection problem described under Limitations and run the check again. No conclusion can be drawn from this result.'
+            $forward['CollectionMethod'] = 'Not collected'
             foreach ($stale in 'Evidence', 'ObservedValue', 'Confidence') { $forward.Remove($stale) }
             $firstGap = $blocking[0]
             if (-not $forward['EvidenceSource'] -and $firstGap.EvidenceSource) { $forward['EvidenceSource'] = $firstGap.EvidenceSource }
@@ -352,7 +354,9 @@ function Add-SecuritySetting {
         if the collector does not have a precise collection time -- do not synthesize one.
     .PARAMETER CollectionMethod
         How the value was determined: 'Direct' (read from API), 'Derived' (computed
-        from API output), or 'Inferred' (best-effort based on partial data).
+        from API output), 'Inferred' (best-effort based on partial data) or
+        'Not collected' (the data could not be read). An Unknown result with one of
+        the first three is shown as Unknown; any other Unknown as Not collected.
     .PARAMETER PermissionRequired
         The Graph scope or RBAC role used to produce this finding (e.g. 'Policy.Read.All',
         'Exchange Online: View-Only Configuration'). Lets auditors verify the access path.
@@ -417,7 +421,7 @@ function Add-SecuritySetting {
         [string]$EvidenceTimestamp = '',
 
         [Parameter()]
-        [ValidateSet('', 'Direct', 'Derived', 'Inferred')]
+        [ValidateSet('', 'Direct', 'Derived', 'Inferred', 'Not collected')]
         [string]$CollectionMethod = '',
 
         [Parameter()]

@@ -45,6 +45,7 @@ Describe 'Not-evaluated checks across generated artifacts' {
     It 'lists the same not-evaluated rows in the XLSX matrix' -Skip:(-not (Get-Module -ListAvailable ImportExcel)) {
         $path = @(Get-ChildItem -Path $script:folder -Filter '_Compliance-Matrix_*.xlsx')[0].FullName
         $matrix = @(Import-Excel -Path $path -WorksheetName 'Compliance Matrix' -StartRow 2)
-        @($matrix | Where-Object { $_.Status -eq 'Unknown' }).Count | Should -Be 3
+        @($matrix | Where-Object { $_.Status -eq 'Not collected' }).Count | Should -Be 3
+        @($matrix | Where-Object { $_.Status -eq 'Unknown' }).Count | Should -Be 0
     }
 }
