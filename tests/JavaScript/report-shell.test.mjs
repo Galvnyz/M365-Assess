@@ -178,7 +178,7 @@ test('N04 white-label excludes the icon, preserves compact opt-out and honors qu
   assert.match(html, /data:image\/svg\+xml;base64,/);
   const white = fs.readFileSync(path.join(dir,'white.html'),'utf8');
   assert.doesNotMatch(white,/data:image\/svg\+xml;base64,|M365 Assess\b|Galvnyz/i);
-  const compact = await render(t,{source:white, mutate:d => {d.reportExtras = {schemaVersion:'1.0',run:{compact:true,quickScan:true}};}});
+  const compact = await render(t,{source:white, mutate:d => {d.tenant = []; d.reportExtras = {schemaVersion:'1.0',run:{compact:true,quickScan:true}};}});
   assert.equal(compact.active(),'Findings');
   assert.equal(compact.get('.masthead .brand').textContent,'Assessment');
   assert.ok(compact.get('.quick-scan'));
@@ -186,6 +186,24 @@ test('N04 white-label excludes the icon, preserves compact opt-out and honors qu
   assert.equal(compact.d.documentElement.dataset.density,'comfort');
   const normal = await render(t,{source:white, mutate:d => {d.reportExtras = {schemaVersion:'1.0',run:{compact:false,quickScan:true}};}});
   assert.equal(normal.active(),'Briefing');
+});
+
+test('a white label header shows the company name and logo and drops the repeated title line', async t => {
+  const white = fs.readFileSync(path.join(dir,'white.html'),'utf8');
+  const logo = 'data:image/png;base64,iVBORw0KGgo=';
+  const named = await render(t,{source:white, mutate:d => { d.tenant = [{OrgDisplayName:'Contoso'}]; d.tenantLogo = logo; }});
+  assert.equal(named.get('.masthead .brand').textContent,'Contoso');
+  assert.equal(named.get('.masthead .brand img').getAttribute('src'),logo);
+  assert.equal(named.get('.report-title'),null);
+  assert.doesNotMatch(named.get('.report-context').textContent,/Contoso|security assessment/);
+  assert.ok(named.get('.report-sensitivity'));
+  const plain = await render(t,{source:white, mutate:d => { d.tenant = [{OrgDisplayName:'Contoso'}]; }});
+  assert.equal(plain.get('.masthead .brand').textContent,'Contoso');
+  assert.equal(plain.get('.masthead .brand img'),null);
+  const regular = await render(t,{mutate:d => { d.tenant = [{OrgDisplayName:'Contoso'}]; d.tenantLogo = logo; }});
+  assert.equal(regular.get('.masthead .brand').textContent,'M365 Assess');
+  assert.equal(regular.get('.company-logo'),null);
+  assert.match(regular.get('.report-context').textContent,/Contoso.*Microsoft 365 security assessment/);
 });
 
 test('N02 N03 density is saved independently of font size and restored on open', async t => {

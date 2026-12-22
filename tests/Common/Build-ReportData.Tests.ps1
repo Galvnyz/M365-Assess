@@ -621,6 +621,14 @@ Describe 'Build-ReportData' {
             $d = ConvertFrom-ReportDataJson (Build-ReportDataJson -WhiteLabel)
             $d.whiteLabel | Should -Be $true
         }
+
+        It 'should carry the company logo only in a white label report' {
+            $logo = 'data:image/png;base64,AAAA'
+            (ConvertFrom-ReportDataJson (Build-ReportDataJson -WhiteLabel -TenantLogo $logo)).tenantLogo | Should -Be $logo
+            foreach ($json in (Build-ReportDataJson -TenantLogo $logo), (Build-ReportDataJson -WhiteLabel)) {
+                (ConvertFrom-ReportDataJson $json).PSObject.Properties.Name | Should -Not -Contain 'tenantLogo'
+            }
+        }
     }
 
     # ------------------------------------------------------------------

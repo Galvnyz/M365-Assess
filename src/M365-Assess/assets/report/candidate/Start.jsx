@@ -1,6 +1,9 @@
 function ReportHeader(props) {
   const {route, navigate, showPanel, model} = props;
   const logo = !model.data.whiteLabel && document.querySelector('link[data-brand]');
+  // A white label report carries the assessed company's identity instead of ours.
+  const company = model.data.whiteLabel && model.data.tenant?.[0]?.OrgDisplayName;
+  const companyLogo = model.data.whiteLabel && model.data.tenantLogo;
   const Exports = reportViews.exports;
   const pageLink = id => ({
     href: '#' + id, 'aria-current': route.view === id ? 'page' : undefined,
@@ -14,10 +17,12 @@ function ReportHeader(props) {
     <a className="skip-content" href="#report-content" onClick={e => {
       e.preventDefault(); document.getElementById('report-content').focus();
     }}>Skip to report</a>
-    <div className="shell-wrap nav-layout">
+    <div className={'shell-wrap nav-layout' + (company ? ' company' : '')}>
       <div className="brand">
         {logo && <img width="28" height="28" src={logo.href} alt=""/>}
-        <strong>{logo ? logo.dataset.brand : 'Assessment'}</strong>
+        {companyLogo && <img className="company-logo" src={companyLogo} alt=""/>}
+        <strong className={company ? 'company-name' : undefined} title={company || undefined}>
+          {logo ? logo.dataset.brand : company || 'Assessment'}</strong>
       </div>
       <nav aria-label="Report navigation">
         {Object.entries(props.sections.pages).filter(([id]) => id !== 'guide')
@@ -111,8 +116,10 @@ function ReportApp() {
       <div className="report-context">
         <div className="flex">
           {canGoBack && !row && <button className="shell-link" onClick={back}><ShellIcon name="back" size={15}/>Back</button>}
-          {tenant.OrgDisplayName && <strong>{tenant.OrgDisplayName}</strong>}
-          <span className="report-title">Microsoft 365 security assessment{boundary.lightweight && ' · Lightweight'}</span>
+          {!model.data.whiteLabel && <>
+            {tenant.OrgDisplayName && <strong>{tenant.OrgDisplayName}</strong>}
+            <span className="report-title">Microsoft 365 security assessment{boundary.lightweight && ' · Lightweight'}</span>
+          </>}
           {partial && <button className="shell-link run-scope" onClick={() => navigate('assessment',{tab:'collection'})}>
             {partial}<span className="sr"> · Review sections</span>
           </button>}

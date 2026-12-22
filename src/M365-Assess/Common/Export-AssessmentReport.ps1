@@ -27,6 +27,8 @@
     to dark mode; Light defaults to light mode; HighContrast defaults to dark mode.
 .PARAMETER WhiteLabel
     Hides M365-Assess GitHub link and Galvnyz attribution from the report footer.
+    The header shows the tenant's company name, with the company logo when the
+    assessment folder has one (_Tenant-Logo.png or .jpg).
 .PARAMETER OpenReport
     Automatically opens the generated HTML report in the default browser.
 .PARAMETER QuickScan
@@ -294,6 +296,10 @@ try {
     $reportJsonParams['QuickScan'] = [bool]$QuickScan
     if ($CandidateReport) {
         $reportJsonParams['IncludeReportExtras'] = $true
+        if ($WhiteLabel) {
+            . (Join-Path -Path $PSScriptRoot -ChildPath 'TenantLogo.ps1')
+            $reportJsonParams['TenantLogo'] = "$(Get-TenantLogoDataUri -AssessmentFolder $AssessmentFolder)"
+        }
         if ($DriftBaselineLabel -or $DriftBaselineTimestamp -or $DriftReport.Count -or $null -ne $DriftContext) {
             # Preserve workbook order, including prior-only rows and decision changes.
             # Pass no local paths, raw baseline manifests or unrelated sidecar properties.

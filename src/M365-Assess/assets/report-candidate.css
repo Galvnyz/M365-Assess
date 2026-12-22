@@ -89,6 +89,17 @@ summary { cursor: pointer; min-height: 26px; font-weight: 610 }
 .nav-layout, .brand, .shell-tools, .nav-layout nav { display: flex; align-items: center }
 .nav-layout { justify-content: space-between; gap: 0 20px; min-height: 72px }
 .brand { gap: 9px; letter-spacing: -.02em; white-space: nowrap; font-size: 1rem }
+/* Company logos are drawn for a light sign-in page, so give them a white tile in every theme. */
+.brand .company-logo {
+  width: auto; height: 34px; max-width: 120px; object-fit: contain;
+  padding: 3px; background: #fff; border-radius: 6px;
+}
+/* A long company name gives way before the tabs and tools do. */
+.company .brand { flex-shrink: 1000; min-width: 11em }
+.company-name {
+  max-width: 15em; white-space: normal; line-height: 1.2; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+}
 .shell-tools { gap: 7px }
 kbd { background: var(--soft); padding: 2px 5px; border-radius: 4px; font-size: .73rem }
 .nav-layout nav { gap: clamp(12px, 1.9vw, 28px); align-self: stretch }
@@ -1427,6 +1438,12 @@ body:has(.shell-dialog[open]) { overflow: hidden }
   .nav-layout { flex-wrap: wrap; padding-top: 10px }
   .nav-layout nav { order: 3; flex-basis: 100%; justify-content: center; flex-wrap: wrap; gap: 0 2.5vw; min-height: 45px }
   .nav-layout nav a { min-height: 42px }
+}
+/* A company name and logo need more room than our brand. With seven or more tabs,
+   give the tabs their own row until all three parts fit side by side. */
+@media (min-width: 84.01em) and (max-width: 108em) {
+  .company:has(nav a:nth-child(7)) { flex-wrap: wrap; padding-top: 10px }
+  .company:has(nav a:nth-child(7)) nav { order: 3; flex-basis: 100%; justify-content: center; min-height: 45px }
 }
 @media (max-width: 52em) {
   .nav-layout nav { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 8px }

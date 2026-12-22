@@ -15207,6 +15207,9 @@ function ReportHeader(props) {
     model
   } = props;
   const logo = !model.data.whiteLabel && document.querySelector('link[data-brand]');
+  // A white label report carries the assessed company's identity instead of ours.
+  const company = model.data.whiteLabel && model.data.tenant?.[0]?.OrgDisplayName;
+  const companyLogo = model.data.whiteLabel && model.data.tenantLogo;
   const Exports = reportViews.exports;
   const pageLink = id => ({
     href: '#' + id,
@@ -15227,7 +15230,7 @@ function ReportHeader(props) {
       document.getElementById('report-content').focus();
     }
   }, "Skip to report"), /*#__PURE__*/React.createElement("div", {
-    className: "shell-wrap nav-layout"
+    className: 'shell-wrap nav-layout' + (company ? ' company' : '')
   }, /*#__PURE__*/React.createElement("div", {
     className: "brand"
   }, logo && /*#__PURE__*/React.createElement("img", {
@@ -15235,7 +15238,14 @@ function ReportHeader(props) {
     height: "28",
     src: logo.href,
     alt: ""
-  }), /*#__PURE__*/React.createElement("strong", null, logo ? logo.dataset.brand : 'Assessment')), /*#__PURE__*/React.createElement("nav", {
+  }), companyLogo && /*#__PURE__*/React.createElement("img", {
+    className: "company-logo",
+    src: companyLogo,
+    alt: ""
+  }), /*#__PURE__*/React.createElement("strong", {
+    className: company ? 'company-name' : undefined,
+    title: company || undefined
+  }, logo ? logo.dataset.brand : company || 'Assessment')), /*#__PURE__*/React.createElement("nav", {
     "aria-label": "Report navigation"
   }, Object.entries(props.sections.pages).filter(([id]) => id !== 'guide').map(([id, label]) => /*#__PURE__*/React.createElement("a", {
     key: id,
@@ -15379,9 +15389,9 @@ function ReportApp() {
   }, /*#__PURE__*/React.createElement(ShellIcon, {
     name: "back",
     size: 15
-  }), "Back"), tenant.OrgDisplayName && /*#__PURE__*/React.createElement("strong", null, tenant.OrgDisplayName), /*#__PURE__*/React.createElement("span", {
+  }), "Back"), !model.data.whiteLabel && /*#__PURE__*/React.createElement(React.Fragment, null, tenant.OrgDisplayName && /*#__PURE__*/React.createElement("strong", null, tenant.OrgDisplayName), /*#__PURE__*/React.createElement("span", {
     className: "report-title"
-  }, "Microsoft 365 security assessment", boundary.lightweight && ' · Lightweight'), partial && /*#__PURE__*/React.createElement("button", {
+  }, "Microsoft 365 security assessment", boundary.lightweight && ' · Lightweight')), partial && /*#__PURE__*/React.createElement("button", {
     className: "shell-link run-scope",
     onClick: () => navigate('assessment', {
       tab: 'collection'

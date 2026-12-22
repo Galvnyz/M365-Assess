@@ -97,6 +97,10 @@ function Initialize-ReportSnapshot {
         (Test-Path -LiteralPath $tenantPath -PathType Leaf)) { & $stageFile $tenantPath }
     $deficits = Join-Path $Folder '_PermissionDeficits.json'
     if (Test-Path -LiteralPath $deficits -PathType Leaf) { & $stageFile $deficits }
+    foreach ($name in '_Tenant-Logo.png','_Tenant-Logo.jpg') {
+        $logo = Join-Path $Folder $name
+        if ((-not $manifest -or $expected.ContainsKey($name)) -and (Test-Path -LiteralPath $logo -PathType Leaf)) { & $stageFile $logo }
+    }
     $sidecar = Join-Path $Folder '_Assessment-Decisions.json'
     if ($DecisionPath) {
         # The explicit document may be newer than a sealed run. Both producers
