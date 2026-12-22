@@ -3416,7 +3416,6 @@ const BriefPriorities = (() => {
   function reason(group, next) {
     // Explain the risk, not the ranking arithmetic, for this one-story group.
     if (group.key === 'methods') return 'Phishing kits that relay MFA codes in real time are widely used against Microsoft 365. ' + 'These settings decide whether a stolen password and a relayed code are enough to get in.';
-    if (group.pinned) return (group.email === 'major' ? 'The briefing highlights email earlier when sender authentication fails or several records need attention.' : 'The briefing highlights email settings because one review can cover several domains.') + ' The action plan keeps the original timing for each check.';
     const results = group.exposures.length || next?.exposures.length;
     if (!next) return results ? 'The highest severity here is ' + group.level + '.' : group.distinct ? 'The highest severity comes from ' + briefCheckCount(group.distinct) + ' with a failure or warning.' : 'The highest severity comes from a check awaiting manual review.';
     const index = difference(group, next);
@@ -3429,30 +3428,17 @@ const BriefPriorities = (() => {
     return 'These priorities have the same risk rating. Either can be addressed first.';
   }
   // Email DNS gaps are one grouped priority from every lane: they are usually
-  // quick DNS changes with a good return. Placement rule (agreed Dec 2026):
-  // never above the most severe group; second when a sending domain can be
-  // spoofed (SPF or DMARC open) or several checks are open; otherwise third.
+  // quick DNS changes with a good return. The group ranks by risk like any other.
   const emailDns = {
     key: 'email-dns',
-    match: id => /^DNS-/i.test(id),
-    // SPF-001 fails only when a record is missing; SPF-002 fails on +all, ?all,
-    // no all, duplicate records or too many lookups. DMARC fails when missing or
-    // at p=none; its Warning means some domains are at quarantine, which enforces.
-    spoofing: row => row.status === 'Fail' && ['DNS-SPF-001', 'DNS-SPF-002', 'DNS-DMARC-001'].includes(base(row)),
-    // Few tenants publish MTA-STS, so it never counts toward several open checks.
-    counted: row => base(row) !== 'DNS-MTASTS-001',
-    several: 2,
-    slots: {
-      major: 1,
-      minor: 2
-    }
+    match: id => /^DNS-/i.test(id)
   };
   // Only describe the types of records that actually need attention.
   function emailText(rows) {
     const auth = rows.some(r => /^DNS-(SPF|DKIM|DMARC)-/.test(base(r)));
     const transport = rows.some(r => base(r) === 'DNS-MTASTS-001');
     const routing = rows.some(r => base(r) === 'DNS-MX-001');
-    if (transport && rows.every(r => !emailDns.counted(r))) return {
+    if (transport && rows.every(r => base(r) === 'DNS-MTASTS-001')) return {
       label: 'Email transport security',
       headline: 'Review encryption for incoming mail',
       impact: 'An MTA-STS policy tells supporting mail servers to use an encrypted connection when delivering mail to your domain.',
@@ -3474,31 +3460,22 @@ const BriefPriorities = (() => {
   function email(rows) {
     if (!rows.length) return null;
     const group = describe(emailDns.key, [...rows]);
-    const major = rows.some(emailDns.spoofing) || new Set(rows.filter(emailDns.counted).map(base)).size >= emailDns.several;
     return {
       ...group,
       ...emailText(rows),
       grouped: true,
-      email: major ? 'major' : 'minor',
       showCurrent: true
     };
   }
-  // Insert the email group into ranked groups. It keeps its natural place
-  // when that is at or above the rule's slot, and is first only on merit.
+  // Insert the email group into ranked groups at its own rank.
   function place(groups, group) {
     if (!group) return groups;
-    const natural = groups.findIndex(other => {
+    const found = groups.findIndex(other => {
       const index = difference(group, other);
       return index < 0 ? compare(group.key, other.key) < 0 : group.rank[index] < other.rank[index];
     });
-    const rule = Math.min(groups.length, emailDns.slots[group.email]);
-    const slot = natural >= 0 && natural <= rule ? natural : rule;
-    const placed = {
-      ...group,
-      pinned: slot !== natural && slot > 0,
-      slot
-    };
-    return [...groups.slice(0, slot), placed, ...groups.slice(slot)];
+    const slot = found < 0 ? groups.length : found;
+    return [...groups.slice(0, slot), group, ...groups.slice(slot)];
   }
   // Three groups by default. When more than three groups are critical, extend
   // the list to reach them, up to five.
@@ -3644,8 +3621,9 @@ function BriefPriority({
   })), /*#__PURE__*/React.createElement("details", null, /*#__PURE__*/React.createElement("summary", null, "How was this ranked?"), /*#__PURE__*/React.createElement("p", null, BriefPriorities.reason(group, next)))))));
 }
 
-// Exposures and flagged indicators have no other home on the Briefing. Keep the
-// ones that rank below the list one click away.
+// Exposures and flagged indicators have no other home on the Briefing, and email
+// checks can come from a later lane. Keep the ones that rank below the list one
+// click away.
 function BriefMore({
   groups,
   order,
@@ -3779,9 +3757,9 @@ const ReportBriefing = (() => {
     const flagged = showIndicators ? found.hits.filter(r => !r.hidden) : [];
     const order = BriefPriorities.place(BriefPriorities.rank([...selected.filter(r => !isEmail(r)), ...flagged], rows, showExposures ? ReportExposures.build(model) : []), BriefPriorities.email(ranked(visible.filter(isEmail))));
     const priorities = BriefPriorities.top(order);
-    const more = order.slice(priorities.length).filter(group => group.exposures.length || group.key === 'compromise');
-    // Explain each place against the next ranked group, skipping a placed email group.
-    const after = order.map((group, i) => order.slice(i + 1).find(next => !next.pinned));
+    const more = order.slice(priorities.length).filter(group => group.exposures.length || ['compromise', 'email-dns'].includes(group.key));
+    // Explain each place against the next ranked group.
+    const after = order.map((group, i) => order[i + 1]);
     return {
       lane,
       selected,
@@ -9359,6 +9337,7 @@ const ReportDelivery = (() => {
     const {
       hunt,
       priorities,
+      more,
       collectorGaps
     } = ReportBriefing.project(model);
     const indicators = hunt.hits.length;
@@ -9368,6 +9347,8 @@ const ReportDelivery = (() => {
       const timing = BriefPriorities.timing(group.rows);
       return '<li><b>' + topic[0] + '</b> · ' + (group.rows.length ? briefCheckCount(group.rows.length) : briefExposureCount(group.exposures.length)) + (timing && ' · ' + timing) + '<br>' + topic[1] + '</li>';
     }).join('');
+    // Topics that ranked below the list, by fixed category name only.
+    const also = more.map(group => BriefPriorities.publicTopic(group)?.[0]).filter(Boolean).join(', ');
     const {
       counts,
       lanes
@@ -9375,7 +9356,7 @@ const ReportDelivery = (() => {
     const open = BriefPriorities.breakdown(model.open);
     const coverage = [counts.Unknown && counts.Unknown + ' unknown', counts.Skipped && counts.Skipped + ' skipped', counts.NotLicensed && counts.NotLicensed + ' not licensed', counts.NotApplicable && counts.NotApplicable + ' not applicable'].filter(Boolean).join(' · ');
     // Only a validated day, counts, computed rates and fixed copy. Never insert tenant or collector text.
-    return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' + '<title>Security assessment summary</title><style>' + '@page{margin:16mm}body{font:16px/1.5 system-ui;margin:auto;max-width:46rem;padding:clamp(1rem,4vw,3rem);color:#243b51}' + 'main{border-top:5px solid #106b68;padding-top:1rem}h1,h2,b{color:#142e46}h1{font-size:2rem;line-height:1.15;margin:.5rem 0}' + 'h2{font-size:1.15rem;margin:1.3rem 0 .25rem}p{margin:.4rem 0}strong{display:block;font-size:1.65rem;color:#08605d}' + 'small{font-size:.88rem;font-weight:400;color:#425b70}main>small{letter-spacing:.1em;font-weight:700;color:#08605d}' + 'section{margin-top:1rem;padding:1rem;background:#edf6f5;display:grid;gap:1rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr))}' + 'ul{list-style:none;margin:0;padding:0}li{padding:.55rem 0;border-bottom:1px solid #d5e0e4}footer{margin-top:1rem}' + '@media print{html{font-size:13px}body{font-size:10pt;padding:0;max-width:none}h1{font-size:20pt}h2{margin-top:.8rem}section{border-block:1px solid #98aeb7}li{break-inside:avoid}}</style></head><body><main>' + '<small>EXECUTIVE BRIEF · ' + (day ? 'Assessed on <time datetime="' + day + '">' + day + '</time>' : 'Assessment date unavailable') + '</small><h1>Microsoft 365 security assessment</h1>' + (model.data.reportExtras?.run?.quickScan ? '<p>Quick Scan · Critical and high severity only.</p>' : '') + (collection.sections.label ? '<p>' + collection.sections.label + '.</p>' : '') + '<p><b>' + totals.total + ' configuration ' + (totals.total === 1 ? 'check' : 'checks') + '</b><br>' + totals.scored + ' scored · ' + counts.Review + ' for manual review · ' + counts.Info + ' informational · ' + totals.unassessed + ' unassessed' + (totals.other ? ' · ' + totals.other + ' other' : '') + '</p>' + '<section><div>Observed pass rate<br><strong>' + ratio(totals.observed) + '</strong></div><div>Pass rate with reviews<br><strong>' + ratio(totals.readiness) + '</strong></div></section>' + '<p>The first rate counts passes, failures and warnings. The second includes manual reviews without counting them as passes.</p>' + '<h2>Collection coverage</h2><p>' + coverageNote + '</p>' + (collectorGaps ? '<p><b>Collectors</b> · ' + collectorGaps + '</p>' : '') + (coverage ? '<p><b>Unassessed checks</b> · ' + coverage + '</p>' : '') + '<h2>Open work</h2><p><b>' + briefCheckCount(totals.open) + ' open</b> · ' + urgent + ' rated critical' + (open ? '<br>' + open : '') + '</p><p>' + 'Now ' + lanes.now + ' · Next ' + lanes.soon + ' · Later ' + lanes.later + '</p>' + (topics ? '<h2>Where to start</h2><ul>' + topics + '</ul>' : '') + (hunt.state !== 'absent' ? '<h2>Compromise indicators</h2><p>' + (hunt.state === 'inconclusive' ? 'Investigation results were inconclusive. Check collection coverage.' : indicators + ' flagged results in ' + model.indicators.length + ' indicator checks. These are potential signs, not proof of compromise. Review collection limits in the full assessment.') + '</p>' : '') + (hunt.state === 'absent' ? '<p>No compromise investigation results were included.</p>' : '') + '<h2>Next steps</h2><p>' + (indicators ? 'Review flagged activity with the security team. ' : '') + (totals.open ? 'Assign an owner to each priority. Confirm the findings, agree on changes and repeat the affected checks.' : 'Confirm the scope and review existing decisions.') + '</p><footer><small>These results reflect the selected scope at the time of assessment. They do not certify compliance.</small></footer></main></body></html>';
+    return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' + '<title>Security assessment summary</title><style>' + '@page{margin:16mm}body{font:16px/1.5 system-ui;margin:auto;max-width:46rem;padding:clamp(1rem,4vw,3rem);color:#243b51}' + 'main{border-top:5px solid #106b68;padding-top:1rem}h1,h2,b{color:#142e46}h1{font-size:2rem;line-height:1.15;margin:.5rem 0}' + 'h2{font-size:1.15rem;margin:1.3rem 0 .25rem}p{margin:.4rem 0}strong{display:block;font-size:1.65rem;color:#08605d}' + 'small{font-size:.88rem;font-weight:400;color:#425b70}main>small{letter-spacing:.1em;font-weight:700;color:#08605d}' + 'section{margin-top:1rem;padding:1rem;background:#edf6f5;display:grid;gap:1rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr))}' + 'ul{list-style:none;margin:0;padding:0}li{padding:.55rem 0;border-bottom:1px solid #d5e0e4}footer{margin-top:1rem}' + '@media print{html{font-size:13px}body{font-size:10pt;padding:0;max-width:none}h1{font-size:20pt}h2{margin-top:.8rem}section{border-block:1px solid #98aeb7}li{break-inside:avoid}}</style></head><body><main>' + '<small>EXECUTIVE BRIEF · ' + (day ? 'Assessed on <time datetime="' + day + '">' + day + '</time>' : 'Assessment date unavailable') + '</small><h1>Microsoft 365 security assessment</h1>' + (model.data.reportExtras?.run?.quickScan ? '<p>Quick Scan · Critical and high severity only.</p>' : '') + (collection.sections.label ? '<p>' + collection.sections.label + '.</p>' : '') + '<p><b>' + totals.total + ' configuration ' + (totals.total === 1 ? 'check' : 'checks') + '</b><br>' + totals.scored + ' scored · ' + counts.Review + ' for manual review · ' + counts.Info + ' informational · ' + totals.unassessed + ' unassessed' + (totals.other ? ' · ' + totals.other + ' other' : '') + '</p>' + '<section><div>Observed pass rate<br><strong>' + ratio(totals.observed) + '</strong></div><div>Pass rate with reviews<br><strong>' + ratio(totals.readiness) + '</strong></div></section>' + '<p>The first rate counts passes, failures and warnings. The second includes manual reviews without counting them as passes.</p>' + '<h2>Collection coverage</h2><p>' + coverageNote + '</p>' + (collectorGaps ? '<p><b>Collectors</b> · ' + collectorGaps + '</p>' : '') + (coverage ? '<p><b>Unassessed checks</b> · ' + coverage + '</p>' : '') + '<h2>Open work</h2><p><b>' + briefCheckCount(totals.open) + ' open</b> · ' + urgent + ' rated critical' + (open ? '<br>' + open : '') + '</p><p>' + 'Now ' + lanes.now + ' · Next ' + lanes.soon + ' · Later ' + lanes.later + '</p>' + (topics ? '<h2>Where to start</h2><ul>' + topics + '</ul>' : '') + (also ? '<p><b>Also found</b> · ' + also + '</p>' : '') + (hunt.state !== 'absent' ? '<h2>Compromise indicators</h2><p>' + (hunt.state === 'inconclusive' ? 'Investigation results were inconclusive. Check collection coverage.' : indicators + ' flagged results in ' + model.indicators.length + ' indicator checks. These are potential signs, not proof of compromise. Review collection limits in the full assessment.') + '</p>' : '') + (hunt.state === 'absent' ? '<p>No compromise investigation results were included.</p>' : '') + '<h2>Next steps</h2><p>' + (indicators ? 'Review flagged activity with the security team. ' : '') + (totals.open ? 'Assign an owner to each priority. Confirm the findings, agree on changes and repeat the affected checks.' : 'Confirm the scope and review existing decisions.') + '</p><footer><small>These results reflect the selected scope at the time of assessment. They do not certify compliance.</small></footer></main></body></html>';
   }
   function copyDocument(doc, {
     overrides = {},
