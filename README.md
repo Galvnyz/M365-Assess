@@ -83,7 +83,7 @@ Explore the [interactive sample report](https://galvnyz.com/tools/m365-assess/sa
 | **Changes** | Compare results with an earlier baseline. |
 | **Details** | Check collection gaps, permissions, source tables and run details. |
 
-The [report guide](docs/user/REPORT-MIGRATION.md) covers each page in depth, including how the Briefing ranks priorities.
+Select **How to use** in the report header for the same guidance while you work. The [report guide](docs/user/REPORT-MIGRATION.md) covers each page in depth, including how the Briefing ranks priorities.
 
 <details>
 <summary>Preview the action plan</summary>
