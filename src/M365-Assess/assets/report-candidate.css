@@ -350,7 +350,7 @@ kbd { background: var(--soft); padding: 2px 5px; border-radius: 4px; font-size: 
 .assess-table thead th { position: sticky; top: 0; z-index: 1; }
 .assess-table thead th:first-child { z-index: 2; }
 /* Long inventory pages scroll inside the card so the report stays short. */
-.assess-inventory .assess-table[data-expanded=true] { max-height: min(70vh, 40em); overscroll-behavior: contain; }
+@media screen { .assess-inventory .assess-table[data-expanded=true] { max-height: max(20em, 100vh - 5em); } }
 .assess .assess-source { max-height: min(75vh, 48em); overscroll-behavior: contain; }
 .assess-source .assess-more { display: block; margin: .6em; }
 .assess .assess-pages { gap: .5em .75em; align-items: center; }
@@ -1296,7 +1296,8 @@ th:last-child > .ex-resize {right:0}
 .inv .inv-head h1 { margin: 0 0 .3em; }
 .inv .inv-count { margin-inline-start: .45em; font-weight: 400; color: var(--muted); font-variant-numeric: tabular-nums; }
 .inv .inv-tools label { display: contents; }
-.inv .inv-table[data-expanded=true] { max-height: min(75vh, 48em); overscroll-behavior: contain; }
+/* Fills the window at every page size, so more rows never means a shorter table and the header stays in view. */
+@media screen { .inv .inv-table { max-height: max(20em, 100vh - 5em); } }
 .inv .inv-table td[data-type=number] { font-variant-numeric: tabular-nums; }
 .inv .inv-table td:first-child { position: sticky; left: 0; background: var(--panel); }
 .inv .inv-table thead th:first-child { z-index: 2; }

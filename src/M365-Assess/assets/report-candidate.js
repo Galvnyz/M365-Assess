@@ -12032,8 +12032,7 @@ function InventoryTable({
     className: "table-wrap assess-table inv-table",
     tabIndex: 0,
     role: "region",
-    "aria-label": title,
-    "data-expanded": visible.length > 25
+    "aria-label": title
   }, /*#__PURE__*/React.createElement("table", {
     "data-sized": sized || undefined,
     style: sized ? {
