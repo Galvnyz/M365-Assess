@@ -6,7 +6,8 @@
     asks a different question: are there artefacts that suggest an account or
     the tenant has already been compromised?
 
-    Mailbox scope (Exchange Online):
+    Mailbox scope (Exchange Online; the message trace adds how much mail each
+    outside address received):
       IOC-INBOXRULE-001  Inbox rules that forward or redirect mail to external domains
       IOC-INBOXRULE-002  Inbox rules that hide mail (delete or bury matching messages)
       IOC-FORWARD-001    Mailbox-level forwarding to an external address
@@ -84,6 +85,7 @@ $_scriptDir = if ($MyInvocation.MyCommand.Path) { Split-Path -Parent $MyInvocati
 . (Join-Path -Path $_scriptDir -ChildPath '..\Common\Invoke-SafeGraphRequest.ps1')
 . (Join-Path -Path $_scriptDir -ChildPath '..\Common\SecurityConfigHelper.ps1')
 . (Join-Path -Path $_scriptDir -ChildPath '..\Common\Get-CollectionCoverage.ps1')
+. (Join-Path -Path $_scriptDir -ChildPath '..\Common\ExchangeActivity.ps1')
 
 $ctx = Initialize-SecurityConfig
 $settings = $ctx.Settings
@@ -94,88 +96,36 @@ $cleanResultNote = 'A clean result covers only what this check examines.'
 # ------------------------------------------------------------------
 # Helpers
 # ------------------------------------------------------------------
-function Invoke-ExoWithRetry {
+function Get-ForwardDeliveryText {
     <#
     .SYNOPSIS
-        Runs an Exchange Online call, retrying when the service throttles.
-    #>
-    [CmdletBinding()]
-    param(
-        [Parameter(Mandatory)]
-        [scriptblock]$ScriptBlock,
-
-        [Parameter()]
-        [ValidateRange(0, 6)]
-        [int]$MaxRetries = 3
-    )
-
-    $attempt = 0
-    while ($true) {
-        try {
-            return (& $ScriptBlock)
-        }
-        catch {
-            $transient = "$($_.Exception.Message)" -match 'throttl|too many|429|server busy|temporarily|timed out|timeout'
-            if (-not $transient -or $attempt -ge $MaxRetries) { throw }
-            $attempt++
-            Start-Sleep -Seconds ([math]::Min(60, [math]::Pow(2, $attempt)))
-        }
-    }
-}
-
-function Get-SmtpAddressFromRecipient {
-    <#
-    .SYNOPSIS
-        Extracts SMTP addresses from an inbox-rule recipient string.
+        Says whether Exchange delivered mail to the addresses a forward sends to.
     .DESCRIPTION
-        Rule recipients look like '"Name" [SMTP:user@example.com]' for SMTP
-        targets and '"Name" [EX:/o=...]' for directory recipients. Only SMTP
-        targets can leave the organisation.
+        Returns a sentence to add to an indicator, or '' when the message trace
+        could not be read for one of the addresses.
     #>
     [CmdletBinding()]
-    [OutputType([string[]])]
+    [OutputType([string])]
     param(
-        [Parameter()]
-        [AllowNull()]
-        [AllowEmptyString()]
-        [string]$Recipient
-    )
-
-    if ([string]::IsNullOrWhiteSpace($Recipient)) { return @() }
-    $bracketed = [regex]::Matches($Recipient, '\[SMTP:([^\]]+)\]', 'IgnoreCase')
-    if ($bracketed.Count -gt 0) {
-        return @($bracketed | ForEach-Object { $_.Groups[1].Value.Trim() })
-    }
-    if ($Recipient -match '\[EX:') { return @() }
-    $bare = [regex]::Matches($Recipient, '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}')
-    return @($bare | ForEach-Object { $_.Value })
-}
-
-function Test-ExternalAddress {
-    <#
-    .SYNOPSIS
-        Returns $true when an address is outside the tenant's accepted domains.
-    .DESCRIPTION
-        An address that cannot be parsed is treated as external, so an odd
-        target is surfaced for review instead of being silently trusted.
-    #>
-    [CmdletBinding()]
-    [OutputType([bool])]
-    param(
-        [Parameter(Mandatory)]
-        [AllowEmptyString()]
-        [string]$Address,
-
         [Parameter(Mandatory)]
         [AllowEmptyCollection()]
-        [string[]]$AcceptedDomains
+        [string[]]$Address,
+
+        [Parameter(Mandatory)]
+        [object]$Trace
     )
 
-    $clean = ($Address -replace '^smtp:', '').Trim()
-    $at = $clean.LastIndexOf('@')
-    if ($at -lt 1 -or $at -eq $clean.Length - 1) { return $true }
-    $domain = $clean.Substring($at + 1).ToLowerInvariant()
-    return ($AcceptedDomains -notcontains $domain)
+    $wanted = @($Address | ForEach-Object { $_.ToLowerInvariant() } | Select-Object -Unique)
+    $found = @($Trace.Rows | Where-Object { $_.Address -in $wanted })
+    if ($found.Count -eq 0 -or @($found | Where-Object { -not $_.Complete }).Count -gt 0) { return '' }
+    $delivered = ($found | Measure-Object -Property Delivered -Sum).Sum
+    $blocked = ($found | Measure-Object -Property NotDelivered -Sum).Sum
+    if ($delivered -gt 0) {
+        $last = ($found | Measure-Object -Property LastDelivered -Maximum).Maximum
+        return ". Exchange delivered $delivered message(s) there in the last 90 days, the latest on $($last.ToString('yyyy-MM-dd'))"
+    }
+    if ($blocked -gt 0) { return ". Exchange blocked or could not deliver all $blocked message(s) sent there in the last 90 days" }
+    return '. No message was sent there in the last 90 days'
 }
 
 function Get-AuditValue {
@@ -756,6 +706,7 @@ if ($Scope -in @('All', 'Mailbox')) {
     $ruleExternalHits = [System.Collections.Generic.List[object]]::new()
     $ruleHideHits = [System.Collections.Generic.List[object]]::new()
     $forwardHits = [System.Collections.Generic.List[object]]::new()
+    $tracedHits = [System.Collections.Generic.List[object]]::new()
     $ruleErrors = [System.Collections.Generic.List[string]]::new()
     $forwardErrors = [System.Collections.Generic.List[string]]::new()
     $rulesExamined = 0
@@ -789,26 +740,17 @@ if ($Scope -in @('All', 'Mailbox')) {
 
         # ---- IOC-FORWARD-001: mailbox-level forwarding ----
         try {
-            $forwardTargets = [System.Collections.Generic.List[string]]::new()
-            if ($mailbox.ForwardingSmtpAddress) {
-                $forwardTargets.Add(("$($mailbox.ForwardingSmtpAddress)" -replace '^smtp:', ''))
-            }
-            if ($mailbox.ForwardingAddress) {
-                # A directory recipient can be a mail contact with an external address.
-                $forwardingIdentity = "$($mailbox.ForwardingAddress)"
-                $recipient = Invoke-ExoWithRetry -ScriptBlock { Get-Recipient -Identity $forwardingIdentity -ErrorAction Stop }
-                $resolved = if ($recipient.ExternalEmailAddress) { "$($recipient.ExternalEmailAddress)" } else { "$($recipient.PrimarySmtpAddress)" }
-                $forwardTargets.Add(($resolved -replace '^smtp:', ''))
-            }
-            foreach ($forwardTarget in $forwardTargets) {
+            foreach ($forwardTarget in (Get-MailboxForwardTarget -Mailbox $mailbox)) {
                 if (Test-ExternalAddress -Address $forwardTarget -AcceptedDomains $acceptedDomains) {
                     $keepsCopy = if ($mailbox.DeliverToMailboxAndForward) { 'keeps a copy' } else { 'no copy kept in the mailbox' }
-                    $forwardHits.Add([PSCustomObject][ordered]@{
-                            Time   = ''
-                            Actor  = $mailboxName
-                            Target = $forwardTarget
-                            Detail = "Mailbox forwards all mail to an external address ($keepsCopy)"
-                        })
+                    $forwardHit = [PSCustomObject][ordered]@{
+                        Time   = ''
+                        Actor  = $mailboxName
+                        Target = $forwardTarget
+                        Detail = "Mailbox forwards all mail to an external address ($keepsCopy)"
+                    }
+                    $forwardHits.Add($forwardHit)
+                    $tracedHits.Add(@{ Hit = $forwardHit; Address = @($forwardTarget) })
                 }
             }
             $forwardExamined++
@@ -839,12 +781,14 @@ if ($Scope -in @('All', 'Mailbox')) {
             }
             $externalTargets = @($externalTargets | Select-Object -Unique)
             if ($externalTargets.Count -gt 0) {
-                $ruleExternalHits.Add([PSCustomObject][ordered]@{
-                        Time   = ''
-                        Actor  = $mailboxName
-                        Target = $ruleName
-                        Detail = "Rule ($state) sends mail to external address(es): $($externalTargets -join ', ')"
-                    })
+                $ruleHit = [PSCustomObject][ordered]@{
+                    Time   = ''
+                    Actor  = $mailboxName
+                    Target = $ruleName
+                    Detail = "Rule ($state) sends mail to external address(es): $($externalTargets -join ', ')"
+                }
+                $ruleExternalHits.Add($ruleHit)
+                $tracedHits.Add(@{ Hit = $ruleHit; Address = $externalTargets })
             }
 
             $moveFolder = "$($rule.MoveToFolder)"
@@ -875,6 +819,16 @@ if ($Scope -in @('All', 'Mailbox')) {
         Write-Progress -Id 51 -Activity 'Compromise indicators: reading inbox rules (one mailbox at a time)' -Completed
     }
 
+    # A forward shows that mail could leave. The message trace shows whether it did.
+    $trace = Get-RecipientTraceSummary -RecipientAddress @($tracedHits | ForEach-Object { $_.Address })
+    foreach ($traced in $tracedHits) { $traced.Hit.Detail += Get-ForwardDeliveryText -Address $traced.Address -Trace $trace }
+    $getTraceNote = {
+        if ($tracedHits.Count -eq 0) { '' }
+        elseif ($trace.Complete) { ' Message counts include mail that people sent to the same address by hand.' }
+        else { " The message trace was not read in full, so delivery is not known for every address: $($trace.Errors -join ' | ')" }
+    }
+    $traceNote = & $getTraceNote
+
     $ruleCoverage = New-CollectionCoverage -Scope 'mailboxes' -Total $mailboxes.Count -Examined $rulesExamined -Errors (@($setupErrors) + @($ruleErrors))
     $forwardCoverage = New-CollectionCoverage -Scope 'mailboxes' -Total $mailboxes.Count -Examined $forwardExamined -Errors (@($setupErrors) + @($forwardErrors))
     $ruleLimitations = "Rules hidden by direct MAPI manipulation are not returned by Get-InboxRule. Rules have no creation date, so age cannot be shown. $cleanResultNote"
@@ -889,9 +843,9 @@ if ($Scope -in @('All', 'Mailbox')) {
         Window             = 'current inbox rules'
         RecommendedValue   = 'No inbox rule forwards or redirects mail outside the organisation'
         Remediation        = 'Treat each rule as a possible account compromise until the mailbox owner confirms it. If unexpected: remove the rule (Remove-InboxRule), reset the password, revoke sessions (Revoke-MgUserSignInSession), review MFA methods and sign-in logs, and check what was sent to the external address.'
-        EvidenceSource     = 'Get-InboxRule -IncludeHidden'
+        EvidenceSource     = 'Get-InboxRule -IncludeHidden, Get-MessageTraceV2'
         PermissionRequired = 'Exchange Online: View-Only Organization Management'
-        Limitations        = $ruleLimitations
+        Limitations        = "$ruleLimitations$traceNote"
     }
     Add-IndicatorSetting @settingParams
 
@@ -921,9 +875,9 @@ if ($Scope -in @('All', 'Mailbox')) {
         Window             = 'current mailbox settings'
         RecommendedValue   = 'No mailbox forwards all mail outside the organisation'
         Remediation        = 'Confirm each forward with the mailbox owner and their manager. If unexpected, clear it (Set-Mailbox -ForwardingSmtpAddress $null -ForwardingAddress $null) and investigate the account as compromised.'
-        EvidenceSource     = 'Get-EXOMailbox (ForwardingSmtpAddress, ForwardingAddress)'
+        EvidenceSource     = 'Get-EXOMailbox (ForwardingSmtpAddress, ForwardingAddress), Get-MessageTraceV2'
         PermissionRequired = 'Exchange Online: View-Only Organization Management'
-        Limitations        = "Forwarding set up for a real business reason looks the same as forwarding set by an attacker. $cleanResultNote"
+        Limitations        = "Forwarding set up for a real business reason looks the same as forwarding set by an attacker. $cleanResultNote$traceNote"
     }
     Add-IndicatorSetting @settingParams
 
@@ -946,52 +900,36 @@ if ($Scope -in @('All', 'Mailbox')) {
         }
     }
 
-    # Actions that deliver a copy, or the message itself, to another recipient.
-    $transportActions = [ordered]@{
-        RedirectMessageTo     = 'redirects to'
-        BlindCopyTo           = 'blind-copies to'
-        AddToRecipients       = 'adds recipient'
-        CopyTo                = 'copies to'
-        ModerateMessageByUser = 'sends for approval to'
-    }
+    $tracedHits = [System.Collections.Generic.List[object]]::new()
     foreach ($rule in $transportRules) {
         $ruleName = "$($rule.Name)"
         $state = if ("$($rule.State)" -eq 'Disabled') { 'disabled' } else { 'enabled' }
         $found = [System.Collections.Generic.List[string]]::new()
-        foreach ($action in $transportActions.Keys) {
-            foreach ($recipientValue in @($rule.$action)) {
-                $recipientText = "$recipientValue".Trim()
-                if (-not $recipientText) { continue }
-                $address = $recipientText -replace '^smtp:', ''
-                if ($address -notmatch '@') {
-                    # A name or alias: resolve it, because a mail contact can
-                    # point outside the organisation.
-                    try {
-                        $resolvedRecipient = Invoke-ExoWithRetry -ScriptBlock { Get-Recipient -Identity $recipientText -ErrorAction Stop }
-                        $address = if ($resolvedRecipient.ExternalEmailAddress) { "$($resolvedRecipient.ExternalEmailAddress)" } else { "$($resolvedRecipient.PrimarySmtpAddress)" }
-                        $address = $address -replace '^smtp:', ''
-                    }
-                    catch {
-                        $found.Add("$($transportActions[$action]) '$recipientText' (recipient could not be resolved)")
-                        continue
-                    }
-                }
-                if (Test-ExternalAddress -Address $address -AcceptedDomains $acceptedDomains) {
-                    $found.Add("$($transportActions[$action]) $address")
-                }
+        $foundAddresses = [System.Collections.Generic.List[string]]::new()
+        foreach ($recipient in (Get-TransportRuleRecipient -Rule $rule)) {
+            if (-not $recipient.Resolved) {
+                $found.Add("$($recipient.Verb) '$($recipient.Recipient)' (recipient could not be resolved)")
+            }
+            elseif (Test-ExternalAddress -Address $recipient.Address -AcceptedDomains $acceptedDomains) {
+                $found.Add("$($recipient.Verb) $($recipient.Address)")
+                $foundAddresses.Add($recipient.Address)
             }
         }
         $transportExamined++
         if ($found.Count -gt 0) {
             $changed = if ($rule.WhenChanged -is [datetime]) { $rule.WhenChanged.ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ') } else { "$($rule.WhenChanged)" }
-            $transportHits.Add([PSCustomObject][ordered]@{
-                    Time   = $changed
-                    Actor  = 'organisation'
-                    Target = $ruleName
-                    Detail = "Transport rule ($state) $(@($found | Select-Object -Unique) -join '; ')"
-                })
+            $transportHit = [PSCustomObject][ordered]@{
+                Time   = $changed
+                Actor  = 'organisation'
+                Target = $ruleName
+                Detail = "Transport rule ($state) $(@($found | Select-Object -Unique) -join '; ')"
+            }
+            $transportHits.Add($transportHit)
+            $tracedHits.Add(@{ Hit = $transportHit; Address = $foundAddresses.ToArray() })
         }
     }
+    $trace = Get-RecipientTraceSummary -RecipientAddress @($tracedHits | ForEach-Object { $_.Address })
+    foreach ($traced in $tracedHits) { $traced.Hit.Detail += Get-ForwardDeliveryText -Address $traced.Address -Trace $trace }
     $transportCoverage = New-CollectionCoverage -Scope 'transport rules' -Total $transportRules.Count -Examined $transportExamined -Errors $transportErrors
 
     $settingParams = @{
@@ -1004,9 +942,9 @@ if ($Scope -in @('All', 'Mailbox')) {
         Window             = 'current transport rules'
         RecommendedValue   = 'No transport rule redirects or copies mail outside the organisation unless it is a documented archiving or journaling arrangement'
         Remediation        = 'Confirm each rule with the Exchange team. One transport rule can copy every mailbox to an attacker, so an unexpected rule means an admin account is likely compromised. If unexpected: disable the rule (Exchange admin center > Mail flow > Rules, or Disable-TransportRule), check the rule history in the audit log, and investigate the admin accounts that could have created it.'
-        EvidenceSource     = 'Get-TransportRule'
+        EvidenceSource     = 'Get-TransportRule, Get-MessageTraceV2'
         PermissionRequired = 'Exchange Online: View-Only Organization Management'
-        Limitations        = "Third-party archiving and journaling services often use blind-copy rules and look the same as an attacker's rule. Time is when the rule was last changed, not created. Recipients that cannot be resolved are listed for review. $cleanResultNote"
+        Limitations        = "Third-party archiving and journaling services often use blind-copy rules and look the same as an attacker's rule. Time is when the rule was last changed, not created. Recipients that cannot be resolved are listed for review. $cleanResultNote$(& $getTraceNote)"
     }
     Add-IndicatorSetting @settingParams
 }
@@ -1666,50 +1604,17 @@ if ($Scope -in @('All', 'IdentityRisk')) {
 if ($Scope -in @('All', 'AuditLog')) {
     $auditEnd = (Get-Date).ToUniversalTime()
     $auditStart = $auditEnd.AddDays(-$LookbackDays)
-    $maxAuditRecords = 50000
-    $ualRecords = [System.Collections.Generic.List[object]]::new()
-    $ualErrors = [System.Collections.Generic.List[string]]::new()
-    $ualTotal = 0
-
-    $searchAvailable = $true
-    try { $null = Get-Command -Name Search-UnifiedAuditLog -ErrorAction Stop }
-    catch {
-        $searchAvailable = $false
-        $ualErrors.Add('Search-UnifiedAuditLog is not available in this Exchange Online session.')
+    $auditSearch = @{
+        StartDate  = $auditStart
+        EndDate    = $auditEnd
+        RecordType = 'ExchangeAdmin'
+        Operations = @('Set-AdminAuditLogConfig', 'Set-OrganizationConfig', 'Set-Mailbox', 'Set-MailboxAuditBypassAssociation')
+        MaxSeconds = 600
     }
-
-    if ($searchAvailable) {
-        $searchParams = @{
-            StartDate      = $auditStart
-            EndDate        = $auditEnd
-            RecordType     = 'ExchangeAdmin'
-            Operations     = @('Set-AdminAuditLogConfig', 'Set-OrganizationConfig', 'Set-Mailbox', 'Set-MailboxAuditBypassAssociation')
-            ResultSize     = 5000
-            SessionId      = [guid]::NewGuid().ToString()
-            SessionCommand = 'ReturnLargeSet'
-            ErrorAction    = 'Stop'
-        }
-        try {
-            $expected = $null
-            # ReturnLargeSet serves up to 50,000 records in pages of 5,000.
-            for ($page = 1; $page -le 10; $page++) {
-                $batch = @(Invoke-ExoWithRetry -ScriptBlock { Search-UnifiedAuditLog @searchParams } | Where-Object { $null -ne $_ })
-                if ($batch.Count -eq 0) { break }
-                if ($null -eq $expected) { $expected = [int]$batch[0].ResultCount }
-                foreach ($record in $batch) { $ualRecords.Add($record) }
-                if ($ualRecords.Count -ge $expected) { break }
-            }
-            $ualTotal = if ($null -eq $expected) { 0 } else { $expected }
-            if ($ualTotal -gt $maxAuditRecords) {
-                $ualErrors.Add("The search matched $ualTotal records, more than the $maxAuditRecords the audit log returns in one search. Run again with a shorter -CompromiseLookbackDays.")
-            }
-            elseif ($ualRecords.Count -lt $ualTotal) {
-                $ualErrors.Add("The search returned $($ualRecords.Count) of $ualTotal matching records.")
-            }
-        }
-        catch {
-            $ualErrors.Add("Unified audit log search failed: $($_.Exception.Message)")
-        }
+    $auditLog = Get-AuditLogRecord @auditSearch
+    $ualErrors = [System.Collections.Generic.List[string]]::new([string[]]@($auditLog.Errors))
+    if ($ualErrors -match '^(Stopped after|One search returns)') {
+        $ualErrors.Add('Run again with a shorter -CompromiseLookbackDays.')
     }
 
     $getParameter = {
@@ -1725,7 +1630,7 @@ if ($Scope -in @('All', 'AuditLog')) {
     $auditOffHits = [System.Collections.Generic.List[object]]::new()
     $parsed = 0
     $parseErrors = 0
-    foreach ($record in $ualRecords) {
+    foreach ($record in $auditLog.Records) {
         try { $data = "$($record.AuditData)" | ConvertFrom-Json -ErrorAction Stop }
         catch { $parseErrors++; continue }
         $parsed++
@@ -1760,8 +1665,7 @@ if ($Scope -in @('All', 'AuditLog')) {
         }
     }
     if ($parseErrors -gt 0) { $ualErrors.Add("$parseErrors audit record(s) could not be read.") }
-    $examinedRecords = [math]::Min($parsed, $ualTotal)
-    $ualCoverage = New-CollectionCoverage -Scope 'audit records' -Total $ualTotal -Examined $examinedRecords -Errors $ualErrors
+    $ualCoverage = New-CollectionCoverage -Scope 'audit records' -Total $auditLog.Records.Count -Examined $parsed -Errors $ualErrors
 
     $settingParams = @{
         CheckId            = 'IOC-AUDITOFF-001'

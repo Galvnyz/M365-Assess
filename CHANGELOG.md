@@ -6,6 +6,17 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ### Added
 
+- **See what left Microsoft 365, not only what could.** The Email section now lists the
+  mail that Exchange delivered to outside forwards in the last 90 days, files that guests
+  and anonymous link users opened or downloaded, files shared outside, eDiscovery exports,
+  and when a forward was set and by which account. The report shows it under **Inventory →
+  Outside activity** and brings what needs a decision into the Briefing, together with
+  outside apps that can read all mail or files and signed in lately. Every activity says
+  how much of its period was read. It adds about a minute to a run, needs no new
+  permission or license, and is left out of `-QuickScan`.
+- **Compromise checks say whether mail reached a forward.** Inbox rules, mailbox forwards
+  and mail flow rules that point outside now show how many messages Exchange delivered or
+  blocked there in the last 90 days.
 - **See what missing licenses do to the pass rate.** When some checks need a license
   the tenant lacks, **Scope and scores** now also shows a pass rate that counts them
   as not passed, and how many points it is below the observed rate. The headline
@@ -164,6 +175,12 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ### Fixed
 
+- **SOC 2 sharing and DLP counts are no longer capped at 100.** Evidence items E-05 and
+  E-07 read only the first 100 audit events and reported that as the total. They now
+  count every event in the window, and say "at least" when the log was not read in full.
+- **Audit log reads no longer stop early or count an event twice.** The compromise check
+  for switched-off auditing trusted the total Microsoft reports, which can be far too
+  low, and could miss events. It now reads to the end of the log.
 - **Expired app credentials are found on both objects.** `ENTRA-ENTAPP-013` read only
   the enterprise app, so it missed expired secrets on app registrations and disagreed
   with the App Registrations export. It now reads both, says which object holds the
