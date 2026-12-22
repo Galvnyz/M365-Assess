@@ -188,18 +188,24 @@ test('I07 · outside activity says what was read and never shows an unread activ
     cover('eDiscovery export started', 'Not collected', '180', 'Access denied.'),
     row({RecordType:'FileAccess', Activity:'Files opened or downloaded by outsiders', OutsideParty:'pat@partner.example', Item:'https://x.example/sites/a',
       Events:'3', Opened:'0', Downloaded:'3', Files:'2', LastSeen:'2026-01-10T00:00:00Z', State:'Recorded', Days:'30'})];
-  const {doc, get, wait} = await candidate(t, fixture([table('s11', '11d-Outside-Activity.csv', headers, rows)]).data, '#inventory');
+  const data = structuredClone(fixture([table('s11', '11d-Outside-Activity.csv', headers, rows)]).data);
+  data.indicators = [{checkId:'IOC-INBOXRULE-001.1', status:'Fail', severity:'high', setting:'Inbox rules forwarding to external domains', section:'Compromise', current:'1'}];
+  const {doc, get, wait, button} = await candidate(t, data, '#inventory');
   const tab = [...doc.querySelectorAll('.assess-tabs button')].find(b => /Outside activity/.test(b.textContent));
   assert.equal(tab.querySelector('.inv-count').textContent, '1');
   tab.click();
   await wait(() => get('.inv-coverage'));
   const tiles = Object.fromEntries([...doc.querySelectorAll('.inv-quick .inv-tile')].map(b => [b.querySelector('span').textContent, b]));
   assert.match(tiles['Files opened or downloaded by outsiders'].textContent, /^1.*Last 30 days$/);
-  assert.match(tiles['Mail sent to a forwarding address'].textContent, /^0.*Last 90 days$/);
+  assert.match(tiles['Mail sent to a forwarding address'].textContent, /^0.*Last 90 days, without older inbox rules$/);
   assert.match(tiles['Outside forwarding set'].textContent, /^0.*Last 180 days, partly read$/);
   assert.match(tiles['eDiscovery export started'].textContent, /^—.*Not collected$/);
   assert.equal(doc.querySelectorAll('.inv-table tbody tr').length, 1);
   assert.match(get('.inv-table tbody tr').textContent, /pat@partner\.example.*sites\/a3 downloaded2026-01-10/);
   assert.equal(get('.inv-coverage').open, true);
   assert.match(get('.inv-coverage').textContent, /Partly read, last 180 days\. Read in full from 2025-12-01\..*Access denied\./);
+  // The compromise check knows the inbox rules this list cannot.
+  button('See each rule').click();
+  await wait(() => get('.ex-drawer'));
+  assert.match(get('.ex-drawer').textContent, /Inbox rules forwarding to external domains/);
 });

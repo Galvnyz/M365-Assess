@@ -390,6 +390,7 @@ The report lists the activity under **Inventory → Outside activity** and bring
 
 - **Zero is only shown for a period that was read in full.** Otherwise the activity is marked partly read or not collected, with the reason.
 - **Access needed:** Exchange Online with `View-Only Organization Management`, and View-Only Audit Logs (in the `Compliance Management` role group) for the audit log. App registrations set up with `-LeastPrivilege` leave that group out, so they get only the message trace.
+- **Older inbox rules are not in this list.** The Email section knows an inbox rule only when the audit log shows it being set. Add `-Section Compromise` to read every current inbox rule, one mailbox at a time, with the mail delivered to each outside address.
 - **Message counts cover the address, not the forward.** Mail that someone sent to the same address by hand is included.
 - **Not covered:** files copied after a normal download, how much an app read, and guests who only viewed a file in the browser. Alerts in Microsoft Defender are the right tool for unusual downloads, because one run cannot tell what is normal for a person.
 

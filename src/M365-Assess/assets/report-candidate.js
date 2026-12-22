@@ -12319,9 +12319,10 @@ const inventoryDatasets = [{
     return [type, activity, r => r.RecordType === type, undefined, false, !read || read.State === 'Not collected' ? {
       missing: 'Not collected'
     } : {
-      note: read.State === 'Complete' ? days : days + ', partly read'
+      note: days + (read.State !== 'Complete' ? ', partly read' : type === 'Forward' ? ', without older inbox rules' : '')
     }];
   }),
+  notice: OutsideRules,
   about: OutsideCoverage
 }];
 const inventoryPageSizes = [25, 50, 100, 250];
@@ -12335,6 +12336,17 @@ const inventoryColumn = c => Array.isArray(c) ? {
   ...c
 };
 
+// Inbox rules older than the audit log are known only to the compromise check, so its result is linked.
+function OutsideRules({
+  model,
+  openFinding
+}) {
+  const found = model.indicators.find(row => /^IOC-INBOXRULE-001\b/i.test(row.checkId) && ['Fail', 'Warning'].includes(row.status));
+  return found ? /*#__PURE__*/React.createElement("p", null, "The compromise checks found inbox rules that send mail outside. Some may be too old for this list.", ' ', /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => openFinding(found.instanceId, 'evidence', [found.instanceId])
+  }, "See each rule and the mail delivered")) : null;
+}
 // Zero means nothing only where the period was read in full, so each activity says what was read.
 function OutsideCoverage({
   rows
@@ -12693,6 +12705,7 @@ function InventoryDataset({
   model,
   route,
   navigate,
+  openFinding,
   set,
   preferences,
   setPreferences
@@ -12724,7 +12737,10 @@ function InventoryDataset({
       ReportAssessment.attached(model).delete(src.sourceId);
       refresh();
     }
-  }, "Detach file")), route.focus ? /*#__PURE__*/React.createElement(InventoryFocus, {
+  }, "Detach file")), !route.focus && set.notice && /*#__PURE__*/React.createElement(set.notice, {
+    model,
+    openFinding
+  }), route.focus ? /*#__PURE__*/React.createElement(InventoryFocus, {
     focus: route.focus,
     rows,
     set,

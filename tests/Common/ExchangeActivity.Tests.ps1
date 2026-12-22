@@ -164,16 +164,34 @@ Describe 'Get-RecipientTraceSummary' {
         $row.Complete | Should -BeTrue
     }
 
-    It 'should continue from the last row when a call is full' {
+    It 'should not lose messages that share a second when a call is full' {
+        # Like the service: newest first, no more than the page size, and
+        # fractions of a second in EndDate are ignored.
+        $log = foreach ($id in 1..40) { New-TraceRow -Id $id -To "out$($id % 3)@partner.example" -Received ([datetime]::UtcNow.Date.AddDays(-2).AddMilliseconds(-300 * $id)) }
         Mock Get-MessageTraceV2 {
-            $script:call++
-            if ($script:call -eq 1) { New-TraceRow -Id 1 -Received '2026-12-03T08:00:00'; New-TraceRow -Id 2 -Received '2026-12-02T08:00:00' }
-            elseif ($script:call -eq 2) { New-TraceRow -Id 2 -Received '2026-12-02T08:00:00'; New-TraceRow -Id 3 -Received '2026-12-01T08:00:00' }
+            $until = $EndDate.AddTicks(-($EndDate.Ticks % [timespan]::TicksPerSecond))
+            $log | Where-Object { $_.Received -lt $until -and $_.Received -ge $StartDate } | Sort-Object -Property Received -Descending | Select-Object -First $ResultSize
         }
-        $trace = Get-RecipientTraceSummary -RecipientAddress 'out@partner.example' -PageSize 2 -Days 10
+        $trace = Get-RecipientTraceSummary -RecipientAddress 'out0@partner.example', 'out1@partner.example', 'out2@partner.example' -PageSize 7 -Days 10
         $trace.Complete | Should -BeTrue
-        $trace.Rows[0].Messages | Should -Be 3
-        Should -Invoke Get-MessageTraceV2 -Times 1 -Exactly -ParameterFilter { $StartingRecipientAddress -eq 'out@partner.example' -and $EndDate -eq [datetime]'2026-12-02T08:00:00' }
+        ($trace.Rows | Measure-Object -Property Messages -Sum).Sum | Should -Be 40
+    }
+
+    It 'should leave no gap between two periods' {
+        $windows = [System.Collections.Generic.List[object]]::new()
+        Mock Get-MessageTraceV2 { $windows.Add(@($StartDate, $EndDate)) }
+        $null = Get-RecipientTraceSummary -RecipientAddress 'out@partner.example'
+        foreach ($i in 1..($windows.Count - 1)) { $windows[$i][1] | Should -BeGreaterThan $windows[$i - 1][0] }
+        ($windows[0][1] - $windows[-1][0]).TotalDays | Should -BeGreaterThan 89.9
+    }
+
+    It 'should wait for the call limit to pass, and not split the list when it does not' {
+        Mock Get-MessageTraceV2 { throw 'Your recent queries have surpassed the permitted limit, please try again later' }
+        $trace = Get-RecipientTraceSummary -RecipientAddress 'a@partner.example', 'b@partner.example'
+        $trace.Complete | Should -BeFalse
+        $trace.Calls | Should -Be 1
+        Should -Invoke Get-MessageTraceV2 -Times 4 -Exactly
+        Should -Invoke Start-Sleep -Times 3 -Exactly -ParameterFilter { $Seconds -eq 100 }
     }
 
     It 'should not loop when the service keeps returning the same rows' {

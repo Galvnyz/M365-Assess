@@ -12,7 +12,7 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
   and when a forward was set and by which account. The report shows it under **Inventory →
   Outside activity** and brings what needs a decision into the Briefing, together with
   outside apps that can read all mail or files and signed in lately. Every activity says
-  how much of its period was read. It adds one to two minutes to a run, needs no new
+  how much of its period was read. It adds about a minute to a run, needs no new
   permission or license, and is left out of `-QuickScan`.
 - **Compromise checks say whether mail reached a forward.** Inbox rules, mailbox forwards
   and mail flow rules that point outside now show how many messages Exchange delivered or

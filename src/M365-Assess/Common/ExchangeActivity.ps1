@@ -33,7 +33,23 @@ function Test-TransientExchangeError {
         [string]$Message
     )
 
-    return $Message -match 'throttl|too many|429|server busy|temporarily|timed out|timeout'
+    return $Message -match 'throttl|too many|429|server busy|temporarily|timed out|timeout|try again later' -or (Test-MessageTraceLimit -Message $Message)
+}
+
+function Test-MessageTraceLimit {
+    <#
+    .SYNOPSIS
+        Recognises the message trace limit of 100 calls in 5 minutes.
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param(
+        [Parameter(Mandatory)]
+        [AllowEmptyString()]
+        [string]$Message
+    )
+
+    return $Message -match 'surpassed the permitted limit'
 }
 
 function Invoke-ExoWithRetry {
@@ -63,9 +79,12 @@ function Invoke-ExoWithRetry {
             return (& $ScriptBlock)
         }
         catch {
-            if (-not (Test-TransientExchangeError -Message "$($_.Exception.Message)") -or $attempt -ge $MaxRetries) { throw }
+            $message = "$($_.Exception.Message)"
+            if (-not (Test-TransientExchangeError -Message $message) -or $attempt -ge $MaxRetries) { throw }
             $attempt++
-            Start-Sleep -Seconds ([math]::Min(60, [math]::Pow(2, $attempt)))
+            # Three waits outlast the 5 minutes that the message trace limit covers.
+            $wait = if (Test-MessageTraceLimit -Message $message) { 100 } else { [math]::Min(60, [math]::Pow(2, $attempt)) }
+            Start-Sleep -Seconds $wait
         }
     }
 }
@@ -300,12 +319,14 @@ function Get-RecipientTraceSummary {
 
     try { $null = Get-Command -Name Get-MessageTraceV2 -ErrorAction Stop }
     catch {
-        $errors.Add('The message trace cannot be read in this session. It needs Exchange Online and a role that includes Message Tracking.')
+        $errors.Add('The message trace cannot be read in this session. It needs Exchange Online and the View-Only Recipients role.')
         return $result
     }
 
     $seen = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
-    $end = (Get-Date).ToUniversalTime()
+    # The service ignores fractions of a second, so every time sent to it is whole.
+    $now = (Get-Date).ToUniversalTime()
+    $end = $now.AddTicks(-($now.Ticks % [timespan]::TicksPerSecond))
     # A start exactly 90 days back is already too old when the call arrives.
     $oldest = $end.AddDays(-$Days).AddMinutes(10)
     $batches = [System.Collections.Generic.Queue[object]]::new()
@@ -317,7 +338,8 @@ function Get-RecipientTraceSummary {
         $windowEnd = $end
         $batchRead = $true
         try {
-            while ($windowEnd -gt $oldest) {
+            $windowStart = $end
+            while ($windowStart -gt $oldest) {
                 $windowStart = $windowEnd.AddDays(-10)
                 if ($windowStart -lt $oldest) { $windowStart = $oldest }
                 $trace = @{ RecipientAddress = $batch; StartDate = $windowStart; EndDate = $windowEnd; ResultSize = $PageSize; ErrorAction = 'Stop'; WarningAction = 'SilentlyContinue' }
@@ -344,18 +366,23 @@ function Get-RecipientTraceSummary {
                     }
                     $more = $page.Count -ge $PageSize
                     if ($more) {
-                        # There are no pages. The next call starts at the last row of this one.
+                        # There are no pages, so the next call ends where this one stopped. It
+                        # reads that last second again, because other messages can share it.
+                        # Repeated rows are dropped above.
                         if ($added -eq 0) { throw 'The message trace returned the same rows again, so it could not be read to the end.' }
-                        $trace['StartingRecipientAddress'] = "$($page[-1].RecipientAddress)"
-                        $trace['EndDate'] = [datetime]::SpecifyKind([datetime]$page[-1].Received, [System.DateTimeKind]::Utc)
+                        $last = [datetime]::SpecifyKind([datetime]$page[-1].Received, [System.DateTimeKind]::Utc)
+                        $trace['EndDate'] = $last.AddTicks(-($last.Ticks % [timespan]::TicksPerSecond)).AddSeconds(1)
                     }
                 } while ($more)
-                $windowEnd = $windowStart
+                # One second of overlap, so no message falls between two windows.
+                $windowEnd = $windowStart.AddSeconds(1)
             }
         }
         catch {
             $batchRead = $false
-            $stopped = $result.Calls -ge $MaxCalls
+            $message = "$($_.Exception.Message)"
+            # More calls cannot help once a limit is reached.
+            $stopped = $result.Calls -ge $MaxCalls -or (Test-MessageTraceLimit -Message $message)
             if (-not $stopped -and $batch.Count -gt 1) {
                 # One address the service refuses must not hide the others.
                 $middle = [math]::Floor($batch.Count / 2)
@@ -363,7 +390,6 @@ function Get-RecipientTraceSummary {
                 $batches.Enqueue(@($batch[$middle..($batch.Count - 1)]))
                 continue
             }
-            $message = "$($_.Exception.Message)"
             if (-not $errors.Contains($message)) { $errors.Add($message) }
             if ($stopped) { break }
         }

@@ -167,14 +167,20 @@ const inventoryDatasets = [
       const read = outsideRead(all, activity);
       const days = read ? 'Last ' + read.Days + ' days' : '';
       return [type, activity, r => r.RecordType === type, undefined, false, !read || read.State === 'Not collected' ? {missing:'Not collected'}
-        : {note: read.State === 'Complete' ? days : days + ', partly read'}];
+        : {note: days + (read.State !== 'Complete' ? ', partly read' : type === 'Forward' ? ', without older inbox rules' : '')}];
     }),
-    about: OutsideCoverage},
+    notice: OutsideRules, about: OutsideCoverage},
 ];
 
 const inventoryPageSizes = [25, 50, 100, 250];
 const inventoryColumn = c => Array.isArray(c) ? {key:c[0], label:c[1], type:c[2] || 'text', hidden:c[3] === 'hidden'} : {type:'text', ...c};
 
+// Inbox rules older than the audit log are known only to the compromise check, so its result is linked.
+function OutsideRules({model, openFinding}) {
+  const found = model.indicators.find(row => /^IOC-INBOXRULE-001\b/i.test(row.checkId) && ['Fail','Warning'].includes(row.status));
+  return found ? <p>The compromise checks found inbox rules that send mail outside. Some may be too old for this list.{' '}
+    <button className="shell-link" onClick={() => openFinding(found.instanceId, 'evidence', [found.instanceId])}>See each rule and the mail delivered</button></p> : null;
+}
 // Zero means nothing only where the period was read in full, so each activity says what was read.
 function OutsideCoverage({rows}) {
   const read = outsideActivity.map(([, activity]) => outsideRead(rows, activity)).filter(Boolean);
@@ -367,7 +373,7 @@ function inventoryFocusColumns(columns, focus, keys) {
   return [columns[0], ...columns.slice(1).map(c => ({...c, hidden:!keys.includes(c.key)})).sort((a, b) => at(a) - at(b))];
 }
 
-function InventoryDataset({model, route, navigate, set, preferences, setPreferences}) {
+function InventoryDataset({model, route, navigate, openFinding, set, preferences, setPreferences}) {
   const [revision, refresh] = React.useReducer(n => n + 1, 0);
   const src = ReportInventory.source(model, set.file);
   const {rows:all, local, error} = useMemo(() => ReportInventory.records(model, src), [model.data, src?.sourceId, revision]);
@@ -381,6 +387,7 @@ function InventoryDataset({model, route, navigate, set, preferences, setPreferen
     {local && <p className="muted">Verified local file. Reloading discards its contents. <button className="shell-link" onClick={() => {
       ReportAssessment.attached(model).delete(src.sourceId); refresh();
     }}>Detach file</button></p>}
+    {!route.focus && set.notice && <set.notice {...{model, openFinding}}/>}
     {route.focus ? <InventoryFocus {...{focus:route.focus, rows, set, navigate}}>
       {focused => <InventoryTable id={set.id} title={set.label} {...{preferences, setPreferences, columns, facets, navigate, src}} {...focused}/>}
     </InventoryFocus> : <InventoryTable key={set.id} id={set.id} title={set.label} {...{preferences, setPreferences, rows, columns, facets, signals, navigate, src}}/>}

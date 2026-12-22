@@ -470,7 +470,7 @@ else {
         ConvertTo-ActivityRow -RecordType 'Forward' -Activity $activityLabels.Forward -Value $value
     }
     $rows = @($rows)
-    $note = 'Forwards in inbox rules are listed only when the audit log shows them being set. The Compromise section reads every current inbox rule.'
+    $note = "Inbox rules count only when the audit log shows them being set in the last $HistoryDays days. The Compromise section reads every current inbox rule."
     Write-ActivityCoverage -Activity Forward -Days $traceDays -Events ($rows | Measure-Object -Property Events -Sum).Sum -Problem $problems.ToArray() -Note $note
     foreach ($row in ($rows | Sort-Object -Property @{ Expression = { [int]$_.Delivered }; Descending = $true }, OutsideParty)) { $results.Add($row) }
 }
