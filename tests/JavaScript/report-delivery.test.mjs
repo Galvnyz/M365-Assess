@@ -256,3 +256,16 @@ test('O08 O09 embedded private data requires both a supported schema and a decla
   data.reportExtras.schemaVersion = '2.0';
   assert.equal(ReportDelivery.boundary(ReportModel.create(data)).blocked,true);
 });
+
+test('Executive brief uses valid brand colors from the page and ignores anything else', () => {
+  const model = ReportModel.create({assessedAt:'2024-02-29'});
+  const plain = ReportDelivery.summary(model);
+  globalThis.document = {documentElement:{}};
+  const page = value => { globalThis.getComputedStyle = () => ({getPropertyValue: () => value}); };
+  try {
+    page(' #0078d4');
+    assert.match(ReportDelivery.summary(model),/border-top:5px solid #0078d4/);
+    page('#0078d4}</style><img src=x>');
+    assert.equal(ReportDelivery.summary(model),plain);
+  } finally { delete globalThis.getComputedStyle; delete globalThis.document; }
+});

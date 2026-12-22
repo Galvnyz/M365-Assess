@@ -58,14 +58,18 @@ const ReportDelivery = (() => {
     const {counts, lanes} = totals;
     const open = BriefPriorities.breakdown(model.open);
     const coverage = ReportModel.unassessedReasons(totals).join(' · ');
+    // A white label report with brand colors carries them into its summary.
+    const page = globalThis.getComputedStyle?.(document.documentElement);
+    const brand = (name, fallback) => /^#[0-9a-f]{6}$/.exec(page?.getPropertyValue(name).trim())?.[0] || fallback;
+    const accent = brand('--brand-accent', '#08605d');
     // Only a validated day, counts, computed rates and fixed copy. Never insert tenant or collector text.
     return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
       '<title>Security assessment summary</title><style>' +
       '@page{margin:16mm}body{font:16px/1.5 system-ui;margin:auto;max-width:46rem;padding:clamp(1rem,4vw,3rem);color:#243b51}' +
-      'main{border-top:5px solid #106b68;padding-top:1rem}h1,h2,b{color:#142e46}h1{font-size:2rem;line-height:1.15;margin:.5rem 0}' +
-      'h2{font-size:1.15rem;margin:1.3rem 0 .25rem}p{margin:.4rem 0}strong{display:block;font-size:1.65rem;color:#08605d}' +
-      'small{font-size:.88rem;font-weight:400;color:#425b70}main>small{letter-spacing:.1em;font-weight:700;color:#08605d}' +
-      'section{margin-top:1rem;padding:1rem;background:#edf6f5;display:grid;gap:1rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr))}' +
+      'main{border-top:5px solid ' + brand('--brand-accent', '#106b68') + ';padding-top:1rem}h1,h2,b{color:#142e46}h1{font-size:2rem;line-height:1.15;margin:.5rem 0}' +
+      'h2{font-size:1.15rem;margin:1.3rem 0 .25rem}p{margin:.4rem 0}strong{display:block;font-size:1.65rem;color:' + accent + '}' +
+      'small{font-size:.88rem;font-weight:400;color:#425b70}main>small{letter-spacing:.1em;font-weight:700;color:' + accent + '}' +
+      'section{margin-top:1rem;padding:1rem;background:' + brand('--brand-soft', '#edf6f5') + ';display:grid;gap:1rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr))}' +
       'ul{list-style:none;margin:0;padding:0}li{padding:.55rem 0;border-bottom:1px solid #d5e0e4}footer{margin-top:1rem}' +
       '@media print{html{font-size:13px}body{font-size:10pt;padding:0;max-width:none}h1{font-size:20pt}h2{margin-top:.8rem}section{border-block:1px solid #98aeb7}li{break-inside:avoid}}</style></head><body><main>' +
       '<small>EXECUTIVE BRIEF · ' + (day ? 'Assessed on <time datetime="' + day + '">' + day + '</time>' : 'Assessment date unavailable') +

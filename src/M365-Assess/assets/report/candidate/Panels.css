@@ -50,6 +50,7 @@ body:has(.shell-dialog[open]) { overflow: hidden }
   .nav-layout > * { flex-shrink: 0 }
   .nav-layout > .brand:has(.company-name) { flex-shrink: 1 }
   .nav-layout :is(nav, .shell-tools) { white-space: nowrap }
+  .nav-layout .shell-dialog { white-space: normal }
   .nav-layout:is([data-fit=tight], [data-fit=compact]) nav { gap: 13px }
   .nav-layout:is([data-fit=tight], [data-fit=compact]) kbd { display: none }
   .nav-layout[data-fit=compact] .guide-link span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
