@@ -92,4 +92,11 @@ test('a run without the section has no page, and the guide says how to add it', 
   assert.equal(doc.querySelector('[href="#value-opportunity"]'), null);
   const guide = await candidate(t, report(), '#guide');
   assert.match(guide.get('.guide-missing').textContent, /Value Opportunity \(needs the Value Opportunity section, included in -Comprehensive\)/);
+
+  // A run from before the page existed has the section's files, so naming the section again would not help.
+  const older = report();
+  older.reportExtras.sources.push({sourceId:'s2', fileName:'41-Feature-Adoption.csv', section:'ValueOpportunity', collector:'Feature Adoption', status:'Complete',
+    availability:'Available', sha256:'b'.repeat(64), rowCount:1, headers:['FeatureId','AdoptionState'], rows:[['conditional-access','Adopted']]});
+  const old = await candidate(t, older, '#guide');
+  assert.match(old.get('.guide-missing').textContent, /Value Opportunity \(needs a new assessment, because this run has no results for it\)/);
 });
