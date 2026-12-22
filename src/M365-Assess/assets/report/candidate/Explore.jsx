@@ -126,16 +126,20 @@ const ExploreColumn = {min:80, max:900, width:key => key === 'finding' ? 330 : 1
 // Drag handle on a header's right edge. While dragging, every visible column is
 // frozen at its rendered width so the edge tracks the pointer exactly; the new
 // widths are saved once on release. Arrow keys resize by 10px, double-click resets.
-function ExploreResizer({field, fields, label, widths, setWidths, commit}) {
+// With auto, a table without widths is laid out by the browser until its first resize.
+function ExploreResizer({field, fields, label, widths, setWidths, commit, auto = false}) {
   const clamp = n => Math.round(Math.min(ExploreColumn.max, Math.max(ExploreColumn.min, n)));
   const current = widths[field] || ExploreColumn.width(field);
+  const rendered = handle => {
+    const row = handle.closest('tr');
+    return Object.fromEntries(fields.map((key,i) => [key, Math.round(row.children[i].getBoundingClientRect().width)]));
+  };
   const start = e => {
     if (e.button !== 0) return;
     e.preventDefault();
     e.stopPropagation();
     const handle = e.currentTarget, x = e.clientX;
-    const row = handle.closest('tr');
-    const frozen = Object.fromEntries(fields.map((key,i) => [key, Math.round(row.children[i].getBoundingClientRect().width)]));
+    const frozen = rendered(handle);
     const from = frozen[field];
     let next = frozen;
     handle.setPointerCapture?.(e.pointerId);
@@ -159,7 +163,8 @@ function ExploreResizer({field, fields, label, widths, setWidths, commit}) {
     const by = {ArrowLeft:-10, ArrowRight:10}[e.key];
     if (!by) return;
     e.preventDefault();
-    commit({...widths,[field]:clamp(current + by)});
+    const base = auto && !widths[field] ? {...widths,...rendered(e.currentTarget)} : widths;
+    commit({...base,[field]:clamp((base[field] || current) + by)});
   };
   const reset = () => { const rest = {...widths}; delete rest[field]; commit(rest); };
   return <span className="ex-resize" role="separator" aria-orientation="vertical" tabIndex="0"
