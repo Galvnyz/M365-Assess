@@ -95,7 +95,7 @@ In the wizard, enter **C** at the section step. One switch turns on:
 | Area | What `-Comprehensive` adds |
 |------|----------------------------|
 | Sections | Every section, including `Compromise`, which `-Section All` leaves out |
-| SharePoint | Permissions on every eligible site (`-SharePointInspectAll`), including files (`-SharePointIncludeFiles`), plus owners and nested groups (`-SharePointResolveAccess`). Site settings are added when the SharePoint Online Management Shell is already loaded and connected |
+| SharePoint | Permissions on every eligible site (`-SharePointInspectAll`), including files (`-SharePointIncludeFiles`) but not items that only inherit (`-SharePointSkipInherited`), plus owners and nested groups (`-SharePointResolveAccess`). Site settings are added when the SharePoint Online Management Shell is already loaded and connected |
 | Outputs | `-AutoBaseline`, `-IncludeTrend`, `-EvidencePackage` and all four `-OscalFramework` exports |
 
 Anything the run can't reach is recorded as a gap and the rest continues. For example, Active Directory needs RSAT.
@@ -106,6 +106,10 @@ Options you pass yourself win, so you can narrow the run:
 # Only the 50 highest-priority sites, folders but not files
 Invoke-M365Assessment -TenantId 'contoso.onmicrosoft.com' -Comprehensive `
     -SharePointInspectSites 50 -SharePointIncludeFiles:$false
+
+# Read every folder and file, also those that only inherit (much slower)
+Invoke-M365Assessment -TenantId 'contoso.onmicrosoft.com' -Comprehensive `
+    -SharePointSkipInherited:$false
 ```
 
 It reads every mailbox and site, so a large tenant can take hours. Interactive sign-in also asks for the extra read permissions that the added sections need. The report, evidence package and SharePoint files contain names and permissions: keep them private, or add `-Redact` for a pseudonymised evidence package.
