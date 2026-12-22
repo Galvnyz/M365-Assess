@@ -418,6 +418,10 @@ function Compare-AssessmentBaseline {
 
     $driftResults = [System.Collections.Generic.List[PSCustomObject]]::new()
 
+    if (-not (Get-Command -Name Update-DecisionDocument -ErrorAction SilentlyContinue)) {
+        . (Join-Path -Path $PSScriptRoot -ChildPath '../Common/AssessmentDecisions.ps1')
+    }
+    $decisionRenames = @(Get-DecisionRename)
     $previousDecisions = @{}
     $currentDecisions = @{}
     $previousDocument = $null
@@ -428,6 +432,8 @@ function Compare-AssessmentBaseline {
         $sidecar = Join-Path -Path $folder -ChildPath '_Assessment-Decisions.json'
         if (Test-Path -LiteralPath $sidecar) {
             $document = Get-Content -LiteralPath $sidecar -Raw | ConvertFrom-Json
+            # A baseline keeps the names and format of the release that saved it.
+            Update-DecisionDocument -Document $document -Renames $decisionRenames
             if ($side -eq 'previous') { $previousDocument = $document } else { $currentDocument = $document }
             foreach ($decision in $document.decisions) {
                 $map["$($decision.checkId)`n$($decision.setting)"] = $decision
@@ -446,9 +452,6 @@ function Compare-AssessmentBaseline {
         try { $previousAsOf = [datetimeoffset]$manifestData.SavedAt } catch { Write-Verbose "Drift: baseline SavedAt is not a date: $_" }
     }
     if (($previousDecisions.Count -or $currentDecisions.Count) -and $null -ne $previousAsOf) {
-        if (-not (Get-Command -Name Add-AssessmentDecisions -ErrorAction SilentlyContinue)) {
-            . (Join-Path -Path $PSScriptRoot -ChildPath '../Common/AssessmentDecisions.ps1')
-        }
         $evaluations = @(
             @{ Rows = $baselineRows; Document = $previousDocument; AsOf = $previousAsOf; States = $previousStates }
             @{ Rows = $currentRows; Document = $currentDocument; AsOf = [datetimeoffset]::UtcNow; States = $currentStates }
@@ -457,7 +460,8 @@ function Compare-AssessmentBaseline {
             if (-not $evaluation.Document) { continue }
             # Copies: Add-AssessmentDecisions adds properties to what it is given.
             $copies = @($evaluation.Rows | ForEach-Object {
-                    [PSCustomObject]@{ CheckId = [string]$_.CheckId; Setting = [string]$_.Setting; Status = [string]$_.Status; CurrentValue = [string]$_.CurrentValue }
+                    $scope = Resolve-DecisionScope -CheckId ([string]$_.CheckId -replace '\.\d+$', '') -Setting ([string]$_.Setting) -Renames $decisionRenames
+                    [PSCustomObject]@{ CheckId = $scope.CheckId; Setting = $scope.Setting; Status = [string]$_.Status; CurrentValue = [string]$_.CurrentValue }
                 })
             try { Add-AssessmentDecisions -Findings $copies -Document $evaluation.Document -AsOf $evaluation.AsOf }
             catch { Write-Verbose "Drift: could not evaluate assessor decisions: $_"; continue }

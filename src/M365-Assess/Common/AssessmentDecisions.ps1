@@ -1,3 +1,81 @@
+# A risk accepted by result must be renewed at least once a year (#1104). Keep in
+# step with ReportModel.renewalLimit in assets/report/candidate/Model.jsx.
+$script:DecisionRenewalDays = 366
+
+function Get-DecisionRename {
+    <#
+    .SYNOPSIS
+        Returns the check and setting names that changed between releases.
+    #>
+    [CmdletBinding()]
+    [OutputType([object[]])]
+    param([string]$Path = (Join-Path -Path $PSScriptRoot -ChildPath '../controls/setting-renames.json'))
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return @() }
+    return @((Get-Content -LiteralPath $Path -Raw | ConvertFrom-Json).renames)
+}
+
+function Resolve-DecisionScope {
+    <#
+    .SYNOPSIS
+        Follows renames from a released check and setting name to today's name.
+    .DESCRIPTION
+        Names are matched exactly, including case. An asterisk stands for text that
+        is filled in at run time, such as a policy name, and is carried over in order.
+    #>
+    [CmdletBinding()]
+    [OutputType([PSCustomObject])]
+    param([Parameter(Mandatory)][AllowEmptyString()][string]$CheckId, [Parameter(Mandatory)][AllowEmptyString()][string]$Setting,
+        [AllowEmptyCollection()][object[]]$Renames = @())
+    # The limit only guards against a loop in the file; names change once or twice.
+    for ($step = 0; $step -lt 20; $step++) {
+        $next = $null
+        foreach ($rename in $Renames) {
+            if ($rename.from.checkId -ne $CheckId) { continue }
+            $pattern = '^' + ([regex]::Escape($rename.from.setting) -replace '\\\*', '(.*)') + '$'
+            $match = [regex]::Match($Setting, $pattern, [System.Text.RegularExpressions.RegexOptions]::Singleline)
+            if (-not $match.Success) { continue }
+            $parts = $rename.to.setting -split '\*'
+            $name = $parts[0]
+            for ($i = 1; $i -lt $parts.Count; $i++) { $name += $match.Groups[$i].Value + $parts[$i] }
+            $next = [PSCustomObject]@{ CheckId = [string]$rename.to.checkId; Setting = $name }
+            break
+        }
+        if (-not $next -or ($next.CheckId -ceq $CheckId -and $next.Setting -ceq $Setting)) { break }
+        $CheckId = $next.CheckId
+        $Setting = $next.Setting
+    }
+    return [PSCustomObject]@{ CheckId = $CheckId; Setting = $Setting }
+}
+
+function Update-DecisionDocument {
+    <#
+    .SYNOPSIS
+        Brings a decisions document to the current format and check names.
+    .DESCRIPTION
+        Follows renamed checks and settings, so a decision survives a wording change,
+        and writes the match rule that version 1.0 files left implicit. When a
+        decision already exists under the new name, the older one is left alone and
+        shows as unmatched instead of colliding with it.
+    #>
+    [CmdletBinding(SupportsShouldProcess = $false)]
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'Edits the object it is given and nothing else.')]
+    param([Parameter(Mandatory)][object]$Document, [object[]]$Renames = (Get-DecisionRename))
+    $Document.schemaVersion = '1.1'
+    $taken = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    foreach ($decision in $Document.decisions) { [void]$taken.Add("$($decision.checkId)`n$($decision.setting)") }
+    foreach ($decision in $Document.decisions) {
+        if ($decision.type -eq 'AcceptedRisk' -and -not $decision.match) {
+            $decision | Add-Member -NotePropertyName match -NotePropertyValue 'ExactValue' -Force
+        }
+        $scope = Resolve-DecisionScope -CheckId $decision.checkId -Setting $decision.setting -Renames $Renames
+        if ($scope.CheckId -ceq $decision.checkId -and $scope.Setting -ceq $decision.setting) { continue }
+        if (-not $taken.Add("$($scope.CheckId)`n$($scope.Setting)")) { continue }
+        Write-Verbose "Decision for $($decision.checkId) '$($decision.setting)' now follows $($scope.CheckId) '$($scope.Setting)'."
+        $decision.checkId = $scope.CheckId
+        $decision.setting = $scope.Setting
+    }
+}
+
 function Import-AssessmentDecisions {
     <#
     .SYNOPSIS
@@ -13,6 +91,12 @@ function Import-AssessmentDecisions {
     if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { throw "Assessment decisions file not found: $Path" }
     $json = Get-Content -LiteralPath $Path -Raw -ErrorAction Stop
     $schema = Join-Path -Path $PSScriptRoot -ChildPath '../schemas/assessment-decisions.schema.json'
+    # Version 1.1 only adds optional fields, so check a 1.0 file against it too.
+    $older = ConvertFrom-Json -InputObject $json -DateKind String
+    if ($older.schemaVersion -ceq '1.0') {
+        $older.schemaVersion = '1.1'
+        $json = ConvertTo-Json -InputObject $older -Depth 10
+    }
     if (-not (Test-Json -Json $json -SchemaFile $schema -ErrorAction Stop)) { throw 'Invalid assessment decisions.' }
     $document = ConvertFrom-Json -InputObject $json
     if (-not $SkipTenantCheck) {
@@ -26,7 +110,12 @@ function Import-AssessmentDecisions {
         foreach ($field in @('setting', 'justification', 'approvedBy', 'evidence')) {
             if ([string]::IsNullOrWhiteSpace($decision.$field)) { throw "Decision $field must not be blank." }
         }
+        if ($decision.match -eq 'SameResult' -and
+            ([datetimeoffset]$decision.expiresAt - [datetimeoffset]$decision.approvedAt).TotalDays -gt $script:DecisionRenewalDays) {
+            throw "A risk accepted by result must be renewed within 12 months: $($decision.checkId) $($decision.setting)."
+        }
     }
+    Update-DecisionDocument -Document $document
     return $document
 }
 
@@ -74,7 +163,9 @@ function Add-AssessmentDecisions {
         Adds decision metadata; Status and CurrentValue always remain observations.
     .DESCRIPTION
         Matches a base check and exact setting, never a mutable sub-number alone.
-        Accepted risks must match the original observed value. Attestations apply
+        Accepted risks must match the original observed value, unless the assessor
+        accepted the risk by result (match SameResult): then the value may change
+        while the status is no worse than the one accepted. Attestations apply
         only to Review findings. Expired, future, ambiguous and changed evidence
         decisions stay visible but cannot remove findings from actionable work.
     #>
@@ -93,7 +184,11 @@ function Add-AssessmentDecisions {
             elseif ([datetimeoffset]$source.expiresAt -le $AsOf) { $state = 'Expired' }
             elseif ([datetimeoffset]$source.approvedAt -gt $AsOf) { $state = 'Future' }
             elseif ($source.type -eq 'ManualAttestation' -and $finding.Status -ne 'Review') { $state = 'Ineligible' }
-            elseif ($source.type -eq 'AcceptedRisk' -and ($finding.Status -notin @('Fail', 'Warning') -or [string]$finding.CurrentValue -cne $source.observedValue)) { $state = 'EvidenceChanged' }
+            elseif ($source.type -eq 'AcceptedRisk') {
+                $holds = if ($source.match -eq 'SameResult') { $finding.Status -eq 'Warning' -or $finding.Status -eq $source.observedStatus }
+                else { [string]$finding.CurrentValue -ceq $source.observedValue }
+                if ($finding.Status -notin @('Fail', 'Warning') -or -not $holds) { $state = 'EvidenceChanged' }
+            }
             $decision = $source | Select-Object *
             $decision | Add-Member -NotePropertyName state -NotePropertyValue $state -Force
         }

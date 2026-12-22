@@ -1,6 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "title": "M365-Assess assessor decisions 1.0",
+  "title": "M365-Assess assessor decisions 1.1",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -10,7 +10,7 @@
   ],
   "properties": {
     "schemaVersion": {
-      "const": "1.0"
+      "const": "1.1"
     },
     "tenantId": {
       "type": "string",
@@ -69,6 +69,39 @@
           },
           "observedValue": {
             "type": "string"
+          },
+          "match": {
+            "description": "When an accepted risk still applies. ExactValue: the observed value is unchanged (default). SameResult: the status is no worse than observedStatus.",
+            "enum": [
+              "ExactValue",
+              "SameResult"
+            ]
+          },
+          "observedStatus": {
+            "enum": [
+              "Fail",
+              "Warning"
+            ]
+          }
+        },
+        "if": {
+          "required": [
+            "match"
+          ],
+          "properties": {
+            "match": {
+              "const": "SameResult"
+            }
+          }
+        },
+        "then": {
+          "required": [
+            "observedStatus"
+          ],
+          "properties": {
+            "type": {
+              "const": "AcceptedRisk"
+            }
           }
         }
       }

@@ -6,6 +6,13 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ### Added
 
+- **Accept a risk by result, not only by exact value.** An accepted risk used to come
+  back whenever its value changed, even by one domain. When you record one, you can now
+  keep it accepted while the result does not get worse. Such a risk must be renewed
+  within 12 months, and the finding shows the value from then next to the value now.
+  Exact matching stays the default. The decisions file is now version 1.1; 1.0 files
+  still work, but earlier releases cannot read a 1.1 file.
+
 - **Accepted risks and attestations are labelled on the finding.** The Findings page
   shows **Accepted risk** or **Attested** next to the status, and says why when a
   decision has expired or the result has changed since. The finding panel, the
@@ -158,6 +165,11 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
   checks**.
 
 ### Fixed
+
+- **Renaming a check no longer drops its accepted risks and attestations.** Decisions
+  match on the check's name, so a wording change in a release silently orphaned them.
+  They now follow renames, including the self-service password reset check that
+  changed its ID in 3.0.0.
 
 - **A findings PDF you can read.** Printing the findings listed every framework code
   for every check, so 111 checks took 455 pages. Open checks now print in full, by

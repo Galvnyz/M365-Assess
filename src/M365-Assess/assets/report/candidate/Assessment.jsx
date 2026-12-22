@@ -668,7 +668,8 @@ function AssessmentDecisions({model,navigate,openFinding,sections}) {
         return <details key={i}>
           <summary><span>{d.setting}<small>{d.checkId} · {ReportModel.decisionNames(d)[0]}</small></span><span>{ReportModel.decisionNames(d)[1]}</span></summary>
           <AssessmentFields values={{approvedBy:d.approvedBy, approvedAt:d.approvedAt, expiresAt:d.expiresAt,
-            justification:d.justification, evidence:d.evidence, observedValue:d.observedValue}}/>
+            justification:d.justification, evidence:d.evidence, observedValue:d.observedValue,
+            ...(d.type === 'AcceptedRisk' ? {acceptedWhile:ReportModel.decisionRule(d)} : {})}}/>
           {linked.length === 1 && <button className="shell-link" onClick={() =>
             openFinding(linked[0].instanceId,'finding',[linked[0].instanceId])}>View original finding</button>}
         </details>;

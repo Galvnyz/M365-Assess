@@ -230,6 +230,11 @@ kbd { background: var(--soft); padding: 2px 5px; border-radius: 4px; font-size: 
 .plan-display input { flex-shrink:0 }
 .plan-form label { display:grid; gap:5px; font-size:.9rem; font-weight:600 }
 .plan-form label > * { width:100%; font-weight:400 }
+.plan-form fieldset { border:1px solid var(--line); border-radius:.5rem; padding:.6rem .8rem; display:grid; gap:.6rem; min-width:0 }
+.plan-form legend { font-size:.9rem; font-weight:600; padding-inline:.3rem }
+.plan-form fieldset label { display:flex; gap:.6rem; align-items:baseline }
+.plan-form fieldset input { width:auto }
+.plan-form fieldset small { display:block; color:var(--muted) }
 .plan-form [role=alert] { color:var(--bad) }
 @media (min-width: 52em) {
   .work-plan > .plan-groups .plan-group { display:grid; grid-template-columns:minmax(0,1fr) minmax(16rem,32%); align-items:center }
