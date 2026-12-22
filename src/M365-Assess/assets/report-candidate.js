@@ -3546,6 +3546,8 @@ function BriefChecks({
     size: 15
   })));
 }
+
+// Without an index the row carries no rank number.
 function BriefPriority({
   id,
   group,
@@ -3571,7 +3573,7 @@ function BriefPriority({
     className: "brief-priority"
   }, /*#__PURE__*/React.createElement("b", {
     className: "brief-rank"
-  }, String(index + 1).padStart(2, '0')), /*#__PURE__*/React.createElement("span", {
+  }, index === undefined ? '' : String(index + 1).padStart(2, '0')), /*#__PURE__*/React.createElement("span", {
     className: "brief-name"
   }, /*#__PURE__*/React.createElement("strong", null, label), /*#__PURE__*/React.createElement("small", null, /*#__PURE__*/React.createElement("b", {
     "data-severity": level
@@ -3623,7 +3625,8 @@ function BriefPriority({
 
 // Exposures and flagged indicators have no other home on the Briefing, and email
 // checks can come from a later lane. Keep the ones that rank below the list one
-// click away.
+// click away. They are a selection of the full ranking, so numbering them would
+// show gaps.
 function BriefMore({
   groups,
   order,
@@ -3633,17 +3636,13 @@ function BriefMore({
 }) {
   const [expanded, setExpanded] = useState(false);
   if (!groups.length) return null;
-  return /*#__PURE__*/React.createElement(React.Fragment, null, expanded && groups.map(group => {
-    const index = order.indexOf(group);
-    return /*#__PURE__*/React.createElement(BriefPriority, {
-      key: group.key,
-      group,
-      index,
-      openFinding,
-      navigate,
-      next: after[index]
-    });
-  }), /*#__PURE__*/React.createElement("div", {
+  return /*#__PURE__*/React.createElement(React.Fragment, null, expanded && groups.map(group => /*#__PURE__*/React.createElement(BriefPriority, {
+    key: group.key,
+    group,
+    openFinding,
+    navigate,
+    next: after[order.indexOf(group)]
+  })), /*#__PURE__*/React.createElement("div", {
     className: "brief-critical"
   }, /*#__PURE__*/React.createElement("button", {
     className: "shell-link",
