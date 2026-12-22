@@ -61,8 +61,9 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
   severity, in place of a red compromise banner and a separate exposures section.
   Compromise results are described as potential signs to confirm. The list shows
   three groups, or up to five when more than three are critical, and **Also found**
-  opens anything among them that ranked lower. Email authentication no longer has
-  a reserved second or third place and ranks by severity too.
+  opens exposures, email authentication and potential signs that ranked lower.
+  Email authentication no longer has a reserved second or third place and ranks
+  by severity too.
 
 ### Fixed
 
