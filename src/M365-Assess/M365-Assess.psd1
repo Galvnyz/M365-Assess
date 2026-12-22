@@ -51,6 +51,7 @@
         'Get-M365ConnectionProfile'
         'Compare-M365Baseline'
         'Export-M365Remediation'
+        'Export-M365RedactedReport'
         'Export-M365AssessmentOscal'
     )
     CmdletsToExport   = @()
@@ -131,6 +132,7 @@
         'Common\Export-EvidencePackage.ps1'
         'Common\Complete-AssessmentArtifacts.ps1'
         'Common\Export-M365Remediation.ps1'
+        'Common\Export-M365RedactedReport.ps1'
         'Common\Get-RedactionRules.ps1'
         'Common\Export-FrameworkCatalog.ps1'
         'Common\Build-ValueOpportunityHtml.ps1'

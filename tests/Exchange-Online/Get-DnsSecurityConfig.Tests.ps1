@@ -640,8 +640,10 @@ Describe 'Get-DnsSecurityConfig - only non-sending domains (#1050)' {
         function global:Update-CheckProgress { param($CheckId, $Setting, $Status) }
         function Get-AcceptedDomain { }
         function Resolve-DnsRecord { }
+        function Test-DnsZoneAvailable { }
         function Get-DkimSigningConfig { }
 
+        Mock Test-DnsZoneAvailable { return $true }  # never ask real DNS about a made-up domain
         Mock Get-AcceptedDomain {
             return @([PSCustomObject]@{ DomainName = 'parked.com'; DomainType = 'Authoritative' })
         }
@@ -672,9 +674,11 @@ Describe 'Get-DnsSecurityConfig - SPF enforcement (DNS-SPF-002)' {
         function global:Update-CheckProgress { param($CheckId, $Setting, $Status) }
         function Get-AcceptedDomain { }
         function Resolve-DnsRecord { }
+        function Test-DnsZoneAvailable { }
         function Get-DkimSigningConfig { }
 
         $script:spfDomains = @('soft-dmarc.com', 'soft-nodmarc.com', 'plusall.com', 'noall.com', 'twice.com', 'toomany.com', 'redirect.com', 'question.com')
+        Mock Test-DnsZoneAvailable { return $true }  # never ask real DNS about a made-up domain
         Mock Get-AcceptedDomain {
             return @($script:spfDomains | ForEach-Object { [PSCustomObject]@{ DomainName = $_; DomainType = 'Authoritative' } })
         }
@@ -747,8 +751,10 @@ Describe 'Get-DnsSecurityConfig - SPF soft fail without DMARC enforcement' {
         function global:Update-CheckProgress { param($CheckId, $Setting, $Status) }
         function Get-AcceptedDomain { }
         function Resolve-DnsRecord { }
+        function Test-DnsZoneAvailable { }
         function Get-DkimSigningConfig { }
 
+        Mock Test-DnsZoneAvailable { return $true }  # never ask real DNS about a made-up domain
         Mock Get-AcceptedDomain { return @([PSCustomObject]@{ DomainName = 'soft.com'; DomainType = 'Authoritative' }) }
         Mock Resolve-DnsRecord {
             param($Name, $Type)
@@ -781,8 +787,10 @@ Describe 'Get-DnsSecurityConfig - SPF enforcement with no SPF records' {
         function global:Update-CheckProgress { param($CheckId, $Setting, $Status) }
         function Get-AcceptedDomain { }
         function Resolve-DnsRecord { }
+        function Test-DnsZoneAvailable { }
         function Get-DkimSigningConfig { }
 
+        Mock Test-DnsZoneAvailable { return $true }  # never ask real DNS about a made-up domain
         Mock Get-AcceptedDomain { return @([PSCustomObject]@{ DomainName = 'bare.com'; DomainType = 'Authoritative' }) }
         Mock Resolve-DnsRecord { return $null }
         Mock Get-DkimSigningConfig { return @() }
@@ -807,9 +815,11 @@ Describe 'Get-DnsSecurityConfig - MTA-STS (DNS-MTASTS-001)' {
         function global:Update-CheckProgress { param($CheckId, $Setting, $Status) }
         function Get-AcceptedDomain { }
         function Resolve-DnsRecord { }
+        function Test-DnsZoneAvailable { }
         function Get-DkimSigningConfig { }
 
         $script:stsDomains = @('enforced.com', 'testing.com', 'wrongmx.com', 'unreachable.com', 'nonemode.com', 'parked.com')
+        Mock Test-DnsZoneAvailable { return $true }  # never ask real DNS about a made-up domain
         Mock Get-AcceptedDomain {
             return @($script:stsDomains | ForEach-Object { [PSCustomObject]@{ DomainName = $_; DomainType = 'Authoritative' } })
         }
@@ -878,8 +888,10 @@ Describe 'Get-DnsSecurityConfig - MTA-STS enforced everywhere' {
         function global:Update-CheckProgress { param($CheckId, $Setting, $Status) }
         function Get-AcceptedDomain { }
         function Resolve-DnsRecord { }
+        function Test-DnsZoneAvailable { }
         function Get-DkimSigningConfig { }
 
+        Mock Test-DnsZoneAvailable { return $true }  # never ask real DNS about a made-up domain
         Mock Get-AcceptedDomain { return @([PSCustomObject]@{ DomainName = 'secure.com'; DomainType = 'Authoritative' }) }
         Mock Resolve-DnsRecord {
             param($Name, $Type)
@@ -976,7 +988,9 @@ Describe 'Get-DnsSecurityConfig - no Exchange Online plan (#1246)' {
         function global:Update-CheckProgress { param($CheckId, $Setting, $Status) }
         function Get-AcceptedDomain { }
         function Resolve-DnsRecord { }
+        function Test-DnsZoneAvailable { }
         function Get-DkimSigningConfig { }
+        Mock Test-DnsZoneAvailable { return $true }  # never ask real DNS about a made-up domain
         Mock Resolve-DnsRecord { return $null }
         Mock Get-DkimSigningConfig { throw 'should not be called' }
 

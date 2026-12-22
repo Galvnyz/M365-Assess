@@ -606,8 +606,9 @@ function AssessmentRun({model,navigate}) {
 }
 
 function AssessmentPage(props) {
-  const views = {
-    tenant:['Tenant overview',AssessmentTenant], collection:['Collection',AssessmentCollection],
+  const tenant = {tenant:['Tenant overview',AssessmentTenant], collection:['Collection',AssessmentCollection]};
+  const views = props.model.data.redacted ? tenant : {
+    ...tenant,
     sources:['Source tables',AssessmentSources], permissions:['Permissions',AssessmentPermissions],
     decisions:['Decisions',AssessmentDecisions], run:['Run details',AssessmentRun],
   };

@@ -165,6 +165,10 @@ jobs:
         shell: bash
         run: npm run test:print
 
+      - name: Redacted report copy
+        shell: bash
+        run: npm run test:redacted -- --browser chromium
+
       - name: Offline release fixture validation
         shell: pwsh
         run: ./scripts/Test-ReleaseValidation.ps1 -BuildPublicSample

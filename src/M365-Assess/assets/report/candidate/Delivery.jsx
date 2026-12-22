@@ -262,6 +262,7 @@ function ExportPanel(props) {
         <ExportRow icon="browser" title="Full report to share" tag={tag(contents())}
           actions={button('Full report to share','HTML',() => saveCopy(true),blocked)}>
           <p>This interactive report with your decisions, timing and hidden items. Owners, tickets, notes, account reviews and SharePoint tasks are left out.</p>
+          {!model.data.redacted && <p>For people outside your organization, make a copy without names, values and records: run <code>Export-M365RedactedReport</code> in PowerShell.</p>}
           {hidden > 0 && <p>{hidden === 1 ? '1 hidden finding stays' : count(hidden) + ' hidden findings stay'} in the file, where a reader could recover {hidden === 1 ? 'it' : 'them'}.</p>}
         </ExportRow>
       </ul>

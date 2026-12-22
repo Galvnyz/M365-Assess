@@ -72,6 +72,16 @@ function ReportHeader(props) {
   </header>;
 }
 
+// Written by Export-M365RedactedReport. Counts here can differ from the original report,
+// so the reason stands on every page and on paper.
+function RedactionNotice({names, decisions}) {
+  return <p className="copy-label" role="note">
+    Names of the organization, accounts, groups, apps and domains are left out of this copy, as are source records, notes and history. Values that could name one show as Withheld.
+    {names > 0 && ' ' + names + (names === 1 ? ' check shows' : ' checks show') + ' a general name for the same reason.'}
+    {decisions > 0 && ' ' + decisions + (decisions === 1 ? ' check had an accepted risk or attestation and counts' : ' checks had an accepted risk or attestation and count') + ' as open here.'}
+  </p>;
+}
+
 function ReportApp() {
   const work = useReportWork();
   const {model} = work;
@@ -151,7 +161,7 @@ function ReportApp() {
             {partial}<span className="sr"> · Review sections</span>
           </button>}
           {!boundary.blocked && <span className="report-sensitivity">
-            <ShellIcon name="lock" size={14}/>Contains sensitive assessment data
+            <ShellIcon name="lock" size={14}/>{model.data.redacted ? 'Redacted copy' : 'Contains sensitive assessment data'}
           </span>}
           {scope?.quickScan && <strong className="quick-scan">Quick Scan · Critical and high severity only</strong>}
         </div>
@@ -162,6 +172,7 @@ function ReportApp() {
         </div>
       </div>
       {boundary.blocked && <div className="private-warning" role="alert">Unverified private content detected. Do not distribute this report. Embedded sources and file copies are disabled.</div>}
+      {model.data.redacted && <RedactionNotice {...model.data.redacted}/>}
       {window.REPORT_OVERRIDES?.copyKind && <div className="copy-label">
         {window.REPORT_OVERRIDES.copyKind === 'working' ? 'Working copy' : 'Shared copy'} · Hashes refer to the original assessment.</div>}
       {work.warning && <p className="shell-warning" role="alert">{work.warning}</p>}

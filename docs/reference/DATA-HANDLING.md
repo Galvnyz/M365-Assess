@@ -98,13 +98,14 @@ For internal team review:
 
 ## Redaction
 
-Two redaction surfaces exist or are planned:
+What each output holds, and how to share it:
 
 - **Full HTML** includes approved collector records and available source exports by default. This applies to every copy saved from **Export** except the **Executive summary**. Restrict file access accordingly.
 - **Lightweight HTML** keeps raw tables and companion files separate. The report still contains findings and evidence that can identify the tenant. White label affects branding only.
-- **Evidence packages** support separate [pattern-based redaction](../user/EVIDENCE-PACKAGE.md). Review the contents before sharing. A dedicated redacted HTML export is tracked in [#1201](https://github.com/Galvnyz/M365-Assess/issues/1201).
+- **Evidence packages** support separate [pattern-based redaction](../user/EVIDENCE-PACKAGE.md). Review the contents before sharing.
+- **Redacted copy of the HTML report:** `Export-M365RedactedReport` builds a new report from standard text and numbers only. See [Share a redacted report](../user/REDACTED-REPORT.md). Read it before sharing: it still shows which checks failed.
 
-For ad-hoc redaction today, the simplest path is:
+To redact a CSV file by hand, the simplest path is:
 
 ```powershell
 # Replace all UPNs with placeholders in a CSV

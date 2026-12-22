@@ -33,9 +33,10 @@ function reportSections(model) {
     briefing: true,
     actions: findings.length || decisions.length,
     explore: findings.length,
-    'conditional-access': policies.length || (Array.isArray(data.ca) && data.ca.length) ||
+    // A redacted copy has no policies. Zero records would read as a result.
+    'conditional-access': !data.redacted && (policies.length || (Array.isArray(data.ca) && data.ca.length) ||
       (usable(src) && src.canAttach && !src.embedded && src.headers.includes('PolicyDetails')) ||
-      recordedZeroPolicies(model, src),
+      recordedZeroPolicies(model, src)),
     sharepoint: spo.length,
     inventory: inventory.length,
     compliance: findings.some(row => ReportCompliance.memberships(row).length),
