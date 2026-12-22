@@ -234,6 +234,11 @@
     the list of valid ids. When omitted, the report defaults to the newest CIS
     Microsoft 365 benchmark present (cis-m365-v7, else cis-m365-v6). Viewers
     can still switch frameworks inside the report.
+.PARAMETER Sequential
+    Collect one item at a time. App registration runs (certificate thumbprint,
+    certificate file or client secret) otherwise collect in parallel, using up to
+    six extra sessions with the same credentials. Other sign-in methods always
+    collect one at a time. Results are the same either way.
 .PARAMETER PreflightOnly
     Connect to selected services and verify access without running collectors.
     Returns a status, service results, issues and a Preflight_* folder with
@@ -427,6 +432,9 @@ param(
     [switch]$Comprehensive,
 
     [Parameter()]
+    [switch]$Sequential,
+
+    [Parameter()]
     [switch]$DryRun,
 
     [Parameter()]
@@ -592,6 +600,7 @@ $gateResult = $null
 $gateRunRecord = $null
 $gateNotApplicable = $false
 $assessmentFolder = $null
+$parallel = $null
 try {
 
 # A regression gate or a drift alert needs a previous run to compare against.
@@ -1342,6 +1351,113 @@ if ($reviewEnabled -and $SkipConnection) {
     }
 }
 
+# Parameters for one collector. Shared by the collector loop and the parallel
+# plan, so a worker gets exactly what a sequential run would pass.
+$getCollectorParams = {
+    param([hashtable]$collector, [string]$sectionName)
+    $collectorParams = @{}
+    if ($collector.ContainsKey('Params')) {
+        $collectorParams = $collector.Params.Clone()
+    }
+
+    if ($SharePointReview -and $collector.Name -eq '31-SharePoint-Inventory') {
+        # Keep Graph's download progress out of the assessment display.
+        $collectorParams.ProgressAction = 'SilentlyContinue'
+        if ('Inventory' -notin $Section) { $collectorParams.SkipDriveLookup = $true }
+        if ($discoverSelection) { $collectorParams.DiscoverSites = $true }
+        if ($SharePointInspectAll) { $collectorParams.MaxPages = 1000 }
+    }
+
+    # Reuse audit evidence collected before the Exchange-to-Purview transition.
+    if ($collector.Name -in '19b-Compliance-Security-Config', '33-SOC2-Security-Controls' -and $assessmentEvidence.ContainsKey('ExchangeAudit')) {
+        $collectorParams['AuditConfigEvidence'] = $assessmentEvidence.ExchangeAudit
+    }
+
+    # Compromise collectors read directory audit history for the requested window.
+    if ($sectionName -eq 'Compromise') {
+        $collectorParams['LookbackDays'] = $CompromiseLookbackDays
+    }
+
+    # Value Opportunity collectors need project root + assessment folder paths
+    if ($collector.ContainsKey('PassProjectContext') -and $collector.PassProjectContext) {
+        $collectorParams['ProjectRoot'] = $projectRoot
+        $collectorParams['AssessmentFolder'] = $assessmentFolder
+    }
+
+    if ($collector.Name -eq '41-Feature-Adoption') {
+        $collectorParams['SignalFiles'] = @($summaryResults | Where-Object {
+            $_.Status -in 'Complete', 'Partial' -and $_.Items -gt 0 -and $_.FileName
+        } | ForEach-Object FileName)
+    }
+
+    # Collectors that get their own token for a non-Graph API (#1095)
+    if ($collector.ContainsKey('PassAuthContext') -and $collector.PassAuthContext) {
+        if ($TenantId)              { $collectorParams['TenantId'] = $TenantId }
+        if ($ClientId)              { $collectorParams['ClientId'] = $ClientId }
+        if ($CertificateThumbprint) { $collectorParams['CertificateThumbprint'] = $CertificateThumbprint }
+        if ($ClientSecret)          { $collectorParams['ClientSecret'] = $ClientSecret }
+        if ($M365Environment)       { $collectorParams['M365Environment'] = $M365Environment }
+    }
+
+    # Special handling for Secure Score (two outputs)
+    if ($collector.ContainsKey('HasSecondary') -and $collector.HasSecondary) {
+        $secondaryCsvPath = Join-Path -Path $assessmentFolder -ChildPath "$($collector.SecondaryName).csv"
+        $collectorParams['ImprovementActionsPath'] = $secondaryCsvPath
+    }
+    return $collectorParams
+}
+
+# ------------------------------------------------------------------
+# App registration runs: start parallel workers. They need no sign-in prompt,
+# so several sessions can collect at once. Everything below still runs in
+# section order; see Orchestrator/ParallelCollection.ps1.
+# ------------------------------------------------------------------
+$canRunParallel = $ClientId -and ($CertificateThumbprint -or $CertificatePath -or $ClientSecret) -and -not $SkipConnection
+if ($canRunParallel -and -not $Sequential) {
+    $planArgs = @{ Section = $Section; CollectorMap = $collectorMap; SectionServiceMap = $sectionServiceMap; SkipPurview = $SkipPurview }
+    $plan = @(Get-ParallelCollectorPlan @planArgs)
+    if ((Get-ParallelWorkerCount -Plan $plan).Values -gt 0) {
+        # Sign in here first: the workers need the same access, and the licenses
+        # decide which collectors run at all.
+        $graphSection = $Section | Where-Object { $_ -in $plan.Section } | Select-Object -First 1
+        Connect-RequiredService -Services @('Graph') -SectionName $graphSection
+        $assessmentFolder = $script:assessmentFolder
+        $exchangeSections = @($plan | Where-Object { $_.Service -eq 'ExchangeOnline' }).Section
+        if ($exchangeSections -and $plan.Service -contains 'Purview' -and $connectedServices.Contains('Graph')) {
+            # The Purview collectors score audit evidence that only Exchange holds.
+            $exchangeSection = $Section | Where-Object { $_ -in $exchangeSections } | Select-Object -First 1
+            Connect-RequiredService -Services @('ExchangeOnline') -SectionName $exchangeSection
+            $assessmentFolder = $script:assessmentFolder
+            if ($connectedServices.Contains('ExchangeOnline')) { Save-ExchangeAuditEvidence -SectionName $exchangeSection }
+        }
+
+        if ($connectedServices.Contains('Graph')) {
+            $plan = @(Get-ParallelCollectorPlan @planArgs -TenantLicenses $script:tenantLicenses -FailedServices @($failedServices))
+            foreach ($job in $plan) {
+                $job | Add-Member -NotePropertyName Parameters -NotePropertyValue (& $getCollectorParams $job.Collector $job.Section)
+            }
+            $workerCount = Get-ParallelWorkerCount -Plan $plan
+            $workerConnection = @{ TenantId = $TenantId; ClientId = $ClientId; M365Environment = $M365Environment }
+            if ($CertificateThumbprint) { $workerConnection.CertificateThumbprint = $CertificateThumbprint }
+            if ($CertificatePath) { $workerConnection.CertificatePath = (Resolve-Path -LiteralPath $CertificatePath).ProviderPath }
+            if ($CertificatePassword) { $workerConnection.CertificatePassword = $CertificatePassword }
+            if ($ClientSecret) { $workerConnection.ClientSecret = $ClientSecret }
+            if ($workerCount.Values -gt 0) {
+                try {
+                    $parallel = Start-ParallelCollection -Plan $plan -WorkerCount $workerCount -ProjectRoot $projectRoot -Connection $workerConnection -SectionModuleMap $sectionModuleMap
+                    $sessions = @($workerCount.GetEnumerator() | Where-Object { $_.Value } | ForEach-Object { "$($_.Key) $($_.Value)" }) -join ', '
+                    Write-Host "    Collecting in parallel with $($parallel.Workers.Count) extra sessions ($sessions)" -ForegroundColor Gray
+                    Write-AssessmentLog -Level INFO -Message "Parallel collection: $($plan.Count) collectors, $($parallel.Workers.Count) extra sessions ($sessions). Use -Sequential to turn this off."
+                }
+                catch {
+                    $parallel = $null
+                    Write-AssessmentLog -Level WARN -Message "Parallel collection could not start. Collecting one at a time. $($_.Exception.Message)"
+                }
+            }
+        }
+    }
+}
+
 foreach ($sectionName in $Section) {
     # Finish the deferred email checks before the final section scores adoption.
     if ($sectionName -eq 'ValueOpportunity' -and $script:runDnsAuthentication) {
@@ -1500,6 +1616,7 @@ foreach ($sectionName in $Section) {
         $status = 'Failed'
         $itemCount = 0
         $errorMessage = ''
+        $parallelOutput = $null
 
         # A workload with no active service plan is not run: its checks are
         # NotLicensed and the collector is Complete, with no issue entry (#1246).
@@ -1539,56 +1656,7 @@ foreach ($sectionName in $Section) {
                 throw "Script not found: $scriptPath"
             }
 
-            # Build parameters for the collector
-            $collectorParams = @{}
-            if ($collector.ContainsKey('Params')) {
-                $collectorParams = $collector.Params.Clone()
-            }
-
-            if ($SharePointReview -and $collector.Name -eq '31-SharePoint-Inventory') {
-                # Keep Graph's download progress out of the assessment display.
-                $collectorParams.ProgressAction = 'SilentlyContinue'
-                if ('Inventory' -notin $Section) { $collectorParams.SkipDriveLookup = $true }
-                if ($discoverSelection) { $collectorParams.DiscoverSites = $true }
-                if ($SharePointInspectAll) { $collectorParams.MaxPages = 1000 }
-            }
-
-            # Reuse audit evidence collected before the Exchange-to-Purview transition.
-            if ($collector.Name -in '19b-Compliance-Security-Config', '33-SOC2-Security-Controls' -and $assessmentEvidence.ContainsKey('ExchangeAudit')) {
-                $collectorParams['AuditConfigEvidence'] = $assessmentEvidence.ExchangeAudit
-            }
-
-            # Compromise collectors read directory audit history for the requested window.
-            if ($sectionName -eq 'Compromise') {
-                $collectorParams['LookbackDays'] = $CompromiseLookbackDays
-            }
-
-            # Value Opportunity collectors need project root + assessment folder paths
-            if ($collector.ContainsKey('PassProjectContext') -and $collector.PassProjectContext) {
-                $collectorParams['ProjectRoot'] = $projectRoot
-                $collectorParams['AssessmentFolder'] = $assessmentFolder
-            }
-
-            if ($collector.Name -eq '41-Feature-Adoption') {
-                $collectorParams['SignalFiles'] = @($summaryResults | Where-Object {
-                    $_.Status -in 'Complete', 'Partial' -and $_.Items -gt 0 -and $_.FileName
-                } | ForEach-Object FileName)
-            }
-
-            # Collectors that get their own token for a non-Graph API (#1095)
-            if ($collector.ContainsKey('PassAuthContext') -and $collector.PassAuthContext) {
-                if ($TenantId)              { $collectorParams['TenantId'] = $TenantId }
-                if ($ClientId)              { $collectorParams['ClientId'] = $ClientId }
-                if ($CertificateThumbprint) { $collectorParams['CertificateThumbprint'] = $CertificateThumbprint }
-                if ($ClientSecret)          { $collectorParams['ClientSecret'] = $ClientSecret }
-                if ($M365Environment)       { $collectorParams['M365Environment'] = $M365Environment }
-            }
-
-            # Special handling for Secure Score (two outputs)
-            if ($collector.ContainsKey('HasSecondary') -and $collector.HasSecondary) {
-                $secondaryCsvPath = Join-Path -Path $assessmentFolder -ChildPath "$($collector.SecondaryName).csv"
-                $collectorParams['ImprovementActionsPath'] = $secondaryCsvPath
-            }
+            $collectorParams = & $getCollectorParams $collector $sectionName
 
             # Child-process collectors (e.g., PowerBI) run in an isolated pwsh
             # process to avoid .NET assembly version conflicts.  The PowerBI module
@@ -1741,9 +1809,24 @@ foreach ($sectionName in $Section) {
             # Suppress error stream (2>$null) to prevent Graph SDK cmdlets from
             # dumping raw API errors to console; terminating errors still propagate
             # to the catch block below via the exception mechanism.
-            $rawOutput = & $scriptPath @collectorParams 3>&1 2>$null
-            $capturedWarnings = @($rawOutput | Where-Object { $_ -is [System.Management.Automation.WarningRecord] })
-            $results = @($rawOutput | Where-Object { $null -ne $_ -and $_ -isnot [System.Management.Automation.WarningRecord] })
+            if ($parallel) {
+                $parallelOutput = Receive-ParallelCollectorOutput -State $parallel -Name $collector.Name -Label $collector.Label -Parameter $collectorParams
+            }
+            if ($parallelOutput) {
+                if (Get-Command -Name Update-CheckProgress -ErrorAction SilentlyContinue) {
+                    foreach ($check in $parallelOutput.Checks) { Update-CheckProgress -CheckId $check.CheckId -Setting $check.Setting -Status $check.Status }
+                }
+                if ($parallelOutput.Failure) { throw [System.InvalidOperationException]::new($parallelOutput.Failure.Message) }
+                $capturedWarnings = @($parallelOutput.Warnings)
+                $results = @($parallelOutput.Rows)
+            }
+            else {
+                # Time spent waiting for a worker is not collection time.
+                $collectorStart = Get-Date
+                $rawOutput = & $scriptPath @collectorParams 3>&1 2>$null
+                $capturedWarnings = @($rawOutput | Where-Object { $_ -is [System.Management.Automation.WarningRecord] })
+                $results = @($rawOutput | Where-Object { $null -ne $_ -and $_ -isnot [System.Management.Automation.WarningRecord] })
+            }
 
             # Log collection failures consistently, including non-permission HTTP errors.
             $hasPermissionWarning = $false
@@ -1773,7 +1856,9 @@ foreach ($sectionName in $Section) {
             # warning was written, not its wording; Microsoft module warnings
             # never trigger it.
             $hadRows = ($null -ne $results -and @($results).Count -gt 0)
-            $ownWarnings = @($capturedWarnings | Where-Object { Test-CollectorOwnWarning -Warning $_ -SourceRoot $projectRoot })
+            $ownWarnings = @($capturedWarnings | Where-Object {
+                if ($parallelOutput) { $_.IsOwn } else { Test-CollectorOwnWarning -Warning $_ -SourceRoot $projectRoot }
+            })
             # A real collection problem names the backfilled checks' reason ahead of
             # a not-provisioned one, so only a purely unlicensed run backfills NotLicensed.
             $ownProblems = @($ownWarnings | Where-Object { -not (Test-NotProvisionedMessage -Message $_.Message) })
@@ -1863,7 +1948,7 @@ foreach ($sectionName in $Section) {
             }
             else {
                 $status = 'Failed'
-                Write-AssessmentLog -Level ERROR -Message "Collector failed" -Section $sectionName -Collector $collector.Label -Detail $_.Exception.ToString()
+                Write-AssessmentLog -Level ERROR -Message "Collector failed" -Section $sectionName -Collector $collector.Label -Detail $(if ($parallelOutput.Failure) { $parallelOutput.Failure.Detail } else { $_.Exception.ToString() })
                 $issues.Add([PSCustomObject]@{
                     Severity     = 'ERROR'
                     Section      = $sectionName
@@ -1882,7 +1967,7 @@ foreach ($sectionName in $Section) {
         }
 
         $collectorEnd = Get-Date
-        $duration = $collectorEnd - $collectorStart
+        $duration = if ($parallelOutput) { [timespan]::FromSeconds($parallelOutput.Seconds) } else { $collectorEnd - $collectorStart }
 
         $summaryResults.Add([PSCustomObject]@{
             Section   = $sectionName
@@ -1922,6 +2007,12 @@ foreach ($sectionName in $Section) {
     }
 }
 
+if ($parallel) {
+    foreach ($message in @(Stop-ParallelCollection -State $parallel -GraceSeconds 10)) {
+        Write-AssessmentLog -Level WARN -Message "Parallel collection: $message Its collectors ran in another session."
+    }
+    $parallel = $null
+}
 
 # ------------------------------------------------------------------
 # Deferred DNS checks (runs after all sections, uses prefetch cache)
@@ -2390,6 +2481,8 @@ catch {
     throw
 }
 finally {
+    # Still set only when the run stopped early (an error or Ctrl+C).
+    if ($parallel) { $null = Stop-ParallelCollection -State $parallel }
     if ($FailOn -and -not $gateNotApplicable) {
         if ($gateRunError -or -not $gateResult) {
             $reason = if ($gateRunError) { $gateRunError } else { 'the run stopped before the gate was evaluated' }

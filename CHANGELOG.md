@@ -6,6 +6,12 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ### Added
 
+- **Parallel collection for app registration runs.** Runs that sign in with a
+  certificate thumbprint, certificate file or client secret now read Graph,
+  Exchange Online and Purview at the same time, using up to six extra sessions.
+  Results, log order and report are the same as before. Add `-Sequential` to
+  collect one item at a time.
+
 - **Comprehensive run mode.** `Invoke-M365Assessment -Comprehensive`, or **C** in
   the wizard, collects everything in one run: every section including Compromise,
   SharePoint permissions on every eligible site, a baseline with drift and trend,

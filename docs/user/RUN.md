@@ -240,7 +240,16 @@ Approximate runtimes for a typical SMB tenant (10--500 users). Actual times vary
 
 **Total for default sections:** 5--8 minutes for a full scan (including service connections and report generation).
 
+### Parallel collection
+
+Runs that sign in with an app registration (`-CertificateThumbprint`, `-CertificatePath` or `-ClientSecret`) collect from Graph, Exchange Online and Purview at the same time. They open up to six extra sessions with the same credentials: three for Graph, two for Exchange Online and one for Purview. Interactive, device code, managed identity and `-Certificate` object runs collect one item at a time.
+
+Results are the same as a sequential run. Sections still appear in the usual order, so the console can pause on one collector while others finish in the background. If an extra session fails, the main session does its work.
+
+Each extra session is a separate PowerShell process. While the run lasts, their results are held in a private folder in your temp directory, which is deleted at the end. Add `-Sequential` if the computer is short on memory or the tenant is being throttled.
+
 **Tips to reduce runtime:**
+- Sign in with an app registration to collect in parallel
 - Use `-SkipPurview` to skip the Purview connection (~46 seconds saved)
 - Use `-Section` to run only the sections you need
 - Use `-QuickScan` to run only Critical and High severity checks
@@ -369,6 +378,7 @@ Get-ChildItem -Path .\M365-Assess\src -Recurse -Filter *.ps1 | Unblock-File
 | `-M365Environment` | string | `commercial` | Cloud environment: `commercial`, `gcc`, `gcchigh`, `dod` |
 | `-QuickScan` | switch | | Run only Critical and High severity checks for faster CI/CD or daily monitoring |
 | `-Comprehensive` | switch | | Turn on every section, the all-site SharePoint review and every output. Options you pass yourself win. See [Comprehensive](#comprehensive----everything-in-one-run) |
+| `-Sequential` | switch | | Collect one item at a time. Turns off [parallel collection](#parallel-collection) for app registration runs |
 | `-CompactReport` | switch | | Start the report in Findings; with `-ReportMode Legacy`, a findings-focused report without the overview sections. Set automatically by `-QuickScan` |
 | `-ReportTheme` | string | `Neon` | Default report theme: `Neon`, `Console`, `Light`, `HighContrast`. Viewers can switch in the report |
 | `-ReportDensity` | string | `Compact` | Default table density: `Compact` or `Comfort` |

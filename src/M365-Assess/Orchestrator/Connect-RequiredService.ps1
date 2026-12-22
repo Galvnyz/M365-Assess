@@ -111,6 +111,22 @@ function Write-WorkloadCommandWarning {
     }
 }
 
+function Save-ExchangeAuditEvidence {
+    # Reads the audit setting from the open Exchange session into the run's
+    # $assessmentEvidence. Purview reports a different, unreliable value.
+    [CmdletBinding()]
+    param([string]$SectionName)
+
+    try {
+        . (Join-Path -Path $projectRoot -ChildPath 'Common/Get-ExoAuditConfig.ps1')
+        $assessmentEvidence.ExchangeAudit = Get-ExoAuditConfig -ExpectedTenantId $script:resolvedTenantId
+    }
+    catch {
+        $assessmentEvidence.ExchangeAudit = [PSCustomObject]@{ Error = $_.Exception.Message }
+        Write-AssessmentLog -Level WARN -Message "Could not capture Exchange audit evidence: $($_.Exception.Message)" -Section $SectionName
+    }
+}
+
 function Connect-RequiredService {
     [CmdletBinding()]
     param(
@@ -177,15 +193,9 @@ function Connect-RequiredService {
             }
             elseif ($svc -eq 'Purview' -and $connectedServices.Contains('ExchangeOnline')) {
                 # Preserve authoritative evidence before Purview replaces the EXO session.
-                if (-not $PreflightOnly -and $null -ne $assessmentEvidence) {
-                    try {
-                        . (Join-Path -Path $projectRoot -ChildPath 'Common/Get-ExoAuditConfig.ps1')
-                        $assessmentEvidence.ExchangeAudit = Get-ExoAuditConfig -ExpectedTenantId $script:resolvedTenantId
-                    }
-                    catch {
-                        $assessmentEvidence.ExchangeAudit = [PSCustomObject]@{ Error = $_.Exception.Message }
-                        Write-AssessmentLog -Level WARN -Message "Could not capture Exchange audit evidence: $($_.Exception.Message)" -Section $SectionName
-                    }
+                # A parallel run already captured it, and its workers scored that copy.
+                if (-not $PreflightOnly -and $null -ne $assessmentEvidence -and -not ($parallel -and $assessmentEvidence.ContainsKey('ExchangeAudit'))) {
+                    Save-ExchangeAuditEvidence -SectionName $SectionName
                 }
                 Write-AssessmentLog -Level INFO -Message "Disconnecting ExchangeOnline before connecting Purview" -Section $SectionName
                 Disconnect-ExchangeOnline -Confirm:$false -ErrorAction SilentlyContinue | Out-Null
