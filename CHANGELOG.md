@@ -6,6 +6,11 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ### Added
 
+- **Security areas and Domains show more at a glance.** On the Findings page, each
+  card now has an icon, a status, a bar of results by outcome, key figures such as
+  admins without MFA, and its top issue, which opens directly. The most urgent
+  cards come first, and areas that were not collected are named instead of left out.
+
 - **Parallel collection for app registration runs.** Runs that sign in with a
   certificate thumbprint, certificate file or client secret now read Graph,
   Exchange Online and Purview at the same time, using up to six extra sessions.
