@@ -1862,7 +1862,7 @@ foreach ($sectionName in $Section) {
                     FileName  = "$($collector.Name).csv"
                     Status    = $status
                     Items     = $itemCount
-                    Duration  = '{0:mm\:ss}' -f [timespan]::FromSeconds($collectorDuration)
+                    Duration  = Format-ElapsedTime -Duration ([timespan]::FromSeconds($collectorDuration))
                     Error     = $errorMessage
                 })
                 Write-AssessmentLog -Level INFO -Message "Completed: $($collector.Label) -- $status, $itemCount items, $([math]::Round($collectorDuration, 1))s" -Section $sectionName -Collector $collector.Label
@@ -2039,7 +2039,7 @@ foreach ($sectionName in $Section) {
             FileName  = "$($collector.Name).csv"
             Status    = $status
             Items     = $itemCount
-            Duration  = '{0:mm\:ss}' -f $duration
+            Duration  = Format-ElapsedTime -Duration $duration
             Error     = $errorMessage
         })
 
@@ -2135,7 +2135,7 @@ if ($issues.Count -gt 0) {
     Write-AssessmentLog -Level INFO -Message "Issue report exported: $issueReportPath ($($issues.Count) issues)"
 }
 
-Write-AssessmentLog -Level INFO -Message "Assessment complete. Duration: $($overallDuration.ToString('mm\:ss')). Summary CSV: $summaryCsvPath"
+Write-AssessmentLog -Level INFO -Message "Assessment complete. Duration: $(Format-ElapsedTime -Duration $overallDuration). Summary CSV: $summaryCsvPath"
 
 # ------------------------------------------------------------------
 # Baseline: save and/or compare

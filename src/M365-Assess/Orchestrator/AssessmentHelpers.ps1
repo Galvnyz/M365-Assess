@@ -225,6 +225,29 @@ function Show-AssessmentHeader {
     if ($TenantName -or $OutputPath -or $LogPath) { Write-Host '' }
 }
 
+function Format-ElapsedTime {
+    <#
+    .SYNOPSIS
+        Formats a duration as minutes and seconds, with hours when there are any.
+    .DESCRIPTION
+        The mm format specifier drops whole hours, so a run of 77 minutes read as
+        17:49. Hours count past a day.
+    .PARAMETER Duration
+        Elapsed time to format.
+    .EXAMPLE
+        Format-ElapsedTime -Duration ([timespan]::FromSeconds(4669))
+        Returns 01:17:49.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][timespan]$Duration)
+
+    $minutes = '{0:d2}:{1:d2}' -f $Duration.Minutes, $Duration.Seconds
+    $hours = [int][Math]::Floor($Duration.TotalHours)
+    if ($hours) { return '{0:d2}:{1}' -f $hours, $minutes }
+    $minutes
+}
+
 function Show-Milestone {
     <#
     .SYNOPSIS
@@ -443,7 +466,7 @@ function Show-AssessmentSummary {
     $divider = '  ' + ('─' * 56)
     Write-Host $divider -ForegroundColor DarkCyan
     $completionLabel = if ($partialCount -gt 0 -or $failedCount -gt 0 -or $skippedCount -gt 0) { 'Assessment Finished (incomplete collection)' } else { 'Assessment Complete' }
-    Write-Host "    $completionLabel  $([char]0x00B7)  $($Duration.ToString('mm\:ss')) elapsed" -ForegroundColor Cyan
+    Write-Host "    $completionLabel  $([char]0x00B7)  $(Format-ElapsedTime -Duration $Duration) elapsed" -ForegroundColor Cyan
     Write-Host $divider -ForegroundColor DarkCyan
     Write-Host ''
     Write-Host "    Sections: $SectionCount    Collectors: $totalCollectors" -ForegroundColor White

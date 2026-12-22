@@ -111,6 +111,27 @@ function Write-WorkloadCommandWarning {
     }
 }
 
+function Disconnect-LeftoverExchangeSession {
+    # An interrupted run leaves its Exchange or Purview session open in the window.
+    # With two sessions open, checks that must identify the session cannot run, and
+    # commands may answer for another tenant. The run closes every session when it
+    # finishes, so close leftovers before opening its own.
+    [CmdletBinding()]
+    param([string]$SectionName)
+
+    # Do not load the module here: Connect-Service selects the version.
+    if (-not (Get-Module -Name ExchangeOnlineManagement)) { return }
+    try {
+        $leftover = @(Get-ConnectionInformation -ErrorAction Stop)
+        if (-not $leftover.Count) { return }
+        Write-AssessmentLog -Level INFO -Message "Closing $($leftover.Count) Exchange or Purview session(s) left open in this PowerShell window" -Section $SectionName
+        Disconnect-ExchangeOnline -Confirm:$false -ErrorAction Stop | Out-Null
+    }
+    catch {
+        Write-AssessmentLog -Level WARN -Message "Could not close earlier Exchange or Purview sessions: $($_.Exception.Message)" -Section $SectionName
+    }
+}
+
 function Save-ExchangeAuditEvidence {
     # Reads the audit setting from the open Exchange session into the run's
     # $assessmentEvidence. Purview reports a different, unreliable value.
@@ -200,6 +221,9 @@ function Connect-RequiredService {
                 Write-AssessmentLog -Level INFO -Message "Disconnecting ExchangeOnline before connecting Purview" -Section $SectionName
                 Disconnect-ExchangeOnline -Confirm:$false -ErrorAction SilentlyContinue | Out-Null
                 $connectedServices.Remove('ExchangeOnline') | Out-Null
+            }
+            elseif ($svc -in @('ExchangeOnline', 'Purview')) {
+                Disconnect-LeftoverExchangeSession -SectionName $SectionName
             }
 
             $connectParams = @{ Service = $svc }
