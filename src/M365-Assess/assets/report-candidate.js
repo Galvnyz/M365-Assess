@@ -714,7 +714,15 @@ const iconPaths = {
   browser: 'M3 4h18v16H3zM3 9h18M6 6.5h.1m3 0h.1',
   devices: 'M12 17H3V4h17v4M9 17v3m-3 0h6m3-9h7v10h-7z',
   sync: 'M3 10a9 9 0 0 1 16-4l2 3m0-6v6h-6m6 5a9 9 0 0 1-16 4l-2-3m0 6v-6h6',
-  minus: 'M5 12h14'
+  minus: 'M5 12h14',
+  key: 'M12 15.5a4.5 4.5 0 1 1-9 0 4.5 4.5 0 0 1 9 0M10.7 12.3 20 3m-4 4 3 3',
+  apps: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM17 14v6m-3-3h6',
+  mail: 'M3 5h18v14H3zM3 7l9 6 9-6',
+  globe: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M2 12h20M12 2q8 10 0 20-8-10 0-20',
+  records: 'M9 4H5v17h14V4h-4M9 2.5h6v4H9zM8.5 11h7m-7 4h7',
+  folder: 'M3 5h6l2 3h10v11H3z',
+  chart: 'M4 3v17h17M8.5 16v-4m4.5 4V7m4.5 9v-6',
+  cloud: 'M7 19a5 5 0 0 1-.5-10 6 6 0 0 1 11.3 1.5A4.3 4.3 0 0 1 17.5 19z'
 };
 function ShellIcon({
   name,
@@ -3408,7 +3416,6 @@ const BriefPriorities = (() => {
   function reason(group, next) {
     // Explain the risk, not the ranking arithmetic, for this one-story group.
     if (group.key === 'methods') return 'Phishing kits that relay MFA codes in real time are widely used against Microsoft 365. ' + 'These settings decide whether a stolen password and a relayed code are enough to get in.';
-    if (group.pinned) return (group.email === 'major' ? 'The briefing highlights email earlier when sender authentication fails or several records need attention.' : 'The briefing highlights email settings because one review can cover several domains.') + ' The action plan keeps the original timing for each check.';
     const results = group.exposures.length || next?.exposures.length;
     if (!next) return results ? 'The highest severity here is ' + group.level + '.' : group.distinct ? 'The highest severity comes from ' + briefCheckCount(group.distinct) + ' with a failure or warning.' : 'The highest severity comes from a check awaiting manual review.';
     const index = difference(group, next);
@@ -3421,30 +3428,17 @@ const BriefPriorities = (() => {
     return 'These priorities have the same risk rating. Either can be addressed first.';
   }
   // Email DNS gaps are one grouped priority from every lane: they are usually
-  // quick DNS changes with a good return. Placement rule (agreed Dec 2026):
-  // never above the most severe group; second when a sending domain can be
-  // spoofed (SPF or DMARC open) or several checks are open; otherwise third.
+  // quick DNS changes with a good return. The group ranks by risk like any other.
   const emailDns = {
     key: 'email-dns',
-    match: id => /^DNS-/i.test(id),
-    // SPF-001 fails only when a record is missing; SPF-002 fails on +all, ?all,
-    // no all, duplicate records or too many lookups. DMARC fails when missing or
-    // at p=none; its Warning means some domains are at quarantine, which enforces.
-    spoofing: row => row.status === 'Fail' && ['DNS-SPF-001', 'DNS-SPF-002', 'DNS-DMARC-001'].includes(base(row)),
-    // Few tenants publish MTA-STS, so it never counts toward several open checks.
-    counted: row => base(row) !== 'DNS-MTASTS-001',
-    several: 2,
-    slots: {
-      major: 1,
-      minor: 2
-    }
+    match: id => /^DNS-/i.test(id)
   };
   // Only describe the types of records that actually need attention.
   function emailText(rows) {
     const auth = rows.some(r => /^DNS-(SPF|DKIM|DMARC)-/.test(base(r)));
     const transport = rows.some(r => base(r) === 'DNS-MTASTS-001');
     const routing = rows.some(r => base(r) === 'DNS-MX-001');
-    if (transport && rows.every(r => !emailDns.counted(r))) return {
+    if (transport && rows.every(r => base(r) === 'DNS-MTASTS-001')) return {
       label: 'Email transport security',
       headline: 'Review encryption for incoming mail',
       impact: 'An MTA-STS policy tells supporting mail servers to use an encrypted connection when delivering mail to your domain.',
@@ -3466,31 +3460,22 @@ const BriefPriorities = (() => {
   function email(rows) {
     if (!rows.length) return null;
     const group = describe(emailDns.key, [...rows]);
-    const major = rows.some(emailDns.spoofing) || new Set(rows.filter(emailDns.counted).map(base)).size >= emailDns.several;
     return {
       ...group,
       ...emailText(rows),
       grouped: true,
-      email: major ? 'major' : 'minor',
       showCurrent: true
     };
   }
-  // Insert the email group into ranked groups. It keeps its natural place
-  // when that is at or above the rule's slot, and is first only on merit.
+  // Insert the email group into ranked groups at its own rank.
   function place(groups, group) {
     if (!group) return groups;
-    const natural = groups.findIndex(other => {
+    const found = groups.findIndex(other => {
       const index = difference(group, other);
       return index < 0 ? compare(group.key, other.key) < 0 : group.rank[index] < other.rank[index];
     });
-    const rule = Math.min(groups.length, emailDns.slots[group.email]);
-    const slot = natural >= 0 && natural <= rule ? natural : rule;
-    const placed = {
-      ...group,
-      pinned: slot !== natural && slot > 0,
-      slot
-    };
-    return [...groups.slice(0, slot), placed, ...groups.slice(slot)];
+    const slot = found < 0 ? groups.length : found;
+    return [...groups.slice(0, slot), group, ...groups.slice(slot)];
   }
   // Three groups by default. When more than three groups are critical, extend
   // the list to reach them, up to five.
@@ -3636,8 +3621,9 @@ function BriefPriority({
   })), /*#__PURE__*/React.createElement("details", null, /*#__PURE__*/React.createElement("summary", null, "How was this ranked?"), /*#__PURE__*/React.createElement("p", null, BriefPriorities.reason(group, next)))))));
 }
 
-// Exposures and flagged indicators have no other home on the Briefing. Keep the
-// ones that rank below the list one click away.
+// Exposures and flagged indicators have no other home on the Briefing, and email
+// checks can come from a later lane. Keep the ones that rank below the list one
+// click away.
 function BriefMore({
   groups,
   order,
@@ -3771,9 +3757,9 @@ const ReportBriefing = (() => {
     const flagged = showIndicators ? found.hits.filter(r => !r.hidden) : [];
     const order = BriefPriorities.place(BriefPriorities.rank([...selected.filter(r => !isEmail(r)), ...flagged], rows, showExposures ? ReportExposures.build(model) : []), BriefPriorities.email(ranked(visible.filter(isEmail))));
     const priorities = BriefPriorities.top(order);
-    const more = order.slice(priorities.length).filter(group => group.exposures.length || group.key === 'compromise');
-    // Explain each place against the next ranked group, skipping a placed email group.
-    const after = order.map((group, i) => order.slice(i + 1).find(next => !next.pinned));
+    const more = order.slice(priorities.length).filter(group => group.exposures.length || ['compromise', 'email-dns'].includes(group.key));
+    // Explain each place against the next ranked group.
+    const after = order.map((group, i) => order[i + 1]);
     return {
       lane,
       selected,
@@ -9351,6 +9337,7 @@ const ReportDelivery = (() => {
     const {
       hunt,
       priorities,
+      more,
       collectorGaps
     } = ReportBriefing.project(model);
     const indicators = hunt.hits.length;
@@ -9360,6 +9347,8 @@ const ReportDelivery = (() => {
       const timing = BriefPriorities.timing(group.rows);
       return '<li><b>' + topic[0] + '</b> · ' + (group.rows.length ? briefCheckCount(group.rows.length) : briefExposureCount(group.exposures.length)) + (timing && ' · ' + timing) + '<br>' + topic[1] + '</li>';
     }).join('');
+    // Topics that ranked below the list, by fixed category name only.
+    const also = more.map(group => BriefPriorities.publicTopic(group)?.[0]).filter(Boolean).join(', ');
     const {
       counts,
       lanes
@@ -9367,7 +9356,7 @@ const ReportDelivery = (() => {
     const open = BriefPriorities.breakdown(model.open);
     const coverage = [counts.Unknown && counts.Unknown + ' unknown', counts.Skipped && counts.Skipped + ' skipped', counts.NotLicensed && counts.NotLicensed + ' not licensed', counts.NotApplicable && counts.NotApplicable + ' not applicable'].filter(Boolean).join(' · ');
     // Only a validated day, counts, computed rates and fixed copy. Never insert tenant or collector text.
-    return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' + '<title>Security assessment summary</title><style>' + '@page{margin:16mm}body{font:16px/1.5 system-ui;margin:auto;max-width:46rem;padding:clamp(1rem,4vw,3rem);color:#243b51}' + 'main{border-top:5px solid #106b68;padding-top:1rem}h1,h2,b{color:#142e46}h1{font-size:2rem;line-height:1.15;margin:.5rem 0}' + 'h2{font-size:1.15rem;margin:1.3rem 0 .25rem}p{margin:.4rem 0}strong{display:block;font-size:1.65rem;color:#08605d}' + 'small{font-size:.88rem;font-weight:400;color:#425b70}main>small{letter-spacing:.1em;font-weight:700;color:#08605d}' + 'section{margin-top:1rem;padding:1rem;background:#edf6f5;display:grid;gap:1rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr))}' + 'ul{list-style:none;margin:0;padding:0}li{padding:.55rem 0;border-bottom:1px solid #d5e0e4}footer{margin-top:1rem}' + '@media print{html{font-size:13px}body{font-size:10pt;padding:0;max-width:none}h1{font-size:20pt}h2{margin-top:.8rem}section{border-block:1px solid #98aeb7}li{break-inside:avoid}}</style></head><body><main>' + '<small>EXECUTIVE BRIEF · ' + (day ? 'Assessed on <time datetime="' + day + '">' + day + '</time>' : 'Assessment date unavailable') + '</small><h1>Microsoft 365 security assessment</h1>' + (model.data.reportExtras?.run?.quickScan ? '<p>Quick Scan · Critical and high severity only.</p>' : '') + (collection.sections.label ? '<p>' + collection.sections.label + '.</p>' : '') + '<p><b>' + totals.total + ' configuration ' + (totals.total === 1 ? 'check' : 'checks') + '</b><br>' + totals.scored + ' scored · ' + counts.Review + ' for manual review · ' + counts.Info + ' informational · ' + totals.unassessed + ' unassessed' + (totals.other ? ' · ' + totals.other + ' other' : '') + '</p>' + '<section><div>Observed pass rate<br><strong>' + ratio(totals.observed) + '</strong></div><div>Pass rate with reviews<br><strong>' + ratio(totals.readiness) + '</strong></div></section>' + '<p>The first rate counts passes, failures and warnings. The second includes manual reviews without counting them as passes.</p>' + '<h2>Collection coverage</h2><p>' + coverageNote + '</p>' + (collectorGaps ? '<p><b>Collectors</b> · ' + collectorGaps + '</p>' : '') + (coverage ? '<p><b>Unassessed checks</b> · ' + coverage + '</p>' : '') + '<h2>Open work</h2><p><b>' + briefCheckCount(totals.open) + ' open</b> · ' + urgent + ' rated critical' + (open ? '<br>' + open : '') + '</p><p>' + 'Now ' + lanes.now + ' · Next ' + lanes.soon + ' · Later ' + lanes.later + '</p>' + (topics ? '<h2>Where to start</h2><ul>' + topics + '</ul>' : '') + (hunt.state !== 'absent' ? '<h2>Compromise indicators</h2><p>' + (hunt.state === 'inconclusive' ? 'Investigation results were inconclusive. Check collection coverage.' : indicators + ' flagged results in ' + model.indicators.length + ' indicator checks. These are potential signs, not proof of compromise. Review collection limits in the full assessment.') + '</p>' : '') + (hunt.state === 'absent' ? '<p>No compromise investigation results were included.</p>' : '') + '<h2>Next steps</h2><p>' + (indicators ? 'Review flagged activity with the security team. ' : '') + (totals.open ? 'Assign an owner to each priority. Confirm the findings, agree on changes and repeat the affected checks.' : 'Confirm the scope and review existing decisions.') + '</p><footer><small>These results reflect the selected scope at the time of assessment. They do not certify compliance.</small></footer></main></body></html>';
+    return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' + '<title>Security assessment summary</title><style>' + '@page{margin:16mm}body{font:16px/1.5 system-ui;margin:auto;max-width:46rem;padding:clamp(1rem,4vw,3rem);color:#243b51}' + 'main{border-top:5px solid #106b68;padding-top:1rem}h1,h2,b{color:#142e46}h1{font-size:2rem;line-height:1.15;margin:.5rem 0}' + 'h2{font-size:1.15rem;margin:1.3rem 0 .25rem}p{margin:.4rem 0}strong{display:block;font-size:1.65rem;color:#08605d}' + 'small{font-size:.88rem;font-weight:400;color:#425b70}main>small{letter-spacing:.1em;font-weight:700;color:#08605d}' + 'section{margin-top:1rem;padding:1rem;background:#edf6f5;display:grid;gap:1rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr))}' + 'ul{list-style:none;margin:0;padding:0}li{padding:.55rem 0;border-bottom:1px solid #d5e0e4}footer{margin-top:1rem}' + '@media print{html{font-size:13px}body{font-size:10pt;padding:0;max-width:none}h1{font-size:20pt}h2{margin-top:.8rem}section{border-block:1px solid #98aeb7}li{break-inside:avoid}}</style></head><body><main>' + '<small>EXECUTIVE BRIEF · ' + (day ? 'Assessed on <time datetime="' + day + '">' + day + '</time>' : 'Assessment date unavailable') + '</small><h1>Microsoft 365 security assessment</h1>' + (model.data.reportExtras?.run?.quickScan ? '<p>Quick Scan · Critical and high severity only.</p>' : '') + (collection.sections.label ? '<p>' + collection.sections.label + '.</p>' : '') + '<p><b>' + totals.total + ' configuration ' + (totals.total === 1 ? 'check' : 'checks') + '</b><br>' + totals.scored + ' scored · ' + counts.Review + ' for manual review · ' + counts.Info + ' informational · ' + totals.unassessed + ' unassessed' + (totals.other ? ' · ' + totals.other + ' other' : '') + '</p>' + '<section><div>Observed pass rate<br><strong>' + ratio(totals.observed) + '</strong></div><div>Pass rate with reviews<br><strong>' + ratio(totals.readiness) + '</strong></div></section>' + '<p>The first rate counts passes, failures and warnings. The second includes manual reviews without counting them as passes.</p>' + '<h2>Collection coverage</h2><p>' + coverageNote + '</p>' + (collectorGaps ? '<p><b>Collectors</b> · ' + collectorGaps + '</p>' : '') + (coverage ? '<p><b>Unassessed checks</b> · ' + coverage + '</p>' : '') + '<h2>Open work</h2><p><b>' + briefCheckCount(totals.open) + ' open</b> · ' + urgent + ' rated critical' + (open ? '<br>' + open : '') + '</p><p>' + 'Now ' + lanes.now + ' · Next ' + lanes.soon + ' · Later ' + lanes.later + '</p>' + (topics ? '<h2>Where to start</h2><ul>' + topics + '</ul>' : '') + (also ? '<p><b>Also found</b> · ' + also + '</p>' : '') + (hunt.state !== 'absent' ? '<h2>Compromise indicators</h2><p>' + (hunt.state === 'inconclusive' ? 'Investigation results were inconclusive. Check collection coverage.' : indicators + ' flagged results in ' + model.indicators.length + ' indicator checks. These are potential signs, not proof of compromise. Review collection limits in the full assessment.') + '</p>' : '') + (hunt.state === 'absent' ? '<p>No compromise investigation results were included.</p>' : '') + '<h2>Next steps</h2><p>' + (indicators ? 'Review flagged activity with the security team. ' : '') + (totals.open ? 'Assign an owner to each priority. Confirm the findings, agree on changes and repeat the affected checks.' : 'Confirm the scope and review existing decisions.') + '</p><footer><small>These results reflect the selected scope at the time of assessment. They do not certify compliance.</small></footer></main></body></html>';
   }
   function copyDocument(doc, {
     overrides = {},
@@ -10334,21 +10323,7 @@ function ExplorePage(props) {
   const pageLink = (row, tab) => openFinding(row.instanceId, tab, ids);
   const selected = scoped ? new Set(route.ids) : null;
   const hidden = selected ? [...selected].filter(id => model.get(id)?.hidden) : [];
-  const areaRows = key => Array.from(groups[key]).map(value => {
-    const matches = entries.filter(e => e.values[key].includes(value) && (!selected || selected.has(e.row.instanceId)));
-    const measured = ReportModel.summarize(matches.map(r => r.row));
-    return /*#__PURE__*/React.createElement("button", {
-      key: value,
-      className: "card",
-      onClick: () => change({
-        section: 'findings',
-        filters: {
-          [key]: [value]
-        },
-        query: ''
-      })
-    }, /*#__PURE__*/React.createElement("strong", null, name(key, value)), /*#__PURE__*/React.createElement("span", null, matches.length, " findings · ", measured.open, " open"), /*#__PURE__*/React.createElement("small", null, measured.observed.denominator ? measured.observed.percent + '% passing' : 'No measured checks'));
-  });
+  const grouped = useMemo(() => selected ? entries.filter(e => selected.has(e.row.instanceId)) : entries, [entries, route.ids]);
   const section = route.section || 'findings';
   return /*#__PURE__*/React.createElement("section", {
     className: "ex-page"
@@ -10384,9 +10359,20 @@ function ExplorePage(props) {
     onClick: () => change({
       section: key
     })
-  }, label))), section !== 'findings' ? /*#__PURE__*/React.createElement("div", {
-    className: "ex-summary"
-  }, groups[section]?.size ? areaRows(section) : /*#__PURE__*/React.createElement("p", null, "No ", section, " groups for the collected checks.")) : /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+  }, label))), section !== 'findings' ? /*#__PURE__*/React.createElement(ExploreAreaGrid, {
+    model,
+    section,
+    scoped,
+    openFinding,
+    entries: grouped,
+    choose: value => change({
+      section: 'findings',
+      filters: {
+        [section]: [value]
+      },
+      query: ''
+    })
+  }) : /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
     className: "ex-toolbar"
   }, /*#__PURE__*/React.createElement("input", {
     type: "search",
@@ -10556,6 +10542,232 @@ function ExplorePage(props) {
   }, "Next")))));
 }
 reportViews.explore = ExplorePage;
+
+// Findings grouped by security area or domain. The verdicts come from the same
+// rules as the Briefing (ptDeriveTile), so an area never reads differently here.
+const ExploreAreas = (() => {
+  const areas = {
+    signin: {
+      icon: 'key',
+      about: 'MFA, risk policies and older sign-in methods'
+    },
+    admin: {
+      icon: 'shield',
+      about: 'Admin MFA, privileged roles and emergency accounts'
+    },
+    apps: {
+      icon: 'apps',
+      about: 'App permissions and who can approve them'
+    },
+    email: {
+      icon: 'mail',
+      about: 'SPF, DKIM, DMARC, forwarding and phishing protection'
+    },
+    external: {
+      icon: 'globe',
+      about: 'Guests, SharePoint sharing and Teams external access'
+    },
+    devices: {
+      icon: 'devices',
+      about: 'Compliance policies, enrollment and device join'
+    },
+    audit: {
+      icon: 'records',
+      about: 'Mailbox and unified audit logging'
+    }
+  };
+  const domains = {
+    'Conditional Access': 'choice',
+    'Enterprise Apps': 'apps',
+    'Entra ID': 'person',
+    'Exchange Online': 'mail',
+    Intune: 'devices',
+    Defender: 'shield',
+    'SharePoint & OneDrive': 'folder',
+    Teams: 'groups',
+    'Purview / Compliance': 'records',
+    'Power BI': 'chart',
+    'Power Platform': 'bolt',
+    Forms: 'records',
+    'Active Directory': 'building',
+    Azure: 'cloud',
+    'SOC 2': 'checkCircle',
+    'Value Opportunity': 'chart'
+  };
+  const states = {
+    bad: 'warning',
+    warn: 'warning',
+    partial: 'partial',
+    missing: 'ban',
+    na: 'minus',
+    good: 'checkCircle'
+  };
+  const order = Object.keys(states);
+  // Information-only results are listed apart from reviews, because nobody has to act on them.
+  const results = [['Pass', 'pass', c => c.Pass], ['Fail', 'fail', c => c.Fail], ['Warning', 'warn', c => c.Warning], ['Needs review', 'review', c => c.Review], ['Info', 'info', c => c.Info], ['Not measured', 'unmeasured', (c, all) => all.unassessed + all.other]];
+  const severity = tile => PT_SEV_RANK[tile.top?.severity] ?? 9;
+
+  // A selection opened from another page covers only some checks, so tenant-wide
+  // figures and areas without a selected check are left out.
+  function project(model, entries, key, scoped) {
+    const collected = !!model.data.collection?.collectors?.length;
+    const names = [...new Set(entries.flatMap(e => e.values[key]))];
+    const defs = key === 'area' ? PT_TILE_DEFS.filter(def => !scoped || names.includes(def.id)) : names.map(name => ({
+      id: name,
+      label: name,
+      prefixes: ['']
+    }));
+    const tiles = defs.map(def => {
+      const rows = entries.filter(e => e.values[key].includes(def.id)).map(e => e.row);
+      const sections = !collected && rows.length ? [] : def.sections || [...new Set(rows.map(row => row.section).filter(Boolean))];
+      const tile = ptDeriveTile({
+        ...def,
+        sections,
+        metric: scoped ? null : def.metric
+      }, {
+        ...model.data,
+        findings: rows
+      });
+      const measured = ReportModel.summarize(rows);
+      const {
+        open,
+        observed
+      } = measured;
+      return {
+        ...tile,
+        open,
+        observed,
+        top: tile.gaps.find(row => row.actionable),
+        ids: rows.map(row => row.instanceId),
+        parts: results.map(([label, id, count]) => ({
+          label,
+          id,
+          count: count(measured.counts, measured)
+        })).filter(part => part.count),
+        icon: (key === 'area' ? areas[def.id]?.icon : domains[def.id]) || 'folder',
+        about: key === 'area' ? areas[def.id]?.about : null
+      };
+    });
+    // Nothing to show when no area holds a result.
+    return tiles.some(tile => tile.total) ? tiles.sort((a, b) => order.indexOf(a.state) - order.indexOf(b.state) || severity(a) - severity(b) || b.open - a.open || a.label.localeCompare(b.label)) : [];
+  }
+  function notes(tile) {
+    if (!tile.total) return [];
+    return [tile.missingSections.length && tile.missingSections.join(' and ') + ' not run', tile.incomplete.length && tile.incomplete.length + (tile.incomplete.length === 1 ? ' source' : ' sources') + ' incomplete'].filter(Boolean);
+  }
+  return {
+    project,
+    notes,
+    states,
+    order
+  };
+})();
+function ExploreAreaCard({
+  tile,
+  select,
+  openFinding
+}) {
+  const {
+    parts,
+    observed,
+    metric,
+    top
+  } = tile;
+  const notes = ExploreAreas.notes(tile);
+  return /*#__PURE__*/React.createElement("article", {
+    className: "card area-card",
+    "data-state": tile.state
+  }, /*#__PURE__*/React.createElement("header", null, /*#__PURE__*/React.createElement("span", {
+    className: "area-icon"
+  }, /*#__PURE__*/React.createElement(ShellIcon, {
+    name: tile.icon,
+    size: 22
+  })), /*#__PURE__*/React.createElement("h2", null, tile.total ? /*#__PURE__*/React.createElement("button", {
+    className: "area-open",
+    onClick: select
+  }, tile.label) : tile.label), /*#__PURE__*/React.createElement("span", {
+    className: "area-state"
+  }, /*#__PURE__*/React.createElement(ShellIcon, {
+    name: ExploreAreas.states[tile.state],
+    size: 15
+  }), tile.verdict)), tile.about && /*#__PURE__*/React.createElement("p", {
+    className: "area-about"
+  }, tile.about), tile.reason && /*#__PURE__*/React.createElement("p", null, tile.reason), tile.total > 0 && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+    className: "area-score"
+  }, observed.denominator > 0 && /*#__PURE__*/React.createElement("span", null, /*#__PURE__*/React.createElement("strong", null, observed.percent, "%"), " passing"), /*#__PURE__*/React.createElement("span", null, tile.open ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("b", null, tile.open), " open of ", tile.total) : tile.total + (tile.total === 1 ? ' finding' : ' findings') + ', none open')), /*#__PURE__*/React.createElement("div", {
+    className: "area-bar",
+    "aria-hidden": "true"
+  }, parts.map(({
+    id,
+    count
+  }) => /*#__PURE__*/React.createElement("span", {
+    key: id,
+    "data-part": id,
+    style: {
+      flexGrow: count
+    }
+  }))), /*#__PURE__*/React.createElement("ul", {
+    className: "area-legend"
+  }, parts.map(({
+    label,
+    id,
+    count
+  }) => /*#__PURE__*/React.createElement("li", {
+    key: id,
+    "data-part": id
+  }, /*#__PURE__*/React.createElement("b", null, count), " ", label)))), metric && /*#__PURE__*/React.createElement("p", {
+    className: "area-metric"
+  }, /*#__PURE__*/React.createElement("b", {
+    "data-bad": metric.bad || undefined
+  }, metric.value), " ", metric.unit), top && /*#__PURE__*/React.createElement("button", {
+    className: "area-top",
+    onClick: () => openFinding(top.instanceId, 'finding', tile.ids)
+  }, /*#__PURE__*/React.createElement("span", null, "Top issue", top.severity && /*#__PURE__*/React.createElement(React.Fragment, null, " · ", /*#__PURE__*/React.createElement("b", {
+    "data-severity": top.severity
+  }, top.severity))), /*#__PURE__*/React.createElement("span", null, top.setting || top.checkId), /*#__PURE__*/React.createElement(ShellIcon, {
+    name: "forward",
+    size: 16
+  })), (tile.total > 0 || notes.length > 0) && /*#__PURE__*/React.createElement("footer", null, /*#__PURE__*/React.createElement("span", null, notes.join(' · ')), tile.total > 0 && /*#__PURE__*/React.createElement("span", {
+    className: "area-more",
+    "aria-hidden": "true"
+  }, "View findings ", /*#__PURE__*/React.createElement(ShellIcon, {
+    name: "forward",
+    size: 15
+  }))));
+}
+function ExploreAreaGrid({
+  model,
+  entries,
+  section,
+  scoped,
+  choose,
+  openFinding
+}) {
+  const tiles = useMemo(() => ExploreAreas.project(model, entries, section, scoped), [model, entries, section, scoped]);
+  if (!tiles.length) return /*#__PURE__*/React.createElement("p", null, "No ", section, " groups for the collected checks.");
+  const tally = ExploreAreas.order.map(state => tiles.filter(tile => tile.state === state)).filter(list => list.length);
+  return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("ul", {
+    className: "area-tally",
+    "aria-label": section === 'area' ? 'Security areas by status' : 'Domains by status'
+  }, tally.map(list => /*#__PURE__*/React.createElement("li", {
+    key: list[0].state,
+    "data-state": list[0].state
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "area-state"
+  }, /*#__PURE__*/React.createElement(ShellIcon, {
+    name: ExploreAreas.states[list[0].state],
+    size: 16
+  }), /*#__PURE__*/React.createElement("b", null, list.length), " ", list[0].verdict))), /*#__PURE__*/React.createElement("li", {
+    className: "muted"
+  }, "Most urgent first")), /*#__PURE__*/React.createElement("div", {
+    className: "area-grid"
+  }, tiles.map(tile => /*#__PURE__*/React.createElement(ExploreAreaCard, {
+    key: tile.id,
+    tile: tile,
+    select: () => choose(tile.id),
+    openFinding: openFinding
+  }))));
+}
 
 // An exposure joins facts from several collectors into one statement a reader
 // can act on. Each rule needs every fact it names: a missing source lowers the

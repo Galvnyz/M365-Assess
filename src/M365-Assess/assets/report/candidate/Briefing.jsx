@@ -74,9 +74,9 @@ const ReportBriefing = (() => {
         showExposures ? ReportExposures.build(model) : []),
       BriefPriorities.email(ranked(visible.filter(isEmail))));
     const priorities = BriefPriorities.top(order);
-    const more = order.slice(priorities.length).filter(group => group.exposures.length || group.key === 'compromise');
-    // Explain each place against the next ranked group, skipping a placed email group.
-    const after = order.map((group,i) => order.slice(i+1).find(next => !next.pinned));
+    const more = order.slice(priorities.length).filter(group => group.exposures.length || ['compromise','email-dns'].includes(group.key));
+    // Explain each place against the next ranked group.
+    const after = order.map((group,i) => order[i+1]);
     return {
       lane, selected, hidden: model.open.length - visible.length,
       priorities, more, order, after, hunt: found, collectorGaps: collectorGaps(model.collection.collectors),

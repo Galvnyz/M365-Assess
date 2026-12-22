@@ -131,6 +131,17 @@ test('Executive topics come only from fixed categories, including the transport-
   assert.doesNotMatch(html,/PRIVATE-|<img|DMARC|spoofing|script|href/i);
 });
 
+test('Executive brief names the topics that ranked below its list, without any private text', () => {
+  const row = (checkId,severity,extras = {}) => ({status:'Fail',lane:'now',severity,checkId,setting:'PRIVATE-SETTING',domain:'PRIVATE-DOMAIN',...extras});
+  const findings = [row('CA-MFA-ADMIN-001.1','critical'),row('CA-MFA-ALL-001.1','critical'),row('ENTRA-CONSENT-001.1','critical'),
+    row('DNS-SPF-001.1','high',{lane:'later'})];
+  const indicators = [row('IOC-SPCRED-001.1','medium')];
+  const html = ReportDelivery.summary(ReportModel.create({findings,indicators}));
+  assert.match(html,/<p><b>Also found<\/b> · Email authentication, Potential signs of compromise<\/p>/);
+  assert.doesNotMatch(html,/PRIVATE-/);
+  assert.doesNotMatch(ReportDelivery.summary(ReportModel.create({findings:findings.slice(0,3)})),/Also found/);
+});
+
 test('O07 print beyond the first page, with full original grants, and print a filtered subset', () => {
   const data = fixture();
   data.reportExtras = {schemaVersion:'1.0',run:{quickScan:true}};
