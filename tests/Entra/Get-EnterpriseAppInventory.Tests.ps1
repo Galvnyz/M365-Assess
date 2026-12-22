@@ -6,6 +6,14 @@ Describe 'Get-EnterpriseAppInventory' {
         $script:collector = "$PSScriptRoot/../../src/M365-Assess/Entra/Get-EnterpriseAppInventory.ps1"
         $script:tenant = '11111111-1111-1111-1111-111111111111'
         $script:vendor = '22222222-2222-2222-2222-222222222222'
+        $script:unlisted = '33333333-3333-3333-3333-333333333333'
+        $script:lookalike = '44444444-4444-4444-4444-444444444444'
+        # What Graph says about each publisher tenant. It answers 404 for one it can't find.
+        $script:publishers = @{
+            $script:vendor    = @{ displayName = 'Vendor Group'; defaultDomainName = 'Vendor-Group.example' }
+            $script:unlisted  = @{ displayName = 'Microsoft Research'; defaultDomainName = 'research.microsoft.com' }
+            $script:lookalike = @{ displayName = 'Microsoft Services'; defaultDomainName = 'microsoftservices.onmicrosoft.com' }
+        }
         $script:graphApp = '00000003-0000-0000-c000-000000000000'
         $script:exchangeApp = '00000002-0000-0ff1-ce00-000000000000'
 
@@ -27,6 +35,9 @@ Describe 'Get-EnterpriseAppInventory' {
                 @{ id = 'sp-own'; appId = 'app-own'; displayName = 'Automation'; appOwnerOrganizationId = $script:tenant; servicePrincipalType = 'Application'; accountEnabled = $true; createdDateTime = '2025-01-01T00:00:00Z'; homepage = 'https://contoso.com' }
                 @{ id = 'sp-sso'; appId = 'app-sso'; displayName = 'Single sign-on'; appOwnerOrganizationId = $script:vendor; servicePrincipalType = 'Application'; accountEnabled = $true }
                 @{ id = 'sp-ms'; appId = 'app-ms'; displayName = 'Teams'; appOwnerOrganizationId = 'f8cdef31-a31e-4b4a-93e4-5f571e91255a'; servicePrincipalType = 'Application'; accountEnabled = $true }
+                @{ id = 'sp-ms2'; appId = 'app-ms2'; displayName = 'Research tool'; appOwnerOrganizationId = $script:unlisted; servicePrincipalType = 'Application'; accountEnabled = $true; homepage = 'https://research.microsoft.com' }
+                @{ id = 'sp-fake'; appId = 'app-fake'; displayName = 'Mail helper'; appOwnerOrganizationId = $script:lookalike; servicePrincipalType = 'Application'; accountEnabled = $true; homepage = 'https://notmicrosoft.com'; replyUrls = @('https://global.consent.azure-apim.net/redirect', 'https://login.microsoftservices.onmicrosoft.com/') }
+                @{ id = 'sp-home'; appId = 'app-home'; displayName = 'Hobby tool'; appOwnerOrganizationId = '9188040d-6c67-4c5b-b112-36a304b66dad'; servicePrincipalType = 'Application'; accountEnabled = $true; homepage = 'https://hobby.example' }
                 @{ id = 'sp-mi'; appId = 'app-mi'; displayName = 'Function app'; servicePrincipalType = 'ManagedIdentity'; accountEnabled = $true }
                 @{ id = 'sp-agent'; appId = 'app-agent'; displayName = 'Helper agent'; servicePrincipalType = 'ServiceIdentity'; accountEnabled = $true }
             )
@@ -45,12 +56,19 @@ Describe 'Get-EnterpriseAppInventory' {
             param([string]$Deny = '^$', [hashtable]$SignedInAs = @{ Environment = 'Global'; AuthType = 'AppOnly'; ClientId = 'app-own' })
             $script:deny = $Deny
             $script:session = $SignedInAs
+            $script:lookupStatus = 404
             $script:uris = [System.Collections.Generic.List[string]]::new()
             Mock Get-MgContext { [PSCustomObject]$script:session }
             Mock Invoke-MgGraphRequest {
-                param($Method, $Uri)
+                param($Method, $Uri, $Body)
                 $script:uris.Add($Uri)
                 if ($Uri -match $script:deny) { throw 'Forbidden (403)' }
+                if ($Uri.EndsWith('$batch')) {
+                    return @{ responses = @(foreach ($request in ($Body | ConvertFrom-Json).requests) {
+                        $publisher = $script:publishers[$request.id]
+                        if ($publisher) { @{ id = $request.id; status = 200; body = $publisher } } else { @{ id = $request.id; status = $script:lookupStatus } }
+                    }) }
+                }
                 if ($Uri.Contains('roleDefinitions/')) { return @{ id = 'd-hidden'; displayName = 'AdHoc License Administrator' } }
                 foreach ($part in $script:pages.Keys) {
                     if (-not $Uri.Contains($part)) { continue }
@@ -77,7 +95,7 @@ Describe 'Get-EnterpriseAppInventory' {
         BeforeAll { $script:apps = Invoke-Collector }
 
         It 'Writes one row per app without a warning' {
-            $script:apps.Count | Should -Be 7
+            $script:apps.Count | Should -Be 10
             $script:warnings | Should -BeNullOrEmpty
         }
 
@@ -92,14 +110,27 @@ Describe 'Get-EnterpriseAppInventory' {
             $script:apps['app-agent'].Origin | Should -Be 'Agent identity'
         }
 
+        It 'Names each publisher from its tenant and knows Microsoft by its domain, not its name' {
+            $script:apps['app-vendor'].PublisherName | Should -Be 'Vendor Group'
+            $script:apps['app-ms2'].Origin | Should -Be 'Microsoft' -Because 'only Microsoft can verify a subdomain of microsoft.com'
+            $script:apps['app-ms2'].Domains | Should -BeNullOrEmpty
+            $script:apps['app-fake'].Origin | Should -Be 'Outside publisher' -Because 'anyone can choose that display name and onmicrosoft.com prefix'
+            $script:apps['app-own'].PublisherName | Should -BeNullOrEmpty
+            $script:apps['app-home'].Origin | Should -Be 'Outside publisher' -Because 'anyone can register an app with a personal account'
+            $script:apps['app-home'].PublisherName | Should -Be 'Personal Microsoft account'
+            $script:apps['app-home'].Domains | Should -Be 'hobby.example'
+            @($script:uris | Where-Object { $_ -like '*$batch' }).Count | Should -Be 1
+        }
+
         It 'Lists outside publishers first and Microsoft last' {
             $script:order[0] | Should -Be 'Outside publisher'
             $script:order[-1] | Should -Be 'Microsoft'
         }
 
         It 'Names the publisher domains of outside apps, without shared hosting or local addresses' {
-            $script:apps['app-vendor'].Domains | Should -Be 'vendor.co.uk; vendor.example'
-            $script:apps['app-sso'].Domains | Should -BeNullOrEmpty
+            $script:apps['app-vendor'].Domains | Should -Be 'vendor-group.example; vendor.co.uk; vendor.example'
+            $script:apps['app-sso'].Domains | Should -Be 'vendor-group.example'
+            $script:apps['app-fake'].Domains | Should -Be 'microsoftservices.onmicrosoft.com; notmicrosoft.com'
             $script:apps['app-own'].Domains | Should -BeNullOrEmpty -Because 'the tenant is not an outside party'
         }
 
@@ -148,9 +179,17 @@ Describe 'Get-EnterpriseAppInventory' {
     Context 'when a source is not readable' {
         It 'Keeps the inventory when Graph refuses the created date' {
             $apps = Invoke-Collector -Deny 'createdDateTime'
-            $apps.Count | Should -Be 7
+            $apps.Count | Should -Be 10
             $apps['app-vendor'].CreatedDateTime | Should -BeNullOrEmpty
             $script:warnings | Should -BeNullOrEmpty -Because 'the property is not in the Graph reference, so losing it is not a collection problem'
+        }
+
+        It 'Keeps the app addresses and gives no warning when the publisher lookup is refused' {
+            $apps = Invoke-Collector -Deny '\$batch'
+            $apps['app-vendor'].Domains | Should -Be 'vendor.co.uk; vendor.example'
+            $apps['app-vendor'].PublisherName | Should -BeNullOrEmpty
+            $apps['app-vendor'].Origin | Should -Be 'Outside publisher'
+            $script:warnings | Should -BeNullOrEmpty -Because 'every row still carries the publisher tenant ID'
         }
 
         It 'Leaves the permission tier blank instead of None' {

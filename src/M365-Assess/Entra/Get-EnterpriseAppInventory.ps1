@@ -17,6 +17,10 @@
         offered in US Government L4/L5 or China. SignInDataStatus says whether it
         was read, so "no sign-in" is never inferred from missing data.
 
+    Microsoft Graph also names the organization behind each outside publisher tenant.
+    A publisher whose default domain is microsoft.com, or a subdomain of it, is
+    Microsoft itself. Without that lookup only the listed Microsoft tenants are known.
+
     Requires Application.Read.All, Directory.Read.All, RoleManagement.Read.Directory
     and AuditLog.Read.All (read-only, already in the Identity scope).
 .PARAMETER OutputPath
@@ -41,6 +45,9 @@ $ErrorActionPreference = 'Stop'
 if (-not (Assert-GraphConnection)) { return }
 . (Join-Path -Path $PSScriptRoot -ChildPath '../Common/Invoke-SafeGraphRequest.ps1')
 . (Join-Path -Path $PSScriptRoot -ChildPath 'EntraHelpers.ps1')
+if (-not (Get-Command -Name Invoke-GraphReadBatch -ErrorAction SilentlyContinue)) {
+    . (Join-Path -Path $PSScriptRoot -ChildPath '../Common/Invoke-GraphReadBatch.ps1')
+}
 
 function ConvertTo-AppDate {
     param($Value)
@@ -63,15 +70,26 @@ function Get-AppDomain {
     # They tie an app to the guests and mail of the same outside party. Hosting and sign-in
     # services are left out, because many unrelated publishers share them.
     param([object[]]$Url)
-    $shared = 'microsoft.com', 'microsoftonline.com', 'microsoftonline.us', 'windows.net', 'azure.com', 'azure.net', 'azurewebsites.net', 'azurestaticapps.net',
-    'azurefd.net', 'azure-api.net', 'cloudapp.net', 'office.com', 'sharepoint.com', 'powerapps.com', 'live.com', 'amazonaws.com', 'amazoncognito.com', 'cloudfront.net',
-    'herokuapp.com', 'appspot.com', 'github.io', 'github.com', 'vercel.app', 'netlify.app', 'ngrok.io', 'auth0.com', 'okta.com', 'google.com', 'firebaseapp.com'
+    $shared = @(
+        # Microsoft
+        'microsoft.com', 'microsoftonline.com', 'microsoftonline.us', 'office.com', 'live.com', 'sharepoint.com', 'powerapps.com', 'botframework.com', 'aka.ms',
+        'windows.net', 'azure.com', 'azure.net', 'azurewebsites.net', 'azurestaticapps.net', 'azurefd.net', 'azureedge.net', 'azure-api.net', 'azure-apim.net',
+        'azurecontainerapps.io', 'azurecontainer.io', 'trafficmanager.net', 'cloudapp.net'
+        # Other hosting
+        'amazonaws.com', 'amazoncognito.com', 'amplifyapp.com', 'awsapps.com', 'cloudfront.net', 'google.com', 'appspot.com', 'cloudfunctions.net', 'run.app', 'web.app',
+        'firebaseapp.com', 'chromiumapp.org', 'allizom.org', 'herokuapp.com', 'vercel.app', 'netlify.app', 'netlify.com', 'pages.dev', 'workers.dev', 'onrender.com',
+        'railway.app', 'fly.dev', 'replit.app', 'ondigitalocean.app', 'github.io', 'github.com', 'gitlab.io', 'gitlab.com', 'readthedocs.io', 'bubbleapps.io'
+        # Sign-in services, tunnels and short links
+        'auth0.com', 'okta.com', 'oktapreview.com', 'onelogin.com', 'ngrok.io', 'ngrok.app', 'ngrok-free.app', 'ngrok-free.dev', 'loca.lt', 'bit.ly', 'goo.gl', 'tinyurl.com'
+    )
     $domains = foreach ($value in $Url) {
         $uri = $null
         if (-not $value -or -not [uri]::TryCreate([string]$value, [System.UriKind]::Absolute, [ref]$uri) -or $uri.Scheme -notin 'http', 'https') { continue }
         $labels = @($uri.DnsSafeHost.ToLowerInvariant() -split '\.' | Where-Object { $_ })
         if ($labels.Count -lt 2 -or $uri.HostNameType -ne 'Dns') { continue }
-        $keep = if ($labels.Count -gt 2 -and $labels[-1].Length -eq 2 -and $labels[-2] -in 'co', 'com', 'org', 'net', 'gov', 'ac', 'edu') { 3 } else { 2 }
+        # Every tenant has its own name below onmicrosoft.com, as every company has below co.uk.
+        $keep = if ($labels.Count -gt 2 -and (($labels[-1].Length -eq 2 -and $labels[-2] -in 'co', 'com', 'org', 'net', 'gov', 'ac', 'edu') -or
+                ($labels[-2] -eq 'onmicrosoft' -and $labels[-1] -in 'com', 'us'))) { 3 } else { 2 }
         $domain = $labels[(-$keep)..-1] -join '.'
         if ($domain -notin $shared) { $domain }
     }
@@ -212,20 +230,47 @@ try {
 catch { Write-Warning "Could not read directory roles; the DirectoryRoles column is blank: $_" }
 
 # ------------------------------------------------------------------
+# The organization behind each outside publisher tenant. A verified domain can't
+# be faked, but a display name or an onmicrosoft.com prefix can be anything.
+# ------------------------------------------------------------------
+# Everyone who registers an app with a personal Microsoft account shares one owner tenant,
+# so its name and domain say nothing about the publisher.
+$personalAccounts = '9188040d-6c67-4c5b-b112-36a304b66dad'
+$publishers = @{ $personalAccounts = @{ Name = 'Personal Microsoft account'; Domain = '' } }
+$outsideTenants = @($servicePrincipals | Where-Object { $_['servicePrincipalType'] -notin 'ManagedIdentity', 'ServiceIdentity' -and $_['appId'] -notin $microsoftAppIds } |
+        ForEach-Object { [string]$_['appOwnerOrganizationId'] } | Where-Object { $_ -and $_ -ne $tenantId -and $_ -ne $personalAccounts -and $_ -notin $microsoftTenantIds } | Sort-Object -Unique)
+if ($tenantId -and $outsideTenants.Count) {
+    try {
+        $lookups = @($outsideTenants | ForEach-Object { @{ id = $_; url = "/tenantRelationships/findTenantInformationByTenantId(tenantId='$_')" } })
+        $found = Invoke-GraphReadBatch -Requests $lookups -WarningAction SilentlyContinue
+        foreach ($publisher in $outsideTenants) {
+            if ([int]$found[$publisher].status -ne 200) { continue }
+            $publishers[$publisher] = @{ Name = [string]$found[$publisher].body.displayName; Domain = ([string]$found[$publisher].body.defaultDomainName).ToLowerInvariant() }
+        }
+        Write-Verbose "Named $($publishers.Count - 1) of $($outsideTenants.Count) outside publisher tenants"
+    }
+    # The rows keep the publisher tenant ID, so the inventory is complete without the names.
+    catch { Write-Verbose "Could not look up the publisher tenants: $_" }
+}
+
+# ------------------------------------------------------------------
 # One row per app
 # ------------------------------------------------------------------
 $results = foreach ($app in $servicePrincipals) {
     $id = [string]$app['id']
     $appId = [string]$app['appId']
     $owner = [string]$app['appOwnerOrganizationId']
+    $publisher = $publishers[$owner]
     # An Entra agent identity has no publisher tenant. It belongs to the agent that this tenant runs.
     $origin = if ($app['servicePrincipalType'] -eq 'ManagedIdentity') { 'Managed identity' }
     elseif ($app['servicePrincipalType'] -eq 'ServiceIdentity') { 'Agent identity' }
-    elseif ($appId -in $microsoftAppIds -or $owner -in $microsoftTenantIds) { 'Microsoft' }
+    elseif ($appId -in $microsoftAppIds -or $owner -in $microsoftTenantIds -or $publisher.Domain -match '^(.+\.)?microsoft\.com$') { 'Microsoft' }
     elseif (-not $tenantId -or -not $owner) { 'Unknown' }
     elseif ($owner -eq $tenantId) { 'This tenant' }
     else { 'Outside publisher' }
 
+    # The publisher's default domain comes first; the app's own addresses add what else it uses.
+    $domains = @(if ($origin -eq 'Outside publisher') { $publisher.Domain; Get-AppDomain -Url (@($app['homepage']) + @($app['replyUrls'])) })
     $grants = @(if ($appGrants.ContainsKey($id)) { $appGrants[$id] })
     $consent = $delegated[$id]
     $scopes = @(if ($consent) { $consent.Scopes })
@@ -243,8 +288,9 @@ $results = foreach ($app in $servicePrincipals) {
         AppId                  = $appId
         Origin                 = $origin
         PublisherTenantId      = $owner
+        PublisherName          = [string]$publisher.Name
         VerifiedPublisher      = [string]$app['verifiedPublisher'].displayName
-        Domains                = if ($origin -eq 'Outside publisher') { (Get-AppDomain -Url (@($app['homepage']) + @($app['replyUrls']))) -join '; ' } else { '' }
+        Domains                = @($domains | Where-Object { $_ } | Select-Object -Unique) -join '; '
         Enabled                = $app['accountEnabled']
         PermissionTier         = $tier
         ApplicationPermissions = @($grants.Label | Where-Object { $_ } | Sort-Object -Unique) -join '; '

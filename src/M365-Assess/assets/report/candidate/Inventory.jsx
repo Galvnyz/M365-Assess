@@ -171,7 +171,7 @@ const inventoryDatasets = [
       ['multitenant','Multitenant', r => r.SignInAudience && !/^AzureADMyOrg$/i.test(r.SignInAudience)],
     ]},
   {id:'enterprise-apps', label:'Enterprise apps', file:'06b-Enterprise-Apps.csv', section:'Identity',
-    columns:[['DisplayName','Application'],['Origin','Published by'],['VerifiedPublisher','Verified publisher'],['PermissionTier','Highest access'],
+    columns:[['DisplayName','Application'],['Origin','Published by'],['PublisherName','Publisher'],['VerifiedPublisher','Verified publisher'],['PermissionTier','Highest access'],
       {key:'$permissions', label:'App permissions', type:'number', value: r => String((r.ApplicationPermissions || '').split(';').filter(p => p.trim()).length)},
       ['ApplicationPermissions','Permission names','text','hidden'],['DirectoryRoles','Directory roles'],['DelegatedPermissions','Delegated permissions','text','hidden'],
       ['UserConsents','User consents','number','hidden'],['CreatedDateTime','Added','date'],['FirstGrantDateTime','First permission','date'],
@@ -181,7 +181,7 @@ const inventoryDatasets = [
     facets:['Origin','PermissionTier','Enabled'],
     signals: model => {
       const outside = r => /^outside publisher$/i.test(r.Origin) && !ReportInventory.yes(r.IsAssessmentApp);
-      const strong = r => /^tier [01]$/i.test(r.PermissionTier) || !!r.DirectoryRoles;
+      const strong = r => /^tier [01]$/i.test(r.PermissionTier) || (r.DirectoryRoles || '').split(';').some(role => role.trim() && !ReportReach.reader(role));
       return [
         ['outside','From outside publishers', outside],
         ['strong','Outside, with high access', r => outside(r) && strong(r)],

@@ -169,7 +169,7 @@ function AccountReach({row, navigate}) {
   return <section className="inv-reach" aria-label={'What ' + name + ' reaches'}>
     <h3>What this account reaches</h3>
     <dl>{lines.map(([label, text, action]) => <div key={label}><dt>{label}</dt><dd>{text} {action}</dd></div>)}</dl>
-    {missing.length > 0 && <p className="muted">Not in this run: {missing.join(', ')}. The Inventory section collects {missing.length === 1 ? 'it' : 'them'}.</p>}
+    {missing.length > 0 && <p className="muted">Not in this run: {missing.join(', ')}. The brackets name the section that collects {missing.length === 1 ? 'it' : 'each one'}.</p>}
   </section>;
 }
 

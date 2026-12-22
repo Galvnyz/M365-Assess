@@ -50,6 +50,28 @@ const ReportReach = (() => {
     };
   }
 
+  // A reader role looks and changes nothing, so it does not administer the tenant.
+  const reader = role => /\breaders?$/i.test(ReportAssessment.text(role).trim());
+  const highest = ['Global', 'Privileged Role', 'Privileged Authentication', 'Security', 'Conditional Access', 'Application', 'Cloud Application', 'Hybrid Identity',
+    'Exchange', 'SharePoint', 'Intune', 'User', 'Authentication', 'Helpdesk'].map(name => name + ' Administrator');
+  // The directory roles of an account, the most powerful first. An eligible role has to be activated before it works.
+  function roles(model) {
+    const all = new Map();
+    for (const r of read(model, '04-Admin-Roles.csv') || []) for (const key of new Set([lower(r.MemberUPN), lower(r.MemberId)])) if (r.RoleName) add(all, key, r);
+    const rank = role => reader(role) ? 99 : highest.indexOf(role) < 0 ? 50 : highest.indexOf(role);
+    const order = names => [...new Set(names)].sort((a, b) => rank(a) - rank(b) || ReportInventory.collator.compare(a, b));
+    return row => {
+      const held = all.get(lower(row.UserPrincipalName)) || all.get(lower(row.ObjectId)) || [];
+      const later = r => /^eligible$/i.test(r.AssignmentType || '');
+      const active = order(held.filter(r => !later(r)).map(r => r.RoleName));
+      const eligible = order(held.filter(later).map(r => r.RoleName)).filter(role => !active.includes(role));
+      return {names:[...active, ...eligible.map(role => role + ' (eligible)')], admin:active.find(role => !reader(role)) || '', eligible:eligible.some(role => !reader(role))};
+    };
+  }
+
+  // A collector that found nothing writes no file. The run record tells that apart from one that did not run.
+  const empty = (model, collector) => model.collection.collectors.some(c => c?.Collector === collector && c.Status === 'Complete' && !c.Error && Number(c.Items) === 0);
+
   // Who can open or send from someone else's mailbox, one entry per delegate.
   function delegates(model) {
     const rows = read(model, '11c-Mailbox-Permissions.csv');
@@ -127,12 +149,13 @@ const ReportReach = (() => {
     for (const row of teams || []) for (const name of names(row.Owners)) add(led, find(name).key, row);
     const exposed = ReportExposures.build(model).find(item => item.id === 'password-only');
     const bare = new Set((exposed?.who || []).filter(w => w.records?.tab === 'users').flatMap(w => w.records.ordinals));
-    const missing = [['mailbox access', mailboxes], ['groups', groups], ['Teams', teams]].filter(([, rows]) => !rows).map(([label]) => label);
+    const missing = [['mailbox access (Email)', mailboxes, 'Mailbox Permissions'], ['groups (Inventory)', groups, 'Group Inventory'], ['Teams (Inventory)', teams, 'Teams Inventory']]
+      .filter(([, rows, collector]) => !rows && !empty(model, collector)).map(([label]) => label);
     return row => {
       const key = lower(row.UserPrincipalName);
       return {access:opens.get(key) || null, forwards:sent.get(key) || [], groups:owned.get(key) || [], teams:led.get(key) || [],
         synced:/^synced$/i.test(row.Source), passwordOnly:bare.has(row.$ordinal), missing};
     };
   }
-  return {build, delegates, forwards, ownDomains, directory, json, address, domain};
+  return {build, delegates, forwards, ownDomains, directory, roles, reader, empty, json, address, domain};
 })();

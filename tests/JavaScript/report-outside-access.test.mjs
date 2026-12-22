@@ -106,3 +106,33 @@ test('O05 · a report with no outside party has no Outside access tab', async t 
   const {doc} = await candidate(t, data([own, quiet], []), '#inventory');
   assert.equal([...doc.querySelectorAll('.assess-tabs button')].some(b => /Outside access/.test(b.textContent)), false);
 });
+
+test('O06 · a reader role is limited access, and an eligible role says that it has to be activated', () => {
+  const guest = (name, org, id) => ({DisplayName:name, UserPrincipalName:name + '_' + org + '#EXT#@home.example', UserType:'Guest', AccountEnabled:'True', CreatedDateTime:'2025-12-01T00:00:00Z', SignInDataStatus:'Available', ObjectId:id});
+  const guests = table('27-User-Inventory.csv', users.headers, [guest('Reader', 'audit.example', 'g1'), guest('Later', 'partner.example', 'g2'), guest('Now', 'helper.example', 'g3')]);
+  const held = table('04-Admin-Roles.csv', ['RoleName','MemberUPN','MemberType','MemberId','AssignmentType'], [{RoleName:'Global Reader', MemberType:'User', MemberId:'g1', AssignmentType:'Active'},
+    {RoleName:'Exchange Administrator', MemberType:'User', MemberId:'g2', AssignmentType:'Eligible'}, {RoleName:'Exchange Administrator', MemberType:'User', MemberId:'g3', AssignmentType:'Eligible'},
+    {RoleName:'Helpdesk Administrator', MemberType:'User', MemberId:'g3', AssignmentType:'Active'}]);
+  const app = table('06b-Enterprise-Apps.csv', apps.headers, [{DisplayName:'Log export', AppId:'a9', Origin:'Outside publisher', PublisherTenantId:tenants.backup, Domains:'siem.example', Enabled:'True', PermissionTier:'Other', DirectoryRoles:'Security Reader; Reports Reader', SignInDataStatus:'Available'}]);
+  const rows = outside.build(ReportModel.create(data([guests, held, app], [])));
+  assert.deepEqual(['audit', 'partner', 'helper', 'siem'].map(n => [by(rows, n).$level, by(rows, n).$eligible]), [[2, false], [0, true], [0, false], [2, false]]);
+  assert.equal(by(rows, 'partner').paths[0].detail, 'Exchange Administrator (eligible)');
+  assert.equal(by(rows, 'helper').paths[0].detail, 'Helpdesk Administrator · Exchange Administrator (eligible)'.replace(' · ', ', '));
+});
+
+test('O07 · a publisher is named by its own domain, and a guest from a subdomain joins it', () => {
+  const headers = [...apps.headers, 'PublisherName'];
+  const app = (name, id, more) => ({DisplayName:name, AppId:name, Origin:'Outside publisher', PublisherTenantId:id, Enabled:'True', PermissionTier:'Other', SignInDataStatus:'Available', ...more});
+  const list = table('06b-Enterprise-Apps.csv', headers, [app('Portal', tenants.old, {PublisherName:'Vendor Group', Domains:'vendor-group.example; vg.example'}),
+    app('Small', tenants.backup, {PublisherName:'Small Shop', Domains:'smallshop.onmicrosoft.com; shop.example'}), app('Bare', tenants.unnamed, {PublisherName:'Bare Ltd', Domains:'bare.onmicrosoft.com'})]);
+  const guests = table('27-User-Inventory.csv', users.headers, [{DisplayName:'Kim', UserPrincipalName:'kim_mail.vendor-group.example#EXT#@home.example', UserType:'Guest', AccountEnabled:'True', SignInDataStatus:'Available', ObjectId:'g1'}]);
+  const alone = outside.build(ReportModel.create(data([list], [])));
+  assert.deepEqual(alone.map(r => r.name).sort(), ['bare.onmicrosoft.com (Bare Ltd)', 'shop.example (Small Shop)', 'vendor-group.example (Vendor Group)']);
+  const joined = outside.build(ReportModel.create(data([list, guests], [])));
+  assert.equal(joined.length, 3);
+  // Everyone with a personal Microsoft account publishes from one tenant, so those apps stay apart.
+  const personal = '9188040d-6c67-4c5b-b112-36a304b66dad';
+  const hobby = table('06b-Enterprise-Apps.csv', headers, [app('Notes', personal, {PublisherName:'Personal Microsoft account'}), app('Timer', personal, {PublisherName:'Personal Microsoft account', Domains:'timer.example'})]);
+  assert.deepEqual(outside.build(ReportModel.create(data([hobby], []))).map(r => r.name).sort(), ['Notes, published from a personal account', 'timer.example (Timer, published from a personal account)']);
+  assert.deepEqual(joined.find(r => r.paths.length === 2).paths.map(p => p.type).sort(), ['Enterprise app', 'Guest account']);
+});

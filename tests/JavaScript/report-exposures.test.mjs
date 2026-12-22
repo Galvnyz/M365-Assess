@@ -30,7 +30,7 @@ const roles = table('04-Admin-Roles.csv', ['RoleName','MemberDisplayName','Membe
   ['Global Administrator','Old','old@example.test','User','False'],
   ['Global Administrator','Ana','ana@example.test','User','False'],
   ['Global Administrator','Partners','','Group','']]);
-const policy = (name, detail, state = 'enabled') => [name, state, JSON.stringify({assignments:{}, controls:[], clients:['all'], ...detail})];
+const policy = (name, detail, state = 'enabled') => [name, state, JSON.stringify({assignments:{}, includeApps:['All'], controls:[], clients:['all'], ...detail})];
 const policies = rows => table('05-Conditional-Access.csv', ['DisplayName','State','PolicyDetails'], rows);
 const perUser = accounts => ({raw:JSON.stringify({checked:6, unread:0, total:accounts.length, shown:accounts.length,
   accounts:accounts.map(n => ({upn:n.toLowerCase() + '@example.test', state:'enforced'}))})});
@@ -116,6 +116,27 @@ test('X04 · administrators: synced and unused Global Administrators are named, 
   assert.equal(one(exp.build(model([], [users, clean])), 'administrators'), undefined);
 });
 
+test('X04b · never used, long unused and emergency administrators are told apart', () => {
+  const headers = [...userHeaders, 'LastActivityDateTime'];
+  const row = (name, patch, activity = '') => [...user(name, patch), activity];
+  const accounts = table('27-User-Inventory.csv', headers, [row('New', {LastSignInDateTime:''}), row('Vault', {LastSignInDateTime:''}), row('Quiet', {LastSignInDateTime:'2025-06-01T00:00:00Z'}),
+    row('Old', {LastSignInDateTime:'2025-01-01T00:00:00Z'}), row('Ana')]);
+  const held = table('04-Admin-Roles.csv', roles.headers, ['New','Vault','Quiet','Old','Ana'].map(n => ['Global Administrator', n, n.toLowerCase() + '@example.test', 'User', 'False']));
+  const spare = finding('ENTRA-BREAKGLASS-001','Warning', {evidence:{raw:JSON.stringify({Accounts:[{UserPrincipalName:'Vault@example.test'}], Confidence:'High'})}});
+  const item = one(exp.build(model([spare], [accounts, held])), 'administrators');
+  assert.equal(item.sentence, 'Of 5 Global Administrators, 1 has never signed in and 2 have not signed in for more than 90 days.');
+  assert.match(item.chain[1].text, /^3 have no interactive sign-in in the 90 days before this assessment\. Of these, 1 never signed in\.$/);
+  assert.deepEqual(item.chain[1].records.ordinals, [1, 3, 4]);
+  assert.deepEqual(item.who.find(w => w.name === 'Vault').reasons, ['Emergency access account']);
+  assert.deepEqual(item.who.find(w => w.name === 'New').reasons, ['Never signed in']);
+  assert.match(item.note, /^Emergency access accounts are not counted/);
+  // Without the emergency result, the same account counts as unused.
+  assert.match(one(exp.build(model([], [accounts, held])), 'administrators').sentence, /2 have never signed in/);
+  // A session that renews itself is use, so "never" would be wrong.
+  const renewed = table('27-User-Inventory.csv', headers, [row('New', {LastSignInDateTime:''}, '2026-01-10T00:00:00Z')]);
+  assert.match(one(exp.build(model([], [renewed, held])), 'administrators').sentence, /1 has not signed in for more than 90 days/);
+});
+
 test('X05 · legacy mail: enabled accounts excluded from the block are joined with MFA and SMTP sign-in', () => {
   const rows = [policy('Block old mail', {assignments:{includeUsers:['All'], excludeUsers:['id-scanner','id-ben','id-gone']},
     controls:['block'], clients:['other'], labels:[{id:'id-scanner', name:'scanner@example.test'}]}),
@@ -130,6 +151,23 @@ test('X05 · legacy mail: enabled accounts excluded from the block are joined wi
   assert.deepEqual(names(named), ['scanner@example.test']);
   assert.equal(named.who[0].records, null);
   assert.equal(named.certainty, 'Likely');
+});
+
+test('X05b · only a general block counts, and an account that another block covers is not exempt', () => {
+  const block = (name, excludeUsers, more = {}) => policy(name, {assignments:{includeUsers:['All'], excludeUsers}, controls:['block'], clients:['other','exchangeActiveSync'], ...more});
+  const build = (rows, ...more) => one(exp.build(model([], [users, policies(rows), ...more])), 'legacy-mail');
+  // A policy that needs a place, a risk or an unusual app leaves older sign-in open the rest of the time.
+  const limited = [block('Countries', ['id-ana'], {locations:['loc-1']}), block('Trusted places', ['id-ana'], {locations:['All'], excludeLocations:['loc-2']}),
+    block('Risk', ['id-ana'], {userRisk:['high']}), block('No Office', ['id-ana'], {excludeApps:['Office365']}), block('One app', ['id-ana'], {includeApps:['app-1']}),
+    block('Device code', ['id-ana'], {restrictions:{authenticationFlows:{}}})];
+  assert.equal(build(limited), undefined);
+  const item = build([block('Old mail', ['id-ben','id-cy']), block('Old mail for Cy', [], {assignments:{includeUsers:['id-cy']}}), ...limited]);
+  assert.deepEqual(names(item), ['Ben'], 'the second policy covers Cy');
+  assert.match(item.chain[0].text, /^The policy that blocks older sign-in methods excludes 1 enabled account: Old mail\.$/);
+  // A group exclusion exempts its members too, once the group members are in the run.
+  const audience = table('05b-CA-User-Assignments.csv', ['RecordType','ObjectId','GroupIds','RoleIds'], [['User','id-ana','g-1',''], ['User','id-ben','',''], ['User','id-gone','g-1','']]);
+  const grouped = build([policy('Old mail', {assignments:{includeUsers:['All'], excludeGroups:['g-1']}, controls:['block'], clients:['other']})], audience);
+  assert.deepEqual(names(grouped), ['Ana']);
 });
 
 test('X06 · forwards and compliance use the tenant domains and the device policy result', () => {
@@ -256,6 +294,20 @@ test('X12 · mail sent to personal accounts is its own exposure, named by mailbo
   assert.equal(other.sentence, '1 mailbox and 1 inbox rule send mail outside the organization.');
   assert.deepEqual(names(other), ['Help', "Rule 'Desk'"]);
   assert.equal(other.note.includes('Compromise section'), false);
+
+  // One rule with two addresses is one rule, and its mail counts together.
+  const two = {...finding('IOC-INBOXRULE-001','Fail'), ...evidence({events:[inboxRule('Both', 'desk@vendor.example; copy@vendor.example'), inboxRule('Home', 'ana@gmail.com; ana@outlook.com')]})};
+  const headers = [...activityHeaders, 'PartyType'];
+  const traced = [['desk@vendor.example', 4], ['copy@vendor.example', 3, {LastSeen:'2026-01-02T00:00:00Z'}], ['ana@gmail.com', 1, {PartyType:'Personal mail'}], ['ana@outlook.com', 1, {PartyType:'Personal mail'}]]
+    .map(([to, sent, more]) => sentTo(to, sent, {Item:'Inbox rule', ...more}));
+  const twice = exp.build(withIndicators([], [users, table('11d-Outside-Activity.csv', headers, traced.map(r => headers.map(h => r[h] ?? '')))], [two]));
+  const rule = one(twice, 'forwards');
+  assert.equal(rule.count, 1);
+  assert.equal(rule.sentence, '1 inbox rule sends mail outside the organization.');
+  assert.deepEqual(rule.who.map(w => [w.name, ...w.reasons]), [["Rule 'Both'", 'In the mailbox of ana@example.test', 'Sends to desk@vendor.example, copy@vendor.example',
+    '7 messages delivered in 90 days, the last on 2026-01-14']]);
+  assert.deepEqual(rule.who[0].records.ordinals, [1, 2]);
+  assert.equal(one(twice, 'personal-mail').sentence, '1 forward or rule sends business mail to personal mail accounts.');
 });
 
 test('X13 · a personal forward known only from the audit log is not called current', () => {
@@ -303,6 +355,11 @@ test('X15 · devices assigned to unused, deleted or administrator accounts are n
   assert.equal(item.level, 'medium');
   assert.match(item.note, /kiosk devices often have no user/);
   assert.equal(one(exp.build(model([], [devices])), 'device-users'), undefined);
+  // The most powerful role is named, whatever the order in the file. A reader role does not make an administrator.
+  const held = table('04-Admin-Roles.csv', ['RoleName','MemberDisplayName','MemberUPN','MemberType','AssignmentType'], [['Global Administrator','Ben','ben@example.test','User','Active'],
+    ['Teams Administrator','Ben','ben@example.test','User','Active'], ['Global Reader','Cy','cy@example.test','User','Active'], ['User Administrator','Cy','cy@example.test','User','Eligible']]);
+  const pair = table('13-Device-Summary.csv', devices.headers, [devices.rows[0], ['PC-6','Cy','cy@example.test']]);
+  assert.deepEqual(one(exp.build(model([], [pair, users, held])), 'device-users').who.map(w => w.reasons), [['Ben', 'Administrator: Global Administrator']]);
   const kiosk = table('13-Device-Summary.csv', devices.headers, [devices.rows[5]]);
   assert.equal(one(exp.build(model([], [kiosk, users, roles])), 'device-users').level, 'low');
 });

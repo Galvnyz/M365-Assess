@@ -229,8 +229,12 @@ test('I17 · an account shows what it reaches, and tags rank the ones that matte
   assert.deepEqual(labels('Idle'), [], 'the owner of a shared mailbox reaches nothing by it');
   // Owning a group is ordinary, so it is in the detail and not a tag.
   assert.deepEqual(by('Active').$reach.groups.map(g => g.DisplayName), ['Finance']);
-  assert.deepEqual(by('Active').$reach.missing, ['Teams']);
-  assert.deepEqual(accounts(fixture()).find(r => r.DisplayName === 'Admin').$reach.missing, ['mailbox access', 'groups', 'Teams']);
+  assert.deepEqual(by('Active').$reach.missing, ['Teams (Inventory)']);
+  assert.deepEqual(accounts(fixture()).find(r => r.DisplayName === 'Admin').$reach.missing, ['mailbox access (Email)', 'groups (Inventory)', 'Teams (Inventory)']);
+  // A collector that ran and found nothing writes no file, and that is not a gap.
+  const ran = JSON.parse(JSON.stringify(fixture(reachSources).data));
+  ran.collection = {state:'Complete', collectors:[{Section:'Inventory', Collector:'Teams Inventory', Status:'Complete', Items:0, Error:''}]};
+  assert.deepEqual(accounts(ReportModel.create(ran)).find(r => r.DisplayName === 'Active').$reach.missing, []);
 });
 
 test('I18 · the account detail links to exactly the mailboxes the account can open', async t => {
