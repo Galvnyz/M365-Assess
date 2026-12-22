@@ -296,6 +296,37 @@ Describe 'SharePoint review baseline' {
         @($changes | Where-Object SiteId -NE $collection).Status | Should -Be 'CoverageChanged'
     }
 
+    It 'keeps one unclear grant from blocking the others in its library' {
+        function Write-LibraryRead([string]$When,[object[]]$Grants) {
+            $coverage = New-TestGrant '' 'Read' $When
+            $coverage.Kind='Coverage'; $coverage.ScopeType='Library'; $coverage.Status='CallerLimited'
+            $rows = @($Grants) + $coverage
+            foreach ($row in $rows) { $row.Source='GraphDrivePermissions'; $row.ReportType='DrivePermissions' }
+            Write-TestReview -Rows $rows
+        }
+        $new = $script:freshObservation
+        # Graph returns both roles of one permission as separate records.
+        Write-LibraryRead $older @((New-TestGrant 'clear'),(New-TestGrant 'odd' 'Unknown'),(New-TestGrant 'two' 'Read'),(New-TestGrant 'two' 'Edit'),(New-TestGrant 'gone'))
+        Save-SharePointReviewBaseline @script:compareParams
+        Write-LibraryRead $new @((New-TestGrant 'clear' 'Read' $new),(New-TestGrant 'odd' 'Read' $new),(New-TestGrant 'two' 'Edit' $new),(New-TestGrant 'two' 'Read' $new))
+        $changes = @(Compare-SharePointReviewBaseline @script:compareParams)
+        $changes.Count | Should -Be 4
+        $same = @($changes | Where-Object Status -EQ Persistent)
+        $same.Role | Sort-Object | Should -Be @('Read','Write')
+        @($changes | Where-Object Status -EQ NotComparable).Count | Should -Be 2
+    }
+
+    It 'does not infer a removal while another grant in the same report is unclear' {
+        Write-TestReview -Rows @((New-TestGrant 'grant-a'),(New-TestGrant 'grant-b'),(New-TestGrant 'odd' 'Unknown'))
+        Save-SharePointReviewBaseline @script:compareParams
+        $new = $script:freshObservation
+        Write-TestReview -Rows @((New-TestGrant 'grant-a' 'Read' $new),(New-TestGrant 'odd' 'Unknown' $new))
+        $changes = @(Compare-SharePointReviewBaseline @script:compareParams)
+        @($changes | Where-Object Status -EQ Persistent).Count | Should -Be 1
+        @($changes | Where-Object Status -EQ NotComparable).Count | Should -Be 2
+        $changes.Status | Should -Not -Contain Removed
+    }
+
     It 'does not compare a grant from a source that was itself cut short' {
         $row = New-TestGrant 'grant-a'
         $row.Capped = 'True'

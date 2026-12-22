@@ -95,7 +95,10 @@ function Export-SharePointReviewRows {
         if ($InputObject.Kind -eq 'Grant' -and $InputObject.SiteId) {
             $site = [string]$InputObject.SiteId
             if (!$outside.Contains($site)) {
-                $outside[$site] = @{ TenantId = $InputObject.TenantId; Count = 0; First = $parts; Last = $parts }
+                $outside[$site] = @{
+                    TenantId = $InputObject.TenantId; Observed = $InputObject.ObservedAtUtc
+                    Count = 0; First = $parts; Last = $parts
+                }
             }
             $outside[$site].Count++
             $outside[$site].Last = $parts
@@ -128,10 +131,13 @@ function Export-SharePointReviewRows {
             foreach ($site in $outside.Keys) {
                 $entry = $outside[$site]
                 $names = @($entry.First, $entry.Last) | Select-Object -Unique | ForEach-Object { '_SharePoint-Review-{0:D6}.csv' -f $_ }
+                # A composite Graph ID holds the host, the site collection and the web.
+                $label = if (($pieces = $site -split ',').Count -eq 3) { $pieces[1] } else { $site }
                 $siteLine = $formatter.Process([pscustomobject]@{
                     Kind = 'Coverage'; TenantId = $entry.TenantId; SiteId = $site; Source = 'Report limit'; Status = 'Partial'
+                    ObservedAtUtc = $entry.Observed
                     Reason = "$($entry.Count) permission records for this site did not fit in the report."
-                    NextStep = "Filter $($names -join ' to ') in the assessment folder by this site ID, or review this site on its own."
+                    NextStep = "Filter $($names -join ' to ') in the assessment folder by site ID $label, or review this site on its own."
                 })[0]
                 $siteBytes = $encoding.GetByteCount($siteLine) + $newLineBytes
                 if (($primaryBytes + $siteBytes + $noteBytes) -ge $ByteLimit) { break }

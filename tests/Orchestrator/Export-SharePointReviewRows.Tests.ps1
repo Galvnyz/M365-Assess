@@ -134,7 +134,7 @@ Describe 'Export-SharePointReviewRows' {
         $notes.Status | Should -Be @('Partial','Partial')
         $notes[0].Reason | Should -Match '^3 permission records'
         $notes[0].NextStep | Should -Match '_SharePoint-Review-000002.csv to _SharePoint-Review-000003.csv'
-        $notes[1].NextStep | Should -Match 'Filter _SharePoint-Review-000003.csv in'
+        $notes[1].NextStep | Should -Match 'Filter _SharePoint-Review-000003.csv in .* by site ID moved,'
         $rows[-1].Source | Should -Be 'Site scan'
     }
 
