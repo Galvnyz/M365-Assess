@@ -67,8 +67,14 @@ Describe 'Workbook readability and header-based formatting' -Skip:(-not (Get-Mod
         ) | Export-Csv -Path (Join-Path $folder 'fixture-config.csv')
         @(
             [PSCustomObject]@{Section='Identity';Collector='Fixture';FileName='fixture-config.csv';Status='Complete';Items=2;Error=''},
+            [PSCustomObject]@{Section='Intune';Collector='Baseline fixture';FileName='baseline-detail.csv';Status='Complete';Items=3;Error=''},
             [PSCustomObject]@{Section='Security';Collector='Failed fixture';FileName='missing.csv';Status='Failed';Items=0;Error=('Collection error. ' * 100)}
         ) | Export-Csv -Path (Join-Path $folder '_Assessment-Summary.csv')
+        @(
+            [PSCustomObject]@{Benchmark='Synthetic benchmark';Profile='L1';Section='One';Recommendation='1.1';Title='First';Status='Pass';CurrentValue='Enabled';Policies='=1+1';Reason='';SettingId='a';BaselineCheckId='INTUNE-BASELINE-001'},
+            [PSCustomObject]@{Benchmark='Synthetic benchmark';Profile='L1';Section='One';Recommendation='1.2';Title='Second';Status='Fail';CurrentValue='Disabled';Policies='Policy';Reason='';SettingId='b';BaselineCheckId='INTUNE-BASELINE-001'},
+            [PSCustomObject]@{Benchmark='Synthetic benchmark';Profile='L2';Section='One';Recommendation='1.3';Title='Third';Status='Review';CurrentValue='';Policies='';Reason='';SettingId='c';BaselineCheckId='INTUNE-BASELINE-002'}
+        ) | Export-Csv -Path (Join-Path $folder 'baseline-detail.csv')
         $null = & "$PSScriptRoot/../../src/M365-Assess/Common/Export-ComplianceMatrix.ps1" -AssessmentFolder $folder -TenantName fixture
         $script:workbookPath = Join-Path $folder '_Compliance-Matrix_fixture.xlsx'
         $script:package = Open-ExcelPackage -Path $script:workbookPath
@@ -109,6 +115,18 @@ Describe 'Workbook readability and header-based formatting' -Skip:(-not (Get-Mod
         # The fixture has two posture Fails and one indicator Fail; no framework row may count three.
         $summaryRows = @(Import-Excel -Path $script:workbookPath -WorksheetName 'Summary')
         @($summaryRows | Where-Object { [int]$_.Fail -gt 2 }) | Should -BeNullOrEmpty
+    }
+
+    It 'reports device baselines on two sheets and keeps their recommendations out of the matrix' {
+        $scores = @(Import-Excel -Path $script:workbookPath -WorksheetName 'Device Baselines')
+        $scores.Count | Should -Be 2
+        $scores[0].Profile | Should -Be 'L1'
+        $scores[0].'Set as recommended' | Should -Be 1
+        $scores[0].'Another value' | Should -Be 1
+        $scores[0].'% set as recommended' | Should -Be 50
+        $scores[1].'Not confirmed' | Should -Be 1
+        @(Import-Excel -Path $script:workbookPath -WorksheetName 'Baseline Detail').Recommendation | Should -Be @('1.1', '1.2', '1.3')
+        @(Import-Excel -Path $script:workbookPath -WorksheetName 'Compliance Matrix' -StartRow 2 | Where-Object Setting -in 'First', 'Second', 'Third').Count | Should -Be 0
     }
 
     It 'bounds wide columns on all sheets and wraps preserved evidence' {

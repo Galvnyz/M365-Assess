@@ -474,13 +474,15 @@ function ComplianceHandoff({model, navigate}) {
   </>;
 }
 
-function CompliancePage({model, route, navigate, onWorkbook}) {
+function CompliancePage({model, route, navigate, onWorkbook, preferences, setPreferences}) {
   const index = ReportCompliance.catalog(model);
   const {defs, initial} = index;
   const scope = route.scope || {};
   const id = defs.has(scope.id) ? scope.id : initial;
   const def = defs.get(id);
   const compare = scope.mode === 'compare';
+  const hasBaselines = React.useMemo(() => ReportBaselines.groups(model).length > 0, [model]);
+  const baselines = hasBaselines && scope.mode === 'baselines';
   const mode = scope.mode === 'controls' || (scope.mode === 'handoff' && id === 'cmmc') ? scope.mode : 'families';
   const handoff = mode === 'handoff';
   const selected = scope.selected || [];
@@ -490,7 +492,7 @@ function CompliancePage({model, route, navigate, onWorkbook}) {
   // Filters belong to one framework. The view, and any comparison, carry over.
   const pick = value => update({id: value, selected: [], query: '', mode: value !== 'cmmc' && handoff ? 'families' : mode});
   const focus = value => update({id: value, selected: [], query: '', mode: 'families'});
-  const project = !compare && id;
+  const project = !compare && !baselines && id;
   // The overview describes the framework and its profiles. The search narrows only the table and its export.
   const overall = React.useMemo(() => project ? ReportCompliance.project(model, {id, selected}) : null,
     [model, project, id, scope.selected]);
@@ -505,10 +507,12 @@ function CompliancePage({model, route, navigate, onWorkbook}) {
     </header>
     {!defs.size ? <p className="card">This report contains no framework definitions or mappings.</p> : <>
       <div className="tabs" role="group" aria-label="Compliance view">
-        <button aria-pressed={!compare} onClick={() => compare && update({mode: 'families'})}>By framework</button>
+        <button aria-pressed={!compare && !baselines} onClick={() => (compare || baselines) && update({mode: 'families'})}>By framework</button>
         <button aria-pressed={compare} onClick={() => update({mode: 'compare'})}>Compare frameworks</button>
+        {hasBaselines && <button aria-pressed={baselines} onClick={() => update({mode: 'baselines'})}>Device baselines</button>}
       </div>
-      {compare ? <ComplianceComparison {...{index, picked, focus, update, navigate}} only={!!scope.only} sort={scope.sort || 'rate'}/> : <>
+      {baselines ? <ComplianceBaselines {...{model, scope, update, navigate, preferences, setPreferences}}/>
+        : compare ? <ComplianceComparison {...{index, picked, focus, update, navigate}} only={!!scope.only} sort={scope.sort || 'rate'}/> : <>
         <ComplianceSummary scope={overall} navigate={navigate} actions={<div className="cmp-top">
           <label className="cmp-pick">Framework
             <select onChange={e => pick(e.target.value)} value={id}>

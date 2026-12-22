@@ -3133,6 +3133,255 @@ function AssessmentTenant({
     highRiskFindings
   }, '26-AD-Security.csv')), intuneCoverage);
 }
+
+// CIS device benchmarks compared with Intune policies. The scores come from the
+// checks, so every report has them. The recommendations are a source table.
+const ReportBaselines = (() => {
+  const benchmarks = [['Windows 11', [['001', 'Level 1'], ['002', 'Level 2'], ['003', 'BitLocker']]], ['Defender Antivirus', [['004', 'Level 1'], ['005', 'Level 2']]], ['Microsoft Edge', [['006', 'Level 1'], ['007', 'Level 2']]], ['Microsoft Office', [['008', 'Level 1'], ['009', 'Level 2']]]];
+  const set = {
+    id: 'baselines',
+    label: 'Baseline recommendations',
+    file: '15o-Intune-Baseline-Detail.csv',
+    section: 'Intune'
+  };
+  const wrong = status => status === 'Fail' || status === 'Warning';
+  const shows = {
+    fix: wrong,
+    review: status => status === 'Review'
+  };
+  const showLabels = {
+    fix: 'To fix',
+    review: 'Not confirmed'
+  };
+  function counts(row) {
+    const {
+      Benchmark: benchmark = '',
+      Passed,
+      OtherValue,
+      Disagree,
+      NotConfirmed,
+      Total
+    } = ReportEvidence.details(row).raw || {};
+    if (![Passed, OtherValue, Disagree, NotConfirmed].every(Number.isInteger) || !(Total > 0)) return null;
+    return {
+      benchmark,
+      total: Total,
+      fix: OtherValue + Disagree,
+      review: NotConfirmed,
+      pass: Passed,
+      percent: Math.floor(100 * Passed / Total),
+      outcomes: {
+        Pass: Passed,
+        Fail: OtherValue,
+        Warning: Disagree,
+        Review: NotConfirmed
+      }
+    };
+  }
+  // One entry per benchmark that this run has a result for. A redacted copy has
+  // the results as findings, but neither the counts nor the settings.
+  function groups(model) {
+    if (model.data.redacted) return [];
+    return benchmarks.map(([name, profiles]) => {
+      const found = profiles.flatMap(([number, label]) => {
+        const id = 'INTUNE-BASELINE-' + number;
+        const row = model.findings.find(item => item.checkId?.replace(/\.\d+$/, '') === id);
+        return row ? [{
+          id,
+          label,
+          name: name + ' ' + label,
+          row,
+          stats: counts(row)
+        }] : [];
+      });
+      return {
+        name,
+        benchmark: found.find(item => item.stats)?.stats.benchmark || '',
+        profiles: found
+      };
+    }).filter(group => group.profiles.length);
+  }
+  return {
+    set,
+    shows,
+    showLabels,
+    groups,
+    counts
+  };
+})();
+const baselineColumns = [{
+  key: 'Recommendation',
+  label: 'CIS ID'
+}, {
+  key: 'Title',
+  label: 'Setting'
+}, {
+  key: 'Status',
+  label: 'Result',
+  render: r => /*#__PURE__*/React.createElement("strong", {
+    "data-result": r.Status
+  }, ReportModel.statusLabel(r.Status))
+}, {
+  key: 'CurrentValue',
+  label: 'Current value'
+}, {
+  key: 'Policies',
+  label: 'Policies'
+}, {
+  key: 'Section',
+  label: 'Section'
+}, {
+  key: 'Benchmark',
+  label: 'Benchmark',
+  hidden: true
+}, {
+  key: 'Profile',
+  label: 'Profile',
+  hidden: true
+}, {
+  key: 'Reason',
+  label: 'Reason',
+  hidden: true
+}, {
+  key: 'SettingId',
+  label: 'Setting ID',
+  hidden: true
+}];
+const baselineFacets = ['Benchmark', 'Profile', 'Section', 'Status'].map(key => baselineColumns.find(c => c.key === key));
+function BaselineScores({
+  groups,
+  picked,
+  show,
+  open
+}) {
+  return /*#__PURE__*/React.createElement("div", {
+    className: "card cmp-list"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "cmp-grid cmp-head",
+    "aria-hidden": "true"
+  }, /*#__PURE__*/React.createElement("span", null, "Profile"), /*#__PURE__*/React.createElement("span", null, "Settings"), /*#__PURE__*/React.createElement("span", null, "To fix"), /*#__PURE__*/React.createElement("span", null, "Not confirmed"), /*#__PURE__*/React.createElement("span", null, "Set as recommended")), groups.map(({
+    name,
+    benchmark,
+    profiles
+  }) => /*#__PURE__*/React.createElement(React.Fragment, {
+    key: name
+  }, /*#__PURE__*/React.createElement("h3", {
+    className: "cmp-benchmark"
+  }, name, benchmark && /*#__PURE__*/React.createElement("small", {
+    className: "muted"
+  }, benchmark)), profiles.map(({
+    id,
+    label,
+    name: full,
+    row,
+    stats
+  }) => /*#__PURE__*/React.createElement("div", {
+    key: id,
+    className: "cmp-grid",
+    "data-picked": picked === id || undefined
+  }, /*#__PURE__*/React.createElement("button", {
+    className: "cmp-link cmp-name",
+    onClick: () => open(id)
+  }, label), stats ? /*#__PURE__*/React.createElement(React.Fragment, null, [['', stats.total, 'settings'], ['fix', stats.fix, 'to fix'], ['review', stats.review, 'not confirmed']].map(([key, count, unit]) => /*#__PURE__*/React.createElement("button", {
+    key: unit,
+    className: "cmp-link cmp-count",
+    disabled: !count,
+    "aria-label": full + ' · ' + count + ' ' + unit,
+    "aria-pressed": picked === id && (show || '') === key,
+    onClick: () => open(id, key)
+  }, count, /*#__PURE__*/React.createElement("span", {
+    className: "cmp-narrow"
+  }, " ", unit))), /*#__PURE__*/React.createElement("div", {
+    className: "cmp-chart"
+  }, /*#__PURE__*/React.createElement(ComplianceDistribution, {
+    stats: stats
+  }), /*#__PURE__*/React.createElement("span", {
+    className: "cmp-rate"
+  }, /*#__PURE__*/React.createElement("strong", null, stats.percent, "%"), /*#__PURE__*/React.createElement("small", {
+    className: "muted"
+  }, stats.pass, " of ", stats.total)))) : /*#__PURE__*/React.createElement("span", {
+    className: "muted cmp-nodata"
+  }, ReportModel.resultLabel(row)))))));
+}
+function ComplianceBaselines({
+  model,
+  scope,
+  update,
+  navigate,
+  preferences,
+  setPreferences
+}) {
+  const [revision, refresh] = React.useReducer(n => n + 1, 0);
+  const {
+    set,
+    shows,
+    showLabels
+  } = ReportBaselines;
+  const groups = React.useMemo(() => ReportBaselines.groups(model), [model]);
+  const src = ReportInventory.source(model, set.file);
+  const {
+    rows: all,
+    local,
+    error
+  } = React.useMemo(() => ReportInventory.records(model, src), [model.data, src?.sourceId, revision]);
+  const picked = groups.flatMap(group => group.profiles).find(item => item.id === scope.check);
+  const show = picked && Object.hasOwn(shows, scope.show) ? scope.show : '';
+  const rows = React.useMemo(() => picked ? all?.filter(row => row.BaselineCheckId === picked.id && (!show || shows[show](row.Status))) : all, [all, picked?.id, show]);
+  const open = (check, key) => update({
+    check,
+    show: key || undefined
+  });
+  // The list is below the scores, so a choice there brings it into view.
+  const heading = React.useRef(null);
+  React.useEffect(() => {
+    if (!picked) return;
+    heading.current?.scrollIntoView?.({
+      block: 'start'
+    });
+    heading.current?.focus({
+      preventScroll: true
+    });
+  }, [picked?.id, show]);
+  return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("p", {
+    className: "muted"
+  }, "Assigned Intune policies compared with the CIS benchmarks, one setting at a time. “Not confirmed” means that no assigned policy sets it: Group Policy, a script, an older Intune profile type or the Windows default still can."), /*#__PURE__*/React.createElement(BaselineScores, {
+    groups,
+    show,
+    open,
+    picked: picked?.id
+  }), /*#__PURE__*/React.createElement("div", {
+    className: "assess inv"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "inv-review-head"
+  }, /*#__PURE__*/React.createElement("h2", {
+    ref: heading,
+    tabIndex: -1
+  }, picked ? picked.name + (show ? ' · ' + showLabels[show] : '') : 'All settings'), picked && /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => update({
+      check: undefined,
+      show: undefined
+    })
+  }, "Show all benchmarks")), rows ? /*#__PURE__*/React.createElement(InventoryTable, {
+    key: (picked?.id || '') + show,
+    id: "baselines",
+    title: "Device baselines",
+    rows,
+    src,
+    navigate,
+    preferences,
+    setPreferences,
+    columns: baselineColumns,
+    facets: picked ? baselineFacets.slice(-2) : baselineFacets
+  }) : /*#__PURE__*/React.createElement(InventorySource, {
+    model,
+    set,
+    src,
+    local,
+    error,
+    refresh
+  })));
+}
 function BriefScores({
   model,
   stats,
@@ -8213,7 +8462,9 @@ function CompliancePage({
   model,
   route,
   navigate,
-  onWorkbook
+  onWorkbook,
+  preferences,
+  setPreferences
 }) {
   const index = ReportCompliance.catalog(model);
   const {
@@ -8224,6 +8475,8 @@ function CompliancePage({
   const id = defs.has(scope.id) ? scope.id : initial;
   const def = defs.get(id);
   const compare = scope.mode === 'compare';
+  const hasBaselines = React.useMemo(() => ReportBaselines.groups(model).length > 0, [model]);
+  const baselines = hasBaselines && scope.mode === 'baselines';
   const mode = scope.mode === 'controls' || scope.mode === 'handoff' && id === 'cmmc' ? scope.mode : 'families';
   const handoff = mode === 'handoff';
   const selected = scope.selected || [];
@@ -8249,7 +8502,7 @@ function CompliancePage({
     query: '',
     mode: 'families'
   });
-  const project = !compare && id;
+  const project = !compare && !baselines && id;
   // The overview describes the framework and its profiles. The search narrows only the table and its export.
   const overall = React.useMemo(() => project ? ReportCompliance.project(model, {
     id,
@@ -8275,8 +8528,8 @@ function CompliancePage({
     role: "group",
     "aria-label": "Compliance view"
   }, /*#__PURE__*/React.createElement("button", {
-    "aria-pressed": !compare,
-    onClick: () => compare && update({
+    "aria-pressed": !compare && !baselines,
+    onClick: () => (compare || baselines) && update({
       mode: 'families'
     })
   }, "By framework"), /*#__PURE__*/React.createElement("button", {
@@ -8284,7 +8537,19 @@ function CompliancePage({
     onClick: () => update({
       mode: 'compare'
     })
-  }, "Compare frameworks")), compare ? /*#__PURE__*/React.createElement(ComplianceComparison, {
+  }, "Compare frameworks"), hasBaselines && /*#__PURE__*/React.createElement("button", {
+    "aria-pressed": baselines,
+    onClick: () => update({
+      mode: 'baselines'
+    })
+  }, "Device baselines")), baselines ? /*#__PURE__*/React.createElement(ComplianceBaselines, {
+    model,
+    scope,
+    update,
+    navigate,
+    preferences,
+    setPreferences
+  }) : compare ? /*#__PURE__*/React.createElement(ComplianceComparison, {
     index,
     picked,
     focus,
@@ -12311,7 +12576,15 @@ function FindingOverview({
   })), /^CA-/.test(row.checkId) && reportSections(model).pages['conditional-access'] && /*#__PURE__*/React.createElement("button", {
     className: "shell-link",
     onClick: () => navigate('conditional-access')
-  }, "Review Conditional Access coverage and overlaps →"), (background.length > 0 || !needsAction && row.remediation) && /*#__PURE__*/React.createElement("details", {
+  }, "Review Conditional Access coverage and overlaps →"), /^INTUNE-BASELINE-/.test(row.checkId) && !model.data.redacted && reportSections(model).pages.compliance && /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => navigate('compliance', {
+      scope: {
+        mode: 'baselines',
+        check: row.checkId.replace(/\.\d+$/, '')
+      }
+    })
+  }, "See each setting in this baseline →"), (background.length > 0 || !needsAction && row.remediation) && /*#__PURE__*/React.createElement("details", {
     className: "ex-background"
   }, /*#__PURE__*/React.createElement("summary", null, "About this check"), /*#__PURE__*/React.createElement(EvidencePairs, {
     pairs: background
@@ -12419,7 +12692,7 @@ const guidePages = {
   'conditional-access': ['Compare policy coverage, trace exclusions and simulate a policy change.', 'Conditional Access policy data'],
   sharepoint: ['Investigate broad access and prepare site owner tasks.', 'SharePoint review data'],
   inventory: ['Browse users, groups, devices, mailboxes and apps, and review accounts and outside access.', 'the Inventory section'],
-  compliance: ['Review gaps against CIS, NIST, SOC 2 and other standards.', 'framework mappings'],
+  compliance: ['Review gaps against CIS, NIST, SOC 2 and other standards, and compare Intune policies with device baselines.', 'framework mappings'],
   changes: ['Compare results with an earlier baseline.', 'an earlier baseline'],
   assessment: ['Check collection gaps, permissions, source tables and run details.']
 };

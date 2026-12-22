@@ -83,7 +83,7 @@ For each emission site, the question is one of three things:
 
 ## Lock-down regression
 
-`tests/Behavior/Status-Emission-Audit.Tests.ps1` asserts the count of Review / Unknown / Skipped emissions stays at or below the current ceiling (39 / 43 / 34 as of 2026-12-21, including #1298 and #1308). The scan matches both `Status = 'X'` and the `-Status 'X'` parameter form, and leaves out the shared helpers that choose Unknown centrally from structured input (`Common/SecurityConfigHelper.ps1`, `Common/Get-CollectionCoverage.ps1`, `Orchestrator/Get-NotEvaluatedResult.ps1`). When a new per-site emission is added the test fails, forcing the contributor to:
+`tests/Behavior/Status-Emission-Audit.Tests.ps1` asserts the count of Review / Unknown / Skipped emissions stays at or below the current ceiling (40 / 43 / 34 as of 2026-12-22, including #1298, #1308 and #1155). The scan matches both `Status = 'X'` and the `-Status 'X'` parameter form, and leaves out the shared helpers that choose Unknown centrally from structured input (`Common/SecurityConfigHelper.ps1`, `Common/Get-CollectionCoverage.ps1`, `Orchestrator/Get-NotEvaluatedResult.ps1`). When a new per-site emission is added the test fails, forcing the contributor to:
 
 1. Justify the new emission (genuine limitation? collector bug?)
 2. Update this doc to add the new site to the audit catalogue
@@ -366,3 +366,14 @@ an error in that case.
 Classification: genuine limitation. The row describes a collector that did not
 run, not a check result, so no finding is scored from it. Review stays at 39 and
 Unknown at 43.
+
+### Device baselines (December 2026, #1155 and #1156)
+
+One new Review emission (ceiling 39 to 40): `Common/IntuneBaseline.ps1` starts
+each recommendation of a CIS device benchmark at **Review** and keeps it when no
+assigned Intune policy sets the value, or when Intune cannot show it.
+
+Classification: genuine limitation. The policies were read, but Group Policy, a
+script or the Windows default can still set the value and Microsoft Graph shows
+none of those. A policy that cannot be read is an evidence gap (Unknown), and
+the whole benchmark then has no verdict.

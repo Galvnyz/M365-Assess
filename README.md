@@ -19,7 +19,7 @@
 **M365 Assess** checks your Microsoft 365 tenant from PowerShell without changing its settings. Open the offline report to see what needs attention first, inspect the evidence behind a finding, and decide which fixes to tackle next.
 
 <!-- registry-stats:summary:begin -->
-**324 security checks** · **21 compliance frameworks** · [Explore coverage](https://github.com/Galvnyz/M365-Assess/wiki/Coverage)
+**333 security checks** · **21 compliance frameworks** · [Explore coverage](https://github.com/Galvnyz/M365-Assess/wiki/Coverage)
 <!-- registry-stats:summary:end -->
 
 ## Get started
@@ -79,7 +79,7 @@ Explore the [interactive sample report](https://galvnyz.com/tools/m365-assess/sa
 | **Conditional Access** | Compare policy coverage, trace exclusions and simulate a policy change. |
 | **SharePoint** | Investigate broad access and prepare site owner tasks. This page appears when a run includes [SharePoint review data](docs/user/SHAREPOINT-REVIEW.md). |
 | **Inventory** | Browse users, groups, devices, mailboxes and apps, and review accounts and outside access. Most tabs need the optional Inventory section. |
-| **Compliance** | Review gaps against CIS, NIST, SOC 2 and other standards. The [compliance guide](https://github.com/Galvnyz/M365-Assess/wiki/Compliance-Frameworks) explains coverage and the Excel matrix. |
+| **Compliance** | Review gaps against CIS, NIST, SOC 2 and other standards, and compare Intune policies with device baselines. The [compliance guide](https://github.com/Galvnyz/M365-Assess/wiki/Compliance-Frameworks) explains coverage and the Excel matrix. |
 | **Changes** | Compare results with an earlier baseline. |
 | **Details** | Check collection gaps, permissions, source tables and run details. |
 

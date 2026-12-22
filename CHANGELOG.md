@@ -107,6 +107,14 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
   sharing and DLP events are included. The failed sign-in query is retried once
   instead of four times.
 
+- **Intune policies compared with CIS device baselines (#1155, #1156).** The Intune
+  section now checks your assigned policies against the CIS benchmarks for Windows 11,
+  Microsoft Defender Antivirus, Microsoft Edge and Microsoft Office, 861
+  recommendations in all. Each benchmark profile gets a score, and a new **Device
+  baselines** tab under **Compliance** lists every recommendation with its current
+  value and the policy that sets it. The Excel matrix has the same data on two new
+  sheets. A setting that no policy configures is **Review**, because Group Policy or a
+  script can still set it. No new permission is needed.
 - **Exposures on the Briefing.** The report now reads results from several
   collectors together and states the risks that only appear in combination:
   accounts that can sign in with only a password, Global Administrators that are

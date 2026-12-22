@@ -1473,10 +1473,10 @@ $getCollectorParams = {
         if ($M365Environment)       { $collectorParams['M365Environment'] = $M365Environment }
     }
 
-    # Special handling for Secure Score (two outputs)
+    # Collectors with a second output file
     if ($collector.ContainsKey('HasSecondary') -and $collector.HasSecondary) {
         $secondaryCsvPath = Join-Path -Path $assessmentFolder -ChildPath "$($collector.SecondaryName).csv"
-        $collectorParams['ImprovementActionsPath'] = $secondaryCsvPath
+        $collectorParams[$collector.SecondaryParameter] = $secondaryCsvPath
     }
     return $collectorParams
 }
@@ -2099,6 +2099,22 @@ foreach ($sectionName in $Section) {
             Duration  = Format-ElapsedTime -Duration $duration
             Error     = $errorMessage
         })
+
+        # A second output with its own label becomes a source table in the report.
+        if ($collector.ContainsKey('SecondaryLabel')) {
+            $secondaryCsvPath = Join-Path -Path $assessmentFolder -ChildPath "$($collector.SecondaryName).csv"
+            if (Test-Path -LiteralPath $secondaryCsvPath -PathType Leaf) {
+                $summaryResults.Add([PSCustomObject]@{
+                    Section   = $sectionName
+                    Collector = $collector.SecondaryLabel
+                    FileName  = "$($collector.SecondaryName).csv"
+                    Status    = 'Complete'
+                    Items     = @(Import-Csv -LiteralPath $secondaryCsvPath).Count
+                    Duration  = '00:00'
+                    Error     = ''
+                })
+            }
+        }
 
         $resultMessage = if ($status -eq 'Complete' -and $notLicensedCollectors.Contains($collector.Label)) { 'Not licensed' } else { $errorMessage }
         Show-CollectorResult -Label $collector.Label -Status $status -Items $itemCount -DurationSeconds $duration.TotalSeconds -ErrorMessage $resultMessage

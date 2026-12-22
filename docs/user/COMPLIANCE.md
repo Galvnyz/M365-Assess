@@ -50,6 +50,30 @@ When the assessment detects that a tenant lacks a specific service plan (e.g., `
 
 The `-QuickScan` switch limits the assessment to Critical and High severity checks only, reducing execution time for rapid health checks. The report banner indicates when Quick Scan mode was used.
 
+### Device Baselines
+
+The Intune section compares your assigned policies with four CIS benchmarks, one recommendation at a time:
+
+| Benchmark | Profiles | Recommendations |
+| --- | --- | --- |
+| CIS Microsoft Intune for Windows 11 v5.0.1 | Level 1, Level 2, BitLocker | 419 |
+| CIS Microsoft Intune for Microsoft Defender Antivirus v1.0.1 | Level 1, Level 2 | 55 |
+| CIS Microsoft Edge v5.0.1 | Level 1, Level 2 | 147 |
+| CIS Microsoft Office Enterprise v2.0.0 | Level 1, Level 2 | 240 |
+
+Each benchmark profile is one check, `INTUNE-BASELINE-001` to `INTUNE-BASELINE-009`. The score is the share of its recommendations that an assigned policy sets to a passing value. The **Device baselines** tab on the report's **Compliance** page lists every recommendation with its current value and the policy that sets it. The Excel matrix has the same data on the **Device Baselines** and **Baseline Detail** sheets.
+
+| Result | Meaning |
+| --- | --- |
+| Pass | An assigned policy sets a passing value. |
+| Fail | An assigned policy sets another value. |
+| Warning | Assigned policies disagree, and at least one sets a passing value. |
+| Review | No assigned policy sets it, or it needs a manual check. |
+
+A setting that Intune does not configure is **Review** and not **Fail**, because Group Policy, a script or the Windows default can still apply. The exception is a requirement in a Windows compliance policy, which only Intune can set: without an assigned policy that has it, the result is **Fail**. The comparison reads settings catalog, endpoint security and Windows compliance policies. It does not read templates, administrative templates or custom OMA-URI profiles. Office settings can also come from Cloud Policy, which Microsoft provides no API to read. An assignment shows what you intend, not what each device received.
+
+The rules hold the recommendation number, a short title, the Intune setting ID and the passing value. CIS benchmark text and build kits are not included. Get those from [CIS](https://www.cisecurity.org/cis-benchmarks).
+
 ### Application Security Cluster
 
 24 `ENTRA-ENTAPP-*` checks audit enterprise application security including dangerous permissions, consent grants, credential hygiene, and app ownership.
@@ -76,7 +100,7 @@ ENTRA-ADMIN-001.2    Second setting assessed under ENTRA-ADMIN-001
 ```
 
 <!-- registry-stats:checks:begin -->
-The assessment suite runs **324 security checks** across **18 collector families** (Backup, CAEvaluator, Compliance, CompromiseHunt, CriticalExposure, Defender, DNS, EntApp, Entra, ExchangeOnline, Forms, Intune, PowerBI, PowerPlatform, PurviewRetention, SharePoint, StrykerReadiness, Teams), each mapped to one or more compliance frameworks. The registry holds 343; the other 19 are mapped but not built yet.
+The assessment suite runs **333 security checks** across **18 collector families** (Backup, CAEvaluator, Compliance, CompromiseHunt, CriticalExposure, Defender, DNS, EntApp, Entra, ExchangeOnline, Forms, Intune, PowerBI, PowerPlatform, PurviewRetention, SharePoint, StrykerReadiness, Teams), each mapped to one or more compliance frameworks. The registry holds 343; the other 10 are mapped but not built yet.
 <!-- registry-stats:checks:end -->
 
 ## Control Registry
