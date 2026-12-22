@@ -4,7 +4,7 @@
 
 ## Before you share the results
 
-In **Briefing → Assessment overview**, look for **Incomplete collectors** below the pass rates. This note names services where collection was skipped, failed or returned partial results. Select **View collector details** to see why. One collector can supply several checks, so the collector count can differ from the **Unassessed** check count. Both pass rates exclude unassessed checks.
+In **Briefing**, look at **What was collected** below the pass rates. It groups each section as collected, partly collected, not collected, not licensed or not in this run. Select **View collection details** to see what is missing and why. One data source can supply several checks, so the number of affected sources can differ from the **Unassessed** check count. Both pass rates exclude unassessed checks.
 
 Choose **Export → Executive brief** for a customer summary with priorities and coverage limits. It omits source records, account names and notes. The brief shows the assessment date and downloads as `Assessment-Brief-YYYY-MM-DD.html`. If the date is missing or invalid, the brief says **Assessment date unavailable** and downloads as `Assessment-Brief.html`.
 
