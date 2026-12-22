@@ -94,7 +94,8 @@ $timeWindowLabel = "Last $EvidenceWindowDays days (since $($startDate.Substring(
 # ------------------------------------------------------------------
 try {
     Write-Verbose "E-01: Querying failed sign-in events..."
-    $failedSignIns = Invoke-SafeGraphRequest -FirstPageOnly -ExpectCollection -Method GET `
+    # A busy sign-in log can hold each try for 5 minutes, so retry it only once.
+    $failedSignIns = Invoke-SafeGraphRequest -MaxRetries 1 -FirstPageOnly -ExpectCollection -Method GET `
         -Uri "/v1.0/auditLogs/signIns?`$filter=createdDateTime ge $startDate and status/errorCode ne 0&`$top=100&`$orderby=createdDateTime desc" `
         -ErrorAction Stop
     $events = @(if ($failedSignIns -and $failedSignIns['value']) { @($failedSignIns['value']) } else { @() })

@@ -163,12 +163,14 @@ $collectorMap = [ordered]@{
         @{ Name = '25-AD-Replication';         Script = 'ActiveDirectory\Get-ADReplicationReport.ps1'; Label = 'AD Replication' }
         @{ Name = '26-AD-Security';            Script = 'ActiveDirectory\Get-ADSecurityReport.ps1';    Label = 'AD Security' }
     )
-    # MainSessionOnly: these two also read Exchange or Purview data when that
-    # session happens to be open, so a parallel worker would see something else.
+    # MainSessionOnly: also reads Exchange or Purview data when that session
+    # happens to be open, so a parallel worker would see something else.
+    # ParallelService: Graph is enough to run it, but its sharing and DLP evidence
+    # needs an Exchange session, so a parallel run gives it to an Exchange worker.
     'SOC2' = @(
         @{ Name = '33-SOC2-Security-Controls';       Script = 'SOC2\Get-SOC2SecurityControls.ps1';       Label = 'SOC 2 Security Controls'; RequiredServices = @('Graph'); MainSessionOnly = $true }
         @{ Name = '34-SOC2-Confidentiality-Controls'; Script = 'SOC2\Get-SOC2ConfidentialityControls.ps1'; Label = 'SOC 2 Confidentiality Controls'; RequiredServices = @('Graph', 'Purview') }
-        @{ Name = '35-SOC2-Audit-Evidence';           Script = 'SOC2\Get-SOC2AuditEvidence.ps1';           Label = 'SOC 2 Audit Evidence'; RequiredServices = @('Graph'); MainSessionOnly = $true }
+        @{ Name = '35-SOC2-Audit-Evidence';           Script = 'SOC2\Get-SOC2AuditEvidence.ps1';           Label = 'SOC 2 Audit Evidence'; RequiredServices = @('Graph'); ParallelService = 'ExchangeOnline' }
         @{ Name = '36-SOC2-Readiness-Checklist';     Script = 'SOC2\Get-SOC2ReadinessChecklist.ps1';     Label = 'SOC 2 Readiness Checklist' }
     )
     'ValueOpportunity' = @(

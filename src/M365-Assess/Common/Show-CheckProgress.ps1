@@ -267,6 +267,12 @@ function global:Update-CheckProgress {
     }
 
 
+    if ($state.Quiet) {
+        $pct = [math]::Round($state.Completed / [math]::Max(1, $state.Total) * 100)
+        Write-Progress -Activity 'M365 Security Assessment' -Status "$($state.Completed) / $($state.Total) checks complete" -PercentComplete $pct
+        return
+    }
+
     # Print collector sub-header on first check from this collector
     if (-not $state.PrintedHeaders[$collectorName]) {
         $state.PrintedHeaders[$collectorName] = $true

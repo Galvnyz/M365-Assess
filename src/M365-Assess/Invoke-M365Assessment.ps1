@@ -606,6 +606,7 @@ $gateRunRecord = $null
 $gateNotApplicable = $false
 $assessmentFolder = $null
 $parallel = $null
+$script:Milestones = $null
 try {
 
 # A regression gate or a drift alert needs a previous run to compare against.
@@ -1423,6 +1424,30 @@ $getCollectorParams = {
     return $collectorParams
 }
 
+# Parameters for the SharePoint review, shared by the parallel start and the review step.
+$getReviewParams = {
+    param([string]$Tenant)
+    @{
+        AssessmentFolder = $assessmentFolder
+        TenantId = $Tenant
+        ReportPath = $SharePointReportPath
+        SiteId = $SharePointSiteId
+        SiteUrl = $SharePointSiteUrl
+        SelectSites = [bool]$SharePointSelectSites
+        InspectSites = $SharePointInspectSites
+        InspectAll = [bool]$SharePointInspectAll
+        BatchSize = $SharePointBatchSize
+        BaselineRoot = if ($automaticReview -and $AutoBaseline) { Join-Path $OutputFolder 'Baselines' }
+        LibraryId = $SharePointLibraryId
+        IncludeFiles = [bool]$SharePointIncludeFiles
+        ResolveAccess = [bool]$SharePointResolveAccess
+        ReadSitePolicy = [bool]$SharePointReadSitePolicy
+        MaxItems = $SharePointMaxItems
+        MaxRequests = $SharePointMaxRequests
+        MaxSeconds = $SharePointMaxSeconds
+    }
+}
+
 # ------------------------------------------------------------------
 # App registration runs: start parallel workers. They need no sign-in prompt,
 # so several sessions can collect at once. Everything below still runs in
@@ -1438,7 +1463,7 @@ if ($canRunParallel -and -not $Sequential) {
         $graphSection = $Section | Where-Object { $_ -in $plan.Section } | Select-Object -First 1
         Connect-RequiredService -Services @('Graph') -SectionName $graphSection
         $assessmentFolder = $script:assessmentFolder
-        $exchangeSections = @($plan | Where-Object { $_.Service -eq 'ExchangeOnline' }).Section
+        $exchangeSections = @($plan | Where-Object { $_.Service -eq 'ExchangeOnline' -and -not $_.Collector.ParallelService }).Section
         if ($exchangeSections -and $plan.Service -contains 'Purview' -and $connectedServices.Contains('Graph')) {
             # The Purview collectors score audit evidence that only Exchange holds.
             $exchangeSection = $Section | Where-Object { $_ -in $exchangeSections } | Select-Object -First 1
@@ -1453,6 +1478,18 @@ if ($canRunParallel -and -not $Sequential) {
                 $job | Add-Member -NotePropertyName Parameters -NotePropertyValue (& $getCollectorParams $job.Collector $job.Section)
             }
             $workerCount = Get-ParallelWorkerCount -Plan $plan
+            if ($workerCount.Values -gt 0 -and $collectReviewEvidence) {
+                try {
+                    $earlyTenant = Resolve-SharePointReviewTenant -TenantId $(if ($reviewTenant) { $reviewTenant } else { $TenantId })
+                    $reviewJob = New-ParallelReviewJob -Plan $plan -Parameter (& $getReviewParams $earlyTenant)
+                    if ($reviewJob) {
+                        # The review waits for these, so they go first.
+                        $plan = @(@($plan | Where-Object { $_.Name -in $reviewJob.WaitFor }) + @($plan | Where-Object { $_.Name -notin $reviewJob.WaitFor }) + $reviewJob)
+                        $workerCount.SharePointReview = 1
+                    }
+                }
+                catch { Write-AssessmentLog -Level INFO -Message "The SharePoint review runs after the other collectors. $($_.Exception.Message)" }
+            }
             $workerConnection = @{ TenantId = $TenantId; ClientId = $ClientId; M365Environment = $M365Environment }
             if ($CertificateThumbprint) { $workerConnection.CertificateThumbprint = $CertificateThumbprint }
             if ($CertificatePath) { $workerConnection.CertificatePath = (Resolve-Path -LiteralPath $CertificatePath).ProviderPath }
@@ -1463,6 +1500,10 @@ if ($canRunParallel -and -not $Sequential) {
                     $parallel = Start-ParallelCollection -Plan $plan -WorkerCount $workerCount -ProjectRoot $projectRoot -Connection $workerConnection -SectionModuleMap $sectionModuleMap
                     $sessions = @($workerCount.GetEnumerator() | Where-Object { $_.Value } | ForEach-Object { "$($_.Key) $($_.Value)" }) -join ', '
                     Write-Host "    Collecting in parallel with $($parallel.Workers.Count) extra sessions ($sessions)" -ForegroundColor Gray
+                    # Collectors finish out of order, so show milestones, not every one.
+                    $script:Milestones = @{ Start = Get-Date; Position = 0; Total = @($Section).Count }
+                    if ($global:CheckProgressState) { $global:CheckProgressState.Quiet = $true }
+                    if ($workerCount.SharePointReview) { Show-Milestone -Text 'The SharePoint review starts in the background' }
                     Write-AssessmentLog -Level INFO -Message "Parallel collection: $($plan.Count) collectors, $($parallel.Workers.Count) extra sessions ($sessions). Use -Sequential to turn this off."
                 }
                 catch {
@@ -1863,7 +1904,7 @@ foreach ($sectionName in $Section) {
             # One failure, one issue (#1239)
             foreach ($mergedIssue in @(Merge-CollectionIssue -Issue @($collectorIssues))) { $issues.Add($mergedIssue) }
 
-            $collectionWarnings = @($capturedWarnings | Where-Object { $_.Message -match 'GraphCollectionIncomplete|Could not|Failed to (?:retrieve|get) |Unable to|Cannot index|401|403|Forbidden|permission|consent' -and -not (Test-NotProvisionedMessage -Message $_.Message) })
+            $collectionWarnings = @($capturedWarnings | Where-Object { Test-CollectionWarning -Message $_.Message })
             if ($collectionWarnings.Count) { $errorMessage = ($collectionWarnings.Message -join '; ') }
 
             # #1049: checks that produced no row after a problem reported by this
@@ -2023,13 +2064,6 @@ foreach ($sectionName in $Section) {
     }
 }
 
-if ($parallel) {
-    foreach ($message in @(Stop-ParallelCollection -State $parallel -GraceSeconds 10)) {
-        Write-AssessmentLog -Level WARN -Message "Parallel collection: $message Its collectors ran in another session."
-    }
-    $parallel = $null
-}
-
 # ------------------------------------------------------------------
 # Deferred DNS checks (runs after all sections, uses prefetch cache)
 # ------------------------------------------------------------------
@@ -2056,29 +2090,19 @@ if ($collectReviewEvidence -and ($SkipConnection -or $connectedServices.Contains
     }
 }
 if ($collectReviewEvidence) {
-    $reviewArgs = @{
-        AssessmentFolder = $assessmentFolder
-        SummaryResults = $summaryResults
-        TenantId = $reviewTenant
-        ReportPath = $SharePointReportPath
-        SiteId = $SharePointSiteId
-        SiteUrl = $SharePointSiteUrl
-        SelectSites = $SharePointSelectSites
-        InspectSites = $SharePointInspectSites
-        InspectAll = $SharePointInspectAll
-        BatchSize = $SharePointBatchSize
-        BaselineRoot = if ($automaticReview -and $AutoBaseline) { Join-Path $OutputFolder 'Baselines' }
-        LibraryId = $SharePointLibraryId
-        IncludeFiles = $SharePointIncludeFiles
-        ResolveAccess = $SharePointResolveAccess
-        ReadSitePolicy = $SharePointReadSitePolicy
-        MaxItems = $SharePointMaxItems
-        MaxRequests = $SharePointMaxRequests
-        MaxSeconds = $SharePointMaxSeconds
-    }
-    Invoke-SharePointReview @reviewArgs
+    $reviewArgs = & $getReviewParams $reviewTenant
+    Show-Milestone -Text 'Finishing the SharePoint review'
+    $reviewDone = $parallel -and (Receive-ParallelSharePointReview -State $parallel -Parameter $reviewArgs -AssessmentFolder $assessmentFolder -SummaryResults $summaryResults)
+    if (-not $reviewDone) { Invoke-SharePointReview @reviewArgs -SummaryResults $summaryResults }
 }
 
+if ($parallel) {
+    foreach ($message in @(Stop-ParallelCollection -State $parallel -GraceSeconds 10)) {
+        Write-AssessmentLog -Level WARN -Message "Parallel collection: $message Its collectors ran in another session."
+    }
+    $parallel = $null
+}
+Show-Milestone -Text 'Collection finished. Building the report'
 
 $overallEnd = Get-Date
 $overallDuration = $overallEnd - $overallStart
@@ -2498,7 +2522,11 @@ catch {
 }
 finally {
     # Still set only when the run stopped early (an error or Ctrl+C).
-    if ($parallel) { $null = Stop-ParallelCollection -State $parallel }
+    if ($parallel) {
+        $null = Stop-ParallelCollection -State $parallel
+        # The unfinished SharePoint review, if there was one.
+        Remove-Item -LiteralPath (Join-Path -Path $assessmentFolder -ChildPath '.sharepoint-review') -Recurse -Force -ErrorAction SilentlyContinue
+    }
     if ($FailOn -and -not $gateNotApplicable) {
         if ($gateRunError -or -not $gateResult) {
             $reason = if ($gateRunError) { $gateRunError } else { 'the run stopped before the gate was evaluated' }

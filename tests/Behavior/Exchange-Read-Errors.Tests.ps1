@@ -33,16 +33,15 @@ Describe 'Get-GroupInventory with a real module' {
         # A real module, not a Pester mock: mocks inherit the caller's preference
         # and would hide the bug these tests are about.
         $script:module = New-Module -Name ExchangeReadFixture -ScriptBlock {
-            $script:FailAll = $false
-            $script:FailPlain = $false
+            $script:Fail = $false
             $script:Group = [PSCustomObject]@{ DisplayName = 'Fixture'; PrimarySmtpAddress = 'fixture@contoso.com'; GroupMemberCount = 3; GroupExternalMemberCount = 1 }
-            function Set-Fixture { param([bool]$All, [bool]$Plain, $Count) $script:FailAll = $All; $script:FailPlain = $Plain; $script:Group.GroupMemberCount = $Count }
+            function Set-Fixture { param([bool]$Fail, $Count) $script:Fail = $Fail; $script:Group.GroupMemberCount = $Count }
             function Get-OrganizationConfig { [CmdletBinding()] param() [PSCustomObject]@{ DisplayName = 'Contoso' } }
             function Get-DistributionGroup { [CmdletBinding()] param($ResultSize) }
             function Get-DistributionGroupMember { [CmdletBinding()] param($Identity, $ResultSize) }
             function Get-UnifiedGroup {
                 [CmdletBinding()] param($ResultSize, [switch]$IncludeAllProperties)
-                if (($IncludeAllProperties -and $script:FailAll) -or (-not $IncludeAllProperties -and $script:FailPlain)) {
+                if ($IncludeAllProperties -or $script:Fail) {
                     Write-Error 'Fixture read failed'
                     return
                 }
@@ -52,8 +51,8 @@ Describe 'Get-GroupInventory with a real module' {
     }
     AfterAll { Remove-Module -Name ExchangeReadFixture -Force -ErrorAction SilentlyContinue }
 
-    It 'Falls back to the plain read when reading all properties fails' {
-        Set-Fixture -All $true -Plain $false -Count 3
+    It 'Reads groups without the slow IncludeAllProperties option' {
+        Set-Fixture -Fail $false -Count 3
         $output = @(& $collector 3>&1 2>$null)
         $output.Count | Should -Be 1
         $output[0].GroupType | Should -Be 'M365Group'
@@ -61,7 +60,7 @@ Describe 'Get-GroupInventory with a real module' {
     }
 
     It 'Warns when the groups cannot be read at all' {
-        Set-Fixture -All $true -Plain $true -Count 3
+        Set-Fixture -Fail $true -Count 3
         $output = @(& $collector 3>&1 2>$null)
         $output.Count | Should -Be 1
         $output[0] | Should -BeOfType [System.Management.Automation.WarningRecord]
@@ -69,7 +68,7 @@ Describe 'Get-GroupInventory with a real module' {
     }
 
     It 'Shows N/A and warns when member counts are missing' {
-        Set-Fixture -All $false -Plain $false -Count $null
+        Set-Fixture -Fail $false -Count $null
         $output = @(& $collector 3>&1 2>$null)
         @($output | Where-Object { $_ -is [System.Management.Automation.WarningRecord] }).Count | Should -Be 1
         ($output | Where-Object { $_ -isnot [System.Management.Automation.WarningRecord] }).MemberCount | Should -Be 'N/A'

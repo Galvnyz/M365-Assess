@@ -225,14 +225,53 @@ function Show-AssessmentHeader {
     if ($TenantName -or $OutputPath -or $LogPath) { Write-Host '' }
 }
 
+function Show-Milestone {
+    <#
+    .SYNOPSIS
+        Prints one line with the time since collection started.
+    .DESCRIPTION
+        Parallel runs show milestones instead of a line per collector and check.
+        $script:Milestones is set by the orchestrator for those runs only. The log
+        keeps every collector.
+    .EXAMPLE
+        Show-Milestone -Text 'Building the report'
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Text)
+
+    if (-not $script:Milestones) { return }
+    $elapsed = (Get-Date) - $script:Milestones.Start
+    Write-Host ('    {0,3}:{1:d2}  {2}' -f [int][Math]::Floor($elapsed.TotalMinutes), $elapsed.Seconds, $Text) -ForegroundColor Cyan
+}
+
 function Show-SectionHeader {
     [CmdletBinding()]
     param([string]$Name)
+
+    if ($script:Milestones) {
+        $script:Milestones.Position++
+        Show-Milestone -Text "Section $($script:Milestones.Position) of $($script:Milestones.Total): $Name"
+        return
+    }
 
     $label = " $Name "
     $remaining = [Math]::Max(3, 56 - $label.Length - 3)
     $line = "───${label}" + ('─' * $remaining)
     Write-Host "  $line" -ForegroundColor Cyan
+}
+
+function Test-CollectionWarning {
+    <#
+    .SYNOPSIS
+        True for a warning that means a collector could not read everything.
+    .EXAMPLE
+        Test-CollectionWarning -Message 'Could not read the site list'
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param([AllowEmptyString()][string]$Message)
+    return $Message -match 'GraphCollectionIncomplete|Could not|Failed to (?:retrieve|get) |Unable to|Cannot index|401|403|Forbidden|permission|consent' -and
+        -not (Test-NotProvisionedMessage -Message $Message)
 }
 
 function New-CollectionIssue {
@@ -335,6 +374,7 @@ function Show-CollectorResult {
         [string]$ErrorMessage
     )
 
+    if ($script:Milestones) { return }
     $symbol = switch ($Status) {
         'Complete' { [char]0x2713 }
         'Partial'  { [char]0x26A0 }

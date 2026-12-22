@@ -121,21 +121,15 @@ foreach ($group in $distributionGroups) {
 Write-Verbose "Retrieving Microsoft 365 groups..."
 # Exchange cmdlets are module functions, so they ignore this script's
 # $ErrorActionPreference. Without -ErrorAction Stop a failed read looks like a
-# tenant with no groups.
+# tenant with no groups. Do not add -IncludeAllProperties: it only fills calendar,
+# inbox and photo links, and in a live tenant it ran for 270 seconds and then
+# failed, where this read took 31 and returned every member count.
 $m365Groups = @()
 try {
-    $m365Groups = @(Get-UnifiedGroup -ResultSize Unlimited -IncludeAllProperties -ErrorAction Stop)
+    $m365Groups = @(Get-UnifiedGroup -ResultSize Unlimited -ErrorAction Stop)
 }
 catch {
-    Write-Verbose "Reading Microsoft 365 groups with all properties failed, retrying without them: $_"
-}
-if ($m365Groups.Count -eq 0) {
-    try {
-        $m365Groups = @(Get-UnifiedGroup -ResultSize Unlimited -ErrorAction Stop)
-    }
-    catch {
-        Write-Warning "Failed to retrieve Microsoft 365 groups: $_"
-    }
+    Write-Warning "Failed to retrieve Microsoft 365 groups: $_"
 }
 $withoutCount = @($m365Groups | Where-Object { $null -eq $_.GroupMemberCount }).Count
 if ($withoutCount) {

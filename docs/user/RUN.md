@@ -256,7 +256,9 @@ Approximate runtimes for a typical SMB tenant (10--500 users). Actual times vary
 
 Runs that sign in with an app registration (`-CertificateThumbprint`, `-CertificatePath` or `-ClientSecret`) collect from Graph, Exchange Online and Purview at the same time. They open up to six extra sessions with the same credentials: three for Graph, two for Exchange Online and one for Purview. Interactive, device code, managed identity and `-Certificate` object runs collect one item at a time.
 
-Results are the same as a sequential run. Sections still appear in the usual order, so the console can pause on one collector while others finish in the background. If an extra session fails, the main session does its work.
+Results are the same as a sequential run, except that SOC 2 audit evidence can also include sharing and DLP events, which need an Exchange session. The console shows milestones: each section as the run reaches it, with the time elapsed. The log lists every collector. If an extra session fails, the main session does its work.
+
+A SharePoint review with automatic site selection or explicit sites starts in one more session as soon as the site inventory is collected, and runs alongside everything else. With `-SharePointReadSitePolicy` or the site picker, it runs after the other collectors.
 
 Each extra session is a separate PowerShell process. While the run lasts, their results are held in a private folder in your temp directory, which is deleted at the end. Add `-Sequential` if the computer is short on memory or the tenant is being throttled.
 
