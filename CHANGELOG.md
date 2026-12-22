@@ -17,6 +17,11 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 - **Compromise checks say whether mail reached a forward.** Inbox rules, mailbox forwards
   and mail flow rules that point outside now show how many messages Exchange delivered or
   blocked there in the last 90 days.
+- **Accepted risks and attestations are labelled on the finding.** The Findings page
+  shows **Accepted risk** or **Attested** next to the status, and says why when a
+  decision has expired or the result has changed since. The finding panel, the
+  findings PDF and the CSV carry the same label, and a **Decision** filter lists
+  them. Statuses and scores do not change.
 
 - **A clearer Export window.** Each row now says what the file is for, what private
   details it contains and which formats it comes in. The executive summary and the
@@ -133,7 +138,8 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
   roadmap) adds the owner, ticket and notes. New columns follow the existing ones.
 - **No repeated lists under Details.** The license and admin role lists are gone
   from **Details → Tenant overview** when the Inventory page shows them. Lightweight
-  reports keep them until the original file is attached in Inventory.
+  reports keep them until the original file is attached in Inventory. The policy
+  list is gone too, since the **Conditional Access** page covers it.
 - **Clearer Compliance page.** The page now has two tabs. **By framework** keeps
   the framework picker, pass rate, profiles and workbook together above one table
   of families or controls. **Compare frameworks** lists every framework at once:

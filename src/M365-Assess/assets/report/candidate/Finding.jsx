@@ -107,8 +107,7 @@ function FindingOverview({row, selectTab, plan, navigate, model}) {
       <button className="shell-link" onClick={() => navigate('assessment',{tab:'collection'})}>View collection details →</button>
     </section>}
     {row.intentDesign && <section className="ex-note"><strong>Configured by design</strong><p>{row.intentRationale}</p></section>}
-    {note && <section className="ex-note"><strong>{note.type} · {note.state}</strong>
-      <p>{note.justification}</p><small>{note.approvedBy} {note.expiresAt && ' · Expires ' + note.expiresAt}</small></section>}
+    {note && <DecisionNote row={row}/>}
     {review && <section className="ex-note"><h3>Policy enabled</h3>
       <p>{observed}</p>
       <button className="shell-link" onClick={() => selectTab('evidence')}>See exclusions by policy →</button>
@@ -146,6 +145,7 @@ function ExploreFinding(props) {
     <header><p className="eyebrow">{row.domain || row.section} · {row.checkId}</p>
       <h2>{row.setting}</h2>
       <div className="flex"><strong className={review && 'ca-review'} data-result={row.status}>{review?.label || ReportModel.resultLabel(row)}</strong>
+        <DecisionBadge decision={row.decision}/>
         {row.severity && <span className="ex-level">{row.severity} {row.isIndicator ? 'severity' : 'control'}</span>}
         {ReportExplore.sequence(row) !== 'none' && <span>{review ? 'Verify ' + ReportExplore.lanes[ReportExplore.sequence(row)].toLowerCase() :
           ReportExplore.lanes[ReportExplore.sequence(row)]}

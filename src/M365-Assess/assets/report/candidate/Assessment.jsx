@@ -542,7 +542,6 @@ function AssessmentTenant({model, navigate, overrides, sections}) {
   const hybrid = data.adHybrid;
   const {securityFindings,highRiskFindings,...sync} = hybrid || {};
   const dns = list(data.dns);
-  const ca = list(data.ca);
   const categories = new Map();
   const intune = [
     [/^COMPLIANCE/,'Device compliance'], [/^DEVICE/,'Device configuration'], [/^CONFIG/,'Configuration profiles'],
@@ -582,9 +581,6 @@ function AssessmentTenant({model, navigate, overrides, sections}) {
       if (defined(mfa[key])) strength[key] = {yes:mfa[key], known:mfa.total};
     }
   }
-  const states = new Map();
-  for (const row of ca) states.set(row.State || 'Unknown', (states.get(row.State || 'Unknown') || 0) + 1);
-  const caNote = [...states].map(([name,n]) => n + ' ' + name).join(' · ');
   const dnsNote = dns.length ? [
     dns.filter(r => r.SPF && !r.SPF.includes('Not')).length + ' SPF records',
     dns.filter(r => r.DKIMStatus === 'OK').length + ' DKIM OK',
@@ -624,17 +620,14 @@ function AssessmentTenant({model, navigate, overrides, sections}) {
           IsSsprRegistered:'SSPR registered',IsSsprCapable:'SSPR capable',IsPasswordlessCapable:'Passwordless capable'}}/>
       </TenantCard>
     </div>}
-    {['licenses','privileged-roles','ca-policies','email-auth'].some(show) && <div className="flex tenant-heading">
-      <h2>Directory and policies</h2>
+    {['licenses','privileged-roles','email-auth'].some(show) && <div className="flex tenant-heading">
+      <h2>Directory and email</h2>
       {sections?.pages.inventory && <button className="shell-link" onClick={() => navigate('inventory')}>Browse the full inventory →</button>}
     </div>}
     {show('licenses') && <TenantInventory title="Licenses" rows={list(data.licenses)} columns={{License:'SKU',Assigned:'Assigned',Total:'Total'}}
       note={link('08-License-Summary.csv')}/>}
     {show('privileged-roles') && <TenantInventory title="Privileged role assignments" rows={list(data['admin-roles'])} columns={{RoleName:'Role',MemberDisplayName:'Member'}}
       note={link('04-Admin-Roles.csv')}/>}
-    {show('ca-policies') && <TenantInventory title="Conditional Access policies" rows={ca} columns={{DisplayName:'Policy',State:'State'}}
-      note={<>{caNote} {sections?.pages['conditional-access'] &&
-        <button className="shell-link" onClick={() => navigate('conditional-access')}>Review coverage and overlaps →</button>} {link('05-Conditional-Access.csv')}</>}/>}
     {show('email-auth') && <TenantInventory title="Email authentication" rows={dns}
       columns={{Domain:'Domain',SPF:'SPF',DKIM:'DKIM',DKIMStatus:'DKIM status',DMARC:'DMARC',DMARCPolicy:'DMARC policy'}}
       note={<>{dnsNote} {link('12-DNS-Email-Authentication.csv')}</>}/>}
@@ -673,7 +666,7 @@ function AssessmentDecisions({model,navigate,openFinding,sections}) {
       {model.decisions.map((d,i) => {
         const linked = model.findings.filter(r => r.decision === d);
         return <details key={i}>
-          <summary><span>{d.setting}<small>{d.checkId} · {d.type}</small></span><span>{d.state}</span></summary>
+          <summary><span>{d.setting}<small>{d.checkId} · {ReportModel.decisionNames(d)[0]}</small></span><span>{ReportModel.decisionNames(d)[1]}</span></summary>
           <AssessmentFields values={{approvedBy:d.approvedBy, approvedAt:d.approvedAt, expiresAt:d.expiresAt,
             justification:d.justification, evidence:d.evidence, observedValue:d.observedValue}}/>
           {linked.length === 1 && <button className="shell-link" onClick={() =>

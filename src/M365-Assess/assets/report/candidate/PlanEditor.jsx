@@ -66,7 +66,7 @@ function PlanEditor({model, row, plan, updateWork, overrides, decisions, navigat
       <div className="card plan-form">
         <h2>Assessor decision</h2>
         <p>Decisions can remove matching work from the open queue. The observation, verdict and scores remain unchanged.</p>
-        {d && <p><strong>{d.state}</strong> · {d.type} · {d.approvedBy} · Expires {d.expiresAt}</p>}
+        {d && <DecisionNote row={row}/>}
         {eligible ? <>
           <p>Observed value · {String(row.current ?? '')}</p>
           {!decisionOpen ? <button ref={decisionButton} className="btn" onClick={() => setDecisionOpen(true)}>{d ? 'Replace decision' : type}</button>
@@ -113,7 +113,7 @@ function PlanDecisions({model, decisions, updateWork, navigate}) {
     {model.decisions.map((d,index) => {
       const matches = model.findings.filter(r => ReportPlan.key(r) === ReportPlan.key(d));
       return <details className="card" key={ReportPlan.key(d) + index}>
-        <summary>{d.state} · {d.setting} · {d.type}</summary>
+        <summary>{d.setting} · {ReportModel.decisionNames(d).join(' · ')}</summary>
         <p>{d.checkId} · Approved by {d.approvedBy} on {d.approvedAt}. Expires {d.expiresAt}.</p>
         <p>{d.justification}</p><p>Evidence · {d.evidence}</p><p>Original observation · {d.observedValue}</p>
         <div className="flex">

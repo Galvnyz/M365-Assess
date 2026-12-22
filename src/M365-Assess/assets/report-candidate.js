@@ -14,6 +14,24 @@ const ReportModel = (() => {
   // Keep in step with Get-ResultStatusLabel in AssessmentDecisions.ps1.
   const outcome = row => row.status === 'Unknown' && !['Direct', 'Derived', 'Inferred'].includes(row.evidence?.collectionMethod) ? 'NotCollected' : row.status;
   const resultLabel = row => statusLabel(outcome(row));
+  // Plain names for an assessor decision. A state other than Active explains why
+  // the finding is back in the open queue, so it always travels with the type.
+  const decisionTypes = {
+    AcceptedRisk: 'Accepted risk',
+    ManualAttestation: 'Attested'
+  };
+  const decisionStates = {
+    Active: 'Active',
+    Expired: 'Expired',
+    EvidenceChanged: 'Evidence changed',
+    Ambiguous: 'Matches several checks',
+    Future: 'Not in effect yet',
+    Ineligible: 'Does not apply',
+    Unmatched: 'No matching check'
+  };
+  const named = (names, key) => Object.hasOwn(names, key) ? names[key] : String(key ?? '');
+  const decisionNames = d => d ? [named(decisionTypes, d.type), named(decisionStates, d.state)] : [];
+  const decisionLabel = d => d?.state === 'Active' ? decisionNames(d)[0] : decisionNames(d).join(' · ');
   const unassessedOutcomes = ['NotCollected', 'Unknown', 'Skipped', 'NotLicensed', 'NotApplicable'];
   const lanes = ['now', 'soon', 'later'];
   // The sections a default run covers, in Invoke-M365Assessment's -Section order.
@@ -323,6 +341,8 @@ const ReportModel = (() => {
     create,
     summarize,
     decisionTime,
+    decisionNames,
+    decisionLabel,
     statusLabel,
     resultLabel,
     unassessedOutcomes,
@@ -2437,7 +2457,6 @@ function AssessmentTenant({
     ...sync
   } = hybrid || {};
   const dns = list(data.dns);
-  const ca = list(data.ca);
   const categories = new Map();
   const intune = [[/^COMPLIANCE/, 'Device compliance'], [/^DEVICE/, 'Device configuration'], [/^CONFIG/, 'Configuration profiles'], [/^APP/, 'App protection'], [/^SECURITY/, 'Security baselines'], [/^(VPN|WIFI|REMOTE)/, 'VPN and network'], [/^REMOVABLEMEDIA/, 'Removable media'], [/^(ENROLLMENT|ENROLL|INVENTORY|AUTODISC)/, 'Enrollment'], [/^(ENCRYPTION|MOBILEENCRYPT|FIPS)/, 'Encryption'], [/^(RBAC|MAA|WIPEAUDIT|UPDATE|MOBILECODE|PORTSTORAGE)/, 'Administration and updates']];
   for (const row of model.findings.filter(row => row.domain === 'Intune')) {
@@ -2491,9 +2510,6 @@ function AssessmentTenant({
       };
     }
   }
-  const states = new Map();
-  for (const row of ca) states.set(row.State || 'Unknown', (states.get(row.State || 'Unknown') || 0) + 1);
-  const caNote = [...states].map(([name, n]) => n + ' ' + name).join(' · ');
   const dnsNote = dns.length ? [dns.filter(r => r.SPF && !r.SPF.includes('Not')).length + ' SPF records', dns.filter(r => r.DKIMStatus === 'OK').length + ' DKIM OK', dns.filter(r => ['reject', 'quarantine'].includes(r.DMARCPolicy)).length + ' enforcing DMARC'].join(' · ') : '';
   return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
     className: "tenant-pair"
@@ -2574,9 +2590,9 @@ function AssessmentTenant({
       IsSsprCapable: 'SSPR capable',
       IsPasswordlessCapable: 'Passwordless capable'
     }
-  }))), ['licenses', 'privileged-roles', 'ca-policies', 'email-auth'].some(show) && /*#__PURE__*/React.createElement("div", {
+  }))), ['licenses', 'privileged-roles', 'email-auth'].some(show) && /*#__PURE__*/React.createElement("div", {
     className: "flex tenant-heading"
-  }, /*#__PURE__*/React.createElement("h2", null, "Directory and policies"), sections?.pages.inventory && /*#__PURE__*/React.createElement("button", {
+  }, /*#__PURE__*/React.createElement("h2", null, "Directory and email"), sections?.pages.inventory && /*#__PURE__*/React.createElement("button", {
     className: "shell-link",
     onClick: () => navigate('inventory')
   }, "Browse the full inventory →")), show('licenses') && /*#__PURE__*/React.createElement(TenantInventory, {
@@ -2596,17 +2612,6 @@ function AssessmentTenant({
       MemberDisplayName: 'Member'
     },
     note: link('04-Admin-Roles.csv')
-  }), show('ca-policies') && /*#__PURE__*/React.createElement(TenantInventory, {
-    title: "Conditional Access policies",
-    rows: ca,
-    columns: {
-      DisplayName: 'Policy',
-      State: 'State'
-    },
-    note: /*#__PURE__*/React.createElement(React.Fragment, null, caNote, " ", sections?.pages['conditional-access'] && /*#__PURE__*/React.createElement("button", {
-      className: "shell-link",
-      onClick: () => navigate('conditional-access')
-    }, "Review coverage and overlaps →"), " ", link('05-Conditional-Access.csv'))
   }), show('email-auth') && /*#__PURE__*/React.createElement(TenantInventory, {
     title: "Email authentication",
     rows: dns,
@@ -2668,7 +2673,7 @@ function AssessmentDecisions({
     const linked = model.findings.filter(r => r.decision === d);
     return /*#__PURE__*/React.createElement("details", {
       key: i
-    }, /*#__PURE__*/React.createElement("summary", null, /*#__PURE__*/React.createElement("span", null, d.setting, /*#__PURE__*/React.createElement("small", null, d.checkId, " · ", d.type)), /*#__PURE__*/React.createElement("span", null, d.state)), /*#__PURE__*/React.createElement(AssessmentFields, {
+    }, /*#__PURE__*/React.createElement("summary", null, /*#__PURE__*/React.createElement("span", null, d.setting, /*#__PURE__*/React.createElement("small", null, d.checkId, " · ", ReportModel.decisionNames(d)[0])), /*#__PURE__*/React.createElement("span", null, ReportModel.decisionNames(d)[1])), /*#__PURE__*/React.createElement(AssessmentFields, {
       values: {
         approvedBy: d.approvedBy,
         approvedAt: d.approvedAt,
@@ -9437,6 +9442,40 @@ function CoverageTable({
   }, "View ", ReportAssessment.count(unread.length, 'unassessed check')))))))), sections.length > 0 && missing.length > 0 && /*#__PURE__*/React.createElement("p", null, /*#__PURE__*/React.createElement("strong", null, "Not in this run"), " · ", missing.join(', ')), sections.length > 0 && optional.length > 0 && /*#__PURE__*/React.createElement("p", null, /*#__PURE__*/React.createElement("strong", null, "Optional sections not requested"), " · ", optional.join(', ')), children);
 }
 
+// Assessor decisions on a finding. The observed status always stays beside them.
+function DecisionBadge({
+  decision
+}) {
+  if (!decision) return null;
+  return /*#__PURE__*/React.createElement("span", {
+    className: "ex-decision",
+    "data-state": decision.state
+  }, ReportModel.decisionLabel(decision));
+}
+
+// Why a decision no longer removes the finding from open work.
+const decisionReasons = {
+  Expired: 'This decision has expired, so the finding is open again.',
+  EvidenceChanged: 'The result changed after this risk was accepted, so the finding is open again.',
+  Ambiguous: 'More than one result matches this decision, so it is not applied.',
+  Future: 'This decision has not taken effect yet.',
+  Ineligible: 'This decision does not apply to the current result.'
+};
+function DecisionNote({
+  row
+}) {
+  const d = row.decision;
+  const day = value => String(value ?? '').slice(0, 10) || '—';
+  const observed = String(row.current ?? '');
+  const changed = d.type === 'AcceptedRisk' && observed !== d.observedValue;
+  return /*#__PURE__*/React.createElement("section", {
+    className: "ex-note ex-decision-note",
+    "data-state": d.state
+  }, /*#__PURE__*/React.createElement("strong", null, ReportModel.decisionNames(d).join(' · ')), decisionReasons[d.state] && /*#__PURE__*/React.createElement("p", null, decisionReasons[d.state]), /*#__PURE__*/React.createElement(EvidencePairs, {
+    pairs: [['Justification', d.justification], ['Approved by', d.approvedBy], ['Evidence', d.evidence], ['Approved', day(d.approvedAt)], ['Expires', day(d.expiresAt)], ...(changed ? [['Value when accepted', d.observedValue || 'Empty value'], ['Value now', observed || 'Empty value']] : [])]
+  }));
+}
+
 // Each delivery format has its own data boundary. In particular, the summary does
 // not clone report HTML, scripts or user-supplied strings.
 const ReportDelivery = (() => {
@@ -10194,7 +10233,8 @@ const ReportExplore = (() => {
     domain: 'Domain',
     profile: 'Profile',
     area: 'Security area',
-    effort: 'Effort'
+    effort: 'Effort',
+    decision: 'Decision'
   };
   const lanes = {
     now: 'Now',
@@ -10228,7 +10268,8 @@ const ReportExplore = (() => {
         domain: list(row.domain),
         profile: [...new Set(meta.flatMap(([, m]) => list(m?.profiles)))],
         area: areaIds.get(row.instanceId) || [],
-        effort: list(row.effort)
+        effort: list(row.effort),
+        decision: ReportModel.decisionNames(row.decision)
       };
       for (const [key, options] of Object.entries(values)) for (const option of options) groups[key].add(option);
       const cells = {
@@ -10300,11 +10341,12 @@ const ReportExplore = (() => {
     };
     // Later columns were added after the original eight. Keep them at the end.
     const extra = {
-      'Current value': 'current',
-      'Recommended value': 'recommended',
-      'How to fix': 'remediation'
+      'Current value': row => row.current,
+      'Recommended value': row => row.recommended,
+      'How to fix': row => row.remediation,
+      Decision: row => ReportModel.decisionLabel(row.decision)
     };
-    return '\uFEFF' + [[...Object.values(labels), ...Object.keys(extra)], ...entries.map(e => [...Object.keys(labels).map(k => e.cells[k]), ...Object.values(extra).map(k => text(e.row[k]))])].map(cells => cells.map(cell).join(',')).join('\r\n');
+    return '\uFEFF' + [[...Object.values(labels), ...Object.keys(extra)], ...entries.map(e => [...Object.keys(labels).map(k => e.cells[k]), ...Object.values(extra).map(value => text(value(e.row)))])].map(cells => cells.map(cell).join(',')).join('\r\n');
   }
   function download(entries, model) {
     const all = model.findings.filter(row => !row.hidden).length;
@@ -10331,7 +10373,7 @@ const ReportExplore = (() => {
 
 // Shared with the report guide.
 function ResultKey() {
-  return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("p", null, /*#__PURE__*/React.createElement("strong", null, "Status"), " shows what the assessment found. ", /*#__PURE__*/React.createElement("strong", null, "Severity"), " describes the importance of the check, even when it passes. ", /*#__PURE__*/React.createElement("strong", null, "Timing"), " suggests when to act."), /*#__PURE__*/React.createElement("dl", null, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("dt", null, "Pass"), /*#__PURE__*/React.createElement("dd", null, "The setting met the check.")), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("dt", null, "Fail"), /*#__PURE__*/React.createElement("dd", null, "The setting fell short of the recommendation.")), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("dt", null, "Warning"), /*#__PURE__*/React.createElement("dd", null, "Evaluate the potential issue in your environment.")), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("dt", null, "Review"), /*#__PURE__*/React.createElement("dd", null, "Someone needs to verify the result manually.")), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("dt", null, "Info"), /*#__PURE__*/React.createElement("dd", null, "Provided for context and excluded from scores.")), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("dt", null, "Not collected"), /*#__PURE__*/React.createElement("dd", null, "The data for this check could not be read, so there is no result. The reason is shown with the check.")), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("dt", null, "Unknown"), /*#__PURE__*/React.createElement("dd", null, "Data was read, but it was not enough to settle the result.")), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("dt", null, "Unassessed"), /*#__PURE__*/React.createElement("dd", null, "Not collected, unknown, skipped, unlicensed or inapplicable checks are excluded from scores."))));
+  return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("p", null, /*#__PURE__*/React.createElement("strong", null, "Status"), " shows what the assessment found. ", /*#__PURE__*/React.createElement("strong", null, "Severity"), " describes the importance of the check, even when it passes. ", /*#__PURE__*/React.createElement("strong", null, "Timing"), " suggests when to act."), /*#__PURE__*/React.createElement("dl", null, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("dt", null, "Pass"), /*#__PURE__*/React.createElement("dd", null, "The setting met the check.")), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("dt", null, "Fail"), /*#__PURE__*/React.createElement("dd", null, "The setting fell short of the recommendation.")), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("dt", null, "Warning"), /*#__PURE__*/React.createElement("dd", null, "Evaluate the potential issue in your environment.")), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("dt", null, "Review"), /*#__PURE__*/React.createElement("dd", null, "Someone needs to verify the result manually.")), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("dt", null, "Info"), /*#__PURE__*/React.createElement("dd", null, "Provided for context and excluded from scores.")), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("dt", null, "Not collected"), /*#__PURE__*/React.createElement("dd", null, "The data for this check could not be read, so there is no result. The reason is shown with the check.")), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("dt", null, "Unknown"), /*#__PURE__*/React.createElement("dd", null, "Data was read, but it was not enough to settle the result.")), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("dt", null, "Accepted risk, Attested"), /*#__PURE__*/React.createElement("dd", null, "An assessor signed off this result. It leaves the open work but keeps its status and still counts in scores. If the sign-off has lapsed, the label says why.")), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("dt", null, "Unassessed"), /*#__PURE__*/React.createElement("dd", null, "Not collected, unknown, skipped, unlicensed or inapplicable checks are excluded from scores."))));
 }
 function ResultGuide() {
   return /*#__PURE__*/React.createElement("details", {
@@ -10792,7 +10834,8 @@ function ExplorePage(props) {
     cells
   }, i) => /*#__PURE__*/React.createElement("tr", {
     key: row.instanceId,
-    "aria-current": searching && i + offset === match ? 'true' : undefined
+    "aria-current": searching && i + offset === match ? 'true' : undefined,
+    "data-decided": row.decision?.state === 'Active' ? '' : undefined
   }, fields.map(key => /*#__PURE__*/React.createElement("td", {
     key: key,
     "data-col": key,
@@ -10806,7 +10849,9 @@ function ExplorePage(props) {
   })), /*#__PURE__*/React.createElement("small", null, /*#__PURE__*/React.createElement(ExploreMatch, {
     value: row.checkId,
     query: query
-  }), row.decision && ' · ' + row.decision.type + ' (' + row.decision.state + ')'), row.outcome === 'NotCollected' && /*#__PURE__*/React.createElement("small", null, ReportEvidence.notCollected(row).short), searching && /*#__PURE__*/React.createElement(ExploreMatchContext, {
+  })), !fields.includes('status') && /*#__PURE__*/React.createElement(DecisionBadge, {
+    decision: row.decision
+  }), row.outcome === 'NotCollected' && /*#__PURE__*/React.createElement("small", null, ReportEvidence.notCollected(row).short), searching && /*#__PURE__*/React.createElement(ExploreMatchContext, {
     entry: rows[i + offset],
     fields: fields,
     query: query
@@ -10820,11 +10865,13 @@ function ExplorePage(props) {
     query,
     focus: route.focus,
     open: pageLink
-  }) : /*#__PURE__*/React.createElement("span", {
+  }) : /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("span", {
     "data-result": key === 'status' ? row.status : undefined
   }, /*#__PURE__*/React.createElement(ExploreMatch, {
     value: key === 'status' ? ReportModel.resultLabel(row) : cells[key] || '—',
     query: query
+  })), key === 'status' && /*#__PURE__*/React.createElement(DecisionBadge, {
+    decision: row.decision
   }))))))))) : /*#__PURE__*/React.createElement("div", {
     className: "card"
   }, "No matching results. Check the selected scope or reset filters."), /*#__PURE__*/React.createElement("div", {
@@ -11745,9 +11792,9 @@ function FindingOverview({
     })
   }, "View collection details →")), row.intentDesign && /*#__PURE__*/React.createElement("section", {
     className: "ex-note"
-  }, /*#__PURE__*/React.createElement("strong", null, "Configured by design"), /*#__PURE__*/React.createElement("p", null, row.intentRationale)), note && /*#__PURE__*/React.createElement("section", {
-    className: "ex-note"
-  }, /*#__PURE__*/React.createElement("strong", null, note.type, " · ", note.state), /*#__PURE__*/React.createElement("p", null, note.justification), /*#__PURE__*/React.createElement("small", null, note.approvedBy, " ", note.expiresAt && ' · Expires ' + note.expiresAt)), review && /*#__PURE__*/React.createElement("section", {
+  }, /*#__PURE__*/React.createElement("strong", null, "Configured by design"), /*#__PURE__*/React.createElement("p", null, row.intentRationale)), note && /*#__PURE__*/React.createElement(DecisionNote, {
+    row: row
+  }), review && /*#__PURE__*/React.createElement("section", {
     className: "ex-note"
   }, /*#__PURE__*/React.createElement("h3", null, "Policy enabled"), /*#__PURE__*/React.createElement("p", null, observed), /*#__PURE__*/React.createElement("button", {
     className: "shell-link",
@@ -11813,7 +11860,9 @@ function ExploreFinding(props) {
   }, /*#__PURE__*/React.createElement("strong", {
     className: review && 'ca-review',
     "data-result": row.status
-  }, review?.label || ReportModel.resultLabel(row)), row.severity && /*#__PURE__*/React.createElement("span", {
+  }, review?.label || ReportModel.resultLabel(row)), /*#__PURE__*/React.createElement(DecisionBadge, {
+    decision: row.decision
+  }), row.severity && /*#__PURE__*/React.createElement("span", {
     className: "ex-level"
   }, row.severity, " ", row.isIndicator ? 'severity' : 'control'), ReportExplore.sequence(row) !== 'none' && /*#__PURE__*/React.createElement("span", null, review ? 'Verify ' + ReportExplore.lanes[ReportExplore.sequence(row)].toLowerCase() : ReportExplore.lanes[ReportExplore.sequence(row)], !review && row.actionable && row.effort && ' · ' + row.effort + ' effort')), /*#__PURE__*/React.createElement("div", {
     className: "flex"
@@ -13940,7 +13989,9 @@ function PlanEditor({
     onClick: () => canGoBack ? back() : navigate('actions')
   }, "Done"))), /*#__PURE__*/React.createElement("div", {
     className: "card plan-form"
-  }, /*#__PURE__*/React.createElement("h2", null, "Assessor decision"), /*#__PURE__*/React.createElement("p", null, "Decisions can remove matching work from the open queue. The observation, verdict and scores remain unchanged."), d && /*#__PURE__*/React.createElement("p", null, /*#__PURE__*/React.createElement("strong", null, d.state), " · ", d.type, " · ", d.approvedBy, " · Expires ", d.expiresAt), eligible ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("p", null, "Observed value · ", String(row.current ?? '')), !decisionOpen ? /*#__PURE__*/React.createElement("button", {
+  }, /*#__PURE__*/React.createElement("h2", null, "Assessor decision"), /*#__PURE__*/React.createElement("p", null, "Decisions can remove matching work from the open queue. The observation, verdict and scores remain unchanged."), d && /*#__PURE__*/React.createElement(DecisionNote, {
+    row: row
+  }), eligible ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("p", null, "Observed value · ", String(row.current ?? '')), !decisionOpen ? /*#__PURE__*/React.createElement("button", {
     ref: decisionButton,
     className: "btn",
     onClick: () => setDecisionOpen(true)
@@ -14025,7 +14076,7 @@ function PlanDecisions({
     return /*#__PURE__*/React.createElement("details", {
       className: "card",
       key: ReportPlan.key(d) + index
-    }, /*#__PURE__*/React.createElement("summary", null, d.state, " · ", d.setting, " · ", d.type), /*#__PURE__*/React.createElement("p", null, d.checkId, " · Approved by ", d.approvedBy, " on ", d.approvedAt, ". Expires ", d.expiresAt, "."), /*#__PURE__*/React.createElement("p", null, d.justification), /*#__PURE__*/React.createElement("p", null, "Evidence · ", d.evidence), /*#__PURE__*/React.createElement("p", null, "Original observation · ", d.observedValue), /*#__PURE__*/React.createElement("div", {
+    }, /*#__PURE__*/React.createElement("summary", null, d.setting, " · ", ReportModel.decisionNames(d).join(' · ')), /*#__PURE__*/React.createElement("p", null, d.checkId, " · Approved by ", d.approvedBy, " on ", d.approvedAt, ". Expires ", d.expiresAt, "."), /*#__PURE__*/React.createElement("p", null, d.justification), /*#__PURE__*/React.createElement("p", null, "Evidence · ", d.evidence), /*#__PURE__*/React.createElement("p", null, "Original observation · ", d.observedValue), /*#__PURE__*/React.createElement("div", {
       className: "flex"
     }, matches.length === 1 && /*#__PURE__*/React.createElement("button", {
       className: "btn",
@@ -14118,7 +14169,7 @@ function technicalReport(doc, {
     el(a, 'h3', row.setting || row.checkId);
     const line = el(a, 'small');
     el(line, 'b', ReportModel.resultLabel(row), String(row.status).toLowerCase());
-    line.append(' · ' + [row.severity, row.checkId, row.section, row.domain, row.decision && 'Decision ' + row.decision.state].filter(Boolean).join(' · '));
+    line.append(' · ' + [row.severity, row.checkId, row.section, row.domain, ReportModel.decisionLabel(row.decision)].filter(Boolean).join(' · '));
     const {
       observed,
       expected,
@@ -14143,6 +14194,11 @@ function technicalReport(doc, {
       if (value == null) continue;
       el(a, 'h4', key);
       el(a, 'p', text(value));
+    }
+    const signed = row.decision;
+    if (signed) {
+      el(a, 'h4', 'Assessor decision');
+      el(a, 'p', [ReportModel.decisionNames(signed).join(' · '), signed.justification, 'Evidence: ' + (signed.evidence || '—'), 'Approved by ' + signed.approvedBy + ' on ' + signed.approvedAt + '. Expires ' + signed.expiresAt + '.'].filter(Boolean).join('\n'));
     }
     const links = (row.references || []).map(ref => ref.url).filter(url => /^https:\/\//i.test(url));
     if (links.length) el(a, 'p', links.join('\n'));
