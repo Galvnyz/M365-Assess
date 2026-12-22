@@ -83,7 +83,7 @@ For each emission site, the question is one of three things:
 
 ## Lock-down regression
 
-`tests/Behavior/Status-Emission-Audit.Tests.ps1` asserts the count of Review / Unknown / Skipped emissions stays at or below the current ceiling (39 / 41 / 33 as of 2026-12-19, including #1245 and milestone 65). The scan matches both `Status = 'X'` and the `-Status 'X'` parameter form, and leaves out the shared helpers that choose Unknown centrally from structured input (`Common/SecurityConfigHelper.ps1`, `Common/Get-CollectionCoverage.ps1`, `Orchestrator/Get-NotEvaluatedResult.ps1`). When a new per-site emission is added the test fails, forcing the contributor to:
+`tests/Behavior/Status-Emission-Audit.Tests.ps1` asserts the count of Review / Unknown / Skipped emissions stays at or below the current ceiling (39 / 43 / 34 as of 2026-12-21, including #1298 and #1308). The scan matches both `Status = 'X'` and the `-Status 'X'` parameter form, and leaves out the shared helpers that choose Unknown centrally from structured input (`Common/SecurityConfigHelper.ps1`, `Common/Get-CollectionCoverage.ps1`, `Orchestrator/Get-NotEvaluatedResult.ps1`). When a new per-site emission is added the test fails, forcing the contributor to:
 
 1. Justify the new emission (genuine limitation? collector bug?)
 2. Update this doc to add the new site to the audit catalogue
@@ -355,3 +355,14 @@ Review stays at 39 and Skipped at 33.
   EXO-TRANSPORT-001 when a potential domain spam bypass has an unverified
   state or mode and no active bypass is confirmed. An enabled rule in
   Enforce mode fails the check. Disabled and audit-only rules are ignored.
+
+### Comprehensive run (December 2026, #1308)
+
+One new Skipped emission (ceiling 33 to 34): `Invoke-M365Assessment.ps1` records
+the SharePoint review as Skipped in the collector summary when a
+`-Comprehensive` run can't verify the connected tenant. Ordinary runs stop with
+an error in that case.
+
+Classification: genuine limitation. The row describes a collector that did not
+run, not a check result, so no finding is scored from it. Review stays at 39 and
+Unknown at 43.
