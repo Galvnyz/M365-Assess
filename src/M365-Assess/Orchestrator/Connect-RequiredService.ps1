@@ -171,7 +171,7 @@ function Connect-RequiredService {
                 continue
             }
         }
-        Write-Host "    Connecting to $serviceDisplayName..." -ForegroundColor Yellow
+        if (-not $script:Milestones) { Write-Host "    Connecting to $serviceDisplayName..." -ForegroundColor Yellow }
         if (-not $PreflightOnly -and (Get-Command -Name Update-ProgressStatus -ErrorAction SilentlyContinue)) {
             Update-ProgressStatus -Message "Connecting to $serviceDisplayName..."
         }

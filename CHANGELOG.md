@@ -12,6 +12,15 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
   Results, log order and report are the same as before. Add `-Sequential` to
   collect one item at a time.
 
+- **The SharePoint review runs alongside the other collectors.** In app
+  registration runs it now starts as soon as the site inventory is ready, instead
+  of after every other section. These runs also show milestones with the elapsed
+  time in the console. The log still lists every collector.
+- **A slow sign-in log no longer holds up parallel runs.** SOC 2 audit evidence is
+  now collected first, in the background, and with an Exchange session, so its
+  sharing and DLP events are included. The failed sign-in query is retried once
+  instead of four times.
+
 - **Exposures on the Briefing.** The report now reads results from several
   collectors together and states the risks that only appear in combination:
   accounts that can sign in with only a password, Global Administrators that are
@@ -54,8 +63,9 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 - **Failed Exchange reads no longer look like empty results.** Group Inventory
   could list no Microsoft 365 groups in a tenant that has them, with the collector
-  marked Complete and nothing in the log. It now retries with a simpler read, and
-  if that fails too it is reported as a collection gap. The mailbox summary, mail
+  marked Complete and nothing in the log. It now uses a read that succeeds where
+  the old one failed, and that took 31 seconds instead of 270 in a live tenant. A
+  failed read is reported as a collection gap. The mailbox summary, mail
   flow, email security, mailbox permission and mailbox inventory collectors report
   failed reads the same way, and the mailbox summary shows `N/A` instead of 0 for
   groups it could not count.

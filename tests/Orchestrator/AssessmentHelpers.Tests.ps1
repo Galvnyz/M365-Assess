@@ -544,3 +544,30 @@ Describe 'Partial collector issues (#1239)' {
         Get-PartialCollectorIssue -Status Complete -Results $rows -Section S -Collector C | Should -BeNullOrEmpty
     }
 }
+
+Describe 'Milestones in a parallel run' {
+    BeforeAll {
+        . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
+        function Get-RunText {
+            Show-SectionHeader -Name 'Identity' 6>&1
+            Show-CollectorResult -Label 'Admin Roles' -Status 'Complete' -Items 3 -DurationSeconds 1 6>&1
+            Show-Milestone -Text 'Building the report' 6>&1
+        }
+    }
+    AfterEach { $script:Milestones = $null }
+
+    It 'shows sections and time, not every collector' {
+        $script:Milestones = @{ Start = (Get-Date).AddSeconds(-125); Position = 1; Total = 9 }
+        $text = @(Get-RunText | ForEach-Object { "$_" })
+        $text.Count | Should -Be 2
+        $text[0] | Should -Match '2:0\d  Section 2 of 9: Identity'
+        $text[1] | Should -Match 'Building the report'
+    }
+
+    It 'keeps the detailed output in other runs' {
+        $script:Milestones = $null
+        $text = (Get-RunText | Out-String)
+        $text | Should -Match 'Admin Roles'
+        $text | Should -Not -Match 'Building the report'
+    }
+}

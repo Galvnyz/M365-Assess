@@ -19,6 +19,9 @@
       Start-ParallelCollection         Creates the queue and starts the workers.
       Request-ParallelCollector        Claims one collector (one winner).
       Receive-ParallelCollectorOutput  Saved output, or nothing: run it here.
+      New-ParallelReviewJob            The SharePoint review as a queue entry.
+      Invoke-ParallelSharePointReview  Worker side: runs that review.
+      Receive-ParallelSharePointReview Takes over the finished review.
       Stop-ParallelCollection          Stops workers and deletes the queue.
       ConvertTo-CollectorOutput        Worker side: a record that survives the
                                        trip between processes unchanged.
@@ -27,9 +30,11 @@
 # Collectors that took longest in live runs, longest first. Workers claim these
 # before the rest so no long one is left to start at the end. Order affects
 # only the run time.
+# SOC 2 audit evidence is first because Microsoft's sign-in log can take minutes
+# to answer.
 $script:LongCollectors = @(
-    '30-Teams-Inventory', '29-Group-Inventory', '50-Compromise-Mailbox-Config', '28-Mailbox-Inventory',
-    '31-SharePoint-Inventory', '11c-Mailbox-Permissions', '07b-Entra-Security-Config', '32-OneDrive-Inventory',
+    '35-SOC2-Audit-Evidence', '30-Teams-Inventory', '50-Compromise-Mailbox-Config', '28-Mailbox-Inventory',
+    '31-SharePoint-Inventory', '11c-Mailbox-Permissions', '29-Group-Inventory', '07b-Entra-Security-Config', '32-OneDrive-Inventory',
     '34-SOC2-Confidentiality-Controls', '19b-Compliance-Security-Config', '09-Mailbox-Summary', '19-DLP-Policies',
     '51-Compromise-Directory-Config', '04-Admin-Roles', '24-StrykerIncidentReadiness', '53-Compromise-AuditLog-Config'
 )
@@ -91,6 +96,7 @@ function Get-ParallelCollectorPlan {
             if ($collector.MainSessionOnly -or $collector.IsChildProcess -or $collector.PassAuthContext -or $collector.PassProjectContext) { continue }
 
             $services = @(if ($collector.RequiredServices) { $collector.RequiredServices } else { $SectionServiceMap[$sectionName] })
+            if ($collector.ParallelService) { $services = @($services + $collector.ParallelService | Select-Object -Unique) }
             if (-not $services.Count) { continue }
             if (@($services | Where-Object { $_ -notin 'Graph', 'ExchangeOnline', 'Purview' }).Count) { continue }
             if (@($services | Where-Object { $_ -in $FailedServices }).Count) { continue }
@@ -312,6 +318,7 @@ function Start-ParallelCollection {
                     Script     = [string]$_.Collector.Script
                     Parameters = $_.Parameters
                     Modules    = @($SectionModuleMap[$_.Section] | Where-Object { $_ })
+                    WaitFor    = @($_.WaitFor | Where-Object { $_ })
                 }
             })
             for ($i = 0; $i -lt $WorkerCount[$service]; $i++) {
@@ -415,7 +422,13 @@ function Receive-ParallelCollectorOutput {
             return
         }
         $done = [System.IO.Directory]::GetFiles($State.QueuePath, '*.result').Count
-        Write-Progress -Id 2 -Activity $activity -Status "Waiting for $Label ($done finished in parallel sessions)"
+        $status = "Waiting for $Label ($done finished in parallel sessions)"
+        $progressPath = Join-Path -Path $State.QueuePath -ChildPath "$Name.progress"
+        if ([System.IO.File]::Exists($progressPath)) {
+            try { $status = "$Label`: $([System.IO.File]::ReadAllText($progressPath))" }
+            catch [System.IO.IOException] { Write-Debug 'The progress file is being replaced.' }
+        }
+        Write-Progress -Id 2 -Activity $activity -Status $status
         $shown = $true
         Start-Sleep -Milliseconds 200
     }
@@ -427,6 +440,194 @@ function Receive-ParallelCollectorOutput {
         return
     }
     return $result
+}
+
+function New-ParallelReviewJob {
+    <#
+    .SYNOPSIS
+        Queue entry for the SharePoint permissions review, or nothing when it has
+        to run in the main session.
+    .DESCRIPTION
+        The review is the longest part of a comprehensive run and needs only the
+        site inventory, so a worker can start it once that is collected. It stays
+        in the main session when it needs the SharePoint admin session or the
+        site picker, or when no worker collects the inventory it reads.
+    .PARAMETER Plan
+        Output of Get-ParallelCollectorPlan.
+    .PARAMETER Parameter
+        Invoke-SharePointReview parameters, without the folder and the summary.
+    .EXAMPLE
+        New-ParallelReviewJob -Plan $plan -Parameter $reviewArgs
+    #>
+    [CmdletBinding()]
+    [OutputType([PSCustomObject])]
+    param(
+        [Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Plan,
+        [Parameter(Mandatory)][hashtable]$Parameter
+    )
+
+    if ($Parameter.ReadSitePolicy -or $Parameter.SelectSites) { return }
+    if ('31-SharePoint-Inventory' -notin $Plan.Name) { return }
+    [PSCustomObject]@{
+        Name       = '31b-SharePoint-Review'
+        Section    = 'Inventory'
+        Service    = 'SharePointReview'
+        Collector  = @{ Script = 'Orchestrator/Invoke-SharePointReview.ps1' }
+        Parameters = $Parameter
+        # The OneDrive inventory draws on the same SharePoint limit. It is short,
+        # so let it finish instead of competing with it.
+        WaitFor    = @('31-SharePoint-Inventory', '32-OneDrive-Inventory' | Where-Object { $_ -in $Plan.Name })
+    }
+}
+
+function Invoke-ParallelSharePointReview {
+    <#
+    .SYNOPSIS
+        Runs the SharePoint review in a worker, as soon as its inventory is ready.
+    .DESCRIPTION
+        Works in a staging folder inside the assessment folder. The orchestrator
+        moves the finished files into place, so a review that stops early leaves
+        nothing behind that a second attempt would trip over. Claims nothing when
+        the main session collected the inventory itself: the main session then
+        runs the review too.
+    .PARAMETER QueuePath
+        The run's queue folder.
+    .PARAMETER ProjectRoot
+        The module's source folder.
+    .PARAMETER Owner
+        The worker number.
+    .PARAMETER Job
+        The queue entry from New-ParallelReviewJob.
+    .PARAMETER IsRunning
+        Returns $false once the assessment has been stopped.
+    .EXAMPLE
+        Invoke-ParallelSharePointReview -QueuePath $queuePath -ProjectRoot $projectRoot -Owner '7' -Job $job -IsRunning { $true }
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$QueuePath,
+        [Parameter(Mandatory)][string]$ProjectRoot,
+        [Parameter(Mandatory)][string]$Owner,
+        [Parameter(Mandatory)][object]$Job,
+        [Parameter(Mandatory)][scriptblock]$IsRunning
+    )
+
+    foreach ($name in $Job.WaitFor) {
+        $claim = Join-Path -Path $QueuePath -ChildPath "$name.claim"
+        while (-not [System.IO.File]::Exists((Join-Path -Path $QueuePath -ChildPath "$name.result"))) {
+            if (-not (& $IsRunning)) { return }
+            $claimedBy = ''
+            try { if ([System.IO.File]::Exists($claim)) { $claimedBy = [System.IO.File]::ReadAllText($claim) } }
+            catch [System.IO.IOException] { Write-Debug "The claim for $name is still being written." }
+            if ($claimedBy -eq 'main') { break }
+            Start-Sleep -Milliseconds 500
+        }
+    }
+    $inventoryPath = Join-Path -Path $QueuePath -ChildPath '31-SharePoint-Inventory.result'
+    if (-not [System.IO.File]::Exists($inventoryPath)) { return }
+    if (-not (Request-ParallelCollector -QueuePath $QueuePath -Name $Job.Name -Owner $Owner)) { return }
+
+    $inventory = [System.Management.Automation.PSSerializer]::Deserialize([System.IO.File]::ReadAllText($inventoryPath))
+    $timer = [System.Diagnostics.Stopwatch]::StartNew()
+    $result = @{ Rows = @(); Messages = @(); Failure = $null }
+    try {
+        $arguments = @{}
+        foreach ($name in $Job.Parameters.Keys) { if ($name -ne 'AssessmentFolder') { $arguments[$name] = $Job.Parameters[$name] } }
+        $stage = Join-Path -Path $Job.Parameters.AssessmentFolder -ChildPath '.sharepoint-review'
+        $null = New-Item -Path $stage -ItemType Directory -ErrorAction Stop
+
+        $summary = [System.Collections.Generic.List[PSCustomObject]]::new()
+        $rows = @($inventory.Rows)
+        if (-not $inventory.Failure -and $rows.Count) {
+            $items = Export-AssessmentCsv -Path (Join-Path -Path $stage -ChildPath '31-SharePoint-Inventory.csv') -Data $rows -Label 'SharePoint Inventory'
+            $isPartial = @($inventory.Warnings | Where-Object { Test-CollectionWarning -Message $_.Message }).Count -gt 0
+            $summary.Add([PSCustomObject]@{ FileName = '31-SharePoint-Inventory.csv'; Items = $items; Status = if ($isPartial) { 'Partial' } else { 'Complete' } })
+        }
+
+        . (Join-Path -Path $ProjectRoot -ChildPath 'Orchestrator/Invoke-SharePointReview.ps1')
+        # A worker has no console. The main session shows this text instead.
+        $global:ReviewProgressPath = Join-Path -Path $QueuePath -ChildPath "$($Job.Name).progress"
+        $global:ReviewIsRunning = $IsRunning
+        function global:Write-Progress {
+            [CmdletBinding()]
+            param([string]$Activity, [string]$Status, [int]$Id, [int]$PercentComplete, [switch]$Completed)
+            if ($Id -ne 52 -or $Completed) { return }
+            # Called before every site, so a stopped run does not keep reading the tenant.
+            if (-not (& $global:ReviewIsRunning)) { throw [System.OperationCanceledException]::new("$Activity stopped at $PercentComplete percent.") }
+            try { [System.IO.File]::WriteAllText($global:ReviewProgressPath, $Status) }
+            catch [System.IO.IOException] { Write-Debug 'The progress file is being read.' }
+        }
+        $before = $summary.Count
+        $output = Invoke-SharePointReview @arguments -AssessmentFolder $stage -SummaryResults $summary 3>&1 6>&1
+        $result.Messages = @($output | ForEach-Object {
+            if ($_ -is [System.Management.Automation.WarningRecord]) { @{ Kind = 'Warning'; Text = [string]$_.Message } }
+            elseif ($_ -is [System.Management.Automation.InformationRecord]) { @{ Kind = 'Host'; Text = [string]$_ } }
+        })
+        $result.Rows = @($summary | Select-Object -Skip $before)
+        Remove-Item -LiteralPath (Join-Path -Path $stage -ChildPath '31-SharePoint-Inventory.csv') -ErrorAction SilentlyContinue
+    }
+    catch { $result.Failure = @{ Message = [string]$_.Exception.Message; Detail = $_.Exception.ToString() } }
+    finally {
+        Remove-Item -Path 'Function:\Write-Progress' -ErrorAction SilentlyContinue
+        if ($stage -and -not (& $IsRunning)) { Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+    $result.Seconds = $timer.Elapsed.TotalSeconds
+
+    $resultPath = Join-Path -Path $QueuePath -ChildPath "$($Job.Name).result"
+    [System.IO.File]::WriteAllText("$resultPath.draft", [System.Management.Automation.PSSerializer]::Serialize($result, 6))
+    [System.IO.File]::Move("$resultPath.draft", $resultPath)
+}
+
+function Receive-ParallelSharePointReview {
+    <#
+    .SYNOPSIS
+        Takes over a worker's SharePoint review. Returns $true when it is done, or
+        $false when the caller should run the review itself.
+    .PARAMETER State
+        Output of Start-ParallelCollection.
+    .PARAMETER Parameter
+        The parameters the caller would run the review with.
+    .PARAMETER AssessmentFolder
+        Where the review's files belong.
+    .PARAMETER SummaryResults
+        The run's collector summary. Gets the review's row.
+    .EXAMPLE
+        Receive-ParallelSharePointReview -State $parallel -Parameter $reviewArgs -AssessmentFolder $folder -SummaryResults $summary
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param(
+        [Parameter(Mandatory)][hashtable]$State,
+        [Parameter(Mandatory)][hashtable]$Parameter,
+        [Parameter(Mandatory)][string]$AssessmentFolder,
+        [Parameter(Mandatory)][AllowEmptyCollection()][System.Collections.Generic.List[PSCustomObject]]$SummaryResults
+    )
+
+    $stage = Join-Path -Path $AssessmentFolder -ChildPath '.sharepoint-review'
+    try {
+        $result = Receive-ParallelCollectorOutput -State $State -Name '31b-SharePoint-Review' -Label 'SharePoint review' -Parameter $Parameter
+        if (-not $result) { return $false }
+        if ($result.Failure -or -not @($result.Rows).Count) {
+            Write-AssessmentLog -Level WARN -Message 'The parallel SharePoint review did not finish. Running it in the main session.' -Collector 'SharePoint review' -Detail $result.Failure.Detail
+            return $false
+        }
+        foreach ($file in Get-ChildItem -LiteralPath $stage -File -Force -ErrorAction Stop) {
+            Move-Item -LiteralPath $file.FullName -Destination $AssessmentFolder -ErrorAction Stop
+        }
+        foreach ($message in $result.Messages) {
+            if ($message.Kind -eq 'Warning') { Write-Warning $message.Text }
+            else {
+                # The work is already done, so its progress lines only go to the log.
+                Write-AssessmentLog -Level INFO -Message $message.Text -Section 'Collaboration' -Collector 'SharePoint review'
+                if (-not $script:Milestones) { Write-Host $message.Text }
+            }
+        }
+        foreach ($row in $result.Rows) { $SummaryResults.Add($row) }
+        return $true
+    }
+    finally {
+        if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue }
+    }
 }
 
 function Stop-ParallelCollection {

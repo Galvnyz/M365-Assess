@@ -19,19 +19,21 @@ Describe 'Get-ParallelCollectorPlan' {
         ($plan | Where-Object Name -eq '01-Tenant-Info').Service | Should -Be 'Graph'
         ($plan | Where-Object Name -eq '09-Mailbox-Summary').Service | Should -Be 'ExchangeOnline'
         ($plan | Where-Object Name -eq '29-Group-Inventory').Service | Should -Be 'ExchangeOnline'
+        # Needs only Graph, but reads more with an Exchange session.
+        ($plan | Where-Object Name -eq '35-SOC2-Audit-Evidence').Service | Should -Be 'ExchangeOnline'
         ($plan | Where-Object Name -eq '34-SOC2-Confidentiality-Controls').Service | Should -Be 'Purview'
         @($plan.Name | Group-Object | Where-Object Count -gt 1) | Should -BeNullOrEmpty
     }
 
     It 'keeps <_> in the main session' -ForEach @(
         '21b-Teams-Security-Config', '22-PowerBI-Security-Config', '22b-PowerPlatform-Security-Config', '26-AD-Security'
-        '33-SOC2-Security-Controls', '35-SOC2-Audit-Evidence', '41-Feature-Adoption'
+        '33-SOC2-Security-Controls', '41-Feature-Adoption'
     ) {
         @(Get-TestPlan).Name | Should -Not -Contain $_
     }
 
     It 'orders the long collectors first and names only collectors that exist' {
-        @(Get-TestPlan)[0].Name | Should -Be '30-Teams-Inventory'
+        @(Get-TestPlan)[0].Name | Should -Be '35-SOC2-Audit-Evidence'
         $known = @($script:maps.CollectorMap.Values | ForEach-Object { $_ } | ForEach-Object { $_.Name })
         $script:LongCollectors | Where-Object { $_ -notin $known } | Should -BeNullOrEmpty
     }

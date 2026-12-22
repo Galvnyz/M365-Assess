@@ -47,7 +47,7 @@ try {
     }
     $connectService = Join-Path -Path $projectRoot -ChildPath 'Common/Connect-Service.ps1'
     $null = & $connectService -Service Graph @connection 3>&1
-    if ($work.Service -ne 'Graph') { $null = & $connectService -Service $work.Service @connection 3>&1 }
+    if ($work.Service -notin 'Graph', 'SharePointReview') { $null = & $connectService -Service $work.Service @connection 3>&1 }
 }
 catch {
     [System.IO.File]::WriteAllText((Join-Path -Path $queuePath -ChildPath "worker-$($work.Worker).error"), "could not start: $($_.Exception.Message)")
@@ -57,6 +57,10 @@ catch {
 function Test-AssessmentRunning { [bool](Get-Process -Id $work.ParentId -ErrorAction SilentlyContinue) }
 
 foreach ($job in $work.Jobs) {
+    if ($work.Service -eq 'SharePointReview') {
+        Invoke-ParallelSharePointReview -QueuePath $queuePath -ProjectRoot $projectRoot -Owner $work.Worker -Job $job -IsRunning { Test-AssessmentRunning }
+        continue
+    }
     # The run was stopped: do not keep reading the tenant.
     if (-not (Test-AssessmentRunning)) { break }
     if (-not (Request-ParallelCollector -QueuePath $queuePath -Name $job.Name -Owner $work.Worker)) { continue }
@@ -87,7 +91,7 @@ foreach ($job in $work.Jobs) {
     [System.IO.File]::Move("$resultPath.draft", $resultPath)
 }
 
-if ($work.Service -ne 'Graph') { Disconnect-ExchangeOnline -Confirm:$false -ErrorAction SilentlyContinue 3>$null | Out-Null }
+if ($work.Service -notin 'Graph', 'SharePointReview') { Disconnect-ExchangeOnline -Confirm:$false -ErrorAction SilentlyContinue 3>$null | Out-Null }
 # Normally the run deletes the queue folder. If it was killed, nobody else will.
 if (-not (Test-AssessmentRunning)) { Remove-Item -LiteralPath $queuePath -Recurse -Force -ErrorAction SilentlyContinue }
 exit 0
