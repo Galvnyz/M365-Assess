@@ -64,7 +64,7 @@ async function inspectCandidate(page, result) {
       assert.equal(page.url(),briefing);
       assert.ok(await list.locator('h2').evaluate(el => el === document.activeElement));
       assert.equal(await list.locator('.brief-evidence button').count(),Number(await total.locator('strong').innerText()));
-      await list.getByRole('button',{name:'Back to chart'}).press('Enter');
+      await list.getByRole('button',{name:'Close all open checks'}).press('Enter');
       await list.waitFor({state:'hidden'});
       assert.ok(await total.evaluate(el => el === document.activeElement));
       await page.locator('.brief-story .primary').press('Enter');
@@ -85,6 +85,9 @@ async function inspectCandidate(page, result) {
       await status.press('Enter');
       await visible(list.locator('.brief-evidence button').first());
       assert.equal(await list.locator('.brief-evidence button').count(),Number(await status.locator('strong').innerText()));
+      await status.press('Enter');
+      await list.waitFor({state:'hidden'});
+      assert.ok(await status.evaluate(el => el === document.activeElement),'The open count closes its list and keeps focus');
       assert.equal(page.url(),briefing);
       await page.getByRole('button',{name:'Scope and scores'}).click();
       await visible(page.locator('#scoring'));

@@ -17,6 +17,17 @@ test('Briefing names the sections with gaps and links to the collection details'
   assert.match(get('main').textContent,/1 of 4 data sources collected in full/);
 });
 
+test('What was collected lists sections the same way on every line', async t => {
+  const data = fixture();
+  data.collection.collectors = [{Collector:'MFA',Section:'Identity',Status:'Complete'},
+    {Collector:'Sign-ins',Section:'Identity',Status:'Failed'}, {Collector:'Mail Flow',Section:'Email',Status:'Complete'},
+    {Collector:'Defender',Section:'Security',Status:'Failed'}];
+  const {get} = await candidate(t,data);
+  const rows = [...get('.coverage-glance dl').children].map(row =>
+    [row.querySelector('dt').textContent, ...[...row.querySelector('dd').children].map(item => item.textContent)]);
+  assert.deepEqual(rows.slice(0,3),[['Collected','Email'],['Partly collected','Identity 1 of 2'],['Not collected','Security']]);
+});
+
 test('Unassessed checks alone do not suggest any collectors failed', async t => {
   const data = fixture();
   data.collection = {state:'Complete', collectors:[{Collector:'Mail Flow',Status:'Complete'}]};
@@ -93,13 +104,14 @@ test('B01 — priority and chart expand the exact checks counted in the featured
   assert.ok(list.hidden);
   for (const [control,label,expected] of [
     [total,'All open checks',[0,1,2,3]], [fail,'Failed checks',[0]],
-    [manual,'Manual reviews',[2]], [warn,'Warnings',[1,3]], [warn,'Warnings',[1,3]],
+    [manual,'Manual reviews',[2]], [warn,'Warnings',[1,3]],
   ]) {
     control.click();
     assert.equal(list.hidden,false);
     assert.equal(scrollTargets.pop(),label + ' (' + expected.length + ') · Now');
     assert.equal(doc.activeElement,list.querySelector('h2'));
     assert.equal(control.getAttribute('aria-controls'),list.id);
+    assert.equal(list.querySelector('.brief-heading button').textContent.trim(),'Close ' + label.toLowerCase());
     assert.deepEqual([...doc.querySelectorAll('.brief-counts [aria-expanded=true]')],[control]);
     const settings = [...list.querySelectorAll('.brief-evidence button')].map(el=>el.children[1].lastChild.textContent);
     assert.deepEqual(settings.sort(),expected.map(index=>data.findings[index].setting).sort());
@@ -119,6 +131,15 @@ test('B01 — priority and chart expand the exact checks counted in the featured
   assert.ok(list.hidden);
   assert.equal(get('.brief-counts [aria-expanded=true]'),null);
   assert.ok(first.open);
+  for (const control of [total,fail,warn,manual]) {
+    control.click();
+    assert.equal(list.hidden,false);
+    control.focus();
+    control.click();
+    assert.ok(list.hidden,'selecting the open count again closes its list');
+    assert.equal(control.getAttribute('aria-expanded'),'false');
+    assert.equal(doc.activeElement,control);
+  }
 });
 
 test('B01 — review remains useful with a hidden priority list or no open work', async t => {

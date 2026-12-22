@@ -3899,10 +3899,12 @@ function BriefWork({
     ReactDOM.flushSync(() => setFilter(null));
     focusBriefSection(chart.current, trigger, 'center');
   }
+  // The control that opened a list closes it again and keeps focus.
+  const toggle = status => active && filter === status ? ReactDOM.flushSync(() => setFilter(null)) : expand(status);
   const control = status => ({
     'aria-controls': 'brief-work-list',
     'aria-expanded': !!active && filter === status,
-    onClick: () => expand(status)
+    onClick: () => toggle(status)
   });
   let offset = 0;
   return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("section", {
@@ -3948,7 +3950,7 @@ function BriefWork({
       strokeWidth: "8",
       strokeDasharray: arc + ' 100',
       strokeDashoffset: -start,
-      onClick: () => expand(status)
+      onClick: () => toggle(status)
     }, /*#__PURE__*/React.createElement("title", null, label, " (", rows.length, ")"));
   }))), /*#__PURE__*/React.createElement("div", {
     className: "brief-legend"
@@ -3977,7 +3979,7 @@ function BriefWork({
   }, active.label, " (", active.rows.length, ") ", /*#__PURE__*/React.createElement("span", null, "· ", scope)), /*#__PURE__*/React.createElement("button", {
     className: "shell-link",
     onClick: collapse
-  }, "Back to chart ", /*#__PURE__*/React.createElement(ShellIcon, {
+  }, "Close ", active.label.toLowerCase(), " ", /*#__PURE__*/React.createElement(ShellIcon, {
     name: "down",
     size: 16
   }))), /*#__PURE__*/React.createElement(BriefChecks, {
@@ -9265,8 +9267,13 @@ function CoverageGlance({
     unnamed
   } = coverage;
   const notes = [unnamed > 0 && coverage.total > 0 && ReportAssessment.count(unnamed, 'more incomplete source') + ' not itemized', unread.length > 0 && ReportAssessment.count(unread.length, 'check') + ' could not be assessed', model.warnings.length > 0 && 'Source notes need review'].filter(Boolean);
-  const groups = ['collected', 'partly', 'missing', 'unlicensed'].map(state => [state, sections.filter(s => s.state === state).map(s => state === 'partly' ? s.label + ' · ' + s.collected.length + ' of ' + s.sources.length + ' in full' : s.label)]);
-  if (sections.length) groups.push(['absent', missing]);
+  const groups = ['collected', 'partly', 'missing', 'unlicensed'].map(state => [state, sections.filter(s => s.state === state).map(s => ({
+    label: s.label,
+    count: state === 'partly' && s.collected.length + ' of ' + s.sources.length
+  }))]);
+  if (sections.length) groups.push(['absent', missing.map(label => ({
+    label
+  }))]);
   return /*#__PURE__*/React.createElement("section", {
     className: "card coverage-glance",
     "aria-labelledby": "coverage-glance-title"
@@ -9281,13 +9288,16 @@ function CoverageGlance({
     })
   }, "View collection details ", /*#__PURE__*/React.createElement(ShellIcon, {
     name: "forward"
-  }))), sections.length > 0 && /*#__PURE__*/React.createElement("dl", null, groups.filter(([, labels]) => labels.length).map(([state, labels]) => /*#__PURE__*/React.createElement("div", {
+  }))), sections.length > 0 && /*#__PURE__*/React.createElement("dl", null, groups.filter(([, items]) => items.length).map(([state, items]) => /*#__PURE__*/React.createElement("div", {
     key: state
   }, /*#__PURE__*/React.createElement("dt", null, /*#__PURE__*/React.createElement(CoverageState, {
     state: state
-  })), /*#__PURE__*/React.createElement("dd", null, labels.map(label => /*#__PURE__*/React.createElement("span", {
+  })), /*#__PURE__*/React.createElement("dd", null, items.map(({
+    label,
+    count
+  }) => /*#__PURE__*/React.createElement("span", {
     key: label
-  }, label)))))));
+  }, label, count && /*#__PURE__*/React.createElement(React.Fragment, null, ' ', /*#__PURE__*/React.createElement("small", null, count)))))))));
 }
 
 // The full account: what each section holds, what it lacks and why.
