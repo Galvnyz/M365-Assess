@@ -62,7 +62,8 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
   section as collected, partly collected, not collected, not licensed or not in
   this run. **Details → Collection** lists what each section holds, what is
   missing and why. This replaces the "Collection incomplete" link in the header,
-  which appeared on nearly every run without saying what was affected.
+  which appeared on nearly every run without saying what was affected. On the
+  Briefing, each section has its own tag, so names and counts are easy to tell apart.
 - **Quick scans check SharePoint sharing.** `-QuickScan` now also checks folder
   permissions on the 10 sites with the strongest signs of oversharing, for at most
   about 20 seconds a site. Interactive sign-in may ask for `Sites.Read.All` and

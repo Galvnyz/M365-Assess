@@ -80,9 +80,9 @@ function CoverageGlance({model, navigate}) {
     model.warnings.length > 0 && 'Source notes need review',
   ].filter(Boolean);
   const groups = ['collected','partly','missing','unlicensed'].map(state => [state,
-    sections.filter(s => s.state === state).map(s => state === 'partly'
-      ? s.label + ' · ' + s.collected.length + ' of ' + s.sources.length + ' in full' : s.label)]);
-  if (sections.length) groups.push(['absent',missing]);
+    sections.filter(s => s.state === state).map(s => ({label:s.label,
+      count: state === 'partly' && s.collected.length + ' of ' + s.sources.length}))]);
+  if (sections.length) groups.push(['absent',missing.map(label => ({label}))]);
   return <section className="card coverage-glance" aria-labelledby="coverage-glance-title">
     <div className="coverage-heading">
       <div>
@@ -91,9 +91,9 @@ function CoverageGlance({model, navigate}) {
       </div>
       <button className="shell-link" onClick={() => navigate('assessment',{tab:'collection'})}>View collection details <ShellIcon name="forward"/></button>
     </div>
-    {sections.length > 0 && <dl>{groups.filter(([,labels]) => labels.length).map(([state, labels]) => <div key={state}>
+    {sections.length > 0 && <dl>{groups.filter(([,items]) => items.length).map(([state, items]) => <div key={state}>
       <dt><CoverageState state={state}/></dt>
-      <dd>{labels.map(label => <span key={label}>{label}</span>)}</dd>
+      <dd>{items.map(({label, count}) => <span key={label}>{label}{count && <>{' '}<small>{count}</small></>}</span>)}</dd>
     </div>)}</dl>}
   </section>;
 }

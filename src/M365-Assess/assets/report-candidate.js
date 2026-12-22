@@ -9249,8 +9249,13 @@ function CoverageGlance({
     unnamed
   } = coverage;
   const notes = [unnamed > 0 && coverage.total > 0 && ReportAssessment.count(unnamed, 'more incomplete source') + ' not itemized', unread.length > 0 && ReportAssessment.count(unread.length, 'check') + ' could not be assessed', model.warnings.length > 0 && 'Source notes need review'].filter(Boolean);
-  const groups = ['collected', 'partly', 'missing', 'unlicensed'].map(state => [state, sections.filter(s => s.state === state).map(s => state === 'partly' ? s.label + ' · ' + s.collected.length + ' of ' + s.sources.length + ' in full' : s.label)]);
-  if (sections.length) groups.push(['absent', missing]);
+  const groups = ['collected', 'partly', 'missing', 'unlicensed'].map(state => [state, sections.filter(s => s.state === state).map(s => ({
+    label: s.label,
+    count: state === 'partly' && s.collected.length + ' of ' + s.sources.length
+  }))]);
+  if (sections.length) groups.push(['absent', missing.map(label => ({
+    label
+  }))]);
   return /*#__PURE__*/React.createElement("section", {
     className: "card coverage-glance",
     "aria-labelledby": "coverage-glance-title"
@@ -9265,13 +9270,16 @@ function CoverageGlance({
     })
   }, "View collection details ", /*#__PURE__*/React.createElement(ShellIcon, {
     name: "forward"
-  }))), sections.length > 0 && /*#__PURE__*/React.createElement("dl", null, groups.filter(([, labels]) => labels.length).map(([state, labels]) => /*#__PURE__*/React.createElement("div", {
+  }))), sections.length > 0 && /*#__PURE__*/React.createElement("dl", null, groups.filter(([, items]) => items.length).map(([state, items]) => /*#__PURE__*/React.createElement("div", {
     key: state
   }, /*#__PURE__*/React.createElement("dt", null, /*#__PURE__*/React.createElement(CoverageState, {
     state: state
-  })), /*#__PURE__*/React.createElement("dd", null, labels.map(label => /*#__PURE__*/React.createElement("span", {
+  })), /*#__PURE__*/React.createElement("dd", null, items.map(({
+    label,
+    count
+  }) => /*#__PURE__*/React.createElement("span", {
     key: label
-  }, label)))))));
+  }, label, count && /*#__PURE__*/React.createElement(React.Fragment, null, ' ', /*#__PURE__*/React.createElement("small", null, count)))))))));
 }
 
 // The full account: what each section holds, what it lacks and why.

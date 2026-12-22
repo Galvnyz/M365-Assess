@@ -1071,9 +1071,13 @@ kbd { background: var(--soft); padding: 2px 5px; border-radius: 4px; font-size: 
 .coverage-glance p { font-size: .875rem; margin-top: 2px }
 .coverage-glance dl { margin-top: var(--row); font-size: .875rem }
 .coverage-glance dl > div {
-  display: grid; grid-template-columns: 10.5rem minmax(0,1fr); gap: 2px 16px; padding-block: 6px; border-top: 1px solid var(--rule);
+  display: grid; grid-template-columns: 10.5rem minmax(0,1fr); align-items: start; gap: 2px 16px; padding-block: 6px; border-top: 1px solid var(--rule);
 }
-.coverage-glance dd { display: flex; flex-wrap: wrap; gap: 2px 18px; color: var(--ink) }
+/* Every row lists sections the same way: one tag each, so names and counts never run together. */
+.coverage-glance dt { padding-block: 3px }
+.coverage-glance dd { display: flex; flex-wrap: wrap; gap: 6px; color: var(--ink) }
+.coverage-glance dd span { padding: 3px 10px; border-radius: 6px; background: var(--soft) }
+.coverage-glance dd small { color: var(--sub); font-size: inherit; font-variant-numeric: tabular-nums; margin-inline-start: 4px; white-space: nowrap }
 .coverage-bar { display: flex; gap: 2px; height: 10px; max-width: 44rem; border-radius: 5px; overflow: hidden }
 .coverage-bar span { background: var(--tone); flex-basis: 4px }
 .coverage-legend { display: flex; flex-wrap: wrap; gap: 4px 24px; list-style: none; padding: 0; margin: 10px 0 var(--row) }
