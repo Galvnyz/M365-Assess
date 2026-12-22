@@ -182,6 +182,7 @@ try {
             $appGrants[$holder].Add(@{
                 Name  = if ($roleName) { $roleName } else { [string]$grant['appRoleId'] }
                 Label = "$(if ($roleName) { $roleName } else { [string]$grant['appRoleId'] })$($dataApis[[string]$api['appId']])"
+                Graph = -not $dataApis[[string]$api['appId']]
                 Date  = ConvertTo-AppDate -Value $grant['createdDateTime']
             })
         }
@@ -284,7 +285,8 @@ $results = foreach ($app in $servicePrincipals) {
     $scopes = @(if ($consent) { $consent.Scopes })
     $userCount = if ($consent) { $consent.Users.Count } else { 0 }
     $tier = if (-not $appGrantsRead) { '' }
-    elseif (@($grants | Where-Object { $_.Name -in $tier0 }).Count) { 'Tier 0' }
+    # The Tier 0 paths are Graph's. SharePoint has a User.ReadWrite.All too, and it only reaches user profiles.
+    elseif (@($grants | Where-Object { $_.Graph -and $_.Name -in $tier0 }).Count) { 'Tier 0' }
     elseif (@($grants | Where-Object { $_.Name -in $tier1 }).Count) { 'Tier 1' }
     elseif ($grants.Count) { 'Other' }
     elseif (-not $delegatedRead) { '' }

@@ -10330,8 +10330,9 @@ const ReportEvidence = (() => {
     return present(value) && !(typeof value === 'object' && !Object.keys(value).length) ? value : null;
   }
   function grants(row, value) {
-    if (!/^ENTRA-ENTAPP-010(?:\.\d+)?$/.test(row.checkId) || typeof value !== 'string') return;
-    const m = /^(\d+) finding\(s\): (.+)$/.exec(value);
+    if (!/^ENTRA-ENTAPP-0(03|08|10|11)(?:\.\d+)?$/.test(row.checkId) || typeof value !== 'string') return;
+    // Microsoft's own apps are counted after a bar and named nowhere.
+    const m = /^(\d+) finding\(s\): ([^|]+?)(?: \| ([^|]+))?$/.exec(value);
     if (!m) return;
     const entries = m[2].split('; ');
     if (entries.length !== Number(m[1])) return;
@@ -10367,7 +10368,8 @@ const ReportEvidence = (() => {
       groups: [...groups.values()].sort((a, b) => b.names.length - a.names.length),
       shared,
       count: entries.length,
-      distinct: rights.size
+      distinct: rights.size,
+      note: m[3] || ''
     };
   }
 
@@ -10523,16 +10525,6 @@ function GrantComparison({
   grants
 }) {
   const [byApp, select] = useState(false);
-  const labels = {
-    'Policy.ReadWrite.ConditionalAccess': 'Conditional Access',
-    'Policy.ReadWrite.AuthenticationMethod': 'Authentication methods',
-    'User.ReadWrite.All': 'Users',
-    'Domain.ReadWrite.All': 'Domains',
-    'Application.ReadWrite.All': 'Applications',
-    'Organization.ReadWrite.All': 'Organization',
-    'RoleManagement.ReadWrite.Directory': 'Directory roles',
-    'DeviceManagementConfiguration.ReadWrite.All': 'Device configuration'
-  };
   const multi = grants.apps.length > 1;
   return /*#__PURE__*/React.createElement("section", {
     "aria-label": "Observed permissions",
@@ -10555,9 +10547,12 @@ function GrantComparison({
   }) => /*#__PURE__*/React.createElement("section", {
     className: "grant-set",
     key: JSON.stringify(names)
-  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("strong", null, names.length === 1 ? names[0] + (!byApp && multi ? ' only' : '') : names.length === grants.apps.length ? names.length === 2 ? 'Shared by both apps' : 'Shared by all apps' : 'Shared by ' + names.length + ' apps'), /*#__PURE__*/React.createElement("span", null, entries.length), names.length > 1 && /*#__PURE__*/React.createElement("small", null, names.join(' · '))), /*#__PURE__*/React.createElement("ul", null, entries.map(token => /*#__PURE__*/React.createElement("li", {
-    key: token
-  }, labels[token] && /*#__PURE__*/React.createElement("span", null, labels[token]), /*#__PURE__*/React.createElement("code", null, token)))))), /*#__PURE__*/React.createElement("p", {
+  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("strong", null, names.length === 1 ? names[0] + (!byApp && multi ? ' only' : '') : names.length === grants.apps.length ? names.length === 2 ? 'Shared by both apps' : 'Shared by all apps' : 'Shared by ' + names.length + ' apps'), /*#__PURE__*/React.createElement("span", null, entries.length), names.length > 1 && /*#__PURE__*/React.createElement("small", null, names.join(' · '))), ReportPermissions.groups(entries).map(g => /*#__PURE__*/React.createElement(PermissionGroup, {
+    key: g.kind,
+    ...g
+  })))), grants.note && /*#__PURE__*/React.createElement("p", {
+    className: "muted"
+  }, grants.note, "."), /*#__PURE__*/React.createElement("p", {
     className: "muted"
   }, "Grouped by recorded display name. Check the original observation if apps share a name."));
 }
@@ -12145,7 +12140,7 @@ const ReportExposures = (() => {
       chain: [fact(plural(list.length, 'app') + ' from other organizations ' + (list.length === 1 ? 'has' : 'have') + ' permission to read every mailbox, file or site.', found), fact(active.length + ' of them ' + (active.length === 1 ? 'has' : 'have') + ' signed in during the last ' + days + ' days.', found)],
       whoLabel: 'Apps',
       clear: '',
-      who: active.map(([a]) => entry(a.Name || a.AppId, [[].concat(a.Permissions || []).join(', '), 'Last sign-in ' + on(a.LastSignIn)], 'outside', null)),
+      who: active.map(([a]) => entry(a.Name || a.AppId, [...ReportPermissions.list(a.Permissions).map(p => 'Can ' + (p.effect ? ReportPermissions.say(p) : 'use ' + p.name)), 'Last sign-in ' + on(a.LastSignIn)], 'outside', null)),
       fix: 'Confirm that each vendor is still in use and needs access to everything. Limit the app to the mailboxes or sites it serves, or remove it.',
       certainty: 'Likely',
       note: 'This shows access and activity, not what an app read. Permissions on the older Exchange and SharePoint interfaces are not included.'
@@ -12170,7 +12165,10 @@ const ReportExposures = (() => {
       title
     });
     const src = f.users.src || f.roles.src;
-    const chain = [fact(plural(list.length, 'outside party', 'outside parties') + ' can administer the tenant through roles, partner groups or apps.', null, src, show(list, 'Outside parties that can administer the tenant'))];
+    const could = list.filter(r => r.$could);
+    const act = !could.length ? ' can administer the tenant' : could.length === list.length ? ' could take control of the tenant' : ' can administer the tenant or could take control of it';
+    const chain = [fact(plural(list.length, 'outside party', 'outside parties') + act + ' through roles, partner groups or apps.', null, src, show(list, 'Outside parties that can administer the tenant'))];
+    if (could.length) chain.push(fact(some(could) + (one(could) ? 'holds' : 'hold') + ' no admin role today, but an app of theirs has a permission that is a known way to take control.', null, src, show(could, 'Outside parties whose apps could take control')));
     if (quiet.length) chain.push(fact(some(quiet) + (one(quiet) ? 'shows' : 'show') + ' no use in the last ' + staleDays + ' days.', null, src, show(quiet, 'Outside administrators with no use in ' + staleDays + ' days')));
     if (legacy.length) chain.push(fact(some(legacy) + (one(legacy) ? 'holds' : 'hold') + ' legacy delegated admin access, which has no end date.', null, src, show(legacy, 'Outside parties with legacy delegated admin access')));
     if (eligible.length) chain.push(fact(some(eligible) + (one(eligible) ? 'has' : 'have') + ' to activate an eligible role first.', null, src, show(eligible, 'Outside parties with only eligible administrator roles')));
@@ -12180,11 +12178,11 @@ const ReportExposures = (() => {
       area: 'external',
       level: quiet.length || legacy.length ? 'high' : 'medium',
       count: list.length,
-      sentence: plural(list.length, 'outside party', 'outside parties') + ' can administer the tenant' + (quiet.length ? (one(list) ? ' and' : ', and ' + quiet.length) + (one(quiet) ? ' shows' : ' show') + ' no use in ' + staleDays + ' days.' : '.'),
+      sentence: plural(list.length, 'outside party', 'outside parties') + act + (quiet.length ? (one(list) ? ' and' : ', and ' + quiet.length) + (one(quiet) ? ' shows' : ' show') + ' no use in ' + staleDays + ' days.' : '.'),
       chain,
       whoLabel: 'Outside parties',
       clear: '',
-      who: [...list].sort((a, b) => b.$quiet - a.$quiet || top(b).length - top(a).length).map(r => entry(r.name, [[...new Set(top(r).map(p => p.hint ? 'Account with this name' : p.type))].join(', '), old(r) && 'No end date', r.$eligible && 'Has to activate a role first', r.$quiet && 'No use in ' + staleDays + ' days'], 'outside-access', r)),
+      who: [...list].sort((a, b) => b.$quiet - a.$quiet || top(b).length - top(a).length).map(r => entry(r.name, [[...new Set(top(r).map(p => p.hint ? 'Account with this name' : p.type))].join(', '), old(r) && 'No end date', r.$could && r.$why.replace(/\.$/, ''), r.$eligible && 'Has to activate a role first', r.$quiet && 'No use in ' + staleDays + ' days'], 'outside-access', r)),
       fix: 'Confirm which of these companies still work for you. Mark the others Former under Inventory, Outside access to get a removal list, and give current partners only the roles they need for a fixed time.',
       certainty: guess.length === list.length ? 'Likely' : 'Proven',
       note: [guess.length && 'A name match is a hint, not proof.', !f.users.rows && 'The user inventory is not in this run, so guests are missing.'].filter(Boolean).join(' ')
@@ -12429,7 +12427,9 @@ function BriefExposure({
     onClick: () => view(records)
   }, /*#__PURE__*/React.createElement("span", {
     className: "sr"
-  }, "View record for "), name) : /*#__PURE__*/React.createElement("span", null, name), reasons.length ? /*#__PURE__*/React.createElement("span", null, reasons.join(' · ')) : /*#__PURE__*/React.createElement("span", {
+  }, "View record for "), name) : /*#__PURE__*/React.createElement("span", null, name), reasons.length ? /*#__PURE__*/React.createElement("span", null, /*#__PURE__*/React.createElement(PermissionText, {
+    text: reasons.join(' · ')
+  })) : /*#__PURE__*/React.createElement("span", {
     className: "muted"
   }, clear)))), who.length > shown && /*#__PURE__*/React.createElement("button", {
     className: "shell-link",
@@ -13188,12 +13188,27 @@ const inventoryDatasets = [{
   label: 'Enterprise apps',
   file: '06b-Enterprise-Apps.csv',
   section: 'Identity',
-  columns: [['DisplayName', 'Application'], ['Origin', 'Published by'], ['PublisherName', 'Publisher'], ['VerifiedPublisher', 'Verified publisher'], ['PermissionTier', 'Highest access'], {
+  columns: [['DisplayName', 'Application'], ['Origin', 'Published by'], ['PublisherName', 'Publisher'], ['VerifiedPublisher', 'Verified publisher'], {
+    key: 'PermissionTier',
+    label: 'Highest access',
+    value: r => ReportPermissions.app(r).label,
+    sortValue: r => ReportPermissions.app(r).label,
+    render: r => /*#__PURE__*/React.createElement(AppHighest, {
+      row: r
+    })
+  }, {
     key: '$permissions',
     label: 'App permissions',
     type: 'number',
     value: r => String((r.ApplicationPermissions || '').split(';').filter(p => p.trim()).length)
-  }, ['ApplicationPermissions', 'Permission names', 'text', 'hidden'], ['DirectoryRoles', 'Directory roles'], ['DelegatedPermissions', 'Delegated permissions', 'text', 'hidden'], ['UserConsents', 'User consents', 'number', 'hidden'], ['CreatedDateTime', 'Added', 'date'], ['FirstGrantDateTime', 'First permission', 'date'], {
+  }, {
+    key: 'ApplicationPermissions',
+    label: 'Permission names',
+    hidden: true,
+    render: r => /*#__PURE__*/React.createElement(PermissionText, {
+      text: r.ApplicationPermissions
+    })
+  }, ['DirectoryRoles', 'Directory roles'], ['DelegatedPermissions', 'Delegated permissions', 'text', 'hidden'], ['UserConsents', 'User consents', 'number', 'hidden'], ['CreatedDateTime', 'Added', 'date'], ['FirstGrantDateTime', 'First permission', 'date'], {
     key: 'LastSignInDateTime',
     label: 'Last sign-in',
     type: 'date',
@@ -13201,10 +13216,15 @@ const inventoryDatasets = [{
     value: r => r.LastSignInDateTime ? ReportInventory.date(r.LastSignInDateTime) : /^available$/i.test(r.SignInDataStatus) ? 'None recorded' : 'Not collected'
   }, ['Enabled', 'Enabled'], ['AppId', 'Application ID', 'text', 'hidden'], ['PublisherTenantId', 'Publisher tenant ID', 'text', 'hidden']],
   facets: ['Origin', 'PermissionTier', 'Enabled'],
+  detail: r => /*#__PURE__*/React.createElement(AppAccess, {
+    row: r,
+    heading: "What this app can do"
+  }),
+  told: ['PermissionTier', 'ApplicationPermissions', 'DelegatedPermissions', 'DirectoryRoles'],
   signals: model => {
     const outside = r => /^outside publisher$/i.test(r.Origin) && !ReportInventory.yes(r.IsAssessmentApp);
-    const strong = r => /^tier [01]$/i.test(r.PermissionTier) || (r.DirectoryRoles || '').split(';').some(role => role.trim() && !ReportReach.reader(role));
-    return [['outside', 'From outside publishers', outside], ['strong', 'Outside, with high access', r => outside(r) && strong(r)], ['unverified', 'Outside, not verified', r => outside(r) && !r.VerifiedPublisher], ['unused', 'High access, no sign-in in 90 days', r => !/^microsoft$/i.test(r.Origin) && strong(r) && /^available$/i.test(r.SignInDataStatus) && (!r.LastSignInDateTime || inventoryDays(model, 90)(r.LastSignInDateTime))]];
+    const strong = r => ReportPermissions.app(r).high;
+    return [['outside', 'From outside publishers', outside], ['strong', 'Outside, with high access', r => outside(r) && strong(r), 'high'], ['unverified', 'Outside, not verified', r => outside(r) && !r.VerifiedPublisher], ['unused', 'High access, no sign-in in 90 days', r => !/^microsoft$/i.test(r.Origin) && strong(r) && /^available$/i.test(r.SignInDataStatus) && (!r.LastSignInDateTime || inventoryDays(model, 90)(r.LastSignInDateTime))]];
   }
 }, {
   id: 'roles',
@@ -13338,6 +13358,7 @@ function InventoryTable({
   navigate,
   src,
   detail,
+  told = [],
   toolbar,
   exportExtra,
   initial,
@@ -13537,8 +13558,10 @@ function InventoryTable({
       className: "inv-detail"
     }, /*#__PURE__*/React.createElement("td", {
       colSpan: visibleColumns.length
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "inv-record"
     }, detail?.(row), src && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement(AssessmentFields, {
-      values: Object.fromEntries(Object.entries(row).filter(([k]) => !k.startsWith('$'))),
+      values: Object.fromEntries(Object.entries(row).filter(([k]) => !k.startsWith('$') && !told.includes(k))),
       labels: Object.fromEntries(src.headers.map(h => [h, h]))
     }), /*#__PURE__*/React.createElement("button", {
       className: "shell-link",
@@ -13547,7 +13570,7 @@ function InventoryTable({
         sourceId: src.sourceId,
         ordinal: row.$ordinal
       })
-    }, "View source record ", row.$ordinal, " · ", src.fileName, " →")))));
+    }, "View source record ", row.$ordinal, " · ", src.fileName, " →"))))));
   })))), /*#__PURE__*/React.createElement(PrintLimit, {
     total: results.length
   }), /*#__PURE__*/React.createElement(AssessmentPager, {
@@ -13697,6 +13720,8 @@ function InventoryDataset({
     facets,
     navigate,
     src,
+    detail: set.detail,
+    told: set.told,
     ...focused
   })) : /*#__PURE__*/React.createElement(InventoryTable, {
     key: set.id,
@@ -13709,7 +13734,9 @@ function InventoryDataset({
     facets,
     signals,
     navigate,
-    src
+    src,
+    detail: set.detail,
+    told: set.told
   }), !route.focus && set.about && /*#__PURE__*/React.createElement(set.about, {
     rows: all
   }));
@@ -14697,7 +14724,8 @@ const ReportOutside = (() => {
   const unnamed = /^default directory$/i;
   // The owner tenant of every app that someone registered with a personal Microsoft account. Its apps have nothing else in common.
   const personalApps = '9188040d-6c67-4c5b-b112-36a304b66dad';
-  const levels = ['Administers the tenant', 'Reads mail or files', 'Limited access', 'Contact only'];
+  // The first level names what the party holds today. A way to get there has its own label, see build.
+  const levels = ['Administers the tenant', 'Reaches mail or files', 'Limited access', 'Contact only'];
   const removal = {
     'Guest account': 'Delete the guest account, or block sign-in first if you are not sure.',
     'Account': 'Confirm who uses this account, then disable it and remove its roles.',
@@ -14757,20 +14785,23 @@ const ReportOutside = (() => {
     const roleOf = ReportReach.roles(model);
     // A reader role changes nothing. An eligible role counts, with a note, because its holder can activate it.
     const administers = names => names.some(role => role && !ReportReach.reader(role));
-    const standing = (held, on) => held.admin && on ? {
-      level: 0
-    } : held.eligible && on ? {
-      level: 0,
-      eligible: true
-    } : {
-      level: 2
-    };
+    const standing = (held, on, name) => ({
+      ...(held.admin && on ? {
+        level: 0
+      } : held.eligible && on ? {
+        level: 0,
+        eligible: true
+      } : {
+        level: 2
+      }),
+      why: name + (!on ? ' can’t sign in' : held.admin || held.eligible ? ' holds ' + held.names.filter(role => !ReportReach.reader(role.replace(/ \(eligible\)$/, ''))).join(', ') : held.names.length ? ' holds only ' + held.names.join(', ') : ' has no admin role')
+    });
     const members = [];
     for (const r of read('27-User-Inventory.csv')) {
       const held = roleOf(r);
       const outside = /#ext#/i.test(r.UserPrincipalName);
       if (!outside && !/^guest$/i.test(r.UserType)) {
-        members.push([r, held.names, standing(held, ReportInventory.yes(r.AccountEnabled))]);
+        members.push([r, held.names, standing(held, ReportInventory.yes(r.AccountEnabled), 'The account ' + (r.DisplayName || r.UserPrincipalName))]);
         continue;
       }
       const home = ReportAccounts.guestOrg({
@@ -14779,7 +14810,7 @@ const ReportOutside = (() => {
       });
       const off = !ReportInventory.yes(r.AccountEnabled);
       add([home], 'Guest account', r.DisplayName || r.UserPrincipalName, [held.names.join(', '), off && 'Sign-in blocked', /^member$/i.test(r.UserType) && 'Counted as a member', /^pendingacceptance$/i.test(r.ExternalUserState) && 'Invitation not accepted'].filter(Boolean).join(' · '), {
-        ...standing(held, !off),
+        ...standing(held, !off, 'The guest ' + (r.DisplayName || r.UserPrincipalName)),
         added: at(r.CreatedDateTime),
         used: at(r.LastActivityDateTime) ?? at(r.LastSignInDateTime),
         dated: !/^unavailable$/i.test(r.SignInDataStatus),
@@ -14818,12 +14849,18 @@ const ReportOutside = (() => {
       home,
       publisher
     } of apps) {
-      const access = [r.DirectoryRoles, /^tier 0$/i.test(r.PermissionTier) && 'Can take over the tenant', /^tier 1$/i.test(r.PermissionTier) && 'Can read mail or files', /^delegated only$/i.test(r.PermissionTier) && 'Acts for signed-in users', !ReportInventory.yes(r.Enabled) && r.Enabled && 'Turned off'].filter(Boolean).join(' · ');
+      const can = ReportPermissions.app(r),
+        title = r.DisplayName || r.AppId;
+      // The exported lists keep the names of the permissions behind each statement.
+      const access = [r.DirectoryRoles, ...ReportPermissions.groups(ReportPermissions.split(r.ApplicationPermissions)).filter(g => g.items[0].effect).map(g => g.label + ': ' + g.items.map(p => p.name).join(', ')), !can.admin.length && (!r.ApplicationPermissions || !can.high) && can.label, can.off && 'Turned off'].filter(Boolean).join(' · ');
       const domains = split(r.Domains).map(lower).filter(d => listed.get(d).size === 1 || carries(d, [...names.get(id)]));
-      add([id, ...domains], 'Enterprise app', r.DisplayName || r.AppId, access, {
-        label: hobby ? (r.DisplayName || r.AppId) + ', published from a personal account' : publisher,
+      add([id, ...domains], 'Enterprise app', title, access, {
+        label: hobby ? title + ', published from a personal account' : publisher,
         home,
-        level: administers(split(r.DirectoryRoles)) || /^tier 0$/i.test(r.PermissionTier) ? 0 : /^tier 1$/i.test(r.PermissionTier) ? 1 : 2,
+        level: can.off ? 2 : ['role', 'takeover', 'lockout'].includes(can.kind) ? 0 : can.high ? 1 : 2,
+        could: !can.off && ['takeover', 'lockout'].includes(can.kind) && can.kind,
+        app: r,
+        why: 'The app ' + title + ' ' + (can.off ? 'is turned off' : can.why || 'has permissions that were not read'),
         added: at(r.CreatedDateTime) ?? at(r.FirstGrantDateTime),
         used: at(r.LastSignInDateTime),
         dated: /^available$/i.test(r.SignInDataStatus),
@@ -14834,10 +14871,12 @@ const ReportOutside = (() => {
     const groups = list(json(partner?.evidence?.raw)?.PartnerGroups);
     for (const g of groups) add([g.PartnerTenantId, g.PartnerDomain], 'Partner group', g.Name, (g.LegacyDap ? 'Legacy delegated admin, no end date · ' : '') + list(g.Roles).join(', '), {
       level: g.LegacyDap || !list(g.Roles).length || administers(list(g.Roles)) ? 0 : 2,
+      why: 'The partner group ' + g.Name + (g.LegacyDap ? ' has legacy delegated admin access with no end date' : list(g.Roles).length ? ' holds ' + list(g.Roles).join(', ') : ' has admin access'),
       findingId: partner.instanceId
     });
     if (!groups.length) for (const r of partners) add([r.HomeTenantId], 'Partner group', r.MemberDisplayName, r.RoleName, {
       level: administers([r.RoleName]) ? 0 : 2,
+      why: 'The partner group ' + r.MemberDisplayName + ' holds ' + r.RoleName,
       records: record('roles', r)
     });
     const activity = read('11d-Outside-Activity.csv');
@@ -14850,6 +14889,7 @@ const ReportOutside = (() => {
       const mail = traced.get(f.to);
       add([domain(f.to)], 'Mail forward', f.to, f.kind === 'flow' ? "Mail flow rule '" + f.rule + "'" : (f.kind === 'rule' ? "Inbox rule '" + f.rule + "'" : 'All mail') + ' of ' + f.account, {
         level: 1,
+        why: (f.kind === 'flow' ? "The mail flow rule '" + f.rule + "'" : f.kind === 'rule' ? "The inbox rule '" + f.rule + "' of " + f.account : 'The mailbox ' + f.account) + ' sends mail to ' + f.to,
         added: at(set.get(f.to)?.FirstSeen),
         used: at(mail?.LastSeen),
         dated: mail?.State === 'Recorded',
@@ -14881,7 +14921,8 @@ const ReportOutside = (() => {
       // A connector for one recipient domain only carries mail addressed to it. One for every domain passes all outgoing mail.
       const everything = /^outbound/i.test(r.ItemType) && /RecipientDomains=[^;]*\*(?!\.)/.test(r.Details);
       for (const d of new Set(found)) add([d], 'Mail connector', r.Name, (/^inbound/i.test(r.ItemType) ? 'Sends mail in' : everything ? 'Carries all outgoing mail' : 'Receives mail addressed to it') + (/^disabled$/i.test(r.Status) ? ' · Turned off' : ''), {
-        level: everything ? 1 : 2
+        level: everything ? 1 : 2,
+        why: 'The connector ' + r.Name + (/^inbound/i.test(r.ItemType) ? ' lets its mail in' : everything ? ' carries all outgoing mail' : ' only carries mail addressed to it')
       });
     }
     const tenant = read('01-Tenant-Info.csv')[0] || {};
@@ -14890,6 +14931,7 @@ const ReportOutside = (() => {
     });
     for (const row of checks('DEFENDER-OUTBOUND-001')) for (const mail of list(json(row.evidence?.raw)?.Recipients)) add([domain(mail)], 'Notification address', mail, /^BCC/i.test(row.setting) ? 'Gets a copy of suspicious outbound mail' : 'Outbound spam notices', {
       level: /^BCC/i.test(row.setting) ? 1 : 3,
+      why: /^BCC/i.test(row.setting) ? mail + ' gets a copy of suspicious outbound mail' : null,
       findingId: row.instanceId
     });
     for (const row of checks('COMPLIANCE-ALERTPOLICY-001')) for (const item of list(json(row.evidence?.raw)?.Recipients)) add([domain(item.Address)], 'Notification address', item.Address, "Alerts from the policy '" + item.Policy + "'", {
@@ -14991,7 +15033,19 @@ const ReportOutside = (() => {
       row.paths.sort((a, b) => a.level - b.level || (b.used ?? 0) - (a.used ?? 0) || ReportInventory.collator.compare(a.name, b.name));
       row.$level = Math.min(...row.paths.map(p => p.level));
       row.$guess = row.paths.every(p => p.hint || p.level > row.$level);
-      row.$eligible = row.$level === 0 && row.paths.every(p => p.eligible || p.level > 0);
+      // Holding a role today is not the same as being able to get one, so the label says which it is.
+      const top = row.paths.filter(p => p.level === row.$level),
+        active = top.filter(p => !p.could && !p.eligible),
+        could = kind => top.filter(p => p.could === kind);
+      const [reason, label] = [[active], [could('takeover'), 'takeover'], [top.filter(p => p.eligible)], [could('lockout'), 'lockout']].find(([found]) => found.length);
+      row.$could = label || '';
+      row.$access = label ? ReportPermissions.kinds[label].label : levels[row.$level];
+      row.$eligible = row.$level === 0 && !label && !active.length;
+      // Someone who holds a small role may also have an app that could take over, so that is said as well.
+      const first = reason.find(p => !p.hint) || reason[0],
+        second = could('takeover').find(p => p !== first),
+        rest = top.length - (!label && second ? 2 : 1);
+      row.$why = [first, !label && second].filter(Boolean).map(p => (p.why || [p.type + ' ' + p.name, p.detail].filter(Boolean).join(': ')) + '. ').join('').trim() + (rest && row.$level < 2 ? ' ' + plural(rest, 'more way') + ' in with this level of access.' : '');
       const times = row.paths.flatMap(p => [p.added, p.used]).filter(t => t != null);
       const used = row.paths.map(p => p.used).filter(t => t != null);
       row.$first = times.length ? Math.min(...times) : null;
@@ -15105,7 +15159,10 @@ function OutsideDetail({
     scope: "col"
   }, "Source"))), /*#__PURE__*/React.createElement("tbody", null, row.paths.map((p, i) => /*#__PURE__*/React.createElement("tr", {
     key: i
-  }, /*#__PURE__*/React.createElement("td", null, p.type), /*#__PURE__*/React.createElement("td", null, p.name), /*#__PURE__*/React.createElement("td", null, p.detail || /*#__PURE__*/React.createElement("span", {
+  }, /*#__PURE__*/React.createElement("td", null, p.type), /*#__PURE__*/React.createElement("td", null, p.name), /*#__PURE__*/React.createElement("td", null, p.app ? /*#__PURE__*/React.createElement(AppAccess, {
+    row: p.app,
+    brief: true
+  }) : p.detail || /*#__PURE__*/React.createElement("span", {
     className: "muted"
   }, "—")), /*#__PURE__*/React.createElement("td", null, date(p.added) || /*#__PURE__*/React.createElement("span", {
     className: "muted"
@@ -15251,13 +15308,18 @@ function OutsideAccess({
   }, {
     key: '$level',
     label: 'Highest access',
-    value: r => ReportOutside.levels[r.$level],
-    sortValue: r => -r.$level,
+    value: r => r.$access,
+    sortValue: r => -r.$level - (r.$could ? .5 : 0),
     type: 'number',
-    render: r => /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("span", {
-      className: "inv-tier",
-      "data-level": ['critical', 'high', 'low', 'info'][r.$level]
-    }, ReportOutside.levels[r.$level]), r.$guess ? /*#__PURE__*/React.createElement("small", null, " by account name only") : r.$eligible && /*#__PURE__*/React.createElement("small", null, " after activating a role"))
+    render: r => /*#__PURE__*/React.createElement("div", {
+      className: "perm-cell"
+    }, /*#__PURE__*/React.createElement(PermissionLevel, {
+      level: ['critical', 'high', 'low', 'info'][r.$level]
+    }, r.$access), r.$guess ? /*#__PURE__*/React.createElement("small", null, " by account name only") : r.$eligible && /*#__PURE__*/React.createElement("small", null, " after activating a role"), /*#__PURE__*/React.createElement("small", {
+      className: "perm-why"
+    }, /*#__PURE__*/React.createElement(PermissionText, {
+      text: r.$why
+    })))
   }, {
     key: '$types',
     label: 'Ways in',
@@ -15295,7 +15357,7 @@ function OutsideAccess({
     hidden: true
   }], [markOf, overrides, from, to]);
   const facets = useMemo(() => columns.filter(c => ['$level', '$mark'].includes(c.key)), [columns]);
-  const signals = useMemo(() => [['admin', 'Can administer the tenant', r => r.$level === 0, 'critical'], ['data', 'Can read mail or files', r => r.$level === 1, 'high'], ['quiet', 'Not used in 90 days', r => r.$quiet, 'medium'], ['former', 'Marked Former', r => markOf(r).mark === 'Former', 'medium'], ['open', 'Not reviewed', r => !markOf(r).mark]], [markOf]);
+  const signals = useMemo(() => [['admin', 'Administers or could take over', r => r.$level === 0, 'critical'], ['data', 'Reaches mail or files', r => r.$level === 1, 'high'], ['quiet', 'Not used in 90 days', r => r.$quiet, 'medium'], ['former', 'Marked Former', r => markOf(r).mark === 'Former', 'medium'], ['open', 'Not reviewed', r => !markOf(r).mark]], [markOf]);
   const missing = [['27-User-Inventory.csv', 'guests', 'User Inventory'], ['06b-Enterprise-Apps.csv', 'enterprise apps', 'Enterprise Apps'], ['04-Admin-Roles.csv', 'partner roles', 'Admin Roles'], ['11d-Outside-Activity.csv', 'mail and file activity', 'Outside Activity'], ['10-Mail-Flow.csv', 'mail connectors', 'Mail Flow']].filter(([file,, collector]) => !ReportInventory.records(model, ReportInventory.source(model, file)).rows && !ReportReach.empty(model, collector)).map(([, label]) => label);
   const table = {
     id: set.id,
@@ -15307,8 +15369,8 @@ function OutsideAccess({
     facets,
     signals,
     exportExtra: {
-      headers: ['Review note', 'Reviewed on', 'Every way in'],
-      cells: r => [markOf(r).note, markOf(r).reviewedOn, r.paths.map(p => p.type + ': ' + p.name).join('; ')]
+      headers: ['Reason for the highest access', 'Review note', 'Reviewed on', 'Every way in'],
+      cells: r => [r.$why, markOf(r).note, markOf(r).reviewedOn, r.paths.map(p => p.type + ': ' + p.name).join('; ')]
     },
     detail: row => /*#__PURE__*/React.createElement(OutsideDetail, {
       key: row.keys[0],
@@ -15341,6 +15403,312 @@ function OutsideAccess({
   }), /*#__PURE__*/React.createElement("p", {
     className: "muted"
   }, "Partner groups, connectors and allow-list entries carry no dates in Microsoft 365. Sign-in dates are as of collection."));
+}
+
+// What an app permission lets the app do, in plain words. The two strongest groups follow
+// controls/tier0-permissions.json (Tier 0 and Tier 1), and a test keeps the names in step.
+// Each effect completes the sentence "The app can ...", strongest first within its group.
+const ReportPermissions = (() => {
+  const kinds = {
+    role: {
+      level: 'critical',
+      label: 'Administers the tenant'
+    },
+    takeover: {
+      level: 'critical',
+      label: 'Could take over the tenant'
+    },
+    lockout: {
+      level: 'critical',
+      label: 'Could lock everyone out'
+    },
+    data: {
+      level: 'high',
+      label: 'Can change anyone’s mailbox or files'
+    },
+    send: {
+      level: 'high',
+      label: 'Can send mail as anyone'
+    },
+    read: {
+      level: 'medium',
+      label: 'Can read anyone’s mail or files'
+    },
+    write: {
+      level: 'low',
+      label: 'Can change other data'
+    },
+    other: {
+      level: 'info',
+      label: 'Other permissions'
+    },
+    user: {
+      level: 'info',
+      label: 'Acts for signed-in users'
+    },
+    none: {
+      level: 'info',
+      label: 'No permissions'
+    }
+  };
+  const order = Object.keys(kinds);
+  const known = new Map();
+  const add = (kind, effect, names) => names.split(' ').forEach(name => known.set(name.toLowerCase(), {
+    kind,
+    effect,
+    rank: known.size
+  }));
+  add('takeover', 'give any account any admin role', 'RoleManagement.ReadWrite.Directory RoleAssignmentSchedule.ReadWrite.Directory');
+  add('takeover', 'make any account eligible for any admin role', 'RoleEligibilitySchedule.ReadWrite.Directory');
+  add('takeover', 'give itself any other permission', 'AppRoleAssignment.ReadWrite.All');
+  add('takeover', 'sign in as any other app and use its permissions', 'Application.ReadWrite.All Application.ReadUpdate.All');
+  add('takeover', 'loosen the consent rules to get more permissions', 'Policy.ReadWrite.PermissionGrant');
+  add('takeover', 'add a sign-in method to any account and sign in as that person', 'UserAuthenticationMethod.ReadWrite.All UserAuthMethod-TAP.ReadWrite.All UserAuthMethod-Phone.ReadWrite.All UserAuthMethod-QR.ReadWrite.All UserAuthMethod-HardwareOATH.ReadWrite.All');
+  add('takeover', 'add a sign-in service it controls and sign in as anyone', 'Domain.ReadWrite.All');
+  add('takeover', 'add anyone to groups that hold admin roles', 'PrivilegedAccess.ReadWrite.AzureADGroup PrivilegedAssignmentSchedule.ReadWrite.AzureADGroup PrivilegedEligibilitySchedule.ReadWrite.AzureADGroup');
+  add('takeover', 'change admin role assignments through an older interface', 'PrivilegedAccess.ReadWrite.AzureAD PrivilegedAccess.ReadWrite.AzureResources');
+  add('takeover', 'change users, groups and most other directory data', 'Directory.ReadWrite.All');
+  add('takeover', 'add anyone to groups, and so to the access that groups give', 'Group.ReadWrite.All GroupMember.ReadWrite.All');
+  add('takeover', 'run scripts on managed devices, including those of administrators', 'DeviceManagementScripts.ReadWrite.All DeviceManagementConfiguration.ReadWrite.All');
+  add('takeover', 'give anyone control of managed devices', 'DeviceManagementRBAC.ReadWrite.All');
+  add('takeover', 'reset passwords', 'User-PasswordProfile.ReadWrite.All');
+  add('takeover', 'sign in as the apps it owns and use their permissions', 'Application.ReadWrite.OwnedBy');
+  add('takeover', 'change access packages so that they give access without approval', 'EntitlementManagement.ReadWrite.All');
+  add('takeover', 'remove MFA and approval from activating admin roles', 'RoleManagementPolicy.ReadWrite.Directory RoleManagementPolicy.ReadWrite.AzureADGroup');
+  add('takeover', 'add a trusted certificate and sign in as anyone, where certificate sign-in is on', 'Organization.ReadWrite.All');
+  add('takeover', 'turn on weaker sign-in methods', 'Policy.ReadWrite.AuthenticationMethod');
+  add('takeover', 'change user accounts, which can also put them into groups that fill by rule', 'User.ReadWrite.All SignInIdentifier.ReadWrite.All');
+  add('takeover', 'lift the protection of restricted admin accounts', 'AdministrativeUnit.ReadWrite.All');
+  add('takeover', 'change partner access to customer tenants', 'DelegatedAdminRelationship.ReadWrite.All');
+  add('takeover', 'hand control of cloud groups to on-premises Active Directory', 'Group-OnPremisesSyncBehavior.ReadWrite.All');
+  add('takeover', 'change how accounts are synced', 'Synchronization.ReadWrite.All');
+  add('lockout', 'turn off Conditional Access, or block everyone with it', 'Policy.ReadWrite.ConditionalAccess');
+  add('lockout', 'turn off every account', 'User.EnableDisableAccount.All');
+  add('lockout', 'delete every account', 'User.DeleteRestore.All');
+  add('lockout', 'mark every account as compromised, which can block sign-in', 'SecurityIdentitiesActions.ReadWrite.All');
+  add('data', 'open and change every mailbox', 'full_access_as_app');
+  add('data', 'read, change and delete mail in every mailbox', 'Mail.ReadWrite Mail-Advanced.ReadWrite.All');
+  add('data', 'control every SharePoint site and its files', 'Sites.FullControl.All');
+  add('data', 'read, change and delete every file', 'Files.ReadWrite.All');
+  add('data', 'read and change everything in every SharePoint site', 'Sites.ReadWrite.All Sites.Manage.All');
+  add('data', 'change the settings and mail rules of every mailbox', 'MailboxSettings.ReadWrite');
+  add('data', 'read and change every calendar', 'Calendars.ReadWrite');
+  add('data', 'read and change the contacts in every mailbox', 'Contacts.ReadWrite');
+  add('send', 'send mail as anyone', 'Mail.Send');
+  add('read', 'read mail in every mailbox', 'Mail.Read');
+  add('read', 'read every file', 'Files.Read.All');
+  add('read', 'read everything in every SharePoint site', 'Sites.Read.All');
+  const text = v => String(v ?? '').trim();
+  const split = v => text(v).split(';').map(text).filter(Boolean);
+  const plural = (n, one, many = one + 's') => n.toLocaleString() + ' ' + (n === 1 ? one : many);
+  const joined = parts => parts.length < 3 ? parts.join(' and ') : parts.slice(0, -1).join(', ') + ' and ' + parts.at(-1);
+  // The inventory marks permissions of the older Exchange and SharePoint interfaces. They reach
+  // mail and files too, but nothing in the directory: SharePoint's User.ReadWrite.All is about profiles.
+  const older = / \((Exchange|SharePoint) Online\)$/;
+  function read(name) {
+    const hit = known.get(name.replace(older, '').toLowerCase());
+    const {
+      kind,
+      effect = '',
+      rank = known.size
+    } = hit && !(older.test(name) && ['takeover', 'lockout'].includes(hit.kind)) ? hit : {
+      kind: /ReadWrite|FullControl|\.(Manage|Write|Create|Delete|Send)\b/i.test(name) ? 'write' : 'other'
+    };
+    return {
+      name,
+      kind,
+      effect,
+      rank,
+      level: kinds[kind].level
+    };
+  }
+  const list = names => [].concat(names || []).map(read).sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind) || a.rank - b.rank || (a.name < b.name ? -1 : 1));
+  const groups = names => order.map(kind => ({
+    kind,
+    ...kinds[kind],
+    items: list(names).filter(p => p.kind === kind)
+  })).filter(g => g.items.length);
+  const say = p => p.effect + ' (' + p.name + ')';
+
+  // The strongest thing an app can do, and why. A role is held today. A permission is a way to get there.
+  const cache = new WeakMap();
+  function app(row) {
+    if (cache.has(row)) return cache.get(row);
+    const roles = split(row.DirectoryRoles),
+      admin = roles.filter(role => !ReportReach.reader(role));
+    const items = list(split(row.ApplicationPermissions)),
+      top = items[0];
+    // Without the names, the tier that the collector recorded still says how strong they are.
+    const tier = {
+      'tier 0': 'takeover',
+      'tier 1': 'data',
+      other: 'other',
+      'delegated only': 'user',
+      none: 'none'
+    }[text(row.PermissionTier).toLowerCase()];
+    const kind = admin.length ? 'role' : top?.kind || tier;
+    const same = items.filter(p => p.kind === kind).length - 1;
+    const why = !kind ? '' : kind === 'role' ? 'holds ' + joined(admin) : top?.effect ? 'can ' + say(top) + (same ? ', and has ' + plural(same, 'more permission') + ' like it' : '') : kind === 'takeover' ? 'has an app permission that is a known way to take over a tenant' : kind === 'data' ? 'has an app permission that reaches everyone’s mailbox or files' : roles.length ? 'holds only ' + joined(roles) : kind === 'user' ? 'acts only for people who signed in to it, within their own rights' : kind === 'none' ? 'has no permissions' : 'has no permission that reaches everyone’s mailbox or files';
+    const result = {
+      kind: kind || '',
+      ...(kinds[kind] || {
+        level: 'info',
+        label: ''
+      }),
+      why,
+      roles,
+      admin,
+      high: ['role', 'takeover', 'lockout', 'data', 'send', 'read'].includes(kind),
+      off: !!text(row.Enabled) && !ReportInventory.yes(row.Enabled)
+    };
+    cache.set(row, result);
+    return result;
+  }
+  return {
+    kinds,
+    known,
+    read,
+    list,
+    groups,
+    say,
+    app,
+    split,
+    plural
+  };
+})();
+
+// A permission name breaks after a dot when it does not fit.
+function PermissionName({
+  name,
+  level
+}) {
+  return /*#__PURE__*/React.createElement("code", {
+    className: "perm",
+    "data-level": level
+  }, name.split(/(?<=\.)/).map((part, i) => /*#__PURE__*/React.createElement(React.Fragment, {
+    key: i
+  }, i > 0 && /*#__PURE__*/React.createElement("wbr", null), part)));
+}
+
+// Text that names permissions, with each dangerous one in the color of its level. The words around it say why.
+function PermissionText({
+  text
+}) {
+  return String(text ?? '').split(/([\w-]+(?:[._][\w-]+)+)/).map((part, i) => i % 2 && ReportPermissions.known.has(part.toLowerCase()) ? /*#__PURE__*/React.createElement(PermissionName, {
+    key: i,
+    name: part,
+    level: ReportPermissions.read(part).level
+  }) : part);
+}
+function PermissionLevel({
+  level,
+  children
+}) {
+  return /*#__PURE__*/React.createElement("strong", {
+    className: "perm-level",
+    "data-level": level
+  }, children);
+}
+
+// Permissions of one level, each with what it allows. The rest are names only.
+function PermissionGroup({
+  level,
+  label,
+  items,
+  children
+}) {
+  return /*#__PURE__*/React.createElement("section", null, /*#__PURE__*/React.createElement(PermissionLevel, {
+    level: level
+  }, label), items[0].effect ? /*#__PURE__*/React.createElement("ul", {
+    className: "perm-effects"
+  }, items.map(p => /*#__PURE__*/React.createElement("li", {
+    key: p.name
+  }, /*#__PURE__*/React.createElement(PermissionName, {
+    name: p.name,
+    level: level
+  }), /*#__PURE__*/React.createElement("span", null, "Can ", p.effect)))) : /*#__PURE__*/React.createElement("ul", {
+    className: "perm-names"
+  }, items.map(p => /*#__PURE__*/React.createElement("li", {
+    key: p.name
+  }, /*#__PURE__*/React.createElement(PermissionName, {
+    name: p.name
+  })))), children);
+}
+
+// Everything an app may do, strongest first: roles, its own permissions, then what it does for people who sign in.
+// The brief form folds away what is neither dangerous nor needed to understand the access.
+function AppAccess({
+  row,
+  heading,
+  brief
+}) {
+  const {
+    admin,
+    roles,
+    off,
+    kind,
+    why
+  } = ReportPermissions.app(row);
+  const groups = ReportPermissions.groups(ReportPermissions.split(row.ApplicationPermissions));
+  const told = groups.filter(g => g.items[0].effect),
+    rest = groups.filter(g => !g.items[0].effect);
+  const scopes = ReportPermissions.list(ReportPermissions.split(row.DelegatedPermissions));
+  const strong = scopes.filter(p => ['takeover', 'lockout'].includes(p.kind));
+  const users = Number(row.UserConsents) || 0;
+  const {
+    plural
+  } = ReportPermissions;
+  const people = plural(users, 'person', 'people');
+  const names = /*#__PURE__*/React.createElement("ul", {
+    className: "perm-names"
+  }, scopes.map(p => /*#__PURE__*/React.createElement("li", {
+    key: p.name
+  }, /*#__PURE__*/React.createElement(PermissionName, {
+    name: p.name,
+    level: strong.includes(p) ? 'medium' : undefined
+  }))));
+  const more = rest.reduce((n, g) => n + g.items.length, 0);
+  const others = rest.map(g => /*#__PURE__*/React.createElement(PermissionGroup, {
+    key: g.kind,
+    ...g
+  }));
+  const fold = (count, content) => brief ? /*#__PURE__*/React.createElement("details", null, /*#__PURE__*/React.createElement("summary", null, plural(count, 'other permission')), content) : content;
+  return /*#__PURE__*/React.createElement("div", {
+    className: "perm-access"
+  }, heading && /*#__PURE__*/React.createElement("h3", null, heading), off && /*#__PURE__*/React.createElement("p", null, /*#__PURE__*/React.createElement("strong", null, "Turned off."), " The app can’t sign in until someone turns it on again."), admin.length > 0 && /*#__PURE__*/React.createElement("section", null, /*#__PURE__*/React.createElement(PermissionLevel, {
+    level: "critical"
+  }, ReportPermissions.kinds.role.label), /*#__PURE__*/React.createElement("p", null, "It holds ", admin.length === 1 ? 'this role' : 'these roles', " today: ", admin.join(', '), ".")), roles.length > admin.length && /*#__PURE__*/React.createElement("p", null, "Reader roles: ", roles.filter(role => !admin.includes(role)).join(', '), "."), told.map(g => /*#__PURE__*/React.createElement(PermissionGroup, {
+    key: g.kind,
+    ...g
+  }, g.kind === 'takeover' && /*#__PURE__*/React.createElement("small", null, "These are known ways to gain control. Some also need a certain setting or group."))), told.some(g => g.items.some(p => /mail|calendar|contact|full_access/i.test(p.name))) && /*#__PURE__*/React.createElement("p", null, /*#__PURE__*/React.createElement("small", null, "Exchange can limit an app to some mailboxes. This report does not read that limit.")), !groups.length && !admin.length && why && kind !== 'user' && /*#__PURE__*/React.createElement("p", null, "It ", why, "."), more > 0 && fold(more, others), (scopes.length > 0 || users > 0) && /*#__PURE__*/React.createElement("section", null, /*#__PURE__*/React.createElement(PermissionLevel, {
+    level: strong.length ? 'medium' : 'info'
+  }, ReportPermissions.kinds.user.label), /*#__PURE__*/React.createElement("p", null, "Only for people who signed in to it, and never beyond their own rights.", strong.length > 0 && /*#__PURE__*/React.createElement(React.Fragment, null, " If an administrator signs in, ", /*#__PURE__*/React.createElement(PermissionText, {
+    text: strong.map(p => p.name).join(' and ')
+  }), " ", strong.length === 1 ? 'lets' : 'let', " it change the tenant as that administrator."), ' ', scopes.length ? 'Allowed for everyone' + (users ? ', and ' + people + ' allowed more for themselves' : '') + (brief ? '.' : ':') : people + ' allowed it for themselves.'), scopes.length > 0 && (brief ? /*#__PURE__*/React.createElement("details", null, /*#__PURE__*/React.createElement("summary", null, plural(scopes.length, 'permission'), " for signed-in users"), names) : names)));
+}
+
+// The strongest access of an app with the reason under it, so that nobody has to open the record to understand it.
+function AppHighest({
+  row
+}) {
+  const {
+    level,
+    label,
+    why,
+    off
+  } = ReportPermissions.app(row);
+  if (!label) return /*#__PURE__*/React.createElement("span", {
+    className: "muted"
+  }, "—");
+  return /*#__PURE__*/React.createElement("div", {
+    className: "perm-cell"
+  }, /*#__PURE__*/React.createElement(PermissionLevel, {
+    level: off ? 'info' : level
+  }, label), off && /*#__PURE__*/React.createElement("small", null, " turned off"), /*#__PURE__*/React.createElement("small", {
+    className: "perm-why"
+  }, /*#__PURE__*/React.createElement(PermissionText, {
+    text: why.charAt(0).toUpperCase() + why.slice(1)
+  }), "."));
 }
 
 // All plan edits are local overlays keyed by the original observation instance.

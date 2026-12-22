@@ -14,7 +14,8 @@ const ReportOutside = (() => {
   const unnamed = /^default directory$/i;
   // The owner tenant of every app that someone registered with a personal Microsoft account. Its apps have nothing else in common.
   const personalApps = '9188040d-6c67-4c5b-b112-36a304b66dad';
-  const levels = ['Administers the tenant', 'Reads mail or files', 'Limited access', 'Contact only'];
+  // The first level names what the party holds today. A way to get there has its own label, see build.
+  const levels = ['Administers the tenant', 'Reaches mail or files', 'Limited access', 'Contact only'];
   const removal = {
     'Guest account': 'Delete the guest account, or block sign-in first if you are not sure.',
     'Account': 'Confirm who uses this account, then disable it and remove its roles.',
@@ -57,17 +58,18 @@ const ReportOutside = (() => {
     const roleOf = ReportReach.roles(model);
     // A reader role changes nothing. An eligible role counts, with a note, because its holder can activate it.
     const administers = names => names.some(role => role && !ReportReach.reader(role));
-    const standing = (held, on) => held.admin && on ? {level:0} : held.eligible && on ? {level:0, eligible:true} : {level:2};
+    const standing = (held, on, name) => ({...(held.admin && on ? {level:0} : held.eligible && on ? {level:0, eligible:true} : {level:2}),
+      why:name + (!on ? ' can’t sign in' : held.admin || held.eligible ? ' holds ' + held.names.filter(role => !ReportReach.reader(role.replace(/ \(eligible\)$/, ''))).join(', ') : held.names.length ? ' holds only ' + held.names.join(', ') : ' has no admin role')});
     const members = [];
     for (const r of read('27-User-Inventory.csv')) {
       const held = roleOf(r);
       const outside = /#ext#/i.test(r.UserPrincipalName);
-      if (!outside && !/^guest$/i.test(r.UserType)) { members.push([r, held.names, standing(held, ReportInventory.yes(r.AccountEnabled))]); continue; }
+      if (!outside && !/^guest$/i.test(r.UserType)) { members.push([r, held.names, standing(held, ReportInventory.yes(r.AccountEnabled), 'The account ' + (r.DisplayName || r.UserPrincipalName))]); continue; }
       const home = ReportAccounts.guestOrg({...r, UserType:'Guest'});
       const off = !ReportInventory.yes(r.AccountEnabled);
       add([home], 'Guest account', r.DisplayName || r.UserPrincipalName, [held.names.join(', '), off && 'Sign-in blocked', /^member$/i.test(r.UserType) && 'Counted as a member',
         /^pendingacceptance$/i.test(r.ExternalUserState) && 'Invitation not accepted'].filter(Boolean).join(' · '),
-      {...standing(held, !off), added:at(r.CreatedDateTime), used:at(r.LastActivityDateTime) ?? at(r.LastSignInDateTime), dated:!/^unavailable$/i.test(r.SignInDataStatus), records:record('users', r)});
+      {...standing(held, !off, 'The guest ' + (r.DisplayName || r.UserPrincipalName)), added:at(r.CreatedDateTime), used:at(r.LastActivityDateTime) ?? at(r.LastSignInDateTime), dated:!/^unavailable$/i.test(r.SignInDataStatus), records:record('users', r)});
     }
     const apps = read('06b-Enterprise-Apps.csv').filter(r => /^outside publisher$/i.test(r.Origin) && !ReportInventory.yes(r.IsAssessmentApp)).map(r => {
       const hobby = lower(r.PublisherTenantId) === personalApps;
@@ -83,18 +85,21 @@ const ReportOutside = (() => {
       for (const d of split(r.Domains).map(lower)) listed.set(d, (listed.get(d) || new Set()).add(id));
     }
     for (const {r, hobby, id, home, publisher} of apps) {
-      const access = [r.DirectoryRoles, /^tier 0$/i.test(r.PermissionTier) && 'Can take over the tenant', /^tier 1$/i.test(r.PermissionTier) && 'Can read mail or files',
-        /^delegated only$/i.test(r.PermissionTier) && 'Acts for signed-in users', !ReportInventory.yes(r.Enabled) && r.Enabled && 'Turned off'].filter(Boolean).join(' · ');
+      const can = ReportPermissions.app(r), title = r.DisplayName || r.AppId;
+      // The exported lists keep the names of the permissions behind each statement.
+      const access = [r.DirectoryRoles, ...ReportPermissions.groups(ReportPermissions.split(r.ApplicationPermissions)).filter(g => g.items[0].effect).map(g => g.label + ': ' + g.items.map(p => p.name).join(', ')),
+        !can.admin.length && (!r.ApplicationPermissions || !can.high) && can.label, can.off && 'Turned off'].filter(Boolean).join(' · ');
       const domains = split(r.Domains).map(lower).filter(d => listed.get(d).size === 1 || carries(d, [...names.get(id)]));
-      add([id, ...domains], 'Enterprise app', r.DisplayName || r.AppId, access, {label:hobby ? (r.DisplayName || r.AppId) + ', published from a personal account' : publisher, home,
-        level:administers(split(r.DirectoryRoles)) || /^tier 0$/i.test(r.PermissionTier) ? 0 : /^tier 1$/i.test(r.PermissionTier) ? 1 : 2,
+      add([id, ...domains], 'Enterprise app', title, access, {label:hobby ? title + ', published from a personal account' : publisher, home,
+        level:can.off ? 2 : ['role', 'takeover', 'lockout'].includes(can.kind) ? 0 : can.high ? 1 : 2, could:!can.off && ['takeover', 'lockout'].includes(can.kind) && can.kind,
+        app:r, why:'The app ' + title + ' ' + (can.off ? 'is turned off' : can.why || 'has permissions that were not read'),
         added:at(r.CreatedDateTime) ?? at(r.FirstGrantDateTime), used:at(r.LastSignInDateTime), dated:/^available$/i.test(r.SignInDataStatus), records:record('enterprise-apps', r)});
     }
     const partner = checks('ENTRA-GDAP-001')[0];
     const groups = list(json(partner?.evidence?.raw)?.PartnerGroups);
     for (const g of groups) add([g.PartnerTenantId, g.PartnerDomain], 'Partner group', g.Name, (g.LegacyDap ? 'Legacy delegated admin, no end date · ' : '') + list(g.Roles).join(', '),
-      {level:g.LegacyDap || !list(g.Roles).length || administers(list(g.Roles)) ? 0 : 2, findingId:partner.instanceId});
-    if (!groups.length) for (const r of partners) add([r.HomeTenantId], 'Partner group', r.MemberDisplayName, r.RoleName, {level:administers([r.RoleName]) ? 0 : 2, records:record('roles', r)});
+      {level:g.LegacyDap || !list(g.Roles).length || administers(list(g.Roles)) ? 0 : 2, why:'The partner group ' + g.Name + (g.LegacyDap ? ' has legacy delegated admin access with no end date' : list(g.Roles).length ? ' holds ' + list(g.Roles).join(', ') : ' has admin access'), findingId:partner.instanceId});
+    if (!groups.length) for (const r of partners) add([r.HomeTenantId], 'Partner group', r.MemberDisplayName, r.RoleName, {level:administers([r.RoleName]) ? 0 : 2, why:'The partner group ' + r.MemberDisplayName + ' holds ' + r.RoleName, records:record('roles', r)});
 
     const activity = read('11d-Outside-Activity.csv');
     const {list:forwards, traced} = ReportReach.forwards(model);
@@ -102,7 +107,7 @@ const ReportOutside = (() => {
     for (const f of forwards) {
       const mail = traced.get(f.to);
       add([domain(f.to)], 'Mail forward', f.to, f.kind === 'flow' ? "Mail flow rule '" + f.rule + "'" : (f.kind === 'rule' ? "Inbox rule '" + f.rule + "'" : 'All mail') + ' of ' + f.account,
-        {level:1, added:at(set.get(f.to)?.FirstSeen), used:at(mail?.LastSeen), dated:mail?.State === 'Recorded', records:f.box ? record('mailboxes', f.box) : null, findingId:f.finding?.instanceId});
+        {level:1, why:(f.kind === 'flow' ? "The mail flow rule '" + f.rule + "'" : f.kind === 'rule' ? "The inbox rule '" + f.rule + "' of " + f.account : 'The mailbox ' + f.account) + ' sends mail to ' + f.to, added:at(set.get(f.to)?.FirstSeen), used:at(mail?.LastSeen), dated:mail?.State === 'Recorded', records:f.box ? record('mailboxes', f.box) : null, findingId:f.finding?.instanceId});
     }
     const shared = new Map();
     for (const r of activity) if (['FileAccess', 'Sharing'].includes(r.RecordType) && domain(r.OutsideParty)) {
@@ -118,13 +123,13 @@ const ReportOutside = (() => {
         .map(d => lower(d).replace(/^smtp:/, '').replace(/^\*\.?/, '')).filter(d => /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(d) && !/^[\d.]+$/.test(d));
       // A connector for one recipient domain only carries mail addressed to it. One for every domain passes all outgoing mail.
       const everything = /^outbound/i.test(r.ItemType) && /RecipientDomains=[^;]*\*(?!\.)/.test(r.Details);
-      for (const d of new Set(found)) add([d], 'Mail connector', r.Name, (/^inbound/i.test(r.ItemType) ? 'Sends mail in' : everything ? 'Carries all outgoing mail' : 'Receives mail addressed to it') + (/^disabled$/i.test(r.Status) ? ' · Turned off' : ''), {level:everything ? 1 : 2});
+      for (const d of new Set(found)) add([d], 'Mail connector', r.Name, (/^inbound/i.test(r.ItemType) ? 'Sends mail in' : everything ? 'Carries all outgoing mail' : 'Receives mail addressed to it') + (/^disabled$/i.test(r.Status) ? ' · Turned off' : ''), {level:everything ? 1 : 2, why:'The connector ' + r.Name + (/^inbound/i.test(r.ItemType) ? ' lets its mail in' : everything ? ' carries all outgoing mail' : ' only carries mail addressed to it')});
     }
     const tenant = read('01-Tenant-Info.csv')[0] || {};
     for (const [key, what] of [['TechnicalNotificationMails', 'Technical notices from Microsoft'], ['SecurityNotificationMails', 'Security notices from Microsoft']])
       for (const mail of split(tenant[key])) add([domain(mail)], 'Notification address', mail, what, {level:3});
     for (const row of checks('DEFENDER-OUTBOUND-001')) for (const mail of list(json(row.evidence?.raw)?.Recipients))
-      add([domain(mail)], 'Notification address', mail, /^BCC/i.test(row.setting) ? 'Gets a copy of suspicious outbound mail' : 'Outbound spam notices', {level:/^BCC/i.test(row.setting) ? 1 : 3, findingId:row.instanceId});
+      add([domain(mail)], 'Notification address', mail, /^BCC/i.test(row.setting) ? 'Gets a copy of suspicious outbound mail' : 'Outbound spam notices', {level:/^BCC/i.test(row.setting) ? 1 : 3, why:/^BCC/i.test(row.setting) ? mail + ' gets a copy of suspicious outbound mail' : null, findingId:row.instanceId});
     for (const row of checks('COMPLIANCE-ALERTPOLICY-001')) for (const item of list(json(row.evidence?.raw)?.Recipients))
       add([domain(item.Address)], 'Notification address', item.Address, "Alerts from the policy '" + item.Policy + "'", {level:3, findingId:row.instanceId});
     for (const row of checks('DEFENDER-ANTISPAM-002')) {
@@ -189,7 +194,16 @@ const ReportOutside = (() => {
       row.paths.sort((a, b) => a.level - b.level || (b.used ?? 0) - (a.used ?? 0) || ReportInventory.collator.compare(a.name, b.name));
       row.$level = Math.min(...row.paths.map(p => p.level));
       row.$guess = row.paths.every(p => p.hint || p.level > row.$level);
-      row.$eligible = row.$level === 0 && row.paths.every(p => p.eligible || p.level > 0);
+      // Holding a role today is not the same as being able to get one, so the label says which it is.
+      const top = row.paths.filter(p => p.level === row.$level), active = top.filter(p => !p.could && !p.eligible), could = kind => top.filter(p => p.could === kind);
+      const [reason, label] = [[active], [could('takeover'), 'takeover'], [top.filter(p => p.eligible)], [could('lockout'), 'lockout']].find(([found]) => found.length);
+      row.$could = label || '';
+      row.$access = label ? ReportPermissions.kinds[label].label : levels[row.$level];
+      row.$eligible = row.$level === 0 && !label && !active.length;
+      // Someone who holds a small role may also have an app that could take over, so that is said as well.
+      const first = reason.find(p => !p.hint) || reason[0], second = could('takeover').find(p => p !== first), rest = top.length - (!label && second ? 2 : 1);
+      row.$why = [first, !label && second].filter(Boolean).map(p => (p.why || [p.type + ' ' + p.name, p.detail].filter(Boolean).join(': ')) + '. ').join('').trim()
+        + (rest && row.$level < 2 ? ' ' + plural(rest, 'more way') + ' in with this level of access.' : '');
       const times = row.paths.flatMap(p => [p.added, p.used]).filter(t => t != null);
       const used = row.paths.map(p => p.used).filter(t => t != null);
       row.$first = times.length ? Math.min(...times) : null;
@@ -244,7 +258,7 @@ function OutsideDetail({row, mark, save, navigate, openFinding}) {
   return <div className="out-detail">
     <TableWrap className="assess-table" role="region" tabIndex={0} aria-label={'Ways in for ' + row.name}>
       <table><thead><tr><th scope="col">Way in</th><th scope="col">Name</th><th scope="col">What it allows</th><th scope="col">Added</th><th scope="col">Last used</th><th scope="col">Source</th></tr></thead>
-        <tbody>{row.paths.map((p, i) => <tr key={i}><td>{p.type}</td><td>{p.name}</td><td>{p.detail || <span className="muted">—</span>}</td>
+        <tbody>{row.paths.map((p, i) => <tr key={i}><td>{p.type}</td><td>{p.name}</td><td>{p.app ? <AppAccess row={p.app} brief/> : p.detail || <span className="muted">—</span>}</td>
           <td>{date(p.added) || <span className="muted">Not recorded</span>}</td><td>{date(p.used) || <span className="muted">{p.dated ? 'None recorded' : 'Not recorded'}</span>}</td>
           <td>{p.records ? <button className="shell-link" onClick={() => navigate('inventory', {tab:p.records.tab, focus:{ordinals:p.records.ordinals, title:p.type + ' of ' + row.name, from:'From Outside access'}})}>View record<span className="sr"> of {p.name}</span></button>
             : p.findingId ? <button className="shell-link" onClick={() => openFinding(p.findingId, 'finding', [p.findingId])}>Open finding<span className="sr"> for {p.name}</span></button> : <span className="muted">—</span>}</td></tr>)}</tbody></table>
@@ -289,8 +303,9 @@ function OutsideAccess({model, route, navigate, openFinding, set, overrides, upd
     {key:'$mark', label:'Relationship', value:r => markOf(r).mark || 'Not reviewed', render:r => <select className="inv-decision" aria-label={'Relationship with ' + r.name}
       value={markOf(r).mark} data-decision={{Current:'Keep', Former:'Remove', Unknown:'Investigate'}[markOf(r).mark]} onChange={e => save(r, {mark:e.target.value, note:markOf(r).note})}>
       <option value="">Not reviewed</option>{outsideMarks.map(m => <option key={m}>{m}</option>)}</select>},
-    {key:'$level', label:'Highest access', value:r => ReportOutside.levels[r.$level], sortValue:r => -r.$level, type:'number',
-      render:r => <><span className="inv-tier" data-level={['critical', 'high', 'low', 'info'][r.$level]}>{ReportOutside.levels[r.$level]}</span>{r.$guess ? <small> by account name only</small> : r.$eligible && <small> after activating a role</small>}</>},
+    {key:'$level', label:'Highest access', value:r => r.$access, sortValue:r => -r.$level - (r.$could ? .5 : 0), type:'number',
+      render:r => <div className="perm-cell"><PermissionLevel level={['critical', 'high', 'low', 'info'][r.$level]}>{r.$access}</PermissionLevel>{r.$guess ? <small> by account name only</small> : r.$eligible && <small> after activating a role</small>}
+        <small className="perm-why"><PermissionText text={r.$why}/></small></div>},
     {key:'$types', label:'Ways in', type:'number', value:r => r.$types, sortValue:r => r.paths.length},
     {key:'$line', label:'Active from ' + month(from) + ' to ' + month(to), type:'number', sortValue:r => r.$first, value:r => r.$first == null ? 'No dates' : ReportInventory.date(iso(r.$first)) + ' to ' + (r.$last == null ? 'no recorded use' : ReportInventory.date(iso(r.$last))),
       render:r => <OutsideTimeline {...{row:r, from, to}}/>},
@@ -300,8 +315,8 @@ function OutsideAccess({model, route, navigate, openFinding, set, overrides, upd
   ], [markOf, overrides, from, to]);
   const facets = useMemo(() => columns.filter(c => ['$level', '$mark'].includes(c.key)), [columns]);
   const signals = useMemo(() => [
-    ['admin', 'Can administer the tenant', r => r.$level === 0, 'critical'],
-    ['data', 'Can read mail or files', r => r.$level === 1, 'high'],
+    ['admin', 'Administers or could take over', r => r.$level === 0, 'critical'],
+    ['data', 'Reaches mail or files', r => r.$level === 1, 'high'],
     ['quiet', 'Not used in 90 days', r => r.$quiet, 'medium'],
     ['former', 'Marked Former', r => markOf(r).mark === 'Former', 'medium'],
     ['open', 'Not reviewed', r => !markOf(r).mark],
@@ -310,7 +325,7 @@ function OutsideAccess({model, route, navigate, openFinding, set, overrides, upd
     ['11d-Outside-Activity.csv', 'mail and file activity', 'Outside Activity'], ['10-Mail-Flow.csv', 'mail connectors', 'Mail Flow']]
     .filter(([file, , collector]) => !ReportInventory.records(model, ReportInventory.source(model, file)).rows && !ReportReach.empty(model, collector)).map(([, label]) => label);
   const table = {id:set.id, title:set.label, preferences, setPreferences, columns, navigate, facets, signals,
-    exportExtra:{headers:['Review note', 'Reviewed on', 'Every way in'], cells:r => [markOf(r).note, markOf(r).reviewedOn, r.paths.map(p => p.type + ': ' + p.name).join('; ')]},
+    exportExtra:{headers:['Reason for the highest access', 'Review note', 'Reviewed on', 'Every way in'], cells:r => [r.$why, markOf(r).note, markOf(r).reviewedOn, r.paths.map(p => p.type + ': ' + p.name).join('; ')]},
     detail:row => <OutsideDetail key={row.keys[0]} {...{row, mark:markOf(row), save, navigate, openFinding}}/>};
   const former = rows.filter(r => markOf(r).mark === 'Former');
   if (route.focus) return <InventoryFocus {...{focus:route.focus, rows, set, navigate}}>{focused => <InventoryTable {...table} {...focused}/>}</InventoryFocus>;

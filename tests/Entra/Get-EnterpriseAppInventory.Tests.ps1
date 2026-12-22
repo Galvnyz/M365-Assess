@@ -22,6 +22,7 @@ Describe 'Get-EnterpriseAppInventory' {
             'filter=appId in'               = @(
                 @{ id = 'graph-sp'; appId = $script:graphApp; appRoles = @(@{ id = 'r-role'; value = 'RoleManagement.ReadWrite.Directory' }, @{ id = 'r-mail'; value = 'Mail.Send' }, @{ id = 'r-user'; value = 'User.Read.All' }) }
                 @{ id = 'exo-sp'; appId = $script:exchangeApp; appRoles = @(@{ id = 'x-full'; value = 'full_access_as_app' }) }
+                @{ id = 'spo-sp'; appId = '00000003-0000-0ff1-ce00-000000000000'; appRoles = @(@{ id = 's-user'; value = 'User.ReadWrite.All' }) }
             )
             'graph-sp/appRoleAssignedTo'    = @(
                 @{ principalId = 'sp-vendor'; appRoleId = 'r-mail'; createdDateTime = '2024-03-05T09:00:00Z' }
@@ -29,6 +30,7 @@ Describe 'Get-EnterpriseAppInventory' {
                 @{ principalId = 'sp-own'; appRoleId = 'r-role'; createdDateTime = '2025-01-01T00:00:00Z' }
             )
             'exo-sp/appRoleAssignedTo'      = @(@{ principalId = 'sp-backup'; appRoleId = 'x-full'; createdDateTime = '2022-06-01T00:00:00Z' })
+            'spo-sp/appRoleAssignedTo'      = @(@{ principalId = 'sp-home'; appRoleId = 's-user'; createdDateTime = '2022-06-01T00:00:00Z' })
             '/v1.0/servicePrincipals?$select' = @(
                 @{ id = 'sp-vendor'; appId = 'app-vendor'; displayName = 'Vendor Mailer'; appOwnerOrganizationId = $script:vendor; servicePrincipalType = 'Application'; accountEnabled = $true; createdDateTime = '2023-11-02T08:29:00Z'; verifiedPublisher = @{ displayName = 'Vendor Inc.' }; homepage = 'https://www.vendor.example/start'; replyUrls = @('https://login.vendor.co.uk/callback', 'https://vendor.azurewebsites.net/', 'http://localhost:8080', 'urn:ietf:wg:oauth:2.0:oob', 'https://10.0.0.4/', 'https://app.vendor.example/') }
                 @{ id = 'sp-backup'; appId = 'app-backup'; displayName = 'Backup'; appOwnerOrganizationId = $script:vendor; servicePrincipalType = 'Application'; accountEnabled = $false; createdDateTime = '2022-06-01T00:00:00Z'; verifiedPublisher = @{ displayName = $null } }
@@ -150,6 +152,11 @@ Describe 'Get-EnterpriseAppInventory' {
         It 'Includes permissions on the Exchange interface and names it' {
             $script:apps['app-backup'].PermissionTier | Should -Be 'Tier 1'
             $script:apps['app-backup'].ApplicationPermissions | Should -Be 'full_access_as_app (Exchange Online)'
+        }
+
+        It 'Does not take a SharePoint permission for the Graph permission of the same name' {
+            $script:apps['app-home'].ApplicationPermissions | Should -Be 'User.ReadWrite.All (SharePoint Online)'
+            $script:apps['app-home'].PermissionTier | Should -Be 'Other' -Because 'in SharePoint it only reaches user profiles'
         }
 
         It 'Separates consent for everyone from consent by single users' {

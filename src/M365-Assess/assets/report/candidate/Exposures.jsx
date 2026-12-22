@@ -457,7 +457,7 @@ const ReportExposures = (() => {
       sentence: plural(active.length, 'outside app') + ' that can read all mail or files signed in during the last ' + days + ' days.',
       chain: [fact(plural(list.length, 'app') + ' from other organizations ' + (list.length === 1 ? 'has' : 'have') + ' permission to read every mailbox, file or site.', found),
         fact(active.length + ' of them ' + (active.length === 1 ? 'has' : 'have') + ' signed in during the last ' + days + ' days.', found)],
-      whoLabel: 'Apps', clear: '', who: active.map(([a]) => entry(a.Name || a.AppId, [[].concat(a.Permissions || []).join(', '), 'Last sign-in ' + on(a.LastSignIn)], 'outside', null)),
+      whoLabel: 'Apps', clear: '', who: active.map(([a]) => entry(a.Name || a.AppId, [...ReportPermissions.list(a.Permissions).map(p => 'Can ' + (p.effect ? ReportPermissions.say(p) : 'use ' + p.name)), 'Last sign-in ' + on(a.LastSignIn)], 'outside', null)),
       fix: 'Confirm that each vendor is still in use and needs access to everything. Limit the app to the mailboxes or sites it serves, or remove it.',
       certainty: 'Likely',
       note: 'This shows access and activity, not what an app read. Permissions on the older Exchange and SharePoint interfaces are not included.',
@@ -475,16 +475,19 @@ const ReportExposures = (() => {
     const some = l => one(list) ? 'It ' : l.length + ' of them ';
     const show = (l, title) => ({tab: 'outside-access', ordinals: l.map(r => r.$ordinal), title});
     const src = f.users.src || f.roles.src;
-    const chain = [fact(plural(list.length, 'outside party', 'outside parties') + ' can administer the tenant through roles, partner groups or apps.', null, src, show(list, 'Outside parties that can administer the tenant'))];
+    const could = list.filter(r => r.$could);
+    const act = !could.length ? ' can administer the tenant' : could.length === list.length ? ' could take control of the tenant' : ' can administer the tenant or could take control of it';
+    const chain = [fact(plural(list.length, 'outside party', 'outside parties') + act + ' through roles, partner groups or apps.', null, src, show(list, 'Outside parties that can administer the tenant'))];
+    if (could.length) chain.push(fact(some(could) + (one(could) ? 'holds' : 'hold') + ' no admin role today, but an app of theirs has a permission that is a known way to take control.', null, src, show(could, 'Outside parties whose apps could take control')));
     if (quiet.length) chain.push(fact(some(quiet) + (one(quiet) ? 'shows' : 'show') + ' no use in the last ' + staleDays + ' days.', null, src, show(quiet, 'Outside administrators with no use in ' + staleDays + ' days')));
     if (legacy.length) chain.push(fact(some(legacy) + (one(legacy) ? 'holds' : 'hold') + ' legacy delegated admin access, which has no end date.', null, src, show(legacy, 'Outside parties with legacy delegated admin access')));
     if (eligible.length) chain.push(fact(some(eligible) + (one(eligible) ? 'has' : 'have') + ' to activate an eligible role first.', null, src, show(eligible, 'Outside parties with only eligible administrator roles')));
     if (guess.length) chain.push(fact(some(guess) + (one(guess) ? 'is' : 'are') + ' listed only because an administrator account carries the name.', null, src, show(guess, 'Outside parties matched by account name')));
     return {
       id: 'outside-admins', area: 'external', level: quiet.length || legacy.length ? 'high' : 'medium', count: list.length,
-      sentence: plural(list.length, 'outside party', 'outside parties') + ' can administer the tenant' + (quiet.length ? (one(list) ? ' and' : ', and ' + quiet.length) + (one(quiet) ? ' shows' : ' show') + ' no use in ' + staleDays + ' days.' : '.'),
+      sentence: plural(list.length, 'outside party', 'outside parties') + act + (quiet.length ? (one(list) ? ' and' : ', and ' + quiet.length) + (one(quiet) ? ' shows' : ' show') + ' no use in ' + staleDays + ' days.' : '.'),
       chain, whoLabel: 'Outside parties', clear: '', who: [...list].sort((a, b) => (b.$quiet - a.$quiet) || top(b).length - top(a).length)
-        .map(r => entry(r.name, [[...new Set(top(r).map(p => p.hint ? 'Account with this name' : p.type))].join(', '), old(r) && 'No end date', r.$eligible && 'Has to activate a role first', r.$quiet && 'No use in ' + staleDays + ' days'], 'outside-access', r)),
+        .map(r => entry(r.name, [[...new Set(top(r).map(p => p.hint ? 'Account with this name' : p.type))].join(', '), old(r) && 'No end date', r.$could && r.$why.replace(/\.$/, ''), r.$eligible && 'Has to activate a role first', r.$quiet && 'No use in ' + staleDays + ' days'], 'outside-access', r)),
       fix: 'Confirm which of these companies still work for you. Mark the others Former under Inventory, Outside access to get a removal list, and give current partners only the roles they need for a fixed time.',
       certainty: guess.length === list.length ? 'Likely' : 'Proven',
       note: [guess.length && 'A name match is a hint, not proof.', !f.users.rows && 'The user inventory is not in this run, so guests are missing.'].filter(Boolean).join(' '),
@@ -665,7 +668,7 @@ function BriefExposure({item, named, openFinding, navigate}) {
     {who.length > 0 && <BriefSection title={item.whoLabel} note={who.length + ' in total'}>
       <ul className="brief-who">{(all ? who : who.slice(0, shown)).map(({name, reasons, records}, i) => <li key={i}>
         {records ? <button className="shell-link" onClick={() => view(records)}><span className="sr">View record for </span>{name}</button> : <span>{name}</span>}
-        {reasons.length ? <span>{reasons.join(' · ')}</span> : <span className="muted">{clear}</span>}
+        {reasons.length ? <span><PermissionText text={reasons.join(' · ')}/></span> : <span className="muted">{clear}</span>}
       </li>)}</ul>
       {who.length > shown && <button className="shell-link" aria-expanded={all} onClick={() => setAll(!opened)}>
         {all ? 'Show fewer' : 'Show ' + (who.length - shown) + ' more'}</button>}

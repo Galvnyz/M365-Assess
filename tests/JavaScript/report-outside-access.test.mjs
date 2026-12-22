@@ -7,7 +7,7 @@ import {candidate} from './parity/candidate.mjs';
 const src = 'src/M365-Assess/assets/report/candidate/';
 const load = name => transformFileSync(src + name + '.jsx').code;
 const {ReportModel, ReportOutside: outside} = new Function('reportViews', 'React', 'ptBaseId', 'ShellIcon',
-  ['const {useState, useMemo} = React;', ...['Model', 'Assessment', 'Inventory', 'InventoryAccounts', 'OutsideAccess', 'Reach', 'Exposures'].map(load),
+  ['const {useState, useMemo} = React;', ...['Model', 'Assessment', 'Inventory', 'InventoryAccounts', 'OutsideAccess', 'Permissions', 'Reach', 'Exposures'].map(load),
     'return {ReportModel, ReportOutside};'].join('\n'))({}, {useState() {}, useMemo() {}}, id => String(id || '').replace(/\.\d+$/, ''));
 
 let next = 0;
@@ -166,4 +166,41 @@ test('O08 · a domain that unrelated publishers list never joins them', () => {
   const guest = table('27-User-Inventory.csv', users.headers, [{DisplayName:'Kim', UserPrincipalName:'kim_fabrikam.example#EXT#@home.example', UserType:'Guest', AccountEnabled:'True', SignInDataStatus:'Available', ObjectId:'g1'}]);
   assert.deepEqual(parties(build([app('Payroll', one, 'Fabrikam', 'fabrikam.example; tool.example'), app('Payroll test', three, 'Fabrikam Dev', 'fabrikamdev.onmicrosoft.com; fabrikam.example; tool.example'),
     app('Tickets', two, 'Tailspin', 'tailspin.example; tool.example')], [guest])), [['fabrikam.example (Fabrikam)', 3], ['tailspin.example (Tailspin)', 1]]);
+});
+
+test('O09 · each row says why it has its highest access, and tells a role from a way to get one', async t => {
+  const headers = [...apps.headers, 'PublisherName', 'ApplicationPermissions', 'DelegatedPermissions', 'UserConsents'];
+  const app = (name, n, more) => ({DisplayName:name, AppId:'id-' + name, Origin:'Outside publisher', PublisherTenantId:String(n).repeat(8) + '-0000-0000-0000-000000000000', Domains:name.toLowerCase() + '.example',
+    Enabled:'True', PermissionTier:'Other', SignInDataStatus:'Available', ...more});
+  const list = table('06b-Enterprise-Apps.csv', headers, [
+    app('Fabrikam', 1, {PermissionTier:'Tier 0', ApplicationPermissions:'Application.ReadWrite.All; Mail.Send; RoleManagement.ReadWrite.Directory; User.Read.All'}),
+    app('Tailspin', 2, {PermissionTier:'Tier 0', ApplicationPermissions:'Policy.ReadWrite.ConditionalAccess'}),
+    app('Adatum', 3, {DirectoryRoles:'Exchange Administrator; Global Reader', PermissionTier:'Tier 0', ApplicationPermissions:'Directory.ReadWrite.All'}),
+    app('Proseware', 4, {ApplicationPermissions:'Mail.Read; User.Read.All'}),
+    app('Litware', 5, {PermissionTier:'Delegated only', DelegatedPermissions:'User.Read; Directory.ReadWrite.All', UserConsents:'3'}),
+    app('Wingtip', 6, {Enabled:'False', PermissionTier:'Tier 0', ApplicationPermissions:'RoleManagement.ReadWrite.Directory'})]);
+  const rows = outside.build(ReportModel.create(data([list], [])));
+  const said = name => { const row = by(rows, name); return [row.$level, row.$access, row.$why]; };
+  assert.deepEqual(said('fabrikam'), [0, 'Could take over the tenant', 'The app Fabrikam can give any account any admin role (RoleManagement.ReadWrite.Directory), and has 1 more permission like it.']);
+  assert.deepEqual(said('tailspin'), [0, 'Could lock everyone out', 'The app Tailspin can turn off Conditional Access, or block everyone with it (Policy.ReadWrite.ConditionalAccess).']);
+  assert.deepEqual(said('adatum'), [0, 'Administers the tenant', 'The app Adatum holds Exchange Administrator.']);
+  assert.deepEqual(said('proseware'), [1, 'Reaches mail or files', 'The app Proseware can read mail in every mailbox (Mail.Read).']);
+  assert.deepEqual(said('litware'), [2, 'Limited access', 'The app Litware acts only for people who signed in to it, within their own rights.']);
+  assert.deepEqual(said('wingtip'), [2, 'Limited access', 'The app Wingtip is turned off.']);
+  assert.equal(by(rows, 'fabrikam').paths[0].detail, 'Could take over the tenant: RoleManagement.ReadWrite.Directory, Application.ReadWrite.All · Can send mail as anyone: Mail.Send');
+
+  // A role held today names the row, and an app that could go further is not left out.
+  const both = by(outside.build(ReportModel.create(data([list], [finding('ENTRA-GDAP-001', {PartnerGroups:[{Name:'Helpdesk', PartnerTenantId:'11111111-0000-0000-0000-000000000000', Roles:['Helpdesk Administrator']}]})]))), 'fabrikam');
+  assert.deepEqual([both.$access, both.$could], ['Administers the tenant', '']);
+  assert.match(both.$why, /^The partner group Helpdesk holds Helpdesk Administrator\. The app Fabrikam can give any account any admin role/);
+
+  const {doc, get, wait, button} = await candidate(t, data([list], []), '#inventory');
+  button('Outside access').click();
+  await wait(() => get('.perm-why'));
+  const cell = [...doc.querySelectorAll('.perm-cell')].find(c => /Fabrikam/.test(c.textContent));
+  assert.equal(cell.querySelector('.perm-level').textContent, 'Could take over the tenant');
+  assert.equal(cell.querySelector('.perm').dataset.level, 'critical');
+  button('litware.example').click();
+  await wait(() => get('.out-detail'));
+  assert.match(get('.out-detail').textContent, /never beyond their own rights\. If an administrator signs in, Directory\.ReadWrite\.All lets it change the tenant as that administrator\. Allowed for everyone, and 3 people allowed more/);
 });
