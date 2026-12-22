@@ -60,10 +60,13 @@ const tenantPages = [
   {view:'inventory', text:'Users, groups, devices, mailboxes and apps'},
   {view:'inventory', tab:'outside-access', label:'Outside access', text:'Guests, partners and apps from outside'},
 ];
-function reportMenu({pages, inventory}) {
+const tenantItems = ({pages, inventory}) => tenantPages
+  .filter(({view, tab}) => pages[view] && (!tab || inventory.some(({set}) => set.id === tab)))
+  .map(item => ({label:pages[item.view], ...item}));
+function reportMenu(sections) {
+  const {pages} = sections;
   const page = view => pages[view] && {view, label:pages[view]};
-  const tenant = tenantPages.filter(({view, tab}) => pages[view] && (!tab || inventory.some(({set}) => set.id === tab)))
-    .map(item => ({label:pages[item.view], ...item}));
+  const tenant = tenantItems(sections);
   return [
     page('briefing'),
     pages.explore ? {...page('explore'), also:'actions'} : page('actions'),

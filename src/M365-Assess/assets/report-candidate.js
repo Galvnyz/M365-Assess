@@ -12723,7 +12723,8 @@ const guidePages = {
   actions: ['Plan remediation by Now, Next and Later, and record decisions.', 'check results'],
   'conditional-access': ['Compare policy coverage, trace exclusions and simulate a policy change.', 'Conditional Access policy data'],
   sharepoint: ['Investigate broad access and prepare site owner tasks.', 'SharePoint review data'],
-  inventory: ['Browse users, groups, devices, mailboxes and apps, and review accounts and outside access.', 'the Inventory section'],
+  inventory: ['Browse users, groups, devices, mailboxes and apps, and review accounts.', 'the Inventory section'],
+  'outside-access': ['See who outside your organization has a way in, and whether it is still used.'],
   compliance: ['Review gaps against CIS, NIST, SOC 2 and other standards, and compare Intune policies with device baselines.', 'framework mappings'],
   changes: ['Compare results with an earlier baseline.', 'an earlier baseline'],
   assessment: ['Check collection gaps, permissions, source tables and run details.']
@@ -12735,7 +12736,7 @@ const guideSteps = [{
   state: {
     tab: 'collection'
   },
-  text: 'See which sections ran, which have gaps and which were left out. A missing result is not a pass.'
+  text: /*#__PURE__*/React.createElement(React.Fragment, null, "See which sections ran, which have gaps and which were left out. A missing result is not a pass. The clipboard icon beside ", /*#__PURE__*/React.createElement("b", null, "Export"), " opens these details from any page.")
 }, {
   title: 'Pick a priority',
   link: 'Open the Briefing',
@@ -12751,7 +12752,8 @@ const guideSteps = [{
   title: 'Plan the fix',
   link: 'Open the action plan',
   view: 'actions',
-  text: 'Assign owners, record tickets and adjust the timing.'
+  needs: 'explore',
+  text: /*#__PURE__*/React.createElement(React.Fragment, null, "On ", /*#__PURE__*/React.createElement("b", null, "Findings"), ", open the ", /*#__PURE__*/React.createElement("b", null, "Actions"), " tab to assign owners, record tickets and adjust the timing.")
 }, {
   title: 'Save your work',
   text: /*#__PURE__*/React.createElement(React.Fragment, null, "Choose ", /*#__PURE__*/React.createElement("b", null, "Export"), ", then ", /*#__PURE__*/React.createElement("b", null, "Save working copy"), ". Your plan and decisions are lost when you close the report unless you save a copy. Use ", /*#__PURE__*/React.createElement("b", null, "Executive summary"), " for one page without the individual findings.")
@@ -12773,6 +12775,11 @@ function ReportGuide({
   } = sections;
   const listed = Object.entries(pageLabels).filter(([id]) => guidePages[id]);
   const missing = listed.filter(([id]) => !pages[id]);
+  // Outside access is a tab on Inventory, but the menu lists it by name.
+  const present = listed.filter(([id]) => pages[id]).flatMap(([view, label]) => [{
+    view,
+    label
+  }, ...tenantItems(sections).filter(item => item.view === view && item.tab)]);
   const steps = guideSteps.filter(step => [step.needs, step.view].every(id => !id || pages[id]));
   return /*#__PURE__*/React.createElement("section", {
     className: "guide",
@@ -12804,12 +12811,18 @@ function ReportGuide({
     "aria-labelledby": "guide-pages"
   }, /*#__PURE__*/React.createElement("h2", {
     id: "guide-pages"
-  }, "What each page is for"), /*#__PURE__*/React.createElement("dl", null, listed.filter(([id]) => pages[id]).map(([id, label]) => /*#__PURE__*/React.createElement("div", {
-    key: id
+  }, "What each page is for"), /*#__PURE__*/React.createElement("dl", null, present.map(({
+    view,
+    tab,
+    label
+  }) => /*#__PURE__*/React.createElement("div", {
+    key: label
   }, /*#__PURE__*/React.createElement("dt", null, /*#__PURE__*/React.createElement("button", {
     className: "shell-link",
-    onClick: () => navigate(id)
-  }, label), guidePlace(sections, id) && /*#__PURE__*/React.createElement("small", null, guidePlace(sections, id))), /*#__PURE__*/React.createElement("dd", null, guidePages[id][0])))), missing.length > 0 && /*#__PURE__*/React.createElement("p", {
+    onClick: () => navigate(view, tab && {
+      tab
+    })
+  }, label), guidePlace(sections, view) && /*#__PURE__*/React.createElement("small", null, guidePlace(sections, view))), /*#__PURE__*/React.createElement("dd", null, guidePages[tab || view][0])))), missing.length > 0 && /*#__PURE__*/React.createElement("p", {
     className: "guide-missing"
   }, /*#__PURE__*/React.createElement("strong", null, "Not in this report:"), ' ', missing.map(([id, label]) => label + ' (needs ' + guidePages[id][1] + ')').join(', '), ".")), /*#__PURE__*/React.createElement("section", {
     "aria-labelledby": "guide-results"
@@ -14459,23 +14472,27 @@ const tenantPages = [{
   label: 'Outside access',
   text: 'Guests, partners and apps from outside'
 }];
-function reportMenu({
+const tenantItems = ({
   pages,
   inventory
-}) {
+}) => tenantPages.filter(({
+  view,
+  tab
+}) => pages[view] && (!tab || inventory.some(({
+  set
+}) => set.id === tab))).map(item => ({
+  label: pages[item.view],
+  ...item
+}));
+function reportMenu(sections) {
+  const {
+    pages
+  } = sections;
   const page = view => pages[view] && {
     view,
     label: pages[view]
   };
-  const tenant = tenantPages.filter(({
-    view,
-    tab
-  }) => pages[view] && (!tab || inventory.some(({
-    set
-  }) => set.id === tab))).map(item => ({
-    label: pages[item.view],
-    ...item
-  }));
+  const tenant = tenantItems(sections);
   return [page('briefing'), pages.explore ? {
     ...page('explore'),
     also: 'actions'

@@ -53,6 +53,16 @@ test('pages about the tenant share one menu, which marks the open page and close
   await wait(() => list.hidden);
 });
 
+test('the guide lists every menu entry with its place and opens Outside access', async t => {
+  const {doc,get,wait} = await candidate(t, withInventory(), '#guide');
+  const rows = [...doc.querySelectorAll('#guide-pages ~ dl dt')];
+  const places = Object.fromEntries(rows.map(row => [row.querySelector('button').textContent, row.querySelector('small')?.textContent]));
+  assert.deepEqual(places, {Briefing:undefined, Findings:undefined, Actions:'Tab on Findings', 'Conditional Access':'Tenant menu',
+    Inventory:'Tenant menu', 'Outside access':'Tenant menu', Compliance:undefined, Details:'Icon beside Export'});
+  rows.find(row => row.textContent.startsWith('Outside access')).querySelector('button').click();
+  await wait(() => get('.inv [aria-pressed=true]')?.textContent.startsWith('Outside access'));
+});
+
 test('a page alone in its group is a menu entry of its own', async t => {
   const single = await candidate(t);
   assert.deepEqual(top(single.doc), ['Briefing','Findings','Conditional Access','Compliance']);
