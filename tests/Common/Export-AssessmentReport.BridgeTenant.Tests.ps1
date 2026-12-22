@@ -32,6 +32,17 @@ Describe 'Bridge JSON on runs without the Tenant section (#1061)' {
         $bridge.tenantId | Should -Be $script:tenantGuid
     }
 
+    It 'opens in <Mode> mode with the <Theme> theme' -ForEach @(
+        @{ Options = @{}; Theme = 'neon'; Mode = 'system' }
+        @{ Options = @{ ReportTheme = 'Light' }; Theme = 'saas'; Mode = 'light' }
+        @{ Options = @{ ReportMode = 'Legacy' }; Theme = 'neon'; Mode = 'dark' }
+    ) {
+        $folder = New-CompromiseOnlyFolder -Name "theme-$Mode"
+        $null = & "$script:common/Export-AssessmentReport.ps1" -AssessmentFolder $folder -TenantId $script:tenantGuid @Options 3>$null
+        $html = Get-Content (Get-ChildItem $folder -Filter '_Assessment-Report*.html').FullName -Raw
+        $html | Should -Match "<html[^>]* data-theme=`"$Theme`" data-mode=`"$Mode`""
+    }
+
     It 'writes the indicator findings to the bridge' {
         $folder = New-CompromiseOnlyFolder -Name 'findings'
         $null = & "$script:common/Export-AssessmentReport.ps1" -AssessmentFolder $folder -TenantId $script:tenantGuid 3>$null

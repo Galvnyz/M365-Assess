@@ -102,6 +102,7 @@ summary { cursor: pointer; min-height: 26px; font-weight: 610 }
 }
 .shell-tools { gap: 7px }
 kbd { background: var(--soft); padding: 2px 5px; border-radius: 4px; font-size: .73rem }
+.nav-layout :is(nav, .shell-tools) { overflow-wrap: normal }
 .nav-layout nav { gap: clamp(12px, 1.9vw, 28px); align-self: stretch }
 .nav-layout nav a {
   color: var(--sub); font-size: .91rem; font-weight: 600; text-decoration: none;

@@ -102,6 +102,7 @@ summary { cursor: pointer; min-height: 26px; font-weight: 610 }
 }
 .shell-tools { gap: 7px }
 kbd { background: var(--soft); padding: 2px 5px; border-radius: 4px; font-size: .73rem }
+.nav-layout :is(nav, .shell-tools) { overflow-wrap: normal }
 .nav-layout nav { gap: clamp(12px, 1.9vw, 28px); align-self: stretch }
 .nav-layout nav a {
   color: var(--sub); font-size: .91rem; font-weight: 600; text-decoration: none;
@@ -731,7 +732,7 @@ kbd { background: var(--soft); padding: 2px 5px; border-radius: 4px; font-size: 
   .cmp .cmp-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .1em .8em; padding: var(--row) 1em; }
   .cmp .cmp-pickable { grid-template-columns: 1.5em repeat(3, minmax(0, 1fr)); }
   .cmp .cmp-pickable .cmp-tick { grid-row: 1 / span 3; align-self: start; }
-  .cmp .cmp-count { justify-content: flex-start; text-align: start; }
+  .cmp .cmp-count { justify-content: flex-start; text-align: start; flex-wrap: wrap; column-gap: .3em; }
   .cmp .cmp-tally, .cmp .cmp-sort, .cmp .cmp-legend .cmp-all { margin-inline-start: 0; }
   .cmp .cmp-name, .cmp .cmp-chart { grid-column: 1 / -1; }
   .cmp .cmp-pickable :is(.cmp-name, .cmp-chart) { grid-column: 2 / -1; }
@@ -1317,11 +1318,11 @@ th:last-child > .ex-resize {right:0}
 .guide dl + p, .guide p + dl { margin-top: var(--row) }
 .guide-link { white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; color: inherit }
 .guide-link[aria-current] { color: var(--accent) }
-@media (max-width: 52em) { .guide-link span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) } }
+@container masthead (max-width: 52rem) { .guide-link span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) } }
 @media (max-width: 30em) { .guide dl > div { grid-template-columns: minmax(0,1fr) } }
 @media print { .guide dt .shell-link { display: inline } }
 /* A report with every page needs the room before the header wraps to two rows. */
-@media (min-width: 84.01em) and (max-width: 95em) {
+@container masthead (min-width: 84.01rem) and (max-width: 95rem) {
   .nav-layout nav { gap: 1.1vw }
   .shell-tools kbd { display: none }
 }
@@ -1460,18 +1461,21 @@ body:has(.shell-dialog[open]) { overflow: hidden }
   border-top: 1px solid var(--line);
 }
 .result-line strong { display: block; margin-bottom: 3px }
-@media (max-width: 84em) {
+/* The header measures itself in rem, so larger text moves the tabs to their own row
+   before they run out of room. Media queries ignore the report's text size. */
+.masthead { container: masthead / inline-size }
+@container masthead (max-width: 84rem) {
   .nav-layout { flex-wrap: wrap; padding-top: 10px }
   .nav-layout nav { order: 3; flex-basis: 100%; justify-content: center; flex-wrap: wrap; gap: 0 2.5vw; min-height: 45px }
   .nav-layout nav a { min-height: 42px }
 }
 /* A company name and logo need more room than our brand. With seven or more tabs,
    give the tabs their own row until all three parts fit side by side. */
-@media (min-width: 84.01em) and (max-width: 108em) {
+@container masthead (min-width: 84.01rem) and (max-width: 108rem) {
   .company:has(nav a:nth-child(7)) { flex-wrap: wrap; padding-top: 10px }
   .company:has(nav a:nth-child(7)) nav { order: 3; flex-basis: 100%; justify-content: center; min-height: 45px }
 }
-@media (max-width: 52em) {
+@container masthead (max-width: 52rem) {
   .nav-layout nav { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 8px }
   .nav-layout nav a { justify-content: center; text-align: center; min-height: 36px; padding: 5px 0 }
   .nav-layout nav a[href="#conditional-access"] { grid-column: span 2 }
@@ -1481,14 +1485,18 @@ body:has(.shell-dialog[open]) { overflow: hidden }
   .brand img { width: 23px; height: 23px }
   .shell-tools { gap: 2px }
   .print-view { padding: 8px }
+}
+@media (max-width: 52em) {
   .card, .dialog-inner, .drawer .index-page { padding: 16px }
   .dialog-close { inset: 8px 7px auto auto }
   .report-context { margin: 12px 0; gap: 4px 12px }
   .report-context .flex { row-gap: 5px }
   h1 { font-size: 1.8rem }
 }
-@media (max-width: 26em) {
+@container masthead (max-width: 26rem) {
   .nav-layout nav a { font-size: .78rem }
+}
+@media (max-width: 26em) {
   :root[data-text-scale]:not([data-text-scale=normal]) .nav-layout nav { grid-template-columns: repeat(2, minmax(0, 1fr)) }
   .report-context time { white-space: normal }
   .search-line { flex-wrap: wrap }

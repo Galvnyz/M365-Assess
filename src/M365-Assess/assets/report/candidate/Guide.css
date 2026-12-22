@@ -18,11 +18,11 @@
 .guide dl + p, .guide p + dl { margin-top: var(--row) }
 .guide-link { white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; color: inherit }
 .guide-link[aria-current] { color: var(--accent) }
-@media (max-width: 52em) { .guide-link span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) } }
+@container masthead (max-width: 52rem) { .guide-link span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) } }
 @media (max-width: 30em) { .guide dl > div { grid-template-columns: minmax(0,1fr) } }
 @media print { .guide dt .shell-link { display: inline } }
 /* A report with every page needs the room before the header wraps to two rows. */
-@media (min-width: 84.01em) and (max-width: 95em) {
+@container masthead (min-width: 84.01rem) and (max-width: 95rem) {
   .nav-layout nav { gap: 1.1vw }
   .shell-tools kbd { display: none }
 }

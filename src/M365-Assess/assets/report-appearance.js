@@ -15,13 +15,17 @@ window.reportAppearance = (() => {
   const aliases = {neon: 'dark', console: 'dark', saas: 'light', 'high-contrast': 'contrast'};
   const valid = (key, values, fallback) => values.includes(key) ? key : fallback;
   const defaults = {
-    mode: aliases[root.theme] || 'dark',
+    mode: root.mode === 'system' ? 'system' : aliases[root.theme] || 'dark',
     density: root.density === 'comfort' ? 'comfort' : 'compact',
     scale: 'normal',
   };
   const theme = valid(read('m365-theme'), Object.keys(aliases), null);
+  const oldMode = valid(read('m365-mode'), ['light', 'dark'], null);
+  // The original renderer saves neon and dark as soon as it opens, so that pair
+  // does not show that the viewer picked a theme.
+  const untouched = theme === 'neon' && oldMode === 'dark';
   const legacy = theme === 'high-contrast' ? 'contrast'
-    : valid(read('m365-mode'), ['light', 'dark'], aliases[theme] || defaults.mode);
+    : untouched ? defaults.mode : oldMode || aliases[theme] || defaults.mode;
   const initial = {
     mode: valid(read('report-appearance'), ['dark', 'light', 'system', 'contrast'], legacy),
     density: valid(read('report-density') || read('m365-density'), ['compact', 'comfort'], defaults.density),
