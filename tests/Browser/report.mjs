@@ -126,6 +126,11 @@ async function checkHeaderFit(page) {
 
 async function inspectCandidate(page, result) {
   await checkHeaderText(page);
+  // The Export dialog sits inside the header, whose one-line labels must not reach its text.
+  await page.locator('.shell-tools > .primary').click();
+  assert.equal(await page.locator('.delivery').evaluate(node => getComputedStyle(node).whiteSpace),'normal','Export dialog text wraps');
+  await page.keyboard.press('Escape');
+  await page.locator('dialog').waitFor({state:'hidden'});
   await checkHeaderFit(page);
   const navigation = page.getByRole('navigation', {name:'Report navigation'});
   for (const name of ['Findings','Changes','Details','Compliance','Actions','Briefing']) {
