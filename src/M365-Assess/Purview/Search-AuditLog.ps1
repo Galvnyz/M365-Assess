@@ -106,7 +106,7 @@ try {
         $page++
         Write-Verbose "Retrieving page $page..."
 
-        $batch = Search-UnifiedAuditLog @searchParams
+        $batch = Search-UnifiedAuditLog @searchParams -ErrorAction Stop
 
         if ($null -eq $batch -or $batch.Count -eq 0) {
             break

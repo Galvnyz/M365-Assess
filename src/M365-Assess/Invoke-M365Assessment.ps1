@@ -1847,7 +1847,7 @@ foreach ($sectionName in $Section) {
             # One failure, one issue (#1239)
             foreach ($mergedIssue in @(Merge-CollectionIssue -Issue @($collectorIssues))) { $issues.Add($mergedIssue) }
 
-            $collectionWarnings = @($capturedWarnings | Where-Object { $_.Message -match 'GraphCollectionIncomplete|Could not|Unable to|Cannot index|401|403|Forbidden|permission|consent' -and -not (Test-NotProvisionedMessage -Message $_.Message) })
+            $collectionWarnings = @($capturedWarnings | Where-Object { $_.Message -match 'GraphCollectionIncomplete|Could not|Failed to (?:retrieve|get) |Unable to|Cannot index|401|403|Forbidden|permission|consent' -and -not (Test-NotProvisionedMessage -Message $_.Message) })
             if ($collectionWarnings.Count) { $errorMessage = ($collectionWarnings.Message -join '; ') }
 
             # #1049: checks that produced no row after a problem reported by this

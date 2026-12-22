@@ -10,6 +10,10 @@ Describe 'Collection completion summary' {
         $issue.ErrorMessage | Should -Match "HTTP=$_"
         $issue.Collector | Should -Be 'Fixture'
     }
+    It 'Creates an issue when a collector could not retrieve its data' {
+        (New-CollectionIssue -Message 'Failed to retrieve Microsoft 365 groups: fixture' -Section Inventory -Collector Groups).Severity | Should -Be 'WARNING'
+    }
+
     It 'does not convert informational license absence into a collection failure' {
         New-CollectionIssue -Message 'No Teams licenses detected in this tenant.' -Section Collaboration -Collector Teams | Should -BeNullOrEmpty
     }

@@ -31,6 +31,16 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
   gap and the run continues. Options you pass yourself still win, and `-DryRun`
   previews the scope.
 
+### Fixed
+
+- **Failed Exchange reads no longer look like empty results.** Group Inventory
+  could list no Microsoft 365 groups in a tenant that has them, with the collector
+  marked Complete and nothing in the log. It now retries with a simpler read, and
+  if that fails too it is reported as a collection gap. The mailbox summary, mail
+  flow, email security, mailbox permission and mailbox inventory collectors report
+  failed reads the same way, and the mailbox summary shows `N/A` instead of 0 for
+  groups it could not count.
+
 ## [3.1.0] - 2026-12-18
 
 Version 3.1 lets a customer's administrator set up read-only access for an

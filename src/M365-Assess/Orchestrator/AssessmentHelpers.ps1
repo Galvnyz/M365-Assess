@@ -245,7 +245,7 @@ function New-CollectionIssue {
     [CmdletBinding()]
     [OutputType([PSCustomObject])]
     param([string]$Message, [string]$Section, [string]$Collector)
-    if ($Message -notmatch 'GraphCollectionIncomplete|Could not|Unable to|Cannot index|401|403|Unauthorized|Forbidden|permission|consent|server side error|querying REST') { return }
+    if ($Message -notmatch 'GraphCollectionIncomplete|Could not|Failed to (?:retrieve|get) |Unable to|Cannot index|401|403|Unauthorized|Forbidden|permission|consent|server side error|querying REST') { return }
     [PSCustomObject]@{
         Severity = 'WARNING'; Section = $Section; Collector = $Collector
         Description = $Message; ErrorMessage = $Message

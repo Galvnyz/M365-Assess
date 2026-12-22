@@ -48,7 +48,7 @@ $results = [System.Collections.Generic.List[PSCustomObject]]::new()
 # Accepted Domains
 Write-Verbose "Retrieving accepted domains..."
 try {
-    $acceptedDomains = @(Get-AcceptedDomain)
+    $acceptedDomains = @(Get-AcceptedDomain -ErrorAction Stop)
     Write-Verbose "Found $($acceptedDomains.Count) accepted domains"
 
     foreach ($domain in $acceptedDomains) {
@@ -72,7 +72,7 @@ catch {
 # Inbound Connectors
 Write-Verbose "Retrieving inbound connectors..."
 try {
-    $inboundConnectors = @(Get-InboundConnector)
+    $inboundConnectors = @(Get-InboundConnector -ErrorAction Stop)
     Write-Verbose "Found $($inboundConnectors.Count) inbound connectors"
 
     foreach ($connector in $inboundConnectors) {
@@ -106,7 +106,7 @@ catch {
 # Outbound Connectors
 Write-Verbose "Retrieving outbound connectors..."
 try {
-    $outboundConnectors = @(Get-OutboundConnector)
+    $outboundConnectors = @(Get-OutboundConnector -ErrorAction Stop)
     Write-Verbose "Found $($outboundConnectors.Count) outbound connectors"
 
     foreach ($connector in $outboundConnectors) {
@@ -136,7 +136,7 @@ catch {
 # Transport Rules
 Write-Verbose "Retrieving transport rules..."
 try {
-    $transportRules = @(Get-TransportRule)
+    $transportRules = @(Get-TransportRule -ErrorAction Stop)
     Write-Verbose "Found $($transportRules.Count) transport rules"
 
     foreach ($rule in $transportRules) {
