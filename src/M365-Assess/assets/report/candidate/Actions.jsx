@@ -71,6 +71,7 @@ const planDisplayGroups = {
   'Briefing': {
     'briefing-indicators':'Compromise check summary',
     'briefing-verdict':'Opening priority',
+    'briefing-exposures':'Exposures',
     'briefing-actions':'Where to start',
     'briefing-stats':'Assessment overview',
     'posture-score-card':'Microsoft Secure Score',
