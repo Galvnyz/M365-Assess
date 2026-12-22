@@ -256,6 +256,7 @@ function BriefChecks({rows, openFinding, showDomain = false, showCurrent = false
   </>;
 }
 
+// Without an index the row carries no rank number.
 function BriefPriority({id, group, next, index, openFinding, navigate, leadShown}) {
   const {rows, label, level, exposures} = group;
   const inHeadline = leadShown && index === 0;
@@ -264,7 +265,7 @@ function BriefPriority({id, group, next, index, openFinding, navigate, leadShown
   return <article className="brief-risk">
     <details id={id}>
       <summary className="brief-priority">
-        <b className="brief-rank">{String(index + 1).padStart(2,'0')}</b>
+        <b className="brief-rank">{index === undefined ? '' : String(index + 1).padStart(2,'0')}</b>
         <span className="brief-name">
           <strong>{label}</strong>
           <small><b data-severity={level}>{level}</b> · {group.breakdown}
@@ -298,15 +299,14 @@ function BriefPriority({id, group, next, index, openFinding, navigate, leadShown
 
 // Exposures and flagged indicators have no other home on the Briefing, and email
 // checks can come from a later lane. Keep the ones that rank below the list one
-// click away.
+// click away. They are a selection of the full ranking, so numbering them would
+// show gaps.
 function BriefMore({groups, order, after, openFinding, navigate}) {
   const [expanded, setExpanded] = useState(false);
   if (!groups.length) return null;
   return <>
-    {expanded && groups.map(group => {
-      const index = order.indexOf(group);
-      return <BriefPriority key={group.key} {...{group, index, openFinding, navigate}} next={after[index]}/>;
-    })}
+    {expanded && groups.map(group => <BriefPriority key={group.key} {...{group, openFinding, navigate}}
+      next={after[order.indexOf(group)]}/>)}
     <div className="brief-critical">
       <button className="shell-link" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
         {expanded ? 'Hide lower priorities' : 'Also found · ' + groups.map(group => group.label).join(', ')} <ShellIcon name="down" size={16}/>

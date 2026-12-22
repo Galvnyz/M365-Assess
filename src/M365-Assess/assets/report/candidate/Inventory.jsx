@@ -233,7 +233,7 @@ function InventoryTable({id, title, preferences, setPreferences, rows, columns, 
         <p className="muted">Exports include every column. {sized && <button className="shell-link" onClick={() => setWidths({})}>Reset column widths</button>}</p>
       </details>}
     </div>
-    <div className="table-wrap assess-table inv-table" tabIndex={0} role="region" aria-label={title} data-expanded={visible.length > 25}>
+    <div className="table-wrap assess-table inv-table" tabIndex={0} role="region" aria-label={title}>
       <table data-sized={sized || undefined} style={sized ? {width:visibleColumns.reduce((n, c) => n + width(c), 0)} : undefined}>
         {sized && <colgroup>{visibleColumns.map(c => <col key={c.key} style={{width:width(c)}}/>)}</colgroup>}
         <thead><tr>{visibleColumns.map(c => <th key={c.key} scope="col"

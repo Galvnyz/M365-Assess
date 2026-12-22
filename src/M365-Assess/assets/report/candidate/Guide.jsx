@@ -1,7 +1,7 @@
 // The in-report how-to. It names only the pages this run produced, and lists the
 // rest with what would add them, so a reader never looks for a missing tab.
 const guidePages = {
-  briefing: ['See the pass rates, what was collected and what to fix first.'],
+  briefing: ['See what to fix first, the pass rates and what was collected.'],
   actions: ['Plan remediation by Now, Next and Later, and record decisions.', 'check results'],
   explore: ['Search and filter every check, then open one for its evidence, fix and framework mappings.', 'check results'],
   'conditional-access': ['Compare policy coverage, trace exclusions and simulate a policy change.', 'Conditional Access policy data'],

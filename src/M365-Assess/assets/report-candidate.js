@@ -2347,7 +2347,17 @@ function AssessmentTenant({
   overrides,
   sections
 }) {
-  const show = key => !overrides?.hiddenElements?.includes('appendix-' + key);
+  // Lists whose records the Inventory page already shows are left out here. A Lightweight
+  // report keeps them until the original file is attached, as Inventory has no rows before that.
+  const inventoryTabs = {
+    licenses: 'licenses',
+    'privileged-roles': 'roles'
+  };
+  const inInventory = key => sections?.inventory.some(({
+    set,
+    src
+  }) => set.id === inventoryTabs[key] && !!ReportAssessment.tableFor(model, src).rows);
+  const show = key => !overrides?.hiddenElements?.includes('appendix-' + key) && !inInventory(key);
   const data = model.data;
   const extras = data.reportExtras?.schemaVersion === '1.0' ? data.reportExtras.inventory : null;
   const {
@@ -2504,7 +2514,7 @@ function AssessmentTenant({
     }
   }))), ['licenses', 'privileged-roles', 'ca-policies', 'email-auth'].some(show) && /*#__PURE__*/React.createElement("div", {
     className: "flex tenant-heading"
-  }, /*#__PURE__*/React.createElement("h2", null, "Directory and policy inventory"), sections?.pages.inventory && /*#__PURE__*/React.createElement("button", {
+  }, /*#__PURE__*/React.createElement("h2", null, "Directory and policies"), sections?.pages.inventory && /*#__PURE__*/React.createElement("button", {
     className: "shell-link",
     onClick: () => navigate('inventory')
   }, "Browse the full inventory →")), show('licenses') && /*#__PURE__*/React.createElement(TenantInventory, {
@@ -3576,6 +3586,8 @@ function BriefChecks({
     size: 15
   })));
 }
+
+// Without an index the row carries no rank number.
 function BriefPriority({
   id,
   group,
@@ -3602,7 +3614,7 @@ function BriefPriority({
     className: "brief-priority"
   }, /*#__PURE__*/React.createElement("b", {
     className: "brief-rank"
-  }, String(index + 1).padStart(2, '0')), /*#__PURE__*/React.createElement("span", {
+  }, index === undefined ? '' : String(index + 1).padStart(2, '0')), /*#__PURE__*/React.createElement("span", {
     className: "brief-name"
   }, /*#__PURE__*/React.createElement("strong", null, label), /*#__PURE__*/React.createElement("small", null, /*#__PURE__*/React.createElement("b", {
     "data-severity": level
@@ -3660,7 +3672,8 @@ function BriefPriority({
 
 // Exposures and flagged indicators have no other home on the Briefing, and email
 // checks can come from a later lane. Keep the ones that rank below the list one
-// click away.
+// click away. They are a selection of the full ranking, so numbering them would
+// show gaps.
 function BriefMore({
   groups,
   order,
@@ -3670,17 +3683,13 @@ function BriefMore({
 }) {
   const [expanded, setExpanded] = useState(false);
   if (!groups.length) return null;
-  return /*#__PURE__*/React.createElement(React.Fragment, null, expanded && groups.map(group => {
-    const index = order.indexOf(group);
-    return /*#__PURE__*/React.createElement(BriefPriority, {
-      key: group.key,
-      group,
-      index,
-      openFinding,
-      navigate,
-      next: after[index]
-    });
-  }), /*#__PURE__*/React.createElement("div", {
+  return /*#__PURE__*/React.createElement(React.Fragment, null, expanded && groups.map(group => /*#__PURE__*/React.createElement(BriefPriority, {
+    key: group.key,
+    group,
+    openFinding,
+    navigate,
+    next: after[order.indexOf(group)]
+  })), /*#__PURE__*/React.createElement("div", {
     className: "brief-critical"
   }, /*#__PURE__*/React.createElement("button", {
     className: "shell-link",
@@ -4126,23 +4135,7 @@ function Briefing({
   };
   return /*#__PURE__*/React.createElement("section", {
     className: "brief-home"
-  }, huntLabels[hunt.state] && (hunt.state !== 'clear' || showIndicators) && /*#__PURE__*/React.createElement("div", {
-    className: 'brief-notice ' + hunt.state
-  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("strong", null, huntLabels[hunt.state])), /*#__PURE__*/React.createElement("button", {
-    className: "shell-link",
-    onClick: () => show('hunt')
-  }, "Review indicators ", /*#__PURE__*/React.createElement(ShellIcon, {
-    name: "forward"
-  }))), !showCard('briefing-verdict') && /*#__PURE__*/React.createElement("h1", null, "Executive briefing"), showCard('briefing-stats') && totals.total > 0 && /*#__PURE__*/React.createElement(AssessmentSnapshot, {
-    model,
-    stats,
-    inspect,
-    show,
-    navigate
-  }), /*#__PURE__*/React.createElement(CoverageGlance, {
-    model,
-    navigate
-  }), showCard('briefing-verdict') && /*#__PURE__*/React.createElement("div", {
+  }, !showCard('briefing-verdict') && /*#__PURE__*/React.createElement("h1", null, "Executive briefing"), showCard('briefing-verdict') && /*#__PURE__*/React.createElement("div", {
     className: "card brief-lead"
   }, /*#__PURE__*/React.createElement("div", {
     className: "brief-story"
@@ -4207,7 +4200,23 @@ function Briefing({
     priorities,
     lane,
     openFinding
-  }))), showCard('briefing-stats') && /*#__PURE__*/React.createElement(SpoEntry, {
+  }))), huntLabels[hunt.state] && (hunt.state !== 'clear' || showIndicators) && /*#__PURE__*/React.createElement("div", {
+    className: 'brief-notice ' + hunt.state
+  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("strong", null, huntLabels[hunt.state])), /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => show('hunt')
+  }, "Review indicators ", /*#__PURE__*/React.createElement(ShellIcon, {
+    name: "forward"
+  }))), showCard('briefing-stats') && totals.total > 0 && /*#__PURE__*/React.createElement(AssessmentSnapshot, {
+    model,
+    stats,
+    inspect,
+    show,
+    navigate
+  }), /*#__PURE__*/React.createElement(CoverageGlance, {
+    model,
+    navigate
+  }), showCard('briefing-stats') && /*#__PURE__*/React.createElement(SpoEntry, {
     model,
     navigate
   }), /*#__PURE__*/React.createElement("div", {
@@ -11527,7 +11536,7 @@ reportViews.finding = ExploreFinding;
 // The in-report how-to. It names only the pages this run produced, and lists the
 // rest with what would add them, so a reader never looks for a missing tab.
 const guidePages = {
-  briefing: ['See the pass rates, what was collected and what to fix first.'],
+  briefing: ['See what to fix first, the pass rates and what was collected.'],
   actions: ['Plan remediation by Now, Next and Later, and record decisions.', 'check results'],
   explore: ['Search and filter every check, then open one for its evidence, fix and framework mappings.', 'check results'],
   'conditional-access': ['Compare policy coverage, trace exclusions and simulate a policy change.', 'Conditional Access policy data'],
@@ -12111,8 +12120,7 @@ function InventoryTable({
     className: "table-wrap assess-table inv-table",
     tabIndex: 0,
     role: "region",
-    "aria-label": title,
-    "data-expanded": visible.length > 25
+    "aria-label": title
   }, /*#__PURE__*/React.createElement("table", {
     "data-sized": sized || undefined,
     style: sized ? {

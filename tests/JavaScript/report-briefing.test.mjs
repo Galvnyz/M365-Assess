@@ -280,6 +280,15 @@ test('B07 — a compromise-only run leads the Briefing with the hunt, not empty 
   await wait(() => get('#compromise-indicators'));
 });
 
+test('B01 — the top priority opens the Briefing, before the priorities, the counts and the coverage', async t => {
+  const data = fixture();
+  data.indicators = [{...data.indicators[0],status:'Unknown'}];
+  const {get} = await candidate(t,data);
+  const order = ['.brief-lead','.brief-priorities','.brief-notice','.brief-snapshot','.coverage-glance'];
+  assert.deepEqual([...get('.brief-home').querySelectorAll(order.join())].map(el => order.find(s => el.matches(s))),order);
+  assert.ok(get('.brief-home > :first-child').matches('.brief-lead'));
+});
+
 test('B02 B03 B04 — custom framework order, zero peer average and secure score history survive', async t => {
   const data = fixture();
   data.headlineFrameworks = ['missing','nist-800-53','cis-m365-v6'];
@@ -447,7 +456,7 @@ test('B01 — email DNS gaps form one priority from every lane and rank by sever
   major.button('Also found · Email authentication').click();
   await major.wait(() => names(major.doc).length === 4);
   const group = major.doc.querySelectorAll('.brief-risk')[3];
-  assert.equal(group.querySelector('.brief-rank').textContent,'04');
+  assert.equal(group.querySelector('.brief-rank').textContent,'');
   assert.match(group.querySelector('.brief-expand').textContent,/2 checks/);
   assert.match(group.querySelector('.brief-reason').textContent,/Confirm which services send mail/);
   assert.doesNotMatch(group.textContent,/DMARC/);
@@ -577,6 +586,6 @@ test('B01 — the list grows past three only for critical groups, up to five, an
   assert.equal(doc.querySelectorAll('.brief-priority').length,4);
   button('Also found · Potential signs of compromise').click();
   await wait(() => doc.querySelectorAll('.brief-priority').length === 5);
-  assert.equal([...doc.querySelectorAll('.brief-rank')].at(-1).textContent,'08');
+  assert.deepEqual([...doc.querySelectorAll('.brief-rank')].map(el => el.textContent),['01','02','03','04','']);
   assert.ok(get('.brief-critical'));
 });

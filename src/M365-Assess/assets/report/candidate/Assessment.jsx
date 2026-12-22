@@ -528,7 +528,12 @@ function TenantRates({rates, labels}) {
 }
 
 function AssessmentTenant({model, navigate, overrides, sections}) {
-  const show = key => !overrides?.hiddenElements?.includes('appendix-' + key);
+  // Lists whose records the Inventory page already shows are left out here. A Lightweight
+  // report keeps them until the original file is attached, as Inventory has no rows before that.
+  const inventoryTabs = {licenses:'licenses', 'privileged-roles':'roles'};
+  const inInventory = key => sections?.inventory.some(({set, src}) =>
+    set.id === inventoryTabs[key] && !!ReportAssessment.tableFor(model, src).rows);
+  const show = key => !overrides?.hiddenElements?.includes('appendix-' + key) && !inInventory(key);
   const data = model.data;
   const extras = data.reportExtras?.schemaVersion === '1.0' ? data.reportExtras.inventory : null;
   const {list, sources, defined} = ReportAssessment;
@@ -621,7 +626,7 @@ function AssessmentTenant({model, navigate, overrides, sections}) {
       </TenantCard>
     </div>}
     {['licenses','privileged-roles','ca-policies','email-auth'].some(show) && <div className="flex tenant-heading">
-      <h2>Directory and policy inventory</h2>
+      <h2>Directory and policies</h2>
       {sections?.pages.inventory && <button className="shell-link" onClick={() => navigate('inventory')}>Browse the full inventory →</button>}
     </div>}
     {show('licenses') && <TenantInventory title="Licenses" rows={list(data.licenses)} columns={{License:'SKU',Assigned:'Assigned',Total:'Total'}}

@@ -83,6 +83,9 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ### Changed
 
+- **No repeated lists under Details.** The license and admin role lists are gone
+  from **Details → Tenant overview** when the Inventory page shows them. Lightweight
+  reports keep them until the original file is attached in Inventory.
 - **Clearer Compliance page.** The page now has two tabs. **By framework** keeps
   the framework picker, pass rate, profiles and workbook together above one table
   of families or controls. **Compare frameworks** lists every framework at once:
@@ -106,9 +109,14 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
   opens exposures, email authentication and potential signs that ranked lower.
   Email authentication no longer has a reserved second or third place and ranks
   by severity too. The downloadable executive brief names the same topics.
+  **Top priority** and this list open the page. The check counts, pass rates and
+  **What was collected** follow them.
 
 ### Fixed
 
+- **Choosing more rows no longer shrinks the table.** Inventory tables, and the
+  long lists under Details, now use the height of the window whatever the
+  **Rows per page** setting. The header row and scroll bars stay in view.
 - **Partner access checks no longer pass without evidence (#1285).** Microsoft Graph
   returns an empty partner relationship list to customer tenants, and
   `ENTRA-GDAP-001` and `ENTRA-GDAP-002` read that as "No active partner GDAP

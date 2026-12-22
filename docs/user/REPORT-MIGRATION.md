@@ -1,6 +1,6 @@
 # Finding your way around the redesigned report
 
-Start with **Briefing → Assessment overview** for the scope and pass rates. **Top priority** recommends where to begin. Expand a group under **Where to start** to read the evidence or plan the work.
+**Briefing** opens with **Top priority**, which recommends where to begin. Expand a group under **Where to start** to read the evidence or plan the work. **Assessment overview** and **What was collected** follow with the pass rates and scope.
 
 New to the report? Select **How to use** in the header. It covers where to start, what each page is for and how to read the results.
 
@@ -40,7 +40,7 @@ Open the HTML in a browser. The report works offline. A link to external guidanc
 | Compliance Overview and cross-reference matrix | **Compliance** | Choose a framework, inspect its profiles and controls or compare standards. |
 | Baseline drift and assessment trend | **Changes** | Review old and new observations, changed decisions and available snapshots. |
 | Coverage, errors and missing permissions | **Details → Collection** and **Permissions** | Investigate skipped, failed or partial collection and missing permissions. |
-| Organization profile, identity KPIs and workload inventory | **Details → Tenant overview** | Inspect tenant, licensing, MFA, SSPR, roles and workload details where collected. |
+| Organization profile, identity KPIs and workload inventory | **Details → Tenant overview** | Inspect tenant, MFA, SSPR and workload details where collected. Licenses and admin roles are in **Inventory**. A Lightweight report also lists them here until you attach the original file. |
 | Appendix and collector tables | **Details → Source tables** | Locate original records and export a filtered table. |
 | Provenance and run metadata | **Details → Run details** | Inspect run details and verify selected files against the original manifest. |
 | Save, finalize, downloads and print | **Export** | Choose a working copy, finalized report, brief, CSV or technical print. |
@@ -167,7 +167,7 @@ Configuration checks, exposures and potential signs of compromise share one rank
 
 **Potential signs of compromise** groups the flagged [compromise hunt](COMPROMISE-HUNT.md) checks. They are leads to confirm, not proof, and rank by severity like any other group. They stay out of the scores, the open check counts and the action plan. **Review indicators** opens the events behind them.
 
-**Where to start** lists three groups. When more than three groups are critical, it grows to four or five. **Also found** opens any exposure, email record group or potential sign of compromise that ranked lower. The executive brief names those topics in one line. Email records are grouped across timings, so a group may include **Next** or **Later** checks outside the chart. Expand a group and select **Plan these checks** to work on just that group. **Show full plan** clears the selection. The critical checks below the groups count only open checks in the featured lane.
+**Where to start** lists three groups. When more than three groups are critical, it grows to four or five. **Also found** opens any exposure, email record group or potential sign of compromise that ranked lower. Those rows have no number because other topics can rank between them. The executive brief names those topics in one line. Email records are grouped across timings, so a group may include **Next** or **Later** checks outside the chart. Expand a group and select **Plan these checks** to work on just that group. **Show full plan** clears the selection. The critical checks below the groups count only open checks in the featured lane.
 
 **How was this ranked?** explains the ranking. The report compares the highest severity in each group. At that severity, a measured failure or warning takes precedence over manual review alone. It then considers, in order, a measured check on the critical exposure list, the number of distinct failed or warning checks and exposures, Tier 0 app permissions, and a failure before a warning. Repeated observations of one base check count once. A stable group ID resolves exact ties. Email records follow the same order, whatever their timing in the action plan.
 
