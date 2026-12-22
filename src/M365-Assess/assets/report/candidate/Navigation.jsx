@@ -6,6 +6,7 @@ const oldSections = {
   frameworks: 'compliance', appendix: 'assessment', permissions: 'assessment',
   'identity-intune': 'assessment', 'identity-sharepoint': 'assessment',
   'identity-ad': 'assessment', 'identity-email': 'assessment', decisions: 'assessment',
+  'outside-access': 'inventory',
 };
 
 function findingHash(model, row, tab) {
@@ -51,6 +52,27 @@ function reportSections(model) {
   return sections;
 }
 
+// The menu stays at five entries. Actions is a tab on Findings, and the pages that show what
+// the tenant holds share one menu. A page that would be alone in a group gets the entry itself.
+const tenantPages = [
+  {view:'conditional-access', text:'Sign-in policies and who they cover'},
+  {view:'sharepoint', text:'Sites, sharing and broad access'},
+  {view:'inventory', text:'Users, groups, devices, mailboxes and apps'},
+  {view:'inventory', tab:'outside-access', label:'Outside access', text:'Guests, partners and apps from outside'},
+];
+function reportMenu({pages, inventory}) {
+  const page = view => pages[view] && {view, label:pages[view]};
+  const tenant = tenantPages.filter(({view, tab}) => pages[view] && (!tab || inventory.some(({set}) => set.id === tab)))
+    .map(item => ({label:pages[item.view], ...item}));
+  return [
+    page('briefing'),
+    pages.explore ? {...page('explore'), also:'actions'} : page('actions'),
+    tenant.length > 1 ? {label:'Tenant', items:tenant} : tenant[0],
+    page('compliance'),
+    page('changes'),
+  ].filter(Boolean);
+}
+
 function parseReportHash(model) {
   const {pages} = reportSections(model);
   const start = model.data.reportExtras?.run?.compact && pages.explore ? 'explore' : 'briefing';
@@ -64,7 +86,7 @@ function parseReportHash(model) {
   if (requested !== view) route.redirect = true;
   else if (legacy) route.anchor = name;
   if (name.startsWith('roadmap-')) route.lane = name === 'roadmap-next' ? 'soon' : name.slice(8);
-  if (['permissions','decisions'].includes(name)) route.tab = name;
+  if (['permissions','decisions','outside-access'].includes(name)) route.tab = name;
   if (name.startsWith('identity-') || name === 'appendix') route.tab = 'tenant';
   const direct = ['check','evidence','instance'].includes(name);
   if (!direct && !params.has('check') && !name.startsWith('finding-row-')) return route;

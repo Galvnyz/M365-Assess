@@ -745,8 +745,8 @@ reportViews.areas = model => PT_TILE_DEFS.map(({
 }));
 const pageLabels = {
   briefing: 'Briefing',
-  actions: 'Actions',
   explore: 'Findings',
+  actions: 'Actions',
   'conditional-access': 'Conditional Access',
   sharepoint: 'SharePoint',
   inventory: 'Inventory',
@@ -1453,11 +1453,21 @@ function ActionsPage(props) {
     }, "Next groups")));
   }
   const selectedIds = chosen.map(row => row.instanceId);
+  // A run with only saved decisions has no Findings page to sit under.
+  const nested = props.sections.pages.explore;
+  const Heading = nested ? 'h2' : 'h1';
   return /*#__PURE__*/React.createElement("section", {
     className: "work-plan"
-  }, /*#__PURE__*/React.createElement("div", {
+  }, nested && /*#__PURE__*/React.createElement("div", {
+    className: "ex-page"
+  }, /*#__PURE__*/React.createElement(FindingsTitle, null), /*#__PURE__*/React.createElement(FindingsTabs, {
+    section: "actions",
+    choose: section => section !== 'actions' && navigate('explore', {
+      section
+    })
+  })), /*#__PURE__*/React.createElement("div", {
     className: "plan-heading"
-  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("h1", null, "Remediation plan"), /*#__PURE__*/React.createElement(SpoEntry, {
+  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement(Heading, null, "Remediation plan"), /*#__PURE__*/React.createElement(SpoEntry, {
     model: props.model,
     navigate: props.navigate
   }), /*#__PURE__*/React.createElement(SpoSavedWork, props), /*#__PURE__*/React.createElement("p", null, "Open checks include failures, warnings and manual reviews. Assign owners and save a working copy to keep changes.")), /*#__PURE__*/React.createElement("div", {
@@ -10822,6 +10832,37 @@ function ResultGuide() {
     className: "ex-guide"
   }, /*#__PURE__*/React.createElement("summary", null, "How to read the results"), /*#__PURE__*/React.createElement(ResultKey, null));
 }
+
+// Findings and Actions are two pages under one menu entry, so both start with the same title and tabs.
+function FindingsTitle({
+  title,
+  children
+}) {
+  return /*#__PURE__*/React.createElement("div", {
+    className: "ex-between"
+  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("span", {
+    className: "eyebrow"
+  }, "Assessment results"), /*#__PURE__*/React.createElement("h1", null, title || 'Findings')), children);
+}
+function FindingsTabs({
+  section,
+  choose
+}) {
+  return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement(ResultGuide, null), /*#__PURE__*/React.createElement("div", {
+    className: "tabs",
+    role: "group",
+    "aria-label": "Findings view"
+  }, Object.entries({
+    findings: 'All findings',
+    actions: pageLabels.actions,
+    area: 'Security areas',
+    domain: 'Domains'
+  }).map(([key, label]) => /*#__PURE__*/React.createElement("button", {
+    key: key,
+    "aria-pressed": section === key,
+    onClick: () => choose(key)
+  }, label))));
+}
 function ExploreTableSettings({
   preferences: p,
   setPreferences: update
@@ -11123,11 +11164,9 @@ function ExplorePage(props) {
   const section = route.section || 'findings';
   return /*#__PURE__*/React.createElement("section", {
     className: "ex-page"
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "ex-between"
-  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("span", {
-    className: "eyebrow"
-  }, "Assessment results"), /*#__PURE__*/React.createElement("h1", null, route.title || route.label || 'Findings')), scoped && /*#__PURE__*/React.createElement("button", {
+  }, /*#__PURE__*/React.createElement(FindingsTitle, {
+    title: route.title || route.label
+  }, scoped && /*#__PURE__*/React.createElement("button", {
     className: "btn",
     onClick: () => {
       update({
@@ -11143,19 +11182,12 @@ function ExplorePage(props) {
       mode: 'hidden',
       ids: hidden
     })
-  }, "Review hidden findings")), /*#__PURE__*/React.createElement(ResultGuide, null), /*#__PURE__*/React.createElement("div", {
-    className: "tabs"
-  }, Object.entries({
-    findings: 'All findings',
-    area: 'Security areas',
-    domain: 'Domains'
-  }).map(([key, label]) => /*#__PURE__*/React.createElement("button", {
-    key: key,
-    "aria-pressed": section === key,
-    onClick: () => change({
+  }, "Review hidden findings")), /*#__PURE__*/React.createElement(FindingsTabs, {
+    section: section,
+    choose: key => key === 'actions' ? navigate('actions') : change({
       section: key
     })
-  }, label))), section !== 'findings' ? /*#__PURE__*/React.createElement(ExploreAreaGrid, {
+  }), section !== 'findings' ? /*#__PURE__*/React.createElement(ExploreAreaGrid, {
     model,
     section,
     scoped,
@@ -12687,8 +12719,8 @@ reportViews.finding = ExploreFinding;
 // rest with what would add them, so a reader never looks for a missing tab.
 const guidePages = {
   briefing: ['See what to fix first, the pass rates and what was collected.'],
-  actions: ['Plan remediation by Now, Next and Later, and record decisions.', 'check results'],
   explore: ['Search and filter every check, then open one for its evidence, fix and framework mappings.', 'check results'],
+  actions: ['Plan remediation by Now, Next and Later, and record decisions.', 'check results'],
   'conditional-access': ['Compare policy coverage, trace exclusions and simulate a policy change.', 'Conditional Access policy data'],
   sharepoint: ['Investigate broad access and prepare site owner tasks.', 'SharePoint review data'],
   inventory: ['Browse users, groups, devices, mailboxes and apps, and review accounts and outside access.', 'the Inventory section'],
@@ -12724,6 +12756,14 @@ const guideSteps = [{
   title: 'Save your work',
   text: /*#__PURE__*/React.createElement(React.Fragment, null, "Choose ", /*#__PURE__*/React.createElement("b", null, "Export"), ", then ", /*#__PURE__*/React.createElement("b", null, "Save working copy"), ". Your plan and decisions are lost when you close the report unless you save a copy. Use ", /*#__PURE__*/React.createElement("b", null, "Executive summary"), " for one page without the individual findings.")
 }];
+
+// Where a page sits when it is not an entry of its own in the menu.
+function guidePlace(sections, id) {
+  if (id === 'assessment') return 'Icon beside Export';
+  if (id === 'actions' && sections.pages.explore) return 'Tab on ' + pageLabels.explore;
+  const group = reportMenu(sections).find(entry => entry.items?.some(item => item.view === id));
+  return group && group.label + ' menu';
+}
 function ReportGuide({
   navigate,
   sections
@@ -12769,7 +12809,7 @@ function ReportGuide({
   }, /*#__PURE__*/React.createElement("dt", null, /*#__PURE__*/React.createElement("button", {
     className: "shell-link",
     onClick: () => navigate(id)
-  }, label)), /*#__PURE__*/React.createElement("dd", null, guidePages[id][0])))), missing.length > 0 && /*#__PURE__*/React.createElement("p", {
+  }, label), guidePlace(sections, id) && /*#__PURE__*/React.createElement("small", null, guidePlace(sections, id))), /*#__PURE__*/React.createElement("dd", null, guidePages[id][0])))), missing.length > 0 && /*#__PURE__*/React.createElement("p", {
     className: "guide-missing"
   }, /*#__PURE__*/React.createElement("strong", null, "Not in this report:"), ' ', missing.map(([id, label]) => label + ' (needs ' + guidePages[id][1] + ')').join(', '), ".")), /*#__PURE__*/React.createElement("section", {
     "aria-labelledby": "guide-results"
@@ -14338,7 +14378,8 @@ const oldSections = {
   'identity-sharepoint': 'assessment',
   'identity-ad': 'assessment',
   'identity-email': 'assessment',
-  decisions: 'assessment'
+  decisions: 'assessment',
+  'outside-access': 'inventory'
 };
 function findingHash(model, row, tab) {
   if (['finding', 'evidence'].includes(tab) && /^[A-Z0-9.-]+$/.test(row.checkId) && model.byCheck(row.checkId).length === 1) {
@@ -14400,6 +14441,49 @@ function reportSections(model) {
   sectionsByModel.set(model, sections);
   return sections;
 }
+
+// The menu stays at five entries. Actions is a tab on Findings, and the pages that show what
+// the tenant holds share one menu. A page that would be alone in a group gets the entry itself.
+const tenantPages = [{
+  view: 'conditional-access',
+  text: 'Sign-in policies and who they cover'
+}, {
+  view: 'sharepoint',
+  text: 'Sites, sharing and broad access'
+}, {
+  view: 'inventory',
+  text: 'Users, groups, devices, mailboxes and apps'
+}, {
+  view: 'inventory',
+  tab: 'outside-access',
+  label: 'Outside access',
+  text: 'Guests, partners and apps from outside'
+}];
+function reportMenu({
+  pages,
+  inventory
+}) {
+  const page = view => pages[view] && {
+    view,
+    label: pages[view]
+  };
+  const tenant = tenantPages.filter(({
+    view,
+    tab
+  }) => pages[view] && (!tab || inventory.some(({
+    set
+  }) => set.id === tab))).map(item => ({
+    label: pages[item.view],
+    ...item
+  }));
+  return [page('briefing'), pages.explore ? {
+    ...page('explore'),
+    also: 'actions'
+  } : page('actions'), tenant.length > 1 ? {
+    label: 'Tenant',
+    items: tenant
+  } : tenant[0], page('compliance'), page('changes')].filter(Boolean);
+}
 function parseReportHash(model) {
   const {
     pages
@@ -14416,7 +14500,7 @@ function parseReportHash(model) {
   };
   if (requested !== view) route.redirect = true;else if (legacy) route.anchor = name;
   if (name.startsWith('roadmap-')) route.lane = name === 'roadmap-next' ? 'soon' : name.slice(8);
-  if (['permissions', 'decisions'].includes(name)) route.tab = name;
+  if (['permissions', 'decisions', 'outside-access'].includes(name)) route.tab = name;
   if (name.startsWith('identity-') || name === 'appendix') route.tab = 'tenant';
   const direct = ['check', 'evidence', 'instance'].includes(name);
   if (!direct && !params.has('check') && !name.startsWith('finding-row-')) return route;
@@ -17828,6 +17912,51 @@ function fitHeader(row) {
     row.dataset.fit = step;
   }
 }
+
+// A list of links behind a button. It closes on a choice, on Escape and when focus or a click leaves it.
+function NavMenu({
+  label,
+  items,
+  current,
+  link
+}) {
+  const [open, setOpen] = useState(false);
+  const menu = useRef(null);
+  useEffect(() => {
+    if (!open) return;
+    const outside = e => {
+      if (!menu.current.contains(e.target)) setOpen(false);
+    };
+    document.addEventListener('pointerdown', outside);
+    return () => document.removeEventListener('pointerdown', outside);
+  }, [open]);
+  return /*#__PURE__*/React.createElement("div", {
+    className: "nav-menu",
+    ref: menu,
+    onKeyDown: e => {
+      if (e.key !== 'Escape' || !open) return;
+      e.preventDefault();
+      setOpen(false);
+      menu.current.querySelector('button').focus();
+    },
+    onBlur: e => {
+      if (e.relatedTarget && !menu.current.contains(e.relatedTarget)) setOpen(false);
+    }
+  }, /*#__PURE__*/React.createElement("button", {
+    "aria-expanded": open,
+    "aria-controls": "nav-menu-list",
+    "aria-current": items.some(current) ? 'true' : undefined,
+    onClick: () => setOpen(!open)
+  }, label, /*#__PURE__*/React.createElement(ShellIcon, {
+    name: "down",
+    size: 14
+  })), /*#__PURE__*/React.createElement("ul", {
+    id: "nav-menu-list",
+    hidden: !open
+  }, items.map(item => /*#__PURE__*/React.createElement("li", {
+    key: item.label
+  }, /*#__PURE__*/React.createElement("a", link(item, () => setOpen(false)), /*#__PURE__*/React.createElement("strong", null, item.label), /*#__PURE__*/React.createElement("small", null, item.text))))));
+}
 function ReportHeader(props) {
   const {
     route,
@@ -17835,6 +17964,7 @@ function ReportHeader(props) {
     showPanel,
     model
   } = props;
+  const menu = reportMenu(props.sections);
   const row = useRef(null);
   useLayoutEffect(() => {
     fitHeader(row.current);
@@ -17850,13 +17980,20 @@ function ReportHeader(props) {
   const companyLogo = model.data.whiteLabel && model.data.tenantLogo;
   // A logo given with -LogoPath usually spells the name out, so it stands on its own.
   const reportLogo = model.data.whiteLabel && model.data.reportLogo;
-  const pageLink = id => ({
-    href: '#' + id,
-    'aria-current': route.view === id ? 'page' : undefined,
+  const isCurrent = ({
+    view,
+    tab
+  }) => route.view === view && (tab ? route.tab === tab : !tenantPages.some(item => item.view === view && item.tab && item.tab === route.tab));
+  const pageLink = (item, done) => ({
+    href: '#' + (item.tab || item.view),
+    'aria-current': isCurrent(item) ? 'page' : item.also === route.view ? 'true' : undefined,
     onClick: e => {
       if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
       e.preventDefault();
-      navigate(id);
+      done?.();
+      navigate(item.view, item.tab && {
+        tab: item.tab
+      });
     }
   });
   return /*#__PURE__*/React.createElement("header", {
@@ -17892,15 +18029,22 @@ function ReportHeader(props) {
     title: company || undefined
   }, logo ? logo.dataset.brand : company || 'Assessment'))), /*#__PURE__*/React.createElement("nav", {
     "aria-label": "Report navigation"
-  }, Object.entries(props.sections.pages).filter(([id]) => id !== 'guide').map(([id, label]) => /*#__PURE__*/React.createElement("a", {
-    key: id,
-    ...pageLink(id)
-  }, label))), /*#__PURE__*/React.createElement("div", {
+  }, menu.map(item => item.items ? /*#__PURE__*/React.createElement(NavMenu, {
+    key: item.label,
+    ...item,
+    current: isCurrent,
+    link: pageLink
+  }) : /*#__PURE__*/React.createElement("a", {
+    key: item.view,
+    ...pageLink(item)
+  }, item.label))), /*#__PURE__*/React.createElement("div", {
     className: "shell-tools"
   }, /*#__PURE__*/React.createElement("a", {
     className: "icon-button guide-link",
     title: pageLabels.guide,
-    ...pageLink('guide')
+    ...pageLink({
+      view: 'guide'
+    })
   }, /*#__PURE__*/React.createElement(ShellIcon, {
     name: "verify"
   }), /*#__PURE__*/React.createElement("span", null, "How to use")), /*#__PURE__*/React.createElement("button", {
@@ -17918,13 +18062,22 @@ function ReportHeader(props) {
     title: "Appearance and preferences"
   }, /*#__PURE__*/React.createElement(ShellIcon, {
     name: "settings"
+  })), /*#__PURE__*/React.createElement("a", {
+    className: "icon-button",
+    "aria-label": pageLabels.assessment,
+    title: "Details: what was collected, permissions and source tables",
+    ...pageLink({
+      view: 'assessment'
+    })
+  }, /*#__PURE__*/React.createElement(ShellIcon, {
+    name: "records"
   })), /*#__PURE__*/React.createElement("button", {
     className: "btn primary",
     onClick: () => showPanel('export')
   }, /*#__PURE__*/React.createElement(ShellIcon, {
     name: "download",
     size: 16
-  }), " Export"))));
+  }), " ", /*#__PURE__*/React.createElement("span", null, "Export")))));
 }
 
 // Written by Export-M365RedactedReport. Counts here can differ from the original report,

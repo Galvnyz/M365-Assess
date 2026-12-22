@@ -112,6 +112,21 @@ function ResultGuide() {
   </details>;
 }
 
+// Findings and Actions are two pages under one menu entry, so both start with the same title and tabs.
+function FindingsTitle({title, children}) {
+  return <div className="ex-between"><div><span className="eyebrow">Assessment results</span>
+    <h1>{title || 'Findings'}</h1></div>{children}</div>;
+}
+function FindingsTabs({section, choose}) {
+  return <>
+    <ResultGuide/>
+    <div className="tabs" role="group" aria-label="Findings view">
+      {Object.entries({findings:'All findings',actions:pageLabels.actions,area:'Security areas',domain:'Domains'}).map(([key,label]) =>
+        <button key={key} aria-pressed={section === key} onClick={() => choose(key)}>{label}</button>)}
+    </div>
+  </>;
+}
+
 function ExploreTableSettings({preferences:p,setPreferences:update}) {
   return <details className="ex-config"><summary>Columns</summary>
     <div className="ex-options">
@@ -279,15 +294,13 @@ function ExplorePage(props) {
   const grouped = useMemo(() => selected ? entries.filter(e => selected.has(e.row.instanceId)) : entries,[entries,route.ids]);
   const section = route.section || 'findings';
   return <section className="ex-page">
-    <div className="ex-between"><div><span className="eyebrow">Assessment results</span>
-      <h1>{route.title || route.label || 'Findings'}</h1></div>
-      {scoped && <button className="btn" onClick={() => {update({filters:{}}); navigate('explore');}}>Show all findings</button>}</div>
+    <FindingsTitle title={route.title || route.label}>
+      {scoped && <button className="btn" onClick={() => {update({filters:{}}); navigate('explore');}}>Show all findings</button>}
+    </FindingsTitle>
     {hidden.length > 0 && <p role="status">{hidden.length} hidden in this selection. Counts and scores include hidden results.{' '}
       <button className="shell-link" onClick={() => navigate('actions',{mode:'hidden',ids:hidden})}>Review hidden findings</button>
     </p>}
-    <ResultGuide/>
-    <div className="tabs">{Object.entries({findings:'All findings',area:'Security areas',domain:'Domains'}).map(([key,label]) =>
-      <button key={key} aria-pressed={section === key} onClick={() => change({section:key})}>{label}</button>)}</div>
+    <FindingsTabs section={section} choose={key => key === 'actions' ? navigate('actions') : change({section:key})}/>
     {section !== 'findings' ? <ExploreAreaGrid {...{model,section,scoped,openFinding}} entries={grouped}
       choose={value => change({section:'findings',filters:{[section]:[value]},query:''})}/> : <>
       <div className="ex-toolbar">

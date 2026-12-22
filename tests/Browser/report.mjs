@@ -61,14 +61,6 @@ async function checkHeaderText(page) {
         await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
         const doc = document.documentElement;
         const found = doc.scrollWidth > doc.clientWidth + 1 ? ['page overflow'] : [];
-        // Clones fill the header with every tab a complete report can show.
-        const nav = document.querySelector('.nav-layout nav');
-        const extra = ['Conditional Access','SharePoint','Inventory'].map(text => {
-          const link = nav.querySelector('a:not([aria-current])').cloneNode();
-          link.textContent = text;
-          nav.append(link);
-          return link;
-        });
         const walker = document.createTreeWalker(document.querySelector('.nav-layout'),NodeFilter.SHOW_TEXT);
         for (let node; (node = walker.nextNode());) for (const word of node.data.matchAll(/\S+/g)) {
           const range = document.createRange();
@@ -76,7 +68,6 @@ async function checkHeaderText(page) {
           range.setEnd(node,word.index + word[0].length);
           if (new Set([...range.getClientRects()].map(rect => Math.round(rect.top))).size > 1) found.push(word[0]);
         }
-        extra.forEach(link => link.remove());
         return found;
       });
       assert.deepEqual(problems,[],`Header at ${scale} text, ${width}px wide`);
@@ -86,8 +77,8 @@ async function checkHeaderText(page) {
   await page.setViewportSize(viewport);
 }
 
-// The header measures its content, so every width needs all parts inside the row, and a wide
-// window with a long company name and all nine tabs still needs only one.
+// The header measures its content, so every width needs all parts inside the row, and a laptop
+// window with a long company name still needs only one. The sample fills all five menu entries.
 async function checkHeaderFit(page) {
   await page.evaluate(() => {
     const row = document.querySelector('.nav-layout');
@@ -95,12 +86,6 @@ async function checkHeaderFit(page) {
     name.dataset.original = name.textContent;
     name.className = 'company-name';
     name.textContent = 'NORTHWIND TRADERS FOUNDATION';
-    for (const text of ['SharePoint','Inventory','Conditional Access']) {
-      const link = row.querySelector('nav a:not([aria-current])').cloneNode();
-      link.textContent = text;
-      link.dataset.extra = '';
-      row.querySelector('nav').append(link);
-    }
   });
   for (const width of [390,860,1100,1360,1500,1700,2200]) {
     await page.setViewportSize({...viewport,width});
@@ -112,10 +97,9 @@ async function checkHeaderFit(page) {
         rows: top(row.querySelector('nav')) >= row.querySelector('.brand').getBoundingClientRect().bottom ? 2 : 1};
     });
     assert.equal(overflow,false,`Header overflows at ${width}px`);
-    if (width >= 1500) assert.equal(rows,1,`Header needs one row at ${width}px`);
+    if (width >= 1100) assert.equal(rows,1,`Header needs one row at ${width}px`);
   }
   await page.evaluate(() => {
-    document.querySelectorAll('.nav-layout [data-extra]').forEach(link => link.remove());
     const name = document.querySelector('.brand strong');
     name.className = '';
     name.textContent = name.dataset.original;
@@ -168,10 +152,17 @@ async function inspectCandidate(page, result) {
   await checkHeaderFit(page);
   const navigation = page.getByRole('navigation', {name:'Report navigation'});
   for (const name of ['Findings','Changes','Details','Compliance','Actions','Briefing']) {
-    const link = navigation.getByRole('link',{name,exact:true});
+    // Actions is a tab on Findings, and Details is an icon beside Export.
+    const link = name === 'Details' ? page.locator('.shell-tools').getByRole('link',{name,exact:true})
+      : navigation.getByRole('link',{name:name === 'Actions' ? 'Findings' : name,exact:true});
     await link.focus();
     await page.keyboard.press('Enter');
     await page.waitForFunction(el => el.getAttribute('aria-current') === 'page', await link.elementHandle());
+    if (name === 'Actions') {
+      await page.getByRole('group',{name:'Findings view'}).getByRole('button',{name,exact:true}).press('Enter');
+      await visible(page.getByRole('heading',{name:'Remediation plan'}));
+      assert.equal(await link.getAttribute('aria-current'),'true');
+    }
     await checkDensity(page, name);
     if (name === 'Findings') await checkStickyHeader(page);
     if (name === 'Briefing') {

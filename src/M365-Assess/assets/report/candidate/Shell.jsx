@@ -5,7 +5,7 @@ reportViews.areas = model => PT_TILE_DEFS.map(({id, label}) => ({
   id, label, ids: model.findings.filter(row => ptTileHasCheck(id, row.checkId)).map(row => row.instanceId),
 }));
 const pageLabels = {
-  briefing: 'Briefing', actions: 'Actions', explore: 'Findings',
+  briefing: 'Briefing', explore: 'Findings', actions: 'Actions',
   'conditional-access': 'Conditional Access', sharepoint: 'SharePoint', inventory: 'Inventory', compliance: 'Compliance', changes: 'Changes', assessment: 'Details',
   guide: 'How to use this report',
 };

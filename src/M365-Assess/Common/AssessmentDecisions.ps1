@@ -182,7 +182,7 @@ function Get-DecisionExpiryWarning {
     }
     if ($soon.Count) {
         $verb = if ($soon.Count -eq 1) { 'expires' } else { 'expire' }
-        "$(& $noun $soon.Count) $verb within $WarningDays days: $(& $describe $soon). Renew under Actions > Decisions in the report, or the findings open again."
+        "$(& $noun $soon.Count) $verb within $WarningDays days: $(& $describe $soon). Renew under Findings > Actions > Decisions in the report, or the findings open again."
     }
 }
 

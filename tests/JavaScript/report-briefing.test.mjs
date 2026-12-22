@@ -237,7 +237,9 @@ test('B01 S01 — the header carries no verdict and coverage leads to the counts
   assert.doesNotMatch(get('main').textContent,/stale evidence|collectors incomplete|unavailable checks/);
   assert.equal(get('.brief-notice'),null);
   assert.match(get('.brief-priorities').textContent,/Potential signs of compromise/);
-  get('a[href="#actions"]').click();
+  get('a[href="#explore"]').click();
+  await wait(()=>get('.ex-page'));
+  button('Actions').click();
   await wait(()=>get('.work-plan'));
   assert.doesNotMatch(get('main').textContent,/stale evidence/);
   get('a[href="#briefing"]').click();

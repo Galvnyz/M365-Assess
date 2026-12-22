@@ -1,0 +1,87 @@
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {candidate, fixture} from './parity/candidate.mjs';
+
+const users = {sourceId:'s1', fileName:'27-User-Inventory.csv', section:'Inventory', collector:'User Inventory', status:'Complete',
+  availability:'Available', sha256:'a'.repeat(64), rowCount:2,
+  headers:['DisplayName','UserPrincipalName','UserType','AccountEnabled','ObjectId'],
+  rows:[['Ana','ana@example.test','Member','True','u1'], ['Kim','kim_partner.example#EXT#@example.test','Guest','True','u2']]};
+function withInventory() {
+  const data = fixture();
+  data.reportExtras = {schemaVersion:'1.0', run:{includeReportSources:true}, references:[], sources:[users]};
+  return data;
+}
+const top = doc => [...doc.querySelectorAll('nav > a, .nav-menu > button')].map(el => el.textContent);
+const press = (win, el, key) => el.dispatchEvent(new win.KeyboardEvent('keydown', {key, bubbles:true, cancelable:true}));
+
+test('pages about the tenant share one menu, which marks the open page and closes after a choice', async t => {
+  const {win,doc,get,wait} = await candidate(t, withInventory());
+  assert.deepEqual(top(doc), ['Briefing','Findings','Tenant','Compliance']);
+  const button = get('.nav-menu > button');
+  const list = get('.nav-menu ul');
+  assert.equal(list.hidden, true);
+  assert.equal(button.getAttribute('aria-current'), null);
+  button.click();
+  await wait(() => !list.hidden);
+  assert.equal(button.getAttribute('aria-expanded'), 'true');
+  assert.deepEqual([...list.querySelectorAll('strong')].map(el => el.textContent), ['Conditional Access','Inventory','Outside access']);
+
+  list.querySelector('[href="#outside-access"]').click();
+  await wait(() => get('.inv [aria-pressed=true]')?.textContent.startsWith('Outside access'));
+  assert.equal(list.hidden, true);
+  assert.equal(button.getAttribute('aria-current'), 'true');
+  assert.deepEqual([...list.querySelectorAll('[aria-current=page] strong')].map(el => el.textContent), ['Outside access']);
+
+  list.querySelector('[href="#inventory"]').click();
+  await wait(() => get('.inv [aria-pressed=true]')?.textContent.startsWith('Users'));
+  assert.deepEqual([...list.querySelectorAll('[aria-current=page] strong')].map(el => el.textContent), ['Inventory']);
+
+  button.click();
+  await wait(() => !list.hidden);
+  press(win, list.querySelector('a'), 'Escape');
+  await wait(() => list.hidden);
+  assert.equal(doc.activeElement, button);
+
+  button.click();
+  await wait(() => !list.hidden);
+  get('main').dispatchEvent(new win.Event('pointerdown', {bubbles:true}));
+  await wait(() => list.hidden);
+  button.click();
+  await wait(() => !list.hidden);
+  list.querySelector('a').focus();
+  get('.shell-tools button').focus();
+  await wait(() => list.hidden);
+});
+
+test('a page alone in its group is a menu entry of its own', async t => {
+  const single = await candidate(t);
+  assert.deepEqual(top(single.doc), ['Briefing','Findings','Conditional Access','Compliance']);
+  const data = fixture();
+  data.findings = [];
+  const decisions = await candidate(t, data, '#actions');
+  assert.ok(top(decisions.doc).includes('Actions') && !top(decisions.doc).includes('Findings'));
+  assert.equal(decisions.get('nav [aria-current]').textContent, 'Actions');
+  assert.equal(decisions.get('.work-plan h1').textContent, 'Remediation plan');
+  assert.equal(decisions.get('.work-plan > .ex-page'), null);
+});
+
+test('Actions is a tab on Findings and keeps its own address', async t => {
+  const {win,get,wait,button} = await candidate(t, fixture(), '#actions');
+  const pressed = () => get('[aria-label="Findings view"] [aria-pressed=true]').textContent;
+  assert.equal(pressed(), 'Actions');
+  assert.equal(get('main h1').textContent, 'Findings');
+  assert.equal(get('nav [aria-current]').textContent, 'Findings');
+  button('Security areas').click();
+  await wait(() => win.location.hash === '#explore' && pressed() === 'Security areas');
+  button('Actions').click();
+  await wait(() => win.location.hash === '#actions' && get('.plan-board'));
+});
+
+test('every address from before the menu change still opens its page', async t => {
+  for (const [hash, label, tab] of [['#actions','Actions'], ['#roadmap-now','Actions'], ['#explore','Findings'], ['#conditional-access','Conditional Access'],
+    ['#inventory','Inventory','Users'], ['#outside-access','Inventory','Outside access'], ['#assessment','Details'], ['#permissions','Details','Permissions']]) {
+    const {get} = await candidate(t, withInventory(), hash);
+    assert.equal(get('main').getAttribute('aria-label'), label, hash);
+    if (tab) assert.ok(get('.assess-tabs [aria-pressed=true]').textContent.startsWith(tab), hash);
+  }
+});

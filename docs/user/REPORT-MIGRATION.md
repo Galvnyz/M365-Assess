@@ -23,20 +23,22 @@ Open the HTML in a browser. The report works offline. A link to external guidanc
 
 ## Where did it go?
 
+The menu has five entries: **Briefing**, **Findings**, **Tenant**, **Compliance** and **Changes**. **Actions** is a tab on **Findings**. **Tenant** opens a list with **Conditional Access**, **SharePoint**, **Inventory** and **Outside access**, or shows the page itself when the run has only one of them. **Details** is the clipboard icon beside **Export**. Pages that this run has no data for are left out.
+
 | In the legacy report | In the redesigned report | What to do there |
 |---|---|---|
 | Posture, executive summary and What to do first | **Briefing** | Review the leading recommendation, open checks and assessment results. |
 | Security Risk, Compliance Readiness and Microsoft Secure Score | **Briefing → Scope and scores** | Inspect the checks behind a rate and the available Secure Score history. |
 | Posture tiles, domains and critical exposures | **Briefing → Areas and domains** or **Critical exposure checklist** | Follow a count to the checks it represents. |
 | Compromise indicators | **Briefing → Review indicators** | Inspect hunt results, event samples and limitations when collected. |
-| Remediation Action Plan and roadmap | **Actions → Roadmap** or **List** | Assign work, record tickets and adjust timing. |
+| Remediation Action Plan and roadmap | **Findings → Actions → Roadmap** or **List** | Assign work, record tickets and adjust timing. |
 | Edit mode, hide and restore | **Actions → Display edits** and **Hidden findings** | Control visibility and restore content. |
 | Assessor decisions | **Actions → Decisions** and **Details → Decisions** | Review decisions, edit eligible ones in Actions and download them for regeneration. |
 | Findings table | **Findings** | Search, filter, sort, choose columns and export matching results. |
 | Finding detail and evidence | Open a result in **Findings** | Switch among **Finding**, **Evidence**, **Mappings** and **History**. |
-| Conditional Access policy inventory | **Conditional Access** | Compare coverage, review assignments by user, trace exceptions and preview report-only policies. |
-| SharePoint sharing and site evidence | [**SharePoint**](SHAREPOINT-REVIEW.md) | Inspect observed access paths, audience, data gaps and owner tasks. |
-| Users, groups, devices, mailboxes and other collected objects | **Inventory** | Browse each collected object type, filter by quick signals, review accounts and record a decision per account. |
+| Conditional Access policy inventory | **Tenant → Conditional Access** | Compare coverage, review assignments by user, trace exceptions and preview report-only policies. |
+| SharePoint sharing and site evidence | [**Tenant → SharePoint**](SHAREPOINT-REVIEW.md) | Inspect observed access paths, audience, data gaps and owner tasks. |
+| Users, groups, devices, mailboxes and other collected objects | **Tenant → Inventory** | Browse each collected object type, filter by quick signals, review accounts and record a decision per account. |
 | Compliance Overview and cross-reference matrix | **Compliance** | Choose a framework, inspect its profiles and controls or compare standards. |
 | Baseline drift and assessment trend | **Changes** | Review old and new observations, changed decisions and available snapshots. |
 | Coverage, errors and missing permissions | **Details → Collection** and **Permissions** | Investigate skipped, failed or partial collection and missing permissions. |
@@ -213,7 +215,7 @@ Configuration checks, exposures and potential signs of compromise share one rank
 
 ## Plan work and record decisions
 
-**Actions** opens the **Roadmap**. Choose a task title to see the recommended change, verification steps and timing menu. Drag an individual task between **Now**, **Next** and **Later**, or use the menu with the keyboard. Choose **Edit plan** to assign an owner, add a ticket or record a decision. You can also open **Plan or record decision** from a finding.
+**Findings → Actions** opens the **Roadmap**. Choose a task title to see the recommended change, verification steps and timing menu. Drag an individual task between **Now**, **Next** and **Later**, or use the menu with the keyboard. Choose **Edit plan** to assign an owner, add a ticket or record a decision. You can also open **Plan or record decision** from a finding.
 
 Each lane starts with six groups. **Show more** adds up to 25 groups to just that lane. Select a lane heading to open its **List**. **Select all matching** and **Export plan CSV** include every matching check in the visible lanes, including groups beyond the first six. Check the selected count before applying bulk changes. Use **All findings** to include results outside the open queue.
 

@@ -14,6 +14,7 @@
 .guide dl > div { display: grid; grid-template-columns: 10rem minmax(0,1fr); gap: 2px 16px; padding-block: var(--row); border-top: 1px solid var(--rule) }
 .guide dt { font-weight: 640 }
 .guide dt .shell-link { min-height: 0 }
+.guide dt small { display: block; font-weight: 400; color: var(--muted) }
 .guide dd { color: var(--sub) }
 .guide dl + p, .guide p + dl { margin-top: var(--row) }
 .guide-link { white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; color: inherit }

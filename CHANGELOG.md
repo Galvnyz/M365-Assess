@@ -184,6 +184,12 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
   from **Details → Tenant overview** when the Inventory page shows them. Lightweight
   reports keep them until the original file is attached in Inventory. The policy
   list is gone too, since the **Conditional Access** page covers it.
+- **A shorter report menu.** The nine entries are now five: **Briefing**, **Findings**,
+  **Tenant**, **Compliance** and **Changes**. **Actions** is a tab on **Findings**.
+  **Tenant** lists **Conditional Access**, **SharePoint**, **Inventory** and **Outside
+  access**, or is that page itself when a run has only one of them. **Details** is the
+  clipboard icon beside **Export**. Links to the old pages still work, and
+  `#outside-access` now opens that tab directly.
 - **Clearer Compliance page.** The page now has two tabs. **By framework** keeps
   the framework picker, pass rate, profiles and workbook together above one table
   of families or controls. **Compare frameworks** lists every framework at once:

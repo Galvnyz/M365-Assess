@@ -2,8 +2,8 @@
 // rest with what would add them, so a reader never looks for a missing tab.
 const guidePages = {
   briefing: ['See what to fix first, the pass rates and what was collected.'],
-  actions: ['Plan remediation by Now, Next and Later, and record decisions.', 'check results'],
   explore: ['Search and filter every check, then open one for its evidence, fix and framework mappings.', 'check results'],
+  actions: ['Plan remediation by Now, Next and Later, and record decisions.', 'check results'],
   'conditional-access': ['Compare policy coverage, trace exclusions and simulate a policy change.', 'Conditional Access policy data'],
   sharepoint: ['Investigate broad access and prepare site owner tasks.', 'SharePoint review data'],
   inventory: ['Browse users, groups, devices, mailboxes and apps, and review accounts and outside access.', 'the Inventory section'],
@@ -23,6 +23,14 @@ const guideSteps = [
   {title:'Save your work',
     text:<>Choose <b>Export</b>, then <b>Save working copy</b>. Your plan and decisions are lost when you close the report unless you save a copy. Use <b>Executive summary</b> for one page without the individual findings.</>},
 ];
+
+// Where a page sits when it is not an entry of its own in the menu.
+function guidePlace(sections, id) {
+  if (id === 'assessment') return 'Icon beside Export';
+  if (id === 'actions' && sections.pages.explore) return 'Tab on ' + pageLabels.explore;
+  const group = reportMenu(sections).find(entry => entry.items?.some(item => item.view === id));
+  return group && group.label + ' menu';
+}
 
 function ReportGuide({navigate, sections}) {
   const {pages} = sections;
@@ -46,7 +54,8 @@ function ReportGuide({navigate, sections}) {
       <section aria-labelledby="guide-pages">
         <h2 id="guide-pages">What each page is for</h2>
         <dl>{listed.filter(([id]) => pages[id]).map(([id, label]) => <div key={id}>
-          <dt><button className="shell-link" onClick={() => navigate(id)}>{label}</button></dt>
+          <dt><button className="shell-link" onClick={() => navigate(id)}>{label}</button>
+            {guidePlace(sections, id) && <small>{guidePlace(sections, id)}</small>}</dt>
           <dd>{guidePages[id][0]}</dd>
         </div>)}</dl>
         {missing.length > 0 && <p className="guide-missing"><strong>Not in this report:</strong>{' '}

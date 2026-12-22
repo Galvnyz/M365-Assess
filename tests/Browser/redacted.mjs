@@ -51,7 +51,7 @@ async function exercise(browser, file, secrets, withheld) {
   const check = async (page, where) => clean(where, await page.evaluate(() => document.documentElement.outerHTML + document.title));
   const url = pathToFileURL(file).href;
   const page = await open(url, 'briefing');
-  assert.deepEqual(await page.locator('nav a').allInnerTexts(), ['Briefing', 'Actions', 'Findings', 'Compliance', 'Details']);
+  assert.deepEqual(await page.locator('nav a').allInnerTexts(), ['Briefing', 'Findings', 'Compliance']);
   for (const view of ['briefing', 'actions', 'explore', 'compliance', 'assessment', 'conditional-access', 'inventory', 'guide']) {
     await page.goto(url + '#' + view);
     await page.locator('main h1, main h2').first().waitFor();
