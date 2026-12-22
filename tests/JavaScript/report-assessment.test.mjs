@@ -7,7 +7,7 @@ import {JSDOM} from 'jsdom';
 
 const assets = 'src/M365-Assess/assets/';
 const shell = transformSync(fs.readFileSync(assets + 'report/candidate/Shell.jsx', 'utf8'), {filename:'Shell.jsx'}).code;
-const source = ['Model','Assessment','AssessmentPermissions','Coverage'].map(name => fs.readFileSync(assets + 'report/candidate/' + name + '.jsx', 'utf8')).join('\n');
+const source = ['Model','Assessment','AssessmentPermissions','AssessmentTenant','Coverage'].map(name => fs.readFileSync(assets + 'report/candidate/' + name + '.jsx', 'utf8')).join('\n');
 const code = transformSync(source, {filename:'Assessment.jsx'}).code;
 const {ReportModel, ReportAssessment: a, checkAssessmentManifest} =
   new Function('const reportViews={};\n' + code + '\nreturn {ReportModel,ReportAssessment,checkAssessmentManifest};')();

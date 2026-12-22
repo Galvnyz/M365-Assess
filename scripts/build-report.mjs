@@ -20,18 +20,12 @@ function ordered(files) {
 function build(files, output) {
   const source = files.map(file => {
     const unit = read(file);
-    if (unit.split('\n').length > 1000) throw new Error(`${file} exceeds 1,000 lines; split at a component boundary.`);
+    if (unit.split('\n').length > 700) throw new Error(`${file} exceeds 700 lines; split at a component boundary.`);
     return unit;
   }).join('\n');
   // Keep the checked-in bundle readable when the combined JSX passes Babel's 500 KB threshold.
   const { code } = transformSync(source, { filename: path.join(assets, output + '.jsx'), compact: false });
-  const filename = output + '.js';
-  fs.writeFileSync(path.join(assets, filename), code + '\n');
-  const scripts = [filename, 'react.production.min.js', 'react-dom.production.min.js'];
-  if (output === 'report-candidate') scripts.push('report-appearance.js');
-  const size = scripts.reduce((n, f) => n + fs.statSync(path.join(assets, f)).size, 0);
-  if (size > 2_500_000) console.warn(`${output} runtime exceeds 2.5 MB; review the generated HTML budget.`);
-  if (size > 3_000_000) throw new Error(`${output} runtime exceeds 3 MB.`);
+  fs.writeFileSync(path.join(assets, output + '.js'), code + '\n');
 }
 
 build(sources.legacy, 'report-app');

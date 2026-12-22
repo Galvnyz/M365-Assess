@@ -1,11 +1,15 @@
 {
   "legacy": [
     "report/00-D.jsx",
+    "report/00-Summary.jsx",
     "report/01-Briefing.jsx",
     "report/02-DomainRollup.jsx",
+    "report/02-Frameworks.jsx",
     "report/03-FilterBar.jsx",
+    "report/03-FindingsTable.jsx",
     "report/04-Risk.jsx",
     "report/04-EvidenceBlock.jsx",
+    "report/04-Roadmap.jsx",
     "assessor-workflow.jsx",
     "report/06-PostureRules.jsx",
     "report/06-PostureTiles.jsx",

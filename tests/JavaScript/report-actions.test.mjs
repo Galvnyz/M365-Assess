@@ -151,7 +151,7 @@ test('A04 A05 A06 — decisions keep the schema, match exact observations and ex
 });
 
 test('A07 — every legacy display key maps to a control, including finalized copies and restore all', async t => {
-  const oldKeys = ['01-Briefing','04-EvidenceBlock','05-Appendix'].flatMap(file =>
+  const oldKeys = ['01-Briefing','04-Roadmap','05-Appendix'].flatMap(file =>
     [...fs.readFileSync('src/M365-Assess/assets/report/' + file + '.jsx','utf8').matchAll(/hideKey="([^"]+)"/g)].map(m => m[1]));
   assert.equal(oldKeys.length,21);
   const saved = {copyKind:'finalized',hiddenElements:[...oldKeys,'unknown-setting']};

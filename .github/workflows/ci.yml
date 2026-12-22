@@ -148,6 +148,10 @@ jobs:
           fi
           echo "JS build check passed — report-app.js matches Babel output"
 
+      - name: Report HTML size
+        shell: bash
+        run: npm run test:size
+
       - name: Offline browser smoke
         shell: pwsh
         run: |
