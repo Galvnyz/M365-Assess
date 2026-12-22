@@ -113,9 +113,6 @@ kbd { background: var(--soft); padding: 2px 5px; border-radius: 4px; font-size: 
   border: 1px solid var(--rule); border-radius: 6px; background: var(--soft); font-size: .8125rem;
 }
 .report-meta { gap: 4px 22px; font-size: .83rem }
-.coverage-link { color: var(--warn); min-height: 30px; font-weight: 600 }
-.coverage-link::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor }
-.coverage-link:hover { text-decoration: underline; text-underline-offset: 3px }
 .quick-scan, .run-scope, .shell-warning { color: var(--warn) }
 .run-scope { font-size: inherit; font-weight: 600; text-align: start }
 .shell-warning { margin-bottom: 12px }

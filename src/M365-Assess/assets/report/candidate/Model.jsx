@@ -158,10 +158,11 @@ const ReportModel = (() => {
     const standard = names(standardSections, true), missing = names(standardSections, false);
     const assessed = [...standard, ...names(optInSections, true)];
     const total = standard.length + missing.length;
+    const optional = names(optInSections, false);
     const label = !assessed.length || !missing.length ? ''
       : 'Partial assessment · ' + (assessed.length <= 3 ? assessed.join(', ') + ' only'
         : standard.length + ' of ' + total + ' standard sections');
-    return Object.freeze({ assessed, missing, label });
+    return Object.freeze({ assessed, missing, optional, label, names: { ...standardSections, ...optInSections } });
   }
 
   function completeness(data, totals, sources, warnings) {

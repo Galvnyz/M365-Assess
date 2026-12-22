@@ -204,10 +204,6 @@ function AssessmentSnapshot({model, stats, inspect, show, navigate}) {
         <small>{reasons.join(' · ') || 'No checks in this category'}</small>
       </button>
     </div>
-    {stats.collectorGaps && <div className="brief-coverage">
-      <p><strong>Incomplete collectors</strong> · {stats.collectorGaps}</p>
-      <button className="shell-link" onClick={() => navigate('assessment',{tab:'collection'})}>View collector details <ShellIcon name="forward"/></button>
-    </div>}
   </section>;
 }
 
@@ -223,7 +219,10 @@ function Briefing({model, route, navigate, openFinding, overrides}) {
   const show = brief => navigate('briefing', {brief});
   const inspect = (title, rows) => navigate('explore', {title, ids:rows.map(r => r.instanceId)});
   if (panel === 'hunt') return <Investigation {...{hunt, openFinding, navigate}}/>;
-  if (!model.totals.total && hunt.state !== 'absent' && !panel) return <HuntBriefing {...{hunt, show, navigate}}/>;
+  if (!model.totals.total && hunt.state !== 'absent' && !panel) return <>
+    <HuntBriefing {...{hunt, show, navigate}}/>
+    <CoverageGlance {...{model, navigate}}/>
+  </>;
   if (panel === 'scores') return <BriefScores {...{model, stats, inspect, navigate, route, showCard}}/>;
   if (panel === 'areas') return <BriefAreas {...{model, inspect, showCard}}/>;
   if (panel === 'critical') return <section id="critical-exposure" className="brief-detail">
@@ -260,6 +259,8 @@ function Briefing({model, route, navigate, openFinding, overrides}) {
     </div>}
     {!showCard('briefing-verdict') && <h1>Executive briefing</h1>}
     {showCard('briefing-stats') && totals.total > 0 && <AssessmentSnapshot {...{model,stats,inspect,show,navigate}}/>}
+    {/* Limits on the evidence stay visible even when the scores are hidden. */}
+    <CoverageGlance {...{model, navigate}}/>
     {showCard('briefing-verdict') && <div className="card brief-lead">
       <div className="brief-story">
         {lead ? <div className="brief-scope">

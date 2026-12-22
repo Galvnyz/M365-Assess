@@ -2,26 +2,27 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {candidate, fixture} from './parity/candidate.mjs';
 
-test('Incomplete collectors sit beside the rates and link to the assessment coverage details', async t => {
+test('Briefing names the sections with gaps and links to the collection details', async t => {
   const data = fixture();
   data.collection.collectors.push({Collector:'Mailbox Summary',Status:'Skipped'},
     {Collector:'DLP Policies',Status:'Failed',Error:'PRIVATE-ERROR'});
   const {get,wait,button} = await candidate(t,data);
-  const note = get('.brief-snapshot .brief-coverage');
-  assert.match(note.textContent,/1 skipped \(Exchange Online\) · 1 failed \(Data loss prevention\) · 1 partial \(Identity\)/);
+  const note = get('.coverage-glance');
+  assert.match(note.textContent,/1 of 4 data sources collected in full/);
+  assert.match(note.textContent,/Partly collected/);
   assert.doesNotMatch(note.textContent,/PRIVATE-|Mailbox Summary|DLP Policies/);
   assert.match(get('.brief-strip').textContent,/50%.*40%/);
-  button('View collector details').click();
-  await wait(() => get('[aria-label="Find a collector"]'));
-  assert.match(get('main').textContent,/3 of 4 collectors incomplete/);
+  button('View collection details').click();
+  await wait(() => get('[aria-label="Find a data source"]'));
+  assert.match(get('main').textContent,/1 of 4 data sources collected in full/);
 });
 
 test('Unassessed checks alone do not suggest any collectors failed', async t => {
   const data = fixture();
   data.collection = {state:'Complete', collectors:[{Collector:'Mail Flow',Status:'Complete'}]};
   const {get} = await candidate(t,data);
-  assert.equal(get('.brief-coverage'),null);
-  assert.match(get('.coverage-link').textContent,/incomplete/);
+  assert.match(get('.coverage-glance').textContent,/Everything requested was collected · 2 checks could not be assessed/);
+  assert.doesNotMatch(get('.coverage-glance').textContent,/Partly collected|Not collected/);
 });
 
 test('B01 B02 B03 — work and scores reconcile even after accepting a risk and moving the last item', async t => {
@@ -31,7 +32,6 @@ test('B01 B02 B03 — work and scores reconcile even after accepting a risk and 
   const view = ReportBriefing.project(model);
   assert.equal(get('.brief-home h1').textContent,'Internal app grants');
   assert.equal(get('.brief-priority').textContent.includes('Admin MFA Method Strength'),false);
-  assert.match(get('.coverage-link').textContent,/incomplete/);
   assert.equal(view.selected.length,1);
   assert.equal(view.observed.length,4);
   assert.equal(view.readiness.length,5);
@@ -163,8 +163,10 @@ test('Briefing separates counts, manual reviews and coverage, and links a priori
   button('Show full plan').click();
   await wait(()=>get('.plan-board'));
   assert.equal(doc.querySelectorAll('.plan-group').length,3);
-  get('.coverage-link').click();
+  get('a[href="#assessment"]').click();
   await wait(()=>get('.assess'));
+  button('Collection').click();
+  await wait(()=>get('.coverage-detail'));
   assert.match(get('.assess').textContent,/2 unavailable checks.*1 not applicable · 3 unassessed/);
 });
 
@@ -177,21 +179,22 @@ test('A transport-only email issue cannot imply a sender authentication problem'
   assert.doesNotMatch(get('.brief-home').textContent,/SPF|DKIM|DMARC|spoofing|impersonat/i);
 });
 
-test('B01 S01 — coverage is one link to the counts, exclusions and unavailable checks', async t => {
+test('B01 S01 — the header carries no verdict and coverage leads to the counts, exclusions and unavailable checks', async t => {
   const data = fixture();
   data.reportExtras = {schemaVersion:'1.0',sources:[{sourceId:'s1',status:'Partial',availability:'Excluded'}]};
   const {get,doc,wait,button} = await candidate(t,data);
-  assert.equal(doc.querySelectorAll('.report-context .coverage-link').length,1);
-  assert.match(get('.coverage-link').textContent,/Collection incomplete/);
+  assert.doesNotMatch(get('.report-context').textContent,/incomplete/i);
+  assert.match(get('.coverage-glance').textContent,/Source notes need review/);
   assert.doesNotMatch(get('main').textContent,/stale evidence|collectors incomplete|unavailable checks/);
   assert.match(get('.brief-notice').textContent,/Signs of compromise found/);
   get('a[href="#actions"]').click();
   await wait(()=>get('.work-plan'));
   assert.doesNotMatch(get('main').textContent,/stale evidence/);
-  get('.coverage-link').click();
+  get('a[href="#briefing"]').click();
+  await wait(()=>get('.coverage-glance'));
+  get('.coverage-glance button').click();
   await wait(()=>get('.assess-note'));
-  assert.equal(get('.coverage-link'),null);
-  assert.match(get('.assess').textContent,/1 of 2 collectors incomplete/);
+  assert.match(get('.assess').textContent,/1 of 2 data sources collected in full/);
   assert.match(get('.assess').textContent,/3 unavailable checks.*1 unknown.*1 skipped.*1 not licensed/);
   assert.match(get('.assess-note').textContent,/stale evidence/);
   button('View unavailable checks').click();
@@ -202,12 +205,12 @@ test('B01 S01 — coverage is one link to the counts, exclusions and unavailable
 test('B01 S01 — coverage distinguishes complete, missing and source-only notes', async t => {
   const data = {findings:[], collection:{state:'Complete', collectors:[{Status:'Complete'}]}};
   const complete = await candidate(t,data);
-  assert.equal(complete.get('.coverage-link'),null);
+  assert.match(complete.get('.coverage-glance').textContent,/Everything requested was collected/);
   const missing = await candidate(t,{findings:[]});
-  assert.match(missing.get('.coverage-link').textContent,/Coverage unavailable/);
+  assert.match(missing.get('.coverage-glance').textContent,/Collection details were not recorded/);
   const source = await candidate(t,{...data,reportExtras:{schemaVersion:'unsupported'}});
-  assert.match(source.get('.coverage-link').textContent,/Review source notes/);
-  source.get('.coverage-link').click();
+  assert.match(source.get('.coverage-glance').textContent,/Source notes need review/);
+  source.get('.coverage-glance button').click();
   await source.wait(()=>source.get('.assess-note'));
   assert.match(source.get('.assess-note').textContent,/unsupported/);
 });

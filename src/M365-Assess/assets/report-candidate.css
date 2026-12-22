@@ -113,9 +113,6 @@ kbd { background: var(--soft); padding: 2px 5px; border-radius: 4px; font-size: 
   border: 1px solid var(--rule); border-radius: 6px; background: var(--soft); font-size: .8125rem;
 }
 .report-meta { gap: 4px 22px; font-size: .83rem }
-.coverage-link { color: var(--warn); min-height: 30px; font-weight: 600 }
-.coverage-link::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor }
-.coverage-link:hover { text-decoration: underline; text-underline-offset: 3px }
 .quick-scan, .run-scope, .shell-warning { color: var(--warn) }
 .run-scope { font-size: inherit; font-weight: 600; text-align: start }
 .shell-warning { margin-bottom: 12px }
@@ -481,12 +478,6 @@ kbd { background: var(--soft); padding: 2px 5px; border-radius: 4px; font-size: 
 .brief-snapshot .brief-strip strong { color: var(--ink); font-size: 1.6rem }
 .brief-snapshot .brief-strip span { color: var(--sub) }
 .brief-snapshot .brief-strip button:hover { background: var(--soft) }
-.brief-coverage {
-  display: flex; align-items: center; flex-wrap: wrap; gap: 4px 16px; margin-top: var(--row);
-  border-inline-start: 3px solid var(--warn); padding-inline-start: 12px; font-size: .875rem;
-}
-.brief-coverage p { flex: 1 1 min(100%, 34rem); margin: 0; line-height: 1.5; text-wrap: pretty }
-.brief-coverage strong { color: var(--warn) }
 .brief-links { gap: 4px 24px }
 .brief-detail .card { display: grid; grid-template-columns: minmax(0,1fr); gap: 7px; align-content: start; min-width: 0; justify-items: start }
 .brief-stat-grid { display: grid; gap: var(--space); grid-template-columns: repeat(auto-fit, minmax(min(15rem,100%), 1fr)) }
@@ -1049,6 +1040,41 @@ kbd { background: var(--soft); padding: 2px 5px; border-radius: 4px; font-size: 
   .ca-diff>div span:nth-child(2)::before {content:'Before'}
   .ca-diff>div span:nth-child(3)::before {content:'After'}
 }
+
+/* What was collected: compact on Briefing, itemized in Details. */
+[data-coverage=collected] { --tone: var(--good) }
+[data-coverage=partly] { --tone: var(--warn) }
+[data-coverage=missing] { --tone: var(--bad) }
+[data-coverage=unlicensed], [data-coverage=absent] { --tone: var(--muted) }
+.coverage-state { display: inline-flex; align-items: center; gap: 7px; color: var(--tone); font-weight: 600; font-size: .875rem }
+.coverage-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: start; gap: 4px 20px }
+.coverage-glance h2 { font-size: 1.1rem }
+.coverage-glance p { font-size: .875rem; margin-top: 2px }
+.coverage-glance dl { margin-top: var(--row); font-size: .875rem }
+.coverage-glance dl > div {
+  display: grid; grid-template-columns: 10.5rem minmax(0,1fr); gap: 2px 16px; padding-block: 6px; border-top: 1px solid var(--rule);
+}
+.coverage-glance dd { display: flex; flex-wrap: wrap; gap: 2px 18px; color: var(--ink) }
+.coverage-bar { display: flex; gap: 2px; height: 10px; max-width: 44rem; border-radius: 5px; overflow: hidden }
+.coverage-bar span { background: var(--tone); flex-basis: 4px }
+.coverage-legend { display: flex; flex-wrap: wrap; gap: 4px 24px; list-style: none; padding: 0; margin: 10px 0 var(--row) }
+.coverage-legend li { display: flex; align-items: center; gap: 7px }
+.coverage-detail table { width: 100%; border-collapse: collapse; margin-block: var(--row); font-size: .875rem }
+.coverage-detail :is(th, td) { text-align: start; vertical-align: top; padding: 10px 16px 10px 0; border-top: 1px solid var(--rule) }
+.coverage-detail thead th { color: var(--muted); font-weight: 600; border-top: 0 }
+.coverage-detail :is(th[scope=row], td[data-label=Result]) { width: 13rem }
+.coverage-detail td[data-label="Collected in full"] { width: 34%; color: var(--sub) }
+.coverage-detail td ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px }
+.coverage-detail td li > [data-coverage] { color: var(--tone); font-weight: 600; margin-inline-start: 6px }
+@media (max-width: 760px) {
+  .coverage-glance dl > div { grid-template-columns: minmax(0,1fr) }
+  .coverage-detail :is(table, tbody, tr, th[scope=row], td) { display: block; width: auto !important }
+  .coverage-detail thead { display: none }
+  .coverage-detail :is(th[scope=row], td) { border: 0; padding: 3px 0 }
+  .coverage-detail tr { border-top: 1px solid var(--rule); padding-block: 10px }
+  .coverage-detail td:not([data-label=Result])::before { content: attr(data-label); display: block; color: var(--muted); font-size: .8rem }
+}
+@media (forced-colors: active) { .coverage-bar span { forced-color-adjust: none } }
 
 .delivery {display:grid;gap:1rem;min-width:0}
 .delivery h2,.delivery h3,.delivery p {margin:0}
