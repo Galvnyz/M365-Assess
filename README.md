@@ -55,7 +55,7 @@ Each run saves an HTML report in its output folder. Open it in a browser. It wor
 <a href="https://galvnyz.com/tools/m365-assess/sample">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/report-briefing-dark.png">
-    <img src="docs/images/report-briefing-light.png" width="100%" alt="Contoso Briefing showing pass rates, collected sections, the top priority and a ranked list of where to start">
+    <img src="docs/images/report-briefing-light.png" width="100%" alt="Contoso Briefing showing the top priority, a ranked list of where to start, pass rates and what was collected">
   </picture>
 </a>
 
