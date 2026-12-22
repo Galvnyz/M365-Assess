@@ -208,6 +208,23 @@ Describe 'Get-PurviewRetentionConfig - Cmdlet Unavailable' {
         $check.Status | Should -Be 'Unknown'
     }
 
+    It 'blames a missing role, not the connection, and lists the same checks everywhere (#1291)' {
+        function Get-ConnectionInformation { [PSCustomObject]@{ State = 'Connected'; IsEopSession = $true } }
+        $output = @(& "$PSScriptRoot/../../src/M365-Assess/Purview/Get-PurviewRetentionConfig.ps1" 3>&1)
+        $warnings = @($output | Where-Object { $_ -is [System.Management.Automation.WarningRecord] })
+        $rows = @($output | Where-Object { $_ -isnot [System.Management.Automation.WarningRecord] })
+        $warnings.Count | Should -Be 1
+        $warnings[0].Message | Should -Match 'Purview is connected, but the signed-in identity has no role'
+        $warnings[0].Message | Should -Not -Match 'Connect-Service'
+        @($rows.Limitations | Where-Object { $_ -match 'Purview is connected' }).Count | Should -Be 5
+
+        $expected = 1..5 | ForEach-Object { "PURVIEW-RETENTION-00$_" }
+        Get-UnevaluatedCheckId -Results $rows | Should -Be $expected
+        $issue = Get-PartialCollectorIssue -Status Partial -Results $rows -Message $warnings[0].Message -Section Security -Collector 'Purview Retention'
+        $issue.ErrorMessage | Should -Be "Not evaluated: $($expected -join ', ')"
+        $issue.Action | Should -Match 'Check Purview roles'
+    }
+
     AfterAll {
         Remove-Item Function:\Update-CheckProgress -ErrorAction SilentlyContinue
     }

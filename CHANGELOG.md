@@ -170,6 +170,11 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 - **Short errors in the summary CSV and issues log (#1290).** A failed Microsoft Graph
   request was written with its response headers and IDs. Both files now show one line,
   and a 404 no longer advises installing a module. The assessment log keeps the full text.
+- **Purview checks say when a role is missing (#1291).** When Purview was connected but the
+  account or app had no role for a command, the retention, DLP, label and alert checks
+  said to connect to Purview. They now name the role to assign and ask for a connection
+  only when no session is open. The assessment log and the issues log list the same
+  checks as not evaluated.
 - **A findings PDF you can read.** Printing the findings listed every framework code
   for every check, so 111 checks took 455 pages. Open checks now print in full, by
   timing and severity, after a one-table action plan, and the rest are listed in a
