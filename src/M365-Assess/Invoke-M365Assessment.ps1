@@ -1947,7 +1947,7 @@ foreach ($sectionName in $Section) {
             foreach ($mergedIssue in @(Merge-CollectionIssue -Issue @($collectorIssues))) { $issues.Add($mergedIssue) }
 
             $collectionWarnings = @($capturedWarnings | Where-Object { Test-CollectionWarning -Message $_.Message })
-            if ($collectionWarnings.Count) { $errorMessage = ($collectionWarnings.Message -join '; ') }
+            if ($collectionWarnings.Count) { $errorMessage = @($collectionWarnings | ForEach-Object { Format-CollectionError -Message $_.Message }) -join '; ' }
 
             # #1049: checks that produced no row after a problem reported by this
             # tool's own code are recorded as not evaluated instead of vanishing
@@ -1967,7 +1967,7 @@ foreach ($sectionName in $Section) {
                 $notEvaluated = @(Get-NotEvaluatedResult -ScriptPath $scriptPath -Rows @($results) -Reason $backfillWarning.Message -Registry $global:M365AssessRegistry -CheckId $collectorCheckIds)
                 if ($notEvaluated.Count) {
                     Write-AssessmentLog -Level WARN -Message "$($notEvaluated.Count) check(s) not evaluated after a collection problem: $((@($notEvaluated.CheckId) -replace '\.\d+$', '') -join ', ')" -Section $sectionName -Collector $collector.Label
-                    if (-not $errorMessage -and $ownProblems.Count) { $errorMessage = ($ownProblems.Message -join '; ') }
+                    if (-not $errorMessage -and $ownProblems.Count) { $errorMessage = @($ownProblems | ForEach-Object { Format-CollectionError -Message $_.Message }) -join '; ' }
                     $results = @(@($results | Where-Object { $null -ne $_ }) + $notEvaluated)
                 }
             }
@@ -1994,7 +1994,7 @@ foreach ($sectionName in $Section) {
                 }
                 if ($hasPermissionWarning -or $collectionWarnings.Count -or @($notEvaluated | Where-Object { $_.Status -ne 'NotLicensed' }).Count) {
                     $status = 'Failed'
-                    $errorMessage = if ($collectionWarnings.Count) { $collectionWarnings[0].Message } elseif ($ownWarnings.Count) { $ownWarnings[0].Message } else { $errorMessage }
+                    $errorMessage = Format-CollectionError -Message $(if ($collectionWarnings.Count) { $collectionWarnings[0].Message } elseif ($ownWarnings.Count) { $ownWarnings[0].Message } else { $errorMessage })
                     Write-AssessmentLog -Level ERROR -Message "Collector returned no data after a collection error" `
                         -Section $sectionName -Collector $collector.Label -Detail $errorMessage
                 }
@@ -2029,7 +2029,7 @@ foreach ($sectionName in $Section) {
                     Section      = $sectionName
                     Collector    = $collector.Label
                     Description  = 'Insufficient permissions'
-                    ErrorMessage = $errorMessage
+                    ErrorMessage = Format-CollectionError -Message $errorMessage
                     Action       = Get-RecommendedAction -ErrorMessage $errorMessage
                 })
             }
@@ -2041,7 +2041,7 @@ foreach ($sectionName in $Section) {
                     Section      = $sectionName
                     Collector    = $collector.Label
                     Description  = 'Prerequisite not met'
-                    ErrorMessage = $errorMessage
+                    ErrorMessage = Format-CollectionError -Message $errorMessage
                     Action       = Get-RecommendedAction -ErrorMessage $errorMessage
                 })
             }
@@ -2053,10 +2053,12 @@ foreach ($sectionName in $Section) {
                     Section      = $sectionName
                     Collector    = $collector.Label
                     Description  = 'Collector error'
-                    ErrorMessage = $errorMessage
+                    ErrorMessage = Format-CollectionError -Message $errorMessage
                     Action       = Get-RecommendedAction -ErrorMessage $errorMessage
                 })
             }
+            # The log above keeps the full error; the summary and console get one line.
+            $errorMessage = Format-CollectionError -Message $errorMessage
         }
 
         if ($status -in @('Failed', 'Skipped') -and $itemCount -eq 0 -and $errorMessage) {

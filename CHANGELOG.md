@@ -176,6 +176,17 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 - **Audit log reads no longer stop early or count an event twice.** The compromise check
   for switched-off auditing trusted the total Microsoft reports, which can be far too
   low, and could miss events. It now reads to the end of the log.
+- **Partner groups no longer make admin results incomplete (#1290).** When a partner
+  manages the tenant through GDAP, a group in the partner's tenant can hold directory
+  roles, and its members can't be read. One such group used to mark **CA User
+  Assignments** partial, leave every account's admin status unverified and turn the
+  Global Administrator, admin separation and Tier-0/1 checks into Unknown. Those checks
+  now evaluate the accounts in the tenant and say which partner group was not checked.
+  The Global Administrator count and admin MFA report Review instead of Pass, because
+  the partner's members can't be counted. **Conditional Access → By user** names the group.
+- **Short errors in the summary CSV and issues log (#1290).** A failed Microsoft Graph
+  request was written with its response headers and IDs. Both files now show one line,
+  and a 404 no longer advises installing a module. The assessment log keeps the full text.
 - **A findings PDF you can read.** Printing the findings listed every framework code
   for every check, so 111 checks took 455 pages. Open checks now print in full, by
   timing and severity, after a one-table action plan, and the rest are listed in a

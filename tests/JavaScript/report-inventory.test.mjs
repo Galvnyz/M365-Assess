@@ -189,7 +189,8 @@ test('I07 · outside activity says what was read and never shows an unread activ
     row({RecordType:'FileAccess', Activity:'Files opened or downloaded by outsiders', OutsideParty:'pat@partner.example', Item:'https://x.example/sites/a',
       Events:'3', Opened:'0', Downloaded:'3', Files:'2', LastSeen:'2026-01-10T00:00:00Z', State:'Recorded', Days:'30'})];
   const data = structuredClone(fixture([table('s11', '11d-Outside-Activity.csv', headers, rows)]).data);
-  data.indicators = [{checkId:'IOC-INBOXRULE-001.1', status:'Fail', severity:'high', setting:'Inbox rules forwarding to external domains', section:'Compromise', current:'1'}];
+  data.indicators = [{checkId:'IOC-INBOXRULE-001.1', status:'Fail', severity:'high', setting:'Inbox rules forwarding to external domains', section:'Compromise', current:'1',
+    evidence:{raw:JSON.stringify({total:1, events:[{Time:'', Actor:'ana@example.test', Target:'Rule', Detail:'Exchange delivered 26 message(s) there'}]})}}];
   const {doc, get, wait, button} = await candidate(t, data, '#inventory');
   const tab = [...doc.querySelectorAll('.assess-tabs button')].find(b => /Outside activity/.test(b.textContent));
   assert.equal(tab.querySelector('.inv-count').textContent, '1');
@@ -206,6 +207,6 @@ test('I07 · outside activity says what was read and never shows an unread activ
   assert.match(get('.inv-coverage').textContent, /Partly read, last 180 days\. Read in full from 2025-12-01\..*Access denied\./);
   // The compromise check knows the inbox rules this list cannot.
   button('See each rule').click();
-  await wait(() => get('.ex-drawer'));
-  assert.match(get('.ex-drawer').textContent, /Inbox rules forwarding to external domains/);
+  await wait(() => get('.hunt-table'));
+  assert.match(get('.hunt-table').textContent, /ana@example\.test.*Exchange delivered 26 message/);
 });

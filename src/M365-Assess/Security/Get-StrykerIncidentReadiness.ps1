@@ -678,7 +678,10 @@ try {
             $roleGroups = Invoke-MgGraphRequest -Method GET -Uri "/v1.0/directoryRoles/$($role.Id)/members/microsoft.graph.group?`$select=id" -ErrorAction Stop
             foreach ($g in @($roleGroups['value'])) {
                 if (-not $g -or -not $g['id']) { continue }
-                $groupUsers = Invoke-MgGraphRequest -Method GET -Uri "/v1.0/groups/$($g['id'])/transitiveMembers/microsoft.graph.user?`$select=id,displayName,userPrincipalName" -ErrorAction Stop
+                # A partner's group is in another tenant and answers 404; the others still count (#1290).
+                $groupUsers = $null
+                try { $groupUsers = Invoke-MgGraphRequest -Method GET -Uri "/v1.0/groups/$($g['id'])/transitiveMembers/microsoft.graph.user?`$select=id,displayName,userPrincipalName" -ErrorAction Stop }
+                catch { Write-Verbose "Could not expand a Global Administrator group: $($_.Exception.Message)" }
                 foreach ($u in @($groupUsers['value'])) {
                     if ($u) { $nameCandidates.Add([PSCustomObject]@{ Id = $u['id']; DisplayName = $u['displayName']; UserPrincipalName = $u['userPrincipalName'] }) }
                 }
