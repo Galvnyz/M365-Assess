@@ -239,6 +239,7 @@ function AssessmentCollection({model, navigate, route}) {
     [c.Collector,c.Section,c.Status,c.Error,file?.fileName].join(' ').toLowerCase().includes(query.toLowerCase()));
   const size = 15;
   const page = Math.min(route.page || 0, Math.max(0, Math.ceil(rows.length / size) - 1));
+  const shown = usePrintPage(page,size);
   const unavailable = model.findings.filter(row => ['Unknown','Skipped','NotLicensed'].includes(row.status));
   const reasons = ReportModel.unassessedReasons(model.totals, ['NotCollected','Unknown','Skipped','NotLicensed']);
   function exportStatus() {
@@ -272,7 +273,7 @@ function AssessmentCollection({model, navigate, route}) {
       </div>
       <p className="muted" aria-live="polite">{rows.length} of {list.length} data sources · Incomplete results first</p>
       <div className="card assess-list">
-        {rows.slice(page * size, (page + 1) * size).map(({c,file,rows,i,incomplete}) => <details key={i}>
+        {rows.slice(shown.page * shown.size, (shown.page + 1) * shown.size).map(({c,file,rows,i,incomplete}) => <details key={i}>
           <summary><span>{c.Collector || 'Unnamed collector'}<small>{c.Section} · {ReportAssessment.count(c.Items ?? 'Unknown','record')}</small></span>
             <span className="assess-status" data-gap={incomplete}>{c.Status || 'Unspecified'}</span></summary>
           {incomplete && <CollectorMessage collector={c}/>}
@@ -344,7 +345,8 @@ function AssessmentTable({model, route, navigate, openFinding, copyText, src}) {
   const [mounted, setMounted] = React.useState(sourceBatch);
   React.useEffect(() => setMounted(sourceBatch), [results]);
   const target = ordinal ? results.findIndex(r => r.ordinal === ordinal) : -1;
-  const count = Math.min(results.length, Math.max(mounted, target + 1));
+  const printing = usePrinting();
+  const count = Math.min(results.length, Math.max(mounted, target + 1, printing ? printRows : 0));
   const more = () => setMounted(Math.min(results.length, count + sourceBatch));
   const region = React.useRef(null), sentinel = React.useRef(null);
   React.useEffect(() => {
@@ -430,6 +432,7 @@ function AssessmentTable({model, route, navigate, openFinding, copyText, src}) {
         {count < results.length && <button className="shell-link assess-more" ref={sentinel} onClick={more}>
           Showing {count} of {results.length} · Load more records</button>}
       </TableWrap>
+      <PrintLimit total={results.length}/>
     </>}
   </>;
 }

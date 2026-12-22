@@ -54,7 +54,6 @@
 .spo-saved {margin-block:10px;overflow-wrap:anywhere}
 .spo-saved button {text-align:start;white-space:normal}
 @media print {
-  .spo-saved {display:none}
   .spo-page .spo-list,.spo-page .spo-filters,.spo-page .spo-counts,.spo-page form {display:none}
   .spo-page .spo-layout {display:block}
   .spo-page .spo-pilot,.spo-page .spo-reach,.spo-page .spo-owners {display:none}

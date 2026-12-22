@@ -6,7 +6,8 @@ function TenantInventory({title, rows, columns, note}) {
   const [size, setSize] = React.useState(inventorySizes[0]);
   const keys = Object.keys(columns);
   const results = rows.filter(row => keys.some(k => ReportAssessment.text(row[k]).toLowerCase().includes(query.toLowerCase())));
-  const shown = size ? results.slice(page * size, (page + 1) * size) : results;
+  const at = usePrintPage(page,size);
+  const shown = at.size ? results.slice(at.page * at.size, (at.page + 1) * at.size) : results;
   return <details className="card assess-inventory">
     <summary>{title} · {rows.length || 'Unavailable'}</summary>
     {note && <p>{note}</p>}
@@ -22,6 +23,7 @@ function TenantInventory({title, rows, columns, note}) {
           </tr>)}</tbody>
         </table>
       </TableWrap>
+      <PrintLimit total={results.length}/>
       <AssessmentPager page={page} size={size} length={results.length} onPage={setPage}
         sizes={inventorySizes} onSize={n => {setPage(0); setSize(n);}}/>
     </>}

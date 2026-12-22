@@ -344,6 +344,7 @@ function ComplianceTable({scope, navigate, page, update}) {
   const perPage = 24;
   const total = Math.ceil(scope.buckets.length / perPage);
   const index = Math.max(0, Math.min(total - 1, page || 0));
+  const shown = usePrintPage(index,perPage);
   const {def, mode} = scope;
   if (!scope.buckets.length) return <p className="card" role="status">
     {scope.query || scope.selected.length ? 'No mappings match the current filters.' : 'No checks map to this framework in the report.'}
@@ -351,7 +352,7 @@ function ComplianceTable({scope, navigate, page, update}) {
   return <>
     <div className="card cmp-list">
       <ComplianceHead name={mode === 'controls' ? 'Control' : 'Family'}/>
-      {scope.buckets.slice(index * perPage, (index + 1) * perPage).map(({key, label, rows, stats}) => {
+      {scope.buckets.slice(shown.page * shown.size, (shown.page + 1) * shown.size).map(({key, label, rows, stats}) => {
         // A bare section number under a name reads like a count, so say what it is.
         const code = mode === 'controls' ? '' : ReportCompliance.familyCode(def, key);
         const name = code && key === label ? code : label;
@@ -364,7 +365,8 @@ function ComplianceTable({scope, navigate, page, update}) {
         return <ComplianceRow key={key} {...{name, heading, note, stats, browse}} open={() => browse()}/>;
       })}
     </div>
-    {total > 1 && <div className="cmp-row">
+    <PrintLimit total={scope.buckets.length}/>
+    {total > 1 && <div className="cmp-row cmp-pager">
       <button className="btn" disabled={!index} onClick={() => update({page: index - 1})}>Previous</button>
       <span aria-live="polite">Page {index + 1} of {total}</span>
       <button className="btn" disabled={index === total - 1} onClick={() => update({page: index + 1})}>Next</button>

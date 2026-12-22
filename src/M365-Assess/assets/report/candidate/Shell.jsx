@@ -61,6 +61,64 @@ function ShellIcon({name, size = 18}) {
   </svg>;
 }
 
+// A list shows one page at a time on screen, but paper has no Next button. Past this
+// many rows an export is the better record, and laying them out would stall the browser.
+const printRows = 1000;
+// Rows that appear while a list completes itself for printing start out complete too.
+let printStarted = false;
+window.addEventListener('beforeprint', () => { printStarted = true; }, true);
+window.addEventListener('afterprint', () => { printStarted = false; }, true);
+function usePrinting() {
+  const [printing, setPrinting] = useState(printStarted);
+  useLayoutEffect(() => {
+    // The browser takes its copy of the page as soon as beforeprint returns.
+    const start = () => ReactDOM.flushSync(() => setPrinting(true));
+    const end = () => setPrinting(false);
+    // Capture, so that every list is complete before the page opens its closed sections.
+    window.addEventListener('beforeprint', start, true);
+    window.addEventListener('afterprint', end, true);
+    return () => {
+      window.removeEventListener('beforeprint', start, true);
+      window.removeEventListener('afterprint', end, true);
+    };
+  }, []);
+  return printing;
+}
+// The page and size to show: what the reader chose, or everything when printing. A size of 0 is All.
+function usePrintPage(page, size) {
+  return usePrinting() && size ? {page:0, size:printRows} : {page, size};
+}
+function PrintLimit({total}) {
+  return usePrinting() && total > printRows ? <p className="print-limit">This print has the first {printRows.toLocaleString()} of {total.toLocaleString()} rows. Export the list for the rest.</p> : null;
+}
+
+// Settings and menus stay closed on paper. Everything else a reader could open is opened.
+const screenOnly = '.ex-config, .ex-filterbar *, .assess-columns, .inv-columns, .plan-visibility, .spo-saved, [open]';
+function usePrintLayout(model) {
+  useLayoutEffect(() => {
+    let opened = [];
+    const start = () => {
+      opened = [...document.querySelectorAll('main details')].filter(el => !el.matches(screenOnly));
+      for (const el of opened) el.open = true;
+    };
+    const end = () => {
+      for (const el of opened) el.open = false;
+      opened = [];
+    };
+    const style = document.createElement('style');
+    style.dataset.transient = 'true';
+    style.textContent = printMargins(model);
+    document.head.append(style);
+    window.addEventListener('beforeprint', start);
+    window.addEventListener('afterprint', end);
+    return () => {
+      style.remove();
+      window.removeEventListener('beforeprint', start);
+      window.removeEventListener('afterprint', end);
+    };
+  }, [model]);
+}
+
 // Column headers stick to the top of the window while the page scrolls. A wrapper that scrolls
 // sideways would trap its header, so only a table too wide for the page gets a scroll area of
 // its own (data-wide). That header moves down by whatever part of the area is above the window.

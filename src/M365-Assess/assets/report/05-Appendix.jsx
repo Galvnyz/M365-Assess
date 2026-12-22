@@ -363,6 +363,19 @@ function App() {
     [editMode, hiddenElements]
   );
 
+  // Dark theme colours outrank the print stylesheet and left dark headings on a dark page.
+  useEffect(() => {
+    const root = document.documentElement;
+    const light = () => { root.dataset.mode = 'light'; };
+    const restore = () => { root.dataset.mode = mode; };
+    window.addEventListener('beforeprint', light);
+    window.addEventListener('afterprint', restore);
+    return () => {
+      window.removeEventListener('beforeprint', light);
+      window.removeEventListener('afterprint', restore);
+    };
+  }, [mode]);
+
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
     document.documentElement.dataset.mode = mode;

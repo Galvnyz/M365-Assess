@@ -328,6 +328,12 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
   accounts. The separate admin account check also looked for one mailbox plan only and
   passed administrators with an Exchange Online Plan 1 or Kiosk mailbox, which includes
   Microsoft 365 Business Premium. Expect new failures where those accounts exist.
+- **Printing a report page gives a complete PDF.** Printing from the browser left out
+  finding and inventory names, stopped at the 25 rows on screen and kept closed sections
+  closed. Every matching row now prints (up to 1,000), sections open, column headers
+  repeat, and filters and buttons stay off the paper. Each sheet has the company,
+  assessment date, tool version and page number; the executive summary still leaves the
+  company out. The Legacy report no longer prints dark text on a dark page.
 
 ## [3.1.0] - 2026-12-18
 

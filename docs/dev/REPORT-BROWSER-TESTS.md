@@ -8,11 +8,20 @@ npm run build
 npx playwright install --only-shell chromium firefox webkit
 npm run test:browser
 npm run test:browser -- --browser chromium --trials 20
+npm run test:print
 ```
 
 Use `--candidate` on a checkout with the P2 candidate template and build. Use `--strict` to fail on horizontal overflow or WCAG A and AA findings. The initial legacy baseline reports those measurements for comparison. Any engine error, unexpected resource request, failed keyboard search or failure to display the matching detail fails the run even without strict mode.
 
 Each trial creates a fresh offline context with storage blocked, clipboard unavailable, dark system colors and reduced motion. Cold opens use a new context in the running browser. Warm opens navigate to the same file a second time. The first trial also checks widths 320, 390, 640 and 1280, print and forced-color visibility, and the axe rules. With `--candidate`, it navigates all six views by keyboard and repeats the width checks and desktop accessibility scan in blue dark mode. It invokes Copy ticket with clipboard access denied, checks focus in the manual copy dialog, inspects the grant comparison, edits a plan, reopens a working copy and checks the finalized copy and aggregate brief. Reported search and details times include Playwright dispatch and DOM visibility checks. Generation timing covers the entire PowerShell fixture batch. Compare p95 across repeated runs on the same machine and use the same browser and trial count.
+
+## Printed pages
+
+`npm run test:print` builds the report from `docs/sample-report`, prints every page to PDF in Chromium and reads the text back with pdf.js. It fails when a sheet is blank, lacks its header or page number, or has text past the paper's edge; when a finding's name is missing from the Findings page; when column headers don't repeat; or when a page doesn't return to its screen layout. It also prints the findings and executive summary documents from Export, and the Legacy report from the dark theme.
+
+pdf.js cannot read digits set in the desktop version of the Inter font. If the check reports a missing date or page number on a computer where Inter is installed, run it without that font.
+
+When you add a list or a closed section to the report, use `usePrintPage` for paged lists and `<details>` for sections, so that both print in full. Give a button `data-print` if its text must stay on paper.
 
 ## Baseline observations
 

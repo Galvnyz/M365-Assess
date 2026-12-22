@@ -652,7 +652,9 @@ function BriefSection({title, note, children}) {
 // One exposure inside the priority it belongs to: who is affected and the facts behind it.
 function BriefExposure({item, named, openFinding, navigate}) {
   const shown = 8;
-  const [all, setAll] = useState(false);
+  const [opened, setAll] = useState(false);
+  const printing = usePrinting();
+  const all = opened || printing;
   const {who, clear} = item;
   const view = ({tab, ...focus}) => navigate('inventory', {tab, focus});
   const target = step => step.findingId ? ['Open finding', () => openFinding(step.findingId, 'finding', [step.findingId])]
@@ -665,7 +667,7 @@ function BriefExposure({item, named, openFinding, navigate}) {
         {records ? <button className="shell-link" onClick={() => view(records)}><span className="sr">View record for </span>{name}</button> : <span>{name}</span>}
         {reasons.length ? <span>{reasons.join(' · ')}</span> : <span className="muted">{clear}</span>}
       </li>)}</ul>
-      {who.length > shown && <button className="shell-link" aria-expanded={all} onClick={() => setAll(!all)}>
+      {who.length > shown && <button className="shell-link" aria-expanded={all} onClick={() => setAll(!opened)}>
         {all ? 'Show fewer' : 'Show ' + (who.length - shown) + ' more'}</button>}
     </BriefSection>}
     <BriefSection title="How we know" note={item.certainty === 'Proven' ? 'Proven by this run' : 'Likely, some data is missing'}>

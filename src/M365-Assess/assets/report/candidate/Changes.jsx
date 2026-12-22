@@ -192,6 +192,7 @@ function ChangesPage({model, route, navigate, openFinding}) {
   const ids = [...new Set(rows.map(entry => entry.row?.instanceId).filter(Boolean))];
   const pages = Math.ceil(rows.length / 25);
   const page = Math.max(0, Math.min(pages - 1, route.changePage || 0));
+  const shown = usePrintPage(page,25);
   function update(state) {
     navigate('changes', {...route, changePage: 0, ...state}, true);
   }
@@ -224,7 +225,7 @@ function ChangesPage({model, route, navigate, openFinding}) {
           {(route.changeQuery || route.changeType) && <button className="shell-link"
             onClick={() => update({changeQuery:'', changeType:''})}>Clear filters</button>}
         </div>
-        {rows.slice(page * 25, (page + 1) * 25).map(entry => {
+        {rows.slice(shown.page * shown.size, (shown.page + 1) * shown.size).map(entry => {
           const {change, row, i} = entry;
           return <details className="change-item" key={i}>
             <summary>
@@ -241,7 +242,8 @@ function ChangesPage({model, route, navigate, openFinding}) {
             </button>}
           </details>;
         })}
-        {pages > 1 && <div className="flex">
+        <PrintLimit total={rows.length}/>
+        {pages > 1 && <div className="flex change-pager">
           <button className="btn" disabled={!page} onClick={() => update({changePage:page - 1})}>Previous</button>
           {page + 1} of {pages}
           <button className="btn" disabled={page + 1 >= pages} onClick={() => update({changePage:page + 1})}>Next</button>

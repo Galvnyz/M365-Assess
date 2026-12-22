@@ -9,7 +9,7 @@ const fixture = spawnSync('pwsh', ['-NoProfile', '-File', 'tests/JavaScript/pari
 assert.equal(fixture.status, 0, fixture.stderr || String(fixture.error));
 const data = JSON.parse(fixture.stdout);
 const assets = 'src/M365-Assess/assets/';
-const source = 'const appearance = {defaults:{mode:"dark",density:"comfort"}};\n' + ['Model', 'Delivery', 'Compliance'].map(name => fs.readFileSync(assets + 'report/candidate/' + name + '.jsx', 'utf8')).join('\n');
+const source = 'const appearance = {defaults:{mode:"dark",density:"comfort"}}, PrintLimit = () => null, usePrintPage = (page,size) => ({page,size});\n' + ['Model', 'Delivery', 'Compliance'].map(name => fs.readFileSync(assets + 'report/candidate/' + name + '.jsx', 'utf8')).join('\n');
 const runtime = transformSync(source, {filename: 'Compliance.jsx'}).code;
 const {ReportModel, ReportCompliance: cmp} = new Function(
   'const reportViews = {}; \n' + runtime + '\nreturn {ReportModel, ReportCompliance};'
