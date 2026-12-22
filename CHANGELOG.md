@@ -6,6 +6,11 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ### Added
 
+- **See what missing licenses do to the pass rate.** When some checks need a license
+  the tenant lacks, **Scope and scores** now also shows a pass rate that counts them
+  as not passed, and how many points it is below the observed rate. The headline
+  rate is unchanged.
+
 - **A clearer Export window.** Each row now says what the file is for, what private
   details it contains and which formats it comes in. The executive summary and the
   findings can be saved as a PDF, unsaved changes are flagged, and the window names
