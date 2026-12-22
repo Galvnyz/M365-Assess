@@ -117,6 +117,10 @@
     Optional allowlist of up to 50 drive IDs in the selected sites.
 .PARAMETER SharePointIncludeFiles
     Include file permission metadata in targeted reads. Never downloads content.
+.PARAMETER SharePointSkipInherited
+    Read permissions only for libraries and for folders and files that have their own.
+    Items that inherit are listed and counted, not read one by one. Much faster in
+    large libraries. Off by default. Results compare only with runs that also use it.
 .PARAMETER SharePointMaxItems
     Limit targeted reads to 500 items by default, per batch for automatic scans.
 .PARAMETER SharePointMaxRequests
@@ -572,6 +576,8 @@ param(
 
     [switch]$SharePointIncludeFiles,
 
+    [switch]$SharePointSkipInherited,
+
     [ValidateRange(1,20000)]
     [int]$SharePointMaxItems = 500,
 
@@ -920,7 +926,7 @@ if ($SharePointSiteUrl) {
     foreach ($url in $SharePointSiteUrl) { $null = ConvertTo-ReviewSiteAddress -Value $url }
 }
 $targetedReview = $discoverSelection -or $explicitCount
-if (($SharePointReadSitePolicy -or $SharePointLibraryId -or $SharePointIncludeFiles) -and !$targetedReview) {
+if (($SharePointReadSitePolicy -or $SharePointLibraryId -or $SharePointIncludeFiles -or $SharePointSkipInherited) -and !$targetedReview) {
     throw 'Select sites with -SharePointInspectAll, -SharePointInspectSites, -SharePointSelectSites, -SharePointSiteUrl or -SharePointSiteId for policy, library or file inspection.'
 }
 if ($discoverSelection -or $SharePointReportPath -or ($SharePointResolveAccess -and !$targetedReview)) { $SharePointReview = $true }
@@ -972,7 +978,7 @@ if ($reviewEnabled) {
         if ($discoverSelection) {
             Write-Host 'If usage reports provide no site identities, delegated discovery will try Graph site search. Search results cover only sites visible to the caller.'
         }
-        Write-Host "SharePoint review: $selection, up to $SharePointMaxItems items, $SharePointMaxRequests requests or $SharePointMaxSeconds seconds. File metadata: $([bool]$SharePointIncludeFiles). No file contents."
+        Write-Host "SharePoint review: $selection, up to $SharePointMaxItems items, $SharePointMaxRequests requests or $SharePointMaxSeconds seconds. File metadata: $([bool]$SharePointIncludeFiles). Skip inherited items: $([bool]$SharePointSkipInherited). No file contents."
     }
     if ($SharePointReportPath) { Write-Host 'Reading local SharePoint reports. Only normalized evidence enters the assessment.' }
     Write-Host 'Site and permission records are private. Review SharePoint > Coverage for scope and limitations.'
@@ -1440,6 +1446,7 @@ $getReviewParams = {
         BaselineRoot = if ($automaticReview -and $AutoBaseline) { Join-Path $OutputFolder 'Baselines' }
         LibraryId = $SharePointLibraryId
         IncludeFiles = [bool]$SharePointIncludeFiles
+        SkipInherited = [bool]$SharePointSkipInherited
         ResolveAccess = [bool]$SharePointResolveAccess
         ReadSitePolicy = [bool]$SharePointReadSitePolicy
         MaxItems = $SharePointMaxItems

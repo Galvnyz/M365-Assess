@@ -53,6 +53,7 @@ function Invoke-SharePointReview {
         [string]$BaselineRoot,
         [string[]]$LibraryId,
         [switch]$IncludeFiles,
+        [switch]$SkipInherited,
         [switch]$ResolveAccess,
         [switch]$ReadSitePolicy,
         [int]$MaxItems = 500,
@@ -108,6 +109,7 @@ function Invoke-SharePointReview {
             MaxRequests = $MaxRequests
             MaxSeconds = $MaxSeconds
             IncludeFiles = [bool]$IncludeFiles
+            SkipInherited = [bool]$SkipInherited
             AccessContext = $Context
         }
         if ($Ids) {

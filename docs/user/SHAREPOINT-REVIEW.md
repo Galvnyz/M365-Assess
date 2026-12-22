@@ -20,6 +20,9 @@ Invoke-M365Assessment @run -SharePointSelectSites -SharePointResolveAccess -Auto
 # Inspect every eligible site in priority order, with up to 25 sites per batch
 Invoke-M365Assessment @run -SharePointInspectAll -SharePointResolveAccess -AutoBaseline
 
+# Read only libraries, folders and files that have their own permissions
+Invoke-M365Assessment @run -SharePointInspectAll -SharePointIncludeFiles -SharePointSkipInherited
+
 # Inspect the first 50 sites in smaller batches
 Invoke-M365Assessment @run -SharePointInspectSites 50 -SharePointBatchSize 10 -AutoBaseline
 
@@ -56,6 +59,12 @@ Invoke-M365Assessment @run -SharePointSiteUrl $sites
 - **Known sites** can be selected by URL with `-SharePointSiteUrl`. Supply the full HTTPS address of a SharePoint site or subsite, including the tenant root. A trailing slash is optional. For a page such as `https://contoso.sharepoint.com/sites/Finance/SitePages/Home.aspx`, use `https://contoso.sharepoint.com/sites/Finance`. Omit credentials, query strings and fragments. Sharing links and file or folder URLs are unsupported. The assessment [resolves each site through Microsoft Graph](https://learn.microsoft.com/en-us/graph/api/site-get?view=graph-rest-1.0) and uses its stable ID for comparisons. If a lookup fails, check **Coverage** and confirm the current address and read access.
 - **Existing scripts** can keep using `-SharePointSiteId` with a quoted composite Graph ID in the form `'hostname,site-collection-guid,web-guid'`. You can specify up to 25 URLs and IDs combined.
 - **Selected libraries** use `Sites.Read.All`. Use `-SharePointLibraryId` to limit the review to specific drives (up to 50 IDs). Add `-SharePointIncludeFiles` to inspect file permissions alongside roots and folders. No file content is downloaded. The default limits are 500 items, 1,000 requests and 120 seconds per automatic batch or across one manual selection. Adjust `-SharePointMaxItems`, `-SharePointMaxRequests` and `-SharePointMaxSeconds` or select fewer libraries if collection stops early. [Graph limits permission visibility](https://learn.microsoft.com/en-us/graph/api/driveitem-list-permissions?view=graph-rest-1.0) for callers who do not own an item. A targeted read cannot establish that all access paths have been found.
+
+## Skip items that inherit
+
+Most folders and files have no permissions of their own. By default the review still reads each one. `-SharePointSkipInherited` lists each library once and reads permissions only for the library itself and for items that Microsoft Graph [marks as having their own](https://learn.microsoft.com/en-us/graph/api/driveitem-delta?view=graph-rest-1.0#scanning-permissions-hierarchies). The other items are counted as skipped in **Coverage** with the reason **InheritedItemsNotRead**. Their access follows the nearest folder or library that is listed.
+
+The listing doesn't count toward `-SharePointMaxItems`. The request and time limits still apply. If Graph doesn't mark the items in a library, the review reads every item as usual. A run with this option compares only with earlier runs that used it too.
 
 ## Scan every eligible site
 
