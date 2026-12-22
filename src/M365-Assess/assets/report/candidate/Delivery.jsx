@@ -44,7 +44,7 @@ const ReportDelivery = (() => {
       collection.state === 'Incomplete' ? 'Collection was incomplete. Scores reflect only the available evidence.' :
         'Collection coverage could not be confirmed. Verify which services were assessed.';
     const urgent = model.open.filter(row => row.severity === 'critical').length;
-    const {hunt, priorities, collectorGaps} = ReportBriefing.project(model);
+    const {hunt, priorities, more, collectorGaps} = ReportBriefing.project(model);
     const indicators = hunt.hits.length;
     const topics = priorities.map(group => {
       const topic = BriefPriorities.publicTopic(group);
@@ -53,6 +53,8 @@ const ReportDelivery = (() => {
       return '<li><b>' + topic[0] + '</b> · ' + (group.rows.length ? briefCheckCount(group.rows.length) : briefExposureCount(group.exposures.length)) + (timing && ' · ' + timing) +
         '<br>' + topic[1] + '</li>';
     }).join('');
+    // Topics that ranked below the list, by fixed category name only.
+    const also = more.map(group => BriefPriorities.publicTopic(group)?.[0]).filter(Boolean).join(', ');
     const {counts, lanes} = totals;
     const open = BriefPriorities.breakdown(model.open);
     const coverage = [
@@ -87,6 +89,7 @@ const ReportDelivery = (() => {
       (open ? '<br>' + open : '') + '</p><p>' +
       'Now ' + lanes.now + ' · Next ' + lanes.soon + ' · Later ' + lanes.later + '</p>' +
       (topics ? '<h2>Where to start</h2><ul>' + topics + '</ul>' : '') +
+      (also ? '<p><b>Also found</b> · ' + also + '</p>' : '') +
       (hunt.state !== 'absent' ? '<h2>Compromise indicators</h2><p>' + (hunt.state === 'inconclusive' ? 'Investigation results were inconclusive. Check collection coverage.' :
         indicators + ' flagged results in ' + model.indicators.length + ' indicator checks. These are potential signs, not proof of compromise. Review collection limits in the full assessment.') + '</p>' : '') +
       (hunt.state === 'absent' ? '<p>No compromise investigation results were included.</p>' : '') +

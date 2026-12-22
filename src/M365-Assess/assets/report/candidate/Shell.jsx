@@ -38,6 +38,14 @@ const iconPaths = {
   devices: 'M12 17H3V4h17v4M9 17v3m-3 0h6m3-9h7v10h-7z',
   sync: 'M3 10a9 9 0 0 1 16-4l2 3m0-6v6h-6m6 5a9 9 0 0 1-16 4l-2-3m0 6v-6h6',
   minus: 'M5 12h14',
+  key: 'M12 15.5a4.5 4.5 0 1 1-9 0 4.5 4.5 0 0 1 9 0M10.7 12.3 20 3m-4 4 3 3',
+  apps: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM17 14v6m-3-3h6',
+  mail: 'M3 5h18v14H3zM3 7l9 6 9-6',
+  globe: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M2 12h20M12 2q8 10 0 20-8-10 0-20',
+  records: 'M9 4H5v17h14V4h-4M9 2.5h6v4H9zM8.5 11h7m-7 4h7',
+  folder: 'M3 5h6l2 3h10v11H3z',
+  chart: 'M4 3v17h17M8.5 16v-4m4.5 4V7m4.5 9v-6',
+  cloud: 'M7 19a5 5 0 0 1-.5-10 6 6 0 0 1 11.3 1.5A4.3 4.3 0 0 1 17.5 19z',
 };
 
 function ShellIcon({name, size = 18}) {
