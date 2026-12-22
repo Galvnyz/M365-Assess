@@ -177,7 +177,7 @@ Issue D2 #786 layers additional scoring views on top of the base statuses:
 
 - **Security Risk Score** — uses raw statuses (`Pass`/`Fail`/`Warning`)
 - **Compliance Readiness Score** — per-framework, treats `NotLicensed` as "not assessable" rather than "missing"
-- **License-Adjusted Score** — explicitly excludes `NotLicensed` rows
+- **Pass rate with unlicensed checks** — counts `NotLicensed` rows as not passed, so the gap to the headline shows what licensing holds back (see [SCORING.md](../user/SCORING.md))
 - **Requires Licensing bucket** — surfaces all `NotLicensed` checks as upgrade candidates
 
 The base status taxonomy is the input to those views; nothing in this doc changes when D2 ships.

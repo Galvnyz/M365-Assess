@@ -65,6 +65,33 @@ test('B01 B02 B03 — work and scores reconcile even after accepting a risk and 
   assert.equal(model.totals.readiness.percent,40);
 });
 
+test('Scope and scores shows what missing licenses hold back, only when some checks are unlicensed', async t => {
+  const rates = async data => {
+    const {get,doc,wait,button} = await candidate(t,data);
+    button('Scope and scores').click();
+    await wait(() => get('#scoring'));
+    return {text:get('#scoring').textContent, wait, get,
+      cards:[...doc.querySelectorAll('#scoring > .brief-stat-grid .card')]};
+  };
+  const data = fixture();
+  data.findings.push({...data.findings.find(row => row.status === 'NotLicensed'), checkId:'TEAMS-EXTRA-001.1', setting:'Second unlicensed check'});
+  const view = await rates(data);
+  const card = label => view.cards.find(node => node.querySelector('span').textContent === label);
+  assert.equal(card('Observed pass rate').querySelector('strong').textContent,'50%');
+  assert.equal(card('Pass rate with unlicensed checks').querySelector('strong').textContent,'33%');
+  assert.match(card('Pass rate with unlicensed checks').textContent,/2 of 6\..*17 points below the observed rate/);
+  assert.match(view.text,/All three rates use the same passing checks/);
+  card('Pass rate with unlicensed checks').click();
+  await view.wait(() => /Pass rate with unlicensed checks/.test(view.get('main h1')?.textContent));
+  assert.match(view.get('main').textContent,/Second unlicensed check/);
+
+  const licensed = fixture();
+  licensed.findings = licensed.findings.filter(row => row.status !== 'NotLicensed');
+  const without = await rates(licensed);
+  assert.doesNotMatch(without.text,/Pass rate with unlicensed checks|below the observed rate/);
+  assert.match(without.text,/Both rates use the same passing checks/);
+});
+
 test('B01 — priority and chart expand the exact checks counted in the featured lane without leaving Briefing', async t => {
   const data = fixture();
   data.assessmentDecisions = null;
@@ -320,7 +347,7 @@ test('B02 B03 B04 — custom framework order, zero peer average and secure score
   assert.match(get('main').textContent,/Peer average 0%/);
   assert.match(get('main').textContent,/Customer-earned 0/);
   assert.ok(get('polyline'));
-  assert.equal(doc.querySelectorAll('.brief-stat-grid button').length,5);
+  assert.equal(doc.querySelectorAll('.brief-stat-grid button').length,6);
   button('Observed pass rate').click();
   await wait(() => get('nav [aria-current]').textContent === 'Findings');
 });

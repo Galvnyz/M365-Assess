@@ -94,6 +94,9 @@ const ReportModel = (() => {
       unassessed: unavailable + counts.NotApplicable,
       observed: ratio(counts.Pass, scored),
       readiness: ratio(counts.Pass, scored + counts.Review),
+      // A check the tenant has no license for is an unprotected area, so it lowers this
+      // rate only. The observed rate is already adjusted to the licenses in place.
+      withUnlicensed: ratio(counts.Pass, scored + counts.NotLicensed),
       open, lanes: Object.freeze(laneCounts),
     });
   }

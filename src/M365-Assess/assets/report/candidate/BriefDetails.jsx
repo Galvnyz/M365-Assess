@@ -5,9 +5,15 @@ function BriefScores({model, stats, inspect, navigate, route, showCard}) {
   const ratio = ReportModel.summarize(rows).observed;
   const mapped = new Set(rows);
   const quick = stats.quick.filter(r => mapped.has(r));
+  // Without unlicensed checks this rate equals the observed one, so it is left out.
+  const unlicensed = totals.scored > 0 && totals.counts.NotLicensed > 0;
+  const drag = totals.observed.percent - totals.withUnlicensed.percent;
   const measures = [
     ['Observed pass rate', totals.observed, stats.observed, 'Counts passes, failures and warnings.'],
     ['Pass rate with reviews', totals.readiness, stats.readiness, 'Includes manual reviews without counting them as passes.'],
+    ...(unlicensed ? [['Pass rate with unlicensed checks', totals.withUnlicensed, stats.withUnlicensed,
+      'Includes checks this tenant has no license for, without counting them as passes.' +
+      (drag > 0 ? ' ' + drag + (drag === 1 ? ' point' : ' points') + ' below the observed rate.' : '')]] : []),
     ['Quick wins', null, stats.quick, 'Failed checks estimated to take less effort to fix.'],
     ['Not licensed', null, stats.licensed, 'The required license was unavailable.'],
     ['Pending reviews', null, stats.manual, 'Checks still awaiting manual confirmation.'],
@@ -23,7 +29,8 @@ function BriefScores({model, stats, inspect, navigate, route, showCard}) {
   ].filter(([key]) => showCard(key));
   return <section className="brief-detail" id="scoring">
     <h1>Scope and scores</h1>
-    <p>Both rates use the same passing checks. Only the second includes manual reviews. Neither rate measures compliance.</p>
+    <p>{unlicensed ? 'All three rates use the same passing checks. The second adds manual reviews and the third adds checks that need another license. No rate measures compliance.'
+      : 'Both rates use the same passing checks. Only the second includes manual reviews. Neither rate measures compliance.'}</p>
     <ResultGuide/>
     <div className="brief-stat-grid">
       {measures.map(([label, rate, population, text]) => <button className="card" key={label}
@@ -34,7 +41,7 @@ function BriefScores({model, stats, inspect, navigate, route, showCard}) {
     </div>
     {breakdown.length > 0 && <details className="card">
       <summary>Result counts</summary>
-      <p>{totals.total} configuration results. Informational and unassessed checks stay out of both rates. Critical findings overlap the status counts. Decisions affect open work only.</p>
+      <p>{totals.total} configuration results. Informational and unassessed checks stay out of {unlicensed ? 'the rates, apart from unlicensed checks in the third' : 'both rates'}. Critical findings overlap the status counts. Decisions affect open work only.</p>
       <div className="flex">{breakdown.map(([,label,population]) => <button key={label} className="btn"
         disabled={!population.length} onClick={() => inspect(label,population)}>{label} ({population.length})</button>)}</div>
     </details>}
