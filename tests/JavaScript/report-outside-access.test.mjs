@@ -139,3 +139,31 @@ test('O07 · a publisher is named by its own domain, and a guest from a subdomai
   assert.deepEqual(outside.build(ReportModel.create(data([hobby], []))).map(r => r.name).sort(), ['Notes, published from a personal account', 'timer.example (Timer, published from a personal account)']);
   assert.deepEqual(joined.find(r => r.paths.length === 2).paths.map(p => p.type).sort(), ['Enterprise app', 'Guest account']);
 });
+
+test('O08 · a domain that unrelated publishers list never joins them', () => {
+  const headers = [...apps.headers, 'PublisherName'];
+  const [one, two, three] = ['aaaaaaaa', 'bbbbbbbb', 'cccccccc'].map(id => id + '-0000-0000-0000-000000000000');
+  const app = (name, id, PublisherName, Domains, more) => ({DisplayName:name, AppId:'id-' + name, Origin:'Outside publisher', PublisherTenantId:id, PublisherName, Domains, Enabled:'True', PermissionTier:'Other', SignInDataStatus:'Available', ...more});
+  const build = (rows, extra = []) => outside.build(ReportModel.create(data([table('06b-Enterprise-Apps.csv', headers, rows), ...extra], [])));
+  const parties = rows => rows.map(r => [r.name, r.paths.length]).sort();
+
+  // The collector leaves out the shared services it knows. No list names them all, so the report does not rely on it.
+  const pair = build([app('Payroll', one, 'Fabrikam', 'fabrikam.example; tool.example'), app('Tickets', two, 'Tailspin', 'tailspin.example; tool.example')]);
+  assert.deepEqual(parties(pair), [['fabrikam.example (Fabrikam)', 1], ['tailspin.example (Tailspin)', 1]]);
+  assert.equal(pair.some(r => r.keys.includes('tool.example')), false);
+  const mark = outside.marks({outsideParties:{[pair[0].keys[0]]:{mark:'Former'}}});
+  assert.deepEqual(pair.map(r => mark(r).mark), ['Former', '']);
+  // Without names from the publisher lookup they stay apart too.
+  assert.equal(build([app('Payroll', one, '', 'tool.example'), app('Tickets', two, '', 'tool.example')]).length, 2);
+
+  // An app that sends its users to another vendor's site does not become that vendor.
+  assert.deepEqual(parties(build([app('Flow', one, 'Northwind', 'northwind.example'), app('Tickets', two, 'Tailspin', 'tailspin.example; northwind.example')])),
+    [['northwind.example (Northwind)', 1], ['tailspin.example (Tailspin)', 1]]);
+  // The display name of an app from a personal account is no proof either.
+  assert.equal(build([app('Flow', one, 'Northwind', 'northwind.example'), app('Northwind helper', '9188040d-6c67-4c5b-b112-36a304b66dad', 'Personal Microsoft account', 'northwind.example')]).length, 2);
+
+  // One vendor with two tenants is still one party, and its guests belong to it.
+  const guest = table('27-User-Inventory.csv', users.headers, [{DisplayName:'Kim', UserPrincipalName:'kim_fabrikam.example#EXT#@home.example', UserType:'Guest', AccountEnabled:'True', SignInDataStatus:'Available', ObjectId:'g1'}]);
+  assert.deepEqual(parties(build([app('Payroll', one, 'Fabrikam', 'fabrikam.example; tool.example'), app('Payroll test', three, 'Fabrikam Dev', 'fabrikamdev.onmicrosoft.com; fabrikam.example; tool.example'),
+    app('Tickets', two, 'Tailspin', 'tailspin.example; tool.example')], [guest])), [['fabrikam.example (Fabrikam)', 3], ['tailspin.example (Tailspin)', 1]]);
+});

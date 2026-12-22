@@ -78,9 +78,17 @@ function Get-AppDomain {
         # Other hosting
         'amazonaws.com', 'amazoncognito.com', 'amplifyapp.com', 'awsapps.com', 'cloudfront.net', 'google.com', 'appspot.com', 'cloudfunctions.net', 'run.app', 'web.app',
         'firebaseapp.com', 'chromiumapp.org', 'allizom.org', 'herokuapp.com', 'vercel.app', 'netlify.app', 'netlify.com', 'pages.dev', 'workers.dev', 'onrender.com',
-        'railway.app', 'fly.dev', 'replit.app', 'ondigitalocean.app', 'github.io', 'github.com', 'gitlab.io', 'gitlab.com', 'readthedocs.io', 'bubbleapps.io'
+        'railway.app', 'fly.dev', 'replit.app', 'ondigitalocean.app', 'github.io', 'github.com', 'gitlab.io', 'gitlab.com', 'readthedocs.io', 'bubbleapps.io',
+        'deno.dev', 'surge.sh', 'glitch.me', 'now.sh', 'supabase.co', 'webflow.io', 'wixsite.com', 'wordpress.com', 'myshopify.com'
+        # Developer tools and test pages
+        'pstmn.io', 'postman.com', 'postman.co', 'getpostman.com', 'insomnia.rest', 'hoppscotch.io', 'swagger.io', 'jwt.ms', 'jwt.io', 'oauth.tools', 'oidcdebugger.com',
+        'oauthdebugger.com', 'webhook.site', 'beeceptor.com', 'pipedream.net', 'github.dev', 'gitpod.io', 'codesandbox.io', 'csb.app', 'stackblitz.io', 'webcontainer.io',
+        'repl.co', 'replit.dev'
+        # Automation services that receive the sign-in for many vendors
+        'zapier.com', 'make.com', 'integromat.com', 'n8n.cloud', 'workato.com', 'tray.io', 'ifttt.com'
         # Sign-in services, tunnels and short links
-        'auth0.com', 'okta.com', 'oktapreview.com', 'onelogin.com', 'ngrok.io', 'ngrok.app', 'ngrok-free.app', 'ngrok-free.dev', 'loca.lt', 'bit.ly', 'goo.gl', 'tinyurl.com'
+        'auth0.com', 'okta.com', 'oktapreview.com', 'onelogin.com', 'b2clogin.com', 'ciamlogin.com', 'ngrok.io', 'ngrok.app', 'ngrok.dev', 'ngrok-free.app', 'ngrok-free.dev',
+        'devtunnels.ms', 'trycloudflare.com', 'loca.lt', 'localtunnel.me', 'localhost.run', 'lhr.life', 'serveo.net', 'nip.io', 'sslip.io', 'lvh.me', 'bit.ly', 'goo.gl', 'tinyurl.com'
     )
     $domains = foreach ($value in $Url) {
         $uri = $null
