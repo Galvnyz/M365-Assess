@@ -10191,10 +10191,15 @@ function ExploreTableSettings({
     })
   }, "Reset columns and sorting")));
 }
+
+// Default widths grow with the report's text size. Widths someone has set stay as they are.
 const ExploreColumn = {
   min: 80,
   max: 900,
-  width: key => key === 'finding' ? 330 : 140
+  width: (key, scale) => Math.round((key === 'finding' ? 330 : 140) * ({
+    large: 1.125,
+    xlarge: 1.25
+  }[scale] || 1))
 };
 
 // Drag handle on a header's right edge. While dragging, every visible column is
@@ -10208,10 +10213,11 @@ function ExploreResizer({
   widths,
   setWidths,
   commit,
+  scale,
   auto = false
 }) {
   const clamp = n => Math.round(Math.min(ExploreColumn.max, Math.max(ExploreColumn.min, n)));
-  const current = widths[field] || ExploreColumn.width(field);
+  const current = widths[field] || ExploreColumn.width(field, scale);
   const rendered = handle => {
     const row = handle.closest('tr');
     return Object.fromEntries(fields.map((key, i) => [key, Math.round(row.children[i].getBoundingClientRect().width)]));
@@ -10382,7 +10388,8 @@ function ExplorePage(props) {
   const fields = p.colOrder.filter(k => !p.colHidden.includes(k));
   const [dragWidths, setDragWidths] = React.useState(null);
   const widths = dragWidths || p.colWidths;
-  const tableWidth = fields.reduce((n, key) => n + (widths[key] || ExploreColumn.width(key)), 0);
+  const columnWidth = key => widths[key] || ExploreColumn.width(key, p.scale);
+  const tableWidth = fields.reduce((n, key) => n + columnWidth(key), 0);
   const change = opts => navigate('explore', {
     ...route,
     page: 1,
@@ -10565,7 +10572,7 @@ function ExplorePage(props) {
   }, /*#__PURE__*/React.createElement("colgroup", null, fields.map(key => /*#__PURE__*/React.createElement("col", {
     key: key,
     style: {
-      width: widths[key] || ExploreColumn.width(key)
+      width: columnWidth(key)
     }
   }))), /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, fields.map(key => /*#__PURE__*/React.createElement("th", {
     scope: "col",
@@ -10578,6 +10585,7 @@ function ExplorePage(props) {
     fields: fields,
     label: ReportExplore.labels[key],
     widths: widths,
+    scale: p.scale,
     setWidths: setDragWidths,
     commit: colWidths => update({
       colWidths

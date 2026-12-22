@@ -107,7 +107,7 @@
   .cmp .cmp-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .1em .8em; padding: var(--row) 1em; }
   .cmp .cmp-pickable { grid-template-columns: 1.5em repeat(3, minmax(0, 1fr)); }
   .cmp .cmp-pickable .cmp-tick { grid-row: 1 / span 3; align-self: start; }
-  .cmp .cmp-count { justify-content: flex-start; text-align: start; }
+  .cmp .cmp-count { justify-content: flex-start; text-align: start; flex-wrap: wrap; column-gap: .3em; }
   .cmp .cmp-tally, .cmp .cmp-sort, .cmp .cmp-legend .cmp-all { margin-inline-start: 0; }
   .cmp .cmp-name, .cmp .cmp-chart { grid-column: 1 / -1; }
   .cmp .cmp-pickable :is(.cmp-name, .cmp-chart) { grid-column: 2 / -1; }

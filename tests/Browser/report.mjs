@@ -45,7 +45,49 @@ async function checkDensity(page, name) {
   assert.ok(heights.comfort > heights.compact, name + ' needs a visible change in density');
 }
 
+// Larger text used to squeeze the header until labels split mid-word ("Briefin g").
+async function checkHeaderText(page) {
+  const setScale = async scale => {
+    await page.getByRole('button',{name:'Appearance and preferences'}).click();
+    await page.getByRole('combobox',{name:'Text size'}).selectOption(scale);
+    await page.keyboard.press('Escape');
+    await page.locator('dialog').waitFor({state:'hidden'});
+  };
+  for (const scale of ['large','xlarge']) {
+    await setScale(scale);
+    for (const width of [320,390,860,1100,1360,1440,1560,1720,1860,2200]) {
+      await page.setViewportSize({...viewport,width});
+      const problems = await page.evaluate(async () => {
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        const doc = document.documentElement;
+        const found = doc.scrollWidth > doc.clientWidth + 1 ? ['page overflow'] : [];
+        // Clones fill the header with every tab a complete report can show.
+        const nav = document.querySelector('.nav-layout nav');
+        const extra = ['Conditional Access','SharePoint','Inventory'].map(text => {
+          const link = nav.querySelector('a:not([aria-current])').cloneNode();
+          link.textContent = text;
+          nav.append(link);
+          return link;
+        });
+        const walker = document.createTreeWalker(document.querySelector('.nav-layout'),NodeFilter.SHOW_TEXT);
+        for (let node; (node = walker.nextNode());) for (const word of node.data.matchAll(/\S+/g)) {
+          const range = document.createRange();
+          range.setStart(node,word.index);
+          range.setEnd(node,word.index + word[0].length);
+          if (new Set([...range.getClientRects()].map(rect => Math.round(rect.top))).size > 1) found.push(word[0]);
+        }
+        extra.forEach(link => link.remove());
+        return found;
+      });
+      assert.deepEqual(problems,[],`Header at ${scale} text, ${width}px wide`);
+    }
+  }
+  await setScale('normal');
+  await page.setViewportSize(viewport);
+}
+
 async function inspectCandidate(page, result) {
+  await checkHeaderText(page);
   const navigation = page.getByRole('navigation', {name:'Report navigation'});
   for (const name of ['Findings','Changes','Details','Compliance','Actions','Briefing']) {
     const link = navigation.getByRole('link',{name,exact:true});
