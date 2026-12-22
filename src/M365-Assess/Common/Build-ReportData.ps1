@@ -61,6 +61,9 @@ function Build-ReportDataJson {
     .PARAMETER TenantLogo
         Company logo as a PNG or JPEG data URI. Emitted as REPORT_DATA.tenantLogo for
         white label reports only.
+    .PARAMETER ReportLogo
+        Logo supplied with -LogoPath, as a data URI. Emitted as REPORT_DATA.reportLogo
+        for white label reports only. The header shows it instead of the company name.
     .PARAMETER FrameworkDefs
         Array of framework definition hashtables from Import-FrameworkDefinitions.
         Produces REPORT_DATA.frameworks as [{id, full}] for the React FrameworkQuilt
@@ -114,6 +117,9 @@ function Build-ReportDataJson {
 
         [Parameter()]
         [string]$TenantLogo = '',
+
+        [Parameter()]
+        [string]$ReportLogo = '',
 
         [Parameter()]
         [AllowEmptyCollection()]
@@ -590,6 +596,7 @@ function Build-ReportDataJson {
         assessedAt     = $AssessedAt
     }
     if ($WhiteLabel -and $TenantLogo) { $reportData.tenantLogo = $TenantLogo }
+    if ($WhiteLabel -and $ReportLogo) { $reportData.reportLogo = $ReportLogo }
     if ($PSBoundParameters.ContainsKey('CompactReport')) { $reportData.compactReport = [bool]$CompactReport }
     if ($PSBoundParameters.ContainsKey('QuickScan')) { $reportData.quickScan = [bool]$QuickScan }
     if ($IncludeReportExtras) {

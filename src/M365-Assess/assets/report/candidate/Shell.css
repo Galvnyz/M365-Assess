@@ -94,6 +94,7 @@ summary { cursor: pointer; min-height: 26px; font-weight: 610 }
   width: auto; height: 34px; max-width: 120px; object-fit: contain;
   padding: 3px; background: #fff; border-radius: 6px;
 }
+.brand .report-logo { height: 48px; max-width: 240px; padding: 5px 8px }
 .company-name {
   max-width: 15em; white-space: normal; line-height: 1.2; overflow-wrap: break-word;
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;

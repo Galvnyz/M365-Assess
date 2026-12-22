@@ -29,6 +29,9 @@
     Hides M365-Assess GitHub link and Galvnyz attribution from the report footer.
     The header shows the tenant's company name, with the company logo when the
     assessment folder has one (_Tenant-Logo.png or .jpg).
+.PARAMETER LogoPath
+    SVG, PNG or JPEG logo (up to 1 MB) to show in the header of a white label report,
+    in place of the company name and the tenant's own logo. Requires -WhiteLabel.
 .PARAMETER OpenReport
     Automatically opens the generated HTML report in the default browser.
 .PARAMETER QuickScan
@@ -95,6 +98,9 @@ param(
 
     [Parameter()]
     [switch]$WhiteLabel,
+
+    [Parameter()]
+    [string]$LogoPath,
 
     [Parameter()]
     [switch]$CompactReport,
@@ -176,6 +182,8 @@ if (-not (Test-Path -Path $AssessmentFolder -PathType Container)) {
 $ReportMode = Resolve-AssessmentReportMode -Arguments $PSBoundParameters
 $CandidateReport = $ReportMode -ne 'Legacy'
 $IncludeReportSources = $ReportMode -eq 'Full'
+. (Join-Path $PSScriptRoot 'TenantLogo.ps1')
+if ($LogoPath) { $LogoPath = Resolve-ReportLogo -Path $LogoPath -WhiteLabel:$WhiteLabel -ReportMode $ReportMode }
 $reportRoot = $AssessmentFolder
 $stage = $null
 $priorManifest = $null
@@ -297,8 +305,8 @@ try {
     if ($CandidateReport) {
         $reportJsonParams['IncludeReportExtras'] = $true
         if ($WhiteLabel) {
-            . (Join-Path -Path $PSScriptRoot -ChildPath 'TenantLogo.ps1')
-            $reportJsonParams['TenantLogo'] = "$(Get-TenantLogoDataUri -AssessmentFolder $AssessmentFolder)"
+            if ($LogoPath) { $reportJsonParams['ReportLogo'] = ConvertTo-LogoDataUri -Path $LogoPath }
+            else { $reportJsonParams['TenantLogo'] = "$(Get-TenantLogoDataUri -AssessmentFolder $AssessmentFolder)" }
         }
         if ($DriftBaselineLabel -or $DriftBaselineTimestamp -or $DriftReport.Count -or $null -ne $DriftContext) {
             # Preserve workbook order, including prior-only rows and decision changes.

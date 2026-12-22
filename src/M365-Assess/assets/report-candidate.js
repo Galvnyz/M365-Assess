@@ -15261,6 +15261,8 @@ function ReportHeader(props) {
   // A white label report carries the assessed company's identity instead of ours.
   const company = model.data.whiteLabel && model.data.tenant?.[0]?.OrgDisplayName;
   const companyLogo = model.data.whiteLabel && model.data.tenantLogo;
+  // A logo given with -LogoPath usually spells the name out, so it stands on its own.
+  const reportLogo = model.data.whiteLabel && model.data.reportLogo;
   const Exports = reportViews.exports;
   const pageLink = id => ({
     href: '#' + id,
@@ -15285,7 +15287,12 @@ function ReportHeader(props) {
     ref: row
   }, /*#__PURE__*/React.createElement("div", {
     className: "brand"
-  }, logo && /*#__PURE__*/React.createElement("img", {
+  }, reportLogo ? /*#__PURE__*/React.createElement("img", {
+    className: "company-logo report-logo",
+    src: reportLogo,
+    alt: company || 'Company logo',
+    title: company || undefined
+  }) : /*#__PURE__*/React.createElement(React.Fragment, null, logo && /*#__PURE__*/React.createElement("img", {
     width: "28",
     height: "28",
     src: logo.href,
@@ -15297,7 +15304,7 @@ function ReportHeader(props) {
   }), /*#__PURE__*/React.createElement("strong", {
     className: company ? 'company-name' : undefined,
     title: company || undefined
-  }, logo ? logo.dataset.brand : company || 'Assessment')), /*#__PURE__*/React.createElement("nav", {
+  }, logo ? logo.dataset.brand : company || 'Assessment'))), /*#__PURE__*/React.createElement("nav", {
     "aria-label": "Report navigation"
   }, Object.entries(props.sections.pages).filter(([id]) => id !== 'guide').map(([id, label]) => /*#__PURE__*/React.createElement("a", {
     key: id,

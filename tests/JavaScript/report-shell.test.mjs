@@ -200,7 +200,13 @@ test('a white label header shows the company name and logo and drops the repeate
   const plain = await render(t,{source:white, mutate:d => { d.tenant = [{OrgDisplayName:'Contoso'}]; }});
   assert.equal(plain.get('.masthead .brand').textContent,'Contoso');
   assert.equal(plain.get('.masthead .brand img'),null);
-  const regular = await render(t,{mutate:d => { d.tenant = [{OrgDisplayName:'Contoso'}]; d.tenantLogo = logo; }});
+  const custom = 'data:image/svg+xml;base64,PHN2Zy8+';
+  const own = await render(t,{source:white, mutate:d => { d.tenant = [{OrgDisplayName:'Contoso'}]; d.tenantLogo = logo; d.reportLogo = custom; }});
+  assert.equal(own.d.querySelectorAll('.masthead .brand img').length,1);
+  assert.equal(own.get('.masthead .brand img').getAttribute('src'),custom);
+  assert.equal(own.get('.masthead .brand img').alt,'Contoso');
+  assert.equal(own.get('.masthead .brand').textContent,'');
+  const regular = await render(t,{mutate:d => { d.tenant = [{OrgDisplayName:'Contoso'}]; d.tenantLogo = logo; d.reportLogo = custom; }});
   assert.equal(regular.get('.masthead .brand').textContent,'M365 Assess');
   assert.equal(regular.get('.company-logo'),null);
   assert.match(regular.get('.report-context').textContent,/Contoso.*Microsoft 365 security assessment/);

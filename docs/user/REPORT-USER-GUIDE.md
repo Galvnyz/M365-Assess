@@ -288,6 +288,14 @@ Produces a clean report with no open-source attribution. Ideal for client delive
 
 The header shows the assessed company's name and logo. The logo comes from the tenant's Entra company branding: the square logo, or the banner logo when no square one is set. If the tenant has neither, the header shows the name alone. The name needs the Tenant section in the run.
 
+To use a different logo, pass an SVG, PNG or JPEG file of up to 1 MB. It replaces both the name and the tenant's logo, which suits a wide logo that already spells out the name:
+
+```powershell
+Invoke-M365Assessment -TenantId 'contoso.onmicrosoft.com' -WhiteLabel -LogoPath 'C:\Logos\contoso.svg'
+```
+
+`Export-AssessmentReport.ps1` takes the same `-WhiteLabel` and `-LogoPath` options, so you can add a logo to a finished run without scanning again.
+
 Each connected run saves the logo as `_Tenant-Logo.png` or `_Tenant-Logo.jpg` in the assessment folder, so you can also add `-WhiteLabel` when you regenerate a report from that folder.
 
 ---
