@@ -23,7 +23,10 @@ const CaUsers = (() => {
         users.push({id,name,upn,type,enabled:/^false$/i.test(enabled) ? 'False' : enabled,groupIds,roleIds,complete,
           rolesComplete:row[inventoryColumn] === 'Complete'});
       }
-      if (kind === 'Group') groups.set(id,{name,complete});
+      // A partner's group holds roles here, but its members are accounts in the
+      // partner's tenant. Nobody in this directory can belong to it.
+      const external = state === 'ExternalPrincipal';
+      if (kind === 'Group') groups.set(id,{name,complete:complete || external,external});
       if (kind === 'Role') roles.set(id,{name,groups:ids(groupIds),complete});
     }
     // Index the groups granting a role once. A confirmed grant survives a
@@ -317,6 +320,7 @@ function CaDirectoryView({model,directory,accounts,refresh,inventory,navigate,pr
   const [message,tell] = useState('');
   const {rows:users,accountNote} = accounts;
   const selected = id && dir?.users.find(u => u.id === id);
+  const partners = [...dir?.groups.values() || []].filter(g => g.external);
   const user = selected && caInScope(selected,accountScope) && selected;
   async function attach(e) {
     const file = e.target.files?.[0];
@@ -345,6 +349,8 @@ function CaDirectoryView({model,directory,accounts,refresh,inventory,navigate,pr
         {accountNote}
       </CaAccountFilters>
       {src.status !== 'Complete' && <p className="shell-warning">Partial directory snapshot. Unresolved assignments need verification.</p>}
+      {!!partners.length && <p className="ca-context ca-partner-groups">{partners.length === 1 ? 'A partner group holds' : partners.length+' partner groups hold'} directory
+        roles here: {partners.map(g => g.name || 'unnamed group').join(', ')}. {partners.length === 1 ? 'Its' : 'Their'} members are accounts in another tenant and are not listed.</p>}
       {view === 'users' && <p className="ca-context">{user ?
         'In scope means the user matches the assignment. Apps, devices and other sign-in conditions still apply.' :
         'Check direct assignments, nested groups and active tenant-wide roles. An exclusion overrides inclusion within the same policy.'}</p>}

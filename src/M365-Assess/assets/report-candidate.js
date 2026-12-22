@@ -6449,9 +6449,13 @@ const CaUsers = (() => {
           rolesComplete: row[inventoryColumn] === 'Complete'
         });
       }
+      // A partner's group holds roles here, but its members are accounts in the
+      // partner's tenant. Nobody in this directory can belong to it.
+      const external = state === 'ExternalPrincipal';
       if (kind === 'Group') groups.set(id, {
         name,
-        complete
+        complete: complete || external,
+        external
       });
       if (kind === 'Role') roles.set(id, {
         name,
@@ -6898,6 +6902,7 @@ function CaDirectoryView({
     accountNote
   } = accounts;
   const selected = id && dir?.users.find(u => u.id === id);
+  const partners = [...(dir?.groups.values() || [])].filter(g => g.external);
   const user = selected && caInScope(selected, accountScope) && selected;
   async function attach(e) {
     const file = e.target.files?.[0];
@@ -6936,7 +6941,9 @@ function CaDirectoryView({
     total: dir.users.length
   }, accountNote), src.status !== 'Complete' && /*#__PURE__*/React.createElement("p", {
     className: "shell-warning"
-  }, "Partial directory snapshot. Unresolved assignments need verification."), view === 'users' && /*#__PURE__*/React.createElement("p", {
+  }, "Partial directory snapshot. Unresolved assignments need verification."), !!partners.length && /*#__PURE__*/React.createElement("p", {
+    className: "ca-context ca-partner-groups"
+  }, partners.length === 1 ? 'A partner group holds' : partners.length + ' partner groups hold', " directory roles here: ", partners.map(g => g.name || 'unnamed group').join(', '), ". ", partners.length === 1 ? 'Its' : 'Their', " members are accounts in another tenant and are not listed."), view === 'users' && /*#__PURE__*/React.createElement("p", {
     className: "ca-context"
   }, user ? 'In scope means the user matches the assignment. Apps, devices and other sign-in conditions still apply.' : 'Check direct assignments, nested groups and active tenant-wide roles. An exclusion overrides inclusion within the same policy.'), view === 'simulate' ? /*#__PURE__*/React.createElement(CaSimulation, {
     dir,

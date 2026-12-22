@@ -11,6 +11,11 @@ Describe 'CA user assignment snapshot' {
         $script:roleGroup = '44444444-4444-4444-4444-444444444444'
         $script:roleId = '62e90394-69f5-4237-9190-012177145e10'
         $script:emptyGroup = '55555555-5555-5555-5555-555555555555'
+        function Get-NotFoundException {
+            $exception = [System.Exception]::new('Response status code does not indicate success: NotFound (Not Found).')
+            $exception | Add-Member -NotePropertyName ResponseStatusCode -NotePropertyValue 404
+            $exception
+        }
     }
     BeforeEach {
         Mock Invoke-MgGraphRequest {
@@ -97,6 +102,23 @@ Describe 'CA user assignment snapshot' {
         $rows = @(& $collector 3>$null)
         ($rows | Where-Object ObjectId -EQ $one).RoleIds | Should -Be $roleId
         ($rows | Where-Object ObjectId -EQ $two).RoleInventory | Should -Be 'Incomplete'
+    }
+    It 'marks a role group from another tenant as external and keeps every other row complete (#1290)' {
+        Mock Invoke-MgGraphRequest { throw (Get-NotFoundException) } -ParameterFilter { $Uri -like "*/$roleGroup/transitiveMembers?*" }
+        $output = @(& $collector 3>&1)
+        @($output | Where-Object { $_ -is [System.Management.Automation.WarningRecord] }) | Should -BeNullOrEmpty
+        $partner = $output | Where-Object ObjectId -EQ $roleGroup
+        $partner.LookupStatus | Should -Be 'ExternalPrincipal'
+        $partner.DisplayName | Should -Be 'Role holders'
+        @($output | Where-Object { $_.ObjectId -ne $roleGroup }).LookupStatus | Select-Object -Unique | Should -Be 'Complete'
+        @($output | Where-Object RecordType -EQ 'User').RoleInventory | Select-Object -Unique | Should -Be 'Complete'
+        ($output | Where-Object ObjectId -EQ $roleId).GroupIds | Should -Be $roleGroup
+    }
+    It 'keeps a policy group that is not found incomplete when it holds no role' {
+        Mock Invoke-MgGraphRequest { throw (Get-NotFoundException) } -ParameterFilter { $Uri -like "*/$emptyGroup/transitiveMembers?*" }
+        $rows = @(& $collector 3>$null)
+        ($rows | Where-Object ObjectId -EQ $emptyGroup).LookupStatus | Should -Be 'Incomplete'
+        ($rows | Where-Object ObjectId -EQ $one).RoleInventory | Should -Be 'Complete'
     }
     It 'distinguishes no active roles from an unavailable directory-wide assignment list' {
         Mock Invoke-MgGraphRequest { @{value = @(@{conditions = @{users = @{includeUsers = @('All')}}})} } -ParameterFilter { $Uri -like '*/conditionalAccess/policies' }
