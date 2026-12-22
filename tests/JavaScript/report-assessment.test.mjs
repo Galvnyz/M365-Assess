@@ -240,7 +240,7 @@ test('S05 · single-item permission lists, denied section, unknown collection an
   ui.click('Run details');
   assert.match(ui.text(),/Duration Seconds0/);
   ui.click('Decisions');
-  assert.match(ui.text(),/Unmatched/);
+  assert.match(ui.text(),/No matching check/);
   const empty=mount(t,{}, {tab:'collection'});
   assert.match(empty.text(),/Collection details were not recorded/);
   empty.click('Permissions');

@@ -44,7 +44,8 @@ try {
         $roleMembers = @(if ($members -and $members['value']) { @($members['value']) } else { @() })
         $roleGroups = @($roleMembers | Where-Object { $_['@odata.type'] -eq '#microsoft.graph.group' })
         # Count the people who hold the role, including members of role-assignable groups (#1073)
-        $allAdmins = @(Expand-RoleMemberUsers -Members $roleMembers)
+        $externalGroups = [System.Collections.Generic.List[object]]::new()
+        $allAdmins = @(Expand-RoleMemberUsers -Members $roleMembers -ExternalGroup $externalGroups)
 
         # Exclude break-glass accounts from the operational admin count
         $breakGlassAdmins = @(Get-BreakGlassAccounts -Users $allAdmins)
@@ -52,11 +53,13 @@ try {
         $gaCount = $operationalAdmins.Count
         $bgExcluded = $breakGlassAdmins.Count
 
-        $gaStatus = if ($gaCount -ge 2 -and $gaCount -le 4) { 'Pass' }
+        # A partner group adds an unknown number of admins, so 2-4 can't be confirmed (#1290).
+        $gaStatus = if ($gaCount -ge 2 -and $gaCount -le 4) { if ($externalGroups.Count -gt 0) { 'Review' } else { 'Pass' } }
         elseif ($gaCount -lt 2) { 'Fail' }
         else { 'Warning' }
 
         $countDetail = if ($bgExcluded -gt 0) { "$gaCount (excluding $bgExcluded break-glass)" } else { "$gaCount" }
+        $countDetail += Get-ExternalRoleGroupNote -Count $externalGroups.Count
 
         $settingParams = @{
             Category         = 'Admin Accounts'
@@ -71,6 +74,7 @@ try {
                 BreakGlassCount   = $bgExcluded
                 TotalCount        = $allAdmins.Count
                 RoleGroups        = @($roleGroups | ForEach-Object { $_['displayName'] })
+                PartnerGroups     = @($externalGroups | ForEach-Object { $_['displayName'] })
             }
         }
         Add-Setting @settingParams
@@ -587,14 +591,16 @@ try {
     $gaMembers = Invoke-SafeGraphRequest -ExpectCollection @graphParams
 
     $gaList = @(if ($gaMembers -and $gaMembers['value']) { @($gaMembers['value']) } else { @() })
-    $gaList = @(Expand-RoleMemberUsers -Members $gaList -Select 'id,displayName,userPrincipalName,onPremisesSyncEnabled')
+    $externalGroups = [System.Collections.Generic.List[object]]::new()
+    $gaList = @(Expand-RoleMemberUsers -Members $gaList -Select 'id,displayName,userPrincipalName,onPremisesSyncEnabled' -ExternalGroup $externalGroups)
+    $externalNote = Get-ExternalRoleGroupNote -Count $externalGroups.Count
     $syncedAdmins = @($gaList | Where-Object { $_['onPremisesSyncEnabled'] -eq $true })
 
     if ($syncedAdmins.Count -eq 0) {
         $settingParams = @{
             Category         = 'Admin Accounts'
             Setting          = 'Cloud-Only Global Admins'
-            CurrentValue     = "All $($gaList.Count) GA accounts are cloud-only"
+            CurrentValue     = "All $($gaList.Count) GA accounts are cloud-only$externalNote"
             RecommendedValue = 'All admin accounts cloud-only'
             Status           = 'Pass'
             CheckId          = 'ENTRA-CLOUDADMIN-001'
@@ -607,7 +613,7 @@ try {
         $settingParams = @{
             Category         = 'Admin Accounts'
             Setting          = 'Cloud-Only Global Admins'
-            CurrentValue     = "$($syncedAdmins.Count) synced: $syncedNames"
+            CurrentValue     = "$($syncedAdmins.Count) synced: $syncedNames$externalNote"
             RecommendedValue = 'All admin accounts cloud-only'
             Status           = 'Fail'
             CheckId          = 'ENTRA-CLOUDADMIN-001'
@@ -648,7 +654,9 @@ try {
     }
 
     $gaLicenseList = @(if ($gaUsersLicense -and $gaUsersLicense['value']) { @($gaUsersLicense['value']) } else { @() })
-    $gaLicenseList = @(Expand-RoleMemberUsers -Members $gaLicenseList -Select 'id,displayName,assignedLicenses')
+    $externalGroups = [System.Collections.Generic.List[object]]::new()
+    $gaLicenseList = @(Expand-RoleMemberUsers -Members $gaLicenseList -Select 'id,displayName,assignedLicenses' -ExternalGroup $externalGroups)
+    $externalNote = Get-ExternalRoleGroupNote -Count $externalGroups.Count
     $unresolvedSkus = [System.Collections.Generic.HashSet[string]]::new()
     $heavyLicensed = @($gaLicenseList | Where-Object {
         $isHeavy = $false
@@ -678,7 +686,7 @@ try {
         $settingParams = @{
             Category         = 'Admin Accounts'
             Setting          = 'Admin License Footprint'
-            CurrentValue     = 'No GA accounts have full productivity licenses'
+            CurrentValue     = "No GA accounts have full productivity licenses$externalNote"
             RecommendedValue = 'Admins use minimal license (Entra P2 only)'
             Status           = 'Pass'
             CheckId          = 'ENTRA-CLOUDADMIN-002'
@@ -691,7 +699,7 @@ try {
         $settingParams = @{
             Category         = 'Admin Accounts'
             Setting          = 'Admin License Footprint'
-            CurrentValue     = "$($heavyLicensed.Count) GA with productivity license: $names"
+            CurrentValue     = "$($heavyLicensed.Count) GA with productivity license: $names$externalNote"
             RecommendedValue = 'Admins use minimal license (Entra P2 only)'
             Status           = 'Warning'
             CheckId          = 'ENTRA-CLOUDADMIN-002'
@@ -805,13 +813,15 @@ try {
     $adminList = @(if ($adminMembers -and $adminMembers['value']) { @($adminMembers['value']) } else { @() })
     # Evaluate the people who hold the role: expand role-assignable groups and leave
     # out service principals, which cannot register MFA (#1073).
-    $adminList = @(Expand-RoleMemberUsers -Members $adminList -Select 'id,displayName,userPrincipalName,accountEnabled' |
+    $externalGroups = [System.Collections.Generic.List[object]]::new()
+    $adminList = @(Expand-RoleMemberUsers -Members $adminList -Select 'id,displayName,userPrincipalName,accountEnabled' -ExternalGroup $externalGroups |
         Where-Object { $_['@odata.type'] -ne '#microsoft.graph.servicePrincipal' })
     # Disabled admins cannot sign in, so they are out of MFA scope. Only an explicit
     # false counts; a missing value keeps the admin in scope.
     $disabledAdmins = @($adminList | Where-Object { $_['accountEnabled'] -eq $false })
     $adminList = @($adminList | Where-Object { $_['accountEnabled'] -ne $false })
     $disabledNote = if ($disabledAdmins.Count -gt 0) { "; $($disabledAdmins.Count) disabled admin(s) not evaluated" } else { '' }
+    $disabledNote += Get-ExternalRoleGroupNote -Count $externalGroups.Count
 
     if ($adminList.Count -gt 0) {
         # Look up each admin rather than reading the whole registration report, which
@@ -904,17 +914,23 @@ try {
             }
             Add-Setting @settingParams
         }
-        elseif ($notInReport.Count -gt 0) {
+        elseif ($notInReport.Count -gt 0 -or $externalGroups.Count -gt 0) {
+            $reviewValue = if ($notInReport.Count -gt 0) { "$($adminMfa.Count) of $($adminList.Count) admin(s) evaluated; $($notInReport.Count) not in the MFA registration report: $missingNames" }
+                           else { "All $($adminMfa.Count) admin(s) in this tenant have phishing-resistant MFA" }
+            $reviewSteps = @(
+                if ($notInReport.Count -gt 0) { 'Check the listed Global Administrators in Entra admin center > Protection > Authentication methods > User registration details, and confirm each uses phishing-resistant MFA (FIDO2, Windows Hello for Business, or certificate-based).' }
+                if ($externalGroups.Count -gt 0) { 'Ask the partner whose group holds Global Administrator to confirm that its members use phishing-resistant MFA.' }
+            )
             $settingParams = @{
                 Category         = 'Admin Accounts'
                 Setting          = 'Admin MFA Method Strength'
-                CurrentValue     = "$($adminMfa.Count) of $($adminList.Count) admin(s) evaluated; $($notInReport.Count) not in the MFA registration report: $missingNames$disabledNote"
+                CurrentValue     = "$reviewValue$disabledNote"
                 RecommendedValue = 'All admins use phishing-resistant MFA'
                 Status           = 'Review'
                 CheckId          = 'ENTRA-ADMIN-004'
                 Evidence         = $adminMfaEvidence
                 EvidenceSource   = $adminMfaSource
-                Remediation      = 'Check the listed Global Administrators in Entra admin center > Protection > Authentication methods > User registration details, and confirm each uses phishing-resistant MFA (FIDO2, Windows Hello for Business, or certificate-based).'
+                Remediation      = $reviewSteps -join ' '
             }
             Add-Setting @settingParams
         }
@@ -938,7 +954,7 @@ try {
         # role could not be read, not that no admin lacks MFA (#1048).
         $gapParams = @{
             Source             = 'Global Administrator role members'
-            Reason             = if ($disabledAdmins.Count -gt 0) { 'the role holds only disabled accounts' } else { 'the role returned no members' }
+            Reason             = if ($disabledAdmins.Count -gt 0) { 'the role holds only disabled accounts' } elseif ($externalGroups.Count -gt 0) { 'only groups from another tenant hold the role' } else { 'the role returned no members' }
             CheckId            = @('ENTRA-ADMIN-004')
             Category           = 'Admin Accounts'
             SettingName        = @{ 'ENTRA-ADMIN-004' = 'Admin MFA Method Strength' }
@@ -990,6 +1006,8 @@ $editableRuleAttribute = '(?i)user\.(department|jobTitle|companyName|officeLocat
 # --- Tier-0/1 role holders -------------------------------------------------
 $privRoleUsers = @{}           # user id -> @{ User; Roles }
 $privRoleGroupIds = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+$privPartnerGroups = [System.Collections.Generic.List[object]]::new()
+$privUnreadable = [System.Collections.Generic.List[object]]::new()
 $privRoleError = $null
 $userSelect = 'id,displayName,userPrincipalName,onPremisesSyncEnabled'
 $addPrivUser = {
@@ -1014,7 +1032,7 @@ try {
         foreach ($member in $members) {
             if ($member['@odata.type'] -eq '#microsoft.graph.group') { [void]$privRoleGroupIds.Add([string]$member['id']) }
         }
-        foreach ($user in @(Expand-RoleMemberUsers -Members $members -Select $userSelect)) {
+        foreach ($user in @(Expand-RoleMemberUsers -Members $members -Select $userSelect -ExternalGroup $privPartnerGroups)) {
             if ($user['@odata.type'] -and $user['@odata.type'] -ne '#microsoft.graph.user') { continue }
             & $addPrivUser -user $user -roleName $roleName
         }
@@ -1046,12 +1064,10 @@ try {
                 & $addPrivUser -user $principal -roleName $roleName
             }
             else {
-                # Not a user: an eligible role-assignable group (service principals are not
-                # in scope for any of these checks).
+                # Not a user: an eligible role-assignable group. A service principal or a
+                # partner's group returns 404 and is not in scope for any of these checks.
                 $groupMember = @{ id = $principalId; '@odata.type' = '#microsoft.graph.group' }
-                $groupUsers = @()
-                try { $groupUsers = @(Expand-RoleMemberUsers -Members @($groupMember) -Select $userSelect) }
-                catch { if (-not (Test-GraphNotFoundError -ErrorRecord $_)) { throw } }
+                $groupUsers = @(Expand-RoleMemberUsers -Members @($groupMember) -Select $userSelect -ExternalGroup $privUnreadable)
                 [void]$privRoleGroupIds.Add($principalId)
                 foreach ($user in $groupUsers) { & $addPrivUser -user $user -roleName $roleName }
             }
@@ -1062,6 +1078,9 @@ catch {
     $privRoleError = $_.Exception.Message
     Write-Warning "Could not enumerate Tier-0/1 role holders: $privRoleError"
 }
+# The group checks below cover groups in this tenant only.
+foreach ($group in @($privPartnerGroups) + @($privUnreadable)) { [void]$privRoleGroupIds.Remove([string]$group['id']) }
+$privPartnerNote = Get-ExternalRoleGroupNote -Count @($privPartnerGroups | ForEach-Object { [string]$_['id'] } | Select-Object -Unique).Count -Role 'a Tier-0/1 role'
 
 # --- Conditional Access group references ----------------------------------
 $caGroupIds = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
@@ -1187,7 +1206,7 @@ $settingParams = @{
     Setting          = 'Synced Accounts in Tier-0/1 Roles'
     CurrentValue     = if ($syncedPriv.Count -gt 0) {
         "$($syncedPriv.Count) synced: " + (($syncedPriv | ForEach-Object { "$($_.User['displayName']) ($($_.Roles -join ', '))" }) -join '; ')
-    } else { "All $($privRoleUsers.Count) Tier-0/1 role holder(s) are cloud-only" }
+    } else { "All $($privRoleUsers.Count) Tier-0/1 role holder(s) are cloud-only$privPartnerNote" }
     RecommendedValue = 'No on-premises synced account holds a Tier-0 or Tier-1 role'
     Status           = if ($syncedPriv.Count -gt 0) { 'Fail' } else { 'Pass' }
     CheckId          = 'ENTRA-HYBRID-002'

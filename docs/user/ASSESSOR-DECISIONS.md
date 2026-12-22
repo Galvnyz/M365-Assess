@@ -6,19 +6,44 @@ the observed Review visible. Neither increases the observed pass rate. Active
 decisions remove matching findings from the actionable queue and remediation
 roadmap; the assessor panel and XLSX matrix retain the decision and its evidence.
 
-In the HTML report, enable edit mode and use **Assessor decisions**, just above
-All findings. The card is hidden in a default report: it appears only in edit
-mode, or for readers when the report already carries decisions. Select a
-finding and provide a justification, approver, evidence reference, and expiry.
-Fail/Warning findings support accepted risk; Review findings support a manual
-attestation. An attestation records that an assessor reviewed the control; it is
-not an automated verification or certification. Unknown, skipped, unlicensed,
-and automated Pass/Fail findings cannot receive manual attestations.
+## Record a decision
 
-Use **Export decisions JSON** to save the sidecar. Use **Export → Full report to
-share** (**Finalize** in a Legacy report) to save an HTML copy containing the decisions. Unsaved browser edits do not survive closing
-the report. Existing XLSX and JSON files are updated by report regeneration,
-not by editing the browser report.
+1. Open a finding and select **Plan or record decision**.
+2. Select **Accept risk** for a Fail or Warning, or **Manual attestation** for a
+   Review. Enter the approver, a justification, an evidence reference and an expiry.
+3. Go to **Actions → Decisions** and select **Download decisions** to save the file
+   for later runs. To save a report that contains the decisions, use **Export**.
+
+An attestation records that an assessor reviewed the control; it is not an
+automated verification or certification. Unknown, skipped, unlicensed, and
+automated Pass/Fail findings cannot receive manual attestations.
+
+Unsaved browser edits do not survive closing the report. Existing XLSX and JSON
+files are updated by report regeneration, not by editing the browser report.
+
+In a Legacy report, enable edit mode and use the **Assessor decisions** card above
+All findings, then **Export decisions JSON**.
+
+## Where decisions show
+
+The **Findings** page labels each decided finding next to its status, and the
+**Decision** filter lists them. The finding panel, the findings PDF and the
+findings CSV carry the same label:
+
+| Label | Meaning |
+|-------|---------|
+| Accepted risk | A Fail or Warning someone signed off. It leaves the open work. |
+| Attested | A Review someone verified. It leaves the open work. |
+| ... · Expired | The expiry date has passed, so the finding is open again. |
+| ... · Evidence changed | The result is no longer the one that was accepted, so the finding is open again. The panel shows both values. |
+| ... · Matches several checks | More than one result matches, so the decision is not applied. |
+| ... · Not in effect yet | The approval date is in the future. |
+| ... · Does not apply | The decision type does not fit the current result. |
+
+A decision whose check is not in the report shows as **No matching check** under
+**Details → Decisions**.
+
+## Use the file on later runs
 
 ```powershell
 Invoke-M365Assessment -TenantId '<tenant>' -AssessmentDecisionsPath './decisions.json'
