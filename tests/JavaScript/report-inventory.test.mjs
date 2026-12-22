@@ -208,5 +208,5 @@ test('I07 · outside activity says what was read and never shows an unread activ
   // The compromise check knows the inbox rules this list cannot.
   button('See each rule').click();
   await wait(() => get('.hunt-table'));
-  assert.match(get('.hunt-table').textContent, /ana@example\.test.*Exchange delivered 26 message/);
+  assert.match(get('.hunt-table').textContent, /Exchange delivered 26 message.*ana@example\.test/);
 });
