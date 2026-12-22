@@ -14,6 +14,7 @@ param([Parameter(Mandatory)][string]$Folder)
 $ErrorActionPreference = 'Stop'
 if (Test-Path -LiteralPath $Folder) { throw 'Use a fresh directory for this sample.' }
 $src = "$PSScriptRoot/../../src/M365-Assess"
+. "$src/Orchestrator/AssessmentHelpers.ps1"
 . "$src/Orchestrator/Invoke-SharePointReview.ps1"
 . "$src/Orchestrator/SharePointReviewBaseline.ps1"
 . "$src/Common/Get-RedactionRules.ps1"

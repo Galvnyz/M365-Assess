@@ -82,6 +82,15 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
   flow, email security, mailbox permission and mailbox inventory collectors report
   failed reads the same way, and the mailbox summary shows `N/A` instead of 0 for
   groups it could not count.
+- **The evidence package is written with the default output folder.** With a
+  relative `-OutputFolder`, which is the default, `-EvidencePackage` and
+  `-Comprehensive` looked for the folder in the wrong place and wrote no package.
+- **An interrupted run no longer affects the next one in the same window.** A run
+  that was stopped left its Exchange Online session open, and the next run then
+  reported the unified audit log check as Unknown. Runs now close Exchange Online
+  and Purview sessions that are already open before they connect.
+- **Runs over an hour show the right duration.** The log, console and summary CSV
+  dropped the hours, so 77 minutes read as 17:49. They now show `01:17:49`.
 
 ## [3.1.0] - 2026-12-18
 
