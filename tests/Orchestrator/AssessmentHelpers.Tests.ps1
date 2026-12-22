@@ -470,6 +470,29 @@ Describe 'Get-ComprehensiveOption' {
     }
 }
 
+Describe 'Get-QuickSharePointOption' {
+    BeforeAll { . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1" }
+
+    It 'caps the pass at 10 sites with a small budget for each one' {
+        $options = Get-QuickSharePointOption -BoundParameters @{ QuickScan = [switch]$true } -Section 'Collaboration'
+        $options.SharePointInspectSites | Should -Be 10
+        $options.SharePointBatchSize | Should -Be 1
+        $options.SharePointMaxSeconds | Should -BeLessOrEqual 20
+        $options.Keys | Should -Not -Contain 'SharePointIncludeFiles'
+        $options.Keys | Should -Not -Contain 'SharePointResolveAccess'
+    }
+
+    It 'adds nothing when <Case>' -ForEach @(
+        @{ Case = 'the run is a gate'; Options = @{ BoundParameters = @{ FailOn = 'High' }; Section = 'Collaboration' } }
+        @{ Case = 'the caller chose sites'; Options = @{ BoundParameters = @{ SharePointInspectSites = 50 }; Section = 'Collaboration' } }
+        @{ Case = 'the review is turned off'; Options = @{ BoundParameters = @{ SharePointReview = [switch]$false }; Section = 'Collaboration' } }
+        @{ Case = 'no section supports it'; Options = @{ BoundParameters = @{}; Section = 'Identity' } }
+        @{ Case = 'the report is Legacy'; Options = @{ BoundParameters = @{}; Section = 'Collaboration'; ReportMode = 'Legacy' } }
+    ) {
+        (Get-QuickSharePointOption @Options).Count | Should -Be 0
+    }
+}
+
 Describe 'Partial collector issues (#1239)' {
     BeforeAll { . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1" }
 
