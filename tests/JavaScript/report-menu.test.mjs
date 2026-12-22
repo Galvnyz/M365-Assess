@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
 import {test} from 'node:test';
 import {candidate, fixture} from './parity/candidate.mjs';
 
@@ -94,4 +95,24 @@ test('every address from before the menu change still opens its page', async t =
     assert.equal(get('main').getAttribute('aria-label'), label, hash);
     if (tab) assert.ok(get('.assess-tabs [aria-pressed=true]').textContent.startsWith(tab), hash);
   }
+});
+
+test('brand colors reach every entry on the header bar and stay out of the open list', async t => {
+  const css = execFileSync('pwsh', ['-NoProfile', '-Command',
+    ". ./src/M365-Assess/Common/ReportBrand.ps1; Get-BrandHeaderCss -Color '#243a5e' -Page ':root'"], {encoding:'utf8'});
+  // The rules for text, hover, the current page and keyboard focus, as if every state applied at once.
+  const rules = css.split('\n').filter(line => line.includes('nav-layout'))
+    .map(line => line.slice(0, line.indexOf('{')).replace(/::?(hover|after|focus-visible),?/g, ''));
+  assert.equal(rules.length, 4);
+  const [text, , , focus] = rules;
+  const {doc} = await candidate(t, withInventory(), '#inventory');
+  const entries = [...doc.querySelectorAll('nav > a, .nav-menu > button')];
+  assert.equal(entries.length, 4);
+  for (const el of [...entries, ...doc.querySelectorAll('.shell-tools > .icon-button')]) {
+    assert.ok(el.matches(text), 'No brand text color on ' + el.textContent);
+    assert.ok(el.matches(focus), 'No brand focus color on ' + el.textContent);
+  }
+  const listed = [...doc.querySelectorAll('.nav-menu li a')];
+  assert.ok(listed.length > 1);
+  for (const el of listed) for (const rule of rules) assert.ok(!el.matches(rule), el.textContent + ' takes a header color');
 });

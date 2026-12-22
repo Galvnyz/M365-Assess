@@ -308,15 +308,17 @@ function Get-BrandHeaderCss {
         $button = $Color[1]
         $buttonText = Get-TextOnColor -Color $button
     }
+    # The entries on the bar. The list that a menu opens has a panel of its own and keeps the page colors.
+    $entry = ':is(.nav-layout>nav>a,.nav-menu>button)'
     $rules = @(
         "$Page .masthead{background:$brand;border-bottom:0}"
-        "$Page .nav-layout>.brand,$Page .nav-layout>nav a,$Page .nav-layout>nav a:is(:hover,[aria-current]),$Page .shell-tools>.icon-button{color:$text}"
-        "$Page .nav-layout>nav a:hover{text-decoration:underline;text-underline-offset:.35em}"
-        "$Page .nav-layout>nav a[aria-current]::after{height:4px;bottom:0}"
+        "$Page .nav-layout>.brand,$Page $entry,$Page ${entry}:is(:hover,[aria-current]),$Page .shell-tools>.icon-button{color:$text}"
+        "$Page ${entry}:hover{text-decoration:underline;text-underline-offset:.35em}"
+        "$Page ${entry}[aria-current]::after{height:4px;bottom:0}"
         "$Page .shell-tools>.icon-button:is(:hover,[aria-current]){background:color-mix(in srgb,$text 16%,$brand);color:$text}"
         "$Page .shell-tools>.icon-button kbd{background:none;border:1px solid;color:inherit}"
         "$Page .shell-tools>.btn.primary{background:$button;border-color:$button;color:$buttonText}"
-        "$Page :is(.nav-layout>nav a,.shell-tools>*):focus-visible{outline-color:$text}"
+        "$Page :is(.nav-layout>nav>a,.nav-menu>button,.shell-tools>*):focus-visible{outline-color:$text}"
         "$Page .brief-lead{background:linear-gradient(115deg,var(--highlight),var(--panel) 68%);border-top:4px solid $($Color[-1 + [Math]::Min(2, $Color.Count)])}"
     )
     if ($Color.Count -gt 1) {
@@ -325,6 +327,8 @@ function Get-BrandHeaderCss {
         $stops = for ($i = 0; $i -lt $band.Count; $i++) {
             [string]::Format([cultureinfo]::InvariantCulture, '{0} {1:0.##}% {2:0.##}%', $band[$i], ($i * $share), (($i + 1) * $share))
         }
+        # An open menu starts below the band.
+        $rules += "$Page .nav-menu>ul{top:calc(100% + 10px)}"
         $rules += "$Page .masthead::after{content:`"`";display:block;height:6px;background:linear-gradient(90deg,$($stops -join ','))}"
     }
     "@media screen{`n$($rules -join "`n")`n}`n"
