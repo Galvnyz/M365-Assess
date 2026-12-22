@@ -683,7 +683,8 @@ const pageLabels = {
   inventory: 'Inventory',
   compliance: 'Compliance',
   changes: 'Changes',
-  assessment: 'Details'
+  assessment: 'Details',
+  guide: 'How to use this report'
 };
 const reportTabs = ['finding', 'evidence', 'mappings', 'history'];
 const appearance = window.reportAppearance;
@@ -10044,10 +10045,15 @@ const ReportExplore = (() => {
     download
   };
 })();
+
+// Shared with the report guide.
+function ResultKey() {
+  return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("p", null, /*#__PURE__*/React.createElement("strong", null, "Status"), " shows what the assessment found. ", /*#__PURE__*/React.createElement("strong", null, "Severity"), " describes the importance of the check, even when it passes. ", /*#__PURE__*/React.createElement("strong", null, "Timing"), " suggests when to act."), /*#__PURE__*/React.createElement("dl", null, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("dt", null, "Pass"), /*#__PURE__*/React.createElement("dd", null, "The setting met the check.")), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("dt", null, "Fail"), /*#__PURE__*/React.createElement("dd", null, "The setting fell short of the recommendation.")), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("dt", null, "Warning"), /*#__PURE__*/React.createElement("dd", null, "Evaluate the potential issue in your environment.")), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("dt", null, "Review"), /*#__PURE__*/React.createElement("dd", null, "Someone needs to verify the result manually.")), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("dt", null, "Info"), /*#__PURE__*/React.createElement("dd", null, "Provided for context and excluded from scores.")), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("dt", null, "Unassessed"), /*#__PURE__*/React.createElement("dd", null, "Unknown, skipped, unlicensed or inapplicable checks are excluded from scores."))));
+}
 function ResultGuide() {
   return /*#__PURE__*/React.createElement("details", {
     className: "ex-guide"
-  }, /*#__PURE__*/React.createElement("summary", null, "How to read the results"), /*#__PURE__*/React.createElement("p", null, /*#__PURE__*/React.createElement("strong", null, "Status"), " shows what the assessment found. ", /*#__PURE__*/React.createElement("strong", null, "Severity"), " describes the importance of the check, even when it passes. ", /*#__PURE__*/React.createElement("strong", null, "Timing"), " suggests when to act."), /*#__PURE__*/React.createElement("dl", null, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("dt", null, "Pass"), /*#__PURE__*/React.createElement("dd", null, "The setting met the check.")), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("dt", null, "Fail"), /*#__PURE__*/React.createElement("dd", null, "The setting fell short of the recommendation.")), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("dt", null, "Warning"), /*#__PURE__*/React.createElement("dd", null, "Evaluate the potential issue in your environment.")), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("dt", null, "Review"), /*#__PURE__*/React.createElement("dd", null, "Someone needs to verify the result manually.")), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("dt", null, "Info"), /*#__PURE__*/React.createElement("dd", null, "Provided for context and excluded from scores.")), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("dt", null, "Unassessed"), /*#__PURE__*/React.createElement("dd", null, "Unknown, skipped, unlicensed or inapplicable checks are excluded from scores."))));
+  }, /*#__PURE__*/React.createElement("summary", null, "How to read the results"), /*#__PURE__*/React.createElement(ResultKey, null));
 }
 function ExploreTableSettings({
   preferences: p,
@@ -11343,6 +11349,102 @@ function ExploreFinding(props) {
 }
 reportViews.finding = ExploreFinding;
 
+// The in-report how-to. It names only the pages this run produced, and lists the
+// rest with what would add them, so a reader never looks for a missing tab.
+const guidePages = {
+  briefing: ['See the pass rates, what was collected and what to fix first.'],
+  actions: ['Plan remediation by Now, Next and Later, and record decisions.', 'check results'],
+  explore: ['Search and filter every check, then open one for its evidence, fix and framework mappings.', 'check results'],
+  'conditional-access': ['Compare policy coverage, trace exclusions and simulate a policy change.', 'Conditional Access policy data'],
+  sharepoint: ['Investigate broad access and prepare site owner tasks.', 'SharePoint review data'],
+  inventory: ['Browse users, groups, devices, mailboxes and apps, and review accounts.', 'the Inventory section'],
+  compliance: ['Review gaps against CIS, NIST, SOC 2 and other standards.', 'framework mappings'],
+  changes: ['Compare results with an earlier baseline.', 'an earlier baseline'],
+  assessment: ['Check collection gaps, permissions, source tables and run details.']
+};
+const guideSteps = [{
+  title: 'Check the scope',
+  link: 'See what was collected',
+  view: 'assessment',
+  state: {
+    tab: 'collection'
+  },
+  text: 'See which sections ran, which have gaps and which were left out. A missing result is not a pass.'
+}, {
+  title: 'Pick a priority',
+  link: 'Open the Briefing',
+  view: 'briefing',
+  needs: 'explore',
+  text: /*#__PURE__*/React.createElement(React.Fragment, null, "Read ", /*#__PURE__*/React.createElement("b", null, "Top priority"), ", then expand a group under ", /*#__PURE__*/React.createElement("b", null, "Where to start"), " to see its checks.")
+}, {
+  title: 'Verify the evidence',
+  link: 'Browse findings',
+  view: 'explore',
+  text: /*#__PURE__*/React.createElement(React.Fragment, null, "Open a finding to compare the current and recommended settings. Its ", /*#__PURE__*/React.createElement("b", null, "Evidence"), " tab shows what was observed.")
+}, {
+  title: 'Plan the fix',
+  link: 'Open the action plan',
+  view: 'actions',
+  text: 'Assign owners, record tickets and adjust the timing.'
+}, {
+  title: 'Save your work',
+  text: /*#__PURE__*/React.createElement(React.Fragment, null, "Choose ", /*#__PURE__*/React.createElement("b", null, "Export"), ", then ", /*#__PURE__*/React.createElement("b", null, "Save working copy"), ". Your plan and decisions are lost when you close the report unless you save a copy. Use ", /*#__PURE__*/React.createElement("b", null, "Executive brief"), " for a summary without the individual findings.")
+}];
+function ReportGuide({
+  navigate,
+  sections
+}) {
+  const {
+    pages
+  } = sections;
+  const listed = Object.entries(pageLabels).filter(([id]) => guidePages[id]);
+  const missing = listed.filter(([id]) => !pages[id]);
+  const steps = guideSteps.filter(step => [step.needs, step.view].every(id => !id || pages[id]));
+  return /*#__PURE__*/React.createElement("section", {
+    className: "guide",
+    "aria-label": "Report guide"
+  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("h1", null, "How to use this report"), /*#__PURE__*/React.createElement("p", null, "This report shows how your Microsoft 365 settings compare with recommended security settings. It works offline, and nothing you do here changes your tenant.")), /*#__PURE__*/React.createElement("section", {
+    "aria-labelledby": "guide-start"
+  }, /*#__PURE__*/React.createElement("h2", {
+    id: "guide-start"
+  }, "Where to start"), /*#__PURE__*/React.createElement("ol", {
+    className: "guide-steps"
+  }, steps.map(({
+    title,
+    text,
+    link,
+    view,
+    state
+  }) => /*#__PURE__*/React.createElement("li", {
+    className: "card",
+    key: title
+  }, /*#__PURE__*/React.createElement("h3", null, title), /*#__PURE__*/React.createElement("p", null, text), link && /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => navigate(view, state)
+  }, link, " ", /*#__PURE__*/React.createElement(ShellIcon, {
+    name: "forward",
+    size: 15
+  })))))), /*#__PURE__*/React.createElement("div", {
+    className: "guide-reference"
+  }, /*#__PURE__*/React.createElement("section", {
+    "aria-labelledby": "guide-pages"
+  }, /*#__PURE__*/React.createElement("h2", {
+    id: "guide-pages"
+  }, "What each page is for"), /*#__PURE__*/React.createElement("dl", null, listed.filter(([id]) => pages[id]).map(([id, label]) => /*#__PURE__*/React.createElement("div", {
+    key: id
+  }, /*#__PURE__*/React.createElement("dt", null, /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => navigate(id)
+  }, label)), /*#__PURE__*/React.createElement("dd", null, guidePages[id][0])))), missing.length > 0 && /*#__PURE__*/React.createElement("p", {
+    className: "guide-missing"
+  }, /*#__PURE__*/React.createElement("strong", null, "Not in this report:"), ' ', missing.map(([id, label]) => label + ' (needs ' + guidePages[id][1] + ')').join(', '), ".")), /*#__PURE__*/React.createElement("section", {
+    "aria-labelledby": "guide-results"
+  }, /*#__PURE__*/React.createElement("h2", {
+    id: "guide-results"
+  }, "How to read the results"), /*#__PURE__*/React.createElement(ResultKey, null))), /*#__PURE__*/React.createElement("p", null, "To find a check, control or page from anywhere, press ", /*#__PURE__*/React.createElement("kbd", null, "Ctrl K"), " or ", /*#__PURE__*/React.createElement("kbd", null, "/"), "."));
+}
+reportViews.guide = ReportGuide;
+
 // Read-only index for partial builds. Registering a complete view replaces
 // this route without changing navigation, links or keyboard behavior.
 function ResultIndex({
@@ -12613,7 +12715,8 @@ function reportSections(model) {
     inventory: inventory.length,
     compliance: findings.some(row => ReportCompliance.memberships(row).length),
     changes: spoChanges || !drift?.unsupported && Array.isArray(drift?.changes) || data.trendOptIn === true && Array.isArray(data.trendData) && data.trendData.length >= 2,
-    assessment: true
+    assessment: true,
+    guide: true
   };
   const pages = Object.fromEntries(Object.entries(pageLabels).filter(([id]) => visible[id]));
   const sections = {
@@ -15009,6 +15112,15 @@ function ReportHeader(props) {
   } = props;
   const logo = !model.data.whiteLabel && document.querySelector('link[data-brand]');
   const Exports = reportViews.exports;
+  const pageLink = id => ({
+    href: '#' + id,
+    'aria-current': route.view === id ? 'page' : undefined,
+    onClick: e => {
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      e.preventDefault();
+      navigate(id);
+    }
+  });
   return /*#__PURE__*/React.createElement("header", {
     className: "masthead"
   }, /*#__PURE__*/React.createElement("a", {
@@ -15029,18 +15141,18 @@ function ReportHeader(props) {
     alt: ""
   }), /*#__PURE__*/React.createElement("strong", null, logo ? logo.dataset.brand : 'Assessment')), /*#__PURE__*/React.createElement("nav", {
     "aria-label": "Report navigation"
-  }, Object.entries(props.sections.pages).map(([id, label]) => /*#__PURE__*/React.createElement("a", {
+  }, Object.entries(props.sections.pages).filter(([id]) => id !== 'guide').map(([id, label]) => /*#__PURE__*/React.createElement("a", {
     key: id,
-    href: '#' + id,
-    "aria-current": route.view === id ? 'page' : undefined,
-    onClick: e => {
-      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-      e.preventDefault();
-      navigate(id);
-    }
+    ...pageLink(id)
   }, label))), /*#__PURE__*/React.createElement("div", {
     className: "shell-tools"
-  }, /*#__PURE__*/React.createElement("button", {
+  }, /*#__PURE__*/React.createElement("a", {
+    className: "icon-button guide-link",
+    title: pageLabels.guide,
+    ...pageLink('guide')
+  }, /*#__PURE__*/React.createElement(ShellIcon, {
+    name: "verify"
+  }), /*#__PURE__*/React.createElement("span", null, "How to use")), /*#__PURE__*/React.createElement("button", {
     className: "icon-button",
     onClick: () => showPanel('search'),
     "aria-label": "Search the report",
