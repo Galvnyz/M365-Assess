@@ -53,14 +53,20 @@ $privilegedRoleIds = @(
     '62e90394-69f5-4237-9190-012177145e10'  # Global Administrator
     'e8611ab8-c189-46e8-94e1-60213ab1f814'  # Privileged Role Administrator
     '194ae4cb-b126-40b2-bd5b-6091b380977d'  # Security Administrator
-    '29232cdf-9323-42fd-aeaf-7d3bbd031fae'  # Exchange Administrator
+    '29232cdf-9323-42fd-ade2-1d097af3e4de'  # Exchange Administrator
     'f28a1f50-f6e7-4571-818b-6a12f2af6b6c'  # SharePoint Administrator
 )
 
-# Exchange Online service plan GUIDs (Plan 1 and Plan 2)
+# Service plans that give a user an Exchange Online mailbox. These are service plan
+# IDs, not product (SKU) IDs; names and IDs are in assets/sku-friendly-names.csv.
 $exchangePlanIds = @(
-    'efb87545-963c-4e0d-99df-69c6916d9eb0'  # Exchange Online Plan 1
-    '19ec0d23-8335-4cbd-94ac-6050e30712fa'  # Exchange Online Plan 2
+    '9aaf7827-d63c-4b61-89c3-182f06f82e5c'  # EXCHANGE_S_STANDARD (Plan 1)
+    'efb87545-963c-4e0d-99df-69c6916d9eb0'  # EXCHANGE_S_ENTERPRISE (Plan 2)
+    '4a82b400-a79f-41a4-b4e2-e94f5787b113'  # EXCHANGE_S_DESKLESS (Kiosk)
+    '1126bef5-da20-4f07-b45e-ad25d2581aa8'  # EXCHANGE_S_ESSENTIALS
+    'e9b4930a-925f-45e2-ac2a-3f7788ca6fdd'  # EXCHANGE_S_STANDARD_GOV (Plan 1)
+    '8c3069c0-ccdb-44be-ab77-986203a67df2'  # EXCHANGE_S_ENTERPRISE_GOV (Plan 2)
+    '88f4d7ef-a73b-4246-8047-516022144c9f'  # EXCHANGE_S_DESKLESS_GOV (Kiosk)
 )
 
 # ------------------------------------------------------------------
@@ -136,7 +142,8 @@ try {
         $licDetails = Invoke-SafeGraphRequest -ExpectCollection @licParams
 
         foreach ($sku in @($licDetails['value'])) {
-            $planIds = @($sku['servicePlans'] | ForEach-Object { $_['servicePlanId'] })
+            # A plan that is switched off in the license gives no mailbox.
+            $planIds = @($sku['servicePlans'] | Where-Object { $_['provisioningStatus'] -ne 'Disabled' } | ForEach-Object { $_['servicePlanId'] })
             $hasExchange = $planIds | Where-Object { $exchangePlanIds -contains $_ }
             if ($hasExchange) {
                 $mixedAccounts += $userId

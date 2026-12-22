@@ -300,6 +300,12 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
   match on the check's name, so a wording change in a release silently orphaned them.
   They now follow renames, including the self-service password reset check that
   changed its ID in 3.0.0.
+- **Admin checks use the right role and license IDs.** Three role IDs were wrong, so
+  Teams, Fabric and Exchange administrators were left out of some checks:
+  Conditional Access admin role coverage, privileged groups, and separate admin
+  accounts. The separate admin account check also looked for one mailbox plan only and
+  passed administrators with an Exchange Online Plan 1 or Kiosk mailbox, which includes
+  Microsoft 365 Business Premium. Expect new failures where those accounts exist.
 
 ## [3.1.0] - 2026-12-18
 
