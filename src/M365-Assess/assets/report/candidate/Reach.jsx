@@ -104,6 +104,9 @@ const ReportReach = (() => {
   function forwards(model) {
     const own = ownDomains(model), found = new Map();
     const personal = new Set();
+    // What Exchange delivered to each address. The activity report knows only rules set lately; the compromise checks trace the rest.
+    const activity = read(model, '11d-Outside-Activity.csv') || [];
+    const traced = new Map(activity.filter(r => r.RecordType === 'Forward').map(r => [address(r.OutsideParty), r]));
     const note = (kind, account, rule, to, extra) => {
       const target = address(to);
       if (!target || own.has(domain(target))) return;
@@ -125,6 +128,7 @@ const ReportReach = (() => {
     };
     const [rules, list] = events('IOC-INBOXRULE-001');
     for (const event of list) {
+      for (const row of [].concat(event.Deliveries || []).filter(Boolean)) if (!traced.has(address(row.Address))) traced.set(address(row.Address), row);
       // Reports made before the destination was saved name the addresses only in the sentence.
       const targets = event.Addresses ? ReportAssessment.text(event.Addresses).split(/;\s*/)
         : ReportAssessment.text(event.Detail).match(/[^\s,;:]+@[^\s,;]+\w/g) || [];
@@ -132,8 +136,8 @@ const ReportReach = (() => {
       for (const to of targets) note('rule', event.Actor, ReportAssessment.text(event.Target) || '(no name)', to, {finding:rules});
       if (/^personal mail$/i.test(event.Destination) && targets.length === 1) personal.add(address(targets[0]));
     }
-    for (const row of read(model, '11d-Outside-Activity.csv') || []) if (/^personal mail$/i.test(row.PartyType)) personal.add(address(row.OutsideParty));
-    return {list:[...found.values()], isPersonal:to => personal.has(address(to)), rulesRead:!!rules && ['Pass','Fail'].includes(rules.status)};
+    for (const row of activity) if (/^personal mail$/i.test(row.PartyType)) personal.add(address(row.OutsideParty));
+    return {list:[...found.values()], traced, isPersonal:to => personal.has(address(to)), rulesRead:!!rules && ['Pass','Fail'].includes(rules.status)};
   }
 
   // One entry per account with everything it reaches. Used by the account list and its detail.

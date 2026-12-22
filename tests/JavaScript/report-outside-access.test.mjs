@@ -130,6 +130,9 @@ test('O07 · a publisher is named by its own domain, and a guest from a subdomai
   assert.deepEqual(alone.map(r => r.name).sort(), ['bare.onmicrosoft.com (Bare Ltd)', 'shop.example (Small Shop)', 'vendor-group.example (Vendor Group)']);
   const joined = outside.build(ReportModel.create(data([list, guests], [])));
   assert.equal(joined.length, 3);
+  // Of many app domains, the one that carries the publisher's name wins, and a country domain comes after it.
+  const many = table('06b-Enterprise-Apps.csv', headers, [app('Suite', tenants.old, {PublisherName:'Default Directory', Domains:'bigvendor.onmicrosoft.com; bv.example; bigvendor.de; bigvendor.example'})]);
+  assert.deepEqual(outside.build(ReportModel.create(data([many], []))).map(r => r.name), ['bigvendor.example']);
   // Everyone with a personal Microsoft account publishes from one tenant, so those apps stay apart.
   const personal = '9188040d-6c67-4c5b-b112-36a304b66dad';
   const hobby = table('06b-Enterprise-Apps.csv', headers, [app('Notes', personal, {PublisherName:'Personal Microsoft account'}), app('Timer', personal, {PublisherName:'Personal Microsoft account', Domains:'timer.example'})]);

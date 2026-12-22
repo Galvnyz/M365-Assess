@@ -265,6 +265,11 @@ Describe 'Get-CompromiseIndicators mailbox scope' {
             $script:evidence.events[0].Detail | Should -Match 'delivered 2 message\(s\) there in the last 90 days, the latest on 2026-11-02$'
             $script:evidence.events[1].Detail | Should -Match 'could not deliver all 1 message\(s\)'
             $script:evidence.events[2].Detail | Should -Match 'No message was sent there'
+            $script:evidence.events[0].Deliveries | Should -HaveCount 1
+            $script:evidence.events[0].Deliveries[0].Delivered | Should -Be 2
+            $script:evidence.events[0].Deliveries[0].State | Should -Be 'Recorded'
+            "$($script:evidence.events[0].Deliveries[0].LastSeen)" | Should -Match '2026'
+            $script:evidence.events[1].Deliveries[0].NotDelivered | Should -Be 1
             $script:finding.Limitations | Should -Match 'by hand'
         }
 

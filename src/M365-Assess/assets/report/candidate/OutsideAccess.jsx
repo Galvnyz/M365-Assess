@@ -10,6 +10,8 @@ const ReportOutside = (() => {
   const plural = (n, word) => n.toLocaleString() + ' ' + word + (n === 1 ? '' : 's');
   // Unrelated people share these domains, so each one is grouped and named as personal mail.
   const consumer = /^(gmail|googlemail|outlook|hotmail|live|msn|yahoo|ymail|icloud|me|mac|aol|proton|protonmail|gmx)\.(com|me|net|de|[a-z]{2,3}(\.[a-z]{2})?)$/;
+  // Entra's name for a tenant that nobody named.
+  const unnamed = /^default directory$/i;
   // The owner tenant of every app that someone registered with a personal Microsoft account. Its apps have nothing else in common.
   const personalApps = '9188040d-6c67-4c5b-b112-36a304b66dad';
   const levels = ['Administers the tenant', 'Reads mail or files', 'Limited access', 'Contact only'];
@@ -65,7 +67,7 @@ const ReportOutside = (() => {
       const access = [r.DirectoryRoles, /^tier 0$/i.test(r.PermissionTier) && 'Can take over the tenant', /^tier 1$/i.test(r.PermissionTier) && 'Can read mail or files',
         /^delegated only$/i.test(r.PermissionTier) && 'Acts for signed-in users', !ReportInventory.yes(r.Enabled) && r.Enabled && 'Turned off'].filter(Boolean).join(' · ');
       const hobby = lower(r.PublisherTenantId) === personalApps;
-      add([hobby ? r.AppId : r.PublisherTenantId, ...split(r.Domains)], 'Enterprise app', r.DisplayName || r.AppId, access, {label:hobby ? (r.DisplayName || r.AppId) + ', published from a personal account' : r.VerifiedPublisher || r.PublisherName, home:!hobby && r.PublisherName && split(r.Domains)[0],
+      add([hobby ? r.AppId : r.PublisherTenantId, ...split(r.Domains)], 'Enterprise app', r.DisplayName || r.AppId, access, {label:hobby ? (r.DisplayName || r.AppId) + ', published from a personal account' : r.VerifiedPublisher || (unnamed.test(r.PublisherName) ? '' : r.PublisherName), home:!hobby && r.PublisherName && split(r.Domains)[0],
         level:administers(split(r.DirectoryRoles)) || /^tier 0$/i.test(r.PermissionTier) ? 0 : /^tier 1$/i.test(r.PermissionTier) ? 1 : 2,
         added:at(r.CreatedDateTime) ?? at(r.FirstGrantDateTime), used:at(r.LastSignInDateTime), dated:/^available$/i.test(r.SignInDataStatus), records:record('enterprise-apps', r)});
     }
@@ -76,9 +78,9 @@ const ReportOutside = (() => {
     if (!groups.length) for (const r of partners) add([r.HomeTenantId], 'Partner group', r.MemberDisplayName, r.RoleName, {level:administers([r.RoleName]) ? 0 : 2, records:record('roles', r)});
 
     const activity = read('11d-Outside-Activity.csv');
-    const traced = new Map(activity.filter(r => r.RecordType === 'Forward').map(r => [address(r.OutsideParty), r]));
+    const {list:forwards, traced} = ReportReach.forwards(model);
     const set = new Map(activity.filter(r => r.RecordType === 'ForwardChange').map(r => [address(r.OutsideParty), r]));
-    for (const f of ReportReach.forwards(model).list) {
+    for (const f of forwards) {
       const mail = traced.get(f.to);
       add([domain(f.to)], 'Mail forward', f.to, f.kind === 'flow' ? "Mail flow rule '" + f.rule + "'" : (f.kind === 'rule' ? "Inbox rule '" + f.rule + "'" : 'All mail') + ' of ' + f.account,
         {level:1, added:at(set.get(f.to)?.FirstSeen), used:at(mail?.LastSeen), dated:mail?.State === 'Recorded', records:f.box ? record('mailboxes', f.box) : null, findingId:f.finding?.instanceId});
@@ -142,10 +144,13 @@ const ReportOutside = (() => {
       const domains = keys.filter(k => k.includes('.'));
       // The domain that most paths use names the party, then the publisher's own domain, then its name, then the tenant ID.
       const uses = d => party.paths.filter(p => p.keys.includes(d) && p.type !== 'Enterprise app').length;
-      const home = new Set(party.paths.map(p => p.home).filter(Boolean)), prefix = d => /\.onmicrosoft\.(com|us)$/.test(d);
-      const main = domains.sort((a, b) => uses(b) - uses(a) || prefix(a) - prefix(b) || home.has(b) - home.has(a) || a.length - b.length || (a < b ? -1 : 1))[0];
-      const personal = !!main && consumer.test(main);
+      const home = new Set(party.paths.map(p => p.home).filter(Boolean)), prefix = d => /\.onmicrosoft\.(com|us)$/.test(d), country = d => /\.[a-z]{2}$/.test(d);
       const label = party.paths.find(p => p.label)?.label;
+      // A publisher often lists many domains. The one that carries its name says most, and vendor.com says more than vendor.de.
+      const squeeze = v => lower(v).replace(/[^a-z0-9]/g, ''), called = [label, ...home].filter(Boolean).map(squeeze);
+      const own = d => called.some(name => name.startsWith(squeeze(d.split('.').at(country(d) && d.split('.').length > 2 ? -3 : -2))));
+      const main = domains.sort((a, b) => uses(b) - uses(a) || prefix(a) - prefix(b) || home.has(b) - home.has(a) || own(b) - own(a) || country(a) - country(b) || a.length - b.length || (a < b ? -1 : 1))[0];
+      const personal = !!main && consumer.test(main);
       return {keys, personal, domains, paths:party.paths, name:personal ? 'Personal mail accounts (' + main + ')' : main ? main + (label ? ' (' + label + ')' : '') : label || 'Tenant ' + keys[0]};
     });
     // A former provider often leaves ordinary accounts behind that carry its name. A name match is

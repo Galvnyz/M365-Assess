@@ -168,6 +168,10 @@ test('X05b · only a general block counts, and an account that another block cov
   const audience = table('05b-CA-User-Assignments.csv', ['RecordType','ObjectId','GroupIds','RoleIds'], [['User','id-ana','g-1',''], ['User','id-ben','',''], ['User','id-gone','g-1','']]);
   const grouped = build([policy('Old mail', {assignments:{includeUsers:['All'], excludeGroups:['g-1']}, controls:['block'], clients:['other']})], audience);
   assert.deepEqual(names(grouped), ['Ana']);
+  // One account reads as one account.
+  const single = one(exp.build(model([], [users, mfa([]), policies([block('Old mail', ['id-ben'])])])), 'legacy-mail');
+  assert.equal(single.sentence, '1 account is exempt from the block on older mail sign-in and has no MFA.');
+  assert.equal(single.chain[1].text, 'This account has no MFA method registered.');
 });
 
 test('X06 · forwards and compliance use the tenant domains and the device policy result', () => {
@@ -310,6 +314,20 @@ test('X12 · mail sent to personal accounts is its own exposure, named by mailbo
   assert.equal(one(twice, 'personal-mail').sentence, '1 forward or rule sends business mail to personal mail accounts.');
 });
 
+test('X12b · an old inbox rule says what Exchange delivered from the compromise check', () => {
+  const to = (Address, Delivered, more = {}) => ({Address, Delivered, NotDelivered:0, State:'Recorded', LastSeen:Delivered ? '2026-01-12' : '', Days:90, ...more});
+  const build = (...events) => one(exp.build(withIndicators([], [users], [{...finding('IOC-INBOXRULE-001','Fail'), ...evidence({events})}])), 'forwards');
+  const item = build(inboxRule('Used', 'desk@vendor.example', {Deliveries:[to('desk@vendor.example', 26)]}), inboxRule('Idle', 'old@vendor.example', {Deliveries:[to('old@vendor.example', 0)]}));
+  assert.deepEqual(item.who.map(w => w.reasons.at(-1)), ['26 messages delivered in 90 days, the last on 2026-01-12', 'No mail sent there in the last 90 days']);
+  assert.equal(item.who[0].records, null, 'the activity report has no row to open');
+  const step = item.chain.find(s => /^Exchange delivered 26 messages/.test(s.text));
+  assert.ok(step.findingId);
+  // One rule that never delivered lowers the level only when every address was traced in full.
+  assert.equal(build(inboxRule('Idle', 'old@vendor.example', {Deliveries:[to('old@vendor.example', 0)]})).sentence,
+    '1 inbox rule is set to send mail outside the organization, but no mail was delivered there in the last 90 days.');
+  assert.equal(build(inboxRule('Idle', 'old@vendor.example', {Deliveries:[to('old@vendor.example', 0, {State:'Partial'})]})).level, 'high');
+});
+
 test('X13 · a personal forward known only from the audit log is not called current', () => {
   const headers = [...activityHeaders, 'PartyType'];
   const row = {...setFor('ana@gmail.com', {Item:"Inbox rule 'Home'", Account:'ana@example.test'}), PartyType:'Personal mail'};
@@ -392,7 +410,8 @@ test('X18 · an outside party that administers the tenant is named, and an unuse
   assert.deepEqual(active.who[0].records, {tab:'outside-access', ordinals:[1], title:'oldmsp.example'});
   const unused = one(exp.build(model([], [users, apps('2024-01-10T00:00:00Z')])), 'outside-admins');
   assert.equal(unused.level, 'high');
-  assert.match(unused.sentence, /and 1 shows no use in 90 days\.$/);
+  assert.equal(unused.sentence, '1 outside party can administer the tenant and shows no use in 90 days.');
+  assert.equal(unused.chain[1].text, 'It shows no use in the last 90 days.');
   assert.deepEqual(unused.who[0].reasons, ['Enterprise app', 'No use in 90 days']);
 
   // A name match alone is a hint, so the exposure is only likely.
