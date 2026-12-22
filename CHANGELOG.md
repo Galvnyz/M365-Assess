@@ -71,6 +71,12 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ### Changed
 
+- **Clearer Compliance page.** The page now has two tabs. **By framework** keeps
+  the framework picker, pass rate, profiles and workbook together above one table
+  of families or controls. **Compare frameworks** lists every framework at once:
+  tick the ones you want and choose **Selected** to see only those. The **Manage
+  comparison** panel is gone. Family codes now say what they are, such as
+  **Section 5**, so they no longer read like counts.
 - **Clearer account review filters.** The loose row of filter buttons on the
   Inventory page is gone. Every count now sits in one of three rows, **Last
   sign-in**, **Access** and **Clean-up**, with aligned tiles that filter the table.
