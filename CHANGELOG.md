@@ -37,6 +37,13 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
   findings PDF and the CSV carry the same label, and a **Decision** filter lists
   them. Statuses and scores do not change.
 
+- **See which licensed features are in use** (#1394, #1395). **Tenant → Value Opportunity**
+  is back after the version 2 rewrite dropped it. It says whether 15 features that a
+  license adds, such as Conditional Access, Safe Links and Customer Lockbox, are in use,
+  partly set up, not in use or not verified, and what decided it. **Start here** lists
+  the licensed ones that are not in use, with the lowest effort first. The page needs the
+  Value Opportunity section, which `-Comprehensive` includes. The redacted copy keeps it.
+
 - **A clearer Export window.** Each row now says what the file is for, what private
   details it contains and which formats it comes in. The executive summary and the
   findings can be saved as a PDF, unsaved changes are flagged, and the window names
@@ -181,6 +188,12 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
   benchmark v1.0.1. Ten of its checks are not built yet, because the settings are
   stored inside each environment (#1384). The emergency access check now maps to CIS
   1.1.2 instead of 1.1.4.
+- **Value Opportunity files have new columns** (#1393). `41-Feature-Adoption.csv` has
+  **Result**, **Evidence**, **EvidenceChecks** and **EvidenceSource** in place of
+  **AdoptionState**, **AdoptionScore**, **PassedChecks**, **TotalChecks** and
+  **DepthMetric**. `40-License-Utilization.csv` has **LicenseStatus**, **Products** and
+  **LicenseName** in place of **IsLicensed**. The files list 15 features and leave out
+  13 settings of services that are always on. Report data is now version 1.2.
 - **No repeated lists under Details.** The license and admin role lists are gone
   from **Details → Tenant overview** when the Inventory page shows them. Lightweight
   reports keep them until the original file is attached in Inventory. The policy
@@ -228,6 +241,15 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 - **Partner checks report the partner groups and their roles** (#1313): `ENTRA-GDAP-001` names each partner group, its tenant or domain and every role it holds. Legacy delegated admin access (AdminAgents and HelpdeskAgents groups) is called out: it fails with a Tier-0 role, warns otherwise, and `ENTRA-GDAP-002` warns that it never ends.
 - **User risk and sign-in risk policy checks report how many accounts they cover** (#1316): `CA-USERRISK-001` and `CA-SIGNINRISK-001` passed as soon as a risk policy existed. They now resolve its users, groups, roles and exclusions, and warn with the number of covered accounts and the names of administrators left out. A policy that also waits for a location, an app or the other kind of risk is named but not counted, because it protects its accounts only some of the time. An excluded emergency access account is not a gap. If the accounts can't be read, the result is Unknown.
 - **MFA figures no longer count Exchange health mailboxes and Bookings calendars** (#1318): both are enabled accounts that belong to nobody and can't register MFA. Health mailboxes are recognised by name. Bookings accounts need the mailbox inventory from the same run. The Users inventory shows them on their own System accounts tile. `28-Mailbox-Inventory.csv` gains the `UserPrincipalName` and `ObjectId` columns.
+- **License results fit every kind of plan** (#1392, CheckID v3.9.0). Value Opportunity only knew the
+  plan names of commercial E3 and E5, so it told tenants with Business Premium,
+  frontline, education or government plans that they had no license for features they
+  own. Expired and suspended subscriptions no longer count as licensed, here and in the
+  license checks of every section.
+- **A feature is "in use" because it is turned on, not because checks pass** (#1393).
+  Defender for Endpoint counted as adopted when a Secure Score check passed, and MFA as
+  unused when people had it without a policy. Conditional Access no longer waits for
+  Identity Protection, which needs a higher license.
 - **SOC 2 sharing and DLP counts are no longer capped at 100.** Evidence items E-05 and
   E-07 read only the first 100 audit events and reported that as the total. They now
   count every event in the window, and say "at least" when the log was not read in full.

@@ -1,4 +1,4 @@
-Describe 'sku-feature-map v2.1.0 schema' {
+Describe 'sku-feature-map schema' {
     BeforeAll {
         $mapPath = "$PSScriptRoot/../../src/M365-Assess/controls/sku-feature-map.json"
         $map = Get-Content $mapPath -Raw | ConvertFrom-Json

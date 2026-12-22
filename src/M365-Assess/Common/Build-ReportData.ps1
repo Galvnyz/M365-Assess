@@ -576,8 +576,19 @@ function Build-ReportDataJson {
             @{ N = 'tenantAgeYears'; E = { $ageYears } }
     })
 
+    # Value Opportunity: left out when the section did not run, so the report can tell
+    # "not collected" from "nothing to show" (#1394).
+    $valueOpportunity = $null
+    $licenseUse = & $get 'license-use'
+    if ($licenseUse.Count) {
+        . (Join-Path -Path $PSScriptRoot -ChildPath '../ValueOpportunity/Measure-ValueOpportunity.ps1')
+        $featureMapPath = Join-Path -Path $PSScriptRoot -ChildPath '../controls/sku-feature-map.json'
+        $valueOpportunity = Measure-ValueOpportunity -LicenseUtilization $licenseUse -FeatureAdoption (& $get 'feature-use') `
+            -FeatureReadiness (& $get 'feature-readiness') -FeatureMap (Get-Content -LiteralPath $featureMapPath -Raw | ConvertFrom-Json)
+    }
+
     $reportData = [ordered]@{
-        schemaVersion = '1.1'
+        schemaVersion = '1.2'
         collection = $Collection
         assessmentDecisions = $AssessmentDecisions
         tenant         = @($tenantRows)
@@ -608,6 +619,7 @@ function Build-ReportDataJson {
         headlineFrameworks = @($HeadlineFrameworks)
         assessedAt     = $AssessedAt
     }
+    if ($valueOpportunity) { $reportData.valueOpportunity = $valueOpportunity }
     if ($WhiteLabel -and $TenantLogo) { $reportData.tenantLogo = $TenantLogo }
     if ($WhiteLabel -and $ReportLogo) { $reportData.reportLogo = $ReportLogo }
     if ($PSBoundParameters.ContainsKey('CompactReport')) { $reportData.compactReport = [bool]$CompactReport }

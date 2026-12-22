@@ -11,7 +11,7 @@ import {withFixtureReport} from '../../scripts/lib/offline-report.mjs';
 
 const legacy = readReport('tests/Fixtures/Report/legacy-report.json');
 // The fixture has no collection metadata. Only its top-level version changes.
-const expected = {...legacy, schemaVersion: '1.1'};
+const expected = {...legacy, schemaVersion: '1.2'};
 const expectedBridge = readReport('tests/Fixtures/Report/legacy-bridge.json');
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'report-parity-'));
 const folder = path.join(temp, 'generated');
@@ -38,7 +38,7 @@ test('D01 O04 — preserve the entire PowerShell payload and bridge, including f
   // The fixture keeps a version 1.0 file, which the module reads as 1.1 with no other change.
   validate('assessment-decisions', {...data.assessmentDecisions, schemaVersion:'1.1'});
   assert.equal(legacy.schemaVersion, '1.0');
-  assert.equal(data.schemaVersion, '1.1');
+  assert.equal(data.schemaVersion, '1.2');
   assert.deepEqual(differences(expected, data), []);
   assert.deepEqual(differences(expectedBridge, bridge), []);
   const observations = [...data.findings, ...data.indicators].map(f => [f.checkId, f.status, f.current]);

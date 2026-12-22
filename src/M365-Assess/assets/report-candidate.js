@@ -750,6 +750,7 @@ const pageLabels = {
   'conditional-access': 'Conditional Access',
   sharepoint: 'SharePoint',
   inventory: 'Inventory',
+  'value-opportunity': 'Value Opportunity',
   compliance: 'Compliance',
   changes: 'Changes',
   assessment: 'Details',
@@ -4228,7 +4229,7 @@ const ReportBriefing = (() => {
   // Shared with the public brief. Use fixed workload names only, never the
   // supplied collector name, section or error. DNS may succeed without EXO.
   const sourceNames = new Map([['Mailbox Summary', 'Exchange Online'], ['Mail Flow', 'Exchange Online'], ['EXO Email Policies', 'Exchange Online'], ['EXO Security Config', 'Exchange Online'], ['DNS Security Config', 'Email DNS'], ['DNS Email Authentication', 'Email DNS'], ['Defender Policies', 'Defender policies'], ['Defender Security Config', 'Defender policies'], ['DLP Policies', 'Data loss prevention'], ['Compliance Security Config', 'Purview'], ['Purview Retention Config', 'Purview'], ['SharePoint Security Config', 'SharePoint'], ['Teams Security Config', 'Teams'], ['Forms Security Config', 'Forms']]);
-  const sectionNames = new Map([['Tenant', 'Tenant'], ['Identity', 'Identity'], ['Licensing', 'Licensing'], ['Email', 'Email'], ['Intune', 'Intune'], ['Security', 'Security'], ['Collaboration', 'Collaboration'], ['PowerBI', 'Power BI'], ['PowerPlatform', 'Power Platform'], ['Hybrid', 'Hybrid identity'], ['Inventory', 'Inventory'], ['ActiveDirectory', 'Active Directory'], ['SOC2', 'SOC 2'], ['ValueOpportunity', 'License use'], ['Compromise', 'Compromise investigation']]);
+  const sectionNames = new Map([['Tenant', 'Tenant'], ['Identity', 'Identity'], ['Licensing', 'Licensing'], ['Email', 'Email'], ['Intune', 'Intune'], ['Security', 'Security'], ['Collaboration', 'Collaboration'], ['PowerBI', 'Power BI'], ['PowerPlatform', 'Power Platform'], ['Hybrid', 'Hybrid identity'], ['Inventory', 'Inventory'], ['ActiveDirectory', 'Active Directory'], ['SOC2', 'SOC 2'], ['ValueOpportunity', 'Value Opportunity'], ['Compromise', 'Compromise investigation']]);
   function collectorGaps(collectors) {
     const groups = new Map([['Skipped', 'skipped'], ['Failed', 'failed'], ['Partial', 'partial'], ['Other', 'with other issues']]);
     const rows = collectors.filter(c => c?.Status !== 'Complete' || c.Error);
@@ -12725,6 +12726,7 @@ const guidePages = {
   sharepoint: ['Investigate broad access and prepare site owner tasks.', 'SharePoint review data'],
   inventory: ['Browse users, groups, devices, mailboxes and apps, and review accounts.', 'the Inventory section'],
   'outside-access': ['See who outside your organization has a way in, and whether it is still used.'],
+  'value-opportunity': ['See which features in your licenses are in use, and which to start with.', 'the Value Opportunity section, included in -Comprehensive'],
   compliance: ['Review gaps against CIS, NIST, SOC 2 and other standards, and compare Intune policies with device baselines.', 'framework mappings'],
   changes: ['Compare results with an earlier baseline.', 'an earlier baseline'],
   assessment: ['Check collection gaps, permissions, source tables and run details.']
@@ -14466,6 +14468,7 @@ function reportSections(model) {
     'conditional-access': !data.redacted && (policies.length || Array.isArray(data.ca) && data.ca.length || usable(src) && src.canAttach && !src.embedded && src.headers.includes('PolicyDetails') || recordedZeroPolicies(model, src)),
     sharepoint: spo.length,
     inventory: inventory.length,
+    'value-opportunity': ReportValue.read(model),
     compliance: findings.some(row => ReportCompliance.memberships(row).length),
     changes: spoChanges || !drift?.unsupported && Array.isArray(drift?.changes) || data.trendOptIn === true && Array.isArray(data.trendData) && data.trendData.length >= 2,
     assessment: true,
@@ -14498,6 +14501,9 @@ const tenantPages = [{
   tab: 'outside-access',
   label: 'Outside access',
   text: 'Guests, partners and apps from outside'
+}, {
+  view: 'value-opportunity',
+  text: 'Licensed features that are not in use'
 }];
 const tenantItems = ({
   pages,
@@ -18318,6 +18324,208 @@ const SpoSharing = (() => {
     guidance
   };
 })();
+
+// Whether the features in the tenant's licenses are in use (#1395). How well a feature is
+// configured is a separate question, and Findings answers it.
+const ReportValue = (() => {
+  const results = [{
+    id: 'In use',
+    icon: 'checkCircle',
+    tone: 'good'
+  }, {
+    id: 'Partly set up',
+    icon: 'partial',
+    tone: 'warn'
+  }, {
+    id: 'Not in use',
+    icon: 'ban',
+    tone: 'review'
+  }, {
+    id: 'Not verified',
+    icon: 'verify',
+    tone: 'muted'
+  }];
+  const efforts = {
+    'Quick Win': 'Low effort',
+    Medium: 'Medium effort',
+    Strategic: 'Larger project'
+  };
+  const list = value => Array.isArray(value) ? value.filter(item => item && typeof item === 'object') : [];
+  const rank = feature => Object.keys(efforts).indexOf(feature.effort) + (feature.needsFirst?.length ? .5 : 0);
+  function read(model) {
+    const value = model.data.valueOpportunity;
+    const features = list(value?.features),
+      notLicensed = list(value?.notLicensed);
+    if (!features.length && !notLicensed.length) return null;
+    return {
+      licensesRead: value.licensesRead !== false,
+      features,
+      notLicensed,
+      counts: results.map(result => ({
+        ...result,
+        count: features.filter(f => f.result === result.id).length
+      })),
+      // Lowest effort first. A feature that waits for another one follows those that don't.
+      start: features.filter(f => f.result === 'Not in use').sort((a, b) => rank(a) - rank(b))
+    };
+  }
+  return {
+    read,
+    results,
+    efforts
+  };
+})();
+function ValueResult({
+  result
+}) {
+  const {
+    icon,
+    tone
+  } = ReportValue.results.find(item => item.id === result) || ReportValue.results[3];
+  return /*#__PURE__*/React.createElement("span", {
+    className: "value-result",
+    "data-tone": tone
+  }, /*#__PURE__*/React.createElement(ShellIcon, {
+    name: icon,
+    size: 16
+  }), result);
+}
+
+// The checks or the collected file that decided the result.
+function ValueEvidence({
+  feature,
+  model,
+  navigate,
+  openFinding
+}) {
+  const ids = model.findings.filter(row => feature.checks?.includes(ptBaseId(row.checkId))).map(row => row.instanceId);
+  const src = feature.source && ReportAssessment.sources(model).find(item => item.fileName === feature.source && item.state !== 'Blocked');
+  return /*#__PURE__*/React.createElement(React.Fragment, null, src && /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => navigate('assessment', {
+      tab: 'sources',
+      sourceId: src.sourceId
+    })
+  }, "View source", /*#__PURE__*/React.createElement("span", {
+    className: "sr"
+  }, " for ", feature.name)), ids.length > 0 && /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => openFinding(ids[0], 'finding', ids)
+  }, ids.length === 1 ? 'Open check' : 'Open ' + ids.length + ' checks', /*#__PURE__*/React.createElement("span", {
+    className: "sr"
+  }, " for ", feature.name)));
+}
+const ValueLearn = ({
+  feature
+}) => /^https:\/\/learn\.microsoft\.com\//.test(feature.learnUrl) && /*#__PURE__*/React.createElement("a", {
+  className: "shell-link",
+  href: feature.learnUrl,
+  target: "_blank",
+  rel: "noreferrer"
+}, "Microsoft Learn", /*#__PURE__*/React.createElement("span", {
+  className: "sr"
+}, " about ", feature.name));
+function ValueOpportunityPage(props) {
+  const {
+    model
+  } = props;
+  const {
+    licensesRead,
+    features,
+    notLicensed,
+    counts,
+    start
+  } = ReportValue.read(model);
+  const unverified = counts[3].count;
+  const verified = features.length - unverified;
+  const allTitle = licensesRead ? 'All licensed features' : 'All features';
+  return /*#__PURE__*/React.createElement("section", {
+    className: "assess value",
+    "aria-label": "Value Opportunity"
+  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("h1", null, "Value Opportunity"), /*#__PURE__*/React.createElement("p", {
+    className: "assess-note"
+  }, "Which security and compliance features in your licenses are in use. How well a feature is configured is on Findings.")), !licensesRead && /*#__PURE__*/React.createElement("p", {
+    className: "shell-warning",
+    role: "note"
+  }, "The licenses could not be read. This list can include features that you don't own, and a feature that is not in use shows as Not verified."), /*#__PURE__*/React.createElement("section", {
+    className: "card",
+    "aria-label": "Licensed features by result"
+  }, /*#__PURE__*/React.createElement("dl", {
+    className: "value-counts"
+  }, counts.map(({
+    id,
+    tone,
+    count
+  }) => /*#__PURE__*/React.createElement("div", {
+    key: id,
+    "data-tone": tone
+  }, /*#__PURE__*/React.createElement("dt", null, id), /*#__PURE__*/React.createElement("dd", null, count)))), /*#__PURE__*/React.createElement("p", {
+    className: "assess-note"
+  }, features.length, " ", features.length === 1 ? 'feature' : 'features', " ", licensesRead ? 'in your licenses' : 'checked', ".", licensesRead && unverified > verified && ' Most could not be verified, because this run did not collect the data that shows it. A run with -Comprehensive collects it.')), /*#__PURE__*/React.createElement("section", {
+    "aria-labelledby": "value-start"
+  }, /*#__PURE__*/React.createElement("h2", {
+    id: "value-start"
+  }, "Start here"), start.length ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("p", {
+    className: "assess-note"
+  }, "Your licenses include these, and they are not in use. The ones that take the least effort come first."), /*#__PURE__*/React.createElement("ol", {
+    className: "value-start"
+  }, start.map(feature => /*#__PURE__*/React.createElement("li", {
+    className: "card",
+    key: feature.id
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "value-title"
+  }, /*#__PURE__*/React.createElement("h3", null, feature.name), /*#__PURE__*/React.createElement("span", null, ReportValue.efforts[feature.effort])), /*#__PURE__*/React.createElement("p", null, feature.description), /*#__PURE__*/React.createElement("dl", null, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("dt", null, "What was found"), /*#__PURE__*/React.createElement("dd", null, feature.evidence)), feature.products?.length > 0 && /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("dt", null, "Included in"), /*#__PURE__*/React.createElement("dd", null, feature.products.join(', '))), feature.needsFirst?.length > 0 && /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("dt", null, "Set up first"), /*#__PURE__*/React.createElement("dd", null, feature.needsFirst.join(', ')))), /*#__PURE__*/React.createElement("div", {
+    className: "value-links"
+  }, /*#__PURE__*/React.createElement(ValueEvidence, {
+    ...props,
+    feature: feature
+  }), /*#__PURE__*/React.createElement(ValueLearn, {
+    feature: feature
+  })))))) : /*#__PURE__*/React.createElement("p", null, !licensesRead ? 'This list needs the licenses, which could not be read.' : verified ? 'Every licensed feature that could be verified is in use or partly set up.' : 'No licensed feature could be verified in this run.')), features.length > 0 && /*#__PURE__*/React.createElement("section", null, /*#__PURE__*/React.createElement("h2", {
+    id: "value-all"
+  }, allTitle), /*#__PURE__*/React.createElement(TableWrap, {
+    className: "assess-table value-table",
+    role: "region",
+    tabIndex: 0,
+    "aria-label": allTitle
+  }, /*#__PURE__*/React.createElement("table", null, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, ['Feature', 'Result', 'What was found', 'Included in', 'Effort'].map(label => /*#__PURE__*/React.createElement("th", {
+    key: label,
+    scope: "col"
+  }, label)))), [...new Set(features.map(f => f.category))].map(category => /*#__PURE__*/React.createElement("tbody", {
+    key: category
+  }, /*#__PURE__*/React.createElement("tr", {
+    className: "value-area"
+  }, /*#__PURE__*/React.createElement("th", {
+    scope: "rowgroup",
+    colSpan: 5
+  }, category)), features.filter(f => f.category === category).map(feature => /*#__PURE__*/React.createElement("tr", {
+    key: feature.id
+  }, /*#__PURE__*/React.createElement("th", {
+    scope: "row"
+  }, feature.name), /*#__PURE__*/React.createElement("td", null, /*#__PURE__*/React.createElement(ValueResult, {
+    result: feature.result
+  })), /*#__PURE__*/React.createElement("td", null, feature.evidence, /*#__PURE__*/React.createElement("div", {
+    className: "value-links"
+  }, /*#__PURE__*/React.createElement(ValueEvidence, {
+    ...props,
+    feature: feature
+  }))), /*#__PURE__*/React.createElement("td", null, feature.products?.join(', ') || /*#__PURE__*/React.createElement("span", {
+    className: "muted"
+  }, "—")), /*#__PURE__*/React.createElement("td", null, ReportValue.efforts[feature.effort]?.replace(' effort', '') || /*#__PURE__*/React.createElement("span", {
+    className: "muted"
+  }, "—"))))))))), notLicensed.length > 0 && /*#__PURE__*/React.createElement("details", {
+    className: "card value-more"
+  }, /*#__PURE__*/React.createElement("summary", null, "Needs another license (", notLicensed.length, ")"), /*#__PURE__*/React.createElement("p", {
+    className: "assess-note"
+  }, "These features are not in your licenses. The list is for reference and is not a recommendation to buy."), /*#__PURE__*/React.createElement("dl", null, notLicensed.map(feature => /*#__PURE__*/React.createElement("div", {
+    key: feature.id
+  }, /*#__PURE__*/React.createElement("dt", null, feature.name), /*#__PURE__*/React.createElement("dd", null, feature.description, " ", /*#__PURE__*/React.createElement("span", {
+    className: "muted"
+  }, "Included in ", feature.licenseName, "."), " ", /*#__PURE__*/React.createElement(ValueLearn, {
+    feature: feature
+  })))))));
+}
+reportViews['value-opportunity'] = ValueOpportunityPage;
 
 // Pick the roomiest header layout that fits. A window width alone cannot tell: the company
 // name, logo, number of pages and text size all change what the row needs.

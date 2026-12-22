@@ -38,7 +38,8 @@ to recognize it as private.
 
 The report says on every page, on screen and on paper, that data was left out, and how many
 findings count as open because their accepted risk is not included. The Conditional Access,
-SharePoint, Inventory and Changes pages are not in the copy. Nothing can be recovered from
+SharePoint, Inventory and Changes pages are not in the copy. The Value Opportunity page stays,
+with the result of each feature and the names of the Microsoft products that include it. Nothing can be recovered from
 it through search, print, copy or export, because the withheld data is not in the file.
 
 After writing the copy, the command reads it back and checks it separately: the page must

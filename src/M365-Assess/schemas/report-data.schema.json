@@ -1,6 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "title": "report-data 1.1",
+  "title": "report-data 1.2",
   "type": "object",
   "required": [
     "schemaVersion",
@@ -18,7 +18,7 @@
   ],
   "properties": {
     "schemaVersion": {
-      "const": "1.1"
+      "const": "1.2"
     },
     "reportExtras": {
       "title": "Optional report metadata 1.0",
@@ -222,6 +222,56 @@
     },
     "headlineFrameworks": {
       "type": "array"
+    },
+    "valueOpportunity": {
+      "description": "Whether licensed features are in use. Absent when the Value Opportunity section did not run.",
+      "type": "object",
+      "required": ["licensesRead", "features", "notLicensed"],
+      "additionalProperties": false,
+      "properties": {
+        "licensesRead": {
+          "type": "boolean",
+          "description": "False when the licenses could not be read. Then features can include some that the tenant does not own."
+        },
+        "features": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "name", "description", "category", "learnUrl", "result", "evidence", "checks", "source", "products", "effort", "needsFirst"],
+            "additionalProperties": false,
+            "properties": {
+              "id": { "type": "string" },
+              "name": { "type": "string" },
+              "description": { "type": "string" },
+              "category": { "type": "string" },
+              "learnUrl": { "type": "string" },
+              "result": { "enum": ["In use", "Partly set up", "Not in use", "Not verified"] },
+              "evidence": { "type": "string" },
+              "checks": { "type": "array", "items": { "type": "string" } },
+              "source": { "type": "string", "description": "Collected file that a count comes from, or empty." },
+              "products": { "type": "array", "items": { "type": "string" } },
+              "effort": { "enum": ["Quick Win", "Medium", "Strategic"] },
+              "needsFirst": { "type": "array", "items": { "type": "string" } }
+            }
+          }
+        },
+        "notLicensed": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "name", "description", "category", "learnUrl", "licenseName"],
+            "additionalProperties": false,
+            "properties": {
+              "id": { "type": "string" },
+              "name": { "type": "string" },
+              "description": { "type": "string" },
+              "category": { "type": "string" },
+              "learnUrl": { "type": "string" },
+              "licenseName": { "type": "string" }
+            }
+          }
+        }
+      }
     },
     "domainStats": {
       "type": "object",

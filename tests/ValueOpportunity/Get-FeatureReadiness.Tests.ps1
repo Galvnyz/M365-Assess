@@ -1,91 +1,47 @@
 BeforeAll {
-    . "$PSScriptRoot/../../src/M365-Assess/ValueOpportunity/Get-FeatureReadiness.ps1"
+    $script:moduleRoot = "$PSScriptRoot/../../src/M365-Assess"
+    . "$moduleRoot/ValueOpportunity/Get-FeatureReadiness.ps1"
+    $script:map = Get-Content "$moduleRoot/controls/sku-feature-map.json" -Raw | ConvertFrom-Json
+    function Get-TestReadiness {
+        param([hashtable]$Results, [string]$FeatureId = 'identity-protection')
+        $rows = foreach ($id in $Results.Keys) { [PSCustomObject]@{ FeatureId = $id; Result = $Results[$id] } }
+        Get-FeatureReadiness -FeatureAdoption @($rows) -FeatureMap $script:map | Where-Object FeatureId -eq $FeatureId
+    }
 }
 
 Describe 'Get-FeatureReadiness' {
-    BeforeAll {
-        $script:mockFeatureMap = [PSCustomObject]@{
-            featureGroups = [PSCustomObject]@{
-                'feature-a' = [PSCustomObject]@{
-                    displayName     = 'Feature A'
-                    category        = 'Identity & Access'
-                    effortTier      = 'Quick Win'
-                    servicePlans    = @('PLAN_A')
-                    prerequisites   = @()
-                    learnUrl        = 'https://learn.microsoft.com/test-a'
-                    detectionChecks = @()
-                }
-                'feature-b' = [PSCustomObject]@{
-                    displayName     = 'Feature B'
-                    category        = 'Identity & Access'
-                    effortTier      = 'Medium'
-                    servicePlans    = @('PLAN_B')
-                    prerequisites   = @('feature-a')
-                    learnUrl        = 'https://learn.microsoft.com/test-b'
-                    detectionChecks = @()
-                }
-            }
-        }
+    It 'is blocked when a prerequisite is <_>' -ForEach 'Not in use', 'Not licensed' {
+        $row = Get-TestReadiness @{ 'identity-protection' = 'Not in use'; 'mfa-enforcement' = $_ }
+        $row.ReadinessState | Should -Be 'Blocked'
+        $row.Blockers | Should -Be 'Requires Multi-Factor Authentication'
     }
 
-    It 'Should mark Ready when licensed and no blockers' {
-        $license = @(
-            [PSCustomObject]@{ FeatureId = 'feature-a'; IsLicensed = $true }
-            [PSCustomObject]@{ FeatureId = 'feature-b'; IsLicensed = $true }
-        )
-        $adoption = @(
-            [PSCustomObject]@{ FeatureId = 'feature-a'; AdoptionState = 'Adopted' }
-            [PSCustomObject]@{ FeatureId = 'feature-b'; AdoptionState = 'NotAdopted' }
-        )
-
-        $results = Get-FeatureReadiness -LicenseUtilization $license -FeatureAdoption $adoption -FeatureMap $script:mockFeatureMap
-        $b = $results | Where-Object { $_.FeatureId -eq 'feature-b' }
-        $b.ReadinessState | Should -Be 'Ready'
+    It 'is ready when a prerequisite is <_>' -ForEach 'In use', 'Partly set up', 'Not verified' {
+        $row = Get-TestReadiness @{ 'identity-protection' = 'Not in use'; 'mfa-enforcement' = $_ }
+        $row.ReadinessState | Should -Be 'Ready'
+        $row.Blockers | Should -BeNullOrEmpty
     }
 
-    It 'Should mark Blocked when prerequisite not adopted' {
-        $license = @(
-            [PSCustomObject]@{ FeatureId = 'feature-a'; IsLicensed = $true }
-            [PSCustomObject]@{ FeatureId = 'feature-b'; IsLicensed = $true }
-        )
-        $adoption = @(
-            [PSCustomObject]@{ FeatureId = 'feature-a'; AdoptionState = 'NotAdopted' }
-            [PSCustomObject]@{ FeatureId = 'feature-b'; AdoptionState = 'NotAdopted' }
-        )
-
-        $results = Get-FeatureReadiness -LicenseUtilization $license -FeatureAdoption $adoption -FeatureMap $script:mockFeatureMap
-        $b = $results | Where-Object { $_.FeatureId -eq 'feature-b' }
-        $b.ReadinessState | Should -Be 'Blocked'
-        $b.Blockers | Should -Match 'Feature A'
+    It 'never blocks a feature that is <_>' -ForEach 'In use', 'Partly set up' {
+        $row = Get-TestReadiness @{ 'identity-protection' = $_; 'mfa-enforcement' = 'Not in use' }
+        $row.ReadinessState | Should -Be $_
+        $row.Blockers | Should -BeNullOrEmpty
     }
 
-    It 'Should mark NotLicensed when plan missing' {
-        $license = @(
-            [PSCustomObject]@{ FeatureId = 'feature-a'; IsLicensed = $false }
-            [PSCustomObject]@{ FeatureId = 'feature-b'; IsLicensed = $false }
-        )
-        $adoption = @(
-            [PSCustomObject]@{ FeatureId = 'feature-a'; AdoptionState = 'NotLicensed' }
-            [PSCustomObject]@{ FeatureId = 'feature-b'; AdoptionState = 'NotLicensed' }
-        )
-
-        $results = Get-FeatureReadiness -LicenseUtilization $license -FeatureAdoption $adoption -FeatureMap $script:mockFeatureMap
-        $a = $results | Where-Object { $_.FeatureId -eq 'feature-a' }
-        $a.ReadinessState | Should -Be 'NotLicensed'
-        $a.Blockers | Should -Match 'PLAN_A'
+    It 'does not block Conditional Access on Identity Protection' {
+        (Get-TestReadiness @{ 'conditional-access' = 'Not in use'; 'identity-protection' = 'Not licensed' } -FeatureId 'conditional-access').ReadinessState | Should -Be 'Ready'
     }
 
-    It 'Should return one row per feature' {
-        $license = @(
-            [PSCustomObject]@{ FeatureId = 'feature-a'; IsLicensed = $true }
-            [PSCustomObject]@{ FeatureId = 'feature-b'; IsLicensed = $true }
-        )
-        $adoption = @(
-            [PSCustomObject]@{ FeatureId = 'feature-a'; AdoptionState = 'Adopted' }
-            [PSCustomObject]@{ FeatureId = 'feature-b'; AdoptionState = 'Adopted' }
-        )
+    It 'names the license for a feature that needs one' {
+        $row = Get-TestReadiness @{ 'identity-protection' = 'Not licensed' }
+        $row.ReadinessState | Should -Be 'Not licensed'
+        $row.Blockers | Should -Be 'Requires Microsoft Entra ID P2'
+    }
 
-        $results = Get-FeatureReadiness -LicenseUtilization $license -FeatureAdoption $adoption -FeatureMap $script:mockFeatureMap
-        $results.Count | Should -Be 2
+    It 'reads the results of the run when called as a collector' {
+        [PSCustomObject]@{ FeatureId = 'dlp-policies'; Result = 'Not in use' } | Export-Csv "$TestDrive/41-Feature-Adoption.csv"
+        $row = & "$moduleRoot/ValueOpportunity/Get-FeatureReadiness.ps1" -ProjectRoot $moduleRoot -AssessmentFolder $TestDrive
+        $row.ReadinessState | Should -Be 'Ready'
+        $row.LearnUrl | Should -Match '^https://learn.microsoft.com/'
     }
 }

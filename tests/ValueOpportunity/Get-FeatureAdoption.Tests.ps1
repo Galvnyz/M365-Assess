@@ -1,197 +1,97 @@
 BeforeAll {
-    . "$PSScriptRoot/../../src/M365-Assess/ValueOpportunity/Get-FeatureAdoption.ps1"
+    $script:moduleRoot = "$PSScriptRoot/../../src/M365-Assess"
+    $script:collector = "$moduleRoot/ValueOpportunity/Get-FeatureAdoption.ps1"
+    . $script:collector
+    $script:map = Get-Content "$moduleRoot/controls/sku-feature-map.json" -Raw | ConvertFrom-Json
+    $script:check = { param($Id, $Status, $Value) @{ $Id = [System.Collections.Generic.List[object]]@([PSCustomObject]@{ CheckId = "$Id.1"; Status = $Status; CurrentValue = $Value; Setting = 'Setting' }) } }
+    $script:license = { param($Id, $Status = 'Licensed') [PSCustomObject]@{ FeatureId = $Id; LicenseStatus = $Status } }
 }
 
 Describe 'Get-FeatureAdoption' {
-    BeforeAll {
-        $script:mockFeatureMap = [PSCustomObject]@{
-            featureGroups = [PSCustomObject]@{
-                'test-feature' = [PSCustomObject]@{
-                    displayName     = 'Test Feature'
-                    category        = 'Identity & Access'
-                    effortTier      = 'Quick Win'
-                    servicePlans    = @('PLAN_A')
-                    detectionChecks = @('TEST-001', 'TEST-002')
-                    prerequisites   = @()
-                    learnUrl        = 'https://learn.microsoft.com/test'
-                    csvSignals      = $null
-                }
-            }
-        }
+    It 'gives the result with the check that decided it' {
+        $row = Get-FeatureAdoption -LicenseUtilization (& $license 'dlp-policies') -FeatureMap $map -Checks (& $check 'COMPLIANCE-DLP-001' 'Pass' '1 of 1 enforcing')
+        $row.Result | Should -Be 'In use'
+        $row.EvidenceChecks | Should -Be 'COMPLIANCE-DLP-001'
+        $row.FeatureName | Should -Be $map.featureGroups.'dlp-policies'.displayName
     }
 
-    It 'leaves only <_> evidence unscored' -ForEach @('Unknown','Review','Skipped','NotApplicable','NotLicensed','Info') {
-        $signals = @{ 'TEST-001.1' = @{ Status = $_ } }
-        $license = @([PSCustomObject]@{ FeatureId = 'test-feature'; IsLicensed = $true })
-        $result = Get-FeatureAdoption -AdoptionSignals $signals -LicenseUtilization $license -FeatureMap $script:mockFeatureMap -AssessmentFolder $TestDrive
-        $result.AdoptionState | Should -Be 'Unknown'
-        $result.TotalChecks | Should -Be 0
-        $result.AdoptionScore | Should -BeNullOrEmpty
-        $signals['TEST-002.1'] = @{ Status = 'Pass' }
-        $result = Get-FeatureAdoption -AdoptionSignals $signals -LicenseUtilization $license -FeatureMap $script:mockFeatureMap -AssessmentFolder $TestDrive
-        $result.AdoptionState | Should -Be 'Partial'
-        $result.TotalChecks | Should -Be 1
-        $result.AdoptionScore | Should -BeNullOrEmpty
+    It 'does not judge a feature that is not licensed' {
+        $row = Get-FeatureAdoption -LicenseUtilization (& $license 'dlp-policies' 'Not licensed') -FeatureMap $map -Checks (& $check 'COMPLIANCE-DLP-001' 'Fail' '0')
+        $row.Result | Should -Be 'Not licensed'
+        $row.Evidence | Should -BeNullOrEmpty
     }
 
-    It 'Should score Adopted when all checks pass' {
-        $signals = @{
-            'TEST-001.1' = @{ Status = 'Pass'; Setting = 'S1'; CurrentValue = 'V1'; Category = 'C1' }
-            'TEST-002.1' = @{ Status = 'Pass'; Setting = 'S2'; CurrentValue = 'V2'; Category = 'C2' }
-        }
-        $license = @([PSCustomObject]@{ FeatureId = 'test-feature'; IsLicensed = $true })
-
-        $results = Get-FeatureAdoption -AdoptionSignals $signals -LicenseUtilization $license -FeatureMap $script:mockFeatureMap -AssessmentFolder 'C:\nonexistent'
-        $results[0].AdoptionState | Should -Be 'Adopted'
-        $results[0].AdoptionScore | Should -Be 100
-        $results[0].PassedChecks | Should -Be 2
-        $results[0].TotalChecks | Should -Be 2
+    It 'does not call a feature unused when the license is unknown, but keeps one that is in use' {
+        $row = Get-FeatureAdoption -LicenseUtilization (& $license 'dlp-policies' 'Unknown') -FeatureMap $map -Checks (& $check 'COMPLIANCE-DLP-001' 'Fail' '0')
+        $row.Result | Should -Be 'Not verified'
+        $row.Evidence | Should -Match 'licenses could not be read'
+        $row = Get-FeatureAdoption -LicenseUtilization (& $license 'dlp-policies' 'Unknown') -FeatureMap $map -Checks (& $check 'COMPLIANCE-DLP-001' 'Pass' '1 of 1 enforcing')
+        $row.Result | Should -Be 'In use'
     }
 
-    It 'Should score Partial when some checks pass' {
-        $signals = @{
-            'TEST-001.1' = @{ Status = 'Pass'; Setting = 'S1'; CurrentValue = 'V1'; Category = 'C1' }
-            'TEST-002.1' = @{ Status = 'Fail'; Setting = 'S2'; CurrentValue = 'V2'; Category = 'C2' }
-        }
-        $license = @([PSCustomObject]@{ FeatureId = 'test-feature'; IsLicensed = $true })
-
-        $results = Get-FeatureAdoption -AdoptionSignals $signals -LicenseUtilization $license -FeatureMap $script:mockFeatureMap -AssessmentFolder 'C:\nonexistent'
-        $results[0].AdoptionState | Should -Be 'Partial'
-        $results[0].AdoptionScore | Should -Be 50
-    }
-
-    It 'Should score NotAdopted when all checks fail' {
-        $signals = @{
-            'TEST-001.1' = @{ Status = 'Fail'; Setting = 'S1'; CurrentValue = 'V1'; Category = 'C1' }
-            'TEST-002.1' = @{ Status = 'Fail'; Setting = 'S2'; CurrentValue = 'V2'; Category = 'C2' }
-        }
-        $license = @([PSCustomObject]@{ FeatureId = 'test-feature'; IsLicensed = $true })
-
-        $results = Get-FeatureAdoption -AdoptionSignals $signals -LicenseUtilization $license -FeatureMap $script:mockFeatureMap -AssessmentFolder 'C:\nonexistent'
-        $results[0].AdoptionState | Should -Be 'NotAdopted'
-        $results[0].AdoptionScore | Should -Be 0
-    }
-
-    It 'Should score NotLicensed when feature is not licensed' {
-        $signals = @{}
-        $license = @([PSCustomObject]@{ FeatureId = 'test-feature'; IsLicensed = $false })
-
-        $results = Get-FeatureAdoption -AdoptionSignals $signals -LicenseUtilization $license -FeatureMap $script:mockFeatureMap -AssessmentFolder 'C:\nonexistent'
-        $results[0].AdoptionState | Should -Be 'NotLicensed'
-    }
-
-    It 'Should score Unknown when no signals exist for licensed feature' {
-        $signals = @{}
-        $license = @([PSCustomObject]@{ FeatureId = 'test-feature'; IsLicensed = $true })
-
-        $results = Get-FeatureAdoption -AdoptionSignals $signals -LicenseUtilization $license -FeatureMap $script:mockFeatureMap -AssessmentFolder 'C:\nonexistent'
-        $results[0].AdoptionState | Should -Be 'Unknown'
-    }
-
-    It 'Should handle multiple sub-checks per base CheckId' {
-        $signals = @{
-            'TEST-001.1' = @{ Status = 'Pass'; Setting = 'S1a'; CurrentValue = 'V1'; Category = 'C1' }
-            'TEST-001.2' = @{ Status = 'Pass'; Setting = 'S1b'; CurrentValue = 'V2'; Category = 'C1' }
-            'TEST-002.1' = @{ Status = 'Fail'; Setting = 'S2';  CurrentValue = 'V3'; Category = 'C2' }
-        }
-        $license = @([PSCustomObject]@{ FeatureId = 'test-feature'; IsLicensed = $true })
-
-        $results = Get-FeatureAdoption -AdoptionSignals $signals -LicenseUtilization $license -FeatureMap $script:mockFeatureMap -AssessmentFolder 'C:\nonexistent'
-        $results[0].AdoptionState | Should -Be 'Partial'
-        $results[0].PassedChecks | Should -Be 2
-        $results[0].TotalChecks | Should -Be 3
-    }
-
-    It 'Should return correct category name from feature map' {
-        $signals = @{
-            'TEST-001.1' = @{ Status = 'Pass'; Setting = 'S1'; CurrentValue = 'V1'; Category = 'C1' }
-        }
-        $license = @([PSCustomObject]@{ FeatureId = 'test-feature'; IsLicensed = $true })
-
-        $results = Get-FeatureAdoption -AdoptionSignals $signals -LicenseUtilization $license -FeatureMap $script:mockFeatureMap -AssessmentFolder 'C:\nonexistent'
-        $results[0].Category | Should -Be 'Identity & Access'
-    }
-
-    It 'Should handle multiple features in the map' {
-        $multiMap = [PSCustomObject]@{
-            featureGroups = [PSCustomObject]@{
-                'feature-a' = [PSCustomObject]@{
-                    displayName     = 'Feature A'
-                    category        = 'Identity & Access'
-                    effortTier      = 'Quick Win'
-                    servicePlans    = @('PLAN_A')
-                    detectionChecks = @('A-001')
-                    prerequisites   = @()
-                    learnUrl        = 'https://learn.microsoft.com/a'
-                    csvSignals      = $null
-                }
-                'feature-b' = [PSCustomObject]@{
-                    displayName     = 'Feature B'
-                    category        = 'Email Security'
-                    effortTier      = 'Medium'
-                    servicePlans    = @('PLAN_B')
-                    detectionChecks = @('B-001')
-                    prerequisites   = @()
-                    learnUrl        = 'https://learn.microsoft.com/b'
-                    csvSignals      = $null
-                }
-            }
-        }
-        $signals = @{
-            'A-001.1' = @{ Status = 'Pass'; Setting = 'SA'; CurrentValue = 'VA'; Category = 'CA' }
-            'B-001.1' = @{ Status = 'Fail'; Setting = 'SB'; CurrentValue = 'VB'; Category = 'CB' }
-        }
-        $license = @(
-            [PSCustomObject]@{ FeatureId = 'feature-a'; IsLicensed = $true },
-            [PSCustomObject]@{ FeatureId = 'feature-b'; IsLicensed = $true }
-        )
-
-        $results = Get-FeatureAdoption -AdoptionSignals $signals -LicenseUtilization $license -FeatureMap $multiMap -AssessmentFolder 'C:\nonexistent'
-        $results.Count | Should -Be 2
-        ($results | Where-Object { $_.FeatureId -eq 'feature-a' }).AdoptionState | Should -Be 'Adopted'
-        ($results | Where-Object { $_.FeatureId -eq 'feature-b' }).AdoptionState | Should -Be 'NotAdopted'
-    }
-
-    It 'Should not fail when CSV signal file does not exist' {
-        $csvMap = [PSCustomObject]@{
-            featureGroups = [PSCustomObject]@{
-                'csv-feature' = [PSCustomObject]@{
-                    displayName     = 'CSV Feature'
-                    category        = 'Identity & Access'
-                    effortTier      = 'Quick Win'
-                    servicePlans    = @('PLAN_A')
-                    detectionChecks = @('CSV-001')
-                    prerequisites   = @()
-                    learnUrl        = 'https://learn.microsoft.com/csv'
-                    csvSignals      = @(
-                        @{ file = 'nonexistent.csv'; metric = 'count'; column = 'Status'; pattern = 'Pass'; label = 'Passes' }
-                    )
-                }
-            }
-        }
-        $signals = @{
-            'CSV-001.1' = @{ Status = 'Pass'; Setting = 'S1'; CurrentValue = 'V1'; Category = 'C1' }
-        }
-        $license = @([PSCustomObject]@{ FeatureId = 'csv-feature'; IsLicensed = $true })
-
-        $results = Get-FeatureAdoption -AdoptionSignals $signals -LicenseUtilization $license -FeatureMap $csvMap -AssessmentFolder 'C:\nonexistent'
-        $results[0].AdoptionState | Should -Be 'Adopted'
-        $results[0].DepthMetric | Should -Be ''
+    It 'ignores a feature that is no longer in the map' {
+        Get-FeatureAdoption -LicenseUtilization (& $license 'retired-feature') -FeatureMap $map | Should -BeNullOrEmpty
     }
 }
 
-Describe 'Current assessment adoption inputs' {
-    It 'scores finalized DNS checks only when this run supplied them' {
-        $root = "$PSScriptRoot/../../src/M365-Assess"
-        $collector = "$root/ValueOpportunity/Get-FeatureAdoption.ps1"
-        $csv = '12b-DNS-Security-Config.csv'
-        'FeatureId,IsLicensed','email-authentication,True' | Set-Content "$TestDrive/40-License-Utilization.csv"
-        'CheckId,Status','DNS-SPF-001.1,Fail','DNS-DKIM-001.1,Fail','DNS-DMARC-001.1,Fail' | Set-Content "$TestDrive/$csv"
-        $before = & $collector -ProjectRoot $root -AssessmentFolder $TestDrive -SignalFiles @($csv)
-        $email = $before | Where-Object FeatureId -eq 'email-authentication'
-        $email.AdoptionState | Should -Be 'NotAdopted'
-        $email.TotalChecks | Should -Be 3
-        $after = & $collector -ProjectRoot $root -AssessmentFolder $TestDrive -SignalFiles @()
-        ($after | Where-Object FeatureId -eq 'email-authentication').AdoptionState | Should -Be 'Unknown'
+Describe 'Get-FeatureAdoption collector' {
+    BeforeEach {
+        $script:folder = Join-Path $TestDrive ([guid]::NewGuid())
+        $null = New-Item -Path $folder -ItemType Directory
+        'conditional-access', 'device-management', 'dlp-policies', 'defender-endpoint' | ForEach-Object { & $license $_ } | Export-Csv "$folder/40-License-Utilization.csv"
+        [PSCustomObject]@{ CheckId = 'COMPLIANCE-DLP-001.1'; Status = 'Pass'; CurrentValue = '1 of 1 enforcing'; Setting = 'DLP Policies' } | Export-Csv "$folder/19b-Compliance-Security-Config.csv"
+        [PSCustomObject]@{ DisplayName = 'Policy A'; State = 'disabled' } | Export-Csv "$folder/05-Conditional-Access.csv"
+        [PSCustomObject]@{ ActionName = 'scid_1'; ImplementationStatus = '1/4 exposed devices' } | Export-Csv "$folder/17-Improvement-Actions.csv"
+        $script:result = { param($rows, $id) ($rows | Where-Object FeatureId -eq $id).Result }
+    }
+
+    It 'reads only the files of this run' {
+        $rows = & $collector -ProjectRoot $moduleRoot -AssessmentFolder $folder -SignalFiles '19b-Compliance-Security-Config.csv', '05-Conditional-Access.csv', '17-Improvement-Actions.csv'
+        & $result $rows 'dlp-policies' | Should -Be 'In use'
+        & $result $rows 'conditional-access' | Should -Be 'Not in use'
+        & $result $rows 'defender-endpoint' | Should -Be 'In use'
+        & $result $rows 'device-management' | Should -Be 'Not verified'
+        $rows = & $collector -ProjectRoot $moduleRoot -AssessmentFolder $folder -SignalFiles @()
+        $rows.Result | Sort-Object -Unique | Should -Be 'Not verified'
+    }
+
+    It 'takes a collector that found nothing as an answer, and a partial one not' {
+        $rows = & $collector -ProjectRoot $moduleRoot -AssessmentFolder $folder -SignalFiles '05-Conditional-Access.csv' -PartialFiles '05-Conditional-Access.csv' `
+            -EmptyFiles '13-Device-Summary.csv', '14-Compliance-Policies.csv'
+        & $result $rows 'device-management' | Should -Be 'Not in use'
+        & $result $rows 'conditional-access' | Should -Be 'Not verified'
+    }
+
+    It 'reads every file of the folder when it runs on its own' {
+        & $result (& $collector -ProjectRoot $moduleRoot -AssessmentFolder $folder) 'dlp-policies' | Should -Be 'In use'
+    }
+
+    It 'stops with a warning when the license results are missing' {
+        Remove-Item "$folder/40-License-Utilization.csv"
+        & $collector -ProjectRoot $moduleRoot -AssessmentFolder $folder -WarningVariable warned 3>$null | Should -BeNullOrEmpty
+        "$warned" | Should -Match 'License Utilization results are missing'
+    }
+}
+
+Describe 'Input from the orchestrator' {
+    It 'passes the collected, partial and empty files of this run' {
+        $source = Get-Content "$moduleRoot/Invoke-M365Assessment.ps1" -Raw
+        $block = [regex]::Match($source, "(?s)if \(\`$collector\.Name -eq '41-Feature-Adoption'\) \{.*?\n    \}").Value
+        $block | Should -Not -BeNullOrEmpty
+        $collector = @{ Name = '41-Feature-Adoption' }
+        $collectorParams = @{}
+        $notLicensedCollectors = [System.Collections.Generic.List[string]]@('Device Summary')
+        $summaryResults = @(
+            [PSCustomObject]@{ Collector = 'Improvement Actions'; FileName = '17-Improvement-Actions.csv'; Status = 'Complete'; Items = 1 }
+            [PSCustomObject]@{ Collector = 'Conditional Access'; FileName = '05-Conditional-Access.csv'; Status = 'Partial'; Items = 2 }
+            [PSCustomObject]@{ Collector = 'Compliance Policies'; FileName = '14-Compliance-Policies.csv'; Status = 'Complete'; Items = 0 }
+            [PSCustomObject]@{ Collector = 'Device Summary'; FileName = '13-Device-Summary.csv'; Status = 'Complete'; Items = 0 }
+            [PSCustomObject]@{ Collector = 'MFA Report'; FileName = '03-MFA-Report.csv'; Status = 'Failed'; Items = 3 }
+        )
+        . ([scriptblock]::Create($block))
+        $collectorParams.SignalFiles | Should -Be '17-Improvement-Actions.csv', '05-Conditional-Access.csv'
+        $collectorParams.PartialFiles | Should -Be '05-Conditional-Access.csv'
+        $collectorParams.EmptyFiles | Should -Be '14-Compliance-Policies.csv'
+        $null = $collector, $notLicensedCollectors, $summaryResults
     }
 }

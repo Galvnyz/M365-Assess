@@ -56,10 +56,25 @@ BeforeAll {
     ) | Export-Csv "$run/07b-Entra-Security-Config.csv"
     [pscustomobject]@{ DisplayName = 'zqcanary app'; Notes = 'zqcanary secret' } | Export-Csv "$run/06-App-Registrations.csv"
     @(
+        [pscustomobject]@{ FeatureId = 'conditional-access'; LicenseStatus = 'Licensed'; Products = 'Microsoft 365 E5; zqcanary product' }
+        [pscustomobject]@{ FeatureId = 'customer-lockbox'; LicenseStatus = 'Not licensed'; Products = '' }
+    ) | Export-Csv "$run/40-License-Utilization.csv"
+    @(
+        [pscustomobject]@{ FeatureId = 'conditional-access'; Result = 'In use'; Evidence = '7 of 9 policies are on.'; EvidenceChecks = 'ENTRA-CA-003'; EvidenceSource = '05-Conditional-Access.csv' }
+        [pscustomobject]@{ FeatureId = 'customer-lockbox'; Result = 'Not licensed'; Evidence = ''; EvidenceChecks = ''; EvidenceSource = '' }
+    ) | Export-Csv "$run/41-Feature-Adoption.csv"
+    @(
+        [pscustomobject]@{ FeatureId = 'conditional-access'; ReadinessState = 'In use'; Blockers = '' }
+        [pscustomobject]@{ FeatureId = 'customer-lockbox'; ReadinessState = 'Not licensed'; Blockers = 'Requires Office 365 E5' }
+    ) | Export-Csv "$run/42-Feature-Readiness.csv"
+    @(
         [pscustomobject]@{ Section = 'Tenant'; Collector = 'Tenant Information'; FileName = '01-Tenant-Info.csv'; Status = 'Complete'; Items = 1; Error = '' }
         [pscustomobject]@{ Section = 'Identity'; Collector = 'User Summary'; FileName = '02-User-Summary.csv'; Status = 'Complete'; Items = 1; Error = '' }
         [pscustomobject]@{ Section = 'Identity'; Collector = 'Entra Security Config'; FileName = '07b-Entra-Security-Config.csv'; Status = 'Complete'; Items = 6; Error = '' }
         [pscustomobject]@{ Section = 'Identity'; Collector = 'App Registrations'; FileName = '06-App-Registrations.csv'; Status = 'Partial'; Items = 1; Error = "Request for $tenantId failed" }
+        [pscustomobject]@{ Section = 'ValueOpportunity'; Collector = 'License Utilization'; FileName = '40-License-Utilization.csv'; Status = 'Complete'; Items = 2; Error = '' }
+        [pscustomobject]@{ Section = 'ValueOpportunity'; Collector = 'Feature Adoption'; FileName = '41-Feature-Adoption.csv'; Status = 'Complete'; Items = 2; Error = '' }
+        [pscustomobject]@{ Section = 'ValueOpportunity'; Collector = 'Feature Readiness'; FileName = '42-Feature-Readiness.csv'; Status = 'Complete'; Items = 2; Error = '' }
     ) | Export-Csv "$run/_Assessment-Summary.csv"
     $null = & "$common/Export-AssessmentReport.ps1" -AssessmentFolder $run 3>$null
     $script:report = (Get-Item "$run/*Assessment-Report*.html").FullName
@@ -117,6 +132,20 @@ Describe 'Export-M365RedactedReport' {
         $data.redacted.values | Should -Be 2
         $result.WithheldNames | Should -Be 2
         $data.findings[0].evidence.Keys | Should -Be 'collectionMethod'
+    }
+
+    It 'keeps the use of licensed features, with Microsoft product names and nothing else from the tenant' {
+        $value = $data['valueOpportunity']
+        $value['licensesRead'] | Should -BeTrue
+        $feature = $value['features'] | Where-Object { $_['id'] -eq 'conditional-access' }
+        $feature['result'] | Should -Be 'In use'
+        $feature['products'] | Should -Be 'Microsoft 365 E5'
+        $feature['evidence'] | Should -Be 'Withheld'
+        $feature['source'] | Should -BeNullOrEmpty
+        $feature['checks'] | Should -Be 'ENTRA-CA-003'
+        $value['notLicensed'][0]['licenseName'] | Should -Be 'Office 365 E5'
+        $schema = "$common/../schemas/report-data.schema.json"
+        Test-Json -Json (@{ valueOpportunity = $value } | ConvertTo-Json -Depth 20) -Schema (Get-Content $schema -Raw | ConvertFrom-Json -AsHashtable | ForEach-Object { $_.Remove('required'); $_ } | ConvertTo-Json -Depth 50) | Should -BeTrue
     }
 
     It 'says that a collector failed without its message' {

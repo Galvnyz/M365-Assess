@@ -178,6 +178,9 @@ function Get-ReportSectionData {
         'sharepoint-config'= & $loadCsv '20b-SharePoint-Security-Config.csv'
         'ad-hybrid'        = & $loadCsv '23-Hybrid-Sync.csv'
         'ad-security'      = & $loadCsv '26-AD-Security.csv'
+        'license-use'      = & $loadCsv '40-License-Utilization.csv'
+        'feature-use'      = & $loadCsv '41-Feature-Adoption.csv'
+        'feature-readiness' = & $loadCsv '42-Feature-Readiness.csv'
     }
 
     # ------------------------------------------------------------------

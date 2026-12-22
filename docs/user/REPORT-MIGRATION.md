@@ -23,7 +23,7 @@ Open the HTML in a browser. The report works offline. A link to external guidanc
 
 ## Where did it go?
 
-The menu has five entries: **Briefing**, **Findings**, **Tenant**, **Compliance** and **Changes**. **Actions** is a tab on **Findings**. **Tenant** opens a list with **Conditional Access**, **SharePoint**, **Inventory** and **Outside access**, or shows the page itself when the run has only one of them. **Details** is the clipboard icon beside **Export**. Pages that this run has no data for are left out.
+The menu has five entries: **Briefing**, **Findings**, **Tenant**, **Compliance** and **Changes**. **Actions** is a tab on **Findings**. **Tenant** opens a list with **Conditional Access**, **SharePoint**, **Inventory**, **Outside access** and **Value Opportunity**, or shows the page itself when the run has only one of them. **Details** is the clipboard icon beside **Export**. Pages that this run has no data for are left out.
 
 | In the legacy report | In the redesigned report | What to do there |
 |---|---|---|
@@ -39,6 +39,7 @@ The menu has five entries: **Briefing**, **Findings**, **Tenant**, **Compliance*
 | Conditional Access policy inventory | **Tenant → Conditional Access** | Compare coverage, review assignments by user, trace exceptions and preview report-only policies. |
 | SharePoint sharing and site evidence | [**Tenant → SharePoint**](SHAREPOINT-REVIEW.md) | Inspect observed access paths, audience, data gaps and owner tasks. |
 | Users, groups, devices, mailboxes and other collected objects | **Tenant → Inventory** | Browse each collected object type, filter by quick signals, review accounts and record a decision per account. |
+| Value Opportunity (reports before version 2) | **Tenant → Value Opportunity** | See which licensed features are in use, which are not, and where to start. |
 | Compliance Overview and cross-reference matrix | **Compliance** | Choose a framework, inspect its profiles and controls or compare standards. |
 | Baseline drift and assessment trend | **Changes** | Review old and new observations, changed decisions and available snapshots. |
 | Coverage, errors and missing permissions | **Details → Collection** and **Permissions** | Investigate skipped, failed or partial collection and missing permissions. |
@@ -183,6 +184,23 @@ An app that is turned off counts as **Limited access**. When every such role is 
 Mark each party **Current**, **Former** or **Unknown** and add a note. Parties marked **Former** fill a **Removal list** with every item they still hold and what to do about it, ready to export. Marks stay in the open report until you save a working copy, and **Full report to share** leaves them out.
 
 Partner groups, connectors and allow-list entries have no dates in Microsoft 365, so the page shows **Not recorded** instead of guessing. Run the Tenant, Identity, Email, Security and Inventory sections for the full picture. The page names what is missing.
+
+## See which licensed features are in use
+
+**Tenant → Value Opportunity** covers 15 security and compliance features that a license adds, such as Conditional Access, Safe Links and Customer Lockbox. It appears when a run includes the optional Value Opportunity section. `-Comprehensive` includes it.
+
+| Result | Meaning |
+|---|---|
+| **In use** | The feature is turned on. |
+| **Partly set up** | It covers part of the tenant, or a policy only runs in report-only or simulation mode. |
+| **Not in use** | A complete read shows that it is not turned on. |
+| **Not verified** | Nothing in this run answers the question. The page says what is missing or where to look. |
+
+**Start here** lists the features that are in your licenses and not in use, with the lowest effort first. When a feature needs another one first, the card says so. **All licensed features** shows what decided each result, with a link to the check or the source table. **Needs another license** is closed until you open it.
+
+The page says whether a feature is used, not how well it is configured. A feature can be in use and still have failed checks on **Findings**. It reads what the other sections collected, so run it together with them. A run with only `-Section ValueOpportunity` leaves every feature **Not verified**.
+
+Defender for Endpoint is **In use** when Secure Score lists recommendations for onboarded devices. Without them it stays **Not verified**, because a tenant can turn that data off. Microsoft Graph does not show whether apps are connected to Defender for Cloud Apps, or which accounts are tagged as priority accounts, so those two results are **Not verified** unless other data settles them. Device management is only **Partly set up** when no enrolled device synced in the last 30 days.
 
 ## How Briefing chooses priorities
 
