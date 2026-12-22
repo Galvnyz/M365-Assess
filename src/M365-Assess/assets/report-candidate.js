@@ -12147,9 +12147,9 @@ const inventoryDatasets = [{
   label: 'OneDrive',
   file: '32-OneDrive-Inventory.csv',
   section: 'Inventory',
-  columns: [['OwnerDisplayName', 'Owner'], ['OwnerPrincipalName', 'Account'], ['StorageUsedMB', 'Storage (MB)', 'number'], ['FileCount', 'Files', 'number'], ['LastActivityDate', 'Last activity', 'date'], ['IsDeleted', 'Deleted']],
-  facets: ['IsDeleted'],
-  signals: model => [['inactive', 'No activity in 90 days', r => inventoryDays(model, 90)(r.LastActivityDate)]]
+  columns: [['OwnerDisplayName', 'Owner'], ['OwnerPrincipalName', 'Account'], ['StorageUsedMB', 'Storage (MB)', 'number'], ['FileCount', 'Files', 'number'], ['LastActivityDate', 'Last activity', 'date'], ['LockState', 'Lock state'], ['IsDeleted', 'Deleted']],
+  facets: ['LockState', 'IsDeleted'],
+  signals: model => [['inactive', 'No activity in 90 days', r => inventoryDays(model, 90)(r.LastActivityDate)], ['locked', 'Locked', r => /^locked$/i.test(r.LockState)]]
 }, {
   id: 'apps',
   label: 'App registrations',

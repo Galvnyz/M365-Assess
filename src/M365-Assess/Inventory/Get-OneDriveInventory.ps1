@@ -10,6 +10,11 @@
     OneDrive drive for storage quota. Returns real display names and UPNs regardless
     of tenant privacy settings.
 
+    A user without a OneDrive (HTTP 404) has no row. A locked OneDrive (HTTP 423) has a
+    row with LockState 'Locked' and no storage figures, because Graph does not return
+    them. Neither makes the inventory incomplete. A blank LockState means only that the
+    drive could be read, or that the usage report does not say.
+
     Fallback path (Reports.Read.All): Uses the Reports API usage report. Note that
     the Reports API anonymizes user-identifiable information by default. To see real
     user names and UPNs with this path, a tenant admin must disable the privacy
@@ -79,6 +84,9 @@ try {
 
     $resultList = [System.Collections.Generic.List[PSCustomObject]]::new()
     $counter = 0
+    $notProvisioned = 0
+    $locked = 0
+    $unread = 0
 
     foreach ($user in $allUsers) {
         $counter++
@@ -87,7 +95,19 @@ try {
         }
 
         try {
-            $driveInfo = Invoke-SafeGraphRequest -Method GET -Uri "/v1.0/users/$($user.id)/drive?`$select=quota,webUrl,lastModifiedDateTime"
+            $lockState = $null
+            try {
+                $driveInfo = Invoke-SafeGraphRequest -ExpectedStatus 404, 423 -Method GET -Uri "/v1.0/users/$($user.id)/drive?`$select=quota,webUrl,lastModifiedDateTime"
+            }
+            catch {
+                $driveStatus = Get-GraphErrorStatus -ErrorRecord $_
+                if ($driveStatus -eq 404) { $notProvisioned++; continue }
+                if ($driveStatus -ne 423) { throw }
+                # The drive exists but nothing in it can be read.
+                $locked++
+                $lockState = 'Locked'
+                $driveInfo = @{}
+            }
 
             $storageUsedMB = $null
             $storageAllocatedMB = $null
@@ -110,17 +130,20 @@ try {
                 FileCount          = $null
                 ActiveFileCount    = $null
                 LastActivityDate   = $driveInfo.lastModifiedDateTime
+                LockState          = $lockState
             })
         }
         catch {
-            # 404 = user has no OneDrive provisioned — expected, skip silently
-            Write-Verbose "No OneDrive for $($user.userPrincipalName): $($_.Exception.Message)"
+            # Invoke-SafeGraphRequest already warned that the collection is incomplete.
+            $unread++
+            Write-Verbose "Could not read the OneDrive of $($user.userPrincipalName): $($_.Exception.Message)"
         }
     }
 
     $results = @($resultList) | Sort-Object -Property OwnerDisplayName
     $usedDirectApi = $true
-    Write-Verbose "Direct API inventory complete: $($resultList.Count) OneDrive accounts"
+    Write-Verbose ("OneDrive inventory: $($resultList.Count) OneDrive accounts, $locked of them locked. " +
+        "$notProvisioned users have no OneDrive. $unread could not be read.")
 }
 catch {
     $directApiError = $_
@@ -196,6 +219,7 @@ if (-not $usedDirectApi) {
             FileCount          = $row.'File Count'
             ActiveFileCount    = $row.'Active File Count'
             LastActivityDate   = $row.'Last Activity Date'
+            LockState          = $null
         }
     }
 

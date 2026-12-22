@@ -43,7 +43,9 @@ Describe 'Get-OneDriveInventory' {
                 }
                 '*/users/user-002/drive*' {
                     # Simulate user with no OneDrive provisioned
-                    throw [System.Exception]::new("Request_ResourceNotFound")
+                    $exception = [System.Exception]::new('User mysite not found')
+                    $exception | Add-Member -NotePropertyName ResponseStatusCode -NotePropertyValue 404
+                    throw $exception
                 }
                 default {
                     return @{ value = @() }
@@ -66,7 +68,7 @@ Describe 'Get-OneDriveInventory' {
         $expectedProps = @(
             'OwnerDisplayName', 'OwnerPrincipalName', 'SiteUrl', 'IsDeleted',
             'StorageUsedMB', 'StorageAllocatedMB', 'FileCount', 'ActiveFileCount',
-            'LastActivityDate'
+            'LastActivityDate', 'LockState'
         )
         foreach ($result in $script:results) {
             foreach ($prop in $expectedProps) {
@@ -86,6 +88,58 @@ Describe 'Get-OneDriveInventory' {
         $alice = $script:results | Where-Object { $_.OwnerPrincipalName -eq 'alice@contoso.com' }
         $alice.StorageUsedMB | Should -BeGreaterThan 0
         $alice.StorageAllocatedMB | Should -BeGreaterThan 0
+    }
+
+    Context 'When a drive request fails (#1299)' {
+        BeforeAll {
+            function Get-MgContext { return @{ TenantId = 'test-tenant-id' } }
+            $driveMock = @{ Status = @{} }
+            Mock Invoke-MgGraphRequest {
+                if ($Uri -match '/users\?') {
+                    return @{ value = @($driveMock.Status.Keys | Sort-Object | ForEach-Object {
+                        @{ id = $_; displayName = "User $_"; userPrincipalName = "$_@contoso.com" }
+                    }) }
+                }
+                $status = $driveMock.Status[($Uri -replace '^.*/users/([^/]+)/drive.*$', '$1')]
+                if ($status -eq 200) {
+                    return @{ webUrl = 'https://contoso-my.sharepoint.com/personal/a'; quota = @{ used = 1MB; total = 1GB } }
+                }
+                $exception = [System.Exception]::new("Response status code does not indicate success: $status")
+                $exception | Add-Member -NotePropertyName ResponseStatusCode -NotePropertyValue $status
+                throw $exception
+            }
+            function Invoke-OneDriveInventory {
+                param([hashtable]$Status)
+                $driveMock.Status = $Status
+                $output = @(& "$PSScriptRoot/../../src/M365-Assess/Inventory/Get-OneDriveInventory.ps1" 3>&1)
+                @{
+                    Warnings = @($output | Where-Object { $_ -is [System.Management.Automation.WarningRecord] })
+                    Rows     = @($output | Where-Object { $_ -isnot [System.Management.Automation.WarningRecord] })
+                }
+            }
+        }
+
+        It 'is complete when users have no OneDrive or a locked one' {
+            $run = Invoke-OneDriveInventory -Status @{ a = 200; b = 404; c = 423; d = 404 }
+            $run.Warnings.Count | Should -Be 0
+            $run.Rows.OwnerPrincipalName | Should -Be @('a@contoso.com', 'c@contoso.com')
+        }
+
+        It 'keeps a locked OneDrive as a row without storage figures' {
+            $run = Invoke-OneDriveInventory -Status @{ a = 200; c = 423 }
+            $locked = $run.Rows | Where-Object OwnerPrincipalName -EQ 'c@contoso.com'
+            $locked.LockState | Should -Be 'Locked'
+            $locked.StorageUsedMB | Should -BeNullOrEmpty
+            $locked.SiteUrl | Should -BeNullOrEmpty
+            ($run.Rows | Where-Object OwnerPrincipalName -EQ 'a@contoso.com').LockState | Should -BeNullOrEmpty
+        }
+
+        It 'still reports an incomplete collection for HTTP <_>' -ForEach 403, 500 {
+            $run = Invoke-OneDriveInventory -Status @{ a = 200; b = $_ }
+            $run.Rows.Count | Should -Be 1
+            $run.Warnings.Count | Should -Be 1
+            "$($run.Warnings[0])" | Should -Match "GraphCollectionIncomplete.*HTTP=$_"
+        }
     }
 
     Context 'When not connected to Microsoft Graph' {

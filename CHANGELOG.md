@@ -175,6 +175,11 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
   said to connect to Purview. They now name the role to assign and ask for a connection
   only when no session is open. The assessment log and the issues log list the same
   checks as not evaluated.
+- **The OneDrive inventory is no longer partial because of users without a OneDrive (#1299).**
+  Each account without a OneDrive, or with a locked one, wrote a warning and marked the
+  collector incomplete. Accounts without a OneDrive are now only counted. A locked
+  OneDrive is listed with **Lock state** Locked, and has a quick filter on the Inventory
+  page. Missing permissions, throttling and server errors still mark it partial.
 - **A findings PDF you can read.** Printing the findings listed every framework code
   for every check, so 111 checks took 455 pages. Open checks now print in full, by
   timing and severity, after a one-table action plan, and the rest are listed in a
