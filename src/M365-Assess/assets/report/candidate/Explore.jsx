@@ -253,13 +253,7 @@ function ExplorePage(props) {
   const pageLink = (row,tab) => openFinding(row.instanceId,tab,ids);
   const selected = scoped ? new Set(route.ids) : null;
   const hidden = selected ? [...selected].filter(id => model.get(id)?.hidden) : [];
-  const areaRows = key => Array.from(groups[key]).map(value => {
-    const matches = entries.filter(e => e.values[key].includes(value) && (!selected || selected.has(e.row.instanceId)));
-    const measured = ReportModel.summarize(matches.map(r => r.row));
-    return <button key={value} className="card" onClick={() => change({section:'findings',filters:{[key]:[value]},query:''})}>
-      <strong>{name(key,value)}</strong><span>{matches.length} findings · {measured.open} open</span>
-      <small>{measured.observed.denominator ? measured.observed.percent + '% passing' : 'No measured checks'}</small></button>;
-  });
+  const grouped = useMemo(() => selected ? entries.filter(e => selected.has(e.row.instanceId)) : entries,[entries,route.ids]);
   const section = route.section || 'findings';
   return <section className="ex-page">
     <div className="ex-between"><div><span className="eyebrow">Assessment results</span>
@@ -271,8 +265,8 @@ function ExplorePage(props) {
     <ResultGuide/>
     <div className="tabs">{Object.entries({findings:'All findings',area:'Security areas',domain:'Domains'}).map(([key,label]) =>
       <button key={key} aria-pressed={section === key} onClick={() => change({section:key})}>{label}</button>)}</div>
-    {section !== 'findings' ? <div className="ex-summary">{groups[section]?.size ? areaRows(section)
-      : <p>No {section} groups for the collected checks.</p>}</div> : <>
+    {section !== 'findings' ? <ExploreAreaGrid {...{model,section,scoped,openFinding}} entries={grouped}
+      choose={value => change({section:'findings',filters:{[section]:[value]},query:''})}/> : <>
       <div className="ex-toolbar">
         <input type="search" aria-label="Filter findings" placeholder="Search checks, values, controls or sources"
           value={query} onChange={e => change({query:e.target.value})} aria-describedby={searching ? 'ex-current-match' : undefined}
