@@ -6,6 +6,10 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ### Added
 
+- **How to use the report, inside the report.** Select **How to use** in the header
+  for five steps to work through a first read, what each page is for and what each
+  result status means. It lists the pages in your report and names what the others need.
+
 - **Security areas and Domains show more at a glance.** On the Findings page, each
   card now has an icon, a status, a bar of results by outcome, key figures such as
   admins without MFA, and its top issue, which opens directly. The most urgent
