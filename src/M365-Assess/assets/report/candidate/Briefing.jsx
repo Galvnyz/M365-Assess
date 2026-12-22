@@ -83,6 +83,7 @@ const ReportBriefing = (() => {
       critical: rankedGroups.flatMap(group => group.rows.filter(row => row.severity === 'critical')),
       observed: rows.filter(r => ['Fail','Warning','Pass'].includes(r.status)),
       readiness: rows.filter(r => ['Fail','Warning','Pass','Review'].includes(r.status)),
+      withUnlicensed: rows.filter(r => ['Fail','Warning','Pass','NotLicensed'].includes(r.status)),
       unassessed: rows.filter(r => ['Unknown','Skipped','NotLicensed','NotApplicable'].includes(r.status)),
       quick: ranked(model.open.filter(r => r.status === 'Fail' && ['small','low'].includes(r.effort))),
       licensed: model.byStatus('NotLicensed'),

@@ -66,6 +66,15 @@ test('I01 · records keep source ordinals and ignore prototype-shaped headers', 
   assert.ok(inventoryDatasets.every(d => /^\d+[a-z]?-[A-Za-z-]+\.csv$/.test(d.file)));
 });
 
+test('I01b · a locked OneDrive has its own quick filter, and older sources without LockState match nothing (#1299)', () => {
+  const set = inventoryDatasets.find(d => d.id === 'onedrive');
+  const model = fixture([table('s4', set.file, ['OwnerPrincipalName','LockState'], [['a@example.test',''],['b@example.test','Locked']])]);
+  const {rows} = inv.records(model, inv.source(model, set.file));
+  const locked = set.signals(model).find(s => s[0] === 'locked')[2];
+  assert.deepEqual(rows.filter(locked).map(r => r.OwnerPrincipalName), ['b@example.test']);
+  assert.equal(locked({OwnerPrincipalName:'c@example.test'}), false);
+});
+
 test('I02 · account signals use the assessment date and never infer from missing sign-in data', () => {
   const rows = accounts(fixture());
   assert.deepEqual(hits(rows, 90, 'idle90'), ['Idle']);

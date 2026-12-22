@@ -102,6 +102,7 @@ test('D03 B03 — decisions and lane overrides affect effective work while prese
     assert.equal(result.totals.unassessed, 4);
     assert.deepEqual(result.totals.observed, {numerator:2, denominator:4, percent:50});
     assert.deepEqual(result.totals.readiness, {numerator:2, denominator:5, percent:40});
+    assert.deepEqual(result.totals.withUnlicensed, {numerator:2, denominator:5, percent:40});
     assert.equal(result.indicators.length, 2);
     assert.deepEqual(ReportModel.summarize([...result.findings, ...result.indicators]), result.totals);
     for (const [domain, stats] of Object.entries(fixture.domainStats)) {

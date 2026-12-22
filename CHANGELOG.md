@@ -10,6 +10,11 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 - **New check for Windows devices without security updates** (#1325): `INTUNE-OSBUILD-001` compares each managed Windows device with Microsoft's end of servicing dates for its release and edition. It fails when a device is past the date, and warns when the date is less than 90 days away or the edition isn't known. The dates are in `controls/windows-servicing.json`.
 - **Enterprise app inventory** (#1319): `06b-Enterprise-Apps.csv` lists every enterprise app with its publisher tenant and verified publisher, the date it was added, its first application permission, its highest permission tier, directory roles and last sign-in. It covers permissions on Microsoft Graph, Exchange Online and SharePoint Online. The report shows it on a new **Enterprise apps** tab in Inventory, and the app permission findings open exactly the apps they name.
 - **New check for lockout risk** (#1326): `CA-LOCKOUT-001` looks at enabled policies that block all users from all apps, such as a policy that allows only certain countries. It fails when such a policy excludes no enabled account, and warns when none of the excluded accounts is recognised as emergency access.
+- **See what missing licenses do to the pass rate.** When some checks need a license
+  the tenant lacks, **Scope and scores** now also shows a pass rate that counts them
+  as not passed, and how many points it is below the observed rate. The headline
+  rate is unchanged.
+
 - **Accepted risks and attestations are labelled on the finding.** The Findings page
   shows **Accepted risk** or **Attested** next to the status, and says why when a
   decision has expired or the result has changed since. The finding panel, the
@@ -207,6 +212,16 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
   said to connect to Purview. They now name the role to assign and ask for a connection
   only when no session is open. The assessment log and the issues log list the same
   checks as not evaluated.
+- **The OneDrive inventory is no longer partial because of users without a OneDrive (#1299).**
+  Each account without a OneDrive, or with a locked one, wrote a warning and marked the
+  collector incomplete. Accounts without a OneDrive are now only counted. A locked
+  OneDrive is listed with **Lock state** Locked, and has a quick filter on the Inventory
+  page. Missing permissions, throttling and server errors still mark it partial.
+- **A partial SharePoint inventory says why (#1300).** Every cause used to log the same
+  sentence. Hidden names in usage reports, a site list that stopped early, conflicting
+  site IDs, unreadable storage and sites found only in the usage report now each have
+  their own message, with the number of records and the fix. The issues log shows that
+  fix as the action.
 - **A findings PDF you can read.** Printing the findings listed every framework code
   for every check, so 111 checks took 455 pages. Open checks now print in full, by
   timing and severity, after a one-table action plan, and the rest are listed in a

@@ -130,6 +130,9 @@ const ReportModel = (() => {
       unassessed: unavailable + counts.NotApplicable,
       observed: ratio(counts.Pass, scored),
       readiness: ratio(counts.Pass, scored + counts.Review),
+      // A check the tenant has no license for is an unprotected area, so it lowers this
+      // rate only. The observed rate is already adjusted to the licenses in place.
+      withUnlicensed: ratio(counts.Pass, scored + counts.NotLicensed),
       open,
       lanes: Object.freeze(laneCounts)
     });
@@ -3032,12 +3035,15 @@ function BriefScores({
   const ratio = ReportModel.summarize(rows).observed;
   const mapped = new Set(rows);
   const quick = stats.quick.filter(r => mapped.has(r));
-  const measures = [['Observed pass rate', totals.observed, stats.observed, 'Counts passes, failures and warnings.'], ['Pass rate with reviews', totals.readiness, stats.readiness, 'Includes manual reviews without counting them as passes.'], ['Quick wins', null, stats.quick, 'Failed checks estimated to take less effort to fix.'], ['Not licensed', null, stats.licensed, 'The required license was unavailable.'], ['Pending reviews', null, stats.manual, 'Checks still awaiting manual confirmation.']];
+  // Without unlicensed checks this rate equals the observed one, so it is left out.
+  const unlicensed = totals.scored > 0 && totals.counts.NotLicensed > 0;
+  const drag = totals.observed.percent - totals.withUnlicensed.percent;
+  const measures = [['Observed pass rate', totals.observed, stats.observed, 'Counts passes, failures and warnings.'], ['Pass rate with reviews', totals.readiness, stats.readiness, 'Includes manual reviews without counting them as passes.'], ...(unlicensed ? [['Pass rate with unlicensed checks', totals.withUnlicensed, stats.withUnlicensed, 'Includes checks this tenant has no license for, without counting them as passes.' + (drag > 0 ? ' ' + drag + (drag === 1 ? ' point' : ' points') + ' below the observed rate.' : '')]] : []), ['Quick wins', null, stats.quick, 'Failed checks estimated to take less effort to fix.'], ['Not licensed', null, stats.licensed, 'The required license was unavailable.'], ['Pending reviews', null, stats.manual, 'Checks still awaiting manual confirmation.']];
   const breakdown = [['kpi-critical', 'Open critical findings', model.open.filter(r => r.severity === 'critical')], ['kpi-fails', 'Failed checks', model.byStatus('Fail')], ['kpi-warnings', 'Warnings', model.byStatus('Warning')], ['kpi-passing', 'Passing checks', model.byStatus('Pass')], ['briefing-stats', 'Manual reviews', model.byStatus('Review')], ['briefing-stats', 'Information only', model.byStatus('Info')], ['kpi-notassessed', 'Not assessed', stats.unassessed]].filter(([key]) => showCard(key));
   return /*#__PURE__*/React.createElement("section", {
     className: "brief-detail",
     id: "scoring"
-  }, /*#__PURE__*/React.createElement("h1", null, "Scope and scores"), /*#__PURE__*/React.createElement("p", null, "Both rates use the same passing checks. Only the second includes manual reviews. Neither rate measures compliance."), /*#__PURE__*/React.createElement(ResultGuide, null), /*#__PURE__*/React.createElement("div", {
+  }, /*#__PURE__*/React.createElement("h1", null, "Scope and scores"), /*#__PURE__*/React.createElement("p", null, unlicensed ? 'All three rates use the same passing checks. The second adds manual reviews and the third adds checks that need another license. No rate measures compliance.' : 'Both rates use the same passing checks. Only the second includes manual reviews. Neither rate measures compliance.'), /*#__PURE__*/React.createElement(ResultGuide, null), /*#__PURE__*/React.createElement("div", {
     className: "brief-stat-grid"
   }, measures.map(([label, rate, population, text]) => /*#__PURE__*/React.createElement("button", {
     className: "card",
@@ -3045,7 +3051,7 @@ function BriefScores({
     onClick: () => inspect(label, population)
   }, /*#__PURE__*/React.createElement("span", null, label), /*#__PURE__*/React.createElement("strong", null, rate ? briefPercent(rate) : population.length), /*#__PURE__*/React.createElement("small", null, rate && rate.denominator > 0 && rate.numerator + ' of ' + rate.denominator + '. ', text)))), breakdown.length > 0 && /*#__PURE__*/React.createElement("details", {
     className: "card"
-  }, /*#__PURE__*/React.createElement("summary", null, "Result counts"), /*#__PURE__*/React.createElement("p", null, totals.total, " configuration results. Informational and unassessed checks stay out of both rates. Critical findings overlap the status counts. Decisions affect open work only."), /*#__PURE__*/React.createElement("div", {
+  }, /*#__PURE__*/React.createElement("summary", null, "Result counts"), /*#__PURE__*/React.createElement("p", null, totals.total, " configuration results. Informational and unassessed checks stay out of ", unlicensed ? 'the rates, apart from unlicensed checks in the third' : 'both rates', ". Critical findings overlap the status counts. Decisions affect open work only."), /*#__PURE__*/React.createElement("div", {
     className: "flex"
   }, breakdown.map(([, label, population]) => /*#__PURE__*/React.createElement("button", {
     key: label,
@@ -3885,6 +3891,7 @@ const ReportBriefing = (() => {
       critical: rankedGroups.flatMap(group => group.rows.filter(row => row.severity === 'critical')),
       observed: rows.filter(r => ['Fail', 'Warning', 'Pass'].includes(r.status)),
       readiness: rows.filter(r => ['Fail', 'Warning', 'Pass', 'Review'].includes(r.status)),
+      withUnlicensed: rows.filter(r => ['Fail', 'Warning', 'Pass', 'NotLicensed'].includes(r.status)),
       unassessed: rows.filter(r => ['Unknown', 'Skipped', 'NotLicensed', 'NotApplicable'].includes(r.status)),
       quick: ranked(model.open.filter(r => r.status === 'Fail' && ['small', 'low'].includes(r.effort))),
       licensed: model.byStatus('NotLicensed'),
@@ -10402,7 +10409,7 @@ const ReportExplore = (() => {
 
 // Shared with the report guide.
 function ResultKey() {
-  return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("p", null, /*#__PURE__*/React.createElement("strong", null, "Status"), " shows what the assessment found. ", /*#__PURE__*/React.createElement("strong", null, "Severity"), " describes the importance of the check, even when it passes. ", /*#__PURE__*/React.createElement("strong", null, "Timing"), " suggests when to act."), /*#__PURE__*/React.createElement("dl", null, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("dt", null, "Pass"), /*#__PURE__*/React.createElement("dd", null, "The setting met the check.")), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("dt", null, "Fail"), /*#__PURE__*/React.createElement("dd", null, "The setting fell short of the recommendation.")), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("dt", null, "Warning"), /*#__PURE__*/React.createElement("dd", null, "Evaluate the potential issue in your environment.")), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("dt", null, "Review"), /*#__PURE__*/React.createElement("dd", null, "Someone needs to verify the result manually.")), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("dt", null, "Info"), /*#__PURE__*/React.createElement("dd", null, "Provided for context and excluded from scores.")), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("dt", null, "Not collected"), /*#__PURE__*/React.createElement("dd", null, "The data for this check could not be read, so there is no result. The reason is shown with the check.")), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("dt", null, "Unknown"), /*#__PURE__*/React.createElement("dd", null, "Data was read, but it was not enough to settle the result.")), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("dt", null, "Accepted risk, Attested"), /*#__PURE__*/React.createElement("dd", null, "An assessor signed off this result. It leaves the open work but keeps its status and still counts in scores. If the sign-off has lapsed, the label says why.")), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("dt", null, "Unassessed"), /*#__PURE__*/React.createElement("dd", null, "Not collected, unknown, skipped, unlicensed or inapplicable checks are excluded from scores."))));
+  return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("p", null, /*#__PURE__*/React.createElement("strong", null, "Status"), " shows what the assessment found. ", /*#__PURE__*/React.createElement("strong", null, "Severity"), " describes the importance of the check, even when it passes. ", /*#__PURE__*/React.createElement("strong", null, "Timing"), " suggests when to act."), /*#__PURE__*/React.createElement("dl", null, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("dt", null, "Pass"), /*#__PURE__*/React.createElement("dd", null, "The setting met the check.")), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("dt", null, "Fail"), /*#__PURE__*/React.createElement("dd", null, "The setting fell short of the recommendation.")), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("dt", null, "Warning"), /*#__PURE__*/React.createElement("dd", null, "Evaluate the potential issue in your environment.")), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("dt", null, "Review"), /*#__PURE__*/React.createElement("dd", null, "Someone needs to verify the result manually.")), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("dt", null, "Info"), /*#__PURE__*/React.createElement("dd", null, "Provided for context and excluded from scores.")), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("dt", null, "Not collected"), /*#__PURE__*/React.createElement("dd", null, "The data for this check could not be read, so there is no result. The reason is shown with the check.")), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("dt", null, "Unknown"), /*#__PURE__*/React.createElement("dd", null, "Data was read, but it was not enough to settle the result.")), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("dt", null, "Accepted risk, Attested"), /*#__PURE__*/React.createElement("dd", null, "An assessor signed off this result. It leaves the open work but keeps its status and still counts in scores. If the sign-off has lapsed, the label says why.")), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("dt", null, "Unassessed"), /*#__PURE__*/React.createElement("dd", null, "Not collected, unknown, skipped, unlicensed or inapplicable checks are excluded from the observed pass rate."))));
 }
 function ResultGuide() {
   return /*#__PURE__*/React.createElement("details", {
@@ -12180,9 +12187,9 @@ const inventoryDatasets = [{
   label: 'OneDrive',
   file: '32-OneDrive-Inventory.csv',
   section: 'Inventory',
-  columns: [['OwnerDisplayName', 'Owner'], ['OwnerPrincipalName', 'Account'], ['StorageUsedMB', 'Storage (MB)', 'number'], ['FileCount', 'Files', 'number'], ['LastActivityDate', 'Last activity', 'date'], ['IsDeleted', 'Deleted']],
-  facets: ['IsDeleted'],
-  signals: model => [['inactive', 'No activity in 90 days', r => inventoryDays(model, 90)(r.LastActivityDate)]]
+  columns: [['OwnerDisplayName', 'Owner'], ['OwnerPrincipalName', 'Account'], ['StorageUsedMB', 'Storage (MB)', 'number'], ['FileCount', 'Files', 'number'], ['LastActivityDate', 'Last activity', 'date'], ['LockState', 'Lock state'], ['IsDeleted', 'Deleted']],
+  facets: ['LockState', 'IsDeleted'],
+  signals: model => [['inactive', 'No activity in 90 days', r => inventoryDays(model, 90)(r.LastActivityDate)], ['locked', 'Locked', r => /^locked$/i.test(r.LockState)]]
 }, {
   id: 'apps',
   label: 'App registrations',

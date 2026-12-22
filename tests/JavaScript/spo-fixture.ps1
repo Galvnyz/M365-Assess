@@ -147,7 +147,11 @@ foreach ($pass in 'Initial','Recheck') {
         $summary.Add([pscustomobject]@{Section='Collaboration'; Collector='SharePoint permission changes'
             FileName='31c-SharePoint-Changes.csv'; Status='Complete'; Items=$changes.Count; Duration='00:01'; Error=''})
     }
-    $summary | Export-Csv -LiteralPath "$run/_Assessment-Summary.csv"
+    # The report dates evidence against the times a real run records in its log and summary.
+    "  Started:  $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')" | Set-Content -LiteralPath "$run/_Assessment-Log.txt"
+    $version = (Import-PowerShellDataFile -Path "$src/M365-Assess.psd1").ModuleVersion
+    @("# M365-Assess v$version -- generated $([datetime]::UtcNow.ToString('o'))") + ($summary | ConvertTo-Csv) |
+        Set-Content -LiteralPath "$run/_Assessment-Summary.csv"
     foreach ($mode in 'Full','Lightweight') {
         $output = "$run/SharePoint-$mode.html"
         & "$src/Common/Export-AssessmentReport.ps1" -AssessmentFolder $run -TenantId $tenant -OutputPath $output -ReportMode $mode

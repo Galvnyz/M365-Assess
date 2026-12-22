@@ -100,7 +100,7 @@ function ResultKey() {
       <div><dt>Not collected</dt><dd>The data for this check could not be read, so there is no result. The reason is shown with the check.</dd></div>
       <div><dt>Unknown</dt><dd>Data was read, but it was not enough to settle the result.</dd></div>
       <div><dt>Accepted risk, Attested</dt><dd>An assessor signed off this result. It leaves the open work but keeps its status and still counts in scores. If the sign-off has lapsed, the label says why.</dd></div>
-      <div><dt>Unassessed</dt><dd>Not collected, unknown, skipped, unlicensed or inapplicable checks are excluded from scores.</dd></div>
+      <div><dt>Unassessed</dt><dd>Not collected, unknown, skipped, unlicensed or inapplicable checks are excluded from the observed pass rate.</dd></div>
     </dl>
   </>;
 }
