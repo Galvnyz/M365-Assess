@@ -186,7 +186,7 @@ function Get-SharePointReviewEvidence {
             # Graph marks an inherited entry with this property, often without an ID.
             if ($null -ne $Permission.inheritedFrom) { $grant.Inheritance = 'Inherited' }
             if ($Permission.inheritedFrom.id) {
-                $grant.ParentScopeId = Get-ReviewKey -Value "$libraryKey|$($Permission.inheritedFrom.id)"
+                $grant.ParentScopeId = Get-ReviewScopeKey $Permission.inheritedFrom.id
             }
             if ($Permission.link) {
                 $grant.PrincipalType = 'Link'
@@ -241,8 +241,13 @@ function Get-SharePointReviewEvidence {
         }
     }
 
+    function Get-ReviewScopeKey([string]$ItemId) {
+        Get-ReviewKey -Value "$TenantId|$siteKey|$driveKey|$ItemId"
+    }
+
     function Read-ReviewItem($Node, $Summary) {
-        $scopeKey = Get-ReviewKey -Value "$libraryKey|$($Node.Id)"
+        $permissionFields = 'id,roles,grantedToV2,grantedToIdentitiesV2,inheritedFrom,link,expirationDateTime'
+        $scopeKey = Get-ReviewScopeKey $Node.Id
         if ($ResumeState.Completed.Contains($scopeKey)) {
             if ($Node.Type -eq 'Skip') { $Summary.Skipped++ } else { $Summary.Inspected++ }
             return
@@ -309,11 +314,9 @@ function Get-SharePointReviewEvidence {
     }
 
     function Read-ReviewLibrary($Summary) {
-        $libraryKey = "$TenantId|$siteKey|$driveKey"
         $basePath = "/v1.0/drives/$driveKey"
         $root = Read-ReviewGraph -Uri ($basePath + '/root?$select=id')
         if ($root.id -cnotmatch $opaquePattern) { throw 'InvalidResponse' }
-        $permissionFields = 'id,roles,grantedToV2,grantedToIdentitiesV2,inheritedFrom,link,expirationDateTime'
         if ($SkipInherited) {
             Read-ReviewItem -Node @{Id = $root.id; Type = 'Library'} -Summary $Summary
             if (Read-ReviewUniqueItem -RootId $root.id -Summary $Summary) { return }
