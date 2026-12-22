@@ -50,7 +50,6 @@ body:has(.shell-dialog[open]) { overflow: hidden }
   .nav-layout > * { flex-shrink: 0 }
   .nav-layout > .brand:has(.company-name) { flex-shrink: 1 }
   .nav-layout :is(nav, .shell-tools) { white-space: nowrap }
-  .nav-layout .shell-dialog { white-space: normal }
   .nav-layout:is([data-fit=tight], [data-fit=compact]) nav { gap: 13px }
   .nav-layout:is([data-fit=tight], [data-fit=compact]) kbd { display: none }
   .nav-layout[data-fit=compact] .guide-link span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
@@ -65,10 +64,9 @@ body:has(.shell-dialog[open]) { overflow: hidden }
   .nav-layout nav a[href="#conditional-access"] { grid-column: span 2 }
   .nav-layout { gap: 6px }
   .brand { font-size: .9rem; gap: 5px }
-  .nav-layout kbd, .print-view span { display: none }
+  .nav-layout kbd { display: none }
   .brand img { width: 23px; height: 23px }
   .shell-tools { gap: 2px }
-  .print-view { padding: 8px }
 }
 @media (max-width: 52em) {
   .card, .dialog-inner, .drawer .index-page { padding: 16px }

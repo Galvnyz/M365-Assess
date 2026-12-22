@@ -19,6 +19,7 @@ const iconPaths = {
   print: 'M6 8V3h12v5M6 17H3V8h18v9h-3M6 14h12v7H6zM17 11h1',
   back: 'M11 5l-7 7 7 7M4 12h16',
   forward: 'M13 5l7 7-7 7M4 12h16',
+  download: 'M12 3v12m-5-5 5 5 5-5M4 20h16',
   down: 'M5 9l7 7 7-7',
   person: 'M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0M4 21v-2a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v2',
   bolt: 'M13 2L4 14h7l-1 8 9-12h-7z',
@@ -46,6 +47,10 @@ const iconPaths = {
   records: 'M9 4H5v17h14V4h-4M9 2.5h6v4H9zM8.5 11h7m-7 4h7',
   folder: 'M3 5h6l2 3h10v11H3z',
   chart: 'M4 3v17h17M8.5 16v-4m4.5 4V7m4.5 9v-6',
+  document: 'M6 3h8l4 4v14H6zM14 3v5h4M9 13h6m-6 4h6',
+  table: 'M3 4h18v16H3zM3 10h18M3 15h18M10 4v16',
+  code: 'M8 7l-5 5 5 5m8-10 5 5-5 5M13.5 5l-3 14',
+  save: 'M4 4h13l3 3v13H4zM8 4v5h7V4M8 20v-6h8v6',
   cloud: 'M7 19a5 5 0 0 1-.5-10 6 6 0 0 1 11.3 1.5A4.3 4.3 0 0 1 17.5 19z',
 };
 
@@ -151,7 +156,7 @@ function AppearancePanel({preferences, setPreferences, temporary}) {
 
 // Native modal behavior keeps background content inert. The keyboard loop also
 // covers environments that implement dialog display without native focus trapping.
-function ReportDialog({name, close, children, drawer = false}) {
+function ReportDialog({name, close, children, drawer = false, wide = false}) {
   const dialog = useRef(null);
   useLayoutEffect(() => {
     const el = dialog.current;
@@ -172,7 +177,7 @@ function ReportDialog({name, close, children, drawer = false}) {
       nodes[e.shiftKey ? nodes.length - 1 : 0].focus();
     }
   }
-  return <dialog ref={dialog} className={drawer ? 'shell-dialog drawer' : 'shell-dialog'}
+  return <dialog ref={dialog} className={'shell-dialog' + (drawer ? ' drawer' : '') + (wide ? ' wide' : '')}
     aria-label={name} aria-modal="true" onKeyDown={keyboard} onCancel={e => { e.preventDefault(); close(); }}
     onClick={e => { if (e.target === dialog.current) close(); }}>
     <div className="dialog-inner">

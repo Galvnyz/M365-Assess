@@ -1,4 +1,4 @@
-// Each delivery format has its own data boundary. In particular, the brief does
+// Each delivery format has its own data boundary. In particular, the summary does
 // not clone report HTML, scripts or user-supplied strings.
 const ReportDelivery = (() => {
   function boundary(model) {
@@ -30,9 +30,17 @@ const ReportDelivery = (() => {
     const [,day,time = '00:00:00',zone = 'Z'] = match;
     return Number.isFinite(ReportModel.decisionTime(day + 'T' + time + zone)) ? day : '';
   }
-  function briefName(model) {
-    const day = assessmentDay(model);
-    return day ? 'Assessment-Brief-' + day + '.html' : 'Assessment-Brief.html';
+  // The summary carries no tenant details, so its name does not either.
+  function summaryName(model, extension = '.html') {
+    return ['Executive-Summary', assessmentDay(model)].filter(Boolean).join('-') + extension;
+  }
+  // Every other file identifies the tenant inside. Name it the same way, so the files of
+  // two customers never look alike. Avoid "Assessment-Report" and "Compliance-Matrix":
+  // the evidence package finds the original files in the assessment folder by those names.
+  function fileName(model, content, extension) {
+    const company = String(model.data.tenant?.[0]?.OrgDisplayName || '').normalize('NFC')
+      .replace(/[^\p{L}\p{M}\p{N}]+/gu,'-').slice(0,40).replace(/^-+|-+$/g,'');
+    return [company || 'Assessment', content, assessmentDay(model)].filter(Boolean).join('-') + extension;
   }
 
   function summary(model) {
@@ -72,7 +80,7 @@ const ReportDelivery = (() => {
       'section{margin-top:1rem;padding:1rem;background:' + brand('--brand-soft', '#edf6f5') + ';display:grid;gap:1rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr))}' +
       'ul{list-style:none;margin:0;padding:0}li{padding:.55rem 0;border-bottom:1px solid #d5e0e4}footer{margin-top:1rem}' +
       '@media print{html{font-size:13px}body{font-size:10pt;padding:0;max-width:none}h1{font-size:20pt}h2{margin-top:.8rem}section{border-block:1px solid #98aeb7}li{break-inside:avoid}}</style></head><body><main>' +
-      '<small>EXECUTIVE BRIEF · ' + (day ? 'Assessed on <time datetime="' + day + '">' + day + '</time>' : 'Assessment date unavailable') +
+      '<small>EXECUTIVE SUMMARY · ' + (day ? 'Assessed on <time datetime="' + day + '">' + day + '</time>' : 'Assessment date unavailable') +
       '</small><h1>Microsoft 365 security assessment</h1>' +
       (model.data.reportExtras?.run?.quickScan ? '<p>Quick Scan · Critical and high severity only.</p>' : '') +
       (collection.sections.label ? '<p>' + collection.sections.label + '.</p>' : '') +
@@ -145,19 +153,20 @@ const ReportDelivery = (() => {
     }
     return '\uFEFF' + lines.join('\r\n');
   }
-  function roadmap(model) {
+  function roadmap(model, plan = {}) {
     const preferred = ['cis-m365-v7','cis-m365-v6','nist-800-53','cmmc','nist-csf','iso-27001'];
-    const lines = ['Lane,Setting,CheckID,Severity,Effort,Domain,Section,CurrentValue,RecommendedValue,Remediation,LearnMore,ControlRef'];
+    const lines = ['Lane,Setting,CheckID,Severity,Effort,Domain,Section,CurrentValue,RecommendedValue,Remediation,LearnMore,ControlRef,Owner,Ticket,Notes'];
     for (const [key,title] of [['now','Do Now'],['soon','Do Next'],['later','Later']]) {
       for (const row of model.open) {
         if (row.effectiveLane !== key || row.hidden) continue;
         const fw = preferred.find(k => row.fwMeta?.[k]?.controlId);
+        const task = plan[row.instanceId] || {};
         lines.push([title,row.setting,row.checkId,row.severity,row.effort ?? 'medium',row.category,row.section,
-          row.current,row.recommended,row.remediation,row.references?.[0]?.url,fw ? fw + ': ' + row.fwMeta[fw].controlId : ''
-        ].map(quote).join(','));
+          row.current,row.recommended,row.remediation,row.references?.[0]?.url,fw ? fw + ': ' + row.fwMeta[fw].controlId : '',
+          task.owner,task.ticket,task.notes].map(quote).join(','));
       }
     }
-    return lines.join('\r\n');
+    return '\uFEFF' + lines.join('\r\n');
   }
 
   async function original(artifact) {
@@ -172,76 +181,145 @@ const ReportDelivery = (() => {
     if (hex !== String(sha256).toLowerCase()) throw Error('Attachment mismatch');
     save(fileName,bytes,book ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' : 'application/json');
   }
-  return {boundary, save, summary, briefName, copyDocument, roadmap, actionCsv, original, initial:{theme:({dark:'neon',light:'saas',contrast:'high-contrast'})[appearance.defaults.mode] || 'neon',
+  return {boundary, save, summary, summaryName, fileName, copyDocument, roadmap, actionCsv, original, initial:{theme:({dark:'neon',light:'saas',contrast:'high-contrast'})[appearance.defaults.mode] || 'neon',
     mode:appearance.defaults.mode, density:appearance.defaults.density}};
 })();
 
-function DeliveryMenu(props) {
-  const {model,route,preferences,notify,overrides,decisions} = props;
-  const [open, setOpen] = useState(false);
-  const [error, setError] = useState('');
-  const launch = useRef(null);
-  const snapshot = useRef();
-  const signature = JSON.stringify({overrides,decisions});
-  if (snapshot.current === undefined) snapshot.current = signature;
-  const {files, privateRun, lightweight, blocked} = ReportDelivery.boundary(model);
-  useEffect(() => {
-    function warn(e) {
-      if (signature === snapshot.current) return;
-      e.preventDefault();
-      e.returnValue = '';
-    }
-    window.addEventListener('beforeunload',warn);
-    return () => window.removeEventListener('beforeunload',warn);
-  },[signature]);
-  function close() { setOpen(false); launch.current?.focus(); }
+// One row per thing a reader can take away, one button per format.
+function ExportRow({icon, title, tag, children, actions}) {
+  return <li className="export-row">
+    <span className="export-icon"><ShellIcon name={icon} size={20}/></span>
+    <div className="export-body">
+      <h4>{title}</h4>
+      {children}
+      {tag}
+    </div>
+    <div className="export-actions">{actions}</div>
+  </li>;
+}
+
+function ExportPanel(props) {
+  const {model,plan,route,preferences,navigate,overrides,sections,dirty,markSaved} = props;
+  const {files, privateRun, blocked} = ReportDelivery.boundary(model);
+  const all = useMemo(() => ReportExplore.select(model,{},{filters:{}}),[model]);
+  const matching = useMemo(() => route.view === 'explore' ? ReportExplore.select(model,route,preferences) : all,[all,model,route,preferences]);
+  const filtered = matching.length > 0 && matching.length < all.length;
+  const [wanted, setWanted] = useState('filtered');
+  const [everyCheck, setEveryCheck] = useState(false);
+  const [mappings, setMappings] = useState(false);
+  const [result, setResult] = useState(null);
+  const scope = filtered && wanted === 'filtered' ? matching : all;
+  const full = scope === all;
+  const hidden = model.findings.filter(row => row.hidden).length;
+  const count = n => n.toLocaleString();
+
+  const started = name => setResult({name});
+  const failed = message => setResult({message});
+  function save(name, content, mime) {
+    ReportDelivery.save(name, content, mime);
+    started(name);
+  }
   function saveCopy(finalized) {
     try {
       const html = ReportDelivery.copyDocument(document, props, finalized);
-      ReportDelivery.save(finalized ? 'Assessment-Finalized.html' : 'Assessment-Working.html',html);
-      if (!finalized) {
-        snapshot.current = signature;
-        props.markSaved?.();
-      }
-      close();
-      notify('Download started');
-    } catch { setError('Unable to assemble a safe copy. The original report is unchanged.'); }
+      save(ReportDelivery.fileName(model, finalized ? 'Security-Report' : 'Working-Copy', '.html'), html);
+      if (!finalized) markSaved();
+    } catch { failed('Unable to assemble a safe copy. The original report is unchanged.'); }
   }
-  const all = () => ReportExplore.select(model,{},{filters:{}});
-  const scope = () => ReportExplore.select(model,route,preferences);
-  return <>
-    <button className="btn primary" ref={launch} onClick={() => { setError(''); setOpen(true); }}>
-      <ShellIcon name="forward" size={16}/> Export</button>
-    {open && <ReportDialog name="Export report" close={close}><div className="delivery">
-      <h2>Export report</h2>
-      {privateRun && <strong className="shell-warning">Full copies retain embedded source records and exports. Keep these files private.</strong>}
-      {lightweight && <p>Lightweight copies include all findings. Source files and exports stay separate. Keep these files private.</p>}
-      <h3>Share a summary</h3>
-      <p>One page of aggregate results, priority areas and coverage limits. It excludes source records, account names and notes.</p>
-      <button className="btn" onClick={() => ReportDelivery.save(ReportDelivery.briefName(model), ReportDelivery.summary(model))}>Executive brief</button>
-      <h3>Continue working</h3>
-      <p>Working copies include your notes, assignments, decisions and preferences. Finalize keeps check decisions, visibility and lane changes. It removes private SharePoint tasks and approvals. Hidden content remains in the file.</p>
-      {blocked && <p role="alert">Cannot save copies with unverified private content.</p>}
-      <div className="flex"><button className="btn primary" disabled={blocked} onClick={() => saveCopy(false)}>Save working copy</button>
-        <button className="btn" disabled={blocked} onClick={() => saveCopy(true)}>Finalize</button></div>
-      <h3>Download data</h3>
-      <div className="flex">
-        {route.view === 'explore' && <button className="btn" onClick={() => ReportExplore.download(scope())}>Filtered CSV</button>}
-        <button className="btn" onClick={() => ReportExplore.download(all())}>All visible findings CSV</button>
-        <button className="btn" onClick={() => ReportDelivery.save('Assessment-Roadmap.csv',ReportDelivery.roadmap(model),'text/csv;charset=utf-8')}>Roadmap CSV</button>
-        {files.map(file => <button key={file.kind} className="btn" disabled={file.availability !== 'Available'}
-          onClick={() => ReportDelivery.original(file).catch(() => setError('Could not verify this original file. Use the assessment folder.'))}>
-          Original {file.kind}{file.availability !== 'Available' && ' unavailable'}</button>)}
-        {!blocked && !privateRun && !files.length && model.data.xlsxFileName && /^[^\\/:*?"<>|\x00-\x1f]+\.xlsx$/i.test(model.data.xlsxFileName) &&
-          <a className="btn" download={model.data.xlsxFileName} href={'./'+encodeURIComponent(model.data.xlsxFileName)}>Companion workbook</a>}
-      </div>
-      <p>Mappings, changes, the action plan and individual tables have additional exports in their respective views.</p>
-      <h3>Technical print</h3>
-      {model.findings.some(r=>r.hidden) && <p>{model.findings.filter(r=>r.hidden).length} hidden findings omitted. Restore them in Actions to include them.</p>}
-      <div className="flex"><button className="btn" onClick={() => printTechnical(props,all(),true)}>Full visible report</button>
-        {route.view === 'explore' && <button className="btn" onClick={() => printTechnical(props,scope())}>Filtered results</button>}</div>
-      {error && <p role="alert">{error}</p>}
-    </div></ReportDialog>}
-  </>;
+  const print = (name, fill) => { setResult(null); printDocument(name, fill, failed); };
+  const button = (title, format, onClick, disabled) => <button key={format} className="btn" disabled={disabled}
+    aria-label={format + ' · ' + title} onClick={onClick}>
+    <ShellIcon name={format === 'Print / PDF' ? 'print' : 'download'} size={15}/>{format}</button>;
+  const contents = notes => 'Private · Includes ' + (privateRun ? notes ? 'all findings, source records and your notes' : 'all findings and source records'
+    : notes ? 'all findings and your notes' : 'all findings');
+  const tag = (text, safe) => <p className={safe ? 'export-tag safe' : 'export-tag'}>
+    <ShellIcon name={safe ? 'checkCircle' : 'lock'} size={14}/>{text}</p>;
+
+  const workbook = files.find(file => file.kind === 'workbook');
+  const bridge = files.find(file => file.kind === 'bridge' && file.availability === 'Available');
+  const original = file => ReportDelivery.original(file).then(() => started(file.fileName))
+    .catch(() => failed('Could not verify this original file. Use the assessment folder.'));
+  const companion = !blocked && !privateRun && !files.length &&
+    /^[^\\/:*?"<>|\x00-\x1f]+\.xlsx$/i.test(model.data.xlsxFileName) && model.data.xlsxFileName;
+  const elsewhere = [['compliance','Framework mappings',{}],['changes','Changes since the baseline',{}],['assessment','Source tables',{tab:'sources'}]]
+    .filter(([id]) => sections.pages[id]);
+
+  return <div className="delivery">
+    <h2 tabIndex={-1} data-initial-focus="">Export report</h2>
+    {blocked && <p role="alert">Cannot save copies with unverified private content.</p>}
+    <section aria-labelledby="export-share">
+      <h3 id="export-share">Share the results</h3>
+      <ul>
+        <ExportRow icon="document" title="Executive summary" tag={tag('No company, account or finding names',true)}
+          actions={<>
+            {button('Executive summary','Print / PDF',() => print(ReportDelivery.summaryName(model,''),doc => {
+              doc.open(); doc.write(ReportDelivery.summary(model)); doc.close();
+            }))}
+            {button('Executive summary','HTML',() => save(ReportDelivery.summaryName(model),ReportDelivery.summary(model)))}
+          </>}>
+          <p>One page for leadership: pass rates, where to start and what the assessment could not see.</p>
+        </ExportRow>
+        <ExportRow icon="browser" title="Full report to share" tag={tag(contents())}
+          actions={button('Full report to share','HTML',() => saveCopy(true),blocked)}>
+          <p>This interactive report with your decisions, timing and hidden items. Owners, tickets, notes, account reviews and SharePoint tasks are left out.</p>
+          {hidden > 0 && <p>{hidden === 1 ? '1 hidden finding stays' : count(hidden) + ' hidden findings stay'} in the file, where a reader could recover {hidden === 1 ? 'it' : 'them'}.</p>}
+        </ExportRow>
+      </ul>
+    </section>
+    <section aria-labelledby="export-work">
+      <h3 id="export-work">Keep working later</h3>
+      <ul>
+        <ExportRow icon="save" title={<>Working copy{dirty && <span className="export-unsaved">Unsaved changes</span>}</>} tag={tag(contents(true))}
+          actions={<button className={dirty ? 'btn primary' : 'btn'} disabled={blocked} onClick={() => saveCopy(false)}>
+            <ShellIcon name="download" size={15}/>Save working copy</button>}>
+          <p>Everything, with owners, tickets, notes and display settings. Open the saved file to carry on.{dirty && ' Your changes are lost if you close this report without saving.'}</p>
+        </ExportRow>
+      </ul>
+    </section>
+    <section aria-labelledby="export-data">
+      <h3 id="export-data">Findings and data</h3>
+      <ul>
+        <ExportRow icon="table" title="Findings" actions={<>
+          {button('Findings','Print / PDF',() => print(ReportDelivery.fileName(model,full ? 'Findings' : 'Findings-Filtered',''),
+            doc => technicalReport(doc,props,scope,{full,everyCheck,mappings})),!scope.length)}
+          {button('Findings','CSV',() => started(ReportExplore.download(scope,model)),!scope.length)}
+        </>}>
+          <p>{count(scope.length)} {scope.length === 1 ? 'check' : 'checks'} with the result, severity, current and recommended values, and how to fix each one.
+            {hidden > 0 && <> {count(hidden)} hidden {hidden === 1 ? 'finding is' : 'findings are'} left out. <button className="shell-link"
+              onClick={() => navigate('actions',{mode:'hidden',layout:'list'})}>Review hidden findings</button></>}</p>
+          {filtered && <fieldset className="export-scope"><legend className="sr">Findings to include</legend>
+            {[['filtered','Current filter',matching],['all','All findings',all]].map(([id,label,list]) => <label key={id}>
+              <input type="radio" name="export-scope" value={id} checked={wanted === id} onChange={() => setWanted(id)}/>{label} ({count(list.length)})</label>)}
+          </fieldset>}
+          <details className="export-options"><summary>PDF options</summary>
+            <p>Open checks print in full. The rest are listed in a table.</p>
+            <label><input type="checkbox" checked={everyCheck} onChange={e => setEveryCheck(e.target.checked)}/>Print every check in full</label>
+            <label><input type="checkbox" checked={mappings} onChange={e => setMappings(e.target.checked)}/>Add framework controls (many more pages)</label>
+          </details>
+        </ExportRow>
+        <ExportRow icon="calendar" title="Action plan" actions={button('Action plan','CSV',() => save(ReportDelivery.fileName(model,'Action-Plan','.csv'),
+          ReportDelivery.roadmap(model,plan),'text/csv;charset=utf-8'))}>
+          <p>Open checks in the order to fix them, with owners, tickets, notes and steps.</p>
+        </ExportRow>
+        {(workbook || companion) && <ExportRow icon="apps" title="Compliance workbook" actions={
+          companion ? <a className="btn" aria-label="Excel · Compliance workbook" download={companion} href={'./' + encodeURIComponent(companion)}>
+            <ShellIcon name="download" size={15}/>Excel</a>
+            : workbook.availability === 'Available' && button('Compliance workbook','Excel',() => original(workbook))}>
+          <p>{companion ? 'Results by framework, from the assessment folder. Keep the workbook next to this report for the download to work.'
+            : workbook.availability === 'Available' ? 'Results by framework, as created by the run. Changes made in this report are not in it.'
+              : 'Not available: this run did not create a workbook. It needs the ImportExcel PowerShell module. The assessment log has the reason.'}</p>
+        </ExportRow>}
+        {bridge && <ExportRow icon="code" title="Assessment data" actions={button('Assessment data','JSON',() => original(bridge))}>
+          <p>All results as collected, for scripts and other tools.</p>
+        </ExportRow>}
+      </ul>
+      {elsewhere.length > 0 && <p className="export-more"><span>Exports on other pages</span>
+        {elsewhere.map(([id,label,state]) => <button key={id} className="shell-link" onClick={() => navigate(id,state)}>{label}</button>)}</p>}
+    </section>
+    <div className="export-status">
+      <p role="status">{result?.name ? <><ShellIcon name="checkCircle" size={16}/><span>Download started: <strong>{result.name}</strong></span></>
+        : !result && <span><strong>Print / PDF</strong> opens your browser’s print window. Choose <strong>Save as PDF</strong> there.</span>}</p>
+      {result?.message && <p role="alert">{result.message}</p>}
+    </div>
+  </div>;
 }
-reportViews.exports = DeliveryMenu;

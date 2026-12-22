@@ -32,7 +32,6 @@ function ReportHeader(props) {
   const companyLogo = model.data.whiteLabel && model.data.tenantLogo;
   // A logo given with -LogoPath usually spells the name out, so it stands on its own.
   const reportLogo = model.data.whiteLabel && model.data.reportLogo;
-  const Exports = reportViews.exports;
   const pageLink = id => ({
     href: '#' + id, 'aria-current': route.view === id ? 'page' : undefined,
     onClick: e => {
@@ -67,10 +66,7 @@ function ReportHeader(props) {
         </button>
         <button className="icon-button" onClick={() => showPanel('preferences')}
           aria-label="Appearance and preferences" title="Appearance and preferences"><ShellIcon name="settings"/></button>
-        {Exports ? <Exports {...props}/> :
-          <button className="btn primary print-view" onClick={() => window.print()} aria-label="Print current view">
-            <ShellIcon name="print"/><span>Print</span>
-          </button>}
+        <button className="btn primary" onClick={() => showPanel('export')}><ShellIcon name="download" size={16}/> Export</button>
       </div>
     </div>
   </header>;
@@ -166,7 +162,7 @@ function ReportApp() {
       </div>
       {boundary.blocked && <div className="private-warning" role="alert">Unverified private content detected. Do not distribute this report. Embedded sources and file copies are disabled.</div>}
       {window.REPORT_OVERRIDES?.copyKind && <div className="copy-label">
-        {window.REPORT_OVERRIDES.copyKind === 'working' ? 'Working copy' : 'Finalized copy'} · Hashes refer to the original assessment.</div>}
+        {window.REPORT_OVERRIDES.copyKind === 'working' ? 'Working copy' : 'Shared copy'} · Hashes refer to the original assessment.</div>}
       {work.warning && <p className="shell-warning" role="alert">{work.warning}</p>}
       {route.choices ? <FindingChoices {...props}/> : <View key={route.view} {...props}/>}
     </main>
@@ -178,8 +174,10 @@ function ReportApp() {
       <Finding {...props} row={row} tab={route.drawerTab} ids={route.drawerIds || []} selectTab={selectTab} copyLink={copyLink}/>
       {toast}
     </ReportDialog>}
-    {panel && <ReportDialog name={({search:'Search the report', preferences:'Appearance and preferences', copy:'Copy manually'})[panel.kind]} close={dismiss}>
+    {panel && <ReportDialog name={({search:'Search the report', preferences:'Appearance and preferences', copy:'Copy manually', export:'Export report'})[panel.kind]}
+      close={dismiss} wide={panel.kind === 'export'}>
       {panel.kind === 'search' && <ReportSearch {...props} dismiss={dismiss}/>}
+      {panel.kind === 'export' && <ExportPanel {...props}/>}
       {panel.kind === 'preferences' && <AppearancePanel {...prefs}/>}
       {panel.kind === 'copy' && <>
         <h2>Copy manually</h2>

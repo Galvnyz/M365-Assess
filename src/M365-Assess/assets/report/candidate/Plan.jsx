@@ -114,6 +114,13 @@ function useReportWork() {
     }
   });
   const markSaved = useCallback(() => setWork(prev => ({...prev,dirty:false})),[]);
+  const unsaved = !!work.dirty;
+  useEffect(() => {
+    if (!unsaved) return;
+    const warn = e => { e.preventDefault(); e.returnValue = ''; };
+    window.addEventListener('beforeunload',warn);
+    return () => window.removeEventListener('beforeunload',warn);
+  },[unsaved]);
   const [asOf, setAsOf] = useState(Date.now);
   const updateWork = useCallback(patch => {
     setWork(prev => ({...prev,...patch,dirty:true}));
@@ -131,5 +138,5 @@ function useReportWork() {
     return () => { clearTimeout(timer); document.removeEventListener('visibilitychange',refresh); };
   },[decisions,asOf]);
   const model = useMemo(() => ReportModel.create(base.data, {overrides:work.overrides,decisions:work.decisions,asOf}), [base,work,asOf]);
-  return {model, plan:work.overrides.planning.items, overrides:work.overrides, decisions, updateWork, markSaved, dirty:!!work.dirty, warning:work.warning};
+  return {model, plan:work.overrides.planning.items, overrides:work.overrides, decisions, updateWork, markSaved, dirty:unsaved, warning:work.warning};
 }

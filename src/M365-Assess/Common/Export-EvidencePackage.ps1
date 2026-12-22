@@ -144,7 +144,7 @@ function Export-EvidencePackage {
             Write-Warning 'Evidence package: no unique local HTML report was found.'
         }
         if ($htmlSrc) {
-            $htmlDst = Join-Path -Path $tempDir -ChildPath 'executive-report.html'
+            $htmlDst = Join-Path -Path $tempDir -ChildPath 'full-report.html'
             $htmlText = Get-Content -LiteralPath $htmlSrc.FullName -Raw
             $candidateReport = $htmlText -match '<html[^>]*\bdata-report-candidate\b'
             try {
@@ -182,7 +182,7 @@ function Export-EvidencePackage {
                     $stagedFiles.Add($htmlDst)
                 }
                 else {
-                    $redactionNotes.Add('executive-report.html was omitted: its embedded data could not be redacted.')
+                    $redactionNotes.Add('full-report.html was omitted: its embedded data could not be redacted.')
                     Write-Warning 'Evidence package: the HTML report could not be redacted and was left out of the package.'
                 }
             }
@@ -433,7 +433,7 @@ Registry data version: $registryDataVersion
 
 ## Files
 
-- ``executive-report.html`` -- the full M365-Assess HTML report$(if ($Redact) { ' (embedded data redacted)' })
+- ``full-report.html`` -- the full M365-Assess HTML report$(if ($Redact) { ' (embedded data redacted)' } else { ', the same file as _Assessment-Report in the assessment folder' })
 - ``compliance-matrix.xlsx`` -- framework crosswalk + evidence sheets$(if ($Redact) { ' (omitted from redacted packages)' })
 - ``findings.json`` -- structured findings with evidence schema (D1 #785)
 - ``permissions-summary.json`` -- per-section app-role / scope coverage

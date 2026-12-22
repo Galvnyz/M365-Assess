@@ -65,20 +65,22 @@ const ReportExplore = (() => {
     return results;
   }
   function csv(entries) {
+    const text = value => value != null && typeof value === 'object' ? JSON.stringify(value) : value;
     const cell = value => {
       const v = String(value ?? '');
       return '"' + (/^\s*[=+@-]|^[\t\r\n]/.test(v) ? "'" : '') + v.replaceAll('"','""') + '"';
     };
-    return '\uFEFF' + [Object.values(labels),...entries.map(e => Object.keys(labels).map(k => e.cells[k]))]
+    // Later columns were added after the original eight. Keep them at the end.
+    const extra = {'Current value':'current','Recommended value':'recommended','How to fix':'remediation'};
+    return '\uFEFF' + [[...Object.values(labels),...Object.keys(extra)],
+      ...entries.map(e => [...Object.keys(labels).map(k => e.cells[k]),...Object.values(extra).map(k => text(e.row[k]))])]
       .map(cells => cells.map(cell).join(',')).join('\r\n');
   }
-  function download(entries) {
-    const url = URL.createObjectURL(new Blob([csv(entries)], {type:'text/csv;charset=utf-8'}));
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'Assessment-Findings.csv';
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 30000);
+  function download(entries, model) {
+    const all = model.findings.filter(row => !row.hidden).length;
+    const name = ReportDelivery.fileName(model, entries.length < all ? 'Findings-Filtered' : 'Findings', '.csv');
+    ReportDelivery.save(name, csv(entries), 'text/csv;charset=utf-8');
+    return name;
   }
   // Keep the existing CSV headings for downstream consumers.
   return {index, select, labels:{...labels, controlId:'Controls', sequence:'Timing'}, filterNames, lanes, sequence, csv, download};
@@ -301,7 +303,7 @@ function ExplorePage(props) {
             }
           }}/>
         <button className="btn" onClick={() => {setFilters({}); change({query:'',filters:(scoped || route.filters) ? {} : undefined});}}>Reset filters</button>
-        <button className="btn" disabled={!rows.length} onClick={() => ReportExplore.download(rows)}>Export {rows.length} results</button>
+        <button className="btn" disabled={!rows.length} onClick={() => ReportExplore.download(rows,model)}>Export {rows.length} results</button>
       </div>
       {searching && <div className="flex ex-matches">
         <button className="btn" aria-label="Previous match" disabled={rows.length < 2} onClick={() => step(-1)}>↑</button>

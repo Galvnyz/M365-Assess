@@ -289,12 +289,12 @@ Describe 'Full and Lightweight reports' {
         $permissionSummary | Should -Not -Match 'STALE_PERMISSIONS'
         if ($case -eq 'ambiguous') {
             $permissionSummary | Should -Not -Match 'SAMPLE_PERMISSION'
-            Test-Path "$extract/executive-report.html" | Should -BeFalse
+            Test-Path "$extract/full-report.html" | Should -BeFalse
             $info = Get-Content "$extract/run-metadata.json" -Raw | ConvertFrom-Json
             $info.redactionNotes -join ' ' | Should -Match 'ambiguous or linked'
         } else {
             $permissionSummary | Should -Match 'SAMPLE_PERMISSION'
-            Test-Path "$extract/executive-report.html" | Should -BeTrue
+            Test-Path "$extract/full-report.html" | Should -BeTrue
         }
     }
 
@@ -336,7 +336,7 @@ Describe 'Full and Lightweight reports' {
         (Split-Path $zip -Leaf) | Should -Not -Match 'PRIVATE_TENANT'
         $extract = Join-Path $TestDrive 'Redacted'
         [IO.Compression.ZipFile]::ExtractToDirectory($zip, $extract)
-        $report = Get-Content "$extract/executive-report.html" -Raw
+        $report = Get-Content "$extract/full-report.html" -Raw
         $findingsJson = Get-Content "$extract/findings.json" -Raw
         $findingsJson | Should -Match 'ENTRA-SECDEFAULT-001.1'
         $findingsJson | Should -Not -Match 'PRIVATE_UNAPPROVED'

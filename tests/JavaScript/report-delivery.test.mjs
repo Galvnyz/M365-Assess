@@ -15,13 +15,14 @@ test('O02 O01 active plan and original roadmap use the same effective lanes and 
   const model = ReportModel.create(data,{overrides:{roadmapOverrides:{'ENTRA-ADMIN-004.1':'later'}}});
   const row = model.findings[0];
   const csv = ReportDelivery.roadmap(model);
-  assert.match(csv,/^Lane,Setting,CheckID,Severity,Effort,Domain,Section,CurrentValue,RecommendedValue,Remediation,LearnMore,ControlRef\r\n/);
+  assert.match(csv,/^\uFEFFLane,Setting,CheckID,Severity,Effort,Domain,Section,CurrentValue,RecommendedValue,Remediation,LearnMore,ControlRef,Owner,Ticket,Notes\r\n/);
   assert.match(csv,/"Later","Admin MFA Method Strength"/);
   assert.match(csv,/"cis-m365-v6: 1.2.3"/);
   const text = ReportDelivery.actionCsv([row],{[row.instanceId]:{owner:'=2+3',ticket:'123',notes:'line 1\n"quoted"'}});
   assert.match(text,/"'=2\+3"/);
   assert.match(text,/"line 1\n""quoted"""/);
   assert.ok(!csv.includes('quoted'));
+  assert.match(ReportDelivery.roadmap(model,{[row.instanceId]:{owner:'Ana',ticket:'=1',notes:'Call "first"'}}),/"Ana","'=1","Call ""first"""/);
   assert.ok(!text.includes('Internal app grants'));
   const entries = ReportExplore.select(model, {}, {});
   assert.equal(entries.find(e=>e.row.status === 'Pass').cells.sequence,'Done');
@@ -92,32 +93,33 @@ test('Executive coverage counts collectors, groups by workload and excludes supp
   assert.doesNotMatch(ReportDelivery.summary(ReportModel.create({})),/<b>Collectors/);
 });
 
-test('Executive brief and filename retain only the validated assessment day in the original zone', () => {
+test('Executive summary and filename retain only the validated assessment day in the original zone', () => {
   for (const assessedAt of ['2024-02-29','2024-02-29 09:22:30','2024-02-29T23:45:00.1234567Z',
     '2024-02-29T00:05:00+14:00','2024-02-29T23:50:00-08:00']) {
     const model = ReportModel.create({assessedAt});
-    assert.equal(ReportDelivery.briefName(model),'Assessment-Brief-2024-02-29.html');
+    assert.equal(ReportDelivery.summaryName(model),'Executive-Summary-2024-02-29.html');
     assert.match(ReportDelivery.summary(model),/Assessed on <time datetime="2024-02-29">2024-02-29<\/time>/);
   }
   for (const assessedAt of [null,undefined,'',['2024-02-29'],'0000-01-01','2025-02-29','2026-13-01',
     '2026-07-15 24:00:00','2026-07-15T12:05:00+29:00','2026-07-15"><img src=PRIVATE-X>']) {
     const model = ReportModel.create({assessedAt});
-    assert.equal(ReportDelivery.briefName(model),'Assessment-Brief.html');
+    assert.equal(ReportDelivery.summaryName(model),'Executive-Summary.html');
     const html = ReportDelivery.summary(model);
     assert.match(html,/Assessment date unavailable/);
     assert.doesNotMatch(html,/<time|<img|PRIVATE-/);
   }
 });
 
-test('The executive brief download uses the assessment date', async t => {
-  const {win,wait,button} = await candidate(t,fixture());
+test('The executive summary download uses the assessment date and says what was saved', async t => {
+  const {win,get,wait,button} = await candidate(t,fixture());
   let name;
   win.URL.createObjectURL = () => 'blob:brief';
   win.HTMLAnchorElement.prototype.click = function () { name = this.download; };
   button('Export').click();
-  await wait(() => button('Executive brief'));
-  button('Executive brief').click();
-  assert.equal(name,'Assessment-Brief-2026-01-15.html');
+  await wait(() => get('.delivery'));
+  get('[aria-label="HTML · Executive summary"]').click();
+  assert.equal(name,'Executive-Summary-2026-01-15.html');
+  await wait(() => get('.export-status [role=status]').textContent === 'Download started: ' + name);
 });
 
 test('Executive topics come only from fixed categories, including the transport-only case', () => {
@@ -131,7 +133,7 @@ test('Executive topics come only from fixed categories, including the transport-
   assert.doesNotMatch(html,/PRIVATE-|<img|DMARC|spoofing|script|href/i);
 });
 
-test('Executive brief names the topics that ranked below its list, without any private text', () => {
+test('Executive summary names the topics that ranked below its list, without any private text', () => {
   const row = (checkId,severity,extras = {}) => ({status:'Fail',lane:'now',severity,checkId,setting:'PRIVATE-SETTING',domain:'PRIVATE-DOMAIN',...extras});
   const findings = [row('CA-MFA-ADMIN-001.1','critical'),row('CA-MFA-ALL-001.1','critical'),row('ENTRA-CONSENT-001.1','critical'),
     row('DNS-SPF-001.1','high',{lane:'later'})];
@@ -150,21 +152,21 @@ test('O07 print beyond the first page, with full original grants, and print a fi
   const model = ReportModel.create(data);
   const items = ReportExplore.select(model,{}, {});
   const full = new JSDOM().window.document;
-  technicalReport(full,{model},items,true);
+  technicalReport(full,{model},items,{full:true,everyCheck:true,mappings:true});
   assert.equal(full.querySelectorAll('article').length,40);
   assert.match(full.body.textContent,/CASE-27/);
   assert.match(full.body.textContent,/Policy-29/);
   assert.match(full.body.textContent,/Quick Scan/);
   assert.equal(full.body.textContent.match(/Policy.ReadWrite.ConditionalAccess/g).length,2);
   const part = new JSDOM().window.document;
-  technicalReport(part,{model},items.slice(-1),false);
+  technicalReport(part,{model},items.slice(-1),{everyCheck:true});
   assert.equal(part.querySelectorAll('article').length,1);
   assert.doesNotMatch(part.body.textContent,/Internal app grants|Source appendix|Policy-29/);
   const edited = new JSDOM().window.document;
-  technicalReport(edited,{model,overrides:{hiddenElements:['roadmap-lane-later','appendix-ca-policies']}},items,true);
+  technicalReport(edited,{model,overrides:{hiddenElements:['roadmap-lane-later','appendix-ca-policies']}},items,{full:true,everyCheck:true});
   assert.equal(edited.querySelectorAll('article').length,40);
-  assert.doesNotMatch(edited.body.textContent,/Remediation roadmap|Policy-29/);
-  assert.match(edited.body.textContent,/1 open check omitted from the roadmap/);
+  assert.doesNotMatch(edited.body.textContent,/Action plan|Policy-29/);
+  assert.match(edited.body.textContent,/1 open check omitted from the action plan/);
 });
 
 test('E03 X03 switch grant views and navigate within the invoking result set', async t => {
@@ -194,7 +196,8 @@ test('O08 O12 Full says its sources are embedded and explains embedded files at 
   assert.equal(get('.private-warning'),null);
   button('Export').click();
   await wait(() => get('.delivery'));
-  assert.match(get('.delivery').textContent,/copies retain embedded source records and exports\. Keep these files private/);
+  assert.deepEqual([...get('.delivery').querySelectorAll('.export-tag')].map(el => el.textContent),['No company, account or finding names',
+    'Private · Includes all findings and source records','Private · Includes all findings, source records and your notes']);
 });
 
 test('O08 O12 Lightweight is labeled inline and explains separate files at export', async t => {
@@ -207,7 +210,8 @@ test('O08 O12 Lightweight is labeled inline and explains separate files at expor
   assert.equal(get('.private-warning'),null);
   button('Export').click();
   await wait(() => get('.delivery'));
-  assert.match(get('.delivery').textContent,/include all findings\. Source files and exports stay separate\. Keep these files private/);
+  assert.deepEqual([...get('.delivery').querySelectorAll('.export-tag')].slice(1).map(el => el.textContent),
+    ['Private · Includes all findings','Private · Includes all findings and your notes']);
 });
 
 test('a partial Full run names its sections in the header and links to what was left out', async t => {
@@ -240,7 +244,7 @@ test('O08 O09 missing mode and unverified sources show no mode label', async t =
   blocked.button('Export').click();
   await blocked.wait(() => blocked.get('.delivery'));
   assert.equal(blocked.button('Save working copy').disabled,true);
-  assert.equal(blocked.button('Finalize').disabled,true);
+  assert.equal(blocked.get('[aria-label="HTML · Full report to share"]').disabled,true);
 });
 
 test('O08 O09 embedded private data requires both a supported schema and a declared source mode', () => {
@@ -257,7 +261,7 @@ test('O08 O09 embedded private data requires both a supported schema and a decla
   assert.equal(ReportDelivery.boundary(ReportModel.create(data)).blocked,true);
 });
 
-test('Executive brief uses valid brand colors from the page and ignores anything else', () => {
+test('Executive summary uses valid brand colors from the page and ignores anything else', () => {
   const model = ReportModel.create({assessedAt:'2024-02-29'});
   const plain = ReportDelivery.summary(model);
   globalThis.document = {documentElement:{}};
@@ -268,4 +272,130 @@ test('Executive brief uses valid brand colors from the page and ignores anything
     page('#0078d4}</style><img src=x>');
     assert.equal(ReportDelivery.summary(model),plain);
   } finally { delete globalThis.getComputedStyle; delete globalThis.document; }
+});
+
+test('The findings PDF details open checks in order and lists the rest without framework codes', () => {
+  const data = fixture();
+  data.findings.push({...data.findings[0],checkId:'LOW-FIRST-001.1',setting:'Low severity',severity:'low',lane:'now'},
+    {...data.findings[0],checkId:'CRIT-LAST-001.1',setting:'Critical severity',severity:'critical',lane:'now'});
+  data.assessmentDecisions = null;
+  const model = ReportModel.create(data);
+  const items = ReportExplore.select(model,{},{});
+  const print = options => {
+    const doc = new JSDOM().window.document;
+    technicalReport(doc,{model,plan:{[model.findings.at(-1).instanceId]:{owner:'Ana'}}},items,options);
+    return doc;
+  };
+  const doc = print({full:true});
+  assert.equal(doc.querySelectorAll('article').length,model.open.length + model.indicators.length);
+  const titles = [...doc.querySelectorAll('article h3')].map(el => el.textContent);
+  assert.ok(titles.indexOf('Critical severity') < titles.indexOf('Low severity'));
+  const headings = [...doc.querySelectorAll('h2')].map(el => el.textContent);
+  assert.equal(headings[0],'Action plan');
+  assert.ok(headings.includes('Passed and other checks · ' + (items.length - model.open.length)));
+  assert.match(doc.querySelector('table').textContent,/Critical severityCRIT-LAST-001\.1Ana/);
+  // Every selected check appears, whether in full or as a row.
+  for (const {row} of items) assert.ok(doc.body.textContent.includes(row.checkId),row.checkId);
+  assert.doesNotMatch(doc.body.textContent,/Framework controls/);
+  assert.match(print({mappings:true}).body.textContent,/Framework controls.*1\.2\.3/s);
+});
+
+test('Export files name the company, content and assessment date', () => {
+  const name = (tenant,assessedAt = '2026-01-15') =>
+    ReportDelivery.fileName(ReportModel.create({tenant:[{OrgDisplayName:tenant}],assessedAt}),'Findings','.csv');
+  assert.equal(name('Contoso, Ltd.'),'Contoso-Ltd-Findings-2026-01-15.csv');
+  assert.equal(name('Société Générale / Zürich'),'Société-Générale-Zürich-Findings-2026-01-15.csv');
+  assert.equal(name('..\\..\\<tenant>'),'tenant-Findings-2026-01-15.csv');
+  assert.equal(name(undefined,null),'Assessment-Findings.csv');
+  assert.equal(name('x'.repeat(90)),'x'.repeat(40) + '-Findings-2026-01-15.csv');
+});
+
+test('The findings CSV keeps its original columns and adds values and fixes', () => {
+  const data = fixture();
+  data.findings[0].current = '=cmd';
+  const csv = ReportExplore.csv(ReportExplore.select(ReportModel.create(data),{},{}));
+  assert.match(csv,/^\uFEFF"Status","Finding","Domain","Control #","Check ID","Sequence","Severity","Frameworks","Current value","Recommended value","How to fix"\r\n/);
+  assert.match(csv,/"'=cmd"/);
+});
+
+test('Export offers the current filter on Findings and everything elsewhere', async t => {
+  const {win,doc,get,wait} = await candidate(t,fixture(),'#explore');
+  let blob, name;
+  win.Blob = Blob;
+  win.URL.createObjectURL = value => { blob = value; return 'blob:export'; };
+  win.HTMLAnchorElement.prototype.click = function () { name = this.download; };
+  await wait(() => get('.ex-filterbar input'));
+  [...doc.querySelectorAll('.ex-filterbar label')].find(el => el.textContent.trim() === 'Fail').querySelector('input').click();
+  await wait(() => /Fail ×/.test(get('main').textContent));
+  get('.shell-tools > .primary').click();
+  await wait(() => get('.export-scope'));
+  const records = async () => { get('[aria-label="CSV · Findings"]').click(); return (await blob.text()).split('\r\n').length - 1; };
+  const some = await records();
+  assert.match(name,/Findings-Filtered-/);
+  get('.export-scope input[value=all]').click();
+  await wait(() => get('.export-scope input[value=all]').checked);
+  assert.ok(await records() > some);
+  assert.doesNotMatch(name,/Filtered/);
+  const other = await candidate(t);
+  other.get('.shell-tools > .primary').click();
+  await other.wait(() => other.get('.delivery'));
+  assert.equal(other.get('.export-scope'),null);
+});
+
+test('Export flags unsaved changes until a working copy is saved', async t => {
+  const {win,doc,get,wait,button} = await candidate(t,fixture(),'#actions');
+  doc.documentElement.setAttribute('data-report-candidate','');
+  const script = doc.createElement('script');
+  script.id = 'report-overrides';
+  doc.body.append(script);
+  win.URL.createObjectURL = () => 'blob:copy';
+  win.HTMLAnchorElement.prototype.click = () => {};
+  const leaving = () => {
+    const event = new win.Event('beforeunload',{cancelable:true});
+    win.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+  assert.equal(leaving(),false);
+  button('Select all matching').click();
+  await wait(() => button('Hide selected'));
+  button('Hide selected').click();
+  await wait(leaving);
+  get('.shell-tools > .primary').click();
+  await wait(() => get('.export-unsaved'));
+  assert.match(get('.delivery').textContent,/hidden findings? stays? in the file/);
+  get('[aria-label="HTML · Full report to share"]').click();
+  await wait(() => /Security-Report/.test(get('.export-status').textContent));
+  assert.ok(get('.export-unsaved'),'A shared copy leaves out notes, so changes are still unsaved');
+  button('Save working copy').click();
+  await wait(() => !get('.export-unsaved'));
+  assert.equal(leaving(),false);
+});
+
+test('Print / PDF lends the document its file name and reports a blocked print window', async t => {
+  const {doc,get,wait} = await candidate(t);
+  const printed = [];
+  const append = doc.body.append.bind(doc.body);
+  let blocked = false;
+  doc.body.append = (...nodes) => {
+    append(...nodes);
+    for (const frame of nodes) if (frame.tagName === 'IFRAME') frame.contentWindow.print = () => {
+      if (blocked) throw Error('blocked');
+      printed.push([doc.title,frame.contentDocument.body.textContent]);
+    };
+  };
+  get('.shell-tools > .primary').click();
+  await wait(() => get('.delivery'));
+  const title = doc.title;
+  get('[aria-label="Print / PDF · Executive summary"]').click();
+  get('[aria-label="Print / PDF · Findings"]').click();
+  assert.equal(printed.length,2);
+  assert.equal(printed[0][0],'Executive-Summary-2026-01-15');
+  assert.match(printed[0][1],/EXECUTIVE SUMMARY/);
+  assert.match(printed[1][0],/Findings-2026-01-15$/);
+  assert.match(printed[1][1],/Action plan/);
+  assert.equal(doc.title,title);
+  blocked = true;
+  get('[aria-label="Print / PDF · Findings"]').click();
+  await wait(() => /Printing is unavailable/.test(get('.export-status [role=alert]')?.textContent || ''));
+  assert.equal(doc.title,title);
 });

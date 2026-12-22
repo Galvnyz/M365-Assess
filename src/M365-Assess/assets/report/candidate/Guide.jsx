@@ -21,7 +21,7 @@ const guideSteps = [
   {title:'Plan the fix', link:'Open the action plan', view:'actions',
     text:'Assign owners, record tickets and adjust the timing.'},
   {title:'Save your work',
-    text:<>Choose <b>Export</b>, then <b>Save working copy</b>. Your plan and decisions are lost when you close the report unless you save a copy. Use <b>Executive brief</b> for a summary without the individual findings.</>},
+    text:<>Choose <b>Export</b>, then <b>Save working copy</b>. Your plan and decisions are lost when you close the report unless you save a copy. Use <b>Executive summary</b> for one page without the individual findings.</>},
 ];
 
 function ReportGuide({navigate, sections}) {

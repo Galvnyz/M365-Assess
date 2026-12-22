@@ -233,11 +233,12 @@ test('a working copy keeps one approved audience, expires it and isolates change
   assert.doesNotMatch(csv,/secret|HR operations|Legal workspace/);
   doc.documentElement.setAttribute('data-report-candidate','');
   const script=doc.createElement('script');script.id='report-overrides';doc.body.appendChild(script);
-  const download=async name=>{
+  const download=async label=>{
+    const target=()=>get('[aria-label="'+label+'"]')||[...doc.querySelectorAll('.delivery button')].find(b=>b.textContent===label);
     blob=null;
     [...doc.querySelectorAll('button')].find(b=>b.textContent.trim()==='Export').click();
-    await wait(()=>button(name));
-    button(name).click();
+    await wait(target);
+    target().click();
     await wait(()=>blob);
     return blob.text();
   };
@@ -269,7 +270,7 @@ test('a working copy keeps one approved audience, expires it and isolates change
     assert.equal(changed.get('input[name=ticket]').value,'');
     assert.doesNotMatch(changed.get('.spo-preview').textContent,/H-215|Handbook lead|Intended access/);
   }
-  const finalized=await download('Finalize');
+  const finalized=await download('HTML · Full report to share');
   assert.doesNotMatch(finalized,/H-215|Handbook lead|siteReviews|Only this assignment/);
 });
 

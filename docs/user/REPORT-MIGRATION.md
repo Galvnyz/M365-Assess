@@ -4,11 +4,11 @@
 
 New to the report? Select **How to use** in the header. It covers where to start, what each page is for and how to read the results.
 
-For a customer summary, use **Export → Executive brief**. This separate HTML file includes aggregate results, recognized priority areas and coverage limits. It leaves out tenant names, individual findings, notes and source files. Review it before sharing.
+For a customer summary, use **Export → Executive summary**. This separate one-page PDF or HTML file includes aggregate results, recognized priority areas and coverage limits. It leaves out tenant names, individual findings, notes and source files. Review it before sharing.
 
 The header shows **Partial assessment** and the sections that ran when a standard section was omitted. Select it to see what was left out. For Full reports, the footer shows **Source records embedded**. **Lightweight** in the title means the source files stay separate. Both modes contain sensitive assessment data. Open **Export** to see what a saved copy includes.
 
-**Full is the default.** It bundles approved CSV records and available workbook and bridge JSON exports into the HTML. Use it for offline investigation. Keep the file and all working and finalized copies private.
+**Full is the default.** It bundles approved CSV records and available workbook and bridge JSON exports into the HTML. Use it for offline investigation. Keep the file and every copy of it private.
 
 **Lightweight** shows the same findings, scores and controls. Source records and companion files stay separate. Under **Details → Source tables**, choose the original CSV to inspect its records locally. Findings and evidence can still identify people or the tenant. Neither mode redacts or encrypts your data.
 
@@ -43,7 +43,7 @@ Open the HTML in a browser. The report works offline. A link to external guidanc
 | Organization profile, identity KPIs and workload inventory | **Details → Tenant overview** | Inspect tenant, MFA, SSPR and workload details where collected. Licenses and admin roles are in **Inventory**. A Lightweight report also lists them here until you attach the original file. |
 | Appendix and collector tables | **Details → Source tables** | Locate original records and export a filtered table. |
 | Provenance and run metadata | **Details → Run details** | Inspect run details and verify selected files against the original manifest. |
-| Save, finalize, downloads and print | **Export** | Choose a working copy, finalized report, brief, CSV or technical print. |
+| Save, finalize, downloads and print | **Export** | Choose an executive summary, a full report to share, a working copy, or the findings as a PDF or CSV. |
 
 ## Review Conditional Access
 
@@ -147,7 +147,7 @@ Above the table, switch between **Needs review** and **All accounts**. A selecte
 
 Dates are measured from the collection time, not from when you open the report. Sign-in activity needs `AuditLog.Read.All` and Microsoft Entra ID P1. Without it the report says so and shows no inactivity signals instead of guessing. Signals are prompts: break-glass, service, shared and resource accounts often look inactive by design.
 
-Set a **Decision** (Keep, Disable, Remove or Investigate) and an optional note for each account. Decisions stay in the open report until you save a working copy from **Export**. A finalized copy leaves them out. **Export matching rows** includes the signals, decision, note and object ID, ready to hand to whoever makes the change. The report never changes the tenant.
+Set a **Decision** (Keep, Disable, Remove or Investigate) and an optional note for each account. Decisions stay in the open report until you save a working copy from **Export**. **Full report to share** leaves them out. **Export matching rows** includes the signals, decision, note and object ID, ready to hand to whoever makes the change. The report never changes the tenant.
 
 ## How Briefing chooses priorities
 
@@ -167,7 +167,7 @@ Configuration checks, exposures and potential signs of compromise share one rank
 
 **Potential signs of compromise** groups the flagged [compromise hunt](COMPROMISE-HUNT.md) checks. They are leads to confirm, not proof, and rank by severity like any other group. They stay out of the scores, the open check counts and the action plan. **Review indicators** opens the events behind them.
 
-**Where to start** lists three groups. When more than three groups are critical, it grows to four or five. **Also found** opens any exposure, email record group or potential sign of compromise that ranked lower. Those rows have no number because other topics can rank between them. The executive brief names those topics in one line. Email records are grouped across timings, so a group may include **Next** or **Later** checks outside the chart. Expand a group and select **Plan these checks** to work on just that group. **Show full plan** clears the selection. The critical checks below the groups count only open checks in the featured lane.
+**Where to start** lists three groups. When more than three groups are critical, it grows to four or five. **Also found** opens any exposure, email record group or potential sign of compromise that ranked lower. Those rows have no number because other topics can rank between them. The executive summary names those topics in one line. Email records are grouped across timings, so a group may include **Next** or **Later** checks outside the chart. Expand a group and select **Plan these checks** to work on just that group. **Show full plan** clears the selection. The critical checks below the groups count only open checks in the featured lane.
 
 **How was this ranked?** explains the ranking. The report compares the highest severity in each group. At that severity, a measured failure or warning takes precedence over manual review alone. It then considers, in order, a measured check on the critical exposure list, the number of distinct failed or warning checks and exposures, Tier 0 app permissions, and a failure before a warning. Repeated observations of one base check count once. A stable group ID resolves exact ties. Email records follow the same order, whatever their timing in the action plan.
 
@@ -206,18 +206,34 @@ To carry decisions forward, select **Actions → Decisions → Download decision
 
 ## Choose the right output
 
-| Goal | Control | What to check |
-|---|---|---|
-| Resume work later | **Export → Save working copy** | Includes assignments, draft notes, decisions, edits and preferences. Reopen the downloaded file to continue. |
-| Deliver an interactive copy | **Export → Finalize** | Keeps decisions, visibility and lane changes. Omits planning drafts and personal preferences. Hidden findings, underlying evidence and any embedded source files remain recoverable. |
-| Present a short summary | **Export → Executive brief** | A separate aggregate HTML page with coverage warnings. Inspect the downloaded file before sharing. |
-| Export findings | **Findings → Export results** or **Export → Filtered CSV** | Includes matching results across pages. **All visible findings CSV** uses the broader visible population. |
-| Hand off tasks | **Actions → Export plan CSV** | Check the selected scope and review assignments, tickets and notes. **Export → Roadmap CSV** provides the separate `Assessment-Roadmap.csv` format. |
-| Export controls, changes or source rows | **Compliance**, **Changes** or **Details → Source tables** | Use the export in the relevant view. Confirm filters, row counts and sensitive fields before sharing. |
-| Print or save as PDF | **Export → Technical print** | Choose **Full visible report** or **Filtered results** in **Findings**. Restore any hidden findings you need to include. Inspect long tables in print preview. |
-| Retrieve original files | **Export** or the preserved assessment folder | Original workbook and bridge availability depends on generation mode and successful export. Report edits do not rewrite original files. |
+Select **Export** in the header. Each row says what the file is for and what it contains.
 
-In **Details → Run details**, select the original `_Assessment-Provenance.json` and the original files you want to verify. Matching hashes check file contents against the manifest. They cannot establish who authored the manifest. Expect new working and finalized copies to have different bytes. See [Evidence packages](EVIDENCE-PACKAGE.md) before preparing a separate handoff.
+| Goal | In **Export** | What to check |
+|---|---|---|
+| Present a short summary | **Executive summary** · Print / PDF or HTML | One page of totals, priority areas and coverage limits. No company, account or finding names. |
+| Deliver the whole report | **Full report to share** · HTML | Keeps decisions, timing changes and hidden items. Leaves out owners, tickets, notes, account reviews, SharePoint tasks and your display settings. Hidden findings, evidence and embedded source records remain recoverable, so treat it as private. |
+| Resume work later | **Working copy** · Save working copy | Keeps everything, including notes. Open the downloaded file to continue. **Unsaved changes** shows when there is something to save. |
+| Print the findings or save a PDF | **Findings** · Print / PDF | Opens the browser's print window, where you can choose **Save as PDF**. Open checks print in full in the order to fix them, and the rest are listed in a table. **PDF options** adds full detail for every check, or framework controls. |
+| Analyze findings in a spreadsheet | **Findings** · CSV | Result, severity, controls, current and recommended values, and the fix. On the **Findings** page with a filter active, choose **Current filter** or **All findings**. |
+| Hand off tasks | **Action plan** · CSV | Every open check by timing, with owners, tickets and notes. To export only some tasks, use **Actions → Export plan CSV**. |
+| Get the framework workbook | **Compliance workbook** · Excel | The original file from the run. Report edits do not change it. |
+| Feed another tool | **Assessment data** · JSON | The original results from the run. |
+
+Hidden findings are left out of the PDF and CSV files. Restore them in **Actions** to include them. **Compliance**, **Changes** and **Details → Source tables** have their own exports for controls, changes and source rows.
+
+Exported files start with the company name and end with the assessment date, such as `Contoso-Findings-2026-12-22.csv`. The executive summary leaves the name out.
+
+**Which report file is which?**
+
+| File | What it is |
+|---|---|
+| `_Assessment-Report_<tenant>.html` in the assessment folder | The full interactive report, as created by the run. |
+| `full-report.html` in an evidence package | The same full report, packed for an auditor with a hash manifest. With `-Redact`, addresses and IDs are replaced. |
+| `<Company>-Security-Report-<date>.html` | **Full report to share**, with your changes applied. |
+| `<Company>-Working-Copy-<date>.html` | Your own saved copy, with notes. |
+| `Executive-Summary-<date>.html` | The one-page summary. |
+
+In **Details → Run details**, select the original `_Assessment-Provenance.json` and the original files you want to verify. Matching hashes check file contents against the manifest. They cannot establish who authored the manifest. Expect files saved from **Export** to have different bytes. See [Evidence packages](EVIDENCE-PACKAGE.md) before preparing a separate handoff.
 
 ## Appearance and generation options
 

@@ -6,6 +6,12 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ### Added
 
+- **A clearer Export window.** Each row now says what the file is for, what private
+  details it contains and which formats it comes in. The executive summary and the
+  findings can be saved as a PDF, unsaved changes are flagged, and the window names
+  the file it downloaded. On the Findings page you can export the current filter or
+  everything.
+
 - **Clearer expanded priorities on the Briefing.** An expanded row now has labelled
   sections: what to do, who is affected and why each account is listed, how we know,
   and the related checks. Links to accounts open Inventory with only those records
@@ -100,6 +106,16 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ### Changed
 
+- **Export names say what each file is.** The executive brief is now the **Executive
+  summary**, and **Finalize** is now **Full report to share**. Downloads start with
+  the company name and end with the assessment date, such as
+  `Contoso-Findings-2026-12-22.csv`, except the summary, which carries no company name.
+- **`full-report.html` in evidence packages.** The full report was packed as
+  `executive-report.html`, which read like a summary. Update any script that opens
+  the old name. The contents are unchanged.
+- **More useful CSV files.** The findings CSV now includes the current value, the
+  recommended value and how to fix each check. The action plan CSV (formerly
+  roadmap) adds the owner, ticket and notes. New columns follow the existing ones.
 - **No repeated lists under Details.** The license and admin role lists are gone
   from **Details → Tenant overview** when the Inventory page shows them. Lightweight
   reports keep them until the original file is attached in Inventory.
@@ -125,7 +141,7 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
   three groups, or up to five when more than three are critical, and **Also found**
   opens exposures, email authentication and potential signs that ranked lower.
   Email authentication no longer has a reserved second or third place and ranks
-  by severity too. The downloadable executive brief names the same topics.
+  by severity too. The downloadable executive summary names the same topics.
   **Top priority** and this list open the page. The check counts, pass rates and
   **What was collected** follow them. Selecting an open check count again closes
   its list, and **Back to chart** now names what it closes, such as **Close failed
@@ -133,6 +149,11 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ### Fixed
 
+- **A findings PDF you can read.** Printing the findings listed every framework code
+  for every check, so 111 checks took 455 pages. Open checks now print in full, by
+  timing and severity, after a one-table action plan, and the rest are listed in a
+  table: 41 pages for the same report. Full detail for every check and framework
+  controls are options.
 - **The report header keeps one row whenever it fits.** A white label report with a
   long company name moved its tabs to a second row on screens that had room for
   them. The header now measures the name, logo, tabs and tools: it tightens the
