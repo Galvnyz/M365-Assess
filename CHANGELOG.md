@@ -65,6 +65,14 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ### Fixed
 
+- **Partner access checks no longer pass without evidence (#1285).** Microsoft Graph
+  returns an empty partner relationship list to customer tenants, and
+  `ENTRA-GDAP-001` and `ENTRA-GDAP-002` read that as "No active partner GDAP
+  relationships". `ENTRA-GDAP-001` now also reads the directory roles held by groups
+  from another tenant and fails when one holds Global, Privileged Role or Privileged
+  Authentication Administrator. When neither source settles the question, both checks
+  report Unknown and say where to confirm it. A partner's own tenant is no longer
+  scored on its access to customers. Reported by @rp-cloud.
 - **Failed Exchange reads no longer look like empty results.** Group Inventory
   could list no Microsoft 365 groups in a tenant that has them, with the collector
   marked Complete and nothing in the log. It now uses a read that succeeds where
