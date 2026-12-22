@@ -279,6 +279,40 @@ Describe 'Invoke-M365Assessment - SharePoint site selection' {
     }
 }
 
+Describe 'Invoke-M365Assessment - quick scan SharePoint check' {
+    BeforeAll {
+        . $script:scriptPath
+        $script:quick = @{
+            TenantId       = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'
+            SkipConnection = $true
+            OutputFolder   = $TestDrive
+            DryRun         = $true
+            NonInteractive = $true
+            QuickScan      = $true
+        }
+    }
+
+    It 'previews the short check without the warning about long scans' {
+        $preview = Invoke-M365Assessment @quick 6>&1 | Out-String
+        $preview | Should -Match 'Quick SharePoint check'
+        $preview | Should -Match 'up to 10 discovered sites, up to 100 items, 200 requests or 20 seconds\. File metadata: False'
+        $preview | Should -Not -Match 'can take hours'
+    }
+
+    It 'keeps the limits the caller chose' {
+        $preview = Invoke-M365Assessment @quick -SharePointInspectSites 50 6>&1 | Out-String
+        $preview | Should -Not -Match 'Quick SharePoint check'
+        $preview | Should -Match 'up to 50 discovered sites'
+        $preview | Should -Match '500 items, 1000 requests or 120 seconds'
+    }
+
+    It 'leaves the check out of gated runs and when it is turned off' {
+        foreach ($extra in @{ FailOn = 'High' }, @{ SharePointReview = $false }) {
+            Invoke-M365Assessment @quick @extra 6>&1 | Out-String | Should -Not -Match 'SharePoint review:|Quick SharePoint check'
+        }
+    }
+}
+
 Describe 'Invoke-M365Assessment - comprehensive run' {
     BeforeAll {
         . $script:scriptPath
@@ -319,7 +353,7 @@ Describe 'Invoke-M365Assessment - comprehensive run' {
         { Invoke-M365Assessment @comprehensive -QuickScan } | Should -Throw '*-Comprehensive or -QuickScan*'
     }
 
-    It 'continues without the SharePoint review only in a comprehensive run' {
+    It 'continues without the SharePoint review only in a comprehensive or quick run' {
         $skip = $script:ast.Find({
             param($node)
             $node -is [System.Management.Automation.Language.AssignmentStatementAst] -and
@@ -330,7 +364,7 @@ Describe 'Invoke-M365Assessment - comprehensive run' {
         $summaryResults = [System.Collections.Generic.List[PSCustomObject]]::new()
         . ([scriptblock]::Create($skip.Extent.Text))
 
-        $Comprehensive = $false
+        $Comprehensive = $quickSharePoint = $false
         { & $skipSharePointReview 'wrong tenant' } | Should -Throw 'wrong tenant'
 
         $Comprehensive = $true

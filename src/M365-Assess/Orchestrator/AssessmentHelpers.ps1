@@ -571,6 +571,52 @@ function Get-ComprehensiveOption {
 }
 
 # ------------------------------------------------------------------
+# Helper: Get-QuickSharePointOption — the short SharePoint pass in -QuickScan
+# ------------------------------------------------------------------
+function Get-QuickSharePointOption {
+    <#
+    .SYNOPSIS
+        Returns the settings for the short SharePoint permission pass in a quick scan.
+    .DESCRIPTION
+        Checks folder permissions on the 10 sites with the strongest sharing signals.
+        One site per batch gives every site its own small budget, so one large site
+        cannot use up the time meant for the others. Returns nothing when the caller
+        set any SharePoint option, when no selected section can supply the inventory,
+        in Legacy reports and in gated runs. The pass is not scored, so it cannot
+        change a gate, but a missing permission would fail one.
+    .PARAMETER BoundParameters
+        The caller's $PSBoundParameters.
+    .PARAMETER Section
+        The sections that will run.
+    .PARAMETER ReportMode
+        The resolved report mode.
+    .EXAMPLE
+        Get-QuickSharePointOption -BoundParameters $PSBoundParameters -Section $Section
+    #>
+    [CmdletBinding()]
+    [OutputType([System.Collections.Specialized.OrderedDictionary])]
+    param(
+        [Parameter(Mandatory)]
+        [System.Collections.IDictionary]$BoundParameters,
+
+        [string[]]$Section,
+
+        [string]$ReportMode = 'Full'
+    )
+
+    $settings = [ordered]@{}
+    $names = @($BoundParameters.Keys)
+    if ($ReportMode -eq 'Legacy' -or $names -contains 'FailOn' -or $names -like 'SharePoint*' -or
+        ('Collaboration' -notin $Section -and 'Inventory' -notin $Section)) { return $settings }
+    $settings.SharePointInspectSites = 10
+    $settings.SharePointBatchSize = 1
+    $settings.SharePointMaxItems = 100
+    $settings.SharePointMaxRequests = 200
+    $settings.SharePointMaxSeconds = 20
+    return $settings
+}
+
+# ------------------------------------------------------------------
 # Helper: Resolve-AssessmentSection — expand the 'All' shorthand
 # ------------------------------------------------------------------
 function Resolve-AssessmentSection {

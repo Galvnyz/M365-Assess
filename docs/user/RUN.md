@@ -175,6 +175,18 @@ Invoke-M365Assessment -TenantId 'contoso.onmicrosoft.com' -CompactReport
 
 Opens the report in Findings instead of the Briefing. With `-ReportMode Legacy`, it produces a lean, findings-focused report instead: the executive briefing, critical exposure, compromise indicators, findings and roadmap, without the overview, posture, scoring, trend, framework, domain and appendix sections, and with a note at the top saying so. `-QuickScan` turns it on unless you pass `-CompactReport:$false`.
 
+### Quick Scan
+
+```powershell
+Invoke-M365Assessment -TenantId 'contoso.onmicrosoft.com' -QuickScan
+```
+
+Focuses on Critical and High severity checks. It also checks folder permissions on the 10 SharePoint sites with the strongest signs of oversharing. Each site gets at most 100 items, 200 requests or about 20 seconds, so the check adds up to about 3.5 minutes plus the time to list your sites. A site that reaches a limit is marked as capped. Files, owners and nested groups are not checked: use `-Comprehensive` for those.
+
+The check needs `Sites.Read.All` and `Reports.Read.All`, so interactive sign-in may ask for them. Results appear under **SharePoint** in the report and don't affect the score. If the tenant can't be verified, the check is skipped and the rest of the run continues.
+
+Any `-SharePoint...` option you pass replaces this check, and `-SharePointReview:$false` turns it off. Runs with `-FailOn` leave it out, so a missing permission can't fail an existing pipeline.
+
 ### Skip Purview to Save Time
 
 ```powershell
@@ -376,7 +388,7 @@ Get-ChildItem -Path .\M365-Assess\src -Recurse -Filter *.ps1 | Unblock-File
 | `-ConnectionProfile` | string | | Name of a saved connection profile (per-user app-data; legacy `.m365assess.json` at module root still readable) |
 | `-NonInteractive` | switch | | Skip all interactive prompts; log errors and exit on required module issues, skip sections for optional ones |
 | `-M365Environment` | string | `commercial` | Cloud environment: `commercial`, `gcc`, `gcchigh`, `dod` |
-| `-QuickScan` | switch | | Run only Critical and High severity checks for faster CI/CD or daily monitoring |
+| `-QuickScan` | switch | | Run only Critical and High severity checks for faster CI/CD or daily monitoring, plus a short check of the 10 riskiest SharePoint sites. See [Quick Scan](#quick-scan) |
 | `-Comprehensive` | switch | | Turn on every section, the all-site SharePoint review and every output. Options you pass yourself win. See [Comprehensive](#comprehensive----everything-in-one-run) |
 | `-Sequential` | switch | | Collect one item at a time. Turns off [parallel collection](#parallel-collection) for app registration runs |
 | `-CompactReport` | switch | | Start the report in Findings; with `-ReportMode Legacy`, a findings-focused report without the overview sections. Set automatically by `-QuickScan` |

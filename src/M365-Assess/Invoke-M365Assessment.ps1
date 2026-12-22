@@ -142,6 +142,11 @@
     entirely. The report shows a "Quick Scan Mode" banner and automatically
     sets -CompactReport. Override with -CompactReport:$false to keep the
     full report structure.
+
+    Also checks folder permissions on the 10 SharePoint sites with the strongest
+    signs of oversharing, for at most about 20 seconds a site. Any SharePoint
+    option you pass replaces this check, and -SharePointReview:$false turns it
+    off. Runs with -FailOn leave it out.
 .PARAMETER Comprehensive
     Collect everything and produce every output in one run. Turns on all sections
     including Compromise, the SharePoint review of every eligible site (folders,
@@ -888,6 +893,14 @@ if ($Comprehensive) {
 # ------------------------------------------------------------------
 # Sections named alongside 'All' (e.g. Compromise, which 'All' never implies) are kept.
 $Section = @(Resolve-AssessmentSection -Section $Section)
+$quickSharePoint = $false
+if ($QuickScan -and -not $SharePointReview) {
+    $quickSettings = Get-QuickSharePointOption -BoundParameters $PSBoundParameters -Section $Section -ReportMode $ReportMode
+    $quickSharePoint = $quickSettings.Count -gt 0
+    foreach ($setting in $quickSettings.GetEnumerator()) {
+        Set-Variable -Name $setting.Key -Value $setting.Value
+    }
+}
 $automaticReview = $SharePointInspectAll -or $SharePointInspectSites
 $discoverSelection = $SharePointSelectSites -or $automaticReview
 $explicitCount = $SharePointSiteId.Count + $SharePointSiteUrl.Count
@@ -948,7 +961,10 @@ if ($reviewEnabled) {
             elseif ($SharePointInspectAll) { 'all eligible discovered sites' }
             elseif ($SharePointInspectSites) { "up to $SharePointInspectSites discovered sites" }
             else { "$explicitCount selected site(s)" }
-        if ($automaticReview) {
+        if ($quickSharePoint) {
+            Write-Host 'Quick SharePoint check: the limits below apply to each site.'
+        }
+        elseif ($automaticReview) {
             $selection += ", higher sharing risk first, up to $SharePointBatchSize sites per batch"
             Write-Host 'Limits restart for each batch. A large inventory can take hours. Coverage records show the scan order and reasons.'
         }
@@ -960,11 +976,11 @@ if ($reviewEnabled) {
     if ($SharePointReportPath) { Write-Host 'Reading local SharePoint reports. Only normalized evidence enters the assessment.' }
     Write-Host 'Site and permission records are private. Review SharePoint > Coverage for scope and limitations.'
 }
-# A tenant the review can't verify stops a requested review, but a comprehensive
-# run drops only the review and keeps the rest of the assessment.
+# A tenant the review can't verify stops a requested review, but comprehensive and
+# quick runs drop only the review and keep the rest of the assessment.
 $skipSharePointReview = {
     param([string]$Reason)
-    if (-not $Comprehensive) { throw $Reason }
+    if (-not $Comprehensive -and -not $quickSharePoint) { throw $Reason }
     $message = "SharePoint review skipped: $Reason"
     Write-Warning $message
     Write-AssessmentLog -Level WARN -Message $message -Section 'Collaboration'

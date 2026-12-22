@@ -30,6 +30,11 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
   the evidence package and all OSCAL exports. Data it can't reach is reported as a
   gap and the run continues. Options you pass yourself still win, and `-DryRun`
   previews the scope.
+- **Quick scans check SharePoint sharing.** `-QuickScan` now also checks folder
+  permissions on the 10 sites with the strongest signs of oversharing, for at most
+  about 20 seconds a site. Interactive sign-in may ask for `Sites.Read.All` and
+  `Reports.Read.All`. Runs with `-FailOn` are unchanged, and
+  `-SharePointReview:$false` turns the check off.
 
 ### Fixed
 
