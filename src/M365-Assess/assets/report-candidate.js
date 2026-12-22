@@ -18113,9 +18113,7 @@ function ValueOpportunityPage(props) {
     feature: feature
   }), /*#__PURE__*/React.createElement(ValueLearn, {
     feature: feature
-  })))))) : /*#__PURE__*/React.createElement("p", null, !licensesRead ? 'This list needs the licenses, which could not be read.' : verified ? 'Every licensed feature that could be verified is in use or partly set up.' : 'No licensed feature could be verified in this run.')), features.length > 0 && /*#__PURE__*/React.createElement("section", {
-    "aria-labelledby": "value-all"
-  }, /*#__PURE__*/React.createElement("h2", {
+  })))))) : /*#__PURE__*/React.createElement("p", null, !licensesRead ? 'This list needs the licenses, which could not be read.' : verified ? 'Every licensed feature that could be verified is in use or partly set up.' : 'No licensed feature could be verified in this run.')), features.length > 0 && /*#__PURE__*/React.createElement("section", null, /*#__PURE__*/React.createElement("h2", {
     id: "value-all"
   }, allTitle), /*#__PURE__*/React.createElement(TableWrap, {
     className: "assess-table value-table",

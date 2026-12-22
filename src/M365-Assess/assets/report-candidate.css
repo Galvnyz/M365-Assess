@@ -1722,4 +1722,8 @@ body:has(.shell-dialog[open]) { overflow: hidden }
 .value-more dt { font-weight: 640 }
 .value-more dd .shell-link { min-height: 0 }
 @media (max-width: 40em) { .value-more dl > div, .value-start dl > div { grid-template-columns: minmax(0,1fr) } }
-@media print { .value-start li, .value-table tr { break-inside: avoid } }
+@media print {
+  .value-start li, .value-table tr { break-inside: avoid }
+  /* A filled cell covers the line under it on paper. */
+  .assess .value-table tbody tr:not(.value-area) th { background: none }
+}

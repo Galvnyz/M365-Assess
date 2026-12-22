@@ -74,7 +74,7 @@ function ValueOpportunityPage(props) {
         </li>)}</ol>
       </> : <p>{!licensesRead ? 'This list needs the licenses, which could not be read.' : verified ? 'Every licensed feature that could be verified is in use or partly set up.' : 'No licensed feature could be verified in this run.'}</p>}
     </section>
-    {features.length > 0 && <section aria-labelledby="value-all">
+    {features.length > 0 && <section>
       <h2 id="value-all">{allTitle}</h2>
       <TableWrap className="assess-table value-table" role="region" tabIndex={0} aria-label={allTitle}><table>
         <thead><tr>{['Feature', 'Result', 'What was found', 'Included in', 'Effort'].map(label => <th key={label} scope="col">{label}</th>)}</tr></thead>
