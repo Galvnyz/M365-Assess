@@ -112,6 +112,11 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ### Fixed
 
+- **Large and extra large text no longer split words in the report header.** Page
+  names, Search and Export could break mid-word on wide screens. The page names now
+  move to their own row when the text needs the room, and the default Findings
+  columns widen with the text so control names are not cut off.
+
 - **Choosing more rows no longer shrinks the table.** Inventory tables, and the
   long lists under Details, now use the height of the window whatever the
   **Rows per page** setting. The header row and scroll bars stay in view.
