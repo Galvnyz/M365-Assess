@@ -42,6 +42,7 @@ function reportSections(model) {
     changes: spoChanges || (!drift?.unsupported && Array.isArray(drift?.changes)) ||
       (data.trendOptIn === true && Array.isArray(data.trendData) && data.trendData.length >= 2),
     assessment: true,
+    guide: true,
   };
   const pages = Object.fromEntries(Object.entries(pageLabels).filter(([id]) => visible[id]));
   const sections = {pages, inventory, spo, spoChanges};

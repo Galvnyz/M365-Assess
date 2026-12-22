@@ -1242,6 +1242,35 @@ th:last-child > .ex-resize {right:0}
 @media (prefers-reduced-motion: reduce) { .area-card { transition: none } }
 @media (forced-colors: active) { .area-bar span, .area-legend li::before { forced-color-adjust: none } }
 
+.guide { display: grid; grid-template-columns: minmax(0,1fr); gap: calc(var(--space) + 8px) }
+.guide p { max-width: 76ch }
+.guide h1 + p { margin-top: 8px }
+.guide h2 { margin-bottom: var(--row) }
+.guide-steps {
+  list-style: none; counter-reset: step; margin: 0; padding: 0;
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%,15rem),1fr)); gap: 12px;
+}
+.guide-steps li { counter-increment: step; display: flex; flex-direction: column; align-items: start; gap: 6px }
+.guide-steps h3::before { content: counter(step) ". "; color: var(--accent) }
+.guide-steps p { font-size: .91rem }
+.guide-steps .shell-link { margin-top: auto }
+.guide-reference { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%,27rem),1fr)); gap: calc(var(--space) + 8px) clamp(24px,4vw,64px) }
+.guide dl > div { display: grid; grid-template-columns: 10rem minmax(0,1fr); gap: 2px 16px; padding-block: var(--row); border-top: 1px solid var(--rule) }
+.guide dt { font-weight: 640 }
+.guide dt .shell-link { min-height: 0 }
+.guide dd { color: var(--sub) }
+.guide dl + p, .guide p + dl { margin-top: var(--row) }
+.guide-link { white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; color: inherit }
+.guide-link[aria-current] { color: var(--accent) }
+@media (max-width: 52em) { .guide-link span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) } }
+@media (max-width: 30em) { .guide dl > div { grid-template-columns: minmax(0,1fr) } }
+@media print { .guide dt .shell-link { display: inline } }
+/* A report with every page needs the room before the header wraps to two rows. */
+@media (min-width: 84.01em) and (max-width: 95em) {
+  .nav-layout nav { gap: 1.1vw }
+  .shell-tools kbd { display: none }
+}
+
 /* Inventory reuses the Assessment table and tab styles under .assess. */
 .inv .inv-head h1 { margin: 0 0 .3em; }
 .inv .inv-count { margin-inline-start: .45em; font-weight: 400; color: var(--muted); font-variant-numeric: tabular-nums; }

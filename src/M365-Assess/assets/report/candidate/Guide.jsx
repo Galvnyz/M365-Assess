@@ -1,0 +1,63 @@
+// The in-report how-to. It names only the pages this run produced, and lists the
+// rest with what would add them, so a reader never looks for a missing tab.
+const guidePages = {
+  briefing: ['See the pass rates, what was collected and what to fix first.'],
+  actions: ['Plan remediation by Now, Next and Later, and record decisions.', 'check results'],
+  explore: ['Search and filter every check, then open one for its evidence, fix and framework mappings.', 'check results'],
+  'conditional-access': ['Compare policy coverage, trace exclusions and simulate a policy change.', 'Conditional Access policy data'],
+  sharepoint: ['Investigate broad access and prepare site owner tasks.', 'SharePoint review data'],
+  inventory: ['Browse users, groups, devices, mailboxes and apps, and review accounts.', 'the Inventory section'],
+  compliance: ['Review gaps against CIS, NIST, SOC 2 and other standards.', 'framework mappings'],
+  changes: ['Compare results with an earlier baseline.', 'an earlier baseline'],
+  assessment: ['Check collection gaps, permissions, source tables and run details.'],
+};
+const guideSteps = [
+  {title:'Check the scope', link:'See what was collected', view:'assessment', state:{tab:'collection'},
+    text:'See which sections ran, which have gaps and which were left out. A missing result is not a pass.'},
+  {title:'Pick a priority', link:'Open the Briefing', view:'briefing', needs:'explore',
+    text:<>Read <b>Top priority</b>, then expand a group under <b>Where to start</b> to see its checks.</>},
+  {title:'Verify the evidence', link:'Browse findings', view:'explore',
+    text:<>Open a finding to compare the current and recommended settings. Its <b>Evidence</b> tab shows what was observed.</>},
+  {title:'Plan the fix', link:'Open the action plan', view:'actions',
+    text:'Assign owners, record tickets and adjust the timing.'},
+  {title:'Save your work',
+    text:<>Choose <b>Export</b>, then <b>Save working copy</b>. Your plan and decisions are lost when you close the report unless you save a copy. Use <b>Executive brief</b> for a summary without the individual findings.</>},
+];
+
+function ReportGuide({navigate, sections}) {
+  const {pages} = sections;
+  const listed = Object.entries(pageLabels).filter(([id]) => guidePages[id]);
+  const missing = listed.filter(([id]) => !pages[id]);
+  const steps = guideSteps.filter(step => [step.needs, step.view].every(id => !id || pages[id]));
+  return <section className="guide" aria-label="Report guide">
+    <div>
+      <h1>How to use this report</h1>
+      <p>This report shows how your Microsoft 365 settings compare with recommended security settings. It works offline, and nothing you do here changes your tenant.</p>
+    </div>
+    <section aria-labelledby="guide-start">
+      <h2 id="guide-start">Where to start</h2>
+      <ol className="guide-steps">{steps.map(({title, text, link, view, state}) => <li className="card" key={title}>
+        <h3>{title}</h3>
+        <p>{text}</p>
+        {link && <button className="shell-link" onClick={() => navigate(view, state)}>{link} <ShellIcon name="forward" size={15}/></button>}
+      </li>)}</ol>
+    </section>
+    <div className="guide-reference">
+      <section aria-labelledby="guide-pages">
+        <h2 id="guide-pages">What each page is for</h2>
+        <dl>{listed.filter(([id]) => pages[id]).map(([id, label]) => <div key={id}>
+          <dt><button className="shell-link" onClick={() => navigate(id)}>{label}</button></dt>
+          <dd>{guidePages[id][0]}</dd>
+        </div>)}</dl>
+        {missing.length > 0 && <p className="guide-missing"><strong>Not in this report:</strong>{' '}
+          {missing.map(([id, label]) => label + ' (needs ' + guidePages[id][1] + ')').join(', ')}.</p>}
+      </section>
+      <section aria-labelledby="guide-results">
+        <h2 id="guide-results">How to read the results</h2>
+        <ResultKey/>
+      </section>
+    </div>
+    <p>To find a check, control or page from anywhere, press <kbd>Ctrl K</kbd> or <kbd>/</kbd>.</p>
+  </section>;
+}
+reportViews.guide = ReportGuide;
