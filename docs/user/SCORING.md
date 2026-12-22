@@ -2,14 +2,25 @@
 
 ## Reading the HTML report
 
-**Briefing** shows two pass rates. Both use the same number of passing checks. Select either rate to inspect the results behind it.
+**Briefing** shows two pass rates, and **Scope and scores** adds a third when the tenant has unlicensed checks. All of them use the same number of passing checks. Select a rate to inspect the results behind it.
 
 | Measure | Checks in the total | Example |
 |---|---|---|
 | Observed pass rate | Pass, Fail and Warning | 2 passes, 1 failure and 1 warning give 2 of 4, or 50%. |
 | Pass rate with reviews | The same checks plus Review | Adding 1 manual review gives 2 of 5, or 40%. |
+| Pass rate with unlicensed checks | Pass, Fail, Warning and Not licensed | Adding 2 unlicensed checks to the first example gives 2 of 6, or 33%. |
 
-An unavailable rate means there were no eligible checks. Active decisions change which checks need work. Both rates still reflect the original results. Neither rate establishes compliance.
+An unavailable rate means there were no eligible checks. Active decisions change which checks need work. The rates still reflect the original results. No rate establishes compliance.
+
+### Licensing and the pass rate
+
+The observed pass rate leaves out checks that need a license the tenant does not have, so it describes security within the current licenses. **Pass rate with unlicensed checks** counts each of those checks as not passed:
+
+```
+Pass / (Pass + Fail + Warning + NotLicensed)
+```
+
+It is never higher than the observed rate. The difference, shown in percentage points, is how much missing licenses hold the result back. With a 50% observed rate and a 33% rate with unlicensed checks, licensing accounts for 17 points. A new license does not close that gap by itself: the checks still have to pass afterwards. Without any unlicensed or scored checks the third rate is left out, because it would add nothing.
 
 Open **Scope and scores** for quick wins, licensing gaps, pending reviews and the available Microsoft Secure Score history. See [the report guide](REPORT-MIGRATION.md) for how to interpret coverage and priorities.
 
@@ -69,13 +80,7 @@ Pass / (Pass + Fail + Warning + Review)
 
 ### 3. License-Adjusted
 
-Strips `NotLicensed` from both numerator and denominator. SMBs without E5 don't get penalised for E5-only controls they cannot enable.
-
-```
-Pass / (Pass + Fail + Warning, where status != NotLicensed)
-```
-
-This view is most useful when discussing a customer's posture *given their current licenses* without conflating it with what they'd get if they upgraded.
+This tab left `NotLicensed` out of the numerator and denominator. The headline already does that, so the tab always showed the same number as Security Risk and was removed (#966). To see what licensing changes, use **Pass rate with unlicensed checks** in the current report.
 
 ### 4. Quick Wins (list)
 
@@ -85,7 +90,7 @@ This is the consultant's "what should we fix first" answer. High-impact, low-eff
 
 ### 5. Requires Licensing (list)
 
-All `status = NotLicensed` findings. Surfaces controls blocked by missing license SKUs -- candidates for an upgrade discussion. Not penalised in the License-Adjusted score above; this list is the upsell counterpart to that score.
+All `status = NotLicensed` findings. Surfaces controls blocked by missing license SKUs -- candidates for an upgrade discussion. They do not lower the headline score.
 
 ### 6. Manual Validation (list)
 
@@ -101,7 +106,7 @@ A weighted composite ("60% technical risk + 30% compliance + 10% license adjustm
 |---|---|
 | CISO / security architect | Security Risk |
 | Compliance / audit lead | Compliance Readiness |
-| Account exec / customer success | License-Adjusted |
+| Account exec / customer success | Requires Licensing, or **Pass rate with unlicensed checks** in the current report |
 | MSP technician planning the next sprint | Quick Wins |
 | Sales engineer scoping an upgrade | Requires Licensing |
 | Auditor preparing fieldwork | Manual Validation |

@@ -17,6 +17,11 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 - **Compromise checks say whether mail reached a forward.** Inbox rules, mailbox forwards
   and mail flow rules that point outside now show how many messages Exchange delivered or
   blocked there in the last 90 days.
+- **See what missing licenses do to the pass rate.** When some checks need a license
+  the tenant lacks, **Scope and scores** now also shows a pass rate that counts them
+  as not passed, and how many points it is below the observed rate. The headline
+  rate is unchanged.
+
 - **Accepted risks and attestations are labelled on the finding.** The Findings page
   shows **Accepted risk** or **Attested** next to the status, and says why when a
   decision has expired or the result has changed since. The finding panel, the
