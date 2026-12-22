@@ -17,6 +17,17 @@ test('Briefing names the sections with gaps and links to the collection details'
   assert.match(get('main').textContent,/1 of 4 data sources collected in full/);
 });
 
+test('What was collected lists sections the same way on every line', async t => {
+  const data = fixture();
+  data.collection.collectors = [{Collector:'MFA',Section:'Identity',Status:'Complete'},
+    {Collector:'Sign-ins',Section:'Identity',Status:'Failed'}, {Collector:'Mail Flow',Section:'Email',Status:'Complete'},
+    {Collector:'Defender',Section:'Security',Status:'Failed'}];
+  const {get} = await candidate(t,data);
+  const rows = [...get('.coverage-glance dl').children].map(row =>
+    [row.querySelector('dt').textContent, ...[...row.querySelector('dd').children].map(item => item.textContent)]);
+  assert.deepEqual(rows.slice(0,3),[['Collected','Email'],['Partly collected','Identity 1 of 2'],['Not collected','Security']]);
+});
+
 test('Unassessed checks alone do not suggest any collectors failed', async t => {
   const data = fixture();
   data.collection = {state:'Complete', collectors:[{Collector:'Mail Flow',Status:'Complete'}]};
