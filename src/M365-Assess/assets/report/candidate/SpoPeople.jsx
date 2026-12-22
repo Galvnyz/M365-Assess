@@ -80,7 +80,8 @@ function SpoPilot({model,route,update}) {
     if (!ids.length || ids.length>100 || ids.some(id=>!guid.test(id))) { tell('Enter 1–100 site collection or directory object GUIDs.');return; }
     const keys=new Set(ids);
     try {
-      if (guid.test(tenant)) for (const id of ids) {
+      // A group can be granted access as a whole or through its owners only.
+      if (guid.test(tenant)) for (const id of ids.flatMap(id=>[id,id+'|owners'])) {
         const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(tenant+'|directory|'+id));
         keys.add(Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join(''));
       }

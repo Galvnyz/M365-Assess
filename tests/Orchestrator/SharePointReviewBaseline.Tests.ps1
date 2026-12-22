@@ -114,6 +114,27 @@ Describe 'SharePoint review baseline' {
         else { $delta[0].Status | Should -BeIn 'NotComparable','CoverageChanged' }
     }
 
+    It 'does not report members as removed when an owner grant now expands to the owners' {
+        $grant = New-TestGrant 'grant-a' 'Owner'
+        $grant.PrincipalType = 'Group'
+        $grant.ReportType = 'Scoped assignment'
+        $grant | Add-Member -NotePropertyMembers @{SubjectKey='A'*64;GroupKey='';ExpectedCount='';RosterStatus=''}
+        $roster = $grant.PSObject.Copy()
+        $roster.Kind = 'GroupRoster'; $roster.GroupKey = 'A'*64; $roster.RosterStatus = 'Complete'; $roster.ExpectedCount = 1
+        $member = $roster.PSObject.Copy()
+        $member.Kind = 'Member'; $member.SubjectKey = 'B'*64; $member.PrincipalType = 'User'
+        Write-TestReview -Rows @($grant,$roster,$member)
+        Save-SharePointReviewBaseline @script:compareParams
+        $grant.SubjectKey = 'C'*64
+        $roster.GroupKey = 'C'*64; $member.GroupKey = 'C'*64; $member.SubjectKey = 'D'*64
+        $roster.Filters = 'GroupOwners'; $member.Filters = 'GroupOwners'
+        foreach ($row in $grant,$roster,$member) { $row.ObservedAtUtc = $script:freshObservation }
+        Write-TestReview -Rows @($grant,$roster,$member)
+        $changes = @(Compare-SharePointReviewBaseline @script:compareParams)
+        @($changes | Where-Object Dimension -EQ 'Grant').Status | Should -Be 'Persistent'
+        @($changes | Where-Object Dimension -EQ 'Membership').Status | Should -Be @('CoverageChanged','CoverageChanged')
+    }
+
     It 'stores only minimized versioned state and matches stable grants after a rename or reorder' {
         Save-SharePointReviewBaseline @script:compareParams
         $raw = Get-Content -LiteralPath $script:baselineFile -Raw

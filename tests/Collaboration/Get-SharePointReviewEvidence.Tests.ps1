@@ -39,6 +39,14 @@ Describe 'Get-SharePointReviewEvidence' {
                             user=@{id='44444444-4444-4444-4444-444444444444'}
                         }})}
                     }
+                    if ($script:scenario -eq 'group') {
+                        $id = '55555555-5555-5555-5555-555555555555'
+                        $claim = "c:0o.c|federateddirectoryclaimprovider|$id"
+                        return @{value=@(
+                            @{id='all';roles=@('write');grantedToV2=@{group=@{id=$id};siteUser=@{id='6';loginName=$claim}}}
+                            @{id='own';roles=@('owner');grantedToV2=@{group=@{id=$id};siteUser=@{id='7';loginName="${claim}_o"}}}
+                        )}
+                    }
                     return @{value = @(
                         @{id = 'private-permission'; roles = @('read')
                           grantedToV2 = @{siteGroup = @{id = 10; displayName = 'PrivateTitle'}}}
@@ -120,6 +128,23 @@ Describe 'Get-SharePointReviewEvidence' {
         $grant.ExpiresUtc | Should -Match '^2027-04-05'
         $grant.ScopeType | Should -Be 'File'
         ($rows | ConvertTo-Json -Depth 6) | Should -Not -Match 'private|Secret|canary|@example|https:|doc1|folder1'
+    }
+
+    It 'keeps the owners of a Microsoft 365 group apart from its members' {
+        . "$PSScriptRoot/../../src/M365-Assess/Collaboration/SharePointReviewGraph.ps1"
+        $script:scenario = 'group'
+        $context = @{Subjects=@{};Sites=@{};Clock=[Diagnostics.Stopwatch]::StartNew();Budget=@{Requests=0;Items=0;Stop=''}}
+        $rows = @(Get-SharePointReviewEvidence @argsForReview -AccessContext $context | Where-Object ScopeType -EQ Library | Where-Object Kind -EQ Grant)
+        $rows.Count | Should -Be 2
+        $rows.PrincipalType | Should -Be @('Group','Group')
+        $all = $rows | Where-Object Role -EQ write
+        $own = $rows | Where-Object Role -EQ owner
+        $own.SubjectKey | Should -Not -Be $all.SubjectKey
+        # A saved baseline identifies the grant by this value.
+        $own.PrincipalId | Should -Be $all.PrincipalId
+        $all.SubjectKey | Should -Be (Get-ReviewSubjectKey $script:tenant $script:site 'Group' '55555555-5555-5555-5555-555555555555')
+        @($context.Subjects.Values | Where-Object Key -EQ $own.SubjectKey).Type | Should -Be 'GroupOwners'
+        @($context.Subjects.Values | Where-Object Key -EQ $all.SubjectKey).Type | Should -Be 'Group'
     }
 
     It 'cannot report absence even for a successful empty permission response' {

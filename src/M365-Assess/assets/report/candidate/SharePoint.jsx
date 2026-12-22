@@ -263,7 +263,7 @@ function SpoSite({site,props,view}) {
         {row.Kind==='Inventory' && <p>{row.InventorySource} {row.InventoryStatus} · {row.OwnerSource || 'Owner source unknown'} · Last activity {row.LastActivityDate || 'unavailable'} · {row.FileCount || 'Unknown'} files · {row.StorageUsedMB || 'Unknown'} MB</p>}
         {row.Kind==='Label' && <p>{row.LabelName || 'Label unspecified'} · {row.LabelCount ?? 'Unknown'} files</p>}
         {row.Kind==='Activity' && <p>{row.ActivityCount} events · {row.LinkScope || row.PrincipalType || 'Audience unavailable'} · {row.WindowDays || 'Unknown'} days</p>}
-        {row.Kind==='Coverage' && row.Inspected != null && <p>{row.Inspected} inspected · {row.Skipped || 0} skipped · {row.Failed || 0} failed · {row.Capped || 0} capped</p>}
+        {row.Kind==='Coverage' && row.Inspected != null && <p>{row.Inspected} libraries, folders and files inspected · {row.Skipped || 0} skipped · {row.Failed || 0} failed · {row.Capped || 0} capped</p>}
         {row.IngestedUtc && <p>Imported {row.IngestedUtc.slice(0,10)}{row.Filters?' · Filtered scope':''}
           {row.RowLimit?' · Source limit '+row.RowLimit+' rows':''}{row.RosterStatus?' · Roster '+row.RosterStatus+' · '+row.ExpectedCount+' expected':''}</p>}
         {row.verification && <p>{row.verification}</p>}
