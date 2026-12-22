@@ -173,12 +173,13 @@ try {
         -Remediation 'In Purview compliance portal > DLP > Policies, create or enable a DLP policy in enforcement mode.'
 }
 catch {
-    Write-Warning "C-03: DLP cmdlets not available: $_"
+    $gap = Get-PurviewCommandGap -Command Get-DlpCompliancePolicy -Role 'View-Only DLP Compliance Management' -ErrorMessage $_.Exception.Message
+    Write-Warning "C-03: $($gap.Reason)"
     Add-ControlResult -TrustPrinciple 'Confidentiality' -TSCReference 'C1.2' -ControlId 'C-03' `
         -ControlName 'DLP Policies Active and Enforcing' `
-        -CurrentValue 'Unable to check (Purview not connected)' -ExpectedValue 'DLP policies enforcing' `
+        -CurrentValue "Unable to check. $($gap.Reason)" -ExpectedValue 'DLP policies enforcing' `
         -Status 'Review' -Severity 'High' `
-        -Remediation 'Connect to Purview (Security & Compliance) to evaluate DLP policies.'
+        -Remediation $gap.Remediation
 }
 
 # ------------------------------------------------------------------
@@ -204,12 +205,13 @@ try {
         -Remediation 'In Purview compliance portal > Information protection > Labels, create and publish sensitivity labels.'
 }
 catch {
-    Write-Warning "C-04: Sensitivity label cmdlets not available: $_"
+    $gap = Get-PurviewCommandGap -Command Get-LabelPolicy -Role 'Sensitivity Label Reader' -ErrorMessage $_.Exception.Message
+    Write-Warning "C-04: $($gap.Reason)"
     Add-ControlResult -TrustPrinciple 'Confidentiality' -TSCReference 'C1.2' -ControlId 'C-04' `
         -ControlName 'Sensitivity Labels Published' `
-        -CurrentValue 'Unable to check (Purview not connected)' -ExpectedValue 'Sensitivity labels published' `
+        -CurrentValue "Unable to check. $($gap.Reason)" -ExpectedValue 'Sensitivity labels published' `
         -Status 'Review' -Severity 'Medium' `
-        -Remediation 'Connect to Purview to evaluate sensitivity labels.'
+        -Remediation $gap.Remediation
 }
 
 # ------------------------------------------------------------------
@@ -243,12 +245,13 @@ try {
         -Remediation 'In Purview compliance portal > Data lifecycle management > Retention policies, create retention policies.'
 }
 catch {
-    Write-Warning "C-06: Retention policy cmdlets not available: $_"
+    $gap = Get-PurviewCommandGap -Command Get-RetentionCompliancePolicy -Role 'View-Only Retention Management' -ErrorMessage $_.Exception.Message
+    Write-Warning "C-06: $($gap.Reason)"
     Add-ControlResult -TrustPrinciple 'Confidentiality' -TSCReference 'C1.2' -ControlId 'C-06' `
         -ControlName 'Data Retention Policies Configured' `
-        -CurrentValue 'Unable to check (Purview not connected)' -ExpectedValue 'Retention policies active' `
+        -CurrentValue "Unable to check. $($gap.Reason)" -ExpectedValue 'Retention policies active' `
         -Status 'Review' -Severity 'Medium' `
-        -Remediation 'Connect to Purview to evaluate retention policies.'
+        -Remediation $gap.Remediation
 }
 
 # ------------------------------------------------------------------

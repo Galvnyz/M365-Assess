@@ -211,6 +211,9 @@ $entAppChecksBy = @{
     AppPermissions     = @('ENTRA-ENTAPP-003', 'ENTRA-ENTAPP-011', 'ENTRA-ENTAPP-006', 'ENTRA-ENTAPP-008', 'ENTRA-ENTAPP-010', 'ENTRA-ENTAPP-016', 'ENTRA-ENTAPP-019')
     DelegatedGrants    = @('ENTRA-ENTAPP-004')
     AppRegistrations   = @('ENTRA-APPREG-002', 'ENTRA-APPREG-003', 'ENTRA-APPREG-004', 'ENTRA-ENTAPP-021')
+    # An expired credential on an enterprise app stays a finding when the app
+    # registrations could not be read, so only its Pass depends on them.
+    AppRegistrationCredentials = @('ENTRA-ENTAPP-013')
     AppManagementPolicy = @('ENTRA-ENTAPP-007')
     SignInActivity     = @('ENTRA-ENTAPP-002', 'ENTRA-ENTAPP-019')
     OwnersTier0        = @('ENTRA-ENTAPP-016')
@@ -462,7 +465,7 @@ catch {
 $allAppRegistrations = @()
 try {
     Write-Verbose "Fetching app registrations..."
-    $appUri = "/v1.0/applications?`$select=id,appId,displayName,signInAudience,web,spa,publicClient&`$top=999"
+    $appUri = "/v1.0/applications?`$select=id,appId,displayName,signInAudience,web,spa,publicClient,keyCredentials,passwordCredentials&`$top=999"
     $appResponse = Invoke-SafeGraphRequest -ExpectCollection -Uri $appUri
     $allAppRegistrations = @(if ($appResponse -and $appResponse['value']) { @($appResponse['value']) } else { @() })
     Write-Verbose "Fetched $($allAppRegistrations.Count) app registrations"
@@ -476,6 +479,9 @@ catch {
         EvidenceSource     = '/v1.0/applications'
         PermissionRequired = 'Application.Read.All'
     }
+    Register-EvidenceGap @gapParams
+    $gapParams['CheckId'] = $entAppChecksBy['AppRegistrationCredentials']
+    $gapParams['Status'] = @('Pass')
     Register-EvidenceGap @gapParams
 }
 
@@ -648,7 +654,7 @@ try {
         Status           = $(if ($foreignTier1.Count -eq 0) { 'Pass' } else { 'Warning' })
         CheckId          = 'ENTRA-ENTAPP-011'
         Remediation      = 'Entra admin center > Enterprise applications > review third-party apps with broad data access (Mail.ReadWrite, Files.ReadWrite.All, etc.). Scope to least-privilege or remove. Microsoft first-party apps are listed separately in the evidence.'
-        # JSON text, because the report reads the app list and a nested object does not survive the CSV.
+        # The report reads DataReaders, so a single app has to stay a list.
         Evidence         = [ordered]@{
             Findings                 = @($foreignTier1)
             Count                    = $foreignTier1.Count
@@ -960,30 +966,51 @@ catch {
 # ------------------------------------------------------------------
 try {
     Write-Verbose "Checking apps with expired credentials..."
+    # Credentials live on two objects. Secrets and certificates an administrator
+    # adds sit on the app registration; SAML signing certificates and credentials
+    # added by script sit on the enterprise app (service principal). Reading only
+    # one of them misses the other (#1314).
     $now = Get-Date
-    $expiredCredApps = @()
-
-    foreach ($sp in $regularApps) {
-        $hasExpired = $false
-        foreach ($passCred in @($sp['passwordCredentials'])) {
-            if ($passCred -and $passCred['endDateTime'] -and [datetime]$passCred['endDateTime'] -lt $now) { $hasExpired = $true; break }
-        }
-        if (-not $hasExpired) {
-            foreach ($key in @($sp['keyCredentials'])) {
-                if ($key -and $key['endDateTime'] -and [datetime]$key['endDateTime'] -lt $now) { $hasExpired = $true; break }
+    $expiredCredentials = @()
+    $msExpiredApps = @()
+    $credentialHolders = @(
+        foreach ($app in $allAppRegistrations) { @{ Object = $app; Type = 'app registration' } }
+        foreach ($sp in $regularApps) { @{ Object = $sp; Type = 'enterprise app' } }
+    )
+    foreach ($holder in $credentialHolders) {
+        $expired = @(foreach ($kind in 'passwordCredentials', 'keyCredentials') {
+            foreach ($credential in @($holder.Object[$kind])) {
+                if ($credential -and $credential['endDateTime'] -and [datetime]$credential['endDateTime'] -lt $now) { [datetime]$credential['endDateTime'] }
             }
+        })
+        if ($expired.Count -eq 0) { continue }
+        # Microsoft manages the credentials on its own apps (#1283)
+        if ($holder.Type -eq 'enterprise app' -and (Test-MicrosoftFirstPartyApp -ServicePrincipal $holder.Object)) {
+            $msExpiredApps += $holder.Object['displayName']
+            continue
         }
-        if ($hasExpired) { $expiredCredApps += $sp['displayName'] }
+        $expiredCredentials += [PSCustomObject]@{
+            App        = $holder.Object['displayName']
+            AppId      = $holder.Object['appId']
+            Object     = $holder.Type
+            Expired    = $expired.Count
+            LastExpiry = ($expired | Sort-Object | Select-Object -Last 1).ToString('yyyy-MM-dd')
+        }
     }
+    $expiredLabels = @($expiredCredentials | ForEach-Object { "$($_.App) ($($_.Object), expired $($_.LastExpiry))" })
+    $expiredCurrent = if ($expiredCredentials.Count -eq 0) { 'No apps have expired credentials' } else { "$($expiredCredentials.Count) app object(s) with expired credentials: $(Get-AppListText -App $expiredLabels)" }
+    if ($msExpiredApps.Count -gt 0) { $expiredCurrent += " | $($msExpiredApps.Count) Microsoft first-party app(s) (credentials managed by Microsoft, not counted)" }
 
     $settingParams = @{
         Category         = 'Credential Hygiene'
         Setting          = 'Apps with Expired Credentials'
-        CurrentValue     = $(if ($expiredCredApps.Count -eq 0) { 'No apps have expired credentials' } else { "$($expiredCredApps.Count) app(s): $($expiredCredApps[0..4] -join '; ')$(if ($expiredCredApps.Count -gt 5) { '...' })" })
-        RecommendedValue = 'Remove expired credentials from all app registrations'
-        Status           = $(if ($expiredCredApps.Count -eq 0) { 'Pass' } else { 'Warning' })
+        CurrentValue     = $expiredCurrent
+        RecommendedValue = 'Remove expired credentials from all app registrations and enterprise apps'
+        Status           = $(if ($expiredCredentials.Count -eq 0) { 'Pass' } else { 'Warning' })
         CheckId          = 'ENTRA-ENTAPP-013'
-        Remediation      = 'Remove expired credentials. Expired secrets/certs are attack surface -- they indicate poor credential lifecycle management. Entra admin center > App registrations > Certificates & secrets.'
+        Remediation      = 'Remove expired credentials. Expired secrets/certs are attack surface -- they indicate poor credential lifecycle management. App registration: Entra admin center > App registrations > Certificates & secrets. Enterprise app: Enterprise applications > Single sign-on > SAML certificates, or Remove-MgServicePrincipalPassword and Remove-MgServicePrincipalKey for credentials added by script.'
+        Evidence         = [PSCustomObject]@{ Findings = $expiredCredentials; Count = $expiredCredentials.Count; MicrosoftFirstParty = @($msExpiredApps) }
+        EvidenceSource   = '/v1.0/applications, /v1.0/servicePrincipals'
     }
     Add-Setting @settingParams
 }

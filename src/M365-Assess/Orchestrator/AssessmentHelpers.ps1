@@ -388,6 +388,20 @@ function Merge-CollectionIssue {
     }
 }
 
+function Get-UnevaluatedCheckId {
+    <#
+    .SYNOPSIS
+        Lists the base CheckIds whose result is Unknown, for the log and the issues log.
+    .EXAMPLE
+        Get-UnevaluatedCheckId -Results $rows
+    #>
+    [CmdletBinding()]
+    [OutputType([string[]])]
+    param([AllowEmptyCollection()][AllowNull()][object[]]$Results)
+    @($Results | Where-Object { $_ -and $_.PSObject.Properties['Status'] -and $_.Status -eq 'Unknown' } |
+        ForEach-Object { "$($_.CheckId)" -replace '\.\d+$', '' } | Where-Object { $_ } | Sort-Object -Unique)
+}
+
 function Get-PartialCollectorIssue {
     <#
     .SYNOPSIS
@@ -413,7 +427,7 @@ function Get-PartialCollectorIssue {
     )
     if ($Status -ne 'Partial' -or $HasIssue) { return }
     $unknown = @($Results | Where-Object { $_ -and $_.PSObject.Properties['Status'] -and $_.Status -eq 'Unknown' })
-    $ids = @($unknown | ForEach-Object { "$($_.CheckId)" -replace '\.\d+$', '' } | Where-Object { $_ } | Sort-Object -Unique)
+    $ids = @(Get-UnevaluatedCheckId -Results $Results)
     $description = $Message
     if (-not $description) {
         $note = $unknown | Where-Object { $_.PSObject.Properties['Limitations'] -and $_.Limitations } | Select-Object -First 1

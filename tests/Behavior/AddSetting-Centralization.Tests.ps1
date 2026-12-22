@@ -3,13 +3,8 @@ BeforeAll {
     $script:collectorRoot = Join-Path $repoRoot 'src/M365-Assess'
     $script:localWrapperPattern = '^\s*function\s+Add-Setting\b'
 
-    # Collectors that may still define a local Add-Setting, with the reason. These are
-    # NOT thin-wrapper duplicates of the shared helper, so #958's mechanical migration
-    # does not apply as-is:
-    #   Get-StrykerIncidentReadiness.ps1 - a custom wrapper with its own row shape that
-    #   does not forward to Add-SecuritySetting and lacks the evidence schema; migrating
-    #   it changes output and is tracked separately.
-    $script:wrapperExceptions = @('Get-StrykerIncidentReadiness.ps1')
+    # Collectors that may still define a local Add-Setting, with the reason. None.
+    $script:wrapperExceptions = @()
 
     $script:collectorFiles = Get-ChildItem -Path $script:collectorRoot -Recurse -Filter '*.ps1' |
         Where-Object { $_.Directory.Name -ne 'Common' }

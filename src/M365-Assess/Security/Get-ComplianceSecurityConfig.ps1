@@ -130,6 +130,7 @@ try {
         Add-Setting @settingParams
     }
     else {
+        $gap = Get-PurviewCommandGap -Command Get-DlpCompliancePolicy -Role 'View-Only DLP Compliance Management'
         $settingParams = @{
             Category         = 'Data Loss Prevention'
             Setting          = 'DLP Policies'
@@ -137,7 +138,8 @@ try {
             RecommendedValue = 'At least one DLP policy in enforcement mode'
             Status           = 'Unknown'
             CheckId          = 'COMPLIANCE-DLP-001'
-            Remediation      = 'Connect to Security & Compliance PowerShell to check DLP policies.'
+            Limitations      = $gap.Reason
+            Remediation      = $gap.Remediation
         }
         Add-Setting @settingParams
     }
@@ -293,6 +295,7 @@ try {
         Add-Setting @settingParams
     }
     else {
+        $gap = Get-PurviewCommandGap -Command Get-LabelPolicy -Role 'Sensitivity Label Reader'
         $settingParams = @{
             Category         = 'Information Protection'
             Setting          = 'Sensitivity Label Policies'
@@ -300,7 +303,8 @@ try {
             RecommendedValue = 'At least 1 published'
             Status           = 'Unknown'
             CheckId          = 'COMPLIANCE-LABELS-001'
-            Remediation      = 'Connect to Security & Compliance PowerShell to check sensitivity labels.'
+            Limitations      = $gap.Reason
+            Remediation      = $gap.Remediation
         }
         Add-Setting @settingParams
     }
@@ -335,6 +339,7 @@ try {
         Add-Setting @settingParams
     }
     else {
+        $gap = Get-PurviewCommandGap -Command Get-ProtectionAlert -Role 'View-Only Manage Alerts'
         $settingParams = @{
             Category         = 'Alert Policies'
             Setting          = 'Security Alert Policies Enabled'
@@ -342,7 +347,8 @@ try {
             RecommendedValue = 'At least 1 enabled'
             Status           = 'Unknown'
             CheckId          = 'COMPLIANCE-ALERTPOLICY-001'
-            Remediation      = 'Connect to Security & Compliance PowerShell to check alert policies.'
+            Limitations      = $gap.Reason
+            Remediation      = $gap.Remediation
         }
         Add-Setting @settingParams
     }
@@ -375,6 +381,7 @@ try {
         Add-Setting @settingParams
     }
     else {
+        $gap = Get-PurviewCommandGap -Command Get-AutoSensitivityLabelPolicy -Role 'Sensitivity Label Reader'
         $settingParams = @{
             Category         = 'Information Protection'
             Setting          = 'Auto-Sensitivity Labeling Policies'
@@ -382,7 +389,8 @@ try {
             RecommendedValue = 'At least one enforcing auto-labeling policy'
             Status           = 'Unknown'
             CheckId          = 'COMPLIANCE-LABELS-002'
-            Remediation      = 'Auto-labeling requires Azure Information Protection P2 (E5 or E5 Compliance). Connect to Security & Compliance PowerShell to verify.'
+            Limitations      = $gap.Reason
+            Remediation      = "Auto-labeling requires Azure Information Protection P2 (E5 or E5 Compliance). $($gap.Remediation)"
         }
         Add-Setting @settingParams
     }

@@ -95,6 +95,52 @@ function Get-LabelPublicationStatus {
     return 'Fail'
 }
 
+function Get-PurviewCommandGap {
+    <#
+    .SYNOPSIS
+        Says why a Purview command gave no data and what fixes it (#1291).
+    .DESCRIPTION
+        Security & Compliance PowerShell imports only the commands the signed-in
+        identity has a role for, so a missing command does not mean that no session
+        is open. Connecting again helps only when there is no session.
+    .PARAMETER Command
+        The command the check needs.
+    .PARAMETER Role
+        The Purview role that exposes the command for reading.
+    .PARAMETER ErrorMessage
+        The error, when the command was there but failed.
+    .EXAMPLE
+        Get-PurviewCommandGap -Command Get-LabelPolicy -Role 'Sensitivity Label Reader'
+    #>
+    [CmdletBinding()]
+    [OutputType([PSCustomObject])]
+    param(
+        [Parameter(Mandatory)] [string]$Command,
+        [Parameter(Mandatory)] [string]$Role,
+        [string]$ErrorMessage
+    )
+
+    if (Get-Command -Name $Command -ErrorAction SilentlyContinue) {
+        return [PSCustomObject]@{
+            Reason      = "$Command failed$(if ($ErrorMessage) { ": $ErrorMessage" })"
+            Remediation = "Review the error for $Command in the assessment log, then run the assessment again."
+        }
+    }
+    $connected = $false
+    try { $connected = @(Get-ConnectionInformation -ErrorAction Stop | Where-Object { $_.State -eq 'Connected' -and $_.IsEopSession }).Count -gt 0 }
+    catch { Write-Verbose "No Purview session information: $($_.Exception.Message)" }
+    if ($connected) {
+        return [PSCustomObject]@{
+            Reason      = "$Command is not available: Purview is connected, but the signed-in identity has no role that includes it"
+            Remediation = "Assign Global Reader in Microsoft Entra, or a Purview role group that includes $Role, to the account or app that runs the assessment. Then run it again. Connecting again without the role does not help."
+        }
+    }
+    [PSCustomObject]@{
+        Reason      = "Not connected to Security & Compliance PowerShell, so $Command did not run"
+        Remediation = 'Connect to Security & Compliance PowerShell (Connect-Service -Service Purview), then run the assessment again.'
+    }
+}
+
 function Test-DlpCopilotPolicy {
     param([Parameter(Mandatory)][AllowNull()][object]$Policy)
     if (-not $Policy) { return $false }

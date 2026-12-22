@@ -101,9 +101,6 @@ Describe 'Get-SOC2ConfidentialityControls - SPO Not Available' {
         function Get-MgContext { }
         function Get-SPOTenant { }
         function Get-Command { param($Name, $ErrorAction) }
-        function Get-DlpCompliancePolicy { }
-        function Get-LabelPolicy { }
-        function Get-RetentionCompliancePolicy { }
         function Get-OrganizationConfig { }
 
         Mock Get-MgContext {
@@ -113,10 +110,7 @@ Describe 'Get-SOC2ConfidentialityControls - SPO Not Available' {
         # SPO module not available
         Mock Get-Command { throw 'not found' } -ParameterFilter { $Name -eq 'Get-SPOTenant' }
 
-        # Other Purview commands not available
-        Mock Get-Command { throw 'not found' } -ParameterFilter { $Name -eq 'Get-DlpCompliancePolicy' }
-        Mock Get-Command { throw 'not found' } -ParameterFilter { $Name -eq 'Get-LabelPolicy' }
-        Mock Get-Command { throw 'not found' } -ParameterFilter { $Name -eq 'Get-RetentionCompliancePolicy' }
+        # The Purview commands are not defined, as when no session is open
 
         Mock Invoke-MgGraphRequest { return @{ value = @() } }
         Mock Get-OrganizationConfig { return $null }
@@ -132,5 +126,14 @@ Describe 'Get-SOC2ConfidentialityControls - SPO Not Available' {
     It 'SPO-dependent controls should be Review' {
         $c01 = $result | Where-Object { $_.ControlId -eq 'C-01' }
         $c01.Status | Should -Be 'Review'
+    }
+
+    It 'says that Purview is not connected and how to connect (#1291)' {
+        foreach ($id in 'C-03', 'C-04', 'C-06') {
+            $row = $result | Where-Object { $_.ControlId -eq $id }
+            $row.Status | Should -Be 'Review'
+            $row.CurrentValue | Should -Match '^Unable to check. Not connected'
+            $row.Remediation | Should -Match 'Connect-Service -Service Purview'
+        }
     }
 }
