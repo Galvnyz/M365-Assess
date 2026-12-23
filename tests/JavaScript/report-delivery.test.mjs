@@ -4,10 +4,10 @@ import {transformFileSync} from '@babel/core';
 import {JSDOM} from 'jsdom';
 import {fixture, candidate} from './parity/candidate.mjs';
 
-const modules = ['Model','Evidence','Explore','../06-PostureRules','Assessment','Inventory','Exposures','BriefPriorities','Briefing','Delivery','Print'].map(file =>
+const modules = ['Model','Evidence','Explore','../06-PostureRules','Assessment','Inventory','Exposures','BriefPriorities','Briefing','Delivery','Print','ClientSummary'].map(file =>
   transformFileSync('src/M365-Assess/assets/report/candidate/'+file+'.jsx').code);
-const {ReportModel,ReportDelivery,ReportExplore,technicalReport} = new Function('reportViews','appearance',
-  [...modules,'return { ReportModel,ReportDelivery,ReportExplore,technicalReport };'].join('\n'))({},{defaults:{mode:'dark',density:'comfort'}});
+const {ReportModel,ReportDelivery,ReportExplore,technicalReport,clientSummary} = new Function('reportViews','appearance',
+  [...modules,'return { ReportModel,ReportDelivery,ReportExplore,technicalReport,clientSummary };'].join('\n'))({},{defaults:{mode:'dark',density:'comfort'}});
 
 test('O02 O01 active plan and original roadmap use the same effective lanes and distinct columns', () => {
   const data = fixture();
@@ -196,7 +196,8 @@ test('O08 O12 Full says its sources are embedded and explains embedded files at 
   assert.equal(get('.private-warning'),null);
   button('Export').click();
   await wait(() => get('.delivery'));
-  assert.deepEqual([...get('.delivery').querySelectorAll('.export-tag')].map(el => el.textContent),['No company, account or finding names',
+  assert.deepEqual([...get('.delivery').querySelectorAll('.export-tag')].map(el => el.textContent),
+    ['Private · Names the company and its main risks','No company, account or finding names',
     'Private · Includes all findings and source records','Private · Includes all findings, source records and your notes']);
 });
 
@@ -210,7 +211,7 @@ test('O08 O12 Lightweight is labeled inline and explains separate files at expor
   assert.equal(get('.private-warning'),null);
   button('Export').click();
   await wait(() => get('.delivery'));
-  assert.deepEqual([...get('.delivery').querySelectorAll('.export-tag')].slice(1).map(el => el.textContent),
+  assert.deepEqual([...get('.delivery').querySelectorAll('.export-tag')].slice(2).map(el => el.textContent),
     ['Private · Includes all findings','Private · Includes all findings and your notes']);
 });
 
@@ -272,6 +273,115 @@ test('Executive summary uses valid brand colors from the page and ignores anythi
     page('#0078d4}</style><img src=x>');
     assert.equal(ReportDelivery.summary(model),plain);
   } finally { delete globalThis.getComputedStyle; delete globalThis.document; }
+});
+
+// Parse the saved text the way a browser would, so escaped values are read back as text.
+const summarize = (data,overrides) => {
+  const html = clientSummary({model:ReportModel.create(data,{overrides}),overrides},new JSDOM().window.document);
+  const {document} = new JSDOM(html).window;
+  const texts = selector => [...document.querySelectorAll(selector)].map(el => el.textContent);
+  return {html, document, texts, text:document.body.textContent};
+};
+const gap = (checkId,severity,extras = {}) => ({status:'Fail',lane:'now',severity,checkId,setting:checkId,domain:'Entra ID',
+  current:'PRIVATE-VALUE',evidence:{raw:'PRIVATE-EVIDENCE'},remediation:'Run: PRIVATE-COMMAND',...extras});
+
+test('Client summary lists the Briefing priorities in order, then the next steps', () => {
+  const {document,texts,text} = summarize({tenant:[{OrgDisplayName:'Contoso'}],assessedAt:'2026-01-15',xlsxFileName:'matrix.xlsx',findings:[
+    gap('ENTRA-CONSENT-001.1','high',{lane:'later'}), gap('CA-MFA-ALL-001.1','critical'), gap('CA-LEGACYAUTH-001.1','critical'),
+    gap('OTHER-CHECK-001.1','critical',{setting:'Single setting',impact:'Single impact.'}),
+    gap('OTHER-CHECK-002.1','low',{setting:'Manual setting',status:'Review'}),
+    ...Array.from({length:3},(_,i) => gap('GOOD-' + i,'low',{status:'Pass'})),
+  ]});
+  assert.match(text,/Contoso · Assessed 2026-01-15/);
+  assert.match(text,/This assessment ran 8 checks/);
+  assert.deepEqual(texts('.facts > div'),['Observed pass rate43%3 of 7 scored checks passed','To fix43 critical · 1 high severity','To confirm1A person has to check these']);
+  assert.deepEqual(texts('.priorities h3'),['Strengthen sign-in protection','Single setting','Manual setting']);
+  const [first,second,third] = texts('.priorities dl');
+  assert.match(first,/What we found2 checks need attention: CA-LEGACYAUTH-001\.1 and CA-MFA-ALL-001\.1\.Why it mattersGaps in sign-in.*What to doReview older sign-in methods/);
+  assert.match(second,/This check failed\.Why it mattersSingle impact\.What to doCompare the current setting/);
+  assert.match(third,/This check needs a person to confirm it\.What to doHave an administrator confirm/);
+  assert.deepEqual(texts('.steps b'),['Agree on owners and dates.','Fix what is marked Now.','Schedule the work for Later.','Check the scope.','Assess again after the changes.']);
+  assert.match(text,/Now\. 4 checks, starting with Sign-in protection\./);
+  assert.match(text,/Later\. 1 check, starting with Application permissions and consent\./);
+  assert.match(text,/compliance workbook/);
+  assert.equal(document.querySelector('img, script, a'),null);
+});
+
+test('Client summary never shows an observed value, evidence, command or markup from the data', () => {
+  const markup = '<img src=x onerror=alert(1)>';
+  const findings = ['critical','high','medium'].map((severity,i) => gap('CHECK-' + i,severity,{setting:markup + i}));
+  const indicators = [gap('IOC-SPCRED-001.1','medium',{setting:'App credentials'})];
+  const {html,document,texts,text} = summarize({tenant:[{OrgDisplayName:markup}],assessedAt:'PRIVATE-DATE',findings,indicators,
+    collection:{state:'Incomplete',collectors:[{Section:'Email',Collector:'PRIVATE-COLLECTOR',Status:'Partial',Error:'PRIVATE-ERROR'}]}});
+  assert.doesNotMatch(html,/PRIVATE-/);
+  assert.equal(document.querySelector('img'),null);
+  assert.equal(texts('.priorities h3')[0],markup + '0');
+  assert.match(text,/Assessment date unavailable/);
+  assert.match(text,/Also found: Potential signs of compromise\./);
+  assert.ok(texts('.steps b').includes('Look into the flagged activity.'));
+  assert.match(text,/Some data is missing: 1 partial \(Email\)\. A missing result is not a pass/);
+  assert.doesNotMatch(text,/compliance workbook/);
+});
+
+test('Client summary follows hidden findings, hidden timing and accepted risks, and says so', () => {
+  const data = {findings:[gap('CHECK-1','critical',{setting:'Hidden one'}),gap('CHECK-2','high',{setting:'Shown one'}),gap('CHECK-3','low',{lane:'later'})]};
+  const tenantId = '11111111-1111-1111-1111-111111111111';
+  data.tenant = [{TenantId:tenantId}];
+  data.findings.push(gap('CHECK-4','critical',{setting:'Accepted one'}));
+  data.assessmentDecisions = {schemaVersion:'1.0',tenantId,decisions:[{type:'AcceptedRisk',checkId:'CHECK-4',setting:'Accepted one',observedValue:'PRIVATE-VALUE',
+    approvedBy:'PRIVATE-APPROVER',justification:'PRIVATE-REASON',evidence:'PRIVATE-TICKET',approvedAt:'2026-01-01T00:00:00Z',expiresAt:'2099-01-01T00:00:00Z'}]};
+  const {html,texts,text} = summarize(data,{hiddenFindings:['CHECK-1'],hiddenElements:['roadmap-lane-later']});
+  assert.deepEqual(texts('.priorities h3'),['Shown one']);
+  assert.match(text,/1 check has an accepted risk or attestation and is not counted as open/);
+  assert.doesNotMatch(html,/PRIVATE-|Accepted one/);
+  assert.doesNotMatch(text,/Hidden one|for Later\. /);
+  assert.match(text,/1 check left out by the assessor\. This does not change the pass rate/);
+  assert.match(text,/Open checks not listed in the next steps: 1 for Later\./);
+});
+
+test('Client summary is honest about runs without open work, without checks and with indicators only', () => {
+  const complete = {state:'Complete',collectors:[{Section:'Identity',Collector:'Users',Status:'Complete'}]};
+  const clean = summarize({findings:[gap('CHECK-1','low',{status:'Pass'})],collection:complete});
+  assert.match(clean.text,/No open work was found in the selected scope/);
+  assert.deepEqual(clean.texts('.steps b'),['Assess again regularly.']);
+  const empty = summarize({});
+  assert.match(empty.text,/did not check configuration settings.*No priorities could be ranked/s);
+  assert.equal(empty.document.querySelector('.facts'),null);
+  const hunt = summarize({indicators:[gap('IOC-SPCRED-001.1','high',{setting:'App credentials'})]});
+  assert.match(hunt.text,/looked for signs of compromise/);
+  assert.deepEqual(hunt.texts('.priorities h3'),['Confirm potential signs of compromise']);
+  assert.match(hunt.text,/1 check flagged activity: App credentials\./);
+});
+
+test('Client summary shows an embedded logo only in a white label report', () => {
+  const logo = 'data:image/png;base64,AAAA';
+  const src = data => summarize(data).document.querySelector('img')?.src;
+  assert.equal(src({whiteLabel:true,tenantLogo:logo}),logo);
+  assert.equal(src({whiteLabel:true,tenantLogo:'data:image/png;base64,BBBB',reportLogo:logo}),logo);
+  assert.equal(src({tenantLogo:logo}),undefined);
+  assert.equal(src({whiteLabel:true,tenantLogo:'https://example.test/logo.png'}),undefined);
+});
+
+test('Client summary prints and downloads under the company name', async t => {
+  const {win,doc,get,wait} = await candidate(t);
+  const saved = [];
+  let text;
+  win.Blob = Blob;
+  win.URL.createObjectURL = blob => { text = blob.text(); return 'blob:summary'; };
+  win.HTMLAnchorElement.prototype.click = function () { saved.push(this.download); };
+  const append = doc.body.append.bind(doc.body);
+  doc.body.append = (...nodes) => {
+    append(...nodes);
+    for (const frame of nodes) if (frame.tagName === 'IFRAME') frame.contentWindow.print = () =>
+      saved.push([doc.title,frame.contentDocument.compatMode,frame.contentDocument.querySelector('h1').textContent]);
+  };
+  get('.shell-tools > .primary').click();
+  await wait(() => get('.delivery'));
+  get('[aria-label="HTML · Client summary"]').click();
+  get('[aria-label="Print / PDF · Client summary"]').click();
+  assert.match(saved[0],/^[^-].*-Client-Summary-2026-01-15\.html$/);
+  assert.deepEqual(saved[1],[saved[0].replace('.html',''),'CSS1Compat','Microsoft 365 security: priorities and next steps']);
+  assert.match(await text,/^<!doctype html>\n<html lang="en">/);
 });
 
 test('The findings PDF details open checks in order and lists the rest without framework codes', () => {

@@ -107,13 +107,16 @@ try {
     for (const [label, boxes, wanted, unwanted] of [
       ['Findings', margins, names, []],
       ['Executive summary', [facts[0], facts[1], margins[2]], [], [company]],
+      ['Client summary', margins, ['Top priorities', 'What we found', 'Next steps', 'Assess again after the changes.'], []],
     ]) {
       await page.evaluate(() => { delete window.sentToPrinter; });
       await page.getByRole('button', {name: 'Print / PDF · ' + label}).click();
       const html = await page.waitForFunction(() => window.sentToPrinter).then(handle => handle.jsonValue());
       const tab = await context.newPage();
       await tab.setContent(html);
-      const text = checkPages(label, await read(await tab.pdf(paper)), boxes);
+      const sheets = await read(await tab.pdf(paper));
+      const text = checkPages(label, sheets, boxes);
+      if (label === 'Client summary') assert.ok(sheets.length <= 2, `${label} takes ${sheets.length} pages`);
       includes(label, text, wanted);
       for (const value of unwanted) assert.ok(!text.includes(squash(value)), `${label} names the company`);
       await tab.close();

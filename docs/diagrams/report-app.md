@@ -98,6 +98,6 @@ Older `m365-*` keys are still read so that earlier choices carry over. When stor
 | Edits and the unsaved state | `Plan.jsx` |
 | Pages and addresses | `Navigation.jsx` |
 | Preferences and dialogs | `Shell.jsx` |
-| Saved copies and exports | `Delivery.jsx` |
+| Saved copies and exports | `Delivery.jsx`, `ClientSummary.jsx` |
 
 See [Report internals](../dev/REPORT-INTERNALS.md) for the build and the data schema.

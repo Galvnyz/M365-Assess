@@ -1,3 +1,9 @@
+// A white label report with brand colors carries them into its summaries.
+function brandColor(name, fallback) {
+  const page = globalThis.getComputedStyle?.(document.documentElement);
+  return /^#[0-9a-f]{6}$/.exec(page?.getPropertyValue(name).trim())?.[0] || fallback;
+}
+
 // Each delivery format has its own data boundary. In particular, the summary does
 // not clone report HTML, scripts or user-supplied strings.
 const ReportDelivery = (() => {
@@ -66,18 +72,15 @@ const ReportDelivery = (() => {
     const {counts, lanes} = totals;
     const open = BriefPriorities.breakdown(model.open);
     const coverage = ReportModel.unassessedReasons(totals).join(' · ');
-    // A white label report with brand colors carries them into its summary.
-    const page = globalThis.getComputedStyle?.(document.documentElement);
-    const brand = (name, fallback) => /^#[0-9a-f]{6}$/.exec(page?.getPropertyValue(name).trim())?.[0] || fallback;
-    const accent = brand('--brand-accent', '#08605d');
+    const accent = brandColor('--brand-accent', '#08605d');
     // Only a validated day, counts, computed rates and fixed copy. Never insert tenant or collector text.
     return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
       '<title>Security assessment summary</title><style>' +
       printMargins(model,{company:false}) + 'body{font:16px/1.5 system-ui;margin:auto;max-width:46rem;padding:clamp(1rem,4vw,3rem);color:#243b51}' +
-      'main{border-top:5px solid ' + brand('--brand-accent', '#106b68') + ';padding-top:1rem}h1,h2,b{color:#142e46}h1{font-size:2rem;line-height:1.15;margin:.5rem 0}' +
+      'main{border-top:5px solid ' + brandColor('--brand-accent', '#106b68') + ';padding-top:1rem}h1,h2,b{color:#142e46}h1{font-size:2rem;line-height:1.15;margin:.5rem 0}' +
       'h2{font-size:1.15rem;margin:1.3rem 0 .25rem}p{margin:.4rem 0}strong{display:block;font-size:1.65rem;color:' + accent + '}' +
       'small{font-size:.88rem;font-weight:400;color:#425b70}main>small{letter-spacing:.1em;font-weight:700;color:' + accent + '}' +
-      'section{margin-top:1rem;padding:1rem;background:' + brand('--brand-soft', '#edf6f5') + ';display:grid;gap:1rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr))}' +
+      'section{margin-top:1rem;padding:1rem;background:' + brandColor('--brand-soft', '#edf6f5') + ';display:grid;gap:1rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr))}' +
       'ul{list-style:none;margin:0;padding:0}li{padding:.55rem 0;border-bottom:1px solid #d5e0e4}footer{margin-top:1rem}' +
       '@media print{html{font-size:13px}body{font-size:10pt;padding:0;max-width:none}h1{font-size:20pt}h2{margin-top:.8rem}section{border-block:1px solid #98aeb7}li{break-inside:avoid}}</style></head><body><main>' +
       '<small>EXECUTIVE SUMMARY · ' + (day ? 'Assessed on <time datetime="' + day + '">' + day + '</time>' : 'Assessment date unavailable') +
@@ -181,7 +184,7 @@ const ReportDelivery = (() => {
     if (hex !== String(sha256).toLowerCase()) throw Error('Attachment mismatch');
     save(fileName,bytes,book ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' : 'application/json');
   }
-  return {boundary, save, summary, summaryName, fileName, copyDocument, roadmap, actionCsv, original, initial:{theme:({dark:'neon',light:'saas',contrast:'high-contrast'})[appearance.defaults.mode] || 'neon',
+  return {boundary, save, assessmentDay, summary, summaryName, fileName, copyDocument, roadmap, actionCsv, original, initial:{theme:({dark:'neon',light:'saas',contrast:'high-contrast'})[appearance.defaults.mode] || 'neon',
     mode:appearance.defaults.mode, density:appearance.defaults.density}};
 })();
 
@@ -227,6 +230,7 @@ function ExportPanel(props) {
     } catch { failed('Unable to assemble a safe copy. The original report is unchanged.'); }
   }
   const print = (name, fill) => { setResult(null); printDocument(name, fill, failed); };
+  const printHtml = (name, html) => print(name, doc => { doc.open(); doc.write(html); doc.close(); });
   const button = (title, format, onClick, disabled) => <button key={format} className="btn" disabled={disabled}
     aria-label={format + ' · ' + title} onClick={onClick}>
     <ShellIcon name={format === 'Print / PDF' ? 'print' : 'download'} size={15}/>{format}</button>;
@@ -250,11 +254,16 @@ function ExportPanel(props) {
     <section aria-labelledby="export-share">
       <h3 id="export-share">Share the results</h3>
       <ul>
+        <ExportRow icon="groups" title="Client summary" tag={tag('Private · Names the company and its main risks')}
+          actions={<>
+            {button('Client summary','Print / PDF',() => printHtml(ReportDelivery.fileName(model,'Client-Summary',''),clientSummary(props)))}
+            {button('Client summary','HTML',() => save(ReportDelivery.fileName(model,'Client-Summary','.html'),clientSummary(props)))}
+          </>}>
+          <p>A short document to send with the full report: the top priorities, why each one matters, what to do and the next steps.</p>
+        </ExportRow>
         <ExportRow icon="document" title="Executive summary" tag={tag('No company, account or finding names',true)}
           actions={<>
-            {button('Executive summary','Print / PDF',() => print(ReportDelivery.summaryName(model,''),doc => {
-              doc.open(); doc.write(ReportDelivery.summary(model)); doc.close();
-            }))}
+            {button('Executive summary','Print / PDF',() => printHtml(ReportDelivery.summaryName(model,''),ReportDelivery.summary(model)))}
             {button('Executive summary','HTML',() => save(ReportDelivery.summaryName(model),ReportDelivery.summary(model)))}
           </>}>
           <p>One page for leadership: pass rates, where to start and what the assessment could not see.</p>

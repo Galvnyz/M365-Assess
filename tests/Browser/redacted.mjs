@@ -78,7 +78,7 @@ async function exercise(browser, file, secrets, withheld) {
 
   await page.getByRole('button', {name: 'Export', exact: true}).click();
   const saved = {};
-  for (const name of ['HTML · Executive summary', 'HTML · Full report to share', 'Save working copy', 'CSV · Findings', 'CSV · Action plan']) {
+  for (const name of ['HTML · Client summary', 'HTML · Executive summary', 'HTML · Full report to share', 'Save working copy', 'CSV · Findings', 'CSV · Action plan']) {
     const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', {name}).click()]);
     clean('The file name of ' + name, download.suggestedFilename());
     saved[name] = path.join(tmp, 'saved ' + Object.keys(saved).length + path.extname(download.suggestedFilename()));
