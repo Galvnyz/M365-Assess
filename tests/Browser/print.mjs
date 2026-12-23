@@ -117,8 +117,47 @@ try {
       const sheets = await read(await tab.pdf(paper));
       const text = checkPages(label, sheets, boxes);
       if (label === 'Client summary') assert.ok(sheets.length <= 2, `${label} takes ${sheets.length} pages`);
+      if (label === 'Executive summary') assert.equal(sheets.length, 1, `${label} takes ${sheets.length} pages`);
       includes(label, text, wanted);
       for (const value of unwanted) assert.ok(!text.includes(squash(value)), `${label} names the company`);
+      await tab.close();
+    }
+
+    // A tenant with many problems fills all five places. The short documents keep their length.
+    const crowded = path.join(tmp, 'crowded.html');
+    const state = '<script id="report-overrides">';
+    const html = fs.readFileSync(path.join(tmp, 'Full.html'), 'utf8');
+    assert.equal(html.split(state).length, 2, 'The report has one place for its saved state');
+    const crowd = () => {
+      const {findings, collection} = REPORT_DATA;
+      for (const row of findings) {
+        if (row.status === 'Fail') Object.assign(row, {severity: 'critical', lane: 'now'});
+        if (row.status === 'Warning') row.lane = 'soon';
+      }
+      REPORT_DATA.indicators = ['Inbox rules forwarding to external domains', 'Consent grants for high-impact permissions',
+        'Mailbox forwarding to external addresses'].map((setting, i) => ({...findings[0], checkId: `IOC-SAMPLE-00${i + 1}.1`,
+        setting, status: 'Fail', severity: 'critical', domain: 'Compromise Indicators', section: 'Compromise'}));
+      collection.state = 'Incomplete';
+      for (const row of collection.collectors) row.Status = 'Partial';
+      REPORT_DATA.whiteLabel = true;
+      REPORT_DATA.reportLogo = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="240" height="80"/>');
+    };
+    fs.writeFileSync(crowded, html.replace(state, () => `<script>(${crowd})()</script>\n${state}`));
+    const busy = await open(pathToFileURL(crowded).href);
+    await busy.getByRole('button', {name: 'Export', exact: true}).click();
+    for (const [label, most, wanted] of [['Executive summary', 1, ['Potential signs of compromise']],
+      ['Client summary', 2, ['Start with the 5 priorities below.', 'Confirm potential signs of compromise', 'Look into the flagged activity.']]]) {
+      await busy.evaluate(() => { delete window.sentToPrinter; });
+      await busy.getByRole('button', {name: 'Print / PDF · ' + label}).click();
+      const tab = await context.newPage();
+      await tab.setContent(await busy.waitForFunction(() => window.sentToPrinter).then(handle => handle.jsonValue()));
+      // The sample has one exposure. Give every priority as much text as one that has two.
+      await tab.evaluate(() => {
+        for (const part of document.querySelectorAll('.priorities dd:nth-of-type(odd)')) part.append(part.lastChild.cloneNode(true));
+      });
+      const sheets = await read(await tab.pdf(paper));
+      assert.ok(sheets.length <= most, `${label} takes ${sheets.length} pages with five priorities`);
+      includes(label, sheets.map(sheet => sheet.text).join(''), wanted);
       await tab.close();
     }
 

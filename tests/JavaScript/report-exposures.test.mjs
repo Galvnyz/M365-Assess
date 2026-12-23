@@ -102,7 +102,7 @@ test('X03 · no exposure when the tenant requires MFA, uses security defaults or
 
 test('X04 · administrators: synced and unused Global Administrators are named, groups are not counted', () => {
   const item = one(exp.build(model([finding('ENTRA-PIM-001','Fail')], [users, roles])), 'administrators');
-  assert.equal(item.sentence, 'Of 3 Global Administrators, 1 is controlled by on-premises Active Directory and 1 has not signed in for 379 days.');
+  assert.equal(item.sentence, 'Of 3 Global Administrators, 1 is controlled by on-premises Active Directory and 1 has not signed in interactively for 379 days.');
   assert.match(item.chain[0].text, /3 user accounts hold Global Administrator, all permanently/);
   assert.match(item.chain[2].text, /^1 has no interactive sign-in in the 90 days/);
   // The link lists exactly the accounts counted, by their row in the user inventory.
@@ -124,7 +124,7 @@ test('X04b · never used, long unused and emergency administrators are told apar
   const held = table('04-Admin-Roles.csv', roles.headers, ['New','Vault','Quiet','Old','Ana'].map(n => ['Global Administrator', n, n.toLowerCase() + '@example.test', 'User', 'False']));
   const spare = finding('ENTRA-BREAKGLASS-001','Warning', {evidence:{raw:JSON.stringify({Accounts:[{UserPrincipalName:'Vault@example.test'}], Confidence:'High'})}});
   const item = one(exp.build(model([spare], [accounts, held])), 'administrators');
-  assert.equal(item.sentence, 'Of 5 Global Administrators, 1 has never signed in and 2 have not signed in for more than 90 days.');
+  assert.equal(item.sentence, 'Of 5 Global Administrators, 1 has never signed in and 2 have not signed in interactively for more than 90 days.');
   assert.match(item.chain[1].text, /^3 have no interactive sign-in in the 90 days before this assessment\. Of these, 1 never signed in\.$/);
   assert.deepEqual(item.chain[1].records.ordinals, [1, 3, 4]);
   assert.deepEqual(item.who.find(w => w.name === 'Vault').reasons, ['Emergency access account']);
@@ -134,7 +134,7 @@ test('X04b · never used, long unused and emergency administrators are told apar
   assert.match(one(exp.build(model([], [accounts, held])), 'administrators').sentence, /2 have never signed in/);
   // A session that renews itself is use, so "never" would be wrong.
   const renewed = table('27-User-Inventory.csv', headers, [row('New', {LastSignInDateTime:''}, '2026-01-10T00:00:00Z')]);
-  assert.match(one(exp.build(model([], [renewed, held])), 'administrators').sentence, /1 has not signed in for more than 90 days/);
+  assert.match(one(exp.build(model([], [renewed, held])), 'administrators').sentence, /1 has not signed in interactively for more than 90 days/);
 });
 
 test('X05 · legacy mail: enabled accounts excluded from the block are joined with MFA and SMTP sign-in', () => {
