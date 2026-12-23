@@ -67,7 +67,7 @@ Explore the [interactive sample report](https://galvnyz.com/tools/m365-assess/sa
 2. **Pick a priority.** Read **Top priority**, then expand a group under **Where to start** to see its checks.
 3. **Verify the evidence.** Open a finding to compare the current and recommended settings. Its **Evidence** tab shows what was observed.
 4. **Plan the fix.** In **Findings → Actions**, assign owners, record tickets and adjust the timing.
-5. **Save your work.** Choose **Export → Save working copy** to keep your plan and decisions. Use **Executive summary** for one page without the individual findings.
+5. **Save your work.** Choose **Export → Save working copy** to keep your plan and decisions. To share the results, send the **Client summary** with the full report. It has the top priorities and next steps.
 
 ### What each page is for
 

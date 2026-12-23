@@ -6,7 +6,9 @@
 
 In **Briefing**, look at **What was collected** below the pass rates. It groups each section as collected, partly collected, not collected, not licensed or not in this run. Select **View collection details** to see what is missing and why. One data source can supply several checks, so the number of affected sources can differ from the **Unassessed** check count. Both pass rates exclude unassessed checks.
 
-Choose **Export → Executive summary** for a one-page customer summary with priorities and coverage limits, as a PDF or an HTML file. It omits the company name, source records, account names and notes. The summary shows the assessment date and downloads as `Executive-Summary-YYYY-MM-DD.html`. If the date is missing or invalid, it says **Assessment date unavailable** and downloads as `Executive-Summary.html`. See [Choose the right output](REPORT-MIGRATION.md#choose-the-right-output) for the other exports.
+Choose **Export → Client summary** for a short document to send with the full report. For each top priority it says what was found, why it matters and what to do, and it ends with the next steps. It names the company, but no accounts.
+
+Choose **Export → Executive summary** for one page of totals, priority areas and coverage limits, as a PDF or an HTML file. It omits the company name, source records, account names and notes. The summary shows the assessment date and downloads as `Executive-Summary-YYYY-MM-DD.html`. If the date is missing or invalid, it says **Assessment date unavailable** and downloads as `Executive-Summary.html`. See [Choose the right output](REPORT-MIGRATION.md#choose-the-right-output) for the other exports.
 
 ## Legacy interface
 

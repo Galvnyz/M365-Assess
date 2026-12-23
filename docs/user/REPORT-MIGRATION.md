@@ -4,7 +4,7 @@
 
 New to the report? Select **How to use** in the header. It covers where to start, what each page is for and how to read the results.
 
-For a customer summary, use **Export → Executive summary**. This separate one-page PDF or HTML file includes aggregate results, recognized priority areas and coverage limits. It leaves out tenant names, individual findings, notes and source files. Review it before sharing.
+To help a customer get started, use **Export → Client summary**. This PDF or HTML file of about two pages has the top priorities and next steps. For totals without names, use **Export → Executive summary**. This separate one-page PDF or HTML file includes aggregate results, recognized priority areas and coverage limits. It leaves out tenant names, individual findings, notes and source files. Review it before sharing.
 
 The header shows **Partial assessment** and the sections that ran when a standard section was omitted. Select it to see what was left out. For Full reports, the footer shows **Source records embedded**. **Lightweight** in the title means the source files stay separate. Both modes contain sensitive assessment data. Open **Export** to see what a saved copy includes.
 
@@ -46,7 +46,7 @@ The menu has five entries: **Briefing**, **Findings**, **Tenant**, **Compliance*
 | Organization profile, identity KPIs and workload inventory | **Details → Tenant overview** | Inspect tenant, MFA, SSPR and workload details where collected. Licenses and admin roles are in **Inventory**. A Lightweight report also lists them here until you attach the original file. |
 | Appendix and collector tables | **Details → Source tables** | Locate original records and export a filtered table. |
 | Provenance and run metadata | **Details → Run details** | Inspect run details and verify selected files against the original manifest. |
-| Save, finalize, downloads and print | **Export** | Choose an executive summary, a full report to share, a working copy, or the findings as a PDF or CSV. |
+| Save, finalize, downloads and print | **Export** | Choose a client summary, an executive summary, a full report to share, a working copy, or the findings as a PDF or CSV. |
 
 ## Review Conditional Access
 
@@ -264,7 +264,8 @@ Select **Export** in the header. Each row says what the file is for and what it 
 
 | Goal | In **Export** | What to check |
 |---|---|---|
-| Present a short summary | **Executive summary** · Print / PDF or HTML | One page of totals, priority areas and coverage limits. No company, account or finding names. |
+| Tell a client what to do first | **Client summary** · Print / PDF or HTML | About two pages: the same top priorities as the **Briefing**, each with what was found, why it matters and what to do, then the next steps. Follows your timing changes and hidden findings. Names the company and the checks, but no accounts or observed values. Send it with the full report. |
+| Present totals without names | **Executive summary** · Print / PDF or HTML | One page of totals, priority areas and coverage limits. No company, account or finding names. |
 | Deliver the whole report | **Full report to share** · HTML | Keeps decisions, timing changes and hidden items. Leaves out owners, tickets, notes, account reviews, SharePoint tasks and your display settings. Hidden findings, evidence and embedded source records remain recoverable, so treat it as private. |
 | Resume work later | **Working copy** · Save working copy | Keeps everything, including notes. Open the downloaded file to continue. **Unsaved changes** shows when there is something to save. |
 | Print the findings or save a PDF | **Findings** · Print / PDF | Opens the browser's print window, where you can choose **Save as PDF**. Open checks print in full in the order to fix them, and the rest are listed in a table. **PDF options** adds full detail for every check, or framework controls. |
@@ -285,7 +286,8 @@ Exported files start with the company name and end with the assessment date, suc
 | `full-report.html` in an evidence package | The same full report, packed for an auditor with a hash manifest. With `-Redact`, addresses and IDs are replaced. |
 | `<Company>-Security-Report-<date>.html` | **Full report to share**, with your changes applied. |
 | `<Company>-Working-Copy-<date>.html` | Your own saved copy, with notes. |
-| `Executive-Summary-<date>.html` | The one-page summary. |
+| `<Company>-Client-Summary-<date>.html` | The top priorities and next steps for a client. |
+| `Executive-Summary-<date>.html` | The one-page summary without names. |
 
 In **Details → Run details**, select the original `_Assessment-Provenance.json` and the original files you want to verify. Matching hashes check file contents against the manifest. They cannot establish who authored the manifest. Expect files saved from **Export** to have different bytes. See [Evidence packages](EVIDENCE-PACKAGE.md) before preparing a separate handoff.
 

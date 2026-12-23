@@ -23,7 +23,7 @@ const guideSteps = [
   {title:'Plan the fix', link:'Open the action plan', view:'actions', needs:'explore',
     text:<>On <b>Findings</b>, open the <b>Actions</b> tab to assign owners, record tickets and adjust the timing.</>},
   {title:'Save your work',
-    text:<>Choose <b>Export</b>, then <b>Save working copy</b>. Your plan and decisions are lost when you close the report unless you save a copy. Use <b>Executive summary</b> for one page without the individual findings.</>},
+    text:<>Choose <b>Export</b>, then <b>Save working copy</b>. Your plan and decisions are lost when you close the report unless you save a copy. To share the results, send the <b>Client summary</b> with the full report. It has the top priorities and next steps.</>},
 ];
 
 // Where a page sits when it is not an entry of its own in the menu.

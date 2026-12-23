@@ -2,6 +2,12 @@
 
 All notable changes to M365 Assess are documented here. This project uses [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [Unreleased]
+
+### Added
+
+- **A short summary to send to a client.** **Export → Client summary** saves about two pages, as a PDF or an HTML file, for readers who find the full report a lot to take in. It has the same top priorities as the Briefing, each with what was found, why it matters and what to do, and ends with the next steps by timing. It follows your timing changes and hidden findings, and carries the logo and colors of a white label report. It names the company, but no accounts or observed values.
+
 ## [3.2.0] - 2026-12-23
 
 The report now connects results across collectors: who outside has access, what one account reaches, which app permissions are dangerous, and which licensed features are in use. `-Comprehensive` collects everything in one run, and white label reports can carry your own logo and colors.
