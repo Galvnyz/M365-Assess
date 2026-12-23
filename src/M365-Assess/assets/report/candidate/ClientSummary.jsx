@@ -42,8 +42,9 @@ function clientSummary({model, overrides}, doc = document.implementation.createH
     '.steps{counter-reset:s} .steps li{counter-increment:s;position:relative;padding:.3rem 0 .3rem 2.6rem} .steps li::before{content:counter(s) ".";position:absolute;left:0;font-weight:700;color:' + accent + '}',
     'footer{margin-top:1.5rem;border-top:1px solid #c6d4da;padding-top:.6rem}',
     '@media(max-width:36em){dl{grid-template-columns:1fr;gap:0} dd{margin-bottom:.4rem}}',
-    '@media print{html{font-size:9.5pt} body{line-height:1.4;padding:0;max-width:none} h2{margin-top:1.2rem;break-after:avoid} li,section{break-inside:avoid}',
-    '.facts{margin:.9rem 0;padding:.6rem 0;border-block:1px solid #98aeb7} .priorities>li{padding-block:.6rem} footer{margin-top:1rem}}',
+    // Two pages: a priority can continue on the next page, but only between its parts.
+    '@media print{html{font-size:9.5pt} body{line-height:1.35;padding:0;max-width:none} h1{font-size:1.7rem} h2{margin:.9rem 0 .35rem} h2,h3,.level{break-after:avoid} dt,dd,.steps li{break-inside:avoid}',
+    '.facts{margin:.6rem 0;padding:.45rem 0;border-block:1px solid #98aeb7} .priorities>li{padding-block:.45rem} .level{margin-bottom:.25rem} dl{row-gap:.2rem} .steps li{padding-block:.2rem} footer{margin-top:.7rem;padding-top:.4rem}}',
   ].join(''));
 
   const main = el(doc.body,'main');

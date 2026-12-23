@@ -29,7 +29,7 @@ const BriefPriorities = (() => {
     // One story: which MFA methods an attacker with a phished password can get past.
     ['CA-PHISHRES-001','methods'], ['ENTRA-AUTHMETHOD-001','methods'], ['ENTRA-AUTHMETHOD-002','methods'],
     ['ENTRA-AUTHMETHOD-003','methods'], ['ENTRA-AUTHMETHOD-004','methods'],
-    ['CA-DEVICE-001','devices'], ['ENTRA-PERUSER-001','signin'], ['SPO-AUTH-001','signin'],
+    ['CA-DEVICE-001','devices'], ['ENTRA-PERUSER-001','signin'], ['SPO-AUTH-001','signin'], ['EXO-AUTH-002','signin'],
     ['POWERBI-AUTH-002','apps'], ['POWERBI-AUTH-003','apps'],
     ['ENTRA-ADMINROLE-SEPARATION-001','admin'], ['ENTRA-SOD-001','admin'],
     ['ENTRA-SSPR-002','admin'], ['CA-SIGNIN-FREQ-001','admin'],

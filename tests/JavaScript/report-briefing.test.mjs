@@ -367,6 +367,17 @@ test('B05 B06 — shared area membership, undercoverage and curated exposures us
   assert.ok(ReportBriefing.project(model).exposure.includes(model.findings[3]));
 });
 
+// Named after its setting, "SMTP AUTH Disabled (Org-Wide)" read as if it were already off.
+test('SMTP sign-in belongs to sign-in protection instead of ranking under its own setting name', async t => {
+  const data = fixture();
+  const row = checkId => ({checkId,setting:checkId,status:'Fail',severity:'critical',lane:'now',domain:'Exchange Online'});
+  data.findings = [row('CA-MFA-ALL-001.1'),row('EXO-AUTH-002.1')];
+  data.indicators = [];
+  const {ReportModel,ReportBriefing} = await candidate(t,data);
+  const {priorities} = ReportBriefing.project(ReportModel.create(data));
+  assert.deepEqual(Array.from(priorities,group => [group.key,group.rows.length]),[['signin',2]]);
+});
+
 // Independent of source order, report mode, repeated subchecks and presentation edits.
 test('B01 — group risk across workloads and explain each tie without counting reviews as measured failures', async t => {
   const data = fixture();

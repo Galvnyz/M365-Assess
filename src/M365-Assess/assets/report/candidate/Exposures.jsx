@@ -168,7 +168,7 @@ const ReportExposures = (() => {
     const parts = [];
     if (synced.length) parts.push(plural(synced.length, 'is', 'are') + ' controlled by on-premises Active Directory');
     if (never.length) parts.push(plural(never.length, 'has', 'have') + ' never signed in');
-    if (lapsed.length) parts.push(plural(lapsed.length, 'has', 'have') + ' not signed in for ' +
+    if (lapsed.length) parts.push(plural(lapsed.length, 'has', 'have') + ' not signed in interactively for ' +
       (lapsed.length > 1 || lapsed[0][1] === Infinity ? 'more than ' + staleDays : lapsed[0][1]) + ' days');
     if (weak.length) parts.push(plural(weak.length, 'has', 'have') + ' no MFA method stronger than a text message or phone call');
     const chain = [fact(plural(admins.length, 'user account holds', 'user accounts hold') + ' Global Administrator' +

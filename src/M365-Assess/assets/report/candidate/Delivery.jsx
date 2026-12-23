@@ -82,7 +82,7 @@ const ReportDelivery = (() => {
       'small{font-size:.88rem;font-weight:400;color:#425b70}main>small{letter-spacing:.1em;font-weight:700;color:' + accent + '}' +
       'section{margin-top:1rem;padding:1rem;background:' + brandColor('--brand-soft', '#edf6f5') + ';display:grid;gap:1rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr))}' +
       'ul{list-style:none;margin:0;padding:0}li{padding:.55rem 0;border-bottom:1px solid #d5e0e4}footer{margin-top:1rem}' +
-      '@media print{html{font-size:13px}body{font-size:10pt;padding:0;max-width:none}h1{font-size:20pt}h2{margin-top:.8rem}section{border-block:1px solid #98aeb7}li{break-inside:avoid}}</style></head><body><main>' +
+      '@media print{html{font-size:12.5px}body{font-size:9.5pt;line-height:1.4;padding:0;max-width:none}main{padding-top:.6rem}h1{font-size:18pt;margin:.3rem 0}h2{margin:.7rem 0 .15rem;break-after:avoid}p{margin:.25rem 0}section{margin-top:.6rem;padding:.6rem 0;border-block:1px solid #98aeb7}li{padding:.35rem 0;break-inside:avoid}footer{margin-top:.6rem}}</style></head><body><main>' +
       '<small>EXECUTIVE SUMMARY · ' + (day ? 'Assessed on <time datetime="' + day + '">' + day + '</time>' : 'Assessment date unavailable') +
       '</small><h1>Microsoft 365 security assessment</h1>' +
       (model.data.reportExtras?.run?.quickScan ? '<p>Quick Scan · Critical and high severity only.</p>' : '') +
