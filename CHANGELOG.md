@@ -2,7 +2,9 @@
 
 All notable changes to M365 Assess are documented here. This project uses [Conventional Commits](https://www.conventionalcommits.org/).
 
-## [Unreleased]
+## [3.2.0] - 2026-12-23
+
+The report now connects results across collectors: who outside has access, what one account reaches, which app permissions are dangerous, and which licensed features are in use. `-Comprehensive` collects everything in one run, and white label reports can carry your own logo and colors.
 
 ### Added
 
