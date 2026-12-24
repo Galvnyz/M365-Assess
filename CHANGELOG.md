@@ -2,7 +2,9 @@
 
 All notable changes to M365 Assess are documented here. This project uses [Conventional Commits](https://www.conventionalcommits.org/).
 
-## [Unreleased]
+## [3.3.1] - 2026-12-24
+
+Two security fixes: the Power BI collector no longer writes a client secret to disk, and setup gives new apps only read-only Entra roles.
 
 ### Security
 

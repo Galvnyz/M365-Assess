@@ -3,7 +3,7 @@
     # Generated: 2026-03-08
 
     RootModule        = 'M365-Assess.psm1'
-    ModuleVersion     = '3.3.0'
+    ModuleVersion     = '3.3.1'
     GUID              = 'f7e3b2a1-4c5d-6e8f-9a0b-1c2d3e4f5a6b'
     Author            = 'Galvnyz'
     CompanyName       = 'Community'
@@ -314,7 +314,7 @@
             IconUri      = 'https://raw.githubusercontent.com/Galvnyz/M365-Assess/main/src/M365-Assess/assets/m365-assess-logo.png'
             LicenseUri   = 'https://github.com/Galvnyz/M365-Assess/blob/main/LICENSE'
             ProjectUri   = 'https://galvnyz.com/tools/m365-assess'
-            ReleaseNotes = 'v3.3.0 - Send a client a two-page summary of the assessment: Export > Client summary saves the top priorities and next steps as a PDF or an HTML file, without account names or observed values. Also fixes how the Briefing ranks SMTP sign-in and words administrator sign-in age, and prints the Executive summary on one page. See CHANGELOG.md.'
+            ReleaseNotes = 'v3.3.1 - Two security fixes. With -ClientSecret, the secret is no longer written to a temporary file for the Power BI collector. Grant-M365AssessConsent no longer assigns the Compliance Administrator role to new apps, so COMPLIANCE-COMMS-001 can report Unknown for them. An app that already has the role keeps it: remove it in Entra ID > Roles and administrators. See CHANGELOG.md.'
         }
     }
 }
