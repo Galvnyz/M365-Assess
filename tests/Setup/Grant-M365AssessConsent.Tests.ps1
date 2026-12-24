@@ -571,6 +571,34 @@ Describe 'Grant-M365AssessConsent - permission assignment and repair' {
         Should -Invoke Invoke-MgGraphRequest -Times 0 -Exactly -ParameterFilter { $Method -eq 'POST' -and $Body -match '17315797-102d-40b4-93e0-432062caca18' }
     }
 
+    It 'assigns only the two reader roles by default, and both Exchange role groups' {
+        $script:consentParams.Remove('LeastPrivilege')
+        $result = Grant-M365AssessConsent @consentParams -WarningVariable warnings -WarningAction SilentlyContinue 6>$null
+        $result.ComplianceRoles.Role | Should -Be @('Security Reader', 'Global Reader')
+        $result.ExoRoleGroups.RoleGroup | Should -Be @('View-Only Organization Management', 'Compliance Management')
+        $result.ConfigurationStatus | Should -Be 'Configured'
+        Should -Invoke Invoke-MgGraphRequest -Times 2 -Exactly -ParameterFilter { $Method -eq 'POST' }
+        Should -Invoke Invoke-MgGraphRequest -Times 0 -Exactly -ParameterFilter { $Method -eq 'POST' -and $Body -match '17315797-102d-40b4-93e0-432062caca18' }
+        $warnings -join ' ' | Should -Match 'Exchange Compliance Management'
+        $warnings -join ' ' | Should -Not -Match 'Compliance Administrator'
+    }
+
+    It 'reports Compliance Administrator from an earlier setup by default too' {
+        $script:consentParams.Remove('LeastPrivilege')
+        Mock Invoke-MgGraphRequest {
+            if ($Method -eq 'GET') { @{ value = @(@{ directoryScopeId = '/'; roleDefinitionId = '17315797-102d-40b4-93e0-432062caca18' }) } }
+        }
+        $result = Grant-M365AssessConsent @consentParams -WarningAction SilentlyContinue 6>$null
+        ($result.ComplianceRoles | Where-Object Role -eq 'Compliance Administrator').Status | Should -Be 'StillAssigned'
+        $result.ConfigurationStatus | Should -Be 'Configured'
+    }
+
+    It 'does not warn about write-capable access when the Exchange step is skipped' {
+        $script:consentParams.Remove('LeastPrivilege')
+        $null = Grant-M365AssessConsent @consentParams -SkipExchangeRbac -WarningVariable warnings -WarningAction SilentlyContinue 6>$null
+        $warnings | Should -BeNullOrEmpty
+    }
+
     It 'does not mention a write-capable role the app does not hold tenant-wide' {
         Mock Invoke-MgGraphRequest {
             if ($Method -eq 'GET') { @{ value = @(@{ directoryScopeId = '/administrativeUnits/one'; roleDefinitionId = '17315797-102d-40b4-93e0-432062caca18' }) } }

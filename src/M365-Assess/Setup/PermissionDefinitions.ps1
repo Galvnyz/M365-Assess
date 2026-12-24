@@ -114,12 +114,6 @@ $script:RequiredExoRoleGroups = @(
 
 $script:RequiredComplianceRoles = @(
     @{
-        DisplayName  = 'Compliance Administrator'
-        TemplateId   = '17315797-102d-40b4-93e0-432062caca18'
-        Sections     = 'Security'
-        Reason       = 'Write-capable. Omitted with -LeastPrivilege, which can limit Communication Compliance evidence.'
-    }
-    @{
         DisplayName  = 'Security Reader'
         TemplateId   = '5d6b6bb7-de71-4623-b4af-96380a352509'
         Sections     = 'Security, SOC2, Compromise'
@@ -136,7 +130,7 @@ $script:RequiredComplianceRoles = @(
 )
 
 # Directory roles that can change tenant settings. The assessment only reads, so
-# setup warns when the app holds one of these and the run did not ask for it.
+# setup does not assign these. It warns when an app from an earlier setup holds one.
 $script:WriteCapableDirectoryRoles = @(
     @{
         DisplayName  = 'Compliance Administrator'

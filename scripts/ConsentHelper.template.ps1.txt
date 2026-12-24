@@ -9,7 +9,7 @@
     ExchangeOnlineManagement (unless you skip Exchange role groups).
 
     Run -WhatIf first to preview permissions without signing in. Use
-    -LeastPrivilege to omit two write-capable compliance grants. For a repair,
+    -LeastPrivilege to omit the write-capable compliance group. For a repair,
     an administrator can supply -ClientId and -AdminUpn without the private key.
     The legacy -AppDisplayName lookup requires a unique local registration.
     For a government tenant, specify -M365Environment gcc, gcchigh or dod.

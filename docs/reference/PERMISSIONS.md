@@ -34,7 +34,7 @@ API consent alone leaves directory and Exchange role assignments unfinished. Use
 | Licensing | Graph | 2 | 2 | 0 | 0 |
 | PowerBI | — | 0 | 0 | 0 | 0 |
 | PowerPlatform | — | 0 | 0 | 0 | 0 |
-| Security | Graph, ExchangeOnline, Purview | 4 | 4 | 2 | 3 |
+| Security | Graph, ExchangeOnline, Purview | 4 | 4 | 2 | 2 |
 | SOC2 | Graph, Purview | 8 | 8 | 0 | 2 |
 | Tenant | Graph | 5 | 5 | 0 | 0 |
 | ValueOpportunity | Graph | 1 | 1 | 0 | 0 |
@@ -295,7 +295,6 @@ API consent alone leaves directory and Exchange role assignments unfinished. Use
 
 | Role | Reason |
 |---|---|
-| `Compliance Administrator` | Write-capable. Omitted with -LeastPrivilege, which can limit Communication Compliance evidence. |
 | `Global Reader` | Broad read-only access across Microsoft 365 services including Purview, covering gaps not addressed by the above roles. |
 | `Security Reader` | Read access to Microsoft Defender and security-related settings, alerts, and policies. |
 
