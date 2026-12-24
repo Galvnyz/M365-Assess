@@ -840,7 +840,8 @@ function Grant-M365AssessConsent {
     #     and EOP/Defender policies.
     #     ("View-Only Recipients" and "View-Only Configuration" are
     #      on-prem/hybrid only.)
-    #   "Compliance Management" -- EXO-side compliance config reads.
+    #   "Compliance Management" -- audit log searches. Write-capable, so
+    #     -LeastPrivilege leaves it out.
     # ==================================================================
 
     $exoResults = [System.Collections.Generic.List[PSCustomObject]]::new()

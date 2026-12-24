@@ -17,7 +17,7 @@ Grant admin consent to each resource below as well as Microsoft Graph. [Microsof
 | Office 365 Exchange Online | `Exchange.ManageAsApp` | Email, Security, Inventory, Compromise | Exchange Online PowerShell for mail, Defender policies and audit evidence. |
 | Microsoft Exchange Online Protection | `Exchange.ManageAsApp` | Security, SOC2 | Purview Security & Compliance PowerShell for DLP, labels and retention. |
 
-API consent alone leaves directory and Exchange role assignments unfinished. Use [the customer setup steps](../user/AUTHENTICATION.md#required-api-permissions) to assign the reader roles and review preflight results. `-LeastPrivilege` omits both write-capable compliance grants.
+API consent alone leaves directory and Exchange role assignments unfinished. Use [the customer setup steps](../user/AUTHENTICATION.md#required-api-permissions) to assign the reader roles and review preflight results. `-LeastPrivilege` omits the write-capable Exchange role group Compliance Management.
 
 ## Overview
 
