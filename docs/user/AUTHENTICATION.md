@@ -153,7 +153,7 @@ $result | Select-Object ConfigurationStatus, TotalFailed, SkippedSteps
 
 Use the customer tenant GUID to let setup check the Graph sign-in against that tenant. The Exchange step checks that the session matches the signed-in Graph tenant before changing membership. It requires an ExchangeOnlineManagement version that supports `Disconnect-ExchangeOnline -ModulePrefix`.
 
-The reader setup assigns **Global Reader** and **Security Reader** to the enterprise application at tenant scope and adds it to **View-Only Organization Management** in Exchange. Omitting `-LeastPrivilege` also requests write-capable compliance privileges. Reruns preserve previous access, including any older grants that setup no longer requests.
+The reader setup assigns **Global Reader** and **Security Reader** to the enterprise application at tenant scope and adds it to **View-Only Organization Management** in Exchange. Omitting `-LeastPrivilege` also requests write-capable compliance privileges. Reruns preserve previous access, including any older grants that setup no longer requests. With `-LeastPrivilege`, setup warns when the app still holds **Compliance Administrator** from an earlier run, shows it as `StillAssigned` in `ComplianceRoles`, and says where to remove it.
 
 **Check the outcome before handoff.** `Configured` means the requested grants were present or added. `Failed` lists grants that could not be resolved or assigned. `Partial` means a step or grant was skipped. Review `GraphPermissions`, `ServicePermissions`, `ComplianceRoles` and `ExoRoleGroups` for details. `-SkipGraph` skips both Exchange grants too. `-SkipComplianceRoles` also skips the two readers.
 

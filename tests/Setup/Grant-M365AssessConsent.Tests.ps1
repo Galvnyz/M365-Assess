@@ -249,7 +249,7 @@ Describe 'Grant-M365AssessConsent - assessor onboarding' {
 
     It 'drops only the write-capable grants with -LeastPrivilege' {
         $content = Get-Content "$PSScriptRoot/../../src/M365-Assess/Setup/Grant-M365AssessConsent.ps1" -Raw
-        $content | Should -Match "writeCapableComplianceRoles = @\('Compliance Administrator'\)"
+        $script:WriteCapableDirectoryRoles.DisplayName | Should -Be 'Compliance Administrator'
         $content | Should -Match "writeCapableExoRoleGroups   = @\('Compliance Management'\)"
         $content | Should -Match 'foreach \(\$roleDef in \$complianceRolesToAssign\)'
         $content | Should -Match 'foreach \(\$entry in \$exoRoleGroupsToAssign\)'
@@ -552,6 +552,31 @@ Describe 'Grant-M365AssessConsent - permission assignment and repair' {
         $result.TotalFailed | Should -Be 1
         ($result.ComplianceRoles | Where-Object Role -eq 'Security Reader').Error | Should -Match '403 forbidden'
         ($result.ComplianceRoles | Where-Object Role -eq 'Global Reader').Status | Should -Be 'Added'
+    }
+
+    It 'reports a write-capable role the app still holds, without removing it or failing setup' {
+        Mock Invoke-MgGraphRequest {
+            if ($Method -eq 'GET') { @{ value = @(@{ directoryScopeId = '/'; roleDefinitionId = '17315797-102d-40b4-93e0-432062caca18' }) } }
+        }
+        $output = Grant-M365AssessConsent @consentParams 6>&1
+        $result = $output | Where-Object { $_ -isnot [System.Management.Automation.InformationRecord] }
+        $console = ($output | Where-Object { $_ -is [System.Management.Automation.InformationRecord] }) -join "`n"
+
+        ($result.ComplianceRoles | Where-Object Role -eq 'Compliance Administrator').Status | Should -Be 'StillAssigned'
+        $result.ConfigurationStatus | Should -Be 'Configured'
+        $console | Should -Match 'Compliance Administrator is still assigned to Reader'
+        $console | Should -Match 'Roles and administrators > Compliance Administrator'
+        $console | Should -Match 'Still assigned\s+: 1'
+        Should -Invoke Invoke-MgGraphRequest -Times 0 -Exactly -ParameterFilter { $Method -notin 'GET', 'POST' }
+        Should -Invoke Invoke-MgGraphRequest -Times 0 -Exactly -ParameterFilter { $Method -eq 'POST' -and $Body -match '17315797-102d-40b4-93e0-432062caca18' }
+    }
+
+    It 'does not mention a write-capable role the app does not hold tenant-wide' {
+        Mock Invoke-MgGraphRequest {
+            if ($Method -eq 'GET') { @{ value = @(@{ directoryScopeId = '/administrativeUnits/one'; roleDefinitionId = '17315797-102d-40b4-93e0-432062caca18' }) } }
+        }
+        $result = Grant-M365AssessConsent @consentParams 6>$null
+        $result.ComplianceRoles.Role | Should -Be @('Security Reader', 'Global Reader')
     }
 
     It 'rejects a different requested tenant before application creation or grants' {

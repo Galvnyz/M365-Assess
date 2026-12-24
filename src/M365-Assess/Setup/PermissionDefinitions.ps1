@@ -135,6 +135,16 @@ $script:RequiredComplianceRoles = @(
     }
 )
 
+# Directory roles that can change tenant settings. The assessment only reads, so
+# setup warns when the app holds one of these and the run did not ask for it.
+$script:WriteCapableDirectoryRoles = @(
+    @{
+        DisplayName  = 'Compliance Administrator'
+        TemplateId   = '17315797-102d-40b4-93e0-432062caca18'
+        Reason       = 'It can change DLP, retention and sensitivity label policies. Without it, COMPLIANCE-COMMS-001 (Communication Compliance) can report Unknown.'
+    }
+)
+
 # Use the same active, tenant-wide assignments for setup and preflight.
 # An eligible assignment or one scoped to an administrative unit is insufficient.
 function Get-AssessmentTenantRoleId {

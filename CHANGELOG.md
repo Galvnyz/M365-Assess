@@ -7,6 +7,7 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 ### Security
 
 - **The client secret is no longer written to disk for the Power BI collector.** With `-ClientId` and `-ClientSecret`, the Power BI collector's child process got the secret through a temporary script file, which was deleted afterwards but stayed behind if the run was killed. A secret or output folder with a single quote in it also broke the script, and part of the secret could end up in the assessment log. The secret now goes only to the child process, which clears it before signing in. Certificate sign-in was not affected.
+- **Setup says when the app still holds a role that can change settings.** Running `Grant-M365AssessConsent -LeastPrivilege` on an app that was set up earlier left Compliance Administrator in place without a word. Setup now warns, lists the role as `StillAssigned` and says where to remove it. It still removes nothing itself.
 
 ## [3.3.0] - 2026-12-24
 

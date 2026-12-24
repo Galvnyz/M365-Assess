@@ -86,6 +86,8 @@ function Grant-M365AssessConsent {
         still assigned. In a lab run this cost one check: COMPLIANCE-COMMS-001
         (Communication Compliance) reports Unknown, because reading those policies
         needs a role that comes with Compliance Administrator.
+        Nothing is removed from an app that already has these grants. Setup warns
+        when the app still holds Compliance Administrator and how to remove it.
     .PARAMETER AdminUpn
         Administrator UPN for delegated setup. Use a Global Administrator for all steps.
         Required with -CreateNew and for EXO/compliance steps.
@@ -215,7 +217,7 @@ function Grant-M365AssessConsent {
     }
 
     # -LeastPrivilege drops the two write-capable grants.
-    $writeCapableComplianceRoles = @('Compliance Administrator')
+    $writeCapableComplianceRoles = @($script:WriteCapableDirectoryRoles.DisplayName)
     $writeCapableExoRoleGroups   = @('Compliance Management')
     $complianceRolesToAssign = @($script:RequiredComplianceRoles | Where-Object {
         -not $LeastPrivilege -or $_.DisplayName -notin $writeCapableComplianceRoles
@@ -325,6 +327,11 @@ function Grant-M365AssessConsent {
         if ($notfound -gt 0) {
             Write-Host "     Not found       : $notfound" -ForegroundColor Yellow
             $Results | Where-Object { $_.Status -eq 'NotFound' } | ForEach-Object { Write-Host "       - $($_.$ItemField)" -ForegroundColor Yellow }
+        }
+        $stillAssigned = @($Results | Where-Object { $_.Status -eq 'StillAssigned' })
+        if ($stillAssigned.Count -gt 0) {
+            Write-Host "     Still assigned  : $($stillAssigned.Count) (write-capable, not requested by this run)" -ForegroundColor Yellow
+            $stillAssigned | ForEach-Object { Write-Host "       - $($_.$ItemField)" -ForegroundColor Yellow }
         }
         Write-Host ''
     }
@@ -797,6 +804,17 @@ function Grant-M365AssessConsent {
                         $result.Error = $_.Exception.Message
                         Write-Fail "$roleName - $($result.Error)"
                     }
+                }
+            }
+
+            # Setup never removes access. An app set up earlier can still hold a
+            # role that this run left out, so say so.
+            if (-not $roleError) {
+                foreach ($role in $script:WriteCapableDirectoryRoles) {
+                    if ($role.DisplayName -in $complianceRolesToAssign.DisplayName -or $assigned -notcontains $role.TemplateId) { continue }
+                    Write-Warn "$($role.DisplayName) is still assigned to $spDisplayName, although this run did not request it. $($role.Reason)"
+                    Write-Warn "To remove it: Entra ID > Roles and administrators > $($role.DisplayName) > Assignments."
+                    $complianceResults.Add([PSCustomObject]@{ Role = $role.DisplayName; Status = 'StillAssigned'; Sections = ''; Error = $null })
                 }
             }
         }
