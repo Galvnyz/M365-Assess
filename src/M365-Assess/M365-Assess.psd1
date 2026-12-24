@@ -3,7 +3,7 @@
     # Generated: 2026-03-08
 
     RootModule        = 'M365-Assess.psm1'
-    ModuleVersion     = '3.2.0'
+    ModuleVersion     = '3.3.0'
     GUID              = 'f7e3b2a1-4c5d-6e8f-9a0b-1c2d3e4f5a6b'
     Author            = 'Galvnyz'
     CompanyName       = 'Community'
@@ -314,7 +314,7 @@
             IconUri      = 'https://raw.githubusercontent.com/Galvnyz/M365-Assess/main/src/M365-Assess/assets/m365-assess-logo.png'
             LicenseUri   = 'https://github.com/Galvnyz/M365-Assess/blob/main/LICENSE'
             ProjectUri   = 'https://galvnyz.com/tools/m365-assess'
-            ReleaseNotes = 'v3.2.0 - See who outside the organization has access and which app permissions are dangerous (Inventory > Outside access), which licensed features are in use (Tenant > Value Opportunity), and what left Microsoft 365. New exposures on the Briefing, CIS device baselines for Intune, white label reports with your own logo and brand colors, a redacted copy for outside parties, -Comprehensive, and parallel collection for app registration runs. Also makes admin, partner, SharePoint and Purview results more accurate. See CHANGELOG.md.'
+            ReleaseNotes = 'v3.3.0 - Send a client a two-page summary of the assessment: Export > Client summary saves the top priorities and next steps as a PDF or an HTML file, without account names or observed values. Also fixes how the Briefing ranks SMTP sign-in and words administrator sign-in age, and prints the Executive summary on one page. See CHANGELOG.md.'
         }
     }
 }
