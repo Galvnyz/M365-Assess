@@ -8,7 +8,7 @@
 </h1>
 
 [![CI](https://github.com/Galvnyz/M365-Assess/actions/workflows/ci.yml/badge.svg)](https://github.com/Galvnyz/M365-Assess/actions/workflows/ci.yml)
-[![PowerShell Gallery](https://img.shields.io/badge/version-3.2.0-blue?labelColor=16243a&color=2864ff)](https://www.powershellgallery.com/packages/M365-Assess)
+[![PowerShell Gallery](https://img.shields.io/badge/version-3.3.0-blue?labelColor=16243a&color=2864ff)](https://www.powershellgallery.com/packages/M365-Assess)
 [![PowerShell 7.6+](https://img.shields.io/badge/PowerShell-7.6%2B-2864ff?labelColor=16243a)](https://learn.microsoft.com/en-us/powershell/scripting/install/installing-powershell-on-windows)
 [![MIT license](https://img.shields.io/badge/license-MIT-00796e?labelColor=16243a)](LICENSE)
 

@@ -2,7 +2,9 @@
 
 All notable changes to M365 Assess are documented here. This project uses [Conventional Commits](https://www.conventionalcommits.org/).
 
-## [Unreleased]
+## [3.3.0] - 2026-12-24
+
+The report can now export a two-page summary to send to a client.
 
 ### Added
 
