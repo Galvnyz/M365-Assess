@@ -873,3 +873,99 @@ function Save-RunDecision {
         Write-Warning $message
     }
 }
+
+function New-PowerBIChildLaunch {
+    <#
+    .SYNOPSIS
+        Builds the script and environment for the Power BI child process.
+    .DESCRIPTION
+        The Power BI collector runs in its own pwsh process to avoid an MSAL
+        assembly conflict. The script is written to a temp file, so it never
+        contains a credential. A client secret is returned in Environment
+        instead: pass that to Start-Process -Environment so only the child gets
+        it. The child removes the variable before it signs in.
+
+        Values in the script are single-quote escaped, so a quote in a path or
+        name cannot break or change it.
+    .PARAMETER ConnectServicePath
+        Full path to Common/Connect-Service.ps1.
+    .PARAMETER CollectorPath
+        Full path to the Power BI collector.
+    .PARAMETER OutputCsvPath
+        CSV file the collector writes.
+    .PARAMETER IsWindowsPlatform
+        Whether this is Windows. Elsewhere browser sign-in hangs for Power BI, so
+        device code is used unless a service principal is set.
+    .PARAMETER TenantId
+        Tenant ID or domain.
+    .PARAMETER M365Environment
+        Cloud environment.
+    .PARAMETER ClientId
+        App registration client ID.
+    .PARAMETER CertificateThumbprint
+        Certificate thumbprint. Takes precedence over a client secret.
+    .PARAMETER ClientSecret
+        Client secret. Never written to the script.
+    .PARAMETER UseDeviceCode
+        Use device code sign-in.
+    .EXAMPLE
+        $launch = New-PowerBIChildLaunch -ConnectServicePath $connect -CollectorPath $collector -OutputCsvPath $csv -IsWindowsPlatform $IsWindows -ClientId $id -ClientSecret $secret
+        Set-Content -Path $file -Value $launch.ScriptText
+        Start-Process -FilePath 'pwsh' -ArgumentList '-NoProfile', '-File', $file -Environment $launch.Environment
+    #>
+    [CmdletBinding()]
+    [OutputType([hashtable])]
+    param(
+        [Parameter(Mandatory)][string]$ConnectServicePath,
+        [Parameter(Mandatory)][string]$CollectorPath,
+        [Parameter(Mandatory)][string]$OutputCsvPath,
+        [Parameter(Mandatory)][bool]$IsWindowsPlatform,
+        [string]$TenantId,
+        [string]$M365Environment,
+        [string]$ClientId,
+        [string]$CertificateThumbprint,
+        [SecureString]$ClientSecret,
+        [switch]$UseDeviceCode
+    )
+
+    $quote = { param([string]$Value) "'" + [System.Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($Value) + "'" }
+    $secretVariable = 'M365ASSESS_PBI_CLIENT_SECRET'
+    $environment = @{}
+
+    $lines = [System.Collections.Generic.List[string]]::new()
+    $lines.Add('$ErrorActionPreference = "Stop"')
+    # Call Connect-Service.ps1 directly (do NOT dot-source -- it has a
+    # Mandatory param block that would prompt for input).
+    $lines.Add('$connectParams = @{ Service = ''PowerBI'' }')
+    if ($TenantId) { $lines.Add("`$connectParams['TenantId'] = $(& $quote $TenantId)") }
+    # Thread the cloud through to the child so Connect-Service can route
+    # Power BI to the sovereign environment (gcchigh->USGovHigh, etc.).
+    # Without this the child defaults to commercial and the WAM broker
+    # uses the commercial redirect URI -> IncorrectConfiguration (#943).
+    if ($M365Environment -and $M365Environment -ne 'commercial') {
+        $lines.Add("`$connectParams['M365Environment'] = $(& $quote $M365Environment)")
+    }
+
+    $hasServicePrincipal = $ClientId -and ($CertificateThumbprint -or $ClientSecret)
+    if ($hasServicePrincipal) { $lines.Add("`$connectParams['ClientId'] = $(& $quote $ClientId)") }
+    if ($ClientId -and $CertificateThumbprint) {
+        $lines.Add("`$connectParams['CertificateThumbprint'] = $(& $quote $CertificateThumbprint)")
+    }
+    elseif ($ClientId -and $ClientSecret) {
+        $environment[$secretVariable] = [System.Net.NetworkCredential]::new('', $ClientSecret).Password
+        # Not ConvertTo-SecureString: module logging records cmdlet arguments.
+        $lines.Add("`$connectParams['ClientSecret'] = [System.Net.NetworkCredential]::new('', `$env:$secretVariable).SecurePassword")
+        $lines.Add("`$env:$secretVariable = `$null")
+    }
+
+    # On macOS/Linux, interactive browser auth hangs silently for Power BI.
+    # Force device code flow unless a service principal is configured.
+    if ($UseDeviceCode -or (-not $IsWindowsPlatform -and -not $hasServicePrincipal)) {
+        $lines.Add('$connectParams["UseDeviceCode"] = $true')
+    }
+    $lines.Add("try { & $(& $quote $ConnectServicePath) @connectParams } catch { Write-Error `$_; exit 1 }")
+    $cloud = if ($M365Environment) { $M365Environment } else { 'commercial' }
+    $lines.Add("& $(& $quote $CollectorPath) -OutputPath $(& $quote $OutputCsvPath) -M365Environment $(& $quote $cloud)")
+
+    return @{ ScriptText = $lines -join "`n"; Environment = $environment }
+}

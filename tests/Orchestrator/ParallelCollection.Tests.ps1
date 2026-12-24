@@ -153,6 +153,26 @@ Export-SecurityConfigReport -Settings $ctx.Settings -ServiceLabel 'x'
         Test-Path $state.QueuePath | Should -BeFalse
     }
 
+    It 'gives a worker the client secret through standard input only' {
+        Set-Content -Path "$script:root/Fake/Get-Seen.ps1" -Value '[PSCustomObject]@{ CommandLine = [Environment]::CommandLine; Variables = (Get-ChildItem Env: | Out-String -Width 4096) }'
+        $state = Start-Test -Job @(@{ Name = 'seen'; Script = 'Get-Seen.ps1'; Parameters = @{} })
+        try {
+            Wait-Claim $state 'seen'
+            $seen = (Receive-ParallelCollectorOutput -State $state -Name 'seen' -Label 'Seen' -Parameter @{}).Rows[0]
+            $seen.CommandLine | Should -Match 'Invoke-CollectorWorker'
+            $seen.CommandLine | Should -Not -Match 'p@ss'
+            $seen.Variables | Should -Not -Match 'p@ss'
+            $files = @(Get-ChildItem -LiteralPath $state.QueuePath -File)
+            $files.Count | Should -BeGreaterThan 0
+            $files | Get-Content -Raw | Should -Not -Match 'p@ss'
+        }
+        finally { $null = Stop-ParallelCollection -State $state -GraceSeconds 20 }
+    }
+
+    It 'does not hand the client secret to a cmdlet, because module logging records arguments' {
+        Get-Content -LiteralPath "$script:src/Common/Invoke-CollectorWorker.ps1" -Raw | Should -Not -Match 'ConvertTo-SecureString'
+    }
+
     It 'gives work back to the caller when the worker dies or never signs in' {
         Mock Write-AssessmentLog { }
         $state = Start-Test -Job @(@{ Name = 'crash'; Script = 'Get-Crash.ps1'; Parameters = @{} })

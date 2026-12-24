@@ -1805,62 +1805,48 @@ foreach ($sectionName in $Section) {
                 Write-Host "    Running in isolated process (assembly compatibility)..." -ForegroundColor Gray
                 Write-AssessmentLog -Level INFO -Message "Running $($collector.Label) in child process to avoid MSAL assembly conflict" -Section $sectionName -Collector $collector.Label
                 $childCsvPath = $csvPath
-                # Build a self-contained script that connects + runs the collector
-                $scriptLines = [System.Collections.Generic.List[string]]::new()
-                $scriptLines.Add('$ErrorActionPreference = "Stop"')
-                # Call Connect-Service.ps1 directly (do NOT dot-source -- it has a
-                # Mandatory param block that would prompt for input).
-                $scriptLines.Add("`$connectParams = @{ Service = 'PowerBI' }")
-                if ($TenantId)              { $scriptLines.Add("`$connectParams['TenantId'] = '$TenantId'") }
-                # Thread the cloud through to the child so Connect-Service can route
-                # Power BI to the sovereign environment (gcchigh->USGovHigh, etc.).
-                # Without this the child defaults to commercial and the WAM broker
-                # uses the commercial redirect URI -> IncorrectConfiguration (#943).
-                if ($M365Environment -and $M365Environment -ne 'commercial') {
-                    $scriptLines.Add("`$connectParams['M365Environment'] = '$M365Environment'")
+                # Build a self-contained script that connects + runs the collector.
+                # It is written to a temp file, so it must never hold a credential.
+                $childLaunchParams = @{
+                    ConnectServicePath    = $connectServicePath
+                    CollectorPath         = $scriptPath
+                    OutputCsvPath         = $childCsvPath
+                    IsWindowsPlatform     = $IsWindows
+                    TenantId              = $TenantId
+                    M365Environment       = $M365Environment
+                    ClientId              = $ClientId
+                    CertificateThumbprint = $CertificateThumbprint
+                    UseDeviceCode         = $UseDeviceCode
                 }
-                if ($ClientId -and $CertificateThumbprint) {
-                    $scriptLines.Add("`$connectParams['ClientId'] = '$ClientId'")
-                    $scriptLines.Add("`$connectParams['CertificateThumbprint'] = '$CertificateThumbprint'")
-                }
-                elseif ($ClientId -and $ClientSecret) {
-                    # Convert SecureString to plain text for child process serialization
-                    $plainSecret = [System.Net.NetworkCredential]::new('', $ClientSecret).Password
-                    $scriptLines.Add("`$connectParams['ClientId'] = '$ClientId'")
-                    $scriptLines.Add("`$connectParams['ClientSecret'] = (ConvertTo-SecureString '$plainSecret' -AsPlainText -Force)")
-                }
-                # On macOS/Linux, interactive browser auth hangs silently for Power BI.
-                # Force device code flow unless a service principal is configured.
-                if ($UseDeviceCode) {
-                    $scriptLines.Add('$connectParams["UseDeviceCode"] = $true')
-                }
-                elseif (-not $IsWindows -and -not ($ClientId -and ($CertificateThumbprint -or $ClientSecret))) {
-                    $scriptLines.Add('$connectParams["UseDeviceCode"] = $true')
+                if ($ClientSecret) { $childLaunchParams.ClientSecret = $ClientSecret }
+                $childLaunch = New-PowerBIChildLaunch @childLaunchParams
+                if (-not $UseDeviceCode -and -not $IsWindows -and -not ($ClientId -and ($CertificateThumbprint -or $ClientSecret))) {
                     Write-Host "    Using device code auth (interactive browser not supported on this platform)" -ForegroundColor Yellow
                 }
-                $scriptLines.Add("try { & '$connectServicePath' @connectParams } catch { Write-Error `$_; exit 1 }")
-                $childCloud = if ($M365Environment) { $M365Environment } else { 'commercial' }
-                $scriptLines.Add("& '$scriptPath' -OutputPath '$childCsvPath' -M365Environment '$childCloud'")
 
                 $childScriptFile = Join-Path -Path ([System.IO.Path]::GetTempPath()) -ChildPath "m365assess_pbi_$([System.IO.Path]::GetRandomFileName()).ps1"
                 $childOutputFile = [System.IO.Path]::ChangeExtension($childScriptFile, '.log')
                 $childErrFile    = [System.IO.Path]::ChangeExtension($childScriptFile, '.err')
-                Set-Content -Path $childScriptFile -Value ($scriptLines -join "`n") -Encoding UTF8
+                Set-Content -Path $childScriptFile -Value $childLaunch.ScriptText -Encoding UTF8
                 $childTimeoutSec = if ($UseDeviceCode -or (-not $IsWindows -and -not ($ClientId -and ($CertificateThumbprint -or $ClientSecret)))) { 120 } else { 90 }
                 $childNeedsConsole = $UseDeviceCode -or (-not $IsWindows -and -not ($ClientId -and ($CertificateThumbprint -or $ClientSecret)))
+                $childStartParams = @{
+                    FilePath     = 'pwsh'
+                    ArgumentList = '-NoProfile', '-File', $childScriptFile
+                    Environment  = $childLaunch.Environment
+                    NoNewWindow  = $true
+                    PassThru     = $true
+                }
                 try {
                     if ($childNeedsConsole) {
                         # Device code auth: don't redirect output so the user sees the
                         # login prompt. Use a background job with timeout instead.
-                        $childProc = Start-Process -FilePath 'pwsh' -ArgumentList '-NoProfile', '-File', $childScriptFile `
-                            -NoNewWindow -PassThru
+                        $childProc = Start-Process @childStartParams
                     }
                     else {
                         # Service principal / Windows interactive: redirect output for
                         # clean console and capture errors.
-                        $childProc = Start-Process -FilePath 'pwsh' -ArgumentList '-NoProfile', '-File', $childScriptFile `
-                            -RedirectStandardOutput $childOutputFile -RedirectStandardError $childErrFile `
-                            -NoNewWindow -PassThru
+                        $childProc = Start-Process @childStartParams -RedirectStandardOutput $childOutputFile -RedirectStandardError $childErrFile
                     }
 
                     $exited = $childProc.WaitForExit($childTimeoutSec * 1000)

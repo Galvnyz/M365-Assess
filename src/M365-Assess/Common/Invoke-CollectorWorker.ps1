@@ -43,7 +43,7 @@ try {
     $connection = @{}
     foreach ($name in $work.Connection.Keys) {
         $value = $work.Connection[$name]
-        $connection[$name] = if ($value -is [System.Collections.IDictionary]) { ConvertTo-SecureString -String $value.Secret -AsPlainText -Force } else { $value }
+        $connection[$name] = if ($value -is [System.Collections.IDictionary]) { [System.Net.NetworkCredential]::new('', $value.Secret).SecurePassword } else { $value }
     }
     $connectService = Join-Path -Path $projectRoot -ChildPath 'Common/Connect-Service.ps1'
     $null = & $connectService -Service Graph @connection 3>&1
