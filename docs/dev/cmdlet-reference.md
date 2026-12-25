@@ -632,8 +632,8 @@ Creates and configures an Entra ID app registration with all permissions require
 Provisions a read-only service principal for `Invoke-M365Assessment` with:
 
 - 22 Microsoft Graph API application permissions (all `.Read.All`)
-- 3 Entra ID directory roles (Security Reader, Compliance Admin, Global Reader)
-- 2 Exchange Online RBAC role groups (View-Only Org Management, Compliance Management)
+- 2 read-only Entra ID directory roles (Security Reader, Global Reader)
+- 2 Exchange Online RBAC role groups (View-Only Org Management, and Compliance Management unless `-LeastPrivilege` is used)
 
 Supports creating a new app registration from scratch (`-CreateNew`) or configuring an existing one. Saves credentials to `.m365assess.json` for automatic detection by the assessment. Requires Global Administrator or Application Administrator rights.
 

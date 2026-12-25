@@ -114,12 +114,6 @@ $script:RequiredExoRoleGroups = @(
 
 $script:RequiredComplianceRoles = @(
     @{
-        DisplayName  = 'Compliance Administrator'
-        TemplateId   = '17315797-102d-40b4-93e0-432062caca18'
-        Sections     = 'Security'
-        Reason       = 'Write-capable. Omitted with -LeastPrivilege, which can limit Communication Compliance evidence.'
-    }
-    @{
         DisplayName  = 'Security Reader'
         TemplateId   = '5d6b6bb7-de71-4623-b4af-96380a352509'
         Sections     = 'Security, SOC2, Compromise'
@@ -132,6 +126,16 @@ $script:RequiredComplianceRoles = @(
         Sections     = 'Email, Security, Collaboration, Inventory, SOC2, Compromise'
         AlsoSatisfiedBy = @('62e90394-69f5-4237-9190-012177145e10') # Global Admin
         Reason       = 'Broad read-only access across Microsoft 365 services including Purview, covering gaps not addressed by the above roles.'
+    }
+)
+
+# Directory roles that can change tenant settings. The assessment only reads, so
+# setup does not assign these. It warns when an app from an earlier setup holds one.
+$script:WriteCapableDirectoryRoles = @(
+    @{
+        DisplayName  = 'Compliance Administrator'
+        TemplateId   = '17315797-102d-40b4-93e0-432062caca18'
+        Reason       = 'It can change DLP, retention and sensitivity label policies. Without it, COMPLIANCE-COMMS-001 (Communication Compliance) can report Unknown.'
     }
 )
 

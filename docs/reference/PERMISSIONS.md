@@ -17,7 +17,7 @@ Grant admin consent to each resource below as well as Microsoft Graph. [Microsof
 | Office 365 Exchange Online | `Exchange.ManageAsApp` | Email, Security, Inventory, Compromise | Exchange Online PowerShell for mail, Defender policies and audit evidence. |
 | Microsoft Exchange Online Protection | `Exchange.ManageAsApp` | Security, SOC2 | Purview Security & Compliance PowerShell for DLP, labels and retention. |
 
-API consent alone leaves directory and Exchange role assignments unfinished. Use [the customer setup steps](../user/AUTHENTICATION.md#required-api-permissions) to assign the reader roles and review preflight results. `-LeastPrivilege` omits both write-capable compliance grants.
+API consent alone leaves directory and Exchange role assignments unfinished. Use [the customer setup steps](../user/AUTHENTICATION.md#required-api-permissions) to assign the reader roles and review preflight results. `-LeastPrivilege` omits the write-capable Exchange role group Compliance Management.
 
 ## Overview
 
@@ -34,7 +34,7 @@ API consent alone leaves directory and Exchange role assignments unfinished. Use
 | Licensing | Graph | 2 | 2 | 0 | 0 |
 | PowerBI | — | 0 | 0 | 0 | 0 |
 | PowerPlatform | — | 0 | 0 | 0 | 0 |
-| Security | Graph, ExchangeOnline, Purview | 4 | 4 | 2 | 3 |
+| Security | Graph, ExchangeOnline, Purview | 4 | 4 | 2 | 2 |
 | SOC2 | Graph, Purview | 8 | 8 | 0 | 2 |
 | Tenant | Graph | 5 | 5 | 0 | 0 |
 | ValueOpportunity | Graph | 1 | 1 | 0 | 0 |
@@ -295,7 +295,6 @@ API consent alone leaves directory and Exchange role assignments unfinished. Use
 
 | Role | Reason |
 |---|---|
-| `Compliance Administrator` | Write-capable. Omitted with -LeastPrivilege, which can limit Communication Compliance evidence. |
 | `Global Reader` | Broad read-only access across Microsoft 365 services including Purview, covering gaps not addressed by the above roles. |
 | `Security Reader` | Read access to Microsoft Defender and security-related settings, alerts, and policies. |
 

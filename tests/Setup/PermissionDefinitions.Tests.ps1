@@ -77,8 +77,13 @@ Describe 'PermissionDefinitions.ps1' {
     }
 
     Context 'Compliance roles' {
-        It 'should list Compliance Administrator role' {
-            $script:defsContent | Should -Match 'Compliance Administrator'
+        It 'should request only read-only directory roles' {
+            $script:RequiredComplianceRoles.DisplayName | Sort-Object | Should -Be @('Global Reader', 'Security Reader')
+        }
+
+        It 'should not request any role listed as write-capable' {
+            $script:WriteCapableDirectoryRoles.TemplateId | Should -Contain '17315797-102d-40b4-93e0-432062caca18'
+            $script:RequiredComplianceRoles.TemplateId | Where-Object { $_ -in $script:WriteCapableDirectoryRoles.TemplateId } | Should -BeNullOrEmpty
         }
 
         It 'should list Security Reader role' {

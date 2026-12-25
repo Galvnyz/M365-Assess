@@ -132,7 +132,7 @@ foreach ($permission in $script:RequiredServicePermissions) {
     [void]$sb.AppendLine("| $($permission.Resource) | ``$($permission.Name)`` | $($permission.Sections) | $($permission.Reason) |")
 }
 [void]$sb.AppendLine()
-[void]$sb.AppendLine('API consent alone leaves directory and Exchange role assignments unfinished. Use [the customer setup steps](../user/AUTHENTICATION.md#required-api-permissions) to assign the reader roles and review preflight results. `-LeastPrivilege` omits both write-capable compliance grants.')
+[void]$sb.AppendLine('API consent alone leaves directory and Exchange role assignments unfinished. Use [the customer setup steps](../user/AUTHENTICATION.md#required-api-permissions) to assign the reader roles and review preflight results. `-LeastPrivilege` omits the write-capable Exchange role group Compliance Management.')
 [void]$sb.AppendLine()
 [void]$sb.AppendLine('## Overview')
 [void]$sb.AppendLine()

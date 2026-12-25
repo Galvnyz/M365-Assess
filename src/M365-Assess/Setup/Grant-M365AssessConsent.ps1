@@ -20,9 +20,10 @@ function Grant-M365AssessConsent {
         both Office 365 Exchange Online and Microsoft Exchange Online Protection,
         Entra directory roles and Exchange Online role group membership.
 
-        Use -LeastPrivilege for customer assessments. The default also assigns
-        two write-capable roles, Compliance Administrator and Compliance Management.
-        The assessment itself only reads configuration.
+        The Entra roles are read-only: Security Reader and Global Reader. Use
+        -LeastPrivilege for customer assessments. The default also adds the app
+        to the write-capable Exchange role group Compliance Management, for the
+        audit log searches. The assessment itself only reads configuration.
 
         Use -AdminUpn for delegated setup. A Global Administrator can complete
         every step. Application Administrator alone cannot grant Microsoft Graph
@@ -80,12 +81,17 @@ function Grant-M365AssessConsent {
         certificate or secret is involved on this side. Requires -AdminUpn.
         Remove access later by deleting the enterprise application.
     .PARAMETER LeastPrivilege
-        Skips the two write-capable grants: the Compliance Administrator
-        directory role and the Exchange "Compliance Management" role group.
+        Skips the write-capable Exchange role group Compliance Management.
         Global Reader, Security Reader and View-Only Organization Management are
-        still assigned. In a lab run this cost one check: COMPLIANCE-COMMS-001
-        (Communication Compliance) reports Unknown, because reading those policies
-        needs a role that comes with Compliance Administrator.
+        still assigned. Without the group, the app cannot search the audit log:
+        IOC-AUDITOFF-001 reports Unknown, Outside activity shows only mail, and
+        the SOC 2 evidence has no sharing (E-05) or DLP (E-07) events.
+
+        With or without this switch, setup no longer assigns Compliance
+        Administrator. Without that role COMPLIANCE-COMMS-001 (Communication
+        Compliance) can report Unknown. Assign the role yourself in Entra ID if
+        you need that check. Setup removes nothing from an app that already has
+        the role, but warns and says where to remove it.
     .PARAMETER AdminUpn
         Administrator UPN for delegated setup. Use a Global Administrator for all steps.
         Required with -CreateNew and for EXO/compliance steps.
@@ -214,12 +220,9 @@ function Grant-M365AssessConsent {
         "Microsoft 365 security assessment access, created $((Get-Date).ToString('yyyy-MM-dd')) with M365-Assess. To remove all access, delete this app registration."
     }
 
-    # -LeastPrivilege drops the two write-capable grants.
-    $writeCapableComplianceRoles = @('Compliance Administrator')
+    # -LeastPrivilege drops the write-capable Exchange role group.
     $writeCapableExoRoleGroups   = @('Compliance Management')
-    $complianceRolesToAssign = @($script:RequiredComplianceRoles | Where-Object {
-        -not $LeastPrivilege -or $_.DisplayName -notin $writeCapableComplianceRoles
-    })
+    $complianceRolesToAssign = @($script:RequiredComplianceRoles)
     $exoRoleGroupsToAssign = @($script:RequiredExoRoleGroups | Where-Object {
         -not $LeastPrivilege -or $_.RoleGroup -notin $writeCapableExoRoleGroups
     })
@@ -228,8 +231,8 @@ function Grant-M365AssessConsent {
     # (app registration, API permissions, admin consent, role memberships).
     # ConfirmImpact='High' triggers a confirmation prompt at default
     # $ConfirmPreference; -Force bypasses for scripted use.
-    if (-not $LeastPrivilege -and (-not $SkipComplianceRoles -or -not $SkipExchangeRbac)) {
-        Write-Warning 'Full setup includes write-capable compliance access. Use -LeastPrivilege to omit Compliance Administrator and Exchange Compliance Management.'
+    if (-not $LeastPrivilege -and -not $SkipExchangeRbac) {
+        Write-Warning 'Full setup includes the write-capable Exchange Compliance Management role group, for the audit log searches. Use -LeastPrivilege to omit it.'
     }
     if ($Force -and -not $PSBoundParameters.ContainsKey('Confirm')) { $ConfirmPreference = 'None' }
     if (-not $Force -and -not $WhatIfPreference) {
@@ -326,6 +329,11 @@ function Grant-M365AssessConsent {
             Write-Host "     Not found       : $notfound" -ForegroundColor Yellow
             $Results | Where-Object { $_.Status -eq 'NotFound' } | ForEach-Object { Write-Host "       - $($_.$ItemField)" -ForegroundColor Yellow }
         }
+        $stillAssigned = @($Results | Where-Object { $_.Status -eq 'StillAssigned' })
+        if ($stillAssigned.Count -gt 0) {
+            Write-Host "     Still assigned  : $($stillAssigned.Count) (write-capable, not requested by this run)" -ForegroundColor Yellow
+            $stillAssigned | ForEach-Object { Write-Host "       - $($_.$ItemField)" -ForegroundColor Yellow }
+        }
         Write-Host ''
     }
 
@@ -358,7 +366,7 @@ function Grant-M365AssessConsent {
         Write-Host ''
     }
     if ($LeastPrivilege) {
-        Write-Host '  Least-privilege mode: skipping Compliance Administrator and the Exchange Compliance Management role group.' -ForegroundColor White
+        Write-Host '  Least-privilege mode: skipping the Exchange Compliance Management role group.' -ForegroundColor White
         Write-Host ''
     }
 
@@ -799,6 +807,17 @@ function Grant-M365AssessConsent {
                     }
                 }
             }
+
+            # Setup never removes access. An app set up earlier can still hold a
+            # role that this run left out, so say so.
+            if (-not $roleError) {
+                foreach ($role in $script:WriteCapableDirectoryRoles) {
+                    if ($role.DisplayName -in $complianceRolesToAssign.DisplayName -or $assigned -notcontains $role.TemplateId) { continue }
+                    Write-Warn "$($role.DisplayName) is still assigned to $spDisplayName, although this run did not request it. $($role.Reason)"
+                    Write-Warn "To remove it: Entra ID > Roles and administrators > $($role.DisplayName) > Assignments."
+                    $complianceResults.Add([PSCustomObject]@{ Role = $role.DisplayName; Status = 'StillAssigned'; Sections = ''; Error = $null })
+                }
+            }
         }
     }
     finally {
@@ -821,7 +840,8 @@ function Grant-M365AssessConsent {
     #     and EOP/Defender policies.
     #     ("View-Only Recipients" and "View-Only Configuration" are
     #      on-prem/hybrid only.)
-    #   "Compliance Management" -- EXO-side compliance config reads.
+    #   "Compliance Management" -- audit log searches. Write-capable, so
+    #     -LeastPrivilege leaves it out.
     # ==================================================================
 
     $exoResults = [System.Collections.Generic.List[PSCustomObject]]::new()
