@@ -2,14 +2,14 @@
 
 All notable changes to M365 Assess are documented here. This project uses [Conventional Commits](https://www.conventionalcommits.org/).
 
-## [3.3.1] - 2026-12-24
+## [3.3.1] - 2026-12-25
 
 Two security fixes: the Power BI collector no longer writes a client secret to disk, and setup gives new apps only read-only Entra roles.
 
 ### Security
 
 - **The client secret is no longer written to disk for the Power BI collector.** With `-ClientId` and `-ClientSecret`, the Power BI collector's child process got the secret through a temporary script file. A run deleted that file when it finished, but it stayed behind if the run was killed. A secret or output folder with a single quote in it also broke the script, and part of the secret could end up in the assessment log. The secret now goes only to the child process, which clears it before signing in. Certificate sign-in was not affected.
-- **Setup no longer assigns Compliance Administrator.** `Grant-M365AssessConsent` gave the assessment app this role unless `-LeastPrivilege` was used, although it can change DLP, retention and sensitivity label policies and the assessment only reads. Setup now assigns only Security Reader and Global Reader. New apps can report `COMPLIANCE-COMMS-001` (Communication Compliance) as Unknown; assign the role yourself if you need that check. The Exchange role group Compliance Management is still added unless `-LeastPrivilege` is used.
+- **Setup no longer assigns Compliance Administrator.** `Grant-M365AssessConsent` gave the assessment app this role unless `-LeastPrivilege` was used, although it can change DLP, retention and sensitivity label policies and the assessment only reads. Setup now assigns only Security Reader and Global Reader. New apps can report `COMPLIANCE-COMMS-001` (Communication Compliance) as Unknown; assign the role yourself if you need that check. In our lab test, a newly set up app also got Unknown for `BACKUP-ENABLED-001` (Microsoft 365 Backup), and the cause isn't confirmed. The Exchange role group Compliance Management is still added unless `-LeastPrivilege` is used.
 - **Setup says when the app still holds that role.** An app set up earlier keeps Compliance Administrator, so its results do not change. To remove it, open **Entra ID > Roles and administrators > Compliance Administrator > Assignments**. Rerunning setup for the app warns, lists the role as `StillAssigned` and shows that path. It removes nothing itself.
 
 ## [3.3.0] - 2026-12-24
