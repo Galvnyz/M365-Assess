@@ -496,6 +496,9 @@ Describe 'Changes that come from the tool or the calendar (#1459, #1460)' {
             @{ Name = 'a new day count'; Id = 'ENTRA-ADMIN-009.1'; Before = 'Ana (last sign-in 540 days ago)'; After = 'Ana (last sign-in 545 days ago)' }
             @{ Name = 'a new Secure Score'; Id = 'DEFENDER-SECUREMON-001.1'; Before = 'Score: 50/100 (50%), Last updated: 2026-12-01 (0 days ago)'; After = 'Score: 52/100 (52%), Last updated: 2026-12-06 (1 days ago)' }
             @{ Name = 'a new Secure Score date'; Id = 'DEFENDER-VULNSCAN-001.1'; Before = 'Secure Score date: 12/01/2026 00:00:00, MDE active: True'; After = 'Secure Score date: 12/06/2026 00:00:00, MDE active: True' }
+            @{ Name = 'more audit records'; Id = 'IOC-AUDITOFF-001.1'; Before = 'No indicators (examined 12 of 12 audit records, the last 30 days)'; After = 'No indicators (examined 15 of 15 audit records, the last 30 days)' }
+            @{ Name = 'the same names in another order'; Id = 'ENTRA-CLOUDADMIN-002.1'; Before = '3 GA with productivity license: Cid, Ana, Ben'; After = '3 GA with productivity license: Ana, Ben, Cid' }
+            @{ Name = 'the same groups in another order'; Id = 'DNS-SPF-001.1'; Before = '1/3 domains | fail: b.com, a.com | warning: d.com, c.com'; After = '1/3 domains | warning: c.com, d.com | fail: a.com, b.com' }
             @{ Name = 'a new Secure Score day'; Id = 'DEFENDER-CFGDETECT-001.1'; Before = 'The Secure Score of 2026-12-01 has no device checks'; After = 'The Secure Score of 2026-12-06 has no device checks' }
         ) {
             $context = @{}
@@ -506,6 +509,15 @@ Describe 'Changes that come from the tool or the calendar (#1459, #1460)' {
 
         It 'still reports another account next to the day count' {
             $drift = @(Get-AssessmentDrift -Previous (New-Row 'ENTRA-ADMIN-009.1' 'Fail' 'Ana (540 days ago)') -Current (New-Row 'ENTRA-ADMIN-009.1' 'Fail' 'Ben (545 days ago)'))
+            $drift[0].ChangeType | Should -Be 'Modified'
+        }
+
+        It 'reports <Name>' -ForEach @(
+            @{ Name = 'a name that moved to another group'; Before = 'Admins: Ana, Ben; Readers: Cid, Dan'; After = 'Admins: Ana, Dan; Readers: Cid, Ben' }
+            @{ Name = 'two settings that swapped values'; Before = 'Legacy: On, Modern: Off'; After = 'Legacy: Off, Modern: On' }
+            @{ Name = 'mailboxes that could not be read'; Before = 'None (examined 95 of 95 mailboxes)'; After = 'None (examined 90 of 95 mailboxes)' }
+        ) {
+            $drift = @(Get-AssessmentDrift -Previous (New-Row 'ENTRA-ADMIN-001.1' 'Fail' $Before) -Current (New-Row 'ENTRA-ADMIN-001.1' 'Fail' $After))
             $drift[0].ChangeType | Should -Be 'Modified'
         }
 

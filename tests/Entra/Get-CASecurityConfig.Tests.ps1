@@ -1165,6 +1165,28 @@ Describe 'Get-CASecurityConfig - policy scope (#1050)' {
         (Invoke-CaWithPolicies -Policies @($policy) | Where-Object { $_.Setting -eq 'Sign-in Frequency for Intune Enrollment' }).Status | Should -Be $Expected
     }
 
+    It 'gives <Expected> for <Setting> with <Case>' -ForEach @(
+        foreach ($setting in 'Sign-in Frequency for Intune Enrollment', 'Sign-in Frequency for All Users') {
+            @{ Setting = $setting; Case = 'a policy for every sign-in'; Change = {}; Expected = 'Pass'; Text = '^Yes \(1 policy: every time\)$' }
+            @{ Setting = $setting; Case = 'a policy for risky sign-ins only'; Change = { $policy.conditions.signInRiskLevels = @('high', 'medium', 'low') }; Expected = 'Fail'; Text = 'Not counted: every time \(requires specific risk levels\)' }
+            @{ Setting = $setting; Case = 'a policy for risky users only'; Change = { $policy.conditions.userRiskLevels = @('high') }; Expected = 'Fail'; Text = 'Not counted: every time' }
+            @{ Setting = $setting; Case = 'a policy for one sign-in flow'; Change = { $policy.conditions.authenticationFlows = @{ transferMethods = 'deviceCodeFlow' } }; Expected = 'Fail'; Text = 'Not counted: every time' }
+            @{ Setting = $setting; Case = 'an excluded group'; Change = { $policy.conditions.users.excludeGroups = @('g1') }; Expected = 'Review'; Text = 'Enabled with exclusions' }
+            @{ Setting = $setting; Case = 'one platform'; Change = { $policy.conditions.platforms = @{ includePlatforms = @('iOS') } }; Expected = 'Review'; Text = 'selected platforms only' }
+        }
+        @{ Setting = 'Sign-in Frequency for Intune Enrollment'; Case = 'selected users'; Change = { $policy.conditions.users.includeUsers = @('u1') }; Expected = 'Review'; Text = 'selected users only' }
+        @{ Setting = 'Sign-in Frequency for Intune Enrollment'; Case = 'another app excluded'; Change = { $policy.conditions.applications.excludeApplications = @('other-app') }; Expected = 'Pass'; Text = '^Yes' }
+        @{ Setting = 'Sign-in Frequency for Intune Enrollment'; Case = 'Intune enrollment excluded'; Change = { $policy.conditions.applications.excludeApplications = @('d4ebce55-015a-49b5-a083-c84d1797ae8c') }; Expected = 'Review'; Text = 'excludes 1 app' }
+        @{ Setting = 'Sign-in Frequency for All Users'; Case = 'one app'; Change = { $policy.conditions.applications.includeApplications = @('one-app') }; Expected = 'Review'; Text = 'selected apps only' }
+    ) {
+        $policy = New-ScopePolicy -Name 'every time' -Grant @('mfa') -ClientApps @('all')
+        $policy.sessionControls = @{ signInFrequency = @{ isEnabled = $true; frequencyInterval = 'everyTime' } }
+        . $Change
+        $check = Invoke-CaWithPolicies -Policies @($policy) | Where-Object { $_.Setting -eq $Setting }
+        $check.Status | Should -Be $Expected -Because $check.CurrentValue
+        $check.CurrentValue | Should -Match $Text
+    }
+
     It 'reports Review for a legacy-auth block aimed at selected users' {
         $policy = New-ScopePolicy -Name 'legacy-some' -Grant @('block') -ClientApps @('exchangeActiveSync', 'other') -IncludeUsers @('u1')
         $check = Invoke-CaWithPolicies -Policies @($policy) | Where-Object { $_.Setting -eq 'Legacy Authentication Blocked' }

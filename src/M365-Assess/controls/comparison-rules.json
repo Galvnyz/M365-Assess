@@ -6,7 +6,7 @@
       "since": "3.4.0",
       "checkIds": [
         "CA-DEVICE-001", "CA-DEVICE-002", "CA-DEVICECODE-001", "CA-EXCLUSION-001", "CA-INTUNE-001", "CA-LEGACYAUTH-001",
-        "CA-MFA-ADMIN-001", "CA-PHISHRES-001", "CA-SIGNIN-FREQ-001", "CA-SIGNINRISK-001", "CA-USERRISK-001",
+        "CA-MFA-ADMIN-001", "CA-PHISHRES-001", "CA-SIGNIN-FREQ-001", "CA-SIGNIN-FREQ-002", "CA-SIGNINRISK-001", "CA-USERRISK-001",
         "DEFENDER-ANTIMALWARE-001", "DEFENDER-ANTISPAM-002", "DEFENDER-CFGDETECT-001", "DEFENDER-MALWARE-001", "DEFENDER-MALWARE-002",
         "DEFENDER-REALTIMESCAN-001", "DEFENDER-SAFELINKS-001", "DEFENDER-ZAP-001",
         "DNS-DKIM-001", "DNS-DMARC-001", "DNS-MTASTS-001", "DNS-MX-001", "DNS-SPF-001", "DNS-SPF-002",
@@ -34,6 +34,7 @@
     "$comment": "Text that moves from day to day while the setting stays the same. It is left out of the comparison and still shown in the report. A checkId of * applies to every check.",
     "patterns": [
       { "checkId": "*", "pattern": "\\b\\d+ days? ago\\b" },
+      { "checkId": "*", "pattern": "\\bexamined (\\d+) of \\1\\b" },
       { "checkId": "DEFENDER-SECUREMON-001", "pattern": "^Score: .*$" },
       { "checkId": "DEFENDER-VULNSCAN-001", "pattern": "Secure Score date: [^,]+" },
       { "checkId": "DEFENDER-CFGDETECT-001", "pattern": "Secure Score of \\d{4}-\\d{2}-\\d{2}" }

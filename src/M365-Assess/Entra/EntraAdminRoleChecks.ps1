@@ -703,7 +703,7 @@ try {
         Add-Setting @settingParams
     }
     else {
-        $names = ($heavyLicensed | ForEach-Object { $_['displayName'] }) -join ', '
+        $names = ($heavyLicensed | ForEach-Object { $_['displayName'] } | Sort-Object) -join ', '
         $settingParams = @{
             Category         = 'Admin Accounts'
             Setting          = 'Admin License Footprint'

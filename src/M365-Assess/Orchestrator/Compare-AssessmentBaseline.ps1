@@ -51,6 +51,29 @@ function Get-ChangedCheck {
     return $changed
 }
 
+function Get-OrderFreeText {
+    <#
+    .SYNOPSIS
+        Returns a value with its lists sorted, so the same names in another order compare as equal (#1406).
+    .DESCRIPTION
+        Sorts the items between commas within each group, then the groups between
+        semicolons or bars. 'A: x, y; B: z' never equals 'A: x, z; B: y'. The text up to
+        the first colon stays in front.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([AllowEmptyString()][string]$Text)
+
+    $lead = ''
+    if ($Text -match '^[^:;|]*: ') { $lead = $Matches[0] }
+    $groups = foreach ($group in $Text.Substring($lead.Length).TrimEnd('.', ')') -split '; | \| ') {
+        $name = ''
+        if ($group -match '^[^:]*: ') { $name = $Matches[0] }
+        $name + (@($group.Substring($name.Length) -split ', ' | Sort-Object) -join ', ')
+    }
+    return $lead + (@($groups | Sort-Object) -join '; ')
+}
+
 function Get-AssessmentDrift {
     <#
     .SYNOPSIS
@@ -141,7 +164,7 @@ function Get-AssessmentDrift {
         foreach ($rule in $rules.IgnoredText) {
             if ($rule.checkId -in '*', $base) { $text = $text -replace $rule.pattern, '~' }
         }
-        $text
+        Get-OrderFreeText -Text $text
     }
     # A changed check explains any difference, also a row that came or went.
     $noteFor = {
