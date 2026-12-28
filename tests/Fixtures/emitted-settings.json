@@ -735,6 +735,7 @@
       "CIS Microsoft Office Level 2 Baseline"
     ],
     "INTUNE-COMPLIANCE-001": [
+      "Devices Without a Compliance Policy Marked Not Compliant",
       "Non-Compliant Default Threshold"
     ],
     "INTUNE-ENCRYPTION-001": [

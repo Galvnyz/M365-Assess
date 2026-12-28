@@ -152,31 +152,24 @@ if ($script:runDnsAuthentication) {
 
             try {
                 $dmarcTxtRecords = @(if ($cached -and $cached.PSObject.Properties['Dmarc']) { @($cached.Dmarc) } else { @(Resolve-DnsRecord -Name "_dmarc.$domainName" -Type TXT -ErrorAction SilentlyContinue) })
-                $dmarcRecords = @($dmarcTxtRecords | Where-Object { $_.Strings -and ($_.Strings -join '' -match '^v=DMARC1') })
+                $dmarcResult = Get-DmarcPolicy -Record $dmarcTxtRecords
 
-                if ($dmarcRecords.Count -gt 1) {
-                    $dmarcDuplicates = "Yes ($($dmarcRecords.Count) records -- PermError)"
-                }
-
-                if ($dmarcRecords.Count -ge 1) {
-                    $dmarcValue = $dmarcRecords[0].Strings -join ''
-                    $dmarc = $dmarcValue
-
-                    if ($dmarcValue -match 'p=(\w+)') {
-                        $dmarcPolicy = $Matches[1]
-                        if ($dmarcPolicy -eq 'none') { $dmarcPolicy = 'none (monitoring only)' }
+                if ($dmarcResult.RecordCount -ge 1) {
+                    $dmarc = $dmarcResult.Text
+                    # The report counts a domain as enforcing only when this is exactly
+                    # "reject" or "quarantine", so a policy with a gap says what the gap is.
+                    $dmarcPolicy = if ($dmarcResult.RecordCount -gt 1) { "none ($($dmarcResult.RecordCount) records, all ignored)" }
+                        elseif ($dmarcResult.Policy -eq 'none') { 'none (monitoring only)' }
+                        elseif ($dmarcResult.Weakness.Count -gt 0) { "$($dmarcResult.Policy) ($($dmarcResult.Weakness -join ', '))" }
+                        else { $dmarcResult.Policy }
+                    if ($dmarcResult.RecordCount -gt 1) {
+                        $dmarcDuplicates = "Yes ($($dmarcResult.RecordCount) records -- PermError)"
                     }
-
-                    if ($dmarcValue -match 'pct=(\d+)') {
-                        $dmarcPct = "$($Matches[1])%"
-                    }
-                    else {
-                        $dmarcPct = '100% (default)'
-                    }
+                    $dmarcPct = if ($dmarcResult.Tags.ContainsKey('pct')) { "$($dmarcResult.Percentage)%" } else { '100% (default)' }
 
                     $reportingParts = @()
-                    if ($dmarcValue -match 'rua=([^;]+)') { $reportingParts += "rua=$($Matches[1])" }
-                    if ($dmarcValue -match 'ruf=([^;]+)') { $reportingParts += "ruf=$($Matches[1])" }
+                    if ($dmarcResult.AggregateReport) { $reportingParts += "rua=$($dmarcResult.AggregateReport)" }
+                    if ($dmarcResult.ForensicReport) { $reportingParts += "ruf=$($dmarcResult.ForensicReport)" }
                     $dmarcReporting = if ($reportingParts.Count -gt 0) { $reportingParts -join '; ' } else { 'No reporting configured' }
                 }
             }

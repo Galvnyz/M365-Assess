@@ -164,4 +164,32 @@ Describe 'Get-EmailSecurityReport' {
             @($output).Count | Should -Be 0
         }
     }
+
+    Context 'When DNS checks are included (#1427)' {
+        BeforeAll {
+            function Get-AcceptedDomain { }
+            function Resolve-DnsRecord { }
+            Mock Get-AcceptedDomain { @('sub.com', 'double.com') | ForEach-Object { [PSCustomObject]@{ DomainName = $_ } } }
+            Mock Resolve-DnsRecord {
+                param($Name, $Type)
+                switch ($Name) {
+                    '_dmarc.sub.com'    { [PSCustomObject]@{ Strings = @('v=DMARC1; sp=reject; p=no', 'ne; pct=40') } }
+                    '_dmarc.double.com' { 1..2 | ForEach-Object { [PSCustomObject]@{ Strings = @('v=DMARC1; p=reject') } } }
+                }
+            }
+            $script:dmarcRows = . "$PSScriptRoot/../../src/M365-Assess/Exchange-Online/Get-EmailSecurityReport.ps1" -IncludeDnsChecks |
+                Where-Object PolicyType -EQ 'DMARC'
+        }
+
+        It 'reads the domain policy, not the subdomain policy' {
+            $row = $script:dmarcRows | Where-Object Name -EQ 'sub.com'
+            $row.KeySettings | Should -Match '; Policy=none; SubdomainPolicy=reject; Percentage=40%'
+        }
+
+        It 'does not show a domain with two DMARC records as enabled' {
+            $row = $script:dmarcRows | Where-Object Name -EQ 'double.com'
+            $row.Enabled | Should -BeFalse
+            $row.KeySettings | Should -Match 'Duplicates=2 records'
+        }
+    }
 }

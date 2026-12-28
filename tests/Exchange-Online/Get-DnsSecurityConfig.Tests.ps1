@@ -1009,3 +1009,59 @@ Describe 'Get-DnsSecurityConfig - no Exchange Online plan (#1246)' {
         Remove-Item Function:\Update-CheckProgress -ErrorAction SilentlyContinue
     }
 }
+
+Describe 'Get-DnsSecurityConfig - DMARC records that do not fully enforce (#1427)' {
+    BeforeAll {
+        function global:Update-CheckProgress { param($CheckId, $Setting, $Status) }
+        function Get-AcceptedDomain { }
+        function Resolve-DnsRecord { }
+        function Test-DnsZoneAvailable { }
+        function Get-DkimSigningConfig { }
+
+        Mock Test-DnsZoneAvailable { return $true }  # never ask real DNS about a made-up domain
+        Mock Get-AcceptedDomain { return @([PSCustomObject]@{ DomainName = 'contoso.com'; DomainType = 'Authoritative' }) }
+        Mock Get-DkimSigningConfig { return @() }
+        Mock Resolve-DnsRecord {
+            param($Name, $Type)
+            if ($Name -eq 'contoso.com' -and $Type -eq 'TXT') { return @([PSCustomObject]@{ Strings = @('v=spf1 include:spf.protection.outlook.com ~all') }) }
+            if ($Name -eq '_dmarc.contoso.com' -and $Type -eq 'TXT') { return @($script:dmarcAnswer | ForEach-Object { [PSCustomObject]@{ Strings = @($_) } }) }
+            return $null
+        }
+
+        function Get-DnsResult {
+            param([object[]]$Answer)
+            $script:dmarcAnswer = $Answer
+            . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
+            . "$PSScriptRoot/../../src/M365-Assess/Exchange-Online/Get-DnsSecurityConfig.ps1" | Out-Null
+            @{
+                Dmarc = $settings | Where-Object { $_.Setting -eq 'DMARC Records' }
+                Spf   = $settings | Where-Object { $_.Setting -eq 'SPF Enforcement' }
+            }
+        }
+    }
+
+    It '<Name>: DMARC <Dmarc>, SPF ~all <Spf>' -ForEach @(
+        @{ Name = 'full enforcement'; Answer = @('v=DMARC1; p=reject; rua=mailto:d@contoso.com'); Dmarc = 'Pass'; Spf = 'Pass'; Says = '1/1' }
+        @{ Name = 'sp=reject behind p=none'; Answer = @('v=DMARC1; p=none; sp=reject'); Dmarc = 'Fail'; Spf = 'Warning'; Says = 'p=none' }
+        @{ Name = 'pct=0'; Answer = @('v=DMARC1; p=reject; pct=0'); Dmarc = 'Warning'; Spf = 'Warning'; Says = 'pct=0' }
+        @{ Name = 'pct=50'; Answer = @('v=DMARC1; p=reject; pct=50'); Dmarc = 'Warning'; Spf = 'Warning'; Says = 'pct=50' }
+        @{ Name = 'quarantine at pct=0'; Answer = @('v=DMARC1; p=quarantine; pct=0'); Dmarc = 'Fail'; Spf = 'Warning'; Says = 'pct=0' }
+        @{ Name = 'testing mode'; Answer = @('v=DMARC1; p=reject; t=y'); Dmarc = 'Warning'; Spf = 'Warning'; Says = 't=y' }
+        @{ Name = 'open subdomains'; Answer = @('v=DMARC1; p=reject; sp=none'); Dmarc = 'Warning'; Spf = 'Pass'; Says = 'sp=none' }
+        @{ Name = 'two records'; Answer = @('v=DMARC1; p=reject', 'v=DMARC1; p=quarantine'); Dmarc = 'Fail'; Spf = 'Warning'; Says = '2 records' }
+        @{ Name = 'pct in the second string'; Answer = @(, @('v=DMARC1; p=reject; rua=mailto:d@contoso.com; ', 'pct=10')); Dmarc = 'Warning'; Spf = 'Warning'; Says = 'pct=10' }
+    ) {
+        $result = Get-DnsResult -Answer $Answer
+        $result.Dmarc.Status | Should -Be $Dmarc
+        $result.Dmarc.CurrentValue | Should -Match ([regex]::Escape($Says))
+        $result.Spf.Status | Should -Be $Spf
+    }
+
+    It 'tells the reader to remove the extra record' {
+        (Get-DnsResult -Answer @('v=DMARC1; p=reject', 'v=DMARC1; p=reject')).Dmarc.Remediation | Should -Match 'one DMARC record'
+    }
+
+    AfterAll {
+        Remove-Item Function:\Update-CheckProgress -ErrorAction SilentlyContinue
+    }
+}

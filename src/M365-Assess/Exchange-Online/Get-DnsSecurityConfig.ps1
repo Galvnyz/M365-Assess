@@ -143,7 +143,8 @@ else {
     $spfNullDomains = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
     # Domains with RFC 7505 null MX (0 .): treated as Pass in MX check.
     $nullMxDomains = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
-    # Domains with enforcing DMARC (p=reject or p=quarantine): used for lockdown detection.
+    # Domains whose DMARC policy (p=reject or p=quarantine) applies to all failing mail:
+    # used for lockdown detection and to accept an SPF record that ends in ~all.
     $dmarcEnforcingDomains = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
     # Full SPF record text per domain (one entry per v=spf1 record), used by DNS-SPF-002.
     $spfRecordMap = [ordered]@{}
@@ -465,38 +466,34 @@ else {
     try {
         Write-Verbose "Checking DMARC records..."
         $dmarcMissing    = @()
+        $dmarcMultiple   = @()   # more than one record: receivers ignore all of them
         $dmarcNone       = @()   # p=none — monitoring only, no enforcement
+        $dmarcInert      = @()   # p=quarantine, but pct=0 or t=y takes it back to none
         $dmarcQuarantine = @()   # p=quarantine — staged rollout in progress
+        $dmarcPartial    = @()   # p=reject, but not for all mail or not for subdomains
         $dmarcReject     = @()   # p=reject — fully enforced
         foreach ($domain in $authDomains) {
             $domainName = $domain.DomainName
             if ($servfailDomains.Contains($domainName)) { continue }
-            $dmarcRecords = @(Resolve-DnsRecord -Name "_dmarc.$domainName" -Type TXT -ErrorAction SilentlyContinue)
-            $dmarcRecord = $dmarcRecords | Where-Object { $_.Strings -and $_.Strings -match '^v=DMARC1' }
-            if (-not $dmarcRecord) {
-                $dmarcMissing += $domainName
-            }
-            else {
-                $policy = ($dmarcRecord.Strings | Select-Object -First 1)
-                if ($policy -match 'p=reject') {
-                    $dmarcReject += $domainName
-                    $null = $dmarcEnforcingDomains.Add($domainName)
-                }
-                elseif ($policy -match 'p=quarantine') {
-                    $dmarcQuarantine += $domainName
-                    $null = $dmarcEnforcingDomains.Add($domainName)
-                }
-                else {
-                    $dmarcNone += $domainName
-                }
-            }
+            $dmarc = Get-DmarcPolicy -Record @(Resolve-DnsRecord -Name "_dmarc.$domainName" -Type TXT -ErrorAction SilentlyContinue)
+            if ($dmarc.Enforced) { $null = $dmarcEnforcingDomains.Add($domainName) }
+            $notes = @($dmarc.Weakness) + @(if ($dmarc.SubdomainWeaker) { "sp=$($dmarc.SubdomainPolicy)" })
+            $label = if ($notes.Count -gt 0) { "$domainName ($($notes -join ', '))" } else { $domainName }
+            if ($dmarc.RecordCount -eq 0) { $dmarcMissing += $domainName }
+            elseif ($dmarc.RecordCount -gt 1) { $dmarcMultiple += "$domainName ($($dmarc.RecordCount) records)" }
+            elseif ($dmarc.Policy -eq 'none') { $dmarcNone += $domainName }
+            elseif ($dmarc.EffectivePolicy -eq 'none') { $dmarcInert += $label }
+            elseif ($dmarc.Policy -eq 'quarantine') { $dmarcQuarantine += $label }
+            elseif ($notes.Count -gt 0) { $dmarcPartial += $label }
+            else { $dmarcReject += $domainName }
         }
 
-        $totalDomains = $dmarcReject.Count + $dmarcQuarantine.Count + $dmarcNone.Count + $dmarcMissing.Count
+        $dmarcFailing = $dmarcMissing.Count + $dmarcMultiple.Count + $dmarcNone.Count + $dmarcInert.Count
+        $totalDomains = $dmarcReject.Count + $dmarcPartial.Count + $dmarcQuarantine.Count + $dmarcFailing
         if ($totalDomains -eq 0) {
             Write-DnsNoDomainSetting -Setting 'DMARC Records' -CheckId 'DNS-DMARC-001' -RecommendedValue 'DMARC p=reject for all domains'
         }
-        elseif ($dmarcMissing.Count -eq 0 -and $dmarcNone.Count -eq 0 -and $dmarcQuarantine.Count -eq 0) {
+        elseif ($dmarcReject.Count -eq $totalDomains) {
             # All domains at p=reject
             $settingParams = @{
                 Category         = 'DNS Authentication'
@@ -509,16 +506,26 @@ else {
             }
             Add-Setting @settingParams
         }
-        elseif ($dmarcMissing.Count -eq 0 -and $dmarcNone.Count -eq 0) {
-            # All domains at quarantine or reject — staged rollout in progress
+        elseif ($dmarcFailing -eq 0) {
+            # Every domain acts on failing mail, but not yet on all of it with p=reject
+            $states = @()
+            $fixes = @()
+            if ($dmarcQuarantine.Count -gt 0) {
+                $states += "$($dmarcQuarantine.Count) at p=quarantine (staged): $($dmarcQuarantine -join ', ')"
+                $fixes += "Advance p=quarantine domains to p=reject once DMARC reports confirm no legitimate mail is failing: $($dmarcQuarantine -join ', ')"
+            }
+            if ($dmarcPartial.Count -gt 0) {
+                $states += "$($dmarcPartial.Count) at p=reject with gaps: $($dmarcPartial -join ', ')"
+                $fixes += "Close the gaps in p=reject by removing pct and t=y, and by raising sp to reject: $($dmarcPartial -join ', ')"
+            }
             $settingParams = @{
                 Category         = 'DNS Authentication'
                 Setting          = 'DMARC Records'
-                CurrentValue     = "$($dmarcReject.Count)/$totalDomains at p=reject; $($dmarcQuarantine.Count) at p=quarantine (staged): $($dmarcQuarantine -join ', ')"
+                CurrentValue     = "$($dmarcReject.Count)/$totalDomains at p=reject; $($states -join '; ')"
                 RecommendedValue = 'DMARC p=reject for all domains'
                 Status           = 'Warning'
                 CheckId          = 'DNS-DMARC-001'
-                Remediation      = "Advance p=quarantine domains to p=reject once DMARC reports confirm no legitimate mail is failing: $($dmarcQuarantine -join ', ')"
+                Remediation      = $fixes -join '. '
             }
             Add-Setting @settingParams
         }
@@ -529,13 +536,25 @@ else {
                 $issues += "missing: $($dmarcMissing -join ', ')"
                 $fixes += "Add a DMARC record for: $($dmarcMissing -join ', ')."
             }
+            if ($dmarcMultiple.Count -gt 0) {
+                $issues += "more than one record, so receivers ignore DMARC: $($dmarcMultiple -join ', ')"
+                $fixes += "Keep one DMARC record and delete the others for: $($dmarcMultiple -join ', ')."
+            }
             if ($dmarcNone.Count -gt 0) {
                 $issues += "p=none: $($dmarcNone -join ', ')"
                 $fixes += "Move from p=none to p=quarantine, then p=reject, for: $($dmarcNone -join ', ')."
             }
+            if ($dmarcInert.Count -gt 0) {
+                $issues += "p=quarantine without effect: $($dmarcInert -join ', ')"
+                $fixes += "Remove pct and t=y so that p=quarantine applies for: $($dmarcInert -join ', ')."
+            }
             if ($dmarcQuarantine.Count -gt 0) {
                 $issues += "p=quarantine (staged): $($dmarcQuarantine -join ', ')"
                 $fixes += "Advance to p=reject for: $($dmarcQuarantine -join ', ')."
+            }
+            if ($dmarcPartial.Count -gt 0) {
+                $issues += "p=reject with gaps: $($dmarcPartial -join ', ')"
+                $fixes += "Remove pct and t=y, and raise sp to reject, for: $($dmarcPartial -join ', ')."
             }
             $settingParams = @{
                 Category         = 'DNS Authentication'

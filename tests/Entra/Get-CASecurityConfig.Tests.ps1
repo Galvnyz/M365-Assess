@@ -773,6 +773,7 @@ Describe 'Get-CASecurityConfig - Admin MFA via All-Users policy (#1000)' {
                                 excludeUsers  = @()
                                 excludeGroups = @()
                             }
+                            applications = @{ includeApplications = @('All') }
                             clientAppTypes = @('all')
                         }
                         grantControls = @{ builtInControls = @('mfa') }
@@ -827,6 +828,7 @@ Describe 'Get-CASecurityConfig - Admin MFA All-Users policy excludes admins (#10
                                 excludeUsers  = @()
                                 excludeGroups = @()
                             }
+                            applications = @{ includeApplications = @('All') }
                             clientAppTypes = @('all')
                         }
                         grantControls = @{ builtInControls = @('mfa') }
@@ -870,7 +872,7 @@ Describe 'Get-CASecurityConfig - All-Users MFA under operator OR (#1000 review)'
                         id = 'ca-or'
                         displayName = 'MFA or compliant device for all users'
                         state = 'enabled'
-                        conditions = @{ users = @{ includeUsers = @('All'); includeRoles = @(); excludeRoles = @(); excludeUsers = @(); excludeGroups = @() }; clientAppTypes = @('all') }
+                        conditions = @{ users = @{ includeUsers = @('All'); includeRoles = @(); excludeRoles = @(); excludeUsers = @(); excludeGroups = @() }; applications = @{ includeApplications = @('All') }; clientAppTypes = @('all') }
                         grantControls = @{ builtInControls = @('mfa', 'compliantDevice'); operator = 'OR' }
                         sessionControls = @{}
                     }
@@ -909,7 +911,7 @@ Describe 'Get-CASecurityConfig - All-Users MFA under operator AND (#1000 review)
                         id = 'ca-and'
                         displayName = 'MFA and compliant device for all users'
                         state = 'enabled'
-                        conditions = @{ users = @{ includeUsers = @('All'); includeRoles = @(); excludeRoles = @(); excludeUsers = @(); excludeGroups = @() }; clientAppTypes = @('all') }
+                        conditions = @{ users = @{ includeUsers = @('All'); includeRoles = @(); excludeRoles = @(); excludeUsers = @(); excludeGroups = @() }; applications = @{ includeApplications = @('All') }; clientAppTypes = @('all') }
                         grantControls = @{ builtInControls = @('mfa', 'compliantDevice'); operator = 'AND' }
                         sessionControls = @{}
                     }
@@ -949,7 +951,7 @@ Describe 'Get-CASecurityConfig - All-Users MFA with group exclusion (#1000 revie
                         id = 'ca-allusers-exclgroup'
                         displayName = 'MFA for all users except a group'
                         state = 'enabled'
-                        conditions = @{ users = @{ includeUsers = @('All'); includeRoles = @(); excludeRoles = @(); excludeUsers = @(); excludeGroups = @('11111111-2222-3333-4444-555555555555') }; clientAppTypes = @('all') }
+                        conditions = @{ users = @{ includeUsers = @('All'); includeRoles = @(); excludeRoles = @(); excludeUsers = @(); excludeGroups = @('11111111-2222-3333-4444-555555555555') }; applications = @{ includeApplications = @('All') }; clientAppTypes = @('all') }
                         grantControls = @{ builtInControls = @('mfa') }
                         sessionControls = @{}
                     }
@@ -977,6 +979,24 @@ Describe 'Get-CASecurityConfig - All-Users MFA with group exclusion (#1000 revie
 # user and every app; "MFA OR compliant device" does not require MFA.
 Describe 'Get-CASecurityConfig - policy scope (#1050)' {
     BeforeAll {
+        # Directory roles that CIS Microsoft 365 v6.0.1 names in 5.2.2.1, 5.2.2.4 and 5.2.2.5
+        $script:cisRoles = @(
+            '9b895d92-2cd3-44c7-9d02-a6ac2d5ea5c3'  # Application Administrator
+            'c4e39bd9-1100-46d3-8c65-fb160da0071f'  # Authentication Administrator
+            'b0f54661-2d74-4c50-afa3-1ec803f12efe'  # Billing Administrator
+            '158c047a-c907-4556-b7ef-446551a6b5f7'  # Cloud Application Administrator
+            'b1be1c3e-b65d-4f19-8427-f6fa0d97feb9'  # Conditional Access Administrator
+            '29232cdf-9323-42fd-ade2-1d097af3e4de'  # Exchange Administrator
+            '62e90394-69f5-4237-9190-012177145e10'  # Global Administrator
+            'f2ef992c-3afb-46b9-b7cf-a126ee74c451'  # Global Reader
+            '729827e3-9c14-49f7-bb1b-9608f156bbb8'  # Helpdesk Administrator
+            '966707d0-3269-4727-9be2-8c3a10f19b9d'  # Password Administrator
+            '7be44c8a-adaf-4e2a-84d6-ab2649e08a13'  # Privileged Authentication Administrator
+            'e8611ab8-c189-46e8-94e1-60213ab1f814'  # Privileged Role Administrator
+            '194ae4cb-b126-40b2-bd5b-6091b380977d'  # Security Administrator
+            'f28a1f50-f6e7-4571-818b-6a12f2af6b6c'  # SharePoint Administrator
+            'fe930be7-5e62-47db-91af-98c3a49a38b1'  # User Administrator
+        )
         function global:Update-CheckProgress { param($CheckId, $Setting, $Status) }
         function Get-MgContext { return @{ TenantId = 'test-tenant-id' } }
 
@@ -1078,7 +1098,7 @@ Describe 'Get-CASecurityConfig - policy scope (#1050)' {
 
     It 'keeps group exclusions visible on role-targeted policies' {
         $policy = New-ScopePolicy -Name 'admin' -Grant @('mfa') -IncludeUsers @()
-        $policy.conditions.users.includeRoles = @('62e90394-69f5-4237-9190-012177145e10')
+        $policy.conditions.users.includeRoles = $script:cisRoles
         $policy.conditions.users.excludeGroups = @('group1')
         $result = Invoke-CaWithPolicies -Policies @($policy)
         $check = $result | Where-Object { $_.Setting -eq 'MFA Required for Admin Roles' }
@@ -1327,10 +1347,11 @@ Describe 'Policy audience: risk coverage (#1316) and lockout risk (#1326)' {
             . "$PSScriptRoot/../../src/M365-Assess/Entra/Get-CASecurityConfig.ps1" 3>$null | Where-Object { $_.CheckId -like "$CheckId*" }
         }
         function Get-TestPolicy {
-            param([string]$Name, [hashtable]$Users, [hashtable]$Conditions = @{}, [string]$Grant = 'mfa')
+            param([string]$Name, [hashtable]$Users, [hashtable]$Conditions = @{}, [string[]]$Grant, [string]$Operator = 'AND')
+            if (-not $PSBoundParameters.ContainsKey('Grant')) { $Grant = if ($Conditions.ContainsKey('userRiskLevels')) { 'mfa', 'passwordChange' } else { 'mfa' } }
             $all = @{ users = $Users; applications = @{ includeApplications = @('All') }; clientAppTypes = @('all') }
             foreach ($key in $Conditions.Keys) { $all[$key] = $Conditions[$key] }
-            @{ id = $Name; displayName = $Name; state = 'enabled'; conditions = $all; grantControls = @{ operator = 'OR'; builtInControls = @($Grant) } }
+            @{ id = $Name; displayName = $Name; state = 'enabled'; conditions = $all; grantControls = @{ operator = $Operator; builtInControls = @($Grant) } }
         }
 
         Mock Invoke-MgGraphRequest {
@@ -1359,7 +1380,7 @@ Describe 'Policy audience: risk coverage (#1316) and lockout risk (#1326)' {
 
     Context '<CheckId>' -ForEach @(
         @{ CheckId = 'CA-USERRISK-001'; Risk = @{ userRiskLevels = @('high') }; Other = 'signInRiskLevels'; OtherText = 'also requires sign-in risk' }
-        @{ CheckId = 'CA-SIGNINRISK-001'; Risk = @{ signInRiskLevels = @('high') }; Other = 'userRiskLevels'; OtherText = 'also requires user risk' }
+        @{ CheckId = 'CA-SIGNINRISK-001'; Risk = @{ signInRiskLevels = @('medium', 'high') }; Other = 'userRiskLevels'; OtherText = 'also requires user risk' }
     ) {
         It 'does not count a policy that also waits for <_>' -ForEach 'the other risk', 'a country', 'an app' {
             $narrow = $Risk.Clone()
@@ -1411,6 +1432,83 @@ Describe 'Policy audience: risk coverage (#1316) and lockout risk (#1326)' {
         }
     }
 
+    # A policy that names a risk but does nothing about it used to pass (#1424).
+    Context 'when a risk policy does not act on the risk (#1424)' {
+        It '<CheckId> is <Expected> for <Case>' -ForEach @(
+            @{ CheckId = 'CA-USERRISK-001'; Case = 'a session control only'; Levels = 'high'; Grant = @(); Expected = 'Fail'; Says = 'no grant control' }
+            @{ CheckId = 'CA-SIGNINRISK-001'; Case = 'a session control only'; Levels = 'medium', 'high'; Grant = @(); Expected = 'Fail'; Says = 'no grant control' }
+            @{ CheckId = 'CA-USERRISK-001'; Case = 'low risk only'; Levels = @('low'); Grant = 'mfa', 'passwordChange'; Expected = 'Fail'; Says = 'high risk' }
+            @{ CheckId = 'CA-SIGNINRISK-001'; Case = 'low risk only'; Levels = @('low'); Grant = @('mfa'); Expected = 'Fail'; Says = 'high risk' }
+            @{ CheckId = 'CA-SIGNINRISK-001'; Case = 'MFA or a compliant device'; Levels = 'medium', 'high'; Grant = 'mfa', 'compliantDevice'; Operator = 'OR'; Expected = 'Fail'; Says = 'no grant control' }
+            @{ CheckId = 'CA-SIGNINRISK-001'; Case = 'high risk without medium'; Levels = @('high'); Grant = @('mfa'); Expected = 'Warning'; Says = 'medium' }
+            @{ CheckId = 'CA-USERRISK-001'; Case = 'MFA without a password change'; Levels = @('high'); Grant = @('mfa'); Expected = 'Warning'; Says = 'password' }
+            @{ CheckId = 'CA-USERRISK-001'; Case = 'a grant control Graph did not name'; Levels = @('high'); Grant = @('unknownFutureValue'); Expected = 'Warning'; Says = 'did not name' }
+            @{ CheckId = 'CA-USERRISK-001'; Case = 'MFA and a password change'; Levels = @('high'); Grant = 'mfa', 'passwordChange'; Expected = 'Pass'; Says = 'Yes' }
+            @{ CheckId = 'CA-USERRISK-001'; Case = 'risk remediation'; Levels = @('high'); Grant = 'mfa', 'riskRemediation'; Expected = 'Pass'; Says = 'Yes' }
+            @{ CheckId = 'CA-USERRISK-001'; Case = 'a block'; Levels = @('high'); Grant = @('block'); Expected = 'Pass'; Says = 'Yes' }
+            @{ CheckId = 'CA-SIGNINRISK-001'; Case = 'MFA on medium and high'; Levels = 'medium', 'high'; Grant = @('mfa'); Expected = 'Pass'; Says = 'Yes' }
+        ) {
+            $kind = if ($CheckId -eq 'CA-USERRISK-001') { 'userRiskLevels' } else { 'signInRiskLevels' }
+            $policy = Get-TestPolicy -Name 'Risk' -Users @{ includeUsers = @('All') } -Conditions @{ $kind = @($Levels) } -Grant $Grant -Operator ($Operator ?? 'AND')
+            if (-not $Grant) {
+                $policy.grantControls = $null
+                $policy.sessionControls = @{ signInFrequency = @{ isEnabled = $true; frequencyInterval = 'everyTime' } }
+            }
+            $row = Get-AudienceResult -CheckId $CheckId -CaPolicy $policy
+            $row.Status | Should -Be $Expected
+            $row.CurrentValue | Should -Match $Says
+        }
+
+        It 'accepts one policy for high and another for medium sign-in risk' {
+            $high = Get-TestPolicy -Name 'Block high' -Users @{ includeUsers = @('All') } -Conditions @{ signInRiskLevels = @('high') } -Grant 'block'
+            $medium = Get-TestPolicy -Name 'MFA medium' -Users @{ includeUsers = @('All') } -Conditions @{ signInRiskLevels = @('medium') } -Grant 'mfa'
+            (Get-AudienceResult -CheckId 'CA-SIGNINRISK-001' -CaPolicy $high, $medium).Status | Should -Be 'Pass'
+        }
+
+        It 'warns when medium sign-in risk is covered for one group only (levels: <Levels>)' -ForEach @(
+            @{ Levels = @('medium') }
+            @{ Levels = 'medium', 'high' }
+        ) {
+            $high = Get-TestPolicy -Name 'High for all' -Users @{ includeUsers = @('All') } -Conditions @{ signInRiskLevels = @('high') }
+            $pilot = Get-TestPolicy -Name 'Pilot' -Users @{ includeGroups = @('riskgroup') } -Conditions @{ signInRiskLevels = @($Levels) }
+            $row = Get-AudienceResult -CheckId 'CA-SIGNINRISK-001' -CaPolicy $high, $pilot
+            $row.Status | Should -Be 'Warning'
+            $row.CurrentValue | Should -Match 'medium sign-in risk'
+        }
+
+        It 'counts the accounts that a separate medium-risk policy leaves out: <Case>' -ForEach @(
+            @{ Case = 'an administrator'; Exclude = @{ excludeUsers = @('admin1') }; Expected = 'Warning'; Says = '1 account\(s\) not covered for medium sign-in risk: Admin One' }
+            @{ Case = 'emergency access'; Exclude = @{ excludeGroups = @('breakglass') }; Expected = 'Pass'; Says = '^Yes' }
+        ) {
+            $everyone = @{ includeUsers = @('All'); excludeGroups = @('breakglass') }
+            $high = Get-TestPolicy -Name 'High' -Users $everyone -Conditions @{ signInRiskLevels = @('high') }
+            $medium = Get-TestPolicy -Name 'Medium' -Users (@{ includeUsers = @('All') } + $Exclude) -Conditions @{ signInRiskLevels = @('medium') }
+            $row = Get-AudienceResult -CheckId 'CA-SIGNINRISK-001' -CaPolicy $high, $medium
+            $row.Status | Should -Be $Expected
+            $row.CurrentValue | Should -Match $Says
+        }
+
+        It 'does not count a medium-risk policy whose control Graph did not name' {
+            $high = Get-TestPolicy -Name 'High' -Users @{ includeUsers = @('All') } -Conditions @{ signInRiskLevels = @('high') }
+            $medium = Get-TestPolicy -Name 'Medium' -Users @{ includeUsers = @('All') } -Conditions @{ signInRiskLevels = @('medium') } -Grant 'unknownFutureValue'
+            (Get-AudienceResult -CheckId 'CA-SIGNINRISK-001' -CaPolicy $high, $medium).Status | Should -Be 'Warning'
+        }
+
+        It 'names the apps that a separate medium-risk policy leaves out' {
+            $high = Get-TestPolicy -Name 'High' -Users @{ includeUsers = @('All') } -Conditions @{ signInRiskLevels = @('high') }
+            $medium = Get-TestPolicy -Name 'Medium' -Users @{ includeUsers = @('All') } -Conditions @{ signInRiskLevels = @('medium'); applications = @{ includeApplications = @('All'); excludeApplications = @('app1') } }
+            (Get-AudienceResult -CheckId 'CA-SIGNINRISK-001' -CaPolicy $high, $medium).CurrentValue | Should -Match 'Medium excludes 1 app\(s\)'
+        }
+
+        It 'does not let a policy with no effect hide one that works' {
+            $works = Get-TestPolicy -Name 'Works' -Users @{ includeUsers = @('All') } -Conditions @{ userRiskLevels = @('high') }
+            $idle = Get-TestPolicy -Name 'Idle' -Users @{ includeUsers = @('All') } -Conditions @{ userRiskLevels = @('low') }
+            $row = Get-AudienceResult -CheckId 'CA-USERRISK-001' -CaPolicy $idle, $works
+            $row.Status | Should -Be 'Pass'
+            $row.CurrentValue | Should -Match '^Yes \(1 policy: Works\)'
+        }
+    }
+
     Context 'CA-LOCKOUT-001' {
         It '<Expected> when a block policy <Case>' -ForEach @(
             @{ Case = 'excludes nobody'; Expected = 'Fail'; Users = @{ includeUsers = @('All') } }
@@ -1444,5 +1542,209 @@ Describe 'Policy audience: risk coverage (#1316) and lockout risk (#1326)' {
             $null = Get-AudienceResult -CheckId 'CA-LOCKOUT-001' -CaPolicy (Get-TestPolicy 'MFA' @{ includeUsers = @('All') })
             Should -Invoke Invoke-MgGraphRequest -Times 0 -Exactly -ParameterFilter { $Uri -like '*accountEnabled eq true*' }
         }
+    }
+}
+
+Describe 'Get-CASecurityConfig - policies must give the protection they name (#1424)' {
+    BeforeAll {
+        function global:Update-CheckProgress { param($CheckId, $Setting, $Status) }
+        function Get-MgContext { return @{ TenantId = 'test-tenant-id' } }
+        # Directory roles that CIS Microsoft 365 v6.0.1 names in 5.2.2.1, 5.2.2.4 and 5.2.2.5
+        $script:cisRoles = @(
+            '9b895d92-2cd3-44c7-9d02-a6ac2d5ea5c3'  # Application Administrator
+            'c4e39bd9-1100-46d3-8c65-fb160da0071f'  # Authentication Administrator
+            'b0f54661-2d74-4c50-afa3-1ec803f12efe'  # Billing Administrator
+            '158c047a-c907-4556-b7ef-446551a6b5f7'  # Cloud Application Administrator
+            'b1be1c3e-b65d-4f19-8427-f6fa0d97feb9'  # Conditional Access Administrator
+            '29232cdf-9323-42fd-ade2-1d097af3e4de'  # Exchange Administrator
+            '62e90394-69f5-4237-9190-012177145e10'  # Global Administrator
+            'f2ef992c-3afb-46b9-b7cf-a126ee74c451'  # Global Reader
+            '729827e3-9c14-49f7-bb1b-9608f156bbb8'  # Helpdesk Administrator
+            '966707d0-3269-4727-9be2-8c3a10f19b9d'  # Password Administrator
+            '7be44c8a-adaf-4e2a-84d6-ab2649e08a13'  # Privileged Authentication Administrator
+            'e8611ab8-c189-46e8-94e1-60213ab1f814'  # Privileged Role Administrator
+            '194ae4cb-b126-40b2-bd5b-6091b380977d'  # Security Administrator
+            'f28a1f50-f6e7-4571-818b-6a12f2af6b6c'  # SharePoint Administrator
+            'fe930be7-5e62-47db-91af-98c3a49a38b1'  # User Administrator
+        )
+        $script:globalAdmin = '62e90394-69f5-4237-9190-012177145e10'
+        $script:billingAdmin = 'b0f54661-2d74-4c50-afa3-1ec803f12efe'
+
+        # A policy in the shape Graph returns: all users, all apps and MFA unless told otherwise.
+        function New-CaFixture {
+            param([string]$Name = 'Fixture', [string[]]$Roles, [string[]]$Users, [string[]]$Apps = @('All'), [string[]]$UserActions = @(),
+                  [string[]]$ExcludeGroups = @(), [string[]]$Grant = @('mfa'), [string]$Operator = 'OR', $Strength, $Session)
+            if (-not $Roles -and -not $Users) { $Users = @('All') }
+            @{
+                id = $Name; displayName = $Name; state = 'enabled'
+                conditions = @{
+                    users = @{ includeUsers = @($Users); includeRoles = @($Roles); includeGroups = @(); excludeUsers = @(); excludeGroups = $ExcludeGroups; excludeRoles = @() }
+                    applications = @{ includeApplications = $Apps; excludeApplications = @(); includeUserActions = $UserActions }
+                    clientAppTypes = @('all')
+                }
+                grantControls = @{ operator = $Operator; builtInControls = $Grant; termsOfUse = @(); customAuthenticationFactors = @(); authenticationStrength = $Strength }
+                sessionControls = $Session
+            }
+        }
+
+        function Get-CaRow {
+            # Not named Policy: the collector runs in this scope and would inherit the type.
+            param([hashtable[]]$CaPolicy, [string]$CheckId)
+            $script:fixturePolicies = $CaPolicy
+            Mock Invoke-MgGraphRequest {
+                param($Method, $Uri)
+                if ($Uri -like '*identitySecurityDefaultsEnforcementPolicy*') { return @{ isEnabled = $false } }
+                if ($Uri -like '*conditionalAccess/policies*') { return @{ value = @($script:fixturePolicies) } }
+                return @{ value = @() }
+            }
+            . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
+            $null = . "$PSScriptRoot/../../src/M365-Assess/Entra/Get-CASecurityConfig.ps1"
+            $settings | Where-Object { $_.CheckId -like "$CheckId.*" }
+        }
+        function New-SessionControl {
+            param($Value, [string]$Type, [string]$Interval = 'timeBased', [string]$Browser = 'never')
+            @{
+                signInFrequency   = @{ isEnabled = $true; value = $Value; type = $Type; frequencyInterval = $Interval }
+                persistentBrowser = @{ isEnabled = $true; mode = $Browser }
+            }
+        }
+        $script:resistant = @{ id = '00000000-0000-0000-0000-000000000004'; displayName = 'Phishing-resistant MFA'; allowedCombinations = @('windowsHelloForBusiness', 'fido2', 'x509CertificateMultiFactor') }
+    }
+    AfterAll { Remove-Item Function:\Update-CheckProgress -ErrorAction SilentlyContinue }
+
+    Context 'when a policy covers only some administrator roles' {
+        BeforeAll {
+            # What each check needs besides the roles
+            $script:adminChecks = @{
+                'CA-MFA-ADMIN-001'   = @{}
+                'CA-SIGNIN-FREQ-001' = @{ Session = New-SessionControl -Value 4 -Type 'hours' }
+                'CA-PHISHRES-001'    = @{ Grant = @(); Strength = $script:resistant }
+            }
+        }
+
+        It '<_> fails when Global Administrator is left out' -ForEach 'CA-MFA-ADMIN-001', 'CA-SIGNIN-FREQ-001', 'CA-PHISHRES-001' {
+            $need = $script:adminChecks[$_]
+            $row = Get-CaRow -CheckId $_ -CaPolicy (New-CaFixture -Roles $script:billingAdmin @need)
+            $row.Status | Should -Be 'Fail'
+            $row.CurrentValue | Should -Match 'Global Administrator'
+        }
+
+        It '<_> warns and names the roles when only Global Administrator is covered' -ForEach 'CA-MFA-ADMIN-001', 'CA-SIGNIN-FREQ-001', 'CA-PHISHRES-001' {
+            $need = $script:adminChecks[$_]
+            $row = Get-CaRow -CheckId $_ -CaPolicy (New-CaFixture -Roles $script:globalAdmin @need)
+            $row.Status | Should -Be 'Warning'
+            $row.CurrentValue | Should -Match '14 of 15'
+            $row.CurrentValue | Should -Match 'Security Administrator'
+        }
+
+        It 'says why a policy counts only in part when roles are missing' {
+            $row = Get-CaRow -CheckId 'CA-MFA-ADMIN-001' -CaPolicy (New-CaFixture -Name 'One app' -Roles $script:globalAdmin -Apps 'app1')
+            $row.CurrentValue | Should -Match 'Policies: One app \(targets selected apps only\)$'
+        }
+
+        It 'names the role that only a policy with an exclusion covers' {
+            $globalReader = 'f2ef992c-3afb-46b9-b7cf-a126ee74c451'
+            $template = New-CaFixture -Name 'Template' -Roles ($script:cisRoles | Where-Object { $_ -ne $globalReader })
+            $row = Get-CaRow -CheckId 'CA-MFA-ADMIN-001' -CaPolicy $template, (New-CaFixture -Name 'Everyone' -ExcludeGroups 'g1')
+            $row.CurrentValue | Should -Match '^Enabled with exclusions for 1 of 15 administrator roles \(Global Reader\)'
+            $row.Remediation | Should -Match 'add these roles to a policy that covers every sign-in'
+        }
+
+        It '<_> names the role that only a limited policy covers' -ForEach 'CA-MFA-ADMIN-001', 'CA-SIGNIN-FREQ-001', 'CA-PHISHRES-001' {
+            # Microsoft's template for administrators has every CIS role except Global Reader
+            $need = $script:adminChecks[$_]
+            $globalReader = 'f2ef992c-3afb-46b9-b7cf-a126ee74c451'
+            $template = New-CaFixture -Name 'Template' -Roles ($script:cisRoles | Where-Object { $_ -ne $globalReader }) @need
+            $oneApp = New-CaFixture -Name 'One app' -Apps 'app1' @need
+            $row = Get-CaRow -CheckId $_ -CaPolicy $template, $oneApp
+            $row.Status | Should -Be 'Review'
+            $row.CurrentValue | Should -Match '^Enabled with limited scope for 1 of 15 administrator roles \(Global Reader\)'
+            $row.Remediation | Should -Match 'add these roles to a policy that covers every sign-in'
+        }
+
+        It '<_> passes when two policies cover all the roles together' -ForEach 'CA-MFA-ADMIN-001', 'CA-SIGNIN-FREQ-001', 'CA-PHISHRES-001' {
+            $need = $script:adminChecks[$_]
+            $one = New-CaFixture -Name 'One' -Roles $script:cisRoles[0..6] @need
+            $two = New-CaFixture -Name 'Two' -Roles $script:cisRoles[7..14] @need
+            (Get-CaRow -CheckId $_ -CaPolicy $one, $two).Status | Should -Be 'Pass'
+        }
+
+        It '<_> passes with a policy for all users' -ForEach 'CA-MFA-ADMIN-001', 'CA-SIGNIN-FREQ-001', 'CA-PHISHRES-001' {
+            $need = $script:adminChecks[$_]
+            (Get-CaRow -CheckId $_ -CaPolicy (New-CaFixture @need)).Status | Should -Be 'Pass'
+        }
+
+        It '<_> asks for a review when a group is excluded' -ForEach 'CA-MFA-ADMIN-001', 'CA-SIGNIN-FREQ-001', 'CA-PHISHRES-001' {
+            $need = $script:adminChecks[$_]
+            $row = Get-CaRow -CheckId $_ -CaPolicy (New-CaFixture -Roles $script:cisRoles -ExcludeGroups 'g1' @need)
+            $row.Status | Should -Be 'Review'
+            $row.CurrentValue | Should -Match 'excludes 1 group'
+        }
+
+        It '<_> fails when the policy covers only a user action, not an app' -ForEach 'CA-MFA-ADMIN-001', 'CA-SIGNIN-FREQ-001', 'CA-PHISHRES-001' {
+            $need = $script:adminChecks[$_]
+            $row = Get-CaRow -CheckId $_ -CaPolicy (New-CaFixture -Roles $script:cisRoles -Apps @() -UserActions 'urn:user:registersecurityinfo' @need)
+            $row.Status | Should -Be 'Fail'
+        }
+    }
+
+    It 'sign-in frequency of <Case> is <Expected>' -ForEach @(
+        @{ Case = '365 days'; Value = 365; Type = 'days'; Expected = 'Fail' }
+        @{ Case = '1 day'; Value = 1; Type = 'days'; Expected = 'Fail' }
+        @{ Case = '5 hours'; Value = 5; Type = 'hours'; Expected = 'Fail' }
+        @{ Case = '4 hours'; Value = 4; Type = 'hours'; Expected = 'Pass' }
+        @{ Case = 'every time'; Interval = 'everyTime'; Expected = 'Pass' }
+    ) {
+        $session = New-SessionControl -Value $Value -Type $Type -Interval ($Interval ?? 'timeBased')
+        $row = Get-CaRow -CheckId 'CA-SIGNIN-FREQ-001' -CaPolicy (New-CaFixture -Roles $script:cisRoles -Session $session)
+        $row.Status | Should -Be $Expected
+        if ($Expected -eq 'Fail') { $row.CurrentValue | Should -Match "$Value $($Type.TrimEnd('s'))" }
+    }
+
+    It 'authentication strength with <Case> is <Expected>' -ForEach @(
+        @{ Case = 'the built-in MFA strength'; Strength = @{ id = '00000000-0000-0000-0000-000000000002'; displayName = 'Multifactor authentication'; allowedCombinations = @('fido2', 'password,sms') }; Expected = 'Fail' }
+        @{ Case = 'the built-in MFA strength without its methods'; Strength = @{ id = '00000000-0000-0000-0000-000000000002' }; Expected = 'Fail' }
+        @{ Case = 'the built-in passwordless strength without its methods'; Strength = @{ id = '00000000-0000-0000-0000-000000000003' }; Expected = 'Fail' }
+        @{ Case = 'the built-in phishing-resistant strength'; Strength = @{ id = '00000000-0000-0000-0000-000000000004'; displayName = 'Phishing-resistant MFA' }; Expected = 'Pass' }
+        @{ Case = 'a custom strength that allows only security keys'; Strength = @{ id = 'custom'; displayName = 'Keys'; allowedCombinations = @('fido2') }; Expected = 'Pass' }
+        @{ Case = 'a custom strength that also allows push'; Strength = @{ id = 'custom'; displayName = 'Mixed'; allowedCombinations = @('fido2', 'password,microsoftAuthenticatorPush') }; Expected = 'Fail' }
+        @{ Case = 'a custom strength whose methods were not returned'; Strength = @{ id = 'custom'; displayName = 'Opaque' }; Expected = 'Unknown' }
+        @{ Case = 'the phishing-resistant strength or a compliant device'; Strength = @{ id = '00000000-0000-0000-0000-000000000004' }; Grant = @('compliantDevice'); Expected = 'Fail' }
+    ) {
+        $row = Get-CaRow -CheckId 'CA-PHISHRES-001' -CaPolicy (New-CaFixture -Roles $script:cisRoles -Grant @($Grant | Where-Object { $_ }) -Strength $Strength)
+        $row.Status | Should -Be $Expected
+    }
+
+    It 'an authentication strength that was not read does not hide <Case>' -ForEach @(
+        @{ Case = 'a policy that covers everyone'; Other = @{}; Expected = 'Pass' }
+        @{ Case = 'roles that no policy covers'; Other = @{ Roles = '62e90394-69f5-4237-9190-012177145e10' }; Expected = 'Warning' }
+    ) {
+        $proven = New-CaFixture -Name 'Proven' -Grant @() -Strength $script:resistant @Other
+        $opaque = New-CaFixture -Name 'Opaque' -Roles $script:billingAdmin -Grant @() -Strength @{ id = 'custom'; displayName = 'Opaque' }
+        (Get-CaRow -CheckId 'CA-PHISHRES-001' -CaPolicy $opaque, $proven).Status | Should -Be $Expected
+    }
+
+    It 'managed device with <Case> is <Expected>' -ForEach @(
+        @{ Case = 'one user'; With = @{ Users = 'u1'; Grant = 'compliantDevice' }; Expected = 'Warning'; Says = 'selected users only' }
+        @{ Case = 'MFA as an alternative'; With = @{ Grant = 'mfa', 'compliantDevice' }; Expected = 'Fail'; Says = 'other control' }
+        @{ Case = 'one app'; With = @{ Apps = 'app1'; Grant = 'compliantDevice' }; Expected = 'Review'; Says = 'selected apps only' }
+        @{ Case = 'an excluded group'; With = @{ ExcludeGroups = 'g1'; Grant = 'compliantDevice' }; Expected = 'Review'; Says = 'excludes 1 group' }
+        @{ Case = 'compliant or hybrid joined for everyone'; With = @{ Grant = 'compliantDevice', 'domainJoinedDevice' }; Expected = 'Pass'; Says = 'Yes' }
+        @{ Case = 'MFA and a compliant device for everyone'; With = @{ Grant = 'mfa', 'compliantDevice'; Operator = 'AND' }; Expected = 'Pass'; Says = 'Yes' }
+    ) {
+        $row = Get-CaRow -CheckId 'CA-DEVICE-001' -CaPolicy (New-CaFixture @With)
+        $row.Status | Should -Be $Expected
+        $row.CurrentValue | Should -Match $Says
+    }
+
+    It 'managed device for security info registration with <Case> is <Expected>' -ForEach @(
+        @{ Case = 'one user'; With = @{ Users = 'u1'; Grant = 'compliantDevice' }; Expected = 'Warning'; Says = 'selected users only' }
+        @{ Case = 'MFA as an alternative'; With = @{ Grant = 'mfa', 'compliantDevice' }; Expected = 'Fail'; Says = 'other control' }
+        @{ Case = 'an excluded group'; With = @{ ExcludeGroups = 'g1'; Grant = 'compliantDevice' }; Expected = 'Review'; Says = 'excludes 1 group' }
+        @{ Case = 'compliant or hybrid joined for everyone'; With = @{ Grant = 'compliantDevice', 'domainJoinedDevice' }; Expected = 'Pass'; Says = 'Yes' }
+    ) {
+        $row = Get-CaRow -CheckId 'CA-DEVICE-002' -CaPolicy (New-CaFixture -Apps @() -UserActions 'urn:user:registersecurityinfo' @With)
+        $row.Status | Should -Be $Expected
+        $row.CurrentValue | Should -Match $Says
     }
 }

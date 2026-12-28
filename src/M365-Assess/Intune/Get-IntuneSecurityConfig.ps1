@@ -55,21 +55,24 @@ try {
     }
     $complianceSettings = Invoke-SafeGraphRequest @graphParams
 
-    $markNonCompliant = $complianceSettings['deviceComplianceCheckinThresholdDays']
-    # A low threshold (or specific config) means devices are flagged quickly
-    if ($null -ne $markNonCompliant) {
+    # secureByDefault is the "Mark devices with no compliance policy assigned as" switch.
+    # deviceComplianceCheckinThresholdDays is a different setting: how long a device can
+    # stay out of contact before it turns non-compliant (#1426).
+    $secureByDefault = if ($complianceSettings) { $complianceSettings['secureByDefault'] } else { $null }
+    if ($null -ne $secureByDefault) {
+        $markedNotCompliant = [bool]$secureByDefault
         $settingParams = @{
             Category           = 'Device Compliance'
-            Setting            = 'Non-Compliant Default Threshold'
-            CurrentValue       = "$markNonCompliant days"
-            RecommendedValue   = 'Devices without policy marked non-compliant'
-            Status             = if ([int]$markNonCompliant -le 30) { 'Pass' } else { 'Warning' }
-            RequiredValue      = @{ 'deviceComplianceCheckinThresholdDays' = $markNonCompliant }
+            Setting            = 'Devices Without a Compliance Policy Marked Not Compliant'
+            CurrentValue       = if ($markedNotCompliant) { 'Not compliant' } else { 'Compliant' }
+            RecommendedValue   = 'Not compliant'
+            Status             = if ($markedNotCompliant) { 'Pass' } else { 'Fail' }
+            RequiredValue      = @{ 'secureByDefault' = $secureByDefault }
             CheckId            = 'INTUNE-COMPLIANCE-001'
             Remediation        = 'Intune admin center > Devices > Compliance > Compliance policy settings > Mark devices with no compliance policy assigned as > Not compliant.'
             # D1 #785 -- structured evidence
-            ObservedValue      = [string][int]$markNonCompliant
-            ExpectedValue      = '<=30'
+            ObservedValue      = "secureByDefault=$markedNotCompliant"
+            ExpectedValue      = 'secureByDefault=True'
             EvidenceSource     = '/deviceManagement/settings'
             CollectionMethod   = 'Direct'
             PermissionRequired = 'DeviceManagementConfiguration.Read.All'
@@ -80,10 +83,10 @@ try {
     else {
         $gapParams = @{
             Source             = 'Intune device management settings'
-            Reason             = 'deviceComplianceCheckinThresholdDays was not returned'
+            Reason             = 'secureByDefault was not returned'
             CheckId            = 'INTUNE-COMPLIANCE-001'
             Category           = 'Device Compliance'
-            SettingName        = @{ 'INTUNE-COMPLIANCE-001' = 'Non-Compliant Default Threshold' }
+            SettingName        = @{ 'INTUNE-COMPLIANCE-001' = 'Devices Without a Compliance Policy Marked Not Compliant' }
             EvidenceSource     = '/beta/deviceManagement/settings'
             PermissionRequired = 'DeviceManagementConfiguration.Read.All'
         }
@@ -96,7 +99,7 @@ catch {
         Reason             = "$_"
         CheckId            = 'INTUNE-COMPLIANCE-001'
         Category           = 'Device Compliance'
-        SettingName        = @{ 'INTUNE-COMPLIANCE-001' = 'Non-Compliant Default Threshold' }
+        SettingName        = @{ 'INTUNE-COMPLIANCE-001' = 'Devices Without a Compliance Policy Marked Not Compliant' }
         PermissionRequired = 'DeviceManagementConfiguration.Read.All'
     }
     Register-EvidenceGap @gapParams

@@ -126,3 +126,59 @@ Describe 'Resolve-DnsRecord' {
         }
     }
 }
+
+Describe 'Get-DmarcPolicy (#1427)' {
+    BeforeAll {
+        . "$PSScriptRoot/../../src/M365-Assess/Common/Resolve-DnsRecord.ps1"
+        function New-TxtRecord { param([string[]]$Strings) [PSCustomObject]@{ Strings = $Strings } }
+    }
+
+    It 'reads <Record> as <Effective>, enforced: <Enforced>' -ForEach @(
+        @{ Record = 'v=DMARC1; p=reject; rua=mailto:d@contoso.com'; Policy = 'reject'; Effective = 'reject'; Enforced = $true }
+        @{ Record = 'v=DMARC1; p=quarantine'; Policy = 'quarantine'; Effective = 'quarantine'; Enforced = $true }
+        @{ Record = 'v=DMARC1; p=none; sp=reject'; Policy = 'none'; Effective = 'none'; Enforced = $false }
+        @{ Record = 'v=DMARC1; sp=reject; p=none'; Policy = 'none'; Effective = 'none'; Enforced = $false }
+        @{ Record = 'v=DMARC1; sp=reject; rua=mailto:d@contoso.com'; Policy = 'none'; Effective = 'none'; Enforced = $false }
+        @{ Record = 'v=DMARC1; p=rejct'; Policy = 'none'; Effective = 'none'; Enforced = $false }
+        @{ Record = 'v=DMARC1; p=reject; pct=0'; Policy = 'reject'; Effective = 'quarantine'; Enforced = $false }
+        @{ Record = 'v=DMARC1; p=quarantine; pct=0'; Policy = 'quarantine'; Effective = 'none'; Enforced = $false }
+        @{ Record = 'v=DMARC1; p=reject; t=y'; Policy = 'reject'; Effective = 'quarantine'; Enforced = $false }
+        @{ Record = 'v=DMARC1; p=reject; pct=50'; Policy = 'reject'; Effective = 'reject'; Enforced = $false }
+        @{ Record = 'v=DMARC1; p=reject; pct=lots'; Policy = 'reject'; Effective = 'reject'; Enforced = $true }
+        @{ Record = 'v = DMARC1 ;P = Reject '; Policy = 'reject'; Effective = 'reject'; Enforced = $true }
+    ) {
+        $result = Get-DmarcPolicy -Record (New-TxtRecord $Record)
+        $result.RecordCount | Should -Be 1
+        $result.Policy | Should -Be $Policy
+        $result.EffectivePolicy | Should -Be $Effective
+        $result.Enforced | Should -Be $Enforced
+    }
+
+    It 'joins a record that is split over several strings' {
+        $result = Get-DmarcPolicy -Record (New-TxtRecord 'v=DMARC1; p=rej', 'ect; sp=no', 'ne; pct=25; rua=mailto:a@contoso.com; ruf=mailto:f@contoso.com')
+        $result.Text | Should -Be 'v=DMARC1; p=reject; sp=none; pct=25; rua=mailto:a@contoso.com; ruf=mailto:f@contoso.com'
+        $result.Policy | Should -Be 'reject'
+        $result.SubdomainPolicy | Should -Be 'none'
+        $result.Percentage | Should -Be 25
+        $result.AggregateReport | Should -Be 'mailto:a@contoso.com'
+        $result.ForensicReport | Should -Be 'mailto:f@contoso.com'
+    }
+
+    It 'gives subdomains the domain policy when there is no sp tag' {
+        (Get-DmarcPolicy -Record (New-TxtRecord 'v=DMARC1; p=reject')).SubdomainPolicy | Should -Be 'reject'
+    }
+
+    It 'enforces nothing when there is more than one record' {
+        $result = Get-DmarcPolicy -Record @((New-TxtRecord 'v=DMARC1; p=reject'), (New-TxtRecord 'v=DMARC1; p=reject'))
+        $result.RecordCount | Should -Be 2
+        $result.EffectivePolicy | Should -Be 'none'
+        $result.Enforced | Should -BeFalse
+    }
+
+    It 'ignores TXT answers that are not DMARC records' {
+        $other = @((New-TxtRecord 'google-site-verification=p=reject'), (New-TxtRecord 'v=DMARC10; p=reject'), [PSCustomObject]@{ Name = 'cname' })
+        (Get-DmarcPolicy -Record $other).RecordCount | Should -Be 0
+        (Get-DmarcPolicy -Record $null).RecordCount | Should -Be 0
+        (Get-DmarcPolicy -Record ($other + (New-TxtRecord 'v=DMARC1; p=reject'))).Enforced | Should -BeTrue
+    }
+}
