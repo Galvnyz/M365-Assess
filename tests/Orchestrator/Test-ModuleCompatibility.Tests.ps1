@@ -273,9 +273,14 @@ Describe 'Test-ModuleCompatibility' {
             Mock Install-Module { }
         }
 
-        It 'should auto-install recommended modules' {
-            Test-ModuleCompatibility -Section @('Identity', 'PowerBI') -SectionServiceMap $sectionServiceMap -NonInteractive
-            Should -Invoke Install-Module -Times 2
+        # Issue #1435: an unattended run holds tenant credentials.
+        It 'never installs a module with -NonInteractive, and says what is left out' {
+            $result = Test-ModuleCompatibility -Section @('Identity', 'PowerBI') -SectionServiceMap $sectionServiceMap -NonInteractive -WarningVariable warnings -WarningAction SilentlyContinue
+            Should -Invoke Install-Module -Times 0 -Exactly
+            $result.Passed | Should -BeTrue
+            $result.Section | Should -Be @('Identity')
+            $warnings -join ' ' | Should -Match 'MicrosoftPowerBIMgmt is not installed\. The PowerBI section is skipped\..*ImportExcel is not installed\. The XLSX workbook is not created\.'
+            Should -Invoke Write-AssessmentLog -ParameterFilter { $Level -eq 'WARN' -and $Message -like '*Fix: Install-Module -Name MicrosoftPowerBIMgmt*' }
         }
 
         It 'shows checkmarks after an interactive install' -Skip:(-not [Environment]::UserInteractive) {
@@ -298,7 +303,7 @@ Describe 'Test-ModuleCompatibility' {
 
         It 'should pass even with no modules installed' {
             $result = Test-ModuleCompatibility -Section @('ActiveDirectory') -SectionServiceMap $emptyServiceMap -NonInteractive
-            # ImportExcel will be flagged as recommended but auto-installed; result should still pass
+            # ImportExcel is reported as missing; the result should still pass
             $result.Passed | Should -Be $true
         }
     }

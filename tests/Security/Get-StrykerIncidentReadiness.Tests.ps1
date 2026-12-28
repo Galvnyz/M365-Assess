@@ -505,6 +505,61 @@ Describe 'Critical exposure checks read the account, not the role member list (#
         }
     }
 
+    # Issue #1438: most exclusions are set on a group or a role, not on a person.
+    Context 'an administrator is left out through a nested group' {
+        BeforeAll {
+            $byGroup = @{} + $script:deviceCodeBlock
+            $byGroup.conditions = @{} + $script:deviceCodeBlock.conditions
+            $byGroup.conditions.users = @{ includeUsers = @('All'); excludeUsers = @(); excludeGroups = @('group-1') }
+            $script:tenantPolicies = @($byGroup, $script:mfaAll)
+            $script:groupReadable = $true
+            Mock Invoke-MgGraphRequest { if (-not $script:groupReadable) { throw 'Forbidden' }; @{ value = @(@{ id = 'user-synced' }, @{ id = 'someone-else' }) } } -ParameterFilter { $Uri -like '*/groups/group-1/transitiveMembers*' }
+            . "$PSScriptRoot/../../src/M365-Assess/Security/Get-StrykerIncidentReadiness.ps1"
+        }
+
+        It 'reports the exclusion and how it was made' {
+            $row = Get-Row -CheckId 'CA-EXCLUSION-001'
+            $row.Status | Should -Be 'Fail'
+            $row.CurrentValue | Should -Match "^1 exclusion.*Synced Admin.*excluded from 'Block device code' through a group"
+        }
+
+        It 'does not pass when the group cannot be read' {
+            $script:groupReadable = $false
+            . "$PSScriptRoot/../../src/M365-Assess/Security/Get-StrykerIncidentReadiness.ps1"
+            (Get-Row -CheckId 'CA-EXCLUSION-001').Status | Should -Be 'Unknown'
+        }
+    }
+
+    Context 'an administrator is left out through a role' {
+        BeforeAll {
+            $byRole = @{} + $script:deviceCodeBlock
+            $byRole.conditions = @{} + $script:deviceCodeBlock.conditions
+            $byRole.conditions.users = @{ includeUsers = @('All'); excludeUsers = @(); excludeRoles = @('62e90394-69f5-4237-9190-012177145e10') }
+            $script:tenantPolicies = @($byRole, $script:mfaAll)
+            . "$PSScriptRoot/../../src/M365-Assess/Security/Get-StrykerIncidentReadiness.ps1"
+        }
+
+        It 'reports every holder of the role' {
+            $row = Get-Row -CheckId 'CA-EXCLUSION-001'
+            $row.Status | Should -Be 'Fail'
+            $row.CurrentValue | Should -Match '^2 exclusion.*through a role'
+        }
+    }
+
+    Context 'Intune role assignments cannot be read' {
+        BeforeAll {
+            $script:tenantPolicies = @()
+            Mock Invoke-MgGraphRequest { @{ value = @(@{ id = 'role-1'; displayName = 'Help Desk Operator'; isBuiltIn = $true }) } } -ParameterFilter { $Uri -like '*/deviceManagement/roleDefinitions' }
+            Mock Invoke-MgGraphRequest { throw 'Response status code does not indicate success: Forbidden (Forbidden).' } -ParameterFilter { $Uri -like '*/roleDefinitions/role-1/roleAssignments*' }
+            . "$PSScriptRoot/../../src/M365-Assess/Security/Get-StrykerIncidentReadiness.ps1"
+        }
+
+        It 'reports Unknown instead of no assignments' {
+            $row = Get-Row -CheckId 'INTUNE-RBAC-001'
+            $row.Status | Should -Be 'Unknown'
+        }
+    }
+
     Context 'account properties cannot be read' {
         BeforeAll {
             $script:accountsReadable = $false

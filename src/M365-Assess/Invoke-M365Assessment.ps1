@@ -782,6 +782,9 @@ if ($launchWizard -and [Environment]::UserInteractive) {
     if ($wizardParams.ContainsKey('CertificateThumbprint')) {
         $CertificateThumbprint = $wizardParams['CertificateThumbprint']
     }
+    if ($wizardParams['UseDeviceCode']) {
+        $UseDeviceCode = [switch]$true
+    }
     if ($wizardParams.ContainsKey('UserPrincipalName')) {
         $UserPrincipalName = $wizardParams['UserPrincipalName']
     }
@@ -1190,6 +1193,12 @@ $script:resolvedTenantDomain = $null
 $script:resolvedTenantDisplayName = $null
 $script:graphPermissionsChecked = $false
 $script:tenantLicensesResolved = $false
+# The module keeps these between runs. Without a reset, a run that cannot reach
+# Exchange Online would check the previous tenant's domains (#1432).
+$script:cachedAcceptedDomains = $null
+$script:cachedDkimConfigs = $null
+$script:graphVerifiedDomains = $null
+$script:dnsPrefetchJobs = $null
 
 # ------------------------------------------------------------------
 # Module compatibility check — Graph SDK and EXO ship conflicting
@@ -2262,7 +2271,7 @@ if ($SaveBaseline) {
         -DisplayName $tenantIdentity.DisplayName `
         -PrimaryDomain $tenantIdentity.PrimaryDomain `
         -Environment $tenantIdentity.Environment `
-        -Sections @($sections | ForEach-Object { $_ }) `
+        -Sections @($Section | ForEach-Object { $_ }) `
         -Version $script:AssessmentVersion `
         -RegistryVersion (Get-RegistryVersion -ProjectRoot $projectRoot)
     if ($tenantIdentity.Guid -and ($collectReviewEvidence -or

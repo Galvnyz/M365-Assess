@@ -41,6 +41,7 @@ Import-Module -Name Microsoft.Graph.Identity.SignIns -ErrorAction SilentlyContin
 . (Join-Path -Path $PSScriptRoot -ChildPath '..\Common\SecurityConfigHelper.ps1')
 . (Join-Path -Path $PSScriptRoot -ChildPath '..\Common\EmergencyAccess.ps1')
 . (Join-Path -Path $PSScriptRoot -ChildPath '..\Common\CaPolicyOverlap.ps1')
+. (Join-Path -Path $PSScriptRoot -ChildPath '..\Common\CaPolicyAudience.ps1')
 
 # ── Output collection ────────────────────────────────────────────────
 $ctx = Initialize-SecurityConfig
@@ -376,12 +377,43 @@ try {
                 -Remediation 'Ensure Directory.Read.All permission is granted.'
         }
         else {
-            $excludedAdminIds = @($enabledPolicies | ForEach-Object { $_.conditions.users.excludeUsers } | Where-Object { $_ -and $adminMap.ContainsKey([string]$_) } | Select-Object -Unique)
-            $excludedAdmins = @($excludedAdminIds | ForEach-Object { $adminMap[$_] })
+            # Admins left out of each policy by name, through a group (nested
+            # members included) or through a role they hold (#1438).
+            $excludedBy = @{}
+            $audience = [PSCustomObject]@{ Groups = @{} }
+            foreach ($policy in $enabledPolicies) {
+                $policyExclusions = @{}
+                foreach ($id in @($policy.conditions.users.excludeUsers | Where-Object { $_ })) {
+                    if ($adminMap.ContainsKey([string]$id)) { $policyExclusions[[string]$id] = '' }
+                }
+                foreach ($groupId in @($policy.conditions.users.excludeGroups | Where-Object { $_ })) {
+                    try { $groupMembers = @(Get-CaGroupMemberId -GroupId ([string]$groupId) -Directory $audience) }
+                    catch {
+                        Register-EvidenceGap -Source "members of an excluded group in '$($policy.displayName)'" -Reason "$_" -CheckId 'CA-EXCLUSION-001' -Status 'Pass' -EvidenceSource '/v1.0/groups/{id}/transitiveMembers' -PermissionRequired 'Directory.Read.All'
+                        continue
+                    }
+                    foreach ($id in $groupMembers) {
+                        if ($adminMap.ContainsKey($id) -and -not $policyExclusions.ContainsKey($id)) { $policyExclusions[$id] = ' through a group' }
+                    }
+                }
+                foreach ($roleTemplateId in @($policy.conditions.users.excludeRoles | Where-Object { $_ })) {
+                    $holders = Get-RoleMemberUser -RoleTemplateId ([string]$roleTemplateId)
+                    if ($holders.Errors) {
+                        Register-EvidenceGap -Source "holders of an excluded role in '$($policy.displayName)'" -Reason "$(@($holders.Errors)[0])" -CheckId 'CA-EXCLUSION-001' -Status 'Pass' -EvidenceSource '/v1.0/directoryRoles/{id}/members' -PermissionRequired 'Directory.Read.All'
+                    }
+                    foreach ($holder in $holders.Users) {
+                        $id = [string]$holder.Id
+                        if ($id -and $adminMap.ContainsKey($id) -and -not $policyExclusions.ContainsKey($id)) { $policyExclusions[$id] = ' through a role' }
+                    }
+                }
+                $excludedBy[[string]$policy.id] = $policyExclusions
+            }
+            $excludedAdminIds = @($excludedBy.Values | ForEach-Object { $_.Keys } | Sort-Object -Unique)
+            $excludedAdmins = @($excludedAdminIds | ForEach-Object { $adminMap[$_] } | Sort-Object -Property UserPrincipalName)
             $emergencyIds = @()
             if ($excludedAdmins.Count -gt 0) {
                 $detail = Get-AccountDetail -UserId $excludedAdminIds
-                $emergencyIds = @(Get-EmergencyAccessAccount -Account $excludedAdmins -Policy $enabledPolicies -Detail $detail | ForEach-Object { $_.Id })
+                $emergencyIds = @(Get-EmergencyAccessAccount -Account $excludedAdmins -Policy $enabledPolicies -Detail $detail -ExcludedFrom $excludedBy | ForEach-Object { $_.Id })
             }
 
             # An exclusion is a gap only when no other enabled policy applies the
@@ -398,17 +430,18 @@ try {
                 }
                 catch { Write-Verbose "Could not read group membership of $adminName`: $_" }
                 foreach ($policy in $enabledPolicies) {
-                    if (@($policy.conditions.users.excludeUsers) -notcontains $admin.Id) { continue }
+                    $how = $excludedBy[[string]$policy.id][[string]$admin.Id]
+                    if ($null -eq $how) { continue }
                     $coverParams = @{
                         Policy         = $policy
-                        AllPolicies    = $enabledPolicies
+                        AllPolicies    = @($enabledPolicies | Where-Object { -not $excludedBy[[string]$_.id].ContainsKey([string]$admin.Id) })
                         UserId         = $admin.Id
                         RoleTemplateId = @($script:AdminRoles[$admin.Id])
                         GroupId        = $adminGroups
                     }
                     $cover = Find-CaCoveringPolicy @coverParams
-                    if ($cover) { $coveredExclusions += "$adminName excluded from '$($policy.displayName)', covered by '$($cover.displayName)'" }
-                    else { $uniqueExclusions += "$adminName excluded from '$($policy.displayName)'" }
+                    if ($cover) { $coveredExclusions += "$adminName excluded from '$($policy.displayName)'$how, covered by '$($cover.displayName)'" }
+                    else { $uniqueExclusions += "$adminName excluded from '$($policy.displayName)'$how" }
                 }
             }
             $uniqueExclusions = @($uniqueExclusions | Select-Object -Unique)
@@ -656,7 +689,9 @@ try {
                 $assignments += $a
             }
         }
-        catch { Write-Verbose "Could not fetch role assignments for $($roleDef.displayName)" }
+        catch {
+            Register-EvidenceGap -Source "assignments of the Intune role '$($roleDef.displayName)'" -Reason "$_" -CheckId 'INTUNE-RBAC-001' -Status 'Pass' -EvidenceSource $assignUri -PermissionRequired 'DeviceManagementRBAC.Read.All'
+        }
     }
 
     if (-not $assignments -or $assignments.Count -eq 0) {

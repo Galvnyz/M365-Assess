@@ -101,6 +101,10 @@ function Get-EmergencyAccessAccount {
         Conditional Access policies as Graph returns them.
     .PARAMETER Detail
         Result of Get-DirectoryUserDetail. Without it only names are used.
+    .PARAMETER ExcludedFrom
+        Accounts each policy leaves out through a user, group or role exclusion:
+        policy ID to a hashtable keyed by account ID. Without it only accounts
+        excluded by name count.
     .OUTPUTS
         Objects with Id, DisplayName, UserPrincipalName, Confidence and Signals.
     .EXAMPLE
@@ -111,7 +115,8 @@ function Get-EmergencyAccessAccount {
     param(
         [Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Account,
         [Parameter()][AllowEmptyCollection()][object[]]$Policy = @(),
-        [Parameter()][hashtable]$Detail = @{}
+        [Parameter()][hashtable]$Detail = @{},
+        [Parameter()][hashtable]$ExcludedFrom = @{}
     )
 
     $rareSignInDays = 90
@@ -129,7 +134,10 @@ function Get-EmergencyAccessAccount {
             $confidence = 'High'
         }
         else {
-            $excluded = @($broad | Where-Object { @($_.conditions.users.excludeUsers) -contains [string]$candidate.Id })
+            $excluded = @($broad | Where-Object {
+                @($_.conditions.users.excludeUsers) -contains [string]$candidate.Id -or
+                ($_.id -and $ExcludedFrom[[string]$_.id] -and $ExcludedFrom[[string]$_.id].ContainsKey([string]$candidate.Id))
+            })
             if ($excluded.Count -eq 0 -or ($excluded.Count * 2) -lt $broad.Count) { continue }
             $detailRow = $Detail[[string]$candidate.Id]
             if (-not $detailRow) { continue }

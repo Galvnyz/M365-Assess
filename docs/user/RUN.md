@@ -51,7 +51,7 @@ Invoke-M365Assessment -TenantId 'contoso.onmicrosoft.com' -NonInteractive `
     -ClientId '00000000-...' -CertificateThumbprint 'ABC123'
 ```
 
-**Behavior:** Required module issues log the fix command and exit with an error. Optional module issues skip the dependent section and continue. Also triggered automatically when `[Environment]::UserInteractive` is false.
+**Behavior:** Required module issues log the fix command and exit with an error. Nothing is installed during the run: when an optional module is missing, the checks that need it are left out with a warning. Also triggered automatically when `[Environment]::UserInteractive` is false.
 
 ## Common Parameter Combinations
 

@@ -66,6 +66,9 @@ jobs:
           Set-PSRepository -Name PSGallery -InstallationPolicy Trusted
           Install-Module M365-Assess -MinimumVersion $env:M365_ASSESS_MIN_VERSION -Scope CurrentUser -Force
           Install-Module ExchangeOnlineManagement -MinimumVersion 3.10.1 -Scope CurrentUser -Force
+          # The run never installs modules itself. Without one of these, the checks that need it are left out.
+          Install-Module MicrosoftTeams -Scope CurrentUser -Force
+          Install-Module MicrosoftPowerBIMgmt -Scope CurrentUser -Force
           Install-Module ImportExcel -Scope CurrentUser -Force
         displayName: Install modules
 
