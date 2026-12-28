@@ -14,7 +14,7 @@ Describe 'Get-IntuneSecurityConfig' {
             param($Method, $Uri)
             switch -Wildcard ($Uri) {
                 '*/deviceManagement/settings' {
-                    return @{ deviceComplianceCheckinThresholdDays = 14 }
+                    return @{ secureByDefault = $true; deviceComplianceCheckinThresholdDays = 60 }
                 }
                 '*/deviceManagement/deviceEnrollmentConfigurations' {
                     return @{ value = @(
@@ -77,12 +77,13 @@ Describe 'Get-IntuneSecurityConfig' {
         }
     }
 
-    It 'Non-compliant threshold check passes when threshold is 14 days' {
+    It 'Passes when devices without a policy are marked not compliant, whatever the check-in threshold (#1426)' {
         $complianceCheck = $settings | Where-Object {
-            $_.CheckId -like 'INTUNE-COMPLIANCE-001*' -and $_.Setting -eq 'Non-Compliant Default Threshold'
+            $_.CheckId -like 'INTUNE-COMPLIANCE-001*' -and $_.Setting -eq 'Devices Without a Compliance Policy Marked Not Compliant'
         }
         $complianceCheck | Should -Not -BeNullOrEmpty
         $complianceCheck.Status | Should -Be 'Pass'
+        $complianceCheck.CurrentValue | Should -Match 'Not compliant'
     }
 
     It 'Personal device enrollment check passes when blocked on all platforms' {
@@ -118,7 +119,7 @@ Describe 'Get-IntuneSecurityConfig - Personal Devices Allowed' {
             param($Method, $Uri)
             switch -Wildcard ($Uri) {
                 '*/deviceManagement/settings' {
-                    return @{ deviceComplianceCheckinThresholdDays = 90 }
+                    return @{ secureByDefault = $false; deviceComplianceCheckinThresholdDays = 30 }
                 }
                 '*/deviceManagement/deviceEnrollmentConfigurations' {
                     return @{ value = @(
@@ -140,12 +141,12 @@ Describe 'Get-IntuneSecurityConfig - Personal Devices Allowed' {
         . "$PSScriptRoot/../../src/M365-Assess/Intune/Get-IntuneSecurityConfig.ps1"
     }
 
-    It 'Non-compliant threshold check warns when threshold exceeds 30 days' {
+    It 'Fails when devices without a policy are marked compliant, even with a 30 day check-in threshold (#1426)' {
         $complianceCheck = $settings | Where-Object {
             $_.CheckId -like 'INTUNE-COMPLIANCE-001*'
         }
         $complianceCheck | Should -Not -BeNullOrEmpty
-        $complianceCheck.Status | Should -Be 'Warning'
+        $complianceCheck.Status | Should -Be 'Fail'
     }
 
     It 'Personal device enrollment check fails when allowed on any platform' {
@@ -159,6 +160,28 @@ Describe 'Get-IntuneSecurityConfig - Personal Devices Allowed' {
     AfterAll {
         Remove-Item Function:\Update-CheckProgress -ErrorAction SilentlyContinue
     }
+}
+
+Describe 'Get-IntuneSecurityConfig - secureByDefault not returned (#1426)' {
+    BeforeAll {
+        function global:Update-CheckProgress { param($CheckId, $Setting, $Status) }
+        Mock Invoke-MgGraphRequest {
+            param($Method, $Uri)
+            if ($Uri -like '*/deviceManagement/settings') { return @{ deviceComplianceCheckinThresholdDays = 30 } }
+            return @{ value = @() }
+        }
+        . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
+        . "$PSScriptRoot/../../src/M365-Assess/Intune/Get-IntuneSecurityConfig.ps1"
+    }
+
+    It 'Reports Unknown instead of judging the check-in threshold' {
+        $compliance = @($settings | Where-Object { $_.CheckId -like 'INTUNE-COMPLIANCE-001*' })
+        $compliance.Count | Should -Be 1
+        $compliance[0].Status | Should -Be 'Unknown'
+        $compliance[0].Setting | Should -Be 'Devices Without a Compliance Policy Marked Not Compliant'
+    }
+
+    AfterAll { Remove-Item Function:\Update-CheckProgress -ErrorAction SilentlyContinue }
 }
 
 Describe 'Get-IntuneSecurityConfig - Enrollment permission denied' {
@@ -201,7 +224,7 @@ Describe 'Get-IntuneSecurityConfig - Windows encryption, update rings and script
                     throw '403 Forbidden - Authorization_RequestDenied'
                 }
                 switch -Wildcard ($Uri) {
-                    '*/deviceManagement/settings' { return @{ deviceComplianceCheckinThresholdDays = 14 } }
+                    '*/deviceManagement/settings' { return @{ secureByDefault = $true; deviceComplianceCheckinThresholdDays = 14 } }
                     '*/deviceManagement/deviceCompliancePolicies*' {
                         return @{ value = @(
                             @{ '@odata.type' = '#microsoft.graph.windows10CompliancePolicy'; displayName = 'Windows baseline'; bitLockerEnabled = $good; assignments = $assigned }

@@ -283,52 +283,31 @@ if ($IncludeDnsChecks) {
             })
 
             # DMARC check
-            $dmarcRecord = $null
+            $dmarc = Get-DmarcPolicy
             try {
-                $dmarcTxtRecords = @(Resolve-DnsRecord -Name "_dmarc.$domainName" -Type TXT -ErrorAction Stop)
-                $dmarcRecord = ($dmarcTxtRecords | Where-Object {
-                    $_.Strings -and ($_.Strings -join '' -match '^v=DMARC1')
-                } | Select-Object -First 1)
+                $dmarc = Get-DmarcPolicy -Record @(Resolve-DnsRecord -Name "_dmarc.$domainName" -Type TXT -ErrorAction Stop)
             }
             catch {
                 Write-Verbose "DNS lookup failed for DMARC on $domainName`: $_"
             }
 
-            $dmarcValue = if ($dmarcRecord) {
-                $dmarcRecord.Strings -join ''
-            }
-            else {
-                'Not Found'
-            }
-
             $dmarcKeySettings = @(
                 "Domain=$domainName"
-                "Record=$dmarcValue"
+                "Record=$(if ($dmarc.RecordCount -gt 0) { $dmarc.Text } else { 'Not Found' })"
             )
-
-            # Parse DMARC policy
-            if ($dmarcValue -ne 'Not Found') {
-                if ($dmarcValue -match 'p=(\w+)') {
-                    $dmarcKeySettings += "Policy=$($Matches[1])"
-                }
-                if ($dmarcValue -match 'sp=(\w+)') {
-                    $dmarcKeySettings += "SubdomainPolicy=$($Matches[1])"
-                }
-                if ($dmarcValue -match 'pct=(\d+)') {
-                    $dmarcKeySettings += "Percentage=$($Matches[1])%"
-                }
-                if ($dmarcValue -match 'rua=([^;]+)') {
-                    $dmarcKeySettings += "AggregateReport=$($Matches[1])"
-                }
-                if ($dmarcValue -match 'ruf=([^;]+)') {
-                    $dmarcKeySettings += "ForensicReport=$($Matches[1])"
-                }
+            if ($dmarc.RecordCount -gt 1) { $dmarcKeySettings += "Duplicates=$($dmarc.RecordCount) records, all ignored by receivers" }
+            if ($dmarc.RecordCount -gt 0) {
+                $dmarcKeySettings += "Policy=$($dmarc.Policy)"
+                if ($dmarc.Tags.ContainsKey('sp')) { $dmarcKeySettings += "SubdomainPolicy=$($dmarc.SubdomainPolicy)" }
+                if ($dmarc.Tags.ContainsKey('pct')) { $dmarcKeySettings += "Percentage=$($dmarc.Percentage)%" }
+                if ($dmarc.AggregateReport) { $dmarcKeySettings += "AggregateReport=$($dmarc.AggregateReport)" }
+                if ($dmarc.ForensicReport) { $dmarcKeySettings += "ForensicReport=$($dmarc.ForensicReport)" }
             }
 
             $results.Add([PSCustomObject]@{
                 PolicyType  = 'DMARC'
                 Name        = $domainName
-                Enabled     = ($dmarcValue -ne 'Not Found')
+                Enabled     = ($dmarc.RecordCount -eq 1)
                 KeySettings = $dmarcKeySettings -join '; '
             })
         }
