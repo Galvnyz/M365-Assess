@@ -128,6 +128,9 @@ function Get-AssessmentAlertSummary {
         if ($null -ne $GateResult.severityThreshold) {
             $facts['Blocking findings'] = "$($GateResult.counts.blocking) at $($GateResult.severityThreshold) or worse ($($GateResult.counts.waived) waived)"
         }
+        if ($GateResult.counts.notRead) {
+            $facts['Checks not read'] = "$($GateResult.counts.notRead), of which $($GateResult.counts.assuranceLost) passed before"
+        }
     }
     if ($AssessmentFolder) { $facts['Output folder'] = Split-Path -Path $AssessmentFolder -Leaf }
     if ($AssessmentVersion) { $facts['Version'] = "v$AssessmentVersion" }

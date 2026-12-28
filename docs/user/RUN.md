@@ -438,7 +438,7 @@ The report lists the activity under **Inventory → Outside activity** and bring
 | `-AutoBaseline` | switch | | Automatically save and compare against the most recent baseline for this tenant |
 | `-ListBaselines` | switch | | List all saved baselines for the current tenant and exit |
 | `-IncludeTrend` | switch | | Show the posture trend section when two or more baselines exist |
-| `-FailOn` | string[] | | CI gate: `Critical`, `High`, `Medium`, `Low`, `Regression`. See [CI/CD](CICD.md) |
+| `-FailOn` | string[] | | CI gate: `Critical`, `High`, `Medium`, `Low`, `Regression`, `Unknown`. See [CI/CD](CICD.md) |
 | `-AlertWebhook`, `-AlertWebhookType`, `-AlertOn` | | | Post the drift and gate summary to Teams, Slack or any JSON endpoint. See [CI/CD](CICD.md) |
 | `-AssessmentDecisionsPath` | string | | Accepted risks and attestations file. With `-AutoBaseline`, later runs carry it over. See [Assessor decisions](ASSESSOR-DECISIONS.md) |
 | `-SkipSavedDecisions` | switch | | With `-AutoBaseline`, do not carry over the decisions saved with an earlier baseline |

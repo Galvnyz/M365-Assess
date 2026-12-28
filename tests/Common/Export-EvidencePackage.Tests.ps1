@@ -138,6 +138,32 @@ Describe 'Export-EvidencePackage (D4 #788)' {
         $findings | Should -Match '<user-[0-9a-f]{16}>'
     }
 
+    It 'should leave out a redacted file when the second check still finds something (#1429)' {
+        [PSCustomObject]@{ CheckId = 'TEST-002.1'; Setting = 'Any name'; Status = 'Fail'; CurrentValue = 'x' } |
+            Export-Csv -Path (Join-Path $script:assessFolder '15c-Some-Collector.csv') -Encoding UTF8
+        Mock Get-RedactionLeftover { 'an email address' } -ParameterFilter { $Text -match 'TEST-002' }
+        $out = Join-Path $TestDrive 'package-leftover.zip'
+        Export-EvidencePackage -AssessmentFolder $script:assessFolder -OutputPath $out -TenantName 'test' -Redact -WarningAction SilentlyContinue | Out-Null
+        $extract = Join-Path $TestDrive 'extract-leftover'
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        [System.IO.Compression.ZipFile]::ExtractToDirectory($out, $extract)
+        Test-Path (Join-Path $extract 'findings.json') | Should -BeFalse
+        $meta = Get-Content (Join-Path $extract 'run-metadata.json') -Raw | ConvertFrom-Json
+        @($meta.redactionNotes) -join ' ' | Should -Match 'findings\.json was omitted: .* still found an email address'
+        (Get-Content (Join-Path $extract 'manifest.json') -Raw | ConvertFrom-Json).files.path | Should -Not -Contain 'findings.json'
+    }
+
+    It 'should pack findings from a file without config in its name (#1430)' {
+        [PSCustomObject]@{ CheckId = 'TEST-003.1'; Setting = 'Any name'; Status = 'Fail'; CurrentValue = 'x' } |
+            Export-Csv -Path (Join-Path $script:assessFolder '25-Defender-Policies.csv') -Encoding UTF8
+        $out = Join-Path $TestDrive 'package-names.zip'
+        Export-EvidencePackage -AssessmentFolder $script:assessFolder -OutputPath $out -TenantName 'test' | Out-Null
+        $extract = Join-Path $TestDrive 'extract-names'
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        [System.IO.Compression.ZipFile]::ExtractToDirectory($out, $extract)
+        Get-Content (Join-Path $extract 'findings.json') -Raw | Should -Match 'TEST-003'
+    }
+
     It 'records redactionApplied=true in run-metadata.json when -Redact is supplied' {
         $out = Join-Path $TestDrive 'package-meta.zip'
         Export-EvidencePackage -AssessmentFolder $script:assessFolder -OutputPath $out -TenantName 'test' -Redact | Out-Null

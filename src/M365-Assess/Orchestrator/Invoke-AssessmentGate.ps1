@@ -9,8 +9,9 @@
     Exit-code contract (also in docs/user/CICD.md):
       0  Gate passed
       1  Run failure: the assessment threw, stopped early, produced no bridge
-         JSON, or a collector failed (the gate cannot vouch for checks it did
-         not collect)
+         JSON, a collector failed, or a check that passed in the previous
+         baseline can no longer be read (the gate cannot vouch for checks it did
+         not collect). With -FailOn Unknown, any check that could not be read
       2  Unwaived Fail/Warning findings at or above the -FailOn severity
       3  Regressions against the previous baseline (-FailOn Regression)
 
@@ -18,6 +19,10 @@
     (2 before 3), and an incomplete collection only reports 1 when no finding
     or regression already failed the gate. Every condition is listed in
     _Gate-Result.json either way.
+
+    Checks that could not be read (#1428): some checks are always Unknown with
+    app-only sign-in, so an Unknown alone does not block. The result always says
+    how many there are at the threshold. Naming no severity means all of them.
 
     Waivers: a finding whose assessor decision is Active (accepted risk,
     attestation) is not actionable and never blocks. Regressions on such a
@@ -36,7 +41,7 @@ function Get-AssessmentGateThreshold {
     <#
     .SYNOPSIS
         Returns the lowest severity rank named in -FailOn, or $null when
-        -FailOn names no severity (Regression only).
+        -FailOn names no severity (Regression or Unknown only).
     #>
     [CmdletBinding()]
     [OutputType([int])]
@@ -45,7 +50,7 @@ function Get-AssessmentGateThreshold {
         [AllowEmptyCollection()]
         [string[]]$FailOn
     )
-    $ranks = @($FailOn | Where-Object { $_ -ne 'Regression' } |
+    $ranks = @($FailOn | Where-Object { $_ -notin @('Regression', 'Unknown') } |
         ForEach-Object { $script:GateSeverityRank[$_.ToLowerInvariant()] } |
         Where-Object { $null -ne $_ })
     if ($ranks.Count -eq 0) { return $null }
@@ -60,8 +65,10 @@ function Get-AssessmentGateResult {
         The run's output folder. The gate reads the bridge JSON
         (_Assessment*.json) written by Export-AssessmentReport.
     .PARAMETER FailOn
-        One or more of Critical, High, Medium, Low, Regression. A severity means
-        "this severity or worse"; Regression fails on drift Regressed rows.
+        One or more of Critical, High, Medium, Low, Regression, Unknown. A severity
+        means "this severity or worse"; Regression fails on drift Regressed rows;
+        Unknown fails on checks that could not be read, at the severity named or
+        at any severity when none is.
     .PARAMETER DriftReport
         Rows from Compare-AssessmentBaseline for this run.
     .PARAMETER DriftEvaluated
@@ -112,9 +119,11 @@ function Get-AssessmentGateResult {
         outcome              = 'Pass'
         exitCode             = 0
         bridgeJson           = $null
-        counts               = [ordered]@{ blocking = 0; waived = 0; regressed = 0; regressedWaived = 0; failedCollectors = 0 }
+        counts               = [ordered]@{ blocking = 0; waived = 0; regressed = 0; regressedWaived = 0; failedCollectors = 0; notRead = 0; assuranceLost = 0 }
         blockingFindings     = @()
         regressions          = @()
+        notReadFindings      = @()
+        assuranceLost        = @()
         failedCollectors     = @()
         baseline             = [ordered]@{ evaluated = $DriftEvaluated; label = $BaselineLabel }
         notes                = $notes
@@ -149,7 +158,11 @@ function Get-AssessmentGateResult {
 
     $findings = @($bridge.findings)
     $actionableById = @{}
-    foreach ($f in $findings) { $actionableById[[string]$f.checkId] = [bool]$f.actionable }
+    $severityById = @{}
+    foreach ($f in $findings) {
+        $actionableById[[string]$f.checkId] = [bool]$f.actionable
+        $severityById[[string]$f.checkId] = if ($f.severity) { ([string]$f.severity).ToLowerInvariant() } else { 'medium' }
+    }
 
     # -- Severity gate -----------------------------------------------------
     if ($null -ne $threshold) {
@@ -157,7 +170,7 @@ function Get-AssessmentGateResult {
         $waived = 0
         foreach ($f in $findings) {
             if ($f.status -notin @('Fail', 'Warning')) { continue }
-            $sev = if ($f.severity) { ([string]$f.severity).ToLowerInvariant() } else { 'medium' }
+            $sev = $severityById[[string]$f.checkId]
             $rank = $script:GateSeverityRank[$sev]
             if ($null -eq $rank -or $rank -lt $threshold) { continue }
             if (-not [bool]$f.actionable) { $waived++; continue }
@@ -195,9 +208,38 @@ function Get-AssessmentGateResult {
         $result.counts.regressedWaived = $regressedWaived
     }
 
+    # -- Checks that could not be read (#1428) -----------------------------
+    # AssuranceLost is a check that passed before. Only Unknown means it can no
+    # longer be read: Not licensed or Not applicable is an answer.
+    $atThreshold = { param($severity) $null -eq $threshold -or $script:GateSeverityRank[$severity] -ge $threshold }
+    $bySeverity = @(@{ Expression = { $script:GateSeverityRank[$_.severity] }; Descending = $true }, 'checkId')
+    $notRead = @($findings | Where-Object { $_.status -eq 'Unknown' } | ForEach-Object {
+        [pscustomobject][ordered]@{ checkId = [string]$_.checkId; severity = $severityById[[string]$_.checkId] }
+    } | Where-Object { & $atThreshold $_.severity } | Sort-Object -Property $bySeverity)
+    $lost = @($DriftReport | Where-Object { $_.ChangeType -eq 'AssuranceLost' -and $_.CurrentStatus -eq 'Unknown' } | ForEach-Object {
+        $id = [string]$_.CheckId
+        [pscustomobject][ordered]@{
+            checkId  = $id
+            setting  = [string]$_.Setting
+            section  = [string]$_.Section
+            severity = if ($severityById.ContainsKey($id)) { $severityById[$id] } else { 'medium' }
+        }
+    } | Where-Object { & $atThreshold $_.severity } | Sort-Object -Property $bySeverity)
+    $result.notReadFindings = $notRead
+    $result.counts.notRead = $notRead.Count
+    $result.assuranceLost = $lost
+    $result.counts.assuranceLost = $lost.Count
+    $level = if ($thresholdName) { " at $thresholdName or worse" } else { '' }
+    if ($notRead.Count -gt 0) {
+        $notes.Add("$($notRead.Count) check(s)$level could not be read, so the gate says nothing about them. See notReadFindings.$(if ($FailOn -notcontains 'Unknown') { ' Add Unknown to -FailOn to fail on them.' })")
+    }
+    if ($lost.Count -gt 0) {
+        $notes.Add("$($lost.Count) check(s)$level passed in the previous baseline and can no longer be read. Look for a permission or role that was removed: $(@($lost | Select-Object -First 5 | ForEach-Object { $_.checkId }) -join ', ')$(if ($lost.Count -gt 5) { ', ...' })")
+    }
+
     # A collector that failed, or was skipped with an error (service not
     # connected, token expired, 403), leaves checks unevaluated. Partial
-    # collectors still produced rows; their gaps surface as Unknown findings.
+    # collectors still produced rows; their gaps are the checks counted above.
     $failed = @($SummaryResults | Where-Object { $_.Status -eq 'Failed' -or ($_.Status -eq 'Skipped' -and $_.Error) } | ForEach-Object {
         [pscustomobject][ordered]@{ section = [string]$_.Section; collector = [string]$_.Collector; error = [string]$_.Error }
     })
@@ -216,6 +258,10 @@ function Get-AssessmentGateResult {
         $result.outcome = 'RunFailure'
         $result.exitCode = $script:GateExitCodes.RunFailure
         $notes.Add("$($failed.Count) collector(s) failed or were skipped with an error, so the gate cannot vouch for their checks.")
+    }
+    elseif ($lost.Count -gt 0 -or ($FailOn -contains 'Unknown' -and $notRead.Count -gt 0)) {
+        $result.outcome = 'ChecksNotRead'
+        $result.exitCode = $script:GateExitCodes.RunFailure
     }
 
     return [pscustomobject]$result
@@ -249,6 +295,10 @@ function Write-AssessmentGateResult {
     }
     if ($GateResult.failOn -contains 'Regression') {
         Write-Host "    $($c.regressed) regression(s) vs baseline; $($c.regressedWaived) waived" -ForegroundColor Gray
+    }
+    if ($null -ne $c.notRead) {
+        $level = if ($null -ne $GateResult.severityThreshold) { " at $($GateResult.severityThreshold) or worse" } else { '' }
+        Write-Host "    $($c.notRead) check(s)$level could not be read; $($c.assuranceLost) of the checks that passed before" -ForegroundColor Gray
     }
     if ($c.failedCollectors -gt 0) {
         Write-Host "    $($c.failedCollectors) collector(s) failed" -ForegroundColor Gray

@@ -91,6 +91,64 @@ Describe 'Get-AssessmentGateResult (#954)' {
         }
     }
 
+    # Issue #1428: a check that could not be read used to leave the pipeline green without a word.
+    Context 'checks that could not be read' {
+        BeforeAll {
+            $script:unread = New-GateFixture -Name 'unread' -Findings @(
+                [pscustomobject]@{ checkId = 'CA-MFA-ALL-001.1'; status = 'Unknown'; severity = 'critical'; actionable = $false }
+                [pscustomobject]@{ checkId = 'TEAMS-EXT-001.1'; status = 'Unknown'; severity = 'low'; actionable = $false }
+                [pscustomobject]@{ checkId = 'EXO-LOCKBOX-001.1'; status = 'NotLicensed'; severity = 'critical'; actionable = $false }
+            )
+            $script:lost = @(
+                [pscustomobject]@{ CheckId = 'CA-MFA-ALL-001.1'; Setting = 'MFA for all users'; Section = 'Identity'; ChangeType = 'AssuranceLost'; PreviousStatus = 'Pass'; CurrentStatus = 'Unknown' }
+                [pscustomobject]@{ CheckId = 'EXO-LOCKBOX-001.1'; Setting = 'Lockbox'; Section = 'Email'; ChangeType = 'AssuranceLost'; PreviousStatus = 'Pass'; CurrentStatus = 'NotLicensed' }
+            )
+        }
+
+        It 'passes on an unknown finding, and counts it at the threshold' {
+            $summary = @([pscustomobject]@{ Section = 'Identity'; Collector = 'CA'; Status = 'Partial'; Error = '403' })
+            $r = Get-AssessmentGateResult -AssessmentFolder $script:unread -FailOn 'High' -SummaryResults $summary
+            $r.exitCode | Should -Be 0
+            $r.counts.notRead | Should -Be 1
+            $r.notReadFindings[0].checkId | Should -Be 'CA-MFA-ALL-001.1'
+            ($r.notes -join ' ') | Should -Match '1 check\(s\) at high or worse could not be read'
+        }
+
+        It 'fails with exit 1 on an unknown finding when -FailOn names Unknown' {
+            $r = Get-AssessmentGateResult -AssessmentFolder $script:unread -FailOn 'High', 'Unknown'
+            $r.exitCode | Should -Be 1
+            $r.outcome | Should -Be 'ChecksNotRead'
+        }
+
+        It 'reads Unknown without a severity as every severity' {
+            (Get-AssessmentGateResult -AssessmentFolder $script:unread -FailOn 'Unknown').counts.notRead | Should -Be 2
+        }
+
+        It 'fails with exit 1 when a check that passed before can no longer be read' {
+            $r = Get-AssessmentGateResult -AssessmentFolder $script:unread -FailOn 'Critical' -DriftReport $script:lost -DriftEvaluated $true
+            $r.exitCode | Should -Be 1
+            @($r.assuranceLost.checkId) | Should -Be @('CA-MFA-ALL-001.1')
+        }
+
+        It 'fails on it with only a Regression gate too' {
+            (Get-AssessmentGateResult -AssessmentFolder $script:unread -FailOn 'Regression' -DriftReport $script:lost -DriftEvaluated $true).exitCode | Should -Be 1
+        }
+
+        It 'keeps the exit code of blocking findings' {
+            $both = New-GateFixture -Name 'both' -Findings @(
+                [pscustomobject]@{ checkId = 'CA-MFA-ALL-001.1'; status = 'Unknown'; severity = 'critical'; actionable = $false }
+                [pscustomobject]@{ checkId = 'EXO-FORWARD-001.1'; status = 'Fail'; severity = 'critical'; actionable = $true }
+            )
+            (Get-AssessmentGateResult -AssessmentFolder $both -FailOn 'Critical', 'Unknown' -DriftReport $script:lost -DriftEvaluated $true).exitCode | Should -Be 2
+        }
+
+        It 'always prints how many checks could not be read' {
+            $r = Get-AssessmentGateResult -AssessmentFolder $script:folder -FailOn 'High'
+            $shown = Write-AssessmentGateResult -GateResult $r -AssessmentFolder $script:folder 6>&1 | Out-String
+            $shown | Should -Match '0 check\(s\) at high or worse could not be read'
+        }
+    }
+
     Context 'run failures' {
         It 'returns exit 1 when the run reported an error' {
             $r = Get-AssessmentGateResult -FailOn 'High' -RunError 'Graph connection failed'
@@ -152,7 +210,7 @@ Describe 'Invoke-M365Assessment -FailOn wiring (#954)' {
         $p = $script:fn.Body.ParamBlock.Parameters | Where-Object { $_.Name.VariablePath.UserPath -eq 'FailOn' }
         $p | Should -Not -BeNullOrEmpty
         $vs = $p.Attributes | Where-Object { $_.TypeName.Name -eq 'ValidateSet' }
-        @($vs.PositionalArguments.Value) | Should -Be @('Critical', 'High', 'Medium', 'Low', 'Regression')
+        @($vs.PositionalArguments.Value) | Should -Be @('Critical', 'High', 'Medium', 'Low', 'Regression', 'Unknown')
     }
 
     It 'wraps the run in try/finally so early returns and errors reach the gate' {

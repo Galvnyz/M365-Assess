@@ -66,8 +66,8 @@ If any file has been modified post-extraction, the comparison fails. The manifes
 
 | Category | Pattern | Replaced with |
 |---|---|---|
-| UPNs / email addresses (guest `#EXT#` UPNs included) | `[A-Za-z0-9._%+#-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}` | `<user-{16-hex}>` |
-| Tenant domains | Verified, default and initial domains, plus the `<prefix>.sharepoint.com`, `-admin` and `-my` hosts | `<domain-{16-hex}>` |
+| UPNs / email addresses (guest `#EXT#` UPNs included) | Any address, also with an apostrophe or an accent, and the user name in a OneDrive address (`/personal/<name>_<domain>`) | `<user-{16-hex}>` |
+| Tenant domains | Verified, default and initial domains, plus every `*.sharepoint.*` and `*.onmicrosoft.*` name, GCC High and DoD included | `<domain-{16-hex}>` |
 | IPv4 addresses | Standard 4-octet form | `<ip-{16-hex}>` |
 | IPv6 addresses | Full and `::`-compact forms | `<ip-{16-hex}>` |
 | GUIDs | `8-4-4-4-12` format | `<guid-{16-hex}>` |
@@ -90,6 +90,8 @@ The auditor can reason about the user's posture without knowing the underlying U
 - **compliance-matrix.xlsx** -- left out of a redacted package. A workbook cannot be redacted reliably in place. Share it separately only if the recipient may see tenant identifiers.
 
 `run-metadata.json` lists anything that was omitted under `redactionNotes`.
+
+After redaction, each file is read again with a separate set of patterns. A file that still holds an address, a tenant host or an ID is left out of the package, and `redactionNotes` names it.
 
 ### What is NOT redacted
 

@@ -64,6 +64,7 @@ function Export-M365Remediation {
 
     # Tenant-controlled text lands in the Jira CSV; neutralise formula leads.
     . (Join-Path -Path $PSScriptRoot -ChildPath 'ConvertTo-SafeCellValue.ps1')
+    . (Join-Path -Path $PSScriptRoot -ChildPath 'Get-FindingFile.ps1')
 
     # ---------- Load findings + remediation sequence ----------
     $laneScript = Join-Path -Path $PSScriptRoot -ChildPath 'Get-RemediationLane.ps1'
@@ -83,9 +84,8 @@ function Export-M365Remediation {
 
     # Aggregate per-collector CSVs (the same source-of-truth shape the XLSX matrix uses).
     $findings = [System.Collections.Generic.List[PSCustomObject]]::new()
-    $csvFiles = Get-ChildItem -Path $AssessmentFolder -Filter '*-config*.csv' -ErrorAction SilentlyContinue
-    foreach ($csv in $csvFiles) {
-        Import-Csv -Path $csv.FullName | ForEach-Object {
+    foreach ($csv in (Get-FindingFile -AssessmentFolder $AssessmentFolder)) {
+        Import-Csv -LiteralPath $csv.FullName | ForEach-Object {
             if ($_.CheckId -and $_.Status -in @('Fail', 'Warning', 'Review')) {
                 $base = $_.CheckId -replace '\.\d+$', ''
                 $reg  = if ($registry.ContainsKey($base)) { $registry[$base] } else { $null }

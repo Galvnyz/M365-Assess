@@ -29,6 +29,18 @@ Invoke-M365Assessment -TenantId 'contoso.onmicrosoft.com' -ClientId $appId `
 |---|---|
 | `Critical`, `High`, `Medium`, `Low` | An unwaived **Fail** or **Warning** finding is at that severity **or worse**. `High` includes Critical. With several severities, the lowest one counts. |
 | `Regression` | A check went from **Pass** to **Fail** or **Warning** since the previous baseline. Turns on `-AutoBaseline` when no baseline option is given. |
+| `Unknown` | A check at the severity you name (any severity when you name none) could not be read. |
+
+The gate cannot vouch for a check that could not be read. It always says how many
+there are at your threshold, in the console and in `_Gate-Result.json`. Two things
+decide whether they block:
+
+- A check that **passed in the previous baseline and can no longer be read** always
+  blocks, with exit code `1`. This is how a lost permission shows. It needs a baseline,
+  so add `-AutoBaseline` or `Regression`.
+- Other checks that could not be read block only with `Unknown`. Some checks can never
+  be read with app-only sign-in, so expect them in the list. `-FailOn High, Unknown`
+  is strict, `-FailOn High` is not.
 
 What never blocks:
 
@@ -37,7 +49,7 @@ What never blocks:
   tenant's newest saved baseline. They are counted as waived. Add
   `-SkipSavedDecisions` to gate only on the file you pass. See
   [Assessor decisions](ASSESSOR-DECISIONS.md).
-- **Review**, **Info**, **NotLicensed**, **NotApplicable** and **Unknown** rows.
+- **Review**, **Info**, **NotLicensed** and **NotApplicable** rows.
   Review means "a person has to look", which a pipeline cannot do.
 - A first run with no previous baseline: the Regression gate passes and says so.
 
@@ -46,13 +58,13 @@ What never blocks:
 | Code | Meaning |
 |---|---|
 | `0` | Gate passed |
-| `1` | Run failure: the run threw or stopped early, no bridge JSON was produced, or a collector failed or was skipped with an error (for example a service that did not connect). The gate cannot vouch for checks it did not collect. |
+| `1` | Run failure: the run threw or stopped early, no bridge JSON was produced, or a collector failed or was skipped with an error (for example a service that did not connect). Also when a check that passed before can no longer be read, or with `Unknown` when any check could not be read (`outcome` is then `ChecksNotRead`). The gate cannot vouch for checks it did not collect. |
 | `2` | Unwaived findings at or above the severity threshold |
 | `3` | Regressions since the previous baseline |
 
 When findings and regressions both fail, the code is `2`; `_Gate-Result.json`
-lists everything either way. A failed collector reports `1` only when nothing
-else already failed the gate.
+lists everything either way. A failed collector or a check that could not be read
+reports `1` only when nothing else already failed the gate.
 
 The process exits with the code under `-NonInteractive` or in any
 non-interactive host (a pipeline agent, a scheduled task). In an interactive
@@ -80,12 +92,14 @@ the provenance hashes.
   "severityThreshold": "high",
   "outcome": "FindingsOverThreshold",
   "exitCode": 2,
-  "counts": { "blocking": 4, "waived": 1, "regressed": 0, "regressedWaived": 0, "failedCollectors": 0 },
+  "counts": { "blocking": 4, "waived": 1, "regressed": 0, "regressedWaived": 0, "failedCollectors": 0, "notRead": 1, "assuranceLost": 0 },
   "blockingFindings": [ { "checkId": "ENTRA-ADMIN-004.1", "severity": "critical", "status": "Fail" } ],
   "regressions": [],
+  "notReadFindings": [ { "checkId": "PURVIEW-RETENTION-001.1", "severity": "high" } ],
+  "assuranceLost": [],
   "failedCollectors": [],
   "baseline": { "evaluated": true, "label": "auto_2026-12-16T06-00-12" },
-  "notes": []
+  "notes": [ "1 check(s) at high or worse could not be read, so the gate says nothing about them. See notReadFindings. Add Unknown to -FailOn to fail on them." ]
 }
 ```
 

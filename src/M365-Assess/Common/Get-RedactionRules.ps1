@@ -13,6 +13,9 @@
 
     Categories redacted:
       - UPNs / email addresses        -> <user-{hash}>
+      - The user in a OneDrive path   -> <user-{hash}>
+      - Tenant host names (*.onmicrosoft.*, *.sharepoint.*)
+                                      -> <domain-{hash}>
       - IPv4 / IPv6 addresses         -> <ip-{hash}>
       - Application/Tenant GUIDs      -> <guid-{hash}>  (preserves GUID structure)
 
@@ -98,6 +101,29 @@ function Get-RedactionToken {
     }
 }
 
+function Test-Ipv6Text {
+    <#
+    .SYNOPSIS
+        Says whether a text is an IPv6 address and not a piece of code.
+    .PARAMETER Text
+        One candidate, without spaces.
+    .EXAMPLE
+        Test-Ipv6Text -Text '2001:db8::1'
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param(
+        [Parameter(Mandatory)]
+        [AllowEmptyString()]
+        [string]$Text
+    )
+
+    if ($Text -notmatch ':.*:' -or $Text -eq '::') { return $false }
+    if ($Text -notmatch '\d' -and @($Text -split ':' | Where-Object { $_ }).Count -lt 3) { return $false }
+    $address = $null
+    return [System.Net.IPAddress]::TryParse($Text, [ref]$address)
+}
+
 function Invoke-RedactionRules {
     <#
     .SYNOPSIS
@@ -141,25 +167,36 @@ function Invoke-RedactionRules {
     # by later regexes. Replacing the whole address with <user-{hash}> first
     # neutralises that risk.
     # '#' is allowed in the local part so guest UPNs
-    # (user_example.com#EXT#@tenant.onmicrosoft.com) are matched whole.
-    $emailPattern = '[A-Za-z0-9._%+#-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}'
+    # (user_example.com#EXT#@tenant.onmicrosoft.com) are matched whole. An
+    # apostrophe is allowed inside the name (o'brien) but not at its edge, where
+    # it is a quote (#1429).
+    $userChar = "[\p{L}\p{N}._%+#!^~-]"
+    $emailPattern = "$userChar(?:(?:$userChar|')*$userChar)?@[\p{L}\p{N}.-]+\.\p{L}{2,}"
     $result = [regex]::Replace($result, $emailPattern, {
         param($m) Get-RedactionToken -Value $m.Value -Prefix 'user' -Salt $Salt
     })
 
+    # A OneDrive address holds the user name and domain (/personal/jane_contoso_com).
+    $result = [regex]::Replace($result, '(?i)(?<=(?:/|%2F)personal(?:/|%2F))(?:(?!%2F)[^/\s"''<>?#,;()\[\]|])+', {
+        param($m) Get-RedactionToken -Value $m.Value -Prefix 'user' -Salt $Salt
+    })
+
+    # Every initial domain and SharePoint host names an organization, also when
+    # the caller does not know the domain. GCC High and DoD use other suffixes.
+    $hostPattern = '(?i)(?<![A-Za-z0-9-])(?:[a-z0-9][a-z0-9-]*\.)+onmicrosoft\.(?:com|us|cn|de)(?![A-Za-z0-9-])|(?<![A-Za-z0-9-])[a-z0-9][a-z0-9-]*\.(?:sharepoint\.(?:com|us|cn|de)|dps\.mil)(?![A-Za-z0-9-])'
+    $result = [regex]::Replace($result, $hostPattern, {
+        param($m) Get-RedactionToken -Value $m.Value -Prefix 'domain' -Salt $Salt
+    })
+
     # Tenant domain pass -- after email (so addresses become user tokens
     # whole) and before the display-name pass. Bare domains in setting names,
-    # URLs and free text match no other pattern. The initial
-    # <prefix>.onmicrosoft.com domain also implies the SharePoint host names.
+    # URLs and free text match no other pattern.
     $domainNames = [System.Collections.Generic.List[string]]::new()
     foreach ($d in @($TenantDomains)) {
         if ([string]::IsNullOrWhiteSpace($d)) { continue }
         $d = $d.Trim().TrimEnd('.').ToLowerInvariant()
         if ($d -notmatch '\.') { continue }
         $domainNames.Add($d)
-        if ($d -match '^([a-z0-9-]+)\.onmicrosoft\.(com|us)$') {
-            foreach ($suffix in '', '-admin', '-my') { $domainNames.Add("$($Matches[1])$suffix.sharepoint.com") }
-        }
     }
     foreach ($d in @($domainNames | Sort-Object -Property Length -Descending -Unique)) {
         $pattern = '(?<![A-Za-z0-9-])' + [regex]::Escape($d) + '(?![A-Za-z0-9-])'
@@ -176,37 +213,94 @@ function Invoke-RedactionRules {
         $result = [regex]::Replace($result, $escaped, '<tenant>', [System.Text.RegularExpressions.RegexOptions]::IgnoreCase)
     }
 
-    # IPv4 (4 octets 0-255). Anchored to word boundaries to avoid matching
-    # version strings like 1.2.3.4 inside paths.
-    $ipv4Pattern = '\b(?:(?:25[0-5]|2[0-4]\d|1\d\d|\d{1,2})\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|\d{1,2})\b'
+    # IPv4 (4 octets 0-255). No letter, digit or dot next to it, so v1.2.3.4 and
+    # longer version strings stay. An underscore can be next to it (host_10.0.0.1).
+    $ipv4Pattern = '(?<![A-Za-z0-9.])(?:(?:25[0-5]|2[0-4]\d|1\d\d|\d{1,2})\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|\d{1,2})(?![A-Za-z0-9]|\.\d)'
     $result = [regex]::Replace($result, $ipv4Pattern, {
         param($m) Get-RedactionToken -Value $m.Value -Prefix 'ip' -Salt $Salt
     })
 
-    # IPv6: full form (8 colon-separated segments) OR compact form (any
-    # segments + :: + any segments). Loose -- catches common shapes without
-    # enforcing full RFC 4291 validity.
-    $ipv6Full    = '(?:[0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}'
-    $ipv6Compact = '(?:[0-9a-fA-F]{1,4}(?::[0-9a-fA-F]{1,4})*)?::(?:[0-9a-fA-F]{1,4}(?::[0-9a-fA-F]{1,4})*)?'
-    $ipv6Pattern = "(?:$ipv6Full|$ipv6Compact)"
-    $result = [regex]::Replace($result, $ipv6Pattern, {
+    # IPv6: a run of hex digits and colons that parses as an address. Code can
+    # look like one ([File]::Add, a::before), so a '::' after a bracket does not
+    # start an address, and it needs a digit or at least three groups.
+    $result = [regex]::Replace($result, '(?<![0-9A-Za-z])(?:(?<![\])])::|[0-9A-Fa-f])[0-9A-Fa-f:]*(?:[0-9A-Fa-f]|::)(?![0-9A-Za-z])', {
         param($m)
-        # Skip false positives: pure '::', single-token, or no hex digits.
         $v = $m.Value
-        if ($v -eq '::' -or $v.Length -lt 3) { return $v }
-        if ($v -notmatch '[0-9a-fA-F]')      { return $v }
+        if (-not (Test-Ipv6Text -Text $v)) { return $v }
         Get-RedactionToken -Value $v -Prefix 'ip' -Salt $Salt
     })
 
     # GUIDs (8-4-4-4-12). Preserve the structural shape so consumers can still
     # spot "this is a GUID" while not seeing the value. Token is shorter than
     # a real GUID, so it's visually distinct.
-    $guidPattern = '\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b'
+    $guidPattern = '(?<![0-9a-fA-F])[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![0-9a-fA-F])'
     $result = [regex]::Replace($result, $guidPattern, {
         param($m) Get-RedactionToken -Value $m.Value -Prefix 'guid' -Salt $Salt
     })
 
     return $result
+}
+
+function Get-RedactionLeftover {
+    <#
+    .SYNOPSIS
+        Looks for identifying text in a finished redacted file.
+    .DESCRIPTION
+        A second look with its own, looser patterns (#1429), so a value that the
+        redaction rules miss does not ship without notice. It returns the kinds of
+        text it found, never the text itself.
+    .PARAMETER Text
+        The redacted JSON or text.
+    .PARAMETER TenantDisplayName
+        Tenant display name(s) that must not appear.
+    .PARAMETER TenantDomains
+        Tenant domains that must not appear.
+    .PARAMETER AllowGuid
+        Accept GUIDs. A redacted OSCAL document holds new random ones.
+    .OUTPUTS
+        The kinds of text found. Nothing when the file is clean.
+    .EXAMPLE
+        Get-RedactionLeftover -Text $json -TenantDomains 'contoso.com'
+    #>
+    [CmdletBinding()]
+    [OutputType([string[]])]
+    param(
+        [Parameter(Mandatory)]
+        [AllowEmptyString()]
+        [string]$Text,
+
+        [Parameter()]
+        [string[]]$TenantDisplayName,
+
+        [Parameter()]
+        [string[]]$TenantDomains,
+
+        [Parameter()]
+        [switch]$AllowGuid
+    )
+
+    # JSON writes these as escapes, which would hide what is next to an address.
+    $plain = $Text.Replace('\u003C', '<').Replace('\u003c', '<').Replace('\u003E', '>').Replace('\u003e', '>').Replace('\u0027', "'").Replace('\u0022', '"').Replace('\u0026', '&')
+    $plain = $plain -creplace '\\[nrt]', ' ' -replace '\\/', '/'
+
+    if ($plain -match '[\p{L}\p{N}]@[\p{L}\p{N}.-]+\.\p{L}{2}') { 'an email address' }
+    if ($plain -match '(?:/|%2F)personal(?:/|%2F)[\p{L}\p{N}]') { 'a OneDrive address' }
+    if ($plain -match '[a-z0-9]\.(?:(?:onmicrosoft|sharepoint)\.(?:com|us|cn|de)|dps\.mil)(?![a-z0-9-])') { 'a tenant host name' }
+    if (-not $AllowGuid -and $plain -match '[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}') { 'an ID' }
+    foreach ($candidate in [regex]::Matches($plain, '(?<![A-Za-z0-9.])\d{1,3}(?:\.\d{1,3}){3}(?![A-Za-z0-9]|\.\d)')) {
+        if (@($candidate.Value -split '\.' | Where-Object { [int]$_ -gt 255 }).Count -eq 0) { 'an IP address'; break }
+    }
+    foreach ($candidate in [regex]::Matches($plain, '(?<![\]\):0-9A-Za-z])[0-9A-Fa-f:]*::?[0-9A-Fa-f:]+(?![0-9A-Za-z])')) {
+        if (Test-Ipv6Text -Text $candidate.Value.TrimEnd(':')) { 'an IPv6 address'; break }
+    }
+    foreach ($known in @($TenantDomains | Where-Object { $_ -and $_ -match '\.' })) {
+        if ($plain -match ('(?<![A-Za-z0-9-])' + [regex]::Escape($known.Trim().TrimEnd('.')) + '(?![A-Za-z0-9-])')) { 'a domain of the tenant'; break }
+    }
+    # Field names come from the tool, so a tenant called 'Current' does not count there.
+    $values = $plain -replace '"[^"\\]*"\s*:', ' '
+    foreach ($known in @($TenantDisplayName | Where-Object { $_ -and $_.Trim().Length -ge 3 })) {
+        if ($values.Contains($known.Trim(), [StringComparison]::OrdinalIgnoreCase)) { 'the name of the organization'; break }
+    }
 }
 
 function ConvertTo-RedactedJson {
