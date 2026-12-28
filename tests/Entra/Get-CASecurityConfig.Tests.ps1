@@ -1637,9 +1637,9 @@ Describe 'Get-CASecurityConfig - policies must give the protection they name (#1
             $row.CurrentValue | Should -Match 'Security Administrator'
         }
 
-        It 'marks a policy with a limited scope when roles are missing' {
+        It 'says why a policy counts only in part when roles are missing' {
             $row = Get-CaRow -CheckId 'CA-MFA-ADMIN-001' -CaPolicy (New-CaFixture -Name 'One app' -Roles $script:globalAdmin -Apps 'app1')
-            $row.CurrentValue | Should -Match 'Policies: One app \(limited scope\)$'
+            $row.CurrentValue | Should -Match 'Policies: One app \(targets selected apps only\)$'
         }
 
         It '<_> passes when two policies cover all the roles together' -ForEach 'CA-MFA-ADMIN-001', 'CA-SIGNIN-FREQ-001', 'CA-PHISHRES-001' {
@@ -1683,6 +1683,8 @@ Describe 'Get-CASecurityConfig - policies must give the protection they name (#1
 
     It 'authentication strength with <Case> is <Expected>' -ForEach @(
         @{ Case = 'the built-in MFA strength'; Strength = @{ id = '00000000-0000-0000-0000-000000000002'; displayName = 'Multifactor authentication'; allowedCombinations = @('fido2', 'password,sms') }; Expected = 'Fail' }
+        @{ Case = 'the built-in MFA strength without its methods'; Strength = @{ id = '00000000-0000-0000-0000-000000000002' }; Expected = 'Fail' }
+        @{ Case = 'the built-in passwordless strength without its methods'; Strength = @{ id = '00000000-0000-0000-0000-000000000003' }; Expected = 'Fail' }
         @{ Case = 'the built-in phishing-resistant strength'; Strength = @{ id = '00000000-0000-0000-0000-000000000004'; displayName = 'Phishing-resistant MFA' }; Expected = 'Pass' }
         @{ Case = 'a custom strength that allows only security keys'; Strength = @{ id = 'custom'; displayName = 'Keys'; allowedCombinations = @('fido2') }; Expected = 'Pass' }
         @{ Case = 'a custom strength that also allows push'; Strength = @{ id = 'custom'; displayName = 'Mixed'; allowedCombinations = @('fido2', 'password,microsoftAuthenticatorPush') }; Expected = 'Fail' }

@@ -271,21 +271,27 @@ function Get-CaPolicyScope {
     }
 }
 
+# "Policy name (why it does not cover every sign-in)"
+function Get-CaScopeText {
+    param([PSCustomObject]$Scope)
+    $parts = @($Scope.OtherGaps)
+    foreach ($kind in $Scope.Exclusions.Keys) {
+        $count = $Scope.Exclusions[$kind].Count
+        $label = $kind.ToLowerInvariant()
+        if ($count -eq 1) { $label = $label.TrimEnd('s') }
+        $parts += if ($kind -eq 'Guests') { 'excludes guests or external users' } else { "excludes $count $label" }
+    }
+    "$($Scope.PolicyName) ($($parts -join ', '))"
+}
+
 function Get-CaScopeReview {
     param([object[]]$Scopes, [PSCustomObject]$Evidence, [string]$ScopeGuidance)
     $hasExclusions = $false
     $hasGaps = $false
     $details = foreach ($scope in $Scopes) {
-        $parts = @($scope.OtherGaps)
-        if ($parts.Count) { $hasGaps = $true }
-        foreach ($kind in $scope.Exclusions.Keys) {
-            $hasExclusions = $true
-            $count = $scope.Exclusions[$kind].Count
-            $label = $kind.ToLowerInvariant()
-            if ($count -eq 1) { $label = $label.TrimEnd('s') }
-            $parts += if ($kind -eq 'Guests') { 'excludes guests or external users' } else { "excludes $count $label" }
-        }
-        "$($scope.PolicyName) ($($parts -join ', '))"
+        if (@($scope.OtherGaps).Count) { $hasGaps = $true }
+        if ($scope.Exclusions.Count) { $hasExclusions = $true }
+        Get-CaScopeText -Scope $scope
     }
     $reason = if (-not $hasExclusions) { 'Scope' } elseif ($hasGaps) { 'ScopeAndExclusions' } else { 'Exclusions' }
     $headline = if ($reason -eq 'Exclusions') { 'Enabled with exclusions' } else { 'Enabled with limited scope' }
@@ -339,7 +345,7 @@ function Get-CaAdminRoleResult {
     $Evidence | Add-Member -NotePropertyName AdministratorRolesNotCovered -NotePropertyValue $missingNames
     @{
         Status       = if ($missingNames -contains 'Global Administrator') { 'Fail' } else { 'Warning' }
-        CurrentValue = "$($missing.Count) of $($cisAdminRoles.Count) administrator roles not covered: $($missingNames -join ', '). Policies: $(@($full | ForEach-Object { $_.PolicyName }) + @($limited | ForEach-Object { "$($_.PolicyName) (limited scope)" }) -join '; ')"
+        CurrentValue = "$($missing.Count) of $($cisAdminRoles.Count) administrator roles not covered: $($missingNames -join ', '). Policies: $(@($full | ForEach-Object { $_.PolicyName }) + @($limited | ForEach-Object { Get-CaScopeText -Scope $_ }) -join '; ')"
         Remediation  = 'Add the missing roles to the policy (Users > Directory roles), or target All users. Entra admin center > Protection > Conditional Access.'
         Evidence     = $Evidence
     }
@@ -349,7 +355,9 @@ function Get-CaAdminRoleResult {
 # when Graph did not list the methods of a custom strength.
 function Test-CaResistantStrength {
     param($Strength)
+    # Built-in strengths: 4 is phishing-resistant MFA, 2 is MFA and 3 is passwordless MFA
     if ($Strength['id'] -eq '00000000-0000-0000-0000-000000000004') { return $true }
+    if ($Strength['id'] -in '00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000003') { return $false }
     $methods = @($Strength['allowedCombinations'] | Where-Object { $_ })
     if (-not $methods.Count) { return $null }
     return @($methods | Where-Object { $_ -notin 'windowsHelloForBusiness', 'fido2', 'x509CertificateMultiFactor' }).Count -eq 0
