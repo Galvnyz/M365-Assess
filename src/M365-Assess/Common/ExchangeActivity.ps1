@@ -9,7 +9,7 @@
       Get-AuditLogRecord         Every matching audit record, once.
       Get-RecipientTraceSummary  Messages sent to given addresses.
       Invoke-ExoWithRetry        Retries a call that the service throttled.
-      Get-SmtpAddressFromRecipient, Test-ExternalAddress,
+      Get-SmtpAddressFromRecipient, Resolve-RuleRecipient, Test-ExternalAddress,
       Get-MailboxForwardTarget, Get-TransportRuleRecipient
                                  Who a forward or rule sends mail to.
       Get-MailDestinationType, Get-KnownOutsideDomain
@@ -411,8 +411,8 @@ function Get-SmtpAddressFromRecipient {
         Extracts SMTP addresses from an inbox-rule recipient string.
     .DESCRIPTION
         Rule recipients look like '"Name" [SMTP:user@example.com]' for SMTP
-        targets and '"Name" [EX:/o=...]' for directory recipients. Only SMTP
-        targets can leave the organisation.
+        targets and '"Name" [EX:/o=...]' for directory recipients. A directory
+        recipient gives no address here: Resolve-RuleRecipient looks it up.
     #>
     [CmdletBinding()]
     [OutputType([string[]])]
@@ -431,6 +431,55 @@ function Get-SmtpAddressFromRecipient {
     if ($Recipient -match '\[EX:') { return @() }
     $bare = [regex]::Matches($Recipient, '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}')
     return @($bare | ForEach-Object { $_.Value })
+}
+
+function Resolve-RuleRecipient {
+    <#
+    .SYNOPSIS
+        Returns the address behind an inbox-rule recipient, looking up directory entries.
+    .DESCRIPTION
+        A mail contact is listed as a directory entry ('"Name" [EX:/o=...]') and
+        can have an outside address, so the entry alone does not say where the
+        mail goes (#1441). An entry that Exchange does not have is returned with
+        Resolved set to $false. Any other lookup error is thrown.
+    .PARAMETER Recipient
+        One recipient string from Get-InboxRule.
+    .PARAMETER Cache
+        Hashtable that keeps the entries already looked up, because many rules
+        send to the same colleague.
+    .OUTPUTS
+        One object per address with Name, Address and Resolved.
+    .EXAMPLE
+        Resolve-RuleRecipient -Recipient '"Desk" [EX:/o=ExchangeLabs/cn=desk]' -Cache $cache
+    #>
+    [CmdletBinding()]
+    [OutputType([PSCustomObject])]
+    param(
+        [Parameter()]
+        [AllowNull()]
+        [AllowEmptyString()]
+        [string]$Recipient,
+
+        [Parameter(Mandatory)]
+        [hashtable]$Cache
+    )
+
+    foreach ($address in (Get-SmtpAddressFromRecipient -Recipient $Recipient)) {
+        [PSCustomObject]@{ Name = $address; Address = $address; Resolved = $true }
+    }
+    if ($Recipient -notmatch '\[EX:([^\]]+)\]') { return }
+    $entry = $Matches[1].Trim()
+    $name = if ($Recipient -match '^\s*"([^"]+)"') { $Matches[1] } else { ($entry -split '/cn=')[-1] }
+    if (-not $Cache.ContainsKey($entry)) {
+        $found = $null
+        try { $found = Invoke-ExoWithRetry -ScriptBlock { Get-Recipient -Identity $entry -ErrorAction Stop } | Select-Object -First 1 }
+        catch {
+            if ("$($_.Exception.Message) $($_.FullyQualifiedErrorId)" -notmatch "couldn't be found|could not be found|ObjectNotFound") { throw }
+        }
+        $address = if ($found.ExternalEmailAddress) { "$($found.ExternalEmailAddress)" } elseif ($found) { "$($found.PrimarySmtpAddress)" } else { '' }
+        $Cache[$entry] = $address -replace '^smtp:', ''
+    }
+    [PSCustomObject]@{ Name = $name; Address = $Cache[$entry]; Resolved = [bool]$Cache[$entry] }
 }
 
 function Test-ExternalAddress {
@@ -540,7 +589,8 @@ function Get-MailDestinationType {
     .DESCRIPTION
         'Personal mail'  The domain belongs to a consumer mail service.
         'Known domain'   The domain also appears among the tenant's guests or
-                         connectors.
+                         connectors, or belongs to a partner that administers
+                         the tenant.
         'Other'          Neither. A lookup that failed gives the same answer, so
                          callers must not call this domain unknown on its own.
     .PARAMETER Address
@@ -628,12 +678,13 @@ function Get-KnownOutsideDomain {
     .SYNOPSIS
         Lists outside mail domains that the tenant already works with.
     .DESCRIPTION
-        Reads the domains of guests and of mail connectors. A forward to one of
-        these is more likely to be a vendor or partner. It is not proof that the
-        forward is allowed. Mail contacts are left out, because a forward can
-        create its own contact.
+        Reads the domains of guests, of mail connectors and of the partners that
+        administer the tenant. A forward to one of these is more likely to be a
+        vendor or partner. It is not proof that the forward is allowed. Mail
+        contacts are left out, because a forward can create its own contact.
     .OUTPUTS
-        PSCustomObject with Domains (domain to where it was seen) and Errors.
+        PSCustomObject with Domains (domain to where it was seen), Partners
+        (domain to the kind of relationship, or $null when not read) and Errors.
     .EXAMPLE
         (Get-KnownOutsideDomain).Domains.Keys
     #>
@@ -665,5 +716,12 @@ function Get-KnownOutsideDomain {
         }
         catch { $errors.Add("The domains of $source could not be read: $($_.Exception.Message)") }
     }
-    return [PSCustomObject]@{ Domains = $domains; Errors = $errors.ToArray() }
+    # Partners come from Graph, which can be missing in an Exchange-only session.
+    $partners = $null
+    try {
+        $partners = Get-PartnerMailDomain
+        foreach ($domain in $partners.Keys) { if (-not $domains.ContainsKey($domain)) { $domains[$domain] = 'partners' } }
+    }
+    catch { Write-Verbose "Partner domains could not be read: $($_.Exception.Message)" }
+    return [PSCustomObject]@{ Domains = $domains; Partners = $partners; Errors = $errors.ToArray() }
 }

@@ -97,6 +97,7 @@ $pwSettings = $null
 # ------------------------------------------------------------------
 # Dot-source helper files (run in shared scope)
 # ------------------------------------------------------------------
+. (Join-Path -Path $_scriptDir -ChildPath '..\Common\PartnerAccess.ps1')
 . (Join-Path -Path $_scriptDir -ChildPath 'EntraHelpers.ps1')
 . (Join-Path -Path $_scriptDir -ChildPath 'EntraPasswordAuthChecks.ps1')
 . (Join-Path -Path $_scriptDir -ChildPath 'EntraAdminRoleChecks.ps1')

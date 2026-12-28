@@ -131,6 +131,7 @@
         'controls\setting-renames.json'
         'Common\Get-ReportTemplate.ps1'
         'Common\ExchangeActivity.ps1'
+        'Common\PartnerAccess.ps1'
         'Common\Export-ComplianceMatrix.ps1'
         'Common\Export-EvidencePackage.ps1'
         'Common\Complete-AssessmentArtifacts.ps1'

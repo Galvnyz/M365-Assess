@@ -85,6 +85,7 @@ $_scriptDir = if ($MyInvocation.MyCommand.Path) { Split-Path -Parent $MyInvocati
 . (Join-Path -Path $_scriptDir -ChildPath '..\Common\Invoke-SafeGraphRequest.ps1')
 . (Join-Path -Path $_scriptDir -ChildPath '..\Common\SecurityConfigHelper.ps1')
 . (Join-Path -Path $_scriptDir -ChildPath '..\Common\Get-CollectionCoverage.ps1')
+. (Join-Path -Path $_scriptDir -ChildPath '..\Common\PartnerAccess.ps1')
 . (Join-Path -Path $_scriptDir -ChildPath '..\Common\ExchangeActivity.ps1')
 
 $ctx = Initialize-SecurityConfig
@@ -169,8 +170,9 @@ function Add-DestinationDetail {
         Adds to each indicator what kind of place its mail goes to.
     .DESCRIPTION
         A personal mail service, a domain that also appears among the tenant's
-        guests or connectors, or neither. The classification says who is likely
-        to be on the other end. It does not change the indicator's status.
+        guests or connectors, a partner that administers the tenant, or none of
+        these. The classification says who is likely to be on the other end. It
+        does not change the indicator's status.
     #>
     [CmdletBinding()]
     param(
@@ -185,7 +187,11 @@ function Add-DestinationDetail {
 
     foreach ($item in $Traced) {
         $addresses = @($item.Address | Where-Object { $_ })
-        if ($addresses.Count -eq 0) { continue }
+        if ($addresses.Count -eq 0) {
+            # Keeps the report from reading a recipient's name as an address.
+            $item.Hit | Add-Member -NotePropertyMembers ([ordered]@{ Destination = ''; Addresses = '' }) -Force
+            continue
+        }
         $groups = @{}
         foreach ($address in $addresses) {
             $type = Get-MailDestinationType -Address $address -KnownDomain $Known.Domains
@@ -195,11 +201,22 @@ function Add-DestinationDetail {
         $name = { param($list) if ($groups.Count -gt 1) { ": $($list -join ', ')" } else { '' } }
         if ($groups['Personal mail']) { $item.Hit.Detail += ". Personal mail service$(& $name $groups['Personal mail'])" }
         if ($groups['Known domain']) {
-            $seen = @($groups['Known domain'] | ForEach-Object { $Known.Domains[($_ -split '@')[-1].ToLowerInvariant()] } | Select-Object -Unique) -join ', '
-            $item.Hit.Detail += ". Domain also seen among $seen$(& $name $groups['Known domain'])"
+            foreach ($relationship in @($groups['Known domain'] | Group-Object -Property { if ($Known.Partners) { $Known.Partners[($_ -split '@')[-1].ToLowerInvariant()] } })) {
+                $list = @($relationship.Group)
+                $shown = if ($groups.Count -gt 1 -or $list.Count -lt $groups['Known domain'].Count) { ": $($list -join ', ')" } else { '' }
+                if ($relationship.Name) {
+                    $item.Hit.Detail += ". Domain of a partner that administers this tenant through $($relationship.Name)$shown"
+                    continue
+                }
+                $seen = @($list | ForEach-Object { $Known.Domains[($_ -split '@')[-1].ToLowerInvariant()] } | Select-Object -Unique) -join ', '
+                $item.Hit.Detail += ". Domain also seen among $seen$shown"
+            }
         }
         # "Not seen" is only true when every source was read.
-        if ($groups['Other'] -and $Known -and $Known.Errors.Count -eq 0) { $item.Hit.Detail += ". Domain not seen among guests or connectors$(& $name $groups['Other'])" }
+        if ($groups['Other'] -and $Known -and $Known.Errors.Count -eq 0) {
+            $where = if ($null -ne $Known.Partners) { 'guests, connectors or the partners that hold admin roles here' } else { 'guests or connectors' }
+            $item.Hit.Detail += ". Domain not seen among $where$(& $name $groups['Other'])"
+        }
         $destination = if ($groups['Personal mail']) { 'Personal mail' } elseif ($groups['Other']) { 'Other' } else { 'Known domain' }
         $item.Hit | Add-Member -NotePropertyMembers ([ordered]@{ Destination = $destination; Addresses = $addresses -join '; ' }) -Force
     }
@@ -337,6 +354,60 @@ function ConvertTo-AuditIndicator {
         Activity  = "$(Get-AuditValue -Item $AuditEvent -Name 'activityDisplayName')"
         Result    = "$(Get-AuditValue -Item $AuditEvent -Name 'result')"
     }
+}
+
+function Get-AuditGrantedApp {
+    <#
+    .SYNOPSIS
+        Names the application that a consent or permission grant event is about.
+    .DESCRIPTION
+        "Consent to application" targets the application itself. The two grant
+        events list the API first (for example Microsoft Graph) and the
+        application only as an ID, so its name is read from the modified
+        properties or looked up. Name is '' when it is not known.
+    .PARAMETER Cache
+        Hashtable that keeps the names already looked up.
+    #>
+    [CmdletBinding()]
+    [OutputType([PSCustomObject])]
+    param(
+        [Parameter(Mandatory)]
+        [object]$AuditEvent,
+
+        [Parameter()]
+        [bool]$IsConsent,
+
+        [Parameter(Mandatory)]
+        [hashtable]$Cache
+    )
+
+    $targets = @(Get-AuditValue -Item $AuditEvent -Name 'targetResources' | Where-Object { $null -ne $_ })
+    if ($IsConsent) {
+        $first = $targets | Select-Object -First 1
+        return [PSCustomObject]@{ Id = "$(Get-AuditValue -Item $first -Name 'id')"; Name = "$(Get-AuditValue -Item $first -Name 'displayName')" }
+    }
+
+    $guidPattern = '^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$'
+    $readProperty = { param($property) "$(@(Get-AuditModifiedValue -AuditEvent $AuditEvent -PropertyName $property) | Where-Object { $_ } | Select-Object -First 1)".Trim() }
+    $id = & $readProperty 'ServicePrincipal.ObjectID'
+    # A display name is sometimes recorded as the list of service principal names, which starts with the app ID.
+    $name = & $readProperty 'ServicePrincipal.DisplayName'
+    if (($name -split ',')[0].Trim() -match $guidPattern) { $name = '' }
+    $entry = if ($id) { $targets | Where-Object { "$(Get-AuditValue -Item $_ -Name 'id')" -eq $id } | Select-Object -First 1 }
+    else { $targets | Select-Object -Skip 1 | Where-Object { "$(Get-AuditValue -Item $_ -Name 'type')" -in @('ServicePrincipal', '') } | Select-Object -First 1 }
+    if (-not $id) { $id = "$(Get-AuditValue -Item $entry -Name 'id')" }
+    if (-not $name) { $name = "$(Get-AuditValue -Item $entry -Name 'displayName')" }
+
+    if (-not $name -and $id -match $guidPattern) {
+        if (-not $Cache.ContainsKey($id)) {
+            $Cache[$id] = ''
+            try { $Cache[$id] = [string](Invoke-SafeGraphRequest -Method GET -Uri "/v1.0/servicePrincipals/$($id)?`$select=displayName" -ErrorAction Stop)['displayName'] }
+            catch { Write-Verbose "Could not name service principal ${id}: $($_.Exception.Message)" }
+        }
+        $name = $Cache[$id]
+        if (-not $name) { $name = "service principal $id" }
+    }
+    return [PSCustomObject]@{ Id = $id; Name = $name }
 }
 
 function Get-AuditOwnerChange {
@@ -795,6 +866,7 @@ if ($Scope -in @('All', 'Mailbox')) {
     $hideFolderPattern = 'RSS|Conversation History|Junk|Deleted Items|Archive'
 
     $index = 0
+    $ruleRecipientCache = @{}
     $mailboxTimer = [System.Diagnostics.Stopwatch]::StartNew()
     Write-Verbose "Reading inbox rules for $($mailboxes.Count) mailbox(es); Get-InboxRule runs once per mailbox."
     foreach ($mailbox in $mailboxes) {
@@ -851,25 +923,32 @@ if ($Scope -in @('All', 'Mailbox')) {
             $ruleName = "$($rule.Name)"
             $state = if ($rule.Enabled) { 'enabled' } else { 'disabled' }
 
-            $externalTargets = foreach ($recipientText in @($rule.ForwardTo) + @($rule.ForwardAsAttachmentTo) + @($rule.RedirectTo)) {
-                foreach ($address in (Get-SmtpAddressFromRecipient -Recipient "$recipientText")) {
-                    if (Test-ExternalAddress -Address $address -AcceptedDomains $acceptedDomains) { $address }
-                }
-            }
-            $externalTargets = @($externalTargets | Select-Object -Unique)
-            if ($externalTargets.Count -gt 0) {
+            $ruleRecipients = @(foreach ($recipientText in @($rule.ForwardTo) + @($rule.ForwardAsAttachmentTo) + @($rule.RedirectTo)) {
+                    try { Resolve-RuleRecipient -Recipient "$recipientText" -Cache $ruleRecipientCache }
+                    catch {
+                        if ($ruleErrors.Count -lt $maxStoredErrors) { $ruleErrors.Add("${mailboxName}: a recipient of rule '$ruleName' could not be looked up: $($_.Exception.Message)") }
+                    }
+                })
+            $externalTargets = @($ruleRecipients | Where-Object { $_.Resolved -and (Test-ExternalAddress -Address $_.Address -AcceptedDomains $acceptedDomains) } | ForEach-Object { $_.Address } | Select-Object -Unique)
+            $missingTargets = @($ruleRecipients | Where-Object { -not $_.Resolved } | ForEach-Object { "'$($_.Name)'" } | Select-Object -Unique)
+            if ($externalTargets.Count + $missingTargets.Count -gt 0) {
+                $sendsTo = @(
+                    if ($externalTargets.Count) { "sends mail to external address(es): $($externalTargets -join ', ')" }
+                    if ($missingTargets.Count) { "sends mail to a recipient that Exchange does not have in its directory: $($missingTargets -join ', ')" }
+                ) -join '; '
                 $ruleHit = [PSCustomObject][ordered]@{
                     Time   = ''
                     Actor  = $mailboxName
                     Target = $ruleName
-                    Detail = "Rule ($state) sends mail to external address(es): $($externalTargets -join ', ')"
+                    Detail = "Rule ($state) $sendsTo"
                 }
                 $ruleExternalHits.Add($ruleHit)
                 $tracedHits.Add(@{ Hit = $ruleHit; Address = $externalTargets })
             }
 
             $moveFolder = "$($rule.MoveToFolder)"
-            $deletes = [bool]$rule.DeleteMessage
+            # A soft delete moves the mail to the recoverable items, where the user does not see it either.
+            $deletes = [bool]$rule.DeleteMessage -or [bool]$rule.SoftDeleteMessage
             $hidesMail = $deletes -or ($moveFolder -match $hideFolderPattern)
             if ($hidesMail) {
                 $conditionText = @(
@@ -924,13 +1003,14 @@ if ($Scope -in @('All', 'Mailbox')) {
         Setting            = 'Inbox rules forwarding to external domains'
         Coverage           = $ruleCoverage
         Indicators         = $ruleExternalHits
-        HitStatus          = 'Fail'
+        # A recipient that is not in the directory is worth a look, but it is not proof of an outside address.
+        HitStatus          = if (@($ruleExternalHits | Where-Object { $_.Addresses }).Count) { 'Fail' } else { 'Warning' }
         Window             = 'current inbox rules'
         RecommendedValue   = 'No inbox rule forwards or redirects mail outside the organisation'
         Remediation        = 'Treat each rule as a possible account compromise until the mailbox owner confirms it. If unexpected: remove the rule (Remove-InboxRule), reset the password, revoke sessions (Revoke-MgUserSignInSession), review MFA methods and sign-in logs, and check what was sent to the external address.'
-        EvidenceSource     = 'Get-InboxRule -IncludeHidden, Get-MessageTraceV2'
+        EvidenceSource     = 'Get-InboxRule -IncludeHidden, Get-Recipient, Get-MessageTraceV2'
         PermissionRequired = 'Exchange Online: View-Only Organization Management'
-        Limitations        = "$ruleLimitations$traceNote"
+        Limitations        = "A rule that sends to a group is not followed to the members of the group. $ruleLimitations$traceNote"
     }
     Add-IndicatorSetting @settingParams
 
@@ -1116,9 +1196,27 @@ if ($Scope -in @('All', 'Directory')) {
         foreach ($grantedScope in $added) { if ($grantedScope -notin $record.Scopes) { $record.Scopes.Add($grantedScope) } }
         $consentRecords.Add($record)
     }
-    $consentHits = foreach ($record in $consentRecords) {
+    # Some tools add the same grant again every day. That is one decision, so the
+    # same app, account and permissions are one row with a count (#1448).
+    $appNames = @{}
+    $consentGroups = [ordered]@{}
+    foreach ($record in $consentRecords) {
         if ($record.Scopes.Count -eq 0) { continue }
-        ConvertTo-AuditIndicator -AuditEvent $record.Event -Detail "High-impact permission(s) granted: $($record.Scopes -join ', ')"
+        $app = Get-AuditGrantedApp -AuditEvent $record.Event -IsConsent $record.IsConsent -Cache $appNames
+        $groupKey = "$(if ($app.Id) { $app.Id } else { $app.Name })|$($record.ActorKey)|$(@($record.Scopes | Sort-Object) -join ' ')"
+        if (-not $consentGroups.Contains($groupKey)) { $consentGroups[$groupKey] = [PSCustomObject]@{ App = $app.Name; Records = [System.Collections.Generic.List[object]]::new() } }
+        $consentGroups[$groupKey].Records.Add($record)
+    }
+    $consentHits = foreach ($group in @($consentGroups.Values | Sort-Object -Stable -Property { @($_.Records.Time | Sort-Object)[-1] })) {
+        $ordered = @($group.Records | Sort-Object -Property Time)
+        $latest = $ordered[-1]
+        $detail = "High-impact permission(s) granted: $($latest.Scopes -join ', ')"
+        if ($ordered.Count -gt 1) {
+            $dated = @($ordered | Where-Object { $_.Time })
+            $detail += ". Granted $($ordered.Count) times"
+            if ($dated.Count) { $detail += ", first on $($dated[0].Time.ToString('yyyy-MM-dd')) and last on $($dated[-1].Time.ToString('yyyy-MM-dd'))" }
+        }
+        ConvertTo-AuditIndicator -AuditEvent $latest.Event -Detail $detail -TargetText $group.App
     }
     $settingParams = @{
         CheckId            = 'IOC-CONSENT-001'
@@ -1132,7 +1230,7 @@ if ($Scope -in @('All', 'Directory')) {
         Remediation        = 'For each grant, confirm who approved the application and why. If unexpected: remove the grant and the service principal in Entra admin center > Enterprise applications, revoke the sessions of the consenting user, and review what the application accessed.'
         EvidenceSource     = 'Graph /auditLogs/directoryAudits'
         PermissionRequired = 'AuditLog.Read.All, Directory.Read.All'
-        Limitations        = "$retentionNote Only permissions added by each event are listed: a re-consent that adds nothing high-impact is not flagged, and the consent and the grant it writes are shown as one row. Grants made before the window are not shown; the Enterprise App checks in the Identity section review standing permissions. $cleanResultNote"
+        Limitations        = "$retentionNote Only permissions added by each event are listed: a re-consent that adds nothing high-impact is not flagged, and the consent and the grant it writes are shown as one row. The same permissions granted again to the same application by the same account are one row with a count, dated by the last grant. Grants made before the window are not shown; the Enterprise App checks in the Identity section review standing permissions. $cleanResultNote"
     }
     Add-IndicatorSetting @settingParams
 
@@ -1373,6 +1471,9 @@ if ($Scope -in @('All', 'Directory')) {
             $resetsByTarget[$key].Add([PSCustomObject]@{ Time = $when; Actor = $who.ActorLabel })
         }
     }
+    # The same activity name also covers a method that was taken away, which gives
+    # nobody a new way to sign in (#1448).
+    $methodRemoved = '^\s*(admin|user)?\s*(cleared|deleted|removed)\b'
     $resetWindowHours = 24
     $afterResetGroups = [ordered]@{}
     $methodHits = foreach ($auditEvent in $methodAudit.Events) {
@@ -1380,6 +1481,7 @@ if ($Scope -in @('All', 'Directory')) {
         if (-not (Test-AuditSucceeded -AuditEvent $auditEvent)) { continue }
         $who = Get-AuditPrincipal -AuditEvent $auditEvent
         $method = "$(Get-AuditValue -Item $auditEvent -Name 'resultReason')"
+        if ($method -match $methodRemoved) { continue }
         $methodText = if ($method) { " ($method)" } else { '' }
         if (Test-AuditActivity -AuditEvent $auditEvent -Name $tamperActivity.MethodByOther) {
             ConvertTo-AuditIndicator -AuditEvent $auditEvent -Detail "Authentication method registered or changed by an administrator$methodText"
@@ -1439,7 +1541,7 @@ if ($Scope -in @('All', 'Directory')) {
         Remediation        = 'Confirm with the user, by a channel other than email or the new method, that they asked for the reset or registration. Help-desk social engineering (a caller asks for a password reset, then registers their own authenticator) is a common takeover route. If unexpected: delete the method, reset the password, revoke sessions (Revoke-MgUserSignInSession) and review the sign-ins that used it.'
         EvidenceSource     = 'Graph /auditLogs/directoryAudits'
         PermissionRequired = 'AuditLog.Read.All, Directory.Read.All'
-        Limitations        = "$retentionNote Flags methods and Temporary Access Passes created by an administrator, methods registered for a user by a different account, and methods a user registered within $resetWindowHours hours after another account or an application reset their password (the user's own self-service reset does not count); the events of one sign-up are shown as one row. A reset outside the window is not linked. $cleanResultNote"
+        Limitations        = "$retentionNote Flags methods and Temporary Access Passes created by an administrator, methods registered for a user by a different account, and methods a user registered within $resetWindowHours hours after another account or an application reset their password (the user's own self-service reset does not count); the events of one sign-up are shown as one row. Methods and app passwords that were removed are not listed. A reset outside the window is not linked. $cleanResultNote"
     }
     Add-IndicatorSetting @settingParams
 

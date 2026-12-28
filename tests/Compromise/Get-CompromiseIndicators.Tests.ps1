@@ -30,12 +30,12 @@ BeforeAll {
     function New-TestRule {
         param(
             [string]$Name = 'Rule', [bool]$Enabled = $true, [string[]]$ForwardTo = @(), [string[]]$RedirectTo = @(),
-            [string[]]$ForwardAsAttachmentTo = @(), [bool]$DeleteMessage = $false, [string]$MoveToFolder = '',
+            [string[]]$ForwardAsAttachmentTo = @(), [bool]$DeleteMessage = $false, [bool]$SoftDeleteMessage = $false, [string]$MoveToFolder = '',
             [string[]]$SubjectContainsWords = @()
         )
         [PSCustomObject]@{
             Name = $Name; Enabled = $Enabled; ForwardTo = $ForwardTo; RedirectTo = $RedirectTo
-            ForwardAsAttachmentTo = $ForwardAsAttachmentTo; DeleteMessage = $DeleteMessage; MoveToFolder = $MoveToFolder
+            ForwardAsAttachmentTo = $ForwardAsAttachmentTo; DeleteMessage = $DeleteMessage; SoftDeleteMessage = $SoftDeleteMessage; MoveToFolder = $MoveToFolder
             SubjectContainsWords = $SubjectContainsWords; BodyContainsWords = @(); SubjectOrBodyContainsWords = @()
             FromAddressContainsWords = @()
         }
@@ -76,6 +76,7 @@ Describe 'Get-CompromiseIndicators mailbox scope' {
             Mock Get-InboxRule {
                 @(New-TestRule -Name 'Internal forward' -ForwardTo '"Colleague" [SMTP:c@contoso.com]', '"Team" [EX:/o=ExchangeLabs/cn=team]')
             }
+            Mock Get-Recipient { [PSCustomObject]@{ PrimarySmtpAddress = 'team@contoso.com'; ExternalEmailAddress = $null } }
             $script:results = @(& $script:collectorPath -Scope Mailbox)
         }
 
@@ -100,6 +101,44 @@ Describe 'Get-CompromiseIndicators mailbox scope' {
 
         It 'should ask for hidden rules' {
             Should -Invoke Get-InboxRule -Times 2 -Exactly -Scope Context -ParameterFilter { $IncludeHidden }
+        }
+
+        It 'should look up a colleague once, not once per rule' {
+            Should -Invoke Get-Recipient -Times 1 -Exactly -Scope Context
+        }
+    }
+
+    # Issue #1441: a mail contact is listed as a directory entry and can have an outside address.
+    Context 'when a rule sends to an entry in the directory' {
+        BeforeAll {
+            Mock Get-AcceptedDomain { @([PSCustomObject]@{ DomainName = 'contoso.com' }) }
+            Mock Get-EXOMailbox { @(New-TestMailbox -Upn 'ana@contoso.com') }
+        }
+
+        It 'should fail a rule that forwards to a mail contact with an outside address' {
+            Mock Get-InboxRule { @(New-TestRule -Name 'Contact' -ForwardTo '"Desk" [EX:/o=ExchangeLabs/cn=desk]') }
+            Mock Get-Recipient { [PSCustomObject]@{ PrimarySmtpAddress = ''; ExternalEmailAddress = 'SMTP:drop@evil.example' } } -ParameterFilter { $Identity -eq '/o=ExchangeLabs/cn=desk' }
+            $finding = Get-Finding -Results @(& $script:collectorPath -Scope Mailbox) -Setting 'Inbox rules forwarding to external domains'
+            $finding.Status | Should -Be 'Fail'
+            ("$($finding.Evidence)" | ConvertFrom-Json).events[0].Addresses | Should -Be 'drop@evil.example'
+        }
+
+        It 'should warn about a recipient that Exchange does not have, and not call it external' {
+            Mock Get-InboxRule { @(New-TestRule -Name 'Gone' -ForwardTo '"old@fabrikam.example" [EX:/o=ExchangeLabs/cn=gone]') }
+            Mock Get-Recipient { throw "The operation couldn't be performed because object '/o=ExchangeLabs/cn=gone' couldn't be found." } -ParameterFilter { $Identity }
+            $finding = Get-Finding -Results @(& $script:collectorPath -Scope Mailbox) -Setting 'Inbox rules forwarding to external domains'
+            $finding.Status | Should -Be 'Warning'
+            $row = ("$($finding.Evidence)" | ConvertFrom-Json).events[0]
+            $row.Detail | Should -Match 'does not have in its directory'
+            $row.Addresses | Should -BeExactly ''
+        }
+
+        It 'should not pass when the lookup is refused' {
+            Mock Get-InboxRule { @(New-TestRule -Name 'Team' -ForwardTo '"Team" [EX:/o=ExchangeLabs/cn=team]') }
+            Mock Get-Recipient { throw 'Access denied.' }
+            $finding = Get-Finding -Results @(& $script:collectorPath -Scope Mailbox) -Setting 'Inbox rules forwarding to external domains'
+            $finding.Status | Should -Be 'Unknown'
+            $finding.Limitations | Should -Match "rule 'Team' could not be looked up"
         }
     }
 
@@ -139,6 +178,23 @@ Describe 'Get-CompromiseIndicators mailbox scope' {
         It 'should recognise a domain that guests come from, and list guests once' {
             $script:forwardEvents[0].Destination | Should -Be 'Known domain'
             Should -Invoke Get-Recipient -Times 1 -Exactly -Scope Context -ParameterFilter { $RecipientTypeDetails -eq 'GuestMailUser' }
+        }
+
+        It 'should say that a domain belongs to a partner that administers the tenant (#1448)' {
+            Mock Invoke-MgGraphRequest { @{ value = @(@{ id = '11111111-1111-1111-1111-111111111111' }) } } -ParameterFilter { $Uri -match '/organization' }
+            Mock Invoke-MgGraphRequest { @{ defaultDomainName = 'Unseen.example' } } -ParameterFilter { $Uri -match 'findTenantInformationByTenantId' }
+            Mock Invoke-MgGraphRequest {
+                @{ value = @(
+                        @{ principalOrganizationId = '22222222-2222-2222-2222-222222222222'; principal = @{ displayName = 'Tier 1 support' } }
+                        @{ principalOrganizationId = '11111111-1111-1111-1111-111111111111'; principal = @{ displayName = 'Own group' } }
+                    ) }
+            } -ParameterFilter { $Uri -match 'roleAssignments' }
+            $finding = Get-Finding -Results @(& $script:collectorPath -Scope Mailbox) -Setting 'Inbox rules forwarding to external domains'
+            $rows = ("$($finding.Evidence)" | ConvertFrom-Json).events
+            $rows[2].Destination | Should -Be 'Known domain'
+            $rows[2].Detail | Should -Match 'Domain of a partner that administers this tenant through granular delegated admin access \(GDAP\)'
+            $rows[1].Detail | Should -Match 'Domain also seen among guests: desk@vendor\.example'
+            $finding.Status | Should -Be 'Fail'
         }
 
         It 'should not claim that a domain is unseen when guests cannot be read' {
@@ -190,6 +246,7 @@ Describe 'Get-CompromiseIndicators mailbox scope' {
                     New-TestRule -Name 'Feeds' -MoveToFolder 'RSS Subscriptions'
                     New-TestRule -Name 'Newsletters' -DeleteMessage $true -SubjectContainsWords 'unsubscribe'
                     New-TestRule -Name 'Projects' -MoveToFolder 'Project Alpha' -SubjectContainsWords 'invoice'
+                    New-TestRule -Name 'Quiet' -SoftDeleteMessage $true -SubjectContainsWords 'invoice'
                 )
             }
             $script:results = @(& $script:collectorPath -Scope Mailbox)
@@ -202,8 +259,8 @@ Describe 'Get-CompromiseIndicators mailbox scope' {
         }
 
         It 'should flag keyword deletes, punctuation names and RSS moves only' {
-            $script:evidence.total | Should -Be 3
-            $script:evidence.events.Target | Should -Be @('Clean', '..', 'Feeds')
+            $script:evidence.total | Should -Be 4
+            $script:evidence.events.Target | Should -Be @('Clean', '..', 'Feeds', 'Quiet')
         }
 
         It 'should not flag ordinary clean-up or filing rules' {
@@ -713,7 +770,11 @@ Describe 'Get-CompromiseIndicators tampering indicators' {
         BeforeAll {
             Mock Invoke-MgGraphRequest { @{ value = @() } } -ParameterFilter { $Uri -match 'directoryAudits' }
             Mock Invoke-MgGraphRequest {
-                @{ value = @(New-AuditRecord -Activity 'Admin registered security info' -Category 'UserManagement' -TargetUpn 'cfo@contoso.com' -TargetName 'CFO' -ResultReason 'Admin registered phone method for user') }
+                @{ value = @(
+                        (New-AuditRecord -Activity 'Admin registered security info' -Category 'UserManagement' -TargetUpn 'cfo@contoso.com' -TargetName 'CFO' -ResultReason 'Admin registered phone method for user'),
+                        # Takes access away (#1448): not flagged.
+                        (New-AuditRecord -Activity 'Admin registered security info' -Category 'UserManagement' -TargetUpn 'leaver@contoso.com' -TargetName 'Leaver' -ResultReason 'Admin cleared all app passwords for user')
+                    ) }
             } -ParameterFilter { $Uri -match (New-FilterPattern "activityDisplayName eq 'Admin registered security info'") }
             Mock Invoke-MgGraphRequest {
                 @{ value = @(
@@ -1171,8 +1232,9 @@ Describe 'Get-CompromiseIndicators directory event accuracy' {
         function New-FilterMatch { param([string]$Filter) [regex]::Escape([uri]::EscapeDataString($Filter)) }
 
         # Consent: a re-consent that adds one scope, the grant it writes a
-        # minute later, a separate grant by another account, and a re-consent
-        # that adds nothing high-impact.
+        # minute later, a separate grant by another account, a re-consent
+        # that adds nothing high-impact, and a tool that adds one grant daily (#1448).
+        Mock Invoke-MgGraphRequest { @{ displayName = 'Partner Backup' } } -ParameterFilter { $Uri -match "servicePrincipals/33333333-" }
         Mock Invoke-MgGraphRequest {
             @{ value = @(
                     (New-UserEvent -Activity 'Consent to application' -Time '2026-11-10T09:00:00Z' -ActorUpn 'admin@contoso.com' -ActorId 'admin-id' -TargetName 'Report Tool' -Modified @(
@@ -1187,7 +1249,11 @@ Describe 'Get-CompromiseIndicators directory event accuracy' {
                         @{ displayName = 'DelegatedPermissionGrant.Scope'; oldValue = '"Mail.Read User.Read"'; newValue = '"Mail.Read User.Read Files.Read.All"' })),
                     (New-UserEvent -Activity 'Add delegated permission grant' -Time '2026-11-12T09:00:00Z' -ActorUpn 'other@contoso.com' -ActorId 'other-id' -TargetName 'Microsoft Graph' -Modified @(
                         @{ displayName = 'DelegatedPermissionGrant.Scope'; oldValue = ''; newValue = '"Sites.Read.All"' }))
-                ) }
+                ) + @(foreach ($day in 1..30) {
+                        New-AppEvent -Activity 'Add delegated permission grant' -Time ('2026-11-{0:00}T04:00:00Z' -f $day) -AppName 'Partner Portal' -AppId 'portal-sp' -Targets @(
+                            @{ type = 'ServicePrincipal'; displayName = 'Microsoft Graph'; id = 'graph-sp'; modifiedProperties = @(@{ displayName = 'DelegatedPermissionGrant.Scope'; oldValue = ''; newValue = '"Files.Read.All Contacts.Read"' }) }
+                            @{ type = 'ServicePrincipal'; displayName = $null; id = '33333333-3333-3333-3333-333333333333' })
+                    }) }
         } -ParameterFilter { $Uri -match (New-FilterMatch "activityDisplayName eq 'Add delegated permission grant'") }
 
         # Authentication methods: an application resets a password, then the
@@ -1232,11 +1298,20 @@ Describe 'Get-CompromiseIndicators directory event accuracy' {
 
     It 'should list only the high-impact scopes each consent added, once per consent' {
         $evidence = (& $script:readEvidence 'Consent grants for high-impact permissions') | ConvertFrom-Json -DateKind String
-        $evidence.total | Should -Be 2
+        $evidence.total | Should -Be 3
         $evidence.events[0].Detail | Should -Be 'High-impact permission(s) granted: Files.Read.All'
         $evidence.events[0].Activity | Should -Be 'Consent to application'
         $evidence.events[1].Actor | Should -Be 'other@contoso.com'
         $evidence.events[1].Detail | Should -Be 'High-impact permission(s) granted: Sites.Read.All'
+    }
+
+    It 'should show the same grant made every day as one row that names the application (#1448)' {
+        $evidence = (& $script:readEvidence 'Consent grants for high-impact permissions') | ConvertFrom-Json -DateKind String
+        $daily = $evidence.events[2]
+        $daily.Target | Should -Be 'Partner Backup'
+        $daily.Detail | Should -Be 'High-impact permission(s) granted: Files.Read.All, Contacts.Read. Granted 30 times, first on 2026-11-01 and last on 2026-11-30'
+        $daily.Time | Should -Be '2026-11-30T04:00:00Z'
+        Should -Invoke Invoke-MgGraphRequest -Times 1 -Exactly -Scope Describe -ParameterFilter { $Uri -match "servicePrincipals/33333333-" }
     }
 
     It 'should show one row per sign-up after a reset and name the application that reset it' {

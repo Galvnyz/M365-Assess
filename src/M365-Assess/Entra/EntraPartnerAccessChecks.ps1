@@ -28,8 +28,7 @@ $partnerTier0Roles = @{
 # whose customer is this tenant count here.
 #
 # The roles a partner's groups hold do show up in this tenant's role
-# assignments. beta is needed for principalOrganizationId, the home tenant of
-# the assigned principal; v1.0 does not return it.
+# assignments (Common/PartnerAccess.ps1).
 # ------------------------------------------------------------------
 $partnerGuidPattern = '^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$'
 $partnerHomeTenantId = $null
@@ -65,13 +64,7 @@ catch {
 $partnerRoleHolders = $null
 try {
     if (-not $partnerHomeTenantId) { throw 'Tenant ID not available.' }
-    $partnerRoleResp = Invoke-SafeGraphRequest -ExpectCollection -Method GET -Uri '/beta/roleManagement/directory/roleAssignments?$expand=principal' -ErrorAction Stop
-    # Guests and multi-tenant apps have an object in this tenant and are covered
-    # by other checks. What remains is held by a group in the partner's tenant.
-    $partnerRoleHolders = @($partnerRoleResp['value'] | Where-Object {
-        $_ -and $_['principalOrganizationId'] -and $_['principalOrganizationId'] -ne $partnerHomeTenantId -and
-        -not ($_['principal'] -and $_['principal']['@odata.type'] -in @('#microsoft.graph.user', '#microsoft.graph.servicePrincipal'))
-    })
+    $partnerRoleHolders = @(Get-PartnerRoleAssignment -TenantId $partnerHomeTenantId)
 }
 catch {
     Write-Warning "Could not read partner-held role assignments: $($_.Exception.Message)"
@@ -106,8 +99,8 @@ if (@($partnerRoleHolders).Count -gt 0) {
         [PSCustomObject]@{
             Name            = $holderName
             PartnerTenantId = [string]$holder.Group[0]['principalOrganizationId']
-            PartnerDomain   = if ($holderName -match '@\s*\(?([A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+)') { $Matches[1] } else { '' }
-            LegacyDap       = $holderName -match '^(AdminAgents|HelpdeskAgents)\b'
+            PartnerDomain   = Get-PartnerDomainFromName -Name $holderName
+            LegacyDap       = Test-LegacyPartnerGroup -Name $holderName
             Tier0Roles      = @($roleIds | Where-Object { $partnerTier0Roles.ContainsKey($_) } | ForEach-Object { $partnerTier0Roles[$_] })
             Roles           = @($roleIds | ForEach-Object { if ($partnerRoleNames[$_]) { $partnerRoleNames[$_] } elseif ($partnerTier0Roles[$_]) { $partnerTier0Roles[$_] } else { $_ } })
         }
