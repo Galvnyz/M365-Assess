@@ -5,6 +5,11 @@
       "since": "3.0.0",
       "from": { "checkId": "ENTRA-SSPR-001", "setting": "Ensure 'Self service password reset enabled' is set to 'All'" },
       "to": { "checkId": "ENTRA-SSPR-003", "setting": "Ensure 'Self service password reset enabled' is set to 'All'" }
+    },
+    {
+      "since": "3.3.2",
+      "from": { "checkId": "INTUNE-COMPLIANCE-001", "setting": "Non-Compliant Default Threshold" },
+      "to": { "checkId": "INTUNE-COMPLIANCE-001", "setting": "Devices Without a Compliance Policy Marked Not Compliant" }
     }
   ]
 }

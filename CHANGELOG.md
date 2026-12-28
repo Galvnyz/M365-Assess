@@ -2,6 +2,22 @@
 
 All notable changes to M365 Assess are documented here. This project uses [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [Unreleased]
+
+### Fixed
+
+These checks passed when they should not have. Expect more findings than in earlier reports for the same tenant, and changes against an older baseline that come from the checks, not from the tenant.
+
+- **App checks see secrets and owners on the app registration** (#1423). `ENTRA-ENTAPP-001`, `-002`, `-012`, `-014`, `-015` and `-018` read only the enterprise app, but most secrets sit on the app registration. They now combine both. `-016` and `-017` also report owners of the app registration, who can add a secret and sign in as the app. When one of the two can't be read, a clean result is Unknown.
+- **Conditional Access checks look at what a policy enforces** (#1424), following CIS Microsoft 365 v6.0.1:
+  - `CA-MFA-ADMIN-001`, `CA-SIGNIN-FREQ-001` and `CA-PHISHRES-001` need all 15 administrator roles that CIS names. They name the missing roles, and fail when Global Administrator is one of them. A policy for all users now counts for all three, and exclusions ask for a review.
+  - `CA-SIGNIN-FREQ-001` needs 4 hours or less, or every time. Any length used to pass.
+  - `CA-PHISHRES-001` needs an authentication strength that allows only phishing-resistant methods. Any strength used to pass, ordinary MFA included.
+  - `CA-USERRISK-001` and `CA-SIGNINRISK-001` need a policy that acts on high risk. User risk needs a password change or a block, and sign-in risk needs medium risk covered too.
+  - `CA-DEVICE-001` and `CA-DEVICE-002` need a policy for all users that accepts nothing else, such as MFA, instead of a managed device.
+- **The Intune default compliance check reads the right setting** (#1426). `INTUNE-COMPLIANCE-001` read the number of days before a silent device loses compliance. It now reads whether devices without a compliance policy count as not compliant. The setting is renamed to **Devices Without a Compliance Policy Marked Not Compliant**, and saved decisions carry over.
+- **DMARC records are read tag by tag** (#1427). `p=none; sp=reject` and `p=reject; pct=0` passed because the check searched the text for `reject`. Records in testing mode (`t=y`) and domains with more than one DMARC record no longer count as enforced. The email report and the DNS section use the same reading.
+
 ## [3.3.1] - 2026-12-25
 
 Two security fixes: the Power BI collector no longer writes a client secret to disk, and setup gives new apps only read-only Entra roles.
