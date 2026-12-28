@@ -321,7 +321,7 @@ function Get-CaAdminRoleResult {
     $limited = @()
     foreach ($item in $Policy) {
         $scope = Get-CaPolicyScope -Policy $item -Admin
-        $roles = if (Test-TargetAllUser -Policy $item) { @($cisAdminRoles.Keys) } else { @($item['conditions']['users']['includeRoles']) }
+        $roles = @(if (Test-TargetAllUser -Policy $item) { $cisAdminRoles.Keys } else { $item['conditions']['users']['includeRoles'] })
         $reached += $roles
         if ($scope.FullScope) { $covered += $roles; $full += $scope } else { $limited += $scope }
     }
@@ -356,7 +356,8 @@ function Test-CaResistantStrength {
     if ($Strength['id'] -in '00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000003') { return $false }
     $methods = @($Strength['allowedCombinations'] | Where-Object { $_ })
     if (-not $methods.Count) { return $null }
-    return @($methods | Where-Object { $_ -notin 'windowsHelloForBusiness', 'fido2', 'x509CertificateMultiFactor' }).Count -eq 0
+    $weakMethods = @($methods | Where-Object { $_ -notin 'windowsHelloForBusiness', 'fido2', 'x509CertificateMultiFactor' })
+    return $weakMethods.Count -eq 0
 }
 
 # Result for CA-DEVICE-001 and CA-DEVICE-002. CIS accepts a compliant or a hybrid joined
