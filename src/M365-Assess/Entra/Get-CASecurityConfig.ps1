@@ -143,15 +143,44 @@ $adminRoleIds = @(
     'a9ea8996-122f-4c74-9520-8edcd192826c'  # Fabric Administrator
 )
 
+# Roles that CIS 6.0.1 names for the administrator policies (5.2.2.1, 5.2.2.4, 5.2.2.5).
+# Those checks pass only when every one of them is covered (#1424).
+$cisAdminRoles = [ordered]@{
+    '62e90394-69f5-4237-9190-012177145e10' = 'Global Administrator'
+    '9b895d92-2cd3-44c7-9d02-a6ac2d5ea5c3' = 'Application Administrator'
+    'c4e39bd9-1100-46d3-8c65-fb160da0071f' = 'Authentication Administrator'
+    'b0f54661-2d74-4c50-afa3-1ec803f12efe' = 'Billing Administrator'
+    '158c047a-c907-4556-b7ef-446551a6b5f7' = 'Cloud Application Administrator'
+    'b1be1c3e-b65d-4f19-8427-f6fa0d97feb9' = 'Conditional Access Administrator'
+    '29232cdf-9323-42fd-ade2-1d097af3e4de' = 'Exchange Administrator'
+    'f2ef992c-3afb-46b9-b7cf-a126ee74c451' = 'Global Reader'
+    '729827e3-9c14-49f7-bb1b-9608f156bbb8' = 'Helpdesk Administrator'
+    '966707d0-3269-4727-9be2-8c3a10f19b9d' = 'Password Administrator'
+    '7be44c8a-adaf-4e2a-84d6-ab2649e08a13' = 'Privileged Authentication Administrator'
+    'e8611ab8-c189-46e8-94e1-60213ab1f814' = 'Privileged Role Administrator'
+    '194ae4cb-b126-40b2-bd5b-6091b380977d' = 'Security Administrator'
+    'f28a1f50-f6e7-4571-818b-6a12f2af6b6c' = 'SharePoint Administrator'
+    'fe930be7-5e62-47db-91af-98c3a49a38b1' = 'User Administrator'
+}
+
 # Helper: check if a policy targets admin roles
 function Test-TargetAdminRole {
     param([hashtable]$Policy)
     $includeRoles = $Policy['conditions']['users']['includeRoles']
     if (-not $includeRoles) { return $false }
     foreach ($role in $includeRoles) {
-        if ($role -in $adminRoleIds) { return $true }
+        if ($role -in $adminRoleIds -or $cisAdminRoles.Contains($role)) { return $true }
     }
     return $false
+}
+
+# Helper: does the policy apply when an administrator opens an app? A policy that covers
+# only a user action, such as registering security information, has no included apps.
+function Test-CaAppliesToAdminSignIn {
+    param([hashtable]$Policy)
+    $apps = $Policy['conditions']['applications']
+    $included = @(if ($apps) { $apps['includeApplications'] | Where-Object { $_ -and $_ -ne 'None' } })
+    $included.Count -gt 0 -and ((Test-TargetAdminRole -Policy $Policy) -or (Test-TargetAllUser -Policy $Policy))
 }
 
 # Helper: check if a policy targets all users
@@ -161,28 +190,33 @@ function Test-TargetAllUser {
     return ($includeUsers -and ($includeUsers -contains 'All'))
 }
 
-# Helper: does the policy actually REQUIRE MFA? builtInControls listed under
-# grantControls.operator 'OR' alongside other controls (e.g. "mfa OR compliantDevice")
-# do NOT require MFA, since an alternative control satisfies the grant. MFA is required
-# only when it is the sole control or all controls are required (operator AND).
-function Test-RequiresMfa {
-    param([hashtable]$Policy)
+# Helper: can a sign-in satisfy the policy only with one of these controls? With the
+# operator OR each selected control is enough on its own, so any control outside the list
+# makes the listed ones optional ("mfa OR compliantDevice" does not require MFA).
+function Test-CaRequiresControl {
+    param([hashtable]$Policy, [string[]]$Control)
     $grantControls = $Policy['grantControls']
     if (-not $grantControls) { return $false }
-    $controls = @($grantControls['builtInControls'] | Where-Object { $_ })
-    # An authentication strength is an MFA requirement too (#1050).
-    $hasStrength = $null -ne $grantControls['authenticationStrength']
-    if ($controls -notcontains 'mfa' -and -not $hasStrength) { return $false }
-    $controlCount = $controls.Count + [int]($hasStrength -and $controls -notcontains 'mfa') +
-        @($grantControls['termsOfUse'] | Where-Object { $_ }).Count +
-        @($grantControls['customAuthenticationFactors'] | Where-Object { $_ }).Count
-    return ($controlCount -eq 1) -or ($grantControls['operator'] -eq 'AND')
+    $selected = @(
+        $grantControls['builtInControls'] | Where-Object { $_ }
+        if ($null -ne $grantControls['authenticationStrength']) { 'authenticationStrength' }
+        if (@($grantControls['termsOfUse'] | Where-Object { $_ }).Count) { 'termsOfUse' }
+        if (@($grantControls['customAuthenticationFactors'] | Where-Object { $_ }).Count) { 'customAuthenticationFactors' }
+    )
+    $listed = @($selected | Where-Object { $_ -in $Control })
+    return $listed.Count -gt 0 -and ($grantControls['operator'] -eq 'AND' -or $listed.Count -eq $selected.Count)
+}
+
+# An authentication strength is an MFA requirement too (#1050).
+function Test-RequiresMfa {
+    param([hashtable]$Policy)
+    Test-CaRequiresControl -Policy $Policy -Control 'mfa', 'authenticationStrength'
 }
 
 # Keep explicit exceptions separate from other reasons for limited coverage.
 # Match policies by ID. Display names need not be unique.
 function Get-CaPolicyScope {
-    param([hashtable]$Policy, [switch]$Admin, [switch]$Legacy, [switch]$SignInRisk)
+    param([hashtable]$Policy, [switch]$Admin, [switch]$Legacy, [switch]$SignInRisk, [switch]$UserAction)
     $gaps = [System.Collections.Generic.List[string]]::new()
     $conditions = $Policy['conditions']
     $users = $conditions.users
@@ -194,7 +228,7 @@ function Get-CaPolicyScope {
             'Apps'      { $apps.excludeApplications }
             'Locations' { $conditions.locations.excludeLocations }
             'Platforms' { $conditions.platforms.excludePlatforms }
-            'Roles'     { $users.excludeRoles | Where-Object { -not $Admin -or $_ -in $adminRoleIds } }
+            'Roles'     { $users.excludeRoles | Where-Object { $_ -and (-not $Admin -or $_ -in $adminRoleIds -or $cisAdminRoles.Contains($_)) } }
             default     { $users."exclude$kind" }
         }
         $ids = @($values | Where-Object { $_ })
@@ -204,7 +238,7 @@ function Get-CaPolicyScope {
         $exclusions.Guests = @($users.excludeGuestsOrExternalUsers.guestOrExternalUserTypes ?? 'Guests or external users')
     }
     if (-not $Admin -and $users.includeUsers -notcontains 'All') { $gaps.Add('targets selected users only') }
-    if ((-not $Admin -or $apps.includeApplications) -and $apps.includeApplications -notcontains 'All') {
+    if (-not $UserAction -and $apps.includeApplications -notcontains 'All') {
         $gaps.Add('targets selected apps only')
     }
     if ($Legacy -and $conditions.clientAppTypes -notcontains 'all') {
@@ -267,6 +301,91 @@ function Get-CaScopeReview {
         Limitations = if ($hasExclusions) { 'Group membership, effective sign-in coverage and the purpose of each exclusion have not been verified.' } else { '' }
         # Both standalone and orchestrated CSV exports must retain nested IDs.
         Evidence = ($Evidence | ConvertTo-Json -Depth 6 -Compress)
+    }
+}
+
+# Result for a check that needs every CIS administrator role covered (#1424). $Policy holds
+# the policies that already have the right controls. $OtherGap maps a policy ID to a reason
+# why that policy can't be counted in full.
+function Get-CaAdminRoleResult {
+    param([hashtable[]]$Policy, [PSCustomObject]$Evidence, [string]$ScopeGuidance, [hashtable]$OtherGap = @{})
+    $covered = @()
+    $reached = @()
+    $full = @()
+    $limited = @()
+    foreach ($item in $Policy) {
+        $scope = Get-CaPolicyScope -Policy $item -Admin
+        if ($OtherGap[$item['id']]) {
+            $scope.OtherGaps = @($scope.OtherGaps) + $OtherGap[$item['id']]
+            $scope.FullScope = $false
+        }
+        $roles = if (Test-TargetAllUser -Policy $item) { @($cisAdminRoles.Keys) } else { @($item['conditions']['users']['includeRoles']) }
+        $reached += $roles
+        if ($scope.FullScope) { $covered += $roles; $full += $scope } else { $limited += $scope }
+    }
+    if (-not @($cisAdminRoles.Keys | Where-Object { $_ -notin $covered }).Count) {
+        return @{
+            Status       = 'Pass'
+            CurrentValue = "Yes ($($full.Count) policy: $($full.PolicyName -join '; '))"
+            Remediation  = 'No action needed.'
+            Evidence     = $Evidence
+        }
+    }
+    $missing = @($cisAdminRoles.Keys | Where-Object { $_ -notin $reached })
+    if (-not $missing.Count) {
+        return (Get-CaScopeReview -Scopes $limited -Evidence $Evidence -ScopeGuidance $ScopeGuidance) + @{ Status = 'Review' }
+    }
+    $missingNames = @($missing | ForEach-Object { $cisAdminRoles[$_] })
+    $Evidence | Add-Member -NotePropertyName AdministratorRolesNotCovered -NotePropertyValue $missingNames
+    @{
+        Status       = if ($missingNames -contains 'Global Administrator') { 'Fail' } else { 'Warning' }
+        CurrentValue = "$($missing.Count) of $($cisAdminRoles.Count) administrator roles not covered: $($missingNames -join ', '). Policies: $(@($full | ForEach-Object { $_.PolicyName }) + @($limited | ForEach-Object { "$($_.PolicyName) (limited scope)" }) -join '; ')"
+        Remediation  = 'Add the missing roles to the policy (Users > Directory roles), or target All users. Entra admin center > Protection > Conditional Access.'
+        Evidence     = $Evidence
+    }
+}
+
+# Does the authentication strength allow only phishing-resistant methods? Returns $null
+# when Graph did not list the methods of a custom strength.
+function Test-CaResistantStrength {
+    param($Strength)
+    if ($Strength['id'] -eq '00000000-0000-0000-0000-000000000004') { return $true }
+    $methods = @($Strength['allowedCombinations'] | Where-Object { $_ })
+    if (-not $methods.Count) { return $null }
+    return @($methods | Where-Object { $_ -notin 'windowsHelloForBusiness', 'fido2', 'x509CertificateMultiFactor' }).Count -eq 0
+}
+
+# Result for CA-DEVICE-001 and CA-DEVICE-002. CIS accepts a compliant or a hybrid joined
+# device, for all users, with no other control as an alternative (#1424).
+function Get-CaManagedDeviceResult {
+    param([hashtable[]]$Policy, [switch]$UserAction, [string]$ScopeGuidance, [string]$Remediation)
+    $scopes = @()
+    $notCounted = @()
+    $hasSelectedUsers = $false
+    foreach ($item in $Policy) {
+        if (-not (Test-CaRequiresControl -Policy $item -Control 'compliantDevice', 'domainJoinedDevice')) {
+            $notCounted += "$($item['displayName']) (accepts other controls instead of a managed device)"
+        }
+        elseif (-not (Test-TargetAllUser -Policy $item)) {
+            $hasSelectedUsers = $true
+            $notCounted += "$($item['displayName']) (targets selected users only)"
+        }
+        else { $scopes += Get-CaPolicyScope -Policy $item -UserAction:$UserAction }
+    }
+    $evidence = [PSCustomObject]@{ PolicyCount = $scopes.Count; PolicyNames = @($scopes | ForEach-Object { $_.PolicyName }); NotCounted = $notCounted }
+    $full = @($scopes | Where-Object { $_.FullScope })
+    if ($full.Count) {
+        return @{ Status = 'Pass'; CurrentValue = "Yes ($($full.Count) policy: $($full.PolicyName -join '; '))"; Remediation = 'No action needed.'; Evidence = $evidence }
+    }
+    if ($scopes.Count) {
+        return (Get-CaScopeReview -Scopes $scopes -Evidence $evidence -ScopeGuidance $ScopeGuidance) + @{ Status = 'Review' }
+    }
+    # The report reads Fail as "no policy requires a managed device".
+    @{
+        Status       = if ($hasSelectedUsers) { 'Warning' } else { 'Fail' }
+        CurrentValue = if ($notCounted.Count) { "No policy requires a managed device for all users. Not counted: $($notCounted -join '; ')" } else { 'No matching CA policy found' }
+        Remediation  = $Remediation
+        Evidence     = $evidence
     }
 }
 
@@ -361,25 +480,67 @@ if ($userRiskPolicies.Count -or $signinRiskPolicies.Count -or @($lockoutPolicies
 # app or the other kind of risk protects its accounts only some of the time.
 function Get-CaRiskCoverageResult {
     param([hashtable[]]$Policy, [string]$CheckId)
-    $otherRisk = if ($CheckId -eq 'CA-USERRISK-001') { 'signInRiskLevels' } else { 'userRiskLevels' }
+    $isUserRisk = $CheckId -eq 'CA-USERRISK-001'
+    $ownRisk, $otherRisk = if ($isUserRisk) { 'userRiskLevels', 'signInRiskLevels' } else { 'signInRiskLevels', 'userRiskLevels' }
+    # MFA answers a risky sign-in, but leaves the stolen password of a risky user in place.
+    # Graph returns a control it has no name for as unknownFutureValue.
+    $acting = if ($isUserRisk) { 'passwordChange', 'riskRemediation', 'block' } else { 'mfa', 'authenticationStrength', 'passwordChange', 'block' }
+    $partly = if ($isUserRisk) { 'mfa', 'authenticationStrength', 'unknownFutureValue' } else { 'unknownFutureValue' }
     $full = @()
     $limited = @()
+    $idle = @()
+    $mediumOnly = @()
     $leftOut = @()
     foreach ($item in $Policy) {
+        if (-not (Test-CaRequiresControl -Policy $item -Control ($acting + $partly))) {
+            $idle += "$($item['displayName']) (no grant control that stops it)"
+            continue
+        }
         $scope = Get-CaPolicyScope -Policy $item
         $gaps = @($scope.OtherGaps | Where-Object { $_ -notin 'targets selected users only', 'requires specific risk levels' })
         if (@(Get-CaRiskCondition -Policy $item -Kind $otherRisk).Count) { $gaps += $(if ($otherRisk -eq 'userRiskLevels') { 'also requires user risk' } else { 'also requires sign-in risk' }) }
         if ($gaps.Count) { $limited += "$($item['displayName']) ($($gaps -join ', '))"; continue }
+        $levels = @(Get-CaRiskCondition -Policy $item -Kind $ownRisk)
+        if ($levels -notcontains 'high') {
+            if ($levels -contains 'medium') { $mediumOnly += $item }
+            else { $idle += "$($item['displayName']) (does not act on high risk)" }
+            continue
+        }
         $full += $item
-        $kinds = @('Apps', 'Locations', 'Platforms' | Where-Object { $scope.Exclusions[$_] } | ForEach-Object { "$($scope.Exclusions[$_].Count) $($_.ToLowerInvariant().TrimEnd('s'))(s)" })
+    }
+    # What still keeps the counted policies from a Pass
+    $shortfall = @()
+    if (-not $full.Count) { $idle += @($mediumOnly | ForEach-Object { "$($_['displayName']) (does not act on high risk)" }) }
+    else {
+        $strong = @($full | Where-Object { Test-CaRequiresControl -Policy $_ -Control $acting })
+        if ($strong.Count) { $full = $strong }
+        else {
+            $shortfall += @($full | ForEach-Object {
+                if ($_['grantControls']['builtInControls'] -contains 'unknownFutureValue') { "$($_['displayName']) uses a grant control that Graph did not name" }
+                else { "$($_['displayName']) asks for MFA but not for a new password" }
+            })
+        }
+        # The accounts are counted below for high risk. A policy that adds medium risk must
+        # therefore reach everyone, unless all the counted policies include medium.
+        $highOnly = @($full | Where-Object { $_['conditions'][$ownRisk] -notcontains 'medium' })
+        $mediumForAll = @(@($full) + @($mediumOnly) | Where-Object { $_['conditions'][$ownRisk] -contains 'medium' -and (Test-TargetAllUser -Policy $_) })
+        if (-not $isUserRisk -and $highOnly.Count -and -not $mediumForAll.Count) {
+            $shortfall += 'No policy acts on medium sign-in risk for all users'
+        }
+    }
+    foreach ($item in $full) {
+        $exclusions = (Get-CaPolicyScope -Policy $item).Exclusions
+        $kinds = @('Apps', 'Locations', 'Platforms' | Where-Object { $exclusions[$_] } | ForEach-Object { "$($exclusions[$_].Count) $($_.ToLowerInvariant().TrimEnd('s'))(s)" })
         if ($kinds.Count) { $leftOut += "$($item['displayName']) excludes $($kinds -join ' and ')" }
     }
     $limitedText = if ($limited.Count) { ". Not counted, because they apply only in some cases: $($limited -join '; ')" } else { '' }
+    if ($idle.Count) { $limitedText += ". Not counted, because they do not act on this risk: $($idle -join '; ')" }
     if ($leftOut.Count) { $limitedText = ". $($leftOut -join '; ')$limitedText" }
-    $evidence = [ordered]@{ Policies = @($full | ForEach-Object { $_['displayName'] }); LimitedPolicies = $limited; PoliciesWithExclusions = $leftOut }
+    if ($shortfall.Count) { $limitedText = ". $($shortfall -join '; ')$limitedText" }
+    $evidence = [ordered]@{ Policies = @($full | ForEach-Object { $_['displayName'] }); LimitedPolicies = $limited; PoliciesWithoutEffect = $idle; PoliciesWithExclusions = $leftOut; Shortfall = $shortfall }
     if (-not $full.Count) {
         return @{
-            Status       = 'Warning'
+            Status       = if ($limited.Count) { 'Warning' } else { 'Fail' }
             CurrentValue = "No policy acts on this risk in every case$limitedText"
             Remediation  = 'Create a policy that targets All users and All resources with this risk as its only condition, and exclude only emergency access accounts. Entra admin center > Protection > Conditional Access.'
             Evidence     = $evidence
@@ -388,6 +549,10 @@ function Get-CaRiskCoverageResult {
     $Policy = $full
     $names = ($Policy | ForEach-Object { $_['displayName'] }) -join '; '
     $current = "Yes ($($Policy.Count) policy: $names)"
+    # A Pass turns into a Warning when the policies reach everyone but do too little.
+    $good = if (-not $shortfall.Count) { @{ Status = 'Pass'; Remediation = 'No action needed.' } }
+        elseif ($isUserRisk) { @{ Status = 'Warning'; Remediation = 'Require a password change together with MFA for high user risk, or block access. Entra admin center > Protection > Conditional Access.' } }
+        else { @{ Status = 'Warning'; Remediation = 'Require MFA for both medium and high sign-in risk. Entra admin center > Protection > Conditional Access.' } }
     $coverage = $null
     if ($caDirectory) {
         try { $coverage = Get-CaPolicyCoverage -Policy $Policy -Directory $caDirectory -AdminRoleId $adminRoleIds -EmergencyAccountId $caEmergencyIds }
@@ -395,7 +560,7 @@ function Get-CaRiskCoverageResult {
     }
     # Without the accounts this Pass is recorded as Unknown by the evidence gap.
     if (-not $coverage) {
-        return @{ Status = 'Pass'; CurrentValue = "$current$limitedText"; Remediation = 'No action needed.'; Evidence = $evidence }
+        return $good + @{ CurrentValue = "$current$limitedText"; Evidence = $evidence }
     }
     $evidence.EnabledMembers = $coverage.Total
     $evidence.Covered = $coverage.Covered
@@ -406,7 +571,7 @@ function Get-CaRiskCoverageResult {
     if ($coverage.Missing.Count -eq 0) {
         $current += ', including every administrator'
         if ($coverage.Emergency.Count) { $current += "; $($coverage.Emergency.Count) emergency access account(s) left out" }
-        return @{ Status = 'Pass'; CurrentValue = "$current$limitedText"; Remediation = 'No action needed.'; Evidence = $evidence }
+        return $good + @{ CurrentValue = "$current$limitedText"; Evidence = $evidence }
     }
     $current += if ($coverage.MissingAdmins.Count) { ". $($coverage.MissingAdmins.Count) administrator(s) not covered: $(Get-CaNameSummary -Account $coverage.MissingAdmins)" }
                 else { ', including every administrator' }
@@ -424,16 +589,12 @@ function Get-CaRiskCoverageResult {
 try {
     Write-Verbose "Checking CA: MFA for admin roles..."
     # Keep a matching policy with an excluded admin role visible for review.
-    $mfaAdminPolicies = @($enabledPolicies | Where-Object {
-        ((Test-TargetAdminRole -Policy $_) -or (Test-TargetAllUser -Policy $_)) -and
-        (Test-RequiresMfa -Policy $_)
-    })
+    $mfaAdminPolicies = @($enabledPolicies | Where-Object { (Test-CaAppliesToAdminSignIn -Policy $_) -and (Test-RequiresMfa -Policy $_) })
 
     $adminScopes = @($mfaAdminPolicies | ForEach-Object {
         $scope = Get-CaPolicyScope -Policy $_ -Admin
         $scope | Add-Member -NotePropertyName TargetsAdminRole -NotePropertyValue (Test-TargetAdminRole -Policy $_) -PassThru
     })
-    $adminRolePolicies = @($adminScopes | Where-Object { $_.FullScope -and $_.TargetsAdminRole })
     $allUserClean = @($adminScopes | Where-Object { $_.FullScope -and -not $_.TargetsAdminRole })
     $adminScoped = @($adminScopes | Where-Object { -not $_.FullScope })
 
@@ -444,41 +605,12 @@ try {
         AllUsersCleanCount     = $allUserClean.Count
         AllUsersExcludedCount  = @($adminScoped | Where-Object { -not $_.TargetsAdminRole -and $_.Exclusions.Count }).Count
     }
-    if ($adminRolePolicies.Count -gt 0) {
-        $names = $adminRolePolicies.PolicyName -join '; '
-        $settingParams = @{
-            Category         = 'Conditional Access'
-            Setting          = 'MFA Required for Admin Roles'
-            CurrentValue     = "Yes ($($adminRolePolicies.Count) admin-role-targeted policy: $names)"
-            RecommendedValue = 'At least 1 policy'
-            Status           = 'Pass'
-            CheckId          = 'CA-MFA-ADMIN-001'
-            Remediation      = 'No action needed.'
-            Evidence         = $mfaAdminEvidence
-        }
-        Add-Setting @settingParams
-    }
-    elseif ($allUserClean.Count -gt 0) {
-        $names = $allUserClean.PolicyName -join '; '
-        $settingParams = @{
-            Category         = 'Conditional Access'
-            Setting          = 'MFA Required for Admin Roles'
-            CurrentValue     = "Yes (covered by All-Users MFA policy: $names)"
-            RecommendedValue = 'At least 1 policy'
-            Status           = 'Pass'
-            CheckId          = 'CA-MFA-ADMIN-001'
-            Remediation      = 'No action needed. Admins are covered by an All-Users MFA policy; a dedicated admin-role policy would add defense in depth.'
-            Evidence         = $mfaAdminEvidence
-        }
-        Add-Setting @settingParams
-    }
-    elseif ($adminScoped.Count -gt 0) {
-        $review = Get-CaScopeReview -Scopes $adminScoped -Evidence $mfaAdminEvidence -ScopeGuidance 'Check which administrator sign-ins require MFA under these conditions.'
-        $settingParams = $review + @{
+    if ($mfaAdminPolicies.Count -gt 0) {
+        $result = Get-CaAdminRoleResult -Policy $mfaAdminPolicies -Evidence $mfaAdminEvidence -ScopeGuidance 'Check which administrator sign-ins require MFA under these conditions.'
+        $settingParams = $result + @{
             Category         = 'Conditional Access'
             Setting          = 'MFA Required for Admin Roles'
             RecommendedValue = 'Require MFA for all administrator roles'
-            Status           = 'Review'
             CheckId          = 'CA-MFA-ADMIN-001'
         }
         Add-Setting @settingParams
@@ -676,40 +808,43 @@ catch {
 # ------------------------------------------------------------------
 try {
     Write-Verbose "Checking CA: Sign-in frequency for admins..."
-    $signinFreqPolicies = @($enabledPolicies | Where-Object {
-        (Test-TargetAdminRole -Policy $_) -and
+    $adminSessionPolicies = @($enabledPolicies | Where-Object {
+        (Test-CaAppliesToAdminSignIn -Policy $_) -and
         $null -ne $_['sessionControls'] -and
         $null -ne $_['sessionControls']['signInFrequency'] -and
         $_['sessionControls']['signInFrequency']['isEnabled'] -eq $true -and
         $null -ne $_['sessionControls']['persistentBrowser'] -and
         $_['sessionControls']['persistentBrowser']['mode'] -eq 'never'
     })
+    # CIS allows 4 hours at most. A frequency in days is always longer (#1424).
+    $signinFreqPolicies = @($adminSessionPolicies | Where-Object {
+        $frequency = $_['sessionControls']['signInFrequency']
+        $frequency['frequencyInterval'] -eq 'everyTime' -or
+        ($frequency['type'] -eq 'hours' -and $null -ne $frequency['value'] -and [int]$frequency['value'] -le 4)
+    })
 
     if ($signinFreqPolicies.Count -gt 0) {
-        $names = ($signinFreqPolicies | ForEach-Object { $_['displayName'] }) -join '; '
-        $settingParams = @{
-            Category         = 'Conditional Access'
-            Setting          = 'Sign-in Frequency for Admin Roles'
-            CurrentValue     = "Yes ($($signinFreqPolicies.Count) policy: $names)"
-            RecommendedValue = 'At least 1 policy'
-            Status           = 'Pass'
-            CheckId          = 'CA-SIGNIN-FREQ-001'
-            Remediation      = 'No action needed.'
-        }
-        Add-Setting @settingParams
+        $freqEvidence = [PSCustomObject]@{ PolicyCount = $signinFreqPolicies.Count; PolicyNames = @($signinFreqPolicies | ForEach-Object { $_['displayName'] }) }
+        $result = Get-CaAdminRoleResult -Policy $signinFreqPolicies -Evidence $freqEvidence -ScopeGuidance 'Check which administrator sign-ins the policy leaves out.'
     }
     else {
-        $settingParams = @{
-            Category         = 'Conditional Access'
-            Setting          = 'Sign-in Frequency for Admin Roles'
-            CurrentValue     = 'No matching CA policy found'
-            RecommendedValue = 'At least 1 policy'
-            Status           = 'Fail'
-            CheckId          = 'CA-SIGNIN-FREQ-001'
-            Remediation      = 'Create a CA policy: Target admin roles > Session > Sign-in frequency (e.g., 4 hours) + Persistent browser session = Never. Entra admin center > Protection > Conditional Access.'
+        $tooLong = @($adminSessionPolicies | ForEach-Object {
+            $frequency = $_['sessionControls']['signInFrequency']
+            "$($_['displayName']) ($($frequency['value']) $($frequency['type']))"
+        })
+        $result = @{
+            Status       = 'Fail'
+            CurrentValue = if ($tooLong.Count) { "No policy asks administrators to sign in again within 4 hours. Longer: $($tooLong -join '; ')" } else { 'No matching CA policy found' }
+            Remediation  = 'Create a CA policy: Target admin roles > Session > Sign-in frequency (4 hours or less) + Persistent browser session = Never. Entra admin center > Protection > Conditional Access.'
         }
-        Add-Setting @settingParams
     }
+    $settingParams = $result + @{
+        Category         = 'Conditional Access'
+        Setting          = 'Sign-in Frequency for Admin Roles'
+        RecommendedValue = 'Sign-in frequency of 4 hours or less and no persistent browser session for all administrator roles'
+        CheckId          = 'CA-SIGNIN-FREQ-001'
+    }
+    Add-Setting @settingParams
 }
 catch {
     Write-Warning "Could not check CA sign-in frequency for admins: $_"
@@ -720,36 +855,36 @@ catch {
 # ------------------------------------------------------------------
 try {
     Write-Verbose "Checking CA: Phishing-resistant MFA for admins..."
-    $phishResPolicies = @($enabledPolicies | Where-Object {
-        (Test-TargetAdminRole -Policy $_) -and
-        $null -ne $_['grantControls'] -and $null -ne $_['grantControls']['authenticationStrength']
-    })
+    $phishResPolicies = @()
+    $weakStrengths = @()
+    $unreadStrengths = @{}
+    foreach ($policy in $enabledPolicies) {
+        if (-not (Test-CaAppliesToAdminSignIn -Policy $policy) -or -not (Test-CaRequiresControl -Policy $policy -Control 'authenticationStrength')) { continue }
+        $strength = $policy['grantControls']['authenticationStrength']
+        $isResistant = Test-CaResistantStrength -Strength $strength
+        if ($isResistant -eq $false) { $weakStrengths += "$($policy['displayName']) (strength: $($strength['displayName']))"; continue }
+        if ($null -eq $isResistant) { $unreadStrengths[$policy['id']] = "Graph did not return the methods that strength '$($strength['displayName'])' allows" }
+        $phishResPolicies += $policy
+    }
 
     if ($phishResPolicies.Count -gt 0) {
-        $names = ($phishResPolicies | ForEach-Object { $_['displayName'] }) -join '; '
-        $settingParams = @{
-            Category         = 'Conditional Access'
-            Setting          = 'Phishing-Resistant MFA for Admins'
-            CurrentValue     = "Yes ($($phishResPolicies.Count) policy: $names)"
-            RecommendedValue = 'At least 1 policy'
-            Status           = 'Pass'
-            CheckId          = 'CA-PHISHRES-001'
-            Remediation      = 'No action needed.'
-        }
-        Add-Setting @settingParams
+        $phishResEvidence = [PSCustomObject]@{ PolicyCount = $phishResPolicies.Count; PolicyNames = @($phishResPolicies | ForEach-Object { $_['displayName'] }) }
+        $result = Get-CaAdminRoleResult -Policy $phishResPolicies -Evidence $phishResEvidence -OtherGap $unreadStrengths -ScopeGuidance 'Check which administrator sign-ins the policy leaves out, and that its authentication strength allows only phishing-resistant methods.'
     }
     else {
-        $settingParams = @{
-            Category         = 'Conditional Access'
-            Setting          = 'Phishing-Resistant MFA for Admins'
-            CurrentValue     = 'No matching CA policy found'
-            RecommendedValue = 'At least 1 policy'
-            Status           = 'Fail'
-            CheckId          = 'CA-PHISHRES-001'
-            Remediation      = 'Create a CA policy: Target admin roles > Grant > Require authentication strength > Phishing-resistant MFA. Entra admin center > Protection > Conditional Access.'
+        $result = @{
+            Status       = 'Fail'
+            CurrentValue = if ($weakStrengths.Count) { "No policy requires phishing-resistant MFA. These allow weaker methods: $($weakStrengths -join '; ')" } else { 'No matching CA policy found' }
+            Remediation  = 'Create a CA policy: Target admin roles > Grant > Require authentication strength > Phishing-resistant MFA. Entra admin center > Protection > Conditional Access.'
         }
-        Add-Setting @settingParams
     }
+    $settingParams = $result + @{
+        Category         = 'Conditional Access'
+        Setting          = 'Phishing-Resistant MFA for Admins'
+        RecommendedValue = 'Phishing-resistant MFA strength for all administrator roles'
+        CheckId          = 'CA-PHISHRES-001'
+    }
+    Add-Setting @settingParams
 }
 catch {
     Write-Warning "Could not check CA phishing-resistant MFA: $_"
@@ -875,36 +1010,26 @@ catch {
 # ------------------------------------------------------------------
 try {
     Write-Verbose "Checking CA: Managed device required..."
+    # A policy for a user action is judged by the next check, not by this one.
     $devicePolicies = @($enabledPolicies | Where-Object {
-        $null -ne $_['grantControls'] -and ($_['grantControls']['builtInControls'] -contains 'compliantDevice' -or
-        $_['grantControls']['builtInControls'] -contains 'domainJoinedDevice')
+        $grantControls = $_['grantControls']
+        $apps = if ($_['conditions']) { $_['conditions']['applications'] }
+        $null -ne $grantControls -and
+        ($grantControls['builtInControls'] -contains 'compliantDevice' -or $grantControls['builtInControls'] -contains 'domainJoinedDevice') -and
+        -not ($apps -and @($apps['includeUserActions'] | Where-Object { $_ }).Count)
     })
-
-    if ($devicePolicies.Count -gt 0) {
-        $names = ($devicePolicies | ForEach-Object { $_['displayName'] }) -join '; '
-        $settingParams = @{
-            Category         = 'Conditional Access'
-            Setting          = 'Managed Device Required'
-            CurrentValue     = "Yes ($($devicePolicies.Count) policy: $names)"
-            RecommendedValue = 'At least 1 policy'
-            Status           = 'Pass'
-            CheckId          = 'CA-DEVICE-001'
-            Remediation      = 'No action needed.'
-        }
-        Add-Setting @settingParams
+    $deviceParams = @{
+        Policy        = $devicePolicies
+        ScopeGuidance = 'Check which users, apps and sign-ins can be reached from an unmanaged device.'
+        Remediation   = 'Create a CA policy: Target All users > All cloud apps > Grant > Require device to be marked as compliant (or Microsoft Entra hybrid joined). Select no other control in the same policy. Entra admin center > Protection > Conditional Access.'
     }
-    else {
-        $settingParams = @{
-            Category         = 'Conditional Access'
-            Setting          = 'Managed Device Required'
-            CurrentValue     = 'No matching CA policy found'
-            RecommendedValue = 'At least 1 policy'
-            Status           = 'Fail'
-            CheckId          = 'CA-DEVICE-001'
-            Remediation      = 'Create a CA policy: Target All users > All cloud apps > Grant > Require device to be marked as compliant (or Microsoft Entra hybrid joined). Entra admin center > Protection > Conditional Access.'
-        }
-        Add-Setting @settingParams
+    $settingParams = (Get-CaManagedDeviceResult @deviceParams) + @{
+        Category         = 'Conditional Access'
+        Setting          = 'Managed Device Required'
+        RecommendedValue = 'At least 1 policy that requires a managed device for all users and all apps'
+        CheckId          = 'CA-DEVICE-001'
     }
+    Add-Setting @settingParams
 }
 catch {
     Write-Warning "Could not check CA managed device requirement: $_"
@@ -927,31 +1052,19 @@ try {
          $_['grantControls']['builtInControls'] -contains 'domainJoinedDevice'))
     })
 
-    if ($secInfoDevicePolicies.Count -gt 0) {
-        $names = ($secInfoDevicePolicies | ForEach-Object { $_['displayName'] }) -join '; '
-        $settingParams = @{
-            Category         = 'Conditional Access'
-            Setting          = 'Managed Device for Security Info Registration'
-            CurrentValue     = "Yes ($($secInfoDevicePolicies.Count) policy: $names)"
-            RecommendedValue = 'At least 1 policy'
-            Status           = 'Pass'
-            CheckId          = 'CA-DEVICE-002'
-            Remediation      = 'No action needed.'
-        }
-        Add-Setting @settingParams
+    $deviceParams = @{
+        Policy        = $secInfoDevicePolicies
+        UserAction    = $true
+        ScopeGuidance = 'Check who can register security information from an unmanaged device.'
+        Remediation   = 'Create a CA policy: Target All users > User actions > Register security information > Grant > Require compliant device (or Microsoft Entra hybrid joined). Select no other control in the same policy. Entra admin center > Protection > Conditional Access.'
     }
-    else {
-        $settingParams = @{
-            Category         = 'Conditional Access'
-            Setting          = 'Managed Device for Security Info Registration'
-            CurrentValue     = 'No matching CA policy found'
-            RecommendedValue = 'At least 1 policy'
-            Status           = 'Fail'
-            CheckId          = 'CA-DEVICE-002'
-            Remediation      = 'Create a CA policy: User actions > Register security information > Grant > Require compliant device. Entra admin center > Protection > Conditional Access.'
-        }
-        Add-Setting @settingParams
+    $settingParams = (Get-CaManagedDeviceResult @deviceParams) + @{
+        Category         = 'Conditional Access'
+        Setting          = 'Managed Device for Security Info Registration'
+        RecommendedValue = 'At least 1 policy that requires a managed device for all users'
+        CheckId          = 'CA-DEVICE-002'
     }
+    Add-Setting @settingParams
 }
 catch {
     Write-Warning "Could not check CA security info registration device requirement: $_"
