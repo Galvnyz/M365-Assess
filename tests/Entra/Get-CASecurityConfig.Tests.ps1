@@ -1688,11 +1688,20 @@ Describe 'Get-CASecurityConfig - policies must give the protection they name (#1
         @{ Case = 'the built-in phishing-resistant strength'; Strength = @{ id = '00000000-0000-0000-0000-000000000004'; displayName = 'Phishing-resistant MFA' }; Expected = 'Pass' }
         @{ Case = 'a custom strength that allows only security keys'; Strength = @{ id = 'custom'; displayName = 'Keys'; allowedCombinations = @('fido2') }; Expected = 'Pass' }
         @{ Case = 'a custom strength that also allows push'; Strength = @{ id = 'custom'; displayName = 'Mixed'; allowedCombinations = @('fido2', 'password,microsoftAuthenticatorPush') }; Expected = 'Fail' }
-        @{ Case = 'a custom strength whose methods were not returned'; Strength = @{ id = 'custom'; displayName = 'Opaque' }; Expected = 'Review' }
+        @{ Case = 'a custom strength whose methods were not returned'; Strength = @{ id = 'custom'; displayName = 'Opaque' }; Expected = 'Unknown' }
         @{ Case = 'the phishing-resistant strength or a compliant device'; Strength = @{ id = '00000000-0000-0000-0000-000000000004' }; Grant = @('compliantDevice'); Expected = 'Fail' }
     ) {
         $row = Get-CaRow -CheckId 'CA-PHISHRES-001' -CaPolicy (New-CaFixture -Roles $script:cisRoles -Grant @($Grant | Where-Object { $_ }) -Strength $Strength)
         $row.Status | Should -Be $Expected
+    }
+
+    It 'an authentication strength that was not read does not hide <Case>' -ForEach @(
+        @{ Case = 'a policy that covers everyone'; Other = @{}; Expected = 'Pass' }
+        @{ Case = 'roles that no policy covers'; Other = @{ Roles = '62e90394-69f5-4237-9190-012177145e10' }; Expected = 'Warning' }
+    ) {
+        $proven = New-CaFixture -Name 'Proven' -Grant @() -Strength $script:resistant @Other
+        $opaque = New-CaFixture -Name 'Opaque' -Roles $script:billingAdmin -Grant @() -Strength @{ id = 'custom'; displayName = 'Opaque' }
+        (Get-CaRow -CheckId 'CA-PHISHRES-001' -CaPolicy $opaque, $proven).Status | Should -Be $Expected
     }
 
     It 'managed device with <Case> is <Expected>' -ForEach @(

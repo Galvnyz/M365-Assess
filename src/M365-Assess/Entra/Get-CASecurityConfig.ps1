@@ -311,20 +311,16 @@ function Get-CaScopeReview {
 }
 
 # Result for a check that needs every CIS administrator role covered (#1424). $Policy holds
-# the policies that already have the right controls. $OtherGap maps a policy ID to a reason
-# why that policy can't be counted in full.
+# the policies that already have the right controls.
 function Get-CaAdminRoleResult {
-    param([hashtable[]]$Policy, [PSCustomObject]$Evidence, [string]$ScopeGuidance, [hashtable]$OtherGap = @{})
+    param([hashtable[]]$Policy, [PSCustomObject]$Evidence, [string]$ScopeGuidance)
+    if (-not $Evidence) { $Evidence = [PSCustomObject]@{ PolicyCount = $Policy.Count; PolicyNames = @($Policy | ForEach-Object { $_['displayName'] }) } }
     $covered = @()
     $reached = @()
     $full = @()
     $limited = @()
     foreach ($item in $Policy) {
         $scope = Get-CaPolicyScope -Policy $item -Admin
-        if ($OtherGap[$item['id']]) {
-            $scope.OtherGaps = @($scope.OtherGaps) + $OtherGap[$item['id']]
-            $scope.FullScope = $false
-        }
         $roles = if (Test-TargetAllUser -Policy $item) { @($cisAdminRoles.Keys) } else { @($item['conditions']['users']['includeRoles']) }
         $reached += $roles
         if ($scope.FullScope) { $covered += $roles; $full += $scope } else { $limited += $scope }
@@ -840,8 +836,7 @@ try {
     })
 
     if ($signinFreqPolicies.Count -gt 0) {
-        $freqEvidence = [PSCustomObject]@{ PolicyCount = $signinFreqPolicies.Count; PolicyNames = @($signinFreqPolicies | ForEach-Object { $_['displayName'] }) }
-        $result = Get-CaAdminRoleResult -Policy $signinFreqPolicies -Evidence $freqEvidence -ScopeGuidance 'Check which administrator sign-ins the policy leaves out.'
+        $result = Get-CaAdminRoleResult -Policy $signinFreqPolicies -ScopeGuidance 'Check which administrator sign-ins the policy leaves out.'
     }
     else {
         $tooLong = @($adminSessionPolicies | ForEach-Object {
@@ -872,22 +867,34 @@ catch {
 try {
     Write-Verbose "Checking CA: Phishing-resistant MFA for admins..."
     $phishResPolicies = @()
+    $unreadPolicies = @()
     $weakStrengths = @()
-    $unreadStrengths = @{}
     foreach ($policy in $enabledPolicies) {
         if (-not (Test-CaAppliesToAdminSignIn -Policy $policy) -or -not (Test-CaRequiresControl -Policy $policy -Control 'authenticationStrength')) { continue }
         $strength = $policy['grantControls']['authenticationStrength']
         $isResistant = Test-CaResistantStrength -Strength $strength
-        if ($isResistant -eq $false) { $weakStrengths += "$($policy['displayName']) (strength: $($strength['displayName']))"; continue }
-        if ($null -eq $isResistant) { $unreadStrengths[$policy['id']] = "Graph did not return the methods that strength '$($strength['displayName'])' allows" }
-        $phishResPolicies += $policy
+        if ($isResistant) { $phishResPolicies += $policy }
+        elseif ($null -eq $isResistant) { $unreadPolicies += $policy }
+        else { $weakStrengths += "$($policy['displayName']) (strength: $($strength['displayName']))" }
     }
 
-    if ($phishResPolicies.Count -gt 0) {
-        $phishResEvidence = [PSCustomObject]@{ PolicyCount = $phishResPolicies.Count; PolicyNames = @($phishResPolicies | ForEach-Object { $_['displayName'] }) }
-        $result = Get-CaAdminRoleResult -Policy $phishResPolicies -Evidence $phishResEvidence -OtherGap $unreadStrengths -ScopeGuidance 'Check which administrator sign-ins the policy leaves out, and that its authentication strength allows only phishing-resistant methods.'
+    $guidance = 'Check which administrator sign-ins the policy leaves out.'
+    $result = if ($phishResPolicies.Count) { Get-CaAdminRoleResult -Policy $phishResPolicies -ScopeGuidance $guidance }
+    if ($unreadPolicies.Count -and (-not $result -or $result.Status -ne 'Pass')) {
+        # Even if every one of these strengths is phishing-resistant, roles that stay
+        # uncovered are a finding. Only a Pass depends on what was not read.
+        $gapParams = @{
+            Source             = "the methods of $($unreadPolicies.Count) authentication strength(s)"
+            Reason             = "Graph returned no allowed methods for: $(@($unreadPolicies | ForEach-Object { $_['grantControls']['authenticationStrength']['displayName'] }) -join ', ')"
+            CheckId            = @('CA-PHISHRES-001')
+            Status             = @('Pass')
+            EvidenceSource     = '/v1.0/identity/conditionalAccess/policies'
+            PermissionRequired = 'Policy.Read.All'
+        }
+        Register-EvidenceGap @gapParams
+        $result = Get-CaAdminRoleResult -Policy ($phishResPolicies + $unreadPolicies) -ScopeGuidance $guidance
     }
-    else {
+    if (-not $result) {
         $result = @{
             Status       = 'Fail'
             CurrentValue = if ($weakStrengths.Count) { "No policy requires phishing-resistant MFA. These allow weaker methods: $($weakStrengths -join '; ')" } else { 'No matching CA policy found' }
