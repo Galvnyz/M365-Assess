@@ -168,6 +168,7 @@ Describe 'Export-M365RedactedReport' {
         $source.mfaStats = @{ total = 5; none = 1; standard = 4; excluded = 1; excludedReasons = '1 emergency account' }
         $source.score = @(@{ Percentage = '60'; CurrentScore = '6'; MaxScore = '10'; Tenant = 'A' })
         $source.ca = @(@{ DisplayName = 'A' })
+        $source.secureScoreItems = @(@{ id = 'scid_1'; area = 'Devices'; title = 'A'; url = 'https://security.microsoft.com/?tid=A' })
         $source.dns = @(@{ Domain = 'A' })
         $source.indicators = @(@{ checkId = 'IOC-ZQ-001.1'; status = 'Fail'; setting = 'A'; current = 'B' })
         $source.mailboxSummary = @{ Note = 'A' }

@@ -751,6 +751,7 @@ const pageLabels = {
   sharepoint: 'SharePoint',
   inventory: 'Inventory',
   'value-opportunity': 'Value Opportunity',
+  'secure-score': 'Secure Score',
   compliance: 'Compliance',
   changes: 'Changes',
   assessment: 'Details',
@@ -2800,11 +2801,15 @@ function AssessmentPermissions({
   }, /*#__PURE__*/React.createElement("code", null, name)))))));
 }
 const inventorySizes = [12, 25, 50, 100];
+
+// cell can return an element for one value. Search still uses the text.
 function TenantInventory({
   title,
   rows,
   columns,
-  note
+  note,
+  cell,
+  open
 }) {
   const [query, setQuery] = React.useState('');
   const [page, setPage] = React.useState(0);
@@ -2814,7 +2819,8 @@ function TenantInventory({
   const at = usePrintPage(page, size);
   const shown = at.size ? results.slice(at.page * at.size, (at.page + 1) * at.size) : results;
   return /*#__PURE__*/React.createElement("details", {
-    className: "card assess-inventory"
+    className: "card assess-inventory",
+    open: open
   }, /*#__PURE__*/React.createElement("summary", null, title, " · ", rows.length || 'Unavailable'), note && /*#__PURE__*/React.createElement("p", null, note), !rows.length ? /*#__PURE__*/React.createElement("p", {
     className: "muted"
   }, "No records provided for this inventory.") : /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("input", {
@@ -2840,7 +2846,7 @@ function TenantInventory({
     key: i
   }, keys.map(key => /*#__PURE__*/React.createElement("td", {
     key: key
-  }, ReportAssessment.text(row[key]) || '—'))))))), /*#__PURE__*/React.createElement(PrintLimit, {
+  }, cell?.(row, key) ?? (ReportAssessment.text(row[key]) || '—')))))))), /*#__PURE__*/React.createElement(PrintLimit, {
     total: results.length
   }), /*#__PURE__*/React.createElement(AssessmentPager, {
     page: page,
@@ -2941,6 +2947,10 @@ function AssessmentTenant({
     highRiskFindings,
     ...sync
   } = hybrid || {};
+  // No rows are not a clean result. Older reports list no source files, so they keep their numbers (#1404).
+  const adSource = sources(model).find(src => src.fileName === '26-AD-Security.csv');
+  const adRead = !hybrid?.entraOnly && (!sources(model).length || ['Complete', 'Partial'].includes(adSource?.status));
+  const adItems = ReportSecureScore.read(model)?.find(area => area.id === 'Active Directory');
   const dns = list(data.dns);
   const categories = new Map();
   const intune = [[/^COMPLIANCE/, 'Device compliance'], [/^DEVICE/, 'Device configuration'], [/^CONFIG/, 'Configuration profiles'], [/^APP/, 'App protection'], [/^SECURITY/, 'Security baselines'], [/^(VPN|WIFI|REMOTE)/, 'VPN and network'], [/^REMOVABLEMEDIA/, 'Removable media'], [/^(ENROLLMENT|ENROLL|INVENTORY|AUTODISC)/, 'Enrollment'], [/^(ENCRYPTION|MOBILEENCRYPT|FIPS)/, 'Encryption'], [/^(RBAC|MAA|WIPEAUDIT|UPDATE|MOBILECODE|PORTSTORAGE)/, 'Administration and updates']];
@@ -3139,10 +3149,17 @@ function AssessmentTenant({
   }, data.sharepointConfig && 'The more restrictive organization or site limit applies. A default link type describes a sharing choice. Check actual permissions for access.'), facts('Device compliance', data.deviceStats, '13-Device-Summary.csv'), show('hybrid-sync') && facts('Hybrid sync', sync, hybrid?.entraOnly ? '01-Tenant-Info.csv' : '23-Hybrid-Sync.csv', {
     pwHashSync: 'Password hash sync',
     entraOnly: 'Entra only'
-  }, hybrid?.entraOnly && 'Only Entra-side synchronization data was supplied.'), facts('Active Directory security', hybrid?.entraOnly ? null : {
+  }, hybrid?.entraOnly && 'Only Entra-side synchronization data was supplied.'), adRead ? facts('Active Directory security', {
     securityFindings,
     highRiskFindings
-  }, '26-AD-Security.csv')), intuneCoverage);
+  }, '26-AD-Security.csv') : /*#__PURE__*/React.createElement("div", {
+    className: "card"
+  }, /*#__PURE__*/React.createElement("h2", null, "Active Directory security"), /*#__PURE__*/React.createElement("p", {
+    className: "muted"
+  }, "Not collected in this run. It needs the optional Active Directory section and access to a domain controller."), adItems && /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => navigate('secure-score')
+  }, "See what Defender for Identity reports (", adItems.items.length, " items)"))), intuneCoverage);
 }
 
 // CIS device benchmarks compared with Intune policies. The scores come from the
@@ -12904,6 +12921,7 @@ const guidePages = {
   inventory: ['Browse users, groups, devices, mailboxes and apps, and review accounts.', 'the Inventory section'],
   'outside-access': ['See who outside your organization has a way in, and whether it is still used.'],
   'value-opportunity': ['See which features in your licenses are in use, and which to start with.', 'the Value Opportunity section, included in -Comprehensive'],
+  'secure-score': ['See what Microsoft measures on your devices and in on-premises Active Directory.', 'Secure Score items from Defender for Endpoint or Defender for Identity'],
   compliance: ['Review gaps against CIS, NIST, SOC 2 and other standards, and compare Intune policies with device baselines.', 'framework mappings'],
   changes: ['Compare results with an earlier baseline.', 'an earlier baseline'],
   assessment: ['Check collection gaps, permissions, source tables and run details.']
@@ -13487,7 +13505,7 @@ function OutsideRules({
   model,
   navigate
 }) {
-  const found = model.indicators.find(row => /^IOC-INBOXRULE-001\b/i.test(row.checkId) && ['Fail', 'Warning'].includes(row.status));
+  const found = model.indicators.find(row => /^IOC-INBOXRULE-001\b/i.test(row.checkId) && row.status === 'Fail');
   return found ? /*#__PURE__*/React.createElement("p", null, "The compromise checks found inbox rules that send mail outside. Some may be too old for this list.", ' ', /*#__PURE__*/React.createElement("button", {
     className: "shell-link",
     onClick: () => navigate('briefing', {
@@ -14654,6 +14672,7 @@ function reportSections(model) {
     sharepoint: spo.length,
     inventory: inventory.length,
     'value-opportunity': ReportValue.read(model),
+    'secure-score': ReportSecureScore.read(model),
     compliance: findings.some(row => ReportCompliance.memberships(row).length),
     changes: spoChanges || !drift?.unsupported && Array.isArray(drift?.changes) || data.trendOptIn === true && Array.isArray(data.trendData) && data.trendData.length >= 2,
     assessment: true,
@@ -14689,6 +14708,9 @@ const tenantPages = [{
 }, {
   view: 'value-opportunity',
   text: 'Licensed features that are not in use'
+}, {
+  view: 'secure-score',
+  text: 'What Microsoft measures on devices and in Active Directory'
 }];
 const tenantItems = ({
   pages,
@@ -16776,7 +16798,7 @@ const ReportReach = (() => {
     for (const event of list) {
       for (const row of [].concat(event.Deliveries || []).filter(Boolean)) if (!traced.has(address(row.Address))) traced.set(address(row.Address), row);
       // Reports made before the destination was saved name the addresses only in the sentence.
-      const targets = event.Addresses ? ReportAssessment.text(event.Addresses).split(/;\s*/) : ReportAssessment.text(event.Detail).match(/[^\s,;:]+@[^\s,;]+\w/g) || [];
+      const targets = event.Addresses != null ? ReportAssessment.text(event.Addresses).split(/;\s*/) : ReportAssessment.text(event.Detail).match(/[^\s,;:]+@[^\s,;]+\w/g) || [];
       if (/\(disabled\)/.test(event.Detail)) continue;
       for (const to of targets) note('rule', event.Actor, ReportAssessment.text(event.Target) || '(no name)', to, {
         finding: rules
@@ -16788,7 +16810,7 @@ const ReportReach = (() => {
       list: [...found.values()],
       traced,
       isPersonal: to => personal.has(address(to)),
-      rulesRead: !!rules && ['Pass', 'Fail'].includes(rules.status)
+      rulesRead: !!rules && ['Pass', 'Warning', 'Fail'].includes(rules.status)
     };
   }
 
@@ -16929,6 +16951,137 @@ function ReportSearch({
     className: "muted"
   }, "Use ↑ and ↓ to move between results and Enter to open."));
 }
+
+// Microsoft's Secure Score items for places that no check here covers: on-premises Active
+// Directory and devices (#1457). They are Microsoft's measurement, so they stay out of the
+// findings, the pass rates and the action plan.
+const ReportSecureScore = (() => {
+  const areas = [{
+    id: 'Active Directory',
+    icon: 'building',
+    from: 'Defender for Identity'
+  }, {
+    id: 'Devices',
+    icon: 'browser',
+    from: 'Defender for Endpoint'
+  }];
+  const known = value => typeof value === 'number' && Number.isFinite(value);
+  // Floating point noise: 4.999999 of 5 is full.
+  const left = item => known(item.maxPoints) && known(item.points) ? Math.max(0, Math.round((item.maxPoints - item.points) * 100) / 100) : null;
+  const number = value => known(value) ? String(Math.round(value * 100) / 100) : 'Unknown';
+  function read(model) {
+    const items = Array.isArray(model.data.secureScoreItems) ? model.data.secureScoreItems.filter(item => item?.title) : [];
+    const found = areas.map(area => {
+      const own = items.filter(item => item.area === area.id);
+      const open = own.filter(item => left(item) !== 0).sort((a, b) => (left(b) ?? -1) - (left(a) ?? -1) || (b.exposedDevices ?? 0) - (a.exposedDevices ?? 0) || a.title.localeCompare(b.title));
+      return {
+        ...area,
+        items: own,
+        open,
+        full: own.filter(item => left(item) === 0).sort((a, b) => a.title.localeCompare(b.title))
+      };
+    }).filter(area => area.items.length);
+    return found.length ? found : null;
+  }
+  // The address comes from Microsoft's data. Only its own admin sites become a link.
+  const link = url => /^https:\/\/([a-z0-9-]+\.)+(microsoft|azure|office|office365|microsoftonline)\.(com|us)([/?#]|$)/i.test(url || '') ? url : null;
+  return {
+    read,
+    left,
+    number,
+    link
+  };
+})();
+function SecureScoreTable({
+  title,
+  rows,
+  devices,
+  open
+}) {
+  const {
+    left,
+    number,
+    link
+  } = ReportSecureScore;
+  const text = {
+    title: item => item.title,
+    left: item => number(left(item)),
+    points: item => number(item.points) + ' of ' + number(item.maxPoints),
+    seen: item => devices ? item.exposedDevices == null ? '' : item.exposedDevices + ' of ' + item.devices : item.status,
+    userImpact: item => item.userImpact
+  };
+  const records = rows.map(item => ({
+    ...Object.fromEntries(Object.entries(text).map(([key, value]) => [key, value(item)])),
+    id: item.id,
+    url: link(item.url)
+  }));
+  return /*#__PURE__*/React.createElement(TenantInventory, {
+    title: title,
+    rows: records,
+    open: open,
+    columns: {
+      title: 'Item',
+      ...(open && {
+        left: 'Points to gain'
+      }),
+      points: 'Points now',
+      seen: devices ? 'Exposed devices' : 'What Microsoft saw',
+      userImpact: 'User impact'
+    },
+    cell: (row, key) => key === 'title' && row.url ? /*#__PURE__*/React.createElement("a", {
+      href: row.url,
+      target: "_blank",
+      rel: "noreferrer"
+    }, row.title) : undefined
+  });
+}
+function SecureScorePage({
+  model,
+  navigate
+}) {
+  const areas = ReportSecureScore.read(model);
+  return /*#__PURE__*/React.createElement("section", {
+    className: "assess",
+    "aria-label": "Secure Score"
+  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("h1", null, "Secure Score"), /*#__PURE__*/React.createElement("p", {
+    className: "assess-note"
+  }, "What Microsoft measures on your devices and in on-premises Active Directory. This assessment did not check these items itself, so they don't count in ", /*#__PURE__*/React.createElement("b", null, "Findings"), ", the pass rates or the action plan. Items about cloud settings are left out, because ", /*#__PURE__*/React.createElement("b", null, "Findings"), " covers them."), /*#__PURE__*/React.createElement("p", {
+    className: "assess-note"
+  }, "0 points can also mean that an item does not apply to you, and Microsoft updates the score up to a day late. Open an item in the Defender portal before you act on it."), model.data.score?.length > 0 && /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => navigate('briefing', {
+      brief: 'scores'
+    })
+  }, "See the total Secure Score ", /*#__PURE__*/React.createElement(ShellIcon, {
+    name: "forward",
+    size: 15
+  }))), areas.map(({
+    id,
+    icon,
+    from,
+    items,
+    open,
+    full
+  }) => /*#__PURE__*/React.createElement("section", {
+    key: id,
+    "aria-label": id
+  }, /*#__PURE__*/React.createElement("h2", null, /*#__PURE__*/React.createElement(ShellIcon, {
+    name: icon,
+    size: 20
+  }), " ", id), /*#__PURE__*/React.createElement("p", {
+    className: "assess-note"
+  }, full.length, " of ", items.length, " items have full points. Source: ", from, "."), open.length > 0 && /*#__PURE__*/React.createElement(SecureScoreTable, {
+    title: id + ' items with points to gain',
+    rows: open,
+    devices: id === 'Devices',
+    open: true
+  }), full.length > 0 && /*#__PURE__*/React.createElement(SecureScoreTable, {
+    title: id + ' items with full points',
+    rows: full,
+    devices: id === 'Devices'
+  }))));
+}
+reportViews['secure-score'] = SecureScorePage;
 
 // State stays in the report navigation stack. No filters, IDs or notes in the URL.
 const spoLanes = ['Now', 'Next', 'Verify', 'Review'];

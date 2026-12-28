@@ -23,7 +23,7 @@ Open the HTML in a browser. The report works offline. A link to external guidanc
 
 ## Where did it go?
 
-The menu has five entries: **Briefing**, **Findings**, **Tenant**, **Compliance** and **Changes**. **Actions** is a tab on **Findings**. **Tenant** opens a list with **Conditional Access**, **SharePoint**, **Inventory**, **Outside access** and **Value Opportunity**, or shows the page itself when the run has only one of them. **Details** is the clipboard icon beside **Export**. Pages that this run has no data for are left out.
+The menu has five entries: **Briefing**, **Findings**, **Tenant**, **Compliance** and **Changes**. **Actions** is a tab on **Findings**. **Tenant** opens a list with **Conditional Access**, **SharePoint**, **Inventory**, **Outside access**, **Value Opportunity** and **Secure Score**, or shows the page itself when the run has only one of them. **Details** is the clipboard icon beside **Export**. Pages that this run has no data for are left out.
 
 | In the legacy report | In the redesigned report | What to do there |
 |---|---|---|
@@ -201,6 +201,12 @@ Partner groups, connectors and allow-list entries have no dates in Microsoft 365
 The page says whether a feature is used, not how well it is configured. A feature can be in use and still have failed checks on **Findings**. It reads what the other sections collected, so run it together with them. A run with only `-Section ValueOpportunity` leaves every feature **Not verified**.
 
 Defender for Endpoint is **In use** when Secure Score lists recommendations for onboarded devices. Without them it stays **Not verified**, because a tenant can turn that data off. Microsoft Graph does not show whether apps are connected to Defender for Cloud Apps, or which accounts are tagged as priority accounts, so those two results are **Not verified** unless other data settles them. Device management is only **Partly set up** when no enrolled device synced in the last 30 days.
+
+## See Microsoft's items for devices and Active Directory
+
+**Tenant → Secure Score** lists the Microsoft Secure Score items for two places that this tool does not check itself: on-premises Active Directory, from Defender for Identity, and devices, from Defender for Endpoint. Each item shows the points you can still gain, and for devices how many are exposed. The page needs no extra permission or section. It is left out when Microsoft has no such items for the tenant.
+
+These items are Microsoft's measurement. They are separate from **Findings**, the pass rates and the action plan. An item with 0 points can also be one that does not apply to you, and Microsoft updates the score up to a day late. Every collected item, cloud settings included, is in `17-Improvement-Actions.csv` with its title, category, maximum points, user impact, cost, threats, fix and link.
 
 ## How Briefing chooses priorities
 

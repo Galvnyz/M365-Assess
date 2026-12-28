@@ -4,6 +4,10 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ## [Unreleased]
 
+### Added
+
+- **Secure Score page** (#1457). **Tenant → Secure Score** lists what Microsoft measures on your devices, from Defender for Endpoint, and in on-premises Active Directory, from Defender for Identity: the points you can still gain, how many devices are exposed and a link to each item. The run already collected these items, but no page showed them. They are Microsoft's measurement and don't count in the findings or pass rates. Details points to them when Active Directory itself was not collected, instead of showing 0 findings (#1404).
+
 ### Fixed
 
 Many of these checks passed when they should not have, and some failed when nothing was wrong. Expect different findings than in earlier reports for the same tenant, and changes against an older baseline that come from the checks, not from the tenant.
@@ -33,6 +37,7 @@ Many of these checks passed when they should not have, and some failed when noth
   - `EXO-FORWARD-001` reads every remote domain, not only the default one (#1440). The setting is renamed to **Auto-Forward to External (Remote Domains)**, and saved decisions carry over.
   - `DEFENDER-ANTISPAM-002` sorts the allowed senders by risk (#1454): your own domains first, with a note when SPF or DMARC does not protect them, then free mail services, wildcards and IP addresses.
 - **Fewer findings are rated High or Critical without a reason** (#1455). 27 checks have a new rating that says what is missing when they fail. For example, `ENTRA-AUTHMETHOD-003` (only the app name is missing from the sign-in prompt) goes from Critical to Low, and `ENTRA-PERUSER-001` from Critical to Medium. `CA-DEVICE-002` goes up from Info to Medium. `-QuickScan` and `-FailOn High` or `Critical` follow these ratings, so they cover fewer checks. A rating far from the upstream one now needs a written reason.
+- **Secure Score items have their details** (#1456). In `17-Improvement-Actions.csv` the category, maximum points, user impact and threats were empty on every row. They are filled in now, with new columns for the title, cost, fix and link.
 - **`-FailOn` says which checks could not be read** (#1428). A critical check that lost its permission left the pipeline green without a word. A check that passed in the previous baseline and can no longer be read now fails the gate with exit code 1. Other checks that could not be read are counted in the console and in `_Gate-Result.json`, and `-FailOn High, Unknown` fails on them too.
 - **Redaction covers more** (#1429): SharePoint and initial domains of any tenant, GCC High and DoD included, the user name in a OneDrive address, addresses with an apostrophe or accent, and IDs and IP addresses next to an underscore. Code such as `[File]::AppendAllText` is no longer changed. The redacted evidence package reads each file again with separate patterns and leaves out a file that still names someone.
 - **The remediation export and the evidence package hold the findings of every collector** (#1430). They read only files with `config` in the name, about half of them.

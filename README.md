@@ -81,6 +81,7 @@ Explore the [interactive sample report](https://galvnyz.com/tools/m365-assess/sa
 | **Tenant → Inventory** | Browse users, groups, devices, mailboxes and apps, and review accounts. Most tabs need the optional Inventory section. |
 | **Tenant → Outside access** | See who outside your organization has a way in, and whether it is still used. |
 | **Tenant → Value Opportunity** | See which features in your licenses are in use, and which to start with. Needs the optional Value Opportunity section, which `-Comprehensive` includes. |
+| **Tenant → Secure Score** | See what Microsoft measures on your devices and in on-premises Active Directory. Needs Defender for Endpoint or Defender for Identity. |
 | **Compliance** | Review gaps against CIS, NIST, SOC 2 and other standards, and compare Intune policies with device baselines. The [compliance guide](https://github.com/Galvnyz/M365-Assess/wiki/Compliance-Frameworks) explains coverage and the Excel matrix. |
 | **Changes** | Compare results with an earlier baseline. |
 | **Details** | Check collection gaps, permissions, source tables and run details. Opens from the clipboard icon beside **Export**. |

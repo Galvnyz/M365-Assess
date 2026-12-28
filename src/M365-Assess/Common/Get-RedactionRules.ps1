@@ -459,8 +459,9 @@ function ConvertTo-RedactedReportHtml {
         $candidate = $data.ContainsKey('reportExtras') -or $Html -match '<html[^>]*\bdata-report-candidate\b'
         if ($candidate) {
             # Report data 1.1 adds the collection cutoff inside the same private metadata block,
-            # and 1.2 adds valueOpportunity, which holds no account or policy names.
-            if ($data['schemaVersion'].GetValue[string]() -notin '1.0','1.1','1.2' -or
+            # 1.2 adds valueOpportunity, which holds no account or policy names, and 1.3
+            # adds secureScoreItems, which are Microsoft's titles, points and device counts.
+            if ($data['schemaVersion'].GetValue[string]() -notin '1.0','1.1','1.2','1.3' -or
                 $data['reportExtras']['schemaVersion'].GetValue[string]() -ne '1.0') {
                 return $null
             }
@@ -468,7 +469,7 @@ function ConvertTo-RedactedReportHtml {
             # Recreate the page from recognized properties with a fresh shell.
             $allowed = @('schemaVersion','assessedAt','summary','collection','users','score','mfaStats','findings',
                 'indicators','domainStats','frameworks','licenses','mailboxSummary','mailflowStats','sharepointConfig',
-                'adHybrid','deviceStats','trendOptIn','trendData','cmmcHandoff','cmmcCoverage','permissions','headlineFrameworks','valueOpportunity')
+                'adHybrid','deviceStats','trendOptIn','trendData','cmmcHandoff','cmmcCoverage','permissions','headlineFrameworks','valueOpportunity','secureScoreItems')
             foreach ($name in @(foreach ($entry in $data) { $entry.Key })) {
                 if ($name -cnotin $allowed) { $null = $data.Remove($name) }
             }

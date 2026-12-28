@@ -185,6 +185,57 @@ Describe 'Get-SecureScoreReport - MicrosoftScore split with pagination' {
     }
 }
 
+# Issue #1456: the details are on the control profile, not on the score.
+Describe 'Get-SecureScoreReport - improvement actions' {
+    BeforeAll {
+        . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
+
+        function Get-MgContext { return @{ TenantId = 'test-tenant-id' } }
+        function Get-MgSecuritySecureScore { }
+        function Invoke-MgGraphRequest { }
+        Mock Import-Module { }
+        Mock Get-MgSecuritySecureScore {
+            [PSCustomObject]@{
+                CurrentScore = 8; MaxScore = 14; CreatedDateTime = (Get-Date); AverageComparativeScores = @()
+                ControlScores = @(
+                    [PSCustomObject]@{ ControlName = 'scid_1'; Score = 8; AdditionalProperties = @{ scoreInPercentage = 88.9; implementationStatus = '3/12 exposed devices' } }
+                    [PSCustomObject]@{ ControlName = 'gone_1'; Score = 0; AdditionalProperties = @{} }
+                )
+            }
+        }
+        Mock Invoke-MgGraphRequest {
+            @{ value = @(@{
+                id = 'scid_1'; title = 'Turn on  <b>real-time</b> protection &amp; scanning'; controlCategory = 'Device'; maxScore = 9.0; userImpact = 'Low'
+                implementationCost = 'Moderate'; threats = @('Data Exfiltration', 'Elevation of Privilege'); remediation = '<p>Open the policy.</p>'
+                actionUrl = 'https://security.microsoft.com/x'; actionType = 'Config'
+            }) }
+        }
+        $script:path = Join-Path $TestDrive 'actions.csv'
+        $null = & "$PSScriptRoot/../../src/M365-Assess/Security/Get-SecureScoreReport.ps1" -OutputPath (Join-Path $TestDrive 'score.csv') -ImprovementActionsPath $script:path
+        $script:rows = Import-Csv -LiteralPath $script:path
+    }
+
+    It 'fills in the title, category, maximum points and guidance from the profile' {
+        $row = $script:rows[0]
+        $row.ActionName | Should -Be 'scid_1'
+        $row.Title | Should -Be 'Turn on real-time protection & scanning'
+        $row.Category | Should -Be 'Device'
+        [double]$row.MaxScore | Should -Be 9
+        $row.UserImpact | Should -Be 'Low'
+        $row.ImplementationCost | Should -Be 'Moderate'
+        $row.Threats | Should -Be 'Data Exfiltration; Elevation of Privilege'
+        $row.Remediation | Should -Be 'Open the policy.'
+        $row.ActionUrl | Should -Be 'https://security.microsoft.com/x'
+        $row.ImplementationStatus | Should -Be '3/12 exposed devices'
+    }
+
+    It 'leaves the maximum empty instead of 0 when there is no profile' {
+        $script:rows[1].ActionName | Should -Be 'gone_1'
+        $script:rows[1].Title | Should -BeNullOrEmpty
+        $script:rows[1].MaxScore | Should -BeNullOrEmpty
+    }
+}
+
 Describe 'Get-SecureScoreReport - No Data' {
     BeforeAll {
         . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"

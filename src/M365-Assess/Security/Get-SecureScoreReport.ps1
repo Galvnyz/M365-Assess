@@ -113,18 +113,18 @@ Write-Verbose "Secure Score: $currentScore / $maxScore ($percentage%) as of $($l
 # all results — 290+ controls exceed the Graph default 100-item page limit.
 $microsoftScore = 0.0
 $customerScore  = 0.0
+$profileMap     = @{}
 try {
-    $profileMap  = @{}
     $profilesUri = '/v1.0/security/secureScoreControlProfiles?$top=250'
     do {
         $profilesResp = Invoke-SafeGraphRequest -ExpectCollection -Method GET -Uri $profilesUri -ErrorAction Stop
-        foreach ($prof in $profilesResp.value) { $profileMap[$prof.id] = $prof.actionType }
+        foreach ($prof in $profilesResp.value) { if ($prof.id) { $profileMap[[string]$prof.id] = $prof } }
         $profilesUri = $profilesResp.'@odata.nextLink'
     } while ($profilesUri)
 
     foreach ($ctrl in $latestScore.ControlScores) {
         $earned = if ($null -ne $ctrl.Score) { [double]$ctrl.Score } else { 0.0 }
-        if ($profileMap[$ctrl.ControlName] -eq 'ProviderGenerated') {
+        if ($profileMap[[string]$ctrl.ControlName].actionType -eq 'ProviderGenerated') {
             $microsoftScore += $earned
         } else {
             $customerScore += $earned
@@ -164,77 +164,35 @@ $improvementActions = [System.Collections.Generic.List[PSCustomObject]]::new()
 if ($latestScore.ControlScores -and $latestScore.ControlScores.Count -gt 0) {
     Write-Verbose "Processing $($latestScore.ControlScores.Count) control scores..."
 
+    # The score holds only the points and a status. The title, category, maximum
+    # points, impact, threats and link are on the control profile (#1456).
+    # https://learn.microsoft.com/graph/api/resources/securescorecontrolprofile
+    $plain = {
+        param($Value)
+        $text = [System.Net.WebUtility]::HtmlDecode(("$Value" -replace '<[^>]+>', ' '))
+        ($text -replace '\s+', ' ').Trim()
+    }
     foreach ($control in $latestScore.ControlScores) {
-        # Extract additional properties from the AdditionalProperties dictionary
-        $additionalProps = $control.AdditionalProperties
-
-        $category = if ($additionalProps -and $additionalProps.ContainsKey('controlCategory')) {
-            $additionalProps['controlCategory']
-        }
-        else {
-            'N/A'
-        }
-
-        $implementationStatus = if ($additionalProps -and $additionalProps.ContainsKey('implementationStatus')) {
-            $additionalProps['implementationStatus']
-        }
-        else {
-            'N/A'
-        }
-
-        $userImpact = if ($additionalProps -and $additionalProps.ContainsKey('userImpact')) {
-            $additionalProps['userImpact']
-        }
-        else {
-            'N/A'
-        }
-
-        $threats = if ($additionalProps -and $additionalProps.ContainsKey('threats')) {
-            $threatList = $additionalProps['threats']
-            if ($threatList -is [System.Collections.IEnumerable] -and $threatList -isnot [string]) {
-                ($threatList | ForEach-Object { $_.ToString() }) -join '; '
-            }
-            else {
-                [string]$threatList
-            }
-        }
-        else {
-            'N/A'
-        }
-
-        $scoreImpact = if ($control.ScoreInPercentage) {
-            $control.ScoreInPercentage
-        }
-        elseif ($additionalProps -and $additionalProps.ContainsKey('scoreInPercentage')) {
-            $additionalProps['scoreInPercentage']
-        }
-        else {
-            0
-        }
-
-        $controlCurrentScore = if ($null -ne $control.Score) {
-            $control.Score
-        }
-        else {
-            0
-        }
-
-        $controlMaxScore = if ($additionalProps -and $additionalProps.ContainsKey('maxScore')) {
-            $additionalProps['maxScore']
-        }
-        else {
-            0
-        }
+        $extra = $control.AdditionalProperties
+        $detail = $profileMap[[string]$control.ControlName]
+        $fromProfile = { param($Name) if ($detail -and "$($detail.$Name)") { & $plain (@($detail.$Name) -join '; ') } else { 'N/A' } }
 
         $improvementActions.Add([PSCustomObject]@{
+            # The ID. Value Opportunity and the Secure Score page match on it.
             ActionName           = $control.ControlName
-            Category             = $category
-            ScoreImpact          = $scoreImpact
-            CurrentScore         = $controlCurrentScore
-            MaxScore             = $controlMaxScore
-            ImplementationStatus = $implementationStatus
-            UserImpact           = $userImpact
-            Threats              = $threats
+            Title                = if ($detail) { & $plain $detail.title } else { '' }
+            Category             = & $fromProfile 'controlCategory'
+            ScoreImpact          = if ($control.ScoreInPercentage) { $control.ScoreInPercentage }
+                                   elseif ($extra -and $extra.ContainsKey('scoreInPercentage')) { $extra['scoreInPercentage'] }
+                                   else { 0 }
+            CurrentScore         = if ($null -ne $control.Score) { $control.Score } else { 0 }
+            MaxScore             = if ($detail -and $null -ne $detail.maxScore) { $detail.maxScore } else { '' }
+            ImplementationStatus = if ($extra -and $extra.ContainsKey('implementationStatus')) { & $plain $extra['implementationStatus'] } else { 'N/A' }
+            UserImpact           = & $fromProfile 'userImpact'
+            ImplementationCost   = & $fromProfile 'implementationCost'
+            Threats              = & $fromProfile 'threats'
+            Remediation          = & $fromProfile 'remediation'
+            ActionUrl            = if ($detail) { [string]$detail.actionUrl } else { '' }
         })
     }
 }

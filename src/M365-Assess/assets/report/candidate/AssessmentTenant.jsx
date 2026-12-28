@@ -1,6 +1,7 @@
 const inventorySizes = [12, 25, 50, 100];
 
-function TenantInventory({title, rows, columns, note}) {
+// cell can return an element for one value. Search still uses the text.
+function TenantInventory({title, rows, columns, note, cell, open}) {
   const [query, setQuery] = React.useState('');
   const [page, setPage] = React.useState(0);
   const [size, setSize] = React.useState(inventorySizes[0]);
@@ -8,7 +9,7 @@ function TenantInventory({title, rows, columns, note}) {
   const results = rows.filter(row => keys.some(k => ReportAssessment.text(row[k]).toLowerCase().includes(query.toLowerCase())));
   const at = usePrintPage(page,size);
   const shown = at.size ? results.slice(at.page * at.size, (at.page + 1) * at.size) : results;
-  return <details className="card assess-inventory">
+  return <details className="card assess-inventory" open={open}>
     <summary>{title} · {rows.length || 'Unavailable'}</summary>
     {note && <p>{note}</p>}
     {!rows.length ? <p className="muted">No records provided for this inventory.</p> : <>
@@ -19,7 +20,7 @@ function TenantInventory({title, rows, columns, note}) {
         <table>
           <thead><tr>{Object.entries(columns).map(([key,value]) => <th scope="col" key={key}>{value}</th>)}</tr></thead>
           <tbody>{shown.map((row,i) => <tr key={i}>
-            {keys.map(key => <td key={key}>{ReportAssessment.text(row[key]) || '—'}</td>)}
+            {keys.map(key => <td key={key}>{cell?.(row, key) ?? (ReportAssessment.text(row[key]) || '—')}</td>)}
           </tr>)}</tbody>
         </table>
       </TableWrap>
@@ -80,6 +81,10 @@ function AssessmentTenant({model, navigate, overrides, sections}) {
   const mfa = data.mfaStats;
   const hybrid = data.adHybrid;
   const {securityFindings,highRiskFindings,...sync} = hybrid || {};
+  // No rows are not a clean result. Older reports list no source files, so they keep their numbers (#1404).
+  const adSource = sources(model).find(src => src.fileName === '26-AD-Security.csv');
+  const adRead = !hybrid?.entraOnly && (!sources(model).length || ['Complete','Partial'].includes(adSource?.status));
+  const adItems = ReportSecureScore.read(model)?.find(area => area.id === 'Active Directory');
   const dns = list(data.dns);
   const categories = new Map();
   const intune = [
@@ -197,7 +202,11 @@ function AssessmentTenant({model, navigate, overrides, sections}) {
       {facts('Device compliance',data.deviceStats,'13-Device-Summary.csv')}
       {show('hybrid-sync') && facts('Hybrid sync',sync,hybrid?.entraOnly ? '01-Tenant-Info.csv' : '23-Hybrid-Sync.csv',
         {pwHashSync:'Password hash sync',entraOnly:'Entra only'},hybrid?.entraOnly && 'Only Entra-side synchronization data was supplied.')}
-      {facts('Active Directory security',hybrid?.entraOnly ? null : {securityFindings,highRiskFindings},'26-AD-Security.csv')}
+      {adRead ? facts('Active Directory security',{securityFindings,highRiskFindings},'26-AD-Security.csv') : <div className="card">
+        <h2>Active Directory security</h2>
+        <p className="muted">Not collected in this run. It needs the optional Active Directory section and access to a domain controller.</p>
+        {adItems && <button className="shell-link" onClick={() => navigate('secure-score')}>See what Defender for Identity reports ({adItems.items.length} items)</button>}
+      </div>}
     </div>
     {intuneCoverage}
   </>;

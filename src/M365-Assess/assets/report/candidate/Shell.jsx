@@ -7,7 +7,7 @@ reportViews.areas = model => PT_TILE_DEFS.map(({id, label}) => ({
 const pageLabels = {
   briefing: 'Briefing', explore: 'Findings', actions: 'Actions',
   'conditional-access': 'Conditional Access', sharepoint: 'SharePoint', inventory: 'Inventory',
-  'value-opportunity': 'Value Opportunity', compliance: 'Compliance', changes: 'Changes', assessment: 'Details',
+  'value-opportunity': 'Value Opportunity', 'secure-score': 'Secure Score', compliance: 'Compliance', changes: 'Changes', assessment: 'Details',
   guide: 'How to use this report',
 };
 const reportTabs = ['finding', 'evidence', 'mappings', 'history'];

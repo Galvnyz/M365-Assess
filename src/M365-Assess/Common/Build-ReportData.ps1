@@ -50,7 +50,7 @@ function Build-ReportDataJson {
         Rows with RiskSeverity and Frameworks fields are used directly; missing fields
         fall back to $RegistryData lookup.
     .PARAMETER SectionData
-        Hashtable of pre-loaded section data keyed by: 'tenant', 'users', 'score', 'mfa',
+        Hashtable of pre-loaded section data keyed by: 'tenant', 'users', 'score', 'score-items', 'mfa',
         'admin-roles', 'licenses', 'dns', 'ca'. Values are arrays of PSCustomObjects or
         Import-Csv rows. Missing keys produce empty arrays in the output.
     .PARAMETER RegistryData
@@ -587,8 +587,30 @@ function Build-ReportDataJson {
             -FeatureReadiness (& $get 'feature-readiness') -FeatureMap (Get-Content -LiteralPath $featureMapPath -Raw | ConvertFrom-Json)
     }
 
+    # Microsoft's own items for on-premises Active Directory (Defender for Identity)
+    # and devices (Defender for Endpoint), which no check here covers (#1457). Files
+    # from before 3.4.0 have no titles, and the codes alone say nothing to a reader.
+    $secureScoreItems = @(foreach ($row in (& $get 'score-items')) {
+        $area = switch -Wildcard ($row.ActionName) { 'AATP_*' { 'Active Directory' } 'scid_*' { 'Devices' } }
+        if (-not $area -or -not $row.PSObject.Properties['Title'] -or -not $row.Title) { continue }
+        $number = { param($Value) $parsed = 0.0; if ([double]::TryParse([string]$Value, 'Float', [cultureinfo]::InvariantCulture, [ref]$parsed)) { $parsed } }
+        $exposed = if ($row.ImplementationStatus -match '^(\d+)/(\d+) exposed device') { [int]$Matches[1], [int]$Matches[2] }
+        [ordered]@{
+            id             = [string]$row.ActionName
+            area           = $area
+            title          = [string]$row.Title
+            points         = & $number $row.CurrentScore
+            maxPoints      = & $number $row.MaxScore
+            exposedDevices = if ($exposed) { $exposed[0] } else { $null }
+            devices        = if ($exposed) { $exposed[1] } else { $null }
+            status         = if ($exposed -or $row.ImplementationStatus -eq 'N/A') { '' } else { [string]$row.ImplementationStatus }
+            userImpact     = if ($row.UserImpact -eq 'N/A') { '' } else { [string]$row.UserImpact }
+            url            = [string]$row.ActionUrl
+        }
+    })
+
     $reportData = [ordered]@{
-        schemaVersion = '1.2'
+        schemaVersion = '1.3'
         collection = $Collection
         assessmentDecisions = $AssessmentDecisions
         tenant         = @($tenantRows)
@@ -620,6 +642,7 @@ function Build-ReportDataJson {
         assessedAt     = $AssessedAt
     }
     if ($valueOpportunity) { $reportData.valueOpportunity = $valueOpportunity }
+    if ($secureScoreItems.Count) { $reportData.secureScoreItems = $secureScoreItems }
     if ($WhiteLabel -and $TenantLogo) { $reportData.tenantLogo = $TenantLogo }
     if ($WhiteLabel -and $ReportLogo) { $reportData.reportLogo = $ReportLogo }
     if ($PSBoundParameters.ContainsKey('CompactReport')) { $reportData.compactReport = [bool]$CompactReport }

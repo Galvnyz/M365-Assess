@@ -405,7 +405,7 @@ function Export-M365RedactedReport {
         throw 'This copy was saved from the report and can hold hidden findings and notes. Use the original report from the assessment folder.'
     }
     $data = $json | ConvertFrom-Json -AsHashtable -Depth 100 -DateKind String
-    if ($data['schemaVersion'] -notin '1.0', '1.1', '1.2') { throw "Report data version '$($data['schemaVersion'])' is not supported." }
+    if ($data['schemaVersion'] -notin '1.0', '1.1', '1.2', '1.3') { throw "Report data version '$($data['schemaVersion'])' is not supported." }
 
     $shipped = Get-ShippedText
     $registry = @{}
