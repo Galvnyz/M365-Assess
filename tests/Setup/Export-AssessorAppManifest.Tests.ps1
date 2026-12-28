@@ -42,7 +42,7 @@ Describe 'Export-AssessorAppManifest.ps1' {
 
     It 'uses the complete Graph list and the distinct Exchange and Security & Compliance grants' {
         $out = Join-Path -Path $TestDrive -ChildPath 'rra.json'
-        & $script:scriptPath -OutputPath $out
+        & $script:scriptPath -OutputPath $out -M365Environment gcchigh
         $rra = Get-Content -Path $out -Raw | ConvertFrom-Json
         @($rra).Count | Should -Be 3
         $graph = $rra | Where-Object { $_.resourceAppId -eq '00000003-0000-0000-c000-000000000000' }
@@ -55,6 +55,14 @@ Describe 'Export-AssessorAppManifest.ps1' {
         $ipps.resourceAccess | Should -HaveCount 1
         $ipps.resourceAccess[0].id | Should -Be '455e5cd2-84e8-4751-8344-5672145dfa17'
         @($rra.resourceAccess.type | Sort-Object -Unique) | Should -Be @('Role')
+    }
+
+    # Office 365 Exchange Online covers both connections outside GCC High and DoD (#1452).
+    It 'leaves out the protection resource for <_>' -ForEach 'commercial', 'gcc' {
+        $out = Join-Path -Path $TestDrive -ChildPath "rra-$_.json"
+        & $script:scriptPath -OutputPath $out -M365Environment $_
+        $rra = Get-Content -Path $out -Raw | ConvertFrom-Json
+        @($rra.resourceAppId) | Should -Be @('00000003-0000-0000-c000-000000000000', '00000002-0000-0ff1-ce00-000000000000')
     }
 
     It 'rejects a <reason> Exchange.ManageAsApp role on the protection resource' -ForEach @(
@@ -72,14 +80,14 @@ Describe 'Export-AssessorAppManifest.ps1' {
         }
         $out = Join-Path -Path $TestDrive -ChildPath 'previous.json'
         Set-Content -Path $out -Value 'previous'
-        { & $script:scriptPath -OutputPath $out } | Should -Throw -ExpectedMessage '*enabled application role*Exchange.ManageAsApp*455e5cd2-84e8-4751-8344-5672145dfa17*'
+        { & $script:scriptPath -OutputPath $out -M365Environment dod } | Should -Throw -ExpectedMessage '*enabled application role*Exchange.ManageAsApp*455e5cd2-84e8-4751-8344-5672145dfa17*'
         Get-Content -Path $out | Should -Be 'previous'
     }
 
     It 'names a missing Exchange Online Protection service principal' {
         Mock Get-MgServicePrincipal -ParameterFilter { $Filter -like '*00000007-0000-*' } -MockWith { $null }
         $out = Join-Path -Path $TestDrive -ChildPath 'noProtection.json'
-        { & $script:scriptPath -OutputPath $out } | Should -Throw -ExpectedMessage '*00000007-0000-0ff1-ce00-000000000000*service principal not found*'
+        { & $script:scriptPath -OutputPath $out -M365Environment dod } | Should -Throw -ExpectedMessage '*00000007-0000-0ff1-ce00-000000000000*service principal not found*'
         Test-Path -Path $out | Should -BeFalse
     }
 

@@ -290,7 +290,10 @@ catch {
 try {
     $loopSharing = $spoSettings['oneDriveLoopSharingCapability']
 
-    $loopSharingDisplay = switch ($loopSharing) {
+    # The setting has no effect, and Graph can leave it out, while Loop is off (#1451).
+    $loopOff = $spoSettings['isLoopEnabled'] -eq $false
+    $loopSharingDisplay = switch ("$loopSharing") {
+        ''                            { if ($loopOff) { 'Loop is off' } else { 'Not returned by Graph' } }
         'disabled'                    { 'Disabled' }
         'externalUserSharingOnly'     { 'External users only' }
         'externalUserAndGuestSharing' { 'External users and guests' }
@@ -298,7 +301,8 @@ try {
         default { $loopSharing }
     }
 
-    $loopSharingStatus = switch ($loopSharing) {
+    $loopSharingStatus = switch ("$loopSharing") {
+        ''                                { if ($loopOff) { 'NotApplicable' } else { 'Unknown' } }
         'disabled'                        { 'Pass' }
         'existingExternalUserSharingOnly' { 'Pass' }
         'externalUserSharingOnly'         { 'Warning' }
@@ -786,13 +790,15 @@ catch {
 }
 
 # ------------------------------------------------------------------
-# SPO-ACCESS-001 checks resource targeting only. Effective sign-in coverage
-# depends on audience, conditions and controls shown in Conditional Access.
+# SPO-ACCESS-001 looks for a policy that guards SharePoint sign-ins: it targets SharePoint,
+# applies to browsers or modern apps, and requires something or blocks access (#1450).
+# A policy for selected users or sign-ins only is listed for review.
 # Office365 includes SharePoint Online:
 # https://learn.microsoft.com/entra/identity/conditional-access/reference-office-365-application-contents
 # ------------------------------------------------------------------
 $spoTargets = @('All', 'Office365', '00000003-0000-0ff1-ce00-000000000000')
-$targeted = [System.Collections.Generic.List[string]]::new()
+$protecting = [System.Collections.Generic.List[string]]::new()
+$limited = [System.Collections.Generic.List[string]]::new()
 $unresolved = [System.Collections.Generic.List[string]]::new()
 $excluded = 0
 $caMissing = $false
@@ -829,22 +835,46 @@ foreach ($policy in $caPolicies) {
         $unresolved.Add($name)
     }
     elseif ($includesSpo) {
-        $targeted.Add($name)
+        $conditions = $policy.conditions
+        $clients = @($conditions.clientAppTypes | Where-Object { $_ })
+        $flows = @("$($conditions.authenticationFlows.transferMethods)" -split '[, ]+' | Where-Object { $_ -and $_ -ne 'none' })
+        # Blocks on old mail protocols, device code flow or authentication transfer leave
+        # every ordinary SharePoint sign-in as it was.
+        if ($flows.Count -or ($clients.Count -and -not ($clients | Where-Object { $_ -in 'all', 'browser', 'mobileAppsAndDesktopClients' }))) { continue }
+        $grant = $policy.grantControls
+        $session = $policy.sessionControls
+        $enforces = @($grant.builtInControls | Where-Object { $_ }).Count -or $grant.authenticationStrength -or
+            @($grant.termsOfUse | Where-Object { $_ }).Count -or @($grant.customAuthenticationFactors | Where-Object { $_ }).Count -or
+            $session.applicationEnforcedRestrictions.isEnabled -or $session.cloudAppSecurity.isEnabled
+        if (-not $enforces) { continue }
+        $limits = @(
+            if ($conditions.users.includeUsers -notcontains 'All') { 'selected users' }
+            if ($clients.Count -and $clients -notcontains 'all' -and -not ($clients -contains 'browser' -and $clients -contains 'mobileAppsAndDesktopClients')) { 'some client types' }
+            if (@($conditions.signInRiskLevels; $conditions.userRiskLevels) | Where-Object { $_ }) { 'risky sign-ins or users' }
+            if ($conditions.locations.includeLocations -and $conditions.locations.includeLocations -notcontains 'All') { 'selected locations' }
+            if ($conditions.platforms.includePlatforms -and $conditions.platforms.includePlatforms -notcontains 'all') { 'selected platforms' }
+            if ($conditions.devices.deviceFilter) { 'filtered devices' }
+        )
+        if ($limits.Count) { $limited.Add("$name ($($limits -join ', ') only)") } else { $protecting.Add($name) }
     }
     elseif (-not $includes.Count) {
         $caMissing = $true
     }
 }
 
-$caLimits = 'Checks target resources only. User and group assignments, exclusions, sign-in conditions and grant controls can limit enforcement. Inspect the Conditional Access view for individual policies.'
+$caLimits = 'Excluded users, groups, locations and platforms are not judged here. Inspect the Conditional Access view for individual policies.'
 if ($excluded) { $caLimits += " Explicit SharePoint resource exclusions in $excluded enabled policies." }
 if ($unresolved.Count) { $caLimits += " Verify application filters or resource groupings in $($unresolved -join ', ')." }
 if ($caMissing) {
     Register-EvidenceGap -Source 'Conditional Access policies' -Reason 'Policy state or resource assignments were incomplete' -CheckId 'SPO-ACCESS-001'
 }
-if ($targeted.Count) {
+if ($protecting.Count) {
     $caStatus = 'Pass'
-    $caDisplay = "SharePoint targeted by: $($targeted -join ', ')"
+    $caDisplay = "SharePoint protected for all users by: $($protecting -join ', ')"
+}
+elseif ($limited.Count) {
+    $caStatus = 'Review'
+    $caDisplay = "SharePoint protected only in part by: $($limited -join '; ')"
 }
 elseif ($unresolved.Count) {
     $caStatus = 'Review'
@@ -852,13 +882,13 @@ elseif ($unresolved.Count) {
 }
 else {
     $caStatus = 'Warning'
-    $caDisplay = if ($caPolicies.Count) { 'No enabled policy targets SharePoint Online' } else { 'No policies configured' }
+    $caDisplay = if ($caPolicies.Count) { 'No enabled policy protects sign-ins to SharePoint Online' } else { 'No policies configured' }
 }
 $settingParams = @{
     Category           = 'Access Control'
     Setting            = 'Conditional Access Coverage for SharePoint'
     CurrentValue       = $caDisplay
-    RecommendedValue   = 'An enabled policy targeting SharePoint Online directly, through Office 365 or through all resources'
+    RecommendedValue   = 'An enabled policy for all users that requires MFA, a managed device or another control for SharePoint Online'
     Status             = $caStatus
     CheckId            = 'SPO-ACCESS-001'
     EvidenceSource     = 'Microsoft Graph /v1.0/identity/conditionalAccess/policies'

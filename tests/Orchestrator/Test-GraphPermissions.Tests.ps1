@@ -411,7 +411,7 @@ Describe 'App-only permission preflight across services' {
             SectionScopeMap = @{ Identity = @('User.Read.All', 'CopilotPolicySettings.Read'); Security = @(); Email = @() }
             OutputFolder = $TestDrive
         }
-        $script:context = [pscustomobject]@{ ClientId = 'assessment'; AuthType = 'AppOnly'; Scopes = @('User.Read.All') }
+        $script:context = [pscustomobject]@{ ClientId = 'assessment'; AuthType = 'AppOnly'; Environment = 'USGov'; Scopes = @('User.Read.All') }
         $script:assignments = @(
             @{ ResourceId = 'graph'; AppRoleId = 'user' }
             @{ ResourceId = 'exo'; AppRoleId = $script:exoId }
@@ -477,6 +477,31 @@ Describe 'App-only permission preflight across services' {
         $data.sections.Email.ok | Should -BeTrue
         $data.sections.Security.ok | Should -BeFalse
         Should -Invoke Get-MgServicePrincipalAppRoleAssignment -Times 1 -Exactly -ParameterFilter { $All -and $ServicePrincipalId -eq 'app-sp' }
+    }
+
+    # Purview connects through Office 365 Exchange Online in commercial and GCC tenants (#1452).
+    It 'does not ask for the protection grant outside GCC High and DoD (<_>)' -ForEach 'Global', 'China' {
+        $script:context.Environment = $_
+        $script:assignments = @($script:assignments | Where-Object { $_.ResourceId -ne 'ipps' })
+        $script:params.ActiveSections += 'SOC2'
+        $script:params.SectionScopeMap.SOC2 = @()
+        Test-GraphPermissions @params
+        $data = Read-PreflightResult
+        $data.servicePermissions.service | Should -Be 'ExchangeOnline'
+        $data.servicePermissions.status | Should -Be 'Granted'
+        $data.sections.SOC2.servicePermissions.service | Should -Be 'ExchangeOnline'
+        $data.sections.Security.ok | Should -BeTrue
+        $global:AssessmentLogCalls.Message -match 'Protection' | Should -BeNullOrEmpty
+        Should -Invoke Get-MgServicePrincipal -Times 0 -ParameterFilter { $Filter -match '00000007' }
+    }
+
+    It 'still reports the missing protection grant in <_>' -ForEach 'USGov', 'USGovDoD' {
+        $script:context.Environment = $_
+        $script:assignments = @($script:assignments | Where-Object { $_.ResourceId -ne 'ipps' })
+        Test-GraphPermissions @params
+        $data = Read-PreflightResult
+        ($data.servicePermissions | Where-Object service -eq Purview).status | Should -Be 'Missing'
+        $data.sections.Security.ok | Should -BeFalse
     }
 
     It 'checks Email alone and skips unused resources' {

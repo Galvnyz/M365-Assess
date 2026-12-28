@@ -491,8 +491,10 @@ Describe 'EntraAdminRoleChecks - privileged groups, hybrid admins and emergency 
         # Clean: the same, without the synced users, dynamic rule or unprotected group.
         # Denied: role and Conditional Access reads return 403.
         function Invoke-PrivilegedGroupChecks {
-            param([ValidateSet('Risky', 'Clean', 'Denied', 'NoSignInBody')][string]$Mode)
+            param([ValidateSet('Risky', 'Clean', 'Denied', 'NoSignInBody')][string]$Mode, [hashtable[]]$SyncAccount = @(), [hashtable[]]$GaInstance = @())
             $script:fxMode = $Mode
+            $script:fxSync = $SyncAccount
+            $script:fxInstance = $GaInstance
 
             Mock Invoke-MgGraphRequest {
                 param($Method, $Uri, $Headers, $ErrorAction)
@@ -515,6 +517,18 @@ Describe 'EntraAdminRoleChecks - privileged groups, hybrid admins and emergency 
                     '*/directoryRoles/roleTemplateId=29232cdf*/members*' {
                         return @{ value = @(@{ id = 'u2'; displayName = 'Exchange Admin'; onPremisesSyncEnabled = $risky; '@odata.type' = '#microsoft.graph.user' }) }
                     }
+                    '*/directoryRoles/roleTemplateId=d29b2b05*/members*' {
+                        return @{ value = @($script:fxSync | ForEach-Object { @{ id = $_.id; displayName = 'Directory Synchronization Service Account'; userPrincipalName = "$($_.id)@contoso.onmicrosoft.com"; onPremisesSyncEnabled = $true; '@odata.type' = '#microsoft.graph.user' } }) }
+                    }
+                    '*/users/sync*signInActivity*' {
+                        $account = $script:fxSync | Where-Object { $Uri -match "/users/$($_.id)\?" }
+                        return @{ id = $account.id; accountEnabled = $account.enabled ?? $true; signInActivity = if ($account.last) { @{ lastSignInDateTime = '2021-01-01T00:00:00Z'; lastNonInteractiveSignInDateTime = $account.last } } }
+                    }
+                    "*/directoryRoles(roleTemplateId='62e90394*')/members" {
+                        return @{ value = @(@{ id = 'u1'; displayName = 'Admin One'; userPrincipalName = 'admin1@contoso.com'; '@odata.type' = '#microsoft.graph.user' }) }
+                    }
+                    '*/beta/roleManagement/directory/roleEligibilityScheduleInstances*' { return @{ value = @(@{ principalId = 'u1' }) } }
+                    '*/beta/roleManagement/directory/roleAssignmentScheduleInstances*' { return @{ value = @($script:fxInstance) } }
                     '*/directoryRoles/roleTemplateId=*' { throw 'Response status code does not indicate success: NotFound (Not Found).' }
                     '*/groups/g-ga/transitiveMembers*' {
                         return @{ value = @(@{ id = 'u3'; displayName = 'Group Admin'; onPremisesSyncEnabled = $risky }) }
@@ -624,10 +638,46 @@ Describe 'EntraAdminRoleChecks - privileged groups, hybrid admins and emergency 
             $check.CurrentValue | Should -Be 'All 5 Tier-0/1 role holder(s) are cloud-only'
         }
 
+        It 'does not count the account that runs directory sync as an administrator (#1446)' {
+            $result = Invoke-PrivilegedGroupChecks -Mode Clean -SyncAccount @{ id = 'sync1'; last = [datetime]::UtcNow.AddHours(-1).ToString('o') }
+            $check = $result | Where-Object Setting -EQ 'Synced Accounts in Tier-0/1 Roles'
+            $check.Status | Should -Be 'Pass'
+            $check.CurrentValue | Should -Be 'All 5 Tier-0/1 role holder(s) are cloud-only'
+            ($result | Where-Object Setting -EQ 'Directory Sync Accounts No Longer Used').Status | Should -Be 'Pass'
+        }
+
+        It 'is <Expected> for a sync account that <Case> (#1446)' -ForEach @(
+            @{ Case = 'is enabled and has not signed in for a year'; Account = @{ id = 'sync1'; last = [datetime]::UtcNow.AddDays(-365).ToString('o') }; Expected = 'Warning'; Says = 'sync1@contoso.onmicrosoft.com \(enabled, last sign-in' }
+            @{ Case = 'is disabled'; Account = @{ id = 'sync1'; enabled = $false; last = [datetime]::UtcNow.AddDays(-365).ToString('o') }; Expected = 'Pass'; Says = 'disabled' }
+            @{ Case = 'has no readable sign-in date'; Account = @{ id = 'sync1' }; Expected = 'Unknown'; Says = 'not available' }
+        ) {
+            $check = (Invoke-PrivilegedGroupChecks -Mode Clean -SyncAccount $Account) | Where-Object Setting -EQ 'Directory Sync Accounts No Longer Used'
+            $check.CheckId | Should -BeLike 'ENTRA-HYBRID-002*'
+            $check.Status | Should -Be $Expected
+            $check.CurrentValue | Should -Match $Says
+        }
+
+        It 'says nothing about sync accounts in a tenant without one' {
+            $script:clean | Where-Object Setting -EQ 'Directory Sync Accounts No Longer Used' | Should -BeNullOrEmpty
+        }
+
         It 'registers an evidence gap when a role cannot be read' {
             $gaps = @($script:deniedGaps['ENTRA-HYBRID-002'])
             $gaps.Count | Should -Be 1
             $gaps[0].Reason | Should -Match 'Forbidden'
+        }
+    }
+
+    Context 'ENTRA-PIM-001 permanent Global Administrators (#1437)' {
+        It 'is <Expected> for an eligible admin whose role is <Case>' -ForEach @(
+            @{ Case = 'activated now'; Instance = @{ assignmentType = 'Activated'; endDateTime = '2026-12-28T18:00:00Z' }; Expected = 'Pass' }
+            @{ Case = 'also assigned permanently'; Instance = @{ assignmentType = 'Assigned'; endDateTime = $null }; Expected = 'Fail' }
+            @{ Case = 'also assigned until a date'; Instance = @{ assignmentType = 'Assigned'; endDateTime = '2027-01-31T00:00:00Z' }; Expected = 'Pass' }
+        ) {
+            $row = @{ principalId = 'u1'; roleDefinitionId = '62e90394-69f5-4237-9190-012177145e10'; directoryScopeId = '/' } + $Instance
+            $check = (Invoke-PrivilegedGroupChecks -Mode Clean -GaInstance $row) | Where-Object Setting -EQ 'PIM Manages Privileged Roles'
+            $check.Status | Should -Be $Expected
+            if ($Expected -eq 'Fail') { $check.CurrentValue | Should -Be '1 permanent GA assignment(s): admin1@contoso.com' }
         }
     }
 

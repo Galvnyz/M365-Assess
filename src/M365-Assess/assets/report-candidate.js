@@ -15131,7 +15131,9 @@ const ReportOutside = (() => {
     });
     for (const row of checks('DEFENDER-ANTISPAM-002')) {
       const saved = json(row.evidence?.raw);
-      for (const item of [...list(saved?.Domains), ...list(saved?.Senders)]) add([domain(item) || lower(item)], 'Spam filter exception', item, 'Mail skips spam filtering, ' + saved.Policy, {
+      // The tenant's own domains are not outside parties (#1454).
+      const own = list(saved?.Groups?.OwnDomains);
+      for (const item of [...list(saved?.Domains).filter(d => !own.includes(d)), ...list(saved?.Senders)]) add([domain(item) || lower(item)], 'Spam filter exception', item, 'Mail skips spam filtering, ' + saved.Policy, {
         level: 3,
         findingId: row.instanceId
       });

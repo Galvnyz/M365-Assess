@@ -37,6 +37,14 @@ Describe 'Registry checks have an emitting collector (#1091)' {
         $orphans | Should -BeNullOrEmpty -Because $because
     }
 
+    # A result under an unregistered ID has no framework mapping, no severity and no plain name (#1436).
+    It 'every check ID a collector emits is in the registry' {
+        # These two explain the other DNS results for one domain. They are not controls of their own.
+        $explanatory = 'DNS-ZONE-001', 'DNS-LOCKDOWN-001'
+        $unregistered = @($script:emitted | Where-Object { $script:registryIds -notcontains $_ -and $explanatory -notcontains $_ })
+        $unregistered | Should -BeNullOrEmpty -Because "these IDs are not in registry.json: $($unregistered -join ', ')"
+    }
+
     It 'planned-checks.json has no entry for a check that is now emitted' {
         $built = @($script:plannedIds | Where-Object { $script:emitted -contains $_ })
         $because = "these checks are emitted now, so delete their planned-checks.json entries: $($built -join ', ')"

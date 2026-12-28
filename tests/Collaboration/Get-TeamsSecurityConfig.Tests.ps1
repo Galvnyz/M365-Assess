@@ -511,6 +511,21 @@ Describe 'Get-TeamsSecurityConfig - App-Only Auth' {
         ($psRows | Where-Object Status -EQ 'Unknown') | Should -BeNullOrEmpty
     }
 
+    # People from trusted outside organizations are outside people (#1434).
+    It 'gives <Expected> when <Admitted> can bypass the lobby' -ForEach @(
+        @{ Admitted = 'EveryoneInCompanyExcludingGuests'; Expected = 'Pass' }
+        @{ Admitted = 'OrganizerOnly'; Expected = 'Pass' }
+        @{ Admitted = 'InvitedUsers'; Expected = 'Pass' }
+        @{ Admitted = 'EveryoneInCompany'; Expected = 'Fail' }
+        @{ Admitted = 'EveryoneInSameAndFederatedCompany'; Expected = 'Fail' }
+        @{ Admitted = 'Everyone'; Expected = 'Fail' }
+    ) {
+        $script:admitted = $Admitted
+        function Get-CsTeamsMeetingPolicy { param($Identity) [PSCustomObject]@{ AutoAdmittedUsers = $script:admitted } }
+        $rows = . "$PSScriptRoot/../../src/M365-Assess/Collaboration/Get-TeamsSecurityConfig.ps1" 3> $null
+        @($rows | Where-Object { $_.CheckId -like 'TEAMS-MEETING-003*' }).Status | Should -Be $Expected
+    }
+
     It 'should not call Graph Teams APIs' {
         Should -Invoke Invoke-MgGraphRequest -Times 0 -Exactly
     }

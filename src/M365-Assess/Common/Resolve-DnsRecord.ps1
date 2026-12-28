@@ -64,7 +64,9 @@ function Resolve-DnsRecord {
             ErrorAction = $ErrorActionPreference
         }
         if ($Server) { $params['Server'] = $Server }
-        return @(Resolve-DnsName @params)
+        # When the name has no record of this type, Windows answers with the zone's SOA record. For a
+        # name that is an alias it adds the CNAME record. Neither is an answer to the question (#1449).
+        return @(Resolve-DnsName @params | Where-Object { $_ -and (-not $_.Type -or "$($_.Type)" -eq $Type) })
     }
 
     # ── macOS / Linux: parse dig output ──────────────────────────────

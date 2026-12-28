@@ -6,6 +6,7 @@
 # -------------------------------------------------------------------
 [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '')]
 param()
+. (Join-Path -Path $PSScriptRoot -ChildPath '../Common/Invoke-SafeGraphRequest.ps1')
 
 # ------------------------------------------------------------------
 # 9. Priority Account Protection (CIS 2.4.1, 2.4.2)
@@ -103,50 +104,55 @@ catch {
 
 # ------------------------------------------------------------------
 # 10. ZAP for Teams (CIS 2.4.4)
+#
+# The setting is on the Teams protection policy, not on Get-AtpPolicyForO365 (#1433). An
+# organization has at most one such policy, and it needs Defender for Office 365:
+# https://learn.microsoft.com/defender-office-365/mdo-support-teams-about
 # ------------------------------------------------------------------
 try {
-    # ZAP for Teams is a newer capability; check via Get-AtpPolicyForO365
-    $atpO365AvailableZap = Get-Command -Name Get-AtpPolicyForO365 -ErrorAction SilentlyContinue
-    if ($atpO365AvailableZap) {
-        $atpPolicyZap = Get-AtpPolicyForO365 -ErrorAction Stop
-        if ($null -ne $atpPolicyZap.ZapEnabled) {
-            $settingParams = @{
-                Category         = 'Zero-Hour Auto Purge'
-                Setting          = 'ZAP for Teams'
-                CurrentValue     = "$($atpPolicyZap.ZapEnabled)"
-                RecommendedValue = 'True'
-                Status           = if ($atpPolicyZap.ZapEnabled) { 'Pass' } else { 'Fail' }
-                CheckId          = 'DEFENDER-ZAP-001'
-                Remediation      = 'Enable ZAP for Teams in Security admin center > Settings > Zero-hour auto purge > Teams.'
-            }
-            Add-Setting @settingParams
+    $teamsPolicyAvailable = Get-Command -Name Get-TeamsProtectionPolicy -ErrorAction SilentlyContinue
+    $teamsPolicy = if ($teamsPolicyAvailable) { @(Get-TeamsProtectionPolicy -ErrorAction Stop) | Select-Object -First 1 }
+    $teamsZapReason = if (-not $teamsPolicyAvailable) { 'Get-TeamsProtectionPolicy is not available in this Exchange Online session' }
+        elseif (-not $teamsPolicy) { 'The tenant has no Teams protection policy' }
+        elseif ($null -eq $teamsPolicy.ZapEnabled) { 'The Teams protection policy did not return ZapEnabled' }
+
+    $teamsZapStatus = if (-not $teamsZapReason) { if ($teamsPolicy.ZapEnabled) { 'Pass' } else { 'Fail' } } else { 'Unknown' }
+    if ($teamsZapReason) {
+        # Only the licenses can tell a tenant that cannot have the setting from one we cannot read.
+        try {
+            $skuResponse = Invoke-SafeGraphRequest -ExpectCollection -Method GET -Uri '/v1.0/subscribedSkus' -ErrorAction Stop
+            $officePlans = @($skuResponse['value'] | Where-Object { $_ -and $_['capabilityStatus'] -in 'Enabled', 'Warning' } | ForEach-Object { $_['servicePlans'] } |
+                Where-Object { $_ -and $_['servicePlanName'] -in 'ATP_ENTERPRISE', 'THREAT_INTELLIGENCE' -and $_['provisioningStatus'] -eq 'Success' })
+            if ($skuResponse['value'] -and -not $officePlans.Count) { $teamsZapStatus = 'NotLicensed' }
         }
-        else {
-            $settingParams = @{
-                Category         = 'Zero-Hour Auto Purge'
-                Setting          = 'ZAP for Teams'
-                CurrentValue     = 'Property not available on current license'
-                RecommendedValue = 'Defender for Office 365 with Teams ZAP'
-                Status           = 'NotLicensed'
-                CheckId          = 'DEFENDER-ZAP-001'
-                Remediation      = 'ZAP for Teams requires Defender for Office 365 Plan 2. Verify license and check Security admin center > Settings > Zero-hour auto purge.'
-            }
-            Add-Setting @settingParams
+        catch { Write-Verbose "Could not read licenses for the Teams ZAP check: $_" }
+    }
+    $settingParams = @{
+        Category           = 'Zero-Hour Auto Purge'
+        Setting            = 'ZAP for Teams'
+        CurrentValue       = if ($teamsZapStatus -eq 'NotLicensed') { 'Not licensed (Defender for Office 365 required)' } elseif ($teamsZapReason) { $teamsZapReason } else { "$($teamsPolicy.ZapEnabled)" }
+        RecommendedValue   = 'True'
+        Status             = $teamsZapStatus
+        CheckId            = 'DEFENDER-ZAP-001'
+        EvidenceSource     = 'Get-TeamsProtectionPolicy (ZapEnabled)'
+        PermissionRequired = 'Security Reader'
+        Remediation        = switch ($teamsZapStatus) {
+            'Pass'        { 'No action needed.' }
+            'NotLicensed' { 'ZAP for Teams requires Defender for Office 365. Upgrade license to enable this capability.' }
+            default       { 'Security admin center > Settings > Email & collaboration > Microsoft Teams protection > Zero-hour auto purge (ZAP) > On. Or run: Set-TeamsProtectionPolicy -Identity "Teams Protection Policy" -ZapEnabled $true.' }
         }
     }
-    else {
-        $settingParams = @{
-            Category         = 'Zero-Hour Auto Purge'
-            Setting          = 'ZAP for Teams'
-            CurrentValue     = 'Not licensed (Defender for Office 365 required)'
-            RecommendedValue = 'Defender for Office 365 with Teams ZAP'
-            Status           = 'NotLicensed'
-            CheckId          = 'DEFENDER-ZAP-001'
-            Remediation      = 'ZAP for Teams requires Defender for Office 365. Upgrade license to enable this capability.'
-        }
-        Add-Setting @settingParams
-    }
+    Add-Setting @settingParams
 }
 catch {
     Write-Warning "Could not check ZAP for Teams: $_"
+    $gapParams = @{
+        Source         = 'Teams protection policy'
+        Reason         = "$_"
+        CheckId        = 'DEFENDER-ZAP-001'
+        Category       = 'Zero-Hour Auto Purge'
+        SettingName    = @{ 'DEFENDER-ZAP-001' = 'ZAP for Teams' }
+        EvidenceSource = 'Get-TeamsProtectionPolicy'
+    }
+    Register-EvidenceGap @gapParams
 }

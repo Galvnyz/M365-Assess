@@ -661,6 +661,10 @@ else {
     # ------------------------------------------------------------------
     try {
         Write-Verbose "Checking MX records..."
+        # Exchange Online host names: worldwide and GCC, GCC High and DoD (#1439), and domains with
+        # DNSSEC (https://learn.microsoft.com/purview/how-smtp-dane-works).
+        $exoMxPattern = '\.(mail\.protection\.(outlook\.com|office365\.us)|mx\.microsoft)$'
+        $exoMxAdvice = 'MX pointing to Exchange Online (*.mail.protection.outlook.com, or *.mail.protection.office365.us in GCC High and DoD) for all sending domains'
         $mxPass    = @()   # domains routed to Exchange Online
         $mxNullMx  = @()   # domains with RFC 7505 null MX (0 .): intentional non-sending
         $mxWarning = @()   # domains with third-party relay MX
@@ -686,14 +690,14 @@ else {
             }
 
             $mxHostMap[$domainName] = @($mxRecords | ForEach-Object { "$($_.NameExchange)".TrimEnd('.') } | Where-Object { $_ })
-            $pointsToExo = $mxRecords | Where-Object { $_.NameExchange -like '*.mail.protection.outlook.com' }
+            $pointsToExo = $mxRecords | Where-Object { "$($_.NameExchange)".TrimEnd('.') -match $exoMxPattern }
             if ($pointsToExo) { $mxPass += $domainName }
             else { $mxWarning += "$domainName ($($mxRecords[0].NameExchange))" }
         }
 
         $total = $mxPass.Count + $mxNullMx.Count + $mxWarning.Count + $mxFail.Count
         if ($total -eq 0) {
-            Write-DnsNoDomainSetting -Setting 'MX Records' -CheckId 'DNS-MX-001' -RecommendedValue 'MX pointing to *.mail.protection.outlook.com for all sending domains'
+            Write-DnsNoDomainSetting -Setting 'MX Records' -CheckId 'DNS-MX-001' -RecommendedValue $exoMxAdvice
         }
         elseif ($mxFail.Count -eq 0 -and $mxWarning.Count -eq 0) {
             $nullNote = if ($mxNullMx.Count -gt 0) { "; $($mxNullMx.Count) null MX (non-sending)" } else { '' }
@@ -701,7 +705,7 @@ else {
                 Category         = 'DNS Authentication'
                 Setting          = 'MX Records'
                 CurrentValue     = "$($mxPass.Count)/$total domains route to Exchange Online$nullNote"
-                RecommendedValue = 'MX pointing to *.mail.protection.outlook.com for all sending domains'
+                RecommendedValue = $exoMxAdvice
                 Status           = 'Pass'
                 CheckId          = 'DNS-MX-001'
                 Remediation      = 'No action needed.'
@@ -713,15 +717,15 @@ else {
             if ($mxPass.Count -gt 0)    { $details += "$($mxPass.Count) EXO" }
             if ($mxNullMx.Count -gt 0)  { $details += "$($mxNullMx.Count) null MX" }
             if ($mxWarning.Count -gt 0) { $details += "$($mxWarning.Count) third-party" }
-            if ($mxFail.Count -gt 0)    { $details += "missing: $($mxFail -join ', ')" }
+            if ($mxFail.Count -gt 0)    { $details += "no MX record: $($mxFail -join ', ')" }
             $settingParams = @{
                 Category         = 'DNS Authentication'
                 Setting          = 'MX Records'
                 CurrentValue     = "$($mxPass.Count)/$total to EXO -- $($details -join '; ')"
-                RecommendedValue = 'MX pointing to *.mail.protection.outlook.com for all sending domains'
+                RecommendedValue = $exoMxAdvice
                 Status           = 'Fail'
                 CheckId          = 'DNS-MX-001'
-                Remediation      = "Add MX records for: $($mxFail -join ', '). Required value: <domain>-com.mail.protection.outlook.com"
+                Remediation      = "These domains have no MX record: $($mxFail -join ', '). If a domain receives mail, add the MX record that the M365 admin center shows under Settings > Domains > DNS records. If it does not, publish a null MX record (0 .) to say so."
             }
             Add-Setting @settingParams
         }
@@ -731,10 +735,10 @@ else {
                 Category         = 'DNS Authentication'
                 Setting          = 'MX Records'
                 CurrentValue     = "$($mxPass.Count)/$total to EXO; third-party relay: $($mxWarning -join '; ')"
-                RecommendedValue = 'MX pointing to *.mail.protection.outlook.com for all sending domains'
+                RecommendedValue = $exoMxAdvice
                 Status           = 'Warning'
                 CheckId          = 'DNS-MX-001'
-                Remediation      = 'Verify third-party relay is intentional (e.g. Proofpoint, Mimecast). If not, update MX to <domain>-com.mail.protection.outlook.com.'
+                Remediation      = 'Verify third-party relay is intentional (e.g. Proofpoint, Mimecast). If not, use the MX record that the M365 admin center shows under Settings > Domains > DNS records.'
             }
             Add-Setting @settingParams
         }
@@ -811,7 +815,7 @@ else {
             if ($parts.Count -gt 0) { $current += " -- $($parts -join ' | ')" }
             if ($tlsRptMissing.Count -gt 0) { $current += " (TLS-RPT not published: $($tlsRptMissing -join ', '))" }
             $remediation = if ($status -eq 'Pass') { 'No action needed.' } else {
-                'Publish a _mta-sts TXT record (v=STSv1; id=<date>) and host a policy at https://mta-sts.<domain>/.well-known/mta-sts.txt with mx: lines covering every MX host (for Exchange Online: mx: *.mail.protection.outlook.com). Publish TLS-RPT (_smtp._tls TXT, v=TLSRPTv1; rua=mailto:...) and run mode: testing until reports are clean, then switch to mode: enforce.'
+                'Publish a _mta-sts TXT record (v=STSv1; id=<date>) and host a policy at https://mta-sts.<domain>/.well-known/mta-sts.txt with mx: lines covering every MX host (for Exchange Online: mx: *.mail.protection.outlook.com, or *.mail.protection.office365.us in GCC High and DoD). Publish TLS-RPT (_smtp._tls TXT, v=TLSRPTv1; rua=mailto:...) and run mode: testing until reports are clean, then switch to mode: enforce.'
             }
             $settingParams = @{
                 Category         = 'DNS Authentication'

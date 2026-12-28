@@ -215,3 +215,30 @@ Describe 'DefenderSafeAttLinksChecks - No Defender License' {
         Remove-Item Function:\Add-Setting -ErrorAction SilentlyContinue
     }
 }
+
+Describe 'DefenderSafeAttLinksChecks - Safe Links for email (#1436)' {
+    BeforeAll {
+        function global:Update-CheckProgress { param($CheckId, $Setting, $Status) }
+        function global:Get-SafeLinksPolicy { }
+        function global:Test-PresetPolicy { param([string]$PolicyName) }
+        . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
+        . "$PSScriptRoot/../../src/M365-Assess/Common/SecurityConfigHelper.ps1"
+        . "$PSScriptRoot/../../src/M365-Assess/Security/DefenderPolicyAssignment.ps1"
+    }
+
+    It 'gives <Expected> when the policy covers email links: <Enabled>' -ForEach @{ Enabled = $true; Expected = 'Pass' }, @{ Enabled = $false; Expected = 'Fail' } {
+        $script:emailLinks = $Enabled
+        Mock Get-SafeLinksPolicy { [PSCustomObject]@{ Name = 'Links'; IsDefault = $true; EnableSafeLinksForEmail = $script:emailLinks; ScanUrls = $true; TrackClicks = $true } }
+        $ctx = Initialize-SecurityConfig
+        $settings = $ctx.Settings
+        . "$PSScriptRoot/../../src/M365-Assess/Security/DefenderSafeAttLinksChecks.ps1"
+        $check = $settings | Where-Object { $_.Setting -like 'Safe Links for Email*' }
+        @($check).Count | Should -Be 1
+        $check.Status | Should -Be $Expected
+        $check.CheckId | Should -Match '^DEFENDER-SAFELINKS-001\.'
+    }
+
+    AfterAll {
+        foreach ($name in 'Update-CheckProgress', 'Get-SafeLinksPolicy', 'Test-PresetPolicy') { Remove-Item "Function:\$name" -ErrorAction SilentlyContinue }
+    }
+}

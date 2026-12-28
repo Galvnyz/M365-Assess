@@ -41,6 +41,7 @@ Describe 'Get-ExoSecurityConfig' {
                 MailTipsGroupMetricsEnabled          = $true
                 MailTipsLargeAudienceThreshold       = 25
                 BookingsEnabled                      = $false
+                RejectDirectSend                     = $true
             }
         }
 
@@ -49,7 +50,7 @@ Describe 'Get-ExoSecurityConfig' {
         }
 
         Mock Get-RemoteDomain {
-            return [PSCustomObject]@{ AutoForwardEnabled = $false }
+            return [PSCustomObject]@{ Name = 'Default'; DomainName = '*'; AutoForwardEnabled = $false }
         }
 
         Mock Get-OwaMailboxPolicy {
@@ -258,8 +259,68 @@ Describe 'Get-ExoSecurityConfig' {
             }
             . "$PSScriptRoot/../../src/M365-Assess/Exchange-Online/Get-ExoSecurityConfig.ps1"
             $check = $settings | Where-Object { $_.CheckId -like 'EXO-ADDINS-001*' }
-            $check.Status | Should -Be 'Review'
+            $check.Status | Should -Be 'Fail'
             $check.CurrentValue | Should -Be 'User add-ins allowed: My Marketplace Apps, My Custom Apps'
+        }
+    }
+
+    # A named remote domain has its own setting (#1440).
+    Context 'forwarding to remote domains' {
+        It 'gives <Expected> when Default allows forwarding: <Default>, and a named domain: <Named>' -ForEach @(
+            @{ Default = $false; Named = $false; Expected = 'Pass'; Text = '^Blocked by default$' }
+            @{ Default = $false; Named = $true; Expected = 'Warning'; Text = 'allowed to: vendor\.example' }
+            @{ Default = $true; Named = $false; Expected = 'Fail'; Text = 'every outside domain' }
+        ) {
+            Mock Get-RemoteDomain {
+                [PSCustomObject]@{ Name = 'Vendor'; DomainName = 'vendor.example'; AutoForwardEnabled = $Named }
+                [PSCustomObject]@{ Name = 'Default'; DomainName = '*'; AutoForwardEnabled = $Default }
+            }.GetNewClosure()
+            . "$PSScriptRoot/../../src/M365-Assess/Exchange-Online/Get-ExoSecurityConfig.ps1"
+            $check = $settings | Where-Object { $_.Setting -like 'Auto-Forward*' }
+            $check.Status | Should -Be $Expected
+            $check.CurrentValue | Should -Match $Text
+        }
+    }
+
+    Context 'Direct Send (#1431)' {
+        It 'gives <Expected> for RejectDirectSend <Value> in the <Cloud> cloud' -ForEach @(
+            @{ Value = $true; Cloud = 'Global'; Expected = 'Pass' }
+            @{ Value = $false; Cloud = 'Global'; Expected = 'Fail' }
+            @{ Value = $null; Cloud = 'Global'; Expected = 'Unknown' }
+            @{ Value = $false; Cloud = 'USGov'; Expected = 'NotApplicable' }
+        ) {
+            function Get-MgContext { }
+            $script:fakeCloud = $Cloud
+            $script:fakeReject = $Value
+            Mock Get-MgContext { [PSCustomObject]@{ Environment = $script:fakeCloud } }
+            Mock Get-OrganizationConfig { [PSCustomObject]@{ BookingsEnabled = $false; RejectDirectSend = $script:fakeReject } }
+            . "$PSScriptRoot/../../src/M365-Assess/Exchange-Online/Get-ExoSecurityConfig.ps1"
+            $check = @($settings | Where-Object { $_.Setting -eq 'Direct Send Rejected' })
+            $check.Count | Should -Be 1
+            $check[0].Status | Should -Be $Expected
+            $check[0].CheckId | Should -Match '^EXO-DIRECTSEND-001\.'
+            if ($Expected -eq 'Fail') { $check[0].Remediation | Should -Match 'printers' }
+        }
+    }
+
+    Context 'calendar sharing with everyone (#1451)' {
+        It 'gives <Expected> for <Domains>' -ForEach @(
+            @{ Domains = @('contoso.com: CalendarSharingFreeBusyReviewer'); Expected = 'Pass' }
+            @{ Domains = @('*:CalendarSharingFreeBusySimple'); Expected = 'Warning' }
+            @{ Domains = @('Anonymous:CalendarSharingFreeBusySimple', '*:CalendarSharingFreeBusySimple'); Expected = 'Warning' }
+            @{ Domains = @('Anonymous:CalendarSharingFreeBusyReviewer', '*:CalendarSharingFreeBusySimple'); Expected = 'Fail' }
+            @{ Domains = @('*:CalendarSharingFreeBusyDetail, ContactsSharing'); Expected = 'Fail' }
+        ) {
+            $script:fakeDomains = $Domains
+            Mock Get-SharingPolicy { [PSCustomObject]@{ Default = $true; Enabled = $true; Domains = $script:fakeDomains } }
+            . "$PSScriptRoot/../../src/M365-Assess/Exchange-Online/Get-ExoSecurityConfig.ps1"
+            ($settings | Where-Object { $_.CheckId -like 'EXO-SHARING-001*' }).Status | Should -Be $Expected
+        }
+
+        It 'passes a sharing policy that is turned off' {
+            Mock Get-SharingPolicy { [PSCustomObject]@{ Default = $true; Enabled = $false; Domains = @('*:CalendarSharingFreeBusyReviewer') } }
+            . "$PSScriptRoot/../../src/M365-Assess/Exchange-Online/Get-ExoSecurityConfig.ps1"
+            ($settings | Where-Object { $_.CheckId -like 'EXO-SHARING-001*' }).Status | Should -Be 'Pass'
         }
     }
 

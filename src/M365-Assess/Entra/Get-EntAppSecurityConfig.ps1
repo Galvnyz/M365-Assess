@@ -766,28 +766,39 @@ catch {
 try {
     Write-Verbose "Checking foreign apps with dangerous delegated permissions..."
     # Third-party apps drive Pass/Fail; Microsoft first-party apps are reported separately (#1001)
-    $foreignDangerousDelegated = @()
+    # One line per app and permission. Entra stores a consent per user, so an app that
+    # 18 people use was listed 18 times (#1453).
+    function Get-DelegatedConsentLine {
+        param([hashtable]$App)
+        $grants = foreach ($grant in (Get-SpOAuth2Grants -SpId $App['id'])) {
+            foreach ($scope in @([string]$grant['scope'] -split '\s+' | Where-Object { $_ -in $dangerousDelegatedPermissions })) {
+                [PSCustomObject]@{ Scope = $scope; Everyone = $grant['consentType'] -eq 'AllPrincipals'; User = [string]$grant['principalId'] }
+            }
+        }
+        foreach ($group in @($grants | Group-Object -Property Scope)) {
+            $users = @($group.Group | Where-Object { -not $_.Everyone } | ForEach-Object { $_.User } | Select-Object -Unique).Count
+            $reach = @(
+                if ($group.Group.Everyone -contains $true) { 'consented for everyone' }
+                if ($users) { "$users $(if ($users -eq 1) { 'user' } else { 'users' }) consented" }
+            ) -join ', '
+            "$($App['displayName']): $($group.Name) ($reach)"
+        }
+    }
     $delegatedAppIds = @()
-    $msFpDelegated = @()
-    foreach ($sp in $thirdPartyForeignApps) {
-        foreach ($grant in (Get-SpOAuth2Grants -SpId $sp['id'])) {
-            $scopes = @(if ($grant['scope']) { $grant['scope'] -split '\s+' } else { @() })
-            foreach ($scope in $scopes) {
-                if ($scope -in $dangerousDelegatedPermissions) { $foreignDangerousDelegated += "$($sp['displayName']): $scope"; $delegatedAppIds += $sp['appId'] }
-            }
-        }
-    }
-    foreach ($sp in $msFirstPartyForeignApps) {
-        foreach ($grant in (Get-SpOAuth2Grants -SpId $sp['id'])) {
-            $scopes = @(if ($grant['scope']) { $grant['scope'] -split '\s+' } else { @() })
-            foreach ($scope in $scopes) {
-                if ($scope -in $dangerousDelegatedPermissions) { $msFpDelegated += "$($sp['displayName']): $scope" }
-            }
-        }
-    }
+    $foreignDangerousDelegated = @(foreach ($sp in $thirdPartyForeignApps) {
+        $lines = @(Get-DelegatedConsentLine -App $sp)
+        if ($lines.Count) { $delegatedAppIds += $sp['appId'] }
+        $lines
+    })
+    $msFpDelegatedApps = 0
+    $msFpDelegated = @(foreach ($sp in $msFirstPartyForeignApps) {
+        $lines = @(Get-DelegatedConsentLine -App $sp)
+        if ($lines.Count) { $msFpDelegatedApps++ }
+        $lines
+    })
 
-    $delegatedCurrent = if ($foreignDangerousDelegated.Count -eq 0) { 'No third-party apps with dangerous delegated permissions' } else { "$($foreignDangerousDelegated.Count) finding(s): $($foreignDangerousDelegated -join '; ')" }
-    if ($msFpDelegated.Count -gt 0) { $delegatedCurrent += " | $($msFpDelegated.Count) Microsoft first-party app(s) with these permissions (expected, not counted)" }
+    $delegatedCurrent = if ($foreignDangerousDelegated.Count -eq 0) { 'No third-party apps with dangerous delegated permissions' } else { "$($delegatedAppIds.Count) app(s): $($foreignDangerousDelegated -join '; ')" }
+    if ($msFpDelegatedApps -gt 0) { $delegatedCurrent += " | $msFpDelegatedApps Microsoft first-party app(s) with these permissions (expected, not counted)" }
     $settingParams = @{
         Category         = 'Enterprise Applications'
         Setting          = 'Foreign Apps with Dangerous Delegated Permissions'
@@ -796,7 +807,7 @@ try {
         Status           = $(if ($foreignDangerousDelegated.Count -eq 0) { 'Pass' } else { 'Fail' })
         CheckId          = 'ENTRA-ENTAPP-004'
         Remediation      = 'Entra admin center > Enterprise applications > review third-party apps with high-privilege delegated permissions. Revoke admin consent or remove the app. Microsoft first-party apps are listed separately in the evidence.'
-        Evidence         = [PSCustomObject]@{ Findings = @($foreignDangerousDelegated); Count = $foreignDangerousDelegated.Count; AppIds = @($delegatedAppIds | Select-Object -Unique); MicrosoftFirstParty = @($msFpDelegated); MicrosoftFirstPartyCount = $msFpDelegated.Count }
+        Evidence         = [PSCustomObject]@{ Findings = @($foreignDangerousDelegated); Count = $foreignDangerousDelegated.Count; AppIds = @($delegatedAppIds | Select-Object -Unique); MicrosoftFirstParty = @($msFpDelegated); MicrosoftFirstPartyCount = $msFpDelegatedApps }
     }
     Add-Setting @settingParams
 }

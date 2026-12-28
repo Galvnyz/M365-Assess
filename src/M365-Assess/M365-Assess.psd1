@@ -103,6 +103,7 @@
         'Common\AssessmentDecisions.ps1'
         'Common\Get-CaCoverageEvidence.ps1'
         'Common\CaPolicyAudience.ps1'
+        'Common\MfaScope.ps1'
         'Common\CaPolicyOverlap.ps1'
         'Common\EmergencyAccess.ps1'
         'Common\Get-ExoAuditConfig.ps1'

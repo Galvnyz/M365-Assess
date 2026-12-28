@@ -7,9 +7,24 @@
       "to": { "checkId": "ENTRA-SSPR-003", "setting": "Ensure 'Self service password reset enabled' is set to 'All'" }
     },
     {
-      "since": "3.3.2",
+      "since": "3.4.0",
       "from": { "checkId": "INTUNE-COMPLIANCE-001", "setting": "Non-Compliant Default Threshold" },
       "to": { "checkId": "INTUNE-COMPLIANCE-001", "setting": "Devices Without a Compliance Policy Marked Not Compliant" }
+    },
+    {
+      "since": "3.4.0",
+      "from": { "checkId": "DEFENDER-MALWARE-001", "setting": "Policy (*)" },
+      "to": { "checkId": "DEFENDER-ANTIMALWARE-001", "setting": "Policy (*)" }
+    },
+    {
+      "since": "3.4.0",
+      "from": { "checkId": "ENTRA-MFA-001", "setting": "Auth Method Registration Campaign" },
+      "to": { "checkId": "ENTRA-SSPR-001", "setting": "Auth Method Registration Campaign" }
+    },
+    {
+      "since": "3.4.0",
+      "from": { "checkId": "EXO-FORWARD-001", "setting": "Auto-Forward to External (Default Domain)" },
+      "to": { "checkId": "EXO-FORWARD-001", "setting": "Auto-Forward to External (Remote Domains)" }
     }
   ]
 }

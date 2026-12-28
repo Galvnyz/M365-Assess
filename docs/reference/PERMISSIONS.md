@@ -10,12 +10,13 @@
 
 ## App-only setup
 
-Grant admin consent to each resource below as well as Microsoft Graph. [Microsoft documents two separate Exchange.ManageAsApp grants](https://learn.microsoft.com/powershell/exchange/app-only-auth-powershell-v2).
+Grant admin consent to each resource below as well as Microsoft Graph. [Microsoft documents the Exchange.ManageAsApp grants for each cloud](https://learn.microsoft.com/powershell/exchange/app-only-auth-powershell-v2).
 
-| Resource | Application permission | Sections | Purpose |
-|---|---|---|---|
-| Office 365 Exchange Online | `Exchange.ManageAsApp` | Email, Security, Inventory, Compromise | Exchange Online PowerShell for mail, Defender policies and audit evidence. |
-| Microsoft Exchange Online Protection | `Exchange.ManageAsApp` | Security, SOC2 | Purview Security & Compliance PowerShell for DLP, labels and retention. |
+| Cloud | Resource | Application permission | Sections | Purpose |
+|---|---|---|---|---|
+| Commercial and GCC | Office 365 Exchange Online | `Exchange.ManageAsApp` | Email, Security, Inventory, Compromise, SOC2 | Exchange Online PowerShell for mail, Defender policies and audit evidence, and Purview PowerShell for DLP, labels and retention. |
+| GCC High and DoD | Office 365 Exchange Online | `Exchange.ManageAsApp` | Email, Security, Inventory, Compromise | Exchange Online PowerShell for mail, Defender policies and audit evidence. |
+| GCC High and DoD | Microsoft Exchange Online Protection | `Exchange.ManageAsApp` | Security, SOC2 | Purview Security & Compliance PowerShell for DLP, labels and retention. |
 
 API consent alone leaves directory and Exchange role assignments unfinished. Use [the customer setup steps](../user/AUTHENTICATION.md#required-api-permissions) to assign the reader roles and review preflight results. `-LeastPrivilege` omits the write-capable Exchange role group Compliance Management.
 

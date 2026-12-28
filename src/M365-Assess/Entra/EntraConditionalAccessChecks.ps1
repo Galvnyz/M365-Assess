@@ -69,13 +69,18 @@ try {
     if ($devicePolicy) {
         # CIS 5.1.4.1 -- Device join restricted
         $joinType = $devicePolicy['azureADJoin']['allowedToJoin']['@odata.type']
-        $joinRestricted = $joinType -ne '#microsoft.graph.allDeviceRegistrationMembership'
+        # A value that Graph did not return says nothing about the setting (#1437).
+        $joinState = switch ("$joinType") {
+            ''      { 'Unknown' }
+            '#microsoft.graph.allDeviceRegistrationMembership' { 'Fail' }
+            default { 'Pass' }
+        }
         $settingParams = @{
             Category         = 'Device Management'
             Setting          = 'Microsoft Entra Join Restriction'
-            CurrentValue     = $(if ($joinRestricted) { 'Restricted' } else { 'All users allowed' })
+            CurrentValue     = $(switch ($joinState) { 'Pass' { 'Restricted' } 'Fail' { 'All users allowed' } default { 'Not returned by Graph' } })
             RecommendedValue = 'Restricted to specific users/groups'
-            Status           = $(if ($joinRestricted) { 'Pass' } else { 'Fail' })
+            Status           = $joinState
             CheckId          = 'ENTRA-DEVICE-001'
             Remediation      = 'Entra admin center > Devices > Device settings > Users may join devices to Microsoft Entra > Selected. Restrict to a specific group of authorized users.'
         }

@@ -410,18 +410,14 @@ Describe 'Grant-M365AssessConsent - permission assignment and repair' {
         $result = Grant-M365AssessConsent @consentParams 6>$null
         $result.ConfigurationStatus | Should -Be 'Configured'
         $result.TotalFailed | Should -Be 0
-        $result.ServicePermissions.Status | Should -Be @('Added', 'Added')
+        $result.ServicePermissions.Status | Should -Be @('Added')
         Should -Invoke Get-Item -Times 0 -Exactly
         Should -Invoke Connect-MgGraph -Times 1 -Exactly -ParameterFilter { $Scopes -contains 'RoleManagement.ReadWrite.Directory' -and -not $CertificateThumbprint }
         Should -Invoke Get-MgServicePrincipalAppRoleAssignment -Times 1 -Exactly -ParameterFilter { $ServicePrincipalId -eq 'app-sp' -and $All }
-        Should -Invoke New-MgServicePrincipalAppRoleAssignment -Times 2 -Exactly
+        Should -Invoke New-MgServicePrincipalAppRoleAssignment -Times 1 -Exactly
         Should -Invoke New-MgServicePrincipalAppRoleAssignment -Times 1 -Exactly -ParameterFilter {
             $ServicePrincipalId -eq 'app-sp' -and $BodyParameter.PrincipalId -eq 'app-sp' -and
             $BodyParameter.ResourceId -eq 'exo-sp' -and $BodyParameter.AppRoleId -eq 'dc50a0fb-09a3-484d-be87-e023b12c6440'
-        }
-        Should -Invoke New-MgServicePrincipalAppRoleAssignment -Times 1 -Exactly -ParameterFilter {
-            $ServicePrincipalId -eq 'app-sp' -and $BodyParameter.PrincipalId -eq 'app-sp' -and
-            $BodyParameter.ResourceId -eq 'ipps-sp' -and $BodyParameter.AppRoleId -eq '455e5cd2-84e8-4751-8344-5672145dfa17'
         }
         Should -Invoke Invoke-MgGraphRequest -Times 2 -Exactly -ParameterFilter { $Method -eq 'POST' }
         foreach ($id in '5d6b6bb7-de71-4623-b4af-96380a352509', 'f2ef992c-3afb-46b9-b7cf-a126ee74c451') {
@@ -467,7 +463,7 @@ Describe 'Grant-M365AssessConsent - permission assignment and repair' {
             @{ ResourceId = 'ipps-sp'; AppRoleId = '455e5cd2-84e8-4751-8344-5672145dfa17' }
         )
         Mock Get-RoleGroupMember { [pscustomobject]@{ ExternalDirectoryObjectId = 'app-sp' } }
-        $result = Grant-M365AssessConsent @consentParams -MultiTenantApp 6>$null
+        $result = Grant-M365AssessConsent @consentParams -M365Environment gcchigh -MultiTenantApp 6>$null
         $result.ServicePermissions.Status | Should -Be @('AlreadyPresent', 'AlreadyPresent')
         $result.ExoRoleGroups[0].Status | Should -Be 'AlreadyPresent'
         Should -Invoke New-MgServicePrincipalAppRoleAssignment -Times 0 -Exactly
@@ -477,7 +473,7 @@ Describe 'Grant-M365AssessConsent - permission assignment and repair' {
     It 'rejects a disabled role and an unavailable resource and names both in the failed summary' {
         $script:catalog['00000002-0000-0ff1-ce00-000000000000'].AppRoles[0].IsEnabled = $false
         $script:catalog.Remove('00000007-0000-0ff1-ce00-000000000000')
-        $events = @(Grant-M365AssessConsent @consentParams 6>&1)
+        $events = @(Grant-M365AssessConsent @consentParams -M365Environment gcchigh 6>&1)
         $result = $events[-1]
         $result.ConfigurationStatus | Should -Be 'Failed'
         $result.TotalFailed | Should -Be 2
@@ -492,7 +488,7 @@ Describe 'Grant-M365AssessConsent - permission assignment and repair' {
     It 'counts a denied IPPS grant even when its role ID is already present on another resource' {
         $script:existingGrants += @{ ResourceId = 'other-sp'; AppRoleId = '455e5cd2-84e8-4751-8344-5672145dfa17' }
         Mock New-MgServicePrincipalAppRoleAssignment { throw '403 consent denied' } -ParameterFilter { $BodyParameter.ResourceId -eq 'ipps-sp' }
-        $events = @(Grant-M365AssessConsent @consentParams -MultiTenantApp 6>&1)
+        $events = @(Grant-M365AssessConsent @consentParams -M365Environment dod -MultiTenantApp 6>&1)
         $result = $events[-1]
         $result.ConfigurationStatus | Should -Be 'Failed'
         $result.TotalFailed | Should -Be 1
@@ -505,7 +501,7 @@ Describe 'Grant-M365AssessConsent - permission assignment and repair' {
         Mock Get-MgServicePrincipalAppRoleAssignment { throw '403 cannot read assignments' }
         $result = Grant-M365AssessConsent @consentParams 6>$null
         $result.ConfigurationStatus | Should -Be 'Failed'
-        $result.TotalFailed | Should -Be ($script:RequiredGraphPermissions.Count + 2)
+        $result.TotalFailed | Should -Be ($script:RequiredGraphPermissions.Count + 1)
         $result.ServicePermissions[0].Error | Should -Match '403 cannot read assignments'
         Should -Invoke New-MgServicePrincipalAppRoleAssignment -Times 0 -Exactly
     }
@@ -766,11 +762,19 @@ Describe 'Grant-M365AssessConsent - permission assignment and repair' {
         if ($step -eq 'registration') { Should -Invoke New-ServicePrincipal -Times 1 -Exactly }
     }
 
-    It 'previews both Exchange APIs and only selected roles offline even with Force' {
+    # Office 365 Exchange Online covers Exchange and Purview outside GCC High and DoD (#1452).
+    It 'does not give a commercial app the Exchange Online Protection grant' {
+        $result = Grant-M365AssessConsent @consentParams -MultiTenantApp 6>$null
+        $result.ConfigurationStatus | Should -Be 'Configured'
+        @($result.ServicePermissions.Label) | Should -Be @('Office 365 Exchange Online / Exchange.ManageAsApp')
+        Should -Invoke New-MgServicePrincipalAppRoleAssignment -Times 0 -Exactly -ParameterFilter { $BodyParameter.ResourceId -eq 'ipps-sp' }
+    }
+
+    It 'previews the Exchange API and only selected roles offline even with Force' {
         Mock New-SelfSignedCertificate { }
         $preview = (Grant-M365AssessConsent -TenantId 'contoso' -CreateNew -WhatIf -Force -LeastPrivilege 6>&1) -join "`n"
         $preview | Should -Match 'Office 365 Exchange Online - Exchange\.ManageAsApp'
-        $preview | Should -Match 'Microsoft Exchange Online Protection - Exchange\.ManageAsApp'
+        $preview | Should -Not -Match 'Microsoft Exchange Online Protection'
         $preview | Should -Match 'Entra roles: Security Reader, Global Reader'
         $preview | Should -Match 'Exchange role groups: View-Only Organization Management'
         $preview | Should -Not -Match 'Entra roles: .*Compliance Administrator|Exchange role groups: .*Compliance Management'

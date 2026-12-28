@@ -15,7 +15,9 @@ param()
 if ($authPolicy) {
     # 3. User Consent for Applications
     try {
-        $consentPolicy = $authPolicy['defaultUserRolePermissions']['permissionGrantPoliciesAssigned']
+        # ManagePermissionGrantsForOwnedResource entries are about teams and chats that a user owns.
+        # Graph still returns them when users cannot consent to apps.
+        $consentPolicy = @($authPolicy['defaultUserRolePermissions']['permissionGrantPoliciesAssigned'] | Where-Object { $_ -and $_ -notlike 'ManagePermissionGrantsForOwnedResource.*' })
 
         $consentValue = if ($consentPolicy -contains 'ManagePermissionGrantsForSelf.microsoft-user-default-legacy') {
             'Allow user consent (legacy)'
@@ -23,14 +25,14 @@ if ($authPolicy) {
         elseif ($consentPolicy -contains 'ManagePermissionGrantsForSelf.microsoft-user-default-low') {
             'Allow user consent for low-impact apps'
         }
-        elseif ($consentPolicy.Count -eq 0 -or $null -eq $consentPolicy) {
+        elseif ($consentPolicy.Count -eq 0) {
             'Do not allow user consent'
         }
         else {
             ($consentPolicy -join '; ')
         }
 
-        $consentStatus = if ($consentPolicy.Count -eq 0 -or $null -eq $consentPolicy) { 'Pass' } else { 'Fail' }
+        $consentStatus = if ($consentPolicy.Count -eq 0) { 'Pass' } else { 'Fail' }
 
         $settingParams = @{
             Category         = 'Application Consent'
@@ -247,7 +249,10 @@ try {
     $consentAllowed = $consentSettings['permissionGrantPoliciesAssigned']
 
     # CISA SCuBA MS.AAD.5.2v1: consent should require verified publisher
-    $requiresVerified = $consentAllowed -and ($consentAllowed -contains 'microsoft-user-default-low' -or $consentAllowed -contains 'microsoft-application-admin')
+    # Graph puts the scope in front: ManagePermissionGrantsForSelf.microsoft-user-default-low (#1437).
+    # ManagePermissionGrantsForOwnedResource entries are about teams and chats that a user owns.
+    $consentAllowed = @($consentAllowed | Where-Object { $_ -and $_ -notlike 'ManagePermissionGrantsForOwnedResource.*' })
+    $requiresVerified = $consentAllowed.Count -gt 0 -and -not @($consentAllowed | Where-Object { $_ -notmatch '(^|\.)microsoft-user-default-low$' }).Count
 
     $settingParams = @{
         Category         = 'Application Consent'
@@ -338,15 +343,15 @@ if ($authPolicy) {
             'adminsAndGuestInviters' { 'Admins and guest inviters only' }
             'adminsGuestInvitersAndAllMembers' { 'All members can invite' }
             'everyone' { 'Everyone including guests' }
-            default { $guestInviteSettings }
+            default { if ($guestInviteSettings) { "Unrecognized value: $guestInviteSettings" } else { 'Not returned by Graph' } }
         }
 
         $inviteStatus = switch ($guestInviteSettings) {
             'none' { 'Pass' }
             'adminsAndGuestInviters' { 'Pass' }
-            'adminsGuestInvitersAndAllMembers' { 'Review' }
-            'everyone' { 'Warning' }
-            default { 'Review' }
+            'adminsGuestInvitersAndAllMembers' { 'Warning' }
+            'everyone' { 'Fail' }
+            default { 'Unknown' }
         }
 
         $settingParams = @{
@@ -502,13 +507,15 @@ catch {
 # ------------------------------------------------------------------
 try {
     Write-Verbose "Checking LinkedIn account connections..."
-    $tenantId = $context.TenantId
-    $graphParams = @{
-        Method      = 'GET'
-        Uri         = "/beta/organization/$tenantId"
-        ErrorAction = 'Stop'
+    # Get-EntraSecurityConfig.ps1 reads $orgSettings before the checks run. Read it again only if that failed.
+    if (-not $orgSettings) {
+        $graphParams = @{
+            Method      = 'GET'
+            Uri         = "/beta/organization/$($context.TenantId)"
+            ErrorAction = 'Stop'
+        }
+        $orgSettings = Invoke-SafeGraphRequest @graphParams
     }
-    $orgSettings = Invoke-SafeGraphRequest @graphParams
 
     # Microsoft Graph has no public read API for this toggle: the organization
     # resource does not carry linkedInConfiguration, and the Entra portal reads it

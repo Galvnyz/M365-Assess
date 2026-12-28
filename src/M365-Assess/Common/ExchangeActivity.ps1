@@ -14,6 +14,7 @@
                                  Who a forward or rule sends mail to.
       Get-MailDestinationType, Get-KnownOutsideDomain
                                  What kind of place that is.
+      Get-AllowedSenderGroup     What each entry of a spam allow list lets in.
 
     Both readers say whether the answer is complete. A caller must not report
     zero, or a pass, from an incomplete answer.
@@ -573,6 +574,53 @@ function Get-MailDestinationType {
     if ($script:personalMail.Domains.Contains($domain) -or $domain -match $script:personalMail.Family) { return 'Personal mail' }
     if ($KnownDomain -and $KnownDomain.ContainsKey($domain)) { return 'Known domain' }
     return 'Other'
+}
+
+function Get-AllowedSenderGroup {
+    <#
+    .SYNOPSIS
+        Sorts the allowed sender domains of a spam policy by what they let in (#1454).
+    .DESCRIPTION
+        OwnDomains   The tenant's own domains and their subdomains. Mail that pretends to
+                     come from the tenant skips the spam filter.
+        FreeMail     Consumer mail services, where anyone can get an address.
+        Wildcards    Patterns, which let in more than one domain.
+        IpAddresses  Never match a sender domain, so they have no effect in this list.
+        Other        Everything else.
+    .PARAMETER Domain
+        The allowed sender domains.
+    .PARAMETER OwnDomain
+        The tenant's accepted domains.
+    .EXAMPLE
+        Get-AllowedSenderGroup -Domain 'contoso.com', 'gmail.com' -OwnDomain 'contoso.com'
+    #>
+    [CmdletBinding()]
+    [OutputType([PSCustomObject])]
+    param(
+        [Parameter(Mandatory)]
+        [AllowEmptyCollection()]
+        [string[]]$Domain,
+
+        [Parameter()]
+        [AllowEmptyCollection()]
+        [string[]]$OwnDomain = @()
+    )
+
+    $groups = [ordered]@{}
+    foreach ($name in 'OwnDomains', 'FreeMail', 'Wildcards', 'IpAddresses', 'Other') { $groups[$name] = [System.Collections.Generic.List[string]]::new() }
+    foreach ($entry in ($Domain | Where-Object { $_ } | Sort-Object -Unique)) {
+        $bare = $entry.Trim().TrimStart('@', '*', '.').TrimEnd('.').ToLowerInvariant()
+        $address = $null
+        $group = if ($OwnDomain | Where-Object { $_ -and ($bare -eq $_ -or $bare.EndsWith(".$_", [StringComparison]::OrdinalIgnoreCase)) }) { 'OwnDomains' }
+            elseif ([System.Net.IPAddress]::TryParse(($entry -split '/')[0].Trim(), [ref]$address)) { 'IpAddresses' }
+            elseif ((Get-MailDestinationType -Address $bare) -eq 'Personal mail') { 'FreeMail' }
+            elseif ($entry.Contains('*')) { 'Wildcards' }
+            else { 'Other' }
+        $groups[$group].Add($entry)
+    }
+    $result = [ordered]@{}
+    foreach ($name in $groups.Keys) { $result[$name] = $groups[$name].ToArray() }
+    [PSCustomObject]$result
 }
 
 function Get-KnownOutsideDomain {

@@ -1065,3 +1065,46 @@ Describe 'Get-DnsSecurityConfig - DMARC records that do not fully enforce (#1427
         Remove-Item Function:\Update-CheckProgress -ErrorAction SilentlyContinue
     }
 }
+
+Describe 'Get-DnsSecurityConfig - MX hosts and missing MX records (#1439, #1449)' {
+    BeforeAll {
+        function global:Update-CheckProgress { param($CheckId, $Setting, $Status) }
+        . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
+        . "$PSScriptRoot/../../src/M365-Assess/Common/Resolve-DnsRecord.ps1"
+        Mock Invoke-WebRequest { throw 'offline' }
+
+        function Get-MxResult {
+            param([hashtable]$MxHost)
+            $script:mxHost = $MxHost
+            Mock Resolve-DnsRecord {
+                if ($Type -eq 'MX' -and $script:mxHost[$Name]) { return [PSCustomObject]@{ Type = 'MX'; NameExchange = $script:mxHost[$Name]; Preference = 0 } }
+                if ($Type -eq 'TXT' -and $Name -notlike '_*') { return [PSCustomObject]@{ Type = 'TXT'; Strings = @('v=spf1 include:spf.protection.outlook.com -all') } }
+            }
+            $rows = @($MxHost.Keys | Sort-Object | ForEach-Object { [PSCustomObject]@{ DomainName = $_; DomainType = 'Authoritative' } })
+            $null = . "$PSScriptRoot/../../src/M365-Assess/Exchange-Online/Get-DnsSecurityConfig.ps1" -AcceptedDomains $rows -DkimConfigs @()
+            $settings | Where-Object { $_.Setting -eq 'MX Records' }
+        }
+    }
+
+    It 'accepts <MxName>' -ForEach @(
+        @{ MxName = 'contoso-com.mail.protection.outlook.com' }
+        @{ MxName = 'contoso-com.mail.protection.office365.us' }
+        @{ MxName = 'contoso-com.a-v1.mx.microsoft' }
+        @{ MxName = 'contoso-com.mail.protection.outlook.com.' }
+    ) {
+        (Get-MxResult -MxHost @{ 'contoso.com' = $MxName }).Status | Should -Be 'Pass'
+    }
+
+    It 'does not accept a host that only contains the name' {
+        (Get-MxResult -MxHost @{ 'contoso.com' = 'mail.protection.outlook.com.relay.example' }).Status | Should -Be 'Warning'
+    }
+
+    It 'says that a domain has no MX record instead of naming a relay' {
+        $check = Get-MxResult -MxHost @{ 'contoso.com' = 'contoso-com.mail.protection.outlook.com'; 'fabrikam.com' = $null }
+        $check.Status | Should -Be 'Fail'
+        $check.CurrentValue | Should -Match 'no MX record: fabrikam\.com'
+        $check.Remediation | Should -Match 'null MX'
+    }
+
+    AfterAll { Remove-Item Function:\Update-CheckProgress -ErrorAction SilentlyContinue }
+}

@@ -213,6 +213,13 @@ function Test-RequiresMfa {
     Test-CaRequiresControl -Policy $Policy -Control 'mfa', 'authenticationStrength'
 }
 
+# Graph returns transferMethods as one comma-separated string, for example
+# 'deviceCodeFlow,authenticationTransfer' (#1425).
+function Get-CaTransferMethod {
+    param([hashtable]$Policy)
+    @("$($Policy.conditions.authenticationFlows.transferMethods)" -split '[, ]+' | Where-Object { $_ -and $_ -ne 'none' })
+}
+
 # Keep explicit exceptions separate from other reasons for limited coverage.
 # Match policies by ID. Display names need not be unique.
 function Get-CaPolicyScope {
@@ -756,6 +763,8 @@ try {
     $legacyBlockPolicies = @($enabledPolicies | Where-Object {
         $clientApps = $_['conditions']['clientAppTypes']
         ($clientApps -contains 'exchangeActiveSync' -or $clientApps -contains 'other' -or $clientApps -contains 'all') -and
+        # A block on device code flow covers every client type, but legacy sign-in does not use that flow (#1450).
+        -not (Get-CaTransferMethod -Policy $_) -and
         ($null -ne $_['grantControls'] -and $_['grantControls']['builtInControls'] -contains 'block')
     })
     $legacyScopes = @($legacyBlockPolicies | ForEach-Object { Get-CaPolicyScope -Policy $_ -Legacy })
@@ -1115,7 +1124,7 @@ try {
         $null -ne $_['sessionControls'] -and
         $null -ne $_['sessionControls']['signInFrequency'] -and
         $_['sessionControls']['signInFrequency']['isEnabled'] -eq $true -and
-        $_['sessionControls']['signInFrequency']['type'] -eq 'everyTime'
+        $_['sessionControls']['signInFrequency']['frequencyInterval'] -eq 'everyTime'
     })
 
     if ($intuneFreqPolicies.Count -gt 0) {
@@ -1154,10 +1163,7 @@ catch {
 try {
     Write-Verbose "Checking CA: Device code flow blocked..."
     $deviceCodePolicies = @($enabledPolicies | Where-Object {
-        $authFlows = $_['conditions']['authenticationFlows']
-        $transferMethods = if ($authFlows) { $authFlows['transferMethods'] } else { $null }
-        $transferMethods -and
-        ($transferMethods -contains 'deviceCodeFlow') -and
+        (Get-CaTransferMethod -Policy $_) -contains 'deviceCodeFlow' -and
         ($null -ne $_['grantControls'] -and $_['grantControls']['builtInControls'] -contains 'block')
     })
 

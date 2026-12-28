@@ -345,8 +345,7 @@ function Test-GraphAppRolePermissions {
     $graphRequired = @(@($RequiredScopes) + @($perSection.Values | ForEach-Object { $_ }) |
         Where-Object { $_ -and $_ -ne 'CopilotPolicySettings.Read' } | Sort-Object -Unique)
     $services = @(
-        foreach ($grant in $script:RequiredServicePermissions) {
-            if ($SkipPurview -and $grant.Service -eq 'Purview') { continue }
+        foreach ($grant in (Get-RequiredServicePermission -Government:($Context.Environment -in 'USGov', 'USGovDoD') -SkipPurview:$SkipPurview)) {
             $sections = @($ActiveSections | Where-Object { $_ -in ($grant.Sections -split ', *') })
             if ($sections.Count) {
                 [PSCustomObject]@{
