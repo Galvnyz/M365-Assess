@@ -601,7 +601,7 @@ try {
             Add-Setting @settingParams
         }
         else {
-            $disabledNames = ($disabledAudit | Select-Object -First 5 | ForEach-Object { $_.UserPrincipalName }) -join '; '
+            $disabledNames = ($disabledAudit | Sort-Object UserPrincipalName | Select-Object -First 5 | ForEach-Object { $_.UserPrincipalName }) -join '; '
             $suffix = if ($disabledAudit.Count -gt 5) { " (and $($disabledAudit.Count - 5) more)" } else { '' }
             $settingParams = @{
                 Category         = 'Audit'
@@ -720,7 +720,7 @@ try {
             Add-Setting @settingParams
         }
         else {
-            $upnList = ($enabledAccounts | Select-Object -First 5) -join ', '
+            $upnList = ($enabledAccounts | Sort-Object | Select-Object -First 5) -join ', '
             $suffix = if ($enabledAccounts.Count -gt 5) { " (+$($enabledAccounts.Count - 5) more)" } else { '' }
             $settingParams = @{
                 Category         = 'Mailbox Security'
@@ -850,7 +850,7 @@ try {
         Add-Setting @settingParams
     }
     else {
-        $upnList = ($hiddenMailboxes | Select-Object -First 5 | ForEach-Object { $_.PrimarySmtpAddress }) -join ', '
+        $upnList = ($hiddenMailboxes | Sort-Object PrimarySmtpAddress | Select-Object -First 5 | ForEach-Object { $_.PrimarySmtpAddress }) -join ', '
         $suffix = if ($hiddenMailboxes.Count -gt 5) { " (+$($hiddenMailboxes.Count - 5) more)" } else { '' }
         $settingParams = @{
             Category         = 'Mailbox Security'

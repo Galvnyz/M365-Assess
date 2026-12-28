@@ -223,7 +223,7 @@ else {
             if ($_['userPrincipalName']) { $_['userPrincipalName'] }
             elseif ($_['displayName'])    { $_['displayName'] }
             else                          { $_['id'] }
-        } | Select-Object -First 5) -join ', '
+        } | Sort-Object | Select-Object -First 5) -join ', '
         $more = if ($permanentCount -gt 5) { " (+$($permanentCount - 5) more)" } else { '' }
         if ($hasPimLicense) {
             "$permanentCount permanent GA assignment(s): $upns$more"

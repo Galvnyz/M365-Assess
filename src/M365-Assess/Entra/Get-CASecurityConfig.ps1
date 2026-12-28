@@ -480,7 +480,7 @@ function Register-CaAudienceGap {
 # Names for a result line: the first few, then how many are left.
 function Get-CaNameSummary {
     param([object[]]$Account, [int]$First = 5)
-    $names = @($Account | ForEach-Object { if ($_.DisplayName) { $_.DisplayName } else { $_.UserPrincipalName } })
+    $names = @($Account | ForEach-Object { if ($_.DisplayName) { $_.DisplayName } else { $_.UserPrincipalName } } | Sort-Object)
     $text = @($names | Select-Object -First $First) -join ', '
     if ($names.Count -gt $First) { $text += " and $($names.Count - $First) more" }
     $text

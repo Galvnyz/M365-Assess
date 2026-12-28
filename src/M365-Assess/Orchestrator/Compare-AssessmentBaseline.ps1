@@ -57,8 +57,8 @@ function Get-OrderFreeText {
         Returns a value with its lists sorted, so the same names in another order compare as equal (#1406).
     .DESCRIPTION
         Sorts the items between commas within each group, then the groups between
-        semicolons or bars. 'A: x, y; B: z' never equals 'A: x, z; B: y'. The text up to
-        the first colon stays in front.
+        semicolons, bars or sentences. 'A: x, y; B: z' never equals 'A: x, z; B: y'. The
+        text up to the first colon stays in front.
     #>
     [CmdletBinding()]
     [OutputType([string])]
@@ -66,7 +66,10 @@ function Get-OrderFreeText {
 
     $lead = ''
     if ($Text -match '^[^:;|]*: ') { $lead = $Matches[0] }
-    $groups = foreach ($group in $Text.Substring($lead.Length).TrimEnd('.', ')') -split '; | \| ') {
+    $rest = $Text.Substring($lead.Length).TrimEnd('.')
+    # 'Yes (2 policies: A; B)' ends with the bracket of the lead, 'A (on), B (off)' with one of its own.
+    if ($rest.EndsWith(')') -and $rest.Split(')').Count -gt $rest.Split('(').Count) { $rest = $rest.Substring(0, $rest.Length - 1) }
+    $groups = foreach ($group in $rest -split '; | \| |\. ') {
         $name = ''
         if ($group -match '^[^:]*: ') { $name = $Matches[0] }
         $name + (@($group.Substring($name.Length) -split ', ' | Sort-Object) -join ', ')
@@ -452,6 +455,8 @@ function Compare-AssessmentBaseline {
                 foreach ($collector in @($assessmentMaps.CollectorMap[$sectionName])) { $fileSection[$collector.Name] = $sectionName }
             }
             if ($assessmentMaps.DnsCollector) { $fileSection[$assessmentMaps.DnsCollector.Name] = 'Email' }
+            # Written by Invoke-DnsAuthentication together with the DNS collector above.
+            $fileSection['12b-DNS-Security-Config'] = 'Email'
             foreach ($fileName in @($fileSection.Keys)) {
                 $owner = $fileSection[$fileName]
                 if ($owner -in $onlyPrevious) { $skipFileSection["previous`n$fileName"] = $owner }

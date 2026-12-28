@@ -144,7 +144,7 @@ function Get-InactiveAppLabel {
 # its AppIds let the report open the matching rows of 06b-Enterprise-Apps.csv (#1319).
 function Get-AppListText {
     param([string[]]$App)
-    "$(@($App | Select-Object -First 10) -join '; ')$(if ($App.Count -gt 10) { "; and $($App.Count - 10) more" })"
+    "$(@($App | Sort-Object | Select-Object -First 10) -join '; ')$(if ($App.Count -gt 10) { "; and $($App.Count - 10) more" })"
 }
 
 # Helper: classify an SP's Graph application-permission grants into tier0/tier1

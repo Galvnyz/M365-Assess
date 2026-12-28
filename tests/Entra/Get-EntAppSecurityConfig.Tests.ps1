@@ -393,7 +393,7 @@ Describe 'Get-EntAppSecurityConfig - sign-in activity from the usage report (#10
         $check = $settings | Where-Object { $_.Setting -eq 'Inactive Apps with Credentials' }
         $check.Status | Should -Be 'Fail'
         $check.CurrentValue | Should -Match '^2 app'
-        $check.CurrentValue | Should -Match 'Stale App \(last sign-in \d{4}-\d{2}-\d{2}\); Silent App \(no recorded sign-in\)'
+        $check.CurrentValue | Should -Match 'Silent App \(no recorded sign-in\); Stale App \(last sign-in \d{4}-\d{2}-\d{2}\)'
     }
 
     It 'should keep Microsoft first-party apps out of <Setting> and list them in the evidence (#1283)' -ForEach @(
@@ -410,7 +410,7 @@ Describe 'Get-EntAppSecurityConfig - sign-in activity from the usage report (#10
     It 'should warn about Tier 0 apps with no sign-in for 90 days (#1282)' {
         $check = $settings | Where-Object { $_.Setting -eq 'Tier 0 Apps with No Sign-In Activity' }
         $check.Status | Should -Be 'Warning'
-        $check.CurrentValue | Should -Match 'Stale App \(last sign-in \d{4}-\d{2}-\d{2}\); Silent App \(no recorded sign-in\)'
+        $check.CurrentValue | Should -Match 'Silent App \(no recorded sign-in\); Stale App \(last sign-in \d{4}-\d{2}-\d{2}\)'
         $check.CurrentValue | Should -Not -Match 'Active App|Recent App'
     }
 

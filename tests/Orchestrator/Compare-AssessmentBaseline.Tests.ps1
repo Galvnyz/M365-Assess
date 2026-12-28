@@ -347,6 +347,17 @@ Describe 'Compare-AssessmentBaseline' {
             $script:unscopedResult = @(Compare-AssessmentBaseline -AssessmentFolder $currentDir -BaselineFolder $baselineDir)
         }
 
+        It 'counts the DNS checks to the Email section' {
+            $before = Join-Path $TestDrive 'WithEmail'; $after = Join-Path $TestDrive 'WithoutEmail'
+            $null = New-Item -Path $before, $after -ItemType Directory
+            @{ label = 'auto'; Sections = @('Identity', 'Email') } | ConvertTo-Json | Set-Content -Path (Join-Path $before 'manifest.json')
+            ConvertTo-Json -InputObject @(@{ CheckId = 'DNS-SPF-001.1'; Setting = 'SPF'; Status = 'Pass'; CurrentValue = '2/2'; Category = 'DNS' }) |
+                Set-Content -Path (Join-Path $before '12b-DNS-Security-Config.json')
+            $context = @{}
+            @(Compare-AssessmentBaseline -AssessmentFolder $after -BaselineFolder $before -Sections 'Identity' -ComparisonContext $context).Count | Should -Be 0
+            $context.sectionsNotCompared[0].section | Should -Be 'Email'
+        }
+
         It 'does not list checks of a section missing from this run as Removed' {
             @($script:sectionResult | Where-Object { $_.CheckId -like 'IOC-*' }).Count | Should -Be 0
         }
@@ -498,6 +509,9 @@ Describe 'Changes that come from the tool or the calendar (#1459, #1460)' {
             @{ Name = 'a new Secure Score date'; Id = 'DEFENDER-VULNSCAN-001.1'; Before = 'Secure Score date: 12/01/2026 00:00:00, MDE active: True'; After = 'Secure Score date: 12/06/2026 00:00:00, MDE active: True' }
             @{ Name = 'more audit records'; Id = 'IOC-AUDITOFF-001.1'; Before = 'No indicators (examined 12 of 12 audit records, the last 30 days)'; After = 'No indicators (examined 15 of 15 audit records, the last 30 days)' }
             @{ Name = 'the same names in another order'; Id = 'ENTRA-CLOUDADMIN-002.1'; Before = '3 GA with productivity license: Cid, Ana, Ben'; After = '3 GA with productivity license: Ana, Ben, Cid' }
+            @{ Name = 'the same names with a note each'; Id = 'ENTRA-PERUSER-001.1'; Before = '2 account(s): a@x.com (enforced), b@x.com (enabled)'; After = '2 account(s): b@x.com (enabled), a@x.com (enforced)' }
+            @{ Name = 'the same policies inside brackets'; Id = 'CA-REPORTONLY-001.1'; Before = 'Yes (2 policies: B; A)'; After = 'Yes (2 policies: A; B)' }
+            @{ Name = 'a list before a second sentence'; Id = 'CA-EXCLUSION-001.1'; Before = '2 exclusion(s): B, A. Read by name.'; After = '2 exclusion(s): A, B. Read by name.' }
             @{ Name = 'the same groups in another order'; Id = 'DNS-SPF-001.1'; Before = '1/3 domains | fail: b.com, a.com | warning: d.com, c.com'; After = '1/3 domains | warning: c.com, d.com | fail: a.com, b.com' }
             @{ Name = 'a new Secure Score day'; Id = 'DEFENDER-CFGDETECT-001.1'; Before = 'The Secure Score of 2026-12-01 has no device checks'; After = 'The Secure Score of 2026-12-06 has no device checks' }
         ) {
