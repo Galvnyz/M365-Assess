@@ -48,6 +48,7 @@ Many of these checks passed when they should not have, and some failed when noth
 - **Administrators left out of a policy through a group or a role are reported** (#1438, `CA-EXCLUSION-001`). Only exclusions by name were seen. `INTUNE-RBAC-001` is now Unknown instead of Pass when role assignments cannot be read.
 - **`-SaveBaseline` records which sections were covered, and the wizard's device code choice is used** (#1442).
 - **Changes leaves out entries that say nothing** (#1406, #1460). A day count that moved on ("540 days ago") or a new Secure Score alone no longer shows as a change. A finding from a log search whose events are now too old says **No longer in the log window** instead of Improved. Accounts, domains and groups are listed in a fixed order, so the same names in another order are no longer a change.
+- **Changes can tell which checks a new version added or removed.** Baselines were saved without the version of the check list, so those checks showed as New or Removed. With baselines saved from now on, they show as **Added to registry** or **Removed from registry**.
 - **Compromise checks find more and repeat less** (#1441, #1448):
   - `IOC-INBOXRULE-001` looks up recipients that Exchange lists as directory entries. A rule that forwards to a mail contact with an outside address was not reported. A recipient that is no longer in the directory gives a warning.
   - `IOC-INBOXRULE-002` also reads rules that soft-delete mail.

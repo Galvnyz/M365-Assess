@@ -495,6 +495,8 @@ Describe 'Changes that come from the tool or the calendar (#1459, #1460)' {
         It 'gives no entry for <Name>' -ForEach @(
             @{ Name = 'a new day count'; Id = 'ENTRA-ADMIN-009.1'; Before = 'Ana (last sign-in 540 days ago)'; After = 'Ana (last sign-in 545 days ago)' }
             @{ Name = 'a new Secure Score'; Id = 'DEFENDER-SECUREMON-001.1'; Before = 'Score: 50/100 (50%), Last updated: 2026-12-01 (0 days ago)'; After = 'Score: 52/100 (52%), Last updated: 2026-12-06 (1 days ago)' }
+            @{ Name = 'a new Secure Score date'; Id = 'DEFENDER-VULNSCAN-001.1'; Before = 'Secure Score date: 12/01/2026 00:00:00, MDE active: True'; After = 'Secure Score date: 12/06/2026 00:00:00, MDE active: True' }
+            @{ Name = 'a new Secure Score day'; Id = 'DEFENDER-CFGDETECT-001.1'; Before = 'The Secure Score of 2026-12-01 has no device checks'; After = 'The Secure Score of 2026-12-06 has no device checks' }
         ) {
             $context = @{}
             $drift = @(Get-AssessmentDrift -Previous (New-Row $Id 'Fail' $Before) -Current (New-Row $Id 'Fail' $After) -ComparisonContext $context)

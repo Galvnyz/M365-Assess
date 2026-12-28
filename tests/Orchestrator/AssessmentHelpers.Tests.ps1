@@ -445,6 +445,29 @@ Describe 'Show-SectionHeader' {
     }
 }
 
+Describe 'Get-RegistryVersion' {
+    BeforeAll { . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1" }
+
+    It 'returns the data version of the shipped registry' {
+        $root = "$PSScriptRoot/../../src/M365-Assess"
+        $expected = (Get-Content "$root/controls/registry.json" -Raw | ConvertFrom-Json).dataVersion
+        $expected | Should -Not -BeNullOrEmpty
+        Get-RegistryVersion -ProjectRoot $root | Should -Be $expected
+    }
+
+    It 'returns <Expected> for <Name>' -ForEach @(
+        @{ Name = 'a registry without a data version'; Json = '{"schemaVersion":"3.9.0"}'; Expected = '3.9.0' }
+        @{ Name = 'a registry without any version'; Json = '{"checks":[]}'; Expected = '' }
+        @{ Name = 'an unreadable registry'; Json = '{'; Expected = '' }
+        @{ Name = 'no registry'; Json = $null; Expected = '' }
+    ) {
+        $root = Join-Path $TestDrive ([guid]::NewGuid())
+        New-Item -ItemType Directory -Path "$root/controls" | Out-Null
+        if ($Json) { Set-Content -Path "$root/controls/registry.json" -Value $Json }
+        Get-RegistryVersion -ProjectRoot $root | Should -BeExactly $Expected
+    }
+}
+
 Describe 'Resolve-AssessmentSection' {
     BeforeAll { . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1" }
 

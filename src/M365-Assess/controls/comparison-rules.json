@@ -34,7 +34,9 @@
     "$comment": "Text that moves from day to day while the setting stays the same. It is left out of the comparison and still shown in the report. A checkId of * applies to every check.",
     "patterns": [
       { "checkId": "*", "pattern": "\\b\\d+ days? ago\\b" },
-      { "checkId": "DEFENDER-SECUREMON-001", "pattern": "^Score: .*$" }
+      { "checkId": "DEFENDER-SECUREMON-001", "pattern": "^Score: .*$" },
+      { "checkId": "DEFENDER-VULNSCAN-001", "pattern": "Secure Score date: [^,]+" },
+      { "checkId": "DEFENDER-CFGDETECT-001", "pattern": "Secure Score of \\d{4}-\\d{2}-\\d{2}" }
     ]
   }
 }

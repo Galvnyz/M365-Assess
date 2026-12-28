@@ -860,6 +860,7 @@ Describe 'EntraPasswordAuthChecks - live run findings (#1437, #1444, #1445, #144
         $check.CheckId | Should -BeLike 'ENTRA-MFA-001*'
         $check.Status | Should -Be 'Fail'
         $check.CurrentValue | Should -Be '2 member account(s) cannot use MFA: adam@contoso.com, zoe@contoso.com'
+        $check.Remediation | Should -Match 'never for an emergency access account'
     }
 
     It 'leaves out the accounts that the MFA coverage figure leaves out: <Case>' -ForEach @(
