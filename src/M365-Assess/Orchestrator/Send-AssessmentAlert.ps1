@@ -90,7 +90,7 @@ function Get-AssessmentAlertSummary {
     )
 
     $counts = [ordered]@{}
-    foreach ($type in @('Regressed', 'AssuranceLost', 'Improved', 'Modified', 'New', 'Removed')) {
+    foreach ($type in @('Regressed', 'AssuranceLost', 'Improved', 'Modified', 'New', 'Removed', 'LeftWindow', 'CheckChanged')) {
         $counts[$type] = @($DriftReport | Where-Object { $_.ChangeType -eq $type }).Count
     }
     $regressed = @($DriftReport | Where-Object { $_.ChangeType -eq 'Regressed' })
@@ -120,7 +120,8 @@ function Get-AssessmentAlertSummary {
     if ($TenantLabel) { $facts['Tenant'] = $TenantLabel }
     if ($DriftEvaluated) {
         $facts['Compared to'] = if ($BaselineLabel) { $BaselineLabel } else { 'previous run' }
-        $facts['Changes'] = (@($counts.GetEnumerator() | Where-Object { $_.Value -gt 0 } | ForEach-Object { "$($_.Value) $($_.Key)" }) -join ', ')
+        $names = @{ LeftWindow = 'no longer in the log window'; CheckChanged = 'checked differently since the baseline' }
+        $facts['Changes'] = (@($counts.GetEnumerator() | Where-Object { $_.Value -gt 0 } | ForEach-Object { "$($_.Value) $(if ($names[$_.Key]) { $names[$_.Key] } else { $_.Key })" }) -join ', ')
         if (-not $facts['Changes']) { $facts['Changes'] = 'none' }
     }
     if ($GateResult) {

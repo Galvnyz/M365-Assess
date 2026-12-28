@@ -93,6 +93,8 @@ else {
         Write-Warning "Could not retrieve accepted domains: $_"
     }
 }
+# In a fixed order, so the same domains give the same value in the next run (#1406).
+$authDomains = @($authDomains | Where-Object { $_ } | Sort-Object { [string]$_.DomainName })
 if ($authDomains.Count -gt 0) {
     Write-Verbose "Found $($authDomains.Count) authoritative domain(s)"
 }
@@ -583,7 +585,7 @@ else {
         $spfWarn = @()
         $spfOk   = @()
         $spfNotes = @()
-        foreach ($domainName in @($spfRecordMap.Keys)) {
+        foreach ($domainName in @($spfRecordMap.Keys | Sort-Object)) {
             $records = @($spfRecordMap[$domainName])
             if ($records.Count -gt 1) {
                 $spfFail += "$domainName ($($records.Count) SPF records, PermError)"
@@ -758,7 +760,7 @@ else {
         $stsWarn = @()
         $stsFail = @()
         $tlsRptMissing = @()
-        foreach ($domainName in @($mxHostMap.Keys)) {
+        foreach ($domainName in @($mxHostMap.Keys | Sort-Object)) {
             $tlsRpt = @(Resolve-DnsRecord -Name "_smtp._tls.$domainName" -Type TXT -ErrorAction SilentlyContinue) |
                 Where-Object { $_.Strings -and (($_.Strings -join '') -match '^v=TLSRPTv1') }
             if (-not $tlsRpt) { $tlsRptMissing += $domainName }

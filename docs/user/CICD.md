@@ -28,7 +28,7 @@ Invoke-M365Assessment -TenantId 'contoso.onmicrosoft.com' -ClientId $appId `
 | Value | Fails when |
 |---|---|
 | `Critical`, `High`, `Medium`, `Low` | An unwaived **Fail** or **Warning** finding is at that severity **or worse**. `High` includes Critical. With several severities, the lowest one counts. |
-| `Regression` | A check went from **Pass** to **Fail** or **Warning** since the previous baseline. Turns on `-AutoBaseline` when no baseline option is given. |
+| `Regression` | A check went from **Pass** to **Fail** or **Warning** since the previous baseline. Turns on `-AutoBaseline` when no baseline option is given. A check that works differently since the baseline does not count, see below. |
 | `Unknown` | A check at the severity you name (any severity when you name none) could not be read. |
 
 The gate cannot vouch for a check that could not be read. It always says how many
@@ -52,6 +52,9 @@ What never blocks:
 - **Review**, **Info**, **NotLicensed** and **NotApplicable** rows.
   Review means "a person has to look", which a pipeline cannot do.
 - A first run with no previous baseline: the Regression gate passes and says so.
+- After an update of M365 Assess, a check that works differently in the new version.
+  Its result can change while the tenant stays the same, so it is not a regression.
+  The gate names these checks once. Look at them, because they do not pass.
 
 ### Exit codes
 

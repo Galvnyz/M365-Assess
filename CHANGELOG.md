@@ -7,6 +7,8 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 ### Added
 
 - **Secure Score page** (#1457). **Tenant → Secure Score** lists what Microsoft measures on your devices, from Defender for Endpoint, and in on-premises Active Directory, from Defender for Identity: the points you can still gain, how many devices are exposed and a link to each item. The run already collected these items, but no page showed them. They are Microsoft's measurement and don't count in the findings or pass rates. Details points to them when Active Directory itself was not collected, instead of showing 0 findings (#1404).
+- **Changes says when a difference comes from the tool** (#1459). After an update, checks that work differently showed as Regressed or Improved although nothing had changed in the tenant. They now say **Checked differently since v3.4.0**, and one line at the top names both versions. They don't count as regressions in `-FailOn Regression` either. The gate names the ones that no longer pass, so you can look at them once.
+- **A fix says when another one has to come first** (#1467). Turning off per-user MFA is unsafe until a Conditional Access policy requires MFA for all users. While that policy is missing, the fix for `ENTRA-PERUSER-001` opens with "Do this second" and links the first one, and the roadmap never lists it earlier. The workbook, the remediation export and the data for M365-Remediate say the same.
 
 ### Fixed
 
@@ -45,6 +47,7 @@ Many of these checks passed when they should not have, and some failed when noth
 - **Unattended runs no longer install modules** (#1435). With `-NonInteractive`, missing optional modules were downloaded while the run held tenant credentials. The run now leaves out the checks that need them and says so. The pipeline templates install every module they need. Add `MicrosoftTeams` and `MicrosoftPowerBIMgmt` to your own pipeline if it relied on the automatic install.
 - **Administrators left out of a policy through a group or a role are reported** (#1438, `CA-EXCLUSION-001`). Only exclusions by name were seen. `INTUNE-RBAC-001` is now Unknown instead of Pass when role assignments cannot be read.
 - **`-SaveBaseline` records which sections were covered, and the wizard's device code choice is used** (#1442).
+- **Changes leaves out entries that say nothing** (#1406, #1460). A day count that moved on ("540 days ago") or a new Secure Score alone no longer shows as a change. A finding from a log search whose events are now too old says **No longer in the log window** instead of Improved. Accounts, domains and groups are listed in a fixed order, so the same names in another order are no longer a change.
 - **Compromise checks find more and repeat less** (#1441, #1448):
   - `IOC-INBOXRULE-001` looks up recipients that Exchange lists as directory entries. A rule that forwards to a mail contact with an outside address was not reported. A recipient that is no longer in the directory gives a warning.
   - `IOC-INBOXRULE-002` also reads rules that soft-delete mail.

@@ -53,6 +53,8 @@ BeforeAll {
         & $row 'ENTRA-GUEST-001.1' 'Guest User Access Restriction' 'Review' '203.0.113.77'
         & $row 'ENTRA-GROUP-001.1' 'Users Can Create Security Groups' 'Pass' '12' -Recommended 'zqcanary policy'
         & $row 'ZQCANARY-CUSTOM-001.1' 'zqcanary custom check' 'Unknown' ''
+        & $row 'CA-MFA-ALL-001.1' 'MFA Required for All Users' 'Fail' 'No policy'
+        & $row 'ENTRA-PERUSER-001.1' 'Per-user MFA (Legacy)' 'Fail' '1 account: zqcanary@zqcanary.test' 'Turn off MFA for zqcanary'
     ) | Export-Csv "$run/07b-Entra-Security-Config.csv"
     [pscustomobject]@{ DisplayName = 'zqcanary app'; Notes = 'zqcanary secret' } | Export-Csv "$run/06-App-Registrations.csv"
     @(
@@ -70,7 +72,7 @@ BeforeAll {
     @(
         [pscustomobject]@{ Section = 'Tenant'; Collector = 'Tenant Information'; FileName = '01-Tenant-Info.csv'; Status = 'Complete'; Items = 1; Error = '' }
         [pscustomobject]@{ Section = 'Identity'; Collector = 'User Summary'; FileName = '02-User-Summary.csv'; Status = 'Complete'; Items = 1; Error = '' }
-        [pscustomobject]@{ Section = 'Identity'; Collector = 'Entra Security Config'; FileName = '07b-Entra-Security-Config.csv'; Status = 'Complete'; Items = 6; Error = '' }
+        [pscustomobject]@{ Section = 'Identity'; Collector = 'Entra Security Config'; FileName = '07b-Entra-Security-Config.csv'; Status = 'Complete'; Items = 8; Error = '' }
         [pscustomobject]@{ Section = 'Identity'; Collector = 'App Registrations'; FileName = '06-App-Registrations.csv'; Status = 'Partial'; Items = 1; Error = "Request for $tenantId failed" }
         [pscustomobject]@{ Section = 'ValueOpportunity'; Collector = 'License Utilization'; FileName = '40-License-Utilization.csv'; Status = 'Complete'; Items = 2; Error = '' }
         [pscustomobject]@{ Section = 'ValueOpportunity'; Collector = 'Feature Adoption'; FileName = '41-Feature-Adoption.csv'; Status = 'Complete'; Items = 2; Error = '' }
@@ -106,8 +108,8 @@ Describe 'Export-M365RedactedReport' {
     }
 
     It 'keeps every result, its status and the guidance that ships with the module' {
-        $data.findings.Count | Should -Be 6
-        @($data.findings.status) | Should -Be @('Fail', 'Pass', 'Warning', 'Review', 'Pass', 'Unknown')
+        $data.findings.Count | Should -Be 8
+        @($data.findings.status) | Should -Be @('Fail', 'Pass', 'Warning', 'Review', 'Pass', 'Unknown', 'Fail', 'Fail')
         $first = $data.findings[0]
         $first.setting | Should -Be 'Security Defaults Enabled'
         $first.current | Should -Be 'False'
@@ -115,6 +117,13 @@ Describe 'Export-M365RedactedReport' {
         $first.rationale | Should -Not -BeNullOrEmpty
         $first.references[0].url | Should -Match '^https://learn\.microsoft\.com/'
         $data.domainStats['Entra ID'].total | Should -Be (Get-ReportDataText -Html $original | ConvertFrom-Json -AsHashtable).domainStats['Entra ID'].total
+    }
+
+    It 'names the fix that comes first (#1467)' {
+        $data.findings[7].remediation | Should -Not -BeNullOrEmpty
+        $data.findings[7].fixFirst.checkId | Should -Be 'CA-MFA-ALL-001'
+        $data.findings[7].fixFirst.setting | Should -Be 'MFA Required for All Users'
+        $data.findings[6].fixFirst | Should -BeNullOrEmpty
     }
 
     It 'replaces a name or step that is not standard text and says how many' {
@@ -129,7 +138,7 @@ Describe 'Export-M365RedactedReport' {
         $data.findings[5].checkId | Should -BeNullOrEmpty
         $data.findings[5].setting | Should -Be 'Withheld'
         $data.redacted.names | Should -Be 2
-        $data.redacted.values | Should -Be 2
+        $data.redacted.values | Should -Be 4
         $result.WithheldNames | Should -Be 2
         $data.findings[0].evidence.Keys | Should -Be 'collectionMethod'
     }
@@ -180,7 +189,7 @@ Describe 'Export-M365RedactedReport' {
         $copy = Export-M365RedactedReport -ReportPath $path -OutputPath (Join-Path $TestDrive 'marked-copy.html') 3>$null
         [IO.File]::ReadAllText($copy.Path) | Should -Not -Match 'zqcanary'
         $marked = Read-CopyData $copy.Path
-        $marked.findings.Count | Should -Be 6
+        $marked.findings.Count | Should -Be 8
         $marked.findings[0].actionable | Should -BeTrue
         $marked.redacted.decisions | Should -Be 1
         $marked.mfaStats.total | Should -Be 5
@@ -191,7 +200,7 @@ Describe 'Export-M365RedactedReport' {
     It 'works on a Lightweight report' {
         $null = & "$common/Export-AssessmentReport.ps1" -AssessmentFolder $run -ReportMode Lightweight -OutputPath "$TestDrive/light.html" 3>$null
         $copy = Export-M365RedactedReport -ReportPath "$TestDrive/light.html" -OutputPath "$TestDrive/light-copy.html" 3>$null
-        $copy.Findings | Should -Be 6
+        $copy.Findings | Should -Be 8
         [IO.File]::ReadAllText($copy.Path) | Should -Not -Match 'zqcanary'
     }
 

@@ -206,6 +206,11 @@ function Get-AssessmentGateResult {
         $result.regressions = @($regressed)
         $result.counts.regressed = $regressed.Count
         $result.counts.regressedWaived = $regressedWaived
+        # A check that works differently says nothing about the tenant (#1459).
+        $worse = @($DriftReport | Where-Object { $_.ChangeType -eq 'CheckChanged' -and $_.PreviousStatus -eq 'Pass' -and $_.CurrentStatus -in 'Fail', 'Warning' })
+        if ($worse.Count -gt 0) {
+            $notes.Add("$($worse.Count) check(s) passed in the previous baseline and do not pass now, but they work differently since then, so they do not count as regressions. Look at them once: $(@($worse | Select-Object -First 5 | ForEach-Object { $_.CheckId }) -join ', ')$(if ($worse.Count -gt 5) { ', ...' })")
+        }
     }
 
     # -- Checks that could not be read (#1428) -----------------------------

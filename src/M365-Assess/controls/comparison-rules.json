@@ -1,0 +1,40 @@
+{
+  "$comment": "Rules for comparing a run with an older baseline (#1459, #1460). Read by Get-ComparisonRule in Orchestrator/Compare-AssessmentBaseline.ps1.",
+  "changedChecks": [
+    {
+      "$comment": "Checks whose rule, wording or order changed in this version. When the baseline is older, their entries say 'Checked differently since' and do not count as Regressed or Improved. Add every check that can give another result for the same tenant. Never delete an entry: older baselines still need it.",
+      "since": "3.4.0",
+      "checkIds": [
+        "CA-DEVICE-001", "CA-DEVICE-002", "CA-DEVICECODE-001", "CA-EXCLUSION-001", "CA-INTUNE-001", "CA-LEGACYAUTH-001",
+        "CA-MFA-ADMIN-001", "CA-PHISHRES-001", "CA-SIGNIN-FREQ-001", "CA-SIGNINRISK-001", "CA-USERRISK-001",
+        "DEFENDER-ANTIMALWARE-001", "DEFENDER-ANTISPAM-002", "DEFENDER-CFGDETECT-001", "DEFENDER-MALWARE-001", "DEFENDER-MALWARE-002",
+        "DEFENDER-REALTIMESCAN-001", "DEFENDER-SAFELINKS-001", "DEFENDER-ZAP-001",
+        "DNS-DKIM-001", "DNS-DMARC-001", "DNS-MTASTS-001", "DNS-MX-001", "DNS-SPF-001", "DNS-SPF-002",
+        "ENTRA-CONSENT-001", "ENTRA-CONSENT-003", "ENTRA-DEVICE-001",
+        "ENTRA-ENTAPP-001", "ENTRA-ENTAPP-002", "ENTRA-ENTAPP-004", "ENTRA-ENTAPP-012", "ENTRA-ENTAPP-014", "ENTRA-ENTAPP-015",
+        "ENTRA-ENTAPP-016", "ENTRA-ENTAPP-017", "ENTRA-ENTAPP-018",
+        "ENTRA-GROUP-003", "ENTRA-GUEST-002", "ENTRA-HYBRID-001", "ENTRA-HYBRID-002", "ENTRA-MFA-001",
+        "ENTRA-PASSWORD-001", "ENTRA-PASSWORD-005", "ENTRA-PERUSER-001", "ENTRA-PIM-001", "ENTRA-SECDEFAULT-001",
+        "ENTRA-SSPR-001", "ENTRA-STALEADMIN-001", "ENTRA-SYNCADMIN-001",
+        "EXO-ADDINS-001", "EXO-DIRECTSEND-001", "EXO-FORWARD-001", "EXO-SHARING-001",
+        "INTUNE-COMPLIANCE-001", "INTUNE-RBAC-001",
+        "IOC-CONSENT-001", "IOC-FORWARD-001", "IOC-INBOXRULE-001", "IOC-INBOXRULE-002", "IOC-MFAMETHOD-001",
+        "SPO-ACCESS-001", "SPO-LOOP-002", "TEAMS-MEETING-003"
+      ]
+    }
+  ],
+  "logWindowChecks": {
+    "$comment": "Checks that search a log for events in the last weeks. Nothing in the tenant undoes an event, so a finding that is gone has left the log window. It is not an improvement.",
+    "checkIds": [
+      "INTUNE-WIPEAUDIT-001", "IOC-APPOWNER-001", "IOC-AUDITOFF-001", "IOC-CATAMPER-001", "IOC-CONSENT-001", "IOC-FEDERATION-001",
+      "IOC-MFAMETHOD-001", "IOC-PARTNER-001", "IOC-RISKEVENT-001", "IOC-ROLEADD-001", "IOC-SPCRED-001"
+    ]
+  },
+  "ignoredText": {
+    "$comment": "Text that moves from day to day while the setting stays the same. It is left out of the comparison and still shown in the report. A checkId of * applies to every check.",
+    "patterns": [
+      { "checkId": "*", "pattern": "\\b\\d+ days? ago\\b" },
+      { "checkId": "DEFENDER-SECUREMON-001", "pattern": "^Score: .*$" }
+    ]
+  }
+}

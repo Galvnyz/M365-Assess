@@ -5,6 +5,7 @@ const ReportChanges = (() => {
   const labels = {
     Regressed: 'Regressed', AssuranceLost: 'Assurance lost', Improved: 'Improved', Modified: 'Modified',
     New: 'New', Removed: 'Removed', SchemaNew: 'Added to registry', SchemaRemoved: 'Removed from registry',
+    CheckChanged: 'Checked differently', LeftWindow: 'No longer in the log window',
   };
   const basisLabels = {
     Occurrence: 'Repeated setting · paired by occurrence, identity uncertain',
@@ -18,6 +19,8 @@ const ReportChanges = (() => {
   };
   const text = value => typeof value === 'object' && value !== null ? JSON.stringify(value) : String(value ?? '');
   const label = type => Object.hasOwn(labels, type) ? labels[type] : 'Other change';
+  // The note carries the version that changed the check.
+  const name = change => change.Note || label(change.ChangeType);
   const describe = basis => Object.hasOwn(basisLabels, basis) ? basisLabels[basis] : basisLabels.Unverified;
   const scope = (id, setting) => JSON.stringify([String(id).replace(/\.\d+$/, '').toUpperCase(), setting]);
   function only(map, key, value) {
@@ -78,7 +81,7 @@ const ReportChanges = (() => {
     const rows = source.all.filter(({change, match}) =>
       (!route.changeType || change.ChangeType === route.changeType) &&
       (!query || [change.CheckId, change.Setting, change.Section, change.Category, change.PreviousValue,
-        change.CurrentValue, change.PreviousStatus, change.CurrentStatus, match?.previousSetting]
+        change.CurrentValue, change.PreviousStatus, change.CurrentStatus, change.Note, match?.previousSetting]
         .some(value => text(value).toLowerCase().includes(query))));
     return {...source, rows};
   }
@@ -90,12 +93,12 @@ const ReportChanges = (() => {
       const safe = /^[\t\r\n]|^\s*[=+@-]/.test(raw) ? "'" + raw : raw;
       return '"' + safe.replace(/"/g, '""') + '"';
     }
-    return [[...headers, 'Pairing', 'PreviousCheckId', 'PreviousSetting'],
+    return [[...headers, 'Pairing', 'PreviousCheckId', 'PreviousSetting', 'Note'],
       ...rows.map(({change, basis, match}) => [
-        ...headers.map(key => change[key]), basis, match?.previousCheckId, match?.previousSetting,
+        ...headers.map(key => change[key]), basis, match?.previousCheckId, match?.previousSetting, change.Note,
       ])].map(fields => fields.map(quote).join(',')).join('\r\n');
   }
-  return {index, select, text, label, describe, csv};
+  return {index, select, text, label, name, describe, csv};
 })();
 
 function ChangeTrend({data}) {
@@ -132,9 +135,16 @@ function ChangeHeading({drift, model}) {
     {drift.unsupported === 'TenantMismatch' ? 'The baseline belongs to another tenant. Comparison was skipped.'
       : 'This baseline cannot be compared. No history is available.'}
   </p>;
+  const differently = drift.changes.filter(change => change.ChangeType === 'CheckChanged').length;
+  const updated = drift.previousVersion && drift.currentVersion && drift.previousVersion !== drift.currentVersion;
   return <div className="change-heading">
     <strong>{drift.mode === 'automatic' ? 'Automatic baseline' : 'Baseline'} · {drift.label || 'Label unavailable'}</strong>
     <span>{drift.timestamp || 'Baseline date unavailable'}</span>
+    {updated && <p role="note">
+      This run used version {drift.currentVersion} of the assessment tool, the baseline version {drift.previousVersion}.
+      {differently === 1 && ' 1 entry comes from a check that works differently now, so it may not be a change in the tenant.'}
+      {differently > 1 && ' ' + differently + ' entries come from checks that work differently now, so they may not be changes in the tenant.'}
+    </p>}
     {(drift.previousRegistryVersion || drift.currentRegistryVersion) &&
       <span>Registry {drift.previousRegistryVersion || 'unknown'} → {drift.currentRegistryVersion || 'unknown'}</span>}
     {(Array.isArray(drift.sectionsNotCompared) ? drift.sectionsNotCompared : []).map((note, i) => <p key={i} role="note">
@@ -158,6 +168,10 @@ function ChangeDetail({entry}) {
     <small>{ReportChanges.describe(basis)}</small>
     {change?.ChangeType === 'AssuranceLost' &&
       <p>The previous assessment verified a pass. The current assessment cannot confirm whether the control still holds.</p>}
+    {change?.ChangeType === 'CheckChanged' &&
+      <p>This check works differently since the baseline was made. The difference can come from the check and not from the tenant.</p>}
+    {change?.ChangeType === 'LeftWindow' &&
+      <p>This check searches a log. The events in the baseline are now older than the period it searches. That does not mean they were dealt with.</p>}
     {basis === 'Rename' && <p>Previous setting · {match.previousSetting}</p>}
     <div className="change-values">
       <div><strong>Baseline {before && '· ' + before}</strong>
@@ -178,7 +192,7 @@ function FindingHistory({model, row}) {
     <ChangeHeading {...{drift,model}}/>
     {drift && !drift.unsupported && <>
       {entry ? <>
-        <h3>{entry.unchanged ? 'Unchanged' : ReportChanges.label(entry.change.ChangeType)}</h3>
+        <h3>{entry.unchanged ? 'Unchanged' : ReportChanges.name(entry.change)}</h3>
         <ChangeDetail entry={entry}/>
       </> : <p>No verified match for this observation. Aggregate trends cannot establish per-check history.</p>}
       {decision && <><h3>Assessor decision changed</h3><ChangeDetail entry={decision}/></>}
@@ -234,7 +248,7 @@ function ChangesPage({model, route, navigate, openFinding}) {
                 <strong>{change.Setting || change.CheckId}</strong>
                 <small>{change.CheckId}{change.Section && ' · ' + change.Section}</small>
               </span>
-              <span className="change-label" data-change={change.ChangeType}>{ReportChanges.label(change.ChangeType)}</span>
+              <span className="change-label" data-change={change.ChangeType}>{ReportChanges.name(change)}</span>
               <span>{[ReportModel.statusLabel(change.PreviousStatus), row && change.CurrentStatus ? ReportModel.resultLabel(row) : ReportModel.statusLabel(change.CurrentStatus)].filter(Boolean).join(' → ') || 'Decision'}</span>
             </summary>
             <ChangeDetail entry={entry}/>

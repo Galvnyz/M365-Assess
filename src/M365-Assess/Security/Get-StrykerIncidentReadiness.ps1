@@ -239,6 +239,8 @@ try {
                 }
             }
 
+            # In a fixed order, so the same accounts give the same value in the next run (#1406).
+            $staleAdmins = @($staleAdmins | Sort-Object)
             $unverified = @($roleErrors) + @($signInErrors)
             if ($staleAdmins.Count -eq 0 -and $unverified.Count -gt 0) {
                 $what = if ($signInErrors.Count -gt 0) { "sign-in activity for $($signInFailed.Count) of $adminsChecked admin(s)" } else { "members of $($roleErrors.Count) admin role(s)" }
@@ -308,6 +310,8 @@ try {
             if (-not $detail.ContainsKey($admin.Id)) { $unreadAdmins += "$($admin.DisplayName) ($($admin.UserPrincipalName))" }
             elseif ($detail[$admin.Id].OnPremisesSyncEnabled) { $syncedAdmins += "$($admin.DisplayName) ($($admin.UserPrincipalName))" }
         }
+        $syncedAdmins = @($syncedAdmins | Sort-Object)
+        $unreadAdmins = @($unreadAdmins | Sort-Object)
         if ($unreadAdmins.Count -gt 0) {
             $roleErrors += "sync state not readable for $($unreadAdmins.Count) admin(s): $($unreadAdmins -join '; ')"
         }

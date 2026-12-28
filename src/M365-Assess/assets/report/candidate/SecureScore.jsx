@@ -4,7 +4,7 @@
 const ReportSecureScore = (() => {
   const areas = [
     {id:'Active Directory', icon:'building', from:'Defender for Identity'},
-    {id:'Devices', icon:'browser', from:'Defender for Endpoint'},
+    {id:'Devices', label:'Device', icon:'browser', from:'Defender for Endpoint'},
   ];
   const known = value => typeof value === 'number' && Number.isFinite(value);
   // Floating point noise: 4.999999 of 5 is full.
@@ -49,11 +49,11 @@ function SecureScorePage({model, navigate}) {
       <p className="assess-note">0 points can also mean that an item does not apply to you, and Microsoft updates the score up to a day late. Open an item in the Defender portal before you act on it.</p>
       {model.data.score?.length > 0 && <button className="shell-link" onClick={() => navigate('briefing', {brief:'scores'})}>See the total Secure Score <ShellIcon name="forward" size={15}/></button>}
     </div>
-    {areas.map(({id, icon, from, items, open, full}) => <section key={id} aria-label={id}>
+    {areas.map(({id, label = id, icon, from, items, open, full}) => <section key={id} aria-label={id}>
       <h2><ShellIcon name={icon} size={20}/> {id}</h2>
       <p className="assess-note">{full.length} of {items.length} items have full points. Source: {from}.</p>
-      {open.length > 0 && <SecureScoreTable title={id + ' items with points to gain'} rows={open} devices={id === 'Devices'} open/>}
-      {full.length > 0 && <SecureScoreTable title={id + ' items with full points'} rows={full} devices={id === 'Devices'}/>}
+      {open.length > 0 && <SecureScoreTable title={label + ' items with points to gain'} rows={open} devices={id === 'Devices'} open/>}
+      {full.length > 0 && <SecureScoreTable title={label + ' items with full points'} rows={full} devices={id === 'Devices'}/>}
     </section>)}
   </section>;
 }

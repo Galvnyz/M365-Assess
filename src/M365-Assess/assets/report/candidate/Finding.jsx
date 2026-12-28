@@ -69,7 +69,8 @@ function FindingGuidance({text}) {
   })}</div>;
 }
 
-function FindingOverview({row, selectTab, plan, navigate, model}) {
+function FindingOverview({row, selectTab, plan, navigate, model, openFinding}) {
+  const first = row.fixFirst && model.findings.find(item => ptBaseId(item.checkId) === row.fixFirst.checkId);
   const {grants, observed, expected, list} = ReportEvidence.details(row);
   const refs = ReportFinding.references(row);
   const note = row.decision;
@@ -117,7 +118,9 @@ function FindingOverview({row, selectTab, plan, navigate, model}) {
     {needsAction && impact && <section><h3>{riskLabel === 'Risk' ? 'Why it matters' : riskLabel}</h3>
       <p>{ReportEvidence.text(impact)}</p></section>}
     {needsAction && row.remediation && <section><h3>{row.status === 'Review' ? 'What to verify' : 'Recommended steps'}</h3>
-      <FindingGuidance text={row.remediation}/></section>}
+      <FindingGuidance text={row.remediation}/>
+      {first && <button className="shell-link" onClick={() => openFinding(first.instanceId,'finding')}>
+        Open the fix that comes first: {first.setting} →</button>}</section>}
     {/^CA-/.test(row.checkId) && reportSections(model).pages['conditional-access'] && <button className="shell-link" onClick={() => navigate('conditional-access')}>
       Review Conditional Access coverage and overlaps →</button>}
     {/^INTUNE-BASELINE-/.test(row.checkId) && !model.data.redacted && reportSections(model).pages.compliance && <button className="shell-link" onClick={() =>

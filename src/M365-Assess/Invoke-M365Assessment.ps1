@@ -2293,6 +2293,7 @@ if ($CompareBaseline) {
         $driftReport = @(Compare-AssessmentBaseline @comparisonOptions `
             -AssessmentFolder $assessmentFolder `
             -BaselineFolder $baselineFolder `
+            -AssessmentVersion $script:AssessmentVersion `
             -RegistryVersion (Get-RegistryVersion -ProjectRoot $projectRoot))
         $reviewPrevious = $baselineFolder
         $driftBaselineLabel = $CompareBaseline
@@ -2357,6 +2358,7 @@ if ($AutoBaseline) {
         $driftReport = @(Compare-AssessmentBaseline @comparisonOptions `
             -AssessmentFolder $assessmentFolder `
             -BaselineFolder $prevAuto.FullName `
+            -AssessmentVersion $script:AssessmentVersion `
             -RegistryVersion (Get-RegistryVersion -ProjectRoot $projectRoot))
         # Strip either suffix off the label for display
         $driftBaselineLabel = $prevAuto.Name -replace "_${suffixPattern}$", ''

@@ -79,6 +79,7 @@ $projectRoot = Split-Path -Parent (Split-Path -Parent $PSCommandPath)
 . (Join-Path -Path $PSScriptRoot -ChildPath 'ConvertTo-SafeCellValue.ps1')
 . (Join-Path -Path $PSScriptRoot -ChildPath 'Import-ControlRegistry.ps1')
 . (Join-Path -Path $PSScriptRoot -ChildPath 'Get-RemediationLane.ps1')
+. (Join-Path -Path $PSScriptRoot -ChildPath 'Get-RemediationOrder.ps1')
 $controlsPath = Join-Path -Path $projectRoot -ChildPath 'controls'
 $controlRegistry = Import-ControlRegistry -ControlsPath $controlsPath
 
@@ -127,6 +128,7 @@ $assessmentDecisions = Import-AssessmentFolderDecisions -AssessmentFolder $Asses
 # Scan CSVs and build findings with dynamic framework columns
 # ------------------------------------------------------------------
 $findings = [System.Collections.Generic.List[PSCustomObject]]::new()
+$observed = [System.Collections.Generic.List[object]]::new()
 # D1 #785 -- parallel collection of structured evidence per finding. Populated only
 # for rows where at least one evidence field is non-empty; surfaced on Sheet 5.
 $evidenceRows = [System.Collections.Generic.List[PSCustomObject]]::new()
@@ -152,6 +154,8 @@ foreach ($c in $summary) {
 
     foreach ($row in $data) {
         if (-not $row.CheckId -or $row.CheckId -eq '') { continue }
+
+        $observed.Add(($row | Select-Object CheckId, Setting, Status))
 
         # Compromise indicators are hunt results, not posture checks. Keep them
         # out of the matrix and every pass rate; they get their own sheet.
@@ -310,6 +314,17 @@ if ($findings.Count -eq 0) {
         Write-Warning 'No CheckId-mapped findings found; XLSX contains collector status and assessor records.'
     }
     return
+}
+
+# #1467: a fix that is unsafe before another one says so, and never comes before it.
+$fixOrder = Get-RemediationOrder -Row $observed.ToArray()
+foreach ($finding in $findings) {
+    $first = $fixOrder[($finding.CheckId -replace '\.\d+$', '')]
+    if (-not $first -or $finding.Status -notin 'Fail', 'Warning', 'Review') { continue }
+    $finding.Remediation = Add-RemediationOrderNote -Remediation $finding.Remediation -First $first
+    foreach ($row in @($findings | Where-Object { ($_.CheckId -replace '\.\d+$', '') -eq $first.CheckId -and $_.Status -in 'Fail', 'Warning', 'Review' })) {
+        $finding.Horizon = Get-OrderedLane -Lane $finding.Horizon -FirstLane $row.Horizon
+    }
 }
 
 Add-AssessmentDecisions -Findings $findings -Document $assessmentDecisions
@@ -696,7 +711,11 @@ if ($verificationRows.Count -gt 0) {
 # ------------------------------------------------------------------
 $severityOrder = @{ 'critical' = 0; 'high' = 1; 'medium' = 2; 'low' = 3; 'info' = 4; 'none' = 5 }
 $horizonOrder  = @{ 'now' = 0; 'soon' = 1; 'later' = 2 }
+$severityRank = { param($severity) if ($severityOrder.ContainsKey("$severity".ToLower())) { $severityOrder["$severity".ToLower()] } else { 99 } }
 $roadmapRows = $sortedFindings | Where-Object { $_.Actionable -and $_.Horizon } | ForEach-Object {
+    $first = $fixOrder[($_.CheckId -replace '\.\d+$', '')]
+    $firstRow = if ($first) { $sortedFindings | Where-Object { ($_.CheckId -replace '\.\d+$', '') -eq $first.CheckId } | Select-Object -First 1 }
+    $rank = & $severityRank $_.RiskSeverity
     [PSCustomObject]@{
         Sequence      = switch ($_.Horizon) { 'now' { 'Now' } 'soon' { 'Next' } 'later' { 'Later' } default { $_.Horizon } }
         CheckId       = $_.CheckId
@@ -706,9 +725,10 @@ $roadmapRows = $sortedFindings | Where-Object { $_.Actionable -and $_.Horizon } 
         Status        = $_.Status
         Remediation   = $_.Remediation
         _hOrder       = $horizonOrder[$_.Horizon]
-        _sOrder       = if ($severityOrder.ContainsKey(($_.RiskSeverity).ToLower())) { $severityOrder[($_.RiskSeverity).ToLower()] } else { 99 }
+        _sOrder       = if ($firstRow) { [math]::Max($rank, (& $severityRank $firstRow.RiskSeverity)) } else { $rank }
+        _waits        = [bool]$firstRow
     }
-} | Sort-Object -Property _hOrder, _sOrder, CheckId | Select-Object Sequence, CheckId, Setting, Severity, Effort, Status, Remediation
+} | Sort-Object -Property _hOrder, _sOrder, _waits, CheckId | Select-Object Sequence, CheckId, Setting, Severity, Effort, Status, Remediation
 
 if ($roadmapRows -and @($roadmapRows).Count -gt 0) {
     $roadmapParams = @{
@@ -737,6 +757,7 @@ if ($DriftReport -and $DriftReport.Count -gt 0) {
             CurrentStatus  = $_.CurrentStatus
             PreviousValue  = $_.PreviousValue
             CurrentValue   = $_.CurrentValue
+            Note           = $_.Note
         }
     }
     $driftParams = @{

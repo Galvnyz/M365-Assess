@@ -218,6 +218,12 @@ Invoke-M365Assessment -TenantId 'contoso.onmicrosoft.com' -AutoBaseline
 Invoke-M365Assessment -TenantId 'contoso.onmicrosoft.com' -ListBaselines
 ```
 
+**Changes** and the **Drift** sheet leave out differences that say nothing about the tenant, or say what they are:
+
+- **Checked differently since vX.Y.Z**: the baseline comes from an older version of M365 Assess, and the check works differently now. It does not count as Regressed or Improved.
+- **No longer in the log window**: a check that searches a log no longer finds an event, because the event is older than the period it searches. That does not mean anyone dealt with it.
+- A day count such as "540 days ago" that only moved on gives no entry.
+
 To run on a schedule and fail a pipeline on findings or regressions, see
 [CI/CD and continuous compliance](CICD.md) (`-FailOn`, `-AlertWebhook`, pipeline templates).
 

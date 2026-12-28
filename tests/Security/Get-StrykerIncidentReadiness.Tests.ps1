@@ -597,3 +597,42 @@ Describe 'Critical exposure checks read the account, not the role member list (#
 
     AfterAll { Remove-Item Function:\Update-CheckProgress -ErrorAction SilentlyContinue }
 }
+
+Describe 'Critical exposure checks name accounts in a fixed order (#1406)' {
+    BeforeAll {
+        . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
+        function Get-MgContext { return @{ TenantId = 'test-tenant-id'; AuthType = 'Delegated' } }
+        function global:Update-CheckProgress { param($CheckId, $Setting, $Status) }
+        function Get-MgDirectoryRole { param($Filter) }
+        function Get-MgDirectoryRoleMemberAsUser { param($DirectoryRoleId, [switch]$All) }
+        function Get-MgServicePrincipal { param($Filter, [switch]$All) }
+        function Invoke-MgGraphRequest { param($Method, $Uri, $Body, $ErrorAction) }
+        Mock Import-Module { }
+        Mock Get-MgServicePrincipal { @() }
+        Mock Get-MgDirectoryRole {
+            param($Filter)
+            if ($Filter -like '*62e90394*') { @([PSCustomObject]@{ Id = 'ga-role-id'; DisplayName = 'Global Administrator' }) }
+        }
+        # Random IDs, because the accounts are kept in a hashtable by ID.
+        Mock Get-MgDirectoryRoleMemberAsUser {
+            foreach ($name in 'eve', 'dan', 'cat', 'ben', 'ana') { [PSCustomObject]@{ Id = "id-$name"; DisplayName = $name; UserPrincipalName = "$name@contoso.com" } }
+        }
+        Mock Invoke-MgGraphRequest {
+            param($Method, $Uri)
+            if ($Uri -like '*/v1.0/users?*') {
+                return @{ value = @(foreach ($name in 'cat', 'eve', 'ana', 'dan', 'ben') {
+                            @{ id = "id-$name"; displayName = $name; onPremisesSyncEnabled = $true; assignedLicenses = @(); signInActivity = @{ lastSignInDateTime = '2025-01-01T00:00:00Z' } }
+                        }) }
+            }
+            @{ value = @() }
+        }
+        . "$PSScriptRoot/../../src/M365-Assess/Security/Get-StrykerIncidentReadiness.ps1"
+    }
+
+    It 'sorts <Id>' -ForEach @(@{ Id = 'ENTRA-SYNCADMIN-001' }, @{ Id = 'ENTRA-STALEADMIN-001' }) {
+        $value = @($settings | Where-Object { $_.CheckId -like "$Id*" })[0].CurrentValue
+        @([regex]::Matches($value, '(\w+)@contoso') | ForEach-Object { $_.Groups[1].Value }) | Should -Be @('ana', 'ben', 'cat', 'dan', 'eve')
+    }
+
+    AfterAll { Remove-Item Function:\Update-CheckProgress -ErrorAction SilentlyContinue }
+}

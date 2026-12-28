@@ -1,0 +1,10 @@
+{
+  "$comment": "Fixes that are unsafe before another fix is done (#1467). While 'first' does not pass, the fix of 'second' opens with a warning and never comes before it in the roadmap. Read by Common/Get-RemediationOrder.ps1. 'reason' says what goes wrong in the other order.",
+  "pairs": [
+    {
+      "first": "CA-MFA-ALL-001",
+      "second": "ENTRA-PERUSER-001",
+      "reason": "Per-user MFA can be the only MFA that protects these accounts until a Conditional Access policy requires MFA for all users."
+    }
+  ]
+}

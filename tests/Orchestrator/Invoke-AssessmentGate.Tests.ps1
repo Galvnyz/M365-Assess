@@ -84,6 +84,13 @@ Describe 'Get-AssessmentGateResult (#954)' {
             ($r.notes -join ' ') | Should -Match 'No previous baseline'
         }
 
+        It 'does not fail on a check that works differently, and names it (#1459)' {
+            $changed = [pscustomobject]@{ CheckId = 'CA-PHISHRES-001.1'; Setting = 'x'; Section = 'Identity'; ChangeType = 'CheckChanged'; PreviousStatus = 'Pass'; CurrentStatus = 'Fail' }
+            $r = Get-AssessmentGateResult -AssessmentFolder $script:folder -FailOn 'Regression' -DriftReport @($changed) -DriftEvaluated $true
+            $r.exitCode | Should -Be 0
+            ($r.notes -join ' ') | Should -Match '1 check\(s\) passed.*work differently.*CA-PHISHRES-001'
+        }
+
         It 'reports findings (2) ahead of regressions (3) when both fail' {
             $r = Get-AssessmentGateResult -AssessmentFolder $script:folder -FailOn 'Critical', 'Regression' -DriftReport $script:drift -DriftEvaluated $true
             $r.exitCode | Should -Be 2

@@ -1282,7 +1282,7 @@ if ($syncServiceAccounts.Count) {
 # ENTRA-BREAKGLASS-002 -- emergency access sign-in monitoring. Sentinel and Azure
 # Monitor alert rules are not visible to Graph, so this is always Review; it names
 # the accounts and their last sign-in so the reviewer knows what to look for.
-$gaHolders = @($privRoleUsers.Values | Where-Object { $_.Roles -contains 'Global Administrator' } | ForEach-Object { $_.User })
+$gaHolders = @($privRoleUsers.Values | Where-Object { $_.Roles -contains 'Global Administrator' } | ForEach-Object { $_.User } | Sort-Object { [string]$_['userPrincipalName'] })
 $breakGlass = @(Get-BreakGlassAccounts -Users $gaHolders)
 if ($breakGlass.Count -eq 0 -and $caExcludedUserIds.Count -gt 0) {
     # Same rule as ENTRA-BREAKGLASS-001: one exclusion is not enough (#1315)

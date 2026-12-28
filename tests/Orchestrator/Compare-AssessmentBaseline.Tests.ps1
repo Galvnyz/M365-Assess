@@ -435,3 +435,109 @@ Describe 'Compare-AssessmentBaseline' {
         }
     }
 }
+
+Describe 'Changes that come from the tool or the calendar (#1459, #1460)' {
+    BeforeAll {
+        . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/Compare-AssessmentBaseline.ps1"
+        function New-Row {
+            param([string]$CheckId, [string]$Status, [string]$Value = 'x', [string]$Setting = 'Setting')
+            [PSCustomObject]@{ CheckId = $CheckId; Setting = $Setting; Status = $Status; CurrentValue = $Value; Category = 'C' }
+        }
+        $script:update = @{ PreviousVersion = '3.3.1'; CurrentVersion = '3.4.0' }
+    }
+
+    Context 'the check works differently since the baseline' {
+        It 'does not count <From> to <To> as a change in the tenant' -ForEach @(
+            @{ From = 'Pass'; To = 'Fail' }, @{ From = 'Fail'; To = 'Pass' }, @{ From = 'Pass'; To = 'Unknown' }, @{ From = 'Fail'; To = 'Warning' }
+        ) {
+            $drift = @(Get-AssessmentDrift -Previous (New-Row 'CA-PHISHRES-001.1' $From) -Current (New-Row 'CA-PHISHRES-001.1' $To) @update)
+            $drift.Count | Should -Be 1
+            $drift[0].ChangeType | Should -Be 'CheckChanged'
+            $drift[0].Note | Should -Be 'Checked differently since v3.4.0'
+        }
+
+        It 'marks a row that came or went with the new rule' {
+            $drift = @(Get-AssessmentDrift -Previous (New-Row 'ENTRA-HYBRID-002.1' 'Pass' -Setting 'Old') -Current (New-Row 'ENTRA-HYBRID-002.1' 'Pass' -Setting 'A'), (New-Row 'ENTRA-HYBRID-002.2' 'Fail' -Setting 'B') @update)
+            @($drift.ChangeType | Select-Object -Unique) | Should -Be 'CheckChanged'
+        }
+
+        It 'still reports a regression in a check that did not change' {
+            $drift = @(Get-AssessmentDrift -Previous (New-Row 'EXO-AUTH-001.1' 'Pass') -Current (New-Row 'EXO-AUTH-001.1' 'Fail') @update)
+            $drift[0].ChangeType | Should -Be 'Regressed'
+            $drift[0].Note | Should -BeNullOrEmpty
+        }
+
+        It 'reports the regression with <Name>' -ForEach @(
+            @{ Name = 'the same version on both sides'; Versions = @{ PreviousVersion = '3.4.0'; CurrentVersion = '3.4.0' } }
+            @{ Name = 'a baseline newer than the change'; Versions = @{ PreviousVersion = '3.4.0'; CurrentVersion = '3.5.0' } }
+            @{ Name = 'a run older than the change'; Versions = @{ PreviousVersion = '3.3.0'; CurrentVersion = '3.3.1' } }
+            @{ Name = 'a baseline without a version'; Versions = @{ PreviousVersion = ''; CurrentVersion = '3.4.0' } }
+        ) {
+            $drift = @(Get-AssessmentDrift -Previous (New-Row 'CA-PHISHRES-001.1' 'Pass') -Current (New-Row 'CA-PHISHRES-001.1' 'Fail') @Versions)
+            $drift[0].ChangeType | Should -Be 'Regressed'
+        }
+
+        It 'reads the versions from the baseline and the run' {
+            $baseline = Join-Path $TestDrive 'old'; $current = Join-Path $TestDrive 'new'
+            $null = New-Item -Path $baseline, $current -ItemType Directory
+            @{ SavedAt = '2026-12-01T00:00:00Z'; AssessmentVersion = '3.3.1' } | ConvertTo-Json | Set-Content -Path (Join-Path $baseline 'manifest.json')
+            ConvertTo-Json -InputObject @(New-Row 'CA-PHISHRES-001.1' 'Pass') | Set-Content -Path (Join-Path $baseline '07c-CA.json')
+            New-Row 'CA-PHISHRES-001.1' 'Fail' | Export-Csv -Path (Join-Path $current '07c-CA.csv')
+            $context = @{}
+            $drift = @(Compare-AssessmentBaseline -AssessmentFolder $current -BaselineFolder $baseline -AssessmentVersion '3.4.0' -ComparisonContext $context)
+            $drift[0].ChangeType | Should -Be 'CheckChanged'
+            $context.previousVersion | Should -Be '3.3.1'
+            $context.currentVersion | Should -Be '3.4.0'
+        }
+    }
+
+    Context 'only the calendar moved' {
+        It 'gives no entry for <Name>' -ForEach @(
+            @{ Name = 'a new day count'; Id = 'ENTRA-ADMIN-009.1'; Before = 'Ana (last sign-in 540 days ago)'; After = 'Ana (last sign-in 545 days ago)' }
+            @{ Name = 'a new Secure Score'; Id = 'DEFENDER-SECUREMON-001.1'; Before = 'Score: 50/100 (50%), Last updated: 2026-12-01 (0 days ago)'; After = 'Score: 52/100 (52%), Last updated: 2026-12-06 (1 days ago)' }
+        ) {
+            $context = @{}
+            $drift = @(Get-AssessmentDrift -Previous (New-Row $Id 'Fail' $Before) -Current (New-Row $Id 'Fail' $After) -ComparisonContext $context)
+            $drift.Count | Should -Be 0
+            $context.matches[0].changeIndex | Should -BeNullOrEmpty
+        }
+
+        It 'still reports another account next to the day count' {
+            $drift = @(Get-AssessmentDrift -Previous (New-Row 'ENTRA-ADMIN-009.1' 'Fail' 'Ana (540 days ago)') -Current (New-Row 'ENTRA-ADMIN-009.1' 'Fail' 'Ben (545 days ago)'))
+            $drift[0].ChangeType | Should -Be 'Modified'
+        }
+
+        It 'does not call an event that left the log an improvement' {
+            $drift = @(Get-AssessmentDrift -Previous (New-Row 'IOC-ROLEADD-001.1' 'Warning' '2 events') -Current (New-Row 'IOC-ROLEADD-001.1' 'Pass' 'None'))
+            $drift[0].ChangeType | Should -Be 'LeftWindow'
+            $drift[0].Note | Should -Be 'No longer in the log window'
+        }
+
+        It 'keeps Improved for a finding that someone can fix' {
+            $drift = @(Get-AssessmentDrift -Previous (New-Row 'IOC-TRANSPORT-001.1' 'Warning') -Current (New-Row 'IOC-TRANSPORT-001.1' 'Pass'))
+            $drift[0].ChangeType | Should -Be 'Improved'
+        }
+    }
+
+    Context 'controls/comparison-rules.json' {
+        BeforeAll {
+            $controls = "$PSScriptRoot/../../src/M365-Assess/controls"
+            $script:rules = Get-ComparisonRule
+            $script:known = @((Get-Content "$controls/registry.json" -Raw | ConvertFrom-Json).checks.checkId) +
+                @((Get-Content "$controls/setting-renames.json" -Raw | ConvertFrom-Json).renames.from.checkId)
+        }
+
+        It 'names only checks that exist, or that a rename moved' {
+            @(@($rules.ChangedChecks.checkIds) + @($rules.LogWindowChecks) | Where-Object { $_ -notin $known }) | Should -BeNullOrEmpty
+        }
+
+        It 'has the checks of #1443 for 3.4.0' {
+            $ids = ($rules.ChangedChecks | Where-Object since -EQ '3.4.0').checkIds
+            foreach ($id in 'ENTRA-ENTAPP-001', 'ENTRA-ENTAPP-018', 'INTUNE-COMPLIANCE-001', 'CA-MFA-ADMIN-001', 'CA-DEVICE-002', 'DNS-DMARC-001') { $ids | Should -Contain $id }
+        }
+
+        It 'has patterns that work' {
+            foreach ($rule in $rules.IgnoredText) { { [regex]::new($rule.pattern) } | Should -Not -Throw }
+        }
+    }
+}

@@ -296,6 +296,30 @@ const ReportModel = (() => {
       frameworks = new Map();
     const findings = [],
       indicators = [];
+    const instance = (kind, index) => {
+      const ref = links.get(kind + ':' + index);
+      return ref ? ref.sourceId + '-r' + ref.ordinal : 'g' + kind[0] + '-' + (index + 1);
+    };
+    const laneOf = (raw, id) => {
+      const moved = Object.hasOwn(moves, id) ? moves[id] : moves[raw.checkId];
+      return lanes.includes(moved) ? {
+        lane: moved,
+        moved
+      } : {
+        lane: lanes.includes(raw.lane) ? raw.lane : 'later'
+      };
+    };
+    // A fix that is unsafe before another one follows it to a later lane, unless
+    // someone moved the fix itself.
+    const heldLane = (raw, id) => {
+      const own = laneOf(raw, id);
+      if (!raw.fixFirst || own.moved) return own.lane;
+      return list(data.findings).reduce((lane, other, index) => {
+        if (!eligible(other?.status) || String(other.checkId).replace(/\.\d+$/, '') !== raw.fixFirst.checkId) return lane;
+        const first = laneOf(other, instance('findings', index)).lane;
+        return lanes.indexOf(first) > lanes.indexOf(lane) ? first : lane;
+      }, own.lane);
+    };
     for (const kind of ['findings', 'indicators']) {
       for (const [index, raw] of list(data[kind]).entries()) {
         if (!raw || typeof raw !== 'object') {
@@ -306,11 +330,10 @@ const ReportModel = (() => {
         const sourceRef = links.get(kind + ':' + index) || null;
         // Fallback is the occurrence in the original collection, before sorting,
         // filtering or routing. Never use it to correlate different assessments.
-        const instanceId = sourceRef ? sourceRef.sourceId + '-r' + sourceRef.ordinal : 'g' + kind[0] + '-' + (index + 1);
+        const instanceId = instance(kind, index);
         const decision = byScope(scope(raw))[0] || null;
         const actionable = !isIndicator && eligible(raw.status) && decision?.state !== 'Active';
-        const moved = Object.hasOwn(moves, instanceId) ? moves[instanceId] : moves[raw.checkId];
-        const effectiveLane = lanes.includes(moved) ? moved : lanes.includes(raw.lane) ? raw.lane : 'later';
+        const effectiveLane = heldLane(raw, instanceId);
         const row = Object.freeze({
           ...raw,
           raw,
@@ -4206,7 +4229,16 @@ function BriefCritical({
 // Counts and destinations use the same instances. Scope and work choices never
 // remove a measured failure from the observed or readiness denominators.
 const ReportBriefing = (() => {
-  const ranked = rows => [...rows].sort((a, b) => (PT_SEV_RANK[a.severity] ?? 9) - (PT_SEV_RANK[b.severity] ?? 9) || ['Fail', 'Warning', 'Review'].indexOf(a.status) - ['Fail', 'Warning', 'Review'].indexOf(b.status));
+  function ranked(rows) {
+    const list = [...rows].sort((a, b) => (PT_SEV_RANK[a.severity] ?? 9) - (PT_SEV_RANK[b.severity] ?? 9) || ['Fail', 'Warning', 'Review'].indexOf(a.status) - ['Fail', 'Warning', 'Review'].indexOf(b.status));
+    // A fix that is unsafe before another one never comes before it.
+    for (const row of list.filter(item => item.fixFirst)) {
+      const from = list.indexOf(row);
+      const last = list.map(item => ptBaseId(item.checkId)).lastIndexOf(row.fixFirst.checkId);
+      if (last > from) list.splice(last, 0, ...list.splice(from, 1));
+    }
+    return list;
+  }
   function groups(rows) {
     const byCheck = new Map();
     for (const row of ranked(rows)) {
@@ -7399,7 +7431,9 @@ const ReportChanges = (() => {
     New: 'New',
     Removed: 'Removed',
     SchemaNew: 'Added to registry',
-    SchemaRemoved: 'Removed from registry'
+    SchemaRemoved: 'Removed from registry',
+    CheckChanged: 'Checked differently',
+    LeftWindow: 'No longer in the log window'
   };
   const basisLabels = {
     Occurrence: 'Repeated setting · paired by occurrence, identity uncertain',
@@ -7413,6 +7447,8 @@ const ReportChanges = (() => {
   };
   const text = value => typeof value === 'object' && value !== null ? JSON.stringify(value) : String(value ?? '');
   const label = type => Object.hasOwn(labels, type) ? labels[type] : 'Other change';
+  // The note carries the version that changed the check.
+  const name = change => change.Note || label(change.ChangeType);
   const describe = basis => Object.hasOwn(basisLabels, basis) ? basisLabels[basis] : basisLabels.Unverified;
   const scope = (id, setting) => JSON.stringify([String(id).replace(/\.\d+$/, '').toUpperCase(), setting]);
   function only(map, key, value) {
@@ -7495,7 +7531,7 @@ const ReportChanges = (() => {
     const rows = source.all.filter(({
       change,
       match
-    }) => (!route.changeType || change.ChangeType === route.changeType) && (!query || [change.CheckId, change.Setting, change.Section, change.Category, change.PreviousValue, change.CurrentValue, change.PreviousStatus, change.CurrentStatus, match?.previousSetting].some(value => text(value).toLowerCase().includes(query))));
+    }) => (!route.changeType || change.ChangeType === route.changeType) && (!query || [change.CheckId, change.Setting, change.Section, change.Category, change.PreviousValue, change.CurrentValue, change.PreviousStatus, change.CurrentStatus, change.Note, match?.previousSetting].some(value => text(value).toLowerCase().includes(query))));
     return {
       ...source,
       rows
@@ -7508,17 +7544,18 @@ const ReportChanges = (() => {
       const safe = /^[\t\r\n]|^\s*[=+@-]/.test(raw) ? "'" + raw : raw;
       return '"' + safe.replace(/"/g, '""') + '"';
     }
-    return [[...headers, 'Pairing', 'PreviousCheckId', 'PreviousSetting'], ...rows.map(({
+    return [[...headers, 'Pairing', 'PreviousCheckId', 'PreviousSetting', 'Note'], ...rows.map(({
       change,
       basis,
       match
-    }) => [...headers.map(key => change[key]), basis, match?.previousCheckId, match?.previousSetting])].map(fields => fields.map(quote).join(',')).join('\r\n');
+    }) => [...headers.map(key => change[key]), basis, match?.previousCheckId, match?.previousSetting, change.Note])].map(fields => fields.map(quote).join(',')).join('\r\n');
   }
   return {
     index,
     select,
     text,
     label,
+    name,
     describe,
     csv
   };
@@ -7563,9 +7600,13 @@ function ChangeHeading({
   if (drift.unsupported || !Array.isArray(drift.changes)) return /*#__PURE__*/React.createElement("p", {
     role: "status"
   }, drift.unsupported === 'TenantMismatch' ? 'The baseline belongs to another tenant. Comparison was skipped.' : 'This baseline cannot be compared. No history is available.');
+  const differently = drift.changes.filter(change => change.ChangeType === 'CheckChanged').length;
+  const updated = drift.previousVersion && drift.currentVersion && drift.previousVersion !== drift.currentVersion;
   return /*#__PURE__*/React.createElement("div", {
     className: "change-heading"
-  }, /*#__PURE__*/React.createElement("strong", null, drift.mode === 'automatic' ? 'Automatic baseline' : 'Baseline', " · ", drift.label || 'Label unavailable'), /*#__PURE__*/React.createElement("span", null, drift.timestamp || 'Baseline date unavailable'), (drift.previousRegistryVersion || drift.currentRegistryVersion) && /*#__PURE__*/React.createElement("span", null, "Registry ", drift.previousRegistryVersion || 'unknown', " → ", drift.currentRegistryVersion || 'unknown'), (Array.isArray(drift.sectionsNotCompared) ? drift.sectionsNotCompared : []).map((note, i) => /*#__PURE__*/React.createElement("p", {
+  }, /*#__PURE__*/React.createElement("strong", null, drift.mode === 'automatic' ? 'Automatic baseline' : 'Baseline', " · ", drift.label || 'Label unavailable'), /*#__PURE__*/React.createElement("span", null, drift.timestamp || 'Baseline date unavailable'), updated && /*#__PURE__*/React.createElement("p", {
+    role: "note"
+  }, "This run used version ", drift.currentVersion, " of the assessment tool, the baseline version ", drift.previousVersion, ".", differently === 1 && ' 1 entry comes from a check that works differently now, so it may not be a change in the tenant.', differently > 1 && ' ' + differently + ' entries come from checks that work differently now, so they may not be changes in the tenant.'), (drift.previousRegistryVersion || drift.currentRegistryVersion) && /*#__PURE__*/React.createElement("span", null, "Registry ", drift.previousRegistryVersion || 'unknown', " → ", drift.currentRegistryVersion || 'unknown'), (Array.isArray(drift.sectionsNotCompared) ? drift.sectionsNotCompared : []).map((note, i) => /*#__PURE__*/React.createElement("p", {
     key: i,
     role: "note"
   }, note?.ranIn === 'baseline' ? (note.section || 'A section') + ' was not run this time; ' : (note?.section || 'A section') + ' was not in the baseline; ', Number(note?.checks) || 0, " ", Number(note?.checks) === 1 ? 'check' : 'checks', " not compared.")), drift.incomplete && /*#__PURE__*/React.createElement("p", {
@@ -7590,7 +7631,7 @@ function ChangeDetail({
   const after = row && recorded ? ReportModel.resultLabel(row) : ReportModel.statusLabel(recorded);
   return /*#__PURE__*/React.createElement("div", {
     className: "change-detail"
-  }, /*#__PURE__*/React.createElement("small", null, ReportChanges.describe(basis)), change?.ChangeType === 'AssuranceLost' && /*#__PURE__*/React.createElement("p", null, "The previous assessment verified a pass. The current assessment cannot confirm whether the control still holds."), basis === 'Rename' && /*#__PURE__*/React.createElement("p", null, "Previous setting · ", match.previousSetting), /*#__PURE__*/React.createElement("div", {
+  }, /*#__PURE__*/React.createElement("small", null, ReportChanges.describe(basis)), change?.ChangeType === 'AssuranceLost' && /*#__PURE__*/React.createElement("p", null, "The previous assessment verified a pass. The current assessment cannot confirm whether the control still holds."), change?.ChangeType === 'CheckChanged' && /*#__PURE__*/React.createElement("p", null, "This check works differently since the baseline was made. The difference can come from the check and not from the tenant."), change?.ChangeType === 'LeftWindow' && /*#__PURE__*/React.createElement("p", null, "This check searches a log. The events in the baseline are now older than the period it searches. That does not mean they were dealt with."), basis === 'Rename' && /*#__PURE__*/React.createElement("p", null, "Previous setting · ", match.previousSetting), /*#__PURE__*/React.createElement("div", {
     className: "change-values"
   }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("strong", null, "Baseline ", before && '· ' + before), /*#__PURE__*/React.createElement("div", null, ['New', 'SchemaNew'].includes(change?.ChangeType) ? 'No matching record' : value(previous))), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("strong", null, "Current ", after && '· ' + after), /*#__PURE__*/React.createElement("div", null, basis === 'PriorOnly' ? 'No matching record' : value(current)))));
 }
@@ -7610,7 +7651,7 @@ function FindingHistory({
   }, /*#__PURE__*/React.createElement(ChangeHeading, {
     drift,
     model
-  }), drift && !drift.unsupported && /*#__PURE__*/React.createElement(React.Fragment, null, entry ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("h3", null, entry.unchanged ? 'Unchanged' : ReportChanges.label(entry.change.ChangeType)), /*#__PURE__*/React.createElement(ChangeDetail, {
+  }), drift && !drift.unsupported && /*#__PURE__*/React.createElement(React.Fragment, null, entry ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("h3", null, entry.unchanged ? 'Unchanged' : ReportChanges.name(entry.change)), /*#__PURE__*/React.createElement(ChangeDetail, {
     entry: entry
   })) : /*#__PURE__*/React.createElement("p", null, "No verified match for this observation. Aggregate trends cannot establish per-check history."), decision && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("h3", null, "Assessor decision changed"), /*#__PURE__*/React.createElement(ChangeDetail, {
     entry: decision
@@ -7719,7 +7760,7 @@ function ChangesPage({
     }, /*#__PURE__*/React.createElement("strong", null, change.Setting || change.CheckId), /*#__PURE__*/React.createElement("small", null, change.CheckId, change.Section && ' · ' + change.Section)), /*#__PURE__*/React.createElement("span", {
       className: "change-label",
       "data-change": change.ChangeType
-    }, ReportChanges.label(change.ChangeType)), /*#__PURE__*/React.createElement("span", null, [ReportModel.statusLabel(change.PreviousStatus), row && change.CurrentStatus ? ReportModel.resultLabel(row) : ReportModel.statusLabel(change.CurrentStatus)].filter(Boolean).join(' → ') || 'Decision')), /*#__PURE__*/React.createElement(ChangeDetail, {
+    }, ReportChanges.name(change)), /*#__PURE__*/React.createElement("span", null, [ReportModel.statusLabel(change.PreviousStatus), row && change.CurrentStatus ? ReportModel.resultLabel(row) : ReportModel.statusLabel(change.CurrentStatus)].filter(Boolean).join(' → ') || 'Decision')), /*#__PURE__*/React.createElement(ChangeDetail, {
       entry: entry
     }), row && /*#__PURE__*/React.createElement("button", {
       className: "shell-link",
@@ -12745,8 +12786,10 @@ function FindingOverview({
   selectTab,
   plan,
   navigate,
-  model
+  model,
+  openFinding
 }) {
+  const first = row.fixFirst && model.findings.find(item => ptBaseId(item.checkId) === row.fixFirst.checkId);
   const {
     grants,
     observed,
@@ -12800,7 +12843,10 @@ function FindingOverview({
     onClick: () => selectTab('evidence')
   }, grants ? 'Compare permissions' : 'Show list', " →"), needsAction && impact && /*#__PURE__*/React.createElement("section", null, /*#__PURE__*/React.createElement("h3", null, riskLabel === 'Risk' ? 'Why it matters' : riskLabel), /*#__PURE__*/React.createElement("p", null, ReportEvidence.text(impact))), needsAction && row.remediation && /*#__PURE__*/React.createElement("section", null, /*#__PURE__*/React.createElement("h3", null, row.status === 'Review' ? 'What to verify' : 'Recommended steps'), /*#__PURE__*/React.createElement(FindingGuidance, {
     text: row.remediation
-  })), /^CA-/.test(row.checkId) && reportSections(model).pages['conditional-access'] && /*#__PURE__*/React.createElement("button", {
+  }), first && /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => openFinding(first.instanceId, 'finding')
+  }, "Open the fix that comes first: ", first.setting, " →")), /^CA-/.test(row.checkId) && reportSections(model).pages['conditional-access'] && /*#__PURE__*/React.createElement("button", {
     className: "shell-link",
     onClick: () => navigate('conditional-access')
   }, "Review Conditional Access coverage and overlaps →"), /^INTUNE-BASELINE-/.test(row.checkId) && !model.data.redacted && reportSections(model).pages.compliance && /*#__PURE__*/React.createElement("button", {
@@ -16962,6 +17008,7 @@ const ReportSecureScore = (() => {
     from: 'Defender for Identity'
   }, {
     id: 'Devices',
+    label: 'Device',
     icon: 'browser',
     from: 'Defender for Endpoint'
   }];
@@ -17057,6 +17104,7 @@ function SecureScorePage({
     size: 15
   }))), areas.map(({
     id,
+    label = id,
     icon,
     from,
     items,
@@ -17071,12 +17119,12 @@ function SecureScorePage({
   }), " ", id), /*#__PURE__*/React.createElement("p", {
     className: "assess-note"
   }, full.length, " of ", items.length, " items have full points. Source: ", from, "."), open.length > 0 && /*#__PURE__*/React.createElement(SecureScoreTable, {
-    title: id + ' items with points to gain',
+    title: label + ' items with points to gain',
     rows: open,
     devices: id === 'Devices',
     open: true
   }), full.length > 0 && /*#__PURE__*/React.createElement(SecureScoreTable, {
-    title: id + ' items with full points',
+    title: label + ' items with full points',
     rows: full,
     devices: id === 'Devices'
   }))));

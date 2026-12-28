@@ -72,6 +72,8 @@
             "mode": { "type": "string" },
             "previousRegistryVersion": { "type": ["string", "null"] },
             "currentRegistryVersion": { "type": ["string", "null"] },
+            "previousVersion": { "type": ["string", "null"] },
+            "currentVersion": { "type": ["string", "null"] },
             "incomplete": { "type": "boolean" },
             "unsupported": { "type": ["string", "null"] },
             "changes": {
@@ -81,7 +83,8 @@
                 "required": ["CheckId", "ChangeType"],
                 "properties": {
                   "CheckId": { "type": "string" },
-                  "ChangeType": { "type": "string" }
+                  "ChangeType": { "type": "string" },
+                  "Note": { "type": ["string", "null"] }
                 }
               }
             },
@@ -181,6 +184,11 @@
             "items": {
               "type": "string"
             }
+          },
+          "fixFirst": {
+            "description": "The fix that has to come before this one, while that check does not pass.",
+            "type": ["object", "null"],
+            "required": ["checkId", "setting", "reason"]
           },
           "fwMeta": {
             "type": "object",

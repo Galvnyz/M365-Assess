@@ -2,6 +2,7 @@
 # Pester tests alike) don't have to know about it. Idempotent — re-sourcing the
 # function on each load is harmless.
 . (Join-Path -Path $PSScriptRoot -ChildPath 'Get-RemediationLane.ps1')
+. (Join-Path -Path $PSScriptRoot -ChildPath 'Get-RemediationOrder.ps1')
 
 function Get-CheckDomain {
     <#
@@ -168,6 +169,8 @@ function Build-ReportDataJson {
 
     $recordLinks = [System.Collections.Generic.List[object]]::new()
 
+    $fixOrder = Get-RemediationOrder -Row $AllFindings
+
     foreach ($f in $AllFindings) {
         $baseCheckId = $f.CheckId -replace '\.\d+$', ''
         $regEntry    = if ($RegistryData.ContainsKey($baseCheckId)) { $RegistryData[$baseCheckId] } else { $null }
@@ -258,6 +261,8 @@ function Build-ReportDataJson {
         $lane = Get-RemediationLane -Status $f.Status -Severity $severity -Effort $effort
 
         $isIndicator = ($baseCheckId -like 'IOC-*') -or [bool]($regEntry -and $regEntry.collector -eq 'CompromiseHunt')
+        # #1467: a fix that is unsafe before another one says so first.
+        $fixFirst = if ($f.Status -in 'Fail', 'Warning', 'Review') { $fixOrder[$baseCheckId] }
         # Plain assignment, not an if-expression: an empty List sent through the
         # pipeline is enumerated to $null.
         $targetList = $findings
@@ -274,7 +279,7 @@ function Build-ReportDataJson {
                 setting  = $record.setting
             })
         }
-        $targetList.Add([PSCustomObject]@{
+        $reportRow = [PSCustomObject]@{
             checkId      = $f.CheckId
             status       = $f.Status
             decision     = $f.Decision
@@ -291,7 +296,7 @@ function Build-ReportDataJson {
             setting      = $f.Setting
             current      = $f.CurrentValue
             recommended  = $recommended
-            remediation  = $f.Remediation
+            remediation  = Add-RemediationOrderNote -Remediation $f.Remediation -First $fixFirst
             effort       = $effort
             lane         = $lane
             frameworks   = @($frameworks | Where-Object { $null -ne $_ })
@@ -302,7 +307,16 @@ function Build-ReportDataJson {
             impact       = $impact
             rationale    = $rationale
             evidence     = $evidence
-        })
+        }
+        if ($fixFirst) {
+            $reportRow | Add-Member -NotePropertyName fixFirst -NotePropertyValue ([ordered]@{ checkId = $fixFirst.CheckId; setting = $fixFirst.Setting; reason = $fixFirst.Reason })
+        }
+        $targetList.Add($reportRow)
+    }
+    foreach ($waiting in @($findings | Where-Object { $_.fixFirst })) {
+        foreach ($first in @($findings | Where-Object { $_.actionable -and ($_.checkId -replace '\.\d+$', '') -eq $waiting.fixFirst.checkId })) {
+            $waiting.lane = Get-OrderedLane -Lane $waiting.lane -FirstLane $first.lane
+        }
     }
 
     # ------------------------------------------------------------------

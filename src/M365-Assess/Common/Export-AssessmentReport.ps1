@@ -335,12 +335,14 @@ try {
                 mode = if ($DriftContext.mode) { $DriftContext.mode } else { 'provided' }
                 previousRegistryVersion = $DriftContext.previousRegistryVersion
                 currentRegistryVersion = $DriftContext.currentRegistryVersion
+                previousVersion = $DriftContext.previousVersion
+                currentVersion = $DriftContext.currentVersion
                 incomplete = [bool]($DriftContext.incomplete -or $collectionState.state -eq 'Incomplete')
                 unsupported = $DriftContext.unsupported
                 sectionsNotCompared = @($DriftContext.sectionsNotCompared | Where-Object { $null -ne $_ })
                 matches = @($DriftContext.matches | Where-Object { $null -ne $_ })
                 changes = @($DriftReport | Select-Object CheckId, Setting, Section, Category, ChangeType,
-                    PreviousStatus, CurrentStatus, PreviousValue, CurrentValue)
+                    PreviousStatus, CurrentStatus, PreviousValue, CurrentValue, Note)
             }
         }
     }

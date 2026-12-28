@@ -71,6 +71,7 @@ function Export-M365Remediation {
     if (-not (Get-Command -Name Get-RemediationLane -ErrorAction SilentlyContinue)) {
         if (Test-Path $laneScript) { . $laneScript }
     }
+    . (Join-Path -Path $PSScriptRoot -ChildPath 'Get-RemediationOrder.ps1')
     $registryScript = Join-Path -Path $PSScriptRoot -ChildPath 'Import-ControlRegistry.ps1'
     if (-not (Get-Command -Name Import-ControlRegistry -ErrorAction SilentlyContinue)) {
         if (Test-Path $registryScript) { . $registryScript }
@@ -84,8 +85,10 @@ function Export-M365Remediation {
 
     # Aggregate per-collector CSVs (the same source-of-truth shape the XLSX matrix uses).
     $findings = [System.Collections.Generic.List[PSCustomObject]]::new()
+    $observed = [System.Collections.Generic.List[object]]::new()
     foreach ($csv in (Get-FindingFile -AssessmentFolder $AssessmentFolder)) {
         Import-Csv -LiteralPath $csv.FullName | ForEach-Object {
+            if ($_.CheckId) { $observed.Add($_) }
             if ($_.CheckId -and $_.Status -in @('Fail', 'Warning', 'Review')) {
                 $base = $_.CheckId -replace '\.\d+$', ''
                 $reg  = if ($registry.ContainsKey($base)) { $registry[$base] } else { $null }
@@ -114,6 +117,21 @@ function Export-M365Remediation {
     if ($findings.Count -eq 0) {
         Write-Warning "No remediation-relevant findings (Fail/Warning/Review) in: $AssessmentFolder"
         return @()
+    }
+
+    # #1467: a fix that is unsafe before another one says so, and never comes before it.
+    $sevOrder = @{ critical = 0; high = 1; medium = 2; low = 3; none = 4; info = 5 }
+    $fixOrder = Get-RemediationOrder -Row $observed.ToArray()
+    foreach ($finding in $findings) {
+        $rank = if ($sevOrder.ContainsKey($finding.Severity)) { $sevOrder[$finding.Severity] } else { 9 }
+        $first = $fixOrder[$finding.BaseCheckId]
+        $finding | Add-Member -NotePropertyMembers @{ Rank = $rank; Waits = [bool]$first }
+        if (-not $first) { continue }
+        $finding.Remediation = Add-RemediationOrderNote -Remediation $finding.Remediation -First $first
+        foreach ($row in @($findings | Where-Object BaseCheckId -eq $first.CheckId)) {
+            $finding.Sequence = Get-OrderedLane -Lane $finding.Sequence -FirstLane $row.Sequence
+            if ($sevOrder.ContainsKey($row.Severity)) { $finding.Rank = [math]::Max($finding.Rank, $sevOrder[$row.Severity]) }
+        }
     }
 
     $written = [System.Collections.Generic.List[string]]::new()
@@ -176,7 +194,6 @@ done
             Warning = @($findings | Where-Object Status -eq 'Warning').Count
             Review  = @($findings | Where-Object Status -eq 'Review').Count
         }
-        $sevOrder = @{ critical = 0; high = 1; medium = 2; low = 3; none = 4; info = 5 }
         $topCritical = @($findings | Where-Object Status -eq 'Fail' |
             Sort-Object { $sevOrder[$_.Severity] }, CheckId | Select-Object -First 5)
         $quickWins = @($findings | Where-Object {
@@ -260,7 +277,7 @@ $(if ($quickWins.Count -eq 0) { '_No quick wins available -- failures require no
     if ($Format -contains 'TechnicalBacklog') {
         $rows = $findings | Sort-Object @{Expression={
             switch ($_.Sequence) { 'now' { 0 } 'soon' { 1 } 'later' { 2 } default { 3 } }
-        }}, Severity, CheckId
+        }}, Rank, Waits, CheckId
         $body = "# Technical Remediation Backlog - $TenantName`n`n"
         $body += "Generated: $(Get-Date -Format 'yyyy-MM-dd'). Total: $($rows.Count) finding(s).`n`n"
         $body += "| Sequence | CheckId | Setting | Status | Severity | Effort | Category |`n"

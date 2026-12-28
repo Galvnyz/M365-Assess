@@ -18,9 +18,9 @@ const rows = (doc, label) => [...doc.querySelectorAll('[role=region][aria-label=
 test('lists items by area with the most points to gain first', async t => {
   const {doc, get} = await candidate(t, all(), '#secure-score');
   assert.equal(get('main h1').textContent, 'Secure Score');
-  assert.deepEqual(rows(doc, 'Devices items with points to gain'), [
+  assert.deepEqual(rows(doc, 'Device items with points to gain'), [
     ['Item big', '9', '0 of 9', '12 of 12', 'Low'], ['Item small', '1', '8 of 9', '1 of 12', 'Low']]);
-  assert.deepEqual(rows(doc, 'Devices items with full points').map(row => row[0]), ['Item done']);
+  assert.deepEqual(rows(doc, 'Device items with full points').map(row => row[0]), ['Item done']);
   assert.deepEqual(rows(doc, 'Active Directory items with points to gain'), [
     ['Item sensor', '4', '0 of 4', 'You have 2 domain controllers.', 'Low'], ['Item odd', 'Unknown', '0 of Unknown', '—', 'Low']]);
   assert.match(get('main').textContent, /1 of 3 items have full points\. Source: Defender for Endpoint/);

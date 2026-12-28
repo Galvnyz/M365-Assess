@@ -81,7 +81,9 @@ CheckId is sub-numbered (e.g., `CA-REPORTONLY-001.1`). See `.claude/rules/pester
 5. If the check is listed in `controls/planned-checks.json`, delete its entry (the
    orphan guard in `tests/Behavior/Registry-Emitter-Coverage.Tests.ps1` fails otherwise)
 6. Run `./scripts/Get-EmittedSetting.ps1 -UpdateSnapshot`. Assessor decisions match on the
-   Setting name, so when you rename one, also add it to `controls/setting-renames.json`
+   Setting name, so when you rename one, also add it to `controls/setting-renames.json`.
+   When a check can give another result for the same tenant, add it to `changedChecks` in
+   `controls/comparison-rules.json`, or Changes and the `-FailOn Regression` gate call it a regression
 7. Run PSScriptAnalyzer lint before committing
 
 Every registry check must be emitted by a collector or allowlisted in
