@@ -13,7 +13,11 @@ Describe 'Get-EntAppSecurityConfig' {
         Mock Import-Module { }
 
         Mock Invoke-MgGraphRequest {
-            param($Method, $Uri)
+            param($Method, $Uri, $Body)
+            # Owner lookups go in a batch; no app here has an owner.
+            if ($Uri -like '*/$batch') {
+                return @{ responses = @(($Body | ConvertFrom-Json).requests | ForEach-Object { @{ id = $_.id; status = 200; body = @{ value = @() } } }) }
+            }
             switch -Wildcard ($Uri) {
                 '*/organization' {
                     return @{ value = @(
@@ -660,4 +664,141 @@ Describe 'ENTRA-ENTAPP-013 reads both places a credential can live (#1314)' {
     }
 
     AfterAll { Remove-Item Function:\Update-CheckProgress -ErrorAction SilentlyContinue }
+}
+
+Describe 'Credentials and owners on the app registration count too (#1423)' {
+    BeforeAll {
+        function global:Update-CheckProgress { param($CheckId, $Setting, $Status) }
+        function Get-MgContext { return @{ TenantId = 'test-tenant-id' } }
+        function Invoke-MgGraphRequest { param($Method, $Uri, $Body, $Headers, $ContentType, $ErrorAction) }
+        Mock Import-Module { }
+        . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
+
+        # One app that holds Global Administrator and a Tier 0 permission. Its two objects
+        # share the appId; each test says what sits on which object.
+        # The parameter names must not match a variable of the collector, which runs in this
+        # scope and would inherit their types.
+        function Get-AppRow {
+            param([hashtable]$OnRegistration = @{}, [hashtable]$OnPrincipal = @{}, [hashtable]$OwnedAt = @{}, [string]$DenyUri = 'none', [switch]$NoPrincipal)
+            $script:registration = @{ id = 'reg-1'; appId = 'app-1'; displayName = 'Backup Job'; passwordCredentials = @(); keyCredentials = @() }
+            $script:principal = @{ id = 'sp-1'; appId = 'app-1'; displayName = 'Backup Job'; appOwnerOrganizationId = 'tenant-id-001'; servicePrincipalType = 'Application'; accountEnabled = $true; passwordCredentials = @(); keyCredentials = @() }
+            foreach ($key in $OnRegistration.Keys) { $script:registration[$key] = $OnRegistration[$key] }
+            foreach ($key in $OnPrincipal.Keys) { $script:principal[$key] = $OnPrincipal[$key] }
+            $script:principalList = @(if (-not $NoPrincipal) { $script:principal })
+            $script:ownersByPath = $OwnedAt
+            $script:denyUri = $DenyUri
+            Mock Invoke-MgGraphRequest {
+                param($Method, $Uri, $Body)
+                if ($Uri -like $script:denyUri) { throw 'Response status code does not indicate success: Forbidden (Forbidden).' }
+                if ($Uri -like '*/$batch') {
+                    return @{ responses = @(foreach ($request in ($Body | ConvertFrom-Json).requests) {
+                        $path = ($request.url -split '\?')[0]
+                        if ($path -like $script:denyUri) { @{ id = $request.id; status = 403; body = @{ error = @{ code = 'Forbidden' } } } }
+                        else { @{ id = $request.id; status = 200; body = @{ value = @($script:ownersByPath[$path] | Where-Object { $_ }) } } }
+                    }) }
+                }
+                switch -Wildcard ($Uri) {
+                    '*/organization' { return @{ value = @(@{ id = 'tenant-id-001' }) } }
+                    '*00000003-0000-0000-c000-000000000000*' { return @{ value = @(@{ id = 'graph-sp'; appRoles = @(@{ id = 'role-1'; value = 'RoleManagement.ReadWrite.Directory' }); oauth2PermissionScopes = @() }) } }
+                    '*/graph-sp/appRoleAssignedTo*' { return @{ value = @(@{ principalId = 'sp-1'; appRoleId = 'role-1'; resourceId = 'graph-sp' }) } }
+                    '*/roleManagement/directory/roleAssignments*' { return @{ value = @(@{ principalId = 'sp-1'; roleDefinitionId = '62e90394-69f5-4237-9190-012177145e10' }) } }
+                    '*/v1.0/applications`?*' { return @{ value = @($script:registration) } }
+                    '*/servicePrincipals`?$select=id,appId*' { return @{ value = $script:principalList } }
+                    default { return @{ value = @() } }
+                }
+            }
+            $null = . "$PSScriptRoot/../../src/M365-Assess/Entra/Get-EntAppSecurityConfig.ps1" 3>$null
+            $rows = @{}
+            foreach ($row in $settings) { $rows[($row.CheckId -replace '\.\d+$', '' -replace '^ENTRA-ENTAPP-', '')] = $row }
+            $rows
+        }
+        $script:secret = @(@{ keyId = 'secret-1' })
+        $script:certificate = @(@{ keyId = 'cert-1' })
+        $script:owner = @(@{ id = 'user-1'; displayName = 'Alex Owner' })
+    }
+    AfterAll { Remove-Item Function:\Update-CheckProgress -ErrorAction SilentlyContinue }
+
+    It 'finds a secret on <Case>' -ForEach @(
+        @{ Case = 'the app registration only'; Registration = $true; Principal = $false }
+        @{ Case = 'the enterprise app only'; Registration = $false; Principal = $true }
+        @{ Case = 'both'; Registration = $true; Principal = $true }
+    ) {
+        $params = @{}
+        if ($Registration) { $params.OnRegistration = @{ passwordCredentials = $script:secret } }
+        if ($Principal) { $params.OnPrincipal = @{ passwordCredentials = $script:secret } }
+        $rows = Get-AppRow @params
+        $rows['001'].CurrentValue | Should -Match '^1 enabled app'
+        $rows['002'].Status | Should -Be 'Fail'
+        $rows['012'].Status | Should -Be 'Warning'
+        $rows['012'].CurrentValue | Should -Be '1 app(s): Backup Job'
+        $rows['015'].Status | Should -Be 'Fail'
+        $rows['018'].Status | Should -Be 'Warning'
+    }
+
+    It 'combines a secret and a certificate that sit on different objects' {
+        $rows = Get-AppRow -OnRegistration @{ passwordCredentials = $script:secret } -OnPrincipal @{ keyCredentials = $script:certificate }
+        $rows['012'].Status | Should -Be 'Pass'
+        $rows['014'].Status | Should -Be 'Info'
+        $rows['014'].CurrentValue | Should -Be '1 app(s): Backup Job'
+    }
+
+    It 'finds the only owner on the <Object>' -ForEach @(
+        @{ Object = 'app registration'; Path = '/applications/reg-1/owners' }
+        @{ Object = 'enterprise app'; Path = '/servicePrincipals/sp-1/owners' }
+    ) {
+        $rows = Get-AppRow -OnRegistration @{ passwordCredentials = $script:secret } -OwnedAt @{ $Path = $script:owner }
+        $rows['016'].Status | Should -Be 'Fail'
+        $rows['016'].CurrentValue | Should -Match "Alex Owner on $Object"
+        $rows['017'].Status | Should -Be 'Warning'
+        $rows['017'].CurrentValue | Should -Match "Alex Owner on $Object"
+        $rows['018'].Status | Should -Be 'Pass'
+    }
+
+    It 'reads the owners of an app once for all three checks' {
+        $null = Get-AppRow -OnRegistration @{ passwordCredentials = $script:secret }
+        Should -Invoke Invoke-MgGraphRequest -Times 1 -Exactly -ParameterFilter { $Uri -like '*/$batch' }
+    }
+
+    It 'passes when the app has no credentials and no owners' {
+        $rows = Get-AppRow
+        '001', '002', '012', '014', '015', '016', '017', '018' | ForEach-Object { $rows[$_].Status | Should -Be 'Pass' -Because "ENTRA-ENTAPP-$_ has nothing to report" }
+    }
+
+    It 'counts an app registration that has no enterprise app' {
+        $rows = Get-AppRow -NoPrincipal -OnRegistration @{ passwordCredentials = $script:secret }
+        $rows['012'].CurrentValue | Should -Be '1 app(s): Backup Job'
+        $rows['018'].Status | Should -Be 'Warning'
+        $rows['015'].Status | Should -Be 'Pass'
+    }
+
+    Context 'when a source can not be read' {
+        It 'ENTRA-ENTAPP-<_> is Unknown without the app registrations' -ForEach '001', '002', '012', '014', '015', '016', '017', '018' {
+            (Get-AppRow -DenyUri '*/v1.0/applications`?*')[$_].Status | Should -Be 'Unknown'
+        }
+
+        It 'ENTRA-ENTAPP-<_> is Unknown without the enterprise apps' -ForEach '001', '002', '012', '014', '015', '016', '017', '018' {
+            $rows = Get-AppRow -DenyUri '*/servicePrincipals`?$select=id,appId*' -OnRegistration @{ passwordCredentials = $script:secret; keyCredentials = $script:certificate }
+            $rows[$_].Status | Should -Be 'Unknown'
+        }
+
+        It 'keeps what the enterprise app alone proves' {
+            $rows = Get-AppRow -DenyUri '*/v1.0/applications`?*' -OnPrincipal @{ passwordCredentials = $script:secret } -OwnedAt @{ '/servicePrincipals/sp-1/owners' = $script:owner }
+            $rows['002'].Status | Should -Be 'Fail'
+            $rows['015'].Status | Should -Be 'Fail'
+            $rows['016'].Status | Should -Be 'Fail'
+            $rows['017'].Status | Should -Be 'Warning'
+            $rows['012'].Status | Should -Be 'Unknown' -Because 'the app registration could hold a certificate'
+        }
+
+        It 'does not call an app ownerless when the owners of its registration are unread' {
+            $rows = Get-AppRow -DenyUri '/applications/reg-1/owners' -OnRegistration @{ passwordCredentials = $script:secret }
+            '016', '017', '018' | ForEach-Object { $rows[$_].Status | Should -Be 'Unknown' }
+        }
+
+        It 'still reports the owner that was read' {
+            $rows = Get-AppRow -DenyUri '/applications/reg-1/owners' -OnRegistration @{ passwordCredentials = $script:secret } -OwnedAt @{ '/servicePrincipals/sp-1/owners' = $script:owner }
+            $rows['016'].Status | Should -Be 'Fail'
+            $rows['017'].Status | Should -Be 'Warning'
+        }
+    }
 }

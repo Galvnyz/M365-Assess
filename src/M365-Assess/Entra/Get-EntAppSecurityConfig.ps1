@@ -43,6 +43,7 @@ if (-not (Assert-GraphConnection)) { return }
 $_scriptDir = if ($MyInvocation.MyCommand.Path) { Split-Path -Parent $MyInvocation.MyCommand.Path } else { $PSScriptRoot }
 . (Join-Path -Path $_scriptDir -ChildPath '..\Common\SecurityConfigHelper.ps1')
 . (Join-Path -Path $_scriptDir -ChildPath '..\Common\Invoke-SafeGraphRequest.ps1')
+. (Join-Path -Path $_scriptDir -ChildPath '..\Common\Invoke-GraphReadBatch.ps1')
 
 $ctx = Initialize-SecurityConfig
 $settings = $ctx.Settings
@@ -211,10 +212,15 @@ $entAppChecksBy = @{
     # and the app role assignments that reference them
     AppPermissions     = @('ENTRA-ENTAPP-003', 'ENTRA-ENTAPP-011', 'ENTRA-ENTAPP-006', 'ENTRA-ENTAPP-008', 'ENTRA-ENTAPP-010', 'ENTRA-ENTAPP-016', 'ENTRA-ENTAPP-019')
     DelegatedGrants    = @('ENTRA-ENTAPP-004')
-    AppRegistrations   = @('ENTRA-APPREG-002', 'ENTRA-APPREG-003', 'ENTRA-APPREG-004', 'ENTRA-ENTAPP-021')
-    # An expired credential on an enterprise app stays a finding when the app
-    # registrations could not be read, so only its Pass depends on them.
-    AppRegistrationCredentials = @('ENTRA-ENTAPP-013')
+    # An app registration can hold the certificate or the owner that an enterprise app
+    # seems to lack, so 012 and 018 can't be judged without it.
+    AppRegistrations   = @('ENTRA-APPREG-002', 'ENTRA-APPREG-003', 'ENTRA-APPREG-004', 'ENTRA-ENTAPP-021', 'ENTRA-ENTAPP-012', 'ENTRA-ENTAPP-018')
+    # What an enterprise app already proves stays a finding when the app registrations
+    # could not be read, so only the clean results of these checks depend on them.
+    AppRegistrationCredentials = @(
+        'ENTRA-ENTAPP-001', 'ENTRA-ENTAPP-002', 'ENTRA-ENTAPP-013', 'ENTRA-ENTAPP-014',
+        'ENTRA-ENTAPP-015', 'ENTRA-ENTAPP-016', 'ENTRA-ENTAPP-017'
+    )
     AppManagementPolicy = @('ENTRA-ENTAPP-007')
     SignInActivity     = @('ENTRA-ENTAPP-002', 'ENTRA-ENTAPP-019')
     OwnersTier0        = @('ENTRA-ENTAPP-016')
@@ -267,6 +273,7 @@ catch {
         Source             = 'service principals'
         Reason             = "$_"
         CheckId            = $entAppChecksBy['ServicePrincipals']
+        Status             = @('Pass', 'Fail', 'Warning', 'Review', 'Info')
         EvidenceSource     = '/v1.0/servicePrincipals'
         PermissionRequired = 'Application.Read.All'
     }
@@ -461,7 +468,7 @@ catch {
 }
 
 # ------------------------------------------------------------------
-# Fetch app registrations (for redirect URIs, signInAudience)
+# Fetch app registrations (for redirect URIs, signInAudience, credentials)
 # ------------------------------------------------------------------
 $allAppRegistrations = @()
 try {
@@ -482,7 +489,87 @@ catch {
     }
     Register-EvidenceGap @gapParams
     $gapParams['CheckId'] = $entAppChecksBy['AppRegistrationCredentials']
-    $gapParams['Status'] = @('Pass')
+    $gapParams['Status'] = @('Pass', 'Info')
+    Register-EvidenceGap @gapParams
+}
+
+# ------------------------------------------------------------------
+# One entry per app, with the credentials of both its objects (#1423)
+# ------------------------------------------------------------------
+# An app has an app registration in its home tenant and an enterprise app (service
+# principal) in each tenant that uses it, linked by appId. A secret or an owner on either
+# one is enough to sign in as the app. An app registration without an enterprise app here
+# still counts: other tenants can use it, and its secrets work as soon as one is created.
+$registrationByAppId = @{}
+foreach ($app in $allAppRegistrations) {
+    if ($app['appId']) { $registrationByAppId[[string]$app['appId']] = $app }
+}
+$principalAppIds = [System.Collections.Generic.HashSet[string]]::new([string[]]@($allServicePrincipals | ForEach-Object { [string]$_['appId'] }), [System.StringComparer]::OrdinalIgnoreCase)
+$joinedApps = @(
+    foreach ($sp in $regularApps) {
+        $registration = $registrationByAppId[[string]$sp['appId']]
+        $joined = @{ registrationId = if ($registration) { $registration['id'] } }
+        foreach ($key in 'id', 'appId', 'displayName', 'appOwnerOrganizationId', 'accountEnabled') { $joined[$key] = $sp[$key] }
+        foreach ($kind in 'passwordCredentials', 'keyCredentials') {
+            $joined[$kind] = @(@($sp[$kind]) + @(if ($registration) { $registration[$kind] }) | Where-Object { $_ })
+        }
+        $joined
+    }
+    foreach ($app in $allAppRegistrations) {
+        if ($principalAppIds.Contains([string]$app['appId'])) { continue }
+        @{
+            registrationId      = $app['id']
+            appId               = $app['appId']
+            displayName         = $app['displayName']
+            passwordCredentials = @($app['passwordCredentials'] | Where-Object { $_ })
+            keyCredentials      = @($app['keyCredentials'] | Where-Object { $_ })
+        }
+    }
+)
+$credentialApps = @($joinedApps | Where-Object { $_['passwordCredentials'].Count -or $_['keyCredentials'].Count })
+
+# Owners of each app, from both its objects. Three checks need them, so every app is read
+# once. An entry holds the owners as text ("Name on app registration") and any read errors.
+$appOwners = @{}
+function Read-AppOwner {
+    param([hashtable[]]$App)
+    $lookups = @(foreach ($item in $App) {
+        if ($appOwners.ContainsKey([string]$item['appId'])) { continue }
+        $appOwners[[string]$item['appId']] = @{ Owners = @(); Errors = @() }
+        if ($item['id']) { @{ id = "sp-$($item['id'])"; url = "/servicePrincipals/$($item['id'])/owners?`$select=id,displayName"; AppId = [string]$item['appId']; Object = 'enterprise app' } }
+        if ($item['registrationId']) { @{ id = "app-$($item['registrationId'])"; url = "/applications/$($item['registrationId'])/owners?`$select=id,displayName"; AppId = [string]$item['appId']; Object = 'app registration' } }
+    })
+    if (-not $lookups.Count) { return }
+    $responses = @{}
+    $batchError = ''
+    try { $responses = Invoke-GraphReadBatch -Requests $lookups }
+    catch {
+        Write-Verbose "Could not read app owners: $_"
+        $batchError = "$_"
+    }
+    foreach ($lookup in $lookups) {
+        $response = $responses[$lookup.id]
+        $entry = $appOwners[$lookup.AppId]
+        if ($response -and [int]$response.status -ge 200 -and [int]$response.status -lt 300) {
+            $entry.Owners += @($response.body.value | Where-Object { $_ } | ForEach-Object { "$($_.displayName ?? $_.id) on $($lookup.Object)" })
+        }
+        else { $entry.Errors += if ($response) { "HTTP $($response.status)" } else { $batchError } }
+    }
+}
+
+# Owners that could not be read are unverified, so a clean result is unsupported.
+function Register-AppOwnerGap {
+    param([hashtable[]]$App, [string[]]$CheckId)
+    $unread = @($App | Where-Object { $appOwners[[string]$_['appId']].Errors.Count })
+    if (-not $unread.Count) { return }
+    $gapParams = @{
+        Source             = "owners for $($unread.Count) app(s)"
+        Reason             = $appOwners[[string]$unread[0]['appId']].Errors[0]
+        CheckId            = $CheckId
+        Status             = @('Pass')
+        EvidenceSource     = '/v1.0/servicePrincipals/{id}/owners, /v1.0/applications/{id}/owners'
+        PermissionRequired = 'Application.Read.All'
+    }
     Register-EvidenceGap @gapParams
 }
 
@@ -506,11 +593,7 @@ function Get-SpOAuth2Grants {
 # ------------------------------------------------------------------
 try {
     Write-Verbose "Checking enabled apps with client credentials..."
-    $appsWithCreds = @($regularApps | Where-Object {
-        $_['accountEnabled'] -eq $true -and
-        (($_['keyCredentials'] -and @($_['keyCredentials']).Count -gt 0) -or
-         ($_['passwordCredentials'] -and @($_['passwordCredentials']).Count -gt 0))
-    })
+    $appsWithCreds = @($credentialApps | Where-Object { $_['accountEnabled'] -ne $false })
 
     $settingParams = @{
         Category         = 'Enterprise Applications'
@@ -519,7 +602,7 @@ try {
         RecommendedValue = 'Review all apps with credentials; remove unused'
         Status           = $(if ($appsWithCreds.Count -eq 0) { 'Pass' } elseif ($appsWithCreds.Count -le 10) { 'Info' } else { 'Warning' })
         CheckId          = 'ENTRA-ENTAPP-001'
-        Remediation      = 'Entra admin center > Enterprise applications > review each app with credentials. Remove secrets/certificates from apps that no longer need them.'
+        Remediation      = 'Entra admin center > App registrations > Certificates & secrets: review each app with credentials, and remove secrets and certificates that are no longer needed. Credentials added to an enterprise app by script are visible only through Microsoft Graph.'
     }
     Add-Setting @settingParams
 }
@@ -561,7 +644,7 @@ try {
         RecommendedValue = 'Remove credentials from inactive apps'
         Status           = $(if ($inactiveWithCreds.Count -eq 0) { 'Pass' } else { 'Fail' })
         CheckId          = 'ENTRA-ENTAPP-002'
-        Remediation      = 'Review the following inactive apps and remove their credentials or disable them: Entra admin center > Enterprise applications > filter by last sign-in > remove secrets/certificates.'
+        Remediation      = 'Review the following inactive apps and remove their credentials or disable them: Entra admin center > Enterprise applications > filter by last sign-in. Remove the secrets and certificates under App registrations > Certificates & secrets.'
         Evidence         = [PSCustomObject]@{ Findings = @($inactiveWithCreds); Count = $inactiveWithCreds.Count; AppIds = @($inactiveAppIds); MicrosoftFirstParty = @($msInactiveWithCreds); MicrosoftFirstPartyCount = $msInactiveWithCreds.Count }
     }
     if ($spSignInUnavailableCloud) {
@@ -962,10 +1045,8 @@ catch {
 # ------------------------------------------------------------------
 try {
     Write-Verbose "Checking apps using secrets instead of certificates..."
-    $secretOnlyApps = @($regularApps | Where-Object {
-        $_['accountEnabled'] -eq $true -and
-        $_['passwordCredentials'] -and @($_['passwordCredentials']).Count -gt 0 -and
-        (-not $_['keyCredentials'] -or @($_['keyCredentials']).Count -eq 0)
+    $secretOnlyApps = @($credentialApps | Where-Object {
+        $_['accountEnabled'] -ne $false -and $_['passwordCredentials'].Count -and -not $_['keyCredentials'].Count
     } | ForEach-Object { $_['displayName'] })
 
     $settingParams = @{
@@ -1045,9 +1126,8 @@ catch {
 # ------------------------------------------------------------------
 try {
     Write-Verbose "Checking apps with multiple credential types..."
-    $dualCredApps = @($regularApps | Where-Object {
-        $_['passwordCredentials'] -and @($_['passwordCredentials']).Count -gt 0 -and
-        $_['keyCredentials'] -and @($_['keyCredentials']).Count -gt 0
+    $dualCredApps = @($credentialApps | Where-Object {
+        $_['passwordCredentials'].Count -and $_['keyCredentials'].Count
     } | ForEach-Object { $_['displayName'] })
 
     $settingParams = @{
@@ -1072,12 +1152,9 @@ try {
     Write-Verbose "Checking SPs with secret + permanent privileged role..."
     $secretPermanentRole = @()
 
-    foreach ($sp in $regularApps) {
-        $hasSecret = $sp['passwordCredentials'] -and @($sp['passwordCredentials']).Count -gt 0
-        if (-not $hasSecret) { continue }
-
-        if ($spRoleAssignments.ContainsKey($sp['id'])) {
-            $secretPermanentRole += "$($sp['displayName']) ($(@($spRoleAssignments[$sp['id']]).Count) role(s))"
+    foreach ($app in $credentialApps) {
+        if ($app['id'] -and $app['passwordCredentials'].Count -and $spRoleAssignments.ContainsKey($app['id'])) {
+            $secretPermanentRole += "$($app['displayName']) ($(@($spRoleAssignments[$app['id']]).Count) role(s))"
         }
     }
 
@@ -1101,49 +1178,17 @@ catch {
 # ------------------------------------------------------------------
 try {
     Write-Verbose "Checking privileged apps with owners..."
-    $privilegedWithOwners = @()
-    $ownerLookupErrors = [System.Collections.Generic.List[string]]::new()
-
-    foreach ($sp in $regularApps) {
-        $appRoles = @(Get-SpAppRoleAssignments -SpId $sp['id'])
-        $hasTier0 = $false
-        foreach ($role in $appRoles) {
-            $permId = $role['appRoleId']
-            if ($permId -and $graphPermissionMap.ContainsKey($permId)) {
-                if ($graphPermissionMap[$permId].Name -in $tier0AppPermissions) {
-                    $hasTier0 = $true
-                    break
-                }
-            }
-        }
-        if (-not $hasTier0) { continue }
-
-        try {
-            $ownersUri = "/v1.0/servicePrincipals/$($sp['id'])/owners?`$select=id,displayName"
-            $ownersResp = Invoke-SafeGraphRequest -ExpectCollection -Method GET -Uri $ownersUri -ErrorAction Stop
-            $owners = @(if ($ownersResp -and $ownersResp['value']) { @($ownersResp['value']) } else { @() })
-            if ($owners.Count -gt 0) {
-                $ownerNames = ($owners | ForEach-Object { $_['displayName'] }) -join ', '
-                $privilegedWithOwners += "$($sp['displayName']) (owners: $ownerNames)"
-            }
-        }
-        catch {
-            Write-Verbose "Could not fetch owners for $($sp['displayName']): $_"
-            $ownerLookupErrors.Add("$_")
-        }
-    }
-    if ($ownerLookupErrors.Count -gt 0) {
-        # Owners that could not be read are unverified; a clean result is unsupported.
-        $gapParams = @{
-            Source             = "owners for $($ownerLookupErrors.Count) app(s)"
-            Reason             = $ownerLookupErrors[0]
-            CheckId            = $entAppChecksBy['OwnersTier0']
-            Status             = @('Pass')
-            EvidenceSource     = '/v1.0/servicePrincipals/{id}/owners'
-            PermissionRequired = 'Application.Read.All'
-        }
-        Register-EvidenceGap @gapParams
-    }
+    $tier0Apps = @($joinedApps | Where-Object {
+        $_['id'] -and @(Get-SpAppRoleAssignments -SpId $_['id'] | Where-Object {
+            $_['appRoleId'] -and $graphPermissionMap.ContainsKey($_['appRoleId']) -and $graphPermissionMap[$_['appRoleId']].Name -in $tier0AppPermissions
+        }).Count
+    })
+    Read-AppOwner -App $tier0Apps
+    Register-AppOwnerGap -App $tier0Apps -CheckId $entAppChecksBy['OwnersTier0']
+    $privilegedWithOwners = @(foreach ($app in $tier0Apps) {
+        $names = $appOwners[[string]$app['appId']].Owners
+        if ($names.Count) { "$($app['displayName']) (owners: $($names -join ', '))" }
+    })
 
     $settingParams = @{
         Category         = 'Owner Risk'
@@ -1152,7 +1197,7 @@ try {
         RecommendedValue = 'Tier 0 apps should not have owners (owners can add credentials and impersonate)'
         Status           = $(if ($privilegedWithOwners.Count -eq 0) { 'Pass' } else { 'Fail' })
         CheckId          = 'ENTRA-ENTAPP-016'
-        Remediation      = 'Remove owners from apps with Tier 0 permissions. An owner of a Tier 0 app can add credentials and impersonate it to escalate to Global Admin. Entra admin center > App registrations > Owners.'
+        Remediation      = 'Remove owners from apps with Tier 0 permissions. An owner of a Tier 0 app can add credentials and impersonate it to escalate to Global Admin. Entra admin center > App registrations > Owners, and Enterprise applications > Owners.'
     }
     Add-Setting @settingParams
 }
@@ -1165,38 +1210,13 @@ catch {
 # ------------------------------------------------------------------
 try {
     Write-Verbose "Checking role-holding apps with owners..."
-    $roleAppsWithOwners = @()
-    $ownerLookupErrors = [System.Collections.Generic.List[string]]::new()
-
-    foreach ($sp in $regularApps) {
-        if (-not $spRoleAssignments.ContainsKey($sp['id'])) { continue }
-
-        try {
-            $ownersUri = "/v1.0/servicePrincipals/$($sp['id'])/owners?`$select=id,displayName"
-            $ownersResp = Invoke-SafeGraphRequest -ExpectCollection -Method GET -Uri $ownersUri -ErrorAction Stop
-            $owners = @(if ($ownersResp -and $ownersResp['value']) { @($ownersResp['value']) } else { @() })
-            if ($owners.Count -gt 0) {
-                $ownerNames = ($owners | ForEach-Object { $_['displayName'] }) -join ', '
-                $roleAppsWithOwners += "$($sp['displayName']) (owners: $ownerNames)"
-            }
-        }
-        catch {
-            Write-Verbose "Could not fetch owners for $($sp['displayName']): $_"
-            $ownerLookupErrors.Add("$_")
-        }
-    }
-    if ($ownerLookupErrors.Count -gt 0) {
-        # Owners that could not be read are unverified; a clean result is unsupported.
-        $gapParams = @{
-            Source             = "owners for $($ownerLookupErrors.Count) app(s)"
-            Reason             = $ownerLookupErrors[0]
-            CheckId            = $entAppChecksBy['OwnersRoleHolding']
-            Status             = @('Pass')
-            EvidenceSource     = '/v1.0/servicePrincipals/{id}/owners'
-            PermissionRequired = 'Application.Read.All'
-        }
-        Register-EvidenceGap @gapParams
-    }
+    $roleApps = @($joinedApps | Where-Object { $_['id'] -and $spRoleAssignments.ContainsKey($_['id']) })
+    Read-AppOwner -App $roleApps
+    Register-AppOwnerGap -App $roleApps -CheckId $entAppChecksBy['OwnersRoleHolding']
+    $roleAppsWithOwners = @(foreach ($app in $roleApps) {
+        $names = $appOwners[[string]$app['appId']].Owners
+        if ($names.Count) { "$($app['displayName']) (owners: $($names -join ', '))" }
+    })
 
     $settingParams = @{
         Category         = 'Owner Risk'
@@ -1205,7 +1225,7 @@ try {
         RecommendedValue = 'Apps with directory roles should not have owners'
         Status           = $(if ($roleAppsWithOwners.Count -eq 0) { 'Pass' } else { 'Warning' })
         CheckId          = 'ENTRA-ENTAPP-017'
-        Remediation      = 'Remove owners from apps holding Entra directory roles. Owners can add credentials and impersonate the SP to exercise those roles. Entra admin center > App registrations > Owners.'
+        Remediation      = 'Remove owners from apps holding Entra directory roles. Owners can add credentials and impersonate the SP to exercise those roles. Entra admin center > App registrations > Owners, and Enterprise applications > Owners.'
     }
     Add-Setting @settingParams
 }
@@ -1218,39 +1238,12 @@ catch {
 # ------------------------------------------------------------------
 try {
     Write-Verbose "Checking for orphaned apps with no owners..."
-    $orphanedApps = @()
-    $ownerLookupErrors = [System.Collections.Generic.List[string]]::new()
-    $appsWithCreds = @($regularApps | Where-Object {
-        ($_['passwordCredentials'] -and @($_['passwordCredentials']).Count -gt 0) -or
-        ($_['keyCredentials'] -and @($_['keyCredentials']).Count -gt 0)
+    Read-AppOwner -App $credentialApps
+    Register-AppOwnerGap -App $credentialApps -CheckId $entAppChecksBy['OwnersOrphaned']
+    $orphanedApps = @(foreach ($app in $credentialApps) {
+        $found = $appOwners[[string]$app['appId']]
+        if (-not $found.Owners.Count -and -not $found.Errors.Count) { $app['displayName'] }
     })
-
-    foreach ($sp in $appsWithCreds) {
-        try {
-            $ownersUri = "/v1.0/servicePrincipals/$($sp['id'])/owners?`$select=id"
-            $ownersResp = Invoke-SafeGraphRequest -ExpectCollection -Method GET -Uri $ownersUri -ErrorAction Stop
-            $owners = @(if ($ownersResp -and $ownersResp['value']) { @($ownersResp['value']) } else { @() })
-            if ($owners.Count -eq 0) {
-                $orphanedApps += $sp['displayName']
-            }
-        }
-        catch {
-            Write-Verbose "Could not fetch owners for $($sp['displayName']): $_"
-            $ownerLookupErrors.Add("$_")
-        }
-    }
-    if ($ownerLookupErrors.Count -gt 0) {
-        # Owners that could not be read are unverified; a clean result is unsupported.
-        $gapParams = @{
-            Source             = "owners for $($ownerLookupErrors.Count) app(s)"
-            Reason             = $ownerLookupErrors[0]
-            CheckId            = $entAppChecksBy['OwnersOrphaned']
-            Status             = @('Pass')
-            EvidenceSource     = '/v1.0/servicePrincipals/{id}/owners'
-            PermissionRequired = 'Application.Read.All'
-        }
-        Register-EvidenceGap @gapParams
-    }
 
     $settingParams = @{
         Category         = 'Owner Risk'
