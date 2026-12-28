@@ -17,7 +17,8 @@ function Grant-M365AssessConsent {
         band.
 
         Grants Microsoft Graph application permissions, Exchange.ManageAsApp on
-        both Office 365 Exchange Online and Microsoft Exchange Online Protection,
+        Office 365 Exchange Online (in GCC High and DoD also on Microsoft Exchange
+        Online Protection, for Purview),
         Entra directory roles and Exchange Online role group membership.
 
         The Entra roles are read-only: Security Reader and Global Reader. Use
@@ -96,7 +97,7 @@ function Grant-M365AssessConsent {
         Administrator UPN for delegated setup. Use a Global Administrator for all steps.
         Required with -CreateNew and for EXO/compliance steps.
     .PARAMETER SkipGraph
-        Skip all API grants, including both Exchange.ManageAsApp permissions.
+        Skip all API grants, including Exchange.ManageAsApp.
     .PARAMETER SkipExchangeRbac
         Skip the Exchange Online role group assignment step.
     .PARAMETER SkipComplianceRoles
@@ -219,6 +220,8 @@ function Grant-M365AssessConsent {
     else {
         "Microsoft 365 security assessment access, created $((Get-Date).ToString('yyyy-MM-dd')) with M365-Assess. To remove all access, delete this app registration."
     }
+
+    $servicePermissions = @(Get-RequiredServicePermission -Government:($M365Environment -in 'gcchigh', 'dod'))
 
     # -LeastPrivilege drops the write-capable Exchange role group.
     $writeCapableExoRoleGroups   = @('Compliance Management')
@@ -377,7 +380,7 @@ function Grant-M365AssessConsent {
         else { Write-Info "Create an app registration and service principal for $AppDisplayName." }
         if (-not $SkipGraph) {
             Write-Info "Microsoft Graph application permissions: $($script:RequiredGraphPermissions.Count)"
-            foreach ($grant in $script:RequiredServicePermissions) { Write-Info "$($grant.Resource) - $($grant.Name)" }
+            foreach ($grant in $servicePermissions) { Write-Info "$($grant.Resource) - $($grant.Name)" }
         }
         if (-not $SkipComplianceRoles) { Write-Info "Entra roles: $($complianceRolesToAssign.DisplayName -join ', ')" }
         if (-not $SkipExchangeRbac) { Write-Info "Exchange role groups: $($exoRoleGroupsToAssign.RoleGroup -join ', ')" }
@@ -676,10 +679,10 @@ function Grant-M365AssessConsent {
         }
         else {
             # A role assignment is identified by BOTH the resource SP's tenant object
-            # ID and the app role ID. The two Exchange APIs use the same role name.
+            # ID and the app role ID. In GCC High and DoD two Exchange APIs use the same role name.
             $resources = @(
                 @{ Resource = 'Microsoft Graph'; AppId = '00000003-0000-0000-c000-000000000000'; Permissions = $script:RequiredGraphPermissions; Results = $graphResults }
-                foreach ($grant in $script:RequiredServicePermissions) {
+                foreach ($grant in $servicePermissions) {
                     @{ Resource = $grant.Resource; AppId = $grant.AppId; Permissions = @($grant); Results = $serviceResults }
                 }
             )

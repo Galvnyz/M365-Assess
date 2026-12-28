@@ -114,7 +114,7 @@ function Get-RecommendedAction {
 
     $actionPatterns = @(
         @{ Pattern = 'role assigned to application .*?(?:isn.t|is not) supported'; Action = 'Check the enterprise application in this tenant for Global Reader and Security Reader or equivalent workload access. Verify Exchange.ManageAsApp on the correct resource. Reconnect after changes propagate.' }
-        @{ Pattern = 'Get-(?:DlpCompliancePolicy|DlpComplianceRule|Label(?:Policy)?|RetentionCompliancePolicy)\b.*(?:not recognized|not available|not found)'; Action = 'Verify that the Purview session exposes this command. Check Purview roles, licensing and, for app-only access, Exchange.ManageAsApp on Microsoft Exchange Online Protection.' }
+        @{ Pattern = 'Get-(?:DlpCompliancePolicy|DlpComplianceRule|Label(?:Policy)?|RetentionCompliancePolicy)\b.*(?:not recognized|not available|not found)'; Action = 'Verify that the Purview session exposes this command. Check Purview roles, licensing and, for app-only access, Exchange.ManageAsApp on Office 365 Exchange Online (in GCC High and DoD, on Microsoft Exchange Online Protection).' }
         # More specific than the generic WAM pattern below — the GCC High Power BI
         # failure carries both "WAM Error" and the redirect-uri text, so this must
         # be matched first to point the user at the sovereign portal (#943).

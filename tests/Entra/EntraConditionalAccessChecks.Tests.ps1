@@ -265,3 +265,32 @@ Describe 'EntraConditionalAccessChecks - No CA Policies' {
         Remove-Item Function:\Add-Setting -ErrorAction SilentlyContinue
     }
 }
+
+Describe 'EntraConditionalAccessChecks - device settings Graph did not return (#1437)' {
+    BeforeAll {
+        function global:Update-CheckProgress { param($CheckId, $Setting, $Status) }
+        . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
+        . "$PSScriptRoot/../../src/M365-Assess/Common/SecurityConfigHelper.ps1"
+        Mock Import-Module { }
+        Mock Write-Warning { }
+    }
+
+    It 'gives <Expected> for join type <JoinType>' -ForEach @(
+        @{ JoinType = '#microsoft.graph.allDeviceRegistrationMembership'; Expected = 'Fail' }
+        @{ JoinType = '#microsoft.graph.noDeviceRegistrationMembership'; Expected = 'Pass' }
+        @{ JoinType = $null; Expected = 'Unknown' }
+    ) {
+        $script:joinType = $JoinType
+        Mock Invoke-MgGraphRequest {
+            if ($Uri -like '*/v1.0/policies/deviceRegistrationPolicy') { return @{ azureADJoin = @{ allowedToJoin = @{ '@odata.type' = $script:joinType } } } }
+            @{ value = @() }
+        }
+        $ctx = Initialize-SecurityConfig
+        $settings = $ctx.Settings
+        . "$PSScriptRoot/../../src/M365-Assess/Entra/EntraConditionalAccessChecks.ps1"
+        ($settings | Where-Object Setting -EQ 'Microsoft Entra Join Restriction').Status | Should -Be $Expected
+        ($settings | Where-Object Setting -EQ 'Maximum Devices Per User').Status | Should -Be 'Unknown'
+    }
+
+    AfterAll { Remove-Item Function:\Update-CheckProgress -ErrorAction SilentlyContinue }
+}

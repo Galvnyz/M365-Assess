@@ -3,8 +3,8 @@
     Evaluates whether automated detection of misconfigured or unauthorized
     components is active via Defender for Endpoint and Secure Score.
 .DESCRIPTION
-    Checks whether Defender for Endpoint device discovery is effectively active
-    and whether Secure Score tracks device-configuration-related controls. This
+    Checks whether onboarded devices report their configuration to Defender for
+    Endpoint, which adds device checks to the tenant's Secure Score. This
     satisfies the CMMC L3 requirement for automated detection of misconfigured
     or unauthorized components.
 
@@ -44,65 +44,46 @@ $settings = $ctx.Settings
 
 
 # ------------------------------------------------------------------
-# 1. Check Secure Score control profiles for device config detection
+# 1. Device checks from Defender for Endpoint in the latest Secure Score
+#
+# Defender Vulnerability Management adds one scid_* item for each setting it checks on
+# onboarded devices. A tenant whose devices do not report has none. The control profiles
+# are only Microsoft's catalog, so they say nothing about this tenant (#1436, #1447).
 # ------------------------------------------------------------------
 try {
-    Write-Verbose 'Checking Secure Score control profiles for configuration detection...'
+    Write-Verbose 'Checking the latest Secure Score for device checks...'
     $graphParams = @{
         Method      = 'GET'
-        Uri         = '/v1.0/security/secureScoreControlProfiles'
+        Uri         = '/v1.0/security/secureScores?$top=1'
         ErrorAction = 'Stop'
     }
-    $controlProfiles = Invoke-SafeGraphRequest -ExpectCollection @graphParams
+    $scoreResponse = Invoke-SafeGraphRequest -FirstPageOnly -ExpectCollection @graphParams
+    $latestScore = @(if ($scoreResponse -and $scoreResponse['value']) { $scoreResponse['value'] }) | Select-Object -First 1
+    if (-not $latestScore) { throw 'Microsoft returned no Secure Score for this tenant' }
 
-    $configDetectionActive = $false
-    $activeControls = @()
-
-    if ($controlProfiles -and $controlProfiles['value']) {
-        $deviceConfigControls = @($controlProfiles['value'] | Where-Object {
-            $_['controlCategory'] -match 'Device' -or
-            $_['title'] -match 'device|configuration|unauthorized|discovery'
-        })
-
-        foreach ($control in $deviceConfigControls) {
-            $state = $control['controlStateUpdates']
-            if ($null -ne $state -and @($state).Count -gt 0) {
-                $latestState = @($state)[-1]
-                if ($latestState['state'] -ne 'Default') {
-                    $configDetectionActive = $true
-                    $activeControls += $control['title']
-                }
-            }
-        }
-
-        # If device controls exist but none are actively configured, do NOT pass
-        if ($deviceConfigControls.Count -gt 0 -and -not $configDetectionActive) {
-            $currentDetail = "$($deviceConfigControls.Count) device config controls tracked in Secure Score but none are actively configured"
-            # Do NOT set $configDetectionActive = $true here
-        }
-    }
-
-    $currentDetail = if ($activeControls.Count -gt 0) {
-        ($activeControls | Select-Object -First 3) -join '; '
-    }
-    else {
-        'No device configuration detection controls found'
-    }
+    $deviceChecks = @($latestScore['controlScores'] | Where-Object { $_ -and $_['controlName'] -like 'scid_*' })
+    $scoreDate = $latestScore['createdDateTime']
+    $scoreDay = if ($scoreDate) { " of $(([datetime]$scoreDate).ToUniversalTime().ToString('yyyy-MM-dd'))" } else { '' }
 
     $settingParams = @{
         Category         = 'Configuration Detection'
         Setting          = 'Automated Misconfiguration/Unauthorized Device Detection'
-        CurrentValue     = $currentDetail
+        CurrentValue     = if ($deviceChecks.Count) {
+            "Defender for Endpoint checks $($deviceChecks.Count) device setting(s) in the Secure Score$scoreDay"
+        } else { "The Secure Score$scoreDay has no device checks, so no device reports its configuration to Defender for Endpoint" }
         RecommendedValue = 'Defender for Endpoint device discovery and config monitoring active'
-        Status           = if ($configDetectionActive) { 'Pass' } else { 'Fail' }
+        Status           = if ($deviceChecks.Count) { 'Pass' } else { 'Fail' }
         CheckId          = 'DEFENDER-CFGDETECT-001'
+        Evidence         = [PSCustomObject]@{ DeviceCheckCount = $deviceChecks.Count; ScoreDate = $scoreDate }
+        EvidenceSource   = '/v1.0/security/secureScores (controlScores)'
+        Limitations      = 'Shows that onboarded devices are checked. Does not show how many devices are onboarded, or whether device discovery looks for unmanaged ones.'
         Remediation      = 'Enable Defender for Endpoint device discovery. security.microsoft.com > Settings > Device discovery. Ensure devices are onboarded and configuration assessment is active.'
     }
     Add-Setting @settingParams
 }
 catch {
     $gapParams = @{
-        Source             = 'Secure Score control profiles'
+        Source             = 'Microsoft Secure Score'
         Reason             = "$_"
         CheckId            = 'DEFENDER-CFGDETECT-001'
         Category           = 'Configuration Detection'

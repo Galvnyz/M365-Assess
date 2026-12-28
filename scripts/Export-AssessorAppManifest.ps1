@@ -7,12 +7,12 @@
     setup first. For that, the app's manifest must list the permissions in
     requiredResourceAccess. This script builds that block from the same
     permission list Grant-M365AssessConsent uses (PermissionDefinitions.ps1).
-    It includes Microsoft Graph application permissions and a separate
-    Exchange.ManageAsApp grant for each PowerShell connection, Exchange Online
-    and Security & Compliance (Microsoft Purview).
+    It includes Microsoft Graph application permissions and Exchange.ManageAsApp
+    for the Exchange Online and Security & Compliance (Microsoft Purview)
+    PowerShell connections. In GCC High and DoD each connection has its own grant.
 
-    Use a Graph session with Application.Read.All in a tenant that exposes all
-    three resource service principals. The script reads their enabled application
+    Use a Graph session with Application.Read.All in a tenant of the same cloud as
+    the customers. It must expose every listed resource's service principal. The script reads their enabled application
     roles and checks the Exchange role IDs before writing the file. It does
     not change the tenant.
 
@@ -20,6 +20,8 @@
     existing "requiredResourceAccess" value. Directory roles and Exchange role
     groups can't be granted through consent: customers still assign those with
     Grant-M365AssessConsent -MultiTenantApp.
+.PARAMETER M365Environment
+    Cloud of the customers: commercial (default), gcc, gcchigh or dod.
 .PARAMETER OutputPath
     File to write the JSON array to. Default: requiredResourceAccess.json in the
     current folder.
@@ -31,6 +33,10 @@
 #>
 [CmdletBinding()]
 param(
+    [Parameter()]
+    [ValidateSet('commercial', 'gcc', 'gcchigh', 'dod')]
+    [string]$M365Environment = 'commercial',
+
     [Parameter()]
     [ValidateNotNullOrEmpty()]
     [string]$OutputPath = (Join-Path -Path (Get-Location) -ChildPath 'requiredResourceAccess.json')
@@ -44,14 +50,14 @@ if (-not (Get-MgContext)) {
     throw 'Connect to Microsoft Graph first (any tenant), for example: Connect-MgGraph -Scopes Application.Read.All'
 }
 
-# Exchange and Security & Compliance use the same role name on different resources.
+# In GCC High and DoD, Exchange and Security & Compliance use the same role name on different resources.
 $resources = @(
     [PSCustomObject]@{
         Name  = 'Microsoft Graph'
         AppId = '00000003-0000-0000-c000-000000000000'
         Roles = @($script:RequiredGraphPermissions | Sort-Object -Property { $_.Name } -Unique)
     }
-    foreach ($permission in $script:RequiredServicePermissions) {
+    foreach ($permission in (Get-RequiredServicePermission -Government:($M365Environment -in 'gcchigh', 'dod'))) {
         [PSCustomObject]@{
             Name  = $permission.Resource
             AppId = $permission.AppId

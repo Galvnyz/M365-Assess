@@ -76,8 +76,20 @@ catch {
 # $sspr -- populated by EntraPasswordAuthChecks.ps1 section 7, used by sections 7b, 7c, 20, 21
 $sspr = $null
 
-# $orgSettings -- populated by EntraUserGroupChecks.ps1 section 14, used by section 27
+# $orgSettings -- used by section 27 (on-premises passwords) and section 14 (LinkedIn), which run
+# in that order, so it is read here (#1437)
 $orgSettings = $null
+try {
+    $graphParams = @{
+        Method      = 'GET'
+        Uri         = "/beta/organization/$($context.TenantId)"
+        ErrorAction = 'Stop'
+    }
+    $orgSettings = Invoke-SafeGraphRequest @graphParams
+}
+catch {
+    Write-Warning "Could not read organization settings: $_"
+}
 
 # $pwSettings -- populated by EntraPasswordAuthChecks.ps1 section 8, used by section 27
 $pwSettings = $null

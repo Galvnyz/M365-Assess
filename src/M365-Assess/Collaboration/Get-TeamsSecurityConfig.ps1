@@ -415,7 +415,8 @@ if ($meetingPolicy) {
 
     # CIS 8.5.3: only people in the organization bypass the lobby
     $autoAdmit = Get-TeamsProperty $meetingPolicy 'AutoAdmittedUsers'
-    $autoAdmitPass = "$autoAdmit" -in @('EveryoneInCompanyExcludingGuests', 'EveryoneInSameAndFederatedCompany', 'OrganizerOnly', 'InvitedUsers')
+    # EveryoneInSameAndFederatedCompany lets people from trusted outside organizations skip the lobby (#1434).
+    $autoAdmitPass = "$autoAdmit" -in @('EveryoneInCompanyExcludingGuests', 'OrganizerOnly', 'InvitedUsers')
     $settingParams = @{
         Category         = 'Meeting Policy'
         Setting          = 'Auto-Admitted Users (Lobby Bypass)'

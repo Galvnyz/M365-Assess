@@ -134,7 +134,9 @@ const ReportOutside = (() => {
       add([domain(item.Address)], 'Notification address', item.Address, "Alerts from the policy '" + item.Policy + "'", {level:3, findingId:row.instanceId});
     for (const row of checks('DEFENDER-ANTISPAM-002')) {
       const saved = json(row.evidence?.raw);
-      for (const item of [...list(saved?.Domains), ...list(saved?.Senders)]) add([domain(item) || lower(item)], 'Spam filter exception', item, 'Mail skips spam filtering, ' + saved.Policy, {level:3, findingId:row.instanceId});
+      // The tenant's own domains are not outside parties (#1454).
+      const own = list(saved?.Groups?.OwnDomains);
+      for (const item of [...list(saved?.Domains).filter(d => !own.includes(d)), ...list(saved?.Senders)]) add([domain(item) || lower(item)], 'Spam filter exception', item, 'Mail skips spam filtering, ' + saved.Policy, {level:3, findingId:row.instanceId});
     }
     for (const row of checks('ENTRA-XTAP-002')) for (const item of list(json(row.evidence?.raw)?.Partners))
       add([item.TenantId], 'Cross-tenant setting', item.TenantId, list(item.Grants).join(', ') || 'Has its own access settings', {level:2, findingId:row.instanceId});

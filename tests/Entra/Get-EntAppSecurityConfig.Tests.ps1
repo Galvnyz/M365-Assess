@@ -580,6 +580,13 @@ Describe 'Get-EntAppSecurityConfig - outside apps that can read all mail or file
                         @{ id = 'sp-own'; appId = 'own-app'; displayName = 'Own App'; appOwnerOrganizationId = 'tenant-id-001'; servicePrincipalType = 'Application'; accountEnabled = $true; keyCredentials = @(); passwordCredentials = @() }
                     ) }
                 }
+                '*/oauth2PermissionGrants*' {
+                    return @{ value = @(
+                        1..18 | ForEach-Object { @{ clientId = 'sp-backup'; consentType = 'Principal'; principalId = "user-$_"; scope = 'openid Mail.ReadWrite' } }
+                        @{ clientId = 'sp-basic'; consentType = 'AllPrincipals'; principalId = $null; scope = 'Files.ReadWrite.All Mail.ReadWrite' }
+                        @{ clientId = 'sp-basic'; consentType = 'Principal'; principalId = 'user-1'; scope = 'Mail.ReadWrite' }
+                    ) }
+                }
                 '*/policies/defaultAppManagementPolicy' { return @{ isEnabled = $false } }
                 default { return @{ value = @() } }
             }
@@ -588,6 +595,19 @@ Describe 'Get-EntAppSecurityConfig - outside apps that can read all mail or file
         . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
         . "$PSScriptRoot/../../src/M365-Assess/Entra/Get-EntAppSecurityConfig.ps1"
         $script:evidence = ($settings | Where-Object { $_.CheckId -like 'ENTRA-ENTAPP-011*' }).Evidence
+        $script:delegated = $settings | Where-Object { $_.CheckId -like 'ENTRA-ENTAPP-004*' }
+    }
+
+    It 'should list an app that 18 people consented to once, with the number of users (#1453)' {
+        $script:delegated.Status | Should -Be 'Fail'
+        $script:delegated.CurrentValue | Should -Match '^2 app\(s\): '
+        $script:delegated.CurrentValue | Should -Match 'Backup Vendor: Mail\.ReadWrite \(18 users consented\)'
+        ([regex]::Matches($script:delegated.CurrentValue, 'Backup Vendor')).Count | Should -Be 1
+    }
+
+    It 'should say when an administrator consented for everyone (#1453)' {
+        $script:delegated.CurrentValue | Should -Match 'Signature Vendor: Files\.ReadWrite\.All \(consented for everyone\)'
+        $script:delegated.CurrentValue | Should -Match 'Signature Vendor: Mail\.ReadWrite \(consented for everyone, 1 user consented\)'
     }
 
     It 'should list only the outside app that can read everything, with its last sign-in' {

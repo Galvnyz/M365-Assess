@@ -124,12 +124,14 @@ $sb = [System.Text.StringBuilder]::new()
 [void]$sb.AppendLine()
 [void]$sb.AppendLine('## App-only setup')
 [void]$sb.AppendLine()
-[void]$sb.AppendLine('Grant admin consent to each resource below as well as Microsoft Graph. [Microsoft documents two separate Exchange.ManageAsApp grants](https://learn.microsoft.com/powershell/exchange/app-only-auth-powershell-v2).')
+[void]$sb.AppendLine('Grant admin consent to each resource below as well as Microsoft Graph. [Microsoft documents the Exchange.ManageAsApp grants for each cloud](https://learn.microsoft.com/powershell/exchange/app-only-auth-powershell-v2).')
 [void]$sb.AppendLine()
-[void]$sb.AppendLine('| Resource | Application permission | Sections | Purpose |')
-[void]$sb.AppendLine('|---|---|---|---|')
-foreach ($permission in $script:RequiredServicePermissions) {
-    [void]$sb.AppendLine("| $($permission.Resource) | ``$($permission.Name)`` | $($permission.Sections) | $($permission.Reason) |")
+[void]$sb.AppendLine('| Cloud | Resource | Application permission | Sections | Purpose |')
+[void]$sb.AppendLine('|---|---|---|---|---|')
+foreach ($cloud in 'Commercial and GCC', 'GCC High and DoD') {
+    foreach ($permission in (Get-RequiredServicePermission -Government:($cloud -like 'GCC High*'))) {
+        [void]$sb.AppendLine("| $cloud | $($permission.Resource) | ``$($permission.Name)`` | $($permission.Sections) | $($permission.Reason) |")
+    }
 }
 [void]$sb.AppendLine()
 [void]$sb.AppendLine('API consent alone leaves directory and Exchange role assignments unfinished. Use [the customer setup steps](../user/AUTHENTICATION.md#required-api-permissions) to assign the reader roles and review preflight results. `-LeastPrivilege` omits the write-capable Exchange role group Compliance Management.')

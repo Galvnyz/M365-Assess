@@ -136,12 +136,15 @@ https://login.microsoftonline.com/organizations/adminconsent?client_id=<assessor
 > The full per-section permissions matrix lives at [`PERMISSIONS.md`](../reference/PERMISSIONS.md). It is generated from `AssessmentMaps.ps1` + `PermissionDefinitions.ps1` and CI fails any PR that modifies those sources without regenerating the doc.
 
 
-For app-only assessments, grant the [Graph application permissions](../reference/PERMISSIONS.md) and both of [Microsoft's PowerShell permissions](https://learn.microsoft.com/powershell/exchange/app-only-auth-powershell-v2). The same permission name appears twice because each resource needs its own consent.
+For app-only assessments, grant the [Graph application permissions](../reference/PERMISSIONS.md) and [Microsoft's PowerShell permission](https://learn.microsoft.com/powershell/exchange/app-only-auth-powershell-v2). In GCC High and DoD the same permission name appears on two resources, and each needs its own consent.
 
-| Resource | Application permission | Used for |
-|---|---|---|
-| Office 365 Exchange Online | `Exchange.ManageAsApp` | Exchange and Defender policies |
-| Microsoft Exchange Online Protection | `Exchange.ManageAsApp` | Purview DLP, labels and retention |
+| Cloud | Resource | Application permission | Used for |
+|---|---|---|---|
+| Commercial and GCC | Office 365 Exchange Online | `Exchange.ManageAsApp` | Exchange and Defender policies, Purview DLP, labels and retention |
+| GCC High and DoD | Office 365 Exchange Online | `Exchange.ManageAsApp` | Exchange and Defender policies |
+| GCC High and DoD | Microsoft Exchange Online Protection | `Exchange.ManageAsApp` | Purview DLP, labels and retention |
+
+An app set up with an earlier version can also hold the second grant in a commercial or GCC tenant. It is not used there, and you can remove it.
 
 **Repair an existing app.** Have the customer administrator run the updated helper using the existing client ID. Add `-MultiTenantApp` if the registration belongs to the assessor. The administrator does not need the app certificate. Add `-WhatIf` for an offline preview of the requested grants.
 

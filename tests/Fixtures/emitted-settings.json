@@ -135,7 +135,8 @@
     ],
     "DEFENDER-ANTIMALWARE-001": [
       "Common Attachment Filter (*)",
-      "Malware ZAP (*)"
+      "Malware ZAP (*)",
+      "Policy (*)"
     ],
     "DEFENDER-ANTIMALWARE-002": [
       "Internal Sender Admin Notifications (*)"
@@ -207,6 +208,7 @@
       "Real-time URL Scanning (*)",
       "Safe Links Availability",
       "Safe Links Policies",
+      "Safe Links for Email (*)",
       "Track User Clicks (*)",
       "Wait for URL Scan (*)"
     ],
@@ -482,13 +484,15 @@
       "Password Hash Sync"
     ],
     "ENTRA-HYBRID-002": [
+      "Directory Sync Accounts No Longer Used",
       "Synced Accounts in Tier-0/1 Roles"
     ],
     "ENTRA-LINKEDIN-001": [
       "LinkedIn Account Connections"
     ],
     "ENTRA-MFA-001": [
-      "Auth Method Registration Campaign"
+      "Auth Method Registration Campaign",
+      "Member Users Who Can Use MFA"
     ],
     "ENTRA-ORGSETTING-001": [
       "Org-Level App Consent Restriction"
@@ -503,6 +507,7 @@
       "Shared Bookings Pages Restricted"
     ],
     "ENTRA-PASSWORD-001": [
+      "Password Expiration",
       "Password Expiration: *"
     ],
     "ENTRA-PASSWORD-002": [
@@ -573,6 +578,7 @@
       "Critical Role Separation (Global Admin vs Privileged Role Admin)"
     ],
     "ENTRA-SSPR-001": [
+      "Auth Method Registration Campaign",
       "Ensure 'Self service password reset enabled' is set to 'All'"
     ],
     "ENTRA-SSPR-002": [
@@ -637,13 +643,15 @@
       "Enable Safe List (*)"
     ],
     "EXO-DIRECTSEND-001": [
+      "Direct Send Rejected",
       "Inbound Connectors - Unauthenticated Relay"
     ],
     "EXO-EXTTAG-001": [
       "External Sender Tagging"
     ],
     "EXO-FORWARD-001": [
-      "Auto-Forward to External (Default Domain)"
+      "Auto-Forward to External (Default Domain)",
+      "Auto-Forward to External (Remote Domains)"
     ],
     "EXO-GROUPSENDER-001": [
       "Mailing Lists Open to Outside Senders"
@@ -1039,6 +1047,11 @@
       "checkId": "ENTRA-PASSWORD-002",
       "setting": "Custom Banned Password Protection",
       "reason": "Only ever an Info row, which cannot carry a decision."
+    },
+    {
+      "checkId": "ENTRA-PASSWORD-001",
+      "setting": "Password Expiration: *",
+      "reason": "One row per domain became one row for the tenant, so an earlier decision covers only one of its domains."
     },
     {
       "checkId": "INTUNE-MOBILEENCRYPT-001",

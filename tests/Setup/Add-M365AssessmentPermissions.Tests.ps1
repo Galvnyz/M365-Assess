@@ -34,10 +34,10 @@ Describe 'Standalone Add-M365AssessmentPermissions script' {
         $actual | Should -Not -Match 'Import-Module|(?m)^\s*\.\s+\$'
     }
 
-    It 'previews both PowerShell grants and the chosen roles without a sign-in or local certificate' {
+    It 'previews the PowerShell grant and the chosen roles without a sign-in or local certificate' {
         $preview = (& $script:helper -TenantId 'contoso' -CreateNew -AppDisplayName 'Reader' -LeastPrivilege -WhatIf 6>&1) -join "`n"
         $preview | Should -Match 'Office 365 Exchange Online - Exchange\.ManageAsApp'
-        $preview | Should -Match 'Microsoft Exchange Online Protection - Exchange\.ManageAsApp'
+        $preview | Should -Not -Match 'Microsoft Exchange Online Protection'
         $preview | Should -Match 'Entra roles: Security Reader, Global Reader'
         Should -Invoke Connect-MgGraph -Times 0 -Exactly
     }

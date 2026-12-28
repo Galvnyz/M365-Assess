@@ -13,6 +13,10 @@ Describe 'Resolve-DnsRecord' {
         BeforeAll {
             $script:DnsBackend = $null
             . "$PSScriptRoot/../../src/M365-Assess/Common/Resolve-DnsRecord.ps1"
+            # Resolve-DnsName only exists on Windows. A stand-in lets Pester mock it elsewhere.
+            if (-not (Get-Command -Name Resolve-DnsName -ErrorAction SilentlyContinue)) {
+                function Resolve-DnsName { [CmdletBinding()] param($Name, $Type, $Server, [switch]$DnsOnly) }
+            }
             Mock Get-Command { [PSCustomObject]@{ Name = 'Resolve-DnsName' } } -ParameterFilter { $Name -eq 'Resolve-DnsName' }
             Mock Get-Command { $null } -ParameterFilter { $Name -eq 'dig' }
         }
@@ -43,6 +47,22 @@ Describe 'Resolve-DnsRecord' {
             $result = Resolve-DnsRecord -Name 'selector1._domainkey.contoso.com' -Type CNAME
             $result | Should -Not -BeNullOrEmpty
             $result[0].NameHost | Should -Be 'selector1-contoso._domainkey.contoso.onmicrosoft.com'
+        }
+
+        # Windows answers with the zone's SOA record when the name has no record of the type (#1449).
+        It 'Should return nothing for <Type> when only an SOA record comes back' -ForEach @{ Type = 'MX' }, @{ Type = 'TXT' }, @{ Type = 'CNAME' } {
+            Mock Resolve-DnsName { [PSCustomObject]@{ Name = 'contoso.com'; Type = 'SOA'; PrimaryServer = 'ns1.contoso.com' } }
+            @(Resolve-DnsRecord -Name 'contoso.com' -Type $Type).Count | Should -Be 0
+        }
+
+        It 'Should keep the answer and drop the alias record for a TXT lookup' {
+            Mock Resolve-DnsName {
+                [PSCustomObject]@{ Name = '_dmarc.contoso.com'; Type = 'CNAME'; NameHost = 'contoso.dmarc.example' }
+                [PSCustomObject]@{ Name = 'contoso.dmarc.example'; Type = 'TXT'; Strings = @('v=DMARC1; p=reject') }
+            }
+            $result = @(Resolve-DnsRecord -Name '_dmarc.contoso.com' -Type TXT)
+            $result.Count | Should -Be 1
+            $result[0].Strings | Should -Be 'v=DMARC1; p=reject'
         }
 
         It 'Should pass Server parameter when specified' {

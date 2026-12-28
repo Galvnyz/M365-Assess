@@ -3,9 +3,10 @@
     Evaluates whether Defender Antivirus real-time protection is enabled via
     Intune endpoint security policies.
 .DESCRIPTION
-    Checks Intune device configurations and endpoint security intents for
-    Windows Defender Antivirus settings that enable real-time scanning. Verifies
-    that at least one policy enforces real-time protection.
+    Reads the Windows device restriction profiles, endpoint security antivirus and
+    settings catalog policies in Intune. Passes only when an assigned policy turns
+    the setting on. Older antivirus policies are listed for review, because their
+    settings are not read.
 
     Requires an active Microsoft Graph connection with
     DeviceManagementConfiguration.Read.All permission.
@@ -37,98 +38,125 @@ $ErrorActionPreference = 'Stop'
 
 $_scriptDir = if ($MyInvocation.MyCommand.Path) { Split-Path -Parent $MyInvocation.MyCommand.Path } else { $PSScriptRoot }
 . (Join-Path -Path $_scriptDir -ChildPath '..\Common\SecurityConfigHelper.ps1')
+. (Join-Path -Path $_scriptDir -ChildPath '..\Common\IntuneBaseline.ps1')
 
 $ctx = Initialize-SecurityConfig
 $settings = $ctx.Settings
 
 
 # ------------------------------------------------------------------
-# 1. Check device configurations for Defender real-time protection
+# 1. Find an assigned Intune policy that turns on real-time protection
+#
+# Only the setting itself counts, and only in a policy that reaches devices. A policy
+# with "antivirus" in its name proves nothing (#1436).
 # ------------------------------------------------------------------
+$catalogEndpoint = '/beta/deviceManagement/configurationPolicies'
+$realtimeSettingId = 'device_vendor_msft_policy_config_defender_allowrealtimemonitoring'
+$enabledIn = [System.Collections.Generic.List[string]]::new()
+$disabledIn = [System.Collections.Generic.List[string]]::new()
+$notAssigned = [System.Collections.Generic.List[string]]::new()
+$legacyPolicies = @()
+
+function Test-ScanPolicyAssigned {
+    # A policy that only excludes groups reaches nobody.
+    param($Policy)
+    $targets = @(@($Policy['assignments']) | Where-Object { $_ } | ForEach-Object { [string]$_['target']['@odata.type'] })
+    return @($targets | Where-Object { $_ -ne '#microsoft.graph.exclusionGroupAssignmentTarget' }).Count -gt 0
+}
+
+function Register-ScanEvidenceGap {
+    # An assigned policy that turns the setting on is proof on its own. Nothing else is, while
+    # a source that could hold such a policy is unread.
+    param([string]$Source, [string]$Reason, [string]$EvidenceSource)
+    $gapParams = @{
+        Source             = $Source
+        Reason             = $Reason
+        CheckId            = 'DEFENDER-REALTIMESCAN-001'
+        Status             = @('Fail', 'Review')
+        Category           = 'Real-time Scanning'
+        SettingName        = @{ 'DEFENDER-REALTIMESCAN-001' = 'Defender Antivirus Real-time Protection Enabled' }
+        EvidenceSource     = $EvidenceSource
+        PermissionRequired = 'DeviceManagementConfiguration.Read.All'
+    }
+    Register-EvidenceGap @gapParams
+    if ($Reason -notmatch '403|Forbidden|Authorization') { Write-Warning "Could not read $Source`: $Reason" }
+}
+
+# Device restriction profiles
 try {
     Write-Verbose 'Checking Intune device configurations for Defender real-time protection...'
     $graphParams = @{
         Method      = 'GET'
-        Uri         = '/beta/deviceManagement/deviceConfigurations'
+        Uri         = '/beta/deviceManagement/deviceConfigurations?$expand=assignments'
         ErrorAction = 'Stop'
     }
     $configs = Invoke-SafeGraphRequest -ExpectCollection @graphParams
-
-    $configList = @()
-    if ($configs -and $configs['value']) {
-        $configList = @($configs['value'])
-    }
-
-    $realtimeEnabled = $false
-    $policyDetail = 'Not configured'
-
-    foreach ($config in $configList) {
-        $odataType = $config['@odata.type']
-        $displayName = $config['displayName']
-
-        # Check Windows Defender configurations
-        if ($odataType -match 'windows10GeneralConfiguration|windows10EndpointProtectionConfiguration') {
-            $realtimeScan = $config['defenderMonitorFileActivity']
-            $realtimeProtection = $config['defenderRealtimeScanDirection']
-
-            if ($realtimeScan -eq 'monitorAllFiles' -or
-                ($null -ne $realtimeProtection -and $realtimeProtection -ne 'notConfigured')) {
-                $realtimeEnabled = $true
-                $policyDetail = "Real-time monitoring configured (Policy: $displayName)"
-            }
-        }
-    }
-
-    # Also check endpoint security antivirus intents
-    if (-not $realtimeEnabled) {
-        try {
-            $intentParams = @{
-                Method      = 'GET'
-                Uri         = '/beta/deviceManagement/intents'
-                ErrorAction = 'Stop'
-            }
-            $intents = Invoke-SafeGraphRequest -ExpectCollection @intentParams
-
-            if ($intents -and $intents['value']) {
-                $avIntents = @($intents['value'] | Where-Object {
-                    $_['templateId'] -match 'antivirus' -or $_['displayName'] -match 'antivirus|defender'
-                })
-                if ($avIntents.Count -gt 0) {
-                    $realtimeEnabled = $true
-                    $policyDetail = "$($avIntents.Count) endpoint security antivirus policy(s) deployed"
-                }
-            }
-        }
-        catch {
-            Write-Verbose "Could not query endpoint security intents: $_"
-        }
-    }
-
-    $settingParams = @{
-        Category         = 'Real-time Scanning'
-        Setting          = 'Defender Antivirus Real-time Protection Enabled'
-        CurrentValue     = $policyDetail
-        RecommendedValue = 'Real-time protection enabled via Intune antivirus policy'
-        Status           = if ($realtimeEnabled) { 'Pass' } else { 'Fail' }
-        CheckId          = 'DEFENDER-REALTIMESCAN-001'
-        Remediation      = 'Intune admin center > Endpoint security > Antivirus > Create policy > Microsoft Defender Antivirus > Enable real-time protection.'
-    }
-    Add-Setting @settingParams
-}
-catch {
-    $gapParams = @{
-        Source             = 'Intune antivirus policies'
-        Reason             = "$_"
-        CheckId            = 'DEFENDER-REALTIMESCAN-001'
-        Category           = 'Real-time Scanning'
-        SettingName        = @{ 'DEFENDER-REALTIMESCAN-001' = 'Defender Antivirus Real-time Protection Enabled' }
-        PermissionRequired = 'DeviceManagementConfiguration.Read.All'
-    }
-    Register-EvidenceGap @gapParams
-    if ($_.Exception.Message -notmatch '403|Forbidden|Authorization') {
-        Write-Warning "Could not check Defender real-time scanning: $_"
+    foreach ($config in @($configs['value'] | Where-Object { $_ })) {
+        if ($config['@odata.type'] -ne '#microsoft.graph.windows10GeneralConfiguration') { continue }
+        if ($config['defenderRequireRealTimeMonitoring'] -ne $true) { continue }
+        if (Test-ScanPolicyAssigned -Policy $config) { $enabledIn.Add([string]$config['displayName']) }
+        else { $notAssigned.Add([string]$config['displayName']) }
     }
 }
+catch { Register-ScanEvidenceGap -Source 'Intune device configurations' -Reason "$_" -EvidenceSource '/beta/deviceManagement/deviceConfigurations' }
+
+# Endpoint security antivirus and settings catalog policies. Antivirus policies go first,
+# and reading stops at the first one that turns the setting on.
+if (-not $enabledIn.Count) {
+    try {
+        $graphParams = @{
+            Method      = 'GET'
+            Uri         = $catalogEndpoint + '?$select=id,name,platforms,technologies,templateReference&$expand=assignments'
+            ErrorAction = 'Stop'
+        }
+        $catalog = Invoke-SafeGraphRequest -ExpectCollection @graphParams
+        $windowsPolicies = @($catalog['value'] | Where-Object { $_ -and [string]$_['platforms'] -match 'windows' } |
+            Sort-Object -Property @{ Expression = { -not $_['templateReference'] -or $_['templateReference']['templateFamily'] -ne 'endpointSecurityAntivirus' } } -Stable)
+        foreach ($policy in $windowsPolicies) {
+            $detail = Invoke-SafeGraphRequest -ExpectCollection -Method GET -Uri "$catalogEndpoint/$($policy['id'])/settings" -ErrorAction Stop
+            $values = @(foreach ($item in @($detail['value'] | Where-Object { $_ -and $_['settingInstance'] })) {
+                Get-IntuneSettingValue -Instance $item['settingInstance'] | Where-Object { $_.Id -eq $realtimeSettingId } | ForEach-Object { $_.Values }
+            })
+            if (-not $values.Count) { continue }
+            $policyName = [string]$policy['name']
+            if (-not (Test-ScanPolicyAssigned -Policy $policy)) { $notAssigned.Add($policyName) }
+            elseif ($values -contains '1') { $enabledIn.Add($policyName); break }
+            else { $disabledIn.Add($policyName) }
+        }
+    }
+    catch { Register-ScanEvidenceGap -Source 'Intune configuration policies' -Reason "$_" -EvidenceSource $catalogEndpoint }
+}
+
+# Policies from the older antivirus templates do not show their settings in the list.
+if (-not $enabledIn.Count) {
+    try {
+        $intents = Invoke-SafeGraphRequest -ExpectCollection -Method GET -Uri '/beta/deviceManagement/intents' -ErrorAction Stop
+        $legacyPolicies = @($intents['value'] | Where-Object { $_ -and $_['displayName'] -match 'antivirus|defender' -and $_['isAssigned'] -ne $false } |
+            ForEach-Object { [string]$_['displayName'] })
+    }
+    catch { Register-ScanEvidenceGap -Source 'Intune endpoint security policies' -Reason "$_" -EvidenceSource '/beta/deviceManagement/intents' }
+}
+
+$status = if ($enabledIn.Count) { 'Pass' } elseif ($disabledIn.Count) { 'Fail' }
+    elseif ($legacyPolicies.Count) { 'Review' } else { 'Fail' }
+$settingParams = @{
+    Category           = 'Real-time Scanning'
+    Setting            = 'Defender Antivirus Real-time Protection Enabled'
+    CurrentValue       = if ($enabledIn.Count) { "Turned on by the assigned policy: $($enabledIn -join '; ')" }
+        elseif ($disabledIn.Count) { "Turned off by the assigned policy: $($disabledIn -join '; ')" }
+        elseif ($legacyPolicies.Count) { "Not found in current policies. Older antivirus policies to open and check: $($legacyPolicies -join '; ')" }
+        elseif ($notAssigned.Count) { "No assigned policy sets it. Policies without an assignment: $($notAssigned -join '; ')" }
+        else { 'No Intune policy sets it' }
+    RecommendedValue   = 'Real-time protection enabled via Intune antivirus policy'
+    Status             = $status
+    CheckId            = 'DEFENDER-REALTIMESCAN-001'
+    Evidence           = [PSCustomObject]@{ EnabledIn = @($enabledIn); DisabledIn = @($disabledIn); NotAssigned = @($notAssigned); LegacyPolicies = $legacyPolicies }
+    EvidenceSource     = "/beta/deviceManagement/deviceConfigurations; $catalogEndpoint; /beta/deviceManagement/intents"
+    PermissionRequired = 'DeviceManagementConfiguration.Read.All'
+    Limitations        = 'Reads Intune policies only. Group Policy, Configuration Manager and the state on each device are not checked, and the assigned groups can cover only part of the devices.'
+    Remediation        = 'Intune admin center > Endpoint security > Antivirus > Create policy > Microsoft Defender Antivirus > Allow Realtime Monitoring > Allowed. Assign it to all managed Windows devices.'
+}
+Add-Setting @settingParams
 
 # ------------------------------------------------------------------
 # Output results

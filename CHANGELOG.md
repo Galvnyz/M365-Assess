@@ -6,7 +6,7 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ### Fixed
 
-These checks passed when they should not have. Expect more findings than in earlier reports for the same tenant, and changes against an older baseline that come from the checks, not from the tenant.
+Many of these checks passed when they should not have, and some failed when nothing was wrong. Expect different findings than in earlier reports for the same tenant, and changes against an older baseline that come from the checks, not from the tenant.
 
 - **App checks see secrets and owners on the app registration** (#1423). `ENTRA-ENTAPP-001`, `-002`, `-012`, `-014`, `-015` and `-018` read only the enterprise app, but most secrets sit on the app registration. They now combine both. `-016` and `-017` also report owners of the app registration, who can add a secret and sign in as the app. When one of the two can't be read, a clean result is Unknown.
 - **Conditional Access checks look at what a policy enforces** (#1424), following CIS Microsoft 365 v6.0.1:
@@ -15,8 +15,32 @@ These checks passed when they should not have. Expect more findings than in earl
   - `CA-PHISHRES-001` needs an authentication strength that allows only phishing-resistant methods. Any strength used to pass, ordinary MFA included.
   - `CA-USERRISK-001` and `CA-SIGNINRISK-001` need a policy that acts on high risk. User risk needs a password change or a block, and sign-in risk needs medium risk covered too.
   - `CA-DEVICE-001` and `CA-DEVICE-002` need a policy for all users that accepts nothing else, such as MFA, instead of a managed device.
+- **More Conditional Access policies are read as they work** (#1425, #1450). `CA-DEVICECODE-001` finds a policy that blocks device code flow together with another flow. `CA-INTUNE-001` accepts "every time" for Intune enrollment. `CA-LEGACYAUTH-001` no longer counts a policy that only blocks device code flow, and `SPO-ACCESS-001` no longer passes on a policy that covers only old clients or only grants access.
+- **Entra ID checks read what Microsoft returns** (#1437, #1444, #1445, #1446):
+  - `ENTRA-SECDEFAULT-001` is Not applicable when Conditional Access is in use, because the two cannot be on together.
+  - `ENTRA-SSPR-001` holds the MFA registration campaign and accepts the Microsoft-managed setting. `ENTRA-MFA-001` now shows how many member users can use MFA. Decisions on the campaign carry over.
+  - `ENTRA-HYBRID-001` reads the date of the last password hash sync, which Microsoft returns only in Graph beta. It used to report a working sync as missing.
+  - `ENTRA-HYBRID-002` no longer asks you to remove the role that the directory sync account needs. A new result, **Directory Sync Accounts No Longer Used**, finds leftover sync accounts instead.
+  - `ENTRA-PIM-001` names Global Administrators who are eligible and also hold the role permanently.
+  - `ENTRA-CONSENT-001` and `ENTRA-CONSENT-003` ignore entries that only cover teams and chats a user owns, and `ENTRA-CONSENT-003` recognizes the verified publisher setting.
+  - `ENTRA-DEVICE-001` and `ENTRA-PASSWORD-005` no longer give a result when the setting was not returned or does not apply.
+- **Shorter lists where one line said the same thing many times** (#1453). `ENTRA-ENTAPP-004` has one line for each app and permission with the number of users, and `ENTRA-PASSWORD-001` has one result for all domains.
 - **The Intune default compliance check reads the right setting** (#1426). `INTUNE-COMPLIANCE-001` read the number of days before a silent device loses compliance. It now reads whether devices without a compliance policy count as not compliant. The setting is renamed to **Devices Without a Compliance Policy Marked Not Compliant**, and saved decisions carry over.
 - **DMARC records are read tag by tag** (#1427). `p=none; sp=reject` and `p=reject; pct=0` passed because the check searched the text for `reject`. Records in testing mode (`t=y`) and domains with more than one DMARC record no longer count as enforced. The email report and the DNS section use the same reading.
+- **Domains without an MX record are named as such** (#1439, #1449). On Windows, `DNS-MX-001` said that they point to another mail service. It also accepts the Exchange Online host names of GCC High, DoD and domains with DNSSEC.
+- **Mail checks read the setting they are named after:**
+  - `EXO-DIRECTSEND-001` reads whether Direct Send is rejected (#1431). It only looked at inbound connectors, which do not show it. The fix warns about printers and apps that send mail this way.
+  - `EXO-FORWARD-001` reads every remote domain, not only the default one (#1440). The setting is renamed to **Auto-Forward to External (Remote Domains)**, and saved decisions carry over.
+  - `DEFENDER-ANTISPAM-002` sorts the allowed senders by risk (#1454): your own domains first, with a note when SPF or DMARC does not protect them, then free mail services, wildcards and IP addresses.
+- **Defender checks look at the setting instead of a sign of it** (#1433, #1436, #1447):
+  - `DEFENDER-ZAP-001` reads the Teams protection policy, and is Not licensed without Defender for Office 365.
+  - `DEFENDER-CFGDETECT-001` looks for device checks in the tenant's Secure Score. It failed in every run, because Microsoft's catalog does not have the values it looked for.
+  - `DEFENDER-REALTIMESCAN-001` passes only when an assigned Intune policy turns real-time protection on. A policy name with "antivirus" in it used to be enough.
+  - `DEFENDER-MALWARE-002` fails when the attachment filter is off, and Safe Links policies must cover links in email.
+  - Malware policies managed by a preset count under `DEFENDER-ANTIMALWARE-001`, so they have framework mappings.
+- **The Teams lobby check fails when trusted outside organizations skip the lobby** (#1434). `TEAMS-MEETING-003` accepted that setting.
+- **Results instead of a review where Microsoft returns a plain value** (#1451): `EXO-ADDINS-001`, `EXO-SHARING-001`, `ENTRA-GUEST-002` and `SPO-LOOP-002`.
+- **No warning about a permission that commercial tenants do not need** (#1452). `Exchange.ManageAsApp` on Microsoft Exchange Online Protection is for GCC High and DoD only. Setup and the check at the start of a run no longer ask for it elsewhere. An app that has it keeps working, and you can remove it.
 
 ## [3.3.1] - 2026-12-25
 

@@ -52,6 +52,9 @@ $script:RequiredGraphPermissions = @(
 # ==============================================================================
 # APPLICATION PERMISSIONS FOR EXCHANGE AND SECURITY & COMPLIANCE POWERSHELL
 # These grants have the same name but different resource and app role IDs.
+# Office 365 Exchange Online covers both PowerShell connections in commercial and GCC tenants.
+# Only GCC High and DoD need the second grant, for Security & Compliance PowerShell (#1452).
+# Use Get-RequiredServicePermission to read the list that applies to one cloud.
 # https://learn.microsoft.com/powershell/exchange/app-only-auth-powershell-v2#step-2-assign-api-permissions-to-the-application
 # ==============================================================================
 
@@ -64,6 +67,7 @@ $script:RequiredServicePermissions = @(
         Service  = 'ExchangeOnline'
         Sections = 'Email, Security, Inventory, Compromise'
         Reason   = 'Exchange Online PowerShell for mail, Defender policies and audit evidence.'
+        GovernmentOnly = $false
     }
     @{
         Resource = 'Microsoft Exchange Online Protection'
@@ -73,8 +77,48 @@ $script:RequiredServicePermissions = @(
         Service  = 'Purview'
         Sections = 'Security, SOC2'
         Reason   = 'Purview Security & Compliance PowerShell for DLP, labels and retention.'
+        GovernmentOnly = $true
     }
 )
+
+function Get-RequiredServicePermission {
+    <#
+    .SYNOPSIS
+        Returns the Exchange and Purview PowerShell grants that one cloud needs.
+    .DESCRIPTION
+        GCC High and DoD need one grant for each connection. In every other cloud the
+        Office 365 Exchange Online grant serves both, so it also covers the sections
+        that only use Purview.
+    .PARAMETER Government
+        The tenant is in GCC High or DoD.
+    .PARAMETER SkipPurview
+        The run does not connect to Purview.
+    .EXAMPLE
+        Get-RequiredServicePermission -Government
+    #>
+    [CmdletBinding()]
+    [OutputType([hashtable])]
+    param(
+        [Parameter()]
+        [switch]$Government,
+
+        [Parameter()]
+        [switch]$SkipPurview
+    )
+
+    $purview = $script:RequiredServicePermissions | Where-Object { $_.Service -eq 'Purview' }
+    foreach ($grant in $script:RequiredServicePermissions) {
+        if ($grant.GovernmentOnly) {
+            if ($Government -and -not $SkipPurview) { $grant }
+            continue
+        }
+        if ($Government -or $SkipPurview) { $grant; continue }
+        $shared = $grant.Clone()
+        $shared.Sections = (@($grant.Sections -split ', *') + @($purview.Sections -split ', *') | Select-Object -Unique) -join ', '
+        $shared.Reason = 'Exchange Online PowerShell for mail, Defender policies and audit evidence, and Purview PowerShell for DLP, labels and retention.'
+        $shared
+    }
+}
 
 # ==============================================================================
 # EXCHANGE ONLINE ROLE GROUPS

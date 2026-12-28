@@ -7,6 +7,8 @@
 [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '')]
 param()
 . (Join-Path -Path $PSScriptRoot -ChildPath '../Common/Invoke-SafeGraphRequest.ps1')
+. (Join-Path -Path $PSScriptRoot -ChildPath '../Common/CaPolicyAudience.ps1')
+. (Join-Path -Path $PSScriptRoot -ChildPath '../Common/MfaScope.ps1')
 
 
 # ------------------------------------------------------------------
@@ -41,13 +43,13 @@ try {
 
     $sdStatus = if ($isEnabled) { 'Pass' }
                 elseif ($null -eq $secDefaultsCaPolicies) { 'Unknown' }
-                elseif ($caEnabledCount -gt 0) { 'Review' }
+                elseif ($caEnabledCount -gt 0) { 'NotApplicable' }
                 else { 'Fail' }
 
     $sdCurrentValue = if ($isEnabled) {
         'True'
     } elseif ($caEnabledCount -gt 0) {
-        "False (Conditional Access active: $caEnabledCount enabled policies)"
+        "Off, because Conditional Access is in use ($caEnabledCount enabled $(if ($caEnabledCount -eq 1) { 'policy' } else { 'policies' }))"
     } else {
         'False'
     }
@@ -59,7 +61,14 @@ try {
         RecommendedValue = 'True (if no Conditional Access)'
         Status           = $sdStatus
         CheckId          = 'ENTRA-SECDEFAULT-001'
-        Remediation      = 'Run: Update-MgPolicyIdentitySecurityDefaultsEnforcementPolicy -IsEnabled $true. Entra admin center > Properties > Manage security defaults.'
+        # Security Defaults and Conditional Access exclude each other, so a tenant that uses
+        # policies must not be told to turn the defaults on (#1445).
+        Remediation      = switch ($sdStatus) {
+            'Pass'          { 'No action needed.' }
+            'NotApplicable' { 'Leave Security Defaults off: Microsoft does not let them run together with Conditional Access. The Security Defaults Gap Analysis result shows which of their protections your policies still have to cover.' }
+            'Unknown'       { 'Check whether Conditional Access policies are in use. If they are, leave Security Defaults off. If not, turn them on in Entra admin center > Properties > Manage security defaults.' }
+            default         { 'Run: Update-MgPolicyIdentitySecurityDefaultsEnforcementPolicy -IsEnabled $true. Entra admin center > Properties > Manage security defaults.' }
+        }
         Evidence         = [PSCustomObject]@{ IsSecurityDefaultsEnabled = [bool]$isEnabled }
     }
     Add-Setting @settingParams
@@ -152,10 +161,10 @@ if ($isEnabled -eq $false) {
 }
 
 # ------------------------------------------------------------------
-# 7. Self-Service Password Reset
+# 7. Authentication methods policy and registration campaign
 # ------------------------------------------------------------------
 try {
-    Write-Verbose "Checking SSPR configuration..."
+    Write-Verbose "Checking the registration campaign..."
     $graphParams = @{
         Method      = 'GET'
         Uri         = '/v1.0/policies/authenticationMethodsPolicy'
@@ -169,14 +178,82 @@ try {
         Setting          = 'Auth Method Registration Campaign'
         CurrentValue     = "$ssprRegistration"
         RecommendedValue = 'enabled'
-        Status           = $(if ($ssprRegistration -eq 'enabled') { 'Pass' } else { 'Warning' })
-        CheckId          = 'ENTRA-MFA-001'
+        # 'default' is Microsoft managed, which Microsoft documents as Enabled:
+        # https://learn.microsoft.com/entra/identity/authentication/concept-authentication-default-enablement
+        Status           = $(if ($ssprRegistration -in 'enabled', 'default') { 'Pass' } else { 'Warning' })
+        CheckId          = 'ENTRA-SSPR-001'
         Remediation      = 'Run: Update-MgBetaPolicyAuthenticationMethodPolicy with RegistrationEnforcement settings. Entra admin center > Protection > Authentication methods > Registration campaign.'
     }
     Add-Setting @settingParams
 }
 catch {
-    Write-Warning "Could not check SSPR: $_"
+    Write-Warning "Could not check the registration campaign: $_"
+}
+
+# ------------------------------------------------------------------
+# 7a. Member users are MFA capable (CIS 5.2.3.4, #1444)
+#
+# Reads only the accounts that cannot use MFA, so a large tenant does not page
+# through every user. One capable account proves that the report holds data: Entra
+# returns an empty list, not an error, when it has not built the report yet.
+# ------------------------------------------------------------------
+$mfaCapableSource = '/v1.0/reports/authenticationMethods/userRegistrationDetails'
+try {
+    Write-Verbose "Checking which member users can use MFA..."
+    $graphParams = @{
+        Method           = 'GET'
+        Uri              = "$mfaCapableSource`?`$filter=isMfaCapable eq false"
+        ExpectCollection = $true
+        MaxPages         = 1000
+        ErrorAction      = 'Stop'
+    }
+    $notCapable = @((Invoke-SafeGraphRequest @graphParams)['value'] | Where-Object { $_ -and $_['id'] })
+    $graphParams = @{
+        Method           = 'GET'
+        Uri              = "$mfaCapableSource`?`$filter=isMfaCapable eq true"
+        ExpectCollection = $true
+        FirstPageOnly    = $true
+        ErrorAction      = 'Stop'
+    }
+    $capableSample = @((Invoke-SafeGraphRequest @graphParams)['value'] | Where-Object { $_ })
+    if (-not $notCapable.Count -and -not $capableSample.Count) { throw 'the MFA registration report returned no accounts' }
+
+    $mfaScopeExclusions = if ($notCapable.Count) { Get-MfaScopeExclusion } else { @{} }
+    $mfaCapableGaps = @($notCapable | Where-Object {
+        $_['userType'] -ne 'guest' -and
+        -not $mfaScopeExclusions[[string]$_['id']] -and
+        -not (Get-NonPersonAccountReason -UserPrincipalName ([string]$_['userPrincipalName']))
+    } | Sort-Object { [string]$_['userPrincipalName'] })
+    $mfaCapableNames = @($mfaCapableGaps | ForEach-Object { [string]$_['userPrincipalName'] })
+    $mfaCapableMore = if ($mfaCapableNames.Count -gt 10) { " and $($mfaCapableNames.Count - 10) more" } else { '' }
+
+    $settingParams = @{
+        Category           = 'Authentication Methods'
+        Setting            = 'Member Users Who Can Use MFA'
+        CurrentValue       = if ($mfaCapableNames.Count) { "$($mfaCapableNames.Count) member account(s) cannot use MFA: $(@($mfaCapableNames | Select-Object -First 10) -join ', ')$mfaCapableMore" } else { 'Every member account can use MFA' }
+        RecommendedValue   = 'Every member account has a strong method registered that the policy allows'
+        Status             = if ($mfaCapableNames.Count) { 'Fail' } else { 'Pass' }
+        CheckId            = 'ENTRA-MFA-001'
+        Remediation        = if ($mfaCapableNames.Count) { 'Have each listed person register Microsoft Authenticator or a passkey at https://aka.ms/mysecurityinfo. Block sign-in for shared mailboxes and accounts that nobody uses. Entra admin center > Protection > Authentication methods > User registration details.' } else { 'No action needed.' }
+        Evidence           = [PSCustomObject]@{ NotCapable = @($mfaCapableGaps | ForEach-Object { [PSCustomObject]@{ Id = [string]$_['id']; UserPrincipalName = [string]$_['userPrincipalName']; IsAdmin = [bool]$_['isAdmin']; Methods = @($_['methodsRegistered'] | Where-Object { $_ }) } }) }
+        EvidenceSource     = $mfaCapableSource
+        PermissionRequired = 'AuditLog.Read.All'
+        Limitations        = 'Guests, disabled accounts, directory sync accounts and Exchange system mailboxes are left out. Bookings and room accounts that are allowed to sign in are listed, because Entra does not mark them.'
+    }
+    Add-Setting @settingParams
+}
+catch {
+    Write-Warning "Could not check which users can use MFA: $_"
+    $gapParams = @{
+        Source             = 'MFA registration report'
+        Reason             = "$_"
+        CheckId            = 'ENTRA-MFA-001'
+        Category           = 'Authentication Methods'
+        SettingName        = @{ 'ENTRA-MFA-001' = 'Member Users Who Can Use MFA' }
+        EvidenceSource     = $mfaCapableSource
+        PermissionRequired = 'AuditLog.Read.All'
+    }
+    Register-EvidenceGap @gapParams
 }
 
 # ------------------------------------------------------------------
@@ -459,36 +536,41 @@ try {
     Write-Verbose "Checking password expiration..."
     $domains = Invoke-SafeGraphRequest -ExpectCollection -Method GET -Uri '/v1.0/domains' -ErrorAction Stop
     $domainList = @(if ($domains -and $domains['value']) { @($domains['value']) } else { @() })
-    foreach ($domain in $domainList) {
+    # One result for the tenant, not one per domain: the admin center sets one policy for
+    # all of them, and a finding per domain counted the same decision many times (#1453).
+    $expiryRows = @(foreach ($domain in $domainList) {
         if (-not $domain['isVerified']) { continue }
         $validityDays = $domain['passwordValidityPeriodInDays']
-        $neverExpires = ($validityDays -eq 2147483647)
 
         # Graph returns no value for some verified domains (for example federated
         # domains, where the identity provider owns password policy). No value is
         # not an expiry period, so it needs review rather than a Fail (#1076).
-        if ($null -eq $validityDays -or "$validityDays" -eq '') {
-            $authType = $domain['authenticationType']
-            $currentValue = if ($authType) { "Not returned by Graph ($authType domain)" } else { 'Not returned by Graph' }
-            $status = 'Review'
+        $authType = $domain['authenticationType']
+        $state = if ($null -eq $validityDays -or "$validityDays" -eq '') { 'Review' }
+                 elseif ($validityDays -eq 2147483647) { 'Pass' }
+                 else { 'Fail' }
+        $text = switch ($state) {
+            'Review' { if ($authType) { "Not returned by Graph ($authType domain)" } else { 'Not returned by Graph' } }
+            'Pass'   { 'Never expires' }
+            default  { "$validityDays days" }
         }
-        elseif ($neverExpires) {
-            $currentValue = 'Never expires'
-            $status = 'Pass'
+        [PSCustomObject]@{ Domain = [string]$domain['id']; Value = $text; State = $state }
+    })
+    if ($expiryRows.Count) {
+        $expiryStatus = foreach ($state in 'Fail', 'Review', 'Pass') { if ($expiryRows.State -contains $state) { $state; break } }
+        # The values that need a decision come first.
+        $expiryText = foreach ($group in @($expiryRows | Group-Object -Property Value | Sort-Object { @('Fail', 'Review', 'Pass').IndexOf($_.Group[0].State) }, Name)) {
+            "$($group.Name): $(@($group.Group.Domain | Sort-Object) -join ', ')"
         }
-        else {
-            $currentValue = "$validityDays days"
-            $status = 'Fail'
-        }
-
         $settingParams = @{
             Category         = 'Password Management'
-            Setting          = "Password Expiration: $($domain['id'])"
-            CurrentValue     = $currentValue
+            Setting          = 'Password Expiration'
+            CurrentValue     = $expiryText -join '; '
             RecommendedValue = 'Never expires (with MFA)'
-            Status           = $status
+            Status           = $expiryStatus
             CheckId          = 'ENTRA-PASSWORD-001'
-            Remediation      = 'Run: Update-MgDomain -DomainId {domain} -PasswordValidityPeriodInDays 2147483647. M365 admin center > Settings > Password expiration policy.'
+            Remediation      = if ($expiryStatus -eq 'Pass') { 'No action needed.' } else { 'M365 admin center > Settings > Org settings > Security & privacy > Password expiration policy > Set passwords to never expire. For one domain: Update-MgDomain -DomainId {domain} -PasswordValidityPeriodInDays 2147483647.' }
+            Evidence         = [PSCustomObject]@{ Domains = $expiryRows }
         }
         Add-Setting @settingParams
     }
@@ -783,7 +865,7 @@ try {
     Write-Verbose "Checking password protection on-premises setting..."
 
     # Check if tenant uses directory sync (hybrid) -- on-prem check is irrelevant for cloud-only
-    # Reuse $orgSettings from section 14 (LinkedIn check) which fetches /beta/organization/{tenantId}
+    # $orgSettings is read by Get-EntraSecurityConfig.ps1 before any check runs (#1437).
     $isCloudOnly = $true
     if ($orgSettings -and $orgSettings['onPremisesSyncEnabled'] -eq $true) {
         $isCloudOnly = $false
@@ -798,7 +880,7 @@ try {
             Setting          = 'Password Protection On-Premises'
             CurrentValue     = 'Not applicable (cloud-only tenant)'
             RecommendedValue = 'True (if hybrid)'
-            Status           = 'Info'
+            Status           = 'NotApplicable'
             CheckId          = 'ENTRA-PASSWORD-005'
             Remediation      = 'Not applicable for cloud-only tenants. If you configure hybrid identity in the future, enable on-premises password protection.'
         }
@@ -837,12 +919,15 @@ catch {
 
 # ------------------------------------------------------------------
 # 33. Password Hash Sync (CIS 5.1.8.1)
+#
+# onPremisesLastPasswordSyncDateTime is documented only for the beta organization
+# resource. v1.0 leaves it out, so every synced tenant got a Warning (#1446).
 # ------------------------------------------------------------------
 try {
     Write-Verbose "Checking password hash sync for hybrid deployments..."
     $graphParams = @{
         Method      = 'GET'
-        Uri         = '/v1.0/organization'
+        Uri         = '/beta/organization'
         ErrorAction = 'Stop'
     }
     $orgInfo = Invoke-SafeGraphRequest -ExpectCollection @graphParams
@@ -857,7 +942,7 @@ try {
             CheckId            = 'ENTRA-HYBRID-001'
             Category           = 'Hybrid Identity'
             SettingName        = @{ 'ENTRA-HYBRID-001' = 'Password Hash Sync' }
-            EvidenceSource     = '/v1.0/organization'
+            EvidenceSource     = '/beta/organization'
             PermissionRequired = 'Organization.Read.All'
         }
         Register-EvidenceGap @gapParams

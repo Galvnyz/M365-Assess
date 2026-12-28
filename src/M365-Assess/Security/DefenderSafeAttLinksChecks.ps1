@@ -49,6 +49,20 @@ try {
                 if (Test-DefenderPolicyUnassigned -Policy $policy -Assignments $safeLinksAssignments -Category 'Safe Links' -CheckId 'DEFENDER-SAFELINKS-001') { continue }
                 $policyLabel = Get-DefenderPolicyLabel -Policy $policy -Assignments $safeLinksAssignments
 
+                # A policy can exist and leave links in email alone (#1436).
+                if ($null -ne $policy.EnableSafeLinksForEmail) {
+                    $settingParams = @{
+                        Category         = 'Safe Links'
+                        Setting          = "Safe Links for Email ($policyLabel)"
+                        CurrentValue     = "$($policy.EnableSafeLinksForEmail)"
+                        RecommendedValue = 'True'
+                        Status           = if ($policy.EnableSafeLinksForEmail) { 'Pass' } else { 'Fail' }
+                        CheckId          = 'DEFENDER-SAFELINKS-001'
+                        Remediation      = 'Run: Set-SafeLinksPolicy -Identity <PolicyName> -EnableSafeLinksForEmail $true. Security admin center > Safe Links policy > URL & click protection settings > Email > On.'
+                    }
+                    Add-Setting @settingParams
+                }
+
                 # URL scanning
                 $scanUrls = $policy.ScanUrls
                 $settingParams = @{

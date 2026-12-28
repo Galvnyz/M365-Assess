@@ -256,6 +256,7 @@
     "ENTRA-SESSION-001": "Medium",
     "ENTRA-SESSIONAUTH-001": "High",
     "ENTRA-SOD-001": "High",
+    "ENTRA-SSPR-001": "Medium",
     "ENTRA-SSPR-002": "High",
     "ENTRA-TOU-001": "Medium",
     "EXO-ANTIPHISH-001": "High",

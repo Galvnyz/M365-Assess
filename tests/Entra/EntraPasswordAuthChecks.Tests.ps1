@@ -128,7 +128,7 @@ Describe 'EntraPasswordAuthChecks' {
                         @{ id = 'unverified.contoso.com'; isVerified = $false; passwordValidityPeriodInDays = $null }
                     )}
                 }
-                '*/v1.0/organization' {
+                '*/beta/organization' {
                     return @{ value = @(
                         @{ onPremisesSyncEnabled = $false; onPremisesLastPasswordSyncDateTime = $null }
                     )}
@@ -185,7 +185,7 @@ Describe 'EntraPasswordAuthChecks' {
     }
 
     It 'All Status values are valid' {
-        $validStatuses = @('Pass', 'Fail', 'Warning', 'Review', 'Info', 'N/A')
+        $validStatuses = @('Pass', 'Fail', 'Warning', 'Review', 'Info', 'NotApplicable')
         foreach ($s in $settings) {
             $s.Status | Should -BeIn $validStatuses `
                 -Because "Setting '$($s.Setting)' has status '$($s.Status)'"
@@ -205,6 +205,7 @@ Describe 'EntraPasswordAuthChecks' {
         $check = $settings | Where-Object { $_.Setting -eq 'Auth Method Registration Campaign' }
         $check | Should -Not -BeNullOrEmpty
         $check.Status | Should -Be 'Pass'
+        $check.CheckId | Should -BeLike 'ENTRA-SSPR-001*' -Because 'ENTRA-MFA-001 says who can use MFA (#1444)'
     }
 
     It 'SMS authentication passes when disabled' {
@@ -255,28 +256,15 @@ Describe 'EntraPasswordAuthChecks' {
         $check.CheckId | Should -BeLike 'ENTRA-SSPR-002*'
     }
 
-    It 'Password expiration passes when set to never expire' {
-        $check = $settings | Where-Object { $_.Setting -like 'Password Expiration:*' }
-        $check | Should -Not -BeNullOrEmpty
-        $check[0].Status | Should -Be 'Pass'
-    }
-
-    It 'Password expiration fails when the domain has an expiry period' {
-        $check = $settings | Where-Object { $_.Setting -eq 'Password Expiration: expiring.contoso.com' }
-        $check.Status | Should -Be 'Fail'
-        $check.CurrentValue | Should -Be '90 days'
-    }
-
-    It 'Password expiration needs review, not Fail, when Graph returns no value (#1076)' {
-        $check = $settings | Where-Object { $_.Setting -eq 'Password Expiration: federated.contoso.com' }
-        $check | Should -Not -BeNullOrEmpty
-        $check.Status | Should -Be 'Review'
-        $check.CurrentValue | Should -Not -Match 'days'
-        $check.CurrentValue | Should -Match 'Federated'
+    It 'Password expiration is one finding that names each domain, the worst value first (#1453)' {
+        $check = @($settings | Where-Object { $_.Setting -like 'Password Expiration*' })
+        $check.Count | Should -Be 1
+        $check[0].Status | Should -Be 'Fail'
+        $check[0].CurrentValue | Should -Be '90 days: expiring.contoso.com; Not returned by Graph (Federated domain): federated.contoso.com; Never expires: contoso.com'
     }
 
     It 'Password expiration skips unverified domains' {
-        $settings | Where-Object { $_.Setting -eq 'Password Expiration: unverified.contoso.com' } | Should -BeNullOrEmpty
+        ($settings | Where-Object { $_.Setting -eq 'Password Expiration' }).CurrentValue | Should -Not -Match 'unverified'
     }
 
     It 'Custom banned password list passes when enforced' {
@@ -285,11 +273,13 @@ Describe 'EntraPasswordAuthChecks' {
         $check.Status | Should -Be 'Pass'
     }
 
-    It 'Security defaults enabled check requires review when SD is off but CA policies are active' {
+    It 'Security defaults do not apply, and are not recommended, when Conditional Access is in use (#1445)' {
         $check = $settings | Where-Object { $_.Setting -eq 'Security Defaults Enabled' }
         $check | Should -Not -BeNullOrEmpty
-        $check.Status | Should -Be 'Review' -Because 'policy presence does not prove equivalent coverage'
-        $check.CurrentValue | Should -Match 'Conditional Access active'
+        $check.Status | Should -Be 'NotApplicable' -Because 'the gap analysis judges whether the policies cover the same ground'
+        $check.CurrentValue | Should -Match 'Conditional Access is in use \(\d+ enabled policies\)'
+        $check.Remediation | Should -Match 'Leave Security Defaults off'
+        $check.Remediation | Should -Not -Match 'IsEnabled \$true'
     }
 
     It 'Security defaults gap analysis requires verification of apparent CA coverage' {
@@ -388,7 +378,7 @@ Describe 'EntraPasswordAuthChecks - Modern schema with disabled states' {
                         @{ id = 'contoso.com'; isVerified = $true; passwordValidityPeriodInDays = 2147483647 }
                     )}
                 }
-                '*/v1.0/organization' {
+                '*/beta/organization' {
                     return @{ value = @(
                         @{ onPremisesSyncEnabled = $false; onPremisesLastPasswordSyncDateTime = $null }
                     )}
@@ -508,7 +498,7 @@ Describe 'EntraPasswordAuthChecks - Security Defaults ON' {
                         @{ id = 'contoso.com'; isVerified = $true; passwordValidityPeriodInDays = 90 }
                     )}
                 }
-                '*/v1.0/organization' {
+                '*/beta/organization' {
                     return @{ value = @(
                         @{ onPremisesSyncEnabled = $false }
                     )}
@@ -548,9 +538,9 @@ Describe 'EntraPasswordAuthChecks - Security Defaults ON' {
     }
 
     It 'Password expiration fails when not set to never expire' {
-        $check = $settings | Where-Object { $_.Setting -like 'Password Expiration:*' }
+        $check = $settings | Where-Object { $_.Setting -eq 'Password Expiration' }
         $check | Should -Not -BeNullOrEmpty
-        $check[0].Status | Should -Be 'Fail'
+        $check.Status | Should -Be 'Fail'
     }
 
     AfterAll {
@@ -598,7 +588,7 @@ Describe 'EntraPasswordAuthChecks - Security Defaults OFF no CA' {
                         @{ id = 'contoso.com'; isVerified = $true; passwordValidityPeriodInDays = 2147483647 }
                     )}
                 }
-                '*/v1.0/organization' {
+                '*/beta/organization' {
                     return @{ value = @(
                         @{ onPremisesSyncEnabled = $false; onPremisesLastPasswordSyncDateTime = $null }
                     )}
@@ -706,7 +696,7 @@ Describe 'EntraPasswordAuthChecks - Modern schema with default states' {
                         @{ id = 'contoso.com'; isVerified = $true; passwordValidityPeriodInDays = 2147483647 }
                     )}
                 }
-                '*/v1.0/organization' {
+                '*/beta/organization' {
                     return @{ value = @(
                         @{ onPremisesSyncEnabled = $false; onPremisesLastPasswordSyncDateTime = $null }
                     )}
@@ -807,6 +797,125 @@ Describe 'EntraPasswordAuthChecks - companion app setting unreadable (#1241)' {
         $check | Should -Not -BeNullOrEmpty
         $check.Status | Should -Be 'Unknown'
         $check.Limitations | Should -Match 'companion app setting'
+    }
+
+    AfterAll {
+        Remove-Item Function:\Update-CheckProgress -ErrorAction SilentlyContinue
+        Remove-Item Function:\Get-MgContext -ErrorAction SilentlyContinue
+    }
+}
+
+Describe 'EntraPasswordAuthChecks - live run findings (#1437, #1444, #1445, #1446, #1453)' {
+    BeforeAll {
+        function global:Update-CheckProgress { param($CheckId, $Setting, $Status) }
+        function global:Get-MgContext { return @{ TenantId = 'test-tenant-id' } }
+        Mock Import-Module { }
+
+        . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
+        . "$PSScriptRoot/../../src/M365-Assess/Common/SecurityConfigHelper.ps1"
+
+        # Runs the checks and returns the settings. $Org is the beta organization object; Entra
+        # leaves the password sync time out of v1.0.
+        function Invoke-PasswordAuthChecks {
+            param(
+                [hashtable[]]$NotCapable = @(), [hashtable[]]$Capable = @(@{ id = 'ok'; userPrincipalName = 'ok@contoso.com' }),
+                [string]$ReportError, [string]$Campaign = 'enabled', [hashtable[]]$DomainRow = @(), [hashtable]$Org = @{},
+                [string[]]$PolicyState = @(), $OrgSettings
+            )
+            $script:fx = @{ NotCapable = $NotCapable; Capable = $Capable; ReportError = $ReportError; Campaign = $Campaign; Domains = $DomainRow; Org = $Org; PolicyState = $PolicyState }
+            Mock Invoke-MgGraphRequest {
+                param($Method, $Uri, $Headers, $ErrorAction)
+                switch -Wildcard ($Uri) {
+                    '*/v1.0/reports/authenticationMethods/userRegistrationDetails*isMfaCapable eq false' {
+                        if ($script:fx.ReportError) { throw $script:fx.ReportError }
+                        return @{ value = @($script:fx.NotCapable) }
+                    }
+                    '*/v1.0/reports/authenticationMethods/userRegistrationDetails*isMfaCapable eq true' { return @{ value = @($script:fx.Capable) } }
+                    '*/v1.0/users?*accountEnabled eq false*' { return @{ value = @(@{ id = 'off' }) } }
+                    '*/identitySecurityDefaultsEnforcementPolicy' { return @{ isEnabled = $false } }
+                    '*/identity/conditionalAccess/policies' { return @{ value = @($script:fx.PolicyState | ForEach-Object { @{ id = $_; displayName = $_; state = $_ } }) } }
+                    '*/policies/authenticationMethodsPolicy' {
+                        return @{ registrationEnforcement = @{ authenticationMethodsRegistrationCampaign = @{ state = $script:fx.Campaign; includeTargets = @() } } }
+                    }
+                    '*/v1.0/domains' { return @{ value = @($script:fx.Domains) } }
+                    '*/v1.0/organization' { return @{ value = @(@{ onPremisesSyncEnabled = $script:fx.Org['onPremisesSyncEnabled'] }) } }
+                    '*/beta/organization' { return @{ value = @($script:fx.Org) } }
+                    default { return @{ value = @() } }
+                }
+            }
+            $ctx = Initialize-SecurityConfig
+            $settings = $ctx.Settings
+            $sspr = $null; $pwSettings = $null
+            . "$PSScriptRoot/../../src/M365-Assess/Entra/EntraPasswordAuthChecks.ps1"
+            $null = Complete-EvidenceGap
+            $settings
+        }
+    }
+
+    It 'names a member who cannot use MFA' {
+        $check = Invoke-PasswordAuthChecks -NotCapable @(
+            @{ id = 'u2'; userPrincipalName = 'zoe@contoso.com'; userType = 'member'; isAdmin = $true; methodsRegistered = @() }
+            @{ id = 'u1'; userPrincipalName = 'adam@contoso.com'; userType = 'member'; methodsRegistered = @('email') }
+        ) | Where-Object Setting -EQ 'Member Users Who Can Use MFA'
+        $check.CheckId | Should -BeLike 'ENTRA-MFA-001*'
+        $check.Status | Should -Be 'Fail'
+        $check.CurrentValue | Should -Be '2 member account(s) cannot use MFA: adam@contoso.com, zoe@contoso.com'
+    }
+
+    It 'leaves out the accounts that the MFA coverage figure leaves out: <Case>' -ForEach @(
+        @{ Case = 'guest'; Account = @{ id = 'g'; userPrincipalName = 'guest@contoso.com'; userType = 'guest' } }
+        @{ Case = 'disabled'; Account = @{ id = 'off'; userPrincipalName = 'left@contoso.com'; userType = 'member' } }
+        @{ Case = 'sync account'; Account = @{ id = 's'; userPrincipalName = 'Sync_DC01_0a1b2c3d4e5f@contoso.onmicrosoft.com'; userType = 'member' } }
+    ) {
+        (Invoke-PasswordAuthChecks -NotCapable @($Account) | Where-Object Setting -EQ 'Member Users Who Can Use MFA').Status | Should -Be 'Pass'
+    }
+
+    It 'shortens a long list and says how many more there are' {
+        $many = @(1..12 | ForEach-Object { @{ id = "u$_"; userPrincipalName = ('user{0:d2}@contoso.com' -f $_); userType = 'member' } })
+        $check = Invoke-PasswordAuthChecks -NotCapable $many | Where-Object Setting -EQ 'Member Users Who Can Use MFA'
+        $check.CurrentValue | Should -Match '^12 member account\(s\)'
+        $check.CurrentValue | Should -Match 'user10@contoso.com and 2 more$'
+    }
+
+    It 'is Unknown when the registration report is <Case>' -ForEach @(
+        @{ Case = 'empty'; Params = @{ Capable = @() } }
+        @{ Case = 'denied'; Params = @{ ReportError = 'Response status code does not indicate success: Forbidden (Forbidden).' } }
+    ) {
+        (Invoke-PasswordAuthChecks @Params | Where-Object Setting -EQ 'Member Users Who Can Use MFA').Status | Should -Be 'Unknown'
+    }
+
+    It 'gives <Expected> for a registration campaign that is <State>' -ForEach @(
+        @{ State = 'default'; Expected = 'Pass' }
+        @{ State = 'enabled'; Expected = 'Pass' }
+        @{ State = 'disabled'; Expected = 'Warning' }
+    ) {
+        (Invoke-PasswordAuthChecks -Campaign $State | Where-Object Setting -EQ 'Auth Method Registration Campaign').Status | Should -Be $Expected
+    }
+
+    It 'passes password hash sync on the time that only the beta organization returns' {
+        $check = Invoke-PasswordAuthChecks -Org @{ onPremisesSyncEnabled = $true; onPremisesLastPasswordSyncDateTime = '2026-12-01T10:00:00Z' } | Where-Object Setting -EQ 'Password Hash Sync'
+        $check.Status | Should -Be 'Pass'
+    }
+
+    It 'warns when a synced tenant has no password sync time' {
+        (Invoke-PasswordAuthChecks -Org @{ onPremisesSyncEnabled = $true } | Where-Object Setting -EQ 'Password Hash Sync').Status | Should -Be 'Warning'
+    }
+
+    It 'gives one password finding for six domains with the same value' {
+        $rows = @(1..6 | ForEach-Object { @{ id = "d$_.contoso.com"; isVerified = $true; passwordValidityPeriodInDays = 90 } })
+        $check = @(Invoke-PasswordAuthChecks -DomainRow $rows | Where-Object Setting -Like 'Password Expiration*')
+        $check.Count | Should -Be 1
+        $check[0].CurrentValue | Should -Be '90 days: d1.contoso.com, d2.contoso.com, d3.contoso.com, d4.contoso.com, d5.contoso.com, d6.contoso.com'
+    }
+
+    It 'still recommends security defaults to a tenant without enabled policies' {
+        $check = Invoke-PasswordAuthChecks -PolicyState 'disabled' | Where-Object Setting -EQ 'Security Defaults Enabled'
+        $check.Status | Should -Be 'Fail'
+        $check.Remediation | Should -Match 'IsEnabled \$true'
+    }
+
+    It 'does not apply on-premises password protection to a cloud-only tenant' {
+        (Invoke-PasswordAuthChecks -OrgSettings @{ onPremisesSyncEnabled = $null } | Where-Object Setting -EQ 'Password Protection On-Premises').Status | Should -Be 'NotApplicable'
     }
 
     AfterAll {

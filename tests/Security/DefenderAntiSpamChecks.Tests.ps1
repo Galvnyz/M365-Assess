@@ -252,3 +252,86 @@ Describe 'DefenderAntiSpamChecks - Insecure Settings' {
         Remove-Item Function:\Add-Setting -ErrorAction SilentlyContinue
     }
 }
+
+Describe 'DefenderAntiSpamChecks - what an allow list lets in (#1454)' {
+    BeforeAll {
+        function global:Update-CheckProgress { param($CheckId, $Setting, $Status) }
+        function global:Get-HostedContentFilterPolicy { }
+        function global:Get-HostedOutboundSpamFilterPolicy { }
+        function global:Get-AcceptedDomain { }
+        function global:Test-PresetPolicy { param([string]$PolicyName) }
+        . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
+        . "$PSScriptRoot/../../src/M365-Assess/Common/SecurityConfigHelper.ps1"
+        . "$PSScriptRoot/../../src/M365-Assess/Common/Resolve-DnsRecord.ps1"
+        . "$PSScriptRoot/../../src/M365-Assess/Security/DefenderPolicyAssignment.ps1"
+
+        function Get-AllowResult {
+            param([string[]]$AllowDomain = @(), [string[]]$AllowSender = @(), [hashtable]$Txt = @{}, [string]$DomainError = '')
+            $script:fake = @{ Domain = $AllowDomain; Sender = $AllowSender; Txt = $Txt; Error = $DomainError }
+            Mock Get-HostedContentFilterPolicy { [PSCustomObject]@{ Name = 'Default'; IsDefault = $true; BulkThreshold = 6; AllowedSenderDomains = $script:fake.Domain; AllowedSenders = $script:fake.Sender } }
+            Mock Get-HostedOutboundSpamFilterPolicy { }
+            Mock Get-AcceptedDomain {
+                if ($script:fake.Error) { throw $script:fake.Error }
+                'contoso.com', 'fabrikam.com' | ForEach-Object { [PSCustomObject]@{ DomainName = $_ } }
+            }
+            Mock Resolve-DnsRecord {
+                if ($script:fake.Txt[$Name] -eq 'timeout') { throw 'timeout' }
+                if ($script:fake.Txt[$Name]) { [PSCustomObject]@{ Type = 'TXT'; Strings = @($script:fake.Txt[$Name]) } }
+            }
+            $ctx = Initialize-SecurityConfig
+            $settings = $ctx.Settings
+            . "$PSScriptRoot/../../src/M365-Assess/Security/DefenderAntiSpamChecks.ps1"
+            $settings | Where-Object { $_.Setting -like 'Allowed Sender Domains*' }
+        }
+    }
+
+    It 'names own domains first and says when SPF and DMARC do not protect them' {
+        $check = Get-AllowResult -AllowDomain 'vendor.example', 'gmail.com', 'fabrikam.com', 'contoso.com' -Txt @{
+            'contoso.com' = 'v=spf1 -all'; '_dmarc.contoso.com' = 'v=DMARC1; p=reject'; '_dmarc.fabrikam.com' = 'v=DMARC1; p=none' }
+        $check.Status | Should -Be 'Fail'
+        $check.CurrentValue | Should -Be "4 allowed domains. This tenant's own domains: contoso.com, fabrikam.com (no SPF record, DMARC policy none). Free mail: gmail.com. Other domains: vendor.example"
+        $check.Remediation | Should -Match "own domains.*Free mail"
+        @($check.Evidence.Groups.OwnDomains) | Should -Be @('contoso.com', 'fabrikam.com')
+    }
+
+    It 'says nothing about SPF or DMARC when the lookup fails' {
+        (Get-AllowResult -AllowDomain 'contoso.com' -Txt @{ 'contoso.com' = 'timeout'; '_dmarc.contoso.com' = 'timeout' }).CurrentValue | Should -Be "1 allowed domains. This tenant's own domains: contoso.com"
+    }
+
+    It 'warns about IP addresses, which belong in the connection filter' {
+        $check = Get-AllowResult -AllowDomain '203.0.113.7', '198.51.100.0/24'
+        $check.Status | Should -Be 'Warning'
+        $check.CurrentValue | Should -Match 'IP addresses, which have no effect here: 198\.51\.100\.0/24, 203\.0\.113\.7'
+        $check.Remediation | Should -Match 'connection filter'
+    }
+
+    It 'lists wildcards on their own' {
+        (Get-AllowResult -AllowDomain '*.vendor.example', 'vendor.example').CurrentValue | Should -Match 'Wildcards: \*\.vendor\.example\. Other domains: vendor\.example'
+    }
+
+    It 'warns when an allowed sender address is on an own domain' {
+        $check = Get-AllowResult -AllowSender 'ceo@contoso.com', 'news@vendor.example'
+        $check.Status | Should -Be 'Warning'
+        $check.CurrentValue | Should -Match 'Allowed sender addresses: 2, of which on own domains: ceo@contoso\.com'
+    }
+
+    It 'passes with no allowed domains and says how many addresses are allowed' {
+        $check = Get-AllowResult -AllowSender 'news@vendor.example'
+        $check.Status | Should -Be 'Pass'
+        $check.CurrentValue | Should -Be '0 allowed domains. Allowed sender addresses: 1'
+        (Get-AllowResult).CurrentValue | Should -Be '0 allowed domains'
+        Should -Invoke Get-AcceptedDomain -Times 1 -Exactly
+    }
+
+    It 'says that own domains are not marked when they cannot be read' {
+        $check = Get-AllowResult -AllowDomain 'contoso.com' -DomainError 'denied'
+        $check.Status | Should -Be 'Fail'
+        $check.Limitations | Should -Match 'accepted domains could not be read'
+    }
+
+    AfterAll {
+        foreach ($name in 'Update-CheckProgress', 'Get-HostedContentFilterPolicy', 'Get-HostedOutboundSpamFilterPolicy', 'Get-AcceptedDomain', 'Test-PresetPolicy') {
+            Remove-Item "Function:\$name" -ErrorAction SilentlyContinue
+        }
+    }
+}

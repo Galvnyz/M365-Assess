@@ -158,7 +158,7 @@ Describe 'Get-CASecurityConfig' {
                     }
                     grantControls = @{}
                     sessionControls = @{
-                        signInFrequency = @{ isEnabled = $true; type = 'everyTime' }
+                        signInFrequency = @{ isEnabled = $true; type = $null; value = $null; frequencyInterval = 'everyTime' }
                     }
                 }
                 # Policy 10: Device code flow blocked (check 12)
@@ -169,7 +169,7 @@ Describe 'Get-CASecurityConfig' {
                     conditions = @{
                         users = @{ includeUsers = @('All') }
                         authenticationFlows = @{
-                            transferMethods = @('deviceCodeFlow')
+                            transferMethods = 'deviceCodeFlow'
                         }
                     }
                     grantControls = @{
@@ -1134,6 +1134,35 @@ Describe 'Get-CASecurityConfig - policy scope (#1050)' {
         $check.Status | Should -Be 'Review'
         ($check.Evidence | ConvertFrom-Json).ReviewReason | Should -Be 'Scope'
         $check.CurrentValue | Should -Match 'specific risk levels'
+    }
+
+    It 'does not list a device code block under legacy sign-in (#1450)' {
+        $flow = New-ScopePolicy -Name 'block device code' -Grant @('block') -ClientApps @('all')
+        $flow.conditions.authenticationFlows = @{ transferMethods = 'deviceCodeFlow,authenticationTransfer' }
+        $result = Invoke-CaWithPolicies -Policies @($flow)
+        $check = $result | Where-Object { $_.Setting -eq 'Legacy Authentication Blocked' }
+        $check.Status | Should -Be 'Fail'
+        $check.CurrentValue | Should -Not -Match 'device code'
+    }
+
+    It 'reads transferMethods as the comma-separated text that Graph returns: <Flows> gives <Expected> (#1425)' -ForEach @(
+        @{ Flows = 'deviceCodeFlow'; Expected = 'Pass' }
+        @{ Flows = 'deviceCodeFlow,authenticationTransfer'; Expected = 'Pass' }
+        @{ Flows = 'authenticationTransfer'; Expected = 'Fail' }
+        @{ Flows = 'none'; Expected = 'Fail' }
+    ) {
+        $flow = New-ScopePolicy -Name 'flows' -Grant @('block') -ClientApps @('all')
+        $flow.conditions.authenticationFlows = @{ transferMethods = $Flows }
+        (Invoke-CaWithPolicies -Policies @($flow) | Where-Object { $_.Setting -eq 'Device Code Flow Blocked' }).Status | Should -Be $Expected
+    }
+
+    It 'gives <Expected> for Intune enrollment with a sign-in frequency of <Case> (#1425)' -ForEach @(
+        @{ Case = 'every time'; Frequency = @{ isEnabled = $true; type = $null; value = $null; frequencyInterval = 'everyTime' }; Expected = 'Pass' }
+        @{ Case = '8 hours'; Frequency = @{ isEnabled = $true; type = 'hours'; value = 8; frequencyInterval = 'timeBased' }; Expected = 'Fail' }
+    ) {
+        $policy = New-ScopePolicy -Name 'enrollment' -Grant @('mfa') -IncludeApps @('d4ebce55-015a-49b5-a083-c84d1797ae8c')
+        $policy.sessionControls = @{ signInFrequency = $Frequency }
+        (Invoke-CaWithPolicies -Policies @($policy) | Where-Object { $_.Setting -eq 'Sign-in Frequency for Intune Enrollment' }).Status | Should -Be $Expected
     }
 
     It 'reports Review for a legacy-auth block aimed at selected users' {

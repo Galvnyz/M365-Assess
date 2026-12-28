@@ -8,21 +8,18 @@ Describe 'DefenderPresetZapChecks - With Preset Policies' {
             param($CheckId, $Setting, $Status)
         }
 
-        function global:Get-AtpPolicyForO365 { }
+        function global:Get-TeamsProtectionPolicy { }
 
         Mock Get-Command {
             param($Name, $ErrorAction)
-            if ($Name -eq 'Get-AtpPolicyForO365') {
-                return [PSCustomObject]@{ Name = 'Get-AtpPolicyForO365' }
+            if ($Name -eq 'Get-TeamsProtectionPolicy') {
+                return [PSCustomObject]@{ Name = 'Get-TeamsProtectionPolicy' }
             }
             return $null
         }
 
-        Mock Get-AtpPolicyForO365 {
-            return [PSCustomObject]@{
-                EnableATPForSPOTeamsODB = $true
-                ZapEnabled             = $true
-            }
+        Mock Get-TeamsProtectionPolicy {
+            return [PSCustomObject]@{ Identity = 'Teams Protection Policy'; ZapEnabled = $true }
         }
 
         . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
@@ -122,7 +119,7 @@ Describe 'DefenderPresetZapChecks - With Preset Policies' {
 
     AfterAll {
         Remove-Item Function:\Update-CheckProgress -ErrorAction SilentlyContinue
-        Remove-Item Function:\Get-AtpPolicyForO365 -ErrorAction SilentlyContinue
+        Remove-Item Function:\Get-TeamsProtectionPolicy -ErrorAction SilentlyContinue
         Remove-Item Function:\Add-Setting -ErrorAction SilentlyContinue
     }
 }
@@ -133,7 +130,7 @@ Describe 'DefenderPresetZapChecks - No Preset Policies' {
             param($CheckId, $Setting, $Status)
         }
 
-        function global:Get-AtpPolicyForO365 { }
+        function global:Get-TeamsProtectionPolicy { }
 
         Mock Get-Command {
             param($Name, $ErrorAction)
@@ -191,7 +188,53 @@ Describe 'DefenderPresetZapChecks - No Preset Policies' {
 
     AfterAll {
         Remove-Item Function:\Update-CheckProgress -ErrorAction SilentlyContinue
-        Remove-Item Function:\Get-AtpPolicyForO365 -ErrorAction SilentlyContinue
+        Remove-Item Function:\Get-TeamsProtectionPolicy -ErrorAction SilentlyContinue
         Remove-Item Function:\Add-Setting -ErrorAction SilentlyContinue
+    }
+}
+
+Describe 'DefenderPresetZapChecks - ZAP for Teams (#1433)' {
+    BeforeAll {
+        function global:Update-CheckProgress { param($CheckId, $Setting, $Status) }
+        function global:Get-TeamsProtectionPolicy { }
+        . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
+        . "$PSScriptRoot/../../src/M365-Assess/Common/SecurityConfigHelper.ps1"
+        . "$PSScriptRoot/../../src/M365-Assess/Security/DefenderPolicyAssignment.ps1"
+        $script:eopRules = @()
+        $script:eopRulesRead = $true
+
+        function Get-TeamsZapResult {
+            param($TeamsPolicy, [string[]]$Plan = @('EXCHANGE_S_ENTERPRISE'), [string]$PolicyError = '')
+            $script:fake = @{ Policy = $TeamsPolicy; Plan = $Plan; Error = $PolicyError }
+            Mock Get-TeamsProtectionPolicy { if ($script:fake.Error) { throw $script:fake.Error }; $script:fake.Policy }
+            Mock Invoke-MgGraphRequest { @{ value = @(@{ capabilityStatus = 'Enabled'; servicePlans = @($script:fake.Plan | ForEach-Object { @{ servicePlanName = $_; provisioningStatus = 'Success' } }) }) } }
+            $ctx = Initialize-SecurityConfig
+            $settings = $ctx.Settings
+            . "$PSScriptRoot/../../src/M365-Assess/Security/DefenderPresetZapChecks.ps1" 3> $null
+            $null = Complete-EvidenceGap
+            $settings | Where-Object { $_.Setting -eq 'ZAP for Teams' }
+        }
+    }
+
+    It 'reads ZapEnabled <Zap> as <Expected>' -ForEach @{ Zap = $true; Expected = 'Pass' }, @{ Zap = $false; Expected = 'Fail' } {
+        (Get-TeamsZapResult -TeamsPolicy ([PSCustomObject]@{ ZapEnabled = $Zap })).Status | Should -Be $Expected
+    }
+
+    It 'reports a tenant without the license as not licensed' {
+        (Get-TeamsZapResult -TeamsPolicy $null).Status | Should -Be 'NotLicensed'
+    }
+
+    It 'does not call a licensed tenant without a policy safe or unsafe' {
+        $check = Get-TeamsZapResult -TeamsPolicy $null -Plan 'ATP_ENTERPRISE'
+        $check.Status | Should -Be 'Unknown'
+        $check.CurrentValue | Should -Match 'no Teams protection policy'
+    }
+
+    It 'gives no verdict when the policy cannot be read' {
+        (Get-TeamsZapResult -PolicyError 'access denied').Status | Should -Be 'Unknown'
+    }
+
+    AfterAll {
+        foreach ($name in 'Update-CheckProgress', 'Get-TeamsProtectionPolicy') { Remove-Item "Function:\$name" -ErrorAction SilentlyContinue }
     }
 }

@@ -418,10 +418,10 @@ Describe 'EntraUserGroupChecks - Insecure Settings' {
         $check.Status | Should -Be 'Fail'
     }
 
-    It 'Guest invitation policy warns when everyone can invite' {
+    It 'Guest invitation policy fails when everyone can invite' {
         $check = $settings | Where-Object { $_.Setting -eq 'Guest Invitation Policy' }
         $check | Should -Not -BeNullOrEmpty
-        $check.Status | Should -Be 'Warning'
+        $check.Status | Should -Be 'Fail'
     }
 
     It 'Dynamic guest group fails when none configured' {
@@ -787,4 +787,53 @@ Describe 'EntraUserGroupChecks - third-party storage through the real Add-Settin
         $check.Status | Should -Be 'Fail'
         $check.CurrentValue | Should -Match 'not present'
     }
+}
+
+Describe 'EntraUserGroupChecks - values as Graph returns them (#1437, #1451)' {
+    BeforeAll {
+        function global:Update-CheckProgress { param($CheckId, $Setting, $Status) }
+        . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
+        . "$PSScriptRoot/../../src/M365-Assess/Common/SecurityConfigHelper.ps1"
+        Mock Import-Module { }
+        Mock Write-Warning { }
+
+        function Get-UserGroupResult {
+            param([string[]]$GrantPolicy = @(), $Inviter = 'adminsAndGuestInviters')
+            $authPolicy = @{ allowInvitesFrom = $Inviter; defaultUserRolePermissions = @{ permissionGrantPoliciesAssigned = $GrantPolicy } }
+            $script:fakePolicy = $authPolicy
+            Mock Invoke-MgGraphRequest { if ($Uri -like '*authorizationPolicy') { $script:fakePolicy } else { @{ value = @() } } }
+            $context = @{ TenantId = 'test-tenant-id' }
+            $ctx = Initialize-SecurityConfig
+            $settings = $ctx.Settings
+            . "$PSScriptRoot/../../src/M365-Assess/Entra/EntraUserGroupChecks.ps1"
+            , $settings
+        }
+    }
+
+    It 'reads <Case>' -ForEach @(
+        @{ Case = 'consent for low-impact apps'; Policies = @('ManagePermissionGrantsForSelf.microsoft-user-default-low'); Consent = 'Fail'; Verified = 'Pass' }
+        @{ Case = 'the older consent setting'; Policies = @('ManagePermissionGrantsForSelf.microsoft-user-default-legacy'); Consent = 'Fail'; Verified = 'Warning' }
+        @{ Case = 'consent turned off'; Policies = @(); Consent = 'Pass'; Verified = 'Pass' }
+        @{ Case = 'consent turned off, with entries for owned teams and chats'
+            Policies = @('ManagePermissionGrantsForOwnedResource.microsoft-dynamically-managed-permissions-for-team', 'ManagePermissionGrantsForOwnedResource.microsoft-dynamically-managed-permissions-for-chat')
+            Consent = 'Pass'; Verified = 'Pass' }
+    ) {
+        $rows = Get-UserGroupResult -GrantPolicy $Policies
+        ($rows | Where-Object Setting -EQ 'User Consent for Applications').Status | Should -Be $Consent
+        ($rows | Where-Object Setting -EQ 'User Consent Requires Verified Publisher').Status | Should -Be $Verified
+    }
+
+    It 'gives <Expected> when <Inviter> can invite guests' -ForEach @(
+        @{ Inviter = 'none'; Expected = 'Pass' }
+        @{ Inviter = 'adminsAndGuestInviters'; Expected = 'Pass' }
+        @{ Inviter = 'adminsGuestInvitersAndAllMembers'; Expected = 'Warning' }
+        @{ Inviter = 'everyone'; Expected = 'Fail' }
+        @{ Inviter = 'somethingNew'; Expected = 'Unknown' }
+        @{ Inviter = $null; Expected = 'Unknown' }
+    ) {
+        $rows = Get-UserGroupResult -Inviter $Inviter
+        ($rows | Where-Object Setting -EQ 'Guest Invitation Policy').Status | Should -Be $Expected
+    }
+
+    AfterAll { Remove-Item Function:\Update-CheckProgress -ErrorAction SilentlyContinue }
 }

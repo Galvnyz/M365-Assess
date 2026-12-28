@@ -61,7 +61,9 @@ Describe 'Get-SharePointSecurityConfig' {
                             state       = 'enabled'
                             conditions  = @{
                                 applications = @{ includeApplications = @('All') }
+                                users        = @{ includeUsers = @('All') }
                             }
+                            grantControls = @{ builtInControls = @('mfa') }
                         }
                     )}
                 }
@@ -677,6 +679,18 @@ Describe 'SharePoint evidence and resource scope (#1263, #1264)' {
         }
     }
 
+    # Loop sharing has no effect while Loop is off, and Graph can leave it out (#1451).
+    It 'gives <Expected> for Loop sharing <Sharing> when Loop is on: <Loop>' -ForEach @(
+        @{ Loop = $false; Sharing = $null; Expected = 'NotApplicable' }
+        @{ Loop = $true; Sharing = $null; Expected = 'Unknown' }
+        @{ Loop = $true; Sharing = 'disabled'; Expected = 'Pass' }
+        @{ Loop = $true; Sharing = 'externalUserAndGuestSharing'; Expected = 'Warning' }
+    ) {
+        $spoFixture.graphSettings.isLoopEnabled = $Loop
+        $spoFixture.graphSettings.oneDriveLoopSharingCapability = $Sharing
+        (& $collector | Where-Object Setting -EQ 'OneDrive Loop Sharing').Status | Should -Be $Expected
+    }
+
     It 'returns four unscored Unknown rows with verification steps for the partial response' {
         $checks = @(& $collector | Where-Object { $_.CheckId -match '^SPO-(SHARING-00[56]|SYNC-002|LOOP-001)\.' })
         $checks.Count | Should -Be 4
@@ -776,7 +790,8 @@ Describe 'SharePoint evidence and resource scope (#1263, #1264)' {
             id = 'policy-a'
             displayName = 'First policy'
             state = $State ?? 'enabled'
-            conditions = @{ applications = $apps; users = @{ includeGroups = @('group-a') }; clientAppTypes = @('browser') }
+            conditions = @{ applications = $apps; users = @{ includeUsers = @('All'); excludeGroups = @('group-a') }; clientAppTypes = @('all') }
+            grantControls = @{ builtInControls = @('mfa') }
         })
         $row = & $collector | Where-Object CheckId -Like 'SPO-ACCESS-001*'
         $row.Status | Should -Be $Expected
@@ -786,6 +801,25 @@ Describe 'SharePoint evidence and resource scope (#1263, #1264)' {
             $row.Limitations | Should -Match 'condition'
         }
         if ($Expected -eq 'Review') { $row.CurrentValue | Should -Match 'filter|group|suite' }
+    }
+
+    It 'gives <Expected> when the only policy <Case> (#1450)' -ForEach @(
+        @{ Case = 'blocks device code flow'; Expected = 'Warning'; Grant = @('block'); Conditions = @{ clientAppTypes = @('all'); authenticationFlows = @{ transferMethods = 'deviceCodeFlow' } } }
+        @{ Case = 'blocks old mail protocols'; Expected = 'Warning'; Grant = @('block'); Conditions = @{ clientAppTypes = @('exchangeActiveSync', 'other') } }
+        @{ Case = 'requires nothing'; Expected = 'Warning'; Grant = @(); Conditions = @{} }
+        @{ Case = 'covers one group'; Expected = 'Review'; Grant = @('mfa'); Users = @{ includeGroups = @('group-a') }; Conditions = @{}; Says = 'selected users only' }
+        @{ Case = 'acts on risky sign-ins'; Expected = 'Review'; Grant = @('mfa'); Conditions = @{ signInRiskLevels = @('high') }; Says = 'risky sign-ins' }
+        @{ Case = 'covers browsers'; Expected = 'Review'; Grant = @('mfa'); Conditions = @{ clientAppTypes = @('browser') }; Says = 'some client types' }
+        @{ Case = 'limits unmanaged devices in SharePoint'; Expected = 'Pass'; Grant = @(); Session = @{ applicationEnforcedRestrictions = @{ isEnabled = $true } }; Conditions = @{ clientAppTypes = @('all') }; Says = 'First policy' }
+    ) {
+        $policy = @{ id = 'policy-a'; displayName = 'First policy'; state = 'enabled'
+            conditions = @{ applications = @{ includeApplications = @('All'); excludeApplications = @() }; users = $Users ?? @{ includeUsers = @('All') } }
+            grantControls = if ($Grant) { @{ builtInControls = @($Grant) } }; sessionControls = $Session }
+        foreach ($key in $Conditions.Keys) { $policy.conditions[$key] = $Conditions[$key] }
+        $spoFixture.fixturePage.value = @($policy)
+        $row = & $collector | Where-Object CheckId -Like 'SPO-ACCESS-001*'
+        $row.Status | Should -Be $Expected
+        if ($Says) { $row.CurrentValue | Should -Match $Says } else { $row.CurrentValue | Should -Not -Match 'First policy' }
     }
 
     It 'distinguishes <Case> when collecting Conditional Access policies' -ForEach @(
@@ -807,7 +841,8 @@ Describe 'SharePoint evidence and resource scope (#1263, #1264)' {
             $spoFixture.denyNextPage = $Case -eq 'incomplete page'
             $spoFixture.fixtureNext = if ($Case -eq 'malformed page') { @{ error = 'no rows' } } else {
                 @{ value = @(@{ id = 'policy-b'; displayName = 'Second'; state = 'enabled'
-                    conditions = @{ applications = @{ includeApplications = @('Office365'); excludeApplications = @() } } }) }
+                    conditions = @{ applications = @{ includeApplications = @('Office365'); excludeApplications = @() }; users = @{ includeUsers = @('All') } }
+                    grantControls = @{ builtInControls = @('mfa') } }) }
             }
         }
         $row = & $collector -WarningAction SilentlyContinue | Where-Object CheckId -Like 'SPO-ACCESS-001*'
@@ -876,7 +911,9 @@ Describe 'Get-SharePointSecurityConfig - settings not returned (#1245)' {
                             state       = 'enabled'
                             conditions  = @{
                                 applications = @{ includeApplications = @('All') }
+                                users        = @{ includeUsers = @('All') }
                             }
+                            grantControls = @{ builtInControls = @('mfa') }
                         }
                     )}
                 }

@@ -230,18 +230,26 @@ catch {
 # ------------------------------------------------------------------
 try {
     Write-Verbose "Checking remote domain auto-forwarding..."
-    $defaultDomain = Get-RemoteDomain -Identity Default -ErrorAction Stop
-    $autoForward = $defaultDomain.AutoForwardEnabled
+    # A remote domain has its own setting, which wins over Default for that domain (#1440).
+    $remoteDomains = @(Get-RemoteDomain -ErrorAction Stop | Where-Object { $_ })
+    $defaultRemote = $remoteDomains | Where-Object { $_.DomainName -eq '*' -or $_.Name -eq 'Default' -or $_.Identity -eq 'Default' } | Select-Object -First 1
+    if (-not $defaultRemote) { throw 'the Default remote domain was not returned' }
+    $autoForward = $defaultRemote.AutoForwardEnabled
+    $forwardDomains = @($remoteDomains | Where-Object { $_ -ne $defaultRemote -and $_.AutoForwardEnabled } | ForEach-Object { [string]$_.DomainName } | Sort-Object)
+    $forwardText = if ($autoForward) { 'Allowed to every outside domain without its own rule' } else { 'Blocked by default' }
+    if ($forwardDomains.Count) { $forwardText += "; allowed to: $($forwardDomains -join ', ')" }
 
     $settingParams = @{
         Category         = 'Email Security'
-        Setting          = 'Auto-Forward to External (Default Domain)'
-        CurrentValue     = "$autoForward"
-        RecommendedValue = 'False'
-        Status           = if (-not $autoForward) { 'Pass' } else { 'Fail' }
+        Setting          = 'Auto-Forward to External (Remote Domains)'
+        CurrentValue     = $forwardText
+        RecommendedValue = 'Blocked for every remote domain'
+        # A named domain is a decision somebody made for one partner, so it is a smaller gap.
+        Status           = if ($autoForward) { 'Fail' } elseif ($forwardDomains.Count) { 'Warning' } else { 'Pass' }
         RequiredValue    = @{ 'AutoForwardEnabled' = $autoForward }
         CheckId          = 'EXO-FORWARD-001'
-        Remediation      = 'Run: Set-RemoteDomain -Identity Default -AutoForwardEnabled $false. Also consider transport rules to block client-side forwarding.'
+        Evidence         = [PSCustomObject]@{ DefaultAllowsForwarding = [bool]$autoForward; DomainsAllowed = $forwardDomains }
+        Remediation      = 'Run: Set-RemoteDomain -Identity Default -AutoForwardEnabled $false, and the same for each named domain that nobody has approved. Also consider transport rules to block client-side forwarding.'
     }
     Add-Setting @settingParams
 }
@@ -342,17 +350,31 @@ try {
         $isDefault = $policy.Default
         if (-not $isDefault) { continue }
 
-        $domains = $policy.Domains -join '; '
-        $hasExternalSharing = $domains -match '\*'
+        # Each entry is a domain with its sharing actions, for example
+        # 'Anonymous:CalendarSharingFreeBusyReviewer'. '*' is every outside organization and
+        # Anonymous is anyone with the link. Simple shares free and busy times only (#1451).
+        $sharingRules = @(foreach ($entry in @($policy.Domains | Where-Object { $_ })) {
+            $who, $actions = "$entry" -split ':', 2
+            $who = $who.Trim()
+            if ($who -notin '*', 'Anonymous') { continue }
+            $level = if ("$actions" -match 'CalendarSharingFreeBusyReviewer') { 'all event details' }
+                elseif ("$actions" -match 'CalendarSharingFreeBusyDetail') { 'titles and locations' }
+                elseif ("$actions" -match 'CalendarSharingFreeBusySimple') { 'free and busy times' }
+            if ($level) { [PSCustomObject]@{ Who = if ($who -eq '*') { 'every outside organization' } else { 'anyone with the link' }; Level = $level } }
+        })
+        $sharingStatus = if ($policy.Enabled -eq $false -or -not $sharingRules.Count) { 'Pass' }
+            elseif ($sharingRules | Where-Object { $_.Level -ne 'free and busy times' }) { 'Fail' }
+            else { 'Warning' }
 
         $settingParams = @{
             Category         = 'Sharing'
             Setting          = 'Default Calendar External Sharing'
-            CurrentValue     = $(if ($hasExternalSharing) { "Enabled ($domains)" } else { 'Restricted' })
+            CurrentValue     = $(if ($sharingStatus -eq 'Pass') { 'Restricted' } else { "Users can share with $(@($sharingRules | ForEach-Object { "$($_.Who): $($_.Level)" }) -join '; ')" })
             RecommendedValue = 'Restricted'
-            Status           = if (-not $hasExternalSharing) { 'Pass' } else { 'Review' }
+            Status           = $sharingStatus
             CheckId          = 'EXO-SHARING-001'
-            Remediation      = 'Exchange admin center > Organization > Sharing > Default sharing policy. Remove wildcard (*) domains or restrict to CalendarSharingFreeBusySimple.'
+            Evidence         = [PSCustomObject]@{ Domains = @($policy.Domains | Where-Object { $_ } | ForEach-Object { "$_" }) }
+            Remediation      = 'M365 admin center > Settings > Org settings > Calendar > clear "Let your users share their calendars with people outside of your organization". To keep sharing with one partner, add only that domain in Exchange admin center > Organization > Sharing.'
         }
         Add-Setting @settingParams
     }
@@ -428,7 +450,7 @@ try {
             Setting          = "Outlook Add-ins Allowed ($($policy.Name))"
             CurrentValue     = $(if ($hasMyApps) { "User add-ins allowed: $($addInRoles -join ', ')" } else { 'Restricted' })
             RecommendedValue = 'Restricted'
-            Status           = if (-not $hasMyApps) { 'Pass' } else { 'Review' }
+            Status           = if (-not $hasMyApps) { 'Pass' } else { 'Fail' }
             CheckId          = 'EXO-ADDINS-001'
             Remediation      = 'Exchange admin center > Roles > User roles > Default Role Assignment Policy. Remove MyMarketplaceApps, MyCustomApps, MyReadWriteMailboxApps roles.'
         }
@@ -718,7 +740,41 @@ catch {
 }
 
 # ------------------------------------------------------------------
-# 13. Direct Send / Unauthenticated Relay (CIS 6.5.5)
+# 13. Direct Send (CIS 6.5.5)
+#
+# Direct Send lets anyone who can reach the tenant's mail server send as its own domains
+# to its own people, without a sign-in. A connector review does not show it (#1431).
+# https://techcommunity.microsoft.com/blog/exchange/4573787
+# ------------------------------------------------------------------
+$rejectDirectSend = if ($orgConfig) { $orgConfig.RejectDirectSend }
+$graphCloud = try { [string](Get-MgContext -ErrorAction Stop).Environment } catch { '' }
+$directSendStatus = if ($rejectDirectSend -eq $true) { 'Pass' }
+    elseif ($graphCloud -in 'USGov', 'USGovDoD') { 'NotApplicable' }
+    elseif ($rejectDirectSend -eq $false) { 'Fail' }
+    else { 'Unknown' }
+$settingParams = @{
+    Category           = 'Mail Flow'
+    Setting            = 'Direct Send Rejected'
+    CurrentValue       = switch ($directSendStatus) {
+        'NotApplicable' { 'Microsoft does not offer this setting in GCC High and DoD yet' }
+        'Unknown'       { 'RejectDirectSend was not returned' }
+        default         { "$rejectDirectSend" }
+    }
+    RecommendedValue   = 'True'
+    Status             = $directSendStatus
+    CheckId            = 'EXO-DIRECTSEND-001'
+    EvidenceSource     = 'Get-OrganizationConfig (RejectDirectSend)'
+    PermissionRequired = 'Exchange View-Only Configuration'
+    Remediation        = switch ($directSendStatus) {
+        'Pass'          { 'No action needed.' }
+        'NotApplicable' { 'Keep a DMARC policy of reject or quarantine on every domain, and check again when Microsoft offers the setting.' }
+        default         { 'Run: Set-OrganizationConfig -RejectDirectSend $true. First find the printers, scanners and apps that send mail this way, because their messages are refused afterwards. Give each one an inbound connector or authenticated sending.' }
+    }
+}
+Add-Setting @settingParams
+
+# ------------------------------------------------------------------
+# 13b. Unauthenticated Relay
 # ------------------------------------------------------------------
 try {
     $connectorAvailable = Get-Command -Name Get-InboundConnector -ErrorAction SilentlyContinue

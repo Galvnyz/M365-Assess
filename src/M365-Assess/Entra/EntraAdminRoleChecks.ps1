@@ -203,7 +203,15 @@ if ($gaQueryFailed) {
     Add-Setting @settingParams
 }
 else {
-    $permanentGAs = @($gaMembers | Where-Object { $_['id'] -notin $eligiblePrincipalIds })
+    # An account can hold a permanent and an eligible assignment at the same time (#1437).
+    # 'Assigned' is standing access; 'Activated' is an eligible role that is in use now.
+    $standingPrincipalIds = @(
+        $(if ($pimAvailable -and $pimRoleAssignments) { $pimRoleAssignments['value'] }) | Where-Object {
+            $_ -and $_['roleDefinitionId'] -eq $gaRoleTemplateId -and $_['assignmentType'] -eq 'Assigned' -and
+            -not $_['endDateTime'] -and $_['directoryScopeId'] -in $null, '', '/'
+        } | ForEach-Object { $_['principalId'] }
+    )
+    $permanentGAs = @($gaMembers | Where-Object { $_['id'] -notin $eligiblePrincipalIds -or $_['id'] -in $standingPrincipalIds })
     $permanentCount = $permanentGAs.Count
 
     $detail = if ($permanentCount -eq 0) {
@@ -218,7 +226,7 @@ else {
         } | Select-Object -First 5) -join ', '
         $more = if ($permanentCount -gt 5) { " (+$($permanentCount - 5) more)" } else { '' }
         if ($hasPimLicense) {
-            "$permanentCount permanent (non-PIM-eligible) GA assignment(s): $upns$more"
+            "$permanentCount permanent GA assignment(s): $upns$more"
         } else {
             "$permanentCount Global Admin(s) — PIM not licensed so all are permanent: $upns$more"
         }
@@ -236,7 +244,7 @@ else {
                 [PSCustomObject]@{ Id = $_['id']; DisplayName = $_['displayName']; UserPrincipalName = $_['userPrincipalName']; Type = "$($_['@odata.type'])" -replace '^#microsoft\.graph\.' }
             })
         }
-        EvidenceSource   = '/v1.0/directoryRoles, /beta/roleManagement/directory/roleEligibilityScheduleInstances'
+        EvidenceSource   = '/v1.0/directoryRoles, /beta/roleManagement/directory/roleEligibilityScheduleInstances, /beta/roleManagement/directory/roleAssignmentScheduleInstances'
         Remediation      = 'Entra admin center > Identity Governance > Privileged Identity Management > Microsoft Entra roles > Global Administrator > Remove permanent active assignments. Use eligible assignments with time-bound activation. Requires Entra ID P2 (included in M365 E5).'
     }
     Add-Setting @settingParams
@@ -1200,13 +1208,18 @@ if ($privRoleError) {
     }
     Register-EvidenceGap @gapParams
 }
-$syncedPriv = @($privRoleUsers.Values | Where-Object { $_.User['onPremisesSyncEnabled'] -eq $true } | Sort-Object { $_.User['displayName'] })
+# The account that runs directory sync holds only this role. It is not an administrator, and
+# taking the role away stops the sync, so it gets its own result below (#1446).
+$syncRoleName = 'Directory Synchronization Accounts'
+$syncServiceAccounts = @($privRoleUsers.Values | Where-Object { $_.Roles.Count -eq 1 -and $_.Roles[0] -eq $syncRoleName } | Sort-Object { [string]$_.User['userPrincipalName'] })
+$privAdmins = @($privRoleUsers.Values | Where-Object { $_.Roles.Count -ne 1 -or $_.Roles[0] -ne $syncRoleName })
+$syncedPriv = @($privAdmins | Where-Object { $_.User['onPremisesSyncEnabled'] -eq $true } | Sort-Object { $_.User['displayName'] })
 $settingParams = @{
     Category         = 'Admin Accounts'
     Setting          = 'Synced Accounts in Tier-0/1 Roles'
     CurrentValue     = if ($syncedPriv.Count -gt 0) {
         "$($syncedPriv.Count) synced: " + (($syncedPriv | ForEach-Object { "$($_.User['displayName']) ($($_.Roles -join ', '))" }) -join '; ')
-    } else { "All $($privRoleUsers.Count) Tier-0/1 role holder(s) are cloud-only$privPartnerNote" }
+    } else { "All $($privAdmins.Count) Tier-0/1 role holder(s) are cloud-only$privPartnerNote" }
     RecommendedValue = 'No on-premises synced account holds a Tier-0 or Tier-1 role'
     Status           = if ($syncedPriv.Count -gt 0) { 'Fail' } else { 'Pass' }
     CheckId          = 'ENTRA-HYBRID-002'
@@ -1217,6 +1230,54 @@ $settingParams = @{
     } else { 'No action needed.' }
 }
 Add-Setting @settingParams
+
+# Newer versions of Entra Connect sign in with an app registration, which leaves the old
+# sync account behind: enabled, with a password that never changes, and unused (#1446).
+if ($syncServiceAccounts.Count) {
+    $syncUnusedDays = 30
+    $syncRows = @(foreach ($account in $syncServiceAccounts) {
+        $detail = $null
+        try {
+            $graphParams = @{
+                Method        = 'GET'
+                Uri           = "/v1.0/users/$($account.User['id'])?`$select=id,accountEnabled,signInActivity"
+                ErrorAction   = 'Stop'
+                WarningAction = 'SilentlyContinue'
+            }
+            $detail = Invoke-SafeGraphRequest @graphParams
+        }
+        catch { Write-Verbose "Could not read the sign-in activity of a directory sync account: $_" }
+        $activity = if ($detail) { $detail['signInActivity'] }
+        $lastUse = @($activity.lastSignInDateTime, $activity.lastNonInteractiveSignInDateTime | Where-Object { $_ } |
+            ForEach-Object { ([datetime]$_).ToUniversalTime() } | Sort-Object -Descending) | Select-Object -First 1
+        $state = if (-not $detail -or ($detail['accountEnabled'] -ne $false -and -not $lastUse)) { 'NotRead' }
+                 elseif ($detail['accountEnabled'] -eq $false) { 'Disabled' }
+                 elseif ($lastUse -lt [datetime]::UtcNow.AddDays(-$syncUnusedDays)) { 'Unused' }
+                 else { 'InUse' }
+        $stateText = switch ($state) {
+            'NotRead'  { 'last sign-in not available' }
+            'Disabled' { 'disabled' }
+            'Unused'   { "enabled, last sign-in $($lastUse.ToString('yyyy-MM-dd'))" }
+            default    { 'in use' }
+        }
+        [PSCustomObject]@{ Id = [string]$account.User['id']; UserPrincipalName = [string]$account.User['userPrincipalName']; State = $state; LastSignIn = if ($lastUse) { $lastUse.ToString('yyyy-MM-dd') } else { '' }; Text = $stateText }
+    })
+    $settingParams = @{
+        Category           = 'Admin Accounts'
+        Setting            = 'Directory Sync Accounts No Longer Used'
+        CurrentValue       = @($syncRows | ForEach-Object { "$($_.UserPrincipalName) ($($_.Text))" }) -join '; '
+        RecommendedValue   = 'Every enabled directory sync account is in use'
+        Status             = if ($syncRows.State -contains 'Unused') { 'Warning' } elseif ($syncRows.State -contains 'NotRead') { 'Unknown' } else { 'Pass' }
+        CheckId            = 'ENTRA-HYBRID-002'
+        Evidence           = [PSCustomObject]@{ SyncAccounts = @($syncRows | Select-Object -Property Id, UserPrincipalName, State, LastSignIn) }
+        EvidenceSource     = '/v1.0/users/{id} (accountEnabled, signInActivity)'
+        PermissionRequired = 'AuditLog.Read.All'
+        Remediation        = if ($syncRows.State -contains 'Unused') {
+            'Look up in Entra Connect which account or app registration the sync signs in with. Block sign-in for an account it no longer uses, confirm that the next syncs succeed, then delete the account. Do not remove the account that runs the sync.'
+        } else { 'No action needed.' }
+    }
+    Add-Setting @settingParams
+}
 
 # ENTRA-BREAKGLASS-002 -- emergency access sign-in monitoring. Sentinel and Azure
 # Monitor alert rules are not visible to Graph, so this is always Review; it names
