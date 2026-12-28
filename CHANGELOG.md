@@ -32,6 +32,7 @@ Many of these checks passed when they should not have, and some failed when noth
   - `EXO-DIRECTSEND-001` reads whether Direct Send is rejected (#1431). It only looked at inbound connectors, which do not show it. The fix warns about printers and apps that send mail this way.
   - `EXO-FORWARD-001` reads every remote domain, not only the default one (#1440). The setting is renamed to **Auto-Forward to External (Remote Domains)**, and saved decisions carry over.
   - `DEFENDER-ANTISPAM-002` sorts the allowed senders by risk (#1454): your own domains first, with a note when SPF or DMARC does not protect them, then free mail services, wildcards and IP addresses.
+- **Fewer findings are rated High or Critical without a reason** (#1455). 27 checks have a new rating that says what is missing when they fail. For example, `ENTRA-AUTHMETHOD-003` (only the app name is missing from the sign-in prompt) goes from Critical to Low, and `ENTRA-PERUSER-001` from Critical to Medium. `CA-DEVICE-002` goes up from Info to Medium. `-QuickScan` and `-FailOn High` or `Critical` follow these ratings, so they cover fewer checks. A rating far from the upstream one now needs a written reason.
 - **Compromise checks find more and repeat less** (#1441, #1448):
   - `IOC-INBOXRULE-001` looks up recipients that Exchange lists as directory entries. A rule that forwards to a mail contact with an outside address was not reported. A recipient that is no longer in the directory gives a warning.
   - `IOC-INBOXRULE-002` also reads rules that soft-delete mail.
