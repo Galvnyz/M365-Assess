@@ -1476,6 +1476,30 @@ Describe 'Policy audience: risk coverage (#1316) and lockout risk (#1326)' {
             $row.CurrentValue | Should -Match 'medium sign-in risk'
         }
 
+        It 'counts the accounts that a separate medium-risk policy leaves out: <Case>' -ForEach @(
+            @{ Case = 'an administrator'; Exclude = @{ excludeUsers = @('admin1') }; Expected = 'Warning'; Says = '1 account\(s\) not covered for medium sign-in risk: Admin One' }
+            @{ Case = 'emergency access'; Exclude = @{ excludeGroups = @('breakglass') }; Expected = 'Pass'; Says = '^Yes' }
+        ) {
+            $everyone = @{ includeUsers = @('All'); excludeGroups = @('breakglass') }
+            $high = Get-TestPolicy -Name 'High' -Users $everyone -Conditions @{ signInRiskLevels = @('high') }
+            $medium = Get-TestPolicy -Name 'Medium' -Users (@{ includeUsers = @('All') } + $Exclude) -Conditions @{ signInRiskLevels = @('medium') }
+            $row = Get-AudienceResult -CheckId 'CA-SIGNINRISK-001' -CaPolicy $high, $medium
+            $row.Status | Should -Be $Expected
+            $row.CurrentValue | Should -Match $Says
+        }
+
+        It 'does not count a medium-risk policy whose control Graph did not name' {
+            $high = Get-TestPolicy -Name 'High' -Users @{ includeUsers = @('All') } -Conditions @{ signInRiskLevels = @('high') }
+            $medium = Get-TestPolicy -Name 'Medium' -Users @{ includeUsers = @('All') } -Conditions @{ signInRiskLevels = @('medium') } -Grant 'unknownFutureValue'
+            (Get-AudienceResult -CheckId 'CA-SIGNINRISK-001' -CaPolicy $high, $medium).Status | Should -Be 'Warning'
+        }
+
+        It 'names the apps that a separate medium-risk policy leaves out' {
+            $high = Get-TestPolicy -Name 'High' -Users @{ includeUsers = @('All') } -Conditions @{ signInRiskLevels = @('high') }
+            $medium = Get-TestPolicy -Name 'Medium' -Users @{ includeUsers = @('All') } -Conditions @{ signInRiskLevels = @('medium'); applications = @{ includeApplications = @('All'); excludeApplications = @('app1') } }
+            (Get-AudienceResult -CheckId 'CA-SIGNINRISK-001' -CaPolicy $high, $medium).CurrentValue | Should -Match 'Medium excludes 1 app\(s\)'
+        }
+
         It 'does not let a policy with no effect hide one that works' {
             $works = Get-TestPolicy -Name 'Works' -Users @{ includeUsers = @('All') } -Conditions @{ userRiskLevels = @('high') }
             $idle = Get-TestPolicy -Name 'Idle' -Users @{ includeUsers = @('All') } -Conditions @{ userRiskLevels = @('low') }

@@ -520,15 +520,23 @@ function Get-CaRiskCoverageResult {
                 else { "$($_['displayName']) asks for MFA but not for a new password" }
             })
         }
-        # The accounts are counted below for high risk. A policy that adds medium risk must
-        # therefore reach everyone, unless all the counted policies include medium.
-        $highOnly = @($full | Where-Object { $_['conditions'][$ownRisk] -notcontains 'medium' })
-        $mediumForAll = @(@($full) + @($mediumOnly) | Where-Object { $_['conditions'][$ownRisk] -contains 'medium' -and (Test-TargetAllUser -Policy $_) })
-        if (-not $isUserRisk -and $highOnly.Count -and -not $mediumForAll.Count) {
-            $shortfall += 'No policy acts on medium sign-in risk for all users'
+        # High and medium sign-in risk can sit in separate policies. The accounts are counted
+        # below for high risk, so medium gets its own count. Without the account list, the
+        # evidence gap already turns a Pass into Unknown.
+        if (-not $isUserRisk -and @($full | Where-Object { $_['conditions'][$ownRisk] -notcontains 'medium' }).Count) {
+            $mediumOnly = @($mediumOnly | Where-Object { Test-CaRequiresControl -Policy $_ -Control $acting })
+            $medium = @(@($full | Where-Object { $_['conditions'][$ownRisk] -contains 'medium' }) + $mediumOnly)
+            if (-not $medium.Count) { $shortfall += 'No policy acts on medium sign-in risk' }
+            elseif ($caDirectory) {
+                try {
+                    $mediumMissing = (Get-CaPolicyCoverage -Policy $medium -Directory $caDirectory -AdminRoleId $adminRoleIds -EmergencyAccountId $caEmergencyIds).Missing
+                    if ($mediumMissing.Count) { $shortfall += "$($mediumMissing.Count) account(s) not covered for medium sign-in risk: $(Get-CaNameSummary -Account $mediumMissing)" }
+                }
+                catch { Register-CaAudienceGap -Reason "$_" -CheckId $CheckId -Status 'Pass' }
+            }
         }
     }
-    foreach ($item in $full) {
+    foreach ($item in @($full) + @($mediumOnly | Where-Object { $full.Count })) {
         $exclusions = (Get-CaPolicyScope -Policy $item).Exclusions
         $kinds = @('Apps', 'Locations', 'Platforms' | Where-Object { $exclusions[$_] } | ForEach-Object { "$($exclusions[$_].Count) $($_.ToLowerInvariant().TrimEnd('s'))(s)" })
         if ($kinds.Count) { $leftOut += "$($item['displayName']) excludes $($kinds -join ' and ')" }
@@ -552,7 +560,7 @@ function Get-CaRiskCoverageResult {
     # A Pass turns into a Warning when the policies reach everyone but do too little.
     $good = if (-not $shortfall.Count) { @{ Status = 'Pass'; Remediation = 'No action needed.' } }
         elseif ($isUserRisk) { @{ Status = 'Warning'; Remediation = 'Require a password change together with MFA for high user risk, or block access. Entra admin center > Protection > Conditional Access.' } }
-        else { @{ Status = 'Warning'; Remediation = 'Require MFA for both medium and high sign-in risk. Entra admin center > Protection > Conditional Access.' } }
+        else { @{ Status = 'Warning'; Remediation = 'Require MFA for both medium and high sign-in risk, for all users except emergency access accounts. Entra admin center > Protection > Conditional Access.' } }
     $coverage = $null
     if ($caDirectory) {
         try { $coverage = Get-CaPolicyCoverage -Policy $Policy -Directory $caDirectory -AdminRoleId $adminRoleIds -EmergencyAccountId $caEmergencyIds }
