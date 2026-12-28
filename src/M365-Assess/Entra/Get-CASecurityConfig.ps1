@@ -285,7 +285,7 @@ function Get-CaScopeText {
 }
 
 function Get-CaScopeReview {
-    param([object[]]$Scopes, [PSCustomObject]$Evidence, [string]$ScopeGuidance)
+    param([object[]]$Scopes, [PSCustomObject]$Evidence, [string]$ScopeGuidance, [string]$Audience)
     $hasExclusions = $false
     $hasGaps = $false
     $details = foreach ($scope in $Scopes) {
@@ -302,7 +302,7 @@ function Get-CaScopeReview {
     $Evidence | Add-Member -NotePropertyName ReviewReason -NotePropertyValue $reason
     $Evidence | Add-Member -NotePropertyName PolicyScopes -NotePropertyValue $Scopes
     @{
-        CurrentValue = "$headline · $($details -join ' | ')"
+        CurrentValue = "$headline$Audience · $($details -join ' | ')"
         Remediation = $guidance -join ' '
         Limitations = if ($hasExclusions) { 'Group membership, effective sign-in coverage and the purpose of each exclusion have not been verified.' } else { '' }
         # Both standalone and orchestrated CSV exports must retain nested IDs.
@@ -335,7 +335,16 @@ function Get-CaAdminRoleResult {
     }
     $missing = @($cisAdminRoles.Keys | Where-Object { $_ -notin $reached })
     if (-not $missing.Count) {
-        return (Get-CaScopeReview -Scopes $limited -Evidence $Evidence -ScopeGuidance $ScopeGuidance) + @{ Status = 'Review' }
+        $audience = ''
+        $advice = ''
+        if ($covered.Count) {
+            $partNames = @($cisAdminRoles.Keys | Where-Object { $_ -notin $covered } | ForEach-Object { $cisAdminRoles[$_] })
+            $audience = " for $($partNames.Count) of $($cisAdminRoles.Count) administrator roles ($($partNames -join ', '))"
+            $advice = ' Or add these roles to a policy that covers every sign-in.'
+        }
+        $review = Get-CaScopeReview -Scopes $limited -Evidence $Evidence -ScopeGuidance $ScopeGuidance -Audience $audience
+        $review.Remediation += $advice
+        return $review + @{ Status = 'Review' }
     }
     $missingNames = @($missing | ForEach-Object { $cisAdminRoles[$_] })
     $Evidence | Add-Member -NotePropertyName AdministratorRolesNotCovered -NotePropertyValue $missingNames

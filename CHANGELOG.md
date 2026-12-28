@@ -10,7 +10,7 @@ These checks passed when they should not have. Expect more findings than in earl
 
 - **App checks see secrets and owners on the app registration** (#1423). `ENTRA-ENTAPP-001`, `-002`, `-012`, `-014`, `-015` and `-018` read only the enterprise app, but most secrets sit on the app registration. They now combine both. `-016` and `-017` also report owners of the app registration, who can add a secret and sign in as the app. When one of the two can't be read, a clean result is Unknown.
 - **Conditional Access checks look at what a policy enforces** (#1424), following CIS Microsoft 365 v6.0.1:
-  - `CA-MFA-ADMIN-001`, `CA-SIGNIN-FREQ-001` and `CA-PHISHRES-001` need all 15 administrator roles that CIS names. They name the missing roles, and fail when Global Administrator is one of them. A policy for all users now counts for all three, and exclusions ask for a review.
+  - `CA-MFA-ADMIN-001`, `CA-SIGNIN-FREQ-001` and `CA-PHISHRES-001` need all 15 administrator roles that CIS names. They name the missing roles, and fail when Global Administrator is one of them. Microsoft's policy template for administrators leaves out Global Reader, so tenants that use it no longer pass on it alone. A policy for all users now counts for all three, and exclusions ask for a review.
   - `CA-SIGNIN-FREQ-001` needs 4 hours or less, or every time. Any length used to pass.
   - `CA-PHISHRES-001` needs an authentication strength that allows only phishing-resistant methods. Any strength used to pass, ordinary MFA included.
   - `CA-USERRISK-001` and `CA-SIGNINRISK-001` need a policy that acts on high risk. User risk needs a password change or a block, and sign-in risk needs medium risk covered too.

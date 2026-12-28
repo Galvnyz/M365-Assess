@@ -1642,6 +1642,26 @@ Describe 'Get-CASecurityConfig - policies must give the protection they name (#1
             $row.CurrentValue | Should -Match 'Policies: One app \(targets selected apps only\)$'
         }
 
+        It 'names the role that only a policy with an exclusion covers' {
+            $globalReader = 'f2ef992c-3afb-46b9-b7cf-a126ee74c451'
+            $template = New-CaFixture -Name 'Template' -Roles ($script:cisRoles | Where-Object { $_ -ne $globalReader })
+            $row = Get-CaRow -CheckId 'CA-MFA-ADMIN-001' -CaPolicy $template, (New-CaFixture -Name 'Everyone' -ExcludeGroups 'g1')
+            $row.CurrentValue | Should -Match '^Enabled with exclusions for 1 of 15 administrator roles \(Global Reader\)'
+            $row.Remediation | Should -Match 'add these roles to a policy that covers every sign-in'
+        }
+
+        It '<_> names the role that only a limited policy covers' -ForEach 'CA-MFA-ADMIN-001', 'CA-SIGNIN-FREQ-001', 'CA-PHISHRES-001' {
+            # Microsoft's template for administrators has every CIS role except Global Reader
+            $need = $script:adminChecks[$_]
+            $globalReader = 'f2ef992c-3afb-46b9-b7cf-a126ee74c451'
+            $template = New-CaFixture -Name 'Template' -Roles ($script:cisRoles | Where-Object { $_ -ne $globalReader }) @need
+            $oneApp = New-CaFixture -Name 'One app' -Apps 'app1' @need
+            $row = Get-CaRow -CheckId $_ -CaPolicy $template, $oneApp
+            $row.Status | Should -Be 'Review'
+            $row.CurrentValue | Should -Match '^Enabled with limited scope for 1 of 15 administrator roles \(Global Reader\)'
+            $row.Remediation | Should -Match 'add these roles to a policy that covers every sign-in'
+        }
+
         It '<_> passes when two policies cover all the roles together' -ForEach 'CA-MFA-ADMIN-001', 'CA-SIGNIN-FREQ-001', 'CA-PHISHRES-001' {
             $need = $script:adminChecks[$_]
             $one = New-CaFixture -Name 'One' -Roles $script:cisRoles[0..6] @need
