@@ -595,6 +595,33 @@ Describe 'Critical exposure checks read the account, not the role member list (#
         }
     }
 
+    Context 'only the role assignments show a partner group (#1405)' {
+        BeforeAll {
+            function Get-MgContext { return @{ TenantId = '00000000-0000-0000-0000-000000000001'; AuthType = 'Delegated' } }
+            $script:tenantPolicies = @()
+            Mock Get-MgDirectoryRoleMemberAsUser { @([PSCustomObject]@{ Id = 'user-vendor'; DisplayName = 'Vendor Admin'; UserPrincipalName = 'vendor@contoso.com' }) }
+            Mock Invoke-MgGraphRequest {
+                param($Method, $Uri)
+                if ($Uri -like '*/directory/roleAssignments*') {
+                    return @{ value = @(@{ roleDefinitionId = '62e90394-69f5-4237-9190-012177145e10'; principalId = 'grp-partner'; principalOrganizationId = 'other-tenant' }) }
+                }
+                if ($Uri -like '*/v1.0/users?*assignedLicenses*' -or $Uri -like '*signInActivity*') { return @{ value = $script:accounts } }
+                @{ value = @() }
+            }
+            . "$PSScriptRoot/../../src/M365-Assess/Security/Get-StrykerIncidentReadiness.ps1"
+        }
+
+        It 'names the partner group on <CheckId>' -ForEach @(
+            @{ CheckId = 'ENTRA-STALEADMIN-001' }
+            @{ CheckId = 'ENTRA-SYNCADMIN-001' }
+            @{ CheckId = 'ENTRA-ROLEGROUP-001' }
+        ) {
+            $row = Get-Row -CheckId $CheckId
+            $row.Status | Should -Be 'Pass'
+            $row.CurrentValue | Should -Match 'not checked: 1 partner group'
+        }
+    }
+
     AfterAll { Remove-Item Function:\Update-CheckProgress -ErrorAction SilentlyContinue }
 }
 

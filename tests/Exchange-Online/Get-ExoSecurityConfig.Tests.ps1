@@ -516,6 +516,29 @@ Describe 'Get-ExoSecurityConfig' {
         }
     }
 
+    Context 'Customer Lockbox is off (#1409)' {
+        BeforeAll {
+            Mock Get-OrganizationConfig { [PSCustomObject]@{ CustomerLockBoxEnabled = $false; BookingsEnabled = $false } }
+            Mock Invoke-MgGraphRequest {
+                param($Method, $Uri)
+                if ($Uri -like '*/subscribedSkus*') {
+                    return @{ value = @(@{ skuPartNumber = 'Microsoft_365_E7'; capabilityStatus = 'Enabled'; servicePlans = @(@{ servicePlanName = $script:lockboxPlan; provisioningStatus = 'Success' }) }) }
+                }
+                return @{ accountEnabled = $false }
+            }
+        }
+
+        It 'gives <Expected> with the service plan <Plan>' -ForEach @(
+            @{ Plan = 'LOCKBOX_ENTERPRISE'; Expected = 'Fail' }
+            @{ Plan = 'LOCKBOX_ENTERPRISE_GOV'; Expected = 'Fail' }
+            @{ Plan = 'EXCHANGE_S_ENTERPRISE'; Expected = 'Review' }
+        ) {
+            $script:lockboxPlan = $Plan
+            . "$PSScriptRoot/../../src/M365-Assess/Exchange-Online/Get-ExoSecurityConfig.ps1"
+            ($settings | Where-Object { $_.Setting -eq 'Customer Lockbox Enabled' }).Status | Should -Be $Expected
+        }
+    }
+
     # Issue #1048 / #1050: shared mailbox sign-in must read every mailbox and
     # never count an unread account as disabled.
     Context 'shared mailbox account lookups' {

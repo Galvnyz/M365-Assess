@@ -107,7 +107,7 @@ New-M365ConnectionProfile -ProfileName 'Customer-AppReg' -TenantId '<Tenant ID>'
 Invoke-M365Assessment -ConnectionProfile 'Customer-AppReg' -AutoBaseline
 ```
 
-**Removing access.** The customer deletes the app at any time, under Entra admin center > App registrations > the app > Delete. That ends access at once, because its permissions, roles and certificate go with it. Permanently deleting it from **Deleted applications** skips the 30-day recycle bin. Setup also registers the app as an Exchange Online service principal so it can join Exchange role groups. That entry can't sign in on its own once the app is gone, and `Remove-ServicePrincipal -Identity <object ID>` in Exchange Online PowerShell clears it. Before deleting, the customer can see every sign-in the app made under Entra admin center > Sign-in logs > Service principal sign-ins.
+**Removing access.** The customer deletes the app at any time, under Entra admin center > Entra ID > App registrations > the app > Delete. That ends access at once, because its permissions, roles and certificate go with it. Permanently deleting it from **Deleted applications** skips the 30-day recycle bin. Setup also registers the app as an Exchange Online service principal so it can join Exchange role groups. That entry can't sign in on its own once the app is gone, and `Remove-ServicePrincipal -Identity <object ID>` in Exchange Online PowerShell clears it. Before deleting, the customer can see every sign-in the app made under Entra admin center > Sign-in logs > Service principal sign-ins.
 
 ### Customer-Run Setup for an Assessor's Multi-Tenant App
 
@@ -129,7 +129,7 @@ https://login.microsoftonline.com/organizations/adminconsent?client_id=<assessor
 
 **A consent link only completes the API step.** The customer still runs the `-MultiTenantApp` command above to assign the roles and fill any gaps. When upgrading the assessor app, regenerate the manifest before sending new consent links.
 
-**Removing access.** The customer deletes the enterprise application, under Entra admin center > Enterprise applications > the app > Properties > Delete. That removes its permissions and roles in their tenant and ends its access. The assessor's app registration is not affected.
+**Removing access.** The customer deletes the enterprise application, under Entra admin center > Entra ID > Enterprise apps > the app > Properties > Delete. That removes its permissions and roles in their tenant and ends its access. The assessor's app registration is not affected.
 
 ### Required API Permissions
 

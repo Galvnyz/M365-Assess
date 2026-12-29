@@ -10,7 +10,7 @@ Describe 'Get-EntraSecurityConfig' {
         }
 
         # Stub Get-MgContext so the connection check passes
-        function Get-MgContext { return @{ TenantId = 'test-tenant-id' } }
+        function Get-MgContext { return @{ TenantId = '00000000-0000-0000-0000-000000000001' } }
 
         # Stub Import-Module to prevent actual module loading
         Mock Import-Module { }

@@ -6,9 +6,9 @@ const ReportPermissions = (() => {
     role:     {level:'critical', label:'Administers the tenant'},
     takeover: {level:'critical', label:'Could take over the tenant'},
     lockout:  {level:'critical', label:'Could lock everyone out'},
-    data:     {level:'high', label:'Can change anyone’s mailbox or files'},
+    data:     {level:'high', label:'Can change anyone’s mail, chats or files'},
     send:     {level:'high', label:'Can send mail as anyone'},
-    read:     {level:'medium', label:'Can read anyone’s mail or files'},
+    read:     {level:'medium', label:'Can read anyone’s mail, chats or files'},
     write:    {level:'low', label:'Can change other data'},
     other:    {level:'info', label:'Other permissions'},
     user:     {level:'info', label:'Acts for signed-in users'},
@@ -48,16 +48,28 @@ const ReportPermissions = (() => {
   add('lockout', 'mark every account as compromised, which can block sign-in', 'SecurityIdentitiesActions.ReadWrite.All');
   add('data', 'open and change every mailbox', 'full_access_as_app');
   add('data', 'read, change and delete mail in every mailbox', 'Mail.ReadWrite Mail-Advanced.ReadWrite.All');
+  add('data', 'read, change and delete everything in every mailbox', 'MailboxItem.ReadWrite.All');
+  add('data', 'export everything from every mailbox and import items into it', 'MailboxItem.ImportExport.All');
   add('data', 'control every SharePoint site and its files', 'Sites.FullControl.All');
   add('data', 'read, change and delete every file', 'Files.ReadWrite.All');
   add('data', 'read and change everything in every SharePoint site', 'Sites.ReadWrite.All Sites.Manage.All');
+  add('data', 'read and change every Teams chat', 'Chat.ReadWrite.All');
+  add('data', 'read and change every OneNote notebook', 'Notes.ReadWrite.All');
   add('data', 'change the settings and mail rules of every mailbox', 'MailboxSettings.ReadWrite');
   add('data', 'read and change every calendar', 'Calendars.ReadWrite');
   add('data', 'read and change the contacts in every mailbox', 'Contacts.ReadWrite');
   add('send', 'send mail as anyone', 'Mail.Send');
   add('read', 'read mail in every mailbox', 'Mail.Read');
+  add('read', 'read everything in every mailbox', 'MailboxItem.Read.All');
+  add('read', 'export everything from every mailbox', 'MailboxItem.Export.All');
   add('read', 'read every file', 'Files.Read.All');
   add('read', 'read everything in every SharePoint site', 'Sites.Read.All');
+  add('read', 'read every Teams chat', 'Chat.Read.All ChatMessage.Read.All');
+  add('read', 'read the messages in every Teams channel', 'ChannelMessage.Read.All');
+  add('read', 'read the transcripts of every Teams meeting', 'OnlineMeetingTranscript.Read.All');
+  add('read', 'open the recordings of every Teams meeting', 'OnlineMeetingRecording.Read.All');
+  add('read', 'read what everyone asked Microsoft 365 Copilot, with the answers', 'AiEnterpriseInteraction.Read.All');
+  add('read', 'read every OneNote notebook', 'Notes.Read.All');
 
   const text = v => String(v ?? '').trim();
   const split = v => text(v).split(';').map(text).filter(Boolean);
@@ -86,13 +98,15 @@ const ReportPermissions = (() => {
     const tier = {'tier 0':'takeover', 'tier 1':'data', other:'other', 'delegated only':'user', none:'none'}[text(row.PermissionTier).toLowerCase()];
     const kind = admin.length ? 'role' : top?.kind || tier;
     const same = items.filter(p => p.kind === kind).length - 1;
-    const why = !kind ? '' : kind === 'role' ? 'holds ' + joined(admin)
+    // A role is held today, and a permission may lead further than the role does, so both are said (#1410).
+    const further = kind === 'role' && ['takeover', 'lockout'].includes(top?.kind) ? top : null;
+    const why = !kind ? '' : kind === 'role' ? 'holds ' + joined(admin) + (further ? ', and can ' + say(further) : '')
       : top?.effect ? 'can ' + say(top) + (same ? ', and has ' + plural(same, 'more permission') + ' like it' : '')
       : kind === 'takeover' ? 'has an app permission that is a known way to take over a tenant'
-      : kind === 'data' ? 'has an app permission that reaches everyone’s mailbox or files'
+      : kind === 'data' ? 'has an app permission that reaches everyone’s mail, chats or files'
       : roles.length ? 'holds only ' + joined(roles)
       : kind === 'user' ? 'acts only for people who signed in to it, within their own rights'
-      : kind === 'none' ? 'has no permissions' : 'has no permission that reaches everyone’s mailbox or files';
+      : kind === 'none' ? 'has no permissions' : 'has no permission that this report knows as dangerous';
     const result = {kind:kind || '', ...(kinds[kind] || {level:'info', label:''}), why, roles, admin, high:['role', 'takeover', 'lockout', 'data', 'send', 'read'].includes(kind),
       off:!!text(row.Enabled) && !ReportInventory.yes(row.Enabled)};
     cache.set(row, result);

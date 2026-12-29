@@ -58,7 +58,7 @@ try {
         RecommendedValue   = 'True'
         Status             = if ($modernAuth) { 'Pass' } else { 'Fail' }
         CheckId            = 'EXO-AUTH-001'
-        Remediation        = 'Exchange admin center > Settings > Modern authentication > Enable. Run: Set-OrganizationConfig -OAuth2ClientProfileEnabled $true'
+        Remediation        = 'Microsoft 365 admin center > Settings > Org settings > Modern authentication > Turn on modern authentication. Run: Set-OrganizationConfig -OAuth2ClientProfileEnabled $true'
         Evidence           = [PSCustomObject]@{
             OAuth2ClientProfileEnabled = [bool]$modernAuth
         }
@@ -93,29 +93,21 @@ try {
     }
     Add-Setting @settingParams
 
-    # Customer Lockbox -- Fail when E5 licensed (lockbox is available), Review when not
+    # Customer Lockbox -- Fail when a license includes it, Review when none was found
     $lockbox = $orgConfig.CustomerLockBoxEnabled
     $lockboxStatus = 'Review'
     if ($lockbox) {
         $lockboxStatus = 'Pass'
     }
     else {
-        # Check if tenant has E5 or E5 Compliance license (lockbox is included)
+        # The service plan decides, not the product: E7 and bundles without Teams have it too (#1409)
+        $lockboxPlans = 'LOCKBOX_ENTERPRISE', 'LOCKBOX_ENTERPRISE_GOV', 'CustomerLockboxA_Enterprise'
         $hasLockboxLicense = $false
         try {
             $lockboxSkus = Invoke-SafeGraphRequest -ExpectCollection -Method GET -Uri '/v1.0/subscribedSkus' -ErrorAction Stop
-            $lockboxSkuList = @(if ($lockboxSkus -and $lockboxSkus['value']) { @($lockboxSkus['value']) } else { @() })
-            $e5SkuIds = @(
-                '06ebc4ee-1bb5-47dd-8120-11324bc54e06'  # SPE_E5 (M365 E5)
-                'cd2925a3-5076-4233-8931-638a8c94f773'  # SPE_E5_NOPSTNCONF
-                'd17b27af-3f49-4822-99f9-56a661538792'  # M365_E5_COMPLIANCE
-            )
-            foreach ($sku in $lockboxSkuList) {
-                if ($sku['skuId'] -in $e5SkuIds -and $sku['capabilityStatus'] -eq 'Enabled') {
-                    $hasLockboxLicense = $true
-                    break
-                }
-            }
+            $activeSkus = @($lockboxSkus['value'] | Where-Object { $_ -and $_['capabilityStatus'] -in 'Enabled', 'Warning' })
+            $hasLockboxLicense = @($activeSkus | ForEach-Object { $_['servicePlans'] } |
+                    Where-Object { $_ -and $_['servicePlanName'] -in $lockboxPlans -and $_['provisioningStatus'] -ne 'Disabled' }).Count -gt 0
         }
         catch {
             Write-Verbose "Could not check license SKUs for lockbox: $_"
@@ -129,7 +121,7 @@ try {
         RecommendedValue = 'True (E5 license)'
         Status           = $lockboxStatus
         CheckId          = 'EXO-LOCKBOX-001'
-        Remediation      = 'M365 admin center > Settings > Org settings > Security & privacy > Customer Lockbox > Require approval. Requires E5 or equivalent.'
+        Remediation      = 'Microsoft 365 admin center > Settings > Org settings > Security & privacy > Customer Lockbox > Require approval. Requires E5 or equivalent.'
     }
     Add-Setting @settingParams
 
@@ -319,7 +311,7 @@ if ($bookingsOrg -eq $false -or $null -ne $bookingsCreation) {
         RecommendedValue   = 'Restricted to selected users'
         Status             = $(if ($bookingsRestricted) { 'Pass' } else { 'Fail' })
         CheckId            = 'ENTRA-ORGSETTING-004'
-        Remediation        = 'Run: Set-OwaMailboxPolicy -Identity OwaMailboxPolicy-Default -BookingsMailboxCreationEnabled $false, then assign a separate OWA policy that allows it to approved staff (or Set-OrganizationConfig -BookingsEnabled $false). M365 admin center > Settings > Org settings > Bookings.'
+        Remediation        = 'Run: Set-OwaMailboxPolicy -Identity OwaMailboxPolicy-Default -BookingsMailboxCreationEnabled $false, then assign a separate OWA policy that allows it to approved staff (or Set-OrganizationConfig -BookingsEnabled $false). Microsoft 365 admin center > Settings > Org settings > Services > Bookings.'
         # Only the value the verdict rests on is required: an org-level off
         # switch decides on its own, whatever the OWA policy returned.
         RequiredValue      = $(if ($bookingsOrg -eq $false) { @{ 'BookingsEnabled' = $bookingsOrg } } else { @{ 'BookingsMailboxCreationEnabled' = $bookingsCreation } })
@@ -374,7 +366,7 @@ try {
             Status           = $sharingStatus
             CheckId          = 'EXO-SHARING-001'
             Evidence         = [PSCustomObject]@{ Domains = @($policy.Domains | Where-Object { $_ } | ForEach-Object { "$_" }) }
-            Remediation      = 'M365 admin center > Settings > Org settings > Calendar > clear "Let your users share their calendars with people outside of your organization". To keep sharing with one partner, add only that domain in Exchange admin center > Organization > Sharing.'
+            Remediation      = 'Microsoft 365 admin center > Settings > Org settings > Services > Calendar > clear "Let your users share their calendars with people outside of your organization". To keep sharing with one partner, add only that domain in Exchange admin center > Organization > Sharing.'
         }
         Add-Setting @settingParams
     }
@@ -481,7 +473,7 @@ try {
             RecommendedValue = 'Empty (0 IPs)'
             Status           = if ($ipAllowCount -eq 0) { 'Pass' } else { 'Fail' }
             CheckId          = 'EXO-CONNFILTER-001'
-            Remediation      = 'Run: Set-HostedConnectionFilterPolicy -Identity <Policy> -IPAllowList @{}. Exchange admin center > Protection > Connection filter > Edit the policy and remove all IP allow list entries.'
+            Remediation      = 'Run: Set-HostedConnectionFilterPolicy -Identity <Policy> -IPAllowList @{}. Microsoft Defender portal > Email & collaboration > Policies & rules > Threat policies > Anti-spam > Connection filter policy (Default) > Edit the policy and remove all IP allow list entries.'
         }
         Add-Setting @settingParams
 
@@ -494,7 +486,7 @@ try {
             RecommendedValue = 'False'
             Status           = if (-not $safeList) { 'Pass' } else { 'Fail' }
             CheckId          = 'EXO-CONNFILTER-002'
-            Remediation      = 'Run: Set-HostedConnectionFilterPolicy -Identity <Policy> -EnableSafeList $false. Exchange admin center > Protection > Connection filter > Edit the policy and uncheck "Turn on safe list".'
+            Remediation      = 'Run: Set-HostedConnectionFilterPolicy -Identity <Policy> -EnableSafeList $false. Microsoft Defender portal > Email & collaboration > Policies & rules > Threat policies > Anti-spam > Connection filter policy (Default) > Edit the policy and uncheck "Turn on safe list".'
         }
         Add-Setting @settingParams
     }
@@ -610,7 +602,7 @@ try {
                 RecommendedValue = 'AuditEnabled = True'
                 Status           = 'Fail'
                 CheckId          = 'EXO-AUDIT-003'
-                Remediation      = 'Run: Set-Mailbox -Identity <UPN> -AuditEnabled $true. Or org-wide: Set-OrganizationConfig -AuditDisabled $false. Exchange admin center > Compliance management > Auditing.'
+                Remediation      = 'Run: Set-Mailbox -Identity <UPN> -AuditEnabled $true. Or org-wide: Set-OrganizationConfig -AuditDisabled $false. The admin centers have no switch for mailbox auditing.'
                 Limitations      = $sampleNote
             }
             Add-Setting @settingParams
@@ -729,7 +721,7 @@ try {
                 RecommendedValue = 'All shared mailbox accounts disabled'
                 Status           = 'Fail'
                 CheckId          = 'EXO-SHAREDMBX-001'
-                Remediation      = 'Block sign-in for shared mailbox accounts: Set-AzureADUser -ObjectId <UPN> -AccountEnabled $false. Entra admin center > Users > select shared mailbox user > Properties > Account enabled > No.'
+                Remediation      = 'Block sign-in for shared mailbox accounts: Set-AzureADUser -ObjectId <UPN> -AccountEnabled $false. Microsoft 365 admin center > Users > Active users > select the shared mailbox account > Block sign-in.'
             }
             Add-Setting @settingParams
         }

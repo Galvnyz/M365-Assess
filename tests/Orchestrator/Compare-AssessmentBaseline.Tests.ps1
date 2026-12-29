@@ -547,6 +547,37 @@ Describe 'Changes that come from the tool or the calendar (#1459, #1460)' {
         }
     }
 
+    Context 'the names of a shortened list are sorted since the baseline (#1474)' {
+        BeforeDiscovery {
+            $lists = @(
+                @{ Id = 'ENTRA-ENTAPP-013.1'; Text = '{0} app object(s) with expired credentials: {1}; and 177 more | 5 Microsoft first-party app(s) (credentials managed by Microsoft, not counted)' }
+                @{ Id = 'ENTRA-ENTAPP-019.1'; Text = '{0} app(s) with Tier 0 permissions and no sign-in for 90 days: {1}; and 177 more' }
+                @{ Id = 'EXO-SHAREDMBX-001.1'; Text = '{0}/200 enabled: {1} (+177 more)' }
+                @{ Id = 'EXO-AUDIT-003.1'; Text = '{0}/200 disabled: {1} (and 177 more)' }
+                @{ Id = 'EXO-HIDDEN-001.1'; Text = '{0} user mailboxes hidden from GAL: {1} (+177 more)' }
+                @{ Id = 'COPILOT-AGENTS-001.1'; Text = 'Catalog: 3 microsoft, {0} custom. {0} unblocked non-Microsoft agent(s) to review: {1}; and 177 more' }
+            )
+        }
+
+        It 'gives no entry for other names with the same count in <Id>' -ForEach $lists {
+            $before = New-Row $Id 'Warning' ($Text -f 187, 'Zeta (app registration); Portal: old')
+            $after = New-Row $Id 'Warning' ($Text -f 187, 'Alpha (enterprise app); Beta')
+            @(Get-AssessmentDrift -Previous $before -Current $after @update).Count | Should -Be 0
+            # Once both runs sort the names, another name is a real change.
+            @(Get-AssessmentDrift -Previous $before -Current $after -PreviousVersion '3.4.0' -CurrentVersion '3.5.0').Count | Should -Be 1
+        }
+
+        It 'still shows another count in <Id>' -ForEach $lists {
+            $drift = @(Get-AssessmentDrift -Previous (New-Row $Id 'Warning' ($Text -f 187, 'Zeta')) -Current (New-Row $Id 'Warning' ($Text -f 188, 'Alpha')) @update)
+            $drift[0].ChangeType | Should -Be 'Modified'
+        }
+
+        It 'still shows another name in a list that is complete' {
+            $drift = @(Get-AssessmentDrift -Previous (New-Row 'EXO-SHAREDMBX-001.1' 'Fail' '2/9 enabled: a@contoso.com, b@contoso.com') -Current (New-Row 'EXO-SHAREDMBX-001.1' 'Fail' '2/9 enabled: a@contoso.com, c@contoso.com') @update)
+            $drift[0].ChangeType | Should -Be 'Modified'
+        }
+    }
+
     Context 'controls/comparison-rules.json' {
         BeforeAll {
             $controls = "$PSScriptRoot/../../src/M365-Assess/controls"
@@ -556,7 +587,7 @@ Describe 'Changes that come from the tool or the calendar (#1459, #1460)' {
         }
 
         It 'names only checks that exist, or that a rename moved' {
-            @(@($rules.ChangedChecks.checkIds) + @($rules.LogWindowChecks) | Where-Object { $_ -notin $known }) | Should -BeNullOrEmpty
+            @(@($rules.ChangedChecks.checkIds) + @($rules.LogWindowChecks) + @($rules.SortedLists.patterns.checkId) | Where-Object { $_ -notin $known }) | Should -BeNullOrEmpty
         }
 
         It 'has the checks of #1443 for 3.4.0' {
@@ -565,7 +596,7 @@ Describe 'Changes that come from the tool or the calendar (#1459, #1460)' {
         }
 
         It 'has patterns that work' {
-            foreach ($rule in $rules.IgnoredText) { { [regex]::new($rule.pattern) } | Should -Not -Throw }
+            foreach ($rule in @($rules.IgnoredText) + @($rules.SortedLists.patterns)) { { [regex]::new($rule.pattern) } | Should -Not -Throw }
         }
     }
 }

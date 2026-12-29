@@ -48,7 +48,7 @@ try {
             Status           = if ([int]$bcl -le 6) { 'Pass' } else { 'Warning' }
             RequiredValue    = @{ 'BulkThreshold' = $bcl }
             CheckId          = 'DEFENDER-ANTISPAM-001'
-            Remediation      = 'Run: Set-HostedContentFilterPolicy -Identity <PolicyName> -BulkThreshold 6. Security admin center > Anti-spam > Inbound policy > Bulk email threshold > Set to 6 or lower.'
+            Remediation      = 'Run: Set-HostedContentFilterPolicy -Identity <PolicyName> -BulkThreshold 6. Microsoft Defender portal > Email & collaboration > Policies & rules > Threat policies > Anti-spam > Inbound policy > Bulk email threshold > Set to 6 or lower.'
         }
         Add-Setting @settingParams
 
@@ -61,7 +61,7 @@ try {
             RecommendedValue = 'MoveToJmf or Quarantine'
             Status           = if ($spamAction -eq 'MoveToJmf' -or $spamAction -eq 'Quarantine') { 'Pass' } else { 'Warning' }
             CheckId          = 'DEFENDER-ANTISPAM-001'
-            Remediation      = 'Run: Set-HostedContentFilterPolicy -Identity <PolicyName> -SpamAction MoveToJmf. Security admin center > Anti-spam > Inbound policy > Spam action > Move to Junk Email folder.'
+            Remediation      = 'Run: Set-HostedContentFilterPolicy -Identity <PolicyName> -SpamAction MoveToJmf. Microsoft Defender portal > Email & collaboration > Policies & rules > Threat policies > Anti-spam > Inbound policy > Spam action > Move to Junk Email folder.'
         }
         Add-Setting @settingParams
 
@@ -74,7 +74,7 @@ try {
             RecommendedValue = 'Quarantine'
             Status           = if ($hcSpamAction -eq 'Quarantine') { 'Pass' } else { 'Warning' }
             CheckId          = 'DEFENDER-ANTISPAM-001'
-            Remediation      = 'Run: Set-HostedContentFilterPolicy -Identity <PolicyName> -HighConfidenceSpamAction Quarantine. Security admin center > Anti-spam > Inbound policy > High confidence spam action > Quarantine.'
+            Remediation      = 'Run: Set-HostedContentFilterPolicy -Identity <PolicyName> -HighConfidenceSpamAction Quarantine. Microsoft Defender portal > Email & collaboration > Policies & rules > Threat policies > Anti-spam > Inbound policy > High confidence spam action > Quarantine.'
         }
         Add-Setting @settingParams
 
@@ -87,7 +87,7 @@ try {
             RecommendedValue = 'Quarantine'
             Status           = if ($hcPhishAction -eq 'Quarantine') { 'Pass' } else { 'Fail' }
             CheckId          = 'DEFENDER-ANTISPAM-001'
-            Remediation      = 'Run: Set-HostedContentFilterPolicy -Identity <PolicyName> -HighConfidencePhishAction Quarantine. Security admin center > Anti-spam > Inbound policy > High confidence phishing action > Quarantine.'
+            Remediation      = 'Run: Set-HostedContentFilterPolicy -Identity <PolicyName> -HighConfidencePhishAction Quarantine. Microsoft Defender portal > Email & collaboration > Policies & rules > Threat policies > Anti-spam > Inbound policy > High confidence phishing action > Quarantine.'
         }
         Add-Setting @settingParams
 
@@ -100,7 +100,7 @@ try {
             RecommendedValue = 'Quarantine'
             Status           = if ($phishAction -eq 'Quarantine') { 'Pass' } else { 'Warning' }
             CheckId          = 'DEFENDER-ANTISPAM-001'
-            Remediation      = 'Run: Set-HostedContentFilterPolicy -Identity <PolicyName> -PhishSpamAction Quarantine. Security admin center > Anti-spam > Inbound policy > Phishing action > Quarantine.'
+            Remediation      = 'Run: Set-HostedContentFilterPolicy -Identity <PolicyName> -PhishSpamAction Quarantine. Microsoft Defender portal > Email & collaboration > Policies & rules > Threat policies > Anti-spam > Inbound policy > Phishing action > Quarantine.'
         }
         Add-Setting @settingParams
 
@@ -114,7 +114,7 @@ try {
                 RecommendedValue = 'True'
                 Status           = if ($zapEnabled) { 'Pass' } else { 'Fail' }
                 CheckId          = 'DEFENDER-ANTISPAM-001'
-                Remediation      = 'Run: Set-HostedContentFilterPolicy -Identity <PolicyName> -ZapEnabled $true. Security admin center > Anti-spam > Inbound policy > Zero-hour auto purge > Enabled.'
+                Remediation      = 'Run: Set-HostedContentFilterPolicy -Identity <PolicyName> -ZapEnabled $true. Microsoft Defender portal > Email & collaboration > Policies & rules > Threat policies > Anti-spam > Inbound policy > Zero-hour auto purge > Enabled.'
             }
             Add-Setting @settingParams
         }
@@ -129,7 +129,7 @@ try {
                 RecommendedValue = 'True'
                 Status           = if ($spamZap) { 'Pass' } else { 'Fail' }
                 CheckId          = 'DEFENDER-ANTISPAM-001'
-                Remediation      = 'Run: Set-HostedContentFilterPolicy -Identity <PolicyName> -SpamZapEnabled $true. Security admin center > Anti-spam > Inbound policy > Zero-hour auto purge for spam > Enabled.'
+                Remediation      = 'Run: Set-HostedContentFilterPolicy -Identity <PolicyName> -SpamZapEnabled $true. Microsoft Defender portal > Email & collaboration > Policies & rules > Threat policies > Anti-spam > Inbound policy > Zero-hour auto purge for spam > Enabled.'
             }
             Add-Setting @settingParams
         }
@@ -144,7 +144,7 @@ try {
                 RecommendedValue = 'True'
                 Status           = if ($phishZap) { 'Pass' } else { 'Fail' }
                 CheckId          = 'DEFENDER-ANTISPAM-001'
-                Remediation      = 'Run: Set-HostedContentFilterPolicy -Identity <PolicyName> -PhishZapEnabled $true. Security admin center > Anti-spam > Inbound policy > Zero-hour auto purge for phishing > Enabled.'
+                Remediation      = 'Run: Set-HostedContentFilterPolicy -Identity <PolicyName> -PhishZapEnabled $true. Microsoft Defender portal > Email & collaboration > Policies & rules > Threat policies > Anti-spam > Inbound policy > Zero-hour auto purge for phishing > Enabled.'
             }
             Add-Setting @settingParams
         }
@@ -178,7 +178,7 @@ try {
             RecommendedValue = 'Off'
             Status           = if ($autoForward -eq 'Off') { 'Pass' } else { 'Warning' }
             CheckId          = 'DEFENDER-OUTBOUND-001'
-            Remediation      = 'Run: Set-HostedOutboundSpamFilterPolicy -Identity <PolicyName> -AutoForwardingMode Off. Security admin center > Anti-spam > Outbound policy > Auto-forwarding rules > Off.'
+            Remediation      = 'Run: Set-HostedOutboundSpamFilterPolicy -Identity <PolicyName> -AutoForwardingMode Off. Microsoft Defender portal > Email & collaboration > Policies & rules > Threat policies > Anti-spam > Outbound policy > Auto-forwarding rules > Off.'
         }
         Add-Setting @settingParams
 
@@ -193,7 +193,7 @@ try {
                 RecommendedValue = 'True'
                 Status           = if ($bccNotify) { 'Pass' } else { 'Warning' }
                 CheckId          = 'DEFENDER-OUTBOUND-001'
-                Remediation      = 'Run: Set-HostedOutboundSpamFilterPolicy -Identity <PolicyName> -BccSuspiciousOutboundMail $true -BccSuspiciousOutboundAdditionalRecipients admin@domain.com. Security admin center > Anti-spam > Outbound policy > Notifications > BCC suspicious outbound messages.'
+                Remediation      = 'Run: Set-HostedOutboundSpamFilterPolicy -Identity <PolicyName> -BccSuspiciousOutboundMail $true -BccSuspiciousOutboundAdditionalRecipients admin@domain.com. Microsoft Defender portal > Email & collaboration > Policies & rules > Threat policies > Anti-spam > Outbound policy > Notifications > BCC suspicious outbound messages.'
             }
             Add-Setting @settingParams
         }
@@ -208,7 +208,7 @@ try {
                 RecommendedValue = 'True'
                 Status           = if ($notifySpam) { 'Pass' } else { 'Warning' }
                 CheckId          = 'DEFENDER-OUTBOUND-001'
-                Remediation      = 'Run: Set-HostedOutboundSpamFilterPolicy -Identity <PolicyName> -NotifyOutboundSpam $true -NotifyOutboundSpamRecipients admin@domain.com. Security admin center > Anti-spam > Outbound policy > Notifications > Notify admin of outbound spam.'
+                Remediation      = 'Run: Set-HostedOutboundSpamFilterPolicy -Identity <PolicyName> -NotifyOutboundSpam $true -NotifyOutboundSpamRecipients admin@domain.com. Microsoft Defender portal > Email & collaboration > Policies & rules > Threat policies > Anti-spam > Outbound policy > Notifications > Notify admin of outbound spam.'
             }
             Add-Setting @settingParams
         }
@@ -290,7 +290,7 @@ try {
             ) -join '. '
 
             $advice = @(
-                if ($allowedDomains.Count) { "Remove the allowed domains: Security admin center > Anti-spam > $policyLabel > Allowed and blocked senders and domains > Allow domains." }
+                if ($allowedDomains.Count) { "Remove the allowed domains: Microsoft Defender portal > Email & collaboration > Policies & rules > Threat policies > Anti-spam > $policyLabel > Allowed and blocked senders and domains > Allow domains." }
                 if ($groups.OwnDomains.Count -or $ownSenders.Count) { "Start with this tenant's own domains, because mail that pretends to come from the tenant skips the spam filter. If an outside service sends for the tenant, add it to SPF and sign its mail with DKIM instead." }
                 if ($groups.FreeMail.Count) { 'Free mail domains let anyone with a free address in. Allow the single sender in the Tenant Allow/Block List if needed.' }
                 if ($groups.IpAddresses.Count) { 'To trust a mail server by IP address, use the connection filter policy (Anti-spam > Connection filter policy).' }

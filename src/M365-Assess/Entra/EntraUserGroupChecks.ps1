@@ -41,7 +41,7 @@ if ($authPolicy) {
             RecommendedValue = 'Do not allow user consent'
             Status           = $consentStatus
             CheckId          = 'ENTRA-CONSENT-001'
-            Remediation      = 'Run: Update-MgPolicyAuthorizationPolicy -DefaultUserRolePermissions @{PermissionGrantPoliciesAssigned = @()}. Entra admin center > Enterprise applications > Consent and permissions.'
+            Remediation      = 'Run: Update-MgPolicyAuthorizationPolicy -DefaultUserRolePermissions @{PermissionGrantPoliciesAssigned = @()}. Entra admin center > Entra ID > Enterprise apps > Consent and permissions.'
         }
         Add-Setting @settingParams
     }
@@ -71,7 +71,7 @@ if ($authPolicy) {
             Status           = $(if (-not $canRegister) { 'Pass' } else { 'Fail' })
             RequiredValue    = @{ 'allowedToCreateApps' = $canRegister }
             CheckId          = 'ENTRA-APPREG-001'
-            Remediation      = 'Run: Update-MgPolicyAuthorizationPolicy -DefaultUserRolePermissions @{AllowedToCreateApps = $false}. Entra admin center > Users > User settings.'
+            Remediation      = 'Run: Update-MgPolicyAuthorizationPolicy -DefaultUserRolePermissions @{AllowedToCreateApps = $false}. Entra admin center > Entra ID > Users > User settings.'
         }
         Add-Setting @settingParams
     }
@@ -100,7 +100,7 @@ if ($authPolicy) {
             Status           = $(if (-not $canCreateGroups) { 'Pass' } else { 'Fail' })
             RequiredValue    = @{ 'allowedToCreateSecurityGroups' = $canCreateGroups }
             CheckId          = 'ENTRA-GROUP-001'
-            Remediation      = 'Run: Update-MgPolicyAuthorizationPolicy -DefaultUserRolePermissions @{AllowedToCreateSecurityGroups = $false}. Entra admin center > Groups > General.'
+            Remediation      = 'Run: Update-MgPolicyAuthorizationPolicy -DefaultUserRolePermissions @{AllowedToCreateSecurityGroups = $false}. Entra admin center > Entra ID > Groups > General.'
         }
         Add-Setting @settingParams
     }
@@ -129,7 +129,7 @@ if ($authPolicy) {
             Status           = $(if (-not $canCreateTenants) { 'Pass' } else { 'Warning' })
             RequiredValue    = @{ 'allowedToCreateTenants' = $canCreateTenants }
             CheckId          = 'ENTRA-TENANT-001'
-            Remediation      = 'Run: Update-MgPolicyAuthorizationPolicy -DefaultUserRolePermissions @{AllowedToCreateTenants = $false}. Entra admin center > Users > User settings.'
+            Remediation      = 'Run: Update-MgPolicyAuthorizationPolicy -DefaultUserRolePermissions @{AllowedToCreateTenants = $false}. Entra admin center > Entra ID > Users > User settings.'
         }
         Add-Setting @settingParams
     }
@@ -168,7 +168,7 @@ try {
         RecommendedValue = 'True'
         Status           = $(if ($isAdminConsentEnabled) { 'Pass' } else { 'Warning' })
         CheckId          = 'ENTRA-CONSENT-002'
-        Remediation      = 'Run: Update-MgPolicyAdminConsentRequestPolicy -IsEnabled $true. Entra admin center > Enterprise applications > Admin consent requests.'
+        Remediation      = 'Run: Update-MgPolicyAdminConsentRequestPolicy -IsEnabled $true. Entra admin center > Entra ID > Enterprise apps > Consent and permissions > Admin consent settings.'
     }
     Add-Setting @settingParams
 
@@ -185,7 +185,7 @@ try {
             RecommendedValue = 'At least one designated reviewer'
             Status           = $(if ($consentReviewers.Count -gt 0) { 'Pass' } else { 'Fail' })
             CheckId          = 'ENTRA-CONSENT-005'
-            Remediation      = 'Entra admin center > Enterprise applications > Consent and permissions > Admin consent settings > Reviewers: add the users, groups or roles (for example Cloud Application Administrator) who review requests.'
+            Remediation      = 'Entra admin center > Entra ID > Enterprise apps > Consent and permissions > Admin consent settings > Reviewers: add the users, groups or roles (for example Cloud Application Administrator) who review requests.'
         }
         $notifyParams = @{
             Category         = 'Application Consent'
@@ -194,7 +194,7 @@ try {
             RecommendedValue = 'notifyReviewers: True'
             Status           = $(if ($notifyReviewers -eq $true) { 'Pass' } else { 'Fail' })
             CheckId          = 'ENTRA-CONSENT-006'
-            Remediation      = 'Entra admin center > Enterprise applications > Consent and permissions > Admin consent settings > Selected users will receive email notifications for requests: Yes.'
+            Remediation      = 'Entra admin center > Entra ID > Enterprise apps > Consent and permissions > Admin consent settings > Selected users will receive email notifications for requests: Yes.'
         }
     }
     else {
@@ -261,7 +261,7 @@ try {
         RecommendedValue = 'User consent restricted to verified publishers or fully blocked'
         Status           = $(if ($requiresVerified -or -not $consentAllowed -or $consentAllowed.Count -eq 0) { 'Pass' } else { 'Warning' })
         CheckId          = 'ENTRA-CONSENT-003'
-        Remediation      = 'Entra admin center > Enterprise applications > Consent and permissions > User consent settings > Allow consent only from verified publishers or block user consent entirely.'
+        Remediation      = 'Entra admin center > Entra ID > Enterprise apps > Consent and permissions > User consent settings > Allow consent only from verified publishers or block user consent entirely.'
     }
     Add-Setting @settingParams
 
@@ -312,7 +312,7 @@ try {
         RecommendedValue = 'Review and minimize tenant-wide admin consent grants'
         Status           = $(if ($tenantWideGrants.Count -le 5) { 'Pass' } elseif ($tenantWideGrants.Count -le 15) { 'Info' } else { 'Warning' })
         CheckId          = 'ENTRA-CONSENT-004'
-        Remediation      = 'Review tenant-wide admin consent grants. These grants apply to all users in the tenant. Remove overly broad grants that are no longer needed. Entra admin center > Enterprise applications > filter by Admin consent.'
+        Remediation      = 'Review tenant-wide admin consent grants. These grants apply to all users in the tenant. Remove overly broad grants that are no longer needed. Entra admin center > Entra ID > Enterprise apps > filter by Admin consent.'
     }
     Add-Setting @settingParams
 }
@@ -361,7 +361,7 @@ if ($authPolicy) {
             RecommendedValue = 'Admins and guest inviters only'
             Status           = $inviteStatus
             CheckId          = 'ENTRA-GUEST-002'
-            Remediation      = 'Run: Update-MgPolicyAuthorizationPolicy -AllowInvitesFrom ''adminsAndGuestInviters''. Entra admin center > External Identities > External collaboration settings.'
+            Remediation      = 'Run: Update-MgPolicyAuthorizationPolicy -AllowInvitesFrom ''adminsAndGuestInviters''. Entra admin center > Entra ID > External Identities > External collaboration settings.'
         }
         Add-Setting @settingParams
 
@@ -380,7 +380,7 @@ if ($authPolicy) {
             RecommendedValue = 'Restricted access'
             Status           = $(if ($guestAccessRestriction -eq '2af84b1e-32c8-42b7-82bc-daa82404023b') { 'Pass' } else { 'Warning' })
             CheckId          = 'ENTRA-GUEST-001'
-            Remediation      = 'Run: Update-MgPolicyAuthorizationPolicy -GuestUserRoleId ''2af84b1e-32c8-42b7-82bc-daa82404023b''. Entra admin center > External Identities > External collaboration settings.'
+            Remediation      = 'Run: Update-MgPolicyAuthorizationPolicy -GuestUserRoleId ''2af84b1e-32c8-42b7-82bc-daa82404023b''. Entra admin center > Entra ID > External Identities > External collaboration settings.'
         }
         Add-Setting @settingParams
     }
@@ -428,7 +428,7 @@ try {
         RecommendedValue = 'Review periodically'
         Status           = 'Info'
         CheckId          = 'ENTRA-GUEST-003'
-        Remediation      = 'Informational — review and remove stale guest accounts periodically. Entra admin center > Users > Guest users.'
+        Remediation      = 'Informational — review and remove stale guest accounts periodically. Entra admin center > Entra ID > Users > All users > filter by User type: Guest.'
     }
     Add-Setting @settingParams
 }
@@ -483,7 +483,7 @@ try {
         RecommendedValue = 'hideKeepMeSignedIn: True'
         Status           = $(if ($hideKmsi -eq $true) { 'Pass' } elseif ($hideKmsi -eq $false) { 'Fail' } else { 'Review' })
         CheckId          = 'ENTRA-SESSION-001'
-        Remediation      = "Entra admin center > Company branding > Default sign-in experience > Edit > Sign-in form > Show option to remain signed in: No. Use Conditional Access sign-in frequency to control session length instead."
+        Remediation      = "Entra admin center > Entra ID > Users > User settings > Show keep user signed in: No. Use Conditional Access sign-in frequency to control session length instead."
     }
     Add-Setting @settingParams
 }
@@ -523,7 +523,7 @@ try {
     # a manual check with the portal path, not a collection failure.
     $linkedInConfig = if ($orgSettings) { $orgSettings['linkedInConfiguration'] } else { $null }
     $linkedInDisabled = if ($linkedInConfig) { $linkedInConfig['isDisabled'] } else { $null }
-    $linkedInRemediation = 'Entra admin center > Users > User settings > LinkedIn account connections > No. Prevents data leakage between LinkedIn and organizational directory.'
+    $linkedInRemediation = 'Entra admin center > Entra ID > Users > User settings > LinkedIn account connections > No. Prevents data leakage between LinkedIn and organizational directory.'
 
     $settingParams = if ($null -ne $linkedInDisabled) {
         @{
@@ -581,7 +581,7 @@ $perUserMfaParams = @{
     Setting            = 'Per-user MFA (Legacy)'
     RecommendedValue   = 'All per-user MFA disabled (use CA policies)'
     CheckId            = 'ENTRA-PERUSER-001'
-    Remediation        = 'Entra admin center > Users > Per-user MFA > set every listed user to Disabled, after confirming Conditional Access requires MFA for them. Use Conditional Access policies for MFA enforcement instead of per-user MFA.'
+    Remediation        = 'Entra admin center > Entra ID > Users > Per-user MFA > set every listed user to Disabled, after confirming Conditional Access requires MFA for them. Use Conditional Access policies for MFA enforcement instead of per-user MFA.'
     EvidenceSource     = 'GET /beta/users/{id}/authentication/requirements'
     PermissionRequired = 'Policy.Read.All'
 }
@@ -699,7 +699,7 @@ if ($authPolicy) {
             Status           = $(if (-not $allowedToCreateApps) { 'Pass' } else { 'Fail' })
             RequiredValue    = @{ 'allowedToCreateApps' = $allowedToCreateApps }
             CheckId          = 'ENTRA-APPS-001'
-            Remediation      = 'Entra admin center > Users > User settings > Users can register applications > No. Also review Enterprise applications > User settings > Users can consent to apps.'
+            Remediation      = 'Entra admin center > Entra ID > Users > User settings > Users can register applications > No. Also review Entra ID > Enterprise apps > Consent and permissions > User consent settings.'
         }
         Add-Setting @settingParams
     }
@@ -736,7 +736,7 @@ $settingParams = @{
     CurrentValue     = "Domain allow/block list not collected (inviter policy: $invitesFrom)"
     RecommendedValue = 'Restricted to allowed domains only'
     Status           = 'Review'
-    Remediation      = 'Entra admin center > External Identities > External collaboration settings > Collaboration restrictions. Manually verify Allow invitations only to the specified domains and record the approved Target domains as evidence.'
+    Remediation      = 'Entra admin center > Entra ID > External Identities > External collaboration settings > Collaboration restrictions. Manually verify Allow invitations only to the specified domains and record the approved Target domains as evidence.'
     Evidence         = $(if ($invitesFrom -eq 'not collected') { 'Inviter authorization context was not collected.' } else { "authorizationPolicy.allowInvitesFrom=$invitesFrom describes who can invite guests only." })
     EvidenceSource   = '/v1.0/policies/authorizationPolicy (inviter context only)'
     Limitations      = 'The invitation-domain allow/block list is not collected. Inviter roles and cross-tenant application access cannot establish domain restrictions.'
@@ -780,7 +780,7 @@ try {
             RecommendedValue = 'At least 1 dynamic group for guests'
             Status           = 'Fail'
             CheckId          = 'ENTRA-GROUP-002'
-            Remediation      = 'Entra admin center > Groups > New group > Membership type = Dynamic User > Rule: (user.userType -eq "Guest"). This enables targeted policies for guest users.'
+            Remediation      = 'Entra admin center > Entra ID > Groups > New group > Membership type = Dynamic User > Rule: (user.userType -eq "Guest"). This enables targeted policies for guest users.'
         }
         Add-Setting @settingParams
     }
@@ -853,7 +853,7 @@ try {
             RecommendedValue = 'All public groups have assigned owners'
             Status           = 'Fail'
             CheckId          = 'ENTRA-GROUP-003'
-            Remediation      = 'Assign owners to ownerless public M365 groups. Entra admin center > Groups > All groups > select group > Owners > Add owners.'
+            Remediation      = 'Assign owners to ownerless public M365 groups. Entra admin center > Entra ID > Groups > All groups > select group > Owners > Add owners.'
         }
         Add-Setting @settingParams
     }
@@ -895,7 +895,7 @@ try {
         RecommendedValue = 'Do not allow user consent'
         Status           = $(if ($isRestricted) { 'Pass' } else { 'Fail' })
         CheckId          = 'ENTRA-ORGSETTING-001'
-        Remediation      = 'Entra admin center > Enterprise applications > Consent and permissions > User consent settings > Do not allow user consent.'
+        Remediation      = 'Entra admin center > Entra ID > Enterprise apps > Consent and permissions > User consent settings > Do not allow user consent.'
     }
     Add-Setting @settingParams
 }
@@ -958,7 +958,7 @@ try {
         RecommendedValue   = 'Restricted (all third-party storage disabled)'
         Status             = $storageStatus
         CheckId            = 'ENTRA-ORGSETTING-003'
-        Remediation        = 'M365 admin center > Settings > Org settings > Microsoft 365 on the web > uncheck "Let users open files stored in third-party storage services in Microsoft 365 on the web".'
+        Remediation        = 'Microsoft 365 admin center > Settings > Org settings > Services > Microsoft 365 on the web > uncheck "Let users open files stored in third-party storage services in Microsoft 365 on the web".'
         # An absent service principal is a real answer (never changed, so allowed),
         # not a missing value; only a returned principal is read for accountEnabled.
         RequiredValue      = $(if ($null -eq $storageSp) { @{ 'servicePrincipal.present' = $false } } else { @{ 'servicePrincipal.accountEnabled' = $storageEnabled } })
@@ -1000,7 +1000,7 @@ try {
         CurrentValue     = "$disabledCount disabled of $totalCount total members ($pct%)"
         RecommendedValue = 'Review periodically; remove accounts no longer needed'
         Status           = 'Info'
-        Remediation      = 'Review disabled accounts and remove any that are no longer needed. Entra admin center > Users > All users > filter by Account status: Disabled.'
+        Remediation      = 'Review disabled accounts and remove any that are no longer needed. Entra admin center > Entra ID > Users > All users > filter by Account status: Disabled.'
     }
     Add-Setting @settingParams
 }
@@ -1029,10 +1029,10 @@ catch {
 $myGroupsManualChecks = @(
     @{ CheckId = 'ENTRA-GROUP-007'; Setting = 'My Groups Access Restricted'
        Recommended = 'Restrict user ability to access groups features in My Groups = Yes'
-       Path = 'Groups > General > Self Service Group Management > Restrict user ability to access groups features in My Groups: Yes' }
+       Path = 'Entra ID > Groups > General > Self Service Group Management > Restrict user ability to access groups features in My Groups: Yes' }
     @{ CheckId = 'ENTRA-GROUP-008'; Setting = 'Owners Cannot Manage Membership Requests in My Groups'
        Recommended = 'Owners can manage group membership requests in My Groups = No'
-       Path = 'Groups > General > Self Service Group Management > Owners can manage group membership requests in My Groups: No' }
+       Path = 'Entra ID > Groups > General > Self Service Group Management > Owners can manage group membership requests in My Groups: No' }
 )
 foreach ($myGroupsCheck in $myGroupsManualChecks) {
     $settingParams = @{

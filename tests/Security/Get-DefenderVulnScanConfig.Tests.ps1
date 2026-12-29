@@ -9,7 +9,7 @@ Describe 'Get-DefenderVulnScanConfig - MDE Active' {
                     currentScore    = 350
                     maxScore        = 500
                     enabledServices = @('HasMDEP2', 'HasDefender')
-                    controlScores   = @()
+                    controlScores   = @(@{ controlName = 'scid_2010'; implementationStatus = '3/12 exposed devices' })
                 }
             ) }
         }
@@ -22,7 +22,7 @@ Describe 'Get-DefenderVulnScanConfig - MDE Active' {
         $settings.Count | Should -BeGreaterThan 0
     }
 
-    It 'Status is Pass when MDE is active in enabled services' {
+    It 'Status is Pass when Secure Score lists device recommendations' {
         $check = $settings | Where-Object { $_.CheckId -like 'DEFENDER-VULNSCAN-001*' }
         $check | Should -Not -BeNullOrEmpty
         $check.Status | Should -Be 'Pass'
@@ -36,6 +36,25 @@ Describe 'Get-DefenderVulnScanConfig - MDE Active' {
     AfterAll {
         Remove-Item Function:\Update-CheckProgress -ErrorAction SilentlyContinue
     }
+}
+
+Describe 'Get-DefenderVulnScanConfig - licensed without devices (#1409)' {
+    BeforeAll {
+        function global:Update-CheckProgress { param($CheckId, $Setting, $Status) }
+        Mock Invoke-MgGraphRequest {
+            @{ value = @(@{ createdDateTime = '2026-01-01T00:00:00Z'; enabledServices = @('HasMDEP2'); controlScores = @(@{ controlName = 'MFARegistrationV2' }, @{ controlName = 'TurnOnMDE' }) }) }
+        }
+        . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
+        . "$PSScriptRoot/../../src/M365-Assess/Security/Get-DefenderVulnScanConfig.ps1"
+    }
+
+    It 'asks for a review and says where to look' {
+        $check = $settings | Where-Object { $_.CheckId -like 'DEFENDER-VULNSCAN-001*' }
+        $check.Status | Should -Be 'Review'
+        $check.CurrentValue | Should -Match 'no onboarded device is listed.+Assets > Devices'
+    }
+
+    AfterAll { Remove-Item Function:\Update-CheckProgress -ErrorAction SilentlyContinue }
 }
 
 Describe 'Get-DefenderVulnScanConfig - Score Exists But No MDE' {

@@ -46,7 +46,7 @@ try {
             RecommendedValue   = '2+ (Aggressive)'
             Status             = if ([int]$threshold -ge 2) { 'Pass' } else { 'Fail' }
             CheckId            = 'DEFENDER-ANTIPHISH-001'
-            Remediation        = 'Run: Set-AntiPhishPolicy -Identity <PolicyName> -PhishThresholdLevel 2. Security admin center > Anti-phishing > Edit policy > Set threshold to 2 (Aggressive) or higher.'
+            Remediation        = 'Run: Set-AntiPhishPolicy -Identity <PolicyName> -PhishThresholdLevel 2. Microsoft Defender portal > Email & collaboration > Policies & rules > Threat policies > Anti-phishing > Edit policy > Set threshold to 2 (Aggressive) or higher.'
             Evidence           = [PSCustomObject]@{
                 PolicyName                = $policy.Name
                 PhishThresholdLevel       = [int]$threshold
@@ -72,7 +72,7 @@ try {
                 RecommendedValue = 'True'
                 Status           = if ($mailboxIntel) { 'Pass' } else { 'Warning' }
                 CheckId          = 'DEFENDER-ANTIPHISH-001'
-                Remediation      = 'Run: Set-AntiPhishPolicy -Identity <PolicyName> -EnableMailboxIntelligenceProtection $true. Security admin center > Anti-phishing > Impersonation > Enable Mailbox intelligence protection.'
+                Remediation      = 'Run: Set-AntiPhishPolicy -Identity <PolicyName> -EnableMailboxIntelligenceProtection $true. Microsoft Defender portal > Email & collaboration > Policies & rules > Threat policies > Anti-phishing > Impersonation > Enable Mailbox intelligence protection.'
             }
             Add-Setting @settingParams
         }
@@ -86,7 +86,7 @@ try {
                 RecommendedValue = 'True'
                 Status           = if ($targetedUser) { 'Pass' } else { 'Warning' }
                 CheckId          = 'DEFENDER-ANTIPHISH-001'
-                Remediation      = 'Run: Set-AntiPhishPolicy -Identity <PolicyName> -EnableTargetedUserProtection $true -TargetedUsersToProtect @{Add="user@domain.com"}. Security admin center > Anti-phishing > Impersonation > Add users to protect.'
+                Remediation      = 'Run: Set-AntiPhishPolicy -Identity <PolicyName> -EnableTargetedUserProtection $true -TargetedUsersToProtect @{Add="user@domain.com"}. Microsoft Defender portal > Email & collaboration > Policies & rules > Threat policies > Anti-phishing > Impersonation > Add users to protect.'
             }
             Add-Setting @settingParams
         }
@@ -100,7 +100,7 @@ try {
                 RecommendedValue = 'True'
                 Status           = if ($targetedDomain) { 'Pass' } else { 'Warning' }
                 CheckId          = 'DEFENDER-ANTIPHISH-001'
-                Remediation      = 'Run: Set-AntiPhishPolicy -Identity <PolicyName> -EnableTargetedDomainsProtection $true. Security admin center > Anti-phishing > Impersonation > Add domains to protect.'
+                Remediation      = 'Run: Set-AntiPhishPolicy -Identity <PolicyName> -EnableTargetedDomainsProtection $true. Microsoft Defender portal > Email & collaboration > Policies & rules > Threat policies > Anti-phishing > Impersonation > Add domains to protect.'
             }
             Add-Setting @settingParams
         }
@@ -115,7 +115,7 @@ try {
                 RecommendedValue = 'True'
                 Status           = if ($honorDmarc) { 'Pass' } else { 'Fail' }
                 CheckId          = 'DEFENDER-ANTIPHISH-001'
-                Remediation      = 'Run: Set-AntiPhishPolicy -Identity <PolicyName> -HonorDmarcPolicy $true. Security admin center > Anti-phishing > Enable Honor DMARC record policy.'
+                Remediation      = 'Run: Set-AntiPhishPolicy -Identity <PolicyName> -HonorDmarcPolicy $true. Microsoft Defender portal > Email & collaboration > Policies & rules > Threat policies > Anti-phishing > Enable Honor DMARC record policy.'
             }
             Add-Setting @settingParams
         }
@@ -129,7 +129,7 @@ try {
             RecommendedValue = 'True'
             Status           = if ($spoofIntel) { 'Pass' } else { 'Fail' }
             CheckId          = 'DEFENDER-ANTIPHISH-001'
-            Remediation      = 'Run: Set-AntiPhishPolicy -Identity <PolicyName> -EnableSpoofIntelligence $true. Security admin center > Anti-phishing > Spoof > Enable spoof intelligence.'
+            Remediation      = 'Run: Set-AntiPhishPolicy -Identity <PolicyName> -EnableSpoofIntelligence $true. Microsoft Defender portal > Email & collaboration > Policies & rules > Threat policies > Anti-phishing > Spoof > Enable spoof intelligence.'
         }
         Add-Setting @settingParams
 
@@ -143,7 +143,7 @@ try {
                 RecommendedValue = 'True'
                 Status           = if ($firstContact) { 'Pass' } else { 'Warning' }
                 CheckId          = 'DEFENDER-ANTIPHISH-001'
-                Remediation      = 'Run: Set-AntiPhishPolicy -Identity <PolicyName> -EnableFirstContactSafetyTips $true. Security admin center > Anti-phishing > Safety tips > Enable first contact safety tips.'
+                Remediation      = 'Run: Set-AntiPhishPolicy -Identity <PolicyName> -EnableFirstContactSafetyTips $true. Microsoft Defender portal > Email & collaboration > Policies & rules > Threat policies > Anti-phishing > Safety tips > Enable first contact safety tips.'
             }
             Add-Setting @settingParams
         }

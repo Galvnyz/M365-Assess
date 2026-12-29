@@ -124,7 +124,7 @@ try {
         RecommendedValue = 'Microsoft 365 app connector connected, with activity and session policies in place'
         Status           = if ($mdaLicensed) { 'Review' } else { 'NotLicensed' }
         CheckId          = 'DEFENDER-CLOUDAPPS-001'
-        Remediation      = 'Defender portal > Settings > Cloud apps > Connected apps > App connectors: confirm Microsoft 365 is Connected. Add activity policies for risky behaviour and, for sensitive apps, session policies through Conditional Access app control.'
+        Remediation      = 'Microsoft Defender portal > System > Settings > Cloud apps > Connected apps > App connectors: confirm Microsoft 365 is Connected. Add activity policies for risky behaviour and, for sensitive apps, session policies through Conditional Access app control.'
     }
     Add-Setting @settingParams
 }
@@ -163,7 +163,7 @@ if ($null -ne $skuResponse) {
         RecommendedValue = 'Device groups use Full - remediate threats automatically; Office 365 AIR actions approved promptly'
         Status           = if ($airLicensed) { 'Review' } else { 'NotLicensed' }
         CheckId          = 'DEFENDER-AIR-001'
-        Remediation      = 'Defender portal > Settings > Endpoints > Advanced features: Automated Investigation = On; Settings > Endpoints > Device groups: Automation level = Full - remediate threats automatically. Review pending actions in the Action center.'
+        Remediation      = 'Microsoft Defender portal > System > Settings > Endpoints > Advanced features: Automated Investigation = On; Settings > Endpoints > Device groups: Automation level = Full - remediate threats automatically. Review pending actions in the Action center.'
     }
     Add-Setting @settingParams
 }

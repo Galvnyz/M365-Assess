@@ -66,8 +66,8 @@ try {
         Remediation      = switch ($sdStatus) {
             'Pass'          { 'No action needed.' }
             'NotApplicable' { 'Leave Security Defaults off: Microsoft does not let them run together with Conditional Access. The Security Defaults Gap Analysis result shows which of their protections your policies still have to cover.' }
-            'Unknown'       { 'Check whether Conditional Access policies are in use. If they are, leave Security Defaults off. If not, turn them on in Entra admin center > Properties > Manage security defaults.' }
-            default         { 'Run: Update-MgPolicyIdentitySecurityDefaultsEnforcementPolicy -IsEnabled $true. Entra admin center > Properties > Manage security defaults.' }
+            'Unknown'       { 'Check whether Conditional Access policies are in use. If they are, leave Security Defaults off. If not, turn them on in Entra admin center > Entra ID > Overview > Properties > Manage security defaults.' }
+            default         { 'Run: Update-MgPolicyIdentitySecurityDefaultsEnforcementPolicy -IsEnabled $true. Entra admin center > Entra ID > Overview > Properties > Manage security defaults.' }
         }
         Evidence         = [PSCustomObject]@{ IsSecurityDefaultsEnabled = [bool]$isEnabled }
     }
@@ -82,7 +82,7 @@ catch {
         RecommendedValue = 'True (if no CA)'
         Status           = 'Unknown'
         CheckId          = 'ENTRA-SECDEFAULT-001'
-        Remediation      = 'Run: Update-MgPolicyIdentitySecurityDefaultsEnforcementPolicy -IsEnabled $true. Entra admin center > Properties > Manage security defaults.'
+        Remediation      = 'Run: Update-MgPolicyIdentitySecurityDefaultsEnforcementPolicy -IsEnabled $true. Entra admin center > Entra ID > Overview > Properties > Manage security defaults.'
     }
     Add-Setting @settingParams
 }
@@ -129,7 +129,7 @@ if ($isEnabled -eq $false) {
                 RecommendedValue = 'Full CA coverage when Security Defaults is OFF'
                 Status           = 'Review'
                 CheckId          = 'ENTRA-SECDEFAULT-002'
-                Remediation      = "Validate effective coverage for: $gapList; create policies only after confirming a gap. Entra admin center > Protection > Conditional Access."
+                Remediation      = "Validate effective coverage for: $gapList; create policies only after confirming a gap. Entra admin center > Entra ID > Conditional Access > Policies."
             }
         }
         else {
@@ -140,7 +140,7 @@ if ($isEnabled -eq $false) {
                 RecommendedValue = 'Full CA coverage when Security Defaults is OFF'
                 Status           = 'Review'
                 CheckId          = 'ENTRA-SECDEFAULT-002'
-                Remediation      = 'Either enable Security Defaults or create CA policies for: MFA for all users, legacy auth block, admin MFA, Azure Management MFA. Entra admin center > Protection > Conditional Access.'
+                Remediation      = 'Either enable Security Defaults or create CA policies for: MFA for all users, legacy auth block, admin MFA, Azure Management MFA. Entra admin center > Entra ID > Conditional Access > Policies.'
             }
         }
         Add-Setting @settingParams
@@ -154,7 +154,7 @@ if ($isEnabled -eq $false) {
             RecommendedValue = 'Full CA coverage when Security Defaults is OFF'
             Status           = 'Unknown'
             CheckId          = 'ENTRA-SECDEFAULT-002'
-            Remediation      = 'Verify CA policies are configured. Entra admin center > Protection > Conditional Access.'
+            Remediation      = 'Verify CA policies are configured. Entra admin center > Entra ID > Conditional Access > Policies.'
         }
         Add-Setting @settingParams
     }
@@ -182,7 +182,7 @@ try {
         # https://learn.microsoft.com/entra/identity/authentication/concept-authentication-default-enablement
         Status           = $(if ($ssprRegistration -in 'enabled', 'default') { 'Pass' } else { 'Warning' })
         CheckId          = 'ENTRA-SSPR-001'
-        Remediation      = 'Run: Update-MgBetaPolicyAuthenticationMethodPolicy with RegistrationEnforcement settings. Entra admin center > Protection > Authentication methods > Registration campaign.'
+        Remediation      = 'Run: Update-MgBetaPolicyAuthenticationMethodPolicy with RegistrationEnforcement settings. Entra admin center > Entra ID > Authentication methods > Registration campaign.'
     }
     Add-Setting @settingParams
 }
@@ -234,7 +234,7 @@ try {
         RecommendedValue   = 'Every member account has a strong method registered that the policy allows'
         Status             = if ($mfaCapableNames.Count) { 'Fail' } else { 'Pass' }
         CheckId            = 'ENTRA-MFA-001'
-        Remediation        = if ($mfaCapableNames.Count) { 'Have each listed person register Microsoft Authenticator or a passkey at https://aka.ms/mysecurityinfo. Block sign-in for shared mailboxes and accounts that nobody uses, but never for an emergency access account: give it a passkey (FIDO2) or a certificate instead. Entra admin center > Protection > Authentication methods > User registration details.' } else { 'No action needed.' }
+        Remediation        = if ($mfaCapableNames.Count) { 'Have each listed person register Microsoft Authenticator or a passkey at https://aka.ms/mysecurityinfo. Block sign-in for shared mailboxes and accounts that nobody uses, but never for an emergency access account: give it a passkey (FIDO2) or a certificate instead. Entra admin center > Entra ID > Authentication methods > User registration details.' } else { 'No action needed.' }
         Evidence           = [PSCustomObject]@{ NotCapable = @($mfaCapableGaps | ForEach-Object { [PSCustomObject]@{ Id = [string]$_['id']; UserPrincipalName = [string]$_['userPrincipalName']; IsAdmin = [bool]$_['isAdmin']; Methods = @($_['methodsRegistered'] | Where-Object { $_ }) } }) }
         EvidenceSource     = $mfaCapableSource
         PermissionRequired = 'AuditLog.Read.All'
@@ -273,7 +273,7 @@ try {
                 RecommendedValue = 'disabled'
                 Status           = $(if ($smsState -eq 'disabled') { 'Pass' } else { 'Fail' })
                 CheckId          = 'ENTRA-AUTHMETHOD-001'
-                Remediation      = 'Entra admin center > Protection > Authentication methods > SMS > Disable. SMS is vulnerable to SIM-swapping attacks.'
+                Remediation      = 'Entra admin center > Entra ID > Authentication methods > Policies > SMS > Disable. SMS is vulnerable to SIM-swapping attacks.'
             }
             Add-Setting @settingParams
 
@@ -287,7 +287,7 @@ try {
                 RecommendedValue = 'disabled'
                 Status           = $(if ($voiceState -eq 'disabled') { 'Pass' } else { 'Fail' })
                 CheckId          = 'ENTRA-AUTHMETHOD-001'
-                Remediation      = 'Entra admin center > Protection > Authentication methods > Voice call > Disable. Voice is vulnerable to telephony-based attacks.'
+                Remediation      = 'Entra admin center > Entra ID > Authentication methods > Policies > Voice call > Disable. Voice is vulnerable to telephony-based attacks.'
             }
             Add-Setting @settingParams
 
@@ -301,7 +301,7 @@ try {
                 RecommendedValue = 'disabled'
                 Status           = $(if ($emailState -eq 'disabled') { 'Pass' } else { 'Fail' })
                 CheckId          = 'ENTRA-AUTHMETHOD-002'
-                Remediation      = 'Entra admin center > Protection > Authentication methods > Email OTP > Disable. Email OTP is a weaker authentication factor.'
+                Remediation      = 'Entra admin center > Entra ID > Authentication methods > Policies > Email OTP > Disable. Email OTP is a weaker authentication factor.'
             }
             Add-Setting @settingParams
         }
@@ -330,7 +330,7 @@ $settingParams = @{
     RecommendedValue = 'Enabled for all users'
     Status           = 'Review'
     CheckId          = 'ENTRA-SSPR-003'
-    Remediation      = 'Microsoft Entra admin center > Password reset > Properties > Self service password reset enabled: All. See https://learn.microsoft.com/en-us/entra/identity/authentication/tutorial-enable-sspr for the full enablement walkthrough.'
+    Remediation      = 'Microsoft Entra admin center > Entra ID > Password reset > Properties > Self service password reset enabled: All. See https://learn.microsoft.com/en-us/entra/identity/authentication/tutorial-enable-sspr for the full enablement walkthrough.'
 }
 Add-Setting @settingParams
 
@@ -344,16 +344,16 @@ Add-Setting @settingParams
 $ssprManualChecks = @(
     @{ CheckId = 'ENTRA-SSPR-004'; Setting = 'SSPR Requires Two Methods to Reset'
        Recommended = 'Number of methods required to reset = 2'
-       Path = 'Password reset > Authentication methods > Number of methods required to reset: 2' }
+       Path = 'Entra ID > Password reset > Authentication methods > Number of methods required to reset: 2' }
     @{ CheckId = 'ENTRA-SSPR-005'; Setting = 'SSPR Registration and Re-confirmation Required'
        Recommended = 'Users must register at sign-in; re-confirmation every 180 days or less'
-       Path = 'Password reset > Registration > Require users to register when signing in: Yes; Number of days before users are asked to re-confirm: 180 or less' }
+       Path = 'Entra ID > Password reset > Registration > Require users to register when signing in: Yes; Number of days before users are asked to re-confirm: 180 or less' }
     @{ CheckId = 'ENTRA-SSPR-006'; Setting = 'Users Notified on Password Reset'
        Recommended = 'Notify users on password resets = Yes'
-       Path = 'Password reset > Notifications > Notify users on password resets: Yes' }
+       Path = 'Entra ID > Password reset > Notifications > Notify users on password resets: Yes' }
     @{ CheckId = 'ENTRA-SSPR-007'; Setting = 'All Admins Notified of Admin Password Reset'
        Recommended = 'Notify all admins when other admins reset their password = Yes'
-       Path = 'Password reset > Notifications > Notify all admins when other admins reset their password: Yes' }
+       Path = 'Entra ID > Password reset > Notifications > Notify all admins when other admins reset their password: Yes' }
 )
 foreach ($ssprCheck in $ssprManualChecks) {
     $settingParams = @{
@@ -400,7 +400,7 @@ try {
             RecommendedValue = 'True'
             Status           = $(if ($enforceCustom -eq 'True') { 'Pass' } else { 'Warning' })
             CheckId          = 'ENTRA-PASSWORD-002'
-            Remediation      = 'Run: Update-MgBetaDirectorySetting for Password Rule Settings with CustomBannedPasswordsEnforced = true. Entra admin center > Protection > Password protection.'
+            Remediation      = 'Run: Update-MgBetaDirectorySetting for Password Rule Settings with CustomBannedPasswordsEnforced = true. Entra admin center > Entra ID > Authentication methods > Password protection.'
         }
         Add-Setting @settingParams
 
@@ -412,7 +412,7 @@ try {
             RecommendedValue = '1+'
             Status           = $(if ($bannedCount -gt 0) { 'Pass' } else { 'Warning' })
             CheckId          = 'ENTRA-PASSWORD-004'
-            Remediation      = 'Run: Update-MgBetaDirectorySetting for Password Rule Settings to add organization-specific terms. Entra admin center > Protection > Password protection.'
+            Remediation      = 'Run: Update-MgBetaDirectorySetting for Password Rule Settings to add organization-specific terms. Entra admin center > Entra ID > Authentication methods > Password protection.'
         }
         Add-Setting @settingParams
 
@@ -424,7 +424,7 @@ try {
             Status           = $(if ([int]$lockoutThreshold -le 10) { 'Pass' } else { 'Review' })
             RequiredValue    = @{ 'LockoutThreshold' = $lockoutThreshold }
             CheckId          = 'ENTRA-PASSWORD-003'
-            Remediation      = 'Run: Update-MgBetaDirectorySetting for Password Rule Settings with LockoutThreshold. Entra admin center > Protection > Password protection.'
+            Remediation      = 'Run: Update-MgBetaDirectorySetting for Password Rule Settings with LockoutThreshold. Entra admin center > Entra ID > Authentication methods > Password protection.'
         }
         Add-Setting @settingParams
     }
@@ -457,7 +457,7 @@ catch {
 # and the Entra defaults apply: no custom banned password list, lockout after 10
 # failed attempts. Score those defaults instead of leaving the checks without a row.
 if ($null -ne $directorySettingsList -and -not ($directorySettingsList | Where-Object { $_['displayName'] -eq 'Password Rule Settings' })) {
-    $passwordRemediation = 'Entra admin center > Protection > Authentication methods > Password protection. Set Enforce custom list = Yes and add organization-specific terms.'
+    $passwordRemediation = 'Entra admin center > Entra ID > Authentication methods > Password protection. Set Enforce custom list = Yes and add organization-specific terms.'
     $settingParams = @{
         Category         = 'Password Management'
         Setting          = 'Custom Banned Password List Enforced'
@@ -487,7 +487,7 @@ if ($null -ne $directorySettingsList -and -not ($directorySettingsList | Where-O
         RecommendedValue = '10'
         Status           = 'Pass'
         CheckId          = 'ENTRA-PASSWORD-003'
-        Remediation      = 'Entra admin center > Protection > Authentication methods > Password protection > Lockout threshold.'
+        Remediation      = 'Entra admin center > Entra ID > Authentication methods > Password protection > Lockout threshold.'
     }
     Add-Setting @settingParams
 }
@@ -509,7 +509,7 @@ if ($null -ne $directorySettingsList) {
         RecommendedValue = '60 seconds or more'
         Status           = $(if ($lockoutDuration -ge 60) { 'Pass' } else { 'Fail' })
         CheckId          = 'ENTRA-PASSWORD-006'
-        Remediation      = 'Entra admin center > Protection > Authentication methods > Password protection > Lockout duration in seconds: 60 or more.'
+        Remediation      = 'Entra admin center > Entra ID > Authentication methods > Password protection > Lockout duration in seconds: 60 or more.'
     }
     Add-Setting @settingParams
 
@@ -524,7 +524,7 @@ if ($null -ne $directorySettingsList) {
         RecommendedValue = 'EnableGroupCreation = false (optionally allow a named group)'
         Status           = $(if ($groupCreationRestricted) { 'Pass' } else { 'Fail' })
         CheckId          = 'ENTRA-GROUP-009'
-        Remediation      = 'Create or update the Group.Unified directory setting with EnableGroupCreation = false and, if needed, GroupCreationAllowedGroupId set to the group allowed to create Microsoft 365 groups. Entra admin center > Groups > General: Users can create Microsoft 365 groups = No.'
+        Remediation      = 'Create or update the Group.Unified directory setting with EnableGroupCreation = false and, if needed, GroupCreationAllowedGroupId set to the group allowed to create Microsoft 365 groups. Entra admin center > Entra ID > Groups > General: Users can create Microsoft 365 groups = No.'
     }
     Add-Setting @settingParams
 }
@@ -569,7 +569,7 @@ try {
             RecommendedValue = 'Never expires (with MFA)'
             Status           = $expiryStatus
             CheckId          = 'ENTRA-PASSWORD-001'
-            Remediation      = if ($expiryStatus -eq 'Pass') { 'No action needed.' } else { 'M365 admin center > Settings > Org settings > Security & privacy > Password expiration policy > Set passwords to never expire. For one domain: Update-MgDomain -DomainId {domain} -PasswordValidityPeriodInDays 2147483647.' }
+            Remediation      = if ($expiryStatus -eq 'Pass') { 'No action needed.' } else { 'Microsoft 365 admin center > Settings > Org settings > Security & privacy > Password expiration policy > Set passwords to never expire. For one domain: Update-MgDomain -DomainId {domain} -PasswordValidityPeriodInDays 2147483647.' }
             Evidence         = [PSCustomObject]@{ Domains = $expiryRows }
         }
         Add-Setting @settingParams
@@ -610,7 +610,7 @@ try {
                     RecommendedValue = 'Both enabled'
                     Status           = $(if ($fatiguePassed) { 'Pass' } else { 'Fail' })
                     CheckId          = 'ENTRA-AUTHMETHOD-003'
-                    Remediation      = 'Entra admin center > Protection > Authentication methods > Microsoft Authenticator > Configure > Require number matching = Enabled, Show application name = Enabled.'
+                    Remediation      = 'Entra admin center > Entra ID > Authentication methods > Policies > Microsoft Authenticator > Configure > Require number matching = Enabled, Show application name = Enabled.'
                 }
                 Add-Setting @settingParams
             }
@@ -695,7 +695,7 @@ if ($sspr) {
         RecommendedValue = 'disabled'
         Status           = $(if ($companionState -eq 'disabled') { 'Pass' } else { 'Fail' })
         CheckId          = 'ENTRA-AUTHMETHOD-009'
-        Remediation      = 'Entra admin center > Protection > Authentication methods > Microsoft Authenticator > Configure > Microsoft Authenticator on companion applications: Disabled.'
+        Remediation      = 'Entra admin center > Entra ID > Authentication methods > Policies > Microsoft Authenticator > Configure > Microsoft Authenticator on companion applications: Disabled.'
     }
     Add-Setting @settingParams
 }
@@ -732,7 +732,7 @@ try {
             RecommendedValue = 'enabled'
             Status           = $(if ($sysEnabled) { 'Pass' } else { 'Fail' })
             CheckId          = 'ENTRA-AUTHMETHOD-004'
-            Remediation      = 'Entra admin center > Protection > Authentication methods > Settings > System-preferred multifactor authentication > Enabled.'
+            Remediation      = 'Entra admin center > Entra ID > Authentication methods > Settings > System-preferred multifactor authentication > Enabled.'
         }
         Add-Setting @settingParams
     }
@@ -763,7 +763,7 @@ try {
             RecommendedValue = 'migrationComplete'
             Status           = $migrationStatus
             CheckId          = 'ENTRA-AUTHMETHOD-005'
-            Remediation      = "Entra admin center > Protection > Authentication methods > Manage migration > Migration complete. Move any methods still enabled in the legacy MFA and SSPR policies into the Authentication methods policy first."
+            Remediation      = "Entra admin center > Entra ID > Authentication methods > Policies > Manage migration > Migration complete. Move any methods still enabled in the legacy MFA and SSPR policies into the Authentication methods policy first."
         }
         Add-Setting @settingParams
 
@@ -782,7 +782,7 @@ try {
             RecommendedValue = 'enabled'
             Status           = $reportStatus
             CheckId          = 'ENTRA-AUTHMETHOD-006'
-            Remediation      = "Entra admin center > Protection > Authentication methods > Settings > Report suspicious activity > State: Enabled. 'Microsoft managed' (default) leaves the choice to Microsoft; set it explicitly."
+            Remediation      = "Entra admin center > Entra ID > Authentication methods > Settings > Report suspicious activity > State: Enabled. 'Microsoft managed' (default) leaves the choice to Microsoft; set it explicitly."
         }
         Add-Setting @settingParams
 
@@ -796,7 +796,7 @@ try {
             RecommendedValue = 'enabled'
             Status           = $(if ($tapState -eq 'enabled') { 'Pass' } else { 'Fail' })
             CheckId          = 'ENTRA-AUTHMETHOD-007'
-            Remediation      = 'Entra admin center > Protection > Authentication methods > Temporary Access Pass > Enable, scoped to the users who need passwordless onboarding or recovery, with a short lifetime (1-8 hours).'
+            Remediation      = 'Entra admin center > Entra ID > Authentication methods > Policies > Temporary Access Pass > Enable, scoped to the users who need passwordless onboarding or recovery, with a short lifetime (1-8 hours).'
         }
         Add-Setting @settingParams
 
@@ -809,7 +809,7 @@ try {
                 RecommendedValue = 'isUsableOnce: True'
                 Status           = $(if ($usableOnce -eq $true) { 'Pass' } elseif ($usableOnce -eq $false) { 'Fail' } else { 'Review' })
                 CheckId          = 'ENTRA-AUTHMETHOD-008'
-                Remediation      = 'Entra admin center > Protection > Authentication methods > Temporary Access Pass > Configure > One-time: Yes, so each pass is consumed on first sign-in and cannot be replayed.'
+                Remediation      = 'Entra admin center > Entra ID > Authentication methods > Policies > Temporary Access Pass > Configure > One-time: Yes, so each pass is consumed on first sign-in and cannot be replayed.'
             }
         }
         else {
@@ -897,7 +897,7 @@ try {
             RecommendedValue = 'True'
             Status           = $(if ($onPremEnabled -eq 'True') { 'Pass' } else { 'Fail' })
             CheckId          = 'ENTRA-PASSWORD-005'
-            Remediation      = 'Entra admin center > Protection > Authentication methods > Password protection > Enable password protection on Windows Server Active Directory > Yes.'
+            Remediation      = 'Entra admin center > Entra ID > Authentication methods > Password protection > Enable password protection on Windows Server Active Directory > Yes.'
         }
         Add-Setting @settingParams
     }

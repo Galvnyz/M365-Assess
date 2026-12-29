@@ -359,7 +359,7 @@ function Get-CaAdminRoleResult {
     @{
         Status       = if ($missingNames -contains 'Global Administrator') { 'Fail' } else { 'Warning' }
         CurrentValue = "$($missing.Count) of $($cisAdminRoles.Count) administrator roles not covered: $($missingNames -join ', '). Policies: $(@($full | ForEach-Object { $_.PolicyName }) + @($limited | ForEach-Object { Get-CaScopeText -Scope $_ }) -join '; ')"
-        Remediation  = 'Add the missing roles to the policy (Users > Directory roles), or target All users. Entra admin center > Protection > Conditional Access.'
+        Remediation  = 'Add the missing roles to the policy (Users > Directory roles), or target All users. Entra admin center > Entra ID > Conditional Access > Policies.'
         Evidence     = $Evidence
     }
 }
@@ -599,7 +599,7 @@ function Get-CaRiskCoverageResult {
         return @{
             Status       = if ($limited.Count) { 'Warning' } else { 'Fail' }
             CurrentValue = "No policy acts on this risk in every case$limitedText"
-            Remediation  = 'Create a policy that targets All users and All resources with this risk as its only condition, and exclude only emergency access accounts. Entra admin center > Protection > Conditional Access.'
+            Remediation  = 'Create a policy that targets All users and All resources with this risk as its only condition, and exclude only emergency access accounts. Entra admin center > Entra ID > Conditional Access > Policies.'
             Evidence     = $evidence
         }
     }
@@ -608,8 +608,8 @@ function Get-CaRiskCoverageResult {
     $current = "Yes ($($Policy.Count) policy: $names)"
     # A Pass turns into a Warning when the policies reach everyone but do too little.
     $good = if (-not $shortfall.Count) { @{ Status = 'Pass'; Remediation = 'No action needed.' } }
-        elseif ($isUserRisk) { @{ Status = 'Warning'; Remediation = 'Require a password change together with MFA for high user risk, or block access. Entra admin center > Protection > Conditional Access.' } }
-        else { @{ Status = 'Warning'; Remediation = 'Require MFA for both medium and high sign-in risk, for all users except emergency access accounts. Entra admin center > Protection > Conditional Access.' } }
+        elseif ($isUserRisk) { @{ Status = 'Warning'; Remediation = 'Require a password change together with MFA for high user risk, or block access. Entra admin center > Entra ID > Conditional Access > Policies.' } }
+        else { @{ Status = 'Warning'; Remediation = 'Require MFA for both medium and high sign-in risk, for all users except emergency access accounts. Entra admin center > Entra ID > Conditional Access > Policies.' } }
     $coverage = $null
     if ($caDirectory) {
         try { $coverage = Get-CaPolicyCoverage -Policy $Policy -Directory $caDirectory -AdminRoleId $adminRoleIds -EmergencyAccountId $caEmergencyIds }
@@ -635,7 +635,7 @@ function Get-CaRiskCoverageResult {
     @{
         Status       = 'Warning'
         CurrentValue = "$current$limitedText"
-        Remediation  = 'Target All users in the risk policy and exclude only emergency access accounts. A Microsoft-managed policy can target a group instead of all users: add the missing accounts, administrators first, or create your own policy. Every covered account needs a Microsoft Entra ID P2 license. Entra admin center > Protection > Conditional Access.'
+        Remediation  = 'Target All users in the risk policy and exclude only emergency access accounts. A Microsoft-managed policy can target a group instead of all users: add the missing accounts, administrators first, or create your own policy. Every covered account needs a Microsoft Entra ID P2 license. Entra admin center > Entra ID > Conditional Access > Policies.'
         Evidence     = $evidence
     }
 }
@@ -693,7 +693,7 @@ try {
             RecommendedValue = 'At least 1 policy'
             Status           = 'Fail'
             CheckId          = 'CA-MFA-ADMIN-001'
-            Remediation      = 'Create a CA policy: Target admin directory roles > Grant > Require multifactor authentication. Entra admin center > Protection > Conditional Access > New policy.'
+            Remediation      = 'Create a CA policy: Target admin directory roles > Grant > Require multifactor authentication. Entra admin center > Entra ID > Conditional Access > Policies > New policy.'
             Evidence         = $mfaAdminEvidence
         }
         Add-Setting @settingParams
@@ -771,7 +771,7 @@ try {
             RecommendedValue = 'At least 1 policy'
             Status           = 'Fail'
             CheckId          = 'CA-MFA-ALL-001'
-            Remediation      = 'Create a CA policy: Target All users > All cloud apps > Grant > Require multifactor authentication. Entra admin center > Protection > Conditional Access > New policy.'
+            Remediation      = 'Create a CA policy: Target All users > All cloud apps > Grant > Require multifactor authentication. Entra admin center > Entra ID > Conditional Access > Policies > New policy.'
             Evidence         = $mfaAllEvidence
         }
         Add-Setting @settingParams
@@ -852,7 +852,7 @@ try {
             RecommendedValue = 'At least 1 policy'
             Status           = 'Fail'
             CheckId          = 'CA-LEGACYAUTH-001'
-            Remediation      = 'Create a CA policy: Target All users > Conditions > Client apps > Exchange ActiveSync clients + Other clients > Grant > Block access. Entra admin center > Protection > Conditional Access.'
+            Remediation      = 'Create a CA policy: Target All users > Conditions > Client apps > Exchange ActiveSync clients + Other clients > Grant > Block access. Entra admin center > Entra ID > Conditional Access > Policies.'
             Evidence         = $legacyAuthEvidence
         }
         Add-Setting @settingParams
@@ -893,7 +893,7 @@ try {
         $result = @{
             Status       = 'Fail'
             CurrentValue = if ($tooLong.Count) { "No policy asks administrators to sign in again within 4 hours. Longer: $($tooLong -join '; ')" } else { 'No matching CA policy found' }
-            Remediation  = 'Create a CA policy: Target admin roles > Session > Sign-in frequency (4 hours or less) + Persistent browser session = Never. Entra admin center > Protection > Conditional Access.'
+            Remediation  = 'Create a CA policy: Target admin roles > Session > Sign-in frequency (4 hours or less) + Persistent browser session = Never. Entra admin center > Entra ID > Conditional Access > Policies.'
         }
     }
     $settingParams = $result + @{
@@ -945,7 +945,7 @@ try {
         $result = @{
             Status       = 'Fail'
             CurrentValue = if ($weakStrengths.Count) { "No policy requires phishing-resistant MFA. These allow weaker methods: $($weakStrengths -join '; ')" } else { 'No matching CA policy found' }
-            Remediation  = 'Create a CA policy: Target admin roles > Grant > Require authentication strength > Phishing-resistant MFA. Entra admin center > Protection > Conditional Access.'
+            Remediation  = 'Create a CA policy: Target admin roles > Grant > Require authentication strength > Phishing-resistant MFA. Entra admin center > Entra ID > Conditional Access > Policies.'
         }
     }
     $settingParams = $result + @{
@@ -987,7 +987,7 @@ try {
             RecommendedValue = 'At least 1 policy'
             Status           = 'Fail'
             CheckId          = 'CA-USERRISK-001'
-            Remediation      = 'Create a CA policy: Target All users > Conditions > User risk > High > Grant > Require password change + MFA. Entra admin center > Protection > Conditional Access.'
+            Remediation      = 'Create a CA policy: Target All users > Conditions > User risk > High > Grant > Require password change + MFA. Entra admin center > Entra ID > Conditional Access > Policies.'
         }
         Add-Setting @settingParams
     }
@@ -1023,7 +1023,7 @@ try {
             RecommendedValue = 'At least 1 policy'
             Status           = 'Fail'
             CheckId          = 'CA-SIGNINRISK-001'
-            Remediation      = 'Create a CA policy: Target All users > Conditions > Sign-in risk > High, Medium > Grant > Require MFA. Entra admin center > Protection > Conditional Access.'
+            Remediation      = 'Create a CA policy: Target All users > Conditions > Sign-in risk > High, Medium > Grant > Require MFA. Entra admin center > Entra ID > Conditional Access > Policies.'
         }
         Add-Setting @settingParams
     }
@@ -1091,7 +1091,7 @@ try {
     $deviceParams = @{
         Policy        = $devicePolicies
         ScopeGuidance = 'Check which users, apps and sign-ins can be reached from an unmanaged device.'
-        Remediation   = 'Create a CA policy: Target All users > All cloud apps > Grant > Require device to be marked as compliant (or Microsoft Entra hybrid joined). Select no other control in the same policy. Entra admin center > Protection > Conditional Access.'
+        Remediation   = 'Create a CA policy: Target All users > All cloud apps > Grant > Require device to be marked as compliant (or Microsoft Entra hybrid joined). Select no other control in the same policy. Entra admin center > Entra ID > Conditional Access > Policies.'
     }
     $settingParams = (Get-CaManagedDeviceResult @deviceParams) + @{
         Category         = 'Conditional Access'
@@ -1126,7 +1126,7 @@ try {
         Policy        = $secInfoDevicePolicies
         UserAction    = $true
         ScopeGuidance = 'Check who can register security information from an unmanaged device.'
-        Remediation   = 'Create a CA policy: Target All users > User actions > Register security information > Grant > Require compliant device (or Microsoft Entra hybrid joined). Select no other control in the same policy. Entra admin center > Protection > Conditional Access.'
+        Remediation   = 'Create a CA policy: Target All users > User actions > Register security information > Grant > Require compliant device (or Microsoft Entra hybrid joined). Select no other control in the same policy. Entra admin center > Entra ID > Conditional Access > Policies.'
     }
     $settingParams = (Get-CaManagedDeviceResult @deviceParams) + @{
         Category         = 'Conditional Access'
@@ -1160,7 +1160,7 @@ try {
         App           = $intuneAppId
         ScopeGuidance = 'Check who can enroll a device without signing in again.'
         None          = 'No matching CA policy found'
-        Remediation   = 'Create a CA policy: Target All users > Microsoft Intune Enrollment app > Session > Sign-in frequency = Every time. Entra admin center > Protection > Conditional Access.'
+        Remediation   = 'Create a CA policy: Target All users > Microsoft Intune Enrollment app > Session > Sign-in frequency = Every time. Entra admin center > Entra ID > Conditional Access > Policies.'
     }
     $settingParams = (Get-CaFrequencyResult @frequencyParams) + @{
         Category         = 'Conditional Access'
@@ -1207,7 +1207,7 @@ try {
             RecommendedValue = 'At least 1 policy'
             Status           = 'Fail'
             CheckId          = 'CA-DEVICECODE-001'
-            Remediation      = 'Create a CA policy: Target All users > Conditions > Authentication flows > Device code flow > Grant > Block access. Entra admin center > Protection > Conditional Access.'
+            Remediation      = 'Create a CA policy: Target All users > Conditions > Authentication flows > Device code flow > Grant > Block access. Entra admin center > Entra ID > Conditional Access > Policies.'
         }
         Add-Setting @settingParams
     }
@@ -1244,7 +1244,7 @@ try {
             RecommendedValue = 'Review and promote or remove'
             Status           = 'Warning'
             CheckId          = 'CA-REPORTONLY-001'
-            Remediation      = 'Review report-only policies and either enable enforcement or remove if no longer needed. Entra admin center > Protection > Conditional Access.'
+            Remediation      = 'Review report-only policies and either enable enforcement or remove if no longer needed. Entra admin center > Entra ID > Conditional Access > Policies.'
         }
         Add-Setting @settingParams
     }
@@ -1285,7 +1285,7 @@ try {
             RecommendedValue = 'Prefer compliant network or country-based locations'
             Status           = 'Review'
             CheckId          = 'CA-NAMEDLOC-001'
-            Remediation      = 'IP-based trusted locations can be spoofed via VPN or proxy. Consider Global Secure Access compliant network checks or country-based locations for stronger assurance. Entra admin center > Protection > Conditional Access > Named locations.'
+            Remediation      = 'IP-based trusted locations can be spoofed via VPN or proxy. Consider Global Secure Access compliant network checks or country-based locations for stronger assurance. Entra admin center > Entra ID > Conditional Access > Named locations.'
         }
         Add-Setting @settingParams
     }
@@ -1328,7 +1328,7 @@ try {
         Policy        = $allUserFreqPolicies
         ScopeGuidance = 'Check which users, apps and sign-ins fall outside the sign-in frequency.'
         None          = 'No enabled All-users policy sets a sign-in frequency'
-        Remediation   = 'Create a CA policy: Target All users > All resources > Session > Sign-in frequency (periodic reauthentication). Entra admin center > Protection > Conditional Access.'
+        Remediation   = 'Create a CA policy: Target All users > All resources > Session > Sign-in frequency (periodic reauthentication). Entra admin center > Entra ID > Conditional Access > Policies.'
     }
     $settingParams = (Get-CaFrequencyResult @frequencyParams) + @{
         Category         = 'Conditional Access'
@@ -1352,7 +1352,7 @@ if ($null -ne $namedLocations) {
         RecommendedValue = 'At least 1 named location marked as trusted'
         Status           = $(if ($trustedLocations.Count -gt 0) { 'Pass' } else { 'Fail' })
         CheckId          = 'CA-NAMEDLOC-003'
-        Remediation      = 'Define the networks the organisation signs in from as named locations and mark them as trusted. Entra admin center > Protection > Conditional Access > Named locations. Prefer compliant network or country locations over IP ranges (see CA-NAMEDLOC-001).'
+        Remediation      = 'Define the networks the organisation signs in from as named locations and mark them as trusted. Entra admin center > Entra ID > Conditional Access > Named locations. Prefer compliant network or country locations over IP ranges (see CA-NAMEDLOC-001).'
     }
     Add-Setting @settingParams
 }
@@ -1388,7 +1388,7 @@ if ($null -ne $namedLocations) {
         RecommendedValue = 'At least 1 enabled policy that blocks sign-in by country location'
         Status           = $(if ($geoBlockPolicies.Count -gt 0) { 'Pass' } else { 'Fail' })
         CheckId          = 'CA-GEOBLOCK-001'
-        Remediation      = 'Create a countries named location and a CA policy that blocks access from every location except the allowed countries (or from the listed countries). Entra admin center > Protection > Conditional Access.'
+        Remediation      = 'Create a countries named location and a CA policy that blocks access from every location except the allowed countries (or from the listed countries). Entra admin center > Entra ID > Conditional Access > Policies.'
     }
     Add-Setting @settingParams
 }
@@ -1451,7 +1451,7 @@ else {
         RecommendedValue = 'Every block policy for all users and all apps excludes an emergency access account'
         Status           = if ($lockoutCertain.Count) { 'Fail' } elseif ($lockoutOpen.Count) { 'Warning' } else { 'Pass' }
         CheckId          = 'CA-LOCKOUT-001'
-        Remediation      = if ($lockoutOpen.Count) { 'Create two cloud-only emergency access accounts with a permanent Global Administrator role, then exclude them from each policy listed. Without them, one wrong location or condition can stop every administrator from signing in. Entra admin center > Protection > Conditional Access.' } else { 'No action needed.' }
+        Remediation      = if ($lockoutOpen.Count) { 'Create two cloud-only emergency access accounts with a permanent Global Administrator role, then exclude them from each policy listed. Without them, one wrong location or condition can stop every administrator from signing in. Entra admin center > Entra ID > Conditional Access > Policies.' } else { 'No action needed.' }
         Evidence         = [PSCustomObject]@{ Policies = @($lockoutRows) }
     }
     Add-Setting @settingParams
@@ -1473,7 +1473,7 @@ try {
         RecommendedValue = 'At least 1 enabled policy blocking authentication transfer'
         Status           = $(if ($authTransferPolicies.Count -gt 0) { 'Pass' } else { 'Fail' })
         CheckId          = 'CA-AUTHTRANSFER-001'
-        Remediation      = 'Create a CA policy: Target All users > Conditions > Authentication flows > Authentication transfer > Grant > Block access. Entra admin center > Protection > Conditional Access.'
+        Remediation      = 'Create a CA policy: Target All users > Conditions > Authentication flows > Authentication transfer > Grant > Block access. Entra admin center > Entra ID > Conditional Access > Policies.'
     }
     Add-Setting @settingParams
 }
@@ -1500,7 +1500,7 @@ try {
         RecommendedValue = 'At least 1 enabled policy with Session > Require token protection for sign-in sessions'
         Status           = $(if ($tokenProtPolicies.Count -gt 0) { 'Pass' } else { 'Fail' })
         CheckId          = 'CA-TOKENPROT-001'
-        Remediation      = 'Create a CA policy for supported Windows devices and apps: Session > Require token protection for sign-in sessions. Start in report-only mode. Entra admin center > Protection > Conditional Access.'
+        Remediation      = 'Create a CA policy for supported Windows devices and apps: Session > Require token protection for sign-in sessions. Start in report-only mode. Entra admin center > Entra ID > Conditional Access > Policies.'
     }
     Add-Setting @settingParams
 }
@@ -1556,7 +1556,7 @@ try {
             RecommendedValue = 'No persistent sessions without device compliance'
             Status           = 'Warning'
             CheckId          = 'CA-SESSION-001'
-            Remediation      = 'Persistent browser sessions on unmanaged devices increase the risk of session hijacking. Require device compliance or remove persistent browser grants. Entra admin center > Protection > Conditional Access.'
+            Remediation      = 'Persistent browser sessions on unmanaged devices increase the risk of session hijacking. Require device compliance or remove persistent browser grants. Entra admin center > Entra ID > Conditional Access > Policies.'
         }
         Add-Setting @settingParams
     }
@@ -1598,7 +1598,7 @@ try {
             RecommendedValue = 'Separate sign-in risk and user risk into distinct policies'
             Status           = 'Warning'
             CheckId          = 'CA-RISKPOLICY-001'
-            Remediation      = 'Combining sign-in risk and user risk in one CA policy creates an AND condition -- both must be true to trigger. Microsoft recommends separate policies for each risk type. Entra admin center > Protection > Conditional Access.'
+            Remediation      = 'Combining sign-in risk and user risk in one CA policy creates an AND condition -- both must be true to trigger. Microsoft recommends separate policies for each risk type. Entra admin center > Entra ID > Conditional Access > Policies.'
         }
         Add-Setting @settingParams
     }
@@ -1666,7 +1666,7 @@ try {
                 RecommendedValue = 'All active privileged roles covered'
                 Status           = 'Warning'
                 CheckId          = 'CA-ROLECOVERAGE-001'
-                Remediation      = 'Add the uncovered role IDs to existing admin-targeted CA policies. Entra admin center > Protection > Conditional Access > Select policy > Users > Include roles.'
+                Remediation      = 'Add the uncovered role IDs to existing admin-targeted CA policies. Entra admin center > Entra ID > Conditional Access > Policies > select the policy > Users > Include roles.'
             }
             Add-Setting @settingParams
         }
@@ -1723,7 +1723,7 @@ try {
             RecommendedValue = 'All enabled CA policies should target at least one user, group, or role'
             Status           = 'Warning'
             CheckId          = 'CA-FALLBACK-001'
-            Remediation      = 'Enabled CA policies with no include targets apply to no users and create operational noise. Configure meaningful include targets or disable the policy. Entra admin center > Protection > Conditional Access.'
+            Remediation      = 'Enabled CA policies with no include targets apply to no users and create operational noise. Configure meaningful include targets or disable the policy. Entra admin center > Entra ID > Conditional Access > Policies.'
         }
         Add-Setting @settingParams
     }
@@ -1783,7 +1783,7 @@ try {
                 RecommendedValue = 'All referenced named locations should exist'
                 Status           = 'Fail'
                 CheckId          = 'CA-NAMEDLOC-002'
-                Remediation      = 'The referenced named locations have been deleted. These policies may not evaluate correctly, creating unpredictable enforcement. Update or remove the stale location references. Entra admin center > Protection > Conditional Access > Named locations.'
+                Remediation      = 'The referenced named locations have been deleted. These policies may not evaluate correctly, creating unpredictable enforcement. Update or remove the stale location references. Entra admin center > Entra ID > Conditional Access > Named locations.'
             }
             Add-Setting @settingParams
         }
@@ -1875,7 +1875,7 @@ try {
                 RecommendedValue = 'All referenced groups should exist'
                 Status           = 'Fail'
                 CheckId          = 'CA-STALEREF-001'
-                Remediation      = 'CA policies with deleted group references may not enforce correctly, creating silent security gaps. Remove or replace the stale group references. Entra admin center > Protection > Conditional Access.'
+                Remediation      = 'CA policies with deleted group references may not enforce correctly, creating silent security gaps. Remove or replace the stale group references. Entra admin center > Entra ID > Conditional Access > Policies.'
             }
             Add-Setting @settingParams
         }

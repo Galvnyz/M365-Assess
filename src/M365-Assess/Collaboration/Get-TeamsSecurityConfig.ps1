@@ -352,7 +352,7 @@ if ($teamsClientConfig) {
         RecommendedValue = 'All disabled'
         Status           = if ($enabledStores.Count -eq 0) { 'Pass' } else { 'Fail' }
         CheckId          = 'TEAMS-CLIENT-001'
-        Remediation      = 'Run: Set-CsTeamsClientConfiguration -Identity Global -AllowDropBox $false -AllowBox $false -AllowGoogleDrive $false -AllowShareFile $false -AllowEgnyte $false. Teams admin center > Messaging policies > Manage third-party storage.'
+        Remediation      = 'Run: Set-CsTeamsClientConfiguration -Identity Global -AllowDropBox $false -AllowBox $false -AllowGoogleDrive $false -AllowShareFile $false -AllowEgnyte $false. Teams admin center > Teams > Teams settings > Files.'
     }
     Add-Setting @settingParams
 
@@ -366,7 +366,7 @@ if ($teamsClientConfig) {
         Status           = if (-not $allowEmail) { 'Pass' } else { 'Fail' }
         RequiredValue    = @{ 'AllowEmailIntoChannel' = $allowEmail }
         CheckId          = 'TEAMS-CLIENT-002'
-        Remediation      = 'Run: Set-CsTeamsClientConfiguration -Identity Global -AllowEmailIntoChannel $false. Teams admin center > Teams settings > Email integration > Users can send emails to a channel email address > Off.'
+        Remediation      = 'Run: Set-CsTeamsClientConfiguration -Identity Global -AllowEmailIntoChannel $false. Teams admin center > Teams > Teams settings > Email integration > Users can send emails to a channel email address > Off.'
     }
     Add-Setting @settingParams
 
@@ -633,7 +633,7 @@ if ($messagingPolicy) {
         Status           = if ($securityReporting) { 'Pass' } else { 'Fail' }
         RequiredValue    = @{ 'AllowSecurityEndUserReporting' = $securityReporting }
         CheckId          = 'TEAMS-REPORTING-001'
-        Remediation      = 'Run: Set-CsTeamsMessagingPolicy -Identity Global -AllowSecurityEndUserReporting $true. Teams admin center > Messaging policies > Global (Org-wide default) > Report a security concern > On. Also route user reports to a mailbox in Defender > Settings > User reported settings.'
+        Remediation      = 'Run: Set-CsTeamsMessagingPolicy -Identity Global -AllowSecurityEndUserReporting $true. Teams admin center > Messaging > Messaging policies > Global (Org-wide default) > Report a security concern > On. Also route user reports to a mailbox in Microsoft Defender portal > System > Settings > Email & collaboration > User reported settings.'
     }
     Add-Setting @settingParams
 }

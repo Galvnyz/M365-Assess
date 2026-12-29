@@ -159,3 +159,45 @@ Describe 'Workbook readability and header-based formatting' -Skip:(-not (Get-Mod
         }
     }
 }
+
+Describe 'Workbook pass rates (#1414)' -Skip:(-not (Get-Module -ListAvailable ImportExcel)) {
+    BeforeAll {
+        Import-Module ImportExcel
+        $folder = Join-Path -Path $TestDrive -ChildPath 'rates'
+        $null = New-Item -Path $folder -ItemType Directory
+        # Two levels per license tier, with results that are no verdict in every group
+        $status = [ordered]@{
+            'CA-MFA-ALL-001' = 'Pass'; 'CA-MFA-ADMIN-001' = 'Fail'; 'SPO-SHARING-001' = 'Review'; 'SPO-B2B-001' = 'Unknown'
+            'CA-PHISHRES-001' = 'Pass'; 'SPO-OD-001' = 'Warning'; 'ENTRA-GUEST-004' = 'Review'
+            'ENTRA-PIM-002' = 'Pass'; 'ENTRA-PIM-003' = 'NotLicensed'; 'EXO-LOCKBOX-001' = 'Review'
+        }
+        $status.GetEnumerator() | ForEach-Object {
+            [PSCustomObject]@{ CheckId = "$($_.Key).1"; Setting = $_.Key; Category = 'Fixture'; Status = $_.Value; CurrentValue = 'x'; RecommendedValue = 'y'; Remediation = 'None' }
+        } | Export-Csv -Path (Join-Path $folder 'fixture-config.csv')
+        [PSCustomObject]@{ Section = 'Identity'; Collector = 'Fixture'; FileName = 'fixture-config.csv'; Status = 'Complete'; Items = 10; Error = '' } |
+            Export-Csv -Path (Join-Path $folder '_Assessment-Summary.csv')
+        $null = & "$PSScriptRoot/../../src/M365-Assess/Common/Export-ComplianceMatrix.ps1" -AssessmentFolder $folder -TenantName fixture
+        $workbook = Join-Path $folder '_Compliance-Matrix_fixture.xlsx'
+        $script:summary = @(Import-Excel -Path $workbook -WorksheetName 'Summary' | Where-Object { $_.'Total Mapped' -gt 0 })
+        $script:grouped = @(Import-Excel -Path $workbook -WorksheetName 'Grouped by Profile')
+    }
+
+    It 'counts only Pass, Fail and Warning in every row of both sheets' {
+        $rows = @($script:summary | Select-Object @{ N = 'Name'; E = { $_.Framework } }, Pass, Fail, Warning, 'Pass Rate %') +
+            @($script:grouped | Select-Object @{ N = 'Name'; E = { $_.Profile } }, @{ N = 'Pass'; E = { $_.Passed } }, @{ N = 'Fail'; E = { $_.Failed } }, Warning, 'Pass Rate %')
+        foreach ($row in $rows) {
+            $verdicts = $row.Pass + $row.Fail + $row.Warning
+            $expected = if ($verdicts) { [math]::Round($row.Pass / $verdicts * 100, 1) } else { 0 }
+            $row.'Pass Rate %' | Should -Be $expected -Because $row.Name
+        }
+    }
+
+    It 'shows the same combined rate for <Tier> on both sheets' -ForEach @(@{ Tier = 'E3'; Rate = 50 }, @{ Tier = 'E5'; Rate = 60 }) {
+        $combined = @($script:grouped | Where-Object Profile -Like "$Tier Combined*")
+        $combined.Count | Should -Be 1
+        $combined[0].'Pass Rate %' | Should -Be $Rate
+        $combined[0].Review | Should -BeGreaterThan 0
+        $label = $script:summary | Where-Object { $_.Framework -like "*$Tier Combined*" -and $_.'Total Mapped' -eq $combined[0].Mapped }
+        @($label.'Pass Rate %' | Select-Object -Unique) | Should -Be $Rate
+    }
+}

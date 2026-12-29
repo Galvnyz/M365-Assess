@@ -443,7 +443,7 @@ const ReportExposures = (() => {
     };
   }
 
-  // Outside apps with standing access to every mailbox or file that are in use.
+  // Outside apps with standing access to everyone's mail, chats or files that are in use.
   function readerApps(f) {
     const found = f.check('ENTRA-ENTAPP-011');
     const saved = json(found?.evidence?.raw);
@@ -454,8 +454,8 @@ const ReportExposures = (() => {
     if (!active.length) return null;
     return {
       id: 'reader-apps', area: 'apps', level: 'medium', count: active.length,
-      sentence: plural(active.length, 'outside app') + ' that can read all mail or files signed in during the last ' + days + ' days.',
-      chain: [fact(plural(list.length, 'app') + ' from other organizations ' + (list.length === 1 ? 'has' : 'have') + ' permission to read every mailbox, file or site.', found),
+      sentence: plural(active.length, 'outside app') + ' that can read everyone’s mail, chats or files signed in during the last ' + days + ' days.',
+      chain: [fact(plural(list.length, 'app') + ' from other organizations ' + (list.length === 1 ? 'has' : 'have') + ' permission to read everyone’s mail, chats or files.', found),
         fact(active.length + ' of them ' + (active.length === 1 ? 'has' : 'have') + ' signed in during the last ' + days + ' days.', found)],
       whoLabel: 'Apps', clear: '', who: active.map(([a]) => entry(a.Name || a.AppId, [...ReportPermissions.list(a.Permissions).map(p => 'Can ' + (p.effect ? ReportPermissions.say(p) : 'use ' + p.name)), 'Last sign-in ' + on(a.LastSignIn)], 'outside', null)),
       fix: 'Confirm that each vendor is still in use and needs access to everything. Limit the app to the mailboxes or sites it serves, or remove it.',

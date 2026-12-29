@@ -170,7 +170,7 @@ try {
         -CurrentValue $dlp.Summary -ExpectedValue 'At least one DLP policy in enforcement mode' `
         -Status $status -Severity 'High' `
         -Evidence "Total DLP policies: $($dlpPolicies.Count); Enforcing: $($dlp.Enforcing.Count); Test: $($dlp.SimulationCount)" `
-        -Remediation 'In Purview compliance portal > DLP > Policies, create or enable a DLP policy in enforcement mode.'
+        -Remediation 'In Microsoft Purview portal > Solutions > Data loss prevention > Policies, create or enable a DLP policy in enforcement mode.'
 }
 catch {
     $gap = Get-PurviewCommandGap -Command Get-DlpCompliancePolicy -Role 'View-Only DLP Compliance Management' -ErrorMessage $_.Exception.Message
@@ -202,7 +202,7 @@ try {
         -CurrentValue $currentValue -ExpectedValue 'At least one sensitivity label enabled and published' `
         -Status $status -Severity 'Medium' `
         -Evidence "Label publishing policies returned: $($labelPolicies.Count)" `
-        -Remediation 'In Purview compliance portal > Information protection > Labels, create and publish sensitivity labels.'
+        -Remediation 'In Microsoft Purview portal > Solutions > Information Protection > Sensitivity labels, create and publish sensitivity labels.'
 }
 catch {
     $gap = Get-PurviewCommandGap -Command Get-LabelPolicy -Role 'Sensitivity Label Reader' -ErrorMessage $_.Exception.Message
@@ -242,7 +242,7 @@ try {
         -CurrentValue $retention.Summary -ExpectedValue 'At least one enforcing retention policy' `
         -Status $status -Severity 'Medium' `
         -Evidence "Total retention policies: $($retentionPolicies.Count); Enforcing: $($retention.Enforcing.Count)" `
-        -Remediation 'In Purview compliance portal > Data lifecycle management > Retention policies, create retention policies.'
+        -Remediation 'In Microsoft Purview portal > Solutions > Data Lifecycle Management > Policies, create retention policies.'
 }
 catch {
     $gap = Get-PurviewCommandGap -Command Get-RetentionCompliancePolicy -Role 'View-Only Retention Management' -ErrorMessage $_.Exception.Message
@@ -273,7 +273,7 @@ try {
         -CurrentValue $currentValue -ExpectedValue "allowInvitesFrom set to 'adminsAndGuestInviters' or 'none'" `
         -Status $status -Severity 'Medium' `
         -Evidence "Guest invitation policy: $allowInvitesFrom" `
-        -Remediation 'In Entra admin center > External Identities > External collaboration settings, restrict guest invitations to admins.'
+        -Remediation 'In Entra admin center > Entra ID > External Identities > External collaboration settings, restrict guest invitations to admins.'
 }
 catch {
     Write-Warning "C-07: Failed to check guest access settings: $_"

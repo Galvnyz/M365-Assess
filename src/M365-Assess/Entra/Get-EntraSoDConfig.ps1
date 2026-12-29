@@ -104,7 +104,7 @@ try {
         RecommendedValue = 'At least 2 Global Admins, no user holding both roles'
         Status           = if ($separated) { 'Pass' } else { 'Fail' }
         CheckId          = 'ENTRA-SOD-001'
-        Remediation      = 'Ensure Global Administrator and Privileged Role Administrator roles are assigned to separate accounts. Entra admin center > Identity > Roles & admins. Enable PIM approval workflows for role activation.'
+        Remediation      = 'Ensure Global Administrator and Privileged Role Administrator roles are assigned to separate accounts. Entra admin center > Entra ID > Roles & admins. Enable PIM approval workflows for role activation.'
         Evidence         = [PSCustomObject]@{
             GlobalAdministrators         = @($gaHolders.People | ForEach-Object { $_['displayName'] })
             PrivilegedRoleAdministrators = @($praHolders.People | ForEach-Object { $_['displayName'] })

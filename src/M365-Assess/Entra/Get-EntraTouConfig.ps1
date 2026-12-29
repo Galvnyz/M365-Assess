@@ -75,7 +75,7 @@ try {
         RecommendedValue = 'At least one Terms of Use agreement with isViewingBeforeAcceptanceRequired = true'
         Status           = $status
         CheckId          = 'ENTRA-TOU-001'
-        Remediation      = 'Entra admin center > Identity Governance > Terms of use. Verify agreements have "Require users to expand the terms of use" enabled and are assigned via Conditional Access policies.'
+        Remediation      = 'Entra admin center > Entra ID > Conditional Access > Terms of use. Verify agreements have "Require users to expand the terms of use" enabled and are assigned via Conditional Access policies.'
     }
     Add-Setting @settingParams
 }

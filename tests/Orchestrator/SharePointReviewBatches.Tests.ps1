@@ -60,6 +60,7 @@ Describe 'Batched automatic SharePoint review' {
             if ($path -like '/v1.0/sites/*/drives') {
                 $script:driveCalls++
                 if ($script:mode -eq 'switch') { $script:active = $web }
+                if ($script:mode -eq 'slow') { [Threading.Thread]::Sleep(1100) }
                 return @{ value=@() }
             }
             if ($path -match '^/v1.0/users/person([0-9]+)%40example.org$') {
@@ -189,6 +190,18 @@ Describe 'Batched automatic SharePoint review' {
         $next = @(Import-Csv "$output/recheck/31b-SharePoint-Review.csv" | Where-Object ScopeType -EQ Site)
         $next.BatchNumber | Should -Be @('1','1','1','2')
         $first.Filters | Should -Be $next.Filters
+    }
+
+    It 'checks the owners of a batch that used up its <Limit> while reading files (#1403)' -ForEach @(
+        @{ Limit = 'requests'; Budget = @{ MaxRequests = 2 }; Mode = '' }
+        @{ Limit = 'time'; Budget = @{ MaxSeconds = 1 }; Mode = 'slow' }
+    ) {
+        New-SiteInventory 1
+        $script:mode = $Mode
+        Invoke-SharePointReview @params -InspectAll -ResolveAccess @Budget
+        $script:driveCalls | Should -Be 1
+        $script:owners.ToArray() | Should -Be @('1')
+        @(Import-Csv $file | Where-Object Reason -Match 'Directory review stopped').Count | Should -Be 0
     }
 
     It 'marks capped sites and advances the queue even if no site can finish in budget' {

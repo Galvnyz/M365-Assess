@@ -28,19 +28,62 @@ function Get-DefenderPolicyAssignment {
         if (-not $rule) { continue }
         $policyName = [string]$rule.$PolicyProperty
         if (-not $policyName) { continue }
-        $parts = @()
-        $users = @($rule.SentTo | Where-Object { $_ })
-        $groups = @($rule.SentToMemberOf | Where-Object { $_ })
-        $domains = @($rule.RecipientDomainIs | Where-Object { $_ })
-        if ($users.Count -gt 0)   { $parts += "$($users.Count) user(s)" }
-        if ($groups.Count -gt 0)  { $parts += "$($groups.Count) group(s)" }
-        if ($domains.Count -gt 0) { $parts += "$($domains.Count) domain(s)" }
         $map[$policyName] = [PSCustomObject]@{
             Enabled = ("$($rule.State)" -eq 'Enabled')
-            Scope   = ($parts -join ', ')
+            Scope   = Get-DefenderRuleScope -Rule $rule
         }
     }
     $map
+}
+
+function Get-DefenderRuleScope {
+    <#
+    .SYNOPSIS
+        Counts the users, groups and domains a rule names, as text. Empty when it names none.
+    .PARAMETER Rule
+        The rule, as Exchange Online returns it.
+    .PARAMETER Exception
+        Count the recipients that the rule leaves out instead.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)]$Rule, [switch]$Exception)
+    $prefix = if ($Exception) { 'ExceptIf' } else { '' }
+    $parts = foreach ($condition in @(@('SentTo', 'user'), @('SentToMemberOf', 'group'), @('RecipientDomainIs', 'domain'))) {
+        $count = @($Rule."$prefix$($condition[0])" | Where-Object { $_ }).Count
+        if ($count) { "$count $($condition[1])(s)" }
+    }
+    $parts -join ', '
+}
+
+function Get-PresetPolicyState {
+    <#
+    .SYNOPSIS
+        Tells whether the Standard or Strict preset security policy is on, and for whom (#1409).
+    .DESCRIPTION
+        Turning a preset policy off keeps its rule, so only the State of the rule
+        shows that it is on. A rule without conditions applies to every recipient:
+        https://learn.microsoft.com/defender-office-365/preset-security-policies
+    .PARAMETER Tier
+        Strict or Standard.
+    .PARAMETER Rule
+        The rules from Get-EOPProtectionPolicyRule.
+    #>
+    [CmdletBinding()]
+    [OutputType([PSCustomObject])]
+    param(
+        [Parameter(Mandatory)][ValidateSet('Strict', 'Standard')][string]$Tier,
+        [AllowNull()][AllowEmptyCollection()][object[]]$Rule
+    )
+    $found = @($Rule | Where-Object { $_ -and $_.Identity -match $Tier }) | Select-Object -First 1
+    if (-not $found) { return [PSCustomObject]@{ Enabled = $false; Text = "$Tier not set up" } }
+    if ("$($found.State)" -ne 'Enabled') { return [PSCustomObject]@{ Enabled = $false; Text = "$Tier off" } }
+    $scope = Get-DefenderRuleScope -Rule $found
+    $except = Get-DefenderRuleScope -Rule $found -Exception
+    [PSCustomObject]@{
+        Enabled = $true
+        Text    = "$Tier on for $(if ($scope) { $scope } else { 'all recipients' })$(if ($except) { ", except $except" })"
+    }
 }
 
 function Test-DefenderPolicyUnassigned {

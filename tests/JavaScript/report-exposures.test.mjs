@@ -7,7 +7,7 @@ import {candidate} from './parity/candidate.mjs';
 const src = 'src/M365-Assess/assets/report/candidate/';
 const load = name => transformFileSync(src + name + '.jsx').code;
 const {ReportModel, ReportExposures: exp} = new Function('reportViews', 'React', 'ptBaseId', 'ShellIcon',
-  ['const {useState, useMemo} = React;', load('Model'), load('Assessment'), load('Inventory'), load('InventoryAccounts'), load('OutsideAccess'), load('Permissions'), load('Reach'), load('Exposures'),
+  ['const {useState, useMemo} = React; const consumerMail = ' + fs.readFileSync('src/M365-Assess/controls/consumer-mail-domains.json') + ';', load('Model'), load('Assessment'), load('Inventory'), load('InventoryAccounts'), load('OutsideAccess'), load('Permissions'), load('Reach'), load('Exposures'),
     'return {ReportModel, ReportExposures};'].join('\n'))({}, {useState() {}, useMemo() {}}, id => String(id || '').replace(/\.\d+$/, ''));
 
 // Source ids follow the collector's file number, as the report requires (s1, s2...).
@@ -259,7 +259,7 @@ test('X11 · outside apps that read everything are listed only when they signed 
     app('Assessment', '2026-01-15T00:00:00Z', {IsAssessmentApp:true})];
   const build = raw => one(exp.build(model([finding('ENTRA-ENTAPP-011','Warning', {evidence:{raw}})], [users])), 'reader-apps');
   const item = build(JSON.stringify({DataReaders:apps}));
-  assert.equal(item.sentence, '1 outside app that can read all mail or files signed in during the last 30 days.');
+  assert.equal(item.sentence, '1 outside app that can read everyone’s mail, chats or files signed in during the last 30 days.');
   assert.deepEqual([item.who[0].name, ...item.who[0].reasons], ['Backup', 'Can read mail in every mailbox (Mail.Read)', 'Last sign-in 2026-01-14']);
   assert.match(item.chain[0].text, /^3 apps from other organizations have permission/);
   assert.equal(item.certainty, 'Likely');

@@ -34,6 +34,70 @@ function Get-PartnerRoleAssignment {
         })
 }
 
+function Get-PartnerRoleGroup {
+    <#
+    .SYNOPSIS
+        Lists the partner groups that hold directory roles, by role (#1405).
+    .DESCRIPTION
+        directoryRoles/{id}/members can leave out a group that lives in a partner's
+        tenant, while the role assignments return it. The groups come back in the
+        shape of a role member, so they can be added to the members of a role.
+        Throws when the tenant ID or the role assignments cannot be read.
+    .PARAMETER TenantId
+        The ID of the assessed tenant. Read from the connection when left out.
+    .EXAMPLE
+        $partnerGroups = Get-PartnerRoleGroup
+        $partnerGroups['62e90394-69f5-4237-9190-012177145e10']
+    .OUTPUTS
+        Hashtable of role definition ID to a list of groups.
+    #>
+    [CmdletBinding()]
+    [OutputType([hashtable])]
+    param([string]$TenantId)
+
+    $guid = '^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$'
+    if (-not $TenantId) { $TenantId = [string](Get-MgContext).TenantId }
+    if ($TenantId -notmatch $guid) {
+        # The context can hold a domain instead of the tenant ID.
+        $organization = Invoke-SafeGraphRequest -ExpectCollection -Method GET -Uri '/v1.0/organization?$select=id' -ErrorAction Stop
+        $TenantId = [string]($organization['value'] | Select-Object -First 1)['id']
+        if (-not $TenantId) { throw 'Tenant ID not returned.' }
+    }
+    $byRole = @{}
+    foreach ($assignment in @(Get-PartnerRoleAssignment -TenantId $TenantId)) {
+        $roleId = [string]$assignment['roleDefinitionId']
+        $groupId = [string]$assignment['principalId']
+        if (-not $roleId -or -not $groupId) { continue }
+        if (-not $byRole.ContainsKey($roleId)) { $byRole[$roleId] = [System.Collections.Generic.List[object]]::new() }
+        if (@($byRole[$roleId] | Where-Object { $_['id'] -eq $groupId }).Count) { continue }
+        $name = if ($assignment['principal']) { [string]$assignment['principal']['displayName'] }
+        $byRole[$roleId].Add(@{ '@odata.type' = '#microsoft.graph.group'; id = $groupId; displayName = $(if ($name) { $name } else { $groupId }); partnerGroup = $true })
+    }
+    return $byRole
+}
+
+function Join-PartnerRoleGroup {
+    <#
+    .SYNOPSIS
+        Adds the partner groups that hold a role to the members Graph returned for it.
+    .PARAMETER Member
+        The role members from directoryRoles.
+    .PARAMETER PartnerGroup
+        The groups for the role from Get-PartnerRoleGroup.
+    .EXAMPLE
+        $members = @(Join-PartnerRoleGroup -Member $members -PartnerGroup $partnerGroups[$roleId])
+    #>
+    [CmdletBinding()]
+    param(
+        [AllowNull()][AllowEmptyCollection()][object[]]$Member,
+        [AllowNull()][AllowEmptyCollection()][object[]]$PartnerGroup
+    )
+
+    $Member | Where-Object { $_ }
+    $listed = @($Member | Where-Object { $_ } | ForEach-Object { [string]$_['id'] })
+    $PartnerGroup | Where-Object { $_ -and $_['id'] -notin $listed }
+}
+
 function Get-PartnerDomainFromName {
     <#
     .SYNOPSIS

@@ -82,7 +82,7 @@ try {
             RecommendedValue = 'Restricted to specific users/groups'
             Status           = $joinState
             CheckId          = 'ENTRA-DEVICE-001'
-            Remediation      = 'Entra admin center > Devices > Device settings > Users may join devices to Microsoft Entra > Selected. Restrict to a specific group of authorized users.'
+            Remediation      = 'Entra admin center > Entra ID > Devices > Device settings > Users may join devices to Microsoft Entra > Selected. Restrict to a specific group of authorized users.'
         }
         Add-Setting @settingParams
 
@@ -96,7 +96,7 @@ try {
             Status           = $(if ($maxDevices -le 15) { 'Pass' } else { 'Fail' })
             RequiredValue    = @{ 'userDeviceQuota' = $maxDevices }
             CheckId          = 'ENTRA-DEVICE-002'
-            Remediation      = 'Entra admin center > Devices > Device settings > Maximum number of devices per user. Set to 15 or lower.'
+            Remediation      = 'Entra admin center > Entra ID > Devices > Device settings > Maximum number of devices per user. Set to 15 or lower.'
         }
         Add-Setting @settingParams
 
@@ -112,7 +112,7 @@ try {
             RecommendedValue = 'Disabled'
             Status           = $(if (-not $gaLocalAdmin) { 'Pass' } else { 'Fail' })
             CheckId          = 'ENTRA-DEVICE-003'
-            Remediation      = 'Entra admin center > Devices > Device settings > Global administrator is added as local administrator on the device during Microsoft Entra join > No.'
+            Remediation      = 'Entra admin center > Entra ID > Devices > Device settings > Global administrator is added as local administrator on the device during Microsoft Entra join > No.'
         }
         Add-Setting @settingParams
     }
@@ -168,7 +168,7 @@ try {
             RecommendedValue = 'Selected or None'
             Status           = $localAdminStatus
             CheckId          = 'ENTRA-DEVICE-004'
-            Remediation      = 'Entra admin center > Devices > Device settings > Registering user is added as local administrator on the device during Microsoft Entra join > Selected or None.'
+            Remediation      = 'Entra admin center > Entra ID > Devices > Device settings > Registering user is added as local administrator on the device during Microsoft Entra join > Selected or None.'
             RequiredValue    = @{ 'azureADJoin.localAdmins.registeringUsers' = $membershipType }
             EvidenceSource   = '/beta/policies/deviceRegistrationPolicy'
         }
@@ -186,7 +186,7 @@ try {
             RecommendedValue = 'Enabled'
             Status           = $(if ($lapsEnabled) { 'Pass' } else { 'Fail' })
             CheckId          = 'ENTRA-DEVICE-005'
-            Remediation      = 'Entra admin center > Devices > Device settings > Enable Microsoft Entra Local Administrator Password Solution (LAPS) > Yes.'
+            Remediation      = 'Entra admin center > Entra ID > Devices > Device settings > Enable Microsoft Entra Local Administrator Password Solution (LAPS) > Yes.'
         }
         Add-Setting @settingParams
     }
@@ -224,7 +224,7 @@ else {
         RecommendedValue   = 'Users restricted from recovering BitLocker keys'
         Status             = $(if ($bitlockerRead) { 'Fail' } else { 'Pass' })
         CheckId            = 'ENTRA-DEVICE-006'
-        Remediation        = 'Entra admin center > Devices > Device settings > Restrict users from recovering the BitLocker key(s) for their owned devices > Yes.'
+        Remediation        = 'Entra admin center > Entra ID > Devices > Device settings > Restrict users from recovering the BitLocker key(s) for their owned devices > Yes.'
         RequiredValue      = @{ 'defaultUserRolePermissions.allowedToReadBitlockerKeysForOwnedDevice' = $bitlockerRead }
         EvidenceSource     = '/v1.0/policies/authorizationPolicy'
         PermissionRequired = 'Policy.Read.All'

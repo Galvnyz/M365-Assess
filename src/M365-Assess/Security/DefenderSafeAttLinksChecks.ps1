@@ -25,7 +25,7 @@ try {
                 RecommendedValue = 'At least 1 policy'
                 Status           = 'Warning'
                 CheckId          = 'DEFENDER-SAFELINKS-001'
-                Remediation      = 'Run: New-SafeLinksPolicy -Name "Safe Links" -IsEnabled $true; New-SafeLinksRule -Name "Safe Links" -SafeLinksPolicy "Safe Links" -RecipientDomainIs (Get-AcceptedDomain).Name. Security admin center > Safe Links > Create a policy covering all users.'
+                Remediation      = 'Run: New-SafeLinksPolicy -Name "Safe Links" -IsEnabled $true; New-SafeLinksRule -Name "Safe Links" -SafeLinksPolicy "Safe Links" -RecipientDomainIs (Get-AcceptedDomain).Name. Microsoft Defender portal > Email & collaboration > Policies & rules > Threat policies > Safe Links > Create a policy covering all users.'
             }
             Add-Setting @settingParams
         }
@@ -58,7 +58,7 @@ try {
                         RecommendedValue = 'True'
                         Status           = if ($policy.EnableSafeLinksForEmail) { 'Pass' } else { 'Fail' }
                         CheckId          = 'DEFENDER-SAFELINKS-001'
-                        Remediation      = 'Run: Set-SafeLinksPolicy -Identity <PolicyName> -EnableSafeLinksForEmail $true. Security admin center > Safe Links policy > URL & click protection settings > Email > On.'
+                        Remediation      = 'Run: Set-SafeLinksPolicy -Identity <PolicyName> -EnableSafeLinksForEmail $true. Microsoft Defender portal > Email & collaboration > Policies & rules > Threat policies > Safe Links policy > URL & click protection settings > Email > On.'
                     }
                     Add-Setting @settingParams
                 }
@@ -72,7 +72,7 @@ try {
                     RecommendedValue = 'True'
                     Status           = if ($scanUrls) { 'Pass' } else { 'Warning' }
                     CheckId          = 'DEFENDER-SAFELINKS-001'
-                    Remediation      = 'Run: Set-SafeLinksPolicy -Identity <PolicyName> -ScanUrls $true. Security admin center > Safe Links policy > URL & click protection > Enable real-time URL scanning.'
+                    Remediation      = 'Run: Set-SafeLinksPolicy -Identity <PolicyName> -ScanUrls $true. Microsoft Defender portal > Email & collaboration > Policies & rules > Threat policies > Safe Links policy > URL & click protection > Enable real-time URL scanning.'
                 }
                 Add-Setting @settingParams
 
@@ -85,7 +85,7 @@ try {
                     RecommendedValue = 'True'
                     Status           = if ($trackClicks) { 'Pass' } else { 'Warning' }
                     CheckId          = 'DEFENDER-SAFELINKS-001'
-                    Remediation      = 'Run: Set-SafeLinksPolicy -Identity <PolicyName> -DoNotTrackUserClicks $false. Security admin center > Safe Links policy > Ensure "Do not track when users click protected links" is disabled.'
+                    Remediation      = 'Run: Set-SafeLinksPolicy -Identity <PolicyName> -DoNotTrackUserClicks $false. Microsoft Defender portal > Email & collaboration > Policies & rules > Threat policies > Safe Links policy > Ensure "Do not track when users click protected links" is disabled.'
                 }
                 Add-Setting @settingParams
 
@@ -99,7 +99,7 @@ try {
                         RecommendedValue = 'True'
                         Status           = if ($internalSenders) { 'Pass' } else { 'Warning' }
                         CheckId          = 'DEFENDER-SAFELINKS-001'
-                        Remediation      = 'Run: Set-SafeLinksPolicy -Identity <PolicyName> -EnableForInternalSenders $true. Security admin center > Safe Links policy > Enable for messages sent within the organization.'
+                        Remediation      = 'Run: Set-SafeLinksPolicy -Identity <PolicyName> -EnableForInternalSenders $true. Microsoft Defender portal > Email & collaboration > Policies & rules > Threat policies > Safe Links policy > Enable for messages sent within the organization.'
                     }
                     Add-Setting @settingParams
                 }
@@ -114,7 +114,7 @@ try {
                         RecommendedValue = 'True'
                         Status           = if ($waitScan) { 'Pass' } else { 'Warning' }
                         CheckId          = 'DEFENDER-SAFELINKS-001'
-                        Remediation      = 'Run: Set-SafeLinksPolicy -Identity <PolicyName> -DeliverMessageAfterScan $true. Security admin center > Safe Links policy > Wait for URL scanning to complete before delivering the message.'
+                        Remediation      = 'Run: Set-SafeLinksPolicy -Identity <PolicyName> -DeliverMessageAfterScan $true. Microsoft Defender portal > Email & collaboration > Policies & rules > Threat policies > Safe Links policy > Wait for URL scanning to complete before delivering the message.'
                     }
                     Add-Setting @settingParams
                 }
@@ -156,7 +156,7 @@ try {
                 RecommendedValue = 'At least 1 policy'
                 Status           = 'Warning'
                 CheckId          = 'DEFENDER-SAFEATTACH-001'
-                Remediation      = 'Run: New-SafeAttachmentPolicy -Name "Safe Attachments" -Enable $true -Action Block; New-SafeAttachmentRule -Name "Safe Attachments" -SafeAttachmentPolicy "Safe Attachments" -RecipientDomainIs (Get-AcceptedDomain).Name. Security admin center > Safe Attachments > Create a policy covering all users.'
+                Remediation      = 'Run: New-SafeAttachmentPolicy -Name "Safe Attachments" -Enable $true -Action Block; New-SafeAttachmentRule -Name "Safe Attachments" -SafeAttachmentPolicy "Safe Attachments" -RecipientDomainIs (Get-AcceptedDomain).Name. Microsoft Defender portal > Email & collaboration > Policies & rules > Threat policies > Safe Attachments > Create a policy covering all users.'
             }
             Add-Setting @settingParams
         }
@@ -189,7 +189,7 @@ try {
                     RecommendedValue = 'True'
                     Status           = if ($enabled) { 'Pass' } else { 'Warning' }
                     CheckId          = 'DEFENDER-SAFEATTACH-001'
-                    Remediation      = 'Run: Set-SafeAttachmentPolicy -Identity <PolicyName> -Enable $true. Security admin center > Safe Attachments policy > Enable the policy.'
+                    Remediation      = 'Run: Set-SafeAttachmentPolicy -Identity <PolicyName> -Enable $true. Microsoft Defender portal > Email & collaboration > Policies & rules > Threat policies > Safe Attachments policy > Enable the policy.'
                 }
                 Add-Setting @settingParams
 
@@ -218,7 +218,7 @@ try {
                     RecommendedValue = 'Block or Dynamic Delivery'
                     Status           = $actionStatus
                     CheckId          = 'DEFENDER-SAFEATTACH-001'
-                    Remediation      = 'Run: Set-SafeAttachmentPolicy -Identity <PolicyName> -Action Block. Security admin center > Safe Attachments policy > Action > Block (or DynamicDelivery for user experience).'
+                    Remediation      = 'Run: Set-SafeAttachmentPolicy -Identity <PolicyName> -Action Block. Microsoft Defender portal > Email & collaboration > Policies & rules > Threat policies > Safe Attachments policy > Action > Block (or DynamicDelivery for user experience).'
                 }
                 Add-Setting @settingParams
 
@@ -231,7 +231,7 @@ try {
                     RecommendedValue = 'True'
                     Status           = if ($redirect) { 'Pass' } else { 'Warning' }
                     CheckId          = 'DEFENDER-SAFEATTACH-001'
-                    Remediation      = 'Run: Set-SafeAttachmentPolicy -Identity <PolicyName> -Redirect $true -RedirectAddress admin@domain.com. Security admin center > Safe Attachments policy > Enable redirect and specify an admin email.'
+                    Remediation      = 'Run: Set-SafeAttachmentPolicy -Identity <PolicyName> -Redirect $true -RedirectAddress admin@domain.com. Microsoft Defender portal > Email & collaboration > Policies & rules > Threat policies > Safe Attachments policy > Enable redirect and specify an admin email.'
                 }
                 Add-Setting @settingParams
             }
@@ -271,7 +271,7 @@ try {
             RecommendedValue = 'True'
             Status           = if ($atpEnabled) { 'Pass' } else { 'Fail' }
             CheckId          = 'DEFENDER-SAFEATTACH-002'
-            Remediation      = 'Run: Set-AtpPolicyForO365 -EnableATPForSPOTeamsODB $true. Security admin center > Safe Attachments > Global settings > Turn on Defender for Office 365 for SharePoint, OneDrive, and Microsoft Teams.'
+            Remediation      = 'Run: Set-AtpPolicyForO365 -EnableATPForSPOTeamsODB $true. Microsoft Defender portal > Email & collaboration > Policies & rules > Threat policies > Safe Attachments > Global settings > Turn on Defender for Office 365 for SharePoint, OneDrive, and Microsoft Teams.'
         }
         Add-Setting @settingParams
     }

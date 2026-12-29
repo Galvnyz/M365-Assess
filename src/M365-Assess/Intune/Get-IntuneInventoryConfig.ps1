@@ -85,7 +85,7 @@ try {
         RecommendedValue = 'Devices enrolled in Intune with at least one device category configured'
         Status           = if ($passCondition) { 'Pass' } elseif ($hasDevices) { 'Warning' } else { 'Fail' }
         CheckId          = 'INTUNE-INVENTORY-001'
-        Remediation      = 'Ensure devices are enrolled in Intune. Configure device categories: Intune admin center > Devices > Device categories > Create category.'
+        Remediation      = 'Ensure devices are enrolled in Intune. Configure device categories: Intune admin center > Devices > Organize devices > Device categories > Create category.'
     }
     Add-Setting @settingParams
 }

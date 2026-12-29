@@ -17,8 +17,17 @@ function ordered(files) {
     : file);
 }
 
+// An open report can't read the control files, so a list that the report shares with the collectors is
+// built in: "../controls/consumer-mail-domains.json as consumerMail" becomes a constant of that name.
+function data(entry) {
+  const [file, name] = entry.split(' as ');
+  const {description, ...value} = JSON.parse(read(file));
+  return `const ${name} = ${JSON.stringify(value)};`;
+}
+
 function build(files, output) {
   const source = files.map(file => {
+    if (file.includes(' as ')) return data(file);
     const unit = read(file);
     if (unit.split('\n').length > 700) throw new Error(`${file} exceeds 700 lines; split at a component boundary.`);
     return unit;

@@ -630,6 +630,9 @@ function Get-ComprehensiveOption {
         The resolved report mode. The Legacy renderer has no SharePoint review.
     .PARAMETER SitePolicyAvailable
         Whether a SharePoint Online Management Shell module is loaded for site settings.
+    .PARAMETER ActiveDirectoryAvailable
+        Whether the ActiveDirectory module is installed. Without it the section could only
+        fail, so it is left out unless the caller asked for it.
     .EXAMPLE
         Get-ComprehensiveOption -BoundParameters $PSBoundParameters -Section $Section
     #>
@@ -643,7 +646,9 @@ function Get-ComprehensiveOption {
 
         [string]$ReportMode = 'Full',
 
-        [switch]$SitePolicyAvailable
+        [switch]$SitePolicyAvailable,
+
+        [switch]$ActiveDirectoryAvailable
     )
 
     # $PSBoundParameters is a generic dictionary without a public Contains method.
@@ -658,6 +663,10 @@ function Get-ComprehensiveOption {
         OscalFramework  = @('nist-800-53', 'fedramp', 'nist-800-171', 'cmmc')
     }
     $leftOut = [System.Collections.Generic.List[string]]::new()
+    if (-not $given.Contains('Section') -and -not $ActiveDirectoryAvailable) {
+        $wanted.Section = @($wanted.Section | Where-Object { $_ -ne 'ActiveDirectory' })
+        $leftOut.Add('Active Directory section (needs the ActiveDirectory PowerShell module, part of RSAT)')
+    }
     $sections = if ($given.Contains('Section')) { @(Resolve-AssessmentSection -Section $Section) } else { $wanted.Section }
 
     if ($ReportMode -eq 'Legacy') {

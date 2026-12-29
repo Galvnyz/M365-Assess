@@ -561,7 +561,7 @@ Describe 'Grant-M365AssessConsent - permission assignment and repair' {
         ($result.ComplianceRoles | Where-Object Role -eq 'Compliance Administrator').Status | Should -Be 'StillAssigned'
         $result.ConfigurationStatus | Should -Be 'Configured'
         $console | Should -Match 'Compliance Administrator is still assigned to Reader'
-        $console | Should -Match 'Roles and administrators > Compliance Administrator'
+        $console | Should -Match 'Roles & admins > Compliance Administrator'
         $console | Should -Match 'Still assigned\s+: 1'
         Should -Invoke Invoke-MgGraphRequest -Times 0 -Exactly -ParameterFilter { $Method -notin 'GET', 'POST' }
         Should -Invoke Invoke-MgGraphRequest -Times 0 -Exactly -ParameterFilter { $Method -eq 'POST' -and $Body -match '17315797-102d-40b4-93e0-432062caca18' }

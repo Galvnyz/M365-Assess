@@ -196,7 +196,7 @@ Add-ChecklistItem -Category 'CC5 — Control Activities' -TSCReference 'CC5.2' `
     -Description 'User access is reviewed periodically (at least quarterly) with documented disposition' `
     -EvidenceType 'Access Review Records' `
     -Guidance 'Configure Entra ID Access Reviews for privileged roles. Retain completion records showing reviewer, date, and disposition (certified/removed). Auditors will specifically request this.' `
-    -M365Relevance 'Direct — configure via Entra ID > Identity Governance > Access Reviews' `
+    -M365Relevance 'Direct — configure via Entra admin center > ID Governance > Access Reviews' `
     -Priority 'Required'
 
 # ======================================================================

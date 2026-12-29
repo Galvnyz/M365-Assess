@@ -246,7 +246,7 @@ elseif ($dlpReadOk) {
             Status           = $copilotDlpStatus
             CollectionMethod = 'Derived'
             CheckId          = 'COPILOT-DLP-001'
-            Remediation      = 'Microsoft Purview > Data loss prevention > Policies: create or edit a policy on the "Microsoft 365 Copilot and Copilot Chat" location, add a rule that blocks Copilot from processing content with your sensitive labels or information types, and turn the policy on (not simulation).'
+            Remediation      = 'Microsoft Purview portal > Solutions > Data loss prevention > Policies: create or edit a policy on the "Microsoft 365 Copilot and Copilot Chat" location, add a rule that blocks Copilot from processing content with your sensitive labels or information types, and turn the policy on (not simulation).'
             EvidenceSource   = 'Get-DlpCompliancePolicy; Get-DlpComplianceRule'
         }
         Add-Setting @settingParams
@@ -311,7 +311,7 @@ try {
 }
 catch {
     Write-Warning "Could not check sensitivity labels: $_"
-    if (-not @($settings | Where-Object { $_.CheckId -like 'COMPLIANCE-LABELS-001.*' }).Count) { Add-Setting -Category 'Collection' -Setting 'Sensitivity Labels Published' -CurrentValue 'Collection failed' -RecommendedValue 'Verify configuration' -Status 'Unknown' -CheckId 'COMPLIANCE-LABELS-001' -Limitations 'The authoritative query failed; no configuration conclusion is available.' }
+    if (-not @($settings | Where-Object { $_.CheckId -like 'COMPLIANCE-LABELS-001.*' }).Count) { Add-Setting -Category 'Collection' -Setting 'Sensitivity Label Policies' -CurrentValue 'Collection failed' -RecommendedValue 'Verify configuration' -Status 'Unknown' -CheckId 'COMPLIANCE-LABELS-001' -Limitations 'The authoritative query failed; no configuration conclusion is available.' }
 }
 
 # ------------------------------------------------------------------
@@ -338,7 +338,7 @@ try {
             Evidence         = [PSCustomObject]@{
                 Recipients = @($enabledAlerts | ForEach-Object { $policyName = [string]$_.Name; @($_.NotifyUser) | Where-Object { "$_" -match '@' } | ForEach-Object { [PSCustomObject]@{ Policy = $policyName; Address = [string]$_ } } })
             }
-            Remediation      = 'Microsoft Purview > Alert policies > Review and enable default alert policies. Ensure high-severity policies for suspicious activity, malware, and privilege escalation are active.'
+            Remediation      = 'Microsoft Defender portal > Email & collaboration > Policies & rules > Alert policy > Review and enable default alert policies. Ensure high-severity policies for suspicious activity, malware, and privilege escalation are active.'
         }
         Add-Setting @settingParams
     }
@@ -359,7 +359,7 @@ try {
 }
 catch {
     Write-Warning "Could not check alert policies: $_"
-    if (-not @($settings | Where-Object { $_.CheckId -like 'COMPLIANCE-ALERTPOLICY-001.*' }).Count) { Add-Setting -Category 'Collection' -Setting 'Alert Policies' -CurrentValue 'Collection failed' -RecommendedValue 'Verify configuration' -Status 'Unknown' -CheckId 'COMPLIANCE-ALERTPOLICY-001' -Limitations 'The authoritative query failed; no configuration conclusion is available.' }
+    if (-not @($settings | Where-Object { $_.CheckId -like 'COMPLIANCE-ALERTPOLICY-001.*' }).Count) { Add-Setting -Category 'Collection' -Setting 'Security Alert Policies Enabled' -CurrentValue 'Collection failed' -RecommendedValue 'Verify configuration' -Status 'Unknown' -CheckId 'COMPLIANCE-ALERTPOLICY-001' -Limitations 'The authoritative query failed; no configuration conclusion is available.' }
 }
 
 # ------------------------------------------------------------------
@@ -401,7 +401,7 @@ try {
 }
 catch {
     Write-Warning "Could not check auto-labeling policies: $_"
-    if (-not @($settings | Where-Object { $_.CheckId -like 'COMPLIANCE-LABELS-002.*' }).Count) { Add-Setting -Category 'Collection' -Setting 'Auto-Labeling Policies' -CurrentValue 'Collection failed' -RecommendedValue 'Verify configuration' -Status 'Unknown' -CheckId 'COMPLIANCE-LABELS-002' -Limitations 'The authoritative query failed; no configuration conclusion is available.' }
+    if (-not @($settings | Where-Object { $_.CheckId -like 'COMPLIANCE-LABELS-002.*' }).Count) { Add-Setting -Category 'Collection' -Setting 'Auto-Sensitivity Labeling Policies' -CurrentValue 'Collection failed' -RecommendedValue 'Verify configuration' -Status 'Unknown' -CheckId 'COMPLIANCE-LABELS-002' -Limitations 'The authoritative query failed; no configuration conclusion is available.' }
 }
 
 # ------------------------------------------------------------------
@@ -438,7 +438,7 @@ try {
                 RecommendedValue = 'At least 1 enabled'
                 Status           = 'Warning'
                 CheckId          = 'COMPLIANCE-COMMS-001'
-                Remediation      = 'Microsoft Purview > Communication compliance > Create a policy to monitor communications for policy violations and insider risk. Requires E5 Compliance licensing.'
+                Remediation      = 'Microsoft Purview portal > Solutions > Communication Compliance > Create a policy to monitor communications for policy violations and insider risk. Requires E5 Compliance licensing.'
             }
             Add-Setting @settingParams
         }
@@ -464,7 +464,8 @@ catch {
 # ------------------------------------------------------------------
 # Output
 # ------------------------------------------------------------------
-# Every expected check remains represented even if an optional command was absent.
+# Every expected check remains represented even if an optional command was absent. The
+# names are the ones used above, so an assessor decision still matches (#1475).
 $expectedChecks = [ordered]@{
     'COMPLIANCE-AUDIT-001' = 'Unified Audit Log (UAL) Ingestion'
     'COMPLIANCE-DLP-001' = 'DLP Policies'
@@ -472,8 +473,8 @@ $expectedChecks = [ordered]@{
     'COMPLIANCE-DLP-003' = 'DLP Workload Coverage'
     'COPILOT-DLP-001' = 'DLP Enforced on Microsoft 365 Copilot'
     'COMPLIANCE-LABELS-001' = 'Sensitivity Label Policies'
-    'COMPLIANCE-LABELS-002' = 'Auto-Labeling Policies'
-    'COMPLIANCE-ALERTPOLICY-001' = 'Alert Policies'
+    'COMPLIANCE-LABELS-002' = 'Auto-Sensitivity Labeling Policies'
+    'COMPLIANCE-ALERTPOLICY-001' = 'Security Alert Policies Enabled'
     'COMPLIANCE-COMMS-001' = 'Communication Compliance Policies'
 }
 # Rows for registered evidence gaps first, so their reason is kept instead of the

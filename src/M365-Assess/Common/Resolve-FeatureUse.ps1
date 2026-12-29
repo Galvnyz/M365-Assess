@@ -470,9 +470,8 @@ function Get-FeatureUse {
         }
         'defender-priority-accounts' {
             $use = Get-PresenceCheckUse -Feature $Feature -Checks $Checks -Text @{
-                Pass    = 'The Strict preset security policy applies to chosen recipients.'
-                Warning = 'The Strict preset security policy exists, but applies to no one.'
-                Fail    = 'The Strict preset security policy is not set up. Whether accounts are tagged as priority was not collected.'
+                Pass = 'The Strict preset security policy is on.'
+                Fail = 'The Strict preset security policy is off or not set up. Whether accounts are tagged as priority was not collected.'
             }
             # The preset is half of this feature. Without the tags, a missing preset does not show that it is unused.
             if ($use.Result -eq 'Not in use') { $use.Result = 'Not verified' }

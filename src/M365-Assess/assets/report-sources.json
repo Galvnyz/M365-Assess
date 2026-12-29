@@ -16,6 +16,7 @@
     "report/05-Appendix.jsx"
   ],
   "candidate": [
+    "../controls/consumer-mail-domains.json as consumerMail",
     "report/candidate/Model.jsx",
     "report/06-PostureRules.jsx",
     "report/04-Risk.jsx",

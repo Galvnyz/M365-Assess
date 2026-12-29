@@ -2,6 +2,30 @@
 
 All notable changes to M365 Assess are documented here. This project uses [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [Unreleased]
+
+### Changed
+
+- **Setting names stay the same when a section can't be read** (#1475). When `COMPLIANCE-LABELS-001`, `COMPLIANCE-LABELS-002` or `COMPLIANCE-ALERTPOLICY-001` could not be read, the result had another name than in a normal run, so Changes listed one check as removed and another as new. Saved decisions carry over.
+
+### Fixed
+
+- **Fix steps name the menus Microsoft uses today** (#1387). About 150 fix steps still led to menus that are gone, such as **Protection** in the Entra admin center and the old Security admin center. They now follow the paths in the check registry, and a test compares the two.
+- **Partner groups count as admin role holders** (#1405). In a tenant managed by a partner, the admin role checks skipped the partner's groups (GDAP) and could say that nobody else holds a role. The checks for administrators, inactive and synced admins, role groups and the SOC 2 controls now name them, and ask for a review of what can't be read from this tenant.
+- **Four checks no longer pass without proof** (#1409):
+  - `DEFENDER-PRIORITY-001` and `-002` need a preset security policy that is turned on, and say who it covers.
+  - `DEFENDER-VULNSCAN-001` passes only when Defender Vulnerability Management returned device results.
+  - `EXO-LOCKBOX-001` reads the license from the service plan, so it finds Customer Lockbox in every product that includes it.
+- **An Intune policy for a platform nobody uses is not a failure** (#1469). A missing Windows, iOS or Android policy failed although no such device was enrolled. These checks are now Not applicable and say so. When the device list can't be read, they fail as before.
+- **Owner checks of large SharePoint sites are no longer skipped** (#1403). In an automatic review, reading the files of a batch could use up its whole time, and the owner and group checks after it stopped at once. They now have a budget of their own. A manual selection keeps one limit for everything.
+- **More app permissions are recognized as dangerous** (#1411). Apps that can read or change every mailbox through `MailboxItem.*`, every Teams chat, channel, meeting transcript, OneNote notebook or Copilot conversation now show it in the report, and `ENTRA-ENTAPP-008` and `ENTRA-ENTAPP-011` count them.
+- **An app's admin role no longer hides that it could take over the tenant** (#1410). The row names both.
+- **Personal mail services are the same everywhere** (#1412). **Outside access** and the forwarding checks used two lists. They now share one.
+- **SharePoint permission changes count only changes** (#1416). The link in the report counted every compared path, also the ones that stayed the same.
+- **Shortened name lists don't show up as changes after the update** (#1474). Since v3.4.0 some checks sort their names before they show the first few, so the first comparison with an older run listed other names for the same accounts.
+- **The compliance workbook counts its pass rates one way** (#1414). The **Grouped by Profile** and **Combined** rows also divided by checks without a verdict, such as Review, so they showed a lower rate than the row above them.
+- **`-Comprehensive -FailOn` works without the ActiveDirectory module** (#1472). The run turned on the on-premises checks, could not load the module and always ended with exit code 1. It now leaves that section out and says how to add it.
+
 ## [3.4.0] - 2026-12-28
 
 Many checks read their settings more accurately, so expect different findings than in earlier reports for the same tenant. **Changes** marks the ones that come from the update. Before you update a pipeline, read the entries on `-FailOn` (#1428), severity ratings (#1455) and module installs (#1435) below.

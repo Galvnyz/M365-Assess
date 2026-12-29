@@ -32,6 +32,7 @@ param(
     [string]$OutputPath
 )
 . (Join-Path -Path $PSScriptRoot -ChildPath '../Common/Invoke-SafeGraphRequest.ps1')
+. (Join-Path -Path $PSScriptRoot -ChildPath '../Common/EnrolledPlatform.ps1')
 
 
 $ErrorActionPreference = 'Stop'
@@ -43,7 +44,7 @@ $ctx = Initialize-SecurityConfig
 $settings = $ctx.Settings
 
 
-$remediationText = 'Intune admin center > Devices > Compliance > Create/edit iOS and Android compliance policies > Require device encryption.'
+$remediationText = 'Intune admin center > Devices > Manage devices > Compliance > Create/edit iOS and Android compliance policies > Require device encryption.'
 
 # ------------------------------------------------------------------
 # 1. Emit one row per iOS and Android compliance policy
@@ -110,6 +111,7 @@ try {
             CheckId          = 'INTUNE-MOBILEENCRYPT-001'
             Remediation      = $remediationText
         }
+        $settingParams = Resolve-MissingPolicyResult -Setting $settingParams -Platform iOS
         Add-Setting @settingParams
     }
     if ($androidCount -eq 0) {
@@ -122,6 +124,7 @@ try {
             CheckId          = 'INTUNE-MOBILEENCRYPT-001'
             Remediation      = $remediationText
         }
+        $settingParams = Resolve-MissingPolicyResult -Setting $settingParams -Platform Android
         Add-Setting @settingParams
     }
 }

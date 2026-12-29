@@ -140,7 +140,7 @@ try {
         RecommendedValue   = 'Every managed Windows device runs a release that still gets security updates'
         Status             = $(if ($rows.Count -eq 0) { 'NotApplicable' } elseif ($ended.Count) { 'Fail' } elseif ($soon.Count -or $needEdition.Count -or $unknown.Count) { 'Warning' } else { 'Pass' })
         CheckId            = 'INTUNE-OSBUILD-001'
-        Remediation        = 'Intune admin center > Devices > Windows > Feature updates > Create profile: choose a supported release and assign it to the listed devices. Replace devices that cannot run Windows 11. Retire records of devices that no longer sync.'
+        Remediation        = 'Intune admin center > Devices > By platform > Windows > Manage updates > Windows updates > Feature updates > Create profile: choose a supported release and assign it to the listed devices. Replace devices that cannot run Windows 11. Retire records of devices that no longer sync.'
         Evidence           = [PSCustomObject]@{ Devices = @($ended) + @($soon) + @($needEdition) + @($unknown); Checked = $rows.Count; Reviewed = $servicing.reviewed }
         EvidenceSource     = '/beta/deviceManagement/managedDevices'
         CollectionMethod   = 'Direct'

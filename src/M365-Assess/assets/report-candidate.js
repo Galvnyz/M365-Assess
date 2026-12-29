@@ -1,3 +1,7 @@
+const consumerMail = {
+  "families": ["yahoo", "hotmail", "outlook", "live", "msn", "gmail", "googlemail", "ymail", "icloud", "aol", "proton", "protonmail", "gmx"],
+  "domains": ["126.com", "163.com", "aim.com", "alice.it", "aol.com", "att.net", "bell.net", "bellsouth.net", "bigpond.com", "bigpond.net.au", "bk.ru", "bluewin.ch", "blueyonder.co.uk", "bol.com.br", "btinternet.com", "btopenworld.com", "centurylink.net", "charter.net", "comcast.net", "cox.net", "daum.net", "earthlink.net", "email.com", "fastmail.com", "fastmail.fm", "foxmail.com", "free.fr", "freenet.de", "frontier.com", "frontiernet.net", "gmail.com", "gmx.at", "gmx.ch", "gmx.co.uk", "gmx.com", "gmx.de", "gmx.fr", "gmx.net", "gmx.us", "googlemail.com", "hanmail.net", "hey.com", "home.nl", "hushmail.com", "icloud.com", "ig.com.br", "iinet.net.au", "inbox.ru", "interia.pl", "juno.com", "kpnmail.nl", "laposte.net", "libero.it", "list.ru", "live.ca", "live.co.uk", "live.com", "live.com.au", "live.com.mx", "live.de", "live.fr", "live.it", "live.nl", "mac.com", "mail.com", "mail.ru", "mailbox.org", "me.com", "msn.com", "naver.com", "netzero.net", "ntlworld.com", "o2.pl", "onet.pl", "optonline.net", "optusnet.com.au", "orange.fr", "outlook.com", "outlook.com.au", "outlook.com.br", "outlook.de", "outlook.es", "outlook.fr", "outlook.ie", "outlook.it", "outlook.jp", "planet.nl", "pm.me", "posteo.de", "proton.me", "protonmail.ch", "protonmail.com", "q.com", "qq.com", "rambler.ru", "rediffmail.com", "roadrunner.com", "rocketmail.com", "rogers.com", "rr.com", "sbcglobal.net", "seznam.cz", "sfr.fr", "shaw.ca", "sina.com", "sky.com", "skynet.be", "sohu.com", "spectrum.net", "sympatico.ca", "t-online.de", "talktalk.net", "telefonica.net", "telenet.be", "telus.net", "terra.com.br", "terra.es", "tin.it", "tiscali.it", "tuta.com", "tuta.io", "tutamail.com", "tutanota.com", "tutanota.de", "ukr.net", "uol.com.br", "usa.com", "verizon.net", "videotron.ca", "virgilio.it", "virginmedia.com", "wanadoo.fr", "web.de", "windstream.net", "wp.pl", "xfinity.com", "xtra.co.nz", "ya.ru", "yandex.com", "yandex.ru", "yeah.net", "ymail.com", "ziggo.nl", "zohomail.com"]
+};
 // The candidate reads a snapshot. Collected values, current decisions and local
 // visibility/lane choices are distinct, even when a working copy is reopened.
 const ReportModel = (() => {
@@ -12359,7 +12363,7 @@ const ReportExposures = (() => {
     };
   }
 
-  // Outside apps with standing access to every mailbox or file that are in use.
+  // Outside apps with standing access to everyone's mail, chats or files that are in use.
   function readerApps(f) {
     const found = f.check('ENTRA-ENTAPP-011');
     const saved = json(found?.evidence?.raw);
@@ -12372,8 +12376,8 @@ const ReportExposures = (() => {
       area: 'apps',
       level: 'medium',
       count: active.length,
-      sentence: plural(active.length, 'outside app') + ' that can read all mail or files signed in during the last ' + days + ' days.',
-      chain: [fact(plural(list.length, 'app') + ' from other organizations ' + (list.length === 1 ? 'has' : 'have') + ' permission to read every mailbox, file or site.', found), fact(active.length + ' of them ' + (active.length === 1 ? 'has' : 'have') + ' signed in during the last ' + days + ' days.', found)],
+      sentence: plural(active.length, 'outside app') + ' that can read everyone’s mail, chats or files signed in during the last ' + days + ' days.',
+      chain: [fact(plural(list.length, 'app') + ' from other organizations ' + (list.length === 1 ? 'has' : 'have') + ' permission to read everyone’s mail, chats or files.', found), fact(active.length + ' of them ' + (active.length === 1 ? 'has' : 'have') + ' signed in during the last ' + days + ' days.', found)],
       whoLabel: 'Apps',
       clear: '',
       who: active.map(([a]) => entry(a.Name || a.AppId, [...ReportPermissions.list(a.Permissions).map(p => 'Can ' + (p.effect ? ReportPermissions.say(p) : 'use ' + p.name)), 'Last sign-in ' + on(a.LastSignIn)], 'outside', null)),
@@ -14977,14 +14981,17 @@ const ReportOutside = (() => {
   const lower = v => ReportAssessment.text(v).trim().toLowerCase();
   const split = v => ReportAssessment.text(v).split(/[;,]/).map(s => s.trim()).filter(Boolean);
   const plural = (n, word) => n.toLocaleString() + ' ' + word + (n === 1 ? '' : 's');
-  // Unrelated people share these domains, so each one is grouped and named as personal mail.
-  const consumer = /^(gmail|googlemail|outlook|hotmail|live|msn|yahoo|ymail|icloud|me|mac|aol|proton|protonmail|gmx)\.(com|me|net|de|[a-z]{2,3}(\.[a-z]{2})?)$/;
+  // Unrelated people share these domains, so each one is grouped and named as personal mail. The build adds
+  // the list from controls/consumer-mail-domains.json, which the forwarding checks use too (#1412).
+  const services = new Set(consumerMail.domains),
+    family = new RegExp('^(' + consumerMail.families.join('|') + ')\\.[a-z]{2,3}(\\.[a-z]{2})?$');
+  const consumer = d => services.has(d) || family.test(d);
   // Entra's name for a tenant that nobody named.
   const unnamed = /^default directory$/i;
   // The owner tenant of every app that someone registered with a personal Microsoft account. Its apps have nothing else in common.
   const personalApps = '9188040d-6c67-4c5b-b112-36a304b66dad';
   // The first level names what the party holds today. A way to get there has its own label, see build.
-  const levels = ['Administers the tenant', 'Reaches mail or files', 'Limited access', 'Contact only'];
+  const levels = ['Administers the tenant', 'Reaches mail, chats or files', 'Limited access', 'Contact only'];
   const removal = {
     'Guest account': 'Delete the guest account, or block sign-in first if you are not sure.',
     'Account': 'Confirm who uses this account, then disable it and remove its roles.',
@@ -15256,7 +15263,7 @@ const ReportOutside = (() => {
       // A publisher often lists many domains. The one that carries its name says most, and vendor.com says more than vendor.de.
       const own = d => carries(d, [label, ...home].filter(Boolean));
       const main = domains.sort((a, b) => uses(b) - uses(a) || prefix(a) - prefix(b) || home.has(b) - home.has(a) || own(b) - own(a) || country(a) - country(b) || a.length - b.length || (a < b ? -1 : 1))[0];
-      const personal = !!main && consumer.test(main);
+      const personal = !!main && consumer(main);
       return {
         keys,
         personal,
@@ -15618,7 +15625,7 @@ function OutsideAccess({
     hidden: true
   }], [markOf, overrides, from, to]);
   const facets = useMemo(() => columns.filter(c => ['$level', '$mark'].includes(c.key)), [columns]);
-  const signals = useMemo(() => [['admin', 'Administers or could take over', r => r.$level === 0, 'critical'], ['data', 'Reaches mail or files', r => r.$level === 1, 'high'], ['quiet', 'Not used in 90 days', r => r.$quiet, 'medium'], ['former', 'Marked Former', r => markOf(r).mark === 'Former', 'medium'], ['open', 'Not reviewed', r => !markOf(r).mark]], [markOf]);
+  const signals = useMemo(() => [['admin', 'Administers or could take over', r => r.$level === 0, 'critical'], ['data', 'Reaches mail, chats or files', r => r.$level === 1, 'high'], ['quiet', 'Not used in 90 days', r => r.$quiet, 'medium'], ['former', 'Marked Former', r => markOf(r).mark === 'Former', 'medium'], ['open', 'Not reviewed', r => !markOf(r).mark]], [markOf]);
   const missing = [['27-User-Inventory.csv', 'guests', 'User Inventory'], ['06b-Enterprise-Apps.csv', 'enterprise apps', 'Enterprise Apps'], ['04-Admin-Roles.csv', 'partner roles', 'Admin Roles'], ['11d-Outside-Activity.csv', 'mail and file activity', 'Outside Activity'], ['10-Mail-Flow.csv', 'mail connectors', 'Mail Flow']].filter(([file,, collector]) => !ReportInventory.records(model, ReportInventory.source(model, file)).rows && !ReportReach.empty(model, collector)).map(([, label]) => label);
   const table = {
     id: set.id,
@@ -15685,7 +15692,7 @@ const ReportPermissions = (() => {
     },
     data: {
       level: 'high',
-      label: 'Can change anyone’s mailbox or files'
+      label: 'Can change anyone’s mail, chats or files'
     },
     send: {
       level: 'high',
@@ -15693,7 +15700,7 @@ const ReportPermissions = (() => {
     },
     read: {
       level: 'medium',
-      label: 'Can read anyone’s mail or files'
+      label: 'Can read anyone’s mail, chats or files'
     },
     write: {
       level: 'low',
@@ -15749,16 +15756,28 @@ const ReportPermissions = (() => {
   add('lockout', 'mark every account as compromised, which can block sign-in', 'SecurityIdentitiesActions.ReadWrite.All');
   add('data', 'open and change every mailbox', 'full_access_as_app');
   add('data', 'read, change and delete mail in every mailbox', 'Mail.ReadWrite Mail-Advanced.ReadWrite.All');
+  add('data', 'read, change and delete everything in every mailbox', 'MailboxItem.ReadWrite.All');
+  add('data', 'export everything from every mailbox and import items into it', 'MailboxItem.ImportExport.All');
   add('data', 'control every SharePoint site and its files', 'Sites.FullControl.All');
   add('data', 'read, change and delete every file', 'Files.ReadWrite.All');
   add('data', 'read and change everything in every SharePoint site', 'Sites.ReadWrite.All Sites.Manage.All');
+  add('data', 'read and change every Teams chat', 'Chat.ReadWrite.All');
+  add('data', 'read and change every OneNote notebook', 'Notes.ReadWrite.All');
   add('data', 'change the settings and mail rules of every mailbox', 'MailboxSettings.ReadWrite');
   add('data', 'read and change every calendar', 'Calendars.ReadWrite');
   add('data', 'read and change the contacts in every mailbox', 'Contacts.ReadWrite');
   add('send', 'send mail as anyone', 'Mail.Send');
   add('read', 'read mail in every mailbox', 'Mail.Read');
+  add('read', 'read everything in every mailbox', 'MailboxItem.Read.All');
+  add('read', 'export everything from every mailbox', 'MailboxItem.Export.All');
   add('read', 'read every file', 'Files.Read.All');
   add('read', 'read everything in every SharePoint site', 'Sites.Read.All');
+  add('read', 'read every Teams chat', 'Chat.Read.All ChatMessage.Read.All');
+  add('read', 'read the messages in every Teams channel', 'ChannelMessage.Read.All');
+  add('read', 'read the transcripts of every Teams meeting', 'OnlineMeetingTranscript.Read.All');
+  add('read', 'open the recordings of every Teams meeting', 'OnlineMeetingRecording.Read.All');
+  add('read', 'read what everyone asked Microsoft 365 Copilot, with the answers', 'AiEnterpriseInteraction.Read.All');
+  add('read', 'read every OneNote notebook', 'Notes.Read.All');
   const text = v => String(v ?? '').trim();
   const split = v => text(v).split(';').map(text).filter(Boolean);
   const plural = (n, one, many = one + 's') => n.toLocaleString() + ' ' + (n === 1 ? one : many);
@@ -15809,7 +15828,9 @@ const ReportPermissions = (() => {
     }[text(row.PermissionTier).toLowerCase()];
     const kind = admin.length ? 'role' : top?.kind || tier;
     const same = items.filter(p => p.kind === kind).length - 1;
-    const why = !kind ? '' : kind === 'role' ? 'holds ' + joined(admin) : top?.effect ? 'can ' + say(top) + (same ? ', and has ' + plural(same, 'more permission') + ' like it' : '') : kind === 'takeover' ? 'has an app permission that is a known way to take over a tenant' : kind === 'data' ? 'has an app permission that reaches everyone’s mailbox or files' : roles.length ? 'holds only ' + joined(roles) : kind === 'user' ? 'acts only for people who signed in to it, within their own rights' : kind === 'none' ? 'has no permissions' : 'has no permission that reaches everyone’s mailbox or files';
+    // A role is held today, and a permission may lead further than the role does, so both are said (#1410).
+    const further = kind === 'role' && ['takeover', 'lockout'].includes(top?.kind) ? top : null;
+    const why = !kind ? '' : kind === 'role' ? 'holds ' + joined(admin) + (further ? ', and can ' + say(further) : '') : top?.effect ? 'can ' + say(top) + (same ? ', and has ' + plural(same, 'more permission') + ' like it' : '') : kind === 'takeover' ? 'has an app permission that is a known way to take over a tenant' : kind === 'data' ? 'has an app permission that reaches everyone’s mail, chats or files' : roles.length ? 'holds only ' + joined(roles) : kind === 'user' ? 'acts only for people who signed in to it, within their own rights' : kind === 'none' ? 'has no permissions' : 'has no permission that this report knows as dangerous';
     const result = {
       kind: kind || '',
       ...(kinds[kind] || {
@@ -17635,6 +17656,14 @@ function SpoSite({
     model: props.model
   }), /*#__PURE__*/React.createElement("p", null, SpoSharing.limits), /*#__PURE__*/React.createElement("p", null, SpoSharing.guidance), /*#__PURE__*/React.createElement("p", null, "Restricted Content Discovery and Restricted SharePoint Search limit discovery while permissions remain in place. Restricted Access Control also requires eligibility in the allowed groups. Verify memberships, channel sites, DLP scope and exceptions independently.")));
 }
+
+// The comparison also records every path that stayed the same and every one it could not compare. Only
+// a new, wider, narrower or removed path is a change (#1416). Null when the rows are not in the report.
+function spoChanged(model, source) {
+  const rows = source && ReportAssessment.tableFor(model, source).rows,
+    at = source?.headers?.indexOf('Status');
+  return rows && at >= 0 ? rows.filter(cells => ['New', 'Expanded', 'Narrowed', 'Removed'].includes(cells[at])).length : null;
+}
 function SpoEntry({
   model,
   navigate,
@@ -17648,12 +17677,14 @@ function SpoEntry({
   const source = spo.find(({
     src
   }) => src.fileName === SharePointReview.names[view === 'changes' ? 2 : 0])?.src;
+  const n = view === 'changes' ? spoChanged(model, source) : source?.rowCount;
+  const count = view !== 'changes' ? n > 0 && n.toLocaleString() + ' inventory records' : n == null ? '' : n ? n.toLocaleString() + (n === 1 ? ' change' : ' changes') : 'no permission changes found';
   return /*#__PURE__*/React.createElement("button", {
     className: "shell-link",
     onClick: () => navigate('sharepoint', {
       spoView: view
     })
-  }, view === 'changes' ? 'Review SharePoint permission changes' : 'Review SharePoint sites', source?.rowCount > 0 ? ' · ' + source.rowCount + ' ' + (view === 'changes' ? 'change' : 'inventory') + ' records' : '', " →");
+  }, view === 'changes' ? 'Review SharePoint permission changes' : 'Review SharePoint sites', count ? ' · ' + count : '', " →");
 }
 // Microsoft hides these names by default. Only the inventory listed by an
 // application is certain: a delegated account can also lack the reporting role.

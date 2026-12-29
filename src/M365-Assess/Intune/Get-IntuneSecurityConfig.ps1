@@ -30,6 +30,7 @@ param(
     [string]$OutputPath
 )
 . (Join-Path -Path $PSScriptRoot -ChildPath '../Common/Invoke-SafeGraphRequest.ps1')
+. (Join-Path -Path $PSScriptRoot -ChildPath '../Common/EnrolledPlatform.ps1')
 
 
 # Stop on errors: API failures should halt this collector rather than produce partial results.
@@ -69,7 +70,7 @@ try {
             Status             = if ($markedNotCompliant) { 'Pass' } else { 'Fail' }
             RequiredValue      = @{ 'secureByDefault' = $secureByDefault }
             CheckId            = 'INTUNE-COMPLIANCE-001'
-            Remediation        = 'Intune admin center > Devices > Compliance > Compliance policy settings > Mark devices with no compliance policy assigned as > Not compliant.'
+            Remediation        = 'Intune admin center > Devices > Manage devices > Compliance > Compliance policy settings > Mark devices with no compliance policy assigned as > Not compliant.'
             # D1 #785 -- structured evidence
             ObservedValue      = "secureByDefault=$markedNotCompliant"
             ExpectedValue      = 'secureByDefault=True'
@@ -145,7 +146,7 @@ try {
             RecommendedValue = 'Block personal device enrollment'
             Status           = if ($personalBlocked) { 'Pass' } else { 'Fail' }
             CheckId          = 'INTUNE-ENROLL-001'
-            Remediation      = 'Intune admin center > Devices > Enrollment > Device platform restrictions > Edit default policy > Block personally owned devices for each platform.'
+            Remediation      = 'Intune admin center > Devices > Device onboarding > Enrollment > Device platform restrictions > Edit default policy > Block personally owned devices for each platform.'
         }
         Add-Setting @settingParams
     }
@@ -157,7 +158,7 @@ try {
             RecommendedValue = 'Block personal device enrollment'
             Status           = 'Fail'
             CheckId          = 'INTUNE-ENROLL-001'
-            Remediation      = 'Configure device enrollment restrictions. Intune admin center > Devices > Enrollment > Device platform restrictions > Create platform restriction.'
+            Remediation      = 'Configure device enrollment restrictions. Intune admin center > Devices > Device onboarding > Enrollment > Device platform restrictions > Create platform restriction.'
         }
         Add-Setting @settingParams
     }
@@ -255,6 +256,7 @@ $settingParams = @{
     CheckId          = 'INTUNE-ENCRYPTION-001'
     Remediation      = 'Intune admin center > Endpoint security > Disk encryption > Create policy (Windows, BitLocker): encrypt devices, require TPM startup and back up recovery keys to Entra ID; assign it to all managed Windows devices. Add "Require BitLocker" to the Windows compliance policy so unencrypted devices are non-compliant.'
 }
+$settingParams = Resolve-MissingPolicyResult -Setting $settingParams -Platform Windows
 Add-Setting @settingParams
 
 # INTUNE-UPDATE-001 -- Windows Update for Business ring assigned, quality updates within 7 days
@@ -274,8 +276,9 @@ $settingParams = @{
     RecommendedValue = 'An assigned update ring defers quality updates by 7 days or less and is not paused'
     Status           = if ($timelyRings.Count -gt 0) { 'Pass' } elseif ($assignedRings.Count -gt 0) { 'Warning' } else { 'Fail' }
     CheckId          = 'INTUNE-UPDATE-001'
-    Remediation      = 'Intune admin center > Devices > Windows > Update rings for Windows 10 and later > Create profile: quality update deferral 0-7 days, feature update deferral 30-60 days, restart notifications on; assign it to all managed Windows devices.'
+    Remediation      = 'Intune admin center > Devices > By platform > Windows > Manage updates > Windows updates > Update rings > Create profile: quality update deferral 0-7 days, feature update deferral 30-60 days, restart notifications on; assign it to all managed Windows devices.'
 }
+$settingParams = Resolve-MissingPolicyResult -Setting $settingParams -Platform Windows
 Add-Setting @settingParams
 
 # INTUNE-MOBILECODE-001 -- "Turn on Script Execution" in an assigned settings catalog policy.
@@ -324,8 +327,9 @@ $settingParams = @{
     RecommendedValue = 'Turn on Script Execution set to AllSigned or RemoteSigned (or scripts disabled) in an assigned policy'
     Status           = if ($unrestricted.Count -gt 0) { 'Fail' } elseif ($restrictive.Count -gt 0) { 'Pass' } elseif ($executionPolicies.Count -gt 0) { 'Warning' } else { 'Fail' }
     CheckId          = 'INTUNE-MOBILECODE-001'
-    Remediation      = 'Intune admin center > Devices > Configuration > Create policy > Windows, Settings catalog > Administrative Templates > Windows Components > Windows PowerShell > Turn on Script Execution: Enabled, Execution Policy: Allow only signed scripts (AllSigned) or Allow local scripts and remote signed scripts (RemoteSigned); assign it to all managed Windows devices.'
+    Remediation      = 'Intune admin center > Devices > Manage devices > Configuration > Create policy > Windows, Settings catalog > Administrative Templates > Windows Components > Windows PowerShell > Turn on Script Execution: Enabled, Execution Policy: Allow only signed scripts (AllSigned) or Allow local scripts and remote signed scripts (RemoteSigned); assign it to all managed Windows devices.'
 }
+$settingParams = Resolve-MissingPolicyResult -Setting $settingParams -Platform Windows
 Add-Setting @settingParams
 
 # ------------------------------------------------------------------

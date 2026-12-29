@@ -541,7 +541,7 @@ Describe 'Get-EntAppSecurityConfig - ENTRA-ENTAPP-005 excludes the assessment ap
     }
 }
 
-Describe 'Get-EntAppSecurityConfig - outside apps that can read all mail or files' {
+Describe 'Get-EntAppSecurityConfig - outside apps that can read everyone''s mail, chats or files' {
     BeforeAll {
         function global:Update-CheckProgress { param($CheckId, $Setting, $Status) }
         function Get-MgContext { return @{ TenantId = 'test-tenant-id' } }
@@ -558,6 +558,8 @@ Describe 'Get-EntAppSecurityConfig - outside apps that can read all mail or file
                             @{ id = 'role-mail'; value = 'Mail.Read' }
                             @{ id = 'role-files'; value = 'Files.Read.All' }
                             @{ id = 'role-basic'; value = 'Mail.ReadBasic.All' }
+                            @{ id = 'role-items'; value = 'MailboxItem.Export.All' }
+                            @{ id = 'role-chats'; value = 'Chat.ReadWrite.All' }
                         )
                         oauth2PermissionScopes = @()
                     }) }
@@ -567,6 +569,8 @@ Describe 'Get-EntAppSecurityConfig - outside apps that can read all mail or file
                         @{ principalId = 'sp-backup'; appRoleId = 'role-mail'; resourceId = 'graph-sp-id' }
                         @{ principalId = 'sp-backup'; appRoleId = 'role-files'; resourceId = 'graph-sp-id' }
                         @{ principalId = 'sp-basic'; appRoleId = 'role-basic'; resourceId = 'graph-sp-id' }
+                        @{ principalId = 'sp-archive'; appRoleId = 'role-items'; resourceId = 'graph-sp-id' }
+                        @{ principalId = 'sp-archive'; appRoleId = 'role-chats'; resourceId = 'graph-sp-id' }
                         @{ principalId = 'sp-own'; appRoleId = 'role-mail'; resourceId = 'graph-sp-id' }
                     ) }
                 }
@@ -577,6 +581,7 @@ Describe 'Get-EntAppSecurityConfig - outside apps that can read all mail or file
                     return @{ value = @(
                         @{ id = 'sp-backup'; appId = 'backup-app'; displayName = 'Backup Vendor'; appOwnerOrganizationId = 'vendor-tenant'; servicePrincipalType = 'Application'; accountEnabled = $true; keyCredentials = @(); passwordCredentials = @() }
                         @{ id = 'sp-basic'; appId = 'basic-app'; displayName = 'Signature Vendor'; appOwnerOrganizationId = 'vendor-tenant'; servicePrincipalType = 'Application'; accountEnabled = $true; keyCredentials = @(); passwordCredentials = @() }
+                        @{ id = 'sp-archive'; appId = 'archive-app'; displayName = 'Archive Vendor'; appOwnerOrganizationId = 'vendor-tenant'; servicePrincipalType = 'Application'; accountEnabled = $true; keyCredentials = @(); passwordCredentials = @() }
                         @{ id = 'sp-own'; appId = 'own-app'; displayName = 'Own App'; appOwnerOrganizationId = 'tenant-id-001'; servicePrincipalType = 'Application'; accountEnabled = $true; keyCredentials = @(); passwordCredentials = @() }
                     ) }
                 }
@@ -610,16 +615,22 @@ Describe 'Get-EntAppSecurityConfig - outside apps that can read all mail or file
         $script:delegated.CurrentValue | Should -Match 'Signature Vendor: Mail\.ReadWrite \(consented for everyone, 1 user consented\)'
     }
 
-    It 'should list only the outside app that can read everything, with its last sign-in' {
+    It 'should list only the outside apps that can read everything, with their last sign-in' {
         $readers = ($script:evidence | ConvertFrom-Json -DateKind String).DataReaders
-        @($readers).Count | Should -Be 1
+        @($readers.Name) | Should -Be @('Backup Vendor', 'Archive Vendor')
         $readers[0].Name | Should -Be 'Backup Vendor'
         $readers[0].Permissions | Should -Be @('Files.Read.All', 'Mail.Read')
         $readers[0].LastSignIn | Should -Be '2026-12-20T08:00:00Z'
         $readers[0].IsAssessmentApp | Should -BeFalse
     }
 
-    It 'should keep a single app as a list, which the report expects' {
+    It 'should know the mailbox item and chat permissions (#1411)' {
+        $saved = $script:evidence | ConvertFrom-Json -DateKind String
+        $saved.DataReaders[1].Permissions | Should -Be @('Chat.ReadWrite.All', 'MailboxItem.Export.All')
+        $saved.Findings | Should -Be @('Archive Vendor: Chat.ReadWrite.All') -Because 'an export only reads'
+    }
+
+    It 'should keep the apps as a list, which the report expects' {
         $script:evidence | Should -Match '"DataReaders":\[\{'
     }
 

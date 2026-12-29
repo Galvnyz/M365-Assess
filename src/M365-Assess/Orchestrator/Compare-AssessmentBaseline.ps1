@@ -4,7 +4,7 @@ function Get-ComparisonRule {
         Reads controls/comparison-rules.json: which checks changed in which version,
         which search a log, and which text to leave out of the comparison.
     .OUTPUTS
-        Hashtable with ChangedChecks, LogWindowChecks and IgnoredText.
+        Hashtable with ChangedChecks, LogWindowChecks, IgnoredText and SortedLists.
     #>
     [CmdletBinding()]
     [OutputType([hashtable])]
@@ -12,27 +12,27 @@ function Get-ComparisonRule {
         [string]$Path = (Join-Path -Path $PSScriptRoot -ChildPath '../controls/comparison-rules.json')
     )
 
-    $rules = @{ ChangedChecks = @(); LogWindowChecks = @(); IgnoredText = @() }
+    $rules = @{ ChangedChecks = @(); LogWindowChecks = @(); IgnoredText = @(); SortedLists = @() }
     try {
         $data = Get-Content -LiteralPath $Path -Raw -ErrorAction Stop | ConvertFrom-Json
         $rules.ChangedChecks = @($data.changedChecks)
         $rules.LogWindowChecks = @($data.logWindowChecks.checkIds)
         $rules.IgnoredText = @($data.ignoredText.patterns)
+        $rules.SortedLists = @($data.sortedLists)
     }
     catch { Write-Warning "Drift: the comparison rules could not be read, so entries that come from a tool update are not marked: $_" }
     return $rules
 }
 
-function Get-ChangedCheck {
+function Select-UpdateRule {
     <#
     .SYNOPSIS
-        Lists the checks that work differently in the current version than in the
-        version that made the baseline, each with the version that changed it.
+        Returns the rules of the versions after the one that made the baseline, up to
+        the current one, oldest first.
     .DESCRIPTION
         Empty when both versions are the same, or when one of them is unknown.
     #>
     [CmdletBinding()]
-    [OutputType([hashtable])]
     param(
         [AllowEmptyCollection()]
         [object[]]$Rules = @(),
@@ -40,15 +40,10 @@ function Get-ChangedCheck {
         [string]$CurrentVersion
     )
 
-    $changed = @{}
     $before = $PreviousVersion -replace '^v|[-+].*$', '' -as [version]
     $now = $CurrentVersion -replace '^v|[-+].*$', '' -as [version]
-    if (-not $before -or -not $now) { return $changed }
-    foreach ($rule in @($Rules | Sort-Object { [version]$_.since })) {
-        if ([version]$rule.since -le $before -or [version]$rule.since -gt $now) { continue }
-        foreach ($id in $rule.checkIds) { $changed[$id] = $rule.since }
-    }
-    return $changed
+    if (-not $before -or -not $now) { return }
+    $Rules | Where-Object { $_ -and [version]$_.since -gt $before -and [version]$_.since -le $now } | Sort-Object { [version]$_.since }
 }
 
 function Get-OrderFreeText {
@@ -158,13 +153,20 @@ function Get-AssessmentDrift {
 
     $baseOf = { param($id) "$id" -replace '\.\d+$', '' }
     $rules = Get-ComparisonRule
-    $changedChecks = Get-ChangedCheck -Rules $rules.ChangedChecks -PreviousVersion $PreviousVersion -CurrentVersion $CurrentVersion
+    # The checks that work differently than in the version that made the baseline, each
+    # with the version that changed it.
+    $update = @{ PreviousVersion = $PreviousVersion; CurrentVersion = $CurrentVersion }
+    $changedChecks = @{}
+    foreach ($rule in @(Select-UpdateRule -Rules $rules.ChangedChecks @update)) {
+        foreach ($id in $rule.checkIds) { $changedChecks[$id] = $rule.since }
+    }
+    $ignoredText = @($rules.IgnoredText) + @((Select-UpdateRule -Rules $rules.SortedLists @update).patterns | Where-Object { $_ })
     # The value without the parts that move by themselves, such as '540 days ago'.
     $comparable = {
         param($row)
         $text = "$($row.CurrentValue)"
         $base = & $baseOf $row.CheckId
-        foreach ($rule in $rules.IgnoredText) {
+        foreach ($rule in $ignoredText) {
             if ($rule.checkId -in '*', $base) { $text = $text -replace $rule.pattern, '~' }
         }
         Get-OrderFreeText -Text $text

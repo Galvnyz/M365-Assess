@@ -337,6 +337,22 @@ foreach ($finding in $findings) {
 # Sort by CheckId
 $sortedFindings = $findings | Sort-Object -Property CheckId
 
+function Get-CompliancePassRate {
+    <#
+    .SYNOPSIS
+        Pass rate in percent, counted the same way on every sheet (#802, #1414).
+    .DESCRIPTION
+        Pass / (Pass + Fail + Warning), see CHECK-STATUS-MODEL.md. Review, Skipped,
+        Unknown, NotApplicable and NotLicensed are no verdict, so they don't count.
+    #>
+    [CmdletBinding()]
+    [OutputType([double])]
+    param([int]$Pass, [int]$Fail, [int]$Warning)
+    $verdicts = $Pass + $Fail + $Warning
+    if ($verdicts -eq 0) { return 0 }
+    [math]::Round(($Pass / $verdicts) * 100, 1)
+}
+
 # ------------------------------------------------------------------
 # Build summary data (one row per framework)
 # ------------------------------------------------------------------
@@ -364,11 +380,6 @@ foreach ($fwDef in $allFrameworks) {
     $fail   = @($mapped | Where-Object { $_.Status -eq 'Fail' }).Count
     $warn   = @($mapped | Where-Object { $_.Status -eq 'Warning' }).Count
     $review = @($mapped | Where-Object { $_.Status -eq 'Review' }).Count
-    # #802: strict denominator -- Pass / (Pass + Fail + Warning) per CHECK-STATUS-MODEL.md.
-    # Review / Skipped / Unknown / NotApplicable / NotLicensed are excluded.
-    $scoreDenom = $pass + $fail + $warn
-    $pct = if ($scoreDenom -gt 0) { [math]::Round(($pass / $scoreDenom) * 100, 1) } else { 0 }
-
     $summaryData.Add([PSCustomObject][ordered]@{
         Framework      = $colLabel
         'Total Mapped' = $totalMapped
@@ -376,7 +387,7 @@ foreach ($fwDef in $allFrameworks) {
         Fail           = $fail
         Warning        = $warn
         Review         = $review
-        'Pass Rate %'  = $pct
+        'Pass Rate %'  = Get-CompliancePassRate -Pass $pass -Fail $fail -Warning $warn
     })
 }
 
@@ -448,9 +459,6 @@ foreach ($summaryRow in $summaryData) {
         $emittedTiers = [System.Collections.Generic.HashSet[string]]::new()
         foreach ($group in $grpResult.Groups) {
             if ($group.IsGap) { continue }
-            # #802: strict denominator -- Pass / (Pass + Fail + Warning).
-            $subDenom = $group.Passed + $group.Failed + $group.Warning
-            $subRate = if ($subDenom -gt 0) { [math]::Round(($group.Passed / $subDenom) * 100, 1) } else { 0 }
             $summaryExpanded.Add([PSCustomObject][ordered]@{
                 Framework      = "    $($group.Key) — $($group.Label)"
                 'Total Mapped' = $group.Mapped
@@ -458,7 +466,7 @@ foreach ($summaryRow in $summaryData) {
                 Fail           = $group.Failed
                 Warning        = $group.Warning
                 Review         = $group.Review
-                'Pass Rate %'  = $subRate
+                'Pass Rate %'  = Get-CompliancePassRate -Pass $group.Passed -Fail $group.Failed -Warning $group.Warning
             })
             if ($group.Key -match '^(.+)-L\d+$') {
                 $tierKey = $Matches[1]
@@ -477,7 +485,6 @@ foreach ($summaryRow in $summaryData) {
                             $cFail     = @($tierFindings | Where-Object Status -eq 'Fail').Count
                             $cWarn     = @($tierFindings | Where-Object Status -eq 'Warning').Count
                             $cReview   = @($tierFindings | Where-Object Status -eq 'Review').Count
-                            $cRate     = [math]::Round(($cPass / $tierFindings.Count) * 100, 1)
                             $levelKeys = @($sortedTierLevels | ForEach-Object { ($_.Key -split '-')[-1] }) -join '+'
                             $summaryExpanded.Add([PSCustomObject][ordered]@{
                                 Framework      = "    $tierKey Combined ($levelKeys)"
@@ -486,7 +493,7 @@ foreach ($summaryRow in $summaryData) {
                                 Fail           = $cFail
                                 Warning        = $cWarn
                                 Review         = $cReview
-                                'Pass Rate %'  = $cRate
+                                'Pass Rate %'  = Get-CompliancePassRate -Pass $cPass -Fail $cFail -Warning $cWarn
                             })
                         }
                     }
@@ -498,9 +505,6 @@ foreach ($summaryRow in $summaryData) {
         # maturity-level: CMMC is already cumulative per level, emit groups as-is
         foreach ($group in $grpResult.Groups) {
             if ($group.IsGap) { continue }
-            # #802: strict denominator -- Pass / (Pass + Fail + Warning).
-            $subDenom = $group.Passed + $group.Failed + $group.Warning
-            $subRate = if ($subDenom -gt 0) { [math]::Round(($group.Passed / $subDenom) * 100, 1) } else { 0 }
             $summaryExpanded.Add([PSCustomObject][ordered]@{
                 Framework      = "    $($group.Key) — $($group.Label)"
                 'Total Mapped' = $group.Mapped
@@ -508,7 +512,7 @@ foreach ($summaryRow in $summaryData) {
                 Fail           = $group.Failed
                 Warning        = $group.Warning
                 Review         = $group.Review
-                'Pass Rate %'  = $subRate
+                'Pass Rate %'  = Get-CompliancePassRate -Pass $group.Passed -Fail $group.Failed -Warning $group.Warning
             })
         }
     }
@@ -613,7 +617,6 @@ if ($cisFw -and $null -ne $catalogFindings) {
         $sheet3EmittedTiers = [System.Collections.Generic.HashSet[string]]::new()
         foreach ($group in $groupedResult.Groups) {
             if ($group.IsGap) { continue }
-            $grpPassRate = if ($group.Mapped -gt 0) { [math]::Round(($group.Passed / $group.Mapped) * 100, 1) } else { 0 }
             $groupedRows.Add([PSCustomObject][ordered]@{
                 Profile      = $group.Key
                 Label        = $group.Label
@@ -623,7 +626,7 @@ if ($cisFw -and $null -ne $catalogFindings) {
                 Failed       = $group.Failed
                 Warning      = $group.Warning
                 Review       = $group.Review
-                'Pass Rate %' = $grpPassRate
+                'Pass Rate %' = Get-CompliancePassRate -Pass $group.Passed -Fail $group.Failed -Warning $group.Warning
             })
             if ($group.Key -match '^(.+)-L\d+$') {
                 $tierKey = $Matches[1]
@@ -641,7 +644,6 @@ if ($cisFw -and $null -ne $catalogFindings) {
                             $cFail     = @($tierFindings | Where-Object Status -eq 'Fail').Count
                             $cWarn     = @($tierFindings | Where-Object Status -eq 'Warning').Count
                             $cReview   = @($tierFindings | Where-Object Status -eq 'Review').Count
-                            $cRate     = [math]::Round(($cPass / $tierFindings.Count) * 100, 1)
                             $levelKeys = @($sortedTierLevels | ForEach-Object { ($_.Key -split '-')[-1] }) -join '+'
                             $combinedTotal = ($sortedTierLevels | Measure-Object { $_.Total } -Sum).Sum
                             $groupedRows.Add([PSCustomObject][ordered]@{
@@ -653,7 +655,7 @@ if ($cisFw -and $null -ne $catalogFindings) {
                                 Failed       = $cFail
                                 Warning      = $cWarn
                                 Review       = $cReview
-                                'Pass Rate %' = $cRate
+                                'Pass Rate %' = Get-CompliancePassRate -Pass $cPass -Fail $cFail -Warning $cWarn
                             })
                         }
                     }

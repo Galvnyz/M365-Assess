@@ -25,6 +25,21 @@
       "since": "3.4.0",
       "from": { "checkId": "EXO-FORWARD-001", "setting": "Auto-Forward to External (Default Domain)" },
       "to": { "checkId": "EXO-FORWARD-001", "setting": "Auto-Forward to External (Remote Domains)" }
+    },
+    {
+      "since": "3.5.0",
+      "from": { "checkId": "COMPLIANCE-ALERTPOLICY-001", "setting": "Alert Policies" },
+      "to": { "checkId": "COMPLIANCE-ALERTPOLICY-001", "setting": "Security Alert Policies Enabled" }
+    },
+    {
+      "since": "3.5.0",
+      "from": { "checkId": "COMPLIANCE-LABELS-001", "setting": "Sensitivity Labels Published" },
+      "to": { "checkId": "COMPLIANCE-LABELS-001", "setting": "Sensitivity Label Policies" }
+    },
+    {
+      "since": "3.5.0",
+      "from": { "checkId": "COMPLIANCE-LABELS-002", "setting": "Auto-Labeling Policies" },
+      "to": { "checkId": "COMPLIANCE-LABELS-002", "setting": "Auto-Sensitivity Labeling Policies" }
     }
   ]
 }

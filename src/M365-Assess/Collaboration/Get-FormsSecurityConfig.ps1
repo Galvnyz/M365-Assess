@@ -107,7 +107,7 @@ else {
                 Status           = if (-not $externalSend) { 'Pass' } else { 'Fail' }
                 RequiredValue    = @{ 'isExternalSendFormEnabled' = $externalSend }
                 CheckId          = 'FORMS-CONFIG-001'
-                Remediation      = 'Microsoft 365 admin center > Settings > Org settings > Microsoft Forms > Uncheck "People outside your organization can respond".'
+                Remediation      = 'Microsoft 365 admin center > Settings > Org settings > Services > Microsoft Forms > Uncheck "People outside your organization can respond".'
             }
             Add-Setting @settingParams
 
@@ -121,7 +121,7 @@ else {
                 Status           = if (-not $externalCollab) { 'Pass' } else { 'Fail' }
                 RequiredValue    = @{ 'isExternalShareCollaborationEnabled' = $externalCollab }
                 CheckId          = 'FORMS-CONFIG-002'
-                Remediation      = 'Microsoft 365 admin center > Settings > Org settings > Microsoft Forms > Uncheck "People outside your organization can share and collaborate on forms".'
+                Remediation      = 'Microsoft 365 admin center > Settings > Org settings > Services > Microsoft Forms > Uncheck "People outside your organization can share and collaborate on forms".'
             }
             Add-Setting @settingParams
 
@@ -135,7 +135,7 @@ else {
                 Status           = if (-not $externalResults) { 'Pass' } else { 'Fail' }
                 RequiredValue    = @{ 'isExternalShareResultEnabled' = $externalResults }
                 CheckId          = 'FORMS-CONFIG-003'
-                Remediation      = 'Microsoft 365 admin center > Settings > Org settings > Microsoft Forms > Uncheck "People outside your organization can see results summary and individual responses".'
+                Remediation      = 'Microsoft 365 admin center > Settings > Org settings > Services > Microsoft Forms > Uncheck "People outside your organization can see results summary and individual responses".'
             }
             Add-Setting @settingParams
 
@@ -151,7 +151,7 @@ else {
                 Status           = if ($phishingProtection) { 'Pass' } else { 'Fail' }
                 RequiredValue    = @{ 'isInOrgFormsPhishingScanEnabled' = $phishingProtection }
                 CheckId          = 'FORMS-CONFIG-004'
-                Remediation      = 'Microsoft 365 admin center > Settings > Org settings > Microsoft Forms > Enable "Internal phishing protection".'
+                Remediation      = 'Microsoft 365 admin center > Settings > Org settings > Services > Microsoft Forms > Enable "Internal phishing protection".'
             }
             Add-Setting @settingParams
 
@@ -164,7 +164,7 @@ else {
                 RecommendedValue = 'True'
                 Status           = if ($recordIdentity) { 'Pass' } else { 'Review' }
                 CheckId          = 'FORMS-CONFIG-005'
-                Remediation      = 'Microsoft 365 admin center > Settings > Org settings > Microsoft Forms > Enable "Record name by default when new forms are created".'
+                Remediation      = 'Microsoft 365 admin center > Settings > Org settings > Services > Microsoft Forms > Enable "Record name by default when new forms are created".'
             }
             Add-Setting @settingParams
 
@@ -178,7 +178,7 @@ else {
                 Status           = if (-not $bingSearch) { 'Pass' } else { 'Review' }
                 RequiredValue    = @{ 'isBingImageSearchEnabled' = $bingSearch }
                 CheckId          = 'FORMS-CONFIG-006'
-                Remediation      = 'Microsoft 365 admin center > Settings > Org settings > Microsoft Forms > Uncheck "Bing search and YouTube video".'
+                Remediation      = 'Microsoft 365 admin center > Settings > Org settings > Services > Microsoft Forms > Uncheck "Bing search and YouTube video".'
             }
             Add-Setting @settingParams
         }

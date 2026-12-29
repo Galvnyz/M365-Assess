@@ -33,6 +33,7 @@ param(
     [string]$OutputPath
 )
 . (Join-Path -Path $PSScriptRoot -ChildPath '../Common/Invoke-SafeGraphRequest.ps1')
+. (Join-Path -Path $PSScriptRoot -ChildPath '../Common/EnrolledPlatform.ps1')
 
 
 $ErrorActionPreference = 'Stop'
@@ -44,7 +45,7 @@ $ctx = Initialize-SecurityConfig
 $settings = $ctx.Settings
 
 
-$remediationText = 'Intune admin center > Devices > Configuration > Create profile > Windows 10 and later > Device restrictions > General > Removable storage: Block. Assign the profile to device or user groups.'
+$remediationText = 'Intune admin center > Devices > Manage devices > Configuration > Create profile > Windows 10 and later > Device restrictions > General > Removable storage: Block. Assign the profile to device or user groups.'
 
 # ------------------------------------------------------------------
 # 1. Emit one row per blocking profile, Pass/Fail based on assignments
@@ -78,6 +79,7 @@ try {
             CheckId          = 'INTUNE-REMOVABLEMEDIA-001'
             Remediation      = $remediationText
         }
+        $settingParams = Resolve-MissingPolicyResult -Setting $settingParams -Platform Windows
         Add-Setting @settingParams
     }
     else {

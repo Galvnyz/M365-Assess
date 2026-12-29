@@ -138,8 +138,10 @@
     Limit targeted reads to 500 items by default, per batch for automatic scans.
 .PARAMETER SharePointMaxRequests
     Limit targeted reads to 1000 requests by default, per batch for automatic scans.
+    In an automatic scan, the site settings and the owner checks of a batch each get their own.
 .PARAMETER SharePointMaxSeconds
     Allow 120 seconds for targeted reads by default, per batch for automatic scans.
+    In an automatic scan, the site settings and the owner checks of a batch each get their own.
 .PARAMETER ReportMode
     Full (default) embeds approved source records and available workbook and JSON
     exports in the offline HTML. Lightweight keeps those files separate. Both
@@ -940,10 +942,11 @@ if ($Comprehensive) {
     if ($QuickScan) { throw 'Choose -Comprehensive or -QuickScan. A quick scan leaves out checks that a comprehensive run collects.' }
     $sitePolicyModule = Get-Module -Name 'Microsoft.Online.SharePoint.PowerShell'
     $comprehensiveOptions = @{
-        BoundParameters     = $PSBoundParameters
-        Section             = $Section
-        ReportMode          = $ReportMode
-        SitePolicyAvailable = [bool]$sitePolicyModule
+        BoundParameters          = $PSBoundParameters
+        Section                  = $Section
+        ReportMode               = $ReportMode
+        SitePolicyAvailable      = [bool]$sitePolicyModule
+        ActiveDirectoryAvailable = [bool](Get-Module -Name 'ActiveDirectory' -ListAvailable)
     }
     $comprehensivePlan = Get-ComprehensiveOption @comprehensiveOptions
     foreach ($setting in $comprehensivePlan.Settings.GetEnumerator()) {
