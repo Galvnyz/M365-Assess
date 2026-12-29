@@ -93,6 +93,15 @@ Describe 'Resolve-MicrosoftAnswer' {
             (Get-Agreement -Row $risk, (Get-Row 'CA-MFA-ALL-001' 'Fail') -Item $item).Answer.agreement | Should -Be 'differs'
             (Get-Agreement -Row $risk -Item $item).Answer.agreement | Should -Be 'differs'
         }
+
+        It 'Explains full points for a sign-in risk policy that leaves out some accounts' {
+            $some = Get-Row 'CA-SIGNINRISK-001' 'Warning' -Current 'Yes (1 policy: Policy A). Covers 247 of 249 enabled member accounts. 2 administrator(s) not covered: Account A, Account B'
+            $answer = (Get-Agreement -Row $some -Item (Get-ScoreItem 'SigninRiskPolicy')).Answer
+            $answer.agreement | Should -Be 'known'
+            $answer.reason | Should -Match 'leaves out some accounts'
+            $none = Get-Row 'CA-SIGNINRISK-001' 'Fail' -Current 'No policy acts on this risk in every case'
+            (Get-Agreement -Row $none -Item (Get-ScoreItem 'SigninRiskPolicy')).Answer.agreement | Should -Be 'differs'
+        }
     }
 
     It 'Returns nothing without items, results or a map' {

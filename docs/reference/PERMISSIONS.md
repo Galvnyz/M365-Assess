@@ -38,7 +38,7 @@ API consent alone leaves directory and Exchange role assignments unfinished. Use
 | Security | Graph, ExchangeOnline, Purview | 5 | 5 | 2 | 2 |
 | SOC2 | Graph, Purview | 8 | 8 | 0 | 2 |
 | Tenant | Graph | 5 | 5 | 0 | 0 |
-| ValueOpportunity | Graph | 1 | 1 | 0 | 0 |
+| ValueOpportunity | Graph | 2 | 2 | 0 | 0 |
 
 ## Section detail
 
@@ -365,12 +365,14 @@ API consent alone leaves directory and Exchange role assignments unfinished. Use
 **Delegated Microsoft Graph scopes**
 
 - `Organization.Read.All`
+- `Reports.Read.All`
 
 **Microsoft Graph application permissions** (app-only auth)
 
 | Permission | Reason |
 |---|---|
 | `Organization.Read.All` | Tenant details, verified domains, hybrid config and license names |
+| `Reports.Read.All` | Microsoft 365 usage reports |
 
 ## Behavior when a permission is missing
 

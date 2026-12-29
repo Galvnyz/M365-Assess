@@ -171,6 +171,7 @@ function ConvertTo-RedactedReportData {
                     fixFirst    = $first
                     setupStep   = Select-ShippedValue -Value $row['setupStep'] -Shipped $Shipped
                 }
+                if ($row['otherFrameworksOnly']) { $copy['otherFrameworksOnly'] = $true }
                 foreach ($field in 'current', 'recommended', 'section', 'category', 'domain') {
                     $copy[$field] = if (& $isShipped $row[$field]) { $row[$field] } else { $script:redactionWithheld }
                 }
@@ -210,7 +211,8 @@ function ConvertTo-RedactedReportData {
     }
     $copy['findings'] = $results['findings']
     $copy['indicators'] = $results['indicators']
-    foreach ($field in 'domainStats', 'frameworks', 'headlineFrameworks', 'cmmcCoverage', 'cmmcHandoff') {
+    foreach ($field in 'domainStats', 'frameworks', 'headlineFrameworks', 'applicableFrameworks', 'cmmcCoverage', 'cmmcHandoff') {
+        if (-not $Data.Contains($field) -and $field -eq 'applicableFrameworks') { continue }
         $copy[$field] = Select-ShippedValue -Value $Data[$field] -Shipped $Shipped
     }
     $score = @($Data['score'])[0]
@@ -328,7 +330,7 @@ function Test-RedactedReport {
     $written = @($script:redactionWithheld, 'reasons withheld', $data['assessedAt'],
         $data['reportExtras']['run']['toolVersion'], $data['reportExtras']['run']['registryDataVersion'])
     $keys = 'schemaVersion', 'assessedAt', 'whiteLabel', 'redacted', 'collection', 'findings', 'indicators', 'domainStats', 'frameworks',
-        'headlineFrameworks', 'cmmcCoverage', 'cmmcHandoff', 'score', 'mfaStats', 'tenant', 'users', 'dns', 'ca', 'admin-roles',
+        'headlineFrameworks', 'applicableFrameworks', 'cmmcCoverage', 'cmmcHandoff', 'score', 'mfaStats', 'tenant', 'users', 'dns', 'ca', 'admin-roles',
         'licenses', 'summary', 'reportExtras', 'valueOpportunity'
     $extra = @($data.Keys | Where-Object { $_ -cnotin $keys })
     if ($extra) { return 'The copy has a field that is not on the list.' }

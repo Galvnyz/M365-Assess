@@ -470,7 +470,7 @@ function ConvertTo-RedactedReportHtml {
             # Recreate the page from recognized properties with a fresh shell.
             $allowed = @('schemaVersion','assessedAt','summary','collection','users','score','mfaStats','findings',
                 'indicators','domainStats','frameworks','licenses','mailboxSummary','mailflowStats','sharepointConfig',
-                'adHybrid','deviceStats','trendOptIn','trendData','cmmcHandoff','cmmcCoverage','permissions','headlineFrameworks','valueOpportunity','secureScoreItems')
+                'adHybrid','deviceStats','trendOptIn','trendData','cmmcHandoff','cmmcCoverage','permissions','headlineFrameworks','applicableFrameworks','valueOpportunity','secureScoreItems')
             foreach ($name in @(foreach ($entry in $data) { $entry.Key })) {
                 if ($name -cnotin $allowed) { $null = $data.Remove($name) }
             }

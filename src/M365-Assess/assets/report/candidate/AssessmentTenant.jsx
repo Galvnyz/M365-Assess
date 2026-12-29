@@ -15,7 +15,7 @@ function TenantInventory({title, rows, columns, note, cell, open}) {
     {!rows.length ? <p className="muted">No records provided for this inventory.</p> : <>
       <input type="search" value={query} placeholder={'Search ' + title.toLowerCase()} aria-label={'Search ' + title}
         onChange={e => {setPage(0); setQuery(e.target.value);}}/>
-      <p aria-live="polite">{results.length} matching records</p>
+      <p aria-live="polite">{results.length} matching {results.length === 1 ? 'record' : 'records'}</p>
       <TableWrap className="assess-table" tabIndex={0} role="region" aria-label={title}>
         <table>
           <thead><tr>{Object.entries(columns).map(([key,value]) => <th scope="col" key={key}>{value}</th>)}</tr></thead>

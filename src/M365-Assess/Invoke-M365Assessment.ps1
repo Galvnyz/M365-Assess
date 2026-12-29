@@ -269,6 +269,12 @@
     the list of valid ids. When omitted, the report defaults to the newest CIS
     Microsoft 365 benchmark present (cis-m365-v7, else cis-m365-v6). Viewers
     can still switch frameworks inside the report.
+.PARAMETER ApplicableFramework
+    Framework id(s) that apply to this organization, such as 'cis-m365-v7' and
+    'soc2'. Open checks that map only to other frameworks leave the Briefing and
+    the roadmap and get a list of their own. Critical checks and open Defender
+    alerts always stay, and the pass rates still count every check. Without it,
+    the report shows everything together. Uses the same ids as -HeadlineFramework.
 .PARAMETER Sequential
     Collect one item at a time. App registration runs (certificate thumbprint,
     certificate file or client secret) otherwise collect in parallel, using up to
@@ -552,6 +558,18 @@ param(
     })]
     [string[]]$HeadlineFramework,
 
+    # #1468 -- framework id(s) that apply. Other checks leave the Briefing and the roadmap.
+    [Parameter()]
+    [ArgumentCompleter({
+        param($commandName, $parameterName, $wordToComplete, $commandAst, $fakeBoundParameters)
+        $fwPath = Join-Path -Path (Split-Path -Parent $PSCommandPath) -ChildPath 'controls/frameworks'
+        if (Test-Path -Path $fwPath) {
+            (Get-ChildItem -Path $fwPath -Filter "$wordToComplete*.json").BaseName |
+                ForEach-Object { [System.Management.Automation.CompletionResult]::new($_, $_, 'ParameterValue', $_) }
+        }
+    })]
+    [string[]]$ApplicableFramework,
+
     [Parameter()]
     [string]$AssessmentDecisionsPath,
 
@@ -679,13 +697,16 @@ if ($BrandColor) {
     $BrandColor = Resolve-ReportBrandColor -Color $BrandColor -WhiteLabel:$WhiteLabel -ReportMode $ReportMode
 }
 
-# #963: fail fast on unknown -HeadlineFramework ids, before any connection work
-if ($HeadlineFramework) {
+# #963, #1468: fail fast on unknown framework ids, before any connection work
+if ($HeadlineFramework -or $ApplicableFramework) {
     . (Join-Path -Path $projectRoot -ChildPath 'Common/Import-FrameworkDefinitions.ps1')
-    $validHeadlineIds = @((Import-FrameworkDefinitions -FrameworksPath (Join-Path -Path $projectRoot -ChildPath 'controls/frameworks')).frameworkId)
-    $unknownHeadline = @($HeadlineFramework | Where-Object { $_ -notin $validHeadlineIds })
-    if ($unknownHeadline.Count -gt 0) {
-        throw "Unknown -HeadlineFramework id(s): $($unknownHeadline -join ', '). Valid ids: $($validHeadlineIds -join ', ')"
+    $validFrameworkIds = @((Import-FrameworkDefinitions -FrameworksPath (Join-Path -Path $projectRoot -ChildPath 'controls/frameworks')).frameworkId)
+    foreach ($entry in @(@('HeadlineFramework', $HeadlineFramework), @('ApplicableFramework', $ApplicableFramework))) {
+        # A parameter that was not given is $null here, and that is not an unknown id
+        $unknownIds = @($entry[1] | Where-Object { $_ -and $_ -notin $validFrameworkIds })
+        if ($unknownIds.Count -gt 0) {
+            throw "Unknown -$($entry[0]) id(s): $($unknownIds -join ', '). Valid ids: $($validFrameworkIds -join ', ')"
+        }
     }
 }
 
@@ -2493,6 +2514,7 @@ if (Test-Path -Path $reportScriptPath) {
         if ($QuickScan)         { $reportParams['QuickScan']         = $true }
         if ($IncludeTrend)      { $reportParams['IncludeTrend']      = $true }
         if ($HeadlineFramework) { $reportParams['HeadlineFramework'] = $HeadlineFramework }
+        if ($ApplicableFramework) { $reportParams['ApplicableFramework'] = $ApplicableFramework }
         $reportParams['DecisionWarningDays'] = $DecisionWarningDays
         if ($driftReport.Count -gt 0 -or $driftBaselineLabel) {
             if ($ReportMode -ne 'Legacy') { $reportParams['DriftContext'] = $comparisonOptions.ComparisonContext }

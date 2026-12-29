@@ -41,7 +41,8 @@ The report says on every page, on screen and on paper, that data was left out, a
 findings count as open because their accepted risk is not included. The Conditional Access,
 SharePoint, Inventory and Secure Score pages are not in the copy. The Changes page is there only to count what was added,
 changed or removed. The Value Opportunity page stays,
-with the result of each feature and the names of the Microsoft products that include it. Nothing can be recovered from
+with the result of each feature and the names of the Microsoft products that include it. Seats,
+renewal dates and active users are left out. Nothing can be recovered from
 it through search, print, copy or export, because the withheld data is not in the file.
 
 After writing the copy, the command reads it back and checks it separately: the page must

@@ -1,0 +1,42 @@
+{
+  "description": "Rules for the seats to review on the Value Opportunity page (#1396). Read by ValueOpportunity/Measure-LicenseSeat.ps1.",
+  "inactiveDays": 90,
+  "learnUrl": "https://learn.microsoft.com/en-us/entra/identity/monitoring-health/howto-manage-inactive-user-accounts",
+  "leftOut": {
+    "description": "Products without a price per seat: free, trial and self-service products, and capacity that belongs to the tenant. A match on the SkuPartNumber or on the product name is enough.",
+    "skuPatterns": ["(^|_)FREE($|_)", "VIRAL", "V?TRIAL", "EXPLORATORY", "(^|_)IW($|_)", "CAPACITY", "STORAGE"],
+    "namePatterns": ["\\bfree\\b", "\\bv?trial\\b", "\\bcapacity\\b", "\\bcredits?\\b", "\\bextra file storage\\b"],
+    "products": ["POWER_BI_STANDARD", "WINDOWS_STORE", "STREAM", "RIGHTSMANAGEMENT_ADHOC", "POWERAPPS_DEV", "PHONESYSTEM_VIRTUALUSER", "MCOPSTNC", "FORMS_PRO", "MICROSOFT_BUSINESS_CENTER"],
+    "largePool": { "description": "A pool this large with next to nothing assigned is a self-service product that the list does not know yet.", "seats": 10000, "assignedShare": 0.01 }
+  },
+  "ignoredPlans": {
+    "description": "Service plans that are retired, that come with every subscription or that give the user nothing. A missing one does not keep a product from being included in another.",
+    "plans": ["EXCHANGE_S_FOUNDATION", "EXCHANGE_FOUNDATION_GOV", "INTUNE_O365", "KAIZALA_O365_P1", "KAIZALA_O365_P2", "KAIZALA_O365_P3", "KAIZALA_STANDALONE", "MESH_IMMERSIVE_FOR_TEAMS", "MESH_AVATARS_FOR_TEAMS", "MESH_AVATARS_ADDITIONAL_FOR_TEAMS", "STREAM_O365_K", "STREAM_O365_SMB", "STREAM_O365_E1", "STREAM_O365_E3", "STREAM_O365_E5", "M365_LIGHTHOUSE_PARTNER_PLAN1", "M365_LIGHTHOUSE_CUSTOMER_PLAN1", "RMS_S_BASIC", "MICROSOFT_TEAMS_EVENTS", "BPOS_S_TODO_FIRSTLINE", "DYN365BC_MS_INVOICING", "O365_SB_Relationship_Management", "Virtualization Rights for Windows 10 (E3/E5+VDA)"]
+  },
+  "tiers": {
+    "description": "Service plans in rising order. A later plan of a list includes the earlier ones.",
+    "plans": [
+      ["AAD_PREMIUM", "AAD_PREMIUM_P2"],
+      ["ADALLOM_S_DISCOVERY", "ADALLOM_S_O365", "ADALLOM_S_STANDALONE"],
+      ["ATP_ENTERPRISE", "THREAT_INTELLIGENCE"],
+      ["BPOS_S_TODO_1", "BPOS_S_TODO_2", "BPOS_S_TODO_3"],
+      ["CDS_O365_F1", "CDS_O365_P1", "CDS_O365_P2", "CDS_O365_P3"],
+      ["DYN365_CDS_O365_F1", "DYN365_CDS_O365_P1", "DYN365_CDS_O365_P2", "DYN365_CDS_O365_P3"],
+      ["EXCHANGE_S_DESKLESS", "EXCHANGE_S_STANDARD", "EXCHANGE_S_ENTERPRISE"],
+      ["FLOW_O365_S1", "FLOW_O365_P1", "FLOW_O365_P2", "FLOW_O365_P3"],
+      ["FORMS_PLAN_K", "FORMS_PLAN_E1", "FORMS_PLAN_E3", "FORMS_PLAN_E5"],
+      ["MCOIMP", "MCOSTANDARD"],
+      ["MDE_LITE", "MDE_SMB", "WINDEFATP"],
+      ["MIP_S_CLP1", "MIP_S_CLP2"],
+      ["OFFICEMOBILE_SUBSCRIPTION", "OFFICE_BUSINESS", "OFFICESUBSCRIPTION"],
+      ["ONEDRIVESTANDARD", "SHAREPOINTSTANDARD", "SHAREPOINTENTERPRISE"],
+      ["POWERAPPS_O365_S1", "POWERAPPS_O365_P1", "POWERAPPS_O365_P2", "POWERAPPS_O365_P3"],
+      ["POWER_VIRTUAL_AGENTS_O365_F1", "POWER_VIRTUAL_AGENTS_O365_P1", "POWER_VIRTUAL_AGENTS_O365_P2", "POWER_VIRTUAL_AGENTS_O365_P3"],
+      ["PROJECT_O365_F3", "PROJECT_O365_P1", "PROJECT_O365_P2", "PROJECT_O365_P3"],
+      ["RMS_S_PREMIUM", "RMS_S_PREMIUM2"],
+      ["SHAREPOINTDESKLESS", "SHAREPOINTSTANDARD", "SHAREPOINTENTERPRISE"],
+      ["WHITEBOARD_FIRSTLINE1", "WHITEBOARD_PLAN1", "WHITEBOARD_PLAN2", "WHITEBOARD_PLAN3"],
+      ["WIN10_ENT_LOC_F1", "WIN10_PRO_ENT_SUB"]
+    ]
+  }
+}

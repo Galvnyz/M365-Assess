@@ -17,6 +17,8 @@ function Measure-ValueOpportunity {
         Rows of 42-Feature-Readiness.csv.
     .PARAMETER FeatureMap
         Parsed sku-feature-map.json.
+    .PARAMETER Subscription
+        Rows of 43-Subscriptions.csv. A feature that only a trial supplies names it (#1397).
     #>
     [CmdletBinding()]
     [OutputType([System.Collections.Specialized.OrderedDictionary])]
@@ -34,7 +36,11 @@ function Measure-ValueOpportunity {
         [object[]]$FeatureReadiness,
 
         [Parameter(Mandatory)]
-        $FeatureMap
+        $FeatureMap,
+
+        [Parameter()]
+        [AllowNull()][AllowEmptyCollection()]
+        [object[]]$Subscription
     )
 
     $licenses = @($LicenseUtilization | Where-Object { $_.FeatureId -and $_.LicenseStatus })
@@ -47,6 +53,7 @@ function Measure-ValueOpportunity {
     $split = { param($text, $separator) @("$text" -split $separator | ForEach-Object Trim | Where-Object { $_ }) }
     $features = [System.Collections.Generic.List[object]]::new()
     $notLicensed = [System.Collections.Generic.List[object]]::new()
+    $current = @($Subscription | Where-Object { $_.License -and $_.Status -in 'Enabled', 'Warning' })
     foreach ($license in $licenses) {
         $id = $license.FeatureId
         $feature = $FeatureMap.featureGroups.$id
@@ -74,6 +81,16 @@ function Measure-ValueOpportunity {
         $entry.needsFirst = @(if ($readiness[$id].ReadinessState -eq 'Blocked') {
                 & $split $readiness[$id].Blockers ';' | ForEach-Object { $_ -replace '^Requires ' }
             })
+        # A paid subscription for any of the products keeps the feature after the trial.
+        if ($entry.products.Count -and $entry.result -in 'In use', 'Partly set up') {
+            $supply = @($current | Where-Object { $_.License -in $entry.products })
+            $isTrialOnly = @($entry.products | Where-Object { $_ -notin $supply.License }).Count -eq 0 -and
+                @($supply | Where-Object { "$($_.IsTrial)" -ne 'True' }).Count -eq 0
+            if ($isTrialOnly) {
+                $last = @($supply | Sort-Object -Property NextDate -Descending)[0]
+                $entry.trial = [ordered]@{ product = [string]$last.License; date = [string]$last.NextDate }
+            }
+        }
         $features.Add($entry)
     }
 

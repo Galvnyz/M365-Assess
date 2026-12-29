@@ -79,6 +79,10 @@
     Unknown ids are dropped with a warning (Invoke-M365Assessment validates with
     a hard throw before calling this script). When empty, the React app defaults
     to the newest CIS Microsoft 365 benchmark present (cis-m365-v7, else v6).
+.PARAMETER ApplicableFramework
+    Framework id(s) that apply to this organization. Open checks that map only to
+    other frameworks leave the Briefing and the roadmap and get a list of their own.
+    The pass rates still count them. Unknown ids are dropped with a warning.
 .EXAMPLE
     PS> .\Common\Export-AssessmentReport.ps1 -AssessmentFolder '.\M365-Assessment\Assessment_20260306_195618'
 .NOTES
@@ -142,6 +146,10 @@ param(
     [Parameter()]
     [AllowEmptyCollection()]
     [string[]]$HeadlineFramework = @(),
+
+    [Parameter()]
+    [AllowEmptyCollection()]
+    [string[]]$ApplicableFramework = @(),
     [string]$AssessmentDecisionsPath,
 
     [ValidateRange(0,366)]
@@ -187,6 +195,11 @@ if ($HeadlineFramework.Count -gt 0) {
         $HeadlineFramework = @($HeadlineFramework | Where-Object { $_ -in $validHeadlineIds })
     }
 }
+$unknownApplicable = @($ApplicableFramework | Where-Object { $_ -notin $allFrameworks.frameworkId })
+if ($unknownApplicable.Count -gt 0) {
+    Write-Warning "Ignoring unknown -ApplicableFramework id(s): $($unknownApplicable -join ', ')"
+}
+$ApplicableFramework = @($ApplicableFramework | Where-Object { $_ -in $allFrameworks.frameworkId } | Select-Object -Unique)
 
 . (Join-Path -Path $PSScriptRoot -ChildPath 'Import-CmmcHandoff.ps1')
 $cmmcHandoff = Import-CmmcHandoff -ControlsPath $controlsPath
@@ -320,6 +333,7 @@ try {
         IncludeTrend       = $IncludeTrend
         PermissionDeficits = $permissionDeficits
         HeadlineFrameworks = $HeadlineFramework
+        ApplicableFrameworks = $ApplicableFramework
         AssessedAt         = $assessedAt
     }
     # Both renderers read these: the legacy report drops its overview sections
@@ -445,7 +459,8 @@ try {
         $workbookTenant = if ($reportDomainPrefix) { $reportDomainPrefix } else { 'tenant' }
         $workbook = New-ReportAttachment -Kind workbook -Stage $AssessmentFolder -Folder $reportRoot -FileName $xlsxName -Generate {
             & (Join-Path $PSScriptRoot 'Export-ComplianceMatrix.ps1') -AssessmentFolder $AssessmentFolder `
-                -TenantName $workbookTenant -AssessmentDecisionsPath $AssessmentDecisionsPath -DriftReport $DriftReport -Quiet
+                -TenantName $workbookTenant -AssessmentDecisionsPath $AssessmentDecisionsPath -DriftReport $DriftReport `
+                -ApplicableFramework $ApplicableFramework -Quiet
         }
         if ($workbook.availability -ne 'Available') { $reportJsonParams['XlsxFileName'] = '' }
         else { Write-Host "  Compliance matrix exported: $(Join-Path -Path $reportRoot -ChildPath $xlsxName)" -ForegroundColor Green }

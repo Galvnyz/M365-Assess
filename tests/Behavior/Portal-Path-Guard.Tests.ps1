@@ -23,15 +23,23 @@ Describe 'Admin center paths in the fix steps (#1387)' {
         # Pages that no registry path names, checked on Microsoft Learn.
         $script:extraPaths = @(
             'Defender portal > Incidents & alerts > Alerts'
+            'Defender portal > Email & collaboration > Attack simulation training'
             'Entra admin center > ID Protection'
             'Entra admin center > Entra ID > Mobility'
             'Exchange admin center > Mail flow > Connectors'
             'Exchange admin center > Organization > Sharing'
             'Exchange admin center > Recipients > Groups'
             'Intune admin center > Devices > By platform'
+            'Intune admin center > Endpoint security > Endpoint Privilege Management'
+            'Intune admin center > Tenant administration > Remote Help'
+            'Intune admin center > Tenant administration > Windows Autopatch'
             'Microsoft 365 admin center > Agents'
+            'Microsoft 365 admin center > Reports > Usage'
             'Microsoft 365 admin center > Settings > Partner relationships'
             'Purview portal > Settings > Roles and scopes'
+            'Purview portal > Solutions > eDiscovery'
+            'Purview portal > Solutions > Insider Risk Management'
+            'Purview portal > Solutions > Records Management'
         )
 
         # The portal and the two menus after it, without the words that follow a menu name.

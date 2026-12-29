@@ -34,7 +34,7 @@ These cost extra time, require additional permissions, or only apply in specific
 | **ActiveDirectory** | On-premises AD environment | Requires RSAT or domain-controller access; produces dcdiag, replication, AD Security reports |
 | **SOC2** | SOC 2 Trust Services audit prep | Pulls 30 days of audit-log evidence; produces a readiness checklist for non-automatable criteria |
 | **Inventory** | Snapshot of users / mailboxes / groups / Teams / SPO / OneDrive | Per-object lists for the report's Inventory page and account review; not scored |
-| **ValueOpportunity** | License utilization + feature adoption | Identifies SKUs paid for but not used |
+| **ValueOpportunity** | Licensed features that are not in use, paid seats to review, renewal dates and active users | Counts only, without prices. The account columns need Inventory |
 | **Compromise** | Hunting for signs of an active compromise (inbox rules, forwarding, consent grants, role additions, tampering) | Reads every mailbox, so `All` never includes it. Not part of the posture score. See [Compromise hunt](COMPROMISE-HUNT.md) |
 
 ---
@@ -50,7 +50,7 @@ If you need any of the below, M365-Assess is the wrong tool:
 | **Endpoint detection content** (EDR rules, SIEM detections) | Detection-content tuning is operational, not configuration audit | Microsoft Sentinel / Defender XDR portals |
 | **Custom application configuration** (in-tenant LOB apps) | Custom apps' security posture is org-specific and not standardised | App-specific review |
 | **M365 service health** (incidents, advisories) | M365-Assess audits *your* configuration, not Microsoft's service state | Microsoft 365 admin center → Service health |
-| **Tenant cost optimization** (license audit beyond utilization) | The ValueOpportunity section flags unused features but is not a procurement tool | Microsoft Cost Management |
+| **Tenant cost optimization** (prices, savings, contract terms) | The ValueOpportunity section names unused features, paid seats to review and renewal dates. It has no prices and gives no advice on what to buy or cancel | Microsoft Cost Management |
 | **On-prem Exchange / SharePoint** (non-hybrid) | Tool is cloud-first; only the Hybrid section touches on-prem config | Standalone on-prem tooling |
 | **GDPR / HIPAA / PCI compliance verdict** | M365-Assess maps controls to frameworks but doesn't certify compliance | An accredited auditor signs off; M365-Assess feeds the evidence |
 

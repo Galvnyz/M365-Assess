@@ -128,7 +128,8 @@ if ($ProjectRoot -and $AssessmentFolder) {
     }
     # Files that a rule counts. Others are read only when they hold check results.
     $countedFiles = '03-MFA-Report.csv', '04-Admin-Roles.csv', '05-Conditional-Access.csv', '13-Device-Summary.csv',
-        '14-Compliance-Policies.csv', '17-Improvement-Actions.csv'
+        '14-Compliance-Policies.csv', '15p-Feature-Settings.csv', '17-Improvement-Actions.csv', '18c-Feature-Settings.csv',
+        '19-DLP-Policies.csv', '19d-Feature-Settings.csv', '44-Service-Usage.csv'
     foreach ($file in $SignalFiles) {
         if ($file -notmatch '^[0-9][\w-]*\.csv$') { continue }
         $path = Join-Path $AssessmentFolder $file

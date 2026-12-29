@@ -135,6 +135,81 @@ BeforeDiscovery {
         @{ Feature = 'sensitivity-labels'; Because = 'no label is published'; Expected = 'Not in use'; Checks = @(& $row 'COMPLIANCE-LABELS-001' 'Fail') }
         @{ Feature = 'customer-lockbox'; Because = 'it is on'; Expected = 'In use'; Checks = @(& $row 'EXO-LOCKBOX-001' 'Pass' 'True') }
         @{ Feature = 'customer-lockbox'; Because = 'it is off and the check says Review'; Expected = 'Not in use'; Checks = @(& $row 'EXO-LOCKBOX-001' 'Review' 'False') }
+
+        # Switches and policies that only Get-FeatureSetting.ps1 reads (#1399)
+        @{ Feature = 'safe-documents'; Because = 'the switch is on'; Expected = 'In use'; Files = @{ '18c-Feature-Settings.csv' = @(@{ FeatureId = 'safe-documents'; State = 'On'; DataStatus = 'Read' }) } }
+        @{ Feature = 'safe-documents'; Because = 'the switch is off'; Expected = 'Not in use'; Files = @{ '18c-Feature-Settings.csv' = @(@{ FeatureId = 'safe-documents'; State = 'Off'; DataStatus = 'Read' }) } }
+        @{ Feature = 'safe-documents'; Because = 'the cmdlet is missing'; Expected = 'Not verified'; Files = @{ '18c-Feature-Settings.csv' = @(@{ FeatureId = 'safe-documents'; State = ''; DataStatus = 'Not read' }) } }
+        @{ Feature = 'privileged-access-management'; Because = 'tasks have an approval policy'; Expected = 'In use'; Text = '5 approval policies cover privileged tasks in Exchange Online.'
+            Files = @{ '18c-Feature-Settings.csv' = @(@{ FeatureId = 'privileged-access-management'; Signal = 'Approval for privileged tasks'; State = 'On'; Count = '5'; DataStatus = 'Read' }, @{ FeatureId = 'privileged-access-management'; Signal = 'Default approvers'; State = 'On'; DataStatus = 'Read' }) } }
+        @{ Feature = 'privileged-access-management'; Because = 'approvers are chosen and no task has a policy'; Expected = 'Partly set up'; Text = 'Approvers are chosen, but no task has an approval policy, so nothing needs approval yet.'
+            Files = @{ '18c-Feature-Settings.csv' = @(@{ FeatureId = 'privileged-access-management'; Signal = 'Approval for privileged tasks'; State = 'On'; Count = '0'; DataStatus = 'Read' }, @{ FeatureId = 'privileged-access-management'; Signal = 'Default approvers'; State = 'On'; DataStatus = 'Read' }) } }
+        @{ Feature = 'privileged-access-management'; Because = 'the switch is on without approvers or policies'; Expected = 'Not in use'; Text = 'No approvers are chosen and no task has an approval policy, so nothing needs approval.'
+            Files = @{ '18c-Feature-Settings.csv' = @(@{ FeatureId = 'privileged-access-management'; Signal = 'Approval for privileged tasks'; State = 'On'; Count = '0'; DataStatus = 'Read' }, @{ FeatureId = 'privileged-access-management'; Signal = 'Default approvers'; State = 'Off'; DataStatus = 'Read' }) } }
+        @{ Feature = 'privileged-access-management'; Because = 'it is off'; Expected = 'Not in use'; Text = 'No approval is needed for privileged tasks.'
+            Files = @{ '18c-Feature-Settings.csv' = @(@{ FeatureId = 'privileged-access-management'; Signal = 'Approval for privileged tasks'; State = 'Off'; Count = ''; DataStatus = 'Read' }, @{ FeatureId = 'privileged-access-management'; Signal = 'Default approvers'; State = 'On'; DataStatus = 'Read' }) } }
+        @{ Feature = 'privileged-access-management'; Because = 'the number of policies is missing'; Expected = 'Not verified'; Text = 'Approval is switched on, but this run could not read for which tasks. Look in the Microsoft 365 admin center > Settings > Org settings > Security & privacy > Privileged access.'
+            Files = @{ '18c-Feature-Settings.csv' = @(@{ FeatureId = 'privileged-access-management'; Signal = 'Approval for privileged tasks'; State = 'On'; Count = ''; DataStatus = 'Read' }, @{ FeatureId = 'privileged-access-management'; Signal = 'Default approvers'; State = 'On'; DataStatus = 'Read' }) } }
+        @{ Feature = 'remote-help'; Because = 'it is off'; Expected = 'Not in use'; Files = @{ '15p-Feature-Settings.csv' = @(@{ FeatureId = 'remote-help'; State = 'Off'; DataStatus = 'Read' }) } }
+        @{ Feature = 'endpoint-privilege-management'; Because = 'a policy is assigned'; Expected = 'In use'; Text = '1 of 2 policies are assigned.'
+            Files = @{ '15p-Feature-Settings.csv' = @(@{ FeatureId = 'endpoint-privilege-management'; Count = '1'; Total = '2'; DataStatus = 'Read' }) } }
+        @{ Feature = 'endpoint-privilege-management'; Because = 'no policy is assigned'; Expected = 'Partly set up'
+            Files = @{ '15p-Feature-Settings.csv' = @(@{ FeatureId = 'endpoint-privilege-management'; Count = '0'; Total = '2'; DataStatus = 'Read' }) } }
+        @{ Feature = 'endpoint-privilege-management'; Because = 'there is no policy'; Expected = 'Not in use'
+            Files = @{ '15p-Feature-Settings.csv' = @(@{ FeatureId = 'endpoint-privilege-management'; Count = '0'; Total = '0'; DataStatus = 'Read' }) } }
+        @{ Feature = 'customer-key'; Because = 'one of two reads found a policy'; Expected = 'In use'
+            Files = @{ '18c-Feature-Settings.csv' = @(@{ FeatureId = 'customer-key'; Count = '1'; DataStatus = 'Read' }, @{ FeatureId = 'customer-key'; Count = ''; DataStatus = 'Not read' }) } }
+        @{ Feature = 'customer-key'; Because = 'neither read found a policy'; Expected = 'Not in use'
+            Files = @{ '18c-Feature-Settings.csv' = @(@{ FeatureId = 'customer-key'; Count = '0'; DataStatus = 'Read' }, @{ FeatureId = 'customer-key'; Count = '0'; DataStatus = 'Read' }) } }
+        @{ Feature = 'customer-key'; Because = 'one read failed and the other found none'; Expected = 'Not verified'
+            Files = @{ '18c-Feature-Settings.csv' = @(@{ FeatureId = 'customer-key'; Count = '0'; DataStatus = 'Read' }, @{ FeatureId = 'customer-key'; Count = ''; DataStatus = 'Not read' }) } }
+        @{ Feature = 'records-management'; Because = 'a label declares records'; Expected = 'In use'
+            Files = @{ '19d-Feature-Settings.csv' = @(@{ FeatureId = 'records-management'; Count = '1'; Total = '4'; DataStatus = 'Read' }) } }
+        @{ Feature = 'records-management'; Because = 'no label declares records'; Expected = 'Not in use'; Text = 'None of 4 retention labels declares records.'
+            Files = @{ '19d-Feature-Settings.csv' = @(@{ FeatureId = 'records-management'; Count = '0'; Total = '4'; DataStatus = 'Read' }) } }
+        @{ Feature = 'audit-premium'; Because = 'the tenant has its own policy'; Expected = 'In use'; Text = '1 audit retention policy of your own is on.'
+            Files = @{ '19d-Feature-Settings.csv' = @(@{ FeatureId = 'audit-premium'; Count = '1'; Total = '1'; DataStatus = 'Read' }) } }
+        @{ Feature = 'audit-premium'; Because = 'only the default policy applies'; Expected = 'Partly set up'
+            Files = @{ '19d-Feature-Settings.csv' = @(@{ FeatureId = 'audit-premium'; Count = '0'; Total = '0'; DataStatus = 'Read' }) } }
+
+        # Defender for Identity
+        @{ Feature = 'defender-identity'; Because = 'sensors report to Secure Score'; Expected = 'In use'; Text = 'Secure Score has 2 items about Active Directory that sensors report.'
+            Files = @{ '17-Improvement-Actions.csv' = @(@{ ActionName = 'AATP_AccountWithLeakedCredentials' }, @{ ActionName = 'AATP_A' }, @{ ActionName = 'AATP_B' }) } }
+        @{ Feature = 'defender-identity'; Because = 'the only item needs no sensor'; Expected = 'Not verified'
+            Files = @{ '17-Improvement-Actions.csv' = @(@{ ActionName = 'AATP_AccountWithLeakedCredentials'; CurrentScore = '5'; MaxScore = '5' }, @{ ActionName = 'scid_1' }) } }
+        @{ Feature = 'defender-identity'; Because = 'Secure Score asks for the first sensor'; Expected = 'Not in use'
+            Files = @{ '17-Improvement-Actions.csv' = @(@{ ActionName = 'AATP_Start'; Title = 'Start your Defender for Identity deployment, installing Sensors on Domain Controllers'; CurrentScore = '0'; MaxScore = '5' }) } }
+
+        # Endpoint DLP
+        @{ Feature = 'endpoint-dlp'; Because = 'a policy covers devices'; Expected = 'In use'; Text = '1 DLP policy covers devices.'
+            Files = @{ '19-DLP-Policies.csv' = @(@{ ItemType = 'DlpPolicy'; Enabled = 'True'; Details = 'Mode=Enable; Locations=Exchange, Endpoints' }, @{ ItemType = 'DlpPolicy'; Enabled = 'True'; Details = 'Mode=TestWithNotifications; Locations=Endpoints' }) } }
+        @{ Feature = 'endpoint-dlp'; Because = 'the policy only simulates'; Expected = 'Partly set up'
+            Files = @{ '19-DLP-Policies.csv' = @(@{ ItemType = 'DlpPolicy'; Enabled = 'True'; Details = 'Mode=TestWithoutNotifications; Locations=Endpoints' }) } }
+        @{ Feature = 'endpoint-dlp'; Because = 'the policy for devices is off'; Expected = 'Not in use'; Text = 'A DLP policy for devices exists, but none is on.'
+            Files = @{ '19-DLP-Policies.csv' = @(@{ ItemType = 'DlpPolicy'; Enabled = 'True'; Details = 'Mode=Disable; Locations=Endpoints' }) } }
+        @{ Feature = 'endpoint-dlp'; Because = 'policies cover other places only'; Expected = 'Not in use'; Text = 'No DLP policy covers devices.'
+            Files = @{ '19-DLP-Policies.csv' = @(@{ ItemType = 'DlpPolicy'; Enabled = 'True'; Details = 'Mode=Enable; Locations=Exchange' }, @{ ItemType = 'DlpRule'; Enabled = 'True'; Details = 'Policy=Endpoints' }) } }
+        @{ Feature = 'endpoint-dlp'; Because = 'the locations of a policy are unclear'; Expected = 'Not verified'
+            Files = @{ '19-DLP-Policies.csv' = @(@{ ItemType = 'DlpPolicy'; Enabled = 'True'; Details = 'Mode=Enable; Locations=No recognized locations returned' }) } }
+        @{ Feature = 'endpoint-dlp'; Because = 'the read was partial'; Expected = 'Not verified'; Files = @{ '19-DLP-Policies.csv' = @() }; Partial = $true }
+
+        # Communication Compliance
+        @{ Feature = 'communication-compliance'; Because = 'a policy is on'; Expected = 'In use'; Checks = @(& $row 'COMPLIANCE-COMMS-001' 'Pass' '1 enabled policy') }
+        @{ Feature = 'communication-compliance'; Because = 'there is no policy'; Expected = 'Not in use'; Checks = @(& $row 'COMPLIANCE-COMMS-001' 'Warning' 'None configured') }
+        @{ Feature = 'communication-compliance'; Because = 'every policy is off'; Expected = 'Not in use'; Text = 'Policies exist, but none is on.'; Checks = @(& $row 'COMPLIANCE-COMMS-001' 'Warning' '2 policies (none enabled)') }
+        @{ Feature = 'communication-compliance'; Because = 'the account may not read them'; Expected = 'Not verified'; Checks = @(& $row 'COMPLIANCE-COMMS-001' 'Unknown' 'Not collected') }
+
+        # Microsoft 365 Copilot
+        @{ Feature = 'microsoft-365-copilot'; Because = 'most people with a license use it'; Expected = 'In use'; Text = '30 of 40 users with a license used Copilot in the last 28 days.'
+            Files = @{ '44-Service-Usage.csv' = @(@{ Area = 'Microsoft 365'; Service = 'All services'; UserCount = '90'; ActiveUsers = '1' }, @{ Area = 'Microsoft 365 Copilot'; Service = 'Any app'; UserCount = '40'; ActiveUsers = '30'; PeriodDays = '28' }) } }
+        @{ Feature = 'microsoft-365-copilot'; Because = 'few people with a license use it'; Expected = 'Partly set up'
+            Files = @{ '44-Service-Usage.csv' = @(@{ Area = 'Microsoft 365 Copilot'; Service = 'Any app'; UserCount = '40'; ActiveUsers = '3'; PeriodDays = '28' }) } }
+        @{ Feature = 'microsoft-365-copilot'; Because = 'nobody uses it'; Expected = 'Not in use'; Text = 'None of 40 users with a license used Copilot in the last 28 days.'
+            Files = @{ '44-Service-Usage.csv' = @(@{ Area = 'Microsoft 365 Copilot'; Service = 'Any app'; UserCount = '40'; ActiveUsers = '0'; PeriodDays = '28' }) } }
+        @{ Feature = 'microsoft-365-copilot'; Because = 'nobody has a license'; Expected = 'Not in use'; Text = 'No user has a Copilot license assigned.'
+            Files = @{ '44-Service-Usage.csv' = @(@{ Area = 'Microsoft 365 Copilot'; Service = 'Any app'; UserCount = '0'; ActiveUsers = '0'; PeriodDays = '28' }) } }
+        @{ Feature = 'microsoft-365-copilot'; Because = 'the cloud has no usage report'; Expected = 'Not verified'
+            Files = @{ '44-Service-Usage.csv' = @(@{ Area = 'Microsoft 365'; Service = 'All services'; UserCount = ''; ActiveUsers = ''; DataStatus = 'Not available in this cloud' }) } }
     )
 }
 

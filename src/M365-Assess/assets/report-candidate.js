@@ -125,7 +125,7 @@ const ReportModel = (() => {
         counts[row.status]++;
         outcomes[outcome(row)]++;
       } else other++;
-      if (eligible(row.status) && row.actionable !== false) {
+      if (eligible(row.status) && row.actionable !== false && !row.otherFrameworksOnly) {
         open++;
         const lane = row.effectiveLane ?? row.lane;
         laneCounts[lanes.includes(lane) ? lane : 'later']++;
@@ -375,7 +375,11 @@ const ReportModel = (() => {
       warnings: Object.freeze(warnings),
       findings: Object.freeze(findings),
       indicators: Object.freeze(indicators),
-      open: Object.freeze(findings.filter(row => row.actionable)),
+      open: Object.freeze(findings.filter(row => row.actionable && !row.otherFrameworksOnly)),
+      // Open checks that map only to frameworks the assessor did not choose (#1468).
+      // They leave the Briefing and the plan, never the pass rates or the findings list.
+      elsewhere: Object.freeze(findings.filter(row => row.actionable && row.otherFrameworksOnly)),
+      applicable: Object.freeze(list(data.applicableFrameworks).map(id => list(data.frameworks).find(def => def?.id === id)?.full || id)),
       get: id => byId.get(id),
       byRecord: (sourceId, ordinal) => byId.get(sourceId + '-r' + ordinal),
       byCheck: group(byId.values(), row => row.checkId),
@@ -1399,7 +1403,7 @@ function ActionsPage(props) {
     setSelected(next);
   };
   const scoped = route.ids && new Set(route.ids);
-  const pool = mode === 'open' ? model.open : model.findings;
+  const pool = mode === 'open' ? model.open : mode === 'elsewhere' ? model.elsewhere : model.findings;
   const available = pool.filter(row => (mode === 'hidden' ? row.hidden : !row.hidden) && (!scoped || scoped.has(row.instanceId)) && (!team || ReportPlan.team(row) === team) && [row.checkId, row.setting, row.domain, plan[row.instanceId]?.owner, plan[row.instanceId]?.ticket].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
   const board = layout === 'board' && mode === 'open';
   const expiring = model.decisions.filter(d => d.daysLeft).length;
@@ -1553,7 +1557,9 @@ function ActionsPage(props) {
     value: "all"
   }, "All findings"), /*#__PURE__*/React.createElement("option", {
     value: "hidden"
-  }, "Hidden findings")), /*#__PURE__*/React.createElement("select", {
+  }, "Hidden findings"), model.elsewhere.length > 0 && /*#__PURE__*/React.createElement("option", {
+    value: "elsewhere"
+  }, "Other frameworks (", model.elsewhere.length, ")")), /*#__PURE__*/React.createElement("select", {
     "aria-label": "Suggested team",
     value: team,
     onChange: e => filter({
@@ -1571,7 +1577,7 @@ function ActionsPage(props) {
         layout
       }, true);
     }
-  }, "Reset filters")), !board && mode === 'open' && /*#__PURE__*/React.createElement("div", {
+  }, "Reset filters")), mode === 'elsewhere' && /*#__PURE__*/React.createElement("p", null, "These open checks map only to frameworks that were not chosen for this assessment, so they are not in the plan. It covers ", briefNames(model.applicable), ". Critical checks and open Defender alerts always stay in the plan."), !board && mode === 'open' && /*#__PURE__*/React.createElement("div", {
     className: "tabs"
   }, Object.entries({
     all: 'All',
@@ -2868,7 +2874,7 @@ function TenantInventory({
     }
   }), /*#__PURE__*/React.createElement("p", {
     "aria-live": "polite"
-  }, results.length, " matching records"), /*#__PURE__*/React.createElement(TableWrap, {
+  }, results.length, " matching ", results.length === 1 ? 'record' : 'records'), /*#__PURE__*/React.createElement(TableWrap, {
     className: "assess-table",
     tabIndex: 0,
     role: "region",
@@ -4375,6 +4381,7 @@ const ReportBriefing = (() => {
   };
 })();
 const briefCheckCount = n => n + (n === 1 ? ' check' : ' checks');
+const briefNames = items => items.length < 2 ? items.join('') : items.slice(0, -1).join(', ') + ' and ' + items.at(-1);
 const briefExposureCount = n => n + (n === 1 ? ' exposure' : ' exposures');
 const briefPercent = ratio => ratio.denominator ? ratio.percent + '%' : 'Unavailable';
 const briefLanes = {
@@ -4691,7 +4698,16 @@ function Briefing({
     selected,
     lane,
     openFinding
-  })), hidden > 0 && /*#__PURE__*/React.createElement("p", null, briefCheckCount(hidden), " hidden from priorities. Scores include all observations."), priorityId && /*#__PURE__*/React.createElement("section", null, /*#__PURE__*/React.createElement("div", {
+  })), model.elsewhere.length > 0 && /*#__PURE__*/React.createElement("p", null, "The Briefing and the plan cover ", briefNames(model.applicable), ". ", briefCheckCount(model.elsewhere.length), " that ", model.elsewhere.length === 1 ? 'belongs' : 'belong', " only to other frameworks ", model.elsewhere.length === 1 ? 'has its' : 'have their', " own list and still ", model.elsewhere.length === 1 ? 'counts' : 'count', " in the pass rates.", ' ', /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => navigate('actions', {
+      mode: 'elsewhere',
+      layout: 'list'
+    })
+  }, "View the other ", model.elsewhere.length === 1 ? 'check' : 'checks', " ", /*#__PURE__*/React.createElement(ShellIcon, {
+    name: "forward",
+    size: 15
+  }))), hidden > 0 && /*#__PURE__*/React.createElement("p", null, briefCheckCount(hidden), " hidden from priorities. Scores include all observations."), priorityId && /*#__PURE__*/React.createElement("section", null, /*#__PURE__*/React.createElement("div", {
     className: "brief-heading"
   }, /*#__PURE__*/React.createElement("h2", null, "Where to start"), lane && /*#__PURE__*/React.createElement("button", {
     className: "shell-link",
@@ -7978,7 +7994,7 @@ function clientSummary({
   const footer = el(main, 'footer');
   const decided = model.findings.filter(row => row.decision?.state === 'Active').length;
   const hidden = model.open.length - open.length;
-  for (const text of [decided && briefCheckCount(decided) + (decided === 1 ? ' has' : ' have') + ' an accepted risk or attestation and ' + (decided === 1 ? 'is' : 'are') + ' not counted as open.', hidden && briefCheckCount(hidden) + ' left out by the assessor. This does not change the pass rate.', unlisted.length > 0 && 'Open checks not listed in the next steps: ' + list(unlisted) + '.', 'These results reflect the selected scope at the time of assessment. They do not certify compliance.']) if (text) el(footer, 'p', text, 'note');
+  for (const text of [decided && briefCheckCount(decided) + (decided === 1 ? ' has' : ' have') + ' an accepted risk or attestation and ' + (decided === 1 ? 'is' : 'are') + ' not counted as open.', hidden && briefCheckCount(hidden) + ' left out by the assessor. This does not change the pass rate.', model.elsewhere.length > 0 && briefCheckCount(model.elsewhere.length) + ' for frameworks that were not chosen for this assessment ' + (model.elsewhere.length === 1 ? 'is' : 'are') + ' left out here and listed in the full report. This does not change the pass rate.', unlisted.length > 0 && 'Open checks not listed in the next steps: ' + list(unlisted) + '.', 'These results reflect the selected scope at the time of assessment. They do not certify compliance.']) if (text) el(footer, 'p', text, 'note');
   return '<!doctype html>\n' + doc.documentElement.outerHTML;
 }
 
@@ -10244,7 +10260,7 @@ const ReportDelivery = (() => {
     // Only a validated day, counts, computed rates and fixed copy. Never insert tenant or collector text.
     return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' + '<title>Security assessment summary</title><style>' + printMargins(model, {
       company: false
-    }) + 'body{font:16px/1.5 system-ui;margin:auto;max-width:46rem;padding:clamp(1rem,4vw,3rem);color:#243b51}' + 'main{border-top:5px solid ' + brandColor('--brand-accent', '#106b68') + ';padding-top:1rem}h1,h2,b{color:#142e46}h1{font-size:2rem;line-height:1.15;margin:.5rem 0}' + 'h2{font-size:1.15rem;margin:1.3rem 0 .25rem}p{margin:.4rem 0}strong{display:block;font-size:1.65rem;color:' + accent + '}' + 'small{font-size:.88rem;font-weight:400;color:#425b70}main>small{letter-spacing:.1em;font-weight:700;color:' + accent + '}' + 'section{margin-top:1rem;padding:1rem;background:' + brandColor('--brand-soft', '#edf6f5') + ';display:grid;gap:1rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr))}' + 'ul{list-style:none;margin:0;padding:0}li{padding:.55rem 0;border-bottom:1px solid #d5e0e4}footer{margin-top:1rem}' + '@media print{html{font-size:12.5px}body{font-size:9.5pt;line-height:1.4;padding:0;max-width:none}main{padding-top:.6rem}h1{font-size:18pt;margin:.3rem 0}h2{margin:.7rem 0 .15rem;break-after:avoid}p{margin:.25rem 0}section{margin-top:.6rem;padding:.6rem 0;border-block:1px solid #98aeb7}li{padding:.35rem 0;break-inside:avoid}footer{margin-top:.6rem}}</style></head><body><main>' + '<small>EXECUTIVE SUMMARY · ' + (day ? 'Assessed on <time datetime="' + day + '">' + day + '</time>' : 'Assessment date unavailable') + '</small><h1>Microsoft 365 security assessment</h1>' + (model.data.reportExtras?.run?.quickScan ? '<p>Quick Scan · Critical and high severity only.</p>' : '') + (collection.sections.label ? '<p>' + collection.sections.label + '.</p>' : '') + '<p><b>' + totals.total + ' configuration ' + (totals.total === 1 ? 'check' : 'checks') + '</b><br>' + totals.scored + ' scored · ' + counts.Review + ' for manual review · ' + counts.Info + ' informational · ' + totals.unassessed + ' unassessed' + (totals.other ? ' · ' + totals.other + ' other' : '') + '</p>' + '<section><div>Observed pass rate<br><strong>' + ratio(totals.observed) + '</strong></div><div>Pass rate with reviews<br><strong>' + ratio(totals.readiness) + '</strong></div></section>' + '<p>The first rate counts passes, failures and warnings. The second includes manual reviews without counting them as passes.</p>' + '<h2>Collection coverage</h2><p>' + coverageNote + '</p>' + (collectorGaps ? '<p><b>Collectors</b> · ' + collectorGaps + '</p>' : '') + (coverage ? '<p><b>Unassessed checks</b> · ' + coverage + '</p>' : '') + '<h2>Open work</h2><p><b>' + briefCheckCount(totals.open) + ' open</b> · ' + urgent + ' rated critical' + (open ? '<br>' + open : '') + '</p><p>' + 'Now ' + lanes.now + ' · Next ' + lanes.soon + ' · Later ' + lanes.later + '</p>' + (topics ? '<h2>Where to start</h2><ul>' + topics + '</ul>' : '') + (also ? '<p><b>Also found</b> · ' + also + '</p>' : '') + (hunt.state !== 'absent' ? '<h2>Compromise indicators</h2><p>' + (hunt.state === 'inconclusive' ? 'Investigation results were inconclusive. Check collection coverage.' : indicators + ' flagged results in ' + model.indicators.length + ' indicator checks. These are potential signs, not proof of compromise. Review collection limits in the full assessment.') + '</p>' : '') + (hunt.state === 'absent' ? '<p>No compromise investigation results were included.</p>' : '') + '<h2>Next steps</h2><p>' + (indicators ? 'Review flagged activity with the security team. ' : '') + (totals.open ? 'Assign an owner to each priority. Confirm the findings, agree on changes and repeat the affected checks.' : 'Confirm the scope and review existing decisions.') + '</p><footer><small>These results reflect the selected scope at the time of assessment. They do not certify compliance.</small></footer></main></body></html>';
+    }) + 'body{font:16px/1.5 system-ui;margin:auto;max-width:46rem;padding:clamp(1rem,4vw,3rem);color:#243b51}' + 'main{border-top:5px solid ' + brandColor('--brand-accent', '#106b68') + ';padding-top:1rem}h1,h2,b{color:#142e46}h1{font-size:2rem;line-height:1.15;margin:.5rem 0}' + 'h2{font-size:1.15rem;margin:1.3rem 0 .25rem}p{margin:.4rem 0}strong{display:block;font-size:1.65rem;color:' + accent + '}' + 'small{font-size:.88rem;font-weight:400;color:#425b70}main>small{letter-spacing:.1em;font-weight:700;color:' + accent + '}' + 'section{margin-top:1rem;padding:1rem;background:' + brandColor('--brand-soft', '#edf6f5') + ';display:grid;gap:1rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr))}' + 'ul{list-style:none;margin:0;padding:0}li{padding:.55rem 0;border-bottom:1px solid #d5e0e4}footer{margin-top:1rem}' + '@media print{html{font-size:12.5px}body{font-size:9.5pt;line-height:1.4;padding:0;max-width:none}main{padding-top:.6rem}h1{font-size:18pt;margin:.3rem 0}h2{margin:.7rem 0 .15rem;break-after:avoid}p{margin:.25rem 0}section{margin-top:.6rem;padding:.6rem 0;border-block:1px solid #98aeb7}li{padding:.35rem 0;break-inside:avoid}footer{margin-top:.6rem}}</style></head><body><main>' + '<small>EXECUTIVE SUMMARY · ' + (day ? 'Assessed on <time datetime="' + day + '">' + day + '</time>' : 'Assessment date unavailable') + '</small><h1>Microsoft 365 security assessment</h1>' + (model.data.reportExtras?.run?.quickScan ? '<p>Quick Scan · Critical and high severity only.</p>' : '') + (collection.sections.label ? '<p>' + collection.sections.label + '.</p>' : '') + '<p><b>' + totals.total + ' configuration ' + (totals.total === 1 ? 'check' : 'checks') + '</b><br>' + totals.scored + ' scored · ' + counts.Review + ' for manual review · ' + counts.Info + ' informational · ' + totals.unassessed + ' unassessed' + (totals.other ? ' · ' + totals.other + ' other' : '') + '</p>' + '<section><div>Observed pass rate<br><strong>' + ratio(totals.observed) + '</strong></div><div>Pass rate with reviews<br><strong>' + ratio(totals.readiness) + '</strong></div></section>' + '<p>The first rate counts passes, failures and warnings. The second includes manual reviews without counting them as passes.</p>' + '<h2>Collection coverage</h2><p>' + coverageNote + '</p>' + (collectorGaps ? '<p><b>Collectors</b> · ' + collectorGaps + '</p>' : '') + (coverage ? '<p><b>Unassessed checks</b> · ' + coverage + '</p>' : '') + '<h2>Open work</h2><p><b>' + briefCheckCount(totals.open) + ' open</b> · ' + urgent + ' rated critical' + (open ? '<br>' + open : '') + '</p><p>' + 'Now ' + lanes.now + ' · Next ' + lanes.soon + ' · Later ' + lanes.later + '</p>' + (model.elsewhere.length ? '<p>' + briefCheckCount(model.elsewhere.length) + ' for frameworks that were not chosen for this assessment ' + (model.elsewhere.length === 1 ? 'is' : 'are') + ' left out here. The pass rates still count ' + (model.elsewhere.length === 1 ? 'it' : 'them') + '.</p>' : '') + (topics ? '<h2>Where to start</h2><ul>' + topics + '</ul>' : '') + (also ? '<p><b>Also found</b> · ' + also + '</p>' : '') + (hunt.state !== 'absent' ? '<h2>Compromise indicators</h2><p>' + (hunt.state === 'inconclusive' ? 'Investigation results were inconclusive. Check collection coverage.' : indicators + ' flagged results in ' + model.indicators.length + ' indicator checks. These are potential signs, not proof of compromise. Review collection limits in the full assessment.') + '</p>' : '') + (hunt.state === 'absent' ? '<p>No compromise investigation results were included.</p>' : '') + '<h2>Next steps</h2><p>' + (indicators ? 'Review flagged activity with the security team. ' : '') + (totals.open ? 'Assign an owner to each priority. Confirm the findings, agree on changes and repeat the affected checks.' : 'Confirm the scope and review existing decisions.') + '</p><footer><small>These results reflect the selected scope at the time of assessment. They do not certify compliance.</small></footer></main></body></html>';
   }
   function copyDocument(doc, {
     overrides = {},
@@ -10300,11 +10316,15 @@ const ReportDelivery = (() => {
     const lines = ['Lane,Setting,CheckID,Severity,Effort,Domain,Section,CurrentValue,RecommendedValue,Remediation,LearnMore,ControlRef,Owner,Ticket,Notes'];
     for (const [key, title] of [['now', 'Do Now'], ['soon', 'Do Next'], ['later', 'Later']]) {
       for (const row of model.open) {
-        if (row.effectiveLane !== key || row.hidden) continue;
-        const fw = preferred.find(k => row.fwMeta?.[k]?.controlId);
-        const task = plan[row.instanceId] || {};
-        lines.push([title, row.setting, row.checkId, row.severity, row.effort ?? 'medium', row.category, row.section, row.current, row.recommended, row.remediation, row.references?.[0]?.url, fw ? fw + ': ' + row.fwMeta[fw].controlId : '', task.owner, task.ticket, task.notes].map(quote).join(','));
+        if (row.effectiveLane === key && !row.hidden) add(title, row);
       }
+    }
+    // Left out of the plan, but always listed.
+    for (const row of model.elsewhere) if (!row.hidden) add('Other frameworks', row);
+    function add(title, row) {
+      const fw = preferred.find(k => row.fwMeta?.[k]?.controlId);
+      const task = plan[row.instanceId] || {};
+      lines.push([title, row.setting, row.checkId, row.severity, row.effort ?? 'medium', row.category, row.section, row.current, row.recommended, row.remediation, row.references?.[0]?.url, fw ? fw + ': ' + row.fwMeta[fw].controlId : '', task.owner, task.ticket, task.notes].map(quote).join(','));
     }
     return '\uFEFF' + lines.join('\r\n');
   }
@@ -10949,10 +10969,11 @@ const ReportExplore = (() => {
     now: 'Now',
     soon: 'Next',
     later: 'Later',
+    elsewhere: 'Other frameworks',
     done: 'Done',
     none: '—'
   };
-  const sequence = row => row.isIndicator ? 'none' : row.status === 'Pass' ? 'done' : row.actionable ? row.effectiveLane : 'none';
+  const sequence = row => row.isIndicator ? 'none' : row.status === 'Pass' ? 'done' : !row.actionable ? 'none' : row.otherFrameworksOnly ? 'elsewhere' : row.effectiveLane;
   const list = v => (Array.isArray(v) ? v : v == null ? [] : [v]).filter(Boolean);
   const facets = new WeakMap();
   function index(model) {
@@ -12997,7 +13018,7 @@ function ExploreFinding(props) {
     decision: row.decision
   }), row.severity && /*#__PURE__*/React.createElement("span", {
     className: "ex-level"
-  }, row.severity, " ", row.isIndicator ? 'severity' : 'control'), ReportExplore.sequence(row) !== 'none' && /*#__PURE__*/React.createElement("span", null, review ? 'Verify ' + ReportExplore.lanes[ReportExplore.sequence(row)].toLowerCase() : ReportExplore.lanes[ReportExplore.sequence(row)], !review && row.actionable && row.effort && ' · ' + row.effort + ' effort')), /*#__PURE__*/React.createElement("div", {
+  }, row.severity, " ", row.isIndicator ? 'severity' : 'control'), ReportExplore.sequence(row) !== 'none' && /*#__PURE__*/React.createElement("span", null, review && !row.otherFrameworksOnly ? 'Verify ' + ReportExplore.lanes[ReportExplore.sequence(row)].toLowerCase() : ReportExplore.lanes[ReportExplore.sequence(row)], !review && row.actionable && row.effort && ' · ' + row.effort + ' effort')), /*#__PURE__*/React.createElement("div", {
     className: "flex"
   }, !row.isIndicator && reportViews.actions && /*#__PURE__*/React.createElement("button", {
     className: "btn primary",
@@ -13051,7 +13072,7 @@ const guidePages = {
   sharepoint: ['Investigate broad access and prepare site owner tasks.', 'SharePoint review data'],
   inventory: ['Browse users, groups, devices, mailboxes and apps, and review accounts.', 'the Inventory section'],
   'outside-access': ['See who outside your organization has a way in, and whether it is still used.'],
-  'value-opportunity': ['See which features in your licenses are in use, and which to start with.', 'the Value Opportunity section, included in -Comprehensive'],
+  'value-opportunity': ['See which features in your licenses are in use, which seats to review and when subscriptions end.', 'the Value Opportunity section, included in -Comprehensive'],
   'secure-score': ['See what Microsoft measures on your devices and in on-premises Active Directory, and where its answer differs from a finding.', 'Secure Score items from Defender for Endpoint or Defender for Identity'],
   compliance: ['Review gaps against CIS, NIST, SOC 2 and other standards, and compare Intune policies with device baselines.', 'framework mappings'],
   changes: ['See new accounts, roles and access, and which results changed since an earlier baseline.', 'an earlier baseline'],
@@ -16808,7 +16829,7 @@ function technicalReport(doc, {
   const rank = row => severities.includes(row.severity) ? severities.indexOf(row.severity) : severities.length;
   const rows = items.map(item => item.row);
   const needsWork = rows.filter(row => ['Fail', 'Warning', 'Review'].includes(row.status)).sort((a, b) => rank(a) - rank(b));
-  const open = needsWork.filter(row => row.actionable),
+  const open = needsWork.filter(row => row.actionable && !row.otherFrameworksOnly),
     decided = needsWork.filter(row => !row.actionable);
   const rest = rows.filter(row => !needsWork.includes(row));
   el(body, 'h1', doc.title);
@@ -16895,6 +16916,7 @@ function technicalReport(doc, {
     for (const row of list) detail(row);
   };
   for (const [id, list] of lanes) section('Open checks · ' + ReportExplore.lanes[id], list);
+  section('Open checks for other frameworks', needsWork.filter(row => row.actionable && row.otherFrameworksOnly));
   section('Checks with a recorded decision', decided);
   if (everyCheck) section('Passed and other checks', rest);else if (rest.length) {
     el(body, 'h2', 'Passed and other checks · ' + rest.length);
@@ -17498,7 +17520,7 @@ function SecureScorePage({
     size: 20
   }), " ", id), /*#__PURE__*/React.createElement("p", {
     className: "assess-note"
-  }, full.length, " of ", items.length, " items have full points. Source: ", from, "."), open.length > 0 && /*#__PURE__*/React.createElement(SecureScoreTable, {
+  }, full.length, " of ", items.length, " ", items.length === 1 ? 'item has' : 'items have', " full points. Source: ", from, "."), open.length > 0 && /*#__PURE__*/React.createElement(SecureScoreTable, {
     title: label + ' items with points to gain',
     rows: open,
     devices: id === 'Devices',
@@ -19240,7 +19262,8 @@ const ReportValue = (() => {
   return {
     read,
     results,
-    efforts
+    efforts,
+    startCount: 6
   };
 })();
 function ValueResult({
@@ -19304,6 +19327,11 @@ function ValueOpportunityPage(props) {
     counts,
     start
   } = ReportValue.read(model);
+  const {
+    seats,
+    subscriptions,
+    usage
+  } = ReportSeats.read(model);
   const unverified = counts[3].count;
   const verified = features.length - unverified;
   const allTitle = licensesRead ? 'All licensed features' : 'All features';
@@ -19335,9 +19363,9 @@ function ValueOpportunityPage(props) {
     id: "value-start"
   }, "Start here"), start.length ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("p", {
     className: "assess-note"
-  }, "Your licenses include these, and they are not in use. The ones that take the least effort come first."), /*#__PURE__*/React.createElement("ol", {
+  }, "Your licenses include these, and they are not in use. The ones that take the least effort come first.", start.length > ReportValue.startCount && ' These are ' + ReportValue.startCount + ' of ' + start.length + '. The others are in the table below.'), /*#__PURE__*/React.createElement("ol", {
     className: "value-start"
-  }, start.map(feature => /*#__PURE__*/React.createElement("li", {
+  }, start.slice(0, ReportValue.startCount).map(feature => /*#__PURE__*/React.createElement("li", {
     className: "card",
     key: feature.id
   }, /*#__PURE__*/React.createElement("div", {
@@ -19349,7 +19377,14 @@ function ValueOpportunityPage(props) {
     feature: feature
   }), /*#__PURE__*/React.createElement(ValueLearn, {
     feature: feature
-  })))))) : /*#__PURE__*/React.createElement("p", null, !licensesRead ? 'This list needs the licenses, which could not be read.' : verified ? 'Every licensed feature that could be verified is in use or partly set up.' : 'No licensed feature could be verified in this run.')), features.length > 0 && /*#__PURE__*/React.createElement("section", null, /*#__PURE__*/React.createElement("h2", {
+  })))))) : /*#__PURE__*/React.createElement("p", null, !licensesRead ? 'This list needs the licenses, which could not be read.' : verified ? 'Every licensed feature that could be verified is in use or partly set up.' : 'No licensed feature could be verified in this run.')), seats && /*#__PURE__*/React.createElement(ValueSeats, {
+    ...props,
+    seats: seats
+  }), subscriptions.length > 0 && /*#__PURE__*/React.createElement(ValueSubscriptions, {
+    subscriptions: subscriptions
+  }), usage && /*#__PURE__*/React.createElement(ValueUsage, {
+    usage: usage
+  }), features.length > 0 && /*#__PURE__*/React.createElement("section", null, /*#__PURE__*/React.createElement("h2", {
     id: "value-all"
   }, allTitle), /*#__PURE__*/React.createElement(TableWrap, {
     className: "assess-table value-table",
@@ -19379,7 +19414,9 @@ function ValueOpportunityPage(props) {
     feature: feature
   }))), /*#__PURE__*/React.createElement("td", null, feature.products?.join(', ') || /*#__PURE__*/React.createElement("span", {
     className: "muted"
-  }, "—")), /*#__PURE__*/React.createElement("td", null, ReportValue.efforts[feature.effort]?.replace(' effort', '') || /*#__PURE__*/React.createElement("span", {
+  }, "—"), feature.trial && /*#__PURE__*/React.createElement("div", {
+    className: "value-trial-note"
+  }, "Trial only: ", ReportSeats.day(feature.trial.date) ? 'ends on ' + ReportSeats.day(feature.trial.date) : 'no end date given')), /*#__PURE__*/React.createElement("td", null, ReportValue.efforts[feature.effort]?.replace(' effort', '') || /*#__PURE__*/React.createElement("span", {
     className: "muted"
   }, "—"))))))))), notLicensed.length > 0 && /*#__PURE__*/React.createElement("details", {
     className: "card value-more"
@@ -19394,6 +19431,240 @@ function ValueOpportunityPage(props) {
   })))))));
 }
 reportViews['value-opportunity'] = ValueOpportunityPage;
+
+// What the licenses cost attention for: seats that nobody uses, dates that come up and
+// services with few active users (#1396 to #1398). Counts only. The accounts are in Inventory.
+const ReportSeats = (() => {
+  const list = value => Array.isArray(value) ? value.filter(item => item && typeof item === 'object') : [];
+  const amount = value => Number.isFinite(value) ? value : 0;
+  const day = value => /^\d{4}-\d\d-\d\d$/.test(value || '') ? new Date(value + 'T00:00:00Z').toLocaleDateString('en', {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+    timeZone: 'UTC'
+  }) : '';
+  // An account can have more than one reason, so the reasons are not added up to a total.
+  const review = product => amount(product.unassigned) + amount(product.disabled?.length) + amount(product.inactive?.length) + list(product.included).reduce((sum, item) => sum + amount(item.accounts?.length), 0);
+  function read(model) {
+    const value = model.data.valueOpportunity || {},
+      seats = value.seats;
+    const products = list(seats?.products).sort((a, b) => review(b) - review(a) || a.name.localeCompare(b.name));
+    const usage = list(value.usage);
+    return {
+      seats: seats && (products.length || seats.leftOut?.length) ? {
+        ...seats,
+        products,
+        leftOut: seats.leftOut || []
+      } : null,
+      subscriptions: list(value.subscriptions),
+      usage: usage.length ? {
+        rows: usage.filter(row => row.status === 'Read'),
+        refused: usage.find(row => row.status !== 'Read')?.status
+      } : null
+    };
+  }
+  // Graph gives the date of the next state and not whether the subscription renews by itself.
+  // In the grace period it can still be the date on which the subscription expired.
+  function next({
+    status,
+    trial,
+    days
+  }) {
+    const past = Number.isFinite(days) && days < 0;
+    if (status === 'Warning') return (trial ? 'Trial is over' : 'Expired') + (past ? ', still works for now' : ', stops working');
+    if (status === 'Suspended') return past ? 'Stopped working' : 'Stopped working, data is deleted';
+    if (status === 'LockedOut') return 'Locked by Microsoft';
+    return trial ? 'Trial ends' : 'Renews or ends';
+  }
+  const away = days => !Number.isFinite(days) ? '' : days === 0 ? 'today' : days < 0 ? -days + (days === -1 ? ' day ago' : ' days ago') : 'in ' + days + (days === 1 ? ' day' : ' days');
+  return {
+    read,
+    review,
+    next,
+    away,
+    day
+  };
+})();
+
+// A number that opens its accounts in Inventory, or only the number when the report does not hold them.
+function SeatAccounts({
+  accounts,
+  title,
+  model,
+  navigate
+}) {
+  const count = accounts?.length || 0;
+  if (!count) return /*#__PURE__*/React.createElement("span", {
+    className: "muted"
+  }, "0");
+  if (!reportSections(model).inventory.some(({
+    set
+  }) => set.id === 'users')) return count.toLocaleString();
+  return /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => navigate('inventory', {
+      tab: 'users',
+      focus: {
+        ordinals: accounts,
+        title,
+        from: 'From Value Opportunity'
+      }
+    })
+  }, count.toLocaleString(), /*#__PURE__*/React.createElement("span", {
+    className: "sr"
+  }, " accounts: ", title));
+}
+function ValueSeats({
+  seats,
+  model,
+  navigate
+}) {
+  const {
+    products,
+    leftOut,
+    accountsRead,
+    signInRead,
+    inactiveDays
+  } = seats;
+  const account = {
+    model,
+    navigate
+  };
+  return /*#__PURE__*/React.createElement("section", {
+    "aria-labelledby": "value-seats"
+  }, /*#__PURE__*/React.createElement("h2", {
+    id: "value-seats"
+  }, "Seats to review"), /*#__PURE__*/React.createElement("p", {
+    className: "assess-note"
+  }, "Paid seats that may not be needed. Look at each one before you remove it: a shared mailbox, a service account or someone on leave can need its license. An account can count in more than one column.", accountsRead && signInRead && /^https:\/\/learn\.microsoft\.com\//.test(seats.learnUrl) && /*#__PURE__*/React.createElement(React.Fragment, null, " Microsoft suggests a limit of 90 to 180 days for ", /*#__PURE__*/React.createElement("a", {
+    className: "shell-link",
+    href: seats.learnUrl,
+    target: "_blank",
+    rel: "noreferrer"
+  }, "inactive accounts"), ".")), !accountsRead && /*#__PURE__*/React.createElement("p", {
+    className: "shell-warning",
+    role: "note"
+  }, "This run did not collect the accounts, so only seats that are not assigned are shown. A run with -Comprehensive collects them."), accountsRead && !signInRead && /*#__PURE__*/React.createElement("p", {
+    className: "shell-warning",
+    role: "note"
+  }, "Inactive accounts were not checked, because the sign-in dates could not be read. They need Microsoft Entra ID P1 and the AuditLog.Read.All permission."), products.length > 0 ? /*#__PURE__*/React.createElement(TableWrap, {
+    className: "assess-table seat-table",
+    role: "region",
+    tabIndex: 0,
+    "aria-label": "Seats to review"
+  }, /*#__PURE__*/React.createElement("table", null, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, /*#__PURE__*/React.createElement("th", {
+    scope: "col"
+  }, "Product"), /*#__PURE__*/React.createElement("th", {
+    scope: "col"
+  }, "Seats"), /*#__PURE__*/React.createElement("th", {
+    scope: "col"
+  }, "Not assigned"), accountsRead && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("th", {
+    scope: "col"
+  }, "On disabled accounts"), /*#__PURE__*/React.createElement("th", {
+    scope: "col"
+  }, "No sign-in for ", inactiveDays, " days"), /*#__PURE__*/React.createElement("th", {
+    scope: "col"
+  }, "Included in another product of the account")))), /*#__PURE__*/React.createElement("tbody", null, products.map(product => /*#__PURE__*/React.createElement("tr", {
+    key: product.name
+  }, /*#__PURE__*/React.createElement("th", {
+    scope: "row"
+  }, product.name), /*#__PURE__*/React.createElement("td", null, product.seats.toLocaleString()), /*#__PURE__*/React.createElement("td", null, product.unassigned ? product.unassigned.toLocaleString() : /*#__PURE__*/React.createElement("span", {
+    className: "muted"
+  }, "0"), product.assigned > product.seats && /*#__PURE__*/React.createElement("div", {
+    className: "muted"
+  }, (product.assigned - product.seats).toLocaleString(), " more assigned than seats")), accountsRead && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("td", null, /*#__PURE__*/React.createElement(SeatAccounts, {
+    accounts: product.disabled,
+    title: 'Disabled accounts with ' + product.name,
+    ...account
+  })), /*#__PURE__*/React.createElement("td", null, signInRead ? /*#__PURE__*/React.createElement(SeatAccounts, {
+    accounts: product.inactive,
+    title: 'No sign-in for ' + inactiveDays + ' days, with ' + product.name,
+    ...account
+  }) : /*#__PURE__*/React.createElement("span", {
+    className: "muted"
+  }, "Not checked")), /*#__PURE__*/React.createElement("td", null, product.included?.length ? product.included.map(item => /*#__PURE__*/React.createElement("div", {
+    key: item.by
+  }, /*#__PURE__*/React.createElement(SeatAccounts, {
+    accounts: item.accounts,
+    title: product.name + ' next to ' + item.by,
+    ...account
+  }), " also ", item.accounts.length === 1 ? 'has' : 'have', " ", item.by)) : /*#__PURE__*/React.createElement("span", {
+    className: "muted"
+  }, "0")))))))) : /*#__PURE__*/React.createElement("p", null, "There are no paid seats in this tenant."), leftOut.length > 0 && /*#__PURE__*/React.createElement("p", {
+    className: "assess-note"
+  }, "Free, trial and self-service products and tenant capacity are left out: ", leftOut.join(', '), "."), seats.suspended?.length > 0 && /*#__PURE__*/React.createElement("p", {
+    className: "assess-note"
+  }, "Assigned, but every seat is suspended, so the license gives nothing: ", seats.suspended.join(', '), "."));
+}
+function ValueSubscriptions({
+  subscriptions
+}) {
+  return /*#__PURE__*/React.createElement("section", {
+    "aria-labelledby": "value-dates"
+  }, /*#__PURE__*/React.createElement("h2", {
+    id: "value-dates"
+  }, "Renewal and end dates"), /*#__PURE__*/React.createElement("p", {
+    className: "assess-note"
+  }, "Microsoft gives the date on which each subscription moves on unless it is renewed. It does not say which ones renew by themselves."), /*#__PURE__*/React.createElement(TableWrap, {
+    className: "assess-table",
+    role: "region",
+    tabIndex: 0,
+    "aria-label": "Renewal and end dates"
+  }, /*#__PURE__*/React.createElement("table", null, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, ['Product', 'Seats', 'What happens', 'Date'].map(label => /*#__PURE__*/React.createElement("th", {
+    key: label,
+    scope: "col"
+  }, label)))), /*#__PURE__*/React.createElement("tbody", null, subscriptions.map((item, i) => /*#__PURE__*/React.createElement("tr", {
+    key: i
+  }, /*#__PURE__*/React.createElement("th", {
+    scope: "row"
+  }, item.name, item.trial && /*#__PURE__*/React.createElement(React.Fragment, null, " ", /*#__PURE__*/React.createElement("span", {
+    className: "value-trial"
+  }, "Trial"))), /*#__PURE__*/React.createElement("td", null, item.seats.toLocaleString()), /*#__PURE__*/React.createElement("td", null, ReportSeats.next(item)), /*#__PURE__*/React.createElement("td", null, ReportSeats.day(item.date) ? /*#__PURE__*/React.createElement(React.Fragment, null, ReportSeats.day(item.date), " ", /*#__PURE__*/React.createElement("span", {
+    className: "muted"
+  }, "(", ReportSeats.away(item.days), ")")) : /*#__PURE__*/React.createElement("span", {
+    className: "muted"
+  }, "No date given"))))))));
+}
+function ValueUsage({
+  usage
+}) {
+  const {
+    rows,
+    refused
+  } = usage;
+  const periods = [...new Set(rows.map(row => row.area))].map(area => {
+    const row = rows.find(item => item.area === area);
+    return area + ': ' + row.periodDays + ' days until ' + ReportSeats.day(row.refreshDate);
+  });
+  return /*#__PURE__*/React.createElement("section", {
+    "aria-labelledby": "value-usage"
+  }, /*#__PURE__*/React.createElement("h2", {
+    id: "value-usage"
+  }, "Active users"), refused && !rows.length ? /*#__PURE__*/React.createElement("p", null, refused, ". Microsoft offers these counts in the global cloud only.") : /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("p", {
+    className: "assess-note"
+  }, "How many people used each service. The number of users is Microsoft's own count and can differ from the licenses in this tenant. ", periods.join('. '), "."), /*#__PURE__*/React.createElement(TableWrap, {
+    className: "assess-table",
+    role: "region",
+    tabIndex: 0,
+    "aria-label": "Active users"
+  }, /*#__PURE__*/React.createElement("table", null, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, ['Service', 'Users', 'Active users', 'Share'].map(label => /*#__PURE__*/React.createElement("th", {
+    key: label,
+    scope: "col"
+  }, label)))), [...new Set(rows.map(row => row.area))].map(area => /*#__PURE__*/React.createElement("tbody", {
+    key: area
+  }, /*#__PURE__*/React.createElement("tr", {
+    className: "value-area"
+  }, /*#__PURE__*/React.createElement("th", {
+    scope: "rowgroup",
+    colSpan: 4
+  }, area)), rows.filter(row => row.area === area).map(row => /*#__PURE__*/React.createElement("tr", {
+    key: row.service
+  }, /*#__PURE__*/React.createElement("th", {
+    scope: "row"
+  }, row.service), /*#__PURE__*/React.createElement("td", null, row.users.toLocaleString()), /*#__PURE__*/React.createElement("td", null, row.active.toLocaleString()), /*#__PURE__*/React.createElement("td", null, row.users ? Math.round(row.active / row.users * 100) + '%' : /*#__PURE__*/React.createElement("span", {
+    className: "muted"
+  }, "—"))))))))));
+}
 
 // Pick the roomiest header layout that fits. A window width alone cannot tell: the company
 // name, logo, number of pages and text size all change what the row needs.

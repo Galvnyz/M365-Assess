@@ -55,7 +55,7 @@ function technicalReport(doc, {model,plan = {},overrides}, items, {full = false,
   const rank = row => severities.includes(row.severity) ? severities.indexOf(row.severity) : severities.length;
   const rows = items.map(item => item.row);
   const needsWork = rows.filter(row => ['Fail','Warning','Review'].includes(row.status)).sort((a,b) => rank(a) - rank(b));
-  const open = needsWork.filter(row => row.actionable), decided = needsWork.filter(row => !row.actionable);
+  const open = needsWork.filter(row => row.actionable && !row.otherFrameworksOnly), decided = needsWork.filter(row => !row.actionable);
   const rest = rows.filter(row => !needsWork.includes(row));
 
   el(body,'h1',doc.title);
@@ -133,6 +133,7 @@ function technicalReport(doc, {model,plan = {},overrides}, items, {full = false,
     for (const row of list) detail(row);
   };
   for (const [id,list] of lanes) section('Open checks · ' + ReportExplore.lanes[id],list);
+  section('Open checks for other frameworks',needsWork.filter(row => row.actionable && row.otherFrameworksOnly));
   section('Checks with a recorded decision',decided);
   if (everyCheck) section('Passed and other checks',rest);
   else if (rest.length) {

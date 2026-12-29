@@ -23,6 +23,9 @@
     Validated, tenant-scoped JSON sidecar containing accepted risks and manual
     attestations. Raw observations remain unchanged. Export decisions from the
     HTML assessor panel, then pass the file on subsequent runs or regeneration.
+.PARAMETER ApplicableFramework
+    Framework id(s) that apply to this organization. In the Remediation Roadmap,
+    checks that map only to other frameworks come last, as 'Other frameworks'.
 .PARAMETER TenantName
     Optional tenant name used in the output filename. If omitted, derived from the
     summary CSV filename.
@@ -47,6 +50,10 @@ param(
     [AllowEmptyCollection()]
     [PSCustomObject[]]$DriftReport = @(),
     [string]$AssessmentDecisionsPath,
+
+    [Parameter()]
+    [AllowEmptyCollection()]
+    [string[]]$ApplicableFramework = @(),
 
     # The caller reports the final location itself (the Full report builds the
     # workbook in a temporary staging folder and copies it to the run folder).
@@ -81,6 +88,7 @@ $projectRoot = Split-Path -Parent (Split-Path -Parent $PSCommandPath)
 . (Join-Path -Path $PSScriptRoot -ChildPath 'Import-ControlRegistry.ps1')
 . (Join-Path -Path $PSScriptRoot -ChildPath 'Get-RemediationLane.ps1')
 . (Join-Path -Path $PSScriptRoot -ChildPath 'Get-RemediationOrder.ps1')
+. (Join-Path -Path $PSScriptRoot -ChildPath 'Resolve-FrameworkScope.ps1')
 $controlsPath = Join-Path -Path $projectRoot -ChildPath 'controls'
 $controlRegistry = Import-ControlRegistry -ControlsPath $controlsPath
 
@@ -740,15 +748,18 @@ $roadmapRows = $sortedFindings | Where-Object { $_.Actionable -and $_.Horizon } 
     $first = $fixOrder[($_.CheckId -replace '\.\d+$', '')]
     $firstRow = if ($first) { $sortedFindings | Where-Object { ($_.CheckId -replace '\.\d+$', '') -eq $first.CheckId } | Select-Object -First 1 }
     $rank = & $severityRank $_.RiskSeverity
+    $row = $_
+    $mapped = @($allFrameworks | Where-Object { $row.($_.label) } | ForEach-Object { $_.frameworkId })
+    $other = Test-OtherFrameworkOnly -CheckId $_.CheckId -Severity $_.RiskSeverity -Framework $mapped -Applicable $ApplicableFramework
     [PSCustomObject]@{
-        Sequence      = switch ($_.Horizon) { 'now' { 'Now' } 'soon' { 'Next' } 'later' { 'Later' } default { $_.Horizon } }
+        Sequence      = if ($other) { 'Other frameworks' } else { switch ($_.Horizon) { 'now' { 'Now' } 'soon' { 'Next' } 'later' { 'Later' } default { $_.Horizon } } }
         CheckId       = $_.CheckId
         Setting       = $_.Setting
         Severity      = $_.RiskSeverity
         Effort        = $_.Effort
         Status        = $_.Status
         Remediation   = $_.Remediation
-        _hOrder       = $horizonOrder[$_.Horizon]
+        _hOrder       = if ($other) { 9 } else { $horizonOrder[$_.Horizon] }
         _sOrder       = if ($firstRow) { [math]::Max($rank, (& $severityRank $firstRow.RiskSeverity)) } else { $rank }
         _waits        = [bool]$firstRow
     }

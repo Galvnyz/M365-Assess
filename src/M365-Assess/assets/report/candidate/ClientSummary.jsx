@@ -166,6 +166,8 @@ function clientSummary({model, overrides}, doc = document.implementation.createH
   for (const text of [
     decided && briefCheckCount(decided) + (decided === 1 ? ' has' : ' have') + ' an accepted risk or attestation and ' + (decided === 1 ? 'is' : 'are') + ' not counted as open.',
     hidden && briefCheckCount(hidden) + ' left out by the assessor. This does not change the pass rate.',
+    model.elsewhere.length > 0 && briefCheckCount(model.elsewhere.length) + ' for frameworks that were not chosen for this assessment ' +
+      (model.elsewhere.length === 1 ? 'is' : 'are') + ' left out here and listed in the full report. This does not change the pass rate.',
     unlisted.length > 0 && 'Open checks not listed in the next steps: ' + list(unlisted) + '.',
     'These results reflect the selected scope at the time of assessment. They do not certify compliance.',
   ]) if (text) el(footer,'p',text,'note');

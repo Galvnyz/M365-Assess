@@ -98,21 +98,8 @@ if ($ProjectRoot) {
     . $resolverPath
     $tenantLicenses = Resolve-TenantLicenses
 
-    # The license report of this run has current names. The bundled list fills the rest.
-    $productNames = @{}
-    $licenseCsv = if ($AssessmentFolder) { Join-Path -Path $AssessmentFolder -ChildPath '08-License-Summary.csv' }
-    if ($licenseCsv -and (Test-Path -LiteralPath $licenseCsv)) {
-        foreach ($row in Import-Csv -LiteralPath $licenseCsv) {
-            if ($row.SkuPartNumber) { $productNames[$row.SkuPartNumber] = $row.License }
-        }
-    }
-    $bundledCsv = Join-Path -Path $ProjectRoot -ChildPath 'assets\sku-friendly-names.csv'
-    if (@($tenantLicenses.SkuPartNumbers | Where-Object { -not $productNames[$_] }).Count -and (Test-Path -Path $bundledCsv)) {
-        foreach ($row in Import-Csv -Path $bundledCsv) {
-            $sku = $row.String_Id.Trim()
-            if (-not $productNames[$sku]) { $productNames[$sku] = $row.Product_Display_Name }
-        }
-    }
+    . (Join-Path -Path $ProjectRoot -ChildPath 'Common/Resolve-ProductName.ps1')
+    $productNames = Get-ProductNameMap -ProjectRoot $ProjectRoot -AssessmentFolder $AssessmentFolder -SkuPartNumber @($tenantLicenses.SkuPartNumbers)
 
     Get-LicenseUtilization -TenantLicenses $tenantLicenses -FeatureMap $featureMap -ProductNames $productNames
 }

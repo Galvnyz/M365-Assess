@@ -15,7 +15,7 @@
 .assess input[type=search], .assess select, .assess input[type=file] {
   font: inherit; color: var(--ink); background: var(--panel); padding: .6em .75em; border-radius: .5em; border: 1px solid var(--line);
 }
-.assess input[type=search] { flex: 1 1 15em; max-width: min(26em,100%); }
+.assess input[type=search] { flex: 1 1 15em; width: 100%; max-width: 26em; }
 .assess input[type=file] { display: block; margin: .75em 0; }
 .assess-fields { margin: .8em 0; }
 .assess-fields > div { display: grid; grid-template-columns: minmax(7em,1fr) minmax(0,1.6fr); gap: .4em 1em; padding: calc(var(--row) * .75) 0; align-items: baseline; }

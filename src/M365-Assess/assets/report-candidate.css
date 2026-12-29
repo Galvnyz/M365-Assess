@@ -70,7 +70,7 @@ summary { cursor: pointer; min-height: 26px; font-weight: 610 }
 .icon-button { display: inline-flex; align-items: center; justify-content: center; min-width: 38px; border: none; padding: 7px; background: transparent }
 .btn:not(.primary):not(:disabled):hover, .icon-button:hover { background: var(--soft); color: var(--accent) }
 .primary:hover { filter: brightness(1.08) }
-.shell-link { color: var(--accent); min-height: 32px }
+.shell-link { color: var(--accent); min-height: 32px; justify-self: start }
 .shell-link:hover { text-decoration: underline }
 .flex { display: flex; gap: 12px; flex-wrap: wrap; align-items: center }
 .muted { color: var(--muted) }
@@ -284,7 +284,7 @@ kbd { background: var(--soft); padding: 2px 5px; border-radius: 4px; font-size: 
 .assess input[type=search], .assess select, .assess input[type=file] {
   font: inherit; color: var(--ink); background: var(--panel); padding: .6em .75em; border-radius: .5em; border: 1px solid var(--line);
 }
-.assess input[type=search] { flex: 1 1 15em; max-width: min(26em,100%); }
+.assess input[type=search] { flex: 1 1 15em; width: 100%; max-width: 26em; }
 .assess input[type=file] { display: block; margin: .75em 0; }
 .assess-fields { margin: .8em 0; }
 .assess-fields > div { display: grid; grid-template-columns: minmax(7em,1fr) minmax(0,1.6fr); gap: .4em 1em; padding: calc(var(--row) * .75) 0; align-items: baseline; }
@@ -1777,3 +1777,9 @@ body:has(.shell-dialog[open]) { overflow: hidden }
   /* A filled cell covers the line under it on paper. */
   .assess .value-table tbody tr:not(.value-area) th { background: none }
 }
+.value-trial { display: inline-block; padding: 0 .5em; border-radius: 99px; background: var(--soft); color: var(--sub); font-size: .82rem; font-weight: 600 }
+.value-trial-note { margin-top: 4px; color: var(--warn); font-weight: 600 }
+.seat-table td:nth-child(n+2) { min-width: 6.5em }
+.seat-table td:nth-child(6) { min-width: 15em }
+.value .assess-table th[scope=row] { min-width: 9em; overflow-wrap: normal }
+.seat-table :is(td, th) { vertical-align: baseline }

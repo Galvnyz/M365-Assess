@@ -57,6 +57,14 @@
             "checkId": "CA-MFA-ALL-001",
             "current": "Covered by Security Defaults*"
           }
+        },
+        {
+          "microsoft": "done",
+          "reason": "Microsoft can give full points although a policy leaves out some accounts. This check counts every account that no policy covers, such as an excluded administrator.",
+          "if": {
+            "checkId": "CA-SIGNINRISK-001",
+            "current": "Yes (*Covers * enabled member accounts*"
+          }
         }
       ]
     },

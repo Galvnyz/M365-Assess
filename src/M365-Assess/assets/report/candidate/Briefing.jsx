@@ -117,6 +117,7 @@ const ReportBriefing = (() => {
 })();
 
 const briefCheckCount = n => n + (n === 1 ? ' check' : ' checks');
+const briefNames = items => items.length < 2 ? items.join('') : items.slice(0,-1).join(', ') + ' and ' + items.at(-1);
 const briefExposureCount = n => n + (n === 1 ? ' exposure' : ' exposures');
 const briefPercent = ratio => ratio.denominator ? ratio.percent + '%' : 'Unavailable';
 const briefLanes = {now:'Now', soon:'Next', later:'Later'};
@@ -306,6 +307,11 @@ function Briefing({model, route, navigate, openFinding, overrides}) {
       </div>
       {lane && <BriefWork key={lane} {...{selected, lane, openFinding}}/>}
     </div>}
+    {model.elsewhere.length > 0 && <p>
+      The Briefing and the plan cover {briefNames(model.applicable)}. {briefCheckCount(model.elsewhere.length)} that {model.elsewhere.length === 1 ? 'belongs' : 'belong'} only
+      to other frameworks {model.elsewhere.length === 1 ? 'has its' : 'have their'} own list and still {model.elsewhere.length === 1 ? 'counts' : 'count'} in the pass rates.{' '}
+      <button className="shell-link" onClick={() => navigate('actions',{mode:'elsewhere',layout:'list'})}>View the other {model.elsewhere.length === 1 ? 'check' : 'checks'} <ShellIcon name="forward" size={15}/></button>
+    </p>}
     {hidden > 0 && <p>{briefCheckCount(hidden)} hidden from priorities. Scores include all observations.</p>}
     {priorityId && <section>
       <div className="brief-heading"><h2>Where to start</h2>

@@ -33,6 +33,26 @@ The report and XLSX read these definitions from `controls/frameworks/*.json`, on
 
 **CIS profiles** show a compliance score (pass rate against benchmarked controls). Other frameworks show coverage mapping, indicating which of your assessed findings align to that framework's controls.
 
+## Choose the frameworks that apply
+
+Most organizations answer to a few frameworks. By default the report ranks open checks from all of them together, so a check that matters mainly for CMMC can stand next to one from the CIS benchmark. Name the frameworks that apply, and the plan covers only those:
+
+```powershell
+Invoke-M365Assessment -TenantId 'contoso.onmicrosoft.com' -ApplicableFramework 'cis-m365-v7', 'cisa-scuba'
+```
+
+| Place | What happens to an open check that maps only to other frameworks |
+|---|---|
+| **Briefing**, client summary and executive summary | Left out of the priorities. A line says how many there are |
+| **Findings → Actions** | Left out of the roadmap. **Plan scope → Other frameworks** lists them |
+| Roadmap CSV, findings PDF and the workbook's Remediation Roadmap | Listed last, as "Other frameworks" |
+| **Findings** and **Compliance** | Stays where it is |
+| Pass rates | Still counted, so you can compare the number with earlier runs |
+
+Three kinds of checks always stay in the plan: critical ones, open Defender alerts, and checks that map to no framework.
+
+Broad frameworks leave little out. SOC 2 and NIST 800-53 map to almost every check, while `cis-m365-v7` alone maps to about half of them. With `-ReportMode Legacy` only the workbook follows the choice.
+
 ## Compliance Overview Features
 
 The report's Compliance Overview pane provides:
@@ -80,7 +100,7 @@ The rules hold the recommendation number, a short title, the Intune setting ID a
 
 ### Value Opportunity Analysis
 
-The `-Section ValueOpportunity` parameter adds the **Value Opportunity** page. Three collectors (`Get-LicenseUtilization`, `Get-FeatureAdoption`, `Get-FeatureReadiness`) say which licensed security and compliance features are in use, which are not, and what has to be set up first. They read what the other sections collected, so run them together.
+The `-Section ValueOpportunity` parameter adds the **Value Opportunity** page. Three collectors (`Get-LicenseUtilization`, `Get-FeatureAdoption`, `Get-FeatureReadiness`) say which licensed security and compliance features are in use, which are not, and what has to be set up first. They read what the other sections collected, so run them together. Two more (`Get-SubscriptionReport`, `Get-ServiceUsage`) add renewal dates and active users. `Get-FeatureSetting` runs with the Intune and Security sections and reads the settings of features that no check covers.
 
 ## CheckId System
 

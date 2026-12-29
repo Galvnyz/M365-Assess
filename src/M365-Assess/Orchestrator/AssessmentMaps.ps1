@@ -39,7 +39,7 @@ $sectionScopeMap = @{
     'Inventory'        = @('Group.Read.All', 'Team.ReadBasic.All', 'TeamMember.Read.All', 'Channel.ReadBasic.All', 'Reports.Read.All', 'Sites.Read.All', 'User.Read.All', 'AuditLog.Read.All', 'Organization.Read.All')
     'ActiveDirectory'  = @()
     'SOC2'             = @('Policy.Read.All', 'RoleManagement.Read.Directory', 'SecurityEvents.Read.All', 'SecurityAlert.Read.All', 'AuditLog.Read.All', 'User.Read.All', 'Reports.Read.All', 'Directory.Read.All')
-    'ValueOpportunity' = @('Organization.Read.All')
+    'ValueOpportunity' = @('Organization.Read.All', 'Reports.Read.All')
     # Compromise reuses scopes other sections already request, plus the three
     # Identity Protection read scopes (#1056), which only this opt-in section asks for.
     'Compromise'       = @('AuditLog.Read.All', 'Directory.Read.All', 'Organization.Read.All', 'IdentityRiskyUser.Read.All', 'IdentityRiskyServicePrincipal.Read.All', 'IdentityRiskEvent.Read.All')
@@ -123,14 +123,17 @@ $collectorMap = [ordered]@{
         @{ Name = '15m-Intune-WindowsBuilds';  Script = 'Intune\Get-IntuneOsBuildConfig.ps1';        Label = 'Windows Releases'; RequiredServices = @('Graph'); LicensedBy = 'Intune' }
         # Two outputs: one check per benchmark profile, and one row per recommendation.
         @{ Name = '15n-Intune-Baseline-Config'; Script = 'Intune\Get-IntuneBaselineConformance.ps1'; Label = 'Device Baselines'; HasSecondary = $true; SecondaryName = '15o-Intune-Baseline-Detail'; SecondaryParameter = 'RecommendationPath'; SecondaryLabel = 'Device baseline recommendations'; RequiredServices = @('Graph'); LicensedBy = 'Intune' }
+        @{ Name = '15p-Feature-Settings';      Script = 'ValueOpportunity\Get-FeatureSetting.ps1';     Label = 'Intune Feature Settings'; RequiredServices = @('Graph'); Params = @{ Service = 'Graph' }; CheckIds = @(); LicensedBy = 'Intune'; SkipInQuickScan = $true }
     )
     'Security' = @(
         @{ Name = '16-Secure-Score';       Script = 'Security\Get-SecureScoreReport.ps1';   Label = 'Secure Score'; HasSecondary = $true; SecondaryName = '17-Improvement-Actions'; SecondaryLabel = 'Improvement Actions'; SecondaryParameter = 'ImprovementActionsPath'; RequiredServices = @('Graph') }
         @{ Name = '18-Defender-Policies';  Script = 'Security\Get-DefenderPolicyReport.ps1'; Label = 'Defender Policies'; RequiredServices = @('ExchangeOnline') }
         @{ Name = '18b-Defender-Security-Config'; Script = 'Security\Get-DefenderSecurityConfig.ps1'; Label = 'Defender Security Config'; RequiredServices = @('ExchangeOnline') }
+        @{ Name = '18c-Feature-Settings';  Script = 'ValueOpportunity\Get-FeatureSetting.ps1'; Label = 'Exchange Online Feature Settings'; RequiredServices = @('ExchangeOnline'); Params = @{ Service = 'ExchangeOnline' }; CheckIds = @(); SkipInQuickScan = $true }
         @{ Name = '19-DLP-Policies';       Script = 'Security\Get-DlpPolicyReport.ps1';     Label = 'DLP Policies'; RequiredServices = @('Purview') }
         @{ Name = '19b-Compliance-Security-Config'; Script = 'Security\Get-ComplianceSecurityConfig.ps1'; Label = 'Compliance Security Config'; RequiredServices = @('Purview') }
         @{ Name = '19c-Purview-Retention-Config'; Script = 'Purview\Get-PurviewRetentionConfig.ps1'; Label = 'Purview Retention Config'; RequiredServices = @('Purview') }
+        @{ Name = '19d-Feature-Settings';  Script = 'ValueOpportunity\Get-FeatureSetting.ps1'; Label = 'Purview Feature Settings'; RequiredServices = @('Purview'); Params = @{ Service = 'Purview' }; CheckIds = @(); SkipInQuickScan = $true }
         @{ Name = '24-StrykerIncidentReadiness'; Script = 'Security\Get-StrykerIncidentReadiness.ps1'; Label = 'Critical Exposure'; RequiredServices = @('Graph') }
         @{ Name = '25-Defender-VulnScan';         Script = 'Security\Get-DefenderVulnScanConfig.ps1';    Label = 'Vulnerability Scanning'; RequiredServices = @('Graph') }
         @{ Name = '26-Defender-RealTimeScan';     Script = 'Security\Get-DefenderScanConfig.ps1';        Label = 'Real-time Scanning'; RequiredServices = @('Graph'); LicensedBy = 'Intune' }
@@ -183,6 +186,9 @@ $collectorMap = [ordered]@{
     )
     'ValueOpportunity' = @(
         @{ Name = '40-License-Utilization'; Script = 'ValueOpportunity\Get-LicenseUtilization.ps1'; Label = 'License Utilization'; RequiredServices = @('Graph'); PassProjectContext = $true }
+        @{ Name = '43-Subscriptions';       Script = 'ValueOpportunity\Get-SubscriptionReport.ps1'; Label = 'Subscriptions'; RequiredServices = @('Graph'); PassProjectContext = $true }
+        @{ Name = '44-Service-Usage';       Script = 'ValueOpportunity\Get-ServiceUsage.ps1';       Label = 'Service Usage'; RequiredServices = @('Graph'); PassProjectContext = $true }
+        # Feature Adoption reads the files above
         @{ Name = '41-Feature-Adoption';    Script = 'ValueOpportunity\Get-FeatureAdoption.ps1';    Label = 'Feature Adoption'; PassProjectContext = $true }
         @{ Name = '42-Feature-Readiness';   Script = 'ValueOpportunity\Get-FeatureReadiness.ps1';   Label = 'Feature Readiness'; PassProjectContext = $true }
     )
