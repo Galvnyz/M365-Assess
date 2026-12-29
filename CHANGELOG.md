@@ -35,6 +35,7 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 - **SharePoint permission changes count only changes** (#1416). The link in the report counted every compared path, also the ones that stayed the same.
 - **Shortened name lists don't show up as changes after the update** (#1474). Since v3.4.0 some checks sort their names before they show the first few, so the first comparison with an older run listed other names for the same accounts.
 - **The compliance workbook counts its pass rates one way** (#1414). The **Grouped by Profile** and **Combined** rows also divided by checks without a verdict, such as Review, so they showed a lower rate than the row above them.
+- **A refused Graph request says so** (#1465). The reason of an Unknown check could hold only the request address, without the HTTP status. Such checks now name the status, so they are grouped under the step that grants the permission.
 - **`-Comprehensive -FailOn` works without the ActiveDirectory module** (#1472). The run turned on the on-premises checks, could not load the module and always ended with exit code 1. It now leaves that section out and says how to add it.
 
 ## [3.4.0] - 2026-12-28

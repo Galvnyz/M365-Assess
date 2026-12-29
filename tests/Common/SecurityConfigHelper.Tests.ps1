@@ -222,6 +222,12 @@ Describe 'Register-EvidenceGap (#1048)' {
             $ctx.EvidenceGaps['X-TEST-001'][0].Reason | Should -Be 'first line'
             $ctx.EvidenceGaps['X-TEST-002'][0].Reason.Length | Should -Be 303
         }
+
+        It 'keeps the status of a Graph request error, which is on the second line' {
+            $graphError = "GET https://graph.microsoft.com/v1.0/security/alerts_v2?`$filter=severity eq 'high'`nHTTP/2.0 403 Forbidden`nCache-Control: no-cache`n`n{`"error`":{`"code`":`"Forbidden`"}}"
+            Register-EvidenceGap -Source 'Defender alerts' -Reason $graphError -CheckId 'X-TEST-001'
+            $ctx.EvidenceGaps['X-TEST-001'][0].Reason | Should -Be 'HTTP 403 Forbidden, GET https://graph.microsoft.com/v1.0/security/alerts_v2'
+        }
     }
 
     Context 'when only a clean result is unsupported' {

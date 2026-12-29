@@ -24,6 +24,7 @@ Describe 'Resolve-SetupStep' {
         @{ Expected = 'exchange-purview-access'; Reason = 'Not connected to Security & Compliance PowerShell, so Get-Label did not run' }
         @{ Expected = 'exchange-purview-access'; Reason = 'Get-DkimSigningConfig is not available; connect Exchange Online PowerShell' }
         @{ Expected = 'read-permissions'; Reason = 'Evidence unavailable: Named locations (Response status code does not indicate success: Forbidden (403)).' }
+        @{ Expected = 'read-permissions'; Reason = 'Evidence unavailable: Defender alerts (HTTP 403 Forbidden, GET https://graph.microsoft.com/v1.0/security/alerts_v2).' }
         @{ Expected = 'read-permissions'; Reason = 'Insufficient privileges to complete the operation.' }
         @{ Expected = 'run-again'; Reason = 'Response status code does not indicate success: TooManyRequests (429).' }
         @{ Expected = 'run-again'; Reason = 'The operation has timed out.' }

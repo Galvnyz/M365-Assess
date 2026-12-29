@@ -243,7 +243,12 @@ function Register-EvidenceGap {
     }
     if (-not $script:ActiveSecurityConfig.EvidenceGaps) { $script:ActiveSecurityConfig.EvidenceGaps = @{} }
 
+    # A Graph request error starts with the address, and the status is on the next line.
+    # The status says why the read failed, and the query says nothing to a reader.
     $reasonText = (("$Reason" -split "`r?`n")[0]).Trim()
+    if ($Reason -match '^\s*(?<request>(?:GET|POST) https?://[^\s?]+)[^\r\n]*\r?\nHTTP/[\d.]+ (?<answer>\d{3}\b[ \w]*)') {
+        $reasonText = "HTTP $($Matches.answer.Trim()), $($Matches.request)"
+    }
     if (-not $reasonText) { $reasonText = 'no detail returned' }
     if ($reasonText.Length -gt 300) { $reasonText = $reasonText.Substring(0, 300) + '...' }
 

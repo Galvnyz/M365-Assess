@@ -4,7 +4,7 @@ function Get-ComparisonRule {
         Reads controls/comparison-rules.json: which checks changed in which version,
         which search a log, and which text to leave out of the comparison.
     .OUTPUTS
-        Hashtable with ChangedChecks, LogWindowChecks, IgnoredText and SortedLists.
+        Hashtable with ChangedChecks, NewChecks, LogWindowChecks, IgnoredText and SortedLists.
     #>
     [CmdletBinding()]
     [OutputType([hashtable])]
@@ -12,10 +12,11 @@ function Get-ComparisonRule {
         [string]$Path = (Join-Path -Path $PSScriptRoot -ChildPath '../controls/comparison-rules.json')
     )
 
-    $rules = @{ ChangedChecks = @(); LogWindowChecks = @(); IgnoredText = @(); SortedLists = @() }
+    $rules = @{ ChangedChecks = @(); NewChecks = @(); LogWindowChecks = @(); IgnoredText = @(); SortedLists = @() }
     try {
         $data = Get-Content -LiteralPath $Path -Raw -ErrorAction Stop | ConvertFrom-Json
         $rules.ChangedChecks = @($data.changedChecks)
+        $rules.NewChecks = @($data.newChecks)
         $rules.LogWindowChecks = @($data.logWindowChecks.checkIds)
         $rules.IgnoredText = @($data.ignoredText.patterns)
         $rules.SortedLists = @($data.sortedLists)
@@ -160,6 +161,12 @@ function Get-AssessmentDrift {
     foreach ($rule in @(Select-UpdateRule -Rules $rules.ChangedChecks @update)) {
         foreach ($id in $rule.checkIds) { $changedChecks[$id] = $rule.since }
     }
+    # Local checks come with the tool and not with a registry release, so the registry
+    # version says nothing about them.
+    $newChecks = @{}
+    foreach ($rule in @(Select-UpdateRule -Rules $rules.NewChecks @update)) {
+        foreach ($id in $rule.checkIds) { $newChecks[$id] = $rule.since }
+    }
     $ignoredText = @($rules.IgnoredText) + @((Select-UpdateRule -Rules $rules.SortedLists @update).patterns | Where-Object { $_ })
     # The value without the parts that move by themselves, such as '540 days ago'.
     $comparable = {
@@ -175,6 +182,7 @@ function Get-AssessmentDrift {
     $noteFor = {
         param($base, $changeType)
         if ($changedChecks.ContainsKey($base)) { return 'CheckChanged', "Checked differently since v$($changedChecks[$base])" }
+        if ($changeType -eq 'New' -and $newChecks.ContainsKey($base)) { return 'SchemaNew', "Added in v$($newChecks[$base])" }
         if ($changeType -eq 'Improved' -and $base -in $rules.LogWindowChecks) { return 'LeftWindow', 'No longer in the log window' }
         return $changeType, ''
     }
