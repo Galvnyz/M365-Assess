@@ -700,14 +700,13 @@ if ($BrandColor) {
 # #963, #1468: fail fast on unknown framework ids, before any connection work
 if ($HeadlineFramework -or $ApplicableFramework) {
     . (Join-Path -Path $projectRoot -ChildPath 'Common/Import-FrameworkDefinitions.ps1')
-    $validHeadlineIds = @((Import-FrameworkDefinitions -FrameworksPath (Join-Path -Path $projectRoot -ChildPath 'controls/frameworks')).frameworkId)
-    $unknownHeadline = @($HeadlineFramework | Where-Object { $_ -notin $validHeadlineIds })
-    if ($unknownHeadline.Count -gt 0) {
-        throw "Unknown -HeadlineFramework id(s): $($unknownHeadline -join ', '). Valid ids: $($validHeadlineIds -join ', ')"
-    }
-    $unknownApplicable = @($ApplicableFramework | Where-Object { $_ -and $_ -notin $validHeadlineIds })
-    if ($unknownApplicable.Count -gt 0) {
-        throw "Unknown -ApplicableFramework id(s): $($unknownApplicable -join ', '). Valid ids: $($validHeadlineIds -join ', ')"
+    $validFrameworkIds = @((Import-FrameworkDefinitions -FrameworksPath (Join-Path -Path $projectRoot -ChildPath 'controls/frameworks')).frameworkId)
+    foreach ($entry in @(@('HeadlineFramework', $HeadlineFramework), @('ApplicableFramework', $ApplicableFramework))) {
+        # A parameter that was not given is $null here, and that is not an unknown id
+        $unknownIds = @($entry[1] | Where-Object { $_ -and $_ -notin $validFrameworkIds })
+        if ($unknownIds.Count -gt 0) {
+            throw "Unknown -$($entry[0]) id(s): $($unknownIds -join ', '). Valid ids: $($validFrameworkIds -join ', ')"
+        }
     }
 }
 

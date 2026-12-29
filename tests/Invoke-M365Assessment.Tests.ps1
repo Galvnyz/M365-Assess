@@ -61,12 +61,6 @@ Describe 'Invoke-M365Assessment - syntax and structure' {
         $param | Should -Not -BeNullOrEmpty
     }
 
-    It 'validates -HeadlineFramework ids via Import-FrameworkDefinitions (#963)' {
-        $scriptContent = Get-Content -Path $script:scriptPath -Raw
-        $scriptContent | Should -Match 'Unknown -HeadlineFramework'
-        $scriptContent | Should -Match 'Import-FrameworkDefinitions'
-    }
-
     It 'has an -ApplicableFramework parameter that defaults to all frameworks (#1468)' {
         $paramBlock = $script:ast.FindAll(
             { param($node) $node -is [System.Management.Automation.Language.ParameterAst] },
@@ -78,9 +72,16 @@ Describe 'Invoke-M365Assessment - syntax and structure' {
         $param.StaticType | Should -Be ([string[]])
     }
 
-    It 'rejects unknown -ApplicableFramework ids before the run starts (#1468)' {
-        $scriptContent = Get-Content -Path $script:scriptPath -Raw
-        $scriptContent | Should -Match 'Unknown -ApplicableFramework'
+    # The decisions file is checked right after the framework ids. A missing one stops the
+    # run there, before it connects to anything.
+    It 'accepts -<Name> alone (#963, #1468)' -ForEach @{ Name = 'HeadlineFramework' }, @{ Name = 'ApplicableFramework' } {
+        $params = @{ $Name = 'cis-m365-v7', 'soc2'; AssessmentDecisionsPath = Join-Path $TestDrive 'missing.json' }
+        { & $script:scriptPath @params } | Should -Throw -ExpectedMessage '*missing.json*'
+    }
+
+    It 'stops on an unknown -<Name> id and names it (#963, #1468)' -ForEach @{ Name = 'HeadlineFramework' }, @{ Name = 'ApplicableFramework' } {
+        $params = @{ $Name = 'cis-m365-v7', 'no-such-framework'; AssessmentDecisionsPath = Join-Path $TestDrive 'missing.json' }
+        { & $script:scriptPath @params } | Should -Throw -ExpectedMessage "Unknown -$Name id(s): no-such-framework. Valid ids: *cis-m365-v7*"
     }
 
     It 'has a -TenantId parameter' {
