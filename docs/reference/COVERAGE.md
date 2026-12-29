@@ -10,7 +10,7 @@
 - **Collector families:** 18 (see `controls/sync-scope.json`)
 - **Local extension checks:** 34 (pending upstream CheckID adoption)
 - **Severity-rated:** 327 of 346 (19 unrated checks display the default Medium severity)
-- **Learn-more links:** 34 of 346
+- **Learn-more links:** 36 of 346
 
 ## Per-framework mapping coverage
 
@@ -115,7 +115,7 @@ Distinct SCuBA policy IDs mapped (all registry checks), by product prefix (`MS.<
 | Compliance | 10 | 10 | 10 | 0 |
 | CompromiseHunt | 16 | 16 | 16 | 0 |
 | CriticalExposure | 9 | 9 | 9 | 2 |
-| Defender | 21 | 21 | 20 | 0 |
+| Defender | 21 | 21 | 20 | 2 |
 | DNS | 6 | 6 | 6 | 0 |
 | EntApp | 24 | 24 | 24 | 6 |
 | Entra | 97 | 97 | 85 | 9 |
