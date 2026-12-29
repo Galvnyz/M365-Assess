@@ -153,7 +153,7 @@ function ActionsPage(props) {
     setSelected(next);
   };
   const scoped = route.ids && new Set(route.ids);
-  const pool = mode === 'open' ? model.open : model.findings;
+  const pool = mode === 'open' ? model.open : mode === 'elsewhere' ? model.elsewhere : model.findings;
   const available = pool.filter(row => (mode === 'hidden' ? row.hidden : !row.hidden) &&
     (!scoped || scoped.has(row.instanceId)) && (!team || ReportPlan.team(row) === team) &&
     [row.checkId, row.setting, row.domain, plan[row.instanceId]?.owner, plan[row.instanceId]?.ticket].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
@@ -234,6 +234,7 @@ function ActionsPage(props) {
           value={query} onChange={e => filter({query:e.target.value})}/>
         <select aria-label="Plan scope" value={mode} onChange={e => filter({mode:e.target.value,layout:'list',lane:'all'})}>
           <option value="open">Open work</option><option value="all">All findings</option><option value="hidden">Hidden findings</option>
+          {model.elsewhere.length > 0 && <option value="elsewhere">Other frameworks ({model.elsewhere.length})</option>}
         </select>
         <select aria-label="Suggested team" value={team} onChange={e => filter({team:e.target.value})}>
           <option value="">All teams</option>
@@ -241,6 +242,10 @@ function ActionsPage(props) {
         </select>
         <button className="shell-link" onClick={() => {setSelected(new Set());navigate('actions',{layout},true);}}>Reset filters</button>
       </div>
+      {mode === 'elsewhere' && <p>
+        These open checks map only to frameworks that were not chosen for this assessment, so they are not in the plan.
+        It covers {briefNames(model.applicable)}. Critical checks and open Defender alerts always stay in the plan.
+      </p>}
       {!board && mode === 'open' && <div className="tabs">
         {Object.entries({all:'All',...ReportPlan.sequence}).map(([id,label]) =>
           <button key={id} aria-pressed={lane === id} onClick={() => filter({lane:id})}>{label} ({available.filter(row => id === 'all' || row.effectiveLane === id).length})</button>)}

@@ -280,7 +280,7 @@ function Export-ReportWorkbook {
     [CmdletBinding()]
     param(
         [string]$AssessmentFolder, [string]$ReportDomainPrefix,
-        [string]$AssessmentDecisionsPath, [object[]]$DriftReport
+        [string]$AssessmentDecisionsPath, [object[]]$DriftReport, [string[]]$ApplicableFramework
     )
 
     try {
@@ -289,6 +289,7 @@ function Export-ReportWorkbook {
             $xlsxParams = @{ AssessmentFolder = $AssessmentFolder; TenantName = $reportDomainPrefix }
             if ($AssessmentDecisionsPath) { $xlsxParams['AssessmentDecisionsPath'] = $AssessmentDecisionsPath }
             if ($DriftReport -and $DriftReport.Count -gt 0) { $xlsxParams['DriftReport'] = $DriftReport }
+            if ($ApplicableFramework) { $xlsxParams['ApplicableFramework'] = $ApplicableFramework }
             & $xlsxScript @xlsxParams
         }
     } catch {
@@ -309,4 +310,4 @@ $allCisFindings = $assembled.Findings
 $sectionData = $assembled.SectionData
 $assessmentDecisions = $assembled.Decisions
 $collectionState = $assembled.Collection
-if (-not $SkipWorkbook) { Export-ReportWorkbook @reportInputs -DriftReport $DriftReport }
+if (-not $SkipWorkbook) { Export-ReportWorkbook @reportInputs -DriftReport $DriftReport -ApplicableFramework $ApplicableFramework }

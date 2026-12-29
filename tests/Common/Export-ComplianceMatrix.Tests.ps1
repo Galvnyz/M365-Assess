@@ -202,6 +202,35 @@ Describe 'Workbook pass rates (#1414)' -Skip:(-not (Get-Module -ListAvailable Im
     }
 }
 
+Describe 'Framework choice in the roadmap (#1468)' -Skip:(-not (Get-Module -ListAvailable ImportExcel)) {
+    BeforeAll {
+        Import-Module ImportExcel
+        $folder = Join-Path -Path $TestDrive -ChildPath 'choice'
+        $null = New-Item -Path $folder -ItemType Directory
+        'CA-MFA-ALL-001', 'SPO-B2B-001', 'TEAMS-MEETING-001', 'INTUNE-FIPS-001' | ForEach-Object {
+            [PSCustomObject]@{ CheckId = "$_.1"; Setting = $_; Category = 'Fixture'; Status = 'Fail'; CurrentValue = 'x'; RecommendedValue = 'y'; Remediation = 'None' }
+        } | Export-Csv -Path (Join-Path $folder 'fixture-config.csv')
+        [PSCustomObject]@{ Section = 'Identity'; Collector = 'Fixture'; FileName = 'fixture-config.csv'; Status = 'Complete'; Items = 4; Error = '' } |
+            Export-Csv -Path (Join-Path $folder '_Assessment-Summary.csv')
+        $script:roadmap = {
+            param($Options)
+            $null = & "$PSScriptRoot/../../src/M365-Assess/Common/Export-ComplianceMatrix.ps1" -AssessmentFolder $folder -TenantName fixture @Options
+            Import-Excel -Path (Join-Path $folder '_Compliance-Matrix_fixture.xlsx') -WorksheetName 'Remediation Roadmap'
+        }
+    }
+
+    It 'lists the checks for other frameworks last' {
+        $rows = @(& $script:roadmap @{ ApplicableFramework = 'cis-m365-v7' })
+        $rows.Count | Should -Be 4
+        $rows[-1].CheckId | Should -Be 'INTUNE-FIPS-001.1'
+        @($rows | Where-Object Sequence -EQ 'Other frameworks').CheckId | Should -Be 'INTUNE-FIPS-001.1'
+    }
+
+    It 'keeps the normal order without a choice' {
+        @(& $script:roadmap @{}).Sequence | Should -Not -Contain 'Other frameworks'
+    }
+}
+
 Describe 'Value Opportunity sheet (#1400)' -Skip:(-not (Get-Module -ListAvailable ImportExcel)) {
     BeforeAll {
         Import-Module ImportExcel

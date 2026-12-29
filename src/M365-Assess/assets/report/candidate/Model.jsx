@@ -92,7 +92,7 @@ const ReportModel = (() => {
         counts[row.status]++;
         outcomes[outcome(row)]++;
       } else other++;
-      if (eligible(row.status) && row.actionable !== false) {
+      if (eligible(row.status) && row.actionable !== false && !row.otherFrameworksOnly) {
         open++;
         const lane = row.effectiveLane ?? row.lane;
         laneCounts[lanes.includes(lane) ? lane : 'later']++;
@@ -301,7 +301,12 @@ const ReportModel = (() => {
     return Object.freeze({
       data, totals, sources, collection, decisions: reviewed, warnings: Object.freeze(warnings),
       findings: Object.freeze(findings), indicators: Object.freeze(indicators),
-      open: Object.freeze(findings.filter(row => row.actionable)),
+      open: Object.freeze(findings.filter(row => row.actionable && !row.otherFrameworksOnly)),
+      // Open checks that map only to frameworks the assessor did not choose (#1468).
+      // They leave the Briefing and the plan, never the pass rates or the findings list.
+      elsewhere: Object.freeze(findings.filter(row => row.actionable && row.otherFrameworksOnly)),
+      applicable: Object.freeze(list(data.applicableFrameworks).map(id =>
+        list(data.frameworks).find(def => def?.id === id)?.full || id)),
       get: id => byId.get(id),
       byRecord: (sourceId, ordinal) => byId.get(sourceId + '-r' + ordinal),
       byCheck: group(byId.values(), row => row.checkId),

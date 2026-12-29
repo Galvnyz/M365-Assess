@@ -236,6 +236,10 @@
               "type": "string"
             }
           },
+          "otherFrameworksOnly": {
+            "description": "The check maps only to frameworks that are not in applicableFrameworks, so the Briefing and the roadmap leave it out. Absent otherwise.",
+            "const": true
+          },
           "fixFirst": {
             "description": "The fix that has to come before this one, while that check does not pass.",
             "type": ["object", "null"],
@@ -303,6 +307,12 @@
     },
     "headlineFrameworks": {
       "type": "array"
+    },
+    "applicableFrameworks": {
+      "description": "Framework ids that the assessor said apply. Absent without -ApplicableFramework.",
+      "type": "array",
+      "minItems": 1,
+      "items": { "type": "string" }
     },
     "secureScoreItems": {
       "description": "Microsoft Secure Score items for on-premises Active Directory and devices. Microsoft's measurement, not a finding. Absent when there are none.",

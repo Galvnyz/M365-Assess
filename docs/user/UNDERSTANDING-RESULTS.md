@@ -81,6 +81,31 @@ For example, a DLP policy exists but its enforcement state is unclear. Check the
 
 **Doesn't count** toward your Pass% score.
 
+#### SharePoint settings that need an administrator
+
+Microsoft Graph does not return every SharePoint setting. These checks can stay Unknown, or are always Review:
+
+| Check | Setting |
+|---|---|
+| `SPO-SHARING-005` | Guest access expiration |
+| `SPO-SHARING-006` | Reauthentication with a verification code |
+| `SPO-SHARING-008` | External sharing limited to security groups |
+| `SPO-MALWARE-002` | Download of infected files |
+| `SPO-SCRIPT-001`, `SPO-SCRIPT-002` | Custom scripts |
+| `SPO-SITE-001` to `SPO-SITE-003` | Sharing level and administrators of each site |
+
+SharePoint Online PowerShell returns them, and [it accepts an app with a certificate](https://learn.microsoft.com/en-us/powershell/module/microsoft.online.sharepoint.powershell/connect-sposervice). M365 Assess does not use that. The app would need `Sites.FullControl.All`, which lets it change and delete everything in every site. An assessment should only be able to read.
+
+A SharePoint administrator can look up the tenant settings without giving the app anything:
+
+```powershell
+Connect-SPOService -Url 'https://contoso-admin.sharepoint.com'
+Get-SPOTenant | Select-Object ExternalUserExpirationRequired, ExternalUserExpireInDays,
+    EmailAttestationRequired, EmailAttestationReAuthDays, DisallowInfectedFileDownload
+```
+
+Record the answer to a Review as a [manual attestation](ASSESSOR-DECISIONS.md). It then leaves the open work.
+
 ### ⚪ NotApplicable
 
 **The control isn't relevant to this tenant.**

@@ -125,7 +125,7 @@ const ReportModel = (() => {
         counts[row.status]++;
         outcomes[outcome(row)]++;
       } else other++;
-      if (eligible(row.status) && row.actionable !== false) {
+      if (eligible(row.status) && row.actionable !== false && !row.otherFrameworksOnly) {
         open++;
         const lane = row.effectiveLane ?? row.lane;
         laneCounts[lanes.includes(lane) ? lane : 'later']++;
@@ -375,7 +375,11 @@ const ReportModel = (() => {
       warnings: Object.freeze(warnings),
       findings: Object.freeze(findings),
       indicators: Object.freeze(indicators),
-      open: Object.freeze(findings.filter(row => row.actionable)),
+      open: Object.freeze(findings.filter(row => row.actionable && !row.otherFrameworksOnly)),
+      // Open checks that map only to frameworks the assessor did not choose (#1468).
+      // They leave the Briefing and the plan, never the pass rates or the findings list.
+      elsewhere: Object.freeze(findings.filter(row => row.actionable && row.otherFrameworksOnly)),
+      applicable: Object.freeze(list(data.applicableFrameworks).map(id => list(data.frameworks).find(def => def?.id === id)?.full || id)),
       get: id => byId.get(id),
       byRecord: (sourceId, ordinal) => byId.get(sourceId + '-r' + ordinal),
       byCheck: group(byId.values(), row => row.checkId),
@@ -1399,7 +1403,7 @@ function ActionsPage(props) {
     setSelected(next);
   };
   const scoped = route.ids && new Set(route.ids);
-  const pool = mode === 'open' ? model.open : model.findings;
+  const pool = mode === 'open' ? model.open : mode === 'elsewhere' ? model.elsewhere : model.findings;
   const available = pool.filter(row => (mode === 'hidden' ? row.hidden : !row.hidden) && (!scoped || scoped.has(row.instanceId)) && (!team || ReportPlan.team(row) === team) && [row.checkId, row.setting, row.domain, plan[row.instanceId]?.owner, plan[row.instanceId]?.ticket].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
   const board = layout === 'board' && mode === 'open';
   const expiring = model.decisions.filter(d => d.daysLeft).length;
@@ -1553,7 +1557,9 @@ function ActionsPage(props) {
     value: "all"
   }, "All findings"), /*#__PURE__*/React.createElement("option", {
     value: "hidden"
-  }, "Hidden findings")), /*#__PURE__*/React.createElement("select", {
+  }, "Hidden findings"), model.elsewhere.length > 0 && /*#__PURE__*/React.createElement("option", {
+    value: "elsewhere"
+  }, "Other frameworks (", model.elsewhere.length, ")")), /*#__PURE__*/React.createElement("select", {
     "aria-label": "Suggested team",
     value: team,
     onChange: e => filter({
@@ -1571,7 +1577,7 @@ function ActionsPage(props) {
         layout
       }, true);
     }
-  }, "Reset filters")), !board && mode === 'open' && /*#__PURE__*/React.createElement("div", {
+  }, "Reset filters")), mode === 'elsewhere' && /*#__PURE__*/React.createElement("p", null, "These open checks map only to frameworks that were not chosen for this assessment, so they are not in the plan. It covers ", briefNames(model.applicable), ". Critical checks and open Defender alerts always stay in the plan."), !board && mode === 'open' && /*#__PURE__*/React.createElement("div", {
     className: "tabs"
   }, Object.entries({
     all: 'All',
@@ -4375,6 +4381,7 @@ const ReportBriefing = (() => {
   };
 })();
 const briefCheckCount = n => n + (n === 1 ? ' check' : ' checks');
+const briefNames = items => items.length < 2 ? items.join('') : items.slice(0, -1).join(', ') + ' and ' + items.at(-1);
 const briefExposureCount = n => n + (n === 1 ? ' exposure' : ' exposures');
 const briefPercent = ratio => ratio.denominator ? ratio.percent + '%' : 'Unavailable';
 const briefLanes = {
@@ -4691,7 +4698,16 @@ function Briefing({
     selected,
     lane,
     openFinding
-  })), hidden > 0 && /*#__PURE__*/React.createElement("p", null, briefCheckCount(hidden), " hidden from priorities. Scores include all observations."), priorityId && /*#__PURE__*/React.createElement("section", null, /*#__PURE__*/React.createElement("div", {
+  })), model.elsewhere.length > 0 && /*#__PURE__*/React.createElement("p", null, "The Briefing and the plan cover ", briefNames(model.applicable), ". ", briefCheckCount(model.elsewhere.length), " that ", model.elsewhere.length === 1 ? 'belongs' : 'belong', " only to other frameworks ", model.elsewhere.length === 1 ? 'has its' : 'have their', " own list and still ", model.elsewhere.length === 1 ? 'counts' : 'count', " in the pass rates.", ' ', /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => navigate('actions', {
+      mode: 'elsewhere',
+      layout: 'list'
+    })
+  }, "View the other ", model.elsewhere.length === 1 ? 'check' : 'checks', " ", /*#__PURE__*/React.createElement(ShellIcon, {
+    name: "forward",
+    size: 15
+  }))), hidden > 0 && /*#__PURE__*/React.createElement("p", null, briefCheckCount(hidden), " hidden from priorities. Scores include all observations."), priorityId && /*#__PURE__*/React.createElement("section", null, /*#__PURE__*/React.createElement("div", {
     className: "brief-heading"
   }, /*#__PURE__*/React.createElement("h2", null, "Where to start"), lane && /*#__PURE__*/React.createElement("button", {
     className: "shell-link",
@@ -7978,7 +7994,7 @@ function clientSummary({
   const footer = el(main, 'footer');
   const decided = model.findings.filter(row => row.decision?.state === 'Active').length;
   const hidden = model.open.length - open.length;
-  for (const text of [decided && briefCheckCount(decided) + (decided === 1 ? ' has' : ' have') + ' an accepted risk or attestation and ' + (decided === 1 ? 'is' : 'are') + ' not counted as open.', hidden && briefCheckCount(hidden) + ' left out by the assessor. This does not change the pass rate.', unlisted.length > 0 && 'Open checks not listed in the next steps: ' + list(unlisted) + '.', 'These results reflect the selected scope at the time of assessment. They do not certify compliance.']) if (text) el(footer, 'p', text, 'note');
+  for (const text of [decided && briefCheckCount(decided) + (decided === 1 ? ' has' : ' have') + ' an accepted risk or attestation and ' + (decided === 1 ? 'is' : 'are') + ' not counted as open.', hidden && briefCheckCount(hidden) + ' left out by the assessor. This does not change the pass rate.', model.elsewhere.length > 0 && briefCheckCount(model.elsewhere.length) + ' for frameworks that were not chosen for this assessment ' + (model.elsewhere.length === 1 ? 'is' : 'are') + ' left out here and listed in the full report. This does not change the pass rate.', unlisted.length > 0 && 'Open checks not listed in the next steps: ' + list(unlisted) + '.', 'These results reflect the selected scope at the time of assessment. They do not certify compliance.']) if (text) el(footer, 'p', text, 'note');
   return '<!doctype html>\n' + doc.documentElement.outerHTML;
 }
 
@@ -10244,7 +10260,7 @@ const ReportDelivery = (() => {
     // Only a validated day, counts, computed rates and fixed copy. Never insert tenant or collector text.
     return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' + '<title>Security assessment summary</title><style>' + printMargins(model, {
       company: false
-    }) + 'body{font:16px/1.5 system-ui;margin:auto;max-width:46rem;padding:clamp(1rem,4vw,3rem);color:#243b51}' + 'main{border-top:5px solid ' + brandColor('--brand-accent', '#106b68') + ';padding-top:1rem}h1,h2,b{color:#142e46}h1{font-size:2rem;line-height:1.15;margin:.5rem 0}' + 'h2{font-size:1.15rem;margin:1.3rem 0 .25rem}p{margin:.4rem 0}strong{display:block;font-size:1.65rem;color:' + accent + '}' + 'small{font-size:.88rem;font-weight:400;color:#425b70}main>small{letter-spacing:.1em;font-weight:700;color:' + accent + '}' + 'section{margin-top:1rem;padding:1rem;background:' + brandColor('--brand-soft', '#edf6f5') + ';display:grid;gap:1rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr))}' + 'ul{list-style:none;margin:0;padding:0}li{padding:.55rem 0;border-bottom:1px solid #d5e0e4}footer{margin-top:1rem}' + '@media print{html{font-size:12.5px}body{font-size:9.5pt;line-height:1.4;padding:0;max-width:none}main{padding-top:.6rem}h1{font-size:18pt;margin:.3rem 0}h2{margin:.7rem 0 .15rem;break-after:avoid}p{margin:.25rem 0}section{margin-top:.6rem;padding:.6rem 0;border-block:1px solid #98aeb7}li{padding:.35rem 0;break-inside:avoid}footer{margin-top:.6rem}}</style></head><body><main>' + '<small>EXECUTIVE SUMMARY · ' + (day ? 'Assessed on <time datetime="' + day + '">' + day + '</time>' : 'Assessment date unavailable') + '</small><h1>Microsoft 365 security assessment</h1>' + (model.data.reportExtras?.run?.quickScan ? '<p>Quick Scan · Critical and high severity only.</p>' : '') + (collection.sections.label ? '<p>' + collection.sections.label + '.</p>' : '') + '<p><b>' + totals.total + ' configuration ' + (totals.total === 1 ? 'check' : 'checks') + '</b><br>' + totals.scored + ' scored · ' + counts.Review + ' for manual review · ' + counts.Info + ' informational · ' + totals.unassessed + ' unassessed' + (totals.other ? ' · ' + totals.other + ' other' : '') + '</p>' + '<section><div>Observed pass rate<br><strong>' + ratio(totals.observed) + '</strong></div><div>Pass rate with reviews<br><strong>' + ratio(totals.readiness) + '</strong></div></section>' + '<p>The first rate counts passes, failures and warnings. The second includes manual reviews without counting them as passes.</p>' + '<h2>Collection coverage</h2><p>' + coverageNote + '</p>' + (collectorGaps ? '<p><b>Collectors</b> · ' + collectorGaps + '</p>' : '') + (coverage ? '<p><b>Unassessed checks</b> · ' + coverage + '</p>' : '') + '<h2>Open work</h2><p><b>' + briefCheckCount(totals.open) + ' open</b> · ' + urgent + ' rated critical' + (open ? '<br>' + open : '') + '</p><p>' + 'Now ' + lanes.now + ' · Next ' + lanes.soon + ' · Later ' + lanes.later + '</p>' + (topics ? '<h2>Where to start</h2><ul>' + topics + '</ul>' : '') + (also ? '<p><b>Also found</b> · ' + also + '</p>' : '') + (hunt.state !== 'absent' ? '<h2>Compromise indicators</h2><p>' + (hunt.state === 'inconclusive' ? 'Investigation results were inconclusive. Check collection coverage.' : indicators + ' flagged results in ' + model.indicators.length + ' indicator checks. These are potential signs, not proof of compromise. Review collection limits in the full assessment.') + '</p>' : '') + (hunt.state === 'absent' ? '<p>No compromise investigation results were included.</p>' : '') + '<h2>Next steps</h2><p>' + (indicators ? 'Review flagged activity with the security team. ' : '') + (totals.open ? 'Assign an owner to each priority. Confirm the findings, agree on changes and repeat the affected checks.' : 'Confirm the scope and review existing decisions.') + '</p><footer><small>These results reflect the selected scope at the time of assessment. They do not certify compliance.</small></footer></main></body></html>';
+    }) + 'body{font:16px/1.5 system-ui;margin:auto;max-width:46rem;padding:clamp(1rem,4vw,3rem);color:#243b51}' + 'main{border-top:5px solid ' + brandColor('--brand-accent', '#106b68') + ';padding-top:1rem}h1,h2,b{color:#142e46}h1{font-size:2rem;line-height:1.15;margin:.5rem 0}' + 'h2{font-size:1.15rem;margin:1.3rem 0 .25rem}p{margin:.4rem 0}strong{display:block;font-size:1.65rem;color:' + accent + '}' + 'small{font-size:.88rem;font-weight:400;color:#425b70}main>small{letter-spacing:.1em;font-weight:700;color:' + accent + '}' + 'section{margin-top:1rem;padding:1rem;background:' + brandColor('--brand-soft', '#edf6f5') + ';display:grid;gap:1rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr))}' + 'ul{list-style:none;margin:0;padding:0}li{padding:.55rem 0;border-bottom:1px solid #d5e0e4}footer{margin-top:1rem}' + '@media print{html{font-size:12.5px}body{font-size:9.5pt;line-height:1.4;padding:0;max-width:none}main{padding-top:.6rem}h1{font-size:18pt;margin:.3rem 0}h2{margin:.7rem 0 .15rem;break-after:avoid}p{margin:.25rem 0}section{margin-top:.6rem;padding:.6rem 0;border-block:1px solid #98aeb7}li{padding:.35rem 0;break-inside:avoid}footer{margin-top:.6rem}}</style></head><body><main>' + '<small>EXECUTIVE SUMMARY · ' + (day ? 'Assessed on <time datetime="' + day + '">' + day + '</time>' : 'Assessment date unavailable') + '</small><h1>Microsoft 365 security assessment</h1>' + (model.data.reportExtras?.run?.quickScan ? '<p>Quick Scan · Critical and high severity only.</p>' : '') + (collection.sections.label ? '<p>' + collection.sections.label + '.</p>' : '') + '<p><b>' + totals.total + ' configuration ' + (totals.total === 1 ? 'check' : 'checks') + '</b><br>' + totals.scored + ' scored · ' + counts.Review + ' for manual review · ' + counts.Info + ' informational · ' + totals.unassessed + ' unassessed' + (totals.other ? ' · ' + totals.other + ' other' : '') + '</p>' + '<section><div>Observed pass rate<br><strong>' + ratio(totals.observed) + '</strong></div><div>Pass rate with reviews<br><strong>' + ratio(totals.readiness) + '</strong></div></section>' + '<p>The first rate counts passes, failures and warnings. The second includes manual reviews without counting them as passes.</p>' + '<h2>Collection coverage</h2><p>' + coverageNote + '</p>' + (collectorGaps ? '<p><b>Collectors</b> · ' + collectorGaps + '</p>' : '') + (coverage ? '<p><b>Unassessed checks</b> · ' + coverage + '</p>' : '') + '<h2>Open work</h2><p><b>' + briefCheckCount(totals.open) + ' open</b> · ' + urgent + ' rated critical' + (open ? '<br>' + open : '') + '</p><p>' + 'Now ' + lanes.now + ' · Next ' + lanes.soon + ' · Later ' + lanes.later + '</p>' + (model.elsewhere.length ? '<p>' + briefCheckCount(model.elsewhere.length) + ' for frameworks that were not chosen for this assessment ' + (model.elsewhere.length === 1 ? 'is' : 'are') + ' left out here. The pass rates still count ' + (model.elsewhere.length === 1 ? 'it' : 'them') + '.</p>' : '') + (topics ? '<h2>Where to start</h2><ul>' + topics + '</ul>' : '') + (also ? '<p><b>Also found</b> · ' + also + '</p>' : '') + (hunt.state !== 'absent' ? '<h2>Compromise indicators</h2><p>' + (hunt.state === 'inconclusive' ? 'Investigation results were inconclusive. Check collection coverage.' : indicators + ' flagged results in ' + model.indicators.length + ' indicator checks. These are potential signs, not proof of compromise. Review collection limits in the full assessment.') + '</p>' : '') + (hunt.state === 'absent' ? '<p>No compromise investigation results were included.</p>' : '') + '<h2>Next steps</h2><p>' + (indicators ? 'Review flagged activity with the security team. ' : '') + (totals.open ? 'Assign an owner to each priority. Confirm the findings, agree on changes and repeat the affected checks.' : 'Confirm the scope and review existing decisions.') + '</p><footer><small>These results reflect the selected scope at the time of assessment. They do not certify compliance.</small></footer></main></body></html>';
   }
   function copyDocument(doc, {
     overrides = {},
@@ -10300,11 +10316,15 @@ const ReportDelivery = (() => {
     const lines = ['Lane,Setting,CheckID,Severity,Effort,Domain,Section,CurrentValue,RecommendedValue,Remediation,LearnMore,ControlRef,Owner,Ticket,Notes'];
     for (const [key, title] of [['now', 'Do Now'], ['soon', 'Do Next'], ['later', 'Later']]) {
       for (const row of model.open) {
-        if (row.effectiveLane !== key || row.hidden) continue;
-        const fw = preferred.find(k => row.fwMeta?.[k]?.controlId);
-        const task = plan[row.instanceId] || {};
-        lines.push([title, row.setting, row.checkId, row.severity, row.effort ?? 'medium', row.category, row.section, row.current, row.recommended, row.remediation, row.references?.[0]?.url, fw ? fw + ': ' + row.fwMeta[fw].controlId : '', task.owner, task.ticket, task.notes].map(quote).join(','));
+        if (row.effectiveLane === key && !row.hidden) add(title, row);
       }
+    }
+    // Left out of the plan, but always listed.
+    for (const row of model.elsewhere) if (!row.hidden) add('Other frameworks', row);
+    function add(title, row) {
+      const fw = preferred.find(k => row.fwMeta?.[k]?.controlId);
+      const task = plan[row.instanceId] || {};
+      lines.push([title, row.setting, row.checkId, row.severity, row.effort ?? 'medium', row.category, row.section, row.current, row.recommended, row.remediation, row.references?.[0]?.url, fw ? fw + ': ' + row.fwMeta[fw].controlId : '', task.owner, task.ticket, task.notes].map(quote).join(','));
     }
     return '\uFEFF' + lines.join('\r\n');
   }
@@ -10949,10 +10969,11 @@ const ReportExplore = (() => {
     now: 'Now',
     soon: 'Next',
     later: 'Later',
+    elsewhere: 'Other frameworks',
     done: 'Done',
     none: '—'
   };
-  const sequence = row => row.isIndicator ? 'none' : row.status === 'Pass' ? 'done' : row.actionable ? row.effectiveLane : 'none';
+  const sequence = row => row.isIndicator ? 'none' : row.status === 'Pass' ? 'done' : !row.actionable ? 'none' : row.otherFrameworksOnly ? 'elsewhere' : row.effectiveLane;
   const list = v => (Array.isArray(v) ? v : v == null ? [] : [v]).filter(Boolean);
   const facets = new WeakMap();
   function index(model) {
@@ -12997,7 +13018,7 @@ function ExploreFinding(props) {
     decision: row.decision
   }), row.severity && /*#__PURE__*/React.createElement("span", {
     className: "ex-level"
-  }, row.severity, " ", row.isIndicator ? 'severity' : 'control'), ReportExplore.sequence(row) !== 'none' && /*#__PURE__*/React.createElement("span", null, review ? 'Verify ' + ReportExplore.lanes[ReportExplore.sequence(row)].toLowerCase() : ReportExplore.lanes[ReportExplore.sequence(row)], !review && row.actionable && row.effort && ' · ' + row.effort + ' effort')), /*#__PURE__*/React.createElement("div", {
+  }, row.severity, " ", row.isIndicator ? 'severity' : 'control'), ReportExplore.sequence(row) !== 'none' && /*#__PURE__*/React.createElement("span", null, review && !row.otherFrameworksOnly ? 'Verify ' + ReportExplore.lanes[ReportExplore.sequence(row)].toLowerCase() : ReportExplore.lanes[ReportExplore.sequence(row)], !review && row.actionable && row.effort && ' · ' + row.effort + ' effort')), /*#__PURE__*/React.createElement("div", {
     className: "flex"
   }, !row.isIndicator && reportViews.actions && /*#__PURE__*/React.createElement("button", {
     className: "btn primary",
@@ -16808,7 +16829,7 @@ function technicalReport(doc, {
   const rank = row => severities.includes(row.severity) ? severities.indexOf(row.severity) : severities.length;
   const rows = items.map(item => item.row);
   const needsWork = rows.filter(row => ['Fail', 'Warning', 'Review'].includes(row.status)).sort((a, b) => rank(a) - rank(b));
-  const open = needsWork.filter(row => row.actionable),
+  const open = needsWork.filter(row => row.actionable && !row.otherFrameworksOnly),
     decided = needsWork.filter(row => !row.actionable);
   const rest = rows.filter(row => !needsWork.includes(row));
   el(body, 'h1', doc.title);
@@ -16895,6 +16916,7 @@ function technicalReport(doc, {
     for (const row of list) detail(row);
   };
   for (const [id, list] of lanes) section('Open checks · ' + ReportExplore.lanes[id], list);
+  section('Open checks for other frameworks', needsWork.filter(row => row.actionable && row.otherFrameworksOnly));
   section('Checks with a recorded decision', decided);
   if (everyCheck) section('Passed and other checks', rest);else if (rest.length) {
     el(body, 'h2', 'Passed and other checks · ' + rest.length);

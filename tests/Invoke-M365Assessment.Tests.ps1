@@ -67,6 +67,22 @@ Describe 'Invoke-M365Assessment - syntax and structure' {
         $scriptContent | Should -Match 'Import-FrameworkDefinitions'
     }
 
+    It 'has an -ApplicableFramework parameter that defaults to all frameworks (#1468)' {
+        $paramBlock = $script:ast.FindAll(
+            { param($node) $node -is [System.Management.Automation.Language.ParameterAst] },
+            $true
+        )
+        $param = $paramBlock | Where-Object { $_.Name.VariablePath.UserPath -eq 'ApplicableFramework' }
+        $param | Should -Not -BeNullOrEmpty
+        $param.DefaultValue | Should -BeNullOrEmpty
+        $param.StaticType | Should -Be ([string[]])
+    }
+
+    It 'rejects unknown -ApplicableFramework ids before the run starts (#1468)' {
+        $scriptContent = Get-Content -Path $script:scriptPath -Raw
+        $scriptContent | Should -Match 'Unknown -ApplicableFramework'
+    }
+
     It 'has a -TenantId parameter' {
         $paramBlock = $script:ast.FindAll(
             { param($node) $node -is [System.Management.Automation.Language.ParameterAst] },

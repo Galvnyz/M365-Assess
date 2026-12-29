@@ -154,7 +154,7 @@ function ExploreFinding(props) {
       <div className="flex"><strong className={review && 'ca-review'} data-result={row.status}>{review?.label || ReportModel.resultLabel(row)}</strong>
         <DecisionBadge decision={row.decision}/>
         {row.severity && <span className="ex-level">{row.severity} {row.isIndicator ? 'severity' : 'control'}</span>}
-        {ReportExplore.sequence(row) !== 'none' && <span>{review ? 'Verify ' + ReportExplore.lanes[ReportExplore.sequence(row)].toLowerCase() :
+        {ReportExplore.sequence(row) !== 'none' && <span>{review && !row.otherFrameworksOnly ? 'Verify ' + ReportExplore.lanes[ReportExplore.sequence(row)].toLowerCase() :
           ReportExplore.lanes[ReportExplore.sequence(row)]}
           {!review && row.actionable && row.effort && ' · ' + row.effort + ' effort'}</span>}</div>
       <div className="flex">

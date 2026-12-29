@@ -3,6 +3,7 @@
 # function on each load is harmless.
 . (Join-Path -Path $PSScriptRoot -ChildPath 'Get-RemediationLane.ps1')
 . (Join-Path -Path $PSScriptRoot -ChildPath 'Get-RemediationOrder.ps1')
+. (Join-Path -Path $PSScriptRoot -ChildPath 'Resolve-FrameworkScope.ps1')
 . (Join-Path -Path $PSScriptRoot -ChildPath 'Resolve-SetupStep.ps1')
 . (Join-Path -Path $PSScriptRoot -ChildPath 'Resolve-MicrosoftAnswer.ps1')
 
@@ -80,6 +81,10 @@ function Build-ReportDataJson {
         verbatim as REPORT_DATA.headlineFrameworks; validation happens upstream.
         The React app owns the cis-m365-v6 default so data files generated without
         this parameter render identically to pre-#963 reports.
+    .PARAMETER ApplicableFrameworks
+        Framework id(s) that apply to the organization (#1468). Emitted as
+        REPORT_DATA.applicableFrameworks, and each finding that maps only to other
+        ones gets otherFrameworksOnly. Without it, neither field is present.
     .PARAMETER AssessedAt
         Assessment run timestamp (from the assessment log's Started line), shown on
         the Executive Briefing header as REPORT_DATA.assessedAt.
@@ -149,6 +154,10 @@ function Build-ReportDataJson {
         [Parameter()]
         [AllowEmptyCollection()]
         [string[]]$HeadlineFrameworks = @(),
+
+        [Parameter()]
+        [AllowEmptyCollection()]
+        [string[]]$ApplicableFrameworks = @(),
 
         [Parameter()]
         [string]$AssessedAt = '',
@@ -318,6 +327,9 @@ function Build-ReportDataJson {
         }
         if ($fixFirst) {
             $reportRow | Add-Member -NotePropertyName fixFirst -NotePropertyValue ([ordered]@{ checkId = $fixFirst.CheckId; setting = $fixFirst.Setting; reason = $fixFirst.Reason })
+        }
+        if (-not $isIndicator -and (Test-OtherFrameworkOnly -CheckId $f.CheckId -Severity $severity -Framework $reportRow.frameworks -Applicable $ApplicableFrameworks)) {
+            $reportRow | Add-Member -NotePropertyName otherFrameworksOnly -NotePropertyValue $true
         }
         $setupStep = if ($setupSteps.Count) { Resolve-SetupStep -Row $f -Step $setupSteps }
         if ($setupStep) {
@@ -721,6 +733,7 @@ function Build-ReportDataJson {
         headlineFrameworks = @($HeadlineFrameworks)
         assessedAt     = $AssessedAt
     }
+    if ($ApplicableFrameworks) { $reportData.applicableFrameworks = @($ApplicableFrameworks) }
     if ($valueOpportunity) { $reportData.valueOpportunity = $valueOpportunity }
     if ($secureScoreItems.Count) { $reportData.secureScoreItems = $secureScoreItems }
     if ($WhiteLabel -and $TenantLogo) { $reportData.tenantLogo = $TenantLogo }

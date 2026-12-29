@@ -158,6 +158,7 @@
         'Common\Show-CheckProgress.ps1'
         'Common\Get-RemediationLane.ps1'
         'Common\Get-RemediationOrder.ps1'
+        'Common\Resolve-FrameworkScope.ps1'
         'Common\Resolve-MicrosoftAnswer.ps1'
         'Common\Resolve-SetupStep.ps1'
         'Common\ConvertTo-FrameworkFilter.ps1'

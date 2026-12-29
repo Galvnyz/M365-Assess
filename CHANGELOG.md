@@ -22,6 +22,9 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
   - The settings come from three small files of the Intune and Security sections, with counts only. No new permission is needed.
   - **Start here** shows the first six features. The others are in the table.
 
+- **Choose the frameworks that apply** (#1468). With `-ApplicableFramework 'cis-m365-v7', 'cisa-scuba'`, open checks that belong only to other frameworks leave the Briefing, the summaries and the roadmap. They get a list of their own under **Findings → Actions**, and every export still lists or counts them. The pass rates do not change, so runs stay comparable. Critical checks and open Defender alerts always stay. Without the parameter the report is the same as before. See [Choose the frameworks that apply](docs/user/COMPLIANCE.md#choose-the-frameworks-that-apply).
+- **The docs say why some SharePoint checks need an administrator** (#1466). Graph does not return these settings, and the app sign-in that could needs write access to every site. [Understanding your results](docs/user/UNDERSTANDING-RESULTS.md#sharepoint-settings-that-need-an-administrator) lists the checks and a command to look the settings up.
+
 ### Changed
 
 - **Setting names stay the same when a section can't be read** (#1475). When `COMPLIANCE-LABELS-001`, `COMPLIANCE-LABELS-002` or `COMPLIANCE-ALERTPOLICY-001` could not be read, the result had another name than in a normal run, so Changes listed one check as removed and another as new. Saved decisions carry over.

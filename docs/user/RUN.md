@@ -433,6 +433,7 @@ The report lists the activity under **Inventory → Outside activity** and bring
 | `-ReportTheme` | string | `System` | Theme the report opens with: `System` (follows the viewer's light or dark setting), `Neon`, `Console`, `Light`, `HighContrast`. Viewers can switch in the report |
 | `-ReportDensity` | string | `Compact` | Default table density: `Compact` or `Comfort` |
 | `-HeadlineFramework` | string[] | newest CIS M365 | Framework id(s) for the Executive Briefing headline, such as `cis-m365-v7` or `cmmc` (ids are the file names in `controls/frameworks/`) |
+| `-ApplicableFramework` | string[] | all | Framework id(s) that apply to the organization. Open checks for other frameworks only leave the Briefing and the roadmap. See [Choose the frameworks that apply](COMPLIANCE.md#choose-the-frameworks-that-apply) |
 | `-LogoPath` | string | | SVG, PNG or JPEG logo for the white label header, shown instead of the company name. Requires `-WhiteLabel` |
 | `-BrandColor` | string[] | | One to four quoted hex colors for a white label report. The first fills the header and colors links, and the others form a band under it. Requires `-WhiteLabel` |
 | `-WhiteLabel` | switch | | Hide M365 Assess GitHub link and Galvnyz attribution from the report footer |

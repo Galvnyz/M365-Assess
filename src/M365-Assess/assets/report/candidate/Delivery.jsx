@@ -99,6 +99,8 @@ const ReportDelivery = (() => {
       '<h2>Open work</h2><p><b>' + briefCheckCount(totals.open) + ' open</b> · ' + urgent + ' rated critical' +
       (open ? '<br>' + open : '') + '</p><p>' +
       'Now ' + lanes.now + ' · Next ' + lanes.soon + ' · Later ' + lanes.later + '</p>' +
+      (model.elsewhere.length ? '<p>' + briefCheckCount(model.elsewhere.length) + ' for frameworks that were not chosen for this assessment ' +
+        (model.elsewhere.length === 1 ? 'is' : 'are') + ' left out here. The pass rates still count ' + (model.elsewhere.length === 1 ? 'it' : 'them') + '.</p>' : '') +
       (topics ? '<h2>Where to start</h2><ul>' + topics + '</ul>' : '') +
       (also ? '<p><b>Also found</b> · ' + also + '</p>' : '') +
       (hunt.state !== 'absent' ? '<h2>Compromise indicators</h2><p>' + (hunt.state === 'inconclusive' ? 'Investigation results were inconclusive. Check collection coverage.' :
@@ -161,13 +163,17 @@ const ReportDelivery = (() => {
     const lines = ['Lane,Setting,CheckID,Severity,Effort,Domain,Section,CurrentValue,RecommendedValue,Remediation,LearnMore,ControlRef,Owner,Ticket,Notes'];
     for (const [key,title] of [['now','Do Now'],['soon','Do Next'],['later','Later']]) {
       for (const row of model.open) {
-        if (row.effectiveLane !== key || row.hidden) continue;
-        const fw = preferred.find(k => row.fwMeta?.[k]?.controlId);
-        const task = plan[row.instanceId] || {};
-        lines.push([title,row.setting,row.checkId,row.severity,row.effort ?? 'medium',row.category,row.section,
-          row.current,row.recommended,row.remediation,row.references?.[0]?.url,fw ? fw + ': ' + row.fwMeta[fw].controlId : '',
-          task.owner,task.ticket,task.notes].map(quote).join(','));
+        if (row.effectiveLane === key && !row.hidden) add(title,row);
       }
+    }
+    // Left out of the plan, but always listed.
+    for (const row of model.elsewhere) if (!row.hidden) add('Other frameworks',row);
+    function add(title, row) {
+      const fw = preferred.find(k => row.fwMeta?.[k]?.controlId);
+      const task = plan[row.instanceId] || {};
+      lines.push([title,row.setting,row.checkId,row.severity,row.effort ?? 'medium',row.category,row.section,
+        row.current,row.recommended,row.remediation,row.references?.[0]?.url,fw ? fw + ': ' + row.fwMeta[fw].controlId : '',
+        task.owner,task.ticket,task.notes].map(quote).join(','));
     }
     return '\uFEFF' + lines.join('\r\n');
   }

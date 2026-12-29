@@ -4,8 +4,9 @@ const ReportExplore = (() => {
     sequence:'Sequence',severity:'Severity',frameworks:'Frameworks'};
   const filterNames = {status:'Status',sequence:'Timing',severity:'Severity',framework:'Framework',
     domain:'Domain',profile:'Profile',area:'Security area',effort:'Effort',decision:'Decision'};
-  const lanes = {now:'Now',soon:'Next',later:'Later',done:'Done',none:'—'};
-  const sequence = row => row.isIndicator ? 'none' : row.status === 'Pass' ? 'done' : row.actionable ? row.effectiveLane : 'none';
+  const lanes = {now:'Now',soon:'Next',later:'Later',elsewhere:'Other frameworks',done:'Done',none:'—'};
+  const sequence = row => row.isIndicator ? 'none' : row.status === 'Pass' ? 'done' :
+    !row.actionable ? 'none' : row.otherFrameworksOnly ? 'elsewhere' : row.effectiveLane;
   const list = v => (Array.isArray(v) ? v : v == null ? [] : [v]).filter(Boolean);
   const facets = new WeakMap();
   function index(model) {
