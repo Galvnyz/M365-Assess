@@ -2019,7 +2019,8 @@ function CollectorMessage({
 function AssessmentCollection({
   model,
   navigate,
-  route
+  route,
+  copyText
 }) {
   const {
     collection
@@ -2072,7 +2073,13 @@ function AssessmentCollection({
     onClick: () => navigate('assessment', {
       tab: 'permissions'
     })
-  }, "Review permissions"))), list.length > 0 && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("h2", null, "Every data source"), /*#__PURE__*/React.createElement("div", {
+  }, "Review permissions"))), /*#__PURE__*/React.createElement(SetupSteps, {
+    model,
+    navigate,
+    copyText,
+    rows: model.findings,
+    open: true
+  }), list.length > 0 && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("h2", null, "Every data source"), /*#__PURE__*/React.createElement("div", {
     className: "flex assess-tools"
   }, /*#__PURE__*/React.createElement("input", {
     type: "search",
@@ -11343,7 +11350,8 @@ function ExplorePage(props) {
     preferences: p,
     setPreferences: update,
     navigate,
-    openFinding
+    openFinding,
+    copyText
   } = props;
   const {
     groups,
@@ -11411,6 +11419,7 @@ function ExplorePage(props) {
   const selected = scoped ? new Set(route.ids) : null;
   const hidden = selected ? [...selected].filter(id => model.get(id)?.hidden) : [];
   const grouped = useMemo(() => selected ? entries.filter(e => selected.has(e.row.instanceId)) : entries, [entries, route.ids]);
+  const listed = useMemo(() => grouped.map(e => e.row), [grouped]);
   const section = route.section || 'findings';
   return /*#__PURE__*/React.createElement("section", {
     className: "ex-page"
@@ -11450,7 +11459,12 @@ function ExplorePage(props) {
       },
       query: ''
     })
-  }) : /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+  }) : /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement(SetupSteps, {
+    model,
+    navigate,
+    copyText,
+    rows: listed
+  }), /*#__PURE__*/React.createElement("div", {
     className: "ex-toolbar"
   }, /*#__PURE__*/React.createElement("input", {
     type: "search",
@@ -17417,6 +17431,96 @@ function SecureScorePage({
   }))));
 }
 reportViews['secure-score'] = SecureScorePage;
+
+// Checks that could not be read, grouped by what they wait on (#1465). The run finds
+// the setup step for each check from its recorded reason. Checks without a known step
+// are grouped here when they recorded the same reason. A group never changes a result.
+const ReportSetup = (() => {
+  function groups(model, rows) {
+    const extras = model.data.reportExtras;
+    const steps = new Map((Array.isArray(extras?.setupSteps) ? extras.setupSteps : []).filter(Boolean).map(step => [step.id, step]));
+    const unread = rows.filter(row => row.status === 'Unknown');
+    const byStep = new Map(),
+      byReason = new Map(),
+      single = [];
+    const add = (map, key, row) => map.set(key, [...(map.get(key) || []), row]);
+    for (const row of unread) {
+      if (steps.has(row.setupStep)) add(byStep, row.setupStep, row);else {
+        const reason = String(row.evidence?.limitations || '').trim();
+        if (reason) add(byReason, ReportEvidence.notCollected(row)?.full || reason, row);else single.push(row);
+      }
+    }
+    const largest = (a, b) => b.rows.length - a.rows.length;
+    const shared = [...byReason].filter(([, list]) => list.length > 1).map(([reason, list]) => ({
+      reason,
+      rows: list
+    })).sort(largest);
+    return {
+      steps: [...byStep].map(([id, list]) => ({
+        step: steps.get(id),
+        rows: list
+      })).sort(largest),
+      shared,
+      other: [...single, ...[...byReason.values()].filter(list => list.length === 1).flat()],
+      total: unread.length
+    };
+  }
+  return {
+    groups
+  };
+})();
+function SetupSteps({
+  model,
+  rows,
+  navigate,
+  copyText,
+  open = false
+}) {
+  const {
+    steps,
+    shared,
+    other,
+    total
+  } = React.useMemo(() => ReportSetup.groups(model, rows), [model, rows]);
+  if (!steps.length && !shared.length) return null;
+  const waiting = steps.reduce((n, group) => n + group.rows.length, 0);
+  const checks = n => ReportAssessment.count(n, 'check');
+  const show = (list, title) => /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => ReportAssessment.explore(navigate, list, title)
+  }, "View ", list.length === 1 ? 'the check' : 'the ' + checks(list.length), /*#__PURE__*/React.createElement("span", {
+    className: "sr"
+  }, ": ", title));
+  return /*#__PURE__*/React.createElement("details", {
+    className: "card setup-steps",
+    open: open
+  }, /*#__PURE__*/React.createElement("summary", null, /*#__PURE__*/React.createElement("strong", null, waiting ? checks(waiting) + (waiting === 1 ? ' waits on ' : ' wait on ') + (steps.length === 1 ? 'one step' : steps.length + ' steps') : checks(total) + ' could not be read'), /*#__PURE__*/React.createElement("span", {
+    className: "muted"
+  }, waiting ? 'They have no result yet. Each step gives them one.' : 'Some have the same cause.')), /*#__PURE__*/React.createElement("ul", null, steps.map(({
+    step,
+    rows: list
+  }) => /*#__PURE__*/React.createElement("li", {
+    key: step.id
+  }, /*#__PURE__*/React.createElement("h3", null, step.title, " ", /*#__PURE__*/React.createElement("small", null, checks(list.length))), /*#__PURE__*/React.createElement("p", null, step.action), /*#__PURE__*/React.createElement("p", {
+    className: "setup-command"
+  }, /*#__PURE__*/React.createElement("code", null, step.command), copyText && /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => copyText(step.command)
+  }, "Copy", /*#__PURE__*/React.createElement("span", {
+    className: "sr"
+  }, " the command: ", step.title))), /*#__PURE__*/React.createElement("p", null, /*#__PURE__*/React.createElement("span", {
+    className: "muted"
+  }, "Who can do it:"), " ", step.role, " · ", show(list, step.title)))), shared.map(({
+    reason,
+    rows: list
+  }) => /*#__PURE__*/React.createElement("li", {
+    key: reason
+  }, /*#__PURE__*/React.createElement("h3", null, "Same cause ", /*#__PURE__*/React.createElement("small", null, checks(list.length))), /*#__PURE__*/React.createElement("p", {
+    className: "setup-reason"
+  }, reason), /*#__PURE__*/React.createElement("p", null, show(list, 'Checks with the same cause')))), other.length > 0 && /*#__PURE__*/React.createElement("li", null, /*#__PURE__*/React.createElement("p", null, checks(other.length), " ", other.length === 1 ? 'has its' : 'have their', " own cause. ", show(other, 'Unread checks with their own cause')))), /*#__PURE__*/React.createElement("p", {
+    className: "muted"
+  }, "Checks without a result do not count in the pass rate, so grouping them changes no number."));
+}
 
 // State stays in the report navigation stack. No filters, IDs or notes in the URL.
 const spoLanes = ['Now', 'Next', 'Verify', 'Review'];

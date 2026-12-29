@@ -169,6 +169,7 @@ function ConvertTo-RedactedReportData {
                     setting     = $setting
                     remediation = $remediation
                     fixFirst    = $first
+                    setupStep   = Select-ShippedValue -Value $row['setupStep'] -Shipped $Shipped
                 }
                 foreach ($field in 'current', 'recommended', 'section', 'category', 'domain') {
                     $copy[$field] = if (& $isShipped $row[$field]) { $row[$field] } else { $script:redactionWithheld }
@@ -287,6 +288,10 @@ function ConvertTo-RedactedReportData {
                 })
             omitted = & $number $changes['omitted']
         }
+    }
+    # The setup steps are fixed text from controls/setup-steps.json (#1465).
+    if ($Data['reportExtras'] -is [System.Collections.IDictionary] -and $Data['reportExtras']['setupSteps']) {
+        $copy['reportExtras']['setupSteps'] = Select-ShippedValue -Value $Data['reportExtras']['setupSteps'] -Shipped $Shipped
     }
     return $copy
 }

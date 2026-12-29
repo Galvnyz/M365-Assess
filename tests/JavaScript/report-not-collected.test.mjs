@@ -51,3 +51,39 @@ test('The Briefing counts both labels and leaves the recorded status and totals 
   await wait(() => get('.brief-strip'));
   assert.match(get('.brief-strip').textContent, /Unassessed32 not collected · 1 unknown/);
 });
+
+test('Findings and Collection group unread checks by the step they wait on (#1465)', async t => {
+  const data = fixture();
+  const row = (checkId, status, extra = {}) => ({checkId:checkId + '.1', setting:'Setting ' + checkId, status, severity:'high', domain:'Power BI', section:'PowerBI', frameworks:[], ...extra});
+  const unread = (checkId, setupStep, limitations) => row(checkId, 'Unknown', {setupStep, evidence:{collectionMethod:'Not collected', limitations}});
+  data.findings = [unread('POWERBI-AUTH-001', 'fabric-read-access', reason), unread('POWERBI-GUEST-001', 'fabric-read-access', reason),
+    unread('CA-MFA-ALL-001', 'gone', 'A new reason'), unread('CA-MFA-ADMIN-001', undefined, 'A new reason'), unread('SPO-SYNC-001', undefined, 'Its own reason'),
+    row('ENTRA-ADMIN-004', 'Pass', {setupStep:'fabric-read-access'}), row('ENTRA-ADMIN-001', 'Fail')];
+  data.indicators = [];
+  data.reportExtras = {...data.reportExtras, schemaVersion:'1.0', setupSteps:[{id:'fabric-read-access', title:'Let the app read the Fabric tenant settings',
+    action:'A Fabric administrator turns it on.', command:"Grant-M365AssessFabricAccess -ClientId '<app ID>'", role:'Fabric Administrator'}]};
+  const {get,doc,win,button,wait} = await candidate(t, data, '#findings');
+  await wait(() => get('.setup-steps'));
+  const panel = () => get('.setup-steps');
+  assert.equal(panel().open, false, 'closed on Findings');
+  assert.match(panel().querySelector('summary').textContent, /^2 checks wait on one step/);
+  assert.match(panel().textContent, /Who can do it: Fabric Administrator/);
+  assert.match(panel().textContent, /Same cause 2 checks\s*A new reason/);
+  assert.match(panel().textContent, /1 check has its own cause/);
+  const copied = [];
+  Object.defineProperty(win.navigator,'clipboard',{value:{writeText:async text => copied.push(text)}});
+  panel().querySelector('.setup-command button').click();
+  await wait(() => copied.length);
+  assert.equal(copied[0], "Grant-M365AssessFabricAccess -ClientId '<app ID>'");
+  [...panel().querySelectorAll('button')].find(el => el.textContent.startsWith('View the 2 checks')).click();
+  await wait(() => doc.querySelectorAll('.ex-results tbody tr').length === 2);
+  assert.match(get('.ex-results').textContent, /POWERBI-AUTH-001.*POWERBI-GUEST-001/);
+});
+
+test('A report without unread checks shows no setup steps', async t => {
+  const data = fixture();
+  data.findings = data.findings.filter(row => row.status !== 'Unknown');
+  const {get,wait} = await candidate(t, data, '#findings');
+  await wait(() => get('.ex-results'));
+  assert.equal(get('.setup-steps'), null);
+});

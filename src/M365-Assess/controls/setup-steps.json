@@ -1,0 +1,73 @@
+{
+  "schemaVersion": "1.0.0",
+  "description": "Setup steps that checks can wait on (#1465). 'match' and 'exclude' are regular expressions for the reason a check gives when it could not read its data. 'checkId' limits a step to some checks. The first step that matches wins, so specific steps come first.",
+  "steps": [
+    {
+      "id": "power-platform-app",
+      "checkId": "^PP-",
+      "match": "refused the service principal",
+      "title": "Register the app for the Power Platform admin API",
+      "action": "Power Platform accepts an app only after an administrator registers it once. The command registers the app that this assessment signs in with.",
+      "command": "Grant-M365AssessPowerPlatformAccess -ClientId '<app ID>'",
+      "role": "Power Platform Administrator"
+    },
+    {
+      "id": "fabric-read-access",
+      "checkId": "^POWERBI-",
+      "match": "Access denied reading Fabric tenant settings",
+      "title": "Let the app read the Fabric tenant settings",
+      "action": "Fabric refuses an app until a Fabric administrator turns on read-only admin APIs for a group that holds it. The command does both. If you sign in yourself instead of with an app, your account needs the Fabric Administrator role.",
+      "command": "Grant-M365AssessFabricAccess -TenantId '<tenant>' -ClientId '<app ID>'",
+      "role": "Fabric Administrator who can also create groups"
+    },
+    {
+      "id": "teams-module",
+      "match": "MicrosoftTeams PowerShell module is not installed|\\bTeams not connected\\b",
+      "title": "Connect Microsoft Teams PowerShell",
+      "action": "Install the module on the computer that runs the assessment. If it is there, the log says why the sign-in failed. An app needs a certificate for it, not a client secret.",
+      "command": "Install-Module MicrosoftTeams -Scope CurrentUser",
+      "role": "Whoever runs the assessment"
+    },
+    {
+      "id": "personal-sign-in",
+      "match": "reject app-only|accepts only delegated sign-in",
+      "title": "Sign in yourself for these checks",
+      "action": "Microsoft does not answer an app here. Run the assessment again without -ClientId and sign in with an account.",
+      "command": "Invoke-M365Assessment -TenantId '<tenant>'",
+      "role": "Global Reader"
+    },
+    {
+      "id": "app-sign-in",
+      "match": "need app-only auth|can only be read with app-only|MicrosoftPowerBIMgmt interactive auth is not supported",
+      "title": "Sign in with an app registration for these checks",
+      "action": "Microsoft answers only an app here. The command creates one with a certificate and read access. Then run the assessment with -ClientId and -CertificateThumbprint.",
+      "command": "Grant-M365AssessConsent -TenantId '<tenant>' -AdminUpn '<admin account>' -CreateNew",
+      "role": "Global Administrator"
+    },
+    {
+      "id": "exchange-purview-access",
+      "match": "connect Exchange Online|\\b(ExchangeOnline|Purview)( |, \\w+ )not connected|Not connected to Security & Compliance|signed-in identity has no role that includes it",
+      "title": "Fix the access to Exchange Online and Purview",
+      "action": "The app needs Exchange.ManageAsApp and a reader role, and the command gives it both. If it has them, the log names the error of the sign-in. If you sign in yourself, your account needs the Global Reader role.",
+      "command": "Grant-M365AssessConsent -TenantId '<tenant>' -ClientId '<app ID>' -AdminUpn '<admin account>'",
+      "role": "Global Administrator"
+    },
+    {
+      "id": "read-permissions",
+      "match": "\\b40[13]\\b|forbidden|unauthorized|access ?denied|insufficient privileges",
+      "exclude": "licen[cs]e|premium|not a permission gap|did not expose",
+      "title": "Grant the missing read permissions",
+      "action": "Microsoft refused the request. The command adds every read permission and role the assessment needs. Assessment > Permissions lists the ones that are missing.",
+      "command": "Grant-M365AssessConsent -TenantId '<tenant>' -ClientId '<app ID>' -AdminUpn '<admin account>'",
+      "role": "Global Administrator"
+    },
+    {
+      "id": "run-again",
+      "match": "\\b(429|50[234])\\b|throttl|timed? ?out|rate limit",
+      "title": "Run the assessment again",
+      "action": "Microsoft slowed the requests down or did not answer in time. Nothing has to change in the tenant.",
+      "command": "Invoke-M365Assessment -TenantId '<tenant>'",
+      "role": "Whoever runs the assessment"
+    }
+  ]
+}

@@ -1172,6 +1172,16 @@ kbd { background: var(--soft); padding: 2px 5px; border-radius: 4px; font-size: 
   .coverage-detail td:not([data-label=Result])::before { content: attr(data-label); display: block; color: var(--muted); font-size: .8rem }
 }
 @media (forced-colors: active) { .coverage-bar span { forced-color-adjust: none } }
+.setup-steps { margin-block: var(--row) }
+.setup-steps summary { cursor: pointer }
+.setup-steps summary .muted { margin-inline-start: 10px }
+.setup-steps ul { list-style: none; margin: var(--row) 0; padding: 0; display: grid; gap: var(--row) }
+.setup-steps li { border-top: 1px solid var(--rule); padding-top: var(--row); display: grid; gap: 6px }
+.setup-steps :is(h3, li p) { margin: 0 }
+.setup-steps h3 small { color: var(--sub); font-weight: 400; margin-inline-start: 6px }
+.setup-command { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px }
+.setup-command code { background: var(--soft); padding: 6px 10px; border-radius: 6px; overflow-wrap: anywhere }
+.setup-reason { overflow-wrap: anywhere }
 
 .shell-dialog.wide { width: min(780px, 94vw) }
 .delivery { display: grid; gap: var(--space); min-width: 0 }

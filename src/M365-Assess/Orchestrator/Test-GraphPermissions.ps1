@@ -129,7 +129,7 @@ function ConvertTo-DirectoryRoleRecord {
 # by its Graph permissions alone.
 $script:SectionAccessPrerequisites = @{
     PowerBI       = @{
-        AppOnly   = "Fabric admin setting 'Service principals can use read-only admin APIs', with the app in the allowed security group"
+        AppOnly   = "Fabric admin setting 'Service principals can access read-only admin APIs', for a security group that holds the app (Grant-M365AssessFabricAccess)"
         Delegated = 'Fabric administrator role on the signed-in account'
     }
     PowerPlatform = @{

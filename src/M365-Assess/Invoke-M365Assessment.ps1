@@ -2212,6 +2212,13 @@ if ($issues.Count -gt 0) {
     Write-AssessmentLog -Level INFO -Message "Issue report exported: $issueReportPath ($($issues.Count) issues)"
 }
 
+# Checks that wait on the same setup step, for the log and the console summary (#1465)
+. (Join-Path -Path $projectRoot -ChildPath 'Common/Resolve-SetupStep.ps1')
+$waitingGroups = @(Get-WaitingCheckGroup -AssessmentFolder $assessmentFolder)
+foreach ($group in $waitingGroups) {
+    Write-AssessmentLog -Level INFO -Message "$($group.Checks) check(s) wait on this step: $($group.Title). Run: $($group.Command) (who can do it: $($group.Role))"
+}
+
 Write-AssessmentLog -Level INFO -Message "Assessment complete. Duration: $(Format-ElapsedTime -Duration $overallDuration). Summary CSV: $summaryCsvPath"
 
 # ------------------------------------------------------------------
@@ -2607,7 +2614,7 @@ catch {
 # ------------------------------------------------------------------
 # Console summary
 # ------------------------------------------------------------------
-Show-AssessmentSummary -SummaryResults @($summaryResults) -Issues @($issues) -Duration $overallDuration -AssessmentFolder $assessmentFolder -SectionCount $Section.Count -Version $script:AssessmentVersion -NotLicensed @($notLicensedCollectors)
+Show-AssessmentSummary -SummaryResults @($summaryResults) -Issues @($issues) -Duration $overallDuration -AssessmentFolder $assessmentFolder -SectionCount $Section.Count -Version $script:AssessmentVersion -NotLicensed @($notLicensedCollectors) -Waiting $waitingGroups
 
 # Summary is exported to _Assessment-Summary.csv for programmatic access
 

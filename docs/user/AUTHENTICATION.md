@@ -225,6 +225,49 @@ appear as **Not collected** (`Unknown` in CSV and JSON) with this guidance in th
 Content Security Policy (MS.POWERPLATFORM.4.1) has no API and is always a manual review.
 Skip the section with `-Section` if you don't use Power Platform.
 
+## Power BI and Fabric (One-Time Setup)
+
+The **PowerBI** section reads the Fabric tenant settings. How it gets access depends on who
+signs in:
+
+- **You sign in yourself.** The account needs the Fabric Administrator role.
+- **An app signs in** (`-ClientId`). Fabric refuses an app until a Fabric administrator turns
+  on **Service principals can access read-only admin APIs** for a security group that holds
+  it. The assessment never changes that for you. Run the setup cmdlet once, on Windows:
+
+  ```powershell
+  # Shows what would change
+  Grant-M365AssessFabricAccess -TenantId 'contoso.onmicrosoft.com' -ClientId '<ClientId>' -WhatIf
+
+  Grant-M365AssessFabricAccess -TenantId 'contoso.onmicrosoft.com' -ClientId '<ClientId>'
+  ```
+
+  It opens two sign-ins, one for Power BI and one for Microsoft Graph. Then it creates the
+  security group **M365-Assess Fabric readers** (or uses the one you name with `-GroupName`
+  or `-GroupId`), adds the app and puts the group on the setting. It changes only this one
+  setting, and groups that are on it keep their access. If the setting is on for the whole
+  organization, nothing has to change and it says so. Fabric can take 15 minutes to answer
+  the app.
+
+  To undo it:
+
+  ```powershell
+  Grant-M365AssessFabricAccess -TenantId 'contoso.onmicrosoft.com' -Remove
+  ```
+
+  That takes the group off the setting. When no other group is left, it turns the setting
+  off, because an empty list means the whole organization.
+
+The app must not hold application permissions on **Power BI Service**: Fabric refuses the
+read-only admin APIs to such an app
+([Microsoft Learn](https://learn.microsoft.com/fabric/admin/enable-service-principal-admin-apis)).
+The cmdlet warns about it. To do the setup by hand, add the app to a security group and add
+the group under Fabric portal > Tenant settings > Admin API settings.
+
+Before the setup, the Power BI checks appear as **Not collected** (`Unknown` in CSV and JSON).
+The section and the cmdlet work in the commercial cloud. The host of the Fabric admin API in
+GCC, GCC High and DoD is not confirmed yet.
+
 ## Managed Identity
 
 For workloads running on Azure (VMs, App Service, Azure Functions, Azure Automation), use managed identity to authenticate without credentials. The Azure resource must have a system- or user-assigned managed identity with appropriate permissions.

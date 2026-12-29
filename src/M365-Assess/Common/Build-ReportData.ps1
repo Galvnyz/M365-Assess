@@ -3,6 +3,7 @@
 # function on each load is harmless.
 . (Join-Path -Path $PSScriptRoot -ChildPath 'Get-RemediationLane.ps1')
 . (Join-Path -Path $PSScriptRoot -ChildPath 'Get-RemediationOrder.ps1')
+. (Join-Path -Path $PSScriptRoot -ChildPath 'Resolve-SetupStep.ps1')
 
 function Get-CheckDomain {
     <#
@@ -173,6 +174,9 @@ function Build-ReportDataJson {
     $recordLinks = [System.Collections.Generic.List[object]]::new()
 
     $fixOrder = Get-RemediationOrder -Row $AllFindings
+    # #1465: the setup step that an unread check waits on. Only the full report shows it.
+    $setupSteps = @(if ($IncludeReportExtras) { Get-SetupStep })
+    $waitingSteps = [ordered]@{}
 
     foreach ($f in $AllFindings) {
         $baseCheckId = $f.CheckId -replace '\.\d+$', ''
@@ -313,6 +317,11 @@ function Build-ReportDataJson {
         }
         if ($fixFirst) {
             $reportRow | Add-Member -NotePropertyName fixFirst -NotePropertyValue ([ordered]@{ checkId = $fixFirst.CheckId; setting = $fixFirst.Setting; reason = $fixFirst.Reason })
+        }
+        $setupStep = if ($setupSteps.Count) { Resolve-SetupStep -Row $f -Step $setupSteps }
+        if ($setupStep) {
+            $reportRow | Add-Member -NotePropertyName setupStep -NotePropertyValue $setupStep.id
+            $waitingSteps[$setupStep.id] = $setupStep | Select-Object id, title, action, command, role
         }
         $targetList.Add($reportRow)
     }
@@ -678,6 +687,7 @@ function Build-ReportDataJson {
         if ($run.includeReportSources) { $reportData.reportExtras.artifacts = @($ReportArtifacts) }
         if ($ReportDrift) { $reportData.reportExtras.drift = $ReportDrift }
         if ($InventoryChanges) { $reportData.reportExtras.inventoryChanges = $InventoryChanges }
+        if ($waitingSteps.Count) { $reportData.reportExtras.setupSteps = @($waitingSteps.Values) }
 
         # Candidate inventory adds aggregates only. Preserve missing flags as
         # unknown instead of treating every missing registration as a negative.

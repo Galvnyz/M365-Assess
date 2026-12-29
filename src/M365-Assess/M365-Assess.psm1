@@ -19,6 +19,7 @@ Get-ChildItem -Path "$PSScriptRoot\Orchestrator\*.ps1" | ForEach-Object { . $_.F
 # Dot-source setup functions
 . "$PSScriptRoot\Setup\Grant-M365AssessConsent.ps1"
 . "$PSScriptRoot\Setup\Grant-M365AssessPowerPlatformAccess.ps1"
+. "$PSScriptRoot\Setup\Grant-M365AssessFabricAccess.ps1"
 . "$PSScriptRoot\Setup\Save-M365ConnectionProfile.ps1"
 . "$PSScriptRoot\Setup\Get-M365ConnectionProfile.ps1"
 
@@ -244,6 +245,7 @@ Export-ModuleMember -Function @(
     'Export-M365AssessmentOscal'
     'Grant-M365AssessConsent'
     'Grant-M365AssessPowerPlatformAccess'
+    'Grant-M365AssessFabricAccess'
     'New-M365ConnectionProfile'
     'Set-M365ConnectionProfile'
     'Remove-M365ConnectionProfile'

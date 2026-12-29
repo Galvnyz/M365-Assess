@@ -41,6 +41,7 @@ Remove the 13 collector wrappers. The public API becomes:
 - `Compare-M365Baseline` — drift comparison
 - `Grant-M365AssessConsent` — setup helper
 - `Grant-M365AssessPowerPlatformAccess` — setup helper (Power Platform management app registration)
+- `Grant-M365AssessFabricAccess` — setup helper (Fabric read-only admin API access)
 - `Get-M365ConnectionProfile`, `New-M365ConnectionProfile`, `Set-M365ConnectionProfile`, `Remove-M365ConnectionProfile` — connection profile management
 
 7 public cmdlets. Collectors are internal scripts only.

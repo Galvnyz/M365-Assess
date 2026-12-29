@@ -103,6 +103,21 @@
             }
           }
         },
+        "setupSteps": {
+          "description": "Setup steps that at least one check in this report waits on.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "title", "action", "command", "role"],
+            "properties": {
+              "id": { "type": "string" },
+              "title": { "type": "string" },
+              "action": { "type": "string" },
+              "command": { "type": "string" },
+              "role": { "type": "string" }
+            }
+          }
+        },
         "inventoryChanges": {
           "description": "Accounts, roles, apps, mailbox access and devices that were added, removed or changed since the baseline, most important first.",
           "type": "object",
@@ -225,6 +240,10 @@
             "description": "The fix that has to come before this one, while that check does not pass.",
             "type": ["object", "null"],
             "required": ["checkId", "setting", "reason"]
+          },
+          "setupStep": {
+            "description": "The id in reportExtras.setupSteps of the setup step that this unread check waits on.",
+            "type": ["string", "null"]
           },
           "fwMeta": {
             "type": "object",

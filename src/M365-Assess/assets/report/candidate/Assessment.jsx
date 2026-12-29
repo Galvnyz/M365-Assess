@@ -229,7 +229,7 @@ function CollectorMessage({collector}) {
   </>;
 }
 
-function AssessmentCollection({model, navigate, route}) {
+function AssessmentCollection({model, navigate, route, copyText}) {
   const {collection} = model;
   const list = React.useMemo(() => ReportAssessment.collectors(model), [model]);
   const {query = '', status = ''} = route;
@@ -261,6 +261,7 @@ function AssessmentCollection({model, navigate, route}) {
           onClick={() => navigate('assessment', {tab: 'permissions'})}>Review permissions</button>}
       </div>
     </CoverageTable>
+    <SetupSteps {...{model, navigate, copyText}} rows={model.findings} open/>
     {list.length > 0 && <>
       <h2>Every data source</h2>
       <div className="flex assess-tools">
