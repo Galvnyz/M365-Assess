@@ -3,7 +3,7 @@
     # Generated: 2026-03-08
 
     RootModule        = 'M365-Assess.psm1'
-    ModuleVersion     = '3.3.1'
+    ModuleVersion     = '3.4.0'
     GUID              = 'f7e3b2a1-4c5d-6e8f-9a0b-1c2d3e4f5a6b'
     Author            = 'Galvnyz'
     CompanyName       = 'Community'
@@ -320,7 +320,7 @@
             IconUri      = 'https://raw.githubusercontent.com/Galvnyz/M365-Assess/main/src/M365-Assess/assets/m365-assess-logo.png'
             LicenseUri   = 'https://github.com/Galvnyz/M365-Assess/blob/main/LICENSE'
             ProjectUri   = 'https://galvnyz.com/tools/m365-assess'
-            ReleaseNotes = 'v3.3.1 - Two security fixes. With -ClientSecret, the secret is no longer written to a temporary file for the Power BI collector. Grant-M365AssessConsent no longer assigns the Compliance Administrator role to new apps, so COMPLIANCE-COMMS-001 can report Unknown for them. An app that already has the role keeps it: remove it in Entra ID > Roles and administrators. See CHANGELOG.md.'
+            ReleaseNotes = 'v3.4.0 - Many checks read their settings more accurately, so expect different findings for the same tenant. After an update, Changes shows which differences come from the tool. New: a Secure Score page with the items for devices and on-premises Active Directory, and fixes that say when another one has to come first. For pipelines: many severity ratings changed, -FailOn now fails when a check that passed before can no longer be read, and -NonInteractive no longer installs missing modules, so install MicrosoftTeams and MicrosoftPowerBIMgmt yourself. See CHANGELOG.md.'
         }
     }
 }
