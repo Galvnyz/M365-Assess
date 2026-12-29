@@ -2248,12 +2248,19 @@ if ($AssessmentDecisionsPath -or $AutoBaseline) {
 
 $reviewPrevious = $null
 $reviewBaseline = $null
+$inventorySnapshot = $null
+$inventoryChanges = $null
 if ($CompareBaseline -or $AutoBaseline -or $SaveBaseline) {
     . (Join-Path -Path $projectRoot -ChildPath 'Orchestrator/SharePointReviewBaseline.ps1')
     $reviewBaseline = @{
         TenantId = $tenantIdentity.Guid
         AssessmentFolder = $assessmentFolder
         SummaryResults = $summaryResults
+    }
+    . (Join-Path -Path $projectRoot -ChildPath 'Orchestrator/InventoryBaseline.ps1')
+    if ($tenantIdentity.Guid) {
+        try { $inventorySnapshot = Get-InventorySnapshot @reviewBaseline }
+        catch { Write-Warning "Accounts, roles and devices could not be prepared for comparison: $($_.Exception.Message)" }
     }
 }
 if ($SaveBaseline) {
@@ -2281,6 +2288,10 @@ if ($SaveBaseline) {
         (Test-Path -LiteralPath (Join-Path $savedBaselineDir '_SharePoint-Review.json')))) {
         try { Save-SharePointReviewBaseline @reviewBaseline -BaselineFolder $savedBaselineDir }
         catch { Write-Warning 'SharePoint baseline could not be saved. Do not use this label for permission comparison.' }
+    }
+    if ($inventorySnapshot) {
+        try { Save-InventoryBaseline -BaselineFolder $savedBaselineDir -Snapshot $inventorySnapshot }
+        catch { Write-Warning "The baseline could not save accounts, roles and devices: $($_.Exception.Message)" }
     }
     Write-AssessmentLog -Level INFO -Message "Baseline saved: $savedBaselineDir"
 }
@@ -2343,6 +2354,11 @@ if ($AutoBaseline) {
         try { Save-SharePointReviewBaseline @reviewBaseline -BaselineFolder $reviewDestination }
         catch { Write-Warning 'The automatic baseline could not save SharePoint permissions. Other results are still available.' }
     }
+    if ($inventorySnapshot) {
+        $inventoryDestination = Join-Path -Path $OutputFolder -ChildPath "Baselines/${autoLabel}_${folderSuffix}"
+        try { Save-InventoryBaseline -BaselineFolder $inventoryDestination -Snapshot $inventorySnapshot }
+        catch { Write-Warning "The automatic baseline could not save accounts, roles and devices: $($_.Exception.Message)" }
+    }
     Write-AssessmentLog -Level INFO -Message "AutoBaseline saved: $autoLabel"
 
     # Compare to most recent previous auto-snapshot for this tenant. Search
@@ -2373,6 +2389,17 @@ if ($AutoBaseline) {
         $driftEvaluated = $true
         Write-AssessmentLog -Level INFO -Message "AutoBaseline drift: $($driftReport.Count) changes vs $($prevAuto.Name)"
     }
+}
+
+# ------------------------------------------------------------------
+# Who and what is new since the baseline: accounts, roles, apps, mailbox access and devices (#1461).
+if ($reviewPrevious -and $inventorySnapshot) {
+    try {
+        $inventoryChanges = Compare-InventoryBaseline -BaselineFolder $reviewPrevious -Snapshot $inventorySnapshot
+        $highRisk = @($inventoryChanges.changes | Where-Object { $_.risk -eq 'High' }).Count
+        Write-AssessmentLog -Level INFO -Message "Inventory comparison: $($inventoryChanges.changes.Count) changes to accounts, roles, access and devices, $highRisk of them high risk"
+    }
+    catch { Write-Warning "Accounts, roles and devices could not be compared with the baseline: $($_.Exception.Message)" }
 }
 
 # ------------------------------------------------------------------
@@ -2465,6 +2492,7 @@ if (Test-Path -Path $reportScriptPath) {
             $reportParams['DriftReport']            = $driftReport
             $reportParams['DriftBaselineLabel']     = $driftBaselineLabel
             $reportParams['DriftBaselineTimestamp'] = $driftBaselineTimestamp
+            if ($inventoryChanges -and $ReportMode -ne 'Legacy') { $reportParams['InventoryChanges'] = $inventoryChanges }
         }
 
         # Merge the warning stream so a skipped or degraded artifact (for example a

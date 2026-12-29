@@ -643,7 +643,15 @@ kbd { background: var(--soft); padding: 2px 5px; border-radius: 4px; font-size: 
 .change-values > div { border-radius: 8px; padding: 14px; background: var(--soft) }
 .change-values strong { display: block; margin-bottom: 6px }
 .change-values div div { white-space: pre-wrap }
+.change-label[data-risk=High] { color: var(--bad) }
+.change-label[data-risk=Medium] { color: var(--warn) }
+.item-changes h2, .item-details { margin: 0 }
+.item-details { display: grid; gap: 8px }
+.item-details > div { display: grid; grid-template-columns: minmax(9rem, 1fr) 3fr; gap: 12px }
+.item-details dt { color: var(--muted) }
+.item-details dd { margin: 0; white-space: pre-wrap }
 @media (max-width: 46em) {
+  .item-details > div { grid-template-columns: minmax(0, 1fr); gap: 2px }
   .change-list.card, .change-trend.card { padding: 14px }
   .change-item summary { grid-template-columns: 1em minmax(0, 1fr); gap: 4px }
   .change-item summary span { grid-column: 2 }

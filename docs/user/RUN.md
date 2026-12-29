@@ -224,6 +224,8 @@ Invoke-M365Assessment -TenantId 'contoso.onmicrosoft.com' -ListBaselines
 - **No longer in the log window**: a check that searches a log no longer finds an event, because the event is older than the period it searches. That does not mean anyone dealt with it.
 - A day count such as "540 days ago" that only moved on gives no entry.
 
+**Changes** also lists the accounts, admin roles, apps, mailbox access, forwarding, connectors, partner organizations and devices that were added, changed or removed, most important first. This needs a full read in both runs: when a list is incomplete in one of them, the page names it and compares nothing, because a missing account could just be unread. Values that move every day, such as the last sign-in or the mailbox size, are not compared.
+
 To run on a schedule and fail a pipeline on findings or regressions, see
 [CI/CD and continuous compliance](CICD.md) (`-FailOn`, `-AlertWebhook`, pipeline templates).
 

@@ -103,6 +103,42 @@
             }
           }
         },
+        "inventoryChanges": {
+          "description": "Accounts, roles, apps, mailbox access and devices that were added, removed or changed since the baseline, most important first.",
+          "type": "object",
+          "required": ["areas", "changes"],
+          "properties": {
+            "areas": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["key", "label", "compared", "reason"],
+                "properties": {
+                  "key": { "type": "string" },
+                  "label": { "type": "string" },
+                  "compared": { "type": "boolean" },
+                  "reason": { "type": ["string", "null"] }
+                }
+              }
+            },
+            "changes": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["area", "change", "risk", "what", "name"],
+                "properties": {
+                  "area": { "type": "string" },
+                  "change": { "enum": ["Added", "Removed", "Changed"] },
+                  "risk": { "enum": ["High", "Medium", "Low"] },
+                  "what": { "type": "string" },
+                  "name": { "type": "string" },
+                  "details": { "type": "array" }
+                }
+              }
+            },
+            "omitted": { "type": "integer", "minimum": 0 }
+          }
+        },
         "sources": {
           "type": "array",
           "items": {

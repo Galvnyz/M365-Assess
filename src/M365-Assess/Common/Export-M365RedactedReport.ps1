@@ -261,6 +261,33 @@ function ConvertTo-RedactedReportData {
             registryDataVersion = if ($run -and "$($run['registryDataVersion'])" -match '\A\d{4}-\d\d-\d\d\z') { $run['registryDataVersion'] }
         }
     }
+    # What changed in the lists of accounts, roles and devices keeps its counts and the fixed
+    # words for each change. A role that ships with the module keeps its name (#1461).
+    $changes = if ($Data['reportExtras'] -is [System.Collections.IDictionary]) { $Data['reportExtras']['inventoryChanges'] }
+    if ($changes -is [System.Collections.IDictionary]) {
+        $keep = {
+            param($row, $fields)
+            $kept = [ordered]@{}
+            foreach ($field in $fields) { $kept[$field] = if (& $isShipped $row[$field]) { $row[$field] } else { $script:redactionWithheld } }
+            $kept
+        }
+        $copy['reportExtras']['inventoryChanges'] = [ordered]@{
+            areas   = @(foreach ($row in @($changes['areas'])) {
+                    if ($row -is [System.Collections.IDictionary]) { & $keep $row @('key', 'label', 'compared', 'reason', 'before', 'after', 'added', 'removed', 'changed') }
+                })
+            changes = @(foreach ($row in @($changes['changes'])) {
+                    if ($row -isnot [System.Collections.IDictionary]) { continue }
+                    $kept = & $keep $row @('area', 'change', 'risk', 'what')
+                    $kept['name'] = $script:redactionWithheld
+                    $kept['id'] = ''
+                    # Only role names. A forwarding address or a permission list belongs to the tenant.
+                    $kept['access'] = if ($row['area'] -in 'adminRoles', 'mailboxAccess' -and (& $isShipped $row['access'])) { $row['access'] } else { '' }
+                    $kept['details'] = @()
+                    $kept
+                })
+            omitted = & $number $changes['omitted']
+        }
+    }
     return $copy
 }
 

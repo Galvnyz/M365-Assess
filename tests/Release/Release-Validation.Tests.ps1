@@ -86,6 +86,15 @@ Describe 'Offline release artifact validation' -Tag 'ReleaseValidation' -Skip:(-
         $log = Get-Content -LiteralPath (Join-Path -Path $script:folders[1].FullName -ChildPath '_Assessment-Log_contoso.txt') -Raw
         $log | Should -Match 'AutoBaseline: comparing to auto_'
         $log | Should -Match 'AutoBaseline drift: 1 changes'
+        $log | Should -Match 'Inventory comparison: 0 changes'
+        foreach ($baseline in $baselines) { Join-Path -Path $baseline.FullName -ChildPath '_Inventory.json' | Should -Exist }
+        $island = foreach ($folder in $script:folders) {
+            $html = Get-Content -LiteralPath (Join-Path $folder.FullName '_Assessment-Report_contoso.html') -Raw
+            [regex]::Match($html, '(?s)window\.REPORT_DATA\s*=\s*(.*?);\s*</script>').Groups[1].Value | ConvertFrom-Json -AsHashtable
+        }
+        $island[0].reportExtras.Keys | Should -Not -Contain 'inventoryChanges'
+        @($island[1].reportExtras.inventoryChanges.areas).Count | Should -Be 8
+        @($island[1].reportExtras.inventoryChanges.changes).Count | Should -Be 0
         Should -Invoke Connect-RequiredService -Times 0 -Exactly
         Should -Invoke Resolve-M365Environment -Times 0 -Exactly
     }

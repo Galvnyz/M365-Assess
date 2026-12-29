@@ -60,6 +60,9 @@
 .PARAMETER DriftContext
     Optional metadata captured by Compare-AssessmentBaseline -ComparisonContext.
     Without it, the change list is available but per-record matches are unknown.
+.PARAMETER InventoryChanges
+    What was added, removed or changed in accounts, roles, apps, mailbox access and
+    devices, from Compare-InventoryBaseline.
 .PARAMETER DriftBaselineLabel
     Baseline label string — retained for downstream compatibility.
 .PARAMETER DriftBaselineTimestamp
@@ -152,6 +155,9 @@ param(
 
     [Parameter(DontShow)]
     [hashtable]$DriftContext,
+
+    [Parameter(DontShow)]
+    [System.Collections.IDictionary]$InventoryChanges,
 
     [Parameter(DontShow)]
     [switch]$IncludeReportSources
@@ -344,6 +350,7 @@ try {
                 changes = @($DriftReport | Select-Object CheckId, Setting, Section, Category, ChangeType,
                     PreviousStatus, CurrentStatus, PreviousValue, CurrentValue, Note)
             }
+            if ($InventoryChanges) { $reportJsonParams['InventoryChanges'] = $InventoryChanges }
         }
     }
     # ------------------------------------------------------------------

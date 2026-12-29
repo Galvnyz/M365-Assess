@@ -7599,7 +7599,7 @@ function ChangeHeading({
   drift,
   model
 }) {
-  if (model.data.redacted) return /*#__PURE__*/React.createElement("p", null, "Changes since the baseline are left out of this redacted copy.");
+  if (model.data.redacted) return /*#__PURE__*/React.createElement("p", null, "Changed check results are left out of this redacted copy.");
   if (!drift) return /*#__PURE__*/React.createElement("p", null, "No comparison baseline was recorded for this assessment.");
   if (drift.unsupported || !Array.isArray(drift.changes)) return /*#__PURE__*/React.createElement("p", {
     role: "status"
@@ -7678,6 +7678,7 @@ function ChangesPage({
   const pages = Math.ceil(rows.length / 25);
   const page = Math.max(0, Math.min(pages - 1, route.changePage || 0));
   const shown = usePrintPage(page, 25);
+  const items = ReportInventoryChanges.index(model);
   function update(state) {
     navigate('changes', {
       ...route,
@@ -7705,11 +7706,18 @@ function ChangesPage({
   }), /*#__PURE__*/React.createElement(ChangeHeading, {
     drift,
     model
+  }), /*#__PURE__*/React.createElement(InventoryChanges, {
+    model,
+    route,
+    update: state => navigate('changes', {
+      ...route,
+      ...state
+    }, true)
   }), drift && !drift.unsupported && Array.isArray(drift.changes) && (all.length === 0 ? /*#__PURE__*/React.createElement("p", {
     className: "card"
-  }, drift.incomplete ? 'No changes reported in the available records.' : 'No changes since this baseline.') : /*#__PURE__*/React.createElement("section", {
+  }, drift.incomplete ? 'No changes reported in the available records.' : items ? 'No check has another result since this baseline.' : 'No changes since this baseline.') : /*#__PURE__*/React.createElement("section", {
     className: "card change-list"
-  }, /*#__PURE__*/React.createElement("div", {
+  }, items && /*#__PURE__*/React.createElement("h2", null, "Check results"), /*#__PURE__*/React.createElement("div", {
     className: "flex change-types",
     role: "group",
     "aria-label": "Change type"
@@ -12973,7 +12981,7 @@ const guidePages = {
   'value-opportunity': ['See which features in your licenses are in use, and which to start with.', 'the Value Opportunity section, included in -Comprehensive'],
   'secure-score': ['See what Microsoft measures on your devices and in on-premises Active Directory.', 'Secure Score items from Defender for Endpoint or Defender for Identity'],
   compliance: ['Review gaps against CIS, NIST, SOC 2 and other standards, and compare Intune policies with device baselines.', 'framework mappings'],
-  changes: ['Compare results with an earlier baseline.', 'an earlier baseline'],
+  changes: ['See new accounts, roles and access, and which results changed since an earlier baseline.', 'an earlier baseline'],
   assessment: ['Check collection gaps, permissions, source tables and run details.']
 };
 const guideSteps = [{
@@ -14652,6 +14660,207 @@ function InventoryAccounts({
     onPick: next => setPicked(typeof next === 'function' ? next(active) : next)
   }));
 }
+
+// Who and what is new since the baseline (#1461). The comparison is made during the run,
+// where both lists are complete. This page only filters it, and never guesses that
+// something is gone because it is missing from a list that was not read in full.
+const ReportInventoryChanges = (() => {
+  const cache = new WeakMap();
+  const fields = {
+    Assignment: 'Assignment',
+    Type: 'Type',
+    Scope: 'Limited to',
+    Enabled: 'Turned on',
+    ApplicationPermissions: 'Permissions for the whole organization',
+    DelegatedPermissions: 'Permissions on behalf of every user',
+    DirectoryRoles: 'Admin roles',
+    ForwardsTo: 'Forwards to',
+    KeepsCopy: 'Mailbox keeps a copy',
+    Status: 'Status',
+    Settings: 'Settings',
+    Grants: 'Trust',
+    UserType: 'Account type',
+    SignInName: 'Sign-in name',
+    Source: 'Source',
+    Invitation: 'Invitation',
+    Compliance: 'Compliance',
+    User: 'User',
+    OperatingSystem: 'Operating system'
+  };
+  const lists = ['ApplicationPermissions', 'DelegatedPermissions', 'DirectoryRoles', 'Grants'];
+  const text = ReportChanges.text;
+  const field = key => Object.hasOwn(fields, key) ? fields[key] : 'Other';
+  const split = value => text(value).split(';').map(part => part.trim()).filter(Boolean);
+  // A long permission list is hard to compare by eye, so a change names only the difference.
+  function describe({
+    change
+  }, detail) {
+    if (change === 'Added') return text(detail.after);
+    if (change === 'Removed') return text(detail.before);
+    if (!lists.includes(detail.field)) return (text(detail.before) || 'Empty') + ' → ' + (text(detail.after) || 'Empty');
+    const before = split(detail.before),
+      after = split(detail.after);
+    const gained = after.filter(item => !before.includes(item)),
+      lost = before.filter(item => !after.includes(item));
+    return [gained.length && 'New: ' + gained.join(', '), lost.length && 'Gone: ' + lost.join(', ')].filter(Boolean).join('. ');
+  }
+  function index(model) {
+    if (cache.has(model)) return cache.get(model);
+    const extras = model.data.reportExtras;
+    const data = extras?.schemaVersion === '1.0' ? extras.inventoryChanges : null;
+    const result = data && Array.isArray(data.areas) && Array.isArray(data.changes) ? {
+      areas: data.areas,
+      all: data.changes,
+      omitted: Number(data.omitted) || 0,
+      any: data.areas.some(area => area.compared)
+    } : null;
+    cache.set(model, result);
+    return result;
+  }
+  function select(source, route) {
+    const query = (route.itemQuery || '').trim().toLowerCase();
+    return source.all.filter(row => (!route.itemArea || row.area === route.itemArea) && (!query || [row.name, row.id, row.access, row.what, row.risk, ...[].concat(row.details || []).flatMap(d => [d.before, d.after])].some(value => text(value).toLowerCase().includes(query))));
+  }
+  function csv(rows, areas) {
+    const label = key => areas.find(area => area.key === key)?.label || key;
+    const quote = cell => {
+      const raw = text(cell);
+      return '"' + (/^[\t\r\n]|^\s*[=+@-]/.test(raw) ? "'" + raw : raw).replace(/"/g, '""') + '"';
+    };
+    return [['List', 'Change', 'Risk', 'WhatChanged', 'Name', 'Id', 'Access', 'Details'], ...rows.map(row => [label(row.area), row.change, row.risk, row.what, row.name, row.id, row.access, [].concat(row.details || []).map(d => field(d.field) + ': ' + describe(row, d)).join(' | ')])].map(cells => cells.map(quote).join(',')).join('\r\n');
+  }
+  return {
+    index,
+    select,
+    csv,
+    field,
+    describe
+  };
+})();
+function InventoryChangeNotes({
+  areas
+}) {
+  const quiet = areas.filter(area => area.compared && !(area.added + area.removed + area.changed)).map(area => area.label);
+  const reasons = new Map();
+  for (const area of areas) if (!area.compared) reasons.set(area.reason, [...(reasons.get(area.reason) || []), area.label]);
+  return /*#__PURE__*/React.createElement(React.Fragment, null, quiet.length > 0 && /*#__PURE__*/React.createElement("p", null, "No changes: ", quiet.join(', '), "."), [...reasons].map(([reason, labels]) => /*#__PURE__*/React.createElement("p", {
+    key: reason,
+    role: "note"
+  }, "Not compared: ", labels.join(', '), ". ", reason, reason === 'The baseline has no lists' ? '. It was saved by an older version. The next comparison will have them.' : /^(Not complete|Empty)/.test(reason) ? ', so anything missing may only be unread.' : '.')));
+}
+function InventoryChanges({
+  model,
+  route,
+  update
+}) {
+  const source = ReportInventoryChanges.index(model);
+  const rows = source ? ReportInventoryChanges.select(source, route) : [];
+  const pages = Math.ceil(rows.length / 25);
+  const page = Math.max(0, Math.min(pages - 1, route.itemPage || 0));
+  const shown = usePrintPage(page, 25);
+  if (!source) return null;
+  const {
+    areas,
+    all,
+    omitted,
+    any
+  } = source;
+  const redacted = !!model.data.redacted;
+  const change = state => update({
+    itemPage: 0,
+    ...state
+  });
+  function download() {
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob(['\uFEFF', ReportInventoryChanges.csv(rows, areas)], {
+      type: 'text/csv;charset=utf-8'
+    }));
+    link.download = 'Account-and-Access-Changes.csv';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  }
+  return /*#__PURE__*/React.createElement("section", {
+    className: "card change-list item-changes"
+  }, /*#__PURE__*/React.createElement("h2", null, "Accounts, access and devices"), any && /*#__PURE__*/React.createElement("p", null, all.length ? 'Added, changed or removed since the baseline, most important first.' : 'Nothing was added, changed or removed in the lists that could be compared.', redacted && all.length > 0 && ' Names are left out of this copy.'), all.length > 0 && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+    className: "flex change-types",
+    role: "group",
+    "aria-label": "List"
+  }, /*#__PURE__*/React.createElement("button", {
+    className: "btn",
+    "aria-pressed": !route.itemArea,
+    onClick: () => change({
+      itemArea: ''
+    })
+  }, "All ", all.length), areas.map(area => [area, all.filter(row => row.area === area.key).length]).filter(([, count]) => count).map(([area, count]) => /*#__PURE__*/React.createElement("button", {
+    key: area.key,
+    className: "btn",
+    "aria-pressed": route.itemArea === area.key,
+    onClick: () => change({
+      itemArea: area.key
+    })
+  }, area.label, " ", count))), /*#__PURE__*/React.createElement("div", {
+    className: "flex"
+  }, /*#__PURE__*/React.createElement("input", {
+    type: "search",
+    "aria-label": "Search accounts, access and devices",
+    placeholder: "Search names, roles and permissions",
+    value: route.itemQuery || '',
+    onChange: e => change({
+      itemQuery: e.target.value
+    })
+  }), /*#__PURE__*/React.createElement("button", {
+    className: "btn",
+    onClick: download,
+    disabled: !rows.length
+  }, "Export list CSV")), /*#__PURE__*/React.createElement("div", {
+    className: "flex"
+  }, /*#__PURE__*/React.createElement("strong", {
+    role: "status"
+  }, rows.length, " of ", all.length, " changes"), (route.itemQuery || route.itemArea) && /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => change({
+      itemQuery: '',
+      itemArea: ''
+    })
+  }, "Clear filters")), rows.slice(shown.page * shown.size, (shown.page + 1) * shown.size).map((row, i) => {
+    const details = [].concat(row.details || []).filter(Boolean);
+    return /*#__PURE__*/React.createElement("details", {
+      className: "change-item",
+      key: shown.page + '-' + i
+    }, /*#__PURE__*/React.createElement("summary", null, /*#__PURE__*/React.createElement("span", {
+      className: "change-name"
+    }, /*#__PURE__*/React.createElement("strong", null, row.name || row.id || 'Name not available'), /*#__PURE__*/React.createElement("small", null, [row.access, row.id !== row.name && row.id].filter(Boolean).join(' · '))), /*#__PURE__*/React.createElement("span", null, row.what), /*#__PURE__*/React.createElement("span", {
+      className: "change-label",
+      "data-risk": row.risk
+    }, row.risk)), /*#__PURE__*/React.createElement("div", {
+      className: "change-detail"
+    }, /*#__PURE__*/React.createElement("small", null, areas.find(area => area.key === row.area)?.label, " · ", row.change), details.length > 0 && /*#__PURE__*/React.createElement("dl", {
+      className: "item-details"
+    }, details.map(detail => /*#__PURE__*/React.createElement("div", {
+      key: detail.field
+    }, /*#__PURE__*/React.createElement("dt", null, ReportInventoryChanges.field(detail.field)), /*#__PURE__*/React.createElement("dd", null, ReportInventoryChanges.describe(row, detail))))), redacted && /*#__PURE__*/React.createElement("p", null, "Details are left out of this copy.")));
+  }), /*#__PURE__*/React.createElement(PrintLimit, {
+    total: rows.length
+  }), pages > 1 && /*#__PURE__*/React.createElement("div", {
+    className: "flex change-pager"
+  }, /*#__PURE__*/React.createElement("button", {
+    className: "btn",
+    disabled: !page,
+    onClick: () => update({
+      itemPage: page - 1
+    })
+  }, "Previous"), page + 1, " of ", pages, /*#__PURE__*/React.createElement("button", {
+    className: "btn",
+    disabled: page + 1 >= pages,
+    onClick: () => update({
+      itemPage: page + 1
+    })
+  }, "Next")), omitted > 0 && /*#__PURE__*/React.createElement("p", {
+    role: "note"
+  }, omitted.toLocaleString(), " more changes of low importance are not listed.")), /*#__PURE__*/React.createElement(InventoryChangeNotes, {
+    areas: areas
+  }));
+}
 const oldSections = {
   brief: 'briefing',
   overview: 'briefing',
@@ -14724,7 +14933,7 @@ function reportSections(model) {
     'value-opportunity': ReportValue.read(model),
     'secure-score': ReportSecureScore.read(model),
     compliance: findings.some(row => ReportCompliance.memberships(row).length),
-    changes: spoChanges || !drift?.unsupported && Array.isArray(drift?.changes) || data.trendOptIn === true && Array.isArray(data.trendData) && data.trendData.length >= 2,
+    changes: spoChanges || ReportInventoryChanges.index(model)?.any || !drift?.unsupported && Array.isArray(drift?.changes) || data.trendOptIn === true && Array.isArray(data.trendData) && data.trendData.length >= 2,
     assessment: true,
     guide: true
   };

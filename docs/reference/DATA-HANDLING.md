@@ -63,6 +63,7 @@ M365-Assessment/
   Baselines/
     <Label>_<TenantGuid>/   # see C1 #780
       *.json
+      _Inventory.json       # accounts, roles, apps, mailbox access and devices, with names
       manifest.json
 ```
 

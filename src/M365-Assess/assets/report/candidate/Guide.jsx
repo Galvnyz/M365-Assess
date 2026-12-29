@@ -11,7 +11,7 @@ const guidePages = {
   'value-opportunity': ['See which features in your licenses are in use, and which to start with.', 'the Value Opportunity section, included in -Comprehensive'],
   'secure-score': ['See what Microsoft measures on your devices and in on-premises Active Directory.', 'Secure Score items from Defender for Endpoint or Defender for Identity'],
   compliance: ['Review gaps against CIS, NIST, SOC 2 and other standards, and compare Intune policies with device baselines.', 'framework mappings'],
-  changes: ['Compare results with an earlier baseline.', 'an earlier baseline'],
+  changes: ['See new accounts, roles and access, and which results changed since an earlier baseline.', 'an earlier baseline'],
   assessment: ['Check collection gaps, permissions, source tables and run details.'],
 };
 const guideSteps = [

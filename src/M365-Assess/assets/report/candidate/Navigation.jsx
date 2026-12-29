@@ -43,7 +43,7 @@ function reportSections(model) {
     'value-opportunity': ReportValue.read(model),
     'secure-score': ReportSecureScore.read(model),
     compliance: findings.some(row => ReportCompliance.memberships(row).length),
-    changes: spoChanges || (!drift?.unsupported && Array.isArray(drift?.changes)) ||
+    changes: spoChanges || ReportInventoryChanges.index(model)?.any || (!drift?.unsupported && Array.isArray(drift?.changes)) ||
       (data.trendOptIn === true && Array.isArray(data.trendData) && data.trendData.length >= 2),
     assessment: true,
     guide: true,

@@ -4,6 +4,10 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ## [Unreleased]
 
+### Added
+
+- **Changes says who and what is new** (#1461). It compared only check results, so a new admin or a new forward to an outside address did not show. **Changes** now starts with the accounts, admin roles, apps, mailbox access, forwarding, connectors, partner organizations and devices that were added, changed or removed since the baseline, most important first. A list that was not read in full in both runs is not compared, and the page says so. Values that move every day, such as the last sign-in, are left out. Baselines hold these lists from this version on, so the first comparison after the update has none.
+
 ### Changed
 
 - **Setting names stay the same when a section can't be read** (#1475). When `COMPLIANCE-LABELS-001`, `COMPLIANCE-LABELS-002` or `COMPLIANCE-ALERTPOLICY-001` could not be read, the result had another name than in a normal run, so Changes listed one check as removed and another as new. Saved decisions carry over.

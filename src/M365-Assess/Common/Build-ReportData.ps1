@@ -90,6 +90,8 @@ function Build-ReportDataJson {
         Private workbook and bridge attachment results from isolated staging.
     .PARAMETER ReportDrift
         Optional baseline comparison for the candidate report, independent of aggregate trend display.
+    .PARAMETER InventoryChanges
+        Optional comparison of accounts, roles, apps, mailbox access and devices with the baseline.
     .PARAMETER CompactReport
         Whether to render the compact, findings-focused report. Omitted when unspecified.
     .PARAMETER QuickScan
@@ -154,6 +156,7 @@ function Build-ReportDataJson {
         [switch]$CompactReport,
         [switch]$QuickScan,
         [hashtable]$ReportDrift,
+        [System.Collections.IDictionary]$InventoryChanges,
         [hashtable]$ReportRun,
         [object[]]$ReportArtifacts
     )
@@ -674,6 +677,7 @@ function Build-ReportDataJson {
         }
         if ($run.includeReportSources) { $reportData.reportExtras.artifacts = @($ReportArtifacts) }
         if ($ReportDrift) { $reportData.reportExtras.drift = $ReportDrift }
+        if ($InventoryChanges) { $reportData.reportExtras.inventoryChanges = $InventoryChanges }
 
         # Candidate inventory adds aggregates only. Preserve missing flags as
         # unknown instead of treating every missing registration as a negative.

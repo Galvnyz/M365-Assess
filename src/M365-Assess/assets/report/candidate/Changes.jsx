@@ -129,7 +129,7 @@ function ChangeTrend({data}) {
 }
 
 function ChangeHeading({drift, model}) {
-  if (model.data.redacted) return <p>Changes since the baseline are left out of this redacted copy.</p>;
+  if (model.data.redacted) return <p>Changed check results are left out of this redacted copy.</p>;
   if (!drift) return <p>No comparison baseline was recorded for this assessment.</p>;
   if (drift.unsupported || !Array.isArray(drift.changes)) return <p role="status">
     {drift.unsupported === 'TenantMismatch' ? 'The baseline belongs to another tenant. Comparison was skipped.'
@@ -208,6 +208,7 @@ function ChangesPage({model, route, navigate, openFinding}) {
   const pages = Math.ceil(rows.length / 25);
   const page = Math.max(0, Math.min(pages - 1, route.changePage || 0));
   const shown = usePrintPage(page,25);
+  const items = ReportInventoryChanges.index(model);
   function update(state) {
     navigate('changes', {...route, changePage: 0, ...state}, true);
   }
@@ -222,9 +223,12 @@ function ChangesPage({model, route, navigate, openFinding}) {
     <div><p className="eyebrow">Baseline comparison</p><h1>Changes</h1></div>
     <SpoEntry model={model} navigate={navigate} view="changes"/>
     <ChangeHeading {...{drift,model}}/>
+    <InventoryChanges {...{model,route}} update={state => navigate('changes', {...route, ...state}, true)}/>
     {drift && !drift.unsupported && Array.isArray(drift.changes) && (all.length === 0 ?
-      <p className="card">{drift.incomplete ? 'No changes reported in the available records.' : 'No changes since this baseline.'}</p>
+      <p className="card">{drift.incomplete ? 'No changes reported in the available records.'
+        : items ? 'No check has another result since this baseline.' : 'No changes since this baseline.'}</p>
       : <section className="card change-list">
+        {items && <h2>Check results</h2>}
         <div className="flex change-types" role="group" aria-label="Change type">
           <button className="btn" aria-pressed={!route.changeType} onClick={() => update({changeType: ''})}>All {all.length}</button>
           {[...types].map(([type, count]) => <button key={type} className="btn" aria-pressed={route.changeType === type}
