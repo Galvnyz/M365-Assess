@@ -87,7 +87,7 @@ Describe 'Get-LicenseUtilization collector' {
     It 'skips a suspended subscription and takes product names from the run, then from the bundled list' {
         [PSCustomObject]@{ SkuPartNumber = 'SPE_E3'; License = 'Current name of E3' } | Export-Csv "$TestDrive/08-License-Summary.csv"
         $rows = & "$script:moduleRoot/ValueOpportunity/Get-LicenseUtilization.ps1" -ProjectRoot $script:moduleRoot -AssessmentFolder $TestDrive
-        $rows.Count | Should -Be 15
+        $rows.Count | Should -Be @($script:map.featureGroups.PSObject.Properties | Where-Object { $_.Value.kind -eq 'feature' }).Count
         ($rows | Where-Object FeatureId -eq 'conditional-access').Products | Should -BeExactly 'Current name of E3; Enterprise Mobility + Security E3'
         ($rows | Where-Object FeatureId -eq 'privileged-identity-management').LicenseStatus | Should -Be 'Not licensed'
     }

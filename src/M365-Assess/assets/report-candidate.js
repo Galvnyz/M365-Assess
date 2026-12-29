@@ -2868,7 +2868,7 @@ function TenantInventory({
     }
   }), /*#__PURE__*/React.createElement("p", {
     "aria-live": "polite"
-  }, results.length, " matching records"), /*#__PURE__*/React.createElement(TableWrap, {
+  }, results.length, " matching ", results.length === 1 ? 'record' : 'records'), /*#__PURE__*/React.createElement(TableWrap, {
     className: "assess-table",
     tabIndex: 0,
     role: "region",
@@ -17498,7 +17498,7 @@ function SecureScorePage({
     size: 20
   }), " ", id), /*#__PURE__*/React.createElement("p", {
     className: "assess-note"
-  }, full.length, " of ", items.length, " items have full points. Source: ", from, "."), open.length > 0 && /*#__PURE__*/React.createElement(SecureScoreTable, {
+  }, full.length, " of ", items.length, " ", items.length === 1 ? 'item has' : 'items have', " full points. Source: ", from, "."), open.length > 0 && /*#__PURE__*/React.createElement(SecureScoreTable, {
     title: label + ' items with points to gain',
     rows: open,
     devices: id === 'Devices',
@@ -19240,7 +19240,8 @@ const ReportValue = (() => {
   return {
     read,
     results,
-    efforts
+    efforts,
+    startCount: 6
   };
 })();
 function ValueResult({
@@ -19340,9 +19341,9 @@ function ValueOpportunityPage(props) {
     id: "value-start"
   }, "Start here"), start.length ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("p", {
     className: "assess-note"
-  }, "Your licenses include these, and they are not in use. The ones that take the least effort come first."), /*#__PURE__*/React.createElement("ol", {
+  }, "Your licenses include these, and they are not in use. The ones that take the least effort come first.", start.length > ReportValue.startCount && ' These are ' + ReportValue.startCount + ' of ' + start.length + '. The others are in the table below.'), /*#__PURE__*/React.createElement("ol", {
     className: "value-start"
-  }, start.map(feature => /*#__PURE__*/React.createElement("li", {
+  }, start.slice(0, ReportValue.startCount).map(feature => /*#__PURE__*/React.createElement("li", {
     className: "card",
     key: feature.id
   }, /*#__PURE__*/React.createElement("div", {

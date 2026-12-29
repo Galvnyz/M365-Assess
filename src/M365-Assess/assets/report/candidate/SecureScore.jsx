@@ -86,7 +86,7 @@ function SecureScorePage({model, navigate, openFinding}) {
     <SecureScoreDifferences rows={differences} openFinding={openFinding}/>
     {areas.map(({id, label = id, icon, from, items, open, full}) => <section key={id} aria-label={id}>
       <h2><ShellIcon name={icon} size={20}/> {id}</h2>
-      <p className="assess-note">{full.length} of {items.length} items have full points. Source: {from}.</p>
+      <p className="assess-note">{full.length} of {items.length} {items.length === 1 ? 'item has' : 'items have'} full points. Source: {from}.</p>
       {open.length > 0 && <SecureScoreTable title={label + ' items with points to gain'} rows={open} devices={id === 'Devices'} open/>}
       {full.length > 0 && <SecureScoreTable title={label + ' items with full points'} rows={full} devices={id === 'Devices'}/>}
     </section>)}

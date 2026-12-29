@@ -53,6 +53,13 @@ test('opens the checks and the source table behind a result', async t => {
   assert.match(second.get('main').textContent, /13-Device-Summary\.csv/);
 });
 
+test('starts with six features and says how many are left', async t => {
+  const features = Array.from({length:9}, (_, i) => feature('n' + i, 'Not in use', {effort:i < 5 ? 'Strategic' : 'Quick Win'}));
+  const {doc,get} = await candidate(t, report({features}), '#value-opportunity');
+  assert.deepEqual(names(doc, '.value-start h3'), ['n5','n6','n7','n8','n0','n1'].map(id => 'Feature ' + id));
+  assert.match(get('[aria-labelledby=value-start]').textContent, /These are 6 of 9\. The others are in the table below/);
+});
+
 test('says so when nothing is left to start', async t => {
   const {get} = await candidate(t, report({features:[feature('on', 'In use'), feature('part', 'Partly set up')]}), '#value-opportunity');
   assert.equal(get('ol.value-start'), null);

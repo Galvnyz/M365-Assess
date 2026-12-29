@@ -441,6 +441,107 @@ function Get-PurviewPolicyUse {
     New-FeatureUse -Result 'Not verified' -Evidence $(if ($row -and $summary) { $summary } else { "$Name policies were not collected." }) @found
 }
 
+function Get-DefenderIdentityUse {
+    # Secure Score items about Active Directory (AATP_*). Two of them need no sensor:
+    # leaked credentials, which every tenant with the license gets, and the advice to
+    # install the first sensor. The rest only appear once a sensor reports.
+    [CmdletBinding()]
+    [OutputType([PSCustomObject])]
+    param([Parameter(Mandatory)][hashtable]$Tables)
+    $table = Get-FeatureTable -Tables $Tables -FileName '17-Improvement-Actions.csv'
+    $items = @($table.Rows | Where-Object { $_.ActionName -like 'AATP_*' -and $_.ActionName -ne 'AATP_AccountWithLeakedCredentials' })
+    $start = @($items | Where-Object Title -like 'Start your Defender for Identity deployment*')
+    $found = @{ Source = $table.FileName }
+    if ($items.Count -gt $start.Count) {
+        $count = $items.Count - $start.Count
+        $counted = if ($count -eq 1) { '1 item' } else { "$count items" }
+        return New-FeatureUse -Result 'In use' -Evidence "Secure Score has $counted about Active Directory that sensors report." @found
+    }
+    if ($start | Where-Object { [double]$_.CurrentScore -lt [double]$_.MaxScore }) {
+        return New-FeatureUse -Result 'Not in use' -Evidence 'Secure Score asks for the first sensor.' @found
+    }
+    $why = if ($table.Rows.Count) { 'Secure Score shows nothing that a sensor reported.' } else { 'Secure Score was not collected.' }
+    New-FeatureUse -Result 'Not verified' -Evidence "$why Look in the Defender portal > System > Settings > Identities > Sensors."
+}
+
+function Get-FeatureSettingRow {
+    # Rows of Get-FeatureSetting.ps1 whose read worked
+    [CmdletBinding()]
+    [OutputType([PSCustomObject])]
+    param(
+        [Parameter(Mandatory)][hashtable]$Tables,
+        [Parameter(Mandatory)][string]$FileName,
+        [Parameter(Mandatory)][string]$FeatureId
+    )
+    (Get-FeatureTable -Tables $Tables -FileName $FileName).Rows | Where-Object { $_.FeatureId -eq $FeatureId -and $_.DataStatus -eq 'Read' }
+}
+
+function Get-SwitchUse {
+    # A feature that one switch turns on for the tenant
+    [CmdletBinding()]
+    [OutputType([PSCustomObject])]
+    param(
+        [Parameter(Mandatory)][hashtable]$Tables,
+        [Parameter(Mandatory)][string]$FileName,
+        [Parameter(Mandatory)][string]$FeatureId,
+        [Parameter(Mandatory)][string]$On,
+        [Parameter(Mandatory)][string]$Off,
+        [Parameter(Mandatory)][string]$Where
+    )
+    $row = Get-FeatureSettingRow -Tables $Tables -FileName $FileName -FeatureId $FeatureId | Select-Object -First 1
+    switch ($row.State) {
+        'On'  { return New-FeatureUse -Result 'In use' -Evidence $On -Source $FileName }
+        'Off' { return New-FeatureUse -Result 'Not in use' -Evidence $Off -Source $FileName }
+    }
+    New-FeatureUse -Result 'Not verified' -Evidence "This run could not read the setting. $Where"
+}
+
+function Get-EndpointDlpUse {
+    # Policies that cover devices, from the locations in "Mode=Enable; Locations=Exchange, Endpoints"
+    [CmdletBinding()]
+    [OutputType([PSCustomObject])]
+    param([Parameter(Mandatory)][hashtable]$Tables)
+    $table = Get-FeatureTable -Tables $Tables -FileName '19-DLP-Policies.csv'
+    $policies = @($table.Rows | Where-Object ItemType -eq 'DlpPolicy')
+    $device = @($policies | Where-Object { $_.Details -match 'Locations=[^;]*\bEndpoints\b' })
+    $on = @($device | Where-Object { $_.Details -match '^Mode=Enable;' -and $_.Enabled -ne 'False' }).Count
+    $simulated = @($device | Where-Object { $_.Details -match '^Mode=Test' -and $_.Enabled -ne 'False' }).Count
+    if ($on) {
+        $counted = if ($on -eq 1) { '1 DLP policy covers' } else { "$on DLP policies cover" }
+        return New-FeatureUse -Result 'In use' -Evidence "$counted devices." -Source $table.FileName
+    }
+    if ($simulated) {
+        $counted = if ($simulated -eq 1) { '1 DLP policy covers devices, but runs' } else { "$simulated DLP policies cover devices, but run" }
+        return New-FeatureUse -Result 'Partly set up' -Evidence "$counted in simulation only." -Source $table.FileName
+    }
+    $unclear = @($policies | Where-Object Details -like '*No recognized locations returned*').Count
+    if ($table.Complete -and -not $unclear) {
+        $evidence = if ($device.Count) { 'A DLP policy for devices exists, but none is on.' } else { 'No DLP policy covers devices.' }
+        return New-FeatureUse -Result 'Not in use' -Evidence $evidence -Source $table.FileName
+    }
+    New-FeatureUse -Result 'Not verified' -Evidence 'This run could not read where all DLP policies apply. Look for the Devices location in the Purview portal > Solutions > Data loss prevention > Policies.'
+}
+
+function Get-CopilotUse {
+    # Microsoft's count of people who used Copilot in any app
+    [CmdletBinding()]
+    [OutputType([PSCustomObject])]
+    param([Parameter(Mandatory)][hashtable]$Tables)
+    $table = Get-FeatureTable -Tables $Tables -FileName '44-Service-Usage.csv'
+    $row = $table.Rows | Where-Object { $_.Area -eq 'Microsoft 365 Copilot' -and $_.Service -eq 'Any app' } | Select-Object -First 1
+    if ("$($row.LicensedUsers)" -notmatch '^\d+$' -or "$($row.ActiveUsers)" -notmatch '^\d+$') {
+        $why = if ($table.Rows | Where-Object DataStatus -eq 'Not available in this cloud') { 'Microsoft does not offer the usage report in this cloud.' } else { 'The usage report was not collected.' }
+        return New-FeatureUse -Result 'Not verified' -Evidence "$why Look in the Microsoft 365 admin center > Reports > Usage > Microsoft Copilot > Copilot."
+    }
+    $licensed, $active = [int]$row.LicensedUsers, [int]$row.ActiveUsers
+    $found = @{ Source = $table.FileName }
+    if (-not $licensed) { return New-FeatureUse -Result 'Not in use' -Evidence 'No user has a Copilot license assigned.' @found }
+    $people = if ($licensed -eq 1) { '1 user' } else { "$licensed users" }
+    if (-not $active) { return New-FeatureUse -Result 'Not in use' -Evidence "None of $people with a license used Copilot in the last $($row.PeriodDays) days." @found }
+    $result = if ($active * 2 -ge $licensed) { 'In use' } else { 'Partly set up' }
+    New-FeatureUse -Result $result -Evidence "$active of $people with a license used Copilot in the last $($row.PeriodDays) days." @found
+}
+
 function Get-FeatureUse {
     <#
     .SYNOPSIS
@@ -470,6 +571,73 @@ function Get-FeatureUse {
         'defender-endpoint'              { return Get-DefenderEndpointUse -Tables $Tables }
         'dlp-policies'                   { return Get-PurviewPolicyUse -Checks $Checks -CheckId 'COMPLIANCE-DLP-001' -Name 'DLP' }
         'data-retention'                 { return Get-PurviewPolicyUse -Checks $Checks -CheckId 'PURVIEW-RETENTION-001' -Name 'Retention' }
+        'defender-identity'              { return Get-DefenderIdentityUse -Tables $Tables }
+        'endpoint-dlp'                   { return Get-EndpointDlpUse -Tables $Tables }
+        'microsoft-365-copilot'          { return Get-CopilotUse -Tables $Tables }
+        'safe-documents' {
+            $use = @{ FileName = '18c-Feature-Settings.csv'; On = 'Safe Documents is on.'; Off = 'Safe Documents is off.'
+                Where = 'Look in the Defender portal > Email & collaboration > Policies & rules > Threat policies > Safe Attachments > Global settings.' }
+            return Get-SwitchUse -Tables $Tables -FeatureId $FeatureId @use
+        }
+        'privileged-access-management' {
+            $use = @{ FileName = '18c-Feature-Settings.csv'; On = 'Privileged tasks in Exchange Online need approval.'; Off = 'No approval is needed for privileged tasks.'
+                Where = 'Look in the Microsoft 365 admin center > Settings > Org settings > Security & privacy > Privileged access.' }
+            return Get-SwitchUse -Tables $Tables -FeatureId $FeatureId @use
+        }
+        'remote-help' {
+            $use = @{ FileName = '15p-Feature-Settings.csv'; On = 'Remote Help is on. How often support uses it was not checked.'; Off = 'Remote Help is off.'
+                Where = 'Look in the Intune admin center > Tenant administration > Remote Help > Settings.' }
+            return Get-SwitchUse -Tables $Tables -FeatureId $FeatureId @use
+        }
+        'endpoint-privilege-management' {
+            $row = Get-FeatureSettingRow -Tables $Tables -FileName '15p-Feature-Settings.csv' -FeatureId $FeatureId | Select-Object -First 1
+            if (-not $row) { return New-FeatureUse -Result 'Not verified' -Evidence 'This run could not read the policies. Look in the Intune admin center > Endpoint security > Endpoint Privilege Management.' }
+            $found = @{ Source = '15p-Feature-Settings.csv' }
+            if ([int]$row.Count) { return New-FeatureUse -Result 'In use' -Evidence "$($row.Count) of $($row.Total) policies are assigned." @found }
+            if ([int]$row.Total) { return New-FeatureUse -Result 'Partly set up' -Evidence 'Policies exist, but none is assigned.' @found }
+            return New-FeatureUse -Result 'Not in use' -Evidence 'The tenant has no elevation policy.' @found
+        }
+        'customer-key' {
+            # Microsoft 365 data and mailboxes have separate policies. One is enough to show use.
+            $rows = @(Get-FeatureSettingRow -Tables $Tables -FileName '18c-Feature-Settings.csv' -FeatureId $FeatureId)
+            $found = @{ Source = '18c-Feature-Settings.csv' }
+            if ($rows | Where-Object { [int]$_.Count }) { return New-FeatureUse -Result 'In use' -Evidence 'An encryption policy with your own keys exists.' @found }
+            if ($rows.Count -eq 2) { return New-FeatureUse -Result 'Not in use' -Evidence 'No encryption policy uses your own keys. Many tenants do not need this.' @found }
+            return New-FeatureUse -Result 'Not verified' -Evidence 'This run could not read all encryption policies. Run Get-M365DataAtRestEncryptionPolicyAssignment and Get-DataEncryptionPolicy in Exchange Online PowerShell.'
+        }
+        'records-management' {
+            $row = Get-FeatureSettingRow -Tables $Tables -FileName '19d-Feature-Settings.csv' -FeatureId $FeatureId | Select-Object -First 1
+            if (-not $row) { return New-FeatureUse -Result 'Not verified' -Evidence 'This run could not read the retention labels. Look in the Purview portal > Solutions > Records Management > File plan.' }
+            $found = @{ Source = '19d-Feature-Settings.csv' }
+            if ([int]$row.Count) { return New-FeatureUse -Result 'In use' -Evidence "$($row.Count) of $($row.Total) retention labels declare records. Whether they are published was not checked." @found }
+            $evidence = if ([int]$row.Total) { "None of $($row.Total) retention labels declares records." } else { 'The tenant has no retention label.' }
+            return New-FeatureUse -Result 'Not in use' -Evidence $evidence @found
+        }
+        'audit-premium' {
+            # The license alone keeps the main records for a year, so it is never "Not in use"
+            $row = Get-FeatureSettingRow -Tables $Tables -FileName '19d-Feature-Settings.csv' -FeatureId $FeatureId | Select-Object -First 1
+            $default = 'By default, Microsoft keeps Exchange, SharePoint, OneDrive and Microsoft Entra records for one year.'
+            if (-not $row) { return New-FeatureUse -Result 'Not verified' -Evidence "$default This run could not read whether you have policies of your own. Look in the Purview portal > Solutions > Audit > Audit retention policies." }
+            $found = @{ Source = '19d-Feature-Settings.csv' }
+            if ([int]$row.Count) {
+                $counted = if ([int]$row.Count -eq 1) { '1 audit retention policy of your own is on.' } else { "$($row.Count) audit retention policies of your own are on." }
+                return New-FeatureUse -Result 'In use' -Evidence $counted @found
+            }
+            return New-FeatureUse -Result 'Partly set up' -Evidence "$default You have no policy of your own, so other records are kept for 180 days." @found
+        }
+        'communication-compliance' {
+            $row = Get-FeatureFirstRow -Checks $Checks -CheckId 'COMPLIANCE-COMMS-001'
+            $found = @{ CheckId = 'COMPLIANCE-COMMS-001' }
+            if ($row.Status -eq 'Pass') { return New-FeatureUse -Result 'In use' -Evidence 'At least one policy is on.' @found }
+            if ($row.CurrentValue -eq 'None configured') { return New-FeatureUse -Result 'Not in use' -Evidence 'The tenant has no policy.' @found }
+            if ($row.CurrentValue -like '*(none enabled)') { return New-FeatureUse -Result 'Not in use' -Evidence 'Policies exist, but none is on.' @found }
+            return New-FeatureUse -Result 'Not verified' -Evidence 'Only members of a Communication Compliance role group can read the policies. Look in the Purview portal > Solutions > Communication Compliance > Policies.' @found
+        }
+        # Nothing this tool reads shows these four (#1399 says why)
+        'attack-simulation-training' { return New-FeatureUse -Result 'Not verified' -Evidence 'This tool does not read simulations. Look in the Defender portal > Email & collaboration > Attack simulation training.' }
+        'insider-risk-management'    { return New-FeatureUse -Result 'Not verified' -Evidence 'Microsoft documents no way to read the policies. Look in the Purview portal > Solutions > Insider Risk Management > Policies.' }
+        'ediscovery-premium'         { return New-FeatureUse -Result 'Not verified' -Evidence 'This tool does not read legal cases. Look in the Purview portal > Solutions > eDiscovery > Cases.' }
+        'windows-autopatch'          { return New-FeatureUse -Result 'Not verified' -Evidence 'This tool does not read Autopatch groups. Look in the Intune admin center > Tenant administration > Windows Autopatch > Autopatch groups.' }
         'defender-cloud-apps' {
             $use = Get-PresenceCheckUse -Feature $Feature -Checks $Checks
             if ($use.Result -ne 'Not verified') { return $use }

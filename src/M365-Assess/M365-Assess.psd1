@@ -265,6 +265,7 @@
         'ValueOpportunity\Measure-LicenseSeat.ps1'
         'ValueOpportunity\Get-SubscriptionReport.ps1'
         'ValueOpportunity\Get-ServiceUsage.ps1'
+        'ValueOpportunity\Get-FeatureSetting.ps1'
         'Networking\Test-PortConnectivity.ps1'
         'Windows\Get-InstalledSoftware.ps1'
         'controls\cmmc-ez-handoff.json'

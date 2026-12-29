@@ -23,10 +23,10 @@ Describe 'QuickScan filter behavior (C5 #784)' {
         $script:content | Should -Match '\.PARAMETER QuickScan'
     }
 
-    It 'should leave out the collectors that read months of history' {
+    It 'should leave out the collectors that no Critical or High check needs' {
         . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentMaps.ps1"
         $skipped = @((Get-AssessmentMaps).CollectorMap.Values | ForEach-Object { $_ } | Where-Object { $_.SkipInQuickScan })
-        $skipped.Name | Should -Be @('11d-Outside-Activity')
+        $skipped.Name | Sort-Object | Should -Be '11d-Outside-Activity', '15p-Feature-Settings', '18c-Feature-Settings', '19d-Feature-Settings'
         $script:content | Should -Match '(?s)if \(\$QuickScan\) \{.{0,200}-not \$_\.SkipInQuickScan'
     }
 }

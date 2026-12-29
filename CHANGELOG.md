@@ -16,6 +16,11 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 - **Value Opportunity names the paid seats to review** (#1396). Per product: seats that are not assigned, seats of disabled accounts, seats of accounts with no sign-in for 90 days, and seats that another product of the same account already includes. Each number opens those accounts in **Inventory**. There are no prices, and free, trial and self-service products are left out.
 - **Value Opportunity shows renewal dates and trials** (#1397). Every subscription is listed with the date on which it ends or renews. A feature that only a trial supplies says so in its row, because it stops when the trial does. It uses `Organization.Read.All`, which the section already had.
 - **Value Opportunity shows how many people use each service and Copilot** (#1398). The number of licensed and active users of Exchange, Teams, SharePoint, OneDrive and Microsoft 365 Copilot, without names. It needs `Reports.Read.All`, which Inventory already used, and works in the global cloud only.
+- **Value Opportunity covers 15 more paid features** (#1399). A tenant that pays for Microsoft 365 E5 and ignores these saw no gap before.
+  - New results: Defender for Identity, Safe Documents, Endpoint DLP, Communication Compliance, Records Management, Audit (Premium), Privileged Access Management, Customer Key, Remote Help, Endpoint Privilege Management and Microsoft 365 Copilot.
+  - Attack Simulation Training, Insider Risk Management, eDiscovery (Premium) and Windows Autopatch show as **Not verified**, with the place to look in the portal. The assessment does not read them.
+  - The settings come from three small files of the Intune and Security sections, with counts only. No new permission is needed.
+  - **Start here** shows the first six features. The others are in the table.
 
 ### Changed
 

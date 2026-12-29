@@ -187,7 +187,7 @@ Partner groups, connectors and allow-list entries have no dates in Microsoft 365
 
 ## See which licensed features are in use
 
-**Tenant → Value Opportunity** covers 15 security and compliance features that a license adds, such as Conditional Access, Safe Links and Customer Lockbox. It appears when a run includes the optional Value Opportunity section. `-Comprehensive` includes it.
+**Tenant → Value Opportunity** covers 30 features that a license adds, such as Conditional Access, Safe Links, Insider Risk Management and Microsoft 365 Copilot. It appears when a run includes the optional Value Opportunity section. `-Comprehensive` includes it.
 
 | Result | Meaning |
 |---|---|
@@ -196,11 +196,17 @@ Partner groups, connectors and allow-list entries have no dates in Microsoft 365
 | **Not in use** | A complete read shows that it is not turned on. |
 | **Not verified** | Nothing in this run answers the question. The page says what is missing or where to look. |
 
-**Start here** lists the features that are in your licenses and not in use, with the lowest effort first. When a feature needs another one first, the card says so. **All licensed features** shows what decided each result, with a link to the check or the source table. **Needs another license** is closed until you open it.
+**Start here** shows up to six features that are in your licenses and not in use, with the lowest effort first. When a feature needs another one first, the card says so. **All licensed features** shows what decided each result, with a link to the check or the source table. **Needs another license** is closed until you open it.
 
 The page says whether a feature is used, not how well it is configured. A feature can be in use and still have failed checks on **Findings**. It reads what the other sections collected, so run it together with them. A run with only `-Section ValueOpportunity` leaves every feature **Not verified**.
 
 Defender for Endpoint is **In use** when Secure Score lists recommendations for onboarded devices. Without them it stays **Not verified**, because a tenant can turn that data off. Microsoft Graph does not show whether apps are connected to Defender for Cloud Apps, or which accounts are tagged as priority accounts, so those two results are **Not verified** unless other data settles them. Device management is only **Partly set up** when no enrolled device synced in the last 30 days, or when more than half of the devices are not compliant. It also says when Defender for Endpoint sees more devices than Intune manages.
+
+Four features are always **Not verified**, because the assessment does not read them: Attack Simulation Training, Insider Risk Management, eDiscovery (Premium) and Windows Autopatch. The page says where to look in the portal. Some others depend on what the license does by itself:
+
+- **Audit (Premium)** keeps the main records for one year without setup. It is **Partly set up** until you add an audit retention policy of your own.
+- **Defender for Identity** is **In use** when Secure Score lists items that sensors report.
+- **Microsoft 365 Copilot** is **In use** when at least half of the people with a license used it in the last 28 days.
 
 ### Seats, renewal dates and active users
 

@@ -1,6 +1,6 @@
 {
   "$schema": "./sku-feature-map.schema.json",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "featureGroups": {
     "conditional-access": {
       "displayName": "Conditional Access",
@@ -834,6 +834,298 @@
       "effortTier": "Quick Win",
       "learnUrl": "https://learn.microsoft.com/en-us/exchange/security-and-compliance/mail-flow-rules/mail-flow-rules",
       "prerequisites": []
+    },
+    "defender-identity": {
+      "displayName": "Defender for Identity",
+      "description": "Detect attacks on on-premises Active Directory with sensors on domain controllers and other identity servers.",
+      "category": "Security",
+      "kind": "feature",
+      "licenseName": "Microsoft 365 E5",
+      "servicePlans": [
+        "ATA"
+      ],
+      "detectionChecks": [],
+      "presenceChecks": [],
+      "presenceNote": "No check shows this. Look for sensors: GET /security/identities/sensors, permission SecurityIdentitiesSensors.Read.All. Not in the China cloud.",
+      "valueCategory": "Security",
+      "estimatedEffort": "Medium",
+      "quickWin": false,
+      "effortTier": "Medium",
+      "learnUrl": "https://learn.microsoft.com/en-us/defender-for-identity/what-is",
+      "prerequisites": []
+    },
+    "attack-simulation-training": {
+      "displayName": "Attack Simulation Training",
+      "description": "Send harmless phishing messages to users and assign training to those who fall for them.",
+      "category": "Security",
+      "kind": "feature",
+      "licenseName": "Microsoft Defender for Office 365 Plan 2",
+      "servicePlans": [
+        "THREAT_INTELLIGENCE",
+        "THREAT_INTELLIGENCE_GOV"
+      ],
+      "detectionChecks": [],
+      "presenceChecks": [],
+      "presenceNote": "No check shows this. Look for simulations: GET /security/attackSimulation/simulations, permission AttackSimulation.Read.All. Global cloud only.",
+      "valueCategory": "Security",
+      "estimatedEffort": "Medium",
+      "quickWin": false,
+      "effortTier": "Medium",
+      "learnUrl": "https://learn.microsoft.com/en-us/defender-office-365/attack-simulation-training-get-started",
+      "prerequisites": []
+    },
+    "safe-documents": {
+      "displayName": "Safe Documents",
+      "description": "Scan Office files that open in Protected View before a user can turn on editing.",
+      "category": "Security",
+      "kind": "feature",
+      "licenseName": "Microsoft 365 E5",
+      "servicePlans": [
+        "SAFEDOCS"
+      ],
+      "detectionChecks": [],
+      "presenceChecks": [],
+      "presenceNote": "No check shows this. Look for EnableSafeDocs in Get-AtpPolicyForO365.",
+      "valueCategory": "Security",
+      "estimatedEffort": "Low",
+      "quickWin": true,
+      "effortTier": "Quick Win",
+      "learnUrl": "https://learn.microsoft.com/en-us/defender-office-365/safe-documents-in-e5-plus-security-about",
+      "prerequisites": []
+    },
+    "privileged-access-management": {
+      "displayName": "Privileged Access Management",
+      "description": "Require approval for high-risk Exchange Online admin tasks, one task at a time.",
+      "category": "Security",
+      "kind": "feature",
+      "licenseName": "Office 365 E5",
+      "servicePlans": [
+        "PAM_ENTERPRISE"
+      ],
+      "detectionChecks": [],
+      "presenceChecks": [],
+      "presenceNote": "No check shows this. Look for ElevatedAccessControl in Get-OrganizationConfig.",
+      "valueCategory": "Security",
+      "estimatedEffort": "Medium",
+      "quickWin": false,
+      "effortTier": "Medium",
+      "learnUrl": "https://learn.microsoft.com/en-us/purview/privileged-access-management",
+      "prerequisites": []
+    },
+    "endpoint-dlp": {
+      "displayName": "Endpoint DLP",
+      "description": "Extend data loss prevention to Windows and macOS devices, for example to stop copies to USB drives.",
+      "category": "Compliance",
+      "kind": "feature",
+      "licenseName": "Microsoft 365 E5",
+      "servicePlans": [
+        "MICROSOFTENDPOINTDLP"
+      ],
+      "detectionChecks": [],
+      "presenceChecks": [],
+      "presenceNote": "No check shows this. Look for a DLP policy that is on and has a device location: EndpointDlpLocation in Get-DlpCompliancePolicy.",
+      "valueCategory": "Compliance",
+      "estimatedEffort": "Medium",
+      "quickWin": false,
+      "effortTier": "Medium",
+      "learnUrl": "https://learn.microsoft.com/en-us/purview/endpoint-dlp-learn-about",
+      "prerequisites": []
+    },
+    "insider-risk-management": {
+      "displayName": "Insider Risk Management",
+      "description": "Find risky activity by insiders, such as data theft before someone leaves.",
+      "category": "Compliance",
+      "kind": "feature",
+      "licenseName": "Microsoft 365 E5",
+      "servicePlans": [
+        "INSIDER_RISK",
+        "INSIDER_RISK_MANAGEMENT"
+      ],
+      "detectionChecks": [],
+      "presenceChecks": [],
+      "presenceNote": "No check and no documented API shows this. Look in the Microsoft Purview portal > Solutions > Insider Risk Management > Policies.",
+      "valueCategory": "Compliance",
+      "estimatedEffort": "High",
+      "quickWin": false,
+      "effortTier": "Strategic",
+      "learnUrl": "https://learn.microsoft.com/en-us/purview/insider-risk-management",
+      "prerequisites": []
+    },
+    "communication-compliance": {
+      "displayName": "Communication Compliance",
+      "description": "Review messages that break conduct or regulatory rules in Exchange, Teams, Viva Engage and Copilot.",
+      "category": "Compliance",
+      "kind": "feature",
+      "licenseName": "Office 365 E5",
+      "servicePlans": [
+        "MICROSOFT_COMMUNICATION_COMPLIANCE"
+      ],
+      "detectionChecks": [
+        "COMPLIANCE-COMMS-001"
+      ],
+      "presenceChecks": [
+        "COMPLIANCE-COMMS-001"
+      ],
+      "valueCategory": "Compliance",
+      "estimatedEffort": "High",
+      "quickWin": false,
+      "effortTier": "Strategic",
+      "learnUrl": "https://learn.microsoft.com/en-us/purview/communication-compliance",
+      "prerequisites": []
+    },
+    "ediscovery-premium": {
+      "displayName": "eDiscovery (Premium)",
+      "description": "Manage legal cases with custodians, legal hold notices and review sets.",
+      "category": "Compliance",
+      "kind": "feature",
+      "licenseName": "Office 365 E5",
+      "servicePlans": [
+        "EQUIVIO_ANALYTICS",
+        "EQUIVIO_ANALYTICS_GOV"
+      ],
+      "detectionChecks": [],
+      "presenceChecks": [],
+      "presenceNote": "No check shows this. Look for cases: GET /security/cases/ediscoveryCases, permission eDiscovery.Read.All. An eDiscovery Manager sees only their own cases, so an empty list is no proof. Not in the China cloud.",
+      "valueCategory": "Compliance",
+      "estimatedEffort": "Medium",
+      "quickWin": false,
+      "effortTier": "Medium",
+      "learnUrl": "https://learn.microsoft.com/en-us/purview/edisc",
+      "prerequisites": []
+    },
+    "audit-premium": {
+      "displayName": "Audit (Premium)",
+      "description": "Keep audit records longer than 180 days: one year for the main services by default, and other records through your own retention policies.",
+      "category": "Compliance",
+      "kind": "feature",
+      "licenseName": "Office 365 E5",
+      "servicePlans": [
+        "M365_ADVANCED_AUDITING"
+      ],
+      "detectionChecks": [],
+      "presenceChecks": [],
+      "presenceNote": "No check shows this. Look for your own policies in Get-UnifiedAuditLogRetentionPolicy. The default policy keeps Exchange, SharePoint, OneDrive and Microsoft Entra records for one year without setup, and the cmdlet does not list it.",
+      "valueCategory": "Compliance",
+      "estimatedEffort": "Low",
+      "quickWin": true,
+      "effortTier": "Quick Win",
+      "learnUrl": "https://learn.microsoft.com/en-us/purview/audit-log-retention-policies",
+      "prerequisites": []
+    },
+    "records-management": {
+      "displayName": "Records Management",
+      "description": "Declare documents and messages as records that nobody can change or delete before their time.",
+      "category": "Compliance",
+      "kind": "feature",
+      "licenseName": "Office 365 E5",
+      "servicePlans": [
+        "RECORDS_MANAGEMENT"
+      ],
+      "detectionChecks": [],
+      "presenceChecks": [],
+      "presenceNote": "No check shows this. Look for retention labels that declare records: IsRecordLabel in Get-ComplianceTag.",
+      "valueCategory": "Compliance",
+      "estimatedEffort": "High",
+      "quickWin": false,
+      "effortTier": "Strategic",
+      "learnUrl": "https://learn.microsoft.com/en-us/purview/records-management",
+      "prerequisites": []
+    },
+    "customer-key": {
+      "displayName": "Customer Key",
+      "description": "Encrypt Microsoft 365 data at rest with keys that you hold in Azure Key Vault.",
+      "category": "Compliance",
+      "kind": "feature",
+      "licenseName": "Office 365 E5",
+      "servicePlans": [
+        "CUSTOMER_KEY"
+      ],
+      "detectionChecks": [],
+      "presenceChecks": [],
+      "presenceNote": "No check shows this. Look for policies in Get-M365DataAtRestEncryptionPolicyAssignment and Get-DataEncryptionPolicy.",
+      "valueCategory": "Compliance",
+      "estimatedEffort": "High",
+      "quickWin": false,
+      "effortTier": "Strategic",
+      "learnUrl": "https://learn.microsoft.com/en-us/purview/customer-key-overview",
+      "prerequisites": []
+    },
+    "windows-autopatch": {
+      "displayName": "Windows Autopatch",
+      "description": "Let Microsoft roll out Windows, Microsoft 365 Apps, Edge and Teams updates in rings.",
+      "category": "Security",
+      "kind": "feature",
+      "licenseName": "Microsoft 365 E3",
+      "servicePlans": [
+        "Windows_Autopatch"
+      ],
+      "detectionChecks": [],
+      "presenceChecks": [],
+      "presenceNote": "No check shows this. Look in the Microsoft Intune admin center > Tenant administration > Windows Autopatch > Autopatch groups.",
+      "valueCategory": "Security",
+      "estimatedEffort": "Medium",
+      "quickWin": false,
+      "effortTier": "Medium",
+      "learnUrl": "https://learn.microsoft.com/en-us/windows/deployment/windows-autopatch/overview/windows-autopatch-overview",
+      "prerequisites": []
+    },
+    "remote-help": {
+      "displayName": "Remote Help",
+      "description": "Let support staff help users on their devices over a session tied to their Microsoft Entra accounts and Intune roles.",
+      "category": "Security",
+      "kind": "feature",
+      "licenseName": "Microsoft 365 E3",
+      "servicePlans": [
+        "REMOTE_HELP"
+      ],
+      "detectionChecks": [],
+      "presenceChecks": [],
+      "presenceNote": "No check shows this. Look for remoteAssistanceState: GET /beta/deviceManagement/remoteAssistanceSettings, permission DeviceManagementConfiguration.Read.All.",
+      "valueCategory": "Security",
+      "estimatedEffort": "Low",
+      "quickWin": true,
+      "effortTier": "Quick Win",
+      "learnUrl": "https://learn.microsoft.com/en-us/intune/remote-help/",
+      "prerequisites": []
+    },
+    "endpoint-privilege-management": {
+      "displayName": "Endpoint Privilege Management",
+      "description": "Let standard users run approved apps with admin rights, so they need no local admin account.",
+      "category": "Security",
+      "kind": "feature",
+      "licenseName": "Microsoft 365 E5",
+      "servicePlans": [
+        "Intune-EPM"
+      ],
+      "detectionChecks": [],
+      "presenceChecks": [],
+      "presenceNote": "No check shows this. Look for assigned Intune policies of template family endpointSecurityEndpointPrivilegeManagement: GET /beta/deviceManagement/configurationPolicies, permission DeviceManagementConfiguration.Read.All.",
+      "valueCategory": "Security",
+      "estimatedEffort": "Medium",
+      "quickWin": false,
+      "effortTier": "Medium",
+      "learnUrl": "https://learn.microsoft.com/en-us/intune/epm/overview",
+      "prerequisites": []
+    },
+    "microsoft-365-copilot": {
+      "displayName": "Microsoft 365 Copilot",
+      "description": "AI assistant in Word, Excel, PowerPoint, Outlook and Teams that works with the data a user can open.",
+      "category": "Productivity",
+      "kind": "feature",
+      "licenseName": "Microsoft 365 Copilot",
+      "servicePlans": [
+        "M365_COPILOT_APPS",
+        "M365_COPILOT_BUSINESS_CHAT"
+      ],
+      "detectionChecks": [],
+      "presenceChecks": [],
+      "presenceNote": "No check shows this. Compare users with a license to active users: GET /copilot/reports/getMicrosoft365CopilotUserCountSummary, permission Reports.Read.All. Global cloud only.",
+      "valueCategory": "Productivity",
+      "estimatedEffort": "High",
+      "quickWin": false,
+      "effortTier": "Strategic",
+      "learnUrl": "https://learn.microsoft.com/en-us/copilot/plan/copilot-overview",
+      "prerequisites": []
     }
   },
   "skuTiers": {
@@ -852,7 +1144,9 @@
         "RMS_S_ENTERPRISE",
         "RMS_S_PREMIUM",
         "ADALLOM_S_DISCOVERY",
-        "ATP_ENTERPRISE"
+        "ATP_ENTERPRISE",
+        "Windows_Autopatch",
+        "REMOTE_HELP"
       ]
     },
     "E5": {
@@ -887,9 +1181,17 @@
         "RMS_S_PREMIUM2",
         "MDE_LITE",
         "MTP",
-        "ATA"
+        "ATA",
+        "INSIDER_RISK",
+        "MICROSOFT_COMMUNICATION_COMPLIANCE",
+        "RECORDS_MANAGEMENT",
+        "PAM_ENTERPRISE",
+        "CUSTOMER_KEY",
+        "Windows_Autopatch",
+        "REMOTE_HELP",
+        "Intune-EPM"
       ]
     }
   },
-  "$comment": "featureGroups schema v2.2.0: added kind, licenseName, presenceChecks and presenceNote; servicePlans cover small business, frontline, education and government plans"
+  "$comment": "featureGroups schema v2.3.0: 15 more features, most of them from Microsoft 365 E5; detectionChecks can be empty for a feature that no check covers"
 }

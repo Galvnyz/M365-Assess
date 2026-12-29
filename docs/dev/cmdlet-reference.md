@@ -170,6 +170,16 @@ Counts licensed and active users per service and in Microsoft 365 Copilot. No us
 
 ---
 
+### Get-FeatureSetting
+
+Reads the settings that show whether paid features without a check are in use: Safe Documents, Privileged Access Management, Customer Key, Records Management, Audit (Premium), Remote Help and Endpoint Privilege Management.
+
+**Required Permissions:** `-Service Graph` needs `DeviceManagementConfiguration.Read.All`. `-Service ExchangeOnline` and `-Service Purview` need a read-only role such as Global Reader.
+
+**Output:** One object per setting with `FeatureId`, `Signal`, `State`, `Count`, `Total`, `DataStatus` and `Detail`. A read that fails gives `Not read` with the reason, not a zero. No policy, label or key names.
+
+---
+
 ### Measure-LicenseSeat
 
 Counts the paid seats that are worth a review, per product. `controls/license-seats.json` holds the rules: which products are free, which service plans include which, and after how many days an account is inactive.

@@ -19,7 +19,7 @@ const ReportValue = (() => {
       // Lowest effort first. A feature that waits for another one follows those that don't.
       start:features.filter(f => f.result === 'Not in use').sort((a, b) => rank(a) - rank(b))};
   }
-  return {read, results, efforts};
+  return {read, results, efforts, startCount:6};
 })();
 
 function ValueResult({result}) {
@@ -62,8 +62,9 @@ function ValueOpportunityPage(props) {
     <section aria-labelledby="value-start">
       <h2 id="value-start">Start here</h2>
       {start.length ? <>
-        <p className="assess-note">Your licenses include these, and they are not in use. The ones that take the least effort come first.</p>
-        <ol className="value-start">{start.map(feature => <li className="card" key={feature.id}>
+        <p className="assess-note">Your licenses include these, and they are not in use. The ones that take the least effort come first.
+          {start.length > ReportValue.startCount && ' These are ' + ReportValue.startCount + ' of ' + start.length + '. The others are in the table below.'}</p>
+        <ol className="value-start">{start.slice(0, ReportValue.startCount).map(feature => <li className="card" key={feature.id}>
           <div className="value-title"><h3>{feature.name}</h3><span>{ReportValue.efforts[feature.effort]}</span></div>
           <p>{feature.description}</p>
           <dl>
