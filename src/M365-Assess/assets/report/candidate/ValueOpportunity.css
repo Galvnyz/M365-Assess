@@ -44,5 +44,5 @@
 .value-trial-note { margin-top: 4px; color: var(--warn); font-weight: 600 }
 .seat-table td:nth-child(n+2) { min-width: 6.5em }
 .seat-table td:nth-child(6) { min-width: 15em }
-.value .assess-table th[scope=row] { min-width: 9em; overflow-wrap: normal }
+.value .assess-table th[scope=row] { min-width: 9em; overflow-wrap: break-word }
 .seat-table :is(td, th) { vertical-align: baseline }
