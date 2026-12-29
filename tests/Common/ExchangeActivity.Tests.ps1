@@ -251,6 +251,8 @@ Describe 'Get-MailDestinationType' {
         @{ Address = 'desk@mail.vendor.example'; Type = 'Other' }
         @{ Address = 'desk@yahoo.example.com'; Type = 'Other' }
         @{ Address = 'desk@notgmail.com'; Type = 'Other' }
+        @{ Address = 'desk@gmx.li'; Type = 'Personal mail' }
+        @{ Address = 'desk@me.uk'; Type = 'Other' }
         @{ Address = ''; Type = 'Other' }
     ) {
         Get-MailDestinationType -Address $Address -KnownDomain @{ 'vendor.example' = 'guests' } | Should -Be $Type

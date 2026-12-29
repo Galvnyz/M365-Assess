@@ -9,7 +9,7 @@ const src = 'src/M365-Assess/assets/report/candidate/';
 const load = name => transformFileSync(src + name + '.jsx').code;
 const views = {};
 const {ReportModel, ReportInventory: inv, ReportAccounts: acc, ReportEvidence: evidence, ReportPermissions: permissions, inventoryDatasets} = new Function('reportViews', 'React', 'ptBaseId',
-  ['const {useState, useMemo} = React;', load('Model'), load('Assessment'), load('Inventory'), load('InventoryAccounts'), load('OutsideAccess'), load('Permissions'), load('Reach'), load('Exposures'), load('Evidence'),
+  ['const {useState, useMemo} = React; const consumerMail = ' + fs.readFileSync('src/M365-Assess/controls/consumer-mail-domains.json') + ';', load('Model'), load('Assessment'), load('Inventory'), load('InventoryAccounts'), load('OutsideAccess'), load('Permissions'), load('Reach'), load('Exposures'), load('Evidence'),
     'return {ReportModel, ReportInventory, ReportAccounts, ReportEvidence, ReportPermissions, inventoryDatasets};'].join('\n'))(views, {useState() {}, useMemo() {}}, id => String(id || '').replace(/\.\d+$/, ''));
 
 const userHeaders = ['DisplayName','UserPrincipalName','UserType','AccountEnabled','Source','CreatedDateTime','LastSignInDateTime',
@@ -269,7 +269,7 @@ test('I16 · enterprise apps separate outside publishers and open from the findi
   assert.deepEqual(picked('unused'), ['Forgotten'], 'an app without sign-in data is not called unused');
   const column = key => set.columns.find(c => c.key === key);
   assert.equal(column('$permissions').value(rows[0]), '2');
-  assert.deepEqual(rows.map(r => inv.shown(column('PermissionTier'), r)), ['Can send mail as anyone', 'Could take over the tenant', 'Can read anyone’s mail or files', 'Could take over the tenant',
+  assert.deepEqual(rows.map(r => inv.shown(column('PermissionTier'), r)), ['Can send mail as anyone', 'Could take over the tenant', 'Can read anyone’s mail, chats or files', 'Could take over the tenant',
     'Could take over the tenant', 'Acts for signed-in users'], 'plain words instead of tiers');
   assert.deepEqual([0, 1, 4].map(i => inv.shown(column('LastSignInDateTime'), rows[i])), ['2026-01-10', 'None recorded', 'Not collected']);
 
@@ -290,6 +290,19 @@ test('I17 · app permissions follow the tiers, and each dangerous one says what 
   const known = new Set(tiers.permissions.map(p => p.permission.toLowerCase()));
   assert.deepEqual([...permissions.known].filter(([name, p]) => ['takeover', 'lockout'].includes(p.kind) && !known.has(name)), []);
   assert.equal([...permissions.known.values()].every(p => /^[a-z]/.test(p.effect) && !/[.()]/.test(p.effect)), true);
+
+  // The apps that the collector lists as readers are the ones the report says can read everything (#1411).
+  const reads = new Set(tiers.readsEveryone.map(name => name.toLowerCase()));
+  assert.deepEqual(kinds(tiers.readsEveryone), ['data', 'read']);
+  assert.deepEqual([...permissions.known].filter(([name, p]) => p.kind === 'read' && !reads.has(name)), []);
+  assert.deepEqual(['MailboxItem.Read.All', 'MailboxItem.Export.All', 'MailboxItem.ImportExport.All', 'MailboxItem.ReadWrite.All', 'Chat.Read.All', 'ChannelMessage.Read.All', 'Chat.ReadWrite.All']
+    .map(name => permissions.read(name).kind), ['read', 'read', 'data', 'data', 'read', 'read', 'data']);
+  assert.equal(permissions.app({PermissionTier:'Other', ApplicationPermissions:'Reports.Read.All'}).why, 'has no permission that this report knows as dangerous');
+
+  // A role held today comes first, and a permission that leads further is named next to it (#1410).
+  assert.equal(permissions.app({DirectoryRoles:'Exchange Administrator', ApplicationPermissions:'Mail.Read; RoleManagement.ReadWrite.Directory'}).why,
+    'holds Exchange Administrator, and can give any account any admin role (RoleManagement.ReadWrite.Directory)');
+  assert.equal(permissions.app({DirectoryRoles:'Exchange Administrator', ApplicationPermissions:'Mail.Read'}).why, 'holds Exchange Administrator');
 
   // The older interfaces reach mail and files, but SharePoint's User.ReadWrite.All only reaches profiles.
   assert.deepEqual(['User.ReadWrite.All', 'User.ReadWrite.All (SharePoint Online)', 'Sites.FullControl.All (SharePoint Online)', 'Reports.Read.All', 'TeamSettings.ReadWrite.All', 'Exchange.ManageAsApp (Exchange Online)']

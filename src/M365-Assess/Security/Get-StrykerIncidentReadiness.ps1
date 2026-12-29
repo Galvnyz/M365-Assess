@@ -40,6 +40,8 @@ Import-Module -Name Microsoft.Graph.Identity.SignIns -ErrorAction SilentlyContin
 . (Join-Path -Path $PSScriptRoot -ChildPath '..\Common\Invoke-SafeGraphRequest.ps1')
 . (Join-Path -Path $PSScriptRoot -ChildPath '..\Common\SecurityConfigHelper.ps1')
 . (Join-Path -Path $PSScriptRoot -ChildPath '..\Common\EmergencyAccess.ps1')
+. (Join-Path -Path $PSScriptRoot -ChildPath '..\Common\PartnerAccess.ps1')
+. (Join-Path -Path $PSScriptRoot -ChildPath '..\Entra\EntraHelpers.ps1')
 . (Join-Path -Path $PSScriptRoot -ChildPath '..\Common\CaPolicyOverlap.ps1')
 . (Join-Path -Path $PSScriptRoot -ChildPath '..\Common\CaPolicyAudience.ps1')
 
@@ -71,10 +73,17 @@ $groupCheckRoleTemplateIds = $extendedRoleTemplateIds + @(
 $script:AdminMapErrors = [System.Collections.Generic.List[string]]::new()
 $script:RoleMembers = @{}
 $script:AdminRoles = @{}
+# Partner groups that hold one of the roles. Their members are in another tenant, so
+# no check here can read them. Reset on every call, like the errors (#1405).
+$script:AdminPartnerGroups = [System.Collections.Generic.HashSet[string]]::new()
+$script:PartnerRoleGroups = @{}
+try { $script:PartnerRoleGroups = Get-PartnerRoleGroup }
+catch { Write-Verbose "Could not read partner groups from the role assignments: $_" }
 function Get-RoleMemberUser {
     param([string]$RoleTemplateId)
     if ($script:RoleMembers.ContainsKey($RoleTemplateId)) { return $script:RoleMembers[$RoleTemplateId] }
-    $result = [PSCustomObject]@{ Users = @(); Errors = @() }
+    $result = [PSCustomObject]@{ Users = @(); Errors = @(); PartnerGroups = [System.Collections.Generic.List[string]]::new() }
+    foreach ($group in @($script:PartnerRoleGroups[$RoleTemplateId])) { if ($group) { $result.PartnerGroups.Add([string]$group['id']) } }
     $people = [System.Collections.Generic.List[object]]::new()
     try {
         $role = Get-MgDirectoryRole -Filter "roleTemplateId eq '$RoleTemplateId'" -ErrorAction Stop
@@ -84,14 +93,14 @@ function Get-RoleMemberUser {
             }
             $groups = Invoke-SafeGraphRequest -ExpectCollection -Method GET -Uri "/v1.0/directoryRoles/$($role.Id)/members/microsoft.graph.group?`$select=id" -ErrorAction Stop
             foreach ($group in @($groups.value)) {
-                if (-not $group -or -not $group.id) { continue }
+                if (-not $group -or -not $group.id -or $group.id -in $result.PartnerGroups) { continue }
                 try {
                     $groupUsers = Invoke-SafeGraphRequest -ExpectCollection -NotFoundOk -Method GET -Uri "/v1.0/groups/$($group.id)/transitiveMembers/microsoft.graph.user?`$select=id,displayName,userPrincipalName" -ErrorAction Stop
                 }
                 catch {
                     # A partner's group lives in the partner's tenant and returns
                     # 404 here. ENTRA-GDAP-001 reports partner access.
-                    if ("$_" -match '\b404\b|ResourceNotFound|\bNot ?Found\b') { continue }
+                    if ("$_" -match '\b404\b|ResourceNotFound|\bNot ?Found\b') { $result.PartnerGroups.Add([string]$group.id); continue }
                     throw
                 }
                 foreach ($user in @($groupUsers.value)) {
@@ -110,10 +119,12 @@ function Get-RoleMemberUser {
 function Get-AdminMap {
     param([string[]]$RoleTemplateIds)
     $script:AdminMapErrors = [System.Collections.Generic.List[string]]::new()
+    $script:AdminPartnerGroups.Clear()
     $map = @{}
     foreach ($roleTemplateId in $RoleTemplateIds) {
         $result = Get-RoleMemberUser -RoleTemplateId $roleTemplateId
         foreach ($problem in $result.Errors) { $script:AdminMapErrors.Add($problem) }
+        foreach ($groupId in $result.PartnerGroups) { [void]$script:AdminPartnerGroups.Add($groupId) }
         foreach ($member in $result.Users) {
             if (-not $member.Id) { continue }
             if (-not $map.ContainsKey($member.Id)) { $map[$member.Id] = $member }
@@ -252,7 +263,7 @@ try {
             }
             elseif ($staleAdmins.Count -eq 0) {
                 Add-Setting -Category 'Stale Admin Detection' -Setting 'Admin accounts inactive >90 days' `
-                    -CurrentValue "All $adminsChecked admin(s) active within $staleThresholdDays days" `
+                    -CurrentValue "All $adminsChecked admin(s) active within $staleThresholdDays days$(Get-ExternalRoleGroupNote -Count $script:AdminPartnerGroups.Count -Role 'an admin role')" `
                     -RecommendedValue 'All admins active within 90 days' `
                     -Status 'Pass' -CheckId 'ENTRA-STALEADMIN-001' `
                     -Remediation 'No action needed.'
@@ -325,7 +336,7 @@ try {
         }
         elseif ($syncedAdmins.Count -eq 0) {
             Add-Setting -Category 'Cloud Admin Isolation' -Setting 'On-prem synced admin accounts' `
-                -CurrentValue "All $adminsChecked admin(s) are cloud-only" `
+                -CurrentValue "All $adminsChecked admin(s) are cloud-only$(Get-ExternalRoleGroupNote -Count $script:AdminPartnerGroups.Count -Role 'an admin role')" `
                 -RecommendedValue 'All admin accounts cloud-only' `
                 -Status 'Pass' -CheckId 'ENTRA-SYNCADMIN-001' `
                 -EvidenceSource '/v1.0/directoryRoles, /v1.0/users (onPremisesSyncEnabled)' `
@@ -491,6 +502,9 @@ catch {
 try {
     $unprotectedGroups = @()
     $groupsChecked = 0
+    # A partner's group is managed in the partner's tenant, so its protection can't be read here (#1405).
+    $partnerGroupIds = @($groupCheckRoleTemplateIds | ForEach-Object { $script:PartnerRoleGroups[$_] } | Where-Object { $_ } | ForEach-Object { [string]$_['id'] } | Sort-Object -Unique)
+    $partnerGroupNote = Get-ExternalRoleGroupNote -Count $partnerGroupIds.Count -Role 'a privileged role'
     $roleGroupErrors = [System.Collections.Generic.List[string]]::new()
 
     foreach ($roleTemplateId in $groupCheckRoleTemplateIds) {
@@ -508,7 +522,7 @@ try {
         if (-not $members -or -not $members.value) { continue }
 
         foreach ($member in $members.value) {
-            if ($member.'@odata.type' -ne '#microsoft.graph.group') { continue }
+            if ($member.'@odata.type' -ne '#microsoft.graph.group' -or $member.id -in $partnerGroupIds) { continue }
             $groupsChecked++
 
             if ($member.isAssignableToRole -ne $true) {
@@ -533,14 +547,14 @@ try {
     }
     elseif ($groupsChecked -eq 0) {
         Add-Setting -Category 'Privileged Group Protection' -Setting 'Groups in privileged role assignments' `
-            -CurrentValue 'No groups assigned to privileged roles (individual users only)' `
+            -CurrentValue "No groups of this tenant are assigned to privileged roles$partnerGroupNote" `
             -RecommendedValue 'All role-assigned groups have isAssignableToRole enabled' `
             -Status 'Pass' -CheckId 'ENTRA-ROLEGROUP-001' `
             -Remediation 'No action needed.'
     }
     elseif ($unprotectedGroups.Count -eq 0) {
         Add-Setting -Category 'Privileged Group Protection' -Setting 'Groups in privileged role assignments' `
-            -CurrentValue "All $groupsChecked group(s) have isAssignableToRole enabled" `
+            -CurrentValue "All $groupsChecked group(s) have isAssignableToRole enabled$partnerGroupNote" `
             -RecommendedValue 'All role-assigned groups have isAssignableToRole enabled' `
             -Status 'Pass' -CheckId 'ENTRA-ROLEGROUP-001' `
             -Remediation 'No action needed.'
@@ -619,7 +633,7 @@ try {
             -CurrentValue "$($riskyApps.Count) risky app(s): $($riskyApps -join '; ')" `
             -RecommendedValue 'No apps with dangerous device management write permissions' `
             -Status 'Fail' -CheckId 'ENTRA-APPS-002' `
-            -Remediation 'Review each app in Entra > Applications > App registrations > API permissions. Remove unnecessary write permissions and replace with read-only equivalents. Use Managed Identities where possible.'
+            -Remediation 'Review each app in Entra admin center > Entra ID > App registrations > select the app > API permissions. Remove unnecessary write permissions and replace with read-only equivalents. Use Managed Identities where possible.'
     }
 }
 catch {
@@ -654,7 +668,7 @@ try {
             -CurrentValue 'No Multi-Admin Approval policies configured' `
             -RecommendedValue 'Multi-Admin Approval enabled for destructive operations' `
             -Status 'Fail' -CheckId 'INTUNE-MAA-001' `
-            -Remediation 'Enable Multi-Admin Approval in Intune admin center > Tenant administration > Multi-admin approval. Create policies for device wipe/retire, script deployment, app deployment, and role assignment changes.'
+            -Remediation 'Enable Multi-Admin Approval in Intune admin center > Tenant administration > Multi Admin Approval. Create policies for device wipe/retire, script deployment, app deployment, and role assignment changes.'
     }
 }
 catch {
@@ -728,7 +742,7 @@ try {
                 -CurrentValue "$($broadAssignments.Count) of $($assignments.Count) assignment(s) have full tenant scope: $($broadAssignments -join '; ')" `
                 -RecommendedValue 'All role assignments use scope tags' `
                 -Status 'Fail' -CheckId 'INTUNE-RBAC-001' `
-                -Remediation 'Create scope tags in Intune > Tenant administration > Scope (Tags). Assign scope tags to device groups, then edit role assignments to restrict to specific tags instead of Default (full tenant).'
+                -Remediation 'Create scope tags in Intune admin center > Tenant administration > Roles > Scope (Tags). Assign scope tags to device groups, then edit role assignments to restrict to specific tags instead of Default (full tenant).'
         }
     }
 }
@@ -880,7 +894,7 @@ try {
                 -CurrentValue "ALERT: $maxBurstCount wipe/retire/delete actions in 24h window on $burstWindow. $summary" `
                 -RecommendedValue 'No suspicious burst wipe patterns' `
                 -Status 'Fail' -CheckId 'INTUNE-WIPEAUDIT-001' `
-                -Remediation 'IMMEDIATE: Identify the actor in Intune > Tenant admin > Audit logs. Disable the account and revoke sessions in Entra. Assess scope of affected devices. Check for persistence (scripts, config changes). Contact Microsoft Support (Severity A).'
+                -Remediation 'IMMEDIATE: Identify the actor in Intune admin center > Tenant administration > Audit logs. Disable the account and revoke sessions in Entra. Assess scope of affected devices. Check for persistence (scripts, config changes). Contact Microsoft Support (Severity A).'
         }
         elseif ($maxBurstCount -ge $warnThreshold) {
             Add-Setting -Category 'Device Wipe Audit' -Setting 'Mass device wipe activity (30 days)' `

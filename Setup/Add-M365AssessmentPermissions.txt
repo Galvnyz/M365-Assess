@@ -1103,7 +1103,7 @@ function Grant-M365AssessConsent {
                 foreach ($role in $script:WriteCapableDirectoryRoles) {
                     if ($role.DisplayName -in $complianceRolesToAssign.DisplayName -or $assigned -notcontains $role.TemplateId) { continue }
                     Write-Warn "$($role.DisplayName) is still assigned to $spDisplayName, although this run did not request it. $($role.Reason)"
-                    Write-Warn "To remove it: Entra ID > Roles and administrators > $($role.DisplayName) > Assignments."
+                    Write-Warn "To remove it: Entra admin center > Entra ID > Roles & admins > $($role.DisplayName) > Assignments."
                     $complianceResults.Add([PSCustomObject]@{ Role = $role.DisplayName; Status = 'StillAssigned'; Sections = ''; Error = $null })
                 }
             }
@@ -1337,7 +1337,7 @@ function Grant-M365AssessConsent {
         Write-Host '  Deleting the enterprise application ends all access at once: its API permissions' -ForegroundColor White
         Write-Host '  and directory roles go with it, and it can no longer sign in to this tenant.' -ForegroundColor White
         Write-Host ''
-        Write-Host "  Entra admin center > Enterprise applications > '$spDisplayName' > Properties > Delete" -ForegroundColor Yellow
+        Write-Host "  Entra admin center > Entra ID > Enterprise apps > '$spDisplayName' > Properties > Delete" -ForegroundColor Yellow
         Write-Host ''
         Write-Host '  Or in PowerShell:' -ForegroundColor White
         Write-Host "    Connect-MgGraph -TenantId '$resolvedTenantId' -Environment $graphEnvironment -Scopes 'Application.ReadWrite.All'" -ForegroundColor Yellow
@@ -1351,7 +1351,7 @@ function Grant-M365AssessConsent {
         Write-Host '  Deleting the app registration ends all access at once: its API permissions,' -ForegroundColor White
         Write-Host '  directory roles and certificate go with it, and nothing can sign in as it.' -ForegroundColor White
         Write-Host ''
-        Write-Host "  Entra admin center > App registrations > '$AppDisplayName' > Delete" -ForegroundColor Yellow
+        Write-Host "  Entra admin center > Entra ID > App registrations > '$AppDisplayName' > Delete" -ForegroundColor Yellow
         Write-Host '  (then Deleted applications > Permanently delete, to skip the 30-day recycle bin)' -ForegroundColor DarkGray
         Write-Host ''
         Write-Host '  Or in PowerShell:' -ForegroundColor White

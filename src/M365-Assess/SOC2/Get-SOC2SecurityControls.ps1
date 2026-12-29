@@ -42,6 +42,8 @@ param(
     [PSCustomObject]$AuditConfigEvidence
 )
 . (Join-Path -Path $PSScriptRoot -ChildPath '../Common/Invoke-SafeGraphRequest.ps1')
+. (Join-Path -Path $PSScriptRoot -ChildPath '../Common/PartnerAccess.ps1')
+. (Join-Path -Path $PSScriptRoot -ChildPath '../Entra/EntraHelpers.ps1')
 
 
 $ErrorActionPreference = 'Stop'
@@ -222,22 +224,36 @@ catch {
         -Status 'Error' -Severity 'High'
 }
 
+# The people who hold Global Administrator, directly or through a group, and the
+# partner groups that hold it. Their members can't be read here, so a control that
+# depends on every administrator is a Review when there are any (#1405).
+function Get-GlobalAdminHolder {
+    $roles = Invoke-SafeGraphRequest -ExpectCollection -Method GET -Uri '/v1.0/directoryRoles' -ErrorAction Stop
+    $role = @($roles['value'] | Where-Object { $_ -and $_['displayName'] -eq 'Global Administrator' }) | Select-Object -First 1
+    if (-not $role) { return [PSCustomObject]@{ UserIds = @(); PartnerGroups = 0; Unseen = $false; Note = '' } }
+    $response = Invoke-SafeGraphRequest -ExpectCollection -Method GET -Uri "/v1.0/directoryRoles/$($role['id'])/members" -ErrorAction Stop
+    $partnerGroups = @{}
+    $partnerError = $null
+    try { $partnerGroups = Get-PartnerRoleGroup } catch { $partnerError = $_ }
+    $members = @(Join-PartnerRoleGroup -Member @($response['value']) -PartnerGroup $partnerGroups['62e90394-69f5-4237-9190-012177145e10'])
+    $external = [System.Collections.Generic.List[object]]::new()
+    $people = @(Expand-RoleMemberUsers -Members $members -ExternalGroup $external | Where-Object { $_['@odata.type'] -eq '#microsoft.graph.user' })
+    [PSCustomObject]@{
+        UserIds       = @($people | ForEach-Object { [string]$_['id'] })
+        PartnerGroups = $external.Count
+        Unseen        = $external.Count -gt 0 -or $null -ne $partnerError
+        Note          = "$(Get-ExternalRoleGroupNote -Count $external.Count)$(if ($partnerError) { '; partner groups could not be read' })"
+    }
+}
+
 # ------------------------------------------------------------------
 # S-04: Admin Accounts Use Phishing-Resistant MFA (CC6.2)
 # ------------------------------------------------------------------
 try {
     Write-Verbose "S-04: Checking admin accounts for phishing-resistant MFA..."
 
-    # Get Global Admin role members
-    $globalAdminRole = Invoke-SafeGraphRequest -ExpectCollection -Method GET -Uri '/v1.0/directoryRoles' -ErrorAction Stop
-    $gaRole = if ($globalAdminRole -and $globalAdminRole['value']) { $globalAdminRole['value'] | Where-Object { $_['displayName'] -eq 'Global Administrator' } } else { $null }
-
-    $adminUserIds = @()
-    if ($gaRole) {
-        $members = Invoke-SafeGraphRequest -ExpectCollection -Method GET -Uri "/v1.0/directoryRoles/$($gaRole['id'])/members" -ErrorAction Stop
-        $memberList = @(if ($members -and $members['value']) { @($members['value']) } else { @() })
-        $adminUserIds = @($memberList | Where-Object { $_['@odata.type'] -eq '#microsoft.graph.user' } | ForEach-Object { $_['id'] })
-    }
+    $globalAdmins = Get-GlobalAdminHolder
+    $adminUserIds = $globalAdmins.UserIds
 
     # Check auth method registration for phishing-resistant methods. Accept every
     # spelling the registration report uses for FIDO2, passkeys, Windows Hello and
@@ -274,16 +290,17 @@ try {
     $evaluated = $totalAdmins - $notEvaluated
     $currentValue = "$phishingResistantAdmins of $totalAdmins Global Admins use phishing-resistant MFA"
     if ($notEvaluated -gt 0) { $currentValue += " ($notEvaluated could not be read from the registration report)" }
+    $currentValue += $globalAdmins.Note
     $status = if ($totalAdmins -eq 0) { 'Review' }
               elseif ($phishingResistantAdmins -lt $evaluated) { 'Fail' }
-              elseif ($notEvaluated -gt 0) { 'Review' }
+              elseif ($notEvaluated -gt 0 -or $globalAdmins.Unseen) { 'Review' }
               else { 'Pass' }
 
     Add-ControlResult -TrustPrinciple 'Security' -TSCReference 'CC6.2' -ControlId 'S-04' `
         -ControlName 'Admin Accounts Use Phishing-Resistant MFA' `
         -CurrentValue $currentValue -ExpectedValue 'All Global Admins registered for FIDO2 or Windows Hello' `
         -Status $status -Severity 'High' `
-        -Evidence "Global Admins: $totalAdmins; Phishing-resistant: $phishingResistantAdmins; Not evaluated: $notEvaluated" `
+        -Evidence "Global Admins: $totalAdmins; Phishing-resistant: $phishingResistantAdmins; Not evaluated: $notEvaluated; Partner groups: $($globalAdmins.PartnerGroups)" `
         -Remediation 'Register admin accounts for FIDO2 security keys or Windows Hello for Business.'
 }
 catch {
@@ -300,26 +317,17 @@ catch {
 try {
     Write-Verbose "S-05: Checking Global Administrator count..."
 
-    if (-not $gaRole) {
-        $globalAdminRole = Invoke-SafeGraphRequest -ExpectCollection -Method GET -Uri '/v1.0/directoryRoles' -ErrorAction Stop
-        $gaRole = if ($globalAdminRole -and $globalAdminRole['value']) { $globalAdminRole['value'] | Where-Object { $_['displayName'] -eq 'Global Administrator' } } else { $null }
-    }
-
-    $gaCount = 0
-    if ($gaRole) {
-        $members = Invoke-SafeGraphRequest -ExpectCollection -Method GET -Uri "/v1.0/directoryRoles/$($gaRole['id'])/members" -ErrorAction Stop
-        $memberList = @(if ($members -and $members['value']) { @($members['value']) } else { @() })
-        $gaCount = @($memberList | Where-Object { $_['@odata.type'] -eq '#microsoft.graph.user' }).Count
-    }
-
-    $currentValue = "$gaCount Global Administrators"
-    $status = if ($gaCount -ge 2 -and $gaCount -le 4) { 'Pass' } elseif ($gaCount -lt 2) { 'Fail' } else { 'Fail' }
+    $globalAdmins = Get-GlobalAdminHolder
+    $gaCount = $globalAdmins.UserIds.Count
+    $currentValue = "$gaCount Global Administrators$($globalAdmins.Note)"
+    # A partner group adds an unknown number of administrators, so 2 to 4 can't be confirmed.
+    $status = if ($gaCount -lt 2 -or $gaCount -gt 4) { 'Fail' } elseif ($globalAdmins.Unseen) { 'Review' } else { 'Pass' }
 
     Add-ControlResult -TrustPrinciple 'Security' -TSCReference 'CC6.3' -ControlId 'S-05' `
         -ControlName 'Least Privilege Admin Roles' `
         -CurrentValue $currentValue -ExpectedValue 'Between 2 and 4 Global Administrators' `
         -Status $status -Severity 'High' `
-        -Evidence "Global Admin count: $gaCount" `
+        -Evidence "Global Admin count: $gaCount; Partner groups: $($globalAdmins.PartnerGroups)" `
         -Remediation 'Reduce Global Admin assignments to 2-4 accounts. Use scoped admin roles for day-to-day tasks.'
 }
 catch {

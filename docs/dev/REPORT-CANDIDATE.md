@@ -17,7 +17,7 @@ The orchestrator accepts the same mode. Quick Scan starts in Findings unless exp
 
 ## Extend the shell
 
-Add a JSX unit and an optional stylesheet to `src/M365-Assess/assets/report/candidate/`. The [manifest](../../src/M365-Assess/assets/report-sources.json) loads Model, Shell, the remaining views by filename, then Start. Use named components and register them on `reportViews` before mounting. Avoid reading another view at module initialization. Regenerate and commit the compiled JS and CSS together.
+Add a JSX unit and an optional stylesheet to `src/M365-Assess/assets/report/candidate/`. The [manifest](../../src/M365-Assess/assets/report-sources.json) loads Model, Shell, the remaining views by filename, then Start. An entry such as `../controls/consumer-mail-domains.json as consumerMail` builds that control file into the report as a constant, so the report and the collectors share one list. Use named components and register them on `reportViews` before mounting. Avoid reading another view at module initialization. Regenerate and commit the compiled JS and CSS together.
 
 Each page receives the immutable `model`, `route`, `navigate(view, state, replace)`, `openFinding(instanceId, tab, ids)`, `preferences`, `setPreferences`, `copyText` and `notify`. Use replace for edits to the current page, and a new entry for drill-downs. Pass a scoped result set as `{ids, title}` to Explore. The drawer receives `row`, `ids`, `tab`, `selectTab`, `copyLink` and `close`. The shell owns its dialog, focus return and Escape behavior.
 

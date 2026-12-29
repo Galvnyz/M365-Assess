@@ -126,6 +126,18 @@ function Invoke-SharePointReview {
             & $diagnostic 'GraphDrivePermissions' 'Targeted read failed.' 'Verify the Graph context, selected sites and permissions.'
         }
     }
+    # Reading files can use up the whole budget of an automatic batch. The checks after it
+    # start with their own, or the sites that matter most would lose their owner checks
+    # (#1403). A manual selection keeps one request and time limit for everything, and a
+    # stop that Graph or the operator asked for stays.
+    $renewBudget = {
+        param($Context)
+        if ($Context.Budget.Stop -eq 'ItemLimit') { $Context.Budget.Stop = '' }
+        if (!$automatic -or $Context.Budget.RetryBlocked) { return }
+        if ($Context.Budget.Stop -in 'RequestLimit','TimeLimit') { $Context.Budget.Stop = '' }
+        $Context.Budget.Requests = 0
+        $Context.Clock.Restart()
+    }
     $verify = {
         param($Context, $InventoryRows, $PolicyRows)
         if (!$ResolveAccess -and !$ReadSitePolicy) { return }
@@ -133,9 +145,9 @@ function Invoke-SharePointReview {
         # selection if none of its sites could be verified.
         if ($targeted -and !$Context.Sites.Count) { return }
         $verifiedIds = if ($targeted) { @($Context.Sites.Keys) }
-        if ($Context.Budget.Stop -eq 'ItemLimit') { $Context.Budget.Stop = '' }
         $limits = @{ TenantId = $TenantId; AccessContext = $Context; MaxRequests = $MaxRequests; MaxSeconds = $MaxSeconds }
         if ($ReadSitePolicy) {
+            & $renewBudget $Context
             try {
                 Get-SharePointSiteReview @limits -ResolveAccess:$ResolveAccess -ErrorAction Stop |
                     ForEach-Object { if ($_.Kind -eq 'Policy') { $PolicyRows.Add($_) }; $_ }
@@ -144,6 +156,7 @@ function Invoke-SharePointReview {
             }
         }
         if ($ResolveAccess) {
+            & $renewBudget $Context
             try {
                 Resolve-SharePointReviewAccess @limits -Sites $InventoryRows -Policies $PolicyRows.ToArray() -SiteId $verifiedIds -ErrorAction Stop
             } catch {

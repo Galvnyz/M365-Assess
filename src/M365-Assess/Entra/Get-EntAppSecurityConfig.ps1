@@ -74,6 +74,13 @@ $tier1AppPermissions = if ($_tierData) {
     @('Mail.ReadWrite', 'Mail.Send', 'Files.ReadWrite.All', 'Sites.FullControl.All')
 }
 
+# Application permissions that read everyone's mail, chats or files (#1411)
+$readsEveryonePermissions = if ($_tierData) {
+    @($_tierData.readsEveryone)
+} else {
+    @('Mail.Read', 'Mail.ReadWrite', 'Files.Read.All', 'Files.ReadWrite.All', 'Sites.Read.All', 'Sites.ReadWrite.All', 'Sites.FullControl.All')
+}
+
 # Combined list for backward-compatible checks
 $dangerousAppPermissions = $tier0AppPermissions + $tier1AppPermissions
 
@@ -169,16 +176,15 @@ function Get-SpTierPermissionFindings {
     return @{ Tier0 = @($tier0); Tier1 = @($tier1) }
 }
 
-# Helper: third-party apps whose application permissions reach every mailbox or
-# every file, joined with their last sign-in. The report uses it to show which
+# Helper: third-party apps whose application permissions reach everyone's mail,
+# chats or files, joined with their last sign-in. The report uses it to show which
 # outside apps can take data out and are in use.
-$readAllPattern = '^(Mail\.(Read|ReadWrite)|Files\.(Read|ReadWrite)\.All|Sites\.(Read|ReadWrite|Manage|FullControl)\.All)$'
 function Get-DataReaderApp {
     param([object[]]$ServicePrincipal)
     foreach ($sp in $ServicePrincipal) {
         $names = @(foreach ($role in (Get-SpAppRoleAssignments -SpId $sp['id'])) {
                 $permId = $role['appRoleId']
-                if ($permId -and $graphPermissionMap.ContainsKey($permId) -and $graphPermissionMap[$permId].Name -match $readAllPattern) { $graphPermissionMap[$permId].Name }
+                if ($permId -and $graphPermissionMap.ContainsKey($permId) -and $graphPermissionMap[$permId].Name -in $readsEveryonePermissions) { $graphPermissionMap[$permId].Name }
             })
         if ($names.Count -eq 0) { continue }
         $lastSignIn = if ($spSignInByAppId) { $spSignInByAppId[[string]$sp['appId']] }
@@ -602,7 +608,7 @@ try {
         RecommendedValue = 'Review all apps with credentials; remove unused'
         Status           = $(if ($appsWithCreds.Count -eq 0) { 'Pass' } elseif ($appsWithCreds.Count -le 10) { 'Info' } else { 'Warning' })
         CheckId          = 'ENTRA-ENTAPP-001'
-        Remediation      = 'Entra admin center > App registrations > Certificates & secrets: review each app with credentials, and remove secrets and certificates that are no longer needed. Credentials added to an enterprise app by script are visible only through Microsoft Graph.'
+        Remediation      = 'Entra admin center > Entra ID > App registrations > select the app > Certificates & secrets: review each app with credentials, and remove secrets and certificates that are no longer needed. Credentials added to an enterprise app by script are visible only through Microsoft Graph.'
     }
     Add-Setting @settingParams
 }
@@ -644,7 +650,7 @@ try {
         RecommendedValue = 'Remove credentials from inactive apps'
         Status           = $(if ($inactiveWithCreds.Count -eq 0) { 'Pass' } else { 'Fail' })
         CheckId          = 'ENTRA-ENTAPP-002'
-        Remediation      = 'Review the following inactive apps and remove their credentials or disable them: Entra admin center > Enterprise applications > filter by last sign-in. Remove the secrets and certificates under App registrations > Certificates & secrets.'
+        Remediation      = 'Review the following inactive apps and remove their credentials or disable them: Entra admin center > Entra ID > Enterprise apps > filter by last sign-in. Remove the secrets and certificates under App registrations > select the app > Certificates & secrets.'
         Evidence         = [PSCustomObject]@{ Findings = @($inactiveWithCreds); Count = $inactiveWithCreds.Count; AppIds = @($inactiveAppIds); MicrosoftFirstParty = @($msInactiveWithCreds); MicrosoftFirstPartyCount = $msInactiveWithCreds.Count }
     }
     if ($spSignInUnavailableCloud) {
@@ -727,7 +733,7 @@ try {
         RecommendedValue = 'No third-party apps should hold Tier 0 (Global Admin escalation) permissions'
         Status           = $(if ($foreignTier0.Count -eq 0) { 'Pass' } else { 'Fail' })
         CheckId          = 'ENTRA-ENTAPP-003'
-        Remediation      = 'Entra admin center > Enterprise applications > review third-party apps with Tier 0 permissions. These permissions have documented attack paths to Global Administrator. Remove or replace with least-privilege alternatives. Microsoft first-party apps are listed separately in the evidence and are expected to hold these permissions.'
+        Remediation      = 'Entra admin center > Entra ID > Enterprise apps > review third-party apps with Tier 0 permissions. These permissions have documented attack paths to Global Administrator. Remove or replace with least-privilege alternatives. Microsoft first-party apps are listed separately in the evidence and are expected to hold these permissions.'
         Evidence         = [PSCustomObject]@{ Findings = @($foreignTier0); Count = $foreignTier0.Count; AppIds = @($foreignTier0AppIds); MicrosoftFirstParty = @($msFpTier0); MicrosoftFirstPartyCount = $msFpTier0.Count }
     }
     Add-Setting @settingParams
@@ -742,7 +748,7 @@ try {
         RecommendedValue = 'Minimize third-party apps with broad data access permissions'
         Status           = $(if ($foreignTier1.Count -eq 0) { 'Pass' } else { 'Warning' })
         CheckId          = 'ENTRA-ENTAPP-011'
-        Remediation      = 'Entra admin center > Enterprise applications > review third-party apps with broad data access (Mail.ReadWrite, Files.ReadWrite.All, etc.). Scope to least-privilege or remove. Microsoft first-party apps are listed separately in the evidence.'
+        Remediation      = 'Entra admin center > Entra ID > Enterprise apps > review third-party apps with broad data access (Mail.ReadWrite, Files.ReadWrite.All, etc.). Scope to least-privilege or remove. Microsoft first-party apps are listed separately in the evidence.'
         # JSON text, because the report reads the app list and a nested object does not survive the CSV.
         Evidence         = [ordered]@{
             Findings                 = @($foreignTier1)
@@ -806,7 +812,7 @@ try {
         RecommendedValue = 'No third-party apps should hold dangerous delegated permissions'
         Status           = $(if ($foreignDangerousDelegated.Count -eq 0) { 'Pass' } else { 'Fail' })
         CheckId          = 'ENTRA-ENTAPP-004'
-        Remediation      = 'Entra admin center > Enterprise applications > review third-party apps with high-privilege delegated permissions. Revoke admin consent or remove the app. Microsoft first-party apps are listed separately in the evidence.'
+        Remediation      = 'Entra admin center > Entra ID > Enterprise apps > review third-party apps with high-privilege delegated permissions. Revoke admin consent or remove the app. Microsoft first-party apps are listed separately in the evidence.'
         Evidence         = [PSCustomObject]@{ Findings = @($foreignDangerousDelegated); Count = $foreignDangerousDelegated.Count; AppIds = @($delegatedAppIds | Select-Object -Unique); MicrosoftFirstParty = @($msFpDelegated); MicrosoftFirstPartyCount = $msFpDelegatedApps }
     }
     Add-Setting @settingParams
@@ -853,7 +859,7 @@ try {
         RecommendedValue = 'No third-party apps should hold Entra directory roles'
         Status           = $(if ($foreignWithRoles.Count -eq 0) { 'Pass' } else { 'Fail' })
         CheckId          = 'ENTRA-ENTAPP-005'
-        Remediation      = 'Entra admin center > Roles and administrators > review roles assigned to third-party service principals. Remove role assignments from untrusted external apps. Microsoft first-party apps are listed separately in the evidence.'
+        Remediation      = 'Entra admin center > Entra ID > Roles & admins > review roles assigned to third-party service principals. Remove role assignments from untrusted external apps. Microsoft first-party apps are listed separately in the evidence.'
         Evidence         = [PSCustomObject]@{ Findings = @($foreignWithRoles); Count = $foreignWithRoles.Count; AppIds = @($foreignRoleAppIds); MicrosoftFirstParty = @($msFpWithRoles); MicrosoftFirstPartyCount = $msFpWithRoles.Count; AssessmentApp = @($assessmentAppWithRoles) }
     }
     Add-Setting @settingParams
@@ -885,7 +891,7 @@ try {
         RecommendedValue = 'Apps should follow least-privilege (max 10 app permissions)'
         Status           = $(if ($excessivePerms.Count -eq 0) { 'Pass' } else { 'Warning' })
         CheckId          = 'ENTRA-ENTAPP-006'
-        Remediation      = 'Review apps with > 10 application permissions. Remove unnecessary permissions to follow least-privilege. Entra admin center > App registrations > [app] > API permissions.'
+        Remediation      = 'Review apps with > 10 application permissions. Remove unnecessary permissions to follow least-privilege. Entra admin center > Entra ID > App registrations > [app] > API permissions.'
         Evidence         = [PSCustomObject]@{ Findings = @($excessivePerms); Count = $excessivePerms.Count; AppIds = @($excessiveAppIds) }
     }
     Add-Setting @settingParams
@@ -930,7 +936,7 @@ try {
         RecommendedValue = 'App management policy enabled to prevent property modifications by app owners'
         Status           = $(if ($lockEnabled) { 'Pass' } else { 'Info' })
         CheckId          = 'ENTRA-ENTAPP-007'
-        Remediation      = 'Entra admin center > Applications > App management policies > configure a default policy to lock sensitive properties on multi-tenant apps.'
+        Remediation      = 'Entra admin center > Entra ID > App registrations > select the app > Authentication > App instance property lock > Configure: lock the sensitive properties of each multi-tenant app.'
     }
     Add-Setting @settingParams
 }
@@ -967,7 +973,7 @@ try {
         RecommendedValue = 'Managed identities should follow least-privilege'
         Status           = $(if ($miDangerousPerms.Count -eq 0) { 'Pass' } else { 'Fail' })
         CheckId          = 'ENTRA-ENTAPP-008'
-        Remediation      = 'Review managed identity permissions. Use narrower permissions (e.g., Mail.Read instead of Mail.ReadWrite). Azure portal > Managed Identity > API permissions.'
+        Remediation      = 'Review managed identity permissions. Use narrower permissions (e.g., Mail.Read instead of Mail.ReadWrite). Entra admin center > Entra ID > Enterprise apps > filter by Application type: Managed Identities > select the identity > Permissions.'
         Evidence         = [PSCustomObject]@{ Findings = @($miDangerousPerms); Count = $miDangerousPerms.Count; AppIds = @($miDangerousAppIds | Select-Object -Unique) }
     }
     Add-Setting @settingParams
@@ -999,7 +1005,7 @@ try {
         RecommendedValue = 'Managed identities should not hold Entra directory roles'
         Status           = $(if ($miWithRoles.Count -eq 0) { 'Pass' } else { 'Warning' })
         CheckId          = 'ENTRA-ENTAPP-009'
-        Remediation      = 'Review managed identities with directory roles. Use Graph API permissions instead of directory roles where possible. Entra admin center > Roles and administrators.'
+        Remediation      = 'Review managed identities with directory roles. Use Graph API permissions instead of directory roles where possible. Entra admin center > Entra ID > Roles & admins.'
         Evidence         = [PSCustomObject]@{ Findings = @($miWithRoles); Count = $miWithRoles.Count; AppIds = @($miRoleAppIds) }
     }
     Add-Setting @settingParams
@@ -1042,7 +1048,7 @@ try {
         RecommendedValue = 'Minimize internal apps with Tier 0 permissions; use least-privilege'
         Status           = $(if ($internalTier0.Count -eq 0) { 'Pass' } else { 'Warning' })
         CheckId          = 'ENTRA-ENTAPP-010'
-        Remediation      = 'Entra admin center > App registrations > review internal apps with Tier 0 permissions. Each has a documented path to Global Administrator. Replace with narrower permissions or use managed identities where possible.'
+        Remediation      = 'Entra admin center > Entra ID > App registrations > review internal apps with Tier 0 permissions. Each has a documented path to Global Administrator. Replace with narrower permissions or use managed identities where possible.'
         Evidence         = [PSCustomObject]@{ Findings = @($internalTier0); Count = $internalTier0.Count; AppIds = @($internalTier0AppIds | Select-Object -Unique) }
     }
     Add-Setting @settingParams
@@ -1067,7 +1073,7 @@ try {
         RecommendedValue = 'Use certificates or managed identities instead of client secrets'
         Status           = $(if ($secretOnlyApps.Count -eq 0) { 'Pass' } else { 'Warning' })
         CheckId          = 'ENTRA-ENTAPP-012'
-        Remediation      = 'Migrate app credentials from client secrets to certificates or managed identities. Secrets are extractable from memory and logs. Entra admin center > App registrations > Certificates & secrets.'
+        Remediation      = 'Migrate app credentials from client secrets to certificates or managed identities. Secrets are extractable from memory and logs. Entra admin center > Entra ID > App registrations > select the app > Certificates & secrets.'
     }
     Add-Setting @settingParams
 }
@@ -1122,7 +1128,7 @@ try {
         RecommendedValue = 'Remove expired credentials from all app registrations and enterprise apps'
         Status           = $(if ($expiredCredentials.Count -eq 0) { 'Pass' } else { 'Warning' })
         CheckId          = 'ENTRA-ENTAPP-013'
-        Remediation      = 'Remove expired credentials. Expired secrets/certs are attack surface -- they indicate poor credential lifecycle management. App registration: Entra admin center > App registrations > Certificates & secrets. Enterprise app: Enterprise applications > Single sign-on > SAML certificates, or Remove-MgServicePrincipalPassword and Remove-MgServicePrincipalKey for credentials added by script.'
+        Remediation      = 'Remove expired credentials. Expired secrets/certs are attack surface -- they indicate poor credential lifecycle management. App registration: Entra admin center > Entra ID > App registrations > select the app > Certificates & secrets. Enterprise app: Enterprise apps > select the app > Single sign-on > SAML certificates, or Remove-MgServicePrincipalPassword and Remove-MgServicePrincipalKey for credentials added by script.'
         Evidence         = [PSCustomObject]@{ Findings = $expiredCredentials; Count = $expiredCredentials.Count; MicrosoftFirstParty = @($msExpiredApps) }
         EvidenceSource   = '/v1.0/applications, /v1.0/servicePrincipals'
     }
@@ -1148,7 +1154,7 @@ try {
         RecommendedValue = 'Use a single credential type per app (prefer certificates)'
         Status           = $(if ($dualCredApps.Count -eq 0) { 'Pass' } else { 'Info' })
         CheckId          = 'ENTRA-ENTAPP-014'
-        Remediation      = 'Remove the client secret if a certificate is also configured. Dual credential types widen the attack surface. Entra admin center > App registrations > Certificates & secrets.'
+        Remediation      = 'Remove the client secret if a certificate is also configured. Dual credential types widen the attack surface. Entra admin center > Entra ID > App registrations > select the app > Certificates & secrets.'
     }
     Add-Setting @settingParams
 }
@@ -1208,7 +1214,7 @@ try {
         RecommendedValue = 'Tier 0 apps should not have owners (owners can add credentials and impersonate)'
         Status           = $(if ($privilegedWithOwners.Count -eq 0) { 'Pass' } else { 'Fail' })
         CheckId          = 'ENTRA-ENTAPP-016'
-        Remediation      = 'Remove owners from apps with Tier 0 permissions. An owner of a Tier 0 app can add credentials and impersonate it to escalate to Global Admin. Entra admin center > App registrations > Owners, and Enterprise applications > Owners.'
+        Remediation      = 'Remove owners from apps with Tier 0 permissions. An owner of a Tier 0 app can add credentials and impersonate it to escalate to Global Admin. Entra admin center > Entra ID > App registrations > select the app > Owners, and Enterprise apps > select the app > Owners.'
     }
     Add-Setting @settingParams
 }
@@ -1236,7 +1242,7 @@ try {
         RecommendedValue = 'Apps with directory roles should not have owners'
         Status           = $(if ($roleAppsWithOwners.Count -eq 0) { 'Pass' } else { 'Warning' })
         CheckId          = 'ENTRA-ENTAPP-017'
-        Remediation      = 'Remove owners from apps holding Entra directory roles. Owners can add credentials and impersonate the SP to exercise those roles. Entra admin center > App registrations > Owners, and Enterprise applications > Owners.'
+        Remediation      = 'Remove owners from apps holding Entra directory roles. Owners can add credentials and impersonate the SP to exercise those roles. Entra admin center > Entra ID > App registrations > select the app > Owners, and Enterprise apps > select the app > Owners.'
     }
     Add-Setting @settingParams
 }
@@ -1263,7 +1269,7 @@ try {
         RecommendedValue = 'All apps with credentials should have at least one owner for accountability'
         Status           = $(if ($orphanedApps.Count -eq 0) { 'Pass' } else { 'Warning' })
         CheckId          = 'ENTRA-ENTAPP-018'
-        Remediation      = 'Assign owners to orphaned app registrations. Without owners, no one is accountable for credential rotation or permission review. Entra admin center > App registrations > Owners > Add owner.'
+        Remediation      = 'Assign owners to orphaned app registrations. Without owners, no one is accountable for credential rotation or permission review. Entra admin center > Entra ID > App registrations > select the app > Owners > Add owner.'
     }
     Add-Setting @settingParams
 }
@@ -1315,7 +1321,7 @@ try {
         RecommendedValue = 'Remove Tier 0 permissions from apps that never use them'
         Status           = $(if ($unusedPrivileged.Count -eq 0) { 'Pass' } else { 'Warning' })
         CheckId          = 'ENTRA-ENTAPP-019'
-        Remediation      = 'Review apps with Tier 0 permissions that have not signed in for 90 days. Remove permissions that are no longer needed, or disable the app. Entra admin center > Enterprise applications > Sign-in logs.'
+        Remediation      = 'Review apps with Tier 0 permissions that have not signed in for 90 days. Remove permissions that are no longer needed, or disable the app. Entra admin center > Entra ID > Enterprise apps > select the app > Sign-in logs.'
         Evidence         = [PSCustomObject]@{ Findings = @($unusedPrivileged); Count = $unusedPrivileged.Count; AppIds = @($unusedAppIds); MicrosoftFirstParty = @($msUnusedPrivileged); MicrosoftFirstPartyCount = $msUnusedPrivileged.Count }
     }
     if ($spSignInUnavailableCloud) {
@@ -1354,7 +1360,7 @@ try {
         RecommendedValue = 'Remove localhost redirect URIs from production apps'
         Status           = $(if ($localhostApps.Count -eq 0) { 'Pass' } else { 'Warning' })
         CheckId          = 'ENTRA-APPREG-002'
-        Remediation      = 'Remove localhost redirect URIs from production app registrations. In shared environments, tokens redirected to localhost can be intercepted. Entra admin center > App registrations > Authentication.'
+        Remediation      = 'Remove localhost redirect URIs from production app registrations. In shared environments, tokens redirected to localhost can be intercepted. Entra admin center > Entra ID > App registrations > select the app > Authentication.'
     }
     Add-Setting @settingParams
 }
@@ -1387,7 +1393,7 @@ try {
         RecommendedValue = 'All redirect URIs should use HTTPS'
         Status           = $(if ($httpApps.Count -eq 0) { 'Pass' } else { 'Fail' })
         CheckId          = 'ENTRA-APPREG-003'
-        Remediation      = 'Update HTTP redirect URIs to HTTPS. Non-HTTPS URIs allow token interception via MITM attacks. Entra admin center > App registrations > Authentication.'
+        Remediation      = 'Update HTTP redirect URIs to HTTPS. Non-HTTPS URIs allow token interception via MITM attacks. Entra admin center > Entra ID > App registrations > select the app > Authentication.'
     }
     Add-Setting @settingParams
 }
@@ -1420,7 +1426,7 @@ try {
         RecommendedValue = 'Avoid wildcard redirect URIs'
         Status           = $(if ($wildcardApps.Count -eq 0) { 'Pass' } else { 'Fail' })
         CheckId          = 'ENTRA-APPREG-004'
-        Remediation      = 'Replace wildcard redirect URIs with explicit URIs. Wildcards enable open redirect attacks for token theft. Entra admin center > App registrations > Authentication.'
+        Remediation      = 'Replace wildcard redirect URIs with explicit URIs. Wildcards enable open redirect attacks for token theft. Entra admin center > Entra ID > App registrations > select the app > Authentication.'
     }
     Add-Setting @settingParams
 }
@@ -1480,7 +1486,7 @@ try {
         RecommendedValue = 'Use single-tenant (AzureADMyOrg) unless external access is required'
         Status           = $(if ($multiTenantApps.Count -eq 0) { 'Pass' } else { 'Info' })
         CheckId          = 'ENTRA-ENTAPP-021'
-        Remediation      = 'Review multi-tenant apps and restrict to AzureADMyOrg if they do not need cross-tenant access. Multi-tenant apps can be accessed by users from any Entra ID tenant. Entra admin center > App registrations > Authentication > Supported account types.'
+        Remediation      = 'Review multi-tenant apps and restrict to AzureADMyOrg if they do not need cross-tenant access. Multi-tenant apps can be accessed by users from any Entra ID tenant. Entra admin center > Entra ID > App registrations > select the app > Authentication > Supported account types.'
     }
     Add-Setting @settingParams
 }

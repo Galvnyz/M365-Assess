@@ -208,7 +208,7 @@ try {
         RecommendedValue = 'Trust external MFA and device claims only for named partner organisations'
         Status           = if ($defaultTrust.Count -gt 0) { 'Warning' } else { 'Pass' }
         CheckId          = 'ENTRA-XTAP-001'
-        Remediation      = 'Entra admin center > External Identities > Cross-tenant access settings > Default settings > Inbound access settings > Trust settings: clear the boxes, then add each partner you trust under Organizational settings with its own trust settings.'
+        Remediation      = 'Entra admin center > Entra ID > External Identities > Cross-tenant access settings > Default settings > Inbound access settings > Trust settings: clear the boxes, then add each partner you trust under Organizational settings with its own trust settings.'
     }
     Add-Setting @settingParams
 }
@@ -254,7 +254,7 @@ try {
         Status           = if ($trustingPartners.Count -gt 0) { 'Review' } else { 'Pass' }
         CheckId          = 'ENTRA-XTAP-002'
         Evidence         = if ($partnerSettings.Count) { [PSCustomObject]@{ Partners = $partnerSettings.ToArray() } } else { $null }
-        Remediation      = 'Confirm each listed tenant ID is a current partner. Entra admin center > External Identities > Cross-tenant access settings > Organizational settings: remove partners you no longer work with, and clear trust or automatic redemption that the relationship does not need.'
+        Remediation      = 'Confirm each listed tenant ID is a current partner. Entra admin center > Entra ID > External Identities > Cross-tenant access settings > Organizational settings: remove partners you no longer work with, and clear trust or automatic redemption that the relationship does not need.'
     }
     Add-Setting @settingParams
 }

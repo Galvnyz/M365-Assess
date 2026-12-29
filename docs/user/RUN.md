@@ -98,7 +98,7 @@ In the wizard, enter **C** at the section step. One switch turns on:
 | SharePoint | Permissions on every eligible site (`-SharePointInspectAll`), including files (`-SharePointIncludeFiles`) but not items that only inherit (`-SharePointSkipInherited`), plus owners and nested groups (`-SharePointResolveAccess`). Site settings are added when the SharePoint Online Management Shell is already loaded and connected |
 | Outputs | `-AutoBaseline`, `-IncludeTrend`, `-EvidencePackage` and all four `-OscalFramework` exports |
 
-Anything the run can't reach is recorded as a gap and the rest continues. For example, Active Directory needs RSAT.
+Anything the run can't reach is recorded as a gap and the rest continues. The Active Directory section needs the `ActiveDirectory` PowerShell module (RSAT). Without it, the run leaves the section out and says so at the start, so a pipeline with `-FailOn` doesn't fail on it. When you name the section yourself with `-Section ActiveDirectory`, a missing module still counts as a failed collector.
 
 Options you pass yourself win, so you can narrow the run:
 

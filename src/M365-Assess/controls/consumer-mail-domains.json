@@ -1,8 +1,7 @@
 {
-  "description": "Mail services that people sign up for themselves. Mail sent there leaves the organization's control. A provider in 'families' matches under every country ending, for example yahoo.co.uk.",
+  "description": "Mail services that people sign up for themselves. Mail sent there leaves the organization's control. The collectors read this file, and npm run build puts it into the report. A provider in 'families' matches under every country ending, for example yahoo.co.uk.",
   "families": [
-    "yahoo",
-    "hotmail"
+    "yahoo", "hotmail", "outlook", "live", "msn", "gmail", "googlemail", "ymail", "icloud", "aol", "proton", "protonmail", "gmx"
   ],
   "domains": [
     "126.com", "163.com", "aim.com", "alice.it", "aol.com", "att.net", "bell.net", "bellsouth.net",

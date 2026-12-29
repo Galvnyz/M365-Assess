@@ -308,13 +308,22 @@ function SpoSite({site,props,view}) {
   </section>;
 }
 
+// The comparison also records every path that stayed the same and every one it could not compare. Only
+// a new, wider, narrower or removed path is a change (#1416). Null when the rows are not in the report.
+function spoChanged(model,source) {
+  const rows=source && ReportAssessment.tableFor(model,source).rows, at=source?.headers?.indexOf('Status');
+  return rows && at>=0 ? rows.filter(cells=>['New','Expanded','Narrowed','Removed'].includes(cells[at])).length : null;
+}
+
 function SpoEntry({model,navigate,view='sites'}) {
   const {spo, spoChanges} = reportSections(model);
   if (!spo.length || (view==='changes' && !spoChanges)) return null;
   const source=spo.find(({src})=>src.fileName===SharePointReview.names[view==='changes'?2:0])?.src;
+  const n=view==='changes'?spoChanged(model,source):source?.rowCount;
+  const count=view!=='changes'?n>0 && n.toLocaleString()+' inventory records':n==null?'':n?n.toLocaleString()+(n===1?' change':' changes'):'no permission changes found';
   return <button className="shell-link" onClick={()=>navigate('sharepoint',{spoView:view})}>
     {view==='changes'?'Review SharePoint permission changes':'Review SharePoint sites'}
-    {source?.rowCount>0?' · '+source.rowCount+' '+(view==='changes'?'change':'inventory')+' records':''} →</button>;
+    {count?' · '+count:''} →</button>;
 }
 // Microsoft hides these names by default. Only the inventory listed by an
 // application is certain: a delegated account can also lack the reporting role.

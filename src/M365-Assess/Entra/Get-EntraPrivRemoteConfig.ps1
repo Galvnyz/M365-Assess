@@ -120,7 +120,7 @@ try {
         RecommendedValue = 'PIM enabled with eligible assignments; max 2 permanent (break-glass)'
         Status           = $privStatus
         CheckId          = 'ENTRA-PRIVREMOTE-001'
-        Remediation      = 'Enable Entra ID PIM. Convert permanent role assignments to eligible. Configure activation to require justification and MFA. Entra admin center > Identity Governance > Privileged Identity Management > Entra ID roles.'
+        Remediation      = 'Enable Entra ID PIM. Convert permanent role assignments to eligible. Configure activation to require justification and MFA. Entra admin center > ID Governance > Privileged Identity Management > Microsoft Entra roles.'
     }
     Add-Setting @settingParams
 }

@@ -408,10 +408,10 @@ else {
         $tenantChecks = @(
             @{ CheckId = 'PP-ENVCREATE-001'; Value = $tenantSettings.disableEnvironmentCreationByNonAdminUsers; Field = 'disableEnvironmentCreationByNonAdminUsers'
                Category = 'Power Platform - Environments'
-               Remediation = 'Power Platform admin center > Settings > Tenant settings > Environment creation (Production and sandbox): set to Only specific admins.' }
+               Remediation = 'Power Platform admin center > Manage > Tenant settings > Environment creation (Production and sandbox): set to Only specific admins.' }
             @{ CheckId = 'PP-ENVCREATE-002'; Value = $tenantSettings.disableTrialEnvironmentCreationByNonAdminUsers; Field = 'disableTrialEnvironmentCreationByNonAdminUsers'
                Category = 'Power Platform - Environments'
-               Remediation = 'Power Platform admin center > Settings > Tenant settings > Trial environments: set to Only specific admins.' }
+               Remediation = 'Power Platform admin center > Manage > Tenant settings > Trial environments: set to Only specific admins.' }
             @{ CheckId = 'PP-PORTALS-001'; Value = $tenantSettings.disablePortalsCreationByNonAdminUsers; Field = 'disablePortalsCreationByNonAdminUsers'
                Category = 'Power Platform - Power Pages'
                Remediation = 'As a Power Platform administrator, run Set-TenantSettings with disablePortalsCreationByNonAdminUsers set to $true (Microsoft.PowerApps.Administration.PowerShell), or set it in the Power Platform admin center tenant settings.' }

@@ -32,7 +32,7 @@ Click the row. The detail panel expands. You see:
 - **Why it matters**: Legacy auth protocols (POP, IMAP, SMTP AUTH, MAPI, etc.) bypass MFA. An attacker with only a username + password can sign in as any user using these protocols. CA blocking legacy auth is the single highest-leverage Identity hardening.
 - **Current**: No CA policy exists that targets `Legacy auth clients` and `Block` access. (No matching policy was found in the tenant.)
 - **Recommended**: A CA policy exists, scoped to `All users`, that blocks `Legacy auth clients`. Optionally `Report-only` first to gauge impact.
-- **Remediation**: Microsoft Entra admin center > Protection > Conditional Access > Policies > New policy. Target: All users. Cloud apps: All cloud apps. Conditions > Client apps: select `Exchange ActiveSync` and `Other clients`. Grant > Block access. Enable.
+- **Remediation**: Microsoft Entra admin center > Entra ID > Conditional Access > Policies > New policy. Target: All users. Cloud apps: All cloud apps. Conditions > Client apps: select `Exchange ActiveSync` and `Other clients`. Grant > Block access. Enable.
 - **Frameworks**: This finding maps to **CIS M365 v7 5.2.2.3**, **CISA SCuBA MS.AAD.1.1v1**, **NIST 800-53 CM-7**, **CMMC CM.L2-3.4.6**, plus 11 others.
 
 Now you understand: what's broken, why it matters, and what good looks like.
@@ -58,7 +58,7 @@ Two paths — pick the one that fits your tenant's change-control workflow.
 Follow the remediation breadcrumb literally:
 
 1. Open the **Microsoft Entra admin center** (`entra.microsoft.com`)
-2. Navigate to **Protection > Conditional Access > Policies**
+2. Navigate to **Entra ID > Conditional Access > Policies**
 3. Click **+ New policy**, name it `BLOCK - Legacy auth (CIS 5.2.2.3)`
 4. **Users**: Include `All users`. Exclude any break-glass accounts (you should have at least 2; see ENTRA-BREAKGLASS-001 if you don't).
 5. **Cloud apps**: Include `All cloud apps`
@@ -100,7 +100,7 @@ Path B is preferable for tenants where you're applying the same fix at scale (mu
 
 After 24–72 hours in Report-only:
 
-1. Microsoft Entra admin center > Monitoring > **Sign-in logs**
+1. Microsoft Entra admin center > Entra ID > Monitoring & health > **Sign-in logs**
 2. Filter: **Conditional Access > Policy = your new policy name**
 3. Look at the `Result` column. Anything `reportOnlyFailure` would have been blocked if enforced.
 

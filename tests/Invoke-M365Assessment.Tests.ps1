@@ -325,6 +325,8 @@ Describe 'Invoke-M365Assessment - comprehensive run' {
             NonInteractive = $true
             Comprehensive  = $true
         }
+        $script:adInstalled = $true
+        Mock Get-Module { if ($script:adInstalled) { [PSCustomObject]@{ Name = 'ActiveDirectory' } } } -ParameterFilter { $Name -eq 'ActiveDirectory' -and $ListAvailable }
     }
 
     It 'previews every section, the all-site review and every output without connecting' {
@@ -339,6 +341,14 @@ Describe 'Invoke-M365Assessment - comprehensive run' {
         $preview | Should -Match 'baseline and drift, trend, evidence package, OSCAL \(nist-800-53, fedramp, nist-800-171, cmmc\)'
         $preview | Should -Match 'Left out:\s+SharePoint site settings'
         $preview | Should -Match 'No connections made'
+    }
+
+    It 'leaves the Active Directory section out when its module is not installed (#1472)' {
+        $script:adInstalled = $false
+        try { $preview = Invoke-M365Assessment @comprehensive 6>&1 | Out-String }
+        finally { $script:adInstalled = $true }
+        $preview | Should -Not -Match 'ActiveDirectory . \d+ collector'
+        $preview | Should -Match 'Left out:\s+Active Directory section \(needs the ActiveDirectory PowerShell module'
     }
 
     It 'lets the caller narrow the run' {

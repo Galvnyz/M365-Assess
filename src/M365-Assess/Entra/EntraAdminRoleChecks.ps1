@@ -7,6 +7,28 @@
 [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '')]
 param()
 . (Join-Path -Path $PSScriptRoot -ChildPath '../Common/Invoke-SafeGraphRequest.ps1')
+. (Join-Path -Path $PSScriptRoot -ChildPath '../Common/PartnerAccess.ps1')
+
+$gaRoleTemplateId = '62e90394-69f5-4237-9190-012177145e10'
+
+# ------------------------------------------------------------------
+# Partner groups that hold directory roles (#1405). The member lists below can leave
+# them out, so each check adds them. Without this list a partner group could go
+# unnoticed, and the checks that would pass say so.
+# ------------------------------------------------------------------
+$partnerRoleGroups = @{}
+try { $partnerRoleGroups = Get-PartnerRoleGroup }
+catch {
+    $gapParams = @{
+        Source             = 'Partner groups that hold directory roles'
+        Reason             = "$_"
+        CheckId            = @('ENTRA-ADMIN-001', 'ENTRA-ADMIN-004', 'ENTRA-PIM-001')
+        Status             = 'Pass'
+        EvidenceSource     = '/beta/roleManagement/directory/roleAssignments'
+        PermissionRequired = 'RoleManagement.Read.Directory'
+    }
+    Register-EvidenceGap @gapParams
+}
 
 
 # ------------------------------------------------------------------
@@ -42,6 +64,7 @@ try {
         }
         $members = Invoke-SafeGraphRequest -ExpectCollection @graphParams
         $roleMembers = @(if ($members -and $members['value']) { @($members['value']) } else { @() })
+        $roleMembers = @(Join-PartnerRoleGroup -Member $roleMembers -PartnerGroup $partnerRoleGroups[$gaRoleTemplateId])
         $roleGroups = @($roleMembers | Where-Object { $_['@odata.type'] -eq '#microsoft.graph.group' })
         # Count the people who hold the role, including members of role-assignable groups (#1073)
         $externalGroups = [System.Collections.Generic.List[object]]::new()
@@ -160,12 +183,13 @@ else {
 # falsely Pass'd. The fix: enumerate directoryRoles members (all GAs, direct
 # OR PIM-elevated) and subtract those whose access is JIT-eligible-only via
 # PIM. Anything left = permanent / standing access.
-$gaRoleTemplateId = '62e90394-69f5-4237-9190-012177145e10'
 $gaMembers = @()
 $gaQueryFailed = $false
 try {
     $gaRoleResp = Invoke-SafeGraphRequest -ExpectCollection -Method GET -Uri "/v1.0/directoryRoles(roleTemplateId='$gaRoleTemplateId')/members" -ErrorAction Stop
     $gaMembers = @(if ($gaRoleResp -and $gaRoleResp['value']) { @($gaRoleResp['value']) } else { @() })
+    # A partner group has standing access for as long as it holds the role (#1405).
+    $gaMembers = @(Join-PartnerRoleGroup -Member $gaMembers -PartnerGroup $partnerRoleGroups[$gaRoleTemplateId])
 }
 catch {
     Write-Warning "Could not query Global Admin role members: $($_.Exception.Message)"
@@ -245,7 +269,7 @@ else {
             })
         }
         EvidenceSource   = '/v1.0/directoryRoles, /beta/roleManagement/directory/roleEligibilityScheduleInstances, /beta/roleManagement/directory/roleAssignmentScheduleInstances'
-        Remediation      = 'Entra admin center > Identity Governance > Privileged Identity Management > Microsoft Entra roles > Global Administrator > Remove permanent active assignments. Use eligible assignments with time-bound activation. Requires Entra ID P2 (included in M365 E5).'
+        Remediation      = 'Entra admin center > ID Governance > Privileged Identity Management > Microsoft Entra roles > Global Administrator > Remove permanent active assignments. Use eligible assignments with time-bound activation. Requires Entra ID P2 (included in M365 E5).'
     }
     Add-Setting @settingParams
 }
@@ -287,7 +311,7 @@ if ($accessReviews -is [System.Collections.IDictionary] -and $null -ne $accessRe
         RecommendedValue = 'At least 1 access review for guests'
         Status           = $(if ($guestReviews.Count -gt 0) { 'Pass' } else { 'Fail' })
         CheckId          = 'ENTRA-PIM-002'
-        Remediation      = 'Entra admin center > Identity Governance > Access reviews > New access review > Review type: Guest users only. Schedule recurring reviews.'
+        Remediation      = 'Entra admin center > ID Governance > Access reviews > New access review > Review type: Guest users only. Schedule recurring reviews.'
     }
     Add-Setting @settingParams
 
@@ -302,7 +326,7 @@ if ($accessReviews -is [System.Collections.IDictionary] -and $null -ne $accessRe
         RecommendedValue = 'At least 1 access review for admin roles'
         Status           = $(if ($roleReviews.Count -gt 0) { 'Pass' } else { 'Fail' })
         CheckId          = 'ENTRA-PIM-003'
-        Remediation      = 'Entra admin center > Identity Governance > Access reviews > New access review > Review type: Members of a group or Users assigned to a privileged role.'
+        Remediation      = 'Entra admin center > ID Governance > Privileged Identity Management > Microsoft Entra roles > Access reviews > New. Select the privileged roles to review.'
     }
     Add-Setting @settingParams
 }
@@ -320,7 +344,7 @@ elseif (-not $pimAvailable) {
                 RecommendedValue = $reviewCheck.Recommended
                 Status           = 'NotLicensed'
                 CheckId          = $reviewCheck.CheckId
-                Remediation      = 'This check requires Entra ID P2 (included in M365 E5). Entra admin center > Identity Governance > Access reviews.'
+                Remediation      = 'This check requires Entra ID P2 (included in M365 E5). Entra admin center > ID Governance > Access reviews.'
             }
             Add-Setting @settingParams
         }
@@ -397,7 +421,7 @@ if ($pimAvailable) {
                 RecommendedValue = 'Yes'
                 Status           = $(if ($approvalRequired) { 'Pass' } else { 'Fail' })
                 CheckId          = $role.CheckId
-                Remediation      = "Entra admin center > Identity Governance > PIM > Microsoft Entra roles > Settings > $($role.RoleName) > Require approval to activate > Yes."
+                Remediation      = "Entra admin center > ID Governance > Privileged Identity Management > Microsoft Entra roles > Settings > $($role.RoleName) > Require approval to activate > Yes."
             }
             Add-Setting @settingParams
         }
@@ -413,7 +437,7 @@ elseif (-not $pimAvailable) {
                 RecommendedValue = 'Yes'
                 Status           = 'NotLicensed'
                 CheckId          = $role.CheckId
-                Remediation      = 'This check requires Entra ID P2 (included in M365 E5). Entra admin center > Identity Governance > PIM > Microsoft Entra roles > Settings.'
+                Remediation      = 'This check requires Entra ID P2 (included in M365 E5). Entra admin center > ID Governance > Privileged Identity Management > Microsoft Entra roles > Settings.'
             }
             Add-Setting @settingParams
         }
@@ -445,15 +469,15 @@ $tier0PimRoles = [ordered]@{
 }
 $tier0Checks = @(
     @{ CheckId = 'ENTRA-PIM-006'; Setting = 'Tier-0 Activation Duration'; Recommended = 'Maximum activation duration of 4 hours or less'
-       Remediation = 'Entra admin center > Identity Governance > PIM > Microsoft Entra roles > Settings > (role) > Edit > Activation > Activation maximum duration: 4 hours or less.' }
+       Remediation = 'Entra admin center > ID Governance > Privileged Identity Management > Microsoft Entra roles > Settings > (role) > Edit > Activation > Activation maximum duration: 4 hours or less.' }
     @{ CheckId = 'ENTRA-PIM-007'; Setting = 'Tier-0 Activation Requires Justification'; Recommended = 'Justification required on activation'
-       Remediation = "Entra admin center > Identity Governance > PIM > Microsoft Entra roles > Settings > (role) > Edit > Activation > Require justification on activation." }
+       Remediation = "Entra admin center > ID Governance > Privileged Identity Management > Microsoft Entra roles > Settings > (role) > Edit > Activation > Require justification on activation." }
     @{ CheckId = 'ENTRA-PIM-008'; Setting = 'Tier-0 Activation Requires MFA'; Recommended = 'Azure MFA or a Conditional Access authentication context required on activation'
-       Remediation = 'Entra admin center > Identity Governance > PIM > Microsoft Entra roles > Settings > (role) > Edit > Activation > On activation, require: Azure MFA (or a Conditional Access authentication context that enforces phishing-resistant MFA).' }
+       Remediation = 'Entra admin center > ID Governance > Privileged Identity Management > Microsoft Entra roles > Settings > (role) > Edit > Activation > On activation, require: Azure MFA (or a Conditional Access authentication context that enforces phishing-resistant MFA).' }
     @{ CheckId = 'ENTRA-PIM-009'; Setting = 'Tier-0 Eligible Assignments Expire'; Recommended = 'Permanent eligible assignments not allowed'
-       Remediation = 'Entra admin center > Identity Governance > PIM > Microsoft Entra roles > Settings > (role) > Edit > Assignment > clear Allow permanent eligible assignment and set an expiry (for example 12 months), then renew assignments through access reviews.' }
+       Remediation = 'Entra admin center > ID Governance > Privileged Identity Management > Microsoft Entra roles > Settings > (role) > Edit > Assignment > clear Allow permanent eligible assignment and set an expiry (for example 12 months), then renew assignments through access reviews.' }
     @{ CheckId = 'ENTRA-PIM-010'; Setting = 'Tier-0 Activation Notifies Admins'; Recommended = 'Activation alert sent to default recipients or named admins'
-       Remediation = 'Entra admin center > Identity Governance > PIM > Microsoft Entra roles > Settings > (role) > Edit > Notification > Send notifications when eligible members activate this role > Role activation alert: keep default recipients on, or add the security team as additional recipients.' }
+       Remediation = 'Entra admin center > ID Governance > Privileged Identity Management > Microsoft Entra roles > Settings > (role) > Edit > Notification > Send notifications when eligible members activate this role > Role activation alert: keep default recipients on, or add the security team as additional recipients.' }
 )
 
 if ($pimAvailable) {
@@ -590,7 +614,6 @@ else {
 # ------------------------------------------------------------------
 try {
     Write-Verbose "Checking Global Administrator accounts for cloud-only status..."
-    $gaRoleTemplateId = '62e90394-69f5-4237-9190-012177145e10'
     $graphParams = @{
         Method      = 'GET'
         Uri         = "/v1.0/directoryRoles/roleTemplateId=$gaRoleTemplateId/members?`$select=id,displayName,userPrincipalName,onPremisesSyncEnabled"
@@ -599,6 +622,7 @@ try {
     $gaMembers = Invoke-SafeGraphRequest -ExpectCollection @graphParams
 
     $gaList = @(if ($gaMembers -and $gaMembers['value']) { @($gaMembers['value']) } else { @() })
+    $gaList = @(Join-PartnerRoleGroup -Member $gaList -PartnerGroup $partnerRoleGroups[$gaRoleTemplateId])
     $externalGroups = [System.Collections.Generic.List[object]]::new()
     $gaList = @(Expand-RoleMemberUsers -Members $gaList -Select 'id,displayName,userPrincipalName,onPremisesSyncEnabled' -ExternalGroup $externalGroups)
     $externalNote = Get-ExternalRoleGroupNote -Count $externalGroups.Count
@@ -627,7 +651,7 @@ try {
             CheckId          = 'ENTRA-CLOUDADMIN-001'
             Evidence         = [PSCustomObject]@{ SyncedAdmins = @($syncedAdmins | ForEach-Object { [PSCustomObject]@{ Id = $_['id']; DisplayName = $_['displayName']; UserPrincipalName = $_['userPrincipalName'] } }) }
             EvidenceSource   = '/v1.0/directoryRoles/roleTemplateId={id}/members (onPremisesSyncEnabled)'
-            Remediation      = 'Create cloud-only admin accounts instead of using on-premises synced accounts. Entra admin center > Users > New user > Create user (cloud identity).'
+            Remediation      = 'Create cloud-only admin accounts instead of using on-premises synced accounts. Entra admin center > Entra ID > Users > New user > Create user (cloud identity).'
         }
         Add-Setting @settingParams
     }
@@ -641,7 +665,6 @@ catch {
 # ------------------------------------------------------------------
 try {
     Write-Verbose "Checking admin account license assignments..."
-    $gaRoleTemplateId = '62e90394-69f5-4237-9190-012177145e10'
     $graphParams = @{
         Method      = 'GET'
         Uri         = "/v1.0/directoryRoles/roleTemplateId=$gaRoleTemplateId/members?`$select=id,displayName,assignedLicenses"
@@ -662,6 +685,7 @@ try {
     }
 
     $gaLicenseList = @(if ($gaUsersLicense -and $gaUsersLicense['value']) { @($gaUsersLicense['value']) } else { @() })
+    $gaLicenseList = @(Join-PartnerRoleGroup -Member $gaLicenseList -PartnerGroup $partnerRoleGroups[$gaRoleTemplateId])
     $externalGroups = [System.Collections.Generic.List[object]]::new()
     $gaLicenseList = @(Expand-RoleMemberUsers -Members $gaLicenseList -Select 'id,displayName,assignedLicenses' -ExternalGroup $externalGroups)
     $externalNote = Get-ExternalRoleGroupNote -Count $externalGroups.Count
@@ -713,7 +737,7 @@ try {
             CheckId          = 'ENTRA-CLOUDADMIN-002'
             Evidence         = [PSCustomObject]@{ LicensedAdmins = @($heavyLicensed | ForEach-Object { [PSCustomObject]@{ Id = $_['id']; DisplayName = $_['displayName'] } }) }
             EvidenceSource   = '/v1.0/directoryRoles/roleTemplateId={id}/members (assignedLicenses), /v1.0/subscribedSkus'
-            Remediation      = 'Assign admin accounts minimal licenses (Entra ID P2). Do not assign E3/E5 productivity suites. M365 admin center > Users > Active users > Licenses.'
+            Remediation      = 'Assign admin accounts minimal licenses (Entra ID P2). Do not assign E3/E5 productivity suites. Microsoft 365 admin center > Users > Active users > Licenses.'
         }
         Add-Setting @settingParams
     }
@@ -778,7 +802,7 @@ try {
             RecommendedValue = 'Enabled Conditional Access policy: All users, excluding admin roles; app Microsoft Admin Portals; Block access'
             Status           = $status
             CheckId          = 'ENTRA-ADMIN-002'
-            Remediation      = 'Entra admin center > Protection > Conditional Access > New policy: Users = All users, exclude directory roles that need admin access; Target resources = Microsoft Admin Portals; Grant = Block access; set to On. Also set Users > User settings > "Restrict access to Microsoft Entra admin center" to Yes.'
+            Remediation      = 'Entra admin center > Entra ID > Conditional Access > Policies > New policy: Users = All users, exclude directory roles that need admin access; Target resources = Microsoft Admin Portals; Grant = Block access; set to On. Also set Users > User settings > "Restrict access to Microsoft Entra admin center" to Yes.'
         }
         Add-Setting @settingParams
     }
@@ -811,7 +835,6 @@ catch {
 # ------------------------------------------------------------------
 try {
     Write-Verbose "Checking admin MFA method strength..."
-    $gaRoleTemplateId = '62e90394-69f5-4237-9190-012177145e10'
     $graphParams = @{
         Method      = 'GET'
         Uri         = "/v1.0/directoryRoles/roleTemplateId=$gaRoleTemplateId/members?`$select=id,displayName,userPrincipalName,accountEnabled"
@@ -819,6 +842,7 @@ try {
     }
     $adminMembers = Invoke-SafeGraphRequest -ExpectCollection @graphParams
     $adminList = @(if ($adminMembers -and $adminMembers['value']) { @($adminMembers['value']) } else { @() })
+    $adminList = @(Join-PartnerRoleGroup -Member $adminList -PartnerGroup $partnerRoleGroups[$gaRoleTemplateId])
     # Evaluate the people who hold the role: expand role-assignable groups and leave
     # out service principals, which cannot register MFA (#1073).
     $externalGroups = [System.Collections.Generic.List[object]]::new()
@@ -903,7 +927,7 @@ try {
                 CheckId          = 'ENTRA-ADMIN-004'
                 Evidence         = $adminMfaEvidence
                 EvidenceSource   = $adminMfaSource
-                Remediation      = 'Enroll all Global Administrators in phishing-resistant MFA (FIDO2, Windows Hello for Business, or certificate-based). Entra admin center > Protection > Authentication methods > Policies.'
+                Remediation      = 'Enroll all Global Administrators in phishing-resistant MFA (FIDO2, Windows Hello for Business, or certificate-based). Entra admin center > Entra ID > Authentication methods > Policies.'
             }
             Add-Setting @settingParams
         }
@@ -918,7 +942,7 @@ try {
                 CheckId          = 'ENTRA-ADMIN-004'
                 Evidence         = $adminMfaEvidence
                 EvidenceSource   = $adminMfaSource
-                Remediation      = 'Upgrade admin MFA to phishing-resistant methods (FIDO2, Windows Hello for Business, or certificate-based). Standard MFA (push/TOTP) is vulnerable to adversary-in-the-middle attacks. Entra admin center > Protection > Authentication methods > Policies.'
+                Remediation      = 'Upgrade admin MFA to phishing-resistant methods (FIDO2, Windows Hello for Business, or certificate-based). Standard MFA (push/TOTP) is vulnerable to adversary-in-the-middle attacks. Entra admin center > Entra ID > Authentication methods > Policies.'
             }
             Add-Setting @settingParams
         }
@@ -926,7 +950,7 @@ try {
             $reviewValue = if ($notInReport.Count -gt 0) { "$($adminMfa.Count) of $($adminList.Count) admin(s) evaluated; $($notInReport.Count) not in the MFA registration report: $missingNames" }
                            else { "All $($adminMfa.Count) admin(s) in this tenant have phishing-resistant MFA" }
             $reviewSteps = @(
-                if ($notInReport.Count -gt 0) { 'Check the listed Global Administrators in Entra admin center > Protection > Authentication methods > User registration details, and confirm each uses phishing-resistant MFA (FIDO2, Windows Hello for Business, or certificate-based).' }
+                if ($notInReport.Count -gt 0) { 'Check the listed Global Administrators in Entra admin center > Entra ID > Authentication methods > User registration details, and confirm each uses phishing-resistant MFA (FIDO2, Windows Hello for Business, or certificate-based).' }
                 if ($externalGroups.Count -gt 0) { 'Ask the partner whose group holds Global Administrator to confirm that its members use phishing-resistant MFA.' }
             )
             $settingParams = @{
@@ -1037,6 +1061,7 @@ try {
             # A role nobody has been given is not activated and returns 404.
             if (-not (Test-GraphNotFoundError -ErrorRecord $_)) { throw }
         }
+        $members = @(Join-PartnerRoleGroup -Member $members -PartnerGroup $partnerRoleGroups[[string]$roleId])
         foreach ($member in $members) {
             if ($member['@odata.type'] -eq '#microsoft.graph.group') { [void]$privRoleGroupIds.Add([string]$member['id']) }
         }
@@ -1167,7 +1192,7 @@ $settingParams = @{
     RecommendedValue = 'No dynamic group in a privileged role or Conditional Access policy uses an editable profile attribute'
     Status           = $g4Status
     CheckId          = 'ENTRA-GROUP-004'
-    Remediation      = 'Convert the group to assigned membership, or rewrite its rule on attributes only Tier-0 admins or your HR source can set. Entra admin center > Groups > select group > Dynamic membership rules.'
+    Remediation      = 'Convert the group to assigned membership, or rewrite its rule on attributes only Tier-0 admins or your HR source can set. Entra admin center > Entra ID > Groups > select group > Dynamic membership rules.'
 }
 Add-Setting @settingParams
 
@@ -1226,7 +1251,7 @@ $settingParams = @{
     Evidence         = [PSCustomObject]@{ SyncedAdmins = @($syncedPriv | ForEach-Object { [PSCustomObject]@{ Id = $_.User['id']; DisplayName = $_.User['displayName']; UserPrincipalName = $_.User['userPrincipalName']; Roles = $_.Roles.ToArray() } }) }
     EvidenceSource   = '/v1.0/directoryRoles/roleTemplateId={id}/members (onPremisesSyncEnabled)'
     Remediation      = if ($syncedPriv.Count -gt 0) {
-        'Give each admin a cloud-only account for the role and remove the role from the synced account, so a compromise of Active Directory cannot reach Entra privilege. Entra admin center > Roles & admins.'
+        'Give each admin a cloud-only account for the role and remove the role from the synced account, so a compromise of Active Directory cannot reach Entra privilege. Entra admin center > Entra ID > Roles & admins.'
     } else { 'No action needed.' }
 }
 Add-Setting @settingParams
@@ -1330,6 +1355,6 @@ $settingParams = @{
     RecommendedValue = 'An alert fires on every sign-in by each emergency access account'
     Status           = 'Review'
     CheckId          = 'ENTRA-BREAKGLASS-002'
-    Remediation      = 'Send Entra sign-in logs to a Log Analytics workspace (Entra admin center > Monitoring > Diagnostic settings) and create a Microsoft Sentinel or Azure Monitor alert, or a Defender XDR custom detection, for any sign-in by the emergency access accounts. Confirm a recent test sign-in raised the alert.'
+    Remediation      = 'Send Entra sign-in logs to a Log Analytics workspace (Entra admin center > Entra ID > Monitoring & health > Diagnostic settings) and create a Microsoft Sentinel or Azure Monitor alert, or a Defender XDR custom detection, for any sign-in by the emergency access accounts. Confirm a recent test sign-in raised the alert.'
 }
 Add-Setting @settingParams

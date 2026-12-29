@@ -710,7 +710,7 @@ Describe 'EntraAdminRoleChecks - single role member and role-assignable groups (
         }
 
         function global:Get-MgContext {
-            return @{ TenantId = 'test-tenant-id' }
+            return @{ TenantId = '00000000-0000-0000-0000-000000000001' }
         }
 
         Mock Import-Module { }
@@ -723,7 +723,9 @@ Describe 'EntraAdminRoleChecks - single role member and role-assignable groups (
         # the settings it recorded. Graph returns hashtables, and a single member is the
         # case that PowerShell unrolls (#1072), so the fixtures keep exactly one.
         function Invoke-AdminRoleChecks {
-            param([hashtable[]]$RoleMember, [hashtable[]]$GroupUsers = @(), [hashtable]$Registration = @{}, [string]$RegistrationError)
+            param([hashtable[]]$RoleMember, [hashtable[]]$GroupUsers = @(), [hashtable]$Registration = @{}, [string]$RegistrationError, [hashtable[]]$RoleAssignment = @(), [string]$RoleAssignmentError)
+            $script:fxRoleAssignment = $RoleAssignment
+            $script:fxRoleAssignmentError = $RoleAssignmentError
             $script:fxRegistrationError = $RegistrationError
             $script:fxMember = $RoleMember
             $script:fxGroupUsers = $GroupUsers
@@ -737,6 +739,11 @@ Describe 'EntraAdminRoleChecks - single role member and role-assignable groups (
                     }
                     '*/directoryRoles/ga-role-id/members' { return @{ value = @($script:fxMember) } }
                     '*/directoryRoles/roleTemplateId=62e90394*/members*' { return @{ value = @($script:fxMember) } }
+                    '*/directory/roleAssignments?*expand=principal*' {
+                        if ($script:fxRoleAssignmentError) { throw $script:fxRoleAssignmentError }
+                        return @{ value = @($script:fxRoleAssignment) }
+                    }
+                    "*/directoryRoles(roleTemplateId='62e90394*')/members" { return @{ value = @($script:fxMember) } }
                     '*/groups/partner/*' {
                         $exception = [System.Exception]::new('Response status code does not indicate success: NotFound (Not Found).')
                         $exception | Add-Member -NotePropertyName ResponseStatusCode -NotePropertyValue 404
@@ -854,6 +861,58 @@ Describe 'EntraAdminRoleChecks - single role member and role-assignable groups (
             $hybrid.CurrentValue | Should -Match '^All 2 Tier-0/1 role holder\(s\) are cloud-only; not checked: 1 partner group'
             ($script:partnerSettings | Where-Object Setting -EQ 'Sensitive Groups Are Role-Assignable').CurrentValue |
                 Should -Be 'No groups hold Tier-0/1 roles or are excluded from Conditional Access'
+        }
+    }
+
+    Context 'only the role assignments show the partner group (#1405)' {
+        BeforeAll {
+            $members = @(
+                @{ id = 'u1'; displayName = 'Admin One'; userPrincipalName = 'admin1@contoso.com'; onPremisesSyncEnabled = $false; '@odata.type' = '#microsoft.graph.user' }
+                @{ id = 'u2'; displayName = 'Admin Two'; userPrincipalName = 'admin2@contoso.com'; onPremisesSyncEnabled = $false; '@odata.type' = '#microsoft.graph.user' }
+            )
+            $registration = @{}
+            foreach ($id in 'u1', 'u2') { $registration[$id] = $phishResistant.Clone(); $registration[$id]['id'] = $id }
+            $assignment = @{ roleDefinitionId = '62e90394-69f5-4237-9190-012177145e10'; principalId = 'partner'; principalOrganizationId = '00000000-0000-0000-0000-000000000099' }
+            $output = @(Invoke-AdminRoleChecks -RoleMember $members -Registration $registration -RoleAssignment $assignment 3>&1)
+            $script:hiddenPartner = @($output | Where-Object { $_ -isnot [System.Management.Automation.WarningRecord] } | ForEach-Object { $_ })
+        }
+
+        It 'does not pass <Setting>, and names the partner group' -ForEach @(
+            @{ Setting = 'Global Administrator Count' }
+            @{ Setting = 'Admin MFA Method Strength' }
+        ) {
+            $check = $script:hiddenPartner | Where-Object Setting -EQ $Setting
+            $check.Status | Should -Be 'Review'
+            $check.CurrentValue | Should -Match 'not checked: 1 partner group'
+        }
+
+        It 'says on <Setting> that the partner group is not covered' -ForEach @(
+            @{ Setting = 'Cloud-Only Global Admins' }
+            @{ Setting = 'Synced Accounts in Tier-0/1 Roles' }
+        ) {
+            ($script:hiddenPartner | Where-Object Setting -EQ $Setting).CurrentValue | Should -Match 'not checked: 1 partner group'
+        }
+
+        It 'counts the partner group as standing access to Global Administrator' {
+            $check = $script:hiddenPartner | Where-Object { $_.CheckId -like 'ENTRA-PIM-001*' }
+            $check.CurrentValue | Should -Match '^3 '
+        }
+    }
+
+    Context 'the role assignments cannot be read (#1405)' {
+        BeforeAll {
+            $members = @(
+                @{ id = 'u1'; displayName = 'Admin One'; userPrincipalName = 'admin1@contoso.com'; '@odata.type' = '#microsoft.graph.user' }
+                @{ id = 'u2'; displayName = 'Admin Two'; userPrincipalName = 'admin2@contoso.com'; '@odata.type' = '#microsoft.graph.user' }
+            )
+            Mock Register-EvidenceGap { }
+            $null = Invoke-AdminRoleChecks -RoleMember $members -RoleAssignmentError '403 (Forbidden)' 3>&1
+        }
+
+        It 'records that a pass could miss a partner group' {
+            Should -Invoke Register-EvidenceGap -Times 1 -Scope Context -ParameterFilter {
+                $Source -eq 'Partner groups that hold directory roles' -and 'ENTRA-ADMIN-001' -in $CheckId -and $Status -eq 'Pass'
+            }
         }
     }
 

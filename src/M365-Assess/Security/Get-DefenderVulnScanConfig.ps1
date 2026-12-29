@@ -3,9 +3,9 @@
     Evaluates whether Microsoft Defender for Endpoint vulnerability scanning is
     active in the tenant.
 .DESCRIPTION
-    Checks whether Defender for Endpoint Vulnerability Management is operational
-    by querying Microsoft Secure Score for vulnerability management related controls
-    and checking for Defender for Endpoint onboarding evidence.
+    Reads the latest Microsoft Secure Score. It lists device recommendations
+    (scid_*) only for devices that report to Defender for Endpoint, so they show
+    that vulnerability management is scanning. A license without them does not.
 
     Requires an active Microsoft Graph connection with SecurityEvents.Read.All
     permission. Full functionality requires Defender for Endpoint P2 (E5).
@@ -54,36 +54,20 @@ try {
     }
     $secureScores = Invoke-SafeGraphRequest -FirstPageOnly -ExpectCollection @graphParams
 
-    $scoreExists = $false
-    $vulnManagementActive = $false
-    $currentDetail = 'No Secure Score data available'
-
-    if ($secureScores -and $secureScores['value'] -and @($secureScores['value']).Count -gt 0) {
-        $latestScore = $secureScores['value'][0]
-        $scoreExists = $true
-        $scoreDate = $latestScore['createdDateTime']
-        $enabledServices = $latestScore['enabledServices']
-
-        # Check if MDE or vulnerability-related services are present
-        if ($enabledServices) {
-            $mdeEnabled = @($enabledServices) -match 'HasMDEP2|DefenderForEndpoint|WindowsDefenderATP'
-            if ($mdeEnabled.Count -gt 0) {
-                $vulnManagementActive = $true
-            }
-        }
-
-        # Check control scores for vulnerability-related actions
-        $controlScores = $latestScore['controlScores']
-        if ($controlScores) {
-            $vulnControls = @($controlScores | Where-Object {
-                $_['controlName'] -match 'Vulnerability|TurnOnMDE|OnboardDevices'
-            })
-            if ($vulnControls.Count -gt 0) {
-                $vulnManagementActive = $true
-            }
-        }
-
-        $currentDetail = "Secure Score date: $scoreDate, MDE active: $vulnManagementActive"
+    $latestScore = @($secureScores['value'] | Where-Object { $_ }) | Select-Object -First 1
+    $portal = 'Check Assets > Devices and Vulnerability management in the Defender portal.'
+    if (-not $latestScore) {
+        $status = 'Fail'
+        $currentDetail = 'No Secure Score data available'
+    }
+    else {
+        $deviceControls = @($latestScore['controlScores'] | Where-Object { $_ -and $_['controlName'] -like 'scid_*' })
+        $licensed = @($latestScore['enabledServices'] | Where-Object { $_ -match 'HasMDEP2|DefenderForEndpoint|WindowsDefenderATP' }).Count -gt 0
+        # The service flag shows the license. It says nothing about onboarded devices (#1409).
+        $status, $found = if ($deviceControls.Count) { 'Pass', 'devices report to Defender for Endpoint' }
+            elseif ($licensed) { 'Review', "Defender for Endpoint is licensed, but no onboarded device is listed. $portal" }
+            else { 'Warning', 'Defender for Endpoint was not found' }
+        $currentDetail = "Secure Score date: $($latestScore['createdDateTime']), $found"
     }
 
     $settingParams = @{
@@ -91,8 +75,9 @@ try {
         Setting          = 'Defender for Endpoint Vulnerability Management Active'
         CurrentValue     = $currentDetail
         RecommendedValue = 'Defender for Endpoint with Vulnerability Management enabled'
-        Status           = if ($vulnManagementActive) { 'Pass' } elseif ($scoreExists) { 'Warning' } else { 'Fail' }
+        Status           = $status
         CheckId          = 'DEFENDER-VULNSCAN-001'
+        EvidenceSource   = '/v1.0/security/secureScores (controlScores scid_*, enabledServices)'
         Remediation      = 'Enable Microsoft Defender for Endpoint. Navigate to security.microsoft.com > Vulnerability management to review coverage. Ensure devices are onboarded to MDE.'
     }
     Add-Setting @settingParams

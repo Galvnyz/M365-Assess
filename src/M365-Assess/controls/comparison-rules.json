@@ -21,6 +21,18 @@
         "IOC-CONSENT-001", "IOC-FORWARD-001", "IOC-INBOXRULE-001", "IOC-INBOXRULE-002", "IOC-MFAMETHOD-001",
         "SPO-ACCESS-001", "SPO-LOOP-002", "TEAMS-MEETING-003"
       ]
+    },
+    {
+      "since": "3.5.0",
+      "checkIds": [
+        "DEFENDER-PRIORITY-001", "DEFENDER-PRIORITY-002", "DEFENDER-VULNSCAN-001", "ENTRA-ADMIN-001",
+        "ENTRA-ADMIN-004", "ENTRA-CLOUDADMIN-001", "ENTRA-CLOUDADMIN-002", "ENTRA-ENTAPP-008", "ENTRA-ENTAPP-011",
+        "ENTRA-HYBRID-002", "ENTRA-PIM-001", "ENTRA-ROLEGROUP-001", "ENTRA-STALEADMIN-001", "ENTRA-SYNCADMIN-001",
+        "EXO-LOCKBOX-001", "EXO-PERSONALMAIL-001", "INTUNE-APPCONTROL-001", "INTUNE-ENCRYPTION-001",
+        "INTUNE-FIPS-001", "INTUNE-MOBILECODE-001", "INTUNE-MOBILEENCRYPT-001", "INTUNE-PORTSTORAGE-001",
+        "INTUNE-REMOTEVPN-001", "INTUNE-REMOVABLEMEDIA-001", "INTUNE-UPDATE-001", "INTUNE-VPNCONFIG-001",
+        "INTUNE-WIFI-001"
+      ]
     }
   ],
   "logWindowChecks": {
@@ -39,5 +51,19 @@
       { "checkId": "DEFENDER-VULNSCAN-001", "pattern": "Secure Score date: [^,]+" },
       { "checkId": "DEFENDER-CFGDETECT-001", "pattern": "Secure Score of \\d{4}-\\d{2}-\\d{2}" }
     ]
-  }
+  },
+  "sortedLists": [
+    {
+      "$comment": "Checks that sort their names since this version before they shorten the list to the first few. An older baseline holds other names for the same accounts, so the shortened names are left out of that one comparison (#1474). The number in front of them still counts.",
+      "since": "3.4.0",
+      "patterns": [
+        { "checkId": "COPILOT-AGENTS-001", "pattern": "(?<=to review: ).+; and \\d+ more" },
+        { "checkId": "ENTRA-ENTAPP-013", "pattern": "(?<=expired credentials: ).+; and \\d+ more" },
+        { "checkId": "ENTRA-ENTAPP-019", "pattern": "(?<=no sign-in for \\d+ days: ).+; and \\d+ more" },
+        { "checkId": "EXO-AUDIT-003", "pattern": "(?<=disabled: ).+ \\(and \\d+ more\\)" },
+        { "checkId": "EXO-HIDDEN-001", "pattern": "(?<=hidden from GAL: ).+ \\(\\+\\d+ more\\)" },
+        { "checkId": "EXO-SHAREDMBX-001", "pattern": "(?<=enabled: ).+ \\(\\+\\d+ more\\)" }
+      ]
+    }
+  ]
 }

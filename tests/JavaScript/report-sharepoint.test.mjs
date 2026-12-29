@@ -372,3 +372,18 @@ test('pilot scope finds a group whose owners have access, and Coverage says what
   }
   assert.match(get('.spo-detail').textContent,/430 libraries, folders and files inspected/);
 });
+
+test('#1416 · the link on Changes counts changed permissions, not every compared one',async t=>{
+  const link=async statuses=>{
+    const data=review();
+    if(statuses) data.reportExtras.sources.push(source('31c-SharePoint-Changes.csv',statuses.map(Status=>({Kind:'Comparison',SiteId:site(1),Status})),6));
+    else data.reportExtras.sources.push({...source('31c-SharePoint-Changes.csv',[{Kind:'Comparison',SiteId:site(1),Status:'New'}],6),rows:undefined,sha256:'a'.repeat(64)});
+    const {doc,wait}=await candidate(t,data,'#changes');
+    const find=()=>[...doc.querySelectorAll('button')].find(b=>b.textContent.startsWith('Review SharePoint permission changes'));
+    await wait(find);
+    return find().textContent;
+  };
+  assert.equal(await link(['Persistent','Persistent','CoverageChanged','NotComparable']),'Review SharePoint permission changes · no permission changes found →');
+  assert.equal(await link(['Persistent','New','Narrowed']),'Review SharePoint permission changes · 2 changes →');
+  assert.equal(await link(null),'Review SharePoint permission changes →','rows that are not in the report are not counted');
+});

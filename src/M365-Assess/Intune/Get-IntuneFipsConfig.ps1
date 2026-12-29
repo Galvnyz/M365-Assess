@@ -34,6 +34,7 @@ param(
     [string]$OutputPath
 )
 . (Join-Path -Path $PSScriptRoot -ChildPath '../Common/Invoke-SafeGraphRequest.ps1')
+. (Join-Path -Path $PSScriptRoot -ChildPath '../Common/EnrolledPlatform.ps1')
 
 
 $ErrorActionPreference = 'Stop'
@@ -45,7 +46,7 @@ $ctx = Initialize-SecurityConfig
 $settings = $ctx.Settings
 
 
-$remediationText = 'Intune admin center > Devices > Configuration > Create profile > Custom OMA-URI > Add setting: ./Device/Vendor/MSFT/Policy/Config/Cryptography/AllowFipsAlgorithmPolicy = 1.'
+$remediationText = 'Intune admin center > Devices > Manage devices > Configuration > Create profile > Custom OMA-URI > Add setting: ./Device/Vendor/MSFT/Policy/Config/Cryptography/AllowFipsAlgorithmPolicy = 1.'
 
 # ------------------------------------------------------------------
 # 1. Emit one row per profile with a FIPS-related setting
@@ -121,6 +122,7 @@ try {
             CheckId          = 'INTUNE-FIPS-001'
             Remediation      = $remediationText
         }
+        $settingParams = Resolve-MissingPolicyResult -Setting $settingParams -Platform Windows
         Add-Setting @settingParams
     }
 }

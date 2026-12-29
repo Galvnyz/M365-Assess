@@ -440,7 +440,7 @@ else {
                     RecommendedValue = 'DKIM for all sending domains'
                     Status           = 'Fail'
                     CheckId          = 'DNS-DKIM-001'
-                    Remediation      = "Enable DKIM for: $($dkimMissing -join ', '). Run: New-DkimSigningConfig -DomainName <domain> -Enabled `$true. Microsoft 365 Defender > Email & collaboration > Policies > DKIM."
+                    Remediation      = "Enable DKIM for: $($dkimMissing -join ', '). Run: New-DkimSigningConfig -DomainName <domain> -Enabled `$true. Microsoft Defender portal > Email & collaboration > Policies & rules > Threat policies > Email authentication settings > DKIM."
                 }
                 Add-Setting @settingParams
             }

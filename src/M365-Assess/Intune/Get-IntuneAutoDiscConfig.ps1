@@ -43,7 +43,7 @@ $ctx = Initialize-SecurityConfig
 $settings = $ctx.Settings
 
 
-$remediationText = 'Configure Intune automatic enrollment: Entra admin center > Mobility (MDM and WIP) > Microsoft Intune > MDM user scope: All or Some. Consider configuring Windows Autopilot for zero-touch provisioning.'
+$remediationText = 'Configure Intune automatic enrollment: Entra admin center > Entra ID > Mobility > Microsoft Intune > MDM user scope: All or Some. Consider configuring Windows Autopilot for zero-touch provisioning.'
 
 # ------------------------------------------------------------------
 # 1. Emit one row per enrollment config + one row per Autopilot profile

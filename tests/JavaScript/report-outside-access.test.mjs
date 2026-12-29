@@ -7,7 +7,7 @@ import {candidate} from './parity/candidate.mjs';
 const src = 'src/M365-Assess/assets/report/candidate/';
 const load = name => transformFileSync(src + name + '.jsx').code;
 const {ReportModel, ReportOutside: outside} = new Function('reportViews', 'React', 'ptBaseId', 'ShellIcon',
-  ['const {useState, useMemo} = React;', ...['Model', 'Assessment', 'Inventory', 'InventoryAccounts', 'OutsideAccess', 'Permissions', 'Reach', 'Exposures'].map(load),
+  ['const {useState, useMemo} = React; const consumerMail = ' + fs.readFileSync('src/M365-Assess/controls/consumer-mail-domains.json') + ';', ...['Model', 'Assessment', 'Inventory', 'InventoryAccounts', 'OutsideAccess', 'Permissions', 'Reach', 'Exposures'].map(load),
     'return {ReportModel, ReportOutside};'].join('\n'))({}, {useState() {}, useMemo() {}}, id => String(id || '').replace(/\.\d+$/, ''));
 
 let next = 0;
@@ -183,8 +183,8 @@ test('O09 · each row says why it has its highest access, and tells a role from 
   const said = name => { const row = by(rows, name); return [row.$level, row.$access, row.$why]; };
   assert.deepEqual(said('fabrikam'), [0, 'Could take over the tenant', 'The app Fabrikam can give any account any admin role (RoleManagement.ReadWrite.Directory), and has 1 more permission like it.']);
   assert.deepEqual(said('tailspin'), [0, 'Could lock everyone out', 'The app Tailspin can turn off Conditional Access, or block everyone with it (Policy.ReadWrite.ConditionalAccess).']);
-  assert.deepEqual(said('adatum'), [0, 'Administers the tenant', 'The app Adatum holds Exchange Administrator.']);
-  assert.deepEqual(said('proseware'), [1, 'Reaches mail or files', 'The app Proseware can read mail in every mailbox (Mail.Read).']);
+  assert.deepEqual(said('adatum'), [0, 'Administers the tenant', 'The app Adatum holds Exchange Administrator, and can change users, groups and most other directory data (Directory.ReadWrite.All).']);
+  assert.deepEqual(said('proseware'), [1, 'Reaches mail, chats or files', 'The app Proseware can read mail in every mailbox (Mail.Read).']);
   assert.deepEqual(said('litware'), [2, 'Limited access', 'The app Litware acts only for people who signed in to it, within their own rights.']);
   assert.deepEqual(said('wingtip'), [2, 'Limited access', 'The app Wingtip is turned off.']);
   assert.equal(by(rows, 'fabrikam').paths[0].detail, 'Could take over the tenant: RoleManagement.ReadWrite.Directory, Application.ReadWrite.All · Can send mail as anyone: Mail.Send');
@@ -203,4 +203,11 @@ test('O09 · each row says why it has its highest access, and tells a role from 
   button('litware.example').click();
   await wait(() => get('.out-detail'));
   assert.match(get('.out-detail').textContent, /never beyond their own rights\. If an administrator signs in, Directory\.ReadWrite\.All lets it change the tenant as that administrator\. Allowed for everyone, and 3 people allowed more/);
+});
+
+test('O10 · guests from any known mail service are personal mail, never one organization', () => {
+  const guest = (name, domain) => ({DisplayName:name, UserPrincipalName:name.toLowerCase() + '_' + domain + '#EXT#@home.example', UserType:'Guest', AccountEnabled:'True', SignInDataStatus:'Available', ObjectId:name});
+  const names = list => outside.build(ReportModel.create(data([table('27-User-Inventory.csv', users.headers, list)], []))).map(row => row.name).sort();
+  assert.deepEqual(names([guest('Ana', 'comcast.net'), guest('Ben', 'pm.me'), guest('Cat', 'gmx.co.uk'), guest('Dan', 'yahoo.co.uk'), guest('Eve', 'outlook.dk'), guest('Fay', 'livewell.example')]),
+    ['Personal mail accounts (comcast.net)', 'Personal mail accounts (gmx.co.uk)', 'Personal mail accounts (outlook.dk)', 'Personal mail accounts (pm.me)', 'Personal mail accounts (yahoo.co.uk)', 'livewell.example']);
 });

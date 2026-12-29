@@ -192,7 +192,7 @@ if (-not $readFailed) {
             RecommendedValue = "All $($summary.Total) recommendations of $($catalog.label), profile $($check.Profile), set by assigned policies"
             Status           = $summary.Status
             CheckId          = $check.CheckId
-            Remediation      = 'Intune admin center > Devices > Configuration: correct the settings with another value first, then add the missing ones to a settings catalog policy and assign it to a pilot group before all devices. The recommendation list shows each setting and the policy that sets it.'
+            Remediation      = 'Intune admin center > Devices > Manage devices > Configuration: correct the settings with another value first, then add the missing ones to a settings catalog policy and assign it to a pilot group before all devices. The recommendation list shows each setting and the policy that sets it.'
             EvidenceSource   = '/beta/deviceManagement/configurationPolicies'
             CollectionMethod = 'Derived'
             Limitations      = $limits

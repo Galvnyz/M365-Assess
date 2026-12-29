@@ -93,6 +93,7 @@
         'Common\Resolve-TenantIdentity.ps1'
         'Common\Resolve-TenantLicenses.ps1'
         'Common\Resolve-FeatureUse.ps1'
+        'Common\EnrolledPlatform.ps1'
         'Common\Export-AssessmentReport.ps1'
         'Common\Export-AssessmentBridgeJson.ps1'
         'Common\Export-OscalAssessmentResults.ps1'

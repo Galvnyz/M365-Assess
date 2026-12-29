@@ -169,7 +169,7 @@ try {
         RecommendedValue = 'Admin accounts must not have Exchange mailbox service plans'
         Status           = $status
         CheckId          = 'ENTRA-ADMINROLE-SEPARATION-001'
-        Remediation      = 'Create separate cloud-only admin accounts without Exchange Online licenses. Remove mailbox service plan assignments from privileged role accounts. Entra admin center > Users > select admin user > Licenses.'
+        Remediation      = 'Create separate cloud-only admin accounts without Exchange Online licenses. Remove mailbox service plan assignments from privileged role accounts. Entra admin center > Entra ID > Users > select admin user > Licenses.'
     }
     Add-Setting @settingParams
 }

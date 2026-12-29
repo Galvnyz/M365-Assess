@@ -1227,7 +1227,7 @@ if ($Scope -in @('All', 'Directory')) {
         HitStatus          = 'Warning'
         Window             = $auditWindow
         RecommendedValue   = 'Every grant of mail, file or directory-write permissions is expected and approved'
-        Remediation        = 'For each grant, confirm who approved the application and why. If unexpected: remove the grant and the service principal in Entra admin center > Enterprise applications, revoke the sessions of the consenting user, and review what the application accessed.'
+        Remediation        = 'For each grant, confirm who approved the application and why. If unexpected: remove the grant and the service principal in Entra admin center > Entra ID > Enterprise apps, revoke the sessions of the consenting user, and review what the application accessed.'
         EvidenceSource     = 'Graph /auditLogs/directoryAudits'
         PermissionRequired = 'AuditLog.Read.All, Directory.Read.All'
         Limitations        = "$retentionNote Only permissions added by each event are listed: a re-consent that adds nothing high-impact is not flagged, and the consent and the grant it writes are shown as one row. The same permissions granted again to the same application by the same account are one row with a count, dated by the last grant. Grants made before the window are not shown; the Enterprise App checks in the Identity section review standing permissions. $cleanResultNote"
@@ -1353,7 +1353,7 @@ if ($Scope -in @('All', 'Directory')) {
         HitStatus          = 'Warning'
         Window             = $auditWindow
         RecommendedValue   = 'Every new application or service principal owner matches an approved change'
-        Remediation        = 'Confirm each new owner with the application team. An owner can add a secret or certificate to the application at any time and sign in as it, which keeps access after the user password is reset. If unexpected: remove the owner (Entra admin center > App registrations or Enterprise applications > Owners), check the application for credentials added since (IOC-SPCRED-001), and investigate the actor account.'
+        Remediation        = 'Confirm each new owner with the application team. An owner can add a secret or certificate to the application at any time and sign in as it, which keeps access after the user password is reset. If unexpected: remove the owner (Entra admin center > Entra ID > App registrations, or Entra ID > Enterprise apps > select the app > Owners), check the application for credentials added since (IOC-SPCRED-001), and investigate the actor account.'
         EvidenceSource     = 'Graph /auditLogs/directoryAudits'
         PermissionRequired = 'AuditLog.Read.All, Directory.Read.All'
         Limitations        = "$retentionNote Owners added by an account or application within five minutes of that same account creating the application or service principal are treated as the normal creator entry and not listed. Standing owners added before the window are not shown. $cleanResultNote"
@@ -1443,7 +1443,7 @@ if ($Scope -in @('All', 'Directory')) {
         HitStatus          = 'Warning'
         Window             = $auditWindow
         RecommendedValue   = 'Every Conditional Access policy that was turned off, deleted or given new exclusions matches an approved change'
-        Remediation        = 'Confirm each change with the person who made it. Attackers turn off or exclude themselves from MFA and device policies to keep access. If unexpected: restore the policy (Entra admin center > Conditional Access > Policies, or the policy backup), remove the added exclusions, and investigate the actor account and every excluded account as compromised.'
+        Remediation        = 'Confirm each change with the person who made it. Attackers turn off or exclude themselves from MFA and device policies to keep access. If unexpected: restore the policy (Entra admin center > Entra ID > Conditional Access > Policies, or the policy backup), remove the added exclusions, and investigate the actor account and every excluded account as compromised.'
         EvidenceSource     = 'Graph /auditLogs/directoryAudits (category Policy)'
         PermissionRequired = 'AuditLog.Read.All, Directory.Read.All'
         Limitations        = "$retentionNote Flags policies deleted, turned off or set to report-only, new exclude entries (users, groups, roles, applications, locations, platforms) and security defaults changes. Exclusions are shown as object ids. Changes to included users or grant controls are not flagged. $cleanResultNote"
@@ -1570,7 +1570,7 @@ if ($Scope -in @('All', 'Directory')) {
         HitStatus          = 'Warning'
         Window             = $auditWindow
         RecommendedValue   = 'Every new partner relationship and cross-tenant access or sync change matches an approved change'
-        Remediation        = 'Confirm each change with the person who approved it. An attacker with admin rights can add a partner or a trusted tenant to keep access that survives password resets, or enable cross-tenant sync to plant accounts. If unexpected: remove the partner relationship (Microsoft 365 admin center > Settings > Partner relationships) or the cross-tenant setting (Entra admin center > External Identities > Cross-tenant access settings), then review what the partner or tenant accessed.'
+        Remediation        = 'Confirm each change with the person who approved it. An attacker with admin rights can add a partner or a trusted tenant to keep access that survives password resets, or enable cross-tenant sync to plant accounts. If unexpected: remove the partner relationship (Microsoft 365 admin center > Settings > Partner relationships) or the cross-tenant setting (Entra admin center > Entra ID > External Identities > Cross-tenant access settings), then review what the partner or tenant accessed.'
         EvidenceSource     = 'Graph /auditLogs/directoryAudits'
         PermissionRequired = 'AuditLog.Read.All, Directory.Read.All'
         Limitations        = "$retentionNote Covers delegated admin (DAP) partner additions and cross-tenant access and identity sync settings. Granular delegated admin (GDAP) relationships are approved through Partner Center and are not confirmed to appear in this log; review standing partner access under Settings > Partner relationships. $cleanResultNote"
@@ -1625,7 +1625,7 @@ if ($Scope -in @('All', 'IdentityRisk')) {
 
     $riskSince = (Get-Date).ToUniversalTime().AddDays(-$LookbackDays).ToString('yyyy-MM-ddTHH:mm:ssZ')
     $riskCategory = 'Identity Protection Indicators'
-    $riskPortal = 'Entra admin center > Protection > Identity Protection'
+    $riskPortal = 'Entra admin center > ID Protection'
 
     # Entra ID P2 is needed for full risky user and risk detection data. When
     # the licence cannot be read, the checks still run; a refusal then shows as

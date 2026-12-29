@@ -33,6 +33,7 @@ param(
     [string]$OutputPath
 )
 . (Join-Path -Path $PSScriptRoot -ChildPath '../Common/Invoke-SafeGraphRequest.ps1')
+. (Join-Path -Path $PSScriptRoot -ChildPath '../Common/EnrolledPlatform.ps1')
 
 
 $ErrorActionPreference = 'Stop'
@@ -44,7 +45,7 @@ $ctx = Initialize-SecurityConfig
 $settings = $ctx.Settings
 
 
-$remediationText = 'Intune admin center > Devices > Configuration > Create profile > Endpoint protection > Windows Defender Application Control. Alternatively, deploy WDAC via custom OMA-URI.'
+$remediationText = 'Intune admin center > Endpoint security > App Control for Business > Create policy. Alternatively, deploy WDAC via custom OMA-URI.'
 
 # ------------------------------------------------------------------
 # 1. Emit one row per profile with WDAC/AppLocker settings
@@ -120,6 +121,7 @@ try {
             CheckId          = 'INTUNE-APPCONTROL-001'
             Remediation      = $remediationText
         }
+        $settingParams = Resolve-MissingPolicyResult -Setting $settingParams -Platform Windows
         Add-Setting @settingParams
     }
 }

@@ -44,12 +44,14 @@ Describe 'DefenderPresetZapChecks - With Preset Policies' {
         $script:eopRules = @(
             [PSCustomObject]@{
                 Identity          = 'Strict Preset Security Policy'
+                State             = 'Enabled'
                 SentTo            = @('admin@contoso.com')
                 SentToMemberOf    = @()
                 RecipientDomainIs = @()
             }
             [PSCustomObject]@{
                 Identity          = 'Standard Preset Security Policy'
+                State             = 'Enabled'
                 SentTo            = @()
                 SentToMemberOf    = @('all-users@contoso.com')
                 RecipientDomainIs = @()
@@ -190,6 +192,63 @@ Describe 'DefenderPresetZapChecks - No Preset Policies' {
         Remove-Item Function:\Update-CheckProgress -ErrorAction SilentlyContinue
         Remove-Item Function:\Get-TeamsProtectionPolicy -ErrorAction SilentlyContinue
         Remove-Item Function:\Add-Setting -ErrorAction SilentlyContinue
+    }
+}
+
+Describe 'DefenderPresetZapChecks - only an enabled preset counts (#1409)' {
+    BeforeAll {
+        function global:Update-CheckProgress { param($CheckId, $Setting, $Status) }
+        function global:Get-TeamsProtectionPolicy { }
+        . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
+        . "$PSScriptRoot/../../src/M365-Assess/Common/SecurityConfigHelper.ps1"
+        . "$PSScriptRoot/../../src/M365-Assess/Security/DefenderPolicyAssignment.ps1"
+        Mock Get-TeamsProtectionPolicy { [PSCustomObject]@{ ZapEnabled = $true } }
+        $script:eopRulesRead = $true
+        function Get-PresetResult {
+            param([hashtable]$StrictRule, [hashtable]$StandardRule)
+            $script:eopRules = @(
+                if ($StrictRule) { [PSCustomObject](@{ Identity = 'Strict Preset Security Policy' } + $StrictRule) }
+                if ($StandardRule) { [PSCustomObject](@{ Identity = 'Standard Preset Security Policy' } + $StandardRule) }
+            )
+            $ctx = Initialize-SecurityConfig
+            $settings = $ctx.Settings
+            . "$PSScriptRoot/../../src/M365-Assess/Security/DefenderPresetZapChecks.ps1"
+            @{
+                Any    = $settings | Where-Object Setting -EQ 'Preset Security Policies Configured'
+                Strict = $settings | Where-Object Setting -EQ 'Strict Preset Covers Priority Users'
+            }
+        }
+    }
+
+    It 'fails both when the rules were kept but turned off' {
+        $result = Get-PresetResult -StrictRule @{ State = 'Disabled'; SentTo = @('admin@contoso.com') } -StandardRule @{ State = 'Disabled' }
+        $result.Any.Status | Should -Be 'Fail'
+        $result.Any.CurrentValue | Should -Be 'Strict off; Standard off'
+        $result.Strict.Status | Should -Be 'Fail'
+    }
+
+    It 'passes only the first one when Standard is on and Strict is off' {
+        $result = Get-PresetResult -StrictRule @{ State = 'Disabled'; SentTo = @('admin@contoso.com') } -StandardRule @{ State = 'Enabled'; RecipientDomainIs = @('contoso.com', 'fabrikam.com') }
+        $result.Any.Status | Should -Be 'Pass'
+        $result.Any.CurrentValue | Should -Be 'Strict off; Standard on for 2 domain(s)'
+        $result.Strict.Status | Should -Be 'Fail'
+        $result.Strict.CurrentValue | Should -Be 'Strict off'
+    }
+
+    It 'reads an enabled rule without conditions as everyone' {
+        $result = Get-PresetResult -StrictRule @{ State = 'Enabled'; SentTo = $null; ExceptIfSentTo = @('shared@contoso.com') }
+        $result.Strict.Status | Should -Be 'Pass'
+        $result.Strict.CurrentValue | Should -Be 'Strict on for all recipients, except 1 user(s)'
+        $result.Any.CurrentValue | Should -Match 'Standard not set up$'
+    }
+
+    It 'records who an enabled rule covers' {
+        $result = Get-PresetResult -StrictRule @{ State = 'Enabled'; SentTo = @('a@contoso.com', 'b@contoso.com'); SentToMemberOf = @('vip@contoso.com') }
+        $result.Strict.CurrentValue | Should -Be 'Strict on for 2 user(s), 1 group(s)'
+    }
+
+    AfterAll {
+        foreach ($name in 'Update-CheckProgress', 'Get-TeamsProtectionPolicy') { Remove-Item "Function:\$name" -ErrorAction SilentlyContinue }
     }
 }
 

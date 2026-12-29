@@ -35,6 +35,11 @@ function Expand-RoleMemberUsers {
     }
     foreach ($member in @($Members)) {
         if ($null -eq $member) { continue }
+        # A partner group from the role assignments can't be read in this tenant (#1405).
+        if ($member['partnerGroup']) {
+            if ($allowExternal) { $ExternalGroup.Add($member) }
+            continue
+        }
         if ($member['@odata.type'] -eq '#microsoft.graph.group') {
             $uri = "/v1.0/groups/$($member['id'])/transitiveMembers/microsoft.graph.user?`$select=$Select"
             $response = $null

@@ -32,6 +32,7 @@ param(
     [string]$OutputPath
 )
 . (Join-Path -Path $PSScriptRoot -ChildPath '../Common/Invoke-SafeGraphRequest.ps1')
+. (Join-Path -Path $PSScriptRoot -ChildPath '../Common/EnrolledPlatform.ps1')
 
 
 $ErrorActionPreference = 'Stop'
@@ -104,8 +105,9 @@ try {
         RecommendedValue = 'windows10VpnConfiguration with alwaysOn: true and enableSplitTunneling: false assigned to at least one group'
         Status           = $status
         CheckId          = 'INTUNE-REMOTEVPN-001'
-        Remediation      = 'Intune admin center > Devices > Configuration > Create profile > Windows 10 and later > VPN > set Always-on VPN to enable and split tunneling to disable. Assign the profile to device or user groups.'
+        Remediation      = 'Intune admin center > Devices > Manage devices > Configuration > Create profile > Windows 10 and later > VPN > set Always-on VPN to enable and split tunneling to disable. Assign the profile to device or user groups.'
     }
+    $settingParams = Resolve-MissingPolicyResult -Setting $settingParams -Platform Windows
     Add-Setting @settingParams
 }
 catch {

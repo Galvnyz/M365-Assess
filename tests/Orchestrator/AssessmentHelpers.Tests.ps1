@@ -501,7 +501,7 @@ Describe 'Get-ComprehensiveOption' {
     BeforeAll { . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1" }
 
     It 'turns on every section, the full SharePoint review and every output' {
-        $plan = Get-ComprehensiveOption -BoundParameters @{} -SitePolicyAvailable
+        $plan = Get-ComprehensiveOption -BoundParameters @{} -SitePolicyAvailable -ActiveDirectoryAvailable
         $plan.Settings.Section.Count | Should -Be 15
         $plan.Settings.Section | Should -Contain 'Compromise'
         foreach ($name in 'SharePointReview', 'SharePointInspectAll', 'SharePointResolveAccess', 'SharePointIncludeFiles',
@@ -516,7 +516,7 @@ Describe 'Get-ComprehensiveOption' {
         $path = "$PSScriptRoot/../../src/M365-Assess/Invoke-M365Assessment.ps1"
         . $path
         $parameters = (Get-Command -Name Invoke-M365Assessment).Parameters
-        $plan = Get-ComprehensiveOption -BoundParameters @{}
+        $plan = Get-ComprehensiveOption -BoundParameters @{} -ActiveDirectoryAvailable
         foreach ($name in 'Section', 'OscalFramework') {
             $valid = ($parameters[$name].Attributes | Where-Object { $_ -is [ValidateSet] }).ValidValues
             @($valid | Where-Object { $_ -ne 'All' -and $_ -notin $plan.Settings[$name] }) | Should -BeNullOrEmpty -Because $name
@@ -547,8 +547,21 @@ Describe 'Get-ComprehensiveOption' {
     ) {
         $plan = Get-ComprehensiveOption @Options
         @($plan.Settings.Keys -like 'SharePoint*').Count | Should -Be 0
-        $plan.LeftOut | Should -Match 'SharePoint review'
+        ($plan.LeftOut -join '; ') | Should -Match 'SharePoint review'
         $plan.Settings.AutoBaseline | Should -BeTrue
+    }
+
+    It 'leaves out Active Directory and says why when the module is missing (#1472)' {
+        $plan = Get-ComprehensiveOption -BoundParameters @{}
+        $plan.Settings.Section | Should -Not -Contain 'ActiveDirectory'
+        $plan.Settings.Section.Count | Should -Be 14
+        $plan.LeftOut | Where-Object { $_ -match '^Active Directory section \(needs the ActiveDirectory' } | Should -Not -BeNullOrEmpty
+    }
+
+    It 'keeps Active Directory when the caller asks for it, with or without the module (#1472)' {
+        $plan = Get-ComprehensiveOption -BoundParameters @{ Section = 'ActiveDirectory' } -Section 'ActiveDirectory'
+        $plan.Settings.Keys | Should -Not -Contain 'Section'
+        ($plan.LeftOut -join '; ') | Should -Not -Match 'Active Directory section'
     }
 
     It 'drops file and policy reads when the site scan is turned off' {

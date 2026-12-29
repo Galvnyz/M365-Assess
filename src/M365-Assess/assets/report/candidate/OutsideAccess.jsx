@@ -8,14 +8,16 @@ const ReportOutside = (() => {
   const lower = v => ReportAssessment.text(v).trim().toLowerCase();
   const split = v => ReportAssessment.text(v).split(/[;,]/).map(s => s.trim()).filter(Boolean);
   const plural = (n, word) => n.toLocaleString() + ' ' + word + (n === 1 ? '' : 's');
-  // Unrelated people share these domains, so each one is grouped and named as personal mail.
-  const consumer = /^(gmail|googlemail|outlook|hotmail|live|msn|yahoo|ymail|icloud|me|mac|aol|proton|protonmail|gmx)\.(com|me|net|de|[a-z]{2,3}(\.[a-z]{2})?)$/;
+  // Unrelated people share these domains, so each one is grouped and named as personal mail. The build adds
+  // the list from controls/consumer-mail-domains.json, which the forwarding checks use too (#1412).
+  const services = new Set(consumerMail.domains), family = new RegExp('^(' + consumerMail.families.join('|') + ')\\.[a-z]{2,3}(\\.[a-z]{2})?$');
+  const consumer = d => services.has(d) || family.test(d);
   // Entra's name for a tenant that nobody named.
   const unnamed = /^default directory$/i;
   // The owner tenant of every app that someone registered with a personal Microsoft account. Its apps have nothing else in common.
   const personalApps = '9188040d-6c67-4c5b-b112-36a304b66dad';
   // The first level names what the party holds today. A way to get there has its own label, see build.
-  const levels = ['Administers the tenant', 'Reaches mail or files', 'Limited access', 'Contact only'];
+  const levels = ['Administers the tenant', 'Reaches mail, chats or files', 'Limited access', 'Contact only'];
   const removal = {
     'Guest account': 'Delete the guest account, or block sign-in first if you are not sure.',
     'Account': 'Confirm who uses this account, then disable it and remove its roles.',
@@ -175,7 +177,7 @@ const ReportOutside = (() => {
       // A publisher often lists many domains. The one that carries its name says most, and vendor.com says more than vendor.de.
       const own = d => carries(d, [label, ...home].filter(Boolean));
       const main = domains.sort((a, b) => uses(b) - uses(a) || prefix(a) - prefix(b) || home.has(b) - home.has(a) || own(b) - own(a) || country(a) - country(b) || a.length - b.length || (a < b ? -1 : 1))[0];
-      const personal = !!main && consumer.test(main);
+      const personal = !!main && consumer(main);
       return {keys, personal, domains, paths:party.paths, name:personal ? 'Personal mail accounts (' + main + ')' : main ? main + (label ? ' (' + label + ')' : '') : label || 'Tenant ' + keys[0]};
     });
     // A former provider often leaves ordinary accounts behind that carry its name. A name match is
@@ -318,7 +320,7 @@ function OutsideAccess({model, route, navigate, openFinding, set, overrides, upd
   const facets = useMemo(() => columns.filter(c => ['$level', '$mark'].includes(c.key)), [columns]);
   const signals = useMemo(() => [
     ['admin', 'Administers or could take over', r => r.$level === 0, 'critical'],
-    ['data', 'Reaches mail or files', r => r.$level === 1, 'high'],
+    ['data', 'Reaches mail, chats or files', r => r.$level === 1, 'high'],
     ['quiet', 'Not used in 90 days', r => r.$quiet, 'medium'],
     ['former', 'Marked Former', r => markOf(r).mark === 'Former', 'medium'],
     ['open', 'Not reviewed', r => !markOf(r).mark],

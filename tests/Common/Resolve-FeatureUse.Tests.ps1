@@ -115,8 +115,7 @@ BeforeDiscovery {
         @{ Feature = 'defender-cloud-apps'; Because = 'Secure Score shows that it is off'; Expected = 'Not in use'
             Checks = @(& $row 'DEFENDER-CLOUDAPPS-001' 'Review'); Files = @{ '17-Improvement-Actions.csv' = @(@{ ActionName = 'mcas_mda_enabled'; ImplementationStatus = 'Defender for Cloud Apps is: false' }) } }
         @{ Feature = 'defender-priority-accounts'; Because = 'the Strict preset is off and tags are unknown'; Expected = 'Not verified'; Checks = @(& $row 'DEFENDER-PRIORITY-002' 'Fail') }
-        @{ Feature = 'defender-priority-accounts'; Because = 'the Strict preset has recipients'; Expected = 'In use'; Checks = @(& $row 'DEFENDER-PRIORITY-002' 'Pass') }
-        @{ Feature = 'defender-priority-accounts'; Because = 'the Strict preset has no recipients'; Expected = 'Partly set up'; Checks = @(& $row 'DEFENDER-PRIORITY-002' 'Warning') }
+        @{ Feature = 'defender-priority-accounts'; Because = 'the Strict preset is on'; Expected = 'In use'; Checks = @(& $row 'DEFENDER-PRIORITY-002' 'Pass') }
 
         # Purview
         @{ Feature = 'dlp-policies'; Because = 'a policy is enforced'; Expected = 'In use'; Text = 'DLP policies: 1 of 2 enforcing, 1 in simulation.'; Checks = @(& $row 'COMPLIANCE-DLP-001' 'Pass' '1 of 2 enforcing, 1 in simulation') }

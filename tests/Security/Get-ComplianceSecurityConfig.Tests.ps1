@@ -306,3 +306,48 @@ Describe 'Get-ComplianceSecurityConfig - Copilot DLP (#1140)' {
         Remove-Item Function:\Update-CheckProgress -ErrorAction SilentlyContinue
     }
 }
+
+Describe 'Get-ComplianceSecurityConfig - the same setting names in every case (#1475)' {
+    BeforeAll {
+        function global:Update-CheckProgress { param($CheckId, $Setting, $Status) }
+        . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
+        $collector = "$PSScriptRoot/../../src/M365-Assess/Security/Get-ComplianceSecurityConfig.ps1"
+        $commands = 'Get-DlpCompliancePolicy', 'Get-LabelPolicy', 'Get-ProtectionAlert', 'Get-AutoSensitivityLabelPolicy', 'Get-SupervisoryReviewPolicyV2'
+        # Setting name per check, with the commands working, failing or missing.
+        function Get-SettingName {
+            param([ValidateSet('Working', 'Failing', 'Missing')][string]$Case)
+            foreach ($command in $commands) {
+                if ($Case -eq 'Missing') { Remove-Item -Path "Function:\$command" -ErrorAction SilentlyContinue; continue }
+                $body = if ($Case -eq 'Failing') { { throw 'Access denied' } } else { { } }
+                Set-Item -Path "Function:\global:$command" -Value $body
+            }
+            $names = @{}
+            foreach ($row in @(& $collector -AuditConfigEvidence @{ Error = 'Offline' } 3> $null)) { $names[($row.CheckId -split '\.')[0]] = $row.Setting }
+            $names
+        }
+        $script:working = Get-SettingName -Case Working
+        $script:failing = Get-SettingName -Case Failing
+        $script:missing = Get-SettingName -Case Missing
+    }
+
+    It 'names <_> the same when it is collected, fails or is missing' -ForEach @(
+        'COMPLIANCE-AUDIT-001', 'COMPLIANCE-DLP-001', 'COMPLIANCE-DLP-002', 'COMPLIANCE-DLP-003', 'COPILOT-DLP-001'
+        'COMPLIANCE-LABELS-001', 'COMPLIANCE-LABELS-002', 'COMPLIANCE-ALERTPOLICY-001', 'COMPLIANCE-COMMS-001'
+    ) {
+        $script:working[$_] | Should -Not -BeNullOrEmpty
+        $script:failing[$_] | Should -BeExactly $script:working[$_]
+        $script:missing[$_] | Should -BeExactly $script:working[$_]
+    }
+
+    It 'has every check of the fallback list in the test above' {
+        $text = Get-Content -LiteralPath $collector -Raw
+        $fallback = [regex]::Match($text, '(?s)\$expectedChecks = \[ordered\]@\{(.+?)\n\}').Groups[1].Value
+        $ids = [regex]::Matches($fallback, "'([A-Z]+-[A-Z]+-\d{3})' = '([^']+)'")
+        $ids.Count | Should -Be 9
+        foreach ($entry in $ids) { $entry.Groups[2].Value | Should -BeExactly $script:working[$entry.Groups[1].Value] }
+    }
+
+    AfterAll {
+        foreach ($name in @($commands) + 'Update-CheckProgress') { Remove-Item -Path "Function:\$name" -ErrorAction SilentlyContinue }
+    }
+}

@@ -498,3 +498,62 @@ Describe 'SOC 2 authoritative audit and alert evidence' {
         ($rows | Where-Object ControlId -eq 'S-08').CurrentValue | Should -Match '^1 of 3'
     }
 }
+
+Describe 'Get-SOC2SecurityControls - Global Administrators this tenant cannot see (#1405)' {
+    BeforeAll {
+        function Invoke-MgGraphRequest { param($Method, $Uri, $ErrorAction) }
+        function Get-MgContext { }
+        . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
+        Mock Get-MgContext { [PSCustomObject]@{ TenantId = '00000000-0000-0000-0000-000000000001'; Account = 'admin@contoso.com' } }
+        Mock Invoke-MgGraphRequest {
+            switch -Regex ($Uri) {
+                '/directoryRoles$' { return @{ value = @(@{ id = 'role-ga'; displayName = 'Global Administrator' }) } }
+                'directoryRoles/.+/members' {
+                    return @{ value = @(
+                            @{ id = 'u1'; '@odata.type' = '#microsoft.graph.user' }
+                            @{ id = 'g1'; displayName = 'Admins'; '@odata.type' = '#microsoft.graph.group' }
+                        ) }
+                }
+                '/groups/g1/transitiveMembers' { return @{ value = @(@{ id = 'u2' }) } }
+                'roleAssignments' {
+                    if ($script:assignmentError) { throw $script:assignmentError }
+                    return @{ value = @($script:assignments) }
+                }
+                'userRegistrationDetails' { return @{ id = ($Uri -split '/')[-1]; methodsRegistered = @('fido2SecurityKey') } }
+                default { return @{ value = @() } }
+            }
+        }
+        function Get-AdminControl {
+            $results = . "$PSScriptRoot/../../src/M365-Assess/SOC2/Get-SOC2SecurityControls.ps1"
+            @{ S04 = $results | Where-Object ControlId -EQ 'S-04'; S05 = $results | Where-Object ControlId -EQ 'S-05' }
+        }
+    }
+
+    BeforeEach { $script:assignments = @(); $script:assignmentError = $null }
+
+    It 'counts the people who hold the role through a group' {
+        $controls = Get-AdminControl
+        $controls.S04.Status | Should -Be 'Pass'
+        $controls.S04.CurrentValue | Should -Be '2 of 2 Global Admins use phishing-resistant MFA'
+        $controls.S05.Status | Should -Be 'Pass'
+        $controls.S05.CurrentValue | Should -Be '2 Global Administrators'
+    }
+
+    It 'asks for a review when a partner group holds the role' {
+        $script:assignments = @(@{ roleDefinitionId = '62e90394-69f5-4237-9190-012177145e10'; principalId = 'partner'; principalOrganizationId = 'other-tenant' })
+        $controls = Get-AdminControl
+        foreach ($control in $controls.S04, $controls.S05) {
+            $control.Status | Should -Be 'Review'
+            $control.CurrentValue | Should -Match 'not checked: 1 partner group'
+        }
+    }
+
+    It 'asks for a review when partner groups cannot be read' {
+        $script:assignmentError = '403 (Forbidden)'
+        $controls = Get-AdminControl
+        foreach ($control in $controls.S04, $controls.S05) {
+            $control.Status | Should -Be 'Review'
+            $control.CurrentValue | Should -Match 'partner groups could not be read'
+        }
+    }
+}

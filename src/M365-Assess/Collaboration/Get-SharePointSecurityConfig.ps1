@@ -276,7 +276,7 @@ try {
         RecommendedValue = 'Organization-dependent'
         Status           = if ($loopEnabled) { 'Review' } else { 'Pass' }
         CheckId          = 'SPO-LOOP-001'
-        Remediation      = 'Review Loop components usage policy. Disable via SharePoint admin center > Settings if not required by organizational policy.'
+        Remediation      = 'Decide whether your organization uses Loop. To turn it off: Microsoft 365 Apps admin center > Customization > Policy Management > Create and view Loop files in Microsoft apps that support Loop > Disabled.'
     }
     Add-Setting @settingParams
 }
@@ -317,7 +317,7 @@ try {
         RecommendedValue = 'Disabled or existing external users only'
         Status           = $loopSharingStatus
         CheckId          = 'SPO-LOOP-002'
-        Remediation      = 'SharePoint admin center > Settings > restrict Loop sharing to internal users or existing guests only.'
+        Remediation      = 'Run: Set-SPOTenant -OneDriveLoopSharingCapability ExistingExternalUserSharingOnly. The SharePoint admin center has no switch for this setting.'
     }
     Add-Setting @settingParams
 }
@@ -345,7 +345,7 @@ try {
             RecommendedValue = 'Configured'
             Status           = 'Pass'
             CheckId          = 'SPO-SESSION-001'
-            Remediation      = 'Run: Set-SPOBrowserIdleSignOut -Enabled $true -SignOutAfter ''01:00:00''. M365 admin center > Settings > Org settings > Idle session timeout.'
+            Remediation      = 'Run: Set-SPOBrowserIdleSignOut -Enabled $true -SignOutAfter ''01:00:00''. Microsoft 365 admin center > Settings > Org settings > Security & privacy > Idle session timeout.'
         }
         Add-Setting @settingParams
     }
@@ -357,7 +357,7 @@ try {
             RecommendedValue = 'Configured'
             Status           = 'Warning'
             CheckId          = 'SPO-SESSION-001'
-            Remediation      = 'Run: Set-SPOBrowserIdleSignOut -Enabled $true -SignOutAfter ''01:00:00''. M365 admin center > Settings > Org settings > Idle session timeout.'
+            Remediation      = 'Run: Set-SPOBrowserIdleSignOut -Enabled $true -SignOutAfter ''01:00:00''. Microsoft 365 admin center > Settings > Org settings > Security & privacy > Idle session timeout.'
         }
         Add-Setting @settingParams
     }
@@ -373,7 +373,7 @@ catch {
         RecommendedValue = 'Configured'
         Status           = 'Warning'
         CheckId          = 'SPO-SESSION-001'
-        Remediation      = 'Verify in SharePoint Admin Center. Run: Set-SPOBrowserIdleSignOut -Enabled $true -SignOutAfter ''01:00:00''. M365 admin center > Settings > Org settings > Idle session timeout.'
+        Remediation      = 'Verify in SharePoint Admin Center. Run: Set-SPOBrowserIdleSignOut -Enabled $true -SignOutAfter ''01:00:00''. Microsoft 365 admin center > Settings > Org settings > Security & privacy > Idle session timeout.'
     }
     Add-Setting @settingParams
 }
@@ -661,7 +661,7 @@ try {
             RecommendedValue = 'True'
             Status           = if ($blockInfected) { 'Pass' } else { 'Fail' }
             CheckId          = 'SPO-MALWARE-002'
-            Remediation      = 'Run: Set-SPOTenant -DisallowInfectedFileDownload $true. SharePoint admin center > Policies > Malware protection.'
+            Remediation      = 'Run: Set-SPOTenant -DisallowInfectedFileDownload $true. The SharePoint admin center has no switch for this setting.'
         }
         Add-Setting @settingParams
     }
@@ -720,7 +720,7 @@ try {
         RecommendedValue = 'DenyAddAndCustomizePages = Enabled'
         Status           = 'Review'
         CheckId          = 'SPO-SCRIPT-001'
-        Remediation      = 'Run: Set-SPOSite -Identity <PersonalSiteUrl> -DenyAddAndCustomizePages 1. SharePoint admin center > Settings > Custom Script > prevent users from running custom script on personal sites.'
+        Remediation      = 'Run: Set-SPOSite -Identity <PersonalSiteUrl> -DenyAddAndCustomizePages 1. The SharePoint admin center does not list OneDrive sites, so use PowerShell.'
     }
     Add-Setting @settingParams
 }
@@ -742,7 +742,7 @@ try {
         RecommendedValue = 'DenyAddAndCustomizePages = Enabled'
         Status           = 'Review'
         CheckId          = 'SPO-SCRIPT-002'
-        Remediation      = 'Run: Set-SPOTenant -DenyAddAndCustomizePagesForSitesCreatedByUser 1. SharePoint admin center > Settings > Custom Script > prevent users from running custom script on self-service created sites.'
+        Remediation      = 'Run: Set-SPOTenant -DenyAddAndCustomizePagesForSitesCreatedByUser 1. For one site: SharePoint admin center > Sites > Active sites > select the site > Settings > Custom scripts > Blocked.'
     }
     Add-Setting @settingParams
 }
@@ -765,7 +765,7 @@ foreach ($siteCheck in @(
         RecommendedValue = $siteCheck.Expected; Status = 'Review'; CheckId = $siteCheck.Id
         EvidenceSource = 'SharePoint admin center / Active sites (manual verification required)'
         Limitations = 'Microsoft Graph site resources do not expose site-level sharing configuration. Site names do not establish data sensitivity.'
-        Remediation = 'SharePoint admin center > Active sites > review site sharing settings and identify sensitive sites using their actual contents and classification.'
+        Remediation = 'SharePoint admin center > Sites > Active sites > review site sharing settings and identify sensitive sites using their actual contents and classification.'
     }
     Add-Setting @settingParams
 }
@@ -777,7 +777,7 @@ try {
     $settingParams = @{
         Category         = 'Access Control'
         Setting          = 'Site Collection Administrator Visibility'
-        CurrentValue     = 'Site administrators require manual verification in SharePoint admin center > Active sites > Membership.'
+        CurrentValue     = 'Site administrators require manual verification in SharePoint admin center > Sites > Active sites > Membership.'
         RecommendedValue = 'Review per-site administrators periodically'
         Status           = 'Info'
         CheckId          = 'SPO-SITE-003'
@@ -894,7 +894,7 @@ $settingParams = @{
     EvidenceSource     = 'Microsoft Graph /v1.0/identity/conditionalAccess/policies'
     PermissionRequired = 'Policy.Read.All'
     Limitations        = $caLimits
-    Remediation        = 'In Entra > Conditional Access > Policies, check target resources, assignments and exclusions. Use What If for representative users before changing scope.'
+    Remediation        = 'In Entra admin center > Entra ID > Conditional Access > Policies, check target resources, assignments and exclusions. Use What If for representative users before changing scope.'
 }
 Add-Setting @settingParams
 
@@ -960,7 +960,7 @@ try {
             RecommendedValue = '100 or more major versions retained'
             Status           = 'Info'
             CheckId          = 'SPO-VERSIONING-001'
-            Remediation      = 'Review version history settings per library in SharePoint admin center > Active sites > select site > Pages/Documents library settings.'
+            Remediation      = 'Review version history settings per library in SharePoint admin center > Sites > Active sites > select site > Pages/Documents library settings.'
         }
     }
     Add-Setting @settingParams
