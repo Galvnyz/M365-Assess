@@ -13,6 +13,7 @@
       Sheet 7 - Evidence Details (D1 #785; one row per finding with structured evidence)
       Device Baselines and Baseline Detail (only when the CIS device benchmarks
       were scored; one row per benchmark profile, and one per recommendation)
+      Value Opportunity (only when that section ran; one row per licensed feature)
     Framework columns are auto-discovered from JSON definitions in controls/frameworks/.
     SCF impact and verification data require CheckID v2.0.0 registry entries.
     Requires the ImportExcel module. If not available, logs a warning and returns.
@@ -300,9 +301,30 @@ function Export-BaselineSheet {
     $scores | ConvertTo-SafeCellObject -FormulaLeadOnly | Export-Excel @sheetParams -WorksheetName 'Device Baselines'
     $baselineRows | ConvertTo-SafeCellObject -FormulaLeadOnly | Export-Excel @sheetParams -WorksheetName 'Baseline Detail'
 }
+function Export-ValueOpportunitySheet {
+    <# .SYNOPSIS
+        Writes the licensed features and whether they are in use, as on the report page (#1400).
+    #>
+    param([string]$Path)
+    $read = {
+        param($FileName)
+        $entry = $summary | Where-Object { $_.FileName -eq $FileName } | Select-Object -First 1
+        $csvPath = Join-Path -Path $AssessmentFolder -ChildPath $FileName
+        # A collector that returned nothing can leave the file of an earlier run behind.
+        if (($entry -and [int]$entry.Items -le 0) -or -not (Test-Path -LiteralPath $csvPath -PathType Leaf)) { return }
+        Import-Csv -LiteralPath $csvPath
+    }
+    . (Join-Path -Path $projectRoot -ChildPath 'ValueOpportunity/Measure-ValueOpportunity.ps1')
+    $value = Measure-ValueOpportunity -LicenseUtilization @(& $read '40-License-Utilization.csv') -FeatureAdoption @(& $read '41-Feature-Adoption.csv') `
+        -FeatureReadiness @(& $read '42-Feature-Readiness.csv') -FeatureMap (Get-Content -LiteralPath (Join-Path -Path $controlsPath -ChildPath 'sku-feature-map.json') -Raw | ConvertFrom-Json)
+    if (-not $value -or -not $value.features.Count) { return }
+    $sheetParams = @{ Path = $Path; WorksheetName = 'Value Opportunity'; ClearSheet = $true; AutoSize = $true; AutoFilter = $true; FreezeTopRow = $true; BoldTopRow = $true }
+    ConvertTo-ValueOpportunityRow -Value $value | ConvertTo-SafeCellObject -FormulaLeadOnly | Export-Excel @sheetParams
+}
 if ($findings.Count -eq 0) {
     $outputFile = Join-Path -Path $AssessmentFolder -ChildPath "_Compliance-Matrix_$TenantName.xlsx"
     $summary | Select-Object Section, Collector, Status, Items, Error | ConvertTo-SafeCellObject -FormulaLeadOnly | Export-Excel -Path $outputFile -WorksheetName 'Collection Status' -ClearSheet -AutoSize -FreezeTopRow
+    Export-ValueOpportunitySheet -Path $outputFile
     Export-IndicatorSheet -Path $outputFile
     Export-AssessorDecisionSheet -Path $outputFile
     if ($indicatorRows.Count -gt 0) {
@@ -798,6 +820,7 @@ if ($evidenceRows -and @($evidenceRows).Count -gt 0) {
 # Preserve missing/failed collector visibility alongside scored observations.
 $summary | Select-Object Section, Collector, Status, Items, Error | ConvertTo-SafeCellObject -FormulaLeadOnly | Export-Excel -Path $outputFile -WorksheetName 'Collection Status' -AutoSize -FreezeTopRow
 Export-BaselineSheet -Path $outputFile
+Export-ValueOpportunitySheet -Path $outputFile
 Export-IndicatorSheet -Path $outputFile
 Export-AssessorDecisionSheet -Path $outputFile
 

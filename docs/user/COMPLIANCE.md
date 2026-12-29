@@ -143,7 +143,7 @@ In addition to the HTML report, the assessment exports an Excel workbook (`_Comp
 5. **Evidence Details** - Source, method and limitations behind each result
 6. **Collection Status** - Which collectors ran, with item counts and errors
 
-Further sheets appear when they apply: **Verification**, **Drift** (with a baseline comparison), **Assessor Decisions** (with `-AssessmentDecisionsPath`) and **Compromise Indicators** (with `-Section Compromise`).
+Further sheets appear when they apply: **Verification**, **Value Opportunity** (with that section, one row per licensed feature), **Drift** (with a baseline comparison), **Assessor Decisions** (with `-AssessmentDecisionsPath`) and **Compromise Indicators** (with `-Section Compromise`).
 
 The XLSX export requires the [ImportExcel](https://github.com/dfinke/ImportExcel) module:
 

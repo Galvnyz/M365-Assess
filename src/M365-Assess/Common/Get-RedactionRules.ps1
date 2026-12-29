@@ -459,9 +459,10 @@ function ConvertTo-RedactedReportHtml {
         $candidate = $data.ContainsKey('reportExtras') -or $Html -match '<html[^>]*\bdata-report-candidate\b'
         if ($candidate) {
             # Report data 1.1 adds the collection cutoff inside the same private metadata block,
-            # 1.2 adds valueOpportunity, which holds no account or policy names, and 1.3
-            # adds secureScoreItems, which are Microsoft's titles, points and device counts.
-            if ($data['schemaVersion'].GetValue[string]() -notin '1.0','1.1','1.2','1.3' -or
+            # 1.2 adds valueOpportunity, which holds no account or policy names, 1.3 adds
+            # secureScoreItems, which are Microsoft's titles, points and device counts, and
+            # 1.4 adds setupStep and Microsoft's answer (microsoft) to a finding.
+            if ($data['schemaVersion'].GetValue[string]() -notin '1.0','1.1','1.2','1.3','1.4' -or
                 $data['reportExtras']['schemaVersion'].GetValue[string]() -ne '1.0') {
                 return $null
             }

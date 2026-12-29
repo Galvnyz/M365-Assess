@@ -83,3 +83,38 @@ function Measure-ValueOpportunity {
         notLicensed  = $notLicensed.ToArray()
     }
 }
+
+function ConvertTo-ValueOpportunityRow {
+    <#
+    .SYNOPSIS
+        Turns the result of Measure-ValueOpportunity into rows for the Excel workbook (#1400).
+    .DESCRIPTION
+        One row per licensed feature, with the words and the order of the report page.
+    .PARAMETER Value
+        The result of Measure-ValueOpportunity.
+    .EXAMPLE
+        ConvertTo-ValueOpportunityRow -Value $value | Export-Excel -Path $path -WorksheetName 'Value Opportunity'
+    #>
+    [CmdletBinding()]
+    [OutputType([PSCustomObject])]
+    param([Parameter(Mandatory)][System.Collections.IDictionary]$Value)
+
+    $efforts = @{ 'Quick Win' = 'Low'; 'Medium' = 'Medium'; 'Strategic' = 'Larger project' }
+    # Not Sort-Object: the page shows the areas in the order in which the features list them.
+    foreach ($category in @($Value.features.category | Select-Object -Unique)) {
+        foreach ($feature in @($Value.features | Where-Object { $_.category -eq $category })) {
+            [PSCustomObject][ordered]@{
+                'Area'           = $category
+                'Feature'        = $feature.name
+                'Result'         = $feature.result
+                'What was found' = $feature.evidence
+                'Included in'    = if ($Value.licensesRead) { $feature.products -join '; ' } else { 'The licenses could not be read' }
+                'Effort'         = $efforts["$($feature.effort)"]
+                'Set up first'   = $feature.needsFirst -join '; '
+                'Checks'         = $feature.checks -join ', '
+                'Source file'    = $feature.source
+                'Microsoft Learn' = $feature.learnUrl
+            }
+        }
+    }
+}

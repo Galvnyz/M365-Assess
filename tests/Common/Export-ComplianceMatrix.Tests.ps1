@@ -201,3 +201,87 @@ Describe 'Workbook pass rates (#1414)' -Skip:(-not (Get-Module -ListAvailable Im
         @($label.'Pass Rate %' | Select-Object -Unique) | Should -Be $Rate
     }
 }
+
+Describe 'Value Opportunity sheet (#1400)' -Skip:(-not (Get-Module -ListAvailable ImportExcel)) {
+    BeforeAll {
+        Import-Module ImportExcel
+        $script:root = "$PSScriptRoot/../../src/M365-Assess"
+        . "$script:root/Common/Build-ReportData.ps1"
+        . "$script:root/ValueOpportunity/Measure-ValueOpportunity.ps1"
+        $script:files = [ordered]@{
+            '40-License-Utilization.csv' = @(
+                [PSCustomObject]@{ FeatureId = 'identity-protection'; LicenseStatus = 'Licensed'; Products = 'Microsoft 365 E5; Microsoft Entra ID P2' }
+                [PSCustomObject]@{ FeatureId = 'dlp-policies'; LicenseStatus = 'Licensed'; Products = 'Microsoft 365 E5' }
+                [PSCustomObject]@{ FeatureId = 'customer-lockbox'; LicenseStatus = 'Not licensed'; Products = '' }
+            )
+            '41-Feature-Adoption.csv' = @(
+                [PSCustomObject]@{ FeatureId = 'identity-protection'; Result = 'Not in use'; Evidence = 'No policy.'; EvidenceChecks = 'CA-SIGNINRISK-001, CA-USERRISK-001'; EvidenceSource = '' }
+                [PSCustomObject]@{ FeatureId = 'dlp-policies'; Result = 'In use'; Evidence = '=1+1'; EvidenceChecks = 'COMPLIANCE-DLP-001'; EvidenceSource = '19-DLP-Policies.csv' }
+                [PSCustomObject]@{ FeatureId = 'customer-lockbox'; Result = 'Not licensed'; Evidence = ''; EvidenceChecks = ''; EvidenceSource = '' }
+            )
+            '42-Feature-Readiness.csv' = @(
+                [PSCustomObject]@{ FeatureId = 'identity-protection'; ReadinessState = 'Blocked'; Blockers = 'Requires Multi-Factor Authentication' }
+                [PSCustomObject]@{ FeatureId = 'dlp-policies'; ReadinessState = 'In use'; Blockers = '' }
+                [PSCustomObject]@{ FeatureId = 'customer-lockbox'; ReadinessState = 'Not licensed'; Blockers = 'Requires Office 365 E5' }
+            )
+        }
+
+        function New-ValueWorkbook {
+            param([string]$Name, [switch]$NoFiles, [int]$Items = 3, [switch]$NoFindings)
+            $folder = Join-Path -Path $TestDrive -ChildPath $Name
+            $null = New-Item -Path $folder -ItemType Directory
+            $summary = @([PSCustomObject]@{ Section = 'Identity'; Collector = 'Fixture'; FileName = 'fixture-config.csv'; Status = 'Complete'; Items = 1; Error = '' })
+            if (-not $NoFindings) {
+                [PSCustomObject]@{ CheckId = 'CA-MFA-ALL-001.1'; Setting = 'MFA'; Category = 'Fixture'; Status = 'Pass'; CurrentValue = 'x'; RecommendedValue = 'y'; Remediation = 'None' } |
+                    Export-Csv -Path (Join-Path $folder 'fixture-config.csv')
+            }
+            if (-not $NoFiles) {
+                foreach ($file in $script:files.Keys) {
+                    $script:files[$file] | Export-Csv -Path (Join-Path $folder $file)
+                    $summary += [PSCustomObject]@{ Section = 'ValueOpportunity'; Collector = $file; FileName = $file; Status = 'Complete'; Items = $Items; Error = '' }
+                }
+            }
+            $summary | Export-Csv -Path (Join-Path $folder '_Assessment-Summary.csv')
+            $null = & "$script:root/Common/Export-ComplianceMatrix.ps1" -AssessmentFolder $folder -TenantName fixture -WarningAction SilentlyContinue
+            Join-Path $folder '_Compliance-Matrix_fixture.xlsx'
+        }
+    }
+
+    It 'shows the same features and results as the report page' {
+        $rows = @(Import-Excel -Path (New-ValueWorkbook 'value') -WorksheetName 'Value Opportunity')
+        $json = Build-ReportDataJson -SectionData @{
+            'license-use' = $files['40-License-Utilization.csv']; 'feature-use' = $files['41-Feature-Adoption.csv']; 'feature-readiness' = $files['42-Feature-Readiness.csv']
+        }
+        $page = ($json.Substring('window.REPORT_DATA = '.Length).TrimEnd(';') | ConvertFrom-Json).valueOpportunity.features
+        $rows.Count | Should -Be $page.Count
+        foreach ($row in $rows) {
+            $feature = $page | Where-Object name -eq $row.Feature
+            $row.Result | Should -Be $feature.result
+            $row.Area | Should -Be $feature.category
+            $row.'Included in' | Should -Be ($feature.products -join '; ')
+            "$($row.Checks)" | Should -Be ($feature.checks -join ', ')
+            "$($row.'Set up first')" | Should -Be ($feature.needsFirst -join '; ')
+            $row.'What was found'.TrimStart("'") | Should -Be $feature.evidence
+        }
+        # Text that looks like a formula stays text.
+        ($rows | Where-Object Result -eq 'In use').'What was found' | Should -BeExactly "'=1+1"
+    }
+
+    It 'is there when the run has no check results' {
+        @(Import-Excel -Path (New-ValueWorkbook 'only-value' -NoFindings) -WorksheetName 'Value Opportunity').Count | Should -Be 2
+    }
+
+    It 'is left out when the section <Case>' -ForEach @(
+        @{ Case = 'did not run'; Name = 'none'; Options = @{ NoFiles = $true } }
+        @{ Case = 'returned nothing this time'; Name = 'stale'; Options = @{ Items = 0 } }
+    ) {
+        (Get-ExcelSheetInfo -Path (New-ValueWorkbook $Name @Options)).Name | Should -Not -Contain 'Value Opportunity'
+    }
+
+    It 'says so when the licenses could not be read' {
+        $value = [ordered]@{ licensesRead = $false; features = @([ordered]@{ name = 'A'; category = 'B'; result = 'Not verified'; evidence = 'C'; products = @(); effort = 'Quick Win'; needsFirst = @(); checks = @(); source = ''; learnUrl = '' }); notLicensed = @() }
+        $row = ConvertTo-ValueOpportunityRow -Value $value
+        $row.'Included in' | Should -Be 'The licenses could not be read'
+        $row.Effort | Should -Be 'Low'
+    }
+}
