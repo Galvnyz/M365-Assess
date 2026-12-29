@@ -71,6 +71,15 @@ BeforeDiscovery {
         @{ Feature = 'device-management'; Because = 'devices have no policy'; Expected = 'Partly set up'; Files = @{ '13-Device-Summary.csv' = @(@{ Id = 1 }); '14-Compliance-Policies.csv' = @() } }
         @{ Feature = 'device-management'; Because = 'a policy has no device'; Expected = 'Partly set up'; Files = @{ '13-Device-Summary.csv' = @(); '14-Compliance-Policies.csv' = @(@{ Id = 1 }) } }
         @{ Feature = 'device-management'; Because = 'no device is enrolled'; Expected = 'Not in use'; Files = @{ '13-Device-Summary.csv' = @(); '14-Compliance-Policies.csv' = @() } }
+        @{ Feature = 'device-management'; Because = 'most devices are not compliant'; Expected = 'Partly set up'; Text = '3 devices are enrolled, but 2 of 3 are not compliant.'
+            Files = @{ '13-Device-Summary.csv' = @(@{ ComplianceState = 'noncompliant' }, @{ ComplianceState = 'noncompliant' }, @{ ComplianceState = 'compliant' }); '14-Compliance-Policies.csv' = @(@{ Id = 1 }) } }
+        @{ Feature = 'device-management'; Because = 'no device is compliant'; Expected = 'Partly set up'; Text = '2 devices are enrolled, but none of them is compliant.'
+            Files = @{ '13-Device-Summary.csv' = @(@{ ComplianceState = 'noncompliant' }, @{ ComplianceState = 'noncompliant' }); '14-Compliance-Policies.csv' = @(@{ Id = 1 }) } }
+        @{ Feature = 'device-management'; Because = 'half of the devices are compliant'; Expected = 'In use'; Text = '2 devices are enrolled and 1 compliance policy exists.'
+            Files = @{ '13-Device-Summary.csv' = @(@{ ComplianceState = 'noncompliant' }, @{ ComplianceState = 'compliant' }); '14-Compliance-Policies.csv' = @(@{ Id = 1 }) } }
+        @{ Feature = 'device-management'; Because = 'Defender sees more devices'; Expected = 'In use'; Text = '2 devices are enrolled and 1 compliance policy exists. Defender for Endpoint sees at least 40 devices, more than Intune manages.'
+            Files = @{ '13-Device-Summary.csv' = @(@{ Id = 1 }, @{ Id = 2 }); '14-Compliance-Policies.csv' = @(@{ Id = 1 })
+                '17-Improvement-Actions.csv' = @(@{ ActionName = 'scid_2010'; ImplementationStatus = '3/40 exposed device(s)' }, @{ ActionName = 'scid_96'; ImplementationStatus = '1/12 exposed device(s)' }) } }
         @{ Feature = 'device-management'; Because = 'devices were not collected'; Expected = 'Not verified'; Files = @{ '14-Compliance-Policies.csv' = @(@{ Id = 1 }) } }
 
         # Defender for Office 365

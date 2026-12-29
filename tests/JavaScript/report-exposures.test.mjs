@@ -7,7 +7,7 @@ import {candidate} from './parity/candidate.mjs';
 const src = 'src/M365-Assess/assets/report/candidate/';
 const load = name => transformFileSync(src + name + '.jsx').code;
 const {ReportModel, ReportExposures: exp} = new Function('reportViews', 'React', 'ptBaseId', 'ShellIcon',
-  ['const {useState, useMemo} = React; const consumerMail = ' + fs.readFileSync('src/M365-Assess/controls/consumer-mail-domains.json') + ';', load('Model'), load('Assessment'), load('Inventory'), load('InventoryAccounts'), load('OutsideAccess'), load('Permissions'), load('Reach'), load('Exposures'),
+  ['const {useState, useMemo} = React; const consumerMail = ' + fs.readFileSync('src/M365-Assess/controls/consumer-mail-domains.json') + ';', load('Model'), load('Assessment'), load('Inventory'), load('InventoryAccounts'), load('OutsideAccess'), load('Permissions'), load('Reach'), load('ExposureDevices'), load('Exposures'),
     'return {ReportModel, ReportExposures};'].join('\n'))({}, {useState() {}, useMemo() {}}, id => String(id || '').replace(/\.\d+$/, ''));
 
 // Source ids follow the collector's file number, as the report requires (s1, s2...).
@@ -187,6 +187,31 @@ test('X06 · forwards and compliance use the tenant domains and the device polic
   assert.match(list[1].sentence, /^2 of 3 managed devices are not compliant/);
   const required = exp.build(model([finding('CA-DEVICE-001','Pass')], [devices]));
   assert.deepEqual(required, []);
+});
+
+test('X06b · the compliance exposure names the settings that fail most (#1463)', () => {
+  const fleet = failing => table('13-Device-Summary.csv', ['DeviceName','ComplianceState'],
+    Array.from({length:10}, (_, i) => ['PC-' + i, i < failing ? 'noncompliant' : 'compliant']));
+  const settings = table('14b-Compliance-Settings.csv', ['Setting','Platform','NotCompliant'], [
+    ['BitLocker','Windows','2'], ['Is active','Windows','5'], ['Is active','iOS','3'], ['Secure Boot','Windows','0'],
+    ['Firewall','Windows','1'], ['Antivirus','Windows','4']]);
+  const score = devices => table('17-Improvement-Actions.csv', ['ActionName','ImplementationStatus'],
+    [['scid_2010','4/' + devices + ' exposed device(s)'], ['scid_96','1/7 exposed device(s)'], ['MFARegistrationV2','9/900 exposed device(s)']]);
+  const found = (...sources) => one(exp.build(model([finding('CA-DEVICE-001','Fail')], sources)), 'compliance');
+
+  const most = found(fleet(9), settings, score(25));
+  assert.equal(most.level, 'high', 'most devices fail');
+  assert.match(most.sentence, /^9 of 10 managed devices are not compliant, .* Most often they fail “Is active”\.$/);
+  assert.equal(most.chain[1].text, 'The settings that fail most are “Is active” (8 devices), “Antivirus” (4 devices) and “BitLocker” (2 devices).');
+  assert.ok(most.chain[1].sourceId, 'the fact opens the table it comes from');
+  assert.match(most.chain[3].text, /^Defender for Endpoint sees at least 25 devices, and Intune manages 10\./);
+  assert.match(most.fix, /^Start with “Is active”/);
+
+  assert.equal(found(fleet(6), settings).level, 'medium', 'six of ten is not most of the fleet');
+  assert.ok(!found(fleet(9), settings, score(10)).chain.some(step => /Defender/.test(step.text)), 'every device that Defender sees is managed');
+  const unread = found(fleet(9));
+  assert.doesNotMatch(unread.sentence, /fail “/);
+  assert.match(unread.note, /cause is not known/);
 });
 
 const activityHeaders = ['RecordType','Activity','OutsideParty','Account','Item','Delivered','NotDelivered','Opened','Downloaded','FirstSeen','LastSeen','State','Days'];

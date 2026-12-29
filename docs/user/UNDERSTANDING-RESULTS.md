@@ -61,6 +61,8 @@ Two reasons this happens:
 
 Other reasons a check has no verdict have their own statuses: a missing license is **NotLicensed**, a missing permission or an API error is **Not collected**, and a service the tenant doesn't use is **NotApplicable**.
 
+Many checks often wait on the same thing. **Findings** and **Assessment → Collection** group them, for example "8 checks wait on one step", with the command that does it and the role that can run it. The end of a run lists the same steps. Checks without a result are not part of the pass rate, so the groups change no number.
+
 **Doesn't count** toward your Pass% score.
 
 ### 🟡 Not collected

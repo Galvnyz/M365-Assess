@@ -153,6 +153,19 @@ Describe 'Build-ReportData' {
         }
     }
 
+    It "puts Microsoft's answer next to ours without changing the status (#1458)" {
+        $finding = [PSCustomObject]@{
+            CheckId = 'EXO-LOCKBOX-001.1'; Status = 'Pass'; RiskSeverity = 'Medium'; Section = 'Email'; Category = 'Lockbox'
+            Setting = 'Customer Lockbox Enabled'; CurrentValue = 'True'; RecommendedValue = 'True'; Remediation = ''; Frameworks = @{}
+        }
+        $item = [PSCustomObject]@{ ActionName = 'CustomerLockBoxEnabled'; Title = 'Lockbox'; CurrentScore = '0'; MaxScore = '1'; ImplementationStatus = 'Off'; UserImpact = 'Low'; ActionUrl = 'https://security.microsoft.com/x' }
+        $row = (ConvertFrom-ReportDataJson (Build-ReportDataJson -AllFindings @($finding) -SectionData @{ 'score-items' = @($item) })).findings[0]
+        $row.status | Should -Be 'Pass'
+        $row.microsoft.agreement | Should -Be 'differs'
+        $row.microsoft.maxPoints | Should -Be 1
+        (ConvertFrom-ReportDataJson (Build-ReportDataJson -AllFindings @($finding))).findings[0].PSObject.Properties.Name | Should -Not -Contain 'microsoft'
+    }
+
     Context 'headline frameworks (#963)' {
         It 'should emit an empty headlineFrameworks array by default' {
             # Pins the ConvertTo-Json null fixup: [string[]]@() serializes as null without it.

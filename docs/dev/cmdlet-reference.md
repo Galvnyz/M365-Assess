@@ -43,6 +43,7 @@
 
 - [Grant-M365AssessConsent](#grant-m365assessconsent) -- App registration provisioning
 - [Grant-M365AssessPowerPlatformAccess](#grant-m365assesspowerplatformaccess) -- Power Platform management app registration
+- [Grant-M365AssessFabricAccess](#grant-m365assessfabricaccess) -- Fabric read-only admin API access
 
 ### Value Opportunity
 
@@ -702,6 +703,29 @@ Grant-M365AssessConsent -TenantId 'contoso.onmicrosoft.com' `
 
 ```powershell
 Grant-M365AssessPowerPlatformAccess -ClientId '00000000-0000-0000-0000-000000000000' -InstallModule
+```
+
+---
+
+### Grant-M365AssessFabricAccess
+
+**Setup cmdlet (tenant-mutating).** Puts the assessment app in a security group and adds the group to the Fabric tenant setting **Service principals can access read-only admin APIs**, the one-time step the `PowerBI` section needs before Fabric answers the app. Changes no other setting and keeps the other groups on this one. Prompts once for everything it changes (ConfirmImpact High), and `-WhatIf` shows the plan. Commercial cloud, Windows only.
+
+**Requires:** `MicrosoftPowerBIMgmt` and `Microsoft.Graph.Authentication`. The account needs the Fabric Administrator role, and Groups Administrator or User Administrator for the group.
+
+| Parameter | Type | Required | Description |
+|---|---|---|---|
+| `TenantId` | string | Yes | Tenant ID or primary domain; both sign-ins have to be in this tenant |
+| `ClientId` | string | Yes, without `-Remove` | Application (client) ID of the assessment app |
+| `GroupName` | string | No | Security group to use or create. Default `M365-Assess Fabric readers` |
+| `GroupId` | string | No | Object ID of an existing security group to use instead |
+| `Remove` | switch | No | Undo: take the group off the setting |
+| `Force` | switch | No | Skip the confirmation prompt |
+
+**Output:** PSCustomObject with Status (`Granted`, `AlreadyGranted`, `Removed`, `NotGranted`, `NotConfirmed`), GroupName, GroupId and Detail.
+
+```powershell
+Grant-M365AssessFabricAccess -TenantId 'contoso.onmicrosoft.com' -ClientId '00000000-0000-0000-0000-000000000000'
 ```
 
 ---

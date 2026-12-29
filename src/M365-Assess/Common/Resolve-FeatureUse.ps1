@@ -270,6 +270,18 @@ function Get-RecentDeviceCount {
     $recent
 }
 
+function Get-DefenderDeviceCount {
+    # Secure Score names devices as "3/120 exposed device(s)" on each scid_* item. The
+    # largest total is the fewest devices that report to Defender for Endpoint.
+    [CmdletBinding()]
+    [OutputType([int])]
+    param([Parameter(Mandatory)][PSCustomObject]$Table)
+    $totals = foreach ($row in $Table.Rows) {
+        if ($row.ActionName -like 'scid_*' -and $row.ImplementationStatus -match '/(\d+) exposed device') { [int]$Matches[1] }
+    }
+    [int]($totals | Measure-Object -Maximum).Maximum
+}
+
 function Get-IntuneUse {
     [CmdletBinding()]
     [OutputType([PSCustomObject])]
@@ -286,9 +298,22 @@ function Get-IntuneUse {
         if ($null -ne $recent -and $recent -lt $devices.Rows.Count) {
             $deviceText = "$recent of $($devices.Rows.Count) enrolled devices synced in the last 30 days"
         }
-        if ($policies.Rows.Count) { return New-FeatureUse -Result 'In use' -Evidence "$deviceText and $policyText." -Source $devices.FileName }
-        if ($policies.Complete) { return New-FeatureUse -Result 'Partly set up' -Evidence "$deviceText, but there is no compliance policy." -Source $devices.FileName }
-        return New-FeatureUse -Result 'In use' -Evidence "$deviceText. Compliance policies were not collected." -Source $devices.FileName
+        # Devices that report to Defender for Endpoint and that Intune does not manage
+        $seen = Get-DefenderDeviceCount -Table (Get-FeatureTable -Tables $Tables -FileName '17-Improvement-Actions.csv')
+        $more = if ($devices.Complete -and $seen -gt $devices.Rows.Count) {
+            " Defender for Endpoint sees at least $seen devices, more than Intune manages."
+        }
+        # Policies that most devices fail are not doing their job yet
+        $failing = @($devices.Rows | Where-Object ComplianceState -eq 'noncompliant').Count
+        if ($failing * 2 -gt $devices.Rows.Count) {
+            $failText = if ($devices.Rows.Count -eq 1) { '1 device is enrolled, and it is not compliant' }
+                elseif ($failing -eq $devices.Rows.Count) { "$deviceText, but none of them is compliant" }
+                else { "$deviceText, but $failing of $($devices.Rows.Count) are not compliant" }
+            return New-FeatureUse -Result 'Partly set up' -Evidence "$failText.$more" -Source $devices.FileName
+        }
+        if ($policies.Rows.Count) { return New-FeatureUse -Result 'In use' -Evidence "$deviceText and $policyText.$more" -Source $devices.FileName }
+        if ($policies.Complete) { return New-FeatureUse -Result 'Partly set up' -Evidence "$deviceText, but there is no compliance policy.$more" -Source $devices.FileName }
+        return New-FeatureUse -Result 'In use' -Evidence "$deviceText. Compliance policies were not collected.$more" -Source $devices.FileName
     }
     if (-not $devices.Complete) { return New-FeatureUse -Result 'Not verified' -Evidence 'Enrolled devices were not collected.' }
     if ($policies.Rows.Count) { return New-FeatureUse -Result 'Partly set up' -Evidence "$policyText, but no device is enrolled." -Source $policies.FileName }
@@ -387,7 +412,7 @@ function Get-DefenderEndpointUse {
     $table = Get-FeatureTable -Tables $Tables -FileName '17-Improvement-Actions.csv'
     $rows = @($table.Rows | Where-Object ActionName -like 'scid_*')
     if ($rows.Count) {
-        $devices = ($rows | ForEach-Object { if ($_.ImplementationStatus -match '/(\d+) exposed device') { [int]$Matches[1] } } | Measure-Object -Maximum).Maximum
+        $devices = Get-DefenderDeviceCount -Table $table
         $evidence = if ($devices -eq 1) { '1 device reports to Defender for Endpoint.' }
             elseif ($devices) { "At least $devices devices report to Defender for Endpoint." }
             else { 'Secure Score has recommendations for onboarded devices.' }

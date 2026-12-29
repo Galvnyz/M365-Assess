@@ -253,7 +253,7 @@ function ExploreControl({model, row, filters, query, focus, open}) {
 }
 
 function ExplorePage(props) {
-  const {model, route, preferences:p, setPreferences:update, navigate, openFinding} = props;
+  const {model, route, preferences:p, setPreferences:update, navigate, openFinding, copyText} = props;
   const {groups,name,entries} = ReportExplore.index(model);
   const query = route.query || '';
   const scoped = Array.isArray(route.ids);
@@ -292,6 +292,7 @@ function ExplorePage(props) {
   const selected = scoped ? new Set(route.ids) : null;
   const hidden = selected ? [...selected].filter(id => model.get(id)?.hidden) : [];
   const grouped = useMemo(() => selected ? entries.filter(e => selected.has(e.row.instanceId)) : entries,[entries,route.ids]);
+  const listed = useMemo(() => grouped.map(e => e.row),[grouped]);
   const section = route.section || 'findings';
   return <section className="ex-page">
     <FindingsTitle title={route.title || route.label}>
@@ -303,6 +304,7 @@ function ExplorePage(props) {
     <FindingsTabs section={section} choose={key => key === 'actions' ? navigate('actions') : change({section:key})}/>
     {section !== 'findings' ? <ExploreAreaGrid {...{model,section,scoped,openFinding}} entries={grouped}
       choose={value => change({section:'findings',filters:{[section]:[value]},query:''})}/> : <>
+      <SetupSteps {...{model,navigate,copyText}} rows={listed}/>
       <div className="ex-toolbar">
         <input type="search" aria-label="Filter findings" placeholder="Search checks, values, controls or sources"
           value={query} onChange={e => change({query:e.target.value})} aria-describedby={searching ? 'ex-current-match' : undefined}
@@ -353,6 +355,7 @@ function ExplorePage(props) {
                 <ExploreMatch value={row.setting || row.checkId} query={query}/></button>
                 <small><ExploreMatch value={row.checkId} query={query}/></small>
                 {!fields.includes('status') && <DecisionBadge decision={row.decision}/>}
+                {row.microsoft?.agreement === 'differs' && <small>Microsoft gives a different answer</small>}
                 {row.outcome === 'NotCollected' && <small>{ReportEvidence.notCollected(row).short}</small>}
                 {searching && <ExploreMatchContext entry={rows[i+start]} fields={fields} query={query}/>}
                 <button className="ex-evidence" onClick={() => pageLink(row,'evidence')}>{ReportEvidence.caReview(row)?.label || 'Evidence'} →</button></>

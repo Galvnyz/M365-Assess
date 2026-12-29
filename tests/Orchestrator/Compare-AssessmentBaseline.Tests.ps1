@@ -310,6 +310,14 @@ Describe 'Compare-AssessmentBaseline' {
             $result[0].ChangeType | Should -Be 'SchemaRemoved'
         }
 
+        It 'reports a check that the tool added as SchemaNew, with the same registry version' {
+            $rows = @(New-DriftRow 'DEFENDER-ALERTS-001.1' 'Open Alerts' 'Fail')
+            $added = @(Get-AssessmentDrift -Previous @() -Current $rows -PreviousVersion '3.4.0' -CurrentVersion '3.5.0')
+            $added[0].ChangeType, $added[0].Note | Should -Be 'SchemaNew', 'Added in v3.5.0'
+            $later = @(Get-AssessmentDrift -Previous @() -Current $rows -PreviousVersion '3.5.0' -CurrentVersion '3.6.0')
+            $later[0].ChangeType | Should -Be 'New'
+        }
+
         It 'reports a new Setting under a known check as New, not SchemaNew, across versions' {
             $result = @(Invoke-DriftCase -Name 'crossnew' -Previous @(New-DriftRow 'CA-X-001.1' 'Policy A' 'Pass') -Current @(
                 New-DriftRow 'CA-X-001.1' 'Policy A' 'Pass'
@@ -587,7 +595,7 @@ Describe 'Changes that come from the tool or the calendar (#1459, #1460)' {
         }
 
         It 'names only checks that exist, or that a rename moved' {
-            @(@($rules.ChangedChecks.checkIds) + @($rules.LogWindowChecks) + @($rules.SortedLists.patterns.checkId) | Where-Object { $_ -notin $known }) | Should -BeNullOrEmpty
+            @(@($rules.ChangedChecks.checkIds) + @($rules.NewChecks.checkIds) + @($rules.LogWindowChecks) + @($rules.SortedLists.patterns.checkId) | Where-Object { $_ -notin $known }) | Should -BeNullOrEmpty
         }
 
         It 'has the checks of #1443 for 3.4.0' {

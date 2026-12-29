@@ -35,7 +35,7 @@ $script:RequiredGraphPermissions = @(
     @{ Name = 'DeviceManagementApps.Read.All';           Sections = 'Security'                               ; Reason = 'Intune audit events including device wipe/retire/delete actions' }
     # -- Security --------------------------------------------------------------
     @{ Name = 'SecurityEvents.Read.All';                 Sections = 'Security, SOC2'; Reason = 'Secure Score, improvement actions, security alerts' }
-    @{ Name = 'SecurityAlert.Read.All';                  Sections = 'SOC2'                                   ; Reason = 'Defender alerts for SOC 2 security monitoring evidence' }
+    @{ Name = 'SecurityAlert.Read.All';                  Sections = 'Security, SOC2'; Reason = 'Open Defender alerts, and SOC 2 security monitoring evidence' }
     # -- Collaboration ---------------------------------------------------------
     @{ Name = 'SharePointTenantSettings.Read.All';       Sections = 'Collaboration'                          ; Reason = 'SharePoint and OneDrive tenant-level settings' }
     @{ Name = 'TeamSettings.Read.All';                   Sections = 'Collaboration'                          ; Reason = 'Teams tenant-level settings and policies' }

@@ -26,7 +26,7 @@ The collectors that ship today produce these data classes. Each row lists the **
 | **Hybrid** | On-prem sync state, password-hash-sync timestamps, agent versions | Reveals AD topology hints |
 | **ActiveDirectory** | DC names, replication health, AD security findings | Local AD only — runs on a domain-joined machine |
 | **SOC2** | Controls evidence pulled from Graph + Purview | Already-collected data restructured for auditors |
-| **ValueOpportunity** | License utilization deltas, feature adoption metrics | Aggregated; per-user not exposed |
+| **ValueOpportunity** | The security features in your licenses, the products that include them and whether each is in use, with one sentence on what was found | No account names. The sentences hold counts and policy settings that other sections already collected |
 
 **Per-section permissions are documented in [`PERMISSIONS.md`](PERMISSIONS.md)** (generated from the runtime maps; CI fails on drift).
 
@@ -63,6 +63,7 @@ M365-Assessment/
   Baselines/
     <Label>_<TenantGuid>/   # see C1 #780
       *.json
+      _Inventory.json       # accounts, roles, apps, mailbox access and devices, with names
       manifest.json
 ```
 

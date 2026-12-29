@@ -58,7 +58,7 @@ $results = [System.Collections.Generic.List[PSCustomObject]]::new()
 $startDate = (Get-Date).AddDays(-$EvidenceWindowDays).ToString('yyyy-MM-ddTHH:mm:ssZ')
 
 # Note: Graph evidence queries use $top=100 as a representative sample. For high-volume
-# tenants this may not capture all events. The EventCount reflects the sample size.
+# tenants this may not capture all events. EventCount then says "100 or more".
 # The sharing and DLP counts (E-05, E-07) read the audit log in full.
 # For full-population evidence, export via Microsoft Purview Audit (Premium) or
 # the continuous monitoring automation described in the Daily Monitoring Strategy.
@@ -74,14 +74,16 @@ function Add-EvidenceSummary {
         [string]$TimeWindow,
         [string]$Summary,
         [string]$Status,
-        [string]$SampleEvents = ''
+        [string]$SampleEvents = '',
+        # Only the first page was read, so the count is a minimum and not a total (#1462).
+        [switch]$Capped
     )
     $results.Add([PSCustomObject]@{
         TrustPrinciple = $TrustPrinciple
         TSCReference   = $TSCReference
         EvidenceId     = $EvidenceId
         EvidenceType   = $EvidenceType
-        EventCount     = $EventCount
+        EventCount     = if ($Capped) { "$EventCount or more" } else { $EventCount }
         TimeWindow     = $TimeWindow
         Summary        = $Summary
         Status         = $Status
@@ -138,7 +140,7 @@ try {
     Add-EvidenceSummary -TrustPrinciple 'Security' -TSCReference 'CC7.2' -EvidenceId 'E-01' `
         -EvidenceType 'Failed Sign-in Attempts' -EventCount $events.Count `
         -TimeWindow $timeWindowLabel -Summary $summary -Status 'Collected' `
-        -SampleEvents $sampleData
+        -SampleEvents $sampleData -Capped:$sampleCapped
 }
 catch {
     Write-Warning "E-01: Failed to query sign-in logs: $_"
@@ -174,7 +176,7 @@ try {
     Add-EvidenceSummary -TrustPrinciple 'Security' -TSCReference 'CC7.2' -EvidenceId 'E-02' `
         -EvidenceType 'Risky Sign-in Detections' -EventCount $events.Count `
         -TimeWindow $timeWindowLabel -Summary $summary -Status 'Collected' `
-        -SampleEvents $sampleData
+        -SampleEvents $sampleData -Capped:$sampleCapped
 }
 catch {
     Write-Warning "E-02: Failed to query risk detections (may require P2 license): $_"
@@ -199,11 +201,11 @@ try {
     $resolvedAlerts = @($events | Where-Object { $_['status'] -eq 'resolved' })
     $inProgressAlerts = @($events | Where-Object { $_['status'] -eq 'inProgress' })
 
-    $capNote = if ($sampleCapped) { ' (sample capped at 100)' } else { '' }
+    $capNote = if ($sampleCapped) { ' (from the newest 100)' } else { '' }
     $summary = if ($events.Count -eq 0) {
         'No security alerts generated (clean environment or no Defender configured)'
     } else {
-        "Total: $($events.Count); New: $($newAlerts.Count); In Progress: $($inProgressAlerts.Count); Resolved: $($resolvedAlerts.Count)$capNote"
+        "Total: $($events.Count)$(if ($sampleCapped) { ' or more' }); New: $($newAlerts.Count); In Progress: $($inProgressAlerts.Count); Resolved: $($resolvedAlerts.Count)$capNote"
     }
 
     $sampleData = ($events | Select-Object -First 3 | ForEach-Object {
@@ -213,7 +215,7 @@ try {
     Add-EvidenceSummary -TrustPrinciple 'Security' -TSCReference 'CC7.3' -EvidenceId 'E-04' `
         -EvidenceType 'Alert Response Activity' -EventCount $events.Count `
         -TimeWindow $timeWindowLabel -Summary $summary -Status 'Collected' `
-        -SampleEvents $sampleData
+        -SampleEvents $sampleData -Capped:$sampleCapped
 }
 catch {
     Write-Warning "E-04: Failed to query security alerts: $_"
@@ -250,7 +252,7 @@ try {
     Add-EvidenceSummary -TrustPrinciple 'Security' -TSCReference 'CC6.3' -EvidenceId 'E-08' `
         -EvidenceType 'Privileged Role Changes' -EventCount $events.Count `
         -TimeWindow $timeWindowLabel -Summary $summary -Status 'Collected' `
-        -SampleEvents $sampleData
+        -SampleEvents $sampleData -Capped:$sampleCapped
 }
 catch {
     Write-Warning "E-08: Failed to query role change audits: $_"

@@ -1,0 +1,768 @@
+{
+  "_description": "Which of our checks look at the same setting as an item of Microsoft Secure Score (#1458). 'secureScore' is the item's ID. 'recommendation' is the recommendationType of the same item in the Entra recommendations, for #1212. 'checks' names a check, or one setting of it with * as a wildcard. 'known' explains a difference that is no fault: 'microsoft' is Microsoft's answer (done or open) that the reason covers, and 'if' limits it to runs where another check shows this current value. Common/Resolve-MicrosoftAnswer.ps1 reads this file. Local to M365-Assess, not synced from CheckID.",
+  "items": [
+    {
+      "secureScore": "AdminMFAV2",
+      "recommendation": "adminMFAV2",
+      "checks": [
+        {
+          "checkId": "CA-MFA-ADMIN-001"
+        }
+      ]
+    },
+    {
+      "secureScore": "BlockLegacyAuthentication",
+      "recommendation": "blockLegacyAuthentication",
+      "checks": [
+        {
+          "checkId": "CA-LEGACYAUTH-001"
+        }
+      ]
+    },
+    {
+      "secureScore": "MFARegistrationV2",
+      "recommendation": "mfaRegistrationV2",
+      "checks": [
+        {
+          "checkId": "CA-MFA-ALL-001"
+        },
+        {
+          "checkId": "ENTRA-MFA-001"
+        }
+      ],
+      "known": [
+        {
+          "microsoft": "done",
+          "reason": "Microsoft gives these points when security defaults are on, without looking at each account. This check looks at the methods that each account registered.",
+          "if": {
+            "checkId": "CA-MFA-ALL-001",
+            "current": "Covered by Security Defaults*"
+          }
+        }
+      ]
+    },
+    {
+      "secureScore": "SigninRiskPolicy",
+      "recommendation": "signinRiskPolicy",
+      "checks": [
+        {
+          "checkId": "CA-SIGNINRISK-001"
+        }
+      ],
+      "known": [
+        {
+          "microsoft": "done",
+          "reason": "Microsoft also gives these points when security defaults are on, because they protect in a similar way. This check looks for a Conditional Access policy that reacts to risk.",
+          "if": {
+            "checkId": "CA-MFA-ALL-001",
+            "current": "Covered by Security Defaults*"
+          }
+        }
+      ]
+    },
+    {
+      "secureScore": "UserRiskPolicy",
+      "recommendation": "userRiskPolicy",
+      "checks": [
+        {
+          "checkId": "CA-USERRISK-001"
+        }
+      ],
+      "known": [
+        {
+          "microsoft": "done",
+          "reason": "Microsoft also gives these points when security defaults are on, because they protect in a similar way. This check looks for a Conditional Access policy that reacts to risk.",
+          "if": {
+            "checkId": "CA-MFA-ALL-001",
+            "current": "Covered by Security Defaults*"
+          }
+        }
+      ]
+    },
+    {
+      "secureScore": "aad_phishing_MFA_strength",
+      "checks": [
+        {
+          "checkId": "CA-PHISHRES-001"
+        }
+      ]
+    },
+    {
+      "secureScore": "aad_sign_in_freq_session_timeout",
+      "checks": [
+        {
+          "checkId": "CA-SIGNIN-FREQ-001"
+        }
+      ]
+    },
+    {
+      "secureScore": "OneAdmin",
+      "recommendation": "oneAdmin",
+      "checks": [
+        {
+          "checkId": "ENTRA-ADMIN-001"
+        }
+      ],
+      "known": [
+        {
+          "microsoft": "done",
+          "reason": "Microsoft only asks for more than one Global Administrator. This check also reports too many."
+        }
+      ]
+    },
+    {
+      "secureScore": "aad_admin_accounts_separate_unassigned_cloud_only",
+      "checks": [
+        {
+          "checkId": "ENTRA-CLOUDADMIN-001"
+        },
+        {
+          "checkId": "ENTRA-CLOUDADMIN-002"
+        },
+        {
+          "checkId": "ENTRA-ADMINROLE-SEPARATION-001"
+        }
+      ],
+      "known": [
+        {
+          "microsoft": "open",
+          "reason": "Microsoft asks for three things in one item: administrator accounts that are cloud-only, separate from daily use and without licenses. Each check here looks at one of them."
+        }
+      ]
+    },
+    {
+      "secureScore": "IntegratedApps",
+      "recommendation": "integratedApps",
+      "checks": [
+        {
+          "checkId": "ENTRA-CONSENT-001"
+        }
+      ],
+      "known": [
+        {
+          "microsoft": "done",
+          "reason": "Microsoft gives full points for any user consent policy. This check asks for user consent to be off."
+        }
+      ]
+    },
+    {
+      "secureScore": "aad_admin_consent_workflow",
+      "checks": [
+        {
+          "checkId": "ENTRA-CONSENT-002"
+        }
+      ]
+    },
+    {
+      "secureScore": "aad_third_party_apps",
+      "checks": [
+        {
+          "checkId": "ENTRA-APPREG-001"
+        }
+      ]
+    },
+    {
+      "secureScore": "admincenter_owned_apps_and_services",
+      "checks": [
+        {
+          "checkId": "ENTRA-ORGSETTING-001"
+        }
+      ]
+    },
+    {
+      "secureScore": "aad_linkedin_connection_disables",
+      "checks": [
+        {
+          "checkId": "ENTRA-LINKEDIN-001"
+        }
+      ]
+    },
+    {
+      "secureScore": "PWAgePolicyNew",
+      "recommendation": "pwagePolicyNew",
+      "checks": [
+        {
+          "checkId": "ENTRA-PASSWORD-001"
+        }
+      ]
+    },
+    {
+      "secureScore": "aad_custom_banned_passwords",
+      "checks": [
+        {
+          "checkId": "ENTRA-PASSWORD-002"
+        }
+      ]
+    },
+    {
+      "secureScore": "aad_password_protection",
+      "checks": [
+        {
+          "checkId": "ENTRA-PASSWORD-005"
+        }
+      ]
+    },
+    {
+      "secureScore": "SelfServicePasswordReset",
+      "recommendation": "selfServicePasswordReset",
+      "checks": [
+        {
+          "checkId": "ENTRA-SSPR-003"
+        }
+      ]
+    },
+    {
+      "secureScore": "PasswordHashSync",
+      "recommendation": "passwordHashSync",
+      "checks": [
+        {
+          "checkId": "ENTRA-HYBRID-001"
+        }
+      ]
+    },
+    {
+      "secureScore": "CustomerLockBoxEnabled",
+      "checks": [
+        {
+          "checkId": "EXO-LOCKBOX-001"
+        }
+      ]
+    },
+    {
+      "secureScore": "exo_individualsharing",
+      "checks": [
+        {
+          "checkId": "EXO-SHARING-001"
+        }
+      ]
+    },
+    {
+      "secureScore": "exo_mailboxaudit",
+      "checks": [
+        {
+          "checkId": "EXO-AUDIT-001"
+        }
+      ],
+      "known": [
+        {
+          "microsoft": "open",
+          "reason": "Microsoft's item said that mailbox auditing is off in every tenant that was compared, also where Exchange Online reports that it is on. Its answer is not reliable."
+        }
+      ]
+    },
+    {
+      "secureScore": "exo_mailtipsenabled",
+      "checks": [
+        {
+          "checkId": "EXO-MAILTIPS-001"
+        }
+      ]
+    },
+    {
+      "secureScore": "exo_oauth2clientprofileenabled",
+      "checks": [
+        {
+          "checkId": "EXO-AUTH-001"
+        }
+      ]
+    },
+    {
+      "secureScore": "exo_outlookaddins",
+      "checks": [
+        {
+          "checkId": "EXO-ADDINS-001"
+        }
+      ]
+    },
+    {
+      "secureScore": "exo_storageproviderrestricted",
+      "checks": [
+        {
+          "checkId": "EXO-OWA-001"
+        }
+      ]
+    },
+    {
+      "secureScore": "exo_transportrulesallowlistdomains",
+      "checks": [
+        {
+          "checkId": "EXO-TRANSPORT-001"
+        }
+      ]
+    },
+    {
+      "secureScore": "exo_SPF_records_for_all_domains",
+      "checks": [
+        {
+          "checkId": "DNS-SPF-001"
+        }
+      ]
+    },
+    {
+      "secureScore": "forms_phishing_protection",
+      "checks": [
+        {
+          "checkId": "FORMS-CONFIG-004"
+        }
+      ]
+    },
+    {
+      "secureScore": "mdo_antiphishingpolicies",
+      "checks": [
+        {
+          "checkId": "DEFENDER-ANTIPHISH-001",
+          "setting": "Policy (*)"
+        }
+      ]
+    },
+    {
+      "secureScore": "mdo_phishthresholdlevel",
+      "checks": [
+        {
+          "checkId": "DEFENDER-ANTIPHISH-001",
+          "setting": "Phishing Threshold (*)"
+        }
+      ],
+      "known": [
+        {
+          "microsoft": "done",
+          "reason": "Microsoft counts the users that a secure policy covers. This check looks at each policy, so it can also report one that applies to few or no users."
+        }
+      ]
+    },
+    {
+      "secureScore": "mdo_mailboxintelligenceprotection",
+      "checks": [
+        {
+          "checkId": "DEFENDER-ANTIPHISH-001",
+          "setting": "Mailbox Intelligence Protection (*)"
+        }
+      ],
+      "known": [
+        {
+          "microsoft": "done",
+          "reason": "Microsoft counts the users that a secure policy covers. This check looks at each policy, so it can also report one that applies to few or no users."
+        }
+      ]
+    },
+    {
+      "secureScore": "mdo_targetedusersprotection",
+      "checks": [
+        {
+          "checkId": "DEFENDER-ANTIPHISH-001",
+          "setting": "Targeted User Protection (*)"
+        }
+      ],
+      "known": [
+        {
+          "microsoft": "done",
+          "reason": "Microsoft counts the users that a secure policy covers. This check looks at each policy, so it can also report one that applies to few or no users."
+        }
+      ]
+    },
+    {
+      "secureScore": "mdo_enabledomainstoprotect",
+      "checks": [
+        {
+          "checkId": "DEFENDER-ANTIPHISH-001",
+          "setting": "Targeted Domain Protection (*)"
+        }
+      ],
+      "known": [
+        {
+          "microsoft": "done",
+          "reason": "Microsoft counts the users that a secure policy covers. This check looks at each policy, so it can also report one that applies to few or no users."
+        }
+      ]
+    },
+    {
+      "secureScore": "mdo_commonattachmentsfilter",
+      "checks": [
+        {
+          "checkId": "DEFENDER-ANTIMALWARE-001",
+          "setting": "Common Attachment Filter (*)"
+        }
+      ],
+      "known": [
+        {
+          "microsoft": "done",
+          "reason": "Microsoft counts the users that a secure policy covers. This check looks at each policy, so it can also report one that applies to few or no users."
+        }
+      ]
+    },
+    {
+      "secureScore": "mdo_zapmalware",
+      "checks": [
+        {
+          "checkId": "DEFENDER-ANTIMALWARE-001",
+          "setting": "Malware ZAP (*)"
+        }
+      ],
+      "known": [
+        {
+          "microsoft": "done",
+          "reason": "Microsoft counts the users that a secure policy covers. This check looks at each policy, so it can also report one that applies to few or no users."
+        }
+      ]
+    },
+    {
+      "secureScore": "mdo_bulkthreshold",
+      "checks": [
+        {
+          "checkId": "DEFENDER-ANTISPAM-001",
+          "setting": "Bulk Complaint Level Threshold (*)"
+        }
+      ],
+      "known": [
+        {
+          "microsoft": "done",
+          "reason": "Microsoft counts the users that a secure policy covers. This check looks at each policy, so it can also report one that applies to few or no users."
+        }
+      ]
+    },
+    {
+      "secureScore": "mdo_spamaction",
+      "checks": [
+        {
+          "checkId": "DEFENDER-ANTISPAM-001",
+          "setting": "Spam Action (*)"
+        }
+      ],
+      "known": [
+        {
+          "microsoft": "done",
+          "reason": "Microsoft counts the users that a secure policy covers. This check looks at each policy, so it can also report one that applies to few or no users."
+        }
+      ]
+    },
+    {
+      "secureScore": "mdo_highconfidencespamaction",
+      "checks": [
+        {
+          "checkId": "DEFENDER-ANTISPAM-001",
+          "setting": "High Confidence Spam Action (*)"
+        }
+      ],
+      "known": [
+        {
+          "microsoft": "done",
+          "reason": "Microsoft counts the users that a secure policy covers. This check looks at each policy, so it can also report one that applies to few or no users."
+        }
+      ]
+    },
+    {
+      "secureScore": "mdo_phisspamacation",
+      "checks": [
+        {
+          "checkId": "DEFENDER-ANTISPAM-001",
+          "setting": "Phishing Action (*)"
+        }
+      ],
+      "known": [
+        {
+          "microsoft": "done",
+          "reason": "Microsoft counts the users that a secure policy covers. This check looks at each policy, so it can also report one that applies to few or no users."
+        }
+      ]
+    },
+    {
+      "secureScore": "mdo_highconfidencephishaction",
+      "checks": [
+        {
+          "checkId": "DEFENDER-ANTISPAM-001",
+          "setting": "High Confidence Phish Action (*)"
+        }
+      ],
+      "known": [
+        {
+          "microsoft": "done",
+          "reason": "Microsoft counts the users that a secure policy covers. This check looks at each policy, so it can also report one that applies to few or no users."
+        }
+      ]
+    },
+    {
+      "secureScore": "mdo_zapspam",
+      "checks": [
+        {
+          "checkId": "DEFENDER-ANTISPAM-001",
+          "setting": "Spam ZAP (*)"
+        }
+      ],
+      "known": [
+        {
+          "microsoft": "done",
+          "reason": "Microsoft counts the users that a secure policy covers. This check looks at each policy, so it can also report one that applies to few or no users."
+        }
+      ]
+    },
+    {
+      "secureScore": "mdo_zapphish",
+      "checks": [
+        {
+          "checkId": "DEFENDER-ANTISPAM-001",
+          "setting": "Phishing ZAP (*)"
+        }
+      ],
+      "known": [
+        {
+          "microsoft": "done",
+          "reason": "Microsoft counts the users that a secure policy covers. This check looks at each policy, so it can also report one that applies to few or no users."
+        }
+      ]
+    },
+    {
+      "secureScore": "mdo_allowedsenderscombined",
+      "checks": [
+        {
+          "checkId": "DEFENDER-ANTISPAM-002"
+        }
+      ],
+      "known": [
+        {
+          "microsoft": "done",
+          "reason": "Microsoft counts the users that a secure policy covers. This check looks at each policy, so it can also report one that applies to few or no users."
+        }
+      ]
+    },
+    {
+      "secureScore": "mdo_connectionfilter",
+      "checks": [
+        {
+          "checkId": "EXO-CONNFILTER-001"
+        }
+      ]
+    },
+    {
+      "secureScore": "mdo_spam_notifications_only_for_admins",
+      "checks": [
+        {
+          "checkId": "DEFENDER-OUTBOUND-001",
+          "setting": "BCC on Suspicious Outbound (*)"
+        },
+        {
+          "checkId": "DEFENDER-OUTBOUND-001",
+          "setting": "Notify Admins of Outbound Spam (*)"
+        }
+      ],
+      "known": [
+        {
+          "microsoft": "done",
+          "reason": "Microsoft counts the users that a secure policy covers. This check looks at each policy, so it can also report one that applies to few or no users."
+        }
+      ]
+    },
+    {
+      "secureScore": "mdo_blockmailforward",
+      "checks": [
+        {
+          "checkId": "EXO-FORWARD-001"
+        },
+        {
+          "checkId": "DEFENDER-OUTBOUND-001",
+          "setting": "Auto-Forwarding Mode (*)"
+        }
+      ],
+      "known": [
+        {
+          "microsoft": "open",
+          "reason": "Microsoft looks at the outbound spam policy. This check looks at the remote domains, and one of the two is enough to stop automatic forwarding."
+        }
+      ]
+    },
+    {
+      "secureScore": "mdo_safelinksforemail",
+      "checks": [
+        {
+          "checkId": "DEFENDER-SAFELINKS-001",
+          "setting": "Safe Links for Email (*)"
+        }
+      ],
+      "known": [
+        {
+          "microsoft": "done",
+          "reason": "Microsoft counts the users that a secure policy covers. This check looks at each policy, so it can also report one that applies to few or no users."
+        }
+      ]
+    },
+    {
+      "secureScore": "mdo_safeattachmentpolicy",
+      "checks": [
+        {
+          "checkId": "DEFENDER-SAFEATTACH-001",
+          "setting": "Policy Enabled (*)"
+        }
+      ],
+      "known": [
+        {
+          "microsoft": "done",
+          "reason": "Microsoft counts the users that a secure policy covers. This check looks at each policy, so it can also report one that applies to few or no users."
+        }
+      ]
+    },
+    {
+      "secureScore": "mdo_safeattachments",
+      "checks": [
+        {
+          "checkId": "DEFENDER-SAFEATTACH-001",
+          "setting": "Action (*)"
+        }
+      ],
+      "known": [
+        {
+          "microsoft": "done",
+          "reason": "Microsoft counts the users that a secure policy covers. This check looks at each policy, so it can also report one that applies to few or no users."
+        }
+      ]
+    },
+    {
+      "secureScore": "mdo_atpprotection",
+      "checks": [
+        {
+          "checkId": "DEFENDER-SAFEATTACH-002"
+        }
+      ]
+    },
+    {
+      "secureScore": "meeting_restrictanonymousjoin_v1",
+      "checks": [
+        {
+          "checkId": "TEAMS-MEETING-001"
+        }
+      ]
+    },
+    {
+      "secureScore": "meeting_anonymousstartmeeting_v1",
+      "checks": [
+        {
+          "checkId": "TEAMS-MEETING-002"
+        }
+      ]
+    },
+    {
+      "secureScore": "meeting_autoadmitusers_v1",
+      "checks": [
+        {
+          "checkId": "TEAMS-MEETING-003"
+        }
+      ]
+    },
+    {
+      "secureScore": "meeting_pstnusersbypasslobby_v1",
+      "checks": [
+        {
+          "checkId": "TEAMS-MEETING-004"
+        }
+      ]
+    },
+    {
+      "secureScore": "meeting_externalrequestcontrol_v1",
+      "checks": [
+        {
+          "checkId": "TEAMS-MEETING-005"
+        }
+      ]
+    },
+    {
+      "secureScore": "meeting_designatedpresenter_v1",
+      "checks": [
+        {
+          "checkId": "TEAMS-MEETING-007"
+        }
+      ]
+    },
+    {
+      "secureScore": "mip_search_auditlog",
+      "checks": [
+        {
+          "checkId": "COMPLIANCE-AUDIT-001"
+        }
+      ]
+    },
+    {
+      "secureScore": "dlp_datalossprevention",
+      "checks": [
+        {
+          "checkId": "COMPLIANCE-DLP-001"
+        }
+      ]
+    },
+    {
+      "secureScore": "mip_DLP_policies_Teams",
+      "checks": [
+        {
+          "checkId": "COMPLIANCE-DLP-002"
+        }
+      ]
+    },
+    {
+      "secureScore": "mip_sensitivitylabelspolicies",
+      "checks": [
+        {
+          "checkId": "COMPLIANCE-LABELS-001"
+        }
+      ],
+      "known": [
+        {
+          "microsoft": "open",
+          "reason": "Microsoft counts how many users get the labels. This check only asks for one published policy."
+        }
+      ]
+    },
+    {
+      "secureScore": "mip_autosensitivitylabelspolicies",
+      "checks": [
+        {
+          "checkId": "COMPLIANCE-LABELS-002"
+        }
+      ]
+    },
+    {
+      "secureScore": "spo_external_users_sharing",
+      "checks": [
+        {
+          "checkId": "SPO-SHARING-002"
+        }
+      ]
+    },
+    {
+      "secureScore": "spo_external_sharing_managed",
+      "checks": [
+        {
+          "checkId": "SPO-SHARING-003"
+        }
+      ]
+    },
+    {
+      "secureScore": "spo_idle_session_timeout",
+      "checks": [
+        {
+          "checkId": "SPO-SESSION-001"
+        }
+      ]
+    },
+    {
+      "secureScore": "spo_legacy_auth",
+      "checks": [
+        {
+          "checkId": "SPO-AUTH-001"
+        }
+      ]
+    },
+    {
+      "secureScore": "spo_block_onedrive_sync_unmanaged_devices",
+      "checks": [
+        {
+          "checkId": "SPO-SYNC-001"
+        }
+      ]
+    },
+    {
+      "secureScore": "sway_block_sharing_with_outside_users",
+      "checks": [
+        {
+          "checkId": "SPO-SWAY-001"
+        }
+      ]
+    }
+  ]
+}

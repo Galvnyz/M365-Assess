@@ -514,7 +514,9 @@ function Show-AssessmentSummary {
         [int]$SectionCount,
         [string]$Version,
         # Collectors that completed with their checks NotLicensed (#1246)
-        [string[]]$NotLicensed = @()
+        [string[]]$NotLicensed = @(),
+        # Checks that wait on a setup step, from Get-WaitingCheckGroup (#1465)
+        [object[]]$Waiting = @()
     )
 
     $completeCount = @($SummaryResults | Where-Object { $_.Status -eq 'Complete' -and -not $_.Error }).Count
@@ -573,6 +575,19 @@ function Show-AssessmentSummary {
         $issueRelPath = if ($AssessmentFolder) { Join-Path $AssessmentFolder $issueName } else { $issueName }
         Write-Host "    Full details: $logRelPath" -ForegroundColor DarkGray
         Write-Host "    Issue report: $issueRelPath" -ForegroundColor DarkGray
+    }
+
+    # One step can hold back many checks, so the steps are named here once.
+    $steps = @($Waiting | Where-Object { $_ })
+    if ($steps.Count) {
+        $checks = [int]($steps | Measure-Object -Property Checks -Sum).Sum
+        Write-Host ''
+        Write-Host "    $(if ($checks -eq 1) { '1 check waits' } else { "$checks checks wait" }) on $(if ($steps.Count -eq 1) { 'one step' } else { "$($steps.Count) steps" }):" -ForegroundColor Yellow
+        foreach ($step in $steps) {
+            Write-Host "      $($step.Title) ($($step.Checks))" -ForegroundColor White
+            Write-Host "        $($step.Command)" -ForegroundColor Gray
+            Write-Host "        Who can do it: $($step.Role)" -ForegroundColor DarkGray
+        }
     }
 
     # Report file references

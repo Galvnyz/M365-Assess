@@ -100,13 +100,13 @@ ENTRA-ADMIN-001.2    Second setting assessed under ENTRA-ADMIN-001
 ```
 
 <!-- registry-stats:checks:begin -->
-The assessment suite runs **334 security checks** across **18 collector families** (Backup, CAEvaluator, Compliance, CompromiseHunt, CriticalExposure, Defender, DNS, EntApp, Entra, ExchangeOnline, Forms, Intune, PowerBI, PowerPlatform, PurviewRetention, SharePoint, StrykerReadiness, Teams), each mapped to one or more compliance frameworks. The registry holds 344; the other 10 are mapped but not built yet.
+The assessment suite runs **336 security checks** across **18 collector families** (Backup, CAEvaluator, Compliance, CompromiseHunt, CriticalExposure, Defender, DNS, EntApp, Entra, ExchangeOnline, Forms, Intune, PowerBI, PowerPlatform, PurviewRetention, SharePoint, StrykerReadiness, Teams), each mapped to one or more compliance frameworks. The registry holds 346; the other 10 are mapped but not built yet.
 <!-- registry-stats:checks:end -->
 
 ## Control Registry
 
 <!-- registry-stats:registry:begin -->
-Framework mappings are defined in `controls/registry.json`, which contains **344 control entries** — the M365-scoped subset of the upstream CheckID registry plus **32 local extension checks**.
+Framework mappings are defined in `controls/registry.json`, which contains **346 control entries** — the M365-scoped subset of the upstream CheckID registry plus **34 local extension checks**.
 <!-- registry-stats:registry:end -->
 
 CheckID upstream also carries Windows-endpoint `WIN-*` and Azure-subscription `AZ-*` checks; the sync workflow filters those out via `controls/sync-scope.json` because no collector in this module can emit them. Each entry specifies the check ID, description, and mappings to all applicable frameworks.
@@ -143,7 +143,7 @@ In addition to the HTML report, the assessment exports an Excel workbook (`_Comp
 5. **Evidence Details** - Source, method and limitations behind each result
 6. **Collection Status** - Which collectors ran, with item counts and errors
 
-Further sheets appear when they apply: **Verification**, **Drift** (with a baseline comparison), **Assessor Decisions** (with `-AssessmentDecisionsPath`) and **Compromise Indicators** (with `-Section Compromise`).
+Further sheets appear when they apply: **Verification**, **Value Opportunity** (with that section, one row per licensed feature), **Drift** (with a baseline comparison), **Assessor Decisions** (with `-AssessmentDecisionsPath`) and **Compromise Indicators** (with `-Section Compromise`).
 
 The XLSX export requires the [ImportExcel](https://github.com/dfinke/ImportExcel) module:
 

@@ -157,6 +157,30 @@ Describe 'Export-M365RedactedReport' {
         Test-Json -Json (@{ valueOpportunity = $value } | ConvertTo-Json -Depth 20) -Schema (Get-Content $schema -Raw | ConvertFrom-Json -AsHashtable | ForEach-Object { $_.Remove('required'); $_ } | ConvertTo-Json -Depth 50) | Should -BeTrue
     }
 
+    It 'keeps how many accounts, roles and devices changed, without naming any (#1461)' {
+        $source = Get-ReportDataText -Html $original | ConvertFrom-Json -AsHashtable -Depth 100 -DateKind String
+        $source.reportExtras.inventoryChanges = @{ omitted = 0
+            areas = @(
+                @{ key = 'adminRoles'; label = 'Admin roles'; compared = $true; reason = ''; before = 4; after = 6; added = 2; removed = 0; changed = 0 }
+                @{ key = 'accounts'; label = 'Accounts'; compared = $false; reason = 'Not complete in this run'; before = 0; after = 0; added = 0; removed = 0; changed = 0 })
+            changes = @(
+                @{ area = 'adminRoles'; change = 'Added'; risk = 'High'; what = 'New holder of an admin role'; name = 'Zqcanary Admin'; id = 'zqcanary@zqcanary.test'; access = 'Global Administrator'; details = @(@{ field = 'Type'; before = ''; after = 'User' }) }
+                @{ area = 'adminRoles'; change = 'Added'; risk = 'High'; what = 'New holder of an admin role'; name = 'B'; id = ''; access = 'Zqcanary custom role'; details = @() }
+                @{ area = 'forwarding'; change = 'Added'; risk = 'High'; what = 'Mail is now forwarded to an outside address'; name = 'C'; id = ''; access = 'me@zqcanary.test'; details = @() }) }
+        $path = Join-Path $TestDrive 'changes.html'
+        Write-Report -Path $path -Data $source
+        $copy = Export-M365RedactedReport -ReportPath $path -OutputPath (Join-Path $TestDrive 'changes-copy.html') 3>$null
+        [IO.File]::ReadAllText($copy.Path) | Should -Not -Match 'zqcanary'
+        $kept = (Read-CopyData $copy.Path).reportExtras.inventoryChanges
+        @($kept.changes).Count | Should -Be 3
+        $kept.changes[0].what | Should -Be 'New holder of an admin role'
+        $kept.changes[0].access | Should -Be 'Global Administrator'
+        $kept.changes[1].access | Should -BeNullOrEmpty
+        @($kept.changes.name | Select-Object -Unique) | Should -Be 'Withheld'
+        $kept.areas[0].added | Should -Be 2
+        $kept.areas[1].reason | Should -Be 'Not complete in this run'
+    }
+
     It 'says that a collector failed without its message' {
         $failed = $data.collection.collectors | Where-Object Collector -EQ 'App Registrations'
         $failed.Status | Should -Be 'Partial'
@@ -172,6 +196,9 @@ Describe 'Export-M365RedactedReport' {
         $source.trendData = @(@{ Label = 'A' }, @{ Label = 'B' })
         $source.tenantLogo = 'data:image/png;base64,AAAA'
         $source.reportLogo = 'data:image/png;base64,AAAA'
+        $source.reportExtras.inventoryChanges = @{ omitted = 3
+            areas = @(@{ key = 'accounts'; label = 'Accounts'; compared = $true; reason = ''; added = 1 })
+            changes = @(@{ area = 'adminRoles'; change = 'Added'; risk = 'High'; what = 'A'; name = 'B'; id = 'C'; access = 'D'; details = @(@{ field = 'E'; before = 'F'; after = 'G' }) }) }
         $source.reportExtras.drift = @{ baseline = @{ Label = 'A' }; changes = @(@{ setting = 'A' }) }
         $source.permissions = @{ missing = @('A') }
         $source.mfaStats = @{ total = 5; none = 1; standard = 4; excluded = 1; excludedReasons = '1 emergency account' }

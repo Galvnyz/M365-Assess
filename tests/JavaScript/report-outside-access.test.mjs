@@ -7,7 +7,7 @@ import {candidate} from './parity/candidate.mjs';
 const src = 'src/M365-Assess/assets/report/candidate/';
 const load = name => transformFileSync(src + name + '.jsx').code;
 const {ReportModel, ReportOutside: outside} = new Function('reportViews', 'React', 'ptBaseId', 'ShellIcon',
-  ['const {useState, useMemo} = React; const consumerMail = ' + fs.readFileSync('src/M365-Assess/controls/consumer-mail-domains.json') + ';', ...['Model', 'Assessment', 'Inventory', 'InventoryAccounts', 'OutsideAccess', 'Permissions', 'Reach', 'Exposures'].map(load),
+  ['const {useState, useMemo} = React; const consumerMail = ' + fs.readFileSync('src/M365-Assess/controls/consumer-mail-domains.json') + ';', ...['Model', 'Assessment', 'Inventory', 'InventoryAccounts', 'OutsideAccess', 'Permissions', 'Reach', 'ExposureDevices', 'Exposures'].map(load),
     'return {ReportModel, ReportOutside};'].join('\n'))({}, {useState() {}, useMemo() {}}, id => String(id || '').replace(/\.\d+$/, ''));
 
 let next = 0;

@@ -169,6 +169,7 @@ function ConvertTo-RedactedReportData {
                     setting     = $setting
                     remediation = $remediation
                     fixFirst    = $first
+                    setupStep   = Select-ShippedValue -Value $row['setupStep'] -Shipped $Shipped
                 }
                 foreach ($field in 'current', 'recommended', 'section', 'category', 'domain') {
                     $copy[$field] = if (& $isShipped $row[$field]) { $row[$field] } else { $script:redactionWithheld }
@@ -260,6 +261,37 @@ function ConvertTo-RedactedReportData {
             toolVersion         = if ($run -and "$($run['toolVersion'])" -match '\A\d+\.\d+\.\d+\z') { $run['toolVersion'] }
             registryDataVersion = if ($run -and "$($run['registryDataVersion'])" -match '\A\d{4}-\d\d-\d\d\z') { $run['registryDataVersion'] }
         }
+    }
+    # What changed in the lists of accounts, roles and devices keeps its counts and the fixed
+    # words for each change. A role that ships with the module keeps its name (#1461).
+    $changes = if ($Data['reportExtras'] -is [System.Collections.IDictionary]) { $Data['reportExtras']['inventoryChanges'] }
+    if ($changes -is [System.Collections.IDictionary]) {
+        $keep = {
+            param($row, $fields)
+            $kept = [ordered]@{}
+            foreach ($field in $fields) { $kept[$field] = if (& $isShipped $row[$field]) { $row[$field] } else { $script:redactionWithheld } }
+            $kept
+        }
+        $copy['reportExtras']['inventoryChanges'] = [ordered]@{
+            areas   = @(foreach ($row in @($changes['areas'])) {
+                    if ($row -is [System.Collections.IDictionary]) { & $keep $row @('key', 'label', 'compared', 'reason', 'before', 'after', 'added', 'removed', 'changed') }
+                })
+            changes = @(foreach ($row in @($changes['changes'])) {
+                    if ($row -isnot [System.Collections.IDictionary]) { continue }
+                    $kept = & $keep $row @('area', 'change', 'risk', 'what')
+                    $kept['name'] = $script:redactionWithheld
+                    $kept['id'] = ''
+                    # Only role names. A forwarding address or a permission list belongs to the tenant.
+                    $kept['access'] = if ($row['area'] -in 'adminRoles', 'mailboxAccess' -and (& $isShipped $row['access'])) { $row['access'] } else { '' }
+                    $kept['details'] = @()
+                    $kept
+                })
+            omitted = & $number $changes['omitted']
+        }
+    }
+    # The setup steps are fixed text from controls/setup-steps.json (#1465).
+    if ($Data['reportExtras'] -is [System.Collections.IDictionary] -and $Data['reportExtras']['setupSteps']) {
+        $copy['reportExtras']['setupSteps'] = Select-ShippedValue -Value $Data['reportExtras']['setupSteps'] -Shipped $Shipped
     }
     return $copy
 }
@@ -410,7 +442,7 @@ function Export-M365RedactedReport {
         throw 'This copy was saved from the report and can hold hidden findings and notes. Use the original report from the assessment folder.'
     }
     $data = $json | ConvertFrom-Json -AsHashtable -Depth 100 -DateKind String
-    if ($data['schemaVersion'] -notin '1.0', '1.1', '1.2', '1.3') { throw "Report data version '$($data['schemaVersion'])' is not supported." }
+    if ($data['schemaVersion'] -notin '1.0', '1.1', '1.2', '1.3', '1.4') { throw "Report data version '$($data['schemaVersion'])' is not supported." }
 
     $shipped = Get-ShippedText
     $registry = @{}

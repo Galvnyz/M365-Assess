@@ -74,6 +74,7 @@ $results = foreach ($device in $devices) {
         Model             = $device.Model
         Manufacturer      = $device.Manufacturer
         SerialNumber      = $device.SerialNumber
+        DeviceId          = $device.Id
     }
 }
 

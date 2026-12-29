@@ -83808,6 +83808,64 @@
         "rationale": "Mail copied to a personal account is outside the organization's retention, access and breach controls, and it stays there after the person leaves.",
         "scfWeighting": 7
       }
+    },
+    {
+      "checkId": "DEFENDER-ALERTS-001",
+      "name": "Ensure no Defender alert of high severity is left open",
+      "category": "ALERTS",
+      "collector": "Defender",
+      "hasAutomatedCheck": true,
+      "licensing": {
+        "minimum": "E3"
+      },
+      "frameworks": {
+        "nist-800-53": {
+          "controlId": "IR-4;SI-4"
+        },
+        "iso-27001": {
+          "controlId": "5.25;5.26;8.16"
+        },
+        "nist-csf": {
+          "controlId": "DE.AE-02;RS.MA-02"
+        },
+        "soc2": {
+          "controlId": "CC7.3;CC7.4"
+        }
+      },
+      "impactRating": {
+        "severity": "Critical",
+        "rationale": "A high severity alert that nobody has looked at can be an attack that is still going on. The time until someone reacts decides how far it gets.",
+        "scfWeighting": 9
+      }
+    },
+    {
+      "checkId": "DEFENDER-ALERTS-002",
+      "name": "Ensure no Defender alert of medium severity is left open",
+      "category": "ALERTS",
+      "collector": "Defender",
+      "hasAutomatedCheck": true,
+      "licensing": {
+        "minimum": "E3"
+      },
+      "frameworks": {
+        "nist-800-53": {
+          "controlId": "IR-4;SI-4"
+        },
+        "iso-27001": {
+          "controlId": "5.25;5.26;8.16"
+        },
+        "nist-csf": {
+          "controlId": "DE.AE-02;RS.MA-02"
+        },
+        "soc2": {
+          "controlId": "CC7.3;CC7.4"
+        }
+      },
+      "impactRating": {
+        "severity": "Medium",
+        "rationale": "Medium alerts are often the first steps of an attack. Left open, they also hide the ones that matter among the ones that do not.",
+        "scfWeighting": 6
+      }
     }
   ]
 }

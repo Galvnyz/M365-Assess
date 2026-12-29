@@ -3,6 +3,8 @@
 # function on each load is harmless.
 . (Join-Path -Path $PSScriptRoot -ChildPath 'Get-RemediationLane.ps1')
 . (Join-Path -Path $PSScriptRoot -ChildPath 'Get-RemediationOrder.ps1')
+. (Join-Path -Path $PSScriptRoot -ChildPath 'Resolve-SetupStep.ps1')
+. (Join-Path -Path $PSScriptRoot -ChildPath 'Resolve-MicrosoftAnswer.ps1')
 
 function Get-CheckDomain {
     <#
@@ -90,6 +92,8 @@ function Build-ReportDataJson {
         Private workbook and bridge attachment results from isolated staging.
     .PARAMETER ReportDrift
         Optional baseline comparison for the candidate report, independent of aggregate trend display.
+    .PARAMETER InventoryChanges
+        Optional comparison of accounts, roles, apps, mailbox access and devices with the baseline.
     .PARAMETER CompactReport
         Whether to render the compact, findings-focused report. Omitted when unspecified.
     .PARAMETER QuickScan
@@ -154,6 +158,7 @@ function Build-ReportDataJson {
         [switch]$CompactReport,
         [switch]$QuickScan,
         [hashtable]$ReportDrift,
+        [System.Collections.IDictionary]$InventoryChanges,
         [hashtable]$ReportRun,
         [object[]]$ReportArtifacts
     )
@@ -170,6 +175,9 @@ function Build-ReportDataJson {
     $recordLinks = [System.Collections.Generic.List[object]]::new()
 
     $fixOrder = Get-RemediationOrder -Row $AllFindings
+    # #1465: the setup step that an unread check waits on. Only the full report shows it.
+    $setupSteps = @(if ($IncludeReportExtras) { Get-SetupStep })
+    $waitingSteps = [ordered]@{}
 
     foreach ($f in $AllFindings) {
         $baseCheckId = $f.CheckId -replace '\.\d+$', ''
@@ -310,6 +318,11 @@ function Build-ReportDataJson {
         }
         if ($fixFirst) {
             $reportRow | Add-Member -NotePropertyName fixFirst -NotePropertyValue ([ordered]@{ checkId = $fixFirst.CheckId; setting = $fixFirst.Setting; reason = $fixFirst.Reason })
+        }
+        $setupStep = if ($setupSteps.Count) { Resolve-SetupStep -Row $f -Step $setupSteps }
+        if ($setupStep) {
+            $reportRow | Add-Member -NotePropertyName setupStep -NotePropertyValue $setupStep.id
+            $waitingSteps[$setupStep.id] = $setupStep | Select-Object id, title, action, command, role
         }
         $targetList.Add($reportRow)
     }
@@ -623,8 +636,16 @@ function Build-ReportDataJson {
         }
     })
 
+    # Microsoft's answer next to ours, for the checks that look at the same setting (#1458).
+    $microsoftAnswers = @(foreach ($row in (& $get 'score-items')) { ConvertTo-MicrosoftAnswer -InputObject $row })
+    if ($microsoftAnswers.Count) {
+        foreach ($match in (Resolve-MicrosoftAnswer -Row $findings -Answer $microsoftAnswers -Map (Get-MicrosoftAnswerMap))) {
+            $findings[$match.Index] | Add-Member -NotePropertyName microsoft -NotePropertyValue $match.Answer -Force
+        }
+    }
+
     $reportData = [ordered]@{
-        schemaVersion = '1.3'
+        schemaVersion = '1.4'
         collection = $Collection
         assessmentDecisions = $AssessmentDecisions
         tenant         = @($tenantRows)
@@ -674,6 +695,8 @@ function Build-ReportDataJson {
         }
         if ($run.includeReportSources) { $reportData.reportExtras.artifacts = @($ReportArtifacts) }
         if ($ReportDrift) { $reportData.reportExtras.drift = $ReportDrift }
+        if ($InventoryChanges) { $reportData.reportExtras.inventoryChanges = $InventoryChanges }
+        if ($waitingSteps.Count) { $reportData.reportExtras.setupSteps = @($waitingSteps.Values) }
 
         # Candidate inventory adds aggregates only. Preserve missing flags as
         # unknown instead of treating every missing registration as a negative.

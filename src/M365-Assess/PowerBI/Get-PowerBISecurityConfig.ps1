@@ -111,7 +111,7 @@ catch {
     $script:settingsError = if ($errMsg -match '401|403|Forbidden|Unauthorized') {
         # A user needs the Fabric administrator role; an app registration can't hold it and
         # instead needs the read-only admin API tenant setting for its service principal.
-        "Access denied reading Fabric tenant settings. Delegated: the account needs the Fabric administrator role. App-only: a Fabric admin must turn on 'Service principals can use read-only admin APIs' and include the app's service principal in the allowed security group. ($errMsg)"
+        "Access denied reading Fabric tenant settings. Delegated: the account needs the Fabric administrator role. App-only: a Fabric administrator runs Grant-M365AssessFabricAccess once, which turns on 'Service principals can access read-only admin APIs' for a security group that holds the app. ($errMsg)"
     }
     else {
         "Could not read Fabric tenant settings: $errMsg"

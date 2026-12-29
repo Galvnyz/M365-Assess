@@ -4,12 +4,23 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ## [Unreleased]
 
+### Added
+
+- **Changes says who and what is new** (#1461). It compared only check results, so a new admin or a new forward to an outside address did not show. **Changes** now starts with the accounts, admin roles, apps, mailbox access, forwarding, connectors, partner organizations and devices that were added, changed or removed since the baseline, most important first. A list that was not read in full in both runs is not compared, and the page says so. Values that move every day, such as the last sign-in, are left out. Baselines hold these lists from this version on, so the first comparison after the update has none.
+- **Open Defender alerts are findings** (#1462). `DEFENDER-ALERTS-001` fails when an alert of high severity from the last 90 days waits for someone, and `DEFENDER-ALERTS-002` warns about medium ones. Each names the alert, its age and status, the account and the device. Open high alerts always show on the **Briefing**. The checks need `SecurityAlert.Read.All`, which the SOC 2 section already used: run `Grant-M365AssessConsent` again if your app registration does not have it. Without it they are Unknown.
+- **The report says why devices are not compliant** (#1463). It counted the devices and left out the cause. The compliance exposure in the Briefing now names the settings that fail most, is high when three in four devices fail, and says when Defender for Endpoint sees more devices than Intune manages. **Value Opportunity** no longer calls device management "In use" when most devices fail: it is **Partly set up**. The run writes the counts to `14b-Compliance-Settings.csv` and needs no new permission.
+- **The report groups unread checks by the step they wait on** (#1465). When a service refuses the assessment, every check behind it had its own Unknown row, and the way to fix it was in each row. **Findings** and **Assessment → Collection** now say, for example, "8 checks wait on one step", with the command and the role that can run it. The end of the run says it too. Checks with another reason in common form a group as well. No result and no pass rate changes.
+- **A setup command for Power BI** (#1464). `Grant-M365AssessFabricAccess` lets the assessment app read the Fabric tenant settings, which the Power BI checks need and which took several manual steps. A Fabric administrator runs it once. It changes one tenant setting, keeps the groups that are on it, shows the plan with `-WhatIf` and undoes itself with `-Remove`. See [Power BI and Fabric](docs/user/AUTHENTICATION.md#power-bi-and-fabric-one-time-setup).
+- **Results show where Microsoft's Secure Score disagrees** (#1458). When Secure Score and a check look at the same setting and say something else, the finding now shows Microsoft's answer next to ours, and **Tenant → Secure Score** lists all of them. Differences with a known reason name it: for example, Secure Score calls mailbox auditing off in every tenant that was compared. 68 Secure Score items are matched to checks. It never changes a result.
+- **The Excel workbook has a Value Opportunity sheet** (#1400). One row per licensed feature, with the same results as the report page. The sheet is left out when the section did not run.
+
 ### Changed
 
 - **Setting names stay the same when a section can't be read** (#1475). When `COMPLIANCE-LABELS-001`, `COMPLIANCE-LABELS-002` or `COMPLIANCE-ALERTPOLICY-001` could not be read, the result had another name than in a normal run, so Changes listed one check as removed and another as new. Saved decisions carry over.
 
 ### Fixed
 
+- **SOC 2 evidence no longer shows the limit as the total** (#1462). For sign-ins, risk detections, alerts and role changes, 100 events could mean 100 or 10,000. It now says "100 or more".
 - **Fix steps name the menus Microsoft uses today** (#1387). About 150 fix steps still led to menus that are gone, such as **Protection** in the Entra admin center and the old Security admin center. They now follow the paths in the check registry, and a test compares the two.
 - **Partner groups count as admin role holders** (#1405). In a tenant managed by a partner, the admin role checks skipped the partner's groups (GDAP) and could say that nobody else holds a role. The checks for administrators, inactive and synced admins, role groups and the SOC 2 controls now name them, and ask for a review of what can't be read from this tenant.
 - **Four checks no longer pass without proof** (#1409):
@@ -24,6 +35,7 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 - **SharePoint permission changes count only changes** (#1416). The link in the report counted every compared path, also the ones that stayed the same.
 - **Shortened name lists don't show up as changes after the update** (#1474). Since v3.4.0 some checks sort their names before they show the first few, so the first comparison with an older run listed other names for the same accounts.
 - **The compliance workbook counts its pass rates one way** (#1414). The **Grouped by Profile** and **Combined** rows also divided by checks without a verdict, such as Review, so they showed a lower rate than the row above them.
+- **A refused Graph request says so** (#1465). The reason of an Unknown check could hold only the request address, without the HTTP status. Such checks now name the status, so they are grouped under the step that grants the permission.
 - **`-Comprehensive -FailOn` works without the ActiveDirectory module** (#1472). The run turned on the on-premises checks, could not load the module and always ended with exit code 1. It now leaves that section out and says how to add it.
 
 ## [3.4.0] - 2026-12-28

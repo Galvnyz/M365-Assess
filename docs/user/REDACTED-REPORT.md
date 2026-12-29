@@ -34,11 +34,13 @@ to recognize it as private.
 | Accounts, roles, licenses, policies, apps, sites, devices | Yes | In findings and summaries | No |
 | Evidence, source tables and attached files | Yes | Evidence only | No |
 | Accepted risks, attestations, notes | Yes | Yes | No. The findings they cover count as open |
-| Changes since the baseline and trends | Yes | Yes | No |
+| Changed check results and trends | Yes | Yes | No |
+| New, changed and removed accounts, roles, apps and devices | Yes | Yes | What changed and how often, without names |
 
 The report says on every page, on screen and on paper, that data was left out, and how many
 findings count as open because their accepted risk is not included. The Conditional Access,
-SharePoint, Inventory, Secure Score and Changes pages are not in the copy. The Value Opportunity page stays,
+SharePoint, Inventory and Secure Score pages are not in the copy. The Changes page is there only to count what was added,
+changed or removed. The Value Opportunity page stays,
 with the result of each feature and the names of the Microsoft products that include it. Nothing can be recovered from
 it through search, print, copy or export, because the withheld data is not in the file.
 

@@ -132,7 +132,7 @@ The licenses doc updates in lockstep with the React/ReactDOM/Babel pinning above
 
 # Part 2 — Data schema
 
-> **Schema version:** `window.REPORT_DATA.schemaVersion` is `1.3`, validated against `src/M365-Assess/schemas/report-data.schema.json`. See [Versioning](#versioning) for the change policy.
+> **Schema version:** `window.REPORT_DATA.schemaVersion` is `1.4`, validated against `src/M365-Assess/schemas/report-data.schema.json`. See [Versioning](#versioning) for the change policy.
 
 The HTML report is driven by a single inlined JavaScript blob: `window.REPORT_DATA = {...};`. It's produced by `Common/Build-ReportData.ps1` (function `Build-ReportDataJson`) and consumed by `assets/report-app.jsx`. This document is the contract between them and any downstream tooling that wants to ingest the report data — for example, the M365-Remediate import path, custom dashboards, or external compliance tooling.
 
@@ -142,7 +142,7 @@ The schema is **best-effort stable**. Additive changes (new keys, new finding fi
 
 ## Optional candidate metadata and selectors
 
-Both renderers receive REPORT_DATA 1.3. Existing 1.0, 1.1 and 1.2 reports remain readable. Version 1.2 adds `valueOpportunity`, which is absent when the Value Opportunity section did not run. Version 1.3 adds `secureScoreItems`, Microsoft's Secure Score items for on-premises Active Directory and devices, which is absent when there are none. For candidate generation, pass `-IncludeReportExtras` to both `Build-SectionHtml.ps1` and `Build-ReportDataJson`. For tests, `Build-SectionHtml.ps1 -SkipWorkbook` runs the same data assembly without rebuilding the workbook. The bridge and decision documents keep their existing schemas.
+Both renderers receive REPORT_DATA 1.4. Existing 1.0 to 1.3 reports remain readable. Version 1.2 adds `valueOpportunity`, which is absent when the Value Opportunity section did not run. Version 1.3 adds `secureScoreItems`, Microsoft's Secure Score items for on-premises Active Directory and devices, which is absent when there are none. Version 1.4 adds two optional fields to a finding: `setupStep`, the setup step that an unread check waits on (described in `reportExtras.setupSteps`), and `microsoft`, what Secure Score says about the same setting. For candidate generation, pass `-IncludeReportExtras` to both `Build-SectionHtml.ps1` and `Build-ReportDataJson`. For tests, `Build-SectionHtml.ps1 -SkipWorkbook` runs the same data assembly without rebuilding the workbook. The bridge and decision documents keep their existing schemas.
 
 Validate `reportExtras` independently with the self-contained `properties.reportExtras` member of [report-data.schema.json](../../src/M365-Assess/schemas/report-data.schema.json). Its version is independent of the report and module versions. Unknown versions still leave the original report readable.
 

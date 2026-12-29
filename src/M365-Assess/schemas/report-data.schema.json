@@ -1,6 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "title": "report-data 1.3",
+  "title": "report-data 1.4",
   "type": "object",
   "required": [
     "schemaVersion",
@@ -18,7 +18,7 @@
   ],
   "properties": {
     "schemaVersion": {
-      "const": "1.3"
+      "const": "1.4"
     },
     "reportExtras": {
       "title": "Optional report metadata 1.0",
@@ -101,6 +101,57 @@
                 }
               }
             }
+          }
+        },
+        "setupSteps": {
+          "description": "Setup steps that at least one check in this report waits on.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "title", "action", "command", "role"],
+            "properties": {
+              "id": { "type": "string" },
+              "title": { "type": "string" },
+              "action": { "type": "string" },
+              "command": { "type": "string" },
+              "role": { "type": "string" }
+            }
+          }
+        },
+        "inventoryChanges": {
+          "description": "Accounts, roles, apps, mailbox access and devices that were added, removed or changed since the baseline, most important first.",
+          "type": "object",
+          "required": ["areas", "changes"],
+          "properties": {
+            "areas": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["key", "label", "compared", "reason"],
+                "properties": {
+                  "key": { "type": "string" },
+                  "label": { "type": "string" },
+                  "compared": { "type": "boolean" },
+                  "reason": { "type": ["string", "null"] }
+                }
+              }
+            },
+            "changes": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["area", "change", "risk", "what", "name"],
+                "properties": {
+                  "area": { "type": "string" },
+                  "change": { "enum": ["Added", "Removed", "Changed"] },
+                  "risk": { "enum": ["High", "Medium", "Low"] },
+                  "what": { "type": "string" },
+                  "name": { "type": "string" },
+                  "details": { "type": "array" }
+                }
+              }
+            },
+            "omitted": { "type": "integer", "minimum": 0 }
           }
         },
         "sources": {
@@ -189,6 +240,28 @@
             "description": "The fix that has to come before this one, while that check does not pass.",
             "type": ["object", "null"],
             "required": ["checkId", "setting", "reason"]
+          },
+          "microsoft": {
+            "description": "What Microsoft Secure Score says about the same setting. Never changes the status. Absent when no item matches the check.",
+            "type": "object",
+            "required": ["source", "item", "title", "answer", "points", "maxPoints", "status", "agreement", "reason", "url"],
+            "additionalProperties": false,
+            "properties": {
+              "source": { "type": "string" },
+              "item": { "type": "string" },
+              "title": { "type": "string" },
+              "answer": { "enum": ["done", "partly", "open", "unknown"] },
+              "points": { "type": "number" },
+              "maxPoints": { "type": "number" },
+              "status": { "type": "string", "description": "What Microsoft saw, in its own words, or empty." },
+              "agreement": { "enum": ["same", "differs", "known", "none"], "description": "known: they differ for the reason in reason. none: nothing to compare." },
+              "reason": { "type": "string" },
+              "url": { "type": "string" }
+            }
+          },
+          "setupStep": {
+            "description": "The id in reportExtras.setupSteps of the setup step that this unread check waits on.",
+            "type": ["string", "null"]
           },
           "fwMeta": {
             "type": "object",

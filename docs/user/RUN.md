@@ -224,6 +224,8 @@ Invoke-M365Assessment -TenantId 'contoso.onmicrosoft.com' -ListBaselines
 - **No longer in the log window**: a check that searches a log no longer finds an event, because the event is older than the period it searches. That does not mean anyone dealt with it.
 - A day count such as "540 days ago" that only moved on gives no entry.
 
+**Changes** also lists the accounts, admin roles, apps, mailbox access, forwarding, connectors, partner organizations and devices that were added, changed or removed, most important first. This needs a full read in both runs: when a list is incomplete in one of them, the page names it and compares nothing, because a missing account could just be unread. Values that move every day, such as the last sign-in or the mailbox size, are not compared.
+
 To run on a schedule and fail a pipeline on findings or regressions, see
 [CI/CD and continuous compliance](CICD.md) (`-FailOn`, `-AlertWebhook`, pipeline templates).
 
@@ -368,7 +370,7 @@ Get-ChildItem -Path .\M365-Assess\src -Recurse -Filter *.ps1 | Unblock-File
 | **Identity** | User Summary, MFA Report, Admin Roles, Conditional Access, App Registrations, Password Policy, Entra Security Config | User accounts, MFA status, RBAC, CA policies, app registrations, consent settings, password protection |
 | **Licensing** | License Summary | SKU allocation and assignment counts |
 | **Email** | Mailbox Summary, Mail Flow, Email Security, EXO Security Config, Outside Activity, DNS Authentication | Mailbox types, transport rules, anti-spam/phishing, modern auth, audit settings, external sender tagging, SPF/DKIM/DMARC, and mail and files that reached people outside (see [Outside activity](#outside-activity)) |
-| **Intune** | Device Summary, Compliance Policies, Config Profiles, Intune Security Config, Mobile Encryption, Port Storage, App Control, FIPS, Device Inventory, Auto Discovery, Removable Media, Device Baselines | Managed devices, compliance state, configuration profiles, CMMC L2 security controls, and assigned policies compared with the CIS Windows 11, Defender Antivirus, Edge and Office benchmarks. Includes an Intune Overview dashboard with device metrics and category coverage grid. |
+| **Intune** | Device Summary, Compliance Policies, Compliance Settings, Config Profiles, Intune Security Config, Mobile Encryption, Port Storage, App Control, FIPS, Device Inventory, Auto Discovery, Removable Media, Device Baselines | Managed devices, compliance state, the compliance settings that devices fail, configuration profiles, CMMC L2 security controls, and assigned policies compared with the CIS Windows 11, Defender Antivirus, Edge and Office benchmarks. Includes an Intune Overview dashboard with device metrics and category coverage grid. |
 | **Security** | Secure Score, Improvement Actions, Defender Policies, Defender Security Config, DLP Policies, Critical Exposure | Microsoft Secure Score, Defender for Office 365, anti-phishing/spam/malware, Safe Links/Attachments, data loss prevention, critical exposure checks (stale admins, CA exclusions, break-glass, device wipe audit) |
 | **Collaboration** | SharePoint & OneDrive, SharePoint Security Config, Teams Access, Teams Security Config, Forms Security Config | Sharing settings, external sharing controls, sync restrictions, Teams meeting policies, third-party app restrictions, Forms phishing/data sharing settings |
 | **Hybrid** | Hybrid Sync | Microsoft Entra Connect sync status and domain configuration |

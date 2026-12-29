@@ -168,3 +168,62 @@ test('#1459 — a comparison within one version has no version line', async t =>
   const {get} = await render(t, data);
   assert.doesNotMatch(get('.change-heading').textContent, /M365 Assess v/);
 });
+
+function withItems(data) {
+  const area = (key, label, more = {}) => ({key, label, compared:true, reason:'', before:3, after:3, added:0, removed:0, changed:0, ...more});
+  data.reportExtras.inventoryChanges = {
+    areas:[area('adminRoles', 'Admin roles', {added:1}), area('apps', 'Apps with access', {changed:1}), area('connectors', 'Mail connectors'),
+      area('accounts', 'Accounts', {added:30}), area('devices', 'Devices', {compared:false, reason:'Not complete in this run'}),
+      area('crossTenant', 'Cross-tenant access', {compared:false, reason:'Not collected in this run'})],
+    changes:[
+      {area:'adminRoles', change:'Added', risk:'High', what:'New holder of an admin role', name:'Zoe', id:'zoe@example.test', access:'Global Administrator',
+        details:[{field:'Assignment', before:'', after:'Active'}]},
+      {area:'apps', change:'Changed', risk:'High', what:'App got new permissions for the whole organization', name:'CRM', id:'a1', access:'',
+        details:[{field:'ApplicationPermissions', before:'User.Read.All; Group.Read.All', after:'User.Read.All; Mail.ReadWrite'}]},
+      ...Array.from({length:30}, (_, i) => ({area:'accounts', change:'Added', risk:'Low', what:'New account', name:'=User ' + i, id:'u' + i + '@example.test', access:'', details:[]})),
+    ], omitted:0,
+  };
+  return data;
+}
+
+test('#1461 — a new admin role holder is the first thing on the page, and lists that were not read in full say so', async t => {
+  const {doc, get, wait} = await render(t, withItems(fixture()));
+  const card = get('.item-changes');
+  assert.match(card.querySelector('.change-item').textContent, /ZoeGlobal Administrator · zoe@example\.testNew holder of an admin roleHigh/);
+  assert.ok(card.compareDocumentPosition(doc.querySelectorAll('.change-list')[1]) & 4, 'the list comes before the check results');
+  assert.match(card.textContent, /No changes: Mail connectors\./);
+  assert.match(card.textContent, /Not compared: Devices\. Not complete in this run, so anything missing may only be unread\./);
+  assert.match(card.textContent, /Not compared: Cross-tenant access\. Not collected in this run\./);
+  assert.match(card.querySelectorAll('.change-item')[1].textContent, /New: Mail\.ReadWrite\. Gone: Group\.Read\.All/);
+  assert.equal(card.querySelectorAll('.change-item').length, 25);
+  const button = text => [...get('.item-changes').querySelectorAll('button')].find(el => el.textContent.startsWith(text));
+  button('Next').click();
+  await wait(() => get('.item-changes').querySelectorAll('.change-item').length === 7);
+  button('Apps with access').click();
+  await wait(() => get('.item-changes').querySelectorAll('.change-item').length === 1);
+  assert.match(get('.item-changes [role=status]').textContent, /1 of 32 changes/);
+  // The check results keep their own filter.
+  assert.equal(doc.querySelectorAll('.change-list')[1].querySelectorAll('.change-item').length, 3);
+});
+
+test('#1461 — the first run after an update says when lists can be compared', async t => {
+  const data = withItems(fixture());
+  const {inventoryChanges} = data.reportExtras;
+  inventoryChanges.changes = [];
+  for (const area of inventoryChanges.areas) Object.assign(area, {compared:false, reason:'The baseline has no lists'});
+  const {get} = await render(t, data);
+  assert.match(get('.item-changes').textContent, /saved by an older version\. The next comparison will have them\./);
+  assert.equal(get('.item-changes .change-item'), null);
+});
+
+test('#1461 — a redacted copy shows what changed without names', async t => {
+  const data = withItems(fixture());
+  data.redacted = {names:0, values:0, steps:0, decisions:0};
+  delete data.reportExtras.drift;
+  for (const row of data.reportExtras.inventoryChanges.changes) Object.assign(row, {name:'Withheld', id:'', details:[]});
+  const {get} = await render(t, data);
+  assert.ok(get('nav a[href="#changes"]'));
+  assert.match(get('.changes-page').textContent, /Changed check results are left out of this redacted copy/);
+  assert.match(get('.item-changes').textContent, /Names are left out of this copy/);
+  assert.match(get('.item-changes .change-item').textContent, /WithheldGlobal AdministratorNew holder of an admin roleHigh/);
+});

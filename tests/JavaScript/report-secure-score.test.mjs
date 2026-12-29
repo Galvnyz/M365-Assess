@@ -57,3 +57,45 @@ test('says that Active Directory was not collected and points to the items (#140
   assert.match(read.card.textContent, /findings/i);
   assert.doesNotMatch(read.card.textContent, /Not collected/);
 });
+
+const answer = (agreement, more = {}) => ({source:'Secure Score', item:'exo_x', title:'Ensure auditing is on', answer:'open', points:0, maxPoints:3,
+  status:'Auditing is off', agreement, reason:'', url:'https://security.microsoft.com/securescore', ...more});
+const withAnswers = (...answers) => {
+  const data = report();
+  const template = data.findings[0];
+  data.findings = answers.map(([setting, status, microsoft], i) => ({...template, checkId:'EXO-TEST-00' + (i + 1) + '.1', setting, status, microsoft}));
+  return data;
+};
+
+test("shows Microsoft's answer in a finding when it differs, with the reason when it is known (#1458)", async t => {
+  const data = withAnswers(['Audit one', 'Pass', answer('differs')], ['Audit two', 'Pass', answer('known', {reason:'It is not reliable.'})],
+    ['Audit three', 'Pass', answer('same', {answer:'done', points:3})], ['Audit four', 'Review', answer('none', {url:'javascript:alert(1)'})], ['Audit five', 'Pass', undefined]);
+  const page = await candidate(t, data, '#explore');
+  const open = async name => {
+    [...page.doc.querySelectorAll('.ex-results tbody button')].find(b => b.textContent === name).click();
+    await page.wait(() => page.get('dialog h2')?.textContent === name);
+    return page.get('dialog .ex-detail').textContent;
+  };
+  assert.equal(page.doc.querySelectorAll('.ex-results tbody small').length > 0 &&
+    [...page.doc.querySelectorAll('.ex-results tbody small')].filter(s => s.textContent === 'Microsoft gives a different answer').length, 1);
+  assert.match(await open('Audit one'), /Microsoft gives a different answerEnsure auditing is onAuditing is off · 0 of 3 points/);
+  assert.equal(page.get('dialog .ex-note a').getAttribute('href'), 'https://security.microsoft.com/securescore');
+  assert.match(await open('Audit two'), /Why Microsoft gives a different answer.*It is not reliable\./);
+  assert.doesNotMatch(await open('Audit three'), /Microsoft/);
+  [...page.doc.querySelectorAll('dialog .tabs button')].find(b => b.textContent === 'Evidence').click();
+  await page.wait(() => /Microsoft Secure Score/.test(page.get('dialog').textContent));
+  assert.match(page.get('dialog').textContent, /Ensure auditing is on: Auditing is off · 3 of 3 points/);
+  assert.match(await open('Audit four'), /What Microsoft says.*It does not decide this check/);
+  assert.equal(page.doc.querySelector('dialog .ex-note a'), null);
+  assert.doesNotMatch(await open('Audit five'), /Microsoft/);
+});
+
+test('lists the different answers on the Secure Score page, also without other items (#1458)', async t => {
+  const page = await candidate(t, withAnswers(['Audit one', 'Pass', answer('differs')], ['Audit two', 'Fail', answer('known', {reason:'Why'})]), '#secure-score');
+  assert.equal(page.get('main h1').textContent, 'Secure Score');
+  assert.deepEqual(rows(page.doc, 'Settings with different answers'), [['Audit one', 'Pass', 'Auditing is off · 0 of 3 points', 'Ensure auditing is on']]);
+  [...page.doc.querySelectorAll('.assess-inventory tbody button')][0].click();
+  await page.wait(() => page.get('dialog h2')?.textContent === 'Audit one');
+  const agreed = await candidate(t, withAnswers(['Audit one', 'Pass', answer('same')]), '#secure-score');
+  assert.equal(agreed.doc.querySelector('[href="#secure-score"]'), null);
+});
