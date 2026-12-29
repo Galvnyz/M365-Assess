@@ -660,7 +660,7 @@ function Build-ReportDataJson {
                     [ordered]@{
                         area        = [string]$row.Area
                         service     = [string]$row.Service
-                        licensed    = if ($isRead) { [int]$row.LicensedUsers } else { $null }
+                        users       = if ($isRead) { [int]$row.UserCount } else { $null }
                         active      = if ($isRead) { [int]$row.ActiveUsers } else { $null }
                         periodDays  = [int]$row.PeriodDays
                         refreshDate = [string]$row.RefreshDate

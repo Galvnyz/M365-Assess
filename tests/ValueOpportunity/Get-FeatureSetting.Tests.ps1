@@ -33,13 +33,14 @@ Describe 'Get-FeatureSetting (#1399)' {
         It 'reads the switches and counts key policies, without names' {
             $global:settingMock = @{
                 Atp        = [PSCustomObject]@{ EnableSafeDocs = $true }
-                Org        = [PSCustomObject]@{ ElevatedAccessControl = 'Enabled:True; Mode:Default; AdminGroup:secret@example.com' }
+                Org        = [PSCustomObject]@{ ElevatedAccessControl = 'Enabled:True; Mode:Default; AdminGroup:secret@example.com; ApprovalPolicyCount:5; SystemAccounts:; NotificationMailbox:secret@example.com' }
                 KeyAll     = [PSCustomObject]@{ Name = 'secret' }
                 KeyMailbox = @([PSCustomObject]@{ Name = 'secret'; Enabled = $true }, [PSCustomObject]@{ Name = 'secret'; Enabled = $false })
             }
             $rows = @(& $collector -Service ExchangeOnline)
             (Get-Row $rows 'safe-documents').State | Should -Be 'On'
-            (Get-Row $rows 'privileged-access-management').State | Should -Be 'On'
+            (Get-Row $rows 'privileged-access-management').State | Should -Be 'On', 'On'
+            (Get-Row $rows 'privileged-access-management')[0].Count | Should -Be 5
             (Get-Row $rows 'customer-key') | ForEach-Object Count | Should -Be 1, 1
             (Get-Row $rows 'customer-key').Total | Should -Be 1, 2
             $rows.DataStatus | Select-Object -Unique | Should -Be 'Read'
@@ -53,8 +54,15 @@ Describe 'Get-FeatureSetting (#1399)' {
             }
             $rows = @(& $collector -Service ExchangeOnline)
             (Get-Row $rows 'safe-documents').State | Should -Be 'Off'
-            (Get-Row $rows 'privileged-access-management').DataStatus | Should -Be 'Not read'
+            (Get-Row $rows 'privileged-access-management').DataStatus | Should -Be 'Not read', 'Not read'
             (Get-Row $rows 'customer-key') | ForEach-Object Count | Should -Be 0, 0
+        }
+
+        It 'sees that approval is on without approvers or policies' {
+            $global:settingMock = @{ Org = [PSCustomObject]@{ ElevatedAccessControl = 'Enabled:True; Mode:PartnerExecuteOnly; AdminGroup:; ApprovalPolicyCount:0; SystemAccounts:; NotificationMailbox:x' } }
+            $rows = Get-Row @(& $collector -Service ExchangeOnline) 'privileged-access-management'
+            $rows.State | Should -Be 'On', 'Off'
+            $rows[0].Count | Should -Be 0
         }
 
         It 'keeps the other rows when one read fails, and gives no zero for it' {
@@ -64,8 +72,8 @@ Describe 'Get-FeatureSetting (#1399)' {
                 'KeyAll-Error' = "The term is not recognized`nMore text"
             }
             $rows = @(& $collector -Service ExchangeOnline 3>&1)
-            $rows.Count | Should -Be 4
-            (Get-Row $rows 'privileged-access-management').State | Should -Be 'Off'
+            $rows.Count | Should -Be 5
+            (Get-Row $rows 'privileged-access-management')[0].State | Should -Be 'Off'
             $failed = (Get-Row $rows 'customer-key')[0]
             $failed.DataStatus, $failed.Count, $failed.Detail | Should -Be 'Not read', '', 'The term is not recognized'
         }
@@ -103,6 +111,15 @@ Describe 'Get-FeatureSetting (#1399)' {
             $global:settingMock = @{ 'Help-Error' = 'Forbidden (403)'; 'Policy-Error' = 'Forbidden (403)' }
             $rows = @(& $collector -Service Graph 3>$null)
             $rows.DataStatus | Should -Be 'Not read', 'Not read'
+        }
+
+        It 'does not warn when only Remote Help is refused' {
+            $refused = [System.Exception]::new('Forbidden')
+            $refused | Add-Member -NotePropertyName ResponseStatusCode -NotePropertyValue 403
+            $global:settingMock = @{ 'Help-Error' = $refused; Policy = @() }
+            $output = @(& $collector -Service Graph 3>&1)
+            @($output | Where-Object { $_ -is [System.Management.Automation.WarningRecord] }).Count | Should -Be 0
+            (Get-Row $output 'remote-help').DataStatus | Should -Be 'Not read'
         }
     }
 }

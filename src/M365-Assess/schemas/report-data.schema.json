@@ -377,7 +377,7 @@
         "seats": {
           "description": "Paid seats to review, per product. Accounts are given by their position in 27-User-Inventory.csv, counted from 1.",
           "type": "object",
-          "required": ["accountsRead", "signInRead", "inactiveDays", "learnUrl", "products", "leftOut"],
+          "required": ["accountsRead", "signInRead", "inactiveDays", "learnUrl", "products", "leftOut", "suspended"],
           "additionalProperties": false,
           "properties": {
             "accountsRead": { "type": "boolean" },
@@ -409,7 +409,8 @@
                 }
               }
             },
-            "leftOut": { "type": "array", "items": { "type": "string" }, "description": "Free, trial and self-service products and capacity." }
+            "leftOut": { "type": "array", "items": { "type": "string" }, "description": "Free, trial and self-service products and capacity." },
+            "suspended": { "type": "array", "items": { "type": "string" }, "description": "Products that are assigned and have only suspended seats." }
           }
         },
         "subscriptions": {
@@ -430,16 +431,16 @@
           }
         },
         "usage": {
-          "description": "Licensed and active users per service. Counts only.",
+          "description": "Users and active users per service. Counts only.",
           "type": "array",
           "items": {
             "type": "object",
-            "required": ["area", "service", "licensed", "active", "periodDays", "refreshDate", "status"],
+            "required": ["area", "service", "users", "active", "periodDays", "refreshDate", "status"],
             "additionalProperties": false,
             "properties": {
               "area": { "type": "string" },
               "service": { "type": "string" },
-              "licensed": { "type": ["integer", "null"] },
+              "users": { "type": ["integer", "null"], "description": "Microsoft's count for the service. It can differ from the assigned licenses." },
               "active": { "type": ["integer", "null"] },
               "periodDays": { "type": "integer" },
               "refreshDate": { "type": "string" },

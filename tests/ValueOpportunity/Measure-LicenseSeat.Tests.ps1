@@ -5,7 +5,7 @@ BeforeAll {
     $script:list = Import-Csv "$moduleRoot/assets/sku-friendly-names.csv"
     $script:asOf = [datetime]'2026-12-01'
 
-    function Get-SkuRow { param($Sku, $Name, $Total, $Assigned, $Warning = 0) [PSCustomObject]@{ License = $Name; SkuPartNumber = $Sku; Total = $Total; Assigned = $Assigned; Suspended = 0; Warning = $Warning } }
+    function Get-SkuRow { param($Sku, $Name, $Total, $Assigned, $Warning = 0, $Suspended = 0) [PSCustomObject]@{ License = $Name; SkuPartNumber = $Sku; Total = $Total; Assigned = $Assigned; Suspended = $Suspended; Warning = $Warning } }
     function Get-Account {
         param($Licenses, $Last = '2026-11-20T00:00:00Z', $Enabled = 'True', $Created = '2024-01-01T00:00:00Z', $SignIn = 'Available')
         [PSCustomObject]@{ Licenses = $Licenses; AccountEnabled = $Enabled; LastActivityDateTime = $Last; CreatedDateTime = $Created; SignInDataStatus = $SignIn }
@@ -32,6 +32,12 @@ Describe 'Measure-LicenseSeat (#1396)' {
         $seats = Get-Seat -License (Get-SkuRow 'SPE_E5' 'Microsoft 365 E5' 0 4 6), (Get-SkuRow 'SPE_E3' 'Microsoft 365 E3' 5 8), (Get-SkuRow 'EMS' 'EMS E3' 0 0)
         $seats.products.name | Should -Be 'Microsoft 365 E5', 'Microsoft 365 E3'
         $seats.products.unassigned | Should -Be 2, 0
+    }
+
+    It 'names a product that people have and that is suspended' {
+        $seats = Get-Seat -License $e5, (Get-SkuRow 'SPE_E3' 'Microsoft 365 E3' 0 49 -Suspended 50), (Get-SkuRow 'EMS' 'EMS E3' 0 0 -Suspended 5)
+        $seats.products.name | Should -Be 'Microsoft 365 E5'
+        $seats.suspended | Should -Be 'Microsoft 365 E3'
     }
 
     It 'points to disabled and inactive accounts by their position in the inventory' {
@@ -122,6 +128,7 @@ Describe 'Measure-SubscriptionDate (#1397)' {
             [PSCustomObject]@{ License = 'Microsoft 365 E5'; SkuPartNumber = 'SPE_E5'; Status = 'Enabled'; IsTrial = 'False'; Seats = '25'; NextDate = '2026-12-31' }
             [PSCustomObject]@{ License = 'Microsoft 365 E5'; SkuPartNumber = 'SPE_E5'; Status = 'Warning'; IsTrial = 'True'; Seats = '10'; NextDate = '2026-11-30' }
             [PSCustomObject]@{ License = 'Microsoft 365 E3'; SkuPartNumber = 'SPE_E3'; Status = 'Enabled'; IsTrial = 'False'; Seats = '5'; NextDate = '' }
+            [PSCustomObject]@{ License = 'New self-service product'; SkuPartNumber = 'SOMETHING_NEW'; Status = 'Enabled'; IsTrial = 'False'; Seats = '10000'; NextDate = '' }
             [PSCustomObject]@{ License = 'Microsoft Power Automate Free'; SkuPartNumber = 'FLOW_FREE'; Status = 'Enabled'; IsTrial = 'False'; Seats = '10000'; NextDate = '2027-01-01' }
         )
         $dates = @(Measure-SubscriptionDate -Subscription $rows -Rule $rule -AsOf ([datetime]'2026-12-01 15:00'))

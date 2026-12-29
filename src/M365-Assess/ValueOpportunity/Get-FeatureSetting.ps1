@@ -66,10 +66,18 @@ switch ($Service) {
             $policy = Get-AtpPolicyForO365 -ErrorAction Stop | Select-Object -First 1
             @{ State = switch ($policy.EnableSafeDocs) { $true { 'On' } $false { 'Off' } } }
         }
+        # Text such as "Enabled:True; Mode:Default; AdminGroup:...; ApprovalPolicyCount:5". The
+        # switch can be on in a tenant that never set this up, so the approvers and the number
+        # of policies count too. The name of the group is not kept.
         ConvertTo-FeatureSettingRow -FeatureId 'privileged-access-management' -Signal 'Approval for privileged tasks' -Read {
-            # Text such as "Enabled:True; Mode:Default; AdminGroup:...". Only the first part is kept.
             $access = "$((Get-OrganizationConfig -ErrorAction Stop).ElevatedAccessControl)"
-            @{ State = if ($access -match '\bEnabled\s*[:=]\s*(True|Enabled)\b') { 'On' } elseif ($access -match '\bEnabled\s*[:=]\s*(False|Disabled)\b') { 'Off' } }
+            $answer = @{ State = if ($access -match '\bEnabled\s*[:=]\s*(True|Enabled)\b') { 'On' } elseif ($access -match '\bEnabled\s*[:=]\s*(False|Disabled)\b') { 'Off' } }
+            if ($access -match '\bApprovalPolicyCount\s*[:=]\s*(\d+)') { $answer.Count = $answer.Total = [int]$Matches[1] }
+            $answer
+        }
+        ConvertTo-FeatureSettingRow -FeatureId 'privileged-access-management' -Signal 'Default approvers' -Read {
+            $access = "$((Get-OrganizationConfig -ErrorAction Stop).ElevatedAccessControl)"
+            @{ State = if ($access -match '\bAdminGroup\s*[:=]\s*[^;\s]') { 'On' } elseif ($access -match '\bAdminGroup\s*[:=]') { 'Off' } }
         }
         ConvertTo-FeatureSettingRow -FeatureId 'customer-key' -Signal 'Policies for all Microsoft 365 data' -Read {
             $assigned = @(Get-M365DataAtRestEncryptionPolicyAssignment -ErrorAction Stop | Where-Object { $_ }).Count
@@ -95,7 +103,9 @@ switch ($Service) {
         . (Join-Path -Path $PSScriptRoot -ChildPath '../Common/Invoke-SafeGraphRequest.ps1')
 
         ConvertTo-FeatureSettingRow -FeatureId 'remote-help' -Signal 'Remote Help' -Read {
-            $settings = Invoke-SafeGraphRequest -Method GET -Uri '/beta/deviceManagement/remoteAssistanceSettings'
+            # Two test tenants refused this with the documented permission granted. A missing
+            # permission shows in the next read, so a refusal here is not worth a warning.
+            $settings = Invoke-SafeGraphRequest -Method GET -Uri '/beta/deviceManagement/remoteAssistanceSettings' -ExpectedStatus 403
             @{ State = switch ($settings['remoteAssistanceState']) { 'enabled' { 'On' } 'disabled' { 'Off' } } }
         }
         ConvertTo-FeatureSettingRow -FeatureId 'endpoint-privilege-management' -Signal 'Endpoint Privilege Management policies' -Read {

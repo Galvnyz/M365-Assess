@@ -79,8 +79,8 @@ function Measure-LicenseSeat {
         in it. Each account is given by its position in the user inventory, so the report
         can open exactly those records instead of listing them again.
 
-        Free, trial and self-service products are left out and named. There are no prices:
-        Graph does not have them.
+        Free, trial and self-service products are left out and named, and so are products
+        that have only suspended seats. There are no prices: Graph does not have them.
     .PARAMETER License
         Rows of 08-License-Summary.csv.
     .PARAMETER User
@@ -109,12 +109,16 @@ function Measure-LicenseSeat {
     $current = @($Subscription | Where-Object { $_.SkuPartNumber -and $_.Status -in 'Enabled', 'Warning' })
     $products = [ordered]@{}
     $leftOut = [System.Collections.Generic.List[string]]::new()
+    $suspended = [System.Collections.Generic.List[string]]::new()
     foreach ($row in @($License | Where-Object { $_.SkuPartNumber })) {
         $sku = [string]$row.SkuPartNumber
         # Seats in the grace period still work, so they count.
         $total = (& $toNumber $row.Total) + (& $toNumber $row.Warning)
         $assigned = & $toNumber $row.Assigned
-        if ($total -le 0) { continue }
+        if ($total -le 0) {
+            if ($assigned -and (& $toNumber $row.Suspended) -and -not (Test-UnpricedProduct -Sku $sku -Name $row.License -Rule $Rule)) { $suspended.Add([string]$row.License) }
+            continue
+        }
         $own = @($current | Where-Object SkuPartNumber -eq $sku)
         $paid = @($own | Where-Object { "$($_.IsTrial)" -ne 'True' })
         $isPool = $total -ge $Rule.leftOut.largePool.seats -and $assigned -le $total * $Rule.leftOut.largePool.assignedShare
@@ -206,6 +210,7 @@ function Measure-LicenseSeat {
                 }
             })
         leftOut      = @($leftOut | Sort-Object -Unique)
+        suspended    = @($suspended | Sort-Object -Unique)
     }
 }
 
@@ -247,6 +252,8 @@ function Measure-SubscriptionDate {
         if (Test-UnpricedProduct -Sku $row.SkuPartNumber -Name $row.License -Rule $Rule) { continue }
         $date = [datetime]::MinValue
         $hasDate = [datetime]::TryParseExact("$($row.NextDate)", 'yyyy-MM-dd', [cultureinfo]::InvariantCulture, 'None', [ref]$date)
+        # A pool of 10,000 seats that never ends is a self-service product the list does not know yet
+        if (-not $hasDate -and [int]$row.Seats -ge $Rule.leftOut.largePool.seats) { continue }
         [ordered]@{
             name   = [string]$row.License
             seats  = [int]$row.Seats

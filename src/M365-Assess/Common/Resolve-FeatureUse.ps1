@@ -496,6 +496,29 @@ function Get-SwitchUse {
     New-FeatureUse -Result 'Not verified' -Evidence "This run could not read the setting. $Where"
 }
 
+function Get-PrivilegedAccessUse {
+    # Only a task with an approval policy needs approval:
+    # https://learn.microsoft.com/purview/privileged-access-management-configuration
+    [CmdletBinding()]
+    [OutputType([PSCustomObject])]
+    param([Parameter(Mandatory)][hashtable]$Tables)
+    $where = 'Look in the Microsoft 365 admin center > Settings > Org settings > Security & privacy > Privileged access.'
+    $rows = @(Get-FeatureSettingRow -Tables $Tables -FileName '18c-Feature-Settings.csv' -FeatureId 'privileged-access-management')
+    $switch = $rows | Where-Object Signal -eq 'Approval for privileged tasks' | Select-Object -First 1
+    $found = @{ Source = '18c-Feature-Settings.csv' }
+    if ($switch.State -eq 'Off') { return New-FeatureUse -Result 'Not in use' -Evidence 'No approval is needed for privileged tasks.' @found }
+    if ($switch.State -ne 'On') { return New-FeatureUse -Result 'Not verified' -Evidence "This run could not read the setting. $where" }
+    if ("$($switch.Count)" -notmatch '^\d+$') { return New-FeatureUse -Result 'Not verified' -Evidence "Approval is switched on, but this run could not read for which tasks. $where" }
+    if ([int]$switch.Count) {
+        $policies = if ([int]$switch.Count -eq 1) { '1 approval policy covers' } else { "$($switch.Count) approval policies cover" }
+        return New-FeatureUse -Result 'In use' -Evidence "$policies privileged tasks in Exchange Online." @found
+    }
+    if (($rows | Where-Object Signal -eq 'Default approvers').State -eq 'On') {
+        return New-FeatureUse -Result 'Partly set up' -Evidence 'Approvers are chosen, but no task has an approval policy, so nothing needs approval yet.' @found
+    }
+    New-FeatureUse -Result 'Not in use' -Evidence 'No approvers are chosen and no task has an approval policy, so nothing needs approval.' @found
+}
+
 function Get-EndpointDlpUse {
     # Policies that cover devices, from the locations in "Mode=Enable; Locations=Exchange, Endpoints"
     [CmdletBinding()]
@@ -529,11 +552,11 @@ function Get-CopilotUse {
     param([Parameter(Mandatory)][hashtable]$Tables)
     $table = Get-FeatureTable -Tables $Tables -FileName '44-Service-Usage.csv'
     $row = $table.Rows | Where-Object { $_.Area -eq 'Microsoft 365 Copilot' -and $_.Service -eq 'Any app' } | Select-Object -First 1
-    if ("$($row.LicensedUsers)" -notmatch '^\d+$' -or "$($row.ActiveUsers)" -notmatch '^\d+$') {
+    if ("$($row.UserCount)" -notmatch '^\d+$' -or "$($row.ActiveUsers)" -notmatch '^\d+$') {
         $why = if ($table.Rows | Where-Object DataStatus -eq 'Not available in this cloud') { 'Microsoft does not offer the usage report in this cloud.' } else { 'The usage report was not collected.' }
         return New-FeatureUse -Result 'Not verified' -Evidence "$why Look in the Microsoft 365 admin center > Reports > Usage > Microsoft Copilot > Copilot."
     }
-    $licensed, $active = [int]$row.LicensedUsers, [int]$row.ActiveUsers
+    $licensed, $active = [int]$row.UserCount, [int]$row.ActiveUsers
     $found = @{ Source = $table.FileName }
     if (-not $licensed) { return New-FeatureUse -Result 'Not in use' -Evidence 'No user has a Copilot license assigned.' @found }
     $people = if ($licensed -eq 1) { '1 user' } else { "$licensed users" }
@@ -580,9 +603,7 @@ function Get-FeatureUse {
             return Get-SwitchUse -Tables $Tables -FeatureId $FeatureId @use
         }
         'privileged-access-management' {
-            $use = @{ FileName = '18c-Feature-Settings.csv'; On = 'Privileged tasks in Exchange Online need approval.'; Off = 'No approval is needed for privileged tasks.'
-                Where = 'Look in the Microsoft 365 admin center > Settings > Org settings > Security & privacy > Privileged access.' }
-            return Get-SwitchUse -Tables $Tables -FeatureId $FeatureId @use
+            return Get-PrivilegedAccessUse -Tables $Tables
         }
         'remote-help' {
             $use = @{ FileName = '15p-Feature-Settings.csv'; On = 'Remote Help is on. How often support uses it was not checked.'; Off = 'Remote Help is off.'

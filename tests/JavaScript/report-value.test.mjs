@@ -108,8 +108,8 @@ test('a run without the section has no page, and the guide says how to add it', 
   assert.match(old.get('.guide-missing').textContent, /Value Opportunity \(needs a new assessment, because this run has no results for it\)/);
 });
 
-const seats = more => ({accountsRead:true, signInRead:true, inactiveDays:90, learnUrl, leftOut:['Free thing'], products:[
-  {name:'Product tidy', seats:5, assigned:5, unassigned:0, disabled:[], inactive:[], included:[]},
+const seats = more => ({accountsRead:true, signInRead:true, inactiveDays:90, learnUrl, leftOut:['Free thing'], suspended:['Old thing'], products:[
+  {name:'Product tidy', seats:5, assigned:7, unassigned:0, disabled:[], inactive:[], included:[]},
   {name:'Product A', seats:10, assigned:7, unassigned:3, disabled:[2], inactive:[1,3], included:[{by:'Product B', accounts:[1]}]},
 ], ...more});
 function withUsers(value) {
@@ -127,7 +127,8 @@ test('seats to review open their accounts in Inventory (#1396)', async t => {
   assert.deepEqual(rows.map(row => row.firstChild.textContent), ['Product A','Product tidy']);
   assert.deepEqual([...rows[0].querySelectorAll('td')].slice(0, 2).map(el => el.textContent), ['10','3']);
   assert.match(cells(rows[0])[5], /^1 accounts: .* also has Product B$/);
-  assert.match(get('[aria-labelledby=value-seats]').textContent, /shared mailbox.*left out: Free thing\./);
+  assert.equal(rows[1].children[2].textContent, '02 more assigned than seats');
+  assert.match(get('[aria-labelledby=value-seats]').textContent, /shared mailbox.*left out: Free thing\..*every seat is suspended.*Old thing\./);
   assert.ok(!/saving/i.test(get('[aria-labelledby=value-seats]').textContent));
   rows[0].children[4].querySelector('button').click();
   await wait(() => get('.inv-focus'));
@@ -153,19 +154,21 @@ test('shows every subscription with its date and marks a trial, also on the feat
     {name:'Product A', seats:5, status:'Enabled', trial:true, date:'2027-01-15', days:17},
     {name:'Product A', seats:25, status:'Enabled', trial:false, date:'2027-06-01', days:154},
     {name:'Product B', seats:3, status:'Warning', trial:false, date:'2026-12-30', days:1},
+    {name:'Product B', seats:2, status:'Warning', trial:false, date:'2026-12-07', days:-22},
     {name:'Product C', seats:3, status:'Suspended', trial:false, date:'', days:null}]}), '#value-opportunity');
   const rows = [...doc.querySelectorAll('[aria-labelledby=value-dates] tbody tr')].map(cells);
   assert.deepEqual(rows, [['Product A Trial','5','Trial ends','Jan 15, 2027 (in 17 days)'], ['Product A','25','Renews or ends','Jun 1, 2027 (in 154 days)'],
-    ['Product B','3','Expired, stops working','Dec 30, 2026 (in 1 day)'], ['Product C','3','Stopped working, data is deleted','No date given']]);
+    ['Product B','3','Expired, stops working','Dec 30, 2026 (in 1 day)'], ['Product B','2','Expired, still works for now','Dec 7, 2026 (22 days ago)'],
+    ['Product C','3','Stopped working, data is deleted','No date given']]);
   assert.match(get('.value-table .value-trial-note').textContent, /Trial only: ends on Jan 15, 2027/);
 });
 
 test('shows active users with their period, or that the cloud has no such report (#1398)', async t => {
-  const row = (area, service, licensed, active, periodDays) => ({area, service, licensed, active, periodDays, refreshDate:'2026-12-20', status:'Read'});
+  const row = (area, service, users, active, periodDays) => ({area, service, users, active, periodDays, refreshDate:'2026-12-20', status:'Read'});
   const {doc,get} = await candidate(t, report({features:[feature('on', 'In use')], usage:[row('Microsoft 365', 'Teams', 50, 38, 30), row('Microsoft 365 Copilot', 'Any app', 0, 0, 28)]}), '#value-opportunity');
   assert.match(get('[aria-labelledby=value-usage] p').textContent, /Microsoft 365: 30 days until Dec 20, 2026\. Microsoft 365 Copilot: 28 days until/);
   assert.deepEqual([...doc.querySelectorAll('[aria-labelledby=value-usage] tbody tr:not(.value-area)')].map(cells), [['Teams','50','38','76%'], ['Any app','0','0','—']]);
-  const gov = await candidate(t, report({features:[feature('on', 'In use')], usage:[{area:'Microsoft 365', service:'All services', licensed:null, active:null, periodDays:0, refreshDate:'',
+  const gov = await candidate(t, report({features:[feature('on', 'In use')], usage:[{area:'Microsoft 365', service:'All services', users:null, active:null, periodDays:0, refreshDate:'',
     status:'Not available in this cloud'}]}), '#value-opportunity');
   assert.match(gov.get('[aria-labelledby=value-usage]').textContent, /Not available in this cloud/);
   assert.equal(gov.doc.querySelector('[aria-labelledby=value-usage] table'), null);

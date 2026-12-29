@@ -75,7 +75,7 @@ Describe 'valueOpportunity in the report data' {
             'licenses'       = [PSCustomObject]@{ License = 'Microsoft 365 E5'; SkuPartNumber = 'SPE_E5'; Total = '5'; Assigned = '2'; Suspended = '0'; Warning = '0' }
             'user-inventory' = (& $user 'SPE_E5' 'False'), (& $user 'SPE_E5' 'True')
             'subscriptions'  = [PSCustomObject]@{ License = 'Microsoft 365 E5'; SkuPartNumber = 'SPE_E5'; Status = 'Enabled'; IsTrial = 'False'; Seats = '5'; NextDate = '2027-01-15' }
-            'service-usage'  = [PSCustomObject]@{ Area = 'Microsoft 365'; Service = 'All services'; LicensedUsers = ''; ActiveUsers = ''; PeriodDays = '0'; RefreshDate = ''; DataStatus = 'Not available in this cloud' }
+            'service-usage'  = [PSCustomObject]@{ Area = 'Microsoft 365'; Service = 'All services'; UserCount = ''; ActiveUsers = ''; PeriodDays = '0'; RefreshDate = ''; DataStatus = 'Not available in this cloud' }
         }
         Test-Json -Json $json -SchemaFile "$moduleRoot/schemas/report-data.schema.json" | Should -BeTrue
         $value = ($json | ConvertFrom-Json).valueOpportunity

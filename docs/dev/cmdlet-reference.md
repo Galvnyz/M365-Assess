@@ -162,11 +162,11 @@ Lists the subscriptions of the tenant, each with its renewal or end date.
 
 ### Get-ServiceUsage
 
-Counts licensed and active users per service and in Microsoft 365 Copilot. No user names.
+Counts users and active users per service and in Microsoft 365 Copilot. No user names.
 
 **Required Permissions:** `Reports.Read.All`, and a role such as Reports Reader for a signed-in user. Global cloud only.
 
-**Output:** One object per service with `Area`, `Service`, `LicensedUsers`, `ActiveUsers`, `PeriodDays`, `RefreshDate` and `DataStatus`.
+**Output:** One object per service with `Area`, `Service`, `UserCount`, `ActiveUsers`, `PeriodDays`, `RefreshDate` and `DataStatus`.
 
 ---
 

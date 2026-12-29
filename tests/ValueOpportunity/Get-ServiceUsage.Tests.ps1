@@ -18,7 +18,11 @@ Describe 'Get-ServiceUsage (#1398)' {
                 return
             }
             if ($global:usageMock.CopilotError) { throw $global:usageMock.CopilotError }
-            @{ value = @(@{ reportRefreshDate = '2026-12-20'; adoptionByProduct = @(@{ reportPeriod = 28; anyAppEnabledUsers = 40; anyAppActiveUsers = 10; microsoftTeamsEnabledUsers = 40; microsoftTeamsActiveUsers = 0 }) }) }
+            # What the v1.0 address answers in a real tenant
+            if ($Uri -match 'format=application/json') { throw 'Response status code does not indicate success: BadRequest (Bad Request).' }
+            Set-Content -LiteralPath $OutputFilePath -Value @(
+                'Report Refresh Date,Report Period,Microsoft Teams Enabled Users,Microsoft Teams Active Users,Word Enabled Users,Word Active Users,Any App Enabled Users,Any App Active Users'
+                '2026-12-20,28,40,0,40,,40,10')
         }
         $script:csv = @(
             'Report Refresh Date,Exchange Active,Exchange Inactive,OneDrive Active,OneDrive Inactive,SharePoint Active,SharePoint Inactive,Skype For Business Active,Skype For Business Inactive,Yammer Active,Yammer Inactive,Teams Active,Teams Inactive,Office 365 Active,Office 365 Inactive,Report Period'
@@ -31,11 +35,11 @@ Describe 'Get-ServiceUsage (#1398)' {
         Remove-Variable -Name usageMock -Scope Global -ErrorAction SilentlyContinue
     }
 
-    It 'gives licensed and active users per service and per Copilot app' {
+    It 'gives users and active users per service and per Copilot app' {
         $rows = @(& $collector -ProjectRoot $moduleRoot)
-        @($rows | Where-Object Area -EQ 'Microsoft 365' | ForEach-Object { "$($_.Service) $($_.ActiveUsers)/$($_.LicensedUsers)" }) |
+        @($rows | Where-Object Area -EQ 'Microsoft 365' | ForEach-Object { "$($_.Service) $($_.ActiveUsers)/$($_.UserCount)" }) |
             Should -Be 'All services 95/100', 'Exchange 90/100', 'Teams 50/100', 'SharePoint 30/100', 'OneDrive 20/100'
-        @($rows | Where-Object Area -EQ 'Microsoft 365 Copilot' | ForEach-Object { "$($_.Service) $($_.ActiveUsers)/$($_.LicensedUsers)" }) | Should -Be 'Any app 10/40', 'Teams 0/40'
+        @($rows | Where-Object Area -EQ 'Microsoft 365 Copilot' | ForEach-Object { "$($_.Service) $($_.ActiveUsers)/$($_.UserCount)" }) | Should -Be 'Any app 10/40', 'Teams 0/40'
         $rows[0].PeriodDays, $rows[0].RefreshDate | Should -Be 30, '2026-12-21'
         $rows[-1].PeriodDays, $rows[-1].RefreshDate | Should -Be 28, '2026-12-20'
     }
@@ -62,5 +66,13 @@ Describe 'Get-ServiceUsage (#1398)' {
         $warnings = @($output | Where-Object { $_ -is [System.Management.Automation.WarningRecord] } | ForEach-Object { "$_" })
         $warnings[-1] | Should -Match 'active in each service.*Reports\.Read\.All.*Reports Reader'
         @($output | Where-Object { $_.PSObject.Properties['Area'] }).Area | Sort-Object -Unique | Should -Be 'Microsoft 365 Copilot'
+    }
+
+    It 'does not ask for a permission when the reason is another one' {
+        $global:usageMock.CopilotError = 'Response status code does not indicate success: BadRequest (Bad Request).'
+        $output = @(& $collector -ProjectRoot $moduleRoot 3>&1)
+        $warnings = @($output | Where-Object { $_ -is [System.Management.Automation.WarningRecord] } | ForEach-Object { "$_" })
+        $warnings[-1] | Should -Match 'active in Microsoft 365 Copilot.*Bad Request'
+        $warnings[-1] | Should -Not -Match 'grant'
     }
 }

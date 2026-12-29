@@ -19,9 +19,11 @@ const ReportSeats = (() => {
     };
   }
   // Graph gives the date of the next state and not whether the subscription renews by itself.
-  function next({status, trial}) {
-    if (status === 'Warning') return trial ? 'Trial is over, stops working' : 'Expired, stops working';
-    if (status === 'Suspended') return 'Stopped working, data is deleted';
+  // In the grace period it can still be the date on which the subscription expired.
+  function next({status, trial, days}) {
+    const past = Number.isFinite(days) && days < 0;
+    if (status === 'Warning') return (trial ? 'Trial is over' : 'Expired') + (past ? ', still works for now' : ', stops working');
+    if (status === 'Suspended') return past ? 'Stopped working' : 'Stopped working, data is deleted';
     if (status === 'LockedOut') return 'Locked by Microsoft';
     return trial ? 'Trial ends' : 'Renews or ends';
   }
@@ -58,7 +60,8 @@ function ValueSeats({seats, model, navigate}) {
       <tbody>{products.map(product => <tr key={product.name}>
         <th scope="row">{product.name}</th>
         <td>{product.seats.toLocaleString()}</td>
-        <td>{product.unassigned ? product.unassigned.toLocaleString() : <span className="muted">0</span>}</td>
+        <td>{product.unassigned ? product.unassigned.toLocaleString() : <span className="muted">0</span>}
+          {product.assigned > product.seats && <div className="muted">{(product.assigned - product.seats).toLocaleString()} more assigned than seats</div>}</td>
         {accountsRead && <>
           <td><SeatAccounts accounts={product.disabled} title={'Disabled accounts with ' + product.name} {...account}/></td>
           <td>{signInRead ? <SeatAccounts accounts={product.inactive} title={'No sign-in for ' + inactiveDays + ' days, with ' + product.name} {...account}/> : <span className="muted">Not checked</span>}</td>
@@ -68,6 +71,7 @@ function ValueSeats({seats, model, navigate}) {
       </tr>)}</tbody>
     </table></TableWrap> : <p>There are no paid seats in this tenant.</p>}
     {leftOut.length > 0 && <p className="assess-note">Free, trial and self-service products and tenant capacity are left out: {leftOut.join(', ')}.</p>}
+    {seats.suspended?.length > 0 && <p className="assess-note">Assigned, but every seat is suspended, so the license gives nothing: {seats.suspended.join(', ')}.</p>}
   </section>;
 }
 
@@ -96,16 +100,16 @@ function ValueUsage({usage}) {
   return <section aria-labelledby="value-usage">
     <h2 id="value-usage">Active users</h2>
     {refused && !rows.length ? <p>{refused}. Microsoft offers these counts in the global cloud only.</p> : <>
-      <p className="assess-note">How many people with a license used each service. {periods.join('. ')}.</p>
+      <p className="assess-note">How many people used each service. The number of users is Microsoft's own count and can differ from the licenses in this tenant. {periods.join('. ')}.</p>
       <TableWrap className="assess-table" role="region" tabIndex={0} aria-label="Active users"><table>
-        <thead><tr>{['Service', 'Licensed users', 'Active users', 'Share'].map(label => <th key={label} scope="col">{label}</th>)}</tr></thead>
+        <thead><tr>{['Service', 'Users', 'Active users', 'Share'].map(label => <th key={label} scope="col">{label}</th>)}</tr></thead>
         {[...new Set(rows.map(row => row.area))].map(area => <tbody key={area}>
           <tr className="value-area"><th scope="rowgroup" colSpan={4}>{area}</th></tr>
           {rows.filter(row => row.area === area).map(row => <tr key={row.service}>
             <th scope="row">{row.service}</th>
-            <td>{row.licensed.toLocaleString()}</td>
+            <td>{row.users.toLocaleString()}</td>
             <td>{row.active.toLocaleString()}</td>
-            <td>{row.licensed ? Math.round(row.active / row.licensed * 100) + '%' : <span className="muted">—</span>}</td>
+            <td>{row.users ? Math.round(row.active / row.users * 100) + '%' : <span className="muted">—</span>}</td>
           </tr>)}
         </tbody>)}
       </table></TableWrap>

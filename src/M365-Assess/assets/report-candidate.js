@@ -19464,12 +19464,15 @@ const ReportSeats = (() => {
     };
   }
   // Graph gives the date of the next state and not whether the subscription renews by itself.
+  // In the grace period it can still be the date on which the subscription expired.
   function next({
     status,
-    trial
+    trial,
+    days
   }) {
-    if (status === 'Warning') return trial ? 'Trial is over, stops working' : 'Expired, stops working';
-    if (status === 'Suspended') return 'Stopped working, data is deleted';
+    const past = Number.isFinite(days) && days < 0;
+    if (status === 'Warning') return (trial ? 'Trial is over' : 'Expired') + (past ? ', still works for now' : ', stops working');
+    if (status === 'Suspended') return past ? 'Stopped working' : 'Stopped working, data is deleted';
     if (status === 'LockedOut') return 'Locked by Microsoft';
     return trial ? 'Trial ends' : 'Renews or ends';
   }
@@ -19567,7 +19570,9 @@ function ValueSeats({
     scope: "row"
   }, product.name), /*#__PURE__*/React.createElement("td", null, product.seats.toLocaleString()), /*#__PURE__*/React.createElement("td", null, product.unassigned ? product.unassigned.toLocaleString() : /*#__PURE__*/React.createElement("span", {
     className: "muted"
-  }, "0")), accountsRead && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("td", null, /*#__PURE__*/React.createElement(SeatAccounts, {
+  }, "0"), product.assigned > product.seats && /*#__PURE__*/React.createElement("div", {
+    className: "muted"
+  }, (product.assigned - product.seats).toLocaleString(), " more assigned than seats")), accountsRead && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("td", null, /*#__PURE__*/React.createElement(SeatAccounts, {
     accounts: product.disabled,
     title: 'Disabled accounts with ' + product.name,
     ...account
@@ -19587,7 +19592,9 @@ function ValueSeats({
     className: "muted"
   }, "0")))))))) : /*#__PURE__*/React.createElement("p", null, "There are no paid seats in this tenant."), leftOut.length > 0 && /*#__PURE__*/React.createElement("p", {
     className: "assess-note"
-  }, "Free, trial and self-service products and tenant capacity are left out: ", leftOut.join(', '), "."));
+  }, "Free, trial and self-service products and tenant capacity are left out: ", leftOut.join(', '), "."), seats.suspended?.length > 0 && /*#__PURE__*/React.createElement("p", {
+    className: "assess-note"
+  }, "Assigned, but every seat is suspended, so the license gives nothing: ", seats.suspended.join(', '), "."));
 }
 function ValueSubscriptions({
   subscriptions
@@ -19635,12 +19642,12 @@ function ValueUsage({
     id: "value-usage"
   }, "Active users"), refused && !rows.length ? /*#__PURE__*/React.createElement("p", null, refused, ". Microsoft offers these counts in the global cloud only.") : /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("p", {
     className: "assess-note"
-  }, "How many people with a license used each service. ", periods.join('. '), "."), /*#__PURE__*/React.createElement(TableWrap, {
+  }, "How many people used each service. The number of users is Microsoft's own count and can differ from the licenses in this tenant. ", periods.join('. '), "."), /*#__PURE__*/React.createElement(TableWrap, {
     className: "assess-table",
     role: "region",
     tabIndex: 0,
     "aria-label": "Active users"
-  }, /*#__PURE__*/React.createElement("table", null, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, ['Service', 'Licensed users', 'Active users', 'Share'].map(label => /*#__PURE__*/React.createElement("th", {
+  }, /*#__PURE__*/React.createElement("table", null, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, ['Service', 'Users', 'Active users', 'Share'].map(label => /*#__PURE__*/React.createElement("th", {
     key: label,
     scope: "col"
   }, label)))), [...new Set(rows.map(row => row.area))].map(area => /*#__PURE__*/React.createElement("tbody", {
@@ -19654,7 +19661,7 @@ function ValueUsage({
     key: row.service
   }, /*#__PURE__*/React.createElement("th", {
     scope: "row"
-  }, row.service), /*#__PURE__*/React.createElement("td", null, row.licensed.toLocaleString()), /*#__PURE__*/React.createElement("td", null, row.active.toLocaleString()), /*#__PURE__*/React.createElement("td", null, row.licensed ? Math.round(row.active / row.licensed * 100) + '%' : /*#__PURE__*/React.createElement("span", {
+  }, row.service), /*#__PURE__*/React.createElement("td", null, row.users.toLocaleString()), /*#__PURE__*/React.createElement("td", null, row.active.toLocaleString()), /*#__PURE__*/React.createElement("td", null, row.users ? Math.round(row.active / row.users * 100) + '%' : /*#__PURE__*/React.createElement("span", {
     className: "muted"
   }, "—"))))))))));
 }

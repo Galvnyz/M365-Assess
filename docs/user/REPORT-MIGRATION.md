@@ -207,14 +207,16 @@ Four features are always **Not verified**, because the assessment does not read 
 - **Audit (Premium)** keeps the main records for one year without setup. It is **Partly set up** until you add an audit retention policy of your own.
 - **Defender for Identity** is **In use** when Secure Score lists items that sensors report.
 - **Microsoft 365 Copilot** is **In use** when at least half of the people with a license used it in the last 28 days.
+- **Privileged Access Management** is **In use** when a task has an approval policy. The switch alone does nothing.
+- **Remote Help** can stay **Not verified**: in our tests, Microsoft Graph did not give the setting to an app registration.
 
 ### Seats, renewal dates and active users
 
 The same page has three short tables about the licenses themselves:
 
-- **Seats to review** counts paid seats per product that are not assigned, that belong to a disabled account, that belong to an account with no sign-in for 90 days, or that another product of the same account already includes. Each number opens those accounts in **Inventory**. These are seats to review, not savings: a shared mailbox, a service account or someone on leave can need the license. The page has no prices, because Microsoft Graph does not give them. Free, trial and self-service products are left out and named.
+- **Seats to review** counts paid seats per product that are not assigned, that belong to a disabled account, that belong to an account with no sign-in for 90 days, or that another product of the same account already includes. Each number opens those accounts in **Inventory**. These are seats to review, not savings: a shared mailbox, a service account or someone on leave can need the license. The page has no prices, because Microsoft Graph does not give them. Free, trial and self-service products are left out and named, and so are products that have only suspended seats.
 - **Renewal and end dates** lists each subscription with the date on which it moves on unless it is renewed. A product with several subscriptions has several rows. A trial is marked, and a feature that only a trial supplies says so in its row. Graph does not say whether a subscription renews by itself.
-- **Active users** counts how many people with a license used Exchange, Teams, SharePoint, OneDrive and Microsoft 365 Copilot in the last month. Microsoft offers these counts in the global cloud only.
+- **Active users** counts how many people used Exchange, Teams, SharePoint, OneDrive and Microsoft 365 Copilot in the last month. The number of users next to it is Microsoft's own count for the service, and it can differ from the licenses in the tenant. Microsoft offers these counts in the global cloud only.
 
 The account columns need the Inventory section, and the sign-in column needs Microsoft Entra ID P1. When something was not collected, the page says which part is missing.
 
