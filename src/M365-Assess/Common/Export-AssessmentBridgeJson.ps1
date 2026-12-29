@@ -70,6 +70,8 @@ function Export-AssessmentBridgeJson {
         [object]$AssessmentDecisions = $null
     )
 
+    . (Join-Path -Path $PSScriptRoot -ChildPath 'Get-RemediationOrder.ps1')
+    $fixOrder = Get-RemediationOrder -Row $AllFindings
     $findings = foreach ($f in $AllFindings) {
         $baseCheckId = $f.CheckId -replace '\.\d+$', ''
         $regEntry    = if ($RegistryData.ContainsKey($baseCheckId)) { $RegistryData[$baseCheckId] } else { $null }
@@ -99,7 +101,7 @@ function Export-AssessmentBridgeJson {
             effort       = $effort
             frameworks   = @($frameworks | Where-Object { $null -ne $_ })
             currentValue = if ($isSensitive) { '[REDACTED]' } else { $f.CurrentValue }
-            remediation  = $f.Remediation
+            remediation  = if ($f.Status -in 'Fail', 'Warning', 'Review') { Add-RemediationOrderNote -Remediation $f.Remediation -First $fixOrder[$baseCheckId] } else { $f.Remediation }
         }
     }
 

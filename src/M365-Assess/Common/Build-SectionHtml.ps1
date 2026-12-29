@@ -148,6 +148,7 @@ function Get-ReportSectionData {
         'ca'          = & $loadCsv '05-Conditional-Access.csv'
         'licenses'    = & $loadCsv '08-License-Summary.csv'
         'score'            = & $loadCsv '16-Secure-Score.csv'
+        'score-items'      = & $loadCsv '17-Improvement-Actions.csv'
         'dns'              = @($dnsCsvRaw | Where-Object { $_.Domain -notmatch '\.onmicrosoft\.com$' })
         'mailbox-summary'  = & $loadCsv '09-Mailbox-Summary.csv'
         'mailboxes'        = & $loadCsv '28-Mailbox-Inventory.csv'

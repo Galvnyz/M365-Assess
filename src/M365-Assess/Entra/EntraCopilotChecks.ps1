@@ -318,7 +318,7 @@ if ($null -ne $agentPackages) {
     }
     else {
         $agentStatus = 'Review'
-        $listed = @($reviewAgents | Select-Object -First 25) -join '; '
+        $listed = @($reviewAgents | Sort-Object | Select-Object -First 25) -join '; '
         $more = if ($reviewAgents.Count -gt 25) { "; and $($reviewAgents.Count - 25) more" } else { '' }
         $currentValue = "Catalog: $countText. $($reviewAgents.Count) unblocked non-Microsoft agent(s) to review: $listed$more"
     }

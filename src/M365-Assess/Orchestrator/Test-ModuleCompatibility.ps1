@@ -188,29 +188,17 @@ function Test-ModuleCompatibility {
                 Write-Error "Required modules are missing or incompatible. See assessment log for install commands."
                 return
             }
-            # Auto-install recommended modules in NonInteractive mode
+            # Never download code during an unattended run, which holds tenant
+            # credentials (#1435). Leave out what depends on the module instead.
             foreach ($action in $recommendedIssues) {
-                try {
-                    Write-Host "    Installing $($action.Module)..." -ForegroundColor Cyan
-                    $installParams = @{
-                        Name        = $action.Module
-                        Scope       = 'CurrentUser'
-                        Force       = $true
-                        ErrorAction = 'Stop'
-                    }
-                    if ($action.RequiredVersion) {
-                        $installParams['RequiredVersion'] = $action.RequiredVersion
-                    }
-                    Install-Module @installParams
-                    Write-AssessmentLog -Level INFO -Message "Auto-installed recommended module: $($action.Module)"
-                    Write-Host "    $([char]0x2713) $($action.Module) installed" -ForegroundColor Green
+                $effect = 'The checks that need it are not evaluated.'
+                if ($action.Module -eq 'MicrosoftPowerBIMgmt') {
+                    $Section = @($Section | Where-Object { $_ -ne 'PowerBI' })
+                    $effect = 'The PowerBI section is skipped.'
                 }
-                catch {
-                    Write-AssessmentLog -Level WARN -Message "Failed to auto-install $($action.Module): $_"
-                    if ($action.Module -eq 'MicrosoftPowerBIMgmt') {
-                        $Section = @($Section | Where-Object { $_ -ne 'PowerBI' })
-                    }
-                }
+                elseif ($action.Module -eq 'ImportExcel') { $effect = 'The XLSX workbook is not created.' }
+                Write-AssessmentLog -Level WARN -Message "$($action.Description). $effect Fix: $($action.InstallCmd)" -Section Setup
+                Write-Warning "$($action.Module) is not installed. $effect"
             }
         }
         else {

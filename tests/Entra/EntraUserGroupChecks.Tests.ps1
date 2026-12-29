@@ -707,6 +707,30 @@ Describe 'EntraUserGroupChecks - per-user MFA state (ENTRA-PERUSER-001)' {
         }
     }
 
+    # Issue #1406: another order in the response used to show as a change against the baseline.
+    Context 'the same accounts in another order' {
+        It 'gives the same value and evidence' {
+            $script:perUserProbeError = $null
+            $script:perUserUsers = @(1..12 | ForEach-Object { @{ id = "o$_"; userPrincipalName = "user$($_.ToString('00'))@contoso.com" } })
+            $script:perUserStates = @{}
+            foreach ($user in $script:perUserUsers) { $script:perUserStates[$user.id] = 'enforced' }
+            . $script:runPerUserCollector
+            $first = $script:perUserRows[0]
+            [array]::Reverse($script:perUserUsers)
+            . $script:runPerUserCollector
+            $script:perUserRows[0].CurrentValue | Should -Be $first.CurrentValue
+            "$($script:perUserRows[0].Evidence)" | Should -Be "$($first.Evidence)"
+        }
+
+        AfterAll {
+            $script:perUserUsers = @(
+                @{ id = 'u1'; userPrincipalName = 'alice@contoso.com' },
+                @{ id = 'u2'; userPrincipalName = 'bob@contoso.com' },
+                @{ id = 'u3'; userPrincipalName = 'carol@contoso.com' }
+            )
+        }
+    }
+
     Context 'some accounts cannot be read' {
         BeforeAll {
             $script:perUserProbeError = $null

@@ -874,7 +874,7 @@ Describe 'Get-DnsSecurityConfig - MTA-STS (DNS-MTASTS-001)' {
     }
 
     It 'notes domains without TLS-RPT but does not score them' {
-        $script:stsCheck.CurrentValue | Should -Match 'TLS-RPT not published: testing\.com'
+        $script:stsCheck.CurrentValue | Should -Match 'TLS-RPT not published: .*testing\.com'
         $script:stsCheck.CurrentValue | Should -Not -Match 'TLS-RPT not published:[^)]*enforced\.com'
     }
 
@@ -1104,6 +1104,30 @@ Describe 'Get-DnsSecurityConfig - MX hosts and missing MX records (#1439, #1449)
         $check.Status | Should -Be 'Fail'
         $check.CurrentValue | Should -Match 'no MX record: fabrikam\.com'
         $check.Remediation | Should -Match 'null MX'
+    }
+
+    AfterAll { Remove-Item Function:\Update-CheckProgress -ErrorAction SilentlyContinue }
+}
+
+Describe 'Get-DnsSecurityConfig - domains in a fixed order (#1406)' {
+    BeforeAll {
+        function global:Update-CheckProgress { param($CheckId, $Setting, $Status) }
+        . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
+        . "$PSScriptRoot/../../src/M365-Assess/Common/Resolve-DnsRecord.ps1"
+        Mock Invoke-WebRequest { throw 'offline' }
+        Mock Resolve-DnsRecord { }
+        function Get-Value {
+            param([string[]]$InOrder)
+            $rows = @($InOrder | ForEach-Object { [PSCustomObject]@{ DomainName = $_; DomainType = 'Authoritative' } })
+            $null = . "$PSScriptRoot/../../src/M365-Assess/Exchange-Online/Get-DnsSecurityConfig.ps1" -AcceptedDomains $rows -DkimConfigs @()
+            ($settings | ForEach-Object { "$($_.Setting)=$($_.CurrentValue)" }) -join "`n"
+        }
+    }
+
+    It 'gives the same values when Exchange returns the domains in another order' {
+        $value = Get-Value -InOrder 'fabrikam.com', 'contoso.com', 'tailspin.com'
+        $value | Should -Match 'missing: contoso\.com, fabrikam\.com, tailspin\.com'
+        Get-Value -InOrder 'tailspin.com', 'fabrikam.com', 'contoso.com' | Should -Be $value
     }
 
     AfterAll { Remove-Item Function:\Update-CheckProgress -ErrorAction SilentlyContinue }

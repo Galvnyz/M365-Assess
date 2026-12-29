@@ -245,6 +245,25 @@ const ReportModel = (() => {
     const moves = overrides?.roadmapOverrides || {};
     const byId = new Map(), frameworks = new Map();
     const findings = [], indicators = [];
+    const instance = (kind, index) => {
+      const ref = links.get(kind + ':' + index);
+      return ref ? ref.sourceId + '-r' + ref.ordinal : 'g' + kind[0] + '-' + (index + 1);
+    };
+    const laneOf = (raw, id) => {
+      const moved = Object.hasOwn(moves, id) ? moves[id] : moves[raw.checkId];
+      return lanes.includes(moved) ? {lane: moved, moved} : {lane: lanes.includes(raw.lane) ? raw.lane : 'later'};
+    };
+    // A fix that is unsafe before another one follows it to a later lane, unless
+    // someone moved the fix itself.
+    const heldLane = (raw, id) => {
+      const own = laneOf(raw, id);
+      if (!raw.fixFirst || own.moved) return own.lane;
+      return list(data.findings).reduce((lane, other, index) => {
+        if (!eligible(other?.status) || String(other.checkId).replace(/\.\d+$/, '') !== raw.fixFirst.checkId) return lane;
+        const first = laneOf(other, instance('findings', index)).lane;
+        return lanes.indexOf(first) > lanes.indexOf(lane) ? first : lane;
+      }, own.lane);
+    };
     for (const kind of ['findings', 'indicators']) {
       for (const [index, raw] of list(data[kind]).entries()) {
         if (!raw || typeof raw !== 'object') {
@@ -255,11 +274,10 @@ const ReportModel = (() => {
         const sourceRef = links.get(kind + ':' + index) || null;
         // Fallback is the occurrence in the original collection, before sorting,
         // filtering or routing. Never use it to correlate different assessments.
-        const instanceId = sourceRef ? sourceRef.sourceId + '-r' + sourceRef.ordinal : 'g' + kind[0] + '-' + (index + 1);
+        const instanceId = instance(kind, index);
         const decision = byScope(scope(raw))[0] || null;
         const actionable = !isIndicator && eligible(raw.status) && decision?.state !== 'Active';
-        const moved = Object.hasOwn(moves, instanceId) ? moves[instanceId] : moves[raw.checkId];
-        const effectiveLane = lanes.includes(moved) ? moved : lanes.includes(raw.lane) ? raw.lane : 'later';
+        const effectiveLane = heldLane(raw, instanceId);
         const row = Object.freeze({
           ...raw, raw, outcome: outcome(raw), instanceId, isIndicator, sourceRef, actionable, decision, effectiveLane,
           hidden: hidden.has(instanceId) || hidden.has(raw.checkId),

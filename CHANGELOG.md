@@ -4,6 +4,12 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ## [Unreleased]
 
+### Added
+
+- **Secure Score page** (#1457). **Tenant → Secure Score** lists what Microsoft measures on your devices, from Defender for Endpoint, and in on-premises Active Directory, from Defender for Identity: the points you can still gain, how many devices are exposed and a link to each item. The run already collected these items, but no page showed them. They are Microsoft's measurement and don't count in the findings or pass rates. Details points to them when Active Directory itself was not collected, instead of showing 0 findings (#1404).
+- **Changes says when a difference comes from the tool** (#1459). After an update, checks that work differently showed as Regressed or Improved although nothing had changed in the tenant. They now say **Checked differently since v3.4.0**, and one line at the top names both versions. They don't count as regressions in `-FailOn Regression` either. The gate names the ones that no longer pass, so you can look at them once.
+- **A fix says when another one has to come first** (#1467). Turning off per-user MFA is unsafe until a Conditional Access policy requires MFA for all users. While that policy is missing, the fix for `ENTRA-PERUSER-001` opens with "Do this second" and links the first one, and the roadmap never lists it earlier. The workbook, the remediation export and the data for M365-Remediate say the same.
+
 ### Fixed
 
 Many of these checks passed when they should not have, and some failed when nothing was wrong. Expect different findings than in earlier reports for the same tenant, and changes against an older baseline that come from the checks, not from the tenant.
@@ -14,6 +20,7 @@ Many of these checks passed when they should not have, and some failed when noth
   - `CA-SIGNIN-FREQ-001` needs 4 hours or less, or every time. Any length used to pass.
   - `CA-PHISHRES-001` needs an authentication strength that allows only phishing-resistant methods. Any strength used to pass, ordinary MFA included.
   - `CA-USERRISK-001` and `CA-SIGNINRISK-001` need a policy that acts on high risk. User risk needs a password change or a block, and sign-in risk needs medium risk covered too.
+  - `CA-INTUNE-001` and `CA-SIGNIN-FREQ-002` don't count a policy that acts only on risky sign-ins, and ask for a review when some users, apps or devices are left out.
   - `CA-DEVICE-001` and `CA-DEVICE-002` need a policy for all users that accepts nothing else, such as MFA, instead of a managed device.
 - **More Conditional Access policies are read as they work** (#1425, #1450). `CA-DEVICECODE-001` finds a policy that blocks device code flow together with another flow. `CA-INTUNE-001` accepts "every time" for Intune enrollment. `CA-LEGACYAUTH-001` no longer counts a policy that only blocks device code flow, and `SPO-ACCESS-001` no longer passes on a policy that covers only old clients or only grants access.
 - **Entra ID checks read what Microsoft returns** (#1437, #1444, #1445, #1446):
@@ -32,6 +39,23 @@ Many of these checks passed when they should not have, and some failed when noth
   - `EXO-DIRECTSEND-001` reads whether Direct Send is rejected (#1431). It only looked at inbound connectors, which do not show it. The fix warns about printers and apps that send mail this way.
   - `EXO-FORWARD-001` reads every remote domain, not only the default one (#1440). The setting is renamed to **Auto-Forward to External (Remote Domains)**, and saved decisions carry over.
   - `DEFENDER-ANTISPAM-002` sorts the allowed senders by risk (#1454): your own domains first, with a note when SPF or DMARC does not protect them, then free mail services, wildcards and IP addresses.
+- **Fewer findings are rated High or Critical without a reason** (#1455). 27 checks have a new rating that says what is missing when they fail. For example, `ENTRA-AUTHMETHOD-003` (only the app name is missing from the sign-in prompt) goes from Critical to Low, and `ENTRA-PERUSER-001` from Critical to Medium. `CA-DEVICE-002` goes up from Info to Medium. `-QuickScan` and `-FailOn High` or `Critical` follow these ratings, so they cover fewer checks. A rating far from the upstream one now needs a written reason.
+- **Secure Score items have their details** (#1456). In `17-Improvement-Actions.csv` the category, maximum points, user impact and threats were empty on every row. They are filled in now, with new columns for the title, cost, fix and link.
+- **`-FailOn` says which checks could not be read** (#1428). A critical check that lost its permission left the pipeline green without a word. A check that passed in the previous baseline and can no longer be read now fails the gate with exit code 1. Other checks that could not be read are counted in the console and in `_Gate-Result.json`, and `-FailOn High, Unknown` fails on them too.
+- **Redaction covers more** (#1429): SharePoint and initial domains of any tenant, GCC High and DoD included, the user name in a OneDrive address, addresses with an apostrophe or accent, and IDs and IP addresses next to an underscore. Code such as `[File]::AppendAllText` is no longer changed. The redacted evidence package reads each file again with separate patterns and leaves out a file that still names someone.
+- **The remediation export and the evidence package hold the findings of every collector** (#1430). They read only files with `config` in the name, about half of them.
+- **A run no longer uses the previous tenant's email domains** (#1432). When several tenants were assessed in one PowerShell session and Exchange Online could not be reached for the second, its DNS checks could show the first tenant's domains.
+- **Unattended runs no longer install modules** (#1435). With `-NonInteractive`, missing optional modules were downloaded while the run held tenant credentials. The run now leaves out the checks that need them and says so. The pipeline templates install every module they need. Add `MicrosoftTeams` and `MicrosoftPowerBIMgmt` to your own pipeline if it relied on the automatic install.
+- **Administrators left out of a policy through a group or a role are reported** (#1438, `CA-EXCLUSION-001`). Only exclusions by name were seen. `INTUNE-RBAC-001` is now Unknown instead of Pass when role assignments cannot be read.
+- **`-SaveBaseline` records which sections were covered, and the wizard's device code choice is used** (#1442).
+- **Changes leaves out entries that say nothing** (#1406, #1460). A day count that moved on ("540 days ago") or a new Secure Score alone no longer shows as a change. A finding from a log search whose events are now too old says **No longer in the log window** instead of Improved. The same names in another order are no longer a change.
+- **Changes can tell which checks a new version added or removed.** Baselines were saved without the version of the check list, so those checks showed as New or Removed. With baselines saved from now on, they show as **Added to registry** or **Removed from registry**.
+- **Compromise checks find more and repeat less** (#1441, #1448):
+  - `IOC-INBOXRULE-001` looks up recipients that Exchange lists as directory entries. A rule that forwards to a mail contact with an outside address was not reported. A recipient that is no longer in the directory gives a warning.
+  - `IOC-INBOXRULE-002` also reads rules that soft-delete mail.
+  - `IOC-MFAMETHOD-001` no longer lists methods and app passwords that an administrator removed.
+  - `IOC-CONSENT-001` names the application instead of the API and an ID. The same grant made again and again is one line with a count and the first and last date.
+  - Forwards say when the outside domain belongs to a partner that administers the tenant.
 - **Defender checks look at the setting instead of a sign of it** (#1433, #1436, #1447):
   - `DEFENDER-ZAP-001` reads the Teams protection policy, and is Not licensed without Defender for Office 365.
   - `DEFENDER-CFGDETECT-001` looks for device checks in the tenant's Secure Score. It failed in every run, because Microsoft's catalog does not have the values it looked for.

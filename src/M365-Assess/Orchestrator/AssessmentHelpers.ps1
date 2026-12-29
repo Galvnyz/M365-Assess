@@ -606,9 +606,7 @@ function Get-RegistryVersion {
     if (-not (Test-Path -Path $registryPath)) { return '' }
     try {
         $reg = Get-Content -Path $registryPath -Raw -ErrorAction Stop | ConvertFrom-Json
-        return if ($reg.dataVersion) { $reg.dataVersion }
-               elseif ($reg.schemaVersion) { $reg.schemaVersion }
-               else { '' }
+        return [string]$(if ($reg.dataVersion) { $reg.dataVersion } else { $reg.schemaVersion })
     }
     catch { return '' }
 }

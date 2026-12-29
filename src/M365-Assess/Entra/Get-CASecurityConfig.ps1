@@ -223,7 +223,7 @@ function Get-CaTransferMethod {
 # Keep explicit exceptions separate from other reasons for limited coverage.
 # Match policies by ID. Display names need not be unique.
 function Get-CaPolicyScope {
-    param([hashtable]$Policy, [switch]$Admin, [switch]$Legacy, [switch]$SignInRisk, [switch]$UserAction)
+    param([hashtable]$Policy, [switch]$Admin, [switch]$Legacy, [switch]$SignInRisk, [switch]$UserAction, [string]$App)
     $gaps = [System.Collections.Generic.List[string]]::new()
     $conditions = $Policy['conditions']
     $users = $conditions.users
@@ -232,7 +232,7 @@ function Get-CaPolicyScope {
     foreach ($kind in 'Users','Groups','Roles','Apps','Locations','Platforms') {
         $values = switch ($kind) {
             'Users'     { $users.excludeUsers | Where-Object { $_ -ne 'GuestsOrExternalUsers' } }
-            'Apps'      { $apps.excludeApplications }
+            'Apps'      { $apps.excludeApplications | Where-Object { -not $App -or $_ -eq $App } }
             'Locations' { $conditions.locations.excludeLocations }
             'Platforms' { $conditions.platforms.excludePlatforms }
             'Roles'     { $users.excludeRoles | Where-Object { $_ -and (-not $Admin -or $_ -in $adminRoleIds -or $cisAdminRoles.Contains($_)) } }
@@ -245,7 +245,8 @@ function Get-CaPolicyScope {
         $exclusions.Guests = @($users.excludeGuestsOrExternalUsers.guestOrExternalUserTypes ?? 'Guests or external users')
     }
     if (-not $Admin -and $users.includeUsers -notcontains 'All') { $gaps.Add('targets selected users only') }
-    if (-not $UserAction -and $apps.includeApplications -notcontains 'All') {
+    # $App: the check is about this app, so a policy for it alone is wide enough.
+    if (-not $UserAction -and $apps.includeApplications -notcontains 'All' -and (-not $App -or $apps.includeApplications -notcontains $App)) {
         $gaps.Add('targets selected apps only')
     }
     if ($Legacy -and $conditions.clientAppTypes -notcontains 'all') {
@@ -410,6 +411,33 @@ function Get-CaManagedDeviceResult {
     }
 }
 
+# Result for a check that needs a sign-in frequency on every sign-in. A policy that waits
+# for a risk level or a sign-in flow leaves an ordinary sign-in alone, so it does not count.
+function Get-CaFrequencyResult {
+    param([hashtable[]]$Policy, [string]$App, [string]$ScopeGuidance, [string]$None, [string]$Remediation)
+    $scopes = @()
+    $notCounted = @()
+    foreach ($item in $Policy) {
+        $scope = Get-CaPolicyScope -Policy $item -App $App
+        $special = @($scope.OtherGaps | Where-Object { $_ -in 'requires specific risk levels', 'targets selected authentication flows' })
+        if ($special.Count) { $notCounted += "$($item['displayName']) ($($special -join ', '))" } else { $scopes += $scope }
+    }
+    $evidence = [PSCustomObject]@{ PolicyCount = $scopes.Count; PolicyNames = @($scopes | ForEach-Object { $_.PolicyName }); NotCounted = $notCounted }
+    $full = @($scopes | Where-Object { $_.FullScope })
+    if ($full.Count) {
+        return @{ Status = 'Pass'; CurrentValue = "Yes ($($full.Count) policy: $($full.PolicyName -join '; '))"; Remediation = 'No action needed.'; Evidence = $evidence }
+    }
+    if ($scopes.Count) {
+        return (Get-CaScopeReview -Scopes $scopes -Evidence $evidence -ScopeGuidance $ScopeGuidance) + @{ Status = 'Review' }
+    }
+    @{
+        Status       = 'Fail'
+        CurrentValue = if ($notCounted.Count) { "$None. Not counted: $($notCounted -join '; ')" } else { $None }
+        Remediation  = $Remediation
+        Evidence     = $evidence
+    }
+}
+
 # Does a block policy have a scope wide enough to stop every sign-in after one mistake?
 # Policies limited to legacy clients, an authentication flow, a risk level or named
 # platforms leave administrators another way in.
@@ -452,7 +480,7 @@ function Register-CaAudienceGap {
 # Names for a result line: the first few, then how many are left.
 function Get-CaNameSummary {
     param([object[]]$Account, [int]$First = 5)
-    $names = @($Account | ForEach-Object { if ($_.DisplayName) { $_.DisplayName } else { $_.UserPrincipalName } })
+    $names = @($Account | ForEach-Object { if ($_.DisplayName) { $_.DisplayName } else { $_.UserPrincipalName } } | Sort-Object)
     $text = @($names | Select-Object -First $First) -join ', '
     if ($names.Count -gt $First) { $text += " and $($names.Count - $First) more" }
     $text
@@ -1127,31 +1155,20 @@ try {
         $_['sessionControls']['signInFrequency']['frequencyInterval'] -eq 'everyTime'
     })
 
-    if ($intuneFreqPolicies.Count -gt 0) {
-        $names = ($intuneFreqPolicies | ForEach-Object { $_['displayName'] }) -join '; '
-        $settingParams = @{
-            Category         = 'Conditional Access'
-            Setting          = 'Sign-in Frequency for Intune Enrollment'
-            CurrentValue     = "Yes ($($intuneFreqPolicies.Count) policy: $names)"
-            RecommendedValue = 'At least 1 policy'
-            Status           = 'Pass'
-            CheckId          = 'CA-INTUNE-001'
-            Remediation      = 'No action needed.'
-        }
-        Add-Setting @settingParams
+    $frequencyParams = @{
+        Policy        = $intuneFreqPolicies
+        App           = $intuneAppId
+        ScopeGuidance = 'Check who can enroll a device without signing in again.'
+        None          = 'No matching CA policy found'
+        Remediation   = 'Create a CA policy: Target All users > Microsoft Intune Enrollment app > Session > Sign-in frequency = Every time. Entra admin center > Protection > Conditional Access.'
     }
-    else {
-        $settingParams = @{
-            Category         = 'Conditional Access'
-            Setting          = 'Sign-in Frequency for Intune Enrollment'
-            CurrentValue     = 'No matching CA policy found'
-            RecommendedValue = 'At least 1 policy'
-            Status           = 'Fail'
-            CheckId          = 'CA-INTUNE-001'
-            Remediation      = 'Create a CA policy: Target Microsoft Intune enrollment app > Session > Sign-in frequency = Every time. Entra admin center > Protection > Conditional Access.'
-        }
-        Add-Setting @settingParams
+    $settingParams = (Get-CaFrequencyResult @frequencyParams) + @{
+        Category         = 'Conditional Access'
+        Setting          = 'Sign-in Frequency for Intune Enrollment'
+        RecommendedValue = 'At least 1 policy for all users'
+        CheckId          = 'CA-INTUNE-001'
     }
+    Add-Setting @settingParams
 }
 catch {
     Write-Warning "Could not check CA Intune enrollment sign-in frequency: $_"
@@ -1307,15 +1324,17 @@ try {
         $null -ne $_['sessionControls']['signInFrequency'] -and
         $_['sessionControls']['signInFrequency']['isEnabled'] -eq $true
     })
-    $allUserFreqNames = ($allUserFreqPolicies | ForEach-Object { $_['displayName'] }) -join '; '
-    $settingParams = @{
+    $frequencyParams = @{
+        Policy        = $allUserFreqPolicies
+        ScopeGuidance = 'Check which users, apps and sign-ins fall outside the sign-in frequency.'
+        None          = 'No enabled All-users policy sets a sign-in frequency'
+        Remediation   = 'Create a CA policy: Target All users > All resources > Session > Sign-in frequency (periodic reauthentication). Entra admin center > Protection > Conditional Access.'
+    }
+    $settingParams = (Get-CaFrequencyResult @frequencyParams) + @{
         Category         = 'Conditional Access'
         Setting          = 'Sign-in Frequency for All Users'
-        CurrentValue     = $(if ($allUserFreqPolicies.Count -gt 0) { "Yes ($($allUserFreqPolicies.Count) policy: $allUserFreqNames)" } else { 'No enabled All-users policy sets a sign-in frequency' })
         RecommendedValue = 'At least 1 enabled policy for All users with a sign-in frequency'
-        Status           = $(if ($allUserFreqPolicies.Count -gt 0) { 'Pass' } else { 'Fail' })
         CheckId          = 'CA-SIGNIN-FREQ-002'
-        Remediation      = 'Create a CA policy: Target All users > All resources > Session > Sign-in frequency (periodic reauthentication). Entra admin center > Protection > Conditional Access.'
     }
     Add-Setting @settingParams
 }

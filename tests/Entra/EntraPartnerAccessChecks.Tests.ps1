@@ -10,6 +10,7 @@ Describe 'EntraPartnerAccessChecks (#957)' {
         . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
         . "$PSScriptRoot/../../src/M365-Assess/Common/SecurityConfigHelper.ps1"
         . "$PSScriptRoot/../../src/M365-Assess/Common/Invoke-SafeGraphRequest.ps1"
+        . "$PSScriptRoot/../../src/M365-Assess/Common/PartnerAccess.ps1"
 
         # Risky: one partner holds Global Administrator and auto-extends, the default
         # policy trusts external MFA, and a partner auto-redeems invitations.

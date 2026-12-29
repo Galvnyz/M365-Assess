@@ -228,7 +228,7 @@ const inventoryColumn = c => Array.isArray(c) ? {key:c[0], label:c[1], type:c[2]
 
 // Inbox rules older than the audit log are known only to the compromise check, so its result is linked.
 function OutsideRules({model, navigate}) {
-  const found = model.indicators.find(row => /^IOC-INBOXRULE-001\b/i.test(row.checkId) && ['Fail','Warning'].includes(row.status));
+  const found = model.indicators.find(row => /^IOC-INBOXRULE-001\b/i.test(row.checkId) && row.status === 'Fail');
   return found ? <p>The compromise checks found inbox rules that send mail outside. Some may be too old for this list.{' '}
     <button className="shell-link" onClick={() => navigate('briefing', {brief:'hunt'})}>See each rule and the mail delivered</button></p> : null;
 }

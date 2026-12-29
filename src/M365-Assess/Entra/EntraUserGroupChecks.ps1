@@ -601,7 +601,8 @@ try {
         ExpectCollection = $true
         ErrorAction      = 'Stop'
     }
-    $perUserMfaUsers = @((Invoke-SafeGraphRequest @graphParams)['value'] | Where-Object { $_ -and $_['id'] })
+    # In a fixed order, so the same accounts give the same value in the next run (#1406).
+    $perUserMfaUsers = @((Invoke-SafeGraphRequest @graphParams)['value'] | Where-Object { $_ -and $_['id'] } | Sort-Object { [string]$_['userPrincipalName'] })
     $perUserMfaChecked = @($perUserMfaUsers | Select-Object -First $perUserMfaMaxUsers)
     $perUserMfaRequests = @($perUserMfaChecked | ForEach-Object {
         @{ id = [string]$_['id']; url = "/users/$($_['id'])/authentication/requirements" }
@@ -829,6 +830,7 @@ try {
         }
     }
 
+    $noOwnerGroups = @($noOwnerGroups | Sort-Object)
     if ($noOwnerGroups.Count -eq 0) {
         $settingParams = @{
             Category         = 'Group Management'

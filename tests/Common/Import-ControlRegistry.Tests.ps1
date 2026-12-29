@@ -45,6 +45,22 @@ Describe 'Import-ControlRegistry' {
         $severities.Count | Should -BeGreaterThan 1 -Because 'risk-severity.json should override some defaults'
     }
 
+    # Issue #1455: many findings were High or Critical that upstream rates Low or Medium, without a reason.
+    It 'Gives a reason for every rating two or more levels away from the upstream one' {
+        $levels = @{ Info = 0; Informational = 0; Low = 1; Medium = 2; High = 3; Critical = 4 }
+        $severity = Get-Content -Raw -Path (Join-Path -Path $testRoot -ChildPath 'risk-severity.json') | ConvertFrom-Json -AsHashtable
+        $apart = @('registry.json', 'local-extensions.json' | ForEach-Object {
+                $file = Get-Content -Raw -Path (Join-Path -Path $testRoot -ChildPath $_) | ConvertFrom-Json
+                if ($file.PSObject.Properties['checks']) { $file.checks } else { $file }
+            } | Where-Object {
+                $_.impactRating.severity -and $severity.checks[$_.checkId] -and
+                [math]::Abs($levels[$severity.checks[$_.checkId]] - $levels[$_.impactRating.severity]) -ge 2
+            } | ForEach-Object { $_.checkId } | Sort-Object -Unique)
+        $apart | Should -Not -BeNullOrEmpty
+        @($severity.overrideReasons.Keys | Sort-Object) | Should -Be $apart -Because 'each rating far from upstream needs a reason, and a reason that no longer applies should go'
+        @($severity.overrideReasons.Values | Where-Object { -not $_ }) | Should -BeNullOrEmpty
+    }
+
     It 'Rates user-created groups and app registrations High' -ForEach @(
         'ENTRA-APPREG-001', 'ENTRA-APPS-001', 'ENTRA-GROUP-001', 'ENTRA-GROUP-009'
     ) {

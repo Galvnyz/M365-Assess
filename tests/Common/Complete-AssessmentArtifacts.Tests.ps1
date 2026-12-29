@@ -41,6 +41,16 @@ TEST-001,Pass'
         }
     }
 
+    It 'passes the initial domain of a <Environment> tenant to the redaction (#1429)' -ForEach @(
+        @{ Environment = 'gcchigh'; Domain = 'fixture.onmicrosoft.us' }
+        @{ Environment = 'commercial'; Domain = 'fixture.onmicrosoft.com' }
+    ) {
+        Mock Export-EvidencePackage { }
+        $script:metadata['environment'] = $Environment
+        $null = Complete-AssessmentArtifacts -AssessmentFolder $script:folder -Provenance $script:metadata -EvidencePackage -Redact
+        Should -Invoke Export-EvidencePackage -Times 1 -Exactly -ParameterFilter { $TenantDomains -contains $Domain }
+    }
+
     It 'reports a package failure without invalidating the sealed log' {
         Mock Export-EvidencePackage { throw 'Fixture packaging failure' }
         $path = Complete-AssessmentArtifacts -AssessmentFolder $script:folder -Provenance $script:metadata -EvidencePackage

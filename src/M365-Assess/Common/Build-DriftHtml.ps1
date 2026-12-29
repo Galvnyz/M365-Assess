@@ -27,7 +27,13 @@ function Build-DriftHtml {
         [string]$BaselineLabel,
 
         [Parameter()]
-        [string]$BaselineTimestamp = ''
+        [string]$BaselineTimestamp = '',
+
+        [Parameter()]
+        [string]$PreviousVersion = '',
+
+        [Parameter()]
+        [string]$CurrentVersion = ''
     )
 
     $html = [System.Text.StringBuilder]::new()
@@ -38,6 +44,8 @@ function Build-DriftHtml {
     $modified   = @($DriftReport | Where-Object { $_.ChangeType -eq 'Modified' })
     $newChecks  = @($DriftReport | Where-Object { $_.ChangeType -eq 'New' })
     $removed    = @($DriftReport | Where-Object { $_.ChangeType -eq 'Removed' })
+    $checkChanged = @($DriftReport | Where-Object { $_.ChangeType -eq 'CheckChanged' })
+    $leftWindow = @($DriftReport | Where-Object { $_.ChangeType -eq 'LeftWindow' })
 
     $totalChanged = $DriftReport.Count
     $timestampDisplay = if ($BaselineTimestamp) {
@@ -54,6 +62,9 @@ function Build-DriftHtml {
     $null = $html.AppendLine("<span class='drift-label-badge'>Baseline: $([System.Net.WebUtility]::HtmlEncode($BaselineLabel))</span>")
     if ($timestampDisplay) {
         $null = $html.AppendLine("<span class='drift-timestamp'>Captured: $timestampDisplay</span>")
+    }
+    if ($PreviousVersion -and $CurrentVersion -and $PreviousVersion -ne $CurrentVersion) {
+        $null = $html.AppendLine("<span class='drift-timestamp'>Made with v$([System.Net.WebUtility]::HtmlEncode($PreviousVersion)), compared with v$([System.Net.WebUtility]::HtmlEncode($CurrentVersion))</span>")
     }
     $null = $html.AppendLine("</div>")
 
@@ -77,6 +88,12 @@ function Build-DriftHtml {
     if ($removed.Count -gt 0) {
         $null = $html.AppendLine("<div class='drift-stat drift-stat-removed'><span class='stat-num'>$($removed.Count)</span><span class='stat-label'>Removed</span></div>")
     }
+    if ($checkChanged.Count -gt 0) {
+        $null = $html.AppendLine("<div class='drift-stat' title='The check works differently since the baseline, so the difference says nothing about the tenant'><span class='stat-num'>$($checkChanged.Count)</span><span class='stat-label'>Checked differently</span></div>")
+    }
+    if ($leftWindow.Count -gt 0) {
+        $null = $html.AppendLine("<div class='drift-stat' title='The events are older than the log window'><span class='stat-num'>$($leftWindow.Count)</span><span class='stat-label'>No longer in the log window</span></div>")
+    }
     $null = $html.AppendLine("</div>") # drift-stats
     $null = $html.AppendLine("</div>") # drift-header
 
@@ -87,7 +104,7 @@ function Build-DriftHtml {
     }
 
     # Sort: Regressed first, then loss of assurance, Improved, Modified, New, Removed
-    $sortOrder = @{ Regressed = 0; AssuranceLost = 1; Improved = 2; Modified = 3; New = 4; Removed = 5; SchemaNew = 6; SchemaRemoved = 7 }
+    $sortOrder = @{ Regressed = 0; AssuranceLost = 1; Improved = 2; Modified = 3; New = 4; Removed = 5; SchemaNew = 6; SchemaRemoved = 7; LeftWindow = 8; CheckChanged = 9 }
     $sorted = $DriftReport | Sort-Object -Property @{
         Expression = { $sortOrder[$_.ChangeType] }
     }, Section, Setting
@@ -139,7 +156,7 @@ function Build-DriftHtml {
         }
 
         $null = $html.AppendLine("<tr class='$rowClass'>")
-        $chipLabel = if ($changeType -eq 'AssuranceLost') { 'Loss of assurance' } else { $changeType }
+        $chipLabel = if ($row.Note) { [System.Net.WebUtility]::HtmlEncode($row.Note) } elseif ($changeType -eq 'AssuranceLost') { 'Loss of assurance' } else { $changeType }
         $null = $html.AppendLine("<td><span class='drift-chip $chipClass'>$chipLabel</span></td>")
         $null = $html.AppendLine("<td>$sectionEncoded</td>")
         $null = $html.AppendLine("<td>$settingEncoded</td>")

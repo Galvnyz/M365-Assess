@@ -281,7 +281,9 @@ const inboxRule = (rule, to, patch = {}) => ({Actor:'ana@example.test', Target:r
 test('X12 · mail sent to personal accounts is its own exposure, named by mailbox and rule', () => {
   const saved = {Forwards:[{Kind:'Mailbox forwarding', Name:'ben@example.test', Address:'ben@gmail.com'}, {Kind:'Mail flow rule', Name:'Copy', Address:'boss@icloud.com'}]};
   const rules = {...finding('IOC-INBOXRULE-001','Fail'), ...evidence({events:[inboxRule('Home', 'ana@gmail.com'), inboxRule('Desk', 'desk@vendor.example'),
-    inboxRule('Off', 'x@gmail.com', {Detail:'Rule (disabled) sends mail to external address(es): x@gmail.com'})]})};
+    inboxRule('Off', 'x@gmail.com', {Detail:'Rule (disabled) sends mail to external address(es): x@gmail.com'}),
+    // A name that looks like an address, for a recipient that is not in the directory (#1441), is not a place mail goes to.
+    inboxRule('Gone', '', {Detail:"Rule (enabled) sends mail to a recipient that Exchange does not have in its directory: 'old@gmail.com'", Destination:''})]})};
   const boxes = table('28-Mailbox-Inventory.csv', ['DisplayName','UserPrincipalName','PrimarySmtpAddress','ForwardingSmtpAddress'], [
     ['Ben','ben@example.test','ben@example.test','smtp:ben@gmail.com'], ['Help','help@example.test','help@example.test','smtp:desk@vendor.example']]);
   const list = exp.build(withIndicators([finding('EXO-PERSONALMAIL-001','Fail', evidence(saved))], [boxes, activity([sentTo('ana@gmail.com', 4)])], [rules]));

@@ -79,6 +79,10 @@ tiers:
   re-curate when a check's M365 blast radius diverges from the generic upstream rating,
   and prefer escalation over demotion when in doubt.
 
+Rate a check on what is missing when it fails, not on the subject it belongs to. A rating that
+is two or more levels away from the upstream one needs a reason in `overrideReasons` (#1455);
+a test fails without it.
+
 Every check in `registry.json` must have an entry here — `Import-ControlRegistry` exposes
 `severityRated` and the generated `docs/reference/COVERAGE.md` publishes the count, so a
 new check without a rating shows up immediately in the stats gate.

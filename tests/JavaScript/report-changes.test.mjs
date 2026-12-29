@@ -138,3 +138,33 @@ test('#1232 — a section run on only one side is noted once, not listed as chan
   const {get} = await render(t, data);
   assert.match(get('.change-heading').textContent, /Compromise was not run this time; 16 checks not compared\./);
 });
+
+test('#1459 #1460 — entries from a tool update or an old log say so and are not regressions', async t => {
+  const data = fixture();
+  const {drift} = data.reportExtras;
+  Object.assign(drift.changes[0], {ChangeType:'CheckChanged', Note:'Checked differently since v3.4.0'});
+  drift.changes.push({CheckId:'IOC-ROLEADD-001.1', Setting:'Members added to privileged roles', ChangeType:'LeftWindow',
+    PreviousStatus:'Warning', CurrentStatus:'Pass', Note:'No longer in the log window'});
+  Object.assign(drift, {previousVersion:'3.3.1', currentVersion:'3.4.0'});
+  const {doc, get, wait} = await render(t, data);
+  assert.match(get('.change-heading').textContent,
+    /This run used version 3\.4\.0 of the assessment tool, the baseline version 3\.3\.1\. 1 entry comes from a check that works differently now/);
+  const types = [...doc.querySelectorAll('.change-types button')].map(el => el.textContent);
+  assert.ok(types.includes('Checked differently 1'));
+  assert.ok(types.includes('No longer in the log window 1'));
+  assert.ok(!types.some(text => /Regressed|Improved/.test(text)));
+  assert.equal(get('.change-label').textContent, 'Checked differently since v3.4.0');
+  get('.change-item summary').click();
+  assert.match(get('.change-item').textContent, /This check works differently since the baseline was made/);
+  get('.change-item button').click();
+  await wait(() => get('dialog .change-history'));
+  assert.match(get('dialog .change-history h3').textContent, /Checked differently since v3\.4\.0/);
+  assert.match(ReportChanges.csv(ReportChanges.index(ReportModel.create(data)).all), /"Note"\r\n.*"Checked differently since v3\.4\.0"/);
+});
+
+test('#1459 — a comparison within one version has no version line', async t => {
+  const data = fixture();
+  Object.assign(data.reportExtras.drift, {previousVersion:'3.4.0', currentVersion:'3.4.0'});
+  const {get} = await render(t, data);
+  assert.doesNotMatch(get('.change-heading').textContent, /M365 Assess v/);
+});

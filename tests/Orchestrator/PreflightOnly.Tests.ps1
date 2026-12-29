@@ -139,6 +139,42 @@ Describe 'Invoke-M365Assessment -PreflightOnly' {
         $result.ManualReview | Should -Contain 'PowerBI'
     }
 
+    # Issue #1432: the module keeps these values between runs.
+    It 'forgets the domains of the previous tenant when a new run starts' {
+        $script:cachedAcceptedDomains = @([pscustomobject]@{ DomainName = 'first-tenant.example' })
+        $script:cachedDkimConfigs = @([pscustomobject]@{ Domain = 'first-tenant.example' })
+        $script:graphVerifiedDomains = @([pscustomobject]@{ DomainName = 'first-tenant.example' })
+        $script:dnsPrefetchJobs = @([pscustomobject]@{ Domain = 'first-tenant.example' })
+        $null = Invoke-M365Assessment @options -Section Tenant -WarningAction SilentlyContinue
+
+        . "$source/Common/Resolve-DnsRecord.ps1"
+        . "$source/Orchestrator/Invoke-DnsAuthentication.ps1"
+        function Get-AcceptedDomain { throw 'Exchange Online is not connected' }
+        function Export-AssessmentCsv { param($Path, $Data, $Label) }
+        $script:runDnsAuthentication = $true
+        $script:dnsData = [System.Collections.Generic.List[object]]::new()
+        Mock Export-AssessmentCsv { foreach ($row in $Data) { $script:dnsData.Add($row) }; 0 }
+        Mock Resolve-DnsRecord { $null }
+        Mock Test-DnsZoneAvailable { $true }
+        $dns = @{
+            AssessmentFolder = "$TestDrive"; ProjectRoot = $source; DnsCollector = @{ Name = '12-DNS-Email-Authentication'; Label = 'DNS Email Authentication' }
+            SummaryResults = [System.Collections.Generic.List[PSCustomObject]]::new(); Issues = [System.Collections.Generic.List[PSCustomObject]]::new()
+        }
+        Invoke-DnsAuthentication @dns
+        foreach ($name in 'cachedAcceptedDomains', 'cachedDkimConfigs', 'dnsPrefetchJobs') { Get-Variable -Name $name -Scope Script -ValueOnly | Should -BeNullOrEmpty }
+        @($script:graphVerifiedDomains.DomainName) | Should -Be @('example.onmicrosoft.com')
+        $script:dnsData | ConvertTo-Json -Depth 5 | Should -Not -Match 'first-tenant'
+    }
+
+    # Issue #1442: the wizard's answer was dropped, so the normal sign-in opened.
+    It 'signs in with a device code when the wizard was told to' -Skip:(-not [Environment]::UserInteractive) {
+        function Show-InteractiveWizard { @{ TenantId = 'example.org'; Section = @('Tenant'); OutputFolder = $options.OutputFolder; UseDeviceCode = $true } }
+        # Called just before the first connection, with the run's own variables in reach.
+        function Test-ModuleCompatibility { $probe.deviceCode = [bool]$UseDeviceCode; @{ Passed = $false } }
+        $null = Invoke-M365Assessment -M365Environment commercial -WarningAction SilentlyContinue
+        $probe.deviceCode | Should -BeTrue
+    }
+
     It 'disconnects on an error writing the permission record' {
         Mock Update-PermissionDeficitsAccess { throw 'Cannot finish access record' }
         { Invoke-M365Assessment @options -Section Tenant -WarningAction SilentlyContinue } | Should -Throw '*Cannot finish access record*'

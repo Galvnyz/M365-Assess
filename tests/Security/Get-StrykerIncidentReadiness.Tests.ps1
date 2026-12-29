@@ -505,6 +505,61 @@ Describe 'Critical exposure checks read the account, not the role member list (#
         }
     }
 
+    # Issue #1438: most exclusions are set on a group or a role, not on a person.
+    Context 'an administrator is left out through a nested group' {
+        BeforeAll {
+            $byGroup = @{} + $script:deviceCodeBlock
+            $byGroup.conditions = @{} + $script:deviceCodeBlock.conditions
+            $byGroup.conditions.users = @{ includeUsers = @('All'); excludeUsers = @(); excludeGroups = @('group-1') }
+            $script:tenantPolicies = @($byGroup, $script:mfaAll)
+            $script:groupReadable = $true
+            Mock Invoke-MgGraphRequest { if (-not $script:groupReadable) { throw 'Forbidden' }; @{ value = @(@{ id = 'user-synced' }, @{ id = 'someone-else' }) } } -ParameterFilter { $Uri -like '*/groups/group-1/transitiveMembers*' }
+            . "$PSScriptRoot/../../src/M365-Assess/Security/Get-StrykerIncidentReadiness.ps1"
+        }
+
+        It 'reports the exclusion and how it was made' {
+            $row = Get-Row -CheckId 'CA-EXCLUSION-001'
+            $row.Status | Should -Be 'Fail'
+            $row.CurrentValue | Should -Match "^1 exclusion.*Synced Admin.*excluded from 'Block device code' through a group"
+        }
+
+        It 'does not pass when the group cannot be read' {
+            $script:groupReadable = $false
+            . "$PSScriptRoot/../../src/M365-Assess/Security/Get-StrykerIncidentReadiness.ps1"
+            (Get-Row -CheckId 'CA-EXCLUSION-001').Status | Should -Be 'Unknown'
+        }
+    }
+
+    Context 'an administrator is left out through a role' {
+        BeforeAll {
+            $byRole = @{} + $script:deviceCodeBlock
+            $byRole.conditions = @{} + $script:deviceCodeBlock.conditions
+            $byRole.conditions.users = @{ includeUsers = @('All'); excludeUsers = @(); excludeRoles = @('62e90394-69f5-4237-9190-012177145e10') }
+            $script:tenantPolicies = @($byRole, $script:mfaAll)
+            . "$PSScriptRoot/../../src/M365-Assess/Security/Get-StrykerIncidentReadiness.ps1"
+        }
+
+        It 'reports every holder of the role' {
+            $row = Get-Row -CheckId 'CA-EXCLUSION-001'
+            $row.Status | Should -Be 'Fail'
+            $row.CurrentValue | Should -Match '^2 exclusion.*through a role'
+        }
+    }
+
+    Context 'Intune role assignments cannot be read' {
+        BeforeAll {
+            $script:tenantPolicies = @()
+            Mock Invoke-MgGraphRequest { @{ value = @(@{ id = 'role-1'; displayName = 'Help Desk Operator'; isBuiltIn = $true }) } } -ParameterFilter { $Uri -like '*/deviceManagement/roleDefinitions' }
+            Mock Invoke-MgGraphRequest { throw 'Response status code does not indicate success: Forbidden (Forbidden).' } -ParameterFilter { $Uri -like '*/roleDefinitions/role-1/roleAssignments*' }
+            . "$PSScriptRoot/../../src/M365-Assess/Security/Get-StrykerIncidentReadiness.ps1"
+        }
+
+        It 'reports Unknown instead of no assignments' {
+            $row = Get-Row -CheckId 'INTUNE-RBAC-001'
+            $row.Status | Should -Be 'Unknown'
+        }
+    }
+
     Context 'account properties cannot be read' {
         BeforeAll {
             $script:accountsReadable = $false
@@ -538,6 +593,45 @@ Describe 'Critical exposure checks read the account, not the role member list (#
             $row.Status | Should -Be 'Fail'
             $row.CurrentValue | Should -Match 'Synced Admin'
         }
+    }
+
+    AfterAll { Remove-Item Function:\Update-CheckProgress -ErrorAction SilentlyContinue }
+}
+
+Describe 'Critical exposure checks name accounts in a fixed order (#1406)' {
+    BeforeAll {
+        . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
+        function Get-MgContext { return @{ TenantId = 'test-tenant-id'; AuthType = 'Delegated' } }
+        function global:Update-CheckProgress { param($CheckId, $Setting, $Status) }
+        function Get-MgDirectoryRole { param($Filter) }
+        function Get-MgDirectoryRoleMemberAsUser { param($DirectoryRoleId, [switch]$All) }
+        function Get-MgServicePrincipal { param($Filter, [switch]$All) }
+        function Invoke-MgGraphRequest { param($Method, $Uri, $Body, $ErrorAction) }
+        Mock Import-Module { }
+        Mock Get-MgServicePrincipal { @() }
+        Mock Get-MgDirectoryRole {
+            param($Filter)
+            if ($Filter -like '*62e90394*') { @([PSCustomObject]@{ Id = 'ga-role-id'; DisplayName = 'Global Administrator' }) }
+        }
+        # Random IDs, because the accounts are kept in a hashtable by ID.
+        Mock Get-MgDirectoryRoleMemberAsUser {
+            foreach ($name in 'eve', 'dan', 'cat', 'ben', 'ana') { [PSCustomObject]@{ Id = "id-$name"; DisplayName = $name; UserPrincipalName = "$name@contoso.com" } }
+        }
+        Mock Invoke-MgGraphRequest {
+            param($Method, $Uri)
+            if ($Uri -like '*/v1.0/users?*') {
+                return @{ value = @(foreach ($name in 'cat', 'eve', 'ana', 'dan', 'ben') {
+                            @{ id = "id-$name"; displayName = $name; onPremisesSyncEnabled = $true; assignedLicenses = @(); signInActivity = @{ lastSignInDateTime = '2025-01-01T00:00:00Z' } }
+                        }) }
+            }
+            @{ value = @() }
+        }
+        . "$PSScriptRoot/../../src/M365-Assess/Security/Get-StrykerIncidentReadiness.ps1"
+    }
+
+    It 'sorts <Id>' -ForEach @(@{ Id = 'ENTRA-SYNCADMIN-001' }, @{ Id = 'ENTRA-STALEADMIN-001' }) {
+        $value = @($settings | Where-Object { $_.CheckId -like "$Id*" })[0].CurrentValue
+        @([regex]::Matches($value, '(\w+)@contoso') | ForEach-Object { $_.Groups[1].Value }) | Should -Be @('ana', 'ben', 'cat', 'dan', 'eve')
     }
 
     AfterAll { Remove-Item Function:\Update-CheckProgress -ErrorAction SilentlyContinue }

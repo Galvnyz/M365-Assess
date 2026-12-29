@@ -119,6 +119,67 @@ Describe 'Invoke-RedactionRules (D4 #788)' {
         }
     }
 
+    # Issue #1429
+    Context 'values that used to stay' {
+        It 'should redact <Name>' -ForEach @(
+            @{ Name = 'a GCC High SharePoint host'; Text = 'https://contosogov.sharepoint.us/sites/hr'; Expected = '^https://<domain-[0-9a-f]{8}>/sites/hr$' }
+            @{ Name = 'a DoD SharePoint host'; Text = 'https://contosogov-admin.dps.mil/'; Expected = '^https://<domain-[0-9a-f]{8}>/$' }
+            @{ Name = 'the mail routing domain'; Text = 'contoso.mail.onmicrosoft.com'; Expected = '^<domain-[0-9a-f]{8}>$' }
+            @{ Name = 'the user in a OneDrive path'; Text = '/personal/jane_doe_fabrikam_com/Documents'; Expected = '^/personal/<user-[0-9a-f]{8}>/Documents$' }
+            @{ Name = 'the user in an encoded OneDrive path'; Text = 'id=%2Fpersonal%2Fjane_doe_fabrikam_com%2FDocuments'; Expected = '^id=%2Fpersonal%2F<user-[0-9a-f]{8}>%2FDocuments$' }
+            @{ Name = 'an address with an apostrophe'; Text = "john.o'brien@contoso.com"; Expected = '^<user-[0-9a-f]{8}>$' }
+            @{ Name = 'an address with an accent'; Text = 'josé@contoso.com'; Expected = '^<user-[0-9a-f]{8}>$' }
+            @{ Name = 'a GUID after an underscore'; Text = 'site_11111111-2222-3333-4444-555555555555'; Expected = '^site_<guid-[0-9a-f]{8}>$' }
+            @{ Name = 'an IPv4 address after an underscore'; Text = 'host_203.0.113.7'; Expected = '^host_<ip-[0-9a-f]{8}>$' }
+            @{ Name = 'an IPv6 address after a label'; Text = 'ip:2001:db8::1: blocked'; Expected = '^ip:<ip-[0-9a-f]{8}>: blocked$' }
+            @{ Name = 'a full IPv6 address'; Text = '[2001:db8:0:0:0:0:0:1]:443'; Expected = '^\[<ip-[0-9a-f]{8}>\]:443$' }
+        ) {
+            Invoke-RedactionRules -Text $Text | Should -Match $Expected
+        }
+
+        It 'should give a quoted address the same token as the bare one' {
+            $bare = Invoke-RedactionRules -Text 'bob@contoso.com'
+            Invoke-RedactionRules -Text "'bob@contoso.com'" | Should -Be "'$bare'"
+        }
+
+        It 'should leave <Text> alone' -ForEach @(
+            @{ Text = "[System.IO.File]::AppendAllText('x')" }
+            @{ Text = '[List]::Add(1)' }
+            @{ Text = 'a::before { }' }
+            @{ Text = 'Version v1.2.3.4 and 1.2.3.4.5' }
+            @{ Text = 'https://*.sharepoint.com and https://<tenant>-admin.sharepoint.com' }
+        ) {
+            Invoke-RedactionRules -Text $Text | Should -Be $Text
+        }
+    }
+
+    Context 'the second check on a finished file' {
+        It 'should find <Kind>' -ForEach @(
+            @{ Text = '{"a":"https://contosogov.sharepoint.us/sites/hr"}'; Kind = 'a tenant host name' }
+            @{ Text = '{"a":"/personal/jane_doe_fabrikam_com/Documents"}'; Kind = 'a OneDrive address' }
+            @{ Text = '{"a":"o\u0027brien@contoso.com"}'; Kind = 'an email address' }
+            @{ Text = '{"a":"site_11111111-2222-3333-4444-555555555555"}'; Kind = 'an ID' }
+            @{ Text = '{"a":"host_203.0.113.7"}'; Kind = 'an IP address' }
+            @{ Text = '{"a":"from\n2001:db8::1"}'; Kind = 'an IPv6 address' }
+            @{ Text = '{"a":"SPF for fabrikam.com"}'; Kind = 'a domain of the tenant' }
+            @{ Text = '{"a":"Fabrikam Holdings"}'; Kind = 'the name of the organization' }
+        ) {
+            Get-RedactionLeftover -Text $Text -TenantDomains 'fabrikam.com' -TenantDisplayName 'Fabrikam Holdings' | Should -Contain $Kind
+        }
+
+        It 'should find nothing in redacted text, code or a field name' {
+            $json = ConvertTo-RedactedJson -Json (@{
+                    current = "jane.o'neil@fabrikam.com at https://fabrikam-my.sharepoint.com/personal/jane_fabrikam_com from 203.0.113.7 and 2001:db8::1, app 11111111-2222-3333-4444-555555555555"
+                    fix     = '[List]::Add(1) on version 15.20.7452.28 at 12:34:56'
+                } | ConvertTo-Json) -TenantDomains 'fabrikam.com'
+            Get-RedactionLeftover -Text $json -TenantDomains 'fabrikam.com' -TenantDisplayName 'Current' | Should -BeNullOrEmpty
+        }
+
+        It 'should accept the new IDs of an OSCAL document' {
+            Get-RedactionLeftover -Text '{"uuid":"11111111-2222-3333-4444-555555555555"}' -AllowGuid | Should -BeNullOrEmpty
+        }
+    }
+
     Context 'edge cases' {
         It 'returns an empty string unchanged' {
             Invoke-RedactionRules -Text '' | Should -Be ''

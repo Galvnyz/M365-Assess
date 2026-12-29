@@ -234,7 +234,7 @@ try {
         RecommendedValue   = 'Every member account has a strong method registered that the policy allows'
         Status             = if ($mfaCapableNames.Count) { 'Fail' } else { 'Pass' }
         CheckId            = 'ENTRA-MFA-001'
-        Remediation        = if ($mfaCapableNames.Count) { 'Have each listed person register Microsoft Authenticator or a passkey at https://aka.ms/mysecurityinfo. Block sign-in for shared mailboxes and accounts that nobody uses. Entra admin center > Protection > Authentication methods > User registration details.' } else { 'No action needed.' }
+        Remediation        = if ($mfaCapableNames.Count) { 'Have each listed person register Microsoft Authenticator or a passkey at https://aka.ms/mysecurityinfo. Block sign-in for shared mailboxes and accounts that nobody uses, but never for an emergency access account: give it a passkey (FIDO2) or a certificate instead. Entra admin center > Protection > Authentication methods > User registration details.' } else { 'No action needed.' }
         Evidence           = [PSCustomObject]@{ NotCapable = @($mfaCapableGaps | ForEach-Object { [PSCustomObject]@{ Id = [string]$_['id']; UserPrincipalName = [string]$_['userPrincipalName']; IsAdmin = [bool]$_['isAdmin']; Methods = @($_['methodsRegistered'] | Where-Object { $_ }) } }) }
         EvidenceSource     = $mfaCapableSource
         PermissionRequired = 'AuditLog.Read.All'

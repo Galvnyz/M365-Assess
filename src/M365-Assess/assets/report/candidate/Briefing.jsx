@@ -1,9 +1,18 @@
 // Counts and destinations use the same instances. Scope and work choices never
 // remove a measured failure from the observed or readiness denominators.
 const ReportBriefing = (() => {
-  const ranked = rows => [...rows].sort((a,b) =>
-    (PT_SEV_RANK[a.severity] ?? 9) - (PT_SEV_RANK[b.severity] ?? 9) ||
-    ['Fail','Warning','Review'].indexOf(a.status) - ['Fail','Warning','Review'].indexOf(b.status));
+  function ranked(rows) {
+    const list = [...rows].sort((a,b) =>
+      (PT_SEV_RANK[a.severity] ?? 9) - (PT_SEV_RANK[b.severity] ?? 9) ||
+      ['Fail','Warning','Review'].indexOf(a.status) - ['Fail','Warning','Review'].indexOf(b.status));
+    // A fix that is unsafe before another one never comes before it.
+    for (const row of list.filter(item => item.fixFirst)) {
+      const from = list.indexOf(row);
+      const last = list.map(item => ptBaseId(item.checkId)).lastIndexOf(row.fixFirst.checkId);
+      if (last > from) list.splice(last, 0, ...list.splice(from, 1));
+    }
+    return list;
+  }
   function groups(rows) {
     const byCheck = new Map();
     for (const row of ranked(rows)) {

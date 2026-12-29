@@ -37,6 +37,18 @@ Describe 'Export-M365Remediation (D3 #787)' {
         ) | Export-Csv -Path (Join-Path $script:assessFolder 'mixed-config.csv') -Encoding UTF8
     }
 
+    # Issue #1430: about half the collectors do not have 'config' in their file name.
+    Context 'which files are read' {
+        It 'reads findings from any collector file, and skips files the run writes itself' {
+            $row = [PSCustomObject]@{ CheckId = 'INTUNE-WIPEAUDIT-001.1'; Setting = 'Wipe audit'; Status = 'Fail'; Category = 'Devices'; CurrentValue = 'x'; RecommendedValue = 'y'; Remediation = 'z' }
+            $row | Export-Csv -Path (Join-Path $script:assessFolder '15c-Intune-Wipe-Audit.csv') -Encoding UTF8
+            $row | Export-Csv -Path (Join-Path $script:assessFolder '_Assessment-Issues.csv') -Encoding UTF8
+            [PSCustomObject]@{ DisplayName = 'Ana'; Status = 'Fail' } | Export-Csv -Path (Join-Path $script:assessFolder '02-User-Summary.csv') -Encoding UTF8
+            $jira = Export-M365Remediation -AssessmentFolder $script:assessFolder -Format 'Jira'
+            @(Import-Csv -LiteralPath $jira).Count | Should -Be 4
+        }
+    }
+
     Context 'output folder + format selection' {
         It 'creates Remediation/ under the assessment folder by default' {
             Export-M365Remediation -AssessmentFolder $script:assessFolder | Out-Null

@@ -51,7 +51,7 @@ Invoke-M365Assessment -TenantId 'contoso.onmicrosoft.com' -NonInteractive `
     -ClientId '00000000-...' -CertificateThumbprint 'ABC123'
 ```
 
-**Behavior:** Required module issues log the fix command and exit with an error. Optional module issues skip the dependent section and continue. Also triggered automatically when `[Environment]::UserInteractive` is false.
+**Behavior:** Required module issues log the fix command and exit with an error. Nothing is installed during the run: when an optional module is missing, the checks that need it are left out with a warning. Also triggered automatically when `[Environment]::UserInteractive` is false.
 
 ## Common Parameter Combinations
 
@@ -217,6 +217,12 @@ Invoke-M365Assessment -TenantId 'contoso.onmicrosoft.com' -AutoBaseline
 # List saved baselines for a tenant
 Invoke-M365Assessment -TenantId 'contoso.onmicrosoft.com' -ListBaselines
 ```
+
+**Changes** and the **Drift** sheet leave out differences that say nothing about the tenant, or say what they are:
+
+- **Checked differently since vX.Y.Z**: the baseline comes from an older version of M365 Assess, and the check works differently now. It does not count as Regressed or Improved.
+- **No longer in the log window**: a check that searches a log no longer finds an event, because the event is older than the period it searches. That does not mean anyone dealt with it.
+- A day count such as "540 days ago" that only moved on gives no entry.
 
 To run on a schedule and fail a pipeline on findings or regressions, see
 [CI/CD and continuous compliance](CICD.md) (`-FailOn`, `-AlertWebhook`, pipeline templates).
@@ -438,7 +444,7 @@ The report lists the activity under **Inventory → Outside activity** and bring
 | `-AutoBaseline` | switch | | Automatically save and compare against the most recent baseline for this tenant |
 | `-ListBaselines` | switch | | List all saved baselines for the current tenant and exit |
 | `-IncludeTrend` | switch | | Show the posture trend section when two or more baselines exist |
-| `-FailOn` | string[] | | CI gate: `Critical`, `High`, `Medium`, `Low`, `Regression`. See [CI/CD](CICD.md) |
+| `-FailOn` | string[] | | CI gate: `Critical`, `High`, `Medium`, `Low`, `Regression`, `Unknown`. See [CI/CD](CICD.md) |
 | `-AlertWebhook`, `-AlertWebhookType`, `-AlertOn` | | | Post the drift and gate summary to Teams, Slack or any JSON endpoint. See [CI/CD](CICD.md) |
 | `-AssessmentDecisionsPath` | string | | Accepted risks and attestations file. With `-AutoBaseline`, later runs carry it over. See [Assessor decisions](ASSESSOR-DECISIONS.md) |
 | `-SkipSavedDecisions` | switch | | With `-AutoBaseline`, do not carry over the decisions saved with an earlier baseline |

@@ -233,7 +233,8 @@ function Export-EvidencePackage {
         # using the structured evidence fields. Redacted on demand.
         $allFindings = [System.Collections.Generic.List[PSCustomObject]]::new()
         $csvFiles = if (-not $untrustedReport) {
-            Get-ChildItem -LiteralPath $AssessmentFolder -File -Filter '*-config*.csv' -ErrorAction SilentlyContinue
+            . (Join-Path -Path $PSScriptRoot -ChildPath 'Get-FindingFile.ps1')
+            Get-FindingFile -AssessmentFolder $AssessmentFolder
         }
         foreach ($csv in $csvFiles) {
             if ($csv.Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }
@@ -243,7 +244,7 @@ function Export-EvidencePackage {
                 continue
             }
             $rows = Import-Csv -LiteralPath $csv.FullName
-            foreach ($r in $rows) { $allFindings.Add($r) }
+            foreach ($r in $rows) { if ($r.CheckId) { $allFindings.Add($r) } }
         }
         $findingsJson = if ($allFindings.Count) { $allFindings | ConvertTo-Json -Depth 6 } else { '[]' }
         if ($Redact) {
@@ -358,6 +359,30 @@ function Export-EvidencePackage {
             if ($isOscal) { $oscalStaged.Add($dstName) } else { $gateStaged = $true }
         }
 
+        # 1d3. Read every redacted file again with separate patterns. A file that
+        # still names someone is left out: the package is meant to be shared.
+        if ($Redact) {
+            foreach ($staged in @($stagedFiles)) {
+                $stagedName = Split-Path -Path $staged -Leaf
+                $text = Get-Content -LiteralPath $staged -Raw
+                if ($stagedName -eq 'full-report.html') { $text = [regex]::Match($text, '(?s)window\.REPORT_DATA\s*=\s*(.*?);\s*</script>').Groups[1].Value }
+                $leftoverParams = @{
+                    Text              = "$text"
+                    TenantDisplayName = $TenantDisplayName
+                    TenantDomains     = $TenantDomains
+                    AllowGuid         = $oscalStaged.Contains($stagedName)
+                }
+                $leftover = @(Get-RedactionLeftover @leftoverParams)
+                if ($leftover.Count -eq 0) { continue }
+                Remove-Item -LiteralPath $staged -Force
+                $null = $stagedFiles.Remove($staged)
+                $null = $oscalStaged.Remove($stagedName)
+                if ($stagedName -eq 'gate-result.json') { $gateStaged = $false }
+                $redactionNotes.Add("$stagedName was omitted: a second check after redaction still found $($leftover -join ', ').")
+                Write-Warning "Evidence package: $stagedName was left out because a second check after redaction still found $($leftover -join ', ')."
+            }
+        }
+
         # 1e. run-metadata.json
         $manifestPsd = Join-Path -Path $PSScriptRoot -ChildPath '..\M365-Assess.psd1'
         $assessVersion = if (Test-Path $manifestPsd) {
@@ -399,14 +424,17 @@ override anything stated here.
 
 When `-Redact` is in effect:
 
-- UPNs, email addresses, IPv4/IPv6 addresses, and GUIDs are replaced with
-  keyed hash tokens (e.g. `<user-a3f81b29c04d7e15>`).
+- UPNs, email addresses, the user in a OneDrive address, IPv4/IPv6 addresses,
+  tenant host names (`*.onmicrosoft.com`, `*.sharepoint.com` and the government
+  ones) and GUIDs are replaced with keyed hash tokens (e.g. `<user-a3f81b29c04d7e15>`).
 - The tenant display name is replaced with `<tenant>` when it was supplied.
 - Tokens are stable within the package -- the same UPN always produces the
   same `<user-...>` token, preserving join keys for cross-finding correlation.
   They use a random per-package key that is not stored, so they cannot be
   reversed by hashing guessed addresses and do not match other packages.
 - The data embedded in the HTML report is redacted with the same rules.
+- Each file is read again with separate patterns. One that still holds an address,
+  ID, tenant domain or the organization's name is left out.
 - The XLSX matrix is left out of a redacted package. See `redactionNotes` in
   `run-metadata.json` for anything that was omitted.
 - Redaction is pattern based. Display names, group names and free text that

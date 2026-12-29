@@ -223,7 +223,7 @@ else {
             if ($_['userPrincipalName']) { $_['userPrincipalName'] }
             elseif ($_['displayName'])    { $_['displayName'] }
             else                          { $_['id'] }
-        } | Select-Object -First 5) -join ', '
+        } | Sort-Object | Select-Object -First 5) -join ', '
         $more = if ($permanentCount -gt 5) { " (+$($permanentCount - 5) more)" } else { '' }
         if ($hasPimLicense) {
             "$permanentCount permanent GA assignment(s): $upns$more"
@@ -703,7 +703,7 @@ try {
         Add-Setting @settingParams
     }
     else {
-        $names = ($heavyLicensed | ForEach-Object { $_['displayName'] }) -join ', '
+        $names = ($heavyLicensed | ForEach-Object { $_['displayName'] } | Sort-Object) -join ', '
         $settingParams = @{
             Category         = 'Admin Accounts'
             Setting          = 'Admin License Footprint'
@@ -1282,7 +1282,7 @@ if ($syncServiceAccounts.Count) {
 # ENTRA-BREAKGLASS-002 -- emergency access sign-in monitoring. Sentinel and Azure
 # Monitor alert rules are not visible to Graph, so this is always Review; it names
 # the accounts and their last sign-in so the reviewer knows what to look for.
-$gaHolders = @($privRoleUsers.Values | Where-Object { $_.Roles -contains 'Global Administrator' } | ForEach-Object { $_.User })
+$gaHolders = @($privRoleUsers.Values | Where-Object { $_.Roles -contains 'Global Administrator' } | ForEach-Object { $_.User } | Sort-Object { [string]$_['userPrincipalName'] })
 $breakGlass = @(Get-BreakGlassAccounts -Users $gaHolders)
 if ($breakGlass.Count -eq 0 -and $caExcludedUserIds.Count -gt 0) {
     # Same rule as ENTRA-BREAKGLASS-001: one exclusion is not enough (#1315)

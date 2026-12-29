@@ -57,7 +57,8 @@ function Complete-AssessmentArtifacts {
                 if ($names) { $packageParams['TenantDisplayName'] = [string[]]$names }
                 $domains = @($Provenance.tenantPrimaryDomain) | Where-Object { $_ }
                 if ($Provenance.tenantNameSlug -and $Provenance.tenantNameSlug -notmatch '^[0-9a-fA-F-]{36}$') {
-                    $domains += "$($Provenance.tenantNameSlug).onmicrosoft.com"
+                    $suffix = if ("$($Provenance.environment)" -in @('gcchigh', 'dod')) { 'us' } else { 'com' }
+                    $domains += "$($Provenance.tenantNameSlug).onmicrosoft.$suffix"
                 }
                 if ($domains) { $packageParams['TenantDomains'] = [string[]]$domains }
             }

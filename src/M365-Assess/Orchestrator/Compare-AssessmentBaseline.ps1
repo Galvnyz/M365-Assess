@@ -1,3 +1,82 @@
+function Get-ComparisonRule {
+    <#
+    .SYNOPSIS
+        Reads controls/comparison-rules.json: which checks changed in which version,
+        which search a log, and which text to leave out of the comparison.
+    .OUTPUTS
+        Hashtable with ChangedChecks, LogWindowChecks and IgnoredText.
+    #>
+    [CmdletBinding()]
+    [OutputType([hashtable])]
+    param(
+        [string]$Path = (Join-Path -Path $PSScriptRoot -ChildPath '../controls/comparison-rules.json')
+    )
+
+    $rules = @{ ChangedChecks = @(); LogWindowChecks = @(); IgnoredText = @() }
+    try {
+        $data = Get-Content -LiteralPath $Path -Raw -ErrorAction Stop | ConvertFrom-Json
+        $rules.ChangedChecks = @($data.changedChecks)
+        $rules.LogWindowChecks = @($data.logWindowChecks.checkIds)
+        $rules.IgnoredText = @($data.ignoredText.patterns)
+    }
+    catch { Write-Warning "Drift: the comparison rules could not be read, so entries that come from a tool update are not marked: $_" }
+    return $rules
+}
+
+function Get-ChangedCheck {
+    <#
+    .SYNOPSIS
+        Lists the checks that work differently in the current version than in the
+        version that made the baseline, each with the version that changed it.
+    .DESCRIPTION
+        Empty when both versions are the same, or when one of them is unknown.
+    #>
+    [CmdletBinding()]
+    [OutputType([hashtable])]
+    param(
+        [AllowEmptyCollection()]
+        [object[]]$Rules = @(),
+        [string]$PreviousVersion,
+        [string]$CurrentVersion
+    )
+
+    $changed = @{}
+    $before = $PreviousVersion -replace '^v|[-+].*$', '' -as [version]
+    $now = $CurrentVersion -replace '^v|[-+].*$', '' -as [version]
+    if (-not $before -or -not $now) { return $changed }
+    foreach ($rule in @($Rules | Sort-Object { [version]$_.since })) {
+        if ([version]$rule.since -le $before -or [version]$rule.since -gt $now) { continue }
+        foreach ($id in $rule.checkIds) { $changed[$id] = $rule.since }
+    }
+    return $changed
+}
+
+function Get-OrderFreeText {
+    <#
+    .SYNOPSIS
+        Returns a value with its lists sorted, so the same names in another order compare as equal (#1406).
+    .DESCRIPTION
+        Sorts the items between commas within each group, then the groups between
+        semicolons, bars or sentences. 'A: x, y; B: z' never equals 'A: x, z; B: y'. The
+        text up to the first colon stays in front.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([AllowEmptyString()][string]$Text)
+
+    $lead = ''
+    if ($Text -match '^[^:;|]*: ') { $lead = $Matches[0] }
+    $rest = $Text.Substring($lead.Length).TrimEnd('.')
+    # 'Yes (2 policies: A; B)' ends with the bracket of the lead, 'A (on), B (off)' with one of its own.
+    if ($rest.EndsWith(')') -and $rest.Split(')').Count -gt $rest.Split('(').Count) { $rest = $rest.Substring(0, $rest.Length - 1) }
+    $groups = foreach ($group in $rest -split '; | \| |\. ') {
+        $name = ''
+        if ($group -match '^[^:]*: ') { $name = $Matches[0] }
+        $name + (@($group.Substring($name.Length) -split ', ' | Sort-Object) -join ', ')
+    }
+    return $lead + (@($groups | Sort-Object) -join '; ')
+}
+
 function Get-AssessmentDrift {
     <#
     .SYNOPSIS
@@ -17,6 +96,12 @@ function Get-AssessmentDrift {
                          The control may still hold, but this run no longer shows it.
           Improved       Fail or Warning -> Pass
           Modified       any other status or value change
+          CheckChanged   any difference in a check that works differently since
+                         the version that made the baseline (#1459). Says
+                         nothing about the tenant, so it is not Regressed,
+                         Improved or AssuranceLost.
+          LeftWindow     Fail or Warning -> Pass on a check that searches a log:
+                         the events are now older than the log window (#1460)
           New / Removed  row only in the current / previous set
           SchemaNew / SchemaRemoved
                          cross-version only: the base CheckId is absent from the
@@ -35,12 +120,16 @@ function Get-AssessmentDrift {
         Base CheckIds the current registry defines. Used in cross-version mode
         to tell a schema removal from a check that produced no rows. When empty,
         a base CheckId absent from the current rows is treated as a schema removal.
+    .PARAMETER PreviousVersion
+        M365-Assess version that made the earlier snapshot.
+    .PARAMETER CurrentVersion
+        M365-Assess version that made the later snapshot.
     .PARAMETER ComparisonContext
         Optional destination for the pairing basis, source identity and unchanged
         pairs. The returned change rows remain identical for workbook consumers.
     .OUTPUTS
         PSCustomObject[] with CheckId, Setting, Category, Section, ChangeType,
-        PreviousStatus, CurrentStatus, PreviousValue, CurrentValue.
+        PreviousStatus, CurrentStatus, PreviousValue, CurrentValue, Note.
     #>
     [CmdletBinding()]
     [OutputType([PSCustomObject[]])]
@@ -60,10 +149,33 @@ function Get-AssessmentDrift {
         [AllowEmptyCollection()]
         [string[]]$RegistryCheckIds = @(),
 
+        [string]$PreviousVersion,
+
+        [string]$CurrentVersion,
+
         [hashtable]$ComparisonContext
     )
 
     $baseOf = { param($id) "$id" -replace '\.\d+$', '' }
+    $rules = Get-ComparisonRule
+    $changedChecks = Get-ChangedCheck -Rules $rules.ChangedChecks -PreviousVersion $PreviousVersion -CurrentVersion $CurrentVersion
+    # The value without the parts that move by themselves, such as '540 days ago'.
+    $comparable = {
+        param($row)
+        $text = "$($row.CurrentValue)"
+        $base = & $baseOf $row.CheckId
+        foreach ($rule in $rules.IgnoredText) {
+            if ($rule.checkId -in '*', $base) { $text = $text -replace $rule.pattern, '~' }
+        }
+        Get-OrderFreeText -Text $text
+    }
+    # A changed check explains any difference, also a row that came or went.
+    $noteFor = {
+        param($base, $changeType)
+        if ($changedChecks.ContainsKey($base)) { return 'CheckChanged', "Checked differently since v$($changedChecks[$base])" }
+        if ($changeType -eq 'Improved' -and $base -in $rules.LogWindowChecks) { return 'LeftWindow', 'No longer in the log window' }
+        return $changeType, ''
+    }
 
     # Key every row by base CheckId + Setting; repeats get an occurrence suffix.
     $index = {
@@ -142,7 +254,7 @@ function Get-AssessmentDrift {
 
     foreach ($pair in $pairs) {
         $p = $pair[0]; $c = $pair[1]
-        $unchanged = $p.Status -eq $c.Status -and $p.CurrentValue -eq $c.CurrentValue
+        $unchanged = $p.Status -eq $c.Status -and (& $comparable $p) -eq (& $comparable $c)
         if ($null -ne $ComparisonContext) {
             $changeIndex = if ($unchanged) { $null } else { $results.Count }
             & $addMatch $p $c $pair[2] $changeIndex
@@ -152,11 +264,13 @@ function Get-AssessmentDrift {
                       elseif ($p.Status -eq 'Pass' -and $c.Status -in @('Fail', 'Warning')) { 'Regressed' }
                       elseif ($p.Status -eq 'Pass' -and $c.Status -notin $verdicts) { 'AssuranceLost' }
                       else { 'Modified' }
+        $changeType, $note = & $noteFor (& $baseOf $c.CheckId) $changeType
         $results.Add([PSCustomObject]@{
             CheckId = $c.CheckId; Setting = $c.Setting; Category = $c.Category; Section = (& $sectionOf $c)
             ChangeType = $changeType
             PreviousStatus = $p.Status; CurrentStatus = $c.Status
             PreviousValue = $p.CurrentValue; CurrentValue = $c.CurrentValue
+            Note = $note
         })
     }
 
@@ -167,11 +281,13 @@ function Get-AssessmentDrift {
             & $addMatch $null $c $basis $results.Count
         }
         $changeType = if ($CrossVersion -and -not $prevBases.ContainsKey($base)) { 'SchemaNew' } else { 'New' }
+        $changeType, $note = & $noteFor $base $changeType
         $results.Add([PSCustomObject]@{
             CheckId = $c.CheckId; Setting = $c.Setting; Category = $c.Category; Section = (& $sectionOf $c)
             ChangeType = $changeType
             PreviousStatus = ''; CurrentStatus = $c.Status
             PreviousValue = ''; CurrentValue = $c.CurrentValue
+            Note = $note
         })
     }
 
@@ -179,11 +295,13 @@ function Get-AssessmentDrift {
         $base = & $baseOf $p.CheckId
         $schemaGone = $CrossVersion -and -not $currBases.ContainsKey($base) -and
                       ($registryBases.Count -eq 0 -or -not $registryBases.ContainsKey($base))
+        $changeType, $note = & $noteFor $base $(if ($schemaGone) { 'SchemaRemoved' } else { 'Removed' })
         $results.Add([PSCustomObject]@{
             CheckId = $p.CheckId; Setting = $p.Setting; Category = $p.Category; Section = ''
-            ChangeType = if ($schemaGone) { 'SchemaRemoved' } else { 'Removed' }
+            ChangeType = $changeType
             PreviousStatus = $p.Status; CurrentStatus = ''
             PreviousValue = $p.CurrentValue; CurrentValue = ''
+            Note = $note
         })
     }
 
@@ -201,7 +319,8 @@ function Compare-AssessmentBaseline {
         Rows are paired on base CheckId plus Setting, not on the sub-numbered
         CheckId, and classified by Get-AssessmentDrift: Regressed,
         AssuranceLost (Pass to a non-verdict status), Improved, Modified, New,
-        Removed, and in cross-version mode SchemaNew / SchemaRemoved.
+        Removed, and in cross-version mode SchemaNew / SchemaRemoved. CheckChanged
+        and LeftWindow mark differences that say nothing about the tenant.
 
         Unchanged checks are excluded from the returned list.
     .PARAMETER AssessmentFolder
@@ -216,6 +335,10 @@ function Compare-AssessmentBaseline {
         Base CheckIds the current registry defines. Lets a cross-version
         comparison tell a check the registry dropped from one that produced no
         rows. Defaults to the checks in controls/registry.json.
+    .PARAMETER AssessmentVersion
+        M365-Assess version of the current run. Compared with the version in the
+        baseline manifest to mark the checks that work differently since then.
+        Defaults to the version of this module.
     .PARAMETER ComparisonContext
         Optional report metadata. Contains the exact row pairing and gaps in the comparison.
     .PARAMETER Sections
@@ -232,7 +355,7 @@ function Compare-AssessmentBaseline {
     .OUTPUTS
         [PSCustomObject[]] One entry per changed check with fields:
           CheckId, Setting, Category, Section, ChangeType,
-          PreviousStatus, CurrentStatus, PreviousValue, CurrentValue
+          PreviousStatus, CurrentStatus, PreviousValue, CurrentValue, Note
     .EXAMPLE
         $drift = Compare-AssessmentBaseline `
             -AssessmentFolder $assessmentFolder `
@@ -255,18 +378,24 @@ function Compare-AssessmentBaseline {
         [Parameter()]
         [string[]]$RegistryCheckIds,
 
+        [string]$AssessmentVersion,
+
         [hashtable]$ComparisonContext,
         [string[]]$Sections,
         [string]$TenantGuid,
         [string]$TenantId
     )
 
+    if (-not $AssessmentVersion) {
+        $AssessmentVersion = "$((Import-PowerShellDataFile -LiteralPath (Join-Path -Path $PSScriptRoot -ChildPath '../M365-Assess.psd1')).ModuleVersion)"
+    }
     $capture = $null -ne $ComparisonContext
     if ($capture) {
         $ComparisonContext.matches = @()
         $ComparisonContext.incomplete = $false
         $ComparisonContext.unsupported = $null
         $ComparisonContext.currentRegistryVersion = $RegistryVersion
+        $ComparisonContext.currentVersion = $AssessmentVersion
     }
 
     if (-not (Test-Path -Path $BaselineFolder -PathType Container)) {
@@ -289,6 +418,7 @@ function Compare-AssessmentBaseline {
 
     if ($capture) {
         $ComparisonContext.previousRegistryVersion = $baselineRegistryVersion
+        $ComparisonContext.previousVersion = "$($manifestData.AssessmentVersion)"
         if (-not $manifestData) { $ComparisonContext.incomplete = $true }
     }
     # Folder names alone cannot override a conflicting manifest. Legacy
@@ -325,6 +455,8 @@ function Compare-AssessmentBaseline {
                 foreach ($collector in @($assessmentMaps.CollectorMap[$sectionName])) { $fileSection[$collector.Name] = $sectionName }
             }
             if ($assessmentMaps.DnsCollector) { $fileSection[$assessmentMaps.DnsCollector.Name] = 'Email' }
+            # Written by Invoke-DnsAuthentication together with the DNS collector above.
+            $fileSection['12b-DNS-Security-Config'] = 'Email'
             foreach ($fileName in @($fileSection.Keys)) {
                 $owner = $fileSection[$fileName]
                 if ($owner -in $onlyPrevious) { $skipFileSection["previous`n$fileName"] = $owner }
@@ -479,7 +611,7 @@ function Compare-AssessmentBaseline {
             $driftResults.Add([PSCustomObject]@{
                 CheckId = $scope[0]; Setting = $scope[1]; Category = 'Assessor decision'; Section = 'Assessor decisions'
                 ChangeType = 'Modified'; PreviousStatus = ''; CurrentStatus = ''
-                PreviousValue = $previous; CurrentValue = $current
+                PreviousValue = $previous; CurrentValue = $current; Note = ''
             })
             continue
         }
@@ -490,7 +622,7 @@ function Compare-AssessmentBaseline {
         $driftResults.Add([PSCustomObject]@{
             CheckId = $scope[0]; Setting = $scope[1]; Category = 'Assessor decision'; Section = 'Assessor decisions'
             ChangeType = 'Modified'; PreviousStatus = ''; CurrentStatus = ''
-            PreviousValue = "Decision state: $previousState"; CurrentValue = "Decision state: $currentState"
+            PreviousValue = "Decision state: $previousState"; CurrentValue = "Decision state: $currentState"; Note = ''
         })
     }
     $driftParams = @{
@@ -498,6 +630,8 @@ function Compare-AssessmentBaseline {
         Current          = $currentRows.ToArray()
         CrossVersion     = [bool]$crossVersionCompare
         RegistryCheckIds = @($RegistryCheckIds | Where-Object { $_ })
+        PreviousVersion  = "$($manifestData.AssessmentVersion)"
+        CurrentVersion   = $AssessmentVersion
     }
     $decisionCount = $driftResults.Count
     if ($capture) {

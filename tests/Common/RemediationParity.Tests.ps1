@@ -9,12 +9,13 @@ BeforeAll {
     & $fixture -OutputDirectory $candidate -Candidate
 
     # The public arithmetic fixture combines configuration and indicator rows.
-    # Emit the configuration CSV under the discovery convention of the CLI.
+    # Keep only the configuration rows. The file has no 'config' in its name:
+    # the export finds results by their columns (#1430).
     $inputRows = @(Import-Csv -LiteralPath "$legacy/checks.csv" | Where-Object CheckId -NotLike 'IOC-*')
     $expected = @($inputRows | Where-Object Status -In @('Fail','Warning','Review'))
-    $inputRows | Export-Csv -LiteralPath "$legacy/01-config.csv"
-    Copy-Item -LiteralPath "$legacy/01-config.csv" -Destination "$candidate/01-config.csv"
-    $script:originalHash = (Get-FileHash -LiteralPath "$candidate/01-config.csv").Hash
+    $inputRows | Export-Csv -LiteralPath "$legacy/checks.csv"
+    Copy-Item -LiteralPath "$legacy/checks.csv" -Destination "$candidate/checks.csv"
+    $script:originalHash = (Get-FileHash -LiteralPath "$candidate/checks.csv").Hash
     $workingCopy = Get-Content -LiteralPath "$candidate/report.html" -Raw
     $edits = @{
         hiddenFindings = @($expected[0].CheckId)
@@ -33,7 +34,7 @@ BeforeAll {
 Describe 'O10 independent remediation export parity' {
     It 'uses the same IDs, filenames and content with both renderers and keeps planning data local' {
         (Get-Content "$candidate/report.html" -Raw) | Should -Match 'UI_ONLY_SENTINEL'
-        (Get-FileHash -LiteralPath "$candidate/01-config.csv").Hash | Should -BeExactly $script:originalHash
+        (Get-FileHash -LiteralPath "$candidate/checks.csv").Hash | Should -BeExactly $script:originalHash
         $files = @(
             'github/ENTRA-ADMIN-004.1.md', 'github/ENTRA-ENTAPP-010.1.md', 'github/CA-FIXTURE-001.1.md'
             'github/create-issues.sh', 'jira-import.csv', 'executive-summary.md', 'technical-backlog.md'

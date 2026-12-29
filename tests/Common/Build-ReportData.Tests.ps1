@@ -122,6 +122,37 @@ Describe 'Build-ReportData' {
         }
     }
 
+    Context "Microsoft's items for devices and Active Directory (#1457)" {
+        BeforeAll {
+            function New-ScoreItem {
+                param($Id, $Title, $Status = 'N/A', $Max = '5')
+                [PSCustomObject]@{ ActionName = $Id; Title = $Title; CurrentScore = '1.5'; MaxScore = $Max; ImplementationStatus = $Status; UserImpact = 'Low'; ActionUrl = 'https://security.microsoft.com/x' }
+            }
+        }
+
+        It 'keeps the two areas with titles, points and device counts' {
+            $items = (ConvertFrom-ReportDataJson (Build-ReportDataJson -SectionData @{ 'score-items' = @(
+                New-ScoreItem 'scid_1' 'Turn on tamper protection' '3/12 exposed devices'
+                New-ScoreItem 'AATP_Sensor' 'Install the sensor' 'You have 2 domain controllers.' ''
+                New-ScoreItem 'AdminMFAV2' 'Require MFA for administrators'
+            ) })).secureScoreItems
+            $items.id | Should -Be @('scid_1', 'AATP_Sensor')
+            $items.area | Should -Be @('Devices', 'Active Directory')
+            $items[0].points | Should -Be 1.5
+            $items[0].exposedDevices | Should -Be 3
+            $items[0].devices | Should -Be 12
+            $items[1].maxPoints | Should -BeNullOrEmpty
+            $items[1].status | Should -Be 'You have 2 domain controllers.'
+        }
+
+        It 'leaves them out without titles, as in files from older runs' {
+            $old = [PSCustomObject]@{ ActionName = 'scid_1'; CurrentScore = '1'; MaxScore = '0'; ImplementationStatus = '3/12 exposed devices' }
+            $data = ConvertFrom-ReportDataJson (Build-ReportDataJson -SectionData @{ 'score-items' = @($old) })
+            $data.PSObject.Properties.Name | Should -Not -Contain 'secureScoreItems'
+            (ConvertFrom-ReportDataJson (Build-ReportDataJson)).PSObject.Properties.Name | Should -Not -Contain 'secureScoreItems'
+        }
+    }
+
     Context 'headline frameworks (#963)' {
         It 'should emit an empty headlineFrameworks array by default' {
             # Pins the ConvertTo-Json null fixup: [string[]]@() serializes as null without it.

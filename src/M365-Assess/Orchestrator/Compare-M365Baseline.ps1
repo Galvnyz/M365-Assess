@@ -90,9 +90,11 @@ function Compare-M365Baseline {
     $regVersionB = ''
     $timestampA  = ''
     $timestampB  = ''
+    $toolVersionA = ''
+    $toolVersionB = ''
     foreach ($info in @(
-        @{ Folder = $folderA; VersionRef = [ref]$regVersionA; TsRef = [ref]$timestampA }
-        @{ Folder = $folderB; VersionRef = [ref]$regVersionB; TsRef = [ref]$timestampB }
+        @{ Folder = $folderA; VersionRef = [ref]$regVersionA; TsRef = [ref]$timestampA; ToolRef = [ref]$toolVersionA }
+        @{ Folder = $folderB; VersionRef = [ref]$regVersionB; TsRef = [ref]$timestampB; ToolRef = [ref]$toolVersionB }
     )) {
         $mPath = Join-Path -Path $info.Folder -ChildPath 'manifest.json'
         if (Test-Path -Path $mPath) {
@@ -100,6 +102,7 @@ function Compare-M365Baseline {
                 $m = Get-Content -Path $mPath -Raw | ConvertFrom-Json
                 $info.VersionRef.Value = $m.RegistryVersion
                 $info.TsRef.Value     = $m.SavedAt
+                $info.ToolRef.Value   = "$($m.AssessmentVersion)"
             }
             catch { Write-Verbose "Compare-M365Baseline: could not read manifest at '$mPath': $_" }
         }
@@ -138,6 +141,8 @@ function Compare-M365Baseline {
         Previous     = $rowsA.ToArray()
         Current      = $rowsB.ToArray()
         CrossVersion = [bool]$crossVersion
+        PreviousVersion = $toolVersionA
+        CurrentVersion  = $toolVersionB
     }
     $driftResults = @(Get-AssessmentDrift @driftParams)
 
@@ -150,7 +155,9 @@ function Compare-M365Baseline {
     $driftHtmlFragment = Build-DriftHtml `
         -DriftReport @($driftResults) `
         -BaselineLabel $BaselineA `
-        -BaselineTimestamp $timestampA
+        -BaselineTimestamp $timestampA `
+        -PreviousVersion $toolVersionA `
+        -CurrentVersion $toolVersionB
 
     if (-not $OutputPath) {
         $safeLabelB = $labelB -replace '[^\w\-]', '_'

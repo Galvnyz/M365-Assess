@@ -204,17 +204,19 @@
     required. Ideal for scheduled assessments and continuous drift tracking.
 .PARAMETER FailOn
     CI gate mode (#954). One or more of Critical, High, Medium, Low,
-    Regression. A severity fails the run on any unwaived Fail or Warning finding
+    Regression, Unknown. A severity fails the run on any unwaived Fail or Warning finding
     at that severity or worse. Regression fails the run when a check went from
     Pass to Fail or Warning since the previous baseline, and turns on
     -AutoBaseline when neither -AutoBaseline nor -CompareBaseline is given.
-    Findings covered by an active assessor decision (-AssessmentDecisionsPath)
+    Unknown fails the run when a check at the severity named could not be read.
+    Without it, those checks are only counted. Findings covered by an active assessor decision (-AssessmentDecisionsPath)
     never block. The verdict is written to _Gate-Result.json.
 
     Exit codes under -NonInteractive (or any non-interactive host):
       0  gate passed
       1  run failure: the run threw or stopped early, no bridge JSON was
-         produced, or a collector failed or was skipped with an error
+         produced, a collector failed or was skipped with an error, or a check
+         that passed in the previous baseline can no longer be read
       2  unwaived findings at or above the severity threshold
       3  regressions against the previous baseline
     In an interactive session the run does not exit; the gate result object is
@@ -499,7 +501,7 @@ param(
 
     # #954 -- CI gate mode and drift alerts
     [Parameter()]
-    [ValidateSet('Critical', 'High', 'Medium', 'Low', 'Regression')]
+    [ValidateSet('Critical', 'High', 'Medium', 'Low', 'Regression', 'Unknown')]
     [string[]]$FailOn,
 
     [Parameter()]
@@ -779,6 +781,9 @@ if ($launchWizard -and [Environment]::UserInteractive) {
     }
     if ($wizardParams.ContainsKey('CertificateThumbprint')) {
         $CertificateThumbprint = $wizardParams['CertificateThumbprint']
+    }
+    if ($wizardParams['UseDeviceCode']) {
+        $UseDeviceCode = [switch]$true
     }
     if ($wizardParams.ContainsKey('UserPrincipalName')) {
         $UserPrincipalName = $wizardParams['UserPrincipalName']
@@ -1188,6 +1193,12 @@ $script:resolvedTenantDomain = $null
 $script:resolvedTenantDisplayName = $null
 $script:graphPermissionsChecked = $false
 $script:tenantLicensesResolved = $false
+# The module keeps these between runs. Without a reset, a run that cannot reach
+# Exchange Online would check the previous tenant's domains (#1432).
+$script:cachedAcceptedDomains = $null
+$script:cachedDkimConfigs = $null
+$script:graphVerifiedDomains = $null
+$script:dnsPrefetchJobs = $null
 
 # ------------------------------------------------------------------
 # Module compatibility check — Graph SDK and EXO ship conflicting
@@ -2260,7 +2271,7 @@ if ($SaveBaseline) {
         -DisplayName $tenantIdentity.DisplayName `
         -PrimaryDomain $tenantIdentity.PrimaryDomain `
         -Environment $tenantIdentity.Environment `
-        -Sections @($sections | ForEach-Object { $_ }) `
+        -Sections @($Section | ForEach-Object { $_ }) `
         -Version $script:AssessmentVersion `
         -RegistryVersion (Get-RegistryVersion -ProjectRoot $projectRoot)
     if ($tenantIdentity.Guid -and ($collectReviewEvidence -or
@@ -2282,6 +2293,7 @@ if ($CompareBaseline) {
         $driftReport = @(Compare-AssessmentBaseline @comparisonOptions `
             -AssessmentFolder $assessmentFolder `
             -BaselineFolder $baselineFolder `
+            -AssessmentVersion $script:AssessmentVersion `
             -RegistryVersion (Get-RegistryVersion -ProjectRoot $projectRoot))
         $reviewPrevious = $baselineFolder
         $driftBaselineLabel = $CompareBaseline
@@ -2346,6 +2358,7 @@ if ($AutoBaseline) {
         $driftReport = @(Compare-AssessmentBaseline @comparisonOptions `
             -AssessmentFolder $assessmentFolder `
             -BaselineFolder $prevAuto.FullName `
+            -AssessmentVersion $script:AssessmentVersion `
             -RegistryVersion (Get-RegistryVersion -ProjectRoot $projectRoot))
         # Strip either suffix off the label for display
         $driftBaselineLabel = $prevAuto.Name -replace "_${suffixPattern}$", ''

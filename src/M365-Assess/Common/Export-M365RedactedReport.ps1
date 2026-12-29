@@ -146,6 +146,10 @@ function ConvertTo-RedactedReportData {
                     $setting = if ($known) { $known['name'] } else { $script:redactionWithheld }
                 }
                 $remediation = $row['remediation']
+                # The sentence about the fix that comes first is put together at run time, so
+                # it is not shipped text. The copy names that fix in fixFirst instead (#1467).
+                $first = Select-ShippedValue -Value $row['fixFirst'] -Shipped $Shipped
+                if ($first) { $remediation = "$remediation" -replace '^Do this second\..*? Then: ', '' }
                 if (-not (& $isShipped $remediation)) {
                     $count.steps++
                     # The registry knows where most settings are, without naming anything.
@@ -164,6 +168,7 @@ function ConvertTo-RedactedReportData {
                     actionable  = $status -in 'Fail', 'Warning', 'Review'
                     setting     = $setting
                     remediation = $remediation
+                    fixFirst    = $first
                 }
                 foreach ($field in 'current', 'recommended', 'section', 'category', 'domain') {
                     $copy[$field] = if (& $isShipped $row[$field]) { $row[$field] } else { $script:redactionWithheld }
@@ -405,7 +410,7 @@ function Export-M365RedactedReport {
         throw 'This copy was saved from the report and can hold hidden findings and notes. Use the original report from the assessment folder.'
     }
     $data = $json | ConvertFrom-Json -AsHashtable -Depth 100 -DateKind String
-    if ($data['schemaVersion'] -notin '1.0', '1.1', '1.2') { throw "Report data version '$($data['schemaVersion'])' is not supported." }
+    if ($data['schemaVersion'] -notin '1.0', '1.1', '1.2', '1.3') { throw "Report data version '$($data['schemaVersion'])' is not supported." }
 
     $shipped = Get-ShippedText
     $registry = @{}

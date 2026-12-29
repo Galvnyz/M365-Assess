@@ -130,14 +130,14 @@ const ReportReach = (() => {
     for (const event of list) {
       for (const row of [].concat(event.Deliveries || []).filter(Boolean)) if (!traced.has(address(row.Address))) traced.set(address(row.Address), row);
       // Reports made before the destination was saved name the addresses only in the sentence.
-      const targets = event.Addresses ? ReportAssessment.text(event.Addresses).split(/;\s*/)
+      const targets = event.Addresses != null ? ReportAssessment.text(event.Addresses).split(/;\s*/)
         : ReportAssessment.text(event.Detail).match(/[^\s,;:]+@[^\s,;]+\w/g) || [];
       if (/\(disabled\)/.test(event.Detail)) continue;
       for (const to of targets) note('rule', event.Actor, ReportAssessment.text(event.Target) || '(no name)', to, {finding:rules});
       if (/^personal mail$/i.test(event.Destination) && targets.length === 1) personal.add(address(targets[0]));
     }
     for (const row of activity) if (/^personal mail$/i.test(row.PartyType)) personal.add(address(row.OutsideParty));
-    return {list:[...found.values()], traced, isPersonal:to => personal.has(address(to)), rulesRead:!!rules && ['Pass','Fail'].includes(rules.status)};
+    return {list:[...found.values()], traced, isPersonal:to => personal.has(address(to)), rulesRead:!!rules && ['Pass','Warning','Fail'].includes(rules.status)};
   }
 
   // One entry per account with everything it reaches. Used by the account list and its detail.

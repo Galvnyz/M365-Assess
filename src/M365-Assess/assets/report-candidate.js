@@ -296,6 +296,30 @@ const ReportModel = (() => {
       frameworks = new Map();
     const findings = [],
       indicators = [];
+    const instance = (kind, index) => {
+      const ref = links.get(kind + ':' + index);
+      return ref ? ref.sourceId + '-r' + ref.ordinal : 'g' + kind[0] + '-' + (index + 1);
+    };
+    const laneOf = (raw, id) => {
+      const moved = Object.hasOwn(moves, id) ? moves[id] : moves[raw.checkId];
+      return lanes.includes(moved) ? {
+        lane: moved,
+        moved
+      } : {
+        lane: lanes.includes(raw.lane) ? raw.lane : 'later'
+      };
+    };
+    // A fix that is unsafe before another one follows it to a later lane, unless
+    // someone moved the fix itself.
+    const heldLane = (raw, id) => {
+      const own = laneOf(raw, id);
+      if (!raw.fixFirst || own.moved) return own.lane;
+      return list(data.findings).reduce((lane, other, index) => {
+        if (!eligible(other?.status) || String(other.checkId).replace(/\.\d+$/, '') !== raw.fixFirst.checkId) return lane;
+        const first = laneOf(other, instance('findings', index)).lane;
+        return lanes.indexOf(first) > lanes.indexOf(lane) ? first : lane;
+      }, own.lane);
+    };
     for (const kind of ['findings', 'indicators']) {
       for (const [index, raw] of list(data[kind]).entries()) {
         if (!raw || typeof raw !== 'object') {
@@ -306,11 +330,10 @@ const ReportModel = (() => {
         const sourceRef = links.get(kind + ':' + index) || null;
         // Fallback is the occurrence in the original collection, before sorting,
         // filtering or routing. Never use it to correlate different assessments.
-        const instanceId = sourceRef ? sourceRef.sourceId + '-r' + sourceRef.ordinal : 'g' + kind[0] + '-' + (index + 1);
+        const instanceId = instance(kind, index);
         const decision = byScope(scope(raw))[0] || null;
         const actionable = !isIndicator && eligible(raw.status) && decision?.state !== 'Active';
-        const moved = Object.hasOwn(moves, instanceId) ? moves[instanceId] : moves[raw.checkId];
-        const effectiveLane = lanes.includes(moved) ? moved : lanes.includes(raw.lane) ? raw.lane : 'later';
+        const effectiveLane = heldLane(raw, instanceId);
         const row = Object.freeze({
           ...raw,
           raw,
@@ -751,6 +774,7 @@ const pageLabels = {
   sharepoint: 'SharePoint',
   inventory: 'Inventory',
   'value-opportunity': 'Value Opportunity',
+  'secure-score': 'Secure Score',
   compliance: 'Compliance',
   changes: 'Changes',
   assessment: 'Details',
@@ -2800,11 +2824,15 @@ function AssessmentPermissions({
   }, /*#__PURE__*/React.createElement("code", null, name)))))));
 }
 const inventorySizes = [12, 25, 50, 100];
+
+// cell can return an element for one value. Search still uses the text.
 function TenantInventory({
   title,
   rows,
   columns,
-  note
+  note,
+  cell,
+  open
 }) {
   const [query, setQuery] = React.useState('');
   const [page, setPage] = React.useState(0);
@@ -2814,7 +2842,8 @@ function TenantInventory({
   const at = usePrintPage(page, size);
   const shown = at.size ? results.slice(at.page * at.size, (at.page + 1) * at.size) : results;
   return /*#__PURE__*/React.createElement("details", {
-    className: "card assess-inventory"
+    className: "card assess-inventory",
+    open: open
   }, /*#__PURE__*/React.createElement("summary", null, title, " · ", rows.length || 'Unavailable'), note && /*#__PURE__*/React.createElement("p", null, note), !rows.length ? /*#__PURE__*/React.createElement("p", {
     className: "muted"
   }, "No records provided for this inventory.") : /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("input", {
@@ -2840,7 +2869,7 @@ function TenantInventory({
     key: i
   }, keys.map(key => /*#__PURE__*/React.createElement("td", {
     key: key
-  }, ReportAssessment.text(row[key]) || '—'))))))), /*#__PURE__*/React.createElement(PrintLimit, {
+  }, cell?.(row, key) ?? (ReportAssessment.text(row[key]) || '—')))))))), /*#__PURE__*/React.createElement(PrintLimit, {
     total: results.length
   }), /*#__PURE__*/React.createElement(AssessmentPager, {
     page: page,
@@ -2941,6 +2970,10 @@ function AssessmentTenant({
     highRiskFindings,
     ...sync
   } = hybrid || {};
+  // No rows are not a clean result. Older reports list no source files, so they keep their numbers (#1404).
+  const adSource = sources(model).find(src => src.fileName === '26-AD-Security.csv');
+  const adRead = !hybrid?.entraOnly && (!sources(model).length || ['Complete', 'Partial'].includes(adSource?.status));
+  const adItems = ReportSecureScore.read(model)?.find(area => area.id === 'Active Directory');
   const dns = list(data.dns);
   const categories = new Map();
   const intune = [[/^COMPLIANCE/, 'Device compliance'], [/^DEVICE/, 'Device configuration'], [/^CONFIG/, 'Configuration profiles'], [/^APP/, 'App protection'], [/^SECURITY/, 'Security baselines'], [/^(VPN|WIFI|REMOTE)/, 'VPN and network'], [/^REMOVABLEMEDIA/, 'Removable media'], [/^(ENROLLMENT|ENROLL|INVENTORY|AUTODISC)/, 'Enrollment'], [/^(ENCRYPTION|MOBILEENCRYPT|FIPS)/, 'Encryption'], [/^(RBAC|MAA|WIPEAUDIT|UPDATE|MOBILECODE|PORTSTORAGE)/, 'Administration and updates']];
@@ -3139,10 +3172,17 @@ function AssessmentTenant({
   }, data.sharepointConfig && 'The more restrictive organization or site limit applies. A default link type describes a sharing choice. Check actual permissions for access.'), facts('Device compliance', data.deviceStats, '13-Device-Summary.csv'), show('hybrid-sync') && facts('Hybrid sync', sync, hybrid?.entraOnly ? '01-Tenant-Info.csv' : '23-Hybrid-Sync.csv', {
     pwHashSync: 'Password hash sync',
     entraOnly: 'Entra only'
-  }, hybrid?.entraOnly && 'Only Entra-side synchronization data was supplied.'), facts('Active Directory security', hybrid?.entraOnly ? null : {
+  }, hybrid?.entraOnly && 'Only Entra-side synchronization data was supplied.'), adRead ? facts('Active Directory security', {
     securityFindings,
     highRiskFindings
-  }, '26-AD-Security.csv')), intuneCoverage);
+  }, '26-AD-Security.csv') : /*#__PURE__*/React.createElement("div", {
+    className: "card"
+  }, /*#__PURE__*/React.createElement("h2", null, "Active Directory security"), /*#__PURE__*/React.createElement("p", {
+    className: "muted"
+  }, "Not collected in this run. It needs the optional Active Directory section and access to a domain controller."), adItems && /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => navigate('secure-score')
+  }, "See what Defender for Identity reports (", adItems.items.length, " items)"))), intuneCoverage);
 }
 
 // CIS device benchmarks compared with Intune policies. The scores come from the
@@ -4189,7 +4229,16 @@ function BriefCritical({
 // Counts and destinations use the same instances. Scope and work choices never
 // remove a measured failure from the observed or readiness denominators.
 const ReportBriefing = (() => {
-  const ranked = rows => [...rows].sort((a, b) => (PT_SEV_RANK[a.severity] ?? 9) - (PT_SEV_RANK[b.severity] ?? 9) || ['Fail', 'Warning', 'Review'].indexOf(a.status) - ['Fail', 'Warning', 'Review'].indexOf(b.status));
+  function ranked(rows) {
+    const list = [...rows].sort((a, b) => (PT_SEV_RANK[a.severity] ?? 9) - (PT_SEV_RANK[b.severity] ?? 9) || ['Fail', 'Warning', 'Review'].indexOf(a.status) - ['Fail', 'Warning', 'Review'].indexOf(b.status));
+    // A fix that is unsafe before another one never comes before it.
+    for (const row of list.filter(item => item.fixFirst)) {
+      const from = list.indexOf(row);
+      const last = list.map(item => ptBaseId(item.checkId)).lastIndexOf(row.fixFirst.checkId);
+      if (last > from) list.splice(last, 0, ...list.splice(from, 1));
+    }
+    return list;
+  }
   function groups(rows) {
     const byCheck = new Map();
     for (const row of ranked(rows)) {
@@ -7382,7 +7431,9 @@ const ReportChanges = (() => {
     New: 'New',
     Removed: 'Removed',
     SchemaNew: 'Added to registry',
-    SchemaRemoved: 'Removed from registry'
+    SchemaRemoved: 'Removed from registry',
+    CheckChanged: 'Checked differently',
+    LeftWindow: 'No longer in the log window'
   };
   const basisLabels = {
     Occurrence: 'Repeated setting · paired by occurrence, identity uncertain',
@@ -7396,6 +7447,8 @@ const ReportChanges = (() => {
   };
   const text = value => typeof value === 'object' && value !== null ? JSON.stringify(value) : String(value ?? '');
   const label = type => Object.hasOwn(labels, type) ? labels[type] : 'Other change';
+  // The note carries the version that changed the check.
+  const name = change => change.Note || label(change.ChangeType);
   const describe = basis => Object.hasOwn(basisLabels, basis) ? basisLabels[basis] : basisLabels.Unverified;
   const scope = (id, setting) => JSON.stringify([String(id).replace(/\.\d+$/, '').toUpperCase(), setting]);
   function only(map, key, value) {
@@ -7478,7 +7531,7 @@ const ReportChanges = (() => {
     const rows = source.all.filter(({
       change,
       match
-    }) => (!route.changeType || change.ChangeType === route.changeType) && (!query || [change.CheckId, change.Setting, change.Section, change.Category, change.PreviousValue, change.CurrentValue, change.PreviousStatus, change.CurrentStatus, match?.previousSetting].some(value => text(value).toLowerCase().includes(query))));
+    }) => (!route.changeType || change.ChangeType === route.changeType) && (!query || [change.CheckId, change.Setting, change.Section, change.Category, change.PreviousValue, change.CurrentValue, change.PreviousStatus, change.CurrentStatus, change.Note, match?.previousSetting].some(value => text(value).toLowerCase().includes(query))));
     return {
       ...source,
       rows
@@ -7491,17 +7544,18 @@ const ReportChanges = (() => {
       const safe = /^[\t\r\n]|^\s*[=+@-]/.test(raw) ? "'" + raw : raw;
       return '"' + safe.replace(/"/g, '""') + '"';
     }
-    return [[...headers, 'Pairing', 'PreviousCheckId', 'PreviousSetting'], ...rows.map(({
+    return [[...headers, 'Pairing', 'PreviousCheckId', 'PreviousSetting', 'Note'], ...rows.map(({
       change,
       basis,
       match
-    }) => [...headers.map(key => change[key]), basis, match?.previousCheckId, match?.previousSetting])].map(fields => fields.map(quote).join(',')).join('\r\n');
+    }) => [...headers.map(key => change[key]), basis, match?.previousCheckId, match?.previousSetting, change.Note])].map(fields => fields.map(quote).join(',')).join('\r\n');
   }
   return {
     index,
     select,
     text,
     label,
+    name,
     describe,
     csv
   };
@@ -7546,9 +7600,13 @@ function ChangeHeading({
   if (drift.unsupported || !Array.isArray(drift.changes)) return /*#__PURE__*/React.createElement("p", {
     role: "status"
   }, drift.unsupported === 'TenantMismatch' ? 'The baseline belongs to another tenant. Comparison was skipped.' : 'This baseline cannot be compared. No history is available.');
+  const differently = drift.changes.filter(change => change.ChangeType === 'CheckChanged').length;
+  const updated = drift.previousVersion && drift.currentVersion && drift.previousVersion !== drift.currentVersion;
   return /*#__PURE__*/React.createElement("div", {
     className: "change-heading"
-  }, /*#__PURE__*/React.createElement("strong", null, drift.mode === 'automatic' ? 'Automatic baseline' : 'Baseline', " · ", drift.label || 'Label unavailable'), /*#__PURE__*/React.createElement("span", null, drift.timestamp || 'Baseline date unavailable'), (drift.previousRegistryVersion || drift.currentRegistryVersion) && /*#__PURE__*/React.createElement("span", null, "Registry ", drift.previousRegistryVersion || 'unknown', " → ", drift.currentRegistryVersion || 'unknown'), (Array.isArray(drift.sectionsNotCompared) ? drift.sectionsNotCompared : []).map((note, i) => /*#__PURE__*/React.createElement("p", {
+  }, /*#__PURE__*/React.createElement("strong", null, drift.mode === 'automatic' ? 'Automatic baseline' : 'Baseline', " · ", drift.label || 'Label unavailable'), /*#__PURE__*/React.createElement("span", null, drift.timestamp || 'Baseline date unavailable'), updated && /*#__PURE__*/React.createElement("p", {
+    role: "note"
+  }, "This run used version ", drift.currentVersion, " of the assessment tool, the baseline version ", drift.previousVersion, ".", differently === 1 && ' 1 entry comes from a check that works differently now, so it may not be a change in the tenant.', differently > 1 && ' ' + differently + ' entries come from checks that work differently now, so they may not be changes in the tenant.'), (drift.previousRegistryVersion || drift.currentRegistryVersion) && /*#__PURE__*/React.createElement("span", null, "Registry ", drift.previousRegistryVersion || 'unknown', " → ", drift.currentRegistryVersion || 'unknown'), (Array.isArray(drift.sectionsNotCompared) ? drift.sectionsNotCompared : []).map((note, i) => /*#__PURE__*/React.createElement("p", {
     key: i,
     role: "note"
   }, note?.ranIn === 'baseline' ? (note.section || 'A section') + ' was not run this time; ' : (note?.section || 'A section') + ' was not in the baseline; ', Number(note?.checks) || 0, " ", Number(note?.checks) === 1 ? 'check' : 'checks', " not compared.")), drift.incomplete && /*#__PURE__*/React.createElement("p", {
@@ -7573,7 +7631,7 @@ function ChangeDetail({
   const after = row && recorded ? ReportModel.resultLabel(row) : ReportModel.statusLabel(recorded);
   return /*#__PURE__*/React.createElement("div", {
     className: "change-detail"
-  }, /*#__PURE__*/React.createElement("small", null, ReportChanges.describe(basis)), change?.ChangeType === 'AssuranceLost' && /*#__PURE__*/React.createElement("p", null, "The previous assessment verified a pass. The current assessment cannot confirm whether the control still holds."), basis === 'Rename' && /*#__PURE__*/React.createElement("p", null, "Previous setting · ", match.previousSetting), /*#__PURE__*/React.createElement("div", {
+  }, /*#__PURE__*/React.createElement("small", null, ReportChanges.describe(basis)), change?.ChangeType === 'AssuranceLost' && /*#__PURE__*/React.createElement("p", null, "The previous assessment verified a pass. The current assessment cannot confirm whether the control still holds."), change?.ChangeType === 'CheckChanged' && /*#__PURE__*/React.createElement("p", null, "This check works differently since the baseline was made. The difference can come from the check and not from the tenant."), change?.ChangeType === 'LeftWindow' && /*#__PURE__*/React.createElement("p", null, "This check searches a log. The events in the baseline are now older than the period it searches. That does not mean they were dealt with."), basis === 'Rename' && /*#__PURE__*/React.createElement("p", null, "Previous setting · ", match.previousSetting), /*#__PURE__*/React.createElement("div", {
     className: "change-values"
   }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("strong", null, "Baseline ", before && '· ' + before), /*#__PURE__*/React.createElement("div", null, ['New', 'SchemaNew'].includes(change?.ChangeType) ? 'No matching record' : value(previous))), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("strong", null, "Current ", after && '· ' + after), /*#__PURE__*/React.createElement("div", null, basis === 'PriorOnly' ? 'No matching record' : value(current)))));
 }
@@ -7593,7 +7651,7 @@ function FindingHistory({
   }, /*#__PURE__*/React.createElement(ChangeHeading, {
     drift,
     model
-  }), drift && !drift.unsupported && /*#__PURE__*/React.createElement(React.Fragment, null, entry ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("h3", null, entry.unchanged ? 'Unchanged' : ReportChanges.label(entry.change.ChangeType)), /*#__PURE__*/React.createElement(ChangeDetail, {
+  }), drift && !drift.unsupported && /*#__PURE__*/React.createElement(React.Fragment, null, entry ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("h3", null, entry.unchanged ? 'Unchanged' : ReportChanges.name(entry.change)), /*#__PURE__*/React.createElement(ChangeDetail, {
     entry: entry
   })) : /*#__PURE__*/React.createElement("p", null, "No verified match for this observation. Aggregate trends cannot establish per-check history."), decision && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("h3", null, "Assessor decision changed"), /*#__PURE__*/React.createElement(ChangeDetail, {
     entry: decision
@@ -7702,7 +7760,7 @@ function ChangesPage({
     }, /*#__PURE__*/React.createElement("strong", null, change.Setting || change.CheckId), /*#__PURE__*/React.createElement("small", null, change.CheckId, change.Section && ' · ' + change.Section)), /*#__PURE__*/React.createElement("span", {
       className: "change-label",
       "data-change": change.ChangeType
-    }, ReportChanges.label(change.ChangeType)), /*#__PURE__*/React.createElement("span", null, [ReportModel.statusLabel(change.PreviousStatus), row && change.CurrentStatus ? ReportModel.resultLabel(row) : ReportModel.statusLabel(change.CurrentStatus)].filter(Boolean).join(' → ') || 'Decision')), /*#__PURE__*/React.createElement(ChangeDetail, {
+    }, ReportChanges.name(change)), /*#__PURE__*/React.createElement("span", null, [ReportModel.statusLabel(change.PreviousStatus), row && change.CurrentStatus ? ReportModel.resultLabel(row) : ReportModel.statusLabel(change.CurrentStatus)].filter(Boolean).join(' → ') || 'Decision')), /*#__PURE__*/React.createElement(ChangeDetail, {
       entry: entry
     }), row && /*#__PURE__*/React.createElement("button", {
       className: "shell-link",
@@ -12728,8 +12786,10 @@ function FindingOverview({
   selectTab,
   plan,
   navigate,
-  model
+  model,
+  openFinding
 }) {
+  const first = row.fixFirst && model.findings.find(item => ptBaseId(item.checkId) === row.fixFirst.checkId);
   const {
     grants,
     observed,
@@ -12783,7 +12843,10 @@ function FindingOverview({
     onClick: () => selectTab('evidence')
   }, grants ? 'Compare permissions' : 'Show list', " →"), needsAction && impact && /*#__PURE__*/React.createElement("section", null, /*#__PURE__*/React.createElement("h3", null, riskLabel === 'Risk' ? 'Why it matters' : riskLabel), /*#__PURE__*/React.createElement("p", null, ReportEvidence.text(impact))), needsAction && row.remediation && /*#__PURE__*/React.createElement("section", null, /*#__PURE__*/React.createElement("h3", null, row.status === 'Review' ? 'What to verify' : 'Recommended steps'), /*#__PURE__*/React.createElement(FindingGuidance, {
     text: row.remediation
-  })), /^CA-/.test(row.checkId) && reportSections(model).pages['conditional-access'] && /*#__PURE__*/React.createElement("button", {
+  }), first && /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => openFinding(first.instanceId, 'finding')
+  }, "Open the fix that comes first: ", first.setting, " →")), /^CA-/.test(row.checkId) && reportSections(model).pages['conditional-access'] && /*#__PURE__*/React.createElement("button", {
     className: "shell-link",
     onClick: () => navigate('conditional-access')
   }, "Review Conditional Access coverage and overlaps →"), /^INTUNE-BASELINE-/.test(row.checkId) && !model.data.redacted && reportSections(model).pages.compliance && /*#__PURE__*/React.createElement("button", {
@@ -12904,6 +12967,7 @@ const guidePages = {
   inventory: ['Browse users, groups, devices, mailboxes and apps, and review accounts.', 'the Inventory section'],
   'outside-access': ['See who outside your organization has a way in, and whether it is still used.'],
   'value-opportunity': ['See which features in your licenses are in use, and which to start with.', 'the Value Opportunity section, included in -Comprehensive'],
+  'secure-score': ['See what Microsoft measures on your devices and in on-premises Active Directory.', 'Secure Score items from Defender for Endpoint or Defender for Identity'],
   compliance: ['Review gaps against CIS, NIST, SOC 2 and other standards, and compare Intune policies with device baselines.', 'framework mappings'],
   changes: ['Compare results with an earlier baseline.', 'an earlier baseline'],
   assessment: ['Check collection gaps, permissions, source tables and run details.']
@@ -13487,7 +13551,7 @@ function OutsideRules({
   model,
   navigate
 }) {
-  const found = model.indicators.find(row => /^IOC-INBOXRULE-001\b/i.test(row.checkId) && ['Fail', 'Warning'].includes(row.status));
+  const found = model.indicators.find(row => /^IOC-INBOXRULE-001\b/i.test(row.checkId) && row.status === 'Fail');
   return found ? /*#__PURE__*/React.createElement("p", null, "The compromise checks found inbox rules that send mail outside. Some may be too old for this list.", ' ', /*#__PURE__*/React.createElement("button", {
     className: "shell-link",
     onClick: () => navigate('briefing', {
@@ -14654,6 +14718,7 @@ function reportSections(model) {
     sharepoint: spo.length,
     inventory: inventory.length,
     'value-opportunity': ReportValue.read(model),
+    'secure-score': ReportSecureScore.read(model),
     compliance: findings.some(row => ReportCompliance.memberships(row).length),
     changes: spoChanges || !drift?.unsupported && Array.isArray(drift?.changes) || data.trendOptIn === true && Array.isArray(data.trendData) && data.trendData.length >= 2,
     assessment: true,
@@ -14689,6 +14754,9 @@ const tenantPages = [{
 }, {
   view: 'value-opportunity',
   text: 'Licensed features that are not in use'
+}, {
+  view: 'secure-score',
+  text: 'What Microsoft measures on devices and in Active Directory'
 }];
 const tenantItems = ({
   pages,
@@ -16776,7 +16844,7 @@ const ReportReach = (() => {
     for (const event of list) {
       for (const row of [].concat(event.Deliveries || []).filter(Boolean)) if (!traced.has(address(row.Address))) traced.set(address(row.Address), row);
       // Reports made before the destination was saved name the addresses only in the sentence.
-      const targets = event.Addresses ? ReportAssessment.text(event.Addresses).split(/;\s*/) : ReportAssessment.text(event.Detail).match(/[^\s,;:]+@[^\s,;]+\w/g) || [];
+      const targets = event.Addresses != null ? ReportAssessment.text(event.Addresses).split(/;\s*/) : ReportAssessment.text(event.Detail).match(/[^\s,;:]+@[^\s,;]+\w/g) || [];
       if (/\(disabled\)/.test(event.Detail)) continue;
       for (const to of targets) note('rule', event.Actor, ReportAssessment.text(event.Target) || '(no name)', to, {
         finding: rules
@@ -16788,7 +16856,7 @@ const ReportReach = (() => {
       list: [...found.values()],
       traced,
       isPersonal: to => personal.has(address(to)),
-      rulesRead: !!rules && ['Pass', 'Fail'].includes(rules.status)
+      rulesRead: !!rules && ['Pass', 'Warning', 'Fail'].includes(rules.status)
     };
   }
 
@@ -16929,6 +16997,139 @@ function ReportSearch({
     className: "muted"
   }, "Use ↑ and ↓ to move between results and Enter to open."));
 }
+
+// Microsoft's Secure Score items for places that no check here covers: on-premises Active
+// Directory and devices (#1457). They are Microsoft's measurement, so they stay out of the
+// findings, the pass rates and the action plan.
+const ReportSecureScore = (() => {
+  const areas = [{
+    id: 'Active Directory',
+    icon: 'building',
+    from: 'Defender for Identity'
+  }, {
+    id: 'Devices',
+    label: 'Device',
+    icon: 'browser',
+    from: 'Defender for Endpoint'
+  }];
+  const known = value => typeof value === 'number' && Number.isFinite(value);
+  // Floating point noise: 4.999999 of 5 is full.
+  const left = item => known(item.maxPoints) && known(item.points) ? Math.max(0, Math.round((item.maxPoints - item.points) * 100) / 100) : null;
+  const number = value => known(value) ? String(Math.round(value * 100) / 100) : 'Unknown';
+  function read(model) {
+    const items = Array.isArray(model.data.secureScoreItems) ? model.data.secureScoreItems.filter(item => item?.title) : [];
+    const found = areas.map(area => {
+      const own = items.filter(item => item.area === area.id);
+      const open = own.filter(item => left(item) !== 0).sort((a, b) => (left(b) ?? -1) - (left(a) ?? -1) || (b.exposedDevices ?? 0) - (a.exposedDevices ?? 0) || a.title.localeCompare(b.title));
+      return {
+        ...area,
+        items: own,
+        open,
+        full: own.filter(item => left(item) === 0).sort((a, b) => a.title.localeCompare(b.title))
+      };
+    }).filter(area => area.items.length);
+    return found.length ? found : null;
+  }
+  // The address comes from Microsoft's data. Only its own admin sites become a link.
+  const link = url => /^https:\/\/([a-z0-9-]+\.)+(microsoft|azure|office|office365|microsoftonline)\.(com|us)([/?#]|$)/i.test(url || '') ? url : null;
+  return {
+    read,
+    left,
+    number,
+    link
+  };
+})();
+function SecureScoreTable({
+  title,
+  rows,
+  devices,
+  open
+}) {
+  const {
+    left,
+    number,
+    link
+  } = ReportSecureScore;
+  const text = {
+    title: item => item.title,
+    left: item => number(left(item)),
+    points: item => number(item.points) + ' of ' + number(item.maxPoints),
+    seen: item => devices ? item.exposedDevices == null ? '' : item.exposedDevices + ' of ' + item.devices : item.status,
+    userImpact: item => item.userImpact
+  };
+  const records = rows.map(item => ({
+    ...Object.fromEntries(Object.entries(text).map(([key, value]) => [key, value(item)])),
+    id: item.id,
+    url: link(item.url)
+  }));
+  return /*#__PURE__*/React.createElement(TenantInventory, {
+    title: title,
+    rows: records,
+    open: open,
+    columns: {
+      title: 'Item',
+      ...(open && {
+        left: 'Points to gain'
+      }),
+      points: 'Points now',
+      seen: devices ? 'Exposed devices' : 'What Microsoft saw',
+      userImpact: 'User impact'
+    },
+    cell: (row, key) => key === 'title' && row.url ? /*#__PURE__*/React.createElement("a", {
+      href: row.url,
+      target: "_blank",
+      rel: "noreferrer"
+    }, row.title) : undefined
+  });
+}
+function SecureScorePage({
+  model,
+  navigate
+}) {
+  const areas = ReportSecureScore.read(model);
+  return /*#__PURE__*/React.createElement("section", {
+    className: "assess",
+    "aria-label": "Secure Score"
+  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("h1", null, "Secure Score"), /*#__PURE__*/React.createElement("p", {
+    className: "assess-note"
+  }, "What Microsoft measures on your devices and in on-premises Active Directory. This assessment did not check these items itself, so they don't count in ", /*#__PURE__*/React.createElement("b", null, "Findings"), ", the pass rates or the action plan. Items about cloud settings are left out, because ", /*#__PURE__*/React.createElement("b", null, "Findings"), " covers them."), /*#__PURE__*/React.createElement("p", {
+    className: "assess-note"
+  }, "0 points can also mean that an item does not apply to you, and Microsoft updates the score up to a day late. Open an item in the Defender portal before you act on it."), model.data.score?.length > 0 && /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => navigate('briefing', {
+      brief: 'scores'
+    })
+  }, "See the total Secure Score ", /*#__PURE__*/React.createElement(ShellIcon, {
+    name: "forward",
+    size: 15
+  }))), areas.map(({
+    id,
+    label = id,
+    icon,
+    from,
+    items,
+    open,
+    full
+  }) => /*#__PURE__*/React.createElement("section", {
+    key: id,
+    "aria-label": id
+  }, /*#__PURE__*/React.createElement("h2", null, /*#__PURE__*/React.createElement(ShellIcon, {
+    name: icon,
+    size: 20
+  }), " ", id), /*#__PURE__*/React.createElement("p", {
+    className: "assess-note"
+  }, full.length, " of ", items.length, " items have full points. Source: ", from, "."), open.length > 0 && /*#__PURE__*/React.createElement(SecureScoreTable, {
+    title: label + ' items with points to gain',
+    rows: open,
+    devices: id === 'Devices',
+    open: true
+  }), full.length > 0 && /*#__PURE__*/React.createElement(SecureScoreTable, {
+    title: label + ' items with full points',
+    rows: full,
+    devices: id === 'Devices'
+  }))));
+}
+reportViews['secure-score'] = SecureScorePage;
 
 // State stays in the report navigation stack. No filters, IDs or notes in the URL.
 const spoLanes = ['Now', 'Next', 'Verify', 'Review'];
