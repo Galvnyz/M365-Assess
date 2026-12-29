@@ -32,6 +32,7 @@ const ReportExposures = (() => {
     const table = Object.fromEntries([['users', '27-User-Inventory.csv'], ['mfa', '03-MFA-Report.csv'],
       ['roles', '04-Admin-Roles.csv'], ['policies', '05-Conditional-Access.csv'], ['audience', '05b-CA-User-Assignments.csv'],
       ['mailboxes', '28-Mailbox-Inventory.csv'], ['devices', '13-Device-Summary.csv'], ['tenant', '01-Tenant-Info.csv'],
+      ['complianceSettings', '14b-Compliance-Settings.csv'], ['scoreActions', '17-Improvement-Actions.csv'],
       ['outside', '11d-Outside-Activity.csv'], ['access', '11c-Mailbox-Permissions.csv'], ['groups', '29-Group-Inventory.csv'],
     ].map(([key, file]) => [key, read(file)]));
     const policies = (table.policies.rows || []).filter(p => /^enabled$/i.test(p.State))
@@ -581,59 +582,7 @@ const ReportExposures = (() => {
     };
   }
 
-  // The person a device is assigned to decides which policies and apps it gets.
-  function deviceUsers(f) {
-    if (!f.devices.rows?.length || !f.users.rows) return null;
-    const users = new Map(f.users.rows.map(r => [lower(r.UserPrincipalName), r]));
-    const roleOf = ReportReach.roles(f.model);
-    const found = f.devices.rows.map(d => {
-      const user = users.get(lower(d.UserPrincipalName));
-      if (!d.UserPrincipalName) return {d, nobody: !d.UserDisplayName};
-      if (!user) return {d, gone: true};
-      if (!yes(user.AccountEnabled)) return {d, user, off: true};
-      const idle = activity(f, user);
-      return {d, user, idle: idle > staleDays && idle, admin: roleOf(user).admin, unlicensed: ReportInventory.num(user.LicenseCount) === 0};
-    });
-    const reasons = [['admin', 'to an administrator account', x => 'Administrator: ' + x.admin], ['off', 'to a disabled account', () => 'Disabled account'],
-      ['gone', 'to an account that no longer exists', () => 'Account no longer exists'],
-      ['idle', 'to an account with no sign-in in ' + staleDays + ' days', x => x.idle === Infinity ? 'Never signed in' : 'Last sign-in ' + x.idle + ' days ago'],
-      ['unlicensed', 'to an account with no license', () => 'No license'], ['nobody', 'to nobody', () => 'No user recorded']];
-    const flagged = found.filter(x => reasons.some(([key]) => x[key]));
-    if (!flagged.length) return null;
-    const parts = reasons.map(([key, text]) => [found.filter(x => x[key]), text]).filter(([list]) => list.length);
-    const serious = flagged.some(x => x.admin || x.off || x.gone || x.idle);
-    return {
-      id: 'device-users', area: 'devices', level: serious ? 'medium' : 'low', count: flagged.length,
-      sentence: flagged.length + ' of ' + plural(found.length, 'managed device') + (flagged.length === 1 ? ' is' : ' are') + ' assigned to an account that needs a second look, or to nobody.',
-      chain: parts.map(([list, text]) => fact(plural(list.length, 'device is', 'devices are') + ' assigned ' + text + '.', null, f.devices.src,
-        inventory('devices', list.map(x => x.d), 'Devices assigned ' + text))),
-      whoLabel: 'Devices', clear: '', who: reasons.flatMap(([key]) => flagged.filter(x => reasons.find(([k]) => x[k])[0] === key))
-        .map(x => entry(x.d.DeviceName || 'Unnamed device', [x.d.UserDisplayName || x.d.UserPrincipalName, ...reasons.filter(([key]) => x[key]).map(([, , text]) => text(x))], 'devices', x.d)),
-      fix: 'Retire devices that nobody uses and reassign the others to the person who has them. Administrators should use a separate everyday account on their own device.',
-      certainty: f.roles.rows ? 'Proven' : 'Likely',
-      note: [!f.roles.rows && 'Admin roles are not in this run, so administrator accounts cannot be told apart.',
-        parts.some(([, text]) => text === 'to nobody') && 'Shared and kiosk devices often have no user by design.'].filter(Boolean).join(' '),
-    };
-  }
-
-  function compliance(f) {
-    const required = f.check('CA-DEVICE-001');
-    if (!f.devices.rows?.length || required?.status !== 'Fail') return null;
-    const failing = f.devices.rows.filter(d => /^noncompliant$/i.test(d.ComplianceState));
-    if (failing.length * 2 < f.devices.rows.length) return null;
-    return {
-      id: 'compliance', area: 'devices', level: 'medium', count: failing.length,
-      sentence: failing.length + ' of ' + plural(f.devices.rows.length, 'managed device') +
-        (failing.length === 1 ? ' is' : ' are') + ' not compliant, and no sign-in policy depends on compliance.',
-      chain: [fact(failing.length + ' of ' + f.devices.rows.length + ' devices report as not compliant.', null, f.devices.src,
-        inventory('devices', failing, 'Devices that are not compliant')),
-        fact('No Conditional Access policy requires a compliant device.', required)],
-      who: failing.filter(d => d.DeviceName).map(d => entry(d.DeviceName, [d.UserDisplayName && 'Used by ' + d.UserDisplayName], 'devices', d)), whoLabel: 'Devices', clear: 'No user recorded',
-      fix: 'Correct the compliance policy until healthy devices pass. Then require a compliant device at sign-in, starting in report-only mode.',
-      certainty: 'Proven', note: '',
-    };
-  }
-
+  const {compliance, deviceUsers} = ReportDeviceExposures({lower, yes, plural, joined, staleDays, fact, inventory, entry, activity});
   const rules = [passwordOnly, administrators, legacyMail, personalMail, forwards, forwardChanges, mailboxAccess, openLists, outsideAdmins, anonymousUse, exports, readerApps, compliance, deviceUsers];
   function build(model) {
     if (!ReportAssessment.sources(model).length) return [];

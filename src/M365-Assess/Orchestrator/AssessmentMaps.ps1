@@ -107,6 +107,7 @@ $collectorMap = [ordered]@{
     'Intune' = @(
         @{ Name = '13-Device-Summary';       Script = 'Intune\Get-DeviceSummary.ps1';             Label = 'Device Summary'; LicensedBy = 'Intune' }
         @{ Name = '14-Compliance-Policies';  Script = 'Intune\Get-CompliancePolicyReport.ps1';    Label = 'Compliance Policies'; LicensedBy = 'Intune' }
+        @{ Name = '14b-Compliance-Settings'; Script = 'Intune\Get-ComplianceSettingReport.ps1';  Label = 'Compliance Settings'; RequiredServices = @('Graph'); LicensedBy = 'Intune' }
         @{ Name = '15-Config-Profiles';      Script = 'Intune\Get-ConfigProfileReport.ps1';       Label = 'Config Profiles'; LicensedBy = 'Intune' }
         @{ Name = '15b-Intune-Security-Config'; Script = 'Intune\Get-IntuneSecurityConfig.ps1'; Label = 'Intune Security Config'; RequiredServices = @('Graph'); LicensedBy = 'Intune' }
         @{ Name = '15c-Intune-MobileEncrypt'; Script = 'Intune\Get-IntuneMobileEncryptConfig.ps1'; Label = 'Mobile Encryption'; RequiredServices = @('Graph'); LicensedBy = 'Intune' }

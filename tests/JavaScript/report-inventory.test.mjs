@@ -9,7 +9,7 @@ const src = 'src/M365-Assess/assets/report/candidate/';
 const load = name => transformFileSync(src + name + '.jsx').code;
 const views = {};
 const {ReportModel, ReportInventory: inv, ReportAccounts: acc, ReportEvidence: evidence, ReportPermissions: permissions, inventoryDatasets} = new Function('reportViews', 'React', 'ptBaseId',
-  ['const {useState, useMemo} = React; const consumerMail = ' + fs.readFileSync('src/M365-Assess/controls/consumer-mail-domains.json') + ';', load('Model'), load('Assessment'), load('Inventory'), load('InventoryAccounts'), load('OutsideAccess'), load('Permissions'), load('Reach'), load('Exposures'), load('Evidence'),
+  ['const {useState, useMemo} = React; const consumerMail = ' + fs.readFileSync('src/M365-Assess/controls/consumer-mail-domains.json') + ';', load('Model'), load('Assessment'), load('Inventory'), load('InventoryAccounts'), load('OutsideAccess'), load('Permissions'), load('Reach'), load('ExposureDevices'), load('Exposures'), load('Evidence'),
     'return {ReportModel, ReportInventory, ReportAccounts, ReportEvidence, ReportPermissions, inventoryDatasets};'].join('\n'))(views, {useState() {}, useMemo() {}}, id => String(id || '').replace(/\.\d+$/, ''));
 
 const userHeaders = ['DisplayName','UserPrincipalName','UserType','AccountEnabled','Source','CreatedDateTime','LastSignInDateTime',

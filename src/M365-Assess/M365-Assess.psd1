@@ -192,6 +192,7 @@
         'Exchange-Online\Get-OutsideActivityReport.ps1'
         'Intune\Get-DeviceSummary.ps1'
         'Intune\Get-CompliancePolicyReport.ps1'
+        'Intune\Get-ComplianceSettingReport.ps1'
         'Intune\Get-ConfigProfileReport.ps1'
         'Intune\Get-DeviceComplianceReport.ps1'
         'Intune\Get-IntuneSecurityConfig.ps1'

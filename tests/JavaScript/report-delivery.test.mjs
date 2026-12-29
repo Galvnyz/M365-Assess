@@ -4,7 +4,7 @@ import {transformFileSync} from '@babel/core';
 import {JSDOM} from 'jsdom';
 import {fixture, candidate} from './parity/candidate.mjs';
 
-const modules = ['Model','Evidence','Explore','../06-PostureRules','Assessment','Inventory','Exposures','BriefPriorities','Briefing','Delivery','Print','ClientSummary'].map(file =>
+const modules = ['Model','Evidence','Explore','../06-PostureRules','Assessment','Inventory','ExposureDevices','Exposures','BriefPriorities','Briefing','Delivery','Print','ClientSummary'].map(file =>
   transformFileSync('src/M365-Assess/assets/report/candidate/'+file+'.jsx').code);
 const {ReportModel,ReportDelivery,ReportExplore,technicalReport,clientSummary} = new Function('reportViews','appearance',
   [...modules,'return { ReportModel,ReportDelivery,ReportExplore,technicalReport,clientSummary };'].join('\n'))({},{defaults:{mode:'dark',density:'comfort'}});
