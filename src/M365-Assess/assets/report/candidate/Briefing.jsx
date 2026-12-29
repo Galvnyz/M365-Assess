@@ -79,11 +79,12 @@ const ReportBriefing = (() => {
     const isEmail = r => BriefPriorities.isEmail(r.checkId);
     const found = hunt(model);
     const flagged = showIndicators ? found.hits.filter(r => !r.hidden) : [];
-    const order = BriefPriorities.place(BriefPriorities.rank([...selected.filter(r => !isEmail(r)), ...flagged], rows,
+    const alerts = ranked(visible.filter(r => BriefPriorities.isAlert(r) && !selected.includes(r)));
+    const order = BriefPriorities.place(BriefPriorities.rank([...selected.filter(r => !isEmail(r)), ...alerts, ...flagged], rows,
         showExposures ? ReportExposures.build(model) : []),
       BriefPriorities.email(ranked(visible.filter(isEmail))));
     const priorities = BriefPriorities.top(order);
-    const more = order.slice(priorities.length).filter(group => group.exposures.length || ['compromise','email-dns'].includes(group.key));
+    const more = order.slice(priorities.length).filter(group => group.exposures.length || ['compromise','email-dns','alerts'].includes(group.key));
     // Explain each place against the next ranked group.
     const after = order.map((group,i) => order[i+1]);
     return {

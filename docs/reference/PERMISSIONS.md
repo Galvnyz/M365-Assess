@@ -35,7 +35,7 @@ API consent alone leaves directory and Exchange role assignments unfinished. Use
 | Licensing | Graph | 2 | 2 | 0 | 0 |
 | PowerBI | — | 0 | 0 | 0 | 0 |
 | PowerPlatform | — | 0 | 0 | 0 | 0 |
-| Security | Graph, ExchangeOnline, Purview | 4 | 4 | 2 | 2 |
+| Security | Graph, ExchangeOnline, Purview | 5 | 5 | 2 | 2 |
 | SOC2 | Graph, Purview | 8 | 8 | 0 | 2 |
 | Tenant | Graph | 5 | 5 | 0 | 0 |
 | ValueOpportunity | Graph | 1 | 1 | 0 | 0 |
@@ -274,6 +274,7 @@ API consent alone leaves directory and Exchange role assignments unfinished. Use
 - `DeviceManagementApps.Read.All`
 - `DeviceManagementConfiguration.Read.All`
 - `DeviceManagementRBAC.Read.All`
+- `SecurityAlert.Read.All`
 - `SecurityEvents.Read.All`
 
 **Microsoft Graph application permissions** (app-only auth)
@@ -283,6 +284,7 @@ API consent alone leaves directory and Exchange role assignments unfinished. Use
 | `DeviceManagementApps.Read.All` | Intune audit events including device wipe/retire/delete actions |
 | `DeviceManagementConfiguration.Read.All` | Configuration profiles, compliance policies, Multi-Admin Approval policies |
 | `DeviceManagementRBAC.Read.All` | Intune RBAC role definitions and assignments (scope tag audit) |
+| `SecurityAlert.Read.All` | Open Defender alerts, and SOC 2 security monitoring evidence |
 | `SecurityEvents.Read.All` | Secure Score, improvement actions, security alerts |
 
 **Exchange Online RBAC role groups**
@@ -323,7 +325,7 @@ API consent alone leaves directory and Exchange role assignments unfinished. Use
 | `Policy.Read.All` | Conditional Access, auth methods, per-user MFA state, token lifetime, password policies |
 | `Reports.Read.All` | Microsoft 365 usage reports |
 | `RoleManagement.Read.Directory` | Entra directory role assignments and PIM eligibility |
-| `SecurityAlert.Read.All` | Defender alerts for SOC 2 security monitoring evidence |
+| `SecurityAlert.Read.All` | Open Defender alerts, and SOC 2 security monitoring evidence |
 | `SecurityEvents.Read.All` | Secure Score, improvement actions, security alerts |
 | `User.Read.All` | User profiles, sign-in activity, license assignments |
 

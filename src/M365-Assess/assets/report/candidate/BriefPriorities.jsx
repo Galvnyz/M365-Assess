@@ -22,6 +22,9 @@ const BriefPriorities = (() => {
     // leads for a person to confirm, so the copy never states a compromise.
     compromise: ['Potential signs of compromise', 'Confirm potential signs of compromise',
       'Some recent activity or settings match patterns attackers use. The same patterns are often legitimate, so each one needs a person to confirm it.'],
+    // Alerts are about today, not about a setting, so they never drop off the Briefing.
+    alerts: ['Open security alerts', 'Look into open security alerts',
+      'Microsoft security products flagged activity here that nobody has closed yet. Some alerts are false alarms, but an open one can also be an attack that is still going on.'],
   };
   // Supplement the shared posture families with specific cross-workload checks.
   // Avoid classifying unrelated checks from the same workload by keyword.
@@ -29,6 +32,7 @@ const BriefPriorities = (() => {
     // One story: which MFA methods an attacker with a phished password can get past.
     ['CA-PHISHRES-001','methods'], ['ENTRA-AUTHMETHOD-001','methods'], ['ENTRA-AUTHMETHOD-002','methods'],
     ['ENTRA-AUTHMETHOD-003','methods'], ['ENTRA-AUTHMETHOD-004','methods'],
+    ['DEFENDER-ALERTS-001','alerts'], ['DEFENDER-ALERTS-002','alerts'],
     ['CA-DEVICE-001','devices'], ['ENTRA-PERUSER-001','signin'], ['SPO-AUTH-001','signin'], ['EXO-AUTH-002','signin'],
     ['POWERBI-AUTH-002','apps'], ['POWERBI-AUTH-003','apps'],
     ['ENTRA-ADMINROLE-SEPARATION-001','admin'], ['ENTRA-SOD-001','admin'],
@@ -112,17 +116,18 @@ const BriefPriorities = (() => {
     const flagged = measured.find(row => row.criticalExposure === true);
     const tierZero = measured.some(row => tierZeroApps.has(base(row)));
     const area = areas[key];
-    const grouped = !!area && (rows.length > 1 || key === 'compromise' || exposures.length > 0);
+    const grouped = !!area && (rows.length > 1 || ['compromise','alerts'].includes(key) || exposures.length > 0);
     const label = grouped ? area[0] : first?.setting || first?.checkId;
     const advice = key === 'methods' && rows.length ? methods(rows, passing) : null;
     const common = advice?.guidance || (key === 'compromise'
       ? 'Ask the owner of each account or app whether the activity was expected. Treat it as an incident only if nobody can explain it.'
+      : key === 'alerts' ? 'Open each alert in the Microsoft Defender portal, agree who handles it, and close it with a classification when it is done.'
       : rows.length ? commonGuidance(rows,tierZero) : null);
     const guidance = common || exposures[0]?.fix || 'Start with “' + (first.setting || first.checkId) + '”. Compare the current setting with the recommendation.';
     const parts = [exposures.length && briefExposureCount(exposures.length), breakdown(rows)];
     return {key, label, guidance, credit:advice?.credit, rows, exposures, ids:rows.map(r => r.instanceId),
       breakdown:parts.filter(Boolean).join(' · '), distinct, flagged,
-      grouped, headline: grouped ? area[1] : label, impact:area?.[2], common,
+      showCurrent: key === 'alerts', grouped, headline: grouped ? area[1] : label, impact:area?.[2], common,
       level: level || 'unrated',
       rank:[worst, Number(!distinct), Number(!flagged), -distinct, Number(!tierZero), joined ? 0 : status(peak[0])]};
   }
@@ -228,7 +233,9 @@ const BriefPriorities = (() => {
     const [label,,impact] = areas[group.key];
     return [label,group.common || impact];
   }
-  return {rank, reason, email, place, top, publicTopic, breakdown, timing, isEmail: emailDns.match};
+  // An open alert of high severity counts from every lane.
+  const isAlert = row => base(row) === 'DEFENDER-ALERTS-001';
+  return {rank, reason, email, place, top, publicTopic, breakdown, timing, isEmail: emailDns.match, isAlert};
 })();
 
 function BriefChecks({rows, openFinding, showDomain = false, showCurrent = false}) {

@@ -31,7 +31,7 @@ $sectionScopeMap = @{
     'Identity'      = @('User.Read.All', 'AuditLog.Read.All', 'UserAuthenticationMethod.Read.All', 'RoleManagement.Read.Directory', 'Policy.Read.All', 'Application.Read.All', 'Domain.Read.All', 'Directory.Read.All', 'Agreement.Read.All', 'AccessReview.Read.All', 'DelegatedAdminRelationship.Read.All', 'BackupRestore-Configuration.Read.All', 'CopilotPackages.Read.All', 'CopilotPolicySettings.Read')
     'Licensing'     = @('Organization.Read.All', 'User.Read.All')
     'Intune'        = @('DeviceManagementManagedDevices.Read.All', 'DeviceManagementConfiguration.Read.All', 'DeviceManagementServiceConfig.Read.All')
-    'Security'      = @('SecurityEvents.Read.All', 'DeviceManagementApps.Read.All', 'DeviceManagementConfiguration.Read.All', 'DeviceManagementRBAC.Read.All')
+    'Security'      = @('SecurityEvents.Read.All', 'SecurityAlert.Read.All', 'DeviceManagementApps.Read.All', 'DeviceManagementConfiguration.Read.All', 'DeviceManagementRBAC.Read.All')
     'Collaboration' = @('SharePointTenantSettings.Read.All', 'TeamSettings.Read.All', 'TeamworkAppSettings.Read.All', 'OrgSettings-Forms.Read.All')
     'PowerBI'       = @()
     'PowerPlatform' = @()
@@ -135,6 +135,7 @@ $collectorMap = [ordered]@{
         @{ Name = '26-Defender-RealTimeScan';     Script = 'Security\Get-DefenderScanConfig.ps1';        Label = 'Real-time Scanning'; RequiredServices = @('Graph'); LicensedBy = 'Intune' }
         @{ Name = '27-Defender-SecureMon';        Script = 'Security\Get-DefenderSecureMonConfig.ps1';   Label = 'Security Monitoring'; RequiredServices = @('Graph') }
         @{ Name = '28-Defender-CfgDetect';        Script = 'Security\Get-DefenderCfgDetectConfig.ps1';   Label = 'Config Detection'; RequiredServices = @('Graph') }
+        @{ Name = '28b-Defender-Alerts';          Script = 'Security\Get-DefenderAlertConfig.ps1';       Label = 'Defender Alerts'; RequiredServices = @('Graph') }
     )
     'Collaboration' = @(
         @{ Name = '20-SharePoint-OneDrive'; Script = 'Collaboration\Get-SharePointOneDriveReport.ps1'; Label = 'SharePoint & OneDrive'; RequiredServices = @('Graph'); LicensedBy = 'SharePoint' }

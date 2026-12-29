@@ -231,6 +231,8 @@
     "CA-ROLECOVERAGE-001": "High",
     "CA-SESSION-001": "Medium",
     "DEFENDER-CFGDETECT-001": "High",
+    "DEFENDER-ALERTS-001": "Critical",
+    "DEFENDER-ALERTS-002": "Medium",
     "DEFENDER-CLOUDAPPS-001": "Medium",
     "DEFENDER-REALTIMESCAN-001": "Critical",
     "DEFENDER-SECUREMON-001": "Medium",

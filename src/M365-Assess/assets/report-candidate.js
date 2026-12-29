@@ -3814,13 +3814,15 @@ const BriefPriorities = (() => {
     devices: ['Devices', 'Review device protection', 'Devices that are unmanaged or do not meet policy can still reach Microsoft 365 data.'],
     // Flagged hunt results compete for a place like any other group. They are
     // leads for a person to confirm, so the copy never states a compromise.
-    compromise: ['Potential signs of compromise', 'Confirm potential signs of compromise', 'Some recent activity or settings match patterns attackers use. The same patterns are often legitimate, so each one needs a person to confirm it.']
+    compromise: ['Potential signs of compromise', 'Confirm potential signs of compromise', 'Some recent activity or settings match patterns attackers use. The same patterns are often legitimate, so each one needs a person to confirm it.'],
+    // Alerts are about today, not about a setting, so they never drop off the Briefing.
+    alerts: ['Open security alerts', 'Look into open security alerts', 'Microsoft security products flagged activity here that nobody has closed yet. Some alerts are false alarms, but an open one can also be an attack that is still going on.']
   };
   // Supplement the shared posture families with specific cross-workload checks.
   // Avoid classifying unrelated checks from the same workload by keyword.
   const additional = new Map([
   // One story: which MFA methods an attacker with a phished password can get past.
-  ['CA-PHISHRES-001', 'methods'], ['ENTRA-AUTHMETHOD-001', 'methods'], ['ENTRA-AUTHMETHOD-002', 'methods'], ['ENTRA-AUTHMETHOD-003', 'methods'], ['ENTRA-AUTHMETHOD-004', 'methods'], ['CA-DEVICE-001', 'devices'], ['ENTRA-PERUSER-001', 'signin'], ['SPO-AUTH-001', 'signin'], ['EXO-AUTH-002', 'signin'], ['POWERBI-AUTH-002', 'apps'], ['POWERBI-AUTH-003', 'apps'], ['ENTRA-ADMINROLE-SEPARATION-001', 'admin'], ['ENTRA-SOD-001', 'admin'], ['ENTRA-SSPR-002', 'admin'], ['CA-SIGNIN-FREQ-001', 'admin'], ['FORMS-CONFIG-001', 'external'], ['FORMS-CONFIG-002', 'external'], ['SPO-CUIACCESS-001', 'external']]);
+  ['CA-PHISHRES-001', 'methods'], ['ENTRA-AUTHMETHOD-001', 'methods'], ['ENTRA-AUTHMETHOD-002', 'methods'], ['ENTRA-AUTHMETHOD-003', 'methods'], ['ENTRA-AUTHMETHOD-004', 'methods'], ['DEFENDER-ALERTS-001', 'alerts'], ['DEFENDER-ALERTS-002', 'alerts'], ['CA-DEVICE-001', 'devices'], ['ENTRA-PERUSER-001', 'signin'], ['SPO-AUTH-001', 'signin'], ['EXO-AUTH-002', 'signin'], ['POWERBI-AUTH-002', 'apps'], ['POWERBI-AUTH-003', 'apps'], ['ENTRA-ADMINROLE-SEPARATION-001', 'admin'], ['ENTRA-SOD-001', 'admin'], ['ENTRA-SSPR-002', 'admin'], ['CA-SIGNIN-FREQ-001', 'admin'], ['FORMS-CONFIG-001', 'external'], ['FORMS-CONFIG-002', 'external'], ['SPO-CUIACCESS-001', 'external']]);
   const areaIds = Object.keys(areas);
   // Foreign and internal apps with permissions that can grant administrator access.
   const tierZeroApps = new Set(['ENTRA-ENTAPP-003', 'ENTRA-ENTAPP-010']);
@@ -3896,10 +3898,10 @@ const BriefPriorities = (() => {
     const flagged = measured.find(row => row.criticalExposure === true);
     const tierZero = measured.some(row => tierZeroApps.has(base(row)));
     const area = areas[key];
-    const grouped = !!area && (rows.length > 1 || key === 'compromise' || exposures.length > 0);
+    const grouped = !!area && (rows.length > 1 || ['compromise', 'alerts'].includes(key) || exposures.length > 0);
     const label = grouped ? area[0] : first?.setting || first?.checkId;
     const advice = key === 'methods' && rows.length ? methods(rows, passing) : null;
-    const common = advice?.guidance || (key === 'compromise' ? 'Ask the owner of each account or app whether the activity was expected. Treat it as an incident only if nobody can explain it.' : rows.length ? commonGuidance(rows, tierZero) : null);
+    const common = advice?.guidance || (key === 'compromise' ? 'Ask the owner of each account or app whether the activity was expected. Treat it as an incident only if nobody can explain it.' : key === 'alerts' ? 'Open each alert in the Microsoft Defender portal, agree who handles it, and close it with a classification when it is done.' : rows.length ? commonGuidance(rows, tierZero) : null);
     const guidance = common || exposures[0]?.fix || 'Start with “' + (first.setting || first.checkId) + '”. Compare the current setting with the recommendation.';
     const parts = [exposures.length && briefExposureCount(exposures.length), breakdown(rows)];
     return {
@@ -3913,6 +3915,7 @@ const BriefPriorities = (() => {
       breakdown: parts.filter(Boolean).join(' · '),
       distinct,
       flagged,
+      showCurrent: key === 'alerts',
       grouped,
       headline: grouped ? area[1] : label,
       impact: area?.[2],
@@ -4030,6 +4033,8 @@ const BriefPriorities = (() => {
     const [label,, impact] = areas[group.key];
     return [label, group.common || impact];
   }
+  // An open alert of high severity counts from every lane.
+  const isAlert = row => base(row) === 'DEFENDER-ALERTS-001';
   return {
     rank,
     reason,
@@ -4039,7 +4044,8 @@ const BriefPriorities = (() => {
     publicTopic,
     breakdown,
     timing,
-    isEmail: emailDns.match
+    isEmail: emailDns.match,
+    isAlert
   };
 })();
 function BriefChecks({
@@ -4307,9 +4313,10 @@ const ReportBriefing = (() => {
     const isEmail = r => BriefPriorities.isEmail(r.checkId);
     const found = hunt(model);
     const flagged = showIndicators ? found.hits.filter(r => !r.hidden) : [];
-    const order = BriefPriorities.place(BriefPriorities.rank([...selected.filter(r => !isEmail(r)), ...flagged], rows, showExposures ? ReportExposures.build(model) : []), BriefPriorities.email(ranked(visible.filter(isEmail))));
+    const alerts = ranked(visible.filter(r => BriefPriorities.isAlert(r) && !selected.includes(r)));
+    const order = BriefPriorities.place(BriefPriorities.rank([...selected.filter(r => !isEmail(r)), ...alerts, ...flagged], rows, showExposures ? ReportExposures.build(model) : []), BriefPriorities.email(ranked(visible.filter(isEmail))));
     const priorities = BriefPriorities.top(order);
-    const more = order.slice(priorities.length).filter(group => group.exposures.length || ['compromise', 'email-dns'].includes(group.key));
+    const more = order.slice(priorities.length).filter(group => group.exposures.length || ['compromise', 'email-dns', 'alerts'].includes(group.key));
     // Explain each place against the next ranked group.
     const after = order.map((group, i) => order[i + 1]);
     return {

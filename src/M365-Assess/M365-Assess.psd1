@@ -123,6 +123,7 @@
         'Orchestrator\Export-SharePointReviewRows.ps1'
         'Orchestrator\SharePointReviewBaseline.ps1'
         'Orchestrator\InventoryBaseline.ps1'
+        'Security\Get-DefenderAlertConfig.ps1'
         'Collaboration\Get-SharePointReviewEvidence.ps1'
         'Collaboration\Import-SharePointReviewEvidence.ps1'
         'Collaboration\SharePointReviewGraph.ps1'

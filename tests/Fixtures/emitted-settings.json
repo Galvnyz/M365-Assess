@@ -133,6 +133,12 @@
     "DEFENDER-AIR-001": [
       "Automated Investigation and Response Remediation"
     ],
+    "DEFENDER-ALERTS-001": [
+      "Open Defender Alerts of High Severity"
+    ],
+    "DEFENDER-ALERTS-002": [
+      "Open Defender Alerts of Medium Severity"
+    ],
     "DEFENDER-ANTIMALWARE-001": [
       "Common Attachment Filter (*)",
       "Malware ZAP (*)",

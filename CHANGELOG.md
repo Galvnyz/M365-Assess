@@ -7,6 +7,7 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 ### Added
 
 - **Changes says who and what is new** (#1461). It compared only check results, so a new admin or a new forward to an outside address did not show. **Changes** now starts with the accounts, admin roles, apps, mailbox access, forwarding, connectors, partner organizations and devices that were added, changed or removed since the baseline, most important first. A list that was not read in full in both runs is not compared, and the page says so. Values that move every day, such as the last sign-in, are left out. Baselines hold these lists from this version on, so the first comparison after the update has none.
+- **Open Defender alerts are findings** (#1462). `DEFENDER-ALERTS-001` fails when an alert of high severity from the last 90 days waits for someone, and `DEFENDER-ALERTS-002` warns about medium ones. Each names the alert, its age and status, the account and the device. Open high alerts always show on the **Briefing**. The checks need `SecurityAlert.Read.All`, which the SOC 2 section already used: run `Grant-M365AssessConsent` again if your app registration does not have it. Without it they are Unknown.
 
 ### Changed
 
@@ -14,6 +15,7 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ### Fixed
 
+- **SOC 2 evidence no longer shows the limit as the total** (#1462). For sign-ins, risk detections, alerts and role changes, 100 events could mean 100 or 10,000. It now says "100 or more".
 - **Fix steps name the menus Microsoft uses today** (#1387). About 150 fix steps still led to menus that are gone, such as **Protection** in the Entra admin center and the old Security admin center. They now follow the paths in the check registry, and a test compares the two.
 - **Partner groups count as admin role holders** (#1405). In a tenant managed by a partner, the admin role checks skipped the partner's groups (GDAP) and could say that nobody else holds a role. The checks for administrators, inactive and synced admins, role groups and the SOC 2 controls now name them, and ask for a review of what can't be read from this tenant.
 - **Four checks no longer pass without proof** (#1409):

@@ -8,6 +8,8 @@
     "CA-SIGNINRISK-001": "https://learn.microsoft.com/en-us/entra/id-protection/howto-identity-protection-configure-risk-policies",
     "CA-SIGNINRISK-002": "https://learn.microsoft.com/en-us/entra/id-protection/howto-identity-protection-configure-risk-policies",
     "CA-USERRISK-001":   "https://learn.microsoft.com/en-us/entra/id-protection/howto-identity-protection-configure-risk-policies",
+    "DEFENDER-ALERTS-001":   "https://learn.microsoft.com/en-us/defender-xdr/pilot-deploy-investigate-respond",
+    "DEFENDER-ALERTS-002":   "https://learn.microsoft.com/en-us/defender-xdr/pilot-deploy-investigate-respond",
     "ENTRA-ADMIN-004":       "https://learn.microsoft.com/en-us/entra/identity/authentication/howto-authentication-phishingresistant-authenticator-admin",
     "ENTRA-APPREG-004":      "https://learn.microsoft.com/en-us/entra/identity-platform/reply-url",
     "ENTRA-AUTHMETHOD-001":  "https://learn.microsoft.com/en-us/entra/identity/authentication/concept-authentication-methods-manage",

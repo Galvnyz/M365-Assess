@@ -650,3 +650,27 @@ test('B01 — the list grows past three only for critical groups, up to five, an
   assert.deepEqual([...doc.querySelectorAll('.brief-rank')].map(el => el.textContent),['01','02','03','04','']);
   assert.ok(get('.brief-critical'));
 });
+
+test('#1462 — an open alert of high severity is always on the Briefing, whatever its lane', async t => {
+  const data = fixture();
+  data.indicators = [];
+  const alert = {...data.findings.find(row => row.status === 'Warning'), checkId:'DEFENDER-ALERTS-001.1', severity:'critical',
+    setting:'Open Defender Alerts of High Severity', domain:'Defender', status:'Fail', lane:'now',
+    current:"1 open, 1 not picked up: 'Suspected DCSync attack' (new, created 6 days ago)"};
+  data.findings.push(alert);
+  const {get, ReportModel, ReportBriefing} = await candidate(t,data);
+  assert.match(get('.brief-home').textContent, /Open security alerts|Look into open security alerts/);
+  assert.match(get('.brief-home').textContent, /Suspected DCSync attack/);
+  // Someone works on it: a warning in a later lane still shows, behind the work that is due now.
+  const later = structuredClone(data);
+  later.findings.at(-1).status = 'Warning';
+  later.findings.at(-1).lane = 'later';
+  later.findings.push({...alert, checkId:'ENTRA-ADMIN-001.1', setting:'Something due now', status:'Fail', lane:'now', current:'x'});
+  const view = ReportBriefing.project(ReportModel.create(later));
+  assert.equal(view.lane, 'now');
+  assert.ok([...view.priorities, ...view.more].some(group => group.key === 'alerts'));
+  // An open medium alert joins the same story but does not claim a place on its own.
+  const medium = structuredClone(data);
+  Object.assign(medium.findings.at(-1), {checkId:'DEFENDER-ALERTS-002.1', status:'Pass'});
+  assert.ok(!ReportBriefing.project(ReportModel.create(medium)).order.some(group => group.key === 'alerts'));
+});

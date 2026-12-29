@@ -22,6 +22,7 @@ Describe 'Admin center paths in the fix steps (#1387)' {
 
         # Pages that no registry path names, checked on Microsoft Learn.
         $script:extraPaths = @(
+            'Defender portal > Incidents & alerts > Alerts'
             'Entra admin center > ID Protection'
             'Entra admin center > Entra ID > Mobility'
             'Exchange admin center > Mail flow > Connectors'
