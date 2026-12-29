@@ -113,7 +113,8 @@ const ReportEvidence = (() => {
     const expected = present(e.expectedValue) ? e.expectedValue : row.recommended;
     const fields = [['Source', e.evidenceSource], ['Method', e.collectionMethod],
       ['Collected', e.evidenceTimestamp], ['Permission', e.permissionRequired],
-      ['Confidence', e.confidence], ['Limitations', e.limitations]].filter(([,v]) => present(v));
+      ['Confidence', e.confidence], ['Limitations', e.limitations],
+      ['Microsoft Secure Score', row.microsoft?.title && row.microsoft.title + ': ' + ReportSecureScore.said(row.microsoft)]].filter(([,v]) => present(v));
     const list = /^(CA-REPORTONLY|ENTRA-STALEADMIN)-001(?:\.\d+)?$/.test(row.checkId) &&
       typeof observed === 'string' && /^((\d+) [^:]+): (.+)$/.exec(observed);
     const items = list ? list[3].split('; ') : [];

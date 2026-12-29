@@ -204,9 +204,11 @@ Defender for Endpoint is **In use** when Secure Score lists recommendations for 
 
 ## See Microsoft's items for devices and Active Directory
 
-**Tenant → Secure Score** lists the Microsoft Secure Score items for two places that this tool does not check itself: on-premises Active Directory, from Defender for Identity, and devices, from Defender for Endpoint. Each item shows the points you can still gain, and for devices how many are exposed. The page needs no extra permission or section. It is left out when Microsoft has no such items for the tenant.
+**Tenant → Secure Score** lists the Microsoft Secure Score items for two places that this tool does not check itself: on-premises Active Directory, from Defender for Identity, and devices, from Defender for Endpoint. Each item shows the points you can still gain, and for devices how many are exposed. The page needs no extra permission or section. It is left out when Microsoft has no such items for the tenant and agrees with every finding.
 
 These items are Microsoft's measurement. They are separate from **Findings**, the pass rates and the action plan. An item with 0 points can also be one that does not apply to you, and Microsoft updates the score up to a day late. Every collected item, cloud settings included, is in `17-Improvement-Actions.csv` with its title, category, maximum points, user impact, cost, threats, fix and link.
+
+For cloud settings, Secure Score and this assessment often look at the same thing. A finding then shows Microsoft's answer on its **Evidence** tab. When the two disagree, the finding says so at the top, and **Tenant → Secure Score** lists it under **Different answers**. One of the two is wrong or measures something else, so check the setting before you act. Some differences have a known reason, which the finding explains. Microsoft's answer never changes a result.
 
 ## How Briefing chooses priorities
 

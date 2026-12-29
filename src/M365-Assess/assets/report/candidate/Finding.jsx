@@ -109,6 +109,7 @@ function FindingOverview({row, selectTab, plan, navigate, model, openFinding}) {
     </section>}
     {row.intentDesign && <section className="ex-note"><strong>Configured by design</strong><p>{row.intentRationale}</p></section>}
     {note && <DecisionNote row={row}/>}
+    <MicrosoftAnswer row={row}/>
     {review && <section className="ex-note"><h3>Policy enabled</h3>
       <p>{observed}</p>
       <button className="shell-link" onClick={() => selectTab('evidence')}>See exclusions by policy →</button>

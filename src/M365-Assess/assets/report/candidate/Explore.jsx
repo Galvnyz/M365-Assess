@@ -355,6 +355,7 @@ function ExplorePage(props) {
                 <ExploreMatch value={row.setting || row.checkId} query={query}/></button>
                 <small><ExploreMatch value={row.checkId} query={query}/></small>
                 {!fields.includes('status') && <DecisionBadge decision={row.decision}/>}
+                {row.microsoft?.agreement === 'differs' && <small>Microsoft gives a different answer</small>}
                 {row.outcome === 'NotCollected' && <small>{ReportEvidence.notCollected(row).short}</small>}
                 {searching && <ExploreMatchContext entry={rows[i+start]} fields={fields} query={query}/>}
                 <button className="ex-evidence" onClick={() => pageLink(row,'evidence')}>{ReportEvidence.caReview(row)?.label || 'Evidence'} →</button></>

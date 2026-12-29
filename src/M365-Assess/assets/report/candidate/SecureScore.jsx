@@ -1,6 +1,7 @@
 // Microsoft's Secure Score items for places that no check here covers: on-premises Active
 // Directory and devices (#1457). They are Microsoft's measurement, so they stay out of the
-// findings, the pass rates and the action plan.
+// findings, the pass rates and the action plan. For the settings that both measure, the
+// finding shows Microsoft's answer next to ours (#1458). It never changes a result.
 const ReportSecureScore = (() => {
   const areas = [
     {id:'Active Directory', icon:'building', from:'Defender for Identity'},
@@ -22,8 +23,28 @@ const ReportSecureScore = (() => {
   }
   // The address comes from Microsoft's data. Only its own admin sites become a link.
   const link = url => /^https:\/\/([a-z0-9-]+\.)+(microsoft|azure|office|office365|microsoftonline)\.(com|us)([/?#]|$)/i.test(url || '') ? url : null;
-  return {read, left, number, link};
+  const answer = row => row.microsoft?.title ? row.microsoft : null;
+  const differences = model => model.findings.filter(row => answer(row)?.agreement === 'differs');
+  // 'Mailbox auditing is on · 3 of 3 points'. Microsoft's own words can be missing.
+  const said = ({status, points, maxPoints, answer}) => [status,
+    answer === 'unknown' ? 'no points, because Microsoft did not measure it' : number(points) + ' of ' + number(maxPoints) + ' points'].filter(Boolean).join(' · ');
+  return {read, left, number, link, answer, differences, said};
 })();
+
+// Shown in a finding when Microsoft's answer adds something: it differs, or the check needs a person.
+function MicrosoftAnswer({row}) {
+  const found = ReportSecureScore.answer(row);
+  if (!found) return null;
+  const {agreement, title, reason} = found, url = ReportSecureScore.link(found.url);
+  const known = agreement === 'known' && reason;
+  if (agreement !== 'differs' && !known && row.status !== 'Review') return null;
+  return <section className="ex-note"><h3>{agreement === 'differs' ? 'Microsoft gives a different answer' : known ? 'Why Microsoft gives a different answer' : 'What Microsoft says'}</h3>
+    <p><strong>{title}</strong><br/>{ReportSecureScore.said(found)}</p>
+    <p>{known ? reason : agreement === 'differs' ? 'One of the two is wrong or measures something else. Check the setting before you act.'
+      : 'Use it as a hint. It does not decide this check.'} Microsoft can be days behind after a change.</p>
+    {url && <p><a href={url} target="_blank" rel="noreferrer">Open the Secure Score item ↗</a></p>}
+  </section>;
+}
 
 function SecureScoreTable({title, rows, devices, open}) {
   const {left, number, link} = ReportSecureScore;
@@ -40,15 +61,29 @@ function SecureScoreTable({title, rows, devices, open}) {
     cell={(row, key) => key === 'title' && row.url ? <a href={row.url} target="_blank" rel="noreferrer">{row.title}</a> : undefined}/>;
 }
 
-function SecureScorePage({model, navigate}) {
-  const areas = ReportSecureScore.read(model);
+function SecureScoreDifferences({rows, openFinding}) {
+  if (!rows.length) return null;
+  const ids = rows.map(row => row.instanceId);
+  const records = rows.map(row => ({id:row.instanceId, setting:row.setting || row.checkId, ours:ReportModel.resultLabel(row),
+    microsoft:ReportSecureScore.said(row.microsoft), item:row.microsoft.title}));
+  return <section aria-label="Different answers">
+    <h2><ShellIcon name="choice" size={20}/> Different answers</h2>
+    <p className="assess-note">For these settings, Secure Score and this assessment disagree. One of the two is wrong or measures something else, so check the setting before you act. Microsoft can be days behind after a change.</p>
+    <TenantInventory title="Settings with different answers" rows={records} open columns={{setting:'Finding', ours:'This assessment', microsoft:'Microsoft', item:'Secure Score item'}}
+      cell={(row, key) => key === 'setting' ? <button className="shell-link" onClick={() => openFinding(row.id, 'finding', ids)}>{row.setting}</button> : undefined}/>
+  </section>;
+}
+
+function SecureScorePage({model, navigate, openFinding}) {
+  const areas = ReportSecureScore.read(model) || [], differences = ReportSecureScore.differences(model);
   return <section className="assess" aria-label="Secure Score">
     <div>
       <h1>Secure Score</h1>
-      <p className="assess-note">What Microsoft measures on your devices and in on-premises Active Directory. This assessment did not check these items itself, so they don't count in <b>Findings</b>, the pass rates or the action plan. Items about cloud settings are left out, because <b>Findings</b> covers them.</p>
+      <p className="assess-note">What Microsoft measures on your devices and in on-premises Active Directory. This assessment did not check these items itself, so they don't count in <b>Findings</b>, the pass rates or the action plan. <b>Findings</b> covers the cloud settings and shows Microsoft's answer in the evidence. Here you only see the ones where the two disagree.</p>
       <p className="assess-note">0 points can also mean that an item does not apply to you, and Microsoft updates the score up to a day late. Open an item in the Defender portal before you act on it.</p>
       {model.data.score?.length > 0 && <button className="shell-link" onClick={() => navigate('briefing', {brief:'scores'})}>See the total Secure Score <ShellIcon name="forward" size={15}/></button>}
     </div>
+    <SecureScoreDifferences rows={differences} openFinding={openFinding}/>
     {areas.map(({id, label = id, icon, from, items, open, full}) => <section key={id} aria-label={id}>
       <h2><ShellIcon name={icon} size={20}/> {id}</h2>
       <p className="assess-note">{full.length} of {items.length} items have full points. Source: {from}.</p>

@@ -10712,7 +10712,7 @@ const ReportEvidence = (() => {
     const e = row.evidence || {};
     const observed = present(e.observedValue) ? e.observedValue : row.current;
     const expected = present(e.expectedValue) ? e.expectedValue : row.recommended;
-    const fields = [['Source', e.evidenceSource], ['Method', e.collectionMethod], ['Collected', e.evidenceTimestamp], ['Permission', e.permissionRequired], ['Confidence', e.confidence], ['Limitations', e.limitations]].filter(([, v]) => present(v));
+    const fields = [['Source', e.evidenceSource], ['Method', e.collectionMethod], ['Collected', e.evidenceTimestamp], ['Permission', e.permissionRequired], ['Confidence', e.confidence], ['Limitations', e.limitations], ['Microsoft Secure Score', row.microsoft?.title && row.microsoft.title + ': ' + ReportSecureScore.said(row.microsoft)]].filter(([, v]) => present(v));
     const list = /^(CA-REPORTONLY|ENTRA-STALEADMIN)-001(?:\.\d+)?$/.test(row.checkId) && typeof observed === 'string' && /^((\d+) [^:]+): (.+)$/.exec(observed);
     const items = list ? list[3].split('; ') : [];
     const verified = items.length > 1 && items.length === Number(list[2]) && items.every(v => v.trim() && !v.includes(';')) && new Set(items).size === items.length;
@@ -11592,7 +11592,7 @@ function ExplorePage(props) {
     query: query
   })), !fields.includes('status') && /*#__PURE__*/React.createElement(DecisionBadge, {
     decision: row.decision
-  }), row.outcome === 'NotCollected' && /*#__PURE__*/React.createElement("small", null, ReportEvidence.notCollected(row).short), searching && /*#__PURE__*/React.createElement(ExploreMatchContext, {
+  }), row.microsoft?.agreement === 'differs' && /*#__PURE__*/React.createElement("small", null, "Microsoft gives a different answer"), row.outcome === 'NotCollected' && /*#__PURE__*/React.createElement("small", null, ReportEvidence.notCollected(row).short), searching && /*#__PURE__*/React.createElement(ExploreMatchContext, {
     entry: rows[i + start],
     fields: fields,
     query: query
@@ -12914,6 +12914,8 @@ function FindingOverview({
     className: "ex-note"
   }, /*#__PURE__*/React.createElement("strong", null, "Configured by design"), /*#__PURE__*/React.createElement("p", null, row.intentRationale)), note && /*#__PURE__*/React.createElement(DecisionNote, {
     row: row
+  }), /*#__PURE__*/React.createElement(MicrosoftAnswer, {
+    row: row
   }), review && /*#__PURE__*/React.createElement("section", {
     className: "ex-note"
   }, /*#__PURE__*/React.createElement("h3", null, "Policy enabled"), /*#__PURE__*/React.createElement("p", null, observed), /*#__PURE__*/React.createElement("button", {
@@ -13050,7 +13052,7 @@ const guidePages = {
   inventory: ['Browse users, groups, devices, mailboxes and apps, and review accounts.', 'the Inventory section'],
   'outside-access': ['See who outside your organization has a way in, and whether it is still used.'],
   'value-opportunity': ['See which features in your licenses are in use, and which to start with.', 'the Value Opportunity section, included in -Comprehensive'],
-  'secure-score': ['See what Microsoft measures on your devices and in on-premises Active Directory.', 'Secure Score items from Defender for Endpoint or Defender for Identity'],
+  'secure-score': ['See what Microsoft measures on your devices and in on-premises Active Directory, and where its answer differs from a finding.', 'Secure Score items from Defender for Endpoint or Defender for Identity'],
   compliance: ['Review gaps against CIS, NIST, SOC 2 and other standards, and compare Intune policies with device baselines.', 'framework mappings'],
   changes: ['See new accounts, roles and access, and which results changed since an earlier baseline.', 'an earlier baseline'],
   assessment: ['Check collection gaps, permissions, source tables and run details.']
@@ -15002,7 +15004,7 @@ function reportSections(model) {
     sharepoint: spo.length,
     inventory: inventory.length,
     'value-opportunity': ReportValue.read(model),
-    'secure-score': ReportSecureScore.read(model),
+    'secure-score': ReportSecureScore.read(model) || ReportSecureScore.differences(model).length,
     compliance: findings.some(row => ReportCompliance.memberships(row).length),
     changes: spoChanges || ReportInventoryChanges.index(model)?.any || !drift?.unsupported && Array.isArray(drift?.changes) || data.trendOptIn === true && Array.isArray(data.trendData) && data.trendData.length >= 2,
     assessment: true,
@@ -17301,7 +17303,8 @@ function ReportSearch({
 
 // Microsoft's Secure Score items for places that no check here covers: on-premises Active
 // Directory and devices (#1457). They are Microsoft's measurement, so they stay out of the
-// findings, the pass rates and the action plan.
+// findings, the pass rates and the action plan. For the settings that both measure, the
+// finding shows Microsoft's answer next to ours (#1458). It never changes a result.
 const ReportSecureScore = (() => {
   const areas = [{
     id: 'Active Directory',
@@ -17333,13 +17336,48 @@ const ReportSecureScore = (() => {
   }
   // The address comes from Microsoft's data. Only its own admin sites become a link.
   const link = url => /^https:\/\/([a-z0-9-]+\.)+(microsoft|azure|office|office365|microsoftonline)\.(com|us)([/?#]|$)/i.test(url || '') ? url : null;
+  const answer = row => row.microsoft?.title ? row.microsoft : null;
+  const differences = model => model.findings.filter(row => answer(row)?.agreement === 'differs');
+  // 'Mailbox auditing is on · 3 of 3 points'. Microsoft's own words can be missing.
+  const said = ({
+    status,
+    points,
+    maxPoints,
+    answer
+  }) => [status, answer === 'unknown' ? 'no points, because Microsoft did not measure it' : number(points) + ' of ' + number(maxPoints) + ' points'].filter(Boolean).join(' · ');
   return {
     read,
     left,
     number,
-    link
+    link,
+    answer,
+    differences,
+    said
   };
 })();
+
+// Shown in a finding when Microsoft's answer adds something: it differs, or the check needs a person.
+function MicrosoftAnswer({
+  row
+}) {
+  const found = ReportSecureScore.answer(row);
+  if (!found) return null;
+  const {
+      agreement,
+      title,
+      reason
+    } = found,
+    url = ReportSecureScore.link(found.url);
+  const known = agreement === 'known' && reason;
+  if (agreement !== 'differs' && !known && row.status !== 'Review') return null;
+  return /*#__PURE__*/React.createElement("section", {
+    className: "ex-note"
+  }, /*#__PURE__*/React.createElement("h3", null, agreement === 'differs' ? 'Microsoft gives a different answer' : known ? 'Why Microsoft gives a different answer' : 'What Microsoft says'), /*#__PURE__*/React.createElement("p", null, /*#__PURE__*/React.createElement("strong", null, title), /*#__PURE__*/React.createElement("br", null), ReportSecureScore.said(found)), /*#__PURE__*/React.createElement("p", null, known ? reason : agreement === 'differs' ? 'One of the two is wrong or measures something else. Check the setting before you act.' : 'Use it as a hint. It does not decide this check.', " Microsoft can be days behind after a change."), url && /*#__PURE__*/React.createElement("p", null, /*#__PURE__*/React.createElement("a", {
+    href: url,
+    target: "_blank",
+    rel: "noreferrer"
+  }, "Open the Secure Score item ↗")));
+}
 function SecureScoreTable({
   title,
   rows,
@@ -17383,17 +17421,55 @@ function SecureScoreTable({
     }, row.title) : undefined
   });
 }
+function SecureScoreDifferences({
+  rows,
+  openFinding
+}) {
+  if (!rows.length) return null;
+  const ids = rows.map(row => row.instanceId);
+  const records = rows.map(row => ({
+    id: row.instanceId,
+    setting: row.setting || row.checkId,
+    ours: ReportModel.resultLabel(row),
+    microsoft: ReportSecureScore.said(row.microsoft),
+    item: row.microsoft.title
+  }));
+  return /*#__PURE__*/React.createElement("section", {
+    "aria-label": "Different answers"
+  }, /*#__PURE__*/React.createElement("h2", null, /*#__PURE__*/React.createElement(ShellIcon, {
+    name: "choice",
+    size: 20
+  }), " Different answers"), /*#__PURE__*/React.createElement("p", {
+    className: "assess-note"
+  }, "For these settings, Secure Score and this assessment disagree. One of the two is wrong or measures something else, so check the setting before you act. Microsoft can be days behind after a change."), /*#__PURE__*/React.createElement(TenantInventory, {
+    title: "Settings with different answers",
+    rows: records,
+    open: true,
+    columns: {
+      setting: 'Finding',
+      ours: 'This assessment',
+      microsoft: 'Microsoft',
+      item: 'Secure Score item'
+    },
+    cell: (row, key) => key === 'setting' ? /*#__PURE__*/React.createElement("button", {
+      className: "shell-link",
+      onClick: () => openFinding(row.id, 'finding', ids)
+    }, row.setting) : undefined
+  }));
+}
 function SecureScorePage({
   model,
-  navigate
+  navigate,
+  openFinding
 }) {
-  const areas = ReportSecureScore.read(model);
+  const areas = ReportSecureScore.read(model) || [],
+    differences = ReportSecureScore.differences(model);
   return /*#__PURE__*/React.createElement("section", {
     className: "assess",
     "aria-label": "Secure Score"
   }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("h1", null, "Secure Score"), /*#__PURE__*/React.createElement("p", {
     className: "assess-note"
-  }, "What Microsoft measures on your devices and in on-premises Active Directory. This assessment did not check these items itself, so they don't count in ", /*#__PURE__*/React.createElement("b", null, "Findings"), ", the pass rates or the action plan. Items about cloud settings are left out, because ", /*#__PURE__*/React.createElement("b", null, "Findings"), " covers them."), /*#__PURE__*/React.createElement("p", {
+  }, "What Microsoft measures on your devices and in on-premises Active Directory. This assessment did not check these items itself, so they don't count in ", /*#__PURE__*/React.createElement("b", null, "Findings"), ", the pass rates or the action plan. ", /*#__PURE__*/React.createElement("b", null, "Findings"), " covers the cloud settings and shows Microsoft's answer in the evidence. Here you only see the ones where the two disagree."), /*#__PURE__*/React.createElement("p", {
     className: "assess-note"
   }, "0 points can also mean that an item does not apply to you, and Microsoft updates the score up to a day late. Open an item in the Defender portal before you act on it."), model.data.score?.length > 0 && /*#__PURE__*/React.createElement("button", {
     className: "shell-link",
@@ -17403,7 +17479,10 @@ function SecureScorePage({
   }, "See the total Secure Score ", /*#__PURE__*/React.createElement(ShellIcon, {
     name: "forward",
     size: 15
-  }))), areas.map(({
+  }))), /*#__PURE__*/React.createElement(SecureScoreDifferences, {
+    rows: differences,
+    openFinding: openFinding
+  }), areas.map(({
     id,
     label = id,
     icon,

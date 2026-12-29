@@ -241,6 +241,24 @@
             "type": ["object", "null"],
             "required": ["checkId", "setting", "reason"]
           },
+          "microsoft": {
+            "description": "What Microsoft Secure Score says about the same setting. Never changes the status. Absent when no item matches the check.",
+            "type": "object",
+            "required": ["source", "item", "title", "answer", "points", "maxPoints", "status", "agreement", "reason", "url"],
+            "additionalProperties": false,
+            "properties": {
+              "source": { "type": "string" },
+              "item": { "type": "string" },
+              "title": { "type": "string" },
+              "answer": { "enum": ["done", "partly", "open", "unknown"] },
+              "points": { "type": "number" },
+              "maxPoints": { "type": "number" },
+              "status": { "type": "string", "description": "What Microsoft saw, in its own words, or empty." },
+              "agreement": { "enum": ["same", "differs", "known", "none"], "description": "known: they differ for the reason in reason. none: nothing to compare." },
+              "reason": { "type": "string" },
+              "url": { "type": "string" }
+            }
+          },
           "setupStep": {
             "description": "The id in reportExtras.setupSteps of the setup step that this unread check waits on.",
             "type": ["string", "null"]

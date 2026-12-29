@@ -4,6 +4,7 @@
 . (Join-Path -Path $PSScriptRoot -ChildPath 'Get-RemediationLane.ps1')
 . (Join-Path -Path $PSScriptRoot -ChildPath 'Get-RemediationOrder.ps1')
 . (Join-Path -Path $PSScriptRoot -ChildPath 'Resolve-SetupStep.ps1')
+. (Join-Path -Path $PSScriptRoot -ChildPath 'Resolve-MicrosoftAnswer.ps1')
 
 function Get-CheckDomain {
     <#
@@ -634,6 +635,14 @@ function Build-ReportDataJson {
             url            = [string]$row.ActionUrl
         }
     })
+
+    # Microsoft's answer next to ours, for the checks that look at the same setting (#1458).
+    $microsoftAnswers = @(foreach ($row in (& $get 'score-items')) { ConvertTo-MicrosoftAnswer -InputObject $row })
+    if ($microsoftAnswers.Count) {
+        foreach ($match in (Resolve-MicrosoftAnswer -Row $findings -Answer $microsoftAnswers -Map (Get-MicrosoftAnswerMap))) {
+            $findings[$match.Index] | Add-Member -NotePropertyName microsoft -NotePropertyValue $match.Answer -Force
+        }
+    }
 
     $reportData = [ordered]@{
         schemaVersion = '1.3'

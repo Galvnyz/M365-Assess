@@ -41,7 +41,7 @@ function reportSections(model) {
     sharepoint: spo.length,
     inventory: inventory.length,
     'value-opportunity': ReportValue.read(model),
-    'secure-score': ReportSecureScore.read(model),
+    'secure-score': ReportSecureScore.read(model) || ReportSecureScore.differences(model).length,
     compliance: findings.some(row => ReportCompliance.memberships(row).length),
     changes: spoChanges || ReportInventoryChanges.index(model)?.any || (!drift?.unsupported && Array.isArray(drift?.changes)) ||
       (data.trendOptIn === true && Array.isArray(data.trendData) && data.trendData.length >= 2),
