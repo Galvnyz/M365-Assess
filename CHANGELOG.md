@@ -2,7 +2,9 @@
 
 All notable changes to M365 Assess are documented here. This project uses [Conventional Commits](https://www.conventionalcommits.org/).
 
-## [Unreleased]
+## [3.4.0] - 2026-12-28
+
+Many checks read their settings more accurately, so expect different findings than in earlier reports for the same tenant. **Changes** marks the ones that come from the update. Before you update a pipeline, read the entries on `-FailOn` (#1428), severity ratings (#1455) and module installs (#1435) below.
 
 ### Added
 
@@ -12,7 +14,7 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ### Fixed
 
-Many of these checks passed when they should not have, and some failed when nothing was wrong. Expect different findings than in earlier reports for the same tenant, and changes against an older baseline that come from the checks, not from the tenant.
+Many of these checks passed when they should not have, and some failed when nothing was wrong.
 
 - **App checks see secrets and owners on the app registration** (#1423). `ENTRA-ENTAPP-001`, `-002`, `-012`, `-014`, `-015` and `-018` read only the enterprise app, but most secrets sit on the app registration. They now combine both. `-016` and `-017` also report owners of the app registration, who can add a secret and sign in as the app. When one of the two can't be read, a clean result is Unknown.
 - **Conditional Access checks look at what a policy enforces** (#1424), following CIS Microsoft 365 v6.0.1:
