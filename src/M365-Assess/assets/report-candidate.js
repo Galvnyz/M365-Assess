@@ -13051,7 +13051,7 @@ const guidePages = {
   sharepoint: ['Investigate broad access and prepare site owner tasks.', 'SharePoint review data'],
   inventory: ['Browse users, groups, devices, mailboxes and apps, and review accounts.', 'the Inventory section'],
   'outside-access': ['See who outside your organization has a way in, and whether it is still used.'],
-  'value-opportunity': ['See which features in your licenses are in use, and which to start with.', 'the Value Opportunity section, included in -Comprehensive'],
+  'value-opportunity': ['See which features in your licenses are in use, which seats to review and when subscriptions end.', 'the Value Opportunity section, included in -Comprehensive'],
   'secure-score': ['See what Microsoft measures on your devices and in on-premises Active Directory, and where its answer differs from a finding.', 'Secure Score items from Defender for Endpoint or Defender for Identity'],
   compliance: ['Review gaps against CIS, NIST, SOC 2 and other standards, and compare Intune policies with device baselines.', 'framework mappings'],
   changes: ['See new accounts, roles and access, and which results changed since an earlier baseline.', 'an earlier baseline'],
@@ -19304,6 +19304,11 @@ function ValueOpportunityPage(props) {
     counts,
     start
   } = ReportValue.read(model);
+  const {
+    seats,
+    subscriptions,
+    usage
+  } = ReportSeats.read(model);
   const unverified = counts[3].count;
   const verified = features.length - unverified;
   const allTitle = licensesRead ? 'All licensed features' : 'All features';
@@ -19349,7 +19354,14 @@ function ValueOpportunityPage(props) {
     feature: feature
   }), /*#__PURE__*/React.createElement(ValueLearn, {
     feature: feature
-  })))))) : /*#__PURE__*/React.createElement("p", null, !licensesRead ? 'This list needs the licenses, which could not be read.' : verified ? 'Every licensed feature that could be verified is in use or partly set up.' : 'No licensed feature could be verified in this run.')), features.length > 0 && /*#__PURE__*/React.createElement("section", null, /*#__PURE__*/React.createElement("h2", {
+  })))))) : /*#__PURE__*/React.createElement("p", null, !licensesRead ? 'This list needs the licenses, which could not be read.' : verified ? 'Every licensed feature that could be verified is in use or partly set up.' : 'No licensed feature could be verified in this run.')), seats && /*#__PURE__*/React.createElement(ValueSeats, {
+    ...props,
+    seats: seats
+  }), subscriptions.length > 0 && /*#__PURE__*/React.createElement(ValueSubscriptions, {
+    subscriptions: subscriptions
+  }), usage && /*#__PURE__*/React.createElement(ValueUsage, {
+    usage: usage
+  }), features.length > 0 && /*#__PURE__*/React.createElement("section", null, /*#__PURE__*/React.createElement("h2", {
     id: "value-all"
   }, allTitle), /*#__PURE__*/React.createElement(TableWrap, {
     className: "assess-table value-table",
@@ -19379,7 +19391,9 @@ function ValueOpportunityPage(props) {
     feature: feature
   }))), /*#__PURE__*/React.createElement("td", null, feature.products?.join(', ') || /*#__PURE__*/React.createElement("span", {
     className: "muted"
-  }, "—")), /*#__PURE__*/React.createElement("td", null, ReportValue.efforts[feature.effort]?.replace(' effort', '') || /*#__PURE__*/React.createElement("span", {
+  }, "—"), feature.trial && /*#__PURE__*/React.createElement("div", {
+    className: "value-trial-note"
+  }, "Trial only: ", ReportSeats.day(feature.trial.date) ? 'ends on ' + ReportSeats.day(feature.trial.date) : 'no end date given')), /*#__PURE__*/React.createElement("td", null, ReportValue.efforts[feature.effort]?.replace(' effort', '') || /*#__PURE__*/React.createElement("span", {
     className: "muted"
   }, "—"))))))))), notLicensed.length > 0 && /*#__PURE__*/React.createElement("details", {
     className: "card value-more"
@@ -19394,6 +19408,233 @@ function ValueOpportunityPage(props) {
   })))))));
 }
 reportViews['value-opportunity'] = ValueOpportunityPage;
+
+// What the licenses cost attention for: seats that nobody uses, dates that come up and
+// services with few active users (#1396 to #1398). Counts only. The accounts are in Inventory.
+const ReportSeats = (() => {
+  const list = value => Array.isArray(value) ? value.filter(item => item && typeof item === 'object') : [];
+  const amount = value => Number.isFinite(value) ? value : 0;
+  const day = value => /^\d{4}-\d\d-\d\d$/.test(value || '') ? new Date(value + 'T00:00:00Z').toLocaleDateString('en', {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+    timeZone: 'UTC'
+  }) : '';
+  // An account can have more than one reason, so the reasons are not added up to a total.
+  const review = product => amount(product.unassigned) + amount(product.disabled?.length) + amount(product.inactive?.length) + list(product.included).reduce((sum, item) => sum + amount(item.accounts?.length), 0);
+  function read(model) {
+    const value = model.data.valueOpportunity || {},
+      seats = value.seats;
+    const products = list(seats?.products).sort((a, b) => review(b) - review(a) || a.name.localeCompare(b.name));
+    const usage = list(value.usage);
+    return {
+      seats: seats && (products.length || seats.leftOut?.length) ? {
+        ...seats,
+        products,
+        leftOut: seats.leftOut || []
+      } : null,
+      subscriptions: list(value.subscriptions),
+      usage: usage.length ? {
+        rows: usage.filter(row => row.status === 'Read'),
+        refused: usage.find(row => row.status !== 'Read')?.status
+      } : null
+    };
+  }
+  // Graph gives the date of the next state and not whether the subscription renews by itself.
+  function next({
+    status,
+    trial
+  }) {
+    if (status === 'Warning') return trial ? 'Trial is over, stops working' : 'Expired, stops working';
+    if (status === 'Suspended') return 'Stopped working, data is deleted';
+    if (status === 'LockedOut') return 'Locked by Microsoft';
+    return trial ? 'Trial ends' : 'Renews or ends';
+  }
+  const away = days => !Number.isFinite(days) ? '' : days === 0 ? 'today' : days < 0 ? -days + (days === -1 ? ' day ago' : ' days ago') : 'in ' + days + (days === 1 ? ' day' : ' days');
+  return {
+    read,
+    review,
+    next,
+    away,
+    day
+  };
+})();
+
+// A number that opens its accounts in Inventory, or only the number when the report does not hold them.
+function SeatAccounts({
+  accounts,
+  title,
+  model,
+  navigate
+}) {
+  const count = accounts?.length || 0;
+  if (!count) return /*#__PURE__*/React.createElement("span", {
+    className: "muted"
+  }, "0");
+  if (!reportSections(model).inventory.some(({
+    set
+  }) => set.id === 'users')) return count.toLocaleString();
+  return /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => navigate('inventory', {
+      tab: 'users',
+      focus: {
+        ordinals: accounts,
+        title,
+        from: 'From Value Opportunity'
+      }
+    })
+  }, count.toLocaleString(), /*#__PURE__*/React.createElement("span", {
+    className: "sr"
+  }, " accounts: ", title));
+}
+function ValueSeats({
+  seats,
+  model,
+  navigate
+}) {
+  const {
+    products,
+    leftOut,
+    accountsRead,
+    signInRead,
+    inactiveDays
+  } = seats;
+  const account = {
+    model,
+    navigate
+  };
+  return /*#__PURE__*/React.createElement("section", {
+    "aria-labelledby": "value-seats"
+  }, /*#__PURE__*/React.createElement("h2", {
+    id: "value-seats"
+  }, "Seats to review"), /*#__PURE__*/React.createElement("p", {
+    className: "assess-note"
+  }, "Paid seats that may not be needed. Look at each one before you remove it: a shared mailbox, a service account or someone on leave can need its license. An account can count in more than one column.", accountsRead && signInRead && /^https:\/\/learn\.microsoft\.com\//.test(seats.learnUrl) && /*#__PURE__*/React.createElement(React.Fragment, null, " Microsoft suggests a limit of 90 to 180 days for ", /*#__PURE__*/React.createElement("a", {
+    className: "shell-link",
+    href: seats.learnUrl,
+    target: "_blank",
+    rel: "noreferrer"
+  }, "inactive accounts"), ".")), !accountsRead && /*#__PURE__*/React.createElement("p", {
+    className: "shell-warning",
+    role: "note"
+  }, "This run did not collect the accounts, so only seats that are not assigned are shown. A run with -Comprehensive collects them."), accountsRead && !signInRead && /*#__PURE__*/React.createElement("p", {
+    className: "shell-warning",
+    role: "note"
+  }, "Inactive accounts were not checked, because the sign-in dates could not be read. They need Microsoft Entra ID P1 and the AuditLog.Read.All permission."), products.length > 0 ? /*#__PURE__*/React.createElement(TableWrap, {
+    className: "assess-table seat-table",
+    role: "region",
+    tabIndex: 0,
+    "aria-label": "Seats to review"
+  }, /*#__PURE__*/React.createElement("table", null, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, /*#__PURE__*/React.createElement("th", {
+    scope: "col"
+  }, "Product"), /*#__PURE__*/React.createElement("th", {
+    scope: "col"
+  }, "Seats"), /*#__PURE__*/React.createElement("th", {
+    scope: "col"
+  }, "Not assigned"), accountsRead && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("th", {
+    scope: "col"
+  }, "On disabled accounts"), /*#__PURE__*/React.createElement("th", {
+    scope: "col"
+  }, "No sign-in for ", inactiveDays, " days"), /*#__PURE__*/React.createElement("th", {
+    scope: "col"
+  }, "Included in another product of the account")))), /*#__PURE__*/React.createElement("tbody", null, products.map(product => /*#__PURE__*/React.createElement("tr", {
+    key: product.name
+  }, /*#__PURE__*/React.createElement("th", {
+    scope: "row"
+  }, product.name), /*#__PURE__*/React.createElement("td", null, product.seats.toLocaleString()), /*#__PURE__*/React.createElement("td", null, product.unassigned ? product.unassigned.toLocaleString() : /*#__PURE__*/React.createElement("span", {
+    className: "muted"
+  }, "0")), accountsRead && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("td", null, /*#__PURE__*/React.createElement(SeatAccounts, {
+    accounts: product.disabled,
+    title: 'Disabled accounts with ' + product.name,
+    ...account
+  })), /*#__PURE__*/React.createElement("td", null, signInRead ? /*#__PURE__*/React.createElement(SeatAccounts, {
+    accounts: product.inactive,
+    title: 'No sign-in for ' + inactiveDays + ' days, with ' + product.name,
+    ...account
+  }) : /*#__PURE__*/React.createElement("span", {
+    className: "muted"
+  }, "Not checked")), /*#__PURE__*/React.createElement("td", null, product.included?.length ? product.included.map(item => /*#__PURE__*/React.createElement("div", {
+    key: item.by
+  }, /*#__PURE__*/React.createElement(SeatAccounts, {
+    accounts: item.accounts,
+    title: product.name + ' next to ' + item.by,
+    ...account
+  }), " also ", item.accounts.length === 1 ? 'has' : 'have', " ", item.by)) : /*#__PURE__*/React.createElement("span", {
+    className: "muted"
+  }, "0")))))))) : /*#__PURE__*/React.createElement("p", null, "There are no paid seats in this tenant."), leftOut.length > 0 && /*#__PURE__*/React.createElement("p", {
+    className: "assess-note"
+  }, "Free, trial and self-service products and tenant capacity are left out: ", leftOut.join(', '), "."));
+}
+function ValueSubscriptions({
+  subscriptions
+}) {
+  return /*#__PURE__*/React.createElement("section", {
+    "aria-labelledby": "value-dates"
+  }, /*#__PURE__*/React.createElement("h2", {
+    id: "value-dates"
+  }, "Renewal and end dates"), /*#__PURE__*/React.createElement("p", {
+    className: "assess-note"
+  }, "Microsoft gives the date on which each subscription moves on unless it is renewed. It does not say which ones renew by themselves."), /*#__PURE__*/React.createElement(TableWrap, {
+    className: "assess-table",
+    role: "region",
+    tabIndex: 0,
+    "aria-label": "Renewal and end dates"
+  }, /*#__PURE__*/React.createElement("table", null, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, ['Product', 'Seats', 'What happens', 'Date'].map(label => /*#__PURE__*/React.createElement("th", {
+    key: label,
+    scope: "col"
+  }, label)))), /*#__PURE__*/React.createElement("tbody", null, subscriptions.map((item, i) => /*#__PURE__*/React.createElement("tr", {
+    key: i
+  }, /*#__PURE__*/React.createElement("th", {
+    scope: "row"
+  }, item.name, item.trial && /*#__PURE__*/React.createElement(React.Fragment, null, " ", /*#__PURE__*/React.createElement("span", {
+    className: "value-trial"
+  }, "Trial"))), /*#__PURE__*/React.createElement("td", null, item.seats.toLocaleString()), /*#__PURE__*/React.createElement("td", null, ReportSeats.next(item)), /*#__PURE__*/React.createElement("td", null, ReportSeats.day(item.date) ? /*#__PURE__*/React.createElement(React.Fragment, null, ReportSeats.day(item.date), " ", /*#__PURE__*/React.createElement("span", {
+    className: "muted"
+  }, "(", ReportSeats.away(item.days), ")")) : /*#__PURE__*/React.createElement("span", {
+    className: "muted"
+  }, "No date given"))))))));
+}
+function ValueUsage({
+  usage
+}) {
+  const {
+    rows,
+    refused
+  } = usage;
+  const periods = [...new Set(rows.map(row => row.area))].map(area => {
+    const row = rows.find(item => item.area === area);
+    return area + ': ' + row.periodDays + ' days until ' + ReportSeats.day(row.refreshDate);
+  });
+  return /*#__PURE__*/React.createElement("section", {
+    "aria-labelledby": "value-usage"
+  }, /*#__PURE__*/React.createElement("h2", {
+    id: "value-usage"
+  }, "Active users"), refused && !rows.length ? /*#__PURE__*/React.createElement("p", null, refused, ". Microsoft offers these counts in the global cloud only.") : /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("p", {
+    className: "assess-note"
+  }, "How many people with a license used each service. ", periods.join('. '), "."), /*#__PURE__*/React.createElement(TableWrap, {
+    className: "assess-table",
+    role: "region",
+    tabIndex: 0,
+    "aria-label": "Active users"
+  }, /*#__PURE__*/React.createElement("table", null, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, ['Service', 'Licensed users', 'Active users', 'Share'].map(label => /*#__PURE__*/React.createElement("th", {
+    key: label,
+    scope: "col"
+  }, label)))), [...new Set(rows.map(row => row.area))].map(area => /*#__PURE__*/React.createElement("tbody", {
+    key: area
+  }, /*#__PURE__*/React.createElement("tr", {
+    className: "value-area"
+  }, /*#__PURE__*/React.createElement("th", {
+    scope: "rowgroup",
+    colSpan: 4
+  }, area)), rows.filter(row => row.area === area).map(row => /*#__PURE__*/React.createElement("tr", {
+    key: row.service
+  }, /*#__PURE__*/React.createElement("th", {
+    scope: "row"
+  }, row.service), /*#__PURE__*/React.createElement("td", null, row.licensed.toLocaleString()), /*#__PURE__*/React.createElement("td", null, row.active.toLocaleString()), /*#__PURE__*/React.createElement("td", null, row.licensed ? Math.round(row.active / row.licensed * 100) + '%' : /*#__PURE__*/React.createElement("span", {
+    className: "muted"
+  }, "—"))))))))));
+}
 
 // Pick the roomiest header layout that fits. A window width alone cannot tell: the company
 // name, logo, number of pages and text size all change what the row needs.

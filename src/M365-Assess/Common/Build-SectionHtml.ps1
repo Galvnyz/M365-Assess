@@ -182,6 +182,9 @@ function Get-ReportSectionData {
         'license-use'      = & $loadCsv '40-License-Utilization.csv'
         'feature-use'      = & $loadCsv '41-Feature-Adoption.csv'
         'feature-readiness' = & $loadCsv '42-Feature-Readiness.csv'
+        'subscriptions'    = & $loadCsv '43-Subscriptions.csv'
+        'service-usage'    = & $loadCsv '44-Service-Usage.csv'
+        'user-inventory'   = & $loadCsv '27-User-Inventory.csv'
     }
 
     # ------------------------------------------------------------------

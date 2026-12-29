@@ -44,6 +44,7 @@ const ValueLearn = ({feature}) => /^https:\/\/learn\.microsoft\.com\//.test(feat
 function ValueOpportunityPage(props) {
   const {model} = props;
   const {licensesRead, features, notLicensed, counts, start} = ReportValue.read(model);
+  const {seats, subscriptions, usage} = ReportSeats.read(model);
   const unverified = counts[3].count;
   const verified = features.length - unverified;
   const allTitle = licensesRead ? 'All licensed features' : 'All features';
@@ -74,6 +75,9 @@ function ValueOpportunityPage(props) {
         </li>)}</ol>
       </> : <p>{!licensesRead ? 'This list needs the licenses, which could not be read.' : verified ? 'Every licensed feature that could be verified is in use or partly set up.' : 'No licensed feature could be verified in this run.'}</p>}
     </section>
+    {seats && <ValueSeats {...props} seats={seats}/>}
+    {subscriptions.length > 0 && <ValueSubscriptions subscriptions={subscriptions}/>}
+    {usage && <ValueUsage usage={usage}/>}
     {features.length > 0 && <section>
       <h2 id="value-all">{allTitle}</h2>
       <TableWrap className="assess-table value-table" role="region" tabIndex={0} aria-label={allTitle}><table>
@@ -84,7 +88,8 @@ function ValueOpportunityPage(props) {
             <th scope="row">{feature.name}</th>
             <td><ValueResult result={feature.result}/></td>
             <td>{feature.evidence}<div className="value-links"><ValueEvidence {...props} feature={feature}/></div></td>
-            <td>{feature.products?.join(', ') || <span className="muted">—</span>}</td>
+            <td>{feature.products?.join(', ') || <span className="muted">—</span>}
+              {feature.trial && <div className="value-trial-note">Trial only: {ReportSeats.day(feature.trial.date) ? 'ends on ' + ReportSeats.day(feature.trial.date) : 'no end date given'}</div>}</td>
             <td>{ReportValue.efforts[feature.effort]?.replace(' effort', '') || <span className="muted">—</span>}</td>
           </tr>)}
         </tbody>)}

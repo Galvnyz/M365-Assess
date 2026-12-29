@@ -353,7 +353,87 @@
               "source": { "type": "string", "description": "Collected file that a count comes from, or empty." },
               "products": { "type": "array", "items": { "type": "string" } },
               "effort": { "enum": ["Quick Win", "Medium", "Strategic"] },
-              "needsFirst": { "type": "array", "items": { "type": "string" } }
+              "needsFirst": { "type": "array", "items": { "type": "string" } },
+              "trial": {
+                "description": "Only a trial supplies this feature. Absent when a paid subscription does, or when the subscriptions were not read.",
+                "type": "object",
+                "required": ["product", "date"],
+                "additionalProperties": false,
+                "properties": { "product": { "type": "string" }, "date": { "type": "string" } }
+              }
+            }
+          }
+        },
+        "seats": {
+          "description": "Paid seats to review, per product. Accounts are given by their position in 27-User-Inventory.csv, counted from 1.",
+          "type": "object",
+          "required": ["accountsRead", "signInRead", "inactiveDays", "learnUrl", "products", "leftOut"],
+          "additionalProperties": false,
+          "properties": {
+            "accountsRead": { "type": "boolean" },
+            "signInRead": { "type": "boolean" },
+            "inactiveDays": { "type": "integer" },
+            "learnUrl": { "type": "string" },
+            "products": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["name", "seats", "assigned", "unassigned", "disabled", "inactive", "included"],
+                "additionalProperties": false,
+                "properties": {
+                  "name": { "type": "string" },
+                  "seats": { "type": "integer" },
+                  "assigned": { "type": "integer" },
+                  "unassigned": { "type": "integer" },
+                  "disabled": { "type": "array", "items": { "type": "integer" } },
+                  "inactive": { "type": "array", "items": { "type": "integer" } },
+                  "included": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": ["by", "accounts"],
+                      "additionalProperties": false,
+                      "properties": { "by": { "type": "string" }, "accounts": { "type": "array", "items": { "type": "integer" } } }
+                    }
+                  }
+                }
+              }
+            },
+            "leftOut": { "type": "array", "items": { "type": "string" }, "description": "Free, trial and self-service products and capacity." }
+          }
+        },
+        "subscriptions": {
+          "description": "Renewal and end dates, next date first. Several rows can have the same product.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name", "seats", "status", "trial", "date", "days"],
+            "additionalProperties": false,
+            "properties": {
+              "name": { "type": "string" },
+              "seats": { "type": "integer" },
+              "status": { "type": "string" },
+              "trial": { "type": "boolean" },
+              "date": { "type": "string" },
+              "days": { "type": ["integer", "null"] }
+            }
+          }
+        },
+        "usage": {
+          "description": "Licensed and active users per service. Counts only.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["area", "service", "licensed", "active", "periodDays", "refreshDate", "status"],
+            "additionalProperties": false,
+            "properties": {
+              "area": { "type": "string" },
+              "service": { "type": "string" },
+              "licensed": { "type": ["integer", "null"] },
+              "active": { "type": ["integer", "null"] },
+              "periodDays": { "type": "integer" },
+              "refreshDate": { "type": "string" },
+              "status": { "type": "string" }
             }
           }
         },

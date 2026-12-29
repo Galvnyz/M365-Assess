@@ -144,8 +144,37 @@ Called by `Build-ReportDataJson`. Returns nothing when a result is missing or wa
 | `FeatureAdoption` | object[] | Yes | Rows of `41-Feature-Adoption.csv`. |
 | `FeatureReadiness` | object[] | Yes | Rows of `42-Feature-Readiness.csv`. |
 | `FeatureMap` | object | Yes | Parsed `sku-feature-map.json`. |
+| `Subscription` | object[] | No | Rows of `43-Subscriptions.csv`. They tell which features only a trial supplies. |
 
 **Output:** Ordered dictionary with `licensesRead`, `features` and `notLicensed`. `schemas/report-data.schema.json` describes the fields.
+
+---
+
+### Get-SubscriptionReport
+
+Lists the subscriptions of the tenant, each with its renewal or end date.
+
+**Required Permissions:** `Organization.Read.All`
+
+**Output:** One object per subscription with `License`, `SkuPartNumber`, `Status`, `IsTrial`, `Seats`, `CreatedDate` and `NextDate`. The owner and subscription IDs are not saved.
+
+---
+
+### Get-ServiceUsage
+
+Counts licensed and active users per service and in Microsoft 365 Copilot. No user names.
+
+**Required Permissions:** `Reports.Read.All`, and a role such as Reports Reader for a signed-in user. Global cloud only.
+
+**Output:** One object per service with `Area`, `Service`, `LicensedUsers`, `ActiveUsers`, `PeriodDays`, `RefreshDate` and `DataStatus`.
+
+---
+
+### Measure-LicenseSeat
+
+Counts the paid seats that are worth a review, per product. `controls/license-seats.json` holds the rules: which products are free, which service plans include which, and after how many days an account is inactive.
+
+**Required Permissions:** None -- reads `08-License-Summary.csv`, `27-User-Inventory.csv` and `43-Subscriptions.csv`.
 
 ---
 

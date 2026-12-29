@@ -26,7 +26,7 @@ The collectors that ship today produce these data classes. Each row lists the **
 | **Hybrid** | On-prem sync state, password-hash-sync timestamps, agent versions | Reveals AD topology hints |
 | **ActiveDirectory** | DC names, replication health, AD security findings | Local AD only — runs on a domain-joined machine |
 | **SOC2** | Controls evidence pulled from Graph + Purview | Already-collected data restructured for auditors |
-| **ValueOpportunity** | The security features in your licenses, the products that include them and whether each is in use, with one sentence on what was found | No account names. The sentences hold counts and policy settings that other sections already collected |
+| **ValueOpportunity** | The security features in your licenses, the products that include them and whether each is in use, with one sentence on what was found. The subscriptions with their status, seats and next date (`43-Subscriptions.csv`), and the number of licensed and active users per service (`44-Service-Usage.csv`) | No account names. The sentences hold counts and policy settings that other sections already collected. The IDs of the subscription and of its owner are not saved |
 
 **Per-section permissions are documented in [`PERMISSIONS.md`](PERMISSIONS.md)** (generated from the runtime maps; CI fails on drift).
 

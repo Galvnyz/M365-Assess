@@ -609,9 +609,54 @@ function Build-ReportDataJson {
     $licenseUse = & $get 'license-use'
     if ($licenseUse.Count) {
         . (Join-Path -Path $PSScriptRoot -ChildPath '../ValueOpportunity/Measure-ValueOpportunity.ps1')
-        $featureMapPath = Join-Path -Path $PSScriptRoot -ChildPath '../controls/sku-feature-map.json'
-        $valueOpportunity = Measure-ValueOpportunity -LicenseUtilization $licenseUse -FeatureAdoption (& $get 'feature-use') `
-            -FeatureReadiness (& $get 'feature-readiness') -FeatureMap (Get-Content -LiteralPath $featureMapPath -Raw | ConvertFrom-Json)
+        . (Join-Path -Path $PSScriptRoot -ChildPath '../ValueOpportunity/Measure-LicenseSeat.ps1')
+        $controls = Join-Path -Path $PSScriptRoot -ChildPath '../controls'
+        $subscriptions = & $get 'subscriptions'
+        $valueParams = @{
+            LicenseUtilization = $licenseUse
+            FeatureAdoption    = & $get 'feature-use'
+            FeatureReadiness   = & $get 'feature-readiness'
+            FeatureMap         = Get-Content -LiteralPath (Join-Path -Path $controls -ChildPath 'sku-feature-map.json') -Raw | ConvertFrom-Json
+            Subscription       = $subscriptions
+        }
+        $valueOpportunity = Measure-ValueOpportunity @valueParams
+        if ($valueOpportunity) {
+            # Seats, renewal dates and active users (#1396 to #1398). Each part is left out
+            # when its data was not collected.
+            $seatRule = Get-Content -LiteralPath (Join-Path -Path $controls -ChildPath 'license-seats.json') -Raw | ConvertFrom-Json
+            $collected = [datetime]::MinValue
+            if (-not [datetime]::TryParse($AssessedAt, [cultureinfo]::InvariantCulture, 'None', [ref]$collected)) { $collected = [datetime]::UtcNow }
+            $licenseRows = & $get 'licenses'
+            if ($licenseRows.Count) {
+                $seatParams = @{
+                    License      = $licenseRows
+                    User         = & $get 'user-inventory'
+                    Subscription = $subscriptions
+                    ProductRow   = @(Import-Csv -LiteralPath (Join-Path -Path $PSScriptRoot -ChildPath '../assets/sku-friendly-names.csv'))
+                    Rule         = $seatRule
+                    AsOf         = $collected
+                }
+                $valueOpportunity.seats = Measure-LicenseSeat @seatParams
+            }
+            if ($subscriptions.Count) {
+                $valueOpportunity.subscriptions = @(Measure-SubscriptionDate -Subscription $subscriptions -Rule $seatRule -AsOf $collected)
+            }
+            $usage = & $get 'service-usage'
+            if ($usage.Count) {
+                $valueOpportunity.usage = @(foreach ($row in $usage) {
+                    $isRead = $row.DataStatus -eq 'Read'
+                    [ordered]@{
+                        area        = [string]$row.Area
+                        service     = [string]$row.Service
+                        licensed    = if ($isRead) { [int]$row.LicensedUsers } else { $null }
+                        active      = if ($isRead) { [int]$row.ActiveUsers } else { $null }
+                        periodDays  = [int]$row.PeriodDays
+                        refreshDate = [string]$row.RefreshDate
+                        status      = [string]$row.DataStatus
+                    }
+                })
+            }
+        }
     }
 
     # Microsoft's own items for on-premises Active Directory (Defender for Identity)

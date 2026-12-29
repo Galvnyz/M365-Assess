@@ -33,6 +33,17 @@ Describe 'Measure-ValueOpportunity' {
         $value.notLicensed.licenseName | Should -Be 'Office 365 E5'
     }
 
+    It 'names a trial only when nothing else supplies the feature (#1397)' {
+        $trial = [PSCustomObject]@{ License = 'Microsoft 365 E5'; Status = 'Enabled'; IsTrial = 'True'; NextDate = '2027-01-15' }
+        $paid = [PSCustomObject]@{ License = 'Microsoft 365 E5'; Status = 'Enabled'; IsTrial = 'False'; NextDate = '2027-06-01' }
+        $common = @{ LicenseUtilization = $licenses; FeatureAdoption = $adoption; FeatureReadiness = $readiness; FeatureMap = $map }
+        $value = Measure-ValueOpportunity @common -Subscription $trial
+        $value.features[1].trial.product, $value.features[1].trial.date | Should -Be 'Microsoft 365 E5', '2027-01-15'
+        $value.features[0].Contains('trial') | Should -BeFalse -Because 'it is not in use'
+        (Measure-ValueOpportunity @common -Subscription $trial, $paid).features[1].Contains('trial') | Should -BeFalse
+        (Measure-ValueOpportunity @common).features[1].Contains('trial') | Should -BeFalse
+    }
+
     It 'says when the licenses could not be read' {
         $unknown = [PSCustomObject]@{ FeatureId = 'dlp-policies'; LicenseStatus = 'Unknown'; Products = '' }
         $value = Measure-ValueOpportunity -LicenseUtilization $unknown -FeatureAdoption $adoption -FeatureReadiness $readiness -FeatureMap $map
@@ -55,6 +66,24 @@ Describe 'valueOpportunity in the report data' {
         $value = ($json | ConvertFrom-Json).valueOpportunity
         $value.features.Count | Should -Be 2
         , $value.features[1].needsFirst | Should -BeOfType [array]
+    }
+
+    It 'has the seats, the dates and the active users when they were collected (#1396 to #1398)' {
+        $user = { param($licenses, $enabled) [PSCustomObject]@{ Licenses = $licenses; AccountEnabled = $enabled; LastActivityDateTime = '2020-01-01T00:00:00Z'; CreatedDateTime = ''; SignInDataStatus = 'Available' } }
+        $json = & $read @{
+            'license-use' = $licenses; 'feature-use' = $adoption; 'feature-readiness' = $readiness
+            'licenses'       = [PSCustomObject]@{ License = 'Microsoft 365 E5'; SkuPartNumber = 'SPE_E5'; Total = '5'; Assigned = '2'; Suspended = '0'; Warning = '0' }
+            'user-inventory' = (& $user 'SPE_E5' 'False'), (& $user 'SPE_E5' 'True')
+            'subscriptions'  = [PSCustomObject]@{ License = 'Microsoft 365 E5'; SkuPartNumber = 'SPE_E5'; Status = 'Enabled'; IsTrial = 'False'; Seats = '5'; NextDate = '2027-01-15' }
+            'service-usage'  = [PSCustomObject]@{ Area = 'Microsoft 365'; Service = 'All services'; LicensedUsers = ''; ActiveUsers = ''; PeriodDays = '0'; RefreshDate = ''; DataStatus = 'Not available in this cloud' }
+        }
+        Test-Json -Json $json -SchemaFile "$moduleRoot/schemas/report-data.schema.json" | Should -BeTrue
+        $value = ($json | ConvertFrom-Json).valueOpportunity
+        $value.seats.products[0].unassigned | Should -Be 3
+        , $value.seats.products[0].disabled | Should -BeOfType [array]
+        $value.seats.products[0].disabled, $value.seats.products[0].inactive | Should -Be 1, 2
+        $value.subscriptions[0].date | Should -Be '2027-01-15'
+        $value.usage[0].active | Should -BeNullOrEmpty
     }
 
     It 'is absent when the section did not run' {

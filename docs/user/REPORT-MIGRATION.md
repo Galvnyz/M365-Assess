@@ -39,7 +39,7 @@ The menu has five entries: **Briefing**, **Findings**, **Tenant**, **Compliance*
 | Conditional Access policy inventory | **Tenant → Conditional Access** | Compare coverage, review assignments by user, trace exceptions and preview report-only policies. |
 | SharePoint sharing and site evidence | [**Tenant → SharePoint**](SHAREPOINT-REVIEW.md) | Inspect observed access paths, audience, data gaps and owner tasks. |
 | Users, groups, devices, mailboxes and other collected objects | **Tenant → Inventory** | Browse each collected object type, filter by quick signals, review accounts and record a decision per account. |
-| Value Opportunity (reports before version 2) | **Tenant → Value Opportunity** | See which licensed features are in use, which are not, and where to start. |
+| Value Opportunity (reports before version 2) | **Tenant → Value Opportunity** | See which licensed features are in use, where to start, which paid seats to review and when subscriptions end. |
 | Compliance Overview and cross-reference matrix | **Compliance** | Choose a framework, inspect its profiles and controls or compare standards. |
 | Baseline drift and assessment trend | **Changes** | Review old and new observations, changed decisions and available snapshots. |
 | Coverage, errors and missing permissions | **Details → Collection** and **Permissions** | Investigate skipped, failed or partial collection and missing permissions. |
@@ -201,6 +201,16 @@ Partner groups, connectors and allow-list entries have no dates in Microsoft 365
 The page says whether a feature is used, not how well it is configured. A feature can be in use and still have failed checks on **Findings**. It reads what the other sections collected, so run it together with them. A run with only `-Section ValueOpportunity` leaves every feature **Not verified**.
 
 Defender for Endpoint is **In use** when Secure Score lists recommendations for onboarded devices. Without them it stays **Not verified**, because a tenant can turn that data off. Microsoft Graph does not show whether apps are connected to Defender for Cloud Apps, or which accounts are tagged as priority accounts, so those two results are **Not verified** unless other data settles them. Device management is only **Partly set up** when no enrolled device synced in the last 30 days, or when more than half of the devices are not compliant. It also says when Defender for Endpoint sees more devices than Intune manages.
+
+### Seats, renewal dates and active users
+
+The same page has three short tables about the licenses themselves:
+
+- **Seats to review** counts paid seats per product that are not assigned, that belong to a disabled account, that belong to an account with no sign-in for 90 days, or that another product of the same account already includes. Each number opens those accounts in **Inventory**. These are seats to review, not savings: a shared mailbox, a service account or someone on leave can need the license. The page has no prices, because Microsoft Graph does not give them. Free, trial and self-service products are left out and named.
+- **Renewal and end dates** lists each subscription with the date on which it moves on unless it is renewed. A product with several subscriptions has several rows. A trial is marked, and a feature that only a trial supplies says so in its row. Graph does not say whether a subscription renews by itself.
+- **Active users** counts how many people with a license used Exchange, Teams, SharePoint, OneDrive and Microsoft 365 Copilot in the last month. Microsoft offers these counts in the global cloud only.
+
+The account columns need the Inventory section, and the sign-in column needs Microsoft Entra ID P1. When something was not collected, the page says which part is missing.
 
 ## See Microsoft's items for devices and Active Directory
 

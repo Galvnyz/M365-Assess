@@ -45,7 +45,7 @@ $script:RequiredGraphPermissions = @(
     @{ Name = 'Team.ReadBasic.All';                      Sections = 'Inventory'                              ; Reason = 'Enumerate all Teams' }
     @{ Name = 'TeamMember.Read.All';                     Sections = 'Inventory'                              ; Reason = 'Teams membership details' }
     @{ Name = 'Channel.ReadBasic.All';                   Sections = 'Inventory'                              ; Reason = 'Teams channels' }
-    @{ Name = 'Reports.Read.All';                        Sections = 'Inventory, SOC2'; Reason = 'Microsoft 365 usage reports' }
+    @{ Name = 'Reports.Read.All';                        Sections = 'Inventory, SOC2, ValueOpportunity'; Reason = 'Microsoft 365 usage reports' }
     @{ Name = 'Sites.Read.All';                          Sections = 'Inventory'                              ; Reason = 'SharePoint site enumeration and metadata' }
 )
 

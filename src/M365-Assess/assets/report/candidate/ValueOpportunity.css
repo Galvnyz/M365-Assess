@@ -40,3 +40,9 @@
   /* A filled cell covers the line under it on paper. */
   .assess .value-table tbody tr:not(.value-area) th { background: none }
 }
+.value-trial { display: inline-block; padding: 0 .5em; border-radius: 99px; background: var(--soft); color: var(--sub); font-size: .82rem; font-weight: 600 }
+.value-trial-note { margin-top: 4px; color: var(--warn); font-weight: 600 }
+.seat-table td:nth-child(n+2) { min-width: 6.5em }
+.seat-table td:nth-child(6) { min-width: 15em }
+.value .assess-table th[scope=row] { min-width: 9em; overflow-wrap: normal }
+.seat-table :is(td, th) { vertical-align: baseline }

@@ -80,7 +80,7 @@ The rules hold the recommendation number, a short title, the Intune setting ID a
 
 ### Value Opportunity Analysis
 
-The `-Section ValueOpportunity` parameter adds the **Value Opportunity** page. Three collectors (`Get-LicenseUtilization`, `Get-FeatureAdoption`, `Get-FeatureReadiness`) say which licensed security and compliance features are in use, which are not, and what has to be set up first. They read what the other sections collected, so run them together.
+The `-Section ValueOpportunity` parameter adds the **Value Opportunity** page. Three collectors (`Get-LicenseUtilization`, `Get-FeatureAdoption`, `Get-FeatureReadiness`) say which licensed security and compliance features are in use, which are not, and what has to be set up first. They read what the other sections collected, so run them together. Two more (`Get-SubscriptionReport`, `Get-ServiceUsage`) add renewal dates and active users.
 
 ## CheckId System
 

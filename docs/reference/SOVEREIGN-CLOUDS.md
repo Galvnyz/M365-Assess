@@ -44,7 +44,7 @@ Most sections are marked **Expected** outside Commercial — the underlying APIs
 | **Inventory** (mailbox/group/Teams/SharePoint enumeration) | Tested | Expected | Expected | Expected |
 | **ActiveDirectory** (DC health, replication, AD security — runs on a domain-joined machine) | Tested | Tested | Tested | Tested |
 | **SOC2** (controls evidence pulled from Graph + Purview) | Tested | Expected | Expected | Expected |
-| **ValueOpportunity** (license utilization, feature adoption) | Tested | Expected | Partial | Partial |
+| **ValueOpportunity** (license utilization, feature adoption, subscriptions, service usage) | Tested | Expected | Partial - no active user counts: Microsoft offers those reports in the global cloud only | Partial - no active user counts |
 
 ---
 

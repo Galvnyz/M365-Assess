@@ -39,7 +39,7 @@ $sectionScopeMap = @{
     'Inventory'        = @('Group.Read.All', 'Team.ReadBasic.All', 'TeamMember.Read.All', 'Channel.ReadBasic.All', 'Reports.Read.All', 'Sites.Read.All', 'User.Read.All', 'AuditLog.Read.All', 'Organization.Read.All')
     'ActiveDirectory'  = @()
     'SOC2'             = @('Policy.Read.All', 'RoleManagement.Read.Directory', 'SecurityEvents.Read.All', 'SecurityAlert.Read.All', 'AuditLog.Read.All', 'User.Read.All', 'Reports.Read.All', 'Directory.Read.All')
-    'ValueOpportunity' = @('Organization.Read.All')
+    'ValueOpportunity' = @('Organization.Read.All', 'Reports.Read.All')
     # Compromise reuses scopes other sections already request, plus the three
     # Identity Protection read scopes (#1056), which only this opt-in section asks for.
     'Compromise'       = @('AuditLog.Read.All', 'Directory.Read.All', 'Organization.Read.All', 'IdentityRiskyUser.Read.All', 'IdentityRiskyServicePrincipal.Read.All', 'IdentityRiskEvent.Read.All')
@@ -185,6 +185,8 @@ $collectorMap = [ordered]@{
         @{ Name = '40-License-Utilization'; Script = 'ValueOpportunity\Get-LicenseUtilization.ps1'; Label = 'License Utilization'; RequiredServices = @('Graph'); PassProjectContext = $true }
         @{ Name = '41-Feature-Adoption';    Script = 'ValueOpportunity\Get-FeatureAdoption.ps1';    Label = 'Feature Adoption'; PassProjectContext = $true }
         @{ Name = '42-Feature-Readiness';   Script = 'ValueOpportunity\Get-FeatureReadiness.ps1';   Label = 'Feature Readiness'; PassProjectContext = $true }
+        @{ Name = '43-Subscriptions';       Script = 'ValueOpportunity\Get-SubscriptionReport.ps1'; Label = 'Subscriptions'; RequiredServices = @('Graph'); PassProjectContext = $true }
+        @{ Name = '44-Service-Usage';       Script = 'ValueOpportunity\Get-ServiceUsage.ps1';       Label = 'Service Usage'; RequiredServices = @('Graph'); PassProjectContext = $true }
     )
     # One script, four entries: each part needs its own service or scopes, so a
     # failed Exchange connection does not stop the Graph hunts (and vice versa).
